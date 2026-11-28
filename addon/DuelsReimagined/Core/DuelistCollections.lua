@@ -2,20 +2,47 @@ local _,ns=...
 -- Cosmetic rewards derive from the same achievement evaluator as titles.
 -- Only selected IDs are persisted, never a second unlock ledger.
 local K={};ns.DuelistCollections=K
--- Client-owned Warcraft artwork: use the game files, never redistribute them.
+-- Faction, default and achievement scenes use original addon artwork.
+-- Specialization entries retain their installed-client artwork.
 -- The fixed specialization IDs and atlas keys match Blizzard's ClassSpecializationsFrame.
 -- Legacy trees are the supported Forever talent families, not Retail-only classes.
+local customFiles={
+    ["alliance"]="alliance.tga",
+    ["black-temple"]="black-temple.tga",
+    ["blood"]="blood.tga",
+    ["bronze"]="bronze.tga",
+    ["celestial"]="celestial.tga",
+    ["coliseum"]="coliseum.tga",
+    ["dalaran"]="dalaran.tga",
+    ["frost"]="frost.tga",
+    ["gladiator"]="gladiator.tga",
+    ["glory"]="glory.tga",
+    ["grandmaster"]="grandmaster.tga",
+    ["horde"]="horde.tga",
+    ["inferno"]="inferno.tga",
+    ["molten-core"]="molten-core.tga",
+    ["naxxramas"]="naxxramas.tga",
+    ["nether"]="nether.tga",
+    ["shadow"]="shadow.tga",
+    ["sunwell"]="sunwell.tga",
+    ["ulduar"]="ulduar.tga",
+}
+local function TexturePath(id)
+    local file=customFiles[id]
+    return file and "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\"..file or nil
+end
 local catalog={}
 local function Background(id,name,group,achievement,art,retailOnly,foreverName)
+    art=art or {}
+    local path=TexturePath(id)
+    if path then art.texture=path end
     catalog[#catalog+1]={"background",id,name,achievement,nil,nil,nil,
         group=group,art=art,retailOnly=retailOnly,foreverName=foreverName}
 end
 Background("bronze","Classic Bronze","Default",nil,{color={.065,.055,.048}})
 Background("faction","Faction Pride (Auto)","Faction",nil,{autoFaction=true})
-Background("alliance","Alliance Pride","Faction",nil,{faction="Alliance",native={
-    "Interface\\Glues\\LOADINGSCREENS\\LoadScreen_AllianceGarrison","Interface\\PVPFrame\\PvPQueueBackgroundAlliance"}})
-Background("horde","Horde Pride","Faction",nil,{faction="Horde",native={
-    "Interface\\Glues\\LOADINGSCREENS\\LoadingScreen_HordeGarrison","Interface\\PVPFrame\\PvPQueueBackgroundHorde"}})
+Background("alliance","Alliance Pride","Faction",nil,{faction="Alliance"})
+Background("horde","Horde Pride","Faction",nil,{faction="Horde"})
 local function Spec(class,key,id,spec,atlas,legacy,icon,retailOnly,foreverName)
     Background("spec-"..id,spec.." "..class,class,nil,{
         atlas="spec-thumbnail-"..key.."-"..atlas,
@@ -64,34 +91,27 @@ Spec("Demon Hunter","demonhunter",1480,"Devourer","devourer",nil,"Ability_DemonH
 Spec("Evoker","evoker",1467,"Devastation","devastation",nil,"ClassIcon_Evoker",true)
 Spec("Evoker","evoker",1468,"Preservation","preservation",nil,"ClassIcon_Evoker",true)
 Spec("Evoker","evoker",1473,"Augmentation","augmentation",nil,"ClassIcon_Evoker",true)
-local ej="Interface\\EncounterJournal\\"
-local loading="Interface\\Glues\\LOADINGSCREENS\\"
-local function Lore(id,name,group,achievement,scene,load,figure,icon)
-    local files={}
-    if scene then files[#files+1]=ej.."UI-EJ-BACKGROUND-"..scene;files[#files+1]=ej.."UI-EJ-LOREBG-"..scene end
-    if load then files[#files+1]=loading..load end
-    Background(id,name,group,achievement,{native=files,
-        figure=figure and ej.."UI-EJ-BOSS-"..figure or nil,
-        icon="Interface\\Icons\\"..icon})
+local function Lore(id,name,group,achievement)
+    Background(id,name,group,achievement)
 end
 -- The six original IDs keep their original eligibility and saved selection.
 -- Changing their visuals does not re-lock a player's earned reward.
-Lore("blood","Blackrock Depths","Lore","rising","BlackrockDepths","LoadScreenBlackrockDepths",nil,"INV_Sword_04")
-Lore("inferno","Frozen Throne","Lore","seasoned","IcecrownCitadel","LoadScreenIcecrownCitadel","Lich King","INV_Sword_2H_Arthas_D_01")
-Lore("frost","Icecrown Citadel","Lore","unstoppable","IcecrownCitadel","LoadScreenIcecrownCitadel",nil,"Spell_Frost_FrostNova")
-Lore("shadow","Banshee's Fall","Lore","conqueror","HallsofReflection","LoadScreenHallsofReflection","SylvanasWindrunner","Ability_Hunter_BlackArrow")
-Lore("celestial","Emerald Dream","Lore","born",nil,"LoadingScreen_EmeraldDreamway_wide",nil,"Spell_Nature_HealingTouch")
-Lore("glory","Eternal Glory","Legacy","legend","TrialoftheCrusader","LoadScreenNagrandArenaBattlegrounds",nil,"INV_Crown_01")
-Lore("black-temple","Black Temple","Lore","master","BlackTemple","LoadScreenBlackTemple","Illidan Stormrage","Ability_DemonHunter_GlaiveThrow")
-Lore("molten-core","Molten Core","Lore","spree","MoltenCore","LoadScreenMoltenCore","Ragnaros","Spell_Fire_Fire")
-Lore("naxxramas","Naxxramas","Lore","dedicated","Naxxramas","LoadScreenNaxxramas",nil,"Spell_Shadow_AnimateDead")
-Lore("sunwell","Sunwell Radiance","Lore","duelist","SunwellPlateau","LOADSCREENSUNWELL",nil,"Spell_Holy_HolyBolt")
-Lore("ulduar","Ulduar Forge","Lore","warveteran","Ulduar","LOADSCREENULDUARRAID",nil,"INV_Misc_Gear_01")
-Lore("coliseum","Champion's Coliseum","Tournament","tourwin","TrialOfTheChampion",nil,nil,"INV_Misc_Trophy_01")
-Lore("grandmaster","Grandmaster's Legacy","Competitive","grandmaster",nil,"LoadScreenTolvirArena",nil,"INV_Crown_01")
-Lore("gladiator","Gladiator's Arena","Competitive","rated",nil,"LoadingScreen_NagrandArena_wide",nil,"INV_Shield_05")
-Lore("nether","Twisting Nether","Lore","rankedrivals","Argus",nil,"ArgustheUnmaker","Spell_Shadow_Metamorphosis")
-Lore("dalaran","Dalaran Arena","Zones","challenger",nil,"LoadScreenDalaranSewersArena",nil,"Spell_Holy_MagicalSentry")
+Lore("blood","Blackrock Depths","Lore","rising")
+Lore("inferno","Frozen Throne","Lore","seasoned")
+Lore("frost","Icecrown Citadel","Lore","unstoppable")
+Lore("shadow","Banshee's Fall","Lore","conqueror")
+Lore("celestial","Emerald Dream","Lore","born")
+Lore("glory","Eternal Glory","Legacy","legend")
+Lore("black-temple","Black Temple","Lore","master")
+Lore("molten-core","Molten Core","Lore","spree")
+Lore("naxxramas","Naxxramas","Lore","dedicated")
+Lore("sunwell","Sunwell Radiance","Lore","duelist")
+Lore("ulduar","Ulduar Forge","Lore","warveteran")
+Lore("coliseum","Champion's Coliseum","Tournament","tourwin")
+Lore("grandmaster","Grandmaster's Legacy","Competitive","grandmaster")
+Lore("gladiator","Gladiator's Arena","Competitive","rated")
+Lore("nether","Twisting Nether","Lore","rankedrivals")
+Lore("dalaran","Dalaran Arena","Zones","challenger")
 local borders={
     {"border","bronze","Classic Bronze",nil,nil,{.63,.43,.23},{.29,.19,.10}},
     {"border","iron","Battle Forged","tested",nil,{.62,.65,.69},{.25,.28,.31}},
@@ -146,6 +166,15 @@ end
 function K.Art(kind,id)
     local client=Client()
     return K.IsSupported(kind,id,client) and Copy(index[kind][id],client) or nil
+end
+-- Single source of background paths, including automatic faction and raw default IDs.
+function K.TextureFor(art,faction)
+    if not art then return nil end
+    if art.autoFaction or art.id=="faction" then
+        local id=faction=="Alliance" and "alliance" or faction=="Horde" and "horde" or "bronze"
+        return TexturePath(id)
+    end
+    return art.texture or TexturePath(art.id)
 end
 function K.Groups(model)
     local available={}

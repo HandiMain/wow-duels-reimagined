@@ -78,3 +78,29 @@ HUD modular art correction: DuelHUDPremiumParts.png (1024x512 RGBA, 166937 bytes
 Modular HUD cleanup: DuelHUDPremiumParts.png replaced in place with 1024x512 RGBA, 150375 bytes, blob ef13136df2a270171e43968c1fa2820ed7899309. Existing separate corner and button assets cleaned; stats border completed from its own top edge; contaminated crest cell removed. Existing HUD swords art reused. No new flattened screenshot.
 
 WarningNotificationArt.png (1024x256 RGBA, 82554 bytes, blob d40e0f76abfdc885ea5fb71321cc625611f18003): separate alpha-isolated blank plaque, medallion, connector, and close control extracted from approved generated concept 74fd7a8a-f368-40e3-9db6-240301181cb3. No sample text or complete UI screenshot. Audio not packaged; original raw bytes unavailable.
+
+### Custom profile backgrounds (2026-11-28)
+
+Nineteen original generated fantasy game-art scenes, 512x256 24-bit TGA, are packaged in `addon/DuelsReimagined/Media/Artwork/Backgrounds/`: Classic Bronze, Alliance, Horde, and all sixteen existing achievement reward scenes. These are artistic interpretations, not exact screenshots or extracted game files. Faction Pride (Auto) uses the matching custom faction scene, or Classic Bronze for unknown faction. The existing forty class/spec entries deliberately retain their native client artwork; no generated spec textures are packaged. Selection IDs, unlock conditions, and client restrictions remain unchanged. No native figure or crest is layered on the custom scenes. Generated art is not gameplay evidence. In-game visual verification and fresh reference-addon source inspection remain outstanding.
+
+Git blob hashes of the packaged scenes:
+
+- `alliance.tga` — `4a283a3382742f7c07afac5a42c25556d73d9c73`
+- `black-temple.tga` — `6bde09e81fd7114d365b5f124fff59cea3cfb63e`
+- `blood.tga` — `9084f42a7eb7eb876a6afdad17298b314662b738`
+- `bronze.tga` — `57e3203d3ad5d5a8e664d4cb1469c1a3811e4351`
+- `celestial.tga` — `19f621fe8c0c902f945e3a8fa0c240d5fd6d4594`
+- `coliseum.tga` — `5efd81e7174debd4d9fd3e9662f51ff6fe225bca`
+- `dalaran.tga` — `6ad063a89555961ced17b0b87f40ee6510417d21`
+- `frost.tga` — `ee78ee9863af4c7d77b318e1baef585c464b5e0b`
+- `gladiator.tga` — `faf0199b033fe263c37b0eb03fd9e9b8f46dc973`
+- `glory.tga` — `73f977d832238e8a8260677f187a02ef2c21d3ff`
+- `grandmaster.tga` — `929903f1966dbdf44ddf3142ddcbaedff6de5284`
+- `horde.tga` — `b5b7069bfe7ee79c8f0f25f7b1c0922b7b4cac32`
+- `inferno.tga` — `5632fab5f15d182d7e67a19f2679850795550775`
+- `molten-core.tga` — `4989643809794e7deafeacfa49c3e180bccf6d00`
+- `naxxramas.tga` — `2f6fa6c9b9781f392d5fd22b723fc0fabe672aca`
+- `nether.tga` — `21b39cfa7955205a28629f7b56449c793120799d`
+- `shadow.tga` — `b651f780ea2db7f2f7de8cf5ac90a17a5b52bbda`
+- `sunwell.tga` — `901ab077e0c621e428bad59edb2eba2e45efd206`
+- `ulduar.tga` — `ce40731354b1d25fe6b22ead0bad1c9766e9cc90`

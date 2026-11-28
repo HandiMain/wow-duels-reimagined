@@ -37,7 +37,7 @@ function P.Race(id,scope)
     local race=unit and Call(UnitRace,unit)
     return type(race)=="string" and race or nil
 end
--- One painter for the native game art in the gallery and model panel.
+-- One painter for the shared custom and native specialization backgrounds.
 -- SetTexture's boolean is not a file-existence check. Resolve native paths
 -- through the client when possible and validate its returned texture value.
 local nativeIds={}
@@ -69,8 +69,18 @@ function P.FactionForArt(art,faction)
     if art.faction=="Alliance" or art.faction=="Horde" then return art.faction end
     if art.autoFaction or art.id=="faction" then return faction end
 end
+local function CustomPath(art,faction)
+    local K=ns.DuelistCollections
+    return K and K.TextureFor and K.TextureFor(art,faction) or art and art.texture
+end
 function P.PaintBackdrop(texture,art,faction,w,h)
     texture:SetVertexColor(1,1,1,1)
+    local path=CustomPath(art,faction)
+    if path and Method(texture,"SetTexture",path) then
+        FitUV(texture,w,h,2)
+        texture:SetVertexColor(.85,.85,.85,1)
+        return "custom"
+    end
     if art and art.atlas then
         local info=Call(C_Texture and C_Texture.GetAtlasInfo,art.atlas)
         if type(info)=="table" and Method(texture,"SetAtlas",art.atlas,false) then
@@ -92,11 +102,6 @@ function P.PaintBackdrop(texture,art,faction,w,h)
             end
         end
     end
-    -- Explicit custom texture compatibility; the Warcraft catalogue itself
-    -- uses client artwork and does not ship copies of Blizzard textures.
-    if art and art.texture then
-        texture:SetTexture(art.texture);FitUV(texture,w,h,1);return "native"
-    end
     if art and art.icon and NativeTexture(texture,art.icon) then
         FitUV(texture,w,h,1);texture:SetVertexColor(.42,.42,.42,1);return "alternate"
     end
@@ -106,7 +111,7 @@ function P.PaintBackdrop(texture,art,faction,w,h)
     elseif heraldry=="Alliance" then color={.045,.07,.12} end
     texture:SetTexCoord(0,1,0,1)
     texture:SetColorTexture(color[1],color[2],color[3],1)
-    return art and (art.native or art.atlas or art.icon) and "alternate" or "default"
+    return (path or art and (art.native or art.atlas or art.icon)) and "alternate" or "default"
 end
 function P.PaintFactionCrest(crest,faction)
     if faction~="Alliance" and faction~="Horde" then crest:Hide();return 1 end
@@ -128,10 +133,10 @@ function P.PaintFactionCrest(crest,faction)
     else crest:SetVertexColor(.88,.52,.40) end
     crest:Show();return aspect
 end
--- A real encounter-journal character portrait may be layered above the
--- scene, or the native faction crest for the faction defaults.
+-- Custom scenes already contain their own imagery; do not layer native marks over them.
 function P.PaintBackdropMark(mark,art,faction,thumbnail)
     mark:Hide()
+    if CustomPath(art,faction) then return end
     local heraldry=P.FactionForArt(art,faction)
     if heraldry=="Alliance" or heraldry=="Horde" then
         local aspect=P.PaintFactionCrest(mark,heraldry)
@@ -167,7 +172,7 @@ function P.Create(parent)
     local backdrop=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     backdrop:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-6);backdrop:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,38)
     backdrop:SetColorTexture(.065,.055,.048,1)
-    -- Native faction heraldry, not the battleground/portrait badge.
+    -- Reserved overlay for non-custom artwork.
     local crest=panel:CreateTexture(nil,"ARTWORK",nil,0)
     local crestAspect=1
     local function FitCrest()

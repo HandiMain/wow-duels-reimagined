@@ -41,6 +41,26 @@ for _,row in ipairs(model.rows) do
 end
 assert(specs==40 and keys[1480] and model.byKind.background["spec-1480"].name=="Devourer Demon Hunter")
 assert(model.byKind.background.alliance.earned and model.byKind.background.horde.earned)
+local paths,count={},0
+for _,row in ipairs(model.rows) do
+    if row.kind=="background" then
+        if row.spec then
+            assert(not row.texture and row.atlas)
+        elseif row.id~="faction" then
+            assert(row.texture and not row.native and not row.atlas and not row.figure and not row.icon)
+            assert(not paths[row.texture]);paths[row.texture]=true;count=count+1
+            local file=row.texture:gsub("^Interface\\AddOns\\DuelsReimagined\\",root):gsub("\\","/")
+            local handle=assert(io.open(file,"rb"));local header=handle:read(18);handle:close()
+            assert(#header==18 and header:byte(3)==2 and header:byte(13)==0 and header:byte(14)==2
+                and header:byte(15)==0 and header:byte(16)==1 and header:byte(17)==24)
+        end
+    end
+end
+assert(count==19)
+local auto=model.byKind.background.faction
+assert(K.TextureFor(auto,"Alliance")==model.byKind.background.alliance.texture)
+assert(K.TextureFor(auto,"Horde")==model.byKind.background.horde.texture)
+assert(K.TextureFor(auto,"Neutral")==model.byKind.background.bronze.texture)
 client="forever"
 local classic=Read()
 assert(classic.total==93 and classic.earned==32 and classic.counts.background.total==47)

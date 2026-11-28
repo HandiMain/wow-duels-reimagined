@@ -171,7 +171,7 @@ function U.Create(parent,callbacks,owner)
         local appearance={background=K.Art("background",model.equipped.background),border=K.Art("border",model.equipped.border)}
         if chosen then appearance[kind]=chosen end
         local mode=callbacks.preview(preview,playerId,scope,identity,appearance)
-        previewLabel:SetText(mode=="alternate" and "PREVIEW - alternate native artwork" or "PREVIEW")
+        previewLabel:SetText(mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW")
         Place(name,details,6,previewH+7,right-12,24);name:SetText(chosen and chosen.name or "Select a collectible")
         Place(requirement,details,6,previewH+32,right-12,36);requirement:SetText(chosen and chosen.requirement or "")
         Place(state,details,6,previewH+68,right-12,16)

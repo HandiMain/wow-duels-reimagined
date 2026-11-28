@@ -1,5 +1,7 @@
 -- Execute the actual character display owner with mocked WoW APIs.
-local ns={}
+local ns={Achievements={GetRequirement=function()return "Test requirement",1 end}}
+assert(loadfile("addon/DuelsReimagined/Core/DuelistCollections.lua"))("DuelsReimagined",ns)
+local K=ns.DuelistCollections
 local frames,models={},{}
 local noop=function()end
 local methods={}
@@ -85,15 +87,15 @@ local function HasTexture(t)
 end
 pane:Show();pane.Paint("Player-1-ME","SIMULATED",identity)
 assert(#models==0 and HasTexture("Interface\\Icons\\ClassIcon_WARRIOR"))
-assert(crest:IsVisible() and crest.atlas=="talenttree-alliance-cornerlogo" and crest.width>190 and crest.height>crest.width)
+assert(not crest:IsVisible() and HasTexture(K.TextureFor({id="faction"},"Alliance")))
 pane.Paint("Player-1-ME","SIMULATED",{class="WARRIOR",faction="Horde"})
-assert(crest.atlas=="talenttree-horde-cornerlogo")
-tint=false;pane.Paint("Player-1-ME","SIMULATED",identity);assert(not crest:IsVisible())
+assert(not crest:IsVisible() and HasTexture(K.TextureFor({id="faction"},"Horde")))
+tint=false;pane.Paint("Player-1-ME","SIMULATED",identity);assert(not crest:IsVisible() and HasTexture(K.TextureFor({id="bronze"})))
 tint=true;C_Texture=nil
 pane.Paint("Player-1-ME","SIMULATED",identity)
-assert(crest:IsVisible() and crest.texture=="Interface\\Timer\\Alliance-Logo")
+assert(not crest:IsVisible() and HasTexture(K.TextureFor({id="faction"},"Alliance")))
 pane.Paint("Player-1-ME","SIMULATED",{class="WARRIOR",faction="Horde"})
-assert(crest.texture=="Interface\\Timer\\Horde-Logo")
+assert(not crest:IsVisible() and HasTexture(K.TextureFor({id="faction"},"Horde")))
 pane.Paint("Player-1-ME","SIMULATED",{class="WARRIOR",faction="Neutral"})
 assert(not crest:IsVisible())
 pane.Paint("Player-1-ME","LOCAL",identity)
@@ -124,9 +126,13 @@ pane.Reparent(preview)
 pane.Paint("Player-1-ME","LOCAL",identity,{background={id="blood",texture="scene.png"}})
 assert(#models==1 and pane:GetParent()==preview and HasTexture("scene.png") and not crest:IsVisible())
 pane.Reparent(root);pane.Paint("Player-1-ME","LOCAL",identity)
-assert(#models==1 and crest:IsVisible())
+assert(#models==1 and not crest:IsVisible())
 pane:Hide()
 local image=Frame(root,"texture")
+assert(P.PaintBackdrop(image,{id="bronze"},"Alliance",200,300)=="custom")
+assert(image.texture==K.TextureFor({id="bronze"}) and image.uv[1]>0 and image.uv[2]<1 and image.uv[3]==0 and image.uv[4]==1)
+assert(P.PaintBackdrop(image,{id="faction"},"Neutral",200,300)=="custom" and image.texture==K.TextureFor({id="bronze"}))
+assert(not P.PaintBackdropMark(image,{id="alliance"},"Horde",true) and not image:IsVisible())
 local oldAtlas=C_Texture
 C_Texture={GetAtlasInfo=function(name)
     if name=="spec-thumbnail-priest-shadow" then return {width=128,height=256,leftTexCoord=.25,rightTexCoord=.5,topTexCoord=.1,bottomTexCoord=.9} end
@@ -140,4 +146,4 @@ assert(P.FactionForArt({faction="Horde"},"Alliance")=="Horde")
 assert(P.FactionForArt({id="faction"},"Alliance")=="Alliance")
 assert(not P.PaintBackdropMark(image,{figure="missing"},"Alliance",true) and not image:IsVisible())
 C_Texture=oldAtlas
-print("Duelist character display: PASS (scope, unit identity, native artwork, fallback, input and hidden lifecycle)")
+print("Duelist character display: PASS (scope, unit identity, custom and native artwork, fallback, input and hidden lifecycle)")
