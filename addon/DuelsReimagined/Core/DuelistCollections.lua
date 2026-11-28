@@ -3,9 +3,7 @@ local _,ns=...
 -- Only selected IDs are persisted, never a second unlock ledger.
 local K={};ns.DuelistCollections=K
 -- Faction, default and achievement scenes use original addon artwork.
--- Specialization entries retain their installed-client artwork.
--- The fixed specialization IDs and atlas keys match Blizzard's ClassSpecializationsFrame.
--- Legacy trees are the supported Forever talent families, not Retail-only classes.
+-- All selectable background scenes use original addon artwork.
 local customFiles={
     ["alliance"]="alliance.tga",
     ["black-temple"]="black-temple.tga",
@@ -32,65 +30,17 @@ local function TexturePath(id)
     return file and "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\"..file or nil
 end
 local catalog={}
-local function Background(id,name,group,achievement,art,retailOnly,foreverName)
+local function Background(id,name,group,achievement,art)
     art=art or {}
     local path=TexturePath(id)
     if path then art.texture=path end
     catalog[#catalog+1]={"background",id,name,achievement,nil,nil,nil,
-        group=group,art=art,retailOnly=retailOnly,foreverName=foreverName}
+        group=group,art=art}
 end
 Background("bronze","Classic Bronze","Default",nil,{color={.065,.055,.048}})
 Background("faction","Faction Pride (Auto)","Faction",nil,{autoFaction=true})
 Background("alliance","Alliance Pride","Faction",nil,{faction="Alliance"})
 Background("horde","Horde Pride","Faction",nil,{faction="Horde"})
-local function Spec(class,key,id,spec,atlas,legacy,icon,retailOnly,foreverName)
-    Background("spec-"..id,spec.." "..class,class,nil,{
-        atlas="spec-thumbnail-"..key.."-"..atlas,
-        native=legacy and {"Interface\\TalentFrame\\"..legacy.."-TopLeft"} or nil,
-        icon="Interface\\Icons\\"..icon,
-        spec=id,
-    },retailOnly,foreverName)
-end
-Spec("Warrior","warrior",71,"Arms","arms","WarriorArms","Ability_Warrior_SavageBlow")
-Spec("Warrior","warrior",72,"Fury","fury","WarriorFury","Ability_Warrior_InnerRage")
-Spec("Warrior","warrior",73,"Protection","protection","WarriorProtection","Ability_Warrior_DefensiveStance")
-Spec("Paladin","paladin",65,"Holy","holy","PaladinHoly","Spell_Holy_HolyBolt")
-Spec("Paladin","paladin",66,"Protection","protection","PaladinProtection","Spell_Holy_DevotionAura")
-Spec("Paladin","paladin",70,"Retribution","retribution","PaladinCombat","Spell_Holy_AuraOfLight")
-Spec("Hunter","hunter",253,"Beast Mastery","beastmastery","HunterBeastMastery","Ability_Hunter_BeastTaming")
-Spec("Hunter","hunter",254,"Marksmanship","marksmanship","HunterMarksmanship","Ability_Hunter_FocusedAim")
-Spec("Hunter","hunter",255,"Survival","survival","HunterSurvival","Ability_Hunter_SwiftStrike")
-Spec("Rogue","rogue",259,"Assassination","assassination","RogueAssassination","Ability_Rogue_Eviscerate")
-Spec("Rogue","rogue",260,"Outlaw","outlaw","RogueCombat","Ability_BackStab",false,"Combat Rogue")
-Spec("Rogue","rogue",261,"Subtlety","subtlety","RogueSubtlety","Ability_Stealth")
-Spec("Priest","priest",256,"Discipline","discipline","PriestDiscipline","Spell_Holy_WordFortitude")
-Spec("Priest","priest",257,"Holy","holy","PriestHoly","Spell_Holy_GuardianSpirit")
-Spec("Priest","priest",258,"Shadow","shadow","PriestShadow","Spell_Shadow_ShadowWordPain")
-Spec("Shaman","shaman",262,"Elemental","elemental","ShamanElementalCombat","Spell_Nature_Lightning")
-Spec("Shaman","shaman",263,"Enhancement","enhancement","ShamanEnhancement","Spell_Nature_LightningShield")
-Spec("Shaman","shaman",264,"Restoration","restoration","ShamanRestoration","Spell_Nature_MagicImmunity")
-Spec("Mage","mage",62,"Arcane","arcane","MageArcane","Spell_Holy_MagicalSentry")
-Spec("Mage","mage",63,"Fire","fire","MageFire","Spell_Fire_FireBolt02")
-Spec("Mage","mage",64,"Frost","frost","MageFrost","Spell_Frost_FrostBolt02")
-Spec("Warlock","warlock",265,"Affliction","affliction","WarlockCurses","Spell_Shadow_DeathCoil")
-Spec("Warlock","warlock",266,"Demonology","demonology","WarlockSummoning","Spell_Shadow_Metamorphosis")
-Spec("Warlock","warlock",267,"Destruction","destruction","WarlockDestruction","Spell_Shadow_RainOfFire")
-Spec("Druid","druid",102,"Balance","balance","DruidBalance","Spell_Nature_StarFall")
-Spec("Druid","druid",103,"Feral","feral","DruidFeralCombat","Ability_Druid_CatForm",false,"Feral Combat Druid")
-Spec("Druid","druid",104,"Guardian","guardian",nil,"Ability_Racial_BearForm",true)
-Spec("Druid","druid",105,"Restoration","restoration","DruidRestoration","Spell_Nature_HealingTouch")
-Spec("Death Knight","deathknight",250,"Blood","blood",nil,"Spell_Deathknight_BloodPresence",true)
-Spec("Death Knight","deathknight",251,"Frost","frost",nil,"Spell_Deathknight_FrostPresence",true)
-Spec("Death Knight","deathknight",252,"Unholy","unholy",nil,"Spell_Deathknight_UnholyPresence",true)
-Spec("Monk","monk",268,"Brewmaster","brewmaster",nil,"Spell_Monk_Brewmaster_Spec",true)
-Spec("Monk","monk",270,"Mistweaver","mistweaver",nil,"Spell_Monk_Mistweaver_Spec",true)
-Spec("Monk","monk",269,"Windwalker","windwalker",nil,"Spell_Monk_Windwalker_Spec",true)
-Spec("Demon Hunter","demonhunter",577,"Havoc","havoc",nil,"Ability_DemonHunter_SpecDPS",true)
-Spec("Demon Hunter","demonhunter",581,"Vengeance","vengeance",nil,"Ability_DemonHunter_SpecTank",true)
-Spec("Demon Hunter","demonhunter",1480,"Devourer","devourer",nil,"Ability_DemonHunter_SpecDPS",true)
-Spec("Evoker","evoker",1467,"Devastation","devastation",nil,"ClassIcon_Evoker",true)
-Spec("Evoker","evoker",1468,"Preservation","preservation",nil,"ClassIcon_Evoker",true)
-Spec("Evoker","evoker",1473,"Augmentation","augmentation",nil,"ClassIcon_Evoker",true)
 local function Lore(id,name,group,achievement)
     Background(id,name,group,achievement)
 end
@@ -125,11 +75,7 @@ local function Client()
     return ns.Client and ns.Client.Kind and ns.Client.Kind() or "unsupported"
 end
 local function Supported(d,client)
-    if not d then return false end
-    if d.art and d.art.spec then
-        return client=="retail" or (client=="forever" and not d.retailOnly)
-    end
-    return true
+    return d~=nil
 end
 local index={background={},border={}}
 local rewards={}
@@ -145,6 +91,10 @@ end
 function K.IsKnown(kind,id)
     return type(kind)=="string" and type(id)=="string" and index[kind] and index[kind][id]~=nil or false
 end
+-- Retired background namespace: read old preferences as unset, never equip them.
+function K.IsRetired(kind,id)
+    return kind=="background" and type(id)=="string" and id:match("^spec%-%d+$")~=nil
+end
 function K.Rewards(id)
     local v=rewards[id];return v and table.concat(v,"; ") or nil
 end
@@ -153,13 +103,10 @@ function K.IsSupported(kind,id,client)
 end
 local function Copy(d,client)
     if not d then return nil end
-    local r={kind=d[1],id=d[2],name=client=="forever" and d.foreverName or d[3],
+    local r={kind=d[1],id=d[2],name=d[3],
         achievement=d[4],group=d.group,color=d[6] and {unpack(d[6])},accent=d[7] and {unpack(d[7])}}
     if d.art then
         for k,v in pairs(d.art) do r[k]=type(v)=="table" and {unpack(v)} or v end
-        -- Classic Combat and Feral Combat use their actual legacy tree art
-        -- rather than displaying Retail's pirate or separate Guardian identity.
-        if client=="forever" and (r.spec==260 or r.spec==103) then r.atlas=nil end
     end
     return r
 end
@@ -179,15 +126,14 @@ end
 function K.Groups(model)
     local available={}
     for _,r in ipairs(model and model.rows or {}) do if r.kind=="background" then available[r.group]=true end end
-    local out={{key="All",label="All backgrounds"},{key="spec",label="All class / spec"}}
-    for _,key in ipairs({"Default","Faction","Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid",
-        "Death Knight","Monk","Demon Hunter","Evoker","Lore","Zones","Competitive","Tournament","Legacy"}) do
+    local out={{key="All",label="All backgrounds"}}
+    for _,key in ipairs({"Default","Faction","Lore","Zones","Competitive","Tournament","Legacy"}) do
         if available[key] then out[#out+1]={key=key,label=key} end
     end
     return out
 end
 function K.InGroup(row,group)
-    return group=="All" or (group=="spec" and row.spec~=nil) or row.group==group
+    return group=="All" or row.group==group
 end
 function K.Default(kind)
     if kind=="background" then

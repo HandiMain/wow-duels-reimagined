@@ -104,3 +104,5 @@ Git blob hashes of the packaged scenes:
 - `shadow.tga` — `b651f780ea2db7f2f7de8cf5ac90a17a5b52bbda`
 - `sunwell.tga` — `901ab077e0c621e428bad59edb2eba2e45efd206`
 - `ulduar.tga` — `ce40731354b1d25fe6b22ead0bad1c9766e9cc90`
+
+Correction: class/spec entries were retired entirely after the above milestone at the user's request. The 19 custom assets and the adaptive faction option remain unchanged; no native specialization backgrounds are selectable. Previously saved spec IDs resolve to the normal default without deleting other cosmetic preferences.

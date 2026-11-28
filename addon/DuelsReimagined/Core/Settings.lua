@@ -236,6 +236,9 @@ function Settings.GetCharacterCosmetic(kind)
     if db==nil then return nil,true end
     if type(db)~="table" then return nil,false end
     local id=db[key]
+    -- An old class/spec choice is retired, not corrupt storage. Leave it on disk
+    -- until the player explicitly equips or removes a background.
+    if ns.DuelistCollections.IsRetired(kind,id) then return nil,true end
     if id~=nil and not ns.DuelistCollections.IsKnown(kind,id) then return nil,false end
     return id,true
 end

@@ -29,24 +29,14 @@ local function Read()
     local a=A.Current(live);return K.Model(a,T.Model(a))
 end
 local model=Read()
-assert(model.total==106 and model.earned==45 and #model.rows==66)
-assert(model.counts.background.total==60 and model.counts.border.total==6 and model.counts.title.total==40)
-local specs,keys=0,{}
-for _,row in ipairs(model.rows) do
-    if row.spec then
-        specs=specs+1
-        assert(row.earned and row.requirement=="Available by default." and row.atlas and not keys[row.spec])
-        keys[row.spec]=true
-    end
-end
-assert(specs==40 and keys[1480] and model.byKind.background["spec-1480"].name=="Devourer Demon Hunter")
+assert(model.total==66 and model.earned==5 and #model.rows==26)
+assert(model.counts.background.total==20 and model.counts.border.total==6 and model.counts.title.total==40)
+for _,row in ipairs(model.rows) do assert(not row.spec and not row.id:match("^spec%-")) end
 assert(model.byKind.background.alliance.earned and model.byKind.background.horde.earned)
 local paths,count={},0
 for _,row in ipairs(model.rows) do
     if row.kind=="background" then
-        if row.spec then
-            assert(not row.texture and row.atlas)
-        elseif row.id~="faction" then
+        if row.id~="faction" then
             assert(row.texture and not row.native and not row.atlas and not row.figure and not row.icon)
             assert(not paths[row.texture]);paths[row.texture]=true;count=count+1
             local file=row.texture:gsub("^Interface\\AddOns\\DuelsReimagined\\",root):gsub("\\","/")
@@ -63,20 +53,16 @@ assert(K.TextureFor(auto,"Horde")==model.byKind.background.horde.texture)
 assert(K.TextureFor(auto,"Neutral")==model.byKind.background.bronze.texture)
 client="forever"
 local classic=Read()
-assert(classic.total==93 and classic.earned==32 and classic.counts.background.total==47)
-assert(not classic.byKind.background["spec-104"] and not classic.byKind.background["spec-1480"])
-assert(classic.byKind.background["spec-260"].name=="Combat Rogue")
-assert(classic.byKind.background["spec-103"].name=="Feral Combat Druid")
-assert(not classic.byKind.background["spec-260"].atlas and classic.byKind.background["spec-260"].native)
-local classes={}
-for _,row in ipairs(classic.rows) do if row.spec then classes[row.group]=(classes[row.group] or 0)+1;assert(row.earned and row.native) end end
-local classCount=0;for _,count in pairs(classes) do classCount=classCount+1;assert(count==3) end
-assert(classCount==9 and not classes.Evoker)
-for _,group in ipairs(K.Groups(classic)) do assert(group.key~="Evoker" and group.key~="Demon Hunter") end
+assert(classic.total==66 and classic.earned==5 and classic.counts.background.total==20)
+assert(#classic.rows==26)
+for _,row in ipairs(classic.rows) do assert(not row.spec and not row.id:match("^spec%-")) end
+for _,group in ipairs(K.Groups(classic)) do
+    assert(group.key=="All" or group.key=="Default" or group.key=="Faction" or group.key=="Lore" or group.key=="Zones" or group.key=="Competitive" or group.key=="Tournament" or group.key=="Legacy")
+end
 assert(not K.Equip("background","spec-1480"))
-assert(K.IsKnown("background","spec-1480") and not K.IsSupported("background","spec-1480"))
+assert(not K.IsKnown("background","spec-1480") and not K.IsSupported("background","spec-1480"))
 client="retail"
-assert(K.IsSupported("background","spec-1480"))
+assert(not K.IsSupported("background","spec-1480"))
 assert(model.equipped.background=="faction" and model.equipped.border=="bronze")
 assert(K.Rewards("rising")=="Background: Blackrock Depths")
 assert(K.Rewards("spree")=="Background: Molten Core; Border: Bloodforged")
@@ -88,12 +74,22 @@ local saved=_G.DuelsReimaginedCharacterPreferences
 assert(saved.profileBackground=="bronze" and Read().equipped.background=="bronze")
 assert(K.Equip("background","alliance") and Read().equipped.background=="alliance")
 assert(K.Equip("background","horde") and Read().equipped.background=="horde")
-assert(K.Equip("background","spec-1480") and Read().equipped.background=="spec-1480")
-client="forever"
-assert(Read().equipped.background=="faction" and Read().saved.background=="spec-1480")
-assert(not K.Equip("background","spec-1480"))
+-- A retired choice must not disable the gallery or erase other cosmetics.
+saved.profileBackground="spec-1480"
+saved.profileBorder="bronze"
+saved.equippedTitle="first";saved.showcase={"begin"}
+for _,kind in ipairs({"retail","forever"}) do
+    client=kind
+    local old=Read()
+    assert(old.editable and old.equipped.background=="faction" and old.equipped.border=="bronze")
+    assert(saved.profileBackground=="spec-1480" and not K.Equip("background","spec-1480"))
+    assert(not S.SetCharacterCosmetic("background","spec-1480"))
+end
 client="retail"
-assert(Read().equipped.background=="spec-1480")
+S.Set("profileFactionBackdrop",false)
+assert(Read().equipped.background=="bronze")
+S.Set("profileFactionBackdrop",true)
+assert(saved.equippedTitle=="first" and saved.showcase[1]=="begin")
 assert(K.Equip("background","bronze"))
 S.Set("profileFactionBackdrop",false)
 assert(K.Equip("background",nil) and Read().equipped.background=="bronze")
@@ -112,7 +108,7 @@ assert(Read().equipped.background=="blood")
 sim=true
 assert(not K.Equip("background","bronze") and not K.Equip("border",nil))
 local test=K.Model(A.Evaluate({scope="SIMULATED",matches=live.matches}))
-assert(test.earned==45 and not test.editable and not test.byKind.background.blood.earned)
+assert(test.earned==5 and not test.editable and not test.byKind.background.blood.earned)
 sim=false
 live.matches={}
 assert(Read().equipped.background=="faction" and Read().saved.background=="blood")
@@ -124,4 +120,4 @@ local art=K.Art("border","grandmaster");art.color[1]=0
 assert(K.Art("border","grandmaster").color[1]>.5)
 assert(_G.DuelsReimaginedCharacterDB==oldChar and _G.DuelsReimaginedCompetitiveDB==oldCompetitive)
 _G.DuelsReimaginedCharacterPreferences=oldPrefs;_G.DuelsReimaginedDB=oldAccount;CreateFrame=oldCreate
-print("Duelist Collections: PASS (40 Retail specs, 27 Forever trees, 16 prestige rewards, client gates, defaults, live eligibility, saved choices and simulation isolation)")
+print("Duelist Collections: PASS (20 backgrounds on both clients, retired spec fallback, 16 prestige rewards, defaults, live eligibility, saved choices and simulation isolation)")

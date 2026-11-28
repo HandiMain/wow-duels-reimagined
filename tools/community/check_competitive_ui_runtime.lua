@@ -183,7 +183,7 @@ assert(not U.IsPlayerCardOpen())
 assert(U.OpenMyTitles() and HasText("0 / 40") and HasText("The Challenger") and HasText("Locked"))
 assert(HasText("Complete your first duel."))
 U.ClosePlayerCard();assert(not U.IsPlayerCardOpen())
-assert(U.OpenMyCollections() and HasText("Duelist Collections") and HasText("Collected: 45 / 106"))
+assert(U.OpenMyCollections() and HasText("Duelist Collections") and HasText("Collected: 5 / 66"))
 assert(HasText("Classic Bronze") and HasText("Faction Pride (Auto)"))
 U.ClosePlayerCard();assert(not U.IsPlayerCardOpen())
 assert(P.Command("start"))
@@ -316,7 +316,7 @@ local gallery=ns.DuelistCollectionsUI.Create(main,{
 })
 gallery:SetSize(748,475);gallery:Show()
 gallery.Paint(Cx.Model({scope="LOCAL",recordingDisabled=true}),"Player-1-LOCAL",{faction="Alliance"})
-assert(HasText("Collected: 45 / 106") and previewed.background.id=="faction")
+assert(HasText("Collected: 5 / 66") and previewed.background.id=="faction")
 assert(Click("Locked") and Click("Blackrock Depths") and previewed.background.id=="blood")
 assert(not cosmetic.background,"preview persisted a locked cosmetic")
 assert(Click("Equip") and not cosmetic.background and not refreshes)
@@ -327,12 +327,15 @@ assert(Click("Remove") and not cosmetic.background and refreshes==2)
 local oldChoices=ns.Widgets.OpenChoices
 ns.Widgets.OpenChoices=function(_,choices,_,choose)
     local found=false
-    for _,entry in ipairs(choices) do if entry.key=="Priest" then found=true end end
-    assert(found);choose("Priest")
+    for _,entry in ipairs(choices) do
+        assert(entry.key~="Priest" and entry.key~="spec" and entry.key~="Warrior")
+        if entry.key=="Faction" then found=true end
+    end
+    assert(found);choose("Faction")
 end
-assert(Click("All backgrounds") and HasText("Priest"))
-assert(HasText("Discipline Priest") and HasText("Holy Priest") and HasText("Shadow Priest") and not HasText("Classic Bronze"))
-assert(Click("Shadow Priest") and previewed.background.spec==258 and not cosmetic.background)
+assert(Click("All backgrounds") and HasText("Faction"))
+assert(HasText("Alliance Pride") and HasText("Horde Pride") and not HasText("Classic Bronze"))
+assert(Click("Horde Pride") and previewed.background.id=="horde" and not cosmetic.background)
 ns.Widgets.OpenChoices=oldChoices
 gallery:Hide();ns.Settings=nil
-print("Duelist Collections gallery: PASS (class groups, locked preview, explicit equip and remove)")
+print("Duelist Collections gallery: PASS (faction groups, no spec filter, locked preview, explicit equip and remove)")
