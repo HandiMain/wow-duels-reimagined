@@ -774,7 +774,16 @@ profileTabs.collections=ns.DuelistCollectionsUI.Create(profile,{
     titles=function()profileTabs.active="Titles";profile.Render()end,
     changed=function()U.Refresh()end,
     preview=function(host,id,scope,info,appearance)
-        showcase.Reparent(host);showcase:ClearAllPoints();showcase:SetAllPoints(host)
+        showcase.Reparent(host)
+        local _,aspect=ns.DuelistCollections.ShowcaseTextureFor(appearance and appearance.background,info and info.faction)
+        local w,h=host:GetWidth(),host:GetHeight()
+        -- Keep a portrait composition visible in the wide gallery preview.
+        if aspect==.5 and w>12 and h>44 then
+            local width=math.min(w,12+(h-44)*aspect)
+            Place(showcase,host,(w-width)/2,0,width,h)
+        else
+            showcase:ClearAllPoints();showcase:SetAllPoints(host)
+        end
         showcase:Show();return showcase.Paint(id,scope,info,appearance)
     end,
 },card)

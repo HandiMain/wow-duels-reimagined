@@ -37,7 +37,7 @@ function P.Race(id,scope)
     local race=unit and Call(UnitRace,unit)
     return type(race)=="string" and race or nil
 end
--- One painter for the shared custom and native specialization backgrounds.
+-- One painter for landscape tiles and dedicated character showcase scenes.
 -- SetTexture's boolean is not a file-existence check. Resolve native paths
 -- through the client when possible and validate its returned texture value.
 local nativeIds={}
@@ -73,11 +73,15 @@ local function CustomPath(art,faction)
     local K=ns.DuelistCollections
     return K and K.TextureFor and K.TextureFor(art,faction) or art and art.texture
 end
-function P.PaintBackdrop(texture,art,faction,w,h)
+function P.PaintBackdrop(texture,art,faction,w,h,showcase)
     texture:SetVertexColor(1,1,1,1)
-    local path=CustomPath(art,faction)
+    local path,aspect=CustomPath(art,faction),2
+    local K=ns.DuelistCollections
+    if showcase and K and K.ShowcaseTextureFor then
+        path,aspect=K.ShowcaseTextureFor(art,faction)
+    end
     if path and Method(texture,"SetTexture",path) then
-        FitUV(texture,w,h,2)
+        FitUV(texture,w,h,aspect or 2)
         texture:SetVertexColor(.85,.85,.85,1)
         return "custom"
     end
@@ -194,7 +198,7 @@ function P.Create(parent)
     local function FitBackdrop()
         local w,h=panel:GetWidth(),panel:GetHeight()
         if art and Read(w) and Read(h) and type(w)=="number" and type(h)=="number" then
-            artMode=P.PaintBackdrop(backdrop,art,artFaction,w-12,h-44)
+            artMode=P.PaintBackdrop(backdrop,art,artFaction,w-12,h-44,true)
         end
     end
     panel:HookScript("OnSizeChanged",FitBackdrop)

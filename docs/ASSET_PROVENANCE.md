@@ -106,3 +106,15 @@ Git blob hashes of the packaged scenes:
 - `ulduar.tga` — `ce40731354b1d25fe6b22ead0bad1c9766e9cc90`
 
 Correction: class/spec entries were retired entirely after the above milestone at the user's request. The 19 custom assets and the adaptive faction option remain unchanged; no native specialization backgrounds are selectable. Previously saved spec IDs resolve to the normal default without deleting other cosmetic preferences.
+
+### Portrait showcase artwork — partial test set (2026-11-28)
+
+Seven original generated portrait scenes (Classic Bronze, Alliance, Horde, Blackrock Depths, Frozen Throne, Icecrown Citadel, Banshee's Fall) are stored as 512x1024 opaque BLP2/DXT1 assets. Generated source triptych `4d98ca51-951b-4aa9-8a56-e755b2f9fdb9` and four-panel sheet `f3fc58fa-d9b5-410a-86e0-cc6eb2c4146e`; each panel cropped free of seams and converted to game texture. Original 19 landscape thumbnails unchanged. Portraits use a centered aspect-preserving preview and shared showcase painter. Other 12 reward scenes retain the previous landscape fallback because further generated sheets were unsuitable. No new collectible IDs or changed unlock requirements. Local decoding and Git blob hashes checked; client rendering not yet verified.
+
+- `bronze-showcase.blp` — `c6e5d0e334aa2433c15cfa222bc950e9f1fa84f1`
+- `alliance-showcase.blp` — `513b61a1bda089bc330e7c3a90b891a8c1f5fae5`
+- `horde-showcase.blp` — `c0462c309fbccd3b2805d2d7d789f0ef42d80b9e`
+- `blood-showcase.blp` — `738a43cbd26405922386d4b3ff95bd9a7844523b`
+- `inferno-showcase.blp` — `046433540576483cfd4868585b12e7593b431945`
+- `frost-showcase.blp` — `35f5c8b430cdfb35f030c50b893121666002741f`
+- `shadow-showcase.blp` — `f8748384c5b03fadf134c9898658b1dacac2eb0d`

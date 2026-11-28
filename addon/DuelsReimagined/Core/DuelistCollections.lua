@@ -25,6 +25,8 @@ local customFiles={
     ["sunwell"]="sunwell.tga",
     ["ulduar"]="ulduar.tga",
 }
+-- Dedicated portrait art is opt-in per existing background ID; no new collectible.
+local portraits={["bronze"]=true,["alliance"]=true,["horde"]=true,["blood"]=true,["inferno"]=true,["frost"]=true,["shadow"]=true}
 local function TexturePath(id)
     local file=customFiles[id]
     return file and "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\"..file or nil
@@ -115,13 +117,26 @@ function K.Art(kind,id)
     return K.IsSupported(kind,id,client) and Copy(index[kind][id],client) or nil
 end
 -- Single source of background paths, including automatic faction and raw default IDs.
+local function SceneId(art,faction)
+    if art.autoFaction or art.id=="faction" then
+        return faction=="Alliance" and "alliance" or faction=="Horde" and "horde" or "bronze"
+    end
+    return art.id
+end
 function K.TextureFor(art,faction)
     if not art then return nil end
-    if art.autoFaction or art.id=="faction" then
-        local id=faction=="Alliance" and "alliance" or faction=="Horde" and "horde" or "bronze"
-        return TexturePath(id)
+    local id=SceneId(art,faction)
+    if art.autoFaction or art.id=="faction" then return TexturePath(id) end
+    return art.texture or TexturePath(id)
+end
+function K.ShowcaseTextureFor(art,faction)
+    if not art then return nil end
+    local id=SceneId(art,faction)
+    local tile=K.TextureFor(art,faction)
+    if portraits[id] and tile==TexturePath(id) then
+        return "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\"..id.."-showcase.blp",.5
     end
-    return art.texture or TexturePath(art.id)
+    return tile,2
 end
 function K.Groups(model)
     local available={}
