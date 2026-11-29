@@ -66,6 +66,7 @@ UI\Header.lua
 UI\PatchNotesData.lua
 UI\AddonStatus.lua
 UI\Diagnostics.lua
+UI\CombatProbeUI.lua
 UI\WarGamesArenaPicker.lua [AllowLoadGameType standard]
 UI\WarGames.lua [AllowLoadGameType standard]
 UI\CompetitivePreview.lua

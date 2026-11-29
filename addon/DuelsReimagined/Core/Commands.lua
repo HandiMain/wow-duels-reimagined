@@ -109,17 +109,16 @@ end)
 -- Existing internal test and preview routes intentionally omitted from help.
 local function Development(message)
     if message=="coach" or message:match("^coach%s") then
+        if not SafeOpen() then return end
         local P=ns.CombatCapabilities
+        local why
         if message=="coach probe start" then
-            if ns.CompetitivePreview.IsActive() then Tell("Stop the solo simulation before testing a real duel.");return end
-            local ok,why=P.Start();Tell(why)
+            if ns.CompetitivePreview.IsActive() then why="Stop the solo simulation before testing a real duel."
+            else local ok;ok,why=P.Start() end
         elseif message=="coach probe stop" then
-            P.Stop();Tell("Capability probe stopped. Use /duels coach probe report.")
-        elseif message=="coach probe report" then
-            for line in P.GetReport():gmatch("[^\n]+") do Chat(line) end
-        else
-            Tell("/duels coach probe start | report | stop")
+            P.Stop();why="Probe stopped. Partial results are available below."
         end
+        ns.CombatProbeUI.Open(why)
         return
     end
     if message=="countdown edit" then

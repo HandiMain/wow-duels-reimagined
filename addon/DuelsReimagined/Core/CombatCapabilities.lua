@@ -1,6 +1,6 @@
 local _,ns=...
 -- Temporary local diagnostic only; not a combat recorder or coaching engine.
-local function Build(api,detector,client)
+local function Build(api,detector,client,saveCompleted,readSaved)
     local P={}
     local frame=api.CreateFrame("Frame")
     local current,report,unsubscribe,timer
@@ -49,6 +49,7 @@ local function Build(api,detector,client)
         if unsubscribe then unsubscribe();unsubscribe=nil end
         if timer then timer:Cancel();timer=nil end
         report.state=reason
+        if reason=="Completed" and saveCompleted then pcall(saveCompleted,P.GetReport()) end
     end
     local function Observe(s)
         if not current or s.scope~="LOCAL" then return end
@@ -98,7 +99,11 @@ local function Build(api,detector,client)
     function P.Stop() if current then Finish("Stopped; incomplete") end end
     function P.IsActive()return current~=nil end
     function P.GetReport()
-        if not report then return "NOT OBSERVED: start the combat capability probe." end
+        if not report then
+            local saved=readSaved and readSaved()
+            if saved then return "SAVED COMPLETED PROBE | Previous session\n"..saved end
+            return "NOT OBSERVED: start the combat capability probe."
+        end
         local lines={"LOCAL capability probe | "..report.client.." | "..report.state,
             "Damage meter API: "..(report.meterAPI and "present (data not tested)" or "not detected"),
             "Duel finish observed: "..tostring(report.finishObserved).."; outcome observed: "..tostring(report.outcomeObserved==true)}
@@ -122,7 +127,7 @@ local function Build(api,detector,client)
     end
     return P
 end
-local P=Build(_G,ns.DuelDetection,ns.Client.Kind);ns.CombatCapabilities=P
+local P=Build(_G,ns.DuelDetection,ns.Client.Kind,ns.Settings.SaveCombatProbeReport,ns.Settings.GetCombatProbeReport);ns.CombatCapabilities=P
 function P.NewSandbox(api,detector,client)return Build(api,detector,client)end
 ns.Diagnostics.Register("Combat capability probe","deep",function()
     return "SKIP",P.GetReport()

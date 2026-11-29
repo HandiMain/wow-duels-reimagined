@@ -193,6 +193,21 @@ end
 -- Character-owned cosmetic choices are separate from competitive evidence.
 -- No state is seeded before ADDON_LOADED; unknown selections are never equipped.
 local characterPreferencesLoaded=false
+-- A single completed local probe report, separate from competitive records.
+function Settings.GetCombatProbeReport()
+    if not characterPreferencesLoaded then return nil end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    local v=type(db)=="table" and db.combatProbeReport or nil
+    if type(v)=="string" and #v>0 and #v<=16384 then return v end
+end
+function Settings.SaveCombatProbeReport(text)
+    if not characterPreferencesLoaded or type(text)~="string" or #text==0 or #text>16384 then return false end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    if db~=nil and type(db)~="table" then return false end
+    if not db then db={};_G.DuelsReimaginedCharacterPreferences=db end
+    db.combatProbeReport=text
+    return true
+end
 function Settings.GetCharacterTitle()
     local db=_G.DuelsReimaginedCharacterPreferences
     local id=type(db)=="table" and db.equippedTitle or nil

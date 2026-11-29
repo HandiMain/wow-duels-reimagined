@@ -109,6 +109,9 @@ local function Build()
         SetText("Running full diagnostics. Please keep this window open.")
         Run("complete")
     end)
+    Button("Combat Probe",250,78,180,"dark",function()
+        ns.CombatProbeUI.Open()
+    end)
     local disclosure
     local function SetTools(open)
         toolsOpen=open
