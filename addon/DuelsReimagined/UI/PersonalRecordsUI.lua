@@ -44,6 +44,7 @@ function U.Create(parent,changed,openProfile)
     local filters,buttons={"All Duels","Ranked","Unranked"},{}
     local selected="All Duels"
     local rivalryY=0
+    local jumpRival=false
     local rival=ns.RivalriesUI.Create(f,changed,openProfile,Wheel)
     local matchups=ns.ClassMatchupsUI.Create(f,changed,Wheel)
     for i,filter in ipairs(filters) do
@@ -61,7 +62,10 @@ function U.Create(parent,changed,openProfile)
         row.desc=Text(row,11,C.text);row.desc:SetWordWrap(true);row.desc:SetText(def.description)
         row.value=Text(row,22,C.pale,"RIGHT");rows[i]=row
     end
-    function viewport.Reset()selected="All Duels";rival.Reset();matchups.Reset();Offset(0) end
+    function viewport.Reset()selected="All Duels";jumpRival=false;rival.Reset();matchups.Reset();Offset(0) end
+    function viewport.SelectRival(id)
+        selected="All Duels";rival.Reset();rival.Select(id);matchups.Reset();jumpRival=true
+    end
     function viewport.Paint(data,player,info,spec,profile)
         local w=viewport.ContentWidth(viewport:GetWidth())
         f:SetWidth(w)
@@ -117,7 +121,7 @@ function U.Create(parent,changed,openProfile)
         contentHeight=matchupY+matchupHeight+6
         f:SetHeight(contentHeight)
         if viewport.UpdateScrollChildRect then viewport:UpdateScrollChildRect() end
-        Offset(offset)
+        if jumpRival then jumpRival=false;Offset(rivalryY) else Offset(offset) end
     end
     return viewport
 end

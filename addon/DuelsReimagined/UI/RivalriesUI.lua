@@ -52,7 +52,7 @@ function U.Create(parent,changed,openProfile,wheel)
     local mark=f:CreateTexture(nil,"ARTWORK");Icon(mark,1)
     local subtitle=Text(f,11,C.muted,"RIGHT");subtitle:SetText("Highlights require 5 recorded encounters")
     local selected,sort,page,historyPage=nil,"Most duels",1,1
-    local model,data
+    local model,data,requested
     local pageSize,historySize=6,5
     local cards={}
     for i,def in ipairs({{"greatest","Greatest Rival",1},{"nemesis","Nemesis",7},{"dominant","Dominant Rivalry",6}}) do
@@ -113,10 +113,18 @@ function U.Create(parent,changed,openProfile,wheel)
     local ht=Text(detail,12,C.muted,"CENTER")
     local function WheelForward(b) b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel) end
     for _,b in ipairs({sortButton,previous,nextPage,profileButton,hp,hn}) do WheelForward(b) end
-    function f.Reset()selected=nil;sort="Most duels";page=1;historyPage=1 end
+    function f.Reset()selected=nil;requested=nil;sort="Most duels";page=1;historyPage=1 end
+    function f.Select(id)requested=id;historyPage=1 end
     function f.Paint(d,filter,w)
         data=d;model=ns.Rivalries.Evaluate(d,filter)
         local sorted=ns.Rivalries.Sorted(model,sort)
+        if requested then
+            if model.byId[requested] then
+                selected=requested;historyPage=1
+                for i,row in ipairs(sorted) do if row.id==selected then page=math.ceil(i/pageSize);break end end
+            end
+            requested=nil
+        end
         local pages=math.max(1,math.ceil(#sorted/pageSize));page=math.max(1,math.min(page,pages))
         if not selected or not model.byId[selected] then selected=sorted[1] and sorted[1].id;historyPage=1 end
         Place(mark,f,0,1,29,29);Place(title,f,36,0,170,32);Place(subtitle,f,210,0,w-210,32);Fit(subtitle,w-210,32)

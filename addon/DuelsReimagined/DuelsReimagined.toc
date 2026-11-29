@@ -29,6 +29,7 @@ Core\PersonalHistory.lua
 Core\PersonalRecords.lua
 Core\Rivalries.lua
 Core\ClassMatchups.lua
+Core\HistoryRecap.lua
 Core\Challenges.lua
 Core\CompetitiveStorage.lua
 Core\CompetitiveRules.lua
@@ -75,6 +76,7 @@ UI\ChallengesUI.lua
 UI\RivalriesUI.lua
 UI\ClassMatchupsUI.lua
 UI\PersonalRecordsUI.lua
+UI\HistoryRecapUI.lua
 UI\CompetitiveUI.lua
 UI\AchievementUI.lua
 UI\BracketView.lua

@@ -157,7 +157,12 @@ local function Row(parent,kind,click)
     f.class=ClassIcon(f);f.faction=FactionIcon(f)
     f.name=Text(f,14,C.text);f.realm=Text(f,10,C.muted)
     f.cols={}
-    local count=kind=="board" and 5 or kind=="history" and 4 or kind=="recent" and 3 or 2
+    local count=kind=="board" and 5 or kind=="history" and 5 or kind=="recent" and 3 or 2
+    if kind=="history" then
+        f.profileHit=CreateFrame("Button",nil,f);f.profileHit:Hide()
+        f.profileHit:SetScript("OnClick",function()if f.item and U.CanOpenPlayerCard(f.item.peer) then U.OpenPlayerCard(f.item.peer) end end)
+        ns.Tooltips.Bind(f.profileHit,{title="Opponent profile",detail="Open the existing Duelist Profile.",anchor="LEFT"})
+    end
     for i=1,count do f.cols[i]=Text(f,13,C.text,"CENTER") end
     if kind=="board" then f.rank=Rank(f,30,false) end
     function f.Mark(on) f.marked=on;M.Stop(hover,on and .33 or 0) end
@@ -175,7 +180,7 @@ local function FitIdentity(f,x,w,h,small)
     f.realm:SetShown(not small)
 end
 local boardWidths={.055,.365,.225,.12,.12,.115}
-local historyWidths={.34,.18,.16,.15,.17}
+local historyWidths={.27,.14,.14,.12,.13,.20}
 local function FitColumns(labels,parent,width,height,widths)
     local x=0
     for i,label in ipairs(labels) do
@@ -198,11 +203,22 @@ local function BoardRow(f,item,w,h)
 end
 local function HistoryRow(f,item,w,h)
     f.item=item;Identity(f,item.identity,item.peer);FitIdentity(f,5,w*historyWidths[1]-10,h,false)
+    local class=ns.HistoryRecap.Class(item)
+    if class then ns.ClassMatchupsUI.PaintClassIcon(f.class,class) end
+    local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    f.name:SetTextColor(unpack(c and {c.r,c.g,c.b,1} or C.text))
+    ns.ChallengesUI.PaintFaction(f.faction,item.identity and item.identity.faction)
+    Place(f.profileHit,f,0,0,w*historyWidths[1],h);f.profileHit:SetShown(U.CanOpenPlayerCard(item.peer))
+    if S.ConstrainText then S.ConstrainText(f.name,math.max(1,w*historyWidths[1]-65),h*.55,9) end
     local x=w*historyWidths[1]
-    for i=1,4 do local width=w*historyWidths[i+1];Place(f.cols[i],f,x,0,width,h);x=x+width end
+    for i=1,5 do local width=w*historyWidths[i+1];Place(f.cols[i],f,x,0,width,h);x=x+width end
     Set(f.cols[1],item.category,item.category=="Ranked" and C.text or item.category=="Disputed" and C.gold or C.muted)
     local result,color=Outcome(item.outcome);Set(f.cols[2],result,color)
-    Set(f.cols[3],Duration(item.duration),C.text);Set(f.cols[4],Delta(item.delta),item.delta and (item.delta>0 and GREEN or item.delta<0 and RED or C.text) or C.muted)
+    Set(f.cols[3],ns.PersonalRecords.Format("longest",item.duration),C.text)
+    local delta=item.confirmed and item.delta or nil
+    Set(f.cols[4],Delta(delta),delta and (delta>0 and GREEN or delta<0 and RED or C.text) or C.muted)
+    Set(f.cols[5],ns.HistoryRecap.Date(item),C.muted)
+    if S.ConstrainText then S.ConstrainText(f.cols[5],w*historyWidths[6]-4,h,9) end
 end
 -- One bounded pool per table; the visible rows are always inset from scrollbar.
 local function List(parent,kind,rowHeight,click)
@@ -218,6 +234,11 @@ local function List(parent,kind,rowHeight,click)
         f.Render()
     end
     function f.Offset()return offset end
+    function f.Reveal(index)
+        if index<=offset then f.SetOffset(index-1)
+        elseif index>offset+visible then f.SetOffset(index-visible) end
+    end
+    function f.SetEmptyText(value)empty:SetText(value or "No matching results")end
     function f.Configure(provider,painter,extra)
         fetch,paint,expanded=provider,painter,extra
     end
@@ -237,7 +258,7 @@ local function List(parent,kind,rowHeight,click)
             if item then
                 Place(row,f,0,y,width,rowHeight);paint(row,item,width,rowHeight)
                 y=y+rowHeight
-                if expanded and expanded.Is(item) then
+                if expanded and expanded.Is(item) and expanded.Height()>0 then
                     local height=expanded.Height();Place(expanded.frame,f,0,y,width,height)
                     expanded.Paint(item,width,height);expanded.frame:Show();y=y+height
                 end
@@ -248,7 +269,10 @@ local function List(parent,kind,rowHeight,click)
     f:EnableMouseWheel(true)
     local function Wheel(_,delta)f.SetOffset(offset-(delta>0 and 3 or -3))end
     f:SetScript("OnMouseWheel",Wheel)
-    for _,r in ipairs(rows) do r:EnableMouseWheel(true);r:SetScript("OnMouseWheel",Wheel) end
+    for _,r in ipairs(rows) do
+        r:EnableMouseWheel(true);r:SetScript("OnMouseWheel",Wheel)
+        if r.profileHit then r.profileHit:EnableMouseWheel(true);r.profileHit:SetScript("OnMouseWheel",Wheel) end
+    end
     bar=W.ScrollBar(f,function()return visible,total,offset end,f.SetOffset)
     return f
 end
@@ -1006,10 +1030,12 @@ function profile.Render()
         end
     end
 end
-OpenProfile=function(id)
+function U.CanOpenPlayerCard(id)
     if not preview or not id then return false end
-    if id~=preview.me and (preview.current==0 or (not preview.view.ProfileSummary(id,preview.current) and
-        not preview.view.ProfileSummary(id,boardSeason))) then return false end
+    return id==preview.me or (preview.current>0 and (preview.view.ProfileSummary(id,preview.current)~=nil or preview.view.ProfileSummary(id,boardSeason)~=nil))
+end
+OpenProfile=function(id)
+    if not U.CanOpenPlayerCard(id) then return false end
     W.CloseChoices()
     tournamentCard=nil
     profileTabs.active="Overview"
@@ -1029,6 +1055,12 @@ OpenProfile=function(id)
     return true
 end
 U.OpenPlayerCard=OpenProfile
+function U.OpenRivalry(id)
+    local d=Data();if not d or not id or not d.me then return false end
+    local model=ns.Rivalries.Evaluate(d,"All Duels")
+    if not model.byId[id] or not OpenProfile(d.me) then return false end
+    profileTabs.active="Statistics";profileTabs.records.SelectRival(id);profile.Render();return true
+end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
     if (scope~="SIMULATED" and scope~="PRIVATE_TEST") or type(member)~="table" or type(member.name)~="string" then return false end
@@ -1053,31 +1085,37 @@ if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
 end
 -- Private history: display local observations, join only confirmed replay IDs.
 local history=Page("history","Match History","Your dueling journey, one match at a time.",-71)
-local historyQuery,historyType,historyOutcome="", "All duels","All outcomes"
-local historySort,reverse="recent",false
+local historyState={query="",kind="All duels",outcome="All outcomes",class="All classes",period="All time",sort="recent",ascending=false}
 local expandedId
 local historyStats=Panel(history)
 local historyIcon=ns.Chrome.Icon(historyStats,"Hall")
 local historyMetrics=Metrics(historyStats,{"Total duels","Wins","Losses","Win rate"})
-local historySearch=Search(history,"Search opponent or realm...",function(v)historyQuery=v;history.Render(true)end)
+local historySearch=Search(history,"Search opponent or realm...",function(v)historyState.query=v;history.Render(true)end)
 local function Values(list)local out={};for _,v in ipairs(list)do out[#out+1]={key=v,label=v}end;return out end
-local typeChoice=Choice(history,Values({"All duels","Ranked","Unranked","Rating capped","Pending","Disputed","Unconfirmed"}),"All duels",function(v)historyType=v;expandedId=nil;history.Render(true)end)
-local outcomeChoice=Choice(history,Values({"All outcomes","Win","Loss","Fled","Opponent fled","Unknown"}),"All outcomes",function(v)historyOutcome=v;expandedId=nil;history.Render(true)end)
+local typeChoice=Choice(history,Values({"All duels","Ranked","Unranked","Rating capped","Pending","Disputed","Unconfirmed"}),"All duels",function(v)historyState.kind=v;expandedId=nil;history.Render(true)end)
+local outcomeChoice=Choice(history,Values({"All outcomes","Win","Loss","Fled","Opponent fled","Unknown"}),"All outcomes",function(v)historyState.outcome=v;expandedId=nil;history.Render(true)end)
+historyState.classValues={{key="All classes",label="All classes"}}
+for _,row in ipairs(ns.ClassMatchups.Roster(ns.Client.Kind())) do
+    historyState.classValues[#historyState.classValues+1]={key=row.class,label=(LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[row.class]) or row.name}
+end
+historyState.classValues[#historyState.classValues+1]={key="Unknown class",label="Unknown class"}
+historyState.classChoice=Choice(history,historyState.classValues,"All classes",function(v)historyState.class=v;expandedId=nil;history.Render(true)end)
+historyState.dateChoice=Choice(history,Values(ns.HistoryRecap.Periods),"All time",function(v)historyState.period=v;expandedId=nil;history.Render(true)end)
 local historyHeader=Panel(history)
 local historyHeaders={}
-local historySorts={"opponent","category","outcome","duration","delta"}
-for i,name in ipairs({"Opponent","Type","Outcome","Elapsed","Rating change"}) do
+local historySorts={"opponent","category","outcome","duration","delta","time"}
+for i,name in ipairs({"Opponent","Type","Outcome","Elapsed","Rating change","Date (UTC)"}) do
     local key=historySorts[i]
     local b=CreateFrame("Button",nil,historyHeader);local t=T(b,name,13,C.pale,"CENTER");t:SetAllPoints(b)
-    b:SetScript("OnClick",function()if historySort==key then reverse=not reverse else historySort=key;reverse=false end;history.Render(true)end)
+    b:SetScript("OnClick",function()if historyState.sort==key then historyState.ascending=not historyState.ascending else historyState.sort=key;historyState.ascending=false end;history.Render(true)end)
     historyHeaders[i]=b
 end
 local historyList=List(history,"history",38,function(item)
-    expandedId=expandedId==item.id and nil or item.id;history.Render()
+    if expandedId==item.id then expandedId=nil;history.Render()
+    else expandedId=item.id;history.Render(false,item.id) end
 end)
-local detail=Panel(historyList)
-local detailMetrics=Metrics(detail,{"Duel","Rating","Elapsed","Result"})
-local detailReason=Text(detail,11,C.muted,"CENTER")
+local detail=ns.HistoryRecapUI.Create(historyList,{profile=OpenProfile,rival=U.OpenRivalry})
+detail:EnableMouseWheel(true);detail:SetScript("OnMouseWheel",function(_,delta)historyList.SetOffset(historyList.Offset()-delta*3)end)
 local function MatchExplanation(item)
     local explanations={
         practice_selected="Unranked duel. No rating or placement credit.",
@@ -1106,56 +1144,52 @@ local function MatchExplanation(item)
 end
 local filtered={}
 local function Refilter()
-    local query=historyQuery:lower()
-    filtered={}
-    for _,r in ipairs(Data().matches) do
-        local v=r.identity
-        local name=v and (v.name.." "..v.fullName.." "..(v.realm or "")) or r.peer or ""
-        local out=Outcome(r.outcome)
-        if name:lower():find(query,1,true) and (historyType=="All duels" or r.category==historyType)
-            and (historyOutcome=="All outcomes" or out==historyOutcome) then filtered[#filtered+1]=r end
+    local d=Data()
+    local stats,why
+    filtered,stats,why=ns.HistoryRecap.Filter(d,historyState)
+    if expandedId then
+        local found=false
+        for _,item in ipairs(filtered) do if item.id==expandedId then found=true;break end end
+        if not found then expandedId=nil end
     end
-    if historySort~="recent" then
-        table.sort(filtered,function(a,b)
-            local function value(r)
-                if historySort=="opponent" then return r.identity and r.identity.name or r.peer or "" end
-                return r[historySort] or (historySort=="delta" and 0 or "")
-            end
-            local x,y=value(a),value(b)
-            if x==y then return a.id<b.id end
-            if reverse then return x<y end
-            return x>y
-        end)
-    end
+    historyState.rivals=expandedId and ns.Rivalries.Evaluate(d,"All Duels") or nil
+    historyList.SetEmptyText(why or (d.storageReason and "Local history unavailable") or
+        (#(d.matches or {})==0 and (d.recordingDisabled and "Duel recording is not active" or "No recorded duels")) or "No matching results")
+    return stats
 end
 historyList.Configure(function(offset,limit)
     local result={};for i=offset+1,math.min(offset+limit,#filtered) do result[#result+1]=filtered[i] end
     return result,#filtered
 end,function(row,item,w,h)HistoryRow(row,item,w,h);row.Mark(item.id==expandedId)end,{
-    frame=detail,Height=function()return expandedId and 83 or 0 end,
+    frame=detail,Height=function()
+        local h=math.min(224,historyList:GetHeight()-38)
+        return expandedId and h>=86 and h or 0
+    end,
     Is=function(item)return item.id==expandedId end,
     Paint=function(item,w,h)
-        FitMetrics(detailMetrics,detail,0,0,w,57)
-        Place(detailReason,detail,6,58,w-12,22);detailReason:SetText(MatchExplanation(item))
-        local result,color=Outcome(item.outcome);Set(detailMetrics[1].value,item.category.." — "..result,color)
-        Set(detailMetrics[2].value,item.before and (Number(item.before).." to "..Number(item.after)) or "—",C.pale)
-        Set(detailMetrics[3].value,Duration(item.duration),C.text)
-        Set(detailMetrics[4].value,item.confirmed and (Data().scope=="LOCAL" and "Peer matched" or "Confirmed") or
-            (Data().scope=="LOCAL" and item.category=="Unranked" and "Local only" or item.category),item.confirmed and GREEN or C.muted)
+        local d=Data()
+        local rival=historyState.rivals and historyState.rivals.byId[item.peer]
+        local explanation=MatchExplanation(item)
+        detail.Paint(item,w,h,d,rival,explanation,U.CanOpenPlayerCard(item.peer))
     end
 })
-function history.Render(reset)
+function history.Render(reset,reveal)
     local d=Data();if not d then return end
     local w,h=history:GetWidth(),history:GetHeight()
     Place(historyStats,history,0,58,w,66);Place(historyIcon,historyStats,17,6,60,54)
     FitMetrics(historyMetrics,historyStats,95,3,w-105,60)
-    Set(historyMetrics[1].value,d.personal.total);Set(historyMetrics[2].value,d.personal.wins,GREEN)
-    Set(historyMetrics[3].value,d.personal.losses,RED);Set(historyMetrics[4].value,Rate(d.personal.winRate),GREEN)
-    Place(historySearch,history,0,141,w*.43,32);Place(typeChoice,history,w*.45,141,w*.25,32);Place(outcomeChoice,history,w*.72,141,w*.28,32)
+    local stats=Refilter()
+    Set(historyMetrics[1].value,d.storageReason and nil or stats.total);Set(historyMetrics[2].value,stats.wins,GREEN)
+    Set(historyMetrics[3].value,stats.losses,RED);Set(historyMetrics[4].value,Rate(stats.winRate),GREEN)
+    local searchW=math.floor(w*.30);local choiceW=(w-searchW-4*8)/4
+    Place(historySearch,history,0,141,searchW,32)
+    for i,control in ipairs({typeChoice,outcomeChoice,historyState.classChoice,historyState.dateChoice}) do
+        Place(control,history,searchW+8+(i-1)*(choiceW+8),141,choiceW,32)
+    end
     Place(historyHeader,history,0,190,w-18,30);FitColumns(historyHeaders,historyHeader,w-18,30,historyWidths)
     Place(historyList,history,0,222,w,math.max(1,h-225))
-    Refilter()
     if reset then historyList.SetOffset(0) else historyList.Render() end
+    if reveal then for i,item in ipairs(filtered) do if item.id==reveal then historyList.Reveal(i);break end end end
 end
 local failed=T(ns.Window.content,"Competitive data is unavailable.",18,C.muted,"CENTER")
 failed:SetPoint("CENTER",ns.Window.content,"CENTER");failed:SetSize(440,30);failed:Hide()

@@ -89,6 +89,7 @@ function methods:CreateTexture()return Frame(self)end
 function methods:CreateFontString()return Frame(self)end
 CreateFrame=function(_,name,parent)local f=Frame(parent);if name then _G[name]=f end;return f end
 local C=setmetatable({}, {__index=function(t,k)local v={1,1,1,1};rawset(t,k,v);return v end})
+ns.Tooltips={Bind=noop}
 ns.Style={color=C,Text=function(parent,t)local f=Frame(parent);f:SetText(t);return f end,Fill=function(parent)return Frame(parent)end,
     Skin=noop,Plate=noop,Action=function(parent,t)local f=Frame(parent);f.label=Frame(f);f.label:SetText(t);return f end,BindFont=noop}
 local activeTweens={}
@@ -138,9 +139,11 @@ assert(loadfile(base.."UI/ChallengesUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/Rivalries.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/ClassMatchups.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."Core/HistoryRecap.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/RivalriesUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/ClassMatchupsUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/PersonalRecordsUI.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."UI/HistoryRecapUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 local count=#frames
@@ -187,6 +190,17 @@ assert(ClickVisible("Rivalries") and statsScroll.scrollOffset>0)
 assert(ClickVisible("Overview") and not statsScroll:IsVisible())
 assert(ClickVisible("Statistics") and statsScroll:IsVisible())
 assert(ClickVisible("Overview"))
+U.ClosePlayerCard();U.Show("history")
+local historyRow
+for _,f in ipairs(frames) do
+    if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then historyRow=f;break end
+end
+assert(historyRow)
+historyRow.scripts.OnClick();assert(HasText("Rating change") and HasText("Latest 5 encounters") and HasText("View Rivalry"))
+historyRow.scripts.OnClick();assert(not HasText("Latest 5 encounters"))
+historyRow.scripts.OnClick();assert(ClickVisible("View Rivalry") and U.IsPlayerCardOpen())
+assert(HasText("Head-to-Head: "..d.matches[1].identity.fullName))
+U.ClosePlayerCard();U.Show("standings");U.OpenPlayerCard(d.me)
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.ClosePlayerCard()
 assert(not U.IsPlayerCardOpen() and U.GetPageScroll("standings")==before)
