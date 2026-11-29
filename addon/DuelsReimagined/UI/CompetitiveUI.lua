@@ -1147,6 +1147,7 @@ local function Refilter()
     local d=Data()
     local stats,why
     filtered,stats,why=ns.HistoryRecap.Filter(d,historyState)
+    historyState.unavailable=why~=nil or d.storageReason~=nil
     if expandedId then
         local found=false
         for _,item in ipairs(filtered) do if item.id==expandedId then found=true;break end end
@@ -1179,8 +1180,12 @@ function history.Render(reset,reveal)
     Place(historyStats,history,0,58,w,66);Place(historyIcon,historyStats,17,6,60,54)
     FitMetrics(historyMetrics,historyStats,95,3,w-105,60)
     local stats=Refilter()
-    Set(historyMetrics[1].value,d.storageReason and nil or stats.total);Set(historyMetrics[2].value,stats.wins,GREEN)
-    Set(historyMetrics[3].value,stats.losses,RED);Set(historyMetrics[4].value,Rate(stats.winRate),GREEN)
+    if historyState.unavailable then
+        for _,metric in ipairs(historyMetrics) do Set(metric.value,nil,C.muted) end
+    else
+        Set(historyMetrics[1].value,stats.total,C.pale);Set(historyMetrics[2].value,stats.wins,GREEN)
+        Set(historyMetrics[3].value,stats.losses,RED);Set(historyMetrics[4].value,Rate(stats.winRate),GREEN)
+    end
     local searchW=math.floor(w*.30);local choiceW=(w-searchW-4*8)/4
     Place(historySearch,history,0,141,searchW,32)
     for i,control in ipairs({typeChoice,outcomeChoice,historyState.classChoice,historyState.dateChoice}) do
