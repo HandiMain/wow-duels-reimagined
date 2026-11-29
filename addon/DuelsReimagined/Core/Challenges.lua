@@ -13,7 +13,6 @@ local function Copy(v)
 end
 local function Periods(t) return floor(t/DAY),floor((t/DAY+3)/7) end
 local function End(id,weekly) return (weekly and ((id+1)*7-3) or id+1)*DAY end
-local metricKeys={"duels","wins","unique","defeated","classes","winclasses","best","rematch","long60","long120"}
 local definitions={
  duels={"The Challenger","Complete %d eligible duels.","Ability_DualWield"},
  wins={"Battleborn","Win %d eligible duels.","INV_Sword_04"},
@@ -29,9 +28,10 @@ local definitions={
 local function Pool(spec)
     local p={}
     for _,entry in ipairs(spec) do
+        local bucket={};p[#p+1]=bucket
         for n=entry[2],entry[3] do
             local d=definitions[entry[1]]
-            p[#p+1]={key=entry[1],target=n,name=d[1],description=string.format(d[2],n),icon=d[3]}
+            bucket[#bucket+1]={key=entry[1],target=n,name=d[1],description=string.format(d[2],n),icon=d[3]}
         end
     end
     return p
@@ -51,10 +51,12 @@ local function Rotation(id,isWeek,client)
     local rows={};local pools=isWeek and weekly or daily
     local salt=client=="forever" and 7 or 0
     for i,pool in ipairs(pools) do
-        rows[i]=Copy(pool[(id+salt+i*11)%#pool+1])
+        local offset=id+salt+i*11
+        local bucket=pool[offset%#pool+1]
+        rows[i]=Copy(bucket[floor(offset/#pool)%#bucket+1])
     end
-    -- Distinct objectives across the two overlapping variety slots: each
-    -- slot rotates without immediately repeating an identical requirement.
+    -- Rotate objective types first, then targets. Never repeat the same
+    -- objective type in a slot in consecutive periods.
     return rows
 end
 Q.Rotation=Rotation
@@ -121,8 +123,9 @@ end
 local function At(raw,t)
     if not Int(t,1,4102444800) then return nil end
     local day,week=Periods(t)
-    local s=raw and Q.Validate(raw) or {version=1,dailyTotal=0,weeklyTotal=0,day=Empty(day),week=Empty(week)}
-    if raw and not Q.Validate(raw) then return nil end
+    local s
+    if raw~=nil then s=Q.Validate(raw);if not s then return nil end
+    else s={version=1,dailyTotal=0,weeklyTotal=0,day=Empty(day),week=Empty(week)} end
     if s.day.id>day or s.week.id>week then return nil end
     if s.day.id<day then s.day=Empty(day) end
     if s.week.id<week then s.week=Empty(week) end
@@ -188,6 +191,14 @@ function Q.Model(raw,t,client,disabled)
     return out
 end
 function Q.RunSelfTest()
+    for _,client in ipairs({"retail","forever"}) do
+        for _,week in ipairs({false,true}) do
+            for i=1,120 do
+                local a,b=Rotation(i,week,client),Rotation(i+1,week,client)
+                for slot=1,3 do assert(a[slot].key~=b[slot].key) end
+            end
+        end
+    end
     local t=1764547200 -- UTC Monday
     local actor,peer="Player-1-A","Player-1-B"
     local function row(time,outcome,p) return {kind="standard",time=time,outcome=outcome,opponent=p or peer,class="MAGE",duration=120} end
