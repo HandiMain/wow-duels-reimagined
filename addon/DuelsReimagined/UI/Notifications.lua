@@ -82,15 +82,31 @@ local congrats=RankLabel("Congratulations!",15,C.text,169,38,222,24)
 local newRank=RankLabel("",25,C.pale,166,65,228,36)
 local transition=RankLabel("",13,C.pale,155,107,243,24)
 local ratingGain=RankLabel("",16,{.49,.92,.30,1},164,137,232,25)
--- The record toast uses the exact existing rank frame and live artwork.
+-- The existing rank pennant owns the backing. The notification-specific
+-- atlas contains only transparent emblems; the Statistics icons stay intact.
+local RECORD_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RecordNotificationEmblems.png"
+local function RecordCell(t,index)
+    if type(index)~="number" or index~=math.floor(index) or index<1 or index>9 then
+        t:SetTexture(nil);return false
+    end
+    local x,y=(index-1)%4*128,math.floor((index-1)/4)*128
+    t:SetTexture(RECORD_ART)
+    t:SetTexCoord((x+.5)/512,(x+127.5)/512,(y+.5)/512,(y+127.5)/512)
+    return true
+end
 local recordIcon=promotion:CreateTexture(nil,"OVERLAY");SmoothTexture(recordIcon)
 Position(recordIcon,promotion,49,47,101,101);recordIcon:Hide()
+local recordArrow=promotion:CreateTexture(nil,"OVERLAY");SmoothTexture(recordArrow)
+Position(recordArrow,promotion,263,92,30,30);RecordCell(recordArrow,9);recordArrow:Hide()
 local recordTitle=RankLabel("",21,{.45,.79,1,1},163,40,230,47)
-local recordValue=RankLabel("",21,{1,.79,.38,1},163,88,230,38)
+local recordOld=RankLabel("",21,{1,.79,.38,1},163,88,100,38)
+recordOld:SetJustifyH("RIGHT")
+local recordNew=RankLabel("",21,{1,.79,.38,1},293,88,100,38)
+recordNew:SetJustifyH("LEFT")
 local recordExtra=RankLabel("",13,C.pale,163,137,230,25)
-for _,label in ipairs({recordTitle,recordValue,recordExtra}) do
-    label:Hide()
-    if S.ConstrainText then S.ConstrainText(label,230,label==recordTitle and 47 or label==recordValue and 38 or 25,9) end
+for _,entry in ipairs({{recordTitle,230,47},{recordOld,100,38},{recordNew,100,38},{recordExtra,230,25}}) do
+    entry[1]:Hide()
+    if S.ConstrainText then S.ConstrainText(entry[1],entry[2],entry[3],9) end
 end
 local rankColors={Aspirant={.76,.53,.32,1},Contender={.77,.81,.86,1},
     Veteran={.97,.77,.36,1},Duelist={.45,.79,1,1},
@@ -346,14 +362,15 @@ local function Paint(m)
     Visible(achievement,achieved);Visible(achConnector,achieved)
     Visible(promotion,rankFrame);Visible(rankClose,rankFrame or achieved)
     for _,region in ipairs({rankArt,congrats,newRank,transition,ratingGain}) do Visible(region,ranked) end
-    for _,region in ipairs({recordIcon,recordTitle,recordValue,recordExtra}) do Visible(region,record) end
+    for _,region in ipairs({recordIcon,recordArrow,recordTitle,recordOld,recordNew,recordExtra}) do Visible(region,record) end
     if record then
         Position(close,panel,WIDTH-29,8,23,23)
         rankCategory:SetText(m.preview and "PREVIEW: Personal record" or "NEW PERSONAL RECORD")
-        ns.PersonalRecordsUI.PaintIcon(recordIcon,m.record.index)
+        RecordCell(recordIcon,m.record.index)
         recordTitle:SetText(m.record.label)
         local R=ns.PersonalRecords
-        recordValue:SetText(R.Format(m.record.key,m.record.old).."  →  "..R.Format(m.record.key,m.record.new))
+        recordOld:SetText(R.Format(m.record.key,m.record.old))
+        recordNew:SetText(R.Format(m.record.key,m.record.new))
         recordExtra:SetText(m.extra>0 and ("+"..m.extra..(m.extra==1 and " more record" or " more records")) or "")
         rankHalo:SetVertexColor(1,.73,.28,1)
     elseif warned then

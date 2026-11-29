@@ -28,6 +28,8 @@ local function Frame(kind,name,parent)
     function f:SetTextColor(...) self.color={...} end
     for _,k in ipairs({"SetFrameStrata","SetClampedToScreen","EnableMouse","SetTexture","SetTexCoord",
         "SetVertexColor","SetAllPoints","SetJustifyH","SetWordWrap","RegisterForClicks"}) do f[k]=noop end
+    function f:SetTexture(v) self.texture=v end
+    function f:SetTexCoord(...) self.uv={...} end
     frames[#frames+1]=f
     return f
 end
@@ -242,13 +244,20 @@ assert(N.PreviewPersonalRecord() and card:IsShown())
 assert(card:GetWidth()==410 and card:GetHeight()==218 and card.point[2]==hud)
 assert(played==beforeRecordSound+1 and lastPlayedPath:find("Achievement.mp3",1,true))
 assert(expiry[#expiry].seconds==7 and not N.PreviewPromotion())
-local icon,value,extra=false,false,false
-for _,f in ipairs(frames) do
-    if f.recordIndex==1 then icon=true end
-    if f.text=="12.6s  →  8.4s" then value=true end
-    if f.text=="+2 more records" then extra=true end
+local icon,arrow,oldValue,newValue,extra
+local function RecordAtlas(f)
+    return f.texture and f.texture:find("RecordNotificationEmblems.png",1,true)
 end
-assert(icon and value and extra)
+for _,f in ipairs(frames) do
+    if RecordAtlas(f) and f.uv[3]==.5/512 then icon=f end
+    if RecordAtlas(f) and f.uv[3]==256.5/512 then arrow=f end
+    if f.text=="12.6s" then oldValue=f end
+    if f.text=="8.4s" then newValue=f end
+    if f.text=="+2 more records" then extra=f end
+end
+assert(icon and arrow and oldValue and newValue and extra)
+assert(icon:IsShown() and arrow:IsShown())
+assert(icon.uv[1]==.5/512 and icon.uv[2]==127.5/512 and icon.uv[4]==127.5/512)
 now=332;combat=true;fire("PLAYER_REGEN_DISABLED")
 assert(not card:IsShown() and expiry[#expiry].cancelled)
 combat=false;fire("PLAYER_REGEN_ENABLED")
@@ -276,7 +285,21 @@ for _,f in ipairs(frames) do if f.text=="+1 more record" then grouped=true end e
 assert(grouped)
 expiry[#expiry].fn();flush();assert(not card:IsShown())
 assert(not N.EmitRecordNotice(notice,false))
-now=360;assert(N.PreviewPromotion() and card:IsShown())
+-- Every record maps to the matching transparent emblem; no rank icon or
+-- font arrow is reused. The shared rank view hides both new textures.
+for i,row in ipairs(ns.PersonalRecords.Rows) do
+    now=360+i*10
+    local before,after=10,20
+    if row.key=="fastest" then before,after=20,10 end
+    assert(N.EmitRecordNotice({id="art-fixture-"..i,before={[row.key]=before},after={[row.key]=after}},false))
+    local x,y=(i-1)%4*128,math.floor((i-1)/4)*128
+    assert(icon.uv[1]==(x+.5)/512 and icon.uv[2]==(x+127.5)/512)
+    assert(icon.uv[3]==(y+.5)/512 and icon.uv[4]==(y+127.5)/512)
+    assert(icon:IsShown() and arrow:IsShown())
+    expiry[#expiry].fn();flush()
+end
+now=450;assert(N.PreviewPromotion() and card:IsShown())
+assert(not icon:IsShown() and not arrow:IsShown())
 prefs.notificationEnabled=false;N.Refresh()
 assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
 print("Personal record notification mock: PASS (locked recording, grouped improvements, custom icon, shared anchor and expiry, silence, disable, duplicate suppression and rank restore)")
