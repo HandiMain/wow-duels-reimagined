@@ -55,13 +55,18 @@ local function Framed(t,slot)
     t:SetTexture(FRAMED_ART)
     t:SetTexCoord((x+.5)/1024,(x+127.5)/1024,(y+.5)/512,(y+127.5)/512)
 end
+local challengeIcons={["challenge-d21"]="INV_Misc_Book_09",["challenge-w9"]="INV_Helmet_06",["challenge-d100"]="INV_Sword_48",["challenge-w36"]="INV_Misc_Book_11",["challenge-d400"]="INV_BannerPVP_02",["challenge-w78"]="INV_Sword_2H_ArcaniteChampion"}
+local function ChallengeIcon(t,icon,parent)
+    t:SetTexture("Interface\\Icons\\"..icon);t:SetTexCoord(.07,.93,.07,.93);ShowFrame(t,parent)
+end
 function U.PaintAchievementIcon(t,id,hidden,parent)
+    if not hidden and challengeIcons[id] then ChallengeIcon(t,challengeIcons[id],parent);return end
     local slot=not hidden and (tourSlots[id] or expansionSlots[id])
     if slot then Framed(t,slot);return end
     PaintIcon(t,hidden and HIDDEN_SLOT or iconSlots[id] or HIDDEN_SLOT,parent)
 end
 local function CategoryIcon(t,cat,index)
-    if cat=="Tournaments" then Framed(t,9) else PaintIcon(t,29+index) end
+    if cat=="Tournaments" then Framed(t,9) elseif cat=="Challenges" then ChallengeIcon(t,"INV_Misc_Book_09") else PaintIcon(t,29+index) end
 end
 local function CollectionIcon(t)
     Sample(t,794,154,80,80);ShowFrame(t)
@@ -246,7 +251,7 @@ Render=function()
     if data.tournamentTest then
         status:SetText((data.tournamentScope=="SIMULATED" and "LOCAL TEST" or "PRIVATE NETWORK TEST").." - Tournament progress does not award achievement points")
     elseif category=="Tournaments" then status:SetText("Tournament achievements unavailable until multiplayer verification") end
-    local columns=w>=940 and #tabs or 3
+    local columns=w>=940 and #tabs or w>=650 and 4 or 3
     local tw=(w-(columns-1)*6)/columns
     local contentY=140+(math.ceil(#tabs/columns)-1)*54
     for i,b in ipairs(tabs) do
