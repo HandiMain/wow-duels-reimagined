@@ -21,7 +21,7 @@ local function Panel(p)
     return f
 end
 local function Button(p,txt,key)
-    local b=S.Action(p,txt,"footer",{plate="dark",edge=C.goldDim,hover=C.gold,text=C.text,fontSize=14,minimumFont=10,tooltip=false})
+    local b=S.Action(p,txt,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=12,shine=.36,shade=.24,rim=.96,hover=C.gold,text=C.text,fontSize=14,minimumFont=10,tooltip=false})
     b:SetScript("OnClick",function() if ns.Navigation then ns.Navigation.SelectKey("academy",key) end end)
     return b
 end
@@ -31,13 +31,19 @@ local function Art(p,index)
     t:SetTexCoord(col*.5,(col+1)*.5,row*96/256,(row+1)*96/256)
     return t
 end
+local function SmallArt(p,index)
+    local t=p:CreateTexture(nil,"ARTWORK");t:SetTexture(ART);ns.Chrome.Sharp(t)
+    local x=index==1 and 20 or 432
+    t:SetTexCoord(x/512,(x+60)/512,420/512,480/512)
+    return t
+end
 -- Pure geometry, independent of live game data. Two columns, bounded text and scroll on small windows.
 local function Geometry(w)
     w=math.max(1,w);local gap=12;local columns=w>=620 and 2 or 1
     local cw=(w-gap*(columns-1))/columns
-    local h=cw<400 and 182 or 160
-    local art=math.min(144,math.max(80,cw*.30))
-    local x=art+17;local tw=math.max(1,cw-x-14)
+    local h=cw<400 and 202 or 184
+    local art=math.min(190,math.max(80,cw*.39))
+    local x=art+12;local tw=math.max(1,cw-x-14)
     local rows=math.ceil(4/columns);local bottom=rows*(h+gap)
     return {gap=gap,columns=columns,cw=cw,h=h,art=art,x=x,tw=tw,bottom=bottom,total=bottom+math.ceil(2/columns)*108}
 end
@@ -57,16 +63,17 @@ local function Layout()
             local col=(i-1)%g.columns;local row=math.floor((i-1)/g.columns)
             At(c.frame,overview,col*(g.cw+g.gap),row*(g.h+g.gap),g.cw,g.h)
             local ah=g.art*.75
-            At(c.art,c.frame,8,(g.h-ah)*.5,g.art,ah)
+            At(c.art,c.frame,4,(g.h-ah)*.5,g.art,ah)
             At(c.title,c.frame,g.x,10,g.tw,30);S.ConstrainText(c.title,g.tw,30,14)
-            At(c.desc,c.frame,g.x,45,g.tw,g.h-90);c.desc:SetJustifyV("TOP")
-            At(c.button,c.frame,g.x,g.h-39,math.min(172,g.tw),29)
+            At(c.desc,c.frame,g.x,46,g.tw,g.h-94);c.desc:SetJustifyV("TOP")
+            At(c.button,c.frame,g.x,g.h-41,math.min(172,g.tw),30)
         end
         for i,c in ipairs(lower) do
             local col=(i-1)%g.columns;local row=math.floor((i-1)/g.columns)
             At(c.frame,overview,col*(g.cw+g.gap),g.bottom+row*108,g.cw,96)
             local bw=math.min(132,g.cw*.39)
-            At(c.title,c.frame,13,9,g.cw-bw-31,25);S.ConstrainText(c.title,g.cw-bw-31,25,12)
+            At(c.art,c.frame,11,9,26,26)
+            At(c.title,c.frame,43,9,g.cw-bw-61,25);S.ConstrainText(c.title,g.cw-bw-61,25,12)
             At(c.button,c.frame,g.cw-bw-12,9,bw,25)
             At(c.desc,c.frame,13,43,g.cw-26,40)
         end
@@ -83,7 +90,9 @@ local function Build()
     root=CreateFrame("Frame",nil,ns.Window.content);root:SetAllPoints();root:Hide()
     title=Label(root,"Duelist Academy",27,C.pale);title:SetPoint("TOPLEFT",root,"TOPLEFT",24,-19)
     sub=Label(root,"Learn, practice, and improve.",13,C.text);sub:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-3)
-    status=Label(root,"Local | Recording disabled",12,C.muted);status:SetPoint("TOPRIGHT",root,"TOPRIGHT",-101,-27)
+    local statusPill=CreateFrame("Frame",nil,root);statusPill:SetSize(174,24);statusPill:SetPoint("TOPRIGHT",root,"TOPRIGHT",-101,-25)
+    S.Skin(statusPill,C.nav,{corner=10,edge=C.goldDim,shine=.12,shade=.12,rim=.75})
+    status=Label(statusPill,"Local | Recording disabled",12,C.muted);status:SetPoint("TOPLEFT",statusPill,"TOPLEFT",6,-2);status:SetPoint("BOTTOMRIGHT",statusPill,"BOTTOMRIGHT",-6,2);status:SetJustifyH("CENTER");status:SetWordWrap(false);S.ConstrainText(status,162,20,10)
     rule=ns.Chrome.Divider(root,430,14);rule:SetPoint("TOPLEFT",root,"TOPLEFT",24,-65);rule:SetPoint("TOPRIGHT",root,"TOPRIGHT",-24,-65)
     scroll=CreateFrame("ScrollFrame",nil,root);scroll:SetPoint("TOPLEFT",root,"TOPLEFT",22,-82);scroll:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-30,15)
     scroll:EnableMouseWheel(true);if scroll.SetClipsChildren then scroll:SetClipsChildren(true) end
@@ -94,10 +103,11 @@ local function Build()
     for i,d in ipairs(sections) do
         local f=Panel(overview)
         cards[i]={frame=f,art=Art(f,i),title=Label(f,d.title,21,C.pale),desc=Label(f,d.detail,13,C.text),button=Button(f,d.action,d.key)}
+        if cards[i].desc.SetSpacing then cards[i].desc:SetSpacing(2) end
     end
     for i,d in ipairs({{"Latest Review","No recorded reviews yet.","View All Reviews","combat-review"},{"Recent Lesson","No lessons started yet.","View All Lessons","class-mastery"}}) do
         local f=Panel(overview)
-        lower[i]={frame=f,title=Label(f,d[1],19,C.pale),desc=Label(f,d[2],13,C.muted),button=Button(f,d[3],d[4])}
+        lower[i]={frame=f,art=SmallArt(f,i),title=Label(f,d[1],19,C.pale),desc=Label(f,d[2],13,C.muted),button=Button(f,d[3],d[4])}
     end
     empty=Panel(canvas);empty:Hide()
     emptyTitle=Label(empty,"",22,C.pale);emptyText=Label(empty,"",14,C.muted)
@@ -127,7 +137,10 @@ function A.RunSelfTest()
         assert(g.cw>0 and g.tw>0 and g.total>g.bottom,"invalid Academy geometry")
         assert(g.x+g.tw+14<=g.cw+.01,"card text exceeds bounds")
         assert(g.columns*g.cw+(g.columns-1)*g.gap<=w+.01,"card row exceeds viewport")
-        assert(g.h-90>0,"description has no space")
+        assert(g.h-94>0,"description has no space")
+        assert(4+g.art<=g.x,"art overlaps text")
+        assert(g.art*.75<=g.h-16,"art exceeds card")
+        assert(g.cw-math.min(132,g.cw*.39)-61>0,"lower heading has no space")
     end
     return true
 end

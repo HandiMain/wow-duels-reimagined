@@ -16,6 +16,13 @@ local sections = {
     { key = "matchhistory", label = "Match History", icon = "Hall", pages = {
         { key = "history", label = "Match History", title = "Match History", subtitle = "Your dueling journey, one match at a time.", competitive = true },
     } },
+    { key = "academy", label = "Academy", icon = "Hall", pages = {
+        { key = "overview", label = "Duelist Academy", title = "Duelist Academy", subtitle = "Learn, practice, and improve.", academy = true },
+        { key = "combat-review", label = "Combat Review", title = "Combat Review", subtitle = "Personal duel recordings.", academy = true },
+        { key = "class-mastery", label = "Class Mastery", title = "Class Mastery", subtitle = "Class and ability lessons.", academy = true },
+        { key = "counterplay", label = "Counterplay", title = "Counterplay", subtitle = "Matchup lessons.", academy = true },
+        { key = "training-journal", label = "Training Journal", title = "Training Journal", subtitle = "Personal practice goals.", academy = true },
+    } },
     { key = "achievements", label = "Achievements", icon = "Hall", pages = {
         { key = "achievements", label = "Achievements", title = "Achievements", subtitle = "Dueling accomplishments", achievements = true },
     } },
@@ -35,13 +42,6 @@ local sections = {
         { key = "host", label = "Host / Spectate", warGames = true,
           title = "War Games: Host / Spectate",
           subtitle = "Organize a private arena match as a spectator." },
-    } },
-    { key = "academy", label = "Academy", icon = "Hall", pages = {
-        { key = "overview", label = "Duelist Academy", title = "Duelist Academy", subtitle = "Learn, practice, and improve.", academy = true },
-        { key = "combat-review", label = "Combat Review", title = "Combat Review", subtitle = "Personal duel recordings.", academy = true },
-        { key = "class-mastery", label = "Class Mastery", title = "Class Mastery", subtitle = "Class and ability lessons.", academy = true },
-        { key = "counterplay", label = "Counterplay", title = "Counterplay", subtitle = "Matchup lessons.", academy = true },
-        { key = "training-journal", label = "Training Journal", title = "Training Journal", subtitle = "Personal practice goals.", academy = true },
     } },
     { key = "addonstatus", label = "Addon Status", icon = "Community", footerWidths = {112,136}, pages = {
         { key = "status", label = "Addon Status", addonStatus = true,
