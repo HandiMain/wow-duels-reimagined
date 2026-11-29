@@ -1110,12 +1110,12 @@ for i,name in ipairs({"Opponent","Type","Outcome","Elapsed","Rating change","Dat
     b:SetScript("OnClick",function()if historyState.sort==key then historyState.ascending=not historyState.ascending else historyState.sort=key;historyState.ascending=false end;history.Render(true)end)
     historyHeaders[i]=b
 end
-local historyList=List(history,"history",38,function(item)
-    if expandedId==item.id then expandedId=nil;history.Render()
-    else expandedId=item.id;history.Render(false,item.id) end
-end)
-local detail=ns.HistoryRecapUI.Create(historyList,{profile=OpenProfile,rival=U.OpenRivalry})
-detail:EnableMouseWheel(true);detail:SetScript("OnMouseWheel",function(_,delta)historyList.SetOffset(historyList.Offset()-delta*3)end)
+local historyList=ns.HistoryScroll.Create(history,38,function(parent,click)return Row(parent,"history",click)end,function(item)
+    if expandedId==item.id then expandedId=nil;history.Render(false,nil,true)
+    else expandedId=item.id;history.Render(false,item.id,true) end
+end,Place)
+local detail=ns.HistoryRecapUI.Create(historyList.DetailParent,{profile=OpenProfile,rival=U.OpenRivalry})
+detail.BindWheel(historyList.Wheel)
 local function MatchExplanation(item)
     local explanations={
         practice_selected="Unranked duel. No rating or placement credit.",
@@ -1148,25 +1148,22 @@ local function Refilter()
     local stats,why
     filtered,stats,why=ns.HistoryRecap.Filter(d,historyState)
     historyState.unavailable=why~=nil or d.storageReason~=nil
+    historyState.expandedIndex=nil
     if expandedId then
-        local found=false
-        for _,item in ipairs(filtered) do if item.id==expandedId then found=true;break end end
-        if not found then expandedId=nil end
+        for i,item in ipairs(filtered) do if item.id==expandedId then historyState.expandedIndex=i;break end end
+        if not historyState.expandedIndex then expandedId=nil end
     end
     historyState.rivals=expandedId and ns.Rivalries.Evaluate(d,"All Duels") or nil
     historyList.SetEmptyText(why or (d.storageReason and "Local history unavailable") or
         (#(d.matches or {})==0 and (d.recordingDisabled and "Duel recording is not active" or "No recorded duels")) or "No matching results")
     return stats
 end
-historyList.Configure(function(offset,limit)
-    local result={};for i=offset+1,math.min(offset+limit,#filtered) do result[#result+1]=filtered[i] end
-    return result,#filtered
-end,function(row,item,w,h)HistoryRow(row,item,w,h);row.Mark(item.id==expandedId)end,{
+historyList.Configure(function()return filtered,historyState.expandedIndex end,
+    function(row,item,w,h)HistoryRow(row,item,w,h);row.Mark(item.id==expandedId)end,{
     frame=detail,Height=function()
         local h=math.min(224,historyList:GetHeight()-38)
         return expandedId and h>=86 and h or 0
     end,
-    Is=function(item)return item.id==expandedId end,
     Paint=function(item,w,h)
         local d=Data()
         local rival=historyState.rivals and historyState.rivals.byId[item.peer]
@@ -1174,7 +1171,7 @@ end,function(row,item,w,h)HistoryRow(row,item,w,h);row.Mark(item.id==expandedId)
         detail.Paint(item,w,h,d,rival,explanation,U.CanOpenPlayerCard(item.peer))
     end
 })
-function history.Render(reset,reveal)
+function history.Render(reset,reveal,animate)
     local d=Data();if not d then return end
     local w,h=history:GetWidth(),history:GetHeight()
     Place(historyStats,history,0,58,w,66);Place(historyIcon,historyStats,17,6,60,54)
@@ -1193,8 +1190,8 @@ function history.Render(reset,reveal)
     end
     Place(historyHeader,history,0,190,w-18,30);FitColumns(historyHeaders,historyHeader,w-18,30,historyWidths)
     Place(historyList,history,0,222,w,math.max(1,h-225))
-    if reset then historyList.SetOffset(0) else historyList.Render() end
-    if reveal then for i,item in ipairs(filtered) do if item.id==reveal then historyList.Reveal(i);break end end end
+    historyList.Render(animate,reveal and historyState.expandedIndex)
+    if reset then historyList.SetOffset(0) end
 end
 local failed=T(ns.Window.content,"Competitive data is unavailable.",18,C.muted,"CENTER")
 failed:SetPoint("CENTER",ns.Window.content,"CENTER");failed:SetSize(440,30);failed:Hide()

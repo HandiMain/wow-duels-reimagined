@@ -33,24 +33,35 @@ local function ClassColor(class)
     return c and {c.r,c.g,c.b,1} or C.text
 end
 local function Identity(parent)
-    local f=Panel(parent)
+    local f=CreateFrame("Frame",nil,parent)
+    f.tint=f:CreateTexture(nil,"BACKGROUND");f.tint:SetColorTexture(1,1,1,1)
     f.crest=f:CreateTexture(nil,"ARTWORK");f.icon=f:CreateTexture(nil,"OVERLAY")
     f.name=Text(f,20,C.pale,"LEFT");f.class=Text(f,12,C.muted,"LEFT")
-    function f.Paint(w,h,info,name,class)
-        local icon=math.min(48,h-10)
-        Place(f.icon,f,8,(h-icon)/2,icon,icon)
+    function f.Paint(w,h,info,name,class,right)
+        local faction=info and info.faction
+        local r,g,b=.16,.13,.09
+        if faction=="Alliance" then r,g,b=.12,.26,.48 elseif faction=="Horde" then r,g,b=.43,.11,.08 end
+        Place(f.tint,f,0,0,w,h)
+        -- Existing native gradient support; no new image or faction assumption.
+        if f.tint.SetGradient and CreateColor then
+            local edge=CreateColor(r,g,b,.6);local center=CreateColor(r,g,b,0)
+            if not pcall(f.tint.SetGradient,f.tint,"HORIZONTAL",right and center or edge,right and edge or center) then f.tint:SetColorTexture(r,g,b,.22) end
+        else f.tint:SetColorTexture(r,g,b,.22) end
+        local icon=math.min(48,h-12)
+        Place(f.crest,f,right and w-h-4 or 4,3,h-6,h-6)
+        ns.ChallengesUI.PaintFaction(f.crest,faction);f.crest:SetAlpha(.18)
+        Place(f.icon,f,right and w-icon-12 or 12,(h-icon)/2,icon,icon)
         local shown=ns.ClassMatchupsUI.PaintClassIcon(f.icon,class)
         if not shown then ns.Chrome.Sharp(f.icon);f.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark");f.icon:SetTexCoord(.07,.93,.07,.93);f.icon:Show() end
-        Place(f.crest,f,w-h-2,4,h-8,h-8)
-        ns.ChallengesUI.PaintFaction(f.crest,info and info.faction);f.crest:SetAlpha(.27)
-        local x=icon+15
-        Put(f.name,f,x,3,w-x-h+8,math.floor(h*.55),name,ClassColor(class))
-        Put(f.class,f,x,math.floor(h*.55),w-x-h+8,math.floor(h*.40),ClassName(class),C.muted)
+        local x=right and 10 or icon+22
+        f.name:SetJustifyH(right and "RIGHT" or "LEFT");f.class:SetJustifyH(right and "RIGHT" or "LEFT")
+        Put(f.name,f,x,8,w-icon-34,math.floor(h*.46),name,ClassColor(class))
+        Put(f.class,f,x,math.floor(h*.53),w-icon-34,math.floor(h*.34),ClassName(class),C.muted)
     end
     return f
 end
 local function Metric(parent,label)
-    local f=Panel(parent);f.label=Text(f,12,C.muted);f.label:SetText(label)
+    local f=CreateFrame("Frame",nil,parent);f.label=Text(f,12,C.muted);f.label:SetText(label)
     f.value=Text(f,20,C.pale);f.sub=Text(f,11,C.muted)
     return f
 end
@@ -59,8 +70,15 @@ local function MetricLayout(f,w,h)
     if S.ConstrainText then S.ConstrainText(f.value,w-8,math.max(14,h-32),9);S.ConstrainText(f.sub,w-8,16,9) end
 end
 function U.Create(parent,actions)
-    local f=Panel(parent);f:Hide()
-    local result=Text(f,22,C.pale);local elapsed=Text(f,18,C.pale);local caption=Text(f,10,C.muted)
+    local f=CreateFrame("Frame",nil,parent);f:Hide()
+    local backing=S.Fill(f,C.body,"BACKGROUND");backing:SetAllPoints(f)
+    S.Plate(f,"shellCopper",{corner=15,layer="ARTWORK",sublevel=1})
+    local line= S.Fill(f,C.goldDim,"ARTWORK");line:SetAlpha(.55)
+    local separators={S.Fill(f,C.goldDim,"ARTWORK"),S.Fill(f,C.goldDim,"ARTWORK")}
+    for _,v in ipairs(separators) do v:SetAlpha(.35) end
+    local heading=CreateFrame("Frame",nil,f)
+    S.Plate(heading,"cardHeading",{corner=12,layer="ARTWORK"})
+    local result=Text(heading,24,C.pale);local elapsed=Text(f,18,C.pale);local caption=Text(f,10,C.muted)
     local own,opponent=Identity(f),Identity(f)
     local swords=ns.Chrome.Icon(f,"Hall")
     local rating,rival,recent=Metric(f,"Rating change"),Metric(f,"Lifetime vs opponent"),Metric(f,"Latest 5 encounters")
@@ -71,6 +89,9 @@ function U.Create(parent,actions)
     local item
     local profileButton=Button(f,"View Opponent Profile",function()if item then actions.profile(item.peer) end end)
     local rivalButton=Button(f,"View Rivalry",function()if item then actions.rival(item.peer) end end)
+    function f.BindWheel(wheel)
+        for _,b in ipairs({f,profileButton,rivalButton}) do b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",function(_,delta)wheel(delta)end) end
+    end
     function f.Paint(m,w,h,d,r,explanation,canProfile)
         item=m
         local ownInfo=d.identities and d.identities[d.me]
@@ -84,9 +105,9 @@ function U.Create(parent,actions)
         -- Normal window fits the full recap. On very small screens keep
         -- the result, explanation and existing navigation accessible.
         local tiny=h<176
-        for _,region in ipairs({own,opponent,swords,caption,rating,rival,recent}) do region:SetShown(not tiny) end
+        for _,region in ipairs({own,opponent,swords,caption,rating,rival,recent,line,separators[1],separators[2]}) do region:SetShown(not tiny) end
         if tiny then
-            Put(result,f,8,2,w*.48-12,24,outcome,color)
+            Place(heading,f,8,2,w*.48-12,24);Put(result,heading,0,0,w*.48-12,24,outcome,color)
             Put(elapsed,f,w*.48,2,w*.52-8,24,ns.PersonalRecords.Format("longest",m.duration).." elapsed",C.pale)
             Put(reason,f,8,29,w-16,math.max(15,h-63),explanation,C.muted)
             local bw=math.min(255,(w-30)/2)
@@ -98,15 +119,17 @@ function U.Create(parent,actions)
         local compact=h<207
         local topH=compact and 52 or 73
         local midW=math.min(w*.30,220);local sideW=(w-midW-24)/2
-        Place(own,f,8,7,sideW,topH);own.Paint(sideW,topH,ownInfo,"You (current)",ownInfo and ownInfo.class)
-        Place(opponent,f,w-sideW-8,7,sideW,topH);opponent.Paint(sideW,topH,info,info and (info.name or info.fullName) or "Unknown opponent",ns.HistoryRecap.Class(m))
+        Place(own,f,8,7,sideW,topH);own.Paint(sideW,topH,ownInfo,"You (current)",ownInfo and ownInfo.class,false)
+        Place(opponent,f,w-sideW-8,7,sideW,topH);opponent.Paint(sideW,topH,info,info and (info.name or info.fullName) or "Unknown opponent",ns.HistoryRecap.Class(m),true)
         local cx=(w-midW)/2
-        Put(result,f,cx,3,midW,compact and 22 or 26,outcome,color)
+        Place(heading,f,cx,3,midW,compact and 22 or 28);Put(result,heading,4,0,midW-8,compact and 22 or 28,outcome,color)
         local icon=compact and 18 or 28
         Place(swords,f,cx+3,compact and 25 or 32,icon,icon)
         Put(elapsed,f,cx+icon+5,compact and 24 or 30,midW-icon-10,23,ns.PersonalRecords.Format("longest",m.duration),C.pale)
         Put(caption,f,cx,compact and 46 or 56,midW,15,"Elapsed (incl. countdown)",C.muted)
         local my=topH+12;local mh=compact and 47 or 60;local mw=(w-32)/3
+        Place(line,f,10,my-3,w-20,1)
+        for i,v in ipairs(separators) do Place(v,f,8+i*(mw+8)-4,my+8,1,mh-16) end
         for i,p in ipairs({rating,rival,recent}) do Place(p,f,8+(i-1)*(mw+8),my,mw,mh);MetricLayout(p,mw,mh) end
         local confirmed=m.confirmed and type(m.before)=="number" and type(m.after)=="number" and type(m.delta)=="number"
         rating.value:SetText(confirmed and string.format("%+d",m.delta) or "—")

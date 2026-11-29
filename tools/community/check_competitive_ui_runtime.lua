@@ -144,6 +144,8 @@ assert(loadfile(base.."UI/RivalriesUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/ClassMatchupsUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/PersonalRecordsUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/HistoryRecapUI.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."UI/HistoryScroll.lua"))("DuelsReimagined",ns)
+ns.Motion.Duration=function()return .17 end
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 local count=#frames
@@ -196,9 +198,15 @@ for _,f in ipairs(frames) do
     if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then historyRow=f;break end
 end
 assert(historyRow)
-historyRow.scripts.OnClick();assert(HasText("Rating change") and HasText("Latest 5 encounters") and HasText("View Rivalry"))
-historyRow.scripts.OnClick();assert(not HasText("Latest 5 encounters"))
-historyRow.scripts.OnClick();assert(ClickVisible("View Rivalry") and U.IsPlayerCardOpen())
+historyRow.scripts.OnClick();FinishTweens();assert(HasText("Rating change") and HasText("Latest 5 encounters") and HasText("View Rivalry"))
+-- Row pool can recycle after reveal; locate the selected row again.
+local function SelectedHistoryRow()
+    for _,f in ipairs(frames) do
+        if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then return f end
+    end
+end
+assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens();assert(not HasText("Latest 5 encounters"))
+assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens();assert(ClickVisible("View Rivalry") and U.IsPlayerCardOpen())
 assert(HasText("Head-to-Head: "..d.matches[1].identity.fullName))
 U.ClosePlayerCard();U.Show("standings");U.OpenPlayerCard(d.me)
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
