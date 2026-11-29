@@ -60,7 +60,7 @@ class ResultVisualTest(unittest.TestCase):
             data=file.read_bytes()
             self.assertEqual(data[:12],b"BLP2"+struct.pack("<I4B",1,2,8,7,0))
             w,h=struct.unpack_from("<II",data,12)
-            self.assertEqual((w,h),(2048,1024) if file.stem=="ResultFrozen" else (1024,512))
+            self.assertEqual((w,h),(2048,1024))
             offset=struct.unpack_from("<I",data,20)[0]
             size=struct.unpack_from("<I",data,84)[0]
             self.assertEqual(size,w*h)
@@ -85,33 +85,18 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn('style.id~="classic" and K and K.ResultTexture(style)',src)
         self.assertIn('DuelResultBanner.tga',src)
 
-    def test_frozen_crown_atlases_are_distinct_and_runtime_owned(self):
-        frames=set()
-        for name in ("ResultFrozenGrow.blp","ResultFrozenIdle.blp"):
-            data=(ROOT/"Media/Skin"/name).read_bytes()
-            self.assertEqual(data[:12],b"BLP2"+struct.pack("<I4B",1,2,8,7,0))
-            w,h=struct.unpack_from("<II",data,12)
-            self.assertEqual((w,h),(2048,1024))
-            offset=struct.unpack_from("<I",data,20)[0]
-            self.assertEqual(len(data),offset+w*h)
-            for row in range(8):
-                for col in range(2):
-                    # 1024x128 cells, with DXT5's contiguous 4x4 blocks.
-                    frame=b"".join(data[offset+16*(y*(w//4)+col*256):
-                                        offset+16*(y*(w//4)+(col+1)*256)]
-                                   for y in range(row*32,(row+1)*32))
-                    self.assertEqual(len(frame),1024*128)
-                    frames.add(frame)
-        # The growth endpoint and idle beginning intentionally match.
-        self.assertGreaterEqual(len(frames),31)
+    def test_frozen_returns_to_overlay_motion(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
-        self.assertIn('if style.id=="frozen" then StartFrozen(win);return end',src)
-        self.assertIn('styleMotion.id=="frozen" and DrawFrozen or DrawStyle',src)
-        self.assertIn('ornament:SetTexCoord(0,1,.25,1)',src)
-        self.assertIn('frozenCrown:SetTexture(nil)',src)
-        self.assertIn('if S.Get("reduceMotion")==true then ResetFrozenGeometry();return end',src)
-        self.assertIn('ResetFrozenGeometry()',src.split('local function StopStyleEffects()',1)[1].split('local function DrawStyle',1)[0])
-        self.assertNotIn('frozen={mask=',src)
+        self.assertIn('frozen={mask="ProfileEffectSpark.tga"',src)
+        self.assertIn('if id=="frozen" then',src)
+        self.assertIn('M.Loop(styleMotionKey,styleMotion.config.duration,DrawStyle)',src)
+        self.assertIn('ornament:SetTexCoord(0,1,0,1)',src)
+        self.assertIn('M.Stop(styleMotionKey)',src)
+        for obsolete in ("StartFrozen", "DrawFrozen", "ResetFrozenGeometry",
+                         "ResultFrozenGrow.blp", "ResultFrozenIdle.blp"):
+            self.assertNotIn(obsolete,src)
+        for name in ("ResultFrozenGrow.blp","ResultFrozenIdle.blp"):
+            self.assertFalse((ROOT/"Media/Skin"/name).exists())
 
 if __name__=="__main__":
     unittest.main()

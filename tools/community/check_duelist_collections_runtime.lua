@@ -107,9 +107,29 @@ for id,row in pairs(model.byKind.result) do
     local file=path:gsub("^Interface\\AddOns\\DuelsReimagined\\",root):gsub("\\","/")
     local handle=assert(io.open(file,"rb"));local header=handle:read(20);handle:close()
     assert(header:sub(1,4)=="BLP2" and header:byte(9)==2 and header:byte(10)==8 and header:byte(11)==7)
-    assert(header:byte(13)==0 and header:byte(14)==4 and header:byte(17)==0 and header:byte(18)==2)
+    assert(header:byte(13)==0 and header:byte(14)==8 and header:byte(17)==0 and header:byte(18)==4)
     end
 end
+-- Both faction result styles share the existing 500-win achievement.
+local requirement,target=A.GetRequirement("born")
+assert(target==500)
+assert(K.Rewards("born"):find("Result style: Horde Glory",1,true))
+assert(K.Rewards("born"):find("Result style: Alliance Glory",1,true))
+assert(not (K.Rewards("conqueror") or ""):find("Result style: Horde Glory",1,true))
+for _,kind in ipairs({"retail","forever"}) do
+    client=kind
+    for _,wins in ipairs({499,500}) do
+        local m=K.Model({scope="LOCAL",rows={{id="born",earned=wins>=500,progress=wins}}})
+        for _,id in ipairs({"horde","alliance"}) do
+            local row=m.byKind.result[id]
+            assert(row.achievement=="born" and row.target==500 and row.progress==wins)
+            assert(row.earned==(wins>=500))
+        end
+    end
+    local isolated=K.Model({scope="LOCAL",rows={{id="born",earned=true,progress=500,testOnly=true}}})
+    assert(not isolated.byKind.result.horde.earned and not isolated.byKind.result.alliance.earned)
+end
+client="retail"
 assert(K.Rewards("rising")=="Background: Blackrock Depths")
 assert(K.Rewards("spree")=="Background: Molten Core; Border: Bloodforged")
 assert(K.Rewards("tested")=="Border: Battle Forged")

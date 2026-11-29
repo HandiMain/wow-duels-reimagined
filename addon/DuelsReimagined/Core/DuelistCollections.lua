@@ -113,7 +113,7 @@ catalog[#catalog+1]={"result","infernal","Infernal Triumph","seasoned",nil,nil,n
 catalog[#catalog+1]={"result","arcane","Arcane Triumph","challenger",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultArcane.blp",motion="arcane",color={0.84,0.63,1}}}
 catalog[#catalog+1]={"result","fel","Fel Triumph","master",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultFel.blp",motion="fel",color={0.69,1,0.42}}}
 catalog[#catalog+1]={"result","celestial","Celestial Triumph","dedicated",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultCelestial.blp",motion="celestial",color={1,0.92,0.62}}}
-catalog[#catalog+1]={"result","horde","Horde Glory","conqueror",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultHorde.blp",motion="horde",color={1,0.66,0.36}}}
+catalog[#catalog+1]={"result","horde","Horde Glory","born",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultHorde.blp",motion="horde",color={1,0.66,0.36}}}
 catalog[#catalog+1]={"result","alliance","Alliance Glory","born",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultAlliance.blp",motion="alliance",color={0.67,0.85,1}}}
 local function Client()
     return ns.Client and ns.Client.Kind and ns.Client.Kind() or "unsupported"
