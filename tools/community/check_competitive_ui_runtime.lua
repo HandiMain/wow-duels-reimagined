@@ -59,6 +59,8 @@ local methods={}
 function methods:SetSize(w,h)self.w=w;self.h=h end
 function methods:SetWidth(w)self.w=w end
 function methods:SetHeight(h)self.h=h end
+function methods:SetScrollChild(child)self.scrollChild=child end
+function methods:SetVerticalScroll(value)self.scrollOffset=value end
 function methods:GetParent()return self.parent end
 function methods:SetParent(p)self.parent=p end
 function methods:GetWidth()return self.w or 0 end
@@ -133,6 +135,10 @@ assert(loadfile(base.."UI/DuelistCollectionsUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/Challenges.lua"))("DuelsReimagined",ns)
 GetServerTime=function()return 1764547200 end
 assert(loadfile(base.."UI/ChallengesUI.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."Core/Rivalries.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."UI/RivalriesUI.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."UI/PersonalRecordsUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 local count=#frames
@@ -164,6 +170,20 @@ assert(U.IsPlayerCardOpen() and navigations==0 and U.GetPageScroll("standings")=
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.OpenPlayerCard(d.me);U.Refresh()
 assert(U.IsPlayerCardOpen() and navigations==0)
+local function ClickVisible(label)
+    for _,f in ipairs(frames) do
+        if f:IsVisible() and type(f.label)=="table" and f.label:GetText()==label and f.scripts.OnClick then f.scripts.OnClick();return true end
+    end
+end
+assert(ClickVisible("Statistics"))
+assert(HasText("Personal Records") and HasText("Greatest Rival") and HasText("Recent Encounters"))
+local statsScroll
+for _,f in ipairs(frames) do if f.scrollChild and f:IsVisible() then statsScroll=f;break end end
+assert(statsScroll and statsScroll.scrollOffset==0)
+assert(ClickVisible("Rivalries") and statsScroll.scrollOffset>0)
+assert(ClickVisible("Overview") and not statsScroll:IsVisible())
+assert(ClickVisible("Statistics") and statsScroll:IsVisible())
+assert(ClickVisible("Overview"))
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.ClosePlayerCard()
 assert(not U.IsPlayerCardOpen() and U.GetPageScroll("standings")==before)

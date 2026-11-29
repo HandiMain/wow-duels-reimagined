@@ -974,7 +974,7 @@ function profile.Render()
         Place(profileAwards,profile,x,ay,w,ah);PaintProfileAwards(d,own,w,ah,awards)
     end
     local lowerY=h-lowerH;local sw=w;local ow=w
-    local oppY=recordPane and top+176 or statY+72
+    local oppY=statY+72
     Place(seasonsPanel,profile,0,lowerY,sw,lowerH);Place(opponentPanel,profile,0,oppY,ow,math.max(1,h-oppY))
     Place(opponentEmpty,opponentPanel,10,60,ow-20,25)
     local widths={.24,.20,.20,.18,.18};local x=10
@@ -992,7 +992,7 @@ function profile.Render()
         end
     end
     local opponents={}
-    local opponentStats=recordPane and p.stats or stat
+    local opponentStats=stat
     for id,stats in pairs(opponentStats.opponents or {}) do opponents[#opponents+1]={id=id,stats=stats} end
     table.sort(opponents,function(a,b)local x,y=a.stats.wins+a.stats.losses,b.stats.wins+b.stats.losses;if x~=y then return x>y end;return a.id<b.id end)
     opponentEmpty:SetShown(#opponents==0)

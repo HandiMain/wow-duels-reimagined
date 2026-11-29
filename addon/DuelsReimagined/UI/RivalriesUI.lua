@@ -129,11 +129,11 @@ function U.Create(parent,changed,openProfile,wheel)
             Place(p.detail,p,68,54,cw-75,20);Fit(p.detail,cw-75,20)
             p.item=model.highlights[p.key];p.name:SetText(p.item and Name(p.item) or "Not established")
             p.detail:SetText(p.item and (p.key=="greatest" and p.item.total.." duels" or WL(p.item)) or "5 encounters required")
-            p.hit:SetEnabled(p.item~=nil);p.icon:SetAlpha(p.item and 1 or .55)
+            Enable(p.hit,p.item~=nil);p.icon:SetAlpha(p.item and 1 or .55)
         end
         Place(sortButton,f,w-126,130,126,26);sortButton.label:SetText(sort)
         Place(hint,f,0,130,w-134,26)
-        hint:SetText(d.scope=="SIMULATED" and "LOCAL TEST — no rivalry data saved" or model.reason or "Select a rival to view head-to-head history")
+        hint:SetText(d.scope=="SIMULATED" and ("LOCAL TEST — "..(model.reason or "no rivalry data saved")) or model.reason or "Select a rival to view head-to-head history")
         Fit(hint,w-134,26)
         local xs={0,.35,.46,.60,.73};local ws={.35,.11,.14,.13,.27}
         for i,h in ipairs(headers) do Place(h,f,w*xs[i]+(i==1 and 8 or 0),161,w*ws[i]-(i==1 and 8 or 0),19) end

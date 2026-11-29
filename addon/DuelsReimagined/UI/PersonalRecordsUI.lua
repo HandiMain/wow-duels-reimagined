@@ -50,7 +50,7 @@ function U.Create(parent,changed,openProfile)
         buttons[i]=Button(f,key,function()selected=key;rival.Reset();changed()end)
         buttons[i]:EnableMouseWheel(true);buttons[i]:SetScript("OnMouseWheel",Wheel)
     end
-    local toggle=Button(f,"Competitive Opponents",function()Offset(rivalryY)end)
+    local toggle=Button(f,"Rivalries",function()Offset(rivalryY)end)
     toggle:EnableMouseWheel(true);toggle:SetScript("OnMouseWheel",Wheel)
     local hint=Text(f,11,C.muted,"CENTER")
     local rows={}
@@ -61,7 +61,6 @@ function U.Create(parent,changed,openProfile)
         row.value=Text(row,22,C.pale,"RIGHT");rows[i]=row
     end
     function viewport.Reset()selected="All Duels";rival.Reset();Offset(0) end
-    function viewport.ShowingOpponents()return false end
     function viewport.Paint(data,player,info,spec,profile)
         local w=viewport.ContentWidth(viewport:GetWidth())
         f:SetWidth(w)
@@ -89,7 +88,8 @@ function U.Create(parent,changed,openProfile)
         local model=ns.PersonalRecords.Evaluate(data,selected,profile)
         local hintText=data.scope=="SIMULATED" and "Local test — no personal records saved" or model.reason or "Recorded duels • Countdown included • UTC days"
         local startY=176;local col=math.floor((w-10)/2)
-        local rh=math.max(66,math.floor((ns.Settings.Get("fontScale") or 1)*54))
+        local fontScale=ns.Settings and ns.Settings.Get("fontScale") or 1
+        local rh=math.max(66,math.floor(fontScale*54))
         local hintY=startY+4*(rh+6)
         hint:SetText(hintText);Place(hint,f,0,hintY,w,17);hint:Show()
         for i,row in ipairs(rows) do
@@ -103,6 +103,7 @@ function U.Create(parent,changed,openProfile)
                 Place(row.name,row,left,3,cw-left-valueW-8,20)
                 Place(row.desc,row,left,24,cw-left-valueW-8,math.max(16,rh-27))
                 Place(row.value,row,cw-valueW-8,4,valueW,rh-8)
+                if S.ConstrainText then S.ConstrainText(row.name,cw-left-valueW-8,20,9);S.ConstrainText(row.value,valueW,rh-8,9) end
                 row.value:SetText(ns.PersonalRecords.Format(ns.PersonalRecords.Rows[i].key,model.values[ns.PersonalRecords.Rows[i].key],selected))
             end
         end
