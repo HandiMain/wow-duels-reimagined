@@ -917,10 +917,11 @@ function profile.Render()
     local identityWidth=w-math.min(150,w*.28)-20
     Place(profileName,profileHero,left,8,identityWidth,32);Set(profileName,v and (d.scope=="LOCAL" and not v.realm and v.fullName or v.name) or "Unknown player")
     local race=ns.PlayerShowcase.Race(profileId,d.scope)
+    local spec=own and ns.PlayerShowcase.Specialization and ns.PlayerShowcase.Specialization(profileId,d.scope)
     local equipped=titleModel and titleModel.equipped and titleModel.byId[titleModel.equipped]
     profileTabs.titleText:SetShown(not not equipped)
     Place(profileTabs.titleText,profileHero,left,37,identityWidth,20);Set(profileTabs.titleText,equipped and equipped.name or "")
-    Place(profileIdentity,profileHero,left,equipped and 58 or 42,identityWidth,20);Set(profileIdentity,v and ((race and race.." " or "")..(v.class or "Unknown class")..(own and ns.PlayerShowcase.Specialization and ns.PlayerShowcase.Specialization(profileId,d.scope) and ("  •  "..ns.PlayerShowcase.Specialization(profileId,d.scope)) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
+    Place(profileIdentity,profileHero,left,equipped and 58 or 42,identityWidth,20);Set(profileIdentity,v and ((race and race.." " or "")..(v.class or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
     Place(profileRealm,profileHero,equipped and left+120 or left,equipped and 82 or 65,math.max(1,identityWidth-(equipped and 120 or 0)),18);Set(profileRealm,v and v.realm or "—")
     local rankW=math.min(150,w*.28);Place(profileRank,profileHero,w-rankW-6,64,rankW,22);Set(profileRank,p.rank and p.rank.label or "Unranked")
     local placement=Placement(d,p,profileSeason)
@@ -1027,7 +1028,7 @@ profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview o
 if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
     profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
     profile:SetScript("OnEvent",function(_,event,unit)
-        if event=="PLAYER_SPECIALIZATION_CHANGED" and unit=="player" and card:IsShown() and preview and not tournamentCard then profile.Render() end
+        if event=="PLAYER_SPECIALIZATION_CHANGED" and (not issecretvalue or not issecretvalue(unit)) and unit=="player" and card:IsShown() and preview and not tournamentCard then profile.Render() end
     end)
 end
 -- Private history: display local observations, join only confirmed replay IDs.
