@@ -85,7 +85,7 @@ local ratingGain=RankLabel("",16,{.49,.92,.30,1},164,137,232,25)
 -- The record toast uses the exact existing rank frame and live artwork.
 local recordIcon=promotion:CreateTexture(nil,"OVERLAY");SmoothTexture(recordIcon)
 Position(recordIcon,promotion,49,47,101,101);recordIcon:Hide()
-local recordTitle=RankLabel("",21,C.pale,163,40,230,47)
+local recordTitle=RankLabel("",21,{.45,.79,1,1},163,40,230,47)
 local recordValue=RankLabel("",21,{1,.79,.38,1},163,88,230,38)
 local recordExtra=RankLabel("",13,C.pale,163,137,230,25)
 for _,label in ipairs({recordTitle,recordValue,recordExtra}) do
@@ -353,7 +353,7 @@ local function Paint(m)
         ns.PersonalRecordsUI.PaintIcon(recordIcon,m.record.index)
         recordTitle:SetText(m.record.label)
         local R=ns.PersonalRecords
-        recordValue:SetText(R.Format(m.record.key,m.record.old).."  >  "..R.Format(m.record.key,m.record.new))
+        recordValue:SetText(R.Format(m.record.key,m.record.old).."  →  "..R.Format(m.record.key,m.record.new))
         recordExtra:SetText(m.extra>0 and ("+"..m.extra..(m.extra==1 and " more record" or " more records")) or "")
         rankHalo:SetVertexColor(1,.73,.28,1)
     elseif warned then

@@ -50,7 +50,7 @@ _G.PlaySoundFile=function(path,channel)
     lastPlayedPath=path;played=played+1;return true,played
 end
 _G.StopSound=function()stopped=stopped+1 end
-local prefs={notificationEnabled=true,notificationSounds=true}
+local prefs={notificationEnabled=true,notificationSounds=true,personalRecordNotifications=true,personalRecordNotificationSound="achievement"}
 local simulation=false;local simulatedMatches={}
 local localEnabled=false;local localMatches={}
 local snoozed,pc,dc,links
@@ -58,6 +58,7 @@ links=0
 local ns={
     Client={IsSupported=function()return true end},
     AchievementUI={PaintAchievementIcon=function(f,id)f.achievementID=id end},
+    PersonalRecordsUI={PaintIcon=function(f,index)f.recordIndex=index end},
     CompetitiveStorage={LocalRecordingEnabled=function()return localEnabled end},
     CompetitivePreview={IsActive=function()return simulation end,Get=function()return {scope=simulation and "SIMULATED" or "LOCAL",matches=simulation and simulatedMatches or localMatches}end},
     CompetitiveUI={CreateRankEmblem=function(parent)
@@ -97,6 +98,7 @@ U.Observe(R("0.1.1","0.1.1"));assert(not U.GetNotice())
 assert(loadfile(root.."Core/SeasonRules.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/Achievements.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/DuelistTitles.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."UI/Notifications.lua"))("DuelsReimagined",ns)
 local card,events
 for _,f in ipairs(frames) do
@@ -230,3 +232,47 @@ now=310;assert(N.PreviewWarning() and card:IsShown())
 N.ClearPrivateTournamentGrace(grace.event,grace.match,grace.sequence);assert(card:IsShown())
 prefs.notificationEnabled=false;N.Refresh();assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
 print("Private tournament grace notification mock: PASS (exact dismissal, no projection required, unrelated popup preserved)")
+
+-- Personal records use the existing shared presentation and queue.
+prefs.notificationEnabled=true;now=330
+localEnabled=false
+assert(not N.CaptureRecordBaseline(),"locked live recording must stay locked")
+local beforeRecordSound=played
+assert(N.PreviewPersonalRecord() and card:IsShown())
+assert(card:GetWidth()==410 and card:GetHeight()==218 and card.point[2]==hud)
+assert(played==beforeRecordSound+1 and lastPlayedPath:find("Achievement.mp3",1,true))
+assert(expiry[#expiry].seconds==7 and not N.PreviewPromotion())
+local icon,value,extra=false,false,false
+for _,f in ipairs(frames) do
+    if f.recordIndex==1 then icon=true end
+    if f.text=="12.6s  →  8.4s" then value=true end
+    if f.text=="+2 more records" then extra=true end
+end
+assert(icon and value and extra)
+now=332;combat=true;fire("PLAYER_REGEN_DISABLED")
+assert(not card:IsShown() and expiry[#expiry].cancelled)
+combat=false;fire("PLAYER_REGEN_ENABLED")
+assert(card:IsShown() and expiry[#expiry].seconds==5 and played==beforeRecordSound+1)
+expiry[#expiry].fn();flush();assert(not card:IsShown())
+prefs.personalRecordNotificationSound="silent";now=340
+assert(N.PreviewPersonalRecord() and played==beforeRecordSound+1)
+prefs.personalRecordNotifications=false;N.Refresh()
+assert(not card:IsShown() and not N.PreviewPersonalRecord())
+prefs.personalRecordNotifications=true
+prefs.personalRecordNotificationSound="achievement"
+now=350
+local old={me="Player-1-A",client="retail",count=4,values={streak=3,fastest=12.6},row={id="old"}}
+local new={me=old.me,client=old.client,count=5,values={streak=4,fastest=8.4},row={id="new-record",kind="standard",outcome="won"}}
+assert(not N.PrepareRecordNotice(old,new,"lost"))
+local notice=assert(N.PrepareRecordNotice(old,new,"won"))
+assert(N.EmitRecordNotice(notice,false) and card:IsShown())
+assert(not N.EmitRecordNotice(notice,false))
+local grouped=false
+for _,f in ipairs(frames) do if f.text=="+1 more record" then grouped=true end end
+assert(grouped)
+expiry[#expiry].fn();flush();assert(not card:IsShown())
+assert(not N.EmitRecordNotice(notice,false))
+now=360;assert(N.PreviewPromotion() and card:IsShown())
+prefs.notificationEnabled=false;N.Refresh()
+assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
+print("Personal record notification mock: PASS (locked recording, grouped improvements, custom icon, shared anchor and expiry, silence, disable, duplicate suppression and rank restore)")
