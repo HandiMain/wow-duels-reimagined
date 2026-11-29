@@ -37,6 +37,14 @@ function P.Race(id,scope)
     local race=unit and Call(UnitRace,unit)
     return type(race)=="string" and race or nil
 end
+function P.Specialization(id,scope)
+    if not ns.Client or not ns.Client.IsRetail() or scope~="LOCAL" or not Safe() then return nil end
+    if Call(UnitGUID,"player")~=id then return nil end
+    local index=Call(GetSpecialization)
+    if type(index)~="number" or index<1 or type(GetSpecializationInfo)~="function" then return nil end
+    local ok,_,name=pcall(GetSpecializationInfo,index)
+    return ok and Read(name) and type(name)=="string" and name~="" and name or nil
+end
 -- One painter for landscape tiles and dedicated character showcase scenes.
 -- SetTexture's boolean is not a file-existence check. Resolve native paths
 -- through the client when possible and validate its returned texture value.
