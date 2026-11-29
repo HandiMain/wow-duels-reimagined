@@ -471,7 +471,11 @@ local function ReadAchievements()
     if not ns.Achievements or not ns.CompetitivePreview then return end
     local source=ns.CompetitivePreview
     if not source.IsActive() and not ns.CompetitiveStorage.LocalRecordingEnabled() then return end
-    local ok,data=pcall(function()return ns.Achievements.Evaluate(source.Get())end)
+    local ok,data=pcall(function()
+        local d=source.Get();local progress
+        if d.scope=="LOCAL" and ns.CompetitiveStorage.ReadChallenges then progress=ns.CompetitiveStorage.ReadChallenges(d.asOf) end
+        return ns.Achievements.Evaluate(d,nil,nil,progress)
+    end)
     if ok and not data.storageReason and not data.recordingDisabled then return data end
 end
 function N.CheckAchievements()
