@@ -143,6 +143,18 @@ pane:Hide();assert(M.GetRuntimeState().active==0 and not M.GetRuntimeState().dri
 local sample=P.CreateEffectLayer(root)
 sample.Paint(K.Art("effect","golden"),180,60,false,false)
 assert(M.GetRuntimeState().active==0)
+local strong,glow=false,false
+for _,f in ipairs(frames) do
+    if f:IsVisible() and f.texture then
+        if f.texture:find("ProfileEffectSpark.tga",1,true) and f:GetAlpha()>.7 and f.width>=10 then strong=true end
+        if f.texture:find("ProfileEffectGlow.tga",1,true) and f:GetAlpha()>.4 and f.width>=100 then glow=true end
+    end
+end
+assert(strong and glow,"static effect sample must have visible cores and ambient glow")
+sample.Paint(K.Art("effect","frostfall"),180,60,false,true)
+assert(M.GetRuntimeState().active==0)
+sample.Paint(K.Art("effect","none"),180,60,false,false)
+assert(not sample:IsVisible())
 sample.Stop()
 print("Profile Effects: PASS (one loop, reduced motion, resume, hide cleanup and static tile)")
 local image=Frame(root,"texture")

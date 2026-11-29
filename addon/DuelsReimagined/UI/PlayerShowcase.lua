@@ -187,14 +187,37 @@ function P.CreateEffectLayer(parent,anchor)
     f:SetAllPoints(anchor or parent);f:EnableMouse(false)
     if f.SetClipsChildren then f:SetClipsChildren(true) end
     local particles={}
+    local ambient
+    local lockedColor={.82,.82,.82}
     local current,w,h,muted,animated
     local lastPhase
     local function Draw(_,phase)
         if not current or current.style=="none" or not current.particles then return end
         lastPhase=phase
         local style=current.style
-        local color=muted and {.55,.55,.55} or current.color
+        local color=muted and lockedColor or current.color
         local unit=math.min(w,h)
+        -- A broad atmospheric layer makes the effect legible even over busy
+        -- portrait art. It shares the same phase and never owns a driver.
+        local baseY=(style=="snow" or style=="rays") and .24 or .78
+        local cloud=style=="mist" or style=="wind" or style=="flow"
+        local aw,ah=w*.94,math.min(h*.60,unit*.85)
+        if cloud then baseY=.58;ah=math.min(h*.78,unit*1.1) end
+        local ambientTex=cloud and masks.mist or masks.glow
+        if ambient.texture~=ambientTex then ambient.region:SetTexture(ambientTex);ambient.texture=ambientTex end
+        local ax,ay=w*.5,math.max(ah/2,math.min(h-ah/2,h*baseY))
+        if ambient.w~=aw or ambient.h~=ah then
+            ambient.region:SetSize(aw,ah);ambient.w,ambient.h=aw,ah
+        end
+        if ambient.x~=ax or ambient.y~=ay then
+            ambient.region:ClearAllPoints();ambient.region:SetPoint("CENTER",f,"TOPLEFT",ax,-ay)
+            ambient.x,ambient.y=ax,ay
+        end
+        if ambient.id~=current.id or ambient.locked~=muted then
+            ambient.region:SetVertexColor(color[1],color[2],color[3]);ambient.id=current.id;ambient.locked=muted
+        end
+        ambient.region:SetAlpha((animated and .36 or .55)+.10*math.sin(phase*6.283185307))
+        ambient.region:Show()
         for i=1,current.particles do
             local particle=particles[i]
             local t=particle.region
@@ -202,28 +225,28 @@ function P.CreateEffectLayer(parent,anchor)
             local x=(i*.38196601125)%1
             local y=(i*.271828)%1
             local edge=i%2==0 and .18 or .82
-            local size=unit*.085
+            local size=unit*(.17+.045*(i%3))
             local width,height=size,size
             local tex=masks.spark
-            local alpha=.42
+            local alpha=.94
             if style=="snow" then
-                x=.12+.76*x+.035*math.sin(u*6.283+i);y=.05+.9*u;alpha=.55
+                x=.12+.76*x+.035*math.sin(u*6.283+i);y=.05+.9*u;alpha=.93
             elseif style=="ember" or style=="flame" then
                 x=.12+.76*x+.05*math.sin(u*6.283+i);y=.94-.8*u
-                size=unit*(style=="flame" and .20 or .10);width,height=size,size
-                tex=style=="flame" and masks.glow or masks.spark;alpha=.6
+                size=unit*(style=="flame" and .34 or (.20+.04*(i%3)));width,height=size,size
+                tex=style=="flame" and masks.glow or masks.spark;alpha=.95
             elseif style=="mist" or style=="wind" or style=="flow" then
                 tex=masks.mist;x=.12+.76*u;y=.15+.70*y
-                width=unit*.48;height=unit*.16;alpha=style=="mist" and .26 or .46
+                width=math.min(w*.90,unit*1.05);height=unit*.38;alpha=style=="mist" and .72 or .88
             elseif style=="rays" then
                 tex=masks.glow;x=.14+.72*x;y=.16+.18*y
-                width=unit*.26;height=unit*.65;alpha=.35
+                width=unit*.40;height=math.min(h*.80,unit*1.15);alpha=.74
             elseif style=="arc" then
                 tex=masks.arc;x=edge;y=.15+.70*y
-                width=unit*.16;height=unit*.32;alpha=.38
+                width=unit*.35;height=unit*.65;alpha=.94
             elseif style=="void" then
                 tex=masks.glow;x=.5+.36*math.cos(u*6.283+i);y=.5+.4*math.sin(u*6.283+i)
-                width,height=unit*.22,unit*.22;alpha=.4
+                width,height=unit*.36,unit*.36;alpha=.85
             else
                 x=.12+.76*x;y=.92-.83*u
             end
@@ -239,7 +262,9 @@ function P.CreateEffectLayer(parent,anchor)
             end
             t:ClearAllPoints()
             t:SetPoint("CENTER",f,"TOPLEFT",px,-py)
-            t:SetAlpha(alpha*math.sin(math.pi*u));t:Show()
+            -- Keep a strong visible core for the middle of each lifetime.
+            local envelope=math.sin(math.pi*u)
+            t:SetAlpha(alpha*math.sqrt(math.max(0,envelope)));t:Show()
         end
     end
     local function Stop()
@@ -256,9 +281,12 @@ function P.CreateEffectLayer(parent,anchor)
         end
         if not current or current.id~=art.id then lastPhase=nil end
         current,w,h,muted,animated=art,width,height,locked,run
+        if not ambient then
+            local t=f:CreateTexture(nil,"ARTWORK");t:SetBlendMode("ADD");ambient={region=t}
+        end
         for i=1,math.min(10,art.particles) do
             if not particles[i] then
-                local t=f:CreateTexture(nil,"OVERLAY");t:SetBlendMode("ADD");particles[i]={region=t}
+                local t=f:CreateTexture(nil,"OVERLAY");t:SetBlendMode("BLEND");particles[i]={region=t}
             end
         end
         for i=art.particles+1,#particles do particles[i].region:Hide() end
