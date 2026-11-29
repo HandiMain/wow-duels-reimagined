@@ -54,19 +54,44 @@ function R.Duration(group)
     if not a then a,b=e.empower_start,e.empower_stop end
     if a and b and a.ref~=nil and a.ref==b.ref and b.ms>=a.ms then return b.ms-a.ms end
 end
--- Markers occupy bounded time bins. Multiple observations in one bin are selectable
--- one by one; precise time remains in the list and details, never implied by overlap.
+-- One bounded viewport for direct manipulation. All coordinates are local UI
+-- pixels; time is in milliseconds. Zoom preserves the time under the cursor.
+function R.Viewport(elapsed,zoom,start)
+    elapsed=math.max(0,elapsed);zoom=math.max(1,math.min(8,zoom))
+    local span=math.max(1,elapsed/zoom)
+    return math.max(0,math.min(math.max(0,elapsed-span),start or 0)),span
+end
+function R.ZoomAt(elapsed,zoom,start,target,fraction)
+    local left,span=R.Viewport(elapsed,zoom,start)
+    target=math.max(1,math.min(8,target));fraction=math.max(0,math.min(1,fraction))
+    local nextLeft=R.Viewport(elapsed,target,left+span*fraction-math.max(1,elapsed/target)*fraction)
+    return target,nextLeft
+end
+function R.PanBy(elapsed,zoom,start,pixels,width)
+    local _,span=R.Viewport(elapsed,zoom,start)
+    return R.Viewport(elapsed,zoom,start-pixels*span/math.max(1,width))
+end
+-- Cluster only markers that would overlap. Each visible group travels at its
+-- actual first timestamp rather than snapping to fixed screen bins.
 function R.Bins(items,elapsed,zoom,start,width)
-    local span=math.max(1,elapsed/zoom);start=math.max(0,math.min(math.max(0,elapsed-span),start or 0))
-    local count=math.max(1,math.min(40,math.floor(width/34)))
-    local bins={}
-    for _,item in ipairs(items) do
-        if item.ms>=start and item.ms<=start+span then
-            local slot=math.min(count,math.floor((item.ms-start)/span*count)+1)
-            if not bins[slot] then bins[slot]={} end;bins[slot][#bins[slot]+1]=item
+    local span
+    start,span=R.Viewport(elapsed,zoom,start)
+    local bins,positions={},{}
+    local visible={}
+    for i,item in ipairs(items) do
+        if item.ms>=start and item.ms<=start+span then visible[#visible+1]={item=item,order=i} end
+    end
+    table.sort(visible,function(a,b) if a.item.ms==b.item.ms then return a.order<b.order end;return a.item.ms<b.item.ms end)
+    for _,v in ipairs(visible) do
+        local item=v.item;local x=(item.ms-start)/span*width
+        local last=#bins
+        if last>0 and (x-positions[last]<34 or last>=40) then
+            bins[last][#bins[last]+1]=item
+        else
+            bins[last+1]={item};positions[last+1]=x
         end
     end
-    return bins,count,start,span
+    return bins,#bins,start,span,positions
 end
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
@@ -95,6 +120,7 @@ function R.New(parent)
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool={},{}
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
+    local dragX,dragPan,dragMoved,dragRevision
     local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
     local outcome=Text(summary,"",23,C.pale);local client=Text(summary,"",12,C.muted)
     local metric={};for i,name in ipairs({"Elapsed (countdown)","Recorded events","Restricted","Capacity omitted"}) do
@@ -109,12 +135,45 @@ function R.New(parent)
     search:SetScript("OnTextChanged",function(self)if changing then return end;query=self:GetText() or "";placeholder:SetShown(query=="" and not self:HasFocus());Refilter()end)
     search:SetScript("OnEditFocusGained",function()placeholder:Hide()end)
     search:SetScript("OnEditFocusLost",function()placeholder:SetShown(query=="")end)
-    local timeline=Panel(f);local timelineLabel=Text(timeline,"Timeline • time from countdown",13,C.pale)
+    local timeline=Panel(f);local timelineLabel=Text(timeline,"Timeline • Drag to pan · Wheel to zoom",13,C.pale)
     local zoomLabel=Text(timeline,"",12,C.muted);local ticks={};for i=1,5 do ticks[i]=Text(timeline,"",11,C.muted);ticks[i]:SetJustifyH("CENTER") end
-    local prev=Button(timeline,"<",function()pan=pan-(record.elapsed/zoom)*.75;PaintTimeline()end)
-    local nextB=Button(timeline,">",function()pan=pan+(record.elapsed/zoom)*.75;PaintTimeline()end)
-    local minus=Button(timeline,"−",function()zoom=math.max(1,zoom/2);PaintTimeline()end)
-    local plus=Button(timeline,"+",function()zoom=math.min(8,zoom*2);PaintTimeline()end)
+    local function StopDrag()
+        dragX,dragPan,dragRevision=nil,nil,nil
+        timeline:SetScript("OnUpdate",nil)
+    end
+    local function ZoomTo(target,fraction)
+        if not record or record.elapsed<=0 then return end
+        StopDrag();zoom,pan=R.ZoomAt(record.elapsed,zoom,pan,target,fraction or .5);PaintTimeline()
+    end
+    local function CursorX()
+        return GetCursorPosition()/math.max(.01,timeline:GetEffectiveScale())
+    end
+    local function Wheel(_,delta)
+        if not record or width<=0 then return end
+        local left=timeline:GetLeft()
+        local fraction=left and (CursorX()-left-26)/math.max(1,width-52) or .5
+        ZoomTo(zoom*1.25^delta,fraction)
+    end
+    local function StartDrag(_,button)
+        if button~="LeftButton" or not record then return end
+        StopDrag();dragMoved=false
+        if zoom<=1 or record.elapsed<=0 then return end
+        dragX,dragPan,dragRevision=CursorX(),pan,revision
+        timeline:SetScript("OnUpdate",function()
+            if not dragX or not timeline:IsVisible() or not IsMouseButtonDown("LeftButton") or dragRevision~=revision then StopDrag();return end
+            local dx=CursorX()-dragX
+            if not dragMoved and math.abs(dx)<4 then return end
+            dragMoved=true
+            local nextPan=R.PanBy(record.elapsed,zoom,dragPan,dx,width-52)
+            if nextPan~=pan then pan=nextPan;PaintTimeline() end
+        end)
+    end
+    local function EndDrag(_,button) if button=="LeftButton" then StopDrag() end end
+    timeline:EnableMouse(true);timeline:EnableMouseWheel(true)
+    timeline:SetScript("OnMouseDown",StartDrag);timeline:SetScript("OnMouseUp",EndDrag)
+    timeline:SetScript("OnMouseWheel",Wheel);timeline:HookScript("OnHide",StopDrag)
+    local minus=Button(timeline,"−",function()ZoomTo(zoom/1.25,.5)end)
+    local plus=Button(timeline,"+",function()ZoomTo(zoom*1.25,.5)end)
     local axis=timeline:CreateTexture(nil,"ARTWORK");axis:SetColorTexture(unpack(C.goldDim))
     local list=Panel(f);local listTitle=Text(list,"Observed spell events",17,C.pale);local columns=Text(list,"Time            Spell / Event",12,C.muted)
     local scroll=CreateFrame("ScrollFrame",nil,list);scroll:EnableMouseWheel(true);if scroll.SetClipsChildren then scroll:SetClipsChildren(true) end
@@ -170,8 +229,10 @@ function R.New(parent)
         S.Skin(b,C.nav,{corner=5,edge=C.goldDim,shine=.12,shade=.10});b.icon=Icon(b);b.icon:SetPoint("TOPLEFT",b,"TOPLEFT",2,-2);b.icon:SetSize(24,24)
         b.count=Text(b,"",10,C.pale);b.count:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",0,0)
         b.rim=b:CreateTexture(nil,"OVERLAY");b.rim:SetColorTexture(unpack(C.gold));b.rim:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT");b.rim:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT");b.rim:SetHeight(2);b.rim:Hide()
+        b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",Wheel)
+        b:SetScript("OnMouseDown",StartDrag);b:SetScript("OnMouseUp",EndDrag)
         b:SetScript("OnClick",function(self)
-            if not self.items then return end
+            if dragMoved or not self.items then return end
             local n=1;for j,it in ipairs(self.items) do if selected and it.key==selected.key then n=j%#self.items+1;break end end
             Select(self.items[n],true)
         end)
@@ -204,17 +265,17 @@ function R.New(parent)
     end
     PaintTimeline=function()
         if not record or width<=0 then return end
-        local tw=width-24;local bins,count,start,span=R.Bins(items,record.elapsed,zoom,pan,tw);pan=start
-        zoomLabel:SetText(zoom.."x  |  "..Time(start).." – "..Time(math.min(record.elapsed,start+span)))
-        prev:SetEnabled(pan>0);nextB:SetEnabled(pan+span<record.elapsed-.01);minus:SetEnabled(zoom>1);plus:SetEnabled(zoom<8 and record.elapsed>0)
-        for i,t in ipairs(ticks) do local p=(i-1)/4;t:SetText(Time(math.min(record.elapsed,start+span*p)));At(t,timeline,12+p*(tw-58),32,58,18) end
+        local tw=math.max(1,width-52);local bins,count,start,span,positions=R.Bins(items,record.elapsed,zoom,pan,tw);pan=start
+        zoomLabel:SetText(string.format("%.2gx  |  ",zoom)..Time(start).." – "..Time(math.min(record.elapsed,start+span)))
+        minus:SetEnabled(zoom>1);plus:SetEnabled(zoom<8 and record.elapsed>0)
+        for i,t in ipairs(ticks) do local p=(i-1)/4;t:SetText(Time(math.min(record.elapsed,start+span*p)));At(t,timeline,math.max(0,math.min(width-58,26+p*tw-29)),32,58,18) end
         for i=1,count do
             local group=bins[i];local b=markerPool[i]
             if group then
                 b=Marker(i);b.items=group;local choice=group[1];local active=false
                 for _,it in ipairs(group) do if selected and it.key==selected.key then active=true;choice=it;break end end
                 PaintIcon(b.icon,choice.row);b.count:SetText(#group>1 and "+"..(#group-1) or "");b.rim:SetShown(active)
-                At(b,timeline,12+(i-.5)*tw/count-14,55,28,30);b:Show()
+                At(b,timeline,26+positions[i]-14,55,28,30);b:Show()
             elseif b then b.items=nil;b:Hide() end
         end
         for i=count+1,40 do if markerPool[i] then markerPool[i].items=nil;markerPool[i]:Hide() end end
@@ -249,9 +310,9 @@ function R.New(parent)
         local sx=compact and 0 or 4*(btnW+6);local sy=compact and 31 or 0
         local rw=82;local sw=compact and width-rw-6 or width-sx-rw-6
         At(searchWell,tools,sx,sy,sw,28);search:SetAllPoints(searchWell);At(rawButton,tools,sx+sw+6,sy,rw,28)
-        At(timeline,f,0,compact and 138 or 108,width,94);At(timelineLabel,timeline,12,4,width-340,23)
-        At(zoomLabel,timeline,width-301,4,161,23);At(prev,timeline,width-137,4,28,23);At(nextB,timeline,width-105,4,28,23);At(minus,timeline,width-73,4,28,23);At(plus,timeline,width-41,4,28,23)
-        At(axis,timeline,12,69,width-24,1)
+        At(timeline,f,0,compact and 138 or 108,width,94);Bound(timelineLabel,timeline,12,4,width-276,23,10)
+        Bound(zoomLabel,timeline,width-260,4,182,23,9);At(minus,timeline,width-73,4,28,23);At(plus,timeline,width-41,4,28,23)
+        At(axis,timeline,26,69,width-52,1)
         At(list,f,0,bodyY,lw,bodyH);At(listTitle,list,12,7,lw-24,24);At(columns,list,12,32,lw-24,20)
         At(scroll,list,9,55,lw-31,bodyH-65)
         local detailH=math.max(204,bodyH-135);At(detail,f,lw+12,bodyY,side,detailH)
@@ -265,9 +326,9 @@ function R.New(parent)
         return height
     end
     function D.SetRecord(value,rev,noteText)
-        if not value then record,revision=nil,nil;f:Hide();return end
+        if not value then StopDrag();record,revision=nil,nil;f:Hide();return end
         if not record or revision~=rev then
-            search:ClearFocus();note:ClearFocus();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
+            StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
             search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved locally" or "Local note");NoteOffset(0);changing=false
             outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
             client:SetText((record.client=="retail" and "Retail" or "Forever").." • Local test")
@@ -276,7 +337,7 @@ function R.New(parent)
         end
         f:Show()
     end
-    f:HookScript("OnHide",function()search:ClearFocus();note:ClearFocus()end)
+    f:HookScript("OnHide",function()StopDrag();search:ClearFocus();note:ClearFocus()end)
     return D
 end
 function R.RunSelfTest()
@@ -289,7 +350,14 @@ function R.RunSelfTest()
     assert(#R.Project(rec,false,"all","%[")==0)
     local b,n,start,span=R.Bins(a,rec.elapsed,1,0,720);local total=0;for _,g in pairs(b) do total=total+#g end;assert(total==#a and n<=40 and start==0 and span==rec.elapsed)
     local _,_,p,s=R.Bins(a,rec.elapsed,4,999999,720);assert(p+s==rec.elapsed)
-    local e={elapsed=0,rows={}};assert(#R.Project(e,false,"all","")==0);local _,k=R.Bins({},0,1,0,0);assert(k==1)
+    local e={elapsed=0,rows={}};assert(#R.Project(e,false,"all","")==0);local _,k=R.Bins({},0,1,0,0);assert(k==0)
+    local z,left=R.ZoomAt(10000,1,0,2,.25);assert(z==2 and left==1250)
+    z,left=R.ZoomAt(10000,2,1250,1,.25);assert(z==1 and left==0)
+    assert(R.PanBy(10000,2,2500,100,500)==1500)
+    assert(R.PanBy(10000,2,0,999,500)==0 and R.PanBy(10000,2,0,-999,500)==5000)
+    local _,_,_,_,pos=R.Bins(a,rec.elapsed,2,1000,720)
+    local _,_,_,_,pos2=R.Bins(a,rec.elapsed,2,1100,720)
+    assert(math.abs(pos[1]-pos2[1]-100/(rec.elapsed/2)*720)<.001)
     return true
 end
 if ns.Diagnostics then ns.Diagnostics.Register("Combat Review / isolated projection","health",function()local ok,result=pcall(R.RunSelfTest);return ok and result and "PASS" or "FAIL",ok and "Grouped casts, filters and timeline bounds; live layout not verified" or tostring(result)end)end
