@@ -76,9 +76,8 @@ function U.Create(parent,actions)
     local line= S.Fill(f,C.goldDim,"ARTWORK");line:SetAlpha(.55)
     local separators={S.Fill(f,C.goldDim,"ARTWORK"),S.Fill(f,C.goldDim,"ARTWORK")}
     for _,v in ipairs(separators) do v:SetAlpha(.35) end
-    local heading=CreateFrame("Frame",nil,f)
-    S.Plate(heading,"cardHeading",{corner=12,layer="ARTWORK"})
-    local result=Text(heading,24,C.pale);local elapsed=Text(f,18,C.pale);local caption=Text(f,10,C.muted)
+    -- Integrate the outcome into the recap itself, without a second rim or plaque.
+    local result=Text(f,22,C.pale);local elapsed=Text(f,18,C.pale);local caption=Text(f,10,C.muted)
     local own,opponent=Identity(f),Identity(f)
     local swords=ns.Chrome.Icon(f,"Hall")
     local rating,rival,recent=Metric(f,"Rating change"),Metric(f,"Lifetime vs opponent"),Metric(f,"Latest 5 encounters")
@@ -107,7 +106,7 @@ function U.Create(parent,actions)
         local tiny=h<176
         for _,region in ipairs({own,opponent,swords,caption,rating,rival,recent,line,separators[1],separators[2]}) do region:SetShown(not tiny) end
         if tiny then
-            Place(heading,f,8,2,w*.48-12,24);Put(result,heading,0,0,w*.48-12,24,outcome,color)
+            Put(result,f,8,4,w*.48-12,24,outcome,color)
             Put(elapsed,f,w*.48,2,w*.52-8,24,ns.PersonalRecords.Format("longest",m.duration).." elapsed",C.pale)
             Put(reason,f,8,29,w-16,math.max(15,h-63),explanation,C.muted)
             local bw=math.min(255,(w-30)/2)
@@ -122,11 +121,13 @@ function U.Create(parent,actions)
         Place(own,f,8,7,sideW,topH);own.Paint(sideW,topH,ownInfo,"You (current)",ownInfo and ownInfo.class,false)
         Place(opponent,f,w-sideW-8,7,sideW,topH);opponent.Paint(sideW,topH,info,info and (info.name or info.fullName) or "Unknown opponent",ns.HistoryRecap.Class(m),true)
         local cx=(w-midW)/2
-        Place(heading,f,cx,3,midW,compact and 22 or 28);Put(result,heading,4,0,midW-8,compact and 22 or 28,outcome,color)
-        local icon=compact and 18 or 28
-        Place(swords,f,cx+3,compact and 25 or 32,icon,icon)
-        Put(elapsed,f,cx+icon+5,compact and 24 or 30,midW-icon-10,23,ns.PersonalRecords.Format("longest",m.duration),C.pale)
-        Put(caption,f,cx,compact and 46 or 56,midW,15,"Elapsed (incl. countdown)",C.muted)
+        Put(result,f,cx+4,compact and 5 or 9,midW-8,compact and 21 or 25,outcome,color)
+        local icon=compact and 16 or 22
+        local groupW=math.min(midW-8,132);local gx=(w-groupW)/2
+        local durationY=compact and 26 or 35
+        Place(swords,f,gx,durationY+(20-icon)/2,icon,icon)
+        Put(elapsed,f,gx+icon+5,durationY,groupW-icon-5,20,ns.PersonalRecords.Format("longest",m.duration),C.pale)
+        Put(caption,f,cx,compact and 46 or 57,midW,15,"Elapsed (incl. countdown)",C.muted)
         local my=topH+12;local mh=compact and 47 or 60;local mw=(w-32)/3
         Place(line,f,10,my-3,w-20,1)
         for i,v in ipairs(separators) do Place(v,f,8+i*(mw+8)-4,my+8,1,mh-16) end
