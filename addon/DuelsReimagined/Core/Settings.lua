@@ -208,6 +208,22 @@ function Settings.SaveCombatProbeReport(text)
     db.combatProbeReport=text
     return true
 end
+-- One bounded, explicitly requested Academy diagnostic, not progression history.
+function Settings.GetAcademyRecorderTest()
+    if not characterPreferencesLoaded or not ns.CombatRecorder then return nil end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    return type(db)=="table" and ns.CombatRecorder.ValidateTestRecord(db.academyRecorderTest) or nil
+end
+function Settings.SaveAcademyRecorderTest(record)
+    if not characterPreferencesLoaded or not ns.CombatRecorder then return false end
+    local safe=ns.CombatRecorder.ValidateTestRecord(record)
+    if not safe then return false end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    if db~=nil and type(db)~="table" then return false end
+    if not db then db={};_G.DuelsReimaginedCharacterPreferences=db end
+    db.academyRecorderTest=safe
+    return true
+end
 function Settings.GetCharacterTitle()
     local db=_G.DuelsReimaginedCharacterPreferences
     local id=type(db)=="table" and db.equippedTitle or nil

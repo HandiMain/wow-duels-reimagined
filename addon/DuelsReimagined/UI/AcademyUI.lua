@@ -4,7 +4,7 @@ local S,W,C=ns.Style,ns.Widgets,ns.Style.color
 local A={};ns.AcademyUI=A
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\AcademyArt.png"
 local sections={
-    {key="combat-review",title="Combat Review",detail="Review your recorded spell timeline, cast events and locally observed combat details.",action="Open Reviews",empty="No combat reviews yet",why="Personal duel recording is not enabled. Existing match history is unchanged."},
+    {key="combat-review",title="Combat Review",detail="Review your recorded spell timeline, cast events and locally observed combat details.",action="Open Reviews",empty="No combat reviews yet",why="Automatic recording is disabled. You can try the personal recorder through its one-duel diagnostic test."},
     {key="class-mastery",title="Class Mastery",detail="Learn your class abilities, offensive combinations, defensives and dueling techniques.",action="Browse Lessons",empty="No lessons available yet",why="Class lessons will be added after client-specific ability research."},
     {key="counterplay",title="Counterplay",detail="Study dangerous enemy abilities, matchup strategies and ways to respond.",action="Browse Matchups",empty="No matchup lessons available yet",why="Research-based matchup lessons are not available in this build."},
     {key="training-journal",title="Training Journal",detail="Keep personal notes, set goals and focus your practice on specific skills.",action="Open Journal",empty="Training journal not available yet",why="Notes and personal goals will be added in a later Academy update."},
@@ -47,7 +47,7 @@ local function Geometry(w)
     local rows=math.ceil(4/columns);local bottom=rows*(h+gap)
     return {gap=gap,columns=columns,cw=cw,h=h,art=art,x=x,tw=tw,bottom=bottom,total=bottom+math.ceil(2/columns)*108}
 end
-local root,scroll,canvas,bar,title,sub,status,rule,overview,empty,emptyTitle,emptyText,back,cards,lower,active
+local root,scroll,canvas,bar,title,sub,status,rule,overview,empty,emptyTitle,emptyText,back,testButton,cards,lower,active
 local function Offset(v)
     if not scroll then return end
     scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),tonumber(v) or 0)))
@@ -82,7 +82,12 @@ local function Layout()
         At(empty,canvas,0,0,width,218)
         At(emptyTitle,empty,18,38,width-36,34);emptyTitle:SetJustifyH("CENTER")
         At(emptyText,empty,24,80,width-48,62);emptyText:SetJustifyH("CENTER")
-        At(back,empty,(width-164)/2,155,164,30)
+        if active=="combat-review" then
+            At(back,empty,(width-340)/2,155,164,30)
+            At(testButton,empty,(width-340)/2+176,155,164,30)
+        else
+            At(back,empty,(width-164)/2,155,164,30)
+        end
     end
     Offset(scroll:GetVerticalScroll());bar:Refresh()
 end
@@ -112,6 +117,9 @@ local function Build()
     empty=Panel(canvas);empty:Hide()
     emptyTitle=Label(empty,"",22,C.pale);emptyText=Label(empty,"",14,C.muted)
     back=Button(empty,"Back to Academy","overview")
+    testButton=Button(empty,"Recorder Test","combat-review")
+    testButton:SetScript("OnClick",function()ns.CombatProbeUI.Open(nil,"recorder")end)
+    testButton:Hide()
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*42);bar:Refresh()end)
     scroll:HookScript("OnSizeChanged",Layout)
     root:HookScript("OnShow",Layout)
@@ -126,6 +134,7 @@ function A.Show(key)
     title:SetText(selected and selected.title or "Duelist Academy")
     sub:SetText(selected and "Duelist Academy" or "Learn, practice, and improve.")
     overview:SetShown(not selected);empty:SetShown(selected~=nil)
+    testButton:SetShown(key=="combat-review")
     if selected then emptyTitle:SetText(selected.empty);emptyText:SetText(selected.why) end
     root:Show();Offset(0);Layout()
 end

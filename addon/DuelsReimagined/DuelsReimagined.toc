@@ -18,6 +18,8 @@ Core\DuelDetection.lua
 Core\DuelSelfTest.lua
 Core\Diagnostics.lua
 Core\CombatCapabilities.lua
+Core\CombatRecorder.lua
+Core\CombatRecorderSelfTest.lua
 Core\DiagnosticAudit.lua
 Core\Communication.lua
 Core\Presence.lua

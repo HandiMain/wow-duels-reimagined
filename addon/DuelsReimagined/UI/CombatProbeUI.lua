@@ -2,7 +2,7 @@ local _,ns=...
 -- Developer report window only; the capability probe owns collection and cleanup.
 local V={};ns.CombatProbeUI=V
 local S,C=ns.Style,ns.Style.color
-local frame,render
+local frame,render,mode
 local function Build()
     local P=ns.CombatCapabilities
     frame=CreateFrame("Frame","DuelsReimaginedCombatProbeWindow",UIParent)
@@ -51,19 +51,28 @@ local function Build()
     scroll:SetScript("OnMouseWheel",Wheel);box:EnableMouseWheel(true);box:SetScript("OnMouseWheel",Wheel)
     scroll:SetScript("OnVerticalScroll",function()bar:Refresh()end)
     scroll:SetScript("OnScrollRangeChanged",function()bar:Refresh()end)
-    local start,stop
+    local start,stop,switch
     render=function(message)
+        local recorder=mode=="recorder"
+        P=recorder and ns.CombatRecorder or ns.CombatCapabilities
+        title:SetText(recorder and "PERSONAL COMBAT RECORDER" or "COMBAT CAPABILITY PROBE")
+        start.label:SetText(recorder and "Start Recorder Test" or "Start Probe")
+        stop.label:SetText(recorder and "Stop Test" or "Stop Probe")
+        switch.label:SetText(recorder and "Capability Probe" or "Recorder Test")
         local active=P.IsActive()
         SetText(P.GetReport())
         if active then start:Disable();stop:Enable() else start:Enable();stop:Disable() end
-        status:SetText(message or (active and "Probe armed or collecting. Close this window and finish a real duel." or "Start a probe before a duel, then reopen this window to copy the report."))
+        status:SetText(message or (active and "Test armed or collecting. Close this window and finish a real duel." or recorder and "Test one duel. No competitive history or ranking is changed." or "Start a probe before a duel, then reopen this window to copy the report."))
     end
     start=Button("Start Probe",20,78,180,"gold",function()
         if ns.CompetitivePreview.IsActive() then render("Stop the solo simulation before testing a real duel.");return end
         local ok,why=P.Start();render(why)
     end)
-    stop=Button("Stop Probe",210,78,160,"dark",function()P.Stop();render("Probe stopped. Partial results are available below.")end)
-    Button("Refresh Report",380,78,180,"dark",function()render()end)
+    stop=Button("Stop Probe",210,78,160,"dark",function()P.Stop();render("Test stopped. Partial results are available below.")end)
+    Button("Refresh Report",380,78,170,"dark",function()render()end)
+    switch=Button("Recorder Test",560,78,180,"dark",function()
+        mode=mode=="recorder" and "probe" or "recorder";render()
+    end)
     local note=S.Text(frame,"Copy Report selects all text. Press Ctrl+C, then paste it into your message.",12,C.muted)
     note:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",20,49)
     local copy=Button("Copy Report",20,0,180,"dark",function()
@@ -77,9 +86,10 @@ local function Build()
     frame:SetScript("OnShow",function()frame:RegisterEvent("PLAYER_REGEN_DISABLED");Fit();render()end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedCombatProbeWindow")end
 end
-function V.Open(message)
+function V.Open(message,requestedMode)
     if InCombatLockdown and InCombatLockdown() then return false end
     if ns.EditMode and ns.EditMode.IsActive() then return false end
+    mode=requestedMode=="recorder" and "recorder" or "probe"
     if not frame then Build() end
     frame:SetScale(math.max(.35,math.min(1,(UIParent:GetWidth()-30)/760,(UIParent:GetHeight()-30)/560)))
     if frame:IsShown() then render() else frame:Show() end

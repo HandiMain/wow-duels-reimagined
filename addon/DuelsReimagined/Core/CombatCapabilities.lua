@@ -355,6 +355,7 @@ local function Build(api,detector,client,saveCompleted,readSaved)
     end)
     function P.Start()
         if current then return false,"Probe already active." end
+        if api==_G and ns.CombatRecorder and ns.CombatRecorder.IsActive() then return false,"Stop the recorder test first." end
         if Combat()~=false or detector.GetSnapshot().state~="idle" then return false,"Start outside combat before a duel." end
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
         report={state="Waiting for a duel",client=client(),samples={},casts={},detail={},timeline={},omitted=0,cooldownSamples=0,registered={},finishObserved=false,

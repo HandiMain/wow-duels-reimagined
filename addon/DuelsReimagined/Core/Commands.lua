@@ -110,15 +110,16 @@ end)
 local function Development(message)
     if message=="coach" or message:match("^coach%s") then
         if not SafeOpen() then return end
-        local P=ns.CombatCapabilities
+        local mode=message=="coach recorder" or message:match("^coach recorder%s") 
+        local P=mode and ns.CombatRecorder or ns.CombatCapabilities
         local why
-        if message=="coach probe start" then
+        if message=="coach probe start" or message=="coach recorder start" then
             if ns.CompetitivePreview.IsActive() then why="Stop the solo simulation before testing a real duel."
             else local ok;ok,why=P.Start() end
-        elseif message=="coach probe stop" then
-            P.Stop();why="Probe stopped. Partial results are available below."
+        elseif message=="coach probe stop" or message=="coach recorder stop" then
+            P.Stop();why="Test stopped. Partial results are available below."
         end
-        ns.CombatProbeUI.Open(why)
+        ns.CombatProbeUI.Open(why,mode and "recorder" or "probe")
         return
     end
     if message=="countdown edit" then
