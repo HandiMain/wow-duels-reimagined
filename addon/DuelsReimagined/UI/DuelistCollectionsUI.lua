@@ -40,7 +40,7 @@ function U.Create(parent,callbacks,owner)
     end
     list:EnableMouseWheel(true);list:SetScript("OnMouseWheel",function(_,d)Scroll(d)end)
     local bar=W.ScrollBar(list,function()return visible,total,offset end,function(v)offset=v;render()end)
-    for _,pair in ipairs({{"background","Backgrounds"},{"border","Borders"},{"title","Titles"}}) do
+    for _,pair in ipairs({{"background","Backgrounds"},{"border","Borders"},{"effect","Effects"},{"title","Titles"}}) do
         local k,label=pair[1],pair[2]
         categories[#categories+1]={key=k,label=label,button=Button(f,label,function()
             if k=="title" then callbacks.titles();return end
@@ -61,12 +61,12 @@ function U.Create(parent,callbacks,owner)
     local equip=Button(details,"Equip",function()
         if not selected or not model then return end
         local r=model.byKind[kind][selected]
-        if not r or not r.earned or not model.editable then return end
+        if not r or not r.earned or not model.editable or (kind=="effect" and not model.effectEditable) then return end
         local ok,why=K.Equip(kind,r.id)
         if ok then callbacks.changed() else notice:SetText(why or "Unable to equip.") end
     end)
     local remove=Button(details,"Remove",function()
-        if not model or not model.editable then return end
+        if not model or not model.editable or (kind=="effect" and not model.effectEditable) then return end
         local ok,why=K.Equip(kind,nil)
         if ok then callbacks.changed() else notice:SetText(why or "Unable to remove.") end
     end)
@@ -98,7 +98,7 @@ function U.Create(parent,callbacks,owner)
             local q=model.counts[item.key]
             item.button.label:SetText(item.label.." "..q.earned.."/"..q.total)
             item.button:SetAlpha(item.key==kind and 1 or .78)
-            Place(item.button,f,(i-1)*(w/3+1),52,w/3-4,27)
+            Place(item.button,f,(i-1)*(w/#categories+1),52,w/#categories-4,27)
         end
         for i,item in ipairs(filters) do
             item.button:SetAlpha(item.key==filter and 1 or .72)
@@ -137,6 +137,7 @@ function U.Create(parent,callbacks,owner)
         for i,tile in ipairs(tiles) do
             local r=i<=visible and filtered[offset+i] or nil
             tile.item=r;tile:SetShown(r~=nil)
+            if tile.effectSample then tile.effectSample.Stop() end
             if r then
                 local x=((i-1)%2)*(tw+6);local y=math.floor((i-1)/2)*(th+5)
                 Place(tile,list,x,y,tw,th)
@@ -150,6 +151,12 @@ function U.Create(parent,callbacks,owner)
                 if aspect then
                     local ch=math.max(1,math.min(th-40,(tw-18)/aspect))
                     Place(tile.crest,tile.picture,(tw-8-ch*aspect)/2,4,ch*aspect,ch)
+                end
+                if r.kind=="effect" then
+                    tile.art:SetColorTexture(.025,.025,.035,1);tile.art:SetTexCoord(0,1,0,1)
+                    tile.art:SetVertexColor(1,1,1,1);tile.crest:Hide()
+                    if not tile.effectSample then tile.effectSample=P.CreateEffectLayer(tile.picture,tile.art) end
+                    tile.effectSample.Paint(r,tw-18,th-37,false,not r.earned)
                 end
                 tile.crest:SetDesaturated(not r.earned)
                 tile.art:SetDesaturated(not r.earned)
@@ -168,7 +175,7 @@ function U.Create(parent,callbacks,owner)
         local previewH=math.max(1,dh-116)
         Place(previewLabel,details,8,2,right-16,17)
         Place(preview,details,8,20,right-16,previewH-16)
-        local appearance={background=K.Art("background",model.equipped.background),border=K.Art("border",model.equipped.border)}
+        local appearance={background=K.Art("background",model.equipped.background),border=K.Art("border",model.equipped.border),effect=K.Art("effect",model.equipped.effect)}
         if chosen then appearance[kind]=chosen end
         local mode=callbacks.preview(preview,playerId,scope,identity,appearance)
         previewLabel:SetText(mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW")
@@ -177,8 +184,9 @@ function U.Create(parent,callbacks,owner)
         Place(state,details,6,previewH+68,right-12,16)
         state:SetText(chosen and (model.equipped[kind]==chosen.id and "Equipped" or chosen.earned and "Collected" or chosen.available and ("Locked - "..chosen.progress.." / "..chosen.target) or "Locked - progress unavailable") or "")
         Place(equip,details,7,dh-29,(right-20)/2,24);Place(remove,details,right/2+3,dh-29,(right-20)/2,24)
-        equip:SetEnabled(not not (chosen and chosen.earned and model.editable and model.equipped[kind]~=chosen.id))
-        remove:SetEnabled(model.editable and model.saved[kind]~=nil)
+        local editable=model.editable and (kind~="effect" or model.effectEditable)
+        equip:SetEnabled(not not (chosen and chosen.earned and editable and model.equipped[kind]~=chosen.id))
+        remove:SetEnabled(editable and model.saved[kind]~=nil)
         Place(notice,f,0,h-26,left,24)
     end
     function f.Paint(nextModel,id,info)

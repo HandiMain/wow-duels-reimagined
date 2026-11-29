@@ -93,13 +93,26 @@ local borders={
     {"border","grandmaster","Grandmaster's Legacy","grandmaster",nil,{.82,.48,1},{.34,.15,.55}},
 }
 for _,d in ipairs(borders) do catalog[#catalog+1]=d end
+-- Effects use the existing achievement and cosmetic selection owner.
+catalog[#catalog+1]={"effect","none","None",nil,nil,nil,nil,art={style="none",color={0,0,0},particles=0}}
+catalog[#catalog+1]={"effect","golden","Golden Shimmer",nil,nil,nil,nil,art={style="spark",color={1,0.73,0.24},particles=8}}
+catalog[#catalog+1]={"effect","frostfall","Frostfall","first",nil,nil,nil,art={style="snow",color={0.52,0.83,1},particles=10}}
+catalog[#catalog+1]={"effect","embers","Embers","double",nil,nil,nil,art={style="ember",color={1,0.38,0.09},particles=10}}
+catalog[#catalog+1]={"effect","arcane","Arcane Flow","meet",nil,nil,nil,art={style="flow",color={0.73,0.37,1},particles=6}}
+catalog[#catalog+1]={"effect","shadow-mist","Shadow Mist","fearless",nil,nil,nil,art={style="mist",color={0.53,0.28,0.84},particles=6}}
+catalog[#catalog+1]={"effect","fel","Fel Corruption","master",nil,nil,nil,art={style="flame",color={0.35,1,0.12},particles=8}}
+catalog[#catalog+1]={"effect","celestial-rays","Celestial Rays","dedicated",nil,nil,nil,art={style="rays",color={1,0.85,0.48},particles=5}}
+catalog[#catalog+1]={"effect","lightning","Lightning","unstoppable",nil,nil,nil,art={style="arc",color={0.35,0.67,1},particles=4}}
+catalog[#catalog+1]={"effect","eternal-wind","Eternal Wind","challenger",nil,nil,nil,art={style="wind",color={0.64,0.86,1},particles=6}}
+catalog[#catalog+1]={"effect","bloodlust","Bloodlust","untouchable",nil,nil,nil,art={style="ember",color={1,0.13,0.17},particles=8}}
+catalog[#catalog+1]={"effect","void-echo","Void Echo","grandmaster",nil,nil,nil,art={style="void",color={0.48,0.22,0.85},particles=6}}
 local function Client()
     return ns.Client and ns.Client.Kind and ns.Client.Kind() or "unsupported"
 end
 local function Supported(d,client)
     return d~=nil
 end
-local index={background={},border={}}
+local index={background={},border={},effect={}}
 local rewards={}
 for _,d in ipairs(catalog) do
     assert(not index[d[1]][d[2]])
@@ -107,7 +120,7 @@ for _,d in ipairs(catalog) do
     if d[4] then
         assert(ns.Achievements.GetRequirement(d[4]),"Unknown collection achievement")
         local v=rewards[d[4]] or {};rewards[d[4]]=v
-        v[#v+1]=(d[1]=="background" and "Background: " or "Border: ")..d[3]
+        v[#v+1]=(d[1]=="background" and "Background: " or d[1]=="effect" and "Effect: " or "Border: ")..d[3]
     end
 end
 function K.IsKnown(kind,id)
@@ -174,12 +187,12 @@ function K.Default(kind)
     if kind=="background" then
         return ns.Settings and ns.Settings.Get and ns.Settings.Get("profileFactionBackdrop")==false and "bronze" or "faction"
     end
-    return "bronze"
+    return kind=="effect" and "none" or "bronze"
 end
 function K.Model(data,titleModel)
     local scope=data and data.scope or "LOCAL"
     local client=Client()
-    local model={scope=scope,rows={},byKind={background={},border={}},equipped={},saved={},counts={background={earned=0,total=0},border={earned=0,total=0}},editable=false}
+    local model={scope=scope,rows={},byKind={background={},border={},effect={}},equipped={},saved={},counts={background={earned=0,total=0},border={earned=0,total=0},effect={earned=0,total=0}},editable=false,effectEditable=false}
     local real=scope=="LOCAL" and data and not data.storageReason and not data.recordingDisabled
     local observed={}
     if real then for _,r in ipairs(data.rows or {}) do observed[r.id]=r end end
@@ -189,6 +202,8 @@ function K.Model(data,titleModel)
         local border,ok2=prefs.GetCharacterCosmetic("border")
         model.saved.background=bg;model.saved.border=border
         model.editable=ok==true and ok2==true
+        local effect,ok3=prefs.GetCharacterCosmetic("effect")
+        model.saved.effect=effect;model.effectEditable=model.editable and ok3==true
     end
     for _,d in ipairs(catalog) do
         if Supported(d,client) then
@@ -206,17 +221,17 @@ function K.Model(data,titleModel)
         local c=model.counts[r.kind];c.total=c.total+1;if r.earned then c.earned=c.earned+1 end
         end
     end
-    for _,kind in ipairs({"background","border"}) do
+    for _,kind in ipairs({"background","border","effect"}) do
         local id=model.saved[kind]
         model.equipped[kind]=id and model.byKind[kind][id] and model.byKind[kind][id].earned and id or K.Default(kind)
     end
     model.counts.title={earned=titleModel and titleModel.earned or 0,total=titleModel and titleModel.total or 40}
-    model.total=model.counts.background.total+model.counts.border.total+model.counts.title.total
-    model.earned=model.counts.background.earned+model.counts.border.earned+model.counts.title.earned
+    model.total=model.counts.background.total+model.counts.border.total+model.counts.title.total+model.counts.effect.total
+    model.earned=model.counts.background.earned+model.counts.border.earned+model.counts.title.earned+model.counts.effect.earned
     return model
 end
 function K.Equip(kind,id)
-    if kind~="background" and kind~="border" then return false,"Unknown collection category." end
+    if kind~="background" and kind~="border" and kind~="effect" then return false,"Unknown collection category." end
     if id~=nil and not K.IsSupported(kind,id) then return false,"This collectible is unavailable on your client." end
     local source=ns.CompetitivePreview
     if not source or source.IsActive() then return false,"Collection changes are unavailable in a test." end
@@ -230,6 +245,7 @@ function K.Equip(kind,id)
         end)
         if not ok or not model or not model.byKind[kind][id].earned then return false,"Earn this collectible first." end
     end
+    if kind=="effect" and id=="none" then id=nil end
     if not prefs.SetCharacterCosmetic(kind,id) then return false,"Collection preferences unavailable." end
     return true
 end

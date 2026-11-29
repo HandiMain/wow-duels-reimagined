@@ -888,7 +888,7 @@ function profile.Render()
     end
     if overview then
         Place(showcase,profile,0,top,side,h-top)
-        local appearance=collectionModel and {background=ns.DuelistCollections.Art("background",collectionModel.equipped.background),border=ns.DuelistCollections.Art("border",collectionModel.equipped.border)}
+        local appearance=collectionModel and {background=ns.DuelistCollections.Art("background",collectionModel.equipped.background),border=ns.DuelistCollections.Art("border",collectionModel.equipped.border),effect=ns.DuelistCollections.Art("effect",collectionModel.equipped.effect)}
         showcase.Paint(profileId,d.scope,v,appearance)
     end
     local heroH=overview and 106 or 112

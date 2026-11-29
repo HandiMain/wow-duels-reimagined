@@ -135,3 +135,6 @@ Twelve additional original generated, opaque 512x1024 BLP2/DXT1 portrait scenes 
 - `molten-core-showcase.blp` — `d47579515b4eb4f598ab4dd053cd98cb560518fc`
 - `naxxramas-showcase.blp` — `88156edd2760251d796091c8c5e8c78a4a429cbe`
 - `ulduar-showcase.blp` — `3716968bb05b6e0661392ff9db74a50b0e0254b0`
+
+### Profile effect masks (2026-11-29)
+Four original 64x64 RGBA TGA masks (ProfileEffectGlow, ProfileEffectSpark, ProfileEffectMist, ProfileEffectArc) produced procedurally from radial/line gradients. No extracted game art or copied reference code. Palette and movement are rendered in the shared character display. All prior portrait and tile art unchanged.

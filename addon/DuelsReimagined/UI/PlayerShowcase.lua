@@ -170,6 +170,107 @@ function P.PaintBorder(border,art)
         border.inner:SetAlpha(art and art.id~="bronze" and .85 or 0)
     end
 end
+-- Four small original transparent masks, reused for every effect.
+local masks={
+    glow="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga",
+    spark="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectSpark.tga",
+    mist="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectMist.tga",
+    arc="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectArc.tga",
+}
+local effectHosts=setmetatable({},{__mode="k"})
+function P.RefreshEffects()
+    for panel,refresh in pairs(effectHosts) do if panel:IsVisible() then refresh() end end
+end
+-- Static thumbnails and the live preview share the painter; only the latter loops.
+function P.CreateEffectLayer(parent,anchor)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetAllPoints(anchor or parent);f:EnableMouse(false)
+    if f.SetClipsChildren then f:SetClipsChildren(true) end
+    local particles={}
+    local current,w,h,muted,animated
+    local lastPhase
+    local function Draw(_,phase)
+        if not current or current.style=="none" or not current.particles then return end
+        lastPhase=phase
+        local style=current.style
+        local color=muted and {.55,.55,.55} or current.color
+        local unit=math.min(w,h)
+        for i=1,current.particles do
+            local particle=particles[i]
+            local t=particle.region
+            local u=(phase+i*.61803398875)%1
+            local x=(i*.38196601125)%1
+            local y=(i*.271828)%1
+            local edge=i%2==0 and .18 or .82
+            local size=unit*.085
+            local width,height=size,size
+            local tex=masks.spark
+            local alpha=.42
+            if style=="snow" then
+                x=.12+.76*x+.035*math.sin(u*6.283+i);y=.05+.9*u;alpha=.55
+            elseif style=="ember" or style=="flame" then
+                x=.12+.76*x+.05*math.sin(u*6.283+i);y=.94-.8*u
+                size=unit*(style=="flame" and .20 or .10);width,height=size,size
+                tex=style=="flame" and masks.glow or masks.spark;alpha=.6
+            elseif style=="mist" or style=="wind" or style=="flow" then
+                tex=masks.mist;x=.12+.76*u;y=.15+.70*y
+                width=unit*.48;height=unit*.16;alpha=style=="mist" and .26 or .46
+            elseif style=="rays" then
+                tex=masks.glow;x=.14+.72*x;y=.16+.18*y
+                width=unit*.26;height=unit*.65;alpha=.35
+            elseif style=="arc" then
+                tex=masks.arc;x=edge;y=.15+.70*y
+                width=unit*.16;height=unit*.32;alpha=.38
+            elseif style=="void" then
+                tex=masks.glow;x=.5+.36*math.cos(u*6.283+i);y=.5+.4*math.sin(u*6.283+i)
+                width,height=unit*.22,unit*.22;alpha=.4
+            else
+                x=.12+.76*x;y=.92-.83*u
+            end
+            -- Keep the entire mask inside the image (also on clients without clipping).
+            local px=math.max(width/2,math.min(w-width/2,x*w))
+            local py=math.max(height/2,math.min(h-height/2,y*h))
+            if particle.texture~=tex then t:SetTexture(tex);particle.texture=tex end
+            if particle.colorKey~=current.id or particle.locked~=muted then
+                t:SetVertexColor(color[1],color[2],color[3]);particle.colorKey=current.id;particle.locked=muted
+            end
+            if particle.w~=width or particle.h~=height then
+                t:SetSize(math.max(1,width),math.max(1,height));particle.w,particle.h=width,height
+            end
+            t:ClearAllPoints()
+            t:SetPoint("CENTER",f,"TOPLEFT",px,-py)
+            t:SetAlpha(alpha*math.sin(math.pi*u));t:Show()
+        end
+    end
+    local function Stop()
+        if ns.Motion and ns.Motion.Stop then ns.Motion.Stop(f) end
+        f:Hide()
+    end
+    local function Refresh()
+        if not animated or not f:IsVisible() then return end
+        if ns.Motion and ns.Motion.Loop then ns.Motion.Loop(f,7,Draw) else Draw(f,.35) end
+    end
+    function f.Paint(art,width,height,run,locked)
+        if not art or art.style=="none" or not art.particles or art.particles<=0 or width<=0 or height<=0 then
+            current=nil;animated=false;Stop();return
+        end
+        if not current or current.id~=art.id then lastPhase=nil end
+        current,w,h,muted,animated=art,width,height,locked,run
+        for i=1,math.min(10,art.particles) do
+            if not particles[i] then
+                local t=f:CreateTexture(nil,"OVERLAY");t:SetBlendMode("ADD");particles[i]={region=t}
+            end
+        end
+        for i=art.particles+1,#particles do particles[i].region:Hide() end
+        f:Show()
+        Draw(f,lastPhase or .35)
+        if animated then Refresh() end
+    end
+    function f.Stop() animated=false;Stop() end
+    f:SetScript("OnHide",function() if ns.Motion and ns.Motion.Stop then ns.Motion.Stop(f) end end)
+    f.Refresh=Refresh
+    f:Hide();return f
+end
 function P.Create(parent)
     local panel=CreateFrame("Frame",nil,parent)
     local border=P.CreateBorder(panel)
@@ -189,7 +290,18 @@ function P.Create(parent)
     end
     panel:HookScript("OnSizeChanged",FitCrest)
     crest:SetAlpha(.14);crest:Hide()
-    local art,artFaction,artMode
+    local art,artFaction,artMode,effectArt,effectLayer
+    local function FitEffect()
+        if not effectArt or effectArt.style=="none" then if effectLayer then effectLayer.Stop() end;return end
+        if not panel:IsVisible() then return end
+        local w,h=panel:GetWidth()-12,panel:GetHeight()-44
+        if w<=0 or h<=0 then return end
+        if not effectLayer then effectLayer=P.CreateEffectLayer(panel,backdrop) end
+        effectLayer:SetFrameLevel(panel:GetFrameLevel()+3)
+        effectLayer.Paint(effectArt,w,h,true,false)
+    end
+    effectHosts[panel]=function() if effectLayer then effectLayer.Refresh() end end
+    panel:HookScript("OnSizeChanged",FitEffect)
     local function PaintMark()
         local aspect=P.PaintBackdropMark(crest,art,artFaction,false)
         if aspect then crestAspect=aspect;FitCrest() end
@@ -293,6 +405,7 @@ function P.Create(parent)
         end
     end
     local function Stop()
+        if effectLayer then effectLayer.Stop() end
         Clear();unit=nil;registered=false;events:UnregisterAllEvents()
     end
     events:SetScript("OnEvent",function(_,event,changed)
@@ -320,6 +433,7 @@ function P.Create(parent)
         FitBackdrop()
         PaintMark()
         P.PaintBorder(border,appearance and appearance.border)
+        effectArt=appearance and appearance.effect;FitEffect()
         if panel:IsVisible() then
             if kind=="LOCAL" then Register() end
             Refresh(false)

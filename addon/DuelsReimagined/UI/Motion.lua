@@ -23,12 +23,21 @@ end
 
 local function Tick(_, elapsed)
     for key, tween in pairs(active) do
-        tween.elapsed = tween.elapsed + elapsed
-        local progress = math.min(1, tween.elapsed / tween.duration)
-        local value = tween.from + (tween.to - tween.from) * Smooth(progress)
-        tween.apply(key, value)
-        if progress >= 1 and active[key] == tween then
-            active[key] = nil
+        if tween.loop then
+            if Reduced() then
+                active[key]=nil;tween.apply(key,.35)
+            else
+                tween.elapsed=(tween.elapsed+elapsed)%tween.duration
+                tween.apply(key,tween.elapsed/tween.duration)
+            end
+        else
+            tween.elapsed = tween.elapsed + elapsed
+            local progress = math.min(1, tween.elapsed / tween.duration)
+            local value = tween.from + (tween.to - tween.from) * Smooth(progress)
+            tween.apply(key, value)
+            if progress >= 1 and active[key] == tween then
+                active[key] = nil
+            end
         end
     end
     if not next(active) then driver:SetScript("OnUpdate", nil) end
@@ -52,6 +61,18 @@ function Motion.Value(key, from, target, duration, apply)
         elapsed = 0, apply = apply }
     active[key] = tween
     driver:SetScript("OnUpdate", Tick)
+end
+
+-- A visible cosmetic owns one repeating phase, not a second driver.
+function Motion.Loop(key,duration,apply)
+    if not key or type(apply)~="function" or type(duration)~="number" or duration<=0 then return end
+    if Reduced() then
+        Motion.Stop(key);apply(key,.35);return
+    end
+    local old=active[key]
+    if old and old.loop and old.apply==apply and old.duration==duration then return end
+    active[key]={loop=true,elapsed=0,duration=duration,apply=apply}
+    apply(key,0);driver:SetScript("OnUpdate",Tick)
 end
 
 local function ApplyAlpha(region, value)

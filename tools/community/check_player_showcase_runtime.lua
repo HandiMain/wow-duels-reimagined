@@ -6,6 +6,7 @@ local frames,models={},{}
 local noop=function()end
 local methods={}
 function methods:SetScript(key,fn) self.scripts[key]=fn end
+function methods:GetScript(key) return self.scripts[key] end
 function methods:SetShown(on) if on then self:Show() else self:Hide() end end
 function methods:Show() self.shown=true end
 function methods:Hide()
@@ -51,8 +52,8 @@ function methods:CreateTexture()return Frame(self,"texture")end
 CreateFrame=function(kind,_,parent)return Frame(parent,kind)end
 local root=Frame(nil,"Frame")
 ns.Style={color={body={},goldDim={},muted={}},Skin=noop,Text=function(parent,text)local f=Frame(parent,"text");f:SetText(text);return f end}
-local mode,tint=true,true
-ns.Settings={Get=function(key)if key=="profileShowModel" then return mode elseif key=="profileFactionBackdrop" then return tint end end}
+local mode,tint,reduced=true,true,false
+ns.Settings={Get=function(key)if key=="profileShowModel" then return mode elseif key=="profileFactionBackdrop" then return tint elseif key=="reduceMotion" then return reduced end end}
 local combat,target,mouse,x=false,"Player-1-RIVAL",true,10
 InCombatLockdown=function()return combat end
 UnitGUID=function(unit)if unit=="player" then return "Player-1-ME" elseif unit=="target" then return target end end
@@ -63,6 +64,10 @@ GetCursorPosition=function()return x,0 end
 IsMouseButtonDown=function()return mouse end
 assert(loadfile("addon/DuelsReimagined/UI/PlayerShowcase.lua"))("DuelsReimagined",ns)
 local P=ns.PlayerShowcase
+assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DuelsReimagined",ns)
+local M=ns.Motion
+local driver=frames[#frames]
+assert(M.GetRuntimeState().active==0 and not M.GetRuntimeState().driver)
 local pane=P.Create(root)
 assert(#models==0)
 local identity={class="WARRIOR",faction="Alliance"}
@@ -127,7 +132,19 @@ pane.Paint("Player-1-ME","LOCAL",identity,{background={id="blood",texture="scene
 assert(#models==1 and pane:GetParent()==preview and HasTexture("scene.png") and not crest:IsVisible())
 pane.Reparent(root);pane.Paint("Player-1-ME","LOCAL",identity)
 assert(#models==1 and not crest:IsVisible())
-pane:Hide()
+pane.Paint("Player-1-ME","LOCAL",identity,{effect=K.Art("effect","golden")})
+assert(M.GetRuntimeState().active==1 and M.GetRuntimeState().driver)
+driver.scripts.OnUpdate(driver,.25)
+pane.Paint("Player-1-ME","LOCAL",identity,{effect=K.Art("effect","frostfall")})
+assert(M.GetRuntimeState().active==1)
+reduced=true;P.RefreshEffects();assert(M.GetRuntimeState().active==0 and not M.GetRuntimeState().driver)
+reduced=false;P.RefreshEffects();assert(M.GetRuntimeState().active==1)
+pane:Hide();assert(M.GetRuntimeState().active==0 and not M.GetRuntimeState().driver)
+local sample=P.CreateEffectLayer(root)
+sample.Paint(K.Art("effect","golden"),180,60,false,false)
+assert(M.GetRuntimeState().active==0)
+sample.Stop()
+print("Profile Effects: PASS (one loop, reduced motion, resume, hide cleanup and static tile)")
 local image=Frame(root,"texture")
 assert(P.PaintBackdrop(image,{id="bronze"},"Alliance",200,300)=="custom")
 assert(image.texture==K.TextureFor({id="bronze"}) and image.uv[1]>0 and image.uv[2]<1 and image.uv[3]==0 and image.uv[4]==1)

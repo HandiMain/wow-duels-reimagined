@@ -228,7 +228,7 @@ function Settings.SetCharacterShowcase(ids)
 end
 
 -- Collection choices share the character cosmetic preferences owner.
-local collectionKeys={background="profileBackground",border="profileBorder"}
+local collectionKeys={background="profileBackground",border="profileBorder",effect="profileEffect"}
 function Settings.GetCharacterCosmetic(kind)
     local key=collectionKeys[kind]
     if not characterPreferencesLoaded or not key or not ns.DuelistCollections then return nil,false end
@@ -863,6 +863,7 @@ function Settings.Set(key, value)
     elseif ns.Theme then
         ns.Theme.Refresh()
     end
+    if key == "reduceMotion" and ns.PlayerShowcase and ns.PlayerShowcase.RefreshEffects then ns.PlayerShowcase.RefreshEffects() end
     if key == "reduceMotion" and ns.DuelCountdown then ns.DuelCountdown.Refresh() end
     if key == "reduceMotion" and ns.DuelResult then ns.DuelResult.Refresh() end
     if key == "reduceMotion" and ns.PatchNotes and
