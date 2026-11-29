@@ -1,6 +1,33 @@
 local _,ns=...
 local U={};ns.ChallengesUI=U
 local S,C=ns.Style,ns.Style.color
+-- Approved original artwork; one atlas and one mapping shared by all challenge surfaces.
+local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ChallengeIcons.png"
+local objectives={unique=0,defeated=0,duels=1,wins=3,best=3,rematch=2,long60=4,long120=4,classes=5,winclasses=5}
+local rewards={["challenge-d21"]=6,["challenge-w36"]=6,["challenge-w9"]=7,["challenge-d100"]=8,["challenge-d400"]=8,["challenge-w78"]=9}
+local factions={Alliance=10,Horde=11}
+local function PaintCell(texture,slot)
+    texture:SetTexture(ART)
+    local x,y=(slot%4)*128,math.floor(slot/4)*128
+    texture:SetTexCoord((x+.5)/512,(x+127.5)/512,(y+.5)/512,(y+127.5)/512)
+    if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(texture) end
+end
+function U.PaintObjective(texture,key)
+    PaintCell(texture,objectives[key] or 1)
+    return objectives[key]~=nil
+end
+function U.PaintReward(texture,id)
+    PaintCell(texture,rewards[id] or 6)
+    return rewards[id]~=nil
+end
+function U.IsReward(id) return rewards[id]~=nil end
+function U.PaintCategory(texture) PaintCell(texture,1) end
+function U.PaintFaction(texture,faction)
+    local slot=factions[faction]
+    if slot then PaintCell(texture,slot);texture:Show()
+    else texture:SetTexture(nil);texture:Hide() end
+    return slot~=nil
+end
 local function Place(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -46,7 +73,7 @@ local function Row(parent)
     function f.Paint(r)
         f:SetShown(r~=nil);if not r then return end
         f.name:SetText(r.name);f.desc:SetText(r.description)
-        f.icon:SetTexture("Interface\\Icons\\"..r.icon)
+        U.PaintObjective(f.icon,r.key)
         f.count:SetText(r.complete and "Done" or r.progress.."/"..r.target)
         f.count:SetTextColor(r.complete and .49 or 1,r.complete and .92 or .84,r.complete and .30 or .60)
         f.bar:SetValue(r.target>0 and r.progress/r.target or 0)
@@ -83,7 +110,7 @@ local function Reward(parent)
         f.kind:SetText(r and r.kind or "Lifetime progress retained")
         f.count:SetText(r and (r.progress.."/"..r.target) or tostring(total))
         f.bar:SetValue(r and r.progress/r.target or 1)
-        f.icon:SetTexture("Interface\\Icons\\"..(r and r.icon or "INV_Misc_Book_09"))
+        U.PaintReward(f.icon,r and r.id)
     end
     return f
 end
@@ -103,7 +130,7 @@ function U.Create(parent)
         local listsH=math.max(198,h-heroH-rewardH-42)
         Place(hero,f,0,0,w,heroH)
         Place(portrait,hero,9,8,46,46);Place(name,hero,65,5,w-125,28);Place(identity,hero,65,34,w-125,22)
-        Place(faction,hero,w-49,8,38,44)
+        Place(faction,hero,w-65,2,58,58)
         Place(daily,f,0,heroH+8,col,listsH);daily.Layout(col,listsH)
         Place(weekly,f,col+10,heroH+8,w-col-10,listsH);weekly.Layout(w-col-10,listsH)
         Place(hint,f,0,heroH+listsH+10,w,23)
@@ -135,8 +162,7 @@ function U.Create(parent)
             (spec and "  •  "..spec or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
         ns.PlayerShowcase.PaintPortrait(portrait,id,d.scope,v)
         local fact=v and v.faction
-        faction:SetShown(fact=="Alliance" or fact=="Horde")
-        if fact=="Alliance" or fact=="Horde" then faction:SetTexture("Interface\\TargetingFrame\\UI-PVP-"..fact) end
+        U.PaintFaction(faction,fact)
         Render(Now())
     end
     -- Only tick text while this tab is visible; re-read state at reset.

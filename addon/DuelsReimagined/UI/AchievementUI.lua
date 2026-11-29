@@ -60,13 +60,22 @@ local function ChallengeIcon(t,icon,parent)
     t:SetTexture("Interface\\Icons\\"..icon);t:SetTexCoord(.07,.93,.07,.93);ShowFrame(t,parent)
 end
 function U.PaintAchievementIcon(t,id,hidden,parent)
-    if not hidden and challengeIcons[id] then ChallengeIcon(t,challengeIcons[id],parent);return end
+    if not hidden and challengeIcons[id] then
+        local art=ns.ChallengesUI
+        if art and art.IsReward(id) then HideFrame(t);art.PaintReward(t,id)
+        else ChallengeIcon(t,challengeIcons[id],parent) end
+        return
+    end
     local slot=not hidden and (tourSlots[id] or expansionSlots[id])
     if slot then Framed(t,slot);return end
     PaintIcon(t,hidden and HIDDEN_SLOT or iconSlots[id] or HIDDEN_SLOT,parent)
 end
 local function CategoryIcon(t,cat,index)
-    if cat=="Tournaments" then Framed(t,9) elseif cat=="Challenges" then ChallengeIcon(t,"INV_Misc_Book_09") else PaintIcon(t,29+index) end
+    if cat=="Tournaments" then Framed(t,9)
+    elseif cat=="Challenges" then
+        if ns.ChallengesUI then HideFrame(t);ns.ChallengesUI.PaintCategory(t)
+        else ChallengeIcon(t,"INV_Misc_Book_09") end
+    else PaintIcon(t,29+index) end
 end
 local function CollectionIcon(t)
     Sample(t,794,154,80,80);ShowFrame(t)
