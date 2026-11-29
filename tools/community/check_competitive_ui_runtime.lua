@@ -96,7 +96,7 @@ local activeTweens={}
 local revealStarts=0
 ns.Motion={
     Fade=function(f,a) f:SetAlpha(a) end,
-    Stop=function(f,a) activeTweens[f]=nil;f:SetAlpha(a or 0) end,
+    Stop=function(f,a) activeTweens[f]=nil;if a~=nil then f:SetAlpha(a) end end,
     Value=function(f,from,to,_,apply)
         revealStarts=revealStarts+1
         activeTweens[f]=function() apply(f,to) end
@@ -104,7 +104,8 @@ ns.Motion={
     end,
 }
 local function FinishTweens()
-    for f,finish in pairs(activeTweens) do activeTweens[f]=nil;finish() end
+    local pending=activeTweens;activeTweens={}
+    for _,finish in pairs(pending) do finish() end
 end
 ns.Chrome={Sharp=noop,Icon=function(parent)return Frame(parent)end,Divider=function(parent)return Frame(parent)end}
 ns.Widgets={PressFeedback=noop,ChoiceControl=function(parent)local f=Frame(parent);return f,Frame(f)end,OpenChoices=noop,
