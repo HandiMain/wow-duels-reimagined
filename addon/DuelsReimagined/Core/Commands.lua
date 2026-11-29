@@ -108,6 +108,20 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
 end)
 -- Existing internal test and preview routes intentionally omitted from help.
 local function Development(message)
+    if message=="coach" or message:match("^coach%s") then
+        local P=ns.CombatCapabilities
+        if message=="coach probe start" then
+            if ns.CompetitivePreview.IsActive() then Tell("Stop the solo simulation before testing a real duel.");return end
+            local ok,why=P.Start();Tell(why)
+        elseif message=="coach probe stop" then
+            P.Stop();Tell("Capability probe stopped. Use /duels coach probe report.")
+        elseif message=="coach probe report" then
+            for line in P.GetReport():gmatch("[^\n]+") do Chat(line) end
+        else
+            Tell("/duels coach probe start | report | stop")
+        end
+        return
+    end
     if message=="countdown edit" then
         if ns.EditMode.IsActive() then ns.EditMode.Cancel(true)
         else
