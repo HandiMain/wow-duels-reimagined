@@ -130,6 +130,9 @@ assert(loadfile(base.."UI/PlayerShowcase.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/DuelistTitleUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/AchievementShowcaseUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/DuelistCollectionsUI.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."Core/Challenges.lua"))("DuelsReimagined",ns)
+GetServerTime=function()return 1764547200 end
+assert(loadfile(base.."UI/ChallengesUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 local count=#frames
@@ -177,6 +180,12 @@ assert(HasText("Placement Matches") and HasText("0 / 5 completed"))
 assert(P.Get().storageReason and HasText("Local history unavailable"))
 assert(P.Get().current==0 and #P.Get().matches==0)
 assert(U.OpenMyProfile() and U.IsPlayerCardOpen() and HasText("Duelist Profile"))
+for _,f in ipairs(frames) do
+    if f:IsVisible() and type(f.label)=="table" and f.label:GetText()=="Challenges" and f.scripts.OnClick then f.scripts.OnClick();break end
+end
+assert(HasText("Daily Challenges") and HasText("Weekly Challenges"))
+assert(HasText("Local test — no challenge progress or rewards saved") or HasText("Duel recording is not active") or HasText("Challenge progress unavailable"))
+assert(U.OpenMyProfile())
 assert(HasText("Empty") and HasText("Achievement Showcase"))
 U.Refresh();assert(U.IsPlayerCardOpen());U.ClosePlayerCard()
 assert(not U.IsPlayerCardOpen())
