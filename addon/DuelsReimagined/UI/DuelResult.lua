@@ -7,6 +7,7 @@ local C=Style.color
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
+local scene,background,styleEffects
 local timer,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
 local animation={}
@@ -42,9 +43,13 @@ local function Build()
     edge.texture=tex
     root=CreateFrame("Frame","DuelsReimaginedResult",UIParent)
     root:SetSize(W,H);root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
+    -- Scene and its cosmetic effect layer sit below every label and stat.
+    scene=CreateFrame("Frame",nil,root);scene:SetSize(W,230)
+    scene:SetPoint("TOP",root,"TOP",0,-45);scene:EnableMouse(false)
+    if scene.SetClipsChildren then scene:SetClipsChildren(true) end
+    background=scene:CreateTexture(nil,"BACKGROUND");background:SetAllPoints(scene)
     card=CreateFrame("Frame",nil,root);card:SetAllPoints(root);card:EnableMouse(false)
-    local background=card:CreateTexture(nil,"BACKGROUND")
-    background:SetSize(W,230);background:SetPoint("TOP",card,"TOP",0,-45)
+    card:SetFrameLevel(scene:GetFrameLevel()+3)
     background:SetTexture(MEDIA.."DuelResultBanner.tga")
     if ns.Chrome.Sharp then ns.Chrome.Sharp(background) end
     crest=ns.Chrome.Icon(card,"Hall");crest:SetSize(64,64);crest:SetPoint("TOP",card,"TOP",0,-1)
@@ -91,6 +96,7 @@ end
 local function Clear()
     CancelTimer();pending=nil;current=nil;visibleProgress=0
     M.Stop(animation)
+    if styleEffects then styleEffects.Stop() end
     if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
     if root then root:Hide();edge:Hide() end
 end
@@ -117,12 +123,45 @@ local function Progress(v)
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     edge:SetAlpha(S.Get("duelResultVignette") and p*.28 or 0)
 end
+-- A style override is only accepted by the explicit, read-only preview.
+local function ResolveStyle(data)
+    local K=ns.DuelistCollections
+    if not K then return nil end
+    if data.tournament or data.privateTournament then return K.Art("result","classic") end
+    if data.preview and data.styleId then return K.Art("result",data.styleId) end
+    return K.EquippedResult()
+end
+local function PaintStyle(style,win)
+    local K,P=ns.DuelistCollections,ns.PlayerShowcase
+    local art=K and K.ResultScene(style)
+    -- Reset on every show, including defeat, tournament and Classic.
+    background:SetTexture(MEDIA.."DuelResultBanner.tga")
+    background:SetTexCoord(0,1,0,1);background:SetVertexColor(1,1,1,1)
+    if styleEffects then styleEffects.Stop() end
+    if not art or not P then return end
+    P.PaintBackdrop(background,art,nil,W,230)
+    background:SetVertexColor(win and .49 or .29,win and .49 or .24,win and .49 or .24,1)
+    local effect=K.Art("effect",style.effectId)
+    if effect then
+        if not styleEffects then
+            styleEffects=P.CreateEffectLayer(scene,scene)
+            styleEffects:SetFrameLevel(scene:GetFrameLevel()+1)
+        end
+        -- Defeat has a subdued static treatment, never a celebratory loop.
+        styleEffects:SetAlpha(win and .88 or .28)
+        styleEffects.Paint(effect,W,230,win,false)
+    end
+end
 local function Show(data)
     if not S.Get("duelResultVisual") or not Idle() then return false end
     Clear();Build();current=data;Layout()
     local win=data.outcome=="won" or data.outcome=="they_fled"
     heading:SetText(data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
-    if win then heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14)
+    local style=ResolveStyle(data)
+    if win then
+        if style and style.scene then
+            local c=style.color;heading:SetTextColor(c[1],c[2],c[3]);edge.texture:SetVertexColor(c[1],c[2],c[3])
+        else heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14) end
     else heading:SetTextColor(1,.53,.42);edge.texture:SetVertexColor(.66,.09,.07) end
     local opponent=data.opponent or "your opponent"
     if data.champion then subtitle:SetText(data.champion.." wins the tournament")
@@ -145,6 +184,7 @@ local function Show(data)
     local stats=data.preview and not data.tournament and {"124.6K","37.2K","18.9K"} or {"Not observed","Not observed","Not observed"}
     for i,v in ipairs(statValues) do v:SetText(stats[i]) end
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true)
+    PaintStyle(style,win)
     Progress(0)
     if ns.CountdownAudio then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
@@ -198,14 +238,15 @@ local function Receive(s)
         Arm(5,function()pending=nil end)
     end
 end
-function R.Preview(outcome)
+function R.Preview(outcome,styleId)
+    if styleId~=nil and (not ns.DuelistCollections or not ns.DuelistCollections.IsKnown("result",styleId)) then return false,"Unknown result style" end
     if not ns.Client.IsSupported() or not Idle() then return false,"Finish combat first" end
     local snap=ns.DuelDetection.GetSnapshot()
     if snap.state~="idle" or snap.challenge or snap.active then return false,"Finish your duel first" end
     if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first" end
     if not S.Get("duelResultVisual") then return false,"Enable the duel result first" end
     if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
-    return Show({preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28})
+    return Show({preview=true,styleId=styleId,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28})
 end
 function R.ClearTournamentPreview()
     if current and current.tournament then Clear() end
@@ -224,6 +265,7 @@ function R.ShowTournamentPreview(data)
 end
 function R.Refresh()
     if not S.Get("duelResultVisual") then Clear();return end
+    if styleEffects and current then styleEffects.Refresh() end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true)
         if current and S.Get("duelResultVignette") then edge:SetAlpha(visibleProgress*.28) end

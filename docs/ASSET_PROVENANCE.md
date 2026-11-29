@@ -140,3 +140,6 @@ Twelve additional original generated, opaque 512x1024 BLP2/DXT1 portrait scenes 
 Four original 64x64 RGBA TGA masks (ProfileEffectGlow, ProfileEffectSpark, ProfileEffectMist, ProfileEffectArc) produced procedurally from radial/line gradients. No extracted game art or copied reference code. Palette and movement are rendered in the shared character display. All prior portrait and tile art unchanged.
 
 Profile effect visibility revision: same four original 64x64 masks, regenerated with broader brighter alpha cores and halos; no added media files or external art. Existing animation phase also drives one ambient layer per active sample.
+
+### Collectible result styles (2026-11-29)
+The original Classic result banner, vignette and stat icon atlas are unchanged. Seven alternative styles reuse our packaged landscape scene artwork and ProfileEffect masks; no extracted game assets, no new artwork files and no baked text. Result screen uses a darkened crop with the live existing labels, tinted victory heading and subdued defeat. The in-game visual concept is the theme reference, not a pixel-identical asset. No new audio.

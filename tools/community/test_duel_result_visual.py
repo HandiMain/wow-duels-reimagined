@@ -32,5 +32,18 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIsNotNone(heading);self.assertIsNotNone(subtitle)
         self.assertGreaterEqual(int(heading[4]),65+8)
         self.assertLessEqual(int(heading[4])+int(heading[3]),int(subtitle[4]))
+    def test_result_styles_are_only_presentation(self):
+        src=(ROOT/"UI/DuelResult.lua").read_text()
+        self.assertIn('if data.preview and data.styleId then',src)
+        self.assertIn('return K.EquippedResult()',src)
+        self.assertIn('if data.tournament or data.privateTournament then return K.Art("result","classic") end',src)
+        self.assertIn('styleEffects.Stop()',src)
+        self.assertIn('styleEffects.Paint(effect,W,230,win,false)',src)
+        self.assertIn('PREVIEW  •  SAMPLE DATA',src)
+        self.assertNotIn('SetCharacterCosmetic',src)
+        gallery=(ROOT/"UI/DuelistCollectionsUI.lua").read_text()
+        self.assertIn('R.Preview(outcome,selected)',gallery)
+        self.assertIn('"Test Victory"',gallery)
+        self.assertIn('"Test Defeat"',gallery)
 if __name__=="__main__":
     unittest.main()

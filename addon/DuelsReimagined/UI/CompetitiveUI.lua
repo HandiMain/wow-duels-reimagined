@@ -773,7 +773,8 @@ profileTabs.titles=ns.DuelistTitleUI.Create(profile,function()U.Refresh()end)
 profileTabs.collections=ns.DuelistCollectionsUI.Create(profile,{
     titles=function()profileTabs.active="Titles";profile.Render()end,
     changed=function()U.Refresh()end,
-    preview=function(host,id,scope,info,appearance)
+    preview=function(host,id,scope,info,appearance,category)
+        if category=="result" then showcase:Hide();showcase.Stop();return end
         showcase.Reparent(host)
         local _,aspect=ns.DuelistCollections.ShowcaseTextureFor(appearance and appearance.background,info and info.faction)
         local w,h=host:GetWidth(),host:GetHeight()

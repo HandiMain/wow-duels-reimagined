@@ -29,7 +29,7 @@ local function Read()
     local a=A.Current(live);return K.Model(a,T.Model(a))
 end
 local model=Read()
-assert(model.total==78 and model.earned==7 and #model.rows==38)
+assert(model.total==86 and model.earned==8 and #model.rows==46)
 assert(model.counts.background.total==20 and model.counts.border.total==6 and model.counts.title.total==40)
 for _,row in ipairs(model.rows) do assert(not row.spec and not row.id:match("^spec%-")) end
 assert(model.byKind.background.alliance.earned and model.byKind.background.horde.earned)
@@ -75,8 +75,8 @@ local override,overrideAspect=K.ShowcaseTextureFor({id="blood",texture="scene.pn
 assert(override=="scene.png" and overrideAspect==2)
 client="forever"
 local classic=Read()
-assert(classic.total==78 and classic.earned==7 and classic.counts.background.total==20)
-assert(#classic.rows==38)
+assert(classic.total==86 and classic.earned==8 and classic.counts.background.total==20)
+assert(#classic.rows==46)
 for _,row in ipairs(classic.rows) do
     if row.kind=="background" then
         local path,aspect=K.ShowcaseTextureFor(row,"Horde")
@@ -94,6 +94,12 @@ assert(not K.IsSupported("background","spec-1480"))
 assert(model.equipped.background=="faction" and model.equipped.border=="bronze" and model.equipped.effect=="none")
 assert(model.counts.effect.total==12 and model.counts.effect.earned==2 and model.effectEditable)
 assert(not K.Equip("effect","frostfall"))
+assert(model.counts.result.total==8 and model.counts.result.earned==1 and model.resultEditable)
+assert(model.equipped.result=="classic" and K.EquippedResult().id=="classic")
+assert(not K.Equip("result","frozen"))
+for id,row in pairs(model.byKind.result) do
+    assert(row.color and (id=="classic" or K.ResultScene(row) and K.Art("effect",row.effectId)))
+end
 assert(K.Rewards("rising")=="Background: Blackrock Depths")
 assert(K.Rewards("spree")=="Background: Molten Core; Border: Bloodforged")
 assert(K.Rewards("tested")=="Border: Battle Forged")
@@ -131,20 +137,23 @@ live.recordingDisabled=false
 for i=1,25 do live.matches[i]={id="duel-"..i,kind="standard",outcome="won",time=1790000000+i} end
 assert(Read().byKind.background.blood.earned)
 assert(K.Equip("effect","frostfall") and Read().equipped.effect=="frostfall")
+assert(K.Equip("result","frozen") and saved.duelResultStyle=="frozen" and K.EquippedResult().id=="frozen")
 assert(K.Equip("background","blood") and Read().equipped.background=="blood")
 assert(K.Equip("border","blood") and Read().equipped.border=="blood")
 saved.equippedTitle="first";saved.showcase={"begin"}
 _G.DuelsReimaginedCharacterPreferences={}
-assert(Read().equipped.background=="faction" and Read().equipped.border=="bronze")
+assert(Read().equipped.background=="faction" and Read().equipped.border=="bronze" and K.EquippedResult().id=="classic")
 _G.DuelsReimaginedCharacterPreferences=saved
 assert(Read().equipped.background=="blood")
 sim=true
 assert(not K.Equip("background","bronze") and not K.Equip("border",nil) and not K.Equip("effect","golden"))
 local test=K.Model(A.Evaluate({scope="SIMULATED",matches=live.matches}))
-assert(test.earned==7 and not test.editable and not test.byKind.background.blood.earned)
+assert(test.earned==8 and not test.editable and not test.byKind.background.blood.earned)
 sim=false
 live.matches={}
 assert(Read().equipped.effect=="none" and Read().saved.effect=="frostfall")
+assert(K.EquippedResult().id=="classic" and saved.duelResultStyle=="frozen")
+assert(K.Equip("result",nil) and saved.duelResultStyle==nil and K.EquippedResult().id=="classic")
 assert(Read().equipped.background=="faction" and Read().saved.background=="blood")
 assert(K.Equip("background",nil) and saved.profileBackground==nil)
 assert(saved.equippedTitle=="first" and saved.showcase[1]=="begin")

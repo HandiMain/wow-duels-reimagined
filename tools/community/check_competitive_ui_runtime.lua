@@ -183,7 +183,7 @@ assert(not U.IsPlayerCardOpen())
 assert(U.OpenMyTitles() and HasText("0 / 40") and HasText("The Challenger") and HasText("Locked"))
 assert(HasText("Complete your first duel."))
 U.ClosePlayerCard();assert(not U.IsPlayerCardOpen())
-assert(U.OpenMyCollections() and HasText("Duelist Collections") and HasText("Collected: 7 / 78"))
+assert(U.OpenMyCollections() and HasText("Duelist Collections") and HasText("Collected: 8 / 86"))
 assert(HasText("Classic Bronze") and HasText("Faction Pride (Auto)"))
 U.ClosePlayerCard();assert(not U.IsPlayerCardOpen())
 assert(P.Command("start"))
@@ -316,7 +316,7 @@ local gallery=ns.DuelistCollectionsUI.Create(main,{
 })
 gallery:SetSize(748,475);gallery:Show()
 gallery.Paint(Cx.Model({scope="LOCAL",recordingDisabled=true}),"Player-1-LOCAL",{faction="Alliance"})
-assert(HasText("Collected: 7 / 78") and previewed.background.id=="faction")
+assert(HasText("Collected: 8 / 86") and previewed.background.id=="faction")
 assert(Click("Locked") and Click("Blackrock Depths") and previewed.background.id=="blood")
 assert(not cosmetic.background,"preview persisted a locked cosmetic")
 assert(Click("Equip") and not cosmetic.background and not refreshes)
@@ -344,5 +344,56 @@ gallery.Paint(Cx.Model({scope="LOCAL",recordingDisabled=true}),"Player-1-LOCAL",
 assert(Click("Remove") and not cosmetic.effect)
 assert(Click("Locked") and Click("Frostfall") and previewed.effect.id=="frostfall")
 assert(Click("Equip") and not cosmetic.effect)
+local testedStyle,testedOutcome
+ns.DuelResult={Preview=function(outcome,id)testedOutcome,testedStyle=outcome,id;return true end}
+assert(Click("Result Styles 1/8") and previewed.result.id=="classic")
+assert(Click("Locked") and Click("Frozen Triumph") and previewed.result.id=="frozen")
+assert(Click("Test Victory") and testedOutcome=="won" and testedStyle=="frozen" and not cosmetic.result)
+assert(Click("Test Defeat") and testedOutcome=="lost" and testedStyle=="frozen" and not cosmetic.result)
+assert(Click("Equip") and not cosmetic.result)
+ns.DuelResult=nil
 gallery:Hide();ns.Settings=nil
 print("Duelist Collections gallery: PASS (faction groups, no spec filter, locked preview, explicit equip and remove)")
+
+-- Exercise the real preview renderer, not just the gallery callbacks.
+function methods:GetScript(k)return self.scripts[k] end
+function methods:SetTexture(t)self.texture=t end
+function methods:GetTexture()return rawget(self,"texture")end
+local settings={duelResultVisual=true,duelResultVignette=true,reduceMotion=false}
+ns.Settings={Get=function(k)return settings[k] end,GetCharacterCosmetic=function(k)return cosmetic[k],true end}
+ns.Client.IsSupported=function()return true end
+local combat=false
+InCombatLockdown=function()return combat end
+local duelState={state="idle"}
+ns.DuelDetection={GetSnapshot=function()return duelState end}
+local lastTimer
+C_Timer={NewTimer=function(_,fn)
+    local t={callback=fn,cancelled=false}
+    function t:Cancel()self.cancelled=true end
+    lastTimer=t;return t
+end}
+assert(loadfile(base.."UI/Motion.lua"))("DuelsReimagined",ns)
+local resultMotion=ns.Motion
+assert(loadfile(base.."UI/DuelResult.lua"))("DuelsReimagined",ns)
+local resultEvents=frames[#frames]
+local R=ns.DuelResult
+for _,id in ipairs({"classic","frozen","infernal","arcane","fel","celestial","horde","alliance"}) do
+    assert(R.Preview("won",id))
+    assert(DuelsReimaginedResult:IsVisible() and HasText("VICTORY") and HasText("PREVIEW  •  SAMPLE DATA"))
+    assert(resultMotion.GetRuntimeState().active==(id=="classic" and 1 or 2))
+    assert(R.Preview("lost",id) and HasText("DEFEAT"))
+    assert(resultMotion.GetRuntimeState().active==1 and not cosmetic.result)
+end
+assert(not R.Preview("won","unknown"))
+combat=true
+resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
+assert(not DuelsReimaginedResult:IsVisible() and resultMotion.GetRuntimeState().active==0 and lastTimer.cancelled)
+assert(not R.Preview("won","frozen"))
+combat=false;duelState.active=true
+assert(not R.Preview("won","frozen"))
+duelState.active=nil
+settings.reduceMotion=true
+assert(R.Preview("won","frozen") and resultMotion.GetRuntimeState().active==0)
+settings.duelResultVisual=false;R.Refresh()
+assert(not DuelsReimaginedResult:IsVisible() and resultMotion.GetRuntimeState().active==0)
+print("Duel result styles: PASS (eight explicit previews, locked isolation, combat/duel gates, reduced motion and cleanup)")
