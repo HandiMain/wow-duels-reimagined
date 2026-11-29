@@ -38,7 +38,7 @@ function M.Evaluate(data,filter)
             seen[m.id]=true
             if m.kind=="standard" and (m.outcome=="won" or m.outcome=="lost") and ns.PersonalRecords.MatchFilter(m,filter) then
                 out.count=out.count+1
-                local class=type(m.identity)=="table" and m.identity.class
+                local class=m.opponentClass or (type(m.identity)=="table" and m.identity.class)
                 local r=out.byClass[class]
                 if r then
                     r.total=r.total+1
@@ -79,6 +79,8 @@ function M.RunSelfTest()
     assert(M.Sorted(m,"Win rate")[1].class=="ROGUE")
     assert(M.Evaluate(d,"Ranked").count==10 and M.Evaluate(d,"Unranked").count==15)
     d.client="forever";m=M.Evaluate(d,"All Duels");assert(#m.rows==9 and m.unknown==2 and not m.byClass.EVOKER)
+    table.insert(d.matches,1,{id="class-only",opponentClass="PRIEST",kind="standard",outcome="won",category="Unranked"})
+    assert(M.Evaluate(d,"All Duels").byClass.PRIEST.wins==1)
     d.scope="LOCAL";d.recordingDisabled=true;m=M.Evaluate(d,"All Duels");assert(m.count==0 and #m.rows==9 and not m.strongest)
     d.recordingDisabled=false;d.storageReason="bad";assert(M.Evaluate(d,"All Duels").count==0)
     return true
