@@ -237,7 +237,7 @@ function K.Model(data,titleModel)
         local id=model.saved[kind]
         model.equipped[kind]=id and model.byKind[kind][id] and model.byKind[kind][id].earned and id or K.Default(kind)
     end
-    model.counts.title={earned=titleModel and titleModel.earned or 0,total=titleModel and titleModel.total or 40}
+    model.counts.title={earned=titleModel and titleModel.earned or 0,total=titleModel and titleModel.total or 42}
     model.total=model.counts.background.total+model.counts.border.total+model.counts.title.total+model.counts.effect.total+model.counts.result.total
     model.earned=model.counts.background.earned+model.counts.border.earned+model.counts.title.earned+model.counts.effect.earned+model.counts.result.earned
     return model
