@@ -107,7 +107,6 @@ end
 -- One repeating phase on Motion, fixed texture pool, no separate updater.
 -- The result motifs use their own paths rather than replaying profile effects.
 local FX={
-    frozen={mask="ProfileEffectSpark.tga",duration=5.1,n=10,w=30,h=30},
     infernal={mask="ProfileEffectSpark.tga",duration=3.1,n=10,w=28,h=28},
     arcane={mask="ProfileEffectSpark.tga",duration=4.3,n=9,w=27,h=27},
     fel={mask="ProfileEffectMist.tga",duration=3.8,n=8,w=112,h=36},
@@ -115,8 +114,52 @@ local FX={
     horde={mask="ProfileEffectArc.tga",duration=3.4,n=8,w=32,h=55},
     alliance={mask="ProfileEffectMist.tga",duration=4.6,n=8,w=90,h=31},
 }
+-- Frozen replaces the crown itself with authored frames. The lower three
+-- quarters stay at full resolution; no additive duplicate or particle layer.
+local FROZEN_FX={duration=6.4,entrance=1.15}
+local frozenCrown,frozenSplit,frozenSheet,frozenFrame
+local function ResetFrozenGeometry()
+    if frozenCrown then frozenCrown:Hide();frozenCrown:SetTexture(nil) end
+    if frozenSplit and ornament then
+        ornament:SetSize(W,410);ornament:ClearAllPoints()
+        ornament:SetPoint("TOP",scene,"TOP",0,35);ornament:SetTexCoord(0,1,0,1)
+    end
+    frozenSplit=false;frozenSheet,frozenFrame=nil,nil
+end
+local function DrawFrozen(_,phase)
+    if not styleMotion or styleMotion.id~="frozen" then return end
+    if S.Get("reduceMotion")==true then ResetFrozenGeometry();return end
+    if not frozenSplit then
+        ornament:SetSize(W,307.5);ornament:ClearAllPoints()
+        ornament:SetPoint("TOP",scene,"TOP",0,35-102.5);ornament:SetTexCoord(0,1,.25,1)
+        frozenSplit=true
+    end
+    local elapsed=phase*FROZEN_FX.duration
+    local step=math.min(15,math.floor(elapsed*16/FROZEN_FX.entrance))
+    local sheet,frame=0,step
+    if not styleMotion.win then
+        frame=15-step
+    elseif elapsed>=FROZEN_FX.entrance then
+        sheet=1
+        -- Ping-pong the subtle material motion without a visible wrap seam.
+        local k=math.floor((elapsed-FROZEN_FX.entrance)*14)%30
+        frame=k<=15 and k or 30-k
+    end
+    if frozenSheet~=sheet then
+        frozenCrown:SetTexture(MEDIA..(sheet==0 and "ResultFrozenGrow.blp" or "ResultFrozenIdle.blp"))
+        frozenSheet=sheet;frozenFrame=nil
+    end
+    if frozenFrame~=frame then
+        local x,y=(frame%2)*1024,math.floor(frame/2)*128
+        -- Half-texel inset keeps neighboring atlas cells out of the sample.
+        frozenCrown:SetTexCoord((x+.5)/2048,(x+1023.5)/2048,(y+.5)/1024,(y+127.5)/1024)
+        frozenFrame=frame
+    end
+    if not frozenCrown:IsShown() then frozenCrown:Show() end
+end
 local function StopStyleEffects()
     if styleMotion then M.Stop(styleMotionKey) end;styleMotion=nil
+    ResetFrozenGeometry()
     if ornamentPulse then ornamentPulse:Hide() end
     for _,p in ipairs(styleParticles) do p:Hide() end
 end
@@ -131,9 +174,7 @@ local function DrawStyle(_,phase)
         local side=i%2==0 and 1 or -1
         local v=(i*.38196601125)%1
         local x,y,angle
-        if id=="frozen" then
-            x=400+side*(155+185*v+12*math.sin(tau*u));y=18+245*u
-        elseif id=="infernal" then
+        if id=="infernal" then
             x=400+side*(150+190*v+16*math.sin(tau*u));y=264-232*u
         elseif id=="arcane" then
             angle=tau*u;x=400+322*math.cos(angle);y=150+108*math.sin(angle)
@@ -154,7 +195,22 @@ local function DrawStyle(_,phase)
     end
 end
 local function RefreshStyleEffects()
-    if styleMotion then M.Loop(styleMotionKey,styleMotion.config.duration,DrawStyle) end
+    if styleMotion then
+        M.Loop(styleMotionKey,styleMotion.config.duration,styleMotion.id=="frozen" and DrawFrozen or DrawStyle)
+    end
+end
+local function StartFrozen(win)
+    if not frozenCrown then
+        frozenCrown=scene:CreateTexture(nil,"ARTWORK",nil,0)
+        frozenCrown:SetSize(W,102.5);frozenCrown:SetPoint("TOP",scene,"TOP",0,35)
+        if ns.Chrome.Sharp then ns.Chrome.Sharp(frozenCrown) end
+        frozenCrown:Hide()
+    end
+    frozenCrown:SetDesaturated(not win)
+    frozenCrown:SetVertexColor(win and 1 or .83,win and 1 or .58,win and 1 or .58,1)
+    frozenCrown:SetAlpha(win and 1 or .72)
+    styleMotion={id="frozen",config=FROZEN_FX,win=win}
+    RefreshStyleEffects()
 end
 local function StartStyleEffects(style)
     local cfg=style and FX[style.motion]
@@ -221,7 +277,9 @@ local function PaintStyle(style,win,legacy)
     ornament:SetDesaturated(not win)
     ornament:SetVertexColor(win and 1 or .83,win and 1 or .58,win and 1 or .58,1)
     ornament:SetAlpha(win and 1 or .72)
-    -- Defeat stays subdued and static: no celebratory particles.
+    -- Frozen animates its real crown for both outcomes, with no particle overlay.
+    if style.id=="frozen" then StartFrozen(win);return end
+    -- Other styles keep their existing subdued defeat and victory treatment.
     if win then
         ornamentPulse:SetTexture(art);ornamentPulse:SetTexCoord(0,1,0,1)
         ornamentPulse:SetVertexColor(1,1,1,1);ornamentPulse:SetAlpha(.12);ornamentPulse:Show()

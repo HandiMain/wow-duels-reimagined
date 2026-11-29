@@ -168,3 +168,12 @@ Seven original generated concept illustrations were used as source art for isola
 - `ResultCelestial.blp` — `cfa52fd4b6fec9e6b155d456c653a291648214f4`
 - `ResultHorde.blp` — `6c97683104c131245b4f32356d2e40a40373d799`
 - `ResultAlliance.blp` — `019a7a1ff3da1a083d95e2047d5c681408ae4a26`
+
+
+### Frozen Triumph high-resolution animation pilot (2026-11-29)
+
+- Original custom generated transparent artwork (source 1774×887 RGBA, source SHA-256 `24efbd0683e567808d5778f050c010d4901f7c40da291d4ae896618647d2b49a`, generation ID `70918128-d460-47b1-b372-3ee5dd731cf4`); remapped for the existing live title/stat layout. No reference-addon or extracted game art was reused.
+- `ResultFrozen.blp` — `5eff361d993eaca08ac25cde36750c4f52686fdf`; 2048×1024 BLP2 DXT5 static source, not a simple enlargement of the previous painted file.
+- `ResultFrozenGrow.blp` — `20c0790195de4f061d382ee612b761e44189f832`; `ResultFrozenIdle.blp` — `ce2f600cc2b3022053ae40ef64ba37f6c4d26a4c`; two 2048×1024 DXT5 atlases, each 16 crown frames at 1024×128. Crystal-tip geometry is deformed and intrinsic refraction baked into the frames; the full-size lower ornament remains static. The matching transition frame joins the growth and ping-pong idle sequences. Defeat reverses growth; Reduce Motion restores the full static artwork.
+- Runtime uses the existing result presentation and shared Motion driver, no duplicated crown, additive pulse or particle overlay for Frozen. Existing Classic and other collectible designs, unlocks, preview actions and gameplay untouched. Study references: Polestar `addon/Polestar/UI/GuideEnd.lua` (presentation ownership), EllesmereUI `EllesmereUI_Glows.lua` (flipbook region lifecycle); independently adapted, no copied reference code. The atlas player uses existing cross-client texture coordinates instead of a new animation engine.
+- Local asset decode, Git blob hash and distinct-frame checks passed; the new renderer fragment passed mocked Lua 5.4 growth, idle, defeat, Reduce Motion and cleanup checks. Live WoW Retail/Forever visual quality, texture memory and playback are unverified. Full repository regression suite has not been run in this environment.
