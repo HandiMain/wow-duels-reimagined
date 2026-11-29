@@ -5,7 +5,7 @@ local A={};ns.AcademyUI=A
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\AcademyArt.png"
 local sections={
     {key="combat-review",title="Combat Review",detail="Review your recorded spell timeline, cast events and locally observed combat details.",action="Open Review",empty="No combat reviews yet",why="Automatic recording is disabled. You can try the personal recorder through its one-duel diagnostic test."},
-    {key="class-mastery",title="Class Mastery",detail="Learn your class abilities, offensive combinations, defensives and dueling techniques.",action="Browse Lessons",empty="No lessons available yet",why="Class lessons will be added after client-specific ability research."},
+    {key="class-mastery",title="Class Mastery",detail="Learn your class abilities, offensive combinations, defensives and dueling techniques.",action="Open Handbook",empty="No lessons available yet",why="Class lessons will be added after client-specific ability research."},
     {key="counterplay",title="Counterplay",detail="Study dangerous enemy abilities, matchup strategies and ways to respond.",action="Browse Matchups",empty="No matchup lessons available yet",why="Research-based matchup lessons are not available in this build."},
     {key="training-journal",title="Training Journal",detail="Keep personal notes, set goals and focus your practice on specific skills.",action="Open Journal",empty="Training journal not available yet",why="Notes and personal goals will be added in a later Academy update."},
 }
@@ -47,7 +47,7 @@ local function Geometry(w)
     local rows=math.ceil(4/columns);local bottom=rows*(h+gap)
     return {gap=gap,columns=columns,cw=cw,h=h,art=art,x=x,tw=tw,bottom=bottom,total=bottom+math.ceil(2/columns)*108}
 end
-local root,scroll,canvas,bar,title,sub,status,rule,overview,empty,emptyTitle,emptyText,back,testButton,cards,lower,active,review,hasReview
+local root,scroll,canvas,bar,title,sub,status,statusPill,rule,overview,empty,emptyTitle,emptyText,back,testButton,cards,lower,active,review,hasReview,master
 local function Offset(v)
     if not scroll then return end
     scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),tonumber(v) or 0)))
@@ -77,6 +77,8 @@ local function Layout()
             At(c.button,c.frame,g.cw-bw-12,9,bw,25)
             At(c.desc,c.frame,13,43,g.cw-26,40)
         end
+    elseif active=="class-mastery" and master then
+        canvas:SetHeight(master.Layout(width))
     elseif active=="combat-review" and hasReview and review then
         canvas:SetHeight(review.Layout(width,scroll:GetHeight()))
     else
@@ -97,7 +99,7 @@ local function Build()
     root=CreateFrame("Frame",nil,ns.Window.content);root:SetAllPoints();root:Hide()
     title=Label(root,"Duelist Academy",27,C.pale);title:SetPoint("TOPLEFT",root,"TOPLEFT",24,-19)
     sub=Label(root,"Learn, practice, and improve.",13,C.text);sub:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-3)
-    local statusPill=CreateFrame("Frame",nil,root);statusPill:SetSize(174,24);statusPill:SetPoint("TOPRIGHT",root,"TOPRIGHT",-101,-25)
+    statusPill=CreateFrame("Frame",nil,root);statusPill:SetSize(174,24);statusPill:SetPoint("TOPRIGHT",root,"TOPRIGHT",-101,-25)
     S.Skin(statusPill,C.nav,{corner=10,edge=C.goldDim,shine=.12,shade=.12,rim=.75})
     status=Label(statusPill,"Local | Recording disabled",12,C.muted);status:SetPoint("TOPLEFT",statusPill,"TOPLEFT",6,-2);status:SetPoint("BOTTOMRIGHT",statusPill,"BOTTOMRIGHT",-6,2);status:SetJustifyH("CENTER");status:SetWordWrap(false);S.ConstrainText(status,162,20,10)
     rule=ns.Chrome.Divider(root,430,14);rule:SetPoint("TOPLEFT",root,"TOPLEFT",24,-65);rule:SetPoint("TOPRIGHT",root,"TOPRIGHT",-24,-65)
@@ -112,7 +114,7 @@ local function Build()
         cards[i]={frame=f,art=Art(f,i),title=Label(f,d.title,21,C.pale),desc=Label(f,d.detail,13,C.text),button=Button(f,d.action,d.key)}
         if cards[i].desc.SetSpacing then cards[i].desc:SetSpacing(2) end
     end
-    for i,d in ipairs({{"Latest Review","No recorded reviews yet.","Open Review","combat-review"},{"Recent Lesson","No lessons started yet.","View All Lessons","class-mastery"}}) do
+    for i,d in ipairs({{"Latest Review","No recorded reviews yet.","Open Review","combat-review"},{"Class Mastery","Explore your specialization guide.","Open Handbook","class-mastery"}}) do
         local f=Panel(overview)
         lower[i]={frame=f,art=SmallArt(f,i),title=Label(f,d[1],19,C.pale),desc=Label(f,d[2],13,C.muted),button=Button(f,d[3],d[4])}
     end
@@ -151,18 +153,23 @@ function A.RefreshRecording()
         if active=="combat-review" then empty:Show() end
         status:SetText("Local | Recording disabled")
     end
+    if statusPill then statusPill:SetShown(active~="class-mastery") end
     Layout()
 end
 function A.Show(key)
     active=key
-    if not key then if root then root:Hide() end;return end
+    if not key then if master then master.frame:Hide() end;if root then root:Hide() end;return end
     if not root then Build() end
     local selected
     for _,d in ipairs(sections) do if d.key==key then selected=d;break end end
     if not selected then active="overview" end
     title:SetText(selected and selected.title or "Duelist Academy")
     sub:SetText(selected and "Duelist Academy" or "Learn, practice, and improve.")
-    overview:SetShown(not selected);empty:SetShown(selected~=nil)
+    overview:SetShown(not selected);empty:SetShown(selected~=nil and active~="class-mastery")
+    if active=="class-mastery" then
+        if not master then master=ns.ClassMasteryUI.New(canvas,function(reset)if reset then Offset(0) end;Layout()end);master.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0) end
+        master.Open()
+    elseif master then master.frame:Hide() end
     testButton:SetShown(key=="combat-review")
     if selected then emptyTitle:SetText(selected.empty);emptyText:SetText(selected.why) end
     A.RefreshRecording();root:Show();Offset(0);Layout()

@@ -99,6 +99,7 @@ UI\DuelCountdown.lua
 UI\DuelResult.lua
 UI\EditMode.lua
 UI\CombatReviewUI.lua
+UI\ClassMasteryUI.lua
 UI\AcademyUI.lua
 UI\Navigation.lua
 Community\Credits.lua

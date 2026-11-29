@@ -48,12 +48,15 @@ Retail(385059,"odyns-fury","Warrior",{"offense"},"An area damage ability.","Revi
 Add("retail","charge-related","Warrior",{"secondary"},"A Charge-related event marked as a candidate secondary effect.","Do not count this as an additional verified player input.","TrufiGCD Modules/Settings/InnerBlocklist.lua; local Warrior probe",{{126664}})
 Add("retail","odyns-fury-related","Warrior",{"secondary"},"An Odyn's Fury-related event marked as a candidate secondary effect.","Keep this observation separate from confirmed casts and do not infer a button press.","TrufiGCD Modules/Settings/InnerBlocklist.lua; local Warrior probe",{{385060},{385061},{385062}})
 -- Exact Forever entries only; distinct rank IDs share a family, not a numeric value.
-Forever("shadow-word-pain","Priest",{"offense"},"Applies periodic Shadow damage.","Review the application sequence. Actual damage and uptime are not observed.",{{594,2}})
-Forever("power-word-shield","Priest",{"defense"},"Absorbs damage and protects casting from damage-related disruption while the shield holds.","Review the shield's timing; remaining absorption is not measured.",{{592,2}})
+Forever("shadow-word-pain","Priest",{"offense"},"Applies periodic Shadow damage.","Review the application sequence. Actual damage and uptime are not observed.",{{589,1},{594,2},{970,3},{992,4},{2767,5},{10892,6},{10893,7},{10894,8}})
+Forever("power-word-shield","Priest",{"defense"},"Absorbs damage and protects casting from damage-related disruption while the shield holds.","Review the shield's timing; remaining absorption is not measured.",{{17,1},{592,2},{600,3},{3747,4},{6065,5},{6066,6},{10898,7},{10899,8},{10900,9},{10901,10}})
 Forever("renew","Priest",{"healing"},"Restores health over time.","Review when you began recovery; actual healing and target are not recorded.",{{139,1}})
-Forever("mind-blast","Priest",{"offense"},"A direct Shadow damage spell.","Review completed casts and interruptions, not inferred damage or enemy actions.",{{8092,1},{8106,6},{10945,7}})
-Forever("starshards","Priest",{"offense"},"A channeled Arcane damage spell in Forever.","Inspect the channel observations separately when cast identity is missing.",{{10797,1}})
+Forever("mind-blast","Priest",{"offense"},"A direct Shadow damage spell.","Review completed casts and interruptions, not inferred damage or enemy actions.",{{8092,1},{8102,2},{8103,3},{8104,4},{8105,5},{8106,6},{10945,7},{10946,8},{10947,9}})
+Forever("starshards","Priest",{"offense"},"An Arcane damage spell. Published cast descriptions differ; casting was reported by a player.","Inspect the observed cast events; do not assume instant or channel behavior.",{{10797,1}})
 Forever("shoot","Shared",{"offense","automatic"},"A repeatable wand attack.","Repeated attack events are not evidence of repeated button presses.",{{5019}})
+Forever("psychic-scream","Priest",{"control","utility"},"Fear-based control around the caster.","Review the attempted control; application and duration are not recorded.",{{8122,1},{8124,2},{10888,3},{10890,4}})
+Forever("devouring-plague","Priest",{"offense","healing"},"Periodic Shadow pressure with a recovery component.","Review when the spell was used; damage and healing are not measured.",{{2944,1},{19276,2},{19277,3},{19278,4},{19279,5},{19280,6}})
+Forever("shadow-word-death","Priest",{"offense"},"Direct Shadow damage with possible backlash.","Consider your health before using it. Damage, kill and backlash are not observed here.",{{1309595,1},{1309633,2},{1309635,3},{1309636,4}})
 -- No fallback across clients or spell names. Return a detached copy.
 function K.Get(client,id)
     if type(client)~="string" or type(id)~="number" or id~=id or id<1 or id%1~=0 then return nil end
@@ -87,4 +90,142 @@ function K.RunSelfTest()
 end
 if ns.Diagnostics then ns.Diagnostics.Register("Academy / ability knowledge","health",function()
     local ok,result=pcall(K.RunSelfTest);return ok and result and "PASS" or "FAIL",ok and (K.Count("retail").." Retail / "..K.Count("forever").." Forever spell IDs; data checks only") or tostring(result)
+end) end
+
+
+-- Handbook content belongs to the same knowledge owner as recorded ability roles.
+-- Source-reviewed pilot, not live verification; no learned-spell claim.
+local classSpecs={
+ WARRIOR={{71,"Arms"},{72,"Fury"},{73,"Protection"}},
+ PALADIN={{65,"Holy"},{66,"Protection"},{70,"Retribution"}},
+ HUNTER={{253,"Beast Mastery"},{254,"Marksmanship"},{255,"Survival"}},
+ ROGUE={{259,"Assassination"},{260,"Outlaw"},{261,"Subtlety"}},
+ PRIEST={{256,"Discipline"},{257,"Holy"},{258,"Shadow"}},
+ SHAMAN={{262,"Elemental"},{263,"Enhancement"},{264,"Restoration"}},
+ MAGE={{62,"Arcane"},{63,"Fire"},{64,"Frost"}},
+ WARLOCK={{265,"Affliction"},{266,"Demonology"},{267,"Destruction"}},
+ DRUID={{102,"Balance"},{103,"Feral"},{104,"Guardian"},{105,"Restoration"}},
+ DEATHKNIGHT={{250,"Blood"},{251,"Frost"},{252,"Unholy"}},
+ DEMONHUNTER={{577,"Havoc"},{581,"Vengeance"},{1480,"Devourer"}},
+ MONK={{268,"Brewmaster"},{270,"Mistweaver"},{269,"Windwalker"}},
+ EVOKER={{1467,"Devastation"},{1468,"Preservation"},{1473,"Augmentation"}},
+}
+local classNames={WARRIOR="Warrior",PALADIN="Paladin",HUNTER="Hunter",ROGUE="Rogue",PRIEST="Priest",SHAMAN="Shaman",MAGE="Mage",WARLOCK="Warlock",DRUID="Druid",DEATHKNIGHT="Death Knight",DEMONHUNTER="Demon Hunter",MONK="Monk",EVOKER="Evoker"}
+local foreverClasses={WARRIOR=true,PALADIN=true,HUNTER=true,ROGUE=true,PRIEST=true,SHAMAN=true,MAGE=true,WARLOCK=true,DRUID=true}
+local function Copy(value)
+    if type(value)~="table" then return value end
+    local out={};for key,item in pairs(value) do out[key]=Copy(item) end;return out
+end
+function K.ClassName(class)return classNames[class] end
+function K.Specs(client,class)
+    local result={}
+    if client~="retail" and client~="forever" then return result end
+    if client=="forever" and not foreverClasses[class] then return result end
+    for _,v in ipairs(classSpecs[class] or {}) do
+        if client~="forever" or v[1]~=104 then
+            result[#result+1]={id=v[1],name=client=="forever" and v[1]==260 and "Combat" or v[2]}
+        end
+    end
+    return result
+end
+function K.Classes(client)
+    local out={}
+    for token,name in pairs(classNames) do
+        if #K.Specs(client,token)>0 then out[#out+1]={key=token,label=name} end
+    end
+    table.sort(out,function(a,b)return a.label<b.label end);return out
+end
+local retailSources={
+ "https://www.icy-veins.com/wow/shadow-priest-pvp-rotation-and-playstyle",
+ "https://www.icy-veins.com/wow/shadow-priest-pvp-talents-and-builds",
+ "https://www.icy-veins.com/wow/shadow-priest-pvp-stat-priority-gear-and-trinkets",
+ "https://www.skill-capped.com/wowarticles/guides/shadow-priest-pvp-guide/",
+ "https://www.icy-veins.com/wow/arms-warrior-pvp-guide",
+}
+local foreverSources={
+ "https://www.skill-capped.com/wowarticles/forever/guides/shadow-priest-pvp-guide/",
+ "https://warcraftforever.games/classes/priest/spells",
+ "https://warcraftforever.games/classes/priest",
+ "https://eu.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-november-25-2026/639885",
+}
+local guides={
+ retail={
+  title="Shadow Priest",theme={.65,.36,.91},tagline="RANGED DAMAGE  •  PRESSURE  •  CONTROL",
+  overview="Make space for your Shadow casts while periodic effects continue to threaten the opponent. Keep a defensive answer available rather than trading every cooldown together.",
+  win="Create pressure, draw a defensive response, then use a safe casting opportunity to threaten a finish.",
+  featured={{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{47585,"Dispersion"}},
+  abilities={
+   {"Offensive",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{335467,"Shadow Word: Madness"}},
+   {"Defensive",{17,"Power Word: Shield"},{47585,"Dispersion"},{19236,"Desperate Prayer"},{2061,"Flash Heal"}},
+   {"Crowd Control",{8122,"Psychic Scream"},{15487,"Silence"}},
+   {"Utility",{1706,"Levitate"},{211522,"Psyfiend"}},
+  },
+  steps={{"Build pressure","Use available periodic damage and direct spells when safe."},{"Find a window","Watch for enemy interrupts and defensive cooldowns."},{"Close the duel","Commit pressure while retaining a way to survive a counterattack."}},
+  mistakes={"Casting predictably into an available interrupt.","Spending protection before the opponent commits meaningful pressure.","Assuming a talent-dependent ability is always available."},
+  reminders={"Keep a defensive plan.","Look for safe casting opportunities.","Check current talents and tooltips."},
+  talents={{"Phase Shift","If selected, Fade can briefly avoid attacks and spells; check the current tooltip."},{"Psyfiend","Consider its pressure and healing-reduction role when learned; do not assume the summon survives."},{"Build selection","Full duel-specific build and validated talent-tree preview are not yet available. Arena builds are not automatically duel builds."}},
+  stats="Intellect is a primary damage stat. Both reviewed PvP guides prioritize Haste and Versatility among secondary stats, but one guide's prose conflicts with its listed order. Treat the two as priorities to compare, not fixed duel weights.",
+  rotation={{"Opening pressure",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},"A situational pair, not a guaranteed opener. Apply pressure when safe; choose direct casts around interrupts."},{"Defensive response",{17,"Power Word: Shield"},{47585,"Dispersion"},"These are alternative defensive options, not a required sequence. Choose according to pressure and learned talents."}},
+  tips={{"Casting windows","Use existing pressure to avoid forcing a vulnerable cast."},{"Resource planning","Spend Insanity according to your learned abilities and available opportunities; no fixed threshold is prescribed."},{"Control","Nearby fear can help create space, but do not assume it applies or lasts for its full tooltip duration."}},
+  matchups={WARRIOR={[71]={title="Against Arms Warrior",strategy="Maintain pressure without offering predictable casts to the Warrior. Reassess when they commit mobility or protection.",threats="Charge closes distance; Pummel threatens casting; Spell Reflection can punish a spell. Check current enemy talents.",response="Plan protection before heavy pressure, use space when available, and wait out reflection rather than committing a valuable spell.",opportunity="If an interrupt has actually been spent, look for a safer cast. This is general counterplay derived from the two spec guides, not a tested duel result."}}},
+  sources=retailSources,
+ },
+ forever={
+  title="Shadow Priest",theme={.65,.36,.91},tagline="RANGED DAMAGE  •  MANA  •  CONTROL",
+  overview="Combine persistent Shadow pressure with careful mana use. Protection, dispels and fear can create casting opportunities; race, level and talent choices change your available tools.",
+  win="Keep meaningful pressure while protecting your ability to cast and conserving enough mana for recovery.",
+  featured={{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{17,"Power Word: Shield"}},
+  abilities={
+   {"Offensive",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{2944,"Devouring Plague"},{1309595,"Shadow Word: Death"}},
+   {"Defensive",{17,"Power Word: Shield"},{139,"Renew"}},
+   {"Crowd Control",{8122,"Psychic Scream"}},
+   {"Utility",{5019,"Shoot"},{10797,"Starshards"}},
+  },
+  steps={{"Create pressure","Choose learned damage ranks that fit the situation."},{"Protect your cast","Use a shield or control to create space; shielding does not prevent every interrupt."},{"Manage the finish","Watch mana and health. Shadow Word: Death can have backlash when it fails to kill."}},
+  mistakes={"Treating a shield as interrupt immunity.","Spending high-cost ranks without considering mana.","Assuming another race or talent tree has the same abilities."},
+  reminders={"Compare learned rank tooltips.","Plan protection and recovery.","Treat fear duration as situational."},
+  talents={{"Mind Flay","A Shadow talent; check that it is learned before planning around it."},{"Silence","A talent-based control option. Confirm the current tree and tooltip."},{"Shadowform","A Shadow talent that shapes your offensive and recovery choices; check available spell schools."},{"Build selection","Full duel build and stat ordering remain under review. Do not copy a leveling build as a duel recommendation."}},
+  stats="Compare spell damage, mana pool, recovery and survivability on your actual gear. A ranked duel stat list has not been verified for Forever.",
+  rotation={{"Opening pressure",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},"Use appropriate learned ranks and cast when safe. This is an example of pressure, not a fixed sequence."},{"Defensive response",{17,"Power Word: Shield"},{8122,"Psychic Scream"},"Choose protection or control as appropriate; neither guarantees a safe cast."}},
+  tips={{"Intentional rank choice","A lower rank may cost less and produce less effect. Compare actual learned tooltips instead of treating rank choice as an error."},{"Mana planning","Balance offensive expenditure against shielding and recovery."},{"Starshards","Published cast descriptions disagree. A player reports casting; the exact cast/channel behavior remains under review."}},
+  matchups={MAGE={[64]={title="Against Frost Mage",strategy="Expect roots and casting disruption. Use your own sustained pressure and create room for safe casts.",threats="Frost Nova can restrict movement; Counterspell can disrupt casting. Do not assume every effect or talent behaves like original Classic.",response="Skill Capped identifies self-dispelling Frost Nova as a useful response. Check learned Dispel Magic and current effect type before relying on it.",opportunity="Reassess after control or an observed interrupt is spent. Specific duel outcomes and exact timings are not verified."}}},
+  sources=foreverSources,
+ },
+}
+function K.GetHandbook(client,class,spec)
+    if class~="PRIEST" or spec~=258 then return nil end
+    local g=guides[client];if not g then return nil end
+    local out=Copy(g);out.checked=DATE;out.status="Research preview - not live verified"
+    return out
+end
+function K.HandbookRanks(client,id)
+    local row=K.Get(client,id);local out={}
+    if not row then return out end
+    for _,v in pairs(entries[client] or {}) do
+        if v.key==row.key then out[#out+1]={id=v.id,rank=v.rank} end
+    end
+    table.sort(out,function(a,b)return (a.rank or 0)<(b.rank or 0) end)
+    return out
+end
+function K.RunHandbookTest()
+    local n,m=0,0
+    for _,c in ipairs(K.Classes("retail")) do n=n+#K.Specs("retail",c.key) end
+    for _,c in ipairs(K.Classes("forever")) do m=m+#K.Specs("forever",c.key) end
+    assert(n==40 and m==27)
+    assert(#K.Specs("forever","EVOKER")==0 and #K.Specs("unsupported","PRIEST")==0)
+    assert(K.GetHandbook("retail","MAGE",258)==nil and K.GetHandbook("forever","PRIEST",257)==nil)
+    local r,f=K.GetHandbook("retail","PRIEST",258),K.GetHandbook("forever","PRIEST",258)
+    assert(r.featured[3][1]==47585 and f.featured[3][1]==17)
+    assert(#K.HandbookRanks("forever",8092)==9 and #K.HandbookRanks("retail",8092)==1)
+    for client,g in pairs(guides) do
+        for _,group in ipairs(g.abilities) do for i=2,#group do assert(K.Get(client,group[i][1])) end end
+        for _,v in ipairs(g.featured) do assert(K.Get(client,v[1])) end
+        assert(#g.sources>=2 and #g.steps==3)
+    end
+    r.theme[1]=0;assert(K.GetHandbook("retail","PRIEST",258).theme[1]>.5)
+    return true
+end
+if ns.Diagnostics then ns.Diagnostics.Register("Academy / handbook data","health",function()
+    local ok,result=pcall(K.RunHandbookTest)
+    return ok and result and "PASS" or "FAIL",ok and "67 tracks mapped; two pilot guides; data only" or tostring(result)
 end) end
