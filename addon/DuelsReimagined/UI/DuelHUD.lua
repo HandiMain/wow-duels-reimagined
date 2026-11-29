@@ -332,11 +332,16 @@ challenge=Action("Challenge Target",38,268,124,25,function()
     if ranked and (Settings.Get("practiceDuels") or not ns.CompetitiveLifecycle.RankedAvailability(id.guid)) then
         H.Refresh();return
     end
+    local available,unavailableReason=ns.DuelDetection.GetChallengeAvailability(id.guid)
+    if available~=true then H.Refresh();note:SetText(unavailableReason or "Challenge unavailable");return end
     lastRequest=now
     local ok,why=ns.DuelDetection.LaunchWidgetChallenge(ranked,id.guid)
     if not ok then
         note:SetTextColor(unpack(C.muted))
         if why=="range" then note:SetText("Move closer or range unavailable")
+        elseif why=="target_combat" then note:SetText("Player is in combat")
+        elseif why=="target_combat_unknown" then note:SetText("Player combat status unavailable")
+        elseif why=="native_refused" then note:SetText("Challenge refused by game")
         else note:SetText("Request not confirmed; try again") end
     end
 end,false)
@@ -622,7 +627,7 @@ local function Paint()
     challenge.label:SetText(effectiveRank and "Challenge Ranked" or "Challenge Unranked")
     lastRange,lastRangeReason=nil,nil
     if kind=="selected" and opponent and self and opponent.guid~=self.guid then
-        lastRange,lastRangeReason=ns.DuelDetection.GetChallengeRange(opponent.guid)
+        lastRange,lastRangeReason=ns.DuelDetection.GetChallengeAvailability(opponent.guid)
     end
     Enable(challenge,kind=="selected" and not Combat() and lastRange==true and
         type(StartDuel)=="function" and not ns.CompetitivePreview.IsActive())
@@ -642,9 +647,10 @@ local function Paint()
         state:SetText(shownResult.text);timer:SetText(shownResult.duration)
         note:SetText(shownResult.rating)
     else
-        local refusal=snap.reason=="request_not_confirmed" or snap.reason=="request_refused" or snap.reason=="request_dismissed"
+        local refusal=snap.reason=="request_not_confirmed" or snap.reason=="request_dismissed"
+        local readyText=snap.reason=="request_refused" and "Challenge refused by game" or refusal and "Previous request not confirmed" or "Ready to challenge"
         state:SetText(snap.state=="unavailable" and "Duel detection unavailable" or
-            kind=="selected" and (lastRange==true and (refusal and "Previous request not confirmed" or "Ready to challenge") or lastRangeReason or "Range unavailable") or "Select a player to duel")
+            kind=="selected" and (lastRange==true and readyText or lastRangeReason or "Range unavailable") or "Select a player to duel")
         timer:SetText("00:00")
         if kind=="selected" then
             local text,color=OpponentStatus(selectedTargetGuid,canRank,why,intent)
@@ -666,7 +672,7 @@ local function UpdateDriver()
         H.elapsed=0
         if snap.active or shownResult then Tick() end
         if snap.state=="idle" and selectedTargetGuid and not Combat() then
-            local v,why=ns.DuelDetection.GetChallengeRange()
+            local v,why=ns.DuelDetection.GetChallengeAvailability()
             if v~=lastRange or why~=lastRangeReason then Paint() end
         end
     end or nil)

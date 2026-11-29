@@ -372,6 +372,11 @@ local function RequestFeedback(message,isError)
         for _,value in pairs(api.requestErrors or {}) do
             if Text(value)==text then feedback="refused";break end
         end
+        if not feedback and widgetLaunch then
+            for _,value in pairs(api.launchErrors or {}) do
+                if Text(value)==text then feedback="refused";break end
+            end
+        end
     end
     if not feedback then return end
     if widgetLaunch then widgetLaunch.feedback=feedback;return end
@@ -471,6 +476,11 @@ if type(hooksecurefunc)=="function" and type(StartDuel)=="function" then
         local ranked=widget and launch.ranked==true
         widgetLaunch=nil -- consume on the observed native call, even on mismatch
         if id then
+            -- A synchronous native refusal can arrive before the post-hook.
+            -- Do not publish a challenge for an already refused widget call.
+            if widget and launch.feedback and launch.feedback~="ack" then
+                Publish("idle","request_refused");return
+            end
             local c=Challenge(id,"outgoing","unclassified",ranked,widget)
             if c and widget and launch.feedback=="ack" then Acknowledge(c)
             elseif c and widget and launch.feedback then ClearAttempt(c,"request_refused") end
@@ -497,6 +507,19 @@ function D.GetChallengeRange(expectedGuid)
     if v==false or v==0 then return false,"Move closer to target" end
     return nil,"Duel range unavailable"
 end
+-- One preflight for both HUD presentation and the explicit widget click.
+-- Unknown or restricted combat state is not evidence that the target is free.
+function D.GetChallengeAvailability(expectedGuid)
+    local inRange,rangeReason=D.GetChallengeRange(expectedGuid)
+    if inRange~=true then return inRange,rangeReason,"range" end
+    if type(api.unitCombat)~="function" then return nil,"Player combat status unavailable","target_combat_unknown" end
+    local ok,value=pcall(api.unitCombat,"target")
+    if not ok then return nil,"Player combat status unavailable","target_combat_unknown" end
+    value=Plain(value)
+    if value==true then return false,"Player is in combat","target_combat" end
+    if value~=false then return nil,"Player combat status unavailable","target_combat_unknown" end
+    return true
+end
 function D.DismissUnconfirmed()
     local c=challenge
     if c and c.direction=="outgoing" and not c.requestConfirmed and not active then
@@ -513,7 +536,8 @@ function D.LaunchWidgetChallenge(ranked,expectedGuid)
         local ok,v=pcall(InCombatLockdown)
         if not ok or Plain(v)~=false then return false,"combat" end
     end
-    if D.GetChallengeRange(expectedGuid)~=true then return false,"range" end
+    local available,_,why=D.GetChallengeAvailability(expectedGuid)
+    if available~=true then return false,why end
     if ranked and (tournamentLease or ns.TournamentSession and ns.TournamentSession.IsActive()
         or not ns.CompetitiveLifecycle or not ns.CompetitiveLifecycle.RankedAvailability(expectedGuid)) then
         return false,"ranked_unavailable"
@@ -525,7 +549,9 @@ function D.LaunchWidgetChallenge(ranked,expectedGuid)
     if not ok or Plain(v)==false then
         D.DismissUnconfirmed();return false,"native_refused"
     end
-    if not challenge or challenge.direction~="outgoing" then return false,"not_observed" end
+    if not challenge or challenge.direction~="outgoing" then
+        return false,reason=="request_refused" and "native_refused" or "not_observed"
+    end
     return true
 end
 -- No automatic actions and no hooks to combat-state events. Actual finish
@@ -539,9 +565,13 @@ local live = BuildDetector(ns,{
     scope="LOCAL", GetTime=GetTime, CreateFrame=CreateFrame, C_Timer=C_Timer,
     hooksecurefunc=hooksecurefunc, StartDuel=StartDuel, issecretvalue=issecretvalue,
     countdown=DUEL_COUNTDOWN, knockout=DUEL_WINNER_KNOCKOUT, retreat=DUEL_WINNER_RETREAT,
-    interactDistance=CheckInteractDistance,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
+    interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
     requestErrors={ERR_OUT_OF_RANGE,ERR_TOO_FAR_TO_INTERACT,ERR_UNIT_NOT_FOUND,ERR_GENERIC_NO_TARGET,
-        ERR_INVALID_ATTACK_TARGET,ERR_PLAYER_DEAD,ERR_CLIENT_LOCKED_OUT,ERR_DUEL_IN_PROGRESS},
+        ERR_INVALID_ATTACK_TARGET,ERR_PLAYER_DEAD,ERR_CLIENT_LOCKED_OUT,ERR_DUEL_IN_PROGRESS,
+        SPELL_FAILED_TARGET_DUELING},
+    -- These messages can also originate from ordinary spell attempts, so
+    -- use them only within the explicit synchronous native widget call.
+    launchErrors={SPELL_FAILED_TARGET_AFFECTING_COMBAT,SPELL_FAILED_TARGET_IN_COMBAT},
 })
 ns.DuelDetection=live
 
@@ -550,6 +580,8 @@ ns.DuelDetection=live
 function live.NewSandbox(kind, currentLocale, missing)
     if kind~="forever" and kind~="retail" then return nil end
     local clock, timers, hooks = 0, {}, {}
+    local targetCombat=false
+    local inRange=true
     local hidden={}
     local frame={events={},scripts={}}
     function frame:RegisterEvent(event)
@@ -588,8 +620,14 @@ function live.NewSandbox(kind, currentLocale, missing)
         StartDuel=function() error("SIMULATED action forbidden") end,
         issecretvalue=function(v) return v==hidden end,
         countdown=formats.countdown,knockout=formats.knockout,retreat=formats.retreat,
+        interactDistance=function()return inRange end,
+        unitCombat=function()return targetCombat end,
+        requested="SIMULATED request acknowledged",
+        requestErrors={"SIMULATED target already dueling"},
     })
     local box={detector=d,people=people,hidden=hidden,formats=formats}
+    function box.SetTargetCombat(value) targetCombat=value end
+    function box.SetInRange(value) inRange=value end
     function box.Fire(event,value)
         if frame.events[event] and frame.scripts.OnEvent then
             frame.scripts.OnEvent(frame,event,value)
