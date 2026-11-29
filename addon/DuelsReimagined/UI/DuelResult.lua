@@ -7,7 +7,7 @@ local C=Style.color
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
-local scene,background,ornament,stripSkin
+local scene,background,ornament,ornamentShade,ornamentPulse,stripSkin
 local styleParticles,styleMotion,styleMotionKey={},nil,{}
 local timer,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
@@ -46,10 +46,18 @@ local function Build()
     root:SetSize(W,H);root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
     -- Scene and its cosmetic effect layer sit below every label and stat.
     scene=CreateFrame("Frame",nil,root);scene:SetAllPoints(root);scene:EnableMouse(false)
-    if scene.SetClipsChildren then scene:SetClipsChildren(true) end
+    -- Painted ornaments extend 35 pixels above the live result content.
+    if scene.SetClipsChildren then scene:SetClipsChildren(false) end
     background=scene:CreateTexture(nil,"BACKGROUND");background:SetSize(W,230)
     background:SetPoint("TOP",scene,"TOP",0,-45)
-    ornament=scene:CreateTexture(nil,"ARTWORK",nil,0);ornament:SetAllPoints(scene);ornament:Hide()
+    ornamentShade=scene:CreateTexture(nil,"BACKGROUND",nil,1)
+    ornamentShade:SetTexture(MEDIA.."ProfileEffectGlow.tga");ornamentShade:SetVertexColor(0,0,0,1)
+    ornamentShade:SetSize(640,245);ornamentShade:SetPoint("TOP",scene,"TOP",0,-36)
+    ornamentShade:SetAlpha(.56);ornamentShade:Hide()
+    ornament=scene:CreateTexture(nil,"ARTWORK",nil,0)
+    ornament:SetSize(W,410);ornament:SetPoint("TOP",scene,"TOP",0,35);ornament:Hide()
+    ornamentPulse=scene:CreateTexture(nil,"OVERLAY",nil,0)
+    ornamentPulse:SetAllPoints(ornament);ornamentPulse:SetBlendMode("ADD");ornamentPulse:Hide()
     card=CreateFrame("Frame",nil,root);card:SetAllPoints(root);card:EnableMouse(false)
     card:SetFrameLevel(scene:GetFrameLevel()+3)
     background:SetTexture(MEDIA.."DuelResultBanner.tga")
@@ -108,13 +116,15 @@ local FX={
     alliance={mask="ProfileEffectMist.tga",duration=4.6,n=8,w=90,h=31},
 }
 local function StopStyleEffects()
-    M.Stop(styleMotionKey);styleMotion=nil
+    if styleMotion then M.Stop(styleMotionKey) end;styleMotion=nil
+    if ornamentPulse then ornamentPulse:Hide() end
     for _,p in ipairs(styleParticles) do p:Hide() end
 end
 local function DrawStyle(_,phase)
     if not styleMotion then return end
     local id,cfg=styleMotion.id,styleMotion.config
     local tau=2*math.pi
+    ornamentPulse:SetAlpha(.08+.13*(.5+.5*math.sin(phase*tau)))
     for i=1,cfg.n do
         local p=styleParticles[i]
         local u=(phase+i*.61803398875)%1
@@ -205,14 +215,18 @@ local function PaintStyle(style,win,legacy)
     local art=not legacy and style and style.id~="classic" and K and K.ResultTexture(style)
     StopStyleEffects()
     background:SetShown(not art);crest:SetShown(not art);stripSkin:SetShown(not art)
-    ornament:SetShown(not not art)
+    ornament:SetShown(not not art);ornamentShade:SetShown(not not art)
     if not art then return end
     ornament:SetTexture(art);ornament:SetTexCoord(0,1,0,1)
     ornament:SetDesaturated(not win)
     ornament:SetVertexColor(win and 1 or .83,win and 1 or .58,win and 1 or .58,1)
     ornament:SetAlpha(win and 1 or .72)
     -- Defeat stays subdued and static: no celebratory particles.
-    if win then StartStyleEffects(style) end
+    if win then
+        ornamentPulse:SetTexture(art);ornamentPulse:SetTexCoord(0,1,0,1)
+        ornamentPulse:SetVertexColor(1,1,1,1);ornamentPulse:SetAlpha(.12);ornamentPulse:Show()
+        StartStyleEffects(style)
+    end
 end
 local function Show(data)
     if not S.Get("duelResultVisual") or not Idle() then return false end

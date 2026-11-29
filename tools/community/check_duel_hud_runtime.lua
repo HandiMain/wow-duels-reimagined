@@ -376,7 +376,24 @@ driver.scripts.OnUpdate(driver,.1)
 assert(Motion.GetRuntimeState().active==1)
 driver.scripts.OnUpdate(driver,.1)
 assert(last==2 and not Motion.GetRuntimeState().driver)
-print("Shared motion regression: PASS (completion retarget survives and driver releases)")
+-- A completion can clear itself and unrelated entries, then start a
+-- different tween. Lua 5.1 must not traverse a mutated hash table.
+local first,other,replacement,absent={},{},{},{}
+local delivered
+Motion.Loop(other,3,function()end)
+Motion.Value(first,0,1,.1,function(_,v)
+    if v==1 then
+        Motion.Stop(first);Motion.Stop(other);Motion.Stop(absent)
+        Motion.Value(replacement,0,1,.2,function(_,n)delivered=n end)
+    end
+end)
+driver.scripts.OnUpdate(driver,.1)
+assert(Motion.GetRuntimeState().active==1 and delivered==nil)
+driver.scripts.OnUpdate(driver,.2)
+assert(delivered==1 and not Motion.GetRuntimeState().driver)
+Motion.Loop(first,1,function()Motion.Stop(first)end)
+assert(Motion.GetRuntimeState().active==0 and not Motion.GetRuntimeState().driver)
+print("Shared motion regression: PASS (retarget, cross-key cleanup, new tween, self-stopping loop and driver release)")
 
 -- The real press feedback owner allocates its uniquely layered mask only
 -- after a valid press; it retains the same alpha/motion contract.

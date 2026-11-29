@@ -178,9 +178,11 @@ function U.Create(parent,callbacks,owner)
                     tile.effectSample.Paint(r,tw-18,th-37,false,not r.earned)
                 end
                 if r.kind=="result" then
-                    tile.art:SetTexture(K.ResultTexture(r));tile.art:SetTexCoord(0,1,0,1);tile.art:SetVertexColor(1,1,1,1)
+                    tile.art:SetTexture(K.ResultTexture(r))
+                    tile.art:SetTexCoord(0,1,0,r.id=="classic" and 1 or .52)
+                    tile.art:SetVertexColor(1,1,1,1)
                     tile.crest:Hide()
-                    Place(tile.resultLabel,tile.picture,5,math.max(6,(th-37)*.25),tw-18,18)
+                    Place(tile.resultLabel,tile.picture,5,math.max(6,(th-37)*(r.id=="classic" and .25 or .46)),tw-18,18)
                     local c=r.earned and r.color or C.muted
                     tile.resultLabel:SetTextColor(c[1],c[2],c[3]);tile.resultLabel:Show()
                 end
@@ -209,17 +211,20 @@ function U.Create(parent,callbacks,owner)
         testWin:SetShown(isResult);testLoss:SetShown(isResult)
         if isResult then
             local pw,ph=right-16,previewH-16
-            local bh=math.max(1,math.min(ph,pw*345/800))
-            local bw=math.min(pw,bh*800/345)
+            local classic=not chosen or chosen.id=="classic"
+            local visualH=classic and 345 or 410
+            local topOffset=classic and 0 or 35
+            local bh=math.max(1,math.min(ph,pw*visualH/800))
+            local bw=math.min(pw,bh*800/visualH)
             Place(resultSample,preview,(pw-bw)/2,math.max(0,(ph-bh)/2),bw,bh)
             if chosen and chosen.id=="classic" then
                 Place(resultArt,resultSample,0,bh*45/345,bw,bh*230/345)
             else Place(resultArt,resultSample,0,0,bw,bh) end
             resultArt:SetTexture(K.ResultTexture(chosen));resultArt:SetTexCoord(0,1,0,1);resultArt:SetVertexColor(1,1,1,1)
-            Place(resultTitle,resultSample,0,bh*74/345,bw,math.max(18,bh*58/345))
+            Place(resultTitle,resultSample,0,bh*(74+topOffset)/visualH,bw,math.max(18,bh*58/visualH))
             local c=chosen and chosen.color or C.pale;resultTitle:SetTextColor(c[1],c[2],c[3])
-            Place(resultSubtitle,resultSample,0,bh*149/345,bw,18)
-            Place(resultStats,resultSample,bw*.17,bh*283/345,bw*.66,bh*53/345)
+            Place(resultSubtitle,resultSample,0,bh*(149+topOffset)/visualH,bw,18)
+            Place(resultStats,resultSample,bw*.17,bh*(283+topOffset)/visualH,bw*.66,bh*53/visualH)
             Place(testWin,details,7,dh-60,(right-20)/2,25)
             Place(testLoss,details,right/2+3,dh-60,(right-20)/2,25)
             testWin:SetEnabled(chosen~=nil);testLoss:SetEnabled(chosen~=nil)

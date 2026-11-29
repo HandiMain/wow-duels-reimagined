@@ -157,3 +157,14 @@ Eight original, text-free 1024x512 BLP2 DXT5 alpha textures created using hand-a
 - `ResultAlliance.blp` — `5b49ebaa6e52e0b8a1d00b94090f35b44b2fac5f`
 
 Classic correction: retire ResultClassic.blp and use the original DuelResultBanner.tga, Hall crest, bronze stat surround and original reveal/hold/fade for both default outcomes. Seven other result ornaments remain pending higher fidelity replacement.
+
+### Painted result reward replacement (2026-11-29)
+Seven original generated concept illustrations were used as source art for isolated crests, banners, wings, gems, rails and colored wisps. Manually traced masks and pixel-level matte extraction remove lettering, scene background and sample numbers; stat interiors are translucent dark fills beneath live labels. Source images: Frozen `9489bcc7-0595-4a63-b531-8afddcaf3288`, Infernal `e7a87211-bfba-446b-bf77-486c395ee832`, Arcane `03903e17-2c5f-4444-b740-d518d0b2ba29`, Fel `fd5bda5d-6c74-4fa9-8b71-30b73cd25062`, Celestial `73b76b36-3b07-4c7d-a48d-9bea522648ac`, Horde and Alliance `464a703e-bdaf-43eb-ade0-de0bb877bb41`. These are generated painted elements rather than native game assets or a screenshot used as a background. Seven replacement BLP2 DXT5 textures decode at 1024x512; central and corner alpha zero, near-transparent coverage 69–77%. Original Classic art remains untouched. Final alignment and motion require live verification.
+
+- `ResultFrozen.blp` — `4060ad1c15f58c2aafeb8ec2159c1500e008cf44`
+- `ResultInfernal.blp` — `d6d9695949e1cc68e8718c7490b33b22d4963c82`
+- `ResultArcane.blp` — `6593861dc4e62c23db14f799d9fa795597cc59f1`
+- `ResultFel.blp` — `e8e24ac9fe42a7e448f8c0f5e4bf99702842192b`
+- `ResultCelestial.blp` — `cfa52fd4b6fec9e6b155d456c653a291648214f4`
+- `ResultHorde.blp` — `6c97683104c131245b4f32356d2e40a40373d799`
+- `ResultAlliance.blp` — `019a7a1ff3da1a083d95e2047d5c681408ae4a26`

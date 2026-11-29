@@ -6,6 +6,7 @@ ns.Motion = Motion
 
 local driver = CreateFrame("Frame")
 local active = {}
+local tickKeys,tickTweens={},{}
 
 -- Reduced-motion behavior uses our existing single
 -- tween owner. Never create a second animator or a permanent polling loop.
@@ -22,7 +23,17 @@ local function Smooth(p)
 end
 
 local function Tick(_, elapsed)
-    for key, tween in pairs(active) do
+    -- Completion callbacks may start, retarget or stop any animation.
+    -- Snapshot identities before invoking callbacks; never mutate a table
+    -- while Lua 5.1's next() is traversing it. Reuse the scratch arrays.
+    local count=0
+    for key,tween in pairs(active) do
+        count=count+1;tickKeys[count]=key;tickTweens[count]=tween
+    end
+    for i=1,count do
+        local key,tween=tickKeys[i],tickTweens[i]
+        tickKeys[i],tickTweens[i]=nil,nil
+        if active[key]==tween then
         if tween.loop then
             if Reduced() then
                 active[key]=nil;tween.apply(key,.35)
@@ -39,6 +50,7 @@ local function Tick(_, elapsed)
                 active[key] = nil
             end
         end
+        end
     end
     if not next(active) then driver:SetScript("OnUpdate", nil) end
 end
@@ -47,7 +59,7 @@ end
 -- Retargeting a value replaces its existing tween, never stacks a second one.
 function Motion.Value(key, from, target, duration, apply)
     if not key or type(apply) ~= "function" then return end
-    active[key] = nil
+    if active[key] then active[key] = nil end
     -- Reduced motion snaps movement/slider transitions; opacity fades are
     -- still handled as brief fades in Motion.Fade.
     if Reduced() then duration = 0 end
@@ -72,7 +84,8 @@ function Motion.Loop(key,duration,apply)
     local old=active[key]
     if old and old.loop and old.apply==apply and old.duration==duration then return end
     active[key]={loop=true,elapsed=0,duration=duration,apply=apply}
-    apply(key,0);driver:SetScript("OnUpdate",Tick)
+    apply(key,0)
+    driver:SetScript("OnUpdate",next(active) and Tick or nil)
 end
 
 local function ApplyAlpha(region, value)
@@ -88,7 +101,7 @@ function Motion.Fade(region, target, duration)
 end
 
 function Motion.Stop(region, value)
-    active[region] = nil
+    if active[region] then active[region] = nil end
     if value ~= nil then region:SetAlpha(value) end
     if not next(active) then driver:SetScript("OnUpdate", nil) end
 end
