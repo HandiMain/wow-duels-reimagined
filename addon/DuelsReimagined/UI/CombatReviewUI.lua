@@ -1,0 +1,295 @@
+local _,ns=...
+-- Read-only projection of the latest validated local diagnostic, not a second recorder.
+local S,W,C=ns.Style,ns.Widgets,ns.Style.color
+local R={};ns.CombatReviewUI=R
+local labels={success="Successful cast",start="Cast started",stop="Cast stopped",interrupted="Cast interrupted",channel_start="Channel started",channel_stop="Channel stopped",empower_start="Empower started",empower_stop="Empower stopped"}
+local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown result"}
+local filters={{"all","All Events"},{"success","Successful Casts"},{"cast","Cast Details"},{"channel","Channels"}}
+local function IsChannel(e)return e=="channel_start" or e=="channel_stop" or e=="empower_start" or e=="empower_stop" end
+local function Time(ms)return string.format("%.2fs",ms/1000)end
+local function LabelFor(row)
+    if row.event=="interrupted" then return row.nearEnd and "Interrupted near duel end" or "Cast interrupted" end
+    return labels[row.event] or "Observed event"
+end
+-- Group only exact recorder reference + spell; never infer identity from time/name.
+function R.Project(record,raw,filter,query)
+    local groups,all,byKey={},{},{}
+    query=(query or ""):lower()
+    for i,row in ipairs(record.rows) do
+        local key=row.ref and ("cast:"..row.ref..":"..row.id) or ("row:"..i)
+        local g=groups[key]
+        if not g then g={key=key,rows={},first=row,events={}};groups[key]=g end
+        g.rows[#g.rows+1]=row;g.events[row.event]=row
+        local item={key="raw:"..i,group=g,row=row,ms=row.ms,label=LabelFor(row)}
+        all[#all+1]=item;byKey[item.key]=item
+    end
+    local out,seen={},{}
+    for _,item in ipairs(all) do
+        local g,row=item.group,item.row
+        local event=row.event
+        local include=filter=="all" or filter=="success" and event=="success" or filter=="cast" and (event=="start" or event=="stop" or event=="interrupted") or filter=="channel" and IsChannel(event)
+        if include and (query=="" or row.name:lower():find(query,1,true) or tostring(row.id):find(query,1,true)) then
+            if raw then out[#out+1]=item
+            elseif not seen[g.key] then
+                seen[g.key]=true
+                -- In filtered views use the first matching event; grouped details retain all observed events.
+                local label=LabelFor(row)
+                if #g.rows>1 and filter=="all" then
+                    if g.events.interrupted then label=LabelFor(g.events.interrupted)
+                    elseif g.events.success then label="Successful cast"
+                    else label="Cast events" end
+                end
+                local v={key=g.key,group=g,row=row,ms=row.ms,label=label}
+                out[#out+1]=v;byKey[v.key]=v
+            end
+        end
+    end
+    return out,byKey
+end
+function R.Duration(group)
+    local e=group.events
+    -- Success or matching stop is a boundary, not a verified cast effect.
+    local a,b=e.start,e.success or e.stop or e.interrupted
+    if not a then a,b=e.channel_start,e.channel_stop end
+    if not a then a,b=e.empower_start,e.empower_stop end
+    if a and b and a.ref~=nil and a.ref==b.ref and b.ms>=a.ms then return b.ms-a.ms end
+end
+-- Markers occupy bounded time bins. Multiple observations in one bin are selectable
+-- one by one; precise time remains in the list and details, never implied by overlap.
+function R.Bins(items,elapsed,zoom,start,width)
+    local span=math.max(1,elapsed/zoom);start=math.max(0,math.min(math.max(0,elapsed-span),start or 0))
+    local count=math.max(1,math.min(40,math.floor(width/34)))
+    local bins={}
+    for _,item in ipairs(items) do
+        if item.ms>=start and item.ms<=start+span then
+            local slot=math.min(count,math.floor((item.ms-start)/span*count)+1)
+            if not bins[slot] then bins[slot]={} end;bins[slot][#bins[slot]+1]=item
+        end
+    end
+    return bins,count,start,span
+end
+local function At(f,p,x,y,w,h)
+    f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
+end
+local function Text(p,t,size,color,wrap)
+    local f=S.Text(p,t,size,color);f:SetWordWrap(wrap==true);return f
+end
+local function Bound(f,p,x,y,w,h,min)
+    At(f,p,x,y,w,h);S.ConstrainText(f,math.max(1,w),math.max(1,h),min or 10)
+end
+local function Panel(p)
+    local f=CreateFrame("Frame",nil,p);S.Skin(f,C.body,{corner=10,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.12,shade=.16,rim=.9});return f
+end
+local function Button(p,label,fn)
+    local b=S.Action(p,label,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=10,shine=.30,shade=.24,hover=C.gold,text=C.text,fontSize=13,minimumFont=9,tooltip=false,refitOnText=true})
+    b:SetScript("OnClick",fn);return b
+end
+local function Icon(p)
+    local t=p:CreateTexture(nil,"ARTWORK");ns.Chrome.Sharp(t);return t
+end
+local function PaintIcon(t,row)
+    t:SetTexture(row and row.icon and row.icon>0 and row.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+end
+function R.New(parent)
+    local D={};local f=CreateFrame("Frame",nil,parent);f:Hide();D.frame=f
+    local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
+    local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool={},{}
+    local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
+    local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
+    local outcome=Text(summary,"",23,C.pale);local client=Text(summary,"",12,C.muted)
+    local metric={};for i,name in ipairs({"Elapsed (countdown)","Recorded events","Restricted","Capacity omitted"}) do
+        metric[i]={name=Text(summary,name,11,C.muted),value=Text(summary,"",18,C.pale)}
+    end
+    local tools=CreateFrame("Frame",nil,f);local tabs={}
+    for i,d in ipairs(filters) do local key=d[1];tabs[i]=Button(tools,d[2],function()filter=key;Refilter()end) end
+    local rawButton=Button(tools,"Raw: Off",function()raw=not raw;Refilter()end)
+    local searchWell=Panel(tools);local search=CreateFrame("EditBox",nil,searchWell);search:SetAutoFocus(false);search:SetFontObject(GameFontHighlightSmall);search:SetMaxLetters(80);search:SetTextInsets(7,7,0,0)
+    local placeholder=Text(searchWell,"Search spells...",12,C.muted);placeholder:SetPoint("LEFT",searchWell,"LEFT",8,0)
+    search:SetScript("OnEscapePressed",function(self)self:ClearFocus()end);search:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
+    search:SetScript("OnTextChanged",function(self)if changing then return end;query=self:GetText() or "";placeholder:SetShown(query=="" and not self:HasFocus());Refilter()end)
+    search:SetScript("OnEditFocusGained",function()placeholder:Hide()end)
+    search:SetScript("OnEditFocusLost",function()placeholder:SetShown(query=="")end)
+    local timeline=Panel(f);local timelineLabel=Text(timeline,"Timeline • time from countdown",13,C.pale)
+    local zoomLabel=Text(timeline,"",12,C.muted);local ticks={};for i=1,5 do ticks[i]=Text(timeline,"",11,C.muted);ticks[i]:SetJustifyH("CENTER") end
+    local prev=Button(timeline,"<",function()pan=pan-(record.elapsed/zoom)*.75;PaintTimeline()end)
+    local nextB=Button(timeline,">",function()pan=pan+(record.elapsed/zoom)*.75;PaintTimeline()end)
+    local minus=Button(timeline,"−",function()zoom=math.max(1,zoom/2);PaintTimeline()end)
+    local plus=Button(timeline,"+",function()zoom=math.min(8,zoom*2);PaintTimeline()end)
+    local axis=timeline:CreateTexture(nil,"ARTWORK");axis:SetColorTexture(unpack(C.goldDim))
+    local list=Panel(f);local listTitle=Text(list,"Observed spell events",17,C.pale);local columns=Text(list,"Time            Spell / Event",12,C.muted)
+    local scroll=CreateFrame("ScrollFrame",nil,list);scroll:EnableMouseWheel(true);if scroll.SetClipsChildren then scroll:SetClipsChildren(true) end
+    local canvas=CreateFrame("Frame",nil,scroll);canvas:SetSize(1,1);scroll:SetScrollChild(canvas)
+    local function Offset(v)scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),v or 0)))end
+    local bar=W.ScrollBar(list,function()return scroll:GetHeight(),canvas:GetHeight(),scroll:GetVerticalScroll()end,Offset)
+    bar:ClearAllPoints();bar:SetPoint("TOPLEFT",scroll,"TOPRIGHT",3,0);bar:SetPoint("BOTTOMLEFT",scroll,"BOTTOMRIGHT",3,0)
+    scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*34);bar:Refresh()end)
+    local noMatches=Text(canvas,"No matching events.",14,C.muted)
+    local detail=Panel(f);local detailHeading=Text(detail,"Selected event",17,C.pale);local spellIcon=Icon(detail);local spellName=Text(detail,"Select an event",18,C.pale);local spellMeta=Text(detail,"",12,C.muted)
+    local detailScroll=CreateFrame("ScrollFrame",nil,detail);detailScroll:EnableMouseWheel(true);if detailScroll.SetClipsChildren then detailScroll:SetClipsChildren(true) end
+    local detailCanvas=CreateFrame("Frame",nil,detailScroll);detailCanvas:SetSize(1,1);detailScroll:SetScrollChild(detailCanvas)
+    local detailBody=Text(detailCanvas,"",13,C.text,true);detailBody:SetJustifyV("TOP")
+    local function DetailOffset(v)detailScroll:SetVerticalScroll(math.max(0,math.min(math.max(0,detailCanvas:GetHeight()-detailScroll:GetHeight()),v or 0)))end
+    local detailBar=W.ScrollBar(detail,function()return detailScroll:GetHeight(),detailCanvas:GetHeight(),detailScroll:GetVerticalScroll()end,DetailOffset)
+    detailBar:ClearAllPoints();detailBar:SetPoint("TOPLEFT",detailScroll,"TOPRIGHT",2,0);detailBar:SetPoint("BOTTOMLEFT",detailScroll,"BOTTOMRIGHT",2,0)
+    detailScroll:SetScript("OnMouseWheel",function(_,d)DetailOffset(detailScroll:GetVerticalScroll()-d*28);detailBar:Refresh()end)
+    local function FitDetail(lines)
+        local w=math.max(1,detailScroll:GetWidth());local h=math.max(24,lines*24)
+        detailCanvas:SetSize(w,h);At(detailBody,detailCanvas,0,0,w,h);DetailOffset(0);detailBar:Refresh()
+    end
+    local notes=Panel(f);local notesHeading=Text(notes,"Notes (optional)",16,C.pale);local noteWell=Panel(notes)
+    local noteScroll=CreateFrame("ScrollFrame",nil,noteWell);noteScroll:EnableMouseWheel(true);if noteScroll.SetClipsChildren then noteScroll:SetClipsChildren(true) end
+    local note=CreateFrame("EditBox",nil,noteScroll);note:SetMultiLine(true);note:SetAutoFocus(false);note:SetFontObject(GameFontHighlightSmall);note:SetMaxLetters(500);note:SetTextInsets(5,5,4,4);note:SetSize(100,300);noteScroll:SetScrollChild(note)
+    local noteStatus=Text(notes,"",11,C.muted);local noteHint=Text(noteWell,"Add a personal note about this duel...",11,C.muted,true);noteHint:SetJustifyV("TOP")
+    local function NoteOffset(v)noteScroll:SetVerticalScroll(math.max(0,math.min(math.max(0,note:GetHeight()-noteScroll:GetHeight()),v or 0)))end
+    local function NoteWheel(_,d)NoteOffset(noteScroll:GetVerticalScroll()-d*30)end
+    noteScroll:SetScript("OnMouseWheel",NoteWheel);note:EnableMouseWheel(true);note:SetScript("OnMouseWheel",NoteWheel)
+    note:SetScript("OnCursorChanged",function(_,_,y,_,h)if changing then return end;local off=noteScroll:GetVerticalScroll();local pos=-y;if pos<off then NoteOffset(pos) elseif pos+h>off+noteScroll:GetHeight() then NoteOffset(pos+h-noteScroll:GetHeight()) end end)
+    note:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
+    note:SetScript("OnEditFocusGained",function()noteHint:Hide()end)
+    note:SetScript("OnEditFocusLost",function()noteHint:SetShown(note:GetText()=="")end)
+    local save=Button(notes,"Save Note",function()
+        local text=note:GetText() or ""
+        if ns.Settings.SaveAcademyReviewNote(revision,text) then savedNote=text;noteStatus:SetText("Saved locally") else noteStatus:SetText("Recording changed; reopen review") end
+        note:ClearFocus()
+    end)
+    note:SetScript("OnTextChanged",function(self)if changing then return end;local text=self:GetText() or "";noteHint:SetShown(text=="" and not self:HasFocus());noteStatus:SetText(text==savedNote and "Saved locally" or "Unsaved changes")end)
+    local footer=Text(f,"Local test only • Spell events are not verified button presses. Failed events are not mistakes.",11,C.muted,true)
+    local test=Button(f,"Recorder Test",function()search:ClearFocus();note:ClearFocus();ns.CombatProbeUI.Open(nil,"recorder")end)
+    local function Row(i)
+        if rowPool[i] then return rowPool[i] end
+        local b=CreateFrame("Button",nil,canvas);b:RegisterForClicks("LeftButtonUp")
+        b.bg=b:CreateTexture(nil,"BACKGROUND");b.bg:SetAllPoints(b);b.bg:SetColorTexture(.3,.18,.04,0)
+        b.hover=b:CreateTexture(nil,"HIGHLIGHT");b.hover:SetAllPoints(b);b.hover:SetColorTexture(.8,.55,.18,.14)
+        b.time=Text(b,"",12,C.muted);b.icon=Icon(b);b.name=Text(b,"",13,C.text);b.kind=Text(b,"",11,C.muted)
+        b:SetScript("OnClick",function(self)if self.item then Select(self.item,false) end end)
+        rowPool[i]=b;return b
+    end
+    local function Marker(i)
+        if markerPool[i] then return markerPool[i] end
+        local b=CreateFrame("Button",nil,timeline);b:RegisterForClicks("LeftButtonUp")
+        S.Skin(b,C.nav,{corner=5,edge=C.goldDim,shine=.12,shade=.10});b.icon=Icon(b);b.icon:SetPoint("TOPLEFT",b,"TOPLEFT",2,-2);b.icon:SetSize(24,24)
+        b.count=Text(b,"",10,C.pale);b.count:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",0,0)
+        b.rim=b:CreateTexture(nil,"OVERLAY");b.rim:SetColorTexture(unpack(C.gold));b.rim:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT");b.rim:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT");b.rim:SetHeight(2);b.rim:Hide()
+        b:SetScript("OnClick",function(self)
+            if not self.items then return end
+            local n=1;for j,it in ipairs(self.items) do if selected and it.key==selected.key then n=j%#self.items+1;break end end
+            Select(self.items[n],true)
+        end)
+        ns.Tooltips.Bind(b,function(owner)
+            local first=owner.items and owner.items[1];if not first then return nil end
+            return {title=first.row.name,detail="+"..Time(first.ms)..(#owner.items>1 and (" • "..#owner.items.." nearby entries. Click to cycle.") or " • Click to select.")}
+        end)
+        markerPool[i]=b;return b
+    end
+    PaintList=function()
+        local w=math.max(1,scroll:GetWidth());canvas:SetSize(w,math.max(34,#items*44));At(noMatches,canvas,9,4,w-18,30);noMatches:SetShown(#items==0)
+        for i,item in ipairs(items) do
+            local b=Row(i);b.item=item;At(b,canvas,0,(i-1)*44,w,43);b.bg:SetColorTexture(.42,.27,.07,selected and item.key==selected.key and .75 or i%2==0 and .17 or .04)
+            At(b.time,b,7,0,67,43);b.time:SetText("+"..Time(item.ms));At(b.icon,b,77,8,27,27);PaintIcon(b.icon,item.row)
+            Bound(b.name,b,113,3,w-121,21,10);b.name:SetText(item.row.name)
+            Bound(b.kind,b,113,24,w-121,17,9);b.kind:SetText(item.label..(not raw and #item.group.rows>1 and " • "..#item.group.rows.." events" or ""));b:Show()
+        end
+        for i=#items+1,#rowPool do rowPool[i].item=nil;rowPool[i]:Hide() end
+        Offset(scroll:GetVerticalScroll());bar:Refresh()
+    end
+    PaintDetail=function()
+        if not selected then spellIcon:Hide();spellName:SetText("Select an event");spellMeta:SetText("");detailBody:SetText("No matching observations.");FitDetail(2);return end
+        local g,row=selected.group,selected.row;PaintIcon(spellIcon,row);spellIcon:Show();spellName:SetText(row.name);spellMeta:SetText("Spell ID: "..row.id..(row.ref and "  |  Cast #"..row.ref or ""))
+        local lines={row.ref and "Observed cast events" or "Cast identity unavailable"}
+        for _,r in ipairs(g.rows) do lines[#lines+1]=LabelFor(r)..": +"..Time(r.ms) end
+        local duration=R.Duration(g);if duration then lines[#lines+1]="Observed duration: "..Time(duration) end
+        if g.events.interrupted then lines[#lines+1]="Interruption cause unknown." end
+        if row.category=="secondary_candidate" then lines[#lines+1]="Secondary effect candidate." elseif row.category=="noncombat" then lines[#lines+1]="Non-combat event." end
+        detailBody:SetText(table.concat(lines,"\n"));FitDetail(#lines)
+    end
+    PaintTimeline=function()
+        if not record or width<=0 then return end
+        local tw=width-24;local bins,count,start,span=R.Bins(items,record.elapsed,zoom,pan,tw);pan=start
+        zoomLabel:SetText(zoom.."x  |  "..Time(start).." – "..Time(math.min(record.elapsed,start+span)))
+        prev:SetEnabled(pan>0);nextB:SetEnabled(pan+span<record.elapsed-.01);minus:SetEnabled(zoom>1);plus:SetEnabled(zoom<8 and record.elapsed>0)
+        for i,t in ipairs(ticks) do local p=(i-1)/4;t:SetText(Time(math.min(record.elapsed,start+span*p)));At(t,timeline,12+p*(tw-58),32,58,18) end
+        for i=1,count do
+            local group=bins[i];local b=markerPool[i]
+            if group then
+                b=Marker(i);b.items=group;local choice=group[1];local active=false
+                for _,it in ipairs(group) do if selected and it.key==selected.key then active=true;choice=it;break end end
+                PaintIcon(b.icon,choice.row);b.count:SetText(#group>1 and "+"..(#group-1) or "");b.rim:SetShown(active)
+                At(b,timeline,12+(i-.5)*tw/count-14,55,28,30);b:Show()
+            elseif b then b.items=nil;b:Hide() end
+        end
+        for i=count+1,40 do if markerPool[i] then markerPool[i].items=nil;markerPool[i]:Hide() end end
+    end
+    Select=function(item,scrollTo)
+        selected=item
+        if record and zoom>1 then
+            local span=record.elapsed/zoom
+            if item.ms<pan or item.ms>pan+span then pan=item.ms-span*.5 end
+        end
+        PaintList();PaintDetail();PaintTimeline()
+        if scrollTo then for i,v in ipairs(items) do if v.key==item.key then Offset((i-1)*44);bar:Refresh();break end end end
+    end
+    Refilter=function()
+        if not record then return end
+        local old=selected;items=R.Project(record,raw,filter,query);selected=nil
+        for _,item in ipairs(items) do if old and item.group.key==old.group.key and (not raw or item.row==old.row) then selected=item;break end end
+        selected=selected or items[1];rawButton.label:SetText(raw and "Raw: On" or "Raw: Off")
+        for i,t in ipairs(tabs) do t:SetAlpha(filters[i][1]==filter and 1 or .72);t.label:SetTextColor(unpack(filters[i][1]==filter and C.pale or C.muted)) end
+        listTitle:SetText("Observed spell events ("..#items..")");Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
+    end
+    function D.Layout(w,available)
+        width=math.max(620,w);local compact=width<820;local bodyY=compact and 244 or 213
+        local side=math.floor(width*.39);local lw=width-side-12
+        local bodyH=math.max(335,(available or 0)-bodyY-45);height=bodyY+bodyH+45;f:SetSize(width,height)
+        At(summary,f,0,0,width,66);At(crest,summary,10,9,48,48);Bound(outcome,summary,64,5,width*.27-65,32,12);Bound(client,summary,64,36,width*.27-65,20,10)
+        local x=width*.27;local mw=(width-x-8)/4
+        for i,m in ipairs(metric) do Bound(m.name,summary,x+(i-1)*mw,8,mw-4,17,9);Bound(m.value,summary,x+(i-1)*mw,27,mw-4,28,12) end
+        At(tools,f,0,73,width,compact and 60 or 32)
+        local btnW=compact and (width-18)/4 or (width-220-96-30)/4
+        for i,b in ipairs(tabs) do At(b,tools,(i-1)*(btnW+6),0,btnW,28) end
+        local sx=compact and 0 or 4*(btnW+6);local sy=compact and 31 or 0
+        local rw=82;local sw=compact and width-rw-6 or width-sx-rw-6
+        At(searchWell,tools,sx,sy,sw,28);search:SetAllPoints(searchWell);At(rawButton,tools,sx+sw+6,sy,rw,28)
+        At(timeline,f,0,compact and 138 or 108,width,94);At(timelineLabel,timeline,12,4,width-340,23)
+        At(zoomLabel,timeline,width-301,4,161,23);At(prev,timeline,width-137,4,28,23);At(nextB,timeline,width-105,4,28,23);At(minus,timeline,width-73,4,28,23);At(plus,timeline,width-41,4,28,23)
+        At(axis,timeline,12,69,width-24,1)
+        At(list,f,0,bodyY,lw,bodyH);At(listTitle,list,12,7,lw-24,24);At(columns,list,12,32,lw-24,20)
+        At(scroll,list,9,55,lw-31,bodyH-65)
+        local detailH=math.max(204,bodyH-135);At(detail,f,lw+12,bodyY,side,detailH)
+        At(detailHeading,detail,12,7,side-24,23);At(spellIcon,detail,12,35,40,40);Bound(spellName,detail,60,35,side-72,24,12);Bound(spellMeta,detail,60,59,side-72,17,9)
+        At(detailScroll,detail,12,83,side-39,detailH-92)
+        At(notes,f,lw+12,bodyY+detailH+8,side,bodyH-detailH-8);At(notesHeading,notes,12,5,side-24,22)
+        local nh=bodyH-detailH-8;At(noteWell,notes,9,29,side-18,nh-63);noteScroll:SetPoint("TOPLEFT",noteWell,"TOPLEFT",3,-2);noteScroll:SetPoint("BOTTOMRIGHT",noteWell,"BOTTOMRIGHT",-3,2);note:SetWidth(side-24);note:SetHeight(300);At(noteHint,noteWell,8,5,side-34,34)
+        At(save,notes,side-100,nh-29,90,23);Bound(noteStatus,notes,10,nh-29,side-118,23,9)
+        At(footer,f,4,height-38,width-163,32);At(test,f,width-150,height-37,150,29)
+        if record then PaintList();PaintDetail();PaintTimeline() end
+        return height
+    end
+    function D.SetRecord(value,rev,noteText)
+        if not value then record,revision=nil,nil;f:Hide();return end
+        if not record or revision~=rev then
+            search:ClearFocus();note:ClearFocus();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
+            search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved locally" or "Local note");NoteOffset(0);changing=false
+            outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
+            client:SetText((record.client=="retail" and "Retail" or "Forever").." • Local test")
+            metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText("Local test only • "..record.failed.." failed (not mistakes), "..record.duplicates.." duplicates excluded, "..record.unavailable.." unavailable. Events are not verified button presses.")
+            Refilter()
+        end
+        f:Show()
+    end
+    f:HookScript("OnHide",function()search:ClearFocus();note:ClearFocus()end)
+    return D
+end
+function R.RunSelfTest()
+    local rec={elapsed=27240,rows={{ms=3540,id=594,name="Shadow Word: Pain",event="success",ref=1},{ms=10800,id=8092,name="Mind Blast",event="start",ref=4},{ms=12670,id=8092,name="Mind Blast",event="success",ref=4},{ms=12670,id=8092,name="Mind Blast",event="stop",ref=4},{ms=12870,id=10797,name="Starshards",event="channel_start"},{ms=12870,id=10797,name="Starshards",event="success",ref=5},{ms=15220,id=10797,name="Starshards",event="channel_stop"}}}
+    local a=R.Project(rec,false,"all","");assert(#a==5 and R.Duration(a[2].group)==1870)
+    assert(R.Duration(a[3].group)==nil and R.Duration(a[5].group)==nil)
+    assert(#R.Project(rec,true,"all","")==7);assert(#R.Project(rec,false,"success","")==3)
+    assert(#R.Project(rec,false,"cast","")==1);assert(#R.Project(rec,false,"channel","")==2)
+    assert(#R.Project(rec,false,"all","mind blast")==1 and #R.Project(rec,false,"all","8092")==1)
+    assert(#R.Project(rec,false,"all","%[")==0)
+    local b,n,start,span=R.Bins(a,rec.elapsed,1,0,720);local total=0;for _,g in pairs(b) do total=total+#g end;assert(total==#a and n<=40 and start==0 and span==rec.elapsed)
+    local _,_,p,s=R.Bins(a,rec.elapsed,4,999999,720);assert(p+s==rec.elapsed)
+    local e={elapsed=0,rows={}};assert(#R.Project(e,false,"all","")==0);local _,k=R.Bins({},0,1,0,0);assert(k==1)
+    return true
+end
+if ns.Diagnostics then ns.Diagnostics.Register("Combat Review / isolated projection","health",function()local ok,result=pcall(R.RunSelfTest);return ok and result and "PASS" or "FAIL",ok and "Grouped casts, filters and timeline bounds; live layout not verified" or tostring(result)end)end

@@ -1,10 +1,10 @@
 local _,ns=...
--- Phase 1 only: one presentation owner. No recorder, lesson storage or peer protocol.
+-- Academy presentation and routing. The review module renders validated diagnostic data.
 local S,W,C=ns.Style,ns.Widgets,ns.Style.color
 local A={};ns.AcademyUI=A
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\AcademyArt.png"
 local sections={
-    {key="combat-review",title="Combat Review",detail="Review your recorded spell timeline, cast events and locally observed combat details.",action="Open Reviews",empty="No combat reviews yet",why="Automatic recording is disabled. You can try the personal recorder through its one-duel diagnostic test."},
+    {key="combat-review",title="Combat Review",detail="Review your recorded spell timeline, cast events and locally observed combat details.",action="Open Review",empty="No combat reviews yet",why="Automatic recording is disabled. You can try the personal recorder through its one-duel diagnostic test."},
     {key="class-mastery",title="Class Mastery",detail="Learn your class abilities, offensive combinations, defensives and dueling techniques.",action="Browse Lessons",empty="No lessons available yet",why="Class lessons will be added after client-specific ability research."},
     {key="counterplay",title="Counterplay",detail="Study dangerous enemy abilities, matchup strategies and ways to respond.",action="Browse Matchups",empty="No matchup lessons available yet",why="Research-based matchup lessons are not available in this build."},
     {key="training-journal",title="Training Journal",detail="Keep personal notes, set goals and focus your practice on specific skills.",action="Open Journal",empty="Training journal not available yet",why="Notes and personal goals will be added in a later Academy update."},
@@ -47,7 +47,7 @@ local function Geometry(w)
     local rows=math.ceil(4/columns);local bottom=rows*(h+gap)
     return {gap=gap,columns=columns,cw=cw,h=h,art=art,x=x,tw=tw,bottom=bottom,total=bottom+math.ceil(2/columns)*108}
 end
-local root,scroll,canvas,bar,title,sub,status,rule,overview,empty,emptyTitle,emptyText,back,testButton,cards,lower,active
+local root,scroll,canvas,bar,title,sub,status,rule,overview,empty,emptyTitle,emptyText,back,testButton,cards,lower,active,review,hasReview
 local function Offset(v)
     if not scroll then return end
     scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),tonumber(v) or 0)))
@@ -77,6 +77,8 @@ local function Layout()
             At(c.button,c.frame,g.cw-bw-12,9,bw,25)
             At(c.desc,c.frame,13,43,g.cw-26,40)
         end
+    elseif active=="combat-review" and hasReview and review then
+        canvas:SetHeight(review.Layout(width,scroll:GetHeight()))
     else
         canvas:SetHeight(math.max(220,scroll:GetHeight()))
         At(empty,canvas,0,0,width,218)
@@ -110,7 +112,7 @@ local function Build()
         cards[i]={frame=f,art=Art(f,i),title=Label(f,d.title,21,C.pale),desc=Label(f,d.detail,13,C.text),button=Button(f,d.action,d.key)}
         if cards[i].desc.SetSpacing then cards[i].desc:SetSpacing(2) end
     end
-    for i,d in ipairs({{"Latest Review","No recorded reviews yet.","View All Reviews","combat-review"},{"Recent Lesson","No lessons started yet.","View All Lessons","class-mastery"}}) do
+    for i,d in ipairs({{"Latest Review","No recorded reviews yet.","Open Review","combat-review"},{"Recent Lesson","No lessons started yet.","View All Lessons","class-mastery"}}) do
         local f=Panel(overview)
         lower[i]={frame=f,art=SmallArt(f,i),title=Label(f,d[1],19,C.pale),desc=Label(f,d[2],13,C.muted),button=Button(f,d[3],d[4])}
     end
@@ -122,7 +124,34 @@ local function Build()
     testButton:Hide()
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*42);bar:Refresh()end)
     scroll:HookScript("OnSizeChanged",Layout)
-    root:HookScript("OnShow",Layout)
+    root:HookScript("OnShow",function() A.RefreshRecording() end)
+end
+function A.RefreshRecording()
+    if not root or not active then return end
+    local record,revision,note=ns.Settings.GetAcademyReview()
+    hasReview=record~=nil
+    if hasReview then
+        local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown result"}
+        lower[1].desc:SetText((record.client=="retail" and "Retail" or "Forever").." • "..(outcomes[record.outcome] or "Unknown result").." • "..string.format("%.2fs",record.elapsed/1000).."\n"..#record.rows.." recorded events • Local test")
+    else
+        lower[1].desc:SetText("No recorded reviews yet.")
+    end
+    if active=="combat-review" and hasReview then
+        if not review then
+            review=ns.CombatReviewUI.New(canvas)
+            review.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0)
+        end
+        empty:Hide()
+        status:SetText("Local test recording")
+        review.SetRecord(record,revision,note)
+    else
+        if review then
+            if not hasReview then review.SetRecord(nil) else review.frame:Hide() end
+        end
+        if active=="combat-review" then empty:Show() end
+        status:SetText("Local | Recording disabled")
+    end
+    Layout()
 end
 function A.Show(key)
     active=key
@@ -136,7 +165,7 @@ function A.Show(key)
     overview:SetShown(not selected);empty:SetShown(selected~=nil)
     testButton:SetShown(key=="combat-review")
     if selected then emptyTitle:SetText(selected.empty);emptyText:SetText(selected.why) end
-    root:Show();Offset(0);Layout()
+    A.RefreshRecording();root:Show();Offset(0);Layout()
 end
 function A.GetPageScroll()return scroll and scroll:GetVerticalScroll() or 0 end
 function A.SetPageScroll(_,value)if scroll then Offset(value);bar:Refresh() end end

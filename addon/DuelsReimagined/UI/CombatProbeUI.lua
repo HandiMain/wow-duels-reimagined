@@ -82,7 +82,10 @@ local function Build()
     local done=Button("Close",626,0,114,"hall",function()frame:Hide()end)
     done:ClearAllPoints();done:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,16)
     frame:SetScript("OnEvent",function(_,event)if event=="PLAYER_REGEN_DISABLED" then frame:Hide() end end)
-    frame:SetScript("OnHide",function()frame:UnregisterAllEvents();box:ClearFocus();frame:StopMovingOrSizing()end)
+    frame:SetScript("OnHide",function()
+        frame:UnregisterAllEvents();box:ClearFocus();frame:StopMovingOrSizing()
+        if ns.Window and ns.Window.frame:IsShown() and ns.AcademyUI and ns.AcademyUI.RefreshRecording then ns.AcademyUI.RefreshRecording() end
+    end)
     frame:SetScript("OnShow",function()frame:RegisterEvent("PLAYER_REGEN_DISABLED");Fit();render()end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedCombatProbeWindow")end
 end

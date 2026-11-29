@@ -97,6 +97,7 @@ UI\DuelHUD.lua
 UI\DuelCountdown.lua
 UI\DuelResult.lua
 UI\EditMode.lua
+UI\CombatReviewUI.lua
 UI\AcademyUI.lua
 UI\Navigation.lua
 Community\Credits.lua

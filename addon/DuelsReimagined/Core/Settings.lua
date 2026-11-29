@@ -209,6 +209,11 @@ function Settings.SaveCombatProbeReport(text)
     return true
 end
 -- One bounded, explicitly requested Academy diagnostic, not progression history.
+local function AcademyReviewRevision(db)
+    local n=db.academyRecorderRevision
+    if type(n)=="number" and n>=0 and n<=2147483647 and n%1==0 then return n end
+    return 0
+end
 function Settings.GetAcademyRecorderTest()
     if not characterPreferencesLoaded or not ns.CombatRecorder then return nil end
     local db=_G.DuelsReimaginedCharacterPreferences
@@ -221,7 +226,27 @@ function Settings.SaveAcademyRecorderTest(record)
     local db=_G.DuelsReimaginedCharacterPreferences
     if db~=nil and type(db)~="table" then return false end
     if not db then db={};_G.DuelsReimaginedCharacterPreferences=db end
+    -- A new completed test replaces the previous recording and its note together.
     db.academyRecorderTest=safe
+    db.academyRecorderRevision=(AcademyReviewRevision(db)+1)%2147483648
+    db.academyReviewNote=nil
+    return true
+end
+function Settings.GetAcademyReview()
+    local record=Settings.GetAcademyRecorderTest()
+    if not record then return nil end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    local revision=AcademyReviewRevision(db)
+    local n=db.academyReviewNote
+    local text=type(n)=="table" and n.revision==revision and type(n.text)=="string" and #n.text<=2000 and n.text or ""
+    return record,revision,text
+end
+function Settings.SaveAcademyReviewNote(expected,text)
+    if type(text)~="string" or #text>2000 then return false end
+    local record,revision=Settings.GetAcademyReview()
+    if not record or revision~=expected then return false end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    db.academyReviewNote=text~="" and {revision=revision,text=text} or nil
     return true
 end
 function Settings.GetCharacterTitle()
