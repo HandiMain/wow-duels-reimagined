@@ -7,6 +7,15 @@ local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent
 local filters={{"all","All Events"},{"success","Successful Casts"},{"cast","Cast Details"},{"channel","Channels"}}
 local function IsChannel(e)return e=="channel_start" or e=="channel_stop" or e=="empower_start" or e=="empower_stop" end
 local function Time(ms)return string.format("%.2fs",ms/1000)end
+-- Knowledge is presentation-only; the raw recorder remains authoritative.
+function R.KnowledgeLines(client,id)
+    local K=ns.AbilityKnowledge
+    local entry=K and K.Get(client,id)
+    if not entry then return {"Ability knowledge: Unknown", "Not researched for this client. Recorded events remain available."},nil end
+    local scope=entry.client=="retail" and "Retail" or "Forever"
+    local title=K.CategoryText(entry).." | "..scope..(entry.rank and (" | Rank "..entry.rank) or "")
+    return {"|cffffda8bAbility knowledge|r",title,entry.purpose},entry
+end
 local function LabelFor(row)
     if row.event=="interrupted" then return row.nearEnd and "Interrupted near duel end" or "Cast interrupted" end
     return labels[row.event] or "Observed event"
@@ -192,7 +201,15 @@ function R.New(parent)
     detailBar:ClearAllPoints();detailBar:SetPoint("TOPLEFT",detailScroll,"TOPRIGHT",2,0);detailBar:SetPoint("BOTTOMLEFT",detailScroll,"BOTTOMRIGHT",2,0)
     detailScroll:SetScript("OnMouseWheel",function(_,d)DetailOffset(detailScroll:GetVerticalScroll()-d*28);detailBar:Refresh()end)
     local function FitDetail(lines)
-        local w=math.max(1,detailScroll:GetWidth());local h=math.max(24,lines*24)
+        local w=math.max(1,detailScroll:GetWidth())
+        -- Allow wrapped knowledge text to extend the existing scroll canvas.
+        local h=math.max(24,lines*24)
+        detailBody:SetWidth(w);detailBody:SetHeight(0)
+        if type(detailBody.GetStringHeight)=="function" then
+            local ok,n=pcall(detailBody.GetStringHeight,detailBody)
+            if ok and type(issecretvalue)=="function" then local good,secret=pcall(issecretvalue,n);ok=good and secret==false end
+            if ok and type(n)=="number" and n==n and n>0 and n<100000 then h=math.max(h,math.ceil(n)+12) end
+        end
         detailCanvas:SetSize(w,h);At(detailBody,detailCanvas,0,0,w,h);DetailOffset(0);detailBar:Refresh()
     end
     local notes=Panel(f);local notesHeading=Text(notes,"Notes (optional)",16,C.pale);local noteWell=Panel(notes)
@@ -256,12 +273,23 @@ function R.New(parent)
     PaintDetail=function()
         if not selected then spellIcon:Hide();spellName:SetText("Select an event");spellMeta:SetText("");detailBody:SetText("No matching observations.");FitDetail(2);return end
         local g,row=selected.group,selected.row;PaintIcon(spellIcon,row);spellIcon:Show();spellName:SetText(row.name);spellMeta:SetText("Spell ID: "..row.id..(row.ref and "  |  Cast #"..row.ref or ""))
-        local lines={row.ref and "Observed cast events" or "Cast identity unavailable"}
+        local lines,knowledge=R.KnowledgeLines(record.client,row.id)
+        lines[#lines+1]=""
+        lines[#lines+1]=row.ref and "|cffffda8bObserved cast events|r" or "|cffffda8bCast identity unavailable|r"
         for _,r in ipairs(g.rows) do lines[#lines+1]=LabelFor(r)..": +"..Time(r.ms) end
         local duration=R.Duration(g);if duration then lines[#lines+1]="Observed duration: "..Time(duration) end
         if g.events.interrupted then lines[#lines+1]="Interruption cause unknown." end
         if row.category=="secondary_candidate" then lines[#lines+1]="Secondary effect candidate." elseif row.category=="noncombat" then lines[#lines+1]="Non-combat event." end
-        detailBody:SetText(table.concat(lines,"\n"));FitDetail(#lines)
+        if knowledge then
+            lines[#lines+1]=""
+            lines[#lines+1]="|cffffda8bLearning focus|r"
+            lines[#lines+1]=knowledge.focus
+            lines[#lines+1]="Research checked: "..knowledge.checked..". Exact recorded patch not captured."
+        end
+        detailBody:SetText(table.concat(lines,"\n"))
+        local chars=math.max(12,math.floor(detailScroll:GetWidth()/9))
+        local wrapped=0;for _,line in ipairs(lines) do wrapped=wrapped+math.max(1,math.ceil(#line/chars)) end
+        FitDetail(wrapped)
     end
     PaintTimeline=function()
         if not record or width<=0 then return end
