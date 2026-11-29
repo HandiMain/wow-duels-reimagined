@@ -626,14 +626,16 @@ function Window.ShowPage(page)
     local isCompetitive = page.competitive == true
     local isAchievements = page.achievements == true
     local isTournament = page.tournament == true
-    local isCustomPage = isOptions or isCommunity or isPatchNotes or isAddonStatus or isWarGames or isCompetitive or isAchievements or isTournament
+    local isAcademy = page.academy == true
+    local isCustomPage = isOptions or isCommunity or isPatchNotes or isAddonStatus or isWarGames or isCompetitive or isAchievements or isTournament or isAcademy
     -- Hall artwork stays Hall-only. Other owners present their own pages.
-    title:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament)
-    titleRule:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament)
-    subtitle:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament)
+    title:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isAcademy)
+    titleRule:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isAcademy)
+    subtitle:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isAcademy)
     watermark:SetShown(not isCustomPage)
     emptyHeading:SetShown(not isCustomPage)
     emptyDetail:SetShown(not isCustomPage)
+    if ns.AcademyUI then ns.AcademyUI.Show(isAcademy and page.key or nil) end
     if ns.CompetitiveUI then ns.CompetitiveUI.Show(isCompetitive and page.key or nil) end
     if ns.AchievementUI then ns.AchievementUI.Show(isAchievements) end
     if ns.TournamentUI then ns.TournamentUI.Show(isTournament and page.key or nil) end

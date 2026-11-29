@@ -603,6 +603,8 @@ function Style.MenuButton(button,key,caption,opts)
     if spec and not opts.emblemTexture then
         MenuUV(icon,spec[1],spec[2],spec[3],spec[4],512,128)
         aspect=spec[3]/spec[4]
+    elseif opts.emblemTexture and opts.emblemUV then
+        icon:SetTexCoord(unpack(opts.emblemUV))
     end
     local label=Style.Text(button,primary and string.upper(caption) or caption,primary and 17 or opts.danger and 14 or 12,
         primary and C.tabMuted or C.footerText,true)
