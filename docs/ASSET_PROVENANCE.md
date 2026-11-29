@@ -143,3 +143,15 @@ Profile effect visibility revision: same four original 64x64 masks, regenerated 
 
 ### Collectible result styles (2026-11-29)
 The original Classic result banner, vignette and stat icon atlas are unchanged. Seven alternative styles reuse our packaged landscape scene artwork and ProfileEffect masks; no extracted game assets, no new artwork files and no baked text. Result screen uses a darkened crop with the live existing labels, tinted victory heading and subdued defeat. The in-game visual concept is the theme reference, not a pixel-identical asset. No new audio.
+
+### Transparent result ornament family (2026-11-29)
+Eight original, text-free 1024x512 BLP2 DXT5 alpha textures created using hand-authored vector paths, metallic gradients, colored highlights and soft alpha halos, rendered and encoded locally. Each has a distinct motif and integrated stat surround. No screenshot crops, scenery, reference-addon art, or baked labels. Generated concept sheets informed the silhouettes only; final hand-drawn ornaments are simpler interpretations, with procedural result-specific particle motion. Decoded all eight files locally; corners and central information area transparent, 65–72% near-transparent pixels. Git blob hashes checked. Existing result banner retained solely for tournament presentation.
+
+- `ResultClassic.blp` — `464a6a2b6d5f28606acae38116ee42bb9e885dab`
+- `ResultFrozen.blp` — `b44342737d2b31ad53098e93c693c49b054d4171`
+- `ResultInfernal.blp` — `89ced83b03ce2feaef7dd8a9168f23d5a90cdcb6`
+- `ResultArcane.blp` — `bbb3d9f7bbda21c0040a19e442acf2f7ecb407b2`
+- `ResultFel.blp` — `e93ef905b372bb6ef802efc29920aa145257e3d7`
+- `ResultCelestial.blp` — `e74ec95be1d9736b73675e2281ab0c32e5c85c67`
+- `ResultHorde.blp` — `16f87cfaea23cf5fbcb8a92a116bb3a07104e0ee`
+- `ResultAlliance.blp` — `5b49ebaa6e52e0b8a1d00b94090f35b44b2fac5f`

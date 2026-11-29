@@ -380,7 +380,13 @@ local R=ns.DuelResult
 for _,id in ipairs({"classic","frozen","infernal","arcane","fel","celestial","horde","alliance"}) do
     assert(R.Preview("won",id))
     assert(DuelsReimaginedResult:IsVisible() and HasText("VICTORY") and HasText("PREVIEW  •  SAMPLE DATA"))
-    assert(resultMotion.GetRuntimeState().active==(id=="classic" and 1 or 2))
+    assert(resultMotion.GetRuntimeState().active==2)
+    local texture=Cx.ResultTexture(Cx.Art("result",id))
+    local visibleArt=false
+    for _,f in ipairs(frames) do
+        if f:IsVisible() and rawget(f,"texture")==texture then visibleArt=true end
+    end
+    assert(visibleArt,"missing transparent result art "..id)
     assert(R.Preview("lost",id) and HasText("DEFEAT"))
     assert(resultMotion.GetRuntimeState().active==1 and not cosmetic.result)
 end

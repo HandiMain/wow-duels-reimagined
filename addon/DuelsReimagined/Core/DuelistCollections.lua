@@ -107,14 +107,14 @@ catalog[#catalog+1]={"effect","eternal-wind","Eternal Wind","challenger",nil,nil
 catalog[#catalog+1]={"effect","bloodlust","Bloodlust","untouchable",nil,nil,nil,art={style="ember",color={1,0.13,0.17},particles=8}}
 catalog[#catalog+1]={"effect","void-echo","Void Echo","grandmaster",nil,nil,nil,art={style="void",color={0.48,0.22,0.85},particles=6}}
 -- Result styles are appearance-only; they never own outcome or rating data.
-catalog[#catalog+1]={"result","classic","Classic Triumph",nil,nil,nil,nil,art={color={1,0.79,0.37}}}
-catalog[#catalog+1]={"result","frozen","Frozen Triumph","first",nil,nil,nil,art={scene="frost",effectId="frostfall",color={0.65,0.88,1}}}
-catalog[#catalog+1]={"result","infernal","Infernal Triumph","seasoned",nil,nil,nil,art={scene="molten-core",effectId="embers",color={1,0.64,0.27}}}
-catalog[#catalog+1]={"result","arcane","Arcane Triumph","challenger",nil,nil,nil,art={scene="dalaran",effectId="arcane",color={0.84,0.63,1}}}
-catalog[#catalog+1]={"result","fel","Fel Triumph","master",nil,nil,nil,art={scene="black-temple",effectId="fel",color={0.69,1,0.42}}}
-catalog[#catalog+1]={"result","celestial","Celestial Triumph","dedicated",nil,nil,nil,art={scene="glory",effectId="celestial-rays",color={1,0.92,0.62}}}
-catalog[#catalog+1]={"result","horde","Horde Glory","conqueror",nil,nil,nil,art={scene="horde",effectId="bloodlust",color={1,0.66,0.36}}}
-catalog[#catalog+1]={"result","alliance","Alliance Glory","born",nil,nil,nil,art={scene="alliance",effectId="eternal-wind",color={0.67,0.85,1}}}
+catalog[#catalog+1]={"result","classic","Classic Triumph",nil,nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultClassic.blp",motion="classic",color={1,0.79,0.37}}}
+catalog[#catalog+1]={"result","frozen","Frozen Triumph","first",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultFrozen.blp",motion="frozen",color={0.65,0.88,1}}}
+catalog[#catalog+1]={"result","infernal","Infernal Triumph","seasoned",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultInfernal.blp",motion="infernal",color={1,0.64,0.27}}}
+catalog[#catalog+1]={"result","arcane","Arcane Triumph","challenger",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultArcane.blp",motion="arcane",color={0.84,0.63,1}}}
+catalog[#catalog+1]={"result","fel","Fel Triumph","master",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultFel.blp",motion="fel",color={0.69,1,0.42}}}
+catalog[#catalog+1]={"result","celestial","Celestial Triumph","dedicated",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultCelestial.blp",motion="celestial",color={1,0.92,0.62}}}
+catalog[#catalog+1]={"result","horde","Horde Glory","conqueror",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultHorde.blp",motion="horde",color={1,0.66,0.36}}}
+catalog[#catalog+1]={"result","alliance","Alliance Glory","born",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultAlliance.blp",motion="alliance",color={0.67,0.85,1}}}
 local function Client()
     return ns.Client and ns.Client.Kind and ns.Client.Kind() or "unsupported"
 end
@@ -256,10 +256,10 @@ function K.EquippedResult()
     if ok and model and model.equipped.result==id then return K.Art("result",id) end
     return fallback
 end
--- Both gallery and result renderer use the same style-to-art mapping.
-function K.ResultScene(style)
-    if not style or not style.scene then return nil end
-    return K.Art("background",style.scene)
+-- The gallery and result renderer share the exact same transparent texture.
+function K.ResultTexture(style)
+    local d=type(style)=="table" and index.result[style.id]
+    return d and d.art.texture or nil
 end
 function K.Equip(kind,id)
     if kind~="background" and kind~="border" and kind~="effect" and kind~="result" then return false,"Unknown collection category." end

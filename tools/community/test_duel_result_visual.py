@@ -1,6 +1,7 @@
 """Result presentation assets and safe title layout (not a live visual test)."""
 from pathlib import Path
 import re
+import struct
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
@@ -37,13 +38,45 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn('if data.preview and data.styleId then',src)
         self.assertIn('return K.EquippedResult()',src)
         self.assertIn('if data.tournament or data.privateTournament then return K.Art("result","classic") end',src)
-        self.assertIn('styleEffects.Stop()',src)
-        self.assertIn('styleEffects.Paint(effect,W,230,win,false)',src)
+        self.assertIn('StopStyleEffects()',src)
+        self.assertIn('if win then StartStyleEffects(style) end',src)
+        self.assertIn('K.ResultTexture(style)',src)
+        self.assertIn('background:SetShown(not art)',src)
+        self.assertNotIn('K.ResultScene',src)
         self.assertIn('PREVIEW  •  SAMPLE DATA',src)
         self.assertNotIn('SetCharacterCosmetic',src)
         gallery=(ROOT/"UI/DuelistCollectionsUI.lua").read_text()
         self.assertIn('R.Preview(outcome,selected)',gallery)
         self.assertIn('"Test Victory"',gallery)
         self.assertIn('"Test Defeat"',gallery)
+    def test_eight_distinct_transparent_ornaments(self):
+        files=[ROOT/"Media/Skin"/("Result"+style+".blp") for style in
+               ("Classic","Frozen","Infernal","Arcane","Fel","Celestial","Horde","Alliance")]
+        unique=set()
+        for file in files:
+            data=file.read_bytes()
+            self.assertEqual(data[:12],b"BLP2"+struct.pack("<I4B",1,2,8,7,0))
+            w,h=struct.unpack_from("<II",data,12)
+            self.assertEqual((w,h),(1024,512))
+            offset=struct.unpack_from("<I",data,20)[0]
+            size=struct.unpack_from("<I",data,84)[0]
+            self.assertEqual(size,w*h)
+            self.assertEqual(len(data),offset+size)
+            # Decode DXT5 alpha at sampled points; no opaque scene or text slab.
+            def alpha(x,y):
+                start=offset+16*((y//4)*(w//4)+x//4)
+                a,b=data[start:start+2]
+                palette=[a,b]+([( (7-i)*a+i*b )//7 for i in range(1,7)] if a>b
+                               else [((5-i)*a+i*b)//5 for i in range(1,5)]+[0,255])
+                bits=int.from_bytes(data[start+2:start+8],"little")
+                return palette[(bits>>(3*((y%4)*4+x%4)))&7]
+            for x,y in ((0,0),(w-1,0),(0,h-1),(w-1,h-1),(512,220)):
+                self.assertLess(alpha(x,y),20)
+            samples=[alpha(x,y) for y in range(0,h,8) for x in range(0,w,8)]
+            self.assertGreater(sum(a<16 for a in samples)/len(samples),.55)
+            self.assertGreater(max(samples),180)
+            unique.add(data)
+        self.assertEqual(len(unique),8)
+
 if __name__=="__main__":
     unittest.main()

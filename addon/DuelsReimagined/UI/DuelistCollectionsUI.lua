@@ -32,9 +32,9 @@ function U.Create(parent,callbacks,owner)
     -- Static miniature only; the two test buttons play the real result owner.
     local resultSample=CreateFrame("Frame",nil,preview)
     local resultArt=resultSample:CreateTexture(nil,"BACKGROUND")
-    local resultTitle=Text(resultSample,"VICTORY",24,C.pale,"CENTER")
+    local resultTitle=Text(resultSample,"VICTORY",19,C.pale,"CENTER")
     local resultSubtitle=Text(resultSample,"Preview - sample data",11,C.text,"CENTER")
-    local resultStats=Text(resultSample,"Damage / Taken / Healing",11,C.muted,"CENTER")
+    local resultStats=Text(resultSample,"124.6K    37.2K    18.9K",10,C.text,"CENTER")
     resultSample:Hide()
     local name=Text(details,"",18,C.pale,"CENTER")
     local requirement=Text(details,"",12,C.text,"CENTER",true)
@@ -95,6 +95,7 @@ function U.Create(parent,callbacks,owner)
         tile.art=tile.picture:CreateTexture(nil,"ARTWORK",nil,0)
         tile.crest=tile.picture:CreateTexture(nil,"ARTWORK",nil,1)
         tile.state=Text(tile.picture,"",10,C.pale,"RIGHT")
+        tile.resultLabel=Text(tile.picture,"VICTORY",13,C.pale,"CENTER");tile.resultLabel:Hide()
         tile:EnableMouseWheel(true);tile:SetScript("OnMouseWheel",function(_,d)Scroll(d)end)
         if ns.Tooltips then ns.Tooltips.Bind(tile,function()
             local r=tile.item
@@ -155,6 +156,7 @@ function U.Create(parent,callbacks,owner)
             local r=i<=visible and filtered[offset+i] or nil
             tile.item=r;tile:SetShown(r~=nil)
             if tile.effectSample then tile.effectSample.Stop() end
+            tile.resultLabel:Hide()
             if r then
                 local x=((i-1)%2)*(tw+6);local y=math.floor((i-1)/2)*(th+5)
                 Place(tile,list,x,y,tw,th)
@@ -162,7 +164,7 @@ function U.Create(parent,callbacks,owner)
                 Place(tile.art,tile.picture,5,5,tw-18,th-37)
                 local faction=identity and identity.faction
                 local bg=r.kind=="background" and r or K.Art("background",model.equipped.background)
-                P.PaintBackdrop(tile.art,bg,faction,tw-18,th-37)
+                if r.kind~="result" then P.PaintBackdrop(tile.art,bg,faction,tw-18,th-37) end
                 P.PaintBorder(tile.trim,r.kind=="border" and r or nil)
                 local aspect=P.PaintBackdropMark(tile.crest,bg,faction,true)
                 if aspect then
@@ -176,10 +178,11 @@ function U.Create(parent,callbacks,owner)
                     tile.effectSample.Paint(r,tw-18,th-37,false,not r.earned)
                 end
                 if r.kind=="result" then
-                    local scene=K.ResultScene(r)
-                    if scene then P.PaintBackdrop(tile.art,scene,nil,tw-18,th-37)
-                    else tile.art:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultBanner.tga");tile.art:SetTexCoord(0,1,0,1);tile.art:SetVertexColor(1,1,1,1) end
+                    tile.art:SetTexture(K.ResultTexture(r));tile.art:SetTexCoord(0,1,0,1);tile.art:SetVertexColor(1,1,1,1)
                     tile.crest:Hide()
+                    Place(tile.resultLabel,tile.picture,5,math.max(6,(th-37)*.25),tw-18,18)
+                    local c=r.earned and r.color or C.muted
+                    tile.resultLabel:SetTextColor(c[1],c[2],c[3]);tile.resultLabel:Show()
                 end
                 tile.crest:SetDesaturated(not r.earned)
                 tile.art:SetDesaturated(not r.earned)
@@ -206,20 +209,15 @@ function U.Create(parent,callbacks,owner)
         testWin:SetShown(isResult);testLoss:SetShown(isResult)
         if isResult then
             local pw,ph=right-16,previewH-16
-            local bh=math.max(1,math.min(ph-32,pw*.49))
-            Place(resultSample,preview,0,math.max(0,(ph-bh-28)/2),pw,bh+28)
-            Place(resultArt,resultSample,0,0,pw,bh)
-            local scene=K.ResultScene(chosen)
-            if scene then
-                P.PaintBackdrop(resultArt,scene,nil,pw,bh);resultArt:SetVertexColor(.55,.55,.55,1)
-            else
-                resultArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultBanner.tga")
-                resultArt:SetTexCoord(0,1,0,1);resultArt:SetVertexColor(1,1,1,1)
-            end
-            Place(resultTitle,resultSample,0,math.max(0,bh*.25),pw,32)
+            local bh=math.max(1,math.min(ph,pw*345/800))
+            local bw=math.min(pw,bh*800/345)
+            Place(resultSample,preview,(pw-bw)/2,math.max(0,(ph-bh)/2),bw,bh)
+            Place(resultArt,resultSample,0,0,bw,bh)
+            resultArt:SetTexture(K.ResultTexture(chosen));resultArt:SetTexCoord(0,1,0,1);resultArt:SetVertexColor(1,1,1,1)
+            Place(resultTitle,resultSample,0,bh*74/345,bw,math.max(18,bh*58/345))
             local c=chosen and chosen.color or C.pale;resultTitle:SetTextColor(c[1],c[2],c[3])
-            Place(resultSubtitle,resultSample,0,math.max(0,bh*.25)+34,pw,18)
-            Place(resultStats,resultSample,0,bh+3,pw,20)
+            Place(resultSubtitle,resultSample,0,bh*149/345,bw,18)
+            Place(resultStats,resultSample,bw*.17,bh*283/345,bw*.66,bh*53/345)
             Place(testWin,details,7,dh-60,(right-20)/2,25)
             Place(testLoss,details,right/2+3,dh-60,(right-20)/2,25)
             testWin:SetEnabled(chosen~=nil);testLoss:SetEnabled(chosen~=nil)
