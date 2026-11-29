@@ -29,8 +29,8 @@ local function Read()
     local a=A.Current(live);return K.Model(a,T.Model(a))
 end
 local model=Read()
-assert(model.total==86 and model.earned==8 and #model.rows==46)
-assert(model.counts.background.total==20 and model.counts.border.total==6 and model.counts.title.total==40)
+assert(model.total==89 and model.earned==8 and #model.rows==47)
+assert(model.counts.background.total==20 and model.counts.border.total==7 and model.counts.title.total==42)
 for _,row in ipairs(model.rows) do assert(not row.spec and not row.id:match("^spec%-")) end
 assert(model.byKind.background.alliance.earned and model.byKind.background.horde.earned)
 local paths,count={},0
@@ -75,8 +75,8 @@ local override,overrideAspect=K.ShowcaseTextureFor({id="blood",texture="scene.pn
 assert(override=="scene.png" and overrideAspect==2)
 client="forever"
 local classic=Read()
-assert(classic.total==86 and classic.earned==8 and classic.counts.background.total==20)
-assert(#classic.rows==46)
+assert(classic.total==89 and classic.earned==8 and classic.counts.background.total==20)
+assert(#classic.rows==47)
 for _,row in ipairs(classic.rows) do
     if row.kind=="background" then
         local path,aspect=K.ShowcaseTextureFor(row,"Horde")
