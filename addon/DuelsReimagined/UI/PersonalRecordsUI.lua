@@ -55,7 +55,9 @@ function U.Create(parent,changed)
         name:SetText(info and (info.name or info.fullName) or "Unknown player")
         local race=ns.PlayerShowcase.Race(player,data.scope)
         identity:SetText(info and ((race and race.." " or "")..(info.class or "Unknown class")..(spec and "  •  "..spec or "").."  •  "..(info.faction or "Unknown faction")) or "Identity unavailable")
-        ns.PlayerShowcase.PaintPortrait(portrait,player,data.scope,info)
+        if not ns.PlayerShowcase.PaintPortrait(portrait,player,data.scope,info) then
+            U.PaintIcon(portrait,1)
+        end
         if ns.ChallengesUI then ns.ChallengesUI.PaintFaction(crest,info and info.faction) else crest:Hide() end
         local headerY=140
         Place(mark,f,0,headerY+1,28,28);Place(heading,f,34,headerY,195,30)
