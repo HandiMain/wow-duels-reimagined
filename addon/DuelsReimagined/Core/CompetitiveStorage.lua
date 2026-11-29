@@ -150,7 +150,7 @@ local function Root(raw,kind,owner,scope,validator)
                 and not (not legacy and scope=="SIMULATED" and ((kind=="account" and (field=="ledger" or field=="season" or field=="identities"))
                     or (kind=="character" and (field=="history" or field=="tournamentJournal"))))
                 and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="sessionStartIndex" or field=="tournamentTestJournal"))
-                and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations")) then return nil end
+                and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="challengeProgress")) then return nil end
         end
         if scope=="SIMULATED" and not legacy and kind=="character" and v.tournamentJournal~=nil then
             part.tournamentJournal=TournamentJournal(k,owner,v.tournamentJournal)
@@ -201,6 +201,10 @@ local function Root(raw,kind,owner,scope,validator)
         if scope=="LOCAL" and not legacy and kind=="character" and v.sessionStartIndex~=nil then
             if not Count(v.sessionStartIndex) or v.sessionStartIndex>LocalHistoryCount(part.localHistory) then return nil end
             part.sessionStartIndex=v.sessionStartIndex
+        end
+        if scope=="LOCAL" and not legacy and kind=="account" and v.challengeProgress~=nil then
+            part.challengeProgress=ns.Challenges.Validate(v.challengeProgress)
+            if not part.challengeProgress then return nil end
         end
         if scope=="LOCAL" and not legacy and kind=="account" and v.peerEvidence~=nil then
             local node=OpenPeerEvidence(k,v.peerEvidence)
@@ -436,6 +440,12 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if not clean then return nil,"invalid_history" end
         write(a,clean);return "run-"..cp.runCounter
     end
+    function D.ReadChallenges(asOf)
+        if scope~="LOCAL" then return nil,"wrong_scope" end
+        local a,c,k,why=Pair(true);if not a then return nil,why end
+        local part=a.clients[k]
+        return ns.Challenges.Model(part and part.challengeProgress,asOf,k,not LOCAL_RECORDING_ENABLED)
+    end
     function D.RecordLocalObservation(run,r,agreement)
         if scope~="LOCAL" or not LOCAL_RECORDING_ENABLED then return false,"disabled" end
         local a,c,k,why=Pair();if not a then return false,why end
@@ -448,6 +458,13 @@ local function Build(read,write,client,identity,scope,privateFixture)
         cp.localHistory=h.SavePaged()
         local clean=Root(c,"character",c.owner,scope,ValidateArchive)
         if not clean then return false,"invalid_history" end
+        -- Account progress follows only the newly accepted canonical row.
+        -- No separate duel observer, simulated data or historical backfill.
+        local page=h.ReadLocalPage(math.ceil(h.GetCount()/ns.PersonalHistory.GetPageSize()))
+        local row=page and page.history[#page.history]
+        local ap=a.clients[k] or {probe=0}
+        local progress=row and ns.Challenges.Observe(ap.challengeProgress,row,c.owner,k)
+        if progress then ap.challengeProgress=progress;a.clients[k]=ap end
         write(a,clean);return true
     end
     -- Single live owner obtains a detached node, then commits only its
@@ -852,6 +869,7 @@ P.GetSnapshot=live.Snapshot
 P.RunPersistenceProbe=live.Probe
 P.PrepareSchema=live.Prepare
 P.ReadLocalHistory=live.ReadLocalHistory
+P.ReadChallenges=live.ReadChallenges
 P.ReadTournamentTestJournal=live.ReadTournamentTestJournal
 P.CommitTournamentTestJournal=live.CommitTournamentTestJournal
 P.BeginLocalRun=live.BeginLocalRun
