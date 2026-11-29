@@ -744,6 +744,7 @@ local profileGraph=Graph(profileGraphPanel)
 local profileGraphMetrics=Metrics(profileGraphPanel,{"Peak Rating","This Season"})
 local seasonsPanel=Header(profile,"Season History")
 local opponentPanel=Header(profile,"Competitive Opponents","Hall")
+local opponentEmpty=T(opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")
 local seasonRows,opponentRows={},{}
 for i=1,3 do
     local row=CreateFrame("Button",nil,seasonsPanel)
@@ -769,6 +770,7 @@ local tournamentNotice=Text(tournamentDetails,16,C.muted)
 tournamentNotice:SetWordWrap(true)
 local profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"}}
 profileTabs.challenges=ns.ChallengesUI and ns.ChallengesUI.Create(profile)
+profileTabs.records=ns.PersonalRecordsUI and ns.PersonalRecordsUI.Create(profile,function()profile.Render()end)
 profileTabs.titleText=Text(profileHero,15,C.gold)
 profileTabs.titles=ns.DuelistTitleUI.Create(profile,function()U.Refresh()end)
 profileTabs.collections=ns.DuelistCollectionsUI.Create(profile,{
@@ -819,13 +821,15 @@ local function ProfileMode(isTournament,own)
     local stats=not isTournament and profileTabs.active=="Statistics"
     local career=not isTournament and profileTabs.active=="Career"
     local awards=not isTournament and profileTabs.active=="Achievements"
-    profileHero:SetShown(not isTournament and not titles and not collections and not challenges)
+    local records=stats and own and profileTabs.records
+    if profileTabs.records then profileTabs.records:SetShown(not not records) end
+    profileHero:SetShown(not isTournament and not titles and not collections and not challenges and not records)
     profileTabs.titles:SetShown(not not titles)
     profileTabs.collections:SetShown(not not collections)
     if not collections then showcase.Reparent(profile);showcase:SetShown(overview) end
     profileStats:SetShown(overview or stats)
     profileGraphPanel:SetShown(overview or career)
-    seasonsPanel:SetShown(career);opponentPanel:SetShown(stats)
+    seasonsPanel:SetShown(career);opponentPanel:SetShown(stats and (not records or records.ShowingOpponents()))
     profileAwards:SetShown(overview or awards)
     if not (overview or awards) then profileTabs.showcasePanel:Hide();profileTabs.showcasePanel.Reset() end
     tournamentDetails:SetShown(isTournament)
@@ -908,7 +912,8 @@ function profile.Render()
         local appearance=collectionModel and {background=ns.DuelistCollections.Art("background",collectionModel.equipped.background),border=ns.DuelistCollections.Art("border",collectionModel.equipped.border),effect=ns.DuelistCollections.Art("effect",collectionModel.equipped.effect)}
         showcase.Paint(profileId,d.scope,v,appearance)
     end
-    local heroH=overview and 106 or 112
+    local recordPane=own and profileTabs.active=="Statistics" and profileTabs.records
+    local heroH=recordPane and 62 or overview and 106 or 112
     Place(profileHero,profile,x,top,width,heroH)
     w=width
     local icon=overview and 58 or 72
@@ -939,6 +944,10 @@ function profile.Render()
     Set(profileMetrics[3].value,Rate(stat.winRate),C.text);Set(profileMetrics[4].value,Number(p.peakRating))
     local streak=stat.signedStreak or stat.currentStreak
     Set(profileMetrics[5].value,Streak(streak),streak and streak<0 and RED or GREEN);Set(profileMetrics[6].value,Streak(stat.bestStreak))
+    if recordPane then
+        Place(recordPane,profile,0,top,w,h-top)
+        recordPane.Paint(d,profileId,v,spec,p)
+    end
     local lowerH=math.max(122,math.min(177,h*.27))
     local graphY=overview and statY+70 or statY
     local awardH=118
@@ -959,7 +968,9 @@ function profile.Render()
         Place(profileAwards,profile,x,ay,w,ah);PaintProfileAwards(d,own,w,ah,awards)
     end
     local lowerY=h-lowerH;local sw=w;local ow=w
-    Place(seasonsPanel,profile,0,lowerY,sw,lowerH);Place(opponentPanel,profile,0,statY+72,ow,math.max(lowerH,h-statY-72))
+    local oppY=recordPane and top+176 or statY+72
+    Place(seasonsPanel,profile,0,lowerY,sw,lowerH);Place(opponentPanel,profile,0,oppY,ow,math.max(1,h-oppY))
+    Place(opponentEmpty,opponentPanel,10,60,ow-20,25)
     local widths={.24,.20,.20,.18,.18};local x=10
     for i,t in ipairs(seasonHead) do Place(t,seasonsPanel,x,37,(sw-20)*widths[i],17);x=x+(sw-20)*widths[i] end
     for i,t in ipairs(oppHead) do local xs={10,ow*.57,ow*.78};local ws={ow*.52,ow*.21,ow*.21};Place(t,opponentPanel,xs[i],37,ws[i],17) end
@@ -975,8 +986,10 @@ function profile.Render()
         end
     end
     local opponents={}
-    for id,stats in pairs(stat.opponents or {}) do opponents[#opponents+1]={id=id,stats=stats} end
+    local opponentStats=recordPane and p.stats or stat
+    for id,stats in pairs(opponentStats.opponents or {}) do opponents[#opponents+1]={id=id,stats=stats} end
     table.sort(opponents,function(a,b)local x,y=a.stats.wins+a.stats.losses,b.stats.wins+b.stats.losses;if x~=y then return x>y end;return a.id<b.id end)
+    opponentEmpty:SetShown(#opponents==0)
     for i,row in ipairs(opponentRows) do
         local item=opponents[i];row:SetShown(item~=nil)
         if item then
@@ -994,6 +1007,7 @@ OpenProfile=function(id)
     W.CloseChoices()
     tournamentCard=nil
     profileTabs.active="Overview"
+    if profileTabs.records then profileTabs.records.Reset() end
     profileTabs.titles.Reset()
     profileTabs.collections.Reset()
     profileTabs.showcasePanel.Reset()

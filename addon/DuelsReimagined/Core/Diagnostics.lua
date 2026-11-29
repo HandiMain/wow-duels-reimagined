@@ -444,6 +444,11 @@ Check("Competitive storage / isolated final data foundation QA","deep",function(
     return f==0 and p==13 and "PASS" or "FAIL",
         string.format("%d passed / %d failed (SIMULATED)\n",p,f)..table.concat(log,"\n")
 end,true)
+Check("Personal record evidence and filters","deep",function()
+    Assert(ns.PersonalRecords and ns.PersonalRecordsUI,"personal record owners missing")
+    Assert(ns.PersonalRecords.RunSelfTest(),"personal record fixture failed")
+    return "PASS","SIMULATED: read-only record projection, duel filters, duplicate evidence, UTC dates and season peaks. Live history and UI unverified."
+end)
 Check("Challenge rotation and reward isolation","deep",function()
     Assert(ns.Challenges and ns.Challenges.RunSelfTest and ns.ChallengesUI,"challenge owners missing")
     Assert(ns.Challenges.RunSelfTest(),"challenge fixture failed")

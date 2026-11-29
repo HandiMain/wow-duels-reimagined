@@ -26,6 +26,7 @@ Core\PeerAgreement.lua
 Core\ResultConfirmation.lua
 Core\MatchLedger.lua
 Core\PersonalHistory.lua
+Core\PersonalRecords.lua
 Core\Challenges.lua
 Core\CompetitiveStorage.lua
 Core\CompetitiveRules.lua
@@ -69,6 +70,7 @@ UI\DuelistTitleUI.lua
 UI\AchievementShowcaseUI.lua
 UI\DuelistCollectionsUI.lua
 UI\ChallengesUI.lua
+UI\PersonalRecordsUI.lua
 UI\CompetitiveUI.lua
 UI\AchievementUI.lua
 UI\BracketView.lua
