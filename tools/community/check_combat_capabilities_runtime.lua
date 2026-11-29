@@ -70,3 +70,46 @@ assert(q.GetReport():find("UNIT_SPELLCAST_EMPOWER_START: unavailable",1,true))
 assert(q.GetReport():find("player spell name: missing=50",1,true))
 q.Stop();assert(next(fr.events)==nil)
 print("Combat capability probe: PASS (isolated event lifecycle, restricted values, simulated isolation, cleanup and timeout)")
+-- Probe 3.0: temporary cast-bar sampling, raw event totals, candidate sessions.
+local a,d,fr,hidden,pub,sc=Fixture()
+local now=100;local phase=0;local target="peer";local ticker;local meterCalls=0;local listMode="unique"
+a.GetTime=function()return now end
+a.UnitGUID=function(u)return u=="player" and "own" or target end
+a.UnitCastingInfo=function(u)assert(u=="target");return "Enemy Cast","Enemy Cast",100,101000,103000,false,"cast",false,777 end
+a.UnitChannelInfo=function()return "Enemy Channel","Enemy Channel",100,101000,104000,false,false,hidden end
+a.C_Timer.NewTicker=function(interval,fn)assert(interval==.2);ticker={fn=fn,Cancel=function(self)self.cancelled=true end};return ticker end
+a.C_DamageMeter.GetAvailableCombatSessions=function()
+    if phase==0 then return {{sessionID=4,durationSeconds=9}} end
+    if listMode=="ambiguous" then return {{sessionID=4},{sessionID=5},{sessionID=6}} end
+    if listMode=="partial" then return {{sessionID=hidden},{sessionID=5}} end
+    return {{sessionID=4,durationSeconds=9},{sessionID=5,durationSeconds=11}}
+end
+a.C_DamageMeter.GetCombatSessionFromID=function(id,kind)assert(phase==2 and id==5);meterCalls=meterCalls+1;return {durationSeconds=11}end
+a.C_DamageMeter.GetCombatSessionSourceFromType=function(sessionType,kind,guid)assert(phase==2 and guid=="own");return {combatSpells={{spellID=123,totalAmount=hidden},{spellID=hidden,totalAmount=20}}}end
+a.C_DamageMeter.GetCombatSessionSourceFromID=function(id,kind,guid)assert(phase==2 and id==5 and guid=="own");return {combatSpells={{spellID=456,totalAmount=10}}}end
+local v=ns.CombatCapabilities.NewSandbox(a,d,function()return "retail"end)
+assert(v.Start());assert(not ticker)
+pub({scope="LOCAL",state="accepted",active={id=5,opponent={guid="peer"}}});assert(ticker)
+phase=1;sc(true);ticker.fn();ticker.fn()
+assert(v.GetReport():find("distinct readable cast/channel starts: 1",1,true))
+assert(v.GetReport():find("opponent bar channel spell ID: restricted=3",1,true))
+target="other";ticker.fn();assert(v.GetReport():find("cast bar target: matched=3, not matched=1",1,true));target="peer"
+a.UnitCastingInfo=function()return hidden end;ticker.fn();assert(v.GetReport():find("opponent bar cast query: readable=3, restricted=1",1,true))
+fr.OnEvent(fr,"UNIT_SPELLCAST_SUCCEEDED","player","same-cast",123)
+fr.OnEvent(fr,"UNIT_SPELLCAST_SUCCEEDED","player","same-cast",123)
+for i=1,50 do fr.OnEvent(fr,"UNIT_SPELLCAST_FAILED","player",nil,99) end
+assert(v.GetReport():find("Player successful cast events (combat): readable=2",1,true))
+assert(v.GetReport():find("excluded from examples: 50 (not mistakes). Exact repeated event/GUID examples excluded: 1",1,true))
+assert(not v.GetReport():find("| spell 99 |",1,true))
+now=114;pub({scope="LOCAL",state="idle",last={id=5,outcomeObserved=true}});assert(ticker.cancelled and v.IsActive())
+phase=2;sc(false);fr.OnEvent(fr,"PLAYER_REGEN_ENABLED");assert(not v.IsActive() and meterCalls==3)
+local report=v.GetReport();assert(report:find("New archived session IDs: 1",1,true) and report:find("Single new candidate duration: 11.00s; detector elapsed (includes countdown): 14.00s",1,true))
+assert(report:find("meter current DamageDone breakdown amount: readable=1, restricted=1",1,true))
+assert(report:find("meter candidate DamageDone breakdown spell ID: readable=1",1,true))
+assert(#report<16384)
+for _,mode in ipairs({"ambiguous","partial"}) do
+    listMode=mode;phase=0;assert(v.Start());pub({scope="LOCAL",state="accepted",active={id=6,opponent={guid="peer"}}});phase=2;pub({scope="LOCAL",state="idle",last={id=6}});assert(not v.IsActive() and meterCalls==3)
+    assert(v.GetReport():find(mode=="ambiguous" and "New archived session IDs: 2" or "New archived session IDs: unavailable / incomplete lists",1,true))
+end
+phase=0;assert(v.Start());pub({scope="LOCAL",state="accepted",active={id=7,opponent={guid="peer"}}});v.Stop();assert(ticker.cancelled and not v.IsActive() and next(fr.events)==nil)
+print("Probe 3.0: PASS (cast-bar samples, secret values, target filtering, exact duplicate examples, unique/ambiguous/incomplete sessions, breakdowns, timer cleanup)")

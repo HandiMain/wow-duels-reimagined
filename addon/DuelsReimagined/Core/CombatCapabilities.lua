@@ -3,7 +3,7 @@ local _,ns=...
 local function Build(api,detector,client,saveCompleted,readSaved)
     local P={}
     local frame=api.CreateFrame("Frame")
-    local current,report,unsubscribe,timer
+    local current,report,unsubscribe,timer,castTicker
     local function Access(v)
         if type(api.issecretvalue)=="function" then
             local ok,secret=pcall(api.issecretvalue,v)
@@ -47,7 +47,68 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         local status,guid=Read(api.UnitGUID,"string",unit)
         return status=="readable" and guid==current.peer
     end
-    local function SpellDetails(id,who,event)
+    local function Finite(v)
+        return type(v)=="number" and v==v and v>-math.huge and v<math.huge
+    end
+    -- Only public, accessible fields of cast-bar queries; absence is not a cast.
+    local function CastBars()
+        if not current or not current.cycle or current.finished then return end
+        if report.barSamples>=1500 then return end
+        report.barSamples=report.barSamples+1
+        if not Opponent("target") then Count("cast bar target","not matched");return end
+        Count("cast bar target","matched")
+        for _,def in ipairs({{"cast",api.UnitCastingInfo,9},{"channel",api.UnitChannelInfo,8}}) do
+            local prefix="opponent bar "..def[1].." "
+            if type(def[2])~="function" then Count(prefix.."query","missing")
+            else
+                local ok,name,display,icon,startMS,endMS,a,b,c,d=pcall(def[2],"target")
+                local id
+                if def[3]==9 then id=d else id=c end
+                if not ok then Count(prefix.."query","error")
+                elseif not Access(name) then Count(prefix.."query","restricted")
+                elseif name==nil then Count(prefix.."query","empty")
+                elseif type(name)~="string" then Count(prefix.."query","unavailable")
+                else
+                    Count(prefix.."query","readable")
+                    local function Check(field,v,expected)
+                        local state=not Access(v) and "restricted" or type(v)~=expected and "unavailable" or "readable"
+                        Count(prefix..field,state);return state=="readable"
+                    end
+                    local idOK=Check("spell ID",id,"number")
+                    Check("icon",icon,"number")
+                    local startOK=Check("start ms",startMS,"number")
+                    local endOK=Check("end ms",endMS,"number")
+                    -- Do not deduplicate observations using a restricted field.
+                    if idOK and startOK and Finite(id) and id>=0 and id<=2147483647 and id==math.floor(id) and Finite(startMS) then
+                        local key=def[1]..":"..tostring(id)..":"..tostring(startMS)
+                        if current.lastBar[def[1]]~=key then
+                            current.lastBar[def[1]]=key
+                            report.barDistinct=report.barDistinct+1
+                            if #report.barExamples<12 then
+                                local label=name:gsub("[%c|]"," "):sub(1,64)
+                                local relative=current.started and startMS/1000-current.started
+                                local duration=endOK and Finite(endMS) and endMS>=startMS and (endMS-startMS)/1000
+                                report.barExamples[#report.barExamples+1]=string.format("%s | %s | spell %d | %s | duration %s",relative and string.format("%+.2fs",relative) or "time unavailable",def[1],id,label,duration and string.format("%.2fs",duration) or "unavailable")
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- Temporary five-Hz diagnostic sampling only; no permanent driver.
+    local function StopBars()
+        if castTicker then castTicker:Cancel();castTicker=nil end
+    end
+    local function StartBars()
+        CastBars()
+        if api.C_Timer and type(api.C_Timer.NewTicker)=="function" then
+            local ok,t=pcall(api.C_Timer.NewTicker,.2,CastBars)
+            if ok and t then castTicker=t;Count("cast bar sampler","started")
+            else Count("cast bar sampler","unavailable") end
+        else Count("cast bar sampler","missing ticker") end
+    end
+    local function SpellDetails(id,who,event,castGUID)
         local spell=api.C_Spell or {}
         local status,info=Read(spell.GetSpellInfo,"table",id)
         local ns,name=Field(info,"name","string")
@@ -56,13 +117,30 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         Count(who.." spell name",ns);Count(who.." spell icon",is)
         local ts,t=Read(api.GetTime,"number")
         Count(who.." event clock",ts)
-        if #report.timeline<24 then
-            local elapsed=ts=="readable" and current.started and t-current.started or nil
+        local useful=event~="UNIT_SPELLCAST_FAILED" and event~="UNIT_SPELLCAST_FAILED_QUIET"
+        local duplicate=false
+        -- Only exact repeated event + readable cast GUID; no timing heuristics.
+        if useful and Access(castGUID) and type(castGUID)=="string" and #castGUID>0 and #castGUID<=128 then
+            local key=who..":"..event..":"..castGUID..":"..id
+            if current.eventKeys[key] then duplicate=true
+            else
+                current.eventKeys[key]=true
+                local pos=current.eventKeyPos
+                local old=current.eventKeyRing[pos]
+                if old then current.eventKeys[old]=nil end
+                current.eventKeyRing[pos]=key;current.eventKeyPos=pos%128+1
+            end
+        end
+        if not useful then report.filteredFailed=report.filteredFailed+1
+        elseif duplicate then report.filteredDuplicate=report.filteredDuplicate+1
+        end
+        if useful and not duplicate and #report.timeline<24 then
+            local elapsed=ts=="readable" and Finite(t) and current.started and t-current.started or nil
             local label=ns=="readable" and name:gsub("[%c|]"," "):sub(1,80) or "name unavailable"
             report.timeline[#report.timeline+1]=string.format("%s | %s | %s | spell %d | %s | icon %s",
                 elapsed and string.format("+%.2fs",elapsed) or "time unavailable",who,event,id,label,
                 is=="readable" and tostring(icon) or is)
-        else report.omitted=report.omitted+1 end
+        elseif useful and not duplicate then report.omitted=report.omitted+1 end
         if who~="player" or event~="UNIT_SPELLCAST_SUCCEEDED" or report.cooldownSamples>=24 then return end
         report.cooldownSamples=report.cooldownSamples+1
         for _,def in ipairs({{"cooldown",spell.GetSpellCooldown,{"startTime","duration"}},
@@ -106,13 +184,82 @@ local function Build(api,detector,client,saveCompleted,readSaved)
             end
         end
     end
+    -- Baseline and final archived session lists: read-only, no reset, no names/identities retained.
+    local function SessionList(stage)
+        local meter=api.C_DamageMeter or {}
+        local status,rows=Read(meter.GetAvailableCombatSessions,"table")
+        Count("meter "..stage.." list",status)
+        if status~="readable" then return nil end
+        local result={};local complete=true
+        for i=1,65 do
+            local ok,row=pcall(function()return rows[i]end)
+            if not ok or not Access(row) then complete=false;break end
+            if row==nil then break end
+            if i>64 then complete=false;break end
+            local st,id=Field(row,"sessionID","number")
+            Count("meter "..stage.." session ID",st)
+            if st~="readable" or not Finite(id) or id<0 or id~=math.floor(id) or result[id] then complete=false
+            else
+                local ds,duration=Field(row,"durationSeconds","number")
+                Count("meter "..stage.." session duration",ds)
+                result[id]={duration=ds=="readable" and Finite(duration) and duration or nil}
+            end
+        end
+        Count("meter "..stage.." list coverage",complete and "complete" or "partial")
+        return complete and result or nil
+    end
+    local function Breakdown(label,fn,...)
+        local status,data=Read(fn,"table",...);Count(label.." response",status)
+        if status~="readable" then return end
+        local state,rows=Field(data,"combatSpells","table");Count(label.." spells",state)
+        if state~="readable" then return end
+        for i=1,40 do
+            local ok,row=pcall(function()return rows[i]end)
+            if not ok or not Access(row) then Count(label.." row",ok and "restricted" or "error");break end
+            if row==nil then break end
+            Count(label.." spell ID",Field(row,"spellID","number"))
+            Count(label.." amount",Field(row,"totalAmount","number"))
+        end
+    end
+    local function CurrentMeterDuration(stage)
+        local meter=api.C_DamageMeter or {};local sessions=api.Enum and api.Enum.DamageMeterSessionType or {}
+        if type(sessions.Current)~="number" then Count("meter "..stage.." current duration","missing enum");return nil end
+        local status,duration=Read(meter.GetSessionDurationSeconds,"number",sessions.Current)
+        Count("meter "..stage.." current duration",status)
+        if status=="readable" and Finite(duration) and duration>=0 then return string.format("%.2fs",duration) end
+    end
     local function Meter()
+        local lockStatus,locked=Read(api.InCombatLockdown,"boolean")
+        if lockStatus~="readable" or locked~=false then Count("meter after combat","skipped; combat state uncertain");return end
+        report.afterCurrentDuration=CurrentMeterDuration("after")
         local e=api.Enum or {};local sessions=e.DamageMeterSessionType or {};local types=e.DamageMeterType or {}
-        local fn=api.C_DamageMeter and api.C_DamageMeter.GetCombatSessionFromType
+        local meter=api.C_DamageMeter or {};local fn=meter.GetCombatSessionFromType
+        local final=SessionList("after")
+        local candidate,count=nil,0
+        if current.beforeSessions and final then
+            for id,entry in pairs(final) do
+                if not current.beforeSessions[id] then count=count+1;candidate=id end
+            end
+            report.newSessions=count
+            if count==1 then
+                local elapsed=final[candidate].duration
+                report.candidateDuration=elapsed and string.format("%.2fs",elapsed) or "unavailable"
+            else candidate=nil end
+        end
+        local guidStatus,guid=Read(api.UnitGUID,"string","player")
+        Count("meter local source GUID",guidStatus)
         for _,kind in ipairs({"DamageDone","DamageTaken","HealingDone"}) do
             if type(sessions.Current)~="number" or type(types[kind])~="number" then Count("meter "..kind,"missing enum")
             else
                 local state,data=Read(fn,"table",sessions.Current,types[kind]);Count("meter "..kind.." session",state)
+                if guidStatus=="readable" then
+                    Breakdown("meter current "..kind.." breakdown",meter.GetCombatSessionSourceFromType,sessions.Current,types[kind],guid)
+                    if candidate then
+                        local cs,session=Read(meter.GetCombatSessionFromID,"table",candidate,types[kind]);Count("meter candidate "..kind.." session",cs)
+                        if cs=="readable" then Count("meter candidate "..kind.." duration",Field(session,"durationSeconds","number")) end
+                        Breakdown("meter candidate "..kind.." breakdown",meter.GetCombatSessionSourceFromID,candidate,types[kind],guid)
+                    end
+                end
                 if state=="readable" then
                     Count("meter "..kind.." duration",Field(data,"durationSeconds","number"))
                     local cs,rows=Field(data,"combatSources","table");Count("meter "..kind.." sources",cs)
@@ -150,6 +297,7 @@ local function Build(api,detector,client,saveCompleted,readSaved)
     end
     local function Finish(reason)
         if not current then return end
+        StopBars()
         current=nil
         frame:UnregisterAllEvents()
         if unsubscribe then unsubscribe();unsubscribe=nil end
@@ -162,13 +310,17 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         if s.active and s.state=="accepted" and not current.cycle then
             if s.active.duelMode=="tournament" then Finish("Tournament excluded");return end
             current.cycle=s.active.id;report.state="Duel observed";Sample("countdown")
-            local ts,t=Read(api.GetTime,"number");current.started=ts=="readable" and t or nil
+            local ts,t=Read(api.GetTime,"number");current.started=ts=="readable" and Finite(t) and t or nil
             local peer=s.active.opponent and s.active.opponent.guid
             if Access(peer) and type(peer)=="string" then current.peer=peer end
             Count("opponent identity available",current.peer and "readable" or "unavailable")
+            StartBars()
             if Combat()==true then Sample("combat") end
         elseif current.cycle and s.state=="idle" and s.last and s.last.id==current.cycle then
+            StopBars()
             report.finishObserved=true;report.outcomeObserved=s.last.outcomeObserved==true
+            local ts,t=Read(api.GetTime,"number")
+            if ts=="readable" and Finite(t) and current.started then report.observedElapsed=string.format("%.2fs",math.max(0,t-current.started)) end
             Sample("duel finish")
             if Combat()==false then Sample("after combat");Meter();Finish("Completed")
             else current.finished=true;report.state="Waiting for combat to end" end
@@ -187,7 +339,7 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         local who=unit=="player" and "player" or "opponent"
         local state=not Access(spellID) and "restricted" or type(spellID)=="number" and "readable" or "unavailable"
         Count(who.." "..event,state)
-        if state=="readable" then SpellDetails(spellID,who,event) end
+        if state=="readable" then SpellDetails(spellID,who,event,castGUID) end
         if event=="UNIT_SPELLCAST_INTERRUPTED" or event=="UNIT_SPELLCAST_CHANNEL_STOP" or event=="UNIT_SPELLCAST_EMPOWER_STOP" then
             local by=arg4;if event=="UNIT_SPELLCAST_EMPOWER_STOP" then by=arg5 end
             Count(who.." interrupt source field",not Access(by) and "restricted" or type(by)=="string" and "readable" or "unavailable")
@@ -207,7 +359,10 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
         report={state="Waiting for a duel",client=client(),samples={},casts={},detail={},timeline={},omitted=0,cooldownSamples=0,registered={},finishObserved=false,
             meterAPI=type(api.C_DamageMeter)=="table" and type(api.C_DamageMeter.GetCombatSessionFromType)=="function"}
-        current={}
+        report.barSamples=0;report.barDistinct=0;report.barExamples={};report.filteredFailed=0;report.filteredDuplicate=0
+        current={lastBar={},eventKeys={},eventKeyRing={},eventKeyPos=1}
+        current.beforeSessions=SessionList("before")
+        report.beforeCurrentDuration=CurrentMeterDuration("before")
         Sample("before duel")
         local ok=pcall(function()
             -- Optional events must not disable the baseline probe on older clients.
@@ -238,8 +393,8 @@ local function Build(api,detector,client,saveCompleted,readSaved)
             if saved then return "SAVED COMPLETED PROBE | Previous session\n"..saved end
             return "NOT OBSERVED: start the combat capability probe."
         end
-        local lines={"LOCAL capability probe 2.0 | "..report.client.." | "..report.state,
-            "Damage meter API: "..(report.meterAPI and "present (data not tested)" or "not detected"),
+        local lines={"LOCAL capability probe 3.0 | "..report.client.." | "..report.state,
+            "Damage meter API: "..(report.meterAPI and "present (see readability counts)" or "not detected"),
             "Duel finish observed: "..tostring(report.finishObserved).."; outcome observed: "..tostring(report.outcomeObserved==true)}
         for _,stage in ipairs({"before duel","countdown","combat","duel finish","after combat"}) do
             local row=report.samples[stage]
@@ -273,13 +428,23 @@ local function Build(api,detector,client,saveCompleted,readSaved)
             lines[#lines+1]=k..": "..(#parts>0 and table.concat(parts,", ") or "NOT OBSERVED")
         end
         if #keys==0 then lines[#lines+1]="NOT OBSERVED" end
-        lines[#lines+1]="--- First 24 readable spell events (relative to first observed countdown) ---"
+        lines[#lines+1]="--- First 24 selected readable spell events (relative to first observed countdown) ---"
         for _,line in ipairs(report.timeline) do lines[#lines+1]=line end
         if #report.timeline==0 then lines[#lines+1]="NOT OBSERVED" end
         lines[#lines+1]="Additional readable events omitted: "..report.omitted
+        lines[#lines+1]="Failed/quiet-failed events excluded from examples: "..report.filteredFailed.." (not mistakes). Exact repeated event/GUID examples excluded: "..report.filteredDuplicate
+        lines[#lines+1]="--- Opponent cast-bar samples (not successful casts) ---"
+        lines[#lines+1]="Samples: "..report.barSamples.."; distinct readable cast/channel starts: "..report.barDistinct.." (max 12 examples)."
+        for _,line in ipairs(report.barExamples) do lines[#lines+1]=line end
+        if #report.barExamples==0 then lines[#lines+1]="NOT OBSERVED" end
+        lines[#lines+1]="--- Damage meter session comparison ---"
+        lines[#lines+1]="New archived session IDs: "..(report.newSessions~=nil and tostring(report.newSessions) or "unavailable / incomplete lists")
+        lines[#lines+1]="Single new candidate duration: "..(report.candidateDuration or "NOT OBSERVED").."; detector elapsed (includes countdown): "..(report.observedElapsed or "NOT OBSERVED")
+        lines[#lines+1]="Current session duration before / after: "..(report.beforeCurrentDuration or "unavailable").." / "..(report.afterCurrentDuration or "unavailable")
+        lines[#lines+1]="Candidate does NOT establish duel ownership. No session IDs, amounts or identities exported; no reset performed."
         lines[#lines+1]="Cooldown/charge samples: "..report.cooldownSamples.." (max 24, immediate after success; not cooldown efficiency)."
         lines[#lines+1]="Opponent events require readable matching duel GUID on target; other targets skipped. Aura changes are not attribution, missing entries are NOT OBSERVED."
-        lines[#lines+1]="Meter: current combat session queried only after combat; not proven to belong to duel. No amount or player identity retained."
+        lines[#lines+1]="Meter: baseline archived list before duel, final list and breakdowns after combat only; session attribution NOT VERIFIED. No amount or player identity retained."
         lines[#lines+1]="Diagnostic observations only; no combat-log access, interrupt attribution, damage attribution or coaching verified."
         return table.concat(lines,"\n")
     end
