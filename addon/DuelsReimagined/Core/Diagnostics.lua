@@ -450,6 +450,11 @@ Check("Personal record evidence and filters","deep",function()
     Assert(ns.PersonalRecords.RunNotificationSelfTest(),"record notification comparison failed")
     return "PASS","SIMULATED: read-only record projection, duel filters, duplicate evidence, UTC dates and season peaks. Live history and UI unverified."
 end)
+Check("Rivalry evidence and filters","deep",function()
+    Assert(ns.Rivalries and ns.RivalriesUI,"rivalry owners missing")
+    Assert(ns.Rivalries.RunSelfTest(),"rivalry fixture failed")
+    return "PASS","SIMULATED: head-to-head history, deduplication, minimum encounters, highlights, streaks and filters. Live UI unverified."
+end)
 Check("Challenge rotation and reward isolation","deep",function()
     Assert(ns.Challenges and ns.Challenges.RunSelfTest and ns.ChallengesUI,"challenge owners missing")
     Assert(ns.Challenges.RunSelfTest(),"challenge fixture failed")

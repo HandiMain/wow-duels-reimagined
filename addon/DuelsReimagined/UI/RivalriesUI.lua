@@ -1,0 +1,212 @@
+local _,ns=...
+local U={};ns.RivalriesUI=U
+local S,C,W=ns.Style,ns.Style.color,ns.Widgets
+local GREEN,RED={.49,.92,.30,1},{1,.28,.20,1}
+local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RecordNotificationEmblems.png"
+local function Place(f,p,x,y,w,h)
+    f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
+end
+local function Panel(p)
+    local f=CreateFrame("Frame",nil,p)
+    S.Skin(f,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=.65});return f
+end
+local function Text(p,size,color,align)
+    local t=S.Text(p,"",size,color or C.text);t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(false);return t
+end
+local function Fit(t,w,h) if S.ConstrainText then S.ConstrainText(t,w,h,9) end end
+local function Button(p,label,fn)
+    local b=S.Action(p,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false,fontSize=13})
+    b:SetScript("OnClick",fn);return b
+end
+local function Icon(t,index)
+    local x,y=(index-1)%4*128,math.floor((index-1)/4)*128
+    t:SetTexture(ART);t:SetTexCoord((x+.5)/512,(x+127.5)/512,(y+.5)/512,(y+127.5)/512)
+    ns.Chrome.Sharp(t)
+end
+local function Name(row) return row and row.identity and (row.identity.fullName or row.identity.name) or "Unknown opponent" end
+local function Rate(row) return string.format("%.1f%%",row.rate*100) end
+local function WL(row) return "|cff7deb4d"..row.wins.."|r / |cffff4733"..row.losses.."|r" end
+local function Streak(n) return n==0 and "—" or math.abs(n)..(n>0 and " wins" or " losses") end
+local function Enable(b,on) if on then b:Enable() else b:Disable() end;b:SetAlpha(on and 1 or .45) end
+local function Identity(t,row,data)
+    if not ns.PlayerShowcase.PaintPortrait(t,row.id,data.scope,row.identity) then Icon(t,7) end
+end
+local function DateText(row)
+    if type(row.time)~="number" or row.time<1 or row.time>4102444800 or type(date)~="function" then return "Date not recorded" end
+    local ok,s=pcall(date,"!%d %b %Y %H:%M",row.time)
+    return ok and type(s)=="string" and s.." UTC" or "Date not recorded"
+end
+local function Hit(parent,fn,wheel)
+    local b=CreateFrame("Button",nil,parent);b:SetAllPoints(parent)
+    local hover=S.Fill(b,C.selected,"OVERLAY");hover:SetAlpha(0)
+    b:SetScript("OnEnter",function()hover:SetAlpha(.18)end)
+    b:SetScript("OnLeave",function()hover:SetAlpha(0)end)
+    b:SetScript("OnClick",fn)
+    if W.PressFeedback then W.PressFeedback(b,hover) end
+    b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel)
+    return b
+end
+function U.Create(parent,changed,openProfile,wheel)
+    local f=CreateFrame("Frame",nil,parent)
+    local title=Text(f,20,C.pale);title:SetText("Rivalries")
+    local mark=f:CreateTexture(nil,"ARTWORK");Icon(mark,1)
+    local subtitle=Text(f,11,C.muted,"RIGHT");subtitle:SetText("Highlights require 5 recorded encounters")
+    local selected,sort,page,historyPage=nil,"Most duels",1,1
+    local model,data
+    local pageSize,historySize=6,5
+    local cards={}
+    for i,def in ipairs({{"greatest","Greatest Rival",1},{"nemesis","Nemesis",7},{"dominant","Dominant Rivalry",6}}) do
+        local p=Panel(f);p.icon=p:CreateTexture(nil,"ARTWORK");Icon(p.icon,def[3])
+        p.title=Text(p,13,C.pale);p.title:SetText(def[2]);p.name=Text(p,16,C.text);p.detail=Text(p,12,C.muted)
+        p.key=def[1]
+        p.hit=Hit(p,function()
+            if p.item then
+                selected=p.item.id;historyPage=1
+                local sorted=ns.Rivalries.Sorted(model,sort)
+                for j,row in ipairs(sorted) do if row.id==selected then page=math.ceil(j/pageSize);break end end
+                changed()
+            end
+        end,wheel)
+        cards[i]=p
+    end
+    local sortButton=Button(f,"Most duels",function()
+        sort=sort=="Most duels" and "Win rate" or sort=="Win rate" and "Name" or "Most duels";page=1;changed()
+    end)
+    local hint=Text(f,12,C.muted)
+    local headers={}
+    for i,label in ipairs({"Rival","Duels","W / L","Win rate","Last 5"}) do headers[i]=Text(f,11,C.pale,i==1 and "LEFT" or "CENTER");headers[i]:SetText(label) end
+    local rows={}
+    for i=1,pageSize do
+        local r=Panel(f);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,14,C.pale);r.class=Text(r,11,C.muted)
+        r.total=Text(r,14,C.text,"CENTER");r.wl=Text(r,14,C.text,"CENTER");r.rate=Text(r,14,C.text,"CENTER")
+        r.last={}
+        for j=1,5 do
+            local cell=Panel(r);cell.label=Text(cell,12,C.text,"CENTER");r.last[j]=cell
+        end
+        r.selectedMark=r:CreateTexture(nil,"OVERLAY");r.selectedMark:SetColorTexture(1,.69,.25,1)
+        r.hit=Hit(r,function()if r.item then selected=r.item.id;historyPage=1;changed()end end,wheel)
+        rows[i]=r
+    end
+    local previous=Button(f,"Previous",function()page=math.max(1,page-1);changed()end)
+    local nextPage=Button(f,"Next",function()page=page+1;changed()end)
+    local pageText=Text(f,12,C.muted,"CENTER")
+    local detail=Panel(f)
+    local detailTitle=Text(detail,18,C.pale)
+    local detailInfo=Text(detail,12,C.text)
+    local detailIcon=detail:CreateTexture(nil,"ARTWORK")
+    local profileButton=Button(detail,"View Profile",function()
+        if selected and model and model.byId[selected] and openProfile then openProfile(selected) end
+    end)
+    local profileHint=Text(detail,11,C.muted,"RIGHT")
+    local streaks={}
+    for i,label in ipairs({"Current streak","Longest win streak","Longest loss streak"}) do
+        local p=Panel(detail);p.title=Text(p,11,C.muted,"CENTER");p.title:SetText(label);p.value=Text(p,18,C.pale,"CENTER");streaks[i]=p
+    end
+    local recentTitle=Text(detail,15,C.pale);recentTitle:SetText("Recent Encounters")
+    local encounters={}
+    for i=1,historySize do
+        local r=Panel(detail);r.icon=r:CreateTexture(nil,"ARTWORK");Icon(r.icon,1)
+        r.outcome=Text(r,14,C.text);r.date=Text(r,11,C.muted);r.duration=Text(r,12,C.pale,"RIGHT");r.mode=Text(r,11,C.muted,"RIGHT");encounters[i]=r
+    end
+    local hp=Button(detail,"Previous",function()historyPage=math.max(1,historyPage-1);changed()end)
+    local hn=Button(detail,"Next",function()historyPage=historyPage+1;changed()end)
+    local ht=Text(detail,12,C.muted,"CENTER")
+    local function WheelForward(b) b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel) end
+    for _,b in ipairs({sortButton,previous,nextPage,profileButton,hp,hn}) do WheelForward(b) end
+    function f.Reset()selected=nil;sort="Most duels";page=1;historyPage=1 end
+    function f.Paint(d,filter,w)
+        data=d;model=ns.Rivalries.Evaluate(d,filter)
+        local sorted=ns.Rivalries.Sorted(model,sort)
+        local pages=math.max(1,math.ceil(#sorted/pageSize));page=math.max(1,math.min(page,pages))
+        if not selected or not model.byId[selected] then selected=sorted[1] and sorted[1].id;historyPage=1 end
+        Place(mark,f,0,1,29,29);Place(title,f,36,0,170,32);Place(subtitle,f,210,0,w-210,32);Fit(subtitle,w-210,32)
+        local cardW=math.floor((w-16)/3)
+        for i,p in ipairs(cards) do
+            local x=(i-1)*(cardW+8);local cw=i==3 and w-x or cardW
+            Place(p,f,x,38,cw,84);Place(p.icon,p,6,12,56,56)
+            Place(p.title,p,68,6,cw-75,19);Fit(p.title,cw-75,19)
+            Place(p.name,p,68,27,cw-75,25);Fit(p.name,cw-75,25)
+            Place(p.detail,p,68,54,cw-75,20);Fit(p.detail,cw-75,20)
+            p.item=model.highlights[p.key];p.name:SetText(p.item and Name(p.item) or "Not established")
+            p.detail:SetText(p.item and (p.key=="greatest" and p.item.total.." duels" or WL(p.item)) or "5 encounters required")
+            p.hit:SetEnabled(p.item~=nil);p.icon:SetAlpha(p.item and 1 or .55)
+        end
+        Place(sortButton,f,w-126,130,126,26);sortButton.label:SetText(sort)
+        Place(hint,f,0,130,w-134,26)
+        hint:SetText(d.scope=="SIMULATED" and "LOCAL TEST — no rivalry data saved" or model.reason or "Select a rival to view head-to-head history")
+        Fit(hint,w-134,26)
+        local xs={0,.35,.46,.60,.73};local ws={.35,.11,.14,.13,.27}
+        for i,h in ipairs(headers) do Place(h,f,w*xs[i]+(i==1 and 8 or 0),161,w*ws[i]-(i==1 and 8 or 0),19) end
+        local y=183
+        for i,r in ipairs(rows) do
+            local item=sorted[(page-1)*pageSize+i];r.item=item;r:SetShown(item~=nil)
+            if item then
+                Place(r,f,0,y,w,42);y=y+46
+                Place(r.icon,r,6,5,32,32);Identity(r.icon,item,d)
+                Place(r.name,r,44,2,w*.35-48,20);Fit(r.name,w*.35-48,20);r.name:SetText(Name(item))
+                Place(r.class,r,44,21,w*.35-48,18);Fit(r.class,w*.35-48,18);r.class:SetText(item.identity and item.identity.class or "Class not observed")
+                Place(r.total,r,w*.35,0,w*.11,42);r.total:SetText(item.total)
+                Place(r.wl,r,w*.46,0,w*.14,42);r.wl:SetText(WL(item))
+                Place(r.rate,r,w*.60,0,w*.13,42);r.rate:SetText(Rate(item))
+                local cell=math.min(24,(w*.27-12)/5-2)
+                for j,c in ipairs(r.last) do
+                    local match=item.recent[j];c:SetShown(match~=nil)
+                    Place(c,r,w*.73+4+(j-1)*(cell+2),9,cell,24);Place(c.label,c,0,0,cell,24)
+                    c.label:SetText(match and (match.outcome=="won" and "W" or "L") or "")
+                    c.label:SetTextColor(unpack(match and match.outcome=="won" and GREEN or RED))
+                end
+                Place(r.selectedMark,r,0,4,3,34);r.selectedMark:SetShown(item.id==selected)
+            end
+        end
+        if #sorted==0 then y=y+22 end
+        local paged=pages>1
+        previous:SetShown(paged);nextPage:SetShown(paged);pageText:SetShown(paged)
+        if paged then
+            Place(previous,f,0,y,90,25);Place(nextPage,f,w-90,y,90,25);Place(pageText,f,92,y,w-184,25)
+            pageText:SetText(page.." / "..pages);Enable(previous,page>1);Enable(nextPage,page<pages);y=y+31
+        end
+        local item=selected and model.byId[selected]
+        detail:SetShown(item~=nil)
+        if not item then return y+4 end
+        local dw=w-18
+        local count=#item.recent;local hpCount=math.max(1,math.ceil(count/historySize))
+        historyPage=math.max(1,math.min(historyPage,hpCount))
+        local visible=math.min(historySize,count-(historyPage-1)*historySize)
+        local dh=155+visible*48+(hpCount>1 and 31 or 0)
+        Place(detail,f,0,y,w,dh)
+        Place(detailIcon,detail,9,8,40,40);Identity(detailIcon,item,d)
+        Place(detailTitle,detail,56,5,w-190,25);Fit(detailTitle,w-190,25);detailTitle:SetText("Head-to-Head: "..Name(item))
+        Place(detailInfo,detail,56,30,w-190,22);Fit(detailInfo,w-190,22);detailInfo:SetText(item.total.." duels   "..WL(item).."   "..Rate(item))
+        Place(profileButton,detail,w-126,8,116,24)
+        local available=d.current and d.current>0 and d.view and d.view.ProfileSummary and d.view.ProfileSummary(item.id,d.current)~=nil
+        Enable(profileButton,not not available)
+        Place(profileHint,detail,w-148,33,138,20);Fit(profileHint,138,20);profileHint:SetText(available and "" or "Profile unavailable")
+        local sw=math.floor((dw-12)/3)
+        local values={Streak(item.streak),item.bestWin.." wins",item.bestLoss.." losses"}
+        for i,p in ipairs(streaks) do
+            Place(p,detail,9+(i-1)*(sw+6),61,sw,51);Place(p.title,p,4,3,sw-8,20);Fit(p.title,sw-8,20)
+            Place(p.value,p,4,24,sw-8,23);Fit(p.value,sw-8,23);p.value:SetText(values[i])
+            p.value:SetTextColor(unpack(i==2 and GREEN or i==3 and RED or item.streak>0 and GREEN or item.streak<0 and RED or C.pale))
+        end
+        Place(recentTitle,detail,9,120,dw,23)
+        for i,r in ipairs(encounters) do
+            local m=item.recent[(historyPage-1)*historySize+i];r:SetShown(m~=nil)
+            if m then
+                Place(r,detail,9,146+(i-1)*48,dw,43);Place(r.icon,r,6,5,32,32)
+                Place(r.outcome,r,44,2,dw*.48-44,20);r.outcome:SetText(m.outcome=="won" and "Victory" or "Defeat");r.outcome:SetTextColor(unpack(m.outcome=="won" and GREEN or RED))
+                Place(r.date,r,44,21,dw*.62-44,20);Fit(r.date,dw*.62-44,20);r.date:SetText(DateText(m))
+                Place(r.duration,r,dw*.64,2,dw*.36-8,20);r.duration:SetText(ns.PersonalRecords.Format("longest",m.duration))
+                Place(r.mode,r,dw*.62,21,dw*.38-8,20);Fit(r.mode,dw*.38-8,20)
+                r.mode:SetText((m.category or "Not observed")..(m.confirmed and type(m.delta)=="number" and string.format("  %+d",m.delta) or ""))
+            end
+        end
+        local hPaged=hpCount>1;hp:SetShown(hPaged);hn:SetShown(hPaged);ht:SetShown(hPaged)
+        if hPaged then
+            local yy=146+visible*48
+            Place(hp,detail,9,yy,90,25);Place(hn,detail,w-99,yy,90,25);Place(ht,detail,104,yy,w-208,25)
+            ht:SetText(historyPage.." / "..hpCount);Enable(hp,historyPage>1);Enable(hn,historyPage<hpCount)
+        end
+        return y+dh+4
+    end
+    return f
+end

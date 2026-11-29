@@ -770,7 +770,7 @@ local tournamentNotice=Text(tournamentDetails,16,C.muted)
 tournamentNotice:SetWordWrap(true)
 local profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"}}
 profileTabs.challenges=ns.ChallengesUI and ns.ChallengesUI.Create(profile)
-profileTabs.records=ns.PersonalRecordsUI and ns.PersonalRecordsUI.Create(profile,function()profile.Render()end)
+profileTabs.records=ns.PersonalRecordsUI and ns.PersonalRecordsUI.Create(profile,function()profile.Render()end,function(id)return OpenProfile(id)end)
 profileTabs.titleText=Text(profileHero,15,C.gold)
 profileTabs.titles=ns.DuelistTitleUI.Create(profile,function()U.Refresh()end)
 profileTabs.collections=ns.DuelistCollectionsUI.Create(profile,{
@@ -827,9 +827,13 @@ local function ProfileMode(isTournament,own)
     profileTabs.titles:SetShown(not not titles)
     profileTabs.collections:SetShown(not not collections)
     if not collections then showcase.Reparent(profile);showcase:SetShown(overview) end
+    local statsHost=records and records.Content or profile
+    if profileStats:GetParent()~=statsHost then
+        profileStats:SetParent(statsHost);profileStats:SetFrameLevel(statsHost:GetFrameLevel()+1)
+    end
     profileStats:SetShown(overview or stats)
     profileGraphPanel:SetShown(overview or career)
-    seasonsPanel:SetShown(career);opponentPanel:SetShown(stats and (not records or records.ShowingOpponents()))
+    seasonsPanel:SetShown(career);opponentPanel:SetShown(stats and not records)
     profileAwards:SetShown(overview or awards)
     if not (overview or awards) then profileTabs.showcasePanel:Hide();profileTabs.showcasePanel.Reset() end
     tournamentDetails:SetShown(isTournament)
@@ -936,10 +940,11 @@ function profile.Render()
     profileChoice:SetShown(profileTabs.active=="Career" and d.current>0)
     Place(profileChoice,profileHero,12,85,112,24)
     local statY=top+heroH+8
-    Place(profileStats,profile,x,statY,w,62)
+    local summaryWidth=recordPane and recordPane.ContentWidth(w) or w
+    Place(profileStats,recordPane and recordPane.Content or profile,recordPane and 0 or x,recordPane and 70 or statY,summaryWidth,62)
     for i,metric in ipairs(profileMetrics) do metric:SetShown(not overview or i<=3) end
     if overview then FitMetrics({profileMetrics[1],profileMetrics[2],profileMetrics[3]},profileStats,0,2,w,58)
-    else FitMetrics(profileMetrics,profileStats,0,2,w,58) end
+    else FitMetrics(profileMetrics,profileStats,0,2,summaryWidth,58) end
     Set(profileMetrics[1].value,known and (stat.wins or 0) or nil,GREEN);Set(profileMetrics[2].value,known and (stat.losses or 0) or nil,RED)
     Set(profileMetrics[3].value,Rate(stat.winRate),C.text);Set(profileMetrics[4].value,Number(p.peakRating))
     local streak=stat.signedStreak or stat.currentStreak
@@ -947,6 +952,7 @@ function profile.Render()
     if recordPane then
         Place(recordPane,profile,0,top,w,h-top)
         recordPane.Paint(d,profileId,v,spec,p)
+        return
     end
     local lowerH=math.max(122,math.min(177,h*.27))
     local graphY=overview and statY+70 or statY

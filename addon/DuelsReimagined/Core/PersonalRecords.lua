@@ -22,6 +22,7 @@ local function Mode(row,filter)
     if filter=="Ranked" then return row.confirmed==true and (row.category=="Ranked" or row.category=="Rating capped") end
     return row.category=="Unranked"
 end
+R.MatchFilter=Mode
 function R.Evaluate(data,filter,profile)
     if filter~="Ranked" and filter~="Unranked" then filter="All Duels" end
     local out={filter=filter,values={},count=0,scope=data and data.scope}
