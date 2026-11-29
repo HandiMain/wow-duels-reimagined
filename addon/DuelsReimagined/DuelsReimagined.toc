@@ -26,6 +26,7 @@ Core\PeerAgreement.lua
 Core\ResultConfirmation.lua
 Core\MatchLedger.lua
 Core\PersonalHistory.lua
+Core\Challenges.lua
 Core\CompetitiveStorage.lua
 Core\CompetitiveRules.lua
 Core\SeasonRules.lua
