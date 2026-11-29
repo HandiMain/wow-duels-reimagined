@@ -380,7 +380,7 @@ local R=ns.DuelResult
 for _,id in ipairs({"classic","frozen","infernal","arcane","fel","celestial","horde","alliance"}) do
     assert(R.Preview("won",id))
     assert(DuelsReimaginedResult:IsVisible() and HasText("VICTORY") and HasText("PREVIEW  •  SAMPLE DATA"))
-    assert(resultMotion.GetRuntimeState().active==2)
+    assert(resultMotion.GetRuntimeState().active==(id=="classic" and 1 or 2))
     local texture=Cx.ResultTexture(Cx.Art("result",id))
     local visibleArt=false
     for _,f in ipairs(frames) do

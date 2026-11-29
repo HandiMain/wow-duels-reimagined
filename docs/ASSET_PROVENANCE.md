@@ -155,3 +155,5 @@ Eight original, text-free 1024x512 BLP2 DXT5 alpha textures created using hand-a
 - `ResultCelestial.blp` — `e74ec95be1d9736b73675e2281ab0c32e5c85c67`
 - `ResultHorde.blp` — `16f87cfaea23cf5fbcb8a92a116bb3a07104e0ee`
 - `ResultAlliance.blp` — `5b49ebaa6e52e0b8a1d00b94090f35b44b2fac5f`
+
+Classic correction: retire ResultClassic.blp and use the original DuelResultBanner.tga, Hall crest, bronze stat surround and original reveal/hold/fade for both default outcomes. Seven other result ornaments remain pending higher fidelity replacement.

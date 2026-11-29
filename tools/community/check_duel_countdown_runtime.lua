@@ -6,6 +6,8 @@ local function Frame(parent)
     setmetatable(f,{__index=function(_,k)return type(k)=="string" and k:match("^[A-Z]") and noop or nil end})
     function f:SetScript(k,v)self.scripts[k]=v end
     function f:GetScript(k)return self.scripts[k] end
+    function f:GetFrameLevel()return self.level or (self.parent and self.parent:GetFrameLevel()+1 or 0) end
+    function f:SetFrameLevel(v)self.level=v end
     function f:RegisterEvent(e)self.events[e]=true end
     function f:UnregisterEvent(e)self.events[e]=nil end
     function f:Show()self.shown=true end

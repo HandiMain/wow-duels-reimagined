@@ -99,11 +99,16 @@ assert(model.equipped.result=="classic" and K.EquippedResult().id=="classic")
 assert(not K.Equip("result","frozen"))
 for id,row in pairs(model.byKind.result) do
     local path=K.ResultTexture(row)
-    assert(row.color and row.motion==id and path==row.texture and not row.scene and not row.effectId)
+    assert(row.color and path==row.texture and not row.scene and not row.effectId)
+    if id=="classic" then
+        assert(not row.motion and path:match("DuelResultBanner%.tga$"))
+    else
+    assert(row.motion==id)
     local file=path:gsub("^Interface\\AddOns\\DuelsReimagined\\",root):gsub("\\","/")
     local handle=assert(io.open(file,"rb"));local header=handle:read(20);handle:close()
     assert(header:sub(1,4)=="BLP2" and header:byte(9)==2 and header:byte(10)==8 and header:byte(11)==7)
     assert(header:byte(13)==0 and header:byte(14)==4 and header:byte(17)==0 and header:byte(18)==2)
+    end
 end
 assert(K.Rewards("rising")=="Background: Blackrock Depths")
 assert(K.Rewards("spree")=="Background: Molten Core; Border: Bloodforged")

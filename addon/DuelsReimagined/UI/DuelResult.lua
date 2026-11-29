@@ -31,7 +31,6 @@ local function Label(parent,value,size,w,h,y,color,role)
     local t=Style.Text(parent,value,size,color or C.text,false,role)
     t:SetSize(w,h);t:SetPoint("TOP",parent,"TOP",0,y)
     t:SetJustifyH("CENTER");t:SetWordWrap(false)
-    t:SetShadowColor(0,0,0,.95);t:SetShadowOffset(1,-1)
     if Style.ConstrainText then Style.ConstrainText(t,w,h,10) end
     return t
 end
@@ -68,10 +67,10 @@ local function Build()
     detail=Label(card,"",14,610,28,-214,C.muted)
     strip=CreateFrame("Frame",nil,card);strip:SetSize(540,60);strip:SetPoint("TOP",card,"TOP",0,-279)
     strip:EnableMouse(false)
-    -- Tournament-only legacy skin. Ordinary duels use the transparent
-    -- ornament's integrated stat surround; the data cells remain unchanged.
-    stripSkin=CreateFrame("Frame",nil,card);stripSkin:SetAllPoints(strip)
-    stripSkin:SetFrameLevel(strip:GetFrameLevel()-1);stripSkin:EnableMouse(false)
+    -- Classic and tournament results retain the original stat surround.
+    -- A child at the strip's own level follows the original strip fade.
+    stripSkin=CreateFrame("Frame",nil,strip);stripSkin:SetAllPoints(strip)
+    stripSkin:SetFrameLevel(strip:GetFrameLevel());stripSkin:EnableMouse(false)
     Style.Skin(stripSkin,C.nav,{corner=13,edge=C.goldDim,shine=.32,shade=.26,rim=.95})
     Style.Plate(stripSkin,"shellCopper",{corner=13,layer="BORDER",sublevel=4})
     -- Transparent gold artwork: crossed swords, shield, healing pulse.
@@ -100,7 +99,6 @@ end
 -- One repeating phase on Motion, fixed texture pool, no separate updater.
 -- The result motifs use their own paths rather than replaying profile effects.
 local FX={
-    classic={mask="ProfileEffectSpark.tga",duration=3.8,n=7,w=23,h=23},
     frozen={mask="ProfileEffectSpark.tga",duration=5.1,n=10,w=30,h=30},
     infernal={mask="ProfileEffectSpark.tga",duration=3.1,n=10,w=28,h=28},
     arcane={mask="ProfileEffectSpark.tga",duration=4.3,n=9,w=27,h=27},
@@ -123,9 +121,7 @@ local function DrawStyle(_,phase)
         local side=i%2==0 and 1 or -1
         local v=(i*.38196601125)%1
         local x,y,angle
-        if id=="classic" then
-            x=400+side*(45+285*u);y=54+22*math.sin(u*math.pi)
-        elseif id=="frozen" then
+        if id=="frozen" then
             x=400+side*(155+185*v+12*math.sin(tau*u));y=18+245*u
         elseif id=="infernal" then
             x=400+side*(150+190*v+16*math.sin(tau*u));y=264-232*u
@@ -143,7 +139,7 @@ local function DrawStyle(_,phase)
         x=math.max(cfg.w/2,math.min(W-cfg.w/2,x))
         y=math.max(cfg.h/2,math.min(H-cfg.h/2,y))
         p:ClearAllPoints();p:SetPoint("CENTER",scene,"TOPLEFT",x,-y)
-        local alpha=(id=="classic" and .62 or .88)*math.sin(math.pi*u)
+        local alpha=.88*math.sin(math.pi*u)
         p:SetAlpha(alpha);p:Show()
     end
 end
@@ -206,7 +202,7 @@ local function ResolveStyle(data)
 end
 local function PaintStyle(style,win,legacy)
     local K=ns.DuelistCollections
-    local art=not legacy and K and K.ResultTexture(style)
+    local art=not legacy and style and style.id~="classic" and K and K.ResultTexture(style)
     StopStyleEffects()
     background:SetShown(not art);crest:SetShown(not art);stripSkin:SetShown(not art)
     ornament:SetShown(not not art)
@@ -225,7 +221,7 @@ local function Show(data)
     heading:SetText(data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
     local style=ResolveStyle(data)
     if win then
-        if style and style.motion and not data.tournament and not data.privateTournament then
+        if style and style.id~="classic" and style.motion and not data.tournament and not data.privateTournament then
             local c=style.color;heading:SetTextColor(c[1],c[2],c[3]);edge.texture:SetVertexColor(c[1],c[2],c[3])
         else heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14) end
     else heading:SetTextColor(1,.53,.42);edge.texture:SetVertexColor(.66,.09,.07) end

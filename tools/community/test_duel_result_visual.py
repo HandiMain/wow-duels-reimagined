@@ -49,9 +49,9 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn('R.Preview(outcome,selected)',gallery)
         self.assertIn('"Test Victory"',gallery)
         self.assertIn('"Test Defeat"',gallery)
-    def test_eight_distinct_transparent_ornaments(self):
+    def test_seven_distinct_transparent_ornaments(self):
         files=[ROOT/"Media/Skin"/("Result"+style+".blp") for style in
-               ("Classic","Frozen","Infernal","Arcane","Fel","Celestial","Horde","Alliance")]
+               ("Frozen","Infernal","Arcane","Fel","Celestial","Horde","Alliance")]
         unique=set()
         for file in files:
             data=file.read_bytes()
@@ -76,7 +76,11 @@ class ResultVisualTest(unittest.TestCase):
             self.assertGreater(sum(a<16 for a in samples)/len(samples),.55)
             self.assertGreater(max(samples),180)
             unique.add(data)
-        self.assertEqual(len(unique),8)
+        self.assertEqual(len(unique),7)
+        self.assertFalse((ROOT/"Media/Skin/ResultClassic.blp").exists())
+        src=(ROOT/"UI/DuelResult.lua").read_text()
+        self.assertIn('style.id~="classic" and K and K.ResultTexture(style)',src)
+        self.assertIn('DuelResultBanner.tga',src)
 
 if __name__=="__main__":
     unittest.main()

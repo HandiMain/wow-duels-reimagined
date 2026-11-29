@@ -212,7 +212,9 @@ function U.Create(parent,callbacks,owner)
             local bh=math.max(1,math.min(ph,pw*345/800))
             local bw=math.min(pw,bh*800/345)
             Place(resultSample,preview,(pw-bw)/2,math.max(0,(ph-bh)/2),bw,bh)
-            Place(resultArt,resultSample,0,0,bw,bh)
+            if chosen and chosen.id=="classic" then
+                Place(resultArt,resultSample,0,bh*45/345,bw,bh*230/345)
+            else Place(resultArt,resultSample,0,0,bw,bh) end
             resultArt:SetTexture(K.ResultTexture(chosen));resultArt:SetTexCoord(0,1,0,1);resultArt:SetVertexColor(1,1,1,1)
             Place(resultTitle,resultSample,0,bh*74/345,bw,math.max(18,bh*58/345))
             local c=chosen and chosen.color or C.pale;resultTitle:SetTextColor(c[1],c[2],c[3])

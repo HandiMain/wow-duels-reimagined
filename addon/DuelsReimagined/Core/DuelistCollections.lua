@@ -107,7 +107,7 @@ catalog[#catalog+1]={"effect","eternal-wind","Eternal Wind","challenger",nil,nil
 catalog[#catalog+1]={"effect","bloodlust","Bloodlust","untouchable",nil,nil,nil,art={style="ember",color={1,0.13,0.17},particles=8}}
 catalog[#catalog+1]={"effect","void-echo","Void Echo","grandmaster",nil,nil,nil,art={style="void",color={0.48,0.22,0.85},particles=6}}
 -- Result styles are appearance-only; they never own outcome or rating data.
-catalog[#catalog+1]={"result","classic","Classic Triumph",nil,nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultClassic.blp",motion="classic",color={1,0.79,0.37}}}
+catalog[#catalog+1]={"result","classic","Classic Triumph",nil,nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultBanner.tga",color={1,0.79,0.37}}}
 catalog[#catalog+1]={"result","frozen","Frozen Triumph","first",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultFrozen.blp",motion="frozen",color={0.65,0.88,1}}}
 catalog[#catalog+1]={"result","infernal","Infernal Triumph","seasoned",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultInfernal.blp",motion="infernal",color={1,0.64,0.27}}}
 catalog[#catalog+1]={"result","arcane","Arcane Triumph","challenger",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultArcane.blp",motion="arcane",color={0.84,0.63,1}}}
