@@ -2,7 +2,7 @@ local _,ns=...
 -- Derived from canonical duel observations and validated season replay.
 -- Never owns SavedVariables, rating, match transport or notification delivery.
 local A={};ns.Achievements=A
-A.Categories={"Dueling","Mastery","Competitive","Rivalries","Legacy","Tournaments"}
+A.Categories={"Dueling","Mastery","Competitive","Rivalries","Legacy","Tournaments","Challenges"}
 local catalog={
  {"begin","Dueling","The Beginning","Complete your first duel.","duels",1,5,1,"INV_Sword_04",1},
  {"first","Dueling","First Blood","Win your first duel.","wins",1,5,1,"INV_Helmet_03",2},
@@ -66,6 +66,15 @@ local expansion={
  {"collector","Legacy","The Collector","Earn 20 other achievements, excluding tournament test awards.","collection",20,25,4,"INV_Misc_Book_09"},
 }
 for _,d in ipairs(expansion) do catalog[#catalog+1]=d end
+local challengeCatalog={
+ {"challenge-d21","Challenges","Challengebound","Complete 21 daily challenges.","challengeDaily",21,10,2,"INV_Misc_Book_09"},
+ {"challenge-w9","Challenges","Challenger's Crest","Complete 9 weekly challenges.","challengeWeekly",9,15,3,"INV_Helmet_06"},
+ {"challenge-d100","Challenges","Forged in Battle","Complete 100 daily challenges.","challengeDaily",100,20,3,"INV_Sword_48"},
+ {"challenge-w36","Challenges","The Resolute Challenger","Complete 36 weekly challenges.","challengeWeekly",36,30,4,"INV_Misc_Book_11"},
+ {"challenge-d400","Challenges","Eternal Champion","Complete 400 daily challenges.","challengeDaily",400,40,4,"INV_BannerPVP_02"},
+ {"challenge-w78","Challenges","Legendary Triumph","Complete 78 weekly challenges.","challengeWeekly",78,50,5,"INV_Sword_2H_ArcaniteChampion"},
+}
+for _,d in ipairs(challengeCatalog) do catalog[#catalog+1]=d end
 -- A milestone index keeps large history replays proportional to the metrics
 -- that actually change, rather than scanning the entire catalogue per duel.
 local milestones={}
@@ -87,14 +96,19 @@ function A.Current(data)
         local p=r.PreviewSnapshot and r.PreviewSnapshot()
         rows,scope=r.ReadPersonalArchive(p)
     end
-    return A.Evaluate(data or ns.CompetitivePreview.Get(),rows,scope)
+    data=data or ns.CompetitivePreview.Get()
+    local challenges
+    if data.scope=="LOCAL" and ns.CompetitiveStorage and ns.CompetitiveStorage.ReadChallenges then
+        challenges=ns.CompetitiveStorage.ReadChallenges(data.asOf)
+    end
+    return A.Evaluate(data,rows,scope,challenges)
 end
 local ranks={Unranked=0,Aspirant=1,Contender=2,Veteran=3,Duelist=4,Master=5,Grandmaster=6}
 local function Tier(v)return ranks[v] or 0 end
 local function Date(v)return type(v)=="number" and v>=1 and v<=4102444800 and v==math.floor(v) and v or nil end
-function A.Evaluate(data,tournamentRows,tournamentScope)
+function A.Evaluate(data,tournamentRows,tournamentScope,challenges)
     assert(type(data)=="table" and (data.scope=="LOCAL" or data.scope=="SIMULATED"))
-    local metrics={duels=0,wins=0,streak=0,rivals=0,conquered=0,rated=0,rank=0,giant=0,seasons=0,tourPlayed=0,tourFinal=0,tourWon=0,tourSweep=0,tourLarge=0,tourHosted=0,rematch=0,rivalCount=0,rivalWins=0,duelDays=0,revenge=0,ratedRivals=0,tourStreak=0,tourBigFinal=0,collection=0}
+    local metrics={duels=0,wins=0,streak=0,rivals=0,conquered=0,rated=0,rank=0,giant=0,seasons=0,tourPlayed=0,tourFinal=0,tourWon=0,tourSweep=0,tourLarge=0,tourHosted=0,rematch=0,rivalCount=0,rivalWins=0,duelDays=0,revenge=0,ratedRivals=0,tourStreak=0,tourBigFinal=0,collection=0,challengeDaily=0,challengeWeekly=0}
     local dates,seen,opponents,defeated={},{},{},{}
     local function Advance(key,value,time)
         if value<=metrics[key] then return end
@@ -102,6 +116,11 @@ function A.Evaluate(data,tournamentRows,tournamentScope)
             if metrics[key]<d[6] and value>=d[6] then dates[d[1]]=Date(time) end
         end
         metrics[key]=value
+    end
+    local challengeAvailable=data.scope=="LOCAL" and challenges and challenges.available and not data.storageReason and not data.recordingDisabled
+    if challengeAvailable then
+        Advance("challengeDaily",challenges.dailyTotal)
+        Advance("challengeWeekly",challenges.weeklyTotal)
     end
     local streak=0
     local priorPeer,priorOutcome
@@ -220,6 +239,7 @@ function A.Evaluate(data,tournamentRows,tournamentScope)
     local function Unavailable(d)
         local competitiveOnly=d[5]=="rank" or d[5]=="rated" or d[5]=="giant" or d[5]=="seasons" or d[5]=="ratedRivals"
         if d[2]=="Tournaments" then return not tournamentTest end
+        if d[2]=="Challenges" then return not challengeAvailable end
         return data.storageReason~=nil or (competitiveOnly and not competitive) or (data.scope=="LOCAL" and data.recordingDisabled)
     end
     -- The collection award is derived from other eligible non-test awards,
