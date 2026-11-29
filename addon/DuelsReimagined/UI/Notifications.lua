@@ -82,6 +82,16 @@ local congrats=RankLabel("Congratulations!",15,C.text,169,38,222,24)
 local newRank=RankLabel("",25,C.pale,166,65,228,36)
 local transition=RankLabel("",13,C.pale,155,107,243,24)
 local ratingGain=RankLabel("",16,{.49,.92,.30,1},164,137,232,25)
+-- The record toast uses the exact existing rank frame and live artwork.
+local recordIcon=promotion:CreateTexture(nil,"OVERLAY");SmoothTexture(recordIcon)
+Position(recordIcon,promotion,49,47,101,101);recordIcon:Hide()
+local recordTitle=RankLabel("",21,C.pale,163,40,230,47)
+local recordValue=RankLabel("",21,{1,.79,.38,1},163,88,230,38)
+local recordExtra=RankLabel("",13,C.pale,163,137,230,25)
+for _,label in ipairs({recordTitle,recordValue,recordExtra}) do
+    label:Hide()
+    if S.ConstrainText then S.ConstrainText(label,230,label==recordTitle and 47 or label==recordValue and 38 or 25,9) end
+end
 local rankColors={Aspirant={.76,.53,.32,1},Contender={.77,.81,.86,1},
     Veteran={.97,.77,.36,1},Duelist={.45,.79,1,1},
     Master={.58,.81,1,1},Grandmaster={1,.65,.28,1}}
@@ -181,7 +191,15 @@ local function Play()
     if type(now)~="number" or now-lastSound<4.1 or type(PlaySoundFile)~="function" then return end
     local path=current and (current.kind=="promotion" and PROMOTION_SOUND or current.kind=="achievement" and ACHIEVEMENT_SOUND or current.kind=="warning" and WARNING_SOUND) or SOUND
     local ok,played,id
-    if path==SOUND then ok,played,id=pcall(PlaySoundFile,SOUND,"SFX")
+    if current and current.kind=="record" then
+        local selected=Settings.Get("personalRecordNotificationSound")
+        if selected=="silent" then return end
+        path=selected=="promotion" and PROMOTION_SOUND or selected=="update" and SOUND
+            or selected=="achievement" and ACHIEVEMENT_SOUND
+            or (ns.CountdownAudio and ns.CountdownAudio.ResolveRecordNotificationSound(selected))
+        if not path then return end
+        ok,played,id=pcall(PlaySoundFile,path,"SFX")
+    elseif path==SOUND then ok,played,id=pcall(PlaySoundFile,SOUND,"SFX")
     elseif path==PROMOTION_SOUND then ok,played,id=pcall(PlaySoundFile,PROMOTION_SOUND,"SFX")
     elseif path==ACHIEVEMENT_SOUND then ok,played,id=pcall(PlaySoundFile,ACHIEVEMENT_SOUND,"SFX")
     else ok,played,id=pcall(PlaySoundFile,WARNING_SOUND,"SFX") end
@@ -231,7 +249,7 @@ local function Animate(from,to,duration,done)
     local function Apply(_,v)
         if animationKey~=key then return end
         offset=(1-v)*18;card:SetAlpha(v)
-        if current and current.kind=="promotion" then
+        if current and (current.kind=="promotion" or current.kind=="record") then
             glow:SetAlpha(0);rankHeaderGlow:SetAlpha(v*.82);rankHalo:SetAlpha(v*.68)
         elseif current and current.kind=="achievement" then
             glow:SetAlpha(0);achGlow:SetAlpha(v*.85)
@@ -313,19 +331,32 @@ SmoothTexture(rankClose);rankClose:Hide()
 local warningClose=WarnArt(close,"BACKGROUND",0,0,21,22,744,4,42,44)
 warningClose:Hide()
 local function Paint(m)
+    local record=m.kind=="record"
     local ranked=m.kind=="promotion"
+    local rankFrame=ranked or record
     local achieved=m.kind=="achievement"
     local warned=m.kind=="warning"
     local tournament=m.kind=="tournament"
     for _,region in ipairs({ornamentLeft,ornamentRight,emblem,category,heading,description,updateAction,updateDismiss,closeText}) do
-        Visible(region,not ranked and not achieved and not warned)
+        Visible(region,not rankFrame and not achieved and not warned)
     end
     if tournament then Visible(updateAction,false);Visible(updateDismiss,false) end
     Visible(defaultBackground,not achieved and not warned);Visible(connector,not achieved and not warned)
     Visible(warning,warned);Visible(warningConnector,warned);Visible(warningClose,warned)
     Visible(achievement,achieved);Visible(achConnector,achieved)
-    Visible(promotion,ranked);Visible(rankClose,ranked or achieved)
-    if warned then
+    Visible(promotion,rankFrame);Visible(rankClose,rankFrame or achieved)
+    for _,region in ipairs({rankArt,congrats,newRank,transition,ratingGain}) do Visible(region,ranked) end
+    for _,region in ipairs({recordIcon,recordTitle,recordValue,recordExtra}) do Visible(region,record) end
+    if record then
+        Position(close,panel,WIDTH-29,8,23,23)
+        rankCategory:SetText(m.preview and "PREVIEW: Personal record" or "NEW PERSONAL RECORD")
+        ns.PersonalRecordsUI.PaintIcon(recordIcon,m.record.index)
+        recordTitle:SetText(m.record.label)
+        local R=ns.PersonalRecords
+        recordValue:SetText(R.Format(m.record.key,m.record.old).."  >  "..R.Format(m.record.key,m.record.new))
+        recordExtra:SetText(m.extra>0 and ("+"..m.extra..(m.extra==1 and " more record" or " more records")) or "")
+        rankHalo:SetVertexColor(1,.73,.28,1)
+    elseif warned then
         Position(close,panel,294,9,21,22)
         warningTitle:SetText(m.title);warningDescription:SetText(m.body)
     elseif achieved then
@@ -356,8 +387,8 @@ local function Paint(m)
     end
 end
 local function StartExpiry()
-    if not current or (current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament") or not C_Timer or not C_Timer.NewTimer then return end
-    local seconds=expiryRemaining or (current.kind=="tournament" and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
+    if not current or (current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
+    local seconds=expiryRemaining or ((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
     local now=Plain(GetTime)
     expiryAt=type(now)=="number" and now+seconds or nil
     local m=current
@@ -381,7 +412,7 @@ local function ShowCurrent()
     if not current or card:IsShown() then return end
     Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
     if not current.preview then seen[current.id]=true end
-    local isPromotion=current.kind=="promotion" or current.kind=="achievement"
+    local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record"
     local firstAppearance=not promotionCelebrated
     if isPromotion then promotionCelebrated=true end
     -- The shared entrance owns the glow until complete; celebration owns
@@ -409,13 +440,13 @@ Pump=function()
     end
     while #queue>0 do
         local m=table.remove(queue,1)
-        if (m.preview or not seen[m.id]) and not Snoozed(m) then
+        if (m.preview or not seen[m.id]) and not Snoozed(m) and (m.kind~="record" or Settings.Get("personalRecordNotifications")==true) then
             current=m;shownSound=false;ShowCurrent();return
         end
     end
 end
 local function Enqueue(m)
-    if not Enabled() or not ready or seen[m.id] or Snoozed(m) then return false end
+    if not Enabled() or not ready or seen[m.id] or Snoozed(m) or (m.kind=="record" and Settings.Get("personalRecordNotifications")~=true) then return false end
     if current and current.id==m.id then return false end
     for _,v in ipairs(queue) do if v.id==m.id then return false end end
     if #queue>=8 then return false end
@@ -435,11 +466,61 @@ local function Update()
     end
     Pump()
 end
+function N.RecordSoundChanged()
+    if current and current.kind=="record" then StopAudio() end
+end
 function N.Refresh()
     if not Settings.Get("notificationSounds") then StopAudio() end
+    if Settings.Get("personalRecordNotifications")~=true then
+        for i=#queue,1,-1 do if queue[i].kind=="record" then table.remove(queue,i) end end
+        if current and current.kind=="record" then Clear() end
+    end
     Pump();Update()
 end
 local PREVIEW_ENABLED=true
+function N.PreviewPersonalRecord()
+    if not PREVIEW_ENABLED or not ready or not ns.PersonalRecordsUI then return false,"Preview unavailable" end
+    if Blocked() then return false,"Finish your duel or combat first" end
+    if not Settings.Get("notificationEnabled") or not Settings.Get("personalRecordNotifications") then return false,"Personal record notifications are disabled" end
+    if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
+    if current or #queue>0 then return false,"Dismiss the current notification first" end
+    return Enqueue({id="preview:record",kind="record",preview=true,record={key="fastest",index=1,label="Shortest Victory",old=12.6,new=8.4},extra=2})
+end
+-- Explicit lifecycle boundary only. No polling, login replay, or simulated
+-- records. The record engine owns all calculations.
+function N.CaptureRecordBaseline()
+    if not ready or not Enabled() or Settings.Get("personalRecordNotifications")~=true or
+        not ns.PersonalRecords or not ns.CompetitivePreview or ns.CompetitivePreview.IsActive() or
+        not ns.CompetitiveStorage.LocalRecordingEnabled() then return nil end
+    local d=ns.CompetitivePreview.Local()
+    if d.scope~="LOCAL" or d.recordingDisabled or d.storageReason or not d.me then return nil end
+    local profile=d.current>0 and d.view.Profile(d.me,d.current) or nil
+    local model=ns.PersonalRecords.Evaluate(d,"All Duels",profile)
+    return {me=d.me,client=d.client,values=model.values,count=model.count,row=d.matches[1]}
+end
+function N.PrepareRecordNotice(before,after,outcome)
+    local row=after and after.row
+    if not before or not row or before.me~=after.me or before.client~=after.client or
+        before.row and before.row.id==row.id or after.count~=before.count+1 or
+        row.kind~="standard" or row.outcome~=outcome or (outcome~="won" and outcome~="lost") then return nil end
+    return {id=row.id,me=after.me,client=after.client,before=before.values,after=after.values}
+end
+function N.EmitRecordNotice(notice,settled)
+    if not notice then return end
+    -- Only a directly settled own result can add a rating improvement.
+    -- A later imported peak or unrelated peer sync is never a celebration.
+    if settled then
+        local latest=N.CaptureRecordBaseline()
+        local row=latest and latest.row
+        if row and row.id==notice.id and latest.me==notice.me and latest.client==notice.client and
+            row.confirmed==true and row.after and latest.values.rating==row.after then
+            notice.after.rating=latest.values.rating
+        end
+    end
+    local changes=ns.PersonalRecords.Improvements(notice.before,notice.after)
+    if #changes==0 then return end
+    return Enqueue({id="record:"..notice.id,kind="record",record=changes[1],extra=#changes-1})
+end
 function N.Preview()
     if not PREVIEW_ENABLED or not ready then return false,"Preview unavailable" end
     if Blocked() then return false,"Finish your duel or combat first" end

@@ -47,6 +47,9 @@ local function ValidSharedSound(value)
     return type(value)=="string" and #value>4 and #value<=128 and
         value:sub(1,4)=="lsm:" and not value:find("%c")
 end
+local function ValidRecordSound(value)
+    return value=="achievement" or value=="promotion" or value=="update" or value=="silent" or ValidSharedSound(value)
+end
 local function ValidCountdownPack(value)
     return type(value)=="string" and #value<=128 and
         (value=="builtin:tick" or value:match("^pack:[%w _%-%/]+$")~=nil or ValidSharedSound(value))
@@ -97,6 +100,7 @@ local boolDefaults = {
     patchNotesReminder = true,
     notificationEnabled = true,
     notificationSounds = true,
+    personalRecordNotifications = true,
     showGameMenuButton = true,
     -- This is our membership in Blizzard's addon compartment, NOT the
     -- visibility of Blizzard's own compartment button.
@@ -120,6 +124,7 @@ local function IsMatchPreference(key)
 end
 
 function Settings.GetDefault(key)
+    if key=="personalRecordNotificationSound" then return "achievement" end
     if resultSoundKeys[key] then return resultDefaults[resultSoundKeys[key]] end
     if resultChannelKeys[key] then return "SFX" end
     if key=="duelCountdownStyle" then return "impact" end
@@ -487,6 +492,9 @@ local function ValidCountdownFont(value)
 end
 function Settings.Get(key)
     local db = ReadDB()
+    if key=="personalRecordNotificationSound" then
+        local v=db and db[key];return ValidRecordSound(v) and v or "achievement"
+    end
     local kind=resultSoundKeys[key]
     if kind then
         local value=db and db[key]
@@ -676,6 +684,14 @@ function Settings.ResetAccessPositions()
 end
 
 function Settings.Set(key, value)
+    if key=="personalRecordNotificationSound" then
+        if not ValidRecordSound(value) then return end
+        if ValidSharedSound(value) and (not ns.CountdownAudio or not ns.CountdownAudio.ResolveRecordNotificationSound(value)) then return end
+        local db=WriteDB();if db[key]==value then return end;db[key]=value
+        if ns.Notifications and ns.Notifications.RecordSoundChanged then ns.Notifications.RecordSoundChanged() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        return
+    end
     local kind=resultSoundKeys[key] or resultChannelKeys[key]
     if kind then
         if resultSoundKeys[key] then
@@ -825,7 +841,7 @@ function Settings.Set(key, value)
     elseif key == "duelCountdownVisual" then
         if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "notificationEnabled" or key == "notificationSounds" then
+    elseif key == "notificationEnabled" or key == "notificationSounds" or key=="personalRecordNotifications" then
         if ns.Notifications then ns.Notifications.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "autoPeekMoving" then
@@ -911,6 +927,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.duelCountdownAudioChannel = Settings.Get("duelCountdownAudioChannel")
     db.duelFightSoundPack = Settings.Get("duelFightSoundPack")
     db.duelFightAudioChannel = Settings.Get("duelFightAudioChannel")
+    db.personalRecordNotificationSound=Settings.Get("personalRecordNotificationSound")
     for key in pairs(resultSoundKeys) do db[key]=Settings.Get(key) end
     for key in pairs(resultChannelKeys) do db[key]=Settings.Get(key) end
     for key in pairs(accessDefaults) do db[key] = Settings.Get(key) end

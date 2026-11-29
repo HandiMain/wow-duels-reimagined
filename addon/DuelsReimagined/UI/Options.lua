@@ -527,6 +527,28 @@ warningPreview:SetScript("OnClick",function()
 end)
 RegisterOption("previewWarning","Preview warning notification",
     "Preview the compact warning card without changing duel results.","widget",warningPreview)
+local recordNotify=AddToggle(hudNotificationsCard,"widget","personalRecordNotifications","Personal record notifications",
+    "Celebrate genuine improvements. Multiple records from a duel are grouped.",-436,false)
+local recordSound=Widgets.ChoiceRow(hudNotificationsCard,"Personal record sound",
+    "Choose a celebration sound, SharedMedia sound or no sound.",
+    function(key)Settings.Set("personalRecordNotificationSound",key)end,
+    function()Settings.Reset("personalRecordNotificationSound")end,false,false,true)
+local function RefreshRecordSound()
+    local key=Settings.Get("personalRecordNotificationSound")
+    recordSound:SetChoices(ns.CountdownAudio.GetRecordNotificationChoices(key),key)
+end
+recordSound.BeforeOpen=RefreshRecordSound
+MarkPosition(recordSound,hudNotificationsCard,-492)
+RegisterOption("personalRecordNotificationSound","Personal record sound","Choose the record celebration sound.","widget",recordSound)
+local recordPreview=Style.Action(hudNotificationsCard,"Preview personal record notification","footer")
+recordPreview:SetHeight(30);MarkPosition(recordPreview,hudNotificationsCard,-562)
+recordPreview:SetScript("OnClick",function()
+    if ns.Notifications then
+        local ok,why=ns.Notifications.PreviewPersonalRecord()
+        if not ok and ns.Feedback then ns.Feedback.Toast(why,recordPreview) end
+    end
+end)
+RegisterOption("previewPersonalRecord","Preview personal record notification","Preview without changing records.","widget",recordPreview)
 local gameMenuRow = AddToggle(gameAccessCard, "interface", "showGameMenuButton", "Show Escape menu button",
     "Add Duels Reimagined to Blizzard's Escape menu. Uses Blizzard's normal look unless EllesmereUI skins that menu.",
     -64, false)
@@ -866,6 +888,7 @@ local widgetGroups = {
     { card = hudNotificationsCard, entries = {
         { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
         { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = warningPreview, height=30 },
+        { widget = recordNotify }, { widget = recordSound }, { widget = recordPreview, height=30 },
     }},
 }
 if consentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]={widget=consentRow} end
@@ -925,6 +948,11 @@ function Options.Refresh()
         widget:SetChecked(Settings.Get(entry.key))
         widget:SetModified(Settings.IsModified(entry.key))
     end
+    recordNotify:SetAvailable(Settings.Get("notificationEnabled"),"Enable notifications first.")
+    RefreshRecordSound()
+    recordSound:SetAvailable(Settings.Get("notificationEnabled") and Settings.Get("notificationSounds") and Settings.Get("personalRecordNotifications"),"Enable notifications, sounds and personal records first.")
+    recordSound:SetModified(Settings.IsModified("personalRecordNotificationSound"))
+    recordSound.resetIcon:SetVertexColor(unpack(C.gold))
     countdownChoice:SetChoices(Settings.GetCountdownStyles(),Settings.Get("duelCountdownStyle"))
     countdownChoice:SetAvailable(true)
     countdownChoice:SetModified(Settings.IsModified("duelCountdownStyle"))

@@ -115,7 +115,20 @@ local function CancelSync()
     if responder then responder.Cancel() end
     catchup,responder,replyActive,syncDeadline=nil,nil,nil,nil
 end
+local function RecordCall(method,...)
+    local n=ns.Notifications
+    if not n or type(n[method])~="function" then return nil end
+    local ok,value=pcall(n[method],...)
+    if not ok then Note("Personal record notification unavailable");return nil end
+    return value
+end
+local function FlushRecord(x,settled)
+    if not x or not x.recordNotice then return end
+    local notice=x.recordNotice;x.recordNotice=nil
+    RecordCall("EmitRecordNotice",notice,settled==true)
+end
 local function ResetPeer()
+    FlushRecord(match,false)
     match,known,node=nil,nil,nil
     integrityReview=nil
     CancelSync()
@@ -343,12 +356,23 @@ local function FinalizeObservation(r)
     if candidate and not body then
         r.rankReason=r.endType=="retreat" and "retreat" or r.outcome=="unknown" and "unknown_result" or "confirmation_unavailable"
     end
+    -- If another duel completes before settlement, emit the earlier local
+    -- improvements now; do not attach a late rating popup to the wrong duel.
+    if earlier then FlushRecord(x,false) end
+    local baseline
+    if r.kind=="standard" and (r.outcome=="won" or r.outcome=="lost") then
+        baseline=RecordCall("CaptureRecordBaseline")
+    end
     local id=EnsureRun()
     local ok,why
     if id then ok,why=Store.RecordLocalObservation(id,r,body and candidate or nil) end
     if not ok then
         Note("Local observation refused: "..tostring(why or "run_unavailable"))
         if not earlier then status="local_record_failed";match=nil end;return
+    end
+    local notice
+    if baseline then
+        notice=RecordCall("PrepareRecordNotice",baseline,RecordCall("CaptureRecordBaseline"),r.outcome)
     end
     if body and Available() and x.collector.Receive(body,x.me) then
         local now=Now()
@@ -358,11 +382,13 @@ local function FinalizeObservation(r)
             x.matchID=ns.Client.Kind().."|"..a.."|"..b.."|"..candidate.session
             x.phase="settling";x.deadline=now+12;x.nextResult=now;x.sends=0
             known={guid=x.peer.guid,key=x.peer.key,route=x.peer.route,expires=now+600}
+            x.recordNotice=notice;notice=nil
             status="pending";Arm()
         else match=nil;status="unranked" end
     elseif not earlier then
         match=nil;status=body and "unconfirmed" or r.duelMode=="practice" and "practice_recorded" or "local_recorded"
     end
+    if notice then RecordCall("EmitRecordNotice",notice,false) end
     Refresh()
 end
 local function Settle(x)
@@ -370,16 +396,17 @@ local function Settle(x)
     local evidence=x.collector.Snapshot()
     match=nil
     if not evidence.record or not x.localTime or not x.peerTime
-        or not EnsureNode() then status="unconfirmed";Refresh();return end
+        or not EnsureNode() then status="unconfirmed";FlushRecord(x,false);Refresh();return end
     local t1,t2=x.localTime,x.peerTime
     if evidence.record.player1~=x.me then t1,t2=t2,t1 end
-    if t1<Store.PeerEpoch() or t2<Store.PeerEpoch() then status="unconfirmed";Refresh();return end
+    if t1<Store.PeerEpoch() or t2<Store.PeerEpoch() then status="unconfirmed";FlushRecord(x,false);Refresh();return end
     local ok,why=node.Observe(evidence.record,t1,t2)
-    if not ok then status="unconfirmed";Note("Peer observation refused: "..tostring(why));Refresh();return end
+    if not ok then status="unconfirmed";Note("Peer observation refused: "..tostring(why));FlushRecord(x,false);Refresh();return end
     if CommitNode() then
         status="peer_evidence_saved"
+        FlushRecord(x,true)
         StartSync()
-    else status="unconfirmed";Refresh() end
+    else status="unconfirmed";FlushRecord(x,false);Refresh() end
 end
 Tick=function()
     local now=Now()

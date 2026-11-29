@@ -88,6 +88,33 @@ function R.Format(key,value,filter)
     end
     return tostring(math.floor(value)):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
 end
+-- Pure comparison; no initial records, ties, hidden decimal improvements or test writes.
+local priority={"rating","streak","fastest","longest","dailyWins","dailyDuels","rival","days"}
+function R.Improvements(before,after)
+    local changes={}
+    if type(before)~="table" or type(after)~="table" then return changes end
+    for _,key in ipairs(priority) do
+        local old,new=before[key],after[key]
+        if Num(old) and Num(new) and (key=="fastest" and new<old or key~="fastest" and new>old)
+            and R.Format(key,old)~=R.Format(key,new) then
+            for index,row in ipairs(R.Rows) do
+                if row.key==key then
+                    changes[#changes+1]={key=key,index=index,label=row.label,old=old,new=new};break
+                end
+            end
+        end
+    end
+    return changes
+end
+function R.RunNotificationSelfTest()
+    local a=R.Improvements({fastest=12.6,streak=16,rating=2400,dailyWins=3},
+        {fastest=8.4,streak=17,rating=2450,dailyWins=3,days=1})
+    assert(#a==3 and a[1].key=="rating" and a[2].index==3 and a[3].index==1)
+    assert(#R.Improvements({fastest=8.4,streak=17},{fastest=9,streak=17})==0)
+    assert(#R.Improvements({}, {fastest=8.4,streak=1})==0)
+    assert(#R.Improvements({fastest=8.44},{fastest=8.41})==0)
+    return true
+end
 function R.RunSelfTest()
     local t=172800
     local function row(id,outcome,category,duration,day,peer,kind,confirmed)

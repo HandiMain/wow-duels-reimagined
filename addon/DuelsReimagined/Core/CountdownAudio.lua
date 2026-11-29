@@ -142,6 +142,18 @@ local function AppendShared(out)
         for _,choice in ipairs(choices) do out[#out+1]=choice end
     end
 end
+-- SharedMedia registry is resolved by the existing audio catalogue, while
+-- Notifications retains ownership of its sound handle and queue.
+function A.GetRecordNotificationChoices(selected)
+    local out={{key="achievement",label="Achievement chime (default)"},
+        {key="promotion",label="Rank promotion"},{key="update",label="Update chime"},{key="silent",label="No sound"}}
+    AppendShared(out)
+    if SharedName(selected) and not SharedPath(selected) then
+        out[#out+1]={key=selected,label=SharedName(selected).." (unavailable)"}
+    end
+    return out
+end
+function A.ResolveRecordNotificationSound(key) return SharedPath(key) end
 function A.GetSharedSoundCount() return #SharedChoices() end
 function A.IsAvailable(key)
     RefreshCatalog()

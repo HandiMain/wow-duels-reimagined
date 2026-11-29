@@ -447,6 +447,7 @@ end,true)
 Check("Personal record evidence and filters","deep",function()
     Assert(ns.PersonalRecords and ns.PersonalRecordsUI,"personal record owners missing")
     Assert(ns.PersonalRecords.RunSelfTest(),"personal record fixture failed")
+    Assert(ns.PersonalRecords.RunNotificationSelfTest(),"record notification comparison failed")
     return "PASS","SIMULATED: read-only record projection, duel filters, duplicate evidence, UTC dates and season peaks. Live history and UI unverified."
 end)
 Check("Challenge rotation and reward isolation","deep",function()
