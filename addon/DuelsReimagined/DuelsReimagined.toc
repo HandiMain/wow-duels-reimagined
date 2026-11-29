@@ -28,6 +28,7 @@ Core\MatchLedger.lua
 Core\PersonalHistory.lua
 Core\PersonalRecords.lua
 Core\Rivalries.lua
+Core\ClassMatchups.lua
 Core\Challenges.lua
 Core\CompetitiveStorage.lua
 Core\CompetitiveRules.lua
@@ -72,6 +73,7 @@ UI\AchievementShowcaseUI.lua
 UI\DuelistCollectionsUI.lua
 UI\ChallengesUI.lua
 UI\RivalriesUI.lua
+UI\ClassMatchupsUI.lua
 UI\PersonalRecordsUI.lua
 UI\CompetitiveUI.lua
 UI\AchievementUI.lua

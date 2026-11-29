@@ -137,7 +137,9 @@ GetServerTime=function()return 1764547200 end
 assert(loadfile(base.."UI/ChallengesUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/Rivalries.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."Core/ClassMatchups.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/RivalriesUI.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."UI/ClassMatchupsUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/PersonalRecordsUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
@@ -177,6 +179,7 @@ local function ClickVisible(label)
 end
 assert(ClickVisible("Statistics"))
 assert(HasText("Personal Records") and HasText("Greatest Rival") and HasText("Recent Encounters"))
+assert(HasText("Class Matchups") and HasText("Strongest matchup") and HasText("Weakest matchup") and HasText("Evoker"))
 local statsScroll
 for _,f in ipairs(frames) do if f.scrollChild and f:IsVisible() then statsScroll=f;break end end
 assert(statsScroll and statsScroll.scrollOffset==0)

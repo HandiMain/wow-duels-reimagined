@@ -45,9 +45,10 @@ function U.Create(parent,changed,openProfile)
     local selected="All Duels"
     local rivalryY=0
     local rival=ns.RivalriesUI.Create(f,changed,openProfile,Wheel)
+    local matchups=ns.ClassMatchupsUI.Create(f,changed,Wheel)
     for i,filter in ipairs(filters) do
         local key=filter
-        buttons[i]=Button(f,key,function()selected=key;rival.Reset();changed()end)
+        buttons[i]=Button(f,key,function()selected=key;rival.Reset();matchups.Reset();changed()end)
         buttons[i]:EnableMouseWheel(true);buttons[i]:SetScript("OnMouseWheel",Wheel)
     end
     local toggle=Button(f,"Rivalries",function()Offset(rivalryY)end)
@@ -60,7 +61,7 @@ function U.Create(parent,changed,openProfile)
         row.desc=Text(row,11,C.text);row.desc:SetWordWrap(true);row.desc:SetText(def.description)
         row.value=Text(row,22,C.pale,"RIGHT");rows[i]=row
     end
-    function viewport.Reset()selected="All Duels";rival.Reset();Offset(0) end
+    function viewport.Reset()selected="All Duels";rival.Reset();matchups.Reset();Offset(0) end
     function viewport.Paint(data,player,info,spec,profile)
         local w=viewport.ContentWidth(viewport:GetWidth())
         f:SetWidth(w)
@@ -110,7 +111,10 @@ function U.Create(parent,changed,openProfile)
         rivalryY=hintY+26
         local height=rival.Paint(data,selected,w)
         Place(rival,f,0,rivalryY,w,height)
-        contentHeight=rivalryY+height+6
+        local matchupY=rivalryY+height+12
+        local matchupHeight=matchups.Paint(data,selected,w)
+        Place(matchups,f,0,matchupY,w,matchupHeight)
+        contentHeight=matchupY+matchupHeight+6
         f:SetHeight(contentHeight)
         if viewport.UpdateScrollChildRect then viewport:UpdateScrollChildRect() end
         Offset(offset)

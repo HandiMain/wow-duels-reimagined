@@ -1,0 +1,106 @@
+local _,ns=...
+local U={};ns.ClassMatchupsUI=U
+local S,C=ns.Style,ns.Style.color
+local GREEN,RED={.49,.92,.30,1},{1,.28,.20,1}
+local function Place(f,p,x,y,w,h)
+    f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
+end
+local function Panel(p)
+    local f=CreateFrame("Frame",nil,p)
+    S.Skin(f,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=.65});return f
+end
+local function Text(p,size,color,align)
+    local t=S.Text(p,"",size,color or C.text);t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(false);return t
+end
+local function Fit(t,w,h) if S.ConstrainText then S.ConstrainText(t,w,h,9) end end
+local function ClassName(row)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[row.class]) or row.name
+end
+local function ClassColor(row)
+    local c=RAID_CLASS_COLORS and RAID_CLASS_COLORS[row.class]
+    return c and {c.r,c.g,c.b,1} or C.text
+end
+function U.PaintClassIcon(t,class)
+    if not class then t:SetTexture(nil);t:Hide();return false end
+    -- Official game class textures; same client path used by PlayerShowcase.
+    t:SetTexture("Interface\\Icons\\ClassIcon_"..class)
+    t:SetTexCoord(.07,.93,.07,.93);ns.Chrome.Sharp(t);t:Show();return true
+end
+local function Rate(r) return r.rate and string.format("%.1f%%",r.rate*100) or "—" end
+local function WL(r) return r.total>0 and ("|cff7deb4d"..r.wins.."|r / |cffff4733"..r.losses.."|r") or "— / —" end
+local function Button(p,label,fn,wheel)
+    local b=S.Action(p,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false,fontSize=12})
+    b:SetScript("OnClick",fn);b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel);return b
+end
+function U.Create(parent,changed,wheel)
+    local f=CreateFrame("Frame",nil,parent)
+    local title=Text(f,20,C.pale);title:SetText("Class Matchups")
+    local mark=f:CreateTexture(nil,"ARTWORK");ns.PersonalRecordsUI.PaintIcon(mark,1)
+    local filterLabel=Text(f,12,C.muted,"RIGHT")
+    local hint=Text(f,12,C.muted)
+    local cards={}
+    for i,label in ipairs({"Strongest matchup","Weakest matchup"}) do
+        local p=Panel(f);p.icon=p:CreateTexture(nil,"ARTWORK");p.title=Text(p,13,C.pale);p.title:SetText(label)
+        p.name=Text(p,19,C.text);p.detail=Text(p,12,C.muted);cards[i]=p
+    end
+    local sort="Duels"
+    local sortButton=Button(f,"Sort: Duels",function()
+        sort=sort=="Duels" and "Win rate" or sort=="Win rate" and "Class" or "Duels";changed()
+    end,wheel)
+    local heads={}
+    for i,label in ipairs({"Class","Duels","W / L","Win rate"}) do heads[i]=Text(f,12,C.pale,i==1 and "LEFT" or "CENTER");heads[i]:SetText(label) end
+    local rows={}
+    for i=1,13 do
+        local r=Panel(f);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,14,C.text)
+        r.total=Text(r,13,C.text,"CENTER");r.wl=Text(r,13,C.text,"CENTER");r.rate=Text(r,13,C.text,"CENTER")
+        r.track=r:CreateTexture(nil,"ARTWORK");r.track:SetColorTexture(.13,.12,.10,1)
+        r.loss=r:CreateTexture(nil,"ARTWORK",nil,1);r.loss:SetColorTexture(.73,.18,.12,1)
+        r.win=r:CreateTexture(nil,"ARTWORK",nil,2);r.win:SetColorTexture(.33,.73,.16,1)
+        rows[i]=r
+    end
+    local footer=Text(f,11,C.muted)
+    function f.Reset()sort="Duels" end
+    function f.Paint(data,filter,w)
+        local m=ns.ClassMatchups.Evaluate(data,filter)
+        Place(mark,f,0,1,29,29);Place(title,f,36,0,w*.58-36,32)
+        Place(filterLabel,f,w*.58,0,w*.42,32);Fit(filterLabel,w*.42,32)
+        filterLabel:SetText((data.scope=="SIMULATED" and "LOCAL TEST  •  " or "")..m.filter)
+        local cw=math.floor((w-10)/2)
+        for i,p in ipairs(cards) do
+            local r=i==1 and m.strongest or (i==2 and m.weakest or nil)
+            local x=(i-1)*(cw+10);local width=i==2 and w-x or cw
+            Place(p,f,x,38,width,84);Place(p.icon,p,10,13,56,56)
+            Place(p.title,p,76,5,width-84,22);Fit(p.title,width-84,22)
+            Place(p.name,p,76,27,width-84,29);Fit(p.name,width-84,29)
+            Place(p.detail,p,76,56,width-84,22);Fit(p.detail,width-84,22)
+            U.PaintClassIcon(p.icon,r and r.class)
+            if not r then ns.PersonalRecordsUI.PaintIcon(p.icon,i==1 and 6 or 7);p.icon:Show();p.icon:SetAlpha(.45) else p.icon:SetAlpha(1) end
+            p.name:SetText(r and ClassName(r) or "Not established");p.name:SetTextColor(unpack(r and ClassColor(r) or C.text))
+            p.detail:SetText(r and (r.wins.." / "..r.total.." wins ("..Rate(r)..")") or "5 duels required; above/below 50%")
+        end
+        Place(hint,f,0,128,w-140,26);Fit(hint,w-140,26);hint:SetText(m.reason or "Highlights require 5 recorded encounters")
+        Place(sortButton,f,w-132,128,132,26);sortButton.label:SetText("Sort: "..sort)
+        local xs={0,.36,.48,.62};local ws={.36,.12,.14,.12}
+        for i,h in ipairs(heads) do Place(h,f,w*xs[i]+(i==1 and 8 or 0),159,w*ws[i]-(i==1 and 8 or 0),20) end
+        local sorted=ns.ClassMatchups.Sorted(m,sort);local y=182
+        for i,r in ipairs(rows) do
+            local item=sorted[i];r:SetShown(item~=nil)
+            if item then
+                Place(r,f,0,y,w,36);y=y+40
+                Place(r.icon,r,6,5,26,26);U.PaintClassIcon(r.icon,item.class)
+                Place(r.name,r,40,0,w*.36-44,36);Fit(r.name,w*.36-44,36);r.name:SetText(ClassName(item));r.name:SetTextColor(unpack(ClassColor(item)))
+                Place(r.total,r,w*.36,0,w*.12,36);r.total:SetText(item.total>0 and item.total or "—")
+                Place(r.wl,r,w*.48,0,w*.14,36);r.wl:SetText(WL(item))
+                Place(r.rate,r,w*.62,0,w*.12,36);r.rate:SetText(Rate(item))
+                local bx,bw=w*.75,w*.25-10
+                Place(r.track,r,bx,14,bw,8);Place(r.loss,r,bx,14,bw,8)
+                Place(r.win,r,bx,14,bw*(item.rate or 0),8)
+                r.loss:SetShown(item.rate~=nil and item.rate<1);r.win:SetShown(item.rate~=nil and item.rate>0)
+            end
+        end
+        Place(footer,f,0,y,w,24);Fit(footer,w,24)
+        footer:SetText((m.unknown>0 and (m.unknown.." encounter(s) with unknown or unsupported class excluded. ") or "").."Class only; opponent specializations not recorded.")
+        return y+28
+    end
+    return f
+end
