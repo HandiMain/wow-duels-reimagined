@@ -17,6 +17,7 @@ local catalog={
     {"tourfinal","The Finalist"},{"tourwin","The Champion"},{"tourreign","The Crowned"},
     {"toursweep","The Flawless"},{"tourarena","King of the Arena"},{"tourhost","The Organizer"},
     {"tourlegend","The Immortal"},
+    {"challenge-d21","The Challengebound"},{"challenge-w36","The Resolute Challenger"},
 }
 local names={}
 for _,v in ipairs(catalog) do
