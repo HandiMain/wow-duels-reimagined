@@ -47,23 +47,22 @@ for _,row in ipairs(model.rows) do
     end
 end
 assert(count==19)
-local portraitCount=0
+local portraitCount,portraitPaths=0,{}
 for _,row in ipairs(model.rows) do
     if row.kind=="background" and row.id~="faction" then
         local path,aspect=K.ShowcaseTextureFor(row,"Alliance")
-        if aspect==.5 then
-            assert(path~=row.texture and path:match("%-showcase%.blp$"))
+        do
+            assert(aspect==.5 and path~=row.texture and path:match("%-showcase%.blp$"))
+            assert(not portraitPaths[path]);portraitPaths[path]=true
             local file=path:gsub("^Interface\\AddOns\\DuelsReimagined\\",root):gsub("\\","/")
             local handle=assert(io.open(file,"rb"));local header=handle:read(20);handle:close()
             assert(#header==20 and header:sub(1,4)=="BLP2" and header:byte(9)==2)
             assert(header:byte(13)==0 and header:byte(14)==2 and header:byte(17)==0 and header:byte(18)==4)
             portraitCount=portraitCount+1
-        else
-            assert(aspect==2 and path==row.texture)
         end
     end
 end
-assert(portraitCount==7)
+assert(portraitCount==19)
 local auto=model.byKind.background.faction
 assert(K.TextureFor(auto,"Alliance")==model.byKind.background.alliance.texture)
 assert(K.TextureFor(auto,"Horde")==model.byKind.background.horde.texture)
@@ -72,11 +71,18 @@ for faction,id in pairs({Alliance="alliance",Horde="horde",Neutral="bronze"}) do
     local path,aspect=K.ShowcaseTextureFor(auto,faction)
     assert(aspect==.5 and path==K.ShowcaseTextureFor(model.byKind.background[id],faction))
 end
-assert(K.ShowcaseTextureFor({id="blood",texture="scene.png"})=="scene.png")
+local override,overrideAspect=K.ShowcaseTextureFor({id="blood",texture="scene.png"})
+assert(override=="scene.png" and overrideAspect==2)
 client="forever"
 local classic=Read()
 assert(classic.total==66 and classic.earned==5 and classic.counts.background.total==20)
 assert(#classic.rows==26)
+for _,row in ipairs(classic.rows) do
+    if row.kind=="background" then
+        local path,aspect=K.ShowcaseTextureFor(row,"Horde")
+        assert(aspect==.5 and portraitPaths[path])
+    end
+end
 for _,row in ipairs(classic.rows) do assert(not row.spec and not row.id:match("^spec%-")) end
 for _,group in ipairs(K.Groups(classic)) do
     assert(group.key=="All" or group.key=="Default" or group.key=="Faction" or group.key=="Lore" or group.key=="Zones" or group.key=="Competitive" or group.key=="Tournament" or group.key=="Legacy")

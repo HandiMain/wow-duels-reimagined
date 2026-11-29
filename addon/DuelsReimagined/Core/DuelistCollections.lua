@@ -25,8 +25,28 @@ local customFiles={
     ["sunwell"]="sunwell.tga",
     ["ulduar"]="ulduar.tga",
 }
--- Dedicated portrait art is opt-in per existing background ID; no new collectible.
-local portraits={["bronze"]=true,["alliance"]=true,["horde"]=true,["blood"]=true,["inferno"]=true,["frost"]=true,["shadow"]=true}
+-- Each existing custom scene has its own landscape tile and portrait artwork.
+local portraits={
+    ["alliance"]="alliance-showcase.blp",
+    ["black-temple"]="black-temple-showcase.blp",
+    ["blood"]="blood-showcase.blp",
+    ["bronze"]="bronze-showcase.blp",
+    ["celestial"]="celestial-showcase.blp",
+    ["coliseum"]="coliseum-showcase.blp",
+    ["dalaran"]="dalaran-showcase.blp",
+    ["frost"]="frost-showcase.blp",
+    ["gladiator"]="gladiator-showcase.blp",
+    ["glory"]="glory-showcase.blp",
+    ["grandmaster"]="grandmaster-showcase.blp",
+    ["horde"]="horde-showcase.blp",
+    ["inferno"]="inferno-showcase.blp",
+    ["molten-core"]="molten-core-showcase.blp",
+    ["naxxramas"]="naxxramas-showcase.blp",
+    ["nether"]="nether-showcase.blp",
+    ["shadow"]="shadow-showcase.blp",
+    ["sunwell"]="sunwell-showcase.blp",
+    ["ulduar"]="ulduar-showcase.blp",
+}
 local function TexturePath(id)
     local file=customFiles[id]
     return file and "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\"..file or nil
@@ -134,7 +154,7 @@ function K.ShowcaseTextureFor(art,faction)
     local id=SceneId(art,faction)
     local tile=K.TextureFor(art,faction)
     if portraits[id] and tile==TexturePath(id) then
-        return "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\"..id.."-showcase.blp",.5
+        return "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\"..portraits[id],.5
     end
     return tile,2
 end

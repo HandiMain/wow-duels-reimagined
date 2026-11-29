@@ -135,7 +135,12 @@ assert(P.PaintBackdrop(image,{id="faction"},"Neutral",200,300)=="custom" and ima
 assert(P.PaintBackdrop(image,{id="bronze"},"Alliance",200,400,true)=="custom")
 assert(image.texture==K.ShowcaseTextureFor({id="bronze"}) and image.uv[1]==0 and image.uv[2]==1 and image.uv[3]==0 and image.uv[4]==1)
 assert(P.PaintBackdrop(image,{id="faction"},"Horde",200,400,true)=="custom" and image.texture==K.ShowcaseTextureFor({id="horde"}))
-assert(P.PaintBackdrop(image,{id="celestial"},"Alliance",200,400,true)=="custom" and image.texture==K.TextureFor({id="celestial"}))
+for _,id in ipairs({"alliance","black-temple","blood","bronze","celestial","coliseum","dalaran","frost","gladiator","glory","grandmaster","horde","inferno","molten-core","naxxramas","nether","shadow","sunwell","ulduar"}) do
+    assert(P.PaintBackdrop(image,{id=id},"Alliance",200,400,true)=="custom")
+    assert(image.texture==K.ShowcaseTextureFor({id=id}) and image.uv[1]==0 and image.uv[2]==1 and image.uv[3]==0 and image.uv[4]==1)
+    assert(P.PaintBackdrop(image,{id=id},"Alliance",400,200)=="custom" and image.texture==K.TextureFor({id=id}))
+end
+assert(P.PaintBackdrop(image,{id="celestial",texture="custom.png"},"Alliance",200,400,true)=="custom" and image.texture=="custom.png")
 assert(not P.PaintBackdropMark(image,{id="alliance"},"Horde",true) and not image:IsVisible())
 local oldAtlas=C_Texture
 C_Texture={GetAtlasInfo=function(name)

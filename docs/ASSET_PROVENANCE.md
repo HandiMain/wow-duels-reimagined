@@ -118,3 +118,20 @@ Seven original generated portrait scenes (Classic Bronze, Alliance, Horde, Black
 - `inferno-showcase.blp` — `046433540576483cfd4868585b12e7593b431945`
 - `frost-showcase.blp` — `35f5c8b430cdfb35f030c50b893121666002741f`
 - `shadow-showcase.blp` — `f8748384c5b03fadf134c9898658b1dacac2eb0d`
+
+### Portrait showcase artwork — full collection (2026-11-29)
+
+Twelve additional original generated, opaque 512x1024 BLP2/DXT1 portrait scenes complete the 19 unique backgrounds (20 collectible choices including automatic faction). No pre-rendered player, UI, text or native extracted game artwork; previous 19 landscape thumbnails unchanged. Source art is interpretive, not exact in-game captures: Eternal Glory uses a luminous Bastion-like ceremonial court, Champion's Coliseum a snowy Argent-style tournament ground, Grandmaster's Legacy a Tol'vir-inspired courtyard, Gladiator's Arena a battle-worn ruin, and Dalaran Arena an arcane city plaza rather than the sewer map. Four scenes are isolated from the generated four-panel sheet `b3db5610-2920-4b01-8ab9-a0df4324ae27` (coliseum, molten-core, naxxramas, ulduar); other source generation IDs: celestial `3cf6aafb-2d73-44b2-889c-5c19b27ccf32`, glory `65d5a54f-e634-42d2-b3a9-d760a6157fb7`, black-temple `179d98cc-dff4-48c9-93e9-fb1fe002e955`, sunwell `0c1bbef7-a0ef-4383-b3eb-e39ed9e6e401`, nether `d060b231-2d5b-444f-b875-519923cbd804`, dalaran `345c7e11-80d7-48e7-9505-a8cc21da11ea`, grandmaster `aae97906-8112-41cb-b890-d7c5af2cbe58`, gladiator `61ca643f-15e9-4534-903a-8076bc775fa3`. All 12 decoded locally and blob hashes matched. Existing portrait renderer and selection IDs unchanged; explicit filenames ensure asset-reference checks can recognize all portraits. In-game verification pending.
+
+- `celestial-showcase.blp` — `8be80a02d2896a8d28c5ec087edc9ebb428af523`
+- `glory-showcase.blp` — `d5963528726f57a08ab94ab0f0bbf3309f907341`
+- `black-temple-showcase.blp` — `f27ca9283d676fe17dd671edc2eb775a19be3d47`
+- `sunwell-showcase.blp` — `59634a891105dcb760f9f86f9ff379d190e1f5a7`
+- `nether-showcase.blp` — `9af29be1eae6d8b48f84435cb34915ee3d5e76df`
+- `dalaran-showcase.blp` — `f329934afd1c191169a469482234a33d674697e8`
+- `grandmaster-showcase.blp` — `195c956b478301fff9c09f743d0e1e6f75983ed0`
+- `gladiator-showcase.blp` — `dd301da983e034cee2e4b7676b8121e57f5f0397`
+- `coliseum-showcase.blp` — `858fdad1b64d97a760336e475271ce28b191bec6`
+- `molten-core-showcase.blp` — `d47579515b4eb4f598ab4dd053cd98cb560518fc`
+- `naxxramas-showcase.blp` — `88156edd2760251d796091c8c5e8c78a4a429cbe`
+- `ulduar-showcase.blp` — `3716968bb05b6e0661392ff9db74a50b0e0254b0`
