@@ -265,6 +265,10 @@ local old={me="Player-1-A",client="retail",count=4,values={streak=3,fastest=12.6
 local new={me=old.me,client=old.client,count=5,values={streak=4,fastest=8.4},row={id="new-record",kind="standard",outcome="won"}}
 assert(not N.PrepareRecordNotice(old,new,"lost"))
 local notice=assert(N.PrepareRecordNotice(old,new,"won"))
+assert(not N.EmitRecordNotice(notice,false),"live recording is locked")
+localEnabled=true;simulation=true
+assert(not N.EmitRecordNotice(notice,false),"simulation never emits live records")
+simulation=false
 assert(N.EmitRecordNotice(notice,false) and card:IsShown())
 assert(not N.EmitRecordNotice(notice,false))
 local grouped=false

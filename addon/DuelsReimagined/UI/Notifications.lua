@@ -506,7 +506,7 @@ function N.PrepareRecordNotice(before,after,outcome)
     return {id=row.id,me=after.me,client=after.client,before=before.values,after=after.values}
 end
 function N.EmitRecordNotice(notice,settled)
-    if not notice then return end
+    if not notice or not ns.CompetitiveStorage.LocalRecordingEnabled() or ns.CompetitivePreview.IsActive() then return end
     -- Only a directly settled own result can add a rating improvement.
     -- A later imported peak or unrelated peer sync is never a celebration.
     if settled then
