@@ -444,6 +444,11 @@ Check("Competitive storage / isolated final data foundation QA","deep",function(
     return f==0 and p==13 and "PASS" or "FAIL",
         string.format("%d passed / %d failed (SIMULATED)\n",p,f)..table.concat(log,"\n")
 end,true)
+Check("Challenge rotation and reward isolation","deep",function()
+    Assert(ns.Challenges and ns.Challenges.RunSelfTest and ns.ChallengesUI,"challenge owners missing")
+    Assert(ns.Challenges.RunSelfTest(),"challenge fixture failed")
+    return "PASS","SIMULATED: rotation variety, account opponent cap, daily and weekly resets, stale clock rejection. Live tracking and rewards not verified."
+end)
 Check("Search registry","deep",function()
     local S=ns.Search
     local seen={}
