@@ -38,7 +38,7 @@ function P.Race(id,scope)
     return type(race)=="string" and race or nil
 end
 function P.Specialization(id,scope)
-    if not ns.Client or not ns.Client.IsRetail() or scope~="LOCAL" or not Safe() then return nil end
+    if not ns.Client or type(ns.Client.IsRetail)~="function" or not ns.Client.IsRetail() or scope~="LOCAL" or not Safe() then return nil end
     if Call(UnitGUID,"player")~=id then return nil end
     local getSpec=C_SpecializationInfo and C_SpecializationInfo.GetSpecialization or GetSpecialization
     local getInfo=C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo or GetSpecializationInfo
