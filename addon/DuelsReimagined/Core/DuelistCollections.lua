@@ -91,6 +91,7 @@ local borders={
     {"border","frost","Frostbound","untouchable",nil,{.37,.78,1},{.12,.31,.52}},
     {"border","champion","Golden Champion","tourwin",nil,{1,.76,.27},{.47,.31,.09}},
     {"border","grandmaster","Grandmaster's Legacy","grandmaster",nil,{.82,.48,1},{.34,.15,.55}},
+    {"border","challenger-crest","Challenger's Crest","challenge-w9",nil,{.92,.68,.30},{.49,.22,.52}},
 }
 for _,d in ipairs(borders) do catalog[#catalog+1]=d end
 -- Effects use the existing achievement and cosmetic selection owner.
