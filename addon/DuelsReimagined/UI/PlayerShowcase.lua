@@ -40,9 +40,11 @@ end
 function P.Specialization(id,scope)
     if not ns.Client or not ns.Client.IsRetail() or scope~="LOCAL" or not Safe() then return nil end
     if Call(UnitGUID,"player")~=id then return nil end
-    local index=Call(GetSpecialization)
-    if type(index)~="number" or index<1 or type(GetSpecializationInfo)~="function" then return nil end
-    local ok,_,name=pcall(GetSpecializationInfo,index)
+    local getSpec=C_SpecializationInfo and C_SpecializationInfo.GetSpecialization or GetSpecialization
+    local getInfo=C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo or GetSpecializationInfo
+    local index=Call(getSpec)
+    if type(index)~="number" or index<1 or type(getInfo)~="function" then return nil end
+    local ok,_,name=pcall(getInfo,index)
     return ok and Read(name) and type(name)=="string" and name~="" and name or nil
 end
 -- One painter for landscape tiles and dedicated character showcase scenes.
