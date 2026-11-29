@@ -27,7 +27,7 @@ local live={scope="LOCAL",matches={},recordingDisabled=false}
 ns.CompetitivePreview={IsActive=function()return sim end,Local=function()return live end,
     Get=function()return live end}
 local function Read()return T.Read(live)end
-local blank=Read();assert(blank.total==40 and blank.earned==0 and #blank.rows==40)
+local blank=Read();assert(blank.total==42 and blank.earned==0 and #blank.rows==42)
 local unique={}
 for _,r in ipairs(blank.rows) do
     assert(not unique[r.id] and r.name==T.Reward(r.id) and r.description and r.target>0)
@@ -62,4 +62,4 @@ local fakeTournament={scope="LOCAL",rows={{id="tourwin",earned=true,testOnly=tru
 assert(not T.Model(fakeTournament).byId.tourwin.earned)
 assert(_G.DuelsReimaginedCharacterDB==originalCharacter and _G.DuelsReimaginedCompetitiveDB==originalCompetitive)
 _G.DuelsReimaginedCharacterPreferences=original;_G.DuelsReimaginedDB=originalAccount
-print("Duelist Titles: PASS (40 reward mappings, real eligibility, character choice, correction, simulation and test isolation)")
+print("Duelist Titles: PASS (42 reward mappings, real eligibility, character choice, correction, simulation and test isolation)")
