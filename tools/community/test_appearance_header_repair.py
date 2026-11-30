@@ -51,7 +51,8 @@ class AppearanceHeaderRepairTests(unittest.TestCase):
         self.assertIn(
             "local right = Slice(BANNER_CELL_W - BANNER_RIGHT, BANNER_CELL_W)",
             SOURCE)
-        self.assertEqual(SOURCE.count("Section("), 11)  # helper plus ten cards
+        self.assertEqual(SOURCE.count("Section("), 12)  # helper plus eleven approved cards
+        self.assertIn('Section(boundaryCard,"widget","Boundary Assistant",', SOURCE)
         self.assertIn('Section(resultCard,"result","Duel Result",', SOURCE)
         self.assertIn("function appearance:Relayout(width)", SOURCE)
         self.assertIn("function interface:Relayout(width)", SOURCE)

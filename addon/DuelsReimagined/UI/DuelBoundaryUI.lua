@@ -3,7 +3,7 @@ local _,ns=...
 local U={};ns.DuelBoundaryUI=U
 local B,M,S=ns.DuelBoundary,ns.Motion,ns.Settings
 local art="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
-local compass,needle,dial,halo,label,status,marker,overlay,glow
+local compass,needle,specular,dial,halo,label,status,marker,overlay,glow
 local dots,cosines,sines={},{},{}
 local phaseKey,turnKey={},{}
 local turn,stage,lastText,lastStatus,side=0,nil,nil,nil,nil
@@ -33,7 +33,11 @@ local function BuildCompass()
     compass:SetSize(124,124);compass:EnableMouse(false);compass:SetFrameLevel(root:GetFrameLevel()+5)
     dial=Tex(compass,"BoundaryDial.tga");dial:SetAllPoints(compass)
     halo=Tex(compass,"BoundaryHalo.tga","OVERLAY");halo:SetAllPoints(compass)
-    needle=Tex(compass,"BoundaryNeedle.tga","OVERLAY");needle:SetSize(72,72);needle:SetPoint("CENTER",compass,"CENTER",0,6)
+    -- Original beveled body and independently lit metal ridges. Both
+    -- rotate together; the highlights retain their warm metallic colour.
+    needle=Tex(compass,"BoundaryCompassNeedle.tga","OVERLAY");needle:SetSize(72,72);needle:SetPoint("CENTER",compass,"CENTER",0,6)
+    specular=Tex(compass,"BoundaryCompassSpec.tga","OVERLAY");specular:SetAllPoints(needle)
+    specular:SetDrawLayer("OVERLAY",2)
     label=ns.Style.Text(compass,"",13,{1,.82,.39});label:SetPoint("CENTER",compass,"CENTER",0,-33)
     status=ns.Style.Text(compass,"",9,{1,.82,.39});status:SetPoint("TOP",compass,"BOTTOM",0,7)
     compass:Hide()
@@ -66,7 +70,9 @@ local function Hide()
 end
 local function ApplyTurn(_,a)
     turn=a
-    if needle then needle:SetRotation(B.Wrap(a)) end
+    if needle then
+        local angle=B.Wrap(a);needle:SetRotation(angle);specular:SetRotation(angle)
+    end
 end
 local function Pulse(_,p)
     local v=.5+.5*math.sin(p*math.pi*2)
@@ -102,7 +108,7 @@ local function PaintCompass(s)
     local fresh=not compass:IsShown()
     if fresh then compass:SetAlpha(0);compass:Show();M.Fade(compass,1,.18) end
     halo:SetVertexColor(unpack(c));needle:SetVertexColor(unpack(c))
-    needle:SetShown(s.angle~=nil)
+    needle:SetShown(s.angle~=nil);specular:SetShown(s.angle~=nil)
     if s.angle then
         local delta=B.Wrap(s.angle-turn)
         if fresh or S.Get("reduceMotion") then M.Stop(turnKey);ApplyTurn(nil,s.angle)
