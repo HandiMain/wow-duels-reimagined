@@ -57,7 +57,8 @@ class DuelHUDTests(unittest.TestCase):
     def test_read_only_lifecycle_and_damage(self):
         h=read("UI/DuelHUD.lua")
         for token in ('ns.DuelDetection.Subscribe(Receive)','root:UnregisterAllEvents()',
-                      'root:SetScript("OnUpdate",nil)','Layout(kind,actions)',
+                      'SetProfiledUpdate(nil)','ns.PerformanceInspector.Bind(root,"OnUpdate","Duel Widget",fn)',
+                      'return root:SetScript("OnUpdate",fn)','Layout(kind,actions)',
                       'ns.DuelDetection.LaunchWidgetChallenge(ranked,id.guid)','Native(ForfeitDuel)',
                       'Plain(UnitGUID,unit)==id.guid','side.hp:SetMinMaxValues(0,max)',
                       'side.hp:SetValue(value)','SOLO PREVIEW - SIMULATED'):

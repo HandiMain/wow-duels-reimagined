@@ -53,7 +53,9 @@ class CopperChromeTests(unittest.TestCase):
                       'Motion.Fade(flash, 0, Motion.Duration("gentle"))',
                       'self.available ~= false'):
             self.assertIn(token,w)
-        self.assertIn('if not next(active) then driver:SetScript("OnUpdate", nil)',motion)
+        self.assertIn('if not next(active) then SetProfiledUpdate( nil)',motion)
+        self.assertIn('ns.PerformanceInspector.Bind(driver,"OnUpdate","Animations",fn)',motion)
+        self.assertIn('return driver:SetScript("OnUpdate",fn)',motion)
         self.assertNotIn('CreateFrame("Frame")\nlocal active',w)
 
     def test_hover_selected_pressed_are_independent(self):
