@@ -1,10 +1,15 @@
 local _,ns=...
--- One reusable, bounded handbook surface. Existing Academy owns outer scroll.
+-- One handbook renderer; Academy still owns scrolling, navigation and lifecycle.
 local S,W,C,K=ns.Style,ns.Widgets,ns.Style.color,ns.AbilityKnowledge
 local M={};ns.ClassMasteryUI=M
 local tabs={"Overview","Abilities","Talents","Rotation","Matchups","Tips"}
-local question="Interface\\Icons\\INV_Misc_QuestionMark"
-local shadowArt="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\shadow.tga"
+local iconRoot="Interface\\Icons\\"
+local question=iconRoot.."INV_Misc_QuestionMark"
+local artRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Academy\\"
+local tabArt={"INV_Misc_Book_09","INV_Sword_04","Ability_Marksmanship","Ability_Warrior_Whirlwind","Ability_DualWield","INV_Misc_Note_01"}
+local headingArt={overview="Spell_Shadow_Shadowform",featured="INV_Misc_Book_09",steps="Ability_DualWield",mistakes="Spell_Holy_Excorcism",reminders="INV_Misc_Note_01",Offensive="INV_Sword_04",Defensive="Spell_Holy_PowerWordShield",["Crowd Control"]="Spell_Shadow_PsychicScream",Utility="Spell_Arcane_Blink",talents="INV_Misc_Book_09",stats="INV_Misc_Gem_Amethyst_02",rotation="Ability_Warrior_Whirlwind",opponent="Ability_DualWield",tips="INV_Misc_Note_01",sources="INV_Misc_Book_09"}
+local priestSpecIcons={[256]=17,[257]=2050,[258]=15407}
+local purple={.72,.45,1};local green={.65,.88,.40};local red={1,.52,.45}
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -14,11 +19,9 @@ local function Readable(v)
 end
 local function Call(fn,...)
     if type(fn)~="function" then return nil end
-    local ok,a,b=pcall(fn,...);if ok then return Readable(a),Readable(b) end
+    local ok,a,b,c,d,e=pcall(fn,...);if ok then return Readable(a),Readable(b),Readable(c),Readable(d),Readable(e) end
 end
-local function PlayerClass()
-    local _,token=Call(UnitClass,"player");if type(token)=="string" then return token end
-end
+local function PlayerClass()local _,token=Call(UnitClass,"player");if type(token)=="string" then return token end end
 local function ActiveSpec(client)
     if client~="retail" then return nil end
     local api=C_SpecializationInfo
@@ -28,21 +31,46 @@ local function ActiveSpec(client)
     if type(id)=="number" then return id end
 end
 local function Icon(id)
+    if not id then return question end
     local v=Call(C_Spell and C_Spell.GetSpellTexture or GetSpellTexture,id)
     if type(v)=="number" or type(v)=="string" then return v end
     return question
 end
+local function SpecIcon(id)
+    if priestSpecIcons[id] then return Icon(priestSpecIcons[id]) end
+    local _,_,_,v,e=Call(GetSpecializationInfoByID,id)
+    if type(v)=="number" or type(v)=="string" then return v end
+    if type(e)=="number" or type(e)=="string" then return e end
+    return question
+end
+local function Sharp(t)if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t) end end
+local function Texture(p,layer,sub)
+    local t=p:CreateTexture(nil,layer or "ARTWORK",nil,sub or 0);Sharp(t);return t
+end
 local function Panel(p)
     local f=CreateFrame("Frame",nil,p)
-    S.Skin(f,C.body,{corner=10,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.12,shade=.16,rim=.9})
+    S.Skin(f,{.055,.046,.071,1},{corner=10,edge=C.goldDim,light={.22,.13,.31,1},dark=C.window,shine=.17,shade=.18,rim=.9})
     return f
 end
-local function Label(p,t,size,color,role)
-    local f=S.Text(p,t or "",size,color,nil,role);f:SetWordWrap(true);f:SetJustifyV("TOP");return f
+local function Label(p,t,size,color)
+    local f=S.Text(p,t or "",size,color);f:SetWordWrap(true);f:SetJustifyV("TOP");return f
 end
 local function Button(p,label,callback)
-    local b=S.Action(p,label,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=9,shine=.28,shade=.2,hover=C.gold,text=C.text,fontSize=13,minimumFont=9,tooltip=false,refitOnText=true})
-    b:SetScript("OnClick",callback);return b
+    local b=S.Action(p,label,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=9,shine=.30,shade=.2,hover=C.gold,text=C.text,fontSize=14,minimumFont=9,tooltip=false,refitOnText=true,labelLeft=32,labelRight=7})
+    b:SetScript("OnClick",callback)
+    b.symbol=Texture(b,"ARTWORK",1);b.symbol:SetPoint("LEFT",b,"LEFT",8,0);b.symbol:SetSize(20,20)
+    b.selectedFill=Texture(b,"BACKGROUND",4);b.selectedFill:SetPoint("TOPLEFT",b,"TOPLEFT",3,-3);b.selectedFill:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3);b.selectedFill:Hide()
+    b.selectedRim=S.SkinMask(b,purple,"rim","OVERLAY",1,9,0);b.selectedRim:SetAlpha(0)
+    b.selectedBar=Texture(b,"OVERLAY",2);b.selectedBar:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",8,2);b.selectedBar:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-8,2);b.selectedBar:SetHeight(2);b.selectedBar:Hide()
+    return b
+end
+local function Select(b,yes,col)
+    col=col or purple
+    b.selectedFill:SetColorTexture(col[1],col[2],col[3],.22);b.selectedFill:SetShown(yes)
+    b.selectedBar:SetColorTexture(col[1],col[2],col[3],.95);b.selectedBar:SetShown(yes)
+    for _,t in ipairs(b.selectedRim.regions or {}) do t:SetVertexColor(col[1],col[2],col[3],1) end
+    b.selectedRim:SetAlpha(yes and 1 or 0)
+    b.label:SetTextColor(unpack(yes and C.pale or C.text))
 end
 local function TextHeight(f,width,minimum)
     f:SetWidth(math.max(1,width));f:SetHeight(0)
@@ -53,65 +81,64 @@ end
 local function Tooltip(button,id)
     if not GameTooltip or not id then return end
     GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
-    if GameTooltip.SetSpellByID then
-        local ok=pcall(GameTooltip.SetSpellByID,GameTooltip,id)
-        if ok then GameTooltip:Show();return end
-    end
+    if GameTooltip.SetSpellByID then local ok=pcall(GameTooltip.SetSpellByID,GameTooltip,id);if ok then GameTooltip:Show();return end end
     GameTooltip:Hide()
 end
-local function Lines(values)
-    local out={};for _,v in ipairs(values or {}) do out[#out+1]="• "..v end
-    return table.concat(out,"\n")
+local function Lines(values,bullet)
+    local out={};for _,v in ipairs(values or {}) do out[#out+1]=(bullet or "•").."  "..v end;return table.concat(out,"\n\n")
 end
-local function Contains(specs,id)
-    for _,s in ipairs(specs) do if s.id==id then return s end end
+local function Contains(specs,id)for _,s in ipairs(specs) do if s.id==id then return s end end end
+local function ArtCrop(t,asset,w,h,aspect)
+    t:SetTexture(artRoot..asset..".png")
+    local target=w/math.max(1,h);local u,v=1,1
+    if target>aspect then v=aspect/target else u=target/aspect end
+    t:SetTexCoord((1-u)/2,(1+u)/2,(1-v)/2,(1+v)/2)
 end
 function M.New(parent,onLayout)
     local D={};local f=CreateFrame("Frame",nil,parent);D.frame=f;f:Hide()
     local client,class,spec,active,tab,guide,spell,rank,enemyClass,enemySpec
-    local specs,accent={},C.gold
+    local specs,accent={},purple
     local banner=Panel(f)
-    local art=banner:CreateTexture(nil,"ARTWORK");art:SetAllPoints();art:SetTexture(shadowArt);art:SetAlpha(.7);art:Hide()
-    local shade=banner:CreateTexture(nil,"ARTWORK",nil,1);shade:SetAllPoints();shade:SetColorTexture(0,0,0,.47);shade:Hide()
-    local head=Label(banner,"",30,C.pale,"display")
-    local tag=Label(banner,"",13,C.text)
+    local art=Texture(banner,"ARTWORK");art:Hide()
+    local head=Label(banner,"",30,C.pale);local tag=Label(banner,"",12,C.text)
+    local emblem=Texture(banner,"ARTWORK",2)
     local specsButtons,tabButtons={},{}
     local function Refresh(reset)
         if reset then spell=nil;rank=nil end
         if onLayout then onLayout(reset) end
     end
-    for i=1,4 do
-        local index=i
+    for i=1,4 do local index=i
         specsButtons[i]=Button(banner,"",function()
             if specs[index] then spec=specs[index].id;guide=K.GetHandbook(client,class,spec);Refresh(true) end
         end)
     end
     local nav=Panel(f)
-    for i,name in ipairs(tabs) do
-        local index=i
-        tabButtons[i]=Button(nav,name,function()tab=index;Refresh(true)end)
+    for i,name in ipairs(tabs) do local index=i
+        local b=Button(nav,name,function()tab=index;Refresh(true)end);b.symbol:SetTexture(iconRoot..tabArt[i]);tabButtons[i]=b
     end
-    local intro=Label(f,"",14,C.muted)
-    local source=Label(f,"",11,C.muted);source:SetWordWrap(true)
+    local intro=Label(f,"",12,C.muted);local source=Label(f,"",11,C.muted)
+    local section=Label(f,"",20,C.pale)
     local panels={}
-    for i=1,12 do
+    for i=1,20 do
         local p=Panel(f);p:Hide()
-        p.title=Label(p,"",20,C.pale,"display");p.body=Label(p,"",14,C.text)
-        if p.body.SetSpacing then p.body:SetSpacing(3) end
+        p.title=Label(p,"",19,C.pale);p.body=Label(p,"",13,C.text)
+        if p.body.SetSpacing then p.body:SetSpacing(2) end
+        p.symbol=Texture(p,"ARTWORK",2);p.rule=Texture(p,"ARTWORK",1);p.art=Texture(p,"ARTWORK",0);p.art:Hide()
         panels[i]=p
     end
     local icons={}
-    for i=1,24 do
+    for i=1,32 do
         local b=CreateFrame("Button",nil,f);b:Hide()
-        S.Skin(b,C.nav,{corner=7,edge=C.goldDim,shine=.12,shade=.1})
-        b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetPoint("TOPLEFT",b,"TOPLEFT",7,-7);b.icon:SetSize(38,38)
-        b.label=Label(b,"",13,C.text);b.label:SetJustifyV("MIDDLE")
-        b:SetScript("OnEnter",function(self)Tooltip(self,self.spellID)end)
-        b:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide() end end)
+        S.Skin(b,{.11,.085,.14,1},{corner=8,edge=C.goldDim,shine=.17,shade=.15})
+        b.icon=Texture(b,"ARTWORK",1);b.label=Label(b,"",14,C.pale);b.description=Label(b,"",12,C.text)
+        b.highlight=S.FeedbackOverlay(b,{corner=8,fill=purple,edge=purple,shine=.3,rim=1})
+        b:SetScript("OnEnter",function(self) self.highlight:SetAlpha(1);Tooltip(self,self.spellID) end)
+        b:SetScript("OnLeave",function(self)self.highlight:SetAlpha(self.chosen and .85 or 0);if GameTooltip and (not GameTooltip.IsOwned or GameTooltip:IsOwned(self)) then GameTooltip:Hide() end end)
         b:SetScript("OnHide",function(self)if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
         b:SetScript("OnClick",function(self)if tab==2 and self.spellID then spell=self.spellID;rank=nil;Refresh(false) end end)
         icons[i]=b
     end
+    local arrows={};for i=1,12 do local l=Label(f,"»",22,C.pale);l:SetJustifyH("CENTER");l:Hide();arrows[i]=l end
     local opponent=W.ChoiceControl(f,180);opponent:Hide()
     local enemy=W.ChoiceControl(f,180);enemy:Hide()
     local rankPick=W.ChoiceControl(f,150);rankPick:Hide()
@@ -129,144 +156,166 @@ function M.New(parent,onLayout)
         W.OpenChoices(rankPick,choices,rank or spell,function(key)rank=key;Refresh(false)end,f)
     end)
     local function SyncIdentity()
-        local newClient=ns.Client.Kind();local newClass=PlayerClass()
-        local newActive=ActiveSpec(newClient)
+        local newClient=ns.Client.Kind();local newClass=PlayerClass();local newActive=ActiveSpec(newClient)
         local changed=newClient~=client or newClass~=class
-        if changed then
-            client,class=newClient,newClass;spec=nil;active=nil;tab=1;spell=nil;rank=nil;enemyClass=nil;enemySpec=nil
-        end
+        if changed then client,class=newClient,newClass;spec=nil;active=nil;tab=1;spell=nil;rank=nil;enemyClass=nil;enemySpec=nil end
         specs=K.Specs(client,class)
         if changed or newActive~=active or not Contains(specs,spec) then
             active=newActive
             if Contains(specs,active) then spec=active
-            elseif not Contains(specs,spec) then
-                -- Forever hybrid builds have no guessed active specialization.
-                -- Priest starts at the available guide, explicitly a selected tree.
-                spec=class=="PRIEST" and 258 or specs[1] and specs[1].id
-            end
+            elseif not Contains(specs,spec) then spec=class=="PRIEST" and 258 or specs[1] and specs[1].id end
         end
         tab=tab or 1;guide=K.GetHandbook(client,class,spec)
         if not enemyClass then enemyClass=client=="forever" and "MAGE" or "WARRIOR";enemySpec=client=="forever" and 64 or 71 end
     end
-    function D.Open()
-        SyncIdentity();f:Show()
-    end
+    function D.Open()SyncIdentity();f:Show() end
     f:SetScript("OnEvent",function()SyncIdentity();Refresh(true)end)
-    f:HookScript("OnShow",function()
-        if ns.Client.IsRetail() then pcall(f.RegisterEvent,f,"PLAYER_SPECIALIZATION_CHANGED") end
-        SyncIdentity()
-    end)
-    f:HookScript("OnHide",function()
-        f:UnregisterAllEvents();W.CloseChoices()
-    end)
+    f:HookScript("OnShow",function()if ns.Client.IsRetail() then pcall(f.RegisterEvent,f,"PLAYER_SPECIALIZATION_CHANGED") end;SyncIdentity()end)
+    f:HookScript("OnHide",function()f:UnregisterAllEvents();W.CloseChoices()end)
     function D.Layout(w)
         w=math.max(1,w);f:SetWidth(w)
         for _,p in ipairs(panels) do p:Hide() end
         for _,b in ipairs(icons) do b:Hide() end
-        opponent:Hide();enemy:Hide();rankPick:Hide()
+        for _,l in ipairs(arrows) do l:Hide() end
+        opponent:Hide();enemy:Hide();rankPick:Hide();section:Hide()
         local selected=Contains(specs,spec)
-        accent=guide and guide.theme or C.gold
-        local title=selected and (selected.name.." "..(K.ClassName(class) or "")) or "Class Mastery"
-        head:SetText(title);tag:SetText((guide and guide.tagline or "YOUR PERSONAL PVP HANDBOOK").."  •  "..(client=="retail" and "Retail" or client=="forever" and "Forever / selected talent tree" or "Unsupported client"))
-        head:SetTextColor(unpack(accent))
-        art:SetShown(guide~=nil);shade:SetShown(guide~=nil)
-        At(banner,f,0,0,w,150);At(head,banner,15,12,w-30,44);At(tag,banner,16,56,w-32,32)
-        local sw=math.max(1,math.min(180,(w-32-6*math.max(0,#specs-1))/math.max(1,#specs)))
-        for i,b in ipairs(specsButtons) do
-            local item=specs[i];b:SetShown(item~=nil)
-            if item then b.label:SetText((item.id==spec and "• " or "")..item.name);b.label:SetTextColor(unpack(item.id==spec and accent or C.text));At(b,banner,15+(i-1)*(sw+6),110,sw,30) end
+        accent=guide and purple or C.gold
+        head:SetText(selected and (selected.name.." "..(K.ClassName(class) or "")) or "Class Mastery")
+        head:SetTextColor(unpack(C.pale));tag:SetText((guide and guide.tagline or "YOUR PERSONAL PVP HANDBOOK").."  •  "..(client=="retail" and "Retail" or client=="forever" and "Forever / selected tree" or "Unsupported client"))
+        local wide=w>=740;local bannerH=wide and 158 or 148
+        At(banner,f,0,0,w,bannerH)
+        art:SetShown(guide~=nil)
+        if guide then local aw=math.min(w*.61,bannerH*4);At(art,banner,w-aw-2,2,aw,bannerH-4);ArtCrop(art,"shadow-hero",aw,bannerH-4,4) end
+        emblem:SetTexture(SpecIcon(spec));local es=wide and 54 or 36;At(emblem,banner,14,17,es,es)
+        local tx=24+es;local titleW=wide and math.max(200,w*.46-tx) or w-tx-8
+        At(head,banner,tx,13,titleW,42);S.ConstrainText(head,titleW,42,18)
+        At(tag,banner,tx,58,titleW,34);S.ConstrainText(tag,titleW,34,10)
+        local sw=math.max(1,math.min(166,(w-28-6*math.max(0,#specs-1))/math.max(1,#specs)))
+        for i,b in ipairs(specsButtons) do local item=specs[i];b:SetShown(item~=nil)
+            if item then b.label:SetText(item.name);b.symbol:SetTexture(SpecIcon(item.id));Select(b,item.id==spec,accent);At(b,banner,14+(i-1)*(sw+6),bannerH-43,sw,34) end
         end
-        local columns=w>=670 and 6 or 3;local nh=columns==6 and 38 or 72
-        At(nav,f,0,156,w,nh);local tw=(w-12-5*(columns-1))/columns
-        for i,b in ipairs(tabButtons) do
-            b.label:SetTextColor(unpack(i==tab and C.gold or C.text));b.label:SetText((i==tab and "• " or "")..tabs[i])
-            At(b,nav,6+((i-1)%columns)*(tw+5),4+math.floor((i-1)/columns)*34,tw,30)
-        end
-        local y=156+nh+12;local pi,ii=0,0
-        local function Card(x,top,width,titleText,body,min)
+        local columns=w>=670 and 6 or 3;local nh=columns==6 and 42 or 78
+        At(nav,f,0,bannerH+5,w,nh);local tw=(w-10-4*(columns-1))/columns
+        for i,b in ipairs(tabButtons) do Select(b,i==tab,C.gold);At(b,nav,5+((i-1)%columns)*(tw+4),4+math.floor((i-1)/columns)*36,tw,34) end
+        local y=bannerH+nh+13;local pi,ii,ai=0,0,0;local gap=10
+        local function Take(title,key,body,color)
             pi=pi+1;local p=assert(panels[pi],"handbook panel limit")
-            p.title:SetText(titleText);p.body:SetText(body or "")
-            local th=TextHeight(p.title,width-24,28);local bh=TextHeight(p.body,width-24,26)
+            p.title:SetText(title);p.body:SetText(body or "");p.body:Show();p.title:SetTextColor(unpack(color or C.pale));p.symbol:SetTexture(iconRoot..(headingArt[key] or headingArt.tips));p.symbol:Show();p.art:Hide();p.rule:SetColorTexture(accent[1],accent[2],accent[3],.55)
+            return p
+        end
+        local function Card(x,top,width,title,body,key,min,asset,color)
+            local p=Take(title,key,body,color);local aw=asset and width>=310 and math.min(width*.34,asset=="shadow-story" and 330 or 145) or 0
+            local lx=aw>0 and aw+15 or 12;local bw=math.max(1,width-lx-12)
+            local th=TextHeight(p.title,bw-27,24);local bh=TextHeight(p.body,bw,26)
             local h=math.max(min or 0,th+bh+29)
-            At(p,f,x,top,width,h);At(p.title,p,12,8,width-24,th);At(p.body,p,12,th+12,width-24,h-th-20);p:Show();return h
+            At(p,f,x,top,width,h);At(p.symbol,p,lx,9,22,22);At(p.title,p,lx+28,7,bw-28,th)
+            At(p.rule,p,lx,th+9,bw,1);At(p.body,p,lx,th+14,bw,h-th-21)
+            if aw>0 then At(p.art,p,3,3,aw,h-6);ArtCrop(p.art,asset,aw,h-6,asset=="shadow-story" and 2 or 1);p.art:Show() end
+            p:Show();return h
         end
-        local function Full(titleText,body,min)
-            y=y+Card(0,y,w,titleText,body,min)+10
-        end
+        local function Full(title,body,key,min,asset,color)y=y+Card(0,y,w,title,body,key,min,asset,color)+gap end
         local function Pair(a,b)
-            if w<650 then Full(a[1],a[2]);Full(b[1],b[2]);return end
-            local cw=(w-10)/2
-            y=y+math.max(Card(0,y,cw,a[1],a[2]),Card(cw+10,y,cw,b[1],b[2]))+10
+            if not wide then Full(unpack(a));Full(unpack(b));return end
+            local cw=(w-gap)/2;y=y+math.max(Card(0,y,cw,unpack(a)),Card(cw+gap,y,cw,unpack(b)))+gap
         end
-        local function SpellRow(items,selectedID)
-            local cols=math.max(1,math.min(3,math.floor(w/180)));local bw=(w-8*(cols-1))/cols
-            for i,v in ipairs(items) do
-                ii=ii+1;local b=assert(icons[ii],"handbook icon limit")
-                b.spellID=v[1];b.icon:SetTexture(Icon(v[1]));b.label:SetText(v[2])
-                b.label:SetTextColor(unpack(v[1]==selectedID and accent or C.text))
-                At(b,f,((i-1)%cols)*(bw+8),y+math.floor((i-1)/cols)*57,bw,51)
-                At(b.label,b,51,5,bw-57,41);b:Show()
+        local function IconCard(x,top,bw,h,v,mode,selectedID)
+            ii=ii+1;local b=assert(icons[ii],"handbook icon limit");b.spellID=v[1];b.icon:SetTexture(Icon(v[1]));b.label:SetText(v[2]);b.chosen=v[1]==selectedID;b.highlight:SetAlpha(b.chosen and .85 or 0)
+            b.label:SetTextColor(unpack(b.chosen and accent or C.pale));At(b,f,x,top,bw,h)
+            if mode=="grid" or mode=="sequence" then
+                local sz=math.min(43,math.max(20,bw-14));At(b.icon,b,(bw-sz)/2,7,sz,sz);b.label:SetJustifyH("CENTER");At(b.label,b,3,sz+11,bw-6,h-sz-12);b.description:Hide()
+            else
+                local sz=math.min(45,h-14);At(b.icon,b,8,8,sz,sz);b.label:SetJustifyH("LEFT");At(b.label,b,sz+16,7,bw-sz-24,24)
+                local row=K.Get(client,v[1]);b.description:SetText(row and row.purpose or "");At(b.description,b,sz+16,32,bw-sz-24,h-36);b.description:Show()
             end
-            y=y+math.ceil(#items/cols)*57+5
+            b:Show()
+        end
+        local function Featured(items)
+            section:SetText("Featured Abilities");At(section,f,4,y,w-8,26);section:Show();y=y+30
+            local cols=wide and 3 or (w>=450 and 2 or 1);local bw=(w-gap*(cols-1))/cols
+            for i,v in ipairs(items) do IconCard(((i-1)%cols)*(bw+gap),y+math.floor((i-1)/cols)*106,bw,96,v,"featured") end
+            y=y+math.ceil(#items/cols)*106
+        end
+        local function Sequence(x,top,width,r)
+            local h=Card(x,top,width,r[1],r[4],"rotation",75)
+            local rowTop=top+h+5;local bw=math.max(1,(width-38)/2)
+            IconCard(x,rowTop,bw,86,r[2],"sequence");IconCard(x+bw+38,rowTop,bw,86,r[3],"sequence")
+            ai=ai+1;local l=arrows[ai];l:SetText("/");At(l,f,x+bw,rowTop+28,38,30);l:Show()
+            return h+96
         end
         if not guide then
-            intro:SetText("Guide availability");At(intro,f,0,y,w,24);y=y+30
-            Full("Guide under review",selected and "This specialization's handbook has not been published in this test build. Select another specialization of your own class if available." or "Your class or game version could not be identified. No other class guide will be substituted.")
+            intro:SetText("Guide availability");At(intro,f,0,y,w,22);y=y+28
+            Full("Guide under review",selected and "This specialization's handbook has not been published in this test build. Select another specialization of your own class if available." or "Your class or game version could not be identified. No other class guide will be substituted.","overview",112)
             source:SetText("No guide content available for this selection.");At(source,f,0,y,w,26);f:SetHeight(y+32);return y+32
         end
-        intro:SetText("Research preview  •  "..tabs[tab].."  •  Information may change with talents and patches.")
-        At(intro,f,0,y,w,24);y=y+30
+        intro:SetText("Research preview  •  "..tabs[tab].."  •  Not live verified");At(intro,f,4,y,w-8,20);y=y+24
         if tab==1 then
-            Full("Playstyle overview",guide.overview.."\n\nWin condition: "..guide.win,118)
-            Full("Featured abilities","Hover an icon for the in-game spell tooltip. Availability depends on your learned spells.",62)
-            SpellRow(guide.featured)
-            local steps={};for i,v in ipairs(guide.steps) do steps[#steps+1]=i..". "..v[1].."\n"..v[2] end
-            Full("How to win duels",table.concat(steps,"\n\n"),128)
-            Pair({"Common mistakes",Lines(guide.mistakes)},{"Key reminders",Lines(guide.reminders)})
-        elseif tab==2 then
-            local first
-            for _,g in ipairs(guide.abilities) do
-                Full(g[1],"Select an ability to read about its role.",56)
-                local items={};for i=2,#g do items[#items+1]=g[i];first=first or g[i][1] end
-                spell=spell or first;SpellRow(items,spell)
+            Full(client=="retail" and "Master the Void" or "Master Shadow Magic",guide.overview.."\n\n|cffffd36aWin condition:|r "..guide.win,"overview",138,"shadow-story")
+            Featured(guide.featured)
+            local steps={};for i,v in ipairs(guide.steps) do steps[#steps+1]="|cffffd36a"..i..". "..v[1].."|r\n"..v[2] end
+            local st=table.concat(steps,"\n\n")
+            if w>=900 then
+                local first=w*.44;local other=(w-first-2*gap)/2
+                local a=Card(0,y,first,"How to win duels",st,"steps",180,"shadow-practice")
+                local b=Card(first+gap,y,other,"Common mistakes",Lines(guide.mistakes,"×"),"mistakes",180,nil,red)
+                local c=Card(first+other+2*gap,y,other,"Key reminders",Lines(guide.reminders,"✓"),"reminders",180,nil,green)
+                y=y+math.max(a,b,c)+gap
+            else
+                Full("How to win duels",st,"steps",120,"shadow-practice");Pair({"Common mistakes",Lines(guide.mistakes,"×"),"mistakes"},{"Key reminders",Lines(guide.reminders,"✓"),"reminders"})
             end
+        elseif tab==2 then
+            local left=wide and math.floor(w*.56) or w;local right=w-left-gap;local top=y;local leftY=y;local name
+            for _,g in ipairs(guide.abilities) do
+                if not spell and g[2] then spell=g[2][1] end
+                for i=2,#g do if g[i][1]==spell then name=g[i][2] end end
+                local p=Take(g[1],g[1],"")
+                local cols=math.max(1,math.min(#g-1,math.floor((left-20)/84)));local bw=(left-20-6*(cols-1))/cols
+                local height=43+math.ceil((#g-1)/cols)*88
+                At(p,f,0,leftY,left,height);At(p.symbol,p,10,8,20,20);At(p.title,p,36,7,left-48,26);At(p.rule,p,10,33,left-20,1);p.body:Hide();p:Show()
+                for i=2,#g do local j=i-2;IconCard(10+(j%cols)*(bw+6),leftY+40+math.floor(j/cols)*88,bw,81,g[i],"grid",spell) end
+                leftY=leftY+height+gap
+            end
+            local x=wide and left+gap or 0;local detailW=wide and right or w;local detailY=wide and top or leftY
             local row=K.Get(client,rank or spell)
             if row then
-                local label="Selected ability";for _,g in ipairs(guide.abilities) do for i=2,#g do if g[i][1]==spell then label=g[i][2] end end end
+                local display={rank or spell,name or "Selected ability"};IconCard(x,detailY,detailW,92,display,"featured",nil);detailY=detailY+102
                 local ranks=K.HandbookRanks(client,spell)
-                if #ranks>1 then rankPick.label:SetText("Rank "..tostring(row.rank or 1).." (preview)");At(rankPick,f,0,y,math.min(180,w),28);rankPick:Show();y=y+35 end
-                Full(label.."  •  "..K.CategoryText(row),row.purpose.."\n\nPvP usage: "..row.focus.."\n\nSpell ID: "..row.id..(row.rank and ("  •  Rank "..row.rank) or "").."\nReference entry only; not a claim that you have learned this spell.")
+                if #ranks>1 then rankPick.label:SetText("Rank "..tostring(row.rank or 1).." (preview)");At(rankPick,f,x,detailY,math.min(180,detailW),30);rankPick:Show();detailY=detailY+39 end
+                detailY=detailY+Card(x,detailY,detailW,"PvP Usage",row.focus,"rotation",90)+gap
+                detailY=detailY+Card(x,detailY,detailW,"Ability role",K.CategoryText(row).."\n"..row.purpose,"overview",92)+gap
+                detailY=detailY+Card(x,detailY,detailW,"Reference details","Spell ID: "..row.id..(row.rank and ("  •  Rank "..row.rank) or "").."\nAvailability depends on your learned abilities.","sources",78)+gap
             end
+            y=math.max(leftY,detailY)
         elseif tab==3 then
-            Full("Talent builds","Recommended duel loadouts are still being verified. No fabricated tree or import string is provided.")
-            for _,v in ipairs(guide.talents) do Full(v[1],v[2],70) end
-            Full("Stat priorities",guide.stats,90)
+            Full("Talent builds","Verified duel loadouts and talent-tree previews are not available yet. We will not substitute leveling or arena builds as confirmed duel builds.","talents",76)
+            local left=wide and math.floor(w*.55) or w;local right=w-left-gap;local top=y
+            local lh=Card(0,y,left,"Build preview","|cffffd36aUnder review|r\n\nExact node layout, point allocation and client-specific build recommendations are pending verification.","talents",140)
+            local ty=wide and top or y+lh+gap;local x=wide and left+gap or 0;local rw=wide and right or w
+            for _,v in ipairs(guide.talents) do ty=ty+Card(x,ty,rw,v[1],v[2],"talents",65)+gap end
+            if wide then local sy=top+lh+gap;local sh=Card(0,sy,left,"Stat priorities",guide.stats,"stats",120);y=math.max(ty,sy+sh+gap)
+            else y=ty;Full("Stat priorities",guide.stats,"stats",100) end
         elseif tab==4 then
-            for _,r in ipairs(guide.rotation) do
-                Full(r[1],r[4],80);SpellRow({r[2],r[3]})
-            end
-            Full("Offensive priorities",Lines({guide.steps[1][2],guide.steps[2][2],guide.steps[3][2]}))
-            Full("Adapt to the duel","These examples are contextual choices, not a fixed rotation. Check your learned abilities and opponent responses.")
+            local left=wide and math.floor(w*.56) or w;local right=w-left-gap;local ly=y;local top=y
+            for _,r in ipairs(guide.rotation) do ly=ly+Sequence(0,ly,left,r)+gap end
+            local x=wide and left+gap or 0;local ry=wide and top or ly;local rw=wide and right or w
+            ry=ry+Card(x,ry,rw,"Offensive priorities",Lines({guide.steps[1][2],guide.steps[2][2],guide.steps[3][2]}),"rotation",120)+gap
+            ry=ry+Card(x,ry,rw,"Defensive planning","These are contextual choices, not a required cast order. Check your learned abilities and the opponent's response.","Defensive",90)+gap
+            ry=ry+Card(x,ry,rw,"Key notes",Lines(guide.reminders,"✓"),"reminders",110)+gap;y=math.max(ly,ry)
         elseif tab==5 then
-            opponent.label:SetText(K.ClassName(enemyClass) or "Opponent class")
-            local es=Contains(K.Specs(client,enemyClass),enemySpec)
-            enemy.label:SetText(es and es.name or "Opponent specialization")
+            opponent.label:SetText(K.ClassName(enemyClass) or "Opponent class");local es=Contains(K.Specs(client,enemyClass),enemySpec);enemy.label:SetText(es and es.name or "Opponent specialization")
             local cw=(w-8)/2;At(opponent,f,0,y,cw,30);At(enemy,f,cw+8,y,cw,30);opponent:Show();enemy:Show();y=y+39
             local match=guide.matchups[enemyClass] and guide.matchups[enemyClass][enemySpec]
-            if match then
-                Full(guide.title.." vs "..(es and es.name or "").." "..(K.ClassName(enemyClass) or ""),match.strategy,90)
-                Pair({"Enemy abilities to watch",match.threats},{"Defensive responses",match.response})
-                Full("Counterattack opportunities",match.opportunity)
-            else
-                Full("Matchup under review","A source-backed guide for this exact specialization pairing is not available yet. No generic strategy has been substituted.")
-            end
+            local title=guide.title.."  vs  "..(es and es.name or "").." "..(K.ClassName(enemyClass) or "")
+            if match then Full(title,match.strategy,"opponent",115,"shadow-story");Pair({"Enemy abilities to watch",match.threats,"Offensive"},{"Defensive responses",match.response,"Defensive"});Full("Counterattack opportunities",match.opportunity,"rotation",86)
+            else Full(title,"A source-backed guide for this exact specialization pairing is not available yet. No generic strategy has been substituted.","opponent",110,"shadow-story") end
         else
-            for _,tip in ipairs(guide.tips) do Full(tip[1],tip[2],76) end
-            Pair({"Common mistakes",Lines(guide.mistakes)},{"Practice focus",Lines(guide.reminders)})
+            local list={};for _,tip in ipairs(guide.tips) do list[#list+1]="|cffffd36a"..tip[1].."|r\n"..tip[2] end
+            local first=list[1] or "";local rest={};for i=2,#list do rest[#rest+1]=list[i] end
+            Pair({"Advanced techniques",first,"tips",100},{"Situational tricks",table.concat(rest,"\n\n"),"Utility",100})
+            Pair({"Common mistakes",Lines(guide.mistakes,"×"),"mistakes",110},{"Key reminders",Lines(guide.reminders,"✓"),"reminders",110})
+            Full("Practice focus",Lines(guide.reminders),"steps",105,"shadow-practice")
         end
-        Full("Sources & last reviewed","Reviewed "..guide.checked.."  •  "..guide.status.."\n"..table.concat(guide.sources,"\n"),100)
-        source:SetText("Guide content only. No live combat instructions, rating changes or automatic talent changes.");At(source,f,0,y,w,32)
-        f:SetHeight(y+38);return y+38
+        Full("Sources & last reviewed","Reviewed "..guide.checked.."  •  "..guide.status.."\n"..table.concat(guide.sources,"\n"),"sources",90)
+        source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34
     end
     return D
 end
