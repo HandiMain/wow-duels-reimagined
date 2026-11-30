@@ -4,8 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R01 — Duel Boundary Assistant** (PROCEED; IDEA, visual concept pending).
-- Completed decisions: **0 / 34**. R01 selected for design; 33 candidates remain undecided.
+- Current candidate: **R01 — Duel Boundary Assistant** (PROCEED; CONCEPT APPROVED, awaiting explicit build authorization).
+- Completed decisions: **0 / 34**. R01 visual concept approved; 33 candidates remain undecided.
 - Last verified implementation checkpoint: `40e8abc2afbdeef86ffb118e617a9b26eb63e76d`, GitHub Actions [46407767343](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46407767343), success, 345 Python tests and runtime workflow passed.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
@@ -31,7 +31,7 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 
 | Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
 |---|---:|---|---|---|---|---|
-| R01 | 1 | Duel Boundary Assistant | Counterclock; DuelingRange; Polestar | User wants directional arrow and minimap boundary ring. Shared estimated center/radius and native warnings; independent display options, defer separate radar. No terrain-anchored 3D ring unless supported API is established. Verify client capabilities; estimates are not exact. | PROCEED | IDEA |
+| R01 | 1 | Duel Boundary Assistant | Counterclock; DuelingRange; Polestar | Approved bronze compass attached to existing Duel Widget, segmented green/amber/red dial, smooth directional needle, estimated distance, animated glow/pulses, minimap boundary ring, optional restrained screen-edge warning and sound. Shared estimates and native warnings; central Options and reduced-motion behavior. No separate radar or terrain overlay. | PROCEED | CONCEPT APPROVED |
 | R02 | 2 | Duel Time Limit | DuelingRange | Extend existing duel timer only if a real time limit is established; otherwise elapsed time. No invented timeout. | UNDECIDED | IDEA |
 | R03 | 3 | Duel Preparation | ArenaCore; MetaCodex | Optional pre-duel readiness warnings; no blocking or automated buffing. | UNDECIDED | IDEA |
 | R04 | 4 | Quick Rematch | Existing duel/result workflow | One explicit native challenge action for the same verified opponent; preserve duel intent, eligibility and combat gates. | UNDECIDED | IDEA |
@@ -108,3 +108,4 @@ Append a dated entry for every decision or change in status; preserve previous e
 |---|---|---|---|---|---|
 | 2026-11-30 | — | Roadmap established | All 34 ideas retained, Academy last; no individual build approved. | Public profile checkpoint 40e8abc, CI 46407767343 PASS | Discuss R01. |
 | 2026-11-30 | R01 | PROCEED / IDEA | User likes the boundary assistant and explicitly requests a minimap ring; asked whether an actual terrain circle is feasible. Polestar Nav/Arrow.lua, DuelingRange Minimap.lua and Position.lua, Counterclock Core.lua 1155–1180 inspected. Historical Blizzard AVR restriction (https://www.bluetracker.gg/wow/topic/eu-en/13517553877-avr-smashed-in-335/); no supported modern terrain projection established for either client. Do not promise or build ground overlay. | Design-only research; no implementation or live tests | Realistic visual concept, exact scope and separate build authorization. |
+| 2026-11-30 | R01 | PROCEED / CONCEPT APPROVED | User approved revised concept over actual Darkshore screenshot: circular ornate bronze compass attached to right side of existing Duel Widget, matching metallic corners, segmented green/amber/red arc, rotating gold needle and distance plaque; gold minimap boundary ring; restrained screen-edge warning. User explicitly wants smooth motion, animation and flashing. Use short warning pulses rather than strobing; honor Reduce Motion. Concept shows idle widget only for illustration: actual guidance should be duel-scoped, not present while questing. Keep existing HUD controls and positions intact; estimates labeled, native events authoritative. | Visual approval only; no code or live tests | Before build: inspect relevant reference source/API and HUD lifecycle; define attachment behavior in expanded/folded/tournament states, fallback when position unavailable, settings and tests; obtain explicit build authorization. |
