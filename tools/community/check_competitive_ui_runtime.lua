@@ -315,6 +315,33 @@ assert(DuelsReimaginedPlayerCard==profileCard,"all openings reuse one shell")
 assert(warmed==count+shellCount+DeferredTotal(),"only first visits may allocate deferred frames")
 print("Deferred profile shell: PASS (cold operations, one shell, visible-only cosmetic projections); shell mock objects="..shellCount)
 print("Deferred profile tabs: PASS (cold login, remote/tournament isolation, direct rivalry/titles/collections, repeated reuse); deferred mock objects="..DeferredTotal())
+-- Inject a received, explicitly peer-reported test receipt. No delivery or
+-- actual unlock is asserted. Keep the existing shell and private tabs isolated.
+local oldTimer=C_Timer
+local receipt,subscriber,expiry
+C_Timer={NewTimer=function(_,fn)
+    expiry={fire=fn,cancelled=false,Cancel=function(self)self.cancelled=true end};return expiry
+end}
+ns.PublicProfile={
+    Snapshot=function()return {profile=receipt,remaining=receipt and 30 or nil}end,
+    Subscribe=function(fn)subscriber=fn;return function()subscriber=nil end end,
+}
+assert(not U.OpenPrivateProfile())
+receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
+    appearance={title="first",background="bronze",border="bronze",effect="none",pins={"first","begin"}}}
+local savedCount=#frames
+assert(U.OpenPrivateProfile() and U.IsPlayerCardOpen() and DuelsReimaginedPlayerCard==profileCard)
+assert(HasText("PRIVATE TEST • PEER REPORTED") and HasText("Remote-Realm"))
+assert(HasText("First Blood") and HasText("The Beginning") and HasText("Not shared"))
+assert(not ClickVisible("Statistics") and not ClickVisible("Titles") and not ClickVisible("Edit Showcase"))
+assert(#frames==savedCount,"remote preview should reuse the existing shell")
+U.Refresh();assert(U.IsPlayerCardOpen())
+receipt=nil;subscriber({});assert(not U.IsPlayerCardOpen() and subscriber==nil and expiry.cancelled)
+receipt={peer={guid="Player-1-REMOTE",route="Remote-Realm"},appearance={background="bronze",border="bronze",effect="none",pins={}}}
+assert(U.OpenPrivateProfile());expiry.fire();assert(not U.IsPlayerCardOpen() and subscriber==nil)
+assert(U.OpenPrivateProfile());assert(U.OpenMyProfile());assert(subscriber==nil and expiry.cancelled and not HasText("PRIVATE TEST • PEER REPORTED"))
+U.ClosePlayerCard();ns.PublicProfile=nil;C_Timer=oldTimer
+print("Private profile preview: PASS (shared shell, read-only claims, no local rating, expiry and cleanup)")
 assert(P.Command("start"))
 for i=1,5 do assert(P.Command("win")) end
 assert(next(activeTweens))

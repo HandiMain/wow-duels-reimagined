@@ -62,7 +62,8 @@ local function AchievementTip(row)
     local when="Date unavailable"
     local dateFn=date or (os and os.date)
     if row.earnedAt and dateFn then when=dateFn("!%b %d, %Y",row.earnedAt) end
-    local detail=row.description.."\n"..row.points.." Achievement Points\nRarity: "..rarity.."\nCompleted: "..when
+    local detail=row.description.."\n"..row.points.." Achievement Points\nRarity: "..rarity
+        ..(row.source=="PEER_REPORTED" and "\nReported by player; completion not independently verified." or "\nCompleted: "..when)
     local reward=ns.DuelistTitles and ns.DuelistTitles.Reward(row.id)
     if reward then detail=detail.."\nUnlocks title: "..reward end
     return {title=row.title,detail=detail}
@@ -117,7 +118,8 @@ function U.Create(parent,callbacks)
         local ids=isEditor and (draft or {}) or model.saved
         local available=model.available
         local count=#ids
-        local text=not own and "Achievements not shared" or
+        local peer=not own and scope=="PEER_REPORTED" and model.scope=="PEER_REPORTED" and model.available
+        local text=peer and (count==0 and "No showcased achievements" or "Shared showcase • Player reported") or not own and "Achievements not shared" or
             scope=="SIMULATED" and "Test achievements cannot be showcased" or
             model.reason or not available and "Achievement progress unavailable" or
             count==0 and "Pin up to 3 earned achievements" or ("Showcase: "..count.." / 3")
@@ -140,15 +142,15 @@ function U.Create(parent,callbacks)
         else
             Place(edit,f,w-136,6,126,25)
             Place(customize,f,w-136,h-31,126,25)
-            Place(status,f,10,37,w-148,16)
+            Place(status,f,10,37,peer and w-20 or w-148,16)
         end
-        local usable=isEditor and w-24 or w-150
+        local usable=(isEditor or peer) and w-24 or w-150
         local gap=isEditor and 12 or 4
         local sw=math.max(1,(usable-2*gap)/3)
         local sh=isEditor and math.min(174,math.max(90,h-124)) or math.max(1,h-54)
         for i,slot in ipairs(slots) do
             local id=ids[i];local row=id and model.byId[id]
-            local present=own and (scope=="LOCAL" or scope=="SIMULATED")
+            local present=peer or own and (scope=="LOCAL" or scope=="SIMULATED")
             slot:SetShown(present)
             if present then
                 local x=(isEditor and 12 or 8)+(i-1)*(sw+gap)
@@ -175,7 +177,7 @@ function U.Create(parent,callbacks)
                 slot.left:SetEnabled(i>1);slot.right:SetEnabled(i<count)
             end
         end
-        if not own then Place(status,f,12,38,w-24,math.max(18,h-45)) end
+        if not own and not peer then Place(status,f,12,38,w-24,math.max(18,h-45)) end
     end
     function f.Paint(nextModel,isOwn,isEditing,kind)
         if editing~=isEditing or own~=isOwn or scope~=kind then Reset() end

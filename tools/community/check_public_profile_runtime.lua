@@ -70,6 +70,7 @@ for _,client in ipairs({"retail","forever"}) do
     assert(s.state=="received" and s.profile.scope=="PRIVATE_TEST" and s.profile.source=="PEER_REPORTED")
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
     assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
+    assert(s.remaining==60 and A.ResourceCounts().receipts==1 and A.ResourceCounts().pending==0)
     s.profile.appearance.pins[1]="tampered";assert(A.Snapshot().profile.appearance.pins[1]=="first")
     A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")
     now=170;assert(A.Snapshot().state=="expired" and not A.Snapshot().profile)

@@ -139,8 +139,13 @@ local function Build(api)
         end
     end
     function D.Snapshot()
-        Active(Clock())
-        return {state=state,enabled=session~=nil,profile=Copy(received)}
+        local now=Clock()
+        Active(now)
+        local remaining=received and session and math.max(0,math.min(received.expires,session.untilTime)-now) or nil
+        return {state=state,enabled=session~=nil,profile=Copy(received),remaining=remaining}
+    end
+    function D.ResourceCounts()
+        return {pending=pending and 1 or 0,receipts=received and 1 or 0,sessions=session and 1 or 0}
     end
     function D.CanCommunicate()return Active(Clock()) end
     return D
@@ -172,18 +177,46 @@ local live=Build({kind=ns.Client.Kind(),now=function()return Call(GetTime)end,
     normalize=ns.OpponentDiscovery.NormalizeSender,available=Available,read=ReadProfile,
     prefix=tostring(math.floor(Call(GetServerTime) or 0)).."-"..tostring(math.floor((Call(GetTime) or 0)*1000)),
     send=function(body,target)return ns.Communication.Send(TAG,body,"WHISPER",target)end})
-P.Start=live.Start;P.Stop=live.Stop;P.Request=live.Request;P.Snapshot=live.Snapshot
-P.CanCommunicate=live.CanCommunicate
+local listeners={}
+function P.Subscribe(fn)
+    if type(fn)~="function" then return function()end end
+    listeners[fn]=true
+    return function()listeners[fn]=nil end
+end
+local function Notify()
+    if not next(listeners) then return end
+    for fn in pairs(listeners) do pcall(fn,live.Snapshot()) end
+end
+function P.Start()local ok,why=live.Start();Notify();return ok,why end
+function P.Stop()live.Stop();Notify()end
+function P.Request()local ok,why=live.Request();Notify();return ok,why end
+P.Snapshot=live.Snapshot
+function P.CanCommunicate()
+    local ok=live.CanCommunicate()
+    if not ok then Notify() end
+    return ok
+end
+function P.GetDiagnosticResources()
+    local r=live.ResourceCounts();r.subscriptions=0
+    for _ in pairs(listeners) do r.subscriptions=r.subscriptions+1 end
+    return r
+end
 ns.Communication.Subscribe(TAG,function(body,channel,sender)
-    if channel=="WHISPER" then live.Receive(body,sender) end
+    if channel=="WHISPER" then live.Receive(body,sender);Notify() end
 end)
 local frame=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_REGEN_DISABLED"}) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent",function()live.Stop()end)
+frame:SetScript("OnEvent",function()P.Stop()end)
 function P.Command(command)
-    if command=="on" then return live.Start()
-    elseif command=="off" then live.Stop();return true,"Private profile test disabled."
-    elseif command=="request" then return live.Request()
+    if command=="on" then return P.Start()
+    elseif command=="off" then P.Stop();return true,"Private profile test disabled."
+    elseif command=="request" then return P.Request()
+    elseif command=="view" then
+        local ui=ns.CompetitiveUI
+        if ui and ui.OpenPrivateProfile and ui.OpenPrivateProfile() then
+            return true,"Showing the received private-test profile."
+        end
+        return false,"No current profile reply. Request the profile first."
     elseif command=="status" then
         local s=live.Snapshot();local a=s.profile and s.profile.appearance
         if a then
@@ -192,5 +225,5 @@ function P.Command(command)
         end
         return true,"Private profile test: "..s.state
     end
-    return false,"Use /duels profile test on, request, status or off."
+    return false,"Use /duels profile test on, request, status, view or off."
 end

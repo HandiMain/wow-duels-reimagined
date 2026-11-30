@@ -88,6 +88,11 @@ function A.GetRequirement(id)
     local d=requirements[id]
     if d then return d[4],d[6],d[2],d[9],d[8] end
 end
+-- Static catalogue metadata only: not a grant, progress or earned-date record.
+function A.Describe(id)
+    local d=requirements[id]
+    if d then return {id=d[1],title=d[3],description=d[4],points=d[7],rarity=d[8],icon=d[9]} end
+end
 -- All local consumers share the same archive read and evaluation path.
 function A.Current(data)
     local r=ns.TournamentRegistration

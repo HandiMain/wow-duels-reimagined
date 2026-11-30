@@ -38,6 +38,19 @@ function Q.Model(data)
     end
     return out
 end
+-- Remote claims are display-only catalogue lookups. No local earned state,
+-- dates, progress, editor permissions or unlocks are implied by a received ID.
+function Q.PeerModel(ids)
+    local out={scope="PEER_REPORTED",saved={},byId={},index={},available=false,editable=false}
+    local clean=Q.Validate(ids)
+    if not clean then return out end
+    for i,id in ipairs(clean) do
+        local row=ns.Achievements.Describe(id)
+        if not row then return {scope="PEER_REPORTED",saved={},byId={},index={},available=false,editable=false} end
+        row.source="PEER_REPORTED";out.saved[i]=id;out.byId[id]=row;out.index[id]=i
+    end
+    out.available=true;return out
+end
 local function RealSelection()
     if not ns.CompetitivePreview or ns.CompetitivePreview.IsActive() then return nil,"Test achievements cannot be showcased." end
     local prefs=ns.Settings

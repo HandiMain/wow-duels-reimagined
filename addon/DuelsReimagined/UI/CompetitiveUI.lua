@@ -702,6 +702,12 @@ end
 local card,profile,profileChoice,profileTabs
 local profileSeason=3
 local tournamentCard
+local privateCard,privateUnsubscribe,privateExpiry
+local function ClearPrivateCard()
+    privateCard=nil
+    if privateUnsubscribe then privateUnsubscribe();privateUnsubscribe=nil end
+    if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
+end
 if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterDeferredUIRoot then
     ns.DiagnosticAudit.RegisterDeferredUIRoot("Competitive / Duelist Profile")
 end
@@ -898,7 +904,17 @@ local function PaintProfileAwards(d,own,w,h,value)
     f.Paint(model,own,profileTabs.active=="Achievements",d.scope)
 end
 function profile.Render()
-    ProfileMode(tournamentCard~=nil,not tournamentCard and Data()~=nil and profileId~=nil and profileId==Data().me)
+    local shared
+    if privateCard then
+        local snapshot=ns.PublicProfile.Snapshot()
+        shared=snapshot.profile
+        if not shared or shared.peer.guid~=privateCard then card:Hide();return end
+        profileTabs.active="Overview"
+    end
+    ProfileMode(tournamentCard~=nil,not privateCard and not tournamentCard and Data()~=nil and profileId~=nil and profileId==Data().me)
+    if privateCard then
+        for i,button in ipairs(profileTabs.buttons) do button:SetShown(profileTabs.names[i]=="Overview") end
+    end
     if tournamentCard then
         local w,h=profile:GetWidth(),profile:GetHeight()
         Place(tournamentDetails,profile,0,58,w,math.max(150,h-58))
@@ -911,8 +927,10 @@ function profile.Render()
         profile.dataCaption:SetText(tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
         return
     end
-    local d=Data();if not d then return end
-    profile.dataCaption:SetText(d.scope=="SIMULATED" and "LOCAL TEST" or "Local data")
+    -- Private-test receipt is deliberately not joined to competitive data.
+    -- The empty display projection below is not a storage or replay record.
+    local d=shared and {scope="PRIVATE_TEST",current=0,identities={}} or Data();if not d then return end
+    profile.dataCaption:SetText(shared and "PRIVATE TEST • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data")
     local w,h=profile:GetWidth(),profile:GetHeight()
     local own=profileId~=nil and profileId==d.me
     local p=d.current>0 and d.view.Profile(profileId,profileSeason) or nil
@@ -924,6 +942,10 @@ function profile.Render()
         if identity and identity.guid==d.me then v=identity end
     end
     v=v or (d.identities and d.identities[profileId])
+    if shared then
+        local observed=ns.Group.ReadCompetitiveIdentity and ns.Group.ReadCompetitiveIdentity("target")
+        v=observed and observed.guid==shared.peer.guid and observed or {name=shared.peer.route,fullName=shared.peer.route}
+    end
     -- The private records and challenge panes render their own evidence.
     -- Only evaluate cosmetic unlocks when a visible pane consumes them.
     local tab=profileTabs.active
@@ -968,7 +990,13 @@ function profile.Render()
     if overview then
         Place(showcase,profile,0,top,side,h-top)
         local appearance=collectionModel and {background=ns.DuelistCollections.Art("background",collectionModel.equipped.background),border=ns.DuelistCollections.Art("border",collectionModel.equipped.border),effect=ns.DuelistCollections.Art("effect",collectionModel.equipped.effect)}
-        showcase.Paint(profileId,d.scope,v,appearance)
+        if shared then
+            local a=shared.appearance
+            appearance={background=ns.DuelistCollections.Art("background",a.background),
+                border=ns.DuelistCollections.Art("border",a.border),effect=ns.DuelistCollections.Art("effect",a.effect)}
+        end
+        -- Only the already identified live target may supply a model.
+        showcase.Paint(profileId,shared and "LOCAL" or d.scope,v,appearance)
     end
     local recordPane=own and profileTabs.active=="Statistics" and profileTabs.records
     local heroH=recordPane and 62 or overview and 106 or 112
@@ -976,21 +1004,23 @@ function profile.Render()
     w=width
     local icon=overview and 58 or 72
     Place(profileEmblem,profileHero,w-icon-14,6,icon,icon);profileEmblem.Paint(p.rank)
+    profileEmblem:SetShown(not shared)
     local left=12
     local identityWidth=w-math.min(150,w*.28)-20
     Place(profileName,profileHero,left,8,identityWidth,32);Set(profileName,v and (d.scope=="LOCAL" and not v.realm and v.fullName or v.name) or "Unknown player")
-    local race=ns.PlayerShowcase.Race(profileId,d.scope)
+    local race=ns.PlayerShowcase.Race(profileId,shared and "LOCAL" or d.scope)
     local spec=own and ns.PlayerShowcase.Specialization and ns.PlayerShowcase.Specialization(profileId,d.scope)
     local equipped=titleModel and titleModel.equipped and titleModel.byId[titleModel.equipped]
+    if shared and shared.appearance.title then equipped={name=ns.DuelistTitles.Reward(shared.appearance.title)} end
     profileTabs.titleText:SetShown(not not equipped)
     Place(profileTabs.titleText,profileHero,left,37,identityWidth,20);Set(profileTabs.titleText,equipped and equipped.name or "")
     Place(profileIdentity,profileHero,left,equipped and 58 or 42,identityWidth,20);Set(profileIdentity,v and ((race and race.." " or "")..(v.class or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
     Place(profileRealm,profileHero,equipped and left+120 or left,equipped and 82 or 65,math.max(1,identityWidth-(equipped and 120 or 0)),18);Set(profileRealm,v and v.realm or "—")
-    local rankW=math.min(150,w*.28);Place(profileRank,profileHero,w-rankW-6,64,rankW,22);Set(profileRank,p.rank and p.rank.label or "Unranked")
+    local rankW=math.min(150,w*.28);Place(profileRank,profileHero,w-rankW-6,64,rankW,22);Set(profileRank,shared and "Not shared" or p.rank and p.rank.label or "Unranked")
     local placement=Placement(d,p,profileSeason)
     if placement then Set(profileRank,"Placement "..CreditText(placement)) end
     Place(profileRankCaption,profileHero,w-rankW-6,86,rankW,16)
-    Set(profileRankCaption,p.rating and (Number(p.rating)..(p.position and "  •  #"..p.position or "")) or placement and (placement.rivals.." / "..placement.required.." rivals") or "No active rating")
+    Set(profileRankCaption,shared and "Rating unavailable" or p.rating and (Number(p.rating)..(p.position and "  •  #"..p.position or "")) or placement and (placement.rivals.." / "..placement.required.." rivals") or "No active rating")
     profileChoice:SetShown(profileTabs.active=="Career" and d.current>0)
     Place(profileChoice,profileHero,12,85,112,24)
     local statY=top+heroH+8
@@ -1025,7 +1055,12 @@ function profile.Render()
     if overview or profileTabs.active=="Achievements" then
         local ay=overview and h-awardH or statY
         local ah=overview and awardH or h-ay
-        Place(profileAwards,profile,x,ay,w,ah);PaintProfileAwards(d,own,w,ah,awards)
+        Place(profileAwards,profile,x,ay,w,ah)
+        if shared then
+            local f=profileTabs.showcasePanel
+            Place(f,profileAwards,0,0,w,ah);f:Show()
+            f.Paint(ns.AchievementShowcase.PeerModel(shared.appearance.pins),false,false,"PEER_REPORTED")
+        else PaintProfileAwards(d,own,w,ah,awards) end
     end
     local lowerY=h-lowerH;local sw=w;local ow=w
     local oppY=statY+72
@@ -1061,10 +1096,10 @@ function profile.Render()
     end
 end
 card:HookScript("OnHide",function()
-    tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
+    ClearPrivateCard();tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
     if profileTabs.collections then profileTabs.collections.Reset() end
 end)
-profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview or tournamentCard) then self.Render()end end)
+profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview or tournamentCard or privateCard) then self.Render()end end)
 if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
     card:HookScript("OnShow",function()profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)
     card:HookScript("OnHide",function()profile:UnregisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)
@@ -1084,7 +1119,7 @@ OpenProfile=function(id)
     if not U.CanOpenPlayerCard(id) then return false end
     EnsureProfileShell()
     W.CloseChoices()
-    tournamentCard=nil
+    ClearPrivateCard();tournamentCard=nil
     profileTabs.active="Overview"
     if profileTabs.records then profileTabs.records.Reset() end
     if profileTabs.titles then profileTabs.titles.Reset() end
@@ -1102,6 +1137,27 @@ OpenProfile=function(id)
     return true
 end
 U.OpenPlayerCard=OpenProfile
+function U.OpenPrivateProfile()
+    local owner=ns.PublicProfile
+    if not owner or ns.CompetitivePreview.IsActive() or not C_Timer or not C_Timer.NewTimer then return false end
+    local snapshot=owner.Snapshot()
+    local shared=snapshot.profile
+    if not shared or not snapshot.remaining or snapshot.remaining<=0 then return false end
+    EnsureProfileShell()
+    if card:IsShown() then card:Hide() end
+    W.CloseChoices();tournamentCard=nil
+    profileId=shared.peer.guid;privateCard=profileId;profileTabs.active="Overview"
+    local width,height=UIParent:GetWidth(),UIParent:GetHeight()
+    card:SetScale(math.max(.4,math.min(1,(width-24)/800,(height-24)/590)))
+    privateUnsubscribe=owner.Subscribe(function(nextSnapshot)
+        if privateCard and (not nextSnapshot.profile or nextSnapshot.profile.peer.guid~=privateCard) then card:Hide() end
+    end)
+    privateExpiry=C_Timer.NewTimer(snapshot.remaining,function()
+        if privateCard then card:Hide() end
+    end)
+    profile:Show();card:Show();card:Raise();profile.Render()
+    return card:IsShown()
+end
 function U.OpenRivalry(id)
     local d=Data();if not d or not id or not d.me then return false end
     local model=ns.Rivalries.Evaluate(d,"All Duels")
@@ -1114,6 +1170,7 @@ function U.OpenTournamentPlayerCard(member,event,scope)
     if (scope~="SIMULATED" and scope~="PRIVATE_TEST") or type(member)~="table" or type(member.name)~="string" then return false end
     EnsureProfileShell()
     W.CloseChoices()
+    ClearPrivateCard()
     tournamentCard={name=member.name,scope=scope,event=event or (scope=="PRIVATE_TEST" and "Private test" or "Local test"),level=tostring(member.level or "Unknown"),
         status=member.checkedIn and "Checked in" or "Registered"}
     local width,height=UIParent:GetWidth(),UIParent:GetHeight()
@@ -1288,7 +1345,7 @@ local function RenderActive(force)
     local f=pages[active]
     failed:Hide()
     f.dataCaption:SetText(Caption())
-    if profile then profile.dataCaption:SetText(Caption()) end
+    if profile and not privateCard then profile.dataCaption:SetText(Caption()) end
     if f:IsVisible() and f:GetWidth()>1 and f:GetHeight()>1 then
         f.Render()
         if pendingScroll[active] then
@@ -1327,6 +1384,7 @@ function U.Refresh()
     if ns.DuelHUD and ns.DuelHUD.InvalidateRank then ns.DuelHUD.InvalidateRank() end
     -- The tournament card is independent of competitive page visibility.
     if tournamentCard and U.IsPlayerCardOpen() then return end
+    if privateCard and U.IsPlayerCardOpen() then profile.Render();return end
     local simulated=ns.CompetitivePreview.IsActive()
     if preview and (preview.scope=="SIMULATED")~=simulated then
         if U.IsPlayerCardOpen() then card:Hide() end
