@@ -181,6 +181,7 @@ local function Build(api)
             local archived=Copy(received);archived.expires=nil
             cached={profile=archived,viewer=Copy(session.me),receivedAt=now,untilTime=now+CACHE_TTL}
             state="received"
+            return true
         end
     end
     function D.Snapshot()
@@ -201,7 +202,11 @@ local function Build(api)
     function D.ResourceCounts()
         return {pending=pending and 1 or 0,receipts=received and 1 or 0,sessions=session and 1 or 0,cached=cached and 1 or 0}
     end
-    function D.CanCommunicate()return Active(Clock()) end
+    function D.CanCommunicate()
+        local hadSession=session~=nil
+        local ok=Active(Clock())
+        return ok,hadSession and not ok
+    end
     return D
 end
 function P.NewSimulated(api)return Build(api) end
@@ -261,8 +266,8 @@ P.Cached=live.Cached
 P.CanRequest=live.CanRequest
 function P.RequestFor(id)local ok,why=live.RequestFor(id);Notify();return ok,why end
 function P.CanCommunicate()
-    local ok=live.CanCommunicate()
-    if not ok then Notify() end
+    local ok,ended=live.CanCommunicate()
+    if ended then Notify() end
     return ok
 end
 function P.GetDiagnosticResources()
@@ -271,7 +276,9 @@ function P.GetDiagnosticResources()
     return r
 end
 ns.Communication.Subscribe(TAG,function(body,channel,sender)
-    if channel=="WHISPER" then live.Receive(body,sender);Notify() end
+    -- Invalid, unrelated and repeated packets must not repaint an open
+    -- profile or restart its UI timer. Notify only for an accepted reply.
+    if channel=="WHISPER" and live.Receive(body,sender) then Notify() end
 end)
 local frame=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_REGEN_DISABLED"}) do frame:RegisterEvent(event) end

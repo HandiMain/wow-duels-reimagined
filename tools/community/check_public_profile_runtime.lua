@@ -112,7 +112,8 @@ for _,client in ipairs({"retail","forever"}) do
     A.EndTargetSession();assert(A.Cached().profile.peer.guid==b.guid and #inbox==0)
     now=409;assert(not A.HasCached(b.guid) and not A.Cached() and A.ResourceCounts().cached==0,"cache expires from original receipt")
     targetA=b;assert(A.Start());available=false;assert(not A.CanCommunicate())
-    available=true;assert(A.Start());now=780;assert(not A.CanCommunicate(),"session expiry")
+    available=true;assert(A.Start());now=now+599;assert(A.CanCommunicate(),"session before deadline")
+    now=now+1;assert(not A.CanCommunicate(),"session expiry")
     assert(A.Start());A.Stop();assert(not A.CanCommunicate() and not A.Cached())
     -- A fresh session may populate exactly one cache. Explicit stop erases
     -- it even when the recipient never opens a profile.
@@ -123,3 +124,130 @@ for _,client in ipairs({"retail","forever"}) do
     print("Private profile protocol mock: PASS "..client)
 end
 assert(not ns.PublicProfile.Snapshot().enabled)
+
+-- Integration across the shipped transport, identity reader, discovery
+-- normalization, catalogue and profile owner. Blizzard APIs remain mocked;
+-- fixture history is not a real observation and never enters SavedVariables.
+local root="addon/DuelsReimagined/Core/"
+for _,client in ipairs({"retail","forever"}) do
+    local now,active=100,1
+    local inbox,frames={},{{},{}}
+    local locked,combat=false,false
+    local secret={}
+    local people={{name="Alpha",second=client=="forever" and "Dawn" or "Home",guid="Player-1234-ABCDEF01"},
+        {name="Beta",second=client=="forever" and "Moon" or "Other",guid="Player-5678-ABCDEF02"}}
+    local function Route(i)
+        local m=people[i]
+        return m.name..(client=="forever" and " " or "-")..m.second
+    end
+    local function Unit(unit)
+        if unit=="player" then return people[active] end
+        if unit=="target" then return people[3-active] end
+    end
+    issecretvalue=function(v)return v==secret end
+    GetTime=function()return now end
+    GetServerTime=function()return 1790000000+math.floor(now) end
+    GetNormalizedRealmName=function()return people[active].second end
+    UnitIsPlayer=function(unit)return Unit(unit)~=nil end
+    UnitGUID=function(unit)local m=Unit(unit);return m and m.guid end
+    UnitName=function(unit)local m=Unit(unit);if m then return m.name,m.second end end
+    UnitFullName=UnitName
+    InCombatLockdown=function()return combat end
+    IsInInstance=function()return false,"none"end
+    Enum={SendAddonMessageResult={Success=0},AddOnRestrictionType={Chat=5}}
+    C_RestrictedActions={IsAddOnRestrictionActive=function()return locked end}
+    CreateFrame=function()
+        local f={events={}}
+        function f:RegisterEvent(event)self.events[event]=true end
+        function f:SetScript(_,fn)self.handler=fn end
+        frames[active][#frames[active]+1]=f;return f
+    end
+    C_ChatInfo={
+        RegisterAddonMessagePrefix=function(prefix)assert(prefix=="DuelsReimagined");return 0 end,
+        SendAddonMessage=function(prefix,payload,channel,target)
+            assert(prefix=="DuelsReimagined" and channel=="WHISPER" and #payload<=240)
+            local to=3-active;assert(target==Route(to),"incorrect native whisper route")
+            inbox[#inbox+1]={to=to,sender=Route(active),body=payload};return 0
+        end,
+    }
+    local peers,consent,reads,changes={},{false,false},{0,0},{0,0}
+    local simulated={false,false}
+    local function Load(n,file)
+        assert(loadfile(root..file..".lua"))("DuelsReimagined",n)
+    end
+    for i=1,2 do
+        active=i
+        local index=i
+        local n={Client={Kind=function()return client end,IsRetail=function()return client=="retail"end,
+                IsForever=function()return client=="forever"end,IsSupported=function()return true end},
+            DuelDetection={Subscribe=noop},
+            Settings={Get=function(key)
+                    if key=="shareDuelistProfile" then return consent[index] end
+                    return true
+                end,
+                GetCharacterTitle=function()return "first"end,
+                GetCharacterCosmetic=function(kind)
+                    return ({background="alliance",border="bronze",effect="frostfall",result="classic"})[kind],true
+                end,
+                GetCharacterShowcase=function()return {"first","begin","double"}end},
+            CompetitivePreview={IsActive=function()return simulated[index]end,
+                Local=function()
+                    reads[index]=reads[index]+1
+                    return {scope="LOCAL",client=client,recordingDisabled=false,
+                        matches={{id="one",kind="standard",outcome="won",time=1790000000},
+                                 {id="two",kind="standard",outcome="won",time=1790000001}}}
+                end},
+            Diagnostics={Record=function(_,detail)error(detail)end}}
+        for _,file in ipairs({"Group","Communication","OpponentDiscovery","Achievements","DuelistTitles","AchievementShowcase","DuelistCollections","PublicProfile"}) do Load(n,file)end
+        peers[i]=n
+        n.PublicProfile.Subscribe(function()changes[index]=changes[index]+1 end)
+    end
+    local function Fire(i,event,...)
+        active=i
+        for _,f in ipairs(frames[i]) do if f.events[event] then f.handler(f,event,...) end end
+    end
+    local function Message(i,body,sender,channel)
+        Fire(i,"CHAT_MSG_ADDON","DuelsReimagined",body,channel or "WHISPER",sender)
+    end
+    local function Deliver()
+        local q=assert(table.remove(inbox,1));Message(q.to,q.body,q.sender);return q
+    end
+    local A,B=peers[1].PublicProfile,peers[2].PublicProfile
+    active=1;assert(not A.RequestFor(people[2].guid) and #inbox==0)
+    assert(A.Start());active=2;assert(B.Start())
+    active=1;assert(A.RequestFor(people[2].guid));local q=Deliver()
+    assert(#inbox==0 and reads[2]==0,"no private reply or progression read")
+    now=now+9;active=1;assert(A.Snapshot().state=="no_reply")
+    consent[2]=true;assert(A.RequestFor(people[2].guid))
+    q=Deliver()
+    assert(#inbox==1 and reads[2]==1)
+    local answer=inbox[1]
+    local before=changes[1]
+    for i=1,20 do
+        Message(1,answer.body,"Stranger-Realm")
+        Message(1,answer.body,answer.sender,"PARTY")
+        Message(1,answer.body,secret)
+        Message(1,"V1|malformed",answer.sender)
+    end
+    assert(changes[1]==before and #inbox==1,"unaccepted packets must not invalidate UI")
+    Deliver();active=1
+    local received=assert(A.Snapshot().profile)
+    assert(received.appearance.title=="first" and received.appearance.background=="alliance")
+    assert(received.appearance.effect=="frostfall" and #received.appearance.pins==3)
+    assert(received.rating==nil and received.history==nil and consent[1]==false)
+    assert(changes[1]==before+1)
+    Message(1,answer.body,answer.sender);assert(changes[1]==before+1,"duplicate reply must not repaint")
+    Fire(1,"PLAYER_TARGET_CHANGED")
+    assert(not A.CanCommunicate() and A.HasCached(people[2].guid))
+    before=changes[1]
+    for i=1,20 do Message(1,answer.body,answer.sender) end
+    assert(changes[1]==before,"disabled transport must not repaint cached view")
+    Fire(1,"PLAYER_REGEN_DISABLED");assert(not A.Cached())
+    active=1;locked=true;assert(not A.Start() and #inbox==0)
+    locked=false;combat=true;assert(not A.Start());combat=false
+    simulated[1]=true;assert(not A.Start());simulated[1]=false
+    assert(A.Start());A.Stop()
+    assert(not A.CanCommunicate() and not A.Cached() and A.GetDiagnosticResources().pending==0)
+    assert(_G.DuelsReimaginedCompetitiveDB==nil and _G.DuelsReimaginedCharacterDB==nil)
+    print("Private profile shipped adapter mock: PASS "..client.." (actual identity, transport, catalog, privacy, rejected packet silence and cleanup)")
+end
