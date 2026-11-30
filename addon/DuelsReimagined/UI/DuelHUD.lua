@@ -310,6 +310,7 @@ if ns.Tooltips then
         detail=function() return rankHelp end})
 end
 local challenge,forfeit
+local prepButton
 local lastRequest
 local function Native(fn,unit)
     note:SetTextColor(unpack(C.muted))
@@ -433,6 +434,9 @@ end
 local function StopLayout()
     CancelCollapse();ns.Motion.Stop(layoutKey);layoutHeight=nil
 end
+local function AlignPreparation()
+    if ns.PreparationUI then ns.PreparationUI.Align(not folded and not dragging and root:IsShown() and layoutHeight~=nil and math.abs(root:GetHeight()-layoutHeight)<.02) end
+end
 local function ApplyHeight(height)
     root:SetHeight(height);body:SetHeight(height)
     Place(fill,8,29,WIDTH-16,math.max(1,height-37))
@@ -445,12 +449,14 @@ local function ApplyHeight(height)
     -- Hide content during growth until its bottom lane fits. On shrink the
     -- new, shorter content already fits. No clipping or protruding controls.
     content:SetShown(not folded and layoutHeight~=nil and height>=layoutHeight-.01)
+    AlignPreparation()
     if ns.Notifications then ns.Notifications.Reanchor() end
 end
 local function Resize(height,quietIdle)
     if layoutHeight==height then return end
     local first=layoutHeight==nil
     CancelCollapse();ns.Motion.Stop(layoutKey);layoutHeight=height
+    if ns.PreparationUI then ns.PreparationUI.Disarm() end
     local function Move()
         if folded or not root:IsShown() or layoutHeight~=height then return end
         local from=root:GetHeight()
@@ -535,11 +541,29 @@ local function Layout(kind)
     Place(forfeit,106,pending and 174 or 190,124,25)
     local adaptive=Settings.Get("duelHUDAdaptive")~=false
     local base=adaptive and HEIGHTS[kind] or HEIGHTS.selected
+    local prep=ns.DuelPreparation
+    local prepUI=ns.PreparationUI
+    if prep and prepUI then
+        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not sessionPreview and not Combat() and prep.Safe()
+        local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
+        if not prepButton then
+            prepButton=Action("Check Preparation",14,204,145,25,function()
+                if ns.DuelPreparation then ns.DuelPreparation.Request(false) end
+            end)
+        end
+        prepButton:SetShown(allowed and selected)
+        if allowed and selected then
+            Place(prepButton,14,204+extra,145,25)
+            Place(challenge,177,204+extra,145,25)
+            base=base+extra
+        elseif allowed and kind=="idle" then base=math.max(base,66+extra+17) end
+    end
     if kind~="idle" and kind~="selected" then sessionPreview=false end
     local show=(kind=="idle" or kind=="selected") and (sessionPreview or Settings.Get("duelHUDSessionStats")==true)
     sessionPanel:SetShown(show)
     if show then Place(sessionPanel,0,base-18,WIDTH,104);PaintSession() end
     Resize(base+(show and 104 or 0),adaptive and kind=="idle")
+    AlignPreparation()
 end
 local function Tick()
     if preview then return end
@@ -748,6 +772,7 @@ function H.ApplyPosition()
     -- Folding therefore never moves the title or its notification anchor.
     root:SetPoint("TOP",UIParent,"BOTTOMLEFT",UIParent:GetWidth()*x*ratio,UIParent:GetHeight()*y*ratio+HEIGHT/2)
     if ns.Notifications then ns.Notifications.Reanchor() end
+    AlignPreparation()
 end
 local function StopDrag()
     if not dragging then return end
@@ -759,11 +784,11 @@ local function StopDrag()
         Settings.SetDuelHUDPosition(x*ratio/UIParent:GetWidth(),y*ratio/UIParent:GetHeight())
     end
     if ns.Notifications then ns.Notifications.Reanchor() end
-    H.ApplyOpacity()
+    H.ApplyOpacity();AlignPreparation()
 end
 header:SetScript("OnDragStart",function()
     if Settings.Get("duelHUDLocked") or Combat() then return end
-    dragging=true;root:StartMoving();H.ApplyOpacity(true)
+    dragging=true;if ns.PreparationUI then ns.PreparationUI.Disarm() end;root:StartMoving();H.ApplyOpacity(true)
 end)
 header:SetScript("OnDragStop",StopDrag)
 local unsubscribe,unsubscribeDiscovery
@@ -788,6 +813,7 @@ function H.Fold(value)
     local want=value==true
     if want==folded then return end
     StopDrag();StopLayout();CancelProbeRetry();folded=want
+    if ns.PreparationUI then ns.PreparationUI.Stop() end
     if folded then sessionPreview=false end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
     content:Hide()
@@ -829,6 +855,7 @@ root:SetScript("OnShow",function()
     Receive(ns.DuelDetection.GetSnapshot());ProbeSelected();Paint()
 end)
 root:SetScript("OnHide",function()
+    if ns.PreparationUI then ns.PreparationUI.Stop() end
     StopDrag();StopLayout();hoverGeneration=hoverGeneration+1
     sessionPreview=false;sessionCache=nil
     if unsubscribe then unsubscribe();unsubscribe=nil end
@@ -903,6 +930,9 @@ function H.Refresh()
         end
         ns.Notifications.OnTournamentProgress(p,enabled and (tournamentActive or p and p.bracket and p.bracket.state=="completed"))
     end
+end
+function H.PreparationChanged()
+    if root:IsShown() and not folded then Paint();UpdateDriver() end
 end
 function H.InvalidateRank()
     -- Lazy refresh avoids replaying the ledger on repeated Hall resizes.

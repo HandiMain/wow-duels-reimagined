@@ -153,6 +153,7 @@ local notificationsCard = Card(interface, 549, 100)
 local hudCard = Card(widgetPage, 0, 290)
 local hudNotificationsCard = Card(widgetPage, 298, 340)
 local boundaryCard = Card(widgetPage, 646, 380)
+local preparationCard = Card(widgetPage, 1040, 360)
 local countdownCard = Card(combatVisuals, 0, 180)
 local resultCard = Card(combatVisuals, 188, 210)
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Combat Visuals",combatVisuals.scrollOwner) end
@@ -280,6 +281,7 @@ Section(hudNotificationsCard, "widgetNotifications", "Notifications",
     "Choose the notifications attached to your duel companion.",
     "Notification audio follows Blizzard's Effects volume.")
 Section(boundaryCard,"widget","Boundary Assistant","Estimated duel area and native boundary warnings.","Distance is approximate; Blizzard warnings take priority.")
+Section(preparationCard,"widget","Duel Preparation","Personal readiness reminders before a duel.","Optional, silent and advisory; click-to-cast only out of combat.")
 Section(countdownCard,"countdown","Duel Countdown",
     "Show a cinematic countdown when a duel begins.",
     "The fight cue follows the observed Blizzard countdown; reduced motion is respected.")
@@ -356,6 +358,46 @@ local hudAdaptiveRow=AddToggle(hudCard,"widget","duelHUDAdaptive","Adaptive layo
     "Automatically resize as the duel state changes. Off keeps a fixed height.",-148,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
+local preparationRows,preparationEntries={},{}
+do
+    local definitions={
+        {"prepEnabled","Enable preparation checks","Show relevant warnings while preparing to challenge another player."},
+        {"prepClickCast","Click to cast","Cast supported, learned preparation spells when you click a warning outside combat."},
+        {"prepHealth","Low health","Warn below 90% health."},
+        {"prepMana","Low mana","Warn below 80% mana on mana-using characters."},
+        {"prepDurability","Low durability","Warn if a readable equipped item is below 25% durability."},
+        {"prepFortitude","Power Word: Fortitude","Remind you to apply this learned buff.",true},
+        {"prepInnerFire","Inner Fire","Remind you to apply this learned Forever buff.",true},
+        {"prepShadowform","Shadowform","Remind you to activate your applicable learned form.",true},
+        {"prepIntellect","Arcane Intellect","Remind you to apply this learned buff.",true},
+        {"prepMark","Mark of the Wild","Remind you to apply this learned buff.",true},
+        {"prepShout","Battle Shout","Remind you to apply this learned buff.",true},
+        {"prepSkyfury","Skyfury","Remind you to apply this learned buff.",true},
+        {"prepBronze","Blessing of the Bronze","Remind you to apply this learned buff.",true},
+        {"prepLethalPoison","Lethal poison","Remind you to choose a learned lethal poison.",true},
+        {"prepUtilityPoison","Utility poison","Remind you to choose a learned utility poison.",true},
+        {"prepWeapon","Weapon enhancement","Remind you if the main hand has no readable temporary enchant.",true},
+        {"prepPet","Pet readiness","Remind you about missing or dead pets in supported builds.",true},
+    }
+    for i,def in ipairs(definitions) do
+        local key,title,help,classSpecific=def[1],def[2],def[3],def[4]
+        local row=AddToggle(preparationCard,"widget",key,title,help,-90-(i-1)*30,false)
+        local visible=classSpecific and function()return ns.DuelPreparation.ChecksForClass()[key]==true end or nil
+        preparationRows[#preparationRows+1]={key=key,row=row}
+        preparationEntries[#preparationEntries+1]={widget=row,visible=visible}
+    end
+    for _,def in ipairs({{"checkPreparation","Check preparation now",false},{"previewPreparation","Preview preparation warnings",true}}) do
+        local key,title,sample=def[1],def[2],def[3]
+        local button=Style.Action(preparationCard,title,"footer")
+        button:SetHeight(30);MarkPosition(button,preparationCard,-360)
+        button:SetScript("OnClick",function()
+            local ok,why=ns.DuelPreparation.Request(sample)
+            if not ok and ns.Feedback then ns.Feedback.Toast(why,button) end
+        end)
+        RegisterOption(key,title,sample and "Show sample warnings; no spells are cast." or "Check your character without selecting an opponent.","widget",button)
+        preparationEntries[#preparationEntries+1]={widget=button,height=30}
+    end
+end
 local boundaryRows={}
 boundaryRows[1]=AddToggle(boundaryCard,"widget","boundaryEnabled","Enable boundary assistant","Guide you during ordinary outdoor duels.",-90,false)
 boundaryRows[2]=AddToggle(boundaryCard,"widget","boundaryCompass","Attach compass to widget","Off: move the independent compass during preview. Its position is saved.",-120,false)
@@ -976,6 +1018,7 @@ local widgetGroups = {
         { widget = hudStatsRow }, { widget = sessionPreviewButton, height=30 }, { widget = resetSession, height=30 },
         { widget = editTournamentHUD, height=30 },
     }},
+    { card = preparationCard, entries = preparationEntries },
     { card = boundaryCard, entries = {
         {widget=boundaryRows[1]}, {widget=boundaryRows[6]}, {widget=boundaryRows[2]},
         {widget=boundaryChoiceRows[4][1]}, {widget=boundaryPreview,height=30},
@@ -1059,6 +1102,9 @@ function Options.Refresh()
                 "The AddOn Compartment is unavailable on this WoW client." or nil))
         widget:SetChecked(Settings.Get(entry.key))
         widget:SetModified(Settings.IsModified(entry.key))
+    end
+    for _,entry in ipairs(preparationRows) do
+        if entry.key~="prepEnabled" then entry.row:SetAvailable(Settings.Get("prepEnabled"),"Enable preparation checks first.") end
     end
     local boundaryOn=Settings.Get("boundaryEnabled")
     for i=2,#boundaryRows do boundaryRows[i]:SetAvailable(boundaryOn,"Enable the boundary assistant first.") end

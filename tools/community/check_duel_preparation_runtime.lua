@@ -1,0 +1,144 @@
+-- Exercise shipped model and secure overlay wiring with isolated mock APIs.
+-- No actual WoW spell cast, secure execution or in-game behavior is asserted.
+local frames,clock,timers={},0,{}
+local noop=function()end
+local function Frame(parent,template)
+    local f={parent=parent,template=template,shown=true,events={},scripts={},attrs={},w=336,h=310,scale=1}
+    setmetatable(f,{__index=function(_,k)return type(k)=="string" and k:match("^[A-Z]") and noop or nil end})
+    function f:RegisterEvent(e)self.events[e]=true end
+    function f:UnregisterAllEvents()self.events={}end
+    function f:SetScript(k,v)self.scripts[k]=v end
+    function f:GetScript(k)return self.scripts[k]end
+    function f:SetSize(w,h)self.w,self.h=w,h end
+    function f:SetWidth(w)self.w=w end
+    function f:SetHeight(h)self.h=h end
+    function f:GetWidth()return self.w end
+    function f:GetHeight()return self.h end
+    function f:GetCenter()return 340,300 end
+    function f:GetEffectiveScale()return self.scale*(self.parent and self.parent:GetEffectiveScale() or 1)end
+    function f:SetScale(s)self.scale=s end
+    function f:GetFrameLevel()return 4 end
+    function f:GetParent()return self.parent end
+    function f:SetPoint(...)self.point={...}end
+    function f:SetText(s)self.text=s end
+    function f:SetAttribute(k,v)assert(not combat,"insecure attribute mutation in combat");self.attrs[k]=v end
+    function f:Show()self.shown=true end
+    function f:Hide()self.shown=false end
+    function f:IsShown()return self.shown end
+    function f:CreateTexture()return Frame(self)end
+    frames[#frames+1]=f;return f
+end
+UIParent=Frame()
+CreateFrame=function(_,_,parent,template)return Frame(parent,template)end
+RegisterStateDriver=function(f,state,condition)
+    assert(f.parent==UIParent and state=="prepcombat" and condition=="[combat] combat; clear")
+    f.stateDriver=true
+end
+C_Timer={NewTimer=function(delay,fn)
+    local t={at=clock+delay,fn=fn}
+    function t:Cancel()self.cancelled=true end
+    timers[#timers+1]=t;return t
+end}
+local function Advance(to)
+    while true do
+        local first
+        for _,t in ipairs(timers) do if not t.cancelled and t.at<=to and (not first or t.at<first.at) then first=t end end
+        if not first then break end
+        clock=first.at;first.cancelled=true;first.fn()
+    end
+    clock=to
+end
+local client,class,spec="forever","PRIEST",258
+combat=false
+local secret={}
+issecretvalue=function(v)return v==secret end
+InCombatLockdown=function()return combat end
+UnitAffectingCombat=function()return combat end
+UnitIsDeadOrGhost=function()return false end
+IsInInstance=function()return false end
+UnitClass=function()return class,class end
+GetSpecialization=function()return 1 end
+GetSpecializationInfo=function()return spec end
+local hp,mana,dur=100,100,100
+local reads=0
+UnitHealth=function()reads=reads+1;return hp end
+UnitHealthMax=function()return 100 end
+UnitPowerType=function()return 0 end
+UnitPower=function()return mana end
+UnitPowerMax=function()return 100 end
+GetInventoryItemDurability=function(slot)if slot==1 then return dur,100 end end
+local names={[588]="Inner Fire",[10952]="Inner Fire",[1243]="Power Word: Fortitude",[10938]="Power Word: Fortitude",[21562]="Power Word: Fortitude",[232698]="Shadowform",[15473]="Shadowform"}
+local known={[10952]=true,[10938]=true,[15473]=true}
+IsPlayerSpell=function(id)return known[id]==true end
+C_Spell={GetSpellInfo=function(id)if names[id] then return {name=names[id],iconID=135987} end end}
+local auraList={}
+local restricted=false
+C_Secrets={ShouldAurasBeSecret=function()return restricted end}
+C_UnitAuras={GetAuraDataByIndex=function(_,i)return auraList[i] end}
+local prefs={}
+local snap={scope="LOCAL",state="idle"}
+local hud=Frame(UIParent);local content=Frame(hud)
+local ns={Client={Kind=function()return client end,IsSupported=function()return true end},
+    Settings={Get=function(k)if prefs[k]~=nil then return prefs[k] end;return k:match("^prep")~=nil end},
+    DuelDetection={GetSnapshot=function()return snap end},
+    DuelHUD={GetRegularNotificationAnchor=function()return hud end,IsFolded=function()return false end},
+    Motion={Stop=noop,Fade=noop},
+    Style={color={pale={1,1,1},muted={.8,.8,.8}},Text=function(parent,text)local f=Frame(parent);f:SetText(text);return f end,Plate=noop}}
+local function Load(path)assert(loadfile("addon/DuelsReimagined/"..path))("DuelsReimagined",ns)end
+Load("Core/PreparationRules.lua");Load("Core/DuelPreparation.lua")
+local P=ns.DuelPreparation
+local driver=frames[#frames]
+local function ByKey(rows,key)for _,r in ipairs(rows)do if r.key==key then return r end end end
+local rows,states=P.Evaluate()
+assert(ByKey(rows,"prepInnerFire").spell==10952 and ByKey(rows,"prepFortitude").spell==10938)
+assert(ByKey(rows,"prepShadowform").spell==15473)
+auraList={{name="Inner Fire",spellId=588}}
+rows,states=P.Evaluate();assert(not ByKey(rows,"prepInnerFire") and states.prepInnerFire=="ready")
+restricted=true;rows,states=P.Evaluate();assert(not ByKey(rows,"prepInnerFire") and states.prepInnerFire=="unknown")
+restricted=false;auraList={{name=secret,spellId=588}}
+rows,states=P.Evaluate();assert(states.prepInnerFire=="unknown")
+auraList={};hp,mana,dur=65,50,18
+rows=P.Evaluate();assert(ByKey(rows,"prepHealth") and ByKey(rows,"prepMana") and ByKey(rows,"prepDurability"))
+hp=secret;rows,states=P.Evaluate();assert(not ByKey(rows,"prepHealth") and states.prepHealth=="unknown")
+hp,mana,dur=100,100,100
+client="retail";known={[21562]=true,[232698]=true,[10952]=true};spec=257
+rows=P.Evaluate();assert(ByKey(rows,"prepFortitude") and not ByKey(rows,"prepInnerFire") and not ByKey(rows,"prepShadowform"))
+spec=258;rows=P.Evaluate();assert(ByKey(rows,"prepShadowform"))
+prefs.prepShadowform=false;rows=P.Evaluate();assert(not ByKey(rows,"prepShadowform"));prefs.prepShadowform=true
+P.SetContext(true);assert(driver.events.UNIT_AURA and P.GetDiagnosticResources().sessions==1)
+auraList={{name="Power Word: Fortitude",spellId=21562}}
+driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(.1)
+rows=P.GetRows();assert(ByKey(rows,"prepFortitude").resolved)
+Advance(.6);rows=P.GetRows();assert(not ByKey(rows,"prepFortitude"))
+P.Stop();assert(not next(driver.events) and P.GetDiagnosticResources().timers==0)
+Load("UI/PreparationUI.lua");local U=ns.PreparationUI
+auraList={};dur=18
+assert(U.Layout(hud,content,"selected",204,true)>0)
+U.Align(true)
+local buttons={}
+for _,f in ipairs(frames)do if f.template and f.template:find("SecureActionButtonTemplate",1,true) then buttons[#buttons+1]=f end end
+assert(#buttons==2 and U.GetDiagnosticResources().armed==2)
+for _,b in ipairs(buttons)do
+    assert(b.parent==UIParent and b.point[2]==UIParent and b.attrs.type1=="spell" and b.attrs.unit=="player" and b.stateDriver)
+end
+U.Align(false);assert(U.GetDiagnosticResources().armed==0)
+U.Align(true);assert(U.GetDiagnosticResources().armed==2)
+prefs.prepClickCast=false;U.Align(true);assert(U.GetDiagnosticResources().armed==0)
+prefs.prepClickCast=true;U.Align(true)
+-- Model the native state handler independently; the test does not assert
+-- actual protected execution, only the configured combat transition.
+for _,b in ipairs(buttons)do
+    local snippet=assert(loadstring(b.attrs["_onstate-prepcombat"]))
+    setfenv(snippet,{self=b,newstate="combat"});snippet()
+    assert(not b.shown and not b.attrs.type1)
+end
+combat=true;U.Stop();assert(not next(driver.events) and P.GetDiagnosticResources().sessions==0)
+combat=false
+assert(P.Request(true));local before=reads
+assert(U.Layout(hud,content,"idle",66,true)>0);U.Align(true)
+assert(reads==before and U.GetDiagnosticResources().armed==0 and P.Mode()=="preview")
+assert(driver.events.PLAYER_REGEN_DISABLED)
+driver.scripts.OnEvent(driver,"PLAYER_REGEN_DISABLED");assert(P.Mode()==nil and P.GetDiagnosticResources().timers==0)
+U.Stop();assert(U.GetDiagnosticResources().armed==0)
+snap.state="accepted";assert(not P.Request(false));assert(U.Layout(hud,content,"active",66,false)==0)
+print("Duel preparation model and UI mock: PASS (client rules, learned ranks, unknown data, resolution, secure attributes, preview, cleanup)")

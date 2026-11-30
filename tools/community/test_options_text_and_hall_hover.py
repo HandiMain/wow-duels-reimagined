@@ -21,8 +21,9 @@ class TextSafeOptionsAndHoverTests(unittest.TestCase):
             'function appearance:Relayout(width)',
             'function interface:Relayout(width)',
         ): self.assertIn(t,o)
-        self.assertEqual(o.count('Section('),12)
+        self.assertEqual(o.count('Section('),13)
         self.assertIn('Section(boundaryCard,"widget","Boundary Assistant",',o)
+        self.assertIn('Section(preparationCard,"widget","Duel Preparation",', o)
         self.assertIn('Section(resultCard,"result","Duel Result",',o)
         self.assertIn('headingBand:SetClipsChildren(false)',o)
         self.assertIn('(width - 24) / BANNER_REFERENCE_WIDTH',o)

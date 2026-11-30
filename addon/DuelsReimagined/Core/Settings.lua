@@ -90,6 +90,23 @@ local boolDefaults = {
     duelHUDAdaptive = true,
     duelHUDSessionStats = false,
     boundaryEnabled = true,
+    prepEnabled = true,
+    prepClickCast = true,
+    prepHealth = true,
+    prepMana = true,
+    prepDurability = true,
+    prepFortitude = true,
+    prepInnerFire = true,
+    prepShadowform = true,
+    prepIntellect = true,
+    prepMark = true,
+    prepShout = true,
+    prepSkyfury = true,
+    prepBronze = true,
+    prepLethalPoison = true,
+    prepUtilityPoison = true,
+    prepWeapon = true,
+    prepPet = true,
     boundaryCompass = true, -- attachment, not visibility
     boundaryShowCompass = true,
     boundaryMinimap = true,
@@ -977,6 +994,9 @@ function Settings.Set(key, value)
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats" then
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key:match("^prep") then
+        if ns.DuelPreparation then ns.DuelPreparation.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key:match("^boundary") then
         if (key=="boundarySound" or key=="boundaryEnabled") and not value and ns.CountdownAudio then ns.CountdownAudio.Stop("boundary") end

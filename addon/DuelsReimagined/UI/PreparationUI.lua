@@ -1,0 +1,179 @@
+local _,ns=...
+-- Unprotected visuals are owned by the HUD. Protected spell hitboxes are
+-- independent UIParent children, anchored to UIParent coordinates only.
+local U={};ns.PreparationUI=U
+local P,S,M,Style=ns.DuelPreparation,ns.Settings,ns.Motion,ns.Style
+local panel,heading,summary,advisory
+local rows,buttons={},{}
+local displayed={}
+local available=false
+local owner,content
+local amber={1,.72,.24}
+local green={.47,.85,.48}
+local function SafeNumber(v)
+    if type(issecretvalue)=="function" then local ok,s=pcall(issecretvalue,v);if not ok or s then return end end
+    if type(v)=="number" and v==v and math.abs(v)<math.huge then return v end
+end
+local function CanModify()
+    if type(InCombatLockdown)~="function" then return false end
+    local ok,v=pcall(InCombatLockdown)
+    if not ok or (issecretvalue and issecretvalue(v)) then return false end
+    return v==false
+end
+local function HideButton(b)
+    if not b or not CanModify() then return end
+    b:SetAttribute("type1",nil);b:SetAttribute("spell",nil);b:SetAttribute("unit",nil);b:Hide()
+    b.prepSpell=nil;b.prepUnit=nil
+end
+function U.Disarm()
+    available=false
+    for _,b in pairs(buttons) do HideButton(b) end
+end
+local function CreateButton(i)
+    if not CanModify() or type(RegisterStateDriver)~="function" then return end
+    local ok,b=pcall(CreateFrame,"Button",nil,UIParent,"SecureActionButtonTemplate,SecureHandlerStateTemplate")
+    if not ok or not b then return end
+    b:Hide();b:RegisterForClicks("LeftButtonUp","LeftButtonDown")
+    b:SetFrameStrata("MEDIUM");b:EnableMouse(true)
+    -- Native secure state removes the action and hides the hitbox upon
+    -- combat entry. Combat exit never auto-shows stale actions.
+    b:SetAttribute("_onstate-prepcombat",[[if newstate == "combat" then
+        self:SetAttribute("type1", nil)
+        self:Hide()
+    end]])
+    if not pcall(RegisterStateDriver,b,"prepcombat","[combat] combat; clear") then return end
+    local highlight=b:CreateTexture(nil,"HIGHLIGHT")
+    highlight:SetAllPoints(b);highlight:SetColorTexture(1,.77,.34,.12)
+    buttons[i]=b
+    return b
+end
+local function Position(b,row)
+    local x,y=row:GetCenter()
+    x,y=SafeNumber(x),SafeNumber(y)
+    local rs,us=SafeNumber(row:GetEffectiveScale()),SafeNumber(UIParent:GetEffectiveScale())
+    local w,h=SafeNumber(row:GetWidth()),SafeNumber(row:GetHeight())
+    if not x or not y or not rs or not us or us<=0 or not w or not h then return false end
+    local ratio=rs/us
+    b:SetScale(1);b:ClearAllPoints()
+    b:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x*ratio,y*ratio)
+    b:SetSize(w*ratio,h*ratio)
+    b:SetFrameLevel(row:GetFrameLevel()+5)
+    return true
+end
+function U.Align(settled)
+    available=settled==true
+    if not CanModify() then return end
+    local allow=available and owner and owner:IsShown() and content and content:IsShown() and panel and panel:IsShown()
+        and P.IsLive() and S.Get("prepClickCast")==true
+    for i,row in ipairs(rows) do
+        local v=displayed[i]
+        local b=buttons[i]
+        local valid=allow and v and v.spell and not v.resolved and row:IsShown()
+        if valid then
+            b=b or CreateButton(i)
+            if b and Position(b,row) then
+                b:SetAttribute("type1","spell")
+                b:SetAttribute("spell",v.spell)
+                b:SetAttribute("unit",v.unit)
+                b.prepSpell=v.spell;b.prepUnit=v.unit
+                b:Show()
+                row.detail:SetText("Click to cast")
+            else
+                HideButton(b)
+                row.detail:SetText(v.detail or "Prepare manually")
+            end
+        else
+            HideButton(b)
+            if v and v.spell and not v.resolved then row.detail:SetText(v.detail or "Prepare manually") end
+        end
+    end
+end
+local function Text(parent,text,size,color,x,y,w,h,align)
+    local t=Style.Text(parent,text,size,color)
+    t:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y);t:SetSize(w,h)
+    t:SetJustifyH(align or "LEFT");t:SetWordWrap(false)
+    return t
+end
+local function Build(parent)
+    panel=CreateFrame("Frame",nil,parent);panel:EnableMouse(false);panel:Hide()
+    panel:SetWidth(308)
+    local divider=panel:CreateTexture(nil,"ARTWORK")
+    divider:SetColorTexture(.52,.34,.17,.8);divider:SetPoint("TOPLEFT",panel,"TOPLEFT",0,0);divider:SetSize(308,1)
+    heading=Text(panel,"Preparation Check",13,Style.color.pale,0,4,308,19,"CENTER")
+    summary=Text(panel,"",11,amber,0,24,308,18,"CENTER")
+    advisory=Text(panel,"Warnings are advisory. You can still duel.",10,Style.color.muted,0,0,308,16,"CENTER")
+end
+local function BuildRow(i)
+    local f=CreateFrame("Frame",nil,panel)
+    f:SetSize(300,33);f:EnableMouse(false);f:Hide()
+    local back=f:CreateTexture(nil,"BACKGROUND");back:SetAllPoints(f);back:SetColorTexture(.19,.12,.06,.86)
+    f.back=back
+    Style.Plate(f,"cardBody",{corner=9})
+    f.icon=f:CreateTexture(nil,"ARTWORK");f.icon:SetSize(25,25);f.icon:SetPoint("LEFT",f,"LEFT",5,0)
+    f.icon:SetTexCoord(.07,.93,.07,.93)
+    f.title=Text(f,"",12,Style.color.pale,36,2,237,16)
+    f.detail=Text(f,"",10,Style.color.muted,36,17,237,13)
+    f.mark=Text(f,"!",16,amber,274,3,22,25,"CENTER")
+    rows[i]=f
+    return f
+end
+local function PaintRow(f,v,i)
+    local changed=f.key~=v.key or f.resolved~=v.resolved
+    f.key,f.resolved=v.key,v.resolved
+    f:ClearAllPoints();f:SetPoint("TOPLEFT",panel,"TOPLEFT",4,-(45+(i-1)*35))
+    f.icon:SetTexture(v.icon or 134400)
+    f.title:SetText(v.resolved and "Resolved" or v.title)
+    f.title:SetTextColor(unpack(v.resolved and green or Style.color.pale))
+    f.mark:SetText(v.resolved and "✓" or "!");f.mark:SetTextColor(unpack(v.resolved and green or amber))
+    f.detail:SetText(v.resolved and v.title or v.detail or "")
+    f.back:SetColorTexture(v.resolved and .10 or .19,v.resolved and .22 or .12,v.resolved and .09 or .06,.86)
+    f:Show()
+    if changed then
+        M.Stop(f)
+        f:SetAlpha(S.Get("reduceMotion") and 1 or .35)
+        M.Fade(f,1,.18+math.min(i-1,4)*.025)
+    end
+end
+-- Return extra height to the sole HUD layout owner. Nothing changes the
+-- existing challenge/ranking eligibility or countdown/result position.
+function U.Layout(root,parent,kind,top,allowed)
+    owner,content=root,parent
+    P.SetContext(allowed)
+    local mode=P.Mode()
+    local list,count=P.GetRows()
+    local show=allowed and (#list>0 or mode~=nil)
+    if not show then U.Hide();return 0 end
+    if not panel then Build(parent) end
+    U.Disarm()
+    panel:ClearAllPoints();panel:SetPoint("TOPLEFT",parent,"TOPLEFT",14,-top)
+    local height=65+#list*35
+    panel:SetHeight(height)
+    heading:SetText(mode=="preview" and "Preparation Check • PREVIEW" or "Preparation Check")
+    summary:SetText(count>0 and (count..(count==1 and " preparation warning" or " preparation warnings"))
+        or (#list>0 and "Preparation updated" or "No readable warnings detected"))
+    summary:SetTextColor(unpack(count>0 and amber or green))
+    advisory:ClearAllPoints();advisory:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-(height-17))
+    advisory:SetText(mode=="preview" and "Sample only — no spells will be cast."
+        or "Warnings are advisory. You can still duel.")
+    displayed=list
+    for i,v in ipairs(list) do PaintRow(rows[i] or BuildRow(i),v,i) end
+    for i=#list+1,#rows do M.Stop(rows[i]);rows[i]:Hide();rows[i].key=nil end
+    panel:Show()
+    return height+5
+end
+function U.Hide()
+    U.Disarm();displayed={}
+    if panel then panel:Hide() end
+    for _,f in ipairs(rows) do M.Stop(f);f:Hide();f.key=nil end
+end
+function U.Stop()
+    U.Hide();P.Stop()
+end
+function U.GetDiagnosticResources()
+    local shown=0
+    local count=0
+    for _,b in pairs(buttons) do count=count+1;if b:IsShown() then shown=shown+1 end end
+    return {panels=panel and 1 or 0,rows=#rows,secureButtons=count,armed=shown}
+end
+
+P.SetListener(function()if ns.DuelHUD and ns.DuelHUD.PreparationChanged then ns.DuelHUD.PreparationChanged() end end)

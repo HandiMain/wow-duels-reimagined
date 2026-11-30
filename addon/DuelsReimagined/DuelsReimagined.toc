@@ -16,6 +16,8 @@ Core\CountdownAudio.lua
 Core\Group.lua
 Core\DuelDetection.lua
 Core\DuelBoundary.lua
+Core\PreparationRules.lua
+Core\DuelPreparation.lua
 Core\DuelSelfTest.lua
 Core\Diagnostics.lua
 # Academy deferred: Core\CombatCapabilities.lua
@@ -98,6 +100,7 @@ UI\TournamentUI.lua
 UI\TournamentHUD.lua
 UI\DuelHUD.lua
 UI\DuelBoundaryUI.lua
+UI\PreparationUI.lua
 UI\DuelCountdown.lua
 UI\DuelResult.lua
 UI\EditMode.lua
