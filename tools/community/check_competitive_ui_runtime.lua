@@ -237,6 +237,7 @@ for _,entry in ipairs({{ns.Achievements,"Current","awards"},{ns.DuelistTitles,"M
 end
 assert(ClickVisible("Statistics"))
 assert(modelCalls.awards==0 and modelCalls.titles==0 and modelCalls.collections==0,"records must not evaluate hidden cosmetics")
+assert(HasText("Performance Insights") and HasText("Win Rate Progression") and HasText("Last 20 duels"))
 assert(HasText("Personal Records") and HasText("Greatest Rival") and HasText("Recent Encounters"))
 assert(HasText("Class Matchups") and HasText("Strongest matchup") and HasText("Weakest matchup") and HasText("Evoker"))
 local statsScroll

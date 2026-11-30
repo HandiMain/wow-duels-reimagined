@@ -144,3 +144,119 @@ function R.RunSelfTest()
     assert(next(R.Evaluate({scope="LOCAL",matches={}},"All Duels").values)==nil)
     return true
 end
+
+-- Private profile insights: a detached projection of the same newest-first
+-- match history. No new history, persistence, network, or event owner.
+function R.Insights(data,filter,period)
+    period=period==50 and 50 or period=="all" and "all" or 20
+    filter=(filter=="Ranked" or filter=="Unranked") and filter or "All Duels"
+    local out={scope=type(data)=="table" and data.scope,filter=filter,period=period,
+        count=0,wins=0,losses=0,form={},points={},lengths={}}
+    if type(data)~="table" or (data.scope~="LOCAL" and data.scope~="SIMULATED") or data.storageReason then
+        out.reason="Performance history unavailable";return out
+    end
+    if data.scope=="LOCAL" and data.recordingDisabled then out.reason="Duel recording is not active";return out end
+    local rows,seen={},{}
+    for _,m in ipairs(data.matches or {}) do
+        if type(m)=="table" and type(m.id)=="string" and m.id~="" and not seen[m.id] then
+            seen[m.id]=true
+            if m.kind=="standard" and (m.outcome=="won" or m.outcome=="lost") and m.category~="Disputed" and Mode(m,filter) then
+                rows[#rows+1]=m
+            end
+        end
+    end
+    local n=period=="all" and #rows or math.min(period,#rows)
+    out.count=n
+    if n==0 then out.reason="No recorded duels for this filter";return out end
+    local function Aggregate(first,last)
+        local wins,total,duration,observed=0,0,0,0
+        for i=first,last do
+            local row=rows[i]
+            if row then
+                total=total+1;if row.outcome=="won" then wins=wins+1 end
+                if Num(row.duration) and row.duration>0 then duration=duration+row.duration;observed=observed+1 end
+            end
+        end
+        return {count=total,wins=wins,losses=total-wins,rate=total>0 and wins/total or nil,
+            duration=observed>0 and duration/observed or nil,durationCount=observed}
+    end
+    local now=Aggregate(1,n)
+    out.wins,out.losses,out.rate,out.duration,out.durationCount=now.wins,now.losses,now.rate,now.duration,now.durationCount
+    if period~="all" and n==period and #rows>=2*period then
+        local previous=Aggregate(n+1,2*n)
+        out.previousRate=previous.rate;out.rateDelta=now.rate-previous.rate
+        if now.durationCount==n and previous.durationCount==n then out.durationDelta=now.duration-previous.duration end
+    end
+    for i=math.min(n,10),1,-1 do out.form[#out.form+1]=rows[i].outcome end
+    -- Fixed 5-duel blocks: range of observed block win rates, not a skill
+    -- rating. At least 20 eligible results; ignore partial oldest block.
+    if n>=20 then
+        local low,high=1,0
+        for i=1,n-4,5 do
+            local a=Aggregate(i,i+4);low=math.min(low,a.rate);high=math.max(high,a.rate)
+        end
+        out.spread=high-low
+    end
+    -- Reuse the canonical class evaluator with a bounded selected history.
+    local subset={}
+    for i=1,n do subset[i]=rows[i] end
+    if ns.ClassMatchups then
+        local classes=ns.ClassMatchups.Evaluate({scope=data.scope,client=data.client,matches=subset},filter)
+        out.strongest=classes.strongest;out.weakest=classes.weakest
+    end
+    -- Rolling 20-duel average, ending at each selected eligible result.
+    -- Older evidence may seed the first selected point; never pad a window.
+    -- At most 48 evenly sampled points; fixed 0..100% vertical scale in UI.
+    local maxStart=math.min(n,#rows-19)
+    if maxStart>=1 then
+        local count=math.min(48,maxStart)
+        for k=1,count do
+            local i=count==1 and 1 or math.floor(maxStart-(k-1)*(maxStart-1)/(count-1)+.5)
+            out.points[k]=Aggregate(i,i+19).rate
+        end
+    end
+    -- Duration bands use observed duration (countdown included), not a
+    -- claimed combat-only time. Missing durations are excluded.
+    local bands={{label="Under 30s",wins=0,total=0},{label="30–59s",wins=0,total=0},{label="60s or more",wins=0,total=0}}
+    for i=1,n do
+        local m=rows[i]
+        if Num(m.duration) and m.duration>0 then
+            local b=bands[m.duration<30 and 1 or m.duration<60 and 2 or 3]
+            b.total=b.total+1;if m.outcome=="won" then b.wins=b.wins+1 end
+        end
+    end
+    for _,b in ipairs(bands) do if b.total>0 then b.rate=b.wins/b.total end end
+    out.lengths=bands
+    return out
+end
+function R.RunInsightsSelfTest()
+    local d={scope="SIMULATED",client="retail",matches={}}
+    for i=1,100 do
+        d.matches[i]={id=tostring(i),kind="standard",category="Unranked",
+            outcome=i<=20 and (i<=14 and "won" or "lost") or "lost",duration=i<=20 and 40 or 60,
+            opponentClass=i<=10 and "WARRIOR" or "ROGUE"}
+    end
+    local m=R.Insights(d,"All Duels",20)
+    assert(m.count==20 and m.wins==14 and m.losses==6 and m.rate==.7 and m.rateDelta==.7)
+    assert(m.duration==40 and m.durationDelta==-20 and #m.form==10 and #m.points==20 and m.points[#m.points]==.7)
+    assert(m.strongest.class=="WARRIOR" and m.weakest.class=="ROGUE" and m.lengths[2].total==20)
+    assert(m.spread==1)
+    assert(R.Insights(d,"Ranked",20).count==0)
+    assert(R.Insights(d,"Unranked",50).count==50)
+    assert(R.Insights(d,"All Duels","all").count==100 and #R.Insights(d,"All Duels","all").points==48)
+    assert(not R.Insights(d,"All Duels","all").rateDelta)
+    local duplicate=d.matches[1]
+    table.insert(d.matches,1,duplicate)
+    table.insert(d.matches,1,{id="disputed",kind="standard",category="Disputed",outcome="won"})
+    assert(R.Insights(d,"All Duels",20).wins==14 and R.Insights(d,"All Duels","all").count==100)
+    duplicate.duration=nil
+    assert(R.Insights(d,"All Duels",20).durationCount==19 and not R.Insights(d,"All Duels",20).durationDelta)
+    local short={scope="SIMULATED",client="forever",matches={duplicate}}
+    m=R.Insights(short,"All Duels",20)
+    assert(m.count==1 and not m.spread and not m.rateDelta and #m.points==0 and not m.strongest)
+    d.scope="LOCAL";d.recordingDisabled=true
+    m=R.Insights(d,"All Duels",20);assert(m.count==0 and m.reason and not m.rate and #m.points==0)
+    d.recordingDisabled=false;d.storageReason="invalid";assert(R.Insights(d).count==0)
+    assert(R.Insights({scope="PRIVATE_TEST",matches=d.matches}).count==0)
+    return true
+end
