@@ -4,8 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R12 — Duel Hotspots** (IDEA; awaiting decision).
-- Completed decisions: **11 / 34**. R01, R03 and R10 current development checkpoints closed; R02, R07, R08 and R09 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 23 candidates remain undecided. Live release gates remain open.
+- Current candidate: **R13 — Personal Data Export** (IDEA; awaiting decision).
+- Completed decisions: **12 / 34**. R01, R03 and R10 current development checkpoints closed; R02, R07, R08, R09 and R12 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 22 candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `206b315fc1bec354552b6a8a274e999c9c8cc594`, GitHub Actions [46479547964](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46479547964), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
@@ -47,7 +47,7 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 | R09 | 17 | Personal Opponent Notes | SKTools | Private, bounded notes keyed to existing opponent identity; no automatic publication. | SKIP | IDEA |
 | R10 | 18 | Advanced Personal Insights | P2G documented feature categories; existing records | Extend existing statistics with genuinely available evidence; no new tracking owner. Defer ability metrics if Academy recorder remains off. | PROCEED | AUTOMATED PASS; provisional solo visual approval |
 | R11 | 19 | Duelist Wrapped | Existing history and statistics | Monthly/seasonal summaries from existing records; no fabricated milestones or dates. | SKIP FOR NOW | IDEA |
-| R12 | 20 | Duel Hotspots | Polestar navigation | Curated, client-appropriate practice locations; own recorded locations only if explicitly supported and approved. No fabricated live activity. | UNDECIDED | IDEA |
+| R12 | 20 | Duel Hotspots | Polestar navigation | Curated, client-appropriate practice locations; own recorded locations only if explicitly supported and approved. No fabricated live activity. | SKIP | IDEA |
 | R13 | 21 | Personal Data Export | ArenaCoachTBC ReplayReport; ErrorReporter | Explicit, bounded personal report export with optional anonymization; no competitive data export by default. | UNDECIDED | IDEA |
 
 ### C — Engineering and interface polish
@@ -141,3 +141,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — R10 revised build 206b315 passed CI 46479547964; user accepted visuals for now and requested next idea. Freeze the current implementation; live history recording and full populated in-game checks remain gated. R11 is next; no implementation authorized. Polestar GuideFrameStatus.lua reviewed for contextual evidence-based summaries; existing PersonalHistory and CompetitivePreview provide timestamps, outcomes, class and duration where recorded. Recommend a distinct optional retrospective, not another statistics engine.
 
 2026-11-30 — User skipped R11 Duelist Wrapped for now; reversible decision. R12 Duel Hotspots next, undecided. Polestar Maps/ServiceData.lua and Maps/TravelPins.lua reviewed for curated client/faction-appropriate location records, filtered pins and refresh ownership. No gameplay changes, live population claims or location tracking authorized.
+
+2026-11-30 — User skipped R12 Duel Hotspots. R13 Personal Data Export next, undecided. Reviewed Polestar UI/Report.lua for explicit read-only copy reports and bounded data; existing Diagnostics is a possible shared presentation reference, not a reason to expose diagnostic or private peer data in personal exports. No gameplay changes authorized.
