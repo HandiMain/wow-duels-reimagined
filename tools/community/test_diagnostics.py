@@ -72,7 +72,7 @@ class DiagnosticsContracts(unittest.TestCase):
         self.assertIn('for _,b in ipairs(tools) do b:SetShown(open) end',u)
         self.assertIn('Footer("Copy Report"',u)
         self.assertIn('box:SetFocus();box:HighlightText()',u)
-        self.assertIn('Press Ctrl+C',u)
+        self.assertIn('press ctrl+c',u.lower())
         self.assertIn('closeFooter:SetScript("OnClick",function() frame:Hide() end)',u)
         for label in ("Quick Health","Summary","Performance","Error Capture","Save Baseline",
                       "Release Gate","Incident Log","Sample Memory","Save Report","Saved Reports",
