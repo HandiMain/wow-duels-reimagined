@@ -108,6 +108,21 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
 end)
 -- Existing internal test and preview routes intentionally omitted from help.
 local function Development(message)
+    if message=="showdown" or message:match("^showdown%s") then
+        local action=message:match("^showdown%s+(.+)$") or "widget"
+        if action=="close" then ns.ShowdownUI.Stop();return end
+        if action=="test" then
+            local p,f=ns.Showdown.RunSelfTest(print)
+            Tell("Showdown simulation: "..p.." passed / "..f.." failed.");return
+        end
+        local best=action:match("%s+3$") and 3 or 5
+        action=action:gsub("%s+[35]$","")
+        if action=="preview" then action="widget"end
+        local ok,why=ns.ShowdownUI.Preview(action,best)
+        if not ok then Tell(why or "Showdown preview unavailable.")
+        else Tell("Solo preview only. /duels showdown close to dismiss.")end
+        return
+    end
     if message=="coach" or message:match("^coach%s") then
         if not ns.CombatProbeUI or not ns.CombatCapabilities or not ns.CombatRecorder then
             Tell("Duelist Academy is currently unavailable.");return

@@ -95,6 +95,7 @@ local boolDefaults = {
     duelHUDLocked = false,
     duelHUDAdaptive = true,
     duelHUDSessionStats = false,
+    duelHUDRematch = true,
     boundaryEnabled = true,
     prepEnabled = true,
     prepClickCast = true,
@@ -999,7 +1000,7 @@ function Settings.Set(key, value)
         if ns.WarGames then ns.WarGames.PreferenceChanged() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats"
-        or key:match("^duelHUDHide") or key=="duelHUDInstanceNotice" then
+        or key:match("^duelHUDHide") or key=="duelHUDInstanceNotice" or key=="duelHUDRematch" then
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key:match("^prep") then

@@ -57,6 +57,7 @@ Core\TournamentRegistration.lua
 Core\TournamentBracket.lua
 Core\TournamentGameplay.lua
 Core\TournamentSession.lua
+Core\Showdown.lua
 Core\WarGames.lua [AllowLoadGameType standard]
 UI\Fonts.lua
 UI\Style.lua
@@ -103,6 +104,7 @@ UI\DuelBoundaryUI.lua
 UI\PreparationUI.lua
 UI\DuelCountdown.lua
 UI\DuelResult.lua
+UI\ShowdownUI.lua
 UI\EditMode.lua
 # Academy deferred: UI\CombatReviewUI.lua
 # Academy deferred: UI\ClassMasteryUI.lua

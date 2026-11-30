@@ -358,6 +358,15 @@ local hudAdaptiveRow=AddToggle(hudCard,"widget","duelHUDAdaptive","Adaptive layo
     "Automatically resize as the duel state changes. Off keeps a fixed height.",-148,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
+local rematchRow=AddToggle(hudCard,"widget","duelHUDRematch","Show Quick Rematch",
+    "Offer an unranked rematch after an observed duel with the same selected opponent.",-200,false)
+local showdownPreviewButton=Style.Action(hudCard,"Preview Showdowns","footer")
+showdownPreviewButton:SetHeight(30);MarkPosition(showdownPreviewButton,hudCard,-200)
+showdownPreviewButton:SetScript("OnClick",function()
+    local ok,why=ns.ShowdownUI.Preview("widget")
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,showdownPreviewButton)end
+end)
+RegisterOption("previewShowdowns","Preview Showdowns","Inspect the simulated widget, invitation, scoreboard and result. Live series are not enabled.","widget",showdownPreviewButton)
 local instanceRows={}
 instanceRows[1]=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Temporarily hide the regular Duel Widget; restore it when you leave.",-210,false)
 instanceRows[2]=AddToggle(hudCard,"widget","duelHUDInstanceNotice","Show instance visibility notification","Show a brief silent notice when the widget hides automatically.",-240,false)
@@ -1023,6 +1032,7 @@ local widgetGroups = {
         { widget = hudEnabledRow }, { widget = hudLockRow }, { widget = hudAdaptiveRow },
         { widget = hudScale }, { widget = hudOpacity }, { widget = resetHUD, height=30 },
         { widget = hudStatsRow }, { widget = sessionPreviewButton, height=30 }, { widget = resetSession, height=30 },
+        { widget = rematchRow }, { widget = showdownPreviewButton, height=30 },
         { widget = instanceRows[1] }, { widget = instanceRows[2] },
         { widget = instanceRows[3] }, { widget = instanceRows[4] }, { widget = instanceRows[5] }, { widget = instanceRows[6] },
         { widget = editTournamentHUD, height=30 },

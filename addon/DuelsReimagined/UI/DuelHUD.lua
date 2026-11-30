@@ -524,7 +524,63 @@ local function PaintSession()
         or not v.winRate and (v.total==0 and "No duels recorded yet" or "No confirmed outcomes")
         or string.format("%.1f%% win rate%s",v.winRate*100,v.unknown>0 and (" · "..v.unknown.." unknown") or ""))
 end
-local function Layout(kind)
+-- The normal adaptive layout owns the extra post-duel lane. Preview
+-- controls are explicitly separated from live native rematch actions.
+local rematchPanel
+local function LayoutRematch(base,actions)
+    if not actions then
+        if rematchPanel then rematchPanel:Hide();rematchPanel.open=false;rematchPanel.data=nil end
+        return base
+    end
+    if not rematchPanel then
+        local panel=CreateFrame("Frame",nil,content);rematchPanel=panel
+        surface=panel
+        Rect(18,0,300,1,.48,.32,.16,.85)
+        panel.heading=Label("",12,C.pale,14,4,308,18)
+        panel.reason=Label("",10,C.muted,14,23,308,15)
+        panel.rematch=Action("Rematch",14,41,145,25,function()
+            local data=panel.data
+            if not data or not root:IsShown() or folded then return end
+            if data.preview then
+                if ns.Feedback then ns.Feedback.Toast("Preview only - no duel sent",panel.rematch)end
+                return
+            end
+            local now=Now()
+            if not now or lastRequest and now-lastRequest<5 then return end
+            lastRequest=now
+            local ok,why=ns.Showdown.Rematch(data.guid)
+            if not ok and ns.Feedback then ns.Feedback.Toast(why or "Rematch unavailable",panel.rematch)end
+        end)
+        panel.showdown=Action("Showdown  v",177,41,145,25,function()
+            if not panel.data or not panel.data.preview or not ns.ShowdownUI.WidgetProjection() then return end
+            panel.open=not panel.open;H.Refresh()
+        end)
+        panel.showdown.selected=true
+        panel.three=Action("Best of 3",177,70,145,25,function()
+            if panel.data and panel.data.preview and ns.ShowdownUI.WidgetProjection() then ns.ShowdownUI.Preview("invite",3)end
+        end)
+        panel.five=Action("Best of 5",177,98,145,25,function()
+            if panel.data and panel.data.preview and ns.ShowdownUI.WidgetProjection() then ns.ShowdownUI.Preview("invite",5)end
+        end)
+        surface=content
+    end
+    local panel=rematchPanel
+    if not panel.data or panel.data.guid~=actions.guid then panel.open=false end
+    panel.data=actions
+    local menu=actions.preview and actions.showdown and panel.open
+    panel.heading:SetText((actions.preview and "PREVIEW · " or "Previous opponent · ")..(actions.name or "Unknown"))
+    panel.reason:SetText(actions.reason or "")
+    panel.showdown:SetShown(actions.showdown==true)
+    panel.three:SetShown(menu==true);panel.five:SetShown(menu==true)
+    Place(panel.rematch,actions.showdown and 14 or 84,41,actions.showdown and 145 or 168,25)
+    Enable(panel.rematch,actions.canRematch)
+    Enable(panel.showdown,actions.preview and actions.showdown)
+    panel.rematch.label:SetText(actions.preview and "Rematch" or "Rematch Unranked")
+    local h=menu and 130 or 72
+    Place(panel,0,base-14,WIDTH,h);panel:Show()
+    return base+h
+end
+local function Layout(kind,actions)
     local selected=kind=="selected"
     local pending=kind=="pending" or kind=="incoming"
     local active=kind=="active"
@@ -547,7 +603,7 @@ local function Layout(kind)
     local prep=ns.DuelPreparation
     local prepUI=ns.PreparationUI
     if prep and prepUI then
-        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not sessionPreview and not Combat() and prep.Safe()
+        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not sessionPreview and not (actions and actions.preview) and not Combat() and prep.Safe()
         local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
         if not prepButton then
             prepButton=Action("Check Preparation",14,204,145,25,function()
@@ -561,8 +617,9 @@ local function Layout(kind)
             base=base+extra
         elseif allowed and kind=="idle" then base=math.max(base,66+extra+17) end
     end
+    base=LayoutRematch(base,actions)
     if kind~="idle" and kind~="selected" then sessionPreview=false end
-    local show=(kind=="idle" or kind=="selected") and (sessionPreview or Settings.Get("duelHUDSessionStats")==true)
+    local show=not (actions and actions.preview) and (kind=="idle" or kind=="selected") and (sessionPreview or Settings.Get("duelHUDSessionStats")==true)
     sessionPanel:SetShown(show)
     if show then Place(sessionPanel,0,base-18,WIDTH,104);PaintSession() end
     Resize(base+(show and 104 or 0),adaptive and kind=="idle")
@@ -625,6 +682,18 @@ local function Paint()
         Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
         return
     end
+    local sample=ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
+    if sample then
+        selectedTargetGuid=nil;Layout("selected",sample)
+        state:SetText("Previous duel · Victory")
+        PreviewSide(me,"Test Priest","PRIEST",{name="Contender",division=2,label="No active rank"},0,100)
+        PreviewSide(other,"Gåsens","WARRIOR",{name="Contender",division=2,label="Rank unknown"},0,100)
+        me.badge:Hide();other.badge:Hide();me.rating:SetText("");other.rating:SetText("")
+        modeRank.selected=false;modePractice.selected=true
+        note:SetText("SOLO PREVIEW - SIMULATED")
+        Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
+        return
+    end
     local self=Identity("player")
     local engaged=snap.active or snap.challenge
     local target=not engaged and Identity("target") or nil
@@ -635,7 +704,8 @@ local function Paint()
     local outgoing=snap.challenge and snap.challenge.direction=="outgoing"
     local kind=snap.active and "active" or snap.challenge and (outgoing and "pending" or "incoming") or shownResult and "result" or snap.state=="idle" and target and "selected" or "idle"
     selectedTargetGuid=kind=="selected" and target.guid or nil
-    Layout(kind)
+    local actions=(kind=="selected" or kind=="result") and ns.Showdown and ns.Showdown.GetRematchState(snap)
+    Layout(kind,actions)
     if kind=="selected" or engaged then
         ReadRanks()
         PaintSide(me,self,"player",true)
@@ -797,7 +867,7 @@ header:SetScript("OnDragStop",StopDrag)
 local unsubscribe,unsubscribeDiscovery
 local function ProbeSelected()
     CancelProbeRetry()
-    if folded or preview or sessionPreview or not snap or snap.state~="idle" or Combat() then return end
+    if folded or preview or sessionPreview or ns.ShowdownUI and ns.ShowdownUI.WidgetProjection() or not snap or snap.state~="idle" or Combat() then return end
     local id=Identity("target");local own=Identity("player")
     if not id or not own or id.guid==own.guid then return end
     -- One throttled retry on rapid target changes; no repeating network poll.
@@ -817,7 +887,7 @@ function H.Fold(value)
     if want==folded then return end
     StopDrag();StopLayout();CancelProbeRetry();folded=want
     if ns.PreparationUI then ns.PreparationUI.Stop() end
-    if folded then sessionPreview=false end
+    if folded then sessionPreview=false;if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
     content:Hide()
     if folded then root:SetHeight(FOLDED_HEIGHT) end
@@ -858,6 +928,7 @@ root:SetScript("OnShow",function()
     Receive(ns.DuelDetection.GetSnapshot());ProbeSelected();Paint()
 end)
 root:SetScript("OnHide",function()
+    if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     StopDrag();StopLayout();hoverGeneration=hoverGeneration+1
     sessionPreview=false;sessionCache=nil
@@ -935,6 +1006,7 @@ function H.Refresh()
     switchingAnchor=true
     local changed=false
     if want then
+        if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
         local f=B.Show(model)
         if not tournamentActive then
             tournamentActive=true;changed=true

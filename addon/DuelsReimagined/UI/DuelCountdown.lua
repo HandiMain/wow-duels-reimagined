@@ -44,6 +44,7 @@ local timer,cycle,deadline,shown,preview,ready,unsubscribe
 local selectedStyle="impact"
 local fightUntil
 local tournamentFinish
+local showdownRound,showdownTitle,showdownEmblem
 local layoutDraft
 local BASE_W,BASE_H=480,240
 local function Read(fn,...)
@@ -81,7 +82,8 @@ local function Clear()
     StopTimer();Hide()
     if ns.CountdownAudio then ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
     cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
-    tournamentFinish=nil
+    tournamentFinish=nil;showdownRound=nil
+    if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
     previewLabel:SetText("COUNTDOWN PREVIEW")
 end
 local function Live(s,id)
@@ -197,6 +199,19 @@ local function Envelope(p,entry,exit)
 end
 local function RenderPreset(p,fight,value)
     local style=selectedStyle
+    if style=="showdown" then
+        local a=math.max(0,Envelope(p,.14,.76))
+        local burst=fight and 1.35 or 1
+        local radius=54+math.min(1,p/.45)*56*burst
+        MoveGlyph(0,-12,(.91+.12*Ease(p/.18))*burst,a)
+        Ring(p,2*radius,.8*(1-p));Flare(330*burst,130*burst,(1-p)*.6)
+        for i,t in ipairs(sparks)do
+            local theta=i*math.pi/6+p*1.6
+            Spark(t,math.cos(theta)*radius,math.sin(theta)*radius,5,3,(1-p)*.8)
+        end
+        if showdownEmblem then showdownEmblem:SetAlpha(a);showdownTitle:SetAlpha(a)end
+        return
+    end
     if style=="impact" or not palettes[style] then RenderGladiator(p,fight);return end
     local a=Envelope(p,.20,.75)
     local q=math.min(1,p/.7)
@@ -383,6 +398,28 @@ function V.Preview()
     Clear();preview=true;deadline=now+3;selectedStyle=Settings.Get("duelCountdownStyle") or "impact";Tick()
     return true
 end
+function V.PreviewShowdown(round)
+    if not ready or layoutDraft or tournamentFinish or not Settings.Get("duelCountdownVisual") or
+        not ns.Client.IsSupported() or not C_Timer or not C_Timer.NewTimer then return false,"Countdown unavailable."end
+    local s=ns.DuelDetection.GetSnapshot()
+    if Read(InCombatLockdown)~=false or s.state~="idle" or s.active or s.challenge then return false,"Finish combat or your duel first."end
+    local now=Now();if not now then return false,"Countdown unavailable."end
+    Clear()
+    if not showdownTitle then
+        showdownTitle=root:CreateFontString(nil,"OVERLAY")
+        showdownTitle:SetFont("Fonts\\MORPHEUS.TTF",23,"OUTLINE")
+        showdownTitle:SetPoint("TOP",root,"TOP",0,-5);showdownTitle:SetTextColor(1,.76,.35)
+        showdownEmblem=root:CreateTexture(nil,"OVERLAY")
+        showdownEmblem:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png")
+        showdownEmblem:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
+        showdownEmblem:SetSize(40,40);showdownEmblem:SetPoint("BOTTOM",showdownTitle,"TOP",0,2)
+    end
+    showdownRound=round;showdownTitle:SetText("SHOWDOWN  ·  ROUND "..tostring(round))
+    showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1);showdownTitle:Show();showdownEmblem:Show()
+    preview=true;deadline=now+3;selectedStyle="showdown";previewLabel:SetText("SHOWDOWN PREVIEW - SIMULATED");Tick()
+    return true
+end
+function V.CancelShowdownPreview()if showdownRound then Clear()end end
 function V.IsTournamentPreviewRunning() return tournamentFinish~=nil end
 function V.CancelTournamentPreview()
     if tournamentFinish then Clear() end
