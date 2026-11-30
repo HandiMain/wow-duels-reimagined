@@ -24,6 +24,50 @@ class PremiumSkinTests(unittest.TestCase):
         self.assertTrue(all(pixels[i:i+3] == b"\xff\xff\xff"
                             for i in range(0,len(pixels),4)))
 
+    def test_neutral_mask_slice_inventory(self):
+        # Read the exact shipped atlas, not assumptions about a bevel's shape.
+        # Report candidates only: filtering, anchor geometry and in-game visual
+        # parity must be reviewed before a production region can be omitted.
+        data = (BASE / "Media" / "Skin" / "NeutralMasks.tga").read_bytes()
+        self.assertEqual(len(data), 18 + 128 * 128 * 4)
+        self.assertEqual((data[2], data[16], data[17]), (2, 32, 0x28))
+        self.assertEqual(struct.unpack_from("<HH", data, 12), (128, 128))
+        self.assertEqual(data[0], 0)
+        style = src("UI/Style.lua")
+        self.assertIn("local cuts = { 0, 16, 48, 64 }", style)
+        self.assertIn("face = { 0, 0 }, shine = { 64, 0 }", style)
+        self.assertIn("shade = { 0, 64 }, rim = { 64, 64 }", style)
+        cuts = (0, 16, 48, 64)
+        names = ("TL", "T", "TR", "L", "M", "R", "BL", "B", "BR")
+        def alpha(x, y):
+            return data[18 + (y * 128 + x) * 4 + 3]
+        for mask, ox, oy in (("face", 0, 0), ("shine", 64, 0),
+                             ("shade", 0, 64), ("rim", 64, 64)):
+            empty, guarded, detail = [], [], []
+            for j in range(3):
+                for i in range(3):
+                    name = names[j * 3 + i]
+                    x0, x1 = ox + cuts[i], ox + cuts[i + 1]
+                    y0, y1 = oy + cuts[j], oy + cuts[j + 1]
+                    samples = [alpha(x, y) for y in range(y0, y1)
+                               for x in range(x0, x1)]
+                    detail.append(f"{name}={min(samples)}..{max(samples)}")
+                    if max(samples) != 0:
+                        continue
+                    empty.append(name)
+                    # Include adjacent atlas texels, not just pixels inside
+                    # the cell: a bilinear sample can cross a slice boundary.
+                    padding = [alpha(x, y)
+                               for y in range(max(0, y0 - 1), min(128, y1 + 1))
+                               for x in range(max(0, x0 - 1), min(128, x1 + 1))]
+                    if max(padding) == 0:
+                        guarded.append(name)
+            print(f"MASK AUDIT {mask}: alpha ranges {' '.join(detail)}; "
+                  f"empty={','.join(empty) or 'none'}; "
+                  f"empty_with_1px_guard={','.join(guarded) or 'none'}",
+                  flush=True)
+            self.assertEqual(len(detail), 9)
+
     def test_tint_and_animation_alpha_survive_recolor(self):
         s = src("UI/Style.lua")
         for token in (
