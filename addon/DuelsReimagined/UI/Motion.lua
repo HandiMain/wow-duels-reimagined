@@ -22,6 +22,10 @@ local function Smooth(p)
     return p * p * (3 - 2 * p)
 end
 
+local function SetProfiledUpdate(fn)
+    if ns.PerformanceInspector then return ns.PerformanceInspector.Bind(driver,"OnUpdate","Animations",fn) end
+    return driver:SetScript("OnUpdate",fn)
+end
 local function Tick(_, elapsed)
     -- Completion callbacks may start, retarget or stop any animation.
     -- Snapshot identities before invoking callbacks; never mutate a table
@@ -52,7 +56,7 @@ local function Tick(_, elapsed)
         end
         end
     end
-    if not next(active) then driver:SetScript("OnUpdate", nil) end
+    if not next(active) then SetProfiledUpdate( nil) end
 end
 
 -- Numeric interpolation for shared components such as sliding toggles.
@@ -65,14 +69,14 @@ function Motion.Value(key, from, target, duration, apply)
     if Reduced() then duration = 0 end
     if not duration or duration <= 0 or math.abs(from - target) < 0.001 then
         apply(key, target)
-        if not next(active) then driver:SetScript("OnUpdate", nil) end
+        if not next(active) then SetProfiledUpdate( nil) end
         return
     end
 
     local tween = { from = from, to = target, duration = duration,
         elapsed = 0, apply = apply }
     active[key] = tween
-    driver:SetScript("OnUpdate", Tick)
+    SetProfiledUpdate( Tick)
 end
 
 -- A visible cosmetic owns one repeating phase, not a second driver.
@@ -85,7 +89,7 @@ function Motion.Loop(key,duration,apply)
     if old and old.loop and old.apply==apply and old.duration==duration then return end
     active[key]={loop=true,elapsed=0,duration=duration,apply=apply}
     apply(key,0)
-    driver:SetScript("OnUpdate",next(active) and Tick or nil)
+    SetProfiledUpdate(next(active) and Tick or nil)
 end
 
 local function ApplyAlpha(region, value)
@@ -103,7 +107,7 @@ end
 function Motion.Stop(region, value)
     if active[region] then active[region] = nil end
     if value ~= nil then region:SetAlpha(value) end
-    if not next(active) then driver:SetScript("OnUpdate", nil) end
+    if not next(active) then SetProfiledUpdate( nil) end
 end
 
 -- Read-only diagnostic probe; never expose or alter the active tween table.

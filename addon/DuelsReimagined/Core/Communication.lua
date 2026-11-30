@@ -157,3 +157,5 @@ frame:SetScript("OnEvent", function(_, event, prefix, payload, channel, sender)
         end
     end
 end)
+
+if ns.PerformanceInspector then ns.PerformanceInspector.Register(frame,"OnEvent","Communication") end

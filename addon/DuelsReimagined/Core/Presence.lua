@@ -259,3 +259,5 @@ driver:SetScript("OnEvent", function()
     -- Notify visible consumers so disabled controls/tooltips stay accurate.
     Changed()
 end)
+
+if ns.PerformanceInspector then ns.PerformanceInspector.Register(driver,"OnEvent","Presence") end

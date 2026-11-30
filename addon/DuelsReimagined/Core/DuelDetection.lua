@@ -474,6 +474,8 @@ driver:SetScript("OnEvent",function(_,event,value,message)
     elseif event=="DUEL_FINISHED" then Finish()
     elseif event=="PLAYER_ENTERING_WORLD" then ResetWorld() end
 end)
+
+if ns.PerformanceInspector then ns.PerformanceInspector.Register(driver,"OnEvent","Duel Detection") end
 if type(hooksecurefunc)=="function" and type(StartDuel)=="function" then
     capabilities.outgoing=pcall(hooksecurefunc,"StartDuel",function(unit)
         unit=Text(unit)

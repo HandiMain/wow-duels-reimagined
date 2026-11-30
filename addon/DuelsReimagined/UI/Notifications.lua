@@ -835,3 +835,5 @@ events:SetScript("OnEvent",function(_,event)
         Pump();N.Reanchor()
     end
 end)
+
+if ns.PerformanceInspector then ns.PerformanceInspector.Register(events,"OnEvent","Notifications") end

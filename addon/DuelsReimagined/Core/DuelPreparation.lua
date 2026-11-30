@@ -259,6 +259,8 @@ events:SetScript("OnEvent",function(_,event,unit)
         end)
     elseif Scan(true) then Notify() end
 end)
+
+if ns.PerformanceInspector then ns.PerformanceInspector.Register(events,"OnEvent","Preparation Reminders") end
 function P.GetDiagnosticResources()
     return {sessions=active and 1 or 0,previews=mode=="preview" and 1 or 0,
         timers=(requestTimer and 1 or 0)+(scanTimer and 1 or 0)+(clearTimer and 1 or 0),warnings=#rows}

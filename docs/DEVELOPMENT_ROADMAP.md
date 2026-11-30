@@ -4,7 +4,7 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R14 — Advanced Performance Inspector** (IDEA; awaiting decision).
+- Current candidate: **R14 — Advanced Performance Inspector** (BUILD AUTHORIZED; implemented, awaiting verification).
 - Completed decisions: **13 / 34**. R01, R03 and R10 current development checkpoints closed; R02, R07, R08, R09, R12 and R13 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 21 candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `206b315fc1bec354552b6a8a274e999c9c8cc594`, GitHub Actions [46479547964](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46479547964), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
@@ -54,7 +54,7 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 
 | Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
 |---|---:|---|---|---|---|---|
-| R14 | 22 | Advanced Performance Inspector | Polestar; ArenaCore | Opt-in bounded per-owner/event profiling using Diagnostics; no permanent instrumentation. | UNDECIDED | IDEA |
+| R14 | 22 | Advanced Performance Inspector | Polestar; ArenaCore | Opt-in bounded per-owner/event profiling using Diagnostics; no permanent instrumentation. | PROCEED | IMPLEMENTED-UNTESTED |
 | R15 | 23 | Settings Backup and Recovery | Polestar; ArenaCore | Versioned validated interface preferences, preview and undo; exclude progression, peer data and consent. | UNDECIDED | IDEA |
 | R16 | 24 | Intelligent Feature Sleeping | MiniAuras; TellMeWhen | Audit inactive optional modules; preserve essential detection, lifecycle and storage contracts. | UNDECIDED | IDEA |
 | R17 | 25 | True Load-on-Demand Modules | MetaCodex | Evaluate independently loadable heavy modules; avoid destabilizing TOC or shared ownership. Academy can be a later candidate. | UNDECIDED | IDEA |
@@ -145,3 +145,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — User skipped R12 Duel Hotspots. R13 Personal Data Export next, undecided. Reviewed Polestar UI/Report.lua for explicit read-only copy reports and bounded data; existing Diagnostics is a possible shared presentation reference, not a reason to expose diagnostic or private peer data in personal exports. No gameplay changes authorized.
 
 2026-11-30 — User skipped R13 Personal Data Export. R14 Advanced Performance Inspector next, undecided. Reviewed Polestar Core/Perf.lua (opt-in per-handler timing, bounded spike records, nested call accounting, native profiler comparison and no active instrumentation when off) and existing DiagnosticAudit/Diagnostics (native aggregate metrics, manual memory samples, scan slice timing). Proposed bounded opt-in gameplay profiling extends existing Diagnostics only; no permanent instrumentation, no personal data, no unsupported-client metric claims. No gameplay changes authorized.
+
+2026-11-30 — R14 build authorized. Existing Diagnostics Developer Tools extended with Record 60s / Stop Recording / Recording Report and existing Copy Report, no new major window. Polestar Core/Perf.lua inspected; original implementation measures explicitly registered addon scripts, temporary wrappers, inclusive and own callback time, bounded event/spike evidence and combat context, restores original callbacks when stopped; no payload capture, no background driver while off, no persistence. Existing native CPU/memory/resource checks remain authoritative for aggregate measurements. Scope is selected frame scripts, not all timers or callbacks. Competitive build fingerprint regenerated because three instrumented core files are hashed; gameplay behavior and release gates unchanged. Automated and live verification pending.

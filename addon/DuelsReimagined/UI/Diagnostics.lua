@@ -30,6 +30,8 @@ local function Build()
     local status=Style.Text(frame,"Run a full scan, then copy the report to share with support.",13,C.text)
     status:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-51)
     local StopMonitor
+    local inspector=ns.PerformanceInspector
+    local recordButton
     local function Button(label,x,y,w,plate,fn)
         local b=Style.Action(frame,label,"footer",{plate=plate or "dark",tooltip=false})
         b:SetSize(w,30);b:SetPoint("TOPLEFT",frame,"TOPLEFT",x,-y)
@@ -92,6 +94,7 @@ local function Build()
     end
     local function Render()
         if toggle then toggle.label:SetText(advanced and "Summary" or "Full Report") end
+        if recordButton then recordButton.label:SetText(inspector.IsActive() and "Stop Recording" or "Record 60s") end
         local r=ns.Diagnostics.GetLast()
         status:SetText(r and ("Scan finished: "..r.status.."  |  "..r.stamp) or
             "Run a full scan, then copy the report to share with support.")
@@ -99,6 +102,7 @@ local function Build()
             "No report yet. Click Run Full Scan to check the addon.")
     end
     local function Run(mode)
+        if inspector and inspector.IsActive() then status:SetText("Stop performance recording before scanning.");return end
         local ok,err=ns.Diagnostics.RunAsync(mode,function(r,why)
             if r then Render() else status:SetText(why or "Check unavailable") end
         end,function(message) status:SetText(message) end)
@@ -121,7 +125,7 @@ local function Build()
         for _,b in ipairs(tools) do b:SetShown(open) end
         disclosure.label:SetText(open and "Hide Developer Tools" or "Developer Tools")
         scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,open and -234 or -120)
+        scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,open and (inspector and -272 or -234) or -120)
         scroll:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,66)
         if not open then
             advanced=true
@@ -153,6 +157,7 @@ local function Build()
         SetText(detail)
     end
     perf=Tool("Performance",384,116,174,"dark",function()
+        if inspector and inspector.IsActive() then status:SetText("Stop recording before opening the CPU monitor.");return end
         if monitor then StopMonitor();Render();return end
         monitor=true
         perf.label:SetText("Stop Monitor");Sample()
@@ -240,6 +245,20 @@ local function Build()
         confirmClear=false;clear.label:SetText("Clear Saved");savedIndex=0
         Render();status:SetText("Saved diagnostic reports cleared.")
     end)
+    if inspector then
+        local function ShowRecording()
+            recordButton.label:SetText(inspector.IsActive() and "Stop Recording" or "Record 60s")
+            status:SetText(inspector.IsActive() and "Recording active — stops automatically after 60 seconds." or "Performance recording — measured callbacks only.")
+            SetText(inspector.Report())
+        end
+        recordButton=Tool("Record 60s",20,230,174,"gold",function()
+            if inspector.IsActive() then inspector.Stop();ShowRecording();return end
+            local ok,why=inspector.Start()
+            if ok then ShowRecording()end
+            status:SetText(why)
+        end)
+        Tool("Recording Report",202,230,174,"dark",ShowRecording)
+    end
     -- Closing is always available, including while a batched scan is running.
     local closeFooter=Footer("Close",626,114,"hall",function() frame:Hide() end)
     closeFooter:SetScript("OnClick",function() frame:Hide() end)

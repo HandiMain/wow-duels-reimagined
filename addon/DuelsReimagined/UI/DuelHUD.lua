@@ -769,15 +769,19 @@ local function Paint()
         else note:SetText("") end
     end
 end
+local function SetProfiledUpdate(fn)
+    if ns.PerformanceInspector then return ns.PerformanceInspector.Bind(root,"OnUpdate","Duel Widget",fn) end
+    return root:SetScript("OnUpdate",fn)
+end
 local function UpdateDriver()
-    if folded or not root:IsShown() then root:SetScript("OnUpdate",nil);H.elapsed=0;return end
+    if folded or not root:IsShown() then SetProfiledUpdate(nil);H.elapsed=0;return end
     -- Range changes while moving without a target-change event. A lightweight
     -- probe only while visible, idle and targeting another player; no full
     -- refresh unless the range state changes.
     local id=not preview and snap and snap.state=="idle" and Identity("target")
     local me=id and Identity("player")
     local checkRange=id and me and id.guid~=me.guid and not shownResult and not Combat()
-    root:SetScript("OnUpdate",not preview and snap and (snap.active or shownResult or checkRange) and function(_,dt)
+    SetProfiledUpdate(not preview and snap and (snap.active or shownResult or checkRange) and function(_,dt)
         H.elapsed=(H.elapsed or 0)+dt
         if H.elapsed<.25 then return end
         H.elapsed=0
@@ -934,6 +938,7 @@ root:SetScript("OnEvent",function(_,event,unit)
     if event=="PLAYER_REGEN_ENABLED" and tournamentSuspended then H.ScheduleTournamentRefresh() end
     Paint();UpdateDriver()
 end)
+if ns.PerformanceInspector then ns.PerformanceInspector.Register(root,"OnEvent","Duel Widget") end
 root:SetScript("OnShow",function()
     rankDirty=true
     for _,event in ipairs(events) do pcall(root.RegisterEvent,root,event) end
@@ -949,7 +954,7 @@ root:SetScript("OnHide",function()
     if unsubscribe then unsubscribe();unsubscribe=nil end
     if unsubscribeDiscovery then unsubscribeDiscovery();unsubscribeDiscovery=nil end
     CancelProbeRetry()
-    root:UnregisterAllEvents();root:SetScript("OnUpdate",nil)
+    root:UnregisterAllEvents();SetProfiledUpdate(nil)
     preview=false;activeID,acceptedAt,countdownUntil,shownResult=nil,nil,nil,nil
     snap,rankView,rankSeason,selectedTargetGuid=nil,nil,nil,nil;rankDirty=true
 end)

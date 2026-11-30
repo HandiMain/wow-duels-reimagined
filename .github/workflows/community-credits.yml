@@ -87,6 +87,7 @@ jobs:
           run_contract lua5.1 tools/community/check_duel_boundary_runtime.lua
           run_contract lua5.1 tools/community/check_duel_preparation_runtime.lua
           run_contract lua5.1 tools/community/check_showdown_runtime.lua
+          run_contract lua5.1 tools/community/check_performance_inspector_runtime.lua
           exit "$failed"
 
       - name: Check generator and UI contracts without network

@@ -1,0 +1,169 @@
+local _,ns=...
+-- Session-only, opt-in measurement of explicitly registered addon scripts.
+-- No global hooks, network, persistent data, or idle sampling driver.
+local P={};ns.PerformanceInspector=P
+local entries,session={},nil
+local MAX_ENTRIES,MAX_ROWS,MAX_SPIKES,SECONDS=32,128,64,60
+local function Plain(v)
+    if type(issecretvalue)=="function" then local ok,s=pcall(issecretvalue,v);if not ok or s then return nil end end
+    return v
+end
+local function Read(fn,...)
+    if type(fn)~="function" then return nil end
+    local ok,v=pcall(fn,...);if ok then return Plain(v)end
+end
+local function Number(v)return type(v)=="number" and v==v and v>=0 and v<math.huge and v or nil end
+local function Clock()return Number(Read(debugprofilestop))end
+local function Now()return Number(Read(GetTime))end
+local function Get(e)return Read(e.frame.GetScript,e.frame,e.script)end
+local function Set(e,fn)return pcall(e.frame.SetScript,e.frame,e.script,fn)end
+local function Row(s,key,owner)
+    local r=s.rows[key]
+    if not r then
+        if s.rowCount>=MAX_ROWS then key="Other events";r=s.rows[key] end
+        if not r then
+            r={name=key,owner=owner,calls=0,total=0,self=0,peak=0,errors=0}
+            s.rows[key]=r;s.rowCount=s.rowCount+1
+        end
+    end
+    return r
+end
+local function Add(r,ms,own,ok)
+    r.calls=r.calls+1;r.total=r.total+ms;r.self=r.self+own;r.peak=math.max(r.peak,ms)
+    if not ok then r.errors=r.errors+1 end
+end
+local function Measure(e,fn,...)
+    local s=session
+    if not s or not s.active then return fn(...)end
+    local t0=Clock()
+    if not t0 then s.missing=s.missing+1;return fn(...)end
+    local parent=s.current
+    local call={child=0};s.current=call
+    local phase
+    if not parent then
+        local combat=Read(InCombatLockdown)
+        phase=combat==true and "Combat" or combat==false and "Out of combat" or "Unknown combat state"
+    end
+    -- Native frame script return values are not consumed. Preserve failures:
+    -- never swallow them or store their text (which may include player data).
+    local ok,err=pcall(fn,...)
+    local t1=Clock();s.current=parent
+    if t1 and t1>=t0 and session==s then
+        local ms=t1-t0;local own=math.max(0,ms-call.child)
+        if parent then parent.child=parent.child+ms end
+        local event=e.script=="OnEvent" and Plain(select(2,...)) or nil
+        local name=e.owner.." / "..e.script
+        if type(event)=="string" and #event<=64 and event:match("^[A-Z][A-Z0-9_]+$")then name=e.owner.." / "..event end
+        Add(Row(s,name,e.owner),ms,own,ok)
+        local owner=s.owners[e.owner]
+        if not owner then owner={name=e.owner,calls=0,total=0,self=0,peak=0,errors=0};s.owners[e.owner]=owner end
+        Add(owner,ms,own,ok)
+        if phase then
+            local r=s.phases[phase] or {calls=0,total=0};s.phases[phase]=r
+            r.calls=r.calls+1;r.total=r.total+ms
+        end
+        if ms>=2 then
+            s.spikeTotal=s.spikeTotal+1
+            s.spikes[(s.spikeTotal-1)%MAX_SPIKES+1]={name=name,ms=ms,own=own}
+        end
+    else s.missing=s.missing+1 end
+    if not ok then error(err,0)end
+end
+local function Install(e,fn)
+    if not fn then if not Set(e,nil)then return false end;e.wrapper=nil;e.original=nil;return true end
+    local captured=session
+    local wrapped=function(...)if session~=captured then return fn(...)end;return Measure(e,fn,...)end
+    if not Set(e,wrapped)then return false end
+    e.original,e.wrapper=fn,wrapped;return true
+end
+function P.Register(frame,script,owner)
+    if not frame or type(owner)~="string" or (script~="OnEvent" and script~="OnUpdate")then return nil end
+    for _,e in ipairs(entries)do if e.frame==frame and e.script==script then return e end end
+    if #entries>=MAX_ENTRIES then return nil end
+    local e={frame=frame,script=script,owner=owner};entries[#entries+1]=e;return e
+end
+-- Use only at the two dynamic script owners' existing assignment sites.
+-- While off, the actual handler is installed directly, not a trampoline.
+function P.Bind(frame,script,owner,fn)
+    local e=P.Register(frame,script,owner)
+    if not e then return frame:SetScript(script,fn)end
+    if session and session.active then
+        if e.original==fn and e.wrapper and Get(e)==e.wrapper then return end
+        if Install(e,fn)then return end
+        session.bindFailures=session.bindFailures+1
+    end
+    e.original,e.wrapper=nil,nil
+    return frame:SetScript(script,fn)
+end
+function P.IsActive()return session~=nil and session.active==true end
+function P.HasReport()return session~=nil end
+function P.Stop(reason)
+    local s=session
+    if not s or not s.active then return false,"No active recording."end
+    s.active=false;s.finished=Now();s.reason=reason=="limit" and "60-second limit" or "Stopped manually"
+    if s.timer then pcall(s.timer.Cancel,s.timer);s.timer=nil end
+    for _,e in ipairs(entries)do
+        if e.wrapper then
+            -- Do not overwrite any newer script installed by its owner.
+            if Get(e)==e.wrapper then
+                if not Set(e,e.original)then s.restoreFailures=s.restoreFailures+1 end
+            end
+            e.wrapper,e.original=nil,nil
+        end
+    end
+    return true,"Recording finished. Open Recording Report to inspect the results."
+end
+function P.Start()
+    if P.IsActive()then return false,"Recording already active."end
+    if ns.Diagnostics and ns.Diagnostics.IsRunning and ns.Diagnostics.IsRunning()then return false,"Finish the scan first."end
+    if type(InCombatLockdown)=="function" and Read(InCombatLockdown)~=false then return false,"Start recording outside combat."end
+    local now=Now()
+    if not now or not Clock() or not C_Timer or type(C_Timer.NewTimer)~="function"then return false,"Timing API unavailable on this client."end
+    local s={active=true,started=now,rows={},owners={},phases={},rowCount=0,spikes={},spikeTotal=0,missing=0,bindFailures=0,restoreFailures=0,installed=0}
+    session=s
+    for _,e in ipairs(entries)do
+        local fn=Get(e)
+        if type(fn)=="function"then
+            if Install(e,fn)then s.installed=s.installed+1 else s.bindFailures=s.bindFailures+1 end
+        end
+    end
+    if s.installed==0 then P.Stop();return false,"No eligible handlers available."end
+    local ok,t=pcall(C_Timer.NewTimer,SECONDS,function()if session==s and s.active then P.Stop("limit")end end)
+    if not ok or not t then P.Stop();return false,"Recording timer unavailable."end
+    s.timer=t
+    return true,"Recording for 60 seconds. Close Diagnostics and play; reopen to stop or copy the report."
+end
+local function Sorted(map)
+    local out={};for _,r in pairs(map)do out[#out+1]=r end
+    table.sort(out,function(a,b)if a.self==b.self then return a.name<b.name end;return a.self>b.self end)
+    return out
+end
+function P.Report()
+    local s=session
+    if not s then return "No performance recording yet. Click Record 60s."end
+    local span=math.max(0,(s.finished or Now() or s.started)-s.started)
+    local lines={"PERFORMANCE INSPECTOR | LOCAL / "..(s.active and "RECORDING" or "STOPPED"),
+        string.format("Elapsed: %.1fs | %s | Registered scripts: %d | Initially timed: %d",span,s.active and "Active" or s.reason,#entries,s.installed),
+        "Measured addon callbacks only; not total addon CPU. Inclusive time includes nested calls; own time subtracts timed children. Timing overhead is included.",
+        "No player names, event arguments, or error messages collected.",
+        string.format("Unavailable readings: %d | Bind failures: %d | Restore failures: %d",s.missing,s.bindFailures,s.restoreFailures),
+        "", "SYSTEMS — calls | own total ms | inclusive total ms | avg inclusive ms | peak ms | errors"}
+    local function Line(r)
+        return string.format("%s: %d | %.3f | %.3f | %.3f | %.3f | %d",r.name,r.calls,r.self,r.total,r.total/math.max(1,r.calls),r.peak,r.errors)
+    end
+    for _,r in ipairs(Sorted(s.owners))do lines[#lines+1]=Line(r)end
+    if not next(s.owners)then lines[#lines+1]="No eligible callbacks observed."end
+    lines[#lines+1]="";lines[#lines+1]="COMBAT CONTEXT — outermost observed callbacks, not duel-only time"
+    for _,key in ipairs({"Combat","Out of combat","Unknown combat state"})do
+        local r=s.phases[key];if r then lines[#lines+1]=string.format("%s: %d callbacks | %.3f ms | %.3f ms/callback",key,r.calls,r.total,r.total/r.calls)end
+    end
+    lines[#lines+1]="";lines[#lines+1]="HANDLERS / EVENTS — same units as above"
+    for _,r in ipairs(Sorted(s.rows))do lines[#lines+1]=Line(r)end
+    lines[#lines+1]="";lines[#lines+1]=string.format("SPIKES >= 2 ms — %d observed; last %d retained",s.spikeTotal,math.min(s.spikeTotal,MAX_SPIKES))
+    for i=0,math.min(s.spikeTotal,MAX_SPIKES)-1 do
+        local r=s.spikes[(s.spikeTotal-1-i)%MAX_SPIKES+1]
+        lines[#lines+1]=string.format("%s: %.3f ms (own %.3f ms)",r.name,r.ms,r.own)
+    end
+    lines[#lines+1]="";lines[#lines+1]="Use existing Performance / Sample Memory / Full Scan for native aggregate CPU, cached memory and resource counts. Timers, unregistered scripts and secure hooks are not separately attributed. Reload discards recording."
+    return table.concat(lines,"\n")
+end
