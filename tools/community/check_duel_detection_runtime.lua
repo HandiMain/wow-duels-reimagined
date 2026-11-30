@@ -39,6 +39,8 @@ local function Setup(interface,missing,formats,widgetTest)
     _G.C_Timer={After=function(delay,fn) timers[#timers+1]={at=t+delay,fn=fn} end}
     local launches=0
     local range=true
+    local targetCombat=false
+    _G.UnitAffectingCombat=function(unit) assert(unit=="target");return targetCombat end
     _G.CheckInteractDistance=function(unit,index) assert(unit=="target" and index==3);return range end
     _G.ERR_DUEL_REQUESTED="Duel requested";_G.ERR_DUEL_CANCELLED="Duel canceled"
     _G.ERR_TOO_FAR_TO_INTERACT="Too far"
@@ -74,7 +76,7 @@ local function Setup(interface,missing,formats,widgetTest)
     end
     return {D=ns.DuelDetection,G=ns.Group,fire=Fire,advance=Advance,
         hooks=hooks,people=people,driver=f,launches=function()return launches end,
-        setRange=function(v)range=v end}
+        setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end}
 end
 local function Snap(x) return x.D.GetSnapshot() end
 local function Msg(x,text) x.fire("CHAT_MSG_SYSTEM",text) end
@@ -312,6 +314,18 @@ for _,interface in ipairs({120105,16001}) do
     x.setRange(HIDDEN)
     Check(not x.D.LaunchWidgetChallenge(false,"Player-2") and x.launches()==0,"secret range fails closed")
     x.setRange(true)
+    for _,ranked in ipairs({false,true}) do
+        x.setTargetCombat(true)
+        local ok,why=x.D.LaunchWidgetChallenge(ranked,"Player-2")
+        Check(not ok and why=="target_combat" and x.launches()==0,"busy target must not launch")
+        x.setTargetCombat(HIDDEN)
+        ok,why=x.D.LaunchWidgetChallenge(ranked,"Player-2")
+        Check(not ok and why=="target_combat_unknown" and x.launches()==0,"secret combat must not launch")
+        x.setTargetCombat(nil)
+        ok,why=x.D.LaunchWidgetChallenge(ranked,"Player-2")
+        Check(not ok and why=="target_combat_unknown" and x.launches()==0,"unknown combat must not launch")
+    end
+    x.setTargetCombat(false)
     Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"nearby request attempted")
     Check(not Snap(x).challenge.requestConfirmed,"hook alone is not a confirmed request")
     x.advance(5.1)

@@ -286,7 +286,8 @@ function A.RunTournamentSelfTest()
             wins=2,losses=0,matches={{won=true,score="2 - 0"},{won=true,score="2 - 0"}}}
         local host={id="host",scope=scope,hosted=true,finishedAt=1700000001}
         local m=A.Evaluate(data,{cup,cup,host},scope)
-        assert(m.total==55 and m.points==0 and m.earned==0 and m.categories.Tournaments.earned==7)
+        assert(m.total==61 and m.points==0 and m.earned==0 and m.categories.Tournaments.earned==7)
+        assert(m.categories.Challenges.total==6 and m.categories.Challenges.earned==0)
         assert(Row(m,"tourbegin").earned and Row(m,"tourfinal").earned and Row(m,"tourwin").earned
             and Row(m,"toursweep").earned and Row(m,"tourarena").earned and Row(m,"tourhost").earned)
         assert(Row(m,"tourreign").progress==1 and Row(m,"tourveteran").progress==1)
@@ -312,7 +313,8 @@ function A.RunExpansionSelfTest()
         for i=1,44 do Add("rival","won",day+i*86400) end
         local d={scope="SIMULATED",client=client,matches=rows}
         local m=A.Evaluate(d)
-        assert(m.total==55 and Row(m,"rematch").earned and Row(m,"revenge").earned)
+        assert(m.total==61 and Row(m,"rematch").earned and Row(m,"revenge").earned)
+        assert(m.categories.Challenges.total==6 and m.categories.Challenges.earned==0)
         assert(Row(m,"familiar").earned and Row(m,"eternalrival").earned and Row(m,"nemesis").earned)
         assert(Row(m,"regular").earned and not Row(m,"wayoflife").earned and Row(m,"wayoflife").progress==45)
         table.insert(rows,1,rows[1]);assert(A.Evaluate(d).points==m.points)
