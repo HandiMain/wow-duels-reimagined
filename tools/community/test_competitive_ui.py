@@ -160,14 +160,20 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('if profile and not privateCard then profile.dataCaption:SetText(Caption()) end',ui)
         self.assertIn('if not CanOpenLocalProfile(id) then return false end\n    EnsureProfileShell()',ui)
 
-    def test_private_profile_routes_are_receipt_only(self):
+    def test_private_profile_routes_are_target_bound(self):
         ui=read("UI/CompetitiveUI.lua")
         profile=read("Core/PublicProfile.lua")
         self.assertIn('function D.HasReceipt(id)',profile)
         self.assertIn('received.peer.guid~=id',profile)
         self.assertIn('if HasPrivateReceipt(id) and U.OpenPrivateProfile(id) then return true end',ui)
-        self.assertIn('scope=="PRIVATE_TEST" and HasPrivateReceipt(member.guid)',ui)
-        self.assertIn('expectedId~=nil and shared.peer.guid~=expectedId',ui)
+        self.assertIn('scope=="PRIVATE_TEST" and ((HasPrivateReceipt(member.guid)',ui)
+        self.assertIn('(expectedId==nil or shared.peer.guid==expectedId)',ui)
+        self.assertIn('function D.CanRequest(id)',profile)
+        self.assertIn('session.peer.guid~=id',profile)
+        self.assertIn('if pending then return true,"Profile request pending." end',profile)
+        self.assertIn('if CanRequestPrivate(id) and U.RequestPrivateProfile(id) then return true end',ui)
+        self.assertIn('owner.RequestFor(id)',ui)
+        self.assertNotIn('RequestFor(',ui.split('function profile.Render()',1)[1].split('card:HookScript("OnHide"',1)[0])
         self.assertIn('not ns.CompetitivePreview.IsActive()',ui)
         self.assertNotIn('PublicProfile.Request(',ui)
 

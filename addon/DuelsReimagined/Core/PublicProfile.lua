@@ -113,6 +113,18 @@ local function Build(api)
         if not api.send(msg,session.peer.route) then pending=nil;state="refused";return false,"Blizzard did not accept the request." end
         return true,"Profile requested. Check status after the reply."
     end
+    -- Explicit player clicks only; never start a session, switch targets,
+    -- or issue another packet while an exact request/receipt is current.
+    function D.CanRequest(id)
+        if not Guid(id) or not session or session.peer.guid~=id then return false end
+        return Active(Clock()) and session.peer.guid==id
+    end
+    function D.RequestFor(id)
+        if not D.CanRequest(id) then return false,"No private test session for this player." end
+        if pending then return true,"Profile request pending." end
+        if received then return true,"Profile already received." end
+        return D.Request()
+    end
     function D.Receive(body,sender)
         local now=Clock()
         body,sender=Plain(body),Plain(sender)
@@ -145,7 +157,9 @@ local function Build(api)
         local now=Clock()
         Active(now)
         local remaining=received and session and math.max(0,math.min(received.expires,session.untilTime)-now) or nil
-        return {state=state,enabled=session~=nil,profile=Copy(received),remaining=remaining}
+        local waitRemaining=pending and session and math.max(0,math.min(pending.deadline,session.untilTime)-now) or nil
+        return {state=state,enabled=session~=nil,profile=Copy(received),remaining=remaining,
+            peer=session and Copy(session.peer) or nil,waitRemaining=waitRemaining}
     end
     -- List rendering may ask about many IDs. Do not copy the receipt or
     -- consult the client unless the requested GUID matches the held receipt.
@@ -212,6 +226,8 @@ function P.Stop()live.Stop();Notify()end
 function P.Request()local ok,why=live.Request();Notify();return ok,why end
 P.Snapshot=live.Snapshot
 P.HasReceipt=live.HasReceipt
+P.CanRequest=live.CanRequest
+function P.RequestFor(id)local ok,why=live.RequestFor(id);Notify();return ok,why end
 function P.CanCommunicate()
     local ok=live.CanCommunicate()
     if not ok then Notify() end
@@ -232,6 +248,13 @@ function P.Command(command)
     if command=="on" then return P.Start()
     elseif command=="off" then P.Stop();return true,"Private profile test disabled."
     elseif command=="request" then return P.Request()
+    elseif command=="open" then
+        local ui=ns.CompetitiveUI
+        local s=live.Snapshot()
+        if s.peer and ui and ui.OpenPlayerCard and ui.OpenPlayerCard(s.peer.guid) then
+            return true,"Opened your test partner's profile."
+        end
+        return false,"Enable a private profile test with your target first."
     elseif command=="view" then
         local ui=ns.CompetitiveUI
         if ui and ui.OpenPrivateProfile and ui.OpenPrivateProfile() then
@@ -246,5 +269,5 @@ function P.Command(command)
         end
         return true,"Private profile test: "..s.state..(P.IsSharingEnabled() and " | Sharing permitted during test." or " | Sharing off.")
     end
-    return false,"Use /duels profile test on, request, status, view or off."
+    return false,"Use /duels profile test on, open, request, status, view or off."
 end

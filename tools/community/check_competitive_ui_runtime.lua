@@ -319,12 +319,24 @@ print("Deferred profile tabs: PASS (cold login, remote/tournament isolation, dir
 -- actual unlock is asserted. Keep the existing shell and private tabs isolated.
 local oldTimer=C_Timer
 local receipt,subscriber,expiry
+local testPeer,testState,requests=nil,"off",0
+local function TestSnapshot()
+    return {profile=receipt,remaining=receipt and 30 or nil,peer=testPeer,enabled=testPeer~=nil,
+        state=testState,waitRemaining=testState=="checking" and 8 or nil}
+end
 C_Timer={NewTimer=function(_,fn)
     expiry={fire=fn,cancelled=false,Cancel=function(self)self.cancelled=true end};return expiry
 end}
 ns.PublicProfile={
-    Snapshot=function()return {profile=receipt,remaining=receipt and 30 or nil}end,
+    Snapshot=TestSnapshot,
     HasReceipt=function(id)return receipt~=nil and receipt.peer.guid==id end,
+    CanRequest=function(id)return testPeer~=nil and testPeer.guid==id end,
+    RequestFor=function(id)
+        assert(testPeer and id==testPeer.guid)
+        if testState~="checking" then requests=requests+1;testState="checking" end
+        if subscriber then subscriber(TestSnapshot()) end
+        return true
+    end,
     Subscribe=function(fn)subscriber=fn;return function()subscriber=nil end end,
 }
 assert(not U.OpenPrivateProfile())
@@ -360,7 +372,35 @@ assert(P.Command("start"))
 assert(not U.OpenPlayerCard("Player-1-REMOTE") and not U.OpenPrivateProfile())
 assert(P.Command("stop"))
 assert(#frames==savedCount,"list routes must reuse existing profile frames")
+receipt=nil;testPeer={guid="Player-1-REMOTE",route="Remote-Realm"};testState="ready"
+assert(U.CanOpenPlayerCard(testPeer.guid) and requests==0,"list eligibility does not send")
+assert(U.OpenPlayerCard(testPeer.guid) and HasText("Requesting profile...") and requests==1)
+assert(U.OpenPlayerCard(testPeer.guid) and requests==1,"repeat click reuses request")
+assert(not ClickVisible("Statistics"))
+local oldExpiry=expiry
+U.ClosePlayerCard();assert(subscriber==nil and oldExpiry.cancelled)
+receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer=testPeer,appearance={background="bronze",border="bronze",effect="none",pins={}}}
+testState="received";oldExpiry.fire();assert(not U.IsPlayerCardOpen(),"late timer cannot reopen closed window")
+assert(U.OpenPlayerCard(testPeer.guid) and requests==1 and HasText("PRIVATE TEST • PEER REPORTED"))
+U.ClosePlayerCard()
+receipt=nil;testState="ready"
+assert(U.OpenPlayerCard(testPeer.guid) and requests==2)
+testState="no_reply";expiry.fire()
+assert(U.IsPlayerCardOpen() and HasText("Profile unavailable") and not HasText("Not shared"))
+U.ClosePlayerCard()
+testState="ready"
+assert(U.OpenTournamentPlayerCard({guid=testPeer.guid,name="Test entrant"},"Private tournament","PRIVATE_TEST"))
+assert(requests==3 and HasText("Requesting profile..."))
+receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer=testPeer,appearance={background="bronze",border="bronze",effect="none",pins={"first"}}}
+testState="received";subscriber(TestSnapshot())
+assert(U.IsPlayerCardOpen() and HasText("First Blood") and HasText("PRIVATE TEST • PEER REPORTED"))
+U.CloseTournamentPlayerCard();assert(subscriber==nil and expiry.cancelled and not U.IsPlayerCardOpen())
+receipt=nil;testState="ready"
+assert(U.OpenPlayerCard(testPeer.guid) and requests==4)
+testPeer=nil;testState="off";subscriber(TestSnapshot());assert(not U.IsPlayerCardOpen())
+assert(#frames==savedCount,"loading and unavailable views reuse existing details pane")
 U.ClosePlayerCard();ns.PublicProfile=nil;C_Timer=oldTimer
+print("Automatic private profile request: PASS (one click, no render send, timeout, late close, tournament and target cleanup)")
 print("Private profile access: PASS (exact receipt, row route, tournament isolation, solo guard, reuse)")
 print("Private profile preview: PASS (shared shell, read-only claims, no local rating, expiry and cleanup)")
 assert(P.Command("start"))

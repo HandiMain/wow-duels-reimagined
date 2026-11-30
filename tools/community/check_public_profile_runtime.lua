@@ -54,8 +54,11 @@ for _,client in ipairs({"retail","forever"}) do
     local A=New(a,function()return targetA end,"a",{background="faction",border="bronze",effect="none",pins={}})
     local B=New(b,function()return targetB end,"b",{title="first",background="bronze",border="bronze",effect="none",pins={"first","seasoned","challenger"}})
     local function Take()return assert(table.remove(inbox,1))end
-    assert(not A.Request() and #inbox==0)
-    assert(A.Start() and A.Request())
+    assert(not A.Request() and not A.CanRequest(b.guid) and not A.RequestFor(b.guid) and #inbox==0)
+    assert(A.Start() and A.CanRequest(b.guid) and not A.CanRequest(c.guid))
+    assert(not A.RequestFor(c.guid) and #inbox==0)
+    assert(A.RequestFor(b.guid) and A.RequestFor(b.guid) and #inbox==1,"repeat clicks share one request")
+    assert(A.Snapshot().waitRemaining==8 and A.Snapshot().peer.guid==b.guid)
     local q=Take()
     B.Receive(q.body,q.sender)
     assert(#inbox==0 and reads==0,"disabled peer must not respond")
@@ -87,6 +90,7 @@ for _,client in ipairs({"retail","forever"}) do
     assert(s.remaining==60 and A.ResourceCounts().receipts==1 and A.ResourceCounts().pending==0)
     local beforeLookup=#inbox
     assert(A.HasReceipt(b.guid) and not A.HasReceipt(a.guid) and not A.HasReceipt(c.guid))
+    assert(A.RequestFor(b.guid) and #inbox==beforeLookup,"fresh receipt suppresses another request")
     assert(not A.HasReceipt(nil) and #inbox==beforeLookup,"receipt lookup must never send")
     s.profile.appearance.pins[1]="tampered";assert(A.Snapshot().profile.appearance.pins[1]=="first")
     A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")

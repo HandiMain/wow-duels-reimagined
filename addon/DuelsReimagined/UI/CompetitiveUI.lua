@@ -703,9 +703,9 @@ local card,profile,profileChoice,profileTabs
 local profileSeason=3
 local tournamentCard
 local privateCard,privateUnsubscribe,privateExpiry
-local privateTournament
+local privateTournament,privateWaiting
 local function ClearPrivateCard()
-    privateCard=nil;privateTournament=nil
+    privateCard=nil;privateTournament=nil;privateWaiting=nil
     if privateUnsubscribe then privateUnsubscribe();privateUnsubscribe=nil end
     if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
 end
@@ -909,7 +909,21 @@ function profile.Render()
     if privateCard then
         local snapshot=ns.PublicProfile.Snapshot()
         shared=snapshot.profile
-        if not shared or shared.peer.guid~=privateCard then card:Hide();return end
+        if not shared or shared.peer.guid~=privateCard then
+            if not privateWaiting or not snapshot.enabled or not snapshot.peer or snapshot.peer.guid~=privateCard then card:Hide();return end
+            -- Reuse the existing read-only details pane for loading and
+            -- unavailable states; never fill missing data with fake stats.
+            ProfileMode(true,false)
+            local w,h=profile:GetWidth(),profile:GetHeight()
+            Place(tournamentDetails,profile,0,58,w,math.max(150,h-58))
+            Place(tournamentName,tournamentDetails,24,18,w-48,48);Set(tournamentName,snapshot.peer.route)
+            Place(tournamentInfo,tournamentDetails,24,82,w-48,100)
+            Set(tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable")
+            Place(tournamentNotice,tournamentDetails,24,200,w-48,100)
+            Set(tournamentNotice,snapshot.state=="checking" and "Waiting for your test partner's reply." or "No current shared profile. The player may be private, unavailable, or unable to reply.")
+            profile.dataCaption:SetText("PRIVATE TEST")
+            return
+        end
         profileTabs.active="Overview"
     end
     ProfileMode(tournamentCard~=nil,not privateCard and not tournamentCard and Data()~=nil and profileId~=nil and profileId==Data().me)
@@ -1118,18 +1132,24 @@ local function HasPrivateReceipt(id)
         and (not preview or preview.scope~="SIMULATED")
         and C_Timer and C_Timer.NewTimer and owner.HasReceipt(id)==true or false
 end
+local function CanRequestPrivate(id)
+    local owner=ns.PublicProfile
+    return id~=nil and owner and owner.CanRequest and not ns.CompetitivePreview.IsActive()
+        and (not preview or preview.scope~="SIMULATED")
+        and C_Timer and C_Timer.NewTimer and owner.CanRequest(id)==true or false
+end
 local function CanOpenLocalProfile(id)
     if not preview or not id then return false end
     return id==preview.me or (preview.current>0 and (preview.view.ProfileSummary(id,preview.current)~=nil or preview.view.ProfileSummary(id,boardSeason)~=nil))
 end
 function U.CanOpenPlayerCard(id)
-    return HasPrivateReceipt(id) or CanOpenLocalProfile(id)
+    return HasPrivateReceipt(id) or CanRequestPrivate(id) or CanOpenLocalProfile(id)
 end
 OpenProfile=function(id)
-    -- An exact, already received test profile may be opened from any existing
-    -- player row, even when that player has no competitive record. This
-    -- deliberately does not initiate a network request from a row or render.
+    -- Only explicit clicks reach this path. List eligibility and paint
+    -- never send requests. The existing private session still gates delivery.
     if HasPrivateReceipt(id) and U.OpenPrivateProfile(id) then return true end
+    if CanRequestPrivate(id) and U.RequestPrivateProfile(id) then return true end
     if not CanOpenLocalProfile(id) then return false end
     EnsureProfileShell()
     W.CloseChoices()
@@ -1151,28 +1171,62 @@ OpenProfile=function(id)
     return true
 end
 U.OpenPlayerCard=OpenProfile
+local function ValidReceipt(snapshot,expectedId)
+    local shared=snapshot.profile
+    return shared and shared.scope=="PRIVATE_TEST" and shared.source=="PEER_REPORTED"
+        and shared.peer and (expectedId==nil or shared.peer.guid==expectedId)
+        and snapshot.remaining and snapshot.remaining>0 and shared or nil
+end
+local function ShowPrivate(owner,id,snapshot,waiting)
+    EnsureProfileShell()
+    if card:IsShown() then card:Hide() end
+    W.CloseChoices();tournamentCard=nil
+    profileId=id;privateCard=id;privateWaiting=waiting;profileTabs.active="Overview"
+    local width,height=UIParent:GetWidth(),UIParent:GetHeight()
+    card:SetScale(math.max(.4,math.min(1,(width-24)/800,(height-24)/590)))
+    local function Update(nextSnapshot)
+        if privateCard~=id or not card:IsShown() then return end
+        if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
+        local shared=ValidReceipt(nextSnapshot,id)
+        local delay
+        if shared then
+            privateWaiting=nil;delay=nextSnapshot.remaining
+        elseif privateWaiting and nextSnapshot.enabled and nextSnapshot.peer and nextSnapshot.peer.guid==id then
+            delay=nextSnapshot.state=="checking" and nextSnapshot.waitRemaining or nil
+        else card:Hide();return end
+        if delay and delay>0 then
+            local handle
+            handle=C_Timer.NewTimer(delay+(shared and 0 or .05),function()
+                if privateExpiry~=handle or privateCard~=id then return end
+                -- OnHide owns timer cancellation, including receipt expiry.
+                if shared then card:Hide() else Update(owner.Snapshot()) end
+            end)
+            privateExpiry=handle
+        end
+        profile.Render()
+    end
+    privateUnsubscribe=owner.Subscribe(Update)
+    profile:Show();card:Show();card:Raise()
+    Update(snapshot)
+    return card:IsShown()
+end
 function U.OpenPrivateProfile(expectedId)
     local owner=ns.PublicProfile
     if not owner or ns.CompetitivePreview.IsActive() or not C_Timer or not C_Timer.NewTimer then return false end
     local snapshot=owner.Snapshot()
-    local shared=snapshot.profile
-    if not shared or shared.scope~="PRIVATE_TEST" or shared.source~="PEER_REPORTED"
-        or not shared.peer or (expectedId~=nil and shared.peer.guid~=expectedId)
-        or not snapshot.remaining or snapshot.remaining<=0 then return false end
-    EnsureProfileShell()
-    if card:IsShown() then card:Hide() end
-    W.CloseChoices();tournamentCard=nil
-    profileId=shared.peer.guid;privateCard=profileId;profileTabs.active="Overview"
-    local width,height=UIParent:GetWidth(),UIParent:GetHeight()
-    card:SetScale(math.max(.4,math.min(1,(width-24)/800,(height-24)/590)))
-    privateUnsubscribe=owner.Subscribe(function(nextSnapshot)
-        if privateCard and (not nextSnapshot.profile or nextSnapshot.profile.peer.guid~=privateCard) then card:Hide() end
-    end)
-    privateExpiry=C_Timer.NewTimer(snapshot.remaining,function()
-        if privateCard then card:Hide() end
-    end)
-    profile:Show();card:Show();card:Raise();profile.Render()
-    return card:IsShown()
+    local shared=ValidReceipt(snapshot,expectedId)
+    if not shared then return false end
+    return ShowPrivate(owner,shared.peer.guid,snapshot,false)
+end
+function U.RequestPrivateProfile(id)
+    if not CanRequestPrivate(id) then return false end
+    local owner=ns.PublicProfile
+    if not owner.RequestFor then return false end
+    owner.RequestFor(id)
+    local snapshot=owner.Snapshot()
+    if ValidReceipt(snapshot,id) then return ShowPrivate(owner,id,snapshot,false) end
+    if not snapshot.enabled or not snapshot.peer or snapshot.peer.guid~=id then return false end
+    return ShowPrivate(owner,id,snapshot,true)
 end
 function U.OpenRivalry(id)
     local d=Data();if not d or not id or not d.me then return false end
@@ -1184,7 +1238,8 @@ end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
     if (scope~="SIMULATED" and scope~="PRIVATE_TEST") or type(member)~="table" or type(member.name)~="string" then return false end
-    if scope=="PRIVATE_TEST" and HasPrivateReceipt(member.guid) and U.OpenPrivateProfile(member.guid) then
+    if scope=="PRIVATE_TEST" and ((HasPrivateReceipt(member.guid) and U.OpenPrivateProfile(member.guid))
+        or (CanRequestPrivate(member.guid) and U.RequestPrivateProfile(member.guid))) then
         privateTournament=true;return true
     end
     EnsureProfileShell()
