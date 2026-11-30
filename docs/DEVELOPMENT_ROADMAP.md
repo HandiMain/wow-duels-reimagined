@@ -4,8 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R25 — Broadcast Mode** (IDEA; awaiting decision).
-- Completed decisions: **24 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R21 initial solo UI accepted and automated pass; R02, R07, R08, R09, R12, R13, R15, R17, R19, R20 and R23 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 and R16 skipped for now; R18 deferred to final Options redesign; R22 deferred to last feature before release; R24 explicitly deferred to Academy. 10 candidates remain undecided. Live release gates remain open.
+- Current candidate: **R26 — Custom Duel Announcer** (IDEA; awaiting decision).
+- Completed decisions: **25 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R21 initial solo UI accepted and automated pass; R02, R07, R08, R09, R12, R13, R15, R17, R19, R20, R23 and R25 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 and R16 skipped for now; R18 deferred to final Options redesign; R22 deferred to last feature before release; R24 explicitly deferred to Academy. 9 candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `d2583433b8953d386510afd455cc7c5d47f3ab32`, GitHub Actions [46490885010](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46490885010), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
@@ -70,7 +70,7 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 | Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
 |---|---:|---|---|---|---|---|
 | R24 | 32 | Training Grounds | Polestar Arcade | Optional reaction, memory and timing minigames; unrelated to competitive achievements. | DEFER TO ACADEMY | IDEA |
-| R25 | 33 | Broadcast Mode | ArenaLive Spectator | Extend existing tournament/series presentation for streamers; no invented spectator or remote stats. Series integration conditional on idea 5. | UNDECIDED | IDEA |
+| R25 | 33 | Broadcast Mode | ArenaLive Spectator | Extend existing tournament/series presentation for streamers; no invented spectator or remote stats. Series integration conditional on idea 5. | SKIP | IDEA |
 | R26 | 34 | Custom Duel Announcer | Counterclock; ArenaCoachTBC | Optional announcements through existing audio and Notifications owners, accessible controls and restrained defaults. | UNDECIDED | IDEA |
 
 ### E — Duelist Academy (last major feature)
@@ -173,3 +173,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — User skipped R23 Interface Presets. R24 next, undecided. Reviewed Polestar Arcade TOC and Tetris Engine/Window separation and runtime ownership. Candidate is optional isolated reaction/timing minigames, not measured PvP skill; recommend deferral to Academy if useful, no competitive rewards or real combat claims. No gameplay changes authorized.
 
 2026-11-30 — User explicitly deferred R24 Training Grounds to Academy. Keep reaction, interrupt timing, ability recognition and cooldown memory minigame concepts for future Academy design; no competitive progression and no skill certification. R25 next, undecided. Reviewed Polestar UI/PartyPanel.lua and Quests/Party.lua for visible-only refresh, unavailable/offline state and sender validation, and current TournamentHUD, ShowdownUI and WarGames presentation boundaries. Broadcast mode would reuse existing scoreboard and confirmed/observable data, not invent remote health, damage, spectator access or scores; no additional peer protocol assumed. Recommend waiting for real tournament/Showdown/spectator tests before extending broadcast presentation. No gameplay changes authorized.
+
+2026-11-30 — User skipped R25 Broadcast Mode. R26 next, undecided. Reviewed Polestar UI/Toasts.lua and UI/ClassToast.lua, current CountdownAudio, Notifications and DuelResult audio call sites. Proposal is optional coordinated announcer cues through existing audio ownership, no duplicate gameplay engine, no unconfirmed announcements or unlicensed voice assets. Existing countdown/result sounds cover substantial overlap; recommend deferral or skip unless a distinct coordinated voice pack is desired. No gameplay changes authorized.
