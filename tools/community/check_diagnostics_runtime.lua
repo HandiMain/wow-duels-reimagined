@@ -153,6 +153,24 @@ Check(report:find("Deferred views at audit start (not visually inspected): Defer
 A.RegisterUIRoot("Deferred fixture",page)
 local _,audit=A.UIAudit()
 Check(not audit:find("Deferred views at audit start",1,true),"constructed root clears deferred status")
+-- Explicit cold profile absence is expected; a missing constructed root is not.
+local oldCard=_G.DuelsReimaginedPlayerCard
+_G.DuelsReimaginedPlayerCard=nil
+local _,missing=A.UIAudit()
+local function MissingRoots(report)return tonumber(report:match("(%d+) roots absent")) end
+local absent=assert(MissingRoots(missing))
+A.RegisterDeferredUIRoot("Competitive / Duelist Profile")
+local _,cold=A.UIAudit()
+Check(MissingRoots(cold)==absent-1 and cold:find("Competitive / Duelist Profile",1,true),"cold profile explicitly deferred")
+local profileNode=Node({})
+_G.DuelsReimaginedPlayerCard=Node({}, {profileNode})
+A.RegisterUIRoot("Competitive / Duelist Profile",profileNode)
+local _,warm=A.UIAudit()
+Check(MissingRoots(warm)==absent-1 and not warm:find("Deferred views at audit start",1,true),"constructed profile audited normally")
+_G.DuelsReimaginedPlayerCard=nil
+local _,lost=A.UIAudit()
+Check(MissingRoots(lost)==absent,"unexpected missing profile is not suppressed")
+_G.DuelsReimaginedPlayerCard=oldCard
 _G.DuelsReimaginedWindow=oldRoot
 
 local equal,detail=A.CompareResources({frames=2,timers=1},{frames=2,timers=2})

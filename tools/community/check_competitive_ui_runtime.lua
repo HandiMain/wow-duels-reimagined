@@ -120,7 +120,9 @@ ns.Window={frame=main,content=Frame(main)}
 ns.Window.content:SetSize(960,620)
 ns.Header={CreateCloseButton=function(parent)return Frame(parent)end}
 UISpecialFrames={"OtherBefore","DuelsReimaginedWindow","OtherAfter"}
-ns.DiagnosticAudit={RegisterUIRoot=noop}
+local registeredPages,deferredPages={},{}
+ns.DiagnosticAudit={RegisterDeferredUIRoot=function(label)deferredPages[label]=true end,
+    RegisterUIRoot=function(label,frame)registeredPages[label]=frame;deferredPages[label]=nil end}
 ns.Diagnostics={Record=function(_,detail)error(detail)end}
 local navigations=0
 ns.Navigation={SelectKey=function()navigations=navigations+1 end}
@@ -173,7 +175,11 @@ end
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 local count=#frames
+assert(not DuelsReimaginedPlayerCard and not U.IsPlayerCardOpen(),"profile shell must not allocate at login")
+assert(deferredPages["Competitive / Duelist Profile"])
 assert(DeferredTotal()==0,"login must not allocate private profile tabs")
+U.ClosePlayerCard();U.CloseTournamentPlayerCard();U.RefreshPlayerShowcase();U.Refresh()
+assert(#frames==count and not DuelsReimaginedPlayerCard,"closed profile operations must not allocate")
 U.Show("overview")
 local function HasText(t)
     for _,f in ipairs(frames) do if f.text==t and f:IsVisible() then return true end end
@@ -197,7 +203,11 @@ U.Show("standings");U.SetPageScroll("standings",3)
 local before=U.GetPageScroll("standings")
 local d=P.Get()
 local row=d.view.Leaderboard(d.current,0,5,"","rating").rows[1]
+assert(#frames==count and not DuelsReimaginedPlayerCard,"Hall navigation must not allocate profile")
 U.OpenPlayerCard(row.id)
+local shellCount=#frames-count
+assert(shellCount>0 and DuelsReimaginedPlayerCard and registeredPages["Competitive / Duelist Profile"] and not deferredPages["Competitive / Duelist Profile"])
+local profileCard=DuelsReimaginedPlayerCard
 assert(U.IsPlayerCardOpen() and navigations==0 and U.GetPageScroll("standings")==before)
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.OpenPlayerCard(d.me);U.Refresh()
@@ -207,7 +217,7 @@ local function ClickVisible(label)
         if f:IsVisible() and type(f.label)=="table" and f.label:GetText()==label and f.scripts.OnClick then f.scripts.OnClick();return true end
     end
 end
-assert(DeferredTotal()==0 and #frames==count,"opening Overview must not allocate private tabs")
+assert(DeferredTotal()==0 and #frames==count+shellCount,"opening Overview must not allocate private tabs")
 assert(U.OpenPlayerCard(d.matches[1].peer))
 assert(not ClickVisible("Titles") and not ClickVisible("Collections") and not ClickVisible("Challenges"))
 assert(ClickVisible("Statistics") and DeferredTotal()==0,"remote statistics must not allocate private tabs")
@@ -219,7 +229,14 @@ assert(U.OpenRivalry(d.matches[1].peer),"direct rivalry must work on a cold Stat
 assert(deferredCounts.PersonalRecordsUI==1 and deferredFrames.PersonalRecordsUI>0)
 assert(HasText("Head-to-Head: "..d.matches[1].identity.fullName))
 assert(U.OpenPlayerCard(d.me))
+local modelCalls={awards=0,titles=0,collections=0}
+for _,entry in ipairs({{ns.Achievements,"Current","awards"},{ns.DuelistTitles,"Model","titles"},{ns.DuelistCollections,"Model","collections"}}) do
+    local owner,key,label=entry[1],entry[2],entry[3]
+    local original=owner[key]
+    owner[key]=function(...)modelCalls[label]=modelCalls[label]+1;return original(...)end
+end
 assert(ClickVisible("Statistics"))
+assert(modelCalls.awards==0 and modelCalls.titles==0 and modelCalls.collections==0,"records must not evaluate hidden cosmetics")
 assert(HasText("Personal Records") and HasText("Greatest Rival") and HasText("Recent Encounters"))
 assert(HasText("Class Matchups") and HasText("Strongest matchup") and HasText("Weakest matchup") and HasText("Evoker"))
 local statsScroll
@@ -229,6 +246,9 @@ assert(ClickVisible("Rivalries") and statsScroll.scrollOffset>0)
 assert(ClickVisible("Overview") and not statsScroll:IsVisible())
 assert(ClickVisible("Statistics") and statsScroll:IsVisible())
 assert(ClickVisible("Overview"))
+assert(modelCalls.awards>0 and modelCalls.titles>0 and modelCalls.collections>0,"Overview still projects equipped cosmetics")
+local beforeCareer=modelCalls.collections
+assert(ClickVisible("Career") and modelCalls.collections==beforeCareer,"Career must not evaluate hidden collections")
 U.ClosePlayerCard();U.Show("history")
 local historyRow
 for _,f in ipairs(frames) do
@@ -262,9 +282,9 @@ assert(HasText("Placement Matches") and HasText("0 / 5 completed"))
 assert(P.Get().storageReason and HasText("Local history unavailable"))
 assert(P.Get().current==0 and #P.Get().matches==0)
 assert(U.OpenMyProfile() and U.IsPlayerCardOpen() and HasText("Duelist Profile"))
-for _,f in ipairs(frames) do
-    if f:IsVisible() and type(f.label)=="table" and f.label:GetText()=="Challenges" and f.scripts.OnClick then f.scripts.OnClick();break end
-end
+local beforeChallenges={awards=modelCalls.awards,titles=modelCalls.titles,collections=modelCalls.collections}
+assert(ClickVisible("Challenges"))
+for key,n in pairs(beforeChallenges) do assert(modelCalls[key]==n,"Challenges must not evaluate hidden "..key) end
 assert(HasText("Daily Challenges") and HasText("Weekly Challenges"))
 assert(deferredCounts.ChallengesUI==1 and deferredFrames.ChallengesUI>0)
 assert(deferredCounts.DuelistTitleUI==0 and deferredCounts.DuelistCollectionsUI==0)
@@ -291,7 +311,9 @@ for i=1,3 do
     assert(#frames==warmed,"reopened profile tabs must reuse frames")
 end
 for name,n in pairs(deferredCounts) do assert(n==1,name.." must construct exactly once") end
-assert(warmed==count+DeferredTotal(),"only first visits may allocate deferred frames")
+assert(DuelsReimaginedPlayerCard==profileCard,"all openings reuse one shell")
+assert(warmed==count+shellCount+DeferredTotal(),"only first visits may allocate deferred frames")
+print("Deferred profile shell: PASS (cold operations, one shell, visible-only cosmetic projections); shell mock objects="..shellCount)
 print("Deferred profile tabs: PASS (cold login, remote/tournament isolation, direct rivalry/titles/collections, repeated reuse); deferred mock objects="..DeferredTotal())
 assert(P.Command("start"))
 for i=1,5 do assert(P.Command("win")) end

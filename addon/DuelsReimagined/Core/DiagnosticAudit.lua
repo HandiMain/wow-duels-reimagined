@@ -183,6 +183,8 @@ local function Inspect(check,slice)
     for _,name in ipairs(roots) do
         local root=_G[name]
         if root then Walk(root,name,true)
+        elseif name=="DuelsReimaginedPlayerCard" and deferredRoots["Competitive / Duelist Profile"] then
+            -- Explicitly deferred until first profile open; not a missing required root.
         elseif name~="DuelsReimaginedArenaPicker" or ns.Client.IsRetail() then r.missingRoots=r.missingRoots+1 end
     end
     return r

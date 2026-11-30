@@ -140,13 +140,26 @@ class CompetitiveUI(unittest.TestCase):
                       'card:StartMoving()', 'card:StopMovingOrSizing()',
                       'ns.Header.CreateCloseButton(card)', 'U.OpenPlayerCard=OpenProfile',
                       'RemoveSpecial("DuelsReimaginedWindow")',
-                      'ns.Window.frame:HookScript("OnHide",function()card:Hide()end)',
+                      'ns.Window.frame:HookScript("OnHide",function()if card then card:Hide() end end)',
                       'profileSeason=v;profile.Render()end,card)'):
             self.assertIn(token,ui)
         self.assertNotIn('ns.Navigation.SelectKey("leaderboard","profile")',ui)
         self.assertIn('popup:SetParent(host)',widgets)
         self.assertIn('ChoiceCatcher(host):Show()',widgets)
         self.assertIn('local parent=owner or ns.Window.frame',widgets)
+    def test_profile_shell_is_deferred_and_close_is_safe(self):
+        ui=read("UI/CompetitiveUI.lua")
+        self.assertIn('ns.DiagnosticAudit.RegisterDeferredUIRoot("Competitive / Duelist Profile")',ui)
+        self.assertIn('local function EnsureProfileShell()',ui)
+        self.assertLess(ui.index('local function EnsureProfileShell()'),ui.index('CreateFrame("Frame","DuelsReimaginedPlayerCard",UIParent)'))
+        self.assertIn('function U.ClosePlayerCard()if card then card:Hide() end end',ui)
+        self.assertIn('function U.IsPlayerCardOpen()return card~=nil and card:IsShown() or false end',ui)
+        self.assertIn('card:HookScript("OnShow",function()profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)',ui)
+        self.assertIn('card:HookScript("OnHide",function()profile:UnregisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)',ui)
+        self.assertIn('if profileChoice then profileChoice.SetValues(values,profileSeason) end',ui)
+        self.assertIn('if profile then profile.dataCaption:SetText(Caption()) end',ui)
+        self.assertIn('if not U.CanOpenPlayerCard(id) then return false end\n    EnsureProfileShell()',ui)
+
     def test_sidebar_compact_geometry(self):
         for h in (400,510,636,850):
             for count in (5,6,7):

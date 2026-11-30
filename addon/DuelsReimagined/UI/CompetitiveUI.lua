@@ -699,7 +699,17 @@ function board.Render(reset)
 end
 -- One movable sibling window, not a route or a replacement for the main page.
 -- The same profile widgets are reused for every clicked player.
-local card=CreateFrame("Frame","DuelsReimaginedPlayerCard",UIParent)
+local card,profile,profileChoice,profileTabs
+local profileSeason=3
+local tournamentCard
+if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterDeferredUIRoot then
+    ns.DiagnosticAudit.RegisterDeferredUIRoot("Competitive / Duelist Profile")
+end
+local function EnsureProfileShell()
+    if card then return end
+    -- Keep the approved shell and existing renderers together. Construction
+    -- is entered only after an eligible player or tournament open request.
+card=CreateFrame("Frame","DuelsReimaginedPlayerCard",UIParent)
 card:SetSize(800,590)
 card:SetPoint("CENTER",UIParent,"CENTER",70,12)
 card:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -707,7 +717,7 @@ card:SetToplevel(true);card:SetClampedToScreen(true);card:SetMovable(true);card:
 card:Hide()
 S.Skin(card,C.window,{corner=11,edge=C.goldDim,shine=.10,shade=.10})
 S.Plate(card,"shellCopper",{corner=20,layer="ARTWORK",sublevel=1})
-local profile=Page("profile","Duelist Profile","Your character and dueling career.",-35,card)
+profile=Page("profile","Duelist Profile","Your character and dueling career.",-35,card)
 local drag=CreateFrame("Frame",nil,card)
 drag:SetPoint("TOPLEFT",card,"TOPLEFT",12,-8);drag:SetPoint("TOPRIGHT",card,"TOPRIGHT",-46,-8);drag:SetHeight(48)
 drag:SetFrameLevel(profile:GetFrameLevel()+6)
@@ -747,11 +757,6 @@ card:SetScript("OnHide",function()
     end
     mainSpecialIndex=nil
 end)
-ns.Window.frame:HookScript("OnHide",function()card:Hide()end)
-function U.ClosePlayerCard()card:Hide()end
-function U.IsPlayerCardOpen()return card:IsShown()end
-local profileSeason=3
-local tournamentCard
 local showcase=ns.PlayerShowcase.Create(profile)
 local profileHero=Panel(profile)
 local profileEmblem=Rank(profileHero,106,true)
@@ -760,7 +765,8 @@ local profileIdentity=Text(profileHero,14,C.text)
 local profileRealm=Text(profileHero,12,C.muted)
 local profileRank=Text(profileHero,22,C.pale,"CENTER")
 local profileRankCaption=Text(profileHero,12,C.muted,"CENTER")
-local profileChoice=Choice(profileHero,Seasons(),3,function(v)profileSeason=v;profile.Render()end,card)
+profileChoice=Choice(profileHero,Seasons(),profileSeason,function(v)profileSeason=v;profile.Render()end,card)
+profileChoice.SetValues(Seasons(),profileSeason)
 local profileStats=Panel(profile)
 local profileMetrics=Metrics(profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
 local profileGraphPanel,profileGraphTitle=Header(profile,"Rating Progression")
@@ -792,7 +798,7 @@ local tournamentInfo=Text(tournamentDetails,18,C.text)
 tournamentInfo:SetWordWrap(true)
 local tournamentNotice=Text(tournamentDetails,16,C.muted)
 tournamentNotice:SetWordWrap(true)
-local profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"}}
+profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"}}
 profileTabs.titleText=Text(profileHero,15,C.gold)
 -- Create expensive private tabs on their first visit, then keep the same
 -- frame and callbacks for the rest of the session. Module availability is
@@ -918,10 +924,15 @@ function profile.Render()
         if identity and identity.guid==d.me then v=identity end
     end
     v=v or (d.identities and d.identities[profileId])
+    -- The private records and challenge panes render their own evidence.
+    -- Only evaluate cosmetic unlocks when a visible pane consumes them.
+    local tab=profileTabs.active
+    local needsTitles=own and tab~="Challenges" and (tab~="Statistics" or not profileTabs.records)
+    local needsCollections=own and (tab=="Overview" or tab=="Collections")
     local awards
-    if own and ns.Achievements then local ok,result=pcall(ns.Achievements.Current,d);if ok then awards=result end end
-    local titleModel=own and ns.DuelistTitles.Model(awards or {scope=d.scope,storageReason="unavailable"}) or nil
-    local collectionModel=own and ns.DuelistCollections.Model(awards or {scope=d.scope,storageReason="unavailable"},titleModel) or nil
+    if needsTitles and ns.Achievements then local ok,result=pcall(ns.Achievements.Current,d);if ok then awards=result end end
+    local titleModel=needsTitles and ns.DuelistTitles.Model(awards or {scope=d.scope,storageReason="unavailable"}) or nil
+    local collectionModel=needsCollections and ns.DuelistCollections.Model(awards or {scope=d.scope,storageReason="unavailable"},titleModel) or nil
     local stat=(own and d.personal or p.stats) or {}
     local known=(own and not d.storageReason) or (not own and hasProfile)
     local overview=profileTabs.active=="Overview"
@@ -1049,12 +1060,29 @@ function profile.Render()
         end
     end
 end
+card:HookScript("OnHide",function()
+    tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
+    if profileTabs.collections then profileTabs.collections.Reset() end
+end)
+profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview or tournamentCard) then self.Render()end end)
+if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
+    card:HookScript("OnShow",function()profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)
+    card:HookScript("OnHide",function()profile:UnregisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)
+    profile:SetScript("OnEvent",function(_,event,unit)
+        if event=="PLAYER_SPECIALIZATION_CHANGED" and (not issecretvalue or not issecretvalue(unit)) and unit=="player" and card:IsShown() and preview and not tournamentCard then profile.Render() end
+    end)
+end
+end
+ns.Window.frame:HookScript("OnHide",function()if card then card:Hide() end end)
+function U.ClosePlayerCard()if card then card:Hide() end end
+function U.IsPlayerCardOpen()return card~=nil and card:IsShown() or false end
 function U.CanOpenPlayerCard(id)
     if not preview or not id then return false end
     return id==preview.me or (preview.current>0 and (preview.view.ProfileSummary(id,preview.current)~=nil or preview.view.ProfileSummary(id,boardSeason)~=nil))
 end
 OpenProfile=function(id)
     if not U.CanOpenPlayerCard(id) then return false end
+    EnsureProfileShell()
     W.CloseChoices()
     tournamentCard=nil
     profileTabs.active="Overview"
@@ -1084,6 +1112,7 @@ end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
     if (scope~="SIMULATED" and scope~="PRIVATE_TEST") or type(member)~="table" or type(member.name)~="string" then return false end
+    EnsureProfileShell()
     W.CloseChoices()
     tournamentCard={name=member.name,scope=scope,event=event or (scope=="PRIVATE_TEST" and "Private test" or "Local test"),level=tostring(member.level or "Unknown"),
         status=member.checkedIn and "Checked in" or "Registered"}
@@ -1094,17 +1123,6 @@ function U.OpenTournamentPlayerCard(member,event,scope)
 end
 function U.CloseTournamentPlayerCard()
     if tournamentCard then card:Hide();tournamentCard=nil end
-end
-card:HookScript("OnHide",function()
-    tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
-    if profileTabs.collections then profileTabs.collections.Reset() end
-end)
-profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview or tournamentCard) then self.Render()end end)
-if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
-    profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
-    profile:SetScript("OnEvent",function(_,event,unit)
-        if event=="PLAYER_SPECIALIZATION_CHANGED" and (not issecretvalue or not issecretvalue(unit)) and unit=="player" and card:IsShown() and preview and not tournamentCard then profile.Render() end
-    end)
 end
 -- Private history: display local observations, join only confirmed replay IDs.
 local history=Page("history","Match History","Your dueling journey, one match at a time.",-71)
@@ -1230,10 +1248,10 @@ local function EnsureData(force)
     local wanted=simulated and "SIMULATED" or "LOCAL"
     if not preview or preview.scope~=wanted or force then
         local switching=not preview or preview.scope~=wanted
-        if switching and card:IsShown() then card:Hide() end
+        if switching and U.IsPlayerCardOpen() then card:Hide() end
         local ok,result=pcall(simulated and ns.CompetitivePreview.Get or ns.CompetitivePreview.Local)
         if not ok or not result then
-            preview=nil;card:Hide()
+            preview=nil;U.ClosePlayerCard()
             ns.Diagnostics.Record("Competitive data","Data provider unavailable")
             return false
         end
@@ -1242,7 +1260,8 @@ local function EnsureData(force)
         if boardSeason<1 or boardSeason>preview.current then boardSeason=preview.current end
         if profileSeason<1 or profileSeason>preview.current then profileSeason=preview.current end
         local values=Seasons()
-        boardChoice.SetValues(values,boardSeason);profileChoice.SetValues(values,profileSeason)
+        boardChoice.SetValues(values,boardSeason)
+        if profileChoice then profileChoice.SetValues(values,profileSeason) end
     end
     return true
 end
@@ -1259,7 +1278,7 @@ function U.OpenMyCollections()
     profileTabs.active="Collections";profile.Render();return true
 end
 function U.RefreshPlayerShowcase()
-    if card:IsShown() and not tournamentCard then profile.Render() end
+    if U.IsPlayerCardOpen() and not tournamentCard then profile.Render() end
 end
 local function RenderActive(force)
     if not active then return end
@@ -1269,7 +1288,7 @@ local function RenderActive(force)
     local f=pages[active]
     failed:Hide()
     f.dataCaption:SetText(Caption())
-    profile.dataCaption:SetText(Caption())
+    if profile then profile.dataCaption:SetText(Caption()) end
     if f:IsVisible() and f:GetWidth()>1 and f:GetHeight()>1 then
         f.Render()
         if pendingScroll[active] then
@@ -1307,19 +1326,19 @@ end
 function U.Refresh()
     if ns.DuelHUD and ns.DuelHUD.InvalidateRank then ns.DuelHUD.InvalidateRank() end
     -- The tournament card is independent of competitive page visibility.
-    if tournamentCard and card:IsShown() then return end
+    if tournamentCard and U.IsPlayerCardOpen() then return end
     local simulated=ns.CompetitivePreview.IsActive()
     if preview and (preview.scope=="SIMULATED")~=simulated then
-        if card:IsShown() then card:Hide() end
+        if U.IsPlayerCardOpen() then card:Hide() end
         preview=nil
     end
     if active and pages[active]:IsVisible() then RenderActive(true)
-    elseif card:IsShown() and ns.Window.frame:IsShown() then
+    elseif U.IsPlayerCardOpen() and ns.Window.frame:IsShown() then
         EnsureData(true)
     elseif preview then
         preview=nil
     end
-    if card:IsShown() and preview then
+    if U.IsPlayerCardOpen() and preview then
         if profileId==preview.me or (preview.current>0 and preview.view.ProfileSummary(profileId,profileSeason)) then profile.Render()
         else card:Hide() end
     end
