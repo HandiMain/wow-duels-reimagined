@@ -73,6 +73,7 @@ UI\Diagnostics.lua
 UI\WarGamesArenaPicker.lua [AllowLoadGameType standard]
 UI\WarGames.lua [AllowLoadGameType standard]
 UI\CompetitivePreview.lua
+Core\PublicProfile.lua
 UI\PlayerShowcase.lua
 UI\DuelistTitleUI.lua
 UI\AchievementShowcaseUI.lua

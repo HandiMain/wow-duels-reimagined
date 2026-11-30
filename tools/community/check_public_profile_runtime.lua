@@ -1,0 +1,85 @@
+-- Two independent private-profile peers with a queued mock transport.
+-- No WoW delivery, unlocks, SavedVariables or competitive evidence asserted.
+local function noop()end
+local known={first=true,seasoned=true,challenger=true}
+local cosmetics={background={faction=true,bronze=true},border={bronze=true},effect={none=true}}
+local ns={
+    Client={Kind=function()return "retail" end},
+    Group={ReadPlayerIdentity=noop},
+    OpponentDiscovery={NormalizeSender=function(s)return s:lower()end},
+    Communication={Subscribe=noop,IsAvailable=function()return false end,Send=noop},
+    DuelistTitles={IsKnown=function(id)return known[id]==true end},
+    DuelistCollections={IsSupported=function(kind,id)return cosmetics[kind] and cosmetics[kind][id]==true end},
+    AchievementShowcase={Validate=function(ids)
+        if type(ids)~="table" or #ids>3 then return nil end
+        local out,seen={},{}
+        for i,id in ipairs(ids) do if not known[id] or seen[id] then return nil end;out[i]=id;seen[id]=true end
+        return out
+    end},
+}
+CreateFrame=function()return {RegisterEvent=noop,SetScript=noop} end
+GetTime=function()return 100 end
+GetServerTime=function()return 200 end
+assert(loadfile("addon/DuelsReimagined/Core/PublicProfile.lua"))("DuelsReimagined",ns)
+assert(not ns.PublicProfile.CanCommunicate(),"live default is disabled")
+for _,client in ipairs({"retail","forever"}) do
+    local now=100
+    local a={guid="Player-1-AAA",fullName="Alpha-Realm"}
+    local b={guid="Player-1-BBB",fullName="Beta-Realm"}
+    local c={guid="Player-1-CCC",fullName="Other-Realm"}
+    local targetA,targetB=b,a
+    local available=true
+    local reads=0
+    local inbox={}
+    local function New(me,target,prefix,model)
+        return ns.PublicProfile.NewSimulated({
+            kind=client,prefix=prefix,now=function()return now end,home=function()return "Realm"end,
+            identity=function(unit)return unit=="player" and me or target() end,
+            normalize=function(name)return name:lower()end,
+            available=function()return available end,
+            read=function()reads=reads+1;return model end,
+            send=function(body,route)inbox[#inbox+1]={body=body,sender=me.fullName,route=route};return true end,
+        })
+    end
+    local A=New(a,function()return targetA end,"a",{background="faction",border="bronze",effect="none",pins={}})
+    local B=New(b,function()return targetB end,"b",{title="first",background="bronze",border="bronze",effect="none",pins={"first","seasoned","challenger"}})
+    local function Take()return assert(table.remove(inbox,1))end
+    assert(not A.Request() and #inbox==0)
+    assert(A.Start() and A.Request())
+    local q=Take()
+    B.Receive(q.body,q.sender)
+    assert(#inbox==0 and reads==0,"disabled peer must not respond")
+    now=109;assert(A.Snapshot().state=="no_reply")
+    assert(B.Start() and A.Request())
+    q=Take()
+    B.Receive(q.body,c.fullName);assert(#inbox==0)
+    B.Receive(q.body:gsub("Player%-1%-AAA","Player-1-CCC"),q.sender);assert(#inbox==0)
+    B.Receive(q.body,q.sender)
+    assert(#inbox==1 and reads==1)
+    B.Receive(q.body,q.sender);assert(#inbox==1 and reads==1,"reply throttle")
+    local reply=Take()
+    A.Receive(reply.body,c.fullName);assert(A.Snapshot().state=="checking")
+    A.Receive(reply.body:gsub("|a%-2|","|wrong|"),reply.sender);assert(A.Snapshot().state=="checking")
+    A.Receive(reply.body:gsub("|first|seasoned|challenger$","|first|first|challenger"),reply.sender)
+    assert(A.Snapshot().state=="checking","duplicate pins rejected")
+    A.Receive(reply.body:gsub("|bronze|bronze|","|unknown|bronze|"),reply.sender)
+    assert(A.Snapshot().state=="checking","unknown cosmetic rejected")
+    A.Receive(reply.body.."|extra",reply.sender);assert(A.Snapshot().state=="checking")
+    A.Receive(reply.body,reply.sender)
+    local s=A.Snapshot()
+    assert(s.state=="received" and s.profile.scope=="PRIVATE_TEST" and s.profile.source=="PEER_REPORTED")
+    assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
+    assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
+    s.profile.appearance.pins[1]="tampered";assert(A.Snapshot().profile.appearance.pins[1]=="first")
+    A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")
+    now=170;assert(A.Snapshot().state=="expired" and not A.Snapshot().profile)
+    assert(A.Request());q=Take()
+    B.Receive(q.body,q.sender);reply=Take()
+    now=179;A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="no_reply","late response rejected")
+    targetA=c;assert(not A.CanCommunicate() and not A.Snapshot().enabled)
+    targetA=b;assert(A.Start());available=false;assert(not A.CanCommunicate())
+    available=true;assert(A.Start());now=780;assert(not A.CanCommunicate(),"session expiry")
+    assert(A.Start());A.Stop();assert(not A.CanCommunicate())
+    print("Private profile protocol mock: PASS "..client)
+end
+assert(not ns.PublicProfile.Snapshot().enabled)

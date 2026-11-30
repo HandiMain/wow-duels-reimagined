@@ -243,6 +243,11 @@ local function Development(message)
         if c then print("DR | Evidence capacity: "..c.ledger.used.."/"..c.ledger.limit.." | Personal history: "..c.history.used.."/"..c.history.limit) end
         return
     end
+    if message=="profile test" or message:match("^profile test%s") then
+        local command=message:match("^profile test%s+(.+)$") or "status"
+        local _,why=ns.PublicProfile.Command(command)
+        Tell(why);return
+    end
     if message=="tournament net" or message:match("^tournament net%s") then
         local command=message:match("^tournament net%s+(.+)$") or "status"
         local ok,why=ns.TournamentSession.Command(command)
