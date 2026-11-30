@@ -4,8 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R16 — Intelligent Feature Sleeping** (IDEA; awaiting decision).
-- Completed decisions: **15 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R02, R07, R08, R09, R12, R13 and R15 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 19 candidates remain undecided. Live release gates remain open.
+- Current candidate: **R17 — True Load-on-Demand Modules** (IDEA; awaiting decision).
+- Completed decisions: **16 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R02, R07, R08, R09, R12, R13 and R15 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 and R16 skipped for now. 18 candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `19b962f28a37b56f671c0fd9512bedff5fe4031d`, GitHub Actions [46484383965](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46484383965), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
@@ -56,7 +56,7 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 |---|---:|---|---|---|---|---|
 | R14 | 22 | Advanced Performance Inspector | Polestar; ArenaCore | Opt-in bounded per-owner/event profiling using Diagnostics; no permanent instrumentation. | PROCEED | AUTOMATED PASS; SOLO OUT-OF-COMBAT PASS |
 | R15 | 23 | Settings Backup and Recovery | Polestar; ArenaCore | Versioned validated interface preferences, preview and undo; exclude progression, peer data and consent. | SKIP | IDEA |
-| R16 | 24 | Intelligent Feature Sleeping | MiniAuras; TellMeWhen | Audit inactive optional modules; preserve essential detection, lifecycle and storage contracts. | UNDECIDED | IDEA |
+| R16 | 24 | Intelligent Feature Sleeping | MiniAuras; TellMeWhen | Audit inactive optional modules; preserve essential detection, lifecycle and storage contracts. | SKIP FOR NOW | IDEA |
 | R17 | 25 | True Load-on-Demand Modules | MetaCodex | Evaluate independently loadable heavy modules; avoid destabilizing TOC or shared ownership. Academy can be a later candidate. | UNDECIDED | IDEA |
 | R18 | 26 | Unified Visual Preview Mode | MiniAuras | Coordinate existing visual samples and cleanup through Options/Edit Mode; no real records. | UNDECIDED | IDEA |
 | R19 | 27 | Event Subscription Cleanup Audit | ArenaCoachTBC; MiniAuras | Inspect event and timer lifetimes; share audit evidence with idea 24 but retain separate decisions. | UNDECIDED | IDEA |
@@ -153,3 +153,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — User moved on from R14 after successful local out-of-combat capture. CI retest 46484383965 status: in_progress / pending. Remaining combat, other-client and multiplayer tests are not verified. R15 next, undecided. Reviewed Polestar Core/Profiles.lua and Polestar_Options/Core/ProfileStrings.lua for bounded, versioned settings imports, category selection, preview and explicit apply/undo. Existing Settings is sole preferences owner; proposed scope is allowlisted interface preferences only, excluding consent, progression, peer data and diagnostic reports. No gameplay changes authorized.
 
 2026-11-30 — User skipped R15 Settings Backup and Recovery. R14 full CI retest 46484383965 confirmed success; remaining live tests still open. R16 next, undecided. Reviewed Polestar Core/Init.lua event registration/unregistration and current Motion, DuelHUD, DuelPreparation and PerformanceInspector cleanup. Prefer targeted audit of inactive optional features over a new sleep controller; preserve essential detection, consent, communication and storage/lifecycle. No gameplay changes authorized.
+
+2026-11-30 — User skipped R16 Intelligent Feature Sleeping for now; existing cleanup patterns remain. R17 next, undecided. Reviewed Polestar_Options/Polestar_Options.toc (LoadOnDemand and parent dependency), Polestar/Lookup/Codex.lua load entry point, and current DuelsReimagined TOC (Academy files excluded, Retail War Games client gated). Recommend deferring physical module split until a heavy independent feature warrants it; lazy construction is distinct from actual load-on-demand. No gameplay changes authorized.
