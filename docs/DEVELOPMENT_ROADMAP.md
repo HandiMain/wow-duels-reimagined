@@ -4,9 +4,9 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R15 — Settings Backup and Recovery** (IDEA; awaiting decision).
-- Completed decisions: **14 / 34**. R01, R03 and R10 current development checkpoints closed; R14 solo out-of-combat pass, frozen pending remaining tests; R02, R07, R08, R09, R12 and R13 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 20 candidates remain undecided. Live release gates remain open.
-- Last automated implementation checkpoint: `206b315fc1bec354552b6a8a274e999c9c8cc594`, GitHub Actions [46479547964](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46479547964), success. Public profile's separate frozen checkpoint remains `40e8abc`.
+- Current candidate: **R16 — Intelligent Feature Sleeping** (IDEA; awaiting decision).
+- Completed decisions: **15 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R02, R07, R08, R09, R12, R13 and R15 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 19 candidates remain undecided. Live release gates remain open.
+- Last automated implementation checkpoint: `19b962f28a37b56f671c0fd9512bedff5fe4031d`, GitHub Actions [46484383965](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46484383965), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
 - This is a decision queue, not a promise to implement everything or to finish all work before December 15. Real multiplayer testing is deferred to that date; automated tests continue during development. If a candidate requires live evidence, record that gate rather than claiming verification.
@@ -54,8 +54,8 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 
 | Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
 |---|---:|---|---|---|---|---|
-| R14 | 22 | Advanced Performance Inspector | Polestar; ArenaCore | Opt-in bounded per-owner/event profiling using Diagnostics; no permanent instrumentation. | PROCEED | SOLO OUT-OF-COMBAT PASS; CI RETEST PENDING |
-| R15 | 23 | Settings Backup and Recovery | Polestar; ArenaCore | Versioned validated interface preferences, preview and undo; exclude progression, peer data and consent. | UNDECIDED | IDEA |
+| R14 | 22 | Advanced Performance Inspector | Polestar; ArenaCore | Opt-in bounded per-owner/event profiling using Diagnostics; no permanent instrumentation. | PROCEED | AUTOMATED PASS; SOLO OUT-OF-COMBAT PASS |
+| R15 | 23 | Settings Backup and Recovery | Polestar; ArenaCore | Versioned validated interface preferences, preview and undo; exclude progression, peer data and consent. | SKIP | IDEA |
 | R16 | 24 | Intelligent Feature Sleeping | MiniAuras; TellMeWhen | Audit inactive optional modules; preserve essential detection, lifecycle and storage contracts. | UNDECIDED | IDEA |
 | R17 | 25 | True Load-on-Demand Modules | MetaCodex | Evaluate independently loadable heavy modules; avoid destabilizing TOC or shared ownership. Academy can be a later candidate. | UNDECIDED | IDEA |
 | R18 | 26 | Unified Visual Preview Mode | MiniAuras | Coordinate existing visual samples and cleanup through Options/Edit Mode; no real records. | UNDECIDED | IDEA |
@@ -151,3 +151,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — R14 user supplied a real local 60-second out-of-combat report: 2,669 callbacks, 99.984 ms measured total, no >=2 ms spikes, no callback errors, unavailable readings, bind failures or restore failures. Highest observed callback 1.980 ms (target change). No combat or multiplayer evidence, no client identity supplied. CI 46483687198 Lua syntax and all runtime contracts including new inspector passed; two static tests failed because their literals referenced replaced direct OnUpdate assignments. Updated assertions to require the existing cleanup branches, profiled binder and native fallback; no runtime source changed. Full CI rerun pending. R14 remains open for combat/other client verification.
 
 2026-11-30 — User moved on from R14 after successful local out-of-combat capture. CI retest 46484383965 status: in_progress / pending. Remaining combat, other-client and multiplayer tests are not verified. R15 next, undecided. Reviewed Polestar Core/Profiles.lua and Polestar_Options/Core/ProfileStrings.lua for bounded, versioned settings imports, category selection, preview and explicit apply/undo. Existing Settings is sole preferences owner; proposed scope is allowlisted interface preferences only, excluding consent, progression, peer data and diagnostic reports. No gameplay changes authorized.
+
+2026-11-30 — User skipped R15 Settings Backup and Recovery. R14 full CI retest 46484383965 confirmed success; remaining live tests still open. R16 next, undecided. Reviewed Polestar Core/Init.lua event registration/unregistration and current Motion, DuelHUD, DuelPreparation and PerformanceInspector cleanup. Prefer targeted audit of inactive optional features over a new sleep controller; preserve essential detection, consent, communication and storage/lifecycle. No gameplay changes authorized.
