@@ -303,3 +303,22 @@ assert(not icon:IsShown() and not arrow:IsShown())
 prefs.notificationEnabled=false;N.Refresh()
 assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
 print("Personal record notification mock: PASS (locked recording, grouped improvements, custom icon, shared anchor and expiry, silence, disable, duplicate suppression and rank restore)")
+
+-- System visibility notice is separate from the HUD-dependent queue.
+-- Verify no sound, no mouse capture, expiry and cancellation.
+ns.Style.Plate=function()end
+prefs.duelHUDInstanceNotice=true;hud:Hide()
+local before=played
+assert(N.ShowInstanceNotice("party"))
+local notice
+for _,f in ipairs(frames)do if f.name=="DuelsReimaginedInstanceNotice" then notice=f end end
+assert(notice and notice:IsShown() and notice.parent==UIParent and not card:IsShown())
+assert(played==before and expiry[#expiry].seconds==5 and N.GetDiagnosticResources().instanceNotice==1)
+local first=expiry[#expiry]
+assert(N.ShowInstanceNotice("raid") and first.cancelled)
+first.fn();assert(notice:IsShown(),"old timer must not hide a new notice")
+expiry[#expiry].fn();assert(not notice:IsShown() and N.GetDiagnosticResources().timers==0)
+assert(N.ShowInstanceNotice("pvp"));local latest=expiry[#expiry]
+N.HideInstanceNotice();assert(latest.cancelled and not notice:IsShown() and N.GetDiagnosticResources().timers==0)
+prefs.duelHUDInstanceNotice=false;assert(not N.ShowInstanceNotice("arena") and played==before)
+print("Instance notice mock: PASS (independent anchor, no audio, single timer, stale timer rejection, disable)")

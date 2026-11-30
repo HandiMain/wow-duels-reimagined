@@ -358,6 +358,13 @@ local hudAdaptiveRow=AddToggle(hudCard,"widget","duelHUDAdaptive","Adaptive layo
     "Automatically resize as the duel state changes. Off keeps a fixed height.",-148,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
+local instanceRows={}
+instanceRows[1]=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Temporarily hide the regular Duel Widget; restore it when you leave.",-210,false)
+instanceRows[2]=AddToggle(hudCard,"widget","duelHUDInstanceNotice","Show instance visibility notification","Show a brief silent notice when the widget hides automatically.",-240,false)
+instanceRows[3]=AddToggle(hudCard,"widget","duelHUDHideDungeon","Hide in dungeons","Temporarily hide in dungeon instances.",-270,false)
+instanceRows[4]=AddToggle(hudCard,"widget","duelHUDHideRaid","Hide in raids","Temporarily hide in raids.",-300,false)
+instanceRows[5]=AddToggle(hudCard,"widget","duelHUDHideBattleground","Hide in battlegrounds","Temporarily hide in battlegrounds.",-330,false)
+instanceRows[6]=AddToggle(hudCard,"widget","duelHUDHideArena","Hide in arenas","Temporarily hide in arenas; War Games controls are unaffected.",-360,false)
 local preparationRows,preparationEntries={},{}
 do
     local definitions={
@@ -1016,6 +1023,8 @@ local widgetGroups = {
         { widget = hudEnabledRow }, { widget = hudLockRow }, { widget = hudAdaptiveRow },
         { widget = hudScale }, { widget = hudOpacity }, { widget = resetHUD, height=30 },
         { widget = hudStatsRow }, { widget = sessionPreviewButton, height=30 }, { widget = resetSession, height=30 },
+        { widget = instanceRows[1] }, { widget = instanceRows[2] },
+        { widget = instanceRows[3] }, { widget = instanceRows[4] }, { widget = instanceRows[5] }, { widget = instanceRows[6] },
         { widget = editTournamentHUD, height=30 },
     }},
     { card = preparationCard, entries = preparationEntries },
@@ -1102,6 +1111,9 @@ function Options.Refresh()
                 "The AddOn Compartment is unavailable on this WoW client." or nil))
         widget:SetChecked(Settings.Get(entry.key))
         widget:SetModified(Settings.IsModified(entry.key))
+    end
+    for _,row in ipairs({instanceRows[2],instanceRows[3],instanceRows[4],instanceRows[5],instanceRows[6]}) do
+        row:SetAvailable(Settings.Get("duelHUDHideInstances"),"Enable automatic instance hiding first.")
     end
     for _,entry in ipairs(preparationRows) do
         if entry.key~="prepEnabled" then entry.row:SetAvailable(Settings.Get("prepEnabled"),"Enable preparation checks first.") end

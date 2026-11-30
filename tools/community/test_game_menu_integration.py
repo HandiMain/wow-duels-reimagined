@@ -24,7 +24,7 @@ class DuelsEscapeMenuTests(unittest.TestCase):
         self.assertIn('AddToggle(gameAccessCard, "interface", "showGameMenuButton"', o)
         self.assertIn('"Show Escape menu button"', o)
         self.assertIn('{ widget = gameMenuRow }', o)
-        self.assertIn('RegisterOption(key, name, detail, pageKey, row)', o)
+        self.assertIn('RegisterOption(key, name, detail, pageKey, row, available)', o)
         self.assertIn('function LayoutPage(page, groups, width)', o)
         self.assertIn('card:SetHeight(cardHeight)', o)
         self.assertNotIn('Settings.RegisterReloadRequired("showGameMenuButton")', o)

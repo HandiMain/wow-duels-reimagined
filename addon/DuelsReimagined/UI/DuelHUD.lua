@@ -4,6 +4,9 @@ local S,C,Settings=ns.Style,ns.Style.color,ns.Settings
 local H={};ns.DuelHUD=H
 local WIDTH,HEIGHT,FOLDED_HEIGHT=336,310,42
 local folded=false
+-- Session-only visibility policy; never rewrite the saved Show Widget toggle.
+local instanceKind,instanceID,instanceNotified,instanceHidden=nil,nil,false,false
+local instancePrefs={party="duelHUDHideDungeon",raid="duelHUDHideRaid",pvp="duelHUDHideBattleground",arena="duelHUDHideArena"}
 local tournamentActive,tournamentSuspended,switchingAnchor=false,false,false
 local tournamentUnsubscribe,tournamentRetry,previewUnsubscribe
 local tournamentKey
@@ -873,10 +876,52 @@ local function StopTournament()
     ns.TournamentHUD.Hide()
     tournamentActive=false;tournamentKey=nil
 end
+local function RefreshInstancePolicy()
+    if type(IsInInstance)=="function" then
+        local ok,inside,kind=pcall(IsInInstance)
+        if ok and not Secret(inside) and not Secret(kind) then
+            if inside==false or inside==true and type(kind)=="string" and not instancePrefs[kind] then
+                instanceKind,instanceID,instanceNotified=nil,nil,false
+            elseif inside==true and type(kind)=="string" and instancePrefs[kind] then
+                local id
+                if type(GetInstanceInfo)=="function" then
+                    local good,_,_,_,_,_,_,_,v=pcall(GetInstanceInfo)
+                    if good and not Secret(v) and type(v)=="number" and v>0 then id=v end
+                end
+                if instanceKind~=kind or id and instanceID and id~=instanceID then
+                    instanceNotified=false;instanceID=nil
+                end
+                instanceKind=kind;instanceID=id or instanceID
+            end
+        end
+    end
+    local hide=ns.Client.IsSupported() and Settings.Get("duelHUDHideInstances")==true
+        and instanceKind~=nil and Settings.Get(instancePrefs[instanceKind])==true
+    hide=hide==true
+    if hide and not instanceHidden and ns.DuelBoundary and ns.DuelBoundary.StopForInstance then
+        ns.DuelBoundary.StopForInstance()
+    end
+    instanceHidden=hide
+end
+function H.IsInstanceHidden()return instanceHidden end
+local function UpdateInstanceNotice(enabled,tournament)
+    local n=ns.Notifications
+    if not n then return end
+    if not enabled or not instanceHidden or tournament or Settings.Get("duelHUDInstanceNotice")~=true then
+        if n.HideInstanceNotice then n.HideInstanceNotice() end
+    elseif not instanceNotified and n.ShowInstanceNotice then
+        if n.ShowInstanceNotice(instanceKind) then instanceNotified=true end
+    end
+end
 function H.Refresh()
     if not ready or switchingAnchor then return end
+    RefreshInstancePolicy()
     local B=ns.TournamentHUD
-    if B.IsEditing() then return end
+    if B.IsEditing() then
+        if instanceHidden then root:Hide() end
+        UpdateInstanceNotice(false,true)
+        return
+    end
     sessionCache=nil
     local enabled=Settings.Get("duelHUDEnabled") and ns.Client.IsSupported()
     local d=ns.DuelDetection.GetSnapshot()
@@ -913,7 +958,7 @@ function H.Refresh()
         tournamentKey=model.key
     else
         if tournamentActive then changed=true;StopTournament() end
-        if not enabled then root:Hide()
+        if not enabled or instanceHidden then root:Hide()
         else
             if Settings.Get("duelHUDLocked") then StopDrag() end
             if not dragging then root:SetScale(Settings.Get("duelHUDScale"));H.ApplyPosition() end
@@ -930,6 +975,7 @@ function H.Refresh()
         end
         ns.Notifications.OnTournamentProgress(p,enabled and (tournamentActive or p and p.bracket and p.bracket.state=="completed"))
     end
+    UpdateInstanceNotice(enabled,tournamentActive)
 end
 function H.PreparationChanged()
     if root:IsShown() and not folded then Paint();UpdateDriver() end
@@ -940,6 +986,7 @@ function H.InvalidateRank()
     if root:IsShown() and not preview then Paint() end
 end
 function H.ToggleSessionPreview()
+    if instanceHidden then return false,"The Duel Widget is hidden in this instance." end
     if tournamentActive or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" or preview then return false,"Finish your duel first" end
     if not Settings.Get("duelHUDEnabled") or folded then return false,"Show and unfold the Duel Widget first" end
     sessionPreview=not sessionPreview
@@ -957,6 +1004,7 @@ function H.GetDiagnosticResources()
 end
 local PREVIEW_ENABLED=true
 function H.TogglePreview()
+    if instanceHidden then return end
     if tournamentActive or not PREVIEW_ENABLED or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
     if not Settings.Get("duelHUDEnabled") then Settings.Set("duelHUDEnabled",true) end
     preview=not preview
@@ -964,8 +1012,13 @@ function H.TogglePreview()
     H.Refresh()
 end
 local login=CreateFrame("Frame");login:RegisterEvent("PLAYER_LOGIN")
-login:SetScript("OnEvent",function()
-    login:UnregisterAllEvents();ready=true
-    previewUnsubscribe=ns.TournamentRegistration.SubscribePreview(H.Refresh)
+login:SetScript("OnEvent",function(_,event)
+    if event=="PLAYER_LOGIN" then
+        login:UnregisterAllEvents();ready=true
+        previewUnsubscribe=ns.TournamentRegistration.SubscribePreview(H.Refresh)
+        -- The visibility owner stays subscribed while its HUD is hidden.
+        pcall(login.RegisterEvent,login,"PLAYER_ENTERING_WORLD")
+        pcall(login.RegisterEvent,login,"ZONE_CHANGED_NEW_AREA")
+    end
     H.Refresh()
 end)

@@ -175,7 +175,12 @@ local live=Build({position=Position,match=Match,facing=function()return Num(Call
 local frame=CreateFrame("Frame")
 local presenter,seen,previewTime,elapsed,lastSound
 local function Simulated() return ns.CompetitivePreview and ns.CompetitivePreview.IsActive() end
-local function Enabled() return ns.Client.IsSupported() and ns.Settings.Get("boundaryEnabled")==true end
+local function InstanceHidden()
+    return ns.DuelHUD and ns.DuelHUD.IsInstanceHidden and ns.DuelHUD.IsInstanceHidden()
+end
+local function Enabled()
+    return ns.Client.IsSupported() and ns.Settings.Get("boundaryEnabled")==true and not InstanceHidden()
+end
 local function Any()
     return ns.Settings.Get("boundaryShowCompass") or ns.Settings.Get("boundaryMinimap")
         or ns.Settings.Get("boundaryVignette") or ns.Settings.Get("boundarySound")
@@ -260,6 +265,7 @@ frame:SetScript("OnEvent",function(_,event)
     Paint(live.Sample())
 end)
 function B.SetPresenter(fn) presenter=fn end
+function B.StopForInstance() Halt() end
 function B.Refresh()
     if not Enabled() or not Any() or Simulated() then Halt()
     elseif live.Active() then Paint(live.Sample())
@@ -269,6 +275,7 @@ end
 function B.TogglePreview()
     if previewTime then Halt();return true end
     local s=ns.DuelDetection.GetSnapshot()
+    if InstanceHidden() then return false,"The Duel Widget is hidden in this instance." end
     if not Enabled() or not Any() then return false,"Enable Boundary Assistant first." end
     if s.state~="idle" or s.active or s.challenge or Simulated() or Flag(InCombatLockdown)~=false then
         return false,"Finish your duel or combat first."

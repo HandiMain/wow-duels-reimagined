@@ -86,6 +86,12 @@ local boolDefaults = {
     competitiveConsent = false,
     practiceDuels = false,
     duelHUDEnabled = true,
+    duelHUDHideInstances = true,
+    duelHUDInstanceNotice = true,
+    duelHUDHideDungeon = true,
+    duelHUDHideRaid = true,
+    duelHUDHideBattleground = true,
+    duelHUDHideArena = true,
     duelHUDLocked = false,
     duelHUDAdaptive = true,
     duelHUDSessionStats = false,
@@ -992,7 +998,8 @@ function Settings.Set(key, value)
     elseif key == "warGamesConsent" then
         if ns.WarGames then ns.WarGames.PreferenceChanged() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats" then
+    elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats"
+        or key:match("^duelHUDHide") or key=="duelHUDInstanceNotice" then
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key:match("^prep") then

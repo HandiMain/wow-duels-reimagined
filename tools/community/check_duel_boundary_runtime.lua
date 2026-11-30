@@ -199,3 +199,16 @@ now=now+2;Tick();assert(not compass.shown)
 State({scope="LOCAL",state="idle"})
 assert(not compass.shown and not mapOverlay.shown and not f.scripts.OnUpdate)
 print("Duel boundary UI mock: PASS (detached preview drag, saved reattach, map sample, no geographic reads, live click-through, cleanup)")
+
+-- The detached preview cannot survive an automatic instance hide or
+-- restart until the ordinary visibility policy permits it again.
+local hidden=false
+ns.DuelHUD.IsInstanceHidden=function()return hidden end
+assert(B.TogglePreview() and compass.shown and mapOverlay.shown)
+hidden=true;B.StopForInstance()
+assert(not compass.shown and not mapOverlay.shown and not B.IsPreviewing() and not f.scripts.OnUpdate)
+assert(not B.TogglePreview())
+hidden=false;B.Refresh()
+assert(not compass.shown and not mapOverlay.shown and not f.scripts.OnUpdate)
+assert(B.TogglePreview());assert(B.TogglePreview())
+print("Boundary instance suppression mock: PASS (detached preview cleanup, no restart while suppressed)")

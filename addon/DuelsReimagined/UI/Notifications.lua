@@ -751,9 +751,64 @@ function N.PreviewWarning()
     return Enqueue({id="preview:warning",kind="warning",preview=true,
         title="Preview: Disputed result",body="Rating was not changed."})
 end
+-- Visibility notice belongs to Notifications, but is deliberately not queued
+-- against the hidden HUD. It has no sound or mouse capture; existing alerts
+-- retain their own queue/anchor and are not replayed by this notice.
+local instanceNotice,instanceLine,instanceProgress,instanceTimer
+local instanceLabels={party="dungeon",raid="raid",pvp="battleground",arena="arena"}
+function N.HideInstanceNotice()
+    if instanceTimer then instanceTimer:Cancel();instanceTimer=nil end
+    if instanceNotice then
+        M.Stop(instanceProgress);instanceNotice:Hide()
+    end
+end
+local function BuildInstanceNotice()
+    instanceNotice=CreateFrame("Frame","DuelsReimaginedInstanceNotice",UIParent)
+    local f=instanceNotice
+    f:SetSize(340,76);f:SetFrameStrata("HIGH");f:SetClampedToScreen(true);f:EnableMouse(false)
+    f:SetPoint("TOP",UIParent,"TOP",0,-112)
+    local back=f:CreateTexture(nil,"BACKGROUND")
+    back:SetAllPoints(f);back:SetColorTexture(.075,.045,.026,.97)
+    S.Plate(f,"shellCopper",{corner=12,layer="ARTWORK",sublevel=1})
+    local icon=f:CreateTexture(nil,"ARTWORK")
+    icon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
+    Position(icon,f,14,17,40,40)
+    local function Line(value,size,color,y,h)
+        local label=S.Text(f,value,size,color)
+        Position(label,f,66,y,256,h);label:SetJustifyH("LEFT");label:SetWordWrap(false)
+        if S.ConstrainText then S.ConstrainText(label,256,h,8) end
+        return label
+    end
+    Line("Duel Widget hidden",15,C.pale,9,23)
+    instanceLine=Line("",12,C.text,32,17)
+    Line("Returns when you leave.",11,C.muted or C.text,49,16)
+    instanceProgress=f:CreateTexture(nil,"OVERLAY")
+    instanceProgress:SetColorTexture(.78,.56,.27,.85)
+    Position(instanceProgress,f,14,70,312,2)
+    f:Hide()
+    if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Instance visibility notice",f) end
+end
+function N.ShowInstanceNotice(kind)
+    local label=instanceLabels[kind]
+    if not label or Settings.Get("duelHUDInstanceNotice")~=true or not C_Timer or type(C_Timer.NewTimer)~="function" then return false end
+    N.HideInstanceNotice()
+    if not instanceNotice then BuildInstanceNotice() end
+    instanceLine:SetText("Hidden in this "..label..".")
+    instanceProgress:SetSize(312,2)
+    instanceNotice:Show()
+    local t
+    t=C_Timer.NewTimer(5,function()
+        if instanceTimer==t then instanceTimer=nil;N.HideInstanceNotice() end
+    end)
+    instanceTimer=t
+    if Settings.Get("reduceMotion")~=true then
+        M.Value(instanceProgress,312,0,5,function(_,v)instanceProgress:SetSize(math.max(.1,v),2)end)
+    end
+    return true
+end
 function N.GetDiagnosticResources()
     return {subscriptions=(unsubscribePresence and 1 or 0)+(unsubscribeDuel and 1 or 0),
-        timers=delayCount,queued=#queue}
+        timers=delayCount+(instanceTimer and 1 or 0),queued=#queue,instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}
 end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do

@@ -335,6 +335,71 @@ end
 max=0;hp=0;root.scripts.OnEvent(root,"UNIT_HEALTH","player")
 assert(HealthText("Unavailable"))
 print("Duel HUD health mock: PASS (two native pill bars, readable percent, protected display, refusal and empty state)")
+-- Actual visibility controller remains subscribed when the ordinary HUD
+-- sleeps. Instance state is session-only; preferences and geometry survive.
+local visibilityDriver
+for _,f in ipairs(frames)do if f.events.PLAYER_ENTERING_WORLD and f.events.ZONE_CHANGED_NEW_AREA then visibilityDriver=f end end
+assert(visibilityDriver and visibilityDriver~=root)
+local inside,kind,id=false,"none",0
+local unknown=false
+IsInInstance=function()
+    if unknown then error("instance data temporarily unavailable") end
+    return inside,kind
+end
+GetInstanceInfo=function()return "Test",kind,1,"Normal",5,0,false,id end
+prefs.duelHUDEnabled=true;prefs.duelHUDHideInstances=true;prefs.duelHUDInstanceNotice=true
+for _,k in ipairs({"Dungeon","Raid","Battleground","Arena"})do prefs["duelHUDHide"..k]=true end
+local notices,clears,boundaryStops=0,0,0
+local lastKind
+ns.Notifications.ShowInstanceNotice=function(k)notices=notices+1;lastKind=k;return true end
+ns.Notifications.HideInstanceNotice=function()clears=clears+1 end
+ns.DuelBoundary={StopForInstance=function()boundaryStops=boundaryStops+1 end}
+local function Zone(i,k,v,event)
+    inside,kind,id=i,k,v
+    visibilityDriver.scripts.OnEvent(visibilityDriver,event or "PLAYER_ENTERING_WORLD")
+end
+H.Fold(true);local oldX,oldY,oldScale=px,py,root:GetScale()
+Zone(true,"party",100)
+assert(H.IsInstanceHidden() and not root:IsShown() and subscribers==0 and not root:GetScript("OnUpdate"))
+assert(prefs.duelHUDEnabled==true and notices==1 and lastKind=="party" and boundaryStops==1)
+Zone(true,"party",100,"ZONE_CHANGED_NEW_AREA");H.Refresh()
+assert(notices==1 and boundaryStops==1)
+unknown=true;H.Refresh();assert(H.IsInstanceHidden() and not root:IsShown() and notices==1);unknown=false
+Zone(false,"none",0)
+assert(not H.IsInstanceHidden() and root:IsShown() and H.IsFolded() and root:GetHeight()==42 and subscribers==2)
+assert(px==oldX and py==oldY and root:GetScale()==oldScale)
+Zone(true,"party",100);assert(notices==2 and boundaryStops==2)
+Zone(true,"party",101);assert(notices==3)
+prefs.duelHUDEnabled=false;H.Refresh()
+Zone(false,"none",0);assert(not root:IsShown() and prefs.duelHUDEnabled==false)
+Zone(true,"raid",102);assert(notices==3)
+Zone(false,"none",0);prefs.duelHUDEnabled=true;H.Refresh();H.Fold(false)
+prefs.duelHUDHideArena=false
+Zone(true,"arena",103);assert(root:IsShown() and not H.IsInstanceHidden())
+prefs.duelHUDHideArena=true;H.Refresh();assert(not root:IsShown() and notices==4 and lastKind=="arena")
+prefs.duelHUDHideInstances=false;H.Refresh();assert(root:IsShown() and not H.IsInstanceHidden())
+prefs.duelHUDHideInstances=true;prefs.duelHUDInstanceNotice=false;H.Refresh()
+assert(not root:IsShown() and notices==4)
+Zone(false,"none",0);prefs.duelHUDInstanceNotice=true
+Zone(true,"pvp",104);assert(not root:IsShown() and notices==5 and lastKind=="pvp")
+Zone(false,"none",0);Zone(true,"scenario",105);assert(root:IsShown() and not H.IsInstanceHidden())
+-- Dedicated tournament projection is not suppressed by this regular policy.
+local tournamentFrame=Frame(UIParent)
+tournamentFrame:Hide()
+local projected=true
+ns.TournamentHUD.Project=function()if projected then return {scope="SIMULATED",key="test"} end end
+ns.TournamentHUD.Frame=function()return tournamentFrame end
+ns.TournamentHUD.Show=function()tournamentFrame:Show();return tournamentFrame end
+ns.TournamentHUD.Hide=function()tournamentFrame:Hide()end
+snap={state="idle"}
+Zone(true,"raid",106)
+assert(H.IsInstanceHidden() and H.IsTournamentHUDActive() and tournamentFrame:IsShown() and not root:IsShown() and notices==5)
+projected=false;H.Refresh()
+assert(not H.IsTournamentHUDActive() and not tournamentFrame:IsShown() and not root:IsShown() and notices==6)
+Zone(false,"none",0);assert(root:IsShown() and not H.IsInstanceHidden() and subscribers==2)
+assert(not visibilityDriver:GetScript("OnUpdate") and clears>0)
+print("Duel HUD instance visibility mock: PASS (four types, deduplication, separate visits, unknown state, fold/geometry, saved intent, tournament exemption, cleanup)")
+
 -- Execute the actual shared Style helper through its public font registration.
 -- A secret-like object would throw on comparison, matching the reported fault.
 local sf={}
