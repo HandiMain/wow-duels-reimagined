@@ -73,6 +73,15 @@ local sections = {
     } },
 }
 
+-- Academy is deferred by its TOC load entries. Remove its destination before
+-- creating sidebar buttons, subpages, search entries or workspace restoration.
+-- Restoring the modules restores the existing destination without a second flag.
+if not ns.AcademyUI then
+    for i = #sections, 1, -1 do
+        if sections[i].key == "academy" then table.remove(sections, i) end
+    end
+end
+
 -- The version list is authored once in PatchNotesData.lua. Adding a version
 -- creates a searchable sidebar subcategory without editing this module.
 for _, section in ipairs(sections) do

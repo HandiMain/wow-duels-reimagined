@@ -109,9 +109,12 @@ local function Build()
         SetText("Running full diagnostics. Please keep this window open.")
         Run("complete")
     end)
-    Button("Combat Probe",250,78,180,"dark",function()
-        ns.CombatProbeUI.Open()
-    end)
+    -- The Academy research probe is not part of the active release while deferred.
+    if ns.CombatProbeUI then
+        Button("Combat Probe",250,78,180,"dark",function()
+            ns.CombatProbeUI.Open()
+        end)
+    end
     local disclosure
     local function SetTools(open)
         toolsOpen=open

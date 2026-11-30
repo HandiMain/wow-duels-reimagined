@@ -109,6 +109,9 @@ end)
 -- Existing internal test and preview routes intentionally omitted from help.
 local function Development(message)
     if message=="coach" or message:match("^coach%s") then
+        if not ns.CombatProbeUI or not ns.CombatCapabilities or not ns.CombatRecorder then
+            Tell("Duelist Academy is currently unavailable.");return
+        end
         if not SafeOpen() then return end
         local mode=message=="coach recorder" or message:match("^coach recorder%s") 
         local P=mode and ns.CombatRecorder or ns.CombatCapabilities
