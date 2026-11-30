@@ -326,7 +326,7 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
         end, available)
 end
 
-local function AddToggle(card, pageKey, key, name, detail, top, requiresEllesmere)
+local function AddToggle(card, pageKey, key, name, detail, top, requiresEllesmere, available)
     local row = Widgets.ToggleRow(card, name, detail,
         function(value) Settings.Set(key, value) end,
         function() Settings.Reset(key) end)
@@ -334,7 +334,7 @@ local function AddToggle(card, pageKey, key, name, detail, top, requiresEllesmer
     row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -20, top)
     MarkPosition(row, card, top)
     rows[#rows + 1] = { key = key, widget = row, needsEllesmere = requiresEllesmere }
-    RegisterOption(key, name, detail, pageKey, row)
+    RegisterOption(key, name, detail, pageKey, row, available)
     return row
 end
 
@@ -381,8 +381,8 @@ do
     }
     for i,def in ipairs(definitions) do
         local key,title,help,classSpecific=def[1],def[2],def[3],def[4]
-        local row=AddToggle(preparationCard,"widget",key,title,help,-90-(i-1)*30,false)
         local visible=classSpecific and function()return ns.DuelPreparation.ChecksForClass()[key]==true end or nil
+        local row=AddToggle(preparationCard,"widget",key,title,help,-90-(i-1)*30,false,visible)
         preparationRows[#preparationRows+1]={key=key,row=row}
         preparationEntries[#preparationEntries+1]={widget=row,visible=visible}
     end

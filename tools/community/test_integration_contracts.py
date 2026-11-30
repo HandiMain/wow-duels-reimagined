@@ -66,6 +66,16 @@ class IntegrationContracts(unittest.TestCase):
         registered = set(re.findall(
             r'\bAddToggle\(\s*\w+\s*,\s*"(?:options|interface|widget|combatvisuals)"\s*,\s*"([^"]+)"',
             options, re.S))
+        # The preparation card registers its declarative rows through the
+        # same AddToggle helper. Accept only the bounded definition block
+        # with its actual registration loop, not arbitrary quoted keys.
+        prep = options.split("local preparationRows,preparationEntries={},{}", 1)[1].split("local boundaryRows={}", 1)[0]
+        definitions = prep.split("local definitions={", 1)[1].split("for i,def in ipairs(definitions) do", 1)[0]
+        self.assertIn('local key,title,help,classSpecific=def[1],def[2],def[3],def[4]', prep)
+        self.assertIn('AddToggle(preparationCard,"widget",key,title,help,-90-(i-1)*30,false,visible)', prep)
+        self.assertIn('ns.DuelPreparation.ChecksForClass()[key]==true', prep)
+        self.assertIn('preparationEntries[#preparationEntries+1]={widget=row,visible=visible}', prep)
+        registered.update(re.findall(r'^\s*\{"(prep\w+)"\s*,', definitions, re.M))
         # Mode is an immediate gameplay choice, not a general option.
         gameplay = {"practiceDuels"}
         self.assertTrue((set(toggle_keys) - gameplay).issubset(registered),
@@ -77,7 +87,7 @@ class IntegrationContracts(unittest.TestCase):
                     "fontChoice", "fontScale", "fontOutline", "minimapButton",
                     "resetIconPositions", "duelHUDScale", "duelHUDOpacity", "resetDuelHUDPosition", "duelCountdownStyle", "duelCountdownFont"):
             self.assertIn('RegisterOption("' + key + '"', options)
-        self.assertIn('RegisterOption(key, name, detail, pageKey, row)', options)
+        self.assertIn('RegisterOption(key, name, detail, pageKey, row, available)', options)
         self.assertIn('ns.Search.Register("page:" .. section.key', read("UI/Navigation.lua"))
         self.assertIn('ns.Search.Register("setting:menuScale"', read("UI/Footer.lua"))
 
