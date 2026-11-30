@@ -4,8 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R08 — Diminishing Returns Tracker** (IDEA; awaiting decision).
-- Completed decisions: **7 / 34**. R01 and R03 current development checkpoints closed; R02 and R07 skipped; R04/R05 current development frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible). 27 candidates remain undecided. Live release gates remain open.
+- Current candidate: **R10 — Advanced Personal Insights** (IDEA; awaiting decision).
+- Completed decisions: **9 / 34**. R01 and R03 current development checkpoints closed; R02, R07, R08 and R09 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible). 25 candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `f18bdd2b348bb1b79fc1f616b61dee5b1bcbd800`, GitHub Actions [46466625686](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46466625686), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
@@ -38,13 +38,13 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 | R05 | 5 | Duel Series | Existing tournament and duel workflow | Approved Best of 3/5 only; fresh unranked series, mutual consent/readiness, shared scoreboard and countdown, faction-neutral result. Isolated protocol and visual preview first; live transport and detector adapter outstanding. | PROCEED | AUTOMATED PASS; multiplayer unverified, private gate locked |
 | R06 | 6 | Recent Ability Timeline | TrufiGCD; Counterclock; EnemyCast | Defer optional live spell strip to future Academy/recorder work rather than duplicate ability tracking; user moved on to R07 after recommendation. | DEFER | IDEA |
 | R07 | 7 | Opponent Cooldown Tracker | Counterclock; ArenaCoachTBC | Skipped by user: existing specialist addons such as MiniAuras already cover this type of functionality. | SKIP | IDEA |
-| R08 | 8 | Diminishing Returns Tracker | Counterclock; ArenaCoachTBC | Start with own readable CC events; opponent estimates only if independently supported; verify client-specific DR rules. | UNDECIDED | IDEA |
+| R08 | 8 | Diminishing Returns Tracker | Counterclock; ArenaCoachTBC | Start with own readable CC events; opponent estimates only if independently supported; verify client-specific DR rules. | SKIP | IDEA |
 
 ### B — Personal statistics and convenience
 
 | Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
 |---|---:|---|---|---|---|---|
-| R09 | 17 | Personal Opponent Notes | SKTools | Private, bounded notes keyed to existing opponent identity; no automatic publication. | UNDECIDED | IDEA |
+| R09 | 17 | Personal Opponent Notes | SKTools | Private, bounded notes keyed to existing opponent identity; no automatic publication. | SKIP | IDEA |
 | R10 | 18 | Advanced Personal Insights | P2G documented feature categories; existing records | Extend existing statistics with genuinely available evidence; no new tracking owner. Defer ability metrics if Academy recorder remains off. | UNDECIDED | IDEA |
 | R11 | 19 | Duelist Wrapped | Existing history and statistics | Monthly/seasonal summaries from existing records; no fabricated milestones or dates. | UNDECIDED | IDEA |
 | R12 | 20 | Duel Hotspots | Polestar navigation | Curated, client-appropriate practice locations; own recorded locations only if explicitly supported and approved. No fabricated live activity. | UNDECIDED | IDEA |
@@ -131,3 +131,5 @@ User accepted the current visuals for now and authorized completion of the behin
 ## 2026-11-30 — Queue decisions
 
 User accepted freezing R04/R05 until the planned December 15 private two-account testing. Latest backend and recovery checkpoint `f18bdd2` passed full CI 46466625686; actual transport remains locked and persistent series history/rewards and live verification remain open. User previously reported R03 preparation and instance visibility working; class/client-specific verification stays open. R06: recommendation to defer live strip to future Academy, followed by user advancing to R07; treated as deferral, reversible if user disagrees. R07: explicitly skipped by user due to overlap with MiniAuras and other specialist addons. R08 remains undecided. No gameplay changes or activation.
+
+2026-11-30 — User explicitly skipped R08 (Diminishing Returns Tracker) and R09 (Personal Opponent Notes); no implementation authorized. R10 is next. Reference review for R10: Polestar UI/GuideFrameStatus.lua (conditional, contextual progress summary; missing inputs suppress estimates); own PersonalHistory, PersonalRecords and Rivalries already provide streaks, duration, win rate and opponent aggregates. Avoid duplicate stats or activating deferred recording; proposed differentiation is contextual comparisons based on existing evidence only. R10 remains undecided.
