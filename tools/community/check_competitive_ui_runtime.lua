@@ -89,7 +89,11 @@ function methods:CreateTexture()return Frame(self)end
 function methods:CreateFontString()return Frame(self)end
 CreateFrame=function(_,name,parent)local f=Frame(parent);if name then _G[name]=f end;return f end
 local C=setmetatable({}, {__index=function(t,k)local v={1,1,1,1};rawset(t,k,v);return v end})
-ns.Tooltips={Bind=noop}
+local tooltipHides=0
+ns.Tooltips={Bind=noop,Hide=function(owner,instant)
+    assert(owner and instant==true,"recycled showcase tooltip must hide immediately")
+    tooltipHides=tooltipHides+1
+end,Show=function(owner,info)assert(owner and info,"tooltip requires owner and content")end}
 ns.Style={color=C,Text=function(parent,t)local f=Frame(parent);f:SetText(t);return f end,Fill=function(parent)return Frame(parent)end,
     Skin=noop,Plate=noop,Action=function(parent,t)local f=Frame(parent);f.label=Frame(f);f.label:SetText(t);return f end,BindFont=noop}
 local activeTweens={}
@@ -266,7 +270,9 @@ local beforeAchievements=#frames
 Ach.Show(false);Ach.Refresh();assert(Ach.GetPageScroll()==0 and #frames==beforeAchievements)
 assert(P.Command("start"))
 assert(#frames==beforeAchievements,"background progression must not construct page")
+local beforeTooltipHides=tooltipHides
 Ach.Show(true)
+assert(tooltipHides>beforeTooltipHides,"showcase refresh must invalidate old tooltips")
 local frameCount=#frames
 assert(frameCount>beforeAchievements,"first open constructs the view")
 assert(HasText("Achievements") and HasText("The Beginning") and HasText("SOLO TEST - SIMULATED"))

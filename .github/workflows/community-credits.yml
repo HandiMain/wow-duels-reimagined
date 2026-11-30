@@ -52,19 +52,41 @@ jobs:
 
       - name: Execute Search and SavedVariables runtime contracts (Lua 5.1)
         run: |
-          lua5.1 tools/community/check_runtime.lua
-          lua5.1 tools/community/check_group_runtime.lua
-          lua5.1 tools/community/check_presence_runtime.lua
-          lua5.1 tools/community/check_wargames_runtime.lua
-          lua5.1 tools/community/check_competitive_stress.lua
-          lua5.1 tools/community/check_notifications_runtime.lua
-          lua5.1 tools/community/check_duel_hud_runtime.lua
-          lua5.1 tools/community/check_duel_countdown_runtime.lua
-          lua5.1 tools/community/check_edit_mode_runtime.lua
-          lua5.1 tools/community/check_competitive_ui_runtime.lua
-          lua5.1 tools/community/check_achievements_runtime.lua
+          failed=0
+          run_contract() {
+            echo "::group::$*"
+            if "$@"; then
+              echo "PASS: $*"
+            else
+              echo "::error::FAIL: $*"
+              failed=1
+            fi
+            echo "::endgroup::"
+          }
+          run_contract lua5.1 tools/community/check_runtime.lua
+          run_contract lua5.1 tools/community/check_group_runtime.lua
+          run_contract lua5.1 tools/community/check_presence_runtime.lua
+          run_contract lua5.1 tools/community/check_wargames_runtime.lua
+          run_contract lua5.1 tools/community/check_competitive_stress.lua
+          run_contract lua5.1 tools/community/check_notifications_runtime.lua
+          run_contract lua5.1 tools/community/check_duel_hud_runtime.lua
+          run_contract lua5.1 tools/community/check_duel_countdown_runtime.lua
+          run_contract lua5.1 tools/community/check_edit_mode_runtime.lua
+          run_contract lua5.1 tools/community/check_competitive_ui_runtime.lua
+          run_contract lua5.1 tools/community/check_achievements_runtime.lua
+          run_contract lua5.1 tools/community/check_challenge_art_runtime.lua
+          run_contract lua5.1 tools/community/check_challenges_runtime.lua
+          run_contract lua5.1 tools/community/check_class_matchups_runtime.lua
+          run_contract lua5.1 tools/community/check_history_recap_runtime.lua
+          run_contract lua5.1 tools/community/check_history_scroll_runtime.lua
+          run_contract lua5.1 tools/community/check_personal_records_runtime.lua
+          run_contract lua5.1 tools/community/check_rivalries_runtime.lua
+          run_contract lua5.1 tools/community/check_shared_integrity.lua
+          run_contract lua5.1 tools/community/check_tournament_creation.lua
+          exit "$failed"
 
       - name: Check generator and UI contracts without network
+        if: ${{ success() || failure() }}
         run: python3 -m unittest discover -s tools/community -p 'test_*.py' -v
 
       - name: Refresh verified credits from GitHub
