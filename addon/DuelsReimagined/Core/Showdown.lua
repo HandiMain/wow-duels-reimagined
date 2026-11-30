@@ -53,7 +53,8 @@ local function Build(api)
             round=1,score=0,opponentScore=0,rounds={},ready=false,peerReady=false,
             state=state,deadline=Now()+INVITE_WAIT}
     end
-    local function Prepare()
+    local function Prepare(generation)
+        s.generation=generation or "1"
         s.ready=false;s.peerReady=false;s.cycle=nil;s.localWinner=nil;s.remoteWinner=nil
         s.remoteAck=nil;s.ackSent=nil;s.lastRetry=nil;s.pausedFrom=nil
         Change("preparing",PREP_WAIT)
@@ -107,9 +108,13 @@ local function Build(api)
         return s and (s.state=="preparing" or s.state=="paused" and s.pausedFrom=="preparing")
             and proof==D.RoundProof() and api.available() and not s.cycle and not s.localWinner
     end
-    function D.Recover(proof)
-        if not D.CanRecover(proof) then return false,"unsafe_recovery"end
-        Prepare();return true
+    function D.Recover(proof,generation)
+        if not D.CanRecover(proof) or not Token(generation) then return false,"unsafe_recovery"end
+        Prepare(generation);return true
+    end
+    function D.ReannounceReady()
+        if s and s.state=="preparing" and s.ready then return Send("R",s.round,s.generation)end
+        return false
     end
     function D.Invite(peer,best)
         if s and s.state~="complete" and s.state~="ended" and s.state~="disputed" or not api.available()
@@ -132,13 +137,13 @@ local function Build(api)
     end
     function D.Ready()
         if not s or s.state~="preparing" or s.ready or Now()>=s.deadline or not api.authorize(s.peer) then return false,"unavailable" end
-        if not SendOrPause("R",s.round,1) then return false,"message_unavailable" end
+        if not SendOrPause("R",s.round,s.generation) then return false,"message_unavailable" end
         s.ready=true;Update();return true
     end
     function D.ArmRound()
         if not s or s.state~="preparing" or not s.initiator or not s.ready or not s.peerReady
             or not api.authorize(s.peer) or Now()>=s.deadline then return false,"not_ready" end
-        if not SendOrPause("G",s.round,1) then return false,"message_unavailable" end
+        if not SendOrPause("G",s.round,s.generation) then return false,"message_unavailable" end
         Change("arming",ARM_WAIT);return true
     end
     function D.CanAssign(peer,direction,widget)
@@ -225,12 +230,12 @@ local function Build(api)
             old.replied=Now();Send("W",round,arg);Send("Y",round,arg);return true
         end
         if round~=s.round or s.state=="complete" then return false end
-        if op=="R" and arg=="1" and (s.state=="preparing" or s.state=="arming" or s.state=="armed") then
+        if op=="R" and arg==s.generation and (s.state=="preparing" or s.state=="arming" or s.state=="armed") then
             if not s.peerReady then s.peerReady=true;Update()end;return true
-        elseif op=="G" and arg=="1" and s.state=="preparing" and not s.initiator and s.ready and s.peerReady then
-            if not SendOrPause("K",round,1) then return false end
+        elseif op=="G" and arg==s.generation and s.state=="preparing" and not s.initiator and s.ready and s.peerReady then
+            if not SendOrPause("K",round,s.generation) then return false end
             Change("armed",ARM_WAIT);return true
-        elseif op=="K" and arg=="1" and s.state=="arming" and s.initiator then
+        elseif op=="K" and arg==s.generation and s.state=="arming" and s.initiator then
             Change("armed",ARM_WAIT);return true
         elseif (op=="W" or op=="Y") and (arg=="i" or arg=="r") and (s.state=="fighting" or s.state=="confirming") then
             local field=op=="W" and "remoteWinner" or "remoteAck"

@@ -35,7 +35,7 @@ assert(not L.IsTestBuild() and not L.CanCommunicate() and not L.IsEngaged())
 assert(L.GetDiagnosticResources().subscriptions==0 and L.GetDiagnosticResources().timers==0)
 assert(not L.Invite("Player-2-BBB",3) and L.GetSnapshot().state=="disabled")
 local a,b=L.RunSelfTest(print)
-assert(a==10 and b==0,"Showdown adapter isolated tests failed")
+assert(a==12 and b==0,"Showdown adapter isolated tests failed")
 print("Showdown private adapter and locked gate: PASS")
 -- Future separately authorized ranked builds preserve a confirmed prior mode.
 snap.state="idle";rank=true;local rankedLaunch=false

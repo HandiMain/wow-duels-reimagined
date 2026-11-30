@@ -184,19 +184,29 @@ local function Build(api,factory)
             lastHeard=Now()
             if op=="U" then
                 if resumed and resumed.round==round and resumed.token==token then
-                    if Now()-resumed.reply>=2 then resumed.reply=Now();return Control("Z",s.peer,id,round,arg)end
+                    if Now()-resumed.reply>=2 then
+                        resumed.reply=Now()
+                        local sent=Control("Z",s.peer,id,round,arg)
+                        if sent then engine.ReannounceReady()end
+                        return sent
+                    end
                     return false
                 end
                 -- A stale distinct token must not erase a newly readied round.
                 if resumed and resumed.round==round and resumed.stamp>=stamp then return false end
-                if not engine.Recover(proof) then return false end
+                -- Simultaneous recovery offers choose the lower sender GUID.
+                if recovery then
+                    if api.me.guid<from then return false end
+                    recovery=nil
+                end
+                if not engine.Recover(proof,token) then return false end
                 resumed={round=round,token=token,stamp=stamp,reply=Now()}
                 Control("Z",s.peer,id,round,arg);Changed();return true
             end
             if not recovery or recovery.token~=token or recovery.round~=round or recovery.proof~=proof
                 or recovery.expires<=Now() then return false end
             recovery=nil
-            local ok=engine.Recover(proof);Changed();return ok==true
+            local ok=engine.Recover(proof,token);Changed();return ok==true
         end
         local accepted=engine.Receive(body,sender)
         if accepted then
@@ -527,14 +537,25 @@ function L.RunSelfTest(emit)
         end)
         Case(kind.." safe between-round reconnect clears readiness",function()
             local f=Fixture(kind);f.start(5);f.play(true)
-            assert(f.a.Ready());f.flush()
+            assert(f.a.Ready());local stale=f.queue[1];f.flush()
             f.link(2,false);f.advance(18)
             assert(f.a.Snapshot().state=="paused" and f.b.Snapshot().state=="paused")
             assert(f.a.Snapshot().score==1 and f.b.Snapshot().opponentScore==1)
             f.link(2,true);assert(f.a.Resume());f.flush()
             assert(f.a.Snapshot().state=="preparing" and f.b.Snapshot().state=="preparing")
             assert(not f.a.Snapshot().ready and not f.b.Snapshot().peerReady)
+            assert(not f.b.Receive(stale.body,stale.sender) and not f.b.Snapshot().peerReady)
+            assert(f.a.Snapshot().generation==f.b.Snapshot().generation)
             assert(f.a.Snapshot().score==1 and f.b.Snapshot().opponentScore==1)
+            f.play(true);f.play(true);assert(f.a.Snapshot().state=="complete")
+        end)
+        Case(kind.." crossed reconnect requests use one readiness generation",function()
+            local f=Fixture(kind);f.start(3)
+            f.link(2,false);f.advance(18);f.link(2,true)
+            assert(f.a.Resume() and f.b.Resume());f.flush()
+            assert(f.a.Snapshot().state=="preparing" and f.b.Snapshot().state=="preparing")
+            assert(f.a.Snapshot().generation==f.b.Snapshot().generation)
+            assert(not f.a.Snapshot().ready and not f.b.Snapshot().ready)
             f.play(true);f.play(true);assert(f.a.Snapshot().state=="complete")
         end)
         Case(kind.." interrupted fight cannot resume or award",function()
@@ -554,6 +575,6 @@ end
 if ns.Diagnostics then
     ns.Diagnostics.Register("Showdowns / isolated adapter QA","deep",function()
         local log={};local p,f=L.RunSelfTest(function(line)log[#log+1]=line end)
-        return p==10 and f==0 and "PASS" or "FAIL",table.concat(log,"\n")
+        return p==12 and f==0 and "PASS" or "FAIL",table.concat(log,"\n")
     end)
 end
