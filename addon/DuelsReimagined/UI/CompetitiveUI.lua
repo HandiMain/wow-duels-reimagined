@@ -793,28 +793,46 @@ tournamentInfo:SetWordWrap(true)
 local tournamentNotice=Text(tournamentDetails,16,C.muted)
 tournamentNotice:SetWordWrap(true)
 local profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"}}
-profileTabs.challenges=ns.ChallengesUI and ns.ChallengesUI.Create(profile)
-profileTabs.records=ns.PersonalRecordsUI and ns.PersonalRecordsUI.Create(profile,function()profile.Render()end,function(id)return OpenProfile(id)end)
 profileTabs.titleText=Text(profileHero,15,C.gold)
-profileTabs.titles=ns.DuelistTitleUI.Create(profile,function()U.Refresh()end)
-profileTabs.collections=ns.DuelistCollectionsUI.Create(profile,{
-    titles=function()profileTabs.active="Titles";profile.Render()end,
-    changed=function()U.Refresh()end,
-    preview=function(host,id,scope,info,appearance,category)
-        if category=="result" then showcase:Hide();showcase.Stop();return end
-        showcase.Reparent(host)
-        local _,aspect=ns.DuelistCollections.ShowcaseTextureFor(appearance and appearance.background,info and info.faction)
-        local w,h=host:GetWidth(),host:GetHeight()
-        -- Keep a portrait composition visible in the wide gallery preview.
-        if aspect==.5 and w>12 and h>44 then
-            local width=math.min(w,12+(h-44)*aspect)
-            Place(showcase,host,(w-width)/2,0,width,h)
-        else
-            showcase:ClearAllPoints();showcase:SetAllPoints(host)
+-- Create expensive private tabs on their first visit, then keep the same
+-- frame and callbacks for the rest of the session. Module availability is
+-- independent of whether the tab has been constructed.
+function profileTabs.Ensure(key)
+    if key=="Challenges" then
+        if not profileTabs.challenges and ns.ChallengesUI then profileTabs.challenges=ns.ChallengesUI.Create(profile) end
+        return profileTabs.challenges
+    elseif key=="Statistics" then
+        if not profileTabs.records and ns.PersonalRecordsUI then
+            profileTabs.records=ns.PersonalRecordsUI.Create(profile,function()profile.Render()end,function(id)return OpenProfile(id)end)
         end
-        showcase:Show();return showcase.Paint(id,scope,info,appearance)
-    end,
-},card)
+        return profileTabs.records
+    elseif key=="Titles" then
+        if not profileTabs.titles then profileTabs.titles=ns.DuelistTitleUI.Create(profile,function()U.Refresh()end) end
+        return profileTabs.titles
+    elseif key=="Collections" then
+        if not profileTabs.collections then
+            profileTabs.collections=ns.DuelistCollectionsUI.Create(profile,{
+                titles=function()profileTabs.active="Titles";profile.Render()end,
+                changed=function()U.Refresh()end,
+                preview=function(host,id,scope,info,appearance,category)
+                    if category=="result" then showcase:Hide();showcase.Stop();return end
+                    showcase.Reparent(host)
+                    local _,aspect=ns.DuelistCollections.ShowcaseTextureFor(appearance and appearance.background,info and info.faction)
+                    local w,h=host:GetWidth(),host:GetHeight()
+                    -- Keep a portrait composition visible in the wide gallery preview.
+                    if aspect==.5 and w>12 and h>44 then
+                        local width=math.min(w,12+(h-44)*aspect)
+                        Place(showcase,host,(w-width)/2,0,width,h)
+                    else
+                        showcase:ClearAllPoints();showcase:SetAllPoints(host)
+                    end
+                    showcase:Show();return showcase.Paint(id,scope,info,appearance)
+                end,
+            },card)
+        end
+        return profileTabs.collections
+    end
+end
 local profileAwards=Header(profile,"Achievement Showcase")
 profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileAwards,{
     edit=function()profileTabs.active="Achievements";profile.Render()end,
@@ -836,7 +854,8 @@ for _,name in ipairs(profileTabs.names) do
     end)
 end
 local function ProfileMode(isTournament,own)
-    if (not own and (profileTabs.active=="Titles" or profileTabs.active=="Collections" or profileTabs.active=="Challenges")) or (profileTabs.active=="Challenges" and not profileTabs.challenges) then profileTabs.active="Overview" end
+    if (not own and (profileTabs.active=="Titles" or profileTabs.active=="Collections" or profileTabs.active=="Challenges")) or (profileTabs.active=="Challenges" and not ns.ChallengesUI) then profileTabs.active="Overview" end
+    if not isTournament and own then profileTabs.Ensure(profileTabs.active) end
     local challenges=not isTournament and own and profileTabs.active=="Challenges" and profileTabs.challenges~=nil
     if profileTabs.challenges then profileTabs.challenges:SetShown(not not challenges) end
     local titles=not isTournament and own and profileTabs.active=="Titles"
@@ -848,8 +867,8 @@ local function ProfileMode(isTournament,own)
     local records=stats and own and profileTabs.records
     if profileTabs.records then profileTabs.records:SetShown(not not records) end
     profileHero:SetShown(not isTournament and not titles and not collections and not challenges and not records)
-    profileTabs.titles:SetShown(not not titles)
-    profileTabs.collections:SetShown(not not collections)
+    if profileTabs.titles then profileTabs.titles:SetShown(not not titles) end
+    if profileTabs.collections then profileTabs.collections:SetShown(not not collections) end
     if not collections then showcase.Reparent(profile);showcase:SetShown(overview) end
     local statsHost=records and records.Content or profile
     if profileStats:GetParent()~=statsHost then
@@ -863,7 +882,7 @@ local function ProfileMode(isTournament,own)
     tournamentDetails:SetShown(isTournament)
     for i,button in ipairs(profileTabs.buttons) do
         local key=profileTabs.names[i]
-        button:SetShown(not isTournament and (own==true or (key~="Challenges" and key~="Titles" and key~="Collections")) and (key~="Challenges" or profileTabs.challenges~=nil))
+        button:SetShown(not isTournament and (own==true or (key~="Challenges" and key~="Titles" and key~="Collections")) and (key~="Challenges" or ns.ChallengesUI~=nil))
     end
 end
 local function PaintProfileAwards(d,own,w,h,value)
@@ -910,7 +929,7 @@ function profile.Render()
     local x=overview and side+12 or 0
     local width=w-x
     local top=86
-    local visibleCount=own and (profileTabs.challenges and 7 or 6) or 4
+    local visibleCount=own and (ns.ChallengesUI and 7 or 6) or 4
     local tabIndex=0
     for i,button in ipairs(profileTabs.buttons) do
         if button:IsShown() then
@@ -1040,8 +1059,8 @@ OpenProfile=function(id)
     tournamentCard=nil
     profileTabs.active="Overview"
     if profileTabs.records then profileTabs.records.Reset() end
-    profileTabs.titles.Reset()
-    profileTabs.collections.Reset()
+    if profileTabs.titles then profileTabs.titles.Reset() end
+    if profileTabs.collections then profileTabs.collections.Reset() end
     profileTabs.showcasePanel.Reset()
     profileId=id
     profileSeason=active=="standings" and boardSeason or active=="overview" and preview.current or profileSeason
@@ -1058,8 +1077,9 @@ U.OpenPlayerCard=OpenProfile
 function U.OpenRivalry(id)
     local d=Data();if not d or not id or not d.me then return false end
     local model=ns.Rivalries.Evaluate(d,"All Duels")
-    if not model.byId[id] or not OpenProfile(d.me) then return false end
-    profileTabs.active="Statistics";profileTabs.records.SelectRival(id);profile.Render();return true
+    if not model.byId[id] or not ns.PersonalRecordsUI or not OpenProfile(d.me) then return false end
+    local records=profileTabs.Ensure("Statistics")
+    profileTabs.active="Statistics";records.SelectRival(id);profile.Render();return true
 end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
@@ -1075,7 +1095,10 @@ end
 function U.CloseTournamentPlayerCard()
     if tournamentCard then card:Hide();tournamentCard=nil end
 end
-card:HookScript("OnHide",function()tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset();profileTabs.collections.Reset() end)
+card:HookScript("OnHide",function()
+    tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
+    if profileTabs.collections then profileTabs.collections.Reset() end
+end)
 profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview or tournamentCard) then self.Render()end end)
 if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
     profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
