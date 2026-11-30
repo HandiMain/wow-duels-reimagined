@@ -60,6 +60,8 @@ local discovery={state="idle"}
 local rankAvailable,rankReason,rankSelectable=false,"Ranked testing disabled",false
 local probes=0
 local probeCooldown=false
+local challengeAvailable,challengeReason,challengeCode=true,nil,nil
+StartDuel=function()error("HUD mock must not invoke native duel")end
 local function ID(unit)
     local name=unit=="target" and target or unit~="target" and unit or nil
     if not name or name=="NPC" then return nil end
@@ -87,7 +89,10 @@ local ns={
     CompetitiveLifecycle={RankedAvailability=function()return rankAvailable,rankReason,rankSelectable end,GetSnapshot=function()return {}end},
     CompetitivePreview={IsActive=function()return false end},
     CompetitiveUI={CreateRankEmblem=function(p)local f=Frame(p);f.Paint=noop;return f end},
-    DuelDetection={GetSnapshot=function()return snap end,Subscribe=function(fn)duelListener=fn;return Subscribe()end,GetChallengeRange=function()return true end},
+    DuelDetection={GetSnapshot=function()return snap end,Subscribe=function(fn)duelListener=fn;return Subscribe()end,GetChallengeAvailability=function(guid)
+        local id=ID("target");assert(id and (not guid or guid==id.guid),"availability must use current target")
+        return challengeAvailable,challengeReason,challengeCode
+    end,LaunchWidgetChallenge=function()error("blocked challenge must not launch")end},
     OpponentDiscovery={Subscribe=function(fn)discoveryListener=fn;return Subscribe()end,GetSnapshot=function()return discovery end,ProbeTarget=function()probes=probes+1;if probeCooldown then return false,"cooldown" end;return true end},
     TournamentRegistration={PreviewHasBracket=function()return false end,SubscribePreview=function()return noop end},
     TournamentHUD={IsEditing=function()return false end,Project=function()return nil end,GetDiagnosticResources=function()return {timers=0} end},
@@ -180,6 +185,23 @@ Select(nil);H.Fold(true);FlushTimers();assert(root:GetHeight()==42)
 H.Fold(false);assert(root:GetHeight()==84)
 Select("target");assert(root:GetHeight()==248 and root.point[5]==top and #frames==frameCount)
 print("Adaptive HUD mock: PASS (idle/invalid/selected/pending/incoming/active/result, debounce, target lock, timer, fold, anchor, no new frames)")
+-- Presentation and click recheck use the detector availability contract, not a second range owner.
+local challengeButton
+for _,f in ipairs(frames) do if f.text=="Challenge Unranked" and f:IsVisible() then challengeButton=f.parent;break end end
+assert(challengeButton and challengeButton.usable and VisibleText("Ready to challenge"))
+for _,fixture in ipairs({{false,"Player is in combat","target_combat"},
+    {nil,"Player combat status unavailable","target_combat_unknown"},
+    {false,"Move closer to target","range"},{nil,"Duel range unavailable","range"}}) do
+    challengeAvailable,challengeReason,challengeCode=fixture[1],fixture[2],fixture[3]
+    root:GetScript("OnUpdate")(root,.3)
+    assert(not challengeButton.usable and VisibleText(challengeReason),"blocked challenge presentation")
+    challengeButton.scripts.OnClick()
+    assert(not challengeButton.usable and VisibleText(challengeReason),"blocked challenge click")
+end
+challengeAvailable,challengeReason,challengeCode=true,nil,nil
+root:GetScript("OnUpdate")(root,.3)
+assert(challengeButton.usable and VisibleText("Ready to challenge") and #frames==frameCount)
+print("HUD challenge availability mock: PASS (combat, unknown state, range, blocked clicks and recovery)")
 local function Recognition(t,color)
     for _,f in ipairs(frames) do
         if f.text==t and f:IsVisible() then
