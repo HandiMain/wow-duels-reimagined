@@ -84,6 +84,7 @@ jobs:
           run_contract lua5.1 tools/community/check_shared_integrity.lua
           run_contract lua5.1 tools/community/check_tournament_creation.lua
           run_contract lua5.1 tools/community/check_public_profile_runtime.lua
+          run_contract lua5.1 tools/community/check_duel_boundary_runtime.lua
           exit "$failed"
 
       - name: Check generator and UI contracts without network

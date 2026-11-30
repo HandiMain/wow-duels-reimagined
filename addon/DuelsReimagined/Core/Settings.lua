@@ -89,6 +89,11 @@ local boolDefaults = {
     duelHUDLocked = false,
     duelHUDAdaptive = true,
     duelHUDSessionStats = false,
+    boundaryEnabled = true,
+    boundaryCompass = true,
+    boundaryMinimap = true,
+    boundaryVignette = true,
+    boundarySound = false,
     duelCountdownVisual = true,
     duelCountdownSounds = true,
     duelFightSounds = true,
@@ -120,11 +125,18 @@ local function EllesmereReady()
         and ns.Theme.IsAvailable() or false
 end
 
+local boundaryNumbers={boundaryScale={1,.75,1.25},boundaryRingOpacity={.8,.2,1},boundaryWarningIntensity={.65,.1,1}}
+local function BoundaryNumber(key,v)
+    local a=boundaryNumbers[key]
+    if type(v)~="number" or v~=v or math.abs(v)==math.huge then return a[1] end
+    return math.max(a[2],math.min(a[3],math.floor(v*20+.5)/20))
+end
 local function IsMatchPreference(key)
     return key == "matchFont"
 end
 
 function Settings.GetDefault(key)
+    if boundaryNumbers[key] then return boundaryNumbers[key][1] end
     if key=="personalRecordNotificationSound" then return "achievement" end
     if resultSoundKeys[key] then return resultDefaults[resultSoundKeys[key]] end
     if resultChannelKeys[key] then return "SFX" end
@@ -549,6 +561,7 @@ local function ValidCountdownFont(value)
 end
 function Settings.Get(key)
     local db = ReadDB()
+    if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
     if key=="personalRecordNotificationSound" then
         local v=db and db[key];return ValidRecordSound(v) and v or "achievement"
     end
@@ -741,6 +754,14 @@ function Settings.ResetAccessPositions()
 end
 
 function Settings.Set(key, value)
+    if boundaryNumbers[key] then
+        if type(value)~="number" or value~=value or math.abs(value)==math.huge then return end
+        local db=WriteDB();local v=BoundaryNumber(key,value)
+        if db[key]==v then return end;db[key]=v
+        if ns.DuelBoundary then ns.DuelBoundary.Refresh() end
+        if ns.Options and ns.Options.RefreshBoundaryModified then ns.Options.RefreshBoundaryModified() end
+        return
+    end
     if key=="personalRecordNotificationSound" then
         if not ValidRecordSound(value) then return end
         if ValidSharedSound(value) and (not ns.CountdownAudio or not ns.CountdownAudio.ResolveRecordNotificationSound(value)) then return end
@@ -916,6 +937,9 @@ function Settings.Set(key, value)
     elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats" then
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key:match("^boundary") then
+        if ns.DuelBoundary then ns.DuelBoundary.Refresh() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "practiceDuels" then
         if ns.OpponentDiscovery and ns.OpponentDiscovery.PublishOffer then ns.OpponentDiscovery.PublishOffer() end
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
@@ -943,6 +967,7 @@ function Settings.Set(key, value)
     if key == "reduceMotion" and ns.PlayerShowcase and ns.PlayerShowcase.RefreshEffects then ns.PlayerShowcase.RefreshEffects() end
     if key == "reduceMotion" and ns.DuelCountdown then ns.DuelCountdown.Refresh() end
     if key == "reduceMotion" and ns.DuelResult then ns.DuelResult.Refresh() end
+    if key == "reduceMotion" and ns.DuelBoundary then ns.DuelBoundary.Refresh() end
     if key == "reduceMotion" and ns.PatchNotes and
         ns.PatchNotes.RefreshReminder then
         ns.PatchNotes.RefreshReminder()
@@ -972,6 +997,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
             db[key] = default
         end
     end
+    for key in pairs(boundaryNumbers) do db[key]=Settings.Get(key) end
     db.duelHUDScale = Settings.Get("duelHUDScale")
     db.duelHUDOpacity = Settings.Get("duelHUDOpacity")
     db.menuScale = Settings.NormalizeScale(db.menuScale)

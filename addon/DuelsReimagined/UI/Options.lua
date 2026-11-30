@@ -152,6 +152,7 @@ local typographyCard = Card(interface, 398, 143)
 local notificationsCard = Card(interface, 549, 100)
 local hudCard = Card(widgetPage, 0, 290)
 local hudNotificationsCard = Card(widgetPage, 298, 340)
+local boundaryCard = Card(widgetPage, 646, 380)
 local countdownCard = Card(combatVisuals, 0, 180)
 local resultCard = Card(combatVisuals, 188, 210)
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Combat Visuals",combatVisuals.scrollOwner) end
@@ -278,6 +279,7 @@ Section(hudCard, "widget", "Duel Widget",
 Section(hudNotificationsCard, "widgetNotifications", "Notifications",
     "Choose the notifications attached to your duel companion.",
     "Notification audio follows Blizzard's Effects volume.")
+Section(boundaryCard,"widget","Boundary Assistant","Estimated duel area and native boundary warnings.","Distance is approximate; Blizzard warnings take priority.")
 Section(countdownCard,"countdown","Duel Countdown",
     "Show a cinematic countdown when a duel begins.",
     "The fight cue follows the observed Blizzard countdown; reduced motion is respected.")
@@ -354,6 +356,34 @@ local hudAdaptiveRow=AddToggle(hudCard,"widget","duelHUDAdaptive","Adaptive layo
     "Automatically resize as the duel state changes. Off keeps a fixed height.",-148,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
+local boundaryRows={}
+boundaryRows[1]=AddToggle(boundaryCard,"widget","boundaryEnabled","Enable boundary assistant","Guide you during ordinary outdoor duels.",-90,false)
+boundaryRows[2]=AddToggle(boundaryCard,"widget","boundaryCompass","Attached compass","Show an estimated direction and distance beside the Duel Widget.",-120,false)
+boundaryRows[3]=AddToggle(boundaryCard,"widget","boundaryMinimap","Minimap boundary ring","Show an estimated area when the minimap scale is readable.",-150,false)
+boundaryRows[4]=AddToggle(boundaryCard,"widget","boundaryVignette","Screen-edge warning","Show a restrained glow near the estimated edge or outside.",-180,false)
+boundaryRows[5]=AddToggle(boundaryCard,"widget","boundarySound","Boundary warning sound","Play an Effects-channel warning on Blizzard's out-of-bounds event.",-210,false)
+local boundarySliders={}
+for i,entry in ipairs({
+    {"boundaryScale","Compass size","Scale relative to the Duel Widget.",.75,1.25},
+    {"boundaryRingOpacity","Minimap ring opacity","Adjust visibility of the estimated ring.",.2,1},
+    {"boundaryWarningIntensity","Warning intensity","Adjust the screen-edge warning glow.",.1,1},
+}) do
+    local key,title,help=entry[1],entry[2],entry[3]
+    local row=Widgets.SliderRow(boundaryCard,title,help,entry[4],entry[5],.05,
+        function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,
+        function(v)return math.floor(v*100+.5).."%"end,true)
+    MarkPosition(row,boundaryCard,-240-(i-1)*36)
+    RegisterOption(key,title,help,"widget",row)
+    boundarySliders[i]={row,key}
+end
+local boundaryPreview=Style.Action(boundaryCard,"Preview boundary assistant","footer")
+boundaryPreview:SetHeight(30)
+MarkPosition(boundaryPreview,boundaryCard,-348)
+boundaryPreview:SetScript("OnClick",function()
+    local ok,why=ns.DuelBoundary.TogglePreview()
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,boundaryPreview) end
+end)
+RegisterOption("previewBoundary","Preview boundary assistant","Show labeled sample compass states; no real duel data","widget",boundaryPreview)
 local countdownRow=AddToggle(countdownCard,"combatvisuals","duelCountdownVisual","Show duel countdown",
     "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.",-90,false)
 local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
@@ -888,6 +918,12 @@ local widgetGroups = {
         { widget = hudStatsRow }, { widget = sessionPreviewButton, height=30 }, { widget = resetSession, height=30 },
         { widget = editTournamentHUD, height=30 },
     }},
+    { card = boundaryCard, entries = {
+        {widget=boundaryRows[1]}, {widget=boundaryRows[2]}, {widget=boundaryRows[3]},
+        {widget=boundaryRows[4]}, {widget=boundaryRows[5]},
+        {widget=boundarySliders[1][1]}, {widget=boundarySliders[2][1]}, {widget=boundarySliders[3][1]},
+        {widget=boundaryPreview,height=30},
+    }},
     { card = hudNotificationsCard, entries = {
         { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
         { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = warningPreview, height=30 },
@@ -927,7 +963,16 @@ function Options.RefreshHUDModified()
     end
 end
 
+function Options.RefreshBoundaryModified()
+    for _,entry in ipairs(boundarySliders) do
+        local row,key=entry[1],entry[2]
+        if not row:IsDragging() then row:SetValue(Settings.Get(key)) end
+        row:SetModified(Settings.IsModified(key));row:RefreshColors()
+    end
+end
+
 function Options.Refresh()
+    Options.RefreshBoundaryModified()
     local ready = Theme.IsAvailable()
     local compartmentAvailable = AddonCompartmentFrame and
         type(AddonCompartmentFrame.RegisterAddon) == "function"
@@ -951,6 +996,7 @@ function Options.Refresh()
         widget:SetChecked(Settings.Get(entry.key))
         widget:SetModified(Settings.IsModified(entry.key))
     end
+    for i=2,#boundaryRows do boundaryRows[i]:SetAvailable(Settings.Get("boundaryEnabled"),"Enable the boundary assistant first.") end
     recordNotify:SetAvailable(Settings.Get("notificationEnabled"),"Enable notifications first.")
     RefreshRecordSound()
     recordSound:SetAvailable(Settings.Get("notificationEnabled") and Settings.Get("notificationSounds") and Settings.Get("personalRecordNotifications"),"Enable notifications, sounds and personal records first.")
