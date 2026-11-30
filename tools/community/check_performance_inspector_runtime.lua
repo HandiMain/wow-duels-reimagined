@@ -20,7 +20,8 @@ local outer=function()t=t+1;b.scripts.OnEvent(b,"UNIT_HEALTH","PRIVATE_NAME");t=
 a:SetScript("OnEvent",outer);b:SetScript("OnEvent",inner)
 P.Register(a,"OnEvent","Outer");P.Register(b,"OnEvent","Inner")
 assert(not P.IsActive() and a:GetScript("OnEvent")==outer)
-combat=true;assert(not P.Start());combat=false
+combat=true;assert(not P.Start());combat=nil
+local stopped=0;P.SetStoppedObserver(function()stopped=stopped+1 end)
 assert(P.Start() and P.IsActive() and not P.Start())
 a.scripts.OnEvent(a,"PLAYER_TARGET_CHANGED","PRIVATE_NAME")
 local report=P.Report()
@@ -41,10 +42,10 @@ assert(P.Report():find("last 64 retained",1,true))
 local replacement=function()end
 a:SetScript("OnEvent",replacement)
 now=60;timer.fn()
-assert(not P.IsActive() and timer.cancelled)
+assert(not P.IsActive() and timer.cancelled and stopped==1)
 assert(a:GetScript("OnEvent")==replacement and b:GetScript("OnEvent")==inner and c:GetScript("OnUpdate")==tick)
 assert(P.Report():find("60-second limit",1,true))
-assert(P.Start());assert(P.Stop());assert(not P.IsActive())
+combat=false;assert(P.Start());assert(P.Stop());assert(not P.IsActive() and stopped==2)
 assert(a:GetScript("OnEvent")==replacement)
 P.Bind(c,"OnUpdate","Dynamic",nil);assert(not c:GetScript("OnUpdate"))
 print("Performance Inspector: PASS (off identity, nested timing, opt-in, auto stop, bounded spikes, error propagation, no payload retention)")

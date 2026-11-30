@@ -3,6 +3,7 @@ local _,ns=...
 -- No global hooks, network, persistent data, or idle sampling driver.
 local P={};ns.PerformanceInspector=P
 local entries,session={},nil
+local stoppedObserver
 local MAX_ENTRIES,MAX_ROWS,MAX_SPIKES,SECONDS=32,128,64,60
 local function Plain(v)
     if type(issecretvalue)=="function" then local ok,s=pcall(issecretvalue,v);if not ok or s then return nil end end
@@ -13,6 +14,16 @@ local function Read(fn,...)
     local ok,v=pcall(fn,...);if ok then return Plain(v)end
 end
 local function Number(v)return type(v)=="number" and v==v and v>=0 and v<math.huge and v or nil end
+-- Forever/older clients may return nil (or 1) rather than a boolean.
+local function CombatState()
+    if type(InCombatLockdown)~="function" then return nil end
+    local ok,v=pcall(InCombatLockdown)
+    if not ok then return nil end
+    if type(issecretvalue)=="function" then
+        local readable,secret=pcall(issecretvalue,v);if not readable or secret then return nil end
+    end
+    return v~=false and v~=nil
+end
 local function Clock()return Number(Read(debugprofilestop))end
 local function Now()return Number(Read(GetTime))end
 local function Get(e)return Read(e.frame.GetScript,e.frame,e.script)end
@@ -41,7 +52,7 @@ local function Measure(e,fn,...)
     local call={child=0};s.current=call
     local phase
     if not parent then
-        local combat=Read(InCombatLockdown)
+        local combat=CombatState()
         phase=combat==true and "Combat" or combat==false and "Out of combat" or "Unknown combat state"
     end
     -- Native frame script return values are not consumed. Preserve failures:
@@ -97,6 +108,7 @@ function P.Bind(frame,script,owner,fn)
 end
 function P.IsActive()return session~=nil and session.active==true end
 function P.HasReport()return session~=nil end
+function P.SetStoppedObserver(fn)stoppedObserver=type(fn)=="function" and fn or nil end
 function P.Stop(reason)
     local s=session
     if not s or not s.active then return false,"No active recording."end
@@ -111,12 +123,13 @@ function P.Stop(reason)
             e.wrapper,e.original=nil,nil
         end
     end
+    if stoppedObserver then pcall(stoppedObserver)end
     return true,"Recording finished. Open Recording Report to inspect the results."
 end
 function P.Start()
     if P.IsActive()then return false,"Recording already active."end
     if ns.Diagnostics and ns.Diagnostics.IsRunning and ns.Diagnostics.IsRunning()then return false,"Finish the scan first."end
-    if type(InCombatLockdown)=="function" and Read(InCombatLockdown)~=false then return false,"Start recording outside combat."end
+    if CombatState()~=false then return false,"Start recording outside combat."end
     local now=Now()
     if not now or not Clock() or not C_Timer or type(C_Timer.NewTimer)~="function"then return false,"Timing API unavailable on this client."end
     local s={active=true,started=now,rows={},owners={},phases={},rowCount=0,spikes={},spikeTotal=0,missing=0,bindFailures=0,restoreFailures=0,installed=0}

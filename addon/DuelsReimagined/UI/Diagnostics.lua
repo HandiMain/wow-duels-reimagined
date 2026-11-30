@@ -258,6 +258,10 @@ local function Build()
             status:SetText(why)
         end)
         Tool("Recording Report",202,230,174,"dark",ShowRecording)
+        inspector.SetStoppedObserver(function()
+            recordButton.label:SetText("Record 60s")
+            if frame:IsVisible() and toolsOpen then status:SetText("Recording finished. Open Recording Report.") end
+        end)
     end
     -- Closing is always available, including while a batched scan is running.
     local closeFooter=Footer("Close",626,114,"hall",function() frame:Hide() end)
