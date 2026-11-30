@@ -27,7 +27,7 @@ local function Frame(kind,name,parent)
     function f:SetText(v) self.text=v end
     function f:SetTextColor(...) self.color={...} end
     for _,k in ipairs({"SetFrameStrata","SetClampedToScreen","EnableMouse","SetTexture","SetTexCoord",
-        "SetVertexColor","SetAllPoints","SetJustifyH","SetWordWrap","RegisterForClicks"}) do f[k]=noop end
+        "SetVertexColor","SetColorTexture","SetAllPoints","SetJustifyH","SetWordWrap","RegisterForClicks"}) do f[k]=noop end
     function f:SetTexture(v) self.texture=v end
     function f:SetTexCoord(...) self.uv={...} end
     frames[#frames+1]=f
@@ -66,7 +66,7 @@ local ns={
     CompetitiveUI={CreateRankEmblem=function(parent)
         local f=Frame("Rank",nil,parent);f.Paint=function(r)f.rank=r end;return f
     end},
-    Style={color={pale={1,1,1},text={1,1,1}},Text=function(parent,value)
+    Style={Plate=function()end,color={pale={1,1,1},text={1,1,1}},Text=function(parent,value)
         local f=Frame("Text");f.text=value
         if parent.kind=="Button" then buttons[value]=parent end
         return f
