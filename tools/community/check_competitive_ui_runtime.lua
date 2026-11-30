@@ -319,6 +319,7 @@ print("Deferred profile tabs: PASS (cold login, remote/tournament isolation, dir
 -- actual unlock is asserted. Keep the existing shell and private tabs isolated.
 local oldTimer=C_Timer
 local receipt,subscriber,expiry
+local cachedReceipt
 local testPeer,testState,requests=nil,"off",0
 local function TestSnapshot()
     return {profile=receipt,remaining=receipt and 30 or nil,peer=testPeer,enabled=testPeer~=nil,
@@ -330,6 +331,12 @@ end}
 ns.PublicProfile={
     Snapshot=TestSnapshot,
     HasReceipt=function(id)return receipt~=nil and receipt.peer.guid==id end,
+    HasCached=function(id)return cachedReceipt~=nil and cachedReceipt.peer.guid==id end,
+    Cached=function(id)
+        if cachedReceipt and (not id or cachedReceipt.peer.guid==id) then
+            return {profile=cachedReceipt,cached=true,remaining=180,age=120}
+        end
+    end,
     CanRequest=function(id)return testPeer~=nil and testPeer.guid==id end,
     RequestFor=function(id)
         assert(testPeer and id==testPeer.guid)
@@ -399,7 +406,34 @@ receipt=nil;testState="ready"
 assert(U.OpenPlayerCard(testPeer.guid) and requests==4)
 testPeer=nil;testState="off";subscriber(TestSnapshot());assert(not U.IsPlayerCardOpen())
 assert(#frames==savedCount,"loading and unavailable views reuse existing details pane")
+-- Previously received appearance is display-only, not an observed online
+-- state, and may be reopened without a target or enabled test session.
+cachedReceipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
+    appearance={background="bronze",border="bronze",effect="none",pins={"first"}}}
+local oldShowcaseRace=ns.PlayerShowcase.Race
+ns.PlayerShowcase.Race=function(id,scope)
+    assert(scope~="LOCAL","cached profile must not consult live model identity")
+    return oldShowcaseRace(id,scope)
+end
+assert(U.CanOpenPlayerCard("Player-1-REMOTE") and not U.CanOpenPlayerCard("Player-1-OTHER"))
+assert(U.OpenPlayerCard("Player-1-REMOTE") and HasText("CACHED • NOT LIVE") and HasText("First Blood") and requests==4)
+assert(not ClickVisible("Statistics") and not ClickVisible("Edit Showcase"))
+assert(not U.OpenCachedProfile("Player-1-OTHER"))
+U.ClosePlayerCard();assert(subscriber==nil and expiry.cancelled)
+assert(U.OpenCachedProfile());cachedReceipt=nil;subscriber(TestSnapshot());assert(not U.IsPlayerCardOpen())
+cachedReceipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
+    appearance={background="bronze",border="bronze",effect="none",pins={"first"}}}
+testPeer=cachedReceipt.peer;testState="ready"
+assert(U.OpenPlayerCard(testPeer.guid) and requests==5 and HasText("Requesting profile..."))
+testState="no_reply";expiry.fire()
+assert(HasText("CACHED • NOT LIVE") and HasText("First Blood"),"failed refresh falls back to cache")
+U.ClosePlayerCard()
+testPeer=nil;testState="off"
+assert(U.OpenCachedProfile());expiry.fire();assert(not U.IsPlayerCardOpen() and subscriber==nil)
+ns.PlayerShowcase.Race=oldShowcaseRace
+assert(#frames==savedCount,"cached preview reuses profile shell")
 U.ClosePlayerCard();ns.PublicProfile=nil;C_Timer=oldTimer
+print("Private profile cache preview: PASS (offline lookup, expired/cleared receipt, no live model, failed refresh, reuse)")
 print("Automatic private profile request: PASS (one click, no render send, timeout, late close, tournament and target cleanup)")
 print("Private profile access: PASS (exact receipt, row route, tournament isolation, solo guard, reuse)")
 print("Private profile preview: PASS (shared shell, read-only claims, no local rating, expiry and cleanup)")

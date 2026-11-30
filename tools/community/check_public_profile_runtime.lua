@@ -88,6 +88,10 @@ for _,client in ipairs({"retail","forever"}) do
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
     assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
     assert(s.remaining==60 and A.ResourceCounts().receipts==1 and A.ResourceCounts().pending==0)
+    local archive=A.Cached(b.guid)
+    assert(archive.cached and archive.remaining==300 and archive.age==0)
+    assert(A.ResourceCounts().cached==1 and not A.HasCached(c.guid) and not A.Cached(c.guid))
+    archive.profile.appearance.pins[1]="tampered";assert(A.Cached(b.guid).profile.appearance.pins[1]=="first")
     local beforeLookup=#inbox
     assert(A.HasReceipt(b.guid) and not A.HasReceipt(a.guid) and not A.HasReceipt(c.guid))
     assert(A.RequestFor(b.guid) and #inbox==beforeLookup,"fresh receipt suppresses another request")
@@ -95,6 +99,7 @@ for _,client in ipairs({"retail","forever"}) do
     s.profile.appearance.pins[1]="tampered";assert(A.Snapshot().profile.appearance.pins[1]=="first")
     A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")
     now=170;assert(not A.HasReceipt(b.guid) and A.Snapshot().state=="expired" and not A.Snapshot().profile)
+    assert(A.HasCached(b.guid) and A.Cached(b.guid).remaining==239,"cache lifetime not extended by reads")
     assert(A.Request());q=Take()
     local beforeReads=reads
     sharingB=false
@@ -103,9 +108,18 @@ for _,client in ipairs({"retail","forever"}) do
     B.Receive(q.body,q.sender);reply=Take()
     now=179;A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="no_reply","late response rejected")
     targetA=c;assert(not A.CanCommunicate() and not A.Snapshot().enabled)
+    assert(A.HasCached(b.guid) and not A.CanRequest(b.guid),"target loss preserves display only")
+    A.EndTargetSession();assert(A.Cached().profile.peer.guid==b.guid and #inbox==0)
+    now=409;assert(not A.HasCached(b.guid) and not A.Cached() and A.ResourceCounts().cached==0,"cache expires from original receipt")
     targetA=b;assert(A.Start());available=false;assert(not A.CanCommunicate())
     available=true;assert(A.Start());now=780;assert(not A.CanCommunicate(),"session expiry")
-    assert(A.Start());A.Stop();assert(not A.CanCommunicate())
+    assert(A.Start());A.Stop();assert(not A.CanCommunicate() and not A.Cached())
+    -- A fresh session may populate exactly one cache. Explicit stop erases
+    -- it even when the recipient never opens a profile.
+    assert(A.Start() and B.Start() and A.RequestFor(b.guid));q=Take()
+    B.Receive(q.body,q.sender);reply=Take();A.Receive(reply.body,reply.sender)
+    assert(A.HasCached(b.guid));A.Stop();assert(not A.HasCached(b.guid) and A.ResourceCounts().cached==0)
+    print("Private profile cache mock: PASS "..client)
     print("Private profile protocol mock: PASS "..client)
 end
 assert(not ns.PublicProfile.Snapshot().enabled)

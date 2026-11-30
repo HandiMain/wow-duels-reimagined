@@ -1,7 +1,7 @@
 local _,ns=...
 -- Private, target-bound profile transport rehearsal. No progression or storage writes.
 local P={};ns.PublicProfile=P
-local SESSION,WAIT,TTL,GAP=600,8,60,3
+local SESSION,WAIT,TTL,GAP,CACHE_TTL=600,8,60,3,300
 local TAG="V1"
 local function Plain(v)
     if type(issecretvalue)=="function" then
@@ -60,7 +60,7 @@ local function Decode(fields,client)
 end
 local function Build(api)
     local D={}
-    local session,pending,received
+    local session,pending,received,cached
     local state,seq,lastRequest,lastReply="off",0,-math.huge,-math.huge
     local function Clock()
         local n=api.now()
@@ -77,16 +77,42 @@ local function Build(api)
         local key=api.normalize(route)
         if key then return {guid=p.guid,route=route,key=key} end
     end
-    function D.Stop()
+    -- A target change ends all communication but retains one previously
+    -- accepted receipt for display only. Explicit stop clears both.
+    function D.EndTargetSession()
         session,pending,received=nil,nil,nil;state="off"
     end
+    function D.Stop()
+        D.EndTargetSession();cached=nil
+    end
+    local function CacheFor(id)
+        if not cached or (id~=nil and cached.profile.peer.guid~=id) then return nil end
+        local now,me=Clock(),Identity("player")
+        if not now or now>=cached.untilTime or not me or me.guid~=cached.viewer.guid
+            or me.key~=cached.viewer.key or not api.available() then cached=nil;return nil end
+        return cached,now
+    end
+    function D.HasCached(id)
+        return Guid(id)~=nil and CacheFor(id)~=nil or false
+    end
+    function D.Cached(id)
+        if id~=nil and not Guid(id) then return nil end
+        local entry,now=CacheFor(id)
+        if not entry then return nil end
+        return {profile=Copy(entry.profile),remaining=entry.untilTime-now,cached=true,
+            age=now-entry.receivedAt}
+    end
     local function Active(now)
-        if not now or not session or now>=session.untilTime or not api.available() then
-            D.Stop();return false
-        end
+        if not session then return false end
+        if not now or not api.available() then D.Stop();return false end
+        if now>=session.untilTime then D.EndTargetSession();return false end
         local me,peer=Identity("player"),Identity("target")
         if not me or not peer or me.guid~=session.me.guid or peer.guid~=session.peer.guid
-            or me.key~=session.me.key or peer.key~=session.peer.key then D.Stop();return false end
+            or me.key~=session.me.key or peer.key~=session.peer.key then
+            if not me or me.guid~=session.me.guid or me.key~=session.me.key then D.Stop()
+            else D.EndTargetSession() end
+            return false
+        end
         if pending and now>=pending.deadline then pending=nil;state="no_reply" end
         if received and now>=received.expires then received=nil;if state=="received" then state="expired" end end
         return true
@@ -150,6 +176,10 @@ local function Build(api)
             if not model then return end
             pending=nil
             received={scope="PRIVATE_TEST",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,expires=now+TTL}
+            -- Only a validated reply populates this single session-local
+            -- entry. No SavedVariables, refresh-on-read, or rank data.
+            local archived=Copy(received);archived.expires=nil
+            cached={profile=archived,viewer=Copy(session.me),receivedAt=now,untilTime=now+CACHE_TTL}
             state="received"
         end
     end
@@ -169,7 +199,7 @@ local function Build(api)
         return Active(Clock()) and received~=nil and received.peer.guid==id
     end
     function D.ResourceCounts()
-        return {pending=pending and 1 or 0,receipts=received and 1 or 0,sessions=session and 1 or 0}
+        return {pending=pending and 1 or 0,receipts=received and 1 or 0,sessions=session and 1 or 0,cached=cached and 1 or 0}
     end
     function D.CanCommunicate()return Active(Clock()) end
     return D
@@ -226,6 +256,8 @@ function P.Stop()live.Stop();Notify()end
 function P.Request()local ok,why=live.Request();Notify();return ok,why end
 P.Snapshot=live.Snapshot
 P.HasReceipt=live.HasReceipt
+P.HasCached=live.HasCached
+P.Cached=live.Cached
 P.CanRequest=live.CanRequest
 function P.RequestFor(id)local ok,why=live.RequestFor(id);Notify();return ok,why end
 function P.CanCommunicate()
@@ -243,7 +275,10 @@ ns.Communication.Subscribe(TAG,function(body,channel,sender)
 end)
 local frame=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_REGEN_DISABLED"}) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent",function()P.Stop()end)
+frame:SetScript("OnEvent",function(_,event)
+    if event=="PLAYER_TARGET_CHANGED" then live.EndTargetSession();Notify()
+    else P.Stop() end
+end)
 function P.Command(command)
     if command=="on" then return P.Start()
     elseif command=="off" then P.Stop();return true,"Private profile test disabled."
@@ -261,6 +296,12 @@ function P.Command(command)
             return true,"Showing the received private-test profile."
         end
         return false,"No current profile reply. Request the profile first."
+    elseif command=="cached" then
+        local ui=ns.CompetitiveUI
+        if ui and ui.OpenCachedProfile and ui.OpenCachedProfile() then
+            return true,"Showing the last received test profile (not live)."
+        end
+        return false,"No cached test profile available."
     elseif command=="status" then
         local s=live.Snapshot();local a=s.profile and s.profile.appearance
         if a then
@@ -269,5 +310,5 @@ function P.Command(command)
         end
         return true,"Private profile test: "..s.state..(P.IsSharingEnabled() and " | Sharing permitted during test." or " | Sharing off.")
     end
-    return false,"Use /duels profile test on, open, request, status, view or off."
+    return false,"Use /duels profile test on, open, request, status, view, cached or off."
 end

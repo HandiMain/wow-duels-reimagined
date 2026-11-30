@@ -188,6 +188,18 @@ class CompetitiveUI(unittest.TestCase):
         self.assertLess(profile.index('if Call(api.canShare)~=true then return end'),profile.index('local data=api.read()'))
         self.assertIn('canShare=P.IsSharingEnabled',profile)
 
+    def test_profile_cache_is_bounded_and_display_only(self):
+        profile=read("Core/PublicProfile.lua")
+        ui=read("UI/CompetitiveUI.lua")
+        self.assertIn("CACHE_TTL=600,8,60,3,300",profile)
+        self.assertIn("cached={profile=archived,viewer=Copy(session.me)",profile)
+        self.assertIn("D.EndTargetSession();cached=nil",profile)
+        self.assertIn("now>=cached.untilTime",profile)
+        self.assertIn("CACHED • NOT LIVE",ui)
+        self.assertIn('shared and not privateCached and "LOCAL" or d.scope',ui)
+        self.assertNotIn("SavedVariables",profile.split("local function Build(api)",1)[0].replace("-- Private, target-bound profile transport rehearsal. No progression or storage writes.",""))
+        self.assertNotIn("DuelsReimaginedDB",profile)
+
     def test_sidebar_compact_geometry(self):
         for h in (400,510,636,850):
             for count in (5,6,7):
