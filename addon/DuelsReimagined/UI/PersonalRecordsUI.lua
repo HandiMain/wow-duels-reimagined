@@ -25,9 +25,19 @@ function U.PaintIcon(t,index)
 end
 -- One bounded, lazily constructed extension of the existing statistics page.
 local function CreateInsights(parent,owner,changed,wheel)
-    local f=Panel(parent)
-    local title=Text(f,18,C.pale);title:SetText("Performance Insights")
-    local scope=Text(f,11,C.muted,"RIGHT")
+    local function BronzePanel(p,outer)
+        local panel=CreateFrame("Frame",nil,p)
+        S.Skin(panel,outer and C.window or C.body,{corner=outer and 12 or 9,
+            edge=C.gold,light=C.goldDim,dark=C.window,shine=outer and .29 or .37,shade=.28,rim=.9})
+        return panel
+    end
+    local f=BronzePanel(parent,true)
+    local title=Text(f,21,C.pale);title:SetText("Performance Insights")
+    local scope=Text(f,11,C.muted,"LEFT")
+    local headerLine=f:CreateTexture(nil,"ARTWORK");headerLine:SetColorTexture(.67,.43,.20,.75)
+    local help=BronzePanel(f)
+    local helpLabel=Text(help,14,C.pale,"CENTER");helpLabel:SetText("i");helpLabel:SetAllPoints(help)
+    help:EnableMouse(true);help:EnableMouseWheel(true);help:SetScript("OnMouseWheel",wheel)
     local mark=f:CreateTexture(nil,"ARTWORK");U.PaintIcon(mark,6)
     local period=20
     local periods={{key="20",label="Last 20 duels"},{key="50",label="Last 50 duels"},{key="all",label="All recorded duels"}}
@@ -52,34 +62,35 @@ local function CreateInsights(parent,owner,changed,wheel)
     local function PP(v)return string.format("%+.0f pp",v*100)end
     local function Duration(v)return ns.PersonalRecords.Format("longest",v)end
     local tiles={}
-    local tileTitles={"Recent Win Rate","Recent Record","Avg. Duel Duration","Win-rate Consistency"}
+    local tileTitles={"Recent Win Rate","Recent Record","Avg. Duel Duration","Consistency"}
     local descriptions={
         "Wins divided by completed wins and losses. Disputed results excluded. Change compares equal, non-overlapping samples.",
         "Latest ten eligible results, oldest to newest. W = win, L = loss.",
         "Recorded duration includes the countdown. Comparison requires complete duration evidence in both samples.",
         "Difference between highest and lowest win rates across non-overlapping five-duel blocks. Smaller spread means more even results, not greater skill."
     }
+    if ns.Tooltips then ns.Tooltips.Bind(help,{title="Performance Insights",detail=table.concat(descriptions,"\n\n"),outsideWindow=true}) end
     for i,label in ipairs(tileTitles)do
-        local p=Panel(f);p.title=Text(p,12,C.pale);p.title:SetText(label)
+        local p=BronzePanel(f);p.title=Text(p,14,C.pale);p.title:SetText(label)
         p.icon=p:CreateTexture(nil,"ARTWORK");U.PaintIcon(p.icon,({6,1,2,3})[i])
-        p.value=Text(p,23,C.pale);p.sub=Text(p,11,C.muted)
-        p:EnableMouse(true);p:EnableMouseWheel(true);p:SetScript("OnMouseWheel",wheel)
-        if ns.Tooltips then ns.Tooltips.Bind(p,{title=label,detail=descriptions[i],outsideWindow=true})end
+        p.value=Text(p,29,C.pale);p.sub=Text(p,12,C.muted)
         tiles[i]=p
     end
     local form={}
     for i=1,10 do
-        local p=Panel(tiles[2]);p.label=Text(p,10,C.text,"CENTER");form[i]=p
+        local p=CreateFrame("Frame",nil,tiles[2]);p.fill=p:CreateTexture(nil,"BACKGROUND");p.fill:SetAllPoints(p)
+        p.label=Text(p,10,C.text,"CENTER");form[i]=p
     end
     local match={}
     for i,label in ipairs({"Strongest matchup","Most challenging matchup"})do
-        local p=Panel(f);p.title=Text(p,12,C.pale);p.title:SetText(label)
-        p.icon=p:CreateTexture(nil,"ARTWORK");p.name=Text(p,16,C.text)
-        p.detail=Text(p,11,C.muted);match[i]=p
+        local p=BronzePanel(f);p.title=Text(p,13,C.pale,"CENTER");p.title:SetText(label)
+        p.icon=p:CreateTexture(nil,"ARTWORK");p.name=Text(p,19,C.text,"CENTER")
+        p.detail=Text(p,12,C.muted,"CENTER");match[i]=p
     end
-    local chart=Panel(f);local chartTitle=Text(chart,13,C.pale);chartTitle:SetText("Win Rate Progression")
+    local chart=BronzePanel(f);local chartTitle=Text(chart,15,C.pale);chartTitle:SetText("Win Rate Progression")
     local chartSub=Text(chart,10,C.muted,"RIGHT");chartSub:SetText("Rolling 20 duels")
-    local empty=Text(chart,12,C.muted,"CENTER")
+    local empty=Text(chart,13,C.muted,"CENTER")
+    local emptyDetail=Text(chart,11,C.muted,"CENTER")
     local earlier=Text(chart,10,C.muted);earlier:SetText("Earlier")
     local recent=Text(chart,10,C.muted,"RIGHT");recent:SetText("Recent")
     local grids,axis,segments,dots,areas={},{},{},{},{}
@@ -95,7 +106,7 @@ local function CreateInsights(parent,owner,changed,wheel)
     local lengthTitle=Text(f,12,C.pale);lengthTitle:SetText("Win rate by duel duration")
     local bands={}
     for i=1,3 do
-        local p=Panel(f);p.title=Text(p,11,C.muted);p.value=Text(p,15,C.pale,"RIGHT");bands[i]=p
+        local p=BronzePanel(f);p.title=Text(p,12,C.pale);p.value=Text(p,16,C.pale,"RIGHT");bands[i]=p
     end
     local footer=Text(f,11,C.muted,"CENTER")
     function f.Reset()period=20;PaintChoice()end
@@ -104,16 +115,19 @@ local function CreateInsights(parent,owner,changed,wheel)
         local wide=w>=680
         local pad,gap=9,8
         local inner=w-pad*2
-        Place(mark,f,pad,8,24,24)
-        Label(title,f,39,5,math.max(1,w-206),30,"Performance Insights")
-        Place(choice,f,w-164,8,154,26)
-        Label(scope,f,pad,35,inner,17,(m.scope=="SIMULATED" and "SIMULATED • " or "")..m.filter.." • "..m.count.." recorded results")
+        Place(mark,f,pad,8,32,32)
+        Label(title,f,48,5,math.max(1,w-248),28,"Performance Insights")
+        Place(help,f,w-201,9,24,24)
+        Place(choice,f,w-170,8,159,27)
+        Label(scope,f,49,32,inner-47,15,(m.scope=="SIMULATED" and "SIMULATED  •  " or "")..m.filter.."  •  "..m.count.." recorded results")
+        Place(headerLine,f,pad,51,inner,1)
         local cols=wide and 4 or 2
         local cw=(inner-gap*(cols-1))/cols
+        local widths=wide and {cw-4,cw+12,cw-4,cw-4} or {cw,cw,cw,cw}
         local fontScale=ns.Settings and ns.Settings.Get("fontScale") or 1
         if type(fontScale)~="number" then fontScale=1 end
-        local ch=math.max(100,math.ceil(fontScale*86))
-        local top=57
+        local ch=math.max(94,math.ceil(fontScale*86))
+        local top=60
         local values={Rate(m.rate),m.count>0 and (m.wins.."W – "..m.losses.."L") or "—",Duration(m.duration),m.spread and string.format("%.0f pp",m.spread*100) or "—"}
         local sub={
             m.rateDelta and (PP(m.rateDelta).." vs previous "..m.period) or (m.count==0 and "No results yet" or m.period=="all" and "All available results" or "Need "..(2*m.period).." results to compare"),
@@ -121,52 +135,58 @@ local function CreateInsights(parent,owner,changed,wheel)
             m.durationDelta and (string.format("%+.1fs vs previous %s",m.durationDelta,m.period)) or (m.durationCount and (m.durationCount.." timed • countdown included") or "No recorded duration"),
             m.spread and "Spread across 5-duel blocks" or "20 results required"
         }
+        local x=pad
         for i,p in ipairs(tiles)do
-            local x=pad+((i-1)%cols)*(cw+gap);local y=top+math.floor((i-1)/cols)*(ch+gap)
-            Place(p,f,x,y,cw,ch)
-            Place(p.icon,p,6,8,29,29)
-            Label(p.title,p,41,5,cw-47,20,tileTitles[i])
+            if (i-1)%cols==0 then x=pad end
+            local tw=widths[i];local y=top+math.floor((i-1)/cols)*(ch+gap)
+            Place(p,f,x,y,tw,ch);x=x+tw+gap
+            local icon=math.min(42,math.floor(tw*.25))
+            Place(p.icon,p,8,12,icon,icon)
+            Label(p.title,p,icon+15,7,tw-icon-21,24,tileTitles[i])
             local color=i==1 and m.rate and (m.rate>.5 and GREEN or m.rate<.5 and RED or C.pale) or C.pale
-            Label(p.value,p,41,26,cw-47,30,values[i],color)
-            Label(p.sub,p,7,59,cw-14,18,sub[i],i==1 and m.rateDelta and (m.rateDelta>0 and GREEN or m.rateDelta<0 and RED or C.muted) or C.muted)
+            Label(p.value,p,icon+15,31,tw-icon-21,34,values[i],color)
+            Label(p.sub,p,9,65,tw-18,18,sub[i],i==1 and m.rateDelta and (m.rateDelta>0 and GREEN or m.rateDelta<0 and RED or C.muted) or C.muted)
+            if i==2 and #m.form>0 then p.sub:Hide()else p.sub:Show()end
         end
-        local formWidth=math.max(1,(cw-17)/10)
+        local formWidth=math.max(1,(widths[2]-18)/10)
         for i,p in ipairs(form)do
             local outcome=m.form[i]
             p:SetShown(outcome~=nil)
             if outcome then
-                Place(p,tiles[2],8+(i-1)*formWidth,ch-19,math.max(1,formWidth-2),14)
+                Place(p,tiles[2],9+(i-1)*formWidth,ch-23,math.max(1,formWidth-2),17)
+                if outcome=="won" then p.fill:SetColorTexture(.15,.43,.12,.8)else p.fill:SetColorTexture(.48,.12,.09,.8)end
                 p.label:SetText(outcome=="won" and "W" or "L");p.label:SetTextColor(unpack(outcome=="won" and GREEN or RED));p.label:SetAllPoints(p)
             end
         end
         local lower=top+math.ceil(4/cols)*(ch+gap)
-        local side=wide and math.floor(inner*.24) or (inner-gap)/2
+        local side=wide and math.floor(inner*.205) or (inner-gap)/2
         local graphWidth=wide and inner-2*(side+gap) or inner
         local graphX=wide and pad+side+gap or pad
-        local graphY=wide and lower or lower+94
-        local graphH=130
+        local graphY=wide and lower or lower+124
+        local graphH=wide and 142 or 150
         for i,p in ipairs(match)do
             local r=i==1 and m.strongest or i==2 and m.weakest or nil
             local x=i==1 and pad or w-pad-side
-            Place(p,f,x,lower,side,wide and graphH or 86)
-            Label(p.title,p,8,6,side-16,20,i==1 and "Strongest matchup" or "Most challenging matchup")
-            Place(p.icon,p,8,30,34,34)
+            Place(p,f,x,lower,side,wide and graphH or 116)
+            Label(p.title,p,7,5,side-14,22,i==1 and "Strongest matchup" or "Most challenging matchup")
+            local icon=wide and 49 or 37
+            Place(p.icon,p,(side-icon)/2,30,icon,icon)
             if not ns.ClassMatchupsUI.PaintClassIcon(p.icon,r and r.class)then
                 U.PaintIcon(p.icon,i==1 and 6 or 7);p.icon:Show();p.icon:SetAlpha(.45)
             else p.icon:SetAlpha(1)end
             local name=r and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[r.class]) or r.name) or "Not established"
-            Label(p.name,p,48,30,side-56,22,name)
-            Label(p.detail,p,48,51,side-56,19,r and (Rate(r.rate).." • "..r.wins.."W / "..r.losses.."L") or "5 duels required",r and (i==1 and GREEN or RED) or C.muted)
+            Label(p.name,p,7,wide and 82 or 68,side-14,24,name)
+            Label(p.detail,p,6,wide and 109 or 92,side-12,19,r and (Rate(r.rate).." • "..r.wins.."W / "..r.losses.."L") or "5 duels required",r and (i==1 and GREEN or RED) or C.muted)
         end
         Place(chart,f,graphX,graphY,graphWidth,graphH)
-        Label(chartTitle,chart,8,3,graphWidth*.54-8,20,"Win Rate Progression")
-        Label(chartSub,chart,graphWidth*.54,3,graphWidth*.46-8,20,"Rolling 20 duels")
-        local x0,y0,plotW,plotH=35,30,math.max(1,graphWidth-46),77
+        Label(chartTitle,chart,10,5,graphWidth*.61-10,23,"Win Rate Progression")
+        Label(chartSub,chart,graphWidth*.61,6,graphWidth*.39-9,20,"Rolling 20 duels")
+        local x0,y0,plotW,plotH=37,34,math.max(1,graphWidth-49),graphH-57
         local count=#m.points
         for i=1,5 do
             local y=y0+(i-1)*plotH/4
-            Place(grids[i],chart,x0,y,plotW,1);grids[i]:SetShown(count>0)
-            Label(axis[i],chart,0,y-7,30,14,tostring(100-(i-1)*25).."%");axis[i]:SetShown(count>0)
+            Place(grids[i],chart,x0,y,plotW,1);grids[i]:Show();grids[i]:SetAlpha(count>0 and 1 or .35)
+            Label(axis[i],chart,0,y-7,32,14,tostring(100-(i-1)*25).."%");axis[i]:Show();axis[i]:SetAlpha(count>0 and 1 or .45)
         end
         for i=1,48 do segments[i]:Hide();dots[i]:Hide();areas[i]:Hide()end
         local px,py
@@ -182,20 +202,22 @@ local function CreateInsights(parent,owner,changed,wheel)
             end
             px,py=x,y
         end
-        Label(empty,chart,8,30,graphWidth-16,77,m.reason or "20 recorded duels required");empty:SetShown(count==0)
-        Place(earlier,chart,x0,109,plotW/2,16);earlier:SetShown(count>1)
-        Place(recent,chart,x0+plotW/2,109,plotW/2,16);recent:SetShown(count>0)
-        local by=graphY+graphH+8
-        Place(lengthTitle,f,pad,by,inner,18)
+        Label(empty,chart,x0,y0+plotH/2-19,plotW,22,"No progression recorded");empty:SetShown(count==0)
+        Label(emptyDetail,chart,x0,y0+plotH/2+4,plotW,20,m.reason or "20 recorded duels required");emptyDetail:SetShown(count==0)
+        Place(earlier,chart,x0,graphH-19,plotW/2,16);earlier:SetShown(count~=1)
+        Place(recent,chart,x0+plotW/2,graphH-19,plotW/2,16);recent:Show()
+        earlier:SetAlpha(count>0 and 1 or .45);recent:SetAlpha(count>0 and 1 or .45)
+        local by=graphY+graphH+10
+        Place(lengthTitle,f,pad,by,inner,20)
         local bw=(inner-gap*2)/3
         for i,p in ipairs(bands)do
             local b=m.lengths[i]
-            Place(p,f,pad+(i-1)*(bw+gap),by+22,bw,30)
-            Label(p.title,p,6,2,bw*.52-6,26,b and b.label or ({"Under 30s","30–59s","60s or more"})[i])
-            Label(p.value,p,bw*.52,2,bw*.48-6,26,b and b.total>0 and (Rate(b.rate).." ("..b.total..")") or "—")
+            Place(p,f,pad+(i-1)*(bw+gap),by+24,bw,34)
+            Label(p.title,p,8,3,bw*.52-8,28,b and b.label or ({"Under 30s","30–59s","60s or more"})[i])
+            Label(p.value,p,bw*.52,3,bw*.48-8,28,b and b.total>0 and (Rate(b.rate).." ("..b.total..")") or "—")
         end
-        Label(footer,f,pad,by+56,inner,17,m.reason or "Completed wins/losses only • countdown included • class highlights need 5 encounters")
-        return by+80
+        Label(footer,f,pad,by+61,inner,17,m.reason or "Completed wins/losses only • countdown included • class highlights need 5 encounters")
+        return by+84
     end
     return f
 end
@@ -258,8 +280,8 @@ function U.Create(parent,changed,openProfile)
         end
         if ns.ChallengesUI then ns.ChallengesUI.PaintFaction(crest,info and info.faction) else crest:Hide() end
         local insightHeight=insights.Paint(data,selected,w)
-        Place(insights,f,0,140,w,insightHeight)
-        local headerY=140+insightHeight+12
+        Place(insights,f,0,144,w,insightHeight)
+        local headerY=144+insightHeight+12
         Place(mark,f,0,headerY+1,28,28);Place(heading,f,34,headerY,195,30)
         heading:SetText("Personal Records")
         local toggleW=math.min(190,w*.26)

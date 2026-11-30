@@ -238,6 +238,24 @@ end
 assert(ClickVisible("Statistics"))
 assert(modelCalls.awards==0 and modelCalls.titles==0 and modelCalls.collections==0,"records must not evaluate hidden cosmetics")
 assert(HasText("Performance Insights") and HasText("Win Rate Progression") and HasText("Last 20 duels"))
+local function InsightLabel(label)
+    for _,f in ipairs(frames) do
+        if f:IsVisible() and f:GetText()==label then return f end
+    end
+end
+local chart=assert(InsightLabel("Win Rate Progression")).parent
+local left=assert(InsightLabel("Strongest matchup")).parent
+local right=assert(InsightLabel("Most challenging matchup")).parent
+-- The first strongest matchup in allocation order belongs to the existing
+-- table; locate the highlight belonging to the insights container instead.
+for _,f in ipairs(frames)do
+    if f:IsVisible() and f:GetText()=="Strongest matchup" and f.parent.parent==chart.parent then left=f.parent end
+end
+assert(chart.parent==left.parent and chart.parent==right.parent)
+assert(chart:GetWidth()>left:GetWidth()*2 and chart:GetWidth()>right:GetWidth()*2)
+assert(chart:GetHeight()==left:GetHeight() and chart:GetHeight()==right:GetHeight())
+assert(HasText("No progression recorded") and HasText("100%") and HasText("0%"))
+
 assert(HasText("Personal Records") and HasText("Greatest Rival") and HasText("Recent Encounters"))
 assert(HasText("Class Matchups") and HasText("Strongest matchup") and HasText("Weakest matchup") and HasText("Evoker"))
 local statsScroll
