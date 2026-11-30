@@ -4,8 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R13 — Personal Data Export** (IDEA; awaiting decision).
-- Completed decisions: **12 / 34**. R01, R03 and R10 current development checkpoints closed; R02, R07, R08, R09 and R12 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 22 candidates remain undecided. Live release gates remain open.
+- Current candidate: **R14 — Advanced Performance Inspector** (IDEA; awaiting decision).
+- Completed decisions: **13 / 34**. R01, R03 and R10 current development checkpoints closed; R02, R07, R08, R09, R12 and R13 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 skipped for now. 21 candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `206b315fc1bec354552b6a8a274e999c9c8cc594`, GitHub Actions [46479547964](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46479547964), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
@@ -48,7 +48,7 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 | R10 | 18 | Advanced Personal Insights | P2G documented feature categories; existing records | Extend existing statistics with genuinely available evidence; no new tracking owner. Defer ability metrics if Academy recorder remains off. | PROCEED | AUTOMATED PASS; provisional solo visual approval |
 | R11 | 19 | Duelist Wrapped | Existing history and statistics | Monthly/seasonal summaries from existing records; no fabricated milestones or dates. | SKIP FOR NOW | IDEA |
 | R12 | 20 | Duel Hotspots | Polestar navigation | Curated, client-appropriate practice locations; own recorded locations only if explicitly supported and approved. No fabricated live activity. | SKIP | IDEA |
-| R13 | 21 | Personal Data Export | ArenaCoachTBC ReplayReport; ErrorReporter | Explicit, bounded personal report export with optional anonymization; no competitive data export by default. | UNDECIDED | IDEA |
+| R13 | 21 | Personal Data Export | ArenaCoachTBC ReplayReport; ErrorReporter | Explicit, bounded personal report export with optional anonymization; no competitive data export by default. | SKIP | IDEA |
 
 ### C — Engineering and interface polish
 
@@ -143,3 +143,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — User skipped R11 Duelist Wrapped for now; reversible decision. R12 Duel Hotspots next, undecided. Polestar Maps/ServiceData.lua and Maps/TravelPins.lua reviewed for curated client/faction-appropriate location records, filtered pins and refresh ownership. No gameplay changes, live population claims or location tracking authorized.
 
 2026-11-30 — User skipped R12 Duel Hotspots. R13 Personal Data Export next, undecided. Reviewed Polestar UI/Report.lua for explicit read-only copy reports and bounded data; existing Diagnostics is a possible shared presentation reference, not a reason to expose diagnostic or private peer data in personal exports. No gameplay changes authorized.
+
+2026-11-30 — User skipped R13 Personal Data Export. R14 Advanced Performance Inspector next, undecided. Reviewed Polestar Core/Perf.lua (opt-in per-handler timing, bounded spike records, nested call accounting, native profiler comparison and no active instrumentation when off) and existing DiagnosticAudit/Diagnostics (native aggregate metrics, manual memory samples, scan slice timing). Proposed bounded opt-in gameplay profiling extends existing Diagnostics only; no permanent instrumentation, no personal data, no unsupported-client metric claims. No gameplay changes authorized.
