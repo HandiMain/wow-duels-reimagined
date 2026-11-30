@@ -33,7 +33,7 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
         self.assertIn('for index, section in ipairs(sections) do', nav)
         for section in ("community", "patchnotes", "options"):
             self.assertIn('{ key = "' + section + '"', nav)
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true }', nav)
+        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }', nav)
         self.assertIn('if isPrimary then item.key=section.key;primaryButtons[#primaryButtons + 1] = item end', nav)
         self.assertIn('ns.Search.Register("page:" .. section.key', nav)
 
@@ -56,7 +56,7 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
     def test_unchanged_button_and_theme_owners(self):
         nav = text("UI/Navigation.lua")
         window = text("UI/Window.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',nav)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',nav)
         self.assertIn('ns.Widgets.PressFeedback(button, hover, {',text("UI/Style.lua"))
         self.assertIn('ns.Tooltips.Bind(button, { title = section.label,',nav)
         self.assertNotIn('Style.Fill(underline, C.gold, "ARTWORK")',window)

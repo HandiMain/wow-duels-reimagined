@@ -53,7 +53,7 @@ class TextSafeOptionsAndHoverTests(unittest.TestCase):
 
     def test_hall_has_distinct_hover_without_changing_its_click_art(self):
         n=lua("Navigation.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',n)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',n)
         s=lua("Style.lua")
         self.assertIn('local selected=MenuPlate(button,kind,-1,true)',s)
         self.assertIn('local hover=MenuPlate(button,kind,0,true)',s)

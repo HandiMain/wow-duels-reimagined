@@ -175,16 +175,16 @@ class ResponsiveSettingsTests(unittest.TestCase):
 
     def test_hall_has_idle_skin_and_click_feedback(self):
         nav = read("UI/Navigation.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', nav)
-        self.assertIn("Style.MenuButton(button, section.key, section.label, {primary=isPrimary})", nav)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
+        self.assertIn("Style.MenuButton(button, section.key, section.label, menuOpts)", nav)
         self.assertIn('button:SetScript("OnClick", function() Select(index, 1) end)', nav)
         self.assertIn("ns.Widgets.PressFeedback(button, hover, {", read("UI/Style.lua"))
-        self.assertIn("local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true }", nav)
+        self.assertIn("local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }", nav)
 
     def test_all_nav_icons_use_fixed_artwork_not_theme_recolored_shapes(self):
         nav = read("UI/Navigation.lua")
         chrome = read("UI/Chrome.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', nav)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
         self.assertNotIn('Style.Fill(icon, C.goldDim', nav)
         self.assertIn("DuelsNavigationAtlas.png", chrome)
         self.assertIn("tex:SetTexCoord(unpack(uv))", chrome)

@@ -60,7 +60,7 @@ class ArtworkExtractionTests(unittest.TestCase):
     def test_hall_texture_has_own_interactive_button(self):
         nav = lua("UI/Navigation.lua")
         for key in (
-            'Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',
+            'Style.MenuButton(button, section.key, section.label, menuOpts)',
             'button:SetScript("OnClick", function() Select(index, 1) end)',
             'ns.Search.Register("page:" .. section.key',
         ):

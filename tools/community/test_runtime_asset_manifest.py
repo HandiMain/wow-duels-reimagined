@@ -5,6 +5,26 @@ import unittest
 
 ADDON = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 
+DEFERRED_ACADEMY = {
+    "Core/CombatCapabilities.lua", "Core/CombatRecorder.lua",
+    "Core/CombatRecorderSelfTest.lua", "Core/AbilityKnowledge.lua",
+    "UI/CombatProbeUI.lua", "UI/CombatReviewUI.lua",
+    "UI/ClassMasteryUI.lua", "UI/AcademyUI.lua",
+}
+ACADEMY_DYNAMIC = {
+    "Media/Artwork/Academy/shadow-hero.png",
+    "Media/Artwork/Academy/shadow-practice.png",
+    "Media/Artwork/Academy/shadow-story.png",
+}
+
+def academy_dynamic_reference(image):
+    if image.relative_to(ADDON).as_posix() not in ACADEMY_DYNAMIC:
+        return False
+    source = (ADDON / "UI/ClassMasteryUI.lua").read_text(encoding="utf-8")
+    return ('t:SetTexture(artRoot..asset..".png")' in source
+            and '"'+image.stem+'"' in source
+            and 'Media' in source and 'Artwork' in source and 'Academy' in source)
+
 class RuntimeAssetManifestTests(unittest.TestCase):
     def test_every_packaged_image_has_a_runtime_reference(self):
         toc = (ADDON / "DuelsReimagined.toc").read_text(encoding="utf-8")
@@ -20,7 +40,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         self.assertGreater(len(images), 0)
         for image in images:
             with self.subTest(asset=str(image.relative_to(ADDON))):
-                self.assertTrue(image.name in sources or image.name in dynamic,
+                self.assertTrue(image.name in sources or image.name in dynamic or academy_dynamic_reference(image),
                                 "Unreferenced addon image: " + str(image))
 
     def test_no_old_artwork_or_reused_addon_path_names(self):
@@ -53,7 +73,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
                           line.split("--", 1)[0] for line in src.splitlines())]
             if image.name in {"Close.png", "Eye.png", "FoldUp.png"}:
                 continue  # Header constructs these filenames at runtime.
-            self.assertTrue(active, "Unreferenced runtime media: " + image.name)
+            self.assertTrue(active or academy_dynamic_reference(image), "Unreferenced runtime media: " + image.name)
             for src in active:
                 for match in re.finditer(
                     r"\\blocal\\s+(\\w+)\\s*=\\s*[^\\n]*" +
@@ -67,7 +87,9 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         # Names required to call EllesmereUI APIs are functional integration
         # contracts; study references must not become Duels product labels.
         for path in ADDON.rglob("*.lua"):
-            body = path.read_text(encoding="utf-8")
+            # Attribution in standalone source comments is not product branding.
+            body = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
+                             if not line.lstrip().startswith("--"))
             for obsolete in ("Polestar", "BurstFX", "Narcissus", "Horizon",
                              "First Concept", "CommunityConcept"):
                 if obsolete == "Horizon":
@@ -97,7 +119,16 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         actual = [str(path.relative_to(ADDON)).replace("\\", "/")
                   for path in ADDON.rglob("*.lua")]
         self.assertEqual(len(listed), len(set(listed)))
-        self.assertEqual(set(listed), set(actual))
+        deferred = [line.strip().split(": ", 1)[1].replace("\\", "/")
+                    for line in toc.splitlines()
+                    if line.strip().startswith("# Academy deferred: ")]
+        self.assertEqual(len(deferred), len(set(deferred)))
+        self.assertEqual(set(deferred), DEFERRED_ACADEMY)
+        self.assertTrue(set(listed).isdisjoint(deferred))
+        self.assertEqual(set(listed) | set(deferred), set(actual))
+        for filename in ACADEMY_DYNAMIC:
+            image = ADDON / filename
+            self.assertTrue(image.is_file() and academy_dynamic_reference(image), filename)
 
 if __name__ == "__main__":
     unittest.main()

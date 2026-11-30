@@ -24,7 +24,7 @@ class AddonStatusUIContracts(unittest.TestCase):
         nav = read("UI/Navigation.lua")
         self.assertIn('key = "addonstatus", label = "Addon Status", icon = "Community"', nav)
         self.assertIn('key = "status", label = "Addon Status", addonStatus = true', nav)
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true }', nav)
+        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }', nav)
         self.assertIn('if section.key ~= "patchnotes" and section.key ~= "addonstatus"', nav)
         self.assertIn('if page.addonStatus then return ns.AddonStatus end', nav)
         self.assertIn('local utilityButtons = {}', nav)
@@ -40,7 +40,7 @@ class AddonStatusUIContracts(unittest.TestCase):
         self.assertIn('local function FitFooter()', foot)
         self.assertIn('frame:HookScript("OnSizeChanged", FitFooter)', foot)
         self.assertIn('reload:SetWidth(85 + 25 * ratio)', foot)
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', nav)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
 
     def test_custom_page_excludes_hall_art_and_uses_live_status(self):
         win, page = read("UI/Window.lua"), read("UI/AddonStatus.lua")

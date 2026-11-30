@@ -33,7 +33,7 @@ class NavigationIconAtlasTests(unittest.TestCase):
             self.assertIn(name + " " * (11 - len(name)) + "= " + coords, chrome)
         self.assertIn("tex:SetTexCoord(unpack(uv))", chrome)
         self.assertIn("tex:SetVertexColor(1, 1, 1, 1)", chrome)
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', nav)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
         self.assertNotIn("Style.TintedImage(icon", nav)
         self.assertNotIn("local parchment = Style.Fill(icon", nav)
 
@@ -43,7 +43,7 @@ class NavigationIconAtlasTests(unittest.TestCase):
             "button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)",
             "local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68",
             "button:SetSize(112, 30)",
-            'Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',
+            'Style.MenuButton(button, section.key, section.label, menuOpts)',
             "local function FitTabs(self, width)",
             "FitSubTabs = function(self, width)",
             "FadeSelection(item, on)",

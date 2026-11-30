@@ -25,7 +25,7 @@ class TournamentFoundation(unittest.TestCase):
         self.assertIn('local TOURNAMENT_TEST_ENABLED=false',read("Core/CompetitiveStorage.lua"))
     def test_tournament_plaque_has_single_art_owner(self):
         n=read("UI/Navigation.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',n)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',n)
         self.assertIn('tournaments={135,67,114,46}',read("UI/Style.lua"))
         self.assertNotIn('DuelTournamentPlate.png',n)
         self.assertFalse((A/"Media/Skin/DuelTournamentPlate.png").exists())

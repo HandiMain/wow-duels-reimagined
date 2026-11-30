@@ -17,9 +17,9 @@ class PremiumPolishTests(unittest.TestCase):
         w, n = get("UI/Window.lua"), get("UI/Navigation.lua")
         self.assertIn('utility:SetSize(360, 36)', w)
         self.assertIn('button:SetSize(112, 30)', n)
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', n)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
         self.assertIn('Window.utility = utility', w)
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true }', n)
+        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }', n)
         self.assertNotIn('button:SetSize(90, 90)', n)
 
     def test_outer_frame_fills_seam_but_respects_rounded_corners(self):

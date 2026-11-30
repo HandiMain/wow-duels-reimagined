@@ -34,13 +34,13 @@ class CompactPageDensityTests(unittest.TestCase):
         n = src("UI/Navigation.lua")
         for marker in (
             "button:SetSize(112, 30)",
-            'Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',
+            'Style.MenuButton(button, section.key, section.label, menuOpts)',
             "sub:SetSize(174, 35)",
             "item.label:SetTextColor(unpack(active and C.tabText or C.text))",
             'Window.nav:SetScript("OnSizeChanged", FitSubTabs)',
         ):
             self.assertIn(marker, n)
-        self.assertIn("primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true }", n)
+        self.assertIn("primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }", n)
         self.assertIn("SetPatchUnread = function(unread)", n)
 
     def test_appearance_fits_compact_window_viewport(self):

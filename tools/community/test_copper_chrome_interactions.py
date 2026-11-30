@@ -39,7 +39,7 @@ class CopperChromeTests(unittest.TestCase):
         self.assertNotIn('Line(seams, nav, "BOTTOMLEFT", "BOTTOMRIGHT", false, C.goldDim)', ch)
         self.assertNotIn('navSeam:SetShown(nav:IsShown())', ch)
         self.assertNotIn('nav:HookScript("OnHide", function() navSeam:Hide() end)', ch)
-        self.assertIn('Window.nav:SetShown(visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive)', nav)
+        self.assertIn('local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.academy', nav)
 
     def test_shared_presses_and_no_new_polling_engine(self):
         w=lua("UI/Widgets.lua")
@@ -60,7 +60,7 @@ class CopperChromeTests(unittest.TestCase):
         nav=lua("UI/Navigation.lua")
         header=lua("UI/Header.lua")
         footer=lua("UI/Footer.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',nav)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',nav)
         self.assertIn('activeAlpha = isPrimary and 0.32 or 0.25',nav)
         self.assertIn('activeAlpha = 0.13',nav)
         self.assertIn('item.plate:SetStyle(active and "gold" or "dark")',nav)

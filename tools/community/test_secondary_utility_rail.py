@@ -9,7 +9,7 @@ class UtilityRailTests(unittest.TestCase):
     def test_distinct_primary_secondary_and_subpage_owners(self):
         w, n = read("UI/Window.lua"), read("UI/Navigation.lua")
         for token in (
-            'local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true }',
+            'local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }',
             'local railButtons, primaryButtons, subButtons = {}, {}, {}',
             'local parent = isPrimary and Window.rail or Window.utility',
             'local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68',
@@ -17,7 +17,7 @@ class UtilityRailTests(unittest.TestCase):
             'button:SetSize(112, 30)',
             'offset = offset + width + (i < #utilityButtons and gap or 0)',
             'sub:SetSize(174, 35)',
-            'Window.nav:SetShown(visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive)',
+            'local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.academy',
             'local function FitTabs(self, width)',
             'FitSubTabs = function(self, width)',
         ):
@@ -36,8 +36,8 @@ class UtilityRailTests(unittest.TestCase):
         self.assertIn('item.button:SetPoint("TOP",self,"TOP",0,-top)', n)
         self.assertIn('item:SetPoint("LEFT", Window.utility, "LEFT",', n)
         self.assertNotIn('button:SetSize(90, 90)', n)
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', n)
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', n)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
 
     def test_native_appearance_interface_tabs_do_not_enter_gameplay_rail(self):
         n = read("UI/Navigation.lua")
@@ -53,7 +53,7 @@ class UtilityRailTests(unittest.TestCase):
                                        "UI/Style.lua", "UI/Header.lua"))
         for token in ('local selected = Style.FeedbackOverlay(button',
                       'local hover = Style.FeedbackOverlay(button',
-                      'Style.MenuButton(button, section.key, section.label, {primary=isPrimary})',
+                      'Style.MenuButton(button, section.key, section.label, menuOpts)',
                       'patchPulse:SetLooping("BOUNCE")',
                       'ns.Search.Register("page:" .. section.key',
                       'SetPatchUnread = function(unread)',

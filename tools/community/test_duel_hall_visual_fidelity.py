@@ -28,7 +28,7 @@ class VisualFidelityTests(unittest.TestCase):
         n = lua("UI/Navigation.lua")
         self.assertIn('local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68', n)
         self.assertIn('button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)', n)
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', n)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
         self.assertNotIn('DuelHallLaurel.tga', n)
         self.assertIn('railDivider:SetPoint("TOP",self,"TOP",0,-top+gap-3)', n)
         self.assertIn('Window.rail:SetScript("OnSizeChanged", FitTabs)', n)
@@ -62,7 +62,7 @@ class VisualFidelityTests(unittest.TestCase):
 
     def test_no_extra_gameplay_and_esc_menu_code_unchanged_in_scope(self):
         n = lua("UI/Navigation.lua")
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true }', n)
+        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }', n)
         self.assertIn('ns.Search.Register("page:" .. section.key', n)
         self.assertIn('SetPatchUnread = function(unread)', n)
         self.assertNotIn('SetScript("OnUpdate"', n)

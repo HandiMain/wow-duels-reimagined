@@ -54,7 +54,16 @@ class AchievementArtTests(unittest.TestCase):
         self.assertIn("HIDDEN_SLOT=35",ui)
         self.assertIn("U.PaintAchievementIcon(f.icon,r.id,r.hidden)",ui)
         self.assertIn("PaintIcon(t,hidden and HIDDEN_SLOT or iconSlots[id] or HIDDEN_SLOT,parent)",ui)
-        self.assertNotIn("Interface\\\\Icons",ui)
+        # Only the six challenge rewards/category may use the native fallback.
+        # Ordinary, tournament and hidden achievements retain custom art.
+        challenge_ids=set(re.findall(r'^\s*\{"(challenge-[^"]+)","Challenges"',core,re.M))
+        mapping=ui.split("local challengeIcons={",1)[1].split("}",1)[0]
+        self.assertEqual(set(re.findall(r'\["(challenge-[^"]+)"\]',mapping)),challenge_ids)
+        self.assertEqual(len(challenge_ids),6)
+        self.assertEqual(ui.count("Interface\\\\Icons"),1)
+        self.assertIn("if not hidden and challengeIcons[id] then",ui)
+        self.assertIn("if art and art.IsReward(id) then HideFrame(t);art.PaintReward(t,id)",ui)
+        self.assertIn('if ns.ChallengesUI then HideFrame(t);ns.ChallengesUI.PaintCategory(t)',ui)
         self.assertNotIn("wreathL",ui)
         self.assertNotIn("pointsLaurel",ui)
         self.assertIn('f.medallion=Crop(f,"ARTWORK",1,768,274,128,92)',ui)

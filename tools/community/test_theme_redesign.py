@@ -24,7 +24,7 @@ class ThemeRedesignTests(unittest.TestCase):
         self.assertIn('button:SetSize(112, 30)', n)
         self.assertIn('sub:SetSize(174, 35)', n)
         self.assertIn('FitSubTabs = function(self, width)', n)
-        self.assertIn('Window.nav:SetShown(visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive)', n)
+        self.assertIn('local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.academy', n)
         self.assertIn('Window.rail:Hide()', h)
         self.assertIn('Window.rail:Show()', h)
 

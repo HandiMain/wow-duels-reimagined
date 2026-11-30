@@ -66,7 +66,7 @@ class PatchNotesUITests(unittest.TestCase):
         nav, page = load("UI/Navigation.lua"), load("UI/PatchNotes.lua")
         self.assertIn('label:SetText("Patch Notes")', nav)
         self.assertNotIn('PatchNotesAtlas.tga', nav)
-        self.assertIn('Style.MenuButton(button, section.key, section.label, {primary=isPrimary})', nav)
+        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
         self.assertNotIn('local parchment = Style.Fill(icon, C.goldDim, "ARTWORK")', nav)
         self.assertIn('PatchNotes = { 0,   0.5, 0.5, 1 }', load("UI/Chrome.lua"))
         style=load("UI/Style.lua")
