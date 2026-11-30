@@ -273,7 +273,8 @@ for _,interface in ipairs({16001,120105}) do
     local passed,failed=ns.DuelSelfTest.Run(function(line)
         if line:find("FAIL ",1,true) then print(line) end
     end,true)
-    Check(passed==42 and failed==0,"in-game solo suite failed: "..passed.."/"..failed)
+    -- 21 shared cases + one missing-API case per client, plus language and isolation.
+    Check(passed==46 and failed==0,"in-game solo suite failed: "..passed.."/"..failed)
     local after=live.D.GetSnapshot()
     Check(count==0 and before.revision==after.revision and after.state=="challenge",
         "simulation altered live challenge or notified live subscribers")
