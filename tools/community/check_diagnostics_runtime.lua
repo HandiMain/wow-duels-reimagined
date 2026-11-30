@@ -224,3 +224,35 @@ Check(found and found.status=="PASS" and found.ms and complete.peakSlice,"timing
 Check(type(complete.peakOwner)=="string" and #complete.peakOwner>0,"longest slice attributed")
 A.BeginUIAudit,A.Resources=prevAudit,prevResources
 print("Cooperative diagnostics: PASS (one case per slice, overlap refusal, cancellation, restart, report and timing)")
+
+
+-- Privacy projection must omit all untrusted strings, not just recognizable
+-- name/GUID patterns, including unknown provider IDs, timestamps and traces.
+local private="PrivateCharacter-Realm Player-123-456 SECRET_CHAT C:\\Users\\PrivateUser\\"
+local fixture={stamp=private,mode="complete",status="FAIL",previous=private,release=private,peakOwner=private,
+    ms=1.25,peakSlice=0.25,counts={PASS=1,FAIL=1},trace={private},
+    incidents={{kind=private,message=private,latest=private,count=1}},
+    rows={{id="Health / Client and API profile",status="PASS",detail=private,ms=0.15},
+        {id=private,status="FAIL",detail=private,ms=0.20}}}
+local public=D.BuildShareReport(fixture)
+Check(public and D.IsShareReport(public),"structured report roundtrip")
+Check(public:find("PASS | Health / Client and API profile | 0.15 ms",1,true),"known check retained")
+Check(public:find("FAIL | Additional check #2 | 0.20 ms",1,true),"unknown provider label withheld")
+Check(public:find("Distinct incidents: 1",1,true),"incident count retained")
+for _,marker in ipairs({"PrivateCharacter","Player-123-456","SECRET_CHAT","PrivateUser"})do
+    Check(not public:find(marker,1,true),"private string escaped: "..marker)
+end
+Check(not D.IsShareReport(public.."\n"..private),"appended text rejected")
+Check(not D.IsShareReport(public:gsub("Additional check #2",private)),"forged label rejected")
+Check(not D.IsShareReport(public:gsub("Client: forever","Client: "..private)),"forged header field rejected")
+Check(not D.IsShareReport(D.BuildReport(result,true)),"legacy detailed report not classified as shareable")
+Check(D.BuildShareReport(nil)==nil,"empty report")
+Check(fixture.rows[1].detail==private and fixture.incidents[1].message==private,"local evidence untouched")
+fixture.rows[1].status=private;fixture.rows[1].ms=math.huge
+fixture.mode=private;fixture.status=private
+Check(D.IsShareReport(D.BuildShareReport(fixture)),"invalid fields reduced to known placeholders")
+local bulk={rows={},counts={},status="PASS",mode="health"}
+for i=1,240 do bulk.rows[i]={id=private,status="PASS"}end
+local bounded=D.BuildShareReport(bulk)
+Check(D.IsShareReport(bounded) and bounded:find("Checks shown: 200/240",1,true),"bounded share report")
+print("Diagnostic privacy: PASS (allowlisted labels, numeric projection, raw details excluded, legacy/forged text rejected)")

@@ -3,6 +3,7 @@ local _,ns=...
 local D={}
 ns.Diagnostics=D
 local providers,ids,incidents,last={},{},{},nil
+local shareLabels={}
 local running=false
 local pendingAudit
 local lastHealthyComplete
@@ -42,7 +43,16 @@ function D.Register(id,profile,fn,cooperative)
     return true
 end
 local function Assert(v,why) if not v then error(why,2) end end
-local function Check(id,profile,fn,cooperative) D.Register(id,profile,fn,cooperative) end
+local function Check(id,profile,fn,cooperative)
+    -- Only static built-in labels enter the public projection. Public
+    -- Register callers may supply arbitrary labels; never trust those.
+    if D.Register(id,profile,fn,cooperative) then
+        if profile=="health" then
+            shareLabels["Health / "..id]=true
+            shareLabels["Final Health / "..id]=true
+        else shareLabels["Deep Health / "..id]=true end
+    end
+end
 function D.Record(kind,message)
     kind=SafeText(kind,60); message=SafeText(message,1800)
     for _,item in ipairs(incidents) do
@@ -739,4 +749,89 @@ function D.BuildReport(result,advanced)
     end
     local report=table.concat(lines,"\n")
     return #report>98304 and report:sub(1,98260).."\n[Report truncated at storage limit]" or report
+end
+
+-- Separate structured projection, not a best-effort redaction of free text.
+-- All output is authored constants, allowlisted internal check names or
+-- bounded numbers. No raw detail, stack, trace, timestamps, custom names,
+-- SavedVariables, addon/character lists or unknown provider identifiers.
+local SHARE_HEADER="Duels Reimagined Diagnostics | SHAREABLE v1"
+local SHARE_NOTE="Private details omitted. Review before sharing. Runtime evidence only; not release certification."
+local SHARE_LIMIT=200
+for _,id in ipairs({
+    "Developer QA / isolated duel suite","Isolation / live state fingerprint",
+    "Leak Sentinel / shared animation probe","Leak Sentinel / owned frame, region, timer and subscriber counts",
+    "Leak Sentinel / remaining resource coverage","Static package / Lua syntax",
+    "Live gameplay / multiplayer","Incident ledger","Regression Intelligence / baseline","Diagnostics coordinator",
+})do shareLabels[id]=true end
+local function ShareStatus(v)
+    v=Plain(v)
+    return (v=="PASS" or v=="WARN" or v=="FAIL" or v=="SKIP") and v or "UNKNOWN"
+end
+local function ShareNumber(v)
+    v=Plain(v)
+    if type(v)=="number" and v==v and v>=0 and v<=1000000000 then return v end
+end
+local function ShareCount(v)return math.floor(ShareNumber(v) or 0)end
+local function ShareMs(v)
+    v=ShareNumber(v)
+    return v and string.format("%.2f",v).." ms" or "unavailable"
+end
+function D.BuildShareReport(r)
+    if type(Plain(r))~="table" then return nil end
+    local client=Plain(ns.Client.Kind())
+    if client~="forever" and client~="retail" then client="unknown" end
+    local mode=Plain(r.mode)
+    mode=(mode=="health" or mode=="complete") and mode or "unknown"
+    local counts=type(Plain(r.counts))=="table" and r.counts or {}
+    local rows=type(Plain(r.rows))=="table" and r.rows or {}
+    local incidents=type(Plain(r.incidents))=="table" and r.incidents or {}
+    local lines={SHARE_HEADER,"Client: "..client,"Scan: "..mode.." | "..ShareStatus(r.status),
+        string.format("PASS %d | WARN %d | FAIL %d | SKIP %d",ShareCount(counts.PASS),ShareCount(counts.WARN),ShareCount(counts.FAIL),ShareCount(counts.SKIP)),
+        "Previous scan: "..ShareStatus(r.previous),
+        "Measured work: "..ShareMs(r.ms),"Longest slice: "..ShareMs(r.peakSlice),
+        "Distinct incidents: "..math.min(32,#incidents),
+        "Checks shown: "..math.min(SHARE_LIMIT,#rows).."/"..#rows,
+        SHARE_NOTE}
+    for i=1,math.min(SHARE_LIMIT,#rows)do
+        local row=Plain(rows[i])
+        if type(row)=="table" then
+            local id=Plain(row.id)
+            local label=type(id)=="string" and shareLabels[id] and id or ("Additional check #"..i)
+            lines[#lines+1]=ShareStatus(row.status).." | "..label.." | "..ShareMs(row.ms)
+        else lines[#lines+1]="UNKNOWN | Additional check #"..i.." | unavailable" end
+    end
+    return table.concat(lines,"\n")
+end
+
+-- Old saved reports remain local. A saved string may be copied as a
+-- shareable report only when EVERY line fits this restricted schema;
+-- a header/prefix alone never establishes that it is safe.
+function D.IsShareReport(value)
+    value=Plain(value)
+    if type(value)~="string" or #value>98304 or value:sub(-1)=="\n" then return false end
+    local lines={}
+    for line in (value.."\n"):gmatch("(.-)\n")do
+        lines[#lines+1]=line
+        if #lines>SHARE_LIMIT+10 then return false end
+    end
+    if #lines<10 or lines[1]~=SHARE_HEADER or lines[10]~=SHARE_NOTE then return false end
+    local client=lines[2]:match("^Client: (%a+)$")
+    if client~="retail" and client~="forever" and client~="unknown" then return false end
+    local mode,status=lines[3]:match("^Scan: (%a+) | (%u+)$")
+    local function Status(v)return v~=nil and ShareStatus(v)==v end
+    if (mode~="complete" and mode~="health" and mode~="unknown") or not Status(status) then return false end
+    if not lines[4]:match("^PASS %d+ | WARN %d+ | FAIL %d+ | SKIP %d+$") then return false end
+    if not Status(lines[5]:match("^Previous scan: (%u+)$")) then return false end
+    local function Ms(v)return v=="unavailable" or (v and v:match("^%d+%.%d%d ms$")~=nil)end
+    if not Ms(lines[6]:match("^Measured work: (.+)$")) or not Ms(lines[7]:match("^Longest slice: (.+)$")) then return false end
+    if not lines[8]:match("^Distinct incidents: %d+$")then return false end
+    local shown,total=lines[9]:match("^Checks shown: (%d+)/(%d+)$")
+    shown,total=tonumber(shown),tonumber(total)
+    if not shown or not total or shown~=math.min(SHARE_LIMIT,total) or shown~=#lines-10 then return false end
+    for i=11,#lines do
+        local state,label,ms=lines[i]:match("^(%u+) | (.-) | (.+)$")
+        if not Status(state) or not Ms(ms) or not (shareLabels[label] or label=="Additional check #"..(i-10))then return false end
+    end
+    return true
 end

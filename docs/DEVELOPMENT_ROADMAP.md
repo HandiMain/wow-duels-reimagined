@@ -4,7 +4,7 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R21 — Privacy-Conscious Diagnostic Reports** (IDEA; awaiting decision).
+- Current candidate: **R21 — Privacy-Conscious Diagnostic Reports** (BUILD AUTHORIZED; implemented, awaiting verification).
 - Completed decisions: **20 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R02, R07, R08, R09, R12, R13, R15, R17, R19 and R20 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 and R16 skipped for now; R18 deferred to final Options redesign. 14 candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `19b962f28a37b56f671c0fd9512bedff5fe4031d`, GitHub Actions [46484383965](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46484383965), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
@@ -61,7 +61,7 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 | R18 | 26 | Unified Visual Preview Mode | MiniAuras | Coordinate existing visual samples and cleanup through Options/Edit Mode; no real records. | DEFER TO OPTIONS REDESIGN | IDEA |
 | R19 | 27 | Event Subscription Cleanup Audit | ArenaCoachTBC; MiniAuras | Inspect event and timer lifetimes; share audit evidence with idea 24 but retain separate decisions. | SKIP | IDEA |
 | R20 | 28 | Repeatable Combat Simulation Scenarios | ArenaCoachTBC | Extend existing isolated simulation fixtures, deterministic regression cases, no real data or peer sends. | SKIP | IDEA |
-| R21 | 29 | Privacy-Conscious Diagnostic Reports | ArenaCoachTBC; Polestar | Review report sanitization, explicit export and error handling; extend existing Diagnostics. | UNDECIDED | IDEA |
+| R21 | 29 | Privacy-Conscious Diagnostic Reports | ArenaCoachTBC; Polestar | Review report sanitization, explicit export and error handling; extend existing Diagnostics. | PROCEED | IMPLEMENTED-UNTESTED |
 | R22 | 30 | Localization Support | ArenaCoachTBC | Assess central strings and client localization, especially native duel event detection; preserve default language. | UNDECIDED | IDEA |
 | R23 | 31 | Interface Presets | Polestar; EllesmereUI | Optional Minimal/Competitive/Cinematic/Streamer presets of existing preferences; no consent or data changes. Depends on safe settings apply/restore. | UNDECIDED | IDEA |
 
@@ -163,3 +163,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — User skipped R19 Event Subscription Cleanup Audit. R20 next, undecided. Reviewed Polestar tests/lua/simulate.lua and existing DuelSelfTest, CompetitivePreview and ShowdownSession isolated simulations. Candidate would add reusable named scenarios to existing testing machinery, not a second simulation engine; deterministic fixtures cannot establish live multiplayer behavior. No gameplay changes authorized.
 
 2026-11-30 — User skipped R20 Repeatable Combat Simulation Scenarios. R21 next, undecided. Reviewed Polestar UI/Report.lua bounded explicit copy workflow, and own DiagnosticAudit, Diagnostics and DiagnosticsUI report/capture paths. Existing reports require manual copying and review; incident text and stack traces can still expose identifying strings. Recommend safe-by-default shareable report projection excluding raw incident text, with explicit detailed local view; no promise of perfect redaction. No gameplay changes authorized.
+
+2026-11-30 — R21 authorized. Existing Diagnostics now defaults to a structured shareable scan: allowlisted built-in check labels, status, counts, timing, client; no arbitrary provider text, trace, timestamps, names, error messages or stack. Unknown check labels become numbered additional checks. Local Details/Incident Log remain explicit local views; default Copy Report selects shareable text, Copy Local Detail requires a second click. New saved reports use shareable projection; legacy saves preserved, only strictly schema-validated saved reports qualify for normal copy. Existing numeric performance and inspector report paths retained. No automatic upload, no changes to capture ownership, progression, settings schema or peer transport. Polestar UI/Report.lua reviewed; original structured projection, not copied. CI and live UI verification pending. Manual copying of local text is still possible; do not claim perfect anonymity or redaction.

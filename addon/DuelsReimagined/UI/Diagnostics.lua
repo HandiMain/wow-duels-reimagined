@@ -54,6 +54,7 @@ local function Build()
     box:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
     scroll:SetScrollChild(box)
     local text=""
+    local shareText,localDetail,confirmLocal,localCopy
     local updating=false
     local function Fit()
         -- Multi-line EditBox grows to its text automatically. It has no
@@ -63,7 +64,9 @@ local function Build()
     local bar=Widgets.ScrollBar(scroll,function()
         return scroll:GetHeight(),box:GetHeight(),scroll:GetVerticalScroll()
     end,function(v) scroll:SetVerticalScroll(v) end)
-    local function SetText(v)
+    local function SetText(v,share,isLocal)
+        shareText=share;localDetail=isLocal==true;confirmLocal=false
+        if localCopy then localCopy.label:SetText("Copy Local Detail") end
         text=v;updating=true
         box:SetText(v);box:SetCursorPosition(0);box:ClearFocus()
         Fit();scroll:SetVerticalScroll(0);bar:Refresh()
@@ -81,7 +84,7 @@ local function Build()
     end)
     scroll:SetScript("OnVerticalScroll",function() bar:Refresh() end)
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
-    -- Players get the complete technical report without choosing a mode.
+    -- The ordinary view and default copy use only the structured shareable report.
     local advanced=true
     local toggle
     local toolsOpen=false
@@ -93,13 +96,18 @@ local function Build()
         return b
     end
     local function Render()
-        if toggle then toggle.label:SetText(advanced and "Summary" or "Full Report") end
+        if toggle then toggle.label:SetText(advanced and toolsOpen and "Shareable" or "Local Details") end
         if recordButton then recordButton.label:SetText(inspector.IsActive() and "Stop Recording" or "Record 60s") end
         local r=ns.Diagnostics.GetLast()
         status:SetText(r and ("Scan finished: "..r.status.."  |  "..r.stamp) or
             "Run a full scan, then copy the report to share with support.")
-        SetText(r and ns.Diagnostics.BuildReport(r,advanced) or
-            "No report yet. Click Run Full Scan to check the addon.")
+        local share=ns.Diagnostics.BuildShareReport(r)
+        if r and toolsOpen and advanced then
+            status:SetText("LOCAL DETAILS — may contain identifying information.")
+            SetText("LOCAL DETAILS — review carefully before sharing.\n\n"..ns.Diagnostics.BuildReport(r,true),share,true)
+        else
+            SetText(share or "No report yet. Click Run Full Scan to check the addon.",share)
+        end
     end
     local function Run(mode)
         if inspector and inspector.IsActive() then status:SetText("Stop performance recording before scanning.");return end
@@ -109,7 +117,7 @@ local function Build()
         if not ok then status:SetText(err or "Check unavailable") end
     end
     Button("Run Full Scan",20,78,220,"gold",function()
-        advanced=true
+        advanced=false
         SetText("Running full diagnostics. Please keep this window open.")
         Run("complete")
     end)
@@ -125,22 +133,23 @@ local function Build()
         for _,b in ipairs(tools) do b:SetShown(open) end
         disclosure.label:SetText(open and "Hide Developer Tools" or "Developer Tools")
         scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,open and (inspector and -272 or -234) or -120)
+        scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,open and -272 or -120)
         scroll:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,66)
         if not open then
             advanced=true
-            if toggle then toggle.label:SetText("Summary") end
+            if toggle then toggle.label:SetText("Local Details") end
         end
         Fit();bar:Refresh()
     end
     disclosure=Button("Developer Tools",546,78,194,"dark",function()
         SetTools(not toolsOpen)
+        advanced=false
         Render()
     end)
     Tool("Quick Health",20,116,174,"dark",function() Run("health") end)
     toggle=Tool("Summary",202,116,174,"dark",function()
         advanced=not advanced
-        toggle.label:SetText(advanced and "Summary" or "Full Report");Render()
+        Render()
     end)
     -- Separate developer tools row. No extra permanent driver.
     local monitor=false
@@ -154,7 +163,7 @@ local function Build()
     local function Sample()
         local state,detail=ns.DiagnosticAudit.Performance()
         status:SetText("Performance | "..state)
-        SetText(detail)
+        SetText(detail,detail)
     end
     perf=Tool("Performance",384,116,174,"dark",function()
         if inspector and inspector.IsActive() then status:SetText("Stop recording before opening the CPU monitor.");return end
@@ -187,7 +196,8 @@ local function Build()
     Tool("Release Gate",202,154,174,"dark",function()
         StopMonitor()
         status:SetText("Release readiness")
-        SetText(ns.DiagnosticAudit.ReleaseGate(ns.Diagnostics.GetLast()))
+        local report=ns.DiagnosticAudit.ReleaseGate(ns.Diagnostics.GetLast())
+        SetText(report,report)
     end)
     local savedIndex=0
     local confirmClear=false
@@ -197,15 +207,18 @@ local function Build()
             lines[#lines+1]=i.kind.." x"..i.count.." | "..i.latest.."\n"..i.message
         end
         if #lines==1 then lines[#lines+1]="No incidents captured; not proof of no Lua errors." end
-        status:SetText("Session incident history");SetText(table.concat(lines,"\n"))
+        status:SetText("LOCAL INCIDENTS — may contain identifying information.")
+        local count=#ns.Diagnostics.GetIncidents()
+        local share="Duels Reimagined | Incident summary\nDistinct incidents: "..count.."\nRaw messages omitted. Review before sharing."
+        SetText("LOCAL DETAILS — review carefully before sharing.\n\n"..table.concat(lines,"\n"),share,true)
     end)
     local bottom=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     bottom:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",20,49)
-    bottom:SetText("Copy Report selects the text. Press Ctrl+C, then review before sharing.")
+    bottom:SetText("Copy Report selects shareable text. Review before Ctrl+C; local details may identify players.")
     Tool("Sample Memory",566,154,174,"dark",function()
         local ok,detail=ns.DiagnosticAudit.SampleMemory()
         status:SetText(detail)
-        if ok then local _,report=ns.DiagnosticAudit.Performance();SetText(report) end
+        if ok then local _,report=ns.DiagnosticAudit.Performance();SetText(report,report) end
     end)
     local function Footer(label,x,w,plate,fn)
         local b=Button(label,x,0,w,plate,fn)
@@ -213,25 +226,34 @@ local function Build()
         return b
     end
     Footer("Copy Report",20,174,"dark",function()
-        if not toolsOpen then
-            if not ns.Diagnostics.GetLast() then status:SetText("Run Full Scan first.");return end
-            advanced=true;Render()
+        if not shareText then
+            status:SetText(localDetail and "No safe copy available. Review local details first." or "Run Full Scan or open a report first.");return
         end
+        local share=shareText
+        advanced=false
+        if toggle then toggle.label:SetText("Local Details") end
+        SetText(share,share)
         box:SetFocus();box:HighlightText()
-        status:SetText("Report selected. Press Ctrl+C to copy, then paste into your message.")
+        status:SetText("Shareable report selected. Review, then press Ctrl+C.")
     end)
     Tool("Save Report",20,192,174,"dark",function()
         local r=ns.Diagnostics.GetLast()
         if not r then status:SetText("Run a check first.");return end
-        local ok=ns.Settings.SaveDiagnosticReport(r.stamp,ns.Diagnostics.BuildReport(r,true))
-        status:SetText(ok and "Saved. /reload or logout writes DuelsReimaginedDB.lua." or "Report not saved.")
+        local share=ns.Diagnostics.BuildShareReport(r)
+        local ok=share and ns.Settings.SaveDiagnosticReport(r.stamp,share)
+        status:SetText(ok and "Shareable report saved. /reload or logout writes it to disk." or "Report not saved.")
     end)
     Tool("Saved Reports",202,192,174,"dark",function()
         local reports=ns.Settings.GetDiagnosticReports()
         if #reports==0 then status:SetText("No saved reports.");return end
         savedIndex=savedIndex%#reports+1
         status:SetText("Saved "..savedIndex.."/"..#reports.." | "..reports[savedIndex].label)
-        SetText(reports[savedIndex].text)
+        local report=reports[savedIndex].text
+        if ns.Diagnostics.IsShareReport(report) then SetText(report,report)
+        else
+            status:SetText("LOCAL SAVED REPORT — older format; review before sharing.")
+            SetText("LOCAL DETAILS — review carefully before sharing.\n\n"..report,nil,true)
+        end
     end)
     Tool("Latest",384,192,174,"dark",Render)
     local clear
@@ -249,7 +271,8 @@ local function Build()
         local function ShowRecording()
             recordButton.label:SetText(inspector.IsActive() and "Stop Recording" or "Record 60s")
             status:SetText(inspector.IsActive() and "Recording active — stops automatically after 60 seconds." or "Performance recording — measured callbacks only.")
-            SetText(inspector.Report())
+            local report=inspector.Report()
+            SetText(report,report)
         end
         recordButton=Tool("Record 60s",20,230,174,"gold",function()
             if inspector.IsActive() then inspector.Stop();ShowRecording();return end
@@ -263,6 +286,16 @@ local function Build()
             if frame:IsVisible() and toolsOpen then status:SetText("Recording finished. Open Recording Report.") end
         end)
     end
+    localCopy=Tool("Copy Local Detail",384,230,174,"dark",function()
+        if not localDetail then status:SetText("Open Local Details or Incident Log first.");return end
+        if not confirmLocal then
+            confirmLocal=true;localCopy.label:SetText("Confirm Local Copy")
+            status:SetText("May include names or private errors. Review, then confirm.");return
+        end
+        confirmLocal=false;localCopy.label:SetText("Copy Local Detail")
+        box:SetFocus();box:HighlightText()
+        status:SetText("Local details selected. Review carefully before Ctrl+C.")
+    end)
     -- Closing is always available, including while a batched scan is running.
     local closeFooter=Footer("Close",626,114,"hall",function() frame:Hide() end)
     closeFooter:SetScript("OnClick",function() frame:Hide() end)
@@ -270,6 +303,7 @@ local function Build()
         ns.Diagnostics.CancelPending()
         StopMonitor()
         confirmClear=false;clear.label:SetText("Clear Saved")
+        confirmLocal=false;localCopy.label:SetText("Copy Local Detail")
         box:ClearFocus();frame:StopMovingOrSizing()
     end)
     frame:SetScript("OnShow",function()

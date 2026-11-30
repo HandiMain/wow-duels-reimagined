@@ -81,6 +81,20 @@ class DiagnosticsContracts(unittest.TestCase):
         self.assertNotIn('Button("Run Complete Check"',u)
         self.assertNotIn('Button("Run Health Check"',u)
 
+    def test_shareable_report_is_explicit_and_local_copy_is_separate(self):
+        u=read("UI/Diagnostics.lua")
+        d=read("Core/Diagnostics.lua")
+        self.assertIn("function D.BuildShareReport",d)
+        self.assertIn("function D.IsShareReport",d)
+        self.assertIn("local share=ns.Diagnostics.BuildShareReport(r)",u)
+        self.assertIn("ns.Settings.SaveDiagnosticReport(r.stamp,share)",u)
+        self.assertNotIn("SaveDiagnosticReport(r.stamp,ns.Diagnostics.BuildReport",u)
+        self.assertIn("ns.Diagnostics.IsShareReport(report)",u)
+        self.assertIn('Tool("Copy Local Detail"',u)
+        self.assertIn("if not confirmLocal then",u)
+        self.assertIn("SetText(share,share)",u)
+        self.assertIn("LOCAL DETAILS",u)
+
     def test_report_storage_owned_by_settings(self):
         self.assertIn("function Settings.SaveDiagnosticReport",read("Core/Settings.lua"))
         self.assertIn("ns.Settings.SaveDiagnosticReport",read("UI/Diagnostics.lua"))
