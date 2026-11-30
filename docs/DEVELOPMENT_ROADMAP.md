@@ -1,0 +1,110 @@
+# Duels Reimagined — Decision Roadmap
+
+Established 2026-11-30. This is the durable, ordered backlog for the next development cycle on `develop`. It preserves all 34 candidates from the consolidated reference-addon brainstorm. **No candidate is approved to build merely by appearing here.**
+
+## Resume here
+
+- Current candidate: **R01 — Duel Boundary Assistant** (IDEA; awaiting decision).
+- Completed decisions: **0 / 34**. All 34 candidates remain undecided.
+- Last verified implementation checkpoint: `40e8abc2afbdeef86ffb118e617a9b26eb63e76d`, GitHub Actions [46407767343](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46407767343), success, 345 Python tests and runtime workflow passed.
+- Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
+- Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
+- This is a decision queue, not a promise to implement everything or to finish all work before December 15. Real multiplayer testing is deferred to that date; automated tests continue during development. If a candidate requires live evidence, record that gate rather than claiming verification.
+
+## How to use this roadmap
+
+At the start of **every new chat or resumed development session**, read this file from the current `develop` branch, then the relevant subsystem source, [Project guide](PROJECT_GUIDE.md) and [Release verification register](RELEASE_VERIFICATION.md). The file, not recollection or an old chat, is the authoritative queue. Keep IDs stable. Never remove a skipped or deferred item; record its disposition and reason. Append newly proposed ideas only after user agreement.
+
+1. Discuss only the current candidate. Inspect relevant Polestar source first, then the applicable references and existing addon owners. Verify feasibility for both clients, permissions, player value, cost and overlap. Present a short recommendation and limitations.
+2. Ask the user to decide: proceed, skip, or defer. If declined/deferred, record the reason, then advance. If proceeding, establish scope and obtain concept approval (realistic in-game image for major visual work), then explicit build authorization. A positive idea decision is not build authorization.
+3. Implement only authorized scope on develop. Preserve approved interfaces, centralized Options/Settings, one owner per responsibility, existing competitive activation gates and data separation. Run relevant syntax, TOC, runtime, static and regression checks.
+4. Update this file's decision and evidence entry in the same focused development cycle. A failed automated gate blocks advancing on an affected subsystem until corrected/re-audited. Record live tests that remain outstanding in RELEASE_VERIFICATION.md; do not claim that mocks verify live play. Once the authorized scope is built and its available automated checks pass, advance to the next undecided item unless the user asks otherwise.
+5. On explicit user instruction, revise ordering without renumbering IDs. Maintain the current candidate and completed-decision count at the top. Do not perform a full batch build.
+
+Decision values: UNDECIDED / PROCEED / SKIP / DEFER. Development states: IDEA / CONCEPT APPROVED / BUILD AUTHORIZED / IMPLEMENTED-UNTESTED / AUTOMATED PASS / SOLO IN-GAME VERIFIED / MULTIPLAYER VERIFIED. SKIP and DEFER are decisions, not implementation statuses. A completed decision is SKIP, DEFER, or an approved item with its agreed development checkpoint and evidence recorded; outstanding live checks stay visible.
+
+## Ordered candidates
+
+R IDs define the new execution order. Original numbers preserve traceability to the 34-item brainstorm. Every row begins UNDECIDED / IDEA. References are leads from prior review, not new compatibility or license verification.
+
+### A — Duel gameplay and quality of life
+
+| Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
+|---|---:|---|---|---|---|---|
+| R01 | 1 | Duel Boundary Assistant | Counterclock; DuelingRange; Polestar | One optional directional arrow, distance/boundary estimate and native warnings; consider ring/radar only if useful. Verify native events and position access per client; estimates are never exact. | UNDECIDED | IDEA |
+| R02 | 2 | Duel Time Limit | DuelingRange | Extend existing duel timer only if a real time limit is established; otherwise elapsed time. No invented timeout. | UNDECIDED | IDEA |
+| R03 | 3 | Duel Preparation | ArenaCore; MetaCodex | Optional pre-duel readiness warnings; no blocking or automated buffing. | UNDECIDED | IDEA |
+| R04 | 4 | Quick Rematch | Existing duel/result workflow | One explicit native challenge action for the same verified opponent; preserve duel intent, eligibility and combat gates. | UNDECIDED | IDEA |
+| R05 | 5 | Duel Series | Existing tournament and duel workflow | Optional agreed Best of 3/5/7 with scoreboard; reuse detector, no independent ranking engine. Real peer tests required. | UNDECIDED | IDEA |
+| R06 | 6 | Recent Ability Timeline | TrufiGCD; Counterclock; EnemyCast | Optional bounded spell icon strip; use readable observed events, reuse recorder machinery without re-enabling Academy. | UNDECIDED | IDEA |
+| R07 | 7 | Opponent Cooldown Tracker | Counterclock; ArenaCoachTBC | Only permitted observed or explicitly manual timers; label estimates, no hidden-data inference or restriction bypass. Consider skipping specialist duplication. | UNDECIDED | IDEA |
+| R08 | 8 | Diminishing Returns Tracker | Counterclock; ArenaCoachTBC | Start with own readable CC events; opponent estimates only if independently supported; verify client-specific DR rules. | UNDECIDED | IDEA |
+
+### B — Personal statistics and convenience
+
+| Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
+|---|---:|---|---|---|---|---|
+| R09 | 17 | Personal Opponent Notes | SKTools | Private, bounded notes keyed to existing opponent identity; no automatic publication. | UNDECIDED | IDEA |
+| R10 | 18 | Advanced Personal Insights | P2G documented feature categories; existing records | Extend existing statistics with genuinely available evidence; no new tracking owner. Defer ability metrics if Academy recorder remains off. | UNDECIDED | IDEA |
+| R11 | 19 | Duelist Wrapped | Existing history and statistics | Monthly/seasonal summaries from existing records; no fabricated milestones or dates. | UNDECIDED | IDEA |
+| R12 | 20 | Duel Hotspots | Polestar navigation | Curated, client-appropriate practice locations; own recorded locations only if explicitly supported and approved. No fabricated live activity. | UNDECIDED | IDEA |
+| R13 | 21 | Personal Data Export | ArenaCoachTBC ReplayReport; ErrorReporter | Explicit, bounded personal report export with optional anonymization; no competitive data export by default. | UNDECIDED | IDEA |
+
+### C — Engineering and interface polish
+
+| Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
+|---|---:|---|---|---|---|---|
+| R14 | 22 | Advanced Performance Inspector | Polestar; ArenaCore | Opt-in bounded per-owner/event profiling using Diagnostics; no permanent instrumentation. | UNDECIDED | IDEA |
+| R15 | 23 | Settings Backup and Recovery | Polestar; ArenaCore | Versioned validated interface preferences, preview and undo; exclude progression, peer data and consent. | UNDECIDED | IDEA |
+| R16 | 24 | Intelligent Feature Sleeping | MiniAuras; TellMeWhen | Audit inactive optional modules; preserve essential detection, lifecycle and storage contracts. | UNDECIDED | IDEA |
+| R17 | 25 | True Load-on-Demand Modules | MetaCodex | Evaluate independently loadable heavy modules; avoid destabilizing TOC or shared ownership. Academy can be a later candidate. | UNDECIDED | IDEA |
+| R18 | 26 | Unified Visual Preview Mode | MiniAuras | Coordinate existing visual samples and cleanup through Options/Edit Mode; no real records. | UNDECIDED | IDEA |
+| R19 | 27 | Event Subscription Cleanup Audit | ArenaCoachTBC; MiniAuras | Inspect event and timer lifetimes; share audit evidence with idea 24 but retain separate decisions. | UNDECIDED | IDEA |
+| R20 | 28 | Repeatable Combat Simulation Scenarios | ArenaCoachTBC | Extend existing isolated simulation fixtures, deterministic regression cases, no real data or peer sends. | UNDECIDED | IDEA |
+| R21 | 29 | Privacy-Conscious Diagnostic Reports | ArenaCoachTBC; Polestar | Review report sanitization, explicit export and error handling; extend existing Diagnostics. | UNDECIDED | IDEA |
+| R22 | 30 | Localization Support | ArenaCoachTBC | Assess central strings and client localization, especially native duel event detection; preserve default language. | UNDECIDED | IDEA |
+| R23 | 31 | Interface Presets | Polestar; EllesmereUI | Optional Minimal/Competitive/Cinematic/Streamer presets of existing preferences; no consent or data changes. Depends on safe settings apply/restore. | UNDECIDED | IDEA |
+
+### D — Fun and optional extras
+
+| Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
+|---|---:|---|---|---|---|---|
+| R24 | 32 | Training Grounds | Polestar Arcade | Optional reaction, memory and timing minigames; unrelated to competitive achievements. | UNDECIDED | IDEA |
+| R25 | 33 | Broadcast Mode | ArenaLive Spectator | Extend existing tournament/series presentation for streamers; no invented spectator or remote stats. Series integration conditional on idea 5. | UNDECIDED | IDEA |
+| R26 | 34 | Custom Duel Announcer | Counterclock; ArenaCoachTBC | Optional announcements through existing audio and Notifications owners, accessible controls and restrained defaults. | UNDECIDED | IDEA |
+
+### E — Duelist Academy (last major feature)
+
+| Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
+|---|---:|---|---|---|---|---|
+| R27 | 9 | Ability Encyclopedia | Counterclock; ArenaCoachTBC | Separate versioned Retail/Forever knowledge, current verified spells, talents, cooldowns and CC; no treating old TBC data as current. | UNDECIDED | IDEA |
+| R28 | 10 | Talent Inspection | Counterclock | Native inspect only, exact identity and client support, explicit unavailable state; no peer claims. | UNDECIDED | IDEA |
+| R29 | 11 | Matchup Strategies | ArenaCoachTBC; Counterclock | Original accurate specialization-specific guides, independently reviewed sources and patch applicability. | UNDECIDED | IDEA |
+| R30 | 12 | Interactive Lessons | ArenaCoachTBC | Isolated scenarios, evidence-based answers and explanations, no fake real progression. | UNDECIDED | IDEA |
+| R31 | 13 | Opponent Tendencies | ArenaCoachTBC | Only supported observed encounters, sample counts and uncertainty; avoid predictive certainty. | UNDECIDED | IDEA |
+| R32 | 14 | Advanced Duel Review | ArenaCoachTBC; existing CombatRecorder/CombatReviewUI | Reuse deferred recorder and timeline; review readable facts, not inferred hidden casts or mistakes. | UNDECIDED | IDEA |
+| R33 | 15 | Combat Knowledge Indicators | Existing probe/recorder; ArenaCoachTBC | Shared observed/estimated/manual/unavailable labeling; not a new tracking engine. | UNDECIDED | IDEA |
+| R34 | 16 | Training Recommendations | ArenaCoachTBC; existing history | Suggest relevant lessons from verified history and reviewed knowledge; no universal skill score. | UNDECIDED | IDEA |
+
+## Existing completion obligations (not new candidates)
+
+These are not included in the 34 decisions and must not disappear during feature discussions. Review as part of the finishing/polishing cycle; no new authorization is implied.
+
+- Three outstanding challenge cosmetic rewards: Forged in Battle background, Eternal Champion animated background, Legendary Triumph victory effect. Deferred after image-generation blockers; retain unlock conditions. Revisit only with user approval.
+- Keep public profiles frozen until the agreed real peer tests. Follow PROFILE01–PROFILE06 in the release register.
+- Reconcile known outstanding War Games, tournament, ranking, UI, Options and diagnostics checks with the release register and actual implementation; do not assume earlier chat notes are current.
+- After the non-Academy decisions, do a focused completeness and consistency review before committing to the Academy scope. Academy stays the last major feature. Then final visual/player-experience/engineering polish and actual verification are release gates, not new feature proposals.
+- Keep December 15 testing milestone independent of the idea queue. Passing automation or the date arriving does not authorize public networking, ranking activation, release, or merging main.
+
+## Reference and rights guardrails
+
+Polestar first; then applicable EllesmereUI, Horizon Suite, BurstFX, specialist addons supplied by the user. Prior reviews identified Counterclock MIT notice, ArenaCoachTBC MIT declaration without standalone license, DuelingRange without explicit reuse license, and P2G PvP's restrictive terms. Recheck actual archive terms and any author permission before adapting implementation or assets. P2G is a feature-category reference only unless written permission is obtained. Don't copy source or distinctive artwork by default. Historical game data is a lead, not current verified rules. No bypass of hidden/secret data, no fabricated evidence or hidden automation.
+
+## Decision and evidence log
+
+Append a dated entry for every decision or change in status; preserve previous entries.
+
+| Date | ID | Decision / status | Approved scope or reason | Commit / test evidence | Remaining work |
+|---|---|---|---|---|---|
+| 2026-11-30 | — | Roadmap established | All 34 ideas retained, Academy last; no individual build approved. | Public profile checkpoint 40e8abc, CI 46407767343 PASS | Discuss R01. |
+

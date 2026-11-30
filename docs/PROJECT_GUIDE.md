@@ -2,6 +2,8 @@
 
 This document is for work in progress. It records the agreed direction and prevents ideas from being mistaken for finished features.
 
+**Current development queue (2026-11-30):** [Development Roadmap](DEVELOPMENT_ROADMAP.md). Read it first on every resumed development session, including new chats. It preserves all 34 undecided ideas, the stable sequence, decisions, approval gates, evidence and next candidate; Academy is last. The historical entries below are retained for context, not a substitute for the current queue or source. Public Duelist Profiles remains frozen at 40e8abc until the agreed December 15 multiplayer checks.
+
 ## Current state
 
 - **Phase:** Approved visual concept; window-shell build authorized
