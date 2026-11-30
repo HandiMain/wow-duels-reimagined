@@ -324,23 +324,44 @@ C_Timer={NewTimer=function(_,fn)
 end}
 ns.PublicProfile={
     Snapshot=function()return {profile=receipt,remaining=receipt and 30 or nil}end,
+    HasReceipt=function(id)return receipt~=nil and receipt.peer.guid==id end,
     Subscribe=function(fn)subscriber=fn;return function()subscriber=nil end end,
 }
 assert(not U.OpenPrivateProfile())
 receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
     appearance={title="first",background="bronze",border="bronze",effect="none",pins={"first","begin"}}}
 local savedCount=#frames
-assert(U.OpenPrivateProfile() and U.IsPlayerCardOpen() and DuelsReimaginedPlayerCard==profileCard)
+assert(U.CanOpenPlayerCard("Player-1-REMOTE") and not U.CanOpenPlayerCard("Player-1-OTHER"))
+assert(not U.OpenPrivateProfile("Player-1-OTHER") and not U.OpenPlayerCard("Player-1-OTHER"))
+assert(not U.IsPlayerCardOpen() and #frames==savedCount,"unmatched receipt must not open or allocate")
+assert(U.OpenPlayerCard("Player-1-REMOTE") and U.IsPlayerCardOpen() and DuelsReimaginedPlayerCard==profileCard)
 assert(HasText("PRIVATE TEST • PEER REPORTED") and HasText("Remote-Realm"))
 assert(HasText("First Blood") and HasText("The Beginning") and HasText("Not shared"))
 assert(not ClickVisible("Statistics") and not ClickVisible("Titles") and not ClickVisible("Edit Showcase"))
 assert(#frames==savedCount,"remote preview should reuse the existing shell")
 U.Refresh();assert(U.IsPlayerCardOpen())
 receipt=nil;subscriber({});assert(not U.IsPlayerCardOpen() and subscriber==nil and expiry.cancelled)
-receipt={peer={guid="Player-1-REMOTE",route="Remote-Realm"},appearance={background="bronze",border="bronze",effect="none",pins={}}}
+receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},appearance={background="bronze",border="bronze",effect="none",pins={}}}
 assert(U.OpenPrivateProfile());expiry.fire();assert(not U.IsPlayerCardOpen() and subscriber==nil)
 assert(U.OpenPrivateProfile());assert(U.OpenMyProfile());assert(subscriber==nil and expiry.cancelled and not HasText("PRIVATE TEST • PEER REPORTED"))
+U.ClosePlayerCard()
+-- Even an identical GUID in a simulated tournament is not a real peer.
+local entrant={guid="Player-1-REMOTE",name="Test entrant"}
+assert(U.OpenTournamentPlayerCard(entrant,"Local tournament","SIMULATED"))
+assert(HasText("Test entrant") and not HasText("PRIVATE TEST • PEER REPORTED") and subscriber==nil)
+U.CloseTournamentPlayerCard();assert(not U.IsPlayerCardOpen())
+assert(U.OpenTournamentPlayerCard({guid="Player-1-OTHER",name="Other entrant"},"Private tournament","PRIVATE_TEST"))
+assert(HasText("Other entrant") and not HasText("PRIVATE TEST • PEER REPORTED") and subscriber==nil)
+U.CloseTournamentPlayerCard()
+assert(U.OpenTournamentPlayerCard(entrant,"Private tournament","PRIVATE_TEST"))
+assert(HasText("Remote-Realm") and HasText("PRIVATE TEST • PEER REPORTED"))
+U.CloseTournamentPlayerCard();assert(not U.IsPlayerCardOpen() and subscriber==nil and expiry.cancelled)
+assert(P.Command("start"))
+assert(not U.OpenPlayerCard("Player-1-REMOTE") and not U.OpenPrivateProfile())
+assert(P.Command("stop"))
+assert(#frames==savedCount,"list routes must reuse existing profile frames")
 U.ClosePlayerCard();ns.PublicProfile=nil;C_Timer=oldTimer
+print("Private profile access: PASS (exact receipt, row route, tournament isolation, solo guard, reuse)")
 print("Private profile preview: PASS (shared shell, read-only claims, no local rating, expiry and cleanup)")
 assert(P.Command("start"))
 for i=1,5 do assert(P.Command("win")) end

@@ -144,6 +144,13 @@ local function Build(api)
         local remaining=received and session and math.max(0,math.min(received.expires,session.untilTime)-now) or nil
         return {state=state,enabled=session~=nil,profile=Copy(received),remaining=remaining}
     end
+    -- List rendering may ask about many IDs. Do not copy the receipt or
+    -- consult the client unless the requested GUID matches the held receipt.
+    -- This lookup never sends a packet.
+    function D.HasReceipt(id)
+        if not Guid(id) or not received or received.peer.guid~=id then return false end
+        return Active(Clock()) and received~=nil and received.peer.guid==id
+    end
     function D.ResourceCounts()
         return {pending=pending and 1 or 0,receipts=received and 1 or 0,sessions=session and 1 or 0}
     end
@@ -191,6 +198,7 @@ function P.Start()local ok,why=live.Start();Notify();return ok,why end
 function P.Stop()live.Stop();Notify()end
 function P.Request()local ok,why=live.Request();Notify();return ok,why end
 P.Snapshot=live.Snapshot
+P.HasReceipt=live.HasReceipt
 function P.CanCommunicate()
     local ok=live.CanCommunicate()
     if not ok then Notify() end

@@ -703,8 +703,9 @@ local card,profile,profileChoice,profileTabs
 local profileSeason=3
 local tournamentCard
 local privateCard,privateUnsubscribe,privateExpiry
+local privateTournament
 local function ClearPrivateCard()
-    privateCard=nil
+    privateCard=nil;privateTournament=nil
     if privateUnsubscribe then privateUnsubscribe();privateUnsubscribe=nil end
     if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
 end
@@ -1111,12 +1112,25 @@ end
 ns.Window.frame:HookScript("OnHide",function()if card then card:Hide() end end)
 function U.ClosePlayerCard()if card then card:Hide() end end
 function U.IsPlayerCardOpen()return card~=nil and card:IsShown() or false end
-function U.CanOpenPlayerCard(id)
+local function HasPrivateReceipt(id)
+    local owner=ns.PublicProfile
+    return id~=nil and owner and owner.HasReceipt and not ns.CompetitivePreview.IsActive()
+        and (not preview or preview.scope~="SIMULATED")
+        and C_Timer and C_Timer.NewTimer and owner.HasReceipt(id)==true or false
+end
+local function CanOpenLocalProfile(id)
     if not preview or not id then return false end
     return id==preview.me or (preview.current>0 and (preview.view.ProfileSummary(id,preview.current)~=nil or preview.view.ProfileSummary(id,boardSeason)~=nil))
 end
+function U.CanOpenPlayerCard(id)
+    return HasPrivateReceipt(id) or CanOpenLocalProfile(id)
+end
 OpenProfile=function(id)
-    if not U.CanOpenPlayerCard(id) then return false end
+    -- An exact, already received test profile may be opened from any existing
+    -- player row, even when that player has no competitive record. This
+    -- deliberately does not initiate a network request from a row or render.
+    if HasPrivateReceipt(id) and U.OpenPrivateProfile(id) then return true end
+    if not CanOpenLocalProfile(id) then return false end
     EnsureProfileShell()
     W.CloseChoices()
     ClearPrivateCard();tournamentCard=nil
@@ -1137,12 +1151,14 @@ OpenProfile=function(id)
     return true
 end
 U.OpenPlayerCard=OpenProfile
-function U.OpenPrivateProfile()
+function U.OpenPrivateProfile(expectedId)
     local owner=ns.PublicProfile
     if not owner or ns.CompetitivePreview.IsActive() or not C_Timer or not C_Timer.NewTimer then return false end
     local snapshot=owner.Snapshot()
     local shared=snapshot.profile
-    if not shared or not snapshot.remaining or snapshot.remaining<=0 then return false end
+    if not shared or shared.scope~="PRIVATE_TEST" or shared.source~="PEER_REPORTED"
+        or not shared.peer or (expectedId~=nil and shared.peer.guid~=expectedId)
+        or not snapshot.remaining or snapshot.remaining<=0 then return false end
     EnsureProfileShell()
     if card:IsShown() then card:Hide() end
     W.CloseChoices();tournamentCard=nil
@@ -1168,6 +1184,9 @@ end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
     if (scope~="SIMULATED" and scope~="PRIVATE_TEST") or type(member)~="table" or type(member.name)~="string" then return false end
+    if scope=="PRIVATE_TEST" and HasPrivateReceipt(member.guid) and U.OpenPrivateProfile(member.guid) then
+        privateTournament=true;return true
+    end
     EnsureProfileShell()
     W.CloseChoices()
     ClearPrivateCard()
@@ -1179,7 +1198,7 @@ function U.OpenTournamentPlayerCard(member,event,scope)
     return true
 end
 function U.CloseTournamentPlayerCard()
-    if tournamentCard then card:Hide();tournamentCard=nil end
+    if tournamentCard or privateTournament then card:Hide();tournamentCard=nil end
 end
 -- Private history: display local observations, join only confirmed replay IDs.
 local history=Page("history","Match History","Your dueling journey, one match at a time.",-71)

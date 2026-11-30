@@ -71,9 +71,12 @@ for _,client in ipairs({"retail","forever"}) do
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
     assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
     assert(s.remaining==60 and A.ResourceCounts().receipts==1 and A.ResourceCounts().pending==0)
+    local beforeLookup=#inbox
+    assert(A.HasReceipt(b.guid) and not A.HasReceipt(a.guid) and not A.HasReceipt(c.guid))
+    assert(not A.HasReceipt(nil) and #inbox==beforeLookup,"receipt lookup must never send")
     s.profile.appearance.pins[1]="tampered";assert(A.Snapshot().profile.appearance.pins[1]=="first")
     A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")
-    now=170;assert(A.Snapshot().state=="expired" and not A.Snapshot().profile)
+    now=170;assert(not A.HasReceipt(b.guid) and A.Snapshot().state=="expired" and not A.Snapshot().profile)
     assert(A.Request());q=Take()
     B.Receive(q.body,q.sender);reply=Take()
     now=179;A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="no_reply","late response rejected")
