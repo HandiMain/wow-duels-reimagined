@@ -160,9 +160,16 @@ local function Layout()
     root:SetPoint("CENTER",UIParent,"BOTTOMLEFT",w*x/scale,h*y/scale)
 end
 local observedUnits={}
-local function ObservedUnit(guid)
+local function ObservedUnit(guid,showdown)
     if type(guid)~="string" then return nil end
     local g=ns.Group
+    if showdown then
+        for _,unit in ipairs({"player","target","focus","mouseover"})do
+            local id=g.ReadCompetitiveIdentity(unit)
+            if id and id.guid==guid then return {unit=unit,class=id.class}end
+        end
+        return nil
+    end
     local roster=g.GetSnapshot()
     if not roster or not roster.complete or roster.stale then return nil end
     local found
@@ -183,12 +190,12 @@ local function Paint(m)
     fields.score:SetText(tostring(m.score));fields.opponentScore:SetText(tostring(m.opponentScore))
     fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and "Round "..m.game.." of "..m.bestOf or "Game "..m.game))
     fields.status:SetText(m.status)
-    fields.test:SetText(m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
+    fields.test:SetText(m.owner=="showdown" and (m.scope=="PRIVATE_TEST" and "SHOWDOWN TEST" or "SHOWDOWN PREVIEW") or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
     local units={}
-    if m.scope=="PRIVATE_TEST" then units[1]=ObservedUnit(m.leftGuid);units[2]=ObservedUnit(m.rightGuid) end
+    if m.scope=="PRIVATE_TEST" then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown");units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown") end
     observedUnits=units
     local function Icon(side,name,unit)
         local seed=0;for i=1,#name do seed=seed+name:byte(i) end
@@ -272,7 +279,7 @@ function B.RefreshObservedHealth(unit)
     for i,side in ipairs({fields.left,fields.right}) do
         local previous=observedUnits[i]
         if not unit or previous and previous.unit==unit then
-            local u=ObservedUnit(guids[i]);observedUnits[i]=u
+            local u=ObservedUnit(guids[i],m.owner=="showdown");observedUnits[i]=u
             ns.DuelHUD.PaintObservedHealth(side.hp,side.health,u and u.unit)
         end
     end
@@ -288,14 +295,28 @@ end
 -- Reuse the actual scoreboard frame and skin, but never activate its
 -- tournament observer, fixture timer, bracket controls or scoring.
 function B.ShowShowdownPreview(best,score,other,round,status)
-    if editing or shownModel and shownModel.owner~="showdown" or not SafeIdle() then return false end
+    if editing or shownModel and (shownModel.owner~="showdown" or shownModel.scope~="SIMULATED") or not SafeIdle() then return false end
     if best~=3 and best~=5 then return false end
     return B.Show({scope="SIMULATED",owner="showdown",title="SHOWDOWN",round="Round "..round,
         bestOf=best,game=round,left="Test Priest",right="Gåsens",score=score,opponentScore=other,
         status=status,hpA=100,hpB=100,canPlay=false})
 end
+function B.ShowShowdownLive(s,status)
+    if editing or shownModel and shownModel.owner~="showdown" or not s or s.scope~="PRIVATE_TEST" or
+        not s.me or not s.peer or not s.id or (s.bestOf~=3 and s.bestOf~=5) then return false end
+    return B.Show({scope="PRIVATE_TEST",owner="showdown",title="SHOWDOWN",round="Round "..s.round,
+        bestOf=s.bestOf,game=s.round,left=s.me.name or "You",right=s.peer.name or "Opponent",
+        leftGuid=s.me.guid,rightGuid=s.peer.guid,score=s.score,opponentScore=s.opponentScore,
+        status=status,canPlay=false})
+end
+function B.HideShowdownLive()
+    if shownModel and shownModel.owner=="showdown" and shownModel.scope=="PRIVATE_TEST" then
+        shownModel=nil;observedUnits={};if root and not editing then root:Hide()end
+        StopFixtureTimer()
+    end
+end
 function B.HideShowdownPreview()
-    if shownModel and shownModel.owner=="showdown" then
+    if shownModel and shownModel.owner=="showdown" and shownModel.scope=="SIMULATED" then
         shownModel=nil;observedUnits={};if root and not editing then root:Hide()end
         StopFixtureTimer()
     end

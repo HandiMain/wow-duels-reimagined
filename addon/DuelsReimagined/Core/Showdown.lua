@@ -10,7 +10,7 @@ local function Copy(t)
     local out={};for k,v in pairs(t)do out[k]=Copy(v)end;return out
 end
 local function Build(api)
-    local D,s,sequence={},nil,0
+    local D,s,sequence={},nil,api.seed or 0
     local seen={}
     local function Now()return api.now()end
     local function Epoch()return api.epoch()end
@@ -34,7 +34,9 @@ local function Build(api)
     end
     local function Update()if api.changed then api.changed()end end
     local function Pause(why)
-        if s and s.state~="complete" and s.state~="ended" then Change("paused",nil,why)end
+        if s and s.state~="complete" and s.state~="ended" and s.state~="disputed" and s.state~="paused" then
+            s.pausedFrom=s.state;Change("paused",nil,why)
+        end
         return false,why
     end
     local function Send(op,round,arg)
@@ -53,7 +55,7 @@ local function Build(api)
     end
     local function Prepare()
         s.ready=false;s.peerReady=false;s.cycle=nil;s.localWinner=nil;s.remoteWinner=nil
-        s.remoteAck=nil;s.ackSent=nil;s.lastRetry=nil
+        s.remoteAck=nil;s.ackSent=nil;s.lastRetry=nil;s.pausedFrom=nil
         Change("preparing",PREP_WAIT)
     end
     local function Winner(outcome)
@@ -92,8 +94,25 @@ local function Build(api)
         out.scope=api.scope;out.rankEligible=false
         return out
     end
+    function D.RoundProof()
+        if not s then return nil end
+        local proof={}
+        for i,row in ipairs(s.rounds)do proof[i]=row.winner end
+        return #proof==0 and "-" or table.concat(proof)
+    end
+    function D.Interrupt(why)
+        return Pause(why or "interrupted")
+    end
+    function D.CanRecover(proof)
+        return s and (s.state=="preparing" or s.state=="paused" and s.pausedFrom=="preparing")
+            and proof==D.RoundProof() and api.available() and not s.cycle and not s.localWinner
+    end
+    function D.Recover(proof)
+        if not D.CanRecover(proof) then return false,"unsafe_recovery"end
+        Prepare();return true
+    end
     function D.Invite(peer,best)
-        if s and s.state~="complete" and s.state~="ended" or not api.available()
+        if s and s.state~="complete" and s.state~="ended" and s.state~="disputed" or not api.available()
             or not PeerValid(peer) or not api.authorize(peer) or (best~=3 and best~=5) then return false,"unavailable" end
         sequence=sequence+1
         local token=tostring(Epoch()).."-"..sequence
@@ -151,7 +170,7 @@ local function Build(api)
         Send("E",s.round,0);Change("ended",nil,"left_series");return true
     end
     function D.Tick()
-        if not s or s.state=="complete" or s.state=="ended" or s.state=="paused" then return end
+        if not s or s.state=="complete" or s.state=="ended" or s.state=="paused" or s.state=="disputed" then return end
         if not api.available() then Pause("connection_unavailable");return end
         if s.deadline and Now()>=s.deadline then
             if s.state=="incoming" or s.state=="offered" or s.state=="accepting" then Change("ended",nil,"invitation_expired")
@@ -178,7 +197,7 @@ local function Build(api)
             if round~=0 or (arg~="3" and arg~="5") or not Fresh(id) then return false end
             local peer=api.resolve(from,key,sender)
             if not PeerValid(peer) or peer.guid~=from or peer.key~=key or not api.authorize(peer) then return false end
-            if s and s.state~="ended" and s.state~="complete" then
+            if s and s.state~="ended" and s.state~="complete" and s.state~="disputed" then
                 -- Simultaneous invitations: the lower GUID is the inviter.
                 if s.state~="offered" or s.peer.guid~=from or api.me<from then return false end
             end
@@ -190,7 +209,7 @@ local function Build(api)
         if op=="E" and arg=="0" and s.state~="complete" and s.state~="ended" and round==s.round then
             Change("ended",nil,"opponent_left");return true
         end
-        if s.state=="ended" or s.state=="paused" then return false end
+        if s.state=="ended" or s.state=="disputed" then return false end
         if op=="A" and round==0 and arg==tostring(s.bestOf) and s.state=="offered" then
             if not SendOrPause("C",0,s.bestOf) then return false end
             Prepare();return true
@@ -198,6 +217,10 @@ local function Build(api)
         -- A peer who missed the final acknowledgement can ask again. No
         -- round is re-awarded, and reply traffic is bounded per prior round.
         local old=s.rounds[round]
+        if (op=="W" or op=="Y") and old and (arg=="i" or arg=="r") and old.winner~=arg then
+            Change("disputed",nil,"conflicting_results");return false
+        end
+        if s.state=="paused" then return false end
         if op=="W" and old and old.winner==arg and Now()-(old.replied or -math.huge)>=2 then
             old.replied=Now();Send("W",round,arg);Send("Y",round,arg);return true
         end
@@ -220,11 +243,17 @@ local function Build(api)
     end
     return D
 end
--- Explicit development gate. The transport/detector adapter is not yet
--- connected. Neither previews nor the engine can turn this gate on.
-function P.CanCommunicate()return false end
-function P.GetSnapshot()return {scope="LOCAL",state="disabled",rankEligible=false}end
+-- Transport, capability discovery and lifecycle live in ShowdownSession.
+-- This core stays a single deterministic series engine.
+function P.CanCommunicate()return ns.ShowdownSession and ns.ShowdownSession.CanCommunicate()==true or false end
+function P.GetSnapshot()
+    return ns.ShowdownSession and ns.ShowdownSession.GetSnapshot() or {scope="LOCAL",state="disabled",rankEligible=false}
+end
 function P.GetDiagnosticResources()return {subscriptions=0,timers=0,pending=0}end
+function P.NewPrivateEngine(api)
+    if not P.CanCommunicate() or type(api)~="table" or api.scope~="PRIVATE_TEST" or api.observationScope~="LOCAL" then return nil end
+    return Build(api)
+end
 function P.NewSimulated(api)
     if type(api)~="table" or api.scope~="SIMULATED" or api.observationScope~="SIMULATED" then return nil end
     return Build(api)
@@ -241,11 +270,13 @@ function P.GetRematchState(s)
         r.resultObserved~=true or r.conflict~=false then return end
     if ns.TournamentSession and ns.TournamentSession.IsActive and ns.TournamentSession.IsActive() then return end
     if ns.CompetitivePreview and ns.CompetitivePreview.IsActive and ns.CompetitivePreview.IsActive() then return end
+    if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return end
     local target=ns.Group.ReadPlayerIdentity("target")
     if not target or target.guid~=r.opponent.guid then return end
     -- Rank mode is locked in the current build. Do not silently downgrade a
     -- future ranked match: disable until its frozen mode can be retrieved.
     local rankLocked=ns.CompetitiveStorage and ns.CompetitiveStorage.PeerEpoch and not ns.CompetitiveStorage.PeerEpoch()
+    local mode=rankLocked and "unranked" or ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetRematchMode and ns.CompetitiveLifecycle.GetRematchMode(r.id)
     local allowed,why=ns.DuelDetection.GetChallengeAvailability(target.guid)
     local combat=true
     if type(InCombatLockdown)=="function" then
@@ -254,14 +285,17 @@ function P.GetRematchState(s)
         if type(issecretvalue)=="function" then local good,secret=pcall(issecretvalue,v);readable=good and not secret end
         combat=not ok or not readable or v~=false
     end
-    return {guid=target.guid,name=target.name,canRematch=rankLocked and allowed==true and not combat,
-        reason=not rankLocked and "Previous duel mode not confirmed" or combat and "Finish combat first" or allowed~=true and (why or "Challenge unavailable") or "Unranked rematch",
-        showdown=false}
+    local ranked=mode=="ranked"
+    local rankOK=not ranked or ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.RankedAvailability(target.guid)==true
+    local compatible=ns.ShowdownSession and ns.ShowdownSession.IsPeerCompatible(target.guid)==true or false
+    return {guid=target.guid,name=target.name,canRematch=mode~=nil and rankOK and allowed==true and not combat,ranked=ranked,
+        reason=not mode and "Previous duel mode not confirmed" or combat and "Finish combat first" or allowed~=true and (why or "Challenge unavailable") or not rankOK and "Ranked rematch unavailable" or compatible and "Compatible Showdown opponent" or ranked and "Ranked rematch" or "Unranked rematch",
+        showdown=compatible,canShowdown=compatible and allowed==true and not combat}
 end
 function P.Rematch(expected)
     local s=P.GetRematchState(ns.DuelDetection.GetSnapshot())
     if not s or s.guid~=expected or not s.canRematch then return false,s and s.reason or "Previous opponent unavailable"end
-    return ns.DuelDetection.LaunchWidgetChallenge(false,s.guid)
+    return ns.DuelDetection.LaunchWidgetChallenge(s.ranked==true,s.guid)
 end
 function P.RunSelfTest(emit)
     emit=type(emit)=="function" and emit or function()end
@@ -361,7 +395,13 @@ function P.RunSelfTest(emit)
             assert(f.x.Snapshot().state=="paused" and f.y.Snapshot().score==0)
         end)
     end
-    Case("live networking is locked",function()assert(not P.CanCommunicate() and P.GetSnapshot().state=="disabled")end)
+    Case("live state is separate from simulated engines",function()
+        local before=P.GetSnapshot()
+        local f=Fixture("retail");f.start(3);f.play(true);f.play(true)
+        local after=P.GetSnapshot()
+        assert(before.scope==after.scope and before.state==after.state and before.id==after.id and not after.rankEligible)
+        if not P.CanCommunicate() and not before.id then assert(before.state=="disabled")end
+    end)
     return pass,fail
 end
 if ns.Diagnostics then
@@ -370,6 +410,6 @@ if ns.Diagnostics then
         return f==0 and p==19 and "PASS" or "FAIL",string.format("%d passed / %d failed (SIMULATED)\n",p,f)..table.concat(log,"\n")
     end)
     ns.Diagnostics.Register("Showdowns / live communication gate","deep",function()
-        return "SKIP","Live Showdown transport and detector adapter not enabled; private two-account verification required."
+        return "SKIP","Live Showdown transport is private-test gated; real two-account verification required."
     end)
 end

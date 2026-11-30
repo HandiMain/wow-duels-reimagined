@@ -58,6 +58,7 @@ Core\TournamentBracket.lua
 Core\TournamentGameplay.lua
 Core\TournamentSession.lua
 Core\Showdown.lua
+Core\ShowdownSession.lua
 Core\WarGames.lua [AllowLoadGameType standard]
 UI\Fonts.lua
 UI\Style.lua

@@ -74,7 +74,7 @@ local function Setup(interface,missing,formats,widgetTest)
         end
         t=target
     end
-    return {D=ns.DuelDetection,G=ns.Group,fire=Fire,advance=Advance,
+    return {D=ns.DuelDetection,G=ns.Group,fire=Fire,advance=Advance,setShowdown=function(series)ns.ShowdownSession=series end,
         hooks=hooks,people=people,driver=f,launches=function()return launches end,
         setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end}
 end
@@ -342,3 +342,39 @@ for _,interface in ipairs({120105,16001}) do
     Check(Snap(x).state=="idle" and not Snap(x).last,"cancellation creates no match")
 end
 print("Range and outgoing request feedback: PASS")
+
+-- Native bridge: one explicit, scoped series launch, never a ranked attempt.
+for _,interface in ipairs({120105,16001})do
+    local x=Setup(interface,nil,nil,true)
+    _G.InCombatLockdown=function()return false end
+    local function Bridge(initiator)
+        return {IsEngaged=function()return true end,
+            CanAssign=function(peer,direction,widget)
+                if peer=="Player-2" and (initiator and direction=="outgoing" and widget==true
+                    or not initiator and direction=="incoming")then return "1000-1",2 end
+            end}
+    end
+    x.setShowdown(Bridge(true))
+    Check(not x.D.LaunchWidgetChallenge(true,"Player-2"),"normal ranked request blocked during series")
+    Check(not x.D.LaunchShowdownChallenge("Player-2","wrong",2),"wrong series rejected")
+    Check(not x.D.LaunchShowdownChallenge("Player-2","1000-1",1),"wrong round rejected")
+    Check(x.launches()==0,"no implicit challenge")
+    Check(x.D.LaunchShowdownChallenge("Player-2","1000-1",2),"explicit armed challenge")
+    local c=Snap(x).challenge
+    Check(c.duelMode=="showdown" and c.showdownSession=="1000-1" and c.showdownRound==2 and not c.rankedWidget,"frozen challenge binding")
+    Msg(x,"Duel starting: 3")
+    local a=Snap(x).active
+    Check(a.duelMode=="showdown" and a.showdownRound==2 and not a.rankedWidget,"frozen active round")
+    local target=interface==16001 and "Beta Oak" or "Beta-Other"
+    local self=interface==16001 and "Alpha Ash" or "Alpha-Home"
+    Msg(x,self.." has defeated "..target.." in a duel");x.fire("DUEL_FINISHED")
+    local r=Snap(x).last
+    Check(r.duelMode=="showdown" and r.showdownSession=="1000-1" and r.showdownRound==2 and r.outcome=="won" and not r.rankEligible,"frozen result binding")
+    x=Setup(interface,nil,nil,true);x.setShowdown(Bridge(true));x.hooks.StartDuel("target")
+    Check(Snap(x).challenge.duelMode==nil,"native slash duel never inherits outgoing series origin")
+    x=Setup(interface,nil,nil,true);x.setShowdown(Bridge(false));x.fire("DUEL_REQUESTED",target)
+    Check(Snap(x).challenge.duelMode=="showdown" and Snap(x).challenge.showdownRound==2,"assigned incoming request")
+    x=Setup(interface,nil,nil,true);x.setShowdown(Bridge(false));x.fire("DUEL_TO_THE_DEATH_REQUESTED",target)
+    Check(Snap(x).challenge.duelMode~="showdown","death duel excluded")
+end
+print("Showdown detector binding, explicit launch and ranked isolation: PASS")

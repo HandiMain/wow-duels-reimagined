@@ -326,7 +326,7 @@ local function Native(fn,unit)
     note:SetText("Request sent to Blizzard; awaiting observation.");return true
 end
 challenge=Action("Challenge Target",38,268,124,25,function()
-    if preview or ns.CompetitivePreview.IsActive() or Combat() or not snap or snap.state~="idle" then return end
+    if preview or ns.CompetitivePreview.IsActive() or ns.ShowdownSession and ns.ShowdownSession.IsEngaged() or Combat() or not snap or snap.state~="idle" then return end
     local id=Identity("target");local self=Identity("player")
     local now=Now()
     if not id or not self or id.guid==self.guid or id.guid~=selectedTargetGuid or not now or (lastRequest and now-lastRequest<5) then return end
@@ -552,30 +552,41 @@ local function LayoutRematch(base,actions)
             if not ok and ns.Feedback then ns.Feedback.Toast(why or "Rematch unavailable",panel.rematch)end
         end)
         panel.showdown=Action("Showdown  v",177,41,145,25,function()
-            if not panel.data or not panel.data.preview or not ns.ShowdownUI.WidgetProjection() then return end
+            local data=panel.data
+            if not data or not root:IsShown() or folded then return end
+            if data.preview then
+                if not ns.ShowdownUI.WidgetProjection() then return end
+            elseif not ns.ShowdownSession or not ns.ShowdownSession.IsPeerCompatible(data.guid) or not data.canShowdown then return end
             panel.open=not panel.open;H.Refresh()
         end)
         panel.showdown.selected=true
-        panel.three=Action("Best of 3",177,70,145,25,function()
-            if panel.data and panel.data.preview and ns.ShowdownUI.WidgetProjection() then ns.ShowdownUI.Preview("invite",3)end
-        end)
-        panel.five=Action("Best of 5",177,98,145,25,function()
-            if panel.data and panel.data.preview and ns.ShowdownUI.WidgetProjection() then ns.ShowdownUI.Preview("invite",5)end
-        end)
+        local function Invite(best)
+            local data=panel.data
+            if not data or not root:IsShown() or folded or not panel.open then return end
+            if data.preview then
+                if ns.ShowdownUI.WidgetProjection() then ns.ShowdownUI.Preview("invite",best)end
+                return
+            end
+            if not ns.ShowdownSession or not data.canShowdown then return end
+            local ok,why=ns.ShowdownSession.Invite(data.guid,best)
+            if not ok and ns.Feedback then ns.Feedback.Toast(why or "Showdown unavailable",panel.showdown)end
+        end
+        panel.three=Action("Best of 3",177,70,145,25,function()Invite(3)end)
+        panel.five=Action("Best of 5",177,98,145,25,function()Invite(5)end)
         surface=content
     end
     local panel=rematchPanel
     if not panel.data or panel.data.guid~=actions.guid then panel.open=false end
     panel.data=actions
-    local menu=actions.preview and actions.showdown and panel.open
+    local menu=actions.showdown and (actions.preview or actions.canShowdown) and panel.open
     panel.heading:SetText((actions.preview and "PREVIEW · " or "Previous opponent · ")..(actions.name or "Unknown"))
     panel.reason:SetText(actions.reason or "")
     panel.showdown:SetShown(actions.showdown==true)
     panel.three:SetShown(menu==true);panel.five:SetShown(menu==true)
     Place(panel.rematch,actions.showdown and 14 or 84,41,actions.showdown and 145 or 168,25)
     Enable(panel.rematch,actions.canRematch)
-    Enable(panel.showdown,actions.preview and actions.showdown)
-    panel.rematch.label:SetText(actions.preview and "Rematch" or "Rematch Unranked")
+    Enable(panel.showdown,actions.showdown and (actions.preview or actions.canShowdown))
+    panel.rematch.label:SetText(actions.preview and "Rematch" or actions.ranked and "Rematch Ranked" or "Rematch Unranked")
     local h=menu and 130 or 72
     Place(panel,0,base-14,WIDTH,h);panel:Show()
     return base+h
@@ -726,7 +737,8 @@ local function Paint()
     if kind=="selected" and opponent and self and opponent.guid~=self.guid then
         lastRange,lastRangeReason=ns.DuelDetection.GetChallengeAvailability(opponent.guid)
     end
-    Enable(challenge,kind=="selected" and not Combat() and lastRange==true and
+    local seriesBusy=ns.ShowdownSession and ns.ShowdownSession.IsEngaged()
+    Enable(challenge,kind=="selected" and not seriesBusy and not Combat() and lastRange==true and
         type(StartDuel)=="function" and not ns.CompetitivePreview.IsActive())
     forfeit.label:SetText(outgoing and (snap.challenge.requestConfirmed and "Cancel Request" or "Dismiss") or "Forfeit")
     Enable(forfeit,not ns.CompetitivePreview.IsActive() and
@@ -743,6 +755,8 @@ local function Paint()
     elseif shownResult then
         state:SetText(shownResult.text);timer:SetText(shownResult.duration)
         note:SetText(shownResult.rating)
+    elseif seriesBusy then
+        state:SetText("Showdown active");timer:SetText("00:00");note:SetText("Use the Showdown controls")
     else
         local refusal=snap.reason=="request_not_confirmed" or snap.reason=="request_dismissed"
         local readyText=snap.reason=="request_refused" and "Challenge refused by game" or refusal and "Previous request not confirmed" or "Ready to challenge"
@@ -1040,6 +1054,7 @@ function H.Refresh()
         end
     end
     switchingAnchor=false
+    if ns.ShowdownUI and ns.ShowdownUI.RefreshLive and ns.ShowdownSession and ns.ShowdownSession.IsTestBuild() then ns.ShowdownUI.RefreshLive(ns.ShowdownSession.GetSnapshot()) end
     if ns.Notifications then
         if changed and not tournamentActive and (not p or not p.bracket or p.bracket.state~="completed") then ns.Notifications.ClearTournamentPreview() end
         if changed or regularWasShown~=root:IsShown() then

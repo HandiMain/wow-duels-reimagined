@@ -45,6 +45,7 @@ local selectedStyle="impact"
 local fightUntil
 local tournamentFinish
 local showdownRound,showdownTitle,showdownEmblem
+local SetupShowdown
 local layoutDraft
 local BASE_W,BASE_H=480,240
 local function Read(fn,...)
@@ -363,7 +364,11 @@ local function Receive(s)
         or not event or event.cycle~=s.active.id or event.reason~="countdown_observed"
         or type(event.time)~="number" or not now or now-event.time>1 or event.time>now+.1 then return end
     local candidate=event.time+count
-    if cycle~=s.active.id then Clear();cycle=s.active.id;deadline=candidate;selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
+    if cycle~=s.active.id then
+        Clear();cycle=s.active.id;deadline=candidate;selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
+        if s.active.duelMode=="showdown" and Settings.Get("showdownCountdown")==true and type(s.active.showdownRound)=="number" then
+            SetupShowdown(s.active.showdownRound);selectedStyle="showdown"
+        end
     elseif not deadline or candidate<deadline then deadline=candidate end
     if shown~="FIGHT!" then Tick() end
 end
@@ -398,13 +403,7 @@ function V.Preview()
     Clear();preview=true;deadline=now+3;selectedStyle=Settings.Get("duelCountdownStyle") or "impact";Tick()
     return true
 end
-function V.PreviewShowdown(round)
-    if not ready or layoutDraft or tournamentFinish or not Settings.Get("duelCountdownVisual") or
-        not ns.Client.IsSupported() or not C_Timer or not C_Timer.NewTimer then return false,"Countdown unavailable."end
-    local s=ns.DuelDetection.GetSnapshot()
-    if Read(InCombatLockdown)~=false or s.state~="idle" or s.active or s.challenge then return false,"Finish combat or your duel first."end
-    local now=Now();if not now then return false,"Countdown unavailable."end
-    Clear()
+SetupShowdown=function(round)
     if not showdownTitle then
         showdownTitle=root:CreateFontString(nil,"OVERLAY")
         showdownTitle:SetFont("Fonts\\MORPHEUS.TTF",23,"OUTLINE")
@@ -416,10 +415,19 @@ function V.PreviewShowdown(round)
     end
     showdownRound=round;showdownTitle:SetText("SHOWDOWN  ·  ROUND "..tostring(round))
     showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1);showdownTitle:Show();showdownEmblem:Show()
+end
+function V.PreviewShowdown(round)
+    if not ready or layoutDraft or tournamentFinish or not Settings.Get("duelCountdownVisual") or
+        not ns.Client.IsSupported() or not C_Timer or not C_Timer.NewTimer then return false,"Countdown unavailable."end
+    local s=ns.DuelDetection.GetSnapshot()
+    if Read(InCombatLockdown)~=false or s.state~="idle" or s.active or s.challenge then return false,"Finish combat or your duel first."end
+    local now=Now();if not now then return false,"Countdown unavailable."end
+    Clear()
+    SetupShowdown(round)
     preview=true;deadline=now+3;selectedStyle="showdown";previewLabel:SetText("SHOWDOWN PREVIEW - SIMULATED");Tick()
     return true
 end
-function V.CancelShowdownPreview()if showdownRound then Clear()end end
+function V.CancelShowdownPreview()if preview and showdownRound then Clear()end end
 function V.IsTournamentPreviewRunning() return tournamentFinish~=nil end
 function V.CancelTournamentPreview()
     if tournamentFinish then Clear() end

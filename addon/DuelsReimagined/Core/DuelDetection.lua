@@ -219,6 +219,7 @@ local function Finalize(why,allowResult)
     active,challenge=nil,nil
     last={id=d.id,client=ns.Client.Kind(),scope=api.scope,
         kind=d.kind,direction=d.direction,opponent=Copy(d.opponent),duelMode=d.duelMode,tournamentSession=d.tournamentSession,
+        showdownSession=d.showdownSession,showdownRound=d.showdownRound,
         acceptedAt=d.acceptedAt,endedAt=Now(),
         outcome=result and result.outcome or "unknown",
         endType=result and result.endType or nil,
@@ -252,7 +253,7 @@ local function Acknowledge(c)
         ClearAttempt(c,"challenge_expired")
     end)
 end
-local function Challenge(name,direction,kind,rankedWidget,widgetChallenge)
+local function Challenge(name,direction,kind,rankedWidget,widgetChallenge,showdownSession,showdownRound)
     if active then
         -- Another request during a confirmed countdown is not proof that
         -- our duel ended or switched to another player.
@@ -272,6 +273,12 @@ local function Challenge(name,direction,kind,rankedWidget,widgetChallenge)
     if lease and (not lease.expires or c.time and c.time<=lease.expires)
         and c.opponent and c.opponent.guid==lease.peer and not c.rankedWidget and kind~="death_duel" then
         c.duelMode="tournament";c.tournamentSession=lease.session
+    elseif api.scope=="LOCAL" and not c.rankedWidget and kind~="death_duel"
+        and c.opponent and c.opponent.guid and ns.ShowdownSession then
+        local session,round=ns.ShowdownSession.CanAssign(c.opponent.guid,direction,widgetChallenge==true)
+        if session and (direction=="incoming" or showdownSession==session and showdownRound==round) then
+            c.duelMode="showdown";c.showdownSession=session;c.showdownRound=round
+        end
     end
     challenge=c
     suppressDeath=kind=="death_duel"
@@ -306,6 +313,7 @@ local function StartCountdown(n)
         widgetChallenge=challenge and challenge.widgetChallenge==true or false,
         opponent=challenge and challenge.opponent,
         duelMode=challenge and challenge.duelMode,tournamentSession=challenge and challenge.tournamentSession,
+        showdownSession=challenge and challenge.showdownSession,showdownRound=challenge and challenge.showdownRound,
         player=Identity("player"),acceptedAt=now,countdown=n}
     challenge=nil
     Publish("accepted","countdown_observed")
@@ -481,7 +489,7 @@ if type(hooksecurefunc)=="function" and type(StartDuel)=="function" then
             if widget and launch.feedback and launch.feedback~="ack" then
                 Publish("idle","request_refused");return
             end
-            local c=Challenge(id,"outgoing","unclassified",ranked,widget)
+            local c=Challenge(id,"outgoing","unclassified",ranked,widget,widget and launch.showdownSession,widget and launch.showdownRound)
             if c and widget and launch.feedback=="ack" then Acknowledge(c)
             elseif c and widget and launch.feedback then ClearAttempt(c,"request_refused") end
         else
@@ -527,7 +535,7 @@ function D.DismissUnconfirmed()
     end
     return false
 end
-function D.LaunchWidgetChallenge(ranked,expectedGuid)
+local function LaunchWidgetChallenge(ranked,expectedGuid,session,round)
     if api.scope~="LOCAL" or state~="idle" or not capabilities.outgoing or
         type(_G.StartDuel)~="function" or widgetLaunch then return false,"unavailable" end
     local id=Identity("target")
@@ -538,11 +546,17 @@ function D.LaunchWidgetChallenge(ranked,expectedGuid)
     end
     local available,_,why=D.GetChallengeAvailability(expectedGuid)
     if available~=true then return false,why end
+    local series=ns.ShowdownSession
+    if session then
+        local assigned,assignedRound
+        if series then assigned,assignedRound=series.CanAssign(expectedGuid,"outgoing",true)end
+        if ranked or assigned~=session or assignedRound~=round or tournamentLease then return false,"showdown_not_ready" end
+    elseif series and series.IsEngaged() then return false,"showdown_active" end
     if ranked and (tournamentLease or ns.TournamentSession and ns.TournamentSession.IsActive()
         or not ns.CompetitiveLifecycle or not ns.CompetitiveLifecycle.RankedAvailability(expectedGuid)) then
         return false,"ranked_unavailable"
     end
-    widgetLaunch={guid=expectedGuid,ranked=ranked==true}
+    widgetLaunch={guid=expectedGuid,ranked=ranked==true,showdownSession=session,showdownRound=round}
     -- Call the currently hooked global, not the pre-hook local reference.
     local ok,v=pcall(_G.StartDuel,"target",true)
     widgetLaunch=nil
@@ -552,7 +566,17 @@ function D.LaunchWidgetChallenge(ranked,expectedGuid)
     if not challenge or challenge.direction~="outgoing" then
         return false,reason=="request_refused" and "native_refused" or "not_observed"
     end
+    if session and (challenge.duelMode~="showdown" or challenge.showdownSession~=session or challenge.showdownRound~=round) then
+        return false,"showdown_not_observed"
+    end
     return true
+end
+function D.LaunchWidgetChallenge(ranked,expectedGuid)
+    return LaunchWidgetChallenge(ranked,expectedGuid)
+end
+function D.LaunchShowdownChallenge(expectedGuid,session,round)
+    if type(session)~="string" or type(round)~="number" then return false,"showdown_not_ready"end
+    return LaunchWidgetChallenge(false,expectedGuid,session,round)
 end
 -- No automatic actions and no hooks to combat-state events. Actual finish
 -- evidence and the localized result line, not combat, decide the outcome.

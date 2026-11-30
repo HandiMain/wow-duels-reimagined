@@ -13,7 +13,10 @@ local subscriptions=0
 local status="disabled"
 -- Preference is captured once per observed challenge; never retroactively
 -- convert a completed loss, or change the mode of an accepted duel.
-local intent
+local intent,lastRematchMode,lastRematchID
+function P.GetRematchMode(id)
+    if id==lastRematchID then return lastRematchMode end
+end
 local function PreferredMode()
     return ns.Settings and ns.Settings.Get("practiceDuels")==true and "P" or "R"
 end
@@ -187,6 +190,7 @@ local function Capacity()
 end
 local function LocalRankReady()
     if not P.CanCommunicate() then return false,"Ranked testing disabled" end
+    if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Showdown active"end
     if InCombat() or not Available() then return false,"Communication unavailable" end
     if match and match.phase=="settling" then return false,"Previous result pending" end
     if not Capacity() then return false,"Competitive storage unavailable" end
@@ -228,7 +232,7 @@ function P.EvaluateRankOffer(d,guid,epoch,fp,code)
 end
 local function StartChallenge(s)
     local c=s.challenge
-    if c and c.duelMode=="tournament" then return end
+    if c and (c.duelMode=="tournament" or c.duelMode=="showdown") then return end
     if not c or not c.opponent or not Guid(c.opponent.guid) then return end
     if match and match.challengeAt==c.time and match.peer.guid==c.opponent.guid then return end
     ResetPeer()
@@ -277,6 +281,7 @@ local function Freeze(s)
     if not x or x.phase~="challenge" or not s.active or x.cycle then return end
     local a=s.active
     if a.duelMode=="tournament" then match=nil;status="tournament";return end
+    if a.duelMode=="showdown" then match=nil;status="showdown";return end
     x.cycle=a.id
     if (x.direction=="outgoing" and not a.rankedWidget and x.mode=="R")
         or not x.agreement or not a.opponent or a.opponent.guid~=x.peer.guid then
@@ -325,6 +330,8 @@ local function FinalizeObservation(r)
     if not r or r.id<=lastSeen then return end
     lastSeen=r.id
     local choice=intent;intent=nil
+    lastRematchMode,lastRematchID=nil,nil
+    local showdown=r.duelMode=="showdown"
     -- A frozen tournament cycle never enters ordinary history or rank settlement.
     if r.duelMode=="tournament" then
         if not (match and match.phase=="settling" and match.cycle~=r.id) then match=nil;status="tournament" end
@@ -336,7 +343,11 @@ local function FinalizeObservation(r)
     local x=match
     local earlier=x and x.phase=="settling" and x.cycle~=r.id
     local candidate=x and x.cycle==r.id and x.candidate or nil
-    if choice and choice.cycle==r.id and (choice.mode=="P" or choice.practice) then
+    if showdown then
+        -- Record only the ordinary local observation as unranked practice if
+        -- recording is separately enabled. Series claims never enter rating.
+        r.duelMode="practice";r.rankReason="practice_agreed";candidate=nil
+    elseif choice and choice.cycle==r.id and (choice.mode=="P" or choice.practice) then
         r.duelMode="practice";r.rankReason=choice.reason=="native_unranked" and "native_unranked"
             or choice.practice and "practice_agreed" or choice.reason=="practice_selected" and "practice_selected" or "not_agreed"
         candidate=nil
@@ -347,6 +358,7 @@ local function FinalizeObservation(r)
         local observed={world_transition=true,conflicting_result=true,result_not_observed=true,finish_not_observed=true}
         r.endReason=observed[r.reason] and r.reason or "not_observed"
     end
+    if not showdown then lastRematchID=r.id;lastRematchMode=candidate and "ranked" or "unranked" end
     local body
     if candidate and stamp then
         body=ns.ResultConfirmation.MakePeerStatement({scope="PEER",client=ns.Client.Kind(),
@@ -501,6 +513,11 @@ function P.Initialize()
     ns.DuelDetection.Subscribe(function(s)
         if s.scope~="LOCAL" then return end
         local marked=s.challenge or s.active
+        if marked and marked.duelMode=="showdown" then
+            intent=nil
+            if not (match and match.phase=="settling") then match=nil;status="showdown"end
+            return
+        end
         if marked and marked.duelMode=="tournament" then
             intent=nil
             if not (match and match.phase=="settling") then match=nil;status="tournament" end

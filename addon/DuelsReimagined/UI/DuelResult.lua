@@ -297,6 +297,8 @@ local function Receive(s)
     lastSeen=l.id
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
+    -- Series results are shown only after the Showdown engine confirms both observations.
+    if l.duelMode=="showdown" then return end
     if not S.Get("duelResultVisual") or s.state~="idle" or
         (l.kind~="standard" and l.kind~="unclassified") or
         l.reason~="matching_result_and_finish" or l.outcomeObserved~=true or

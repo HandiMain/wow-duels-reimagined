@@ -111,9 +111,14 @@ local function Development(message)
     if message=="showdown" or message:match("^showdown%s") then
         local action=message:match("^showdown%s+(.+)$") or "widget"
         if action=="close" then ns.ShowdownUI.Stop();return end
+        if action=="status" then
+            local s=ns.ShowdownSession.GetSnapshot()
+            Tell("Showdowns: "..s.state..(ns.ShowdownSession.IsTestBuild() and " (private test build)" or " (private testing locked)"));return
+        end
         if action=="test" then
             local p,f=ns.Showdown.RunSelfTest(print)
-            Tell("Showdown simulation: "..p.." passed / "..f.." failed.");return
+            local a,b=ns.ShowdownSession.RunSelfTest(print)
+            Tell("Showdown simulation: "..(p+a).." passed / "..(f+b).." failed. Live peer verification remains outstanding.");return
         end
         local best=action:match("%s+3$") and 3 or 5
         action=action:gsub("%s+[35]$","")

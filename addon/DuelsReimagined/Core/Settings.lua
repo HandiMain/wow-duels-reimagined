@@ -96,6 +96,8 @@ local boolDefaults = {
     duelHUDAdaptive = true,
     duelHUDSessionStats = false,
     duelHUDRematch = true,
+    showdownConsent = false,
+    showdownCountdown = true,
     boundaryEnabled = true,
     prepEnabled = true,
     prepClickCast = true,
@@ -985,7 +987,7 @@ function Settings.Set(key, value)
     elseif key=="duelResultVisual" or key=="duelResultVignette" then
         if ns.DuelResult then ns.DuelResult.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "duelCountdownVisual" then
+    elseif key == "duelCountdownVisual" or key=="showdownCountdown" then
         if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "notificationEnabled" or key == "notificationSounds" or key=="personalRecordNotifications" then
@@ -995,6 +997,9 @@ function Settings.Set(key, value)
         if ns.Header and ns.Header.RefreshAutoPeek then
             ns.Header.RefreshAutoPeek()
         end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "showdownConsent" then
+        if ns.ShowdownSession then ns.ShowdownSession.PreferenceChanged() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "warGamesConsent" then
         if ns.WarGames then ns.WarGames.PreferenceChanged() end

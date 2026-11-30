@@ -1,9 +1,11 @@
 local _,ns=...
--- Explicit local previews. No native challenges, peer sends, detector events,
--- persistence, achievements or rank writes are reachable from this renderer.
+-- The approved preview and private-test projections share one renderer.
+-- ShowdownSession owns every live action and all network / result state.
 local U={};ns.ShowdownUI=U
 local S,C=ns.Style,ns.Style.color
 local root,fields,stage,widget,bestOf,expires,timer,unsubscribe
+local livePanel,liveBoard,liveKey,dismissed
+local HideLive
 local function SafeRead(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
@@ -24,6 +26,7 @@ local function Safe()
         and not (ns.TournamentHUD and ns.TournamentHUD.IsEditing())
         and not (ns.CompetitivePreview and ns.CompetitivePreview.IsActive())
         and not (ns.EditMode and ns.EditMode.IsActive())
+        and not (ns.ShowdownSession and ns.ShowdownSession.IsEngaged())
 end
 local events=CreateFrame("Frame")
 local function StopTimer()if timer then timer:Cancel();timer=nil end end
@@ -34,6 +37,7 @@ function U.WidgetProjection()
     end
 end
 function U.Stop(quiet)
+    if not stage then return end
     local repaint=widget
     stage=nil;widget=nil;expires=nil
     StopTimer()
@@ -61,6 +65,7 @@ local function Icon(parent,x,y,class)
     local f=CreateFrame("Frame",nil,parent);At(f,parent,x,y,44,44)
     S.Plate(f,"shellCopper",{corner=9})
     local t=f:CreateTexture(nil,"ARTWORK");At(t,f,4,4,36,36)
+    f.icon=t
     local path="Interface\\Icons\\ClassIcon_"..class
     if not SetPortraitToTexture or not pcall(SetPortraitToTexture,t,path)then t:SetTexture(path)end
     return f
@@ -109,12 +114,17 @@ local function Build()
     fields.primary=S.Action(root,"Accept","footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     fields.secondary=S.Action(root,"Decline","footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     At(fields.primary,root,95,278,170,32);At(fields.secondary,root,285,278,170,32)
-    local label=Text(root,20,315,510,16,10,C.muted)
-    label:SetText("SOLO PREVIEW - SIMULATED · no duel or peer data")
+    fields.label=Text(root,20,315,510,16,10,C.muted)
+    fields.label:SetText("SOLO PREVIEW - SIMULATED · no duel or peer data")
 end
 local function Buttons(a,fn,b,other)
     fields.primary.label:SetText(a);fields.primary:SetScript("OnClick",fn)
     fields.secondary.label:SetText(b);fields.secondary:SetScript("OnClick",other or function()U.Stop()end)
+    fields.primary:SetShown(true);fields.primary:SetEnabled(fn~=nil);fields.secondary:SetShown(true);fields.secondary:SetEnabled(true)
+end
+local function PaintIcon(f,class)
+    local path=type(class)=="string" and class:match("^[A-Z]+$") and "Interface\\Icons\\ClassIcon_"..class or "Interface\\Icons\\INV_Misc_QuestionMark"
+    if not SetPortraitToTexture or not pcall(SetPortraitToTexture,f.icon,path)then f.icon:SetTexture(path)end
 end
 local function Scoreboard(score,opponentScore,round,status)
     if not ns.TournamentHUD or not ns.TournamentHUD.ShowShowdownPreview then return false end
@@ -133,6 +143,8 @@ local function ArmExpiry()
 end
 local function ShowPanel(kind)
     Build()
+    PaintIcon(fields.leftIcon,"PRIEST");PaintIcon(fields.rightIcon,"WARRIOR")
+    fields.label:SetText("SOLO PREVIEW - SIMULATED · no duel or peer data")
     fields.left:SetText("Test Priest");fields.right:SetText("Gåsens")
     fields.format:SetText("BEST OF "..bestOf.."  ·  UNRANKED")
     fields.line1:Show();fields.line2:Show();fields.line3:Show();fields.progress:Hide()
@@ -181,6 +193,7 @@ function U.Preview(kind,best)
     if kind~="widget" and kind~="invite" and kind~="prepare" and kind~="scoreboard" and kind~="countdown" and kind~="victory" and kind~="defeat" then return false,"Unknown Showdown preview."end
     if kind=="widget" and (not ns.Settings.Get("duelHUDEnabled") or ns.DuelHUD.IsFolded())then return false,"Show and unfold the Duel Widget first."end
     local repaint=widget
+    if HideLive then HideLive()end
     U.Stop(true);stage=kind;bestOf=best
     for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA"})do pcall(events.RegisterEvent,events,event)end
     unsubscribe=ns.DuelDetection.Subscribe(function(d)if d.state~="idle" or d.active or d.challenge then U.Stop()end end)
@@ -196,6 +209,167 @@ function U.Preview(kind,best)
     else ShowPanel(kind)end
     return true
 end
+-- Live presentation never uses the sample names, health or round results.
+local liveEvents=CreateFrame("Frame")
+local boardEvents={"UNIT_HEALTH","UNIT_MAXHEALTH","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}
+local function SetBoard(on)
+    if on==liveBoard then return end
+    liveBoard=on
+    liveEvents:UnregisterAllEvents()
+    if on then
+        for _,event in ipairs(boardEvents)do pcall(liveEvents.RegisterEvent,liveEvents,event)end
+    elseif ns.TournamentHUD and ns.TournamentHUD.HideShowdownLive then ns.TournamentHUD.HideShowdownLive()end
+end
+liveEvents:SetScript("OnEvent",function(_,event,unit)
+    if not liveBoard then return end
+    if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then
+        if type(unit)=="string" and (type(issecretvalue)~="function" or not issecretvalue(unit)) then ns.TournamentHUD.RefreshObservedHealth(unit)end
+    elseif event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then ns.TournamentHUD.Relayout()
+    else ns.TournamentHUD.RefreshObservedHealth()end
+end)
+HideLive=function()
+    if livePanel and root then ns.Motion.Stop(root);root:Hide();root:SetAlpha(1)end
+    livePanel=nil;liveKey=nil;SetBoard(false)
+end
+local liveLabels={
+    incoming="Showdown invitation",offered="Invitation sent",accepting="Confirming invitation",
+    preparing="Prepare for the next round",arming="Confirming readiness",armed="Ready to duel",
+    fighting="Duel in progress",confirming="Confirming round result",paused="Showdown paused",
+    complete="Showdown complete",ended="Showdown ended",disputed="Result disputed"
+}
+local reasons={
+    peer_not_reachable="Opponent connection lost.",message_unavailable="The game could not send a message.",
+    peer_not_confirmed="Opponent confirmation timed out.",connection_unavailable="Communication unavailable.",
+    conflicting_results="The two clients reported different results.",different_duel="A different duel was observed.",
+    result_not_confirmed="The result could not be confirmed.",round_not_confirmed="The assigned round could not be confirmed.",
+    challenge_not_accepted="The duel request was not accepted.",world_transition="You changed areas.",
+    communication_disabled="Showdown communication is disabled.",opponent_left="Your opponent left the series.",
+    left_series="You left the series.",declined="The invitation was declined.",invitation_expired="The invitation expired.",
+    unsafe_recovery="This round cannot be safely resumed.",not_ready="Both players must be ready.",
+    checking_compatibility="Checking your opponent's addon. Try again after confirmation.",
+    select_previous_opponent="Select your previous opponent.",select_previous_opponent_in_range="Select your opponent and move into duel range.",
+    waiting_for_opponent="Waiting for your opponent.",finish_duel_first="Finish combat or your duel first."
+}
+local function CallAction(name,id,...)
+    local L=ns.ShowdownSession
+    local s=L and L.GetSnapshot()
+    if not s or s.id~=id or not L[name] then return end
+    local ok,why=L[name](...)
+    if not ok and ns.Feedback then ns.Feedback.Toast(reasons[why] or "Showdown action unavailable.",root)end
+end
+local function Status(s)
+    if s.state=="fighting" then
+        if s.score==s.needed-1 and s.opponentScore==s.needed-1 then return "FINAL SHOWDOWN"end
+        if s.score==s.needed-1 or s.opponentScore==s.needed-1 then return "MATCH POINT"end
+    end
+    return liveLabels[s.state] or "Showdown"
+end
+local function Dismiss(s)
+    dismissed=s.id..":"..s.state
+    HideLive()
+end
+function U.TickLive(s)
+    if not livePanel or not fields or not root:IsShown() or not s or not s.id then return end
+    if s.state=="incoming" or s.state=="offered" or s.state=="accepting" then
+        local now=SafeRead(GetTime)
+        if type(now)=="number" and type(s.deadline)=="number" then
+            local remaining=math.max(0,math.ceil(s.deadline-now))
+            fields.line3:SetText("Invitation expires in "..remaining.." seconds")
+            fields.progress:SetValue(math.min(30,remaining))
+        end
+    end
+end
+function U.RefreshLive(s)
+    if stage then return end
+    local L=ns.ShowdownSession
+    if not L or not L.IsTestBuild() or not s or s.scope~="PRIVATE_TEST" or not s.id or not s.peer or not s.me
+        or not ns.Settings.Get("duelHUDEnabled") or (ns.DuelHUD and ns.DuelHUD.IsInstanceHidden())
+        or (ns.DuelHUD and ns.DuelHUD.IsTournamentHUDActive())
+        or (ns.TournamentSession and ns.TournamentSession.IsActive())
+        or (ns.TournamentRegistration and ns.TournamentRegistration.PreviewHasBracket())
+        or (ns.TournamentHUD and ns.TournamentHUD.IsEditing())
+        or (ns.CompetitivePreview and ns.CompetitivePreview.IsActive())
+        or (ns.EditMode and ns.EditMode.IsActive()) then HideLive();return end
+    local key=s.id..":"..s.state
+    if dismissed==key then HideLive();return end
+    local d=ns.DuelDetection.GetSnapshot()
+    local combat=SafeRead(InCombatLockdown)~=false
+    local duel=d.active or d.challenge
+    local assigned=duel and duel.duelMode=="showdown" and duel.showdownSession==s.id
+    local board=(s.state=="preparing" or s.state=="arming" or s.state=="armed" or s.state=="fighting" or s.state=="confirming" or s.state=="paused")
+        and (not combat and not duel or assigned)
+    if board and ns.TournamentHUD.ShowShowdownLive(s,Status(s)) then SetBoard(true)else SetBoard(false)end
+    if combat or duel or s.state=="fighting" or s.state=="confirming" then
+        if livePanel and root then root:Hide()end;livePanel=nil;liveKey=nil;return
+    end
+    Build()
+    local changed=liveKey~=key
+    livePanel=true;liveKey=key
+    PaintIcon(fields.leftIcon,s.me.class);PaintIcon(fields.rightIcon,s.peer.class)
+    fields.left:SetText(s.me.name or "You");fields.right:SetText(s.peer.name or "Opponent")
+    fields.heading:SetText((liveLabels[s.state] or "Showdown"):upper())
+    fields.format:SetText("BEST OF "..s.bestOf.."  ·  UNRANKED")
+    fields.score:SetText(s.score.." - "..s.opponentScore)
+    fields.detail:SetText("Round "..s.round.." · First to "..s.needed)
+    fields.line1:Show();fields.line2:Show();fields.line3:Show();fields.progress:Hide()
+    fields.line1:SetText("");fields.line2:SetText("");fields.line3:SetText("")
+    fields.label:SetText("PRIVATE TEST · no rating or series rewards")
+    for _,chip in ipairs(fields.chips)do chip.frame:Hide()end
+    local function Act(name,...)local args={...};return function()CallAction(name,s.id,unpack(args))end end
+    if s.state=="incoming" or s.state=="offered" or s.state=="accepting" then
+        fields.score:SetText("0 - 0")
+        fields.detail:SetText(s.state=="incoming" and (s.peer.name.." has challenged you!") or "Waiting for mutual confirmation")
+        fields.line1:SetText("Both players use compatible versions of Duels Reimagined.")
+        fields.line2:SetText("A new series begins at 0 - 0")
+        fields.progress:Show();U.TickLive(s)
+        if s.state=="incoming" then Buttons("Accept",Act("Accept"),"Decline",Act("Decline"))
+        else Buttons("Waiting…",nil,"Cancel",Act("Leave"))end
+    elseif s.state=="preparing" or s.state=="arming" or s.state=="armed" then
+        fields.line1:SetText((s.ready and "|cff99e079You: Ready|r" or "|cffffc56bYou: Preparing|r").."     "..(s.peerReady and "|cff99e079Opponent: Ready|r" or "|cffffc56bOpponent: Preparing|r"))
+        fields.line2:SetText("Use the preparation checks in the Duel Widget.")
+        if s.state=="arming" then
+            fields.line3:SetText("Waiting for your opponent's confirmation.")
+            Buttons("Waiting…",nil,"Leave series",Act("Leave"))
+        elseif s.state=="armed" then
+            fields.line3:SetText(s.initiator and "Select your opponent and start the duel." or "Accept the normal Blizzard duel request when it arrives.")
+            Buttons(s.initiator and "Start duel" or "Waiting for duel",s.initiator and Act("StartRound") or nil,"Leave series",Act("Leave"))
+        elseif not s.ready then
+            fields.line3:SetText("Confirm when you are ready for this round.")
+            Buttons("Ready",Act("Ready"),"Leave series",Act("Leave"))
+        elseif s.peerReady and s.initiator then
+            fields.line3:SetText("Both players are ready. Confirm this round.")
+            Buttons("Confirm round",Act("ArmRound"),"Leave series",Act("Leave"))
+        else
+            fields.line3:SetText("Waiting for your opponent.")
+            Buttons("Ready",nil,"Leave series",Act("Leave"))
+        end
+    elseif s.state=="paused" or s.state=="disputed" or s.state=="ended" then
+        fields.detail:SetText(reasons[s.reason] or "The series cannot continue yet.")
+        fields.line1:SetText("Last agreed score preserved.")
+        fields.line2:SetText("No additional round is awarded.")
+        if s.state=="paused" then
+            fields.line3:SetText(s.recoverable and "Reconnect and confirm the same score to resume." or "This round cannot be safely resumed.")
+            Buttons(s.recovering and "Reconnecting…" or "Resume",s.recoverable and not s.recovering and Act("Resume") or nil,"Leave series",Act("Leave"))
+        else Buttons("Close",function()Dismiss(s)end,"Close",function()Dismiss(s)end);fields.secondary:Hide()end
+    elseif s.state=="complete" then
+        local won=s.score==s.needed
+        fields.heading:SetText(won and "|cffffd987VICTORY|r" or "|cffe28c83DEFEAT|r")
+        fields.detail:SetText("SHOWDOWN RESULT · ROUND TIMELINE")
+        fields.line1:Hide();fields.line2:Hide()
+        for i,chip in ipairs(fields.chips)do
+            chip.frame:SetShown(i<=s.bestOf)
+            local row=s.rounds[i]
+            chip.result:SetText(row and (row.outcome=="won" and "|cff9fe57dWIN|r" or "|cfff17a70LOSS|r") or "—")
+        end
+        fields.line3:SetText("Both local duel observations agree · unranked")
+        Buttons("Rematch series",Act("Invite",s.peer.guid,s.bestOf),"Close",function()Dismiss(s)end)
+    else HideLive();return end
+    if changed then
+        root:SetAlpha(1);root:Show()
+        if not ns.Settings.Get("reduceMotion") then root:SetAlpha(0);ns.Motion.Fade(root,1,.20)end
+    else root:Show()end
+    U.TickLive(s)
+end
 function U.GetDiagnosticResources()
-    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,previews=stage and 1 or 0}
+    return {subscriptions=(unsubscribe and 1 or 0)+(liveBoard and 1 or 0),timers=timer and 1 or 0,previews=stage and 1 or 0}
 end

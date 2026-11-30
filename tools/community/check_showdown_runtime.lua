@@ -28,3 +28,23 @@ snap.last.conflict=true;assert(not P.GetRematchState(snap));snap.last.conflict=f
 snap.last.duelMode="tournament";assert(not P.GetRematchState(snap));snap.last.duelMode=nil
 snap.state="accepted";assert(not P.GetRematchState(snap));assert(launch==1)
 print("Showdown simulation and guarded Quick Rematch contracts: PASS")
+
+assert(loadfile("addon/DuelsReimagined/Core/ShowdownSession.lua"))("DuelsReimagined",ns)
+local L=ns.ShowdownSession
+assert(not L.IsTestBuild() and not L.CanCommunicate() and not L.IsEngaged())
+assert(L.GetDiagnosticResources().subscriptions==0 and L.GetDiagnosticResources().timers==0)
+assert(not L.Invite("Player-2-BBB",3) and L.GetSnapshot().state=="disabled")
+local a,b=L.RunSelfTest(print)
+assert(a==10 and b==0,"Showdown adapter isolated tests failed")
+print("Showdown private adapter and locked gate: PASS")
+-- Future separately authorized ranked builds preserve a confirmed prior mode.
+snap.state="idle";rank=true;local rankedLaunch=false
+ns.CompetitiveLifecycle={GetRematchMode=function(id)return id==123 and "ranked" or nil end,
+    RankedAvailability=function()return true end}
+snap.last.id=123
+ns.DuelDetection.LaunchWidgetChallenge=function(ranked,guid)assert(guid==target);rankedLaunch=ranked;return true end
+assert(P.GetRematchState(snap).ranked and P.Rematch(target) and rankedLaunch)
+ns.CompetitiveLifecycle.RankedAvailability=function()return false end
+assert(not P.Rematch(target))
+snap.last.id=124;assert(not P.Rematch(target))
+print("Ranked rematch preserves prior mode without downgrade: PASS")

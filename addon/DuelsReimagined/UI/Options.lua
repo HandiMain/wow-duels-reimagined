@@ -359,7 +359,11 @@ local hudAdaptiveRow=AddToggle(hudCard,"widget","duelHUDAdaptive","Adaptive layo
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
 local rematchRow=AddToggle(hudCard,"widget","duelHUDRematch","Show Quick Rematch",
-    "Offer an unranked rematch after an observed duel with the same selected opponent.",-200,false)
+    "Offer a rematch after an observed duel with the same selected opponent.",-200,false)
+local showdownConsentRow=AddToggle(hudCard,"widget","showdownConsent","Showdowns (private test)",
+    "Allow invitations and series messages with a compatible previous duel opponent. No ranking or rewards.",-200,false)
+local showdownCountdownRow=AddToggle(hudCard,"widget","showdownCountdown","Showdown countdown",
+    "Use the exclusive Showdown animation for an assigned series round.",-200,false)
 local showdownPreviewButton=Style.Action(hudCard,"Preview Showdowns","footer")
 showdownPreviewButton:SetHeight(30);MarkPosition(showdownPreviewButton,hudCard,-200)
 showdownPreviewButton:SetScript("OnClick",function()
@@ -1032,7 +1036,7 @@ local widgetGroups = {
         { widget = hudEnabledRow }, { widget = hudLockRow }, { widget = hudAdaptiveRow },
         { widget = hudScale }, { widget = hudOpacity }, { widget = resetHUD, height=30 },
         { widget = hudStatsRow }, { widget = sessionPreviewButton, height=30 }, { widget = resetSession, height=30 },
-        { widget = rematchRow }, { widget = showdownPreviewButton, height=30 },
+        { widget = rematchRow }, { widget = showdownConsentRow }, { widget = showdownCountdownRow }, { widget = showdownPreviewButton, height=30 },
         { widget = instanceRows[1] }, { widget = instanceRows[2] },
         { widget = instanceRows[3] }, { widget = instanceRows[4] }, { widget = instanceRows[5] }, { widget = instanceRows[6] },
         { widget = editTournamentHUD, height=30 },
@@ -1122,6 +1126,7 @@ function Options.Refresh()
         widget:SetChecked(Settings.Get(entry.key))
         widget:SetModified(Settings.IsModified(entry.key))
     end
+    showdownConsentRow:SetAvailable(ns.ShowdownSession and ns.ShowdownSession.IsTestBuild(),"Private Showdown testing is not enabled in this build.")
     for _,row in ipairs({instanceRows[2],instanceRows[3],instanceRows[4],instanceRows[5],instanceRows[6]}) do
         row:SetAvailable(Settings.Get("duelHUDHideInstances"),"Enable automatic instance hiding first.")
     end
