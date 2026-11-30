@@ -4,8 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-- Current candidate: **R26 — Custom Duel Announcer** (IDEA; awaiting decision).
-- Completed decisions: **25 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R21 initial solo UI accepted and automated pass; R02, R07, R08, R09, R12, R13, R15, R17, R19, R20, R23 and R25 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 and R16 skipped for now; R18 deferred to final Options redesign; R22 deferred to last feature before release; R24 explicitly deferred to Academy. 9 candidates remain undecided. Live release gates remain open.
+- Current milestone: **Completeness and consistency audit** before Academy; all 34 candidate decisions recorded. No new feature or live activation authorized.
+- Completed decisions: **34 / 34**. R01, R03 and R10 current development checkpoints closed; R14 automated and solo out-of-combat pass, frozen pending remaining tests; R21 initial solo UI accepted and automated pass; R02, R07, R08, R09, R12, R13, R15, R17, R19, R20, R23, R25 and R26 skipped; R04/R05 frozen pending private testing; R06 deferred to Academy (inferred from advancing to R07, reversible); R11 and R16 skipped for now; R18 deferred to final Options redesign; R22 deferred to last feature before release; R24 and R27–R34 explicitly deferred to Academy. No candidates remain undecided. Live release gates remain open.
 - Last automated implementation checkpoint: `d2583433b8953d386510afd455cc7c5d47f3ab32`, GitHub Actions [46490885010](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/46490885010), success. Public profile's separate frozen checkpoint remains `40e8abc`.
 - Public Duelist Profiles is frozen at that private-test checkpoint. No general activation; multiplayer verification remains scheduled for December 15, 2026. Do not reopen this subsystem without user authorization.
 - Academy is currently deferred/hidden, not deleted. All Academy-specific ideas are last in this queue. Earlier gameplay candidates must not silently activate it.
@@ -71,20 +71,20 @@ R IDs define the new execution order. Original numbers preserve traceability to 
 |---|---:|---|---|---|---|---|
 | R24 | 32 | Training Grounds | Polestar Arcade | Optional reaction, memory and timing minigames; unrelated to competitive achievements. | DEFER TO ACADEMY | IDEA |
 | R25 | 33 | Broadcast Mode | ArenaLive Spectator | Extend existing tournament/series presentation for streamers; no invented spectator or remote stats. Series integration conditional on idea 5. | SKIP | IDEA |
-| R26 | 34 | Custom Duel Announcer | Counterclock; ArenaCoachTBC | Optional announcements through existing audio and Notifications owners, accessible controls and restrained defaults. | UNDECIDED | IDEA |
+| R26 | 34 | Custom Duel Announcer | Counterclock; ArenaCoachTBC | Optional announcements through existing audio and Notifications owners, accessible controls and restrained defaults. | SKIP | IDEA |
 
 ### E — Duelist Academy (last major feature)
 
 | Roadmap ID | Original idea | Candidate | Reference leads | Scope / decision constraint | Decision | Status |
 |---|---:|---|---|---|---|---|
-| R27 | 9 | Ability Encyclopedia | Counterclock; ArenaCoachTBC | Separate versioned Retail/Forever knowledge, current verified spells, talents, cooldowns and CC; no treating old TBC data as current. | UNDECIDED | IDEA |
-| R28 | 10 | Talent Inspection | Counterclock | Native inspect only, exact identity and client support, explicit unavailable state; no peer claims. | UNDECIDED | IDEA |
-| R29 | 11 | Matchup Strategies | ArenaCoachTBC; Counterclock | Original accurate specialization-specific guides, independently reviewed sources and patch applicability. | UNDECIDED | IDEA |
-| R30 | 12 | Interactive Lessons | ArenaCoachTBC | Isolated scenarios, evidence-based answers and explanations, no fake real progression. | UNDECIDED | IDEA |
-| R31 | 13 | Opponent Tendencies | ArenaCoachTBC | Only supported observed encounters, sample counts and uncertainty; avoid predictive certainty. | UNDECIDED | IDEA |
-| R32 | 14 | Advanced Duel Review | ArenaCoachTBC; existing CombatRecorder/CombatReviewUI | Reuse deferred recorder and timeline; review readable facts, not inferred hidden casts or mistakes. | UNDECIDED | IDEA |
-| R33 | 15 | Combat Knowledge Indicators | Existing probe/recorder; ArenaCoachTBC | Shared observed/estimated/manual/unavailable labeling; not a new tracking engine. | UNDECIDED | IDEA |
-| R34 | 16 | Training Recommendations | ArenaCoachTBC; existing history | Suggest relevant lessons from verified history and reviewed knowledge; no universal skill score. | UNDECIDED | IDEA |
+| R27 | 9 | Ability Encyclopedia | Counterclock; ArenaCoachTBC | Separate versioned Retail/Forever knowledge, current verified spells, talents, cooldowns and CC; no treating old TBC data as current. | DEFER TO ACADEMY | IDEA |
+| R28 | 10 | Talent Inspection | Counterclock | Native inspect only, exact identity and client support, explicit unavailable state; no peer claims. | DEFER TO ACADEMY | IDEA |
+| R29 | 11 | Matchup Strategies | ArenaCoachTBC; Counterclock | Original accurate specialization-specific guides, independently reviewed sources and patch applicability. | DEFER TO ACADEMY | IDEA |
+| R30 | 12 | Interactive Lessons | ArenaCoachTBC | Isolated scenarios, evidence-based answers and explanations, no fake real progression. | DEFER TO ACADEMY | IDEA |
+| R31 | 13 | Opponent Tendencies | ArenaCoachTBC | Only supported observed encounters, sample counts and uncertainty; avoid predictive certainty. | DEFER TO ACADEMY | IDEA |
+| R32 | 14 | Advanced Duel Review | ArenaCoachTBC; existing CombatRecorder/CombatReviewUI | Reuse deferred recorder and timeline; review readable facts, not inferred hidden casts or mistakes. | DEFER TO ACADEMY | IDEA |
+| R33 | 15 | Combat Knowledge Indicators | Existing probe/recorder; ArenaCoachTBC | Shared observed/estimated/manual/unavailable labeling; not a new tracking engine. | DEFER TO ACADEMY | IDEA |
+| R34 | 16 | Training Recommendations | ArenaCoachTBC; existing history | Suggest relevant lessons from verified history and reviewed knowledge; no universal skill score. | DEFER TO ACADEMY | IDEA |
 
 ## Existing completion obligations (not new candidates)
 
@@ -175,3 +175,5 @@ User accepted freezing R04/R05 until the planned December 15 private two-account
 2026-11-30 — User explicitly deferred R24 Training Grounds to Academy. Keep reaction, interrupt timing, ability recognition and cooldown memory minigame concepts for future Academy design; no competitive progression and no skill certification. R25 next, undecided. Reviewed Polestar UI/PartyPanel.lua and Quests/Party.lua for visible-only refresh, unavailable/offline state and sender validation, and current TournamentHUD, ShowdownUI and WarGames presentation boundaries. Broadcast mode would reuse existing scoreboard and confirmed/observable data, not invent remote health, damage, spectator access or scores; no additional peer protocol assumed. Recommend waiting for real tournament/Showdown/spectator tests before extending broadcast presentation. No gameplay changes authorized.
 
 2026-11-30 — User skipped R25 Broadcast Mode. R26 next, undecided. Reviewed Polestar UI/Toasts.lua and UI/ClassToast.lua, current CountdownAudio, Notifications and DuelResult audio call sites. Proposal is optional coordinated announcer cues through existing audio ownership, no duplicate gameplay engine, no unconfirmed announcements or unlicensed voice assets. Existing countdown/result sounds cover substantial overlap; recommend deferral or skip unless a distinct coordinated voice pack is desired. No gameplay changes authorized.
+
+2026-11-30 — User explicitly skipped R26 Custom Duel Announcer and deferred each of R27 Ability Encyclopedia, R28 Talent Inspection, R29 Matchup Strategies, R30 Interactive Lessons, R31 Opponent Tendencies, R32 Advanced Duel Review, R33 Combat Knowledge Indicators and R34 Training Recommendations to Academy. 34/34 decisions recorded; no individual Academy implementation approved. Existing deferred recorder and Academy files remain excluded from TOC. User authorized audit and correction of confirmed defects in existing scope, not feature expansion or activation. Next milestone: completeness and consistency audit, followed by unresolved existing obligations. R18 stays with final Options redesign and R22 stays last before release.
