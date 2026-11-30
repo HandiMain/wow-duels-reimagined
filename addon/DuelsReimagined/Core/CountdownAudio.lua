@@ -153,6 +153,14 @@ function A.GetRecordNotificationChoices(selected)
     end
     return out
 end
+function A.GetBoundarySoundChoices(selected)
+    local out={{key="builtin:warning",label="Blizzard warning (default)"}}
+    AppendShared(out)
+    if SharedName(selected) and not SharedPath(selected) then
+        out[#out+1]={key=selected,label=SharedName(selected).." (unavailable)"}
+    end
+    return out
+end
 function A.ResolveRecordNotificationSound(key) return SharedPath(key) end
 function A.GetSharedSoundCount() return #SharedChoices() end
 function A.IsAvailable(key)
@@ -224,15 +232,16 @@ function A.GetResultSoundCounts()
     RefreshCatalog()
     return #resultOrder.victory,#resultOrder.defeat
 end
-local handle,kind
+local handle,kind,boundaryTimer
 function A.Stop(which)
     if which and which~=kind then return end
+    if boundaryTimer then boundaryTimer:Cancel();boundaryTimer=nil end
     local old=handle;handle=nil;kind=nil
     if old and type(StopSound)=="function" then pcall(StopSound,old,0) end
 end
-local function PlayPath(path,channel,owner)
-    if type(PlaySoundFile)~="function" then return false end
-    local ok,played,id=pcall(PlaySoundFile,path,channel)
+local function PlayNative(fn,path,channel,owner)
+    if type(fn)~="function" then return false end
+    local ok,played,id=pcall(fn,path,channel)
     if not ok then return false end
     if type(issecretvalue)=="function" then
         local safe,secret=pcall(issecretvalue,played)
@@ -245,6 +254,34 @@ local function PlayPath(path,channel,owner)
         if type(id)=="number" then handle=id end
     end
     return played==true
+end
+local function PlayPath(path,channel,owner)
+    return PlayNative(PlaySoundFile,path,channel,owner)
+end
+function A.PlayBoundary()
+    -- Use the existing audio handle. Do not interrupt a fight/result cue.
+    if Settings.Get("boundaryEnabled")~=true or Settings.Get("boundarySound")~=true then return false end
+    if kind and kind~="boundary" and handle and type(IsSoundHandlePlaying)=="function" then
+        local ok,playing=pcall(IsSoundHandlePlaying,handle)
+        if not ok or (issecretvalue and issecretvalue(playing)) or playing==true then return false end
+    end
+    if not C_Timer or type(C_Timer.NewTimer)~="function" then return false end
+    local key=Settings.Get("boundarySoundPack")
+    local path=SharedPath(key)
+    local builtin=key=="builtin:warning" and SOUNDKIT and SOUNDKIT.RAID_WARNING
+    if not path and not builtin then return false end
+    A.Stop()
+    local played
+    if path then played=PlayPath(path,"SFX","boundary")
+    else played=PlayNative(PlaySound,builtin,"SFX","boundary") end
+    if played then
+        local timer
+        timer=C_Timer.NewTimer(5,function()
+            if boundaryTimer==timer then boundaryTimer=nil;A.Stop("boundary") end
+        end)
+        boundaryTimer=timer
+    end
+    return played
 end
 function A.Play(stage)
     A.Stop()
@@ -281,7 +318,7 @@ function A.PlayResult(which)
         Settings.Get(prefix.."AudioChannel") or "SFX",which)
 end
 function A.GetDiagnosticResources()
-    return {handles=handle and 1 or 0,timers=0}
+    return {handles=handle and 1 or 0,timers=boundaryTimer and 1 or 0}
 end
 
 -- Inspect the actual catalogue, not inferred file availability. Optional

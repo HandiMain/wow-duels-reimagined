@@ -3,13 +3,18 @@ local _,ns=...
 local U={};ns.DuelBoundaryUI=U
 local B,M,S=ns.DuelBoundary,ns.Motion,ns.Settings
 local art="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
-local compass,needle,specular,dial,halo,label,status,marker,overlay,glow
+local compass,needle,specular,dial,halo,label,status,marker,overlay,mapCaption,glow
 local dots,cosines,sines={},{},{}
 local phaseKey,turnKey={},{}
 local turn,stage,lastText,lastStatus,side=0,nil,nil,nil,nil
 local color={inside={.30,.90,.38},near={1,.72,.16},outside={1,.18,.12},unavailable={.65,.62,.56}}
 local c=color.unavailable
 local ringOpacity,warningIntensity=.8,.65
+local dragging,freePosition,mouseEnabled=false,nil,false
+local function CanDrag()
+    return B.IsPreviewing() and S.Get("boundaryCompass")==false
+        and S.Get("boundaryShowCompass")==true
+end
 local function Plain(v)
     if type(issecretvalue)=="function" then local ok,s=pcall(issecretvalue,v);if not ok or s then return nil end end
     return v
@@ -26,6 +31,22 @@ local function Tex(f,file,layer)
     t:SetTexture(art..file)
     return t
 end
+local function StopDrag(save)
+    if not dragging then return end
+    dragging=false;compass:StopMovingOrSizing()
+    if save and CanDrag() and Call(InCombatLockdown)==false then
+        local x,y=compass:GetCenter()
+        x,y=Num(x),Num(y)
+        local fs,us=Num(compass:GetEffectiveScale()),Num(UIParent:GetEffectiveScale())
+        local w,h=Num(UIParent:GetWidth()),Num(UIParent:GetHeight())
+        if x and y and fs and us and us>0 and w and h and w>0 and h>0 then
+            local nx,ny=S.ClampVisualLayout(x*fs/us/w,y*fs/us/h,S.Get("boundaryScale"),w,h,124,138)
+            if nx then S.SetVisualLayout("boundaryCompass",nx,ny,1) end
+        end
+        B.ExtendPreview()
+    end
+    freePosition=nil
+end
 local function BuildCompass()
     local root=ns.DuelHUD.GetRegularNotificationAnchor()
     if not root then return end
@@ -40,6 +61,12 @@ local function BuildCompass()
     specular:SetDrawLayer("OVERLAY",2)
     label=ns.Style.Text(compass,"",13,{1,.82,.39});label:SetPoint("CENTER",compass,"CENTER",0,-33)
     status=ns.Style.Text(compass,"",9,{1,.82,.39});status:SetPoint("TOP",compass,"BOTTOM",0,7)
+    compass:SetMovable(true);compass:RegisterForDrag("LeftButton")
+    compass:SetScript("OnDragStart",function()
+        if not CanDrag() or Call(InCombatLockdown)~=false then return end
+        dragging=true;B.ExtendPreview();compass:StartMoving()
+    end)
+    compass:SetScript("OnDragStop",function()StopDrag(true)end)
     compass:Hide()
 end
 local function BuildMap()
@@ -53,6 +80,8 @@ local function BuildMap()
         cosines[i],sines[i]=math.cos(angle),math.sin(angle)
     end
     marker=Tex(overlay,"BoundaryNeedle.tga","OVERLAY");marker:SetSize(13,13);marker:Hide()
+    mapCaption=ns.Style.Text(overlay,"PREVIEW",10,{1,.82,.39})
+    mapCaption:SetPoint("BOTTOM",overlay,"BOTTOM",0,6);mapCaption:Hide()
     overlay:Hide()
 end
 local function BuildGlow()
@@ -63,10 +92,10 @@ local function BuildGlow()
 end
 local function Hide()
     M.Stop(phaseKey);M.Stop(turnKey)
-    if compass then M.Stop(compass);compass:Hide() end
+    if compass then StopDrag(false);compass:EnableMouse(false);mouseEnabled=false;M.Stop(compass);compass:Hide() end
     if overlay then overlay:Hide() end
     if glow then glow:Hide() end
-    stage,lastText,lastStatus,side=nil,nil,nil,nil
+    stage,lastText,lastStatus,side=nil,nil,nil,nil;freePosition=nil
 end
 local function ApplyTurn(_,a)
     turn=a
@@ -95,16 +124,43 @@ local function Place()
     side=want;compass:ClearAllPoints()
     compass:SetPoint(left and "RIGHT" or "LEFT",root,left and "TOPLEFT" or "TOPRIGHT",left and 12 or -12,-34)
 end
+local function PlaceFree()
+    if dragging then return end
+    local x,y=S.GetVisualLayout("boundaryCompass")
+    local w,h=Num(UIParent:GetWidth()),Num(UIParent:GetHeight())
+    if not w or not h then return end
+    local nx,ny,scale=S.ClampVisualLayout(x,y,S.Get("boundaryScale") or 1,w,h,124,138)
+    if not nx or not scale or scale<=0 then return end
+    if freePosition and freePosition[1]==nx and freePosition[2]==ny and freePosition[3]==scale
+        and freePosition[4]==w and freePosition[5]==h then return end
+    freePosition={nx,ny,scale,w,h}
+    compass:SetScale(scale)
+    compass:ClearAllPoints()
+    compass:SetPoint("CENTER",UIParent,"BOTTOMLEFT",nx*w/scale,ny*h/scale)
+end
 local function PaintCompass(s)
     local root=ns.DuelHUD.GetRegularNotificationAnchor()
-    if not S.Get("boundaryCompass") or not root or not root:IsShown() then
-        if compass then compass:Hide();M.Stop(turnKey);M.Stop(compass) end
+    local attached=S.Get("boundaryCompass")==true
+    if not S.Get("boundaryShowCompass") or attached and (not root or not root:IsShown()) then
+        if compass then StopDrag(false);compass:EnableMouse(false);mouseEnabled=false;compass:Hide();M.Stop(turnKey);M.Stop(compass) end
         return
     end
     if not compass then BuildCompass() end
     if not compass then return end
-    compass:SetScale(S.Get("boundaryScale") or 1)
-    Place()
+    local parent=attached and root or UIParent
+    if compass:GetParent()~=parent then
+        StopDrag(false);compass:ClearAllPoints();compass:SetParent(parent)
+        compass:SetFrameStrata("MEDIUM");compass:SetFrameLevel(parent:GetFrameLevel()+5)
+        compass:SetClampedToScreen(not attached);side=nil;freePosition=nil
+    end
+    local movable=s.preview==true and not attached and Call(InCombatLockdown)==false
+    if mouseEnabled~=movable then
+        if not movable then StopDrag(false) end
+        compass:EnableMouse(movable);mouseEnabled=movable
+    end
+    if attached then
+        compass:SetScale(S.Get("boundaryScale") or 1);Place()
+    else PlaceFree() end
     local fresh=not compass:IsShown()
     if fresh then compass:SetAlpha(0);compass:Show();M.Fade(compass,1,.18) end
     halo:SetVertexColor(unpack(c));needle:SetVertexColor(unpack(c))
@@ -115,30 +171,36 @@ local function PaintCompass(s)
         elseif math.abs(delta)>.012 then M.Value(turnKey,turn,turn+delta,.12,ApplyTurn) end
     else M.Stop(turnKey) end
     local t=s.distance and ("~"..math.floor(s.distance+.5).." yd") or "—"
-    local desc=s.preview and "PREVIEW" or s.stage=="outside" and "RETURN NOW"
+    local desc=s.preview and (movable and "PREVIEW • DRAG" or "PREVIEW") or s.stage=="outside" and "RETURN NOW"
         or s.stage=="near" and "EST. EDGE" or s.distance and "EST. CENTER" or "POSITION UNAVAILABLE"
     if t~=lastText then label:SetText(t);lastText=t end
     if desc~=lastStatus then status:SetText(desc);lastStatus=desc end
     status:SetTextColor(unpack(c))
 end
 local function PaintMap(s)
-    if not S.Get("boundaryMinimap") or s.preview or not s.north or not Minimap or not Minimap:IsShown() then
+    if not S.Get("boundaryMinimap") or not Minimap or not Minimap:IsShown() or not s.preview and not s.north then
         if overlay then overlay:Hide() end;return
     end
-    local radius=Num(Call(C_Minimap and C_Minimap.GetViewRadius))
     local w,h=Num(Minimap:GetWidth()),Num(Minimap:GetHeight())
-    local rotate=Call(GetCVar,"rotateMinimap")
-    if not radius or radius<=0 or not w or not h or w<=0 or h<=0 or (rotate~="0" and rotate~="1") or rotate=="1" and not s.facing then
-        if overlay then overlay:Hide() end;return
+    if not w or not h or w<=0 or h<=0 then if overlay then overlay:Hide() end;return end
+    local half=math.min(w,h)*.5
+    local cx,cy,rr
+    if s.preview then
+        -- Sample geometry only: no coordinate, map scale, or facing API.
+        rr=half*.64;cx=-rr*s.distance/s.radius*.8;cy=0
+    else
+        local radius=Num(Call(C_Minimap and C_Minimap.GetViewRadius))
+        local rotate=Call(GetCVar,"rotateMinimap")
+        if not radius or radius<=0 or (rotate~="0" and rotate~="1") or rotate=="1" and not s.facing then
+            if overlay then overlay:Hide() end;return
+        end
+        local scale=half/radius
+        cx,cy=B.Project(s.north,s.west,rotate=="1" and s.facing or 0)
+        cx,cy=cx*scale,cy*scale;rr=s.radius*scale
     end
     if not overlay then BuildMap() end
     if not overlay then return end
-    local half=math.min(w,h)*.5
-    local scale=half/radius
-    local f=rotate=="1" and s.facing or 0
-    local cx,cy=B.Project(s.north,s.west,f)
-    cx,cy=cx*scale,cy*scale
-    local rr=s.radius*scale
+    mapCaption:SetShown(s.preview==true)
     -- Conservative circular clipping works on round and square minimaps.
     local limit=math.max(0,half-3)
     local size=math.max(1.7,math.min(4,rr*math.pi*2/#dots+1))
@@ -173,5 +235,6 @@ end
 B.SetPresenter(Paint)
 function U.GetDiagnosticResources()
     return {compasses=compass and 1 or 0,mapDots=#dots,vignettes=glow and 1 or 0,
+        dragging=dragging and 1 or 0,
         visible=(compass and compass:IsShown() and 1 or 0)+(overlay and overlay:IsShown() and 1 or 0)+(glow and glow:IsShown() and 1 or 0)}
 end

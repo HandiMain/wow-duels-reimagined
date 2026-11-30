@@ -116,29 +116,35 @@ local presenter,seen,previewTime,elapsed,lastSound
 local function Simulated() return ns.CompetitivePreview and ns.CompetitivePreview.IsActive() end
 local function Enabled() return ns.Client.IsSupported() and ns.Settings.Get("boundaryEnabled")==true end
 local function Any()
-    return ns.Settings.Get("boundaryCompass") or ns.Settings.Get("boundaryMinimap")
+    return ns.Settings.Get("boundaryShowCompass") or ns.Settings.Get("boundaryMinimap")
         or ns.Settings.Get("boundaryVignette") or ns.Settings.Get("boundarySound")
 end
 local function Outdoor()return Flag(IsInInstance)==false end
 local function Paint(s)if presenter then presenter(s) end end
 local function Halt()
+    if live.Active() or previewTime then
+        if ns.CountdownAudio then ns.CountdownAudio.Stop("boundary") end
+    end
     live.Stop();previewTime=nil;elapsed=0
     frame:SetScript("OnUpdate",nil);frame:UnregisterAllEvents()
     Paint(nil)
+end
+local function PaintPreview()
+    local t=previewTime%15
+    Paint({preview=true,stage=t>=10 and "outside" or t>=6 and "near" or "inside",
+        radius=80,distance=20+60*math.min(1,t/11),angle=t*.4})
 end
 local function Tick(_,dt)
     if not Enabled() or not Any() or Simulated() then Halt();return end
     elapsed=(elapsed or 0)+dt
     if previewTime then
         previewTime=previewTime+dt
-        if previewTime>=15 then Halt();return end
+        if previewTime>=30 then Halt();return end
     end
     if elapsed<.05 then return end
     elapsed=0
     if previewTime then
-        local t=previewTime
-        Paint({preview=true,stage=t>=10 and "outside" or t>=6 and "near" or "inside",
-            radius=80,distance=20+60*math.min(1,t/11),angle=t*.4})
+        PaintPreview()
     elseif live.Active() then
         if not Outdoor() then Halt();return end
         Paint(live.Sample())
@@ -176,8 +182,7 @@ frame:SetScript("OnEvent",function(_,event)
             local now=Num(Call(GetTime))
             if now and (not lastSound or now-lastSound>=3) then
                 lastSound=now
-                local id=SOUNDKIT and SOUNDKIT.RAID_WARNING
-                if id then Call(PlaySound,id,"SFX") end
+                if ns.CountdownAudio then ns.CountdownAudio.PlayBoundary() end
             end
         end
     elseif event=="DUEL_INBOUNDS" then live.Cross(false) end
@@ -187,7 +192,8 @@ function B.SetPresenter(fn) presenter=fn end
 function B.Refresh()
     if not Enabled() or not Any() or Simulated() then Halt()
     elseif live.Active() then Paint(live.Sample())
-    elseif not previewTime then Paint(nil) end
+    elseif previewTime then PaintPreview()
+    else Paint(nil) end
 end
 function B.TogglePreview()
     if previewTime then Halt();return true end
@@ -196,11 +202,21 @@ function B.TogglePreview()
     if s.state~="idle" or s.active or s.challenge or Simulated() or Flag(InCombatLockdown)~=false then
         return false,"Finish your duel or combat first."
     end
-    if not ns.DuelHUD or not ns.DuelHUD.GetRegularNotificationAnchor():IsShown() then
-        return false,"Show the Duel Widget first."
+    -- Sample only: map geometry is supplied by the UI, never player position.
+    Halt();previewTime=0;StartDriver(true);PaintPreview();return true
+end
+function B.IsPreviewing() return previewTime~=nil end
+function B.ExtendPreview()
+    if previewTime then previewTime=previewTime%15 end
+end
+function B.PreviewSound()
+    local s=ns.DuelDetection.GetSnapshot()
+    if not Enabled() or not ns.Settings.Get("boundarySound") then return false,"Enable boundary warning sound first." end
+    if s.state~="idle" or s.active or s.challenge or Simulated() or Flag(InCombatLockdown)~=false then
+        return false,"Finish your duel or combat first."
     end
-    -- Sample only: no position, native events, map overlay or audio.
-    Halt();previewTime=0;StartDriver(true);return true
+    if ns.CountdownAudio and ns.CountdownAudio.PlayBoundary() then return true end
+    return false,"Sound unavailable or another cue is playing."
 end
 function B.GetDiagnosticResources()
     return {subscriptions=1,timers=frame:GetScript("OnUpdate") and 1 or 0,

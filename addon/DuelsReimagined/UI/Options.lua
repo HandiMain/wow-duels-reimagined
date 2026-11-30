@@ -358,7 +358,8 @@ local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
 local boundaryRows={}
 boundaryRows[1]=AddToggle(boundaryCard,"widget","boundaryEnabled","Enable boundary assistant","Guide you during ordinary outdoor duels.",-90,false)
-boundaryRows[2]=AddToggle(boundaryCard,"widget","boundaryCompass","Attached compass","Show an estimated direction and distance beside the Duel Widget.",-120,false)
+boundaryRows[2]=AddToggle(boundaryCard,"widget","boundaryCompass","Attach compass to widget","Off: move the independent compass during preview. Its position is saved.",-120,false)
+boundaryRows[6]=AddToggle(boundaryCard,"widget","boundaryShowCompass","Show compass","Show the compass, attached or independently positioned.",-120,false)
 boundaryRows[3]=AddToggle(boundaryCard,"widget","boundaryMinimap","Minimap boundary ring","Show an estimated area when the minimap scale is readable.",-150,false)
 boundaryRows[4]=AddToggle(boundaryCard,"widget","boundaryVignette","Screen-edge warning","Show a restrained glow near the estimated edge or outside.",-180,false)
 boundaryRows[5]=AddToggle(boundaryCard,"widget","boundarySound","Boundary warning sound","Play an Effects-channel warning on Blizzard's out-of-bounds event.",-210,false)
@@ -376,6 +377,32 @@ for i,entry in ipairs({
     RegisterOption(key,title,help,"widget",row)
     boundarySliders[i]={row,key}
 end
+local boundarySoundChoice=Widgets.ChoiceRow(boundaryCard,"Boundary warning sound effect",
+    "Choose the default warning or a registered SharedMedia sound.",
+    function(key)Settings.Set("boundarySoundPack",key)end,
+    function()Settings.Reset("boundarySoundPack")end,false,false,true)
+local function RefreshBoundarySound()
+    local key=Settings.Get("boundarySoundPack")
+    boundarySoundChoice:SetChoices(ns.CountdownAudio.GetBoundarySoundChoices(key),key)
+end
+boundarySoundChoice.BeforeOpen=RefreshBoundarySound
+MarkPosition(boundarySoundChoice,boundaryCard,-350)
+RegisterOption("boundarySoundPack","Boundary warning sound effect","Select a Blizzard or SharedMedia warning sound.","widget",boundarySoundChoice)
+local boundarySoundPreview=Style.Action(boundaryCard,"Preview warning sound","footer")
+boundarySoundPreview:SetHeight(30);MarkPosition(boundarySoundPreview,boundaryCard,-380)
+boundarySoundPreview:SetScript("OnClick",function()
+    local ok,why=ns.DuelBoundary.PreviewSound()
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,boundarySoundPreview) end
+end)
+RegisterOption("previewBoundarySound","Preview boundary warning sound","Listen to the selected sound.","widget",boundarySoundPreview)
+local resetBoundaryPosition=Style.Action(boundaryCard,"Reset detached compass position","footer")
+resetBoundaryPosition:SetHeight(30);MarkPosition(resetBoundaryPosition,boundaryCard,-410)
+resetBoundaryPosition:SetScript("OnClick",function()
+    local x,y=Settings.DefaultVisualLayout("boundaryCompass")
+    Settings.SetVisualLayout("boundaryCompass",x,y,1);ns.DuelBoundary.Refresh()
+    if ns.Feedback then ns.Feedback.ConfirmAction(resetBoundaryPosition,"Position restored") end
+end)
+RegisterOption("resetBoundaryPosition","Reset detached compass position","Restore independent compass position.","widget",resetBoundaryPosition)
 local boundaryPreview=Style.Action(boundaryCard,"Preview boundary assistant","footer")
 boundaryPreview:SetHeight(30)
 MarkPosition(boundaryPreview,boundaryCard,-348)
@@ -383,7 +410,7 @@ boundaryPreview:SetScript("OnClick",function()
     local ok,why=ns.DuelBoundary.TogglePreview()
     if not ok and ns.Feedback then ns.Feedback.Toast(why,boundaryPreview) end
 end)
-RegisterOption("previewBoundary","Preview boundary assistant","Show labeled sample compass states; no real duel data","widget",boundaryPreview)
+RegisterOption("previewBoundary","Preview boundary assistant","Show sample compass and minimap states; drag detached compass to save its position.","widget",boundaryPreview)
 local countdownRow=AddToggle(countdownCard,"combatvisuals","duelCountdownVisual","Show duel countdown",
     "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.",-90,false)
 local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
@@ -919,10 +946,10 @@ local widgetGroups = {
         { widget = editTournamentHUD, height=30 },
     }},
     { card = boundaryCard, entries = {
-        {widget=boundaryRows[1]}, {widget=boundaryRows[2]}, {widget=boundaryRows[3]},
-        {widget=boundaryRows[4]}, {widget=boundaryRows[5]},
+        {widget=boundaryRows[1]}, {widget=boundaryRows[6]}, {widget=boundaryRows[2]}, {widget=boundaryRows[3]},
+        {widget=boundaryRows[4]}, {widget=boundaryRows[5]}, {widget=boundarySoundChoice}, {widget=boundarySoundPreview,height=30},
         {widget=boundarySliders[1][1]}, {widget=boundarySliders[2][1]}, {widget=boundarySliders[3][1]},
-        {widget=boundaryPreview,height=30},
+        {widget=resetBoundaryPosition,height=30}, {widget=boundaryPreview,height=30},
     }},
     { card = hudNotificationsCard, entries = {
         { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
@@ -996,7 +1023,13 @@ function Options.Refresh()
         widget:SetChecked(Settings.Get(entry.key))
         widget:SetModified(Settings.IsModified(entry.key))
     end
-    for i=2,#boundaryRows do boundaryRows[i]:SetAvailable(Settings.Get("boundaryEnabled"),"Enable the boundary assistant first.") end
+    local boundaryOn=Settings.Get("boundaryEnabled")
+    for i=2,#boundaryRows do boundaryRows[i]:SetAvailable(boundaryOn,"Enable the boundary assistant first.") end
+    boundaryRows[2]:SetAvailable(boundaryOn and Settings.Get("boundaryShowCompass"),"Enable the compass first.")
+    RefreshBoundarySound()
+    boundarySoundChoice:SetAvailable(boundaryOn and Settings.Get("boundarySound"),"Enable boundary warning sound first.")
+    boundarySoundChoice:SetModified(Settings.IsModified("boundarySoundPack"))
+    boundarySoundChoice.resetIcon:SetVertexColor(unpack(C.gold))
     recordNotify:SetAvailable(Settings.Get("notificationEnabled"),"Enable notifications first.")
     RefreshRecordSound()
     recordSound:SetAvailable(Settings.Get("notificationEnabled") and Settings.Get("notificationSounds") and Settings.Get("personalRecordNotifications"),"Enable notifications, sounds and personal records first.")

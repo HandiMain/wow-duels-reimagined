@@ -311,6 +311,27 @@ assert(#played==n+4)
 for i=n+1,n+3 do assert(played[i][1]==registry["Bell & Gong"] and played[i][2]=="Dialog") end
 assert(played[n+4][1]==registry["Sword - Heavy"] and played[n+4][2]=="Master")
 Advance(start+8.01);assert(A.GetDiagnosticResources().handles==0)
+-- Boundary warning reuses the same exact-name catalogue and one sound owner.
+assert(HasShared(A.GetBoundarySoundChoices("lsm:Bell & Gong"),"lsm:Bell & Gong"))
+prefs.boundaryEnabled=true;prefs.boundarySound=true;prefs.boundarySoundPack="lsm:Bell & Gong"
+local playedBefore=#played
+assert(A.PlayBoundary() and #played==playedBefore+1 and played[#played][1]==registry["Bell & Gong"] and played[#played][2]=="SFX")
+assert(A.GetDiagnosticResources().handles==1 and A.GetDiagnosticResources().timers==1)
+Advance(now+5)
+assert(A.GetDiagnosticResources().handles==0 and A.GetDiagnosticResources().timers==0)
+assert(A.PlayBoundary())
+A.Stop("countdown");assert(A.GetDiagnosticResources().handles==1)
+A.Stop("boundary");assert(A.GetDiagnosticResources().handles==0 and A.GetDiagnosticResources().timers==0)
+prefs.boundarySoundPack="lsm:Unregistered"
+playedBefore=#played;assert(not A.PlayBoundary() and #played==playedBefore)
+local oldPlaySound,oldSoundkit=PlaySound,SOUNDKIT
+SOUNDKIT={RAID_WARNING=123}
+PlaySound=function(id,channel)assert(id==123 and channel=="SFX");played[#played+1]={id,channel};return true,#played end
+prefs.boundarySoundPack="builtin:warning"
+assert(A.PlayBoundary());A.Stop("boundary")
+prefs.boundarySound=false;assert(not A.PlayBoundary())
+PlaySound,SOUNDKIT=oldPlaySound,oldSoundkit
+print("Boundary audio mock: PASS (SharedMedia, native cue, unavailable selection, scope and bounded stop)")
 -- Unregistering or disabling the provider leaves saved preferences intact.
 registry["Bell & Gong"]=nil
 assert(not A.IsAvailable("lsm:Bell & Gong") and A.GetSharedSoundCount()==1)

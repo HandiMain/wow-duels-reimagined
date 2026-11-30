@@ -90,7 +90,8 @@ local boolDefaults = {
     duelHUDAdaptive = true,
     duelHUDSessionStats = false,
     boundaryEnabled = true,
-    boundaryCompass = true,
+    boundaryCompass = true, -- attachment, not visibility
+    boundaryShowCompass = true,
     boundaryMinimap = true,
     boundaryVignette = true,
     boundarySound = false,
@@ -137,6 +138,7 @@ end
 
 function Settings.GetDefault(key)
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
+    if key=="boundarySoundPack" then return "builtin:warning" end
     if key=="personalRecordNotificationSound" then return "achievement" end
     if resultSoundKeys[key] then return resultDefaults[resultSoundKeys[key]] end
     if resultChannelKeys[key] then return "SFX" end
@@ -562,6 +564,10 @@ end
 function Settings.Get(key)
     local db = ReadDB()
     if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
+    if key=="boundarySoundPack" then
+        local v=db and db[key]
+        return (v=="builtin:warning" or ValidSharedSound(v)) and v or "builtin:warning"
+    end
     if key=="personalRecordNotificationSound" then
         local v=db and db[key];return ValidRecordSound(v) and v or "achievement"
     end
@@ -685,9 +691,10 @@ end
 
 -- Shared screen-layout storage. Only explicitly registered visual keys may
 -- be saved; editor drafts never touch SavedVariables.
-local visualKeys={countdown=true,tournamentHUD=true}
+local visualKeys={countdown=true,tournamentHUD=true,boundaryCompass=true}
 function Settings.DefaultVisualLayout(key)
     if key=="tournamentHUD" then return .5,.94,1 end
+    if key=="boundaryCompass" then return .45,.35,1 end
     return .5,.5,1
 end
 local function LayoutNumber(n)
@@ -754,6 +761,13 @@ function Settings.ResetAccessPositions()
 end
 
 function Settings.Set(key, value)
+    if key=="boundarySoundPack" then
+        if value~="builtin:warning" and not (ValidSharedSound(value) and ns.CountdownAudio and ns.CountdownAudio.ResolveRecordNotificationSound(value)) then return end
+        local db=WriteDB();if db[key]==value then return end;db[key]=value
+        if ns.CountdownAudio then ns.CountdownAudio.Stop("boundary") end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        return
+    end
     if boundaryNumbers[key] then
         if type(value)~="number" or value~=value or math.abs(value)==math.huge then return end
         local db=WriteDB();local v=BoundaryNumber(key,value)
@@ -938,6 +952,7 @@ function Settings.Set(key, value)
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key:match("^boundary") then
+        if (key=="boundarySound" or key=="boundaryEnabled") and not value and ns.CountdownAudio then ns.CountdownAudio.Stop("boundary") end
         if ns.DuelBoundary then ns.DuelBoundary.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "practiceDuels" then
@@ -1014,6 +1029,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.duelCountdownAudioChannel = Settings.Get("duelCountdownAudioChannel")
     db.duelFightSoundPack = Settings.Get("duelFightSoundPack")
     db.duelFightAudioChannel = Settings.Get("duelFightAudioChannel")
+    db.boundarySoundPack=Settings.Get("boundarySoundPack")
     db.personalRecordNotificationSound=Settings.Get("personalRecordNotificationSound")
     for key in pairs(resultSoundKeys) do db[key]=Settings.Get(key) end
     for key in pairs(resultChannelKeys) do db[key]=Settings.Get(key) end
