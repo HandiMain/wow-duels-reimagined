@@ -95,6 +95,10 @@ local boolDefaults = {
     boundaryMinimap = true,
     boundaryVignette = true,
     boundarySound = false,
+    boundaryPredictive = true,
+    boundaryReturnGuidance = true,
+    boundaryReturnFlash = true,
+    boundaryDynamicRing = true,
     duelCountdownVisual = true,
     duelCountdownSounds = true,
     duelFightSounds = true,
@@ -126,7 +130,21 @@ local function EllesmereReady()
         and ns.Theme.IsAvailable() or false
 end
 
-local boundaryNumbers={boundaryScale={1,.75,1.25},boundaryRingOpacity={.8,.2,1},boundaryWarningIntensity={.65,.1,1}}
+local boundaryNumbers={boundaryScale={1,.75,1.25},boundaryRingOpacity={.8,.2,1},boundaryWarningIntensity={.65,.1,1},
+    boundaryOpacity={1,.3,1},boundaryResponsiveness={1,.5,2},boundaryGlow={1,0,1},boundaryRingThickness={1,.5,2}}
+local boundaryChoices={
+    boundaryDistanceUnit={"yards","meters"},
+    boundaryDistanceMode={"center","edge","both"},
+    boundaryVisibility={"always","adaptive","warning","emergency"},
+    boundaryPreviewScenario={"auto","safe","near","outside","return"},
+    boundaryPalette={"classic","accessible"},
+    boundarySafeColor={"default","green","blue","teal","gold","orange","red","violet","white"},
+    boundaryNearColor={"default","green","blue","teal","gold","orange","red","violet","white"},
+    boundaryOutsideColor={"default","green","blue","teal","gold","orange","red","violet","white"},
+}
+local function BoundaryChoice(key,v)
+    for _,choice in ipairs(boundaryChoices[key]) do if v==choice then return choice end end
+end
 local function BoundaryNumber(key,v)
     local a=boundaryNumbers[key]
     if type(v)~="number" or v~=v or math.abs(v)==math.huge then return a[1] end
@@ -138,6 +156,7 @@ end
 
 function Settings.GetDefault(key)
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
+    if boundaryChoices[key] then return boundaryChoices[key][1] end
     if key=="boundarySoundPack" then return "builtin:warning" end
     if key=="personalRecordNotificationSound" then return "achievement" end
     if resultSoundKeys[key] then return resultDefaults[resultSoundKeys[key]] end
@@ -564,6 +583,7 @@ end
 function Settings.Get(key)
     local db = ReadDB()
     if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
+    if boundaryChoices[key] then return BoundaryChoice(key,db and db[key]) or boundaryChoices[key][1] end
     if key=="boundarySoundPack" then
         local v=db and db[key]
         return (v=="builtin:warning" or ValidSharedSound(v)) and v or "builtin:warning"
@@ -761,6 +781,13 @@ function Settings.ResetAccessPositions()
 end
 
 function Settings.Set(key, value)
+    if boundaryChoices[key] then
+        if not BoundaryChoice(key,value) then return end
+        local db=WriteDB();if db[key]==value then return end;db[key]=value
+        if ns.DuelBoundary then ns.DuelBoundary.Refresh() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        return
+    end
     if key=="boundarySoundPack" then
         if value~="builtin:warning" and not (ValidSharedSound(value) and ns.CountdownAudio and ns.CountdownAudio.ResolveRecordNotificationSound(value)) then return end
         local db=WriteDB();if db[key]==value then return end;db[key]=value
@@ -1013,6 +1040,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
         end
     end
     for key in pairs(boundaryNumbers) do db[key]=Settings.Get(key) end
+    for key in pairs(boundaryChoices) do db[key]=Settings.Get(key) end
     db.duelHUDScale = Settings.Get("duelHUDScale")
     db.duelHUDOpacity = Settings.Get("duelHUDOpacity")
     db.menuScale = Settings.NormalizeScale(db.menuScale)

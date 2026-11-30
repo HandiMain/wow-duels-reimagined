@@ -25,3 +25,26 @@ class BoundaryNeedleTests(unittest.TestCase):
         self.assertNotIn("specular:SetVertexColor", ui)
         self.assertNotIn('SetScript("OnUpdate"', ui)
         self.assertIn('marker=Tex(overlay,"BoundaryNeedle.tga","OVERLAY")', ui)
+
+    def test_functional_gauge_assets_and_single_model(self):
+        for name in ("BoundaryGaugeBase.tga", "BoundaryGaugeSegment.tga"):
+            data = (ROOT / "Media" / "Skin" / name).read_bytes()
+            self.assertEqual(struct.unpack_from("<HHBB", data, 12), (256, 256, 32, 40))
+            self.assertEqual(len(data), 18 + 256 * 256 * 4)
+            self.assertEqual(min(data[21::4]), 0)
+            self.assertEqual(max(data[21::4]), 255)
+        ui = (ROOT / "UI" / "DuelBoundaryUI.lua").read_text()
+        core = (ROOT / "Core" / "DuelBoundary.lua").read_text()
+        self.assertIn("local gaugeCount=24", ui)
+        self.assertIn("g:SetShown(dynamic and i<=filled)", ui)
+        self.assertIn("B.DistanceText(s,S.Get", ui)
+        self.assertIn("B.Visible(S.Get", ui)
+        self.assertNotIn("UnitPosition", ui)
+        self.assertIn("math.abs(v)<=40", core)
+        self.assertIn("sample.seconds<=2.5", core)
+        self.assertIn("not sample.distance then previousTime,previousDistance,velocity=nil,nil,nil", core)
+        options = (ROOT / "UI" / "Options.lua").read_text()
+        settings = (ROOT / "Core" / "Settings.lua").read_text()
+        for key in ("boundaryDistanceUnit","boundaryDistanceMode","boundaryVisibility","boundaryPreviewScenario","boundaryPredictive","boundaryReturnGuidance","boundaryReturnFlash","boundaryDynamicRing","boundaryPalette","boundarySafeColor","boundaryNearColor","boundaryOutsideColor","boundaryOpacity","boundaryResponsiveness","boundaryGlow","boundaryRingThickness"):
+            self.assertIn(key, options)
+            self.assertIn(key, settings)

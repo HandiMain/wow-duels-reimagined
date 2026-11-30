@@ -44,12 +44,43 @@ function B.Project(n,w,facing)
     local c,s=math.cos(facing or 0),math.sin(facing or 0)
     return -(w*c-n*s),n*c+w*s
 end
+-- Display conversion never feeds position, radius or crossing math.
+function B.DistanceText(s,unit,mode,returnGuide)
+    local d=Num(s.distance)
+    local r=Num(s.radius)
+    if not d or not r or r<=0 then return "—","POSITION UNAVAILABLE" end
+    local suffix=unit=="meters" and " m" or " yd"
+    local factor=unit=="meters" and .9144 or 1
+    local function F(v)return "~"..math.floor(math.max(0,v)*factor+.5) end
+    if s.outside and returnGuide then
+        -- A native warning can contradict the estimated circle. Do not
+        -- promise that walking zero yards will return the player to safety.
+        if d<r-1 then return "—","RETURN NOW" end
+        return F(d-r+8)..suffix,"EST. RETURN"
+    end
+    if mode=="both" then
+        return "C"..F(d).." E"..F(r-d)..suffix,"CENTER / EDGE"
+    elseif mode=="edge" then
+        return "E "..F(r-d)..suffix,d>r and "EST. EDGE PASSED" or "EST. EDGE"
+    end
+    return F(d)..suffix,"EST. CENTER"
+end
+function B.Visible(mode,s)
+    if s.preview then return true,1 end
+    if s.outside or s.stage=="outside" or s.returned then return true,1 end
+    if mode=="emergency" then return false,0 end
+    if mode=="warning" then return s.stage=="near",1 end
+    if mode=="adaptive" and s.stage=="inside" then return true,.28 end
+    return true,1
+end
 local function Build(api)
     local D={}
     local cycle,center,radius,observed,outside,stage
+    local previousTime,previousDistance,velocity,returnedUntil
     local sample={}
     function D.Stop()
         cycle,center,radius,observed,outside,stage=nil,nil,nil,nil,nil,nil
+        previousTime,previousDistance,velocity,returnedUntil=nil,nil,nil,nil
         for k in pairs(sample) do sample[k]=nil end
     end
     function D.Begin(id,peer)
@@ -71,6 +102,9 @@ local function Build(api)
         sample.cycle=cycle;sample.radius=radius;sample.outside=outside==true
         sample.distance,sample.angle,sample.north,sample.west,sample.facing=nil,nil,nil,nil,nil
         sample.stage=outside and "outside" or "unavailable"
+        sample.trend,sample.predicted,sample.seconds,sample.returned=nil,false,nil,false
+        local now=api.clock and api.clock()
+        sample.returned=not outside and now and returnedUntil and now<returnedUntil and (not api.returnFlash or api.returnFlash()) or false
         if center then
             local n,w,map=api.position("player")
             if n and map~=center.map then center=nil end
@@ -80,15 +114,40 @@ local function Build(api)
                 local facing=api.facing()
                 sample.distance=d;sample.north=dn;sample.west=dw;sample.facing=facing
                 if facing and d>=1 then sample.angle=B.Wrap(Bearing(dw,dn)-facing) end
-                if d>=radius*.80 or stage=="near" and d>=radius*.73 then stage="near" else stage="inside" end
+                if now and previousTime and previousDistance then
+                    local dt=now-previousTime
+                    if dt>0 and dt<=.6 then
+                        local v=(d-previousDistance)/dt
+                        if math.abs(v)<=40 then velocity=velocity and velocity*.55+v*.45 or v
+                        else velocity=nil end
+                    elseif dt<0 or dt>.6 then velocity=nil end
+                end
+                if now and (not previousTime or now~=previousTime) then
+                    previousTime,previousDistance=now,d
+                end
+                if velocity then
+                    sample.trend=velocity>1.5 and "outward" or velocity< -1.5 and "inward" or "steady"
+                    if velocity>=2 and d>=radius*.5 and d<radius then
+                        sample.seconds=(radius-d)/velocity
+                        sample.predicted=sample.seconds<=2.5
+                    end
+                end
+                local predictive=not api.predictive or api.predictive()
+                if not predictive then sample.predicted=false end
+                if d>=radius*.80 or stage=="near" and d>=radius*.73 or sample.predicted then stage="near" else stage="inside" end
                 sample.stage=outside and "outside" or stage
+                if sample.returned then sample.stage="returned" end
             end
         end
+        if not sample.distance then previousTime,previousDistance,velocity=nil,nil,nil end
+        if sample.returned then sample.stage="returned" end
         return sample
     end
     function D.Cross(out)
         if not cycle or (outside==true)==out then return false end
         outside=out
+        local now=api.clock and api.clock()
+        returnedUntil=not out and now and now+1.6 or nil
         local s=D.Sample()
         local d=s and s.distance
         -- A crossing provides a new radius estimate relative to our
@@ -110,7 +169,9 @@ local function Match(guid)
         if p and p.guid==guid then return unit end
     end
 end
-local live=Build({position=Position,match=Match,facing=function()return Num(Call(GetPlayerFacing))end})
+local live=Build({position=Position,match=Match,facing=function()return Num(Call(GetPlayerFacing))end,
+    clock=function()return Num(Call(GetTime))end,predictive=function()return ns.Settings.Get("boundaryPredictive")==true end,
+    returnFlash=function()return ns.Settings.Get("boundaryReturnFlash")~=false end})
 local frame=CreateFrame("Frame")
 local presenter,seen,previewTime,elapsed,lastSound
 local function Simulated() return ns.CompetitivePreview and ns.CompetitivePreview.IsActive() end
@@ -131,8 +192,18 @@ local function Halt()
 end
 local function PaintPreview()
     local t=previewTime%15
-    Paint({preview=true,stage=t>=10 and "outside" or t>=6 and "near" or "inside",
-        radius=80,distance=20+60*math.min(1,t/11),angle=t*.4})
+    local choice=ns.Settings.Get("boundaryPreviewScenario") or "auto"
+    local automatic=choice=="auto"
+    if automatic then choice=t<5 and "safe" or t<9 and "near" or t<12 and "outside" or "return" end
+    local stage=choice=="outside" and "outside" or choice=="near" and "near" or choice=="return" and ns.Settings.Get("boundaryReturnFlash")~=false and "returned" or "inside"
+    local d=choice=="outside" and 88 or choice=="near" and 61 or choice=="return" and 67 or 26
+    if automatic then
+        d=t<5 and 26+30*t/5 or t<9 and 56+24*(t-5)/4 or t<12 and 80+8*math.sin((t-9)*math.pi/3) or 80-54*(t-12)/3
+    end
+    Paint({preview=true,stage=stage,radius=80,distance=d,angle=t*.4,
+        outside=stage=="outside",returned=stage=="returned",
+        trend=choice=="near" and "outward" or choice=="return" and "inward" or "steady",
+        predicted=choice=="near" and ns.Settings.Get("boundaryPredictive")==true,seconds=choice=="near" and 2 or nil})
 end
 local function Tick(_,dt)
     if not Enabled() or not Any() or Simulated() then Halt();return end

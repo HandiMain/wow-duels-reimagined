@@ -363,11 +363,19 @@ boundaryRows[6]=AddToggle(boundaryCard,"widget","boundaryShowCompass","Show comp
 boundaryRows[3]=AddToggle(boundaryCard,"widget","boundaryMinimap","Minimap boundary ring","Show an estimated area when the minimap scale is readable.",-150,false)
 boundaryRows[4]=AddToggle(boundaryCard,"widget","boundaryVignette","Screen-edge warning","Show a restrained glow near the estimated edge or outside.",-180,false)
 boundaryRows[5]=AddToggle(boundaryCard,"widget","boundarySound","Boundary warning sound","Play an Effects-channel warning on Blizzard's out-of-bounds event.",-210,false)
+boundaryRows[7]=AddToggle(boundaryCard,"widget","boundaryPredictive","Movement-aware warnings","Warn earlier when measured outward movement suggests the estimated edge is close.",-240,false)
+boundaryRows[8]=AddToggle(boundaryCard,"widget","boundaryReturnGuidance","Estimated return distance","Outside the boundary, show an estimated return distance with a safety margin.",-270,false)
+boundaryRows[9]=AddToggle(boundaryCard,"widget","boundaryReturnFlash","Return confirmation","Briefly celebrate a native in-bounds event.",-300,false)
+boundaryRows[10]=AddToggle(boundaryCard,"widget","boundaryDynamicRing","Distance gauge","Fill the compass segments as you approach the estimated edge.",-330,false)
 local boundarySliders={}
 for i,entry in ipairs({
     {"boundaryScale","Compass size","Scale relative to the Duel Widget.",.75,1.25},
     {"boundaryRingOpacity","Minimap ring opacity","Adjust visibility of the estimated ring.",.2,1},
     {"boundaryWarningIntensity","Warning intensity","Adjust the screen-edge warning glow.",.1,1},
+    {"boundaryOpacity","Compass opacity","Adjust compass transparency.",.3,1},
+    {"boundaryResponsiveness","Arrow responsiveness","Higher values turn the arrow more quickly.",.5,2},
+    {"boundaryGlow","Compass glow","Adjust the breathing glow, or turn it off.",0,1},
+    {"boundaryRingThickness","Minimap ring thickness","Adjust the width of the minimap boundary markers.",.5,2},
 }) do
     local key,title,help=entry[1],entry[2],entry[3]
     local row=Widgets.SliderRow(boundaryCard,title,help,entry[4],entry[5],.05,
@@ -376,6 +384,29 @@ for i,entry in ipairs({
     MarkPosition(row,boundaryCard,-240-(i-1)*36)
     RegisterOption(key,title,help,"widget",row)
     boundarySliders[i]={row,key}
+end
+local boundaryChoiceRows={}
+do
+    local colors={{"default","Palette default"},{"green","Green"},{"blue","Blue"},{"teal","Teal"},{"gold","Gold"},{"orange","Orange"},{"red","Red"},{"violet","Violet"},{"white","Warm white"}}
+    for _,def in ipairs({
+        {"boundaryDistanceUnit","Distance unit","Display-only conversion; estimates are unchanged.",{{"yards","Yards"},{"meters","Meters"}}},
+        {"boundaryDistanceMode","Distance display","Show center distance, remaining edge distance, or both (C / E).",{{"center","To center"},{"edge","To boundary"},{"both","Both"}}},
+        {"boundaryVisibility","Compass visibility","Choose when the compass appears; native outside warnings take priority.",{{"always","Always"},{"adaptive","Adaptive fade"},{"warning","Warning only"},{"emergency","Emergency only"}}},
+        {"boundaryPreviewScenario","Preview scenario","Select a labeled sample situation; no live position reads.",{{"auto","Automatic cycle"},{"safe","Inside area"},{"near","Approaching edge"},{"outside","Out of bounds"},{"return","Returned in bounds"}}},
+        {"boundaryPalette","Warning palette","Classic green/amber/red or high-contrast blue/gold/orange.",{{"classic","Classic"},{"accessible","Colorblind-friendly"}}},
+        {"boundarySafeColor","Inside color","Override the palette for the inside state.",colors},
+        {"boundaryNearColor","Approaching color","Override the palette for the estimated edge state.",colors},
+        {"boundaryOutsideColor","Outside color","Override the palette for a native outside warning.",colors},
+    }) do
+        local key,title,help=def[1],def[2],def[3]
+        local choices={}
+        for _,item in ipairs(def[4]) do choices[#choices+1]={key=item[1],label=item[2]} end
+        local row=Widgets.ChoiceRow(boundaryCard,title,help,function(v)Settings.Set(key,v)end,
+            function()Settings.Reset(key)end,false)
+        MarkPosition(row,boundaryCard,-350)
+        RegisterOption(key,title,help,"widget",row)
+        boundaryChoiceRows[#boundaryChoiceRows+1]={row,key,choices}
+    end
 end
 local boundarySoundChoice=Widgets.ChoiceRow(boundaryCard,"Boundary warning sound effect",
     "Choose the default warning or a registered SharedMedia sound.",
@@ -946,10 +977,16 @@ local widgetGroups = {
         { widget = editTournamentHUD, height=30 },
     }},
     { card = boundaryCard, entries = {
-        {widget=boundaryRows[1]}, {widget=boundaryRows[6]}, {widget=boundaryRows[2]}, {widget=boundaryRows[3]},
-        {widget=boundaryRows[4]}, {widget=boundaryRows[5]}, {widget=boundarySoundChoice}, {widget=boundarySoundPreview,height=30},
-        {widget=boundarySliders[1][1]}, {widget=boundarySliders[2][1]}, {widget=boundarySliders[3][1]},
-        {widget=resetBoundaryPosition,height=30}, {widget=boundaryPreview,height=30},
+        {widget=boundaryRows[1]}, {widget=boundaryRows[6]}, {widget=boundaryRows[2]},
+        {widget=boundaryChoiceRows[4][1]}, {widget=boundaryPreview,height=30},
+        {widget=boundaryChoiceRows[1][1]}, {widget=boundaryChoiceRows[2][1]}, {widget=boundaryChoiceRows[3][1]},
+        {widget=boundaryRows[7]}, {widget=boundaryRows[8]}, {widget=boundaryRows[9]}, {widget=boundaryRows[10]},
+        {widget=boundarySliders[1][1]}, {widget=boundarySliders[4][1]}, {widget=boundarySliders[5][1]}, {widget=boundarySliders[6][1]},
+        {widget=resetBoundaryPosition,height=30},
+        {widget=boundaryChoiceRows[5][1]}, {widget=boundaryChoiceRows[6][1]}, {widget=boundaryChoiceRows[7][1]}, {widget=boundaryChoiceRows[8][1]},
+        {widget=boundaryRows[3]}, {widget=boundarySliders[2][1]}, {widget=boundarySliders[7][1]},
+        {widget=boundaryRows[4]}, {widget=boundarySliders[3][1]},
+        {widget=boundaryRows[5]}, {widget=boundarySoundChoice}, {widget=boundarySoundPreview,height=30},
     }},
     { card = hudNotificationsCard, entries = {
         { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
@@ -1026,6 +1063,12 @@ function Options.Refresh()
     local boundaryOn=Settings.Get("boundaryEnabled")
     for i=2,#boundaryRows do boundaryRows[i]:SetAvailable(boundaryOn,"Enable the boundary assistant first.") end
     boundaryRows[2]:SetAvailable(boundaryOn and Settings.Get("boundaryShowCompass"),"Enable the compass first.")
+    for _,entry in ipairs(boundaryChoiceRows) do
+        local row,key,choices=entry[1],entry[2],entry[3]
+        row:SetChoices(choices,Settings.Get(key))
+        row:SetAvailable(boundaryOn,"Enable the boundary assistant first.")
+        row:SetModified(Settings.IsModified(key));row.resetIcon:SetVertexColor(unpack(C.gold))
+    end
     RefreshBoundarySound()
     boundarySoundChoice:SetAvailable(boundaryOn and Settings.Get("boundarySound"),"Enable boundary warning sound first.")
     boundarySoundChoice:SetModified(Settings.IsModified("boundarySoundPack"))

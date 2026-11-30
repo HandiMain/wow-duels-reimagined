@@ -41,7 +41,8 @@ Accept(2);assert(paint.distance==4 and math.abs(paint.angle-math.pi/2)<.0001)
 n,w=0,70;Tick();assert(paint.stage=="near" and paint.distance==66)
 Event("DUEL_OUTOFBOUNDS");assert(paint.outside and paint.stage=="outside" and paint.radius==66)
 w=0;Tick();assert(paint.stage=="outside","native warning overrides estimated distance")
-Event("DUEL_INBOUNDS");assert(not paint.outside and paint.stage=="inside")
+Event("DUEL_INBOUNDS");assert(not paint.outside and paint.stage=="returned" and paint.returned)
+now=102;Tick();assert(paint.stage=="inside" and not paint.returned)
 local before=posReads
 Accept(2);assert(posReads==before,"same cycle never recaptures center")
 n=secret;Tick();assert(paint.distance==nil and paint.angle==nil and paint.stage=="unavailable")
@@ -62,6 +63,39 @@ local x,y=B.Project(10,0,0);assert(x==0 and y==10)
 x,y=B.Project(0,10,math.pi/2);assert(math.abs(x)<.001 and math.abs(y-10)<.001)
 assert(math.abs(B.Wrap(2*math.pi+.1)-.1)<.001)
 print("Duel boundary model/lifecycle: PASS (scope, estimate, native priority, secrets, map, preview, cleanup)")
+
+-- Independent movement samples: estimates do not require opponent data, and
+-- a lost position, teleport or stale sample never yields predicted guidance.
+local time,dist,valid,predict,flash=0,0,true,true,true
+local model=B.NewModel({position=function()if valid then return dist,0,1 end end,
+    match=function()end,facing=function()return 0 end,clock=function()return time end,
+    predictive=function()return predict end,returnFlash=function()return flash end})
+model.Begin(100);model.Sample()
+time=.5;dist=48;assert(not model.Sample().predicted,"large position jump is not movement")
+time=1;dist=58;local movement=model.Sample()
+assert(movement.predicted and movement.trend=="outward" and movement.stage=="near" and movement.seconds<2.5)
+predict=false;assert(not model.Sample().predicted)
+predict=true;valid=false;assert(not model.Sample().predicted)
+valid=true;time=2;dist=50;assert(not model.Sample().predicted,"never reuse stale movement")
+time=2.5;dist=43;assert(model.Sample().trend=="inward")
+time=3;dist=42;assert(not model.Sample().predicted)
+assert(model.Cross(true));assert(model.Sample().outside and model.Sample().stage=="outside")
+assert(model.Cross(false));assert(model.Sample().returned)
+flash=false;assert(not model.Sample().returned)
+flash=true;time=5;assert(not model.Sample().returned)
+model.Stop();assert(not model.Sample())
+assert(B.DistanceText({distance=28,radius=80},"meters","center",true)=="~26 m")
+assert(B.DistanceText({distance=56,radius=80},"meters","both",true)=="C~51 E~22 m")
+assert(B.DistanceText({distance=56,radius=80},"yards","edge",true)=="E ~24 yd")
+assert(B.DistanceText({distance=88,radius=80,outside=true},"yards","center",true)=="~16 yd")
+assert(B.DistanceText({distance=20,radius=80,outside=true},"yards","center",true)=="—")
+assert(B.DistanceText({},"meters","both",true)=="—")
+local shown,opacity=B.Visible("adaptive",{stage="inside"});assert(shown and opacity==.28)
+assert(not B.Visible("emergency",{stage="near"}))
+assert(B.Visible("emergency",{stage="outside",outside=true}))
+assert(B.Visible("warning",{stage="near"}) and not B.Visible("warning",{stage="inside"}))
+assert(B.Visible("emergency",{preview=true,stage="inside"}))
+print("Duel boundary prediction/distance: PASS (velocity, jump, stale data, native re-entry, display units, visibility)")
 
 -- Shipped renderer: one frame follows either parent, free layout saves only
 -- after a deliberate preview drag, sample minimap draws without location APIs.
@@ -129,6 +163,17 @@ for _,v in ipairs(widgets) do
     elseif v.parent==mapOverlay and v.shown then visibleDots=visibleDots+1 end
 end
 assert(caption and caption.shown and visibleDots>10 and geographicReads==0)
+assert(U.GetDiagnosticResources().gaugeSegments==24)
+prefs.boundaryPreviewScenario="outside";prefs.boundaryDistanceUnit="meters";B.Refresh()
+local function Text(value)
+    for _,v in ipairs(widgets) do if v.parent==compass and v.text==value then return true end end
+end
+assert(Text("~15 m") and Text("PREVIEW • OUTSIDE"))
+prefs.boundaryPreviewScenario="return";B.Refresh();assert(Text("PREVIEW • RETURNED"))
+prefs.boundaryPreviewScenario="safe";prefs.boundaryDistanceMode="both";B.Refresh()
+assert(Text("C~24 E~49 m") and Text("PREVIEW • INSIDE"))
+assert(geographicReads==0)
+prefs.boundaryPreviewScenario="auto";prefs.boundaryDistanceUnit="yards";prefs.boundaryDistanceMode="center";B.Refresh()
 prefs.boundaryCompass=false;B.Refresh()
 assert(compass.parent==UIParent and compass.shown and compass.mouse)
 compass.scripts.OnDragStart();assert(compass.moving)
@@ -147,7 +192,10 @@ hud:Hide();assert(B.TogglePreview());assert(compass.shown and compass.parent==UI
 prefs.boundaryShowCompass=false;B.Refresh();assert(not compass.shown and mapOverlay.shown)
 prefs.boundaryShowCompass=true;B.Refresh()
 assert(B.TogglePreview() and not mapOverlay.shown and not compass.shown)
-Accept(6);assert(compass.shown and not compass.mouse and not caption.shown and geographicReads>0)
+prefs.boundaryVisibility="emergency";Accept(6);assert(not compass.shown and not caption.shown and geographicReads>0)
+Event("DUEL_OUTOFBOUNDS");assert(compass.shown and not compass.mouse)
+Event("DUEL_INBOUNDS");assert(compass.shown)
+now=now+2;Tick();assert(not compass.shown)
 State({scope="LOCAL",state="idle"})
 assert(not compass.shown and not mapOverlay.shown and not f.scripts.OnUpdate)
 print("Duel boundary UI mock: PASS (detached preview drag, saved reattach, map sample, no geographic reads, live click-through, cleanup)")

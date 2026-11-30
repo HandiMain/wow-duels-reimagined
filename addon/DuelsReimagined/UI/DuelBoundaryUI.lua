@@ -5,10 +5,23 @@ local B,M,S=ns.DuelBoundary,ns.Motion,ns.Settings
 local art="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local compass,needle,specular,dial,halo,label,status,marker,overlay,mapCaption,glow
 local dots,cosines,sines={},{},{}
+local gauge={}
+local gaugeCount=24
+local targetAlpha,lastGauge,warningWeight,gaugeBase
+local glowStrength=1
 local phaseKey,turnKey={},{}
 local turn,stage,lastText,lastStatus,side=0,nil,nil,nil,nil
 local color={inside={.30,.90,.38},near={1,.72,.16},outside={1,.18,.12},unavailable={.65,.62,.56}}
+local accessible={inside={.24,.70,1},near={1,.82,.22},outside={1,.36,.15},unavailable=color.unavailable}
+local named={green={.30,.90,.38},blue={.24,.70,1},teal={.12,.9,.82},gold={1,.82,.22},orange={1,.49,.15},
+    red={1,.18,.12},violet={.78,.42,1},white={1,.96,.85}}
 local c=color.unavailable
+local function StateColor(state)
+    local key=state=="returned" and "inside" or state
+    local palette=S.Get("boundaryPalette")=="accessible" and accessible or color
+    local pref=key=="inside" and "boundarySafeColor" or key=="near" and "boundaryNearColor" or key=="outside" and "boundaryOutsideColor"
+    return pref and named[S.Get(pref)] or palette[key] or palette.unavailable
+end
 local ringOpacity,warningIntensity=.8,.65
 local dragging,freePosition,mouseEnabled=false,nil,false
 local function CanDrag()
@@ -53,6 +66,15 @@ local function BuildCompass()
     compass=CreateFrame("Frame",nil,root)
     compass:SetSize(124,124);compass:EnableMouse(false);compass:SetFrameLevel(root:GetFrameLevel()+5)
     dial=Tex(compass,"BoundaryDial.tga");dial:SetAllPoints(compass)
+    -- Preserve the bronze dial; cover only its original coloured band.
+    gaugeBase=Tex(compass,"BoundaryGaugeBase.tga");gaugeBase:SetAllPoints(compass)
+    gaugeBase:SetDrawLayer("ARTWORK",1);gaugeBase:Hide()
+    for i=1,gaugeCount do
+        local a=(i-.5)*math.pi*2/gaugeCount
+        local t=Tex(compass,"BoundaryGaugeSegment.tga")
+        t:SetAllPoints(compass);t:SetDrawLayer("ARTWORK",2)
+        t:SetRotation(-a);t:Hide();gauge[i]=t
+    end
     halo=Tex(compass,"BoundaryHalo.tga","OVERLAY");halo:SetAllPoints(compass)
     -- Original beveled body and independently lit metal ridges. Both
     -- rotate together; the highlights retain their warm metallic colour.
@@ -96,6 +118,7 @@ local function Hide()
     if overlay then overlay:Hide() end
     if glow then glow:Hide() end
     stage,lastText,lastStatus,side=nil,nil,nil,nil;freePosition=nil
+    targetAlpha,lastGauge,warningWeight=nil,nil,nil
 end
 local function ApplyTurn(_,a)
     turn=a
@@ -106,10 +129,10 @@ end
 local function Pulse(_,p)
     local v=.5+.5*math.sin(p*math.pi*2)
     if compass and compass:IsShown() then
-        halo:SetAlpha((stage=="outside" and .55 or .25)+v*.24)
+        halo:SetAlpha(glowStrength*((stage=="outside" and .55 or stage=="returned" and .64 or .25)+v*.24))
     end
     if overlay and overlay:IsShown() then overlay:SetAlpha(ringOpacity*(.78+v*.20)) end
-    if glow and glow:IsShown() then glow:SetAlpha(warningIntensity*((stage=="outside" and .52 or .17)+v*(stage=="outside" and .15 or .07))) end
+    if glow and glow:IsShown() then glow:SetAlpha(warningIntensity*(warningWeight or 1)*((stage=="outside" and .52 or stage=="returned" and .20 or .17)+v*(stage=="outside" and .15 or .07))) end
 end
 local function Place()
     local root=compass:GetParent()
@@ -141,8 +164,10 @@ end
 local function PaintCompass(s)
     local root=ns.DuelHUD.GetRegularNotificationAnchor()
     local attached=S.Get("boundaryCompass")==true
-    if not S.Get("boundaryShowCompass") or attached and (not root or not root:IsShown()) then
+    local visible,visibilityAlpha=B.Visible(S.Get("boundaryVisibility"),s)
+    if not S.Get("boundaryShowCompass") or not visible or attached and (not root or not root:IsShown()) then
         if compass then StopDrag(false);compass:EnableMouse(false);mouseEnabled=false;compass:Hide();M.Stop(turnKey);M.Stop(compass) end
+        targetAlpha=nil
         return
     end
     if not compass then BuildCompass() end
@@ -162,17 +187,35 @@ local function PaintCompass(s)
         compass:SetScale(S.Get("boundaryScale") or 1);Place()
     else PlaceFree() end
     local fresh=not compass:IsShown()
-    if fresh then compass:SetAlpha(0);compass:Show();M.Fade(compass,1,.18) end
+    if fresh then compass:SetAlpha(0);compass:Show();targetAlpha=nil end
+    local alpha=(S.Get("boundaryOpacity") or 1)*visibilityAlpha
+    if alpha~=targetAlpha then targetAlpha=alpha;M.Fade(compass,alpha,.18) end
     halo:SetVertexColor(unpack(c));needle:SetVertexColor(unpack(c))
     needle:SetShown(s.angle~=nil);specular:SetShown(s.angle~=nil)
     if s.angle then
         local delta=B.Wrap(s.angle-turn)
         if fresh or S.Get("reduceMotion") then M.Stop(turnKey);ApplyTurn(nil,s.angle)
-        elseif math.abs(delta)>.012 then M.Value(turnKey,turn,turn+delta,.12,ApplyTurn) end
+        elseif math.abs(delta)>.012 then M.Value(turnKey,turn,turn+delta,.12/(S.Get("boundaryResponsiveness") or 1),ApplyTurn) end
     else M.Stop(turnKey) end
-    local t=s.distance and ("~"..math.floor(s.distance+.5).." yd") or "—"
-    local desc=s.preview and (movable and "PREVIEW • DRAG" or "PREVIEW") or s.stage=="outside" and "RETURN NOW"
-        or s.stage=="near" and "EST. EDGE" or s.distance and "EST. CENTER" or "POSITION UNAVAILABLE"
+    local t,desc=B.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),S.Get("boundaryReturnGuidance")~=false)
+    if s.outside then desc=desc=="EST. RETURN" and "RETURN NOW • EST." or "RETURN NOW"
+    elseif s.returned and S.Get("boundaryReturnFlash")~=false then desc="BACK IN BOUNDS"
+    elseif s.predicted then desc="APPROACHING EDGE"
+    elseif s.stage=="near" then desc=s.trend=="inward" and "MOVING INWARD" or "NEAR EST. EDGE" end
+    if s.preview then
+        desc="PREVIEW • "..(movable and "DRAG" or (s.outside and "OUTSIDE" or s.returned and "RETURNED" or s.stage=="near" and "NEAR" or "INSIDE"))
+    end
+    local dynamic=S.Get("boundaryDynamicRing")~=false
+    local filled=s.distance and s.radius and s.radius>0 and math.min(gaugeCount,math.max(0,math.ceil(s.distance/s.radius*gaugeCount))) or 0
+    local key=(dynamic and tostring(filled) or "off")..":"..tostring(c)
+    if key~=lastGauge then
+        lastGauge=key
+        gaugeBase:SetShown(dynamic)
+        for i,g in ipairs(gauge) do
+            g:SetShown(dynamic and i<=filled)
+            if dynamic and i<=filled then g:SetVertexColor(unpack(c)) end
+        end
+    end
     if t~=lastText then label:SetText(t);lastText=t end
     if desc~=lastStatus then status:SetText(desc);lastStatus=desc end
     status:SetTextColor(unpack(c))
@@ -203,7 +246,7 @@ local function PaintMap(s)
     mapCaption:SetShown(s.preview==true)
     -- Conservative circular clipping works on round and square minimaps.
     local limit=math.max(0,half-3)
-    local size=math.max(1.7,math.min(4,rr*math.pi*2/#dots+1))
+    local size=math.max(1.1,math.min(7,math.max(1.7,math.min(4,rr*math.pi*2/#dots+1))*(S.Get("boundaryRingThickness") or 1)))
     for i,t in ipairs(dots) do
         local x,y=cx+rr*cosines[i],cy+rr*sines[i]
         if limit>size and x*x+y*y<=(limit-size)^2 then
@@ -218,17 +261,20 @@ end
 local function Paint(s)
     if not s then Hide();return end
     local changed=stage~=s.stage
-    stage=s.stage;c=color[stage] or color.unavailable
+    stage=s.stage
+    c=StateColor(stage)
+    warningWeight=s.trend=="inward" and stage=="near" and .45 or 1
     ringOpacity=S.Get("boundaryRingOpacity") or .8;warningIntensity=S.Get("boundaryWarningIntensity") or .65
+    glowStrength=S.Get("boundaryGlow") or 1
     PaintCompass(s);PaintMap(s)
-    local warn=S.Get("boundaryVignette") and (stage=="outside" or stage=="near")
+    local warn=S.Get("boundaryVignette") and (stage=="outside" or stage=="near" or stage=="returned" and S.Get("boundaryReturnFlash")~=false)
     if warn then
         if not glow then BuildGlow() end
-        glow.texture:SetVertexColor(1,stage=="outside" and .15 or .55,.09)
+        glow.texture:SetVertexColor(unpack(c))
         glow:Show()
     elseif glow then glow:Hide() end
     if compass and compass:IsShown() or overlay and overlay:IsShown() or glow and glow:IsShown() then
-        M.Loop(phaseKey,stage=="outside" and 1.15 or 2.8,Pulse)
+        M.Loop(phaseKey,stage=="outside" and 1.15 or stage=="returned" and 1.5 or s.predicted and 1.7 or 2.8,Pulse)
     else M.Stop(phaseKey) end
     if changed or S.Get("reduceMotion") then Pulse(nil,.35) end
 end
@@ -236,5 +282,6 @@ B.SetPresenter(Paint)
 function U.GetDiagnosticResources()
     return {compasses=compass and 1 or 0,mapDots=#dots,vignettes=glow and 1 or 0,
         dragging=dragging and 1 or 0,
+        gaugeSegments=#gauge,
         visible=(compass and compass:IsShown() and 1 or 0)+(overlay and overlay:IsShown() and 1 or 0)+(glow and glow:IsShown() and 1 or 0)}
 end
