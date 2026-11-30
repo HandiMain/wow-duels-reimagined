@@ -123,6 +123,9 @@ local function Build(api)
         local mode,nonce,client,from,to=unpack(fields)
         if not Token(nonce,40) or client~=api.kind or from~=session.peer.guid or to~=session.me.guid then return end
         if mode=="R" and #fields==5 then
+            -- Opt-in is independent of viewing and of the temporary session.
+            -- Check before reading progression or constructing a reply.
+            if Call(api.canShare)~=true then return end
             if now-lastReply<GAP then return end
             lastReply=now
             local data=api.read()
@@ -175,6 +178,9 @@ local function ReadProfile()
     end)
     return ok and result or nil
 end
+function P.IsSharingEnabled()
+    return ns.Settings~=nil and Call(ns.Settings.Get,"shareDuelistProfile")==true or false
+end
 local function Available()
     return ns.CompetitivePreview and not ns.CompetitivePreview.IsActive()
         and Call(InCombatLockdown)==false and ns.Communication.IsAvailable()==true
@@ -182,6 +188,7 @@ end
 local live=Build({kind=ns.Client.Kind(),now=function()return Call(GetTime)end,
     home=function()return Call(GetNormalizedRealmName)end,identity=ns.Group.ReadPlayerIdentity,
     normalize=ns.OpponentDiscovery.NormalizeSender,available=Available,read=ReadProfile,
+    canShare=P.IsSharingEnabled,
     prefix=tostring(math.floor(Call(GetServerTime) or 0)).."-"..tostring(math.floor((Call(GetTime) or 0)*1000)),
     send=function(body,target)return ns.Communication.Send(TAG,body,"WHISPER",target)end})
 local listeners={}
@@ -194,7 +201,13 @@ local function Notify()
     if not next(listeners) then return end
     for fn in pairs(listeners) do pcall(fn,live.Snapshot()) end
 end
-function P.Start()local ok,why=live.Start();Notify();return ok,why end
+function P.Start()
+    local ok,why=live.Start()
+    if ok and not P.IsSharingEnabled() then
+        why=why.." Your own profile is private; enable Share my Duelist Profile (test) in Options to reply."
+    end
+    Notify();return ok,why
+end
 function P.Stop()live.Stop();Notify()end
 function P.Request()local ok,why=live.Request();Notify();return ok,why end
 P.Snapshot=live.Snapshot
@@ -231,7 +244,7 @@ function P.Command(command)
             return true,"PRIVATE TEST / PEER REPORTED: title="..(a.title or "none").."; background="..a.background
                 .."; border="..a.border.."; effect="..a.effect.."; showcase="..(#a.pins>0 and table.concat(a.pins,", ") or "empty")
         end
-        return true,"Private profile test: "..s.state
+        return true,"Private profile test: "..s.state..(P.IsSharingEnabled() and " | Sharing permitted during test." or " | Sharing off.")
     end
     return false,"Use /duels profile test on, request, status, view or off."
 end

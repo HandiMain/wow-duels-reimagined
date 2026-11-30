@@ -171,6 +171,17 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('not ns.CompetitivePreview.IsActive()',ui)
         self.assertNotIn('PublicProfile.Request(',ui)
 
+    def test_profile_privacy_uses_central_opt_in(self):
+        settings=read("Core/Settings.lua")
+        options=read("UI/Options.lua")
+        profile=read("Core/PublicProfile.lua")
+        self.assertIn('shareDuelistProfile = false',settings)
+        self.assertIn('AddToggle(appearanceCard,"options","shareDuelistProfile"',options)
+        self.assertIn('{ widget = shareProfileRow }',options)
+        self.assertIn('Call(ns.Settings.Get,"shareDuelistProfile")==true',profile)
+        self.assertLess(profile.index('if Call(api.canShare)~=true then return end'),profile.index('local data=api.read()'))
+        self.assertIn('canShare=P.IsSharingEnabled',profile)
+
     def test_sidebar_compact_geometry(self):
         for h in (400,510,636,850):
             for count in (5,6,7):

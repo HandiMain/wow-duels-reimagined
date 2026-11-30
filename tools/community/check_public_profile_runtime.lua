@@ -22,6 +22,14 @@ GetTime=function()return 100 end
 GetServerTime=function()return 200 end
 assert(loadfile("addon/DuelsReimagined/Core/PublicProfile.lua"))("DuelsReimagined",ns)
 assert(not ns.PublicProfile.CanCommunicate(),"live default is disabled")
+assert(not ns.PublicProfile.IsSharingEnabled(),"missing Settings must fail closed")
+local preference=false
+ns.Settings={Get=function(key)assert(key=="shareDuelistProfile");return preference end}
+assert(not ns.PublicProfile.IsSharingEnabled())
+preference="true";assert(not ns.PublicProfile.IsSharingEnabled())
+preference=true;assert(ns.PublicProfile.IsSharingEnabled())
+assert(not ns.PublicProfile.CanCommunicate(),"opt-in alone must not enable private sessions")
+preference=false
 for _,client in ipairs({"retail","forever"}) do
     local now=100
     local a={guid="Player-1-AAA",fullName="Alpha-Realm"}
@@ -29,6 +37,7 @@ for _,client in ipairs({"retail","forever"}) do
     local c={guid="Player-1-CCC",fullName="Other-Realm"}
     local targetA,targetB=b,a
     local available=true
+    local sharingA,sharingB=false,false
     local reads=0
     local inbox={}
     local function New(me,target,prefix,model)
@@ -37,6 +46,7 @@ for _,client in ipairs({"retail","forever"}) do
             identity=function(unit)return unit=="player" and me or target() end,
             normalize=function(name)return name:lower()end,
             available=function()return available end,
+            canShare=function()if me==a then return sharingA end;return sharingB end,
             read=function()reads=reads+1;return model end,
             send=function(body,route)inbox[#inbox+1]={body=body,sender=me.fullName,route=route};return true end,
         })
@@ -54,6 +64,9 @@ for _,client in ipairs({"retail","forever"}) do
     q=Take()
     B.Receive(q.body,c.fullName);assert(#inbox==0)
     B.Receive(q.body:gsub("Player%-1%-AAA","Player-1-CCC"),q.sender);assert(#inbox==0)
+    B.Receive(q.body,q.sender);assert(#inbox==0 and reads==0,"private peer cannot disclose or read data")
+    sharingB="true";B.Receive(q.body,q.sender);assert(#inbox==0 and reads==0,"invalid consent fails closed")
+    sharingB=true
     B.Receive(q.body,q.sender)
     assert(#inbox==1 and reads==1)
     B.Receive(q.body,q.sender);assert(#inbox==1 and reads==1,"reply throttle")
@@ -68,6 +81,7 @@ for _,client in ipairs({"retail","forever"}) do
     A.Receive(reply.body,reply.sender)
     local s=A.Snapshot()
     assert(s.state=="received" and s.profile.scope=="PRIVATE_TEST" and s.profile.source=="PEER_REPORTED")
+    assert(sharingA==false,"receiving a profile never requires sharing one's own")
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
     assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
     assert(s.remaining==60 and A.ResourceCounts().receipts==1 and A.ResourceCounts().pending==0)
@@ -78,6 +92,10 @@ for _,client in ipairs({"retail","forever"}) do
     A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")
     now=170;assert(not A.HasReceipt(b.guid) and A.Snapshot().state=="expired" and not A.Snapshot().profile)
     assert(A.Request());q=Take()
+    local beforeReads=reads
+    sharingB=false
+    B.Receive(q.body,q.sender);assert(#inbox==0 and reads==beforeReads,"revocation immediately prevents future replies")
+    sharingB=true
     B.Receive(q.body,q.sender);reply=Take()
     now=179;A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="no_reply","late response rejected")
     targetA=c;assert(not A.CanCommunicate() and not A.Snapshot().enabled)

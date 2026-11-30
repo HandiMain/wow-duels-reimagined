@@ -105,6 +105,24 @@ ns.AccessIcons = { Refresh=function() updates=updates+1 end }
 ns.Options = { RefreshAccessModified=function() modified=modified+1 end,
                Refresh=function() fullRefresh=fullRefresh+1 end }
 ns.Header = { RefreshAutoPeek=function() peekRefresh=peekRefresh+1 end }
+-- Account-wide privacy uses the same boolean owner and defaults off.
+Check(Settings.GetDefault("shareDuelistProfile")==false and Settings.Get("shareDuelistProfile")==false,
+    "profile sharing defaults private")
+local privacyRefresh=fullRefresh
+Settings.Set("shareDuelistProfile",true)
+Check(Settings.Get("shareDuelistProfile")==true and _G.DuelsReimaginedDB.shareDuelistProfile==true
+    and Settings.IsModified("shareDuelistProfile"),"explicit profile opt-in persists")
+Check(fullRefresh==privacyRefresh+1,"profile sharing refreshes Options")
+Settings.Set("shareDuelistProfile","true")
+Check(Settings.Get("shareDuelistProfile")==true,"invalid sharing write refused")
+Settings.Reset("shareDuelistProfile")
+Check(Settings.Get("shareDuelistProfile")==false and not Settings.IsModified("shareDuelistProfile"),
+    "privacy reset restores private")
+_G.DuelsReimaginedDB.shareDuelistProfile="true"
+Check(Settings.Get("shareDuelistProfile")==false,"malformed saved privacy fails closed")
+_G.DuelsReimaginedDB.shareDuelistProfile=nil
+Check(fullRefresh==privacyRefresh+2,"reset refreshes Options")
+fullRefresh=privacyRefresh
 Check(Settings.GetDefault("autoPeekMoving")==true and Settings.Get("autoPeekMoving")==true,
     "Auto Peek defaults on")
 Check(not Settings.IsModified("autoPeekMoving"), "default ON is not modified")

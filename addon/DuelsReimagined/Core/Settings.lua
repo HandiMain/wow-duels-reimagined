@@ -80,6 +80,7 @@ local boolDefaults = {
     matchFont = false,
     profileShowModel = true,
     profileFactionBackdrop = true,
+    shareDuelistProfile = false,
     autoPeekMoving = true,
     reduceMotion = false,
     competitiveConsent = false,
@@ -880,6 +881,10 @@ function Settings.Set(key, value)
     db[key] = value
     if key == "profileShowModel" or key == "profileFactionBackdrop" then
         if ns.CompetitiveUI and ns.CompetitiveUI.RefreshPlayerShowcase then ns.CompetitiveUI.RefreshPlayerShowcase() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "shareDuelistProfile" then
+        -- Reply authorization is read from Settings for each incoming
+        -- request. Changing it never enables a test session or sends data.
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "patchNotesReminder" then
         if ns.PatchNotes and ns.PatchNotes.RefreshReminder then
