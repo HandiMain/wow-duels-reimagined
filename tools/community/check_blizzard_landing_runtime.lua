@@ -1,0 +1,79 @@
+local root=(arg and arg[1]) or "addon/DuelsReimagined"
+unpack=unpack or table.unpack
+local frames,buttons,labels,textures={},{},{},{}
+local function noop() end
+local methods={}
+function methods:SetScript(event,fn) self.scripts[event]=fn end
+function methods:HookScript(event,fn)
+    local old=self.scripts[event]
+    self.scripts[event]=function(...) if old then old(...) end;fn(...) end
+end
+function methods:Fire(event,...) if self.scripts[event] then self.scripts[event](self,...) end end
+function methods:SetSize(w,h) self.width=w;self.height=h end
+function methods:GetWidth() return self.width end
+function methods:GetHeight() return self.height end
+function methods:SetScale(v) self.scale=v end
+function methods:SetAlpha(v) self.alpha=v end
+function methods:GetAlpha() return self.alpha or 1 end
+function methods:Show() if not self.shown then self.shown=true;self:Fire("OnShow") end end
+function methods:Hide() if self.shown then self.shown=false;self:Fire("OnHide") end end
+function methods:IsShown() return self.shown end
+function methods:SetText(v) self.text=v end
+function methods:SetTexture(v) self.texture=v end
+function methods:SetFont() return true end
+function methods:IsMouseOver() return false end
+local function Node(kind,parent)
+    local r=setmetatable({kind=kind,parent=parent,scripts={},width=640,height=580,shown=true},
+        {__index=function(_,k) return methods[k] or noop end})
+    return r
+end
+function methods:CreateTexture()
+    local r=Node("Texture",self);textures[#textures+1]=r;return r
+end
+function methods:CreateFontString()
+    local r=Node("FontString",self);labels[#labels+1]=r;return r
+end
+CreateFrame=function(kind,_,parent)
+    local r=Node(kind,parent);frames[#frames+1]=r;return r
+end
+local loop,loopKey,stops,combat,reduced,edit=false,nil,0,false,false,false
+local current,shown,raises,selects=nil,false,0,0
+local categories,registrations,notices,hidden=0,0,0,0
+Settings={RegisterCanvasLayoutCategory=function(p,name)assert(name=="Duels Reimagined");categories=categories+1;return p end,
+    RegisterAddOnCategory=function()registrations=registrations+1 end}
+SettingsPanel=Node("SettingsPanel");GameMenuFrame=Node("GameMenuFrame")
+HideUIPanel=function(f)hidden=hidden+1;f:Hide()end
+InCombatLockdown=function()return combat end
+DEFAULT_CHAT_FRAME={AddMessage=function()notices=notices+1 end}
+local queue={};C_Timer={After=function(_,fn)queue[#queue+1]=fn end}
+local function Drain() while #queue>0 do table.remove(queue,1)() end end
+local ns={Style={Action=function(parent,caption,variant)
+        assert(variant=="landing-art");local b=Node("Button",parent);b.label=b:CreateFontString();b.label:SetText(caption);buttons[#buttons+1]=b;return b end},
+    Chrome={Sharp=noop},Motion={Duration=function()return 0 end,
+        Fade=function(r,a)r:SetAlpha(a)end,Stop=function(key,a)if key==loopKey then loop=false;stops=stops+1 end;if a then key:SetAlpha(a)end end,
+        Loop=function(key,_,fn)assert(not loop);loop=true;loopKey=key;fn(key,.3)end},
+    Settings={Get=function(key)assert(key=="reduceMotion");return reduced end},
+    Window={frame={IsShown=function()return shown end,Raise=function()raises=raises+1 end},Toggle=function()shown=true end},
+    EditMode={IsActive=function()return edit end},Header={IsFolded=function()return false end},
+    Navigation={SelectKey=function(s,p)current=s..":"..p;selects=selects+1 end},
+    Theme={Refresh=noop},Tooltips={Hide=noop}}
+assert(loadfile(root.."/UI/BlizzardSettings.lua"))("DuelsReimagined",ns)
+assert(#buttons==2 and buttons[1].label.text=="Open Addon" and buttons[2].label.text=="Open Hall")
+local panel=ns.BlizzardLanding.panel
+local surface,layout=frames[2],frames[3]
+frames[#frames]:Fire("OnEvent");frames[#frames]:Fire("OnEvent")
+assert(categories==1 and registrations==1)
+panel:Show();assert(loop and layout.scale==math.min(640/624,580/357.5))
+surface:SetSize(400,200);surface:Fire("OnSizeChanged");assert(layout.scale==math.min(400/624,200/357.5))
+panel:Hide();assert(not loop and stops>=1)
+reduced=true;panel:Show();assert(not loop);panel:Hide();reduced=false
+local before=#textures
+buttons[1]:Fire("OnEnter");buttons[1]:Fire("OnLeave");buttons[1]:Fire("OnHide");assert(#textures==before)
+combat=true;buttons[1]:Fire("OnClick");Drain();assert(not shown and notices==1 and hidden==0)
+combat=false;edit=true;buttons[1]:Fire("OnClick");Drain();assert(not shown and notices==2)
+edit=false;buttons[1]:Fire("OnClick");combat=true;Drain();assert(not shown and hidden==0)
+combat=false;buttons[1]:Fire("OnClick");Drain();assert(shown and hidden==2 and selects==0)
+buttons[2]:Fire("OnClick");Drain();assert(current=="hall:overview" and selects==1 and raises==1)
+for i=1,5 do panel:Show();assert(loop);panel:Hide();assert(not loop) end
+assert(#textures==before)
+print("Native landing runtime: PASS (registration, fit, exact buttons, handoff, combat, reduced motion, cleanup)")

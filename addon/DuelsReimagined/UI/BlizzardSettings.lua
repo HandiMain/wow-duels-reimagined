@@ -1,91 +1,27 @@
 local _, ns = ...
 local Style, Chrome, Motion = ns.Style, ns.Chrome, ns.Motion
 
--- A native Blizzard Settings launcher, not a second settings window.
--- Artwork 04 (approved 2026-11-23): the scenic painting, crest, static
--- wordmark, rule and two empty plated frames are separately authored
--- from the approved art. ALL clicks, titles, hover, press and tooltips
--- are WoW widgets, not part of an interactive screenshot.
+-- Native Blizzard Settings launcher. Approved arena artwork (2026-12-01).
+-- Scenic art, branding, empty button plates and native input stay separate.
 local Landing = {}
 ns.BlizzardLanding = Landing
 local panel = CreateFrame("Frame", "DuelsReimaginedBlizzardSettingsPanel")
 panel.name = "Duels Reimagined"
 panel:Hide()
 Landing.panel = panel
-
--- This page has one intentionally fixed faction palette. Neither EllesmereUI
--- nor changing main-window fonts recolors its Alliance/Horde background.
-local LANDING_BG = { 12/255, 10/255, 13/255, 1 }
-local LANDING_EDGE = { 125/255, 87/255, 53/255, 1 }
-local LANDING_TEXT = { 240/255, 231/255, 215/255, 1 }
-local BASE_W, BASE_H = 547, 267
+local BASE_W, BASE_H = 624, 357.5
 local media = "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\"
-
+local LANDING_TEXT = { 248/255, 235/255, 208/255, 1 }
 local surface = CreateFrame("Frame", nil, panel)
 surface:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -12)
 surface:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -12, 12)
--- Exactly ONE thin, bronze frame owner. The interior art does not carry
--- the Blizzard Settings container, its toolbar, or any clickable labels.
-Style.Skin(surface, LANDING_BG, {
-    corner=9, edge=LANDING_EDGE, light=LANDING_EDGE,
-    dark=LANDING_BG, shine=0, shade=0, rim=0.62,
-})
-
--- Keep every source-space coordinate together; uniformly scale the entire
--- artwork and native click targets at runtime instead of independently
--- stretching the logo or cropping faction banners when the panel resizes.
+-- The source scenery already has soft alpha edges and gilded corner detail.
+-- Do not put a second rectangular border or a different theme over it.
 local layout = CreateFrame("Frame", nil, surface)
 layout:SetSize(BASE_W, BASE_H)
 layout:SetPoint("CENTER", surface, "CENTER", 0, 0)
-
-local battlefield = layout:CreateTexture(nil, "BACKGROUND", nil, 1)
-battlefield:SetTexture(media .. "LandingBattlefield.jpg")
-battlefield:SetAllPoints(layout)
-battlefield:EnableMouse(false)
-Chrome.Sharp(battlefield)
-
--- The original JPG has relatively abrupt edges between faction scenery and
--- its near-black center. Fade those edges into the same exact background
--- color, underneath all live lettering and buttons. No decorative re-crop
--- or second image layer can expose a seam when Blizzard Settings scales.
-local function FadeFaction(x, width, leftAlpha, rightAlpha)
-    local shade = layout:CreateTexture(nil, "BACKGROUND", nil, 2)
-    shade:SetTexture("Interface\\Buttons\\WHITE8X8")
-    shade:SetSize(width, BASE_H)
-    shade:SetPoint("TOPLEFT", layout, "TOPLEFT", x, 0)
-    shade:EnableMouse(false)
-    if shade.SetGradient and type(CreateColor) == "function" then
-        shade:SetGradient("HORIZONTAL",
-            CreateColor(LANDING_BG[1], LANDING_BG[2], LANDING_BG[3], leftAlpha),
-            CreateColor(LANDING_BG[1], LANDING_BG[2], LANDING_BG[3], rightAlpha))
-    else
-        -- Forever/Retail compatibility: stepped alpha fallback where the
-        -- native texture gradient API is unavailable. No animation/polling.
-        shade:Hide()
-        local steps = 24
-        for step = 1, steps do
-            local strip = layout:CreateTexture(nil, "BACKGROUND", nil, 2)
-            local alpha = leftAlpha +
-                (rightAlpha - leftAlpha) * ((step - 0.5) / steps)
-            strip:SetColorTexture(LANDING_BG[1], LANDING_BG[2],
-                LANDING_BG[3], alpha)
-            strip:SetPoint("TOPLEFT", layout, "TOPLEFT",
-                x + (step - 1) * width / steps, 0)
-            strip:SetSize(width / steps + 0.1, BASE_H)
-            strip:EnableMouse(false)
-        end
-    end
-end
-FadeFaction(90, 145, 0, 1)
-local quietCenter = layout:CreateTexture(nil, "BACKGROUND", nil, 2)
-quietCenter:SetColorTexture(LANDING_BG[1], LANDING_BG[2], LANDING_BG[3], 1)
-quietCenter:SetPoint("TOPLEFT", layout, "TOPLEFT", 235, 0)
-quietCenter:SetSize(78, BASE_H)
-quietCenter:EnableMouse(false)
-FadeFaction(313, 145, 1, 0)
-
-local function SourceImage(filename, x, y, width, height, layer)
-    local tex = layout:CreateTexture(nil, layer or "ARTWORK")
+local function SourceImage(filename, x, y, width, height, layer, sublevel)
+    local tex = layout:CreateTexture(nil, layer or "ARTWORK", nil, sublevel or 0)
     tex:SetTexture(media .. filename)
     tex:SetSize(width, height)
     tex:SetPoint("TOPLEFT", layout, "TOPLEFT", x, -y)
@@ -93,25 +29,41 @@ local function SourceImage(filename, x, y, width, height, layer)
     Chrome.Sharp(tex)
     return tex
 end
+SourceImage("LandingArena.png", 0, 0, BASE_W, BASE_H, "BACKGROUND")
+-- Positions are derived from the approved composition, at half source scale.
+SourceImage("LandingArenaCrest.png", 260, 13, 103, 72.5)
+SourceImage("LandingArenaWordmark.png", 173, 86.5, 277, 26)
+SourceImage("LandingArenaRule.png", 190, 120, 245.5, 16)
+SourceImage("LandingArenaRuleWide.png", 150, 237.5, 320, 17)
 
--- Actual illustrated sword-and-laurel crest and the split red / ivory
--- DUELS REIMAGINED wordmark from the fourth approved artwork.
-SourceImage("LandingCrest.png",    215, 3,   118, 70)
-SourceImage("LandingWordmark.png", 139, 73,  272, 37)
-SourceImage("LandingRule.png",     139, 110, 273, 21)
+-- Fixed native text is intentional on this tiny brand panel; shared theme
+-- fonts still apply to the real addon window and its buttons.
+local function Label(text, x, y, width, height, size, face, color)
+    local label = layout:CreateFontString(nil, "OVERLAY")
+    if not label:SetFont(face or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "") then
+        label:SetFont("Fonts\\FRIZQT__.TTF", size, "")
+    end
+    label:SetTextColor(unpack(color or LANDING_TEXT))
+    label:SetSize(width, height)
+    label:SetPoint("CENTER", layout, "TOPLEFT", x, -y)
+    label:SetJustifyH("CENTER")
+    label:SetJustifyV("MIDDLE")
+    label:SetWordWrap(false)
+    label:SetText(text)
+    return label
+end
+Label("Your dueling hub in World of Warcraft.", 312, 150.5, 285, 20, 13,
+    "Fonts\\FRIZQT__.TTF", { .95, .88, .75, 1 })
+Label("Commands", 312, 268, 95, 14, 10, nil, { .98, .86, .61, 1 })
+-- Real public commands only. Coach remains a deferred Academy/debug route.
+-- These are plain FontStrings: not buttons, not executable chat links.
+Label("|cffffd35e/duels|r – Open addon", 157, 284, 112, 14, 9)
+Label("|cff8b8172│|r", 218, 284, 8, 14, 9)
+Label("|cffffd35e/duels help|r – Show commands", 293, 284, 140, 14, 9)
+Label("|cff8b8172│|r", 368, 284, 8, 14, 9)
+Label("|cffffd35e/duels profile|r – View profile", 443, 284, 145, 14, 9)
 
-local subtitle = Style.Text(layout,
-    "Your dueling companion in World of Warcraft.", 12, LANDING_TEXT)
-subtitle:SetSize(380, 22)
-subtitle:SetPoint("TOP", layout, "TOP", 0, -133)
-subtitle:SetJustifyH("CENTER")
-subtitle:SetJustifyV("MIDDLE")
-subtitle:SetWordWrap(false)
-
--- Reuse the shared native Action control for text sizing and input. Its
--- landing-art variant opts out of the generic rectangular hover, press
--- mask and tooltip. The new hover glow uses the actual transparent plate
--- silhouette, so it can never draw a square over our beveled buttons.
+-- Reuse the shared Action label/input owner and the approved silhouettes.
 local function PlatedButton(caption, art, x, y, width, height)
     local button = Style.Action(layout, caption, "landing-art")
     button:SetSize(width, height)
@@ -122,58 +74,71 @@ local function PlatedButton(caption, art, x, y, width, height)
     plate:SetAllPoints(button)
     plate:EnableMouse(false)
     Chrome.Sharp(plate)
-    -- Same shaped artwork, softly additive: the bevel gets brighter on hover
-    -- while everything outside the plate's alpha stays fully transparent.
     local glow = button:CreateTexture(nil, "OVERLAY", nil, 1)
     glow:SetTexture(media .. art)
     glow:SetAllPoints(button)
     glow:SetBlendMode("ADD")
-    glow:SetVertexColor(1, 0.73, 0.40, 1)
+    glow:SetVertexColor(1, .73, .40, 1)
     glow:SetAlpha(0)
     glow:EnableMouse(false)
     Chrome.Sharp(glow)
-    button:SetScript("OnEnter", function()
-        Motion.Fade(glow, 0.23, Motion.Duration("normal"))
-    end)
-    button:SetScript("OnLeave", function()
-        Motion.Fade(glow, 0, Motion.Duration("normal"))
-    end)
+    button:SetScript("OnEnter", function() Motion.Fade(glow, .23, Motion.Duration("normal")) end)
+    button:SetScript("OnLeave", function() Motion.Fade(glow, 0, Motion.Duration("normal")) end)
     button:HookScript("OnMouseDown", function(_, mouse)
-        if mouse == "LeftButton" then Motion.Stop(glow, 0.42) end
+        if mouse == "LeftButton" then Motion.Stop(glow, .42) end
     end)
     button:HookScript("OnMouseUp", function(self, mouse)
-        if mouse == "LeftButton" then
-            Motion.Fade(glow, self:IsMouseOver() and 0.23 or 0,
-                Motion.Duration("quick"))
-        end
+        if mouse == "LeftButton" then Motion.Fade(glow, self:IsMouseOver() and .23 or 0, Motion.Duration("quick")) end
     end)
-    button:HookScript("OnHide", function()
-        Motion.Stop(glow, 0)
-    end)
+    button:HookScript("OnHide", function() Motion.Stop(glow, 0) end)
     if button.label then
         button.label:SetTextColor(unpack(LANDING_TEXT))
         button.label:SetDrawLayer("OVERLAY", 3)
     end
     return button
 end
-local open = PlatedButton("Open Duels Reimagined",
-    "LandingPrimary.png", 159, 157, 230, 44)
-local community = PlatedButton("View Community",
-    "LandingSecondary.png", 175, 200, 197, 40)
--- Small separate developer entry, below the two approved calls to action.
-local diagnostics = Style.Action(layout,"Diagnostics","footer",{plate="dark",tooltip=false})
-diagnostics:SetSize(128,23)
-diagnostics:SetPoint("TOP",layout,"TOP",0,-240)
-diagnostics:SetScript("OnClick",function() ns.DiagnosticsUI.Open() end)
+local open = PlatedButton("Open Addon", "LandingArenaPrimary.png", 157, 184, 152, 35)
+local hall = PlatedButton("Open Hall", "LandingArenaSecondary.png", 317.5, 184, 149.5, 35)
 
+-- One existing Motion loop for both braziers. No dedicated OnUpdate, timer,
+-- or model/particle system. Stops when hidden and honors reduced motion.
+local flames, sparks = {}, {}
+local torchX, torchY = { 54, 566 }, 252
+for i = 1, 2 do
+    local glow = SourceImage("LandingArenaGlow.png", torchX[i]-21, torchY-24, 42, 42, "BACKGROUND", 2)
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(0)
+    flames[i] = glow
+    for n = 1, 2 do
+        local spark = SourceImage("LandingArenaGlow.png", torchX[i], torchY, 2.5, 2.5, "BACKGROUND", 3)
+        spark:SetBlendMode("ADD")
+        spark:SetAlpha(0)
+        sparks[#sparks+1] = {tex=spark, x=torchX[i], phase=(i-1)*.27+(n-1)*.46}
+    end
+end
+local fireKey = {}
+local function StopFire()
+    Motion.Stop(fireKey)
+    for _, glow in ipairs(flames) do glow:SetAlpha(0) end
+    for _, spark in ipairs(sparks) do spark.tex:SetAlpha(0) end
+end
+local function Fire(_, phase)
+    if ns.Settings and ns.Settings.Get("reduceMotion") == true then StopFire();return end
+    for i, glow in ipairs(flames) do
+        local p = phase*math.pi*2+i*1.7
+        glow:SetAlpha(.13 + .045*math.sin(p*4) + .035*math.sin(p*7))
+    end
+    for _, spark in ipairs(sparks) do
+        local p = (phase+spark.phase)%1
+        spark.tex:ClearAllPoints()
+        spark.tex:SetPoint("CENTER", layout, "TOPLEFT", spark.x+math.sin(p*5+spark.phase*4)*6, -(torchY-5-p*22))
+        spark.tex:SetAlpha(math.sin(p*math.pi)*.32)
+    end
+end
 local function Fit()
-    local w = math.max(1, surface:GetWidth())
-    local h = math.max(1, surface:GetHeight())
-    -- 547 x 267 is the approved screenshot's *actual* content size.
-    -- Scale art and hitboxes as one plane. The panel supplies letterbox fill
-    -- for unusual aspect ratios; no image stretch or control dislocation.
-    local scale = math.min(w / BASE_W, h / BASE_H)
-    layout:SetScale(math.max(0.30, scale))
+    local w, h = surface:GetWidth(), surface:GetHeight()
+    if not w or not h or w <= 0 or h <= 0 then return end
+    layout:SetScale(math.min(w/BASE_W, h/BASE_H))
 end
 surface:SetScript("OnSizeChanged", Fit)
 
@@ -183,99 +148,65 @@ local function Notice(msg)
     end
 end
 local function InCombat()
-    return type(InCombatLockdown) == "function" and InCombatLockdown()
+    if type(InCombatLockdown) ~= "function" then return true end
+    local ok, value = pcall(InCombatLockdown)
+    if not ok then return true end
+    if type(issecretvalue)=="function" then
+        local readable, secret=pcall(issecretvalue,value)
+        if not readable or secret then return true end
+    end
+    return value ~= false and value ~= nil
 end
 local function Later(fn)
-    if C_Timer and type(C_Timer.After) == "function" then
-        C_Timer.After(0, fn)
-    else
-        fn()
-    end
+    if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0, fn) else fn() end
 end
-
 local function OpenDuels(section, page)
-    -- The Blizzard Settings window must never be forcibly closed in combat.
-    if InCombat() then
-        Notice("Close Blizzard Settings after combat, then use /duels.")
-        return
-    end
+    if InCombat() then Notice("Close Blizzard Settings after combat, then use /duels.");return end
+    if ns.EditMode and ns.EditMode.IsActive() then Notice("Finish editing your layout first.");return end
     Later(function()
         if InCombat() then return end
         local settings = _G.SettingsPanel
         if settings and settings.IsShown and settings:IsShown() then
-            if type(HideUIPanel) ~= "function" then
-                Notice("Close Blizzard Settings, then use /duels.")
-                return
-            end
+            if type(HideUIPanel) ~= "function" then Notice("Close Blizzard Settings, then use /duels.");return end
             HideUIPanel(settings)
         end
         local menu = _G.GameMenuFrame
-        if menu and menu.IsShown and menu:IsShown() and
-            type(HideUIPanel) == "function" then
-            HideUIPanel(menu)
-        end
+        if menu and menu.IsShown and menu:IsShown() and type(HideUIPanel) == "function" then HideUIPanel(menu) end
         Later(function()
             if InCombat() then return end
-            if settings and settings.IsShown and settings:IsShown() then
-                Notice("Close Blizzard Settings, then use /duels.")
-                return
-            end
+            if settings and settings.IsShown and settings:IsShown() then Notice("Close Blizzard Settings, then use /duels.");return end
             if not ns.Window or not ns.Window.frame then return end
-            if not ns.Window.frame:IsShown() then
-                ns.Window.Toggle()
-            else
-                ns.Window.frame:Raise()
-            end
-            if ns.Header and ns.Header.IsFolded and ns.Header.IsFolded() then
-                ns.Header.Fold(false)
-            end
-            if section and ns.Navigation and ns.Navigation.SelectKey then
-                ns.Navigation.SelectKey(section, page)
-            end
+            if not ns.Window.frame:IsShown() then ns.Window.Toggle() else ns.Window.frame:Raise() end
+            if ns.Header and ns.Header.IsFolded and ns.Header.IsFolded() then ns.Header.Fold(false) end
+            if section and ns.Navigation and ns.Navigation.SelectKey then ns.Navigation.SelectKey(section, page) end
         end)
     end)
 end
-
 open:SetScript("OnClick", function() OpenDuels() end)
-community:SetScript("OnClick", function()
-    OpenDuels("community", "community")
-end)
-
--- Both labels explain their action. Keep the landing unobscured by large
--- tooltip rectangles; the shared tooltip system is unchanged elsewhere.
-
+hall:SetScript("OnClick", function() OpenDuels("hall", "overview") end)
 panel:SetScript("OnShow", function()
     if ns.Theme and ns.Theme.Refresh then ns.Theme.Refresh() end
     Fit()
-    Motion.Stop(surface, 0.8)
+    Motion.Stop(surface, .8)
     Motion.Fade(surface, 1, Motion.Duration("gentle"))
+    if not (ns.Settings and ns.Settings.Get("reduceMotion") == true) then Motion.Loop(fireKey, 6, Fire) end
 end)
 panel:SetScript("OnHide", function()
+    StopFire()
     Motion.Stop(surface, 1)
     ns.Tooltips.Hide(nil, true)
 end)
-
 local registered = false
 local function RegisterCategory()
     if registered then return end
     local api = _G.Settings
-    if api and type(api.RegisterCanvasLayoutCategory) == "function" and
-        type(api.RegisterAddOnCategory) == "function" then
-        local ok, category = pcall(api.RegisterCanvasLayoutCategory,
-            panel, "Duels Reimagined")
-        if ok and category then
-            local added = pcall(api.RegisterAddOnCategory, category)
-            if added then
-                Landing.category = category
-                registered = true
-                return
-            end
+    if api and type(api.RegisterCanvasLayoutCategory) == "function" and type(api.RegisterAddOnCategory) == "function" then
+        local ok, category = pcall(api.RegisterCanvasLayoutCategory, panel, "Duels Reimagined")
+        if ok and category and pcall(api.RegisterAddOnCategory, category) then
+            Landing.category = category;registered = true;return
         end
     end
-    if type(InterfaceOptions_AddCategory) == "function" then
-        InterfaceOptions_AddCategory(panel)
-        registered = true
-    end
+    if type(InterfaceOptions_AddCategory) == "function" then InterfaceOptions_AddCategory(panel);registered = true end
 end
 local event = CreateFrame("Frame")
 event:RegisterEvent("PLAYER_LOGIN")

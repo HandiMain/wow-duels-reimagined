@@ -1,7 +1,9 @@
-"""Approved Artwork 04: source-derived art, native buttons, safe Blizzard handoff."""
+"""Approved arena landing page: independent artwork, native controls and safe handoff."""
 from pathlib import Path
 import re
 import struct
+import shutil
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,119 +21,76 @@ class BlizzardLandingTests(unittest.TestCase):
         self.assertLess(toc.index(r"UI\AccessIcons.lua"), toc.index(r"UI\BlizzardSettings.lua"))
         self.assertIn("## Interface: 120105, 16001", toc)
 
-    def test_two_native_buttons_and_navigation(self):
+    def test_two_native_buttons_and_public_command_hints(self):
         s = read("UI/BlizzardSettings.lua")
-        self.assertEqual(re.findall(r'PlatedButton\("([^"]+)"', s),
-                         ["Open Duels Reimagined", "View Community"])
-        self.assertIn('OpenDuels("community", "community")', s)
-        self.assertIn('Style.Action(layout,"Diagnostics","footer"',s)
-        self.assertIn('ns.DiagnosticsUI.Open()',s)
-        self.assertIn("ns.Navigation.SelectKey(section, page)", s)
-        self.assertIn("ns.Window.Toggle()", s)
+        self.assertEqual(re.findall(r'PlatedButton\("([^"]+)"', s), ["Open Addon", "Open Hall"])
+        self.assertIn('OpenDuels("hall", "overview")', s)
         self.assertIn('Style.Action(layout, caption, "landing-art")', s)
         self.assertIn('button:RegisterForClicks("LeftButtonUp")', read("UI/Style.lua"))
-        self.assertNotIn("DuelsReimaginedDB", s)
-        self.assertNotIn("v0.9.2", s)
+        self.assertIn('Label("|cffffd35e/duels|r', s)
+        self.assertIn('Label("|cffffd35e/duels help|r', s)
+        self.assertIn('Label("|cffffd35e/duels profile|r', s)
+        self.assertIn('layout:CreateFontString', s)
+        self.assertNotIn('/duels coach', s)
+        self.assertNotIn('DuelsReimaginedDB', s)
 
-    def test_exact_artwork_art_is_separate_from_input(self):
+    def test_independent_artwork(self):
         s = read("UI/BlizzardSettings.lua")
         base = ADDON / "Media" / "Artwork" / "Landing"
-        art = [
-            ("LandingBattlefield.jpg", "jpeg"),
-            ("LandingCrest.png", "png"),
-            ("LandingWordmark.png", "png"),
-            ("LandingRule.png", "png"),
-            ("LandingPrimary.png", "png"),
-            ("LandingSecondary.png", "png"),
-        ]
-        for filename, fmt in art:
-            with self.subTest(asset=filename):
-                data = (base / filename).read_bytes()
-                self.assertGreater(len(data), 3000)
-                self.assertIn(filename, s)
-                if fmt == "png":
-                    self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
-                    w, h = struct.unpack(">II", data[16:24])
-                    self.assertGreater(w, 90)
-                    self.assertGreater(h, 32)
-                else:
-                    self.assertTrue(data.startswith(b"\xff\xd8"))
-        self.assertIn('media = "Interface\\\\AddOns\\\\DuelsReimagined\\\\Media\\\\Artwork\\\\Landing\\\\"', s)
-        self.assertIn("BASE_W, BASE_H = 547, 267", s)
-        self.assertIn('SourceImage("LandingCrest.png",    215, 3,   118, 70)', s)
-        self.assertIn('SourceImage("LandingWordmark.png", 139, 73,  272, 37)', s)
-        self.assertIn('SourceImage("LandingRule.png",     139, 110, 273, 21)', s)
-        self.assertIn('"LandingPrimary.png", 159, 157, 230, 44)', s)
-        self.assertIn('"LandingSecondary.png", 175, 200, 197, 40)', s)
+        assets = {
+            "LandingArena.png": (1266, 725),
+            "LandingArenaCrest.png": (209, 147),
+            "LandingArenaWordmark.png": (562, 53),
+            "LandingArenaRule.png": (498, 33),
+            "LandingArenaRuleWide.png": (650, 35),
+            "LandingArenaPrimary.png": (308, 71),
+            "LandingArenaSecondary.png": (304, 71),
+            "LandingArenaGlow.png": (128, 128),
+        }
+        for name, dimensions in assets.items():
+            with self.subTest(asset=name):
+                data = (base / name).read_bytes()
+                self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(struct.unpack(">II", data[16:24]), dimensions)
+                self.assertEqual(data[25], 6, "expect an RGBA PNG")
+                self.assertIn(name, s)
         self.assertIn('plate:SetAllPoints(button)', s)
         self.assertIn('button.label:SetDrawLayer("OVERLAY", 3)', s)
 
-    def test_responsive_without_extra_engines(self):
+    def test_responsive_single_animation_owner(self):
         s = read("UI/BlizzardSettings.lua")
-        self.assertIn("layout:SetScale(math.max(0.30, scale))", s)
-        self.assertIn("math.min(w / BASE_W, h / BASE_H)", s)
+        self.assertIn("BASE_W, BASE_H = 624, 357.5", s)
+        self.assertIn("layout:SetScale(math.min(w/BASE_W, h/BASE_H))", s)
         self.assertIn('surface:SetScript("OnSizeChanged", Fit)', s)
+        self.assertEqual(s.count('Motion.Loop('), 1)
+        self.assertIn('Motion.Stop(fireKey)', s)
+        self.assertIn('reduceMotion', s)
         self.assertNotIn('SetScript("OnUpdate"', s)
-        self.assertEqual(s.count('Style.Skin(surface, LANDING_BG'), 1)
-        self.assertNotIn("HeaderOption5TintAtlas.png", s)
-        self.assertNotIn("LockedBrandBand", s)
-        self.assertNotIn("Test Build", s)
+        self.assertNotIn('Style.Skin(surface', s)
+        self.assertNotIn('C_Timer.NewTicker', s)
 
-    def test_faction_feathering_matches_dark_center(self):
-        s = read("UI/BlizzardSettings.lua")
-        # A continuous pair of gradients frames the fully dark center;
-        # all foreground text, crest and buttons stay outside this shading.
-        self.assertIn("FadeFaction(90, 145, 0, 1)", s)
-        self.assertIn("FadeFaction(313, 145, 1, 0)", s)
-        self.assertIn("quietCenter:SetSize(78, BASE_H)", s)
-        self.assertIn('shade:SetGradient("HORIZONTAL"', s)
-        self.assertIn('type(CreateColor) == "function"', s)
-        self.assertIn("local steps = 24", s)
-        self.assertLess(s.index("FadeFaction(313, 145, 1, 0)"),
-                        s.index("local function SourceImage"))
-        self.assertEqual(s.count('Style.Skin(surface, LANDING_BG'), 1)
+    def test_mock_runtime(self):
+        lua = shutil.which("lua5.1") or shutil.which("lua") or shutil.which("texlua")
+        if not lua:
+            self.skipTest("No Lua interpreter available")
+        subprocess.run([lua, str(ROOT / "tools/community/check_blizzard_landing_runtime.lua"), str(ADDON)],
+                       cwd=ROOT, check=True)
 
-    def test_art_silhouette_owns_hover_and_press_not_rectangular_mask(self):
+    def test_hover_shape_and_safe_handoff(self):
         s = read("UI/BlizzardSettings.lua")
         style = read("UI/Style.lua")
-        self.assertIn('Style.Action(layout, caption, "landing-art")', s)
-        self.assertIn('local landingArt = variant == "landing-art"', style)
-        self.assertIn('if not landingArt then\n        hover = Style.FeedbackOverlay', style)
-        self.assertIn("if not landingArt and ns.Widgets and ns.Widgets.PressFeedback", style)
-        self.assertIn("if not landingArt and ns.Tooltips and", style)
-        # New arena modal opts out by palette; landing-art still must stay
-        # excluded while every other Action keeps its tooltip by default.
-        self.assertIn("not (palette and palette.tooltip == false)", style)
-        self.assertIn('glow:SetTexture(media .. art)', s)
-        self.assertIn('glow:SetBlendMode("ADD")', s)
-        self.assertIn('glow:SetAlpha(0)', s)
-        self.assertIn('Motion.Fade(glow, 0.23', s)
-        self.assertIn('Motion.Stop(glow, 0.42)', s)
-        self.assertIn('button:HookScript("OnHide"', s)
-
-    def test_native_api_safe_handoff(self):
-        s = read("UI/BlizzardSettings.lua")
-        for token in ["RegisterCanvasLayoutCategory", "RegisterAddOnCategory",
-                      "InterfaceOptions_AddCategory", 'HideUIPanel(settings)',
-                      "InCombat()", "Later(function()",
-                      'event:RegisterEvent("PLAYER_LOGIN")',
-                      'Motion.Fade(surface, 1, Motion.Duration("gentle"))']:
+        for token in ('glow:SetTexture(media .. art)', 'glow:SetBlendMode("ADD")',
+                      'button:HookScript("OnHide"', 'RegisterCanvasLayoutCategory',
+                      'RegisterAddOnCategory', 'InterfaceOptions_AddCategory',
+                      'HideUIPanel(settings)', 'InCombat()', 'Later(function()',
+                      'ns.Navigation.SelectKey(section, page)', 'ns.Window.Toggle()',
+                      'event:RegisterEvent("PLAYER_LOGIN")', 'ns.Theme.Refresh()'):
             self.assertIn(token, s)
-        # Landing hover stays visual-only; boxed help popups obscured the art.
-        self.assertNotIn('ns.Tooltips.Bind(open', s)
-        self.assertNotIn('ns.Tooltips.Bind(community', s)
-        self.assertNotIn("outsideWindow = true", s)
-
-    def test_ellesmere_remains_optional_not_second_skin(self):
-        s = read("UI/BlizzardSettings.lua")
-        theme = read("UI/Theme.lua")
-        self.assertIn('ns.Theme.Refresh()', s)
-        self.assertIn('pcall(eui.RegisterSkin, "DuelsReimagined"', theme)
+        self.assertIn('local landingArt = variant == "landing-art"', style)
+        self.assertIn('if not landingArt and ns.Widgets and ns.Widgets.PressFeedback', style)
         self.assertNotIn('RegisterSkin(', s)
-        self.assertNotIn('S.Shell', s)
-        self.assertNotIn("C.body", s)
-        self.assertNotIn("C.text", s)
-        self.assertNotIn("C.muted", s)
+        self.assertNotIn('AcceptDuel(', s)
+        self.assertNotIn('SendAddonMessage(', s)
 
 
 if __name__ == "__main__":
