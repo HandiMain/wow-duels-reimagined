@@ -86,7 +86,7 @@ a.C_DamageMeter.GetAvailableCombatSessions=function()
 end
 a.C_DamageMeter.GetCombatSessionFromID=function(id,kind)assert(phase==2 and id==5);meterCalls=meterCalls+1;return {durationSeconds=11}end
 a.C_DamageMeter.GetCombatSessionSourceFromType=function(sessionType,kind,guid)assert(phase==2 and guid=="own");return {combatSpells={{spellID=123,totalAmount=hidden},{spellID=hidden,totalAmount=20}}}end
-a.C_DamageMeter.GetCombatSessionSourceFromID=function(id,kind,guid)assert(phase==2 and id==5 and guid=="own");return {combatSpells={{spellID=456,totalAmount=10}}}end
+a.C_DamageMeter.GetCombatSessionSourceFromID=function(id,kind,guid)assert(phase==2 and id==5 and guid=="own");return {totalAmount=10,combatSpells={{spellID=456,totalAmount=10},{spellID=789,totalAmount=hidden}}}end
 local v=ns.CombatCapabilities.NewSandbox(a,d,function()return "retail"end)
 assert(v.Start());assert(not ticker)
 pub({scope="LOCAL",state="accepted",active={id=5,opponent={guid="peer"}}});assert(ticker)
@@ -105,11 +105,19 @@ now=114;pub({scope="LOCAL",state="idle",last={id=5,outcomeObserved=true}});asser
 phase=2;sc(false);fr.OnEvent(fr,"PLAYER_REGEN_ENABLED");assert(not v.IsActive() and meterCalls==3)
 local report=v.GetReport();assert(report:find("New archived session IDs: 1",1,true) and report:find("Single new candidate duration: 11.00s; detector elapsed (includes countdown): 14.00s",1,true))
 assert(report:find("meter current DamageDone breakdown amount: readable=1, restricted=1",1,true))
-assert(report:find("meter candidate DamageDone breakdown spell ID: readable=1",1,true))
+assert(report:find("meter candidate DamageDone breakdown spell ID: readable=2",1,true))
+assert(report:find("meter candidate DamageDone breakdown: total=10.00; readable rows=1; unreadable rows=1; list=complete",1,true))
+assert(report:find("spell 456 | session amount 10.00",1,true))
+assert(not report:find("spell 789 | session amount",1,true))
+assert(report:find("meter current DamageDone breakdown: total=unavailable; readable rows=0; unreadable rows=2; list=complete",1,true))
+assert(report:find("SESSION ONLY; NOT VERIFIED DUEL DAMAGE",1,true))
+assert(report:find("New archived sessions before countdown: 0",1,true))
+assert(report:find("Meter read delay after detector finish: 0.00s",1,true))
 assert(#report<16384)
 for _,mode in ipairs({"ambiguous","partial"}) do
     listMode=mode;phase=0;assert(v.Start());pub({scope="LOCAL",state="accepted",active={id=6,opponent={guid="peer"}}});phase=2;pub({scope="LOCAL",state="idle",last={id=6}});assert(not v.IsActive() and meterCalls==3)
     assert(v.GetReport():find(mode=="ambiguous" and "New archived session IDs: 2" or "New archived session IDs: unavailable / incomplete lists",1,true))
+    assert(not v.GetReport():find("meter candidate DamageDone breakdown: total=",1,true))
 end
 phase=0;assert(v.Start());pub({scope="LOCAL",state="accepted",active={id=7,opponent={guid="peer"}}});v.Stop();assert(ticker.cancelled and not v.IsActive() and next(fr.events)==nil)
 print("Probe 3.0: PASS (cast-bar samples, secret values, target filtering, exact duplicate examples, unique/ambiguous/incomplete sessions, breakdowns, timer cleanup)")

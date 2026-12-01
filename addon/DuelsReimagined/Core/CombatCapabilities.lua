@@ -208,17 +208,35 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         Count("meter "..stage.." list coverage",complete and "complete" or "partial")
         return complete and result or nil
     end
+    -- Diagnostic only: retain bounded, readable own-source totals from the API.
+    -- Neither a unique archived ID nor matching duration proves duel ownership.
+    local function Amount(status,value)
+        if status=="readable" and Finite(value) and value>=0 and value<=1e15 then return value end
+    end
     local function Breakdown(label,fn,...)
         local status,data=Read(fn,"table",...);Count(label.." response",status)
         if status~="readable" then return end
+        local observation={label=label,examples={},readable=0,unreadable=0,complete=false}
+        report.meterBreakdowns[#report.meterBreakdowns+1]=observation
+        local totalState,total=Field(data,"totalAmount","number")
+        observation.total=Amount(totalState,total)
         local state,rows=Field(data,"combatSpells","table");Count(label.." spells",state)
         if state~="readable" then return end
-        for i=1,40 do
+        for i=1,41 do
             local ok,row=pcall(function()return rows[i]end)
             if not ok or not Access(row) then Count(label.." row",ok and "restricted" or "error");break end
-            if row==nil then break end
-            Count(label.." spell ID",Field(row,"spellID","number"))
-            Count(label.." amount",Field(row,"totalAmount","number"))
+            if row==nil then observation.complete=true;break end
+            if i>40 then break end
+            local idStatus,id=Field(row,"spellID","number")
+            local amountStatus,value=Field(row,"totalAmount","number")
+            Count(label.." spell ID",idStatus);Count(label.." amount",amountStatus)
+            local amount=Amount(amountStatus,value)
+            if idStatus=="readable" and Finite(id) and id>=1 and id<=2147483647 and id%1==0 and amount~=nil then
+                observation.readable=observation.readable+1
+                if #observation.examples<8 then
+                    observation.examples[#observation.examples+1]={id=id,amount=amount}
+                end
+            else observation.unreadable=observation.unreadable+1 end
         end
     end
     local function CurrentMeterDuration(stage)
@@ -232,6 +250,11 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         local lockStatus,locked=Read(api.InCombatLockdown,"boolean")
         if lockStatus~="readable" or locked~=false then Count("meter after combat","skipped; combat state uncertain");return end
         report.afterCurrentDuration=CurrentMeterDuration("after")
+        local ts,t=Read(api.GetTime,"number")
+        if ts=="readable" and Finite(t) then
+            if current.started then report.meterReadElapsed=math.max(0,t-current.started) end
+            if current.ended then report.meterReadDelay=math.max(0,t-current.ended) end
+        end
         local e=api.Enum or {};local sessions=e.DamageMeterSessionType or {};local types=e.DamageMeterType or {}
         local meter=api.C_DamageMeter or {};local fn=meter.GetCombatSessionFromType
         local final=SessionList("after")
@@ -245,6 +268,12 @@ local function Build(api,detector,client,saveCompleted,readSaved)
                 local elapsed=final[candidate].duration
                 report.candidateDuration=elapsed and string.format("%.2fs",elapsed) or "unavailable"
             else candidate=nil end
+        end
+        -- Compare countdown and arm baselines. Never substitute Current for an archived candidate.
+        if current.beforeSessions and current.countdownSessions then
+            local added=0
+            for id in pairs(current.countdownSessions) do if not current.beforeSessions[id] then added=added+1 end end
+            report.preDuelNewSessions=added
         end
         local guidStatus,guid=Read(api.UnitGUID,"string","player")
         Count("meter local source GUID",guidStatus)
@@ -311,6 +340,10 @@ local function Build(api,detector,client,saveCompleted,readSaved)
             if s.active.duelMode=="tournament" then Finish("Tournament excluded");return end
             current.cycle=s.active.id;report.state="Duel observed";Sample("countdown")
             local ts,t=Read(api.GetTime,"number");current.started=ts=="readable" and Finite(t) and t or nil
+            if Combat()==false then
+                current.countdownSessions=SessionList("countdown")
+                report.countdownCurrentDuration=CurrentMeterDuration("countdown")
+            end
             local peer=s.active.opponent and s.active.opponent.guid
             if Access(peer) and type(peer)=="string" then current.peer=peer end
             Count("opponent identity available",current.peer and "readable" or "unavailable")
@@ -320,7 +353,9 @@ local function Build(api,detector,client,saveCompleted,readSaved)
             StopBars()
             report.finishObserved=true;report.outcomeObserved=s.last.outcomeObserved==true
             local ts,t=Read(api.GetTime,"number")
-            if ts=="readable" and Finite(t) and current.started then report.observedElapsed=string.format("%.2fs",math.max(0,t-current.started)) end
+            if ts=="readable" and Finite(t) and current.started then
+                current.ended=t;report.observedElapsed=string.format("%.2fs",math.max(0,t-current.started))
+            end
             Sample("duel finish")
             if Combat()==false then Sample("after combat");Meter();Finish("Completed")
             else current.finished=true;report.state="Waiting for combat to end" end
@@ -331,7 +366,10 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         if event=="PLAYER_ENTERING_WORLD" then Finish("World transition");return end
         if event=="PLAYER_REGEN_ENABLED" and current.finished then Sample("after combat");Meter();Finish("Completed");return end
         if not current.cycle or current.finished then return end
-        if event=="PLAYER_REGEN_DISABLED" then Sample("combat");return end
+        if event=="PLAYER_REGEN_DISABLED" then
+            report.combatEntries=report.combatEntries+1;Sample("combat");return
+        end
+        if event=="PLAYER_REGEN_ENABLED" then report.combatExits=report.combatExits+1;return end
         if not eventSet[event] and event~="UNIT_AURA" then return end
         if not Access(unit) then Count(event.." unit","restricted");return end
         if unit~="player" and not Opponent(unit) then Count("unattributed target events","skipped");return end
@@ -361,6 +399,7 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         report={state="Waiting for a duel",client=client(),samples={},casts={},detail={},timeline={},omitted=0,cooldownSamples=0,registered={},finishObserved=false,
             meterAPI=type(api.C_DamageMeter)=="table" and type(api.C_DamageMeter.GetCombatSessionFromType)=="function"}
         report.barSamples=0;report.barDistinct=0;report.barExamples={};report.filteredFailed=0;report.filteredDuplicate=0
+        report.meterBreakdowns={};report.combatEntries=0;report.combatExits=0
         current={lastBar={},eventKeys={},eventKeyRing={},eventKeyPos=1}
         current.beforeSessions=SessionList("before")
         report.beforeCurrentDuration=CurrentMeterDuration("before")
@@ -394,7 +433,7 @@ local function Build(api,detector,client,saveCompleted,readSaved)
             if saved then return "SAVED COMPLETED PROBE | Previous session\n"..saved end
             return "NOT OBSERVED: start the combat capability probe."
         end
-        local lines={"LOCAL capability probe 3.0 | "..report.client.." | "..report.state,
+        local lines={"LOCAL capability probe 3.1 | "..report.client.." | "..report.state,
             "Damage meter API: "..(report.meterAPI and "present (see readability counts)" or "not detected"),
             "Duel finish observed: "..tostring(report.finishObserved).."; outcome observed: "..tostring(report.outcomeObserved==true)}
         for _,stage in ipairs({"before duel","countdown","combat","duel finish","after combat"}) do
@@ -442,10 +481,23 @@ local function Build(api,detector,client,saveCompleted,readSaved)
         lines[#lines+1]="New archived session IDs: "..(report.newSessions~=nil and tostring(report.newSessions) or "unavailable / incomplete lists")
         lines[#lines+1]="Single new candidate duration: "..(report.candidateDuration or "NOT OBSERVED").."; detector elapsed (includes countdown): "..(report.observedElapsed or "NOT OBSERVED")
         lines[#lines+1]="Current session duration before / after: "..(report.beforeCurrentDuration or "unavailable").." / "..(report.afterCurrentDuration or "unavailable")
-        lines[#lines+1]="Candidate does NOT establish duel ownership. No session IDs, amounts or identities exported; no reset performed."
+        lines[#lines+1]="Current session duration at countdown: "..(report.countdownCurrentDuration or "unavailable")
+        lines[#lines+1]="New archived sessions before countdown: "..(report.preDuelNewSessions~=nil and tostring(report.preDuelNewSessions) or "unavailable")
+        lines[#lines+1]="Combat entries / exits before final read: "..report.combatEntries.." / "..report.combatExits
+        lines[#lines+1]="Meter read delay after detector finish: "..(report.meterReadDelay and string.format("%.2fs",report.meterReadDelay) or "unavailable")
+        lines[#lines+1]="--- Own-source meter amounts (SESSION ONLY; NOT VERIFIED DUEL DAMAGE) ---"
+        for _,o in ipairs(report.meterBreakdowns) do
+            lines[#lines+1]=o.label..": total="..(o.total~=nil and string.format("%.2f",o.total) or "unavailable").."; readable rows="..o.readable.."; unreadable rows="..o.unreadable.."; list="..(o.complete and "complete" or "partial")
+            for _,v in ipairs(o.examples) do
+                lines[#lines+1]=string.format("  spell %d | session amount %.2f",v.id,v.amount)
+            end
+            if o.readable>#o.examples then lines[#lines+1]="  Additional readable rows not exported: "..(o.readable-#o.examples) end
+        end
+        if #report.meterBreakdowns==0 then lines[#lines+1]="NOT OBSERVED" end
+        lines[#lines+1]="Candidate does NOT establish duel ownership. No session IDs or player identities exported; no reset performed."
         lines[#lines+1]="Cooldown/charge samples: "..report.cooldownSamples.." (max 24, immediate after success; not cooldown efficiency)."
         lines[#lines+1]="Opponent events require readable matching duel GUID on target; other targets skipped. Aura changes are not attribution, missing entries are NOT OBSERVED."
-        lines[#lines+1]="Meter: baseline archived list before duel, final list and breakdowns after combat only; session attribution NOT VERIFIED. No amount or player identity retained."
+        lines[#lines+1]="Meter: baseline lists before duel/countdown, final list and breakdowns after combat only; session attribution NOT VERIFIED. Only bounded readable own-source amount examples retained in the diagnostic report."
         lines[#lines+1]="Diagnostic observations only; no combat-log access, interrupt attribution, damage attribution or coaching verified."
         return table.concat(lines,"\n")
     end
