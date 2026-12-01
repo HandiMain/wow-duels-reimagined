@@ -786,15 +786,16 @@ end
 -- face and the same sizing/outline policy without repainting unrelated pages.
 function Style.RefreshFontEntry(entry)
     local fs=entry.label
-    local path=activeThemeFont or (entry.role=="display" and "Fonts\\MORPHEUS.TTF")
+    local fontPath = activeThemeFont
+    local path = fontPath or (entry.role == "display" and "Fonts\\MORPHEUS.TTF")
         or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
-    local mode=ns.Settings and ns.Settings.Get("fontOutline") or "default"
+    local mode = ns.Settings and ns.Settings.Get("fontOutline") or "default"
     local size=entry.size*scale
     local outline=entry.outline and "OUTLINE" or ""
-    if mode=="none" then outline=""
-    elseif mode=="outline" then outline="OUTLINE"
-    elseif mode=="thick" then outline="THICKOUTLINE" end
+    if mode == "none" then outline = ""
+    elseif mode == "outline" then outline = "OUTLINE"
+    elseif mode == "thick" then outline = "THICKOUTLINE" end
     if not fs:SetFont(path,size,outline) then
         fs:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size,outline)
     end

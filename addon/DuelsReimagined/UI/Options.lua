@@ -1008,7 +1008,7 @@ handbookButton:SetScript("OnClick",function()
     local ok,why=ns.Handbook.Open()
     if not ok and ns.Feedback then ns.Feedback.Toast(why,handbookButton) end
 end)
-RegisterOption("openHandbook","Open Tutorial","Read the Duelist's Handbook preview.","interface",handbookButton)
+RegisterOption("openHandbook","Open Tutorial","Read the Duelist's Handbook.","interface",handbookButton)
 local interfaceGroups = {
     { card = behaviorCard, entries = {
         { widget = autoPeekRow }, { widget = reduceMotionRow }, { widget = handbookButton, height=30 },

@@ -194,3 +194,6 @@ Seven original generated concept illustrations were used as source art for isola
 
 
 Handbook visual preview: custom generated open-book image, owner-approved 2026-12-01; 32-bit TGA conversion with transparent padding. Intended path Media/Artwork/Handbook/Book.tga; asset delivered separately, not yet committed. See HANDBOOK.md. No third-party artwork copied.
+
+
+Handbook manuscript illustrations: original generated custom concept artwork, cropped into twelve distinct motifs and converted to transparent sepia ink (1024x512 RGBA PNG). Media/Artwork/Handbook/HandbookSketches.png; exact Git blob 4f2e20e090d3d3ee1389d50e7a90a61d287f6e1f. No third-party artwork copied. No interactive text baked into the atlas. Book.tga is already tracked at the owner-installed checkpoint 5284136.

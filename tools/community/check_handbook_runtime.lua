@@ -43,10 +43,23 @@ CreateFrame=function(_,_,parent)return Region(parent)end
 local combat=false
 InCombatLockdown=function()return combat end
 local scale,outline=1,"none"
-local ns={Settings={Get=function(k)return k=="fontScale" and scale or k=="fontOutline" and outline or nil end},
+local ns={Client={IsRetail=function()return true end},Settings={Get=function(k)return k=="fontScale" and scale or k=="fontOutline" and outline or nil end},
     Motion={Stop=function(r,a)if a then r:SetAlpha(a)end end,Fade=function(r,a)r:SetAlpha(a)end,Duration=function()return 0 end},
     Widgets={PressFeedback=function()end}}
 assert(loadfile(root.."/UI/Style.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."/UI/HandbookContent.lua"))("DuelsReimagined",ns)
+local retail,forever=ns.HandbookChapters(true),ns.HandbookChapters(false)
+assert(#retail==12 and #forever==11 and retail[11].key=="wargames" and forever[11].key=="options")
+local seen={}
+for _,c in ipairs(retail)do
+    assert(not seen[c.key] and c.art>=1 and c.art<=12 and #c.spreads==2);seen[c.key]=true
+    for _,s in ipairs(c.spreads)do
+        assert(#s.intro>100 and #s.steps==3 and #s.note>0 and #s.tip>0)
+        for _,step in ipairs(s.steps)do assert(#step[1]>0 and #step[2]>50)end
+        local prose=table.concat({s.title,s.right,s.intro,s.note,s.tip,s.steps[1][2],s.steps[2][2],s.steps[3][2]}," "):lower()
+        assert(not prose:find("private test",1,true) and not prose:find("locked build",1,true) and not prose:find("planned ranking",1,true))
+    end
+end
 assert(loadfile(root.."/UI/Handbook.lua"))("DuelsReimagined",ns)
 assert(not ns.Handbook.frame)
 ns.Style.ApplyTheme("MatchedFont")
@@ -60,7 +73,18 @@ local function Text(t)return Find(frame,function(r)return r.isText and r.text==t
 local title=assert(Text("Welcome, Duelist"))
 assert(title.face=="MatchedFont")
 local first=assert(Text("First Duel"));assert(first.face=="MatchedFont")
-first.parent:Fire("OnClick");assert(Text("Your First Duel"))
+first.parent:Fire("OnClick");assert(Text("Your First Duel") and Text("Chapter 2/12  |  1/2"))
+local next=assert(Text("Next  >"));next.parent:Fire("OnClick");assert(Text("Inside the Circle") and Text("Chapter 2/12  |  2/2"))
+next.parent:Fire("OnClick");assert(Text("Ranked & Unranked"))
+local back=assert(Text("<  Back"));back.parent:Fire("OnClick");assert(Text("Inside the Circle"))
+assert(ns.Handbook.Open())
+for i,c in ipairs(retail)do
+    for n,s in ipairs(c.spreads)do
+        assert(Text(s.title) and Text("Chapter "..i.."/12  |  "..n.."/2"))
+        local button=assert(Text(i==12 and n==2 and "Finish" or "Next  >"));button.parent:Fire("OnClick")
+    end
+end
+assert(not frame:IsShown());assert(ns.Handbook.Open())
 local grip=assert(Find(frame,function(r)return r.scripts.OnDragStart~=nil end))
 grip:Fire("OnDragStart");assert(frame.moving)
 grip:Fire("OnDragStop");assert(not frame.moving)
