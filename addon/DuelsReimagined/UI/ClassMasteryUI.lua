@@ -6,21 +6,21 @@ local tabs={"Overview","Abilities","Builds","Combat","Matchups"}
 local iconRoot="Interface\\Icons\\"
 local question=iconRoot.."INV_Misc_QuestionMark"
 local artRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Academy\\"
--- Original approved navigation and Priest glyphs, one padded atlas.
+-- Original approved navigation glyphs. Specializations use client artwork.
 local emblemAtlas="Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DRMasteryEmblems.png"
 local tabArt={1,2,3,4,5}
 local headingArt={overview="Spell_Shadow_Shadowform",featured="INV_Misc_Book_09",steps="Ability_DualWield",mistakes="Spell_Holy_Excorcism",reminders="INV_Misc_Note_01",Offensive="INV_Sword_04",Defensive="Spell_Holy_PowerWordShield",["Crowd Control"]="Spell_Shadow_PsychicScream",Utility="Spell_Arcane_Blink",talents="INV_Misc_Book_09",stats="INV_Misc_Gem_Amethyst_02",rotation="Ability_Warrior_Whirlwind",opponent="Ability_DualWield",tips="INV_Misc_Note_01",sources="INV_Misc_Book_09"}
 local purple={.72,.45,1};local green={.65,.88,.40};local red={1,.52,.45}
 -- Presentation only. Handbook content and class/spec eligibility remain in AbilityKnowledge.
 -- Register one shared class banner, optionally an already-approved story crop,
--- and custom spec atlas slots as their designs are approved.
+-- and optional native spell-icon fallbacks where client APIs are absent.
 local presentations={
     WARRIOR={accent={.78,.61,.43}},
     PALADIN={accent={.96,.55,.73}},
     HUNTER={accent={.67,.83,.45}},
     ROGUE={accent={1,.96,.41}},
     PRIEST={accent={.91,.91,.91},defaultSpec=258,
-        specs={[256]={accent={.82,.74,.55},emblem=6},[257]={accent={1,.82,.39},emblem=7},[258]={accent=purple,emblem=8}},
+        specs={[256]={accent={.82,.74,.55},fallbackSpell=17},[257]={accent={1,.82,.39},fallbackSpell=2050},[258]={accent=purple,fallbackSpell=15407}},
         banner={file="shadow-hero.png",aspect=756/137},
         story={file="shadow-story.png",aspect=464/130}},
     SHAMAN={accent={0,.44,.87}},
@@ -63,17 +63,53 @@ local function Icon(id)
     if type(v)=="number" or type(v)=="string" then return v end
     return question
 end
+-- Square sampling bounds in each 64px atlas cell, measured from the
+-- existing approved artwork. Keep aspect ratios and avoid adjacent cells.
+local emblemCrop={{2,2,60},{2,2,60},{2,2,60},{15,11,44},{2,2,60}}
 local function SetEmblem(t,slot)
     t:SetTexture(emblemAtlas)
     local x,y=((slot-1)%4)*64,math.floor((slot-1)/4)*64
-    t:SetTexCoord((x+.5)/256,(x+63.5)/256,(y+.5)/128,(y+63.5)/128)
+    local crop=emblemCrop[slot];local l,top,size=crop[1],crop[2],crop[3]
+    t:SetTexCoord((x+l+.5)/256,(x+l+size-.5)/256,(y+top+.5)/128,(y+top+size-.5)/128)
+    t:SetVertexColor(1,1,1,1)
 end
-local function SetSpecIcon(t,class,id)
+local function ValidIcon(v)
+    return (type(v)=="number" and v>0) or (type(v)=="string" and v~="")
+end
+local function NativeSpecIcon(client,class,id)
     local _,s=Presentation(class,id)
-    if s.emblem then SetEmblem(t,s.emblem);return end
-    local found,_,_,v=Call(C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfoByID or GetSpecializationInfoByID,id)
-    t:SetTexture(found==id and (type(v)=="number" or type(v)=="string") and v or question)
-    t:SetTexCoord(0,1,0,1)
+    if client=="forever" and class==PlayerClass() then
+        local specs=K.Specs(client,class)
+        -- The Forever tree order is the existing class registry order. Only
+        -- use a tab index if the number of native tabs matches that registry.
+        local count=Call(GetNumTalentTabs)
+        if count==#specs then
+            for index,entry in ipairs(specs) do
+                if entry.id==id then
+                    local a,b,_,d=Call(GetTalentTabInfo,index)
+                    -- Legacy Classic: name, icon, points, background.
+                    -- Extended: id, name, description, icon, points.
+                    if type(a)=="string" and ValidIcon(b) then return b end
+                    if type(a)=="number" and type(b)=="string" and ValidIcon(d) then return d end
+                    break
+                end
+            end
+        end
+    elseif client=="retail" then
+        local api=C_SpecializationInfo
+        local found,_,_,icon=Call(api and api.GetSpecializationInfoByID,id)
+        if found==id and ValidIcon(icon) then return icon end
+        found,_,_,icon=Call(GetSpecializationInfoByID,id)
+        if found==id and ValidIcon(icon) then return icon end
+    end
+    -- Genuine spell art, not a claim that the character has learned the spell
+    -- or that this is the official tree emblem. Only approved native fallbacks.
+    return s.fallbackSpell and Icon(s.fallbackSpell) or question
+end
+local function SetSpecIcon(t,client,class,id)
+    t:SetTexture(NativeSpecIcon(client,class,id))
+    t:SetTexCoord(.07,.93,.07,.93)
+    t:SetVertexColor(1,1,1,1)
 end
 local function Sharp(t)if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t) end end
 local function Texture(p,layer,sub)
@@ -130,9 +166,14 @@ local function Label(p,t,size,color)
     local f=S.Text(p,t or "",size,color);f:SetWordWrap(true);f:SetJustifyV("TOP");return f
 end
 local function Button(p,label,callback)
-    local b=S.Action(p,label,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=9,shine=.30,shade=.2,hover=C.gold,text=C.text,fontSize=14,minimumFont=9,tooltip=false,refitOnText=true,labelLeft=32,labelRight=7})
+    local b=S.Action(p,label,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=9,shine=.30,shade=.2,hover=C.gold,text=C.text,fontSize=14,minimumFont=9,tooltip=false,refitOnText=true,labelLeft=36,labelRight=7})
     b:SetScript("OnClick",callback)
-    b.symbol=Texture(b,"ARTWORK",1);b.symbol:SetPoint("LEFT",b,"LEFT",8,0);b.symbol:SetSize(20,20)
+    -- Fixed 24 UI-unit glyph, one-pixel-style bronze lip, no larger buttons.
+    b.symbolRim=Texture(b,"ARTWORK",0);b.symbolRim:SetPoint("LEFT",b,"LEFT",5,0);b.symbolRim:SetSize(26,26)
+    b.symbolRim:SetColorTexture(.48,.33,.18,1)
+    b.symbolBack=Texture(b,"ARTWORK",1);b.symbolBack:SetPoint("CENTER",b.symbolRim,"CENTER");b.symbolBack:SetSize(24,24)
+    b.symbolBack:SetColorTexture(.035,.028,.022,1)
+    b.symbol=Texture(b,"ARTWORK",2);b.symbol:SetPoint("CENTER",b.symbolRim,"CENTER");b.symbol:SetSize(24,24)
     b.selectedFill=Texture(b,"BACKGROUND",4);b.selectedFill:SetPoint("TOPLEFT",b,"TOPLEFT",3,-3);b.selectedFill:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3);b.selectedFill:Hide()
     b.selectedRim=S.SkinMask(b,purple,"rim","OVERLAY",1,9,0);b.selectedRim:SetAlpha(0)
     b.selectedBar=Texture(b,"OVERLAY",2);b.selectedBar:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",8,2);b.selectedBar:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-8,2);b.selectedBar:SetHeight(2);b.selectedBar:Hide()
@@ -144,6 +185,7 @@ local function Select(b,yes,col)
     b.selectedBar:SetColorTexture(col[1],col[2],col[3],.95);b.selectedBar:SetShown(yes)
     for _,t in ipairs(b.selectedRim.regions or {}) do t:SetVertexColor(col[1],col[2],col[3],1) end
     b.selectedRim:SetAlpha(yes and 1 or 0)
+    b.symbolRim:SetColorTexture(yes and .72 or .48,yes and .53 or .33,yes and .27 or .18,1)
     b.label:SetTextColor(unpack(yes and C.pale or C.text))
 end
 local function TextHeight(f,width,minimum)
@@ -313,14 +355,14 @@ function M.New(parent,onLayout)
             bannerFade:SetShown(FadeEdge(bannerFade))
             hasClassArt=true
         end
-        SetSpecIcon(emblem,class,spec);local es=wide and 54 or 36;At(emblem,banner,14,17,es,es)
+        SetSpecIcon(emblem,client,class,spec);local es=wide and 54 or 36;At(emblem,banner,14,17,es,es)
         local tx=24+es;local titleW=hasClassArt and math.max(120,w*.40-tx+35) or w-tx-8
         At(head,banner,tx,13,titleW,42);S.ConstrainText(head,titleW,42,18)
         local tagY=bannerH<140 and 53 or 58;local tagH=bannerH<140 and 24 or 34
         At(tag,banner,tx,tagY,titleW,tagH);S.ConstrainText(tag,titleW,tagH,10)
         local sw=math.max(1,math.min(166,(w-28-6*math.max(0,#specs-1))/math.max(1,#specs)))
         for i,b in ipairs(specsButtons) do local item=specs[i];b:SetShown(item~=nil)
-            if item then b.label:SetText(item.name);SetSpecIcon(b.symbol,class,item.id);Select(b,item.id==spec,accent);At(b,banner,14+(i-1)*(sw+6),bannerH-metrics.navButton-8,sw,metrics.navButton) end
+            if item then b.label:SetText(item.name);SetSpecIcon(b.symbol,client,class,item.id);Select(b,item.id==spec,accent);At(b,banner,14+(i-1)*(sw+6),bannerH-metrics.navButton-8,sw,metrics.navButton) end
         end
         local columns=w>=670 and #tabs or 3;local bh=metrics.navButton;local rows=math.ceil(#tabs/columns);local nh=rows*bh+4*(rows-1)+8
         At(nav,f,0,bannerH+5,w,nh);local tw=(w-10-4*(columns-1))/columns
@@ -342,7 +384,7 @@ function M.New(parent,onLayout)
                 p.symbol:SetTexCoord(430/512,465/512,3/128,30/128)
             elseif tab==1 and key=="overview" then
                 if guide and guide.overviewPage.iconID then p.symbol:SetTexture(Icon(guide.overviewPage.iconID))
-                else SetSpecIcon(p.symbol,class,spec) end
+                else SetSpecIcon(p.symbol,client,class,spec) end
             elseif tab==1 and key=="mistakes" then p.symbol:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
             elseif tab==1 and key=="reminders" then p.symbol:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready") end
             p.symbol:Show();p.art:Hide();local tone=theme and theme.edge or accent;p.rule:SetColorTexture(tone[1],tone[2],tone[3],.65)

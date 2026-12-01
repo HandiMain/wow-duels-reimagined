@@ -221,6 +221,17 @@ do
     GetSpecialization=function()return 3 end
     GetSpecializationInfo=function()return activeSpec end
     GetSpellTexture=function(id)return id end
+    -- Use distinct test-only texture IDs; these do not assert Blizzard file IDs.
+    local specTextures={[256]=900256,[257]=900257,[258]=900258,[63]=900063}
+    C_SpecializationInfo={GetSpecializationInfoByID=function(id)
+        if specTextures[id] then return id,"Native","Description",specTextures[id] end
+    end}
+    local treeMode="legacy"
+    GetNumTalentTabs=function()return treeMode=="missing" and 0 or 3 end
+    GetTalentTabInfo=function(i)
+        if treeMode=="legacy" then return "Tree "..i,910000+i,0,"Background" end
+        if treeMode=="extended" then return i,"Tree "..i,"Description",920000+i,0 end
+    end
     local rootFrame=Region()
     local callbackReset
     local D=M.New(rootFrame,function(reset)callbackReset=reset end)
@@ -263,10 +274,23 @@ do
             end
         end
         assert(visibleTabs==5)
-        for index,name in ipairs({"Overview","Abilities","Builds","Combat","Matchups","Discipline","Holy","Shadow"}) do
+        local crop={{2,2,60},{2,2,60},{2,2,60},{15,11,44},{2,2,60}}
+        for index,name in ipairs({"Overview","Abilities","Builds","Combat","Matchups"}) do
             local b=assert(VisibleButton(name));assert(b.symbol.texture:find("DRMasteryEmblems.png",1,true))
-            assert(math.abs(b.symbol.uv[1]-(((index-1)%4)*64+.5)/256)<.00001)
-            assert(math.abs(b.symbol.uv[3]-(math.floor((index-1)/4)*64+.5)/128)<.00001)
+            local x,y=((index-1)%4)*64,math.floor((index-1)/4)*64
+            local l,top,size=unpack(crop[index])
+            local uv={(x+l+.5)/256,(x+l+size-.5)/256,(y+top+.5)/128,(y+top+size-.5)/128}
+            for i=1,4 do assert(math.abs(b.symbol.uv[i]-uv[i])<.00001) end
+            assert(b.symbol.w==24 and b.symbol.h==24 and b.symbolRim.w==26 and b.h>=30)
+        end
+        for index,name in ipairs({"Discipline","Holy","Shadow"}) do
+            local b=assert(VisibleButton(name))
+            local fallback={17,2050,15407}
+            local expectedTexture=kind=="retail" and specTextures[255+index] or
+                treeMode=="legacy" and 910000+index or treeMode=="extended" and 920000+index or fallback[index]
+            assert(b.symbol.texture==expectedTexture,"native spec icon mismatch")
+            assert(b.symbol.w==24 and b.symbol.h==24 and b.symbolRim.w==26 and b.h>=30)
+            assert(b.symbol.uv[1]==.07 and b.symbol.uv[2]==.93 and b.symbol.uv[3]==.07 and b.symbol.uv[4]==.93)
         end
         local sources=assert(VisibleTitle("Sources & last reviewed"))
         assert(sources.y>=community.y+community.h-1)
@@ -301,6 +325,9 @@ do
     local overview=assert(VisibleButton("Overview"));overview.OnClick(overview)
     assert(callbackReset==true);Verify(950,{34914,8092,47585})
     kind="forever";D.Open();Verify(950,{589,8092,17});Verify(1600,{589,8092,17});Verify(620,{589,8092,17})
+    treeMode="extended";Verify(950,{589,8092,17})
+    treeMode="missing";Verify(950,{589,8092,17})
+    treeMode="legacy"
     kind="retail";D.Open();Verify(950,{34914,8092,47585})
     local shadowTheme=M.ThemeFor("PRIEST",258,"overview")
     assert(shadowTheme.fill[1]==.065 and shadowTheme.fill[2]==.044 and shadowTheme.fill[3]==.090)
@@ -321,7 +348,7 @@ do
     classToken,activeSpec="MAGE",63;D.Open();D.Layout(950)
     assert(VisibleTitle("Guide under review") and not VisibleTitle("Community Perspective"))
     assert(VisibleButton("Fire") and not VisibleButton("Shadow"))
-    assert(not VisibleButton("Fire").symbol.texture:find("DRMasteryEmblems.png",1,true))
+    assert(VisibleButton("Fire").symbol.texture==specTextures[63])
     for _,p in ipairs(D.frame.children) do
         for _,r in ipairs(p.children) do
             assert(not (r.shown and type(r.texture)=="string" and r.texture:find("shadow%-hero%.png")))
@@ -330,12 +357,12 @@ do
     -- Test-only fixture: the renderer accepts a non-Priest handbook from the same
     -- lookup without creating another UI. It is never registered in live data.
     local K=ns.AbilityKnowledge;local real=K.GetHandbook
-    local sample={title="Mock Fire",tagline="MOCK",checked="TEST",status="TEST",sources={"test-only"},overviewPage={title="Mock introduction",overview="Mock",win="Mock",featured={{1,"Mock A","Mock"},{2,"Mock B","Mock"},{3,"Mock C","Mock"}},steps={{"Mock","Mock"}},mistakes={"Mock"},reminders={"Mock"},communityDetail="Mock community",communityContext="Mock",sources={},communitySources={}}}
+    local sample={title="Mock Fire",tagline="MOCK",checked="TEST",status="TEST",sources={"test-only"},overviewPage={title="Mock introduction",checked="TEST",overview="Mock",win="Mock",featured={{1,"Mock A","Mock"},{2,"Mock B","Mock"},{3,"Mock C","Mock"}},steps={{"Mock","Mock"}},mistakes={"Mock"},reminders={"Mock"},communityDetail="Mock community",communityContext="Mock",sources={},communitySources={}}}
     K.GetHandbook=function(c,cl,sp)if c=="retail" and cl=="MAGE" and sp==63 then return sample end;return real(c,cl,sp)end
     D.Open();D.Layout(950)
     assert(VisibleTitle("Mock introduction") and VisibleTitle("Community Perspective").body.text=="Mock community")
     assert(not VisibleTitle("Master the Void"))
     K.GetHandbook=real
     classToken,activeSpec="PRIEST",258;D.Open();Verify(950,{34914,8092,47585})
-    print("Class Mastery: reusable class template, five custom navigation icons, Priest emblems, semantic colors, geometry and client isolation contracts passed")
+    print("Class Mastery: reusable class template, five cropped navigation icons, native spec icons and fallbacks, semantic colors, geometry and client isolation contracts passed")
 end
