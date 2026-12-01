@@ -36,6 +36,7 @@ Style.color = {}
 for token, code in pairs(duelHall) do Style.color[token] = Hex(code) end
 local C = Style.color
 local colorTextures, fontStrings, pixelEdges = {}, {}, {}
+local activeThemeFont
 -- Shared bounded-label measurement; no permanent OnUpdate or duplicate font engine.
 -- Restricted text can produce a secret width even from ordinary font APIs.
 -- Check before EVERY comparison or arithmetic, and fail closed on refusal.
@@ -59,13 +60,15 @@ local function FitLabelFont(entry)
         room=width-fit.left-fit.right-3
     end
     room=math.max(1,room)
-    local measure = fs.GetUnboundedStringWidth or fs.GetStringWidth
+    local wrapped = fit.wrap and fit.height and type(fs.GetStringHeight)=="function"
+    local measure = wrapped and fs.GetStringHeight or fs.GetUnboundedStringWidth or fs.GetStringWidth
+    local limit = wrapped and fit.height or room
     if not measure then return end
     local current = size
     while current > fit.minimum do
         local ok,width=pcall(measure,fs)
         if not ok or not ReadableNumber(width) then return end
-        if width<=room and (not fit.height or current<=fit.height) then return end
+        if width<=limit and (not fit.height or current<=fit.height) then return end
         current = math.max(fit.minimum, current - 0.75)
         if not fs:SetFont(face, current, flags or "") then break end
     end
@@ -483,13 +486,13 @@ end
 -- Fixed-size HUD labels share the same theme font registration and bounded
 -- measurement as the main window. Refit changing player names and timers
 -- on text change, without an additional font provider or update loop.
-function Style.ConstrainText(label,width,height,minimum)
+function Style.ConstrainText(label,width,height,minimum,wrap)
     for _,entry in ipairs(fontStrings) do
         if entry.label==label then
             local fitWidth,fitHeight=math.max(1,width-3),math.max(1,height-2)
             local old=entry.fit
-            if old and old.width==fitWidth and old.height==fitHeight and old.minimum==(minimum or 8) then return end
-            entry.fit={width=fitWidth,height=fitHeight,minimum=minimum or 8}
+            if old and old.width==fitWidth and old.height==fitHeight and old.minimum==(minimum or 8) and old.wrap==(wrap==true) then return end
+            entry.fit={width=fitWidth,height=fitHeight,minimum=minimum or 8,wrap=wrap==true}
             local function Refit()
                 local path,_,flags=label:GetFont()
                 local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
@@ -611,15 +614,20 @@ function Style.MenuButton(button,key,caption,opts)
     elseif opts.emblemTexture and opts.emblemUV then
         icon:SetTexCoord(unpack(opts.emblemUV))
     end
-    local label=Style.Text(button,primary and string.upper(caption) or caption,primary and 17 or opts.danger and 14 or 12,
-        primary and C.tabMuted or C.footerText,true)
-    label:SetJustifyH(primary and "CENTER" or "LEFT")
+    local label=Style.Text(button,primary and string.upper(caption) or caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
+        opts.labelColor or (primary and C.tabMuted or C.footerText),opts.outline~=false)
+    label:SetJustifyH((primary or opts.textOnly) and "CENTER" or "LEFT")
+    if opts.textOnly then icon:Hide() end
     label:SetWordWrap(false)
     local function Layout()
         local w,h=button:GetWidth(),button:GetHeight()
         if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
         icon:ClearAllPoints();label:ClearAllPoints()
-        if primary then
+        if opts.textOnly then
+            local tw,th=math.max(1,w-14),math.max(1,h-6)
+            label:SetPoint("CENTER",button,"CENTER");label:SetSize(tw,th)
+            Style.ConstrainText(label,tw,th,9)
+        elseif primary then
             local ih=math.max(1,math.min(h*.52,w*.57/aspect))
             icon:SetSize(ih*aspect,ih)
             icon:SetPoint("TOP",button,"TOP",0,-h*.055)
@@ -770,23 +778,32 @@ function Style.ApplyTheme(fontPath)
         end
         entry.region:SetAlpha(opacity)
     end
-    local scale = ns.Settings and ns.Settings.Get("fontScale") or 1
-    local mode = ns.Settings and ns.Settings.Get("fontOutline") or "default"
-    for _, entry in ipairs(fontStrings) do
-        local fs = entry.label
-        local path = fontPath or
-            (entry.role == "display" and "Fonts\\MORPHEUS.TTF") or
-            STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-        local size = entry.size * scale
-        local outline = entry.outline and "OUTLINE" or ""
-        if mode == "none" then outline = ""
-        elseif mode == "outline" then outline = "OUTLINE"
-        elseif mode == "thick" then outline = "THICKOUTLINE" end
-        local ok = fs:SetFont(path, size, outline)
-        if not ok then
-            fs:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, outline)
-        end
-        if entry.token then fs:SetTextColor(unpack(C[entry.token])) end
-        FitLabelFont(entry)
+    activeThemeFont=fontPath
+    for _,entry in ipairs(fontStrings) do Style.RefreshFontEntry(entry) end
+end
+
+-- Lazy windows may be built after the last theme repaint. Reuse the resolved
+-- face and the same sizing/outline policy without repainting unrelated pages.
+function Style.RefreshFontEntry(entry)
+    local fs=entry.label
+    local path=activeThemeFont or (entry.role=="display" and "Fonts\\MORPHEUS.TTF")
+        or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
+    local mode=ns.Settings and ns.Settings.Get("fontOutline") or "default"
+    local size=entry.size*scale
+    local outline=entry.outline and "OUTLINE" or ""
+    if mode=="none" then outline=""
+    elseif mode=="outline" then outline="OUTLINE"
+    elseif mode=="thick" then outline="THICKOUTLINE" end
+    if not fs:SetFont(path,size,outline) then
+        fs:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size,outline)
     end
+    if entry.token then fs:SetTextColor(unpack(C[entry.token])) end
+    FitLabelFont(entry)
+end
+function Style.RefreshFontRegion(region)
+    for _,entry in ipairs(fontStrings) do
+        if entry.label==region then Style.RefreshFontEntry(entry);return true end
+    end
+    return false
 end

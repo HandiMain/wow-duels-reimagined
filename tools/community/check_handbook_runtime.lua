@@ -1,0 +1,77 @@
+-- Isolated shared font and manual handbook lifecycle contract, not live WoW rendering.
+local root=(arg and arg[1]) or "addon/DuelsReimagined"
+local function Region(parent)
+    local r={parent=parent,w=1,h=1,alpha=1,shown=true,events={},scripts={},hooks={},children={},enabled=true,level=1}
+    if parent then parent.children[#parent.children+1]=r end
+    for _,k in ipairs({"SetPoint","ClearAllPoints","SetAllPoints","SetTexture","SetTexCoord","SetColorTexture","SetVertexColor","SetBlendMode","SetJustifyH","SetJustifyV","SetWordWrap","SetFrameStrata","SetToplevel","SetClampedToScreen","EnableMouse","RegisterForClicks","RegisterForDrag","Raise"}) do r[k]=function()end end
+    function r:SetSize(w,h)self.w,self.h=w,h;for _,fn in ipairs(self.hooks.OnSizeChanged or {}) do fn(self)end end
+    function r:SetWidth(w)self.w=w end
+    function r:SetHeight(h)self.h=h end
+    function r:GetWidth()return self.w end
+    function r:GetHeight()return self.h end
+    function r:SetAlpha(a)self.alpha=a end
+    function r:GetAlpha()return self.alpha end
+    function r:SetFont(p,s,flags)self.face,self.size,self.flags=p,s,flags;return true end
+    function r:GetFont()return self.face,self.size,self.flags end
+    function r:SetText(t)self.text=t end
+    function r:SetTextColor(...)self.color={...}end
+    function r:GetUnboundedStringWidth()return #(self.text or "")*(self.size or 10)*.45 end
+    function r:GetStringHeight()return math.max(1,math.ceil(self:GetUnboundedStringWidth()/math.max(self.w,1)))*(self.size or 10)end
+    function r:CreateTexture()return Region(self)end
+    function r:CreateFontString()local child=Region(self);child.isText=true;return child end
+    function r:SetScript(k,fn)self.scripts[k]=fn end
+    function r:HookScript(k,fn)self.hooks[k]=self.hooks[k] or {};table.insert(self.hooks[k],fn)end
+    function r:Fire(k,...)if self.scripts[k] then self.scripts[k](self,...)end;for _,fn in ipairs(self.hooks[k] or {}) do fn(self,...)end end
+    function r:Show()self.shown=true;self:Fire("OnShow")end
+    function r:Hide()self.shown=false;self:Fire("OnHide")end
+    function r:IsShown()return self.shown end
+    function r:SetEnabled(v)self.enabled=v end
+    function r:IsEnabled()return self.enabled end
+    function r:RegisterEvent(e)self.events[e]=true end
+    function r:UnregisterAllEvents()self.events={}end
+    function r:SetScale(v)self.scale=v end
+    function r:GetFrameLevel()return self.level end
+    function r:SetFrameLevel(v)self.level=v end
+    function r:SetMovable(v)self.movable=v end
+    function r:StartMoving()assert(self.movable);self.moving=true end
+    function r:StopMovingOrSizing()self.moving=false end
+    return r
+end
+UIParent=Region();UIParent:SetSize(1920,1080)
+UISpecialFrames={}
+CreateFrame=function(_,_,parent)return Region(parent)end
+local combat=false
+InCombatLockdown=function()return combat end
+local scale,outline=1,"none"
+local ns={Settings={Get=function(k)return k=="fontScale" and scale or k=="fontOutline" and outline or nil end},
+    Motion={Stop=function(r,a)if a then r:SetAlpha(a)end end,Fade=function(r,a)r:SetAlpha(a)end,Duration=function()return 0 end},
+    Widgets={PressFeedback=function()end}}
+assert(loadfile(root.."/UI/Style.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."/UI/Handbook.lua"))("DuelsReimagined",ns)
+assert(not ns.Handbook.frame)
+ns.Style.ApplyTheme("MatchedFont")
+assert(ns.Handbook.Open())
+local frame=ns.Handbook.frame
+local function Find(region,condition)
+    if condition(region)then return region end
+    for _,r in ipairs(region.children)do local found=Find(r,condition);if found then return found end end
+end
+local function Text(t)return Find(frame,function(r)return r.isText and r.text==t end)end
+local title=assert(Text("Welcome, Duelist"))
+assert(title.face=="MatchedFont")
+local first=assert(Text("First Duel"));assert(first.face=="MatchedFont")
+first.parent:Fire("OnClick");assert(Text("Your First Duel"))
+local grip=assert(Find(frame,function(r)return r.scripts.OnDragStart~=nil end))
+grip:Fire("OnDragStart");assert(frame.moving)
+grip:Fire("OnDragStop");assert(not frame.moving)
+scale=1.2;outline="outline";ns.Style.ApplyTheme("NewMatchedFont")
+assert(title.face=="NewMatchedFont" and title.flags=="OUTLINE")
+grip:Fire("OnDragStart");assert(frame.moving)
+combat=true;frame:Fire("OnEvent","PLAYER_REGEN_DISABLED")
+assert(not frame.moving and not frame:IsShown() and not next(frame.events))
+assert(not ns.Handbook.Open())
+combat=false;assert(ns.Handbook.Open());assert(ns.Handbook.frame==frame and Text("Welcome, Duelist"))
+assert(#UISpecialFrames==1)
+local skip=assert(Text("Skip Tutorial"));skip.parent:Fire("OnClick")
+assert(not frame:IsShown() and not next(frame.events))
+print("Handbook: lazy shared font, navigation, drag and hide contracts passed")
