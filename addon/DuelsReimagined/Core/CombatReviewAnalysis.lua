@@ -13,9 +13,68 @@ function A.Role(client,row)
     end
     return tags[e.tags[1]] or 6
 end
+-- Project explicit player channel boundaries, not spell tooltip cast times.
+-- A missing cast reference is common on Forever. Associate only an uninterrupted
+-- observed start/end window for the same spell, never a guessed nominal duration.
+-- Differing readable boundary references fail closed. Preserve every raw row.
+function A.Channels(record)
+    local rows=record.rows
+    local groups,map={},{}
+    local active
+    for i,r in ipairs(rows) do
+        if r.event=="channel_start" then
+            active={first=i,start=r,indices={i}}
+            groups[#groups+1]=active;map[i]=active
+        elseif active then
+            if r.event=="start" or r.event=="empower_start" then
+                active=nil
+            elseif r.id==active.start.id and (r.event=="channel_stop" or r.event=="interrupted") then
+                if not active.start.ref or not r.ref or active.start.ref==r.ref then
+                    active.finish=r;active.finishIndex=i
+                    active.approximate=not (active.start.ref and r.ref and active.start.ref==r.ref)
+                    for j=active.first+1,i do
+                        local v=rows[j]
+                        if v.id==r.id and (v.event=="success" or j==i) then
+                            if j==i or not active.start.ref or not v.ref or v.ref==active.start.ref or r.event=="channel_stop" then
+                                active.indices[#active.indices+1]=j;map[j]=active
+                                if v.ref~=active.start.ref or not v.ref then active.approximate=true end
+                            end
+                        end
+                    end
+                    -- Some clients report the initial success just before channel start.
+                    -- Only join an adjacent exact-reference or same-timestamp success.
+                    local j=active.first-1;local prev=rows[j]
+                    if prev and not map[j] and prev.id==r.id and prev.event=="success"
+                        and ((prev.ref and prev.ref==active.start.ref)
+                            or (prev.ms==active.start.ms and (not prev.ref or not active.start.ref))) then
+                        active.indices[#active.indices+1]=j;map[j]=active
+                        if not prev.ref or prev.ref~=active.start.ref then active.approximate=true end
+                    end
+                    table.sort(active.indices)
+                end
+                active=nil
+            end
+        end
+    end
+    -- Incomplete channels may link only identical readable cast references;
+    -- don't swallow later unreferenced successes after a missing stop.
+    for _,g in ipairs(groups) do
+        if not g.finish and g.start.ref then
+            for i,r in ipairs(rows) do
+                if not map[i] and r.id==g.start.id and r.ref==g.start.ref and r.event=="success" then
+                    map[i]=g;g.indices[#g.indices+1]=i
+                end
+            end
+            table.sort(g.indices)
+        end
+    end
+    return groups,map
+end
 function A.Analyze(record)
     local out={counts={0,0,0,0,0,0},success=0,interrupts=0,uses={},moments={},sequences={},prompts={},samples=record.evidence and record.evidence.samples or {},cooldowns=record.evidence and record.evidence.cooldowns or {},health=0,power=0}
     local seen,bySpell,byFamily={}, {},{}
+    local _,channels=A.Channels(record)
+    out.rawSuccess=0;out.channelStarts=0
     local function Moment(row,label)
         if not seen[row] then seen[row]=true;out.moments[#out.moments+1]={row=row,label=label} end
     end
@@ -24,9 +83,12 @@ function A.Analyze(record)
         if #chain>=2 then out.sequences[#out.sequences+1]=chain end
         chain={}
     end
-    for _,row in ipairs(record.rows) do
+    for index,row in ipairs(record.rows) do
         local role=A.Role(record.client,row)
-        if row.event=="success" then
+        if row.event=="success" then out.rawSuccess=out.rawSuccess+1 end
+        if row.event=="channel_start" then out.channelStarts=out.channelStarts+1 end
+        local channel=channels[index]
+        if row.event=="channel_start" or (row.event=="success" and not channel) then
             out.success=out.success+1;out.counts[role]=out.counts[role]+1
             local k=ns.AbilityKnowledge.Get(record.client,row.id)
             local use=bySpell[row.id]
@@ -36,7 +98,7 @@ function A.Analyze(record)
                 local family=byFamily[k.key] or {};byFamily[k.key]=family;family[#family+1]=row
                 if k.key=="gladiators-medallion" and not first.trinket then first.trinket=true;Moment(row,"Trinket use observed") end
             end
-            if not first[role] and role<6 then first[role]=true;Moment(row,"First "..A.roles[role]:lower().." success") end
+            if not first[role] and role<6 then first[role]=true;Moment(row,"First "..A.roles[role]:lower().." activation") end
             if role==1 then
                 if #chain>0 and row.ms-chain[#chain].ms>4000 then CloseChain() end
                 chain[#chain+1]=row
@@ -87,6 +149,24 @@ function A.RunSelfTest()
     local b=A.Compare(rec,rec);assert(b.sameSpec and b.sameBuild and b.delta[1]==0)
     assert(not A.Compare(rec,{client="forever"}))
     assert(A.Role("forever",{id=47585})==6)
+    local channel={client="forever",elapsed=12000,rows={
+        {id=10797,ms=1000,name="Starshards",event="success",ref=1},
+        {id=10797,ms=1000,name="Starshards",event="channel_start"},
+        {id=10797,ms=2000,name="Starshards",event="success",ref=2},
+        {id=10797,ms=3000,name="Starshards",event="channel_stop"},
+        {id=10797,ms=4000,name="Starshards",event="channel_start",ref=3},
+        {id=10797,ms=4500,name="Starshards",event="success",ref=3},
+        {id=10797,ms=5000,name="Starshards",event="interrupted",ref=3},
+        {id=10797,ms=6000,name="Starshards",event="channel_start"},
+        {id=10797,ms=9000,name="Starshards",event="success",ref=4}}}
+    local g,m=A.Channels(channel)
+    assert(#g==3 and g[1].approximate and g[1].finish.ms-g[1].start.ms==2000)
+    assert(m[1]==g[1] and m[3]==g[1] and m[6]==g[2] and not m[9])
+    local c=A.Analyze(channel)
+    assert(c.success==4 and c.rawSuccess==4 and c.channelStarts==3 and c.interrupts==1 and c.counts[1]==4)
+    local mismatch={rows={{id=1,event="channel_start",ms=0,ref=1},{id=1,event="channel_stop",ms=1000,ref=2}}}
+    local bad,indices=A.Channels(mismatch)
+    assert(not bad[1].finish and not indices[2])
     return true
 end
 if ns.Diagnostics then ns.Diagnostics.Register("Combat Review / observed analysis","health",function()

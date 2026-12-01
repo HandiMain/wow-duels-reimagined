@@ -231,13 +231,13 @@ function D.New(parent,onLayout)
                 local b=CreateFrame("Frame",nil,p);b:EnableMouse(true)
                 b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetAllPoints(b);ns.Chrome.Sharp(b.icon)
                 ns.Tooltips.Bind(b,function(owner)
-                    if owner.row then local name=Spell(owner.row);return {title=name,detail=Time(owner.row.ms).." | Observed success"} end
+                    if owner.row then local name=Spell(owner.row);return {title=name,detail=Time(owner.row.ms).." | Observed activation"} end
                 end)
                 p.icons[n]=b
             end
             p.tail=Label(p,"",11,C.muted);sequenceRows[i]=p
         end
-        p.label:SetText(Time(chain[1].ms).."  -  "..#chain.." observed offensive successes")
+        p.label:SetText(Time(chain[1].ms).."  -  "..#chain.." observed offensive activations")
         At(p,page,0,y,w,77);At(p.label,p,12,7,w-24,20)
         local size=math.min(34,math.max(20,(w-90)/7-7))
         for n,b in ipairs(p.icons) do
@@ -341,9 +341,9 @@ function D.New(parent,onLayout)
             rowIndex=rowIndex+1;y=PaintRow(rowIndex,r,meta,value,ratio,y,width)
         end
         if tab==2 then
-            Add("Ability usage", "Most-used abilities by observed success events. Cast gaps are not cooldown availability.")
+            Add("Ability usage", "Most-used abilities by observed activations. Linked channel events count once; incomplete evidence can leave separate events. Cast gaps are not cooldown availability.")
             local peak=analysis.uses[1] and #analysis.uses[1].times or 1
-            if #analysis.uses==0 then Add("No observed successes","No readable successful casts in this review.") end
+            if #analysis.uses==0 then Add("No observed activations","No readable cast successes or channel starts in this review.") end
             for n,u in ipairs(analysis.uses) do
                 if n>12 then break end
                 local gaps={}
@@ -352,9 +352,9 @@ function D.New(parent,onLayout)
                 Row(u,meta,tostring(#u.times),#u.times/peak)
             end
             if #analysis.uses>12 then Add("More abilities","See the full spell list in Timeline.") end
-            Add("Offensive sequences","Nearby researched offensive successes, not proof of damage or optimal rotations.")
+            Add("Offensive sequences","Nearby researched offensive activations, not proof of damage or optimal rotations.")
             for n,chain in ipairs(analysis.sequences) do if n>6 then break end;y=SequenceRow(n,chain,y,width) end
-            if #analysis.sequences==0 then Add("No grouped sequence","No consecutive researched offensive successes in the grouping window.") end
+            if #analysis.sequences==0 then Add("No grouped sequence","No consecutive researched offensive activations in the grouping window.") end
             Add("Defensive & recovery use","Observed use times only. Not observed does not mean missed.")
             local count=0
             for _,u in ipairs(analysis.uses) do
@@ -364,7 +364,7 @@ function D.New(parent,onLayout)
                     Row(u,table.concat(t,"  |  "),tostring(#u.times),nil)
                 end
             end
-            if count==0 then Add("No researched defensive use","No known defensive or recovery success observed.") end
+            if count==0 then Add("No researched defensive use","No known defensive or recovery activation observed.") end
             local known=0
             for _,v in ipairs(analysis.cooldowns) do if v.duration~=nil or v.charges~=nil then known=known+1 end end
             Add("Cooldown snapshots",known.." / "..#analysis.cooldowns.." readable snapshots. API readings are immediate after casts; readiness is not established.")

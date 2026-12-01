@@ -23,14 +23,16 @@ local function LabelFor(row)
     if row.event=="interrupted" then return row.nearEnd and "Interrupted near duel end" or "Cast interrupted" end
     return labels[row.event] or "Observed event"
 end
--- Group only exact recorder reference + spell; never infer identity from time/name.
+-- Normal casts use exact references; explicit channel windows share the analysis projection.
 function R.Project(record,raw,filter,query)
     local groups,all,byKey={},{},{}
     query=(query or ""):lower()
+    local _,channelMap=Analysis.Channels(record)
     for i,row in ipairs(record.rows) do
-        local key=row.ref and ("cast:"..row.ref..":"..row.id) or ("row:"..i)
+        local channel=channelMap[i]
+        local key=channel and ("channel:"..channel.first) or (row.ref and ("cast:"..row.ref..":"..row.id) or ("row:"..i))
         local g=groups[key]
-        if not g then g={key=key,rows={},first=row,events={}};groups[key]=g end
+        if not g then g={key=key,rows={},first=row,events={},channel=channel};groups[key]=g end
         g.rows[#g.rows+1]=row;g.events[row.event]=row
         local item={key="raw:"..i,group=g,row=row,ms=row.ms,label=LabelFor(row)}
         all[#all+1]=item;byKey[item.key]=item
@@ -51,6 +53,12 @@ function R.Project(record,raw,filter,query)
                     elseif g.events.success then label="Successful cast"
                     else label="Cast events" end
                 end
+                if g.channel then
+                    local c=g.channel
+                    label=c.finish and (c.finish.event=="interrupted" and "Channel interrupted" or "Channeled") or "Channel end unknown"
+                    if c.approximate then label=label.." (linked)" end
+                    if filter=="all" or filter=="channel" then row=c.start end
+                end
                 local v={key=g.key,group=g,row=row,ms=row.ms,label=label}
                 out[#out+1]=v;byKey[v.key]=v
             end
@@ -59,6 +67,11 @@ function R.Project(record,raw,filter,query)
     return out,byKey
 end
 function R.Duration(group)
+    if group.channel then
+        local c=group.channel
+        if c.finish then return c.finish.ms-c.start.ms end
+        return nil
+    end
     local e=group.events
     -- Success or matching stop is a boundary, not a verified cast effect.
     local a,b=e.start,e.success or e.stop or e.interrupted
@@ -130,7 +143,7 @@ end
 function R.New(parent)
     local D={};local f=CreateFrame("Frame",nil,parent);f:Hide();D.frame=f
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
-    local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool={},{}
+    local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
     local dragX,dragPan,dragMoved,dragRevision
     local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
@@ -297,7 +310,11 @@ function R.New(parent)
         lines[#lines+1]=""
         lines[#lines+1]=row.ref and "|cffffda8bObserved cast events|r" or "|cffffda8bCast identity unavailable|r"
         for _,r in ipairs(g.rows) do lines[#lines+1]=LabelFor(r)..": +"..Time(r.ms) end
-        local duration=R.Duration(g);if duration then lines[#lines+1]="Observed duration: "..Time(duration) end
+        local duration=R.Duration(g);if duration then lines[#lines+1]="Observed "..(g.channel and "channel " or "").."duration: "..Time(duration) end
+        if g.channel then
+            if g.channel.approximate then lines[#lines+1]="Linked by observed same-spell channel boundaries; cast identity not fully available." end
+            if not g.channel.finish then lines[#lines+1]="Channel end not observed; duration unknown." end
+        end
         if g.events.interrupted then lines[#lines+1]="Interruption cause unknown." end
         if row.category=="secondary_candidate" then lines[#lines+1]="Secondary effect candidate." elseif row.category=="noncombat" then lines[#lines+1]="Non-combat event." end
         if knowledge then
@@ -320,8 +337,26 @@ function R.New(parent)
         for i,t in ipairs(ticks) do local p=(i-1)/4;t:SetText(Time(math.min(record.elapsed,start+span*p)));At(t,timeline,math.max(0,math.min(width-58,LANE_LEFT+p*tw-29)),32,58,18) end
         local groups={};for i=1,#lanes do groups[i]={} end
         for _,item in ipairs(items) do local role=Analysis.Role(record.client,item.row);groups[role][#groups[role]+1]=item end
-        local used=0
+        local used,barCount=0,0
+        local painted={}
         for lane,groupItems in ipairs(groups) do
+            if not raw then
+                for _,item in ipairs(groupItems) do
+                    local c=item.group.channel
+                    if c and c.finish and not painted[c] then
+                        painted[c]=true
+                        local a,b=math.max(start,c.start.ms),math.min(start+span,c.finish.ms)
+                        if b>a then
+                            barCount=barCount+1
+                            local t=channelBars[barCount]
+                            if not t then t=timeline:CreateTexture(nil,"ARTWORK",nil,1);channelBars[barCount]=t end
+                            local col=Analysis.colors[lane]
+                            t:SetColorTexture(col[1],col[2],col[3],c.approximate and .48 or .82)
+                            At(t,timeline,LANE_LEFT+(a-start)/span*tw,LANE_TOP+(lane-1)*LANE_STEP+11,(b-a)/span*tw,9);t:Show()
+                        end
+                    end
+                end
+            end
             local bins,count,_,_,positions=R.Bins(groupItems,record.elapsed,zoom,start,tw)
             for i=1,count do
                 local group=bins[i];used=used+1
@@ -332,6 +367,7 @@ function R.New(parent)
             end
         end
         for i=used+1,#markerPool do markerPool[i].items=nil;markerPool[i]:Hide() end
+        for i=barCount+1,#channelBars do channelBars[i]:Hide() end
     end
     Select=function(item,scrollTo)
         selected=item
@@ -408,10 +444,10 @@ function R.New(parent)
 end
 function R.RunSelfTest()
     local rec={elapsed=27240,rows={{ms=3540,id=594,name="Shadow Word: Pain",event="success",ref=1},{ms=10800,id=8092,name="Mind Blast",event="start",ref=4},{ms=12670,id=8092,name="Mind Blast",event="success",ref=4},{ms=12670,id=8092,name="Mind Blast",event="stop",ref=4},{ms=12870,id=10797,name="Starshards",event="channel_start"},{ms=12870,id=10797,name="Starshards",event="success",ref=5},{ms=15220,id=10797,name="Starshards",event="channel_stop"}}}
-    local a=R.Project(rec,false,"all","");assert(#a==5 and R.Duration(a[2].group)==1870)
-    assert(R.Duration(a[3].group)==nil and R.Duration(a[5].group)==nil)
+    local a=R.Project(rec,false,"all","");assert(#a==3 and R.Duration(a[2].group)==1870)
+    assert(R.Duration(a[3].group)==2350 and a[3].group.channel.approximate)
     assert(#R.Project(rec,true,"all","")==7);assert(#R.Project(rec,false,"success","")==3)
-    assert(#R.Project(rec,false,"cast","")==1);assert(#R.Project(rec,false,"channel","")==2)
+    assert(#R.Project(rec,false,"cast","")==1);assert(#R.Project(rec,false,"channel","")==1)
     assert(#R.Project(rec,false,"all","mind blast")==1 and #R.Project(rec,false,"all","8092")==1)
     assert(#R.Project(rec,false,"all","%[")==0)
     local b,n,start,span=R.Bins(a,rec.elapsed,1,0,720);local total=0;for _,g in pairs(b) do total=total+#g end;assert(total==#a and n<=40 and start==0 and span==rec.elapsed)
