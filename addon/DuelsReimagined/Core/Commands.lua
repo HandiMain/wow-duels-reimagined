@@ -62,6 +62,9 @@ Register("","General","Open or close the addon.",function()
 end)
 Register("help","General","Display available commands.",Help)
 Register("options","General","Open addon settings.",Page("options","options"))
+Register("handbook","General","Open the Duelist's Handbook preview.",function()
+    if SafeOpen() then local ok,why=ns.Handbook.Open();if not ok then Tell(why) end end
+end)
 Register("status","General","Open Addon Status.",Page("addonstatus","status"))
 Register("diagnostics","General","Open diagnostics.",function()
     if SafeOpen() then ns.DiagnosticsUI.Open() end

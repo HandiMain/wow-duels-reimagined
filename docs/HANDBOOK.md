@@ -1,0 +1,9 @@
+# The Duelist's Handbook — visual checkpoint
+
+Owner approved the custom open-book art and requested step-by-step implementation on 2026-12-01. Stage 2 is a manual visual preview: three sample spreads, actual text, chapter bookmarks, Back/Next, Skip Tutorial, close, Escape, UI scale fitting, combat/cinematic hide, no persistent work or keyboard capture. Reuses Style, Motion, Commands and Options; one lazy window. No settings/progression/network writes. Open via /duels handbook or Options > Interface > Open Tutorial. This does not yet auto-open. No interactive feature previews or real page curl/sound yet. Finish preview closes the window.
+
+Artwork: owner-approved custom generated open-book PNG (1536 x 1024 RGBA), converted to 2048 x 1024 32-bit TGA with transparent right padding, sampled from U=0 to .75. Intended path Media/Artwork/Handbook/Book.tga. Binary artwork delivered separately as DR-Handbook-Artwork.zip because the repository connector cannot transfer the local binary; until installed, a simple readable paper fallback is present. No reference artwork or code copied. Do not distribute this preview without the texture.
+
+Polestar v0.4.4.1 UI/Welcome.lua inspected: lazy window creation, fixed page geometry, combat/cinematic avoidance, Escape and shared animation; we keep our own layout, no automatic settings change. First-launch account-wide once-only acknowledgement, completed full client-aware chapters, resume and interactive previews are subsequent stages. Existing users and fresh installs both remain unaffected until stage 3/4 approval.
+
+Status: IMPLEMENTED/UNTESTED. Verify after asset installation: open manually, inspect title plaque and page fit, click every bookmark and Back/Next, skip/close/Escape, reopen through Options, resize UI, reduced motion, enter combat (closes; no auto reopen). Check both clients and no chat interception. Actual WoW layout not observed.

@@ -385,3 +385,8 @@ T27 additionally checks wrong opponent and cancellation cleanup, immediate liste
 
 ### Timeline-first personal review — 2026-12-01
 - [ ] REVIEW-AUTO01: Both clients, normal open-world duel without manual arm, confirm one local review, actual observed timeline, no collection outside duel; repeat six clean duels, oldest recent rotates. Note saved on focus loss/Save Note, older pinned duel survives rollover/reload/relog, update/clear note retains same ID, delete requires confirmation, recent copy remains when applicable. Check existing noted legacy data migration (backup first), empty state, selector, narrow/wide layout, pan/zoom/filter, bars and graph, visual analysis. Check canceled/ambiguous/tournament/War Games/death duel, instance transitions, probe precedence, manual test and Dual Review revision binding. Verify no competitive or peer effects, no idle spell subscriptions/timers, clean finish/timeout. Automatic sessions bounded at 30 min, 256 rows, 301 samples, 64 cooldown snapshots. Full suite and live status pending; Dual Review remains private until Dec 15 actual two-account test.
+
+
+## Handbook (visual preview)
+
+- [ ] HANDBOOK01 — Install the exact approved texture, verify three sample chapters at default and small UI scales on Forever and Retail; navigation, skip, close, Escape, manual reopen, combat/cinematic hide and reduced motion. No automatic first launch yet. See HANDBOOK.md. No in-game evidence.

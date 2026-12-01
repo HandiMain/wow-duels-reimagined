@@ -191,3 +191,6 @@ Seven original generated concept illustrations were used as source art for isola
   - `ResultAlliance.blp` — `b9758b0ba34bdd68b264c757864ee0aa952874c9`; source SHA-256 `3d7d64eacdf9ea33a4b01358d2fdd3bdc4909217e528dba82ff7f48118ac2af8`.
 - Horde Glory and Alliance Glory both now use the existing Born to Duel (500 duel wins) requirement. The achievement evaluator, saved cosmetic IDs, progression ledger and all other rewards remain unchanged. Previously selected Horde Glory may fall back to Classic until the shared requirement is earned; the saved selection is retained.
 - Local decoded asset dimensions, sampled alpha/transparency and source/blob hashes checked. Regression assertions updated for all seven high-resolution textures, removal of experimental animation and shared unlock thresholds. Retail/Forever live visuals and full repository regression suite remain unverified.
+
+
+Handbook visual preview: custom generated open-book image, owner-approved 2026-12-01; 32-bit TGA conversion with transparent padding. Intended path Media/Artwork/Handbook/Book.tga; asset delivered separately, not yet committed. See HANDBOOK.md. No third-party artwork copied.

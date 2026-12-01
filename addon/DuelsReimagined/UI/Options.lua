@@ -1002,9 +1002,16 @@ local appearanceGroups = {
         { widget = shareProfileRow },
     }},
 }
+local handbookButton=Style.Action(behaviorCard,"Open Tutorial","footer")
+handbookButton:SetHeight(30)
+handbookButton:SetScript("OnClick",function()
+    local ok,why=ns.Handbook.Open()
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,handbookButton) end
+end)
+RegisterOption("openHandbook","Open Tutorial","Read the Duelist's Handbook preview.","interface",handbookButton)
 local interfaceGroups = {
     { card = behaviorCard, entries = {
-        { widget = autoPeekRow }, { widget = reduceMotionRow },
+        { widget = autoPeekRow }, { widget = reduceMotionRow }, { widget = handbookButton, height=30 },
     }},
     { card = gameAccessCard, entries = {
         { widget = gameMenuRow }, { widget = compartmentToggle },
