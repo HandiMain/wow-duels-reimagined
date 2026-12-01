@@ -231,7 +231,15 @@ function R.New(parent)
     note:SetScript("OnCursorChanged",function(_,_,y,_,h)if changing then return end;local off=noteScroll:GetVerticalScroll();local pos=-y;if pos<off then NoteOffset(pos) elseif pos+h>off+noteScroll:GetHeight() then NoteOffset(pos+h-noteScroll:GetHeight()) end end)
     note:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
     note:SetScript("OnEditFocusGained",function()noteHint:Hide()end)
-    note:SetScript("OnEditFocusLost",function()noteHint:SetShown(note:GetText()=="")end)
+    local function CommitNote()
+        if changing or not record or revision==nil then return end
+        local text=note:GetText() or ""
+        if text==savedNote then return end
+        if ns.Settings.SaveAcademyReviewNote(revision,text) then
+            savedNote=text;noteStatus:SetText("Saved duel")
+        else noteStatus:SetText("Review unavailable; note not saved") end
+    end
+    note:SetScript("OnEditFocusLost",function()noteHint:SetShown(note:GetText()=="");CommitNote()end)
     local stamp=Button(notes,"Add time",function()
         if not selected then return end
         local current=note:GetText() or ""
@@ -239,13 +247,10 @@ function R.New(parent)
         if #current+#addition<=500 then note:SetText(current..addition);note:SetFocus();note:SetCursorPosition(#current+#addition) end
     end)
     local save=Button(notes,"Save Note",function()
-        local text=note:GetText() or ""
-        if ns.Settings.SaveAcademyReviewNote(revision,text) then savedNote=text;noteStatus:SetText("Saved locally") else noteStatus:SetText("Recording changed; reopen review") end
-        note:ClearFocus()
+        CommitNote();note:ClearFocus()
     end)
-    note:SetScript("OnTextChanged",function(self)if changing then return end;local text=self:GetText() or "";noteHint:SetShown(text=="" and not self:HasFocus());noteStatus:SetText(text==savedNote and "Saved locally" or "Unsaved changes")end)
-    local footer=Text(f,"Local test only • Spell events are not verified button presses. Failed events are not mistakes.",11,C.muted,true)
-    local test=Button(f,"Recorder Test",function()search:ClearFocus();note:ClearFocus();ns.CombatProbeUI.Open(nil,"recorder")end)
+    note:SetScript("OnTextChanged",function(self)if changing then return end;local text=self:GetText() or "";noteHint:SetShown(text=="" and not self:HasFocus());noteStatus:SetText(text==savedNote and "Saved locally" or "Saves when editing ends")end)
+    local footer=Text(f,"Personal observations • Spell events are not verified button presses. Failed events are not mistakes.",11,C.muted,true)
     local function Row(i)
         if rowPool[i] then return rowPool[i] end
         local b=CreateFrame("Button",nil,canvas);b:RegisterForClicks("LeftButtonUp")
@@ -345,8 +350,9 @@ function R.New(parent)
         for i,t in ipairs(tabs) do t:SetAlpha(filters[i][1]==filter and 1 or .72);t.label:SetTextColor(unpack(filters[i][1]==filter and C.pale or C.muted)) end
         listTitle:SetText("Observed spell events ("..#items..")");Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
     end
-    function D.Layout(w,available)
+    function D.Layout(w,available,afterTimeline)
         width=math.max(620,w);local compact=width<820;local bodyY=compact and 426 or 395
+        if afterTimeline then bodyY=afterTimeline(bodyY,width) end
         local side=math.floor(width*.39);local lw=width-side-12
         local bodyH=math.max(335,(available or 0)-bodyY-45);height=bodyY+bodyH+45;f:SetSize(width,height)
         At(summary,f,0,0,width,66);At(crest,summary,10,9,48,48);Bound(outcome,summary,64,5,width*.27-65,32,12);Bound(client,summary,64,36,width*.27-65,20,10)
@@ -373,18 +379,18 @@ function R.New(parent)
         At(notes,f,lw+12,bodyY+detailH+8,side,bodyH-detailH-8);At(notesHeading,notes,12,5,side-105,22);At(stamp,notes,side-91,5,81,22)
         local nh=bodyH-detailH-8;At(noteWell,notes,9,29,side-18,nh-63);noteScroll:SetPoint("TOPLEFT",noteWell,"TOPLEFT",3,-2);noteScroll:SetPoint("BOTTOMRIGHT",noteWell,"BOTTOMRIGHT",-3,2);note:SetWidth(side-24);note:SetHeight(300);At(noteHint,noteWell,8,5,side-34,34)
         At(save,notes,side-100,nh-29,90,23);Bound(noteStatus,notes,10,nh-29,side-118,23,9)
-        At(footer,f,4,height-38,width-163,32);At(test,f,width-150,height-37,150,29)
+        At(footer,f,4,height-38,width-8,32)
         if record then PaintList();PaintDetail();PaintTimeline() end
         return height
     end
     function D.SetRecord(value,rev,noteText)
-        if not value then StopDrag();record,revision=nil,nil;f:Hide();return end
+        if not value then StopDrag();note:ClearFocus();CommitNote();record,revision=nil,nil;f:Hide();return end
         if not record or revision~=rev then
-            StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
-            search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved locally" or "Local note");NoteOffset(0);changing=false
+            StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
+            search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved duel" or "Notes preserve this duel");NoteOffset(0);changing=false
             outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
-            client:SetText((record.client=="retail" and "Retail" or "Forever").." • Local test")
-            metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText("Local test only • "..record.failed.." failed (not mistakes), "..record.duplicates.." duplicates excluded, "..record.unavailable.." unavailable. Events are not verified button presses.")
+            client:SetText((record.client=="retail" and "Retail" or "Forever")..(record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
+            metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText("Personal observations • "..record.failed.." failed (not mistakes), "..record.duplicates.." duplicates excluded, "..record.unavailable.." unavailable. Events are not verified button presses.")
             Refilter()
         end
         f:Show()
@@ -397,7 +403,7 @@ function R.New(parent)
             if item.row==row or (item.row.ms==row.ms and item.row.id==row.id and item.row.event==row.event and item.row.ref==row.ref) then Select(item,true);break end
         end
     end
-    f:HookScript("OnHide",function()StopDrag();search:ClearFocus();note:ClearFocus()end)
+    f:HookScript("OnHide",function()StopDrag();search:ClearFocus();note:ClearFocus();CommitNote()end)
     return D
 end
 function R.RunSelfTest()

@@ -4,7 +4,7 @@ local S,W,C=ns.Style,ns.Widgets,ns.Style.color
 local A={};ns.AcademyUI=A
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\AcademyArt.png"
 local sections={
-    {key="combat-review",title="Combat Review",detail="Review your recorded spell timeline, cast events and locally observed combat details.",action="Open Review",empty="No combat reviews yet",why="Automatic recording is disabled. You can try the personal recorder through its one-duel diagnostic test."},
+    {key="combat-review",title="Combat Review",detail="Review your recorded spell timeline, cast events and locally observed combat details.",action="Open Review",empty="No combat reviews yet",why="Complete an eligible duel to see your personal recording. Your latest five reviews are kept automatically; adding a note preserves a duel."},
     {key="class-mastery",title="Class Mastery",detail="Learn your class abilities, offensive combinations, defensives and dueling techniques.",action="Open Handbook",empty="No lessons available yet",why="Class lessons will be added after client-specific ability research."},
     {key="counterplay",title="Counterplay",detail="Study dangerous enemy abilities, matchup strategies and ways to respond.",action="Browse Matchups",empty="No matchup lessons available yet",why="Research-based matchup lessons are not available in this build."},
     {key="training-journal",title="Training Journal",detail="Keep personal notes, set goals and focus your practice on specific skills.",action="Open Journal",empty="Training journal not available yet",why="Notes and personal goals will be added in a later Academy update."},
@@ -47,7 +47,7 @@ local function Geometry(w)
     local rows=math.ceil(4/columns);local bottom=rows*(h+gap)
     return {gap=gap,columns=columns,cw=cw,h=h,art=art,x=x,tw=tw,bottom=bottom,total=bottom+math.ceil(2/columns)*108}
 end
-local root,scroll,canvas,bar,title,sub,status,statusPill,rule,overview,empty,emptyTitle,emptyText,back,testButton,cards,lower,active,review,hasReview,master
+local root,scroll,canvas,bar,title,sub,status,statusPill,rule,overview,empty,emptyTitle,emptyText,back,cards,lower,active,review,hasReview,master
 local function Offset(v)
     if not scroll then return end
     scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),tonumber(v) or 0)))
@@ -86,12 +86,7 @@ local function Layout()
         At(empty,canvas,0,0,width,218)
         At(emptyTitle,empty,18,38,width-36,34);emptyTitle:SetJustifyH("CENTER")
         At(emptyText,empty,24,80,width-48,62);emptyText:SetJustifyH("CENTER")
-        if active=="combat-review" then
-            At(back,empty,(width-340)/2,155,164,30)
-            At(testButton,empty,(width-340)/2+176,155,164,30)
-        else
-            At(back,empty,(width-164)/2,155,164,30)
-        end
+        At(back,empty,(width-164)/2,155,164,30)
     end
     Offset(scroll:GetVerticalScroll());bar:Refresh()
 end
@@ -101,7 +96,7 @@ local function Build()
     sub=Label(root,"Learn, practice, and improve.",13,C.text);sub:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-3)
     statusPill=CreateFrame("Frame",nil,root);statusPill:SetSize(174,24);statusPill:SetPoint("TOPRIGHT",root,"TOPRIGHT",-101,-25)
     S.Skin(statusPill,C.nav,{corner=10,edge=C.goldDim,shine=.12,shade=.12,rim=.75})
-    status=Label(statusPill,"Local | Recording disabled",12,C.muted);status:SetPoint("TOPLEFT",statusPill,"TOPLEFT",6,-2);status:SetPoint("BOTTOMRIGHT",statusPill,"BOTTOMRIGHT",-6,2);status:SetJustifyH("CENTER");status:SetWordWrap(false);S.ConstrainText(status,162,20,10)
+    status=Label(statusPill,"Personal recording",12,C.muted);status:SetPoint("TOPLEFT",statusPill,"TOPLEFT",6,-2);status:SetPoint("BOTTOMRIGHT",statusPill,"BOTTOMRIGHT",-6,2);status:SetJustifyH("CENTER");status:SetWordWrap(false);S.ConstrainText(status,162,20,10)
     rule=ns.Chrome.Divider(root,430,14);rule:SetPoint("TOPLEFT",root,"TOPLEFT",24,-65);rule:SetPoint("TOPRIGHT",root,"TOPRIGHT",-24,-65)
     scroll=CreateFrame("ScrollFrame",nil,root);scroll:SetPoint("TOPLEFT",root,"TOPLEFT",22,-82);scroll:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-30,15)
     scroll:EnableMouseWheel(true);if scroll.SetClipsChildren then scroll:SetClipsChildren(true) end
@@ -121,9 +116,6 @@ local function Build()
     empty=Panel(canvas);empty:Hide()
     emptyTitle=Label(empty,"",22,C.pale);emptyText=Label(empty,"",14,C.muted)
     back=Button(empty,"Back to Academy","overview")
-    testButton=Button(empty,"Recorder Test","combat-review")
-    testButton:SetScript("OnClick",function()ns.CombatProbeUI.Open(nil,"recorder")end)
-    testButton:Hide()
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*42);bar:Refresh()end)
     scroll:HookScript("OnSizeChanged",Layout)
     root:HookScript("OnShow",function() A.RefreshRecording() end)
@@ -134,7 +126,7 @@ function A.RefreshRecording()
     hasReview=record~=nil
     if hasReview then
         local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown result"}
-        lower[1].desc:SetText((record.client=="retail" and "Retail" or "Forever").." • "..(outcomes[record.outcome] or "Unknown result").." • "..string.format("%.2fs",record.elapsed/1000).."\n"..#record.rows.." recorded events • Local test")
+        lower[1].desc:SetText((record.client=="retail" and "Retail" or "Forever").." • "..(outcomes[record.outcome] or "Unknown result").." • "..string.format("%.2fs",record.elapsed/1000).."\n"..#record.rows.." recorded events • Personal review")
     else
         lower[1].desc:SetText("No recorded reviews yet.")
     end
@@ -144,14 +136,14 @@ function A.RefreshRecording()
             review.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0)
         end
         empty:Hide()
-        status:SetText("Local test recording")
+        status:SetText("Personal review")
         review.SetRecord(record,revision,note)
     else
         if review then
-            if not hasReview then review.SetRecord(nil) else review.frame:Hide() end
+            if not hasReview then review.ResetSelection() end;review.frame:Hide()
         end
         if active=="combat-review" then empty:Show() end
-        status:SetText("Local | Recording disabled")
+        status:SetText("Automatic duel review")
     end
     if statusPill then statusPill:SetShown(active~="class-mastery") end
     Layout()
@@ -170,7 +162,7 @@ function A.Show(key)
         if not master then master=ns.ClassMasteryUI.New(canvas,function(reset)if reset then Offset(0) end;Layout()end);master.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0) end
         master.Open()
     elseif master then master.frame:Hide() end
-    testButton:SetShown(key=="combat-review")
+    if active=="combat-review" and review then review.ResetSelection() end
     if selected then emptyTitle:SetText(selected.empty);emptyText:SetText(selected.why) end
     A.RefreshRecording();root:Show();Offset(0);Layout()
 end

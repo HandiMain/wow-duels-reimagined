@@ -31,7 +31,11 @@ end
 assert(ns.AcademyUI and ns.ClassMasteryUI and ns.CombatReviewUI and ns.CombatProbeUI)
 assert(not ns.CombatCapabilities.IsActive() and not ns.CombatRecorder.IsActive())
 local function Idle()
-    for _,f in ipairs(frames) do assert(next(f.events)==nil,"live event registration at login") end
+    local login=0
+    for _,f in ipairs(frames) do
+        for e in pairs(f.events) do assert(e=="PLAYER_LOGIN","unexpected idle combat event");login=login+1 end
+    end
+    assert(login==1,"one automatic recorder login registration expected")
     local r=ns.CombatRecorder.GetResources()
     assert(not r.active and r.subscriptions==0 and r.timers==0)
 end
@@ -76,6 +80,31 @@ Publish({state="idle",last={id=1,finishObserved=true,outcomeObserved=true,outcom
 assert(not recorder.IsActive() and timer.cancelled and callback==nil and not next(frame.events))
 assert(recorder.GetReport():find("Context samples: 4 | readable health: 2 | readable power: 4 | immediate cooldown snapshots: 1",1,true))
 assert(not recorder.GetLatestCompleted())
+-- Automatic capture uses the same recorder and an idle lifecycle subscription.
+assert(recorder.EnableAutomatic())
+assert(recorder.GetResources().automaticSubscriptions==1 and not recorder.IsActive())
+clock=10;Publish({state="accepted",active={id=2,duelMode="unranked"}})
+assert(recorder.IsActive() and frame.events.UNIT_SPELLCAST_SUCCEEDED)
+clock=11;frame.OnEvent(frame,"UNIT_SPELLCAST_SUCCEEDED","player","auto",589)
+clock=12;Publish({state="finishing",active={id=2}})
+assert(not frame.events.UNIT_SPELLCAST_SUCCEEDED)
+Publish({state="idle",last={id=2,finishObserved=true,outcomeObserved=true,outcome="won"}})
+assert(not recorder.IsActive() and timer.cancelled and not next(frame.events))
+assert(recorder.GetReport():find("Rows: 1 / 256",1,true))
+clock=13;Publish({state="accepted",active={id=3,duelMode="tournament"}})
+assert(not recorder.IsActive())
+Publish({state="idle",last={id=3}})
+clock=14;Publish({state="accepted",active={id=4,duelMode="ranked"}})
+assert(recorder.IsActive())
+recorder.Stop();assert(not recorder.IsActive())
+Publish({state="accepted",active={id=4,duelMode="ranked"}})
+assert(not recorder.IsActive(),"stopped cycle must not restart")
+Publish({state="idle",last={id=4}})
+clock=15;Publish({state="accepted",active={id=5,kind="death_duel"}})
+assert(not recorder.IsActive())
+Publish({state="idle",last={id=5}})
+recorder.DisableAutomatic();assert(callback==nil and recorder.GetResources().automaticSubscriptions==0)
+assert(not recorder.GetLatestCompleted())
 assert(ns.AcademyUI.RunSelfTest())
 Idle()
 assert(checks["Combat capability probe"] and checks["Academy layout geometry"])
@@ -99,12 +128,39 @@ for i=1,10 do
     assert(S.SaveAcademyReviewNote(r,"note "..i))
 end
 local arc=S.GetAcademyReviewArchive()
-assert(#arc==8 and arc[1].note=="note 9" and arc[8].note=="note 2")
+assert(#arc==4 and arc[1].note=="note 9" and arc[4].note=="note 6")
+local recent,saved=S.GetAcademyReviewIDs(false),S.GetAcademyReviewIDs(true)
+assert(#recent==5 and #saved==11 and recent[1]>recent[5])
 arc[1].record.elapsed=0;assert(S.GetAcademyReviewArchive()[1].record.elapsed==2009)
-assert(not S.SaveAcademyReviewNote(rev,"stale"))
+local firstRecord,firstID,firstNote,pinned=S.GetAcademyReviewByID(rev)
+assert(firstRecord and firstID==rev and firstNote=="first note" and pinned)
+assert(S.SaveAcademyReviewNote(rev,"edited first note"))
+assert(#S.GetAcademyReviewIDs(true)==11)
+assert(S.SaveAcademyReviewNote(rev,""))
+assert(select(4,S.GetAcademyReviewByID(rev))==true)
+assert(S.DeleteAcademySavedReview(rev))
+assert(not S.GetAcademyReviewByID(rev) and not S.SaveAcademyReviewNote(rev,"stale"))
+assert(#S.GetAcademyReviewIDs(true)==10 and #S.GetAcademyReviewIDs(false)==5)
+-- Delete a saved copy still in recent: it remains a personal recent review.
+assert(S.DeleteAcademySavedReview(recent[1]))
+assert(S.GetAcademyReviewByID(recent[1]) and not select(4,S.GetAcademyReviewByID(recent[1])))
 local existing=_G.DuelsReimaginedCharacterPreferences
 _G.DuelsReimaginedCharacterPreferences={}
-assert(#S.GetAcademyReviewArchive()==0 and not S.GetAcademyReview())
+assert(#S.GetAcademyReviewIDs(false)==0 and #S.GetAcademyReviewIDs(true)==0 and not S.GetAcademyReview())
 _G.DuelsReimaginedCharacterPreferences=existing
-assert(#S.GetAcademyReviewArchive()==8 and S.GetAcademyReview())
-print("Expanded Academy: PASS (observed analysis, restricted sampling, cleanup, archive cap and detached character-local reads)")
+assert(#S.GetAcademyReviewIDs(false)==5 and S.GetAcademyReview())
+-- Migrate legacy notes, including an older entry outside recent five.
+local legacy={academyRecorderTest=safe,academyRecorderRevision=42,academyReviewNote={revision=42,text="latest legacy"},academyReviewArchive={}}
+for i=1,8 do legacy.academyReviewArchive[i]={record=safe,note=i==8 and "old legacy" or ""} end
+_G.DuelsReimaginedCharacterPreferences=legacy
+assert(#S.GetAcademyReviewIDs(false)==5 and #S.GetAcademyReviewIDs(true)==2)
+local _,_,oldNote=S.GetAcademyReviewByID(S.GetAcademyReviewIDs(true)[2])
+assert(oldNote=="old legacy" and legacy.academyRecorderTest==nil)
+assert(#S.GetAcademyReviewIDs(true)==2,"migration idempotent")
+-- Local automatic records validate separately from manual five-minute tests.
+safe.scope="LOCAL";safe.elapsed=600000
+assert(ns.CombatRecorder.ValidateTestRecord(safe))
+safe.scope="LOCAL_TEST";assert(not ns.CombatRecorder.ValidateTestRecord(safe))
+safe.scope="LOCAL";assert(S.SaveAcademyRecorderTest(safe))
+assert(#S.GetAcademyReviewIDs(false)==5 and #S.GetAcademyReviewIDs(true)==2)
+print("Expanded Academy: automatic lifecycle, five-slot rotation, note retention, deletion, migration and character isolation contracts passed")

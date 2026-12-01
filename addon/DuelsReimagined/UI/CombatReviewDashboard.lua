@@ -3,7 +3,7 @@ local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local A=ns.CombatReviewAnalysis
 local D={};ns.CombatReviewDashboard=D
-local tabs={"Overview","Timeline","Analysis","Compare","Dual Review"}
+local tabs={"Timeline","Analysis","Dual Review"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
 local function Time(ms)return string.format("%.2fs",ms/1000)end
 local function At(f,p,x,y,w,h)
@@ -31,16 +31,31 @@ local function Description(r)
 end
 function D.New(parent,onLayout)
     local V={};local f=CreateFrame("Frame",nil,parent);f:Hide();V.frame=f
-    local record,revision,note,analysis,archive,choice=nil,nil,"",nil,{},1
+    local record,revision,note,analysis=nil,nil,"",nil
+    local latestID,savedMode,ids,first,confirmDelete=nil,false,{},1,nil
     local tab=1;local raw;local content=CreateFrame("Frame",nil,f);local page=CreateFrame("Frame",nil,content)
-    local tabButtons,cards,moments,dots,bars={},{},{},{},{}
+    local tabButtons,cards,dots,bars={},{},{},{}
     local relayout,Switch
     local nav=CreateFrame("Frame",nil,f)
     for i,title in ipairs(tabs) do local index=i;tabButtons[i]=Button(nav,title,function()Switch(index)end) end
-    local test=Button(f,"Recorder Test",function()ns.CombatProbeUI.Open(nil,"recorder")end)
-    local probe=Button(page,"Capability Probe",function()ns.CombatProbeUI.Open()end)
-    local prev=Button(page,"Previous",function()if choice>1 then choice=choice-1;relayout()end end)
-    local nextButton=Button(page,"Next",function()if choice<#archive then choice=choice+1;relayout()end end)
+    local selector=CreateFrame("Frame",nil,f)
+    local SelectID,ReloadIDs,ChangeCollection
+    local recent=Button(selector,"Recent Duels",function()ChangeCollection(false)end)
+    local saved=Button(selector,"Saved Duels",function()ChangeCollection(true)end)
+    local prev=Button(selector,"<",function()first=math.max(1,first-5);confirmDelete=nil;relayout()end)
+    local nextButton=Button(selector,">",function()if first+5<=#ids then first=first+5;confirmDelete=nil;relayout()end end)
+    local collectionLabel=Label(selector,"",12,C.muted)
+    local delete=Button(selector,"Delete saved",function()
+        if not savedMode or not revision then return end
+        if confirmDelete~=revision then confirmDelete=revision;relayout();return end
+        if raw then raw.SetRecord(nil) end
+        ns.Settings.DeleteAcademySavedReview(revision);confirmDelete=nil
+        ReloadIDs();SelectID(ids[math.min(first,#ids)]);relayout()
+    end)
+    local choices={}
+    for i=1,5 do
+        choices[i]=Button(selector,"",function(self)if self.reviewID then SelectID(self.reviewID);confirmDelete=nil;relayout()end end)
+    end
     local function Card(i)
         if cards[i] then return cards[i] end
         local p=Panel(page);p.title=Label(p,"",17,C.pale);p.body=Label(p,"",13,C.text,true);cards[i]=p;return p
@@ -49,12 +64,6 @@ function D.New(parent,onLayout)
         local p=Card(i);p.title:SetText(title);p.body:SetText(body)
         local h=TextHeight(p.body,w-24)
         At(p,page,0,y,w,h+42);At(p.title,p,12,8,w-24,25);S.ConstrainText(p.title,w-24,25,10);At(p.body,p,12,35,w-24,h);p:Show();return y+h+51
-    end
-    local function Moment(i)
-        if moments[i] then return moments[i] end
-        local b=Button(page,"",function(self)
-            if self.row then Switch(2);if raw then raw.Jump(self.row) end end
-        end);moments[i]=b;return b
     end
     local function Bar(i)
         if bars[i] then return bars[i] end
@@ -72,13 +81,20 @@ function D.New(parent,onLayout)
         if dots[i] then return dots[i] end
         local d=plot:CreateTexture(nil,"ARTWORK");dots[i]=d;return d
     end
-    local function Graph(y,w)
-        local h=215;At(plot,page,0,y,w,h);plot:Show()
+    local function Graph(y,w,parent)
+        plot:SetParent(parent)
+        local h=215;At(plot,parent,0,y,w,h);plot:Show()
         At(plotTitle,plot,12,8,w-24,24)
         local text=analysis.health.." readable health samples (green) | "..analysis.power.." readable resource samples (blue). Individual observations only; gaps are unknown."
-        if #analysis.samples==0 then text="No context samples in this recording. Arm a new Recorder Test to collect readable values."
+        if #analysis.samples==0 then text="No context samples in this recording. Future eligible duels are recorded automatically."
         elseif analysis.health+analysis.power==0 then text="Health and resources were restricted or unavailable. No values are inferred." end
         plotHint:SetText(text);At(plotHint,plot,12,36,w-24,42)
+        local hasValues=analysis.health+analysis.power>0
+        for _,v in ipairs({axis,topTick,bottomTick,startTick,endTick}) do v:SetShown(hasValues) end
+        if not hasValues then
+            for _,d in ipairs(dots) do d:Hide() end
+            plot:SetHeight(84);return y+93
+        end
         local x0,xw=40,math.max(1,w-62)
         At(axis,plot,x0,175,xw,1)
         At(topTick,plot,6,82,33,16);At(bottomTick,plot,6,170,33,16)
@@ -183,11 +199,92 @@ function D.New(parent,onLayout)
         At(dualDetail,dualPlot,12,182,w-24,48)
         return y+height+9
     end
+    -- Reusable visual rows: one icon, a readable label, a bar or concise timing.
+    local visualRows,sequenceRows={},{}
+    local function VisualRow(i)
+        if visualRows[i] then return visualRows[i] end
+        local p=Panel(page)
+        p.icon=p:CreateTexture(nil,"ARTWORK");ns.Chrome.Sharp(p.icon)
+        p.name=Label(p,"",14,C.pale);p.meta=Label(p,"",12,C.muted)
+        p.value=Label(p,"",14,C.pale);p.value:SetJustifyH("RIGHT")
+        p.track=p:CreateTexture(nil,"BACKGROUND");p.track:SetColorTexture(.19,.16,.12,1)
+        p.fill=p:CreateTexture(nil,"ARTWORK")
+        visualRows[i]=p;return p
+    end
+    local function PaintRow(i,row,meta,value,ratio,y,w)
+        local p=VisualRow(i);local name,icon=Spell(row)
+        p.icon:SetTexture(icon);p.name:SetText(name);p.meta:SetText(meta);p.value:SetText(value)
+        At(p,page,0,y,w,54);At(p.icon,p,10,9,36,36)
+        At(p.name,p,56,5,w-166,20);S.ConstrainText(p.name,w-166,20,10)
+        At(p.meta,p,56,26,w-166,18);S.ConstrainText(p.meta,w-166,18,9)
+        At(p.value,p,w-106,10,94,30);S.ConstrainText(p.value,94,30,10)
+        local color=A.colors[A.Role(record.client,row)]
+        p.fill:SetColorTexture(color[1],color[2],color[3],1)
+        At(p.track,p,56,47,w-70,3);At(p.fill,p,56,47,math.max(1,(w-70)*(ratio or 0)),3)
+        p.track:SetShown(ratio~=nil);p.fill:SetShown(ratio~=nil and ratio>0);p:Show();return y+59
+    end
+    local function SequenceRow(i,chain,y,w)
+        local p=sequenceRows[i]
+        if not p then
+            p=Panel(page);p.label=Label(p,"",13,C.pale);p.icons={}
+            for n=1,7 do
+                local b=CreateFrame("Frame",nil,p);b:EnableMouse(true)
+                b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetAllPoints(b);ns.Chrome.Sharp(b.icon)
+                ns.Tooltips.Bind(b,function(owner)
+                    if owner.row then local name=Spell(owner.row);return {title=name,detail=Time(owner.row.ms).." | Observed success"} end
+                end)
+                p.icons[n]=b
+            end
+            p.tail=Label(p,"",11,C.muted);sequenceRows[i]=p
+        end
+        p.label:SetText(Time(chain[1].ms).."  -  "..#chain.." observed offensive successes")
+        At(p,page,0,y,w,77);At(p.label,p,12,7,w-24,20)
+        local size=math.min(34,math.max(20,(w-90)/7-7))
+        for n,b in ipairs(p.icons) do
+            b.row=chain[n];b:SetShown(b.row~=nil)
+            if b.row then local _,icon=Spell(b.row);b.icon:SetTexture(icon);At(b,p,12+(n-1)*(size+7),33,size,size) end
+        end
+        p.tail:SetText(#chain>7 and ("+"..(#chain-7)) or "")
+        At(p.tail,p,12+7*(size+7),37,40,22);p:Show();return y+82
+    end
+    local roleTitle=Label(page,"Observed ability roles",16,C.pale)
+    local function TimelineExtras(y,w,parent)
+        roleTitle:SetParent(parent);At(roleTitle,parent,4,y,w-8,24);roleTitle:Show();y=y+26
+        local columns=w>=760 and 3 or 2;local cw=(w-(columns-1)*12)/columns
+        local max=math.max(1,analysis.success)
+        for j,name in ipairs(A.roles) do
+            local b=Bar(j);b:SetParent(parent);b.label:SetText(name);b.value:SetText(tostring(analysis.counts[j]));b.value:SetJustifyH("RIGHT")
+            local x=(j-1)%columns*(cw+12);local yy=y+math.floor((j-1)/columns)*28
+            At(b,parent,x,yy,cw,24);At(b.label,b,4,0,66,21);At(b.track,b,73,7,math.max(1,cw-106),8)
+            local col=A.colors[j];b.fill:SetColorTexture(col[1],col[2],col[3],1)
+            At(b.fill,b,73,7,math.max(1,(cw-106)*analysis.counts[j]/max),8);b.fill:SetShown(analysis.counts[j]>0)
+            At(b.value,b,cw-28,0,25,21);b:Show()
+        end
+        return Graph(y+math.ceil(#A.roles/columns)*28+6,w,parent)+8
+    end
     local function HidePage()
-        for _,p in ipairs(cards) do p:Hide() end;for _,p in ipairs(moments) do p:Hide() end;for _,p in ipairs(bars) do p:Hide() end
-        plot:Hide();probe:Hide();prev:Hide();nextButton:Hide()
+        for _,p in ipairs(cards) do p:Hide() end
+        for _,p in ipairs(bars) do p:Hide() end
+        for _,p in ipairs(visualRows) do p:Hide() end
+        for _,p in ipairs(sequenceRows) do p:Hide() end
+        plot:Hide();roleTitle:Hide()
         dualPlot:Hide();refreshDual:Hide();shareDual:Hide()
         for _,b in ipairs(dualMarkers) do b.items=nil;b:Hide() end
+    end
+    ReloadIDs=function()
+        ids=ns.Settings.GetAcademyReviewIDs(savedMode)
+        first=math.max(1,math.min(first,math.floor(math.max(0,#ids-1)/5)*5+1))
+    end
+    SelectID=function(id)
+        -- Flush a note against its original stable ID before changing records.
+        if raw and id~=revision then raw.SetRecord(nil) end
+        local value,rev,text=ns.Settings.GetAcademyReviewByID(id)
+        record,revision,note=value,rev,text or ""
+        analysis=record and A.Analyze(record) or nil
+    end
+    ChangeCollection=function(mode)
+        if raw then raw.SetRecord(nil) end
+        savedMode=mode;first=1;confirmDelete=nil;ReloadIDs();SelectID(ids[1]);relayout()
     end
     local width,available=0,0
     function V.Layout(w,h)
@@ -198,79 +295,94 @@ function D.New(parent,onLayout)
             At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
             b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
         end
-        if not record then return 32 end
-        At(content,f,0,40,width,1)
-        if tab==2 then
-            page:Hide();test:Hide()
+        At(selector,f,0,39,width,70);selector:Show()
+        At(recent,selector,0,0,128,28);At(saved,selector,134,0,128,28)
+        recent:SetAlpha(savedMode and .65 or 1);saved:SetAlpha(savedMode and 1 or .65)
+        At(prev,selector,270,0,28,28);At(nextButton,selector,302,0,28,28)
+        prev:SetShown(savedMode and #ids>5);nextButton:SetShown(savedMode and #ids>5)
+        prev:SetEnabled(first>1);nextButton:SetEnabled(first+5<=#ids)
+        collectionLabel:SetText(#ids==0 and "No reviews" or (savedMode and tostring(first).."-"..math.min(first+4,#ids).." / "..#ids..(#ids>100 and " (large archive)" or "") or #ids.." / 5"))
+        At(collectionLabel,selector,338,4,math.max(50,width-490),22)
+        At(delete,selector,width-146,0,146,28);delete:SetShown(savedMode and revision~=nil)
+        delete.label:SetText(confirmDelete==revision and revision~=nil and "Confirm deletion" or "Delete saved")
+        local cw=(width-24)/5
+        for i,b in ipairs(choices) do
+            local id=ids[first+i-1];b.reviewID=id
+            local r=id and ns.Settings.GetAcademyReviewSummary(id)
+            b:SetShown(r~=nil)
+            if r then
+                b.label:SetText("#"..id.." "..(outcomes[r.outcome] or "Unknown").." | "..Time(r.elapsed))
+                At(b,selector,(i-1)*(cw+6),35,cw,30);b:SetAlpha(id==revision and 1 or .64)
+                b.label:SetTextColor(unpack(id==revision and C.pale or C.muted))
+            end
+        end
+        local contentY=tab==3 and 40 or 115
+        selector:SetShown(tab~=3)
+        At(content,f,0,contentY,width,1);page:SetPoint("TOPLEFT",content,"TOPLEFT",0,0)
+        HidePage()
+        if not record then
+            if raw then raw.frame:Hide() end
+            page:Show()
+            local tall=PlaceCard(1,savedMode and "No saved duels" or "No recorded duels",savedMode and "Add a note to a recent duel to keep it permanently." or "Complete an eligible duel. Your personal timeline records automatically.",0,width)
+            page:SetSize(width,tall);content:SetHeight(tall);f:SetSize(width,tall+contentY);return tall+contentY
+        end
+        if tab==1 then
+            page:Hide()
             if not raw then raw=ns.CombatReviewUI.New(content);raw.frame:SetPoint("TOPLEFT",content,"TOPLEFT",0,0) end
             raw.SetRecord(record,revision,note);raw.frame:Show()
-            local tall=raw.Layout(width,math.max(0,available-40));content:SetHeight(tall);f:SetSize(width,tall+40);return tall+40
+            local tall=raw.Layout(width,math.max(0,available-contentY),function(y,w)return TimelineExtras(y,w,raw.frame)end)
+            content:SetHeight(tall);f:SetSize(width,tall+contentY);return tall+contentY
         end
         if raw then raw.frame:Hide() end
-        page:Show();HidePage();page:SetPoint("TOPLEFT",content,"TOPLEFT",0,0)
-        local y,i=0,0
+        page:Show()
+        local y,i,rowIndex=0,0,0
         local function Add(title,body)i=i+1;y=PlaceCard(i,title,body,y,width) end
-        if tab==1 then
-            Add(Description(record),analysis.success.." observed success events | "..analysis.interrupts.." interrupted cast events\n"..record.restricted.." restricted / "..record.omitted.." capacity omissions. Success events are not confirmed inputs or effects. Unknown abilities remain Other.")
-            local max=math.max(1,analysis.success)
-            for j,name in ipairs(A.roles) do
-                local b=Bar(j);b.label:SetText(name);b.value:SetText(tostring(analysis.counts[j]))
-                At(b,page,0,y,width,23);At(b.label,b,8,2,88,20);At(b.track,b,102,7,math.max(1,width-155),9)
-                local col=A.colors[j];b.fill:SetColorTexture(col[1],col[2],col[3],1)
-                At(b.fill,b,102,7,math.max(1,(width-155)*analysis.counts[j]/max),9);b.fill:SetShown(analysis.counts[j]>0)
-                At(b.value,b,width-42,2,35,20);b:Show();y=y+25
+        local function Row(r,meta,value,ratio)
+            rowIndex=rowIndex+1;y=PaintRow(rowIndex,r,meta,value,ratio,y,width)
+        end
+        if tab==2 then
+            Add("Ability usage", "Most-used abilities by observed success events. Cast gaps are not cooldown availability.")
+            local peak=analysis.uses[1] and #analysis.uses[1].times or 1
+            if #analysis.uses==0 then Add("No observed successes","No readable successful casts in this review.") end
+            for n,u in ipairs(analysis.uses) do
+                if n>12 then break end
+                local gaps={}
+                for j=2,math.min(#u.times,4) do gaps[#gaps+1]=Time(u.times[j]-u.times[j-1]) end
+                local meta=A.roles[u.role].." | First "..Time(u.times[1])..(#gaps>0 and " | Gaps "..table.concat(gaps,", ") or "")
+                Row(u,meta,tostring(#u.times),#u.times/peak)
             end
-            y=y+6;Add("Important moments","Select an observation to jump to the timeline. Add time in Notes to annotate the selected event.")
-            for j,m in ipairs(analysis.moments) do
-                local b=Moment(j);b.row=m.row;b.label:SetText(Time(m.row.ms).."  |  "..m.label.."  -  "..m.row.name)
-                At(b,page,0,y,width,30);b:Show();y=y+35
-            end
-            y=Graph(y,width)
-        elseif tab==3 then
-            local lines={}
-            for _,v in ipairs(analysis.uses) do
-                if #lines>=18 then break end
-                local text=v.name.."  |  "..#v.times.." observed success event(s)"
-                if #v.times>1 then
-                    local intervals={};for n=2,math.min(#v.times,5) do intervals[#intervals+1]=Time(v.times[n]-v.times[n-1]) end
-                    text=text.."  |  between uses: "..table.concat(intervals,", ")
+            if #analysis.uses>12 then Add("More abilities","See the full spell list in Timeline.") end
+            Add("Offensive sequences","Nearby researched offensive successes, not proof of damage or optimal rotations.")
+            for n,chain in ipairs(analysis.sequences) do if n>6 then break end;y=SequenceRow(n,chain,y,width) end
+            if #analysis.sequences==0 then Add("No grouped sequence","No consecutive researched offensive successes in the grouping window.") end
+            Add("Defensive & recovery use","Observed use times only. Not observed does not mean missed.")
+            local count=0
+            for _,u in ipairs(analysis.uses) do
+                if u.role==2 or u.role==4 then
+                    count=count+1;if count>12 then break end
+                    local t={};for j=1,math.min(5,#u.times) do t[j]=Time(u.times[j]) end
+                    Row(u,table.concat(t,"  |  "),tostring(#u.times),nil)
                 end
-                lines[#lines+1]=text
             end
-            Add("Ability usage & cooldown timing",(#lines>0 and Lines(lines) or "No successful casts observed.").."\nIntervals are observed cast gaps, not cooldown availability.")
-            local cd,known={},0
+            if count==0 then Add("No researched defensive use","No known defensive or recovery success observed.") end
+            local known=0
+            for _,v in ipairs(analysis.cooldowns) do if v.duration~=nil or v.charges~=nil then known=known+1 end end
+            Add("Cooldown snapshots",known.." / "..#analysis.cooldowns.." readable snapshots. API readings are immediate after casts; readiness is not established.")
+            local shown=0
             for _,v in ipairs(analysis.cooldowns) do
                 if v.duration~=nil or v.charges~=nil then
-                    known=known+1
-                    if #cd<12 then
-                        local name="Spell "..v.id
-                        for _,use in ipairs(analysis.uses) do if use.id==v.id then name=use.name;break end end
-                        local line=Time(v.ms).."  "..name
-                        if v.duration~=nil then line=line.." | API duration "..string.format("%.1fs",v.duration)..(v.onGCD==true and " (GCD)" or v.onGCD==false and " (non-GCD flag)" or " (GCD unknown)") end
-                        if v.charges~=nil then line=line.." | charges "..v.charges.."/"..v.maxCharges end
-                        if v.enabled==false then line=line.." | not enabled / on hold" end
-                        cd[#cd+1]=line
-                    end
+                    shown=shown+1;if shown>8 then break end
+                    local meta=Time(v.ms)..(v.onGCD==true and " | GCD" or v.onGCD==false and " | Non-GCD flag" or " | GCD unknown")
+                    if v.charges~=nil then meta=meta.." | Charges "..v.charges.."/"..v.maxCharges end
+                    Row(v,meta,v.duration and string.format("%.1fs",v.duration) or "Charges",nil)
                 end
             end
-            Add("Immediate cooldown snapshots",known.."/"..#analysis.cooldowns.." snapshots contain readable fields. APIs may update after the cast. No missed cooldown opportunities are inferred.\n"..(#cd>0 and Lines(cd) or "No readable snapshots. Record a new test duel."))
-            local seq={}
-            for n,chain in ipairs(analysis.sequences) do
-                if n>8 then break end
-                local names={};for j,row in ipairs(chain) do if j<=7 then names[#names+1]=row.name end end
-                seq[#seq+1]=Time(chain[1].ms).."  "..table.concat(names," > ")..(#chain>7 and " ..." or "")
-            end
-            Add("Observed offensive sequences",(#seq>0 and Lines(seq) or "No consecutive researched offensive successes within the 4-second grouping window.").."\nSequences describe timing, not damage, optimal rotations or enemy responses.")
             local p=analysis.pattern
-            Add("Research comparison",p and (p.name..": "..p.first.." > "..p.second.."\n"..p.matches.." observed pair(s) within 8 seconds. "..p.detail.."\nGuide reviewed "..p.checked.."; patch applicability not verified.") or "No exact recorded specialization with a researched example. No rotation score assigned.")
-            local defs={}
-            for _,v in ipairs(analysis.uses) do if v.role==2 or v.role==4 then local t={};for j=1,math.min(6,#v.times) do t[j]=Time(v.times[j]) end;defs[#defs+1]=v.name.." | "..table.concat(t,", ") end end
-            Add("Defensive & recovery review",(#defs>0 and Lines(defs) or "No researched defensive or recovery success observed.").."\nNot observed does not mean available, learned, needed or missed. No effectiveness score.")
-            Add("Personal practice focus",Lines(analysis.prompts).."\nSuggestions are review questions, not detected mistakes.")
-            Add("Damage & healing breakdown","NOT VERIFIED: existing meter sessions do not establish ownership of this exact duel. No amount is shown or guessed. The capability probe can collect separate readability evidence.")
-            At(probe,page,0,y,math.min(180,width),29);probe:Show();y=y+38
-            y=Graph(y,width)
-        elseif tab==5 then
+            Add("Research comparison",p and (p.first.." > "..p.second.." | "..p.matches.." observed pair(s)\n"..p.detail.."\nReviewed "..p.checked.."; patch applicability unverified.") or "No reviewed example for the recorded specialization.")
+            local prompts={};for n,v in ipairs(analysis.prompts) do if n<=4 then prompts[#prompts+1]="- "..v end end
+            Add("Practice focus",Lines(prompts).."\nReview questions, not detected mistakes.")
+            Add("Damage & healing","Unavailable until meter data can be reliably attributed to this duel.")
+        elseif tab==3 then
             Add("Dual Perspective - private test","Both players: target each other, use /duels coach dual start CODE with the same fresh code, then complete a normal duel. Explicitly share after combat. Only spell event IDs, times and cast references are exchanged; no notes or health/resource values. Session expires after 3 minutes or new combat.")
             local pair=ns.DualReview and ns.DualReview.GetPair(revision)
             Add("Exchange status",ns.DualReview and ns.DualReview.Status() or "Private dual review unavailable.")
@@ -288,34 +400,28 @@ function D.New(parent,onLayout)
             else
                 Add("No paired recording","Complete the private test and ask the other player to share. Press Refresh after transfer. Your normal personal review stays available.")
             end
-        else
-            local prior=archive[choice]
-            if not prior then
-                Add("Compare recordings","Complete another Recorder Test. Up to eight earlier completed local tests are retained, including notes. Older pre-update recordings are not recoverable if already replaced.")
-            else
-                Add("Current vs previous test "..choice.."/"..#archive,Description(record).."\nPrevious: "..Description(prior.record))
-                At(prev,page,0,y,math.min(112,width/2-3),28);At(nextButton,page,math.min(118,width/2+3),y,math.min(112,width/2-3),28);prev:SetEnabled(choice>1);nextButton:SetEnabled(choice<#archive);prev:Show();nextButton:Show();y=y+37
-                local pair=A.Compare(record,prior.record)
-                if pair then
-                    local rows={"Current | Previous | Difference (counts, not performance scores)"}
-                    for j,name in ipairs(A.roles) do rows[#rows+1]=name..": "..pair.current.counts[j].." | "..pair.previous.counts[j].." | "..string.format("%+d",pair.delta[j]) end
-                    rows[#rows+1]="Interrupted events: "..pair.current.interrupts.." | "..pair.previous.interrupts
-                    Add("Observed differences",Lines(rows))
-                    Add("Comparison limits",(pair.sameSpec and "Same recorded specialization." or "Specialization identity differs or is not recorded.").." "..(pair.sameBuild and "Same recorded build." or "Build differs or is not recorded.").." Opponent, duel length, unreadable events and talents may differ. More casts is not inherently better.")
-                else Add("Different game clients","No combined role comparison across Retail and Forever. Select another recording.") end
-                Add("Previous note",prior.note~="" and prior.note or "No note saved.")
-            end
+
         end
-        At(test,f,math.max(0,width-150),y+46,math.min(150,width),30);test:Show()
-        page:SetSize(width,y);content:SetHeight(y);f:SetSize(width,y+84);return y+84
+        page:SetSize(width,y);content:SetHeight(y);f:SetSize(width,y+contentY);return y+contentY
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(width,available) end end
-    Switch=function(index)tab=index;relayout()end
-    function V.SetRecord(value,rev,text)
-        if not value then if raw then raw.SetRecord(nil) end;record=nil;f:Hide();return end
-        if not record or revision~=rev then
-            record,revision,note=value,rev,text or "";analysis=A.Analyze(record);archive=ns.Settings.GetAcademyReviewArchive();choice=1;tab=1
+    Switch=function(index)
+        tab=index;confirmDelete=nil
+        if index==3 then
+            -- Private pair belongs to the newest test revision, never an older selection.
             if raw then raw.SetRecord(nil) end
+            savedMode=false;first=1;ReloadIDs();SelectID(ids[1])
+        end
+        relayout()
+    end
+    function V.ResetSelection()
+        if raw then raw.SetRecord(nil) end
+        latestID=nil;record,revision,note,analysis=nil,nil,"",nil;tab=1;savedMode=false;first=1;confirmDelete=nil
+    end
+    function V.SetRecord(value,rev,text)
+        if not value then V.ResetSelection();f:Hide();return end
+        if latestID~=rev or (not record and not savedMode) then
+            V.ResetSelection();latestID=rev;ReloadIDs();SelectID(ids[1])
         end
         f:Show()
     end

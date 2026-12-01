@@ -268,74 +268,125 @@ function Settings.SaveCombatProbeReport(text)
     db.combatProbeReport=text
     return true
 end
--- Bounded, explicitly requested Academy diagnostics, not progression history.
-local function AcademyReviewRevision(db)
-    local n=db.academyRecorderRevision
-    if type(n)=="number" and n>=0 and n<=2147483647 and n%1==0 then return n end
-    return 0
+-- Character-local review storage. Recent entries rotate; saved entries never do.
+local REVIEW_LIMIT=5
+local function ReviewID(v)
+    return type(v)=="number" and v>=1 and v<=2147483647 and v%1==0
 end
-function Settings.GetAcademyRecorderTest()
+local function ReviewNote(v)
+    return type(v)=="string" and #v<=2000 and v or ""
+end
+local function ReviewStore(create)
     if not characterPreferencesLoaded or not ns.CombatRecorder then return nil end
     local db=_G.DuelsReimaginedCharacterPreferences
-    return type(db)=="table" and ns.CombatRecorder.ValidateTestRecord(db.academyRecorderTest) or nil
-end
-function Settings.SaveAcademyRecorderTest(record)
-    if not characterPreferencesLoaded or not ns.CombatRecorder then return false end
-    local safe=ns.CombatRecorder.ValidateTestRecord(record)
-    if not safe then return false end
-    local db=_G.DuelsReimaginedCharacterPreferences
-    if db~=nil and type(db)~="table" then return false end
-    if not db then db={};_G.DuelsReimaginedCharacterPreferences=db end
-    -- Archive validated completed local tests, with their own notes.
-    local previous=ns.CombatRecorder.ValidateTestRecord(db.academyRecorderTest)
-    local archive={}
-    if previous then
-        local n=db.academyReviewNote
-        local note=type(n)=="table" and n.revision==AcademyReviewRevision(db) and type(n.text)=="string" and #n.text<=2000 and n.text or ""
-        archive[1]={record=previous,note=note}
+    if db==nil and create then db={};_G.DuelsReimaginedCharacterPreferences=db end
+    if type(db)~="table" then return nil end
+    local store=db.academyReviews
+    if store~=nil then
+        if type(store)~="table" or store.version~=1 or type(store.recent)~="table" or type(store.saved)~="table" or not (store.nextID==0 or ReviewID(store.nextID)) then return nil end
+        return store
     end
+    if not create and db.academyRecorderTest==nil and db.academyReviewArchive==nil then return nil end
+    -- Migrate all valid legacy notes, including ones outside the new recent cap.
+    local legacy={}
+    local function Add(record,note)
+        local safe=ns.CombatRecorder.ValidateTestRecord(record)
+        if safe then legacy[#legacy+1]={record=safe,note=ReviewNote(note)} end
+    end
+    local n=db.academyReviewNote
+    Add(db.academyRecorderTest,type(n)=="table" and n.revision==db.academyRecorderRevision and n.text or "")
     if type(db.academyReviewArchive)=="table" then
         for i=1,math.min(8,#db.academyReviewArchive) do
-            if #archive>=8 then break end
             local item=db.academyReviewArchive[i]
-            local valid=type(item)=="table" and ns.CombatRecorder.ValidateTestRecord(item.record)
-            if valid then archive[#archive+1]={record=valid,note=type(item.note)=="string" and #item.note<=2000 and item.note or ""} end
+            if type(item)=="table" then Add(item.record,item.note) end
         end
     end
-    db.academyReviewArchive=archive
-    db.academyRecorderTest=safe
-    db.academyRecorderRevision=(AcademyReviewRevision(db)+1)%2147483648
-    db.academyReviewNote=nil
-    return true
+    store={version=1,nextID=#legacy,recent={},saved={}}
+    for i,item in ipairs(legacy) do
+        local id=#legacy-i+1
+        if i<=REVIEW_LIMIT then store.recent[#store.recent+1]={id=id,record=item.record} end
+        if item.note~="" then store.saved[id]={record=item.record,note=item.note} end
+    end
+    db.academyReviews=store
+    db.academyRecorderTest=nil;db.academyRecorderRevision=nil;db.academyReviewNote=nil;db.academyReviewArchive=nil
+    return store
+end
+local function FindReview(store,id)
+    if not store or not ReviewID(id) then return nil end
+    local saved=store.saved[id]
+    if type(saved)=="table" then return saved.record,ReviewNote(saved.note),true end
+    for i=1,math.min(REVIEW_LIMIT,#store.recent) do
+        local item=store.recent[i]
+        if type(item)=="table" and item.id==id then return item.record,"",false end
+    end
+end
+function Settings.GetAcademyReviewByID(id)
+    local record,note,saved=FindReview(ReviewStore(false),id)
+    local safe=ns.CombatRecorder and ns.CombatRecorder.ValidateTestRecord(record)
+    if safe then return safe,id,note,saved end
+end
+-- Lightweight selector metadata: no full event-array copy during resize.
+function Settings.GetAcademyReviewSummary(id)
+    local record,_,saved=FindReview(ReviewStore(false),id)
+    if type(record)~="table" or type(record.elapsed)~="number" or record.elapsed~=record.elapsed or record.elapsed<0 or record.elapsed>1800000 then return nil end
+    return {outcome=type(record.outcome)=="string" and record.outcome or "unknown",elapsed=record.elapsed,saved=saved==true,scope=record.scope=="LOCAL_TEST" and "LOCAL_TEST" or "LOCAL"}
+end
+function Settings.GetAcademyReviewIDs(saved)
+    local out={};local store=ReviewStore(false)
+    if not store then return out end
+    if saved then
+        for id,item in pairs(store.saved) do
+            if ReviewID(id) and type(item)=="table" and type(item.record)=="table" then out[#out+1]=id end
+        end
+        table.sort(out,function(a,b)return a>b end)
+    else
+        for i=1,math.min(REVIEW_LIMIT,#store.recent) do
+            local item=store.recent[i]
+            if type(item)=="table" and ReviewID(item.id) then out[#out+1]=item.id end
+        end
+    end
+    return out
 end
 function Settings.GetAcademyReview()
-    local record=Settings.GetAcademyRecorderTest()
-    if not record then return nil end
-    local db=_G.DuelsReimaginedCharacterPreferences
-    local revision=AcademyReviewRevision(db)
-    local n=db.academyReviewNote
-    local text=type(n)=="table" and n.revision==revision and type(n.text)=="string" and #n.text<=2000 and n.text or ""
-    return record,revision,text
+    local ids=Settings.GetAcademyReviewIDs(false)
+    if ids[1] then return Settings.GetAcademyReviewByID(ids[1]) end
 end
+function Settings.GetAcademyRecorderTest()
+    return Settings.GetAcademyReview()
+end
+function Settings.SaveAcademyRecorderTest(record)
+    if not ns.CombatRecorder then return false end
+    local safe=ns.CombatRecorder.ValidateTestRecord(record)
+    if not safe then return false end
+    local store=ReviewStore(true)
+    if not store or store.nextID>=2147483647 then return false end
+    store.nextID=store.nextID+1
+    table.insert(store.recent,1,{id=store.nextID,record=safe})
+    while #store.recent>REVIEW_LIMIT do table.remove(store.recent) end
+    return true
+end
+-- Compatibility accessor for diagnostics; no separate comparison store.
 function Settings.GetAcademyReviewArchive()
-    local out={}
-    if not characterPreferencesLoaded or not ns.CombatRecorder then return out end
-    local db=_G.DuelsReimaginedCharacterPreferences
-    local archive=type(db)=="table" and db.academyReviewArchive
-    if type(archive)~="table" then return out end
-    for i=1,math.min(8,#archive) do
-        local item=archive[i]
-        local record=type(item)=="table" and ns.CombatRecorder.ValidateTestRecord(item.record)
-        if record then out[#out+1]={record=record,note=type(item.note)=="string" and #item.note<=2000 and item.note or ""} end
+    local out={};local ids=Settings.GetAcademyReviewIDs(false)
+    for i=2,#ids do
+        local record,_,note=Settings.GetAcademyReviewByID(ids[i])
+        if record then out[#out+1]={record=record,note=note} end
     end
     return out
 end
 function Settings.SaveAcademyReviewNote(expected,text)
     if type(text)~="string" or #text>2000 then return false end
-    local record,revision=Settings.GetAcademyReview()
-    if not record or revision~=expected then return false end
-    local db=_G.DuelsReimaginedCharacterPreferences
-    db.academyReviewNote=text~="" and {revision=revision,text=text} or nil
+    local store=ReviewStore(false)
+    local record,_,saved=FindReview(store,expected)
+    local safe=ns.CombatRecorder and ns.CombatRecorder.ValidateTestRecord(record)
+    if not safe then return false end
+    if text:find("%S") or saved then store.saved[expected]={record=safe,note=text} end
+    return true
+end
+function Settings.DeleteAcademySavedReview(id)
+    local store=ReviewStore(false)
+    if not store or not ReviewID(id) or store.saved[id]==nil then return false end
+    store.saved[id]=nil
     return true
 end
 function Settings.GetCharacterTitle()

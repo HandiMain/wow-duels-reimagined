@@ -1,6 +1,6 @@
 local _,ns=...
--- One-duel opt-in test only. Never writes competitive history or sends peer data.
-local LIMIT, TIMEOUT, NEAR_END=256,300,.75
+-- One recorder for automatic personal reviews and explicit private tests. No competitive writes or peer sends.
+local LIMIT, TIMEOUT, AUTO_TIMEOUT, NEAR_END=256,300,1800,.75
 local eventMap={UNIT_SPELLCAST_SUCCEEDED="success",UNIT_SPELLCAST_START="start",
     UNIT_SPELLCAST_STOP="stop",UNIT_SPELLCAST_INTERRUPTED="interrupted",
     UNIT_SPELLCAST_CHANNEL_START="channel_start",UNIT_SPELLCAST_CHANNEL_STOP="channel_stop",
@@ -55,16 +55,16 @@ end
 -- Validate and copy only known fields; no raw GUID, secret values or extra fields saved.
 -- SavedVariables are plain serialized data. The live path checks accessibility first.
 local function Validate(v)
-    if type(v)~="table" or v.version~=1 or v.scope~="LOCAL_TEST" or v.state~="Completed"
+    if type(v)~="table" or v.version~=1 or (v.scope~="LOCAL_TEST" and v.scope~="LOCAL") or v.state~="Completed"
         or (v.client~="retail" and v.client~="forever") or not outcomes[v.outcome]
-        or not Int(v.elapsed,300000) or type(v.rows)~="table" or #v.rows>LIMIT then return nil end
+        or not Int(v.elapsed,v.scope=="LOCAL" and AUTO_TIMEOUT*1000 or TIMEOUT*1000) or type(v.rows)~="table" or #v.rows>LIMIT then return nil end
     local o={version=1,scope=v.scope,state=v.state,client=v.client,outcome=v.outcome,elapsed=v.elapsed,rows={}}
     for _,k in ipairs({"failed","duplicates","restricted","omitted","unavailable","registered"}) do
         if not Int(v[k],1000000) then return nil end;o[k]=v[k]
     end
     local last=-1
     for i,r in ipairs(v.rows) do
-        if type(r)~="table" or not labels[r.event] or not Int(r.ms,300000) or r.ms<last or r.ms>v.elapsed
+        if type(r)~="table" or not labels[r.event] or not Int(r.ms,v.elapsed) or r.ms<last or r.ms>v.elapsed
             or not Int(r.id,2147483647) or r.id==0 or type(r.name)~="string" or #r.name>80
             or (r.icon~=nil and not Int(r.icon,2147483647)) or (r.ref~=nil and not Int(r.ref,LIMIT)) then return nil end
         last=r.ms
@@ -77,7 +77,7 @@ local function Validate(v)
 end
 local function Build(api,detector,client,save,read,blocked,scope)
     local R={};local frame=api.CreateFrame("Frame")
-    local current,report,remove,timer
+    local current,report,remove,timer,autoRemove,lastAttempt
     local function Access(v)
         if type(api.issecretvalue)=="function" then local ok,s=pcall(api.issecretvalue,v);if not ok or s~=false then return false end end
         if type(api.canaccessvalue)=="function" then local ok,s=pcall(api.canaccessvalue,v);if not ok or s~=true then return false end end
@@ -90,7 +90,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
     local function Count(k) report[k]=math.min(1000000,(report[k] or 0)+1) end
     local function Elapsed()
         local t=Now();if not t or not current or not current.started then return nil end
-        return math.max(0,math.min(300000,math.floor((t-current.started)*1000+.5)))
+        return math.max(0,math.min((current.automatic and AUTO_TIMEOUT or TIMEOUT)*1000,math.floor((t-current.started)*1000+.5)))
     end
     local function Cleanup()
         current=nil;frame:UnregisterAllEvents()
@@ -219,7 +219,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
             if blocked and blocked() then Finish("Test unavailable; not saved");return end
             if s.active.duelMode=="tournament" or s.active.kind=="death_duel" then Finish("Excluded duel; not saved");return end
             local t=Now();if not t then Finish("Clock unavailable; not saved");return end
-            current.cycle=s.active.id;current.started=t;report.state="Recording test duel"
+            current.cycle=s.active.id;lastAttempt=s.active.id;current.started=t;report.state="Recording duel"
             if current.hooks then pcall(current.hooks.begin,s.active) end
             Identity();Sample(0)
             for _,e in ipairs({"UNIT_HEALTH","UNIT_POWER_UPDATE","UNIT_DISPLAYPOWER"}) do
@@ -244,33 +244,62 @@ local function Build(api,detector,client,save,read,blocked,scope)
     end
     frame:SetScript("OnEvent",function(...)local ok=pcall(Event,...);if not ok then Finish("Event error; not saved")end end)
     function R.IsActive()return current~=nil end
-    function R.Start(hooks)
+    local function Start(hooks,snapshot)
         if current then return false,"Recorder test already active." end
         if hooks~=nil and (scope~="LOCAL_TEST" or type(hooks)~="table" or type(hooks.begin)~="function" or type(hooks.finish)~="function") then return false,"Invalid private recorder test." end
         local kind=client();if kind~="retail" and kind~="forever" then return false,"Client unsupported." end
         if blocked then local why=blocked();if why then return false,why end end
         local ok,v=pcall(api.InCombatLockdown)
-        if not ok or Plain(v,"boolean")~=false or detector.GetSnapshot().state~="idle" then return false,"Start outside combat before a duel." end
+        if not ok or Plain(v,"boolean")~=false then return false,"Start outside combat before a duel." end
+        if not snapshot and detector.GetSnapshot().state~="idle" then return false,"Start outside combat before a duel." end
+        if snapshot and api==_G and Read(api.IsInInstance,"boolean")~=false then return false,"Automatic review is for open-world duels." end
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
-        report={version=1,scope=scope,client=kind,state="Waiting for a duel",rows={},elapsed=0,outcome="unknown",failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=0,evidence={samples={},cooldowns={}}}
-        current={seen={},nextRef=0,hooks=hooks}
+        report={version=1,scope=snapshot and scope=="LOCAL_TEST" and "LOCAL" or scope,client=kind,state="Waiting for a duel",rows={},elapsed=0,outcome="unknown",failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=0,evidence={samples={},cooldowns={}}}
+        current={seen={},nextRef=0,hooks=hooks,automatic=snapshot~=nil}
         local ready=pcall(function()
             frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-            remove=detector.Subscribe(function(s)local good=pcall(Observe,s);if not good then Finish("Detector callback error; not saved")end end)
-            timer=api.C_Timer.NewTimer(TIMEOUT,function()Finish("Timed out; not saved")end)
+            if not snapshot then remove=detector.Subscribe(function(s)local good=pcall(Observe,s);if not good then Finish("Detector callback error; not saved")end end) end
+            timer=api.C_Timer.NewTimer(snapshot and AUTO_TIMEOUT or TIMEOUT,function()Finish("Timed out; not saved")end)
         end)
         if not ready then Finish("Setup unavailable; not saved");return false,"Recorder setup unavailable." end
-        return true,"Recorder armed for one test duel (5-minute limit)."
+        if snapshot then Observe(snapshot) end
+        return true,snapshot and "Recording eligible duel." or "Recorder armed for one test duel (5-minute limit)."
+    end
+    function R.Start(hooks)return Start(hooks,nil)end
+    -- One lightweight lifecycle listener; spell and unit events exist only during a duel.
+    -- A manual/private test always owns its recording, never a second engine.
+    function R.EnableAutomatic()
+        if autoRemove then return true end
+        autoRemove=detector.Subscribe(function(s)
+            local ok=pcall(function()
+                if s.scope~=(scope=="SIMULATED" and "SIMULATED" or "LOCAL") then return end
+                if current then
+                    if current.automatic then Observe(s)
+                    elseif s.state=="accepted" and s.active then lastAttempt=s.active.id end
+                    return
+                end
+                if s.state~="accepted" or not s.active or s.active.id==lastAttempt then return end
+                lastAttempt=s.active.id
+                if s.active.duelMode=="tournament" or s.active.tournamentSession or s.active.kind=="death_duel" then return end
+                Start(nil,s)
+            end)
+            if not ok and current and current.automatic then Finish("Detector callback error; not saved") end
+        end)
+        return true
+    end
+    function R.DisableAutomatic()
+        if current and current.automatic then Finish("Stopped; not saved") end
+        if autoRemove then local off=autoRemove;autoRemove=nil;off() end
     end
     function R.Stop()if current then Finish("Stopped; not saved")end end
-    function R.GetResources() return {active=current~=nil,subscriptions=remove and 1 or 0,timers=timer and 1 or 0} end
+    function R.GetResources() return {active=current~=nil,subscriptions=remove and 1 or 0,automaticSubscriptions=autoRemove and 1 or 0,timers=timer and 1 or 0} end
     function R.GetLatestCompleted() return read and Validate(read()) or nil end
     function R.GetReport()
         local r=report or R.GetLatestCompleted()
-        if not r then return "No recorder test yet. Start a test before a duel." end
+        if not r then return "No review yet. Complete an eligible duel or arm a private recorder test." end
         local elapsed=current and (current.boundary or Elapsed()) or r.elapsed
         local lines={r.scope.." | Personal Combat Recorder 1.0 | "..r.client.." | "..r.state,
-            "Diagnostic only; live history and ranking remain disabled. Private dual-review sharing requires a separately armed post-duel test.",
+            "Personal review only; no competitive history or ranking changes. Private dual-review sharing requires a separately armed post-duel test.",
             "Outcome: "..r.outcome.." | Observed elapsed (includes countdown): "..string.format("%.2fs",(elapsed or 0)/1000),
             "Rows: "..#r.rows.." / "..LIMIT.." | Registered event types: "..r.registered,
             "Failed events (not mistakes): "..r.failed.." | Exact duplicates excluded: "..r.duplicates.." | Restricted: "..r.restricted.." | Unavailable: "..r.unavailable.." | Capacity omissions: "..r.omitted,
@@ -287,8 +316,8 @@ local function Build(api,detector,client,save,read,blocked,scope)
             for _,s in ipairs(e.samples or {}) do if s.health~=nil then h=h+1 end;if s.power~=nil then p=p+1 end end
             lines[#lines+1]="Context samples: "..#e.samples.." | readable health: "..h.." | readable power: "..p.." | immediate cooldown snapshots: "..#e.cooldowns
         end
-        lines[#lines+1]="Latest plus up to eight earlier completed diagnostics are kept per character; incomplete tests never replace them."
-        if r.saved==false then lines[#lines+1]="Completed test could not be saved." end
+        lines[#lines+1]="Latest five completed reviews are retained per character. Saved notes preserve their duels separately. Incomplete recordings never replace them."
+        if r.saved==false then lines[#lines+1]="Completed review could not be saved." end
         lines[#lines+1]="No opponent identity, raw cast GUID, damage attribution, enemy spells, or coaching claims retained."
         return table.concat(lines,"\n")
     end
@@ -301,3 +330,9 @@ end,"LOCAL_TEST")
 ns.CombatRecorder=R
 R.ValidateTestRecord=Validate
 function R.NewSandbox(api,detector,client)return Build(api,detector,client,nil,nil,nil,"SIMULATED")end
+local login=CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent",function(self)
+    self:UnregisterEvent("PLAYER_LOGIN")
+    if ns.Client.Kind()=="retail" or ns.Client.Kind()=="forever" then R.EnableAutomatic() end
+end)
