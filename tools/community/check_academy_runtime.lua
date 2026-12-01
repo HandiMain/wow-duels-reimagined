@@ -7,6 +7,7 @@ CreateFrame=function()
     function f:SetScript(k,fn) self[k]=fn end
     function f:RegisterEvent(e) self.events[e]=true end
     function f:UnregisterAllEvents() self.events={} end
+    function f:UnregisterEvent(e) self.events[e]=nil end
     frames[#frames+1]=f
     return f
 end
@@ -23,8 +24,8 @@ local ns={
 }
 C_Timer={NewTimer=forbidden,NewTicker=forbidden}
 for _,path in ipairs({"Core/CombatCapabilities","Core/CombatRecorder",
-    "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","UI/CombatProbeUI",
-    "UI/CombatReviewUI","UI/ClassMasteryUI","UI/AcademyUI"}) do
+    "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/CombatReviewAnalysis","UI/CombatProbeUI",
+    "UI/CombatReviewUI","UI/CombatReviewDashboard","UI/ClassMasteryUI","UI/AcademyUI"}) do
     assert(loadfile(root.."/"..path..".lua"))("DuelsReimagined",ns)
 end
 assert(ns.AcademyUI and ns.ClassMasteryUI and ns.CombatReviewUI and ns.CombatProbeUI)
@@ -39,8 +40,71 @@ assert(ns.CombatRecorder.RunSelfTest()==18)
 assert(ns.AbilityKnowledge.RunSelfTest())
 assert(ns.AbilityKnowledge.RunHandbookTest())
 assert(ns.CombatReviewUI.RunSelfTest())
+assert(ns.CombatReviewAnalysis.RunSelfTest())
+local old={version=1,scope="LOCAL_TEST",state="Completed",client="retail",outcome="lost",elapsed=2000,rows={},failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10}
+assert(ns.CombatRecorder.ValidateTestRecord(old).evidence==nil)
+old.evidence={samples={{ms=0,health=100,power=0,powerType=0},{ms=1000,health=101,power=40,powerType=13}},cooldowns={{ms=0,id=589,duration=15,onGCD=false,enabled=true},{ms=1000,id=17,duration=0/0}}}
+local safe=assert(ns.CombatRecorder.ValidateTestRecord(old))
+assert(safe.evidence.samples[1].power==0 and safe.evidence.samples[2].health==nil and safe.evidence.samples[2].powerType==13)
+assert(safe.evidence.cooldowns[1].duration==15 and safe.evidence.cooldowns[2].duration==nil)
+old.evidence.samples[1].health=1;assert(safe.evidence.samples[1].health==100)
+old.evidence.samples[2].ms=2001;assert(#ns.CombatRecorder.ValidateTestRecord(old).evidence.samples==0)
+-- Real recorder with isolated APIs: restricted health never becomes zero;
+-- samples stop at first finish and incomplete/simulated records never persist.
+local clock,secret,callback,timer=0,{},nil,nil
+local state={state="idle",scope="SIMULATED"}
+local frame=CreateFrame()
+function frame:RegisterUnitEvent(e,u)assert(u=="player");self.events[e]=true end
+local api={CreateFrame=function()return frame end,GetTime=function()return clock end,
+    InCombatLockdown=function()return false end,issecretvalue=function(v)return v==secret end,
+    canaccessvalue=function(v)return v~=secret end,
+    UnitHealth=function()return clock>=2 and secret or 50 end,UnitHealthMax=function()return 100 end,
+    UnitPowerType=function()return 0 end,UnitPower=function()return 0 end,UnitPowerMax=function()return 100 end,
+    C_Spell={GetSpellInfo=function()return {name="Test",iconID=1}end,
+        GetSpellCooldown=function()return {duration=secret,isOnGCD=true,isEnabled=true}end},
+    C_Timer={NewTimer=function(_,fn)timer={fn=fn,Cancel=function(self)self.cancelled=true end};return timer end}}
+local det={GetSnapshot=function()return state end,Subscribe=function(fn)callback=fn;return function()callback=nil end end}
+local function Publish(v)v.scope="SIMULATED";state=v;if callback then callback(v)end end
+local recorder=ns.CombatRecorder.NewSandbox(api,det,function()return "retail" end)
+assert(recorder.Start());Publish({state="accepted",active={id=1}})
+clock=1;frame.OnEvent(frame,"UNIT_HEALTH","player")
+clock=1.5;frame.OnEvent(frame,"UNIT_POWER_UPDATE","player")
+clock=2;frame.OnEvent(frame,"UNIT_SPELLCAST_SUCCEEDED","player","cast",589)
+clock=3;Publish({state="finishing",active={id=1}})
+clock=4;frame.OnEvent(frame,"UNIT_HEALTH","player")
+Publish({state="idle",last={id=1,finishObserved=true,outcomeObserved=true,outcome="won"}})
+assert(not recorder.IsActive() and timer.cancelled and callback==nil and not next(frame.events))
+assert(recorder.GetReport():find("Context samples: 4 | readable health: 2 | readable power: 4 | immediate cooldown snapshots: 1",1,true))
+assert(not recorder.GetLatestCompleted())
 assert(ns.AcademyUI.RunSelfTest())
 Idle()
 assert(checks["Combat capability probe"] and checks["Academy layout geometry"])
 assert(checks["Personal combat recorder / isolated QA"] and checks["Academy / handbook data"])
 print("Restored Academy contracts: PASS (idle load, recorder fixtures, catalogue, handbook, review projection and geometry)")
+
+-- Actual Settings owner, isolated character root, old-record preservation,
+-- bounded archive, detached reads, stale note rejection, character isolation.
+local isolated={CombatRecorder=ns.CombatRecorder}
+_G.DuelsReimaginedDB={};_G.DuelsReimaginedCharacterPreferences={}
+assert(loadfile(root.."/Core/Settings.lua"))("DuelsReimagined",isolated)
+local loader=frames[#frames];loader.OnEvent(loader,"ADDON_LOADED","DuelsReimagined")
+local S=isolated.Settings
+assert(S.SaveAcademyRecorderTest(safe))
+local first,rev=S.GetAcademyReview()
+assert(first and S.SaveAcademyReviewNote(rev,"first note"))
+for i=1,10 do
+    safe.elapsed=2000+i
+    assert(S.SaveAcademyRecorderTest(safe))
+    local _,r=S.GetAcademyReview()
+    assert(S.SaveAcademyReviewNote(r,"note "..i))
+end
+local arc=S.GetAcademyReviewArchive()
+assert(#arc==8 and arc[1].note=="note 9" and arc[8].note=="note 2")
+arc[1].record.elapsed=0;assert(S.GetAcademyReviewArchive()[1].record.elapsed==2009)
+assert(not S.SaveAcademyReviewNote(rev,"stale"))
+local existing=_G.DuelsReimaginedCharacterPreferences
+_G.DuelsReimaginedCharacterPreferences={}
+assert(#S.GetAcademyReviewArchive()==0 and not S.GetAcademyReview())
+_G.DuelsReimaginedCharacterPreferences=existing
+assert(#S.GetAcademyReviewArchive()==8 and S.GetAcademyReview())
+print("Expanded Academy: PASS (observed analysis, restricted sampling, cleanup, archive cap and detached character-local reads)")

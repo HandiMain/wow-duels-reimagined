@@ -140,7 +140,7 @@ function A.RefreshRecording()
     end
     if active=="combat-review" and hasReview then
         if not review then
-            review=ns.CombatReviewUI.New(canvas)
+            review=ns.CombatReviewDashboard.New(canvas,function()Offset(0);Layout()end)
             review.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0)
         end
         empty:Hide()

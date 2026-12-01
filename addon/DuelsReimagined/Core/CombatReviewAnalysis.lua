@@ -1,0 +1,95 @@
+local _,ns=...
+-- Pure post-duel projection: no events, API reads, persistence or gameplay ownership.
+local A={};ns.CombatReviewAnalysis=A
+A.roles={"Offense","Defense","Control","Healing","Utility","Other"}
+A.colors={{.86,.34,.26,1},{.33,.60,.86,1},{.71,.47,.86,1},{.36,.74,.43,1},{.82,.69,.36,1},{.60,.60,.60,1}}
+local tags={offense=1,defense=2,control=3,healing=4,utility=5}
+function A.Role(client,row)
+    if row.category=="secondary_candidate" or row.category=="noncombat" then return 6 end
+    local e=ns.AbilityKnowledge.Get(client,row.id)
+    if not e then return 6 end
+    for _,tag in ipairs(e.tags) do
+        if tag=="secondary" or tag=="noncombat" or tag=="automatic" or tag=="unknown" then return 6 end
+    end
+    return tags[e.tags[1]] or 6
+end
+function A.Analyze(record)
+    local out={counts={0,0,0,0,0,0},success=0,interrupts=0,uses={},moments={},sequences={},prompts={},samples=record.evidence and record.evidence.samples or {},cooldowns=record.evidence and record.evidence.cooldowns or {},health=0,power=0}
+    local seen,bySpell,byFamily={}, {},{}
+    local function Moment(row,label)
+        if not seen[row] then seen[row]=true;out.moments[#out.moments+1]={row=row,label=label} end
+    end
+    local first,chain={},{}
+    local function CloseChain()
+        if #chain>=2 then out.sequences[#out.sequences+1]=chain end
+        chain={}
+    end
+    for _,row in ipairs(record.rows) do
+        local role=A.Role(record.client,row)
+        if row.event=="success" then
+            out.success=out.success+1;out.counts[role]=out.counts[role]+1
+            local k=ns.AbilityKnowledge.Get(record.client,row.id)
+            local use=bySpell[row.id]
+            if not use then use={id=row.id,name=row.name,role=role,times={},knowledge=k};bySpell[row.id]=use;out.uses[#out.uses+1]=use end
+            use.times[#use.times+1]=row.ms
+            if k then
+                local family=byFamily[k.key] or {};byFamily[k.key]=family;family[#family+1]=row
+                if k.key=="gladiators-medallion" and not first.trinket then first.trinket=true;Moment(row,"Trinket use observed") end
+            end
+            if not first[role] and role<6 then first[role]=true;Moment(row,"First "..A.roles[role]:lower().." success") end
+            if role==1 then
+                if #chain>0 and row.ms-chain[#chain].ms>4000 then CloseChain() end
+                chain[#chain+1]=row
+            elseif role==2 or role==3 or role==4 then CloseChain() end
+        elseif row.event=="interrupted" then
+            out.interrupts=out.interrupts+1
+            if out.interrupts<=3 then Moment(row,"Interrupted cast event") end
+        end
+    end
+    CloseChain()
+    if #record.rows>0 then Moment(record.rows[#record.rows],"Final observed event") end
+    table.sort(out.moments,function(a,b)return a.row.ms<b.row.ms end)
+    table.sort(out.uses,function(a,b)if #a.times==#b.times then return a.id<b.id end;return #a.times>#b.times end)
+    for _,sample in ipairs(out.samples) do if sample.health~=nil then out.health=out.health+1 end;if sample.power~=nil then out.power=out.power+1 end end
+    local e=record.evidence
+    local guide=e and e.spec and ns.AbilityKnowledge.GetHandbook(record.client,e.class,e.spec)
+    if guide and guide.rotation and guide.rotation[1] then
+        local pair=guide.rotation[1];local a=ns.AbilityKnowledge.Get(record.client,pair[2][1]);local b=ns.AbilityKnowledge.Get(record.client,pair[3][1])
+        if a and b then
+            local count=0
+            for _,x in ipairs(byFamily[a.key] or {}) do
+                for _,y in ipairs(byFamily[b.key] or {}) do if y.ms>=x.ms and y.ms-x.ms<=8000 then count=count+1;break end end
+            end
+            out.pattern={name=pair[1],first=pair[2][2],second=pair[3][2],matches=count,detail=pair[4],checked=guide.checked}
+        end
+    end
+    if out.interrupts>0 then out.prompts[#out.prompts+1]="Review interrupted casts: what casting opportunity were you looking for? Cause and enemy response are not recorded." end
+    for _,u in ipairs(out.uses) do
+        if #out.prompts>=5 then break end
+        if u.knowledge and u.role<6 then out.prompts[#out.prompts+1]=u.name..": "..u.knowledge.focus end
+    end
+    if #out.prompts==0 then out.prompts[1]="Review your recorded spell sequence and note one question to practice next. No reliable ability-specific guidance is available." end
+    return out
+end
+function A.Compare(a,b)
+    if not a or not b or a.client~=b.client then return nil end
+    local x,y=A.Analyze(a),A.Analyze(b)
+    local delta={};for i=1,6 do delta[i]=x.counts[i]-y.counts[i] end
+    local ea,eb=a.evidence,b.evidence
+    return {delta=delta,current=x,previous=y,sameSpec=ea and eb and ea.class and ea.class==eb.class and ea.spec and ea.spec==eb.spec or false,
+        sameBuild=ea and eb and ea.build and ea.build==eb.build or false}
+end
+function A.RunSelfTest()
+    local rec={client="retail",elapsed=12000,rows={{id=589,ms=1000,name="Pain",event="success"},{id=8092,ms=2000,name="Blast",event="success"},{id=17,ms=3000,name="Shield",event="success"},{id=8122,ms=4000,name="Fear",event="success"},{id=2061,ms=5000,name="Heal",event="success"},{id=1706,ms=6000,name="Levitate",event="success"},{id=999,ms=7000,name="Unknown",event="success"},{id=126664,ms=8000,name="Effect",event="success"},{id=8092,ms=9000,name="Blast",event="interrupted"}},evidence={class="PRIEST",spec=258,build="123",samples={{ms=0,health=100},{ms=1000,power=0,powerType=0}},cooldowns={}}}
+    local a=A.Analyze(rec);assert(a.success==8 and a.interrupts==1 and a.counts[1]==2 and a.counts[2]==1 and a.counts[3]==1 and a.counts[4]==1 and a.counts[5]==1 and a.counts[6]==2)
+    assert(#a.sequences==1 and #a.sequences[1]==2 and a.health==1 and a.power==1 and a.pattern.matches==1)
+    assert(#a.moments>=5 and #a.prompts>0)
+    local b=A.Compare(rec,rec);assert(b.sameSpec and b.sameBuild and b.delta[1]==0)
+    assert(not A.Compare(rec,{client="forever"}))
+    assert(A.Role("forever",{id=47585})==6)
+    return true
+end
+if ns.Diagnostics then ns.Diagnostics.Register("Combat Review / observed analysis","health",function()
+    local ok,result=pcall(A.RunSelfTest)
+    return ok and result and "PASS" or "FAIL",ok and "Role classification, sequences, coverage and comparison; not live evidence" or tostring(result)
+end) end

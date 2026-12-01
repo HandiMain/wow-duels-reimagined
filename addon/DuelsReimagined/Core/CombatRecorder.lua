@@ -20,6 +20,38 @@ local function Finite(v) return type(v)=="number" and v==v and v>-math.huge and 
 local function Int(v,max) return Finite(v) and v>=0 and v<=max and v%1==0 end
 local function Clean(v,max) if type(v)=="string" then return v:gsub("[%c|]"," "):sub(1,max) end end
 local outcomes={won=true,lost=true,fled=true,they_fled=true,unknown=true}
+local SAMPLE_LIMIT,COOLDOWN_LIMIT=301,64
+local function ValidateEvidence(e,elapsed)
+    if type(e)~="table" then return nil end
+    local out={samples={},cooldowns={}}
+    if type(e.class)=="string" and #e.class<=20 and e.class:match("^[A-Z]+$") then out.class=e.class end
+    if Int(e.spec,100000) and e.spec>0 then out.spec=e.spec end
+    if type(e.build)=="string" and #e.build<=32 and e.build:match("^[%d%.]+$") then out.build=e.build end
+    local function Percent(v) if Finite(v) and v>=0 and v<=100 then return v end end
+    local last=-1
+    if type(e.samples)=="table" and #e.samples<=SAMPLE_LIMIT then
+        for _,s in ipairs(e.samples) do
+            if type(s)~="table" or not Int(s.ms,elapsed) or s.ms<last then out.samples={};break end
+            last=s.ms
+            local p=Int(s.powerType,100) and s.powerType or nil
+            out.samples[#out.samples+1]={ms=s.ms,health=Percent(s.health),power=p and Percent(s.power) or nil,powerType=p}
+        end
+    end
+    last=-1
+    if type(e.cooldowns)=="table" and #e.cooldowns<=COOLDOWN_LIMIT then
+        for _,s in ipairs(e.cooldowns) do
+            if type(s)~="table" or not Int(s.ms,elapsed) or s.ms<last or not Int(s.id,2147483647) or s.id==0 then out.cooldowns={};break end
+            last=s.ms
+            local v={ms=s.ms,id=s.id}
+            if Finite(s.duration) and s.duration>=0 and s.duration<=86400 then v.duration=s.duration end
+            if type(s.onGCD)=="boolean" then v.onGCD=s.onGCD end
+            if type(s.enabled)=="boolean" then v.enabled=s.enabled end
+            if Int(s.charges,100) and Int(s.maxCharges,100) and s.charges<=s.maxCharges and s.maxCharges>0 then v.charges=s.charges;v.maxCharges=s.maxCharges end
+            out.cooldowns[#out.cooldowns+1]=v
+        end
+    end
+    return out
+end
 -- Validate and copy only known fields; no raw GUID, secret values or extra fields saved.
 -- SavedVariables are plain serialized data. The live path checks accessibility first.
 local function Validate(v)
@@ -39,6 +71,8 @@ local function Validate(v)
         o.rows[i]={ms=r.ms,id=r.id,name=Clean(r.name,80),icon=r.icon,event=r.event,ref=r.ref,
             category=Category(r.id),nearEnd=r.event=="interrupted" and v.elapsed-r.ms<=NEAR_END*1000 or nil}
     end
+    -- Old records remain readable. Optional evidence is validated independently.
+    o.evidence=ValidateEvidence(v.evidence,v.elapsed)
     return o
 end
 local function Build(api,detector,client,save,read,blocked,scope)
@@ -83,6 +117,65 @@ local function Build(api,detector,client,save,read,blocked,scope)
         if not Access(t) or type(t)~="table" then return nil end
         local ok,v=pcall(function()return t[k]end);if ok then return Plain(v,kind) end
     end
+    local function Read(fn,kind,...)
+        if type(fn)~="function" then return nil end
+        local ok,v=pcall(fn,...);if ok then return Plain(v,kind) end
+    end
+    local function Identity()
+        local e=report.evidence
+        if type(api.UnitClass)=="function" then
+            local ok,_,token=pcall(api.UnitClass,"player")
+            if ok then token=Plain(token,"string");if token and #token<=20 and token:match("^[A-Z]+$") then e.class=token end end
+        end
+        if type(api.GetBuildInfo)=="function" then
+            local ok,_,build=pcall(api.GetBuildInfo)
+            if ok then build=Plain(build,"string");if build and #build<=32 and build:match("^[%d%.]+$") then e.build=build end end
+        end
+        if report.client=="retail" then
+            local index=Read(api.GetSpecialization,"number")
+            if index and Int(index,10) and index>0 then
+                local id=Read(api.GetSpecializationInfo,"number",index)
+                if Int(id,100000) and id>0 then e.spec=id end
+            end
+        end
+    end
+    local function Sample(ms)
+        if not current or not ms or current.boundary then return end
+        local list=report.evidence.samples
+        if #list>=SAMPLE_LIMIT or (#list>0 and ms-list[#list].ms<1000) then return end
+        if not api.UnitHealth and not api.UnitPower then return end
+        local function Ratio(a,b)
+            if Finite(a) and Finite(b) and b>0 and a>=0 and a<=b then return math.floor(1000*a/b+.5)/10 end
+        end
+        local hp=Ratio(Read(api.UnitHealth,"number","player"),Read(api.UnitHealthMax,"number","player"))
+        local pt=Read(api.UnitPowerType,"number","player")
+        if not Int(pt,100) then pt=nil end
+        local power=pt and Ratio(Read(api.UnitPower,"number","player",pt),Read(api.UnitPowerMax,"number","player",pt)) or nil
+        -- Missing observations remain gaps, never zeros or carried forward.
+        list[#list+1]={ms=ms,health=hp,power=power,powerType=pt}
+    end
+    local function Cooldown(id,ms)
+        local list=report.evidence.cooldowns
+        if #list>=COOLDOWN_LIMIT then return end
+        local v={id=id,ms=ms}
+        local spell=api.C_Spell
+        if spell and type(spell.GetSpellCooldown)=="function" then
+            local ok,t=pcall(spell.GetSpellCooldown,id)
+            if ok then
+                v.duration=Field(t,"duration","number")
+                v.enabled=Field(t,"isEnabled","boolean")
+                v.onGCD=Field(t,"isOnGCD","boolean")
+            end
+        elseif type(api.GetSpellCooldown)=="function" then
+            local ok,_,duration,enabled=pcall(api.GetSpellCooldown,id)
+            if ok then v.duration=Plain(duration,"number");local en=Plain(enabled,"number");if en==0 or en==1 then v.enabled=en==1 end end
+        end
+        if spell and type(spell.GetSpellCharges)=="function" then
+            local ok,t=pcall(spell.GetSpellCharges,id)
+            if ok then v.charges=Field(t,"currentCharges","number");v.maxCharges=Field(t,"maxCharges","number") end
+        end
+        list[#list+1]=v
+    end
     local function Spell(id)
         local info=api.C_Spell and api.C_Spell.GetSpellInfo
         if type(info)~="function" then return "Spell "..id end
@@ -94,9 +187,10 @@ local function Build(api,detector,client,save,read,blocked,scope)
         if not current then return end
         if event=="PLAYER_ENTERING_WORLD" then Finish("World transition; not saved");return end
         if not current.started or current.boundary then return end
-        local kind=eventMap[event];if not kind then return end
         if not Access(unit) then Count("restricted");return end
         if unit~="player" then return end
+        if event=="UNIT_HEALTH" or event=="UNIT_POWER_UPDATE" or event=="UNIT_DISPLAYPOWER" then Sample(Elapsed());return end
+        local kind=eventMap[event];if not kind then return end
         if kind=="failed" then Count("failed");return end
         if not Access(id) then Count("restricted");return end
         if not Int(id,2147483647) or id==0 then Count("unavailable");return end
@@ -113,6 +207,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
         elseif #report.rows>=LIMIT then Count("omitted");return end
         local name,icon=Spell(id)
         report.rows[#report.rows+1]={ms=ms,id=id,name=name,icon=icon,event=kind,ref=ref,category=Category(id)}
+        if kind=="success" then Sample(ms);Cooldown(id,ms) end
     end
     local function Observe(s)
         if not current or s.scope~=(scope=="SIMULATED" and "SIMULATED" or "LOCAL") then return end
@@ -121,15 +216,21 @@ local function Build(api,detector,client,save,read,blocked,scope)
             if s.active.duelMode=="tournament" or s.active.kind=="death_duel" then Finish("Excluded duel; not saved");return end
             local t=Now();if not t then Finish("Clock unavailable; not saved");return end
             current.cycle=s.active.id;current.started=t;report.state="Recording test duel"
+            Identity();Sample(0)
+            for _,e in ipairs({"UNIT_HEALTH","UNIT_POWER_UPDATE","UNIT_DISPLAYPOWER"}) do
+                pcall(frame.RegisterUnitEvent,frame,e,"player")
+            end
             for e in pairs(eventMap) do
                 local ok=pcall(frame.RegisterUnitEvent,frame,e,"player")
                 if ok then Count("registered") elseif e=="UNIT_SPELLCAST_SUCCEEDED" then Finish("Success event unavailable; not saved");return end
             end
         elseif current.cycle and s.active and s.active.id==current.cycle and s.state=="finishing" and not current.boundary then
-            current.boundary=Elapsed() or (#report.rows>0 and report.rows[#report.rows].ms or 0)
+            local boundary=Elapsed() or (#report.rows>0 and report.rows[#report.rows].ms or 0)
+            Sample(boundary);current.boundary=boundary
             report.state="Waiting for duel result"
             -- Stop spell intake at first detector end evidence. No unrelated post-duel casts.
             for e in pairs(eventMap) do pcall(frame.UnregisterEvent,frame,e) end
+            for _,e in ipairs({"UNIT_HEALTH","UNIT_POWER_UPDATE","UNIT_DISPLAYPOWER"}) do pcall(frame.UnregisterEvent,frame,e) end
         elseif current.cycle and s.state=="idle" and s.last and s.last.id==current.cycle then
             if s.last.finishObserved and s.last.outcomeObserved and not s.last.conflict and s.last.reason~="world_transition" then
                 Finish("Completed",s.last.outcome)
@@ -145,7 +246,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
         local ok,v=pcall(api.InCombatLockdown)
         if not ok or Plain(v,"boolean")~=false or detector.GetSnapshot().state~="idle" then return false,"Start outside combat before a duel." end
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
-        report={version=1,scope=scope,client=kind,state="Waiting for a duel",rows={},elapsed=0,outcome="unknown",failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=0}
+        report={version=1,scope=scope,client=kind,state="Waiting for a duel",rows={},elapsed=0,outcome="unknown",failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=0,evidence={samples={},cooldowns={}}}
         current={seen={},nextRef=0}
         local ready=pcall(function()
             frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -174,7 +275,13 @@ local function Build(api,detector,client,save,read,blocked,scope)
             local category=row.category=="secondary_candidate" and " | Secondary effect candidate" or row.category=="noncombat" and " | Non-combat event" or ""
             lines[#lines+1]=string.format("+%.2fs | %s | %s (%d) | %s%s",row.ms/1000,label,row.name,row.id,row.ref and ("cast #"..row.ref) or "cast identity unavailable",category)
         end
-        lines[#lines+1]="Only one completed diagnostic is saved per character; incomplete tests never replace it."
+        local e=r.evidence
+        if e then
+            local h,p=0,0
+            for _,s in ipairs(e.samples or {}) do if s.health~=nil then h=h+1 end;if s.power~=nil then p=p+1 end end
+            lines[#lines+1]="Context samples: "..#e.samples.." | readable health: "..h.." | readable power: "..p.." | immediate cooldown snapshots: "..#e.cooldowns
+        end
+        lines[#lines+1]="Latest plus up to eight earlier completed diagnostics are kept per character; incomplete tests never replace them."
         if r.saved==false then lines[#lines+1]="Completed test could not be saved." end
         lines[#lines+1]="No opponent identity, raw cast GUID, damage attribution, enemy spells, or coaching claims retained."
         return table.concat(lines,"\n")

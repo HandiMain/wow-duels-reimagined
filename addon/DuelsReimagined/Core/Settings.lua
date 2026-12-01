@@ -268,7 +268,7 @@ function Settings.SaveCombatProbeReport(text)
     db.combatProbeReport=text
     return true
 end
--- One bounded, explicitly requested Academy diagnostic, not progression history.
+-- Bounded, explicitly requested Academy diagnostics, not progression history.
 local function AcademyReviewRevision(db)
     local n=db.academyRecorderRevision
     if type(n)=="number" and n>=0 and n<=2147483647 and n%1==0 then return n end
@@ -286,7 +286,23 @@ function Settings.SaveAcademyRecorderTest(record)
     local db=_G.DuelsReimaginedCharacterPreferences
     if db~=nil and type(db)~="table" then return false end
     if not db then db={};_G.DuelsReimaginedCharacterPreferences=db end
-    -- A new completed test replaces the previous recording and its note together.
+    -- Archive validated completed local tests, with their own notes.
+    local previous=ns.CombatRecorder.ValidateTestRecord(db.academyRecorderTest)
+    local archive={}
+    if previous then
+        local n=db.academyReviewNote
+        local note=type(n)=="table" and n.revision==AcademyReviewRevision(db) and type(n.text)=="string" and #n.text<=2000 and n.text or ""
+        archive[1]={record=previous,note=note}
+    end
+    if type(db.academyReviewArchive)=="table" then
+        for i=1,math.min(8,#db.academyReviewArchive) do
+            if #archive>=8 then break end
+            local item=db.academyReviewArchive[i]
+            local valid=type(item)=="table" and ns.CombatRecorder.ValidateTestRecord(item.record)
+            if valid then archive[#archive+1]={record=valid,note=type(item.note)=="string" and #item.note<=2000 and item.note or ""} end
+        end
+    end
+    db.academyReviewArchive=archive
     db.academyRecorderTest=safe
     db.academyRecorderRevision=(AcademyReviewRevision(db)+1)%2147483648
     db.academyReviewNote=nil
@@ -300,6 +316,19 @@ function Settings.GetAcademyReview()
     local n=db.academyReviewNote
     local text=type(n)=="table" and n.revision==revision and type(n.text)=="string" and #n.text<=2000 and n.text or ""
     return record,revision,text
+end
+function Settings.GetAcademyReviewArchive()
+    local out={}
+    if not characterPreferencesLoaded or not ns.CombatRecorder then return out end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    local archive=type(db)=="table" and db.academyReviewArchive
+    if type(archive)~="table" then return out end
+    for i=1,math.min(8,#archive) do
+        local item=archive[i]
+        local record=type(item)=="table" and ns.CombatRecorder.ValidateTestRecord(item.record)
+        if record then out[#out+1]={record=record,note=type(item.note)=="string" and #item.note<=2000 and item.note or ""} end
+    end
+    return out
 end
 function Settings.SaveAcademyReviewNote(expected,text)
     if type(text)~="string" or #text>2000 then return false end
