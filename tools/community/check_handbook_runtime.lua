@@ -4,6 +4,8 @@ local function Region(parent)
     local r={parent=parent,w=1,h=1,alpha=1,shown=true,events={},scripts={},hooks={},children={},enabled=true,level=1}
     if parent then parent.children[#parent.children+1]=r end
     for _,k in ipairs({"SetPoint","ClearAllPoints","SetAllPoints","SetTexture","SetTexCoord","SetColorTexture","SetVertexColor","SetBlendMode","SetJustifyH","SetJustifyV","SetWordWrap","SetFrameStrata","SetToplevel","SetClampedToScreen","EnableMouse","RegisterForClicks","RegisterForDrag","Raise"}) do r[k]=function()end end
+    function r:SetTexture(path)self.texture=path end
+    function r:SetTexCoord(...)self.uv={...}end
     function r:SetSize(w,h)self.w,self.h=w,h;for _,fn in ipairs(self.hooks.OnSizeChanged or {}) do fn(self)end end
     function r:SetWidth(w)self.w=w end
     function r:SetHeight(h)self.h=h end
@@ -72,8 +74,12 @@ end
 local function Text(t)return Find(frame,function(r)return r.isText and r.text==t end)end
 local title=assert(Text("Welcome, Duelist"))
 assert(title.face=="MatchedFont")
-local first=assert(Text("First Duel"));assert(first.face=="MatchedFont")
+local first=assert(Text("Your First Duel"));assert(first.face=="MatchedFont")
+local welcomeTab=assert(Text("Welcome")).parent
+assert(welcomeTab.selected:GetAlpha()==1 and first.parent.selected:GetAlpha()==0)
+assert(welcomeTab.selected.texture:find("HandbookTabs.png",1,true))
 first.parent:Fire("OnClick");assert(Text("Your First Duel") and Text("Chapter 2/12  |  1/2"))
+assert(welcomeTab.selected:GetAlpha()==0 and first.parent.selected:GetAlpha()==1)
 local next=assert(Text("Next  >"));next.parent:Fire("OnClick");assert(Text("Inside the Circle") and Text("Chapter 2/12  |  2/2"))
 next.parent:Fire("OnClick");assert(Text("Ranked & Unranked"))
 local back=assert(Text("<  Back"));back.parent:Fire("OnClick");assert(Text("Inside the Circle"))
@@ -98,4 +104,15 @@ combat=false;assert(ns.Handbook.Open());assert(ns.Handbook.frame==frame and Text
 assert(#UISpecialFrames==1)
 local skip=assert(Text("Skip Tutorial"));skip.parent:Fire("OnClick")
 assert(not frame:IsShown() and not next(frame.events))
-print("Handbook: lazy shared font, navigation, drag and hide contracts passed")
+-- Fresh mock client, no shared frame names in this isolated fixture.
+ns.Client.IsRetail=function()return false end
+UISpecialFrames={}
+assert(loadfile(root.."/UI/Handbook.lua"))("DuelsReimagined",ns)
+assert(ns.Handbook.Open());frame=ns.Handbook.frame
+assert(not Text("War Games"))
+assert(Text("Options & Commands")).parent:Fire("OnClick")
+assert(Text("Chapter 11/11  |  1/2"))
+assert(Text("Next  >")).parent:Fire("OnClick")
+assert(Text("Finish")).parent:Fire("OnClick")
+assert(not frame:IsShown())
+print("Handbook: illustrated tabs, all spreads, client filtering, shared fonts, drag and hide contracts passed")

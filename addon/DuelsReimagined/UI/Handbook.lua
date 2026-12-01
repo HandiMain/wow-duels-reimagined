@@ -6,12 +6,12 @@ local S,M=ns.Style,ns.Motion
 local ink={.23,.12,.06,1}
 local muted={.40,.26,.13,1}
 local red={.39,.11,.07,1}
-local gold={.76,.51,.23,1}
 local controlText={1,.85,.58,1}
 local bookArt="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Handbook\\Book.tga"
 local sketchArt="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Handbook\\HandbookSketches.png"
-local W,HEIGHT=1080,640
-local artX,artW=120,960
+local tabArt="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Handbook\\HandbookTabs.png"
+local W,HEIGHT=1120,640
+local artX,artW=160,960
 local chapters
 
 local frame,page,back,nextButton,heading,rightHeading,intro,tip,number,note,sketch
@@ -36,8 +36,7 @@ local function Text(parent,value,size,color,display,center)
     labels[#labels+1]=f
     return f
 end
--- Use the same authored bronze plates, hover and click owner as the Hall.
--- The bookmark mount uses leather from the already installed book itself.
+-- The footer retains the shared authored bronze controls.
 local function Button(parent,value,fn,key,danger)
     local b=CreateFrame("Button",nil,parent)
     b:SetSize(150,34)
@@ -46,6 +45,44 @@ local function Button(parent,value,fn,key,danger)
     })
     b.bookSkin=skin;labels[#labels+1]=b.label
     b:SetScript("OnClick",fn)
+    return b
+end
+-- The book's own extracted beveled leather tab artwork is kept apart
+-- from live text and independent gold emblems. Use the shared press owner.
+local function Emblem(parent,cell,x,y,size,layer)
+    local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,2)
+    t:SetTexture(tabArt)
+    local u,v=(cell%8)/8,.5+math.floor(cell/8)/8
+    t:SetTexCoord(u,u+.125,v,v+.125);At(t,parent,x,y,size,size)
+    if ns.Chrome then ns.Chrome.Sharp(t) end
+    return t
+end
+local function Bookmark(parent,chapter,fn)
+    local b=CreateFrame("Button",nil,parent)
+    b:SetSize(183,32);b:RegisterForClicks("LeftButtonUp")
+    local function Plate(active,level)
+        local t=b:CreateTexture(nil,"ARTWORK",nil,level)
+        t:SetTexture(tabArt)
+        t:SetTexCoord(0,1,active and 0 or .25,active and .25 or .5)
+        if active then t:SetAllPoints(b)
+        else At(t,b,4,0,174,32) end
+        if ns.Chrome then ns.Chrome.Sharp(t) end
+        return t
+    end
+    b.base=Plate(false,-2)
+    b.selected=Plate(true,-1);b.selected:SetAlpha(0)
+    local hover=Plate(true,0);hover:SetAlpha(0)
+    Emblem(b,chapter.art-1,12,4,24)
+    b.label=Text(b,chapter.short,13,controlText,false,false)
+    b.label:SetJustifyV("MIDDLE");At(b.label,b,40,2,130,28)
+    S.ConstrainText(b.label,130,28,10)
+    b:SetScript("OnClick",fn)
+    b:HookScript("OnEnter",function(self)
+        if self:IsEnabled() then M.Fade(hover,.25,M.Duration("quick")) end
+    end)
+    b:HookScript("OnLeave",function()M.Fade(hover,0,M.Duration("quick"))end)
+    ns.Widgets.PressFeedback(b,hover,{hoverAlpha=.25,clickAlpha=.30,
+        flashFactory=function()return Plate(true,1)end})
     return b
 end
 local function StopDrag()
@@ -75,9 +112,12 @@ local function Render(animate)
         local source=content.steps[i]
         r.title:SetText(source[1]);r.body:SetText(source[2])
     end
+    local cell=chapter.art-1
+    local u,v=(cell%8)/8,.5+math.floor(cell/8)/8
+    page.chapterEmblem:SetTexCoord(u,u+.125,v,v+.125)
     for i,b in ipairs(bookmarks) do
         b:SetAlpha(1)
-        b.bookSkin.selected:SetAlpha(i==index and .52 or 0)
+        b.selected:SetAlpha(i==index and 1 or 0)
         b.label:SetTextColor(unpack(i==index and {1,.92,.72,1} or {.88,.74,.53,1}))
     end
     local canBack=index>1 or spread>1
@@ -123,20 +163,16 @@ local function Build()
     local leftTitle=Text(f,"The Duelist's",17,{1,.84,.48,1},true,true)
     local rightTitle=Text(f,"Handbook",17,{1,.84,.48,1},true,true)
     At(leftTitle,f,artX+291,57,130,28);At(rightTitle,f,artX+541,57,130,28)
-    -- All bookmarks overlap the book cover and stop before its paper.
-    -- The rail is an exact crop of the leather from the existing artwork.
+    -- The index sits against the cover. Selected tabs extend toward the paper.
     local mount=f:CreateTexture(nil,"ARTWORK",nil,-2)
     mount:SetTexture(bookArt);mount:SetTexCoord(42/2048,80/2048,246/1024,397/1024)
     local tabTop,tabStep=129,33
-    At(mount,f,artX-14,tabTop-5,75,#chapters*tabStep+7)
-    local seam=f:CreateTexture(nil,"ARTWORK",nil,-1)
-    seam:SetColorTexture(gold[1],gold[2],gold[3],.60)
-    At(seam,f,artX+57,tabTop-5,2,#chapters*tabStep+7)
+    At(mount,f,artX-24,tabTop-5,84,#chapters*tabStep+7)
     local exit=Button(f,"X",Close,nil,true);At(exit,f,artX+875,67,36,32)
     for i,chapter in ipairs(chapters) do
         local target=i
-        local b=Button(f,chapter.short,function()Select(target)end,chapter.icon)
-        At(b,f,artX-91,tabTop+(i-1)*tabStep,153,32);bookmarks[i]=b
+        local b=Bookmark(f,chapter,function()Select(target)end)
+        At(b,f,artX-125,tabTop+(i-1)*tabStep,183,32);bookmarks[i]=b
     end
     local grip=CreateFrame("Frame",nil,f)
     grip:SetFrameLevel(f:GetFrameLevel()+5)
@@ -152,7 +188,8 @@ local function Build()
     -- One two-page layout for every spread. Native text and controls remain
     -- independent of the transparent manuscript illustration atlas.
     heading=Text(page,"",25,red,true,true);At(heading,page,artX+105,139,342,51);S.ConstrainText(heading,342,51,18,true)
-    rightHeading=Text(page,"",23,red,true,true);At(rightHeading,page,artX+515,139,342,51);S.ConstrainText(rightHeading,342,51,17,true)
+    rightHeading=Text(page,"",23,red,true,true);At(rightHeading,page,artX+547,139,310,51);S.ConstrainText(rightHeading,310,51,17,true)
+    page.chapterEmblem=Emblem(page,0,artX+520,142,27)
     local function Rule(x,y)
         local line=page:CreateTexture(nil,"ARTWORK")
         line:SetColorTexture(.47,.28,.11,.63);At(line,page,x,y,330,1)
@@ -172,7 +209,8 @@ local function Build()
         if i<3 then Rule(x,y+91) end
     end
     Rule(artX+521,485)
-    tip=Text(page,"",12,muted);At(tip,page,artX+521,491,330,32);S.ConstrainText(tip,330,32,10,true)
+    Emblem(page,11,artX+521,492,22)
+    tip=Text(page,"",12,muted);At(tip,page,artX+548,491,303,32);S.ConstrainText(tip,303,32,10,true)
     local skip=Button(f,"Skip Tutorial",Close);At(skip,f,artX+112,526,140,30)
     back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
     nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)

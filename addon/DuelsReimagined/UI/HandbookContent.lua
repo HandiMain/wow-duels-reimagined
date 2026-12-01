@@ -22,7 +22,7 @@ local chapters={
             {"Your game client","Forever and Retail have separate communities and different available APIs. Some specialization, combat information and arena features differ. Unknown data is shown as unknown, not invented."},
             "Skip or close the handbook anytime; reopen it in Options or with /duels handbook."),
     }},
-    {key="duel",short="First Duel",icon="hall",art=2,spreads={
+    {key="duel",short="Your First Duel",icon="hall",art=2,spreads={
         Spread("Your First Duel","Before the Fight",
             "The Duel Widget is your compact companion. It shows the current duel mode and available actions, helps you find the right opponent and changes with the duel state. You can move, lock or scale it in Options, and fold it when you want less on screen.",
             "Target first. Prepare. Challenge.",
@@ -38,7 +38,7 @@ local chapters={
             {"After the result","The result effect presents the observed victory or defeat. Eligible duels appear in history; a personal recording can be found in Combat Review. Rematch and series invitations are available when eligible."},
             "Unknown, interrupted or incomplete observations are not automatically losses."),
     }},
-    {key="rank",short="Ranked",icon="leaderboard",art=3,spreads={
+    {key="rank",short="Ranked & Unranked",icon="leaderboard",art=3,spreads={
         Spread("Ranked & Unranked","Choose Your Battle",
             "Unranked duels are for practice and ordinary challenges. Ranked duels are deliberate competitive matches: both players need compatible addon versions, eligible identities, matching rules and agreement before the countdown. A normal native challenge never becomes ranked by accident.",
             "A selected preference is not a confirmed match.",
@@ -86,7 +86,7 @@ local chapters={
             {"Dual Review","When both duelists have compatible paired recordings, they can explicitly share their observed spell events after combat. The peer lane and contextual counterplay prompts are not a full enemy replay."},
             "Per-spell damage, actual cooldown windows and unobserved actions are not inferred."),
     }},
-    {key="stats",short="Statistics",icon="matchhistory",art=6,spreads={
+    {key="stats",short="Rivalries & Statistics",icon="matchhistory",art=6,spreads={
         Spread("Statistics & Rivals","Know Your Progress",
             "Statistics turn eligible personal duel records into useful summaries. Inspect win rate, results against classes, zones, duel length, streaks and other available measures to discover patterns in your own play. A small sample is only a starting point.",
             "Many fights tell a better story than one.",
@@ -102,7 +102,7 @@ local chapters={
             {"Read the limits","A normal observed win or loss, a retreat and an unknown outcome are not interchangeable. The rules for personal history, ranked rating, challenges and tournaments differ."},
             "Never treat a simulated preview as a real record."),
     }},
-    {key="showdown",short="Showdown",icon="hall",art=7,spreads={
+    {key="showdown",short="Rematch & Showdown",icon="hall",art=7,spreads={
         Spread("Rematch & Showdown","Challenge Again",
             "After a completed duel, the rematch action helps you challenge the same eligible opponent without navigating the normal menu again. A new invitation still needs an explicit click and normal acceptance. It does not automatically start another fight.",
             "A rivalry is earned one fight at a time.",
@@ -118,7 +118,7 @@ local chapters={
             {"Finish or leave","At the end, review the result and use the available rematch option if both want to play again. Series play and ordinary ranked settlement are kept separate."},
             "Change rematch prompts, consent and countdown preferences in Options."),
     }},
-    {key="rewards",short="Rewards",icon="achievements",art=8,spreads={
+    {key="rewards",short="Achievements & Rewards",icon="achievements",art=8,spreads={
         Spread("Road to Glory","Achievements & Titles",
             "Dueling achievements recognize eligible accomplishments across your journey, from wins and streaks to longer-term milestones. Earned achievements can unlock cosmetics. Progress is based on the relevant observed evidence, not on viewing or previewing a reward.",
             "Your glory is earned, not selected from a demo.",
@@ -182,7 +182,7 @@ local chapters={
             {"Inside the arena","The arena view uses information the client makes available. Do not expect a War Game to advance a duel bracket, award ordinary ranked rating or produce an automatic personal duel review."},
             "War Games is a private game mode, not the addon's normal ranked ladder."),
     }},
-    {key="options",short="Options",icon="options",art=12,spreads={
+    {key="options",short="Options & Commands",icon="options",art=12,spreads={
         Spread("Make It Yours","Options & Appearance",
             "Duels Reimagined is designed to fit your own UI. Options is the central home for settings. You can adjust the main window, launchers, Duel Widget, typography, notifications, preparation, boundary assistant and combat visuals without changing the actual rules of a duel.",
             "A good interface stays out of the way.",

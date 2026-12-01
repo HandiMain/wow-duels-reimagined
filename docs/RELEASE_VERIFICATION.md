@@ -394,3 +394,5 @@ T27 additionally checks wrong opponent and cancellation cleanup, immediate liste
 - [ ] HANDBOOK02 — Verify revised integrated bookmarks and art-backed footer, header drag and cleanup, account font matching before lazy construction and subsequent font changes, reduced motion and smaller UI scale in both clients. Existing Book.tga observed in Forever screenshot; new UI untested. See HANDBOOK.md.
 
 - [ ] HANDBOOK03 — Verify all 24 Retail / 22 Forever release-oriented spreads, exact pencil atlas rendering, compact bookmarks, back across chapter boundaries, finish/skip/ESC/reopen, font size/outline/Ellesmere changes, no clipped text at supported scales, combat cleanup. Release copy describes intended features; confirm actual functionality and eligibility before distribution. First-launch activation remains separately gated. See HANDBOOK.md.
+
+- [ ] HANDBOOK04 — Check concept-specific leather tab silhouettes and selected state, complete chapter labels at alternate fonts/scales, chapter emblem and note layout, actual tab atlas display on both clients. Full handbook remains manually opened; automatic first launch still separate.

@@ -197,3 +197,5 @@ Handbook visual preview: custom generated open-book image, owner-approved 2026-1
 
 
 Handbook manuscript illustrations: original generated custom concept artwork, cropped into twelve distinct motifs and converted to transparent sepia ink (1024x512 RGBA PNG). Media/Artwork/Handbook/HandbookSketches.png; exact Git blob 4f2e20e090d3d3ee1389d50e7a90a61d287f6e1f. No third-party artwork copied. No interactive text baked into the atlas. Book.tga is already tracked at the owner-installed checkpoint 5284136.
+
+- `Media/Artwork/Handbook/HandbookTabs.png`: independently extracted from the owner-approved custom handbook concept. Two blank leather tab silhouettes and 12 isolated gold emblems, transparent 256x256 RGBA; baked lettering removed, all labels drawn in game. No reference-addon material copied.
