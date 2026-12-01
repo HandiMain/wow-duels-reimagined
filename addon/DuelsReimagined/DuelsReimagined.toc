@@ -21,10 +21,10 @@ Core\PreparationRules.lua
 Core\DuelPreparation.lua
 Core\DuelSelfTest.lua
 Core\Diagnostics.lua
-# Academy deferred: Core\CombatCapabilities.lua
-# Academy deferred: Core\CombatRecorder.lua
-# Academy deferred: Core\CombatRecorderSelfTest.lua
-# Academy deferred: Core\AbilityKnowledge.lua
+Core\CombatCapabilities.lua
+Core\CombatRecorder.lua
+Core\CombatRecorderSelfTest.lua
+Core\AbilityKnowledge.lua
 Core\DiagnosticAudit.lua
 Core\Communication.lua
 Core\Presence.lua
@@ -75,7 +75,7 @@ UI\Header.lua
 UI\PatchNotesData.lua
 UI\AddonStatus.lua
 UI\Diagnostics.lua
-# Academy deferred: UI\CombatProbeUI.lua
+UI\CombatProbeUI.lua
 UI\WarGamesArenaPicker.lua [AllowLoadGameType standard]
 UI\WarGames.lua [AllowLoadGameType standard]
 UI\CompetitivePreview.lua
@@ -109,9 +109,9 @@ UI\DuelCountdown.lua
 UI\DuelResult.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua
-# Academy deferred: UI\CombatReviewUI.lua
-# Academy deferred: UI\ClassMasteryUI.lua
-# Academy deferred: UI\AcademyUI.lua
+UI\CombatReviewUI.lua
+UI\ClassMasteryUI.lua
+UI\AcademyUI.lua
 UI\Navigation.lua
 Community\Credits.lua
 UI\Community.lua

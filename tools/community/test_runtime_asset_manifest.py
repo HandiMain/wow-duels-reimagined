@@ -5,7 +5,7 @@ import unittest
 
 ADDON = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 
-DEFERRED_ACADEMY = {
+ACADEMY_MODULES = {
     "Core/CombatCapabilities.lua", "Core/CombatRecorder.lua",
     "Core/CombatRecorderSelfTest.lua", "Core/AbilityKnowledge.lua",
     "UI/CombatProbeUI.lua", "UI/CombatReviewUI.lua",
@@ -122,10 +122,24 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         deferred = [line.strip().split(": ", 1)[1].replace("\\", "/")
                     for line in toc.splitlines()
                     if line.strip().startswith("# Academy deferred: ")]
-        self.assertEqual(len(deferred), len(set(deferred)))
-        self.assertEqual(set(deferred), DEFERRED_ACADEMY)
-        self.assertTrue(set(listed).isdisjoint(deferred))
-        self.assertEqual(set(listed) | set(deferred), set(actual))
+        self.assertEqual(deferred, [], "Academy restored for development")
+        self.assertEqual(set(listed), set(actual))
+        self.assertTrue(ACADEMY_MODULES.issubset(listed))
+        for before, after in (
+            ("Core/Diagnostics.lua", "Core/CombatCapabilities.lua"),
+            ("Core/Settings.lua", "Core/CombatRecorder.lua"),
+            ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),
+            ("Core/CombatCapabilities.lua", "Core/CombatRecorder.lua"),
+            ("Core/CombatRecorder.lua", "Core/CombatRecorderSelfTest.lua"),
+            ("Core/AbilityKnowledge.lua", "UI/CombatReviewUI.lua"),
+            ("Core/AbilityKnowledge.lua", "UI/ClassMasteryUI.lua"),
+            ("UI/Diagnostics.lua", "UI/CombatProbeUI.lua"),
+            ("UI/CombatProbeUI.lua", "UI/AcademyUI.lua"),
+            ("UI/CombatReviewUI.lua", "UI/AcademyUI.lua"),
+            ("UI/ClassMasteryUI.lua", "UI/AcademyUI.lua"),
+            ("UI/AcademyUI.lua", "UI/Navigation.lua"),
+        ):
+            self.assertLess(listed.index(before), listed.index(after))
         for filename in ACADEMY_DYNAMIC:
             image = ADDON / filename
             self.assertTrue(image.is_file() and academy_dynamic_reference(image), filename)
