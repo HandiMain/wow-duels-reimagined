@@ -2,11 +2,11 @@ local _,ns=...
 -- One handbook renderer; Academy still owns scrolling, navigation and lifecycle.
 local S,W,C,K=ns.Style,ns.Widgets,ns.Style.color,ns.AbilityKnowledge
 local M={};ns.ClassMasteryUI=M
-local tabs={"Overview","Abilities","Builds","Combat","Matchups","Community"}
+local tabs={"Overview","Abilities","Builds","Combat","Matchups"}
 local iconRoot="Interface\\Icons\\"
 local question=iconRoot.."INV_Misc_QuestionMark"
 local artRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Academy\\"
-local tabArt={"INV_Misc_Book_09","Spell_Shadow_Shadowform","INV_Misc_Book_09","Ability_DualWield","Spell_Holy_PowerWordShield","INV_Misc_Note_01"}
+local tabArt={"INV_Misc_Book_09","Spell_Shadow_Shadowform","INV_Misc_Book_09","Ability_DualWield","Spell_Holy_PowerWordShield"}
 local headingArt={overview="Spell_Shadow_Shadowform",featured="INV_Misc_Book_09",steps="Ability_DualWield",mistakes="Spell_Holy_Excorcism",reminders="INV_Misc_Note_01",Offensive="INV_Sword_04",Defensive="Spell_Holy_PowerWordShield",["Crowd Control"]="Spell_Shadow_PsychicScream",Utility="Spell_Arcane_Blink",talents="INV_Misc_Book_09",stats="INV_Misc_Gem_Amethyst_02",rotation="Ability_Warrior_Whirlwind",opponent="Ability_DualWield",tips="INV_Misc_Note_01",sources="INV_Misc_Book_09"}
 local priestSpecIcons={[256]=17,[257]=2050,[258]=15407}
 local purple={.72,.45,1};local green={.65,.88,.40};local red={1,.52,.45}
@@ -255,26 +255,26 @@ function M.New(parent,onLayout)
         for i,b in ipairs(specsButtons) do local item=specs[i];b:SetShown(item~=nil)
             if item then b.label:SetText(item.name);b.symbol:SetTexture(SpecIcon(item.id));Select(b,item.id==spec,accent);At(b,banner,14+(i-1)*(sw+6),bannerH-metrics.navButton-8,sw,metrics.navButton) end
         end
-        local columns=w>=670 and 6 or 3;local bh=metrics.navButton;local nh=columns==6 and bh+8 or 2*bh+12
+        local columns=w>=670 and #tabs or 3;local bh=metrics.navButton;local rows=math.ceil(#tabs/columns);local nh=rows*bh+4*(rows-1)+8
         At(nav,f,0,bannerH+5,w,nh);local tw=(w-10-4*(columns-1))/columns
         for i,b in ipairs(tabButtons) do Select(b,i==tab,C.gold);At(b,nav,5+((i-1)%columns)*(tw+4),4+math.floor((i-1)/columns)*(bh+4),tw,bh) end
         local y=bannerH+nh+13;local pi,ii,ai=0,0,0;local gap=tab==1 and metrics.gap or 10
         local function Take(title,key,body,color)
             local p
-            if (tab==1 or (tab==6 and key=="community")) and overviewThemes[key] then
+            if tab==1 and overviewThemes[key] then
                 p=overviewPanels[key]
                 if not p then p=NewPanel(overviewThemes[key]);overviewPanels[key]=p end
             else pi=pi+1;p=assert(panels[pi],"handbook panel limit") end
             p.title:SetText(title);p.body:SetText(body or "");p.body:Show();p.title:SetTextColor(unpack(color or C.pale))
             p.symbol:SetTexture(iconRoot..(headingArt[key] or headingArt.tips));p.symbol:SetTexCoord(0,1,0,1);p.symbol:SetVertexColor(1,1,1,1)
-            if (tab==1 or tab==6) and key=="community" then
+            if tab==1 and key=="community" then
                 -- Reuse the established Community emblem from the addon's menu atlas.
                 p.symbol:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DRMenuEmblems.png")
                 p.symbol:SetTexCoord(430/512,465/512,3/128,30/128)
             elseif tab==1 and key=="overview" then p.symbol:SetTexture(Icon(client=="retail" and 47585 or 15407))
             elseif tab==1 and key=="mistakes" then p.symbol:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
             elseif tab==1 and key=="reminders" then p.symbol:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready") end
-            p.symbol:Show();p.art:Hide();local tone=(tab==1 or tab==6) and overviewThemes[key] and overviewThemes[key].edge or accent;p.rule:SetColorTexture(tone[1],tone[2],tone[3],.65)
+            p.symbol:Show();p.art:Hide();local tone=tab==1 and overviewThemes[key] and overviewThemes[key].edge or accent;p.rule:SetColorTexture(tone[1],tone[2],tone[3],.65)
             return p
         end
         local function Card(x,top,width,title,body,key,min,asset,color)
@@ -371,18 +371,9 @@ function M.New(parent,onLayout)
                 Full("How to win duels",st,"steps",115)
                 Pair({"Common mistakes",mistakes,"mistakes",nil,nil,red},{"Key reminders",reminders,"reminders",nil,nil,green})
             end
-            if w>=740 then
-                local p=Take("Community Perspective","community",o.community)
-                local split=math.floor(w*.28)
-                local tw=math.max(1,split-60);local bw=w-split-29
-                local th=TextHeight(p.title,tw,28);local bh=TextHeight(p.body,bw,36)
-                local h=math.max(metrics.community,th+16,bh+16)
-                At(p,f,0,y,w,h);At(p.symbol,p,13,(h-27)/2,35,27)
-                At(p.title,p,54,(h-th)/2,tw,th);At(p.rule,p,split,9,1,h-18)
-                At(p.body,p,split+18,(h-bh)/2,bw,bh);p:Show();y=y+h+gap
-            else
-                Full("Community Perspective",o.community,"community",88)
-            end
+            -- One editorial summary in the existing Overview card. Give the
+            -- full text the whole width; the shared Card measures wrapped height.
+            Full("Community Perspective",o.communityDetail or o.community or "A source-backed community summary is not available yet.","community",metrics.community)
         elseif tab==2 then
             local left=wide and math.floor(w*.56) or w;local right=w-left-gap;local top=y;local leftY=y;local name
             for _,g in ipairs(guide.abilities) do
@@ -430,28 +421,17 @@ function M.New(parent,onLayout)
             local title=guide.title.."  vs  "..(es and es.name or "").." "..(K.ClassName(enemyClass) or "")
             if match then Full(title,match.strategy,"opponent",115,"shadow-story");Pair({"Enemy abilities to watch",match.threats,"Offensive"},{"Defensive responses",match.response,"Defensive"});Full("Counterattack opportunities",match.opportunity,"rotation",86)
             else Full(title,"A source-backed guide for this exact specialization pairing is not available yet. No generic strategy has been substituted.","opponent",110,"shadow-story") end
-        elseif tab==6 then
+        end
+        local reviewed,links=guide.checked,table.concat(guide.sources,"\n")
+        if tab==1 and guide.overviewPage then
             local o=guide.overviewPage
-            if o and o.communityDetail and o.communitySources then
-                Full("Community Perspective",o.communityDetail,"community",180)
-                Full("Context & limitations",o.communityContext,"tips",75)
-                for _,entry in ipairs(o.communitySources) do
-                    Full(entry[1],entry[2].."\n"..entry[3],"sources",76)
-                end
-            else
-                Full("Community Perspective","A source-backed community summary is not available for this specialization yet.","community",90)
+            reviewed=o.checked
+            links=o.communityContext.."\n"..links.."\n"..table.concat(o.sources,"\n")
+            for _,entry in ipairs(o.communitySources or {}) do
+                links=links.."\n\n|cffffd36a"..entry[1].."|r\n"..entry[2].."\n"..entry[3]
             end
         end
-        if tab~=6 then
-            local reviewed,links=guide.checked,table.concat(guide.sources,"\n")
-            if tab==1 and guide.overviewPage then
-                local o=guide.overviewPage
-                reviewed=o.checked
-                links=o.communityContext.."\n"..links.."\n"..table.concat(o.sources,"\n")
-                for _,entry in ipairs(o.communitySources or {}) do links=links.."\n"..entry[3] end
-            end
-            Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
-        end
+        Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
         source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34
     end
     return D

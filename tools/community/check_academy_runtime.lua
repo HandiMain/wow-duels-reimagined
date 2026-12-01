@@ -249,6 +249,26 @@ do
             end
         end
         local community=assert(VisibleTitle("Community Perspective"))
+        local o=assert(ns.AbilityKnowledge.GetHandbook(kind,"PRIEST",258)).overviewPage
+        assert(community.body.text==o.communityDetail,"full editorial summary missing")
+        assert(community.w==width and community.body.h>=community.body:GetStringHeight(),"community text does not fit")
+        assert(not VisibleButton("Community"),"removed tab still exists")
+        local nav=assert(VisibleButton("Overview")).parent
+        local visibleTabs=0
+        for _,b in ipairs(nav.children) do
+            if b.shown and b.label and b.OnClick then
+                visibleTabs=visibleTabs+1
+                assert(b.x>=0 and b.x+b.w<=nav.w+1 and b.y>=0 and b.y+b.h<=nav.h+1,"tab outside navigation")
+            end
+        end
+        assert(visibleTabs==5)
+        for _,name in ipairs({"Overview","Abilities","Builds","Combat","Matchups"}) do assert(VisibleButton(name)) end
+        local sources=assert(VisibleTitle("Sources & last reviewed"))
+        assert(sources.y>=community.y+community.h-1)
+        assert(sources.body.text:find(o.communityContext,1,true))
+        for _,entry in ipairs(o.communitySources) do
+            for _,field in ipairs(entry) do assert(sources.body.text:find(field,1,true),"community evidence missing") end
+        end
         local steps=assert(VisibleTitle("How to win duels"))
         local mistakes=assert(VisibleTitle("Common mistakes"))
         local reminders=assert(VisibleTitle("Key reminders"))
@@ -273,35 +293,9 @@ do
     local shadow=assert(VisibleButton("Shadow"));shadow.OnClick(shadow);Verify(950,{34914,8092,47585})
     local abilities=assert(VisibleButton("Abilities"));abilities.OnClick(abilities);D.Layout(950)
     assert(not VisibleTitle("Community Perspective"))
-    local function VerifyCommunity(width,expected,notExpected)
-        local button=assert(VisibleButton("Community"));button.OnClick(button)
-        assert(callbackReset==true)
-        local height=D.Layout(width)
-        local summary=assert(VisibleTitle("Community Perspective"))
-        local context=assert(VisibleTitle("Context & limitations"))
-        assert(summary.body.text:find(expected,1,true) and not summary.body.text:find(notExpected,1,true))
-        assert(context.body.text:find("December 1, 2026",1,true))
-        assert(not VisibleTitle("How to win duels"))
-        local sources=0;local prior=0
-        local cards={}
-        for _,p in ipairs(D.frame.children) do
-            if p.shown and p.title then
-                cards[#cards+1]=p
-                if p.body.text:find("https://",1,true) then sources=sources+1 end
-            end
-            assert(not (p.shown and p.spellID),"featured card leaked to Community")
-        end
-        table.sort(cards,function(l,r)return l.y<r.y end)
-        for _,p in ipairs(cards) do
-            assert(p.y>=prior-1 and p.x>=0 and p.x+p.w<=width+1 and p.y+p.h<=height+1)
-            prior=p.y+p.h
-        end
-        assert(sources==2)
-        local overview=assert(VisibleButton("Overview"));overview.OnClick(overview)
-    end
-    VerifyCommunity(950,"Battleground Blitz","German Blizzard");Verify(950,{34914,8092,47585})
-    VerifyCommunity(620,"Battleground Blitz","German Blizzard");Verify(620,{34914,8092,47585})
-    kind="forever";D.Open();Verify(950,{589,8092,17});Verify(1600,{589,8092,17})
-    VerifyCommunity(1600,"German Blizzard","Battleground Blitz");Verify(950,{589,8092,17})
-    print("Class Mastery: mocked overview geometry, shared banner, client separation, spec selection and full Community tab contracts passed")
+    local overview=assert(VisibleButton("Overview"));overview.OnClick(overview)
+    assert(callbackReset==true);Verify(950,{34914,8092,47585})
+    kind="forever";D.Open();Verify(950,{589,8092,17});Verify(1600,{589,8092,17});Verify(620,{589,8092,17})
+    kind="retail";D.Open();Verify(950,{34914,8092,47585})
+    print("Class Mastery: mocked overview geometry, five tabs, full inline Community text and sources, client separation and spec selection contracts passed")
 end
