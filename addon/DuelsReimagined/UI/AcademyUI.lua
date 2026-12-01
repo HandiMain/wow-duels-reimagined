@@ -78,7 +78,7 @@ local function Layout()
             At(c.desc,c.frame,13,43,g.cw-26,40)
         end
     elseif active=="class-mastery" and master then
-        canvas:SetHeight(master.Layout(width))
+        canvas:SetHeight(master.Layout(width,scroll:GetHeight()))
     elseif active=="combat-review" and hasReview and review then
         canvas:SetHeight(review.Layout(width,scroll:GetHeight()))
     else

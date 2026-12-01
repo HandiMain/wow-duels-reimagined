@@ -192,6 +192,11 @@ do
             return n*(self.fontSize+2)
         end
         function r:SetTexture(s)self.texture=s end
+        function r:SetVerticalScroll(v)self.offset=v end
+        function r:GetVerticalScroll()return self.offset or 0 end
+        function r:SetScrollChild(c)self.scrollChild=c end
+        function r:EnableMouseWheel()end
+        function r:SetClipsChildren()end
         function r:SetTexCoord(...)self.uv={...}end
         function r:SetShown(b)self.shown=not not b end
         function r:Show()self.shown=true end
@@ -214,6 +219,10 @@ do
     style.ConstrainText=function()end
     ns.Widgets.ChoiceControl=function(p) local b=Region(p);b.label=style.Text(b,"",14);return b end
     ns.Widgets.CloseChoices=function()end
+    ns.Widgets.ScrollBar=function(p,metrics,offset)
+        local b=Region(p);b.Refresh=function()end;b.metrics=metrics;b.offset=offset;return b
+    end
+    ns.Widgets.OpenChoices=function(_,choices,current,callback)ns.testChoices={choices=choices,current=current,select=callback}end
     local kind,classToken,activeSpec="retail","PRIEST",258
     ns.Client.Kind=function()return kind end;ns.Client.IsRetail=function()return kind=="retail"end
     CreateFrame=function(_,_,parent)return Region(parent)end
@@ -320,8 +329,46 @@ do
     local holy=assert(VisibleButton("Holy"));holy.OnClick(holy);D.Layout(950)
     assert(VisibleTitle("Guide under review") and not VisibleTitle("Community Perspective"))
     local shadow=assert(VisibleButton("Shadow"));shadow.OnClick(shadow);Verify(950,{34914,8092,47585})
-    local abilities=assert(VisibleButton("Abilities"));abilities.OnClick(abilities);D.Layout(950)
-    assert(not VisibleTitle("Community Perspective"))
+    local function AbilityPanel()
+        for _,p in ipairs(D.frame.children) do if p.shown and p.rows and p.detail then return p end end
+    end
+    local function VerifyAbilities(width,client)
+        local height=D.Layout(width,650);local p=assert(AbilityPanel())
+        assert(p.y+p.h<=height and p.list.w>0 and p.detail.w>0)
+        if width>=740 then assert(p.list.x+p.list.w<=p.detail.x and p.list.y==p.detail.y)
+        else assert(p.list.y+p.list.h<=p.detail.y) end
+        local ids={};local count=0
+        for _,b in ipairs(p.rows) do if b.shown then
+            assert(b.lesson and not ids[b.spellID] and b.icon.texture==b.spellID)
+            assert(b.y+b.h<=p.canvas.h);ids[b.spellID]=b;count=count+1
+        end end
+        assert(count>=20 and ids[8092])
+        assert(client=="retail" and ids[335467] and not ids[2944] or client=="forever" and ids[2944] and not ids[335467])
+        for _,c in ipairs(p.cards) do
+            assert(c.y+c.h<=p.detail.h and c.body.h>=c.body:GetStringHeight())
+        end
+        assert(not VisibleTitle("Community Perspective"))
+        return p,ids
+    end
+    local abilities=assert(VisibleButton("Abilities"));abilities.OnClick(abilities)
+    local p,ids=VerifyAbilities(950,"retail")
+    assert(p.name.text=="Mind Blast" and p.cards[2].body.text:find("Mind Devourer",1,true))
+    local allocated=#p.rows
+    p.scroll.OnMouseWheel(p.scroll,-3);assert(p.scroll:GetVerticalScroll()>0)
+    local offset=p.scroll:GetVerticalScroll()
+    ids[47585].OnClick(ids[47585]);p=VerifyAbilities(950,"retail")
+    assert(p.name.text=="Dispersion" and p.scroll:GetVerticalScroll()==offset and #p.rows==allocated)
+    VerifyAbilities(620,"retail");VerifyAbilities(1600,"retail")
+    kind="forever";D.Open();assert(VisibleButton("Abilities")).OnClick(VisibleButton("Abilities"))
+    p,ids=VerifyAbilities(950,"forever");assert(p.name.text=="Mind Blast")
+    ids[15407].OnClick(ids[15407]);p=VerifyAbilities(950,"forever")
+    assert(p.name.text=="Mind Flay" and p.cards[2].body.text:find("Shadow talent",1,true))
+    local rankButton
+    for _,b in ipairs(D.frame.children) do if b.shown and b.label and b.label.text=="Rank 1 (preview)" then rankButton=b end end
+    assert(rankButton);rankButton.OnClick(rankButton);assert(#ns.testChoices.choices==6)
+    ns.testChoices.select(18807);p=VerifyAbilities(950,"forever");assert(p.icon.spellID==18807)
+    VerifyAbilities(620,"forever")
+    kind="retail";D.Open();D.Layout(950)
     local overview=assert(VisibleButton("Overview"));overview.OnClick(overview)
     assert(callbackReset==true);Verify(950,{34914,8092,47585})
     kind="forever";D.Open();Verify(950,{589,8092,17});Verify(1600,{589,8092,17});Verify(620,{589,8092,17})

@@ -239,6 +239,7 @@ function M.New(parent,onLayout)
     local D={};local f=CreateFrame("Frame",nil,parent);D.frame=f;f:Hide()
     local client,class,spec,active,tab,guide,spell,rank,enemyClass,enemySpec
     local specs,accent={},purple
+    local abilityPane,selectedLesson,listOffset= nil,nil,0
     local presentation={}
     local banner=Panel(f)
     local classArt=Texture(banner,"ARTWORK",0);classArt:Hide()
@@ -247,7 +248,7 @@ function M.New(parent,onLayout)
     local emblem=Texture(banner,"ARTWORK",2)
     local specsButtons,tabButtons={},{}
     local function Refresh(reset)
-        if reset then spell=nil;rank=nil end
+        if reset then spell=nil;rank=nil;selectedLesson=nil;listOffset=0 end
         if onLayout then onLayout(reset) end
     end
     for i=1,4 do local index=i
@@ -305,13 +306,13 @@ function M.New(parent,onLayout)
         W.OpenChoices(enemy,options,enemySpec,function(key)enemySpec=key;Refresh(false)end,f)
     end)
     rankPick:SetScript("OnClick",function()
-        local choices={};for _,v in ipairs(K.HandbookRanks(client,spell)) do choices[#choices+1]={key=v.id,label="Rank "..tostring(v.rank or 1)} end
+        local choices={};for _,v in ipairs(K.LessonRanks(client,selectedLesson)) do choices[#choices+1]={key=v.id,label="Rank "..tostring(v.rank or 1)} end
         W.OpenChoices(rankPick,choices,rank or spell,function(key)rank=key;Refresh(false)end,f)
     end)
     local function SyncIdentity()
         local newClient=ns.Client.Kind();local newClass=PlayerClass();local newActive=ActiveSpec(newClient)
         local changed=newClient~=client or newClass~=class
-        if changed then client,class=newClient,newClass;spec=nil;active=nil;tab=1;spell=nil;rank=nil;enemyClass=nil;enemySpec=nil end
+        if changed then client,class=newClient,newClass;spec=nil;active=nil;tab=1;spell=nil;rank=nil;selectedLesson=nil;listOffset=0;enemyClass=nil;enemySpec=nil end
         specs=K.Specs(client,class)
         if changed or newActive~=active or not Contains(specs,spec) then
             active=newActive
@@ -328,8 +329,160 @@ function M.New(parent,onLayout)
     f:SetScript("OnEvent",function()SyncIdentity();Refresh(true)end)
     f:HookScript("OnShow",function()if ns.Client.IsRetail() then pcall(f.RegisterEvent,f,"PLAYER_SPECIALIZATION_CHANGED") end;SyncIdentity()end)
     f:HookScript("OnHide",function()f:UnregisterAllEvents();W.CloseChoices()end)
-    function D.Layout(w)
+    -- One independently scrolling spell list, created only when the page is opened.
+    local function EnsureAbilityPane()
+        if abilityPane then return abilityPane end
+        local p=CreateFrame("Frame",nil,f);p:Hide()
+        p.list=Panel(p);p.detail=Panel(p)
+        p.scroll=CreateFrame("ScrollFrame",nil,p.list)
+        if p.scroll.SetClipsChildren then p.scroll:SetClipsChildren(true) end
+        p.scroll:EnableMouseWheel(true)
+        p.canvas=CreateFrame("Frame",nil,p.scroll);p.canvas:SetSize(1,1);p.scroll:SetScrollChild(p.canvas)
+        local function SetOffset(value)
+            listOffset=math.max(0,math.min(math.max(0,p.canvas:GetHeight()-p.scroll:GetHeight()),value or 0))
+            p.scroll:SetVerticalScroll(listOffset)
+        end
+        p.offset=SetOffset
+        p.bar=W.ScrollBar(p.list,function()return p.scroll:GetHeight(),p.canvas:GetHeight(),listOffset end,SetOffset)
+        local function Wheel(_,delta)SetOffset(listOffset-delta*36);p.bar:Refresh()end
+        p.scroll:SetScript("OnMouseWheel",Wheel)
+        p.rows={};p.groups={}
+        p.icon=CreateFrame("Button",nil,p.detail)
+        p.icon.texture=Texture(p.icon,"ARTWORK",1);p.icon.texture:SetAllPoints()
+        p.icon:SetScript("OnEnter",function(self)Tooltip(self,self.spellID)end)
+        local function ClearTip(self)if GameTooltip and (not GameTooltip.IsOwned or GameTooltip:IsOwned(self)) then GameTooltip:Hide() end end
+        p.icon:SetScript("OnLeave",ClearTip);p.icon:SetScript("OnHide",ClearTip)
+        p.name=Label(p.detail,"",30,C.pale);p.role=Label(p.detail,"",15,C.text)
+        p.summary=Label(p.detail,"",16,C.text);p.rule=Texture(p.detail,"ARTWORK")
+        p.hint=Label(p.detail,"",12,C.muted)
+        p.cards={}
+        for i,desc in ipairs({{"When to use","reminders",green},{"Talent interaction","overview",nil},{"Common mistake","mistakes",red}}) do
+            local card=Panel(p.detail,M.ThemeFor(class,spec,desc[2]))
+            card.title=Label(card,desc[1],21,desc[3] or accent);card.body=Label(card,"",14,C.text)
+            card.symbol=Texture(card,"ARTWORK",1)
+            card.symbol:SetTexture(i==1 and "Interface\\RaidFrame\\ReadyCheck-Ready" or i==3 and "Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew" or iconRoot.."INV_Misc_Book_09")
+            card.rule=Texture(card,"ARTWORK")
+            card.key=desc[2];card.heading=desc[1];card.tint=desc[3]
+            p.cards[i]=card
+        end
+        function p:Row(index)
+            local b=self.rows[index]
+            if b then return b end
+            b=CreateFrame("Button",nil,self.canvas)
+            b.icon=Texture(b,"ARTWORK",1);b.label=Label(b,"",14,C.text)
+            b.highlight=S.FeedbackOverlay(b,{corner=5,fill=purple,edge=purple,shine=.15,rim=.9})
+            b:SetScript("OnEnter",function(self)self.highlight:SetAlpha(1);Tooltip(self,self.spellID)end)
+            b:SetScript("OnLeave",function(self)self.highlight:SetAlpha(self.chosen and .85 or 0);ClearTip(self)end)
+            b:SetScript("OnHide",ClearTip)
+            b:SetScript("OnClick",function(self)
+                if tab~=2 or not self.lesson then return end
+                spell=self.lesson.id;rank=nil;Refresh(false)
+            end)
+            b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",Wheel)
+            self.rows[index]=b;return b
+        end
+        function p:Group(index)
+            local g=self.groups[index];if g then return g end
+            g=CreateFrame("Frame",nil,self.canvas)
+            g.icon=Texture(g,"ARTWORK",1);g.title=Label(g,"",18,C.pale);g.rule=Texture(g,"ARTWORK")
+            self.groups[index]=g;return g
+        end
+        abilityPane=p;return p
+    end
+    local function LayoutAbilities(w,top,viewport)
+        local page=guide.abilityPage
+        if not page or not page.groups then return nil end
+        local p=EnsureAbilityPane()
+        local lesson,first
+        for _,g in ipairs(page.groups) do for _,entry in ipairs(g.lessons) do
+            first=first or entry
+            if entry.id==(spell or page.default) then lesson=entry end
+        end end
+        lesson=lesson or first;if not lesson then return nil end
+        if spell~=lesson.id then rank=nil end
+        spell=lesson.id;selectedLesson=lesson
+        local ranks=K.LessonRanks(client,lesson)
+        local rankLabel
+        if #ranks>1 then
+            local found=false
+            for _,entry in ipairs(ranks) do if entry.id==(rank or spell) then found=true;rankLabel=entry.rank end end
+            if not found then rank=nil;rankLabel=ranks[1].rank end
+        else rank=nil end
+        local two=w>=740;local gap=10
+        local left=two and math.floor(w*.38) or w;local right=two and w-left-gap or w
+        local listH=two and math.max(320,math.min(560,(viewport or 650)-top-12)) or 270
+        local lw=math.max(1,left-28)
+        At(p.list,p,0,0,left,listH);At(p.scroll,p.list,8,7,lw,listH-14)
+        local pos,n=0,0
+        local categoryIcons={"Ability_DualWield","Spell_Holy_PowerWordShield","Spell_Shadow_PsychicScream","INV_Misc_Note_01"}
+        for gi,g in ipairs(page.groups) do
+            local group=p:Group(gi)
+            At(group,p.canvas,0,pos,lw,28);group.title:SetText(g.name)
+            group.icon:SetTexture(iconRoot..(categoryIcons[gi] or categoryIcons[4]))
+            At(group.icon,group,5,4,20,20);At(group.title,group,31,2,lw-37,24)
+            group.rule:SetColorTexture(C.gold[1],C.gold[2],C.gold[3],.38)
+            At(group.rule,group,5,26,lw-10,1);group:Show();pos=pos+30
+            for _,entry in ipairs(g.lessons) do
+                n=n+1;local b=p:Row(n);b.lesson=entry;b.spellID=entry.id
+                b.icon:SetTexture(Icon(entry.id));b.label:SetText(entry.name);b.chosen=entry.id==spell
+                if b.highlight.SetColors then b.highlight:SetColors(accent,accent) end
+                b.highlight:SetAlpha(b.chosen and .85 or 0)
+                b.label:SetTextColor(unpack(b.chosen and C.pale or C.text))
+                local textW=math.max(1,lw-47);local height=math.max(32,TextHeight(b.label,textW,22)+6)
+                At(b,p.canvas,3,pos,lw-6,height);At(b.icon,b,5,(height-26)/2,26,26)
+                At(b.label,b,39,3,textW,height-6);b:Show();pos=pos+height+2
+            end
+            pos=pos+4
+        end
+        for i=n+1,#p.rows do p.rows[i]:Hide();p.rows[i].lesson=nil;p.rows[i].spellID=nil end
+        for i=#page.groups+1,#p.groups do p.groups[i]:Hide() end
+        p.canvas:SetSize(lw,math.max(1,pos));p.offset(listOffset)
+        At(p.bar,p.list,left-15,7,12,listH-14);p.bar:Refresh()
+        local dx=two and left+gap or 0;local dy=two and 0 or listH+gap
+        local inner=math.max(1,right-28);local displayID=rank or lesson.id
+        local sz=right>=450 and 74 or 54
+        p.icon.spellID=displayID;p.icon.texture:SetTexture(Icon(displayID))
+        At(p.icon,p.detail,14,14,sz,sz)
+        local hx=sz+28;local hw=math.max(1,right-hx-14)
+        p.name:SetText(lesson.name);local nh=TextHeight(p.name,hw,32)
+        At(p.name,p.detail,hx,10,hw,nh)
+        p.role:SetText(lesson.role);local rh=TextHeight(p.role,hw,22)
+        At(p.role,p.detail,hx,nh+12,hw,rh)
+        local at=math.max(sz+22,nh+rh+20)
+        p.rule:SetColorTexture(accent[1],accent[2],accent[3],.65);At(p.rule,p.detail,14,at,inner,1);at=at+9
+        p.summary:SetText(lesson.summary);local sh=TextHeight(p.summary,inner,25)
+        At(p.summary,p.detail,14,at,inner,sh);at=at+sh+10
+        if #ranks>1 then
+            rankPick.label:SetText("Rank "..tostring(rankLabel or 1).." (preview)")
+            At(rankPick,f,dx+14,top+dy+at,math.min(190,inner),30);rankPick:Show();at=at+38
+        end
+        local values={lesson.use,lesson.synergy,lesson.mistake}
+        for i,card in ipairs(p.cards) do
+            local theme=M.ThemeFor(class,spec,card.key);RecolorSkin(card.skin,theme)
+            card.title:SetTextColor(unpack(card.tint or accent))
+            card.body:SetText(values[i]);local cw=inner-24
+            local th=TextHeight(card.title,cw-27,24);local bh=TextHeight(card.body,cw,26)
+            local ch=th+bh+26
+            At(card,p.detail,14,at,inner,ch);At(card.symbol,card,11,7,22,22)
+            At(card.title,card,37,5,cw-27,th)
+            card.rule:SetColorTexture(theme.edge[1],theme.edge[2],theme.edge[3],.55)
+            At(card.rule,card,11,th+7,cw,1);At(card.body,card,11,th+11,cw,bh)
+            at=at+ch+10
+        end
+        p.hint:SetText("Hover spell icons for native tooltips. "..(client=="forever" and "Rank previews are not learned-state checks." or "Check learned talents and abilities."))
+        local hintH=TextHeight(p.hint,inner,24);At(p.hint,p.detail,14,at,inner,hintH);at=at+hintH+12
+        if two then
+            local height=math.max(at,listH)
+            At(p.list,p,0,0,left,height);At(p.scroll,p.list,8,7,lw,height-14);At(p.bar,p.list,left-15,7,12,height-14)
+            p.offset(listOffset);p.bar:Refresh()
+            At(p.detail,p,dx,dy,right,height);At(p,f,0,top,w,height)
+            p:Show();return top+height+gap
+        end
+        At(p.detail,p,dx,dy,right,at);At(p,f,0,top,w,dy+at);p:Show();return top+dy+at+gap
+    end
+    function D.Layout(w,viewport)
         w=math.max(1,w);f:SetWidth(w)
+        if abilityPane then abilityPane:Hide() end
         for _,p in ipairs(panels) do p:Hide() end
         for _,p in pairs(overviewPanels) do p:Hide() end
         for _,b in ipairs(icons) do b:Hide() end
@@ -493,28 +646,9 @@ function M.New(parent,onLayout)
             -- full text the whole width; the shared Card measures wrapped height.
             Full("Community Perspective",o.communityDetail or o.community or "A source-backed community summary is not available yet.","community",metrics.community)
         elseif tab==2 then
-            local left=wide and math.floor(w*.56) or w;local right=w-left-gap;local top=y;local leftY=y;local name
-            for _,g in ipairs(guide.abilities) do
-                if not spell and g[2] then spell=g[2][1] end
-                for i=2,#g do if g[i][1]==spell then name=g[i][2] end end
-                local p=Take(g[1],g[1],"")
-                local cols=math.max(1,math.min(#g-1,math.floor((left-20)/84)));local bw=(left-20-6*(cols-1))/cols
-                local height=43+math.ceil((#g-1)/cols)*88
-                At(p,f,0,leftY,left,height);At(p.symbol,p,10,8,20,20);At(p.title,p,36,7,left-48,26);At(p.rule,p,10,33,left-20,1);p.body:Hide();p:Show()
-                for i=2,#g do local j=i-2;IconCard(10+(j%cols)*(bw+6),leftY+40+math.floor(j/cols)*88,bw,81,g[i],"grid",spell) end
-                leftY=leftY+height+gap
-            end
-            local x=wide and left+gap or 0;local detailW=wide and right or w;local detailY=wide and top or leftY
-            local row=K.Get(client,rank or spell)
-            if row then
-                local display={rank or spell,name or "Selected ability"};IconCard(x,detailY,detailW,92,display,"featured",nil);detailY=detailY+102
-                local ranks=K.HandbookRanks(client,spell)
-                if #ranks>1 then rankPick.label:SetText("Rank "..tostring(row.rank or 1).." (preview)");At(rankPick,f,x,detailY,math.min(180,detailW),30);rankPick:Show();detailY=detailY+39 end
-                detailY=detailY+Card(x,detailY,detailW,"PvP Usage",row.focus,"rotation",90)+gap
-                detailY=detailY+Card(x,detailY,detailW,"Ability role",K.CategoryText(row).."\n"..row.purpose,"overview",92)+gap
-                detailY=detailY+Card(x,detailY,detailW,"Reference details","Spell ID: "..row.id..(row.rank and ("  •  Rank "..row.rank) or "").."\nAvailability depends on your learned abilities.","sources",78)+gap
-            end
-            y=math.max(leftY,detailY)
+            local finish=LayoutAbilities(w,y,viewport)
+            if finish then y=finish
+            else Full("Abilities under review","Source-backed lessons for this specialization are not available yet.","overview",100) end
         elseif tab==3 then
             Full("Talent builds","Verified duel loadouts and talent-tree previews are not available yet. We will not substitute leveling or arena builds as confirmed duel builds.","talents",76)
             local left=wide and math.floor(w*.55) or w;local right=w-left-gap;local top=y
@@ -548,6 +682,9 @@ function M.New(parent,onLayout)
             for _,entry in ipairs(o.communitySources or {}) do
                 links=links.."\n\n|cffffd36a"..entry[1].."|r\n"..entry[2].."\n"..entry[3]
             end
+        end
+        if tab==2 and guide.abilityPage then
+            reviewed=guide.abilityPage.checked;links=table.concat(guide.abilityPage.sources,"\n")
         end
         Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
         source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34

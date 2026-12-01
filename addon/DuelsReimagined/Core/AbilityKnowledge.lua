@@ -174,6 +174,39 @@ local guides={
    communitySources={{"Reddit - r/worldofpvp: Spriest","October 2026 | live PvP, Arena, Blitz and 1v1 discussion","https://www.reddit.com/r/worldofpvp/comments/1wzckmr/spriest/"},{"Blizzard Forums - Shadow Priest Improvements","October 30-November 2026 | PTR and general class feedback, not exclusively PvP","https://us.forums.blizzard.com/en/wow/t/shadow-priest-improvements/2396567"}},
    sources={"https://www.wowhead.com/spell=34914/vampiric-touch"},
   },
+  abilityPage={checked="2026-12-01",default=8092,sources={"https://www.icy-veins.com/wow/shadow-priest-pvp-rotation-and-playstyle","https://www.icy-veins.com/wow/shadow-priest-pvp-talents-and-builds","https://www.icy-veins.com/wow/shadow-priest-pve-dps-rotation-cooldowns-abilities","https://warcraft.wiki.gg/wiki/12.0"},groups={
+   {name="Damage",lessons={
+    {id=34914,name="Vampiric Touch",role="Periodic damage",summary="Establish persistent Shadow pressure.",use="Apply when you can cast safely; refresh as expiration approaches.",synergy="Tentacle Slam can apply it when talented; Misery can affect Pain application.",mistake="Forcing a cast while an interrupt is ready."},
+    {id=589,name="Shadow Word: Pain",role="Periodic damage",summary="Keeps pressure active while moving or defending.",use="Refresh near expiration; use the instant cast when repositioning.",synergy="Misery, if selected, can apply Pain through Vampiric Touch.",mistake="Repeatedly refreshing a healthy effect instead of taking a useful cast."},
+    {id=8092,name="Mind Blast",role="Direct damage • Insanity generation",summary="Build Insanity and apply direct pressure during safe casting windows.",use="When you have room to cast or the opponent has spent their interrupt.",synergy="Mind Devourer can make your next Shadow Word: Madness free and more powerful, when talented.",mistake="Forcing a cast into an available interrupt."},
+    {id=335467,name="Shadow Word: Madness",role="Insanity spender",summary="Converts Insanity into immediate and periodic Shadow damage.",use="Spend before reaching the resource cap; prioritize a useful pressure window.",synergy="A Mind Devourer proc changes its cost and damage if talented.",mistake="Capping Insanity or spending burst into immunity."},
+    {id=15407,name="Mind Flay",role="Channeled damage",summary="Fills safe casting time with Shadow pressure.",use="Channel when higher-priority spells are unavailable and you can maintain the cast.",synergy="Talent effects can change the channel or replace it; consult your spellbook.",mistake="Standing still to finish a channel when survival requires movement."},
+    {id=32379,name="Shadow Word: Death",role="Finishing damage",summary="An instant offensive option against weakened enemies.",use="Use when a meaningful finishing opportunity appears and the backlash risk is acceptable.",synergy="Check learned talents and native tooltip for execute and backlash rules.",mistake="Using it automatically at unsafe health."},
+    {id=1227280,name="Tentacle Slam",role="Damage • DoT setup",summary="Applies Vampiric Touch through an instant attack when available.",use="Use to establish or restore pressure without a vulnerable hardcast.",synergy="Other talents may also apply Pain or add damage; inspect the current build.",mistake="Assuming every build applies the same effects."},
+    {id=228260,name="Void Eruption",role="Offensive transformation",summary="Opens a Voidform offensive window if selected.",use="Prepare periodic pressure and look for a safe opening before committing.",synergy="Archon and Voidweaver alter the way your offensive windows work.",mistake="Starting a burst window into enemy immunity."},
+    {id=120517,name="Halo",role="Archon offensive tool",summary="A build-dependent source of damage and recovery.",use="Coordinate with safe offensive opportunities rather than pressing into immunity.",synergy="Archon talents enhance Halo; actual eligibility and effects depend on the tree.",mistake="Treating Halo as a universal spell for every build."},
+    {id=263165,name="Void Torrent",role="Voidweaver channel",summary="A talent-dependent Shadow channel that establishes Entropic Rift.",use="Look for room to channel before spending your offensive resources.",synergy="Voidweaver Rift and replacement-spell interactions depend on your talents.",mistake="Committing to a channel while an interrupt is ready."},
+   }},
+   {name="Survival",lessons={
+    {id=47585,name="Dispersion",role="Major defensive",summary="Reduces incoming damage during dangerous pressure.",use="When the opponent commits a threatening burst window.",synergy="Intangibility, when selected, modifies Dispersion.",mistake="Using it against minor pressure or stacking every defensive."},
+    {id=17,name="Power Word: Shield",role="Absorption",summary="Absorbs incoming damage.",use="Use when expecting pressure or preparing to reposition.",synergy="Shield-related talents can change strength or availability.",mistake="Confusing absorption with immunity to interrupts."},
+    {id=19236,name="Desperate Prayer",role="Personal recovery",summary="Supports survival through emergency recovery.",use="Use when immediate recovery helps survive the next exchange.",synergy="Check current talents and the native tooltip for its effect.",mistake="Waiting until there is no safe opportunity to act."},
+    {id=2061,name="Flash Heal",role="Direct healing",summary="A cast-based recovery option.",use="Heal when the opponent cannot easily punish the cast.",synergy="Check defensive talents and available spell schools after an interrupt.",mistake="Repeatedly hardcasting heals into enemy interruption."},
+    {id=586,name="Fade",role="Defensive utility",summary="A short utility window with defensive talent options.",use="Anticipate a dangerous incoming attack if your build supports avoidance.",synergy="Phase Shift can add avoidance when selected; Improved Fade changes protection.",mistake="Assuming untalented Fade always prevents damage."},
+    {id=15286,name="Vampiric Embrace",role="Damage-linked recovery",summary="Supports recovery while dealing applicable Shadow damage.",use="Use when you can safely continue offense.",synergy="Check current talent and tooltip; recovery depends on eligible damage.",mistake="Expecting substantial recovery while unable to deal damage."},
+   }},
+   {name="Control",lessons={
+    {id=8122,name="Psychic Scream",role="Nearby fear",summary="Creates breathing room against susceptible opponents.",use="Use to interrupt momentum or make space for a useful cast.",synergy="Damage can break fear; enemy immunities and control reduction matter.",mistake="Assuming fear lasts its full duration."},
+    {id=15487,name="Silence",role="Casting denial",summary="Prevents an opponent from freely casting for a window.",use="Save it for meaningful damage, healing or control opportunities.",synergy="Consider the opponent's school access, immunities and your selected talents.",mistake="Spending Silence when the target has no important cast to deny."},
+   }},
+   {name="Utility",lessons={
+    {id=528,name="Dispel Magic",role="Offensive magic dispel",summary="Removes an eligible beneficial magic effect from an enemy.",use="Use against meaningful shields or other removable buffs.",synergy="Identify the effect type; this is not a universal removal tool.",mistake="Wasting globals and mana trying to remove an undispellable effect."},
+    {id=32375,name="Mass Dispel",role="Area magic dispel",summary="A talent-dependent answer to certain magical effects.",use="Consider eligible immunities when it is safe to cast.",synergy="Check the current tooltip and talent availability; not every immunity is dispellable.",mistake="Assuming all immunities can be removed."},
+    {id=10060,name="Power Infusion",role="Offensive haste",summary="Supports a faster casting window when learned.",use="Use during an opening when you can actually cast.",synergy="Coordinate with available offensive cooldowns.",mistake="Using it just before a long control or defensive window."},
+    {id=211522,name="Psyfiend",role="PvP talent • Healing reduction",summary="Summons pressure that can reduce enemy healing.",use="Consider it when the opponent is relying on recovery.",synergy="Requires the applicable PvP talent; the summon can be attacked.",mistake="Assuming the summon will survive or always affect the intended target."},
+    {id=1706,name="Levitate",role="Movement utility",summary="Supports floating and slow falling.",use="Use for terrain-related movement where permitted.",synergy="Damage and client rules may affect its availability or persistence.",mistake="Treating it as a dependable combat escape."},
+   }},
+  }},
   abilities={
    {"Offensive",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{335467,"Shadow Word: Madness"}},
    {"Defensive",{17,"Power Word: Shield"},{47585,"Dispersion"},{19236,"Desperate Prayer"},{2061,"Flash Heal"}},
@@ -210,6 +243,38 @@ local guides={
    communitySources={{"Blizzard Forums (DE) - WTF?! Shadow Priester PvP - OP :D","November 18-19, 2026 | 1v1 and launch-period discussion","https://eu.forums.blizzard.com/de/wow/t/wtf-shadow-priester-pvp-op-d/339239"},{"Reddit - r/wowforever: Shadow priest PvP","Late November 2026 | player and opponent experiences, general PvP","https://www.reddit.com/r/wowforever/comments/1y7lda7/shadow_priest_pvp/"}},
    sources={"https://mobalytics.gg/wow-forever/classes/hydra-s-shadow-pvp-guide","https://news.blizzard.com/en-us/article/24315281/wow-forever-hotfixes-november-25-2026"},
   },
+  abilityPage={checked="2026-12-01",default=8092,sources={"https://mobalytics.gg/wow-forever/classes/hydra-s-shadow-pvp-guide","https://warcraftforever.games/classes/priest/spells","https://wow-forever.gg/db/spells/15407-mind-flay/","https://news.blizzard.com/en-us/article/24315281/wow-forever-hotfixes-november-25-2026"},groups={
+   {name="Damage",lessons={
+    {id=589,name="Shadow Word: Pain",role="Periodic damage • Mana",summary="Keeps pressure active while you move, defend or control.",use="Choose a learned rank that fits the damage needed and mana available.",synergy="Improved Pain and other Shadow talents change its value.",mistake="Refreshing too early or using an expensive rank without purpose."},
+    {id=8092,name="Mind Blast",role="Direct damage • Mana",summary="Applies direct Shadow pressure when you have a safe cast.",use="Use after creating room through protection or control.",synergy="Improved Mind Blast and Shadowform can change its value; compare ranks.",mistake="Casting predictably into interrupts or ignoring mana."},
+    {id=2944,name="Devouring Plague",role="Periodic damage • Disease",summary="Adds sustained Shadow pressure and a recovery component.",use="Use when the opponent can be meaningfully pressured and mana permits.",synergy="Disease removal can counter it; Shadowform and learned ranks matter.",mistake="Spending mana without considering disease removal."},
+    {id=15407,name="Mind Flay",role="Channeled damage • Slow",summary="Deals Shadow damage while slowing the opponent.",use="Use safe channels to maintain pressure or slow a pursuing target.",synergy="Requires the applicable Shadow talent; compare rank costs in Shadowform.",mistake="Treating an instant channel start as a completed channel.",rankIDs={15407,17311,17312,17313,17314,18807}},
+    {id=1309595,name="Shadow Word: Death",role="Finishing damage • Backlash",summary="An instant Shadow attack that can damage you if it fails to kill.",use="Use when the finishing opportunity justifies the risk to your health.",synergy="Check the actual rank tooltip; the current exact backlash value has conflicting sources.",mistake="Using it routinely while your own health is low."},
+    {id=10797,name="Starshards",role="Night Elf • Arcane channel",summary="Race-specific damage that starts immediately and channels.",use="Use a safe channel when learned and when Shadow casts are not the best option.",synergy="Night Elf availability and channel behavior are client-specific; inspect rank tooltip.",mistake="Assuming an instant start means all damage has already been dealt."},
+    {id=5019,name="Shoot",role="Wand attack",summary="Offers repeatable wand damage without a normal spell cast.",use="Consider it when mana conservation matters and positioning permits.",synergy="Requires an appropriate wand; wand damage depends on equipment.",mistake="Continuing a wand attack when you need control or protection."},
+   }},
+   {name="Survival",lessons={
+    {id=17,name="Power Word: Shield",role="Absorption • Mana",summary="Absorbs pressure and reduces damage-related casting disruption.",use="Prepare for incoming damage or a vulnerable casting window.",synergy="Improved Power Word: Shield can increase absorption when talented.",mistake="Treating a shield as immunity to dedicated interrupts."},
+    {id=139,name="Renew",role="Periodic healing • Mana",summary="Provides gradual healing rather than instant recovery.",use="Use during a safe healing opportunity outside Shadowform as required.",synergy="Rank and form restrictions matter; healing talents can change effectiveness.",mistake="Waiting for periodic healing to rescue you from immediate lethal pressure.",rankIDs={139,6074,6075,6076,6077,6078,10927,10928,10929}},
+    {id=2061,name="Flash Heal",role="Direct healing • Mana",summary="A direct recovery cast.",use="Create space or control before leaving Shadowform to heal when needed.",synergy="Compare learned ranks and mana cost; check form restrictions.",mistake="Leaving yourself exposed to an interrupt with no defensive plan.",rankIDs={2061,9472,9473,9474,10915,10916,10917}},
+    {id=588,name="Inner Fire",role="Armor protection",summary="A self-buff that helps against physical pressure.",use="Check before a duel and refresh when needed.",synergy="Improved Inner Fire is a possible anti-melee talent choice.",mistake="Assuming armor protects equally against magical damage.",rankIDs={588,7128,602,1006,10951,10952}},
+    {id=15286,name="Vampiric Embrace",role="Damage-linked recovery",summary="Converts eligible Shadow damage into recovery.",use="Use when learned and able to sustain Shadow pressure.",synergy="The November maintenance change distinguishes caster and group healing; use current tooltip.",mistake="Assuming group healing values describe your own solo recovery."},
+    {id=6346,name="Fear Ward",role="Fear protection",summary="Protects against an eligible fear effect.",use="Prepare before fighting an opponent with meaningful fear control.",synergy="Blizzard hotfix allows casting it in Shadowform.",mistake="Treating it as immunity to all crowd control."},
+   }},
+   {name="Control",lessons={
+    {id=8122,name="Psychic Scream",role="Nearby fear • Mana",summary="Disrupts susceptible enemies and creates space.",use="Use to escape melee pressure or prepare a cast.",synergy="Improved Psychic Scream and rank choice affect use; fear can break early.",mistake="Planning a cast around guaranteed full fear duration."},
+    {id=15487,name="Silence",role="Talent • Casting denial",summary="Denies a meaningful enemy casting window.",use="Save it for important damage, healing or control.",synergy="Requires the Shadow talent and enough mana; check range and current tooltip.",mistake="Using it when the opponent has no meaningful cast to deny."},
+    {id=605,name="Mind Control",role="Channeled control",summary="A situational humanoid control spell.",use="Consider only when rules, range and a safe cast permit.",synergy="Target eligibility and PvP control rules affect duration.",mistake="Assuming it is a guaranteed long-duration duel control.",rankIDs={605,10911,10912}},
+   }},
+   {name="Utility",lessons={
+    {id=527,name="Dispel Magic",role="Magic dispel • Mana",summary="Removes eligible magic effects from friend or enemy.",use="Use against meaningful buffs or harmful effects on yourself.",synergy="Rank choice changes the number of eligible effects removed.",mistake="Trying to dispel bleeds, curses or diseases with a magic dispel.",rankIDs={527,988}},
+    {id=552,name="Abolish Disease",role="Disease removal",summary="Helps remove eligible disease effects.",use="Consider against disease-based pressure such as Devouring Plague.",synergy="Check learned ability and current tooltip for periodic removal behavior.",mistake="Confusing disease removal with magic dispel."},
+    {id=8129,name="Mana Burn",role="Resource pressure",summary="Attacks the mana pool of an eligible opponent.",use="Consider in longer fights when there is time to cast and mana denial matters.",synergy="Improved Mana Burn is a talent option; compare rank costs.",mistake="Spending your own mana on a cast with little strategic value.",rankIDs={8129,8131,10874,10875,10876}},
+    {id=15473,name="Shadowform",role="Talent • Offensive stance",summary="Shapes Shadow damage, mana costs and physical protection.",use="Use for Shadow offense when learned; plan recovery before changing form.",synergy="Form rules restrict certain healing spells; Fear Ward is a documented exception.",mistake="Assuming every healing spell can be cast while in form."},
+    {id=1243,name="Power Word: Fortitude",role="Preparation buff",summary="Increases stamina.",use="Check your learned buff before an eligible duel.",synergy="Improved Fortitude can strengthen it when talented.",mistake="Ignoring pre-duel protection or assuming buffs cannot be dispelled.",rankIDs={1243,1244,1245,2791,10937,10938}},
+    {id=1706,name="Levitate",role="Movement utility",summary="Supports floating and slow falling.",use="Consider when terrain makes it useful and rules permit.",synergy="Check current reagent and learned-spell requirements.",mistake="Relying on it as guaranteed escape from damage."},
+   }},
+  }},
   abilities={
    {"Offensive",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{2944,"Devouring Plague"},{1309595,"Shadow Word: Death"}},
    {"Defensive",{17,"Power Word: Shield"},{139,"Renew"}},
@@ -242,6 +307,16 @@ function K.HandbookRanks(client,id)
     table.sort(out,function(a,b)return (a.rank or 0)<(b.rank or 0) end)
     return out
 end
+-- Handbook rank preview only; never expand the recorder classification table.
+function K.LessonRanks(client,lesson)
+    if type(lesson)~="table" or client~="forever" then return {} end
+    if lesson.rankIDs then
+        local out={}
+        for i,id in ipairs(lesson.rankIDs) do out[i]={id=id,rank=i} end
+        return out
+    end
+    return K.HandbookRanks(client,lesson.id)
+end
 function K.RunHandbookTest()
     local n,m=0,0
     for _,c in ipairs(K.Classes("retail")) do n=n+#K.Specs("retail",c.key) end
@@ -260,6 +335,22 @@ function K.RunHandbookTest()
         for _,v in ipairs(g.featured) do assert(K.Get(client,v[1])) end
         assert(#g.sources>=2 and #g.steps==3)
     end end end
+    for _,pair in ipairs({{"retail",r},{"forever",f}}) do
+        local client,g=pair[1],pair[2];local page=g.abilityPage
+        assert(#page.groups==4 and #page.sources>=3)
+        local seen,count={},0
+        for _,group in ipairs(page.groups) do
+            assert(type(group.name)=="string" and #group.lessons>0)
+            for _,lesson in ipairs(group.lessons) do
+                assert(type(lesson.id)=="number" and not seen[lesson.id])
+                seen[lesson.id]=true;count=count+1
+                for _,key in ipairs({"name","role","summary","use","synergy","mistake"}) do assert(type(lesson[key])=="string" and #lesson[key]>0) end
+                for index,rank in ipairs(K.LessonRanks(client,lesson)) do assert(rank.rank==index or rank.rank==nil) end
+            end
+        end
+        assert(count>=20 and seen[page.default])
+        assert((client=="retail" and seen[335467] and not seen[2944]) or (client=="forever" and seen[2944] and not seen[335467]))
+    end
     assert(r.overviewPage.featured[1][1]==34914 and f.overviewPage.featured[1][1]==589)
     assert(r.overviewPage.featured[3][1]==47585 and f.overviewPage.featured[3][1]==17)
     assert(r.overviewPage.community~=f.overviewPage.community)
