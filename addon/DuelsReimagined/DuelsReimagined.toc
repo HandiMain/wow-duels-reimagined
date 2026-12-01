@@ -91,6 +91,7 @@ UI\PersonalRecordsUI.lua
 UI\HistoryRecapUI.lua
 UI\HistoryScroll.lua
 UI\CompetitiveUI.lua
+UI\ProfileMenu.lua
 UI\AchievementUI.lua
 UI\BracketView.lua
 UI\TournamentOverview.lua

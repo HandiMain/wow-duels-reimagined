@@ -1425,6 +1425,19 @@ local function EnsureData(force)
     end
     return true
 end
+-- Native player menus resolve a real GUID before entering this route.
+-- Do not load fixture data, start a private session, or open the main window
+-- merely to discover that the player is unavailable.
+function U.OpenContextProfile(id)
+    if type(id)~="string" or ns.CompetitivePreview.IsActive() then return false end
+    if HasPrivateReceipt(id) or CanRequestPrivate(id) or HasCachedProfile(id) then
+        return OpenProfile(id)
+    end
+    if not EnsureData(true) or not CanOpenLocalProfile(id) then return false end
+    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    if not ns.Window.frame:IsShown() then return false end
+    return OpenProfile(id)
+end
 function U.OpenMyProfile()
     if not EnsureData(true) or not preview.me then return false end
     return OpenProfile(preview.me)

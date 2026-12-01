@@ -454,6 +454,62 @@ assert(#frames==savedCount,"cached preview reuses profile shell")
 U.ClosePlayerCard();ns.PublicProfile=nil;C_Timer=oldTimer
 print("Private profile cache preview: PASS (offline lookup, expired/cleared receipt, no live model, failed refresh, reuse)")
 print("Automatic private profile request: PASS (one click, no render send, timeout, late close, tournament and target cleanup)")
+-- Native menu adapter: no profile work while generating the menu; only a
+-- fresh exact GUID can reach the same existing context-card route.
+do
+    local savedMenu,savedGroup,savedClient,savedCombat,savedChat,savedSecret=Menu,ns.Group,ns.Client,InCombatLockdown,DEFAULT_CHAT_FRAME,issecretvalue
+    local callbacks,opens,messages={}, {}, {}
+    local supported,combat,editing,simulated=true,false,false,false
+    local target="Player-1-REMOTE"
+    local secret={}
+    local fake={
+        Client={IsSupported=function()return supported end},
+        Group={ReadPlayerIdentity=function(unit)
+            if unit=="target" then return {guid=target} end
+            if unit=="party1" then return {guid="Player-1-PARTY"} end
+        end},
+        EditMode={IsActive=function()return editing end},
+        CompetitivePreview={IsActive=function()return simulated end},
+        CompetitiveUI={OpenContextProfile=function(id)opens[#opens+1]=id;return id=="Player-1-REMOTE" end},
+    }
+    Menu={ModifyMenu=function(tag,fn)assert(not callbacks[tag]);callbacks[tag]=fn end}
+    InCombatLockdown=function()return combat end
+    issecretvalue=function(v)return v==secret end
+    DEFAULT_CHAT_FRAME={AddMessage=function(_,message)messages[#messages+1]=message end}
+    assert(loadfile(base.."UI/ProfileMenu.lua"))("DuelsReimagined",fake)
+    fake.ProfileMenu.Register();fake.ProfileMenu.Register()
+    local function Build(tag,context)
+        local entry
+        callbacks["MENU_UNIT_"..tag](nil,{CreateButton=function(_,text,fn)
+            assert(not entry and text=="View Duelist Profile");entry=fn
+        end},context)
+        return entry
+    end
+    local click=assert(Build("PLAYER",{unit="target",guid=target}))
+    assert(#opens==0);click();assert(#opens==1 and opens[1]==target)
+    click=assert(Build("ENEMY_PLAYER",{unit="target"}));target="Player-1-OTHER"
+    click();assert(#opens==1 and #messages==1)
+    target="Player-1-REMOTE"
+    assert(not Build("PLAYER",{unit="target",guid="Player-1-OTHER"}))
+    assert(not Build("PLAYER",{unit="target",guid=secret}))
+    assert(not Build("FRIEND",{name="Remote"}))
+    assert(not Build("PLAYER",{unit=secret}))
+    assert(not Build("PLAYER",{unit="npc"}))
+    assert(not Build("GUILD",{guid="Creature-1-ABC"}))
+    click=assert(Build("GUILD",{guid="Player-1-OTHER"}));click()
+    assert(#opens==2 and #messages==2)
+    click=assert(Build("PARTY",{unit="party1"}));combat=true
+    assert(not Build("PLAYER",{unit="target"}));click();assert(#opens==2)
+    combat=false;editing=true;assert(not Build("PLAYER",{unit="target"}))
+    editing=false;simulated=true;assert(not Build("PLAYER",{unit="target"}))
+    simulated=false;supported=false;assert(not Build("PLAYER",{unit="target"}))
+    supported=true;Menu=nil;fake.ProfileMenu.Register()
+    Menu,ns.Group,ns.Client,InCombatLockdown,DEFAULT_CHAT_FRAME,issecretvalue=savedMenu,savedGroup,savedClient,savedCombat,savedChat,savedSecret
+    assert(not U.OpenContextProfile("Player-1-UNKNOWN"))
+    assert(P.Command("start") and not U.OpenContextProfile("Player-1-REMOTE"))
+    assert(P.Command("stop"))
+    print("Native profile menu: PASS (exact identity, no build-time requests, stale target, combat, simulation, missing API)")
+end
 print("Private profile access: PASS (exact receipt, row route, tournament isolation, solo guard, reuse)")
 print("Private profile preview: PASS (shared shell, read-only claims, no local rating, expiry and cleanup)")
 assert(P.Command("start"))
