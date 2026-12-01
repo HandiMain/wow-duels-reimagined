@@ -159,7 +159,7 @@ function A.Show(key)
     sub:SetText(selected and "Duelist Academy" or "Learn, practice, and improve.")
     overview:SetShown(not selected);empty:SetShown(selected~=nil and active~="class-mastery")
     if active=="class-mastery" then
-        if not master then master=ns.ClassMasteryUI.New(canvas,function(reset)if reset then Offset(0) end;Layout()end);master.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0) end
+        if not master then master=ns.ClassMasteryUI.New(canvas,function(reset,community)if reset then Offset(0) end;Layout();if community and master then Offset(master.CommunityOffset()) end end);master.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0) end
         master.Open()
     elseif master then master.frame:Hide() end
     if active=="combat-review" and review then review.ResetSelection() end
