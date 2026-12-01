@@ -164,3 +164,118 @@ safe.scope="LOCAL_TEST";assert(not ns.CombatRecorder.ValidateTestRecord(safe))
 safe.scope="LOCAL";assert(S.SaveAcademyRecorderTest(safe))
 assert(#S.GetAcademyReviewIDs(false)==5 and #S.GetAcademyReviewIDs(true)==2)
 print("Expanded Academy: automatic lifecycle, five-slot rotation, note retention, deletion, migration and character isolation contracts passed")
+
+
+-- Construct the actual Class Mastery renderer in an isolated geometry model.
+-- Font wrapping is approximate: checks layout contracts, not rendered fidelity.
+do
+    local M=ns.ClassMasteryUI
+    local narrow,normal,large=M.OverviewMetrics(620),M.OverviewMetrics(950),M.OverviewMetrics(1600)
+    assert(narrow.banner<=normal.banner and normal.banner<large.banner)
+    assert(normal.story<large.story and normal.lessons<large.lessons)
+    local function Region(parent,size)
+        local r={parent=parent,w=1,h=1,x=0,y=0,shown=true,children={},fontSize=size or 14}
+        if parent then parent.children[#parent.children+1]=r end
+        function r:ClearAllPoints()end
+        function r:SetPoint(a,p,b,x,y) self.x=x or 0;self.y=-(y or 0) end
+        function r:SetSize(w,h) self.w=w;self.h=h end
+        function r:SetWidth(w)self.w=w end
+        function r:SetHeight(h)self.h=h end
+        function r:GetWidth()return self.w end
+        function r:GetHeight()return self.h end
+        function r:SetText(s)self.text=s end
+        function r:GetStringHeight()
+            local value=(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
+            local perLine=math.max(1,math.floor(self.w/(self.fontSize*.56)))
+            local n=0
+            for line in (value.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#line/perLine)) end
+            return n*(self.fontSize+2)
+        end
+        function r:SetTexture(s)self.texture=s end
+        function r:SetShown(b)self.shown=not not b end
+        function r:Show()self.shown=true end
+        function r:Hide()self.shown=false end
+        function r:SetScript(k,fn)self[k]=fn end
+        function r:HookScript()end
+        function r:UnregisterAllEvents()end
+        function r:RegisterEvent()end
+        function r:CreateTexture()return Region(self)end
+        for _,name in ipairs({"SetWordWrap","SetJustifyV","SetJustifyH","SetSpacing","SetTextColor","SetVertexColor","SetColorTexture","SetTexCoord","SetAllPoints","SetGradientAlpha","EnableMouse"}) do r[name]=function()end end
+        return r
+    end
+    local function Mask()return {regions={},SetAlpha=function()end} end
+    local col={1,.8,.5}
+    local style=ns.Style
+    for _,key in ipairs({"pale","text","muted","gold","goldDim","nav","window"}) do style.color[key]=col end
+    style.Skin=function()return Mask()end;style.SkinMask=Mask;style.FeedbackOverlay=Mask
+    style.Text=function(p,text,size) local l=Region(p,size);l:SetText(text);return l end
+    style.Action=function(p,text) local b=Region(p);b.label=style.Text(b,text,14);return b end
+    style.ConstrainText=function()end
+    ns.Widgets.ChoiceControl=function(p) local b=Region(p);b.label=style.Text(b,"",14);return b end
+    ns.Widgets.CloseChoices=function()end
+    local kind="retail"
+    ns.Client.Kind=function()return kind end;ns.Client.IsRetail=function()return kind=="retail"end
+    CreateFrame=function(_,_,parent)return Region(parent)end
+    UnitClass=function()return "Priest","PRIEST"end
+    GetSpecialization=function()return 3 end
+    GetSpecializationInfo=function()return 258 end
+    GetSpellTexture=function(id)return id end
+    local rootFrame=Region()
+    local callbackCommunity
+    local D=M.New(rootFrame,function(_,community)callbackCommunity=community end)
+    D.Open()
+    local function VisibleTitle(name)
+        for _,p in ipairs(D.frame.children) do
+            if p.shown and p.title and p.title.text==name then return p end
+        end
+    end
+    local function VisibleButton(name)
+        for _,p in ipairs(D.frame.children) do
+            for _,b in ipairs(p.children) do if b.shown and b.label and b.label.text==name and b.OnClick then return b end end
+        end
+    end
+    local function Verify(width,expected)
+        local height=D.Layout(width)
+        local visible={}
+        for _,p in ipairs(D.frame.children) do
+            if p.shown and (p.title or p.spellID) then
+                assert(p.x>=-1 and p.x+p.w<=width+1 and p.y>=0 and p.y+p.h<=height+1,"overview region out of bounds")
+                for _,prev in ipairs(visible) do
+                    local overlapX=math.min(p.x+p.w,prev.x+prev.w)-math.max(p.x,prev.x)
+                    local overlapY=math.min(p.y+p.h,prev.y+prev.h)-math.max(p.y,prev.y)
+                    assert(overlapX<=1 or overlapY<=1,"overview cards overlap")
+                end
+                visible[#visible+1]=p
+            end
+        end
+        local community=assert(VisibleTitle("Community Perspective"))
+        assert(D.CommunityOffset()==community.y)
+        local steps=assert(VisibleTitle("How to win duels"))
+        local mistakes=assert(VisibleTitle("Common mistakes"))
+        local reminders=assert(VisibleTitle("Key reminders"))
+        if width>=900 then assert(steps.y==mistakes.y and steps.y==reminders.y and steps.h==mistakes.h and steps.h==reminders.h) end
+        assert(community.y>=reminders.y+reminders.h-1)
+        local found={}
+        for _,p in ipairs(visible) do if p.spellID then found[p.spellID]=true end end
+        for _,id in ipairs(expected) do assert(found[id],"missing featured spell") end
+        local count=0;for _ in pairs(found) do count=count+1 end;assert(count==3)
+        local artCount=0
+        for _,p in ipairs(D.frame.children) do
+            for _,r in ipairs(p.children) do
+                if r.shown and r.texture and type(r.texture)=="string" and r.texture:find("shadow%-hero%.png") then artCount=artCount+1 end
+            end
+        end
+        assert(artCount==(width>=740 and 1 or 0),"shared artwork count")
+        return height
+    end
+    Verify(950,{34914,8092,47585});Verify(1600,{34914,8092,47585});Verify(620,{34914,8092,47585})
+    local holy=assert(VisibleButton("Holy"));holy.OnClick(holy);D.Layout(950)
+    assert(VisibleTitle("Guide under review") and not VisibleTitle("Community Perspective"))
+    local shadow=assert(VisibleButton("Shadow"));shadow.OnClick(shadow);Verify(950,{34914,8092,47585})
+    local abilities=assert(VisibleButton("Abilities"));abilities.OnClick(abilities);D.Layout(950)
+    assert(not VisibleTitle("Community Perspective"))
+    local community=assert(VisibleButton("Community"));community.OnClick(community)
+    assert(callbackCommunity==true);Verify(950,{34914,8092,47585})
+    kind="forever";D.Open();Verify(950,{589,8092,17});Verify(1600,{589,8092,17})
+    print("Class Mastery: mocked overview geometry, shared banner, client separation, spec selection and community navigation contracts passed")
+end
