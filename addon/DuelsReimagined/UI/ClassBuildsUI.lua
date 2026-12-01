@@ -16,8 +16,42 @@ local function Height(f,w,min)
     local ok,v=pcall(f.GetStringHeight,f)
     return math.max(min or 20,ok and type(v)=="number" and v==v and math.ceil(v)+5 or 20)
 end
-local function Panel(p)
-    local f=CreateFrame("Frame",nil,p);S.Skin(f,{.055,.046,.060,1},{corner=9,edge=C.goldDim,light=C.goldDim,shade=.24,shine=.16,rim=.9});return f
+local function Panel(p,theme)
+    local f=CreateFrame("Frame",nil,p)
+    S.Skin(f,theme and theme.fill or {.055,.046,.060,1},{corner=9,edge=theme and theme.edge or C.goldDim,light=theme and theme.light or C.goldDim,shade=.24,shine=theme and .30 or .16,rim=.9,smooth=theme and true or nil})
+    return f
+end
+-- Per-tree color roles; use native tree emblems as faint watermarks, not
+-- flattened screenshots or substitute talent artwork.
+local priestTreeThemes={
+    {fill={.090,.078,.060,1},edge={.66,.52,.33,1},light={.39,.30,.15,1},mark={.84,.77,.59}},
+    {fill={.108,.075,.033,1},edge={.78,.53,.23,1},light={.47,.31,.10,1},mark={.95,.77,.39}},
+    {fill={.086,.043,.115,1},edge={.60,.36,.72,1},light={.34,.16,.50,1},mark={.72,.47,.94}},
+}
+local noteTheme={fill={.045,.085,.035,1},edge={.39,.58,.22,1},light={.28,.45,.12,1}}
+local function Highlight(region,target,animate)
+    if animate and ns.Motion and ns.Motion.Fade then ns.Motion.Fade(region,target,.11)
+    else
+        if ns.Motion and ns.Motion.Stop then ns.Motion.Stop(region,target) end
+        region:SetAlpha(target)
+    end
+end
+-- One arrow per actual prerequisite, with the ends clipped to the icon/badge
+-- bounds. Coordinates here use downward-positive layout space.
+local function ArrowPoints(a,b,size)
+    local dx,dy=b.x-a.x,b.y-a.y
+    local len=math.sqrt(dx*dx+dy*dy)
+    if len==0 then return end
+    local ux,uy=dx/len,dy/len
+    local ax,ay=math.abs(ux),math.abs(uy)
+    local half=size/2
+    local from=math.min(ax>0 and (half+2)/ax or math.huge,ay>0 and (half+(uy>0 and 13 or 2))/ay or math.huge)
+    local to=math.min(ax>0 and (half+2)/ax or math.huge,ay>0 and (half+(uy<0 and 13 or 2))/ay or math.huge)
+    if len-from-to<4 then return end
+    local x1,y1=a.x+ux*from,a.y+uy*from
+    local x2,y2=b.x-ux*to,b.y-uy*to
+    local wing=math.min(6,(len-from-to)*.55)
+    return {{x1,y1,x2,y2},{x2-ux*wing-uy*wing*.55,y2-uy*wing+ux*wing*.55,x2,y2},{x2-ux*wing+uy*wing*.55,y2-uy*wing-ux*wing*.55,x2,y2}}
 end
 local function Button(p,label,fn)
     local b=S.Action(p,label,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,corner=8,tooltip=false,fontSize=13,minimumFont=9,refitOnText=true});b:SetScript("OnClick",fn);return b
@@ -48,8 +82,8 @@ local function SpellButton(parent,click)
     b:SetScript("OnLeave",ClearTip);b:SetScript("OnHide",ClearTip)
     return b
 end
-local function Card(parent)
-    local f=Panel(parent);f.title=Label(f,"",19,C.pale);f.body=Label(f,"",14,C.text);f.rule=Tex(f)
+local function Card(parent,theme)
+    local f=Panel(parent,theme);f.title=Label(f,"",19,C.pale);f.body=Label(f,"",14,C.text);f.rule=Tex(f)
     return f
 end
 local function LayoutCard(f,parent,x,y,w,title,body,color)
@@ -76,13 +110,19 @@ function M.New(parent,relayout,specIcon)
     local treeHead={};local nodes={};local lines={}
     local edgeLayer=CreateFrame("Frame",nil,tree);edgeLayer:SetAllPoints(tree);edgeLayer:EnableMouse(false);edgeLayer:SetFrameLevel(tree:GetFrameLevel()+2)
     for i=1,3 do
-        local p=Panel(tree);p.icon=Tex(p);p.title=Label(p,"",17,C.pale);p.points=Label(p,"",13,gold);treeHead[i]=p
+        local p=Panel(tree,priestTreeThemes[i]);p.icon=Tex(p);p.title=Label(p,"",17,C.pale);p.points=Label(p,"",13,gold)
+        p.watermark=Tex(p,"ARTWORK");p.rule=Tex(p,"ARTWORK");treeHead[i]=p
     end
     local selectionIcon=SpellButton(detail,function()end)
     local detailTitle=Label(detail,"",23,C.pale)
     local detailRole=Label(detail,"",13,muted)
     local detailBody=Label(detail,"",15,C.text)
     local detailNote=Card(detail);local detailCompare=Card(detail)
+    detail.foreverNote=Card(detail,noteTheme)
+    detail.rankPlate=Tex(detail,"ARTWORK")
+    detail.rankPlate:SetColorTexture(.14,.10,.045,.85)
+    detail.compareSummary=Label(detail,"",13,gold)
+    detail.compareRule=Tex(detail,"ARTWORK")
     local rankText=Label(detail,"",16,gold);rankText:SetJustifyH("CENTER")
     local message=Label(detail,"",13,muted)
     local copyField=CreateFrame("EditBox",nil,detail,"InputBoxTemplate")
@@ -173,17 +213,29 @@ function M.New(parent,relayout,specIcon)
         toolbar:Hide();tree:Hide();detail:Hide();retailList:Hide();retailCenter:Hide()
         name:Hide();picker:Hide();copyField:Hide();minus:Hide();plus:Hide();rankText:Hide()
         compare:Hide();open:Hide();export:Hide();selectionIcon:Hide();detailNote:Hide();detailCompare:Hide()
+        detail.foreverNote:Hide();detail.rankPlate:Hide();detail.compareSummary:Hide();detail.compareRule:Hide()
         for _,p in ipairs(extraCards) do p:Hide() end
         for _,p in ipairs(profiles) do p:Hide() end
         for _,r in ipairs(talentRows) do r:Hide() end
         for _,h in pairs(groupHeads) do h:Hide() end
         for _,b in pairs(nodes) do b:Hide() end
-        for _,l in ipairs(lines) do l:Hide() end
+        for _,arrow in ipairs(lines) do for _,l in ipairs(arrow) do l:Hide() end end
     end
     local function Node(id)
         if nodes[id] then return nodes[id] end
         local b=SpellButton(tree,function(self)state.selected=self.spellID;state.resetConfirm=nil;Message("");Redraw()end)
-        b:SetFrameLevel(tree:GetFrameLevel()+3);b.spellID=id;nodes[id]=b;return b
+        b:SetFrameLevel(tree:GetFrameLevel()+3);b.spellID=id
+        -- Icon frame, separate bottom rank plate and non-interactive feedback.
+        b.rim:ClearAllPoints()
+        b.badge=CreateFrame("Frame",nil,b);b.badge:EnableMouse(false);b.badge:SetFrameLevel(b:GetFrameLevel()+1)
+        b.badgeRim=Tex(b.badge,"BACKGROUND");b.badgeRim:SetAllPoints()
+        b.badgeFace=Tex(b.badge,"ARTWORK")
+        b.rank:SetParent(b.badge);b.rank:SetJustifyV("MIDDLE")
+        b.feedback=S.FeedbackOverlay(b,{corner=5,inset=0,fill=gold,edge=gold,shine=.20,rim=.85})
+        b:SetScript("OnEnter",function(self)Highlight(self.feedback,1,true);Tip(self,self.spellID)end)
+        b:SetScript("OnLeave",function(self)Highlight(self.feedback,self.chosen and .82 or 0,true);ClearTip(self)end)
+        b:SetScript("OnHide",function(self)Highlight(self.feedback,0,false);ClearTip(self)end)
+        nodes[id]=b;return b
     end
     local function DrawForever(w,y)
         local wide=w>=840;local tw=wide and math.floor(w*.65) or w;local dw=wide and w-tw-10 or w
@@ -205,7 +257,7 @@ function M.New(parent,relayout,specIcon)
         status:SetText(statusText);local sh=Height(status,w-8,20);At(status,f,4,y,w-8,sh);y=y+sh+5
         local treeW=(tw-22)/3
         local sz=math.min(42,math.max(21,(treeW-21)/4-7));local stepX=(treeW-20)/4
-        local stepY=sz+14;local treeH=58+7*stepY+10
+        local stepY=sz+19;local treeH=60+7*stepY+8
         local loc={}
         for i,p in ipairs(treeHead) do
             local x=7+(i-1)*(treeW+4)
@@ -213,28 +265,51 @@ function M.New(parent,relayout,specIcon)
             specIcon(p.icon,client,class,255+i);At(p.icon,p,8,7,26,26)
             p.title:SetText(({"Discipline","Holy","Shadow"})[i]);At(p.title,p,40,5,treeW-44,23)
             p.points:SetText(split[i].." points");At(p.points,p,40,28,treeW-44,20)
+            local theme=priestTreeThemes[i];local markSize=math.min(treeW-24,180)
+            specIcon(p.watermark,client,class,255+i);p.watermark:SetVertexColor(theme.mark[1],theme.mark[2],theme.mark[3],.065)
+            At(p.watermark,p,(treeW-markSize)/2,treeH-26-markSize,markSize,markSize)
+            p.rule:SetColorTexture(theme.edge[1],theme.edge[2],theme.edge[3],.55);At(p.rule,p,10,46,treeW-20,1)
         end
         for id,n in pairs(graph.nodes) do
             local b=Node(id);local x=7+(n.column-1)*(treeW+4)+10+(n.slot-1)*stepX+(stepX-sz)/2
             local by=53+(n.tier-1)*stepY
             loc[id]={x=x+sz/2,y=by+sz/2}
-            At(b,tree,x,by,sz,sz);At(b.icon,b,2,2,sz-4,sz-4)
-            b.icon:SetTexture(P.Icon(id))
-            if b.icon.SetDesaturated then b.icon:SetDesaturated((state.ranks[id] or 0)==0) end
+            At(b,tree,x,by,sz,sz+13);At(b.rim,b,0,0,sz,sz);At(b.icon,b,2,2,sz-4,sz-4)
+            b.icon:SetTexture(P.Icon(id));b.icon:SetTexCoord(.07,.93,.07,.93)
             local chosen=state.selected==id;local invested=(state.ranks[id] or 0)>0
-            local c=chosen and accent or invested and gold or {.34,.31,.29}
+            -- Preserve the recognizable hue of unallocated talents.
+            if b.icon.SetDesaturated then b.icon:SetDesaturated(false) end
+            local brightness=(invested or chosen) and 1 or .57
+            b.icon:SetVertexColor(brightness,brightness,brightness,1)
+            local c=chosen and accent or invested and gold or {.37,.32,.27}
             if state.compare and live and not live.staged and (state.ranks[id] or 0)~=(live.ranks[id] or 0) and not chosen then c=(state.ranks[id] or 0)>(live.ranks[id] or 0) and green or {1,.42,.33} end
             b.rim:SetColorTexture(c[1],c[2],c[3],1)
-            b.rank:SetText((state.ranks[id] or 0).."/"..n.cap);At(b.rank,b,0,sz-8,sz,17);b:Show()
+            local badgeW=math.min(sz,math.max(22,sz*.79))
+            At(b.badge,b,(sz-badgeW)/2,sz+1,badgeW,12)
+            b.badgeRim:SetColorTexture(c[1],c[2],c[3],.94)
+            b.badgeFace:SetColorTexture(.025,.020,.018,1);At(b.badgeFace,b.badge,1,1,badgeW-2,10)
+            b.rank:SetText((state.ranks[id] or 0).."/"..n.cap)
+            b.rank:SetTextColor(unpack(chosen and accent or invested and gold or muted));At(b.rank,b.badge,0,0,badgeW,12)
+            b.chosen=chosen
+            if b.feedback.SetColors then b.feedback:SetColors(chosen and accent or gold,chosen and accent or gold) end
+            Highlight(b.feedback,chosen and .82 or 0,false)
+            b:Show()
         end
         if edgeLayer.CreateLine then
             for i,e in ipairs(graph.edges) do
-                local l=lines[i]
-                if not l then l=edgeLayer:CreateLine(nil,"ARTWORK");lines[i]=l end
-                local a,b=loc[e[1]],loc[e[2]]
-                l:SetStartPoint("TOPLEFT",edgeLayer,a.x,-a.y);l:SetEndPoint("TOPLEFT",edgeLayer,b.x,-b.y);l:SetThickness(2)
-                local selected=(state.ranks[e[1]] or 0)>=graph.nodes[e[1]].cap and (state.ranks[e[2]] or 0)>0
-                l:SetColorTexture(selected and .86 or .35,selected and .69 or .29,selected and .33 or .24,1);l:Show()
+                local arrow=lines[i]
+                if not arrow then
+                    arrow={edgeLayer:CreateLine(nil,"ARTWORK"),edgeLayer:CreateLine(nil,"ARTWORK"),edgeLayer:CreateLine(nil,"ARTWORK")};lines[i]=arrow
+                end
+                local points=ArrowPoints(loc[e[1]],loc[e[2]],sz)
+                local fulfilled=(state.ranks[e[1]] or 0)>=graph.nodes[e[1]].cap
+                for j,l in ipairs(arrow) do
+                    local p=points and points[j]
+                    if p then
+                        l:SetStartPoint("TOPLEFT",edgeLayer,p[1],-p[2]);l:SetEndPoint("TOPLEFT",edgeLayer,p[3],-p[4]);l:SetThickness(fulfilled and 2 or 1.5)
+                        l:SetColorTexture(fulfilled and .92 or .41,fulfilled and .74 or .32,fulfilled and .36 or .23,1);l:Show()
+                    else l:Hide() end
+                end
             end
         end
         At(tree,f,0,y,tw,treeH);tree:Show()
@@ -248,15 +323,20 @@ function M.New(parent,relayout,specIcon)
         At(detailTitle,detail,79,10,dw-91,th)
         detailRole:SetText(({"Discipline","Holy","Shadow"})[n.column].."  •  Tier "..n.tier)
         local rh=Height(detailRole,dw-91,20);At(detailRole,detail,79,12+th,dw-91,rh);h=math.max(75,th+rh+24)
-        At(minus,detail,12,h,42,30);At(rankText,detail,58,h,math.max(40,inner-92),30);At(plus,detail,dw-54,h,42,30)
+        At(detail.rankPlate,detail,12,h+2,inner,26);detail.rankPlate:Show()
+        At(minus,detail,12,h,42,30);At(rankText,detail,58,h+3,math.max(40,inner-92),24);At(plus,detail,dw-54,h,42,30)
         rankText:SetText((state.ranks[id] or 0).." / "..n.cap);minus:Show();plus:Show();rankText:Show()
         local add,addWhy=P.Change(graph,state.ranks,id,1);local sub,subWhy=P.Change(graph,state.ranks,id,-1)
         Enable(plus,live and add);Enable(minus,live and sub);h=h+38
         detailBody:SetText((n.need and ("Tier gate: "..n.need.." qualifying points.\n") or "First tier talent.\n").."Hover the icon for the native talent description.\n"..(not live and (readReason or "Tree unavailable") or not add and (addWhy or "") or "Virtual points only."))
         local bodyH=Height(detailBody,inner,42);At(detailBody,detail,12,h,inner,bodyH);h=h+bodyH+8
         local advice=guide and guide.notes and guide.notes[id]
-        h=h+LayoutCard(detailNote,detail,12,h,inner,"Situational note",advice or "A researched duel-specific note is not available for this talent yet. Use its actual tooltip.",green)+8
+        h=h+LayoutCard(detail.foreverNote,detail,12,h,inner,"Situational note",advice or "A researched duel-specific note is not available for this talent yet. Use its actual tooltip.",green)+8
         At(compare,detail,12,h,inner,31);compare.label:SetText(state.compare and "Hide talent comparison" or "Compare with my talents");compare:Show();h=h+38
+        local current=live and not live.staged and tostring(live.ranks[id] or 0) or "—"
+        detail.compareSummary:SetText("Current: "..current.." / "..n.cap.."   •   |cffdcb1ffPlanned: "..(state.ranks[id] or 0).." / "..n.cap.."|r")
+        local ch=Height(detail.compareSummary,inner,21);At(detail.compareSummary,detail,12,h,inner,ch);detail.compareSummary:Show();h=h+ch+5
+        detail.compareRule:SetColorTexture(.49,.37,.24,.7);At(detail.compareRule,detail,12,h,inner,1);detail.compareRule:Show();h=h+8
         if state.compare then
             local diff=live and not live.staged and P.Compare(graph,state.ranks,live.ranks)
             local desc=diff and (diff.add.." points to add • "..diff.remove.." points to remove\nSelected: "..(live.ranks[id] or 0).." current / "..(state.ranks[id] or 0).." planned.\nGreen = add; red = remove.") or "Current ranks are unavailable or have staged changes."

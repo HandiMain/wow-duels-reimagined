@@ -449,9 +449,24 @@ do
         for _,child in ipairs(frame.children) do local found=FindControl(child,label);if found then return found end end
     end
     local function CheckBuilds(client)
+        local function CheckTree(frame,found)
+            for _,b in ipairs(frame.children) do
+                if b.badge and b.spellID and b.shown then
+                    assert(b.rank.parent==b.badge and b.badge.y>=b.icon.y+b.icon.h)
+                    assert(b.badge.y+b.badge.h<=b.h and b.rank.h<=b.badge.h)
+                    assert(b.icon.texture==b.spellID and b.rank.text:match("^%d+/%d+$"))
+                    found[b.spellID]=true
+                end
+                CheckTree(b,found)
+            end
+        end
         for _,width in ipairs({620,950,1600}) do
             local height=B.Layout(client,"PRIEST",258,width,{.6,.4,.8})
             assert(height>0 and B.frame.h==height)
+            if client=="forever" then
+                local found={};CheckTree(B.frame,found)
+                local count=0;for _ in pairs(found) do count=count+1 end;assert(count==52,"all real talent nodes and detached rank badges")
+            end
         end
         for _,section in ipairs({"Stats","Gear","Enhancements","Racials","Macros","Talents"}) do
             local button=assert(FindControl(B.frame,section),section);button.OnClick(button)
