@@ -334,6 +334,9 @@ function M.New(parent,onLayout)
         if abilityPane then return abilityPane end
         local p=CreateFrame("Frame",nil,f);p:Hide()
         p.list=Panel(p);p.detail=Panel(p)
+        -- The rank picker must share the details pane's frame layering, not
+        -- sit underneath its background as a sibling of the entire pane.
+        rankPick:SetParent(p.detail);rankPick:SetFrameLevel(p.detail:GetFrameLevel()+2)
         p.scroll=CreateFrame("ScrollFrame",nil,p.list)
         if p.scroll.SetClipsChildren then p.scroll:SetClipsChildren(true) end
         p.scroll:EnableMouseWheel(true)
@@ -454,7 +457,7 @@ function M.New(parent,onLayout)
         At(p.summary,p.detail,14,at,inner,sh);at=at+sh+10
         if #ranks>1 then
             rankPick.label:SetText("Rank "..tostring(rankLabel or 1).." (preview)")
-            At(rankPick,f,dx+14,top+dy+at,math.min(190,inner),30);rankPick:Show();at=at+38
+            At(rankPick,p.detail,14,at,math.min(190,inner),30);rankPick:Show();at=at+38
         end
         local values={lesson.use,lesson.synergy,lesson.mistake}
         for i,card in ipairs(p.cards) do

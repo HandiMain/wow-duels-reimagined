@@ -176,6 +176,12 @@ do
     local function Region(parent,size)
         local r={parent=parent,w=1,h=1,x=0,y=0,shown=true,children={},fontSize=size or 14}
         if parent then parent.children[#parent.children+1]=r end
+        function r:SetParent(p)
+            if self.parent then for i,c in ipairs(self.parent.children) do if c==self then table.remove(self.parent.children,i);break end end end
+            self.parent=p;p.children[#p.children+1]=self
+        end
+        function r:GetFrameLevel()return self.level or (self.parent and self.parent:GetFrameLevel()+1 or 0) end
+        function r:SetFrameLevel(level)self.level=level end
         function r:ClearAllPoints()end
         function r:SetPoint(a,p,b,x,y) self.x=x or 0;self.y=-(y or 0) end
         function r:SetSize(w,h) self.w=w;self.h=h end
@@ -364,8 +370,8 @@ do
     ids[15407].OnClick(ids[15407]);p=VerifyAbilities(950,"forever")
     assert(p.name.text=="Mind Flay" and p.cards[2].body.text:find("Shadow talent",1,true))
     local rankButton
-    for _,b in ipairs(D.frame.children) do if b.shown and b.label and b.label.text=="Rank 1 (preview)" then rankButton=b end end
-    assert(rankButton);rankButton.OnClick(rankButton);assert(#ns.testChoices.choices==6)
+    for _,b in ipairs(p.detail.children) do if b.shown and b.label and b.label.text=="Rank 1 (preview)" then rankButton=b end end
+    assert(rankButton and rankButton:GetFrameLevel()>p.detail:GetFrameLevel());rankButton.OnClick(rankButton);assert(#ns.testChoices.choices==6)
     ns.testChoices.select(18807);p=VerifyAbilities(950,"forever");assert(p.icon.spellID==18807)
     VerifyAbilities(620,"forever")
     kind="retail";D.Open();D.Layout(950)
