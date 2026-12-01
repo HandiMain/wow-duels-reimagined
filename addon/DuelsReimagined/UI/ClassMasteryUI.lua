@@ -10,6 +10,10 @@ local tabArt={"INV_Misc_Book_09","INV_Sword_04","Ability_Marksmanship","Ability_
 local headingArt={overview="Spell_Shadow_Shadowform",featured="INV_Misc_Book_09",steps="Ability_DualWield",mistakes="Spell_Holy_Excorcism",reminders="INV_Misc_Note_01",Offensive="INV_Sword_04",Defensive="Spell_Holy_PowerWordShield",["Crowd Control"]="Spell_Shadow_PsychicScream",Utility="Spell_Arcane_Blink",talents="INV_Misc_Book_09",stats="INV_Misc_Gem_Amethyst_02",rotation="Ability_Warrior_Whirlwind",opponent="Ability_DualWield",tips="INV_Misc_Note_01",sources="INV_Misc_Book_09"}
 local priestSpecIcons={[256]=17,[257]=2050,[258]=15407}
 local purple={.72,.45,1};local green={.65,.88,.40};local red={1,.52,.45}
+-- Native Blizzard specialization artwork; no bundled images required.
+-- Names are from Blizzard_ClassSpecializationsFrame.lua (Retail).
+local priestAtlases={"spec-thumbnail-priest-discipline","spec-thumbnail-priest-holy","spec-thumbnail-priest-shadow"}
+local priestAccents={[256]={.82,.74,.55},[257]={1,.82,.39},[258]=purple}
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -37,15 +41,34 @@ local function Icon(id)
     return question
 end
 local function SpecIcon(id)
+    local found,_,_,v=Call(C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfoByID or GetSpecializationInfoByID,id)
+    if found==id and (type(v)=="number" or type(v)=="string") then return v end
     if priestSpecIcons[id] then return Icon(priestSpecIcons[id]) end
-    local _,_,_,v,e=Call(GetSpecializationInfoByID,id)
-    if type(v)=="number" or type(v)=="string" then return v end
-    if type(e)=="number" or type(e)=="string" then return e end
     return question
 end
 local function Sharp(t)if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t) end end
 local function Texture(p,layer,sub)
     local t=p:CreateTexture(nil,layer or "ARTWORK",nil,sub or 0);Sharp(t);return t
+end
+local function AtlasInfo(name)
+    local info=Call(C_Texture and C_Texture.GetAtlasInfo,name)
+    if type(info)~="table" then return nil end
+    local w,h=Readable(info.width),Readable(info.height)
+    if type(w)~="number" or type(h)~="number" or w<=0 or h<=0 or w~=w or h~=h then return nil end
+    return info
+end
+local function NativeArt(t,p,name,x,y,w,h)
+    local info=AtlasInfo(name)
+    t:Hide()
+    if not info or type(t.SetAtlas)~="function" then return false end
+    local ok=pcall(t.SetAtlas,t,name,false)
+    if not ok then return false end
+    -- Fit within slot without stretching or sampling outside the atlas.
+    local scale=math.min(w/info.width,h/info.height)
+    local aw,ah=info.width*scale,info.height*scale
+    At(t,p,x+(w-aw)/2,y+(h-ah)/2,aw,ah)
+    t:SetVertexColor(1,1,1,1);t:Show()
+    return true
 end
 local function Panel(p)
     local f=CreateFrame("Frame",nil,p)
@@ -99,7 +122,8 @@ function M.New(parent,onLayout)
     local client,class,spec,active,tab,guide,spell,rank,enemyClass,enemySpec
     local specs,accent={},purple
     local banner=Panel(f)
-    local art=Texture(banner,"ARTWORK");art:Hide()
+    local classArt={}
+    for i=1,3 do classArt[i]=Texture(banner,"ARTWORK");classArt[i]:Hide() end
     local head=Label(banner,"",30,C.pale);local tag=Label(banner,"",12,C.text)
     local emblem=Texture(banner,"ARTWORK",2)
     local specsButtons,tabButtons={},{}
@@ -179,15 +203,27 @@ function M.New(parent,onLayout)
         for _,l in ipairs(arrows) do l:Hide() end
         opponent:Hide();enemy:Hide();rankPick:Hide();section:Hide()
         local selected=Contains(specs,spec)
-        accent=guide and purple or C.gold
+        accent=class=="PRIEST" and (priestAccents[spec] or C.gold) or C.gold
         head:SetText(selected and (selected.name.." "..(K.ClassName(class) or "")) or "Class Mastery")
         head:SetTextColor(unpack(C.pale));tag:SetText((guide and guide.tagline or "YOUR PERSONAL PVP HANDBOOK").."  •  "..(client=="retail" and "Retail" or client=="forever" and "Forever / selected tree" or "Unsupported client"))
-        local wide=w>=740;local bannerH=wide and 158 or 148
+        local wide=w>=740;local bannerH=wide and 142 or 148
         At(banner,f,0,0,w,bannerH)
-        art:SetShown(guide~=nil)
-        if guide then local aw=math.min(w*.61,bannerH*4);At(art,banner,w-aw-2,2,aw,bannerH-4);ArtCrop(art,"shadow-hero",aw,bannerH-4,4) end
+        for _,t in ipairs(classArt) do t:Hide() end
+        local hasClassArt=false
+        if class=="PRIEST" and w>=740 then
+            local available=true
+            for _,name in ipairs(priestAtlases) do if not AtlasInfo(name) then available=false end end
+            if available then
+                local aw=math.floor(w*.53);local tile=aw/3
+                hasClassArt=true
+                for i,t in ipairs(classArt) do
+                    if not NativeArt(t,banner,priestAtlases[i],w-aw-6+(i-1)*tile,4,tile-2,bannerH-8) then hasClassArt=false end
+                end
+            end
+            if not hasClassArt then for _,t in ipairs(classArt) do t:Hide() end end
+        end
         emblem:SetTexture(SpecIcon(spec));local es=wide and 54 or 36;At(emblem,banner,14,17,es,es)
-        local tx=24+es;local titleW=wide and math.max(200,w*.46-tx) or w-tx-8
+        local tx=24+es;local titleW=hasClassArt and math.max(120,w*.46-tx) or w-tx-8
         At(head,banner,tx,13,titleW,42);S.ConstrainText(head,titleW,42,18)
         At(tag,banner,tx,58,titleW,34);S.ConstrainText(tag,titleW,34,10)
         local sw=math.max(1,math.min(166,(w-28-6*math.max(0,#specs-1))/math.max(1,#specs)))
@@ -204,13 +240,25 @@ function M.New(parent,onLayout)
             return p
         end
         local function Card(x,top,width,title,body,key,min,asset,color)
-            local p=Take(title,key,body,color);local aw=asset and width>=310 and math.min(width*.34,asset=="shadow-story" and 330 or 145) or 0
+            local p=Take(title,key,body,color);local native=asset=="native-shadow"
+            local aw=asset and width>=310 and (not native or AtlasInfo(priestAtlases[3])) and math.min(width*.34,(native or asset=="shadow-story") and 330 or 145) or 0
             local lx=aw>0 and aw+15 or 12;local bw=math.max(1,width-lx-12)
             local th=TextHeight(p.title,bw-27,24);local bh=TextHeight(p.body,bw,26)
             local h=math.max(min or 0,th+bh+29)
             At(p,f,x,top,width,h);At(p.symbol,p,lx,9,22,22);At(p.title,p,lx+28,7,bw-28,th)
             At(p.rule,p,lx,th+9,bw,1);At(p.body,p,lx,th+14,bw,h-th-21)
-            if aw>0 then At(p.art,p,3,3,aw,h-6);ArtCrop(p.art,asset,aw,h-6,asset=="shadow-story" and 2 or 1);p.art:Show() end
+            if aw>0 then
+                if native then
+                    if not NativeArt(p.art,p,priestAtlases[3],3,3,aw,h-6) then
+                        -- Reclaim the slot if the texture cannot be shown.
+                        p:Hide();pi=pi-1
+                        return Card(x,top,width,title,body,key,min,nil,color)
+                    end
+                else
+                    p.art:SetVertexColor(1,1,1,1)
+                    At(p.art,p,3,3,aw,h-6);ArtCrop(p.art,asset,aw,h-6,asset=="shadow-story" and 2 or 1);p.art:Show()
+                end
+            end
             p:Show();return h
         end
         local function Full(title,body,key,min,asset,color)y=y+Card(0,y,w,title,body,key,min,asset,color)+gap end
@@ -225,15 +273,29 @@ function M.New(parent,onLayout)
                 local sz=math.min(43,math.max(20,bw-14));At(b.icon,b,(bw-sz)/2,7,sz,sz);b.label:SetJustifyH("CENTER");At(b.label,b,3,sz+11,bw-6,h-sz-12);b.description:Hide()
             else
                 local sz=math.min(45,h-14);At(b.icon,b,8,8,sz,sz);b.label:SetJustifyH("LEFT");At(b.label,b,sz+16,7,bw-sz-24,24)
-                local row=K.Get(client,v[1]);b.description:SetText(row and row.purpose or "");At(b.description,b,sz+16,32,bw-sz-24,h-36);b.description:Show()
+                local row=K.Get(client,v[1]);b.description:SetText(v[3] or (row and row.purpose) or "");At(b.description,b,sz+16,32,bw-sz-24,h-36);b.description:Show()
             end
-            b:Show()
+            b:Show();return b
         end
         local function Featured(items)
             section:SetText("Featured Abilities");At(section,f,4,y,w-8,26);section:Show();y=y+30
             local cols=wide and 3 or (w>=450 and 2 or 1);local bw=(w-gap*(cols-1))/cols
-            for i,v in ipairs(items) do IconCard(((i-1)%cols)*(bw+gap),y+math.floor((i-1)/cols)*106,bw,96,v,"featured") end
-            y=y+math.ceil(#items/cols)*106
+            local index=1
+            while index<=#items do
+                local rowH=80;local row={}
+                for col=1,cols do
+                    local item=items[index];if not item then break end
+                    local b=IconCard((col-1)*(bw+gap),y,bw,96,item,"featured")
+                    local textW=math.max(1,bw-69)
+                    local th=TextHeight(b.label,textW,20)
+                    local dh=TextHeight(b.description,textW,30)
+                    At(b.label,b,61,7,textW,th);At(b.description,b,61,th+11,textW,dh)
+                    rowH=math.max(rowH,th+dh+19)
+                    row[#row+1]=b;index=index+1
+                end
+                for _,b in ipairs(row) do b:SetHeight(rowH) end
+                y=y+rowH+gap
+            end
         end
         local function Sequence(x,top,width,r)
             local h=Card(x,top,width,r[1],r[4],"rotation",75)
@@ -249,19 +311,25 @@ function M.New(parent,onLayout)
         end
         intro:SetText("Research preview  •  "..tabs[tab].."  •  Not live verified");At(intro,f,4,y,w-8,20);y=y+24
         if tab==1 then
-            Full(client=="retail" and "Master the Void" or "Master Shadow Magic",guide.overview.."\n\n|cffffd36aWin condition:|r "..guide.win,"overview",138,"shadow-story")
-            Featured(guide.featured)
-            local steps={};for i,v in ipairs(guide.steps) do steps[#steps+1]="|cffffd36a"..i..". "..v[1].."|r\n"..v[2] end
+            local o=guide.overviewPage
+            Full(client=="retail" and "Master the Void" or "Master Shadow Magic",o.overview.."\n\n|cffffd36aWin condition:|r "..o.win,"overview",124,"native-shadow")
+            Featured(o.featured)
+            local steps={};for i,item in ipairs(o.steps) do steps[#steps+1]="|cffffd36a"..i..". "..item[1].."|r\n"..item[2] end
             local st=table.concat(steps,"\n\n")
             if w>=900 then
-                local first=w*.44;local other=(w-first-2*gap)/2
-                local a=Card(0,y,first,"How to win duels",st,"steps",180,"shadow-practice")
-                local b=Card(first+gap,y,other,"Common mistakes",Lines(guide.mistakes,"×"),"mistakes",180,nil,red)
-                local c=Card(first+other+2*gap,y,other,"Key reminders",Lines(guide.reminders,"✓"),"reminders",180,nil,green)
-                y=y+math.max(a,b,c)+gap
+                local cw=(w-2*gap)/3
+                local first=pi+1
+                local a=Card(0,y,cw,"How to win duels",st,"steps",134)
+                local b=Card(cw+gap,y,cw,"Common mistakes",Lines(o.mistakes,"×"),"mistakes",134,nil,red)
+                local c=Card(2*(cw+gap),y,cw,"Key reminders",Lines(o.reminders,"•"),"reminders",134,nil,green)
+                local h=math.max(a,b,c)
+                for i=first,pi do panels[i]:SetHeight(h) end
+                y=y+h+gap
             else
-                Full("How to win duels",st,"steps",120,"shadow-practice");Pair({"Common mistakes",Lines(guide.mistakes,"×"),"mistakes"},{"Key reminders",Lines(guide.reminders,"✓"),"reminders"})
+                Full("How to win duels",st,"steps",100)
+                Pair({"Common mistakes",Lines(o.mistakes,"×"),"mistakes"},{"Key reminders",Lines(o.reminders,"•"),"reminders"})
             end
+            Full("Community Perspective",o.community.."\n\n"..o.communityContext,"tips",82)
         elseif tab==2 then
             local left=wide and math.floor(w*.56) or w;local right=w-left-gap;local top=y;local leftY=y;local name
             for _,g in ipairs(guide.abilities) do
@@ -314,7 +382,12 @@ function M.New(parent,onLayout)
             Pair({"Common mistakes",Lines(guide.mistakes,"×"),"mistakes",110},{"Key reminders",Lines(guide.reminders,"✓"),"reminders",110})
             Full("Practice focus",Lines(guide.reminders),"steps",105,"shadow-practice")
         end
-        Full("Sources & last reviewed","Reviewed "..guide.checked.."  •  "..guide.status.."\n"..table.concat(guide.sources,"\n"),"sources",90)
+        local reviewed,links=guide.checked,table.concat(guide.sources,"\n")
+        if tab==1 and guide.overviewPage then
+            reviewed=guide.overviewPage.checked
+            links=links.."\n"..table.concat(guide.overviewPage.sources,"\n")
+        end
+        Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
         source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34
     end
     return D
