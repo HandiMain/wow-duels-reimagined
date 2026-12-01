@@ -57,11 +57,34 @@ Label("Your dueling hub in World of Warcraft.", 312, 150.5, 285, 20, 13,
 Label("Commands", 312, 268, 95, 14, 10, nil, { .98, .86, .61, 1 })
 -- Real public commands only. Coach remains a deferred Academy/debug route.
 -- These are plain FontStrings: not buttons, not executable chat links.
-Label("|cffffd35e/duels|r – Open addon", 157, 284, 112, 14, 9)
-Label("|cff8b8172│|r", 218, 284, 8, 14, 9)
-Label("|cffffd35e/duels help|r – Show commands", 293, 284, 140, 14, 9)
-Label("|cff8b8172│|r", 368, 284, 8, 14, 9)
-Label("|cffffd35e/duels profile|r – View profile", 443, 284, 145, 14, 9)
+local commandLabels = {
+    Label("|cffffd35e/duels|r - Open addon", 143, 284, 150, 16, 10),
+    Label("|cffffd35e/duels help|r - List commands", 312, 284, 160, 16, 10),
+    Label("|cffffd35e/duels profile|r - View profile", 481, 284, 160, 16, 10),
+}
+-- Real textures, not glyphs: never rely on a font's box-drawing repertoire.
+for _, x in ipairs({ 226, 398 }) do
+    local line = layout:CreateTexture(nil, "ARTWORK", nil, 2)
+    line:SetColorTexture(.65, .56, .42, .65)
+    line:SetSize(.75, 11)
+    line:SetPoint("CENTER", layout, "TOPLEFT", x, -284)
+    line:EnableMouse(false)
+end
+local function FitCommands()
+    for _, label in ipairs(commandLabels) do
+        local face, _, flags = label:GetFont()
+        local measure = label.GetUnboundedStringWidth or label.GetStringWidth
+        if face and measure then
+            -- Re-measure with the actual client font at the new UI scale.
+            label:SetFont(face, 10, flags or "")
+            local size = 10
+            while size > 7 and measure(label) > label:GetWidth() - 3 do
+                size = size - .5
+                label:SetFont(face, size, flags or "")
+            end
+        end
+    end
+end
 
 -- Reuse the shared Action label/input owner and the approved silhouettes.
 local function PlatedButton(caption, art, x, y, width, height)
@@ -138,9 +161,28 @@ end
 local function Fit()
     local w, h = surface:GetWidth(), surface:GetHeight()
     if not w or not h or w <= 0 or h <= 0 then return end
+    -- Surface dimensions are in its own coordinate space. All child art,
+    -- fonts and hitboxes inherit the same Blizzard effective scale; do not
+    -- multiply by UIParent scale or the addon's separate menu scale again.
     layout:SetScale(math.min(w/BASE_W, h/BASE_H))
+    FitCommands()
 end
 surface:SetScript("OnSizeChanged", Fit)
+local refitQueued = false
+local function ScaleChanged()
+    if not panel:IsVisible() then return end
+    Fit()
+    -- Blizzard can finish reanchoring Settings after the scale event. One
+    -- coalesced next-frame refit reads final geometry, without a ticker.
+    if not refitQueued and C_Timer and type(C_Timer.After) == "function" then
+        refitQueued = true
+        C_Timer.After(0, function()
+            refitQueued = false
+            if panel:IsVisible() then Fit() end
+        end)
+    end
+end
+panel:SetScript("OnEvent", ScaleChanged)
 
 local function Notice(msg)
     if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
@@ -185,6 +227,8 @@ end
 open:SetScript("OnClick", function() OpenDuels() end)
 hall:SetScript("OnClick", function() OpenDuels("hall", "overview") end)
 panel:SetScript("OnShow", function()
+    panel:RegisterEvent("UI_SCALE_CHANGED")
+    panel:RegisterEvent("DISPLAY_SIZE_CHANGED")
     if ns.Theme and ns.Theme.Refresh then ns.Theme.Refresh() end
     Fit()
     Motion.Stop(surface, .8)
@@ -192,6 +236,8 @@ panel:SetScript("OnShow", function()
     if not (ns.Settings and ns.Settings.Get("reduceMotion") == true) then Motion.Loop(fireKey, 6, Fire) end
 end)
 panel:SetScript("OnHide", function()
+    panel:UnregisterEvent("UI_SCALE_CHANGED")
+    panel:UnregisterEvent("DISPLAY_SIZE_CHANGED")
     StopFire()
     Motion.Stop(surface, 1)
     ns.Tooltips.Hide(nil, true)

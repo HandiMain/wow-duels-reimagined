@@ -31,6 +31,10 @@ class BlizzardLandingTests(unittest.TestCase):
         self.assertIn('Label("|cffffd35e/duels help|r', s)
         self.assertIn('Label("|cffffd35e/duels profile|r', s)
         self.assertIn('layout:CreateFontString', s)
+        self.assertNotIn('│', s)
+        self.assertNotIn('–', s)
+        self.assertIn('line:SetColorTexture', s)
+        self.assertIn('label.GetUnboundedStringWidth or label.GetStringWidth', s)
         self.assertNotIn('/duels coach', s)
         self.assertNotIn('DuelsReimaginedDB', s)
 
@@ -62,6 +66,11 @@ class BlizzardLandingTests(unittest.TestCase):
         self.assertIn("BASE_W, BASE_H = 624, 357.5", s)
         self.assertIn("layout:SetScale(math.min(w/BASE_W, h/BASE_H))", s)
         self.assertIn('surface:SetScript("OnSizeChanged", Fit)', s)
+        for event in ('UI_SCALE_CHANGED', 'DISPLAY_SIZE_CHANGED'):
+            self.assertIn(f'panel:RegisterEvent("{event}")', s)
+            self.assertIn(f'panel:UnregisterEvent("{event}")', s)
+        self.assertIn('if panel:IsVisible() then Fit() end', s)
+        self.assertIn('local refitQueued = false', s)
         self.assertEqual(s.count('Motion.Loop('), 1)
         self.assertIn('Motion.Stop(fireKey)', s)
         self.assertIn('reduceMotion', s)

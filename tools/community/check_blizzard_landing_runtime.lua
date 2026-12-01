@@ -20,10 +20,19 @@ function methods:Hide() if self.shown then self.shown=false;self:Fire("OnHide") 
 function methods:IsShown() return self.shown end
 function methods:SetText(v) self.text=v end
 function methods:SetTexture(v) self.texture=v end
-function methods:SetFont() return true end
+function methods:SetFont(face,size,flags) self.face,self.fontSize,self.flags=face,size,flags;return true end
+function methods:GetFont() return self.face,self.fontSize,self.flags end
+function methods:GetUnboundedStringWidth()
+    return #(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")*(self.fontSize or 10)*.58
+end
+function methods:SetColorTexture(...) self.color={...} end
+function methods:IsVisible() return self.shown and (not rawget(self,"parent") or self.parent:IsVisible()) end
+function methods:RegisterEvent(event) self.events[event]=true end
+function methods:UnregisterEvent(event) self.events[event]=nil end
+function methods:Dispatch(event) if self.events[event] then self:Fire("OnEvent",event) end end
 function methods:IsMouseOver() return false end
 local function Node(kind,parent)
-    local r=setmetatable({kind=kind,parent=parent,scripts={},width=640,height=580,shown=true},
+    local r=setmetatable({kind=kind,parent=parent,scripts={},events={},width=640,height=580,shown=true},
         {__index=function(_,k) return methods[k] or noop end})
     return r
 end
@@ -64,8 +73,39 @@ local surface,layout=frames[2],frames[3]
 frames[#frames]:Fire("OnEvent");frames[#frames]:Fire("OnEvent")
 assert(categories==1 and registrations==1)
 panel:Show();assert(loop and layout.scale==math.min(640/624,580/357.5))
-surface:SetSize(400,200);surface:Fire("OnSizeChanged");assert(layout.scale==math.min(400/624,200/357.5))
-panel:Hide();assert(not loop and stops>=1)
+assert(panel.events.UI_SCALE_CHANGED and panel.events.DISPLAY_SIZE_CHANGED)
+local commands,dividers=0,0
+for _,label in ipairs(labels) do
+    if label.text and label.text:find("/duels",1,true) then
+        commands=commands+1
+        assert(label:GetUnboundedStringWidth()<=label:GetWidth()-3,"command text clips")
+        assert(not label.text:find("│",1,true) and not label.text:find("–",1,true))
+    end
+end
+for _,texture in ipairs(textures) do if texture.color and texture.width==.75 and texture.height==11 then dividers=dividers+1 end end
+assert(commands==3 and dividers==2)
+local function CheckFit(w,h,parentScale)
+    assert(math.abs(layout.scale-math.min(w/624,h/357.5))<1e-9)
+    assert(624*layout.scale*parentScale<=w*parentScale+1e-8)
+    assert(357.5*layout.scale*parentScale<=h*parentScale+1e-8)
+    for _,button in ipairs(buttons) do assert(button.parent==layout) end
+end
+for _,case in ipairs({{940,620,.64},{640,580,1},{400,200,1.15},{280,510,1.4},{900,180,.8}}) do
+    local w,h,scale=unpack(case)
+    panel:Dispatch("UI_SCALE_CHANGED");panel:Dispatch("DISPLAY_SIZE_CHANGED")
+    assert(#queue==1,"scale events should coalesce")
+    surface:SetSize(w,h) -- geometry settles after the event, not before
+    Drain();CheckFit(w,h,scale)
+end
+surface:SetSize(400,200);surface:Fire("OnSizeChanged");CheckFit(400,200,1)
+local previousScale=layout.scale
+surface:SetSize(0,0);surface:Fire("OnSizeChanged");assert(layout.scale==previousScale)
+surface:SetSize(400,200)
+panel:Dispatch("UI_SCALE_CHANGED");assert(#queue==1)
+panel:Hide();assert(not loop and stops>=1 and not next(panel.events))
+surface:SetSize(200,100);Drain();assert(layout.scale==previousScale,"hidden queued fit must be ignored")
+panel:Dispatch("DISPLAY_SIZE_CHANGED");assert(#queue==0)
+surface:SetSize(400,200)
 reduced=true;panel:Show();assert(not loop);panel:Hide();reduced=false
 local before=#textures
 buttons[1]:Fire("OnEnter");buttons[1]:Fire("OnLeave");buttons[1]:Fire("OnHide");assert(#textures==before)
