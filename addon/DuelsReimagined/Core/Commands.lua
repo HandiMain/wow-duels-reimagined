@@ -128,6 +128,13 @@ local function Development(message)
         else Tell("Solo preview only. /duels showdown close to dismiss.")end
         return
     end
+    if message=="coach dual" or message:match("^coach dual%s") then
+        if not ns.DualReview then Tell("Private dual review unavailable.");return end
+        local action=message:match("^coach dual%s+(.+)$") or "status"
+        if action~="off" and not SafeOpen() then return end
+        local _,why=ns.DualReview.Command(action);Tell(why)
+        return
+    end
     if message=="coach" or message:match("^coach%s") then
         if not ns.CombatProbeUI or not ns.CombatCapabilities or not ns.CombatRecorder then
             Tell("Duelist Academy is currently unavailable.");return

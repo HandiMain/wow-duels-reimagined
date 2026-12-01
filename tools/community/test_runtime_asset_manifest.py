@@ -10,7 +10,7 @@ ACADEMY_MODULES = {
     "Core/CombatRecorderSelfTest.lua", "Core/AbilityKnowledge.lua",
     "UI/CombatProbeUI.lua", "UI/CombatReviewUI.lua",
     "UI/ClassMasteryUI.lua", "UI/AcademyUI.lua",
-    "Core/CombatReviewAnalysis.lua", "UI/CombatReviewDashboard.lua",
+    "Core/CombatReviewAnalysis.lua", "UI/CombatReviewDashboard.lua", "Core/DualReview.lua",
 }
 ACADEMY_DYNAMIC = {
     "Media/Artwork/Academy/shadow-hero.png",
@@ -137,6 +137,10 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             ("UI/Diagnostics.lua", "UI/CombatProbeUI.lua"),
             ("UI/CombatProbeUI.lua", "UI/AcademyUI.lua"),
             ("Core/AbilityKnowledge.lua", "Core/CombatReviewAnalysis.lua"),
+            ("Core/CombatRecorder.lua", "Core/DualReview.lua"),
+            ("Core/Communication.lua", "Core/DualReview.lua"),
+            ("Core/OpponentDiscovery.lua", "Core/DualReview.lua"),
+            ("Core/DualReview.lua", "UI/CombatReviewDashboard.lua"),
             ("Core/CombatReviewAnalysis.lua", "UI/CombatReviewUI.lua"),
             ("UI/CombatReviewUI.lua", "UI/CombatReviewDashboard.lua"),
             ("UI/CombatReviewDashboard.lua", "UI/AcademyUI.lua"),

@@ -86,6 +86,7 @@ end
 -- private-test only, with a current group-bound sender/recipient adapter.
 local function ChannelAllowed(tag,channel)
     if tag=="D1" then return channel=="WHISPER" end
+    if tag=="J1" then return channel=="WHISPER" and ns.DualReview and ns.DualReview.CanCommunicate() end
     if tag=="X1" then return channel=="WHISPER" and ns.ShowdownSession and ns.ShowdownSession.CanCommunicate() end
     if tag=="V1" then return channel=="WHISPER" and ns.PublicProfile and ns.PublicProfile.CanCommunicate() end
     if tag=="T1" then

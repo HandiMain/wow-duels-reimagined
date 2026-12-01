@@ -108,10 +108,14 @@ local function Build(api,detector,client,save,read,blocked,scope)
         for _,r in ipairs(report.rows) do
             r.nearEnd=r.event=="interrupted" and report.elapsed-r.ms<=NEAR_END*1000 and state=="Completed" or nil
         end
+        local hooks=current.hooks
         Cleanup()
+        local safe
         if state=="Completed" and scope=="LOCAL_TEST" and save then
-            local safe=Validate(report);if safe then local ok,saved=pcall(save,safe);report.saved=ok and saved==true else report.saved=false end
+            safe=Validate(report);if safe then local ok,saved=pcall(save,safe);report.saved=ok and saved==true else report.saved=false end
         end
+        -- Only an explicitly armed private test receives a completed, validated copy.
+        if hooks then pcall(hooks.finish,safe,report.saved==true) end
     end
     local function Field(t,k,kind)
         if not Access(t) or type(t)~="table" then return nil end
@@ -216,6 +220,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
             if s.active.duelMode=="tournament" or s.active.kind=="death_duel" then Finish("Excluded duel; not saved");return end
             local t=Now();if not t then Finish("Clock unavailable; not saved");return end
             current.cycle=s.active.id;current.started=t;report.state="Recording test duel"
+            if current.hooks then pcall(current.hooks.begin,s.active) end
             Identity();Sample(0)
             for _,e in ipairs({"UNIT_HEALTH","UNIT_POWER_UPDATE","UNIT_DISPLAYPOWER"}) do
                 pcall(frame.RegisterUnitEvent,frame,e,"player")
@@ -239,15 +244,16 @@ local function Build(api,detector,client,save,read,blocked,scope)
     end
     frame:SetScript("OnEvent",function(...)local ok=pcall(Event,...);if not ok then Finish("Event error; not saved")end end)
     function R.IsActive()return current~=nil end
-    function R.Start()
+    function R.Start(hooks)
         if current then return false,"Recorder test already active." end
+        if hooks~=nil and (scope~="LOCAL_TEST" or type(hooks)~="table" or type(hooks.begin)~="function" or type(hooks.finish)~="function") then return false,"Invalid private recorder test." end
         local kind=client();if kind~="retail" and kind~="forever" then return false,"Client unsupported." end
         if blocked then local why=blocked();if why then return false,why end end
         local ok,v=pcall(api.InCombatLockdown)
         if not ok or Plain(v,"boolean")~=false or detector.GetSnapshot().state~="idle" then return false,"Start outside combat before a duel." end
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
         report={version=1,scope=scope,client=kind,state="Waiting for a duel",rows={},elapsed=0,outcome="unknown",failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=0,evidence={samples={},cooldowns={}}}
-        current={seen={},nextRef=0}
+        current={seen={},nextRef=0,hooks=hooks}
         local ready=pcall(function()
             frame:RegisterEvent("PLAYER_ENTERING_WORLD")
             remove=detector.Subscribe(function(s)local good=pcall(Observe,s);if not good then Finish("Detector callback error; not saved")end end)
@@ -264,7 +270,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
         if not r then return "No recorder test yet. Start a test before a duel." end
         local elapsed=current and (current.boundary or Elapsed()) or r.elapsed
         local lines={r.scope.." | Personal Combat Recorder 1.0 | "..r.client.." | "..r.state,
-            "Diagnostic only; live history, ranking and peer sharing remain disabled.",
+            "Diagnostic only; live history and ranking remain disabled. Private dual-review sharing requires a separately armed post-duel test.",
             "Outcome: "..r.outcome.." | Observed elapsed (includes countdown): "..string.format("%.2fs",(elapsed or 0)/1000),
             "Rows: "..#r.rows.." / "..LIMIT.." | Registered event types: "..r.registered,
             "Failed events (not mistakes): "..r.failed.." | Exact duplicates excluded: "..r.duplicates.." | Restricted: "..r.restricted.." | Unavailable: "..r.unavailable.." | Capacity omissions: "..r.omitted,

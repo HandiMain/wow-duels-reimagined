@@ -3,7 +3,7 @@ local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local A=ns.CombatReviewAnalysis
 local D={};ns.CombatReviewDashboard=D
-local tabs={"Overview","Timeline","Analysis","Compare"}
+local tabs={"Overview","Timeline","Analysis","Compare","Dual Review"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
 local function Time(ms)return string.format("%.2fs",ms/1000)end
 local function At(f,p,x,y,w,h)
@@ -96,14 +96,103 @@ function D.New(parent,onLayout)
         for i=used+1,#dots do dots[i]:Hide() end
         return y+h+9
     end
+    -- One private-test pair, read only. No live opponent data or network reads from render.
+    local dualPlot=Panel(page)
+    local dualTitle=Label(dualPlot,"Dual Perspective - private test",17,C.pale)
+    local dualHint=Label(dualPlot,"",11,C.muted,true)
+    local dualDetail=Label(dualPlot,"Select a spell marker to inspect an observation.",13,C.text,true)
+    local dualLanes,dualTicks,dualMarkers={},{},{}
+    for i,name in ipairs({"You","Opponent (shared)"}) do
+        local color=i==1 and {.4,.65,.95,1} or {.92,.43,.32,1}
+        local line=dualPlot:CreateTexture(nil,"ARTWORK");line:SetColorTexture(color[1],color[2],color[3],.65)
+        dualLanes[i]={line=line,label=Label(dualPlot,name,12,color,true)}
+    end
+    for i=1,5 do dualTicks[i]=Label(dualPlot,"",10,C.muted);dualTicks[i]:SetJustifyH("CENTER") end
+    local refreshDual=Button(page,"Refresh",function()relayout()end)
+    local shareDual=Button(page,"Share my recording",function()
+        ns.DualReview.Command("share");relayout()
+    end)
+    local function ReadValue(fn,...)
+        if type(fn)~="function" then return nil end
+        local ok,v=pcall(fn,...);if not ok then return nil end
+        if type(issecretvalue)=="function" then local good,secret=pcall(issecretvalue,v);if not good or secret then return nil end end
+        if type(canaccessvalue)=="function" then local good,allowed=pcall(canaccessvalue,v);if not good or not allowed then return nil end end
+        return v
+    end
+    local function Spell(row)
+        local name,icon=row.name,row.icon
+        if not name or not icon then
+            local info=ReadValue(C_Spell and C_Spell.GetSpellInfo,row.id)
+            if type(info)=="table" then
+                local n=ReadValue(function()return info.name end)
+                local i=ReadValue(function()return info.iconID end)
+                if type(n)=="string" then name=n:gsub("[%c|]"," "):sub(1,80) end
+                if type(i)=="number" and i>0 then icon=i end
+            end
+        end
+        return name or "Spell "..row.id,icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+    end
+    local function Signed(ms)return string.format("%+.2fs",ms/1000)end
+    local function DualMarker(i)
+        if dualMarkers[i] then return dualMarkers[i] end
+        local b=CreateFrame("Button",nil,dualPlot);b:RegisterForClicks("LeftButtonUp")
+        S.Skin(b,C.nav,{corner=5,edge=C.goldDim,shine=.12,shade=.10})
+        b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetPoint("TOPLEFT",b,"TOPLEFT",2,-2);b.icon:SetSize(24,24);ns.Chrome.Sharp(b.icon)
+        b.count=Label(b,"",10,C.pale);b.count:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-1,0)
+        b.edge=b:CreateTexture(nil,"OVERLAY");b.edge:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT");b.edge:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT");b.edge:SetHeight(2)
+        b:SetScript("OnClick",function(self)
+            if not self.items or not ns.DualReview.GetPair(revision) then return end
+            local v=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1
+            local name,icon=Spell(v.row);b.icon:SetTexture(icon)
+            dualDetail:SetText((v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED").." | "..Signed(v.relative).." | "..name.." ("..v.row.id..") | "..v.row.event:gsub("_"," ").." | "..A.roles[A.Role(record.client,v.row)]..(#self.items>1 and " | Click again for nearby events" or ""))
+        end)
+        dualMarkers[i]=b;return b
+    end
+    local function PaintDual(pair,y,w)
+        local height=238
+        At(dualPlot,page,0,y,w,height);dualPlot:Show()
+        At(dualTitle,dualPlot,12,8,w-24,24)
+        dualHint:SetText("Approximate countdown alignment. Server/countdown checks allow timing uncertainty; no causal or effectiveness claims. Peer omissions: "..pair.restricted.." restricted / "..pair.omitted.." capacity.")
+        At(dualHint,dualPlot,12,34,w-24,43)
+        local earliest=-math.max(pair.localCountdown,pair.peerCountdown)*1000
+        local latest=math.max(pair.localElapsed-pair.localCountdown*1000,pair.peerElapsed-pair.peerCountdown*1000)
+        local span=math.max(1,latest-earliest);local x0=116;local tw=math.max(1,w-x0-26)
+        for i,t in ipairs(dualTicks) do
+            local p=(i-1)/4;t:SetText(Signed(earliest+span*p));At(t,dualPlot,x0+p*tw-27,80,54,18)
+        end
+        local used=0
+        for side,source in ipairs({record.rows,pair.rows}) do
+            local yy=104+(side-1)*38;local lane=dualLanes[side]
+            At(lane.label,dualPlot,10,yy,92,32);At(lane.line,dualPlot,x0,yy+15,tw,1)
+            local countdown=side==1 and pair.localCountdown or pair.peerCountdown
+            local items={}
+            for _,r in ipairs(source) do
+                local relative=r.ms-countdown*1000
+                items[#items+1]={ms=relative-earliest,relative=relative,row=r,side=side}
+            end
+            local bins,n,_,_,positions=ns.CombatReviewUI.Bins(items,span,1,0,tw)
+            for i=1,n do
+                used=used+1;local b=DualMarker(used);local group=bins[i];b.items=group;b.next=1
+                local _,icon=Spell(group[1].row);b.icon:SetTexture(icon);b.count:SetText(#group>1 and "+"..(#group-1) or "")
+                local col=A.colors[A.Role(record.client,group[1].row)];b.edge:SetColorTexture(col[1],col[2],col[3],1)
+                At(b,dualPlot,x0+positions[i]-14,yy,28,30);b:Show()
+            end
+        end
+        for i=used+1,#dualMarkers do dualMarkers[i].items=nil;dualMarkers[i]:Hide() end
+        dualDetail:SetText("Select a spell marker to inspect either player's observation. Click clustered markers again to cycle.")
+        At(dualDetail,dualPlot,12,182,w-24,48)
+        return y+height+9
+    end
     local function HidePage()
         for _,p in ipairs(cards) do p:Hide() end;for _,p in ipairs(moments) do p:Hide() end;for _,p in ipairs(bars) do p:Hide() end
         plot:Hide();probe:Hide();prev:Hide();nextButton:Hide()
+        dualPlot:Hide();refreshDual:Hide();shareDual:Hide()
+        for _,b in ipairs(dualMarkers) do b.items=nil;b:Hide() end
     end
     local width,available=0,0
     function V.Layout(w,h)
         width=math.max(1,w);available=h or 0
-        local bw=(width-18)/4
+        local bw=(width-(#tabs-1)*6)/#tabs
         At(nav,f,0,0,width,32)
         for i,b in ipairs(tabButtons) do
             At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
@@ -181,6 +270,24 @@ function D.New(parent,onLayout)
             Add("Damage & healing breakdown","NOT VERIFIED: existing meter sessions do not establish ownership of this exact duel. No amount is shown or guessed. The capability probe can collect separate readability evidence.")
             At(probe,page,0,y,math.min(180,width),29);probe:Show();y=y+38
             y=Graph(y,width)
+        elseif tab==5 then
+            Add("Dual Perspective - private test","Both players: target each other, use /duels coach dual start CODE with the same fresh code, then complete a normal duel. Explicitly share after combat. Only spell event IDs, times and cast references are exchanged; no notes or health/resource values. Session expires after 3 minutes or new combat.")
+            local pair=ns.DualReview and ns.DualReview.GetPair(revision)
+            Add("Exchange status",ns.DualReview and ns.DualReview.Status() or "Private dual review unavailable.")
+            At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanCommunicate());shareDual:Show()
+            At(refreshDual,page,math.min(186,width*.62),y,math.min(100,width*.35),29);refreshDual:Show();y=y+38
+            if pair then
+                y=PaintDual(pair,y,width)
+                local localCount,peerCount={},{}
+                for i=1,#A.roles do localCount[i]=0;peerCount[i]=0 end
+                for _,v in ipairs(record.rows) do if v.event=="success" then local i=A.Role(record.client,v);localCount[i]=localCount[i]+1 end end
+                for _,v in ipairs(pair.rows) do if v.event=="success" then local i=A.Role(record.client,v);peerCount[i]=peerCount[i]+1 end end
+                local counts={"Your observed successes | Opponent-shared successes"}
+                for i,name in ipairs(A.roles) do counts[#counts+1]=name..": "..localCount[i].." | "..peerCount[i] end
+                Add("Ability usage by role",Lines(counts).."\nCounts are observations, not proof of inputs, damage, responses or mistakes.")
+            else
+                Add("No paired recording","Complete the private test and ask the other player to share. Press Refresh after transfer. Your normal personal review stays available.")
+            end
         else
             local prior=archive[choice]
             if not prior then

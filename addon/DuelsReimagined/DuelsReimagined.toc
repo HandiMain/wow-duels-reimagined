@@ -31,6 +31,7 @@ Core\Communication.lua
 Core\Presence.lua
 Core\UpdateNotices.lua
 Core\OpponentDiscovery.lua
+Core\DualReview.lua
 Core\PeerAgreement.lua
 Core\ResultConfirmation.lua
 Core\MatchLedger.lua
