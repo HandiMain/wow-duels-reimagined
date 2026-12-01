@@ -11,6 +11,9 @@ end
 function methods:Fire(event,...) if self.scripts[event] then self.scripts[event](self,...) end end
 function methods:SetSize(w,h) self.width=w;self.height=h end
 function methods:GetWidth() return self.width end
+function methods:SetWidth(w) self.width=w end
+function methods:ClearAllPoints() self.point=nil end
+function methods:SetPoint(...) self.point={...} end
 function methods:GetHeight() return self.height end
 function methods:SetScale(v) self.scale=v end
 function methods:SetAlpha(v) self.alpha=v end
@@ -23,7 +26,7 @@ function methods:SetTexture(v) self.texture=v end
 function methods:SetFont(face,size,flags) self.face,self.fontSize,self.flags=face,size,flags;return true end
 function methods:GetFont() return self.face,self.fontSize,self.flags end
 function methods:GetUnboundedStringWidth()
-    return #(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")*(self.fontSize or 10)*.58
+    return #(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")*(self.fontSize or 10)*(.58 + (rawget(self,"extraWidth") or 0))
 end
 function methods:SetColorTexture(...) self.color={...} end
 function methods:IsVisible() return self.shown and (not rawget(self,"parent") or self.parent:IsVisible()) end
@@ -46,7 +49,8 @@ CreateFrame=function(kind,_,parent)
     local r=Node(kind,parent);frames[#frames+1]=r;return r
 end
 local loop,loopKey,stops,combat,reduced,edit=false,nil,0,false,false,false
-local current,shown,raises,selects=nil,false,0,0
+local shown,raises,profiles,diagnostics=false,0,0,0
+local profileAvailable=true
 local categories,registrations,notices,hidden=0,0,0,0
 Settings={RegisterCanvasLayoutCategory=function(p,name)assert(name=="Duels Reimagined");categories=categories+1;return p end,
     RegisterAddOnCategory=function()registrations=registrations+1 end}
@@ -64,10 +68,12 @@ local ns={Style={Action=function(parent,caption,variant)
     Settings={Get=function(key)assert(key=="reduceMotion");return reduced end},
     Window={frame={IsShown=function()return shown end,Raise=function()raises=raises+1 end},Toggle=function()shown=true end},
     EditMode={IsActive=function()return edit end},Header={IsFolded=function()return false end},
-    Navigation={SelectKey=function(s,p)current=s..":"..p;selects=selects+1 end},
+    CompetitiveUI={OpenMyProfile=function() assert(shown);profiles=profiles+1;return profileAvailable end},
+    DiagnosticsUI={Open=function()diagnostics=diagnostics+1 end},
     Theme={Refresh=noop},Tooltips={Hide=noop}}
 assert(loadfile(root.."/UI/BlizzardSettings.lua"))("DuelsReimagined",ns)
-assert(#buttons==2 and buttons[1].label.text=="Open Addon" and buttons[2].label.text=="Open Hall")
+assert(#buttons==3 and buttons[1].label.text=="Open Addon" and buttons[2].label.text=="My Profile" and buttons[3].label.text=="Diagnostics")
+assert(buttons[3].width<buttons[1].width and buttons[3].point[4]+buttons[3].width/2==312)
 local panel=ns.BlizzardLanding.panel
 local surface,layout=frames[2],frames[3]
 frames[#frames]:Fire("OnEvent");frames[#frames]:Fire("OnEvent")
@@ -75,15 +81,36 @@ assert(categories==1 and registrations==1)
 panel:Show();assert(loop and layout.scale==math.min(640/624,580/357.5))
 assert(panel.events.UI_SCALE_CHANGED and panel.events.DISPLAY_SIZE_CHANGED)
 local commands,dividers=0,0
+local commandText,commandLines={},{}
 for _,label in ipairs(labels) do
     if label.text and label.text:find("/duels",1,true) then
-        commands=commands+1
+        commands=commands+1;commandText[#commandText+1]=label
         assert(label:GetUnboundedStringWidth()<=label:GetWidth()-3,"command text clips")
         assert(not label.text:find("│",1,true) and not label.text:find("–",1,true))
     end
 end
-for _,texture in ipairs(textures) do if texture.color and texture.width==.75 and texture.height==11 then dividers=dividers+1 end end
+for _,texture in ipairs(textures) do if texture.color and texture.width==.75 and texture.height==11 then dividers=dividers+1;commandLines[#commandLines+1]=texture end end
 assert(commands==3 and dividers==2)
+local function CheckSpacing()
+    local function edge(region,side,ink)
+        return region.point[4]+side*(ink and region:GetUnboundedStringWidth() or region:GetWidth())/2
+    end
+    for i,line in ipairs(commandLines) do
+        local left=edge(line,-1)-edge(commandText[i],1,true)
+        local right=edge(commandText[i+1],-1,true)-edge(line,1)
+        assert(math.abs(left-14)<1e-8 and math.abs(right-left)<1e-8,"uneven command gaps")
+    end
+    assert(math.abs(edge(commandText[1],-1,true)+edge(commandText[3],1,true)-624)<1e-8,"group not centered")
+    for _,label in ipairs(commandText) do
+        assert(label:GetUnboundedStringWidth()<=label:GetWidth()-3)
+        assert(label.fontSize==commandText[1].fontSize,"inconsistent fonts")
+    end
+end
+CheckSpacing()
+-- Simulate unequal measured font widths at a new scale.
+commandText[1].extraWidth=.19;commandText[2].extraWidth=.08
+surface:Fire("OnSizeChanged");CheckSpacing()
+commandText[1].extraWidth=0;commandText[2].extraWidth=0
 local function CheckFit(w,h,parentScale)
     assert(math.abs(layout.scale-math.min(w/624,h/357.5))<1e-9)
     assert(624*layout.scale*parentScale<=w*parentScale+1e-8)
@@ -95,7 +122,7 @@ for _,case in ipairs({{940,620,.64},{640,580,1},{400,200,1.15},{280,510,1.4},{90
     panel:Dispatch("UI_SCALE_CHANGED");panel:Dispatch("DISPLAY_SIZE_CHANGED")
     assert(#queue==1,"scale events should coalesce")
     surface:SetSize(w,h) -- geometry settles after the event, not before
-    Drain();CheckFit(w,h,scale)
+    Drain();CheckFit(w,h,scale);CheckSpacing()
 end
 surface:SetSize(400,200);surface:Fire("OnSizeChanged");CheckFit(400,200,1)
 local previousScale=layout.scale
@@ -112,8 +139,13 @@ buttons[1]:Fire("OnEnter");buttons[1]:Fire("OnLeave");buttons[1]:Fire("OnHide");
 combat=true;buttons[1]:Fire("OnClick");Drain();assert(not shown and notices==1 and hidden==0)
 combat=false;edit=true;buttons[1]:Fire("OnClick");Drain();assert(not shown and notices==2)
 edit=false;buttons[1]:Fire("OnClick");combat=true;Drain();assert(not shown and hidden==0)
-combat=false;buttons[1]:Fire("OnClick");Drain();assert(shown and hidden==2 and selects==0)
-buttons[2]:Fire("OnClick");Drain();assert(current=="hall:overview" and selects==1 and raises==1)
+combat=false;buttons[1]:Fire("OnClick");Drain();assert(shown and hidden==2 and profiles==0 and diagnostics==0)
+buttons[2]:Fire("OnClick");Drain();assert(profiles==1 and raises==1 and diagnostics==0)
+profileAvailable=false;buttons[2]:Fire("OnClick");Drain();assert(profiles==2 and notices==3)
+shown=false;SettingsPanel:Show();GameMenuFrame:Show()
+buttons[3]:Fire("OnClick");Drain();assert(diagnostics==1 and not shown and profiles==2 and hidden==4)
+combat=true;buttons[3]:Fire("OnClick");Drain();assert(diagnostics==1 and notices==4)
+combat=false;buttons[2]:Fire("OnClick");edit=true;Drain();assert(profiles==2 and not shown);edit=false
 for i=1,5 do panel:Show();assert(loop);panel:Hide();assert(not loop) end
 assert(#textures==before)
-print("Native landing runtime: PASS (registration, fit, exact buttons, handoff, combat, reduced motion, cleanup)")
+print("Native landing runtime: PASS (registration, fit, three distinct actions, equal command gaps, handoff, combat, reduced motion, cleanup)")

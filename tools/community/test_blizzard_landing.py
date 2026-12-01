@@ -21,10 +21,14 @@ class BlizzardLandingTests(unittest.TestCase):
         self.assertLess(toc.index(r"UI\AccessIcons.lua"), toc.index(r"UI\BlizzardSettings.lua"))
         self.assertIn("## Interface: 120105, 16001", toc)
 
-    def test_two_native_buttons_and_public_command_hints(self):
+    def test_three_native_buttons_and_public_command_hints(self):
         s = read("UI/BlizzardSettings.lua")
-        self.assertEqual(re.findall(r'PlatedButton\("([^"]+)"', s), ["Open Addon", "Open Hall"])
-        self.assertIn('OpenDuels("hall", "overview")', s)
+        self.assertEqual(re.findall(r'PlatedButton\("([^"]+)"', s), ["Open Addon", "My Profile", "Diagnostics"])
+        self.assertIn('ns.CompetitiveUI.OpenMyProfile()', s)
+        self.assertIn('ns.DiagnosticsUI.Open()', s)
+        self.assertIn('COMMAND_GAP', s)
+        self.assertIn('local x = (BASE_W - total) / 2', s)
+        self.assertNotIn('Open Hall', s)
         self.assertIn('Style.Action(layout, caption, "landing-art")', s)
         self.assertIn('button:RegisterForClicks("LeftButtonUp")', read("UI/Style.lua"))
         self.assertIn('Label("|cffffd35e/duels|r', s)
@@ -92,7 +96,7 @@ class BlizzardLandingTests(unittest.TestCase):
                       'button:HookScript("OnHide"', 'RegisterCanvasLayoutCategory',
                       'RegisterAddOnCategory', 'InterfaceOptions_AddCategory',
                       'HideUIPanel(settings)', 'InCombat()', 'Later(function()',
-                      'ns.Navigation.SelectKey(section, page)', 'ns.Window.Toggle()',
+                      'Handoff(function()', 'ns.Window.Toggle()',
                       'event:RegisterEvent("PLAYER_LOGIN")', 'ns.Theme.Refresh()'):
             self.assertIn(token, s)
         self.assertIn('local landingArt = variant == "landing-art"', style)

@@ -62,26 +62,60 @@ local commandLabels = {
     Label("|cffffd35e/duels help|r - List commands", 312, 284, 160, 16, 10),
     Label("|cffffd35e/duels profile|r - View profile", 481, 284, 160, 16, 10),
 }
--- Real textures, not glyphs: never rely on a font's box-drawing repertoire.
-for _, x in ipairs({ 226, 398 }) do
+-- Measure actual text, not three equal columns. Keep one shared font size
+-- and a consistent gap on either side of both real divider textures.
+local commandDividers = {}
+local COMMAND_GAP, COMMAND_LINE, COMMAND_ROOM = 12, .75, 500
+for i, x in ipairs({ 226, 398 }) do
     local line = layout:CreateTexture(nil, "ARTWORK", nil, 2)
     line:SetColorTexture(.65, .56, .42, .65)
-    line:SetSize(.75, 11)
+    line:SetSize(COMMAND_LINE, 11)
     line:SetPoint("CENTER", layout, "TOPLEFT", x, -284)
     line:EnableMouse(false)
+    commandDividers[i] = line
 end
 local function FitCommands()
-    for _, label in ipairs(commandLabels) do
-        local face, _, flags = label:GetFont()
-        local measure = label.GetUnboundedStringWidth or label.GetStringWidth
-        if face and measure then
-            -- Re-measure with the actual client font at the new UI scale.
-            label:SetFont(face, 10, flags or "")
-            local size = 10
-            while size > 7 and measure(label) > label:GetWidth() - 3 do
-                size = size - .5
-                label:SetFont(face, size, flags or "")
-            end
+    local widths, total = {}, 0
+    local size = 10
+    while true do
+        total = #commandDividers * (2 * COMMAND_GAP + COMMAND_LINE)
+        for i, label in ipairs(commandLabels) do
+            local face, _, flags = label:GetFont()
+            if not face then return end
+            label:SetFont(face, size, flags or "")
+            local measure = label.GetUnboundedStringWidth or label.GetStringWidth
+            local oldWidth = label:GetWidth()
+            -- Some clients only expose the bounded measurement API.
+            if not label.GetUnboundedStringWidth then label:SetWidth(0) end
+            local width = measure and measure(label)
+            if not label.GetUnboundedStringWidth then label:SetWidth(oldWidth) end
+            if type(width) ~= "number" or width <= 0 then return end
+            widths[i] = width + 4
+            total = total + widths[i]
+        end
+        if total <= COMMAND_ROOM or size <= 7 then break end
+        size = size - .5
+    end
+    -- Keep the group inside the artwork even with an unexpectedly wide font.
+    if total > COMMAND_ROOM then
+        local spacing = #commandDividers * (2 * COMMAND_GAP + COMMAND_LINE)
+        local factor = (COMMAND_ROOM - spacing) / (total - spacing)
+        for i, width in ipairs(widths) do widths[i] = width * factor end
+        total = COMMAND_ROOM
+    end
+    local x = (BASE_W - total) / 2
+    for i, label in ipairs(commandLabels) do
+        local width = widths[i]
+        label:SetWidth(width)
+        label:ClearAllPoints()
+        label:SetPoint("CENTER", layout, "TOPLEFT", x + width / 2, -284)
+        x = x + width
+        local line = commandDividers[i]
+        if line then
+            x = x + COMMAND_GAP
+            line:ClearAllPoints()
+            line:SetPoint("CENTER", layout, "TOPLEFT", x + COMMAND_LINE / 2, -284)
+            x = x + COMMAND_LINE + COMMAND_GAP
         end
     end
 end
@@ -121,7 +155,8 @@ local function PlatedButton(caption, art, x, y, width, height)
     return button
 end
 local open = PlatedButton("Open Addon", "LandingArenaPrimary.png", 157, 184, 152, 35)
-local hall = PlatedButton("Open Hall", "LandingArenaSecondary.png", 317.5, 184, 149.5, 35)
+local profile = PlatedButton("My Profile", "LandingArenaSecondary.png", 317.5, 184, 149.5, 35)
+local diagnostics = PlatedButton("Diagnostics", "LandingArenaSecondary.png", 268, 220, 88, 18.5)
 
 -- One existing Motion loop for both braziers. No dedicated OnUpdate, timer,
 -- or model/particle system. Stops when hidden and honors reduced motion.
@@ -202,11 +237,11 @@ end
 local function Later(fn)
     if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0, fn) else fn() end
 end
-local function OpenDuels(section, page)
+local function Handoff(action)
     if InCombat() then Notice("Close Blizzard Settings after combat, then use /duels.");return end
     if ns.EditMode and ns.EditMode.IsActive() then Notice("Finish editing your layout first.");return end
     Later(function()
-        if InCombat() then return end
+        if InCombat() or (ns.EditMode and ns.EditMode.IsActive()) then return end
         local settings = _G.SettingsPanel
         if settings and settings.IsShown and settings:IsShown() then
             if type(HideUIPanel) ~= "function" then Notice("Close Blizzard Settings, then use /duels.");return end
@@ -215,17 +250,32 @@ local function OpenDuels(section, page)
         local menu = _G.GameMenuFrame
         if menu and menu.IsShown and menu:IsShown() and type(HideUIPanel) == "function" then HideUIPanel(menu) end
         Later(function()
-            if InCombat() then return end
+            if InCombat() or (ns.EditMode and ns.EditMode.IsActive()) then return end
             if settings and settings.IsShown and settings:IsShown() then Notice("Close Blizzard Settings, then use /duels.");return end
-            if not ns.Window or not ns.Window.frame then return end
-            if not ns.Window.frame:IsShown() then ns.Window.Toggle() else ns.Window.frame:Raise() end
-            if ns.Header and ns.Header.IsFolded and ns.Header.IsFolded() then ns.Header.Fold(false) end
-            if section and ns.Navigation and ns.Navigation.SelectKey then ns.Navigation.SelectKey(section, page) end
+            action()
         end)
     end)
 end
-open:SetScript("OnClick", function() OpenDuels() end)
-hall:SetScript("OnClick", function() OpenDuels("hall", "overview") end)
+local function OpenDuels(openProfile)
+    Handoff(function()
+        if not ns.Window or not ns.Window.frame then return end
+        if not ns.Window.frame:IsShown() then ns.Window.Toggle() else ns.Window.frame:Raise() end
+        if not ns.Window.frame:IsShown() then return end
+        if ns.Header and ns.Header.IsFolded and ns.Header.IsFolded() then ns.Header.Fold(false) end
+        if openProfile then
+            if not ns.CompetitiveUI or not ns.CompetitiveUI.OpenMyProfile or not ns.CompetitiveUI.OpenMyProfile() then
+                Notice("Your profile is unavailable right now.")
+            end
+        end
+    end)
+end
+open:SetScript("OnClick", function() OpenDuels(false) end)
+profile:SetScript("OnClick", function() OpenDuels(true) end)
+diagnostics:SetScript("OnClick", function()
+    Handoff(function()
+        if ns.DiagnosticsUI and ns.DiagnosticsUI.Open then ns.DiagnosticsUI.Open() end
+    end)
+end)
 panel:SetScript("OnShow", function()
     panel:RegisterEvent("UI_SCALE_CHANGED")
     panel:RegisterEvent("DISPLAY_SIZE_CHANGED")
