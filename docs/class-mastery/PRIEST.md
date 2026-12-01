@@ -167,3 +167,58 @@ Selected Nov 18 and late-November public discussions (not representative survey)
 - https://worldofwarcraft.blizzard.com/en-us/news/24301514 (baseline changes, historical)
 - https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-10-2026 (Nov 25 heading indexed; full fetch 403; Vampiric Embrace group vs solo change needs reconciliation)
 No claim of complete hotfix review or current installed build. Next: finish Forever opponent research and exact builds/gear, close Retail conditional claims, then exact overview content and visual approval. No Lua or runtime changes; no live tests.
+
+## Forever matchup coverage and preparation — 2026-12-01
+Status: 27/27 opponent talent-tree slots have initial drafts; not release verified. Inspected Polestar v0.4.4.1 QoL/ClassSpells.lua first (generated trained-rank catalogue, not a full talent/pet ability list). No code copied. Forever trees allow hybrid allocations; opponent tree name is an educational filter, not evidence that a specific talent is learned. No universal matchup difficulty or arena/BG ranking used.
+### Opponent draft queue
+| Opponent | Threats to check | Original duel teaching focus |
+|---|---|---|
+| Arms | Mortal Strike, Hamstring | Respect healing reduction and plan fear around immunity; protect cast windows. |
+| Fury | Bloodthirst, sustained attacks | Create casting space without relying on one slow; prepare protection. |
+| Protection Warrior | Shield Slam, Shield Bash | Avoid unnecessary hardcasts at melee range; sustain magic pressure. |
+| Beast Mastery | Bestial Wrath, Intimidation | Prepare for empowered pet pressure; do not assume fear stops an immune pet. |
+| Marksmanship | Sniper Shot, Scatter Shot | Account for ranged burst and control; exploit terrain if permitted. |
+| Survival | Traps, Lacerating Strikes | Avoid predictable trap paths; prepare for close-range attacks. |
+| Assassination | Cold Blood, Kidney Shot | Plan survival around stun-based pressure. |
+| Combat Rogue | Adrenaline Rush, Kick | Manage sustained pressure and seek safer casting windows. |
+| Subtlety | Preparation, Vanish | Plan for repeated offensive attempts; track only observed use. |
+| Arcane | Arcane Power, Presence of Mind | Respect burst and Counterspell before committing casts. |
+| Fire | Combustion, Blast Wave | Preserve recovery tools for concentrated Fire pressure. |
+| Frost | Ice Barrier, Frost Nova, Ice Block | Dispel eligible effects; do not commit damage into immunity. |
+| Affliction | Siphon Life, Curse of Exhaustion | Plan sustained pressure around damage over time and slows. |
+| Demonology | Soul Link, demon abilities | Recognize damage sharing and independent pet attacks. |
+| Destruction | Immolate, Conflagrate, Shadowburn | Contest dangerous casts, preserve protection for burst. |
+| Elemental | Lightning Mastery, Earth Shock | Prepare for spell burst and interruptions. |
+| Enhancement | Maelstrom Weapon, Rage of the Farseer | Limit melee pressure without assuming distance guarantees safety. |
+| Restoration Shaman | Nature's Swiftness, Riptide | Balance mana pressure with healing disruption and totems. |
+| Holy Paladin | Divine Favor, Holy Shock | Seek sustainable damage and opportunities to disrupt recovery. |
+| Protection Paladin | Shieldsworn, Hammer of Justice | Recognize protection windows before spending damage. |
+| Retribution | Seal of Command, Repentance | Survive first exchange and account for Divine Shield. |
+| Balance | Moonkin Form, Starfire | Contest powerful casts and recognize healing transitions. |
+| Feral Combat | Feral Charge, bleeds | Prepare for movement and physical pressure. |
+| Restoration Druid | Swiftmend, Nature's Swiftness | Consider eligible healing dispels and mana efficiency. |
+| Discipline | Power Word: Shield, Penance | Account for absorption and opportunities to disrupt recovery. |
+| Holy Priest | Direct healing, defensive talents | Maintain efficient pressure rather than exhausting mana. |
+| Shadow | Silence, Psychic Scream, Shadow Word: Death | Manage buffs, disease effects, control and finishing opportunities. |
+### Source and patch review
+- https://wowforevertalentcalc.com/pvp-builds/ (26 Nov, all 27 tree labels and capstones); https://mobalytics.gg/wow-forever/pvp-class-guides (index, current linked dates vary); https://seemeta.com/en/wow-forever/pvp-tier-list (26 Nov, editorial BG/world PvP, individual talent descriptions only); https://wowcamp.fun/en/pvp/priest/ (27 Nov guide update, class-level matchup context; several recommendations concern BG or group play, not copied); https://foreverbattlegrounds.com/classes/ (27 Nov, BG context only).
+- Specific opponent guides: https://mobalytics.gg/wow-forever/classes/warrior-pvp-guide ; https://mobalytics.gg/wow-forever/profile/feor/classes/beast-mastery-hunter-pvp-guide ; https://mobalytics.gg/wow-forever/classes/rogue-pvp-guide?ws-ngf5-25=activeVariantId%2C1 ; https://mobalytics.gg/wow-forever/classes/priest-pvp-guide ; https://games.cobaltgraphics.eu/wow-forever/warlock/affliction/pvp/ ; https://games.cobaltgraphics.eu/wow-forever/warlock/demonology/pvp/ ; https://games.cobaltgraphics.eu/wow-forever/warlock/destruction/pvp/ (older Nov 10 snapshots; recheck hotfixes). Some sources inspected via indexed excerpts, not every full page or spell record.
+- Official compilation accessible at https://news.blizzard.com/en-us/article/24315281/wow-forever-hotfixes-november-25-2026 . Relevant corrections: Fear Ward can be cast without breaking Shadowform; Vampiric Embrace maintenance change gives caster double group coefficient (20% personal healing from Shadow damage under applicable effect, unchanged solo per Blizzard; verify actual PvP modifiers). Nov 25 pet melee crit bug fixed and Balance talent restructuring; avoid prepatch talent claims. https://thott.bot/patch-notes (Nov 30, build 71139; third-party reports an item/aura change and no official Nov 30 notes). Not proof no later hotfix exists. Exact enemy ability IDs, learned status, PvP tuning and detailed duel strategies remain pending.
+### Forever gearing progression
+Two published gearing references agree on the Raiment damage-oriented sets: Alliance Premier Voidcloth, Horde Premier Satin. Rare set pieces are a candidate first goal, particularly 4-piece fear duration bonus. Epic equivalents use different set thresholds and rank-gated seals. Published bonus values: rare 2-piece +23 spell damage/healing, 4-piece +1 sec Psychic Scream, 6-piece +20 stamina; epic 2-piece stamina, 3-piece fear, 6-piece spell damage/healing. Verify actual equipped tooltip; no assumption of current rank eligibility.
+| Slot | Alliance rare | Horde rare | Epic seal rank |
+|---|---|---|---|
+| Head | Premier Voidcloth Diadem | Premier Satin Cowl | 13 |
+| Shoulder | Premier Voidcloth Amice | Premier Satin Shoulderpads | 12 |
+| Chest | Premier Voidcloth Robes | Premier Satin Vestments | 13 |
+| Legs | Premier Voidcloth Leggings | Premier Satin Trousers | 12 |
+| Hands | Premier Voidcloth Gloves | Premier Satin Gloves | 10 |
+| Feet | Premier Voidcloth Boots | Premier Satin Boots | 9 |
+| Waist | Premier Voidcloth Cord | Premier Satin Sash | 8 |
+| Wrist | Premier Voidcloth Cuffs | Premier Satin Cuffs | 8 |
+Other equipment candidates: faction Greater Insignia (control break), Weakness Analyzer (offensive, source lists 125 Tarnished Undermine Real), Briarwood Reed, Talisman of Arathor/Defiler's Talisman (physical absorption), Arena Grand Master (absorption), Headmaster's Charge (Scholomance), Blade of the New Moon (Dire Maul), Sageclaw/Mindfang (Arathi Basin reputation), Premier Grand Marshal's Stave/Premier High Warlord's War Staff (rank 14 future goal; current season cap unknown). Do not prescribe item acquisition or usage as mandatory; tournament rules, current rank availability, item IDs, tooltips, costs, profession/consumable rules need verification. No fake BiS ranking.
+Sources: https://conquestcapped.com/guides/wow-forever/shadow-priest-pvp-gear/ (full gear sections inspected); https://wowcamp.fun/en/pvp/priest/ (PvP set section).
+### Forever talent clarification
+ConquestCapped 30 Nov: 15/3/33 BG candidate favors Early Demise; 17/3/31 anti-melee/world candidate trades two points into Improved Inner Fire. ElitistGaming 26 Nov, claimed client build 1.60.1.71139, offers a separate 18/0/33 PvP candidate, emphasizing Blackout 5/5, Improved Psychic Scream 2/2, Silence 1/1, Silent Resolve 3/3, Martyrdom 2/2. Neither establishes optimal duel build. Teach why trade damage for defense. Only selected ranks corroborated; no complete node list or native validation yet. Sources: https://conquestcapped.com/guides/wow-forever/shadow-priest-pvp-talents/ ; https://elitistgaming.com/guides/wow-forever-talents/priest/shadow . Commercial guide sources are secondary, no service endorsements. Source claim that all 51 points fit not independently tested.
+### Next checkpoint
+Retail/Forever basic draft coverage now 40+27 = 67 slots; all still draft, not detailed verified counterplay. Move from broad notes to exact player-facing content and client-specific UI: select a small default-size Learn overview and Builds/Combat/Matchups layout, include approved Community Perspective, then iterate visually before any runtime code. Continue exact talent node/gear/ability review and deeper matchup cards in the same class document. Live testing planned Dec 15; no claims of PASS. No code, TOC, gameplay or storage changes in this research step.
