@@ -261,9 +261,8 @@ function M.New(parent,onLayout)
     for i,name in ipairs(tabs) do local index=i
         local b=Button(nav,name,function()tab=index;Refresh(true)end);SetEmblem(b.symbol,tabArt[i]);tabButtons[i]=b
     end
-    local intro=Label(f,"",12,C.muted);local source=Label(f,"",11,C.muted)
-    local section=Label(f,"",22,C.pale)
-    local sectionRule=Texture(f,"ARTWORK",0);sectionRule:Hide()
+    local pageLabels={intro=Label(f,"",12,C.muted),source=Label(f,"",11,C.muted),section=Label(f,"",22,C.pale),sectionRule=Texture(f,"ARTWORK",0)}
+    pageLabels.sectionRule:Hide()
     local panels,overviewPanels={},{}
     local function NewPanel(theme)
         local p=Panel(f,theme);p:Hide()
@@ -491,16 +490,24 @@ function M.New(parent,onLayout)
         end
         At(p.detail,p,dx,dy,right,at);At(p,f,0,top,w,dy+at);p:Show();return top+dy+at+gap
     end
+    local function PreparePage()
+        if abilityPane then abilityPane:Hide() end
+        if buildsPane and (tab~=3 or not guide) then buildsPane.Hide() end
+    end
+    local function LayoutBuilds(w,y)
+        if not buildsPane then buildsPane=ns.ClassBuildsUI.New(f,Refresh,SetSpecIcon) end
+        local height=buildsPane.Layout(client,class,spec,w,accent)
+        At(buildsPane.frame,f,0,y,w,height);return height
+    end
     function D.Layout(w,viewport)
         w=math.max(1,w);f:SetWidth(w)
-        if abilityPane then abilityPane:Hide() end
-        if buildsPane and tab~=3 then buildsPane.Hide() end
+        PreparePage()
         for _,p in ipairs(panels) do p:Hide() end
         for _,p in pairs(overviewPanels) do p:Hide() end
         for _,b in ipairs(icons) do b:Hide() end
         for _,b in ipairs(overviewIcons) do b:Hide() end
         for _,l in ipairs(arrows) do l:Hide() end
-        opponent:Hide();enemy:Hide();rankPick:Hide();section:Hide();sectionRule:Hide()
+        opponent:Hide();enemy:Hide();rankPick:Hide();pageLabels.section:Hide();pageLabels.sectionRule:Hide()
         local selected=Contains(specs,spec)
         local specPresentation
         presentation,specPresentation,accent=Presentation(class,spec)
@@ -594,11 +601,11 @@ function M.New(parent,onLayout)
             b:Show();return b
         end
         local function Featured(items)
-            section:SetText("Featured Abilities");At(section,f,4,y,w-8,26);section:Show()
+            pageLabels.section:SetText("Featured Abilities");At(pageLabels.section,f,4,y,w-8,26);pageLabels.section:Show()
             if w>=540 then
                 local start=math.min(w-20,244)
-                sectionRule:SetColorTexture(C.gold[1],C.gold[2],C.gold[3],.58)
-                At(sectionRule,f,start,y+14,w-start-3,1);sectionRule:Show()
+                pageLabels.sectionRule:SetColorTexture(C.gold[1],C.gold[2],C.gold[3],.58)
+                At(pageLabels.sectionRule,f,start,y+14,w-start-3,1);pageLabels.sectionRule:Show()
             end
             y=y+29
             local cols=wide and 3 or (w>=540 and 2 or 1);local bw=(w-gap*(cols-1))/cols
@@ -629,12 +636,11 @@ function M.New(parent,onLayout)
             return h+96
         end
         if not guide then
-            if buildsPane then buildsPane.Hide() end
-            intro:SetText("Guide availability");At(intro,f,0,y,w,22);y=y+28
+            pageLabels.intro:SetText("Guide availability");At(pageLabels.intro,f,0,y,w,22);y=y+28
             Full("Guide under review",selected and "This specialization's handbook has not been published in this test build. Select another specialization of your own class if available." or "Your class or game version could not be identified. No other class guide will be substituted.","overview",112)
-            source:SetText("No guide content available for this selection.");At(source,f,0,y,w,26);f:SetHeight(y+32);return y+32
+            pageLabels.source:SetText("No guide content available for this selection.");At(pageLabels.source,f,0,y,w,26);f:SetHeight(y+32);return y+32
         end
-        intro:SetText("Research preview  •  "..tabs[tab].."  •  Not live verified");At(intro,f,4,y,w-8,20);y=y+24
+        pageLabels.intro:SetText("Research preview  •  "..tabs[tab].."  •  Not live verified");At(pageLabels.intro,f,4,y,w-8,20);y=y+24
         if tab==1 then
             local o=guide.overviewPage
             Full(o.title or "Playstyle",o.overview.."\n|cffffd36aWin condition:|r "..o.win,"overview",metrics.story,presentation.story or presentation.banner)
@@ -663,9 +669,7 @@ function M.New(parent,onLayout)
             if finish then y=finish
             else Full("Abilities under review","Source-backed lessons for this specialization are not available yet.","overview",100) end
         elseif tab==3 then
-            if not buildsPane then buildsPane=ns.ClassBuildsUI.New(f,Refresh,SetSpecIcon) end
-            local height=buildsPane.Layout(client,class,spec,w,accent)
-            At(buildsPane.frame,f,0,y,w,height);y=y+height+gap
+            y=y+LayoutBuilds(w,y)+gap
         elseif tab==4 then
             local left=wide and math.floor(w*.56) or w;local right=w-left-gap;local ly=y;local top=y
             for _,r in ipairs(guide.rotation) do ly=ly+Sequence(0,ly,left,r)+gap end
@@ -700,7 +704,7 @@ function M.New(parent,onLayout)
             if b then reviewed=b.checked;links=table.concat(b.sources,"\n") end
         end
         Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
-        source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34
+        pageLabels.source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(pageLabels.source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34
     end
     return D
 end

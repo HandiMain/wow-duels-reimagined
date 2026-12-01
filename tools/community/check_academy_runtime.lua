@@ -44,6 +44,37 @@ assert(ns.CombatRecorder.RunSelfTest()==18)
 assert(ns.AbilityKnowledge.RunSelfTest())
 assert(ns.AbilityKnowledge.RunHandbookTest())
 assert(ns.TalentPlanner.RunSelfTest())
+do
+    local P=ns.TalentPlanner
+    local g=P.Graph("forever","PRIEST")
+    local ranks=P.Presets("forever","PRIEST",258)[1].ranks
+    local ids,byNode={},{}
+    for spell,n in pairs(g.nodes) do
+        ids[#ids+1]=n.node
+        byNode[n.node]={entryIDs={spell},activeRank=ranks[spell] or 0,currentRank=ranks[spell] or 0,maxRanks=n.cap,groupIDs={},visibleEdges={},isVisible=true}
+    end
+    for group,list in pairs(g.groups) do
+        for _,id in ipairs(list) do table.insert(byNode[g.nodes[id].node].groupIDs,group) end
+    end
+    for _,edge in ipairs(g.edges) do
+        table.insert(byNode[g.nodes[edge[1]].node].visibleEdges,{type=3,targetNode=g.nodes[edge[2]].node})
+    end
+    local oldTraits,oldTalents,oldSpecs=C_Traits,C_ClassTalents,C_SpecializationInfo
+    C_ClassTalents={GetActiveConfigID=function()return 1 end}
+    C_SpecializationInfo=nil
+    C_Traits={GetTreeNodes=function()return ids end,GetNodeInfo=function(_,id)return byNode[id] end,
+        GetEntryInfo=function(_,id)return {definitionID=id}end,GetDefinitionInfo=function(id)return {spellID=id}end}
+    assert(P.ReadForever("forever","PRIEST"),"matching reference graph")
+    local n=byNode[g.nodes[15326].node];local cap=n.maxRanks;n.maxRanks=cap+1
+    assert(not P.ReadForever("forever","PRIEST"),"changed max rank rejected");n.maxRanks=cap
+    local group=n.groupIDs;n.groupIDs=nil
+    assert(not P.ReadForever("forever","PRIEST"),"missing group evidence rejected");n.groupIDs=group
+    local edge=byNode[g.nodes[g.edges[1][1]].node];local e=edge.visibleEdges;edge.visibleEdges={}
+    assert(not P.ReadForever("forever","PRIEST"),"missing prerequisite rejected");edge.visibleEdges=e
+    n.currentRank=0;assert(P.ReadForever("forever","PRIEST").staged)
+    C_Traits,C_ClassTalents,C_SpecializationInfo=oldTraits,oldTalents,oldSpecs
+    print("Talent planner: matching native fixture, rank, edge and group mismatch gates passed")
+end
 assert(ns.CombatReviewUI.RunSelfTest())
 assert(ns.CombatReviewAnalysis.RunSelfTest())
 local old={version=1,scope="LOCAL_TEST",state="Completed",client="retail",outcome="lost",elapsed=2000,rows={},failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10}
@@ -229,12 +260,16 @@ do
         function r:SetShown(b)self.shown=not not b end
         function r:Show()self.shown=true end
         function r:Hide()self.shown=false end
+        function r:IsShown()return self.shown end
+        function r:GetText()return self.text or "" end
+        function r:SetEnabled(v)self.enabled=v end
+        function r:CreateLine()return Region(self)end
         function r:SetScript(k,fn)self[k]=fn end
         function r:HookScript()end
         function r:UnregisterAllEvents()end
         function r:RegisterEvent()end
         function r:CreateTexture()return Region(self)end
-        for _,name in ipairs({"SetWordWrap","SetJustifyV","SetJustifyH","SetSpacing","SetTextColor","SetVertexColor","SetColorTexture","SetAllPoints","SetGradientAlpha","EnableMouse"}) do r[name]=function()end end
+        for _,name in ipairs({"SetWordWrap","SetJustifyV","SetJustifyH","SetSpacing","SetTextColor","SetVertexColor","SetColorTexture","SetAllPoints","SetGradientAlpha","EnableMouse","SetAutoFocus","SetMaxLetters","ClearFocus","SetFocus","HighlightText","SetMultiLine","SetAlpha","SetDesaturated","SetStartPoint","SetEndPoint","SetThickness"}) do r[name]=function()end end
         return r
     end
     local function Mask()return {regions={},SetAlpha=function()end} end
@@ -390,7 +425,7 @@ do
     kind="forever";D.Open();assert(VisibleButton("Abilities")).OnClick(VisibleButton("Abilities"))
     p,ids=VerifyAbilities(950,"forever");assert(p.name.text=="Mind Blast")
     ids[15407].OnClick(ids[15407]);p=VerifyAbilities(950,"forever")
-    assert(p.name.text=="Mind Flay" and p.cards[2].body.text:find("Shadow talent",1,true))
+    assert(p.name.text=="Mind Flay" and p.cards[2].body.text:find("Dark Inspiration",1,true))
     local rankButton
     for _,b in ipairs(p.detail.children) do if b.shown and b.label and b.label.text=="Rank 1 (preview)" then rankButton=b end end
     assert(rankButton and rankButton:GetFrameLevel()>p.detail:GetFrameLevel());rankButton.OnClick(rankButton);assert(#ns.testChoices.choices==6)
@@ -404,6 +439,28 @@ do
     treeMode="missing";Verify(950,{589,8092,17})
     treeMode="legacy"
     kind="retail";D.Open();Verify(950,{34914,8092,47585})
+    -- Exercise the real Builds renderer on both clients and all shared sections.
+    local previousSettings=ns.Settings;ns.Settings=S
+    local B
+    B=ns.ClassBuildsUI.New(rootFrame,function()end,function(icon,_,_,id)icon:SetTexture(specTextures[id])end)
+    local function FindControl(frame,label)
+        if frame.shown==false then return nil end
+        if frame.label and frame.label.text==label and frame.OnClick then return frame end
+        for _,child in ipairs(frame.children) do local found=FindControl(child,label);if found then return found end end
+    end
+    local function CheckBuilds(client)
+        for _,width in ipairs({620,950,1600}) do
+            local height=B.Layout(client,"PRIEST",258,width,{.6,.4,.8})
+            assert(height>0 and B.frame.h==height)
+        end
+        for _,section in ipairs({"Stats","Gear","Enhancements","Racials","Macros","Talents"}) do
+            local button=assert(FindControl(B.frame,section),section);button.OnClick(button)
+            assert(B.Layout(client,"PRIEST",258,950,{.6,.4,.8})>0)
+        end
+        B.Hide();assert(not B.frame:IsShown())
+    end
+    CheckBuilds("forever");CheckBuilds("retail");ns.Settings=previousSettings
+    print("Builds: both client renderers and six sections exercised in isolated layout")
     local shadowTheme=M.ThemeFor("PRIEST",258,"overview")
     assert(shadowTheme.fill[1]==.065 and shadowTheme.fill[2]==.044 and shadowTheme.fill[3]==.090)
     local mageTheme=M.ThemeFor("MAGE",63,"overview")

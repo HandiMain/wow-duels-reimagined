@@ -74,6 +74,7 @@ function M.New(parent,relayout,specIcon)
     local status=Label(f,"",12,muted)
     local tree=Panel(f);local detail=Panel(f);local retailList=Panel(f);local retailCenter=Panel(f)
     local treeHead={};local nodes={};local lines={}
+    local edgeLayer=CreateFrame("Frame",nil,tree);edgeLayer:SetAllPoints(tree);edgeLayer:EnableMouse(false);edgeLayer:SetFrameLevel(tree:GetFrameLevel()+2)
     for i=1,3 do
         local p=Panel(tree);p.icon=Tex(p);p.title=Label(p,"",17,C.pale);p.points=Label(p,"",13,gold);treeHead[i]=p
     end
@@ -166,7 +167,7 @@ function M.New(parent,relayout,specIcon)
     end)
     for i,caption in ipairs(sections) do
         local key=caption
-        navButtons[i]=Button(nav,caption,function()section=key;state.section=key;state.copy=nil;name:ClearFocus();copyField:ClearFocus();W.CloseChoices();Redraw()end)
+        navButtons[i]=Button(nav,caption,function()section=key;state.section=key;state.copy=nil;state.copyIndex=nil;name:ClearFocus();copyField:ClearFocus();for _,p in ipairs(extraCards) do if p.field then p.field:ClearFocus() end end;W.CloseChoices();Redraw()end)
     end
     local function Clear()
         toolbar:Hide();tree:Hide();detail:Hide();retailList:Hide();retailCenter:Hide()
@@ -182,7 +183,7 @@ function M.New(parent,relayout,specIcon)
     local function Node(id)
         if nodes[id] then return nodes[id] end
         local b=SpellButton(tree,function(self)state.selected=self.spellID;state.resetConfirm=nil;Message("");Redraw()end)
-        b.spellID=id;nodes[id]=b;return b
+        b:SetFrameLevel(tree:GetFrameLevel()+3);b.spellID=id;nodes[id]=b;return b
     end
     local function DrawForever(w,y)
         local wide=w>=840;local tw=wide and math.floor(w*.65) or w;local dw=wide and w-tw-10 or w
@@ -226,12 +227,12 @@ function M.New(parent,relayout,specIcon)
             b.rim:SetColorTexture(c[1],c[2],c[3],1)
             b.rank:SetText((state.ranks[id] or 0).."/"..n.cap);At(b.rank,b,0,sz-8,sz,17);b:Show()
         end
-        if tree.CreateLine then
+        if edgeLayer.CreateLine then
             for i,e in ipairs(graph.edges) do
                 local l=lines[i]
-                if not l then l=tree:CreateLine(nil,"BACKGROUND");lines[i]=l end
+                if not l then l=edgeLayer:CreateLine(nil,"ARTWORK");lines[i]=l end
                 local a,b=loc[e[1]],loc[e[2]]
-                l:SetStartPoint("TOPLEFT",tree,a.x,-a.y);l:SetEndPoint("TOPLEFT",tree,b.x,-b.y);l:SetThickness(2)
+                l:SetStartPoint("TOPLEFT",edgeLayer,a.x,-a.y);l:SetEndPoint("TOPLEFT",edgeLayer,b.x,-b.y);l:SetThickness(2)
                 local selected=(state.ranks[e[1]] or 0)>=graph.nodes[e[1]].cap and (state.ranks[e[2]] or 0)>0
                 l:SetColorTexture(selected and .86 or .35,selected and .69 or .29,selected and .33 or .24,1);l:Show()
             end
@@ -361,12 +362,13 @@ function M.New(parent,relayout,specIcon)
                 if not p.copyButton then p.copyButton=Button(p,"Show macro",function(self)
                     state.copy=self.code;state.copyIndex=self.index;Redraw()
                     if self.field then self.field:SetFocus();self.field:HighlightText() end
-                end);p.field=CreateFrame("EditBox",nil,p,"InputBoxTemplate");p.field:SetAutoFocus(false);p.field:SetMaxLetters(512)
+                end);p.field=CreateFrame("EditBox",nil,p,"InputBoxTemplate");p.field:SetAutoFocus(false);p.field:SetMultiLine(true);p.field:SetMaxLetters(512)
                     p.field:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
                     p.field:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
+                    p.field:SetScript("OnHide",function(self)self:ClearFocus()end)
                 end
                 p.copyButton.code=item[3];p.copyButton.index=i;p.copyButton.field=p.field;At(p.copyButton,p,12,h,130,28);p.copyButton:Show();h=h+36
-                if state.copyIndex==i and state.copy then p.field:SetText(state.copy);At(p.field,p,16,h,w-32,30);p.field:Show();h=h+35 else p.field:Hide() end
+                if state.copyIndex==i and state.copy then p.field:SetText(state.copy);At(p.field,p,16,h,w-32,64);p.field:Show();h=h+69 else p.field:Hide() end
                 p:SetHeight(h+6);h=h+6
             elseif p.copyButton then p.copyButton:Hide();p.field:Hide() end
             y=y+h+8
@@ -376,6 +378,7 @@ function M.New(parent,relayout,specIcon)
     end
     function D.Invalidate()dirtyRead=true end
     function D.Hide()
+        if not f:IsShown() then return end
         name:ClearFocus();copyField:ClearFocus()
         for _,p in ipairs(extraCards) do if p.field then p.field:ClearFocus() end end
         f:Hide();W.CloseChoices()
@@ -387,7 +390,7 @@ function M.New(parent,relayout,specIcon)
             identity=key;guide=K.GetBuildGuide(client,class,spec);graph=P.Graph(client,class);live=nil;dirtyRead=true
             if not states[key] then
                 local p=graph and P.Presets(client,class,spec)[1]
-                states[key]={section="Talents",ranks=p and Copy(p.ranks) or {},name=p and p.name or "",origin=p and p.note or "New virtual draft",message="",profile=1}
+                states[key]={section="Talents",ranks=p and Copy(p.ranks) or {},name=p and p.name or "",origin=p and p.note or "New virtual draft",message="",profile=1,selected=graph and 14747 or nil}
             end
             state=states[key];section=state.section;name:SetText(state.name or "")
         end
