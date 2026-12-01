@@ -3,7 +3,7 @@ local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local A=ns.CombatReviewAnalysis
 local D={};ns.CombatReviewDashboard=D
-local tabs={"Timeline","Analysis","Dual Review"}
+local tabs={"Timeline","Analysis","Comparison","Dual Review"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
 local function Time(ms)return string.format("%.2fs",ms/1000)end
 local function At(f,p,x,y,w,h)
@@ -33,6 +33,7 @@ function D.New(parent,onLayout)
     local V={};local f=CreateFrame("Frame",nil,parent);f:Hide();V.frame=f
     local record,revision,note,analysis=nil,nil,"",nil
     local latestID,savedMode,ids,first,confirmDelete=nil,false,{},1,nil
+    local comparisonIDs,comparisonIndex={},1
     local tab=1;local raw;local content=CreateFrame("Frame",nil,f);local page=CreateFrame("Frame",nil,content)
     local tabButtons,cards,dots,bars={},{},{},{}
     local relayout,Switch
@@ -160,12 +161,17 @@ function D.New(parent,onLayout)
             if not self.items or not ns.DualReview.GetPair(revision) then return end
             local v=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1
             local name,icon=Spell(v.row);b.icon:SetTexture(icon)
-            dualDetail:SetText((v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED").." | "..Signed(v.relative).." | "..name.." ("..v.row.id..") | "..v.row.event:gsub("_"," ").." | "..A.roles[A.Role(record.client,v.row)]..(#self.items>1 and " | Click again for nearby events" or ""))
+            local k=ns.AbilityKnowledge.Get(record.client,v.row.id)
+            local detail=(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED").." | "..Signed(v.relative).." | "..name.." | "..v.row.event:gsub("_"," ").." | "..A.roles[A.Role(record.client,v.row)]
+            if k then detail=detail.."\n"..k.purpose end
+            if v.side==2 then detail=detail.."\n"..A.Counterplay(record,v.row,analysis)
+            elseif k then detail=detail.."\n"..k.focus end
+            dualDetail:SetText(detail..(#self.items>1 and "\nClick again for nearby events." or ""))
         end)
         dualMarkers[i]=b;return b
     end
     local function PaintDual(pair,y,w)
-        local height=238
+        local height=344
         At(dualPlot,page,0,y,w,height);dualPlot:Show()
         At(dualTitle,dualPlot,12,8,w-24,24)
         dualHint:SetText("Approximate countdown alignment. Server/countdown checks allow timing uncertainty; no causal or effectiveness claims. Peer omissions: "..pair.restricted.." restricted / "..pair.omitted.." capacity.")
@@ -196,7 +202,7 @@ function D.New(parent,onLayout)
         end
         for i=used+1,#dualMarkers do dualMarkers[i].items=nil;dualMarkers[i]:Hide() end
         dualDetail:SetText("Select a spell marker to inspect either player's observation. Click clustered markers again to cycle.")
-        At(dualDetail,dualPlot,12,182,w-24,48)
+        At(dualDetail,dualPlot,12,182,w-24,152)
         return y+height+9
     end
     -- Reusable visual rows: one icon, a readable label, a bar or concise timing.
@@ -248,7 +254,51 @@ function D.New(parent,onLayout)
         At(p.tail,p,12+7*(size+7),37,40,22);p:Show();return y+82
     end
     local roleTitle=Label(page,"Observed ability roles",16,C.pale)
+    local momentTitle=Label(page,"Key moments • click to inspect",16,C.pale)
+    local momentButtons={}
+    local comparePrevious=Button(page,"Previous duel",function()comparisonIndex=math.max(1,comparisonIndex-1);relayout()end)
+    local compareNext=Button(page,"Next duel",function()comparisonIndex=math.min(#comparisonIDs,comparisonIndex+1);relayout()end)
+    local function RefreshComparisons()
+        comparisonIDs={};comparisonIndex=1
+        if not record then return end
+        local seen,matched,other={}, {},{}
+        local class=record.evidence and record.evidence.opponentClass
+        for _,saved in ipairs({false,true}) do
+            for _,id in ipairs(ns.Settings.GetAcademyReviewIDs(saved)) do
+                if not seen[id] and id~=revision then
+                    seen[id]=true
+                    local s=ns.Settings.GetAcademyReviewSummary(id)
+                    if s and s.client==record.client then
+                        local dest=class and s.opponentClass==class and matched or other
+                        if #dest<100 then dest[#dest+1]=id end
+                    end
+                end
+            end
+        end
+        table.sort(matched,function(a,b)return a>b end);table.sort(other,function(a,b)return a>b end)
+        for _,id in ipairs(matched) do comparisonIDs[#comparisonIDs+1]=id end
+        for _,id in ipairs(other) do comparisonIDs[#comparisonIDs+1]=id end
+    end
     local function TimelineExtras(y,w,parent)
+        momentTitle:SetParent(parent);At(momentTitle,parent,4,y,w-8,24);momentTitle:SetShown(#analysis.moments>0)
+        if #analysis.moments>0 then
+            y=y+25
+            local cols=w>=760 and 3 or 2;local cw=(w-(cols-1)*6)/cols
+            local shown=math.min(9,#analysis.moments)
+            for i=1,shown do
+                local m=analysis.moments[i]
+                local b=momentButtons[i]
+                if not b then
+                    b=Button(parent,"",function(self)if self.moment and raw then raw.Jump(self.moment.row) end end)
+                    momentButtons[i]=b
+                end
+                b:SetParent(parent);b.moment=m
+                b.label:SetText(Time(m.row.ms).." | "..m.label)
+                At(b,parent,((i-1)%cols)*(cw+6),y+math.floor((i-1)/cols)*30,cw,27);b:Show()
+            end
+            for i=shown+1,#momentButtons do momentButtons[i].moment=nil;momentButtons[i]:Hide() end
+            y=y+math.ceil(shown/cols)*30+8
+        end
         roleTitle:SetParent(parent);At(roleTitle,parent,4,y,w-8,24);roleTitle:Show();y=y+26
         local columns=w>=760 and 3 or 2;local cw=(w-(columns-1)*12)/columns
         local max=math.max(1,analysis.success)
@@ -267,7 +317,8 @@ function D.New(parent,onLayout)
         for _,p in ipairs(bars) do p:Hide() end
         for _,p in ipairs(visualRows) do p:Hide() end
         for _,p in ipairs(sequenceRows) do p:Hide() end
-        plot:Hide();roleTitle:Hide()
+        plot:Hide();roleTitle:Hide();momentTitle:Hide();comparePrevious:Hide();compareNext:Hide()
+        for _,b in ipairs(momentButtons) do b.moment=nil;b:Hide() end
         dualPlot:Hide();refreshDual:Hide();shareDual:Hide()
         for _,b in ipairs(dualMarkers) do b.items=nil;b:Hide() end
     end
@@ -281,6 +332,7 @@ function D.New(parent,onLayout)
         local value,rev,text=ns.Settings.GetAcademyReviewByID(id)
         record,revision,note=value,rev,text or ""
         analysis=record and A.Analyze(record) or nil
+        if tab==3 then RefreshComparisons() end
     end
     ChangeCollection=function(mode)
         if raw then raw.SetRecord(nil) end
@@ -316,8 +368,8 @@ function D.New(parent,onLayout)
                 b.label:SetTextColor(unpack(id==revision and C.pale or C.muted))
             end
         end
-        local contentY=tab==3 and 40 or 115
-        selector:SetShown(tab~=3)
+        local contentY=tab==4 and 40 or 115
+        selector:SetShown(tab~=4)
         At(content,f,0,contentY,width,1);page:SetPoint("TOPLEFT",content,"TOPLEFT",0,0)
         HidePage()
         if not record then
@@ -383,6 +435,35 @@ function D.New(parent,onLayout)
             Add("Practice focus",Lines(prompts).."\nReview questions, not detected mistakes.")
             Add("Damage & healing","Unavailable until meter data can be reliably attributed to this duel.")
         elseif tab==3 then
+            local class=record.evidence and record.evidence.opponentClass
+            Add("Compare recorded duels","Current #"..revision.." | "..Description(record).."\nOpponent class: "..(class or "Not observed")..". Same-class records appear first when known. Different duel lengths and evidence coverage affect counts.")
+            local id=comparisonIDs[comparisonIndex]
+            local prior=id and ns.Settings.GetAcademyReviewByID(id)
+            local c=prior and A.Compare(record,prior)
+            if not c then Add("No comparable recording","Complete another eligible duel on this client or select a different saved duel.")
+            else
+                At(comparePrevious,page,0,y,math.min(150,width*.45),29);comparePrevious:SetEnabled(comparisonIndex>1);comparePrevious:Show()
+                At(compareNext,page,math.min(156,width*.47),y,math.min(150,width*.45),29);compareNext:SetEnabled(comparisonIndex<#comparisonIDs);compareNext:Show();y=y+36
+                local pclass=prior.evidence and prior.evidence.opponentClass
+                Add("Comparison "..comparisonIndex.." / "..#comparisonIDs,"Duel #"..id.." | "..Description(prior).."\nOpponent class: "..(pclass or "Not observed").." | "..(c.sameOpponentClass and "Same opponent class" or "Opponent class match not established").."\n"..(c.sameSpec and "Same recorded specialization" or "Specialization match not established").." | "..(c.sameBuild and "Same recorded build" or "Build match not established"))
+                local lines={"Current | Comparison | Difference"}
+                for n,name in ipairs(A.roles) do
+                    lines[#lines+1]=name..": "..c.current.counts[n].." | "..c.previous.counts[n].." | "..string.format("%+d",c.delta[n])
+                end
+                Add("Observed activations by role",Lines(lines))
+                local map={};for _,u in ipairs(c.previous.uses) do map[u.id]=u end
+                local count=0
+                for _,u in ipairs(c.current.uses) do
+                    local v=map[u.id]
+                    if v and count<12 then
+                        count=count+1
+                        Row(u,"First "..Time(u.times[1]).." vs "..Time(v.times[1]),#u.times.." / "..#v.times,nil)
+                    end
+                end
+                if count==0 then Add("No shared exact spells","No matching observed spell IDs in these recordings.") end
+                Add("Practice focus","Compare the timing of one common spell and one defensive response. Different counts alone do not measure skill, damage, or missed opportunities.")
+            end
+        elseif tab==4 then
             Add("Dual Perspective - private test","Both players: target each other, use /duels coach dual start CODE with the same fresh code, then complete a normal duel. Explicitly share after combat. Only spell event IDs, times and cast references are exchanged; no notes or health/resource values. Session expires after 3 minutes or new combat.")
             local pair=ns.DualReview and ns.DualReview.GetPair(revision)
             Add("Exchange status",ns.DualReview and ns.DualReview.Status() or "Private dual review unavailable.")
@@ -407,7 +488,8 @@ function D.New(parent,onLayout)
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(width,available) end end
     Switch=function(index)
         tab=index;confirmDelete=nil
-        if index==3 then
+        if index==3 then RefreshComparisons() end
+        if index==4 then
             -- Private pair belongs to the newest test revision, never an older selection.
             if raw then raw.SetRecord(nil) end
             savedMode=false;first=1;ReloadIDs();SelectID(ids[1])
@@ -416,7 +498,7 @@ function D.New(parent,onLayout)
     end
     function V.ResetSelection()
         if raw then raw.SetRecord(nil) end
-        latestID=nil;record,revision,note,analysis=nil,nil,"",nil;tab=1;savedMode=false;first=1;confirmDelete=nil
+        latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;first=1;confirmDelete=nil
     end
     function V.SetRecord(value,rev,text)
         if not value then V.ResetSelection();f:Hide();return end

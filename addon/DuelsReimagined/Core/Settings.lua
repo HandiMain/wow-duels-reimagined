@@ -329,7 +329,11 @@ end
 function Settings.GetAcademyReviewSummary(id)
     local record,_,saved=FindReview(ReviewStore(false),id)
     if type(record)~="table" or type(record.elapsed)~="number" or record.elapsed~=record.elapsed or record.elapsed<0 or record.elapsed>1800000 then return nil end
-    return {outcome=type(record.outcome)=="string" and record.outcome or "unknown",elapsed=record.elapsed,saved=saved==true,scope=record.scope=="LOCAL_TEST" and "LOCAL_TEST" or "LOCAL"}
+    local e=type(record.evidence)=="table" and record.evidence or {}
+    local function Token(v)if type(v)=="string" and #v<=20 and v:match("^[A-Z]+$") then return v end end
+    return {outcome=type(record.outcome)=="string" and record.outcome or "unknown",elapsed=record.elapsed,saved=saved==true,scope=record.scope=="LOCAL_TEST" and "LOCAL_TEST" or "LOCAL",
+        client=(record.client=="retail" or record.client=="forever") and record.client or nil,
+        opponentClass=Token(e.opponentClass),class=Token(e.class)}
 end
 function Settings.GetAcademyReviewIDs(saved)
     local out={};local store=ReviewStore(false)

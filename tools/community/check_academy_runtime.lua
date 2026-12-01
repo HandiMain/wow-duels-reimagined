@@ -51,6 +51,11 @@ old.evidence={samples={{ms=0,health=100,power=0,powerType=0},{ms=1000,health=101
 local safe=assert(ns.CombatRecorder.ValidateTestRecord(old))
 assert(safe.evidence.samples[1].power==0 and safe.evidence.samples[2].health==nil and safe.evidence.samples[2].powerType==13)
 assert(safe.evidence.cooldowns[1].duration==15 and safe.evidence.cooldowns[2].duration==nil)
+old.evidence.opponentClass="WARRIOR"
+assert(ns.CombatRecorder.ValidateTestRecord(old).evidence.opponentClass=="WARRIOR")
+old.evidence.opponentClass="bad|class"
+assert(ns.CombatRecorder.ValidateTestRecord(old).evidence.opponentClass==nil)
+old.evidence.opponentClass=nil
 old.evidence.samples[1].health=1;assert(safe.evidence.samples[1].health==100)
 old.evidence.samples[2].ms=2001;assert(#ns.CombatRecorder.ValidateTestRecord(old).evidence.samples==0)
 -- Real recorder with isolated APIs: restricted health never becomes zero;

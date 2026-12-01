@@ -23,6 +23,21 @@ local function LabelFor(row)
     if row.event=="interrupted" then return row.nearEnd and "Interrupted near duel end" or "Cast interrupted" end
     return labels[row.event] or "Observed event"
 end
+-- Existing timestamp notes remain the storage owner. Only exact displayed
+-- event times become clickable; handwritten unmatched times stay plain text.
+function R.NoteMarkers(record,text)
+    local rows,seen,out={},{},{}
+    if not record or type(text)~="string" then return out end
+    for _,row in ipairs(record.rows) do local t=Time(row.ms);if not rows[t] then rows[t]=row end end
+    for line in (text.."\n"):gmatch("([^\n]*)\n") do
+        local t,body=line:match("^%[(%d+%.%d%ds)%]%s*(.*)$")
+        if t and rows[t] and not seen[t] and body:find("%S") then
+            seen[t]=true;out[#out+1]={ms=rows[t].ms,row=rows[t],text=body:sub(1,100)}
+        end
+    end
+    table.sort(out,function(a,b)return a.ms<b.ms end)
+    return out
+end
 -- Normal casts use exact references; explicit channel windows share the analysis projection.
 function R.Project(record,raw,filter,query)
     local groups,all,byKey={},{},{}
@@ -144,6 +159,7 @@ function R.New(parent)
     local D={};local f=CreateFrame("Frame",nil,parent);f:Hide();D.frame=f
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
+    local annotationPool={};local reviewAnalysis
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
     local dragX,dragPan,dragMoved,dragRevision
     local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
@@ -162,6 +178,7 @@ function R.New(parent)
     search:SetScript("OnEditFocusLost",function()placeholder:SetShown(query=="")end)
     local timeline=Panel(f);local timelineLabel=Text(timeline,"Timeline • Drag to pan · Wheel to zoom",13,C.pale)
     local zoomLabel=Text(timeline,"",12,C.muted);local ticks={};for i=1,5 do ticks[i]=Text(timeline,"",11,C.muted);ticks[i]:SetJustifyH("CENTER") end
+    local annotationLabel=Text(timeline,"Notes",10,C.muted)
     local function StopDrag()
         dragX,dragPan,dragRevision=nil,nil,nil
         timeline:SetScript("OnUpdate",nil)
@@ -250,6 +267,7 @@ function R.New(parent)
         if text==savedNote then return end
         if ns.Settings.SaveAcademyReviewNote(revision,text) then
             savedNote=text;noteStatus:SetText("Saved duel")
+            if PaintTimeline and f:IsShown() then PaintTimeline() end
         else noteStatus:SetText("Review unavailable; note not saved") end
     end
     note:SetScript("OnEditFocusLost",function()noteHint:SetShown(note:GetText()=="");CommitNote()end)
@@ -292,6 +310,23 @@ function R.New(parent)
         end)
         markerPool[i]=b;return b
     end
+    local function Annotation(i)
+        if annotationPool[i] then return annotationPool[i] end
+        local b=CreateFrame("Button",nil,timeline);b:RegisterForClicks("LeftButtonUp")
+        S.Skin(b,C.nav,{corner=4,edge=C.goldDim,shine=.12,shade=.10})
+        b.label=Text(b,"",9,C.pale);b.label:SetAllPoints(b);b.label:SetJustifyH("CENTER")
+        b:SetScript("OnClick",function(self)
+            if not self.items or #self.items==0 then return end
+            local entry=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1
+            D.Jump(entry.row)
+        end)
+        ns.Tooltips.Bind(b,function(owner)
+            local a=owner.items and owner.items[owner.next or 1];if not a then return nil end
+            -- Notes are private and deliberately not interpolated into rich tooltip markup.
+            return {title="Personal note at "..Time(a.ms),detail="Click to jump to the annotated event."}
+        end)
+        annotationPool[i]=b;return b
+    end
     PaintList=function()
         local w=math.max(1,scroll:GetWidth());canvas:SetSize(w,math.max(34,#items*44));At(noMatches,canvas,9,4,w-18,30);noMatches:SetShown(#items==0)
         for i,item in ipairs(items) do
@@ -317,6 +352,21 @@ function R.New(parent)
         end
         if g.events.interrupted then lines[#lines+1]="Interruption cause unknown." end
         if row.category=="secondary_candidate" then lines[#lines+1]="Secondary effect candidate." elseif row.category=="noncombat" then lines[#lines+1]="Non-combat event." end
+        local info=Analysis.Inspect(record,row,reviewAnalysis)
+        lines[#lines+1]=""
+        lines[#lines+1]="|cffffda8bIn this duel|r"
+        lines[#lines+1]=#info.times.." observed activation(s) of this exact spell."
+        if #info.times>0 then
+            local t={};for i=1,math.min(8,#info.times) do t[i]=Time(info.times[i]) end
+            lines[#lines+1]="Times: "..table.concat(t,", ")..(#info.times>8 and " …" or "")
+        end
+        for _,v in ipairs(info.cooldowns) do
+            local state=v.onGCD==true and " (GCD)" or v.onGCD==false and " (non-GCD flag)" or " (GCD unknown)"
+            if v.duration~=nil then lines[#lines+1]="Immediate cooldown snapshot: "..string.format("%.1fs",v.duration)..state end
+            if v.charges~=nil then lines[#lines+1]="Observed charges: "..v.charges.."/"..v.maxCharges end
+        end
+        if #info.cooldowns==0 then lines[#lines+1]="No readable cooldown snapshot at this event." end
+        lines[#lines+1]="Damage / healing: not attributed to this duel."
         if knowledge then
             lines[#lines+1]=""
             lines[#lines+1]="|cffffda8bLearning focus|r"
@@ -368,6 +418,15 @@ function R.New(parent)
         end
         for i=used+1,#markerPool do markerPool[i].items=nil;markerPool[i]:Hide() end
         for i=barCount+1,#channelBars do channelBars[i]:Hide() end
+        local notes=R.NoteMarkers(record,savedNote)
+        local bins,n,_,_,positions=R.Bins(notes,record.elapsed,zoom,start,tw)
+        annotationLabel:SetShown(#notes>0)
+        for i=1,n do
+            local b=Annotation(i);b.items=bins[i];b.next=math.min(b.next or 1,#b.items)
+            b.label:SetText(#b.items>1 and tostring(#b.items) or "•")
+            At(b,timeline,LANE_LEFT+positions[i]-8,258,16,14);b:Show()
+        end
+        for i=n+1,#annotationPool do annotationPool[i].items=nil;annotationPool[i].next=1;annotationPool[i]:Hide() end
     end
     Select=function(item,scrollTo)
         selected=item
@@ -407,6 +466,7 @@ function R.New(parent)
             Bound(lane.label,timeline,10,y,86,30,9)
             At(lane.line,timeline,LANE_LEFT,y+15,TrackWidth(width),1)
         end
+        At(annotationLabel,timeline,10,258,86,15)
         At(list,f,0,bodyY,lw,bodyH);At(listTitle,list,12,7,lw-24,24);At(columns,list,12,32,lw-24,20)
         At(scroll,list,9,55,lw-31,bodyH-65)
         local detailH=math.max(204,bodyH-135);At(detail,f,lw+12,bodyY,side,detailH)
@@ -420,9 +480,10 @@ function R.New(parent)
         return height
     end
     function D.SetRecord(value,rev,noteText)
-        if not value then StopDrag();note:ClearFocus();CommitNote();record,revision=nil,nil;f:Hide();return end
+        if not value then StopDrag();note:ClearFocus();CommitNote();record,revision,reviewAnalysis=nil,nil,nil;f:Hide();return end
         if not record or revision~=rev then
             StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
+            reviewAnalysis=Analysis.Analyze(record)
             search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved duel" or "Notes preserve this duel");NoteOffset(0);changing=false
             outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
             client:SetText((record.client=="retail" and "Retail" or "Forever")..(record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
@@ -443,6 +504,9 @@ function R.New(parent)
     return D
 end
 function R.RunSelfTest()
+    local notes=R.NoteMarkers({rows={{ms=1000,id=1},{ms=2000,id=2}}},"[2.00s] later\n[1.00s] earlier\n[2.00s] duplicate\n[9.00s] unknown\n[1.00s] ")
+    assert(#notes==2 and notes[1].ms==1000 and notes[2].ms==2000)
+    assert(#R.NoteMarkers({rows={{ms=1000}}},"[1.00s] ")==0)
     local rec={elapsed=27240,rows={{ms=3540,id=594,name="Shadow Word: Pain",event="success",ref=1},{ms=10800,id=8092,name="Mind Blast",event="start",ref=4},{ms=12670,id=8092,name="Mind Blast",event="success",ref=4},{ms=12670,id=8092,name="Mind Blast",event="stop",ref=4},{ms=12870,id=10797,name="Starshards",event="channel_start"},{ms=12870,id=10797,name="Starshards",event="success",ref=5},{ms=15220,id=10797,name="Starshards",event="channel_stop"}}}
     local a=R.Project(rec,false,"all","");assert(#a==3 and R.Duration(a[2].group)==1870)
     assert(R.Duration(a[3].group)==2350 and a[3].group.channel.approximate)

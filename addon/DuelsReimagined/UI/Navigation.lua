@@ -16,7 +16,7 @@ local sections = {
     { key = "matchhistory", label = "Match History", icon = "Hall", pages = {
         { key = "history", label = "Match History", title = "Match History", subtitle = "Your dueling journey, one match at a time.", competitive = true },
     } },
-    { key = "review", label = "Review", icon = "Hall", pages = {
+    { key = "review", label = "Combat Review", icon = "Hall", pages = {
         { key = "combat-review", label = "Combat Review", title = "Combat Review", subtitle = "Personal duel recordings.", combatReview = true },
     } },
     { key = "achievements", label = "Achievements", icon = "Hall", pages = {

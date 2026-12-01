@@ -131,13 +131,54 @@ function A.Analyze(record)
     if #out.prompts==0 then out.prompts[1]="Review your recorded spell sequence and note one question to practice next. No reliable ability-specific guidance is available." end
     return out
 end
+-- Read-only inspection shared by the timeline and private peer detail.
+-- A cooldown snapshot is an immediate observation, never a reconstructed timer.
+function A.Inspect(record,row,analysis)
+    local result={times={},cooldowns={},knowledge=ns.AbilityKnowledge.Get(record.client,row.id)}
+    analysis=analysis or A.Analyze(record)
+    for _,u in ipairs(analysis.uses) do
+        if u.id==row.id then for _,ms in ipairs(u.times) do result.times[#result.times+1]=ms end;break end
+    end
+    for _,v in ipairs(analysis.cooldowns) do
+        if v.id==row.id and v.ms==row.ms and (v.duration~=nil or v.charges~=nil) then result.cooldowns[#result.cooldowns+1]=v end
+    end
+    return result
+end
+-- Research prompts, not recommendations inferred from opponent actions or assumed talents.
+-- Only names of the player's observed researched abilities are surfaced.
+function A.Counterplay(record,enemy,analysis)
+    local k=ns.AbilityKnowledge.Get(record.client,enemy.id)
+    if not k or A.Role(record.client,enemy)==6 then return "No reviewed counterplay for this exact ability and client." end
+    local role=A.Role(record.client,enemy)
+    local prompt=({
+        "Review the pressure around this activation. Consider creating space or preparing a defensive response.",
+        "Review whether you committed major offense around this defensive activation. Its actual effect or end is not observed.",
+        "Review your positioning and possible escape options. A control application or duration is not established.",
+        "Review whether you could create a safe opportunity to disrupt recovery; the heal and its target are not observed.",
+        "Review how this utility activation changed your plan. Its actual effect is not observed.",
+    })[role]
+    local wanted=role==1 and {[2]=true,[3]=true} or role==4 and {[3]=true} or role==3 and {[2]=true,[5]=true} or nil
+    local names={}
+    if wanted then
+        for _,u in ipairs((analysis or A.Analyze(record)).uses) do
+            if u.knowledge and wanted[u.role] and #names<3 then
+                local duplicate=false;for _,name in ipairs(names) do if name==u.name then duplicate=true;break end end
+                if not duplicate then names[#names+1]=u.name end
+            end
+        end
+    end
+    if #names>0 then prompt=prompt.."\nYour recorded tools to review: "..table.concat(names,", ")..". Availability, range and effectiveness are not established." end
+    return prompt
+end
+-- One shared comparison projection; no new archive or opponent inference.
 function A.Compare(a,b)
     if not a or not b or a.client~=b.client then return nil end
     local x,y=A.Analyze(a),A.Analyze(b)
     local delta={};for i=1,6 do delta[i]=x.counts[i]-y.counts[i] end
     local ea,eb=a.evidence,b.evidence
     return {delta=delta,current=x,previous=y,sameSpec=ea and eb and ea.class and ea.class==eb.class and ea.spec and ea.spec==eb.spec or false,
-        sameBuild=ea and eb and ea.build and ea.build==eb.build or false}
+        sameBuild=ea and eb and ea.build and ea.build==eb.build or false,
+        sameOpponentClass=ea and eb and ea.opponentClass and ea.opponentClass==eb.opponentClass or false}
 end
 function A.RunSelfTest()
     local rec={client="retail",elapsed=12000,rows={{id=589,ms=1000,name="Pain",event="success"},{id=8092,ms=2000,name="Blast",event="success"},{id=17,ms=3000,name="Shield",event="success"},{id=8122,ms=4000,name="Fear",event="success"},{id=2061,ms=5000,name="Heal",event="success"},{id=1706,ms=6000,name="Levitate",event="success"},{id=999,ms=7000,name="Unknown",event="success"},{id=126664,ms=8000,name="Effect",event="success"},{id=8092,ms=9000,name="Blast",event="interrupted"}},evidence={class="PRIEST",spec=258,build="123",samples={{ms=0,health=100},{ms=1000,power=0,powerType=0}},cooldowns={}}}
@@ -146,6 +187,15 @@ function A.RunSelfTest()
     assert(#a.moments>=5 and #a.prompts>0)
     local b=A.Compare(rec,rec);assert(b.sameSpec and b.sameBuild and b.delta[1]==0)
     assert(not A.Compare(rec,{client="forever"}))
+    assert(not b.sameOpponentClass)
+    rec.evidence.opponentClass="WARRIOR"
+    assert(A.Compare(rec,rec).sameOpponentClass)
+    rec.evidence.cooldowns={{id=589,ms=1000,duration=15,onGCD=false},{id=589,ms=1100,duration=20}}
+    local inspect=A.Inspect(rec,rec.rows[1])
+    assert(#inspect.times==1 and #inspect.cooldowns==1 and inspect.cooldowns[1].duration==15)
+    assert(#A.Inspect(rec,{id=589,ms=3000}).cooldowns==0)
+    assert(A.Counterplay(rec,{id=999,ms=0}):find("No reviewed",1,true))
+    assert(A.Counterplay(rec,{id=8092,ms=0}):find("recorded tools",1,true))
     assert(A.Role("forever",{id=47585})==6)
     local channel={client="forever",elapsed=12000,rows={
         {id=10797,ms=1000,name="Starshards",event="success",ref=1},

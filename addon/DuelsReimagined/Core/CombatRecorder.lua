@@ -26,6 +26,7 @@ local function ValidateEvidence(e,elapsed)
     local out={samples={},cooldowns={}}
     if type(e.class)=="string" and #e.class<=20 and e.class:match("^[A-Z]+$") then out.class=e.class end
     if Int(e.spec,100000) and e.spec>0 then out.spec=e.spec end
+    if type(e.opponentClass)=="string" and #e.opponentClass<=20 and e.opponentClass:match("^[A-Z]+$") then out.opponentClass=e.opponentClass end
     if type(e.build)=="string" and #e.build<=32 and e.build:match("^[%d%.]+$") then out.build=e.build end
     local function Percent(v) if Finite(v) and v>=0 and v<=100 then return v end end
     local last=-1
@@ -126,6 +127,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
         local ok,v=pcall(fn,...);if ok then return Plain(v,kind) end
     end
     local function Identity()
+
         local e=report.evidence
         if type(api.UnitClass)=="function" then
             local ok,_,token=pcall(api.UnitClass,"player")
@@ -141,6 +143,18 @@ local function Build(api,detector,client,save,read,blocked,scope)
                 local id=Read(api.GetSpecializationInfo,"number",index)
                 if Int(id,100000) and id>0 then e.spec=id end
             end
+        end
+    end
+    -- Only reuse the detector's already identity-checked LOCAL class metadata.
+    -- No opponent names, GUIDs, spec guesses or extra unit scans are saved.
+    local function OpponentClass(opponent)
+        local m=opponent and opponent.metadata
+        if not m or m.scope~="LOCAL" or type(opponent.guid)~="string" or m.guid~=opponent.guid then return end
+        local c=Plain(m.class,"string")
+        if c and #c<=20 and c:match("^[A-Z]+$") then
+            local old=report.evidence.opponentClass
+            if old and old~=c then current.opponentClassConflict=true;report.evidence.opponentClass=nil
+            elseif not current.opponentClassConflict then report.evidence.opponentClass=c end
         end
     end
     local function Sample(ms)
@@ -221,7 +235,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
             local t=Now();if not t then Finish("Clock unavailable; not saved");return end
             current.cycle=s.active.id;lastAttempt=s.active.id;current.started=t;report.state="Recording duel"
             if current.hooks then pcall(current.hooks.begin,s.active) end
-            Identity();Sample(0)
+            Identity();OpponentClass(s.active.opponent);Sample(0)
             for _,e in ipairs({"UNIT_HEALTH","UNIT_POWER_UPDATE","UNIT_DISPLAYPOWER"}) do
                 pcall(frame.RegisterUnitEvent,frame,e,"player")
             end
@@ -230,6 +244,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
                 if ok then Count("registered") elseif e=="UNIT_SPELLCAST_SUCCEEDED" then Finish("Success event unavailable; not saved");return end
             end
         elseif current.cycle and s.active and s.active.id==current.cycle and s.state=="finishing" and not current.boundary then
+            OpponentClass(s.active.opponent)
             local boundary=Elapsed() or (#report.rows>0 and report.rows[#report.rows].ms or 0)
             Sample(boundary);current.boundary=boundary
             report.state="Waiting for duel result"
@@ -238,6 +253,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
             for _,e in ipairs({"UNIT_HEALTH","UNIT_POWER_UPDATE","UNIT_DISPLAYPOWER"}) do pcall(frame.UnregisterEvent,frame,e) end
         elseif current.cycle and s.state=="idle" and s.last and s.last.id==current.cycle then
             if s.last.finishObserved and s.last.outcomeObserved and not s.last.conflict and s.last.reason~="world_transition" then
+                OpponentClass(s.last.opponent)
                 Finish("Completed",s.last.outcome)
             else Finish("Incomplete duel evidence; not saved") end
         elseif current.cycle and (not s.active or s.active.id~=current.cycle) then Finish("Duel changed; not saved") end
@@ -318,7 +334,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
         end
         lines[#lines+1]="Latest five completed reviews are retained per character. Saved notes preserve their duels separately. Incomplete recordings never replace them."
         if r.saved==false then lines[#lines+1]="Completed review could not be saved." end
-        lines[#lines+1]="No opponent identity, raw cast GUID, damage attribution, enemy spells, or coaching claims retained."
+        lines[#lines+1]="Only verified detector opponent class when available; no opponent identity, raw cast GUID, damage attribution, enemy spells, or coaching claims retained."
         return table.concat(lines,"\n")
     end
     return R
