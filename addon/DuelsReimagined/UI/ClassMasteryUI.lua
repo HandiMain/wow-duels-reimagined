@@ -141,11 +141,9 @@ function M.New(parent,onLayout)
     local head=Label(banner,"",30,C.pale);local tag=Label(banner,"",12,C.text)
     local emblem=Texture(banner,"ARTWORK",2)
     local specsButtons,tabButtons={},{}
-    local communityTop=0
-    function D.CommunityOffset()return communityTop end
-    local function Refresh(reset,community)
+    local function Refresh(reset)
         if reset then spell=nil;rank=nil end
-        if onLayout then onLayout(reset,community) end
+        if onLayout then onLayout(reset) end
     end
     for i=1,4 do local index=i
         specsButtons[i]=Button(banner,"",function()
@@ -154,7 +152,7 @@ function M.New(parent,onLayout)
     end
     local nav=Panel(f)
     for i,name in ipairs(tabs) do local index=i
-        local b=Button(nav,name,function()if index==6 then tab=1;Refresh(true,true) else tab=index;Refresh(true) end end);b.symbol:SetTexture(iconRoot..tabArt[i]);tabButtons[i]=b
+        local b=Button(nav,name,function()tab=index;Refresh(true)end);b.symbol:SetTexture(iconRoot..tabArt[i]);tabButtons[i]=b
     end
     local intro=Label(f,"",12,C.muted);local source=Label(f,"",11,C.muted)
     local section=Label(f,"",22,C.pale)
@@ -228,7 +226,6 @@ function M.New(parent,onLayout)
         for _,p in pairs(overviewPanels) do p:Hide() end
         for _,b in ipairs(icons) do b:Hide() end
         for _,b in ipairs(overviewIcons) do b:Hide() end
-        communityTop=0
         for _,l in ipairs(arrows) do l:Hide() end
         opponent:Hide();enemy:Hide();rankPick:Hide();section:Hide();sectionRule:Hide()
         local selected=Contains(specs,spec)
@@ -264,20 +261,20 @@ function M.New(parent,onLayout)
         local y=bannerH+nh+13;local pi,ii,ai=0,0,0;local gap=tab==1 and metrics.gap or 10
         local function Take(title,key,body,color)
             local p
-            if tab==1 and overviewThemes[key] then
+            if (tab==1 or (tab==6 and key=="community")) and overviewThemes[key] then
                 p=overviewPanels[key]
                 if not p then p=NewPanel(overviewThemes[key]);overviewPanels[key]=p end
             else pi=pi+1;p=assert(panels[pi],"handbook panel limit") end
             p.title:SetText(title);p.body:SetText(body or "");p.body:Show();p.title:SetTextColor(unpack(color or C.pale))
             p.symbol:SetTexture(iconRoot..(headingArt[key] or headingArt.tips));p.symbol:SetTexCoord(0,1,0,1);p.symbol:SetVertexColor(1,1,1,1)
-            if tab==1 and key=="community" then
+            if (tab==1 or tab==6) and key=="community" then
                 -- Reuse the established Community emblem from the addon's menu atlas.
                 p.symbol:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DRMenuEmblems.png")
                 p.symbol:SetTexCoord(430/512,465/512,3/128,30/128)
             elseif tab==1 and key=="overview" then p.symbol:SetTexture(Icon(client=="retail" and 47585 or 15407))
             elseif tab==1 and key=="mistakes" then p.symbol:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
             elseif tab==1 and key=="reminders" then p.symbol:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready") end
-            p.symbol:Show();p.art:Hide();local tone=tab==1 and overviewThemes[key] and overviewThemes[key].edge or accent;p.rule:SetColorTexture(tone[1],tone[2],tone[3],.65)
+            p.symbol:Show();p.art:Hide();local tone=(tab==1 or tab==6) and overviewThemes[key] and overviewThemes[key].edge or accent;p.rule:SetColorTexture(tone[1],tone[2],tone[3],.65)
             return p
         end
         local function Card(x,top,width,title,body,key,min,asset,color)
@@ -374,7 +371,6 @@ function M.New(parent,onLayout)
                 Full("How to win duels",st,"steps",115)
                 Pair({"Common mistakes",mistakes,"mistakes",nil,nil,red},{"Key reminders",reminders,"reminders",nil,nil,green})
             end
-            communityTop=y
             if w>=740 then
                 local p=Take("Community Perspective","community",o.community)
                 local split=math.floor(w*.28)
@@ -434,19 +430,28 @@ function M.New(parent,onLayout)
             local title=guide.title.."  vs  "..(es and es.name or "").." "..(K.ClassName(enemyClass) or "")
             if match then Full(title,match.strategy,"opponent",115,"shadow-story");Pair({"Enemy abilities to watch",match.threats,"Offensive"},{"Defensive responses",match.response,"Defensive"});Full("Counterattack opportunities",match.opportunity,"rotation",86)
             else Full(title,"A source-backed guide for this exact specialization pairing is not available yet. No generic strategy has been substituted.","opponent",110,"shadow-story") end
-        else
-            local list={};for _,tip in ipairs(guide.tips) do list[#list+1]="|cffffd36a"..tip[1].."|r\n"..tip[2] end
-            local first=list[1] or "";local rest={};for i=2,#list do rest[#rest+1]=list[i] end
-            Pair({"Advanced techniques",first,"tips",100},{"Situational tricks",table.concat(rest,"\n\n"),"Utility",100})
-            Pair({"Common mistakes",Lines(guide.mistakes,"×"),"mistakes",110},{"Key reminders",Lines(guide.reminders,"✓"),"reminders",110})
-            Full("Practice focus",Lines(guide.reminders),"steps",105,"shadow-practice")
+        elseif tab==6 then
+            local o=guide.overviewPage
+            if o and o.communityDetail and o.communitySources then
+                Full("Community Perspective",o.communityDetail,"community",180)
+                Full("Context & limitations",o.communityContext,"tips",75)
+                for _,entry in ipairs(o.communitySources) do
+                    Full(entry[1],entry[2].."\n"..entry[3],"sources",76)
+                end
+            else
+                Full("Community Perspective","A source-backed community summary is not available for this specialization yet.","community",90)
+            end
         end
-        local reviewed,links=guide.checked,table.concat(guide.sources,"\n")
-        if tab==1 and guide.overviewPage then
-            reviewed=guide.overviewPage.checked
-            links=guide.overviewPage.communityContext.."\n"..links.."\n"..table.concat(guide.overviewPage.sources,"\n")
+        if tab~=6 then
+            local reviewed,links=guide.checked,table.concat(guide.sources,"\n")
+            if tab==1 and guide.overviewPage then
+                local o=guide.overviewPage
+                reviewed=o.checked
+                links=o.communityContext.."\n"..links.."\n"..table.concat(o.sources,"\n")
+                for _,entry in ipairs(o.communitySources or {}) do links=links.."\n"..entry[3] end
+            end
+            Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
         end
-        Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
         source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34
     end
     return D

@@ -161,15 +161,17 @@ local guides={
   -- Overview-specific education does not alter combat-recorder classification.
   overviewPage={
    checked="2026-12-01",
-   overview="Create pressure with periodic damage, find safe casting windows, force defensive responses and keep a plan to survive the counterattack.",
-   win="Maintain pressure through periodic effects and casts, draw out defensive cooldowns, then use a safe opening to threaten a finish.",
-   featured={{34914,"Vampiric Touch","Core periodic Shadow damage. Keep it active to sustain pressure."},{8092,"Mind Blast","Direct Shadow damage that generates Insanity when you have a safe cast."},{47585,"Dispersion","Reduces incoming damage during a dangerous window so you can survive and recover."}},
-   steps={{"Build pressure","Maintain periodic damage with Vampiric Touch and use Mind Blast when safe."},{"Find a window","Watch for enemy interrupts, control and defensive cooldowns."},{"Threaten a finish","Draw out protection, then commit damage when an opening appears."}},
-   mistakes={"Using major defensive abilities against minor pressure.","Casting predictably into an available interrupt.","Letting periodic damage fall off unnecessarily.","Overcommitting without a plan for the counterattack."},
-   reminders={"Respect interrupts and use safe casting windows.","Maintain pressure and spend Insanity with Shadow Word: Madness.","Keep Dispersion for meaningful danger.","Check your current talents and native tooltips."},
-   community="Some players enjoy Shadow's identity and sustained pressure when allowed to cast. Others describe difficulty with sustained focus and solo kills, and ask for mobility, healing and control improvements.",
-   communityContext="Selected October–November 2026 Retail PvP discussions, including pre-patch/PTR feedback. Not a balance verdict or representative survey.",
-   sources={"https://www.wowhead.com/spell=34914/vampiric-touch","https://www.reddit.com/r/worldofpvp/comments/1wzckmr/spriest/","https://us.forums.blizzard.com/en/wow/t/shadow-priest-improvements/2396567"},
+   overview="Shadow combines persistent damage and control with powerful casting windows. Limited mobility and interrupts make sustained melee pressure challenging.",
+   win="Keep Vampiric Touch and Shadow Word: Pain active, draw out enemy protection, then spend Insanity and commit damage during a safe opening.",
+   featured={{34914,"Vampiric Touch","Keep this periodic effect active so damage continues when you reposition or defend."},{8092,"Mind Blast","Build Insanity and direct pressure when the opponent cannot easily interrupt you."},{47585,"Dispersion","Use against serious incoming burst; survive the exchange before returning to offense."}},
+   steps={{"Build pressure","Maintain Vampiric Touch and Pain; spend Insanity on Shadow Word: Madness."},{"Find a window","Bait an interrupt by cancelling a cast; exploit the opening if it is wasted."},{"Threaten a finish","Use Voidform when safe, after major enemy protection expires."}},
+   mistakes={"Wasting Insanity by reaching its cap.","Casting predictably into ready interrupts.","Committing burst into enemy immunity.","Overlapping major defensives unnecessarily."},
+   reminders={"Psychic Scream can create casting space.","Save Silence for a meaningful enemy cast.","Archon uses Halo; Voidweaver uses Void Torrent when talented.","Keep Dispersion for dangerous pressure."},
+   community="October-November discussions praise spread damage and Blitz gameplay, but describe difficulty casting under focus and finishing 1v1 fights. Separate PTR feedback asks for more mobility, healing and control.",
+   communityContext="Retail Midnight Season 2, October-November 2026. Selected live PvP discussions and separate PTR/general feedback; predates 12.1.7. Reviewed December 1, 2026. Not a representative survey or balance verdict.",
+   communityDetail="In a Reddit PvP discussion, some players enjoy Shadow's spread damage in Battleground Blitz and find it rewarding when they have time to cast. Others describe being repeatedly targeted in Arena, choosing gear or talents to survive rather than maximize damage, and struggling to secure kills in 1v1. One contributor reports switching to another specialization. The thread contains differing opinions on hero talents and team compositions.\n\nIn a separate Blizzard PTR discussion, contributors ask for improved movement, stronger personal healing and the return of lost control tools. Much of that discussion concerns PvE or general class design; one contributor explicitly says they have not played Shadow since returning. These are requests and personal opinions, not observations of the current live patch.\n\nFor duelists, our teaching takeaway is to practice creating casting opportunities and managing defensive cooldowns. This is our interpretation, not a community ranking or proof of a winning strategy.",
+   communitySources={{"Reddit - r/worldofpvp: Spriest","October 2026 | live PvP, Arena, Blitz and 1v1 discussion","https://www.reddit.com/r/worldofpvp/comments/1wzckmr/spriest/"},{"Blizzard Forums - Shadow Priest Improvements","October 30-November 2026 | PTR and general class feedback, not exclusively PvP","https://us.forums.blizzard.com/en/wow/t/shadow-priest-improvements/2396567"}},
+   sources={"https://www.wowhead.com/spell=34914/vampiric-touch"},
   },
   abilities={
    {"Offensive",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{335467,"Shadow Word: Madness"}},
@@ -194,15 +196,17 @@ local guides={
   featured={{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{17,"Power Word: Shield"}},
   overviewPage={
    checked="2026-12-01",
-   overview="Create persistent Shadow pressure while conserving mana. Use shielding, dispels and fear to find safe casting opportunities. Race and learned talents change your options.",
-   win="Keep pressure, draw out enemy protection and preserve enough mana and health to survive the counterattack.",
-   featured={{589,"Shadow Word: Pain","Core periodic Shadow damage. Choose a learned rank that fits the situation."},{8092,"Mind Blast","Direct Shadow damage. Look for an opportunity to cast without interruption."},{17,"Power Word: Shield","Absorbs damage and reduces damage-related casting disruption; not interrupt immunity."}},
-   steps={{"Prepare","Check Inner Fire, Fortitude, Fear Ward and available protection."},{"Create pressure","Use periodic Shadow damage, safe direct casts and deliberate rank choices."},{"Manage the finish","Use control and consider health and mana before committing finishing damage."}},
-   mistakes={"Treating a shield as interrupt immunity.","Ignoring mana costs or learned spell ranks.","Assuming fear will last its full duration.","Using Shadow Word: Death without considering backlash."},
-   reminders={"Compare learned rank tooltips.","Keep protection and recovery available.","Respect fear immunity and early fear breaks.","Check race and talent-dependent abilities."},
-   community="Some players describe strong periodic damage, finishing potential and durability against physical pressure. Others point out that control and high launch PvP damage can leave Priests vulnerable.",
-   communityContext="Selected November 2026 Forever player discussions. Opinions vary by level and activity; not a balance verdict.",
-   sources={"https://mobalytics.gg/wow-forever/classes/hydra-s-shadow-pvp-guide","https://eu.forums.blizzard.com/de/wow/t/wtf-shadow-priester-pvp-op-d/339239","https://www.reddit.com/r/wowforever/comments/1y7lda7/shadow_priest_pvp/"},
+   overview="Shadowform, periodic damage, protection and control support sustained pressure. Unlike Retail, Forever requires careful mana and spell-rank choices; race and talents change your options.",
+   win="Maintain Pain and Devouring Plague when learned, use fear to create a casting window, and preserve mana and health for the counterattack.",
+   featured={{589,"Shadow Word: Pain","Keep periodic damage active; compare learned ranks and mana costs."},{8092,"Mind Blast","Use direct Shadow damage when you have a safe casting opportunity."},{17,"Power Word: Shield","Absorb pressure and reduce damage-related cast disruption, not enemy interrupts."}},
+   steps={{"Prepare","Check Inner Fire, Fortitude and Fear Ward if learned."},{"Create pressure","Maintain Pain and Devouring Plague; cast Mind Blast in safe windows."},{"Manage the finish","Use Psychic Scream or Silence when available, and judge the risk of Shadow Word: Death."}},
+   mistakes={"Assuming a shield prevents interrupts.","Ignoring mana and learned spell ranks.","Expecting fear to always last its full duration.","Ignoring nonlethal Shadow Word: Death backlash."},
+   reminders={"Compare rank costs and effects; lower is not always better.","Fear Ward can be cast in Shadowform.","Use Vampiric Embrace for sustain if available.","Dispel eligible magic and disease with the appropriate spell."},
+   community="November discussions highlight powerful DoTs, finishing burst and physical durability. Some players call the damage excessive; others note crowd control vulnerability and high damage across Forever PvP.",
+   communityContext="Forever, November 2026 launch-period discussions. Selected 1v1 and general PvP reports; experiences differ with level, gear and opponent. Reviewed December 1, 2026. Not a representative survey or balance verdict.",
+   communityDetail="A German Blizzard forum discussion begins with a Shadow Priest describing unusually strong 1v1 results and frequent fear opportunities. Other contributors describe the specialization as a dangerous opponent, discuss its self-healing and consider gear and level important. One reply challenges the idea that a short fear cooldown guarantees survival when the Priest is controlled.\n\nIn a late-November Reddit discussion, players and opponents highlight persistent damage, powerful Mind Blast and Shadow Word: Death hits, shielding, healing and durability against physical attacks. Some describe these as excessive; another points out that high burst is common across other Forever classes as well. These experiences do not establish numerical tuning or a universal matchup advantage.\n\nFor duelists, our teaching takeaway is to balance damage with mana, control and protection, rather than assuming strong pressure guarantees a win. Reports from lower levels or different gear brackets should not be treated as level-60 test results.",
+   communitySources={{"Blizzard Forums (DE) - WTF?! Shadow Priester PvP - OP :D","November 18-19, 2026 | 1v1 and launch-period discussion","https://eu.forums.blizzard.com/de/wow/t/wtf-shadow-priester-pvp-op-d/339239"},{"Reddit - r/wowforever: Shadow priest PvP","Late November 2026 | player and opponent experiences, general PvP","https://www.reddit.com/r/wowforever/comments/1y7lda7/shadow_priest_pvp/"}},
+   sources={"https://mobalytics.gg/wow-forever/classes/hydra-s-shadow-pvp-guide","https://news.blizzard.com/en-us/article/24315281/wow-forever-hotfixes-november-25-2026"},
   },
   abilities={
    {"Offensive",{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{2944,"Devouring Plague"},{1309595,"Shadow Word: Death"}},
@@ -256,8 +260,18 @@ function K.RunHandbookTest()
     assert(r.overviewPage.community~=f.overviewPage.community)
     for _,g in pairs(guides) do
         local o=g.overviewPage
-        assert(#o.featured==3 and #o.steps==3 and #o.mistakes==4 and #o.reminders==4 and #o.sources>=2 and #o.community>0 and #o.communityContext>0)
+        assert(#o.featured==3 and #o.steps==3 and #o.mistakes==4 and #o.reminders==4 and #o.sources>=1 and #o.community>0 and #o.communityContext>0)
+        assert(type(o.communityDetail)=="string" and #o.communityDetail>#o.community)
+        assert(#o.communitySources>=2)
+        for _,entry in ipairs(o.communitySources) do
+            assert(type(entry[1])=="string" and #entry[1]>0 and type(entry[2])=="string" and #entry[2]>0)
+            assert(type(entry[3])=="string" and entry[3]:match("^https://"))
+        end
     end
+    assert(r.overviewPage.communityDetail~=f.overviewPage.communityDetail)
+    assert(r.overviewPage.communitySources[1][3]~=f.overviewPage.communitySources[1][3])
+    r.overviewPage.communitySources[1][1]="changed"
+    assert(K.GetHandbook("retail","PRIEST",258).overviewPage.communitySources[1][1]~="changed")
     r.overviewPage.featured[1][2]="changed"
     assert(K.GetHandbook("retail","PRIEST",258).overviewPage.featured[1][2]=="Vampiric Touch")
     r.theme[1]=0;assert(K.GetHandbook("retail","PRIEST",258).theme[1]>.5)
