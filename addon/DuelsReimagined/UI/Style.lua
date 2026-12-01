@@ -548,7 +548,7 @@ local menuPlates={sidebar={2,2,202,84},footer={2,90,164,39},close={2,133,132,39}
 local menuEmblems={
     hall={7,3,114,42},leaderboard={135,3,114,42},matchhistory={263,3,114,42},
     achievements={7,67,114,47},tournaments={135,67,114,46},wargames={263,67,114,47},
-    addonstatus={390,3,34,27},community={430,3,35,27},patchnotes={470,3,35,27},
+    review={470,3,35,27},addonstatus={390,3,34,27},community={430,3,35,27},patchnotes={470,3,35,27},
     options={390,43,33,27},close={430,43,35,27},
 }
 local function MenuTexture(button,path,layer,level)

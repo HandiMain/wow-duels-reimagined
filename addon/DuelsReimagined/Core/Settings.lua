@@ -389,61 +389,6 @@ function Settings.DeleteAcademySavedReview(id)
     store.saved[id]=nil
     return true
 end
--- Character-local, versioned virtual templates. No writes to real talent state.
-local function TalentTemplateStore(create)
-    if not characterPreferencesLoaded then return nil end
-    local db=_G.DuelsReimaginedCharacterPreferences
-    if db==nil and create then db={};_G.DuelsReimaginedCharacterPreferences=db end
-    if type(db)~="table" then return nil end
-    local store=db.academyTalentTemplates
-    if store==nil and create then store={version=1,nextID=0,items={}};db.academyTalentTemplates=store end
-    if type(store)~="table" or store.version~=1 or type(store.items)~="table" or type(store.nextID)~="number" or store.nextID<0 or store.nextID>2147483647 or store.nextID%1~=0 then return nil end
-    return store
-end
-local function CleanTemplate(v)
-    if type(v)~="table" or v.client~="forever" or v.class~="PRIEST" or type(v.spec)~="number" or (v.spec~=256 and v.spec~=257 and v.spec~=258) or type(v.name)~="string" or #v.name<1 or #v.name>64 or not v.name:find("%S") or v.name:find("[%c|]") or type(v.graph)~="string" or #v.graph<1 or #v.graph>100 or type(v.ranks)~="table" then return nil end
-    local out={client=v.client,class=v.class,spec=v.spec,name=v.name,graph=v.graph,ranks={}}
-    local count,total=0,0
-    for id,rank in pairs(v.ranks) do
-        count=count+1
-        if count>128 or type(id)~="number" or id<1 or id>2147483647 or id%1~=0 or type(rank)~="number" or rank<1 or rank>20 or rank%1~=0 then return nil end
-        total=total+rank;if total>51 then return nil end;out.ranks[id]=rank
-    end
-    return out
-end
-function Settings.GetTalentTemplates(client,class,spec)
-    local store=TalentTemplateStore(false);local out={}
-    if not store then return out end
-    for id,item in pairs(store.items) do
-        if type(id)=="number" and id>=1 and id%1==0 and id<=store.nextID then
-            local safe=CleanTemplate(item)
-            if safe and safe.client==client and safe.class==class and safe.spec==spec then safe.id=id;out[#out+1]=safe end
-        end
-    end
-    table.sort(out,function(a,b)return a.id>b.id end)
-    return out
-end
-function Settings.SaveTalentTemplate(value,id)
-    local safe=CleanTemplate(value);local g=safe and ns.TalentPlanner and ns.TalentPlanner.Graph(safe.client,safe.class)
-    if not g or safe.graph~=g.key or not ns.TalentPlanner.Validate(g,safe.ranks) then return nil,"Invalid or outdated template" end
-    local store=TalentTemplateStore(true);if not store then return nil,"Character storage unavailable" end
-    if id then
-        local old=CleanTemplate(store.items[id])
-        if not old or old.class~=safe.class or old.client~=safe.client or old.spec~=safe.spec then return nil,"Template not found" end
-    else
-        local count=0;for _ in pairs(store.items) do count=count+1 end
-        if count>=30 then return nil,"Template limit reached (30 per character)" end
-        if store.nextID>=2147483647 then return nil,"Template storage limit reached" end
-        store.nextID=store.nextID+1;id=store.nextID
-    end
-    store.items[id]=safe;return id
-end
-function Settings.DeleteTalentTemplate(client,class,spec,id)
-    local store=TalentTemplateStore(false);local old=store and CleanTemplate(store.items[id])
-    if not old or old.client~=client or old.class~=class or old.spec~=spec then return false end
-    store.items[id]=nil;return true
-end
-
 function Settings.GetCharacterTitle()
     local db=_G.DuelsReimaginedCharacterPreferences
     local id=type(db)=="table" and db.equippedTitle or nil

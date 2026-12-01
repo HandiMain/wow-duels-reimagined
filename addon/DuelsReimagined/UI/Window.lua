@@ -626,16 +626,16 @@ function Window.ShowPage(page)
     local isCompetitive = page.competitive == true
     local isAchievements = page.achievements == true
     local isTournament = page.tournament == true
-    local isAcademy = page.academy == true
-    local isCustomPage = isOptions or isCommunity or isPatchNotes or isAddonStatus or isWarGames or isCompetitive or isAchievements or isTournament or isAcademy
+    local isCombatReview = page.combatReview == true
+    local isCustomPage = isOptions or isCommunity or isPatchNotes or isAddonStatus or isWarGames or isCompetitive or isAchievements or isTournament or isCombatReview
     -- Hall artwork stays Hall-only. Other owners present their own pages.
-    title:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isAcademy)
-    titleRule:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isAcademy)
-    subtitle:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isAcademy)
+    title:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
+    titleRule:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
+    subtitle:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
     watermark:SetShown(not isCustomPage)
     emptyHeading:SetShown(not isCustomPage)
     emptyDetail:SetShown(not isCustomPage)
-    if ns.AcademyUI then ns.AcademyUI.Show(isAcademy and page.key or nil) end
+    if ns.CombatReviewPage then ns.CombatReviewPage.Show(isCombatReview and page.key or nil) end
     if ns.CompetitiveUI then ns.CompetitiveUI.Show(isCompetitive and page.key or nil) end
     if ns.AchievementUI then ns.AchievementUI.Show(isAchievements) end
     if ns.TournamentUI then ns.TournamentUI.Show(isTournament and page.key or nil) end

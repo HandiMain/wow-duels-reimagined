@@ -16,12 +16,8 @@ local sections = {
     { key = "matchhistory", label = "Match History", icon = "Hall", pages = {
         { key = "history", label = "Match History", title = "Match History", subtitle = "Your dueling journey, one match at a time.", competitive = true },
     } },
-    { key = "academy", label = "Academy", icon = "Hall", pages = {
-        { key = "overview", label = "Duelist Academy", title = "Duelist Academy", subtitle = "Learn, practice, and improve.", academy = true },
-        { key = "combat-review", label = "Combat Review", title = "Combat Review", subtitle = "Personal duel recordings.", academy = true },
-        { key = "class-mastery", label = "Class Mastery", title = "Class Mastery", subtitle = "Class and ability lessons.", academy = true },
-        { key = "counterplay", label = "Counterplay", title = "Counterplay", subtitle = "Matchup lessons.", academy = true },
-        { key = "training-journal", label = "Training Journal", title = "Training Journal", subtitle = "Personal practice goals.", academy = true },
+    { key = "review", label = "Review", icon = "Hall", pages = {
+        { key = "combat-review", label = "Combat Review", title = "Combat Review", subtitle = "Personal duel recordings.", combatReview = true },
     } },
     { key = "achievements", label = "Achievements", icon = "Hall", pages = {
         { key = "achievements", label = "Achievements", title = "Achievements", subtitle = "Dueling accomplishments", achievements = true },
@@ -73,12 +69,10 @@ local sections = {
     } },
 }
 
--- Academy is deferred by its TOC load entries. Remove its destination before
--- creating sidebar buttons, subpages, search entries or workspace restoration.
--- Restoring the modules restores the existing destination without a second flag.
-if not ns.AcademyUI then
+-- Register the direct Review destination only when its page owner is loaded.
+if not ns.CombatReviewPage then
     for i = #sections, 1, -1 do
-        if sections[i].key == "academy" then table.remove(sections, i) end
+        if sections[i].key == "review" then table.remove(sections, i) end
     end
 end
 
@@ -101,7 +95,7 @@ end
 -- Only primary gameplay destinations live in the expandable upper strip.
 -- Secondary utility sections remain in the narrow left rail. New gameplay
 -- sections can be promoted here only when their real pages are implemented.
-local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }
+local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }
 local railButtons, primaryButtons, subButtons = {}, {}, {}
 local patchDot, patchPulse
 -- The page heading now belongs to Window.content, not the subcategory bar.
@@ -130,7 +124,7 @@ local scrollMemory = {}
 local function ScrollOwner(page)
     if not page then return nil end
     if page.key == "options" or page.key == "interface" or page.key == "widget" or page.key == "combatvisuals" then return ns.Options end
-    if page.academy then return ns.AcademyUI end
+    if page.combatReview then return ns.CombatReviewPage end
     if page.competitive then return ns.CompetitiveUI end
     if page.achievements then return ns.AchievementUI end
     if page.warGames then return ns.WarGamesUI end
@@ -187,13 +181,13 @@ end
 
 local function CanReturn()
     local _,page=PageId(currentSection,currentPage)
-    return #history>0 or (page and (page.achievements or ((page.competitive or page.tournament or page.academy) and page.key~="overview"))) or false
+    return #history>0 or (page and (page.achievements or ((page.competitive or page.tournament) and page.key~="overview"))) or false
 end
 local function UpdateBack()
     if not backButton then return end
     local _,page=PageId(currentSection,currentPage)
     local can=CanReturn()
-    backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament or page.academy)) or false)
+    backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)
     backButton:SetEnabled(can)
     backButton:SetAlpha(can and 1 or .48)
 end
@@ -228,7 +222,7 @@ local function Select(sectionIndex, pageIndex, noMotion, repaintOnly, isBack)
     for _,candidate in ipairs(section.pages) do
         if PageAvailable(section,candidate) then visibleCount=visibleCount+1 end
     end
-    local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.academy
+    local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.combatReview
     if showTabs then EnsureSubTabs(sectionIndex) end
     Window.nav:SetShown(showTabs)
     UpdateBack()
@@ -311,11 +305,6 @@ for index, section in ipairs(sections) do
     end
 
     local menuOpts={primary=isPrimary}
-    if section.key=="academy" then
-        menuOpts.emblemTexture="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\AcademyArt.png"
-        menuOpts.emblemUV={72/256,184/256,208/256,248/256}
-        menuOpts.emblemAspect=112/40
-    end
     local visual=Style.MenuButton(button, section.key, section.label, menuOpts)
     local selected,hover,icon,label=visual.selected,visual.hover,visual.icon,visual.label
 
@@ -375,7 +364,7 @@ for index, section in ipairs(sections) do
     if isPrimary then item.key=section.key;primaryButtons[#primaryButtons + 1] = item end
 
     subButtons[index] = {}
-    if section.key ~= "patchnotes" and section.key ~= "addonstatus" and not section.pages[1].competitive and not section.pages[1].achievements and not section.pages[1].academy then
+    if section.key ~= "patchnotes" and section.key ~= "addonstatus" and not section.pages[1].competitive and not section.pages[1].achievements and not section.pages[1].combatReview then
     subBuilders[index]=function()
     local pages = {}
     for pageIndex, page in ipairs(section.pages) do
@@ -596,7 +585,7 @@ ns.Navigation = {
     Back = function()
         local _,page=PageId(currentSection,currentPage)
         if page and page.tournament and page.key=="champions" and ns.TournamentUI and ns.TournamentUI.BackFromResult() then return true end
-        if #history==0 and page and (page.tournament or page.academy) and page.key~="overview" then Select(currentSection,1,false,false,true);return true end
+        if #history==0 and page and page.tournament and page.key~="overview" then Select(currentSection,1,false,false,true);return true end
         if #history==0 and page and (page.achievements or (page.competitive and page.key~="overview")) then Select(1,1,false,false,true);return true end
         if #history == 0 then return false end
         local previous = table.remove(history)
@@ -611,6 +600,11 @@ ns.Navigation = {
         if workspaceReady then return end
         workspaceReady = true
         local sectionKey, pageKey, offset = ns.Settings.GetWorkspace()
+        -- Migrate old Academy destinations without touching recorded duels.
+        if sectionKey=="academy" then
+            offset=pageKey=="combat-review" and offset or 0
+            sectionKey,pageKey="review","combat-review"
+        end
         if sectionKey and pageKey and
             not (sectionKey == "wargames" and not ns.Client.IsRetail()) then
             for i, section in ipairs(sections) do
@@ -645,6 +639,8 @@ ns.Navigation = {
         end
     end,
     SelectKey = function(sectionKey, pageKey)
+        -- Compatibility for old direct-review links only; removed lessons stay removed.
+        if sectionKey=="academy" and pageKey=="combat-review" then sectionKey="review" end
         for sectionIndex, section in ipairs(sections) do
             if section.key == sectionKey then
                 for pageIndex, page in ipairs(section.pages) do

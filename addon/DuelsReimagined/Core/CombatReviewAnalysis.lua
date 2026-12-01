@@ -114,16 +114,14 @@ function A.Analyze(record)
     table.sort(out.uses,function(a,b)if #a.times==#b.times then return a.id<b.id end;return #a.times>#b.times end)
     for _,sample in ipairs(out.samples) do if sample.health~=nil then out.health=out.health+1 end;if sample.power~=nil then out.power=out.power+1 end end
     local e=record.evidence
-    local guide=e and e.spec and ns.AbilityKnowledge.GetHandbook(record.client,e.class,e.spec)
-    if guide and guide.rotation and guide.rotation[1] then
-        local pair=guide.rotation[1];local a=ns.AbilityKnowledge.Get(record.client,pair[2][1]);local b=ns.AbilityKnowledge.Get(record.client,pair[3][1])
-        if a and b then
-            local count=0
-            for _,x in ipairs(byFamily[a.key] or {}) do
-                for _,y in ipairs(byFamily[b.key] or {}) do if y.ms>=x.ms and y.ms-x.ms<=8000 then count=count+1;break end end
-            end
-            out.pattern={name=pair[1],first=pair[2][2],second=pair[3][2],matches=count,detail=pair[4],checked=guide.checked}
+    -- Retain the existing observed spell-pair comparison without loading a handbook.
+    if e and e.class=="PRIEST" and e.spec==258 and (record.client=="retail" or record.client=="forever") then
+        local count=0
+        for _,x in ipairs(byFamily["shadow-word-pain"] or {}) do
+            for _,y in ipairs(byFamily["mind-blast"] or {}) do if y.ms>=x.ms and y.ms-x.ms<=8000 then count=count+1;break end end
         end
+        out.pattern={name="Opening pressure",first="Shadow Word: Pain",second="Mind Blast",matches=count,
+            detail=record.client=="forever" and "An observed spell pair, not a fixed sequence. Use appropriate learned ranks and cast when safe." or "An observed spell pair, not a guaranteed opener. Choose direct casts around interrupts.",checked="2026-11-29"}
     end
     if out.interrupts>0 then out.prompts[#out.prompts+1]="Review interrupted casts: what casting opportunity were you looking for? Cause and enemy response are not recorded." end
     for _,u in ipairs(out.uses) do
