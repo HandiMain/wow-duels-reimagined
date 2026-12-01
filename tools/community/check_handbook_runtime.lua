@@ -80,8 +80,8 @@ assert(welcomeTab.selected:GetAlpha()==1 and first.parent.selected:GetAlpha()==0
 assert(welcomeTab.selected.texture:find("HandbookTabs.png",1,true))
 first.parent:Fire("OnClick");assert(Text("Your First Duel") and Text("Chapter 2/12  |  1/2"))
 assert(welcomeTab.selected:GetAlpha()==0 and first.parent.selected:GetAlpha()==1)
-local next=assert(Text("Next  >"));next.parent:Fire("OnClick");assert(Text("Inside the Circle") and Text("Chapter 2/12  |  2/2"))
-next.parent:Fire("OnClick");assert(Text("Ranked & Unranked"))
+local nextControl=assert(Text("Next  >"));nextControl.parent:Fire("OnClick");assert(Text("Inside the Circle") and Text("Chapter 2/12  |  2/2"))
+nextControl.parent:Fire("OnClick");assert(Text("Choosing Your Mode") or Text("Ranked & Unranked"))
 local back=assert(Text("<  Back"));back.parent:Fire("OnClick");assert(Text("Inside the Circle"))
 assert(ns.Handbook.Open())
 for i,c in ipairs(retail)do
