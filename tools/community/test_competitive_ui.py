@@ -113,6 +113,11 @@ class CompetitiveUI(unittest.TestCase):
             self.assertIn(token,life)
         self.assertIn('scope=="PEER" and "2" or VERSION',results)
         self.assertIn('fields[#fields+1]=tostring(r.observedAt)',results)
+        self.assertIn("function P.ReviewLatePeerStatement(record,body,sender)",results)
+        for token in ("peer.settledRecord","at>=peer.resultUntil","me.guid~=peer.settledLocal",
+                      "node.Observe(alternative,alternative.time1,alternative.time2)",
+                      'why=="merged" and CommitNode()'):
+            self.assertIn(token,life)
         self.assertIn('ns.CompetitiveLifecycle.CanCommunicate()',transport)
         self.assertIn('storage.ReadPeerView(asOf)',provider)
         self.assertIn('own==row.statement',provider)

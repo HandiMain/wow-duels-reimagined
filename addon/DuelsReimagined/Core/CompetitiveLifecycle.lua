@@ -306,11 +306,35 @@ local function Freeze(s)
 end
 local function ReceiveResult(body,sender)
     local x=match
-    if not x or not x.collector or not ValidPeer(sender,x.peer) then return end
+    local peer=x and x.peer or known
+    if not ValidPeer(sender,peer) or type(body)~="string" then return end
     local stamp=body:match("|(%d+)$")
     local t=tonumber(stamp);local now=EpochNow()
     if not t or not now or stamp~=tostring(t) or t<1 or math.abs(now-t)>60 then return end
-    if x.collector.Receive(body,x.peer.guid) then x.peerTime=t end
+    if x then
+        if x.collector and x.collector.Receive(body,x.peer.guid) then x.peerTime=t end
+        return
+    end
+    -- Only the last directly settled session, within its bounded receive
+    -- window. No arbitrary relayed R1 claims or work during another duel.
+    local at=Now()
+    if not peer.settledRecord or not at or at>=peer.expires or at>=peer.resultUntil
+        or not Available() or InCombat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
+    local me=ns.Group.ReadPlayerIdentity("player")
+    if not me or me.guid~=peer.settledLocal then return end
+    local alternative,reason=ns.ResultConfirmation.ReviewLatePeerStatement(peer.settledRecord,body,peer.guid)
+    if not alternative then
+        if reason=="incompatible_claim" and not peer.lateReviewNoted then
+            peer.lateReviewNoted=true
+            Note("Late incompatible result claim requires durable evidence review")
+        end
+        return
+    end
+    local epoch=Store.PeerEpoch()
+    if not epoch or alternative.time1<epoch or alternative.time2<epoch or not EnsureNode() then return end
+    local ok,why=node.Observe(alternative,alternative.time1,alternative.time2)
+    if not ok then Note("Late result evidence refused: "..tostring(why));return end
+    if why=="merged" and CommitNode() then P.StartSync() end
 end
 local function StartSync()
     local now=Now()
@@ -416,6 +440,13 @@ local function Settle(x)
     if not ok then status="unconfirmed";Note("Peer observation refused: "..tostring(why));FlushRecord(x,false);Refresh();return end
     if CommitNode() then
         status="peer_evidence_saved"
+        -- Keep only this direct pair in memory for the existing R1 freshness
+        -- window. Any accepted alternative uses the same durable ledger.
+        local at=Now()
+        if known and at and known.guid==x.peer.guid then
+            known.settledRecord=evidence.record;known.settledLocal=x.me
+            known.resultUntil=math.min(known.expires,at+60)
+        end
         FlushRecord(x,true)
         StartSync()
     else status="unconfirmed";FlushRecord(x,false);Refresh() end

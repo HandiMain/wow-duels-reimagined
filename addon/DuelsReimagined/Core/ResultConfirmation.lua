@@ -132,6 +132,24 @@ function P.DecodeStatementsSimulated(client,a,b) return Decode(client,a,b,"SIMUL
 function P.DecodePeerStatements(client,a,b) return Decode(client,a,b,"PEER") end
 function P.ValidateSimulatedRecord(r) return Validate(r,"SIMULATED") end
 function P.ValidatePeerRecord(r) return Validate(r,"PEER") end
+-- A late direct claim may form another exact canonical record with the
+-- original counterparty's statement. Never invent a complementary claim.
+-- Sender identity and the recent-session window belong to the lifecycle.
+function P.ReviewLatePeerStatement(record,body,sender)
+    local clean=Validate(record,"PEER")
+    if not clean or (sender~=clean.player1 and sender~=clean.player2)
+        or type(body)~="string" then return nil,"invalid_statement" end
+    local first=sender==clean.player1
+    if body==(first and clean.statement1 or clean.statement2) then return nil,"duplicate" end
+    local d=Build(clean.client,clean.session,clean.player1,clean.player2,"PEER")
+    assert(d.Receive(clean.statement1,clean.player1) and d.Receive(clean.statement2,clean.player2))
+    d.Receive(body,sender)
+    if d.Snapshot().state~="disputed" then return nil,"invalid_statement" end
+    local alternative=Decode(clean.client,first and body or clean.statement1,
+        first and clean.statement2 or body,"PEER")
+    if alternative then return alternative,"conflicting_record" end
+    return nil,"incompatible_claim"
+end
 function P.RunSelfTest(emit)
     emit=type(emit)=="function" and emit or function() end
     local passed,failed=0,0

@@ -55,6 +55,40 @@ assert(lp==25 and lf==0 and sent==previous and P.GetSnapshot().state=="checking"
 assert(L.GetSnapshot().state=="disabled" and not L.GetSnapshot().rankEligible and _G.DuelsReimaginedDB==originalDB,"live storage gate")
 print("Match ledger isolated storage: PASS")
 
+-- A late claim never manufactures the other participant's statement. A valid
+-- alternative remains disputed after exact segmented storage reopen at cap.
+for _,client in ipairs({"forever","retail"}) do
+    local a,b="Player-1-AAA","Player-2-BBB"
+    local session="alpha-1:beta-1"
+    local sa=table.concat({"2",client,session,a,b,"won","7","1000"},"|")
+    local sb=table.concat({"2",client,session,b,a,"lost","12","1001"},"|")
+    local original=assert(R.DecodePeerStatements(client,sa,sb))
+    local late=sb:gsub("|12|","|13|")
+    local changed,why=R.ReviewLatePeerStatement(original,late,b)
+    assert(changed and why=="conflicting_record" and changed.id==original.id)
+    assert(changed.statement1==sa and changed.statement2==late)
+    local other=assert(R.ReviewLatePeerStatement(original,sa:gsub("|7|","|8|"),a))
+    assert(other.statement2==sb and other.id==original.id)
+    local v,reason=R.ReviewLatePeerStatement(original,sb,b)
+    assert(not v and reason=="duplicate")
+    v,reason=R.ReviewLatePeerStatement(original,sb:gsub("|lost|","|won|"),b)
+    assert(not v and reason=="incompatible_claim")
+    v,reason=R.ReviewLatePeerStatement(original,sb:gsub("1001$","1100"),b)
+    assert(not v and reason=="incompatible_claim")
+    assert(not R.ReviewLatePeerStatement(original,late,a))
+    assert(not R.ReviewLatePeerStatement(original,late:gsub("alpha%-1","alpha-2"),b))
+    assert(not R.ReviewLatePeerStatement(original,late.."|extra",b))
+    assert(original.statement1==sa and original.statement2==sb)
+    local ledger=assert(L.OpenPeer(client,nil,1));assert(ledger.Insert(original))
+    assert(ledger.Insert(changed))
+    assert(#ledger.Snapshot().matched==0 and #ledger.Snapshot().disputed==1)
+    local disk=ledger.SaveSegmented();local reopened=assert(L.OpenSegmentedPeer(client,disk))
+    local variants=reopened.ReadVariants(original.id)
+    assert(#reopened.Snapshot().matched==0 and #variants==2 and variants[1].statement2==sb and variants[2].statement2==late)
+    assert(not reopened.Insert(changed))
+end
+print("Late compatible record correction: PASS (exact claims, both senders, malformed/duplicate rejection, durable dispute at capacity)")
+
 -- Personal history derives projections from private ledger instances only.
 assert(loadfile("addon/DuelsReimagined/Core/PersonalHistory.lua"))("DuelsReimagined",ns)
 local H=ns.PersonalHistory
