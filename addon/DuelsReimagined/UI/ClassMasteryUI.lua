@@ -240,6 +240,7 @@ function M.New(parent,onLayout)
     local client,class,spec,active,tab,guide,spell,rank,enemyClass,enemySpec
     local specs,accent={},purple
     local abilityPane,selectedLesson,listOffset= nil,nil,0
+    local buildsPane
     local presentation={}
     local banner=Panel(f)
     local classArt=Texture(banner,"ARTWORK",0);classArt:Hide()
@@ -325,10 +326,17 @@ function M.New(parent,onLayout)
         tab=tab or 1;guide=K.GetHandbook(client,class,spec)
         if not enemyClass then enemyClass=client=="forever" and "MAGE" or "WARRIOR";enemySpec=client=="forever" and 64 or 71 end
     end
-    function D.Open()SyncIdentity();f:Show() end
-    f:SetScript("OnEvent",function()SyncIdentity();Refresh(true)end)
-    f:HookScript("OnShow",function()if ns.Client.IsRetail() then pcall(f.RegisterEvent,f,"PLAYER_SPECIALIZATION_CHANGED") end;SyncIdentity()end)
-    f:HookScript("OnHide",function()f:UnregisterAllEvents();W.CloseChoices()end)
+    function D.Open()SyncIdentity();if buildsPane then buildsPane.Invalidate() end;f:Show() end
+    f:SetScript("OnEvent",function(_,event)
+        if event=="PLAYER_SPECIALIZATION_CHANGED" then SyncIdentity();if buildsPane then buildsPane.Invalidate() end;Refresh(true)
+        elseif buildsPane then buildsPane.Invalidate();if tab==3 then Refresh(false) end end
+    end)
+    f:HookScript("OnShow",function()
+        if ns.Client.IsRetail() then pcall(f.RegisterEvent,f,"PLAYER_SPECIALIZATION_CHANGED") end
+        pcall(f.RegisterEvent,f,"TRAIT_CONFIG_UPDATED");pcall(f.RegisterEvent,f,"PLAYER_TALENT_UPDATE")
+        SyncIdentity()
+    end)
+    f:HookScript("OnHide",function()f:UnregisterAllEvents();if buildsPane then buildsPane.Hide() end;W.CloseChoices()end)
     -- One independently scrolling spell list, created only when the page is opened.
     local function EnsureAbilityPane()
         if abilityPane then return abilityPane end
@@ -486,6 +494,7 @@ function M.New(parent,onLayout)
     function D.Layout(w,viewport)
         w=math.max(1,w);f:SetWidth(w)
         if abilityPane then abilityPane:Hide() end
+        if buildsPane and tab~=3 then buildsPane.Hide() end
         for _,p in ipairs(panels) do p:Hide() end
         for _,p in pairs(overviewPanels) do p:Hide() end
         for _,b in ipairs(icons) do b:Hide() end
@@ -620,6 +629,7 @@ function M.New(parent,onLayout)
             return h+96
         end
         if not guide then
+            if buildsPane then buildsPane.Hide() end
             intro:SetText("Guide availability");At(intro,f,0,y,w,22);y=y+28
             Full("Guide under review",selected and "This specialization's handbook has not been published in this test build. Select another specialization of your own class if available." or "Your class or game version could not be identified. No other class guide will be substituted.","overview",112)
             source:SetText("No guide content available for this selection.");At(source,f,0,y,w,26);f:SetHeight(y+32);return y+32
@@ -653,13 +663,9 @@ function M.New(parent,onLayout)
             if finish then y=finish
             else Full("Abilities under review","Source-backed lessons for this specialization are not available yet.","overview",100) end
         elseif tab==3 then
-            Full("Talent builds","Verified duel loadouts and talent-tree previews are not available yet. We will not substitute leveling or arena builds as confirmed duel builds.","talents",76)
-            local left=wide and math.floor(w*.55) or w;local right=w-left-gap;local top=y
-            local lh=Card(0,y,left,"Build preview","|cffffd36aUnder review|r\n\nExact node layout, point allocation and client-specific build recommendations are pending verification.","talents",140)
-            local ty=wide and top or y+lh+gap;local x=wide and left+gap or 0;local rw=wide and right or w
-            for _,v in ipairs(guide.talents) do ty=ty+Card(x,ty,rw,v[1],v[2],"talents",65)+gap end
-            if wide then local sy=top+lh+gap;local sh=Card(0,sy,left,"Stat priorities",guide.stats,"stats",120);y=math.max(ty,sy+sh+gap)
-            else y=ty;Full("Stat priorities",guide.stats,"stats",100) end
+            if not buildsPane then buildsPane=ns.ClassBuildsUI.New(f,Refresh,SetSpecIcon) end
+            local height=buildsPane.Layout(client,class,spec,w,accent)
+            At(buildsPane.frame,f,0,y,w,height);y=y+height+gap
         elseif tab==4 then
             local left=wide and math.floor(w*.56) or w;local right=w-left-gap;local ly=y;local top=y
             for _,r in ipairs(guide.rotation) do ly=ly+Sequence(0,ly,left,r)+gap end
@@ -688,6 +694,10 @@ function M.New(parent,onLayout)
         end
         if tab==2 and guide.abilityPage then
             reviewed=guide.abilityPage.checked;links=table.concat(guide.abilityPage.sources,"\n")
+        end
+        if tab==3 then
+            local b=K.GetBuildGuide(client,class,spec)
+            if b then reviewed=b.checked;links=table.concat(b.sources,"\n") end
         end
         Full("Sources & last reviewed","Reviewed "..reviewed.."  •  "..guide.status.."\n"..links,"sources",90)
         source:SetText("Guide content only. No live combat instructions or automatic talent changes.");At(source,f,3,y,w-6,28);f:SetHeight(y+34);return y+34

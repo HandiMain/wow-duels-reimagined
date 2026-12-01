@@ -292,6 +292,87 @@ local guides={
   sources=foreverSources,
  }}},
 }
+
+-- Build guidance is separate from observed combat event classifications.
+-- Retail profiles are situational advice, not certified loadouts.
+local buildGuides={
+ retail={
+  checked="2026-12-01",
+  sources={"https://www.icy-veins.com/wow/shadow-priest-pvp-talents-and-builds","https://www.icy-veins.com/wow/shadow-priest-pvp-rotation-and-playstyle","https://murlok.io/priest/shadow/solo","https://murlok.io/priest/shadow/archon/solo","https://www.icy-veins.com/wow/shadow-priest-pvp-stat-priority-gear-and-trinkets","https://www.icy-veins.com/wow/shadow-priest-pvp-best-races-and-racials","https://warcraft.wiki.gg/wiki/Macro_conditionals"},
+  profiles={
+   {name="Voidweaver",icon=263165,subtitle="Rift-based pressure",summary="A researched offensive direction: establish DoTs, create a casting opening and use the Voidweaver window to spend Insanity. Published arena and Blitz guidance is not proof of optimal solo dueling.",strength="Entropic Rift and its follow-up talents reward a safe offensive window. Tentacle Slam restores pressure when hardcasting is unsafe.",swap="When targeted, consider Fade-based avoidance and Intangibility. Against healing, consider Psyfiend instead of a less relevant PvP talent.",hero="Voidweaver"},
+   {name="Archon",icon=120517,subtitle="Halo-based pressure",summary="Alternative hero path that uses Halo and Archon interactions rather than Entropic Rift. Compare how easily you can maintain pressure against the opponent.",strength="Halo contributes damage and Insanity; sustained pressure matters when long casts are repeatedly disrupted.",swap="Choose the hero path in Blizzard Talents. Do not mix Voidweaver-only mechanics into this build.",hero="Archon"},
+   {name="Versatile duel",icon=17,subtitle="Situational guidance",summary="Build around a reliable defensive plan, DoT application and meaningful control. This is a decision profile, not an exact talent allocation.",strength="Retain tools for casting disruption, recovery and pressure.",swap="Review Phase Shift, Psyfiend and Mind Trauma according to your opponent."},
+   {name="Anti-melee",icon=47585,subtitle="Survival and spacing",summary="Prioritize surviving sustained physical pressure and creating space before committing to a long cast. No fixed loadout is asserted.",strength="Dispersion and Intangibility cover dangerous burst; Fade-based avoidance and Psychic Scream may help regain space.",swap="Consider Driven to Madness when its melee-trigger condition applies; assess Phase Shift and Cascading Horrors against the actual opponent."},
+   {name="Anti-caster",icon=15487,subtitle="Control and dispels",summary="Protect casting opportunities and deny key enemy spells. Choose talent options according to dispellable protections and enemy healing.",strength="Silence, offensive Dispel Magic and eligible Mass Dispel interactions can open pressure windows.",swap="Psyfiend can pressure recovery; Mind Trauma rewards relevant completed casts. Never assume every immunity is dispellable."},
+  },
+  talents={
+   {"Class","Fade",586,"Survival","With the right talents, Fade offers defensive value. Time it for a meaningful incoming threat, not simply on cooldown."},
+   {"Class","Mass Dispel",32375,"Counterplay","Use against an eligible magical immunity when you have time to cast. Do not assume it removes every defensive."},
+   {"Class","Power Infusion",10060,"Offense","Commit haste when you can use the window, not immediately before unavoidable control."},
+   {"Class","Twin Disciplines",nil,"Stats","A passive stat option. Compare actual current tooltip and your defensive needs."},
+   {"Shadow","Dispersion",47585,"Survival","Major mitigation, usable in some control situations. Avoid stacking defensives without reason."},
+   {"Shadow","Intangibility",nil,"Survival","Improves Dispersion's recovery/cooldown in the reviewed guide. Useful when focused."},
+   {"Shadow","Tentacle Slam",1227280,"Pressure","Instant Vampiric Touch application avoids a vulnerable hardcast when available."},
+   {"Shadow","Mind Devourer",nil,"Pressure","A proc can make the next Shadow Word: Madness free and stronger. Plan resources rather than wasting generation."},
+   {"Shadow","Void Apparitions",nil,"Pressure","Midnight Apex talent. Review the current tooltip; do not import historical talent trees."},
+   {"Hero","Void Torrent",263165,"Voidweaver","Channel to create Rift during a safe opening; not an Archon talent.","Voidweaver"},
+   {"Hero","Collapsing Void",nil,"Voidweaver","Spending Madness during Rift can strengthen that window if selected.","Voidweaver"},
+   {"Hero","Halo",120517,"Archon","Use Halo when you can follow up with pressure.","Archon"},
+   {"PvP","Phase Shift",nil,"Survival","Brief avoidance tied to Fade when the PvP talent is active. Anticipate a telegraphed attack."},
+   {"PvP","Psyfiend",211522,"Anti-healing","Deploy when enemy recovery matters and you can exploit the window. It can be destroyed."},
+   {"PvP","Driven to Madness",nil,"Anti-melee","Conditional Insanity from melee attacks outside Voidform; compare opportunity cost with other options."},
+   {"PvP","Cascading Horrors",nil,"Control","Adds a control/damage effect on entering Voidform in the reviewed guide. Check current activation and range."},
+   {"PvP","Mind Trauma",nil,"Haste","Relevant completed casts can steal Haste. Value depends on whether the opponent allows those casts."},
+  },
+  sections={
+   Stats={{"Intellect","Primary offensive scaling. Compare PvP item levels rather than only the item's ordinary item level."},{"Haste and Versatility","Haste helps use casting openings and maintain pressure; Versatility improves output and reduces damage taken. Reviewed guides disagree on exact order. There is no verified universal 1v1 weight."},{"Mastery and critical strike","Compare with actual effects and build choices. Do not treat arena averages or a fixed percentage as a required duel target."}},
+   Gear={{"Competitive PvP equipment","Use current-season PvP gear as the comparison baseline. Compare PvP item level, secondary stats and set effects in native item tooltips."},{"Weapon, armor and accessories","Weapon throughput matters; armor slots and accessories should support your Haste/Versatility and survival goals. A full slot-by-slot verified item list is not yet available."},{"Trinkets","A crowd-control escape can be essential in matchups decided by a stun or silence. Compare offensive and defensive alternatives with duel rules. Arena popularity is a reference, not a proven duel ranking."}},
+   Enhancements={{"Gems and enchants","Favor relevant Haste/Versatility options where eligible. Check native socket and enchant requirements; exact current-season item IDs and effect values remain under review."},{"Other upgrades","Embellishments and Omnium Folio are patch-specific. Do not assume a PvE or group-oriented effect activates in a duel; verify the tooltip and PvP rules before recommending a specific upgrade."}},
+   Racials={{"Human","Will to Survive can remove a stun; account for shared cooldown restrictions with other control escapes."},{"Dwarf","Stoneform is a defensive option against eligible harmful effects, useful when physical or removable periodic damage matters."},{"Undead","Will of the Forsaken is a situational escape from eligible fear, charm and sleep; compare shared cooldown rules."},{"Night Elf","Shadowmeld can deny a predictable targeted action when timed correctly. It is not a guaranteed combat reset."},{"Other races","No universally best duel race is established. Review the current race's native abilities and opponent-specific value."}},
+   Macros={{"Self shield","Keep the opponent targeted while casting Power Word: Shield on yourself.","#showtooltip Power Word: Shield\n/cast [@player] Power Word: Shield"},{"Self heal","Keep the opponent targeted during an intentional healing cast.","#showtooltip Flash Heal\n/cast [@player] Flash Heal"},{"Focus Silence","Only useful when you explicitly set a hostile focus; in a pure duel your current target is often enough.","#showtooltip Silence\n/cast [@focus,harm,nodead] Silence"}},
+  },
+ },
+ forever={
+  checked="2026-12-01",
+  sources={"https://talentsforever.com/priest/builds","https://conquestcapped.com/guides/wow-forever/shadow-priest-pvp-talents/","https://conquestcapped.com/guides/wow-forever/shadow-priest-pvp-stats/","https://conquestcapped.com/guides/wow-forever/shadow-priest-pvp-gear/","https://conquestcapped.com/guides/wow-forever/shadow-priest-pvp-enchants/","https://talentsforever.com/priest/60/00530020133-3-45002221201312051-12","https://talentsforever.com/priest/60/023310101222-3-45002221201312051-12","https://talentsforever.com/priest/60/00530020133001--45002221201312251-12","https://warcraft.wiki.gg/wiki/Macro_conditionals"},
+  notes={
+   [14747]="Improved Inner Fire: stronger armor and more charges against repeated physical hits. Compare this against Early Demise for finishing pressure.",
+   [15326]="Blackout: eligible Shadow spells can proc a stun. It is not an on-demand control button; full investment opens Improved Psychic Scream.",
+   [15392]="Improved Psychic Scream: reduces the cooldown, not the fear duration. Useful when repeated melee engagements decide survival.",
+   [15487]="Silence: deny an important cast or a healing response. Avoid overlapping control without a purpose.",
+   [15473]="Shadowform: improves Shadow offense and mana efficiency with physical mitigation; plan safe recovery when leaving form.",
+   [1310076]="Early Demise: improves Death's critical chance against low-health targets. It does not remove backlash risk.",
+   [14523]="Silent Resolve: reduces duration of certain incoming controls in Forever. Valuable when losing casts to control.",
+   [14531]="Martyrdom: Focused Casting after qualifying critical hits improves casting resilience; not guaranteed interrupt immunity.",
+   [14748]="Improved Shield: larger absorbs buy time; shielding does not stop dedicated interrupts.",
+   [14521]="Meditation: casting-time mana regeneration helps longer exchanges; compare with shorter burst-oriented alternatives.",
+   [14751]="Inner Focus: use a free spell window intentionally, such as a meaningful Mind Blast or recovery cast.",
+   [14750]="Improved Mana Burn: consider when a caster matchup becomes a resource contest.",
+   [1309950]="Devouring Contagion: cheaper Plague is useful in sustained fights. Spread on death is not important in a pure 1v1.",
+   [1225139]="Improved Mind Flay: rewards completing useful channels; move or defend if continuing becomes unsafe.",
+   [1326159]="Dark Inspiration: rewards Mind Blast or completed Flay with Spirit. A group-oriented benefit is not necessarily the best duel choice.",
+   [15286]="Vampiric Embrace: damage-linked recovery can sustain pressure when you can deal eligible Shadow damage.",
+   [15260]="Shadow Focus: helps Shadow hit reliability. Check your actual PvP hit needs; no fixed cap is asserted.",
+   [14913]="Twilight Focus: helps resist damage-induced cast disruption, not all interrupts.",
+   [402000]="Soul Warding: shield-related talent; use its current native tooltip to assess the benefit against repeated pressure.",
+   [15273]="Improved Mind Blast: more frequent direct pressure trades points away from other early talents.",
+   [17322]="Shadow Reach: spacing can create safer casting windows against melee or short-range control.",
+  },
+  sections={
+   Stats={{"Stamina","A larger health buffer can let you survive an opening and create a recovery window. Compare against damage gained from alternative gear."},{"Spell damage","Improves meaningful damage per cast and tick. Shadow damage is useful when your main offensive spells are Shadow; compare with general spell damage if recovery matters."},{"Mana and regeneration","Intellect, Spirit and mana effects matter when a duel becomes a long resource contest. Meditation and rank choice affect efficiency."},{"Hit and critical strike","Hit improves reliability; crit can contribute burst and interacts with Shadowform. Actual PvP hit requirements and optimal weights are not established here."}},
+   Gear={{"Rare PvP armor","Research candidates include the damage-oriented Premier Voidcloth (Alliance) and Premier Satin (Horde) sets. Confirm faction item names and rank requirements in the current client."},{"Set bonuses","Published rare-set bonuses include spell damage/healing, a Psychic Scream duration bonus and stamina at different set thresholds. Compare actual tooltips before breaking a set; epic sets use different thresholds."},{"Weapon and accessories","Prioritize accessible spell-damage weapons, then balance stamina, mana and useful control or escape effects. Compare rank gear and pre-raid options; no verified universal BiS list is asserted."}},
+   Enhancements={{"Chest","Major Stamina is a researched survival option; compare Mystic Rugged Armor Kit's armor and spell-power trade-off against your opponent."},{"Other armor and weapon slots","Choose eligible stamina, spell damage or movement enhancements based on your actual gear and rules. Exact full slot list is pending."},{"Consumables and profession tools","Potions and engineering can alter duels considerably. Check the duel or tournament rules rather than assuming every item is permitted."}},
+   Racials={{"Dwarf","Stoneform is relevant against eligible bleeds, poisons and diseases; Chastise and Desperate Prayer have their own restrictions."},{"Undead","Will of the Forsaken counters eligible fear, charm and sleep. Touch of Weakness helps against melee; Dark Sacrifice trades health for mana, risky under pressure."},{"Troll","Hex of Weakness can reduce healing and melee attack power. Shadowguard adds reactive pressure; consider Berserking during a safe window."},{"Night Elf","Starshards is an Arcane channel. Elune's Grace offers physical avoidance under its current rules."},{"Gnome","Confounding Flash is breakable nearby control; DoTs may end it early. Check whether Contingency Plan can target you before relying on it."},{"Human","Feedback can punish enemy mana users. Divine Grace is ally-only in the reviewed record; do not treat it as a self-heal. Will to Survive is situational stun removal."}},
+   Macros={{"Self shield","Keep your hostile target while casting a learned Shield rank on yourself.","#showtooltip Power Word: Shield\n/cast [@player] Power Word: Shield"},{"Self dispel","Remove eligible magic effects from yourself without switching target.","#showtooltip Dispel Magic\n/cast [@player] Dispel Magic"},{"Self heal","A deliberate healing cast; check Shadowform and available spell ranks first.","#showtooltip Flash Heal\n/cast [@player] Flash Heal"}},
+  },
+ },
+}
+function K.GetBuildGuide(client,class,spec)
+    if class~="PRIEST" or spec~=258 then return nil end
+    local g=buildGuides[client];return g and Copy(g)
+end
+
 function K.GetHandbook(client,class,spec)
     local byClass=guides[client] and guides[client][class]
     local g=byClass and byClass[spec];if not g then return nil end

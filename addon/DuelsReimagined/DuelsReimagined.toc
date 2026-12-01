@@ -25,6 +25,7 @@ Core\CombatCapabilities.lua
 Core\CombatRecorder.lua
 Core\CombatRecorderSelfTest.lua
 Core\AbilityKnowledge.lua
+Core\TalentPlanner.lua
 Core\CombatReviewAnalysis.lua
 Core\DiagnosticAudit.lua
 Core\Communication.lua
@@ -113,6 +114,7 @@ UI\ShowdownUI.lua
 UI\EditMode.lua
 UI\CombatReviewUI.lua
 UI\CombatReviewDashboard.lua
+UI\ClassBuildsUI.lua
 UI\ClassMasteryUI.lua
 UI\AcademyUI.lua
 UI\Navigation.lua

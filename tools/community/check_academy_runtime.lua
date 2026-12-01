@@ -24,8 +24,8 @@ local ns={
 }
 C_Timer={NewTimer=forbidden,NewTicker=forbidden}
 for _,path in ipairs({"Core/CombatCapabilities","Core/CombatRecorder",
-    "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/CombatReviewAnalysis","UI/CombatProbeUI",
-    "UI/CombatReviewUI","UI/CombatReviewDashboard","UI/ClassMasteryUI","UI/AcademyUI"}) do
+    "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/TalentPlanner","Core/CombatReviewAnalysis","UI/CombatProbeUI",
+    "UI/CombatReviewUI","UI/CombatReviewDashboard","UI/ClassBuildsUI","UI/ClassMasteryUI","UI/AcademyUI"}) do
     assert(loadfile(root.."/"..path..".lua"))("DuelsReimagined",ns)
 end
 assert(ns.AcademyUI and ns.ClassMasteryUI and ns.CombatReviewUI and ns.CombatProbeUI)
@@ -43,6 +43,7 @@ Idle()
 assert(ns.CombatRecorder.RunSelfTest()==18)
 assert(ns.AbilityKnowledge.RunSelfTest())
 assert(ns.AbilityKnowledge.RunHandbookTest())
+assert(ns.TalentPlanner.RunSelfTest())
 assert(ns.CombatReviewUI.RunSelfTest())
 assert(ns.CombatReviewAnalysis.RunSelfTest())
 local old={version=1,scope="LOCAL_TEST",state="Completed",client="retail",outcome="lost",elapsed=2000,rows={},failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10}
@@ -113,11 +114,32 @@ print("Restored Academy contracts: PASS (idle load, recorder fixtures, catalogue
 
 -- Actual Settings owner, isolated character root, old-record preservation,
 -- bounded archive, detached reads, stale note rejection, character isolation.
-local isolated={CombatRecorder=ns.CombatRecorder}
+local isolated={CombatRecorder=ns.CombatRecorder,TalentPlanner=ns.TalentPlanner}
 _G.DuelsReimaginedDB={};_G.DuelsReimaginedCharacterPreferences={}
 assert(loadfile(root.."/Core/Settings.lua"))("DuelsReimagined",isolated)
 local loader=frames[#frames];loader.OnEvent(loader,"ADDON_LOADED","DuelsReimagined")
 local S=isolated.Settings
+do
+    local g=ns.TalentPlanner.Graph("forever","PRIEST")
+    local preset=ns.TalentPlanner.Presets("forever","PRIEST",258)[1]
+    local value={client="forever",class="PRIEST",spec=258,graph=g.key,name="Tanky draft",ranks=preset.ranks}
+    local id=assert(S.SaveTalentTemplate(value))
+    assert(#S.GetTalentTemplates("forever","PRIEST",258)==1)
+    local detached=S.GetTalentTemplates("forever","PRIEST",258)[1];detached.ranks[15326]=1
+    assert(S.GetTalentTemplates("forever","PRIEST",258)[1].ranks[15326]==5)
+    value.name="Renamed";assert(S.SaveTalentTemplate(value,id)==id)
+    assert(S.GetTalentTemplates("forever","PRIEST",258)[1].name=="Renamed")
+    local second=assert(S.SaveTalentTemplate(value));assert(second~=id)
+    assert(#S.GetTalentTemplates("forever","PRIEST",257)==0)
+    local db=_G.DuelsReimaginedCharacterPreferences;_G.DuelsReimaginedCharacterPreferences={}
+    assert(#S.GetTalentTemplates("forever","PRIEST",258)==0);_G.DuelsReimaginedCharacterPreferences=db
+    assert(#S.GetTalentTemplates("forever","PRIEST",258)==2)
+    assert(not S.DeleteTalentTemplate("forever","PRIEST",257,id))
+    assert(S.DeleteTalentTemplate("forever","PRIEST",258,id))
+    value.ranks={[15473]=1};assert(not S.SaveTalentTemplate(value))
+    value.ranks=preset.ranks;value.graph="old";assert(not S.SaveTalentTemplate(value))
+    print("Virtual talent template storage: detached reads, rename, duplicate, delete, invalid tree and character isolation passed")
+end
 assert(S.SaveAcademyRecorderTest(safe))
 local first,rev=S.GetAcademyReview()
 assert(first and S.SaveAcademyReviewNote(rev,"first note"))
