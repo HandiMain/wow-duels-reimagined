@@ -301,6 +301,11 @@ function Style.FeedbackOverlay(parent, opts)
         edge:SetAlpha(self.alpha * (opts.rim or 0.90))
     end
     function region:GetAlpha() return self.alpha end
+    function region:SetColors(fill, rim)
+        for _, t in ipairs(sheen.regions) do t:SetVertexColor(unpack(fill)) end
+        for _, t in ipairs(edge.regions) do t:SetVertexColor(unpack(rim)) end
+        self:SetAlpha(self.alpha)
+    end
     region:SetAlpha(opts.alpha or 0)
     return region
 end

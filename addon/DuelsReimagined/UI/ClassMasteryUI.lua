@@ -6,15 +6,37 @@ local tabs={"Overview","Abilities","Builds","Combat","Matchups"}
 local iconRoot="Interface\\Icons\\"
 local question=iconRoot.."INV_Misc_QuestionMark"
 local artRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Academy\\"
-local tabArt={"INV_Misc_Book_09","Spell_Shadow_Shadowform","INV_Misc_Book_09","Ability_DualWield","Spell_Holy_PowerWordShield"}
+-- Original approved navigation and Priest glyphs, one padded atlas.
+local emblemAtlas="Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DRMasteryEmblems.png"
+local tabArt={1,2,3,4,5}
 local headingArt={overview="Spell_Shadow_Shadowform",featured="INV_Misc_Book_09",steps="Ability_DualWield",mistakes="Spell_Holy_Excorcism",reminders="INV_Misc_Note_01",Offensive="INV_Sword_04",Defensive="Spell_Holy_PowerWordShield",["Crowd Control"]="Spell_Shadow_PsychicScream",Utility="Spell_Arcane_Blink",talents="INV_Misc_Book_09",stats="INV_Misc_Gem_Amethyst_02",rotation="Ability_Warrior_Whirlwind",opponent="Ability_DualWield",tips="INV_Misc_Note_01",sources="INV_Misc_Book_09"}
-local priestSpecIcons={[256]=17,[257]=2050,[258]=15407}
 local purple={.72,.45,1};local green={.65,.88,.40};local red={1,.52,.45}
--- One class banner extracted from the approved Overview composition.
--- It is concept artwork, not a Blizzard texture. Native spell icons remain separate.
--- Texture dimensions are power-of-two; the intended source aspect is preserved here.
-local artAspects={["shadow-hero"]=756/137,["shadow-story"]=464/130,["shadow-practice"]=1}
-local priestAccents={[256]={.82,.74,.55},[257]={1,.82,.39},[258]=purple}
+-- Presentation only. Handbook content and class/spec eligibility remain in AbilityKnowledge.
+-- Register one shared class banner, optionally an already-approved story crop,
+-- and custom spec atlas slots as their designs are approved.
+local presentations={
+    WARRIOR={accent={.78,.61,.43}},
+    PALADIN={accent={.96,.55,.73}},
+    HUNTER={accent={.67,.83,.45}},
+    ROGUE={accent={1,.96,.41}},
+    PRIEST={accent={.91,.91,.91},defaultSpec=258,
+        specs={[256]={accent={.82,.74,.55},emblem=6},[257]={accent={1,.82,.39},emblem=7},[258]={accent=purple,emblem=8}},
+        banner={file="shadow-hero.png",aspect=756/137},
+        story={file="shadow-story.png",aspect=464/130}},
+    SHAMAN={accent={0,.44,.87}},
+    MAGE={accent={.41,.80,.94}},
+    WARLOCK={accent={.58,.51,.79}},
+    DRUID={accent={1,.49,.04}},
+    DEATHKNIGHT={accent={.77,.12,.23}},
+    MONK={accent={0,1,.59}},
+    DEMONHUNTER={accent={.64,.19,.79}},
+    EVOKER={accent={.20,.58,.50}},
+}
+local function Presentation(class,spec)
+    local p=presentations[class] or {}
+    local s=p.specs and p.specs[spec] or {}
+    return p,s,s.accent or p.accent or C.gold
+end
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -41,11 +63,17 @@ local function Icon(id)
     if type(v)=="number" or type(v)=="string" then return v end
     return question
 end
-local function SpecIcon(id)
-    if priestSpecIcons[id] then return Icon(priestSpecIcons[id]) end
+local function SetEmblem(t,slot)
+    t:SetTexture(emblemAtlas)
+    local x,y=((slot-1)%4)*64,math.floor((slot-1)/4)*64
+    t:SetTexCoord((x+.5)/256,(x+63.5)/256,(y+.5)/128,(y+63.5)/128)
+end
+local function SetSpecIcon(t,class,id)
+    local _,s=Presentation(class,id)
+    if s.emblem then SetEmblem(t,s.emblem);return end
     local found,_,_,v=Call(C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfoByID or GetSpecializationInfoByID,id)
-    if found==id and (type(v)=="number" or type(v)=="string") then return v end
-    return question
+    t:SetTexture(found==id and (type(v)=="number" or type(v)=="string") and v or question)
+    t:SetTexCoord(0,1,0,1)
 end
 local function Sharp(t)if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t) end end
 local function Texture(p,layer,sub)
@@ -59,9 +87,43 @@ local overviewThemes={
     community={fill={.076,.044,.108,1},edge={.58,.35,.72,1},light={.27,.14,.40,1},ornament=true},
     featured={fill={.105,.070,.143,1},edge={.50,.34,.63,1},light={.30,.19,.43,1}},
 }
+-- Keep the approved Shadow colors exactly; derive the same dark surface and
+-- rim contrast for other classes. Semantic red/green never change.
+local function Tint(rgb,accent)
+    if accent[1]==purple[1] and accent[2]==purple[2] and accent[3]==purple[3] then
+        return {rgb[1],rgb[2],rgb[3],rgb[4]}
+    end
+    local lo=math.min(rgb[1],rgb[2],rgb[3])
+    local hi=math.max(rgb[1],rgb[2],rgb[3])
+    local peak=math.max(.001,accent[1],accent[2],accent[3])
+    local function Channel(i)return lo+(hi-lo)*accent[i]/peak end
+    return {Channel(1),Channel(2),Channel(3),rgb[4]}
+end
+function M.ThemeFor(class,spec,key)
+    local base=overviewThemes[key]
+    if not base then return nil end
+    local _,_,accent=Presentation(class,spec)
+    local semantic=key=="mistakes" or key=="reminders"
+    local function Color(c)
+        if semantic then return {c[1],c[2],c[3],c[4]} end
+        return Tint(c,accent)
+    end
+    return {fill=Color(base.fill),edge=Color(base.edge),light=Color(base.light),ornament=base.ornament}
+end
+local function RecolorGroup(group,color)
+    if not group then return end
+    for _,t in ipairs(group.regions or {}) do t:SetVertexColor(unpack(color)) end
+    if group.alpha then group:SetAlpha(group.alpha) end
+end
+local function RecolorSkin(skin,theme)
+    if not skin or not skin.groups or not theme then return end
+    RecolorGroup(skin.groups[1],theme.fill)
+    RecolorGroup(skin.groups[2],theme.light)
+    RecolorGroup(skin.groups[4],theme.edge)
+end
 local function Panel(p,theme)
     local f=CreateFrame("Frame",nil,p)
-    S.Skin(f,theme and theme.fill or {.055,.046,.071,1},{corner=10,edge=theme and theme.edge or C.goldDim,light=theme and theme.light or {.22,.13,.31,1},dark=C.window,shine=theme and .29 or .17,shade=theme and .32 or .18,rim=theme and 1 or .9})
+    f.skin=S.Skin(f,theme and theme.fill or {.055,.046,.071,1},{corner=10,edge=theme and theme.edge or C.goldDim,light=theme and theme.light or {.22,.13,.31,1},dark=C.window,shine=theme and .29 or .17,shade=theme and .32 or .18,rim=theme and 1 or .9})
     return f
 end
 local function Label(p,t,size,color)
@@ -114,8 +176,8 @@ local function FadeEdge(t)
     return false
 end
 local function ArtCrop(t,asset,w,h)
-    t:SetTexture(artRoot..asset..".png")
-    local aspect=artAspects[asset] or 1
+    t:SetTexture(artRoot..asset.file)
+    local aspect=asset.aspect
     local target=w/math.max(1,h);local u,v=1,1
     if target>aspect then v=aspect/target else u=target/aspect end
     t:SetTexCoord((1-u)/2,(1+u)/2,(1-v)/2,(1+v)/2)
@@ -135,6 +197,7 @@ function M.New(parent,onLayout)
     local D={};local f=CreateFrame("Frame",nil,parent);D.frame=f;f:Hide()
     local client,class,spec,active,tab,guide,spell,rank,enemyClass,enemySpec
     local specs,accent={},purple
+    local presentation={}
     local banner=Panel(f)
     local classArt=Texture(banner,"ARTWORK",0);classArt:Hide()
     local bannerFade=Texture(banner,"ARTWORK",1);bannerFade:Hide()
@@ -152,7 +215,7 @@ function M.New(parent,onLayout)
     end
     local nav=Panel(f)
     for i,name in ipairs(tabs) do local index=i
-        local b=Button(nav,name,function()tab=index;Refresh(true)end);b.symbol:SetTexture(iconRoot..tabArt[i]);tabButtons[i]=b
+        local b=Button(nav,name,function()tab=index;Refresh(true)end);SetEmblem(b.symbol,tabArt[i]);tabButtons[i]=b
     end
     local intro=Label(f,"",12,C.muted);local source=Label(f,"",11,C.muted)
     local section=Label(f,"",22,C.pale)
@@ -172,7 +235,7 @@ function M.New(parent,onLayout)
     local icons,overviewIcons={},{}
     local function NewIcon(theme)
         local b=CreateFrame("Button",nil,f);b:Hide()
-        S.Skin(b,theme and theme.fill or {.11,.085,.14,1},{corner=8,edge=theme and theme.edge or C.goldDim,light=theme and theme.light or nil,shine=theme and .32 or .17,shade=theme and .29 or .15,rim=theme and 1 or .8})
+        b.skin=S.Skin(b,theme and theme.fill or {.11,.085,.14,1},{corner=8,edge=theme and theme.edge or C.goldDim,light=theme and theme.light or nil,shine=theme and .32 or .17,shade=theme and .29 or .15,rim=theme and 1 or .8})
         b.icon=Texture(b,"ARTWORK",1);b.label=Label(b,"",theme and 18 or 14,C.pale);b.description=Label(b,"",theme and 14 or 12,C.text)
         if theme then
             b.iconFrame=CreateFrame("Frame",nil,b);b.iconFrame:EnableMouse(false)
@@ -211,7 +274,10 @@ function M.New(parent,onLayout)
         if changed or newActive~=active or not Contains(specs,spec) then
             active=newActive
             if Contains(specs,active) then spec=active
-            elseif not Contains(specs,spec) then spec=class=="PRIEST" and 258 or specs[1] and specs[1].id end
+            elseif not Contains(specs,spec) then
+                local p=Presentation(class)
+                spec=Contains(specs,p.defaultSpec) and p.defaultSpec or specs[1] and specs[1].id
+            end
         end
         tab=tab or 1;guide=K.GetHandbook(client,class,spec)
         if not enemyClass then enemyClass=client=="forever" and "MAGE" or "WARRIOR";enemySpec=client=="forever" and 64 or 71 end
@@ -229,7 +295,8 @@ function M.New(parent,onLayout)
         for _,l in ipairs(arrows) do l:Hide() end
         opponent:Hide();enemy:Hide();rankPick:Hide();section:Hide();sectionRule:Hide()
         local selected=Contains(specs,spec)
-        accent=class=="PRIEST" and (priestAccents[spec] or C.gold) or C.gold
+        local specPresentation
+        presentation,specPresentation,accent=Presentation(class,spec)
         head:SetText(selected and (selected.name.." "..(K.ClassName(class) or "")) or "Class Mastery")
         head:SetTextColor(unpack(C.pale));tag:SetText((guide and guide.tagline or "YOUR PERSONAL PVP HANDBOOK").."  •  "..(client=="retail" and "Retail" or client=="forever" and "Forever / selected tree" or "Unsupported client"))
         local wide=w>=740;local metrics=M.OverviewMetrics(w)
@@ -237,23 +304,23 @@ function M.New(parent,onLayout)
         At(banner,f,0,0,w,bannerH)
         classArt:Hide();bannerFade:Hide()
         local hasClassArt=false
-        if class=="PRIEST" and wide then
+        if presentation.banner and wide then
             local hh=bannerH-8;local aw=math.floor(w*.60)
             local ax=w-aw-4
-            At(classArt,banner,ax,4,aw,hh);ArtCrop(classArt,"shadow-hero",aw,hh)
+            At(classArt,banner,ax,4,aw,hh);ArtCrop(classArt,presentation.banner,aw,hh)
             classArt:SetVertexColor(1,1,1,1);classArt:Show()
             At(bannerFade,banner,ax,4,math.min(92,aw*.16),hh)
             bannerFade:SetShown(FadeEdge(bannerFade))
             hasClassArt=true
         end
-        emblem:SetTexture(SpecIcon(spec));local es=wide and 54 or 36;At(emblem,banner,14,17,es,es)
+        SetSpecIcon(emblem,class,spec);local es=wide and 54 or 36;At(emblem,banner,14,17,es,es)
         local tx=24+es;local titleW=hasClassArt and math.max(120,w*.40-tx+35) or w-tx-8
         At(head,banner,tx,13,titleW,42);S.ConstrainText(head,titleW,42,18)
         local tagY=bannerH<140 and 53 or 58;local tagH=bannerH<140 and 24 or 34
         At(tag,banner,tx,tagY,titleW,tagH);S.ConstrainText(tag,titleW,tagH,10)
         local sw=math.max(1,math.min(166,(w-28-6*math.max(0,#specs-1))/math.max(1,#specs)))
         for i,b in ipairs(specsButtons) do local item=specs[i];b:SetShown(item~=nil)
-            if item then b.label:SetText(item.name);b.symbol:SetTexture(SpecIcon(item.id));Select(b,item.id==spec,accent);At(b,banner,14+(i-1)*(sw+6),bannerH-metrics.navButton-8,sw,metrics.navButton) end
+            if item then b.label:SetText(item.name);SetSpecIcon(b.symbol,class,item.id);Select(b,item.id==spec,accent);At(b,banner,14+(i-1)*(sw+6),bannerH-metrics.navButton-8,sw,metrics.navButton) end
         end
         local columns=w>=670 and #tabs or 3;local bh=metrics.navButton;local rows=math.ceil(#tabs/columns);local nh=rows*bh+4*(rows-1)+8
         At(nav,f,0,bannerH+5,w,nh);local tw=(w-10-4*(columns-1))/columns
@@ -261,9 +328,11 @@ function M.New(parent,onLayout)
         local y=bannerH+nh+13;local pi,ii,ai=0,0,0;local gap=tab==1 and metrics.gap or 10
         local function Take(title,key,body,color)
             local p
-            if tab==1 and overviewThemes[key] then
+            local theme=tab==1 and M.ThemeFor(class,spec,key)
+            if theme then
                 p=overviewPanels[key]
-                if not p then p=NewPanel(overviewThemes[key]);overviewPanels[key]=p end
+                if not p then p=NewPanel(theme);overviewPanels[key]=p end
+                RecolorSkin(p.skin,theme);RecolorGroup(p.inner,theme.edge)
             else pi=pi+1;p=assert(panels[pi],"handbook panel limit") end
             p.title:SetText(title);p.body:SetText(body or "");p.body:Show();p.title:SetTextColor(unpack(color or C.pale))
             p.symbol:SetTexture(iconRoot..(headingArt[key] or headingArt.tips));p.symbol:SetTexCoord(0,1,0,1);p.symbol:SetVertexColor(1,1,1,1)
@@ -271,15 +340,17 @@ function M.New(parent,onLayout)
                 -- Reuse the established Community emblem from the addon's menu atlas.
                 p.symbol:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DRMenuEmblems.png")
                 p.symbol:SetTexCoord(430/512,465/512,3/128,30/128)
-            elseif tab==1 and key=="overview" then p.symbol:SetTexture(Icon(client=="retail" and 47585 or 15407))
+            elseif tab==1 and key=="overview" then
+                if guide and guide.overviewPage.iconID then p.symbol:SetTexture(Icon(guide.overviewPage.iconID))
+                else SetSpecIcon(p.symbol,class,spec) end
             elseif tab==1 and key=="mistakes" then p.symbol:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
             elseif tab==1 and key=="reminders" then p.symbol:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready") end
-            p.symbol:Show();p.art:Hide();local tone=tab==1 and overviewThemes[key] and overviewThemes[key].edge or accent;p.rule:SetColorTexture(tone[1],tone[2],tone[3],.65)
+            p.symbol:Show();p.art:Hide();local tone=theme and theme.edge or accent;p.rule:SetColorTexture(tone[1],tone[2],tone[3],.65)
             return p
         end
         local function Card(x,top,width,title,body,key,min,asset,color)
             local p=Take(title,key,body,color)
-            local aw=asset and width>=310 and math.min(width*.34,(tab==1 and asset=="shadow-story") and width*.34 or asset=="shadow-story" and 330 or 145) or 0
+            local aw=asset and width>=310 and math.min(width*.34,tab==1 and width*.34 or 330) or 0
             local lx=aw>0 and aw+15 or 13;local bw=math.max(1,width-lx-13)
             local th=TextHeight(p.title,bw-28,24);local bh=TextHeight(p.body,bw,26)
             local h=math.max(min or 0,th+bh+29)
@@ -298,8 +369,13 @@ function M.New(parent,onLayout)
         end
         local function IconCard(x,top,bw,h,v,mode,selectedID)
             ii=ii+1;local b
-            if tab==1 then b=overviewIcons[ii];if not b then b=NewIcon(overviewThemes.featured);overviewIcons[ii]=b end
+            if tab==1 then
+                local theme=M.ThemeFor(class,spec,"featured")
+                b=overviewIcons[ii];if not b then b=NewIcon(theme);overviewIcons[ii]=b end
+                RecolorSkin(b.skin,theme)
+                RecolorGroup(b.iconRim,Tint({.66,.52,.79,1},accent))
             else b=assert(icons[ii],"handbook icon limit") end
+            if b.highlight.SetColors then b.highlight:SetColors(accent,accent) end
             b.spellID=v[1];b.icon:SetTexture(Icon(v[1]));b.label:SetText(v[2]);b.chosen=v[1]==selectedID;b.highlight:SetAlpha(b.chosen and .85 or 0)
             b.label:SetTextColor(unpack(b.chosen and accent or C.pale));At(b,f,x,top,bw,h)
             if mode=="grid" or mode=="sequence" then
@@ -353,7 +429,7 @@ function M.New(parent,onLayout)
         intro:SetText("Research preview  •  "..tabs[tab].."  •  Not live verified");At(intro,f,4,y,w-8,20);y=y+24
         if tab==1 then
             local o=guide.overviewPage
-            Full(client=="retail" and "Master the Void" or "Master Shadow Magic",o.overview.."\n|cffffd36aWin condition:|r "..o.win,"overview",metrics.story,"shadow-story")
+            Full(o.title or "Playstyle",o.overview.."\n|cffffd36aWin condition:|r "..o.win,"overview",metrics.story,presentation.story or presentation.banner)
             Featured(o.featured)
             local steps={};for _,item in ipairs(o.steps) do steps[#steps+1]=item[2] end
             local st=Lines(steps,"•","\n")
@@ -419,8 +495,8 @@ function M.New(parent,onLayout)
             local cw=(w-8)/2;At(opponent,f,0,y,cw,30);At(enemy,f,cw+8,y,cw,30);opponent:Show();enemy:Show();y=y+39
             local match=guide.matchups[enemyClass] and guide.matchups[enemyClass][enemySpec]
             local title=guide.title.."  vs  "..(es and es.name or "").." "..(K.ClassName(enemyClass) or "")
-            if match then Full(title,match.strategy,"opponent",115,"shadow-story");Pair({"Enemy abilities to watch",match.threats,"Offensive"},{"Defensive responses",match.response,"Defensive"});Full("Counterattack opportunities",match.opportunity,"rotation",86)
-            else Full(title,"A source-backed guide for this exact specialization pairing is not available yet. No generic strategy has been substituted.","opponent",110,"shadow-story") end
+            if match then Full(title,match.strategy,"opponent",115,presentation.story or presentation.banner);Pair({"Enemy abilities to watch",match.threats,"Offensive"},{"Defensive responses",match.response,"Defensive"});Full("Counterattack opportunities",match.opportunity,"rotation",86)
+            else Full(title,"A source-backed guide for this exact specialization pairing is not available yet. No generic strategy has been substituted.","opponent",110,presentation.story or presentation.banner) end
         end
         local reviewed,links=guide.checked,table.concat(guide.sources,"\n")
         if tab==1 and guide.overviewPage then

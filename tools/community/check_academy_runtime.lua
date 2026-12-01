@@ -192,6 +192,7 @@ do
             return n*(self.fontSize+2)
         end
         function r:SetTexture(s)self.texture=s end
+        function r:SetTexCoord(...)self.uv={...}end
         function r:SetShown(b)self.shown=not not b end
         function r:Show()self.shown=true end
         function r:Hide()self.shown=false end
@@ -200,7 +201,7 @@ do
         function r:UnregisterAllEvents()end
         function r:RegisterEvent()end
         function r:CreateTexture()return Region(self)end
-        for _,name in ipairs({"SetWordWrap","SetJustifyV","SetJustifyH","SetSpacing","SetTextColor","SetVertexColor","SetColorTexture","SetTexCoord","SetAllPoints","SetGradientAlpha","EnableMouse"}) do r[name]=function()end end
+        for _,name in ipairs({"SetWordWrap","SetJustifyV","SetJustifyH","SetSpacing","SetTextColor","SetVertexColor","SetColorTexture","SetAllPoints","SetGradientAlpha","EnableMouse"}) do r[name]=function()end end
         return r
     end
     local function Mask()return {regions={},SetAlpha=function()end} end
@@ -213,12 +214,12 @@ do
     style.ConstrainText=function()end
     ns.Widgets.ChoiceControl=function(p) local b=Region(p);b.label=style.Text(b,"",14);return b end
     ns.Widgets.CloseChoices=function()end
-    local kind="retail"
+    local kind,classToken,activeSpec="retail","PRIEST",258
     ns.Client.Kind=function()return kind end;ns.Client.IsRetail=function()return kind=="retail"end
     CreateFrame=function(_,_,parent)return Region(parent)end
-    UnitClass=function()return "Priest","PRIEST"end
+    UnitClass=function()return classToken,classToken end
     GetSpecialization=function()return 3 end
-    GetSpecializationInfo=function()return 258 end
+    GetSpecializationInfo=function()return activeSpec end
     GetSpellTexture=function(id)return id end
     local rootFrame=Region()
     local callbackReset
@@ -262,7 +263,11 @@ do
             end
         end
         assert(visibleTabs==5)
-        for _,name in ipairs({"Overview","Abilities","Builds","Combat","Matchups"}) do assert(VisibleButton(name)) end
+        for index,name in ipairs({"Overview","Abilities","Builds","Combat","Matchups","Discipline","Holy","Shadow"}) do
+            local b=assert(VisibleButton(name));assert(b.symbol.texture:find("DRMasteryEmblems.png",1,true))
+            assert(math.abs(b.symbol.uv[1]-(((index-1)%4)*64+.5)/256)<.00001)
+            assert(math.abs(b.symbol.uv[3]-(math.floor((index-1)/4)*64+.5)/128)<.00001)
+        end
         local sources=assert(VisibleTitle("Sources & last reviewed"))
         assert(sources.y>=community.y+community.h-1)
         assert(sources.body.text:find(o.communityContext,1,true))
@@ -297,5 +302,40 @@ do
     assert(callbackReset==true);Verify(950,{34914,8092,47585})
     kind="forever";D.Open();Verify(950,{589,8092,17});Verify(1600,{589,8092,17});Verify(620,{589,8092,17})
     kind="retail";D.Open();Verify(950,{34914,8092,47585})
-    print("Class Mastery: mocked overview geometry, five tabs, full inline Community text and sources, client separation and spec selection contracts passed")
+    local shadowTheme=M.ThemeFor("PRIEST",258,"overview")
+    assert(shadowTheme.fill[1]==.065 and shadowTheme.fill[2]==.044 and shadowTheme.fill[3]==.090)
+    local mageTheme=M.ThemeFor("MAGE",63,"overview")
+    assert(mageTheme.fill[3]>mageTheme.fill[1] and mageTheme.fill[2]>mageTheme.fill[1])
+    local warriorTheme=M.ThemeFor("WARRIOR",71,"overview")
+    assert(warriorTheme.fill[1]>warriorTheme.fill[3])
+    for _,cl in ipairs(ns.AbilityKnowledge.Classes("retail")) do
+        for _,sp in ipairs(ns.AbilityKnowledge.Specs("retail",cl.key)) do
+            local theme=assert(M.ThemeFor(cl.key,sp.id,"featured"))
+            for _,rgb in ipairs({theme.fill,theme.edge,theme.light}) do for i=1,3 do assert(rgb[i]>=0 and rgb[i]<=1) end end
+            local warning=M.ThemeFor(cl.key,sp.id,"mistakes")
+            local reminder=M.ThemeFor(cl.key,sp.id,"reminders")
+            assert(warning.edge[1]==.57 and reminder.edge[2]==.49)
+        end
+    end
+    -- Unsupported class must not inherit Priest art, content or spec glyphs.
+    classToken,activeSpec="MAGE",63;D.Open();D.Layout(950)
+    assert(VisibleTitle("Guide under review") and not VisibleTitle("Community Perspective"))
+    assert(VisibleButton("Fire") and not VisibleButton("Shadow"))
+    assert(not VisibleButton("Fire").symbol.texture:find("DRMasteryEmblems.png",1,true))
+    for _,p in ipairs(D.frame.children) do
+        for _,r in ipairs(p.children) do
+            assert(not (r.shown and type(r.texture)=="string" and r.texture:find("shadow%-hero%.png")))
+        end
+    end
+    -- Test-only fixture: the renderer accepts a non-Priest handbook from the same
+    -- lookup without creating another UI. It is never registered in live data.
+    local K=ns.AbilityKnowledge;local real=K.GetHandbook
+    local sample={title="Mock Fire",tagline="MOCK",checked="TEST",status="TEST",sources={"test-only"},overviewPage={title="Mock introduction",overview="Mock",win="Mock",featured={{1,"Mock A","Mock"},{2,"Mock B","Mock"},{3,"Mock C","Mock"}},steps={{"Mock","Mock"}},mistakes={"Mock"},reminders={"Mock"},communityDetail="Mock community",communityContext="Mock",sources={},communitySources={}}}
+    K.GetHandbook=function(c,cl,sp)if c=="retail" and cl=="MAGE" and sp==63 then return sample end;return real(c,cl,sp)end
+    D.Open();D.Layout(950)
+    assert(VisibleTitle("Mock introduction") and VisibleTitle("Community Perspective").body.text=="Mock community")
+    assert(not VisibleTitle("Master the Void"))
+    K.GetHandbook=real
+    classToken,activeSpec="PRIEST",258;D.Open();Verify(950,{34914,8092,47585})
+    print("Class Mastery: reusable class template, five custom navigation icons, Priest emblems, semantic colors, geometry and client isolation contracts passed")
 end

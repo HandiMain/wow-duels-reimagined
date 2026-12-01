@@ -153,13 +153,14 @@ local foreverSources={
  "https://eu.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-november-25-2026/639885",
 }
 local guides={
- retail={
+ retail={PRIEST={[258]={
   title="Shadow Priest",theme={.65,.36,.91},tagline="RANGED DAMAGE  •  PRESSURE  •  CONTROL",
   overview="Make space for your Shadow casts while periodic effects continue to threaten the opponent. Keep a defensive answer available rather than trading every cooldown together.",
   win="Create pressure, draw a defensive response, then use a safe casting opportunity to threaten a finish.",
   featured={{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{47585,"Dispersion"}},
   -- Overview-specific education does not alter combat-recorder classification.
   overviewPage={
+   title="Master the Void",iconID=47585,
    checked="2026-12-01",
    overview="Shadow combines persistent damage and control with powerful casting windows. Limited mobility and interrupts make sustained melee pressure challenging.",
    win="Keep Vampiric Touch and Shadow Word: Pain active, draw out enemy protection, then spend Insanity and commit damage during a safe opening.",
@@ -188,13 +189,14 @@ local guides={
   tips={{"Casting windows","Use existing pressure to avoid forcing a vulnerable cast."},{"Resource planning","Spend Insanity according to your learned abilities and available opportunities; no fixed threshold is prescribed."},{"Control","Nearby fear can help create space, but do not assume it applies or lasts for its full tooltip duration."}},
   matchups={WARRIOR={[71]={title="Against Arms Warrior",strategy="Maintain pressure without offering predictable casts to the Warrior. Reassess when they commit mobility or protection.",threats="Charge closes distance; Pummel threatens casting; Spell Reflection can punish a spell. Check current enemy talents.",response="Plan protection before heavy pressure, use space when available, and wait out reflection rather than committing a valuable spell.",opportunity="If an interrupt has actually been spent, look for a safer cast. This is general counterplay derived from the two spec guides, not a tested duel result."}}},
   sources=retailSources,
- },
- forever={
+ }}},
+ forever={PRIEST={[258]={
   title="Shadow Priest",theme={.65,.36,.91},tagline="RANGED DAMAGE  •  MANA  •  CONTROL",
   overview="Combine persistent Shadow pressure with careful mana use. Protection, dispels and fear can create casting opportunities; race, level and talent choices change your available tools.",
   win="Keep meaningful pressure while protecting your ability to cast and conserving enough mana for recovery.",
   featured={{589,"Shadow Word: Pain"},{8092,"Mind Blast"},{17,"Power Word: Shield"}},
   overviewPage={
+   title="Master Shadow Magic",iconID=15407,
    checked="2026-12-01",
    overview="Shadowform, periodic damage, protection and control support sustained pressure. Unlike Retail, Forever requires careful mana and spell-rank choices; race and talents change your options.",
    win="Maintain Pain and Devouring Plague when learned, use fear to create a casting window, and preserve mana and health for the counterattack.",
@@ -223,11 +225,11 @@ local guides={
   tips={{"Intentional rank choice","A lower rank may cost less and produce less effect. Compare actual learned tooltips instead of treating rank choice as an error."},{"Mana planning","Balance offensive expenditure against shielding and recovery."},{"Starshards","Published cast descriptions disagree. A player reports casting; the exact cast/channel behavior remains under review."}},
   matchups={MAGE={[64]={title="Against Frost Mage",strategy="Expect roots and casting disruption. Use your own sustained pressure and create room for safe casts.",threats="Frost Nova can restrict movement; Counterspell can disrupt casting. Do not assume every effect or talent behaves like original Classic.",response="Skill Capped identifies self-dispelling Frost Nova as a useful response. Check learned Dispel Magic and current effect type before relying on it.",opportunity="Reassess after control or an observed interrupt is spent. Specific duel outcomes and exact timings are not verified."}}},
   sources=foreverSources,
- },
+ }}},
 }
 function K.GetHandbook(client,class,spec)
-    if class~="PRIEST" or spec~=258 then return nil end
-    local g=guides[client];if not g then return nil end
+    local byClass=guides[client] and guides[client][class]
+    local g=byClass and byClass[spec];if not g then return nil end
     local out=Copy(g);out.checked=DATE;out.status="Research preview - not live verified"
     return out
 end
@@ -250,16 +252,20 @@ function K.RunHandbookTest()
     local r,f=K.GetHandbook("retail","PRIEST",258),K.GetHandbook("forever","PRIEST",258)
     assert(r.featured[3][1]==47585 and f.featured[3][1]==17)
     assert(#K.HandbookRanks("forever",8092)==9 and #K.HandbookRanks("retail",8092)==1)
-    for client,g in pairs(guides) do
+    for client,classes in pairs(guides) do for class,tracks in pairs(classes) do for id,g in pairs(tracks) do
+        local supported=false
+        for _,s in ipairs(K.Specs(client,class)) do if s.id==id then supported=true end end
+        assert(supported and K.GetHandbook(client,class,id))
         for _,group in ipairs(g.abilities) do for i=2,#group do assert(K.Get(client,group[i][1])) end end
         for _,v in ipairs(g.featured) do assert(K.Get(client,v[1])) end
         assert(#g.sources>=2 and #g.steps==3)
-    end
+    end end end
     assert(r.overviewPage.featured[1][1]==34914 and f.overviewPage.featured[1][1]==589)
     assert(r.overviewPage.featured[3][1]==47585 and f.overviewPage.featured[3][1]==17)
     assert(r.overviewPage.community~=f.overviewPage.community)
-    for _,g in pairs(guides) do
+    for _,classes in pairs(guides) do for _,tracks in pairs(classes) do for _,g in pairs(tracks) do
         local o=g.overviewPage
+        assert(type(o.title)=="string" and #o.title>0)
         assert(#o.featured==3 and #o.steps==3 and #o.mistakes==4 and #o.reminders==4 and #o.sources>=1 and #o.community>0 and #o.communityContext>0)
         assert(type(o.communityDetail)=="string" and #o.communityDetail>#o.community)
         assert(#o.communitySources>=2)
@@ -267,7 +273,7 @@ function K.RunHandbookTest()
             assert(type(entry[1])=="string" and #entry[1]>0 and type(entry[2])=="string" and #entry[2]>0)
             assert(type(entry[3])=="string" and entry[3]:match("^https://"))
         end
-    end
+    end end end
     assert(r.overviewPage.communityDetail~=f.overviewPage.communityDetail)
     assert(r.overviewPage.communitySources[1][3]~=f.overviewPage.communitySources[1][3])
     r.overviewPage.communitySources[1][1]="changed"
