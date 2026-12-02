@@ -480,7 +480,17 @@ function R.New(parent)
         return height
     end
     function D.SetRecord(value,rev,noteText)
-        if not value then StopDrag();note:ClearFocus();CommitNote();record,revision,reviewAnalysis=nil,nil,nil;f:Hide();return end
+        if not value then
+            StopDrag();note:ClearFocus();CommitNote()
+            record,revision,reviewAnalysis=nil,nil,nil
+            -- Reuse the native frames, but release the cleared review's data.
+            items,selected={},nil
+            for _,b in ipairs(rowPool) do b.item=nil;b:Hide() end
+            for _,b in ipairs(markerPool) do b.items=nil;b:Hide() end
+            for _,b in ipairs(annotationPool) do b.items=nil;b.next=1;b:Hide() end
+            for _,t in ipairs(channelBars) do t:Hide() end
+            f:Hide();return
+        end
         if not record or revision~=rev then
             StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
             reviewAnalysis=Analysis.Analyze(record)
