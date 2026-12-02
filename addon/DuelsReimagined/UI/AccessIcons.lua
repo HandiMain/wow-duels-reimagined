@@ -2,8 +2,8 @@ local _, ns = ...
 
 -- Adapted from Handi's previous addon minimap/access-widget architecture.
 -- ONE owner for both entry points; saved values live only in Core/Settings.
--- No quick-actions menus or Patch Notes page navigation. The only new
--- notification is a brief visual-only unread update ring, with no gameplay.
+-- Minimap shortcuts reuse the existing choice popup and navigation owners.
+-- Patch Notes still only has its brief visual unread update ring.
 local Settings, Motion, Tooltips = ns.Settings, ns.Motion, ns.Tooltips
 local Access = {}
 ns.AccessIcons = Access
@@ -199,8 +199,53 @@ local function Toggle()
     if ns.Window and ns.Window.Toggle then ns.Window.Toggle() end
 end
 
+-- Only the five approved destinations. Reuse actual Search entries and
+-- the existing profile opener; never manufacture a second navigation path.
+local shortcuts={
+    {key="profile",label="My Profile",emblem="hall"},
+    {key="page:matchhistory:history",label="Match History",emblem="matchhistory"},
+    {key="page:review:combat-review",label="Combat Review",emblem="review"},
+    {key="page:tournaments:overview",label="Tournaments",emblem="tournaments"},
+    {key="page:options:options",label="Options",emblem="options"},
+}
+local function QuickAllowed()
+    if type(InCombatLockdown)=="function" then
+        local ok,value=pcall(InCombatLockdown)
+        if not ok or (issecretvalue and issecretvalue(value)) or value then return false end
+    end
+    return not (ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive())
+end
+local function OpenShortcut(key)
+    if not QuickAllowed() then return end
+    local entry=key~="profile" and ns.Search and ns.Search.entries[key]
+    if key~="profile" then
+        if not entry then return end
+        if entry.available then
+            local ok,available=pcall(entry.available)
+            if not ok or (issecretvalue and issecretvalue(available)) or available~=true then return end
+        end
+    end
+    if not ns.Window or not ns.Window.frame then return end
+    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    if not ns.Window.frame:IsShown() then return end
+    if key=="profile" then
+        if ns.CompetitiveUI and ns.CompetitiveUI.OpenMyProfile then
+            if not ns.CompetitiveUI.OpenMyProfile() then print("DR | Your profile is unavailable right now.") end
+        end
+    else
+        if ns.CompetitiveUI and ns.CompetitiveUI.ClosePlayerCard then ns.CompetitiveUI.ClosePlayerCard() end
+        ns.Search.Open(entry)
+    end
+end
+local function OpenQuickActions(button)
+    if not QuickAllowed() or not button:IsShown() then return end
+    Tooltips.Hide(nil,true)
+    ns.Widgets.OpenChoices(button,shortcuts,nil,OpenShortcut,UIParent,"launcher")
+end
+
 local function ConnectClick(button, isWidget)
-    button:RegisterForClicks("LeftButtonUp")
+    if isWidget then button:RegisterForClicks("LeftButtonUp")
+    else button:RegisterForClicks("LeftButtonUp","RightButtonUp") end
     button:RegisterForDrag("LeftButton")
     button:EnableMouse(true)
     button:SetScript("OnEnter", function(self)
@@ -221,10 +266,14 @@ local function ConnectClick(button, isWidget)
         if mouse == "LeftButton" then Press(self, false) end
     end)
     button:SetScript("OnClick", function(self, which)
+        if which=="RightButton" and not isWidget and not self.duelsDragging then
+            OpenQuickActions(self);return
+        end
         if which ~= "LeftButton" or self.duelsDraggedThisPress then return end
         Toggle()
     end)
     button:HookScript("OnHide", function(self)
+        if not isWidget then ns.Widgets.CloseChoicesFor(self) end
         local face = self.duelsFace
         -- The collector may have hidden our minimap button with SetAlpha(0).
         -- Never reset its root alpha in OnHide; widget alpha remains ours.
@@ -251,6 +300,7 @@ local function ConnectClick(button, isWidget)
             title = "Duels Reimagined",
             detail = (opened and "Left-click: Close the window." or
                 "Left-click: Open the window.") .. "\n" ..
+                (not isWidget and "Right-click: Quick actions.\n" or "") ..
                 (isWidget and "Drag: Move the floating widget." or
                     "Drag: Move around the minimap."),
             outsideWindow = true,
@@ -363,6 +413,7 @@ end
 
 miniButton:SetScript("OnDragStart", function(self)
     if not OwnsMinimapPlacement() then return end
+    ns.Widgets.CloseChoicesFor(self)
     self.duelsDragging = true
     self.duelsDraggedThisPress = true
     pendingMinimapAngle = Settings.Get("minimapAngle")
@@ -418,6 +469,7 @@ widgetButton:HookScript("OnHide", function(self)
 end)
 
 function Access.Refresh()
+    ns.Widgets.CloseChoicesFor(miniButton)
     iconMode = Mode()
     local miniSize = Settings.Get("minimapSize")
     miniButton:SetSize(miniSize, miniSize)
@@ -470,7 +522,7 @@ function Access.GetRuntimeState()
         widgetTransparency = Settings.Get("widgetTransparency"),
         minimapAngle = Settings.Get("minimapAngle"),
         animationOwner = "UI/Motion.lua", leftClick = "Window.Toggle",
-        rightClickMenu = false, patchNotes = false,
+        rightClickMenu = true, patchNotes = false,
         collectorOwned = Minimap and not OwnsMinimapPlacement() or false,
         placementMode = "independent",
         compartmentEnabled = Settings.Get("showInCompartment"),
@@ -504,11 +556,18 @@ if Minimap and Minimap.HookScript then
     end)
 end
 
+if ns.Window and ns.Window.frame then
+    ns.Window.frame:HookScript("OnShow",function()ns.Widgets.CloseChoicesFor(miniButton)end)
+    ns.Window.frame:HookScript("OnHide",function()ns.Widgets.CloseChoicesFor(miniButton)end)
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("UI_SCALE_CHANGED")
+events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent", function(_, event)
+    if event=="PLAYER_REGEN_DISABLED" then ns.Widgets.CloseChoicesFor(miniButton);return end
     if event == "PLAYER_LOGIN" then
         loginReady = true
         RegisterCompartment()

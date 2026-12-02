@@ -322,7 +322,10 @@ function Widgets.CloseChoices()
     if openChoicePopup then openChoicePopup:Hide(); openChoicePopup = nil end
     if clickCatcher then clickCatcher:Hide() end
 end
-local function ChoiceCatcher(owner)
+function Widgets.CloseChoicesFor(anchor)
+    if openChoicePopup and openChoicePopup._duelsAnchor==anchor then Widgets.CloseChoices() end
+end
+local function ChoiceCatcher(owner,strata)
     local parent=owner or ns.Window.frame
     if not clickCatcher then
         clickCatcher=CreateFrame("Button",nil,parent)
@@ -333,7 +336,7 @@ local function ChoiceCatcher(owner)
     clickCatcher:SetParent(parent)
     clickCatcher:ClearAllPoints()
     clickCatcher:SetAllPoints(parent)
-    clickCatcher:SetFrameStrata(parent:GetFrameStrata())
+    clickCatcher:SetFrameStrata(strata or parent:GetFrameStrata())
     clickCatcher:SetFrameLevel(parent:GetFrameLevel()+54)
     return clickCatcher
 end
@@ -377,7 +380,7 @@ end
 -- captain. Looks and scrolls like the Options > Interface font menu.
 -- Rows may carry an optional boolean .online; unknown shows no indicator.
 local warChoiceMenu
-function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)
+function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, presentation)
     if not anchor or type(choices) ~= "table" or
         type(onChoose) ~= "function" then return end
     if not warChoiceMenu then
@@ -398,7 +401,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)
         local rowHeight, visible = 31, 7
         local entries, offset = {}, 0
         local options, selectedKey, callback, currentAnchor = {}, nil, nil, nil
-        local scrollbar
+        local scrollbar, actionMenu, title, rule, separator
 
         local function Render()
             local n = #options
@@ -412,7 +415,14 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)
                     row.label:SetTextColor(unpack(option.key == selectedKey
                         and C.gold or C.text))
                     local status = option.online
-                    row.dot:SetShown(type(status) == "boolean")
+                    row.dot:SetShown(not actionMenu and type(status) == "boolean")
+                    if actionMenu then
+                        if not row.icon then
+                            row.icon=row.button:CreateTexture(nil,"ARTWORK",nil,2)
+                            row.icon:SetPoint("CENTER",row.button,"LEFT",23,0)
+                        end
+                        Style.PaintMenuEmblem(row.icon,option.emblem,32,23)
+                    elseif row.icon then row.icon:Hide() end
                     if type(status) == "boolean" then
                         if status then row.dot:SetColorTexture(0.31, 0.83, 0.38)
                         else row.dot:SetColorTexture(0.82, 0.30, 0.30) end
@@ -423,7 +433,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)
                     row.option = nil
                 end
             end
-            popup:SetHeight(12+math.max(1,math.min(visible,n))*rowHeight)
+            popup:SetHeight(12+math.max(1,math.min(visible,n))*rowHeight+(actionMenu and 40 or 0))
             if scrollbar then scrollbar:Refresh() end
         end
 
@@ -496,8 +506,10 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)
             if openChoicePopup==popup then openChoicePopup=nil end
             if clickCatcher then clickCatcher:Hide() end
             currentAnchor=nil
+            popup._duelsAnchor=nil
+            Motion.Stop(popup,1)
         end)
-        function popup:Open(target, list, key, action, owner)
+        function popup:Open(target, list, key, action, owner, presentation)
             if currentAnchor==target and popup:IsShown() then
                 Widgets.CloseChoices()
                 return
@@ -505,19 +517,54 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)
             Widgets.CloseChoices()
             local host=owner or ns.Window.frame
             popup:SetParent(host)
-            popup:SetFrameStrata(host:GetFrameStrata())
+            actionMenu=presentation=="launcher"
+            local strata=actionMenu and "FULLSCREEN_DIALOG" or host:GetFrameStrata()
+            popup:SetFrameStrata(strata)
             popup:SetFrameLevel(host:GetFrameLevel()+55)
+            popup:SetWidth(actionMenu and 244 or 274)
+            if actionMenu and not title then
+                title=Style.Text(popup,"Duels Reimagined",15,C.pale)
+                title:SetPoint("TOPLEFT",popup,"TOPLEFT",12,-8)
+                title:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-12,-8)
+                title:SetHeight(25)
+                rule=Style.Fill(popup,C.goldDim,"ARTWORK")
+                rule:ClearAllPoints()
+                rule:SetPoint("TOPLEFT",popup,"TOPLEFT",12,-35)
+                rule:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-12,-35)
+                rule:SetHeight(1)
+                separator=Style.Fill(popup,C.goldDim,"ARTWORK")
+                separator:ClearAllPoints()
+                separator:SetHeight(1)
+                separator:SetAlpha(.6)
+            end
+            if title then
+                title:SetShown(actionMenu);rule:SetShown(actionMenu);separator:SetShown(actionMenu)
+                separator:ClearAllPoints()
+                separator:SetPoint("TOPLEFT",popup,"TOPLEFT",12,-(40+6+4*rowHeight+2))
+                separator:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-12,-(40+6+4*rowHeight+2))
+            end
+            for i,row in ipairs(entries) do
+                local y=-6-(i-1)*rowHeight-(actionMenu and (34+(i>=5 and 6 or 0)) or 0)
+                row.button:ClearAllPoints()
+                row.button:SetPoint("TOPLEFT",popup,"TOPLEFT",6,y)
+                row.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",actionMenu and -6 or -21,y)
+                row.label:ClearAllPoints()
+                if actionMenu then row.label:SetPoint("LEFT",row.button,"LEFT",46,0)
+                else row.label:SetPoint("LEFT",row.dot,"RIGHT",8,0) end
+                row.label:SetPoint("RIGHT",row.button,"RIGHT",-6,0)
+            end
             options=list
             selectedKey=key
             callback=action
             currentAnchor=target
+            popup._duelsAnchor=target
             offset=0
             Render()
             popup:ClearAllPoints()
             local bottom=target:GetBottom()
             local right=target:GetRight()
             local limit=host:GetRight()
-            local rightAlign=not right or not limit or right+15>limit-274
+            local rightAlign=not right or not limit or right+15>limit-popup:GetWidth()
             if bottom and bottom<popup:GetHeight()+16 then
                 popup:SetPoint(rightAlign and "BOTTOMRIGHT" or "BOTTOMLEFT",
                     target,rightAlign and "TOPRIGHT" or "TOPLEFT",0,4)
@@ -526,13 +573,17 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)
                     target,rightAlign and "BOTTOMRIGHT" or "BOTTOMLEFT",0,-4)
             end
             openChoicePopup=popup
-            ChoiceCatcher(host):Show()
+            ChoiceCatcher(host,strata):Show()
             popup:Show()
+            if actionMenu then
+                popup:SetAlpha(0)
+                Motion.Fade(popup,1,.14)
+            end
         end
         warChoiceMenu=popup
         popup:Hide()
     end
-    warChoiceMenu:Open(anchor,choices,selected,onChoose,owner)
+    warChoiceMenu:Open(anchor,choices,selected,onChoose,owner,presentation)
 end
 
 -- Calendar uses the same transient-popup owner and click catcher as choices.

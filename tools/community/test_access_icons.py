@@ -48,20 +48,33 @@ class AccessIconsTests(unittest.TestCase):
         self.assertIn("Settings.SetMinimapAngle(pendingMinimapAngle)", a)
         self.assertIn("function Settings.ResetAccessPositions()", s)
 
-    def test_only_left_click_and_no_quick_menu(self):
+    def test_minimap_right_click_reuses_shared_menu(self):
         a = read("UI/AccessIcons.lua")
         self.assertIn('button:RegisterForClicks("LeftButtonUp")', a)
         self.assertIn('if which ~= "LeftButton"', a)
         self.assertIn("ns.Window.Toggle()", a)
-        self.assertNotIn("RightButtonUp", a)
-        # Patch Notes MAY trigger a visual-only update ping. Still forbid
-        # opening a Patch Notes menu from the DR icon or adding right clicks.
+        self.assertIn('button:RegisterForClicks("LeftButtonUp","RightButtonUp")', a)
+        self.assertIn('if which=="RightButton" and not isWidget', a)
+        self.assertIn('ns.Widgets.OpenChoices(button,shortcuts,nil,OpenShortcut,UIParent,"launcher")', a)
+        self.assertIn('rightClickMenu = true', a)
+        self.assertIn('ns.Search.Open(entry)', a)
+        self.assertIn('ns.CompetitiveUI.OpenMyProfile()', a)
+        self.assertIn('PLAYER_REGEN_DISABLED', a)
+        self.assertIn('ns.Widgets.CloseChoicesFor(miniButton)', a)
+        self.assertIn('not QuickAllowed()', a)
+        for key in ('profile','page:matchhistory:history','page:review:combat-review','page:tournaments:overview','page:options:options'):
+            self.assertIn('key="'+key+'"', a)
+        # Patch Notes remains a visual-only update ping, not a shortcut.
         for forbidden in ('ns.PatchNotes.Show', 'Navigation.SelectKey("patchnotes"',
-                          "ShowQuickActions", "ToggleQuickActions",
                           "UISounds.Play", "GameTooltip:SetOwner"):
             self.assertNotIn(forbidden, a)
         self.assertIn("function Access.NotifyPatchNotes(unread)", a)
         self.assertIn("local ring = target.duelsFace.ring", a)
+        w=read("UI/Widgets.lua")
+        self.assertIn('presentation=="launcher"',w)
+        self.assertIn('ChoiceCatcher(host,strata):Show()',w)
+        self.assertIn('popup:SetFrameStrata(strata)',w)
+        self.assertIn('Style.PaintMenuEmblem(row.icon,option.emblem',w)
 
     def test_self_disarming_motion_and_drag(self):
         a = read("UI/AccessIcons.lua")
