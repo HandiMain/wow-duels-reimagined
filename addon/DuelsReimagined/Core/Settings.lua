@@ -433,7 +433,7 @@ function Settings.SetCharacterShowcase(ids)
 end
 
 -- Collection choices share the character cosmetic preferences owner.
-local collectionKeys={background="profileBackground",border="profileBorder",effect="profileEffect",result="duelResultStyle"}
+local collectionKeys={background="profileBackground",border="profileBorder",effect="profileEffect"}
 function Settings.GetCharacterCosmetic(kind)
     local key=collectionKeys[kind]
     if not characterPreferencesLoaded or not key or not ns.DuelistCollections then return nil,false end

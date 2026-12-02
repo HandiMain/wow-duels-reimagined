@@ -33,70 +33,28 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIsNotNone(heading);self.assertIsNotNone(subtitle)
         self.assertGreaterEqual(int(heading[4]),65+8)
         self.assertLessEqual(int(heading[4])+int(heading[3]),int(subtitle[4]))
-    def test_result_styles_are_only_presentation(self):
+    def test_single_signature_result(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
-        self.assertIn('if data.preview and data.styleId then',src)
-        self.assertIn('return K.EquippedResult()',src)
-        self.assertIn('if data.tournament or data.privateTournament then return K.Art("result","classic") end',src)
-        self.assertIn('StopStyleEffects()',src)
-        self.assertIn('StartStyleEffects(style)',src)
-        self.assertIn('ornamentPulse:SetTexture(art)',src)
-        self.assertIn('ornament:SetSize(W,410)',src)
-        self.assertIn('ornament:SetPoint("TOP",scene,"TOP",0,35)',src)
-        self.assertIn('K.ResultTexture(style)',src)
-        self.assertIn('background:SetShown(not art)',src)
-        self.assertNotIn('K.ResultScene',src)
-        self.assertIn('PREVIEW  •  SAMPLE DATA',src)
-        self.assertNotIn('SetCharacterCosmetic',src)
-        gallery=(ROOT/"UI/DuelistCollectionsUI.lua").read_text()
-        self.assertIn('R.Preview(outcome,selected)',gallery)
-        self.assertIn('"Test Victory"',gallery)
-        self.assertIn('"Test Defeat"',gallery)
-    def test_seven_distinct_transparent_ornaments(self):
-        files=[ROOT/"Media/Skin"/("Result"+style+".blp") for style in
-               ("Frozen","Infernal","Arcane","Fel","Celestial","Horde","Alliance")]
-        unique=set()
-        for file in files:
-            data=file.read_bytes()
-            self.assertEqual(data[:12],b"BLP2"+struct.pack("<I4B",1,2,8,7,0))
-            w,h=struct.unpack_from("<II",data,12)
-            self.assertEqual((w,h),(2048,1024))
-            offset=struct.unpack_from("<I",data,20)[0]
-            size=struct.unpack_from("<I",data,84)[0]
-            self.assertEqual(size,w*h)
-            self.assertEqual(len(data),offset+size)
-            # Decode DXT5 alpha at sampled points; no opaque scene or text slab.
-            def alpha(x,y):
-                start=offset+16*((y//4)*(w//4)+x//4)
-                a,b=data[start:start+2]
-                palette=[a,b]+([( (7-i)*a+i*b )//7 for i in range(1,7)] if a>b
-                               else [((5-i)*a+i*b)//5 for i in range(1,5)]+[0,255])
-                bits=int.from_bytes(data[start+2:start+8],"little")
-                return palette[(bits>>(3*((y%4)*4+x%4)))&7]
-            for x,y in ((0,0),(w-1,0),(0,h-1),(w-1,h-1),(w//2,h*220//512)):
-                self.assertLess(alpha(x,y),20)
-            samples=[alpha(x,y) for y in range(0,h,8) for x in range(0,w,8)]
-            self.assertGreater(sum(a<16 for a in samples)/len(samples),.55)
-            self.assertGreater(max(samples),180)
-            unique.add(data)
-        self.assertEqual(len(unique),7)
-        self.assertFalse((ROOT/"Media/Skin/ResultClassic.blp").exists())
-        src=(ROOT/"UI/DuelResult.lua").read_text()
-        self.assertIn('style.id~="classic" and K and K.ResultTexture(style)',src)
+        self.assertIn('local VICTORY=',src)
+        self.assertIn('local DEFEAT=',src)
+        self.assertIn('PaintTypography(p)',src)
+        self.assertIn('titleSweep:SetText(table.concat(parts))',src)
+        self.assertIn('ProfileEffectMist.tga',src)
         self.assertIn('DuelResultBanner.tga',src)
-
-    def test_frozen_returns_to_overlay_motion(self):
-        src=(ROOT/"UI/DuelResult.lua").read_text()
-        self.assertIn('frozen={mask="ProfileEffectSpark.tga"',src)
-        self.assertIn('if id=="frozen" then',src)
-        self.assertIn('M.Loop(styleMotionKey,styleMotion.config.duration,DrawStyle)',src)
-        self.assertIn('ornament:SetTexCoord(0,1,0,1)',src)
-        self.assertIn('M.Stop(styleMotionKey)',src)
-        for obsolete in ("StartFrozen", "DrawFrozen", "ResetFrozenGeometry",
-                         "ResultFrozenGrow.blp", "ResultFrozenIdle.blp"):
-            self.assertNotIn(obsolete,src)
-        for name in ("ResultFrozenGrow.blp","ResultFrozenIdle.blp"):
-            self.assertFalse((ROOT/"Media/Skin"/name).exists())
+        self.assertIn('PREVIEW  •  SAMPLE DATA',src)
+        for retired in ('EquippedResult','ResultTexture','styleId','M.Loop(','SetCharacterCosmetic'):
+            self.assertNotIn(retired,src)
+        gallery=(ROOT/"UI/DuelistCollectionsUI.lua").read_text()
+        self.assertNotIn('Result Styles',gallery)
+        self.assertNotIn('R.Preview(outcome,selected)',gallery)
+        options=(ROOT/"UI/Options.lua").read_text()
+        self.assertIn('Preview victory',options)
+        self.assertIn('Preview defeat',options)
+        for style in ('Frozen','Infernal','Arcane','Fel','Celestial','Horde','Alliance'):
+            self.assertFalse((ROOT/"Media/Skin"/("Result"+style+".blp")).exists())
+        collections=(ROOT/"Core/DuelistCollections.lua").read_text()
+        self.assertNotIn('{"result",',collections)
+        self.assertNotIn('challenge-w78',(ROOT/"Core/Challenges.lua").read_text())
 
 if __name__=="__main__":
     unittest.main()

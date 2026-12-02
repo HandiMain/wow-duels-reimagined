@@ -107,22 +107,13 @@ catalog[#catalog+1]={"effect","lightning","Lightning","unstoppable",nil,nil,nil,
 catalog[#catalog+1]={"effect","eternal-wind","Eternal Wind","challenger",nil,nil,nil,art={style="wind",color={0.64,0.86,1},particles=6}}
 catalog[#catalog+1]={"effect","bloodlust","Bloodlust","untouchable",nil,nil,nil,art={style="ember",color={1,0.13,0.17},particles=8}}
 catalog[#catalog+1]={"effect","void-echo","Void Echo","grandmaster",nil,nil,nil,art={style="void",color={0.48,0.22,0.85},particles=6}}
--- Result styles are appearance-only; they never own outcome or rating data.
-catalog[#catalog+1]={"result","classic","Classic Triumph",nil,nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultBanner.tga",color={1,0.79,0.37}}}
-catalog[#catalog+1]={"result","frozen","Frozen Triumph","first",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultFrozen.blp",motion="frozen",color={0.65,0.88,1}}}
-catalog[#catalog+1]={"result","infernal","Infernal Triumph","seasoned",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultInfernal.blp",motion="infernal",color={1,0.64,0.27}}}
-catalog[#catalog+1]={"result","arcane","Arcane Triumph","challenger",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultArcane.blp",motion="arcane",color={0.84,0.63,1}}}
-catalog[#catalog+1]={"result","fel","Fel Triumph","master",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultFel.blp",motion="fel",color={0.69,1,0.42}}}
-catalog[#catalog+1]={"result","celestial","Celestial Triumph","dedicated",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultCelestial.blp",motion="celestial",color={1,0.92,0.62}}}
-catalog[#catalog+1]={"result","horde","Horde Glory","born",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultHorde.blp",motion="horde",color={1,0.66,0.36}}}
-catalog[#catalog+1]={"result","alliance","Alliance Glory","born",nil,nil,nil,art={texture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ResultAlliance.blp",motion="alliance",color={0.67,0.85,1}}}
 local function Client()
     return ns.Client and ns.Client.Kind and ns.Client.Kind() or "unsupported"
 end
 local function Supported(d,client)
     return d~=nil
 end
-local index={background={},border={},effect={},result={}}
+local index={background={},border={},effect={}}
 local rewards={}
 for _,d in ipairs(catalog) do
     assert(not index[d[1]][d[2]])
@@ -130,7 +121,7 @@ for _,d in ipairs(catalog) do
     if d[4] then
         assert(ns.Achievements.GetRequirement(d[4]),"Unknown collection achievement")
         local v=rewards[d[4]] or {};rewards[d[4]]=v
-        v[#v+1]=(d[1]=="background" and "Background: " or d[1]=="effect" and "Effect: " or d[1]=="result" and "Result style: " or "Border: ")..d[3]
+        v[#v+1]=(d[1]=="background" and "Background: " or d[1]=="effect" and "Effect: " or "Border: ")..d[3]
     end
 end
 function K.IsKnown(kind,id)
@@ -197,12 +188,12 @@ function K.Default(kind)
     if kind=="background" then
         return ns.Settings and ns.Settings.Get and ns.Settings.Get("profileFactionBackdrop")==false and "bronze" or "faction"
     end
-    return kind=="result" and "classic" or kind=="effect" and "none" or "bronze"
+    return kind=="effect" and "none" or "bronze"
 end
 function K.Model(data,titleModel)
     local scope=data and data.scope or "LOCAL"
     local client=Client()
-    local model={scope=scope,rows={},byKind={background={},border={},effect={},result={}},equipped={},saved={},counts={background={earned=0,total=0},border={earned=0,total=0},effect={earned=0,total=0},result={earned=0,total=0}},editable=false,effectEditable=false,resultEditable=false}
+    local model={scope=scope,rows={},byKind={background={},border={},effect={}},equipped={},saved={},counts={background={earned=0,total=0},border={earned=0,total=0},effect={earned=0,total=0}},editable=false,effectEditable=false}
     local real=scope=="LOCAL" and data and not data.storageReason and not data.recordingDisabled
     local observed={}
     if real then for _,r in ipairs(data.rows or {}) do observed[r.id]=r end end
@@ -214,8 +205,6 @@ function K.Model(data,titleModel)
         model.editable=ok==true and ok2==true
         local effect,ok3=prefs.GetCharacterCosmetic("effect")
         model.saved.effect=effect;model.effectEditable=model.editable and ok3==true
-        local result,ok4=prefs.GetCharacterCosmetic("result")
-        model.saved.result=result;model.resultEditable=model.editable and ok4==true
     end
     for _,d in ipairs(catalog) do
         if Supported(d,client) then
@@ -233,37 +222,17 @@ function K.Model(data,titleModel)
         local c=model.counts[r.kind];c.total=c.total+1;if r.earned then c.earned=c.earned+1 end
         end
     end
-    for _,kind in ipairs({"background","border","effect","result"}) do
+    for _,kind in ipairs({"background","border","effect"}) do
         local id=model.saved[kind]
         model.equipped[kind]=id and model.byKind[kind][id] and model.byKind[kind][id].earned and id or K.Default(kind)
     end
     model.counts.title={earned=titleModel and titleModel.earned or 0,total=titleModel and titleModel.total or 42}
-    model.total=model.counts.background.total+model.counts.border.total+model.counts.title.total+model.counts.effect.total+model.counts.result.total
-    model.earned=model.counts.background.earned+model.counts.border.earned+model.counts.title.earned+model.counts.effect.earned+model.counts.result.earned
+    model.total=model.counts.background.total+model.counts.border.total+model.counts.title.total+model.counts.effect.total
+    model.earned=model.counts.background.earned+model.counts.border.earned+model.counts.title.earned+model.counts.effect.earned
     return model
 end
--- Resolve against fresh genuine local achievement evidence, not the gallery preview.
-function K.EquippedResult()
-    local fallback=K.Art("result","classic")
-    local prefs,source=ns.Settings,ns.CompetitivePreview
-    if not prefs or not prefs.GetCharacterCosmetic or not source or not source.Local then return fallback end
-    local id,valid=prefs.GetCharacterCosmetic("result")
-    if not valid or not id or id=="classic" or not K.IsKnown("result",id) then return fallback end
-    local ok,model=pcall(function()
-        local data=source.Local()
-        if not data or data.scope~="LOCAL" then return nil end
-        return K.Model(ns.Achievements.Current(data))
-    end)
-    if ok and model and model.equipped.result==id then return K.Art("result",id) end
-    return fallback
-end
--- The gallery and result renderer share the exact same transparent texture.
-function K.ResultTexture(style)
-    local d=type(style)=="table" and index.result[style.id]
-    return d and d.art.texture or nil
-end
 function K.Equip(kind,id)
-    if kind~="background" and kind~="border" and kind~="effect" and kind~="result" then return false,"Unknown collection category." end
+    if kind~="background" and kind~="border" and kind~="effect" then return false,"Unknown collection category." end
     if id~=nil and not K.IsSupported(kind,id) then return false,"This collectible is unavailable on your client." end
     local source=ns.CompetitivePreview
     if not source or source.IsActive() then return false,"Collection changes are unavailable in a test." end
@@ -277,7 +246,7 @@ function K.Equip(kind,id)
         end)
         if not ok or not model or not model.byKind[kind][id].earned then return false,"Earn this collectible first." end
     end
-    if (kind=="effect" and id=="none") or (kind=="result" and id=="classic") then id=nil end
+    if kind=="effect" and id=="none" then id=nil end
     if not prefs.SetCharacterCosmetic(kind,id) then return false,"Collection preferences unavailable." end
     return true
 end

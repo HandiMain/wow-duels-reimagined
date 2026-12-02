@@ -29,13 +29,6 @@ function U.Create(parent,callbacks,owner)
     local details=Panel(f)
     local preview=CreateFrame("Frame",nil,details)
     local previewLabel=Text(details,"PREVIEW",12,C.gold,"CENTER")
-    -- Static miniature only; the two test buttons play the real result owner.
-    local resultSample=CreateFrame("Frame",nil,preview)
-    local resultArt=resultSample:CreateTexture(nil,"BACKGROUND")
-    local resultTitle=Text(resultSample,"VICTORY",19,C.pale,"CENTER")
-    local resultSubtitle=Text(resultSample,"Preview - sample data",11,C.text,"CENTER")
-    local resultStats=Text(resultSample,"124.6K    37.2K    18.9K",10,C.text,"CENTER")
-    resultSample:Hide()
     local name=Text(details,"",18,C.pale,"CENTER")
     local requirement=Text(details,"",12,C.text,"CENTER",true)
     local state=Text(details,"",12,C.muted,"CENTER",true)
@@ -47,7 +40,7 @@ function U.Create(parent,callbacks,owner)
     end
     list:EnableMouseWheel(true);list:SetScript("OnMouseWheel",function(_,d)Scroll(d)end)
     local bar=W.ScrollBar(list,function()return visible,total,offset end,function(v)offset=v;render()end)
-    for _,pair in ipairs({{"background","Backgrounds"},{"border","Borders"},{"effect","Effects"},{"result","Result Styles"},{"title","Titles"}}) do
+    for _,pair in ipairs({{"background","Backgrounds"},{"border","Borders"},{"effect","Effects"},{"title","Titles"}}) do
         local k,label=pair[1],pair[2]
         categories[#categories+1]={key=k,label=label,button=Button(f,label,function()
             if k=="title" then callbacks.titles();return end
@@ -68,24 +61,15 @@ function U.Create(parent,callbacks,owner)
     local equip=Button(details,"Equip",function()
         if not selected or not model then return end
         local r=model.byKind[kind][selected]
-        if not r or not r.earned or not model.editable or (kind=="effect" and not model.effectEditable) or (kind=="result" and not model.resultEditable) then return end
+        if not r or not r.earned or not model.editable or (kind=="effect" and not model.effectEditable) then return end
         local ok,why=K.Equip(kind,r.id)
         if ok then callbacks.changed() else notice:SetText(why or "Unable to equip.") end
     end)
     local remove=Button(details,"Remove",function()
-        if not model or not model.editable or (kind=="effect" and not model.effectEditable) or (kind=="result" and not model.resultEditable) then return end
+        if not model or not model.editable or (kind=="effect" and not model.effectEditable) then return end
         local ok,why=K.Equip(kind,nil)
         if ok then callbacks.changed() else notice:SetText(why or "Unable to remove.") end
     end)
-    local function PlayResult(outcome)
-        if kind~="result" or not model or not selected or not model.byKind.result[selected] then return end
-        local R=ns.DuelResult
-        if not R or not R.Preview then notice:SetText("Result preview unavailable.");return end
-        local ok,why=R.Preview(outcome,selected)
-        notice:SetText(ok and "Playing preview - no rewards or match data changed." or why or "Unable to preview.")
-    end
-    local testWin=Button(details,"Test Victory",function()PlayResult("won")end)
-    local testLoss=Button(details,"Test Defeat",function()PlayResult("lost")end)
     for i=1,8 do
         local tile=Button(list,"",function(self)
             if self.item then selected=self.item.id;render() end
@@ -95,7 +79,6 @@ function U.Create(parent,callbacks,owner)
         tile.art=tile.picture:CreateTexture(nil,"ARTWORK",nil,0)
         tile.crest=tile.picture:CreateTexture(nil,"ARTWORK",nil,1)
         tile.state=Text(tile.picture,"",10,C.pale,"RIGHT")
-        tile.resultLabel=Text(tile.picture,"VICTORY",13,C.pale,"CENTER");tile.resultLabel:Hide()
         tile:EnableMouseWheel(true);tile:SetScript("OnMouseWheel",function(_,d)Scroll(d)end)
         if ns.Tooltips then ns.Tooltips.Bind(tile,function()
             local r=tile.item
@@ -113,7 +96,7 @@ function U.Create(parent,callbacks,owner)
         Place(count,f,w-145,2,145,28);count:SetText("Collected: "..model.earned.." / "..model.total)
         for i,item in ipairs(categories) do
             local q=model.counts[item.key]
-            local label=item.key=="result" and w<720 and "Results" or item.label
+            local label=item.label
             item.button.label:SetText(label.." "..q.earned.."/"..q.total)
             item.button:SetAlpha(item.key==kind and 1 or .78)
             Place(item.button,f,(i-1)*(w/#categories+1),52,w/#categories-4,27)
@@ -156,7 +139,6 @@ function U.Create(parent,callbacks,owner)
             local r=i<=visible and filtered[offset+i] or nil
             tile.item=r;tile:SetShown(r~=nil)
             if tile.effectSample then tile.effectSample.Stop() end
-            tile.resultLabel:Hide()
             if r then
                 local x=((i-1)%2)*(tw+6);local y=math.floor((i-1)/2)*(th+5)
                 Place(tile,list,x,y,tw,th)
@@ -164,7 +146,7 @@ function U.Create(parent,callbacks,owner)
                 Place(tile.art,tile.picture,5,5,tw-18,th-37)
                 local faction=identity and identity.faction
                 local bg=r.kind=="background" and r or K.Art("background",model.equipped.background)
-                if r.kind~="result" then P.PaintBackdrop(tile.art,bg,faction,tw-18,th-37) end
+                P.PaintBackdrop(tile.art,bg,faction,tw-18,th-37)
                 P.PaintBorder(tile.trim,r.kind=="border" and r or nil)
                 local aspect=P.PaintBackdropMark(tile.crest,bg,faction,true)
                 if aspect then
@@ -176,15 +158,6 @@ function U.Create(parent,callbacks,owner)
                     tile.art:SetVertexColor(1,1,1,1);tile.crest:Hide()
                     if not tile.effectSample then tile.effectSample=P.CreateEffectLayer(tile.picture,tile.art) end
                     tile.effectSample.Paint(r,tw-18,th-37,false,not r.earned)
-                end
-                if r.kind=="result" then
-                    tile.art:SetTexture(K.ResultTexture(r))
-                    tile.art:SetTexCoord(0,1,0,r.id=="classic" and 1 or .52)
-                    tile.art:SetVertexColor(1,1,1,1)
-                    tile.crest:Hide()
-                    Place(tile.resultLabel,tile.picture,5,math.max(6,(th-37)*(r.id=="classic" and .25 or .46)),tw-18,18)
-                    local c=r.earned and r.color or C.muted
-                    tile.resultLabel:SetTextColor(c[1],c[2],c[3]);tile.resultLabel:Show()
                 end
                 tile.crest:SetDesaturated(not r.earned)
                 tile.art:SetDesaturated(not r.earned)
@@ -200,42 +173,19 @@ function U.Create(parent,callbacks,owner)
         Place(empty,list,2,0,left-20,listH);empty:SetShown(total==0);bar:Refresh()
         local dh=h-86
         Place(details,f,left+10,86,right,dh)
-        local isResult=kind=="result"
-        local previewH=math.max(1,dh-(isResult and 147 or 116))
+        local previewH=math.max(1,dh-116)
         Place(previewLabel,details,8,2,right-16,17)
         Place(preview,details,8,20,right-16,previewH-16)
         local appearance={background=K.Art("background",model.equipped.background),border=K.Art("border",model.equipped.border),effect=K.Art("effect",model.equipped.effect)}
         if chosen then appearance[kind]=chosen end
         local mode=callbacks.preview(preview,playerId,scope,identity,appearance,kind)
-        resultSample:SetShown(isResult and chosen~=nil)
-        testWin:SetShown(isResult);testLoss:SetShown(isResult)
-        if isResult then
-            local pw,ph=right-16,previewH-16
-            local classic=not chosen or chosen.id=="classic"
-            local visualH=classic and 345 or 410
-            local topOffset=classic and 0 or 35
-            local bh=math.max(1,math.min(ph,pw*visualH/800))
-            local bw=math.min(pw,bh*800/visualH)
-            Place(resultSample,preview,(pw-bw)/2,math.max(0,(ph-bh)/2),bw,bh)
-            if chosen and chosen.id=="classic" then
-                Place(resultArt,resultSample,0,bh*45/345,bw,bh*230/345)
-            else Place(resultArt,resultSample,0,0,bw,bh) end
-            resultArt:SetTexture(K.ResultTexture(chosen));resultArt:SetTexCoord(0,1,0,1);resultArt:SetVertexColor(1,1,1,1)
-            Place(resultTitle,resultSample,0,bh*(74+topOffset)/visualH,bw,math.max(18,bh*58/visualH))
-            local c=chosen and chosen.color or C.pale;resultTitle:SetTextColor(c[1],c[2],c[3])
-            Place(resultSubtitle,resultSample,0,bh*(149+topOffset)/visualH,bw,18)
-            Place(resultStats,resultSample,bw*.17,bh*(283+topOffset)/visualH,bw*.66,bh*53/visualH)
-            Place(testWin,details,7,dh-60,(right-20)/2,25)
-            Place(testLoss,details,right/2+3,dh-60,(right-20)/2,25)
-            testWin:SetEnabled(chosen~=nil);testLoss:SetEnabled(chosen~=nil)
-        end
-        previewLabel:SetText(isResult and "RESULT PREVIEW" or mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW")
+        previewLabel:SetText(mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW")
         Place(name,details,6,previewH+7,right-12,24);name:SetText(chosen and chosen.name or "Select a collectible")
         Place(requirement,details,6,previewH+32,right-12,36);requirement:SetText(chosen and chosen.requirement or "")
         Place(state,details,6,previewH+68,right-12,16)
         state:SetText(chosen and (model.equipped[kind]==chosen.id and "Equipped" or chosen.earned and "Collected" or chosen.available and ("Locked - "..chosen.progress.." / "..chosen.target) or "Locked - progress unavailable") or "")
         Place(equip,details,7,dh-29,(right-20)/2,24);Place(remove,details,right/2+3,dh-29,(right-20)/2,24)
-        local editable=model.editable and (kind~="effect" or model.effectEditable) and (kind~="result" or model.resultEditable)
+        local editable=model.editable and (kind~="effect" or model.effectEditable)
         equip:SetEnabled(not not (chosen and chosen.earned and editable and model.equipped[kind]~=chosen.id))
         remove:SetEnabled(editable and model.saved[kind]~=nil)
         Place(notice,f,0,h-26,left,24)

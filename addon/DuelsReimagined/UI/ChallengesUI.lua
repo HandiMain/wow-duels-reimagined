@@ -4,7 +4,7 @@ local S,C=ns.Style,ns.Style.color
 -- Approved original artwork; one atlas and one mapping shared by all challenge surfaces.
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ChallengeIcons.png"
 local objectives={unique=0,defeated=0,duels=1,wins=3,best=3,rematch=2,long60=4,long120=4,classes=5,winclasses=5}
-local rewards={["challenge-d21"]=6,["challenge-w36"]=6,["challenge-w9"]=7,["challenge-d100"]=8,["challenge-d400"]=8,["challenge-w78"]=9}
+local rewards={["challenge-d21"]=6,["challenge-w36"]=6,["challenge-w9"]=7,["challenge-d100"]=8,["challenge-d400"]=8}
 local factions={Alliance=10,Horde=11}
 local function PaintCell(texture,slot)
     texture:SetTexture(ART)

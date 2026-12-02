@@ -65,8 +65,7 @@ Q.Rewards={
  {id="challenge-d100",target=100,name="Forged in Battle",kind="Profile background (artwork pending)",icon="INV_Sword_48"},
  {id="challenge-d400",target=400,name="Eternal Champion",kind="Animated background (artwork pending)",icon="INV_BannerPVP_02"}},
  weekly={{id="challenge-w9",target=9,name="Challenger's Crest",kind="Exclusive border",icon="INV_Helmet_06"},
- {id="challenge-w36",target=36,name="The Resolute Challenger",kind="Exclusive title",icon="INV_Misc_Book_09"},
- {id="challenge-w78",target=78,name="Legendary Triumph",kind="Victory effect (artwork pending)",icon="INV_Sword_2H_ArcaniteChampion"}},
+ {id="challenge-w36",target=36,name="The Resolute Challenger",kind="Exclusive title",icon="INV_Misc_Book_09"}},
 }
 local function Empty(id)
     return {id=id,duels=0,wins=0,streak=0,best=0,rematch=0,long60=0,long120=0,

@@ -7,8 +7,9 @@ local C=Style.color
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
-local scene,background,ornament,ornamentShade,ornamentPulse,stripSkin
-local styleParticles,styleMotion,styleMotionKey={},nil,{}
+local scene,background,stripSkin
+local titleDepth,titleSweep,titleGlow,titleWings
+local titleText,titlePalette,titleReveal,lastSweep
 local timer,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
 local vignettePulse=false
@@ -51,20 +52,27 @@ local function Build()
     if scene.SetClipsChildren then scene:SetClipsChildren(false) end
     background=scene:CreateTexture(nil,"BACKGROUND");background:SetSize(W,230)
     background:SetPoint("TOP",scene,"TOP",0,-45)
-    ornamentShade=scene:CreateTexture(nil,"BACKGROUND",nil,1)
-    ornamentShade:SetTexture(MEDIA.."ProfileEffectGlow.tga");ornamentShade:SetVertexColor(0,0,0,1)
-    ornamentShade:SetSize(640,245);ornamentShade:SetPoint("TOP",scene,"TOP",0,-36)
-    ornamentShade:SetAlpha(.56);ornamentShade:Hide()
-    ornament=scene:CreateTexture(nil,"ARTWORK",nil,0)
-    ornament:SetSize(W,410);ornament:SetPoint("TOP",scene,"TOP",0,35);ornament:Hide()
-    ornamentPulse=scene:CreateTexture(nil,"OVERLAY",nil,0)
-    ornamentPulse:SetAllPoints(ornament);ornamentPulse:SetBlendMode("ADD");ornamentPulse:Hide()
+    -- Separate feathered energy behind the live heading.
+    titleGlow=scene:CreateTexture(nil,"ARTWORK")
+    titleGlow:SetTexture(MEDIA.."ProfileEffectGlow.tga");titleGlow:SetBlendMode("ADD")
+    titleGlow:SetSize(560,112);titleGlow:SetPoint("TOP",scene,"TOP",0,-46)
+    titleWings={}
+    for i=1,2 do
+        local wing=scene:CreateTexture(nil,"ARTWORK",nil,1)
+        wing:SetTexture(MEDIA.."ProfileEffectMist.tga");wing:SetBlendMode("ADD")
+        wing:SetSize(300,88);wing:SetPoint("CENTER",scene,"TOP",i==1 and -184 or 184,-102)
+        if i==2 then wing:SetTexCoord(1,0,0,1) end
+        titleWings[i]=wing
+    end
     card=CreateFrame("Frame",nil,root);card:SetAllPoints(root);card:EnableMouse(false)
     card:SetFrameLevel(scene:GetFrameLevel()+3)
     background:SetTexture(MEDIA.."DuelResultBanner.tga")
     if ns.Chrome.Sharp then ns.Chrome.Sharp(background) end
     crest=ns.Chrome.Icon(card,"Hall");crest:SetSize(64,64);crest:SetPoint("TOP",card,"TOP",0,-1)
-    heading=Label(card,"VICTORY",48,590,58,-74,C.pale,"display")
+    titleDepth=Label(card,"",54,590,58,-76,{.22,.09,.02},"display")
+    heading=Label(card,"VICTORY",54,590,58,-74,C.pale,"display")
+    heading:SetShadowColor(0,0,0,.95);heading:SetShadowOffset(0,-2)
+    titleSweep=Label(card,"",54,590,58,-74,C.pale,"display");titleSweep:Hide()
     subtitle=Label(card,"",21,600,36,-133,C.text)
     local metaRow=CreateFrame("Frame",nil,card)
     metaRow:SetSize(490,38);metaRow:SetPoint("TOP",card,"TOP",0,-172)
@@ -105,70 +113,56 @@ local function Build()
         ns.DiagnosticAudit.RegisterUIRoot("Duel Result Vignette",edge)
     end
 end
--- One repeating phase on Motion, fixed texture pool, no separate updater.
--- The result motifs use their own paths rather than replaying profile effects.
-local FX={
-    frozen={mask="ProfileEffectSpark.tga",duration=5.1,n=10,w=30,h=30},
-    infernal={mask="ProfileEffectSpark.tga",duration=3.1,n=10,w=28,h=28},
-    arcane={mask="ProfileEffectSpark.tga",duration=4.3,n=9,w=27,h=27},
-    fel={mask="ProfileEffectMist.tga",duration=3.8,n=8,w=112,h=36},
-    celestial={mask="ProfileEffectGlow.tga",duration=4.8,n=8,w=70,h=42},
-    horde={mask="ProfileEffectArc.tga",duration=3.4,n=8,w=32,h=55},
-    alliance={mask="ProfileEffectMist.tga",duration=4.6,n=8,w=90,h=31},
-}
-local function StopStyleEffects()
-    if styleMotion then M.Stop(styleMotionKey) end;styleMotion=nil
-    if ornamentPulse then ornamentPulse:Hide() end
-    for _,p in ipairs(styleParticles) do p:Hide() end
+-- Two outcome palettes, one bounded reveal and no repeating effects.
+local VICTORY={base={1,.79,.37},depth={.32,.15,.035},energy={1,.57,.10},rest=.28,peak=.58}
+local DEFEAT={base={.97,.45,.36},depth={.28,.045,.025},energy={.82,.095,.055},rest=.21,peak=.36}
+local function ResetTypography()
+    titleReveal=false;lastSweep=nil
+    if titleSweep then titleSweep:Hide() end
 end
-local function DrawStyle(_,phase)
-    if not styleMotion then return end
-    local id,cfg=styleMotion.id,styleMotion.config
-    local tau=2*math.pi
-    ornamentPulse:SetAlpha(.08+.13*(.5+.5*math.sin(phase*tau)))
-    for i=1,cfg.n do
-        local p=styleParticles[i]
-        local u=(phase+i*.61803398875)%1
-        local side=i%2==0 and 1 or -1
-        local v=(i*.38196601125)%1
-        local x,y,angle
-        if id=="frozen" then
-            x=400+side*(155+185*v+12*math.sin(tau*u));y=18+245*u
-        elseif id=="infernal" then
-            x=400+side*(150+190*v+16*math.sin(tau*u));y=264-232*u
-        elseif id=="arcane" then
-            angle=tau*u;x=400+322*math.cos(angle);y=150+108*math.sin(angle)
-        elseif id=="fel" then
-            x=400+side*(235+78*math.sin(tau*u+i));y=255-210*u
-        elseif id=="celestial" then
-            x=400+side*(45+285*u);y=50+48*math.sin(math.pi*u)+10*math.sin(tau*u+i)
-        elseif id=="horde" then
-            x=400+side*(210+117*u);y=66+155*u
-        else
-            x=400+side*(110+230*u);y=52+68*math.sin(math.pi*u)
+local function PaintTypography(p)
+    if not titlePalette then return end
+    local pal=titlePalette
+    local alpha=math.min(1,p*1.6)
+    titleDepth:SetAlpha(alpha)
+    local moving=titleReveal and not S.Get("reduceMotion") and p<1
+    if not moving then titleReveal=false end
+    local impact=moving and math.sin(math.pi*p) or 0
+    titleGlow:SetAlpha(pal.rest+(pal.peak-pal.rest)*impact)
+    for _,wing in ipairs(titleWings) do wing:SetAlpha(pal.rest*.88+impact*.18) end
+    if moving and p>.08 and p<.85 then
+        -- A single metallic highlight across live glyphs on the reveal clock.
+        local step=math.floor(p*32)
+        if lastSweep~=step then
+            lastSweep=step
+            local progress=(step/32-.08)/.77
+            local cursor=progress*(#titleText+3)-1
+            local parts={}
+            for i=1,#titleText do
+                local light=math.max(0,1-math.abs(i-cursor)/1.7)
+                local r=pal.base[1]+(1-pal.base[1])*light
+                local g=pal.base[2]+(.96-pal.base[2])*light
+                local b=pal.base[3]+(.85-pal.base[3])*light
+                parts[i]=string.format("|cff%02x%02x%02x%s|r",math.floor(r*255),math.floor(g*255),math.floor(b*255),titleText:sub(i,i))
+            end
+            titleSweep:SetText(table.concat(parts))
         end
-        x=math.max(cfg.w/2,math.min(W-cfg.w/2,x))
-        y=math.max(cfg.h/2,math.min(H-cfg.h/2,y))
-        p:ClearAllPoints();p:SetPoint("CENTER",scene,"TOPLEFT",x,-y)
-        local alpha=.88*math.sin(math.pi*u)
-        p:SetAlpha(alpha);p:Show()
-    end
+        titleSweep:SetAlpha(alpha);titleSweep:Show()
+    else titleSweep:Hide() end
+    local lift=moving and -5*(1-p)^2 or 0
+    heading:ClearAllPoints();heading:SetPoint("TOP",card,"TOP",0,-74+lift)
+    titleDepth:ClearAllPoints();titleDepth:SetPoint("TOP",card,"TOP",0,-76+lift)
+    titleSweep:ClearAllPoints();titleSweep:SetPoint("TOP",card,"TOP",0,-74+lift)
 end
-local function RefreshStyleEffects()
-    if styleMotion then M.Loop(styleMotionKey,styleMotion.config.duration,DrawStyle) end
-end
-local function StartStyleEffects(style)
-    local cfg=style and FX[style.motion]
-    if not cfg then return end
-    local c=style.color
-    for i=1,cfg.n do
-        local p=styleParticles[i]
-        if not p then p=scene:CreateTexture(nil,"OVERLAY",nil,1);styleParticles[i]=p end
-        p:SetTexture(MEDIA..cfg.mask);p:SetBlendMode("ADD");p:SetVertexColor(c[1],c[2],c[3],1)
-        p:SetSize(cfg.w,cfg.h)
-    end
-    styleMotion={id=style.motion,config=cfg}
-    RefreshStyleEffects()
+local function SetTypography(text,win)
+    titleText=text;titlePalette=win and VICTORY or DEFEAT
+    titleReveal=not S.Get("reduceMotion");lastSweep=nil
+    heading:SetText(text);titleDepth:SetText(text);titleSweep:SetText("")
+    heading:SetTextColor(unpack(titlePalette.base))
+    titleDepth:SetTextColor(unpack(titlePalette.depth))
+    titleSweep:SetTextColor(1,1,1)
+    titleGlow:SetVertexColor(unpack(titlePalette.energy))
+    for _,wing in ipairs(titleWings) do wing:SetVertexColor(unpack(titlePalette.energy)) end
 end
 local function CancelTimer()
     if timer then timer:Cancel();timer=nil end
@@ -176,7 +170,7 @@ end
 local function Clear()
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     M.Stop(animation)
-    StopStyleEffects()
+    ResetTypography();titlePalette=nil;titleText=nil
     if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
 end
@@ -227,44 +221,15 @@ local function Progress(v)
     subtitle:SetAlpha(math.max(0,math.min(1,(p-.12)*1.7)))
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     PaintVignette()
-end
--- A style override is only accepted by the explicit, read-only preview.
-local function ResolveStyle(data)
-    local K=ns.DuelistCollections
-    if not K then return nil end
-    if data.tournament or data.privateTournament then return K.Art("result","classic") end
-    if data.preview and data.styleId then return K.Art("result",data.styleId) end
-    return K.EquippedResult()
-end
-local function PaintStyle(style,win,legacy)
-    local K=ns.DuelistCollections
-    local art=not legacy and style and style.id~="classic" and K and K.ResultTexture(style)
-    StopStyleEffects()
-    background:SetShown(not art);crest:SetShown(not art);stripSkin:SetShown(not art)
-    ornament:SetShown(not not art);ornamentShade:SetShown(not not art)
-    if not art then return end
-    ornament:SetTexture(art);ornament:SetTexCoord(0,1,0,1)
-    ornament:SetDesaturated(not win)
-    ornament:SetVertexColor(win and 1 or .83,win and 1 or .58,win and 1 or .58,1)
-    ornament:SetAlpha(win and 1 or .72)
-    -- Defeat stays subdued and static: no celebratory particles.
-    if win then
-        ornamentPulse:SetTexture(art);ornamentPulse:SetTexCoord(0,1,0,1)
-        ornamentPulse:SetVertexColor(1,1,1,1);ornamentPulse:SetAlpha(.12);ornamentPulse:Show()
-        StartStyleEffects(style)
-    end
+    PaintTypography(p)
 end
 local function Show(data)
     if not S.Get("duelResultVisual") or not Idle() then return false end
     Clear();Build();current=data;Layout()
     local win=data.outcome=="won" or data.outcome=="they_fled"
-    heading:SetText(data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
-    local style=ResolveStyle(data)
-    if win then
-        if style and style.id~="classic" and style.motion and not data.tournament and not data.privateTournament then
-            local c=style.color;heading:SetTextColor(c[1],c[2],c[3]);edge.texture:SetVertexColor(c[1],c[2],c[3])
-        else heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14) end
-    else heading:SetTextColor(1,.53,.42);edge.texture:SetVertexColor(.66,.09,.07) end
+    SetTypography(data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT",win)
+    if win then edge.texture:SetVertexColor(.95,.58,.14)
+    else edge.texture:SetVertexColor(.66,.09,.07) end
     local opponent=data.opponent or "your opponent"
     if data.champion then subtitle:SetText(data.champion.." wins the tournament")
     elseif data.spectated then subtitle:SetText((data.winnerName or "Winner").." defeated "..opponent)
@@ -287,7 +252,6 @@ local function Show(data)
     for i,v in ipairs(statValues) do v:SetText(stats[i]) end
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true)
-    PaintStyle(style,win,data.tournament or data.privateTournament)
     Progress(0)
     if ns.CountdownAudio then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
@@ -343,15 +307,14 @@ local function Receive(s)
         Arm(5,function()pending=nil end)
     end
 end
-function R.Preview(outcome,styleId)
-    if styleId~=nil and (not ns.DuelistCollections or not ns.DuelistCollections.IsKnown("result",styleId)) then return false,"Unknown result style" end
+function R.Preview(outcome)
     if not ns.Client.IsSupported() or not Idle() then return false,"Finish combat first" end
     local snap=ns.DuelDetection.GetSnapshot()
     if snap.state~="idle" or snap.challenge or snap.active then return false,"Finish your duel first" end
     if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first" end
     if not S.Get("duelResultVisual") then return false,"Enable the duel result first" end
     if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
-    return Show({preview=true,styleId=styleId,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28})
+    return Show({preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28})
 end
 function R.ClearTournamentPreview()
     if current and current.tournament then Clear() end
@@ -370,7 +333,7 @@ function R.ShowTournamentPreview(data)
 end
 function R.Refresh()
     if not S.Get("duelResultVisual") then Clear();return end
-    if current then RefreshStyleEffects() end
+    if current and S.Get("reduceMotion") then ResetTypography();PaintTypography(visibleProgress) end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true)
         PaintVignette()

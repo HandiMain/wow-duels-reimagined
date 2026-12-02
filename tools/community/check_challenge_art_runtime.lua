@@ -15,7 +15,7 @@ end
 for k,slot in pairs({unique=0,defeated=0,duels=1,wins=3,best=3,rematch=2,long60=4,long120=4,classes=5,winclasses=5}) do
     assert(U.PaintObjective(t,k));cell(slot)
 end
-for k,slot in pairs({["challenge-d21"]=6,["challenge-w36"]=6,["challenge-w9"]=7,["challenge-d100"]=8,["challenge-d400"]=8,["challenge-w78"]=9}) do
+for k,slot in pairs({["challenge-d21"]=6,["challenge-w36"]=6,["challenge-w9"]=7,["challenge-d100"]=8,["challenge-d400"]=8}) do
     assert(U.IsReward(k) and U.PaintReward(t,k));cell(slot)
 end
 U.PaintCategory(t);cell(1)
