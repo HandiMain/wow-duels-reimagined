@@ -400,3 +400,5 @@ T27 additionally checks wrong opponent and cancellation cleanup, immediate liste
 - [ ] HANDBOOK05 — Animated open/close and directional page leaf on both clients; forward/back and chapter jump, rapid click, drag during opening, resize, reduced motion, close during turn, Escape/combat/cinematic cancellation, immediate reopen, no residual leaf/tween or invisible hit target. No sound changes. Validate actual visual feel and cleanup; see HANDBOOK.md.
 
 - [ ] HANDBOOK06 — Verify rewritten player-facing copy and no ellipses across 24/22 spreads, normal and large font settings, EllesmereUI matching and alternate screen scales. Check During combat paragraph, exact game rules and release consistency. No changes to activation or sound.
+
+- [ ] HANDBOOK07 — Refined curved page effect: inspect free edge, shadows, paper opacity, forward/back and rapid turns on both clients; verify no artifacts, motion cleanup or hitching. Sound deferred. See HANDBOOK.md.

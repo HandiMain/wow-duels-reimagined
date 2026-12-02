@@ -132,8 +132,13 @@ local nextButton=assert(Text("Next  >")).parent
 nextButton:Fire("OnClick")
 assert(Text("Chapter 1/12  |  1/2")) -- no content jump before the fold
 Tick(.10);assert(Text("Chapter 1/12  |  1/2"))
+local curved=assert(Find(frame,function(r)return #r.children>=96 and r.children[1].texture and r.children[1].texture:find("Book.tga",1,true) end))
+assert(curved:IsShown() and curved:GetAlpha()==1)
+local narrow,wide=math.huge,0
+for _,r in ipairs(curved.children) do if r.texture and r.texture:find("Book.tga",1,true) then narrow=math.min(narrow,r:GetWidth());wide=math.max(wide,r:GetWidth()) end end
+assert(wide>narrow,"page edge must bend")
 Tick(.11);assert(Text("Chapter 1/12  |  2/2"))
-Tick(.20);Idle()
+Tick(.20);Idle();assert(not curved:IsShown())
 -- Backward turn, then rapid retarget: complete the earlier destination
 -- before accepting the next command. No queued or stale callbacks.
 assert(Text("<  Back")).parent:Fire("OnClick");Tick(.08)

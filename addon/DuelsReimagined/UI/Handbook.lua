@@ -21,7 +21,9 @@ local index,spread=1,1
 local fitScale=1
 local windowKey,turnKey={},{}
 local opening,closing,turning,swapped=false,false,false,false
-local leaf,leafPaper,leafEdge,leafShade
+local leaf
+local leafBands={}
+local LEAF_BANDS=24
 local function Reduced()
     return ns.Settings and ns.Settings.Get("reduceMotion")==true
 end
@@ -154,20 +156,48 @@ local function PaintLeaf(direction,p)
     local first=p<.5
     local half=first and p*2 or (p-.5)*2
     local side=first and direction or -direction
-    local width=math.max(3,330*(first and math.cos(half*math.pi/2) or math.sin(half*math.pi/2)))
+    local reach=first and math.cos(half*math.pi/2) or math.sin(half*math.pi/2)
+    local curl=math.sin(math.pi*p)
     local spine=artX+480
-    At(leaf,frame,side>0 and spine or spine-width,127,width,395)
-    -- Sample only the clean interior of each real paper page.
-    local u1,u2=side>0 and 520/1280 or 110/1280,side>0 and 850/1280 or 440/1280
-    leafPaper:SetTexCoord(u1,u2,130/640,525/640)
-    local edgeWidth=math.max(1,math.min(5,width*.12))
-    local shadeWidth=math.max(1,math.min(26,width*.23))
-    leafEdge:ClearAllPoints();leafShade:ClearAllPoints()
-    local outer=side>0 and "RIGHT" or "LEFT"
-    leafEdge:SetPoint(outer,leaf,outer);leafEdge:SetSize(edgeWidth,395)
-    leafShade:SetPoint(outer,leaf,outer);leafShade:SetSize(shadeWidth,395)
-    leafShade:SetAlpha(.18+.34*math.sin(math.pi*p))
-    leaf:SetAlpha(math.min(1,p*9,(1-p)*9))
+    local top,height=127+4*curl,395-8*curl
+    local u1,u2=side>0 and 520/1280 or 110/1280,side>0 and 870/1280 or 440/1280
+    for i,band in ipairs(leafBands) do
+        local v=(i-.5)/LEAF_BANDS
+        -- The upper free corner leads the turn. The middle bows outward
+        -- and the two corners taper as the paper flexes.
+        local bow=math.sin(math.pi*v)
+        local taper=.10*(1-v)+.15*(1-bow)^2
+        local width=math.max(1,386*reach*(1-curl*taper))
+        local y=top+(i-1)*height/LEAF_BANDS
+        local h=height/LEAF_BANDS+.25
+        local x=side>0 and spine or spine-width
+        At(band.paper,leaf,x,y,width,h)
+        local tv1=130/640+395/640*(i-1)/LEAF_BANDS
+        local tv2=130/640+395/640*i/LEAF_BANDS
+        band.paper:SetTexCoord(u1,u2,tv1,tv2)
+        if first then band.paper:SetVertexColor(1,.98,.94,1)
+        else band.paper:SetVertexColor(.93,.88,.79,1) end
+        local sw=math.max(.5,math.min(32,width*.24))
+        local outer=side>0 and x+width or x
+        if band.gradient then
+            local shade=side>0 and band.rightShade or band.leftShade
+            local other=side>0 and band.leftShade or band.rightShade
+            other:Hide();shade:Show()
+            At(shade,leaf,side>0 and outer-sw or outer,y,sw,h)
+            shade:SetAlpha(.44+.30*curl)
+        else
+            for j,shade in ipairs(band.shades) do
+                local w=sw*j/3
+                At(shade,leaf,side>0 and outer-w or outer,y,w,h)
+                shade:SetAlpha((.13-.028*j)*(.55+.45*curl))
+            end
+        end
+        local edge=math.max(.4,math.min(1.7,width*.08))
+        At(band.edge,leaf,side>0 and outer-edge or outer,y,edge,h)
+        band.edge:SetAlpha(.20+.27*curl)
+    end
+    -- Crossfade only at the endpoints; the fold is opaque in between.
+    leaf:SetAlpha(math.min(1,p*22,(1-p)*22))
 end
 local function StartTurn(i,s)
     local direction=(i>index or (i==index and s>spread)) and 1 or -1
@@ -179,7 +209,7 @@ local function StartTurn(i,s)
         if not turning then return end
         if Reduced() or p>=1 then FinishTurn();return end
         if p>=.5 and not swapped then swapped=true;Render() end
-        page:SetAlpha(p<.5 and math.max(0,1-p*2.35) or math.min(1,(p-.5)*2.65))
+        page:SetAlpha(p<.5 and math.max(0,1-p*2.7) or math.min(1,(p-.5)*3.2))
         PaintLeaf(direction,p)
     end)
 end
@@ -299,13 +329,29 @@ local function Build()
     Rule(artX+521,485)
     Emblem(page,11,artX+521,492,22)
     tip=Text(page,"",12,muted);At(tip,page,artX+548,491,303,32);S.ConstrainText(tip,303,32,10,true)
-    -- Reuse one non-interactive leaf above page ink. No idle animation,
-    -- hit targets, new media or page-frame allocations during a turn.
+    -- One non-interactive leaf above the ink. Allocate the fixed samples
+    -- once; Motion owns all updates and stops completely between turns.
     leaf=CreateFrame("Frame",nil,f)
-    leaf:SetFrameLevel(page:GetFrameLevel()+3);leaf:EnableMouse(false)
-    leafPaper=leaf:CreateTexture(nil,"BACKGROUND");leafPaper:SetTexture(bookArt);leafPaper:SetAllPoints(leaf)
-    leafShade=leaf:CreateTexture(nil,"ARTWORK");leafShade:SetColorTexture(.28,.13,.04,1)
-    leafEdge=leaf:CreateTexture(nil,"OVERLAY");leafEdge:SetColorTexture(.97,.84,.57,.72)
+    leaf:SetAllPoints(f);leaf:SetFrameLevel(page:GetFrameLevel()+3);leaf:EnableMouse(false)
+    local function Shade()
+        local t=leaf:CreateTexture(nil,"ARTWORK")
+        t:SetColorTexture(.28,.13,.04,1);return t
+    end
+    local function Gradient(t,left)
+        if type(t.SetGradient)~="function" or type(CreateColor)~="function" then return false end
+        local dark,clear=CreateColor(.28,.13,.04,.62),CreateColor(.28,.13,.04,0)
+        return pcall(t.SetGradient,t,"HORIZONTAL",left and dark or clear,left and clear or dark)
+    end
+    for i=1,LEAF_BANDS do
+        local band={}
+        band.paper=leaf:CreateTexture(nil,"BACKGROUND");band.paper:SetTexture(bookArt)
+        band.leftShade,band.rightShade=Shade(),Shade()
+        band.gradient=Gradient(band.leftShade,true) and Gradient(band.rightShade,false)
+        band.leftShade:Hide();band.rightShade:Hide()
+        if not band.gradient then band.shades={Shade(),Shade(),Shade()} end
+        band.edge=leaf:CreateTexture(nil,"OVERLAY");band.edge:SetColorTexture(.97,.84,.57,1)
+        leafBands[i]=band
+    end
     leaf:Hide();leaf:SetAlpha(0)
     local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
     back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
