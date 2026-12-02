@@ -378,7 +378,7 @@ for index, section in ipairs(sections) do
 
     local item = {
         button = button, primary = isPrimary,
-        activeAlpha = isPrimary and 0.66 or 0.50,
+        activeAlpha = isPrimary and 0.76 or 0.58,
         selected = selected, hover = hover, icon = icon, label = label,
     }
     railButtons[index] = item

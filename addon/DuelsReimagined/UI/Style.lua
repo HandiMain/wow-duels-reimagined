@@ -791,7 +791,7 @@ local function LivingMenuEmblem(button,surface,icon,key,spec)
         Draw()
     end,function(alpha)
         -- Selection changes light only, never emblem geometry.
-        state.selection=.40*alpha
+        state.selection=.52*alpha
         DrawLight()
     end
 end

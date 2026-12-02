@@ -215,7 +215,7 @@ for _,key in ipairs({"hall","options"}) do
     end
     assert(light and light:GetAlpha()==0)
     local width=v.icon.width
-    v.selected:SetAlpha(primary and .66 or .50)
+    v.selected:SetAlpha(primary and .76 or .58)
     assert(light:GetAlpha()>.15 and v.icon.width==width and not next(tweens))
     reduced=true
     v.selected:SetAlpha(.5)

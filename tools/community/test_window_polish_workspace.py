@@ -65,13 +65,13 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
                        'Motion.Stop(item.selected,target)',
                        'Motion.Fade(item.selected,0,.18)',
                        'PaintRailSelection(item,on,noMotion or repaintOnly)',
-                       'activeAlpha = isPrimary and 0.66 or 0.50',
+                       'activeAlpha = isPrimary and 0.76 or 0.58',
                        'selectionGlow=true', 'ns.Settings.Get("reduceMotion")',
                        'Motion.Stop(item.selected,i==currentSection and item.activeAlpha or 0)'):
             self.assertIn(marker, nav)
         self.assertNotIn('UpdateMarker', nav)
         self.assertNotIn('markerKey', nav)
-        self.assertIn('state.selection=.40*alpha', style)
+        self.assertIn('state.selection=.52*alpha', style)
         self.assertIn('selectionLight(self:GetAlpha())', style)
         self.assertIn('local setPlateAlpha=selected.SetAlpha', style)
 
