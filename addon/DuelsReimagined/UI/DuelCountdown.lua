@@ -70,7 +70,7 @@ local function ApplyLayout()
     if layoutDraft then x,y,scale=unpack(layoutDraft)
     else x,y,scale=Settings.GetVisualLayout("countdown") end
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
-    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 620 or BASE_W,versusData and 300 or BASE_H)
+    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 620 or BASE_W,versusData and 360 or BASE_H)
     if not x then return end
     root:SetScale(scale);root:ClearAllPoints()
     root:SetPoint("CENTER",UIParent,"CENTER",(x-.5)*w/scale,(y-.5)*h/scale)
@@ -90,6 +90,7 @@ local function Clear()
     tournamentFinish=nil;showdownRound=nil
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
     previewLabel:SetText("COUNTDOWN PREVIEW")
+    previewLabel:ClearAllPoints();previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
 end
 local function Live(s,id)
     return s and s.scope=="LOCAL" and s.state=="accepted" and s.active and
@@ -309,13 +310,13 @@ local function RankedData()
         if type(name)~="string" or #name>128 or #name==0 then name=fallback end
         local class=type(m.class)=="string" and m.class:match("^[A-Z]+$") and m.class or nil
         local rating=ns.DuelHUD and Read(ns.DuelHUD.CachedConfrontationRating,id and id.guid)
-        return {name=name,class=class,rating=rating}
+        return {name=name,class=class,rating=rating,guid=id and id.guid}
     end
     return {Side(a.player,"You"),Side(a.opponent,"Opponent")}
 end
 
--- Independent portrait, bronze rims, name plates, live text and energy.
--- No screenshot backgrounds, models, added events or separate countdown.
+-- One passive composition: independently drawn ground, portraits, text and
+-- bronze accents. The normal countdown remains the sole time owner.
 local VS_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local VS_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPortraitMask.png"
 local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={.86,.48,.20},MAGE={.30,.72,1},
@@ -327,42 +328,49 @@ local VS_NAMES={DEATHKNIGHT="Death Knight",DEMONHUNTER="Demon Hunter"}
 local function BuildVersus()
     if versus then return end
     local f=CreateFrame("Frame","DuelsReimaginedConfrontation",root)
-    f:SetSize(620,300);f:SetPoint("CENTER",root,"CENTER",0,0)
+    f:SetSize(620,172);f:SetPoint("CENTER",root,"CENTER",0,72)
     f:EnableMouse(false);f:Hide()
-    local function Text(parent,value,size,x,y,w,height)
-        local label=ns.Style.Text(parent,value,size,{1,.84,.55},true,"display")
+    local function Text(parent,value,size,x,y,w,height,color,font)
+        local label=parent:CreateFontString(nil,"OVERLAY")
+        label:SetFont(font or "Fonts\\FRIZQT__.TTF",size,"")
+        label:SetText(value);label:SetTextColor(unpack(color or {1,.86,.64}))
+        label:SetShadowColor(0,0,0,.92);label:SetShadowOffset(1,-1)
         label:SetPoint("CENTER",parent,"CENTER",x,y);label:SetSize(w,height)
         label:SetJustifyH("CENTER");label:SetWordWrap(false)
-        if ns.Style.ConstrainText then ns.Style.ConstrainText(label,w,height,10) end
         return label
     end
-    local function Plate(parent,w,h,x,y,kind)
-        local p=CreateFrame("Frame",nil,parent);p:SetSize(w,h)
-        p:SetPoint("CENTER",parent,"CENTER",x,y);p:EnableMouse(false)
-        ns.Style.Plate(p,kind,{corner=12})
-        return p
+    local function Ground(parent,w,h,x,y,r,g,b,a,reverse)
+        local tex=parent:CreateTexture(nil,"BACKGROUND")
+        tex:SetSize(w,h);tex:SetPoint("CENTER",parent,"CENTER",x,y)
+        tex:SetColorTexture(r,g,b,a)
+        if type(CreateColor)=="function" and type(tex.SetGradient)=="function" then
+            local edge=CreateColor(r,g,b,0)
+            local solid=CreateColor(r,g,b,a)
+            pcall(tex.SetGradient,tex,"HORIZONTAL",reverse and solid or edge,reverse and edge or solid)
+        end
+        return tex
     end
-    local header=Plate(f,256,42,0,124,"gold")
-    Text(header,"RANKED DUEL",23,0,0,248,36)
-    local crest=Plate(f,78,50,0,-94,"gold")
-    Text(crest,"VS",32,0,0,74,45)
+    local function Rule(parent,w,x,y,reverse)
+        return Ground(parent,w,1,x,y,.74,.51,.25,.84,reverse)
+    end
+    -- A quiet headline rather than an interactive gold button.
+    Rule(f,230,-185,64,false);Rule(f,230,185,64,true)
+    Text(f,"RANKED DUEL",19,0,64,200,26)
     local swords=f:CreateTexture(nil,"OVERLAY")
     swords:SetTexture(VS_ATLAS);swords:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
-    swords:SetSize(30,30);swords:SetPoint("BOTTOM",header,"TOP",0,-9)
-    local centerRing=f:CreateTexture(nil,"ARTWORK")
-    centerRing:SetTexture(art);centerRing:SetTexCoord(0,.5,0,1)
-    centerRing:SetSize(152,152);centerRing:SetPoint("CENTER",f,"CENTER")
-    centerRing:SetVertexColor(1,.73,.32,1);centerRing:SetAlpha(.72)
+    swords:SetSize(24,24);swords:SetPoint("CENTER",f,"CENTER",0,89)
+    Text(f,"VS",38,0,-12,78,50,{1,.74,.36},"Fonts\\MORPHEUS.TTF")
     local sides={}
     for i=1,2 do
-        local side=CreateFrame("Frame",nil,f);side:SetSize(188,220);side:EnableMouse(false)
-        side:SetPoint("CENTER",f,"CENTER",i==1 and -197 or 197,0)
-        local energy=side:CreateTexture(nil,"BACKGROUND")
-        energy:SetTexture(art);energy:SetTexCoord(.5,1,0,1)
-        energy:SetSize(220,190);energy:SetPoint("CENTER",side,"CENTER",0,35)
-        energy:SetBlendMode("ADD");energy:SetAlpha(.38)
+        local direction=i==1 and -1 or 1
+        local side=CreateFrame("Frame",nil,f);side:SetSize(252,108);side:EnableMouse(false)
+        side:SetPoint("CENTER",f,"CENTER",direction*169,-12)
+        Ground(side,252,104,0,0,.025,.022,.021,.88,i==2)
+        Rule(side,252,0,51,i==2);Rule(side,252,0,-51,i==2)
+        local accent=Ground(side,252,96,0,0,.28,.13,.36,.25,i==2)
+        accent:SetDrawLayer("BORDER")
         local portrait=side:CreateTexture(nil,"ARTWORK")
-        portrait:SetSize(106,106);portrait:SetPoint("CENTER",side,"CENTER",0,45)
+        portrait:SetSize(76,76);portrait:SetPoint("CENTER",side,"CENTER",direction*77,0)
         if side.CreateMaskTexture and portrait.AddMaskTexture then
             pcall(function()
                 local mask=side:CreateMaskTexture()
@@ -373,15 +381,38 @@ local function BuildVersus()
         local rim=side:CreateTexture(nil,"OVERLAY")
         local x=i==1 and 342 or 396
         rim:SetTexture(VS_ATLAS);rim:SetTexCoord((x+.5)/512,(x+47.5)/512,238.5/512,285.5/512)
-        rim:SetSize(130,130);rim:SetPoint("CENTER",portrait,"CENTER")
-        rim:SetVertexColor(1,.82,.48,1)
-        local nameplate=Plate(side,184,34,0,-34,"dark")
-        local name=Text(nameplate,"",18,0,0,174,30)
-        local class=Text(side,"",14,0,-63,180,22)
-        local rating=Text(side,"",16,0,-87,180,24)
-        sides[i]={frame=side,energy=energy,portrait=portrait,name=name,class=class,rating=rating}
+        rim:SetSize(87,87);rim:SetPoint("CENTER",portrait,"CENTER")
+        rim:SetVertexColor(.88,.77,.57,1)
+        local tx=-direction*47
+        local name=Text(side,"",17,tx,20,150,24,{.98,.94,.87})
+        local class=Text(side,"",13,tx,-2,150,19,{.80,.77,.73},"Fonts\\ARIALN.TTF")
+        local rating=Text(side,"",16,tx,-25,150,22,{1,.78,.42})
+        sides[i]={frame=side,energy=accent,portrait=portrait,name=name,class=class,rating=rating}
     end
     versus,versusSides=f,sides
+end
+local function PaintPortrait(texture,data)
+    texture:SetTexCoord(0,1,0,1)
+    texture:SetTexture(nil)
+    -- Only a unit whose accessible GUID matches the frozen identity may
+    -- supply a portrait. Restricted/missing units use a class emblem.
+    if type(data.guid)=="string" and type(SetPortraitTexture)=="function" then
+        for _,unit in ipairs({"player","target","focus","mouseover"}) do
+            local guid=Read(UnitGUID,unit)
+            if type(guid)=="string" and guid==data.guid then
+                local ok=pcall(SetPortraitTexture,texture,unit)
+                if ok then return end
+            end
+        end
+    end
+    local coords=CLASS_ICON_TCOORDS and data.class and CLASS_ICON_TCOORDS[data.class]
+    if type(coords)=="table" then
+        texture:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
+        texture:SetTexCoord(unpack(coords))
+    else
+        local path=data.class and "Interface\\Icons\\ClassIcon_"..data.class or "Interface\\Icons\\INV_Misc_QuestionMark"
+        texture:SetTexture(path)
+    end
 end
 local function PaintVersus(data)
     BuildVersus()
@@ -389,8 +420,7 @@ local function PaintVersus(data)
         local side=versusSides[i]
         side.name:SetText(v.name)
         local class=v.class
-        local path=class and "Interface\\Icons\\ClassIcon_"..class or "Interface\\Icons\\INV_Misc_QuestionMark"
-        if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.portrait,path) then side.portrait:SetTexture(path) end
+        PaintPortrait(side.portrait,v)
         local label=class and (VS_NAMES[class] or class:sub(1,1)..class:sub(2):lower()) or "Class unknown"
         side.class:SetText(label)
         side.rating:SetText(v.rating and tostring(v.rating) or "")
@@ -398,39 +428,40 @@ local function PaintVersus(data)
         side.energy:SetVertexColor(color[1],color[2],color[3],1)
         side.frame:SetAlpha(1)
         side.frame:ClearAllPoints()
-        side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -197 or 197,0)
+        side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -169 or 169,-12)
     end
-    versus:Show()
+    versus:SetAlpha(1);versus:Show()
 end
 local function ShowStage(value,seconds)
     Hide()
     local fight=value=="FIGHT!"
-    local data=not fight and RankedData() or nil
+    local data=not fight and not rankedEntrance and RankedData() or nil
     if data then
         local ok=pcall(PaintVersus,data)
         if not ok then data=nil end
     end
     versusData=data
     if not data and versus then versus:Hide() end
-    ApplyLayout();Font(value,data~=nil);ResetLayers(selectedStyle);previewLabel:SetShown(preview==true and not layoutDraft)
+    ApplyLayout();Font(value,data~=nil);ResetLayers(selectedStyle)
+    previewLabel:ClearAllPoints()
+    if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-162)
+    else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
+    previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
     if data then
-        -- Keep the number steady and centered for all three stages. Only
-        -- the first entrance moves; the original fight cue stays unchanged.
-        glyph:SetAlpha(1);glyph:SetScale(1)
+        -- Show the introduction only on the first observed countdown
+        -- stage. Keep that number visible in its own space; later stages
+        -- return to the original countdown without shifting the deadline.
+        rankedEntrance=true
+        MoveGlyph(0,-82,.78,1)
         for _,t in ipairs(sparks) do t:Hide() end
-        if not rankedEntrance and not Settings.Get("reduceMotion") then
-            rankedEntrance=true
+        if not Settings.Get("reduceMotion") then
             local function Enter(_,p)
-                if Settings.Get("reduceMotion") then p=1 end
-                for i,side in ipairs(versusSides) do
-                    local direction=i==1 and -1 or 1
-                    side.frame:ClearAllPoints()
-                    side.frame:SetPoint("CENTER",versus,"CENTER",direction*(197+20*(1-p)),0)
-                    side.frame:SetAlpha(.45+.55*p)
-                end
+                if Settings.Get("reduceMotion") then versus:SetAlpha(1);return end
+                local elapsed=math.max(0,math.min(1,p))
+                versus:SetAlpha(math.min(1,.50+elapsed*4, (1-elapsed)*5))
             end
-            Enter(nil,0);Motion.Value(animKey,0,1,.28,Enter)
+            Enter(nil,0);Motion.Value(animKey,0,1,math.max(.06,seconds),Enter)
         end
         return
     end

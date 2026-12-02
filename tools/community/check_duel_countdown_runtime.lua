@@ -100,7 +100,7 @@ snap={scope="LOCAL",state="idle"}
 assert(V.PreviewRanked())
 local vs=DuelsReimaginedConfrontation
 assert(vs and vs:IsShown() and Text("RANKED PREVIEW - SIMULATED") and Text("Shadowweaver") and Text("1840"))
-Advance(now+1.01);assert(vs:IsShown() and Text("2"))
+Advance(now+1.01);assert(not vs:IsShown() and Text("2"),"introduction must not cover the later countdown")
 Advance(now+2.01);assert(not vs:IsShown() and Text("FIGHT!"))
 Advance(now+1);assert(not root:IsShown())
 ns.CompetitiveLifecycle={GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end}
@@ -120,6 +120,7 @@ ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Awaiting agreeme
 RankedObserve(102);assert(not vs:IsShown())
 snap={scope="LOCAL",state="idle"};callback(snap)
 ns.CompetitiveLifecycle=nil;ns.DuelHUD=nil
+count=#frames -- include the one lazily built ranked presentation
 print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament exclusion, stage and cleanup)")
 print("Duel countdown: PASS (preview, observed countdown, fight timing, cancellation, reduced motion, disabled gate, bounded regions)")
 
