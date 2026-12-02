@@ -79,9 +79,7 @@ function methods:SetText(t)self.text=t end
 function methods:GetText()return self.text end
 function methods:GetAlpha()return self.alpha or 1 end
 function methods:SetAlpha(a)self.alpha=a end
-function methods:SetVertexOffset(i,x,y)
-    self.vertices=self.vertices or {};self.vertices[i]={x=x,y=y}
-end
+function methods:SetColorTexture(r,g,b,a)self.colorTexture={r,g,b,a} end
 function methods:GetFrameLevel()return 1 end
 function methods:GetEffectiveScale()return 1 end
 local function Frame(parent)
@@ -557,19 +555,22 @@ assert(not activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"compl
 do
     local fills={}
     for _,region in ipairs(frames) do
-        if region.parent==graphTween and region:IsShown() and region.vertices then
-            assert(region.vertices[1] and region.vertices[3],"fill must have two shaped upper corners")
-            assert(region.vertices[1].y<=0 and region.vertices[3].y<=0)
+        if region.parent==graphTween and region:IsShown() and region.colorTexture and region.colorTexture[4]==.22 then
             fills[#fills+1]=region
         end
     end
-    assert(#fills>=2,"rating graph must render multiple continuous fill quads")
+    assert(#fills>=2 and #fills<=384,"ordinary texture fill must render without vertex deformation")
     table.sort(fills,function(a,b)return a.point[4]<b.point[4] end)
+    local changed,adjacent=0,0
+    local bottom=-fills[1].point[5]+fills[1].h
     for i=2,#fills do
         local left,right=fills[i-1],fills[i]
-        assert(math.abs(left.point[4]+left.w-right.point[4])<.001,"fill quads must meet horizontally")
-        assert(math.abs(left.vertices[3].y-right.vertices[1].y)<.001,"fill quads must meet at the line vertex")
+        assert(math.abs(-right.point[5]+right.h-bottom)<.001,"fill columns must share baseline")
+        assert(right.w<=math.max(2,graphTween:GetWidth()/384)+.001,"fill must use narrow columns")
+        if math.abs(left.point[4]+left.w-right.point[4])<.001 then adjacent=adjacent+1 end
+        if math.abs(left.point[5]-right.point[5])>.001 then changed=changed+1 end
     end
+    assert(adjacent>0 and changed>0,"fill must follow changing ratings instead of block averages")
 end
 local savedGraphSettings=ns.Settings
 ns.Settings={Get=function(key)return key=="reduceMotion" end}
