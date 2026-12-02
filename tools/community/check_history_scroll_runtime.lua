@@ -81,7 +81,7 @@ local function Fake(parent)
     function r:SetPoint(...)self.points[#self.points+1]={...} end
     function r:ClearAllPoints()self.points={}end
     function r:EnableMouse(v)self.mouse=v end
-    function r:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible())end
+    function r:IsVisible()local p=rawget(self,"parent");return self.shown and (not p or p:IsVisible())end
     function r:IsShown()return self.shown end
     function r:IsMouseOver()return false end
     function r:Show()self.shown=true end
