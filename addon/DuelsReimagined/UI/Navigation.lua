@@ -360,7 +360,7 @@ for index, section in ipairs(sections) do
     button:SetScript("OnClick", function() Select(index, 1) end)
     local unavailable = section.key == "wargames" and
         not ns.Client.IsRetail()
-    ns.Tooltips.Bind(button, { title = section.label, iconRegion=icon,
+    ns.Tooltips.Bind(button, { title = section.label,
         detail = section.key == "wargames" and
             "Retail War Games let groups arrange private arena fights or let a host spectate two teams." or
             ("Open the " .. section.label .. " section.") })
@@ -372,7 +372,7 @@ for index, section in ipairs(sections) do
         local help = CreateFrame("Frame", nil, button)
         help:SetAllPoints(button)
         help:EnableMouse(true)
-        ns.Tooltips.Bind(help, { title="War Games — Retail only", iconRegion=icon,
+        ns.Tooltips.Bind(help, { title="War Games — Retail only",
             detail="Private arena challenges and spectator matches are not available in WoW Forever." })
     end
 

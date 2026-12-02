@@ -7,7 +7,7 @@ local C = Style.color
 local Tooltips = {}
 ns.Tooltips = Tooltips
 
-local WIDTH, PAD, GAP, ICON = 292, 14, 8, 26
+local WIDTH, PAD, GAP = 292, 14, 8
 local activeOwner
 
 local tip = CreateFrame("Frame", nil, UIParent)
@@ -18,12 +18,23 @@ tip:EnableMouse(false)
 tip:SetSize(WIDTH, 48)
 -- Reuse the house skin; an opaque dark face keeps text legible over
 -- gameplay. The warm bevel is decoration, not a second tooltip owner.
-Style.Skin(tip,C.nav,{corner=10,edge=C.goldDim,light=C.goldDim,
-    dark=C.window,shine=.30,shade=.18,rim=1})
-local emblem=tip:CreateTexture(nil,"ARTWORK",nil,2)
-emblem:SetSize(ICON,ICON)
-emblem:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD)
-emblem:Hide()
+Style.Skin(tip,C.nav,{corner=10,edge=C.goldDim,
+    shine=0,shade=0,rim=1})
+-- One static gradient beneath the text and bronze rim. Keep the opaque
+-- house face underneath as the fallback on clients without this API.
+local gradient=tip:CreateTexture(nil,"BACKGROUND",nil,2)
+gradient:SetPoint("TOPLEFT",tip,"TOPLEFT",3,-3)
+gradient:SetPoint("BOTTOMRIGHT",tip,"BOTTOMRIGHT",-3,3)
+gradient:SetColorTexture(1,1,1,1)
+gradient:Hide()
+if type(gradient.SetGradient)=="function" and type(CreateColor)=="function" then
+    local ok=pcall(function()
+        gradient:SetGradient("VERTICAL",
+            CreateColor(.055,.055,.062,1),
+            CreateColor(.23,.155,.087,1))
+    end)
+    if ok then gradient:Show() end
+end
 
 local divider=Style.Fill(tip,C.goldDim,"ARTWORK")
 divider:ClearAllPoints()
@@ -84,37 +95,7 @@ local function Content(owner, source)
     end
     if type(title) ~= "string" or title == "" then return end
     if type(body) ~= "string" or body == "" then body = nil end
-    return title, body, Value(data.anchor,owner), Value(data.iconRegion,owner)
-end
-
--- Optional icons must be explicit, known addon-owned textures. Preserve
--- the source atlas crop; never copy a full atlas or infer a spell/item.
-local function PaintIcon(source)
-    emblem:Hide()
-    emblem:SetTexture(nil)
-    if not source or type(source.GetTexture)~="function" or type(source.GetTexCoord)~="function" then return false end
-    local ok,path=pcall(source.GetTexture,source)
-    if not ok or not Readable(path) or (type(path)~="number" and type(path)~="string") then return false end
-    local read,a,b,c,d,e,f,g,h=pcall(source.GetTexCoord,source)
-    if not read then return false end
-    local uv={a,b,c,d,e,f,g,h}
-    local count=0
-    for i=1,8 do
-        if not Readable(uv[i]) then return false end
-        if uv[i]~=nil then
-            if type(uv[i])~="number" or uv[i]~=uv[i] or math.abs(uv[i])==math.huge then return false end
-            count=count+1
-        end
-    end
-    if (count~=4 and count~=8) or uv[count]==nil then return false end
-    local copied=pcall(function()
-        emblem:SetTexture(path)
-        emblem:SetTexCoord(unpack(uv,1,count))
-    end)
-    if not copied then emblem:SetTexture(nil);return false end
-    emblem:SetVertexColor(1,1,1,1)
-    emblem:Show()
-    return true
+    return title, body, Value(data.anchor,owner)
 end
 
 -- Compare both owner and screen bounds in UIParent coordinates, including
@@ -170,11 +151,10 @@ function Tooltips.Show(owner, source)
     local data = Value(source, owner)
     if ns.Window and ns.Window.frame and not ns.Window.frame:IsShown()
         and not (type(data) == "table" and data.outsideWindow) then return end
-    local title, body, anchor, sourceIcon = Content(owner, data)
+    local title, body, anchor = Content(owner, data)
     if not title then Tooltips.Hide(owner,true);return end
     Motion.Stop(tip)
     activeOwner = owner
-    local hasIcon=PaintIcon(sourceIcon)
     heading:SetText(title)
     description:SetText(body or "")
     description:SetShown(body ~= nil)
@@ -187,14 +167,13 @@ function Tooltips.Show(owner, source)
     tip:SetScale(scale)
     local screenWidth=Number(UIParent,"GetWidth")
     local width=screenWidth and math.max(100,math.min(WIDTH,screenWidth/scale-2*GAP)) or WIDTH
-    local titleInset=PAD+(hasIcon and ICON+8 or 0)
     heading:ClearAllPoints()
-    heading:SetPoint("TOPLEFT",tip,"TOPLEFT",titleInset,-PAD)
-    heading:SetWidth(math.max(1,width-titleInset-PAD))
+    heading:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD)
+    heading:SetWidth(math.max(1,width-2*PAD))
     description:SetWidth(math.max(1,width-2*PAD))
     tip:SetAlpha(0)
     tip:Show()
-    local hTitle=math.max(hasIcon and ICON or 19,Number(heading,"GetStringHeight") or 19)
+    local hTitle=math.max(19,Number(heading,"GetStringHeight") or 19)
     local hDetail=body and math.max(15,Number(description,"GetStringHeight") or 15) or 0
     divider:ClearAllPoints()
     divider:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD-hTitle-7)

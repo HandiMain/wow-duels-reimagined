@@ -21,6 +21,8 @@ local function Frame(parent)
     function f:SetTexCoord(...)self.uv={...}end
     function f:GetTexCoord()return unpack(self.uv or {0,0,0,1,1,0,1,1})end
     function f:SetVertexColor(...)self.vertex={...}end
+    function f:SetColorTexture(...)self.color={...}end
+    function f:SetGradient(direction,lo,hi)self.gradient={direction,lo,hi}end
     function f:SetShown(v)if v then self:Show()else self:Hide()end end
     function f:IsShown()return self.shown end
     function f:IsVisible()return self.shown and self.visible and (not self.parent or self.parent:IsVisible())end
@@ -39,7 +41,8 @@ local function Frame(parent)
     for _,k in ipairs({"SetFrameStrata","SetFrameLevel","SetClampedToScreen","EnableMouse","SetJustifyH","SetWordWrap","SetSpacing"})do f[k]=function()end end
     return f
 end
-local oldFrame,oldParent,oldSecret,oldAccess=CreateFrame,UIParent,issecretvalue,canaccessvalue
+local oldFrame,oldParent,oldSecret,oldAccess,oldColor=CreateFrame,UIParent,issecretvalue,canaccessvalue,CreateColor
+CreateColor=function(...)return {...}end
 UIParent=Frame();UIParent.w=1200;UIParent.h=800;UIParent.left=0;UIParent.right=1200;UIParent.top=800;UIParent.bottom=0
 CreateFrame=function(_,_,p)local f=Frame(p);frames[#frames+1]=f;return f end
 local secret={}
@@ -53,15 +56,17 @@ ns.Style={color=C,Skin=function(f)f.skinned=true end,Fill=function(f)return f:Cr
 assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
 local driver,tip=frames[1],frames[2]
-local icon,divider=tip.textures[1],tip.textures[2]
+local gradient,divider=tip.textures[1],tip.textures[2]
 local heading,body=tip.texts[1],tip.texts[2]
 local function tick(dt)local fn=driver:GetScript("OnUpdate");if fn then fn(driver,dt)end end
 local a=Frame(UIParent);a.left=20;a.right=100;a.top=790;a.bottom=740
-local src=Frame();src:SetTexture("test atlas");src:SetTexCoord(.1,.2,.3,.4)
-ns.Tooltips.Bind(a,{title="War Games",detail="Available only on Retail.",disabled="Not available here.",iconRegion=src,anchor="LEFT"})
+ns.Tooltips.Bind(a,{title="War Games",detail="Available only on Retail.",disabled="Not available here.",iconRegion=function()error("Removed icons must not be resolved")end,anchor="LEFT"})
 a.enabled=false;a:Fire("OnEnter")
 assert(tip.shown and tip.skinned and heading.text=="War Games" and body.text=="Not available here.")
-assert(icon.shown and icon.texture=="test atlas" and icon.uv[1]==.1 and icon.uv[4]==.4 and divider.shown)
+assert(#tip.textures==2 and gradient.shown and divider.shown)
+assert(gradient.color[4]==1 and gradient.gradient[1]=="VERTICAL")
+assert(gradient.gradient[2][1]<gradient.gradient[3][1] and gradient.gradient[2][4]==1 and gradient.gradient[3][4]==1)
+assert(heading.points[1][4]==14 and heading.w==tip.w-28,"logo-free heading uses full width")
 assert(tip.points[1][1]=="LEFT","left-edge tooltip should flip right")
 assert(tip.alpha==0 and ns.Motion.GetRuntimeState().active==1)
 tick(.20);assert(tip.alpha==1 and not ns.Motion.GetRuntimeState().driver)
@@ -69,7 +74,7 @@ a:Fire("OnLeave");assert(not tip.shown and not ns.Motion.GetRuntimeState().drive
 local b=Frame(UIParent);b.left=550;b.right=650;b.top=790;b.bottom=740
 reduced=true
 ns.Tooltips.Show(b,"Title only")
-assert(tip.shown and tip.alpha==1 and not icon.shown and not divider.shown and not body.shown)
+assert(tip.shown and tip.alpha==1 and gradient.shown and not divider.shown and not body.shown)
 assert(tip.points[1][1]=="TOP","top-edge tooltip should flip down")
 assert(not ns.Motion.GetRuntimeState().driver)
 ns.Tooltips.Hide(b,true)
@@ -80,9 +85,9 @@ ns.Tooltips.Hide(b,true)
 b.scale=1;b.left=550;b.right=650;b.top=400;b.bottom=350
 ns.Tooltips.Bind(b,{title="New"})
 local hook=b.scripts.OnEnter
-ns.Tooltips.Bind(b,{title="Rebound",iconRegion={GetTexture=function()return secret end,GetTexCoord=function()return 0,1,0,1 end}})
+ns.Tooltips.Bind(b,{title="Rebound",detail=function()return secret end})
 assert(hook==b.scripts.OnEnter)
-b:Fire("OnEnter");assert(heading.text=="Rebound" and not icon.shown)
+b:Fire("OnEnter");assert(heading.text=="Rebound" and not body.shown)
 b:Fire("OnHide");assert(not tip.shown)
 b.visible=false;ns.Tooltips.Show(b,"Hidden owner");assert(not tip.shown)
 b.visible=true;enabled=false;ns.Tooltips.Show(b,"Disabled setting");assert(not tip.shown)
@@ -91,5 +96,13 @@ ns.Tooltips.Show(b,"Window closed");assert(not tip.shown)
 ns.Tooltips.Show(b,{title="Launcher",outsideWindow=true});assert(tip.shown)
 ns.Tooltips.Hide(nil,true);assert(not tip.shown)
 assert(#frames==2,"one shared tooltip and existing motion driver")
-CreateFrame,UIParent,issecretvalue,canaccessvalue=oldFrame,oldParent,oldSecret,oldAccess
-print("Premium tooltips: PASS (one frame, atlas crop, disabled help, edge anchors, scale, lifecycle, Reduce Motion, unavailable values)")
+-- Without native gradients the opaque skin remains and the decorative
+-- region stays hidden; the tooltip must still show readable text.
+CreateColor=nil
+assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
+local fallback=frames[3]
+ns.Tooltips.Show(b,{title="Fallback",outsideWindow=true})
+assert(fallback.shown and fallback.skinned and not fallback.textures[1].shown)
+ns.Tooltips.Hide(nil,true)
+CreateFrame,UIParent,issecretvalue,canaccessvalue,CreateColor=oldFrame,oldParent,oldSecret,oldAccess,oldColor
+print("Premium tooltips: PASS (one frame, gradient and fallback, no logos, disabled help, edge anchors, scale, lifecycle, Reduce Motion, unavailable values)")
