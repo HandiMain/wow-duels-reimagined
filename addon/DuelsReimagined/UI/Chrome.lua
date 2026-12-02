@@ -144,6 +144,10 @@ function Chrome.Shell(frame, header, footer, rail, nav)
     Style.Plate(rim, "shellCopper", {
         corner=27, layer="ARTWORK", sublevel=1,
     })
+    local entranceLight=Style.Plate(rim,"shellCopper",{
+        corner=27,layer="ARTWORK",sublevel=2,additive=true,
+    })
+    entranceLight:SetAlpha(0)
     local seams = CreateFrame("Frame", nil, frame)
     seams:SetAllPoints(frame)
     seams:SetFrameLevel(frame:GetFrameLevel() + 12)
@@ -170,7 +174,7 @@ function Chrome.Shell(frame, header, footer, rail, nav)
     -- The border's modest chamfer is integrated into its one texture.
     -- The separate four 31-pixel ornaments and duplicate edge glows were
     -- removed to match the approved restrained metallic frame.
-    return seams
+    return seams,entranceLight
 end
 
 function Chrome.Refresh()

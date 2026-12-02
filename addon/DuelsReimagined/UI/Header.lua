@@ -119,11 +119,15 @@ function Header.CreateHUDButton(parent, name, size)
     return HeaderButton(name, "", "", parent, true, size)
 end
 
+function Header.GetTargetAlpha()
+    return (manualPeek or (moving and Settings.Get("autoPeekMoving"))) and alphaWhilePeeking or 1
+end
 local function RefreshFade()
     if not frame:IsShown() then return end
-    local faded = manualPeek or (moving and Settings.Get("autoPeekMoving"))
-    if faded then Tooltips.Hide(nil, true) end
-    Motion.Fade(frame, faded and alphaWhilePeeking or 1, 0.17)
+    if Window.CancelEntrance then Window.CancelEntrance(true) end
+    local target=Header.GetTargetAlpha()
+    if target<1 then Tooltips.Hide(nil, true) end
+    Motion.Fade(frame,target,0.17)
 end
 
 function Header.SetManualPeek(on)

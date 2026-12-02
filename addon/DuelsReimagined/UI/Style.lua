@@ -410,6 +410,10 @@ function Style.Plate(parent, kind, opts)
                 opts.sublevel or 4)
             tex:SetTexture(data.path)
             tex:SetTexCoord(Coord(data, x, y))
+            if opts.additive then
+                tex:SetBlendMode("ADD")
+                tex:SetVertexColor(1,.86,.61,1)
+            end
             if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
             if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
             tiles[#tiles+1] = { tex=tex, x=x, y=y }
