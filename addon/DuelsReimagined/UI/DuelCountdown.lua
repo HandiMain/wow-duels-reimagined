@@ -70,7 +70,7 @@ local function ApplyLayout()
     if layoutDraft then x,y,scale=unpack(layoutDraft)
     else x,y,scale=Settings.GetVisualLayout("countdown") end
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
-    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 620 or BASE_W,versusData and 360 or BASE_H)
+    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 700 or BASE_W,versusData and 416 or BASE_H)
     if not x then return end
     root:SetScale(scale);root:ClearAllPoints()
     root:SetPoint("CENTER",UIParent,"CENTER",(x-.5)*w/scale,(y-.5)*h/scale)
@@ -319,6 +319,8 @@ end
 -- bronze accents. The normal countdown remains the sole time owner.
 local VS_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local VS_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPortraitMask.png"
+local VS_SOFT="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga"
+local VS_EMBLEMS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RecordNotificationEmblems.png"
 local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={.86,.48,.20},MAGE={.30,.72,1},
     WARLOCK={.65,.42,.90},ROGUE={1,.86,.27},DRUID={1,.49,.18},
     HUNTER={.51,.79,.33},PALADIN={1,.54,.75},SHAMAN={.24,.48,1},
@@ -339,36 +341,29 @@ local function BuildVersus()
         label:SetJustifyH("CENTER");label:SetWordWrap(false)
         return label
     end
-    local function Ground(parent,w,h,x,y,r,g,b,a,reverse)
-        local tex=parent:CreateTexture(nil,"BACKGROUND")
-        tex:SetSize(w,h);tex:SetPoint("CENTER",parent,"CENTER",x,y)
-        tex:SetColorTexture(r,g,b,a)
-        if type(CreateColor)=="function" and type(tex.SetGradient)=="function" then
-            local edge=CreateColor(r,g,b,0)
-            local solid=CreateColor(r,g,b,a)
-            pcall(tex.SetGradient,tex,"HORIZONTAL",reverse and solid or edge,reverse and edge or solid)
-        end
+    -- The existing alpha-feathered texture fades on all four edges,
+    -- including on clients without the newer gradient API.
+    local function Soft(parent,layer,w,h,x,y,r,g,b,alpha)
+        local tex=parent:CreateTexture(nil,layer)
+        tex:SetTexture(VS_SOFT);tex:SetSize(w,h)
+        tex:SetPoint("CENTER",parent,"CENTER",x,y)
+        tex:SetVertexColor(r,g,b,1);tex:SetAlpha(alpha)
         return tex
     end
-    local function Rule(parent,w,x,y,reverse)
-        return Ground(parent,w,1,x,y,.74,.51,.25,.84,reverse)
-    end
-    -- A quiet headline rather than an interactive gold button.
-    Rule(f,230,-185,64,false);Rule(f,230,185,64,true)
+    Soft(f,"BACKGROUND",230,2,-185,64,.74,.51,.25,.70)
+    Soft(f,"BACKGROUND",230,2,185,64,.74,.51,.25,.70)
     Text(f,"RANKED DUEL",19,0,64,200,26)
     local swords=f:CreateTexture(nil,"OVERLAY")
-    swords:SetTexture(VS_ATLAS);swords:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
-    swords:SetSize(24,24);swords:SetPoint("CENTER",f,"CENTER",0,89)
-    Text(f,"VS",38,0,-12,78,50,{1,.74,.36},"Fonts\\MORPHEUS.TTF")
+    swords:SetTexture(VS_EMBLEMS);swords:SetTexCoord(.5/512,127.5/512,.5/512,127.5/512)
+    swords:SetSize(54,54);swords:SetPoint("CENTER",f,"CENTER",0,104)
+    Text(f,"VS",44,0,-12,84,56,{1,.74,.36},"Fonts\\MORPHEUS.TTF")
     local sides={}
     for i=1,2 do
         local direction=i==1 and -1 or 1
         local side=CreateFrame("Frame",nil,f);side:SetSize(252,108);side:EnableMouse(false)
         side:SetPoint("CENTER",f,"CENTER",direction*169,-12)
-        Ground(side,252,104,0,0,.025,.022,.021,.88,i==2)
-        Rule(side,252,0,51,i==2);Rule(side,252,0,-51,i==2)
-        local accent=Ground(side,252,96,0,0,.28,.13,.36,.25,i==2)
-        accent:SetDrawLayer("BORDER")
+        local shade=Soft(side,"BACKGROUND",340,156,0,0,.045,.035,.035,.86)
+        local accent=Soft(side,"BORDER",330,146,0,0,1,1,1,.48)
         local portrait=side:CreateTexture(nil,"ARTWORK")
         portrait:SetSize(76,76);portrait:SetPoint("CENTER",side,"CENTER",direction*77,0)
         if side.CreateMaskTexture and portrait.AddMaskTexture then
@@ -387,7 +382,7 @@ local function BuildVersus()
         local name=Text(side,"",17,tx,20,150,24,{.98,.94,.87})
         local class=Text(side,"",13,tx,-2,150,19,{.80,.77,.73},"Fonts\\ARIALN.TTF")
         local rating=Text(side,"",16,tx,-25,150,22,{1,.78,.42})
-        sides[i]={frame=side,energy=accent,portrait=portrait,name=name,class=class,rating=rating}
+        sides[i]={frame=side,shade=shade,energy=accent,portrait=portrait,name=name,class=class,rating=rating}
     end
     versus,versusSides=f,sides
 end
@@ -425,6 +420,7 @@ local function PaintVersus(data)
         side.class:SetText(label)
         side.rating:SetText(v.rating and tostring(v.rating) or "")
         local color=VS_COLORS[class] or {1,.72,.35}
+        side.shade:SetVertexColor(.028+color[1]*.09,.025+color[2]*.09,.025+color[3]*.09,1)
         side.energy:SetVertexColor(color[1],color[2],color[3],1)
         side.frame:SetAlpha(1)
         side.frame:ClearAllPoints()

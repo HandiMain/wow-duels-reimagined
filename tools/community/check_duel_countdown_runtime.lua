@@ -20,6 +20,8 @@ local function Frame(parent)
     function f:SetAlpha(v)self.alpha=v end
     function f:SetPoint(...)self.point={...} end
     function f:SetTextColor(...)self.color={...} end
+    function f:SetVertexColor(...)self.vertex={...} end
+    function f:SetTexture(v)self.texture=v end
     function f:SetSize(w,h)self.w=w;self.h=h end
     function f:CreateTexture()return Frame(self)end
     function f:CreateFontString()return Frame(self)end
@@ -101,6 +103,22 @@ assert(V.PreviewRanked())
 local vs=DuelsReimaginedConfrontation
 assert(vs and vs:IsShown() and Text("RANKED PREVIEW - SIMULATED") and Text("Shadowweaver") and Text("1840"))
 assert(vs.alpha==1 and not ns.Motion.GetRuntimeState().driver)
+-- The existing assets are separate, alpha-feathered textures, never
+-- flat color rectangles or the square HUD swords icon.
+local softSides,emblems=0,0
+local classTints={}
+for _,region in ipairs(frames) do
+    if type(region.texture)=="string" and region.texture:find("ProfileEffectGlow.tga",1,true)
+        and region.parent and region.parent.parent==vs then
+        softSides=softSides+1
+        if region.alpha==.48 then classTints[#classTints+1]=region.vertex end
+    elseif type(region.texture)=="string" and region.texture:find("RecordNotificationEmblems.png",1,true)
+        and region.parent==vs then
+        emblems=emblems+1;assert(region.w==54 and region.h==54)
+    end
+end
+assert(softSides==4 and emblems==1 and #classTints==2)
+assert(classTints[1][3]>classTints[1][1] and classTints[2][1]>classTints[2][3],"class-colored feathered grounds")
 local rankedStart=now
 Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2"))
 Advance(rankedStart+2.01);assert(vs:IsShown() and vs.alpha==1 and Text("1"))
