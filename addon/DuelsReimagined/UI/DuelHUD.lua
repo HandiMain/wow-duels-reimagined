@@ -300,7 +300,13 @@ local function Side(x,enemy)
     -- Pill-shaped track and alpha-shaped fill, driven by Blizzard's native
     -- StatusBar. Do not size textures from restricted health values.
     Artwork("healthTrack",x,181,142,19)
+    -- The primary fill is always the exact latest native health value.
+    -- The separate amber trail is cosmetic and receives readable numbers only.
+    side.trail=CreateFrame("StatusBar",nil,participants);Place(side.trail,x+3,184,136,13)
+    side.trail:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    side.trail:SetStatusBarColor(.95,.60,.21,.76);side.trail:SetMinMaxValues(0,1);side.trail:SetValue(0);side.trail:Hide()
     side.hp=CreateFrame("StatusBar",nil,participants);Place(side.hp,x+3,184,136,13)
+    side.hp:SetFrameLevel(side.trail:GetFrameLevel()+1)
     side.hp:SetStatusBarTexture(HEALTH_FILL)
     side.hp:SetStatusBarColor(1,1,1);side.hp:SetMinMaxValues(0,1);side.hp:SetValue(0)
     -- The static mask clips the whole native fill to the rounded track.
@@ -312,6 +318,8 @@ local function Side(x,enemy)
             local mask=participants:CreateMaskTexture()
             mask:SetTexture(HEALTH_MASK,"CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
             mask:SetAllPoints(side.hp);tex:AddMaskTexture(mask)
+            local trailTex=side.trail:GetStatusBarTexture()
+            if trailTex and trailTex.AddMaskTexture then trailTex:AddMaskTexture(mask) end
             side.healthMask=mask
         end)
     end
@@ -418,22 +426,57 @@ forfeit=Action("Forfeit",174,268,124,25,function()
     elseif snap.active then Native(ForfeitDuel) end
 end,true)
 local function Enable(b,value) b.usable=value==true;b:SetEnabled(b.usable);b.Paint() end
+local function ResetHealthTrail(side)
+    if not side.trail then return end
+    ns.Motion.Stop(side.trail);side.trail:Hide()
+    side.healthGuid,side.healthMax,side.healthValue,side.trailValue=nil,nil,nil,nil
+end
+local function UpdateHealthTrail(side,unit,value,maximum,wasVisible)
+    if not side.trail then return end
+    local guid=Plain(UnitGUID,unit)
+    if type(guid)~="string" or guid~=side.id or not wasVisible or not side.hp:IsVisible()
+        or Settings.Get("reduceMotion") or value~=value or maximum~=maximum
+        or value<0 or value>maximum or maximum==math.huge then
+        ResetHealthTrail(side);return
+    end
+    local same=side.healthGuid==guid and side.healthMax==maximum
+    local previous=same and side.healthValue or nil
+    if not previous or value>previous then
+        ResetHealthTrail(side)
+    elseif value<previous then
+        local from=math.max(previous,side.trailValue or previous)
+        local trail=side.trail
+        trail:SetMinMaxValues(0,maximum);trail:SetValue(from);trail:Show()
+        side.trailValue=from
+        ns.Motion.Value(trail,from,value,.30,function(_,v)
+            if Settings.Get("reduceMotion") or not side.hp:IsVisible() or v<=value then
+                ns.Motion.Stop(trail);trail:Hide();side.trailValue=nil;return
+            end
+            side.trailValue=v;trail:SetValue(v)
+        end)
+    end
+    side.healthGuid,side.healthMax,side.healthValue=guid,maximum,value
+end
+participants:HookScript("OnHide",function()ResetHealthTrail(me);ResetHealthTrail(other)end)
 local function Health(side,unit)
+    local wasVisible=side.hp:IsVisible()
     side.hp:Hide()
     side.hpText:SetText("Unavailable")
-    if not unit or type(UnitHealth)~="function" or type(UnitHealthMax)~="function" then return end
+    if not unit or type(UnitHealth)~="function" or type(UnitHealthMax)~="function" then ResetHealthTrail(side);return end
     -- Readable numbers can be formatted; secret values go directly to native
     -- statusbar setters, not into arithmetic, comparisons or SavedVariables.
     local ok,value,max=pcall(function() return UnitHealth(unit),UnitHealthMax(unit) end)
-    if not ok then return end
+    if not ok then ResetHealthTrail(side);return end
     local restricted=Secret(value) or Secret(max)
-    if not restricted and (type(value)~="number" or type(max)~="number" or max<=0) then return end
+    if restricted then ResetHealthTrail(side)
+    elseif type(value)~="number" or type(max)~="number" or max<=0 or max~=max or value~=value or max==math.huge or value==math.huge or value==-math.huge then ResetHealthTrail(side);return end
     local painted=pcall(function()
         side.hp:SetMinMaxValues(0,max);side.hp:SetValue(value)
     end)
-    if not painted then return end
+    if not painted then ResetHealthTrail(side);return end
     side.hp:Show()
     if not restricted then
+        UpdateHealthTrail(side,unit,value,max,wasVisible)
         side.hpText:SetText(string.format("%d%%",math.floor(math.max(0,math.min(100,100*value/max))+.5)))
         return
     end
@@ -486,6 +529,7 @@ local function PaintSide(side,id,unit,own)
     Health(side,unit)
 end
 local function PreviewSide(side,name,class,rank,value,health)
+    ResetHealthTrail(side)
     side.id,side.profile=nil,false
     side.name:SetText(name)
     local icon="Interface\\Icons\\ClassIcon_"..class
@@ -1031,7 +1075,7 @@ end)
 root:SetScript("OnHide",function()
     if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
-    StopDrag();StopLayout();ClearReactiveAccent();hoverGeneration=hoverGeneration+1
+    StopDrag();StopLayout();ClearReactiveAccent();ResetHealthTrail(me);ResetHealthTrail(other);hoverGeneration=hoverGeneration+1
     sessionPreview=false;sessionCache=nil
     if unsubscribe then unsubscribe();unsubscribe=nil end
     if unsubscribeDiscovery then unsubscribeDiscovery();unsubscribeDiscovery=nil end
