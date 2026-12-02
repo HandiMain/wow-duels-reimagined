@@ -540,8 +540,8 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
             if title then
                 title:SetShown(actionMenu);rule:SetShown(actionMenu);separator:SetShown(actionMenu)
                 separator:ClearAllPoints()
-                separator:SetPoint("TOPLEFT",popup,"TOPLEFT",12,-(40+6+4*rowHeight+2))
-                separator:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-12,-(40+6+4*rowHeight+2))
+                separator:SetPoint("TOPLEFT",popup,"TOPLEFT",12,-(42+4*rowHeight))
+                separator:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-12,-(42+4*rowHeight))
             end
             for i,row in ipairs(entries) do
                 local y=-6-(i-1)*rowHeight-(actionMenu and (34+(i>=5 and 6 or 0)) or 0)
