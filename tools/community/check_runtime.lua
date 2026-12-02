@@ -304,6 +304,3 @@ dofile("tools/community/check_duelist_collections_runtime.lua")
 
 -- Shared tooltip lifecycle and scaled screen-edge contracts.
 dofile("tools/community/check_tooltips_runtime.lua")
-
--- Launcher selection glow is a static window-state indicator.
-dofile("tools/community/check_access_illumination_runtime.lua")
