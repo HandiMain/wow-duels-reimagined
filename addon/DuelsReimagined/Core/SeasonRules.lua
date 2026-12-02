@@ -29,13 +29,34 @@ function P.ResetSkill(skill)
 end
 local names={"Contender","Veteran","Duelist","Master"}
 local roman={"I","II","III","IV"}
+local grandmasterRating=3000
 function P.Rank(rating,credit,rivals)
     if credit<P.PLACEMENT_CREDIT or rivals<P.MIN_RIVALS then return {name="Unranked",label="Unranked",provisional=true} end
     if rating<1400 then return {name="Aspirant",label="Aspirant",provisional=false} end
-    if rating>=3000 then return {name="Grandmaster",label="Grandmaster",provisional=false} end
+    if rating>=grandmasterRating then return {name="Grandmaster",label="Grandmaster",provisional=false} end
     local i=math.floor((rating-1400)/400)+1
     local division=4-math.floor(((rating-1400)%400)/100)
     return {name=names[i],division=division,label=names[i].." "..roman[division],provisional=false}
+end
+-- Presentation only: find the exact division boundaries through Rank,
+-- so inspection cannot drift from the canonical rank policy.
+function P.RankProgress(rating,rank)
+    if not Int(rating,0,1000000000) or type(rank)~="table" or rank.provisional then return nil end
+    local function Label(v) return P.Rank(v,P.PLACEMENT_CREDIT,P.MIN_RIVALS).label end
+    local label=Label(rating)
+    if label~=rank.label or rating>=grandmasterRating then return nil end
+    local lo,hi=0,rating
+    while lo<hi do
+        local mid=math.floor((lo+hi)/2)
+        if Label(mid)==label then hi=mid else lo=mid+1 end
+    end
+    local first=lo
+    lo,hi=rating+1,grandmasterRating
+    while lo<hi do
+        local mid=math.floor((lo+hi)/2)
+        if Label(mid)==label then lo=mid+1 else hi=mid end
+    end
+    return {nextLabel=Label(lo),remaining=lo-rating,fraction=(rating-first)/(lo-first),nextRating=lo}
 end
 function P.GetSnapshot() return {scope="LOCAL",state="disabled",rankEligible=false,rule=P.ID} end
 function P.GetDiagnosticResources() return {pending=0,subscriptions=0,timers=0} end
@@ -53,6 +74,18 @@ function P.RunSelfTest(emit)
             assert(P.Rank(low,20,3).label==expected and P.Rank(low+99,20,3).label==expected)
         end end
         assert(P.Rank(3000,20,3).label=="Grandmaster" and P.Rank(9000,20,3).label=="Grandmaster")
+    end)
+    Case("rank inspection uses canonical division boundaries",function()
+        for _,rating in ipairs({0,1000,1399,1400,1499,1700,1800,2999}) do
+            local rank=P.Rank(rating,20,3);local progress=assert(P.RankProgress(rating,rank))
+            assert(progress.fraction>=0 and progress.fraction<1)
+            assert(progress.remaining==progress.nextRating-rating)
+            assert(P.Rank(progress.nextRating-1,20,3).label==rank.label)
+            assert(P.Rank(progress.nextRating,20,3).label==progress.nextLabel and progress.nextLabel~=rank.label)
+        end
+        assert(not P.RankProgress(3000,P.Rank(3000,20,3)))
+        assert(not P.RankProgress(1500,P.Rank(1500,0,0)))
+        assert(not P.RankProgress(1500,P.Rank(2000,20,3)))
     end)
     Case("weighted placements and distinct rivals",function()
         assert(P.Rank(3000,19,4).provisional and P.Rank(3000,20,2).provisional and not P.Rank(1000,20,3).provisional)
