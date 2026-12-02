@@ -202,11 +202,11 @@ end
 -- Only the five approved destinations. Reuse actual Search entries and
 -- the existing profile opener; never manufacture a second navigation path.
 local shortcuts={
-    {key="profile",label="My Profile",emblem="hall"},
-    {key="page:matchhistory:history",label="Match History",emblem="matchhistory"},
-    {key="page:review:combat-review",label="Combat Review",emblem="review"},
-    {key="page:tournaments:overview",label="Tournaments",emblem="tournaments"},
-    {key="page:options:options",label="Options",emblem="options"},
+    {key="profile",label="My Profile"},
+    {key="page:matchhistory:history",label="Match History"},
+    {key="page:review:combat-review",label="Combat Review"},
+    {key="page:tournaments:overview",label="Tournaments"},
+    {key="page:options:options",label="Options"},
 }
 local function QuickAllowed()
     if type(InCombatLockdown)=="function" then

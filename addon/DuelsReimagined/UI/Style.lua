@@ -642,19 +642,6 @@ end
 local function MenuUV(t,x,y,w,h,aw,ah)
     t:SetTexCoord(x/aw,(x+w)/aw,y/ah,(y+h)/ah)
 end
--- Paint the same independently cropped navigation emblem in compact menus.
-function Style.PaintMenuEmblem(texture,key,maxWidth,maxHeight)
-    local spec=menuEmblems[key]
-    if not spec then texture:Hide();return false end
-    texture:SetTexture(MENU_EMBLEMS)
-    MenuUV(texture,spec[1],spec[2],spec[3],spec[4],512,128)
-    local aspect=spec[3]/spec[4]
-    local height=math.min(maxHeight,maxWidth/aspect)
-    texture:SetSize(height*aspect,height)
-    if ns.Chrome then ns.Chrome.Sharp(texture) end
-    texture:Show()
-    return true
-end
 local function MenuPlate(button,kind,level,glow)
     local spec=menuPlates[kind]
     local x,y,w,h=unpack(spec)
@@ -1117,6 +1104,20 @@ function Style.RefreshFontEntry(entry)
     if entry.token then fs:SetTextColor(unpack(C[entry.token])) end
     FitLabelFont(entry)
 end
+-- A pooled label can switch presentation without duplicate font registrations.
+function Style.SetRegisteredFontSize(region,size)
+    for _,entry in ipairs(fontStrings) do
+        if entry.label==region then
+            if entry.size~=size then
+                entry.size=size
+                Style.RefreshFontEntry(entry)
+            end
+            return true
+        end
+    end
+    return false
+end
+
 function Style.RefreshFontRegion(region)
     for _,entry in ipairs(fontStrings) do
         if entry.label==region then Style.RefreshFontEntry(entry);return true end

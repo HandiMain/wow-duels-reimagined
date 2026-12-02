@@ -74,7 +74,12 @@ class AccessIconsTests(unittest.TestCase):
         self.assertIn('presentation=="launcher"',w)
         self.assertIn('ChoiceCatcher(host,strata):Show()',w)
         self.assertIn('popup:SetFrameStrata(strata)',w)
-        self.assertIn('Style.PaintMenuEmblem(row.icon,option.emblem',w)
+        self.assertNotIn('Style.PaintMenuEmblem',w)
+        self.assertNotIn('row.icon',w[w.index("local warChoiceMenu"):w.index("-- Calendar uses")])
+        self.assertIn('row.label:SetPoint("LEFT",row.button,"LEFT",6,0)',w)
+        self.assertIn('Style.SetRegisteredFontSize(row.label,actionMenu and 14 or 12)',w)
+        self.assertIn('row.dot:SetShown(not actionMenu and type(status) == "boolean")',w)
+        self.assertNotIn('emblem=',a[a.index("local shortcuts="):a.index("local function QuickAllowed")])
 
     def test_self_disarming_motion_and_drag(self):
         a = read("UI/AccessIcons.lua")

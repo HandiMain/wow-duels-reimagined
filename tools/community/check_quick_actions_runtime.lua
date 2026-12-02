@@ -52,6 +52,7 @@ local menu
 ns.Widgets={
     OpenChoices=function(anchor,choices,selected,callback,owner,presentation)
         assert(owner==UIParent and presentation=="launcher" and #choices==5 and not selected)
+        for _,choice in ipairs(choices) do assert(type(choice.label)=="string" and choice.emblem==nil) end
         menu={anchor=anchor,choices=choices,callback=callback}
     end,
     CloseChoicesFor=function(anchor)if menu and menu.anchor==anchor then menu=nil;closed=closed+1 end end,

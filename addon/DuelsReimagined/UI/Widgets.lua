@@ -416,13 +416,6 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                         and C.gold or C.text))
                     local status = option.online
                     row.dot:SetShown(not actionMenu and type(status) == "boolean")
-                    if actionMenu then
-                        if not row.icon then
-                            row.icon=row.button:CreateTexture(nil,"ARTWORK",nil,2)
-                            row.icon:SetPoint("CENTER",row.button,"LEFT",23,0)
-                        end
-                        Style.PaintMenuEmblem(row.icon,option.emblem,32,23)
-                    elseif row.icon then row.icon:Hide() end
                     if type(status) == "boolean" then
                         if status then row.dot:SetColorTexture(0.31, 0.83, 0.38)
                         else row.dot:SetColorTexture(0.82, 0.30, 0.30) end
@@ -455,7 +448,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                 corner=9, edge=C.goldDim, shine=0.14, shade=0.11, alpha=0,
             })
             button:SetScript("OnEnter",function()
-                Motion.Fade(glow,0.24,0.12)
+                Motion.Fade(glow,actionMenu and .32 or .24,0.12)
             end)
             button:SetScript("OnLeave",function()
                 Motion.Fade(glow,0,0.12)
@@ -549,8 +542,9 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                 row.button:SetPoint("TOPLEFT",popup,"TOPLEFT",6,y)
                 row.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",actionMenu and -6 or -21,y)
                 row.label:ClearAllPoints()
-                if actionMenu then row.label:SetPoint("LEFT",row.button,"LEFT",46,0)
+                if actionMenu then row.label:SetPoint("LEFT",row.button,"LEFT",6,0)
                 else row.label:SetPoint("LEFT",row.dot,"RIGHT",8,0) end
+                Style.SetRegisteredFontSize(row.label,actionMenu and 14 or 12)
                 row.label:SetPoint("RIGHT",row.button,"RIGHT",-6,0)
             end
             options=list
