@@ -79,6 +79,9 @@ function methods:SetText(t)self.text=t end
 function methods:GetText()return self.text end
 function methods:GetAlpha()return self.alpha or 1 end
 function methods:SetAlpha(a)self.alpha=a end
+function methods:SetVertexOffset(i,x,y)
+    self.vertices=self.vertices or {};self.vertices[i]={x=x,y=y}
+end
 function methods:GetFrameLevel()return 1 end
 function methods:GetEffectiveScale()return 1 end
 local function Frame(parent)
@@ -551,6 +554,23 @@ assert(activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"reopened 
 FinishTweens()
 U.Refresh()
 assert(not activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"completed graph must remain static")
+do
+    local fills={}
+    for _,region in ipairs(frames) do
+        if region.parent==graphTween and region:IsShown() and region.vertices then
+            assert(region.vertices[1] and region.vertices[3],"fill must have two shaped upper corners")
+            assert(region.vertices[1].y<=0 and region.vertices[3].y<=0)
+            fills[#fills+1]=region
+        end
+    end
+    assert(#fills>=2,"rating graph must render multiple continuous fill quads")
+    table.sort(fills,function(a,b)return a.point[4]<b.point[4] end)
+    for i=2,#fills do
+        local left,right=fills[i-1],fills[i]
+        assert(math.abs(left.point[4]+left.w-right.point[4])<.001,"fill quads must meet horizontally")
+        assert(math.abs(left.vertices[3].y-right.vertices[1].y)<.001,"fill quads must meet at the line vertex")
+    end
+end
 local savedGraphSettings=ns.Settings
 ns.Settings={Get=function(key)return key=="reduceMotion" end}
 U.Show("history");U.Show("overview")
