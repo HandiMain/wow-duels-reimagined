@@ -411,3 +411,5 @@ T27 additionally checks wrong opponent and cancellation cleanup, immediate liste
 - [ ] B01/O03 — Shared preflight and immutable/previous-commit compiler headroom comparison implemented. Validate parser and policy self-tests, baseline scan, 118-file compiler listing, exact SHA runtime and Python suites; no green status until matching run. No automatic protection or live result claimed.
 
 - [ ] E01/E02/E03/F01/B01 O04 batch 1 — Profile handle grouping and actual closure budget assertion. Verify current SHA compiles in Lua 5.1, profile renderer <=40 captures, competitive navigation and all profile scopes/tabs, resize, close/reopen and frame reuse; no live data or appearance changes intended. Normalized source transformation verified; automated/live results pending.
+
+- [ ] B01/O04 batch 2 — TournamentRegistration source audit recorded; no runtime changes. Require exact-build compiler measurements before considering DurableHost/WireClient closure changes, preserve journal/sender/cleanup invariants, and run all existing tournament registration/recovery/creation contracts. Multiplayer remains unverified.
