@@ -1,4 +1,4 @@
--- Isolated shared font and manual handbook lifecycle contract, not live WoW rendering.
+-- Isolated shared font and handbook lifecycle contract, not live WoW rendering.
 local root=(arg and arg[1]) or "addon/DuelsReimagined"
 local function Region(parent)
     local r={parent=parent,w=1,h=1,alpha=1,shown=true,events={},scripts={},hooks={},children={},enabled=true,level=1}
@@ -37,6 +37,7 @@ local function Region(parent)
     function r:Show()self.shown=true;self:Fire("OnShow")end
     function r:Hide()self.shown=false;self:Fire("OnHide")end
     function r:IsShown()return self.shown end
+    function r:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible()) end
     function r:SetEnabled(v)self.enabled=v end
     function r:IsEnabled()return self.enabled end
     function r:RegisterEvent(e)self.events[e]=true end
@@ -57,8 +58,11 @@ local combat=false
 InCombatLockdown=function()return combat end
 local scale,outline=1,"none"
 local reduced=true
+local tutorialState="pending"
 local ns={Client={IsRetail=function()return true end},Settings={Get=function(k)return k=="fontScale" and scale or k=="fontOutline" and outline or k=="reduceMotion" and reduced or nil end},
     Widgets={PressFeedback=function()end}}
+ns.Settings.PrepareHandbook=function()return tutorialState=="pending" end
+ns.Settings.AcknowledgeHandbook=function()tutorialState="acknowledged" end
 assert(loadfile(root.."/UI/Motion.lua"))("DuelsReimagined",ns)
 local function Tick(dt)local fn=driver:GetScript("OnUpdate");if fn then fn(driver,dt)end end
 local function Idle()local s=ns.Motion.GetRuntimeState();assert(s.active==0 and not s.driver,"handbook animation leaked")end
@@ -79,33 +83,45 @@ end
 assert(loadfile(root.."/UI/Handbook.lua"))("DuelsReimagined",ns)
 assert(not ns.Handbook.frame)
 ns.Style.ApplyTheme("MatchedFont")
-assert(ns.Handbook.Open())
+combat=true;assert(not ns.Handbook.MaybeOpen() and not ns.Handbook.frame)
+combat=false;assert(ns.Handbook.MaybeOpen())
 local frame=ns.Handbook.frame
+assert(ns.Handbook.MaybeOpen() and ns.Handbook.frame==frame)
+frame:Fire("OnEvent","CINEMATIC_START")
+assert(not frame:IsShown() and tutorialState=="pending")
+assert(ns.Handbook.MaybeOpen())
 local function Find(region,condition)
     if condition(region)then return region end
     for _,r in ipairs(region.children)do local found=Find(r,condition);if found then return found end end
 end
 local function Text(t)return Find(frame,function(r)return r.isText and r.text==t end)end
+-- V04 moved shared MenuButton art into a mouse-disabled visual child.
+local function Control(label)
+    local r=label
+    while r and not r.scripts.OnClick do r=r.parent end
+    return assert(r,"missing real button for "..tostring(label.text))
+end
 local title=assert(Text("Welcome, Duelist"))
 assert(title.face=="MatchedFont")
 local first=assert(Text("Your First Duel"));assert(first.face=="MatchedFont")
 local welcomeTab=assert(Text("Welcome")).parent
 assert(welcomeTab.selected:GetAlpha()==1 and first.parent.selected:GetAlpha()==0)
 assert(welcomeTab.selected.texture:find("HandbookTabs.png",1,true))
-first.parent:Fire("OnClick");assert(Text("Your First Duel") and Text("Chapter 2/12  |  1/2"))
+Control(first):Fire("OnClick");assert(Text("Your First Duel") and Text("Chapter 2/12  |  1/2"))
 assert(welcomeTab.selected:GetAlpha()==0 and first.parent.selected:GetAlpha()==1)
-local nextControl=assert(Text("Next  >"));nextControl.parent:Fire("OnClick");assert(Text("Inside the Circle") and Text("Chapter 2/12  |  2/2"))
-nextControl.parent:Fire("OnClick");assert(Text("Choosing Your Mode") or Text("Ranked & Unranked"))
-local back=assert(Text("<  Back"));back.parent:Fire("OnClick");assert(Text("Inside the Circle"))
+local nextControl=assert(Text("Next  >"));Control(nextControl):Fire("OnClick");assert(Text("Inside the Circle") and Text("Chapter 2/12  |  2/2"))
+Control(nextControl):Fire("OnClick");assert(Text("Choosing Your Mode") or Text("Ranked & Unranked"))
+local back=assert(Text("<  Back"));Control(back):Fire("OnClick");assert(Text("Inside the Circle"))
 assert(ns.Handbook.Open())
 for i,c in ipairs(retail)do
     for n,s in ipairs(c.spreads)do
         assert(Text(s.title) and Text("Chapter "..i.."/12  |  "..n.."/2"))
         for _,step in ipairs(s.steps) do local label=assert(Text(step[2]));assert(not label:IsTruncated(),"clipped body: "..step[1]) end
-        local button=assert(Text(i==12 and n==2 and "Finish" or "Next  >"));button.parent:Fire("OnClick")
+        local button=assert(Text(i==12 and n==2 and "Finish" or "Next  >"));Control(button):Fire("OnClick")
     end
 end
-assert(not frame:IsShown());assert(ns.Handbook.Open())
+assert(not frame:IsShown() and tutorialState=="acknowledged")
+assert(not ns.Handbook.MaybeOpen());assert(ns.Handbook.Open())
 local grip=assert(Find(frame,function(r)return r.scripts.OnDragStart~=nil end))
 grip:Fire("OnDragStart");assert(frame.moving)
 grip:Fire("OnDragStop");assert(not frame.moving)
@@ -121,14 +137,14 @@ assert(not frame.moving and not frame:IsShown() and not next(frame.events))
 assert(not ns.Handbook.Open())
 combat=false;assert(ns.Handbook.Open());assert(ns.Handbook.frame==frame and Text("Welcome, Duelist"))
 assert(#UISpecialFrames==1)
-local skip=assert(Text("Skip Tutorial"));skip.parent:Fire("OnClick")
+local skip=assert(Text("Skip Tutorial"));Control(skip):Fire("OnClick")
 assert(not frame:IsShown() and not next(frame.events))
 -- Exercise the real event-driven Motion driver, not a synchronous tween stub.
 reduced=false
 assert(ns.Handbook.Open());assert(frame:GetAlpha()==0 and frame:IsShown())
 Tick(.12);assert(frame:GetAlpha()>0 and frame:GetAlpha()<1)
 Tick(.13);assert(frame:GetAlpha()==1);Idle()
-local nextButton=assert(Text("Next  >")).parent
+local nextButton=Control(assert(Text("Next  >")))
 nextButton:Fire("OnClick")
 assert(Text("Chapter 1/12  |  1/2")) -- no content jump before the fold
 Tick(.10);assert(Text("Chapter 1/12  |  1/2"))
@@ -141,7 +157,7 @@ Tick(.11);assert(Text("Chapter 1/12  |  2/2"))
 Tick(.20);Idle();assert(not curved:IsShown())
 -- Backward turn, then rapid retarget: complete the earlier destination
 -- before accepting the next command. No queued or stale callbacks.
-assert(Text("<  Back")).parent:Fire("OnClick");Tick(.08)
+Control(assert(Text("<  Back"))):Fire("OnClick");Tick(.08)
 nextButton:Fire("OnClick");Tick(.40)
 assert(Text("Chapter 1/12  |  2/2"));Idle()
 nextButton:Fire("OnClick");Tick(.08)
@@ -155,11 +171,11 @@ frame:Fire("OnEvent","PLAYER_REGEN_DISABLED")
 assert(not frame:IsShown() and frame:GetAlpha()==1 and not next(frame.events));Idle()
 combat=false;assert(ns.Handbook.Open());Tick(.25)
 assert(Text("Welcome, Duelist"));Idle()
-assert(Text("Skip Tutorial")).parent:Fire("OnClick");Tick(.09)
+Control(assert(Text("Skip Tutorial"))):Fire("OnClick");Tick(.09)
 assert(frame:IsShown() and frame:GetAlpha()>0 and frame:GetAlpha()<1)
 -- Reopening mid-close cancels the old hide callback.
 assert(ns.Handbook.Open());Tick(.25);assert(frame:IsShown() and frame:GetAlpha()==1);Idle()
-assert(Text("Skip Tutorial")).parent:Fire("OnClick");Tick(.19)
+Control(assert(Text("Skip Tutorial"))):Fire("OnClick");Tick(.19)
 assert(not frame:IsShown() and frame:GetAlpha()==1);Idle()
 assert(ns.Handbook.Open());Tick(.05);frame:Hide() -- native Escape path
 assert(not frame:IsShown() and not next(frame.events));Idle()
@@ -172,8 +188,8 @@ assert(ns.Handbook.Open());frame=ns.Handbook.frame
 assert(not Text("War Games"))
 assert(Text("Options & Commands")).parent:Fire("OnClick")
 assert(Text("Chapter 11/11  |  1/2"))
-assert(Text("Next  >")).parent:Fire("OnClick")
-assert(Text("Finish")).parent:Fire("OnClick")
+Control(assert(Text("Next  >"))):Fire("OnClick")
+Control(assert(Text("Finish"))):Fire("OnClick")
 assert(not frame:IsShown())
 Idle()
 print("Handbook: illustrated tabs, all spreads, both clients, fonts, drag, directional turns, reopen/close and motion cleanup contracts passed")

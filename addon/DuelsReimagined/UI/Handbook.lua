@@ -1,6 +1,5 @@
 local _,ns=...
--- Release-facing illustrated handbook. Manual access is kept until the
--- once-only first-launch lifecycle is enabled in its own checkpoint.
+-- Illustrated handbook: manual access plus account-wide first-open offer.
 local H={};ns.Handbook=H
 local S,M=ns.Style,ns.Motion
 local ink={.23,.12,.06,1}
@@ -232,6 +231,11 @@ local function Close()
 end
 local function AnimateClose()
     if not frame or not frame:IsShown() or closing then return end
+    -- Only intentional dismissal acknowledges the tutorial. Native Escape,
+    -- combat, cinematic and other forced hides remain retryable.
+    if not Blocked() and ns.Settings and ns.Settings.AcknowledgeHandbook then
+        ns.Settings.AcknowledgeHandbook()
+    end
     FinishTurn();StopDrag()
     local alpha=frame:GetAlpha()
     SnapWindow()
@@ -381,6 +385,13 @@ function H.Open()
     Build();ResetTurn();SnapWindow();index,spread=1,1;Fit();Render()
     frame:Show();frame:Raise();AnimateOpen()
     return true
+end
+function H.MaybeOpen()
+    if not ns.Settings or not ns.Settings.PrepareHandbook or
+        not ns.Settings.PrepareHandbook() then return false end
+    if H.IsShown() then return true end
+    if Blocked() then return false end
+    return H.Open()
 end
 function H.Close()Close()end
 function H.IsShown()return frame~=nil and frame:IsShown()end

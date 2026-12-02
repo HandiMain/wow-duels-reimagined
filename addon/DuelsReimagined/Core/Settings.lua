@@ -676,6 +676,20 @@ function Settings.GetWorkspace()
         not WorkspaceKey(state.page) then return nil end
     return state.section, state.page, WorkspaceScroll(state.scroll)
 end
+-- Account-wide first-opening state, separate from ordinary resettable
+-- preferences. Initialize before workspace restoration writes a new entry.
+function Settings.PrepareHandbook()
+    local db=WriteDB()
+    local state=db.handbookWelcome
+    if state~="pending" and state~="acknowledged" and state~="existing" then
+        db.handbookWelcome=Settings.GetWorkspace() and "existing" or "pending"
+    end
+    return db.handbookWelcome=="pending"
+end
+function Settings.AcknowledgeHandbook()
+    WriteDB().handbookWelcome="acknowledged"
+end
+
 function Settings.SetWorkspace(section, page, scroll)
     if not WorkspaceKey(section) or not WorkspaceKey(page) then return end
     local offset = WorkspaceScroll(scroll)
