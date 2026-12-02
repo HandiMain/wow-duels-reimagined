@@ -370,10 +370,8 @@ local function Graph(parent,owner)
                         -- Width and geometry follow the reveal, not a fade
                         -- over a full-width block.
                         Place(area,f,x1,plotTop,x2-x1,plotBottom-plotTop)
-                        local ok=pcall(function()
-                            area:SetVertexOffset(1,0,plotTop-y1)
-                            area:SetVertexOffset(3,0,plotTop-y2)
-                        end)
+                        local ok=pcall(area.SetVertexOffset,area,1,0,plotTop-y1)
+                            and pcall(area.SetVertexOffset,area,3,0,plotTop-y2)
                         if ok then area:Show()
                         else
                             areaSupported=false
