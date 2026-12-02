@@ -104,7 +104,9 @@ assert(not crest:IsVisible() and HasTexture(K.ShowcaseTextureFor({id="faction"},
 pane.Paint("Player-1-ME","SIMULATED",{class="WARRIOR",faction="Neutral"})
 assert(not crest:IsVisible())
 pane.Paint("Player-1-ME","LOCAL",identity)
-assert(#models==1 and models[1].unit=="player" and models[1]:GetAlpha()==1)
+assert(#models==1 and models[1].unit=="player" and models[1]:GetAlpha()==.22)
+assert(M.GetRuntimeState().active==1)
+driver.scripts.OnUpdate(driver,.3);assert(models[1]:GetAlpha()==1)
 assert(P.Race("Player-1-ME","LOCAL")=="Human" and not P.Race("Player-1-ME","SIMULATED"))
 local overlay
 for _,f in ipairs(frames) do if f.scripts.OnMouseWheel then overlay=f end end
@@ -130,8 +132,10 @@ local preview=Frame(root,"Frame")
 pane.Reparent(preview)
 pane.Paint("Player-1-ME","LOCAL",identity,{background={id="blood",texture="scene.png"}})
 assert(#models==1 and pane:GetParent()==preview and HasTexture("scene.png") and not crest:IsVisible())
+if driver.scripts.OnUpdate then driver.scripts.OnUpdate(driver,.4) end
 pane.Reparent(root);pane.Paint("Player-1-ME","LOCAL",identity)
 assert(#models==1 and not crest:IsVisible())
+if driver.scripts.OnUpdate then driver.scripts.OnUpdate(driver,.4) end
 pane.Paint("Player-1-ME","LOCAL",identity,{effect=K.Art("effect","golden")})
 assert(M.GetRuntimeState().active==1 and M.GetRuntimeState().driver)
 driver.scripts.OnUpdate(driver,.25)
