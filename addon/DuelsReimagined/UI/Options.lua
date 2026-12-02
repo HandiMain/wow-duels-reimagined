@@ -647,6 +647,19 @@ local tooltipsRow = AddToggle(notificationsCard, "interface", "showTooltips", "S
 local reminderRow = AddToggle(notificationsCard, "interface", "patchNotesReminder", "New patch reminder",
     "Show a subtle unread dot on Patch Notes when a new update is published.",
     -119, false)
+-- Keep this small extension scoped; do not extend the Options chunk's
+-- long-lived local register set. The Settings owner persists both values.
+do
+    local toggle=AddToggle(notificationsCard,"interface","interfaceSounds","Interface sounds",
+        "Play optional paper sounds for deliberate menu actions. Requires the SoundPacks companion.",-174,false)
+    local channel=Widgets.ChoiceRow(notificationsCard,"Interface sound channel",
+        "Use the selected Blizzard audio channel without changing its volume.",
+        function(key)Settings.Set("interfaceSoundChannel",key)end,
+        function()Settings.Reset("interfaceSoundChannel")end,false)
+    MarkPosition(channel,notificationsCard,-210)
+    RegisterOption("interfaceSoundChannel","Interface sound channel","Choose Effects, Master, Ambience, Music or Dialog.","interface",channel)
+    notificationsCard.interfaceAudio={toggle=toggle,channel=channel}
+end
 local notifyRow=AddToggle(hudNotificationsCard,"widget","notificationEnabled","Show notifications",
     "Show cards while the Duel HUD is visible or folded. Hiding the HUD disables notifications. Never interrupts duels or combat.",-174,false)
 local notifySoundRow=AddToggle(hudNotificationsCard,"widget","notificationSounds","Notification sounds",
@@ -1054,6 +1067,7 @@ local interfaceGroups = {
     }},
     { card = notificationsCard, entries = {
         { widget = tooltipsRow }, { widget = reminderRow },
+        { widget = notificationsCard.interfaceAudio.toggle }, { widget = notificationsCard.interfaceAudio.channel },
     }},
 }
 local widgetGroups = {
@@ -1151,6 +1165,15 @@ function Options.Refresh()
                 "The AddOn Compartment is unavailable on this WoW client." or nil))
         widget:SetChecked(Settings.Get(entry.key))
         widget:SetModified(Settings.IsModified(entry.key))
+    end
+    do
+        local audio=notificationsCard.interfaceAudio
+        local available=ns.InterfaceAudio and ns.InterfaceAudio.Available()
+        audio.toggle:SetAvailable(available==true,"Install and enable DuelsReimagined_SoundPacks with the Interface audio files.")
+        audio.channel:SetChoices(Settings.GetCountdownChannels(),Settings.Get("interfaceSoundChannel"))
+        audio.channel:SetAvailable(available==true and Settings.Get("interfaceSounds")==true,"Install SoundPacks and enable Interface sounds first.")
+        audio.channel:SetModified(Settings.IsModified("interfaceSoundChannel"))
+        audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
     end
     showdownConsentRow:SetAvailable(ns.ShowdownSession and ns.ShowdownSession.IsTestBuild(),"Private Showdown testing is not enabled in this build.")
     for _,row in ipairs({instanceRows[2],instanceRows[3],instanceRows[4],instanceRows[5],instanceRows[6]}) do
