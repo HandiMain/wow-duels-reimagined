@@ -70,6 +70,33 @@ function U.Create(parent,callbacks,owner)
         local ok,why=K.Equip(kind,nil)
         if ok then callbacks.changed() else notice:SetText(why or "Unable to remove.") end
     end)
+    local hovered
+    local motion=ns.Motion
+    local function Reduced()
+        return not motion or ns.Settings and ns.Settings.Get and ns.Settings.Get("reduceMotion")==true
+    end
+    local function PaintSample(tile,run)
+        local r=tile.item
+        if not tile.effectSample then return end
+        if r and r.kind=="effect" and tile:IsVisible() then
+            tile.effectSample.Paint(r,tile.art:GetWidth(),tile.art:GetHeight(),run and not Reduced(),not r.earned)
+        else tile.effectSample.Stop() end
+    end
+    local function ResetHover(tile,static)
+        if hovered==tile then hovered=nil end
+        if motion then motion.Stop(tile.previewLight,0) else tile.previewLight:SetAlpha(0) end
+        if static then PaintSample(tile,false)
+        elseif tile.effectSample then tile.effectSample.Stop() end
+    end
+    local function Hover(tile)
+        if not tile.item or not tile:IsVisible() then return end
+        if hovered and hovered~=tile then ResetHover(hovered,true) end
+        hovered=tile
+        PaintSample(tile,true)
+        if tile.item.kind~="effect" then
+            if motion then motion.Fade(tile.previewLight,.19,.18) else tile.previewLight:SetAlpha(.19) end
+        end
+    end
     for i=1,8 do
         local tile=Button(list,"",function(self)
             if self.item then selected=self.item.id;render() end
@@ -79,6 +106,13 @@ function U.Create(parent,callbacks,owner)
         tile.art=tile.picture:CreateTexture(nil,"ARTWORK",nil,0)
         tile.crest=tile.picture:CreateTexture(nil,"ARTWORK",nil,1)
         tile.state=Text(tile.picture,"",10,C.pale,"RIGHT")
+        tile.previewLight=tile.picture:CreateTexture(nil,"OVERLAY",nil,2)
+        tile.previewLight:SetAllPoints(tile.art)
+        tile.previewLight:SetColorTexture(1,.80,.42,1)
+        tile.previewLight:SetAlpha(0)
+        tile:HookScript("OnEnter",Hover)
+        tile:HookScript("OnLeave",function(self)ResetHover(self,true)end)
+        tile:HookScript("OnHide",function(self)ResetHover(self,false)end)
         tile:EnableMouseWheel(true);tile:SetScript("OnMouseWheel",function(_,d)Scroll(d)end)
         if ns.Tooltips then ns.Tooltips.Bind(tile,function()
             local r=tile.item
@@ -137,8 +171,13 @@ function U.Create(parent,callbacks,owner)
         local chosen=selected and matching[selected]
         for i,tile in ipairs(tiles) do
             local r=i<=visible and filtered[offset+i] or nil
+            local changed=not r or not tile.item or tile.item.id~=r.id or tile.item.kind~=r.kind
+            if changed then
+                ResetHover(tile,false)
+                if ns.Tooltips then ns.Tooltips.Hide(tile,true) end
+            end
             tile.item=r;tile:SetShown(r~=nil)
-            if tile.effectSample then tile.effectSample.Stop() end
+            if tile.effectSample and (not r or r.kind~="effect") then tile.effectSample.Stop() end
             if r then
                 local x=((i-1)%2)*(tw+6);local y=math.floor((i-1)/2)*(th+5)
                 Place(tile,list,x,y,tw,th)
@@ -157,7 +196,7 @@ function U.Create(parent,callbacks,owner)
                     tile.art:SetColorTexture(.025,.025,.035,1);tile.art:SetTexCoord(0,1,0,1)
                     tile.art:SetVertexColor(1,1,1,1);tile.crest:Hide()
                     if not tile.effectSample then tile.effectSample=P.CreateEffectLayer(tile.picture,tile.art) end
-                    tile.effectSample.Paint(r,tw-18,th-37,false,not r.earned)
+                    PaintSample(tile,hovered==tile)
                 end
                 tile.crest:SetDesaturated(not r.earned)
                 tile.art:SetDesaturated(not r.earned)
@@ -195,8 +234,11 @@ function U.Create(parent,callbacks,owner)
         notice:SetText(scope=="SIMULATED" and "Preview only - test rewards do not unlock cosmetics." or not model.editable and "Collection preferences unavailable." or "Select any collectible to preview it.")
         render()
     end
-    function f.Reset()model=nil;identity=nil;playerId=nil;selected=nil;kind="background";filter="All";group="All";offset=0 end
+    local function ClearPreviews()
+        for _,tile in ipairs(tiles) do ResetHover(tile,false);tile.item=nil end
+    end
+    function f.Reset()ClearPreviews();model=nil;identity=nil;playerId=nil;selected=nil;kind="background";filter="All";group="All";offset=0 end
     f:SetScript("OnSizeChanged",render)
-    f:SetScript("OnHide",function()model=nil;identity=nil;playerId=nil;W.CloseChoices()end)
+    f:SetScript("OnHide",function()ClearPreviews();model=nil;identity=nil;playerId=nil;W.CloseChoices()end)
     f:Hide();return f
 end
