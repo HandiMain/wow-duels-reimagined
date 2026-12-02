@@ -186,8 +186,6 @@ local category="All";local offset,visible,total=0,1,0
 local rowStep=143
 local data,shown=false,false
 local showcaseModel
--- Presentation-only baseline for this visible page; no rewards or saved state.
-local seenScope,seenEarned
 local Render
 local function Select(cat)
     category=cat;offset=0;Render()
@@ -202,48 +200,6 @@ for i,cat in ipairs(all) do
     if i==1 then CollectionIcon(b.icon) else CategoryIcon(b.icon,cat,i-1) end
     filters[i]=b
 end
-local function StopSweep(f)
-    local sweep=f.completionSweep
-    ns.Motion.Stop(sweep)
-    sweep.left:Hide();sweep.right:Hide();sweep.bar:Hide()
-end
-local function ReducedMotion()
-    return ns.Settings and ns.Settings.Get and ns.Settings.Get("reduceMotion")==true
-end
-local function SweepHalf(f,reverse)
-    local t=f:CreateTexture(nil,"OVERLAY",nil,5)
-    ns.Chrome.Sharp(t)
-    t:SetColorTexture(1,.75,.30,.11)
-    if type(t.SetGradient)=="function" and type(CreateColor)=="function" then
-        local clear,lit=CreateColor(1,.75,.30,0),CreateColor(1,.75,.30,.24)
-        if not pcall(t.SetGradient,t,"HORIZONTAL",reverse and lit or clear,reverse and clear or lit) then
-            t:SetColorTexture(1,.75,.30,.11)
-        end
-    end
-    t:Hide();return t
-end
-local function StartSweep(f)
-    StopSweep(f)
-    if ReducedMotion() or not f:IsVisible() then return end
-    local sweep=f.completionSweep
-    ns.Motion.Value(sweep,0,1,.62,function(_,p)
-        if p>=1 or ReducedMotion() or not f:IsVisible() then StopSweep(f);return end
-        local w,h=f:GetWidth(),f:GetHeight()
-        local half=math.max(18,math.min(46,w*.075))
-        local center=2-half+(w-4+2*half)*p
-        local alpha=math.min(1,p*8,(1-p)*8)
-        local function Half(t,a,b)
-            local left,right=math.max(2,a),math.min(w-2,b)
-            if right-left>=1 and h>4 then
-                Place(t,f,left,2,right-left,h-4);t:SetAlpha(alpha);t:Show()
-            else t:Hide() end
-        end
-        Half(sweep.left,center-half,center)
-        Half(sweep.right,center,center+half)
-        sweep.bar:SetAlpha(.24*math.sin(math.pi*p))
-        sweep.bar:Show()
-    end)
-end
 local function Row()
     local f=Panel(list);f.icon=Icon(f)
     f.name=Label(f,"",16,C.pale);f.desc=Label(f,"",12,C.text)
@@ -252,10 +208,6 @@ local function Row()
     f.track=Panel(f);f.fill=f.track:CreateTexture(nil,"ARTWORK",nil,2)
     f.fill:SetColorTexture(1,.73,.25,1);f.counter=Label(f.track,"",12,C.text,"CENTER")
     f.counter:SetAllPoints(f.track)
-    local barLight=f.track:CreateTexture(nil,"OVERLAY",nil,1)
-    barLight:SetAllPoints(f.fill);barLight:SetColorTexture(1,.84,.40,1);barLight:Hide()
-    f.completionSweep={left=SweepHalf(f,false),right=SweepHalf(f,true),bar=barLight}
-    f:HookScript("OnHide",StopSweep)
     f.medallion=Crop(f,"ARTWORK",1,768,274,128,92)
     f.points=Label(f,"",21,C.pale,"CENTER");f.pointsLabel=Label(f,"Points",11,C.text,"CENTER")
     f.state=Label(f,"",12,C.pale,"CENTER");f.when=Label(f,"",11,C.muted,"CENTER")
@@ -270,10 +222,6 @@ local MAX_VISIBLE_ROWS=18
 local bar=W.ScrollBar(list,function()return visible,total,offset end,function(v)U.SetPageScroll(nil,v)end,{rowPixels=function()return rowStep end,rowGap=5})
 list:EnableMouseWheel(true);list:SetScript("OnMouseWheel",function(_,d)U.SetPageScroll(nil,offset-(d>0 and 1 or -1))end)
 local function Paint(f,r,w,h)
-    if f.sweepID~=r.id or f.sweepScope~=data.scope or not r.earned or r.unavailable or r.testOnly then
-        StopSweep(f)
-    end
-    f.sweepID,f.sweepScope=r.id,data.scope
     local color=r.earned and C.gold or colors[r.rarity] or C.gold
     if r.unavailable or r.progress==0 then color=C.muted end
     local rim=f.skin and f.skin.groups and f.skin.groups[4]
@@ -382,40 +330,20 @@ Render=function()
     for i,f in ipairs(rows) do
         local r=i<=visible and selected[offset+i]
         f:SetShown(not not r)
-        if r then Place(f,list,0,(i-1)*(rowH+5),listW-18,rowH);Paint(f,r,listW-18,rowH)
-        else f.sweepID,f.sweepScope=nil,nil;StopSweep(f) end
+        if r then Place(f,list,0,(i-1)*(rowH+5),listW-18,rowH);Paint(f,r,listW-18,rowH) end
     end
     empty:SetShown(total==0);bar:Refresh()
 end
 local function GetPageScroll()return offset end
 local function SetPageScroll(_,v)offset=math.max(0,math.floor(tonumber(v) or 0));Render()end
 local function RefreshPage()
-    if not shown or not page:IsVisible() then data=nil;seenScope,seenEarned=nil,nil;return end
+    if not shown or not page:IsVisible() then data=nil;return end
     local ok,result=pcall(ns.Achievements.Current)
     if ok then data=result else
         data=ns.Achievements.Evaluate({scope="LOCAL",storageReason="unavailable"})
         if ns.Diagnostics then ns.Diagnostics.Record("Achievements","Data provider unavailable") end
     end
-    local newly={}
-    if data and not data.storageReason and not data.recordingDisabled then
-        local previous=seenScope==data.scope and seenEarned or nil
-        local nextEarned={}
-        for _,r in ipairs(data.rows) do
-            if not r.unavailable and not r.testOnly then
-                nextEarned[r.id]=r.earned==true
-                if previous and previous[r.id]==false and r.earned then newly[r.id]=true end
-            end
-        end
-        seenScope,seenEarned=data.scope,nextEarned
-    else
-        seenScope,seenEarned=nil,nil
-    end
     Render()
-    if data and page:GetWidth()>=10 and page:GetHeight()>=10 then
-        for _,f in ipairs(rows) do
-            if f.sweepScope==data.scope and f:IsVisible() and newly[f.sweepID] then StartSweep(f) end
-        end
-    end
 end
 local function ShowPage(on)
     local wasShown=page:IsShown()
@@ -425,8 +353,7 @@ end
 page:SetScript("OnSizeChanged",Render)
 page:SetScript("OnShow",function()if shown then U.Refresh()end end)
 page:HookScript("OnHide",function()
-    data=nil;showcaseModel=nil;seenScope,seenEarned=nil,nil
-    for _,f in ipairs(rows) do StopSweep(f) end
+    data=nil;showcaseModel=nil
     for _,b in ipairs(tabs) do b.ResetMotion() end
     for _,b in ipairs(filters) do b.ResetMotion() end
 end)
