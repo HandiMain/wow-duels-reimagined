@@ -14,6 +14,8 @@ local timer,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
 local vignettePulse=false
 local animation={}
+local sampleStats={124600,37200,18900}
+local statTargets,statsSettled
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
@@ -109,7 +111,7 @@ local function CancelTimer()
 end
 local function Clear()
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
-    M.Stop(animation)
+    M.Stop(animation);statTargets=nil;statsSettled=false
     if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
 end
@@ -156,6 +158,17 @@ local function PaintVignette()
     edge:SetAlpha(p<=peak and intensity*envelope or resting+(intensity-resting)*envelope)
 end
 
+-- Only the explicitly labeled sample currently supplies numeric totals.
+-- The result owner has no verified live per-duel stat producer yet.
+local function PaintStats(p)
+    if not statTargets or statsSettled then return end
+    local fraction=S.Get("reduceMotion") and 1 or math.max(0,math.min(1,(p-.34)/.66))
+    for i,value in ipairs(statTargets) do
+        local n=math.floor(value*fraction+.5)
+        statValues[i]:SetText(n>=1000 and string.format("%.1fK",n/1000) or tostring(n))
+    end
+    statsSettled=fraction>=1
+end
 local function Progress(v)
     local p=math.max(0,math.min(1,v))
     visibleProgress=p
@@ -165,6 +178,7 @@ local function Progress(v)
     subtitle:SetAlpha(math.max(0,math.min(1,(p-.12)*1.7)))
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     PaintVignette()
+    PaintStats(p)
     if current and current.series then
         local scoreAlpha=math.max(0,math.min(1,(p-.20)*2.1))
         seriesScore:SetAlpha(scoreAlpha)
@@ -207,8 +221,9 @@ local function Show(data)
         rank.label:SetText(data.preview and (win and "+10 Rating" or "-9 Rating") or "Rating not confirmed")
         detail:SetText(data.preview and "PREVIEW  •  SAMPLE DATA" or "Locally observed result")
     end
-    local stats=data.preview and not data.tournament and {"124.6K","37.2K","18.9K"} or {"Not observed","Not observed","Not observed"}
-    for i,v in ipairs(statValues) do v:SetText(stats[i]) end
+    statTargets=data.preview and not data.tournament and not series and sampleStats or nil
+    statsSettled=false
+    for i,v in ipairs(statValues) do v:SetText("Not observed") end
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true)
     Progress(0)
@@ -345,6 +360,7 @@ function R.Refresh()
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true)
         PaintVignette()
+        if S.Get("reduceMotion") then PaintStats(1) end
     end
 end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
