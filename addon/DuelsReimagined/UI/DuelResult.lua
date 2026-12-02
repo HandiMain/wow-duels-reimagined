@@ -202,21 +202,20 @@ local function PaintVignette()
     end
     local win=current.outcome=="won" or current.outcome=="they_fled"
     local p=visibleProgress
-    if S.Get("reduceMotion") then
-        vignettePulse=false
-        edge:SetAlpha((win and .14 or .09)*p)
-        return
+    -- Preserve the original persistent vignette throughout the result.
+    -- The optional entrance accent settles to this same opacity.
+    local resting=.28
+    if S.Get("reduceMotion") or not vignettePulse or p>=1 then
+        vignettePulse=false;edge:SetAlpha(resting*p);return
     end
-    if not vignettePulse or p>=1 then
-        vignettePulse=false;edge:SetAlpha(0);return
-    end
-    -- A single smooth rise and fall, not a repeating flash. The existing
-    -- .68-second entrance supplies eased progress and the original colors.
+    -- Rise to one bounded peak, then smoothly settle into the original
+    -- vignette. The existing reveal/exit clock owns all opacity changes.
     local peak=.32
+    local intensity=win and .52 or .38
     local u=p<=peak and p/peak or (1-p)/(1-peak)
     u=math.max(0,math.min(1,u))
     local envelope=u*u*(3-2*u)
-    edge:SetAlpha((win and .52 or .27)*envelope)
+    edge:SetAlpha(p<=peak and intensity*envelope or resting+(intensity-resting)*envelope)
 end
 
 local function Progress(v)
