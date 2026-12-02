@@ -53,6 +53,12 @@ description:SetWidth(WIDTH - PAD * 2)
 description:SetJustifyH("LEFT")
 description:SetWordWrap(true)
 if description.SetSpacing then description:SetSpacing(2) end
+local rankBadge=tip:CreateTexture(nil,"ARTWORK",nil,2)
+rankBadge:SetSize(36,36);rankBadge:Hide()
+local progressTrack=tip:CreateTexture(nil,"ARTWORK",nil,1)
+progressTrack:SetColorTexture(.13,.10,.07,1);progressTrack:Hide()
+local progressFill=tip:CreateTexture(nil,"ARTWORK",nil,2)
+progressFill:SetColorTexture(unpack(C.gold));progressFill:Hide()
 tip:SetAlpha(0)
 tip:Hide()
 
@@ -156,6 +162,16 @@ function Tooltips.Show(owner, source)
     Motion.Stop(tip)
     activeOwner = owner
     heading:SetText(title)
+    local badge=type(data)=="table" and Value(data.rankBadge,owner)
+    local fraction=type(data)=="table" and Value(data.progress,owner)
+    local showBadge=type(badge)=="number" and badge>=0 and badge<=7 and badge==math.floor(badge)
+    local showProgress=type(fraction)=="number" and fraction>=0 and fraction<=1
+    rankBadge:SetShown(showBadge);progressTrack:SetShown(showProgress);progressFill:SetShown(showProgress and fraction>0)
+    if showBadge then
+        rankBadge:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelCompetitiveAtlas.png")
+        rankBadge:SetTexCoord(badge/8,(badge+1)/8,0,.5)
+        rankBadge:ClearAllPoints();rankBadge:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD)
+    end
     description:SetText(body or "")
     description:SetShown(body ~= nil)
     divider:SetShown(body ~= nil)
@@ -168,19 +184,29 @@ function Tooltips.Show(owner, source)
     local screenWidth=Number(UIParent,"GetWidth")
     local width=screenWidth and math.max(100,math.min(WIDTH,screenWidth/scale-2*GAP)) or WIDTH
     heading:ClearAllPoints()
-    heading:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD)
-    heading:SetWidth(math.max(1,width-2*PAD))
+    local badgeInset=showBadge and 44 or 0
+    heading:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD+badgeInset,-PAD)
+    heading:SetWidth(math.max(1,width-2*PAD-badgeInset))
     description:SetWidth(math.max(1,width-2*PAD))
     tip:SetAlpha(0)
     tip:Show()
-    local hTitle=math.max(19,Number(heading,"GetStringHeight") or 19)
+    local hTitle=math.max(showBadge and 36 or 19,Number(heading,"GetStringHeight") or 19)
     local hDetail=body and math.max(15,Number(description,"GetStringHeight") or 15) or 0
     divider:ClearAllPoints()
     divider:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD-hTitle-7)
     divider:SetPoint("TOPRIGHT",tip,"TOPRIGHT",-PAD,-PAD-hTitle-7)
     description:ClearAllPoints()
     description:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD-hTitle-15)
-    tip:SetSize(width,PAD*2+hTitle+(body and 15+hDetail or 0))
+    local contentH=hTitle+(body and 15+hDetail or 0)
+    if showProgress then
+        local barW=math.max(1,width-2*PAD)
+        progressTrack:ClearAllPoints();progressTrack:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD-contentH-8)
+        progressTrack:SetSize(barW,6)
+        progressFill:ClearAllPoints();progressFill:SetPoint("TOPLEFT",progressTrack,"TOPLEFT",0,0)
+        progressFill:SetSize(math.max(1,barW*fraction),6)
+        contentH=contentH+14
+    end
+    tip:SetSize(width,PAD*2+contentH)
     tip:ClearAllPoints()
     Place(owner,anchor,ownerScale,parentScale)
     if Reduced() then tip:SetAlpha(1) else Motion.Fade(tip,1,.18) end
