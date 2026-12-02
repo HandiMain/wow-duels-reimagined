@@ -90,7 +90,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             "Media/Icons/DuelsDRIcon.png",
             "Media/Icons/DuelsNavigationAtlas.png",
             "Media/Skin/NeutralMasks.tga",
-            "Media/Artwork/Landing/LandingWordmark.png",
+            "Media/Artwork/Landing/LandingArenaWordmark.png",
             "Media/Textures/ToggleTrack.tga",
             "Media/Textures/ToggleThumb.tga",
             "Media/Textures/SliderThumb.tga",

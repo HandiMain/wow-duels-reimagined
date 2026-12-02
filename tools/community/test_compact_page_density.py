@@ -18,16 +18,19 @@ class CompactPageDensityTests(unittest.TestCase):
             'brandArea:SetPoint("LEFT", header, "LEFT", 14, 0)',
             'Drag(brandDrag)',
             'DuelBrand.png',
-            '-- The approved static identity has ONE paint owner.',
+            'local BRAND_SPLIT = 80',
+            'local swordBrand=BrandTexture(3)',
+            'local exactBrand=BrandTexture(3)',
             'brandArea:SetPoint("RIGHT", searchBox, "LEFT", -12, 0)',
-            'exactBrand:SetTexCoord(0, 384/512, 25/128, 93/128)',
+            'exactBrand:SetTexCoord(BRAND_SPLIT/512, 384/512, 25/128, 93/128)',
         ):
             self.assertIn(marker, w)
         landing = src("UI/BlizzardSettings.lua")
-        self.assertIn("LandingWordmark.png", landing)
-        self.assertIn('SourceImage("LandingCrest.png"', landing)
-        self.assertIn('SourceImage("LandingRule.png"', landing)
-        self.assertIn("Style.Skin(surface, LANDING_BG", landing)
+        self.assertIn("LandingArenaWordmark.png", landing)
+        self.assertIn('SourceImage("LandingArenaCrest.png"', landing)
+        self.assertIn('SourceImage("LandingArenaRule.png"', landing)
+        self.assertIn('SourceImage("LandingArena.png"', landing)
+        self.assertNotIn("Style.Skin(surface, LANDING_BG", landing)
         self.assertNotIn("DuelsLandingEmblem.png", landing)
 
     def test_footer_shortcuts_and_content_tabs_are_compact(self):
@@ -40,7 +43,7 @@ class CompactPageDensityTests(unittest.TestCase):
             'Window.nav:SetScript("OnSizeChanged", FitSubTabs)',
         ):
             self.assertIn(marker, n)
-        self.assertIn("primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }", n)
+        self.assertIn("primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }", n)
         self.assertIn("SetPatchUnread = function(unread)", n)
 
     def test_appearance_fits_compact_window_viewport(self):

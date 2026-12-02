@@ -5,13 +5,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ADDON = ROOT / "addon" / "DuelsReimagined"
-ART = ADDON / "Media" / "Artwork" / "Landing" / "LandingWordmark.png"
+ART = ADDON / "Media" / "Artwork" / "Landing" / "LandingArenaWordmark.png"
 
 class OptionFiveBrandingTests(unittest.TestCase):
     def test_artwork_wordmark_png_with_alpha(self):
         data = ART.read_bytes()
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(struct.unpack(">II", data[16:24]), (544, 74))
+        self.assertEqual(struct.unpack(">II", data[16:24]), (562, 53))
         # RGBA wordmark (PNG color type 6) has real transparent pixels.
         # The main-window DuelBrand asset remains separately protected.
         self.assertEqual(data[25], 6)
@@ -22,6 +22,12 @@ class OptionFiveBrandingTests(unittest.TestCase):
         for obsolete in (
             "Media/Brand/DuelsLandingEmblem.png",
             "Media/Icons/DuelsCrestIcon.png",
+            "Media/Artwork/Landing/LandingWordmark.png",
+            "Media/Artwork/Landing/LandingCrest.png",
+            "Media/Artwork/Landing/LandingRule.png",
+            "Media/Artwork/Landing/LandingPrimary.png",
+            "Media/Artwork/Landing/LandingSecondary.png",
+            "Media/Artwork/Landing/LandingBattlefield.jpg",
         ):
             with self.subTest(asset=obsolete):
                 self.assertFalse((ADDON / obsolete).exists())
@@ -32,7 +38,7 @@ class OptionFiveBrandingTests(unittest.TestCase):
         self.assertIn("DuelBrand.png", window)
         self.assertNotIn("Option5HeaderLogo.png", window)
         self.assertNotIn("DuelsReimagined-HeaderLogoFlat.png", window)
-        self.assertIn("LandingWordmark.png", landing)
+        self.assertIn("LandingArenaWordmark.png", landing)
         self.assertNotIn("DuelsLandingEmblem.png", landing)
         self.assertNotIn("DuelsReimagined-HeaderLogoFlat.png", landing)
         self.assertIn("local visualWidth = math.min(330, available)", window)
@@ -51,9 +57,10 @@ class OptionFiveBrandingTests(unittest.TestCase):
         self.assertIn('ns.Settings.Get("reduceMotion")==true', window)
         self.assertNotIn("BrandLayer(C.gold,       0.50, 0.75, 3)", window)
         self.assertNotIn('local underline = CreateFrame(', window)
-        self.assertIn('SourceImage("LandingCrest.png"', landing)
-        self.assertIn('SourceImage("LandingRule.png"', landing)
-        self.assertIn('Style.Skin(surface, LANDING_BG', landing)
+        self.assertIn('SourceImage("LandingArenaCrest.png"', landing)
+        self.assertIn('SourceImage("LandingArenaRule.png"', landing)
+        self.assertIn('SourceImage("LandingArena.png"', landing)
+        self.assertNotIn('Style.Skin(surface, LANDING_BG', landing)
         self.assertNotIn('Style.TintedImage(logo', landing)
 
     def test_existing_responsive_header_contracts_unchanged(self):
