@@ -401,6 +401,14 @@ local function ReadRanks()
     local ok,data=pcall(ns.CompetitiveStorage.ReadPeerView,time)
     if ok and data and data.view and data.replay then rankView,rankSeason=data.view,data.replay.season end
 end
+-- Read-only projection for the ranked countdown. Never rebuild a view
+-- on the critical countdown path, or substitute preview/estimated data.
+function H.CachedConfrontationRating(guid)
+    if preview or rankDirty or not rankView or not rankSeason or type(guid)~="string" then return nil end
+    local p=rankView.ProfileSummary(guid,rankSeason)
+    local rating=p and p.rating
+    if type(rating)=="number" and rating==rating and rating>=0 and rating<math.huge then return rating end
+end
 local function PaintSide(side,id,unit,own)
     side.id=id and id.guid;side.profile=false
     local v=id and (id.metadata or id)

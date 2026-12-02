@@ -562,6 +562,13 @@ countdownPreview:SetScript("OnClick",function()
     if not ok and ns.Feedback then ns.Feedback.Toast(why,countdownPreview) end
 end)
 RegisterOption("previewDuelCountdown","Preview countdown","Play the countdown animation without starting a duel","combatvisuals",countdownPreview)
+local rankedPreview=Style.Action(countdownCard,"Preview ranked confrontation","footer")
+rankedPreview:SetHeight(30)
+rankedPreview:SetScript("OnClick",function()
+    local ok,why=ns.DuelCountdown.PreviewRanked()
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,rankedPreview) end
+end)
+RegisterOption("previewRankedConfrontation","Preview ranked confrontation","Preview the ranked countdown with simulated players","combatvisuals",rankedPreview)
 local editLayout=Style.Action(countdownCard,"Edit layout","footer")
 editLayout:SetHeight(30)
 MarkPosition(editLayout,countdownCard,-657)
@@ -1072,7 +1079,7 @@ if warConsentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]=
 function appearance:Relayout(width) LayoutPage(self, appearanceGroups, width) end
 function interface:Relayout(width) LayoutPage(self, interfaceGroups, width) end
 function widgetPage:Relayout(width) LayoutPage(self, widgetGroups, width) end
-local combatGroups={{card=countdownCard,entries={{widget=countdownRow},{widget=countdownChoice},{widget=countdownFont},{widget=countdownSounds},{widget=soundPack},{widget=audioChannel},{widget=fightSounds},{widget=fightPack},{widget=fightChannel},{widget=countdownPreview,height=30},{widget=editLayout,height=30}}},
+local combatGroups={{card=countdownCard,entries={{widget=countdownRow},{widget=countdownChoice},{widget=countdownFont},{widget=countdownSounds},{widget=soundPack},{widget=audioChannel},{widget=fightSounds},{widget=fightPack},{widget=fightChannel},{widget=countdownPreview,height=30},{widget=rankedPreview,height=30},{widget=editLayout,height=30}}},
     {card=resultCard,entries={{widget=resultVisual},{widget=resultVignette},{widget=victoryAudio.enabled},{widget=victoryAudio.pack},{widget=victoryAudio.channel},{widget=defeatAudio.enabled},{widget=defeatAudio.pack},{widget=defeatAudio.channel},{widget=victoryPreview,height=30},{widget=defeatPreview,height=30}}}}
 function combatVisuals:Relayout(width) LayoutPage(self,combatGroups,width) end
 appearance:Relayout(appearance:GetWidth())

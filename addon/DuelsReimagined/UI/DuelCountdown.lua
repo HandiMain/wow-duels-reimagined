@@ -47,6 +47,8 @@ local tournamentFinish
 local showdownRound,showdownTitle,showdownEmblem
 local SetupShowdown
 local layoutDraft
+local versus,versusSides,versusData
+local rankedPreview,rankedEntrance
 local BASE_W,BASE_H=480,240
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
@@ -68,7 +70,7 @@ local function ApplyLayout()
     if layoutDraft then x,y,scale=unpack(layoutDraft)
     else x,y,scale=Settings.GetVisualLayout("countdown") end
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
-    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,BASE_W,BASE_H)
+    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 620 or BASE_W,versusData and 300 or BASE_H)
     if not x then return end
     root:SetScale(scale);root:ClearAllPoints()
     root:SetPoint("CENTER",UIParent,"CENTER",(x-.5)*w/scale,(y-.5)*h/scale)
@@ -83,6 +85,8 @@ local function Clear()
     StopTimer();Hide()
     if ns.CountdownAudio then ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
     cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
+    rankedPreview,rankedEntrance,versusData=nil,nil,nil
+    if versus then versus:Hide() end
     tournamentFinish=nil;showdownRound=nil
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
     previewLabel:SetText("COUNTDOWN PREVIEW")
@@ -92,8 +96,8 @@ local function Live(s,id)
         s.active.id==id and (s.active.kind=="standard" or s.active.kind=="unclassified") and
         not s.active.finishSeen and not s.active.result
 end
-local function Font(value)
-    local size=value=="FIGHT!" and 100 or 156
+local function Font(value,compact)
+    local size=value=="FIGHT!" and 100 or compact and 100 or 156
     -- These private display glyphs are not registered with Style/Theme.
     -- Resolve the player's explicit choice directly; never use the global
     -- theme or a provider's automatic font override (even as fallback).
@@ -283,16 +287,159 @@ local function RenderPreset(p,fight,value)
     end
     MoveGlyph(x,y,scale,a)
 end
+-- Presentation only: use the frozen detector identities and the competitive
+-- agreement state, not the current target or the player's preferred mode.
+local function RankedData()
+    if rankedPreview then
+        return { {name="Shadowweaver",class="PRIEST",rating="1840"},
+                 {name="Ironblade",class="WARRIOR",rating="1865"} }
+    end
+    if preview or not cycle or not ns.CompetitiveLifecycle then return end
+    local snap=Read(ns.DuelDetection.GetSnapshot)
+    if not Live(snap,cycle) then return end
+    local a=snap.active
+    if a.duelMode~=nil or a.kind=="death_duel" then return end
+    local agreement=Read(ns.CompetitiveLifecycle.GetSnapshot)
+    if not agreement or agreement.duelMode~="Ranked candidate" or
+        agreement.duelReason~="candidate" or agreement.peerState~="accepted" then return end
+    if versusData then return versusData end
+    local function Side(id,fallback)
+        local m=id and (id.metadata or id) or {}
+        local name=m.name or (id and (id.display or id.fullName)) or fallback
+        if type(name)~="string" or #name>128 or #name==0 then name=fallback end
+        local class=type(m.class)=="string" and m.class:match("^[A-Z]+$") and m.class or nil
+        local rating=ns.DuelHUD and Read(ns.DuelHUD.CachedConfrontationRating,id and id.guid)
+        return {name=name,class=class,rating=rating}
+    end
+    return {Side(a.player,"You"),Side(a.opponent,"Opponent")}
+end
+
+-- Independent portrait, bronze rims, name plates, live text and energy.
+-- No screenshot backgrounds, models, added events or separate countdown.
+local VS_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
+local VS_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPortraitMask.png"
+local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={.86,.48,.20},MAGE={.30,.72,1},
+    WARLOCK={.65,.42,.90},ROGUE={1,.86,.27},DRUID={1,.49,.18},
+    HUNTER={.51,.79,.33},PALADIN={1,.54,.75},SHAMAN={.24,.48,1},
+    DEATHKNIGHT={.83,.13,.23},MONK={.24,.90,.63},DEMONHUNTER={.68,.37,.87},
+    EVOKER={.27,.68,.62}}
+local VS_NAMES={DEATHKNIGHT="Death Knight",DEMONHUNTER="Demon Hunter"}
+local function BuildVersus()
+    if versus then return end
+    local f=CreateFrame("Frame","DuelsReimaginedConfrontation",root)
+    f:SetSize(620,300);f:SetPoint("CENTER",root,"CENTER",0,0)
+    f:EnableMouse(false);f:Hide()
+    local function Text(parent,value,size,x,y,w,height)
+        local label=ns.Style.Text(parent,value,size,{1,.84,.55},true,"display")
+        label:SetPoint("CENTER",parent,"CENTER",x,y);label:SetSize(w,height)
+        label:SetJustifyH("CENTER");label:SetWordWrap(false)
+        if ns.Style.ConstrainText then ns.Style.ConstrainText(label,w,height,10) end
+        return label
+    end
+    local function Plate(parent,w,h,x,y,kind)
+        local p=CreateFrame("Frame",nil,parent);p:SetSize(w,h)
+        p:SetPoint("CENTER",parent,"CENTER",x,y);p:EnableMouse(false)
+        ns.Style.Plate(p,kind,{corner=12})
+        return p
+    end
+    local header=Plate(f,256,42,0,124,"gold")
+    Text(header,"RANKED DUEL",23,0,0,248,36)
+    local crest=Plate(f,78,50,0,-94,"gold")
+    Text(crest,"VS",32,0,0,74,45)
+    local swords=f:CreateTexture(nil,"OVERLAY")
+    swords:SetTexture(VS_ATLAS);swords:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
+    swords:SetSize(30,30);swords:SetPoint("BOTTOM",header,"TOP",0,-9)
+    local centerRing=f:CreateTexture(nil,"ARTWORK")
+    centerRing:SetTexture(art);centerRing:SetTexCoord(0,.5,0,1)
+    centerRing:SetSize(152,152);centerRing:SetPoint("CENTER",f,"CENTER")
+    centerRing:SetVertexColor(1,.73,.32,1);centerRing:SetAlpha(.72)
+    local sides={}
+    for i=1,2 do
+        local side=CreateFrame("Frame",nil,f);side:SetSize(188,220);side:EnableMouse(false)
+        side:SetPoint("CENTER",f,"CENTER",i==1 and -197 or 197,0)
+        local energy=side:CreateTexture(nil,"BACKGROUND")
+        energy:SetTexture(art);energy:SetTexCoord(.5,1,0,1)
+        energy:SetSize(220,190);energy:SetPoint("CENTER",side,"CENTER",0,35)
+        energy:SetBlendMode("ADD");energy:SetAlpha(.38)
+        local portrait=side:CreateTexture(nil,"ARTWORK")
+        portrait:SetSize(106,106);portrait:SetPoint("CENTER",side,"CENTER",0,45)
+        if side.CreateMaskTexture and portrait.AddMaskTexture then
+            pcall(function()
+                local mask=side:CreateMaskTexture()
+                mask:SetTexture(VS_MASK,"CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+                mask:SetAllPoints(portrait);portrait:AddMaskTexture(mask)
+            end)
+        end
+        local rim=side:CreateTexture(nil,"OVERLAY")
+        local x=i==1 and 342 or 396
+        rim:SetTexture(VS_ATLAS);rim:SetTexCoord((x+.5)/512,(x+47.5)/512,238.5/512,285.5/512)
+        rim:SetSize(130,130);rim:SetPoint("CENTER",portrait,"CENTER")
+        rim:SetVertexColor(1,.82,.48,1)
+        local nameplate=Plate(side,184,34,0,-34,"dark")
+        local name=Text(nameplate,"",18,0,0,174,30)
+        local class=Text(side,"",14,0,-63,180,22)
+        local rating=Text(side,"",16,0,-87,180,24)
+        sides[i]={frame=side,energy=energy,portrait=portrait,name=name,class=class,rating=rating}
+    end
+    versus,versusSides=f,sides
+end
+local function PaintVersus(data)
+    BuildVersus()
+    for i,v in ipairs(data) do
+        local side=versusSides[i]
+        side.name:SetText(v.name)
+        local class=v.class
+        local path=class and "Interface\\Icons\\ClassIcon_"..class or "Interface\\Icons\\INV_Misc_QuestionMark"
+        if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.portrait,path) then side.portrait:SetTexture(path) end
+        local label=class and (VS_NAMES[class] or class:sub(1,1)..class:sub(2):lower()) or "Class unknown"
+        side.class:SetText(label)
+        side.rating:SetText(v.rating and tostring(v.rating) or "")
+        local color=VS_COLORS[class] or {1,.72,.35}
+        side.energy:SetVertexColor(color[1],color[2],color[3],1)
+        side.frame:SetAlpha(1)
+        side.frame:ClearAllPoints()
+        side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -197 or 197,0)
+    end
+    versus:Show()
+end
 local function ShowStage(value,seconds)
-    Hide();ApplyLayout();Font(value);ResetLayers(selectedStyle);previewLabel:SetShown(preview==true and not layoutDraft)
+    Hide()
+    local fight=value=="FIGHT!"
+    local data=not fight and RankedData() or nil
+    if data then
+        local ok=pcall(PaintVersus,data)
+        if not ok then data=nil end
+    end
+    versusData=data
+    if not data and versus then versus:Hide() end
+    ApplyLayout();Font(value,data~=nil);ResetLayers(selectedStyle);previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
+    if data then
+        -- Keep the number steady and centered for all three stages. Only
+        -- the first entrance moves; the original fight cue stays unchanged.
+        glyph:SetAlpha(1);glyph:SetScale(1)
+        for _,t in ipairs(sparks) do t:Hide() end
+        if not rankedEntrance and not Settings.Get("reduceMotion") then
+            rankedEntrance=true
+            local function Enter(_,p)
+                if Settings.Get("reduceMotion") then p=1 end
+                for i,side in ipairs(versusSides) do
+                    local direction=i==1 and -1 or 1
+                    side.frame:ClearAllPoints()
+                    side.frame:SetPoint("CENTER",versus,"CENTER",direction*(197+20*(1-p)),0)
+                    side.frame:SetAlpha(.45+.55*p)
+                end
+            end
+            Enter(nil,0);Motion.Value(animKey,0,1,.28,Enter)
+        end
+        return
+    end
     if Settings.Get("reduceMotion") then
         glyph:SetScale(1);glyph:SetAlpha(1);glow:SetAlpha(0);ring:SetAlpha(0)
         for _,t in ipairs(sparks) do t:Hide() end
         return
     end
     for _,t in ipairs(sparks) do t:Show() end
-    local fight=value=="FIGHT!"
     local span=math.max(.06,seconds)
     local start=Now()
     RenderPreset(0,fight,value)
@@ -403,6 +550,18 @@ function V.Preview()
     Clear();preview=true;deadline=now+3;selectedStyle=Settings.Get("duelCountdownStyle") or "impact";Tick()
     return true
 end
+function V.PreviewRanked()
+    if not ready or layoutDraft or not Settings.Get("duelCountdownVisual") or not ns.Client.IsSupported()
+        or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Countdown unavailable." end
+    local snap=ns.DuelDetection.GetSnapshot()
+    if Read(InCombatLockdown)~=false or not snap or snap.state~="idle" or snap.active or snap.challenge then return false,"Finish combat or your duel first." end
+    if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first." end
+    local now=Now();if not now then return false,"Countdown unavailable." end
+    Clear();preview=true;rankedPreview=true;deadline=now+3
+    selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
+    previewLabel:SetText("RANKED PREVIEW - SIMULATED");Tick()
+    return true
+end
 SetupShowdown=function(round)
     if not showdownTitle then
         showdownTitle=root:CreateFontString(nil,"OVERLAY")
@@ -449,5 +608,5 @@ events:SetScript("OnEvent",function(_,event)
         ready=ns.Client.IsSupported()
         if ready then unsubscribe=ns.DuelDetection.Subscribe(Receive);ApplyLayout() end
     elseif event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then ApplyLayout()
-    elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_DISABLED" and preview then Clear() end
+    elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_DISABLED" and (preview or versusData) then Clear() end
 end)

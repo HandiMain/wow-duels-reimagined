@@ -92,6 +92,35 @@ Advance(108.02);assert(Text("2"))
 V.Refresh();assert(not root:IsShown() and V.GetDiagnosticResources().timers==0)
 prefs.duelCountdownVisual=false;Observe(2,3);assert(not root:IsShown())
 assert(#frames==count)
+-- Ranked presentation reuses the real stage clock and remains opt-in
+-- through an agreed ranked candidate, not an advertised preference.
+prefs.duelCountdownVisual=true;prefs.reduceMotion=true
+ns.Style={Text=function(parent,value)local f=Frame(parent);f:SetText(value);return f end,Plate=noop}
+snap={scope="LOCAL",state="idle"}
+assert(V.PreviewRanked())
+local vs=DuelsReimaginedConfrontation
+assert(vs and vs:IsShown() and Text("RANKED PREVIEW - SIMULATED") and Text("Shadowweaver") and Text("1840"))
+Advance(now+1.01);assert(vs:IsShown() and Text("2"))
+Advance(now+2.01);assert(not vs:IsShown() and Text("FIGHT!"))
+Advance(now+1);assert(not root:IsShown())
+ns.CompetitiveLifecycle={GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end}
+ns.DuelHUD={CachedConfrontationRating=function(guid)if guid=="Player-1-A" then return 1700 end end}
+local function RankedObserve(id,mode)
+    snap={scope="LOCAL",state="accepted",reason="countdown_observed",active={id=id,kind="standard",duelMode=mode,countdown=3,
+        player={guid="Player-1-A",metadata={name="Local Player",class="PRIEST"}},
+        opponent={guid="Player-2-B",metadata={name="Actual Opponent",class="WARRIOR"}}},
+        trace={{cycle=id,reason="countdown_observed",time=now}}}
+    callback(snap)
+end
+RankedObserve(100);assert(vs:IsShown() and Text("Actual Opponent") and Text("1700") and not Text("RANKED PREVIEW - SIMULATED"))
+snap={scope="LOCAL",state="idle"};callback(snap);assert(not vs:IsShown())
+RankedObserve(101,"tournament");assert(not vs:IsShown())
+snap={scope="LOCAL",state="idle"};callback(snap)
+ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Awaiting agreement"}end
+RankedObserve(102);assert(not vs:IsShown())
+snap={scope="LOCAL",state="idle"};callback(snap)
+ns.CompetitiveLifecycle=nil;ns.DuelHUD=nil
+print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament exclusion, stage and cleanup)")
 print("Duel countdown: PASS (preview, observed countdown, fight timing, cancellation, reduced motion, disabled gate, bounded regions)")
 
 -- Nine styles share the same regions and timer; verify different geometry,
