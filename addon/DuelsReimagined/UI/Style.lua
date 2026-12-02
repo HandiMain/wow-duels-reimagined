@@ -621,13 +621,13 @@ end
 -- gameplay destination. The existing Motion owner handles every tween.
 -- No plate, label, selection, navigation or hit-target geometry is animated.
 local emblemMotion={
-    hall={lift=.020,zoom=.035,glow=.22,flash=.38,seconds=.54,r=1,g=.94,b=.78},
-    leaderboard={lift=.023,zoom=.045,glow=.23,flash=.36,seconds=.68,r=1,g=.84,b=.44},
-    matchhistory={lift=.030,zoom=.025,glow=.14,flash=.25,seconds=.62,r=1,g=.89,b=.63},
-    review={lift=.029,zoom=.040,glow=.18,flash=.29,seconds=.49,r=1,g=.88,b=.60},
-    achievements={lift=.016,zoom=.050,glow=.24,flash=.40,seconds=.46,r=1,g=.91,b=.56},
-    tournaments={lift=.020,zoom=.035,glow=.21,flash=.33,seconds=.72,r=1,g=.78,b=.42},
-    wargames={lift=.018,zoom=.025,glow=.17,flash=.28,seconds=.65,r=1,g=.85,b=.62},
+    hall={lift=.040,zoom=.085,glow=.34,flash=.55,seconds=.82,r=1,g=.94,b=.78},
+    leaderboard={lift=.044,zoom=.095,glow=.39,flash=.53,seconds=.94,r=1,g=.84,b=.44},
+    matchhistory={lift=.042,zoom=.065,glow=.28,flash=.46,seconds=.86,r=1,g=.89,b=.63},
+    review={lift=.042,zoom=.090,glow=.33,flash=.50,seconds=.76,r=1,g=.88,b=.60},
+    achievements={lift=.040,zoom=.105,glow=.40,flash=.57,seconds=.80,r=1,g=.91,b=.56},
+    tournaments={lift=.044,zoom=.080,glow=.36,flash=.52,seconds=1.00,r=1,g=.78,b=.42},
+    wargames={lift=.040,zoom=.075,glow=.31,flash=.48,seconds=.90,r=1,g=.85,b=.62},
 }
 local function LivingMenuEmblem(button,icon,key,spec)
     local profile=emblemMotion[key]
@@ -652,7 +652,7 @@ local function LivingMenuEmblem(button,icon,key,spec)
         icon:ClearAllPoints()
         icon:SetSize(state.width*scale,state.height*scale)
         icon:SetPoint("TOP",button,"TOP",0,-state.buttonHeight*.055+state.buttonHeight*profile.lift*amount)
-        light:SetAlpha(math.min(.65,profile.glow*amount+profile.flash*spark))
+        light:SetAlpha(math.min(.90,profile.glow*amount+profile.flash*spark))
     end
     local function SetAmount(_,value)
         state.amount=value
@@ -677,14 +677,14 @@ local function LivingMenuEmblem(button,icon,key,spec)
             Reset()
             return
         end
-        motion.Value(state,state.amount,1,.20,SetAmount)
+        motion.Value(state,state.amount,1,.24,SetAmount)
         motion.Stop(pulse)
         motion.Value(pulse,0,1,profile.seconds,SetPulse)
     end)
     button:HookScript("OnLeave",function(self)
         if not self:IsEnabled() or not self:IsVisible() or Reduced() then Reset();return end
-        motion.Value(state,state.amount,0,.24,SetAmount)
-        motion.Value(pulse,state.spark,0,.20,SetSpark)
+        motion.Value(state,state.amount,0,.32,SetAmount)
+        motion.Value(pulse,state.spark,0,.27,SetSpark)
     end)
     button:HookScript("OnHide",Reset)
     button:HookScript("OnDisable",Reset)
