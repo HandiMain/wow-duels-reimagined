@@ -19,7 +19,7 @@ class BlizzardLandingTests(unittest.TestCase):
         toc = read("DuelsReimagined.toc")
         self.assertEqual(toc.count(r"UI\BlizzardSettings.lua"), 1)
         self.assertLess(toc.index(r"UI\AccessIcons.lua"), toc.index(r"UI\BlizzardSettings.lua"))
-        self.assertIn("## Interface: 120105, 16001", toc)
+        self.assertIn("## Interface: 120107, 16001", toc)
 
     def test_three_native_buttons_and_public_command_hints(self):
         s = read("UI/BlizzardSettings.lua")

@@ -20,7 +20,7 @@ class PatchNotesUITests(unittest.TestCase):
         self.assertEqual([toc.count(p) for p in sequence], [1] * len(sequence))
         self.assertEqual([toc.index(p) for p in sequence],
                          sorted(toc.index(p) for p in sequence))
-        self.assertIn("## Interface: 120105, 16001", toc)
+        self.assertIn("## Interface: 120107, 16001", toc)
 
     def test_single_version_data_owner_and_demo_labels(self):
         data = load("UI/PatchNotesData.lua")

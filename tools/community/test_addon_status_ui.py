@@ -66,7 +66,7 @@ class AddonStatusUIContracts(unittest.TestCase):
                       "Not confirmed", "Offline", "Not reported",
                       "No response does not mean the addon is missing.",
                       "Group information is temporarily unavailable.",
-                      "Blizzard is restricting addon messages"):
+                      "Blizzard restricts addon messages on trial accounts and in some PvP areas."):
             self.assertIn(label, page)
         self.assertIn('if not root:IsShown() then return end', page)
         self.assertIn('unsubscribe = Presence.Subscribe(Refresh)', page)
