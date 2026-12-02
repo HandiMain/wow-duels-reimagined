@@ -59,14 +59,21 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
         self.assertIn('backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)', nav)
         self.assertIn('ns.Search.Register("navigation:back", "Back", "Navigation",', nav)
 
-    def test_selection_marker_uses_single_transient_tween(self):
-        nav = read("UI/Navigation.lua")
-        for marker in ('local marker=Style.Fill(Window.rail,C.gold,"OVERLAY")',
-                       'Motion.Value(markerKey,markerY,y,.23,Paint)',
-                       'Motion.Stop(markerKey)', 'marker:Hide()',
-                       'UpdateMarker(noMotion or repaintOnly)', 'UpdateMarker(true)',
-                       'not item.button:IsEnabled()', 'ns.Settings.Get("reduceMotion")'):
+    def test_illuminated_selection_reuses_button_art_and_one_shot(self):
+        nav, style = read("UI/Navigation.lua"), read("UI/Style.lua")
+        for marker in ('Motion.Value(item.selected,0,1,.36', 
+                       'Motion.Stop(item.selected,target)',
+                       'Motion.Fade(item.selected,0,.18)',
+                       'PaintRailSelection(item,on,noMotion or repaintOnly)',
+                       'activeAlpha = isPrimary and 0.66 or 0.50',
+                       'selectionGlow=true', 'ns.Settings.Get("reduceMotion")',
+                       'Motion.Stop(item.selected,i==currentSection and item.activeAlpha or 0)'):
             self.assertIn(marker, nav)
+        self.assertNotIn('UpdateMarker', nav)
+        self.assertNotIn('markerKey', nav)
+        self.assertIn('state.selection=.40*alpha', style)
+        self.assertIn('selectionLight(self:GetAlpha())', style)
+        self.assertIn('local setPlateAlpha=selected.SetAlpha', style)
 
     def test_last_workspace_uses_only_central_account_savedvariables(self):
         settings, nav = read("Core/Settings.lua"), read("UI/Navigation.lua")

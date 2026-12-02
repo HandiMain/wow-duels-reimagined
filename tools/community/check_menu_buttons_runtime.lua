@@ -203,4 +203,26 @@ local future=Button(166,68)
 local v=S.MenuButton(future,"future","Duel Arena",{primary=true,emblemTexture="Interface\\Icons\\INV_Misc_QuestionMark",emblemAspect=1})
 assert(v.icon.path=="Interface\\Icons\\INV_Misc_QuestionMark")
 assert(v.label.text=="DUEL ARENA" and v.surface.textures[1].path:find("DRMenuPlates.png",1,true))
+-- The opt-in navigation glow preserves the V01 light owner and does not
+-- affect handbook or ordinary controls. No geometry changes on selection.
+for _,key in ipairs({"hall","options"}) do
+    local primary=key=="hall"
+    local b=Button(primary and 166 or 112,primary and 68 or 30)
+    local v=S.MenuButton(b,key,key,{primary=primary,selectionGlow=true})
+    local light
+    for _,tex in ipairs(v.surface.textures) do
+        if tex.blend=="ADD" and tex.all==v.icon then assert(not light);light=tex end
+    end
+    assert(light and light:GetAlpha()==0)
+    local width=v.icon.width
+    v.selected:SetAlpha(primary and .66 or .50)
+    assert(light:GetAlpha()>.15 and v.icon.width==width and not next(tweens))
+    reduced=true
+    v.selected:SetAlpha(.5)
+    assert(light:GetAlpha()>.15 and not next(tweens))
+    reduced=false
+    b.enabled=false;b:Fire("OnDisable");assert(light:GetAlpha()==0)
+    b.enabled=true;b:Fire("OnEnable");assert(light:GetAlpha()>.15)
+    v.selected:SetAlpha(0);assert(light:GetAlpha()==0 and not next(tweens))
+end
 print("Shared menu button renderer: PASS (12 destinations, live font scaling, resize, independent states, emblem, reflection and physical press lifecycle, future destination)")

@@ -732,20 +732,25 @@ local function LivingMenuEmblem(button,surface,icon,key,spec)
     light:SetBlendMode("ADD")
     light:SetVertexColor(profile.r,profile.g,profile.b)
     light:SetAlpha(0)
-    local state={amount=0,spark=0}
+    local state={amount=0,spark=0,selection=0}
     local pulse={}
     local function Reduced()
         return ns.Settings and ns.Settings.Get("reduceMotion")==true
     end
+    local function DrawLight()
+        local amount=Reduced() and 0 or state.amount
+        local spark=Reduced() and 0 or state.spark
+        local selected=button:IsEnabled() and state.selection or 0
+        light:SetAlpha(math.min(.90,selected+profile.glow*amount+profile.flash*spark))
+    end
     local function Draw()
         if not state.width then return end
         local amount=Reduced() and 0 or state.amount
-        local spark=Reduced() and 0 or state.spark
         local scale=1+profile.zoom*amount
         icon:ClearAllPoints()
         icon:SetSize(state.width*scale,state.height*scale)
         icon:SetPoint("TOP",surface,"TOP",0,-state.buttonHeight*.055+state.buttonHeight*profile.lift*amount)
-        light:SetAlpha(math.min(.90,profile.glow*amount+profile.flash*spark))
+        DrawLight()
     end
     local function SetAmount(_,value)
         state.amount=value
@@ -784,6 +789,10 @@ local function LivingMenuEmblem(button,surface,icon,key,spec)
     return function(width,height,buttonHeight)
         state.width,state.height,state.buttonHeight=width,height,buttonHeight
         Draw()
+    end,function(alpha)
+        -- Selection changes light only, never emblem geometry.
+        state.selection=.40*alpha
+        DrawLight()
     end
 end
 
@@ -813,9 +822,32 @@ function Style.MenuButton(button,key,caption,opts)
     elseif opts.emblemTexture and opts.emblemUV then
         icon:SetTexCoord(unpack(opts.emblemUV))
     end
-    local layoutEmblem
+    local layoutEmblem,selectionLight
     if primary and not opts.textOnly and not opts.emblemTexture then
-        layoutEmblem=LivingMenuEmblem(button,surface,icon,key,spec)
+        layoutEmblem,selectionLight=LivingMenuEmblem(button,surface,icon,key,spec)
+    end
+    if opts.selectionGlow and not opts.textOnly then
+        -- Primary emblems reuse V01's existing additive texture. Footer
+        -- emblems need only one static overlay, sampled from the same art.
+        if not selectionLight and spec and not opts.emblemTexture then
+            local light=MenuTexture(surface,MENU_EMBLEMS,"ARTWORK",4)
+            MenuUV(light,spec[1],spec[2],spec[3],spec[4],512,128)
+            light:SetAllPoints(icon)
+            light:SetBlendMode("ADD");light:SetVertexColor(1,.86,.66)
+            light:SetAlpha(0)
+            selectionLight=function(alpha)
+                light:SetAlpha(button:IsEnabled() and .36*alpha or 0)
+            end
+        end
+        if selectionLight then
+            local setPlateAlpha=selected.SetAlpha
+            function selected:SetAlpha(value)
+                setPlateAlpha(self,value)
+                selectionLight(self:GetAlpha())
+            end
+            button:HookScript("OnDisable",function() selectionLight(0) end)
+            button:HookScript("OnEnable",function() selectionLight(selected:GetAlpha()) end)
+        end
     end
     local label=Style.Text(surface,primary and string.upper(caption) or caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
         opts.labelColor or (primary and C.tabMuted or C.footerText),opts.outline~=false)

@@ -102,39 +102,6 @@ local patchDot, patchPulse
 
 local currentSection, currentPage
 local FitSubTabs
--- One stationary-at-rest selection marker; no page or button geometry moves.
-local marker=Style.Fill(Window.rail,C.gold,"OVERLAY")
-marker:SetSize(3,30)
-marker:Hide()
-local markerKey={}
-local markerY,markerTarget
-local function HideMarker()
-    Motion.Stop(markerKey)
-    markerY,markerTarget=nil,nil
-    marker:Hide()
-end
-local function UpdateMarker(immediate)
-    local item=currentSection and railButtons[currentSection]
-    if not item or not item.primary or not item.railCenter or
-        not item.button:IsEnabled() or not Window.frame:IsShown() then
-        HideMarker();return
-    end
-    local x,y=-item.railWidth/2-8,item.railCenter
-    local function Paint(_,value)
-        markerY=value
-        marker:ClearAllPoints()
-        marker:SetPoint("CENTER",Window.rail,"TOP",x,value)
-    end
-    marker:SetSize(3,math.max(1,item.railHeight*.58))
-    marker:Show()
-    if immediate or ns.Settings.Get("reduceMotion") or not markerY then
-        Motion.Stop(markerKey)
-        markerTarget=y;Paint(nil,y)
-    elseif markerTarget~=y then
-        markerTarget=y
-        Motion.Value(markerKey,markerY,y,.23,Paint)
-    end
-end
 local subBuilders={}
 local function EnsureSubTabs(index)
     local build=subBuilders[index]
@@ -212,6 +179,30 @@ local function FadeSelection(item, active)
     Motion.Fade(item.hover, 0, 0.13)
 end
 
+-- Navigation is the single selection owner. Reuse the plate's alpha as
+-- the only animation channel; the artwork and emblem stay in place.
+local function PaintRailSelection(item,active,immediate)
+    local target=active and item.activeAlpha or 0
+    local changed=item.selectionActive~=active
+    item.selectionActive=active
+    if immediate or ns.Settings.Get("reduceMotion") or not Window.frame:IsShown() then
+        Motion.Stop(item.selected,target)
+    elseif changed then
+        if active then
+            local from=item.selected:GetAlpha()
+            Motion.Value(item.selected,0,1,.36,function(_,p)
+                if ns.Settings.Get("reduceMotion") then
+                    Motion.Stop(item.selected,target);return
+                end
+                -- Brief ignition, then a clearly lit static resting state.
+                item.selected:SetAlpha(math.min(.92,from+(target-from)*p+.48*math.sin(math.pi*p)))
+            end)
+        else
+            Motion.Fade(item.selected,0,.18)
+        end
+    end
+end
+
 local function CanReturn()
     local _,page=PageId(currentSection,currentPage)
     return #history>0 or (page and (page.achievements or ((page.competitive or page.tournament) and page.key~="overview"))) or false
@@ -262,11 +253,8 @@ local function Select(sectionIndex, pageIndex, noMotion, repaintOnly, isBack)
 
     for i, item in ipairs(railButtons) do
         local on = i == sectionIndex
-        if noMotion then
-            item.selected:SetAlpha(on and (item.activeAlpha or 0.94) or 0)
-        else
-            FadeSelection(item, on)
-        end
+        PaintRailSelection(item,on,noMotion or repaintOnly)
+        if not noMotion and not repaintOnly then Motion.Fade(item.hover,0,.13) end
         item.label:SetTextColor(unpack(on and C.tabText or C.tabMuted))
         -- Keep the Hall's blue/red faction accents intact.
         if item.icon.SetVertexColor then item.icon:SetVertexColor(1, 1, 1, 1) end
@@ -290,7 +278,6 @@ local function Select(sectionIndex, pageIndex, noMotion, repaintOnly, isBack)
         end
     end
     if FitSubTabs then FitSubTabs(Window.nav,Window.nav:GetWidth()) end
-    UpdateMarker(noMotion or repaintOnly)
     if repaintOnly then return end
     if changed and not noMotion then SweepPage() end
     if ns.Feedback then ns.Feedback.HidePreview() end
@@ -338,7 +325,7 @@ for index, section in ipairs(sections) do
         utilityButtons[#utilityButtons + 1] = {button=button, widths=section.footerWidths or {90,120}}
     end
 
-    local menuOpts={primary=isPrimary}
+    local menuOpts={primary=isPrimary,selectionGlow=true}
     local visual=Style.MenuButton(button, section.key, section.label, menuOpts)
     local selected,hover,icon,label=visual.selected,visual.hover,visual.icon,visual.label
 
@@ -391,7 +378,7 @@ for index, section in ipairs(sections) do
 
     local item = {
         button = button, primary = isPrimary,
-        activeAlpha = isPrimary and 0.32 or 0.25,
+        activeAlpha = isPrimary and 0.66 or 0.50,
         selected = selected, hover = hover, icon = icon, label = label,
     }
     railButtons[index] = item
@@ -497,7 +484,10 @@ if ns.Feedback then
 end
 backButton:Hide()
 Window.frame:HookScript("OnHide", function()
-    HideMarker()
+    -- Finish the selected plate in place when closing; no hidden tween.
+    for i,item in ipairs(railButtons) do
+        Motion.Stop(item.selected,i==currentSection and item.activeAlpha or 0)
+    end
     if workspaceReady then CapturePage() end
     -- Back history is ephemeral presentation state, not SavedVariables.
     for i = #history, 1, -1 do history[i] = nil end
@@ -559,10 +549,8 @@ local function FitTabs(self, width)
         item.button:ClearAllPoints()
         item.button:SetPoint("TOP",self,"TOP",0,-top)
         item.button:SetSize(buttonWidth,height)
-        item.railWidth,item.railHeight,item.railCenter=buttonWidth,height,-top-height/2
         top=top+height+gap
     end
-    UpdateMarker(true)
     if railMark then
         local room=h-top-24
         railMark:SetShown(room>=72)
@@ -694,7 +682,6 @@ ns.Navigation = {
 }
 
 Window.frame:HookScript("OnShow",UpdateBack)
-Window.frame:HookScript("OnShow",function() UpdateMarker(true) end)
 
 -- Like every other real action, Back participates in the ONE Search registry.
 -- It is unavailable until the player actually has somewhere to return.
