@@ -287,16 +287,59 @@ local function Graph(parent,owner)
     local footer=T(f,"",10,C.muted,"LEFT")
     local endLabel=T(f,"",10,C.muted,"RIGHT")
     local no=T(f,"No rating progression recorded",14,C.muted,"CENTER");no:SetAllPoints(f)
+    local glows,native={},{}
+    local function Stroke(layer,sub,thickness,alpha)
+        local line
+        if type(f.CreateLine)=="function" then
+            local ok,region=pcall(f.CreateLine,f,nil,layer,nil,sub)
+            if ok and region and type(region.SetStartPoint)=="function" and type(region.SetEndPoint)=="function" and type(region.SetThickness)=="function" then
+                line=region;native[line]=true;line:SetThickness(thickness)
+            end
+        end
+        line=line or f:CreateTexture(nil,layer,nil,sub)
+        ns.Chrome.Sharp(line)
+        line:SetColorTexture(unpack(C.gold));line:SetAlpha(alpha)
+        return line
+    end
     for i=1,48 do
-        areas[i]=S.Fill(f,C.red,"BACKGROUND");areas[i]:SetAlpha(.18)
-        dots[i]=S.Fill(f,C.gold,"OVERLAY")
-        local line=f:CreateTexture(nil,"ARTWORK",nil,2);line:SetColorTexture(unpack(C.gold));segments[i]=line
+        areas[i]=f:CreateTexture(nil,"BACKGROUND")
+        ns.Chrome.Sharp(areas[i])
+        dots[i]=S.Fill(f,C.gold,"OVERLAY");ns.Chrome.Sharp(dots[i])
+        glows[i]=Stroke("ARTWORK",1,5,.12)
+        segments[i]=Stroke("ARTWORK",2,2,1)
+    end
+    -- Exact trapezoids are supported on standard and Forever clients.
+    -- If the API is missing, keep the line and omit the incorrect area.
+    local areaSupported=type(areas[1].SetVertexOffset)=="function"
+        and pcall(areas[1].SetVertexOffset,areas[1],1,0,0)
+    local gradientSupported=type(areas[1].SetGradient)=="function" and type(CreateColor)=="function"
+    local function Shade(t)
+        t:SetColorTexture(C.red[1],C.red[2],C.red[3],.13)
+        if gradientSupported then
+            local ok=pcall(t.SetGradient,t,"VERTICAL",
+                CreateColor(C.red[1],C.red[2],C.red[3],.025),
+                CreateColor(C.red[1],C.red[2],C.red[3],.16))
+            if not ok then gradientSupported=false end
+        end
+    end
+    local function DrawStroke(line,x1,y1,x2,y2,thickness,alpha)
+        if native[line] then
+            line:SetStartPoint("TOPLEFT",f,x1,-y1)
+            line:SetEndPoint("TOPLEFT",f,x2,-y2)
+        else
+            local dx,dy=x2-x1,y2-y1
+            local length=math.sqrt(dx*dx+dy*dy)
+            Place(line,f,(x1+x2)/2-length/2,(y1+y2)/2-thickness/2,length,thickness)
+            line:SetRotation(-math.atan2(dy,dx))
+        end
+        line:SetAlpha(alpha)
     end
     local function Hide()
-        for i=1,48 do areas[i]:Hide();dots[i]:Hide();segments[i]:Hide() end
+        for i=1,48 do areas[i]:Hide();dots[i]:Hide();segments[i]:Hide();glows[i]:Hide() end
     end
-    local xs,ys,lengths,fractions={},{},{},{}
+    local xs,ys,fractions={},{},{}
     local count,progress,played=0,1,false
+    local plotTop,plotBottom=0,1
     local function Reduced()
         return ns.Settings and ns.Settings.Get and ns.Settings.Get("reduceMotion")==true
     end
@@ -310,12 +353,33 @@ local function Graph(parent,owner)
                 fractions[i]=part
                 dots[i]:SetAlpha(i==1 and 1 or math.max(0,(part-.82)/.18))
                 if i>1 then
-                    local dx,dy=xs[i]-xs[i-1],ys[i]-ys[i-1]
-                    local length=lengths[i]*part
-                    local line=segments[i]
-                    Place(line,f,xs[i-1]+dx*part/2-length/2,ys[i-1]+dy*part/2-1,length,2)
-                    line:SetAlpha(part>0 and 1 or 0)
-                    areas[i]:SetAlpha(.18*part)
+                    local x1,y1=xs[i-1],ys[i-1]
+                    local x2=x1+(xs[i]-x1)*part
+                    local y2=y1+(ys[i]-y1)*part
+                    local visible=part>0
+                    segments[i]:SetShown(visible);glows[i]:SetShown(visible)
+                    if visible then
+                        DrawStroke(glows[i],x1,y1,x2,y2,5,.12)
+                        DrawStroke(segments[i],x1,y1,x2,y2,2,1)
+                    end
+                    local area=areas[i]
+                    area:Hide()
+                    if visible and areaSupported and x2>x1 and math.min(y1,y2)<plotBottom then
+                        -- Anchor the full plot-height quad; move only its top
+                        -- corners onto the same endpoints used by the line.
+                        -- Width and geometry follow the reveal, not a fade
+                        -- over a full-width block.
+                        Place(area,f,x1,plotTop,x2-x1,plotBottom-plotTop)
+                        local ok=pcall(function()
+                            area:SetVertexOffset(1,0,plotTop-y1)
+                            area:SetVertexOffset(3,0,plotTop-y2)
+                        end)
+                        if ok then area:Show()
+                        else
+                            areaSupported=false
+                            for _,region in ipairs(areas) do region:Hide() end
+                        end
+                    end
                 end
             end
         end
@@ -332,6 +396,7 @@ local function Graph(parent,owner)
         local w,h=f:GetWidth(),f:GetHeight()
         local x0,y0=43,7
         local plotW,plotH=math.max(1,w-53),math.max(1,h-27)
+        plotTop,plotBottom=y0,y0+plotH
         local low,high
         for _,p in ipairs(points) do low=math.min(low or p.rating,p.rating);high=math.max(high or p.rating,p.rating) end
         no:SetShown(not low)
@@ -347,10 +412,10 @@ local function Graph(parent,owner)
         low=math.max(0,math.floor(low/step)*step);high=math.max(low+step*4,math.ceil(high/step)*step)
         for i=1,5 do
             local y=y0+plotH*(i-1)/4
-            Place(grid[i],f,x0,y,plotW,1);grid[i]:Show()
+            Place(grid[i],f,x0,y,plotW,1);grid[i]:SetAlpha(.35);grid[i]:Show()
             Place(labels[i],f,0,y-8,36,16);Set(labels[i],Number(math.floor(high-(high-low)*(i-1)/4)));labels[i]:Show()
         end
-        for i=1,7 do Place(vertical[i],f,x0+plotW*(i-1)/6,y0,1,plotH);vertical[i]:Show() end
+        for i=1,7 do Place(vertical[i],f,x0+plotW*(i-1)/6,y0,1,plotH);vertical[i]:SetAlpha(.20);vertical[i]:Show() end
         Place(footer,f,x0,h-17,plotW/2,15);Place(endLabel,f,x0+plotW/2,h-17,plotW/2,15)
         footer:Hide();endLabel:Hide()
         local dateFn=date or (os and os.date)
@@ -361,24 +426,15 @@ local function Graph(parent,owner)
             ticks[i]:SetText(dateFn and value.time and dateFn("!%b %d",value.time) or tostring(idx))
             ticks[i]:SetShown(i==1 or i==7 or plotW>=420 or i%2==1)
         end
-        count=math.min(48,#points);local prevX,prevY
+        count=math.min(48,#points)
         for i=1,count do
             local idx=count==1 and 1 or math.floor(1+(i-1)*(#points-1)/(count-1)+.5)
             local p=points[idx]
             local x=x0+(count==1 and plotW/2 or plotW*(i-1)/(count-1))
             local y=y0+plotH*(high-p.rating)/(high-low)
             xs[i],ys[i],fractions[i]=x,y,nil
-            Place(dots[i],f,x-2,y-2,4,4);dots[i]:Show()
-            if prevX then
-                local dx,dy=x-prevX,y-prevY
-                local length=math.sqrt(dx*dx+dy*dy)
-                lengths[i]=length
-                local line=segments[i];Place(line,f,(prevX+x)/2-length/2,(prevY+y)/2-1,length,2)
-                line:SetRotation(-math.atan2(dy,dx));line:Show()
-                local top=(prevY+y)/2
-                Place(areas[i],f,prevX,top,math.max(1,dx),math.max(1,y0+plotH-top));areas[i]:Show()
-            end
-            prevX,prevY=x,y
+            Place(dots[i],f,x-1.5,y-1.5,3,3);dots[i]:Show()
+            if i>1 and areaSupported then Shade(areas[i]) end
         end
         if not f:IsVisible() or Reduced() or count<2 then
             M.Stop(f);Reveal(f,1)
