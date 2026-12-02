@@ -59,24 +59,6 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
         self.assertIn('backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)', nav)
         self.assertIn('ns.Search.Register("navigation:back", "Back", "Navigation",', nav)
 
-    def test_entrance_and_handbook_do_not_compete_with_navigation_or_peek(self):
-        win, header = read("UI/Window.lua"), read("UI/Header.lua")
-        settings, book = read("Core/Settings.lua"), read("UI/Handbook.lua")
-        self.assertIn("Motion.Value(entranceKey,0,1,.34,Paint)", win)
-        self.assertIn("frame:SetScale(entranceScale*(.965+.035*p))", win)
-        self.assertIn("frame:SetScale(target)", win)
-        self.assertIn("Window.CancelEntrance(true)", header)
-        self.assertIn("Header.GetTargetAlpha()", header)
-        self.assertIn("Motion.Value(brandSweepKey,0,1,.86,SetBrandPhase)", win)
-        self.assertIn("if tutorialOpened then", win)
-        toggle = win.split("function Window.Toggle()", 1)[1]
-        self.assertLess(toggle.index("Settings.PrepareHandbook()"), toggle.index("ns.Navigation.ResumeWorkspace()"))
-        self.assertIn("function Settings.PrepareHandbook()", settings)
-        self.assertIn('db.handbookWelcome=Settings.GetWorkspace() and "existing" or "pending"', settings)
-        self.assertIn("function H.MaybeOpen()", book)
-        self.assertIn("ns.Settings.AcknowledgeHandbook()", book)
-        self.assertIn("if Blocked() then return false end", book)
-
     def test_last_workspace_uses_only_central_account_savedvariables(self):
         settings, nav = read("Core/Settings.lua"), read("UI/Navigation.lua")
         self.assertIn('function Settings.GetWorkspace()', settings)

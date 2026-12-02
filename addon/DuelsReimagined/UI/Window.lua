@@ -43,7 +43,6 @@ Window.frame = frame
 -- owner. Guides and the temporary OnUpdate callback exist only while dragging.
 local MAGNET_GAP, MAGNET_RANGE = 14, 24
 local snapKey = {}
-local entranceKey,entranceScale,entranceRim={},nil,nil
 local guideX = Style.Fill(UIParent, C.gold, "OVERLAY")
 guideX:SetSize(2, 96)
 guideX:Hide()
@@ -117,20 +116,7 @@ local function FinishSnap()
             x + (dx or 0) * amount, y + (dy or 0) * amount)
     end)
 end
--- Entrance scaling is temporary and never written to Settings. Any
--- normal geometry or Peek interaction takes ownership back immediately.
-function Window.CancelEntrance(keepAlpha)
-    if not entranceScale then return end
-    local target=entranceScale
-    entranceScale=nil
-    Motion.Stop(entranceKey)
-    frame:SetScale(target)
-    if entranceRim then entranceRim:SetAlpha(0) end
-    if not keepAlpha then frame:SetAlpha(1) end
-end
-
 function Window.CancelMagnet()
-    Window.CancelEntrance()
     HideGuides()
     Motion.Stop(snapKey)
 end
@@ -139,7 +125,6 @@ local function Drag(handle)
     handle:EnableMouse(true)
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnDragStart", function(self)
-        Window.CancelEntrance()
         Motion.Stop(snapKey)
         HideGuides()
         frame:StartMoving()
@@ -213,7 +198,7 @@ nav:SetHeight(35)
 nav:SetFrameLevel(content:GetFrameLevel() + 5)
 Window.nav = nav
 
-Window.chromeSeams,entranceRim = Chrome.Shell(frame, header, footer, rail, nav)
+Window.chromeSeams = Chrome.Shell(frame, header, footer, rail, nav)
 Window.header, Window.footer, Window.body = header, footer, body
 
 -- The approved brand uses its original artwork, sliced at the transparent
@@ -625,7 +610,6 @@ grip:SetScript("OnMouseDown", function(_, button)
     ShiftCorner(true)
     GripFeedback(0.94, Motion.Duration("quick"))
     if button ~= "LeftButton" then return end
-    Window.CancelEntrance()
     local left, top = frame:GetLeft(), frame:GetTop()
     if left and top then
         frame:ClearAllPoints()
@@ -771,36 +755,9 @@ function Window.ShowPage(page)
 end
 
 frame:SetScript("OnHide", function()
-    Window.CancelEntrance()
     Motion.Stop(frame, 1)
     Motion.Stop(content, 1)
 end)
-
-local function PlayEntrance()
-    local target=ns.Header and ns.Header.GetTargetAlpha and ns.Header.GetTargetAlpha() or 1
-    -- Peek owns window opacity while the player is moving; no entrance
-    -- overrides it. The restored scale and all anchors remain unchanged.
-    if BrandReduced() or target<1 then
-        Motion.Fade(frame,target,.22)
-        return
-    end
-    Motion.Stop(frame)
-    entranceScale=frame:GetScale()
-    local function Paint(_,p)
-        if not entranceScale then return end
-        if p>=1 or BrandReduced() or not frame:IsShown() then
-            Window.CancelEntrance()
-            return
-        end
-        frame:SetScale(entranceScale*(.965+.035*p))
-        frame:SetAlpha(.35+.65*p)
-        if entranceRim then entranceRim:SetAlpha(.42*math.sin(math.pi*p)) end
-    end
-    Paint(nil,0)
-    Motion.Value(entranceKey,0,1,.34,Paint)
-    -- Same one-shot reflection owner as the existing interactive logo.
-    Motion.Value(brandSweepKey,0,1,.86,SetBrandPhase)
-end
 
 function Window.Toggle()
     if frame:IsShown() then
@@ -817,15 +774,8 @@ function Window.Toggle()
         if ns.Navigation and ns.Navigation.ResumeWorkspace then
             ns.Navigation.ResumeWorkspace()
         end
-        local tutorialOpened=ns.Handbook and ns.Handbook.MaybeOpen and ns.Handbook.MaybeOpen()
-        -- The tutorial has its own entrance. Avoid animating two large
-        -- windows at once on a fresh account.
-        if tutorialOpened then
-            local target=ns.Header and ns.Header.GetTargetAlpha and ns.Header.GetTargetAlpha() or 1
-            Motion.Fade(frame,target,.22)
-        else
-            PlayEntrance()
-        end
+        Motion.Fade(frame, 1, 0.22)
+        if ns.Handbook and ns.Handbook.MaybeOpen then ns.Handbook.MaybeOpen() end
     end
 end
 
