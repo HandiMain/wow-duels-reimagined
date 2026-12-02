@@ -65,9 +65,10 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
             'Style.Skin(main, C.body',
             'local content = CreateFrame("Frame", nil, main)',
             'local nav = CreateFrame("Frame", nil, main)',
-            'content:SetPoint("TOPLEFT",main,"TOPLEFT",x,y)',
-            'content:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",x,y)',
-            'Motion.Value(pageTransitionKey,0,1,.24,PaintPageTransition)',
+            'content:SetPoint("CENTER",main,"CENTER",x,y)',
+            'content:SetSize(width,height)',
+            'content:SetAlpha(.74+.26*progress)',
+            'Motion.Value(pageTransitionKey,0,1,.34,PaintPageTransition)',
             'Motion.Stop(pageTransitionKey)',
             'content:SetAllPoints(main)',
             'content:SetAlpha(1)',
@@ -78,8 +79,12 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
             'function Window.ShowPage(page)\n    ResetPageTransition()',
         ):
             self.assertIn(marker, win)
-        self.assertIn('return 0,-20*sign', nav)
-        self.assertIn('return 24*sign,0', nav)
+        self.assertIn('return 0,-14*sign', nav)
+        self.assertIn('return 16*sign,0', nav)
+        paint = win.split('local function PaintPageTransition', 1)[1].split('function Window.TransitionPage', 1)[0]
+        self.assertEqual(paint.count('content:SetPoint('), 1)
+        self.assertNotIn('content:SetSize(', paint)
+        self.assertNotIn('content:ClearAllPoints()', paint)
         self.assertIn('if changed and not noMotion and priorSection then', nav)
         self.assertIn('Window.ShowPage(page)\n    RestoreScroll(sectionIndex, pageIndex)', nav)
         self.assertLess(nav.index('    RestoreScroll(sectionIndex, pageIndex)', nav.index('local function Select')),

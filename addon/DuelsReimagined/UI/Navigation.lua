@@ -164,14 +164,14 @@ local function PageDirection(priorSection,priorPage,sectionIndex,pageIndex)
     if not priorSection then return 0,0 end
     if priorSection==sectionIndex then
         local sign=pageIndex>priorPage and 1 or -1
-        if sections[sectionIndex].key=="patchnotes" then return 0,-20*sign end
-        return 24*sign,0
+        if sections[sectionIndex].key=="patchnotes" then return 0,-14*sign end
+        return 16*sign,0
     end
     local sign=sectionIndex>priorSection and 1 or -1
     if primaryKeys[sections[priorSection].key] and primaryKeys[sections[sectionIndex].key] then
-        return 0,-20*sign
+        return 0,-14*sign
     end
-    return 24*sign,0
+    return 16*sign,0
 end
 
 local function FadeSelection(item, active)

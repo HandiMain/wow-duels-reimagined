@@ -191,6 +191,7 @@ Window.content = content
 -- The old page is never duplicated, and page changes are never deferred.
 local pageTransitionKey={}
 local pageTransitionActive=false
+local pageTransitionMoving=false
 local pageOffsetX,pageOffsetY=0,0
 local function ReducedPageMotion()
     return ns.Settings and ns.Settings.Get("reduceMotion")==true
@@ -199,9 +200,12 @@ local function ResetPageTransition()
     Motion.Stop(pageTransitionKey)
     if pageTransitionActive then
         pageTransitionActive=false
-        content:ClearAllPoints()
-        content:SetAllPoints(main)
-        if main.SetClipsChildren then main:SetClipsChildren(false) end
+        if pageTransitionMoving then
+            pageTransitionMoving=false
+            content:ClearAllPoints()
+            content:SetAllPoints(main)
+            main:SetClipsChildren(false)
+        end
     end
     content:SetAlpha(1)
 end
@@ -210,25 +214,33 @@ local function PaintPageTransition(_,progress)
         ResetPageTransition()
         return
     end
-    local x=pageOffsetX*(1-progress)
-    local y=pageOffsetY*(1-progress)
-    -- Same offset at both corners preserves the layout/scroll viewport size.
-    content:SetPoint("TOPLEFT",main,"TOPLEFT",x,y)
-    content:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",x,y)
-    content:SetAlpha(.44+.56*progress)
+    if pageTransitionMoving then
+        local x=pageOffsetX*(1-progress)
+        local y=pageOffsetY*(1-progress)
+        -- One moving anchor with an explicitly fixed viewport size avoids
+        -- intermediate width/height changes between two SetPoint calls.
+        content:SetPoint("CENTER",main,"CENTER",x,y)
+    end
+    content:SetAlpha(.74+.26*progress)
 end
 function Window.TransitionPage(x,y)
     ResetPageTransition()
     if not content:IsVisible() or ReducedPageMotion() then return end
     -- On clients without clipping, fade in place rather than letting
     -- moving artwork escape into the sidebar or surrounding chrome.
-    pageOffsetX=main.SetClipsChildren and x or 0
-    pageOffsetY=main.SetClipsChildren and y or 0
+    local width,height=main:GetWidth(),main:GetHeight()
+    pageTransitionMoving=main.SetClipsChildren~=nil and
+        ValidCoordinate(width) and ValidCoordinate(height) and
+        width>0 and height>0 and (x~=0 or y~=0)
+    pageOffsetX,pageOffsetY=x,y
     pageTransitionActive=true
-    if main.SetClipsChildren then main:SetClipsChildren(true) end
-    content:ClearAllPoints()
+    if pageTransitionMoving then
+        main:SetClipsChildren(true)
+        content:ClearAllPoints()
+        content:SetSize(width,height)
+    end
     PaintPageTransition(nil,0)
-    Motion.Value(pageTransitionKey,0,1,.24,PaintPageTransition)
+    Motion.Value(pageTransitionKey,0,1,.34,PaintPageTransition)
 end
 content:HookScript("OnHide",ResetPageTransition)
 main:HookScript("OnSizeChanged",function()
