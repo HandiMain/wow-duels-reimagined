@@ -559,7 +559,9 @@ function U.RefreshActive()
             if ns.Navigation and ns.Navigation.RefreshSelection then ns.Navigation.RefreshSelection() end
         end
         if not T.IsPageAvailable(active) then Switch("overview");return end
-        Layout()
+        -- A child can remain shown while its parent window is hidden.
+        -- Keep navigation reconciliation above; OnShow rebuilds the visible page.
+        if root:IsVisible() then Layout() end
     end
 end
 function U.GetPageScroll() return scroll:GetVerticalScroll() end
