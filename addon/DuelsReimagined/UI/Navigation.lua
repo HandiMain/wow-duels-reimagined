@@ -158,20 +158,20 @@ local function RestoreScroll(sectionIndex, pageIndex)
     end
 end
 
--- Incoming content follows the actual order of its navigation controls.
--- Going back to the prior destination naturally reverses that direction.
-local function PageDirection(priorSection,priorPage,sectionIndex,pageIndex)
-    if not priorSection then return 0,0 end
-    if priorSection==sectionIndex then
-        local sign=pageIndex>priorPage and 1 or -1
-        if sections[sectionIndex].key=="patchnotes" then return 0,-14*sign end
-        return 16*sign,0
-    end
-    local sign=sectionIndex>priorSection and 1 or -1
-    if primaryKeys[sections[priorSection].key] and primaryKeys[sections[sectionIndex].key] then
-        return 0,-14*sign
-    end
-    return 16*sign,0
+local sweep = Style.Fill(Window.nav, C.gold, "OVERLAY")
+sweep:SetSize(48, 2)
+sweep:Hide()
+local function SweepPage()
+    if ns.Settings.Get("reduceMotion") or not Window.frame:IsShown() then return end
+    Motion.Stop(sweep, 0)
+    sweep:Show()
+    Motion.Value(sweep, 0, 1, 0.35, function(region, progress)
+        region:ClearAllPoints()
+        region:SetPoint("BOTTOMLEFT", Window.nav, "BOTTOMLEFT",
+            6 + progress * math.max(40, Window.nav:GetWidth() - 70), 0)
+        region:SetAlpha(math.sin(math.pi * progress) * 0.55)
+        if progress >= 1 then region:Hide() end
+    end)
 end
 
 local function FadeSelection(item, active)
@@ -258,15 +258,12 @@ local function Select(sectionIndex, pageIndex, noMotion, repaintOnly, isBack)
     end
     if FitSubTabs then FitSubTabs(Window.nav,Window.nav:GetWidth()) end
     if repaintOnly then return end
+    if changed and not noMotion then SweepPage() end
     if ns.Feedback then ns.Feedback.HidePreview() end
     if ns.Footer and ns.Footer.ClosePopup then ns.Footer.ClosePopup() end
     if ns.Tooltips then ns.Tooltips.Hide(nil, true) end
     Window.ShowPage(page)
     RestoreScroll(sectionIndex, pageIndex)
-    if changed and not noMotion and priorSection then
-        local x,y=PageDirection(priorSection,priorPage,sectionIndex,pageIndex)
-        Window.TransitionPage(x,y)
-    end
     if workspaceReady then
         local _, _, id = PageId(sectionIndex, pageIndex)
         ns.Settings.SetWorkspace(section.key, page.key,
@@ -451,12 +448,12 @@ end
 
 -- Compact Back control belongs to the footer beside Close, not the Hall rail.
 -- Navigation remains the sole owner of its state and history.
-backButton = Style.Action(Window.main, "Back", "footer", {
+backButton = Style.Action(Window.content, "Back", "footer", {
     fill=C.nav, hover=C.selected, edge=C.goldDim,
     light=C.goldDim, dark=C.window, text=C.text,
 })
 backButton:SetSize(60, 24)
-backButton:SetPoint("TOPRIGHT", Window.main, "TOPRIGHT", -24, -25)
+backButton:SetPoint("TOPRIGHT", Window.content, "TOPRIGHT", -24, -25)
 backButton:SetFrameLevel(Window.content:GetFrameLevel() + 9)
 ns.Tooltips.Bind(backButton, { title = "Back",
     detail = "Return to the previous page. History clears when you close Duels." })
@@ -470,6 +467,8 @@ Window.frame:HookScript("OnHide", function()
     -- Back history is ephemeral presentation state, not SavedVariables.
     for i = #history, 1, -1 do history[i] = nil end
     backButton:Hide()
+    Motion.Stop(sweep, 0)
+    sweep:Hide()
 end)
 
 -- Keep FOUR footer destinations separated from Reset/Reload, including at

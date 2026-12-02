@@ -180,72 +180,10 @@ main:SetPoint("TOPLEFT", rail, "TOPRIGHT", 0, 0)
 main:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 Window.main = main
 
--- Keep the surrounding plate stationary; all page owners retain the
--- existing shared content parent and its original resting geometry.
-Style.Skin(main, C.body, { corner=7, edge=C.border, smooth=true })
 local content = CreateFrame("Frame", nil, main)
 content:SetAllPoints(main)
+Style.Skin(content, C.body, { corner=7, edge=C.border, smooth=true })
 Window.content = content
-
--- V05: one transient incoming-page animation using the shared Motion owner.
--- The old page is never duplicated, and page changes are never deferred.
-local pageTransitionKey={}
-local pageTransitionActive=false
-local pageTransitionMoving=false
-local pageOffsetX,pageOffsetY=0,0
-local function ReducedPageMotion()
-    return ns.Settings and ns.Settings.Get("reduceMotion")==true
-end
-local function ResetPageTransition()
-    Motion.Stop(pageTransitionKey)
-    if pageTransitionActive then
-        pageTransitionActive=false
-        if pageTransitionMoving then
-            pageTransitionMoving=false
-            content:ClearAllPoints()
-            content:SetAllPoints(main)
-            main:SetClipsChildren(false)
-        end
-    end
-    content:SetAlpha(1)
-end
-local function PaintPageTransition(_,progress)
-    if progress>=1 or ReducedPageMotion() or not content:IsVisible() then
-        ResetPageTransition()
-        return
-    end
-    if pageTransitionMoving then
-        local x=pageOffsetX*(1-progress)
-        local y=pageOffsetY*(1-progress)
-        -- One moving anchor with an explicitly fixed viewport size avoids
-        -- intermediate width/height changes between two SetPoint calls.
-        content:SetPoint("CENTER",main,"CENTER",x,y)
-    end
-    content:SetAlpha(.74+.26*progress)
-end
-function Window.TransitionPage(x,y)
-    ResetPageTransition()
-    if not content:IsVisible() or ReducedPageMotion() then return end
-    -- On clients without clipping, fade in place rather than letting
-    -- moving artwork escape into the sidebar or surrounding chrome.
-    local width,height=main:GetWidth(),main:GetHeight()
-    pageTransitionMoving=main.SetClipsChildren~=nil and
-        ValidCoordinate(width) and ValidCoordinate(height) and
-        width>0 and height>0 and (x~=0 or y~=0)
-    pageOffsetX,pageOffsetY=x,y
-    pageTransitionActive=true
-    if pageTransitionMoving then
-        main:SetClipsChildren(true)
-        content:ClearAllPoints()
-        content:SetSize(width,height)
-    end
-    PaintPageTransition(nil,0)
-    Motion.Value(pageTransitionKey,0,1,.34,PaintPageTransition)
-end
-content:HookScript("OnHide",ResetPageTransition)
-main:HookScript("OnSizeChanged",function()
-    if pageTransitionActive then ResetPageTransition() end
-end)
 
 local utility = CreateFrame("Frame", nil, footer)
 utility:SetSize(360, 36)
@@ -253,9 +191,9 @@ utility:SetPoint("RIGHT", footer, "RIGHT", -187, 0)
 Window.utility = utility
 
 -- Subcategories are NOT primary navigation buttons.
-local nav = CreateFrame("Frame", nil, main)
-nav:SetPoint("TOPLEFT", main, "TOPLEFT", 22, -83)
-nav:SetPoint("TOPRIGHT", main, "TOPRIGHT", -22, -83)
+local nav = CreateFrame("Frame", nil, content)
+nav:SetPoint("TOPLEFT", content, "TOPLEFT", 22, -83)
+nav:SetPoint("TOPRIGHT", content, "TOPRIGHT", -22, -83)
 nav:SetHeight(35)
 nav:SetFrameLevel(content:GetFrameLevel() + 5)
 Window.nav = nav
@@ -766,7 +704,6 @@ emptyHeading:SetPoint("TOP", watermark, "BOTTOM", 0, -8)
 local emptyDetail = Style.Text(content, "Your recent activity will appear here.", 13, C.muted)
 emptyDetail:SetPoint("TOP", emptyHeading, "BOTTOM", 0, -8)
 function Window.ShowPage(page)
-    ResetPageTransition()
     local isOptions = page.key == "options" or page.key == "interface" or page.key == "widget" or page.key == "combatvisuals"
     title:SetText(isOptions and "Options" or (page.title or ""))
     subtitle:SetText(isOptions and
@@ -811,11 +748,15 @@ function Window.ShowPage(page)
     if ns.PatchNotes then
         ns.PatchNotes.Show(isPatchNotes and page.key or nil)
     end
+    if frame:IsShown() then
+        Motion.Stop(content, 0.68)
+        Motion.Fade(content, 1, 0.19)
+    end
 end
 
 frame:SetScript("OnHide", function()
     Motion.Stop(frame, 1)
-    ResetPageTransition()
+    Motion.Stop(content, 1)
 end)
 
 function Window.Toggle()
