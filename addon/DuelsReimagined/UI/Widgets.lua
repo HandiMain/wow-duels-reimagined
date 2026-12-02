@@ -136,7 +136,10 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     row.resetButton, row.resetIcon = reset, icon
     reset:Hide()
     reset:SetScript("OnClick", function()
-        if row.onReset and row.available then row.onReset() end
+        if row.onReset and row.available then
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end
+            row.onReset()
+        end
     end)
     ns.Tooltips.Bind(reset, {
         title = "Reset " .. label,
@@ -146,8 +149,13 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
 
     for name, fn in pairs(methods) do row[name] = fn end
     row:SetScript("OnClick", function(self)
-        if self.available and self.onToggle then self.onToggle(not self.checked) end
+        if self.available and self.onToggle then
+            local value=not self.checked
+            self.onToggle(value)
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play(value and "on" or "off") end
+        end
     end)
+    row._duelsInterfaceSoundSilent=true
     row:SetScript("OnEnter", ToggleEnter)
     row:SetScript("OnLeave", ToggleLeave)
     Widgets.PressFeedback(row, row.hover)
@@ -188,6 +196,7 @@ function Widgets.PressFeedback(button, hover, opts)
     if not button or button._duelsPressBound then return end
     opts = opts or {}
     button._duelsPressBound = true
+    if ns.InterfaceAudio then ns.InterfaceAudio.Bind(button) end
     local painted
     local flash={alpha=0}
     function flash:GetAlpha()return self.alpha end
@@ -296,7 +305,10 @@ function Widgets.AttachModified(row, anchor, onReset)
     tex:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Controls\\reset.tga")
     Chrome.Sharp(tex)
     reset:SetScript("OnClick", function()
-        if row.available and onReset then onReset() end
+        if row.available and onReset then
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end
+            onReset()
+        end
     end)
     ns.Tooltips.Bind(reset, {
         title = "Reset " .. (row.name:GetText() or "setting"),
