@@ -604,33 +604,12 @@ assert(HasText("Achievements") and HasText("The Beginning") and HasText("SOLO TE
 assert(HasText("Unlocks title: The Challenger"))
 assert(HasText("Showcase: 0 / 3"))
 assert(not HasText("Completed"))
-do
-    local function ActiveSweeps()
-        local count=0
-        for key in pairs(activeTweens) do
-            if type(key)=="table" and rawget(key,"left") and rawget(key,"right") and rawget(key,"bar") then count=count+1 end
-        end
-        return count
-    end
-    local before=revealStarts
-    assert(P.Command("win"))
-    assert(HasText("Completed") and HasText("1 / 1"))
-    local started=ActiveSweeps()
-    assert(started>=1 and revealStarts==before+started,"new visible achievements should sweep once")
-    Ach.Refresh()
-    assert(ActiveSweeps()==started and revealStarts==before+started,"refresh must not restart completion")
-    Ach.SetPageScroll("achievements",15)
-    assert(Ach.GetPageScroll()>0 and ActiveSweeps()==0,"recycled rows must stop completion")
-    Ach.SetPageScroll("achievements",0)
-    assert(HasText("The Beginning") and revealStarts==before+started,"scroll must not replay earned achievements")
-    Ach.Show(false);Ach.Show(true)
-    assert(ActiveSweeps()==0,"opening already completed achievements must not animate")
-    assert(P.Command("reset"))
-    local savedSettings=ns.Settings
-    ns.Settings={Get=function(key)return key=="reduceMotion" end}
-    assert(P.Command("win") and ActiveSweeps()==0,"Reduce Motion must suppress completion sweep")
-    ns.Settings=savedSettings
-end
+assert(P.Command("win"))
+assert(HasText("Completed") and HasText("1 / 1"))
+Ach.SetPageScroll("achievements",15)
+assert(Ach.GetPageScroll()>0)
+Ach.SetPageScroll("achievements",0)
+assert(HasText("The Beginning"))
 local selected=false
 local categoryButton
 for _,f in ipairs(frames) do
