@@ -11,6 +11,7 @@ local scene,background,ornament,ornamentShade,ornamentPulse,stripSkin
 local styleParticles,styleMotion,styleMotionKey={},nil,{}
 local timer,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
+local vignettePulse=false
 local animation={}
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
@@ -173,11 +174,11 @@ local function CancelTimer()
     if timer then timer:Cancel();timer=nil end
 end
 local function Clear()
-    CancelTimer();pending=nil;current=nil;visibleProgress=0
+    CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     M.Stop(animation)
     StopStyleEffects()
     if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
-    if root then root:Hide();edge:Hide() end
+    if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
 end
 local function Arm(seconds,fn)
     CancelTimer()
@@ -192,6 +193,32 @@ local function Layout()
     root:SetScale(scale);root:ClearAllPoints()
     root:SetPoint("TOP",UIParent,"TOP",0,-h*(current and (current.tournament or current.privateTournament) and .20 or .09)/scale)
 end
+-- Use the existing reveal progress as the only pulse clock. The pulse
+-- is consumed once, so the hold, exit and setting refresh cannot replay it.
+local function PaintVignette()
+    if not edge then return end
+    if not current or not S.Get("duelResultVignette") then
+        vignettePulse=false;edge:SetAlpha(0);return
+    end
+    local win=current.outcome=="won" or current.outcome=="they_fled"
+    local p=visibleProgress
+    if S.Get("reduceMotion") then
+        vignettePulse=false
+        edge:SetAlpha((win and .14 or .09)*p)
+        return
+    end
+    if not vignettePulse or p>=1 then
+        vignettePulse=false;edge:SetAlpha(0);return
+    end
+    -- A single smooth rise and fall, not a repeating flash. The existing
+    -- .68-second entrance supplies eased progress and the original colors.
+    local peak=.32
+    local u=p<=peak and p/peak or (1-p)/(1-peak)
+    u=math.max(0,math.min(1,u))
+    local envelope=u*u*(3-2*u)
+    edge:SetAlpha((win and .52 or .27)*envelope)
+end
+
 local function Progress(v)
     local p=math.max(0,math.min(1,v))
     visibleProgress=p
@@ -200,7 +227,7 @@ local function Progress(v)
     heading:SetAlpha(math.min(1,p*1.6))
     subtitle:SetAlpha(math.max(0,math.min(1,(p-.12)*1.7)))
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
-    edge:SetAlpha(S.Get("duelResultVignette") and p*.28 or 0)
+    PaintVignette()
 end
 -- A style override is only accepted by the explicit, read-only preview.
 local function ResolveStyle(data)
@@ -259,6 +286,7 @@ local function Show(data)
     end
     local stats=data.preview and not data.tournament and {"124.6K","37.2K","18.9K"} or {"Not observed","Not observed","Not observed"}
     for i,v in ipairs(statValues) do v:SetText(stats[i]) end
+    vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true)
     PaintStyle(style,win,data.tournament or data.privateTournament)
     Progress(0)
@@ -346,7 +374,7 @@ function R.Refresh()
     if current then RefreshStyleEffects() end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true)
-        if current and S.Get("duelResultVignette") then edge:SetAlpha(visibleProgress*.28) end
+        PaintVignette()
     end
 end
 function R.GetDiagnosticResources()
