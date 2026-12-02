@@ -199,6 +199,7 @@ local function PaintLeaf(direction,p)
     leaf:SetAlpha(math.min(1,p*22,(1-p)*22))
 end
 local function StartTurn(i,s)
+    if ns.InterfaceAudio then ns.InterfaceAudio.Play("book") end
     local direction=(i>index or (i==index and s>spread)) and 1 or -1
     index,spread=i,s
     if Reduced() then Render();ResetTurn();return end
@@ -231,6 +232,7 @@ local function Close()
 end
 local function AnimateClose()
     if not frame or not frame:IsShown() or closing then return end
+    if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end
     -- Only intentional dismissal acknowledges the tutorial. Native Escape,
     -- combat, cinematic and other forced hides remain retryable.
     if not Blocked() and ns.Settings and ns.Settings.AcknowledgeHandbook then
@@ -384,6 +386,7 @@ function H.Open()
     if Blocked() then return false,"Finish combat or layout editing before opening the handbook." end
     Build();ResetTurn();SnapWindow();index,spread=1,1;Fit();Render()
     frame:Show();frame:Raise();AnimateOpen()
+    if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
     return true
 end
 function H.MaybeOpen()
