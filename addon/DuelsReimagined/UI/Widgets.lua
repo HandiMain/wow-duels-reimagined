@@ -717,7 +717,10 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
             if not utc then render();return end
             local action=callback;Widgets.CloseChoices();if action then action(utc) end
         end)
-        cancel:SetScript("OnClick",Widgets.CloseChoices)
+        cancel:SetScript("OnClick",function()
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("cancel") end
+            Widgets.CloseChoices()
+        end)
         p:SetScript("OnHide",function()
             if openChoicePopup==p then openChoicePopup=nil end
             if clickCatcher then clickCatcher:Hide() end
