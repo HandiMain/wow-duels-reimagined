@@ -617,6 +617,96 @@ local function MenuPlate(button,kind,level,glow)
     group:SetAlpha(group.alpha)
     return group
 end
+-- V03: a single moving highlight on the original plate artwork. The
+-- five tapered bands sample exactly the corresponding part of the plate,
+-- including the footer's fixed-width caps. No glow can spill outside it.
+-- All motion is owned by ns.Motion, separate from emblems and press feedback.
+local function ReflectMenuPlate(button,kind)
+    local spec=menuPlates[kind]
+    local x,y,w,h=unpack(spec)
+    local motion=ns.Motion
+    local weights={.12,.34,.82,.34,.12}
+    local segments
+    if kind=="sidebar" then
+        segments={{source=x,span=w}}
+    else
+        segments={{source=x,span=12},{source=x+12,span=w-24},{source=x+w-12,span=12}}
+    end
+    for _,segment in ipairs(segments) do
+        segment.bands={}
+        for i=1,#weights do
+            local band=MenuTexture(button,MENU_PLATES,"ARTWORK",2)
+            band:SetBlendMode("ADD")
+            band:SetVertexColor(1,.86,.65)
+            band:SetAlpha(0)
+            segment.bands[i]=band
+        end
+    end
+    local key={}
+    local phase=1
+    local function Reduced()
+        return ns.Settings and ns.Settings.Get("reduceMotion")==true
+    end
+    local function Draw()
+        local width,height=button:GetWidth(),button:GetHeight()
+        local visible=phase>0 and phase<1 and not Reduced() and
+            button:IsEnabled() and button:IsVisible() and width>0 and height>0
+        local bandWidth=width*.045
+        local head=-#weights*bandWidth+(width+#weights*bandWidth)*phase
+        local cap=math.min(10,width/2)
+        for index,segment in ipairs(segments) do
+            local left,right=0,width
+            if kind~="sidebar" then
+                if index==1 then right=cap
+                elseif index==2 then left,right=cap,width-cap
+                else left=width-cap end
+            end
+            local span=right-left
+            for i,band in ipairs(segment.bands) do
+                local first=math.max(left,head+(i-1)*bandWidth)
+                local last=math.min(right,head+i*bandWidth)
+                if visible and span>0 and last>first then
+                    local source=segment.source+(first-left)*segment.span/span
+                    local length=(last-first)*segment.span/span
+                    MenuUV(band,source,y,length,h,256,256)
+                    band:ClearAllPoints()
+                    band:SetPoint("TOPLEFT",button,"TOPLEFT",first,0)
+                    band:SetSize(last-first,height)
+                    band:SetAlpha(weights[i]*(kind=="close" and .70 or 1))
+                else
+                    band:SetAlpha(0)
+                end
+            end
+        end
+    end
+    local function SetPhase(_,value)
+        phase=value
+        Draw()
+    end
+    local function Reset()
+        motion.Stop(key)
+        phase=1
+        Draw()
+    end
+    button:HookScript("OnEnter",function(self)
+        if not self:IsEnabled() or not self:IsVisible() or Reduced() then
+            Reset()
+            return
+        end
+        -- Rapid re-entry continues an existing sweep instead of jumping.
+        local from=phase<1 and phase or 0
+        motion.Value(key,from,1,(kind=="sidebar" and .86 or .68)*(1-from),SetPhase)
+    end)
+    button:HookScript("OnLeave",function()
+        if phase<1 then
+            motion.Value(key,phase,1,.20,SetPhase)
+        end
+    end)
+    button:HookScript("OnHide",Reset)
+    button:HookScript("OnDisable",Reset)
+    button:HookScript("OnSizeChanged",Draw)
+end
+
 -- V01: one independently drawn emblem and a short-lived light layer per
 -- gameplay destination. The existing Motion owner handles every tween.
 -- No plate, label, selection, navigation or hit-target geometry is animated.
@@ -705,6 +795,7 @@ function Style.MenuButton(button,key,caption,opts)
     local base=MenuPlate(button,kind,-2,false)
     local selected=MenuPlate(button,kind,-1,true)
     local hover=MenuPlate(button,kind,0,true)
+    ReflectMenuPlate(button,kind)
     local spec=menuEmblems[key]
     local icon=MenuTexture(button,opts.emblemTexture or (spec and MENU_EMBLEMS or "Interface\\Icons\\INV_Misc_QuestionMark"),"ARTWORK",3)
     local aspect=opts.emblemAspect or 1

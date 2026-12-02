@@ -75,6 +75,7 @@ local function CheckButton(key,title,primary,danger)
     local uv=table.concat(v.icon.uv,",")
     if key~="review" then assert(not uvSeen[uv],key.." duplicate emblem");uvSeen[uv]=true end
     local light
+    local reflections={}
     for _,r in ipairs(b.textures) do
         if r~=v.icon then
             if r.path:find("DRMenuEmblems.png",1,true) then
@@ -83,18 +84,44 @@ local function CheckButton(key,title,primary,danger)
                 light=r
             else
                 assert(r.path:find("DRMenuPlates.png",1,true))
+                if r.level==2 then
+                    assert(r.blend=="ADD" and r:GetAlpha()==0)
+                    reflections[#reflections+1]=r
+                end
             end
         end
     end
-    assert(#b.textures==(primary and 5 or 10))
+    assert(#reflections==(primary and 5 or 15))
+    assert(#b.textures==(primary and 10 or 25))
+    local function LitCount()
+        local count=0
+        for _,r in ipairs(reflections) do
+            if r:GetAlpha()>0 then
+                count=count+1
+                local p=r.points[1]
+                assert(p and p[4]>=0 and p[4]+r.width<=b.width+.001)
+                assert(r.height==b.height and r.uv[1]<r.uv[2])
+            end
+        end
+        return count
+    end
     assert(v.base:GetAlpha()==1 and v.hover:GetAlpha()==0 and v.selected:GetAlpha()==0)
     local restWidth=v.icon.width
     v.selected:SetAlpha(.32);b:Fire("OnEnter")
     assert(v.hover:GetAlpha()==.24 and v.selected:GetAlpha()==.32)
     Advance(.5)
+    assert(LitCount()>0)
     if light then assert(light:GetAlpha()>0 and v.icon.width>restWidth) end
     b:Fire("OnLeave");assert(v.hover:GetAlpha()==0 and v.selected:GetAlpha()==.32)
     Advance(1)
+    assert(LitCount()==0 and not next(tweens))
+    -- Check the reflection on footer buttons as well as gameplay emblems.
+    b:Fire("OnEnter");Advance(.5);assert(LitCount()>0)
+    b.visible=false;b:Fire("OnHide");assert(LitCount()==0 and not next(tweens));b.visible=true
+    reduced=true;b:Fire("OnEnter");assert(LitCount()==0 and not next(tweens))
+    reduced=false;b:Fire("OnLeave");Advance(1)
+    b:Fire("OnEnter");Advance(.5);b:Fire("OnLeave");b.enabled=false;b:Fire("OnDisable")
+    assert(LitCount()==0 and not next(tweens));b.enabled=true
     if light then
         assert(light:GetAlpha()==0 and v.icon.width==restWidth and not next(tweens))
         b:Fire("OnEnter");Advance(.5);b.visible=false;b:Fire("OnHide")
@@ -106,7 +133,7 @@ local function CheckButton(key,title,primary,danger)
         b:Fire("OnEnter");Advance(.5);b:Fire("OnLeave");b.enabled=false;b:Fire("OnDisable")
         assert(light:GetAlpha()==0 and v.icon.width==restWidth and not next(tweens))
     end
-    b.enabled=false;b:Fire("OnEnter");assert(v.hover:GetAlpha()==0)
+    b.enabled=false;b:Fire("OnEnter");assert(v.hover:GetAlpha()==0 and LitCount()==0 and not next(tweens))
     local flash=b.press.flashFactory();flash:SetAlpha(.4)
     assert(flash:GetAlpha()==.4 and v.selected:GetAlpha()==.32 and v.hover:GetAlpha()==0)
     assert(b.clicks=="LeftButtonUp")
@@ -142,4 +169,4 @@ local future=Button(166,68)
 local v=S.MenuButton(future,"future","Duel Arena",{primary=true,emblemTexture="Interface\\Icons\\INV_Misc_QuestionMark",emblemAspect=1})
 assert(v.icon.path=="Interface\\Icons\\INV_Misc_QuestionMark")
 assert(v.label.text=="DUEL ARENA" and future.textures[1].path:find("DRMenuPlates.png",1,true))
-print("Shared menu button renderer: PASS (12 destinations, live font scaling, resize, independent states, emblem lifecycle, future destination)")
+print("Shared menu button renderer: PASS (12 destinations, live font scaling, resize, independent states, emblem and reflection lifecycle, future destination)")
