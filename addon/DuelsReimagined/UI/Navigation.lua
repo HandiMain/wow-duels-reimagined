@@ -479,9 +479,6 @@ backButton:SetFrameLevel(Window.content:GetFrameLevel() + 9)
 ns.Tooltips.Bind(backButton, { title = "Back",
     detail = "Return to the previous page. History clears when you close Duels." })
 backButton:SetScript("OnClick",function() ns.Navigation.Back() end)
-if ns.Feedback then
-    ns.Feedback.NewBadge(backButton, "navigation-back-v1")
-end
 backButton:Hide()
 Window.frame:HookScript("OnHide", function()
     -- Finish the selected plate in place when closing; no hidden tween.
