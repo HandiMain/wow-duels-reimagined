@@ -166,8 +166,10 @@ local delayCount=0
 local expiryTimer,expiryAt,expiryRemaining
 local lifetime={total=nil,span=1}
 -- Shared toast expiry owns the timing; this texture is presentation only.
-local lifeTrack=card:CreateTexture(nil,"OVERLAY",nil,3)
-local lifeFill=card:CreateTexture(nil,"OVERLAY",nil,4)
+lifetime.layer=CreateFrame("Frame",nil,card)
+lifetime.layer:SetAllPoints(panel);lifetime.layer:SetFrameLevel(panel:GetFrameLevel()+5);lifetime.layer:EnableMouse(false)
+local lifeTrack=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,3)
+local lifeFill=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,4)
 lifeTrack:SetColorTexture(.13,.095,.055,.78);lifeFill:SetColorTexture(.86,.64,.29,.88)
 lifeTrack:Hide();lifeFill:Hide()
 local rankGlowKey,promotionCelebrated
