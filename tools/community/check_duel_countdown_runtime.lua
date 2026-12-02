@@ -100,9 +100,22 @@ snap={scope="LOCAL",state="idle"}
 assert(V.PreviewRanked())
 local vs=DuelsReimaginedConfrontation
 assert(vs and vs:IsShown() and Text("RANKED PREVIEW - SIMULATED") and Text("Shadowweaver") and Text("1840"))
-Advance(now+1.01);assert(not vs:IsShown() and Text("2"),"introduction must not cover the later countdown")
-Advance(now+2.01);assert(not vs:IsShown() and Text("FIGHT!"))
-Advance(now+1);assert(not root:IsShown())
+assert(vs.alpha==1 and not ns.Motion.GetRuntimeState().driver)
+local rankedStart=now
+Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2"))
+Advance(rankedStart+2.01);assert(vs:IsShown() and vs.alpha==1 and Text("1"))
+Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
+Advance(rankedStart+4);assert(not root:IsShown())
+prefs.reduceMotion=false
+rankedStart=now
+assert(V.PreviewRanked() and vs:IsShown() and vs.alpha==.70)
+now=rankedStart+.20;driver.scripts.OnUpdate(driver,.20)
+assert(vs.alpha==1 and not ns.Motion.GetRuntimeState().driver)
+Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2") and not ns.Motion.GetRuntimeState().driver)
+Advance(rankedStart+2.01);assert(vs:IsShown() and vs.alpha==1 and Text("1"))
+Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
+Advance(rankedStart+4);assert(not root:IsShown())
+prefs.reduceMotion=true
 ns.CompetitiveLifecycle={GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end}
 ns.DuelHUD={CachedConfrontationRating=function(guid)if guid=="Player-1-A" then return 1700 end end}
 local function RankedObserve(id,mode)
@@ -113,6 +126,8 @@ local function RankedObserve(id,mode)
     callback(snap)
 end
 RankedObserve(100);assert(vs:IsShown() and Text("Actual Opponent") and Text("1700") and not Text("RANKED PREVIEW - SIMULATED"))
+Advance(now+1.01);assert(vs:IsShown() and Text("2"))
+Advance(now+1.01);assert(vs:IsShown() and Text("1"))
 snap={scope="LOCAL",state="idle"};callback(snap);assert(not vs:IsShown())
 RankedObserve(101,"tournament");assert(not vs:IsShown())
 snap={scope="LOCAL",state="idle"};callback(snap)
@@ -121,7 +136,7 @@ RankedObserve(102);assert(not vs:IsShown())
 snap={scope="LOCAL",state="idle"};callback(snap)
 ns.CompetitiveLifecycle=nil;ns.DuelHUD=nil
 count=#frames -- include the one lazily built ranked presentation
-print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament exclusion, stage and cleanup)")
+print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament exclusion, full hold, one entrance, stage and cleanup)")
 print("Duel countdown: PASS (preview, observed countdown, fight timing, cancellation, reduced motion, disabled gate, bounded regions)")
 
 -- Nine styles share the same regions and timer; verify different geometry,

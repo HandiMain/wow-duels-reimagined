@@ -435,7 +435,7 @@ end
 local function ShowStage(value,seconds)
     Hide()
     local fight=value=="FIGHT!"
-    local data=not fight and not rankedEntrance and RankedData() or nil
+    local data=not fight and RankedData() or nil
     if data then
         local ok=pcall(PaintVersus,data)
         if not ok then data=nil end
@@ -449,19 +449,20 @@ local function ShowStage(value,seconds)
     previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
     if data then
-        -- Show the introduction only on the first observed countdown
-        -- stage. Keep that number visible in its own space; later stages
-        -- return to the original countdown without shifting the deadline.
+        -- Hold the introduction through all observed number stages.
+        -- The number stays below the panels; FIGHT clears them immediately.
+        -- Animate only the first entrance, never the one-second transitions.
+        local firstEntrance=not rankedEntrance
         rankedEntrance=true
         MoveGlyph(0,-82,.78,1)
         for _,t in ipairs(sparks) do t:Hide() end
-        if not Settings.Get("reduceMotion") then
+        versus:SetAlpha(1)
+        if firstEntrance and not Settings.Get("reduceMotion") then
             local function Enter(_,p)
                 if Settings.Get("reduceMotion") then versus:SetAlpha(1);return end
-                local elapsed=math.max(0,math.min(1,p))
-                versus:SetAlpha(math.min(1,.50+elapsed*4, (1-elapsed)*5))
+                versus:SetAlpha(.70+.30*p)
             end
-            Enter(nil,0);Motion.Value(animKey,0,1,math.max(.06,seconds),Enter)
+            Enter(nil,0);Motion.Value(animKey,0,1,math.min(.18,seconds),Enter)
         end
         return
     end
