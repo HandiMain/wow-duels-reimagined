@@ -1048,6 +1048,8 @@ function Style.Action(parent, caption, variant, palette)
     end
     if not landingArt and ns.Widgets and ns.Widgets.PressFeedback then
         ns.Widgets.PressFeedback(button, hover, feedback)
+    elseif landingArt and ns.InterfaceAudio then
+        ns.InterfaceAudio.Bind(button,"confirm")
     end
     -- The fixed landing calls-to-action already identify themselves; avoid
     -- the boxed help tooltip obscuring their illustration on hover.
