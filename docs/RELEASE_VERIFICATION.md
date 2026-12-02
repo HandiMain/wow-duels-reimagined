@@ -402,3 +402,5 @@ T27 additionally checks wrong opponent and cancellation cleanup, immediate liste
 - [ ] HANDBOOK06 — Verify rewritten player-facing copy and no ellipses across 24/22 spreads, normal and large font settings, EllesmereUI matching and alternate screen scales. Check During combat paragraph, exact game rules and release consistency. No changes to activation or sound.
 
 - [ ] HANDBOOK07 — Refined curved page effect: inspect free edge, shadows, paper opacity, forward/back and rapid turns on both clients; verify no artifacts, motion cleanup or hitching. Sound deferred. See HANDBOOK.md.
+
+- [ ] BOOKHALL01 — First locked book-style Hall checkpoint only: compare reference at default scale; real header search/Peek/Fold/scale and Close, footer and Back, nav hit targets/disabled War Games, Hall empty/populated/placement/ranked states, true data, font matching, resize/drag/fold/reopen, navigate to every still-legacy page and back, combat hide. Ensure no residual old shell or art ghosts. Other pages intentionally not redesigned. Visual acceptance required before advancing; full CI baseline outstanding.

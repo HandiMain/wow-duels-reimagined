@@ -231,6 +231,7 @@ function Header.Fold(value)
         Window.footer:Show()
         if Window.chromeSeams then Window.chromeSeams:Show() end
     end
+    if Window.RefreshBookLayout then Window.RefreshBookLayout() end
     PaintFold()
 end
 
@@ -265,6 +266,27 @@ Window.PlaceBrandBefore(searchBox)
 Style.Skin(searchBox, C.window, {
     corner=9, edge=C.goldDim, shine=0.28, shade=0.35, rim=0.8,
 })
+
+-- Keep every existing header action. The locked concept has a central
+-- fixed brand plaque; search and Peek/Fold use the left leather band,
+-- while the original scale and Close controls occupy the right band.
+function Header.SetBookLayout(on)
+    local w=frame:GetWidth()
+    close:ClearAllPoints();close:SetPoint("RIGHT",header,"RIGHT",on and -math.max(22,w*.065) or -19,0)
+    Window.scaleSlider:SetWidth(on and 52 or 80)
+    foldButton:ClearAllPoints();peekButton:ClearAllPoints();searchBox:ClearAllPoints()
+    if on then
+        searchBox:SetWidth(math.max(100,math.min(165,w*.13)))
+        searchBox:SetPoint("LEFT",header,"LEFT",w*.067,0)
+        peekButton:SetPoint("LEFT",searchBox,"RIGHT",4,0)
+        foldButton:SetPoint("LEFT",peekButton,"RIGHT",3,0)
+    else
+        searchBox:SetWidth(254)
+        foldButton:SetPoint("RIGHT",Window.scaleReset,"LEFT",-10,0)
+        peekButton:SetPoint("RIGHT",foldButton,"LEFT",-3,0)
+        searchBox:SetPoint("RIGHT",peekButton,"LEFT",-15,0)
+    end
+end
 
 local glass = searchBox:CreateTexture(nil, "ARTWORK")
 glass:SetTexture(iconBase .. "Search.png")

@@ -614,6 +614,7 @@ local function MenuPlate(button,kind,level,glow)
         for _,t in ipairs(textures) do t:SetAlpha(self.alpha) end
     end
     function group:GetAlpha() return self.alpha end
+    function group:SetShown(on) for _,t in ipairs(textures) do t:SetShown(on) end end
     group:SetAlpha(group.alpha)
     return group
 end
@@ -624,6 +625,7 @@ end
 function Style.MenuButton(button,key,caption,opts)
     opts=opts or {}
     local primary=opts.primary==true
+    local bookVisual=false
     local kind=primary and "sidebar" or opts.danger and "close" or "footer"
     local base=MenuPlate(button,kind,-2,false)
     local selected=MenuPlate(button,kind,-1,true)
@@ -650,7 +652,13 @@ function Style.MenuButton(button,key,caption,opts)
             local tw,th=math.max(1,w-14),math.max(1,h-6)
             label:SetPoint("CENTER",button,"CENTER");label:SetSize(tw,th)
             Style.ConstrainText(label,tw,th,9)
+        elseif primary and bookVisual then
+            local tw,th=math.max(1,w*.52),math.max(1,h*.75)
+            label:SetJustifyH("LEFT");label:SetWordWrap(true)
+            label:SetPoint("LEFT",button,"LEFT",w*.42,0);label:SetSize(tw,th)
+            Style.ConstrainText(label,tw,th,9,true)
         elseif primary then
+            label:SetJustifyH("CENTER");label:SetWordWrap(false)
             local ih=math.max(1,math.min(h*.52,w*.57/aspect))
             icon:SetSize(ih*aspect,ih)
             icon:SetPoint("TOP",button,"TOP",0,-h*.055)
@@ -684,10 +692,19 @@ function Style.MenuButton(button,key,caption,opts)
     -- The transient sheen uses this exact artwork, not a second border.
     ns.Widgets.PressFeedback(button, hover, {
         hoverAlpha=.24,clickAlpha=.38,
-        flashFactory=function() return MenuPlate(button,kind,1,true) end,
+        flashFactory=function() local flash=MenuPlate(button,kind,1,true);flash:SetShown(not bookVisual);return flash end,
     })
     button.label,button.icon=label,icon
-    return {base=base,selected=selected,hover=hover,icon=icon,label=label}
+    local visual={base=base,selected=selected,hover=hover,icon=icon,label=label}
+    function visual.SetBookVisual(on)
+        if not primary or bookVisual==on then return end
+        bookVisual=on
+        base:SetShown(not on);selected:SetShown(not on);hover:SetShown(not on)
+        icon:SetShown(not on)
+        if on and button._duelsPressFlash then ns.Motion.Stop(button._duelsPressFlash,0) end
+        Layout()
+    end
+    return visual
 end
 
 -- Interactive buttons own native text/callbacks; only the decorative relief

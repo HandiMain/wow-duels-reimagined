@@ -57,7 +57,7 @@ local function FooterButton(label, width, detail)
     local title = Style.Text(button, label, 12, C.footerText)
     Style.ConstrainButtonLabel(button, title, 25, 9, 9)
     title:SetJustifyH("LEFT")
-    button.icon, button.hover = icon, hover
+    button.icon, button.hover, button.label = icon, hover, title
     button:SetScript("OnEnter", function(self)
         if self:IsEnabled() then Motion.Fade(hover, 0.28, 0.13) end
      end)
@@ -211,6 +211,16 @@ discord:SetScript("OnClick", Footer.ShowPopup)
 -- Responsive room for Addon Status + Community + Patch Notes + Options.
 -- Preserve all existing controls even on the smallest supported window.
 local function FitFooter()
+    local book=Window.BookActive and Window.BookActive()
+    if book then
+        local w=frame:GetWidth()
+        version:ClearAllPoints();version:SetPoint("LEFT",footer,"LEFT",5,0)
+        reset:SetWidth(w<1150 and 87 or 104);reload:SetWidth(w<1150 and 72 or 88)
+        reset:ClearAllPoints();reset:SetPoint("LEFT",discord,"RIGHT",6,0)
+        reload:ClearAllPoints();reload:SetPoint("LEFT",reset,"RIGHT",4,0)
+        return
+    end
+    version:ClearAllPoints();version:SetPoint("LEFT",footer,"LEFT",22,0)
     local ratio = math.max(0, math.min(1, (frame:GetWidth() - 1050) / 190))
     reset:SetWidth(105 + 27 * ratio)
     reload:SetWidth(85 + 25 * ratio)
@@ -222,6 +232,12 @@ end
 frame:HookScript("OnSizeChanged", FitFooter)
 FitFooter()
 
+function Footer.SetBookLayout(on)
+    local ink={.28,.13,.06,1}
+    version:SetTextColor(unpack(on and ink or C.footerMuted))
+    reset.label:SetTextColor(unpack(on and ink or C.footerText));reload.label:SetTextColor(unpack(on and ink or C.footerText))
+    FitFooter()
+end
 function Footer.Refresh()
     local resetReady, reloadReady = not Window.IsDefault(), Settings.NeedsReload()
     reset:SetEnabled(resetReady)

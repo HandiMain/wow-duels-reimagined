@@ -170,7 +170,7 @@ function Chrome.Shell(frame, header, footer, rail, nav)
     -- The border's modest chamfer is integrated into its one texture.
     -- The separate four 31-pixel ornaments and duplicate edge glows were
     -- removed to match the approved restrained metallic frame.
-    return seams
+    return seams,rim
 end
 
 function Chrome.Refresh()
