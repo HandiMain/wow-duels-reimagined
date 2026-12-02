@@ -34,15 +34,21 @@ class SharedMenuArt(unittest.TestCase):
         self.assertIn("opts.emblemTexture",style)
         cells=style.split("local menuEmblems={",1)[1].split("\n}",1)[0]
         specs=re.findall(r"(\w+)=\{(\d+),(\d+),(\d+),(\d+)\}",cells)
-        self.assertEqual(len(specs),11)
+        self.assertEqual(len(specs),12)
+        cells_by_key={key: tuple(map(int,(x,y,w,h))) for key,x,y,w,h in specs}
+        # Review deliberately reuses the Patch Notes emblem cell; all other
+        # atlas regions must remain independent and nonoverlapping.
+        self.assertEqual(cells_by_key['review'],cells_by_key['patchnotes'])
         rects=[]
         for key,x,y,w,h in specs:
             x,y,w,h=map(int,(x,y,w,h))
             self.assertGreater(w,0);self.assertGreater(h,0)
             self.assertLessEqual(x+w,512);self.assertLessEqual(y+h,128)
-            for a,b,c,d in rects:
+            for other,a,b,c,d in rects:
+                if {key,other} == {'review','patchnotes'}:
+                    continue
                 self.assertTrue(x+w<=a or a+c<=x or y+h<=b or b+d<=y,key)
-            rects.append((x,y,w,h))
+            rects.append((key,x,y,w,h))
 
     def test_footer_widths_are_data_and_stay_in_budget(self):
         nav=read("UI/Navigation.lua")

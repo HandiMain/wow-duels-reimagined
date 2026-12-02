@@ -33,7 +33,7 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
         self.assertIn('for index, section in ipairs(sections) do', nav)
         for section in ("community", "patchnotes", "options"):
             self.assertIn('{ key = "' + section + '"', nav)
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }', nav)
+        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', nav)
         self.assertIn('if isPrimary then item.key=section.key;primaryButtons[#primaryButtons + 1] = item end', nav)
         self.assertIn('ns.Search.Register("page:" .. section.key', nav)
 
@@ -51,7 +51,7 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
         self.assertNotIn('BrandLayer(', window)
         self.assertNotIn('BrandLayer(C.gold,       0.50, 0.75, 3)', window)
         self.assertNotIn('local underline = CreateFrame(', window)
-        self.assertIn('LandingWordmark.png', text("UI/BlizzardSettings.lua"))
+        self.assertIn('LandingArenaWordmark.png', text("UI/BlizzardSettings.lua"))
 
     def test_unchanged_button_and_theme_owners(self):
         nav = text("UI/Navigation.lua")

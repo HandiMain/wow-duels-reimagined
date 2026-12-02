@@ -24,7 +24,7 @@ class ThemeRedesignTests(unittest.TestCase):
         self.assertIn('button:SetSize(112, 30)', n)
         self.assertIn('sub:SetSize(174, 35)', n)
         self.assertIn('FitSubTabs = function(self, width)', n)
-        self.assertIn('local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.academy', n)
+        self.assertIn('local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.combatReview', n)
         self.assertIn('Window.rail:Hide()', h)
         self.assertIn('Window.rail:Show()', h)
 
@@ -60,7 +60,7 @@ class ThemeRedesignTests(unittest.TestCase):
             ("UI/Window.lua", "UI/Chrome.lua", "UI/Style.lua"))
         for token in ('local brandDrag = CreateFrame', 'Drag(brandDrag)',
                       'DuelBrand.png',
-                      'exactBrand:SetTexCoord(0, 384/512, 25/128, 93/128)'):
+                      'exactBrand:SetTexCoord(BRAND_SPLIT/512, 384/512, 25/128, 93/128)'):
             self.assertIn(token, w)
         self.assertIn('Style.Plate(rim, "shellCopper"', chrome)
         self.assertIn('function Chrome.Divider(', chrome)

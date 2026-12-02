@@ -14,7 +14,7 @@ class WarGamesTests(unittest.TestCase):
         self.assertLess(toc.index("Core\\Group.lua"),toc.index("Core\\WarGames.lua"))
         self.assertLess(toc.index("UI\\WarGames.lua"),toc.index("UI\\Navigation.lua"))
         nav=src("UI/Navigation.lua")
-        self.assertIn('primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }',nav)
+        self.assertIn('primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }',nav)
         self.assertIn('button:SetEnabled(false)',nav)
         self.assertIn('help:EnableMouse(true)',nav)
         self.assertIn("War Games — Retail only",nav)
@@ -75,7 +75,7 @@ class WarGamesTests(unittest.TestCase):
         self.assertIn("function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner)",widgets)
         self.assertIn("scrollbar=Widgets.ScrollBar(popup",widgets)
         self.assertIn('choiceCounter = choiceCounter + 1',widgets)
-        self.assertIn('row.dot:SetShown(type(status) == "boolean")',widgets)
+        self.assertIn('row.dot:SetShown(not actionMenu and type(status) == "boolean")',widgets)
         self.assertIn('ChoiceCatcher(host):Show()',widgets)
 
     def test_tournament_rules_remain_independent_and_match_local(self):

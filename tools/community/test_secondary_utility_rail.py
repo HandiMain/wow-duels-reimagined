@@ -9,7 +9,7 @@ class UtilityRailTests(unittest.TestCase):
     def test_distinct_primary_secondary_and_subpage_owners(self):
         w, n = read("UI/Window.lua"), read("UI/Navigation.lua")
         for token in (
-            'local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }',
+            'local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }',
             'local railButtons, primaryButtons, subButtons = {}, {}, {}',
             'local parent = isPrimary and Window.rail or Window.utility',
             'local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68',
@@ -17,7 +17,7 @@ class UtilityRailTests(unittest.TestCase):
             'button:SetSize(112, 30)',
             'offset = offset + width + (i < #utilityButtons and gap or 0)',
             'sub:SetSize(174, 35)',
-            'local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.academy',
+            'local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.combatReview',
             'local function FitTabs(self, width)',
             'FitSubTabs = function(self, width)',
         ):
