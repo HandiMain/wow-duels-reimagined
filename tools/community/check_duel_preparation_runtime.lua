@@ -21,6 +21,9 @@ local function Frame(parent,template)
     function f:GetParent()return self.parent end
     function f:SetPoint(...)self.point={...}end
     function f:SetText(s)self.text=s end
+    function f:SetTexture(v)self.texture=v end
+    function f:SetVertexColor(...)self.vertex={...}end
+    function f:SetAlpha(v)self.alpha=v end
     function f:SetAttribute(k,v)assert(not combat,"insecure attribute mutation in combat");self.attrs[k]=v end
     function f:Show()self.shown=true end
     function f:Hide()self.shown=false end
@@ -76,13 +79,14 @@ local restricted=false
 C_Secrets={ShouldAurasBeSecret=function()return restricted end}
 C_UnitAuras={GetAuraDataByIndex=function(_,i)return auraList[i] end}
 local prefs={}
+local accentTweens=0
 local snap={scope="LOCAL",state="idle"}
 local hud=Frame(UIParent);local content=Frame(hud)
 local ns={Client={Kind=function()return client end,IsSupported=function()return true end},
     Settings={Get=function(k)if prefs[k]~=nil then return prefs[k] end;return k:match("^prep")~=nil end},
     DuelDetection={GetSnapshot=function()return snap end},
     DuelHUD={GetRegularNotificationAnchor=function()return hud end,IsFolded=function()return false end},
-    Motion={Stop=noop,Fade=noop},
+    Motion={Stop=noop,Fade=noop,Value=function(key,_,_,_,apply)accentTweens=accentTweens+1;apply(key,.5);apply(key,1)end},
     Style={color={pale={1,1,1},muted={.8,.8,.8}},Text=function(parent,text)local f=Frame(parent);f:SetText(text);return f end,Plate=noop}}
 local function Load(path)assert(loadfile("addon/DuelsReimagined/"..path))("DuelsReimagined",ns)end
 Load("Core/PreparationRules.lua");Load("Core/DuelPreparation.lua")
@@ -121,10 +125,34 @@ assert(#buttons==2 and U.GetDiagnosticResources().armed==2)
 for _,b in ipairs(buttons)do
     assert(b.parent==UIParent and b.point[2]==UIParent and b.attrs.type1=="spell" and b.attrs.unit=="player" and b.stateDriver)
 end
+local function GlowFor(key)
+    for _,f in ipairs(frames) do
+        if f.key==key and f.glow and f:IsShown() then return f.glow,f end
+    end
+end
+local warning=assert(GlowFor("prepFortitude"))
+assert(warning.alpha==.24 and warning.vertex[1]==1 and warning.vertex[2]==.72)
+local previousTweens=accentTweens
+U.Layout(hud,content,"selected",204,true)
+assert(accentTweens==previousTweens,"repaint must not replay warning pulses")
 U.Align(false);assert(U.GetDiagnosticResources().armed==0)
 U.Align(true);assert(U.GetDiagnosticResources().armed==2)
 prefs.prepClickCast=false;U.Align(true);assert(U.GetDiagnosticResources().armed==0)
 prefs.prepClickCast=true;U.Align(true)
+auraList={{name="Power Word: Fortitude",spellId=21562}}
+driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.10)
+U.Layout(hud,content,"selected",204,true);U.Align(true)
+local confirmed,row=GlowFor("prepFortitude")
+assert(confirmed and row.resolved and confirmed.vertex[1]==.47 and row.alpha==0)
+assert(U.GetDiagnosticResources().armed==1,"resolved row has no spell action")
+prefs.reduceMotion=true;U.RefreshMotion();assert(row.alpha==1 and confirmed.alpha==.32)
+Advance(clock+.5);U.Layout(hud,content,"selected",204,true);U.Align(true)
+assert(not GlowFor("prepFortitude"))
+local reducedCount=accentTweens
+auraList={};driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.1)
+U.Layout(hud,content,"selected",204,true);U.Align(true)
+assert(GlowFor("prepFortitude") and U.GetDiagnosticResources().armed==2 and accentTweens==reducedCount)
+prefs.reduceMotion=false
 -- Model the native state handler independently; the test does not assert
 -- actual protected execution, only the configured combat transition.
 for _,b in ipairs(buttons)do
@@ -133,6 +161,7 @@ for _,b in ipairs(buttons)do
     assert(not b.shown and not b.attrs.type1)
 end
 combat=true;U.Stop();assert(not next(driver.events) and P.GetDiagnosticResources().sessions==0)
+assert(not GlowFor("prepFortitude") and confirmed.alpha==0)
 combat=false
 assert(P.Request(true));local before=reads
 assert(U.Layout(hud,content,"idle",66,true)>0);U.Align(true)

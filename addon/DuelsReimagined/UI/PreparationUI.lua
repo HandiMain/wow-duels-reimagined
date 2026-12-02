@@ -10,6 +10,8 @@ local available=false
 local owner,content
 local amber={1,.72,.24}
 local green={.47,.85,.48}
+local warningGlow=.24
+local resolvedGlow=.32
 local function SafeNumber(v)
     if type(issecretvalue)=="function" then local ok,s=pcall(issecretvalue,v);if not ok or s then return end end
     if type(v)=="number" and v==v and math.abs(v)<math.huge then return v end
@@ -111,14 +113,28 @@ local function BuildRow(i)
     Style.Plate(f,"cardBody",{corner=9})
     f.icon=f:CreateTexture(nil,"ARTWORK");f.icon:SetSize(25,25);f.icon:SetPoint("LEFT",f,"LEFT",5,0)
     f.icon:SetTexCoord(.07,.93,.07,.93)
+    -- A separate feathered icon accent; never part of a protected hitbox.
+    f.glow=f:CreateTexture(nil,"OVERLAY",nil,2)
+    f.glow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga")
+    f.glow:SetBlendMode("ADD");f.glow:SetSize(37,37)
+    f.glow:SetPoint("CENTER",f.icon,"CENTER",0,0);f.glow:SetAlpha(0)
     f.title=Text(f,"",12,Style.color.pale,36,2,237,16)
     f.detail=Text(f,"",10,Style.color.muted,36,17,237,13)
     f.mark=Text(f,"!",16,amber,274,3,22,25,"CENTER")
     rows[i]=f
     return f
 end
-local function PaintRow(f,v,i)
+local function StaticAccent(f)
+    f:SetAlpha(1)
+    f.glow:SetAlpha(f.resolved and resolvedGlow or warningGlow)
+end
+local function ResetRow(f)
+    M.Stop(f);f:Hide();f:SetAlpha(1);f.glow:SetAlpha(0)
+    f.key=nil;f.resolved=nil
+end
+local function PaintRow(f,v,i,previous)
     local changed=f.key~=v.key or f.resolved~=v.resolved
+    local fresh=not previous or previous.resolved~=v.resolved
     f.key,f.resolved=v.key,v.resolved
     f:ClearAllPoints();f:SetPoint("TOPLEFT",panel,"TOPLEFT",4,-(45+(i-1)*35))
     f.icon:SetTexture(v.icon or 134400)
@@ -130,8 +146,27 @@ local function PaintRow(f,v,i)
     f:Show()
     if changed then
         M.Stop(f)
-        f:SetAlpha(S.Get("reduceMotion") and 1 or .35)
-        M.Fade(f,1,.18+math.min(i-1,4)*.025)
+        f.glow:SetVertexColor(unpack(v.resolved and green or amber))
+        StaticAccent(f)
+        if fresh and not S.Get("reduceMotion") then
+            -- One bounded tween, with the existing .42s confirmed resolution
+            -- window as the upper limit. Unknown warnings clear immediately.
+            if v.resolved then
+                f.glow:SetAlpha(.56)
+                M.Value(f,0,1,.38,function(_,p)
+                    if S.Get("reduceMotion") then StaticAccent(f);return end
+                    f.glow:SetAlpha(resolvedGlow+(.56-resolvedGlow)*(1-p))
+                    f:SetAlpha(1-math.max(0,(p-.46)/.54))
+                end)
+            else
+                f:SetAlpha(.55);f.glow:SetAlpha(.46)
+                M.Value(f,0,1,.24,function(_,p)
+                    if S.Get("reduceMotion") then StaticAccent(f);return end
+                    f:SetAlpha(.55+.45*p)
+                    f.glow:SetAlpha(warningGlow+.22*(1-p)+.12*math.sin(math.pi*p))
+                end)
+            end
+        end
     end
 end
 -- Return extra height to the sole HUD layout owner. Nothing changes the
@@ -155,16 +190,24 @@ function U.Layout(root,parent,kind,top,allowed)
     advisory:ClearAllPoints();advisory:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-(height-17))
     advisory:SetText(mode=="preview" and "Sample only — no spells will be cast."
         or "Warnings are advisory. You can still duel.")
+    local previous={}
+    for _,v in ipairs(displayed) do previous[v.key]=v end
     displayed=list
-    for i,v in ipairs(list) do PaintRow(rows[i] or BuildRow(i),v,i) end
-    for i=#list+1,#rows do M.Stop(rows[i]);rows[i]:Hide();rows[i].key=nil end
+    for i,v in ipairs(list) do PaintRow(rows[i] or BuildRow(i),v,i,previous[v.key]) end
+    for i=#list+1,#rows do ResetRow(rows[i]) end
     panel:Show()
     return height+5
 end
 function U.Hide()
     U.Disarm();displayed={}
     if panel then panel:Hide() end
-    for _,f in ipairs(rows) do M.Stop(f);f:Hide();f.key=nil end
+    for _,f in ipairs(rows) do ResetRow(f) end
+end
+function U.RefreshMotion()
+    for _,f in ipairs(rows) do
+        M.Stop(f)
+        if f:IsShown() then StaticAccent(f) end
+    end
 end
 function U.Stop()
     U.Hide();P.Stop()
