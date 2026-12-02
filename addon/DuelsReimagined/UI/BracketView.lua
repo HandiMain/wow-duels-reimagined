@@ -99,7 +99,8 @@ function B.Project(view,names,focus,viewportW,viewportH,zoom,own)
         local node=Node(n,x,y,cw)
         local fromX=side==-1 and node.x+node.w or node.x
         local toX=side==-1 and parent.x or parent.x+parent.w
-        out.edges[#out.edges+1]={x1=fromX,y1=node.cy,x2=toX,y2=parent.cy,focus=own~=nil and node.winner==own and (parent.ownA or parent.ownB),completed=type(node.winner)=="string"}
+        out.edges[#out.edges+1]={id=node.id,x1=fromX,y1=node.cy,x2=toX,y2=parent.cy,focus=own~=nil and node.winner==own and (parent.ownA or parent.ownB),completed=type(node.winner)=="string",
+            advanced=node.status=="Completed" and type(node.winner)=="string" and (parent.guidA==node.winner or parent.guidB==node.winner) and node.winner or nil}
         PlaceTree(n.a,side,node);PlaceTree(n.b,side,node)
     end
     for _,side in ipairs({-1,1}) do
@@ -157,6 +158,56 @@ function B.New(parent)
     local hint=Text(controls,12,C.muted,"RIGHT")
     local legend=Text(controls,12,C.pale)
     local cards,lines,headers={},{},{}
+    local pulses,seen={},nil
+    local motion=ns.Motion
+    local function Reduced()
+        return not motion or ns.Settings and ns.Settings.Get("reduceMotion")==true
+    end
+    local function StopPulse(pulse)
+        motion.Stop(pulse);pulse:Hide();pulse.edge=nil
+    end
+    local function ClearPulses()
+        if motion then for _,pulse in pairs(pulses) do StopPulse(pulse) end end
+        seen=nil
+    end
+    local function MovePulse(pulse,t)
+        local e=pulse.edge
+        if not e or t>=1 or Reduced() or not board:IsVisible() then StopPulse(pulse);return end
+        local mid=(e.x1+e.x2)/2
+        local a,b,c=math.abs(mid-e.x1),math.abs(e.y2-e.y1),math.abs(e.x2-mid)
+        local d=(a+b+c)*t
+        local x,y
+        if d<=a and a>0 then x=e.x1+(mid-e.x1)*d/a;y=e.y1
+        elseif d<=a+b and b>0 then x=mid;y=e.y1+(e.y2-e.y1)*(d-a)/b
+        else x=c>0 and mid+(e.x2-mid)*min(1,max(0,(d-a-b)/c)) or e.x2;y=e.y2 end
+        At(pulse,canvas,x-9,y-9,18,18)
+        pulse:SetAlpha(.95*math.sin(math.pi*t));pulse:Show()
+    end
+    local function PaintPulses(edges)
+        local nextSeen={}
+        for i,e in ipairs(edges) do
+            local pulse=pulses[i]
+            if pulse and pulse.edge then
+                if pulse.edge.id==e.id and pulse.edge.advanced==e.advanced then pulse.edge=e
+                else StopPulse(pulse) end
+            end
+            if e.advanced then
+                nextSeen[e.id]=e.advanced
+                if seen and not seen[e.id] and not Reduced() and board:IsVisible() then
+                    if not pulse then
+                        pulse=canvas:CreateTexture(nil,"OVERLAY",nil,2)
+                        pulse:SetTexture(ROOT.."Skin\\ProfileEffectGlow.tga");pulse:SetBlendMode("ADD")
+                        pulse:SetVertexColor(1,.74,.24);pulse:Hide();pulses[i]=pulse
+                    end
+                    pulse.edge=e;MovePulse(pulse,0)
+                    motion.Value(pulse,0,1,.65,MovePulse)
+                end
+            end
+        end
+        for i,pulse in pairs(pulses) do if i>#edges then StopPulse(pulse) end end
+        seen=nextSeen
+    end
+    board:HookScript("OnHide",ClearPulses)
     local model,view,names,focus,event,own,projection=nil,nil,nil,nil,nil,nil,nil
     local zoom,vw,vh=1,1,1
     local dragX,dragY,dragH,dragV
@@ -304,6 +355,7 @@ function B.New(parent)
             k=k+1;Line(k,mid,e.y2,e.x2,e.y2,e.focus,e.completed)
         end
         for i=k+1,#lines do lines[i].core:Hide();lines[i].glow:Hide() end
+        PaintPulses(model.edges)
         for i,m in ipairs(model.nodes) do Paint(m,i) end
         for i=#model.nodes+1,#cards do cards[i]:Hide() end
         for i,m in ipairs(model.headers) do Header(i,m) end
@@ -357,7 +409,7 @@ function B.New(parent)
     local center=S.Action(controls,"My match","footer",{plate="browseCard",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     center:SetScript("OnClick",function() if model and model.focus then Center(model.focus) end end)
     function D.Hide()
-        StopDrag();board:Hide();model,view,names,focus,event,own,projection=nil,nil,nil,nil,nil,nil,nil;zoom=1
+        StopDrag();ClearPulses();board:Hide();model,view,names,focus,event,own,projection=nil,nil,nil,nil,nil,nil,nil;zoom=1
         for _,pool in ipairs({cards,headers}) do for _,f in ipairs(pool) do f:Hide() end end
         for _,t in ipairs(lines) do t.core:Hide();t.glow:Hide() end
         if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard() end
@@ -367,7 +419,7 @@ function B.New(parent)
         local changed=event~=p.event.id
         local nextFocus=p.match and p.match.id
         local recenter=changed or focus~=nextFocus
-        if changed then zoom=1 end
+        if changed or (projection and projection.scope~=p.scope) then zoom=1;ClearPulses() end
         event=p.event.id;view=p.bracket;names=p.names;focus=nextFocus;own=p.member and p.member.guid;projection=p
         local bw,bh=max(1,w-20),max(1,h-54)
         At(board,parent,10,44,bw,bh)
