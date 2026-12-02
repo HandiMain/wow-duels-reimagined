@@ -402,3 +402,6 @@ T27 additionally checks wrong opponent and cancellation cleanup, immediate liste
 - [ ] HANDBOOK06 — Verify rewritten player-facing copy and no ellipses across 24/22 spreads, normal and large font settings, EllesmereUI matching and alternate screen scales. Check During combat paragraph, exact game rules and release consistency. No changes to activation or sound.
 
 - [ ] HANDBOOK07 — Refined curved page effect: inspect free edge, shadows, paper opacity, forward/back and rapid turns on both clients; verify no artifacts, motion cleanup or hitching. Sound deferred. See HANDBOOK.md.
+
+### O02 — Automated regression repair (2026-12-02)
+- [ ] B01/O02 — First batch updates obsolete collection and result-style fixtures and Combat Review navigation contracts. Evidence: historical run 46927639137, not the current build. Current 118-file TOC set matches repository inventory; compiler and updated suite results pending. Remaining Python failures, asset references and competitive manifest mismatch must be investigated without suppressing tests or changing multiplayer gates. No live verification claimed.

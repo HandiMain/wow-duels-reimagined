@@ -133,7 +133,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertNotIn(retired, listed)
             self.assertFalse((ADDON / retired).exists())
         nav = (ADDON / "UI/Navigation.lua").read_text(encoding="utf-8")
-        self.assertIn('key = "review", label = "Review"', nav)
+        self.assertIn('key = "review", label = "Combat Review"', nav)
         self.assertNotIn('key = "class-mastery"', nav)
         self.assertNotIn('key = "training-journal"', nav)
         self.assertNotIn('key = "counterplay"', nav)
