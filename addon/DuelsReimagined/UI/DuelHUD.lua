@@ -434,12 +434,12 @@ end
 local function UpdateHealthTrail(side,unit,value,maximum,wasVisible)
     if not side.trail then return end
     local guid=Plain(UnitGUID,unit)
-    if type(guid)~="string" or guid~=side.id or not wasVisible or not side.hp:IsVisible()
+    if type(guid)~="string" or guid~=side.id or not side.hp:IsVisible()
         or Settings.Get("reduceMotion") or value~=value or maximum~=maximum
         or value<0 or value>maximum or maximum==math.huge then
         ResetHealthTrail(side);return
     end
-    local same=side.healthGuid==guid and side.healthMax==maximum
+    local same=wasVisible and side.healthGuid==guid and side.healthMax==maximum
     local previous=same and side.healthValue or nil
     if not previous or value>previous then
         ResetHealthTrail(side)
