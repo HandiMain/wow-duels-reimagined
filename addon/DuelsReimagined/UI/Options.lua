@@ -669,13 +669,6 @@ promotionPreview:SetScript("OnClick",function()
 end)
 RegisterOption("previewRankPromotion","Preview rank promotion",
     "Simulate a promotion without changing ranks, rating or duel history.","widget",promotionPreview)
-local rewardPreview=Style.Action(hudNotificationsCard,"Preview reward notification","footer")
-rewardPreview:SetHeight(30);MarkPosition(rewardPreview,hudNotificationsCard,-360)
-rewardPreview:SetScript("OnClick",function()
-    local ok,why=ns.Notifications.PreviewAchievement(true)
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,rewardPreview) end
-end)
-RegisterOption("previewReward","Preview reward notification","Show a sample cosmetic reward without unlocking it.","widget",rewardPreview)
 local achievementPreview=Style.Action(hudNotificationsCard,"Preview achievement notification","footer")
 achievementPreview:SetHeight(30)
 MarkPosition(achievementPreview,hudNotificationsCard,-360)
@@ -686,7 +679,7 @@ achievementPreview:SetScript("OnClick",function()
     end
 end)
 RegisterOption("previewAchievement","Preview achievement notification",
-    "Preview the achievement card and sound without awarding points.","widget",achievementPreview)
+    "Preview the achievement card, included reward names and sound without awarding points.","widget",achievementPreview)
 local warningPreview=Style.Action(hudNotificationsCard,"Preview warning notification","footer")
 warningPreview:SetHeight(30)
 MarkPosition(warningPreview,hudNotificationsCard,-398)
@@ -1082,7 +1075,7 @@ local widgetGroups = {
     }},
     { card = hudNotificationsCard, entries = {
         { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
-        { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = rewardPreview, height=30 }, { widget = warningPreview, height=30 },
+        { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = warningPreview, height=30 },
         { widget = recordNotify }, { widget = recordSound }, { widget = recordPreview, height=30 },
     }},
 }

@@ -137,37 +137,6 @@ local achDescription=AchLabel("",12,C.text,110,86,208,40);achDescription:SetWord
 -- Align the live labels to the wreath artwork optical center.
 local achPoints=AchLabel("",20,C.pale,326,58,61,28)
 local achPointsLabel=AchLabel("Points",11,C.pale,326,83,61,18)
-local rewardTile,rewardArt,rewardBorder,rewardEffect
-local rewardNames=AchLabel("",12,C.pale,112,86,208,38);rewardNames:SetWordWrap(true);rewardNames:Hide()
-local function HideRewardArt()
-    if rewardEffect then rewardEffect.Stop() end
-    if rewardTile then rewardTile:Hide() end
-end
-local function PaintRewardArt(art)
-    HideRewardArt()
-    local P=ns.PlayerShowcase
-    if not art or not P or not P.CreateBorder or not P.PaintBorder or not P.PaintBackdrop or not P.CreateEffectLayer then return false end
-    if not rewardTile then
-        rewardTile=CreateFrame("Frame",nil,achievement)
-        Position(rewardTile,achievement,20,46,80,74)
-        rewardTile:EnableMouse(false)
-        rewardBorder=P.CreateBorder(rewardTile)
-        rewardArt=rewardTile:CreateTexture(nil,"ARTWORK")
-        Position(rewardArt,rewardTile,5,5,70,64)
-    end
-    P.PaintBorder(rewardBorder,art.kind=="border" and art or nil)
-    if art.kind=="background" then P.PaintBackdrop(rewardArt,art,nil,70,64)
-    else
-        rewardArt:SetColorTexture(.025,.025,.035,1);rewardArt:SetTexCoord(0,1,0,1)
-        rewardArt:SetVertexColor(1,1,1,1)
-    end
-    if art.kind=="effect" then
-        if not rewardEffect then rewardEffect=P.CreateEffectLayer(rewardTile,rewardArt) end
-        rewardEffect.Paint(art,70,64,false,false)
-    end
-    rewardTile:Show()
-    return true
-end
 -- Compact warning: independent alpha plaque, sculpted medallion,
 -- connector and close art. No world pixels or sample text are used.
 local warning=CreateFrame("Frame",nil,panel);warning:SetAllPoints(panel);warning:Hide()
@@ -300,9 +269,6 @@ local function Animate(from,to,duration,done)
             glow:SetAlpha(0);rankHeaderGlow:SetAlpha(v*.82);rankHalo:SetAlpha(v*.68)
         elseif current and current.kind=="achievement" then
             glow:SetAlpha(0);achGlow:SetAlpha(v*.85)
-            if current.rewards and rewardTile and rewardTile:IsShown() then
-                rewardTile:SetAlpha(Settings.Get("reduceMotion") and 1 or math.min(1,v*1.35))
-            end
         elseif current and current.kind=="warning" then glow:SetAlpha(0)
         else glow:SetAlpha(v*.85) end
         Place()
@@ -327,7 +293,7 @@ local function StopRankGlow()
 end
 local function Clear()
     CancelExpiry(false);StopRankGlow();promotionCelebrated=nil
-    StopAnimation();StopAudio();HideRewardArt();card:Hide()
+    StopAnimation();StopAudio();card:Hide()
     current,closing,shownSound=nil,false,false;offset=0
 end
 local Pump
@@ -385,8 +351,6 @@ local function Paint(m)
     local ranked=m.kind=="promotion"
     local rankFrame=ranked or record
     local achieved=m.kind=="achievement"
-    local reward=achieved and m.rewards and #m.rewards>0
-    HideRewardArt();rewardNames:Hide()
     local warned=m.kind=="warning"
     local tournament=m.kind=="tournament"
     for _,region in ipairs({ornamentLeft,ornamentRight,emblem,category,heading,description,updateAction,updateDismiss,closeText}) do
@@ -414,26 +378,13 @@ local function Paint(m)
         warningTitle:SetText(m.title);warningDescription:SetText(m.body)
     elseif achieved then
         Position(close,panel,WIDTH-27,32,19,19)
-        achCategory:SetText(reward and (m.preview and "PREVIEW: Reward unlocked" or "REWARD UNLOCKED") or m.titleUnlock and "NEW TITLE UNLOCKED" or m.testTournament and (m.privateTest and "PRIVATE TEST: Achievement" or "LOCAL TEST: Achievement") or m.preview and "PREVIEW: Achievement unlocked" or "ACHIEVEMENT UNLOCKED")
-        local hasArt=reward and PaintRewardArt(m.rewards[1])
-        Visible(achIcon,not hasArt)
-        if not hasArt then ns.AchievementUI.PaintAchievementIcon(achIcon,m.achievement.id,false,achievement) end
-        Visible(achDescription,not reward)
-        Visible(achPoints,not reward and not m.titleUnlock)
-        Visible(achPointsLabel,not reward and not m.titleUnlock)
-        if reward then
-            local names={}
-            for _,r in ipairs(m.rewards) do names[#names+1]=r.name end
-            if m.titleUnlock then names[#names+1]=m.titleUnlock end
-            achTitle:SetText(table.remove(names,1))
-            rewardNames:SetText(#names>0 and (table.concat(names," · ").."\nDuelist Profile") or "Equip in Duelist Profile")
-            rewardNames:Show()
-            if rewardTile then rewardTile:SetAlpha(1) end
-        else
-            achTitle:SetText(m.titleUnlock or m.achievement.title)
-            achDescription:SetText(m.titleUnlock and "Available in your Duelist Profile" or m.achievement.description)
-            achPoints:SetText(m.titleUnlock and "" or m.testTournament and "TEST" or "+"..m.achievement.points)
-        end
+        achCategory:SetText(m.testTournament and (m.privateTest and "PRIVATE TEST: Achievement" or "LOCAL TEST: Achievement") or m.preview and "PREVIEW: Achievement unlocked" or m.achievement.category=="Challenges" and "CHALLENGE MILESTONE" or "ACHIEVEMENT UNLOCKED")
+        Visible(achIcon,true);Visible(achDescription,true);Visible(achPoints,true);Visible(achPointsLabel,true)
+        ns.AchievementUI.PaintAchievementIcon(achIcon,m.achievement.id,false,achievement)
+        achTitle:SetText(m.achievement.title)
+        achDescription:SetText(m.rewardText and ("Unlocked: "..m.rewardText) or m.achievement.description)
+        if S.ConstrainText then S.ConstrainText(achDescription,208,40,8,true) end
+        achPoints:SetText(m.testTournament and "TEST" or "+"..m.achievement.points)
         local rarityColors={{1,.78,.36},{.57,1,.43},{.39,.70,1},{.80,.48,1},{1,.67,.22}}
         local color=rarityColors[m.achievement.rarity] or rarityColors[1]
         achGlow:SetVertexColor(color[1],color[2],color[3],1)
@@ -631,6 +582,14 @@ local function ReadAchievements()
     end)
     if ok and not data.storageReason and not data.recordingDisabled then return data end
 end
+-- The catalogue owners already provide the names. One achievement event
+-- carries every earned cosmetic and title in its original notification.
+local function RewardText(row)
+    if row.testOnly or row.hidden or row.unavailable then return nil end
+    local cosmetics=ns.DuelistCollections and ns.DuelistCollections.Rewards(row.id)
+    local title=ns.DuelistTitles and ns.DuelistTitles.Reward(row.id)
+    return cosmetics and (cosmetics..(title and "; Title: "..title or "")) or title and ("Title: "..title) or nil
+end
 function N.CheckAchievements()
     if not ready then return end
     local data=ReadAchievements()
@@ -644,13 +603,8 @@ function N.CheckAchievements()
             elseif row.earned and not previous then
                 observed[row.id]=true
                 Enqueue({id=(simulated and "sim:achievement:" or "achievement:")..row.id,
-                    kind="achievement",preview=simulated,simulated=simulated,achievement=row})
-                local title=not simulated and not row.testOnly and ns.DuelistTitles and ns.DuelistTitles.Reward(row.id)
-                local rewards=not simulated and not row.testOnly and not row.hidden and ns.DuelistCollections
-                    and ns.DuelistCollections.RewardArt(row.id)
-                if rewards and #rewards>0 then
-                    Enqueue({id="reward:"..row.id,kind="achievement",achievement=row,rewards=rewards,titleUnlock=title})
-                elseif title then Enqueue({id="title:"..row.id,kind="achievement",achievement=row,titleUnlock=title}) end
+                    kind="achievement",preview=simulated,simulated=simulated,achievement=row,
+                    rewardText=not simulated and RewardText(row) or nil})
             end
         end
     end
@@ -661,7 +615,7 @@ function N.ResetAchievementPreview()
     if current and current.simulated then Clear() end
     Pump()
 end
-function N.PreviewAchievement(reward)
+function N.PreviewAchievement()
     if not PREVIEW_ENABLED or not ready then return false,"Preview unavailable" end
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
@@ -669,9 +623,7 @@ function N.PreviewAchievement(reward)
     if current or #queue>0 then return false,"Dismiss the current notification first" end
     local sample=ns.Achievements.Evaluate({scope="SIMULATED",matches={{id="preview",kind="standard",outcome="won"}}})
     for _,row in ipairs(sample.rows) do if row.id=="first" and row.earned then
-        local rewards=reward and ns.DuelistCollections and ns.DuelistCollections.RewardArt(row.id)
-        if reward and (not rewards or #rewards==0) then return false,"Reward preview unavailable." end
-        return Enqueue({id=reward and "preview:reward" or "preview:achievement",kind="achievement",preview=true,achievement=row,rewards=rewards})
+        return Enqueue({id="preview:achievement",kind="achievement",preview=true,achievement=row,rewardText=RewardText(row)})
     end end
     return false,"Preview unavailable"
 end

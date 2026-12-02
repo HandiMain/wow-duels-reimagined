@@ -150,15 +150,6 @@ function K.Art(kind,id)
     local client=Client()
     return K.IsSupported(kind,id,client) and Copy(index[kind][id],client) or nil
 end
--- Read-only catalogue projection for a newly earned achievement. Callers
--- must supply the actual earned, non-test achievement evidence separately.
-function K.RewardArt(achievement)
-    local out={}
-    for _,d in ipairs(catalog) do
-        if d[4]==achievement and Supported(d,Client()) then out[#out+1]=Copy(d,Client()) end
-    end
-    return out
-end
 -- Single source of background paths, including automatic faction and raw default IDs.
 local function SceneId(art,faction)
     if art.autoFaction or art.id=="faction" then
