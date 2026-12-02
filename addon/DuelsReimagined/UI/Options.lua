@@ -3,7 +3,7 @@ local Style, Widgets, Motion = ns.Style, ns.Widgets, ns.Motion
 local C, Settings = Style.color, ns.Settings
 local Theme, Window, Fonts = ns.Theme, ns.Window, ns.Fonts
 
-local Options = {}
+local Options = { settingTargets = {} }
 ns.Options = Options
 
 -- One scroll owner per Options page. Only section cards get outlines; the
@@ -304,9 +304,7 @@ end
 -- Search must reveal the target in scrollable pages, not merely select a page
 -- while the relevant row remains below the viewport.
 local function RegisterOption(key, name, detail, pageKey, widget, available)
-    ns.Search.Register("setting:" .. key, name,
-        "Options / " .. (pageKey == "options" and "Appearance" or pageKey == "widget" and "Widget" or pageKey == "combatvisuals" and "Combat Visuals" or "Interface"),
-        detail, function()
+    local function Reveal()
             if ns.Navigation and ns.Navigation.SelectKey then
                 ns.Navigation.SelectKey("options", pageKey)
             end
@@ -327,7 +325,11 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
             -- our earlier addon's 2-pulse destination outline: it follows the same
             -- real widget/search target and cancels the previous pulse.
             if widget and ns.Feedback then ns.Feedback.PulseTarget(widget) end
-        end, available)
+    end
+    Options.settingTargets[key]=Reveal
+    ns.Search.Register("setting:" .. key, name,
+        "Options / " .. (pageKey == "options" and "Appearance" or pageKey == "widget" and "Widget" or pageKey == "combatvisuals" and "Combat Visuals" or "Interface"),
+        detail, Reveal, available)
 end
 
 local function AddToggle(card, pageKey, key, name, detail, top, requiresEllesmere, available)
@@ -1117,6 +1119,7 @@ function Options.RefreshHUDModified()
         if not row:IsDragging() then row:SetValue(Settings.Get(key)) end
         row:SetModified(Settings.IsModified(key))
     end
+    if Options.PreviewDock then Options.PreviewDock.Refresh() end
 end
 
 function Options.RefreshBoundaryModified()
@@ -1300,6 +1303,183 @@ function Options.SetPageScroll(pageKey, offset)
     page.scrollBar:Refresh()
 end
 
+
+-- Optional settings sample, never a second HUD or a second gameplay preview
+-- owner. Keep its references inside this scope to protect Lua 5.1 local limits.
+do
+    local D={};Options.PreviewDock=D
+    local host=Window.content
+    local pane=CreateFrame("Frame",nil,host)
+    pane:SetWidth(222);pane:Hide()
+    Style.Skin(pane,C.nav,{corner=10,edge=C.goldDim,shine=.10,shade=.18,rim=.78})
+    local button=Style.Action(host,"Live preview","footer",{tooltip=false})
+    button:SetSize(125,24);button:SetPoint("TOPRIGHT",host,"TOPRIGHT",-96,-25);button:Hide()
+    ns.Tooltips.Bind(button,{title="Live settings preview",detail="Open a sample beside your settings. Click a highlighted part to find its setting."})
+    local open=false
+    local pageKey,layoutPage
+    local entrance={}
+    local function Put(f,p,x,y,w,h)
+        f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
+    end
+    local function Text(p,value,size,color,x,y,w,h)
+        local f=Style.Text(p,value,size,color);f:SetJustifyH("CENTER");f:SetWordWrap(true)
+        Put(f,p,x,y,w,h);return f
+    end
+    local function Block(p,x,y,w,h)
+        local f=CreateFrame("Frame",nil,p);Put(f,p,x,y,w,h)
+        Style.Skin(f,C.window,{corner=8,edge=C.goldDim,shine=.10,shade=.12,rim=.65})
+        return f
+    end
+    local function Hotspot(parent,region,key,label)
+        local hit=CreateFrame("Button",nil,parent)
+        hit:SetAllPoints(region);hit:SetFrameLevel(parent:GetFrameLevel()+5)
+        local edge=Style.Skin(hit,{0,0,0,0},{corner=4,edge=C.gold,shine=0,shade=0,rim=.9})
+        hit:SetAlpha(0)
+        hit:SetScript("OnEnter",function(self) self:SetAlpha(1) end)
+        hit:SetScript("OnLeave",function(self) self:SetAlpha(0) end)
+        hit:SetScript("OnHide",function(self) self:SetAlpha(0) end)
+        hit:SetScript("OnClick",function()
+            local reveal=Options.settingTargets[key]
+            if reveal then reveal() end
+        end)
+        ns.Tooltips.Bind(hit,{title=label,detail="Click to find this setting.",anchor="LEFT"})
+        return hit
+    end
+    local title=Text(pane,"LIVE PREVIEW",15,C.gold,8,7,206,23)
+    Text(pane,"Sample only · Click a part to edit",11,C.muted,8,32,206,25)
+    local widget=CreateFrame("Frame",nil,pane);widget:SetAllPoints(pane);widget:Hide()
+    local combat=CreateFrame("Frame",nil,pane);combat:SetAllPoints(pane);combat:Hide()
+    local hudBox=Block(widget,9,65,204,168)
+    local hud=CreateFrame("Frame",nil,hudBox);hud:SetSize(154,108);hud:SetPoint("CENTER",hudBox,"CENTER",0,10)
+    Style.Skin(hud,C.body,{corner=8,edge=C.goldDim,shine=.18,shade=.16,rim=1})
+    local hudTitle=Text(hud,"DUEL WIDGET",11,C.gold,5,4,144,18)
+    local hudTime=Text(hud,"00:32",21,C.pale,5,23,144,25)
+    for i,cl in ipairs({"PRIEST","MAGE"}) do
+        local x=9+(i-1)*76
+        local icon=hud:CreateTexture(nil,"ARTWORK")
+        icon:SetTexture("Interface\\Icons\\ClassIcon_"..cl);icon:SetTexCoord(.07,.93,.07,.93)
+        Put(icon,hud,x+16,50,24,24)
+        local track=hud:CreateTexture(nil,"BACKGROUND");track:SetColorTexture(.12,.10,.08,1)
+        Put(track,hud,x,78,60,8)
+        local fill=hud:CreateTexture(nil,"ARTWORK")
+        fill:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthFill.png")
+        Put(fill,hud,x,78,i==1 and 46 or 26,8)
+        Text(hud,i==1 and "76%" or "43%",9,C.text,x,88,60,14)
+    end
+    local hudScaleInfo=Text(hudBox,"",11,C.text,5,139,92,24)
+    local hudOpacityInfo=Text(hudBox,"",11,C.text,107,139,92,24)
+    Hotspot(hud,hudTitle,"duelHUDEnabled","Show Duel Widget")
+    Hotspot(hud,hudTime,"duelHUDAdaptive","Adaptive layout")
+    Hotspot(hudBox,hudScaleInfo,"duelHUDScale","Widget scale")
+    Hotspot(hudBox,hudOpacityInfo,"duelHUDOpacity","Widget opacity")
+    local noticeBox=Block(widget,9,241,204,105)
+    local noticeArt=noticeBox:CreateTexture(nil,"BACKGROUND")
+    noticeArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\NotificationArt.png")
+    noticeArt:SetTexCoord(8/1024,800/1024,8/512,364/512);Put(noticeArt,noticeBox,6,6,192,87)
+    local noticeIcon=noticeBox:CreateTexture(nil,"ARTWORK")
+    noticeIcon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png");Put(noticeIcon,noticeBox,20,28,31,31)
+    local noticeTitle=Text(noticeBox,"Notification",13,C.pale,58,18,135,24)
+    local noticeBody=Text(noticeBox,"",11,C.text,58,45,135,40)
+    Hotspot(noticeBox,noticeArt,"notificationEnabled","Show notifications")
+    local countdownBox=Block(combat,9,65,204,144)
+    local effect=countdownBox:CreateTexture(nil,"ARTWORK")
+    effect:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelCountdownEffects.tga")
+    effect:SetTexCoord(0,.5,0,1);effect:SetVertexColor(1,.69,.27,.68);effect:SetBlendMode("ADD")
+    Put(effect,countdownBox,38,5,128,100)
+    local glyph=countdownBox:CreateFontString(nil,"OVERLAY")
+    glyph:SetJustifyH("CENTER");glyph:SetTextColor(1,.81,.45);Put(glyph,countdownBox,5,6,194,92)
+    local styleLabel=Text(countdownBox,"",12,C.pale,5,100,194,20)
+    local countdownState=Text(countdownBox,"",10,C.muted,5,120,194,20)
+    Hotspot(countdownBox,glyph,"duelCountdownFont","Countdown font")
+    Hotspot(countdownBox,styleLabel,"duelCountdownStyle","Animation style")
+    Hotspot(countdownBox,countdownState,"duelCountdownVisual","Show duel countdown")
+    local resultBox=Block(combat,9,217,204,129)
+    local resultArt=resultBox:CreateTexture(nil,"ARTWORK")
+    resultArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultBanner.tga");Put(resultArt,resultBox,4,7,196,57)
+    local resultEdge=resultBox:CreateTexture(nil,"BACKGROUND")
+    resultEdge:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultVignette.tga")
+    resultEdge:SetVertexColor(.95,.58,.14,.55);resultEdge:SetAllPoints(resultBox)
+    local resultText=Text(resultBox,"VICTORY",20,C.gold,6,20,192,26)
+    local resultState=Text(resultBox,"",11,C.text,4,66,196,24)
+    local edgeState=Text(resultBox,"",11,C.muted,4,94,196,23)
+    Hotspot(resultBox,resultText,"duelResultVisual","Show duel result")
+    Hotspot(resultBox,resultState,"duelResultVisual","Show duel result")
+    Hotspot(resultBox,edgeState,"duelResultVignette","Screen-edge glow")
+    function D.Refresh()
+        if not pane:IsShown() then return end
+        if pageKey=="widget" then
+            local scale,opacity=Settings.Get("duelHUDScale"),Settings.Get("duelHUDOpacity")
+            hud:SetScale(scale*.9);hud:SetAlpha(Settings.Get("duelHUDEnabled") and opacity or .22)
+            hudScaleInfo:SetText(string.format("Scale %d%%",scale*100+.5))
+            hudOpacityInfo:SetText(string.format("Opacity %d%%",opacity*100+.5))
+            local enabled=Settings.Get("notificationEnabled")
+            noticeArt:SetAlpha(enabled and 1 or .25);noticeIcon:SetAlpha(enabled and 1 or .25)
+            noticeBody:SetText(enabled and "Example notification" or "Notifications off")
+        elseif pageKey=="combatvisuals" then
+            local font=Fonts.Resolve(Settings.Get("duelCountdownFont")) or "Fonts\\MORPHEUS.TTF"
+            local ok,applied=pcall(glyph.SetFont,glyph,font,60,"OUTLINE")
+            if not ok or not applied then glyph:SetFont("Fonts\\FRIZQT__.TTF",60,"OUTLINE") end
+            glyph:SetText("3")
+            local style=Settings.Get("duelCountdownStyle")
+            for _,choice in ipairs(Settings.GetCountdownStyles()) do if choice.key==style then style=choice.label;break end end
+            styleLabel:SetText(style)
+            local on=Settings.Get("duelCountdownVisual")
+            glyph:SetAlpha(on and 1 or .25);effect:SetAlpha(on and .8 or .15)
+            countdownState:SetText(on and "Countdown enabled" or "Countdown off")
+            local resultOn=Settings.Get("duelResultVisual")
+            resultArt:SetAlpha(resultOn and 1 or .20);resultText:SetAlpha(resultOn and 1 or .25)
+            resultState:SetText(resultOn and "Result enabled" or "Result off")
+            local edgeOn=Settings.Get("duelResultVignette")
+            resultEdge:SetShown(resultOn and edgeOn)
+            edgeState:SetText(edgeOn and "Screen-edge glow on" or "Screen-edge glow off")
+        end
+    end
+    local function Restore()
+        if not layoutPage then return end
+        local sf=layoutPage.scrollOwner
+        sf:SetPoint("BOTTOMRIGHT",host,"BOTTOMRIGHT",-26,17)
+        layoutPage=nil
+    end
+    local function Anchor(offset)
+        pane:ClearAllPoints()
+        pane:SetPoint("TOPRIGHT",host,"TOPRIGHT",-26+offset,-153)
+        pane:SetPoint("BOTTOMRIGHT",host,"BOTTOMRIGHT",-26+offset,17)
+    end
+    local function Layout(animate)
+        local supported=pageKey=="widget" or pageKey=="combatvisuals"
+        local fits=host:GetWidth()>=720 and host:GetHeight()>=525
+        button:SetShown(supported);button:SetEnabled(fits)
+        local visible=supported and fits and open
+        local target=visible and ScrollPage(pageKey) or nil
+        local changed=layoutPage~=target
+        if changed then Restore() end
+        if target and changed then
+            target.scrollOwner:SetPoint("BOTTOMRIGHT",host,"BOTTOMRIGHT",-260,17)
+            layoutPage=target
+        end
+        button.label:SetText(visible and "Hide preview" or "Live preview")
+        widget:SetShown(visible and pageKey=="widget");combat:SetShown(visible and pageKey=="combatvisuals")
+        if not visible then Motion.Stop(entrance);pane:Hide();return end
+        local wasShown=pane:IsShown()
+        pane:Show();D.Refresh()
+        if animate and not wasShown and not Settings.Get("reduceMotion") then
+            Anchor(8);pane:SetAlpha(0)
+            Motion.Value(entrance,0,1,.18,function(_,v)
+                Anchor(8*(1-v));pane:SetAlpha(v)
+            end)
+        elseif not wasShown or changed then
+            Motion.Stop(entrance);Anchor(0);pane:SetAlpha(1)
+        end
+    end
+    button:SetScript("OnClick",function() open=not open;Layout(true) end)
+    function D.ShowPage(key)
+        pageKey=key;Layout(false)
+    end
+    host:HookScript("OnSizeChanged",function()Layout(false)end)
+    Window.frame:HookScript("OnHide",function()Motion.Stop(entrance);Anchor(0);pane:SetAlpha(1)end)
+    if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Live Preview",pane) end
+end
+
 function Options.Show(pageKey)
     Widgets.CloseChoices()
     appearance.scrollOwner:SetShown(pageKey == "options")
@@ -1307,6 +1487,7 @@ function Options.Show(pageKey)
     widgetPage.scrollOwner:SetShown(pageKey == "widget")
     combatVisuals.scrollOwner:SetShown(pageKey == "combatvisuals")
     local page=ScrollPage(pageKey)
+    if Options.PreviewDock then Options.PreviewDock.ShowPage(pageKey) end
     if page then Options.Refresh() end
 end
 
