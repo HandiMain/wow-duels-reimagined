@@ -649,17 +649,15 @@ local reminderRow = AddToggle(notificationsCard, "interface", "patchNotesReminde
     -119, false)
 -- Keep this small extension scoped; do not extend the Options chunk's
 -- long-lived local register set. The Settings owner persists both values.
-do
-    local toggle=AddToggle(notificationsCard,"interface","interfaceSounds","Interface sounds",
-        "Play optional paper sounds for deliberate menu actions. Requires the SoundPacks companion.",-174,false)
-    local channel=Widgets.ChoiceRow(notificationsCard,"Interface sound channel",
-        "Use the selected Blizzard audio channel without changing its volume.",
-        function(key)Settings.Set("interfaceSoundChannel",key)end,
-        function()Settings.Reset("interfaceSoundChannel")end,false)
-    MarkPosition(channel,notificationsCard,-210)
-    RegisterOption("interfaceSoundChannel","Interface sound channel","Choose Effects, Master, Ambience, Music or Dialog.","interface",channel)
-    notificationsCard.interfaceAudio={toggle=toggle,channel=channel}
-end
+notificationsCard.interfaceAudio={}
+notificationsCard.interfaceAudio.toggle=AddToggle(notificationsCard,"interface","interfaceSounds","Interface sounds",
+    "Play optional paper sounds for deliberate menu actions. Requires the SoundPacks companion and Interface audio files.",-174,false)
+notificationsCard.interfaceAudio.channel=Widgets.ChoiceRow(notificationsCard,"Interface sound channel",
+    "Use the selected Blizzard audio channel without changing its volume.",
+    function(key)Settings.Set("interfaceSoundChannel",key)end,
+    function()Settings.Reset("interfaceSoundChannel")end,false)
+MarkPosition(notificationsCard.interfaceAudio.channel,notificationsCard,-210)
+RegisterOption("interfaceSoundChannel","Interface sound channel","Choose Effects, Master, Ambience, Music or Dialog.","interface",notificationsCard.interfaceAudio.channel)
 local notifyRow=AddToggle(hudNotificationsCard,"widget","notificationEnabled","Show notifications",
     "Show cards while the Duel HUD is visible or folded. Hiding the HUD disables notifications. Never interrupts duels or combat.",-174,false)
 local notifySoundRow=AddToggle(hudNotificationsCard,"widget","notificationSounds","Notification sounds",
