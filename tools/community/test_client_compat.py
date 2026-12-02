@@ -9,7 +9,7 @@ ADDON = ROOT / "addon" / "DuelsReimagined"
 class ClientCompatibilityTests(unittest.TestCase):
     def test_shared_detector_loads_before_other_modules(self):
         toc = (ADDON / "DuelsReimagined.toc").read_text(encoding="utf-8")
-        self.assertIn("## Interface: 120105, 16001", toc)
+        self.assertIn("## Interface: 120107, 16001", toc)
         self.assertIn("Core\\Client.lua", toc)
         self.assertEqual(toc.count("Core\\Client.lua"), 1)
         self.assertLess(toc.index("Core\\Client.lua"), toc.index("Core\\Settings.lua"))
@@ -35,7 +35,7 @@ class ClientCompatibilityTests(unittest.TestCase):
 
     def test_cross_client_runtime_cases_exist(self):
         runtime = (ROOT / "tools" / "community" / "check_runtime.lua").read_text(encoding="utf-8")
-        for case in ("ClientFor(120105)", 'ClientFor("120105")',
+        for case in ("ClientFor(120107)", "ClientFor(120105)", 'ClientFor("120105")',
                      "ClientFor(16001)", "11507", "50500",
                      '"missing"', '"error"'):
             self.assertIn(case, runtime)
