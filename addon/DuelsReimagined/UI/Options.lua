@@ -62,36 +62,6 @@ end
 -- cardBody 9-slice's upper edge. Card() masks only its interior inset while
 -- leaving the perimeter texture and its corners intact; no separate banner
 -- backdrop or stretched center slice is needed.
-local BANNER_ART = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelOptionsBanner.png"
-local COMPLETE_PALETTE = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPaletteMarks.tga"
-local BANNER_ATLAS_W, BANNER_ATLAS_H = 2048, 256
-local BANNER_CELL_W, BANNER_CELL_H = 640, 80
-local BANNER_LEFT, BANNER_RIGHT = 112, 160
-local BANNER_REFERENCE_WIDTH = 598 -- retain original artwork scale, not its lettering
-local bannerIndices = {
-    appearance = 0,
-    motion = 1,
-    access = 2,
-    minimap = 3,
-    typography = 4,
-    notifications = 5,
-    widget = 0,
-    widgetNotifications = 0,
-    countdown = 0,
-    result = 0,
-}
-local bannerSubtitles = {
-    appearance="FONT MATCHING & VISUAL IDENTITY",
-    motion="MOVEMENT, BEHAVIOR & PERFORMANCE",
-    access="GAME MENU & ADDON INTEGRATION",
-    minimap="MINIMAP & FLOATING ACCESS ICON",
-    typography="INTERFACE FONT & TEXT STYLING",
-    notifications="TOOLTIPS, REMINDERS & GUIDANCE",
-    widget="POSITION, SIZE & BEHAVIOR",
-    widgetNotifications="ALERTS, SOUNDS & PREVIEWS",
-    countdown="DUEL START & COUNTDOWN",
-    result="VICTORY, DEFEAT & SCREEN EFFECTS",
-}
 
 local function Card(page, y, height)
     local card = CreateFrame("Frame", nil, page)
@@ -159,6 +129,39 @@ local resultCard = Card(combatVisuals, 188, 210)
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Combat Visuals",combatVisuals.scrollOwner) end
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Widget",widgetPage.scrollOwner) end
 
+local availability
+-- Banner-only state stays local to the section construction pass.
+do
+local BANNER_ART = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelOptionsBanner.png"
+local COMPLETE_PALETTE = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPaletteMarks.tga"
+local BANNER_ATLAS_W, BANNER_ATLAS_H = 2048, 256
+local BANNER_CELL_W, BANNER_CELL_H = 640, 80
+local BANNER_LEFT, BANNER_RIGHT = 112, 160
+local BANNER_REFERENCE_WIDTH = 598 -- retain original artwork scale, not its lettering
+local bannerIndices = {
+    appearance = 0,
+    motion = 1,
+    access = 2,
+    minimap = 3,
+    typography = 4,
+    notifications = 5,
+    widget = 0,
+    widgetNotifications = 0,
+    countdown = 0,
+    result = 0,
+}
+local bannerSubtitles = {
+    appearance="FONT MATCHING & VISUAL IDENTITY",
+    motion="MOVEMENT, BEHAVIOR & PERFORMANCE",
+    access="GAME MENU & ADDON INTEGRATION",
+    minimap="MINIMAP & FLOATING ACCESS ICON",
+    typography="INTERFACE FONT & TEXT STYLING",
+    notifications="TOOLTIPS, REMINDERS & GUIDANCE",
+    widget="POSITION, SIZE & BEHAVIOR",
+    widgetNotifications="ALERTS, SOUNDS & PREVIEWS",
+    countdown="DUEL START & COUNTDOWN",
+    result="VICTORY, DEFEAT & SCREEN EFFECTS",
+}
 -- One header renderer for all Options pages: live font labels, gold icon
 -- art and motifs, without a separate backdrop.
 local function Section(card, key, title, help, extra)
@@ -256,7 +259,7 @@ end
 
 local appearanceDescription = Section(appearanceCard, "appearance", "Appearance",
     "Duel Hall is our permanent design; optional font matching is available.")
-local availability = Style.Text(appearanceCard, "", 12, C.muted)
+availability = Style.Text(appearanceCard, "", 12, C.muted)
 availability:SetJustifyH("LEFT")
 availability:SetWordWrap(true)
 availability:SetPoint("TOPLEFT", appearanceCard, "TOPLEFT", 20, -131)
@@ -288,6 +291,7 @@ Section(countdownCard,"countdown","Duel Countdown",
 Section(resultCard,"result","Duel Result",
     "Show the outcome of a completed duel. Previews are sample data only.",
     "The screen-edge glow fades automatically and never takes control of your character.")
+end -- Options banner scope
 
 local unavailable = "Enable EllesmereUI and its third-party skinning support to use this setting."
 local rows = {}
@@ -906,6 +910,8 @@ RegisterOption("resetIconPositions", "Reset icon positions",
     "Return the minimap and floating widget to their default locations",
     "interface", resetAccess)
 MarkPosition(resetAccess, accessCard, -332)
+-- Layout-only state is retained by the existing page callbacks.
+do
 -- One responsive card-layout owner. Keep all controls inside their original
 -- section card; change the number of CARDS per row, never the settings order
 -- inside a card. At compact widths stack complete cards. At wider widths,
@@ -1091,6 +1097,7 @@ appearance:Relayout(appearance:GetWidth())
 interface:Relayout(interface:GetWidth())
 widgetPage:Relayout(widgetPage:GetWidth())
     combatVisuals:Relayout(combatVisuals:GetWidth())
+end -- Options layout scope
 
 -- During a live slider drag repaint only its reset/modified indicator.
 -- A full Refresh would programmatically reassign the active thumb.
