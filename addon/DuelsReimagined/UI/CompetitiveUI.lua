@@ -302,25 +302,33 @@ local function Graph(parent,owner)
         return line
     end
     for i=1,48 do
-        areas[i]=f:CreateTexture(nil,"BACKGROUND")
-        ns.Chrome.Sharp(areas[i])
         dots[i]=S.Fill(f,C.gold,"OVERLAY");ns.Chrome.Sharp(dots[i])
         glows[i]=Stroke("ARTWORK",1,5,.12)
         segments[i]=Stroke("ARTWORK",2,2,1)
     end
-    -- Exact trapezoids are supported on standard and Forever clients.
-    -- If the API is missing, keep the line and omit the incorrect area.
-    local areaSupported=type(areas[1].SetVertexOffset)=="function"
-        and pcall(areas[1].SetVertexOffset,areas[1],1,0,0)
-    local gradientSupported=type(areas[1].SetGradient)=="function" and type(CreateColor)=="function"
+    -- Use ordinary color textures, not client-dependent vertex deformation.
+    -- Bound the pool; at typical widths each column is about two UI units.
+    local MAX_COLUMNS=384
+    local gradientSupported
     local function Shade(t)
-        t:SetColorTexture(C.red[1],C.red[2],C.red[3],.13)
+        t:SetColorTexture(C.red[1],C.red[2],C.red[3],.22)
+        if gradientSupported==nil then
+            gradientSupported=type(t.SetGradient)=="function" and type(CreateColor)=="function"
+        end
         if gradientSupported then
             local ok=pcall(t.SetGradient,t,"VERTICAL",
-                CreateColor(C.red[1],C.red[2],C.red[3],.025),
-                CreateColor(C.red[1],C.red[2],C.red[3],.16))
-            if not ok then gradientSupported=false end
+                CreateColor(C.red[1],C.red[2],C.red[3],.065),
+                CreateColor(C.red[1],C.red[2],C.red[3],.26))
+            if not ok then
+                gradientSupported=false
+                t:SetColorTexture(C.red[1],C.red[2],C.red[3],.22)
+            end
         end
+    end
+    -- Fixed capacity keeps repeated opens, resizes and filters allocation-free.
+    for i=1,MAX_COLUMNS do
+        local t=f:CreateTexture(nil,"BACKGROUND")
+        ns.Chrome.Sharp(t);t:Hide();areas[i]=t
     end
     local function DrawStroke(line,x1,y1,x2,y2,thickness,alpha)
         if native[line] then
@@ -335,11 +343,55 @@ local function Graph(parent,owner)
         line:SetAlpha(alpha)
     end
     local function Hide()
-        for i=1,48 do areas[i]:Hide();dots[i]:Hide();segments[i]:Hide();glows[i]:Hide() end
+        for i=1,48 do dots[i]:Hide();segments[i]:Hide();glows[i]:Hide() end
+        for _,area in ipairs(areas) do area:Hide() end
     end
     local xs,ys,fractions={},{},{}
     local count,progress,played=0,1,false
-    local plotTop,plotBottom=0,1
+    local plotBottom=1
+    local columns,columnCount={},0
+    local lastEdge=0
+    local function DrawFill(value)
+        if count<2 or columnCount==0 then return end
+        local edge=xs[1]+(xs[count]-xs[1])*value
+        if edge==lastEdge then return end
+        lastEdge=edge
+        for i=1,columnCount do
+            local column=columns[i]
+            local right=math.min(column.right,edge)
+            local area=areas[i]
+            if right>column.left and column.height>=1 then
+                if column.drawn~=right then
+                    Place(area,f,column.left,column.top,right-column.left,column.height)
+                    column.drawn=right
+                    area:Show()
+                end
+            elseif column.drawn then
+                area:Hide();column.drawn=nil
+            end
+        end
+    end
+    local function PrepareFill()
+        columnCount=0;lastEdge=nil
+        if count<2 then return end
+        local span=xs[count]-xs[1]
+        if span<=0 then return end
+        columnCount=math.min(MAX_COLUMNS,math.max(1,math.ceil(span/2)))
+        local segment=2
+        for i=1,columnCount do
+            local left=xs[1]+span*(i-1)/columnCount
+            local right=xs[1]+span*i/columnCount
+            local middle=(left+right)/2
+            while segment<count and middle>xs[segment] do segment=segment+1 end
+            local ratio=(middle-xs[segment-1])/(xs[segment]-xs[segment-1])
+            local top=ys[segment-1]+(ys[segment]-ys[segment-1])*ratio
+            local column=columns[i] or {};columns[i]=column
+            column.left,column.right,column.top=left,right,top
+            column.height=math.max(0,plotBottom-top)
+            column.drawn=nil
+            Shade(areas[i])
+        end
+    end
     local function Reduced()
         return ns.Settings and ns.Settings.Get and ns.Settings.Get("reduceMotion")==true
     end
@@ -362,25 +414,11 @@ local function Graph(parent,owner)
                         DrawStroke(glows[i],x1,y1,x2,y2,5,.12)
                         DrawStroke(segments[i],x1,y1,x2,y2,2,1)
                     end
-                    local area=areas[i]
-                    area:Hide()
-                    if visible and areaSupported and x2>x1 and math.min(y1,y2)<plotBottom then
-                        -- Anchor the full plot-height quad; move only its top
-                        -- corners onto the same endpoints used by the line.
-                        -- Width and geometry follow the reveal, not a fade
-                        -- over a full-width block.
-                        Place(area,f,x1,plotTop,x2-x1,plotBottom-plotTop)
-                        local ok=pcall(area.SetVertexOffset,area,1,0,plotTop-y1)
-                            and pcall(area.SetVertexOffset,area,3,0,plotTop-y2)
-                        if ok then area:Show()
-                        else
-                            areaSupported=false
-                            for _,region in ipairs(areas) do region:Hide() end
-                        end
-                    end
+
                 end
             end
         end
+        DrawFill(value)
     end
     local function ResetEntrance()
         M.Stop(f);Reveal(f,1);played=false
@@ -390,11 +428,11 @@ local function Graph(parent,owner)
     owner:HookScript("OnHide",ResetEntrance)
     function f.Paint(points)
         Hide()
-        count=0
+        count,columnCount=0,0
         local w,h=f:GetWidth(),f:GetHeight()
         local x0,y0=43,7
         local plotW,plotH=math.max(1,w-53),math.max(1,h-27)
-        plotTop,plotBottom=y0,y0+plotH
+        plotBottom=y0+plotH
         local low,high
         for _,p in ipairs(points) do low=math.min(low or p.rating,p.rating);high=math.max(high or p.rating,p.rating) end
         no:SetShown(not low)
@@ -432,8 +470,8 @@ local function Graph(parent,owner)
             local y=y0+plotH*(high-p.rating)/(high-low)
             xs[i],ys[i],fractions[i]=x,y,nil
             Place(dots[i],f,x-1.5,y-1.5,3,3);dots[i]:Show()
-            if i>1 and areaSupported then Shade(areas[i]) end
         end
+        PrepareFill()
         if not f:IsVisible() or Reduced() or count<2 then
             M.Stop(f);Reveal(f,1)
             if f:IsVisible() then played=true end
