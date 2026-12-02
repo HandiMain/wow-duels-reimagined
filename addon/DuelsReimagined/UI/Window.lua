@@ -201,10 +201,9 @@ Window.nav = nav
 Window.chromeSeams = Chrome.Shell(frame, header, footer, rail, nav)
 Window.header, Window.footer, Window.body = header, footer, body
 
--- The approved static identity has ONE paint owner. The previous
--- sword, tinted wordmark, subtitle and decorative lines were still created
--- under the extraction and caused duplicated / blurred text.
--- Dragging is a separate invisible live frame, not a screenshot hotspot.
+-- The approved brand uses its original artwork, sliced at the transparent
+-- gap between swords and lettering. Neither slice duplicates visible pixels.
+-- The existing drag handle remains the sole owner of pointer input.
 local brandArea = CreateFrame("Frame", nil, header)
 brandArea:SetSize(390, 70)
 brandArea:SetPoint("LEFT", header, "LEFT", 14, 0)
@@ -213,17 +212,118 @@ brandArea:EnableMouse(false)
 local brandDrag = CreateFrame("Frame", nil, brandArea)
 brandDrag:SetAllPoints(brandArea)
 Drag(brandDrag)
-local exactBrand = brandArea:CreateTexture(nil, "ARTWORK", nil, 3)
-exactBrand:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelBrand.png")
-exactBrand:SetTexCoord(0, 384/512, 25/128, 93/128)
-exactBrand:SetPoint("LEFT", brandArea, "LEFT", 2, 0)
-if exactBrand.SetSnapToPixelGrid then exactBrand:SetSnapToPixelGrid(false) end
-if exactBrand.SetTexelSnappingBias then exactBrand:SetTexelSnappingBias(0) end
+local BRAND_PATH = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelBrand.png"
+local BRAND_SPLIT = 80
+local function BrandTexture(layer)
+    local art=brandArea:CreateTexture(nil,"ARTWORK",nil,layer)
+    art:SetTexture(BRAND_PATH)
+    if art.SetSnapToPixelGrid then art:SetSnapToPixelGrid(false) end
+    if art.SetTexelSnappingBias then art:SetTexelSnappingBias(0) end
+    return art
+end
+local swordBrand=BrandTexture(3)
+swordBrand:SetTexCoord(0, BRAND_SPLIT/512, 25/128, 93/128)
+local exactBrand=BrandTexture(3)
+exactBrand:SetTexCoord(BRAND_SPLIT/512, 384/512, 25/128, 93/128)
+
+local swordLight=BrandTexture(4)
+swordLight:SetTexCoord(0, BRAND_SPLIT/512, 25/128, 93/128)
+swordLight:SetAllPoints(swordBrand)
+swordLight:SetBlendMode("ADD")
+swordLight:SetVertexColor(1,.91,.72)
+swordLight:SetAlpha(0)
+
+-- A tapered highlight made from narrow slices of the original lettering:
+-- it lights only painted pixels, not a rectangular bar over the header.
+local sweepBands={}
+local sweepWeights={.12,.28,.48,.28,.12}
+for i=1,#sweepWeights do
+    local band=BrandTexture(4)
+    band:SetBlendMode("ADD")
+    band:SetVertexColor(1,.88,.68)
+    band:SetAlpha(0)
+    band:Hide()
+    sweepBands[i]=band
+end
+local brandScale,brandAmount,brandPhase=0,0,0
+local brandHoverKey,brandSweepKey={},{}
+local brandDragging=false
+local function BrandReduced()
+    return ns.Settings and ns.Settings.Get("reduceMotion")==true
+end
+local function DrawBrand()
+    local reduced=BrandReduced()
+    local amount=reduced and 0 or brandAmount
+    local phase=reduced and 0 or brandPhase
+    local scale=brandScale
+    local swordWidth=BRAND_SPLIT*scale
+    local height=68*scale
+    local lift=2.5*amount
+    local zoom=1+.09*amount
+    swordBrand:ClearAllPoints()
+    swordBrand:SetSize(math.max(.01,swordWidth*zoom),math.max(.01,height*zoom))
+    swordBrand:SetPoint("CENTER",brandArea,"LEFT",2+swordWidth/2,lift)
+    swordLight:SetAlpha(.38*amount+.37*math.sin(math.pi*phase))
+    local bandWidth=11
+    local head=BRAND_SPLIT-5*bandWidth+(384-BRAND_SPLIT+5*bandWidth)*phase
+    for i,band in ipairs(sweepBands) do
+        local left=math.max(BRAND_SPLIT,head+(i-1)*bandWidth)
+        local right=math.min(384,head+i*bandWidth)
+        if phase>0 and phase<1 and right>left and scale>0 then
+            band:SetTexCoord(left/512,right/512,25/128,93/128)
+            band:ClearAllPoints()
+            band:SetPoint("LEFT",brandArea,"LEFT",2+left*scale,0)
+            band:SetSize((right-left)*scale,height)
+            band:SetAlpha(sweepWeights[i])
+            band:Show()
+        else
+            band:SetAlpha(0)
+            band:Hide()
+        end
+    end
+end
+local function SetBrandAmount(_,value)
+    brandAmount=value
+    DrawBrand()
+end
+local function SetBrandPhase(_,value)
+    brandPhase=value
+    DrawBrand()
+end
+local function ResetBrand()
+    Motion.Stop(brandHoverKey)
+    Motion.Stop(brandSweepKey)
+    brandAmount,brandPhase=0,0
+    DrawBrand()
+end
+brandDrag:HookScript("OnEnter",function(self)
+    if brandDragging or BrandReduced() or not self:IsVisible() then return end
+    Motion.Value(brandHoverKey,brandAmount,1,.24,SetBrandAmount)
+    Motion.Value(brandSweepKey,0,1,.92,SetBrandPhase)
+end)
+brandDrag:HookScript("OnLeave",function()
+    Motion.Value(brandHoverKey,brandAmount,0,.32,SetBrandAmount)
+end)
+brandDrag:HookScript("OnDragStart",function()
+    brandDragging=true
+    ResetBrand()
+end)
+brandDrag:HookScript("OnDragStop",function()
+    brandDragging=false
+end)
+brandDrag:HookScript("OnHide",function()
+    brandDragging=false
+    ResetBrand()
+end)
 
 local function FitBrand(_, width)
     local available = math.max(1, (width or brandArea:GetWidth()) - 5)
     local visualWidth = math.min(330, available)
-    exactBrand:SetSize(visualWidth, visualWidth * 68 / 384)
+    brandScale=visualWidth/384
+    exactBrand:ClearAllPoints()
+    exactBrand:SetPoint("LEFT",brandArea,"LEFT",2+BRAND_SPLIT*brandScale,0)
+    exactBrand:SetSize((384-BRAND_SPLIT)*brandScale,68*brandScale)
+    DrawBrand()
 end
 brandArea:SetScript("OnSizeChanged", FitBrand)
 function Window.PlaceBrandBefore(searchBox)
