@@ -32,10 +32,10 @@ class DividerAndWordmarkTests(unittest.TestCase):
         self.assertNotIn('SetScript("OnUpdate"',chrome)
 
     def test_new_artwork_landing_wordmark_and_main_exact_identity(self):
-        p=BASE/"Media"/"Artwork"/"Landing"/"LandingWordmark.png"
+        p=BASE/"Media"/"Artwork"/"Landing"/"LandingArenaWordmark.png"
         data=p.read_bytes()
         self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(struct.unpack(">II",data[16:24]),(544,74))
+        self.assertEqual(struct.unpack(">II",data[16:24]),(562,53))
         window=src("UI/Window.lua")
         self.assertIn('DuelBrand.png',window)
         self.assertNotIn('BrandLayer(',window)
@@ -58,7 +58,7 @@ class DividerAndWordmarkTests(unittest.TestCase):
         self.assertIn('brandArea:SetScript("OnSizeChanged", FitBrand)',window)
         self.assertIn('function Window.PlaceBrandBefore(searchBox)',window)
         self.assertIn('brandArea:SetPoint("RIGHT", searchBox, "LEFT", -12, 0)',window)
-        self.assertIn('LandingWordmark.png',landing)
+        self.assertIn('LandingArenaWordmark.png',landing)
         self.assertNotIn('DuelsReimagined-HeaderLogoFlat.png',landing)
         self.assertIn('function Window.ResetWindow()',window)
 

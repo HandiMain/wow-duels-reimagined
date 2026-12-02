@@ -46,7 +46,7 @@ class NavigationIconAtlasTests(unittest.TestCase):
             'Style.MenuButton(button, section.key, section.label, menuOpts)',
             "local function FitTabs(self, width)",
             "FitSubTabs = function(self, width)",
-            "FadeSelection(item, on)",
+            "FadeSelection(item, active)",
             'patchPulse:SetLooping("BOUNCE")',
             'button:SetScript("OnClick", function() Select(index, 1) end)',
             'ns.Search.Register("page:" .. section.key',

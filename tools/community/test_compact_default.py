@@ -56,7 +56,7 @@ class CompactDefaultWindowTests(unittest.TestCase):
         self.assertIn("local visualWidth = math.min(330, available)", window)
         self.assertIn("DuelBrand.png", window)
         self.assertIn("brandArea:SetPoint(\"RIGHT\", searchBox,", window)
-        self.assertIn("LandingWordmark.png", landing)
+        self.assertIn("LandingArenaWordmark.png", landing)
         self.assertNotIn("Option5HeaderLogo.png", landing)
 
 if __name__ == "__main__":

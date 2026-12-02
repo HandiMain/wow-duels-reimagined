@@ -35,8 +35,9 @@ class ArtworkExtractionTests(unittest.TestCase):
         self.assertLess(len(data), 150000)
         window = lua("UI/Window.lua")
         self.assertIn("DuelBrand.png", window)
-        self.assertIn("exactBrand:SetTexCoord(0, 384/512, 25/128, 93/128)", window)
-        self.assertIn("exactBrand:SetSize(visualWidth, visualWidth * 68 / 384)", window)
+        self.assertIn("exactBrand:SetTexCoord(BRAND_SPLIT/512, 384/512, 25/128, 93/128)", window)
+        self.assertIn("exactBrand:SetSize((384-BRAND_SPLIT)*brandScale,68*brandScale)", window)
+        self.assertIn("swordBrand:SetTexCoord(0, BRAND_SPLIT/512, 25/128, 93/128)", window)
         self.assertIn("Drag(brandDrag)", window)
         self.assertIn("function Window.PlaceBrandBefore(searchBox)", window)
 

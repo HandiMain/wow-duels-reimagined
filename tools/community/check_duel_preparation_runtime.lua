@@ -133,7 +133,8 @@ local function GlowFor(key)
     end
 end
 local warning=assert(GlowFor("prepFortitude"))
-assert(warning.alpha==.24 and warning.vertex[1]==1 and warning.vertex[2]==.72)
+-- sin(pi) is not exactly zero; tolerate only floating-point rounding.
+assert(math.abs(warning.alpha-.24)<1e-9 and warning.vertex[1]==1 and warning.vertex[2]==.72)
 local _,warningRow=GlowFor("prepFortitude")
 assert(warningRow.mark:IsShown() and warningRow.mark.text=="!" and not warningRow.check:IsShown())
 local previousTweens=accentTweens

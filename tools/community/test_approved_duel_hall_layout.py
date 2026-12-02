@@ -32,7 +32,7 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
         w, n = read("UI/Window.lua"), read("UI/Navigation.lua")
         self.assertIn('nav:SetPoint("TOPLEFT", content, "TOPLEFT", 22, -83)', w)
         self.assertIn('Window.nav = nav', w)
-        self.assertIn('local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.academy', n)
+        self.assertIn('local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.combatReview', n)
         self.assertIn("if PageAvailable(section,candidate) then visibleCount=visibleCount+1 end",n)
         self.assertIn("if showTabs then EnsureSubTabs(sectionIndex) end",n)
         self.assertIn("subBuilders[index]=function()",n)
@@ -76,7 +76,7 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
     def test_no_new_gameplay_data_or_menu_dependency(self):
         n = read("UI/Navigation.lua")
         gm = read("UI/GameMenu.lua")
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, academy = true }', n)
+        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', n)
         self.assertIn('ns.Search.Register("page:" .. section.key', n)
         self.assertIn('local function ManualSlot(menu, upper, addons)', gm)
         self.assertIn('local function HasManualButtons(menu)', gm)
