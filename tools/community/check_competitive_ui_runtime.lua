@@ -757,6 +757,7 @@ C_Timer={NewTimer=function(_,fn)
 end}
 assert(loadfile(base.."UI/Motion.lua"))("DuelsReimagined",ns)
 local resultMotion=ns.Motion
+local resultDriver=frames[#frames]
 assert(loadfile(base.."UI/DuelResult.lua"))("DuelsReimagined",ns)
 local resultEvents=frames[#frames]
 local R=ns.DuelResult
@@ -764,6 +765,9 @@ local R=ns.DuelResult
 assert(R.Preview("won"))
 assert(DuelsReimaginedResult:IsVisible() and HasText("VICTORY") and HasText("PREVIEW  •  SAMPLE DATA"))
 assert(resultMotion.GetRuntimeState().active==1)
+assert(not HasText("124.6K"),"preview totals should start below the final value")
+resultDriver.scripts.OnUpdate(resultDriver,.68)
+assert(HasText("124.6K") and HasText("37.2K") and HasText("18.9K"),"sample statistics must settle to exact final display")
 assert(R.Preview("lost") and HasText("DEFEAT"))
 assert(resultMotion.GetRuntimeState().active==1 and not cosmetic.result)
 combat=true
@@ -775,6 +779,7 @@ assert(not R.Preview("won"))
 duelState.active=nil
 settings.reduceMotion=true
 assert(R.Preview("won") and resultMotion.GetRuntimeState().active==0)
+assert(HasText("124.6K") and HasText("37.2K") and HasText("18.9K"),"Reduce Motion must show final totals immediately")
 settings.duelResultVisual=false;R.Refresh()
 assert(not DuelsReimaginedResult:IsVisible() and resultMotion.GetRuntimeState().active==0)
 print("Default duel result: PASS (victory/defeat, retired cosmetic isolation, combat/duel gates, reduced motion and cleanup)")
