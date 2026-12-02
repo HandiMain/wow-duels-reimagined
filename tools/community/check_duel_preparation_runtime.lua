@@ -32,6 +32,7 @@ local function Frame(parent,template)
     frames[#frames+1]=f;return f
 end
 UIParent=Frame()
+GetTime=function()return clock end
 CreateFrame=function(_,_,parent,template)return Frame(parent,template)end
 RegisterStateDriver=function(f,state,condition)
     assert(f.parent==UIParent and state=="prepcombat" and condition=="[combat] combat; clear")
@@ -113,7 +114,8 @@ P.SetContext(true);assert(driver.events.UNIT_AURA and P.GetDiagnosticResources()
 auraList={{name="Power Word: Fortitude",spellId=21562}}
 driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(.1)
 rows=P.GetRows();assert(ByKey(rows,"prepFortitude").resolved)
-Advance(.6);rows=P.GetRows();assert(not ByKey(rows,"prepFortitude"))
+Advance(1.6);rows=P.GetRows();assert(ByKey(rows,"prepFortitude").resolved)
+Advance(2.2);rows=P.GetRows();assert(not ByKey(rows,"prepFortitude"))
 P.Stop();assert(not next(driver.events) and P.GetDiagnosticResources().timers==0)
 Load("UI/PreparationUI.lua");local U=ns.PreparationUI
 auraList={};dur=18
@@ -143,11 +145,21 @@ auraList={{name="Power Word: Fortitude",spellId=21562}}
 driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.10)
 U.Layout(hud,content,"selected",204,true);U.Align(true)
 local confirmed,row=GlowFor("prepFortitude")
-assert(confirmed and row.resolved and confirmed.vertex[1]==.47 and row.alpha==0)
+assert(confirmed and row.resolved and confirmed.vertex[1]==.47 and row.alpha==1)
 assert(U.GetDiagnosticResources().armed==1,"resolved row has no spell action")
 prefs.reduceMotion=true;U.RefreshMotion();assert(row.alpha==1 and confirmed.alpha==.32)
-Advance(clock+.5);U.Layout(hud,content,"selected",204,true);U.Align(true)
-assert(not GlowFor("prepFortitude"))
+-- Another confirmed warning must not erase the first or restart its expiry.
+local expiry=ByKey(P.GetRows(),"prepFortitude").expiresAt
+Advance(clock+.7)
+auraList={{name="Power Word: Fortitude",spellId=21562},{name="Shadowform",spellId=232698}}
+driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.1)
+U.Layout(hud,content,"selected",204,true);U.Align(true)
+assert(ByKey(P.GetRows(),"prepFortitude").expiresAt==expiry and GlowFor("prepFortitude"))
+assert(GlowFor("prepShadowform") and U.GetDiagnosticResources().armed==0)
+Advance(expiry+.02);U.Layout(hud,content,"selected",204,true);U.Align(true)
+assert(not GlowFor("prepFortitude") and GlowFor("prepShadowform"))
+Advance(clock+1);U.Layout(hud,content,"selected",204,true);U.Align(true)
+assert(not GlowFor("prepShadowform"))
 local reducedCount=accentTweens
 auraList={};driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.1)
 U.Layout(hud,content,"selected",204,true);U.Align(true)

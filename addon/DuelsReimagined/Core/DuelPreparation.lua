@@ -174,6 +174,11 @@ end
 local events=CreateFrame("Frame")
 local active,mode,requestTimer,scanTimer,clearTimer,rows,states,cleared=false,nil,nil,nil,nil,{}, {},{}
 local listener
+local RESOLVED_DURATION=2
+function P.ResolvedRemaining(v)
+    local now=Num(Value(GetTime))
+    return now and v and Num(v.expiresAt) and math.max(0,v.expiresAt-now) or 0
+end
 local function Cancel(t)if t then t:Cancel() end end
 local function Notify()if listener then listener() end end
 local function Clear()
@@ -185,21 +190,48 @@ local function Signature(list)
     for _,r in ipairs(list) do s[#s+1]=r.key..":"..tostring(r.detail)..":"..tostring(r.spell) end
     return table.concat(s,"|")
 end
+-- One expiry timer for all confirmed rows. A later buff or unrelated
+-- health update cannot erase an earlier confirmation or restart its hold.
+local function ArmResolvedExpiry()
+    Cancel(clearTimer);clearTimer=nil
+    if #cleared==0 then return end
+    if not C_Timer or type(C_Timer.NewTimer)~="function" then cleared={};return end
+    local soonest
+    for _,r in ipairs(cleared) do
+        local remaining=P.ResolvedRemaining(r)
+        soonest=soonest and math.min(soonest,remaining) or remaining
+    end
+    clearTimer=C_Timer.NewTimer(math.max(.01,soonest),function()
+        clearTimer=nil
+        if not active or not Safe() then P.Stop();Notify();return end
+        local keep={}
+        for _,r in ipairs(cleared) do
+            if P.ResolvedRemaining(r)>0 and states[r.key]=="ready" then keep[#keep+1]=r end
+        end
+        cleared=keep;ArmResolvedExpiry();Notify()
+    end)
+end
 local function Scan(animate)
     local nextRows,nextStates=P.Evaluate()
     local changed=Signature(nextRows)~=Signature(rows)
-    if animate and changed then
-        cleared={}
-        for _,r in ipairs(rows) do
-            if nextStates[r.key]=="ready" then cleared[#cleared+1]={key=r.key,title=r.title,icon=r.icon,resolved=true} end
-        end
-        Cancel(clearTimer);clearTimer=nil
-        if #cleared>0 and C_Timer and C_Timer.NewTimer then
-            clearTimer=C_Timer.NewTimer(.42,function()clearTimer=nil;cleared={};Notify()end)
-        else cleared={} end
+    local keep={}
+    local resolutionChanged=false
+    for _,r in ipairs(cleared) do
+        if nextStates[r.key]=="ready" and P.ResolvedRemaining(r)>0 then keep[#keep+1]=r
+        else resolutionChanged=true end
     end
-    rows,states=nextRows,nextStates
-    return changed
+    local now=Num(Value(GetTime))
+    if animate and changed and now and C_Timer and type(C_Timer.NewTimer)=="function" then
+        for _,r in ipairs(rows) do
+            if nextStates[r.key]=="ready" then
+                keep[#keep+1]={key=r.key,title=r.title,icon=r.icon,resolved=true,expiresAt=now+RESOLVED_DURATION}
+                resolutionChanged=true
+            end
+        end
+    end
+    rows,states,cleared=nextRows,nextStates,keep
+    if resolutionChanged then ArmResolvedExpiry() end
+    return changed or resolutionChanged
 end
 function P.SetListener(fn) listener=fn end
 function P.Mode()return mode end

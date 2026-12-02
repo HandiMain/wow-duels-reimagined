@@ -130,12 +130,12 @@ local function StaticAccent(f)
 end
 local function ResetRow(f)
     M.Stop(f);f:Hide();f:SetAlpha(1);f.glow:SetAlpha(0)
-    f.key=nil;f.resolved=nil
+    f.key=nil;f.resolved=nil;f.expiresAt=nil
 end
 local function PaintRow(f,v,i,previous)
-    local changed=f.key~=v.key or f.resolved~=v.resolved
+    local changed=f.key~=v.key or f.resolved~=v.resolved or f.expiresAt~=v.expiresAt
     local fresh=not previous or previous.resolved~=v.resolved
-    f.key,f.resolved=v.key,v.resolved
+    f.key,f.resolved,f.expiresAt=v.key,v.resolved,v.expiresAt
     f:ClearAllPoints();f:SetPoint("TOPLEFT",panel,"TOPLEFT",4,-(45+(i-1)*35))
     f.icon:SetTexture(v.icon or 134400)
     f.title:SetText(v.resolved and "Resolved" or v.title)
@@ -148,17 +148,22 @@ local function PaintRow(f,v,i,previous)
         M.Stop(f)
         f.glow:SetVertexColor(unpack(v.resolved and green or amber))
         StaticAccent(f)
-        if fresh and not S.Get("reduceMotion") then
-            -- One bounded tween, with the existing .42s confirmed resolution
-            -- window as the upper limit. Unknown warnings clear immediately.
+        if not S.Get("reduceMotion") then
             if v.resolved then
-                f.glow:SetAlpha(.56)
-                M.Value(f,0,1,.38,function(_,p)
+                -- Keep the visual independent of the immediately disarmed
+                -- spell button. Deadline follows the model, even if rows move.
+                local remaining=P.ResolvedRemaining(v)
+                local function PaintResolved()
                     if S.Get("reduceMotion") then StaticAccent(f);return end
-                    f.glow:SetAlpha(resolvedGlow+(.56-resolvedGlow)*(1-p))
-                    f:SetAlpha(1-math.max(0,(p-.46)/.54))
-                end)
-            else
+                    local left=P.ResolvedRemaining(v)
+                    local entry=math.max(0,math.min(1,(left-1.76)/.24))
+                    local fade=math.max(0,math.min(1,left/.35))
+                    f.glow:SetAlpha(resolvedGlow+(.56-resolvedGlow)*entry)
+                    f:SetAlpha(fade*fade*(3-2*fade))
+                end
+                PaintResolved()
+                if remaining>0 then M.Value(f,0,1,remaining,PaintResolved) end
+            elseif fresh then
                 f:SetAlpha(.55);f.glow:SetAlpha(.46)
                 M.Value(f,0,1,.24,function(_,p)
                     if S.Get("reduceMotion") then StaticAccent(f);return end
