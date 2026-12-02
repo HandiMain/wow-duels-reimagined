@@ -67,27 +67,28 @@ local function FitLabelFont(entry)
     -- A bounded FontString can report only the displayed lines, concealing
     -- its ellipsis. Measure the natural wrapped height at the same width.
     -- Restore geometry even if a font/client does not expose a readable size.
-    local function Measure()
-        if not wrapped then return pcall(measure,fs) end
-        local ok,h=pcall(fs.GetHeight,fs)
-        if not ok or not ReadableNumber(h) then return false end
-        local clear=pcall(fs.SetHeight,fs,0)
-        if not clear then return false end
-        local good,value=pcall(measure,fs)
-        pcall(fs.SetHeight,fs,h)
-        return good,value
+    if wrapped then
+        local natural=measure
+        measure=function(region)
+            local h=region:GetHeight()
+            if not ReadableNumber(h) then return nil end
+            region:SetHeight(0)
+            local good,value=pcall(natural,region)
+            pcall(region.SetHeight,region,h)
+            if good then return value end
+        end
     end
     local current = size
     -- The wrap opt-in may need a little additional room at very large
     -- user font scales. Do not change the ordinary single-line policy.
     local minimum=fit.minimum
     while true do
-        local ok,width=Measure()
+        local ok,width=pcall(measure,fs)
         if not ok or not ReadableNumber(width) then return end
         local truncated=false
         if wrapped and type(fs.IsTruncated)=="function" then
             local known,value=pcall(fs.IsTruncated,fs)
-            if known and type(value)=="boolean" then truncated=value end
+            if known and type(value)=="boolean" and (type(issecretvalue)~="function" or not issecretvalue(value)) then truncated=value end
         end
         if width<=limit and (not fit.height or current<=fit.height) and not truncated then return end
         if current<=minimum then return end
