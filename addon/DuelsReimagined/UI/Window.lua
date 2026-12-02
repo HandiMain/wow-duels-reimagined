@@ -673,7 +673,10 @@ Style.MenuButton(close,"close","Close",{danger=true})
 -- Centered vertically, with safe padding from the actual interior boundary.
 -- The ornamental border corner stays clear of the working Close button.
 close:SetPoint("RIGHT", footer, "RIGHT", -64, 0)
-close:SetScript("OnClick", function() frame:Hide() end)
+close:SetScript("OnClick", function()
+    if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end
+    frame:Hide()
+end)
 Window.closeButton = close -- Navigation anchors its compact Back beside Close.
 ns.Tooltips.Bind(close, { title = "Close Duels Reimagined",
     detail = "Hide this window without changing your settings." })
@@ -761,8 +764,10 @@ end)
 
 function Window.Toggle()
     if frame:IsShown() then
+        if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end
         frame:Hide()
     else
+        if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
         -- Recompute the physical-pixel footprint if resolution or UI scale changed.
         Window.ApplyScale(Settings.Get("menuScale") or 1)
         frame:SetAlpha(0.25)
