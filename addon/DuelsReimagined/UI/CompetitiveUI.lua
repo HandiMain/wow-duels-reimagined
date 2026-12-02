@@ -40,15 +40,42 @@ local function Action(parent,label,fn)
     local b=S.Action(parent,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
     b:SetScript("OnClick",fn);return b
 end
-local function Rank(parent,size,division)
+local function Rank(parent,size,division,inspect)
     local f=CreateFrame("Frame",nil,parent);f:SetSize(size,size)
     local art=Atlas(f);art:SetAllPoints(f)
     local tag=division and T(f,"",15,C.pale,"CENTER") or nil
     if tag then tag:SetPoint("BOTTOM",f,"BOTTOM",0,0);tag:SetSize(40,19) end
-    function f.Paint(rank)
+    local rankData
+    function f.Inspection()
+        local d=rankData
+        if not d then return nil end
+        local rank=d.rank
+        local body=d.scope=="SIMULATED" and "SIMULATED" or ""
+        if d.season and d.season>0 then body=body..(body~="" and "  •  " or "").."Season "..d.season end
+        local function Line(value) body=body..(body~="" and "\n" or "")..value end
+        if not rank or rank.provisional or type(d.rating)~="number" then
+            Line("Rank unavailable until placement requirements are met.")
+            return {title=rank and rank.label or "Unranked",detail=body,rankBadge=0}
+        end
+        Line(tostring(d.rating).." Rating")
+        local progress=ns.SeasonRules.RankProgress(d.rating,rank)
+        if progress then Line("Next: "..progress.nextLabel.."  •  "..progress.remaining.." rating needed")
+        elseif rank.name=="Grandmaster" then Line("Highest rank reached") end
+        return {title=rank.label,detail=body,rankBadge=ranks[rank.name] or 0,progress=progress and progress.fraction}
+    end
+    function f.Paint(rank,rating,season,scope)
         local slot=ranks[rank and rank.name or "Unranked"] or 0
         art:SetTexCoord(slot/8,(slot+1)/8,0,.5)
         if tag then tag:SetText(rank and roman[rank.division] or "") end
+        if not rankData or rankData.label~=(rank and rank.label) or rankData.rating~=rating or rankData.season~=season or rankData.scope~=scope then
+            if ns.Tooltips then ns.Tooltips.Hide(f,true);if inspect=="row" then ns.Tooltips.Hide(parent,true) end end
+        end
+        rankData={rank=rank,label=rank and rank.label,rating=rating,season=season,scope=scope}
+    end
+    if inspect and ns.Tooltips then
+        local owner=inspect=="row" and parent or f
+        if owner==f then f:EnableMouse(true) end
+        ns.Tooltips.Bind(owner,function()return f.Inspection()end)
     end
     return f
 end
@@ -164,7 +191,7 @@ local function Row(parent,kind,click)
         ns.Tooltips.Bind(f.profileHit,{title="Opponent profile",detail="Open the existing Duelist Profile.",anchor="LEFT"})
     end
     for i=1,count do f.cols[i]=Text(f,13,C.text,"CENTER") end
-    if kind=="board" then f.rank=Rank(f,30,false) end
+    if kind=="board" then f.rank=Rank(f,30,false,"row") end
     function f.Mark(on) f.marked=on;M.Stop(hover,on and .33 or 0) end
     return f
 end
@@ -195,7 +222,7 @@ local function BoardRow(f,item,w,h)
     Set(f.cols[1],item.position,item.position==1 and C.gold or item.position==2 and C.text or item.position==3 and C.goldDim or C.text)
     Place(f.cols[1],f,0,0,col[2],h)
     Identity(f,item.identity,item.id);FitIdentity(f,col[2]+4,w*boardWidths[2]-8,h,false)
-    local size=math.min(30,h-3);Place(f.rank,f,col[3]+2,(h-size)/2,size,size);f.rank.Paint(item.rank)
+    local size=math.min(30,h-3);Place(f.rank,f,col[3]+2,(h-size)/2,size,size);f.rank.Paint(item.rank,item.rating,item.inspectionSeason,item.inspectionScope)
     Place(f.cols[2],f,col[3]+size+5,0,w*boardWidths[3]-size-7,h);f.cols[2]:SetJustifyH("LEFT")
     Set(f.cols[2],item.rank and item.rank.label or "Unranked",C.pale)
     for i=3,5 do Place(f.cols[i],f,col[i+1],0,w*boardWidths[i+1],h) end
@@ -551,7 +578,7 @@ do
 local hall=Page("overview","Welcome to the Hall","Your dueling journey starts here.",-71)
 local hallRule=ns.Chrome.Divider(hall,300,12)
 local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end)
-local hero=Panel(hall);local emblem=Rank(hero,120,true)
+local hero=Panel(hall);local emblem=Rank(hero,120,true,true)
 local rankText=Text(hero,24,C.pale);local ratingCaption=T(hero,"Rating",13,C.muted)
 local rating=Text(hero,28,C.pale)
 -- Approved Hall placement plate: art without embedded text or state.
@@ -713,7 +740,7 @@ function hall.Render()
     local left=w*.445;local icon=math.min(heroH-14,124)
     Place(emblem,hero,10,(heroH-icon)/2,icon,icon)
     local p=d.view.ProfileSummary(d.me,d.current)
-    emblem.Paint(p and p.rank)
+    emblem.Paint(p and p.rank,p and p.rating,d.current,d.scope)
     Place(rankText,hero,icon+16,13,left-icon-24,32);Set(rankText,p and p.rank and p.rank.label or "Unranked")
     Place(ratingCaption,hero,icon+18,50,left-icon-24,20)
     Place(rating,hero,icon+16,69,left-icon-24,34);Set(rating,Number(p and p.rating))
@@ -789,7 +816,7 @@ local board=Page("standings","Leaderboard","Compete. Climb. Earn your rank.",-71
 local boardSeason,boardQuery,boardSort=3,"","rating"
 local standing=Panel(board)
 local standText=T(standing,"Your\nStanding",12,C.pale)
-local standRank=Rank(standing,44,false)
+local standRank=Rank(standing,44,false,true)
 local standName=Text(standing,17,C.pale)
 local standMetrics=Metrics(standing,{"Rating","Rank"})
 local boardChoice=Choice(board,Seasons(),3,function(v)boardSeason=v;board.Render(true)end)
@@ -810,14 +837,17 @@ local boardNote=T(board,"Standings reflect known ranked duels.",11,C.muted)
 boardList.Configure(function(offset,limit)
     local r=Data().view.Leaderboard(boardSeason,offset,limit,boardQuery,boardSort)
     return r and r.rows or {},r and r.total or 0
-end,function(row,item,w,h)BoardRow(row,item,w,h);row.Mark(item.id==Data().me)end)
+end,function(row,item,w,h)
+    item.inspectionSeason,item.inspectionScope=boardSeason,Data().scope
+    BoardRow(row,item,w,h);row.Mark(item.id==Data().me)
+end)
 function board.Render(reset)
     local d=Data();if not d then return end
     local w,h=board:GetWidth(),board:GetHeight();local strip=w*.51
     Place(standing,board,0,58,strip,63)
     Place(standText,standing,9,11,76,40);Place(standRank,standing,85,8,42,42)
     local p=d.view.ProfileSummary(d.me,boardSeason)
-    standRank.Paint(p and p.rank)
+    standRank.Paint(p and p.rank,p and p.rating,boardSeason,d.scope)
     local placement=Placement(d,p,boardSeason)
     Place(standName,standing,130,11,math.max(60,strip*.63-133),40)
     Set(standName,placement and ("Placement\n"..CreditText(placement)) or (p and p.rank and p.rank.label or "Unranked"))
@@ -831,7 +861,7 @@ function board.Render(reset)
     Place(boardList,board,0,165,w,math.max(1,h-225))
     if reset then boardList.SetOffset(0) else boardList.Render() end
     if p and p.position then
-        local item={id=d.me,identity=p.identity,rank=p.rank,position=p.position,rating=p.rating,wins=p.stats.wins,losses=p.stats.losses,winRate=p.stats.winRate}
+        local item={id=d.me,identity=p.identity,rank=p.rank,position=p.position,rating=p.rating,wins=p.stats.wins,losses=p.stats.losses,winRate=p.stats.winRate,inspectionSeason=boardSeason,inspectionScope=d.scope}
         Place(pinned,board,0,h-57,w-18,39);BoardRow(pinned,item,w-18,39);pinned.Mark(true);pinned:Show()
     else pinned:Hide() end
     local note=d.scope=="SIMULATED" and "Standings reflect known ranked duels."
@@ -915,7 +945,7 @@ local showcase=ns.PlayerShowcase.Create(profile)
 -- view instead of a separate upvalue for every frame and row pool.
 local profileView={}
 profileView.profileHero=Panel(profile)
-profileView.profileEmblem=Rank(profileView.profileHero,106,true)
+profileView.profileEmblem=Rank(profileView.profileHero,106,true,true)
 profileView.profileName=Text(profileView.profileHero,25,C.pale)
 profileView.profileIdentity=Text(profileView.profileHero,14,C.text)
 profileView.profileRealm=Text(profileView.profileHero,12,C.muted)
@@ -1169,7 +1199,7 @@ function profile.Render()
     Place(profileView.profileHero,profile,x,top,width,heroH)
     w=width
     local icon=overview and 58 or 72
-    Place(profileView.profileEmblem,profileView.profileHero,w-icon-14,6,icon,icon);profileView.profileEmblem.Paint(p.rank)
+    Place(profileView.profileEmblem,profileView.profileHero,w-icon-14,6,icon,icon);profileView.profileEmblem.Paint(p.rank,p.rating,profileSeason,d.scope)
     profileView.profileEmblem:SetShown(not shared)
     local left=12
     local identityWidth=w-math.min(150,w*.28)-20
