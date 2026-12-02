@@ -1102,6 +1102,8 @@ local function ScrollEdges(parent,opts)
     overlay:EnableMouse(false)
     local top=overlay:CreateTexture(nil,"OVERLAY")
     local bottom=overlay:CreateTexture(nil,"OVERLAY")
+    top:SetColorTexture(1,1,1,1)
+    bottom:SetColorTexture(1,1,1,1)
     local right=viewport==parent and -18 or 0
     local depth=18
     top:SetPoint("TOPLEFT",overlay,"TOPLEFT",0,0)

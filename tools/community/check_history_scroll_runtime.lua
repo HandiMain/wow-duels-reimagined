@@ -88,6 +88,7 @@ local function Fake(parent)
     function r:Hide()local was=self.shown;self.shown=false;if was and self.scripts.OnHide then self.scripts.OnHide(self)end end
     function r:SetScript(k,v)self.scripts[k]=v end
     function r:HookScript(k,v)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;v(...)end end
+    function r:SetColorTexture(...)self.color={...}end
     function r:SetGradient(direction,a,b)self.gradient={direction,a,b}end
     function r:CreateTexture()local t=Fake(self);self.textures[#self.textures+1]=t;return t end
     return setmetatable(r,{__index=function()return noop end})
@@ -103,6 +104,7 @@ local bar=widgetsNS.Widgets.ScrollBar(viewport,function()return view,content,off
 local overlay=made[#made]
 local top,bottom=overlay.textures[1],overlay.textures[2]
 assert(overlay.parent==viewport and overlay.mouse==false and #overlay.textures==2)
+assert(top.color[4]==1 and bottom.color[4]==1,"gradient requires a drawable texture")
 assert(top.gradient[2][4]==0 and top.gradient[3][4]==.78)
 assert(bottom.gradient[2][4]==.78 and bottom.gradient[3][4]==0)
 bar:Refresh();eq(top.alpha,0);eq(bottom.alpha,1)
