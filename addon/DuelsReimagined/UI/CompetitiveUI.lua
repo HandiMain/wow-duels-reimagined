@@ -54,7 +54,7 @@ local function Rank(parent,size,division,inspect)
         if d.season and d.season>0 then body=body..(body~="" and "  •  " or "").."Season "..d.season end
         local function Line(value) body=body..(body~="" and "\n" or "")..value end
         if not rank or rank.provisional or type(d.rating)~="number" then
-            Line("Rank unavailable until placement requirements are met.")
+            Line(d.season and d.season>0 and "Rank unavailable until placement requirements are met." or "No active rating available.")
             return {title=rank and rank.label or "Unranked",detail=body,rankBadge=0}
         end
         Line(tostring(d.rating).." Rating")
@@ -67,10 +67,12 @@ local function Rank(parent,size,division,inspect)
         local slot=ranks[rank and rank.name or "Unranked"] or 0
         art:SetTexCoord(slot/8,(slot+1)/8,0,.5)
         if tag then tag:SetText(rank and roman[rank.division] or "") end
-        if not rankData or rankData.label~=(rank and rank.label) or rankData.rating~=rating or rankData.season~=season or rankData.scope~=scope then
-            if ns.Tooltips then ns.Tooltips.Hide(f,true);if inspect=="row" then ns.Tooltips.Hide(parent,true) end end
+        if inspect then
+            if not rankData or rankData.label~=(rank and rank.label) or rankData.rating~=rating or rankData.season~=season or rankData.scope~=scope then
+                if ns.Tooltips then ns.Tooltips.Hide(f,true);if inspect=="row" then ns.Tooltips.Hide(parent,true) end end
+                rankData={rank=rank,label=rank and rank.label,rating=rating,season=season,scope=scope}
+            else rankData.rank=rank end
         end
-        rankData={rank=rank,label=rank and rank.label,rating=rating,season=season,scope=scope}
     end
     if inspect and ns.Tooltips then
         local owner=inspect=="row" and parent or f
@@ -215,14 +217,14 @@ local function FitColumns(labels,parent,width,height,widths)
         Place(label,parent,x,0,w,height);x=x+w
     end
 end
-local function BoardRow(f,item,w,h)
+local function BoardRow(f,item,w,h,season,scope)
     f.item=item
     local x=0;local col={}
     for i,v in ipairs(boardWidths) do col[i]=x;x=x+v*w end
     Set(f.cols[1],item.position,item.position==1 and C.gold or item.position==2 and C.text or item.position==3 and C.goldDim or C.text)
     Place(f.cols[1],f,0,0,col[2],h)
     Identity(f,item.identity,item.id);FitIdentity(f,col[2]+4,w*boardWidths[2]-8,h,false)
-    local size=math.min(30,h-3);Place(f.rank,f,col[3]+2,(h-size)/2,size,size);f.rank.Paint(item.rank,item.rating,item.inspectionSeason,item.inspectionScope)
+    local size=math.min(30,h-3);Place(f.rank,f,col[3]+2,(h-size)/2,size,size);f.rank.Paint(item.rank,item.rating,season,scope)
     Place(f.cols[2],f,col[3]+size+5,0,w*boardWidths[3]-size-7,h);f.cols[2]:SetJustifyH("LEFT")
     Set(f.cols[2],item.rank and item.rank.label or "Unranked",C.pale)
     for i=3,5 do Place(f.cols[i],f,col[i+1],0,w*boardWidths[i+1],h) end
@@ -838,8 +840,7 @@ boardList.Configure(function(offset,limit)
     local r=Data().view.Leaderboard(boardSeason,offset,limit,boardQuery,boardSort)
     return r and r.rows or {},r and r.total or 0
 end,function(row,item,w,h)
-    item.inspectionSeason,item.inspectionScope=boardSeason,Data().scope
-    BoardRow(row,item,w,h);row.Mark(item.id==Data().me)
+    BoardRow(row,item,w,h,boardSeason,Data().scope);row.Mark(item.id==Data().me)
 end)
 function board.Render(reset)
     local d=Data();if not d then return end
@@ -861,8 +862,8 @@ function board.Render(reset)
     Place(boardList,board,0,165,w,math.max(1,h-225))
     if reset then boardList.SetOffset(0) else boardList.Render() end
     if p and p.position then
-        local item={id=d.me,identity=p.identity,rank=p.rank,position=p.position,rating=p.rating,wins=p.stats.wins,losses=p.stats.losses,winRate=p.stats.winRate,inspectionSeason=boardSeason,inspectionScope=d.scope}
-        Place(pinned,board,0,h-57,w-18,39);BoardRow(pinned,item,w-18,39);pinned.Mark(true);pinned:Show()
+        local item={id=d.me,identity=p.identity,rank=p.rank,position=p.position,rating=p.rating,wins=p.stats.wins,losses=p.stats.losses,winRate=p.stats.winRate}
+        Place(pinned,board,0,h-57,w-18,39);BoardRow(pinned,item,w-18,39,boardSeason,d.scope);pinned.Mark(true);pinned:Show()
     else pinned:Hide() end
     local note=d.scope=="SIMULATED" and "Standings reflect known ranked duels."
         or "Peer-reported standings; global completeness and authenticity unverified."
