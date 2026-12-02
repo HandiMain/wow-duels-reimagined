@@ -533,8 +533,29 @@ for i=1,5 do assert(P.Command("win")) end
 assert(next(activeTweens))
 U.Show("history")
 assert(not next(activeTweens),"page hide must cancel reveal")
+assert(P.Command("win 6") and P.Command("loss 7"))
+local startsBeforeGraph=revealStarts
 U.Show("overview")
 assert(not HasText("Placement Matches"),"ranked state must reopen without replaying reveal")
+local graphTween
+for f in pairs(activeTweens) do
+    if type(rawget(f,"Paint"))=="function" then graphTween=f;break end
+end
+assert(graphTween and revealStarts==startsBeforeGraph+1,"rating graph must animate on opening")
+U.Refresh()
+assert(activeTweens[graphTween] and revealStarts==startsBeforeGraph+1,"refresh must not restart graph reveal")
+U.Show("history")
+assert(not activeTweens[graphTween],"hidden graph must stop its tween")
+U.Show("overview")
+assert(activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"reopened graph must animate once")
+FinishTweens()
+U.Refresh()
+assert(not activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"completed graph must remain static")
+local savedGraphSettings=ns.Settings
+ns.Settings={Get=function(key)return key=="reduceMotion" end}
+U.Show("history");U.Show("overview")
+assert(not activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"Reduce Motion must skip graph animation")
+ns.Settings=savedGraphSettings
 assert(P.Command("stop"))
 U.Show(nil)
 assert(#frames==warmed,"page navigation must reuse frames")
