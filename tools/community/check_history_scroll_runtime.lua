@@ -65,3 +65,65 @@ f.Render();drag(1e9);coverage();assert(#rows==24);assert(rows[1].item.id>8100)
 -- A filter refresh must discard an old expanded interval.
 items={{id=1},{id=2}};expanded=0;f.Render();eq(f.Offset(),0);coverage();eq(select(2,metrics()),76)
 print("History scroll: PASS (expand/collapse, pixel wheel, gap-free coverage, bottom, drag, reduced motion, hide, 8192 rows and filter reset)")
+
+
+-- The shared scrollbar owns optional non-interactive edge gradients.
+-- Test real Widgets.ScrollBar with native-region mocks, not live rendering.
+local widgetsNS={Settings=ns.Settings,Style={color={gold={1,.8,.2,1},goldDim={.5,.4,.2,1},body={.06,.07,.07,1}}},Tooltips={Bind=noop}}
+local made={}
+local function Fake(parent)
+    local r={parent=parent,shown=true,alpha=1,level=0,h=200,scripts={},textures={},points={}}
+    function r:SetFrameLevel(v)self.level=v end
+    function r:GetFrameLevel()return self.level end
+    function r:SetHeight(v)self.h=v end
+    function r:GetHeight()return self.h end
+    function r:SetAlpha(v)self.alpha=v end
+    function r:SetPoint(...)self.points[#self.points+1]={...} end
+    function r:ClearAllPoints()self.points={}end
+    function r:EnableMouse(v)self.mouse=v end
+    function r:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible())end
+    function r:IsShown()return self.shown end
+    function r:IsMouseOver()return false end
+    function r:Show()self.shown=true end
+    function r:Hide()local was=self.shown;self.shown=false;if was and self.scripts.OnHide then self.scripts.OnHide(self)end end
+    function r:SetScript(k,v)self.scripts[k]=v end
+    function r:HookScript(k,v)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;v(...)end end
+    function r:SetGradient(direction,a,b)self.gradient={direction,a,b}end
+    function r:CreateTexture()local t=Fake(self);self.textures[#self.textures+1]=t;return t end
+    return setmetatable(r,{__index=function()return noop end})
+end
+CreateFrame=function(_,_,parent)local r=Fake(parent);made[#made+1]=r;return r end
+CreateColor=function(...)return {...}end
+widgetsNS.Style.Fill=function(parent)return parent:CreateTexture()end
+assert(loadfile(root.."Widgets.lua"))("DuelsReimagined",widgetsNS)
+local viewport=Fake()
+local view,content,offset=200,500,0
+reduce=false
+local bar=widgetsNS.Widgets.ScrollBar(viewport,function()return view,content,offset end,noop,{})
+local overlay=made[#made]
+local top,bottom=overlay.textures[1],overlay.textures[2]
+assert(overlay.parent==viewport and overlay.mouse==false and #overlay.textures==2)
+assert(top.gradient[2][4]==0 and top.gradient[3][4]==.78)
+assert(bottom.gradient[2][4]==.78 and bottom.gradient[3][4]==0)
+bar:Refresh();eq(top.alpha,0);eq(bottom.alpha,1)
+offset=9;bar:Refresh();eq(top.alpha,.5);eq(bottom.alpha,1)
+offset=300;bar:Refresh();eq(top.alpha,1);eq(bottom.alpha,0)
+content=200;offset=0;bar:Refresh();assert(not overlay.shown)
+content=500;offset=100;bar:Refresh();assert(overlay.shown)
+reduce=true;bar:Refresh();assert(not overlay.shown)
+reduce=false;bar:Refresh();viewport:Hide();assert(not overlay.shown)
+viewport:Show();bar:Refresh();assert(overlay.shown and not overlay.scripts.OnUpdate)
+local host=Fake();local inner=Fake(host)
+view,content,offset=4,10,1
+bar=widgetsNS.Widgets.ScrollBar(host,function()return view,content,offset end,noop,{viewport=inner,rowPixels=37,rowGap=5})
+overlay=made[#made];top,bottom=overlay.textures[1],overlay.textures[2]
+bar:Refresh();assert(overlay.parent==inner);eq(top.alpha,1);eq(bottom.alpha,1)
+eq(bottom.points[1][5],57)
+offset=6;bar:Refresh();eq(bottom.alpha,0)
+local before=#made
+widgetsNS.Widgets.ScrollBar(host,function()return 1,1,0 end,noop)
+assert(#made==before+1,"non-opted scrollbar has no fade overlay")
+CreateColor=nil;before=#made
+widgetsNS.Widgets.ScrollBar(host,function()return 1,1,0 end,noop,{})
+assert(#made==before+1,"unsupported gradient API preserves ordinary scrollbar")
+print("Scroll edge fading: PASS (pixel/row units, endpoints, empty, reduce motion, hide, external viewport, opt-in and fallback)")

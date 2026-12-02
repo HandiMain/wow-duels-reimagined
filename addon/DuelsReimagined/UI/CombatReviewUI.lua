@@ -227,7 +227,7 @@ function R.New(parent)
     local scroll=CreateFrame("ScrollFrame",nil,list);scroll:EnableMouseWheel(true);if scroll.SetClipsChildren then scroll:SetClipsChildren(true) end
     local canvas=CreateFrame("Frame",nil,scroll);canvas:SetSize(1,1);scroll:SetScrollChild(canvas)
     local function Offset(v)scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),v or 0)))end
-    local bar=W.ScrollBar(list,function()return scroll:GetHeight(),canvas:GetHeight(),scroll:GetVerticalScroll()end,Offset)
+    local bar=W.ScrollBar(list,function()return scroll:GetHeight(),canvas:GetHeight(),scroll:GetVerticalScroll()end,Offset,{viewport=scroll})
     bar:ClearAllPoints();bar:SetPoint("TOPLEFT",scroll,"TOPRIGHT",3,0);bar:SetPoint("BOTTOMLEFT",scroll,"BOTTOMRIGHT",3,0)
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*34);bar:Refresh()end)
     local noMatches=Text(canvas,"No matching events.",14,C.muted)
@@ -236,7 +236,7 @@ function R.New(parent)
     local detailCanvas=CreateFrame("Frame",nil,detailScroll);detailCanvas:SetSize(1,1);detailScroll:SetScrollChild(detailCanvas)
     local detailBody=Text(detailCanvas,"",13,C.text,true);detailBody:SetJustifyV("TOP")
     local function DetailOffset(v)detailScroll:SetVerticalScroll(math.max(0,math.min(math.max(0,detailCanvas:GetHeight()-detailScroll:GetHeight()),v or 0)))end
-    local detailBar=W.ScrollBar(detail,function()return detailScroll:GetHeight(),detailCanvas:GetHeight(),detailScroll:GetVerticalScroll()end,DetailOffset)
+    local detailBar=W.ScrollBar(detail,function()return detailScroll:GetHeight(),detailCanvas:GetHeight(),detailScroll:GetVerticalScroll()end,DetailOffset,{viewport=detailScroll})
     detailBar:ClearAllPoints();detailBar:SetPoint("TOPLEFT",detailScroll,"TOPRIGHT",2,0);detailBar:SetPoint("BOTTOMLEFT",detailScroll,"BOTTOMRIGHT",2,0)
     detailScroll:SetScript("OnMouseWheel",function(_,d)DetailOffset(detailScroll:GetVerticalScroll()-d*28);detailBar:Refresh()end)
     local function FitDetail(lines)

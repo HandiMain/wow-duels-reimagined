@@ -133,7 +133,7 @@ function H.Create(parent,rowHeight,makeRow,click,place)
     end
     f:EnableMouseWheel(true);f:SetScript("OnMouseWheel",Wheel)
     clip:EnableMouseWheel(true);clip:SetScript("OnMouseWheel",Wheel)
-    bar=ns.Widgets.ScrollBar(f,function()return view,#items*rowHeight+height,offset end,f.SetOffset)
+    bar=ns.Widgets.ScrollBar(f,function()return view,#items*rowHeight+height,offset end,f.SetOffset,{})
     f:HookScript("OnHide",function()
         ns.Motion.Stop(scrollKey);ns.Motion.Stop(expandKey)
         revealPending=false;target=offset

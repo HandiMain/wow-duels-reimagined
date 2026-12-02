@@ -31,7 +31,7 @@ local function Page(contentHeight)
         end,
         function(value)
             scroll:SetVerticalScroll(value)
-        end)
+        end,{})
     scroll:SetScript("OnSizeChanged", function(_, width)
         content:SetWidth(math.max(1, width or 1))
         if content.Relayout then content:Relayout(content:GetWidth()) end

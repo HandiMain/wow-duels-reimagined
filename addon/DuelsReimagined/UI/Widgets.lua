@@ -1088,7 +1088,78 @@ end
 -- A thin draggable thumb appears only for overflow; its only OnUpdate exists
 -- during an actual mouse drag and is always cleared on mouse up/hide.
 -- A single reusable component serves regular ScrollFrames and dropdown lists.
-function Widgets.ScrollBar(parent, metrics, setOffset)
+-- Opt-in edge shading for actual scroll viewports. It is not a content
+-- mask: a shallow gradient blends the clipped edge into the panel color.
+-- No polling, tweens, extra scroll owner, or changes to the hit rectangles.
+local function ScrollEdges(parent,opts)
+    if not opts or type(CreateColor)~="function" then return end
+    local viewport=opts.viewport or parent
+    local level=viewport:GetFrameLevel()
+    if type(level)~="number" then return end
+    local overlay=CreateFrame("Frame",nil,viewport)
+    overlay:SetAllPoints(viewport)
+    overlay:SetFrameLevel(level+12)
+    overlay:EnableMouse(false)
+    local top=overlay:CreateTexture(nil,"OVERLAY")
+    local bottom=overlay:CreateTexture(nil,"OVERLAY")
+    local right=viewport==parent and -18 or 0
+    local depth=18
+    top:SetPoint("TOPLEFT",overlay,"TOPLEFT",0,0)
+    top:SetPoint("TOPRIGHT",overlay,"TOPRIGHT",right,0)
+    top:SetHeight(depth)
+    bottom:SetPoint("BOTTOMLEFT",overlay,"BOTTOMLEFT",0,0)
+    bottom:SetPoint("BOTTOMRIGHT",overlay,"BOTTOMRIGHT",right,0)
+    bottom:SetHeight(depth)
+    local function Clear()
+        top:SetAlpha(0);bottom:SetAlpha(0)
+        overlay:Hide()
+    end
+    Clear()
+    if type(top.SetGradient)~="function" or type(bottom.SetGradient)~="function" then return end
+    local r,g,b,previousInset
+    local color=opts.color or C.body
+    local function Palette()
+        if r==color[1] and g==color[2] and b==color[3] then return true end
+        local dark=CreateColor(color[1],color[2],color[3],.78)
+        local clear=CreateColor(color[1],color[2],color[3],0)
+        -- WoW vertical gradients take bottom color, then top color.
+        local ok=pcall(function()
+            top:SetGradient("VERTICAL",clear,dark)
+            bottom:SetGradient("VERTICAL",dark,clear)
+        end)
+        if ok then r,g,b=color[1],color[2],color[3] end
+        return ok
+    end
+    if not Palette() then return end
+    viewport:HookScript("OnHide",Clear)
+    local function Paint(view,range,offset)
+        if range<=0 or view<=0 or not viewport:IsVisible()
+            or (ns.Settings and ns.Settings.Get("reduceMotion")==true) then
+            Clear();return
+        end
+        local height=viewport:GetHeight()
+        if type(height)~="number" or height<depth*2 or not Palette() then Clear();return end
+        -- Virtual lists report rows, not pixels. Their last row can end
+        -- above the viewport bottom; follow that edge instead of the gap.
+        local step=opts.rowPixels
+        if type(step)=="function" then step=step() end
+        if type(step)~="number" or step<=0 then step=1 end
+        local inset=opts.rowPixels and math.max(0,height-view*step+(opts.rowGap or 0)) or 0
+        if inset~=previousInset then
+            previousInset=inset
+            bottom:ClearAllPoints()
+            bottom:SetPoint("BOTTOMLEFT",overlay,"BOTTOMLEFT",0,inset)
+            bottom:SetPoint("BOTTOMRIGHT",overlay,"BOTTOMRIGHT",right,inset)
+        end
+        local a=math.min(1,math.max(0,offset*step/depth))
+        local z=math.min(1,math.max(0,(range-offset)*step/depth))
+        top:SetAlpha(a);bottom:SetAlpha(z)
+        overlay:Show()
+    end
+    return Paint,Clear
+end
+
+function Widgets.ScrollBar(parent, metrics, setOffset, edgeOptions)
     local bar = CreateFrame("Button", nil, parent)
     bar:SetWidth(12)
     bar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -5)
@@ -1103,6 +1174,7 @@ function Widgets.ScrollBar(parent, metrics, setOffset)
     thumb:SetHeight(24)
     bar.Thumb = thumb
     local dragging, startY, startScroll = false, 0, 0
+    local paintEdges,clearEdges=ScrollEdges(parent,edgeOptions)
 
     function bar:Refresh()
         thumb:SetColorTexture(unpack(C.gold))
@@ -1112,6 +1184,9 @@ function Widgets.ScrollBar(parent, metrics, setOffset)
         local range = math.max(0, content - view)
         local span = math.max(1, self:GetHeight())
         self.range, self.span = range, span
+        if paintEdges then
+            if span<=1 then clearEdges() else paintEdges(view,range,math.min(range,offset)) end
+        end
         if range <= 0 or view <= 0 or span <= 1 then
             self:Hide()
             return
@@ -1153,7 +1228,10 @@ function Widgets.ScrollBar(parent, metrics, setOffset)
         end)
     end)
     bar:SetScript("OnMouseUp", StopDrag)
-    bar:SetScript("OnHide", StopDrag)
+    bar:SetScript("OnHide",function(self)
+        StopDrag(self)
+        if clearEdges then clearEdges() end
+    end)
     bar:SetScript("OnEnter", function() thumb:SetWidth(6) end)
     bar:SetScript("OnLeave", function(self)
         if not dragging then thumb:SetWidth(4) end

@@ -235,7 +235,7 @@ function U.Create(parent,changed,openProfile)
     end
     local function Wheel(_,delta) Offset(offset-delta*42) end
     viewport:EnableMouseWheel(true);viewport:SetScript("OnMouseWheel",Wheel)
-    bar=ns.Widgets.ScrollBar(viewport,function()return viewport:GetHeight(),contentHeight,offset end,Offset)
+    bar=ns.Widgets.ScrollBar(viewport,function()return viewport:GetHeight(),contentHeight,offset end,Offset,{})
     viewport.Content=f
     function viewport.ContentWidth(w)return math.max(1,w-18) end
     local hero=Panel(f);local portrait=hero:CreateTexture(nil,"ARTWORK")

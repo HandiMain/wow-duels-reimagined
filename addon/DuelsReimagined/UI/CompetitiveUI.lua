@@ -273,7 +273,7 @@ local function List(parent,kind,rowHeight,click)
         r:EnableMouseWheel(true);r:SetScript("OnMouseWheel",Wheel)
         if r.profileHit then r.profileHit:EnableMouseWheel(true);r.profileHit:SetScript("OnMouseWheel",Wheel) end
     end
-    bar=W.ScrollBar(f,function()return visible,total,offset end,f.SetOffset)
+    bar=W.ScrollBar(f,function()return visible,total,offset end,f.SetOffset,{rowPixels=rowHeight})
     return f
 end
 -- Fixed-size graph pool. Textures rather than per-match frames; no OnUpdate.

@@ -149,6 +149,7 @@ local list=CreateFrame("Frame",nil,page);if list.SetClipsChildren then list:SetC
 local empty=Label(list,"No achievements in this category",15,C.muted,"CENTER");empty:SetAllPoints(list);empty:Hide()
 local tabs,filters,rows={}, {}, {}
 local category="All";local offset,visible,total=0,1,0
+local rowStep=143
 local data,shown=false,false
 local showcaseModel
 local Render
@@ -184,7 +185,7 @@ local function Row()
     f:Hide();return f
 end
 local MAX_VISIBLE_ROWS=18
-local bar=W.ScrollBar(list,function()return visible,total,offset end,function(v)U.SetPageScroll(nil,v)end)
+local bar=W.ScrollBar(list,function()return visible,total,offset end,function(v)U.SetPageScroll(nil,v)end,{rowPixels=function()return rowStep end,rowGap=5})
 list:EnableMouseWheel(true);list:SetScript("OnMouseWheel",function(_,d)U.SetPageScroll(nil,offset-(d>0 and 1 or -1))end)
 local function Paint(f,r,w,h)
     local color=r.earned and C.gold or colors[r.rarity] or C.gold
@@ -288,7 +289,8 @@ Render=function()
     local selected={}
     for _,r in ipairs(data.rows) do if category=="All" or r.category==category then selected[#selected+1]=r end end
     local rowH=math.max(138,math.min(148,math.floor((h-contentY)/3)-5))
-    visible=math.max(1,math.min(MAX_VISIBLE_ROWS,math.floor((h-contentY)/(rowH+5))))
+    rowStep=rowH+5
+    visible=math.max(1,math.min(MAX_VISIBLE_ROWS,math.floor((h-contentY)/rowStep)))
     for i=#rows+1,visible do rows[i]=Row() end
     total=#selected;offset=math.max(0,math.min(offset,math.max(0,total-visible)))
     for i,f in ipairs(rows) do
