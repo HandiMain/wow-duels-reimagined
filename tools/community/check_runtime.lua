@@ -301,3 +301,6 @@ dofile("tools/community/check_duelist_titles_runtime.lua")
 dofile("tools/community/check_achievement_showcase_runtime.lua")
 
 dofile("tools/community/check_duelist_collections_runtime.lua")
+
+-- Shared tooltip lifecycle and scaled screen-edge contracts.
+dofile("tools/community/check_tooltips_runtime.lua")

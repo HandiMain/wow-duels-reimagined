@@ -1,0 +1,95 @@
+-- Shared premium tooltip: native region mocks, not live graphics.
+local ns={}
+local frames={}
+local function Frame(parent)
+    local f={parent=parent,shown=true,visible=true,alpha=1,scale=1,w=300,h=50,points={},scripts={},textures={},texts={}}
+    function f:SetSize(w,h)self.w,self.h=w,h end
+    function f:SetWidth(w)self.w=w end
+    function f:SetHeight(h)self.h=h end
+    function f:GetWidth()return self.w end
+    function f:GetHeight()return self.h end
+    function f:SetScale(s)self.scale=s end
+    function f:GetEffectiveScale()return self.scale*(self.parent and self.parent:GetEffectiveScale() or 1)end
+    function f:SetAlpha(a)self.alpha=a end
+    function f:GetAlpha()return self.alpha end
+    function f:SetPoint(...)self.points[#self.points+1]={...}end
+    function f:ClearAllPoints()self.points={}end
+    function f:SetText(s)self.text=s end
+    function f:GetStringHeight()return math.max(16,math.ceil(#(self.text or "")/math.max(1,math.floor(self.w/7)))*16)end
+    function f:SetTexture(t)self.texture=t end
+    function f:GetTexture()return self.texture end
+    function f:SetTexCoord(...)self.uv={...}end
+    function f:GetTexCoord()return unpack(self.uv or {0,0,0,1,1,0,1,1})end
+    function f:SetVertexColor(...)self.vertex={...}end
+    function f:SetShown(v)if v then self:Show()else self:Hide()end end
+    function f:IsShown()return self.shown end
+    function f:IsVisible()return self.shown and self.visible and (not self.parent or self.parent:IsVisible())end
+    function f:Show()self.shown=true end
+    function f:Hide()local was=self.shown;self.shown=false;if was then self:Fire("OnHide")end end
+    function f:IsEnabled()return self.enabled~=false end
+    function f:GetLeft()return self.left end
+    function f:GetRight()return self.right end
+    function f:GetTop()return self.top end
+    function f:GetBottom()return self.bottom end
+    function f:SetScript(k,v)self.scripts[k]=v end
+    function f:GetScript(k)return self.scripts[k]end
+    function f:HookScript(k,v)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;v(...)end end
+    function f:Fire(k,...)if self.scripts[k]then self.scripts[k](self,...)end end
+    function f:CreateTexture()local r=Frame(self);self.textures[#self.textures+1]=r;return r end
+    for _,k in ipairs({"SetFrameStrata","SetFrameLevel","SetClampedToScreen","EnableMouse","SetJustifyH","SetWordWrap","SetSpacing"})do f[k]=function()end end
+    return f
+end
+local oldFrame,oldParent,oldSecret,oldAccess=CreateFrame,UIParent,issecretvalue,canaccessvalue
+UIParent=Frame();UIParent.w=1200;UIParent.h=800;UIParent.left=0;UIParent.right=1200;UIParent.top=800;UIParent.bottom=0
+CreateFrame=function(_,_,p)local f=Frame(p);frames[#frames+1]=f;return f end
+local secret={}
+issecretvalue=function(v)return v==secret end
+canaccessvalue=function(v)return v~=secret end
+local reduced,enabled=false,true
+ns.Settings={Get=function(k)if k=="reduceMotion" then return reduced elseif k=="showTooltips" then return enabled end end}
+local C={nav={},goldDim={},window={},pale={},muted={}}
+ns.Style={color=C,Skin=function(f)f.skinned=true end,Fill=function(f)return f:CreateTexture()end,
+    Text=function(f)local r=Frame(f);f.texts[#f.texts+1]=r;return r end}
+assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DuelsReimagined",ns)
+assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
+local driver,tip=frames[1],frames[2]
+local icon,divider=tip.textures[1],tip.textures[2]
+local heading,body=tip.texts[1],tip.texts[2]
+local function tick(dt)local fn=driver:GetScript("OnUpdate");if fn then fn(driver,dt)end end
+local a=Frame(UIParent);a.left=20;a.right=100;a.top=790;a.bottom=740
+local src=Frame();src:SetTexture("test atlas");src:SetTexCoord(.1,.2,.3,.4)
+ns.Tooltips.Bind(a,{title="War Games",detail="Available only on Retail.",disabled="Not available here.",iconRegion=src,anchor="LEFT"})
+a.enabled=false;a:Fire("OnEnter")
+assert(tip.shown and tip.skinned and heading.text=="War Games" and body.text=="Not available here.")
+assert(icon.shown and icon.texture=="test atlas" and icon.uv[1]==.1 and icon.uv[4]==.4 and divider.shown)
+assert(tip.points[1][1]=="LEFT","left-edge tooltip should flip right")
+assert(tip.alpha==0 and ns.Motion.GetRuntimeState().active==1)
+tick(.20);assert(tip.alpha==1 and not ns.Motion.GetRuntimeState().driver)
+a:Fire("OnLeave");assert(not tip.shown and not ns.Motion.GetRuntimeState().driver)
+local b=Frame(UIParent);b.left=550;b.right=650;b.top=790;b.bottom=740
+reduced=true
+ns.Tooltips.Show(b,"Title only")
+assert(tip.shown and tip.alpha==1 and not icon.shown and not divider.shown and not body.shown)
+assert(tip.points[1][1]=="TOP","top-edge tooltip should flip down")
+assert(not ns.Motion.GetRuntimeState().driver)
+ns.Tooltips.Hide(b,true)
+b.scale=.5;b.left=2180;b.right=2380;b.top=800;b.bottom=700
+ns.Tooltips.Show(b,{title="Scaled owner",detail="Details",anchor="RIGHT"})
+assert(tip.points[1][1]=="RIGHT" and tip.scale==.5,"scaled right-edge tooltip should flip left")
+ns.Tooltips.Hide(b,true)
+b.scale=1;b.left=550;b.right=650;b.top=400;b.bottom=350
+ns.Tooltips.Bind(b,{title="New"})
+local hook=b.scripts.OnEnter
+ns.Tooltips.Bind(b,{title="Rebound",iconRegion={GetTexture=function()return secret end,GetTexCoord=function()return 0,1,0,1 end}})
+assert(hook==b.scripts.OnEnter)
+b:Fire("OnEnter");assert(heading.text=="Rebound" and not icon.shown)
+b:Fire("OnHide");assert(not tip.shown)
+b.visible=false;ns.Tooltips.Show(b,"Hidden owner");assert(not tip.shown)
+b.visible=true;enabled=false;ns.Tooltips.Show(b,"Disabled setting");assert(not tip.shown)
+enabled=true;ns.Window={frame={IsShown=function()return false end}}
+ns.Tooltips.Show(b,"Window closed");assert(not tip.shown)
+ns.Tooltips.Show(b,{title="Launcher",outsideWindow=true});assert(tip.shown)
+ns.Tooltips.Hide(nil,true);assert(not tip.shown)
+assert(#frames==2,"one shared tooltip and existing motion driver")
+CreateFrame,UIParent,issecretvalue,canaccessvalue=oldFrame,oldParent,oldSecret,oldAccess
+print("Premium tooltips: PASS (one frame, atlas crop, disabled help, edge anchors, scale, lifecycle, Reduce Motion, unavailable values)")
