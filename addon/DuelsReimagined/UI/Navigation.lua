@@ -357,7 +357,10 @@ for index, section in ipairs(sections) do
         patchDot:Hide()
     end
 
-    button:SetScript("OnClick", function() Select(index, 1) end)
+    button:SetScript("OnClick", function()
+        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end
+        Select(index,1)
+    end)
     local unavailable = section.key == "wargames" and
         not ns.Client.IsRetail()
     ns.Tooltips.Bind(button, { title = section.label,
@@ -443,7 +446,10 @@ for index, section in ipairs(sections) do
             Style.ConstrainButtonLabel(sub, text, 9, 9, 9)
             text:SetJustifyH("CENTER")
         end
-        sub:SetScript("OnClick", function() Select(index, pageIndex) end)
+        sub:SetScript("OnClick", function()
+            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end
+            Select(index,pageIndex)
+        end)
         sub:SetScript("OnEnter", function()
             local chosen = currentSection == index and currentPage == pageIndex
             Motion.Fade(subHover, chosen and 0.16 or 0.42,
@@ -478,7 +484,9 @@ backButton:SetPoint("TOPRIGHT", Window.content, "TOPRIGHT", -24, -25)
 backButton:SetFrameLevel(Window.content:GetFrameLevel() + 9)
 ns.Tooltips.Bind(backButton, { title = "Back",
     detail = "Return to the previous page. History clears when you close Duels." })
-backButton:SetScript("OnClick",function() ns.Navigation.Back() end)
+backButton:SetScript("OnClick",function()
+    if ns.Navigation.Back() and ns.InterfaceAudio then ns.InterfaceAudio.Play("page") end
+end)
 backButton:Hide()
 Window.frame:HookScript("OnHide", function()
     -- Finish the selected plate in place when closing; no hidden tween.
