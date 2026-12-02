@@ -765,26 +765,29 @@ card:SetScript("OnHide",function()
     mainSpecialIndex=nil
 end)
 local showcase=ns.PlayerShowcase.Create(profile)
-local profileHero=Panel(profile)
-local profileEmblem=Rank(profileHero,106,true)
-local profileName=Text(profileHero,25,C.pale)
-local profileIdentity=Text(profileHero,14,C.text)
-local profileRealm=Text(profileHero,12,C.muted)
-local profileRank=Text(profileHero,22,C.pale,"CENTER")
-local profileRankCaption=Text(profileHero,12,C.muted,"CENTER")
-profileChoice=Choice(profileHero,Seasons(),profileSeason,function(v)profileSeason=v;profile.Render()end,card)
+-- Keep profile-owned handles together so render callbacks capture one
+-- view instead of a separate upvalue for every frame and row pool.
+local profileView={}
+profileView.profileHero=Panel(profile)
+profileView.profileEmblem=Rank(profileView.profileHero,106,true)
+profileView.profileName=Text(profileView.profileHero,25,C.pale)
+profileView.profileIdentity=Text(profileView.profileHero,14,C.text)
+profileView.profileRealm=Text(profileView.profileHero,12,C.muted)
+profileView.profileRank=Text(profileView.profileHero,22,C.pale,"CENTER")
+profileView.profileRankCaption=Text(profileView.profileHero,12,C.muted,"CENTER")
+profileChoice=Choice(profileView.profileHero,Seasons(),profileSeason,function(v)profileSeason=v;profile.Render()end,card)
 profileChoice.SetValues(Seasons(),profileSeason)
-local profileStats=Panel(profile)
-local profileMetrics=Metrics(profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
-local profileGraphPanel,profileGraphTitle=Header(profile,"Rating Progression")
-local profileGraph=Graph(profileGraphPanel)
-local profileGraphMetrics=Metrics(profileGraphPanel,{"Peak Rating","This Season"})
-local seasonsPanel=Header(profile,"Season History")
-local opponentPanel=Header(profile,"Competitive Opponents","Hall")
-local opponentEmpty=T(opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")
-local seasonRows,opponentRows={},{}
+profileView.profileStats=Panel(profile)
+profileView.profileMetrics=Metrics(profileView.profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
+profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression")
+profileView.profileGraph=Graph(profileView.profileGraphPanel)
+profileView.profileGraphMetrics=Metrics(profileView.profileGraphPanel,{"Peak Rating","This Season"})
+profileView.seasonsPanel=Header(profile,"Season History")
+profileView.opponentPanel=Header(profile,"Competitive Opponents","Hall")
+profileView.opponentEmpty=T(profileView.opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")
+profileView.seasonRows,profileView.opponentRows={},{}
 for i=1,3 do
-    local row=CreateFrame("Button",nil,seasonsPanel)
+    local row=CreateFrame("Button",nil,profileView.seasonsPanel)
     row.cells={}
     for j=1,5 do row.cells[j]=Text(row,12,C.text,"CENTER") end
     row.line=Hair(row);row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",row,"BOTTOMLEFT");row.line:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT");row.line:SetHeight(1)
@@ -792,21 +795,21 @@ for i=1,3 do
     row:SetScript("OnEnter",function()M.Fade(hover,.35,.12)end);row:SetScript("OnLeave",function()M.Fade(hover,row.selected and .3 or 0,.12)end)
     W.PressFeedback(row,hover)
     row:SetScript("OnClick",function()if row.season then profileSeason=row.season;profileChoice.SetChoice(profileSeason);profile.Render()end end)
-    seasonRows[i]=row
-    opponentRows[i]=Row(opponentPanel,"mini",function(item)OpenProfile(item.id)end)
+    profileView.seasonRows[i]=row
+    profileView.opponentRows[i]=Row(profileView.opponentPanel,"mini",function(item)OpenProfile(item.id)end)
 end
-local seasonHead,oppHead={},{}
-for i,x in ipairs({"Season","End Rating","Peak Rating","W / L","Win Rate"}) do seasonHead[i]=T(seasonsPanel,x,10,C.muted,"CENTER") end
-for i,x in ipairs({"Opponent","W / L","Win Rate"}) do oppHead[i]=T(opponentPanel,x,10,C.muted,"CENTER") end
-local tournamentDetails=Panel(profile)
-tournamentDetails:Hide()
-local tournamentName=Text(tournamentDetails,28,C.pale)
-local tournamentInfo=Text(tournamentDetails,18,C.text)
-tournamentInfo:SetWordWrap(true)
-local tournamentNotice=Text(tournamentDetails,16,C.muted)
-tournamentNotice:SetWordWrap(true)
+profileView.seasonHead,profileView.oppHead={},{}
+for i,x in ipairs({"Season","End Rating","Peak Rating","W / L","Win Rate"}) do profileView.seasonHead[i]=T(profileView.seasonsPanel,x,10,C.muted,"CENTER") end
+for i,x in ipairs({"Opponent","W / L","Win Rate"}) do profileView.oppHead[i]=T(profileView.opponentPanel,x,10,C.muted,"CENTER") end
+profileView.tournamentDetails=Panel(profile)
+profileView.tournamentDetails:Hide()
+profileView.tournamentName=Text(profileView.tournamentDetails,28,C.pale)
+profileView.tournamentInfo=Text(profileView.tournamentDetails,18,C.text)
+profileView.tournamentInfo:SetWordWrap(true)
+profileView.tournamentNotice=Text(profileView.tournamentDetails,16,C.muted)
+profileView.tournamentNotice:SetWordWrap(true)
 profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"}}
-profileTabs.titleText=Text(profileHero,15,C.gold)
+profileTabs.titleText=Text(profileView.profileHero,15,C.gold)
 -- Create expensive private tabs on their first visit, then keep the same
 -- frame and callbacks for the rest of the session. Module availability is
 -- independent of whether the tab has been constructed.
@@ -846,8 +849,8 @@ function profileTabs.Ensure(key)
         return profileTabs.collections
     end
 end
-local profileAwards=Header(profile,"Achievement Showcase")
-profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileAwards,{
+profileView.profileAwards=Header(profile,"Achievement Showcase")
+profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileView.profileAwards,{
     edit=function()profileTabs.active="Achievements";profile.Render()end,
     cancel=function()profileTabs.active="Overview";profile.Render()end,
     browse=function()card:Hide();Go("achievements","achievements")end,
@@ -879,20 +882,20 @@ local function ProfileMode(isTournament,own)
     local awards=not isTournament and profileTabs.active=="Achievements"
     local records=stats and own and profileTabs.records
     if profileTabs.records then profileTabs.records:SetShown(not not records) end
-    profileHero:SetShown(not isTournament and not titles and not collections and not challenges and not records)
+    profileView.profileHero:SetShown(not isTournament and not titles and not collections and not challenges and not records)
     if profileTabs.titles then profileTabs.titles:SetShown(not not titles) end
     if profileTabs.collections then profileTabs.collections:SetShown(not not collections) end
     if not collections then showcase.Reparent(profile);showcase:SetShown(overview) end
     local statsHost=records and records.Content or profile
-    if profileStats:GetParent()~=statsHost then
-        profileStats:SetParent(statsHost);profileStats:SetFrameLevel(statsHost:GetFrameLevel()+1)
+    if profileView.profileStats:GetParent()~=statsHost then
+        profileView.profileStats:SetParent(statsHost);profileView.profileStats:SetFrameLevel(statsHost:GetFrameLevel()+1)
     end
-    profileStats:SetShown(overview or stats)
-    profileGraphPanel:SetShown(overview or career)
-    seasonsPanel:SetShown(career);opponentPanel:SetShown(stats and not records)
-    profileAwards:SetShown(overview or awards)
+    profileView.profileStats:SetShown(overview or stats)
+    profileView.profileGraphPanel:SetShown(overview or career)
+    profileView.seasonsPanel:SetShown(career);profileView.opponentPanel:SetShown(stats and not records)
+    profileView.profileAwards:SetShown(overview or awards)
     if not (overview or awards) then profileTabs.showcasePanel:Hide();profileTabs.showcasePanel.Reset() end
-    tournamentDetails:SetShown(isTournament)
+    profileView.tournamentDetails:SetShown(isTournament)
     for i,button in ipairs(profileTabs.buttons) do
         local key=profileTabs.names[i]
         button:SetShown(not isTournament and (own==true or (key~="Challenges" and key~="Titles" and key~="Collections")) and (key~="Challenges" or ns.ChallengesUI~=nil))
@@ -901,7 +904,7 @@ end
 local function PaintProfileAwards(d,own,w,h,value)
     local model=ns.AchievementShowcase.Model(own and (value or {scope=d.scope,storageReason="unavailable"}) or nil)
     local f=profileTabs.showcasePanel
-    Place(f,profileAwards,0,0,w,h);f:Show()
+    Place(f,profileView.profileAwards,0,0,w,h);f:Show()
     f.Paint(model,own,profileTabs.active=="Achievements",d.scope)
 end
 function profile.Render()
@@ -917,12 +920,12 @@ function profile.Render()
             -- unavailable states; never fill missing data with fake stats.
             ProfileMode(true,false)
             local w,h=profile:GetWidth(),profile:GetHeight()
-            Place(tournamentDetails,profile,0,58,w,math.max(150,h-58))
-            Place(tournamentName,tournamentDetails,24,18,w-48,48);Set(tournamentName,snapshot.peer.route)
-            Place(tournamentInfo,tournamentDetails,24,82,w-48,100)
-            Set(tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable")
-            Place(tournamentNotice,tournamentDetails,24,200,w-48,100)
-            Set(tournamentNotice,snapshot.state=="checking" and "Waiting for your test partner's reply." or "No current shared profile. The player may be private, unavailable, or unable to reply.")
+            Place(profileView.tournamentDetails,profile,0,58,w,math.max(150,h-58))
+            Place(profileView.tournamentName,profileView.tournamentDetails,24,18,w-48,48);Set(profileView.tournamentName,snapshot.peer.route)
+            Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,100)
+            Set(profileView.tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable")
+            Place(profileView.tournamentNotice,profileView.tournamentDetails,24,200,w-48,100)
+            Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for your test partner's reply." or "No current shared profile. The player may be private, unavailable, or unable to reply.")
             profile.dataCaption:SetText("PRIVATE TEST")
             return
         end
@@ -934,13 +937,13 @@ function profile.Render()
     end
     if tournamentCard then
         local w,h=profile:GetWidth(),profile:GetHeight()
-        Place(tournamentDetails,profile,0,58,w,math.max(150,h-58))
-        Place(tournamentName,tournamentDetails,24,18,w-48,48)
-        Set(tournamentName,tournamentCard.name)
-        Place(tournamentInfo,tournamentDetails,24,82,w-48,150)
-        Set(tournamentInfo,"Tournament: "..tournamentCard.event.."\nLevel: "..tournamentCard.level.."\nStatus: "..tournamentCard.status.."\nClass: Not observed")
-        Place(tournamentNotice,tournamentDetails,24,248,w-48,100)
-        Set(tournamentNotice,tournamentCard.scope=="PRIVATE_TEST" and "Organizer-reported participant. Competitive rating, match history and statistics are not available." or "Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified.")
+        Place(profileView.tournamentDetails,profile,0,58,w,math.max(150,h-58))
+        Place(profileView.tournamentName,profileView.tournamentDetails,24,18,w-48,48)
+        Set(profileView.tournamentName,tournamentCard.name)
+        Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,150)
+        Set(profileView.tournamentInfo,"Tournament: "..tournamentCard.event.."\nLevel: "..tournamentCard.level.."\nStatus: "..tournamentCard.status.."\nClass: Not observed")
+        Place(profileView.tournamentNotice,profileView.tournamentDetails,24,248,w-48,100)
+        Set(profileView.tournamentNotice,tournamentCard.scope=="PRIVATE_TEST" and "Organizer-reported participant. Competitive rating, match history and statistics are not available." or "Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified.")
         profile.dataCaption:SetText(tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
         return
     end
@@ -1017,39 +1020,39 @@ function profile.Render()
     end
     local recordPane=own and profileTabs.active=="Statistics" and profileTabs.records
     local heroH=recordPane and 62 or overview and 106 or 112
-    Place(profileHero,profile,x,top,width,heroH)
+    Place(profileView.profileHero,profile,x,top,width,heroH)
     w=width
     local icon=overview and 58 or 72
-    Place(profileEmblem,profileHero,w-icon-14,6,icon,icon);profileEmblem.Paint(p.rank)
-    profileEmblem:SetShown(not shared)
+    Place(profileView.profileEmblem,profileView.profileHero,w-icon-14,6,icon,icon);profileView.profileEmblem.Paint(p.rank)
+    profileView.profileEmblem:SetShown(not shared)
     local left=12
     local identityWidth=w-math.min(150,w*.28)-20
-    Place(profileName,profileHero,left,8,identityWidth,32);Set(profileName,v and (d.scope=="LOCAL" and not v.realm and v.fullName or v.name) or "Unknown player")
+    Place(profileView.profileName,profileView.profileHero,left,8,identityWidth,32);Set(profileView.profileName,v and (d.scope=="LOCAL" and not v.realm and v.fullName or v.name) or "Unknown player")
     local race=ns.PlayerShowcase.Race(profileId,shared and not privateCached and "LOCAL" or d.scope)
     local spec=own and ns.PlayerShowcase.Specialization and ns.PlayerShowcase.Specialization(profileId,d.scope)
     local equipped=titleModel and titleModel.equipped and titleModel.byId[titleModel.equipped]
     if shared and shared.appearance.title then equipped={name=ns.DuelistTitles.Reward(shared.appearance.title)} end
     profileTabs.titleText:SetShown(not not equipped)
-    Place(profileTabs.titleText,profileHero,left,37,identityWidth,20);Set(profileTabs.titleText,equipped and equipped.name or "")
-    Place(profileIdentity,profileHero,left,equipped and 58 or 42,identityWidth,20);Set(profileIdentity,v and ((race and race.." " or "")..(v.class or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
-    Place(profileRealm,profileHero,equipped and left+120 or left,equipped and 82 or 65,math.max(1,identityWidth-(equipped and 120 or 0)),18);Set(profileRealm,v and v.realm or "—")
-    local rankW=math.min(150,w*.28);Place(profileRank,profileHero,w-rankW-6,64,rankW,22);Set(profileRank,shared and "Not shared" or p.rank and p.rank.label or "Unranked")
+    Place(profileTabs.titleText,profileView.profileHero,left,37,identityWidth,20);Set(profileTabs.titleText,equipped and equipped.name or "")
+    Place(profileView.profileIdentity,profileView.profileHero,left,equipped and 58 or 42,identityWidth,20);Set(profileView.profileIdentity,v and ((race and race.." " or "")..(v.class or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
+    Place(profileView.profileRealm,profileView.profileHero,equipped and left+120 or left,equipped and 82 or 65,math.max(1,identityWidth-(equipped and 120 or 0)),18);Set(profileView.profileRealm,v and v.realm or "—")
+    local rankW=math.min(150,w*.28);Place(profileView.profileRank,profileView.profileHero,w-rankW-6,64,rankW,22);Set(profileView.profileRank,shared and "Not shared" or p.rank and p.rank.label or "Unranked")
     local placement=Placement(d,p,profileSeason)
-    if placement then Set(profileRank,"Placement "..CreditText(placement)) end
-    Place(profileRankCaption,profileHero,w-rankW-6,86,rankW,16)
-    Set(profileRankCaption,shared and "Rating unavailable" or p.rating and (Number(p.rating)..(p.position and "  •  #"..p.position or "")) or placement and (placement.rivals.." / "..placement.required.." rivals") or "No active rating")
+    if placement then Set(profileView.profileRank,"Placement "..CreditText(placement)) end
+    Place(profileView.profileRankCaption,profileView.profileHero,w-rankW-6,86,rankW,16)
+    Set(profileView.profileRankCaption,shared and "Rating unavailable" or p.rating and (Number(p.rating)..(p.position and "  •  #"..p.position or "")) or placement and (placement.rivals.." / "..placement.required.." rivals") or "No active rating")
     profileChoice:SetShown(profileTabs.active=="Career" and d.current>0)
-    Place(profileChoice,profileHero,12,85,112,24)
+    Place(profileChoice,profileView.profileHero,12,85,112,24)
     local statY=top+heroH+8
     local summaryWidth=recordPane and recordPane.ContentWidth(w) or w
-    Place(profileStats,recordPane and recordPane.Content or profile,recordPane and 0 or x,recordPane and 70 or statY,summaryWidth,62)
-    for i,metric in ipairs(profileMetrics) do metric:SetShown(not overview or i<=3) end
-    if overview then FitMetrics({profileMetrics[1],profileMetrics[2],profileMetrics[3]},profileStats,0,2,w,58)
-    else FitMetrics(profileMetrics,profileStats,0,2,summaryWidth,58) end
-    Set(profileMetrics[1].value,known and (stat.wins or 0) or nil,GREEN);Set(profileMetrics[2].value,known and (stat.losses or 0) or nil,RED)
-    Set(profileMetrics[3].value,Rate(stat.winRate),C.text);Set(profileMetrics[4].value,Number(p.peakRating))
+    Place(profileView.profileStats,recordPane and recordPane.Content or profile,recordPane and 0 or x,recordPane and 70 or statY,summaryWidth,62)
+    for i,metric in ipairs(profileView.profileMetrics) do metric:SetShown(not overview or i<=3) end
+    if overview then FitMetrics({profileView.profileMetrics[1],profileView.profileMetrics[2],profileView.profileMetrics[3]},profileView.profileStats,0,2,w,58)
+    else FitMetrics(profileView.profileMetrics,profileView.profileStats,0,2,summaryWidth,58) end
+    Set(profileView.profileMetrics[1].value,known and (stat.wins or 0) or nil,GREEN);Set(profileView.profileMetrics[2].value,known and (stat.losses or 0) or nil,RED)
+    Set(profileView.profileMetrics[3].value,Rate(stat.winRate),C.text);Set(profileView.profileMetrics[4].value,Number(p.peakRating))
     local streak=stat.signedStreak or stat.currentStreak
-    Set(profileMetrics[5].value,Streak(streak),streak and streak<0 and RED or GREEN);Set(profileMetrics[6].value,Streak(stat.bestStreak))
+    Set(profileView.profileMetrics[5].value,Streak(streak),streak and streak<0 and RED or GREEN);Set(profileView.profileMetrics[6].value,Streak(stat.bestStreak))
     if recordPane then
         Place(recordPane,profile,0,top,w,h-top)
         recordPane.Paint(d,profileId,v,spec,p)
@@ -1059,39 +1062,39 @@ function profile.Render()
     local graphY=overview and statY+70 or statY
     local awardH=118
     local graphH=math.max(100,h-graphY-(overview and awardH or lowerH)-10)
-    Place(profileGraphPanel,profile,x,graphY,w,graphH)
-    profileGraphTitle:SetText(d.current>0 and "Rating Progression — Season "..profileSeason or "Rating Progression")
+    Place(profileView.profileGraphPanel,profile,x,graphY,w,graphH)
+    profileView.profileGraphTitle:SetText(d.current>0 and "Rating Progression — Season "..profileSeason or "Rating Progression")
     local graphSide=overview and 110 or 0
-    Place(profileGraph,profileGraphPanel,12,41,w-24-graphSide,graphH-47)
-    for i,metric in ipairs(profileGraphMetrics) do
+    Place(profileView.profileGraph,profileView.profileGraphPanel,12,41,w-24-graphSide,graphH-47)
+    for i,metric in ipairs(profileView.profileGraphMetrics) do
         metric:SetShown(overview);metric.line:Hide()
-        Place(metric,profileGraphPanel,w-110,40+(i-1)*math.max(56,(graphH-45)/2),102,56)
+        Place(metric,profileView.profileGraphPanel,w-110,40+(i-1)*math.max(56,(graphH-45)/2),102,56)
     end
-    Set(profileGraphMetrics[1].value,Number(p.peakRating));Set(profileGraphMetrics[2].value,Number(p.rating))
-    if overview or profileTabs.active=="Career" then profileGraph.Paint(d.current>0 and Points(profileId,profileSeason) or {}) end
+    Set(profileView.profileGraphMetrics[1].value,Number(p.peakRating));Set(profileView.profileGraphMetrics[2].value,Number(p.rating))
+    if overview or profileTabs.active=="Career" then profileView.profileGraph.Paint(d.current>0 and Points(profileId,profileSeason) or {}) end
     if overview or profileTabs.active=="Achievements" then
         local ay=overview and h-awardH or statY
         local ah=overview and awardH or h-ay
-        Place(profileAwards,profile,x,ay,w,ah)
+        Place(profileView.profileAwards,profile,x,ay,w,ah)
         if shared then
             local f=profileTabs.showcasePanel
-            Place(f,profileAwards,0,0,w,ah);f:Show()
+            Place(f,profileView.profileAwards,0,0,w,ah);f:Show()
             f.Paint(ns.AchievementShowcase.PeerModel(shared.appearance.pins),false,false,"PEER_REPORTED")
         else PaintProfileAwards(d,own,w,ah,awards) end
     end
     local lowerY=h-lowerH;local sw=w;local ow=w
     local oppY=statY+72
-    Place(seasonsPanel,profile,0,lowerY,sw,lowerH);Place(opponentPanel,profile,0,oppY,ow,math.max(1,h-oppY))
-    Place(opponentEmpty,opponentPanel,10,60,ow-20,25)
+    Place(profileView.seasonsPanel,profile,0,lowerY,sw,lowerH);Place(profileView.opponentPanel,profile,0,oppY,ow,math.max(1,h-oppY))
+    Place(profileView.opponentEmpty,profileView.opponentPanel,10,60,ow-20,25)
     local widths={.24,.20,.20,.18,.18};local x=10
-    for i,t in ipairs(seasonHead) do Place(t,seasonsPanel,x,37,(sw-20)*widths[i],17);x=x+(sw-20)*widths[i] end
-    for i,t in ipairs(oppHead) do local xs={10,ow*.57,ow*.78};local ws={ow*.52,ow*.21,ow*.21};Place(t,opponentPanel,xs[i],37,ws[i],17) end
+    for i,t in ipairs(profileView.seasonHead) do Place(t,profileView.seasonsPanel,x,37,(sw-20)*widths[i],17);x=x+(sw-20)*widths[i] end
+    for i,t in ipairs(profileView.oppHead) do local xs={10,ow*.57,ow*.78};local ws={ow*.52,ow*.21,ow*.21};Place(t,profileView.opponentPanel,xs[i],37,ws[i],17) end
     local rh=math.max(20,math.min(32,(lowerH-58)/3))
-    for i,row in ipairs(seasonRows) do
+    for i,row in ipairs(profileView.seasonRows) do
         local item=p.seasons[#p.seasons-i+1];row:SetShown(item~=nil)
         if item then
             row.season=item.season;row.selected=item.season==profileSeason
-            row.highlight:SetAlpha(row.selected and .30 or 0);Place(row,seasonsPanel,10,55+(i-1)*rh,sw-20,rh)
+            row.highlight:SetAlpha(row.selected and .30 or 0);Place(row,profileView.seasonsPanel,10,55+(i-1)*rh,sw-20,rh)
             local values={"Season "..item.season,Number(item.rating),Number(item.peakRating),item.wins.." / "..item.losses,Rate(item.games>0 and item.wins/item.games or nil)}
             local xx=0
             for j,t in ipairs(row.cells) do local ww=(sw-20)*widths[j];Place(t,row,xx,0,ww,rh);Set(t,values[j],j==5 and GREEN or C.text);xx=xx+ww end
@@ -1101,11 +1104,11 @@ function profile.Render()
     local opponentStats=stat
     for id,stats in pairs(opponentStats.opponents or {}) do opponents[#opponents+1]={id=id,stats=stats} end
     table.sort(opponents,function(a,b)local x,y=a.stats.wins+a.stats.losses,b.stats.wins+b.stats.losses;if x~=y then return x>y end;return a.id<b.id end)
-    opponentEmpty:SetShown(#opponents==0)
-    for i,row in ipairs(opponentRows) do
+    profileView.opponentEmpty:SetShown(#opponents==0)
+    for i,row in ipairs(profileView.opponentRows) do
         local item=opponents[i];row:SetShown(item~=nil)
         if item then
-            row.item=item;Place(row,opponentPanel,10,55+(i-1)*rh,ow-20,rh)
+            row.item=item;Place(row,profileView.opponentPanel,10,55+(i-1)*rh,ow-20,rh)
             Identity(row,d.identities[item.id],item.id);FitIdentity(row,0,(ow-20)*.55,rh,true)
             Place(row.cols[1],row,(ow-20)*.55,0,(ow-20)*.23,rh);Set(row.cols[1],item.stats.wins.." / "..item.stats.losses)
             Place(row.cols[2],row,(ow-20)*.78,0,(ow-20)*.22,rh);Set(row.cols[2],Rate(item.stats.winRate),GREEN)

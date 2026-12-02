@@ -208,6 +208,22 @@ U.OpenPlayerCard(row.id)
 local shellCount=#frames-count
 assert(shellCount>0 and DuelsReimaginedPlayerCard and registeredPages["Competitive / Duelist Profile"] and not deferredPages["Competitive / Duelist Profile"])
 local profileCard=DuelsReimaginedPlayerCard
+do
+    -- Count actual Lua closure captures in the real renderer, not source
+    -- tokens. Mock frames expose the page's original Render function.
+    local renderer
+    for _,f in ipairs(frames) do
+        if f:GetParent()==profileCard and type(rawget(f,"Render"))=="function" then
+            assert(not renderer,"multiple profile page renderers")
+            renderer=rawget(f,"Render")
+        end
+    end
+    assert(renderer,"profile renderer missing")
+    local captures=0
+    while debug.getupvalue(renderer,captures+1) do captures=captures+1 end
+    assert(captures<=40,"profile renderer exceeds 40-upvalue budget: "..captures)
+    print("Profile renderer headroom: "..captures.." / 60 upvalues")
+end
 assert(U.IsPlayerCardOpen() and navigations==0 and U.GetPageScroll("standings")==before)
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.OpenPlayerCard(d.me);U.Refresh()
