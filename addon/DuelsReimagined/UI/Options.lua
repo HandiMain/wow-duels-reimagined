@@ -1314,7 +1314,10 @@ do
     Style.Skin(pane,C.nav,{corner=10,edge=C.goldDim,shine=.10,shade=.18,rim=.78})
     local button=Style.Action(host,"Live preview","footer",{tooltip=false})
     button:SetSize(125,24);button:SetPoint("TOPRIGHT",host,"TOPRIGHT",-96,-25);button:Hide()
-    ns.Tooltips.Bind(button,{title="Live settings preview",detail="Open a sample beside your settings. Click a highlighted part to find its setting."})
+    ns.Tooltips.Bind(button,function()
+        local fits=host:GetWidth()>=720 and host:GetHeight()>=525
+        return {title="Live settings preview",detail=fits and "Open a sample beside your settings. Click a highlighted part to find its setting." or "Enlarge the Options window to make room for the preview."}
+    end)
     local open=false
     local pageKey,layoutPage
     local entrance={}
@@ -1345,7 +1348,7 @@ do
         ns.Tooltips.Bind(hit,{title=label,detail="Click to find this setting.",anchor="LEFT"})
         return hit
     end
-    local title=Text(pane,"LIVE PREVIEW",15,C.gold,8,7,206,23)
+    Text(pane,"LIVE PREVIEW",15,C.gold,8,7,206,23)
     Text(pane,"Sample only · Click a part to edit",11,C.muted,8,32,206,25)
     local widget=CreateFrame("Frame",nil,pane);widget:SetAllPoints(pane);widget:Hide()
     local combat=CreateFrame("Frame",nil,pane);combat:SetAllPoints(pane);combat:Hide()
@@ -1353,7 +1356,7 @@ do
     local hud=CreateFrame("Frame",nil,hudBox);hud:SetSize(154,108);hud:SetPoint("CENTER",hudBox,"CENTER",0,10)
     Style.Skin(hud,C.body,{corner=8,edge=C.goldDim,shine=.18,shade=.16,rim=1})
     local hudTitle=Text(hud,"DUEL WIDGET",11,C.gold,5,4,144,18)
-    local hudTime=Text(hud,"00:32",21,C.pale,5,23,144,25)
+    Text(hud,"00:32",21,C.pale,5,23,144,25)
     for i,cl in ipairs({"PRIEST","MAGE"}) do
         local x=9+(i-1)*76
         local icon=hud:CreateTexture(nil,"ARTWORK")
@@ -1369,7 +1372,6 @@ do
     local hudScaleInfo=Text(hudBox,"",11,C.text,5,139,92,24)
     local hudOpacityInfo=Text(hudBox,"",11,C.text,107,139,92,24)
     Hotspot(hud,hudTitle,"duelHUDEnabled","Show Duel Widget")
-    Hotspot(hud,hudTime,"duelHUDAdaptive","Adaptive layout")
     Hotspot(hudBox,hudScaleInfo,"duelHUDScale","Widget scale")
     Hotspot(hudBox,hudOpacityInfo,"duelHUDOpacity","Widget opacity")
     local noticeBox=Block(widget,9,241,204,105)
@@ -1378,7 +1380,7 @@ do
     noticeArt:SetTexCoord(8/1024,800/1024,8/512,364/512);Put(noticeArt,noticeBox,6,6,192,87)
     local noticeIcon=noticeBox:CreateTexture(nil,"ARTWORK")
     noticeIcon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png");Put(noticeIcon,noticeBox,20,28,31,31)
-    local noticeTitle=Text(noticeBox,"Notification",13,C.pale,58,18,135,24)
+    Text(noticeBox,"Notification",13,C.pale,58,18,135,24)
     local noticeBody=Text(noticeBox,"",11,C.text,58,45,135,40)
     Hotspot(noticeBox,noticeArt,"notificationEnabled","Show notifications")
     local countdownBox=Block(combat,9,65,204,144)
@@ -1406,12 +1408,12 @@ do
     Hotspot(resultBox,resultState,"duelResultVisual","Show duel result")
     Hotspot(resultBox,edgeState,"duelResultVignette","Screen-edge glow")
     function D.Refresh()
-        if not pane:IsShown() then return end
+        if not pane:IsVisible() then return end
         if pageKey=="widget" then
             local scale,opacity=Settings.Get("duelHUDScale"),Settings.Get("duelHUDOpacity")
             hud:SetScale(scale*.9);hud:SetAlpha(Settings.Get("duelHUDEnabled") and opacity or .22)
-            hudScaleInfo:SetText(string.format("Scale %d%%",scale*100+.5))
-            hudOpacityInfo:SetText(string.format("Opacity %d%%",opacity*100+.5))
+            hudScaleInfo:SetText(string.format("Scale %d%%",math.floor(scale*100+.5)))
+            hudOpacityInfo:SetText(string.format("Opacity %d%%",math.floor(opacity*100+.5)))
             local enabled=Settings.Get("notificationEnabled")
             noticeArt:SetAlpha(enabled and 1 or .25);noticeIcon:SetAlpha(enabled and 1 or .25)
             noticeBody:SetText(enabled and "Example notification" or "Notifications off")
@@ -1465,6 +1467,7 @@ do
         if animate and not wasShown and not Settings.Get("reduceMotion") then
             Anchor(8);pane:SetAlpha(0)
             Motion.Value(entrance,0,1,.18,function(_,v)
+                if Settings.Get("reduceMotion") then Motion.Stop(entrance);v=1 end
                 Anchor(8*(1-v));pane:SetAlpha(v)
             end)
         elseif not wasShown or changed then
@@ -1476,6 +1479,7 @@ do
         pageKey=key;Layout(false)
     end
     host:HookScript("OnSizeChanged",function()Layout(false)end)
+    pane:HookScript("OnShow",D.Refresh)
     Window.frame:HookScript("OnHide",function()Motion.Stop(entrance);Anchor(0);pane:SetAlpha(1)end)
     if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Live Preview",pane) end
 end
