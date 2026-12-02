@@ -14,7 +14,6 @@ local BOOK_RED={.39,.095,.045,1}
 local BOOK_EDGE={.53,.32,.13,1}
 local BOOK_GREEN={.14,.42,.12,1}
 local BOOK_LOSS={.64,.10,.06,1}
-local BOOK_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\HallArt.png"
 local function Atlas(parent,layer,sub)
     local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,sub or 1)
     t:SetTexture(ATLAS);ns.Chrome.Sharp(t);return t
@@ -45,22 +44,19 @@ local function Panel(parent)
 end
 local function BookPanel(parent)
     local f=CreateFrame("Frame",nil,parent)
-    local fill=S.Fill(f,{.97,.82,.56,1});fill:SetAlpha(.13)
-    S.Border(f,BOOK_EDGE,1)
+    S.BookPanel(f)
     return f
 end
-local function BookArt(parent,x,y,w,h,layer)
-    local art=parent:CreateTexture(nil,layer or "ARTWORK",nil,0)
-    art:SetTexture(BOOK_ART);art:SetTexCoord(x/1024,(x+w)/1024,y/512,(y+h)/512)
-    ns.Chrome.Sharp(art);return art
+local function BookArt(parent,key,layer,level)
+    return S.BookTexture(parent,key,layer,level)
 end
 local function BookTitle(parent,value,size,color,align)
     local t=S.Text(parent,value,size,color or BOOK_RED,false,"display")
     t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(false)
     return t
 end
-local function Action(parent,label,fn)
-    local b=S.Action(parent,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
+local function Action(parent,label,fn,book)
+    local b=S.Action(parent,label,"footer",{book=book,fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=book and {1,.88,.66,1} or C.text,tooltip=false})
     b:SetScript("OnClick",fn);return b
 end
 local function Rank(parent,size,division)
@@ -428,8 +424,8 @@ end
 -- Hall: rank/season hero, activity and leaderboard previews, progression.
 local hall=Page("overview","Welcome to the Hall","Your dueling journey starts here.",-71,nil,true)
 local hallRule=ns.Chrome.Divider(hall,300,12);hallRule:Hide()
-local hallBanner=BookArt(hall,0,274,512,92,"BACKGROUND")
-local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end)
+local hallBanner=BookArt(hall,"banner","BACKGROUND")
+local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end,true)
 local hero=CreateFrame("Frame",nil,hall)
 local rankBackdrop=BookPanel(hero);local statBackdrop=BookPanel(hero)
 local emblem=Rank(hero,120,true)
@@ -442,8 +438,12 @@ local PLATE_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementP
 local PLATE_FX="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementEffects.png"
 local placementPanel=CreateFrame("Frame",nil,hero)
 placementPanel:SetFrameLevel(hero:GetFrameLevel()+4)
-local plateArt=placementPanel:CreateTexture(nil,"BACKGROUND")
-plateArt:SetTexture(BOOK_ART);plateArt:SetTexCoord(.5,1,274/512,433/512);plateArt:SetAllPoints(placementPanel);ns.Chrome.Sharp(plateArt)
+local plateArt=BookArt(placementPanel,"placement","BACKGROUND");plateArt:SetAllPoints(placementPanel)
+local plateShield=BookArt(placementPanel,"shield","ARTWORK",0)
+local plateLeft=BookArt(placementPanel,"trackLeft","ARTWORK",0)
+local plateRight=BookArt(placementPanel,"trackRight","ARTWORK",0)
+local plateTrack=S.Fill(placementPanel,{.68,.37,.11,1},"ARTWORK")
+local creditPlate=BookArt(placementPanel,"credit","ARTWORK",0)
 local placementTitle=T(placementPanel,"Placement Matches",19,C.pale,"CENTER")
 local placementHint=T(placementPanel,"Play 5 full-credit ranked duels to reveal your rank.",11,C.text,"CENTER")
 local placementCredit=Text(placementPanel,13,C.text,"CENTER")
@@ -457,7 +457,7 @@ local function PlacementEffect(parent,glow)
 end
 local placementShields={}
 for i=1,5 do
-    placementShields[i]={fill=PlacementEffect(placementPanel,false),glow=PlacementEffect(placementPanel,true)}
+    placementShields[i]={socket=BookArt(placementPanel,"socket","ARTWORK",1),fill=PlacementEffect(placementPanel,false),glow=PlacementEffect(placementPanel,true)}
 end
 local revealGlow=PlacementEffect(hero,true)
 local placementKey,previousCredit,wasPlacement,revealing
@@ -477,6 +477,11 @@ local function PlacementLayout(w,h,progress,animate)
     local function ArtPlace(f,x,y,aw,ah)
         Place(f,placementPanel,w*x/541,h*y/180,w*aw/541,h*ah/180)
     end
+    ArtPlace(plateShield,8,7,183,165)
+    ArtPlace(plateTrack,230,88,265,3)
+    ArtPlace(plateLeft,207,65,33,45)
+    ArtPlace(plateRight,500,65,30,45)
+    ArtPlace(creditPlate,278,114,170,28)
     ArtPlace(placementTitle,193,5,334,30)
     ArtPlace(placementHint,193,37,334,22)
     -- The compact font-safe variant retains the same meaning at narrow widths.
@@ -491,6 +496,7 @@ local function PlacementLayout(w,h,progress,animate)
         local old=math.max(0,math.min(1,((previousCredit or 0)-(i-1)*step)/step))
         local x=250+(i-1)*57.5
         local baseGlow=fraction>=1 and .35 or (fraction<1 and progress.credit>=(i-1)*step and .58 or 0)
+        ArtPlace(s.socket,x-20,62,40,49)
         ArtPlace(s.glow,x-31,54,62,70)
         if fraction>0 then
             -- Crop upwards from the lower edge, preserving partial credits.
@@ -558,11 +564,11 @@ local seasonInfo=Text(hero,11,BOOK_MUTED,"RIGHT")
 local heroLine=Hair(hero);heroLine:Hide()
 local seasonMetrics=Metrics(hero,{"Wins","Losses","Win Rate","Peak Rating","Current Streak"},true)
 local activity=Header(hall,"Recent Activity","Hall",true)
-local activityLink=Action(activity,"View History",function()Go("matchhistory","history")end)
+local activityLink=Action(activity,"View History",function()Go("matchhistory","history")end,true)
 local leaders=Header(hall,"Leaderboard — Top Duelists",nil,true)
-local leadersLink=Action(leaders,"View Full",function()Go("leaderboard","standings")end)
-local activityArt=BookArt(activity,0,0,512,124,"BACKGROUND")
-local leadersArt=BookArt(leaders,512,0,512,124,"BACKGROUND")
+local leadersLink=Action(leaders,"View Full",function()Go("leaderboard","standings")end,true)
+local activityArt=BookArt(activity,"activity","BACKGROUND")
+local leadersArt=BookArt(leaders,"leaders","BACKGROUND")
 local activityEmpty=T(activity,"No recorded duels",14,BOOK_INK,"CENTER")
 local leadersEmpty=T(leaders,"No ranked standings",14,BOOK_INK,"CENTER")
 local activityRows,leaderRows={},{}
@@ -571,13 +577,13 @@ for i=1,5 do
     leaderRows[i]=Row(leaders,"mini",function(item)OpenProfile(item.id)end,true)
 end
 local graphPanel=Header(hall,"Rating Progression",nil,true)
-local graphArt=BookArt(graphPanel,0,128,1024,143,"BACKGROUND")
+local graphArt=BookArt(graphPanel,"graph","BACKGROUND")
 local hallGraph=Graph(graphPanel,true)
 local hallFilter="This Season"
 local graphButtons={}
 for _,key in ipairs({"This Season","Last 30 days","All time"}) do
     local k=key
-    graphButtons[#graphButtons+1]=Action(graphPanel,k,function()hallFilter=k;hall.Render()end)
+    graphButtons[#graphButtons+1]=Action(graphPanel,k,function()hallFilter=k;hall.Render()end,true)
 end
 local current=BookPanel(graphPanel)
 local currentLabel=T(current,"Current Rating",12,BOOK_INK,"CENTER")
@@ -591,7 +597,7 @@ function hall.Render()
     local bodyTop=math.max(58,h*.145);local middleTop=bodyTop+heroH+12
     local graphH=math.max(115,h*.315)
     local middleH=math.max(78,h-middleTop-graphH-12)
-    Place(hallBanner,hall,w*.39,0,w*.61,math.max(45,bodyTop-3))
+    Place(hallBanner,hall,w*.38,0,w*.61,math.max(45,bodyTop-3))
     Place(myProfileLink,hall,w-176,30,100,21)
     Place(hero,hall,0,bodyTop,w,heroH)
     local left=w*.455;local gap=w*.029;local right=left+gap

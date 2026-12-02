@@ -518,7 +518,7 @@ local function FitTabs(self, width)
             item.visual.SetBookVisual(true)
             item.button:ClearAllPoints()
             item.button:SetPoint("TOPLEFT",self,"TOPLEFT",6/1504*fw,-top-(i-1)*79/916*fh)
-            item.button:SetSize((i==1 and 239 or 219)/1504*fw,tabHeight)
+            item.button:SetSize(239/1504*fw,tabHeight)
         end
         return
     end

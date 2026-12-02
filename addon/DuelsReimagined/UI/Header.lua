@@ -276,8 +276,8 @@ function Header.SetBookLayout(on)
     Window.scaleSlider:SetWidth(on and 52 or 80)
     foldButton:ClearAllPoints();peekButton:ClearAllPoints();searchBox:ClearAllPoints()
     if on then
-        searchBox:SetWidth(math.max(100,math.min(165,w*.13)))
-        searchBox:SetPoint("LEFT",header,"LEFT",w*.067,0)
+        searchBox:SetWidth(math.max(92,math.min(155,w*.115)))
+        searchBox:SetPoint("LEFT",header,"LEFT",w*.081,0)
         peekButton:SetPoint("LEFT",searchBox,"RIGHT",4,0)
         foldButton:SetPoint("LEFT",peekButton,"RIGHT",3,0)
     else
