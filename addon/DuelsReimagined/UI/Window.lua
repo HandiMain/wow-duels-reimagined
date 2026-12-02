@@ -8,15 +8,6 @@ local DEFAULT_WIDTH, DEFAULT_HEIGHT, EDGE = 1240, 770, 16
 
 local Window = {}
 ns.Window = Window
-local oldPaint={}
-local function RememberPaint(owner)
-    if not owner.GetRegions then return end
-    for _,region in ipairs({owner:GetRegions()}) do
-        if region and region.GetObjectType and region:GetObjectType()=="Texture" then
-            oldPaint[#oldPaint+1]={region=region,shown=region:IsShown()}
-        end
-    end
-end
 
 local frame = CreateFrame("Frame", "DuelsReimaginedWindow", UIParent)
 frame:SetSize(DEFAULT_WIDTH, DEFAULT_HEIGHT)
@@ -37,14 +28,12 @@ Style.Skin(frame, C.window, {
     -- Do not fill the transparent area outside the sculpted copper 9-slice.
     inset=5,
 })
-RememberPaint(frame)
 -- Single shell border owner: Chrome.Shell adds sculpted accents.
 local inset = 6
 local interior = CreateFrame("Frame", nil, frame)
 interior:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
 interior:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
 Style.Fill(interior, C.window)
-RememberPaint(interior)
 -- native-style optional frame clipping: interior backgrounds and page
 -- canvases must stay within the real metallic frame, not its outside corners.
 if interior.SetClipsChildren then interior:SetClipsChildren(true) end
@@ -163,7 +152,6 @@ header:SetHeight(72)
 header:SetPoint("TOPLEFT", interior, "TOPLEFT")
 header:SetPoint("TOPRIGHT", interior, "TOPRIGHT")
 Style.LitBand(header, C.header, { brightness=0.12, edge=C.shellEdge })
-RememberPaint(header)
 Drag(header)
 
 local footer = CreateFrame("Frame", nil, frame)
@@ -171,7 +159,6 @@ footer:SetHeight(50)
 footer:SetPoint("BOTTOMLEFT", interior, "BOTTOMLEFT")
 footer:SetPoint("BOTTOMRIGHT", interior, "BOTTOMRIGHT")
 Style.LitBand(footer, C.footer, { brightness=0.12, edge=C.goldDim })
-RememberPaint(footer)
 
 -- Approved Duel Hall geometry: a dedicated left gameplay rail, compact
 -- footer shortcuts, and page-specific tabs in the right content region.
@@ -179,14 +166,12 @@ local body = CreateFrame("Frame", nil, frame)
 body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
 body:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, 0)
 Style.Fill(body, C.window)
-RememberPaint(body)
 
 local rail = CreateFrame("Frame", nil, body)
 rail:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
 rail:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
 rail:SetWidth(226)
 Style.Skin(rail, C.rail, { corner=8, edge=C.shellEdge, smooth=true })
-RememberPaint(rail)
 -- One rail edge, not a second line on top of its skin.
 Window.rail = rail
 
@@ -198,7 +183,6 @@ Window.main = main
 local content = CreateFrame("Frame", nil, main)
 content:SetAllPoints(main)
 Style.Skin(content, C.body, { corner=7, edge=C.border, smooth=true })
-RememberPaint(content)
 Window.content = content
 
 local utility = CreateFrame("Frame", nil, footer)
@@ -214,7 +198,7 @@ nav:SetHeight(35)
 nav:SetFrameLevel(content:GetFrameLevel() + 5)
 Window.nav = nav
 
-Window.chromeSeams,Window.chromeRim = Chrome.Shell(frame, header, footer, rail, nav)
+Window.chromeSeams = Chrome.Shell(frame, header, footer, rail, nav)
 Window.header, Window.footer, Window.body = header, footer, body
 
 -- The approved static identity has ONE paint owner. The previous
@@ -461,7 +445,6 @@ function Window.RefreshTheme()
     scaleFill:SetColorTexture(unpack(C.gold))
     scaleTrack:SetColorTexture(unpack(C.track))
     scaleResetIcon:SetVertexColor(unpack(C.gold))
-    if Window.BookActive and Window.BookActive() and ns.Footer and ns.Footer.SetBookLayout then ns.Footer.SetBookLayout(true) end
     -- Fixed Duel Hall copper art is deliberately independent of font matching.
 end
 
@@ -583,7 +566,6 @@ function Window.SetSizingEnabled(on)
     frame:SetResizable(on and true or false)
     grip:SetShown(on and true or false)
     resizeArt:SetShown(on and true or false)
-    if on and Window.BookActive and Window.BookActive() then resizeArt:Hide() end
 end
 local close = CreateFrame("Button", nil, footer)
 close:SetSize(105, 30)
@@ -621,108 +603,7 @@ local emptyHeading = Style.Text(content, "No duels recorded yet", 20, C.pale)
 emptyHeading:SetPoint("TOP", watermark, "BOTTOM", 0, -8)
 local emptyDetail = Style.Text(content, "Your recent activity will appear here.", 13, C.muted)
 emptyDetail:SetPoint("TOP", emptyHeading, "BOTTOM", 0, -8)
--- The first approved book page is Hall. Other destinations retain their
--- existing chrome until their own visual specification is approved.
-local requestedBook,bookActive=false,false
-local bookArt=CreateFrame("Frame",nil,frame)
-bookArt:SetAllPoints(frame);bookArt:SetFrameLevel(frame:GetFrameLevel());bookArt:EnableMouse(false);bookArt:Hide()
-local pieces={}
-local function Part(key,x,y,w,h,level,flipX)
-    local t=Style.BookTexture(bookArt,key,"ARTWORK",level or 0,flipX)
-    pieces[#pieces+1]={t=t,x=x,y=y,w=w,h=h}
-    return t
-end
--- Stable normalized geometry, with no Hall labels, statistics, icons or
--- controls in the frame surface. All individual sprites can move independently.
-Part("topLeather",.065,.047,.905,.105,-4)
-Part("bottomLeather",.065,.83,.905,.135,-4)
-Part("sideLeather",.065,.065,.09,.85,-4,true)
-Part("sideLeather",.928,.065,.042,.85,-4)
-Part("railLeather",.032,.15,.13,.69,-3)
-Part("leftPaper",.145,.112,.400,.795,-2)
-Part("rightPaper",.545,.112,.403,.795,-2)
-Part("tl",.053,.040,.093,.117,1)
-Part("tr",.91,.039,.087,.132,1)
-Part("bl",.053,.825,.093,.144,1)
-Part("br",.906,.825,.090,.144,1)
-Part("hinge",.94,.33,.043,.063,2)
-Part("hinge",.94,.55,.043,.063,2)
-Part("ribbonTopL",.25,.04,.055,.12,2)
-Part("ribbonTopR",.715,.04,.052,.12,2)
-Part("ribbonBottomL",.34,.905,.067,.088,1)
-Part("ribbonBottomR",.63,.905,.067,.088,1)
-Part("railTail",.046,.762,.043,.09,1)
-Part("spineJewel",.505,.87,.070,.104,3)
-Part("crest",.464,0,.104,.121,2)
-Part("plaque",.315,.026,.405,.119,3)
-local bookTitle=Style.Text(header,"DUELS REIMAGINED",27,{1,.84,.48,1},false,"display")
-local bookSub=Style.Text(header,"YOUR DUELING HUB",12,{1,.84,.48,1},false,"display")
-bookTitle:SetJustifyH("CENTER");bookSub:SetJustifyH("CENTER")
-bookTitle:Hide();bookSub:Hide()
-local function FitParts(w,h)
-    for _,part in ipairs(pieces) do
-        part.t:ClearAllPoints();part.t:SetPoint("TOPLEFT",bookArt,"TOPLEFT",part.x*w,-part.y*h)
-        part.t:SetSize(part.w*w,part.h*h)
-    end
-    bookTitle:ClearAllPoints();bookTitle:SetPoint("TOPLEFT",frame,"TOPLEFT",w*.334,-h*.054)
-    bookTitle:SetSize(w*.366,h*.043);Style.ConstrainText(bookTitle,w*.366,h*.043,15)
-    bookSub:ClearAllPoints();bookSub:SetPoint("TOPLEFT",frame,"TOPLEFT",w*.334,-h*.096)
-    bookSub:SetSize(w*.366,h*.025);Style.ConstrainText(bookSub,w*.366,h*.025,9)
-end
-function Window.BookActive()return bookActive end
-local function FitBookChrome()
-    if not bookActive then return end
-    local w,h=frame:GetWidth(),frame:GetHeight()
-    if w<1 or h<1 then return end
-    -- All coordinates register against the locked 1504 x 916 reference.
-    -- The paper content remains native, with its normal resize callbacks.
-    FitParts(w,h)
-    header:SetHeight(math.max(72,h*.144))
-    footer:ClearAllPoints()
-    footer:SetPoint("TOPLEFT",frame,"TOPLEFT",w*.146,-h*.844)
-    footer:SetPoint("BOTTOMRIGHT",frame,"TOPLEFT",w*.947,-h*.905)
-    body:ClearAllPoints()
-    body:SetPoint("TOPLEFT",frame,"TOPLEFT",0,-h*.140)
-    body:SetPoint("BOTTOMRIGHT",frame,"TOPLEFT",w*.948,-h*.844)
-    rail:SetWidth(w*.160)
-    if ns.Navigation and ns.Navigation.FitBookRail then ns.Navigation.FitBookRail() end
-    if ns.Header and ns.Header.SetBookLayout then ns.Header.SetBookLayout(true) end
-    if ns.Footer and ns.Footer.SetBookLayout then ns.Footer.SetBookLayout(true) end
-end
-function Window.RefreshBookLayout()
-    local on=requestedBook and not (ns.Header and ns.Header.IsFolded and ns.Header.IsFolded())
-    if on==bookActive then if on then FitBookChrome() end;return end
-    bookActive=on
-    for _,entry in ipairs(oldPaint) do entry.region:SetShown(not on and entry.shown) end
-    bookArt:SetShown(on)
-    if Window.chromeRim then Window.chromeRim:SetShown(not on) end
-    Window.chromeSeams:SetShown(not on)
-    brandArea:SetShown(not on)
-    bookTitle:SetShown(on);bookSub:SetShown(on)
-    resizeArt:SetShown(not on and not (ns.Header and ns.Header.IsFolded and ns.Header.IsFolded()))
-    close:SetShown(not on) -- the original header Close remains live.
-    utility:ClearAllPoints()
-    utility:SetPoint("RIGHT",footer,"RIGHT",on and -5 or -187,0)
-    if on then
-        FitBookChrome()
-    else
-        header:SetHeight(72)
-        footer:ClearAllPoints();footer:SetHeight(50)
-        footer:SetPoint("BOTTOMLEFT",interior,"BOTTOMLEFT")
-        footer:SetPoint("BOTTOMRIGHT",interior,"BOTTOMRIGHT")
-        body:ClearAllPoints()
-        body:SetPoint("TOPLEFT",header,"BOTTOMLEFT",0,0)
-        body:SetPoint("BOTTOMRIGHT",footer,"TOPRIGHT",0,0)
-        rail:SetWidth(226)
-        if ns.Header and ns.Header.SetBookLayout then ns.Header.SetBookLayout(false) end
-        if ns.Footer and ns.Footer.SetBookLayout then ns.Footer.SetBookLayout(false) end
-        if ns.Navigation and ns.Navigation.FitBookRail then ns.Navigation.FitBookRail() end
-    end
-end
-frame:HookScript("OnSizeChanged",FitBookChrome)
 function Window.ShowPage(page)
-    requestedBook=page.competitive==true and page.key=="overview"
-    Window.RefreshBookLayout()
     local isOptions = page.key == "options" or page.key == "interface" or page.key == "widget" or page.key == "combatvisuals"
     title:SetText(isOptions and "Options" or (page.title or ""))
     subtitle:SetText(isOptions and

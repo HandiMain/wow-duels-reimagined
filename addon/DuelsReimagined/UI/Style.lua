@@ -577,58 +577,6 @@ local menuEmblems={
     review={470,3,35,27},addonstatus={390,3,34,27},community={430,3,35,27},patchnotes={470,3,35,27},
     options={390,43,33,27},close={430,43,35,27},
 }
-local BOOK_PARTS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\BookParts.png"
-local BOOK_HALL="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\BookHallParts.png"
-local bookParts={
-    leftPaper={2,2,450,521},rightPaper={456,2,450,521},
-    plaque={2,527,461,97},crest={467,527,169,111},
-    topLeather={640,527,90,48},bottomLeather={734,527,142,45},
-    sideLeather={880,527,39,76},railLeather={923,527,37,48},
-    tl={2,642,125,89},tr={131,642,112,101},bl={247,642,134,118},br={385,642,125,121},
-    hinge={514,642,55,56},ribbonTopL={573,642,71,105},ribbonTopR={648,642,66,105},
-    ribbonBottomL={718,642,83,71},ribbonBottomR={805,642,94,72},railTail={903,642,51,75},
-    spineJewel={2,767,93,81},tabIdle={99,767,219,75},tabSelected={322,767,240,77},
-    panelCorner={566,767,40,42},panelLine={610,767,28,6},smallButton={642,767,181,58},
-    icon_hall={827,767,59,57},icon_leaderboard={890,767,70,56},
-    icon_matchhistory={2,852,72,57},icon_review={78,852,64,58},
-    icon_achievements={146,852,70,59},icon_tournaments={220,852,60,55},icon_wargames={284,852,67,59},
-}
-local bookHall={
-    activity={0,0,512,124},leaders={512,0,512,124},graph={0,128,1024,143},
-    banner={0,274,512,92},placement={512,274,512,159},shield={0,369,175,141},
-    socket={273,369,42,49},trackLeft={185,369,32,49},trackRight={474,369,32,49},
-    credit={185,423,166,30},
-}
-function Style.SetBookTexture(texture,key,flipX,flipY)
-    local p=bookParts[key] or assert(bookHall[key],"Unknown book artwork: "..tostring(key))
-    local x,y,w,h=unpack(p)
-    local ah=bookParts[key] and 1024 or 512
-    texture:SetTexture(bookParts[key] and BOOK_PARTS or BOOK_HALL)
-    local l,r,t,b=x/1024,(x+w)/1024,y/ah,(y+h)/ah
-    texture:SetTexCoord(flipX and r or l,flipX and l or r,flipY and b or t,flipY and t or b)
-    if ns.Chrome then ns.Chrome.Sharp(texture) end
-    return w/h
-end
-function Style.BookTexture(parent,key,layer,level,flipX,flipY)
-    local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,level or 0)
-    Style.SetBookTexture(t,key,flipX,flipY)
-    return t
-end
-function Style.BookPanel(parent)
-    local wash=Style.Fill(parent,{.92,.76,.49,1});wash:SetAlpha(.09)
-    local function Edge(a,b,vertical)
-        local t=Style.Fill(parent,{.53,.32,.13,1},"BORDER")
-        t:ClearAllPoints();t:SetPoint(a,parent,a);t:SetPoint(b,parent,b)
-        if vertical then t:SetWidth(1) else t:SetHeight(1) end
-        t:SetAlpha(.68)
-    end
-    Edge("TOPLEFT","TOPRIGHT",false);Edge("BOTTOMLEFT","BOTTOMRIGHT",false)
-    Edge("TOPLEFT","BOTTOMLEFT",true);Edge("TOPRIGHT","BOTTOMRIGHT",true)
-    for _,v in ipairs({{"TOPLEFT",false,false},{"TOPRIGHT",true,false},{"BOTTOMLEFT",false,true},{"BOTTOMRIGHT",true,true}}) do
-        local c=Style.BookTexture(parent,"panelCorner","BORDER",2,v[2],v[3])
-        c:SetSize(22,22);c:SetPoint(v[1],parent,v[1])
-    end
-end
 local function MenuTexture(button,path,layer,level)
     local t=button:CreateTexture(nil,layer,nil,level)
     t:SetTexture(path)
@@ -660,32 +608,12 @@ local function MenuPlate(button,kind,level,glow)
         right:SetPoint("TOPRIGHT",button,"TOPRIGHT");right:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT");right:SetWidth(10)
         center:SetPoint("TOPLEFT",left,"TOPRIGHT");center:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
     end
-    local book
-    if kind=="sidebar" then
-        book=Style.BookTexture(button,glow and "tabSelected" or "tabIdle","ARTWORK",level)
-        book:SetPoint("TOPLEFT",button,"TOPLEFT")
-        if glow then book:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT")
-        else book:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-12,0) end
-        if glow and level>=0 then book:SetBlendMode("ADD") end
-        book:Hide()
-    end
-    local group={alpha=glow and 0 or 1,bookMode=false}
+    local group={alpha=glow and 0 or 1}
     function group:SetAlpha(value)
         self.alpha=math.max(0,math.min(1,value or 0))
-        for _,t in ipairs(textures) do t:SetAlpha(self.bookMode and 0 or self.alpha) end
-        if book then
-            local a=self.alpha
-            if glow and level==-1 then a=math.min(1,a/.32) end
-            if glow and level>=0 then a=a*.40 end
-            book:SetAlpha(self.bookMode and a or 0)
-        end
+        for _,t in ipairs(textures) do t:SetAlpha(self.alpha) end
     end
     function group:GetAlpha() return self.alpha end
-    function group:SetBookMode(on)
-        self.bookMode=book~=nil and on==true
-        if book then if self.bookMode then book:Show() else book:Hide() end end
-        self:SetAlpha(self.alpha)
-    end
     group:SetAlpha(group.alpha)
     return group
 end
@@ -696,7 +624,6 @@ end
 function Style.MenuButton(button,key,caption,opts)
     opts=opts or {}
     local primary=opts.primary==true
-    local bookVisual=false
     local kind=primary and "sidebar" or opts.danger and "close" or "footer"
     local base=MenuPlate(button,kind,-2,false)
     local selected=MenuPlate(button,kind,-1,true)
@@ -710,7 +637,6 @@ function Style.MenuButton(button,key,caption,opts)
     elseif opts.emblemTexture and opts.emblemUV then
         icon:SetTexCoord(unpack(opts.emblemUV))
     end
-    local normalAspect=aspect
     local label=Style.Text(button,primary and string.upper(caption) or caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
         opts.labelColor or (primary and C.tabMuted or C.footerText),opts.outline~=false)
     label:SetJustifyH((primary or opts.textOnly) and "CENTER" or "LEFT")
@@ -724,15 +650,7 @@ function Style.MenuButton(button,key,caption,opts)
             local tw,th=math.max(1,w-14),math.max(1,h-6)
             label:SetPoint("CENTER",button,"CENTER");label:SetSize(tw,th)
             Style.ConstrainText(label,tw,th,9)
-        elseif primary and bookVisual then
-            local ih=math.max(1,math.min(h*.72,w*.31/aspect))
-            icon:SetSize(ih*aspect,ih);icon:SetPoint("LEFT",button,"LEFT",w*.105,0)
-            local tw,th=math.max(1,w*.52),math.max(1,h*.75)
-            label:SetJustifyH("LEFT");label:SetWordWrap(true)
-            label:SetPoint("LEFT",button,"LEFT",w*.43,0);label:SetSize(tw,th)
-            Style.ConstrainText(label,tw,th,9,true)
         elseif primary then
-            label:SetJustifyH("CENTER");label:SetWordWrap(false)
             local ih=math.max(1,math.min(h*.52,w*.57/aspect))
             icon:SetSize(ih*aspect,ih)
             icon:SetPoint("TOP",button,"TOP",0,-h*.055)
@@ -764,35 +682,12 @@ function Style.MenuButton(button,key,caption,opts)
     end)
     -- Same event-driven press owner as every other interactive control.
     -- The transient sheen uses this exact artwork, not a second border.
-    local pressPlate
     ns.Widgets.PressFeedback(button, hover, {
         hoverAlpha=.24,clickAlpha=.38,
-        flashFactory=function()
-            pressPlate=MenuPlate(button,kind,1,true);pressPlate:SetBookMode(bookVisual);return pressPlate
-        end,
+        flashFactory=function() return MenuPlate(button,kind,1,true) end,
     })
     button.label,button.icon=label,icon
-    local visual={base=base,selected=selected,hover=hover,icon=icon,label=label}
-    function visual.SetBookVisual(on)
-        if not primary or bookVisual==on then return end
-        bookVisual=on
-        if button._duelsPressFlash then ns.Motion.Stop(button._duelsPressFlash,0) end
-        base:SetBookMode(on);selected:SetBookMode(on);hover:SetBookMode(on)
-        if pressPlate then pressPlate:SetBookMode(on) end
-        if on then
-            aspect=Style.SetBookTexture(icon,"icon_"..key)
-            label:SetText((key=="matchhistory" and "MATCH\nHISTORY") or (key=="review" and "COMBAT\nREVIEW") or string.upper(caption))
-        else
-            aspect=normalAspect
-            icon:SetTexture(opts.emblemTexture or (spec and MENU_EMBLEMS or "Interface\\Icons\\INV_Misc_QuestionMark"))
-            if spec and not opts.emblemTexture then MenuUV(icon,spec[1],spec[2],spec[3],spec[4],512,128)
-            elseif opts.emblemUV then icon:SetTexCoord(unpack(opts.emblemUV))
-            else icon:SetTexCoord(0,1,0,1) end
-            label:SetText(string.upper(caption))
-        end
-        Layout()
-    end
-    return visual
+    return {base=base,selected=selected,hover=hover,icon=icon,label=label}
 end
 
 -- Interactive buttons own native text/callbacks; only the decorative relief
@@ -818,10 +713,7 @@ function Style.Action(parent, caption, variant, palette)
     -- An optional house plate keeps themed modal actions visually identical
     -- to the existing footer Close button. All other callers keep their
     -- current Skin/Plate choice and the SAME input, label and motion owner.
-    if palette and palette.book then
-        button.bookPlate=Style.BookTexture(button,"smallButton","ARTWORK",0)
-        button.bookPlate:SetAllPoints(button)
-    elseif palette and palette.plate then
+    if palette and palette.plate then
         button.plate = Style.Plate(button, palette.plate, { corner=footer and 9 or 11 })
     elseif palette then
         Style.Skin(button, palette.fill, {

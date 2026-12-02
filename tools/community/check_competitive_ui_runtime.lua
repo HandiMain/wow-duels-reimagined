@@ -95,7 +95,7 @@ ns.Tooltips={Bind=noop,Hide=function(owner,instant)
     tooltipHides=tooltipHides+1
 end,Show=function(owner,info)assert(owner and info,"tooltip requires owner and content")end}
 ns.Style={color=C,Text=function(parent,t)local f=Frame(parent);f:SetText(t);return f end,Fill=function(parent)return Frame(parent)end,
-    Skin=noop,Plate=noop,BookPanel=noop,BookTexture=function(parent,key)local t=Frame(parent);t.bookSprite=key;return t end,Action=function(parent,t)local f=Frame(parent);f.label=Frame(f);f.label:SetText(t);return f end,BindFont=noop}
+    Skin=noop,Plate=noop,Action=function(parent,t)local f=Frame(parent);f.label=Frame(f);f.label:SetText(t);return f end,BindFont=noop}
 local activeTweens={}
 local revealStarts=0
 ns.Motion={

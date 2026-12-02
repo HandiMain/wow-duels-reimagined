@@ -358,7 +358,7 @@ for index, section in ipairs(sections) do
     local item = {
         button = button, primary = isPrimary,
         activeAlpha = isPrimary and 0.32 or 0.25,
-        selected = selected, hover = hover, icon = icon, label = label, visual=visual,
+        selected = selected, hover = hover, icon = icon, label = label,
     }
     railButtons[index] = item
     if isPrimary then item.key=section.key;primaryButtons[#primaryButtons + 1] = item end
@@ -508,21 +508,6 @@ local railMark
 local function FitTabs(self, width)
     local w=(type(width)=="number" and width>0) and width or self:GetWidth()
     local h=self:GetHeight()
-    local book=Window.BookActive and Window.BookActive()
-    railDivider:SetShown(not book)
-    if book then
-        local fw,fh=Window.frame:GetWidth(),Window.frame:GetHeight()
-        local top=(157/916-.140)*fh
-        local tabHeight=76/916*fh
-        for i,item in ipairs(primaryButtons) do
-            item.visual.SetBookVisual(true)
-            item.button:ClearAllPoints()
-            item.button:SetPoint("TOPLEFT",self,"TOPLEFT",6/1504*fw,-top-(i-1)*79/916*fh)
-            item.button:SetSize(239/1504*fw,tabHeight)
-        end
-        return
-    end
-    for _,item in ipairs(primaryButtons) do item.visual.SetBookVisual(false) end
     local compact=h<590
     local top=compact and 16 or 24
     local gap=compact and 8 or 10
@@ -648,7 +633,6 @@ ns.Navigation = {
             end
         end
     end,
-    FitBookRail = function() FitTabs(Window.rail,Window.rail:GetWidth()) end,
     RefreshSelection = function()
         if currentSection and currentPage then
             Select(currentSection, currentPage, true, true)

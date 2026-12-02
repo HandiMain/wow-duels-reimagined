@@ -8,12 +8,6 @@ local roman={"I","II","III","IV"}
 local GREEN={0.49,0.92,0.30,1}
 local RED={1,0.28,0.20,1}
 local WHITE=C.text
-local BOOK_INK={.24,.115,.045,1}
-local BOOK_MUTED={.39,.24,.11,1}
-local BOOK_RED={.39,.095,.045,1}
-local BOOK_EDGE={.53,.32,.13,1}
-local BOOK_GREEN={.14,.42,.12,1}
-local BOOK_LOSS={.64,.10,.06,1}
 local function Atlas(parent,layer,sub)
     local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,sub or 1)
     t:SetTexture(ATLAS);ns.Chrome.Sharp(t);return t
@@ -42,21 +36,8 @@ local function Panel(parent)
     S.Skin(f,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=.65})
     return f
 end
-local function BookPanel(parent)
-    local f=CreateFrame("Frame",nil,parent)
-    S.BookPanel(f)
-    return f
-end
-local function BookArt(parent,key,layer,level)
-    return S.BookTexture(parent,key,layer,level)
-end
-local function BookTitle(parent,value,size,color,align)
-    local t=S.Text(parent,value,size,color or BOOK_RED,false,"display")
-    t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(false)
-    return t
-end
-local function Action(parent,label,fn,book)
-    local b=S.Action(parent,label,"footer",{book=book,fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=book and {1,.88,.66,1} or C.text,tooltip=false})
+local function Action(parent,label,fn)
+    local b=S.Action(parent,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
     b:SetScript("OnClick",fn);return b
 end
 local function Rank(parent,size,division)
@@ -137,34 +118,34 @@ local function Search(parent,placeholder,change)
     f:HookScript("OnHide",function()edit:ClearFocus()end)
     f.edit=edit;return f
 end
-local function Header(parent,title,icon,book)
-    local f=book and BookPanel(parent) or Panel(parent)
-    local label=book and BookTitle(f,title,17) or T(f,title,17,C.pale)
+local function Header(parent,title,icon)
+    local f=Panel(parent)
+    local label=T(f,title,17,C.pale)
     if icon then
         local image=ns.Chrome.Icon(f,icon);image:SetSize(24,24);image:SetPoint("TOPLEFT",f,"TOPLEFT",11,-7)
         label:SetPoint("TOPLEFT",f,"TOPLEFT",42,-9)
     else label:SetPoint("TOPLEFT",f,"TOPLEFT",12,-9) end
     label:SetHeight(22);label:SetPoint("RIGHT",f,"RIGHT",-12,0)
-    local line=book and S.Fill(f,BOOK_EDGE,"ARTWORK") or Hair(f);line:ClearAllPoints();line:SetPoint("TOPLEFT",f,"TOPLEFT",10,-35);line:SetPoint("TOPRIGHT",f,"TOPRIGHT",-10,-35);line:SetHeight(1)
+    local line=Hair(f);line:ClearAllPoints();line:SetPoint("TOPLEFT",f,"TOPLEFT",10,-35);line:SetPoint("TOPRIGHT",f,"TOPRIGHT",-10,-35);line:SetHeight(1)
     return f,label
 end
-local function Metric(parent,label,book)
+local function Metric(parent,label)
     local f=CreateFrame("Frame",nil,parent)
-    local a=T(f,label,12,book and BOOK_INK or C.muted,"CENTER");a:SetPoint("TOPLEFT",f,"TOPLEFT",1,-4);a:SetPoint("TOPRIGHT",f,"TOPRIGHT",-1,-4);a:SetHeight(20)
-    local b=T(f,"—",21,book and BOOK_INK or C.pale,"CENTER");b:SetPoint("TOPLEFT",f,"TOPLEFT",1,-25);b:SetPoint("TOPRIGHT",f,"TOPRIGHT",-1,-25);b:SetHeight(28)
+    local a=T(f,label,12,C.muted,"CENTER");a:SetPoint("TOPLEFT",f,"TOPLEFT",1,-4);a:SetPoint("TOPRIGHT",f,"TOPRIGHT",-1,-4);a:SetHeight(20)
+    local b=T(f,"—",21,C.pale,"CENTER");b:SetPoint("TOPLEFT",f,"TOPLEFT",1,-25);b:SetPoint("TOPRIGHT",f,"TOPRIGHT",-1,-25);b:SetHeight(28)
     local line=Hair(f);line:ClearAllPoints();line:SetPoint("TOPRIGHT",f,"TOPRIGHT",0,-6);line:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",0,6);line:SetWidth(1)
     f.value=b;f.line=line;return f
 end
-local function Metrics(parent,labels,book)
+local function Metrics(parent,labels)
     local list={}
-    for _,label in ipairs(labels) do list[#list+1]=Metric(parent,label,book) end
+    for _,label in ipairs(labels) do list[#list+1]=Metric(parent,label) end
     list[#list].line:Hide()
     return list
 end
 local function FitMetrics(list,parent,x,y,w,h)
     for i,f in ipairs(list) do Place(f,parent,x+(i-1)*w/#list,y,w/#list,h) end
 end
-local function Row(parent,kind,click,book)
+local function Row(parent,kind,click)
     local f=CreateFrame("Button",nil,parent)
     local hover=S.Fill(f,C.selected,"BACKGROUND");hover:SetAlpha(0)
     local line=Hair(f);line:ClearAllPoints();line:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT");line:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT");line:SetHeight(1)
@@ -174,7 +155,7 @@ local function Row(parent,kind,click,book)
     f:SetScript("OnClick",function()if f.item and click then click(f.item) end end)
     f:HookScript("OnHide",function()M.Stop(hover,0)end)
     f.class=ClassIcon(f);f.faction=FactionIcon(f)
-    f.name=Text(f,14,book and BOOK_INK or C.text);f.realm=Text(f,10,book and BOOK_MUTED or C.muted)
+    f.name=Text(f,14,C.text);f.realm=Text(f,10,C.muted)
     f.cols={}
     local count=kind=="board" and 5 or kind=="history" and 5 or kind=="recent" and 3 or 2
     if kind=="history" then
@@ -182,7 +163,7 @@ local function Row(parent,kind,click,book)
         f.profileHit:SetScript("OnClick",function()if f.item and U.CanOpenPlayerCard(f.item.peer) then U.OpenPlayerCard(f.item.peer) end end)
         ns.Tooltips.Bind(f.profileHit,{title="Opponent profile",detail="Open the existing Duelist Profile.",anchor="LEFT"})
     end
-    for i=1,count do f.cols[i]=Text(f,13,book and BOOK_INK or C.text,"CENTER") end
+    for i=1,count do f.cols[i]=Text(f,13,C.text,"CENTER") end
     if kind=="board" then f.rank=Rank(f,30,false) end
     function f.Mark(on) f.marked=on;M.Stop(hover,on and .33 or 0) end
     return f
@@ -296,20 +277,20 @@ local function List(parent,kind,rowHeight,click)
     return f
 end
 -- Fixed-size graph pool. Textures rather than per-match frames; no OnUpdate.
-local function Graph(parent,book)
+local function Graph(parent)
     local f=CreateFrame("Frame",nil,parent)
     local grid,labels,vertical,segments,areas,dots,ticks={}, {}, {}, {}, {}, {}, {}
     for i=1,5 do
-        grid[i]=Hair(f);labels[i]=Text(f,11,(book and BOOK_MUTED or C.muted),"RIGHT")
+        grid[i]=Hair(f);labels[i]=Text(f,11,C.muted,"RIGHT")
     end
-    for i=1,7 do vertical[i]=Hair(f);vertical[i]:SetAlpha(.35);ticks[i]=Text(f,10,(book and BOOK_MUTED or C.muted),"CENTER") end
-    local footer=T(f,"",10,(book and BOOK_MUTED or C.muted),"LEFT")
-    local endLabel=T(f,"",10,(book and BOOK_MUTED or C.muted),"RIGHT")
-    local no=T(f,"No rating progression recorded",14,(book and BOOK_INK or C.muted),"CENTER");no:SetAllPoints(f)
+    for i=1,7 do vertical[i]=Hair(f);vertical[i]:SetAlpha(.35);ticks[i]=Text(f,10,C.muted,"CENTER") end
+    local footer=T(f,"",10,C.muted,"LEFT")
+    local endLabel=T(f,"",10,C.muted,"RIGHT")
+    local no=T(f,"No rating progression recorded",14,C.muted,"CENTER");no:SetAllPoints(f)
     for i=1,48 do
         areas[i]=S.Fill(f,C.red,"BACKGROUND");areas[i]:SetAlpha(.18)
-        dots[i]=S.Fill(f,book and BOOK_EDGE or C.gold,"OVERLAY")
-        local line=f:CreateTexture(nil,"ARTWORK",nil,2);line:SetColorTexture(unpack(book and BOOK_EDGE or C.gold));segments[i]=line
+        dots[i]=S.Fill(f,C.gold,"OVERLAY")
+        local line=f:CreateTexture(nil,"ARTWORK",nil,2);line:SetColorTexture(unpack(C.gold));segments[i]=line
     end
     local function Hide()
         for i=1,48 do areas[i]:Hide();dots[i]:Hide();segments[i]:Hide() end
@@ -408,29 +389,26 @@ local function Points(id,season,filter)
     return out
 end
 local pages={}
-local function Page(key,title,subtitle,previewX,owner,book)
+local function Page(key,title,subtitle,previewX,owner)
     local parent=owner or ns.Window.content
     local f=CreateFrame("Frame",nil,parent)
     f:SetPoint("TOPLEFT",parent,"TOPLEFT",22,-17);f:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-22,14)
     if f.SetClipsChildren then f:SetClipsChildren(true) end
-    local heading=book and BookTitle(f,title,29) or T(f,title,26,C.pale);heading:SetPoint("TOPLEFT",f,"TOPLEFT",0,0);heading:SetSize(360,32)
-    local sub=book and BookTitle(f,subtitle,14,BOOK_INK) or T(f,subtitle,13,C.text);sub:SetPoint("TOPLEFT",f,"TOPLEFT",1,-33);sub:SetSize(460,20)
-    local label=book and BookPanel(f) or Panel(f);label:SetSize(173,24);label:SetPoint("TOPRIGHT",f,"TOPRIGHT",previewX or 0,-4)
-    local caption=T(label,"Local data",11,book and BOOK_MUTED or C.muted,"CENTER");caption:SetAllPoints(label)
+    local heading=T(f,title,26,C.pale);heading:SetPoint("TOPLEFT",f,"TOPLEFT",0,0);heading:SetSize(360,32)
+    local sub=T(f,subtitle,13,C.text);sub:SetPoint("TOPLEFT",f,"TOPLEFT",1,-33);sub:SetSize(460,20)
+    local label=Panel(f);label:SetSize(173,24);label:SetPoint("TOPRIGHT",f,"TOPRIGHT",previewX or 0,-4)
+    local caption=T(label,"Local data",11,C.muted,"CENTER");caption:SetAllPoints(label)
     f.dataCaption=caption
     if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Competitive / "..title,f) end
     f:Hide();if not owner then pages[key]=f end;return f
 end
 -- Hall: rank/season hero, activity and leaderboard previews, progression.
-local hall=Page("overview","Welcome to the Hall","Your dueling journey starts here.",-71,nil,true)
-local hallRule=ns.Chrome.Divider(hall,300,12);hallRule:Hide()
-local hallBanner=BookArt(hall,"banner","BACKGROUND")
-local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end,true)
-local hero=CreateFrame("Frame",nil,hall)
-local rankBackdrop=BookPanel(hero);local statBackdrop=BookPanel(hero)
-local emblem=Rank(hero,120,true)
-local rankText=Text(hero,24,BOOK_RED);local ratingCaption=T(hero,"Rating",13,BOOK_MUTED)
-local rating=Text(hero,28,BOOK_INK)
+local hall=Page("overview","Welcome to the Hall","Your dueling journey starts here.",-71)
+local hallRule=ns.Chrome.Divider(hall,300,12)
+local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end)
+local hero=Panel(hall);local emblem=Rank(hero,120,true)
+local rankText=Text(hero,24,C.pale);local ratingCaption=T(hero,"Rating",13,C.muted)
+local rating=Text(hero,28,C.pale)
 -- Approved Hall placement plate: art without embedded text or state.
 -- The five dark shield sockets are permanent art; independent gold fills,
 -- glows and live text reflect the existing weighted placement read model.
@@ -438,12 +416,8 @@ local PLATE_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementP
 local PLATE_FX="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementEffects.png"
 local placementPanel=CreateFrame("Frame",nil,hero)
 placementPanel:SetFrameLevel(hero:GetFrameLevel()+4)
-local plateArt=BookArt(placementPanel,"placement","BACKGROUND");plateArt:SetAllPoints(placementPanel)
-local plateShield=BookArt(placementPanel,"shield","ARTWORK",0)
-local plateLeft=BookArt(placementPanel,"trackLeft","ARTWORK",0)
-local plateRight=BookArt(placementPanel,"trackRight","ARTWORK",0)
-local plateTrack=S.Fill(placementPanel,{.68,.37,.11,1},"ARTWORK")
-local creditPlate=BookArt(placementPanel,"credit","ARTWORK",0)
+local plateArt=placementPanel:CreateTexture(nil,"BACKGROUND")
+plateArt:SetTexture(PLATE_ART);plateArt:SetAllPoints(placementPanel);ns.Chrome.Sharp(plateArt)
 local placementTitle=T(placementPanel,"Placement Matches",19,C.pale,"CENTER")
 local placementHint=T(placementPanel,"Play 5 full-credit ranked duels to reveal your rank.",11,C.text,"CENTER")
 local placementCredit=Text(placementPanel,13,C.text,"CENTER")
@@ -457,7 +431,7 @@ local function PlacementEffect(parent,glow)
 end
 local placementShields={}
 for i=1,5 do
-    placementShields[i]={socket=BookArt(placementPanel,"socket","ARTWORK",1),fill=PlacementEffect(placementPanel,false),glow=PlacementEffect(placementPanel,true)}
+    placementShields[i]={fill=PlacementEffect(placementPanel,false),glow=PlacementEffect(placementPanel,true)}
 end
 local revealGlow=PlacementEffect(hero,true)
 local placementKey,previousCredit,wasPlacement,revealing
@@ -477,30 +451,24 @@ local function PlacementLayout(w,h,progress,animate)
     local function ArtPlace(f,x,y,aw,ah)
         Place(f,placementPanel,w*x/541,h*y/180,w*aw/541,h*ah/180)
     end
-    ArtPlace(plateShield,8,7,183,165)
-    ArtPlace(plateTrack,230,88,265,3)
-    ArtPlace(plateLeft,207,65,33,45)
-    ArtPlace(plateRight,500,65,30,45)
-    ArtPlace(creditPlate,278,114,170,28)
-    ArtPlace(placementTitle,193,5,334,30)
-    ArtPlace(placementHint,193,37,334,22)
+    ArtPlace(placementTitle,142,6,392,30)
+    ArtPlace(placementHint,141,36,393,22)
     -- The compact font-safe variant retains the same meaning at narrow widths.
     placementHint:SetText(w<365 and "Earn 5 full ranked duel credits." or "Play 5 full-credit ranked duels to reveal your rank.")
-    ArtPlace(placementCredit,278,114,170,28)
-    ArtPlace(placementRivals,279,147,205,24)
+    ArtPlace(placementCredit,244,118,189,28)
+    ArtPlace(placementRivals,250,149,207,24)
     placementCredit:SetText(CreditText(progress).." completed")
     placementRivals:SetText("Unique opponents: "..progress.rivals.." / "..progress.required)
     local step=progress.total/5
     for i,s in ipairs(placementShields) do
         local fraction=math.max(0,math.min(1,(progress.credit-(i-1)*step)/step))
         local old=math.max(0,math.min(1,((previousCredit or 0)-(i-1)*step)/step))
-        local x=250+(i-1)*57.5
+        local x=205+(i-1)*66.3
         local baseGlow=fraction>=1 and .35 or (fraction<1 and progress.credit>=(i-1)*step and .58 or 0)
-        ArtPlace(s.socket,x-20,62,40,49)
-        ArtPlace(s.glow,x-31,54,62,70)
+        ArtPlace(s.glow,x-37,49,74,77)
         if fraction>0 then
             -- Crop upwards from the lower edge, preserving partial credits.
-            ArtPlace(s.fill,x-17,65+45*(1-fraction),34,45*fraction)
+            ArtPlace(s.fill,x-21,65+45*(1-fraction),42,45*fraction)
             s.fill:SetTexCoord(0,.5,1-fraction,1);s.fill:Show()
         else s.fill:Hide() end
         if animate and fraction>old then
@@ -559,51 +527,45 @@ local function PaintPlacement(d,p,left,h,icon)
     placementKey,wasPlacement=key,progress~=nil
     return progress
 end
-local seasonTitle=BookTitle(hero,"Personal Statistics",18)
-local seasonInfo=Text(hero,11,BOOK_MUTED,"RIGHT")
-local heroLine=Hair(hero);heroLine:Hide()
-local seasonMetrics=Metrics(hero,{"Wins","Losses","Win Rate","Peak Rating","Current Streak"},true)
-local activity=Header(hall,"Recent Activity","Hall",true)
-local activityLink=Action(activity,"View History",function()Go("matchhistory","history")end,true)
-local leaders=Header(hall,"Leaderboard — Top Duelists",nil,true)
-local leadersLink=Action(leaders,"View Full",function()Go("leaderboard","standings")end,true)
-local activityArt=BookArt(activity,"activity","BACKGROUND")
-local leadersArt=BookArt(leaders,"leaders","BACKGROUND")
-local activityEmpty=T(activity,"No recorded duels",14,BOOK_INK,"CENTER")
-local leadersEmpty=T(leaders,"No ranked standings",14,BOOK_INK,"CENTER")
+local seasonTitle=T(hero,"Season Summary",17,C.pale)
+local seasonInfo=Text(hero,11,C.muted,"RIGHT")
+local heroLine=Hair(hero)
+local seasonMetrics=Metrics(hero,{"Wins","Losses","Win Rate","Peak Rating","Current Streak"})
+local activity=Header(hall,"Recent Activity","Hall")
+local activityLink=Action(activity,"View History",function()Go("matchhistory","history")end)
+local leaders=Header(hall,"Leaderboard — Top Duelists")
+local leadersLink=Action(leaders,"View Full",function()Go("leaderboard","standings")end)
+local activityEmpty=T(activity,"No recorded duels",13,C.muted,"CENTER")
+local leadersEmpty=T(leaders,"No ranked standings",13,C.muted,"CENTER")
 local activityRows,leaderRows={},{}
 for i=1,5 do
-    activityRows[i]=Row(activity,"recent",function()Go("matchhistory","history")end,true)
-    leaderRows[i]=Row(leaders,"mini",function(item)OpenProfile(item.id)end,true)
+    activityRows[i]=Row(activity,"recent",function()Go("matchhistory","history")end)
+    leaderRows[i]=Row(leaders,"mini",function(item)OpenProfile(item.id)end)
 end
-local graphPanel=Header(hall,"Rating Progression",nil,true)
-local graphArt=BookArt(graphPanel,"graph","BACKGROUND")
-local hallGraph=Graph(graphPanel,true)
+local graphPanel=Header(hall,"Rating Progression")
+local hallGraph=Graph(graphPanel)
 local hallFilter="This Season"
 local graphButtons={}
 for _,key in ipairs({"This Season","Last 30 days","All time"}) do
     local k=key
-    graphButtons[#graphButtons+1]=Action(graphPanel,k,function()hallFilter=k;hall.Render()end,true)
+    graphButtons[#graphButtons+1]=Action(graphPanel,k,function()hallFilter=k;hall.Render()end)
 end
-local current=BookPanel(graphPanel)
-local currentLabel=T(current,"Current Rating",12,BOOK_INK,"CENTER")
-local currentValue=Text(current,24,BOOK_RED,"CENTER")
-local currentDelta=Text(current,13,BOOK_GREEN,"CENTER")
-local currentHint=T(current,"vs. first shown match",10,BOOK_MUTED,"CENTER")
+local current=Panel(graphPanel)
+local currentLabel=T(current,"Current Rating",12,C.muted,"CENTER")
+local currentValue=Text(current,24,C.pale,"CENTER")
+local currentDelta=Text(current,13,GREEN,"CENTER")
+local currentHint=T(current,"vs. first shown match",10,C.muted,"CENTER")
 function hall.Render()
     local d=Data();if not d then return end
     local w,h=hall:GetWidth(),hall:GetHeight()
-    local heroH=math.max(100,h*.255)
-    local bodyTop=math.max(58,h*.145);local middleTop=bodyTop+heroH+12
-    local graphH=math.max(115,h*.315)
-    local middleH=math.max(78,h-middleTop-graphH-12)
-    Place(hallBanner,hall,w*.38,0,w*.61,math.max(45,bodyTop-3))
+    local heroH=math.max(110,math.min(146,h*.245))
+    local bodyTop=58;local middleTop=bodyTop+heroH+11
+    local graphH=math.max(145,math.min(198,h*.32))
+    local middleH=math.max(85,h-middleTop-graphH-10)
+    Place(hallRule,hall,0,50,w,12)
     Place(myProfileLink,hall,w-176,30,100,21)
     Place(hero,hall,0,bodyTop,w,heroH)
-    local left=w*.455;local gap=w*.029;local right=left+gap
-    Place(rankBackdrop,hero,0,0,left,heroH)
-    Place(statBackdrop,hero,right,0,w-right,heroH)
-    local icon=math.min(heroH-14,124)
+    local left=w*.445;local icon=math.min(heroH-14,124)
     Place(emblem,hero,10,(heroH-icon)/2,icon,icon)
     local p=d.view.ProfileSummary(d.me,d.current)
     emblem.Paint(p and p.rank)
@@ -613,56 +575,54 @@ function hall.Render()
     local placement=PaintPlacement(d,p,left,heroH,icon)
     emblem:SetShown(not placement)
     rankText:SetShown(not placement);ratingCaption:SetShown(not placement);rating:SetShown(not placement)
-    Place(seasonTitle,hero,right+12,7,w-right-24,24)
-    Place(seasonInfo,hero,right+12,30,w-right-24,17)
+    Place(heroLine,hero,left,13,1,heroH-26)
+    Place(seasonTitle,hero,left+18,12,w-left-26,25)
+    Place(seasonInfo,hero,left+18,36,w-left-26,17)
     if d.current>0 and d.epoch and d.asOf then
         local remain=math.max(0,d.epoch+d.current*ns.SeasonRules.DURATION-d.asOf)
         seasonInfo:SetText("Season "..d.current.."  —  "..math.floor(remain/86400).."d remaining")
     else
         seasonInfo:SetText(d.storageReason and "Local history unavailable" or "Ranked seasons not active")
     end
-    FitMetrics(seasonMetrics,hero,right+7,49,w-right-14,heroH-52)
+    FitMetrics(seasonMetrics,hero,left+8,57,w-left-16,heroH-60)
     local stats=p and p.stats or {}
     if d.scope=="LOCAL" then
-        seasonTitle:SetText("Personal Statistics")
+        seasonTitle:SetText("Personal statistics")
         stats=d.personal
     else
         seasonTitle:SetText("Season Summary")
     end
-    Set(seasonMetrics[1].value,stats.wins,BOOK_GREEN);Set(seasonMetrics[2].value,stats.losses,BOOK_LOSS)
-    Set(seasonMetrics[3].value,Rate(stats.winRate),BOOK_INK);Set(seasonMetrics[4].value,Number(p and p.peakRating),BOOK_INK)
+    Set(seasonMetrics[1].value,stats.wins,GREEN);Set(seasonMetrics[2].value,stats.losses,RED)
+    Set(seasonMetrics[3].value,Rate(stats.winRate),C.text);Set(seasonMetrics[4].value,Number(p and p.peakRating),C.text)
     local streak=stats.signedStreak or stats.currentStreak
-    Set(seasonMetrics[5].value,Streak(streak),streak and streak<0 and BOOK_LOSS or BOOK_GREEN)
-    local half=left;local other=w-right
-    Place(activity,hall,0,middleTop,half,middleH);Place(leaders,hall,right,middleTop,other,middleH)
-    Place(activityLink,activity,half-104,7,93,23);Place(leadersLink,leaders,other-92,7,81,23)
-    Place(activityArt,activity,1,37,half-2,math.max(1,middleH-38))
-    Place(leadersArt,leaders,1,37,other-2,math.max(1,middleH-38))
+    Set(seasonMetrics[5].value,Streak(streak),streak and streak<0 and RED or GREEN)
+    local half=(w-12)/2
+    Place(activity,hall,0,middleTop,half,middleH);Place(leaders,hall,half+12,middleTop,half,middleH)
+    Place(activityLink,activity,half-104,7,93,23);Place(leadersLink,leaders,half-92,7,81,23)
     local rh=math.min(36,math.max(22,(middleH-41)/5));local count=math.max(1,math.min(5,math.floor((middleH-41)/rh)))
     local topResult=d.view.Leaderboard(d.current,0,5,"","rating")
     local top=topResult and topResult.rows or {}
     Place(activityEmpty,activity,10,38,half-20,math.max(20,middleH-45))
-    Place(leadersEmpty,leaders,10,38,other-20,math.max(20,middleH-45))
+    Place(leadersEmpty,leaders,10,38,half-20,math.max(20,middleH-45))
     activityEmpty:SetText(d.storageReason and "Local history unavailable" or "No recorded duels")
     activityEmpty:SetShown(#d.matches==0)
     leadersEmpty:SetShown(#top==0)
-    activityArt:SetShown(#d.matches==0);leadersArt:SetShown(#top==0)
     for i=1,5 do
         local row=activityRows[i];local item=d.matches[i];row:SetShown(i<=count and item~=nil)
         if item then
             row.item=item;Place(row,activity,10,38+(i-1)*rh,half-20,rh)
             Identity(row,item.identity,item.peer);FitIdentity(row,2,(half-20)*.46,rh,true)
             local result,color=Outcome(item.outcome)
-            Place(row.cols[1],row,(half-20)*.47,0,(half-20)*.18,rh);Set(row.cols[1],item.category=="Ranked" and result or item.category,item.category=="Ranked" and color or BOOK_INK)
-            Place(row.cols[2],row,(half-20)*.65,0,(half-20)*.14,rh);Set(row.cols[2],Delta(item.delta),item.delta and (item.delta>=0 and BOOK_GREEN or BOOK_LOSS) or BOOK_MUTED)
-            Place(row.cols[3],row,(half-20)*.79,0,(half-20)*.21,rh);Set(row.cols[3],Duration(item.duration),BOOK_MUTED)
+            Place(row.cols[1],row,(half-20)*.47,0,(half-20)*.18,rh);Set(row.cols[1],item.category=="Ranked" and result or item.category,item.category=="Ranked" and color or C.pale)
+            Place(row.cols[2],row,(half-20)*.65,0,(half-20)*.14,rh);Set(row.cols[2],Delta(item.delta),item.delta and (item.delta>=0 and GREEN or RED) or C.muted)
+            Place(row.cols[3],row,(half-20)*.79,0,(half-20)*.21,rh);Set(row.cols[3],Duration(item.duration),C.muted)
         end
         local lr=leaderRows[i];local item2=top[i];lr:SetShown(i<=count and item2~=nil)
         if item2 then
-            lr.item=item2;Place(lr,leaders,10,38+(i-1)*rh,other-20,rh)
-            Identity(lr,item2.identity,item2.id);FitIdentity(lr,43,other-135,rh,true)
-            Place(lr.cols[1],lr,1,0,39,rh);Set(lr.cols[1],item2.position,item2.position<=3 and C.gold or BOOK_INK)
-            Place(lr.cols[2],lr,other-100,0,75,rh);Set(lr.cols[2],Number(item2.rating))
+            lr.item=item2;Place(lr,leaders,10,38+(i-1)*rh,half-20,rh)
+            Identity(lr,item2.identity,item2.id);FitIdentity(lr,43,half-135,rh,true)
+            Place(lr.cols[1],lr,1,0,39,rh);Set(lr.cols[1],item2.position,item2.position<=3 and C.gold or C.text)
+            Place(lr.cols[2],lr,half-100,0,75,rh);Set(lr.cols[2],Number(item2.rating))
         end
     end
     Place(graphPanel,hall,0,h-graphH,w,graphH)
@@ -672,13 +632,11 @@ function hall.Render()
     Place(current,graphPanel,w-side-10,45,side,graphH-58)
     Place(currentLabel,current,2,7,side-4,19);Place(currentValue,current,2,26,side-4,31)
     Place(currentDelta,current,2,60,side-4,21);Place(currentHint,current,2,83,side-4,15)
-    local points=Points(d.me,d.current,hallFilter)
-    Place(graphArt,graphPanel,1,37,w-side-14,math.max(1,graphH-38));graphArt:SetShown(#points==0)
-    hallGraph.Paint(points)
+    local points=Points(d.me,d.current,hallFilter);hallGraph.Paint(points)
     currentLabel:SetText(placement and d.current>0 and "Provisional Rating" or "Current Rating")
     Set(currentValue,Number(p and p.rating))
     local diff=#points>0 and p and p.rating and p.rating-points[1].rating
-    Set(currentDelta,Delta(diff),diff and diff<0 and BOOK_LOSS or BOOK_GREEN)
+    Set(currentDelta,Delta(diff),diff and diff<0 and RED or GREEN)
 end
 -- Leaderboard: native controls, bounded scroll and detail navigation.
 local board=Page("standings","Leaderboard","Compete. Climb. Earn your rank.",-71)
