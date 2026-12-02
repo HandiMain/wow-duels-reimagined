@@ -506,6 +506,8 @@ end)
 RegisterOption("previewBoundary","Preview boundary assistant","Show sample compass and minimap states; drag detached compass to save its position.","widget",boundaryPreview)
 local countdownRow=AddToggle(countdownCard,"combatvisuals","duelCountdownVisual","Show duel countdown",
     "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.",-90,false)
+local introLighting=AddToggle(countdownCard,"combatvisuals","duelIntroLighting","Duel introduction glow",
+    "Brief edge lighting for ranked duels, Showdown rounds and tournament finals. Never replaces boundary or result warnings.",-120,false)
 local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
     "Choose a different entrance, impact and exit animation.",
     function(key) Settings.Set("duelCountdownStyle",key) end,
@@ -1079,7 +1081,7 @@ if warConsentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]=
 function appearance:Relayout(width) LayoutPage(self, appearanceGroups, width) end
 function interface:Relayout(width) LayoutPage(self, interfaceGroups, width) end
 function widgetPage:Relayout(width) LayoutPage(self, widgetGroups, width) end
-local combatGroups={{card=countdownCard,entries={{widget=countdownRow},{widget=countdownChoice},{widget=countdownFont},{widget=countdownSounds},{widget=soundPack},{widget=audioChannel},{widget=fightSounds},{widget=fightPack},{widget=fightChannel},{widget=countdownPreview,height=30},{widget=rankedPreview,height=30},{widget=editLayout,height=30}}},
+local combatGroups={{card=countdownCard,entries={{widget=countdownRow},{widget=introLighting},{widget=countdownChoice},{widget=countdownFont},{widget=countdownSounds},{widget=soundPack},{widget=audioChannel},{widget=fightSounds},{widget=fightPack},{widget=fightChannel},{widget=countdownPreview,height=30},{widget=rankedPreview,height=30},{widget=editLayout,height=30}}},
     {card=resultCard,entries={{widget=resultVisual},{widget=resultVignette},{widget=victoryAudio.enabled},{widget=victoryAudio.pack},{widget=victoryAudio.channel},{widget=defeatAudio.enabled},{widget=defeatAudio.pack},{widget=defeatAudio.channel},{widget=victoryPreview,height=30},{widget=defeatPreview,height=30}}}}
 function combatVisuals:Relayout(width) LayoutPage(self,combatGroups,width) end
 appearance:Relayout(appearance:GetWidth())
@@ -1188,6 +1190,7 @@ function Options.Refresh()
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
     end
     local visualOn=Settings.Get("duelCountdownVisual")
+    introLighting:SetAvailable(visualOn and not Settings.Get("reduceMotion"),"Enable the countdown and turn off Reduce Motion first.")
     local soundOn=visualOn and Settings.Get("duelCountdownSounds")
     countdownSounds:SetAvailable(visualOn,"Enable the duel countdown first.")
     soundPack:SetChoices(ns.CountdownAudio.GetChoices(Settings.Get("duelCountdownSoundPack")),Settings.Get("duelCountdownSoundPack"))

@@ -153,7 +153,39 @@ ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Awaiting agreeme
 RankedObserve(102);assert(not vs:IsShown())
 snap={scope="LOCAL",state="idle"};callback(snap)
 ns.CompetitiveLifecycle=nil;ns.DuelHUD=nil
-count=#frames -- include the one lazily built ranked presentation
+-- Screen-edge introduction uses one shared bounded tween, never a new clock.
+prefs.duelIntroLighting=true;prefs.reduceMotion=false
+local edgeStart=now
+assert(V.PreviewRanked())
+local intro=DuelsReimaginedIntroLighting
+assert(intro and intro:IsShown() and intro.alpha==0)
+now=edgeStart+.24;driver.scripts.OnUpdate(driver,.24)
+assert(intro.alpha>0 and intro.alpha<=.32)
+now=edgeStart+.84;driver.scripts.OnUpdate(driver,.60)
+assert(not intro:IsShown() and not ns.Motion.GetRuntimeState().driver)
+Advance(edgeStart+1.01);assert(not intro:IsShown() and Text("2"))
+V.Refresh()
+prefs.reduceMotion=true
+assert(V.PreviewRanked() and not intro:IsShown())
+V.Refresh()
+prefs.reduceMotion=false
+ns.DuelBoundaryUI={IsWarningVisible=function()return true end}
+assert(V.PreviewRanked() and not intro:IsShown())
+V.Refresh();ns.DuelBoundaryUI=nil
+ns.DuelResult={IsVignetteVisible=function()return true end}
+assert(V.PreviewRanked() and not intro:IsShown())
+V.Refresh();ns.DuelResult=nil
+assert(V.PreviewTournament(function()end,true) and intro:IsShown())
+V.CancelTournamentPreview();assert(not intro:IsShown())
+assert(V.PreviewTournament(function()end,false) and not intro:IsShown())
+V.CancelTournamentPreview()
+assert(V.PreviewShowdown(1) and intro:IsShown())
+V.CancelShowdownPreview();assert(not intro:IsShown())
+prefs.duelIntroLighting=false
+assert(V.PreviewRanked() and not intro:IsShown())
+V.Refresh()
+prefs.reduceMotion=true
+count=#frames -- include the lazily built ranked, showdown and introduction presentation
 print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament exclusion, full hold, one entrance, stage and cleanup)")
 print("Duel countdown: PASS (preview, observed countdown, fight timing, cancellation, reduced motion, disabled gate, bounded regions)")
 

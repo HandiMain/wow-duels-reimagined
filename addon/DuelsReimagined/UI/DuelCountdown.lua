@@ -49,6 +49,8 @@ local SetupShowdown
 local layoutDraft
 local versus,versusSides,versusData
 local rankedPreview,rankedEntrance
+local edgeFrame,edgeTexture,edgeSeen,tournamentFinal
+local edgeKey={}
 local BASE_W,BASE_H=480,240
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
@@ -78,14 +80,63 @@ end
 local function StopTimer()
     if timer then timer:Cancel();timer=nil end
 end
+local function StopEdgeLighting()
+    Motion.Stop(edgeKey)
+    if edgeFrame then edgeFrame:SetAlpha(0);edgeFrame:Hide() end
+end
+V.StopEdgeLighting=StopEdgeLighting
+local function EdgeBlocked()
+    return Settings.Get("duelIntroLighting")~=true or Settings.Get("reduceMotion")==true
+        or Read(InCombatLockdown)~=false
+        or ns.DuelBoundaryUI and Read(ns.DuelBoundaryUI.IsWarningVisible)==true
+        or ns.DuelResult and Read(ns.DuelResult.IsVignetteVisible)==true
+end
+local EDGE_COLORS={
+    ranked={.85,.49,.20,.32},
+    showdown={1,.72,.31,.34},
+    final={1,.79,.43,.43},
+}
+local function StartEdgeLighting(kind,seconds)
+    if edgeSeen or not EDGE_COLORS[kind] then return end
+    edgeSeen=true
+    if not Settings.Get("duelCountdownVisual") or EdgeBlocked() or layoutDraft then return end
+    if not edgeFrame then
+        edgeFrame=CreateFrame("Frame","DuelsReimaginedIntroLighting",UIParent)
+        edgeFrame:SetAllPoints(UIParent);edgeFrame:SetFrameStrata("LOW")
+        edgeFrame:EnableMouse(false);edgeFrame:Hide()
+        edgeTexture=edgeFrame:CreateTexture(nil,"BACKGROUND")
+        edgeTexture:SetAllPoints(edgeFrame)
+        edgeTexture:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultVignette.tga")
+        if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel introduction lighting",edgeFrame) end
+    end
+    local c=EDGE_COLORS[kind]
+    local span=math.min(.82,seconds)
+    if span<.18 then return end
+    local started=Now()
+    edgeTexture:SetVertexColor(c[1],c[2],c[3],1)
+    edgeFrame:SetAlpha(0);edgeFrame:Show()
+    local blocked=false
+    Motion.Value(edgeKey,0,1,span,function(_,v)
+        if blocked or EdgeBlocked() then
+            blocked=true;edgeFrame:SetAlpha(0);edgeFrame:Hide();return
+        end
+        local now=Now()
+        local p=v==1 and 1 or started and now and math.max(0,math.min(1,(now-started)/span)) or v
+        local u=p<.28 and p/.28 or (1-p)/.72
+        u=math.max(0,math.min(1,u))
+        edgeFrame:SetAlpha(c[4]*u*u*(3-2*u))
+        if p>=1 then edgeFrame:Hide() end
+    end)
+end
 local function Hide()
-    Motion.Stop(animKey);root:Hide()
+    Motion.Stop(animKey);StopEdgeLighting();root:Hide()
 end
 local function Clear()
     StopTimer();Hide()
     if ns.CountdownAudio then ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
     cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
     rankedPreview,rankedEntrance,versusData=nil,nil,nil
+    edgeSeen,tournamentFinal=nil,nil
     if versus then versus:Hide() end
     tournamentFinish=nil;showdownRound=nil
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
@@ -444,6 +495,9 @@ local function ShowStage(value,seconds)
     else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
     previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
+    if not fight then
+        StartEdgeLighting(data and "ranked" or showdownRound and "showdown" or tournamentFinal and "final",seconds)
+    end
     if data then
         -- Hold the introduction through all observed number stages.
         -- The number stays below the panels; FIGHT clears them immediately.
@@ -523,6 +577,15 @@ Tick=function()
     end
     Arm(nextIn)
 end
+local function ObservedFinal(s)
+    local T=ns.TournamentSession
+    if not s.active or s.active.duelMode~="tournament" or not T or Read(T.IsAssignedDuel,s)~=true then return false end
+    local p=Read(T.GetProjection)
+    local m=p and p.match
+    return p and p.scope=="PRIVATE_TEST" and p.role=="player" and not p.held
+        and p.observedDuel==true and m and type(m.round)=="number"
+        and type(m.roundCount)=="number" and m.roundCount>=1 and m.round==m.roundCount or false
+end
 local function Receive(s)
     if s.scope~="LOCAL" then return end
     if layoutDraft and (s.challenge or s.active or s.state~="idle") and ns.EditMode then
@@ -541,6 +604,7 @@ local function Receive(s)
     local candidate=event.time+count
     if cycle~=s.active.id then
         Clear();cycle=s.active.id;deadline=candidate;selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
+        tournamentFinal=ObservedFinal(s)
         if s.active.duelMode=="showdown" and Settings.Get("showdownCountdown")==true and type(s.active.showdownRound)=="number" then
             SetupShowdown(s.active.showdownRound);selectedStyle="showdown"
         end
@@ -570,14 +634,18 @@ function V.Refresh()
     Clear()
     if layoutDraft then V.ShowLayoutSample() end
 end
-function V.Preview()
+local function StartPreview(final)
     if not ready or not ns.Client.IsSupported() or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Preview unavailable" end
     local s=ns.DuelDetection.GetSnapshot()
     if Read(InCombatLockdown)~=false or s.state~="idle" or s.active or s.challenge then return false,"Finish combat or your duel first" end
     local now=Now();if not now then return false,"Preview unavailable" end
-    Clear();preview=true;deadline=now+3;selectedStyle=Settings.Get("duelCountdownStyle") or "impact";Tick()
+    Clear();preview=true;deadline=now+3;selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
+    tournamentFinal=final==true
+    if tournamentFinal then previewLabel:SetText("LOCAL TEST - TOURNAMENT FINAL") end
+    Tick()
     return true
 end
+function V.Preview() return StartPreview(false) end
 function V.PreviewRanked()
     if not ready or layoutDraft or not Settings.Get("duelCountdownVisual") or not ns.Client.IsSupported()
         or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Countdown unavailable." end
@@ -619,10 +687,10 @@ function V.IsTournamentPreviewRunning() return tournamentFinish~=nil end
 function V.CancelTournamentPreview()
     if tournamentFinish then Clear() end
 end
-function V.PreviewTournament(finish)
+function V.PreviewTournament(finish,final)
     if type(finish)~="function" or tournamentFinish or layoutDraft or not Settings.Get("duelCountdownVisual") then return false,"Countdown unavailable." end
-    local ok,why=V.Preview()
-    if ok then tournamentFinish=finish;previewLabel:SetText("LOCAL TEST - TOURNAMENT") end
+    local ok,why=StartPreview(final==true)
+    if ok then tournamentFinish=finish;previewLabel:SetText(final==true and "LOCAL TEST - TOURNAMENT FINAL" or "LOCAL TEST - TOURNAMENT") end
     return ok,why
 end
 function V.GetDiagnosticResources()
@@ -636,5 +704,9 @@ events:SetScript("OnEvent",function(_,event)
         ready=ns.Client.IsSupported()
         if ready then unsubscribe=ns.DuelDetection.Subscribe(Receive);ApplyLayout() end
     elseif event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then ApplyLayout()
-    elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_DISABLED" and (preview or versusData) then Clear() end
+    elseif event=="PLAYER_ENTERING_WORLD" then Clear()
+    elseif event=="PLAYER_REGEN_DISABLED" then
+        StopEdgeLighting()
+        if preview or versusData then Clear() end
+    end
 end)

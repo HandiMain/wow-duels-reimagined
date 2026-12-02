@@ -268,6 +268,7 @@ function R.Refresh()
         PaintVignette()
     end
 end
+function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
     return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0}
 end

@@ -269,7 +269,7 @@ function B.RequestGame()
     if ns.DuelCountdown.IsTournamentPreviewRunning() then return false,"Countdown already running." end
     if ns.DuelResult then ns.DuelResult.ClearTournamentPreview() end
     if not Settings.Get("duelCountdownVisual") then return Finish() end
-    return ns.DuelCountdown.PreviewTournament(Finish)
+    return ns.DuelCountdown.PreviewTournament(Finish,m.round=="Final")
 end
 local shownModel
 function B.RefreshObservedHealth(unit)

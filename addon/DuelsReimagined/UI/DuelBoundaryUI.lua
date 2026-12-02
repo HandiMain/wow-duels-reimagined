@@ -279,6 +279,7 @@ local function Paint(s)
     if changed or S.Get("reduceMotion") then Pulse(nil,.35) end
 end
 B.SetPresenter(Paint)
+function U.IsWarningVisible() return glow~=nil and glow:IsShown() end
 function U.GetDiagnosticResources()
     return {compasses=compass and 1 or 0,mapDots=#dots,vignettes=glow and 1 or 0,
         dragging=dragging and 1 or 0,

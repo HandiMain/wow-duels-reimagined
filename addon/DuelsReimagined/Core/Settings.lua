@@ -126,6 +126,7 @@ local boolDefaults = {
     boundaryReturnFlash = true,
     boundaryDynamicRing = true,
     duelCountdownVisual = true,
+    duelIntroLighting = true,
     duelCountdownSounds = true,
     duelFightSounds = true,
     duelResultVisual = true,
@@ -1084,6 +1085,9 @@ function Settings.Set(key, value)
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key=="duelResultVisual" or key=="duelResultVignette" then
         if ns.DuelResult then ns.DuelResult.Refresh() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key=="duelIntroLighting" then
+        if ns.DuelCountdown then ns.DuelCountdown.StopEdgeLighting() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "duelCountdownVisual" or key=="showdownCountdown" then
         if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
