@@ -289,12 +289,12 @@ local function Build()
     if ns.Chrome then ns.Chrome.Sharp(sketch) end
     note=Text(page,"",16,red,true,true);At(note,page,artX+111,474,330,44);S.ConstrainText(note,330,44,12,true)
     for i=1,3 do
-        local x,y=artX+521,200+(i-1)*94
+        local x,y=artX+521,198+(i-1)*95
         local row={title=Text(page,"",17,red,true),body=Text(page,"",14,ink)}
-        At(row.title,page,x,y,330,22);At(row.body,page,x,y+25,330,66)
-        S.ConstrainText(row.title,330,22,12);S.ConstrainText(row.body,330,66,11,true)
+        At(row.title,page,x,y,330,22);At(row.body,page,x,y+24,330,69)
+        S.ConstrainText(row.title,330,22,12);S.ConstrainText(row.body,330,69,10,true)
         rows[#rows+1]=row
-        if i<3 then Rule(x,y+91) end
+        if i<3 then Rule(x,y+93) end
     end
     Rule(artX+521,485)
     Emblem(page,11,artX+521,492,22)

@@ -18,7 +18,16 @@ local function Region(parent)
     function r:SetText(t)self.text=t end
     function r:SetTextColor(...)self.color={...}end
     function r:GetUnboundedStringWidth()return #(self.text or "")*(self.size or 10)*.45 end
-    function r:GetStringHeight()return math.max(1,math.ceil(self:GetUnboundedStringWidth()/math.max(self.w,1)))*(self.size or 10)end
+    function r:NaturalHeight()
+        local width=math.max(self.w,1)
+        local lines=math.max(1,math.ceil(self:GetUnboundedStringWidth()/width))
+        return lines*(self.size or 10)
+    end
+    function r:GetStringHeight()
+        local natural=self:NaturalHeight()
+        return self.h>0 and math.min(self.h,natural) or natural
+    end
+    function r:IsTruncated()return self.h>0 and self:NaturalHeight()>self.h end
     function r:CreateTexture()return Region(self)end
     function r:CreateFontString()local child=Region(self);child.isText=true;return child end
     function r:SetScript(k,fn)self.scripts[k]=fn end
@@ -62,7 +71,7 @@ for _,c in ipairs(retail)do
     assert(not seen[c.key] and c.art>=1 and c.art<=12 and #c.spreads==2);seen[c.key]=true
     for _,s in ipairs(c.spreads)do
         assert(#s.intro>100 and #s.steps==3 and #s.note>0 and #s.tip>0)
-        for _,step in ipairs(s.steps)do assert(#step[1]>0 and #step[2]>50)end
+        for _,step in ipairs(s.steps)do assert(#step[1]>0 and #step[2]>50 and #step[2]<=170)end
         local prose=table.concat({s.title,s.right,s.intro,s.note,s.tip,s.steps[1][2],s.steps[2][2],s.steps[3][2]}," "):lower()
         assert(not prose:find("private test",1,true) and not prose:find("locked build",1,true) and not prose:find("planned ranking",1,true))
     end
@@ -92,6 +101,7 @@ assert(ns.Handbook.Open())
 for i,c in ipairs(retail)do
     for n,s in ipairs(c.spreads)do
         assert(Text(s.title) and Text("Chapter "..i.."/12  |  "..n.."/2"))
+        for _,step in ipairs(s.steps) do local label=assert(Text(step[2]));assert(not label:IsTruncated(),"clipped body: "..step[1]) end
         local button=assert(Text(i==12 and n==2 and "Finish" or "Next  >"));button.parent:Fire("OnClick")
     end
 end
@@ -100,6 +110,10 @@ local grip=assert(Find(frame,function(r)return r.scripts.OnDragStart~=nil end))
 grip:Fire("OnDragStart");assert(frame.moving)
 grip:Fire("OnDragStop");assert(not frame.moving)
 scale=1.2;outline="outline";ns.Style.ApplyTheme("NewMatchedFont")
+local probe=ns.Style.Text(frame,string.rep("long text ",12),18,{1,1,1,1})
+probe:SetSize(200,45);ns.Style.ConstrainText(probe,200,45,9,true)
+ns.Style.RefreshFontRegion(probe)
+assert(probe:GetHeight()==45 and not probe:IsTruncated(),"natural height measurement failed")
 assert(title.face=="NewMatchedFont" and title.flags=="OUTLINE")
 grip:Fire("OnDragStart");assert(frame.moving)
 combat=true;frame:Fire("OnEvent","PLAYER_REGEN_DISABLED")

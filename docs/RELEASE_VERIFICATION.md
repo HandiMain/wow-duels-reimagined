@@ -398,3 +398,5 @@ T27 additionally checks wrong opponent and cancellation cleanup, immediate liste
 - [ ] HANDBOOK04 — Check concept-specific leather tab silhouettes and selected state, complete chapter labels at alternate fonts/scales, chapter emblem and note layout, actual tab atlas display on both clients. Full handbook remains manually opened; automatic first launch still separate.
 
 - [ ] HANDBOOK05 — Animated open/close and directional page leaf on both clients; forward/back and chapter jump, rapid click, drag during opening, resize, reduced motion, close during turn, Escape/combat/cinematic cancellation, immediate reopen, no residual leaf/tween or invisible hit target. No sound changes. Validate actual visual feel and cleanup; see HANDBOOK.md.
+
+- [ ] HANDBOOK06 — Verify rewritten player-facing copy and no ellipses across 24/22 spreads, normal and large font settings, EllesmereUI matching and alternate screen scales. Check During combat paragraph, exact game rules and release consistency. No changes to activation or sound.
