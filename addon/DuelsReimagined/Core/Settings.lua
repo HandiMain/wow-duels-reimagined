@@ -83,6 +83,7 @@ local boolDefaults = {
     shareDuelistProfile = false,
     autoPeekMoving = true,
     reduceMotion = false,
+    interfaceSounds = false,
     competitiveConsent = false,
     practiceDuels = false,
     duelHUDEnabled = true,
@@ -190,7 +191,7 @@ function Settings.GetDefault(key)
     if resultChannelKeys[key] then return "SFX" end
     if key=="duelCountdownStyle" then return "impact" end
     if key=="duelCountdownSoundPack" then return "builtin:tick" end
-    if key=="duelCountdownAudioChannel" or key=="duelFightAudioChannel" then return "SFX" end
+    if key=="duelCountdownAudioChannel" or key=="duelFightAudioChannel" or key=="interfaceSoundChannel" then return "SFX" end
     if key=="duelFightSoundPack" then return "fight:mortal_kombat" end
     if key=="duelCountdownFont" then return "builtin:Morpheus" end
     if key == "duelHUDScale" or key == "duelHUDOpacity" then return 1 end
@@ -733,7 +734,7 @@ function Settings.Get(key)
         local v=db and db[key]
         return ValidFightPack(v) and v or "fight:mortal_kombat"
     end
-    if key=="duelCountdownAudioChannel" or key=="duelFightAudioChannel" then
+    if key=="duelCountdownAudioChannel" or key=="duelFightAudioChannel" or key=="interfaceSoundChannel" then
         local v=db and db[key]
         return type(v)=="string" and allowedCountdownChannels[v] and v or "SFX"
     end
@@ -906,6 +907,13 @@ function Settings.ResetAccessPositions()
 end
 
 function Settings.Set(key, value)
+    if key=="interfaceSoundChannel" then
+        if type(value)~="string" or not allowedCountdownChannels[value] then return end
+        local db=WriteDB();if db[key]==value then return end;db[key]=value
+        if ns.InterfaceAudio then ns.InterfaceAudio.Stop() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        return
+    end
     if boundaryChoices[key] then
         if not BoundaryChoice(key,value) then return end
         local db=WriteDB();if db[key]==value then return end;db[key]=value
@@ -1066,7 +1074,10 @@ function Settings.Set(key, value)
     local db = WriteDB()
     if db[key] == value then return end
     db[key] = value
-    if key == "profileShowModel" or key == "profileFactionBackdrop" then
+    if key == "interfaceSounds" then
+        if not value and ns.InterfaceAudio then ns.InterfaceAudio.Stop() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "profileShowModel" or key == "profileFactionBackdrop" then
         if ns.CompetitiveUI and ns.CompetitiveUI.RefreshPlayerShowcase then ns.CompetitiveUI.RefreshPlayerShowcase() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "shareDuelistProfile" then
@@ -1192,6 +1203,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.duelCountdownFont = Settings.Get("duelCountdownFont")
     db.duelCountdownSoundPack = Settings.Get("duelCountdownSoundPack")
     db.duelCountdownAudioChannel = Settings.Get("duelCountdownAudioChannel")
+    db.interfaceSoundChannel = Settings.Get("interfaceSoundChannel")
     db.duelFightSoundPack = Settings.Get("duelFightSoundPack")
     db.duelFightAudioChannel = Settings.Get("duelFightAudioChannel")
     db.boundarySoundPack=Settings.Get("boundarySoundPack")
