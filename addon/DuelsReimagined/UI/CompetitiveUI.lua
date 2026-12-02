@@ -795,10 +795,14 @@ profileChoice=Choice(profileHero,Seasons(),profileSeason,function(v)profileSeaso
 profileChoice.SetValues(Seasons(),profileSeason)
 local profileStats=Panel(profile)
 local profileMetrics=Metrics(profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
-local profileGraphPanel,profileGraphTitle,profileGraphLine=Header(profile,"Rating Progression")
+-- Keep decorative regions in a single captured table. The profile renderer
+-- must remain below the Lua 5.1 closure upvalue ceiling on both clients.
+local profileDecor={}
+local profileGraphPanel,profileGraphTitle
+profileGraphPanel,profileGraphTitle,profileDecor.graphLine=Header(profile,"Rating Progression")
 local _,paintGraph=ProfileAtmosphere(profileGraphPanel,"graph")
-local graphHeading=S.Text(profile,"RATING PROGRESSION",15,C.gold,false,"display");graphHeading:SetJustifyH("CENTER")
-local graphRuleL=Hair(profile);local graphRuleR=Hair(profile)
+profileDecor.graphHeading=S.Text(profile,"RATING PROGRESSION",15,C.gold,false,"display");profileDecor.graphHeading:SetJustifyH("CENTER")
+profileDecor.graphRuleL=Hair(profile);profileDecor.graphRuleR=Hair(profile)
 local profileGraph=Graph(profileGraphPanel)
 local profileGraphMetrics=Metrics(profileGraphPanel,{"Peak Rating","This Season"})
 local seasonsPanel=Header(profile,"Season History")
@@ -868,7 +872,8 @@ function profileTabs.Ensure(key)
         return profileTabs.collections
     end
 end
-local profileAwards,profileAwardsTitle,profileAwardsLine=Header(profile,"Achievement Showcase")
+local profileAwards
+profileAwards,profileDecor.awardsTitle,profileDecor.awardsLine=Header(profile,"Achievement Showcase")
 profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileAwards,{
     edit=function()profileTabs.active="Achievements";profile.Render()end,
     cancel=function()profileTabs.active="Overview";profile.Render()end,
@@ -916,8 +921,8 @@ local function ProfileMode(isTournament,own)
     end
     profileStats:SetShown(overview or stats)
     profileGraphPanel:SetShown(overview or career)
-    graphHeading:SetShown(overview);graphRuleL:SetShown(overview);graphRuleR:SetShown(overview)
-    profileGraphTitle:SetShown(career);profileGraphLine:SetShown(career)
+    profileDecor.graphHeading:SetShown(overview);profileDecor.graphRuleL:SetShown(overview);profileDecor.graphRuleR:SetShown(overview)
+    profileGraphTitle:SetShown(career);profileDecor.graphLine:SetShown(career)
     seasonsPanel:SetShown(career);opponentPanel:SetShown(stats and not records)
     profileAwards:SetShown(overview or awards)
     if not (overview or awards) then profileTabs.showcasePanel:Hide();profileTabs.showcasePanel.Reset() end
@@ -1109,9 +1114,9 @@ function profile.Render()
     paintGraph(overview and 1 or 0)
     if overview then
         local center=w*.5
-        Place(graphHeading,profile,x+center-116,graphY-23,232,18)
-        Place(graphRuleL,profile,x,graphY-15,math.max(1,center-120),1)
-        Place(graphRuleR,profile,x+center+120,graphY-15,math.max(1,center-120),1)
+        Place(profileDecor.graphHeading,profile,x+center-116,graphY-23,232,18)
+        Place(profileDecor.graphRuleL,profile,x,graphY-15,math.max(1,center-120),1)
+        Place(profileDecor.graphRuleR,profile,x+center+120,graphY-15,math.max(1,center-120),1)
     end
     profileGraphTitle:SetText(d.current>0 and "Rating Progression — Season "..profileSeason or "Rating Progression")
     local graphSide=overview and 110 or 0
@@ -1126,11 +1131,11 @@ function profile.Render()
         local ay=overview and h-awardH or statY
         local ah=overview and awardH or h-ay
         Place(profileAwards,profile,x,ay,w,ah)
-        profileAwardsTitle:SetText(overview and "ACHIEVEMENT SHOWCASE" or "Achievement Showcase")
-        profileAwardsTitle:SetJustifyH(overview and "CENTER" or "LEFT")
-        profileAwardsLine:SetShown(not overview)
-        if overview then Place(profileAwardsTitle,profileAwards,8,6,w-148,23)
-        else Place(profileAwardsTitle,profileAwards,12,9,w-24,22) end
+        profileDecor.awardsTitle:SetText(overview and "ACHIEVEMENT SHOWCASE" or "Achievement Showcase")
+        profileDecor.awardsTitle:SetJustifyH(overview and "CENTER" or "LEFT")
+        profileDecor.awardsLine:SetShown(not overview)
+        if overview then Place(profileDecor.awardsTitle,profileAwards,8,6,w-148,23)
+        else Place(profileDecor.awardsTitle,profileAwards,12,9,w-24,22) end
         if shared then
             local f=profileTabs.showcasePanel
             Place(f,profileAwards,0,0,w,ah);f:Show()
