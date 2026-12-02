@@ -1,9 +1,24 @@
 -- Exercise the shipped shared menu renderer, not a second visual implementation.
 local ns={}
 local scale=1
-ns.Settings={Get=function(key)if key=="fontScale" then return scale end end}
+local reduced=false
+ns.Settings={Get=function(key)if key=="fontScale" then return scale elseif key=="reduceMotion" then return reduced end end}
 ns.Chrome={Sharp=function(t)return t end}
-ns.Motion={Fade=function(region,value)region:SetAlpha(value)end,Duration=function()return 0 end}
+local tweens={}
+ns.Motion={
+    Fade=function(region,value)region:SetAlpha(value)end,
+    Duration=function()return 0 end,
+    Value=function(key,from,to,duration,apply)
+        tweens[key]={from=from,to=to,apply=apply}
+    end,
+    Stop=function(key)tweens[key]=nil end,
+}
+local function Advance(progress)
+    for key,entry in pairs(tweens) do
+        entry.apply(key,entry.from+(entry.to-entry.from)*progress)
+        if progress==1 then tweens[key]=nil end
+    end
+end
 ns.Widgets={PressFeedback=function(button,hover,opts)button.press=opts;button.pressHover=hover end}
 local function Region()
     local r={alpha=1,points={},width=0,height=0}
@@ -45,6 +60,7 @@ local function Button(w,h)
     function b:SetSize(x,y)self.width,self.height=x,y;self:Fire("OnSizeChanged")end
     function b:RegisterForClicks(v)self.clicks=v end
     function b:IsEnabled()return self.enabled end
+    function b:IsVisible()return self.visible~=false end
     return b
 end
 assert(loadfile("addon/DuelsReimagined/UI/Style.lua"))("DuelsReimagined",ns)
@@ -56,15 +72,40 @@ local function CheckButton(key,title,primary,danger)
     assert(#b.labels==1 and b.label==v.label and b.icon==v.icon)
     assert(v.label.text==(primary and title:upper() or title) and not v.label.wrap)
     assert(v.icon.path:find("DRMenuEmblems.png",1,true))
-    local uv=table.concat(v.icon.uv,",");assert(not uvSeen[uv],key.." duplicate emblem");uvSeen[uv]=true
+    local uv=table.concat(v.icon.uv,",")
+    if key~="review" then assert(not uvSeen[uv],key.." duplicate emblem");uvSeen[uv]=true end
+    local light
     for _,r in ipairs(b.textures) do
-        if r~=v.icon then assert(r.path:find("DRMenuPlates.png",1,true)) end
+        if r~=v.icon then
+            if r.path:find("DRMenuEmblems.png",1,true) then
+                assert(primary and not light and r.blend=="ADD" and r.all==v.icon)
+                assert(table.concat(r.uv,",")==uv and r:GetAlpha()==0)
+                light=r
+            else
+                assert(r.path:find("DRMenuPlates.png",1,true))
+            end
+        end
     end
-    assert(#b.textures==(primary and 4 or 10))
+    assert(#b.textures==(primary and 5 or 10))
     assert(v.base:GetAlpha()==1 and v.hover:GetAlpha()==0 and v.selected:GetAlpha()==0)
+    local restWidth=v.icon.width
     v.selected:SetAlpha(.32);b:Fire("OnEnter")
     assert(v.hover:GetAlpha()==.24 and v.selected:GetAlpha()==.32)
+    Advance(.5)
+    if light then assert(light:GetAlpha()>0 and v.icon.width>restWidth) end
     b:Fire("OnLeave");assert(v.hover:GetAlpha()==0 and v.selected:GetAlpha()==.32)
+    Advance(1)
+    if light then
+        assert(light:GetAlpha()==0 and v.icon.width==restWidth and not next(tweens))
+        b:Fire("OnEnter");Advance(.5);b.visible=false;b:Fire("OnHide")
+        assert(light:GetAlpha()==0 and v.icon.width==restWidth and not next(tweens))
+        b.visible=true
+        reduced=true;b:Fire("OnEnter")
+        assert(light:GetAlpha()==0 and v.icon.width==restWidth and not next(tweens))
+        reduced=false;b:Fire("OnLeave");Advance(1)
+        b:Fire("OnEnter");Advance(.5);b:Fire("OnLeave");b.enabled=false;b:Fire("OnDisable")
+        assert(light:GetAlpha()==0 and v.icon.width==restWidth and not next(tweens))
+    end
     b.enabled=false;b:Fire("OnEnter");assert(v.hover:GetAlpha()==0)
     local flash=b.press.flashFactory();flash:SetAlpha(.4)
     assert(flash:GetAlpha()==.4 and v.selected:GetAlpha()==.32 and v.hover:GetAlpha()==0)
@@ -79,10 +120,10 @@ end
 local buttons={}
 for _,row in ipairs({
     {"hall","Hall"},{"leaderboard","Leaderboard"},{"matchhistory","Match History"},
-    {"achievements","Achievements"},{"tournaments","Tournaments"},{"wargames","War Games"},
+    {"review","Combat Review"},{"achievements","Achievements"},{"tournaments","Tournaments"},{"wargames","War Games"},
     {"addonstatus","Addon Status"},{"community","Community"},{"patchnotes","Patch Notes"},{"options","Options"},{"close","Close"},
 }) do
-    local primary=#buttons<6
+    local primary=#buttons<7
     local b,v=CheckButton(row[1],row[2],primary,row[1]=="close")
     buttons[#buttons+1]={b=b,v=v}
 end
@@ -101,4 +142,4 @@ local future=Button(166,68)
 local v=S.MenuButton(future,"future","Duel Arena",{primary=true,emblemTexture="Interface\\Icons\\INV_Misc_QuestionMark",emblemAspect=1})
 assert(v.icon.path=="Interface\\Icons\\INV_Misc_QuestionMark")
 assert(v.label.text=="DUEL ARENA" and future.textures[1].path:find("DRMenuPlates.png",1,true))
-print("Shared menu button renderer: PASS (11 unique emblems, live font scaling, resize, independent states, future destination)")
+print("Shared menu button renderer: PASS (12 destinations, live font scaling, resize, independent states, emblem lifecycle, future destination)")

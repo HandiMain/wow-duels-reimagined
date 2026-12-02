@@ -617,6 +617,83 @@ local function MenuPlate(button,kind,level,glow)
     group:SetAlpha(group.alpha)
     return group
 end
+-- V01: one independently drawn emblem and a short-lived light layer per
+-- gameplay destination. The existing Motion owner handles every tween.
+-- No plate, label, selection, navigation or hit-target geometry is animated.
+local emblemMotion={
+    hall={lift=.020,zoom=.035,glow=.22,flash=.38,seconds=.54,r=1,g=.94,b=.78},
+    leaderboard={lift=.023,zoom=.045,glow=.23,flash=.36,seconds=.68,r=1,g=.84,b=.44},
+    matchhistory={lift=.030,zoom=.025,glow=.14,flash=.25,seconds=.62,r=1,g=.89,b=.63},
+    review={lift=.029,zoom=.040,glow=.18,flash=.29,seconds=.49,r=1,g=.88,b=.60},
+    achievements={lift=.016,zoom=.050,glow=.24,flash=.40,seconds=.46,r=1,g=.91,b=.56},
+    tournaments={lift=.020,zoom=.035,glow=.21,flash=.33,seconds=.72,r=1,g=.78,b=.42},
+    wargames={lift=.018,zoom=.025,glow=.17,flash=.28,seconds=.65,r=1,g=.85,b=.62},
+}
+local function LivingMenuEmblem(button,icon,key,spec)
+    local profile=emblemMotion[key]
+    if not profile or not spec then return end
+    local motion=ns.Motion
+    local light=MenuTexture(button,MENU_EMBLEMS,"ARTWORK",4)
+    MenuUV(light,spec[1],spec[2],spec[3],spec[4],512,128)
+    light:SetAllPoints(icon)
+    light:SetBlendMode("ADD")
+    light:SetVertexColor(profile.r,profile.g,profile.b)
+    light:SetAlpha(0)
+    local state={amount=0,spark=0}
+    local pulse={}
+    local function Reduced()
+        return ns.Settings and ns.Settings.Get("reduceMotion")==true
+    end
+    local function Draw()
+        if not state.width then return end
+        local amount=Reduced() and 0 or state.amount
+        local spark=Reduced() and 0 or state.spark
+        local scale=1+profile.zoom*amount
+        icon:ClearAllPoints()
+        icon:SetSize(state.width*scale,state.height*scale)
+        icon:SetPoint("TOP",button,"TOP",0,-state.buttonHeight*.055+state.buttonHeight*profile.lift*amount)
+        light:SetAlpha(math.min(.65,profile.glow*amount+profile.flash*spark))
+    end
+    local function SetAmount(_,value)
+        state.amount=value
+        Draw()
+    end
+    local function SetSpark(_,value)
+        state.spark=value
+        Draw()
+    end
+    local function SetPulse(_,value)
+        -- One soft highlight: rise and return, not a repeating glow.
+        SetSpark(nil,math.sin(math.pi*value))
+    end
+    local function Reset()
+        motion.Stop(state)
+        motion.Stop(pulse)
+        state.amount,state.spark=0,0
+        Draw()
+    end
+    button:HookScript("OnEnter",function(self)
+        if not self:IsEnabled() or not self:IsVisible() or Reduced() then
+            Reset()
+            return
+        end
+        motion.Value(state,state.amount,1,.20,SetAmount)
+        motion.Stop(pulse)
+        motion.Value(pulse,0,1,profile.seconds,SetPulse)
+    end)
+    button:HookScript("OnLeave",function(self)
+        if not self:IsEnabled() or not self:IsVisible() or Reduced() then Reset();return end
+        motion.Value(state,state.amount,0,.24,SetAmount)
+        motion.Value(pulse,state.spark,0,.20,SetSpark)
+    end)
+    button:HookScript("OnHide",Reset)
+    button:HookScript("OnDisable",Reset)
+    return function(width,height,buttonHeight)
+        state.width,state.height,state.buttonHeight=width,height,buttonHeight
+        Draw()
+    end
+end
+
 -- One shared renderer for every main sidebar/footer destination and Close.
 -- Future destinations specify a label and an atlas key, or supply an
 -- independent transparent emblem (opts.emblemTexture / emblemAspect).
@@ -637,6 +714,10 @@ function Style.MenuButton(button,key,caption,opts)
     elseif opts.emblemTexture and opts.emblemUV then
         icon:SetTexCoord(unpack(opts.emblemUV))
     end
+    local layoutEmblem
+    if primary and not opts.textOnly and not opts.emblemTexture then
+        layoutEmblem=LivingMenuEmblem(button,icon,key,spec)
+    end
     local label=Style.Text(button,primary and string.upper(caption) or caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
         opts.labelColor or (primary and C.tabMuted or C.footerText),opts.outline~=false)
     label:SetJustifyH((primary or opts.textOnly) and "CENTER" or "LEFT")
@@ -652,8 +733,12 @@ function Style.MenuButton(button,key,caption,opts)
             Style.ConstrainText(label,tw,th,9)
         elseif primary then
             local ih=math.max(1,math.min(h*.52,w*.57/aspect))
-            icon:SetSize(ih*aspect,ih)
-            icon:SetPoint("TOP",button,"TOP",0,-h*.055)
+            if layoutEmblem then
+                layoutEmblem(ih*aspect,ih,h)
+            else
+                icon:SetSize(ih*aspect,ih)
+                icon:SetPoint("TOP",button,"TOP",0,-h*.055)
+            end
             local tw,th=math.max(1,w-12),math.max(1,h*.29)
             label:SetSize(tw,th);label:SetPoint("TOP",button,"TOP",0,-h*.565)
             Style.ConstrainText(label,tw,th,8)
