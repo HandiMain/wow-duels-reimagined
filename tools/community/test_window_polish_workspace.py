@@ -49,15 +49,43 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
 
     def test_compact_back_is_in_footer_with_real_close_anchor(self):
         nav, win = read("UI/Navigation.lua"), read("UI/Window.lua")
-        self.assertIn('Style.Action(Window.content, "Back", "footer", {', nav)
+        self.assertIn('Style.Action(Window.main, "Back", "footer", {', nav)
         self.assertIn('backButton:SetSize(60, 24)', nav)
-        self.assertIn('backButton:SetPoint("TOPRIGHT", Window.content, "TOPRIGHT", -24, -25)', nav)
+        self.assertIn('backButton:SetPoint("TOPRIGHT", Window.main, "TOPRIGHT", -24, -25)', nav)
         self.assertIn('ns.Tooltips.Bind(backButton', nav)
         self.assertNotIn('Style.Action(Window.rail, "Back")', nav)
         self.assertIn('close:SetSize(105, 30)', win)
         self.assertIn('Window.closeButton = close', win)
         self.assertIn('backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)', nav)
         self.assertIn('ns.Search.Register("navigation:back", "Back", "Navigation",', nav)
+
+    def test_directional_page_transition_preserves_navigation_and_cleanup(self):
+        win, nav = read("UI/Window.lua"), read("UI/Navigation.lua")
+        for marker in (
+            'Style.Skin(main, C.body',
+            'local content = CreateFrame("Frame", nil, main)',
+            'local nav = CreateFrame("Frame", nil, main)',
+            'content:SetPoint("TOPLEFT",main,"TOPLEFT",x,y)',
+            'content:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",x,y)',
+            'Motion.Value(pageTransitionKey,0,1,.24,PaintPageTransition)',
+            'Motion.Stop(pageTransitionKey)',
+            'content:SetAllPoints(main)',
+            'content:SetAlpha(1)',
+            'main:SetClipsChildren(false)',
+            'content:HookScript("OnHide",ResetPageTransition)',
+            'main:HookScript("OnSizeChanged"',
+            'not content:IsVisible() or ReducedPageMotion()',
+            'function Window.ShowPage(page)\n    ResetPageTransition()',
+        ):
+            self.assertIn(marker, win)
+        self.assertIn('return 0,-20*sign', nav)
+        self.assertIn('return 24*sign,0', nav)
+        self.assertIn('if changed and not noMotion and priorSection then', nav)
+        self.assertIn('Window.ShowPage(page)\n    RestoreScroll(sectionIndex, pageIndex)', nav)
+        self.assertLess(nav.index('    RestoreScroll(sectionIndex, pageIndex)', nav.index('local function Select')),
+                        nav.index('Window.TransitionPage(x,y)'))
+        self.assertNotIn('local function SweepPage()', nav)
+        self.assertNotIn('Motion.Fade(content, 1, 0.19)', win)
 
     def test_last_workspace_uses_only_central_account_savedvariables(self):
         settings, nav = read("Core/Settings.lua"), read("UI/Navigation.lua")
