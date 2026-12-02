@@ -173,6 +173,67 @@ Place(foldButton,258,6,22,22)
 local close=ns.Header.CreateHUDButton(headerLayer,"Close",22)
 Place(close,282,6,22,22)
 close:SetScript("OnClick",function()Settings.Set("duelHUDEnabled",false)end)
+-- Presentation-only accents follow the existing HUD state. The copper
+-- skin, content, hit targets and adaptive layout are never repainted.
+local reactiveKey={}
+local reactiveParts={}
+local reactiveState="idle"
+local reactiveAlpha=0
+local reactiveColors={
+    idle={1,.66,.30,0,0},
+    pending={.82,.48,.20,.10,0},
+    incoming={1,.73,.32,.38,.20},
+    ranked={1,.64,.24,.34,.19},
+    countdown={1,.75,.39,.27,.15},
+    rankedCountdown={1,.68,.26,.35,.17},
+    active={.95,.58,.23,.17,0},
+    victory={1,.79,.34,.40,.23},
+    defeat={.94,.18,.12,.32,.13},
+}
+local function AccentTexture(parent)
+    local tex=parent:CreateTexture(nil,"OVERLAY",nil,2)
+    tex:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga")
+    tex:SetBlendMode("ADD");tex:SetAlpha(0);tex:Hide()
+    return tex
+end
+local headerAccent=AccentTexture(headerLayer)
+Place(headerAccent,12,22,WIDTH-24,16)
+reactiveParts[1]={texture=headerAccent,weight=1}
+for _,rail in ipairs({leftRail,rightRail}) do
+    local tex=AccentTexture(body);tex:SetAllPoints(rail)
+    reactiveParts[#reactiveParts+1]={texture=tex,weight=.72}
+end
+local function PaintReactiveAlpha(alpha)
+    reactiveAlpha=alpha
+    for _,part in ipairs(reactiveParts) do
+        part.texture:SetAlpha(alpha*part.weight)
+        part.texture:SetShown(alpha>.001)
+    end
+end
+local function ClearReactiveAccent()
+    ns.Motion.Stop(reactiveKey);reactiveState="idle";PaintReactiveAlpha(0)
+end
+local function SetReactiveAccent(kind)
+    if folded or not root:IsShown() then return end
+    if kind==reactiveState then return end
+    local c=reactiveColors[kind] or reactiveColors.idle
+    local from=reactiveAlpha
+    ns.Motion.Stop(reactiveKey);reactiveState=kind
+    for _,part in ipairs(reactiveParts) do part.texture:SetVertexColor(c[1],c[2],c[3],1) end
+    -- No moving or flashing treatment once combat starts. Reduced motion
+    -- preserves the static palette, and a repeated paint never restarts it.
+    if Settings.Get("reduceMotion") or Combat() then PaintReactiveAlpha(c[4]);return end
+    ns.Motion.Value(reactiveKey,0,1,.48,function(_,p)
+        if Settings.Get("reduceMotion") or Combat() then PaintReactiveAlpha(c[4]);return end
+        local alpha=from+(c[4]-from)*p+c[5]*math.sin(math.pi*p)
+        PaintReactiveAlpha(math.max(0,math.min(.65,alpha)))
+    end)
+end
+function H.RefreshReactiveAccent()
+    ns.Motion.Stop(reactiveKey)
+    if folded or not root:IsShown() then ClearReactiveAccent();return end
+    PaintReactiveAlpha((reactiveColors[reactiveState] or reactiveColors.idle)[4])
+end
 local function PaintFold()
     local dy=folded and 4 or 0
     Place(brand,29,2+dy,31,32)
@@ -650,8 +711,14 @@ local function Tick()
     if not now then return end
     if snap and snap.active then
         local remaining=countdownUntil and countdownUntil-now
-        local mode=ns.CompetitiveLifecycle.GetSnapshot().duelMode
+        local agreement=ns.CompetitiveLifecycle.GetSnapshot()
+        local mode=agreement.duelMode
         local ranked=mode=="Ranked candidate"
+        local agreed=ranked and agreement.duelReason=="candidate" and agreement.peerState=="accepted"
+        if snap.state=="finishing" then SetReactiveAccent("active")
+        elseif remaining and remaining>0 then SetReactiveAccent(agreed and "rankedCountdown" or "countdown")
+        elseif not countdownUntil and agreed and snap.state=="accepted" then SetReactiveAccent("ranked")
+        else SetReactiveAccent("active") end
         local label=ranked and "Ranked candidate" or mode=="Unranked" and "Unranked duel" or "Duel in progress"
         if snap.state=="finishing" then state:SetText("Awaiting observed result")
         elseif remaining and remaining>0 then state:SetText(ranked and "Ranked countdown" or "Duel countdown")
@@ -691,6 +758,7 @@ local function Paint()
     note:SetTextColor(unpack(C.muted))
     if preview then
         rankHelp="Visual preview only."
+        SetReactiveAccent("active")
         selectedTargetGuid=nil;Layout("active")
         modeRank.selected=true;modePractice.selected=false
         state:SetText("SOLO PREVIEW - SIMULATED");timer:SetText("00:32")
@@ -703,6 +771,7 @@ local function Paint()
     end
     local sample=ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
     if sample then
+        SetReactiveAccent("idle")
         selectedTargetGuid=nil;Layout("selected",sample)
         state:SetText("Previous duel · Victory")
         PreviewSide(me,"Test Priest","PRIEST",{name="Contender",division=2,label="No active rank"},0,100)
@@ -722,6 +791,11 @@ local function Paint()
     if shownResult and now and now>=shownResult.untilTime then shownResult=nil;H.ApplyOpacity() end
     local outgoing=snap.challenge and snap.challenge.direction=="outgoing"
     local kind=snap.active and "active" or snap.challenge and (outgoing and "pending" or "incoming") or shownResult and "result" or snap.state=="idle" and target and "selected" or "idle"
+    if kind~="active" then
+        local result=kind=="result" and shownResult and shownResult.outcome
+        SetReactiveAccent(kind=="incoming" and "incoming" or kind=="pending" and "pending"
+            or result=="won" and "victory" or result=="lost" and "defeat" or "idle")
+    end
     selectedTargetGuid=kind=="selected" and target.guid or nil
     local actions=(kind=="selected" or kind=="result") and ns.Showdown and ns.Showdown.GetRematchState(snap)
     Layout(kind,actions)
@@ -838,7 +912,7 @@ local function Receive(s)
                 and s.last.finishObserved==true and s.last.resultObserved==true and s.last.conflict==false
             shownResult={text=confirmed and (labels[s.last.outcome] or "Result unknown") or "Result unknown",
                 duration=TimeText(type(s.last.endedAt)=="number" and countdownUntil and s.last.endedAt-countdownUntil or nil),
-                rating="Rating not confirmed",untilTime=Now()+6}
+                rating="Rating not confirmed",untilTime=Now()+6,outcome=confirmed and s.last.outcome or nil}
         end
         activeID,acceptedAt,countdownUntil=nil,nil,nil
     end
@@ -911,7 +985,7 @@ function H.IsFolded() return folded end
 function H.Fold(value)
     local want=value==true
     if want==folded then return end
-    StopDrag();StopLayout();CancelProbeRetry();folded=want
+    StopDrag();StopLayout();CancelProbeRetry();ClearReactiveAccent();folded=want
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     if folded then sessionPreview=false;if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
@@ -923,7 +997,7 @@ function H.Fold(value)
 end
 local events={"PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}
 root:SetScript("OnEvent",function(_,event,unit)
-    if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();preview=false;sessionPreview=false end
+    if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();preview=false;sessionPreview=false end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then H.ApplyPosition() end
     if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then
         if folded or preview or not participants:IsShown() then return end
@@ -957,7 +1031,7 @@ end)
 root:SetScript("OnHide",function()
     if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
-    StopDrag();StopLayout();hoverGeneration=hoverGeneration+1
+    StopDrag();StopLayout();ClearReactiveAccent();hoverGeneration=hoverGeneration+1
     sessionPreview=false;sessionCache=nil
     if unsubscribe then unsubscribe();unsubscribe=nil end
     if unsubscribeDiscovery then unsubscribeDiscovery();unsubscribeDiscovery=nil end

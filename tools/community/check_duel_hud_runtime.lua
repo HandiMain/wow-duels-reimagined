@@ -27,6 +27,7 @@ function methods:SetMinMaxValues(lo,hi)self.low,self.high=lo,hi end
 function methods:SetValue(v)self.value=v end
 function methods:SetTexture(t)self.texture=t end
 function methods:SetColorTexture(...)self.color={...}end
+function methods:SetVertexColor(...)self.vertex={...}end
 function methods:SetScale(v)self.scale=v end
 function methods:GetScale()return self.scale or 1 end
 function methods:GetEffectiveScale()return self.scale or 1 end
@@ -157,6 +158,18 @@ local function Select(name)
     target=name;root.scripts.OnEvent(root,"PLAYER_TARGET_CHANGED")
 end
 local function Publish(s)snap=s;duelListener(s)end
+local accents={}
+for _,f in ipairs(frames) do
+    if type(f.texture)=="string" and f.texture:find("ProfileEffectGlow.tga",1,true) then accents[#accents+1]=f end
+end
+assert(#accents==3 and accents[1].alpha==0 and not accents[1]:IsShown())
+local function Accent(alpha,r,g,b)
+    assert(math.abs(accents[1].alpha-alpha)<.001)
+    if alpha>0 then
+        local c=accents[1].vertex
+        assert(accents[1]:IsShown() and c and c[1]==r and c[2]==g and c[3]==b)
+    else assert(not accents[1]:IsShown()) end
+end
 local top=root.point[5]
 Select(nil);assert(not ranked:IsVisible() and VisibleText("Select a player to duel"))
 assert(root:GetHeight()==248,"idle resize is debounced")
@@ -171,16 +184,32 @@ Select("bystander");assert(VisibleText("rival") and not VisibleText("bystander")
 Publish({state="idle"});assert(root:GetHeight()==248)
 Publish({state="requested",challenge={direction="incoming",opponent=rival}})
 assert(root:GetHeight()==188 and not VisibleText("Cancel Request") and VisibleText("rival"))
+Accent(.38,1,.73,.32)
+prefs.reduceMotion=true;H.RefreshReactiveAccent();Accent(.38,1,.73,.32)
+prefs.reduceMotion=false
 now=110
 Publish({state="accepted",active={id=1,opponent=rival,acceptedAt=110,countdown=3},trace={{cycle=1,reason="countdown_observed",time=110}}})
 assert(root:GetHeight()==232 and VisibleText("3") and VisibleText("rival") and not VisibleText("Damage Done"))
+Accent(.27,1,.75,.39)
 now=115;root:GetScript("OnUpdate")(root,.3);assert(VisibleText("00:02"))
+Accent(.17,.95,.58,.23)
 H.Fold(true);Select(nil);assert(root:GetHeight()==42 and not root:GetScript("OnUpdate"))
+Accent(0)
 now=117;H.Fold(false);assert(root:GetHeight()==232 and VisibleText("00:04") and VisibleText("rival"))
 now=120;Publish({state="idle",last={id=1,outcome="won",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,reason="matching_result_and_finish",endedAt=120}})
 assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07") and VisibleText("Rating not confirmed"))
+Accent(.40,1,.79,.34)
 Select("newtarget");assert(root:GetHeight()==136 and VisibleText("Victory"))
 now=127;root:GetScript("OnUpdate")(root,.3);assert(root:GetHeight()==248 and VisibleText("newtarget"))
+Accent(0)
+now=128;Publish({state="accepted",active={id=2,opponent=rival,acceptedAt=128,countdown=3},trace={{cycle=2,reason="countdown_observed",time=128}}})
+now=140;Publish({state="idle",last={id=2,outcome="lost",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,reason="matching_result_and_finish",endedAt=140}})
+Accent(.32,.94,.18,.12)
+now=147;root:GetScript("OnUpdate")(root,.3);Accent(0)
+now=148;Publish({state="accepted",active={id=3,opponent=rival,acceptedAt=148}})
+now=150;Publish({state="idle",last={id=3,outcome="won",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=true,reason="matching_result_and_finish",endedAt=150}})
+Accent(0)
+now=157;root:GetScript("OnUpdate")(root,.3);Accent(0)
 Select(nil);H.Fold(true);FlushTimers();assert(root:GetHeight()==42)
 H.Fold(false);assert(root:GetHeight()==84)
 Select("target");assert(root:GetHeight()==248 and root.point[5]==top and #frames==frameCount)

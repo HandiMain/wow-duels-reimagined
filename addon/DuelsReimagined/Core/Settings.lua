@@ -1143,6 +1143,7 @@ function Settings.Set(key, value)
     end
     if key == "reduceMotion" and ns.PlayerShowcase and ns.PlayerShowcase.RefreshEffects then ns.PlayerShowcase.RefreshEffects() end
     if key == "reduceMotion" and ns.DuelCountdown then ns.DuelCountdown.Refresh() end
+    if key == "reduceMotion" and ns.DuelHUD then ns.DuelHUD.RefreshReactiveAccent() end
     if key == "reduceMotion" and ns.DuelResult then ns.DuelResult.Refresh() end
     if key == "reduceMotion" and ns.DuelBoundary then ns.DuelBoundary.Refresh() end
     if key == "reduceMotion" and ns.PatchNotes and
