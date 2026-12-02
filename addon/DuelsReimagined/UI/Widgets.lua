@@ -201,6 +201,34 @@ function Widgets.PressFeedback(button, hover, opts)
     end
     button._duelsPressFlash = flash
     local down = false
+    -- Optional physical feedback belongs to the existing press lifecycle.
+    local pressKey,pressAmount={},0
+    local function Reduced()
+        return ns.Settings and ns.Settings.Get("reduceMotion")==true
+    end
+    local function PaintPress(_,amount)
+        pressAmount=Reduced() and 0 or amount
+        if opts.pressVisual then opts.pressVisual(pressAmount) end
+    end
+    local function ResetPress()
+        if not opts.pressVisual then return end
+        Motion.Stop(pressKey)
+        PaintPress(nil,0)
+    end
+    local function Compress()
+        if not opts.pressVisual then return end
+        if Reduced() then ResetPress();return end
+        Motion.Value(pressKey,pressAmount,1,.075,PaintPress)
+    end
+    local function Release()
+        if not opts.pressVisual then return end
+        if Reduced() or math.abs(pressAmount)<.001 then ResetPress();return end
+        local from=pressAmount
+        Motion.Value(pressKey,0,1,.19,function(_,phase)
+            -- A soft, bounded rebound; always lands exactly at zero.
+            PaintPress(nil,from*(1-phase)*math.cos(phase*math.pi*1.25))
+        end)
+    end
     local function Enabled(self)
         return self.available ~= false and
             (not self.IsEnabled or self:IsEnabled())
@@ -208,11 +236,13 @@ function Widgets.PressFeedback(button, hover, opts)
     button:HookScript("OnMouseDown", function(self, mouse)
         if mouse ~= "LeftButton" or not Enabled(self) then return end
         down = true
+        Compress()
         Motion.Stop(flash, opts.downAlpha or 0.44)
         if hover then Motion.Fade(hover, opts.downHover or 0.40, 0.06) end
     end)
     button:HookScript("OnMouseUp", function(self, mouse)
         if mouse ~= "LeftButton" then return end
+        if down then Release() end
         down = false
         Motion.Fade(flash, 0, Motion.Duration("normal"))
         if hover then
@@ -232,14 +262,24 @@ function Widgets.PressFeedback(button, hover, opts)
     button:HookScript("OnLeave", function()
         if down then
             down = false
+            Release()
             Motion.Fade(flash, 0, Motion.Duration("quick"))
         end
     end)
     button:HookScript("OnHide", function()
         down = false
+        ResetPress()
         Motion.Stop(flash, 0)
         if hover then Motion.Stop(hover, 0) end
     end)
+    if opts.pressVisual then
+        button:HookScript("OnDisable",function()
+            down=false
+            ResetPress()
+            Motion.Stop(flash,0)
+            if hover then Motion.Stop(hover,0) end
+        end)
+    end
 end
 
 -- A light-weight universal reset affordance for future non-toggle widgets.

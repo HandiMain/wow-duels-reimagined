@@ -614,6 +614,9 @@ local function MenuPlate(button,kind,level,glow)
         for _,t in ipairs(textures) do t:SetAlpha(self.alpha) end
     end
     function group:GetAlpha() return self.alpha end
+    function group:SetTint(value)
+        for _,t in ipairs(textures) do t:SetVertexColor(value,value,value,1) end
+    end
     group:SetAlpha(group.alpha)
     return group
 end
@@ -621,7 +624,7 @@ end
 -- five tapered bands sample exactly the corresponding part of the plate,
 -- including the footer's fixed-width caps. No glow can spill outside it.
 -- All motion is owned by ns.Motion, separate from emblems and press feedback.
-local function ReflectMenuPlate(button,kind)
+local function ReflectMenuPlate(button,surface,kind)
     local spec=menuPlates[kind]
     local x,y,w,h=unpack(spec)
     local motion=ns.Motion
@@ -635,7 +638,7 @@ local function ReflectMenuPlate(button,kind)
     for _,segment in ipairs(segments) do
         segment.bands={}
         for i=1,#weights do
-            local band=MenuTexture(button,MENU_PLATES,"ARTWORK",2)
+            local band=MenuTexture(surface,MENU_PLATES,"ARTWORK",2)
             band:SetBlendMode("ADD")
             band:SetVertexColor(1,.86,.65)
             band:SetAlpha(0)
@@ -670,7 +673,7 @@ local function ReflectMenuPlate(button,kind)
                     local length=(last-first)*segment.span/span
                     MenuUV(band,source,y,length,h,256,256)
                     band:ClearAllPoints()
-                    band:SetPoint("TOPLEFT",button,"TOPLEFT",first,0)
+                    band:SetPoint("TOPLEFT",surface,"TOPLEFT",first,0)
                     band:SetSize(last-first,height)
                     band:SetAlpha(weights[i]*(kind=="close" and .70 or 1))
                 else
@@ -719,11 +722,11 @@ local emblemMotion={
     tournaments={lift=.044,zoom=.080,glow=.36,flash=.52,seconds=1.00,r=1,g=.78,b=.42},
     wargames={lift=.040,zoom=.075,glow=.31,flash=.48,seconds=.90,r=1,g=.85,b=.62},
 }
-local function LivingMenuEmblem(button,icon,key,spec)
+local function LivingMenuEmblem(button,surface,icon,key,spec)
     local profile=emblemMotion[key]
     if not profile or not spec then return end
     local motion=ns.Motion
-    local light=MenuTexture(button,MENU_EMBLEMS,"ARTWORK",4)
+    local light=MenuTexture(surface,MENU_EMBLEMS,"ARTWORK",4)
     MenuUV(light,spec[1],spec[2],spec[3],spec[4],512,128)
     light:SetAllPoints(icon)
     light:SetBlendMode("ADD")
@@ -741,7 +744,7 @@ local function LivingMenuEmblem(button,icon,key,spec)
         local scale=1+profile.zoom*amount
         icon:ClearAllPoints()
         icon:SetSize(state.width*scale,state.height*scale)
-        icon:SetPoint("TOP",button,"TOP",0,-state.buttonHeight*.055+state.buttonHeight*profile.lift*amount)
+        icon:SetPoint("TOP",surface,"TOP",0,-state.buttonHeight*.055+state.buttonHeight*profile.lift*amount)
         light:SetAlpha(math.min(.90,profile.glow*amount+profile.flash*spark))
     end
     local function SetAmount(_,value)
@@ -792,12 +795,17 @@ function Style.MenuButton(button,key,caption,opts)
     opts=opts or {}
     local primary=opts.primary==true
     local kind=primary and "sidebar" or opts.danger and "close" or "footer"
-    local base=MenuPlate(button,kind,-2,false)
-    local selected=MenuPlate(button,kind,-1,true)
-    local hover=MenuPlate(button,kind,0,true)
-    ReflectMenuPlate(button,kind)
+    -- Artwork moves on a non-interactive child; the real button keeps
+    -- its hit rectangle, routing and anchors.
+    local surface=CreateFrame("Frame",nil,button)
+    surface:EnableMouse(false)
+    surface:SetPoint("CENTER",button,"CENTER")
+    local base=MenuPlate(surface,kind,-2,false)
+    local selected=MenuPlate(surface,kind,-1,true)
+    local hover=MenuPlate(surface,kind,0,true)
+    ReflectMenuPlate(button,surface,kind)
     local spec=menuEmblems[key]
-    local icon=MenuTexture(button,opts.emblemTexture or (spec and MENU_EMBLEMS or "Interface\\Icons\\INV_Misc_QuestionMark"),"ARTWORK",3)
+    local icon=MenuTexture(surface,opts.emblemTexture or (spec and MENU_EMBLEMS or "Interface\\Icons\\INV_Misc_QuestionMark"),"ARTWORK",3)
     local aspect=opts.emblemAspect or 1
     if spec and not opts.emblemTexture then
         MenuUV(icon,spec[1],spec[2],spec[3],spec[4],512,128)
@@ -807,9 +815,9 @@ function Style.MenuButton(button,key,caption,opts)
     end
     local layoutEmblem
     if primary and not opts.textOnly and not opts.emblemTexture then
-        layoutEmblem=LivingMenuEmblem(button,icon,key,spec)
+        layoutEmblem=LivingMenuEmblem(button,surface,icon,key,spec)
     end
-    local label=Style.Text(button,primary and string.upper(caption) or caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
+    local label=Style.Text(surface,primary and string.upper(caption) or caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
         opts.labelColor or (primary and C.tabMuted or C.footerText),opts.outline~=false)
     label:SetJustifyH((primary or opts.textOnly) and "CENTER" or "LEFT")
     if opts.textOnly then icon:Hide() end
@@ -817,10 +825,11 @@ function Style.MenuButton(button,key,caption,opts)
     local function Layout()
         local w,h=button:GetWidth(),button:GetHeight()
         if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
+        surface:SetSize(w,h)
         icon:ClearAllPoints();label:ClearAllPoints()
         if opts.textOnly then
             local tw,th=math.max(1,w-14),math.max(1,h-6)
-            label:SetPoint("CENTER",button,"CENTER");label:SetSize(tw,th)
+            label:SetPoint("CENTER",surface,"CENTER");label:SetSize(tw,th)
             Style.ConstrainText(label,tw,th,9)
         elseif primary then
             local ih=math.max(1,math.min(h*.52,w*.57/aspect))
@@ -828,20 +837,20 @@ function Style.MenuButton(button,key,caption,opts)
                 layoutEmblem(ih*aspect,ih,h)
             else
                 icon:SetSize(ih*aspect,ih)
-                icon:SetPoint("TOP",button,"TOP",0,-h*.055)
+                icon:SetPoint("TOP",surface,"TOP",0,-h*.055)
             end
             local tw,th=math.max(1,w-12),math.max(1,h*.29)
-            label:SetSize(tw,th);label:SetPoint("TOP",button,"TOP",0,-h*.565)
+            label:SetSize(tw,th);label:SetPoint("TOP",surface,"TOP",0,-h*.565)
             Style.ConstrainText(label,tw,th,8)
         else
             -- Keep the compact icon from stealing the label's minimum
             -- readable width when footer destinations share a smaller budget.
             local ih=math.max(1,math.min(20,h*.76,w*.20/aspect))
             icon:SetSize(ih*aspect,ih)
-            icon:SetPoint("LEFT",button,"LEFT",8,0)
+            icon:SetPoint("LEFT",surface,"LEFT",8,0)
             local inset=8+ih*aspect+5
             local tw,th=math.max(1,w-inset-6),math.max(1,h-8)
-            label:SetPoint("LEFT",button,"LEFT",inset,0);label:SetSize(tw,th)
+            label:SetPoint("LEFT",surface,"LEFT",inset,0);label:SetSize(tw,th)
             Style.ConstrainText(label,tw,th,8)
         end
     end
@@ -859,11 +868,17 @@ function Style.MenuButton(button,key,caption,opts)
     -- Same event-driven press owner as every other interactive control.
     -- The transient sheen uses this exact artwork, not a second border.
     ns.Widgets.PressFeedback(button, hover, {
-        hoverAlpha=.24,clickAlpha=.38,
-        flashFactory=function() return MenuPlate(button,kind,1,true) end,
+        hoverAlpha=.24,clickAlpha=.38,downAlpha=.06,downHover=.12,
+        flashFactory=function() return MenuPlate(surface,kind,1,true) end,
+        pressVisual=function(amount)
+            surface:SetScale(1-.04*amount)
+            surface:ClearAllPoints()
+            surface:SetPoint("CENTER",button,"CENTER",0,-(primary and 1.8 or 1.0)*amount)
+            base:SetTint(1-.16*math.max(0,amount))
+        end,
     })
     button.label,button.icon=label,icon
-    return {base=base,selected=selected,hover=hover,icon=icon,label=label}
+    return {base=base,selected=selected,hover=hover,icon=icon,label=label,surface=surface}
 end
 
 -- Interactive buttons own native text/callbacks; only the decorative relief

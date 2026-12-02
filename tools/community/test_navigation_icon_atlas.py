@@ -54,8 +54,10 @@ class NavigationIconAtlasTests(unittest.TestCase):
             self.assertIn(token, nav)
         style = source("UI/Style.lua")
         for token in ("local MENU_PLATES=", "local MENU_EMBLEMS=", "function Style.MenuButton(",
-                      'icon:SetPoint("TOP",button,"TOP",0,-h*.055)',
-                      'label:SetPoint("TOP",button,"TOP",0,-h*.565)',
+                      'icon:SetPoint("TOP",surface,"TOP",0,-h*.055)',
+                      'label:SetPoint("TOP",surface,"TOP",0,-h*.565)',
+                      'surface:EnableMouse(false)',
+                      'surface:SetScale(1-.04*amount)',
                       "Style.ConstrainText(label,tw,th,8)",
                       "ns.Widgets.PressFeedback(button, hover, {"):
             self.assertIn(token, style)
