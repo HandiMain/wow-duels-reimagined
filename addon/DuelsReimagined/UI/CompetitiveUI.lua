@@ -276,8 +276,8 @@ local function List(parent,kind,rowHeight,click)
     bar=W.ScrollBar(f,function()return visible,total,offset end,f.SetOffset,{rowPixels=rowHeight})
     return f
 end
--- Fixed-size graph pool. Textures rather than per-match frames; no OnUpdate.
-local function Graph(parent)
+-- Fixed-size graph pool. One shared, bounded entrance tween per opening.
+local function Graph(parent,owner)
     local f=CreateFrame("Frame",nil,parent)
     local grid,labels,vertical,segments,areas,dots,ticks={}, {}, {}, {}, {}, {}, {}
     for i=1,5 do
@@ -295,8 +295,40 @@ local function Graph(parent)
     local function Hide()
         for i=1,48 do areas[i]:Hide();dots[i]:Hide();segments[i]:Hide() end
     end
+    local xs,ys,lengths,fractions={},{},{},{}
+    local count,progress,played=0,1,false
+    local function Reduced()
+        return ns.Settings and ns.Settings.Get and ns.Settings.Get("reduceMotion")==true
+    end
+    local function Reveal(_,value)
+        if Reduced() then M.Stop(f);value=1 end
+        progress=value
+        local edge=value*math.max(1,count-1)
+        for i=1,count do
+            local part=i==1 and 1 or math.max(0,math.min(1,edge-(i-2)))
+            if fractions[i]~=part then
+                fractions[i]=part
+                dots[i]:SetAlpha(i==1 and 1 or math.max(0,(part-.82)/.18))
+                if i>1 then
+                    local dx,dy=xs[i]-xs[i-1],ys[i]-ys[i-1]
+                    local length=lengths[i]*part
+                    local line=segments[i]
+                    Place(line,f,xs[i-1]+dx*part/2-length/2,ys[i-1]+dy*part/2-1,length,2)
+                    line:SetAlpha(part>0 and 1 or 0)
+                    areas[i]:SetAlpha(.18*part)
+                end
+            end
+        end
+    end
+    local function ResetEntrance()
+        M.Stop(f);Reveal(f,1);played=false
+    end
+    -- Panel switches and owner close both end the same visibility epoch.
+    parent:HookScript("OnHide",ResetEntrance)
+    owner:HookScript("OnHide",ResetEntrance)
     function f.Paint(points)
         Hide()
+        count=0
         local w,h=f:GetWidth(),f:GetHeight()
         local x0,y0=43,7
         local plotW,plotH=math.max(1,w-53),math.max(1,h-27)
@@ -304,7 +336,13 @@ local function Graph(parent)
         for _,p in ipairs(points) do low=math.min(low or p.rating,p.rating);high=math.max(high or p.rating,p.rating) end
         no:SetShown(not low)
         footer:SetShown(low~=nil);endLabel:SetShown(low~=nil)
-        if not low then for i=1,5 do grid[i]:Hide();labels[i]:Hide() end;for i=1,7 do vertical[i]:Hide();ticks[i]:Hide() end;return end
+        if not low then
+            M.Stop(f);progress=1
+            if f:IsVisible() then played=true end
+            for i=1,5 do grid[i]:Hide();labels[i]:Hide() end
+            for i=1,7 do vertical[i]:Hide();ticks[i]:Hide() end
+            return
+        end
         local step=math.max(50,math.ceil((high-low)/4/50)*50)
         low=math.max(0,math.floor(low/step)*step);high=math.max(low+step*4,math.ceil(high/step)*step)
         for i=1,5 do
@@ -323,22 +361,35 @@ local function Graph(parent)
             ticks[i]:SetText(dateFn and value.time and dateFn("!%b %d",value.time) or tostring(idx))
             ticks[i]:SetShown(i==1 or i==7 or plotW>=420 or i%2==1)
         end
-        local count=math.min(48,#points);local prevX,prevY
+        count=math.min(48,#points);local prevX,prevY
         for i=1,count do
             local idx=count==1 and 1 or math.floor(1+(i-1)*(#points-1)/(count-1)+.5)
             local p=points[idx]
             local x=x0+(count==1 and plotW/2 or plotW*(i-1)/(count-1))
             local y=y0+plotH*(high-p.rating)/(high-low)
+            xs[i],ys[i],fractions[i]=x,y,nil
             Place(dots[i],f,x-2,y-2,4,4);dots[i]:Show()
             if prevX then
                 local dx,dy=x-prevX,y-prevY
                 local length=math.sqrt(dx*dx+dy*dy)
+                lengths[i]=length
                 local line=segments[i];Place(line,f,(prevX+x)/2-length/2,(prevY+y)/2-1,length,2)
                 line:SetRotation(-math.atan2(dy,dx));line:Show()
                 local top=(prevY+y)/2
                 Place(areas[i],f,prevX,top,math.max(1,dx),math.max(1,y0+plotH-top));areas[i]:Show()
             end
             prevX,prevY=x,y
+        end
+        if not f:IsVisible() or Reduced() or count<2 then
+            M.Stop(f);Reveal(f,1)
+            if f:IsVisible() then played=true end
+        elseif not played then
+            played=true
+            Reveal(f,0)
+            M.Value(f,0,1,.65,Reveal)
+        else
+            -- Refresh and resize preserve the current reveal phase.
+            Reveal(f,progress)
         end
     end
     return f
@@ -545,7 +596,7 @@ for i=1,5 do
     leaderRows[i]=Row(leaders,"mini",function(item)OpenProfile(item.id)end)
 end
 local graphPanel=Header(hall,"Rating Progression")
-local hallGraph=Graph(graphPanel)
+local hallGraph=Graph(graphPanel,hall)
 local hallFilter="This Season"
 local graphButtons={}
 for _,key in ipairs({"This Season","Last 30 days","All time"}) do
@@ -783,7 +834,7 @@ profileChoice.SetValues(Seasons(),profileSeason)
 profileView.profileStats=Panel(profile)
 profileView.profileMetrics=Metrics(profileView.profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
 profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression")
-profileView.profileGraph=Graph(profileView.profileGraphPanel)
+profileView.profileGraph=Graph(profileView.profileGraphPanel,card)
 profileView.profileGraphMetrics=Metrics(profileView.profileGraphPanel,{"Peak Rating","This Season"})
 profileView.seasonsPanel=Header(profile,"Season History")
 profileView.opponentPanel=Header(profile,"Competitive Opponents","Hall")
