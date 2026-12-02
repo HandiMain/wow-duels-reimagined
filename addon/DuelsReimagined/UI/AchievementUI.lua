@@ -8,6 +8,39 @@ local tourSlots={tourbegin=0,tourfinal=1,tourwin=2,tourreign=3,toursweep=4,toura
 local expansionSlots={rematch=10,familiar=11,eternalrival=12,regular=13,wayoflife=14,nemesis=15,revenge=16,rankedrivals=17,
     tourcontender=18,tourbacktoback=19,tourstalwart=20,tourceremonies=21,tourgrandhost=22,tourbigstage=23,tourpath=24,collector=25}
 local rims=setmetatable({},{__mode="k"})
+local BADGE_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\AchievementBadgeMask.tga"
+local badgeMasks=setmetatable({},{__mode="k"})
+-- Original badge and ornamental rim share one silhouette mask. Keep
+-- interior shading, but never let opaque atlas corners cover the UI.
+local function MaskBadge(t,parent)
+    parent=parent or (t.GetParent and t:GetParent())
+    if not parent or not parent.CreateMaskTexture or not t.AddMaskTexture or not t.RemoveMaskTexture then return end
+    local entry=badgeMasks[t]
+    if not entry then
+        local ok,mask=pcall(function()
+            local m=parent:CreateMaskTexture()
+            m:SetTexture(BADGE_MASK,"CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+            m:SetAllPoints(t)
+            return m
+        end)
+        if not ok or not mask then return end
+        entry={mask=mask};badgeMasks[t]=entry
+    end
+    if not entry.applied then
+        local ok=pcall(t.AddMaskTexture,t,entry.mask)
+        entry.applied=ok
+    end
+    local rim=rims[t]
+    if rim and rim.AddMaskTexture and entry.rim~=rim then
+        if pcall(rim.AddMaskTexture,rim,entry.mask) then entry.rim=rim end
+    end
+end
+local function ClearBadgeMask(t)
+    local entry=badgeMasks[t]
+    if entry and entry.applied then
+        if pcall(t.RemoveMaskTexture,t,entry.mask) then entry.applied=false end
+    end
+end
 local colors={{.65,.65,.65,1},{.42,.85,.28,1},{.34,.68,1,1},{.73,.38,1,1},{1,.65,.16,1}}
 -- Stable artwork keys, independent of catalogue ordering or unlock logic.
 local iconSlots={
@@ -40,6 +73,7 @@ end
 local function ShowFrame(t,parent)
     local rim=FrameOverlay(t,parent)
     if not rim then return end
+    MaskBadge(t,parent)
     rim:ClearAllPoints();rim:SetAllPoints(t)
     rim:SetVertexColor(1,1,1,1);rim:Show()
 end
@@ -49,8 +83,8 @@ local function PaintIcon(t,slot,parent)
     Sample(t,(slot%6)*128+8,math.floor(slot/6)*128+8,112,112)
     ShowFrame(t,parent)
 end
-local function Framed(t,slot)
-    HideFrame(t)
+local function Framed(t,slot,parent)
+    HideFrame(t);MaskBadge(t,parent)
     local x,y=(slot%8)*128,math.floor(slot/8)*128
     t:SetTexture(FRAMED_ART)
     t:SetTexCoord((x+.5)/1024,(x+127.5)/1024,(y+.5)/512,(y+127.5)/512)
@@ -62,18 +96,18 @@ end
 function U.PaintAchievementIcon(t,id,hidden,parent)
     if not hidden and challengeIcons[id] then
         local art=ns.ChallengesUI
-        if art and art.IsReward(id) then HideFrame(t);art.PaintReward(t,id)
+        if art and art.IsReward(id) then HideFrame(t);ClearBadgeMask(t);art.PaintReward(t,id)
         else ChallengeIcon(t,challengeIcons[id],parent) end
         return
     end
     local slot=not hidden and (tourSlots[id] or expansionSlots[id])
-    if slot then Framed(t,slot);return end
+    if slot then Framed(t,slot,parent);return end
     PaintIcon(t,hidden and HIDDEN_SLOT or iconSlots[id] or HIDDEN_SLOT,parent)
 end
 local function CategoryIcon(t,cat,index)
     if cat=="Tournaments" then Framed(t,9)
     elseif cat=="Challenges" then
-        if ns.ChallengesUI then HideFrame(t);ns.ChallengesUI.PaintCategory(t)
+        if ns.ChallengesUI then HideFrame(t);ClearBadgeMask(t);ns.ChallengesUI.PaintCategory(t)
         else ChallengeIcon(t,"INV_Misc_Book_09") end
     else PaintIcon(t,29+index) end
 end
