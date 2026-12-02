@@ -95,6 +95,8 @@ function U.Create(parent,callbacks)
         local index=i
         local slot=CreateFrame("Frame",nil,f)
         S.Skin(slot,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=.65})
+        local slotArt=slot:CreateTexture(nil,"BACKGROUND",nil,3)
+        slotArt:SetAllPoints(slot);ns.PlayerShowcase.PaintProfilePart(slotArt,"hero");slotArt:SetAlpha(.24)
         slot.number=Text(slot,tostring(i),11,C.pale,"CENTER")
         slot.iconHolder=CreateFrame("Frame",nil,slot);slot.iconHolder:EnableMouse(true)
         slot.icon=slot.iconHolder:CreateTexture(nil,"ARTWORK");slot.icon:SetAllPoints(slot.iconHolder)

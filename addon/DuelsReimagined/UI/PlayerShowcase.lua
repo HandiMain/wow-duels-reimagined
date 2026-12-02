@@ -309,34 +309,53 @@ function P.CreateEffectLayer(parent,anchor)
     f.Refresh=Refresh
     f:Hide();return f
 end
--- Ornamental trim built from the same isolated sculpted metal parts
--- used by the Duel Widget. No backdrop pixels, text, or hit targets.
+-- Approved profile-specific artwork. Each texture samples only its own
+-- isolated decorative component; no complete screenshot or baked data.
+local PROFILE_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileCinematicParts.png"
+local profileCells={
+    header={0,0,128,24},hero={0,24,128,28},graph={0,52,128,32},
+    tabOn={128,0,80,20},tabOff={128,20,80,20},
+    topLeft={128,40,24,24},topRight={152,40,24,24},
+    bottomLeft={176,40,24,24},bottomRight={200,40,24,24},
+    topRail={128,64,48,8},bottomRail={128,72,48,8},
+    leftRail={176,64,8,48},rightRail={184,64,8,48},
+    portraitCorner={192,64,24,24},jewel={216,64,32,24},
+    allianceBanner={0,84,32,44},
+}
+function P.PaintProfilePart(tex,key,flipX,flipY)
+    local c=assert(profileCells[key])
+    local l,r=(c[1]+.5)/256,(c[1]+c[3]-.5)/256
+    local top,bottom=(c[2]+.5)/128,(c[2]+c[4]-.5)/128
+    tex:SetTexture(PROFILE_ART)
+    tex:SetTexCoord(flipX and r or l,flipX and l or r,flipY and bottom or top,flipY and top or bottom)
+    if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+end
 function P.CreateCinematicTrim(parent,corner,jewel)
     local host=CreateFrame("Frame",nil,parent)
     host:SetAllPoints(parent);host:EnableMouse(false)
     host:SetFrameLevel(parent:GetFrameLevel()+4)
-    local function Part(x,y,w,h,flip)
+    local function Part(key,fx,fy)
         local tex=host:CreateTexture(nil,"OVERLAY")
-        tex:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png")
-        local l,r=(x+.5)/1024,(x+w-.5)/1024
-        tex:SetTexCoord(flip and r or l,flip and l or r,(y+.5)/512,(y+h-.5)/512)
+        P.PaintProfilePart(tex,key,fx,fy)
         return tex
     end
-    local tl,tr=Part(2,2,70,74),Part(76,2,70,74)
-    local bl,br=Part(150,2,85,69),Part(239,2,85,69)
+    local tl=Part(jewel and "portraitCorner" or "topLeft")
+    local tr=Part(jewel and "portraitCorner" or "topRight",jewel)
+    local bl=Part(jewel and "portraitCorner" or "bottomLeft",false,jewel)
+    local br=Part(jewel and "portraitCorner" or "bottomRight",jewel,jewel)
     for _,v in ipairs({{tl,"TOPLEFT"},{tr,"TOPRIGHT"},{bl,"BOTTOMLEFT"},{br,"BOTTOMRIGHT"}}) do
         v[1]:SetSize(corner,corner);v[1]:SetPoint(v[2],host,v[2])
     end
-    local top,bottom=Part(330,2,160,17),Part(330,23,160,26)
-    top:SetPoint("TOPLEFT",tl,"TOPRIGHT",-2,0);top:SetPoint("TOPRIGHT",tr,"TOPLEFT",2,0);top:SetHeight(7)
-    bottom:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT",-2,0);bottom:SetPoint("BOTTOMRIGHT",br,"BOTTOMLEFT",2,0);bottom:SetHeight(9)
-    local left,right=Part(2,82,20,320),Part(2,82,20,320,true)
-    left:SetPoint("TOPLEFT",tl,"BOTTOMLEFT",0,2);left:SetPoint("BOTTOMLEFT",bl,"TOPLEFT",0,-2);left:SetWidth(6)
-    right:SetPoint("TOPRIGHT",tr,"BOTTOMRIGHT",0,2);right:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT",0,-2);right:SetWidth(6)
+    local top,bottom=Part("topRail"),Part("bottomRail")
+    top:SetPoint("TOPLEFT",tl,"TOPRIGHT",-1,0);top:SetPoint("TOPRIGHT",tr,"TOPLEFT",1,0);top:SetHeight(jewel and 6 or 9)
+    bottom:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT",-1,0);bottom:SetPoint("BOTTOMRIGHT",br,"BOTTOMLEFT",1,0);bottom:SetHeight(jewel and 6 or 10)
+    local left,right=Part("leftRail"),Part("rightRail")
+    left:SetPoint("TOPLEFT",tl,"BOTTOMLEFT",0,1);left:SetPoint("BOTTOMLEFT",bl,"TOPLEFT",0,-1);left:SetWidth(jewel and 6 or 9)
+    right:SetPoint("TOPRIGHT",tr,"BOTTOMRIGHT",0,1);right:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT",0,-1);right:SetWidth(jewel and 6 or 9)
     if jewel then
-        local upper,lower=Part(496,2,130,57),Part(496,2,130,57)
-        upper:SetSize(40,18);upper:SetPoint("TOP",host,"TOP",0,2)
-        lower:SetSize(40,18);lower:SetPoint("BOTTOM",host,"BOTTOM",0,-2)
+        local upper,lower=Part("jewel"),Part("jewel")
+        upper:SetSize(37,25);upper:SetPoint("TOP",host,"TOP",0,9)
+        lower:SetSize(37,25);lower:SetPoint("BOTTOM",host,"BOTTOM",0,-9)
     end
     return host
 end
@@ -344,7 +363,7 @@ function P.Create(parent)
     local panel=CreateFrame("Frame",nil,parent)
     local border=P.CreateBorder(panel)
     -- Separate decorative trim, above the live model and existing effects.
-    local trimHost=P.CreateCinematicTrim(panel,24,true)
+    local trimHost=P.CreateCinematicTrim(panel,29,true)
     local backdrop=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     backdrop:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-6);backdrop:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,38)
     backdrop:SetColorTexture(.065,.055,.048,1)
