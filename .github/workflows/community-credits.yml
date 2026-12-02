@@ -40,15 +40,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: develop
+          ref: ${{ github.event_name == 'push' && github.sha || 'develop' }}
           persist-credentials: true
           fetch-depth: 1
 
-      - name: Parse every addon Lua file (syntax only)
+      - name: Audit every addon Lua file (Lua 5.1 compiler)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y lua5.1
-          find addon/DuelsReimagined -name '*.lua' -type f -print0 | xargs -0 -r -n 1 luac5.1 -p
+          git rev-parse HEAD
+          python3 tools/community/audit_lua_limits.py
 
       - name: Execute Search and SavedVariables runtime contracts (Lua 5.1)
         run: |
