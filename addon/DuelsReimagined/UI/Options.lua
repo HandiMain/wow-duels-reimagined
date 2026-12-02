@@ -1269,14 +1269,13 @@ function Options.Refresh()
     resetSession:SetEnabled(ns.CompetitiveStorage.LocalRecordingEnabled())
     -- Font scaling can change the one/two-column breakpoint without
     -- changing window dimensions. Keep the adaptive layout in sync.
-    appearance:Relayout(appearance:GetWidth())
-    interface:Relayout(interface:GetWidth())
-    widgetPage:Relayout(widgetPage:GetWidth())
-    combatVisuals:Relayout(combatVisuals:GetWidth())
-    appearance.scrollBar:Refresh()
-    interface.scrollBar:Refresh()
-    widgetPage.scrollBar:Refresh()
-    combatVisuals.scrollBar:Refresh()
+    for _,page in ipairs({appearance,interface,widgetPage,combatVisuals}) do
+        local width=page:GetWidth()
+        page:Relayout(width)
+        -- LayoutPage already refreshes the scrollbar for usable widths.
+        -- Retain the fallback when the frame has not been sized yet.
+        if width<=1 then page.scrollBar:Refresh() end
+    end
 end
 
 -- Navigation only requests positions; this module remains the single owner
@@ -1308,7 +1307,7 @@ function Options.Show(pageKey)
     widgetPage.scrollOwner:SetShown(pageKey == "widget")
     combatVisuals.scrollOwner:SetShown(pageKey == "combatvisuals")
     local page=ScrollPage(pageKey)
-    if page then page:Relayout(page:GetWidth());Options.Refresh() end
+    if page then Options.Refresh() end
 end
 
 Window.frame:HookScript("OnHide", Widgets.CloseChoices)
