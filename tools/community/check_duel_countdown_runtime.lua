@@ -525,6 +525,29 @@ resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
 assert(vignette.alpha==0 and not vignette:IsShown() and not ns.Motion.GetRuntimeState().driver)
 print("Result vignette pulse: PASS (one reveal clock, bounded peaks, persistent hold, normal exit, setting and motion interruption, cleanup)")
 print("Duel result: PASS (simulated preview, observed result gate, deduplication, duration, combat deferral, vignette, reveal and cleanup)")
+-- The single result owner uses its existing timer and explicit scope.
+prefs.reduceMotion=true
+snap={scope="LOCAL",state="idle"}
+local recap=0
+assert(R.PreviewShowdownFinale("won",5,function()recap=recap+1 end))
+assert(R.IsShowdownFinaleVisible() and Text("SERIES VICTORY") and Text("BEST OF 5  ·  UNRANKED  ·  SIMULATED"))
+assert(not ns.Motion.GetRuntimeState().driver and R.GetDiagnosticResources().timers==1)
+Advance(now+4);assert(recap==1 and not R.IsShowdownFinaleVisible())
+assert(R.PreviewShowdownFinale("lost",3) and Text("SERIES DEFEAT"))
+R.CancelShowdownFinale();assert(not resultRoot:IsShown())
+assert(not R.PreviewShowdownFinale("won",7))
+local complete={scope="PRIVATE_TEST",state="complete",rankEligible=false,id="test-series",bestOf=3,
+    peer={name="Peer",guid="Player-2-B"},score=2,opponentScore=1,rounds={{outcome="won"},{outcome="lost"},{outcome="won"}}}
+ns.ShowdownSession={IsTestBuild=function()return true end,GetSnapshot=function()return complete end}
+complete.state="confirming";assert(not R.ShowShowdownFinale())
+complete.state="complete";complete.score=1;assert(not R.ShowShowdownFinale())
+complete.score=2;assert(R.ShowShowdownFinale() and Text("BEST OF 3  ·  UNRANKED  ·  PRIVATE TEST"))
+assert(not R.ShowShowdownFinale())
+Advance(now+4);assert(not R.ShowShowdownFinale())
+ns.ShowdownSession=nil
+assert(R.Preview("won") and Text("VICTORY"));Advance(now+6)
+prefs.reduceMotion=false
+print("Showdown finale: PASS (scope, completed round evidence, single presentation, no duplicate, recap and ordinary result restoration)")
 
 -- Result audio is an extension of the same catalogue/handle. Actual result
 -- renderer triggers it only on reveal; countdown cleanup is scope-specific.

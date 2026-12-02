@@ -5,6 +5,7 @@ local U={};ns.ShowdownUI=U
 local S,C=ns.Style,ns.Style.color
 local root,fields,stage,widget,bestOf,expires,timer,unsubscribe
 local livePanel,liveBoard,liveKey,dismissed
+local finaleKey
 local HideLive
 local function SafeRead(fn,...)
     if type(fn)~="function" then return nil end
@@ -46,6 +47,7 @@ function U.Stop(quiet)
     if root then ns.Motion.Stop(root);root:Hide();root:SetAlpha(1)end
     if ns.TournamentHUD and ns.TournamentHUD.HideShowdownPreview then ns.TournamentHUD.HideShowdownPreview()end
     if ns.DuelCountdown and ns.DuelCountdown.CancelShowdownPreview then ns.DuelCountdown.CancelShowdownPreview()end
+    if ns.DuelResult and ns.DuelResult.CancelShowdownFinale then ns.DuelResult.CancelShowdownFinale() end
     if repaint and not quiet and ns.DuelHUD then ns.DuelHUD.Refresh()end
 end
 events:SetScript("OnEvent",function()U.Stop()end)
@@ -206,6 +208,12 @@ function U.Preview(kind,best)
             local ok,why=ns.DuelCountdown.PreviewShowdown(round)
             if not ok then U.Stop();return false,why end
         end
+    elseif kind=="victory" or kind=="defeat" then
+        local R=ns.DuelResult
+        local function Recap()
+            if stage==kind and Safe() then ShowPanel(kind) end
+        end
+        if not R or not R.PreviewShowdownFinale or not R.PreviewShowdownFinale(kind=="victory" and "won" or "lost",best,Recap) then Recap() end
     else ShowPanel(kind)end
     return true
 end
@@ -228,6 +236,8 @@ liveEvents:SetScript("OnEvent",function(_,event,unit)
     else ns.TournamentHUD.RefreshObservedHealth()end
 end)
 HideLive=function()
+    if finaleKey and ns.DuelResult and ns.DuelResult.CancelShowdownFinale then ns.DuelResult.CancelShowdownFinale() end
+    finaleKey=nil
     if livePanel and root then ns.Motion.Stop(root);root:Hide();root:SetAlpha(1)end
     livePanel=nil;liveKey=nil;SetBoard(false)
 end
@@ -301,6 +311,24 @@ function U.RefreshLive(s)
     if board and ns.TournamentHUD.ShowShowdownLive(s,Status(s)) then SetBoard(true)else SetBoard(false)end
     if combat or duel or s.state=="fighting" or s.state=="confirming" then
         if livePanel and root then root:Hide()end;livePanel=nil;liveKey=nil;return
+    end
+    local R=ns.DuelResult
+    if s.state=="complete" and R and R.ShowShowdownFinale then
+        if finaleKey==key and R.IsShowdownFinaleVisible() then return end
+        if finaleKey~=key then
+            local function Recap()
+                if finaleKey==key then U.RefreshLive(L.GetSnapshot()) end
+            end
+            finaleKey=key
+            if R.ShowShowdownFinale(Recap) then
+                if root then ns.Motion.Stop(root);root:Hide() end
+                livePanel=nil;liveKey=nil
+                return
+            end
+        end
+    elseif finaleKey then
+        if R and R.CancelShowdownFinale then R.CancelShowdownFinale() end
+        finaleKey=nil
     end
     Build()
     local changed=liveKey~=key

@@ -8,6 +8,8 @@ local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
 local scene,background,stripSkin
+local seriesScore,seriesCaption,seriesGlow
+local lastSeriesKey
 local timer,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
 local vignettePulse=false
@@ -57,6 +59,12 @@ local function Build()
     crest=ns.Chrome.Icon(card,"Hall");crest:SetSize(64,64);crest:SetPoint("TOP",card,"TOP",0,-1)
     heading=Label(card,"VICTORY",48,590,58,-74,C.pale,"display")
     subtitle=Label(card,"",21,600,36,-133,C.text)
+    -- Separate score text and a feathered accent share the default result.
+    seriesScore=Label(card,"",66,440,82,-157,C.pale,"display");seriesScore:Hide()
+    seriesCaption=Label(card,"",15,590,26,-244,C.muted);seriesCaption:Hide()
+    seriesGlow=scene:CreateTexture(nil,"ARTWORK")
+    seriesGlow:SetTexture(MEDIA.."ProfileEffectGlow.tga");seriesGlow:SetBlendMode("ADD")
+    seriesGlow:SetSize(480,128);seriesGlow:SetPoint("TOP",scene,"TOP",0,-142);seriesGlow:Hide()
     local metaRow=CreateFrame("Frame",nil,card)
     metaRow:SetSize(490,38);metaRow:SetPoint("TOP",card,"TOP",0,-172)
     meta=Style.Text(metaRow,"",15,C.pale);meta:SetSize(238,30);meta:SetPoint("LEFT")
@@ -105,6 +113,11 @@ local function Clear()
     if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
 end
+local function Finish()
+    local done=current and current.finish
+    Clear()
+    if done then done() end
+end
 local function Arm(seconds,fn)
     CancelTimer()
     if not C_Timer or type(C_Timer.NewTimer)~="function" then Clear();return end
@@ -152,20 +165,36 @@ local function Progress(v)
     subtitle:SetAlpha(math.max(0,math.min(1,(p-.12)*1.7)))
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     PaintVignette()
+    if current and current.series then
+        local scoreAlpha=math.max(0,math.min(1,(p-.20)*2.1))
+        seriesScore:SetAlpha(scoreAlpha)
+        seriesCaption:SetAlpha(scoreAlpha)
+        seriesGlow:SetAlpha(.24*scoreAlpha)
+    end
 end
 local function Show(data)
     if not S.Get("duelResultVisual") or not Idle() then return false end
     Clear();Build();current=data;Layout()
     local win=data.outcome=="won" or data.outcome=="they_fled"
-    heading:SetText(data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
+    heading:SetText(data.series and (win and "SERIES VICTORY" or "SERIES DEFEAT") or data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
     if win then heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14)
     else heading:SetTextColor(1,.53,.42);edge.texture:SetVertexColor(.66,.09,.07) end
     local opponent=data.opponent or "your opponent"
-    if data.champion then subtitle:SetText(data.champion.." wins the tournament")
+    if data.series then subtitle:SetText("Showdown complete  ·  "..opponent)
+    elseif data.champion then subtitle:SetText(data.champion.." wins the tournament")
     elseif data.spectated then subtitle:SetText((data.winnerName or "Winner").." defeated "..opponent)
     elseif data.outcome=="they_fled" then subtitle:SetText(opponent.." retreated")
     elseif data.outcome=="fled" then subtitle:SetText("You retreated from "..opponent)
     else subtitle:SetText(win and "You defeated "..opponent or "You were defeated by "..opponent) end
+    local series=data.series==true
+    meta:SetShown(not series);rank:SetShown(not series);detail:SetShown(not series);strip:SetShown(not series)
+    seriesScore:SetShown(series);seriesCaption:SetShown(series);seriesGlow:SetShown(series)
+    if series then
+        local gold=win and "|cffffd987" or "|cffe28c83"
+        seriesScore:SetText(gold..data.score.."|r  |cffb9a17c:|r  |cffd1c9bc"..data.opponentScore.."|r")
+        seriesCaption:SetText("BEST OF "..data.bestOf.."  ·  UNRANKED  ·  "..(data.preview and "SIMULATED" or "PRIVATE TEST"))
+        seriesGlow:SetVertexColor(win and 1 or .85,win and .63 or .12,win and .18 or .07,1)
+    end
     local duration=data.duration
     meta:SetText(duration and string.format("Duel duration: %02d:%02d",math.floor(duration/60),math.floor(duration%60)) or "Duration not observed")
     if data.privateTournament then
@@ -186,10 +215,10 @@ local function Show(data)
     if ns.CountdownAudio then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
     M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
-    Arm(5.3,function()
+    Arm(data.series and 3.2 or 5.3,function()
         M.Value(animation,1,0,.55,function(_,p)
             Progress(p)
-            if p<=0 then Clear() end
+            if p<=0 then Finish() end
         end)
     end)
     return true
@@ -246,6 +275,56 @@ function R.Preview(outcome)
     if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
     return Show({preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28})
 end
+-- A series finale never trusts a caller-supplied live score. Read the
+-- completed, mutually committed engine snapshot and verify its round totals.
+local function SeriesData(s,preview,finish)
+    if type(s)~="table" or s.state~="complete" or s.rankEligible~=false
+        or (s.bestOf~=3 and s.bestOf~=5) or type(s.peer)~="table"
+        or type(s.peer.name)~="string" or #s.peer.name==0 or #s.peer.name>128
+        or not Number(s.score) or not Number(s.opponentScore)
+        or s.score~=math.floor(s.score) or s.opponentScore~=math.floor(s.opponentScore)
+        or s.score<0 or s.opponentScore<0 or type(s.rounds)~="table" then return nil end
+    local needed=(s.bestOf+1)/2
+    if not ((s.score==needed and s.opponentScore<needed) or (s.opponentScore==needed and s.score<needed)) then return nil end
+    if #s.rounds~=s.score+s.opponentScore then return nil end
+    local won,lost=0,0
+    for _,row in ipairs(s.rounds) do
+        if type(row)~="table" then return nil end
+        if row.outcome=="won" then won=won+1 elseif row.outcome=="lost" then lost=lost+1 else return nil end
+    end
+    if won~=s.score or lost~=s.opponentScore then return nil end
+    return {series=true,preview=preview,outcome=won==needed and "won" or "lost",
+        opponent=s.peer.name,score=won,opponentScore=lost,bestOf=s.bestOf,finish=finish}
+end
+local function SeriesIdle()
+    local snap=ns.DuelDetection.GetSnapshot()
+    return Idle() and ns.Client.IsSupported() and snap and snap.state=="idle" and not snap.active and not snap.challenge
+        and not (ns.EditMode and ns.EditMode.IsActive())
+end
+function R.PreviewShowdownFinale(outcome,best,finish)
+    if not SeriesIdle() or (best~=3 and best~=5) or (outcome~="won" and outcome~="lost") then return false end
+    local needed=(best+1)/2
+    local rounds={}
+    for i=1,needed+1 do rounds[i]={outcome=i==2 and (outcome=="won" and "lost" or "won") or outcome} end
+    local data=SeriesData({state="complete",rankEligible=false,bestOf=best,peer={name="Gåsens"},
+        score=outcome=="won" and needed or 1,opponentScore=outcome=="won" and 1 or needed,rounds=rounds},true,finish)
+    return data and Show(data) or false
+end
+function R.ShowShowdownFinale(finish)
+    local L=ns.ShowdownSession
+    if not SeriesIdle() or not L or not L.IsTestBuild() then return false end
+    local s=L.GetSnapshot()
+    if not s or s.scope~="PRIVATE_TEST" or type(s.id)~="string" or type(s.peer)~="table"
+        or type(s.peer.guid)~="string" then return false end
+    local key=s.id..":"..s.peer.guid
+    if lastSeriesKey==key then return false end
+    local data=SeriesData(s,false,finish)
+    if not data or not Show(data) then return false end
+    lastSeriesKey=key
+    return true
+end
+function R.IsShowdownFinaleVisible() return current~=nil and current.series==true and root and root:IsShown() end
+function R.CancelShowdownFinale() if current and current.series then Clear() end end
 function R.ClearTournamentPreview()
     if current and current.tournament then Clear() end
 end
@@ -262,7 +341,7 @@ function R.ShowTournamentPreview(data)
         duration=Number(data.duration) and data.duration>=0 and data.duration<=60 and data.duration or nil})
 end
 function R.Refresh()
-    if not S.Get("duelResultVisual") then Clear();return end
+    if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear() end;return end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true)
         PaintVignette()
