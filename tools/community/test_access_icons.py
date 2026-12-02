@@ -63,6 +63,22 @@ class AccessIconsTests(unittest.TestCase):
         self.assertIn("function Access.NotifyPatchNotes(unread)", a)
         self.assertIn("local ring = target.duelsFace.ring", a)
 
+    def test_active_launcher_light_is_event_driven_and_preserves_ownership(self):
+        a = read("UI/AccessIcons.lua")
+        for marker in ('local function LightTargets(button)',
+                       'ns.Window.frame:IsShown() or false',
+                       'Motion.Stop(button.duelsFace.glow,glow)',
+                       'Motion.Stop(button.duelsFace.highlight,highlight)',
+                       'ns.Window.frame:HookScript("OnShow",SyncLaunchers)',
+                       'ns.Window.frame:HookScript("OnHide",SyncLaunchers)',
+                       'button:HookScript("OnShow",SyncIllumination)',
+                       'if on and not Settings.Get("reduceMotion") then Sweep(style) end'):
+            self.assertIn(marker, a)
+        block = a[a.index("local function SyncIllumination"):a.index("local function Hover")]
+        for forbidden in ('Motion.Value', 'Motion.Fade', 'CreateTexture', 'OnUpdate', '.ring', 'SetScale', 'SetAlpha'):
+            self.assertNotIn(forbidden, block)
+        self.assertIn('local ring = target.duelsFace.ring', a)
+
     def test_self_disarming_motion_and_drag(self):
         a = read("UI/AccessIcons.lua")
         self.assertIn('Motion.Value(root, root:GetScale()', a)

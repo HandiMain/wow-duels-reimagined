@@ -144,14 +144,39 @@ local function Sweep(style)
     end)
 end
 
+-- A steady state indicator, not another animation or ring owner.
+-- The main window is authoritative, regardless of which entry opened it.
+local function WindowOpen()
+    return ns.Window and ns.Window.frame and ns.Window.frame:IsShown() or false
+end
+
+local function LightTargets(button)
+    if WindowOpen() then
+        return button.duelsHovering and .32 or .24,
+            button.duelsHovering and .46 or .32
+    end
+    return button.duelsHovering and .18 or .035,
+        button.duelsHovering and .30 or .02
+end
+
+local function SyncIllumination(button)
+    if not button or not button:IsShown() then return end
+    local glow,highlight=LightTargets(button)
+    -- Static open/closed state also works with Reduce Motion. Stop only
+    -- these two channels; the update-ping ring and scale are independent.
+    Motion.Stop(button.duelsFace.glow,glow)
+    Motion.Stop(button.duelsFace.highlight,highlight)
+end
+
 local function Hover(button, on)
     local style = button.duelsFace
     button.duelsHovering = on and true or false
     AnimateScale(style.face, on and 1.08 or 1, 0.18)
-    Motion.Fade(style.glow, on and 0.18 or 0.035, 0.18)
+    local glow,highlight=LightTargets(button)
+    Motion.Fade(style.glow,glow,0.18)
     Motion.Fade(style.ring, on and 0.30 or 0.10, 0.18)
-    Motion.Fade(style.highlight, on and 0.30 or 0.02, 0.18)
-    if on then Sweep(style) end
+    Motion.Fade(style.highlight,highlight,0.18)
+    if on and not Settings.Get("reduceMotion") then Sweep(style) end
 end
 
 local function Press(button, on)
@@ -159,8 +184,9 @@ local function Press(button, on)
     AnimateScale(style.face, on and 0.95 or
         (button.duelsHovering and 1.08 or 1), 0.08)
     if not on then
-        Motion.Stop(style.highlight, 0.34)
-        Motion.Fade(style.highlight, button.duelsHovering and 0.30 or 0.02, 0.28)
+        local _,highlight=LightTargets(button)
+        Motion.Stop(style.highlight,math.max(.34,highlight+.04))
+        Motion.Fade(style.highlight,highlight,0.28)
     end
 end
 
@@ -224,6 +250,7 @@ local function ConnectClick(button, isWidget)
         if which ~= "LeftButton" or self.duelsDraggedThisPress then return end
         Toggle()
     end)
+    button:HookScript("OnShow",SyncIllumination)
     button:HookScript("OnHide", function(self)
         local face = self.duelsFace
         -- The collector may have hidden our minimap button with SetAlpha(0).
@@ -283,6 +310,17 @@ widgetButton:Hide()
 
 Access.minimapButton = miniButton
 Access.widgetButton = widgetButton
+
+-- Covers slash commands, minimap, floating launcher, compartment, Escape,
+-- combat/instance hiding and all other window lifecycle paths.
+local function SyncLaunchers()
+    SyncIllumination(miniButton)
+    SyncIllumination(widgetButton)
+end
+if ns.Window and ns.Window.frame then
+    ns.Window.frame:HookScript("OnShow",SyncLaunchers)
+    ns.Window.frame:HookScript("OnHide",SyncLaunchers)
+end
 
 local function RoundedQuadrant(shape, c, s)
     local entries = SHAPE[shape] or SHAPE.ROUND
@@ -434,6 +472,7 @@ function Access.Refresh()
         (iconMode == "widget" or iconMode == "both"))
     if miniWanted then MinimapOpacity(false, true) end
     WidgetOpacity()
+    SyncLaunchers()
     if pendingPatchPing then Access.NotifyPatchNotes(true) end
 end
 
