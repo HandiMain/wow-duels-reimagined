@@ -59,6 +59,15 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
         self.assertIn('backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)', nav)
         self.assertIn('ns.Search.Register("navigation:back", "Back", "Navigation",', nav)
 
+    def test_selection_marker_uses_single_transient_tween(self):
+        nav = read("UI/Navigation.lua")
+        for marker in ('local marker=Style.Fill(Window.rail,C.gold,"OVERLAY")',
+                       'Motion.Value(markerKey,markerY,y,.23,Paint)',
+                       'Motion.Stop(markerKey)', 'marker:Hide()',
+                       'UpdateMarker(noMotion or repaintOnly)', 'UpdateMarker(true)',
+                       'not item.button:IsEnabled()', 'ns.Settings.Get("reduceMotion")'):
+            self.assertIn(marker, nav)
+
     def test_last_workspace_uses_only_central_account_savedvariables(self):
         settings, nav = read("Core/Settings.lua"), read("UI/Navigation.lua")
         self.assertIn('function Settings.GetWorkspace()', settings)

@@ -102,6 +102,39 @@ local patchDot, patchPulse
 
 local currentSection, currentPage
 local FitSubTabs
+-- One stationary-at-rest selection marker; no page or button geometry moves.
+local marker=Style.Fill(Window.rail,C.gold,"OVERLAY")
+marker:SetSize(3,30)
+marker:Hide()
+local markerKey={}
+local markerY,markerTarget
+local function HideMarker()
+    Motion.Stop(markerKey)
+    markerY,markerTarget=nil,nil
+    marker:Hide()
+end
+local function UpdateMarker(immediate)
+    local item=currentSection and railButtons[currentSection]
+    if not item or not item.primary or not item.railCenter or
+        not item.button:IsEnabled() or not Window.frame:IsShown() then
+        HideMarker();return
+    end
+    local x,y=-item.railWidth/2-8,item.railCenter
+    local function Paint(_,value)
+        markerY=value
+        marker:ClearAllPoints()
+        marker:SetPoint("CENTER",Window.rail,"TOP",x,value)
+    end
+    marker:SetSize(3,math.max(1,item.railHeight*.58))
+    marker:Show()
+    if immediate or ns.Settings.Get("reduceMotion") or not markerY then
+        Motion.Stop(markerKey)
+        markerTarget=y;Paint(nil,y)
+    elseif markerTarget~=y then
+        markerTarget=y
+        Motion.Value(markerKey,markerY,y,.23,Paint)
+    end
+end
 local subBuilders={}
 local function EnsureSubTabs(index)
     local build=subBuilders[index]
@@ -257,6 +290,7 @@ local function Select(sectionIndex, pageIndex, noMotion, repaintOnly, isBack)
         end
     end
     if FitSubTabs then FitSubTabs(Window.nav,Window.nav:GetWidth()) end
+    UpdateMarker(noMotion or repaintOnly)
     if repaintOnly then return end
     if changed and not noMotion then SweepPage() end
     if ns.Feedback then ns.Feedback.HidePreview() end
@@ -463,6 +497,7 @@ if ns.Feedback then
 end
 backButton:Hide()
 Window.frame:HookScript("OnHide", function()
+    HideMarker()
     if workspaceReady then CapturePage() end
     -- Back history is ephemeral presentation state, not SavedVariables.
     for i = #history, 1, -1 do history[i] = nil end
@@ -524,8 +559,10 @@ local function FitTabs(self, width)
         item.button:ClearAllPoints()
         item.button:SetPoint("TOP",self,"TOP",0,-top)
         item.button:SetSize(buttonWidth,height)
+        item.railWidth,item.railHeight,item.railCenter=buttonWidth,height,-top-height/2
         top=top+height+gap
     end
+    UpdateMarker(true)
     if railMark then
         local room=h-top-24
         railMark:SetShown(room>=72)
@@ -657,6 +694,7 @@ ns.Navigation = {
 }
 
 Window.frame:HookScript("OnShow",UpdateBack)
+Window.frame:HookScript("OnShow",function() UpdateMarker(true) end)
 
 -- Like every other real action, Back participates in the ONE Search registry.
 -- It is unavailable until the player actually has somewhere to return.
