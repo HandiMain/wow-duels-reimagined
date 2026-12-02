@@ -18,6 +18,13 @@ local frame,page,back,nextButton,heading,rightHeading,intro,tip,number,note,sket
 local rows,bookmarks,labels={},{},{}
 local dragging=false
 local index,spread=1,1
+local fitScale=1
+local windowKey,turnKey={},{}
+local opening,closing,turning,swapped=false,false,false,false
+local leaf,leafPaper,leafEdge,leafShade
+local function Reduced()
+    return ns.Settings and ns.Settings.Get("reduceMotion")==true
+end
 local function Blocked()
     for _,fn in ipairs({InCombatLockdown or function()return true end,InCinematic or function()return false end,IsInCinematicScene or function()return false end}) do
         local ok,v=pcall(fn)
@@ -98,10 +105,11 @@ local function Fit()
     StopDrag()
     local w,h=UIParent:GetWidth(),UIParent:GetHeight()
     if type(w)=="number" and type(h)=="number" and w>40 and h>40 then
-        frame:SetScale(math.min(1,(w-32)/W,(h-32)/HEIGHT))
+        fitScale=math.min(1,(w-32)/W,(h-32)/HEIGHT)
+        frame:SetScale(fitScale)
     end
 end
-local function Render(animate)
+local function Render()
     local chapter=chapters[index]
     local content=chapter.spreads[spread]
     heading:SetText(content.title);rightHeading:SetText(content.right);intro:SetText(content.intro);tip:SetText(content.tip);note:SetText(content.note)
@@ -126,25 +134,104 @@ local function Render(animate)
     nextButton.label:SetText(last and "Finish" or "Next  >")
     number:SetText("Chapter "..index.."/"..#chapters.."  |  "..spread.."/"..#chapter.spreads)
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
-    M.Stop(page,1)
-    if animate then M.Stop(page,.40);M.Fade(page,1,.20) end
+end
+
+-- One transient paper leaf, using the existing parchment rather than a
+-- screenshot or baked letters. The spine is the pivot. Only the leaf
+-- compresses horizontally; the live type is never scaled sideways.
+local function ResetTurn()
+    M.Stop(turnKey)
+    turning,swapped=false,false
+    if leaf then leaf:Hide();leaf:SetAlpha(0) end
+    if page then page:SetAlpha(1) end
+end
+local function FinishTurn()
+    if not turning then return end
+    if not swapped then Render() end
+    ResetTurn()
+end
+local function PaintLeaf(direction,p)
+    local first=p<.5
+    local half=first and p*2 or (p-.5)*2
+    local side=first and direction or -direction
+    local width=math.max(3,330*(first and math.cos(half*math.pi/2) or math.sin(half*math.pi/2)))
+    local spine=artX+480
+    At(leaf,frame,side>0 and spine or spine-width,127,width,395)
+    -- Sample only the clean interior of each real paper page.
+    local u1,u2=side>0 and 520/1280 or 110/1280,side>0 and 850/1280 or 440/1280
+    leafPaper:SetTexCoord(u1,u2,130/640,525/640)
+    local edgeWidth=math.max(1,math.min(5,width*.12))
+    local shadeWidth=math.max(1,math.min(26,width*.23))
+    leafEdge:ClearAllPoints();leafShade:ClearAllPoints()
+    local outer=side>0 and "RIGHT" or "LEFT"
+    leafEdge:SetPoint(outer,leaf,outer);leafEdge:SetSize(edgeWidth,395)
+    leafShade:SetPoint(outer,leaf,outer);leafShade:SetSize(shadeWidth,395)
+    leafShade:SetAlpha(.18+.34*math.sin(math.pi*p))
+    leaf:SetAlpha(math.min(1,p*9,(1-p)*9))
+end
+local function StartTurn(i,s)
+    local direction=(i>index or (i==index and s>spread)) and 1 or -1
+    index,spread=i,s
+    if Reduced() then Render();ResetTurn();return end
+    turning,swapped=true,false
+    leaf:Show();PaintLeaf(direction,0)
+    M.Value(turnKey,0,1,.38,function(_,p)
+        if not turning then return end
+        if Reduced() or p>=1 then FinishTurn();return end
+        if p>=.5 and not swapped then swapped=true;Render() end
+        page:SetAlpha(p<.5 and math.max(0,1-p*2.35) or math.min(1,(p-.5)*2.65))
+        PaintLeaf(direction,p)
+    end)
 end
 local function Select(i)
-    if i<1 or i>#chapters or (i==index and spread==1) then return end
-    index,spread=i,1;Render(true)
+    if closing or i<1 or i>#chapters then return end
+    FinishTurn()
+    if i==index and spread==1 then return end
+    StartTurn(i,1)
+end
+
+local function SnapWindow()
+    M.Stop(windowKey)
+    opening,closing=false,false
+    if frame then frame:SetAlpha(1);frame:SetScale(fitScale) end
 end
 local function Close()
+    -- Native Escape, combat, cinematic and external forced closes must not
+    -- leave a fading or clickable window behind.
     if frame then frame:Hide() end
 end
+local function AnimateClose()
+    if not frame or not frame:IsShown() or closing then return end
+    FinishTurn();StopDrag()
+    local alpha=frame:GetAlpha()
+    SnapWindow()
+    if Reduced() or Blocked() then Close();return end
+    closing=true;frame:SetAlpha(alpha)
+    M.Value(windowKey,0,1,.18,function(_,p)
+        if not closing then return end
+        if Reduced() or p>=1 then Close();return end
+        frame:SetAlpha(alpha*(1-p));frame:SetScale(fitScale*(1-.035*p))
+    end)
+end
+local function AnimateOpen()
+    if Reduced() then SnapWindow();return end
+    opening=true
+    frame:SetAlpha(0);frame:SetScale(fitScale*.96)
+    M.Value(windowKey,0,1,.24,function(_,p)
+        if not opening then return end
+        if Reduced() or p>=1 then SnapWindow();return end
+        frame:SetAlpha(p);frame:SetScale(fitScale*(.96+.04*p))
+    end)
+end
 local function Turn(direction)
+    if closing then return end
+    FinishTurn()
     if direction>0 then
-        if spread<#chapters[index].spreads then spread=spread+1
-        elseif index<#chapters then index,spread=index+1,1
-        else Close();return end
-    elseif spread>1 then spread=spread-1
-    elseif index>1 then index=index-1;spread=#chapters[index].spreads
-    else return end
-    Render(true)
+        if spread<#chapters[index].spreads then StartTurn(index,spread+1)
+        elseif index<#chapters then StartTurn(index+1,1)
+        else AnimateClose() end
+    elseif spread>1 then StartTurn(index,spread-1)
+    elseif index>1 then StartTurn(index-1,#chapters[index-1].spreads) end
 end
 local function Build()
     if frame then return end
@@ -168,7 +255,7 @@ local function Build()
     mount:SetTexture(bookArt);mount:SetTexCoord(42/2048,80/2048,246/1024,397/1024)
     local tabTop,tabStep=129,33
     At(mount,f,artX-24,tabTop-5,84,#chapters*tabStep+7)
-    local exit=Button(f,"X",Close,nil,true);At(exit,f,artX+875,67,36,32)
+    local exit=Button(f,"X",AnimateClose,nil,true);At(exit,f,artX+875,67,36,32)
     for i,chapter in ipairs(chapters) do
         local target=i
         local b=Bookmark(f,chapter,function()Select(target)end)
@@ -179,7 +266,8 @@ local function Build()
     At(grip,f,artX+65,8,796,113)
     grip:EnableMouse(true);grip:RegisterForDrag("LeftButton")
     grip:SetScript("OnDragStart",function()
-        if Blocked() then return end
+        if Blocked() or closing then return end
+        if opening then SnapWindow() end
         dragging=true;f:StartMoving()
     end)
     grip:SetScript("OnDragStop",StopDrag)
@@ -211,7 +299,15 @@ local function Build()
     Rule(artX+521,485)
     Emblem(page,11,artX+521,492,22)
     tip=Text(page,"",12,muted);At(tip,page,artX+548,491,303,32);S.ConstrainText(tip,303,32,10,true)
-    local skip=Button(f,"Skip Tutorial",Close);At(skip,f,artX+112,526,140,30)
+    -- Reuse one non-interactive leaf above page ink. No idle animation,
+    -- hit targets, new media or page-frame allocations during a turn.
+    leaf=CreateFrame("Frame",nil,f)
+    leaf:SetFrameLevel(page:GetFrameLevel()+3);leaf:EnableMouse(false)
+    leafPaper=leaf:CreateTexture(nil,"BACKGROUND");leafPaper:SetTexture(bookArt);leafPaper:SetAllPoints(leaf)
+    leafShade=leaf:CreateTexture(nil,"ARTWORK");leafShade:SetColorTexture(.28,.13,.04,1)
+    leafEdge=leaf:CreateTexture(nil,"OVERLAY");leafEdge:SetColorTexture(.97,.84,.57,.72)
+    leaf:Hide();leaf:SetAlpha(0)
+    local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
     back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
     nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
     number=Text(f,"",13,muted,false,true);At(number,f,artX+283,533,205,20);S.ConstrainText(number,205,20,10)
@@ -219,7 +315,9 @@ local function Build()
     -- Only a shown window owns these lifecycle events; no keyboard capture
     -- or idle polling. Escape is handled by the normal special-frame list.
     f:SetScript("OnEvent",function(_,event)
-        if event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then Fit() else Close() end
+        if event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then
+            if closing then Close() else FinishTurn();SnapWindow();Fit() end
+        else Close() end
     end)
     f:SetScript("OnShow",function(self)
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -228,14 +326,14 @@ local function Build()
         pcall(self.RegisterEvent,self,"UI_SCALE_CHANGED")
     end)
     f:SetScript("OnHide",function(self)
-        StopDrag();self:UnregisterAllEvents();M.Stop(page,1)
+        StopDrag();self:UnregisterAllEvents();ResetTurn();SnapWindow()
     end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedHandbook") end
 end
 function H.Open()
     if Blocked() then return false,"Finish combat or layout editing before opening the handbook." end
-    Build();index,spread=1,1;Fit();Render(false)
-    frame:Show();frame:Raise()
+    Build();ResetTurn();SnapWindow();index,spread=1,1;Fit();Render()
+    frame:Show();frame:Raise();AnimateOpen()
     return true
 end
 function H.Close()Close()end

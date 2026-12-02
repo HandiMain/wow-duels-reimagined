@@ -22,6 +22,7 @@ local function Region(parent)
     function r:CreateTexture()return Region(self)end
     function r:CreateFontString()local child=Region(self);child.isText=true;return child end
     function r:SetScript(k,fn)self.scripts[k]=fn end
+    function r:GetScript(k)return self.scripts[k] end
     function r:HookScript(k,fn)self.hooks[k]=self.hooks[k] or {};table.insert(self.hooks[k],fn)end
     function r:Fire(k,...)if self.scripts[k] then self.scripts[k](self,...)end;for _,fn in ipairs(self.hooks[k] or {}) do fn(self,...)end end
     function r:Show()self.shown=true;self:Fire("OnShow")end
@@ -41,13 +42,17 @@ local function Region(parent)
 end
 UIParent=Region();UIParent:SetSize(1920,1080)
 UISpecialFrames={}
-CreateFrame=function(_,_,parent)return Region(parent)end
+local driver
+CreateFrame=function(_,_,parent)local r=Region(parent);if not parent and not driver then driver=r end;return r end
 local combat=false
 InCombatLockdown=function()return combat end
 local scale,outline=1,"none"
-local ns={Client={IsRetail=function()return true end},Settings={Get=function(k)return k=="fontScale" and scale or k=="fontOutline" and outline or nil end},
-    Motion={Stop=function(r,a)if a then r:SetAlpha(a)end end,Fade=function(r,a)r:SetAlpha(a)end,Duration=function()return 0 end},
+local reduced=true
+local ns={Client={IsRetail=function()return true end},Settings={Get=function(k)return k=="fontScale" and scale or k=="fontOutline" and outline or k=="reduceMotion" and reduced or nil end},
     Widgets={PressFeedback=function()end}}
+assert(loadfile(root.."/UI/Motion.lua"))("DuelsReimagined",ns)
+local function Tick(dt)local fn=driver:GetScript("OnUpdate");if fn then fn(driver,dt)end end
+local function Idle()local s=ns.Motion.GetRuntimeState();assert(s.active==0 and not s.driver,"handbook animation leaked")end
 assert(loadfile(root.."/UI/Style.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/UI/HandbookContent.lua"))("DuelsReimagined",ns)
 local retail,forever=ns.HandbookChapters(true),ns.HandbookChapters(false)
@@ -104,6 +109,42 @@ combat=false;assert(ns.Handbook.Open());assert(ns.Handbook.frame==frame and Text
 assert(#UISpecialFrames==1)
 local skip=assert(Text("Skip Tutorial"));skip.parent:Fire("OnClick")
 assert(not frame:IsShown() and not next(frame.events))
+-- Exercise the real event-driven Motion driver, not a synchronous tween stub.
+reduced=false
+assert(ns.Handbook.Open());assert(frame:GetAlpha()==0 and frame:IsShown())
+Tick(.12);assert(frame:GetAlpha()>0 and frame:GetAlpha()<1)
+Tick(.13);assert(frame:GetAlpha()==1);Idle()
+local nextButton=assert(Text("Next  >")).parent
+nextButton:Fire("OnClick")
+assert(Text("Chapter 1/12  |  1/2")) -- no content jump before the fold
+Tick(.10);assert(Text("Chapter 1/12  |  1/2"))
+Tick(.11);assert(Text("Chapter 1/12  |  2/2"))
+Tick(.20);Idle()
+-- Backward turn, then rapid retarget: complete the earlier destination
+-- before accepting the next command. No queued or stale callbacks.
+assert(Text("<  Back")).parent:Fire("OnClick");Tick(.08)
+nextButton:Fire("OnClick");Tick(.40)
+assert(Text("Chapter 1/12  |  2/2"));Idle()
+nextButton:Fire("OnClick");Tick(.08)
+frame:Fire("OnEvent","UI_SCALE_CHANGED")
+assert(Text("Chapter 2/12  |  1/2"));Idle()
+nextButton:Fire("OnClick");Tick(.08);reduced=true;Tick(.02)
+assert(Text("Chapter 2/12  |  2/2"));Idle()
+reduced=false
+nextButton:Fire("OnClick");Tick(.08);combat=true
+frame:Fire("OnEvent","PLAYER_REGEN_DISABLED")
+assert(not frame:IsShown() and frame:GetAlpha()==1 and not next(frame.events));Idle()
+combat=false;assert(ns.Handbook.Open());Tick(.25)
+assert(Text("Welcome, Duelist"));Idle()
+assert(Text("Skip Tutorial")).parent:Fire("OnClick");Tick(.09)
+assert(frame:IsShown() and frame:GetAlpha()>0 and frame:GetAlpha()<1)
+-- Reopening mid-close cancels the old hide callback.
+assert(ns.Handbook.Open());Tick(.25);assert(frame:IsShown() and frame:GetAlpha()==1);Idle()
+assert(Text("Skip Tutorial")).parent:Fire("OnClick");Tick(.19)
+assert(not frame:IsShown() and frame:GetAlpha()==1);Idle()
+assert(ns.Handbook.Open());Tick(.05);frame:Hide() -- native Escape path
+assert(not frame:IsShown() and not next(frame.events));Idle()
+reduced=true
 -- Fresh mock client, no shared frame names in this isolated fixture.
 ns.Client.IsRetail=function()return false end
 UISpecialFrames={}
@@ -115,4 +156,5 @@ assert(Text("Chapter 11/11  |  1/2"))
 assert(Text("Next  >")).parent:Fire("OnClick")
 assert(Text("Finish")).parent:Fire("OnClick")
 assert(not frame:IsShown())
-print("Handbook: illustrated tabs, all spreads, client filtering, shared fonts, drag and hide contracts passed")
+Idle()
+print("Handbook: illustrated tabs, all spreads, both clients, fonts, drag, directional turns, reopen/close and motion cleanup contracts passed")
