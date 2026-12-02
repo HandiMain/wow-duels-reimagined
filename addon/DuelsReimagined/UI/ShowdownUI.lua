@@ -19,15 +19,20 @@ local function SafeRead(fn,...)
 end
 local function Safe()
     local d=ns.DuelDetection.GetSnapshot()
-    return ns.Client.IsSupported() and SafeRead(InCombatLockdown)==false and d.state=="idle" and not d.active and not d.challenge
-        and not (ns.DuelHUD and ns.DuelHUD.IsInstanceHidden and ns.DuelHUD.IsInstanceHidden())
-        and not (ns.DuelHUD and ns.DuelHUD.IsTournamentHUDActive and ns.DuelHUD.IsTournamentHUDActive())
-        and not (ns.TournamentSession and ns.TournamentSession.IsActive and ns.TournamentSession.IsActive())
-        and not (ns.TournamentRegistration and ns.TournamentRegistration.PreviewHasBracket and ns.TournamentRegistration.PreviewHasBracket())
-        and not (ns.TournamentHUD and ns.TournamentHUD.IsEditing())
-        and not (ns.CompetitivePreview and ns.CompetitivePreview.IsActive())
-        and not (ns.EditMode and ns.EditMode.IsActive())
-        and not (ns.ShowdownSession and ns.ShowdownSession.IsEngaged())
+    if not ns.Client.IsSupported() then return false,"Showdown preview is unavailable on this client." end
+    if SafeRead(InCombatLockdown)~=false or not d or d.state~="idle" or d.active or d.challenge then
+        return false,"Finish combat or your duel first."
+    end
+    if ns.DuelHUD and ns.DuelHUD.IsInstanceHidden and ns.DuelHUD.IsInstanceHidden() then return false,"Leave the instance or enable its Duel Widget visibility." end
+    if (ns.DuelHUD and ns.DuelHUD.IsTournamentHUDActive and ns.DuelHUD.IsTournamentHUDActive())
+        or (ns.TournamentSession and ns.TournamentSession.IsActive and ns.TournamentSession.IsActive())
+        or (ns.TournamentRegistration and ns.TournamentRegistration.PreviewHasBracket and ns.TournamentRegistration.PreviewHasBracket()) then
+        return false,"Close the active tournament or tournament preview first."
+    end
+    if (ns.TournamentHUD and ns.TournamentHUD.IsEditing()) or (ns.EditMode and ns.EditMode.IsActive()) then return false,"Exit Edit Mode first." end
+    if ns.CompetitivePreview and ns.CompetitivePreview.IsActive() then return false,"Close the competitive data preview first." end
+    if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Finish the current Showdown first." end
+    return true
 end
 local events=CreateFrame("Frame")
 local function StopTimer()if timer then timer:Cancel();timer=nil end end
@@ -167,7 +172,10 @@ local function ShowPanel(kind)
         fields.line1:SetText("|cff99e079You: Ready|r     |cffffc56bGåsens: Preparing...|r")
         fields.line2:SetText("Sample preparation status · no live buff inspection")
         fields.line3:SetText("Both players must confirm before the next duel.")
-        Buttons("Ready / preview round",function()U.Preview("countdown",bestOf)end,"Leave preview")
+        Buttons("Ready / preview round",function()
+            local ok,why=U.Preview("countdown",bestOf)
+            if not ok and ns.Feedback then ns.Feedback.Toast(why or "Countdown unavailable.",root) end
+        end,"Leave preview")
     else
         local won=kind=="victory"
         local score,other=(bestOf+1)/2,1
@@ -190,7 +198,8 @@ local function ShowPanel(kind)
     if not ns.Settings.Get("reduceMotion") then root:SetAlpha(0);ns.Motion.Fade(root,1,.20)end
 end
 function U.Preview(kind,best)
-    if not Safe() then return false,"Finish combat, your duel or the current preview first."end
+    local safe,reason=Safe()
+    if not safe then return false,reason end
     kind=kind or "widget";best=best==3 and 3 or 5
     if kind~="widget" and kind~="invite" and kind~="prepare" and kind~="scoreboard" and kind~="countdown" and kind~="victory" and kind~="defeat" then return false,"Unknown Showdown preview."end
     if kind=="widget" and (not ns.Settings.Get("duelHUDEnabled") or ns.DuelHUD.IsFolded())then return false,"Show and unfold the Duel Widget first."end
@@ -199,13 +208,25 @@ function U.Preview(kind,best)
     U.Stop(true);stage=kind;bestOf=best
     for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA"})do pcall(events.RegisterEvent,events,event)end
     unsubscribe=ns.DuelDetection.Subscribe(function(d)if d.state~="idle" or d.active or d.challenge then U.Stop()end end)
-    if kind=="widget" then widget=true;ns.DuelHUD.Refresh();return true end
+    if kind=="widget" then
+        widget=true
+        if not ns.DuelHUD.BeginShowdownWidgetPreview or not ns.DuelHUD.BeginShowdownWidgetPreview() then
+            U.Stop(true);return false,"The Duel Widget could not display the Showdown preview."
+        end
+        return true
+    end
     if repaint then ns.DuelHUD.Refresh()end
     if kind=="scoreboard" or kind=="countdown" then
         local score,round=best==5 and 2 or 1,best==5 and 4 or 3
         if not Scoreboard(score,1,round,score==1 and "FINAL SHOWDOWN" or "MATCH POINT")then U.Stop();return false,"Scoreboard unavailable."end
         if kind=="countdown" then
-            local ok,why=ns.DuelCountdown.PreviewShowdown(round)
+            local function Finished()
+                if stage=="countdown" and Safe() then U.Preview("victory",best) end
+            end
+            if not ns.Settings.Get("duelCountdownVisual") then
+                return U.Preview("victory",best)
+            end
+            local ok,why=ns.DuelCountdown.PreviewShowdown(round,Finished)
             if not ok then U.Stop();return false,why end
         end
     elseif kind=="victory" or kind=="defeat" then

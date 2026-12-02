@@ -43,7 +43,7 @@ local animKey={}
 local timer,cycle,deadline,shown,preview,ready,unsubscribe
 local selectedStyle="impact"
 local fightUntil
-local tournamentFinish
+local tournamentFinish,showdownFinish
 local showdownRound,showdownTitle,showdownEmblem
 local SetupShowdown
 local layoutDraft
@@ -138,7 +138,7 @@ local function Clear()
     rankedPreview,rankedEntrance,versusData=nil,nil,nil
     edgeSeen,tournamentFinal=nil,nil
     if versus then versus:Hide() end
-    tournamentFinish=nil;showdownRound=nil
+    tournamentFinish=nil;showdownFinish=nil;showdownRound=nil
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
     previewLabel:SetText("COUNTDOWN PREVIEW")
     previewLabel:ClearAllPoints();previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
@@ -552,7 +552,7 @@ Tick=function()
             -- or sword tail finish on the same bounded stage timer.
             if fightUntil and now<fightUntil then Hide();Arm(fightUntil-now);return end
             local editing=preview and layoutDraft
-            local finish=tournamentFinish
+            local finish=tournamentFinish or showdownFinish
             Clear()
             if editing and ns.EditMode and ns.EditMode.IsActive() then ns.EditMode.RestoreSample() end
             if finish then finish() end
@@ -671,7 +671,7 @@ SetupShowdown=function(round)
     showdownRound=round;showdownTitle:SetText("SHOWDOWN  ·  ROUND "..tostring(round))
     showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1);showdownTitle:Show();showdownEmblem:Show()
 end
-function V.PreviewShowdown(round)
+function V.PreviewShowdown(round,finish)
     if not ready or layoutDraft or tournamentFinish or not Settings.Get("duelCountdownVisual") or
         not ns.Client.IsSupported() or not C_Timer or not C_Timer.NewTimer then return false,"Countdown unavailable."end
     local s=ns.DuelDetection.GetSnapshot()
@@ -679,6 +679,7 @@ function V.PreviewShowdown(round)
     local now=Now();if not now then return false,"Countdown unavailable."end
     Clear()
     SetupShowdown(round)
+    showdownFinish=type(finish)=="function" and finish or nil
     preview=true;deadline=now+3;selectedStyle="showdown";previewLabel:SetText("SHOWDOWN PREVIEW - SIMULATED");Tick()
     return true
 end

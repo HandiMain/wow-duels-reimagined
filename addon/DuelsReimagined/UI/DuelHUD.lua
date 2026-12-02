@@ -1176,6 +1176,14 @@ end
 function H.GetDiagnosticResources()
     return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0)+(previewUnsubscribe and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)}
 end
+-- The Options entry must supersede the ordinary HUD sample rather than
+-- leaving it above the Showdown sample in Paint's priority order.
+function H.BeginShowdownWidgetPreview()
+    if not ready or folded or tournamentActive or instanceHidden or not Settings.Get("duelHUDEnabled") or Combat() then return false end
+    preview=false;sessionPreview=false;CancelProbeRetry()
+    H.Refresh()
+    return root:IsShown() and ns.ShowdownUI.WidgetProjection()~=nil
+end
 local PREVIEW_ENABLED=true
 function H.TogglePreview()
     if instanceHidden then return end

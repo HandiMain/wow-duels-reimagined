@@ -368,7 +368,10 @@ local showdownPreviewButton=Style.Action(hudCard,"Preview Showdowns","footer")
 showdownPreviewButton:SetHeight(30);MarkPosition(showdownPreviewButton,hudCard,-200)
 showdownPreviewButton:SetScript("OnClick",function()
     local ok,why=ns.ShowdownUI.Preview("widget")
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,showdownPreviewButton)end
+    if ok then
+        -- The independent widget is below the main DIALOG window.
+        if Window.frame:IsShown() then Window.Toggle() end
+    elseif ns.Feedback then ns.Feedback.Toast(why,showdownPreviewButton)end
 end)
 RegisterOption("previewShowdowns","Preview Showdowns","Inspect the simulated widget, invitation, scoreboard and result. Live series are not enabled.","widget",showdownPreviewButton)
 local instanceRows={}
