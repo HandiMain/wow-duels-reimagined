@@ -403,6 +403,8 @@ local function Page(key,title,subtitle,previewX,owner)
     f:Hide();if not owner then pages[key]=f end;return f
 end
 -- Hall: rank/season hero, activity and leaderboard previews, progression.
+-- Keep page-owned widgets out of the following pages' local-variable scope.
+do
 local hall=Page("overview","Welcome to the Hall","Your dueling journey starts here.",-71)
 local hallRule=ns.Chrome.Divider(hall,300,12)
 local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end)
@@ -638,6 +640,7 @@ function hall.Render()
     local diff=#points>0 and p and p.rating and p.rating-points[1].rating
     Set(currentDelta,Delta(diff),diff and diff<0 and RED or GREEN)
 end
+end -- Hall page scope
 -- Leaderboard: native controls, bounded scroll and detail navigation.
 local board=Page("standings","Leaderboard","Compete. Climb. Earn your rank.",-71)
 local boardSeason,boardQuery,boardSort=3,"","rating"
