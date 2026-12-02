@@ -669,6 +669,13 @@ promotionPreview:SetScript("OnClick",function()
 end)
 RegisterOption("previewRankPromotion","Preview rank promotion",
     "Simulate a promotion without changing ranks, rating or duel history.","widget",promotionPreview)
+local rewardPreview=Style.Action(hudNotificationsCard,"Preview reward notification","footer")
+rewardPreview:SetHeight(30);MarkPosition(rewardPreview,hudNotificationsCard,-360)
+rewardPreview:SetScript("OnClick",function()
+    local ok,why=ns.Notifications.PreviewAchievement(true)
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,rewardPreview) end
+end)
+RegisterOption("previewReward","Preview reward notification","Show a sample cosmetic reward without unlocking it.","widget",rewardPreview)
 local achievementPreview=Style.Action(hudNotificationsCard,"Preview achievement notification","footer")
 achievementPreview:SetHeight(30)
 MarkPosition(achievementPreview,hudNotificationsCard,-360)
@@ -1075,7 +1082,7 @@ local widgetGroups = {
     }},
     { card = hudNotificationsCard, entries = {
         { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
-        { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = warningPreview, height=30 },
+        { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = rewardPreview, height=30 }, { widget = warningPreview, height=30 },
         { widget = recordNotify }, { widget = recordSound }, { widget = recordPreview, height=30 },
     }},
 }

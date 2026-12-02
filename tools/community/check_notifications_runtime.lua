@@ -100,6 +100,15 @@ U.Observe(R("0.1.1","0.1.1"));assert(not U.GetNotice())
 assert(loadfile(root.."Core/SeasonRules.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/Achievements.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/DuelistTitles.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."Core/DuelistCollections.lua"))("DuelsReimagined",ns)
+local rewardArtPaints=0
+ns.PlayerShowcase={
+    CreateBorder=function()return {} end,PaintBorder=function()end,
+    PaintBackdrop=function(_,art)assert(art.kind=="background")end,
+    CreateEffectLayer=function()return {Stop=function()end,Paint=function(art,_,_,run)
+        assert(art.kind=="effect" and not run);rewardArtPaints=rewardArtPaints+1
+    end} end
+}
 assert(loadfile(root.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."UI/Notifications.lua"))("DuelsReimagined",ns)
 local card,events
@@ -176,6 +185,14 @@ for _,f in ipairs(frames) do
 end
 assert(foundIcon and foundPoints)
 expiry[#expiry].fn();flush();assert(not card:IsShown())
+assert(N.PreviewAchievement(true) and card:IsShown())
+local rewardHeading,rewardName=false,false
+for _,f in ipairs(frames) do
+    if f.text=="PREVIEW: Reward unlocked" then rewardHeading=true end
+    if f.text=="Frostfall" then rewardName=true end
+end
+assert(rewardHeading and rewardName and rewardArtPaints==1)
+expiry[#expiry].fn();flush();assert(not card:IsShown())
 simulation=true;simulatedMatches={};N.ResetAchievementPreview();N.CheckAchievements()
 now=190;simulatedMatches={{id="a",kind="standard",outcome="won"}}
 N.CheckAchievements();assert(card:IsShown() and N.GetDiagnosticResources().queued==1)
@@ -189,7 +206,7 @@ now=210;table.insert(localMatches,1,{id="new",kind="standard",outcome="won"});N.
 assert(card:IsShown() and N.GetDiagnosticResources().queued==1)
 expiry[#expiry].fn();flush();assert(card:IsShown() and N.GetDiagnosticResources().queued==0)
 local unlocked=false
-for _,f in ipairs(frames) do if f.text=="NEW TITLE UNLOCKED" then unlocked=true end end
+for _,f in ipairs(frames) do if f.text=="REWARD UNLOCKED" or f.text=="NEW TITLE UNLOCKED" then unlocked=true end end
 assert(unlocked,"live title reward notification missing")
 hud:Hide();hud.scripts.OnHide();assert(not card:IsShown() and N.GetDiagnosticResources().queued==0)
 hud:Show();hud.scripts.OnShow();N.CheckAchievements();assert(not card:IsShown())
