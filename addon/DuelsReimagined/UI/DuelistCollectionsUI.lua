@@ -85,8 +85,8 @@ function U.Create(parent,callbacks,owner)
     local function ResetHover(tile,static)
         if hovered==tile then hovered=nil end
         if motion then motion.Stop(tile.previewLight,0) else tile.previewLight:SetAlpha(0) end
-        if static then PaintSample(tile,false)
-        elseif tile.effectSample then tile.effectSample.Stop() end
+        if tile.effectSample then tile.effectSample.Stop() end
+        if static then PaintSample(tile,false) end
     end
     local function Hover(tile)
         if not tile.item or not tile:IsVisible() then return end
