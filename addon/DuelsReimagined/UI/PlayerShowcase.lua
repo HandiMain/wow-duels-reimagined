@@ -309,76 +309,12 @@ function P.CreateEffectLayer(parent,anchor)
     f.Refresh=Refresh
     f:Hide();return f
 end
--- Approved profile-specific artwork. Each texture samples only its own
--- isolated decorative component; no complete screenshot or baked data.
-local PROFILE_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileCinematicParts.png"
-local profileCells={
-    header={0,0,128,24},hero={0,24,128,28},graph={0,52,128,32},
-    tabOn={128,0,80,20},tabOff={128,20,80,20},
-    topLeft={128,40,24,24},topRight={152,40,24,24},
-    bottomLeft={176,40,24,24},bottomRight={200,40,24,24},
-    topRail={128,64,48,8},bottomRail={128,72,48,8},
-    leftRail={176,64,8,48},rightRail={184,64,8,48},
-    portraitCorner={192,64,24,24},jewel={216,64,32,24},
-    allianceBanner={0,84,32,44},
-}
-function P.PaintProfilePart(tex,key,flipX,flipY)
-    local c=assert(profileCells[key])
-    local l,r=(c[1]+.5)/256,(c[1]+c[3]-.5)/256
-    local top,bottom=(c[2]+.5)/128,(c[2]+c[4]-.5)/128
-    tex:SetTexture(PROFILE_ART)
-    tex:SetTexCoord(flipX and r or l,flipX and l or r,flipY and bottom or top,flipY and top or bottom)
-    if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
-end
-function P.CreateCinematicTrim(parent,corner,jewel)
-    local host=CreateFrame("Frame",nil,parent)
-    host:SetAllPoints(parent);host:EnableMouse(false)
-    host:SetFrameLevel(parent:GetFrameLevel()+4)
-    local function Part(key,fx,fy)
-        local tex=host:CreateTexture(nil,"OVERLAY")
-        P.PaintProfilePart(tex,key,fx,fy)
-        return tex
-    end
-    local tl=Part(jewel and "portraitCorner" or "topLeft")
-    local tr=Part(jewel and "portraitCorner" or "topRight",jewel)
-    local bl=Part(jewel and "portraitCorner" or "bottomLeft",false,jewel)
-    local br=Part(jewel and "portraitCorner" or "bottomRight",jewel,jewel)
-    for _,v in ipairs({{tl,"TOPLEFT"},{tr,"TOPRIGHT"},{bl,"BOTTOMLEFT"},{br,"BOTTOMRIGHT"}}) do
-        v[1]:SetSize(corner,corner);v[1]:SetPoint(v[2],host,v[2])
-    end
-    local top,bottom=Part("topRail"),Part("bottomRail")
-    top:SetPoint("TOPLEFT",tl,"TOPRIGHT",-1,0);top:SetPoint("TOPRIGHT",tr,"TOPLEFT",1,0);top:SetHeight(jewel and 6 or 9)
-    bottom:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT",-1,0);bottom:SetPoint("BOTTOMRIGHT",br,"BOTTOMLEFT",1,0);bottom:SetHeight(jewel and 6 or 10)
-    local left,right=Part("leftRail"),Part("rightRail")
-    left:SetPoint("TOPLEFT",tl,"BOTTOMLEFT",0,1);left:SetPoint("BOTTOMLEFT",bl,"TOPLEFT",0,-1);left:SetWidth(jewel and 6 or 9)
-    right:SetPoint("TOPRIGHT",tr,"BOTTOMRIGHT",0,1);right:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT",0,-1);right:SetWidth(jewel and 6 or 9)
-    if jewel then
-        local upper,lower=Part("jewel"),Part("jewel")
-        upper:SetSize(37,25);upper:SetPoint("TOP",host,"TOP",0,9)
-        lower:SetSize(37,25);lower:SetPoint("BOTTOM",host,"BOTTOM",0,-9)
-    end
-    return host
-end
 function P.Create(parent)
     local panel=CreateFrame("Frame",nil,parent)
     local border=P.CreateBorder(panel)
-    -- Separate decorative trim, above the live model and existing effects.
-    local trimHost=P.CreateCinematicTrim(panel,29,true)
     local backdrop=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     backdrop:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-6);backdrop:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,38)
     backdrop:SetColorTexture(.065,.055,.048,1)
-    local ambient=panel:CreateTexture(nil,"ARTWORK",nil,0)
-    ambient:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga")
-    ambient:SetBlendMode("ADD");ambient:SetVertexColor(.94,.64,.31)
-    ambient:SetPoint("TOPLEFT",backdrop,"TOPLEFT",4,-16)
-    ambient:SetPoint("BOTTOMRIGHT",backdrop,"BOTTOMRIGHT",-4,38)
-    ambient:SetAlpha(.13)
-    local baseShade=panel:CreateTexture(nil,"ARTWORK",nil,1)
-    baseShade:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectMist.tga")
-    baseShade:SetVertexColor(.035,.025,.02);baseShade:SetAlpha(.55)
-    baseShade:SetPoint("BOTTOMLEFT",backdrop,"BOTTOMLEFT")
-    baseShade:SetPoint("BOTTOMRIGHT",backdrop,"BOTTOMRIGHT")
-    baseShade:SetHeight(66)
     -- Reserved overlay for non-custom artwork.
     local crest=panel:CreateTexture(nil,"ARTWORK",nil,0)
     local crestAspect=1
@@ -402,11 +338,7 @@ function P.Create(parent)
         effectLayer:SetFrameLevel(panel:GetFrameLevel()+3)
         effectLayer.Paint(effectArt,w,h,true,false)
     end
-    -- RefreshEffects continues to own the shared Reduce Motion setting.
-    local revealKey,sceneKey={},{}
-    local revealed=false
-    local lastScene
-    local function Reduced() return ns.Settings and ns.Settings.Get("reduceMotion")==true end
+    effectHosts[panel]=function() if effectLayer then effectLayer.Refresh() end end
     panel:HookScript("OnSizeChanged",FitEffect)
     local function PaintMark()
         local aspect=P.PaintBackdropMark(crest,art,artFaction,false)
@@ -428,14 +360,6 @@ function P.Create(parent)
     local model,overlay,dragging,lastX,facing,zoom=nil,nil,false,nil,0,0
     local identity,scope,metadata,unit,requestedModel
     local ready=false
-    effectHosts[panel]=function()
-        if effectLayer then effectLayer.Refresh() end
-        if Reduced() then
-            if ns.Motion then ns.Motion.Stop(revealKey);ns.Motion.Stop(sceneKey) end
-            if model and ready then model:SetAlpha(1) end
-            backdrop:SetAlpha(1);ambient:SetAlpha(.13)
-        end
-    end
     local events=CreateFrame("Frame",nil,panel)
     local function StopDrag()
         dragging=false;lastX=nil
@@ -443,7 +367,6 @@ function P.Create(parent)
     end
     local function Clear()
         ready=false;requestedModel=nil;StopDrag()
-        if ns.Motion then ns.Motion.Stop(revealKey) end
         if model then model:SetAlpha(0);Method(model,"ClearModel");model:Hide() end
         if overlay then overlay:Hide() end
     end
@@ -471,14 +394,7 @@ function P.Create(parent)
         overlay:EnableMouse(true);overlay:EnableMouseWheel(true);overlay:Hide()
         model:SetScript("OnModelLoaded",function()
             if not panel:IsVisible() or not requestedModel or not Current() then return end
-            ready=true;Camera();portrait:Hide();overlay:Show()
-            if not revealed and ns.Motion and not Reduced() then
-                model:SetAlpha(.22)
-                ns.Motion.Value(revealKey,.22,1,.28,function(_,alpha)
-                    if ready and Current() and panel:IsVisible() then model:SetAlpha(alpha) end
-                end)
-            else model:SetAlpha(1) end
-            revealed=true
+            ready=true;Camera();portrait:Hide();model:SetAlpha(1);overlay:Show()
             caption:SetText("Drag to rotate - Scroll to zoom")
         end)
         overlay:SetScript("OnMouseDown",function(self,button)
@@ -528,8 +444,6 @@ function P.Create(parent)
     end
     local function Stop()
         if effectLayer then effectLayer.Stop() end
-        if ns.Motion then ns.Motion.Stop(sceneKey) end
-        backdrop:SetAlpha(1);ambient:SetAlpha(.13);lastScene=nil;revealed=false
         Clear();unit=nil;registered=false;events:UnregisterAllEvents()
     end
     events:SetScript("OnEvent",function(_,event,changed)
@@ -546,10 +460,9 @@ function P.Create(parent)
         panel:SetParent(host);panel:SetFrameLevel(host:GetFrameLevel()+1)
         if model then model:SetFrameLevel(panel:GetFrameLevel()+1) end
         if overlay then overlay:SetFrameLevel(model:GetFrameLevel()+1) end
-        trimHost:SetFrameLevel(panel:GetFrameLevel()+4)
     end
     function panel.Paint(id,kind,info,appearance)
-        if id~=identity or kind~=scope then Clear();unit=nil;facing=0;zoom=0;revealed=false;lastScene=nil end
+        if id~=identity or kind~=scope then Clear();unit=nil;facing=0;zoom=0 end
         identity,scope,metadata=id,kind,info
         local faction=info and info.faction
         local tint=not ns.Settings or ns.Settings.Get("profileFactionBackdrop")~=false
@@ -557,18 +470,8 @@ function P.Create(parent)
         artFaction=faction
         FitBackdrop()
         PaintMark()
-        local borderArt=appearance and appearance.border
-        P.PaintBorder(border,borderArt)
-        trimHost:SetShown(not borderArt or borderArt.id=="bronze")
+        P.PaintBorder(border,appearance and appearance.border)
         effectArt=appearance and appearance.effect;FitEffect()
-        local scene=tostring(art.id or art.texture or "")..":"..tostring(faction or "")
-        if lastScene and lastScene~=scene and panel:IsVisible() and ns.Motion and not Reduced() then
-            backdrop:SetAlpha(.75);ambient:SetAlpha(.26)
-            ns.Motion.Value(sceneKey,0,1,.26,function(_,p)
-                backdrop:SetAlpha(.75+.25*p);ambient:SetAlpha(.26-.13*p)
-            end)
-        elseif not lastScene then backdrop:SetAlpha(1);ambient:SetAlpha(.13) end
-        lastScene=scene
         if panel:IsVisible() then
             if kind=="LOCAL" then Register() end
             Refresh(false)
