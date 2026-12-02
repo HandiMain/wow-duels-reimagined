@@ -35,12 +35,12 @@ class ResultVisualTest(unittest.TestCase):
         self.assertLessEqual(int(heading[4])+int(heading[3]),int(subtitle[4]))
     def test_single_signature_result(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
-        self.assertIn('local VICTORY=',src)
-        self.assertIn('local DEFEAT=',src)
-        self.assertIn('PaintTypography(p)',src)
-        self.assertIn('titleSweep:SetText(table.concat(parts))',src)
-        self.assertIn('ProfileEffectMist.tga',src)
         self.assertIn('DuelResultBanner.tga',src)
+        self.assertIn('heading=Label(card,"VICTORY",48,590,58,-74',src)
+        self.assertIn('heading:SetTextColor(1,.79,.37)',src)
+        self.assertIn('heading:SetTextColor(1,.53,.42)',src)
+        self.assertNotIn('PaintTypography',src)
+        self.assertNotIn('titleSweep',src)
         self.assertIn('PREVIEW  •  SAMPLE DATA',src)
         for retired in ('EquippedResult','ResultTexture','styleId','M.Loop(','SetCharacterCosmetic'):
             self.assertNotIn(retired,src)

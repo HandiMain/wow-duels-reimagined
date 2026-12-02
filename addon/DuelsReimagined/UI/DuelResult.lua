@@ -8,8 +8,6 @@ local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
 local scene,background,stripSkin
-local titleDepth,titleSweep,titleGlow,titleWings
-local titleText,titlePalette,titleReveal,lastSweep
 local timer,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
 local vignettePulse=false
@@ -52,27 +50,12 @@ local function Build()
     if scene.SetClipsChildren then scene:SetClipsChildren(false) end
     background=scene:CreateTexture(nil,"BACKGROUND");background:SetSize(W,230)
     background:SetPoint("TOP",scene,"TOP",0,-45)
-    -- Separate feathered energy behind the live heading.
-    titleGlow=scene:CreateTexture(nil,"ARTWORK")
-    titleGlow:SetTexture(MEDIA.."ProfileEffectGlow.tga");titleGlow:SetBlendMode("ADD")
-    titleGlow:SetSize(560,112);titleGlow:SetPoint("TOP",scene,"TOP",0,-46)
-    titleWings={}
-    for i=1,2 do
-        local wing=scene:CreateTexture(nil,"ARTWORK",nil,1)
-        wing:SetTexture(MEDIA.."ProfileEffectMist.tga");wing:SetBlendMode("ADD")
-        wing:SetSize(300,88);wing:SetPoint("CENTER",scene,"TOP",i==1 and -184 or 184,-102)
-        if i==2 then wing:SetTexCoord(1,0,0,1) end
-        titleWings[i]=wing
-    end
     card=CreateFrame("Frame",nil,root);card:SetAllPoints(root);card:EnableMouse(false)
     card:SetFrameLevel(scene:GetFrameLevel()+3)
     background:SetTexture(MEDIA.."DuelResultBanner.tga")
     if ns.Chrome.Sharp then ns.Chrome.Sharp(background) end
     crest=ns.Chrome.Icon(card,"Hall");crest:SetSize(64,64);crest:SetPoint("TOP",card,"TOP",0,-1)
-    titleDepth=Label(card,"",54,590,58,-76,{.22,.09,.02},"display")
-    heading=Label(card,"VICTORY",54,590,58,-74,C.pale,"display")
-    heading:SetShadowColor(0,0,0,.95);heading:SetShadowOffset(0,-2)
-    titleSweep=Label(card,"",54,590,58,-74,C.pale,"display");titleSweep:Hide()
+    heading=Label(card,"VICTORY",48,590,58,-74,C.pale,"display")
     subtitle=Label(card,"",21,600,36,-133,C.text)
     local metaRow=CreateFrame("Frame",nil,card)
     metaRow:SetSize(490,38);metaRow:SetPoint("TOP",card,"TOP",0,-172)
@@ -113,64 +96,12 @@ local function Build()
         ns.DiagnosticAudit.RegisterUIRoot("Duel Result Vignette",edge)
     end
 end
--- Two outcome palettes, one bounded reveal and no repeating effects.
-local VICTORY={base={1,.79,.37},depth={.32,.15,.035},energy={1,.57,.10},rest=.28,peak=.58}
-local DEFEAT={base={.97,.45,.36},depth={.28,.045,.025},energy={.82,.095,.055},rest=.21,peak=.36}
-local function ResetTypography()
-    titleReveal=false;lastSweep=nil
-    if titleSweep then titleSweep:Hide() end
-end
-local function PaintTypography(p)
-    if not titlePalette then return end
-    local pal=titlePalette
-    local alpha=math.min(1,p*1.6)
-    titleDepth:SetAlpha(alpha)
-    local moving=titleReveal and not S.Get("reduceMotion") and p<1
-    if not moving then titleReveal=false end
-    local impact=moving and math.sin(math.pi*p) or 0
-    titleGlow:SetAlpha(pal.rest+(pal.peak-pal.rest)*impact)
-    for _,wing in ipairs(titleWings) do wing:SetAlpha(pal.rest*.88+impact*.18) end
-    if moving and p>.08 and p<.85 then
-        -- A single metallic highlight across live glyphs on the reveal clock.
-        local step=math.floor(p*32)
-        if lastSweep~=step then
-            lastSweep=step
-            local progress=(step/32-.08)/.77
-            local cursor=progress*(#titleText+3)-1
-            local parts={}
-            for i=1,#titleText do
-                local light=math.max(0,1-math.abs(i-cursor)/1.7)
-                local r=pal.base[1]+(1-pal.base[1])*light
-                local g=pal.base[2]+(.96-pal.base[2])*light
-                local b=pal.base[3]+(.85-pal.base[3])*light
-                parts[i]=string.format("|cff%02x%02x%02x%s|r",math.floor(r*255),math.floor(g*255),math.floor(b*255),titleText:sub(i,i))
-            end
-            titleSweep:SetText(table.concat(parts))
-        end
-        titleSweep:SetAlpha(alpha);titleSweep:Show()
-    else titleSweep:Hide() end
-    local lift=moving and -5*(1-p)^2 or 0
-    heading:ClearAllPoints();heading:SetPoint("TOP",card,"TOP",0,-74+lift)
-    titleDepth:ClearAllPoints();titleDepth:SetPoint("TOP",card,"TOP",0,-76+lift)
-    titleSweep:ClearAllPoints();titleSweep:SetPoint("TOP",card,"TOP",0,-74+lift)
-end
-local function SetTypography(text,win)
-    titleText=text;titlePalette=win and VICTORY or DEFEAT
-    titleReveal=not S.Get("reduceMotion");lastSweep=nil
-    heading:SetText(text);titleDepth:SetText(text);titleSweep:SetText("")
-    heading:SetTextColor(unpack(titlePalette.base))
-    titleDepth:SetTextColor(unpack(titlePalette.depth))
-    titleSweep:SetTextColor(1,1,1)
-    titleGlow:SetVertexColor(unpack(titlePalette.energy))
-    for _,wing in ipairs(titleWings) do wing:SetVertexColor(unpack(titlePalette.energy)) end
-end
 local function CancelTimer()
     if timer then timer:Cancel();timer=nil end
 end
 local function Clear()
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     M.Stop(animation)
-    ResetTypography();titlePalette=nil;titleText=nil
     if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
 end
@@ -221,15 +152,14 @@ local function Progress(v)
     subtitle:SetAlpha(math.max(0,math.min(1,(p-.12)*1.7)))
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     PaintVignette()
-    PaintTypography(p)
 end
 local function Show(data)
     if not S.Get("duelResultVisual") or not Idle() then return false end
     Clear();Build();current=data;Layout()
     local win=data.outcome=="won" or data.outcome=="they_fled"
-    SetTypography(data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT",win)
-    if win then edge.texture:SetVertexColor(.95,.58,.14)
-    else edge.texture:SetVertexColor(.66,.09,.07) end
+    heading:SetText(data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
+    if win then heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14)
+    else heading:SetTextColor(1,.53,.42);edge.texture:SetVertexColor(.66,.09,.07) end
     local opponent=data.opponent or "your opponent"
     if data.champion then subtitle:SetText(data.champion.." wins the tournament")
     elseif data.spectated then subtitle:SetText((data.winnerName or "Winner").." defeated "..opponent)
@@ -333,7 +263,6 @@ function R.ShowTournamentPreview(data)
 end
 function R.Refresh()
     if not S.Get("duelResultVisual") then Clear();return end
-    if current and S.Get("reduceMotion") then ResetTypography();PaintTypography(visibleProgress) end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true)
         PaintVignette()
