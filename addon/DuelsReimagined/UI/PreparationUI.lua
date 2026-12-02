@@ -121,6 +121,13 @@ local function BuildRow(i)
     f.title=Text(f,"",12,Style.color.pale,36,2,237,16)
     f.detail=Text(f,"",10,Style.color.muted,36,17,237,13)
     f.mark=Text(f,"!",16,amber,274,3,22,25,"CENTER")
+    -- A texture, not a Unicode glyph: custom game fonts may lack U+2713.
+    f.check=f:CreateTexture(nil,"OVERLAY")
+    f.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    f.check:SetVertexColor(unpack(green))
+    f.check:SetSize(22,22)
+    f.check:SetPoint("CENTER",f.mark,"CENTER",0,0)
+    f.check:Hide()
     rows[i]=f
     return f
 end
@@ -130,6 +137,7 @@ local function StaticAccent(f)
 end
 local function ResetRow(f)
     M.Stop(f);f:Hide();f:SetAlpha(1);f.glow:SetAlpha(0)
+    f.check:Hide();f.mark:Show()
     f.key=nil;f.resolved=nil;f.expiresAt=nil
 end
 local function PaintRow(f,v,i,previous)
@@ -140,7 +148,8 @@ local function PaintRow(f,v,i,previous)
     f.icon:SetTexture(v.icon or 134400)
     f.title:SetText(v.resolved and "Resolved" or v.title)
     f.title:SetTextColor(unpack(v.resolved and green or Style.color.pale))
-    f.mark:SetText(v.resolved and "✓" or "!");f.mark:SetTextColor(unpack(v.resolved and green or amber))
+    if v.resolved then f.mark:Hide();f.check:Show()
+    else f.check:Hide();f.mark:Show() end
     f.detail:SetText(v.resolved and v.title or v.detail or "")
     f.back:SetColorTexture(v.resolved and .10 or .19,v.resolved and .22 or .12,v.resolved and .09 or .06,.86)
     f:Show()

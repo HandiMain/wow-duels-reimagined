@@ -134,6 +134,8 @@ local function GlowFor(key)
 end
 local warning=assert(GlowFor("prepFortitude"))
 assert(warning.alpha==.24 and warning.vertex[1]==1 and warning.vertex[2]==.72)
+local _,warningRow=GlowFor("prepFortitude")
+assert(warningRow.mark:IsShown() and warningRow.mark.text=="!" and not warningRow.check:IsShown())
 local previousTweens=accentTweens
 U.Layout(hud,content,"selected",204,true)
 assert(accentTweens==previousTweens,"repaint must not replay warning pulses")
@@ -146,6 +148,8 @@ driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.10)
 U.Layout(hud,content,"selected",204,true);U.Align(true)
 local confirmed,row=GlowFor("prepFortitude")
 assert(confirmed and row.resolved and confirmed.vertex[1]==.47 and row.alpha==1)
+assert(row.check:IsShown() and not row.mark:IsShown())
+assert(row.check.texture=="Interface\\Buttons\\UI-CheckBox-Check" and row.check.vertex[1]==.47)
 assert(U.GetDiagnosticResources().armed==1,"resolved row has no spell action")
 prefs.reduceMotion=true;U.RefreshMotion();assert(row.alpha==1 and confirmed.alpha==.32)
 -- Another confirmed warning must not erase the first or restart its expiry.
