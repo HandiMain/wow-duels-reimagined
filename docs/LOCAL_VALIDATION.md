@@ -1,0 +1,36 @@
+# Local validation and Lua compiler headroom
+
+Run from the repository root before installing a development update.
+
+Requirements: Python 3, Git with the repository history, and stock Lua 5.1
+interpreter/compiler. On Windows, add both executables to PATH or specify their
+full paths. The test tools do not load WoW or change SavedVariables.
+
+```powershell
+python tools/community/preflight.py --lua lua5.1 --compiler luac5.1
+```
+
+If editing an existing checkout, add `--baseline-ref HEAD` to compare against
+the currently committed version as well as the fixed pre-V25 checkpoint.
+For compiler-only measurements, run `python tools/community/audit_lua_limits.py
+--enforce`. The preflight exits nonzero for any failed check.
+
+The shared preflight runs the existing 29 runtime contracts and Python test
+discovery. GitHub Actions uses the same runner, checks the exact triggering
+commit, and additionally compares headroom against the preceding pushed SHA.
+It does not bypass known failing tests.
+
+Budgets: 40 captured variables, 150 debug-lifetime live locals, 180 register
+slots. Every Lua file must compile under stock 5.1. Existing above-budget
+resource use can stay unchanged or decrease; increasing the sorted per-file
+above-budget resource distribution is rejected, including additional
+above-budget functions. The fixed baseline is 18792b6b4d253534dd93fdebe3247c7474ffe129.
+This comparison is per-file/per-resource, not a proof of function identity:
+redistribution between functions can escape detection if the distribution
+does not increase. Debug local lifetimes approximate active locals. Review
+warnings individually and reduce headroom pressure during O04. WoW-specific
+client behavior still requires live checks.
+
+No branch protection or install hook is configured by this change. A failed
+preflight must be treated as a stop signal, not as permission to pull into WoW.
+If GitHub has no matching-SHA result, the build is unverified.

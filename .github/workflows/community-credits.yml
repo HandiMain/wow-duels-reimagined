@@ -42,64 +42,23 @@ jobs:
         with:
           ref: ${{ github.event_name == 'push' && github.sha || 'develop' }}
           persist-credentials: true
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - name: Audit every addon Lua file (Lua 5.1 compiler)
+      - name: Compiler headroom and regression preflight (Lua 5.1)
+        env:
+          PREVIOUS_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y lua5.1
           git rev-parse HEAD
-          python3 tools/community/audit_lua_limits.py
-
-      - name: Execute Search and SavedVariables runtime contracts (Lua 5.1)
-        run: |
-          failed=0
-          run_contract() {
-            echo "::group::$*"
-            if "$@"; then
-              echo "PASS: $*"
-            else
-              echo "::error::FAIL: $*"
-              failed=1
-            fi
-            echo "::endgroup::"
-          }
-          run_contract lua5.1 tools/community/check_runtime.lua
-          run_contract lua5.1 tools/community/check_group_runtime.lua
-          run_contract lua5.1 tools/community/check_presence_runtime.lua
-          run_contract lua5.1 tools/community/check_wargames_runtime.lua
-          run_contract lua5.1 tools/community/check_competitive_stress.lua
-          run_contract lua5.1 tools/community/check_notifications_runtime.lua
-          run_contract lua5.1 tools/community/check_duel_hud_runtime.lua
-          run_contract lua5.1 tools/community/check_duel_countdown_runtime.lua
-          run_contract lua5.1 tools/community/check_edit_mode_runtime.lua
-          run_contract lua5.1 tools/community/check_competitive_ui_runtime.lua
-          run_contract lua5.1 tools/community/check_achievements_runtime.lua
-          run_contract lua5.1 tools/community/check_challenge_art_runtime.lua
-          run_contract lua5.1 tools/community/check_challenges_runtime.lua
-          run_contract lua5.1 tools/community/check_class_matchups_runtime.lua
-          run_contract lua5.1 tools/community/check_history_recap_runtime.lua
-          run_contract lua5.1 tools/community/check_history_scroll_runtime.lua
-          run_contract lua5.1 tools/community/check_personal_records_runtime.lua
-          run_contract lua5.1 tools/community/check_rivalries_runtime.lua
-          run_contract lua5.1 tools/community/check_shared_integrity.lua
-          run_contract lua5.1 tools/community/check_tournament_creation.lua
-          run_contract lua5.1 tools/community/check_public_profile_runtime.lua
-          run_contract lua5.1 tools/community/check_duel_boundary_runtime.lua
-          run_contract lua5.1 tools/community/check_duel_preparation_runtime.lua
-          run_contract lua5.1 tools/community/check_showdown_runtime.lua
-          run_contract lua5.1 tools/community/check_performance_inspector_runtime.lua
-          run_contract lua5.1 tools/community/check_combat_capabilities_runtime.lua
-          run_contract lua5.1 tools/community/check_academy_runtime.lua
-          run_contract lua5.1 tools/community/check_dual_review_runtime.lua
-          run_contract lua5.1 tools/community/check_handbook_runtime.lua
-          exit "$failed"
-
-      - name: Check generator and UI contracts without network
-        if: ${{ success() || failure() }}
-        run: python3 -m unittest discover -s tools/community -p 'test_*.py' -v
+          args=()
+          if [[ -n "$PREVIOUS_SHA" && "$PREVIOUS_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            args+=(--baseline-ref "$PREVIOUS_SHA")
+          fi
+          python3 tools/community/preflight.py "${args[@]}"
 
       - name: Refresh verified credits from GitHub
+        if: ${{ success() }}
         env:
           GITHUB_REPOSITORY: HandiMain/wow-duels-reimagined
           GITHUB_TOKEN: ${{ github.token }}
@@ -107,6 +66,11 @@ jobs:
 
       - name: Commit changed credits only to develop
         run: |
+          git fetch origin develop
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/develop)" ]]; then
+            echo "Validated commit is no longer develop HEAD; do not write credits from it."
+            exit 0
+          fi
           if git diff --quiet -- addon/DuelsReimagined/Community/Credits.lua; then
             echo 'No new verified credits.'
             exit 0
