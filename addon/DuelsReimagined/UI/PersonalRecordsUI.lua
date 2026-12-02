@@ -24,12 +24,12 @@ function U.PaintIcon(t,index)
     ns.Chrome.Sharp(t);return true
 end
 -- One bounded, lazily constructed extension of the existing statistics page.
-local function CreateInsights(parent,owner,changed,wheel)
+local function CreateInsights(parent,owner,changed,wheel,viewport)
     local function BronzePanel(p,outer)
         local panel=CreateFrame("Frame",nil,p)
-        S.Skin(panel,outer and C.window or C.body,{corner=outer and 12 or 9,
+        local skin=S.Skin(panel,outer and C.window or C.body,{corner=outer and 12 or 9,
             edge=C.gold,light=C.goldDim,dark=C.window,shine=outer and .29 or .37,shade=.28,rim=.9})
-        return panel
+        return panel,skin
     end
     local f=BronzePanel(parent,true)
     local title=Text(f,21,C.pale);title:SetText("Performance Insights")
@@ -61,7 +61,7 @@ local function CreateInsights(parent,owner,changed,wheel)
     local function Rate(v)return v and string.format("%.0f%%",v*100) or "—"end
     local function PP(v)return string.format("%+.0f pp",v*100)end
     local function Duration(v)return ns.PersonalRecords.Format("longest",v)end
-    local tiles={}
+    local tiles,entranceCards={},{}
     local tileTitles={"Recent Win Rate","Recent Record","Avg. Duel Duration","Consistency"}
     local descriptions={
         "Wins divided by completed wins and losses. Disputed results excluded. Change compares equal, non-overlapping samples.",
@@ -71,11 +71,14 @@ local function CreateInsights(parent,owner,changed,wheel)
     }
     if ns.Tooltips then ns.Tooltips.Bind(help,{title="Performance Insights",detail=table.concat(descriptions,"\n\n"),outsideWindow=true}) end
     for i,label in ipairs(tileTitles)do
-        local p=BronzePanel(f);p.title=Text(p,14,C.pale);p.title:SetText(label)
+        local p,skin=BronzePanel(f);p.title=Text(p,14,C.pale);p.title:SetText(label)
+        entranceCards[i]={frame=p,skin=skin}
         p.icon=p:CreateTexture(nil,"ARTWORK");U.PaintIcon(p.icon,({6,1,2,3})[i])
         p.value=Text(p,29,C.pale);p.sub=Text(p,12,C.muted)
         tiles[i]=p
     end
+    -- Only the four headline cards reveal; charts, rows and controls stay fixed.
+    f.Reveal=S.PanelEntrance(viewport,entranceCards)
     local form={}
     for i=1,10 do
         local p=CreateFrame("Frame",nil,tiles[2]);p.fill=p:CreateTexture(nil,"BACKGROUND");p.fill:SetAllPoints(p)
@@ -246,7 +249,7 @@ function U.Create(parent,changed,openProfile)
     local jumpRival=false
     local rival=ns.RivalriesUI.Create(f,changed,openProfile,Wheel)
     local matchups=ns.ClassMatchupsUI.Create(f,changed,Wheel)
-    local insights=CreateInsights(f,parent,changed,Wheel)
+    local insights=CreateInsights(f,parent,changed,Wheel,viewport)
     for i,filter in ipairs(filters) do
         local key=filter
         buttons[i]=Button(f,key,function()selected=key;rival.Reset();matchups.Reset();changed()end)
@@ -324,6 +327,8 @@ function U.Create(parent,changed,openProfile)
         f:SetHeight(contentHeight)
         if viewport.UpdateScrollChildRect then viewport:UpdateScrollChildRect() end
         if jumpRival then jumpRival=false;Offset(rivalryY) else Offset(offset) end
+        -- Start only after layout is complete; updates/filtering do not replay.
+        insights.Reveal(offset>100)
     end
     return viewport
 end

@@ -309,6 +309,62 @@ function Style.Skin(parent, fill, opts)
     return skin
 end
 
+-- Opt-in entrance for a small group of already constructed content cards.
+-- One transient tween; existing shine/rim textures, no geometry or timers.
+function Style.PanelEntrance(owner,cards)
+    local M=ns.Motion
+    local key={}
+    local played,running=false,false
+    local entries={}
+    for i,card in ipairs(cards) do
+        local skin=card.skin
+        entries[i]={frame=card.frame,shine=skin.groups[2],rim=skin.groups[4],
+            alpha=card.frame:GetAlpha(),shineAlpha=skin.groups[2]:GetAlpha(),
+            rimAlpha=skin.groups[4]:GetAlpha()}
+    end
+    local function Reduced()
+        return ns.Settings and ns.Settings.Get("reduceMotion")==true
+    end
+    local function Finish()
+        M.Stop(key)
+        if running then
+            running=false
+            for _,e in ipairs(entries) do
+                e.frame:SetAlpha(e.alpha)
+                e.shine:SetAlpha(e.shineAlpha)
+                e.rim:SetAlpha(e.rimAlpha)
+                e.phase=nil
+            end
+        end
+    end
+    owner:HookScript("OnHide",function()
+        Finish();played=false
+    end)
+    local function Paint(_,p)
+        if p>=1 or Reduced() or not owner:IsVisible() then Finish();return end
+        local elapsed=p*.475
+        for i,e in ipairs(entries) do
+            local q=math.max(0,math.min(1,(elapsed-(i-1)*.065)/.28))
+            -- Avoid writing unchanged cards while waiting or after arrival.
+            if q~=e.phase then
+                e.phase=q
+                local pulse=math.sin(math.pi*q)
+                e.frame:SetAlpha(e.alpha*(.78+.22*q))
+                e.shine:SetAlpha(e.shineAlpha+(1-e.shineAlpha)*.72*pulse)
+                e.rim:SetAlpha(e.rimAlpha+(1-e.rimAlpha)*pulse)
+            end
+        end
+    end
+    return function(skip)
+        if played or not owner:IsVisible() then return end
+        played=true
+        if skip or Reduced() or #entries==0 then return end
+        running=true
+        Paint(nil,0)
+        M.Value(key,0,1,.475,Paint)
+    end
+end
+
 -- One reusable live feedback surface ABOVE 9-sliced painted buttons.
 -- The older Style.Skin overlays lived in BACKGROUND/BORDER and were hidden
 -- by the approved ARTWORK-level artwork plaque. All hover/selected colors
