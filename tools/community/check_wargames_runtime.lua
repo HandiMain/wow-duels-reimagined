@@ -152,6 +152,9 @@ local fn=StartWarGameByName
 StartWarGameByName=function() error("blocked") end
 ok,msg=W.Request("player")
 Check(not ok and #sends==2,"API failure not a successful match")
+StartWarGameByName=function()return secret end
+ok,msg=W.Request("player")
+Check(not ok and #sends==2,"unreadable API result not a successful request")
 StartWarGameByName=fn
 local updates=0
 local unsubscribe=W.Subscribe(function() updates=updates+1 end)

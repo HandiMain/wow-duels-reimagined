@@ -282,7 +282,7 @@ local function Refresh()
     elseif not snap.complete then
         note:SetText("The group roster must be readable before checking.")
     elseif snap.transport == "restricted" then
-        note:SetText("Blizzard is restricting addon messages here. Try outside PvP.")
+        note:SetText("Blizzard restricts addon messages on trial accounts and in some PvP areas.")
     elseif snap.transport ~= "ready" then
         note:SetText("Addon communication is unavailable: " .. tostring(snap.transport))
     else
@@ -298,7 +298,7 @@ local function CheckNow()
     elseif reason == "cooldown" then
         lastMessage = "Already checked recently. Try again in a moment."
     elseif reason == "restricted" then
-        lastMessage = "Blizzard is restricting addon communication here."
+        lastMessage = "Blizzard restricts addon communication for this account or area."
     else
         lastMessage = "Check unavailable: " .. (reason or "unknown reason")
     end

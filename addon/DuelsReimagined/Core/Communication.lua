@@ -26,7 +26,7 @@ function Comm.Register()
     local ok, result = pcall(c.RegisterAddonMessagePrefix, Comm.PREFIX)
     -- The modern enum returns 0 for success and 1 for already registered.
     -- Older clients may return true or nil.
-    registered = ok and (result == nil or result == true
+    registered = ok and Readable(result) and (result == nil or result == true
         or result == 0 or result == 1)
     return registered
 end
@@ -55,11 +55,30 @@ local function ChatRestricted()
     return false
 end
 
+-- Retail 12.1.7 and Forever 1.60.1 prohibit outgoing addon messages
+-- on Starter and Veteran trial accounts. Use public account predicates;
+-- never send a test packet to discover whether a restriction is active.
+local function TrialRestricted()
+    for _,name in ipairs({"IsTrialAccount","IsVeteranTrialAccount"}) do
+        local fn=_G[name]
+        if type(fn)=="function" then
+            local ok,value=pcall(fn)
+            if not ok or not Readable(value) then return true end
+            if value==true then return true end
+            if value~=false and value~=nil then return true end
+        end
+    end
+    return false
+end
+
 function Comm.IsAvailable()
     if ns.Client and ns.Client.IsSupported and not ns.Client.IsSupported() then
         return false, "unsupported"
     end
-    if ChatRestricted() then return false, "restricted" end
+    if TrialRestricted() or ChatRestricted() then return false, "restricted" end
+    if not C_ChatInfo or type(C_ChatInfo.SendAddonMessage)~="function" then
+        return false, "unavailable"
+    end
     if not Comm.Register() then return false, "unavailable" end
     return true
 end
@@ -120,7 +139,7 @@ function Comm.Send(tag, body, channel, target)
     else
         ok,result=pcall(fn,Comm.PREFIX,tag.."|"..body,channel)
     end
-    if not ok then return false, "refused" end
+    if not ok or not Readable(result) then return false, "refused" end
     local outcomes = Enum and Enum.SendAddonMessageResult
     local success = outcomes and outcomes.Success or 0
     if result ~= nil and result ~= true and result ~= success then

@@ -216,3 +216,28 @@ Message("D1|reply","Beta-Other","WHISPER")
 Check(count==1 and not Comm.Send("D1","probe","WHISPER","Beta-Other"),"restricted direct messages blocked")
 locked=false
 print("Direct message routing contracts: PASS")
+
+-- 12.1.7/1.60.1: trial and veteran accounts may not send addon messages.
+local originalSend=C_ChatInfo.SendAddonMessage
+local beforeTrial=#outbound
+IsTrialAccount=function()return true end
+local allowed,reason=Comm.IsAvailable()
+Check(not allowed and reason=="restricted","trial transport must not advertise ready")
+Check(not Comm.Send("P1","H|?","PARTY") and not Comm.Send("D1","probe","WHISPER","Beta-Other"),"trial group/direct send blocked")
+IsTrialAccount=function()return false end
+IsVeteranTrialAccount=function()return true end
+Check(not Comm.IsAvailable() and not Comm.Send("P1","H|?","PARTY"),"veteran trial restricted")
+IsVeteranTrialAccount=function()return HIDDEN end
+Check(not Comm.IsAvailable(),"secret account restriction fails closed")
+IsVeteranTrialAccount=function()error("account API unavailable")end
+Check(not Comm.IsAvailable(),"failed account query fails closed")
+IsVeteranTrialAccount=function()return false end
+Check(#outbound==beforeTrial,"no packets sent during restriction")
+C_ChatInfo.SendAddonMessage=nil
+Check(not Comm.IsAvailable(),"missing send API not advertised ready")
+C_ChatInfo.SendAddonMessage=originalSend
+sendResult=HIDDEN
+Check(not Comm.Send("D1","probe","WHISPER","Beta-Other"),"secret send result is not success")
+sendResult=0
+Check(Comm.Send("D1","probe","WHISPER","Beta-Other"),"normal transport recovers")
+print("Retail 12.1.7 account and transport restrictions: PASS")

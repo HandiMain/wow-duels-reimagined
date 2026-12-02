@@ -490,7 +490,7 @@ function WarGames.Request(page)
     else
         return false, "Select a War Games page."
     end
-    if not ok or (Readable(result) and result==false) then
+    if not ok or not Readable(result) or result==false then
         requests[page]="Blizzard request refused or unavailable. Check the team and try again."
         Notify()
         return false,requests[page]
