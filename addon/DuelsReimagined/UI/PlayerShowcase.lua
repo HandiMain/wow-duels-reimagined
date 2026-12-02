@@ -309,14 +309,42 @@ function P.CreateEffectLayer(parent,anchor)
     f.Refresh=Refresh
     f:Hide();return f
 end
+-- Ornamental trim built from the same isolated sculpted metal parts
+-- used by the Duel Widget. No backdrop pixels, text, or hit targets.
+function P.CreateCinematicTrim(parent,corner,jewel)
+    local host=CreateFrame("Frame",nil,parent)
+    host:SetAllPoints(parent);host:EnableMouse(false)
+    host:SetFrameLevel(parent:GetFrameLevel()+4)
+    local function Part(x,y,w,h,flip)
+        local tex=host:CreateTexture(nil,"OVERLAY")
+        tex:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png")
+        local l,r=(x+.5)/1024,(x+w-.5)/1024
+        tex:SetTexCoord(flip and r or l,flip and l or r,(y+.5)/512,(y+h-.5)/512)
+        return tex
+    end
+    local tl,tr=Part(2,2,70,74),Part(76,2,70,74)
+    local bl,br=Part(150,2,85,69),Part(239,2,85,69)
+    for _,v in ipairs({{tl,"TOPLEFT"},{tr,"TOPRIGHT"},{bl,"BOTTOMLEFT"},{br,"BOTTOMRIGHT"}}) do
+        v[1]:SetSize(corner,corner);v[1]:SetPoint(v[2],host,v[2])
+    end
+    local top,bottom=Part(330,2,160,17),Part(330,23,160,26)
+    top:SetPoint("TOPLEFT",tl,"TOPRIGHT",-2,0);top:SetPoint("TOPRIGHT",tr,"TOPLEFT",2,0);top:SetHeight(7)
+    bottom:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT",-2,0);bottom:SetPoint("BOTTOMRIGHT",br,"BOTTOMLEFT",2,0);bottom:SetHeight(9)
+    local left,right=Part(2,82,20,320),Part(2,82,20,320,true)
+    left:SetPoint("TOPLEFT",tl,"BOTTOMLEFT",0,2);left:SetPoint("BOTTOMLEFT",bl,"TOPLEFT",0,-2);left:SetWidth(6)
+    right:SetPoint("TOPRIGHT",tr,"BOTTOMRIGHT",0,2);right:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT",0,-2);right:SetWidth(6)
+    if jewel then
+        local upper,lower=Part(496,2,130,57),Part(496,2,130,57)
+        upper:SetSize(40,18);upper:SetPoint("TOP",host,"TOP",0,2)
+        lower:SetSize(40,18);lower:SetPoint("BOTTOM",host,"BOTTOM",0,-2)
+    end
+    return host
+end
 function P.Create(parent)
     local panel=CreateFrame("Frame",nil,parent)
     local border=P.CreateBorder(panel)
     -- Separate decorative trim, above the live model and existing effects.
-    local trimHost=CreateFrame("Frame",nil,panel)
-    trimHost:SetAllPoints(panel);trimHost:EnableMouse(false)
-    trimHost:SetFrameLevel(panel:GetFrameLevel()+4)
-    local trim=S.Plate and S.Plate(trimHost,"shellCopper",{corner=16,layer="OVERLAY",sublevel=1})
+    local trimHost=P.CreateCinematicTrim(panel,24,true)
     local backdrop=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     backdrop:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-6);backdrop:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,38)
     backdrop:SetColorTexture(.065,.055,.048,1)
@@ -512,7 +540,7 @@ function P.Create(parent)
         PaintMark()
         local borderArt=appearance and appearance.border
         P.PaintBorder(border,borderArt)
-        if trim then trim:SetAlpha((not borderArt or borderArt.id=="bronze") and 1 or 0) end
+        trimHost:SetShown(not borderArt or borderArt.id=="bronze")
         effectArt=appearance and appearance.effect;FitEffect()
         local scene=tostring(art.id or art.texture or "")..":"..tostring(faction or "")
         if lastScene and lastScene~=scene and panel:IsVisible() and ns.Motion and not Reduced() then

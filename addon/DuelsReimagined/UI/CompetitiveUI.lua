@@ -723,28 +723,36 @@ card:SetFrameStrata("FULLSCREEN_DIALOG")
 card:SetToplevel(true);card:SetClampedToScreen(true);card:SetMovable(true);card:EnableMouse(true)
 card:Hide()
 S.Skin(card,C.window,{corner=11,edge=C.goldDim,shine=.10,shade=.10})
-S.Plate(card,"shellCopper",{corner=20,layer="ARTWORK",sublevel=1})
+ns.PlayerShowcase.CreateCinematicTrim(card,26,false)
 profile=Page("profile","Duelist Profile","Your character and dueling career.",-35,card)
 -- Neutral, decorative artwork only. The profile's live labels, stats and
 -- verified identity remain separate and above these restrained surfaces.
 local function ProfileAtmosphere(parent,height)
     local art=parent:CreateTexture(nil,"BACKGROUND",nil,2)
-    art:SetPoint("TOPLEFT",parent,"TOPLEFT",3,-3)
-    if height then art:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-3,-3);art:SetHeight(height)
-    else art:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-3,3) end
+    if height then
+        art:SetPoint("TOPLEFT",parent,"TOP",-72,-1)
+        art:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-3,-1);art:SetHeight(height)
+    else
+        art:SetPoint("TOPLEFT",parent,"TOPLEFT",3,-3)
+        art:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-3,3)
+    end
     local veil=parent:CreateTexture(nil,"BACKGROUND",nil,3)
-    veil:SetAllPoints(art);veil:SetColorTexture(.025,.017,.013,.64)
+    veil:SetAllPoints(art);veil:SetColorTexture(.025,.017,.013,.30)
+    if veil.SetGradient and CreateColor then
+        veil:SetColorTexture(1,1,1,1)
+        veil:SetGradient("HORIZONTAL",CreateColor(.025,.017,.013,.94),CreateColor(.025,.017,.013,.12))
+    end
     local function Paint(opacity)
         local w,h=art:GetWidth(),art:GetHeight()
         if w>0 and h>0 then
-            ns.PlayerShowcase.PaintBackdrop(art,ns.DuelistCollections.Art("background","dalaran"),nil,w,h)
+            ns.PlayerShowcase.PaintBackdrop(art,ns.DuelistCollections.Art("background","ulduar"),nil,w,h)
         end
         art:SetAlpha(opacity or .55)
     end
     return art,veil,Paint
 end
 local _,_,paintHeader=ProfileAtmosphere(profile,50)
-local function PaintProfileHeader() paintHeader(.66) end
+local function PaintProfileHeader() paintHeader(1) end
 profile:HookScript("OnSizeChanged",PaintProfileHeader)
 profile:HookScript("OnShow",PaintProfileHeader)
 local drag=CreateFrame("Frame",nil,card)
@@ -802,7 +810,7 @@ local profileStats=Panel(profile)
 local profileMetrics=Metrics(profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
 local profileGraphPanel,profileGraphTitle=Header(profile,"Rating Progression")
 local _,graphVeil,paintGraph=ProfileAtmosphere(profileGraphPanel)
-graphVeil:SetColorTexture(.015,.014,.017,.78)
+graphVeil:SetColorTexture(.015,.014,.017,.48)
 local profileGraph=Graph(profileGraphPanel)
 local profileGraphMetrics=Metrics(profileGraphPanel,{"Peak Rating","This Season"})
 local seasonsPanel=Header(profile,"Season History")
@@ -888,10 +896,10 @@ profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileAwards,{
 })
 for _,name in ipairs(profileTabs.names) do
     local key=name
-    local button=Action(profile,key,function()
+    local button=S.Action(profile,key,"footer",{plate="dark",fontSize=13,text=C.text,hover=C.gold,edge=C.goldDim,tooltip=false})
+    button:SetScript("OnClick",function()
         profileTabs.active=key;profile.Render()
     end)
-    button.profileAccent=S.FeedbackOverlay(button,{corner=9,inset=1,fill=C.gold,edge=C.gold,shine=.36,rim=.96})
     profileTabs.buttons[#profileTabs.buttons+1]=button
 end
 local function ProfileMode(isTournament,own)
@@ -1015,8 +1023,8 @@ function profile.Render()
             Place(button,profile,tabIndex*step,53,step-6,26)
             tabIndex=tabIndex+1
             local selected=profileTabs.names[i]==profileTabs.active
-            button:SetAlpha(selected and 1 or .82)
-            button.profileAccent:SetAlpha(selected and .86 or 0)
+            button:SetAlpha(selected and 1 or .86)
+            button.plate:SetStyle(selected and "gold" or "dark")
         end
     end
     if profileTabs.active=="Challenges" and own and profileTabs.challenges then
@@ -1057,12 +1065,14 @@ function profile.Render()
     local hasFaction=overview and (faction=="Alliance" or faction=="Horde")
     profileFaction:SetShown(not not hasFaction)
     if hasFaction then
-        profileFaction:SetTexture("Interface\\TargetingFrame\\UI-PVP-"..faction)
-        profileFaction:SetTexCoord(0,1,0,1)
-        Place(profileFaction,profileHero,9,13,39,66)
+        if ns.ChallengesUI and ns.ChallengesUI.PaintFaction then
+            ns.ChallengesUI.PaintFaction(profileFaction,faction)
+            profileFaction:SetVertexColor(1,1,1,1)
+        else ns.PlayerShowcase.PaintFactionCrest(profileFaction,faction) end
+        Place(profileFaction,profileHero,8,10,64,70)
     else profileFaction:SetTexture(nil) end
-    paintHero(overview and .53 or 0)
-    local left=hasFaction and 55 or 12
+    paintHero(overview and .90 or 0)
+    local left=hasFaction and 78 or 12
     local identityWidth=math.max(1,w-math.min(150,w*.28)-left-8)
     Place(profileName,profileHero,left,8,identityWidth,32);Set(profileName,v and (d.scope=="LOCAL" and not v.realm and v.fullName or v.name) or "Unknown player")
     local race=ns.PlayerShowcase.Race(profileId,shared and not privateCached and "LOCAL" or d.scope)
@@ -1100,7 +1110,7 @@ function profile.Render()
     local awardH=118
     local graphH=math.max(100,h-graphY-(overview and awardH or lowerH)-10)
     Place(profileGraphPanel,profile,x,graphY,w,graphH)
-    paintGraph(overview and .37 or 0)
+    paintGraph(overview and .64 or 0)
     profileGraphTitle:SetText(d.current>0 and "Rating Progression — Season "..profileSeason or "Rating Progression")
     local graphSide=overview and 110 or 0
     Place(profileGraph,profileGraphPanel,12,41,w-24-graphSide,graphH-47)
