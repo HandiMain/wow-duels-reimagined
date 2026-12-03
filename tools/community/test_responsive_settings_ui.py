@@ -5,55 +5,35 @@ import unittest
 ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
 def read(path): return (ROOT/path).read_text(encoding="utf-8")
 class ResponsiveSettingsTests(unittest.TestCase):
-    def test_one_scroll_owner_and_ten_sections(self):
-        o=read("UI/Options.lua")
+    def test_accordion_and_independent_studio_scroll(self):
+        o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
         self.assertEqual(len(re.findall(r"=Page\(",o)),1)
-        self.assertEqual(re.findall(r'Section\(\w+,"([^"]+)"',o),["Appearance","Window Behavior","Addon Access","Duel Widget","Duel Preparation","Boundary Assistant","Combat Visuals","Notifications","Sounds","Integrations"])
-        self.assertEqual(len(re.findall(r"=Card\(appearance,",o)),10)
-        self.assertIn('card:SetPoint("TOPLEFT",self,"TOPLEFT",(column-1)*(cardWidth+COLUMN_GAP),-sectionY)',o)
-        self.assertIn("card:SetWidth(cardWidth)",o)
-        self.assertIn("bottoms[column]=sectionY+card:GetHeight()+SECTION_GAP",o)
-        self.assertIn("widget:LayoutForWidth(rowWidth,compact,true)",o)
+        self.assertIn('local editor=CreateFrame("ScrollFrame",nil,f)',p)
+        self.assertIn('local editorBody=CreateFrame("Frame",nil,editor)',p)
+        self.assertIn("expanded=(force or expanded~=g) and g or nil",o)
+        self.assertIn("Motion.Value(accordionKey,0,1,.20",o)
+        self.assertIn('Settings.Get("reduceMotion")',o)
+        self.assertIn("g.body:SetShown(on)",o)
         self.assertIn("if content.Relayout then content:Relayout(content:GetWidth()) end",o)
     def test_responsive_geometry_and_scroll_clamp(self):
-        o=read("UI/Options.lua")
-        self.assertIn("local full=math.max(1,width-18)",o)
-        self.assertIn("local usable=math.max(1,cardWidth-2*padding)",o)
-        self.assertIn("previewPanel=ns.OptionsPreview.Create",o)
+        o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
+        self.assertIn("local usable=math.max(1,width-2*padding)",o)
         self.assertIn("if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end",o)
-        self.assertIn("local contentHeight=math.max(unpack(bottoms))",o)
         self.assertIn("label:GetStringHeight()",o)
-        self.assertIn("widget.optionsY=sectionY+y",o)
-        # Execute the real production geometry and shortest-column selector,
-        # not a duplicate Python model of the implementation.
+        self.assertIn("local two=width>=math.ceil(670*math.max(1,scale))",o)
+        self.assertIn("ClampEditor()",p)
         import shutil, subprocess
         lua=shutil.which("lua5.1") or shutil.which("lua")
         if not lua:
             self.skipTest("Lua interpreter unavailable")
-        code=o.split("    local COLUMN_GAP, SECTION_GAP",1)[1].split("    function appearance:Relayout",1)[0]
-        code="local COLUMN_GAP, SECTION_GAP"+code
-        code+= """
-local cases={{750,1,1},{950,1,2},{1280,1,2},{1320,1,3},{1600,1,3},
-             {950,1.5,1},{1320,1.5,2},{2100,1.5,3}}
-for _,v in ipairs(cases) do
-    local n,w=ColumnGeometry(v[1],v[2])
-    assert(n==v[3],"wrong column count")
-    assert(math.abs(n*w+(n-1)*COLUMN_GAP-(v[1]-18))<.001,"width overflow")
-    if n>1 then assert(w>=420*v[2],"card too narrow") end
-end
-local heights={150,110,300,250,90,600,440,200,760,140}
-for n=1,3 do
-    local bottoms={}
-    for i=1,n do bottoms[i]=0 end
-    local total=0
-    for _,h in ipairs(heights) do
-        local c=ShortestColumn(bottoms)
-        for i=1,n do assert(bottoms[c]<=bottoms[i],"not shortest") end
-        local y=bottoms[c]
-        bottoms[c]=y+h+SECTION_GAP
-        total=total+h+SECTION_GAP
-    end
-    if n>1 then assert(math.max(unpack(bottoms))<total,"scroll not reduced") end
+        code=o.split("local function StudioWidth",1)[1].split("local function LayoutPreview",1)[0]
+        code="local function StudioWidth"+code
+        code+="""
+assert(StudioWidth(739)==nil)
+for _,width in ipairs({740,950,1320,1600}) do
+    local right=StudioWidth(width)
+    assert(right>=400 and width-right>=340)
+    assert(right<width)
 end
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
@@ -68,14 +48,11 @@ end
         self.assertNotIn('SetScript("OnUpdate"',w[:w.index("function Widgets.ScrollBar(")])
     def test_rows_have_one_layout_owner_and_audio_is_grouped(self):
         o=read("UI/Options.lua")
-        group=o.split("local groups={",1)[1].split("if warConsentRow",1)[0]
-        for name in ("fontChoice","fontScale","fontOutline","autoPeekRow","reduceMotionRow","tooltipsRow","gameMenuRow","compartmentToggle","iconMode","minimapSize","minimapTransparency","widgetSize","widgetTransparency","resetAccess","hudEnabledRow","hudLockRow","hudScale","hudOpacity","resetHUD","hudStatsRow","resetSession","instanceRow","editTournamentHUD","preparationRow","countdownRow","countdownChoice","countdownFont","showdownCountdownRow","resultVisual","resultVignette","notifyRow","matchFontRow","availability"):
-            self.assertEqual(len(re.findall(r"\b(?:E|A)\("+name+r"[,)]",group)),1,name)
-        sounds=group.split("{card=notificationsCard,entries=",1)[1].split("{card=appearanceCard",1)[0]
-        for name in ("notifySoundRow","countdownSounds","soundPack","audioChannel","fightSounds","fightPack","fightChannel","victoryAudio.enabled","victoryAudio.pack","victoryAudio.channel","defeatAudio.enabled","defeatAudio.pack","defeatAudio.channel","boundaryRows[5]","boundarySoundChoice"):
-            self.assertIn(name,sounds)
-            self.assertEqual(group.count("("+name+"," )+group.count("("+name+")"),1,name)
-        self.assertIn("widget:SetParent(group.card)",o)
+        group=o.split("local groups={",1)[1].split("local soundActions={}",1)[0]
+        for name in ("fontChoice","fontScale","fontOutline","autoPeekRow","reduceMotionRow","tooltipsRow","gameMenuRow","compartmentToggle","iconMode","minimapSize","minimapTransparency","widgetSize","widgetTransparency","resetAccess","hudEnabledRow","hudLockRow","hudScale","hudOpacity","resetHUD","hudStatsRow","resetSession","instanceRow","editTournamentHUD","preparationRow","countdownRow","countdownChoice","countdownFont","showdownCountdownRow","resultVisual","resultVignette","notifyRow","matchFontRow","availability","notifySoundRow","countdownSounds","soundPack","audioChannel","fightSounds","fightPack","fightChannel","victoryAudio.enabled","victoryAudio.pack","victoryAudio.channel","defeatAudio.enabled","defeatAudio.pack","defeatAudio.channel","boundaryRows[5]","boundarySoundChoice"):
+            self.assertEqual(len(re.findall(r"\b(?:E|A)\("+re.escape(name)+r"[,)]",group)),1,name)
+        self.assertIn("widget:SetParent(parent)",o)
+        self.assertIn("if not editorEntries[widget] then",o)
         self.assertIn("E(minimapSize,HasMinimap)",group)
         self.assertIn("E(widgetSize,HasWidget)",group)
     def test_navigation_search_and_legacy_workspace(self):
@@ -85,7 +62,7 @@ end
         self.assertIn('interface="Window Behavior",widget="Duel Widget",combatvisuals="Combat Visuals"',n)
         self.assertIn("ns.Options.JumpSection(oldOptionsSection)",n)
         self.assertIn('ns.Navigation.SelectKey("options", "options")',o)
-        self.assertIn("widget.optionsY=sectionY+y",o)
+        self.assertIn("widget.optionsY=offset+y",o)
         self.assertIn("widget.optionsVisible()==true",o)
         self.assertIn("sf:SetVerticalScroll(",o)
         self.assertIn("function Options.JumpSection(name)",o)

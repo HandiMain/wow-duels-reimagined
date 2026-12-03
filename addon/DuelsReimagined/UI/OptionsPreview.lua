@@ -78,7 +78,12 @@ local states={
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Plate(f,"cardBody",{corner=9})
-    local heading=Style.Text(f,"Live Preview",20,C.pale);heading:SetPoint("TOPLEFT",f,"TOPLEFT",16,-12)
+    local header=CreateFrame("Frame",nil,f);header:SetPoint("TOPLEFT",f,"TOPLEFT",4,-4);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-4,-4);header:SetHeight(49)
+    Style.LitBand(header,C.nav,{brightness=.20,edge=C.goldDim})
+    local crest=ns.Chrome.Icon(header,"Options");crest:SetSize(32,32);crest:SetPoint("LEFT",header,"LEFT",10,0)
+    local heading=Style.Text(header,"Customization Studio",23,C.pale);heading:SetPoint("TOPLEFT",header,"TOPLEFT",50,-5);heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-5);heading:SetHeight(25);heading:SetWordWrap(false)
+    local subtitle=Style.Text(f,"Customize visuals and sounds together.",12,C.muted)
+    subtitle:SetPoint("TOPLEFT",header,"TOPLEFT",50,-30);subtitle:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-30);subtitle:SetHeight(15);subtitle:SetWordWrap(false)
     local close=Style.Action(f,"×","footer",{plate="dark",fontSize=16,text=C.pale})
     close:SetSize(28,26);close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-9)
     close:SetScript("OnClick",onClose)
@@ -88,14 +93,37 @@ function P.Create(parent,onClose)
     local playing=false
     local stepTimer,worldOwned
     local currentScene
+    local syncSounds=true
+    local lastCue
+    local editor=CreateFrame("ScrollFrame",nil,f)
+    editor:EnableMouseWheel(true)
+    local editorBody=CreateFrame("Frame",nil,editor);editorBody:SetSize(400,1)
+    editor:SetScrollChild(editorBody)
+    local bar=W.ScrollBar(editor,function()return editor:GetHeight(),editorBody:GetHeight(),editor:GetVerticalScroll()end,function(v)editor:SetVerticalScroll(v)end,{})
+    local function ClampEditor()
+        local limit=math.max(0,editorBody:GetHeight()-editor:GetHeight())
+        editor:SetVerticalScroll(math.max(0,math.min(limit,editor:GetVerticalScroll())));bar:Refresh()
+    end
+    editor:SetScript("OnVerticalScroll",function()bar:Refresh()end)
+    editor:SetScript("OnMouseWheel",function(_,delta)editor:SetVerticalScroll(editor:GetVerticalScroll()-delta*48);ClampEditor();W.CloseChoices()end)
+    f.editorBody,f.editorScroll,f.editorBar=editorBody,editor,bar
+    function f.GetEffect()return kind,state end
+    function f.RefreshEditor(reset)
+        if f.OnEditorLayout then f.OnEditorLayout(kind,state,editorBody:GetWidth()) end
+        if editor.UpdateScrollChildRect then editor:UpdateScrollChildRect()end
+        if reset then editor:SetVerticalScroll(0)end
+        ClampEditor()
+    end
     local viewport=CreateFrame("Frame",nil,f);viewport:EnableMouse(false)
     if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
     Style.Skin(viewport,C.window,{corner=8,edge=C.goldDim,shine=0,shade=0})
     local hint=Style.Text(f,"Sample only · no duel activity",11,C.muted)
     hint:SetPoint("BOTTOM",f,"BOTTOM",0,9);hint:SetJustifyH("CENTER")
     local picker,variant,play,edit,world
+    local winButton,loseButton
     local function Stop()
-        M.Stop(animationKey);playing=false
+        M.Stop(animationKey);playing=false;lastCue=nil
+        if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if stepTimer then stepTimer:Cancel();stepTimer=nil end
     end
     local function StopWorld()
@@ -113,6 +141,7 @@ function P.Create(parent,onClose)
         if kind=="result" then return S.Get("duelResultVisual")
         elseif kind=="notification" then return S.Get("notificationEnabled")
         elseif kind=="boundary" then return S.Get("boundaryEnabled")
+        elseif kind=="showdown" then return S.Get("duelCountdownVisual") and S.Get("showdownCountdown")
         else return S.Get("duelCountdownVisual") end
     end
     local function ActiveScene()
@@ -137,6 +166,10 @@ function P.Create(parent,onClose)
         if kind=="countdown" or kind=="showdown" then
             local v=math.min(3.9,(p or 0)*3.9)
             local stage=math.floor(v)
+            if playing and syncSounds and lastCue~=stage then
+                lastCue=stage
+                if stage==3 then ns.CountdownAudio.PreviewCue("fight") else ns.CountdownAudio.PreviewCue("countdown",3-stage) end
+            end
             scene.Paint(kind=="showdown" and "showdown" or S.Get("duelCountdownStyle"),stage>=3 and "FIGHT!" or tostring(3-stage),playing and (v-stage) or .38,kind=="showdown")
         elseif kind=="ranked" then scene.Paint(p or 1)
         else scene.Paint(state,p or 1) end
@@ -148,26 +181,46 @@ function P.Create(parent,onClose)
         if not f:IsVisible() then return end
         Stop();local showWorld=kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
         if world:IsShown()~=showWorld then world:SetShown(showWorld);f.Layout() end
-        Paint()
+        Paint();f.RefreshEditor(false)
     end
     function f.Select(k,s)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         kind=k;state=s or (states[k] and states[k][1].key)
         picker:SetChoices(choices,kind)
-        variant:SetShown(states[k]~=nil)
+        variant:SetShown(states[k]~=nil and k~="result")
+        winButton:SetShown(k=="result");loseButton:SetShown(k=="result")
+        winButton:SetAlpha(state=="won" and 1 or .72);loseButton:SetAlpha(state=="lost" and 1 or .72)
+        winButton.selection:SetAlpha(state=="won" and .8 or 0);loseButton.selection:SetAlpha(state=="lost" and .8 or 0)
         if states[k] then variant:SetChoices(states[k],state) end
         edit:SetShown(k=="countdown" or k=="showdown" or k=="ranked")
         world:SetShown(k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
-        f.Layout();Paint()
+        f.Layout();Paint();f.RefreshEditor(true)
     end
-    picker=W.ChoiceRow(f,"Preview","Choose an effect to inspect.",function(v)f.Select(v)end,nil,false)
+    picker=W.ChoiceRow(f,"Effect","Choose an effect to inspect.",function(v)f.Select(v)end,nil,false)
     variant=W.ChoiceRow(f,"State","Choose a sample state.",function(v)f.Select(kind,v)end,nil,false)
     local palette={plate="dark",fontSize=13,text=C.pale}
     play=Style.Action(f,"Play preview","footer",palette)
+    winButton=Style.Action(f,"Victory","footer",palette)
+    loseButton=Style.Action(f,"Defeat","footer",palette)
+    winButton:SetScript("OnClick",function()f.Select("result","won")end)
+    loseButton:SetScript("OnClick",function()f.Select("result","lost")end)
+    winButton.selection=Style.FeedbackOverlay(winButton,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.45,rim=.9})
+    loseButton.selection=Style.FeedbackOverlay(loseButton,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.45,rim=.9})
+    winButton.selection:SetAlpha(.8);loseButton:SetAlpha(.72)
+    local sync=Style.Action(f,"Sync sounds: On","footer",palette)
+    sync:SetScript("OnClick",function()
+        Stop();syncSounds=not syncSounds
+        sync.label:SetText(syncSounds and "Sync sounds: On" or "Sync sounds: Off")
+    end)
     play:SetScript("OnClick",function()
         if not CanPlay() or not Enabled() then return end
         Stop();playing=true
-        if kind=="notification" and ns.CountdownAudio then ns.CountdownAudio.PreviewCue("notification",state) end
+        if syncSounds and ns.CountdownAudio then
+            if kind=="notification" then ns.CountdownAudio.PreviewCue("notification",state)
+            elseif kind=="result" then ns.CountdownAudio.PreviewCue(state=="lost" and "defeat" or "victory")
+            elseif kind=="boundary" and state=="outside" then ns.CountdownAudio.PreviewCue("boundary")
+            elseif kind=="ranked" then ns.CountdownAudio.PreviewCue("countdown",3) end
+        end
         local duration=(kind=="countdown" or kind=="showdown") and 3.9 or .7
         if S.Get("reduceMotion") and duration>1 and C_Timer and C_Timer.NewTimer then
             local step=0
@@ -180,6 +233,7 @@ function P.Create(parent,onClose)
             Next();return
         end
         local started=GetTime()
+        if duration>1 then Paint(0) end
         M.Value(animationKey,0,1,duration,function(_,v)
             if not CanPlay() then Stop();return end
             local p=v==1 and 1 or math.min(1,math.max(0,(GetTime()-started)/duration))
@@ -200,29 +254,46 @@ function P.Create(parent,onClose)
     function f.Layout()
         local w,h=f:GetWidth(),f:GetHeight()
         if w<=1 or h<=1 then return end
-        local y=45
-        for _,r in ipairs({picker,variant}) do
+        local y=60
+        local both=variant:IsShown() and w>=620
+        for i,r in ipairs({picker,variant}) do
             if r:IsShown() then
-                r:ClearAllPoints();r:SetPoint("TOPLEFT",f,"TOPLEFT",14,-y);r:SetWidth(w-28);r:LayoutForWidth(w-28,true,true)
-                y=y+r:GetHeight()+3
+                local rw=both and (w-38)/2 or w-28
+                r:ClearAllPoints();r:SetPoint("TOPLEFT",f,"TOPLEFT",14+(both and (i-1)*(rw+10) or 0),-y)
+                r:SetWidth(rw);r:LayoutForWidth(rw,true,true)
+                if not both or i==2 then y=y+r:GetHeight()+3 end
             end
         end
+        if kind=="result" then
+            local sw=math.min(120,(w-40)/2)
+            winButton:ClearAllPoints();winButton:SetSize(sw,27);winButton:SetPoint("TOPLEFT",f,"TOPLEFT",14,-y)
+            loseButton:ClearAllPoints();loseButton:SetSize(sw,27);loseButton:SetPoint("LEFT",winButton,"RIGHT",6,0)
+            y=y+31
+        end
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y)
-        viewport:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12,66)
+        viewport:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-y)
+        local vh=math.max(90,math.min(250,math.floor(h*.34),h-y-115))
+        viewport:SetHeight(vh)
+        y=y+vh+8
         local extra=edit:IsShown() and edit or world:IsShown() and world
-        play:ClearAllPoints();play:SetHeight(28);play:SetWidth(math.min(135,(w-36)/2))
-        if extra then
-            play:SetPoint("BOTTOMRIGHT",f,"BOTTOM", -4,29)
-            extra:ClearAllPoints();extra:SetSize(math.min(150,(w-36)/2),28);extra:SetPoint("BOTTOMLEFT",f,"BOTTOM",4,29)
-        else play:SetPoint("BOTTOM",f,"BOTTOM",0,29) end
+        local bw=math.min(150,(w-40)/(extra and 3 or 2))
+        play:ClearAllPoints();play:SetSize(bw,30);play:SetPoint("TOPLEFT",f,"TOPLEFT",14,-y)
+        sync:ClearAllPoints();sync:SetSize(bw,30);sync:SetPoint("LEFT",play,"RIGHT",6,0)
+        if extra then extra:ClearAllPoints();extra:SetSize(bw,30);extra:SetPoint("LEFT",sync,"RIGHT",6,0) end
+        hint:ClearAllPoints();hint:SetPoint("TOP",f,"TOP",0,-y-33)
+        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-52)
+        editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-22,12)
+        editorBody:SetWidth(math.max(1,w-34))
+        f.RefreshEditor(false)
         if f:IsVisible() then Paint() end
     end
-    picker:SetChoices(choices,kind);variant:SetChoices(states.result,state)
+    picker:SetChoices(choices,kind);variant:SetChoices(states.result,state);variant:Hide()
     edit:Hide();world:Hide()
     f:SetScript("OnSizeChanged",f.Layout)
     f:SetScript("OnHide",function()Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
     f:SetScript("OnShow",function()f.Layout();f.Refresh()end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
-    f:SetScript("OnEvent",function()Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
+    f:RegisterEvent("PLAYER_REGEN_ENABLED")
+    f:SetScript("OnEvent",function(_,event)Stop();StopWorld();if f:IsVisible() then Paint()end end)
     return f
 end

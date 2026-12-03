@@ -330,7 +330,7 @@ function A.PreviewCue(which,state)
         local good,playing=pcall(IsSoundHandlePlaying,handle)
         if not good or (issecretvalue and issecretvalue(playing)) or playing~=false then return false end
     end
-    if which=="countdown" then return A.Play(3,true)
+    if which=="countdown" then return A.Play(state==1 and 1 or state==2 and 2 or 3,true)
     elseif which=="fight" then return A.PlayFight(true)~=nil
     elseif which=="victory" or which=="defeat" then return A.PlayResult(which,true)
     elseif which=="boundary" then return A.PlayBoundary(true)

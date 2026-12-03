@@ -10,9 +10,9 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
         self.assertEqual(o.count("ns.OptionsPreview.Create("),1)
         self.assertIn("previewOpen=false",o)
-        self.assertIn("width>=760",o)
+        self.assertIn("if width<740 then return nil end",o)
         self.assertIn("-pw-42,17",o)
-        self.assertIn("-88-ph",o)
+        self.assertIn("narrowStudio",o)
         self.assertIn("previewPanel.Refresh()",o)
         for key in ("countdown","showdown","result","ranked","notification","boundary"):
             self.assertIn('key="'+key+'"',p)
@@ -44,3 +44,17 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('ns.CountdownAudio.Stop("preview")',o)
         for name in ("soundPack","fightPack","victoryAudio.pack","defeatAudio.pack"):
             self.assertIn("AudioAction("+name,o)
+
+    def test_studio_settings_and_synced_playback(self):
+        o,p,a=read("UI/Options.lua"),read("UI/OptionsPreview.lua"),read("Core/CountdownAudio.lua")
+        self.assertIn('local syncSounds=true',p)
+        self.assertIn('lastCue~=stage',p)
+        self.assertIn('PreviewCue("countdown",3-stage)',p)
+        self.assertIn('PreviewCue("fight")',p)
+        self.assertIn('state=="lost" and "defeat" or "victory"',p)
+        self.assertIn('state==1 and 1 or state==2 and 2 or 3',a)
+        self.assertIn("function panel.OnEditorLayout",o)
+        self.assertIn("widget.optionsReveal=reveal",o)
+        self.assertIn("if not editorEntries[widget] then",o)
+        self.assertIn("f.RefreshEditor(true)",p)
+        self.assertIn("winButton.selection",p)

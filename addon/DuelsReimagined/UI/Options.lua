@@ -63,7 +63,7 @@ local function Card(page, y, height)
     card:SetPoint("TOPRIGHT",page,"TOPRIGHT",-18,-y)
     card:SetHeight(height)
     Style.Plate(card,"cardBody",{corner=9})
-    local band=CreateFrame("Frame",nil,card)
+    local band=CreateFrame("Button",nil,card)
     band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)
     band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)
     band:SetHeight(34)
@@ -93,37 +93,46 @@ end
 
 local appearance=Page(150)
 local previewPanel,previewToggle
+local installStudio
+local narrowStudio=false
 local previewOpen=true
+local function StudioWidth(width)
+    if width<740 then return nil end
+    return math.min(width-340,math.max(400,math.floor(width*.64)))
+end
 local function LayoutPreview()
     if not previewPanel then return end
     local scroll=appearance.scrollOwner
     local width,height=Window.content:GetWidth(),Window.content:GetHeight()
     if width<=1 or height<=1 then return end
-    local show=scroll:IsShown() and previewOpen
-    previewPanel:SetShown(show)
-    previewToggle:SetShown(scroll:IsShown() and not previewOpen)
+    local active=scroll:IsShown() or narrowStudio and previewPanel:IsShown()
+    if not active then previewPanel:Hide();previewToggle:Hide();return end
+    local show=previewOpen
+    local pw=StudioWidth(width)
+    local wide=pw~=nil
     scroll:ClearAllPoints()
-    if show and width>=760 then
-        local pw=math.min(470,math.max(330,math.floor(width*.42)))
-        previewPanel:ClearAllPoints();previewPanel:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-18,-76)
+    previewPanel:ClearAllPoints()
+    if wide and show then
+        previewPanel:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-18,-12)
         previewPanel:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-18,17)
         previewPanel:SetWidth(pw)
         scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
         scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-pw-42,17)
-    elseif show then
-        local ph=math.min(310,math.max(250,math.floor(height*.50)))
-        previewPanel:ClearAllPoints();previewPanel:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
-        previewPanel:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-18,-76);previewPanel:SetHeight(ph)
-        scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-88-ph)
-        scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-26,17)
+        scroll:Show();previewPanel:Show();narrowStudio=false
+    elseif show and narrowStudio then
+        previewPanel:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
+        previewPanel:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-18,17)
+        previewPanel:Show();scroll:Hide()
     else
         scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
         scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-26,17)
+        scroll:Show();previewPanel:Hide();narrowStudio=false
     end
-    if show then previewPanel.Layout() end
+    previewToggle:SetShown(not previewPanel:IsShown())
+    if previewPanel:IsShown() then previewPanel.Layout() end
 end
 local function OpenPreview(kind,state)
-    previewOpen=true;LayoutPreview()
+    previewOpen=true;narrowStudio=true;LayoutPreview()
     if previewPanel then previewPanel.Select(kind,state) end
 end
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options",appearance.scrollOwner) end
@@ -163,6 +172,7 @@ do
         name:SetPoint("RIGHT",header,"RIGHT",-15,0)
         name:SetJustifyH("LEFT");name:SetWordWrap(false)
         card.optionsTitle=name
+        card.optionsHelp=help
         card.optionsCategory=title
         header:EnableMouse(true)
         ns.Tooltips.Bind(header,{title=title,detail=help})
@@ -210,6 +220,7 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     elseif key=="showdownCountdown" then category="Combat Visuals"
     elseif key=="notificationSounds" or key=="previewBoundarySound" or key=="boundarySoundPack" or key=="boundarySound" or key=="interfaceSoundChannel"
         or key:find("Sound",1,true) or key:find("AudioChannel",1,true) then category="Sounds" end
+    if key~="interfaceSounds" and key~="interfaceSoundChannel" and (category=="Combat Visuals" or category=="Sounds" or category=="Boundary Assistant" and key~="boundaryEnabled") then category="Customization Studio" end
     ns.Search.Register("setting:" .. key, name,
         "Options / " .. category,
         detail, function()
@@ -324,7 +335,7 @@ end
 boundarySoundChoice.BeforeOpen=RefreshBoundarySound
 MarkPosition(boundarySoundChoice,boundaryCard,-350)
 RegisterOption("boundarySoundPack","Boundary warning sound effect","Select a Blizzard or SharedMedia warning sound.","widget",boundarySoundChoice)
-local boundarySoundPreview=Style.Action(boundaryCard,"Play","footer",{plate="dark",fontSize=12,text=C.pale})
+local boundarySoundPreview=Style.Action(boundaryCard,"▶","footer",{plate="dark",fontSize=12,text=C.pale})
 boundarySoundPreview:SetHeight(30);MarkPosition(boundarySoundPreview,boundaryCard,-380)
 boundarySoundPreview:SetScript("OnClick",function()
     local ok,why=ns.CountdownAudio.PreviewCue("boundary"),"Enable boundary sound and finish any duel or combat first."
@@ -657,38 +668,50 @@ do
     local function Compass() return Boundary() and Settings.Get("boundaryShowCompass")==true end
     local function Ring() return Boundary() and Settings.Get("boundaryMinimap")==true end
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
+    local function StudioLink(label,kind)
+        local button=Style.Action(countdownCard,label,"footer",{plate="dark",fontSize=13,text=C.pale})
+        button:SetScript("OnClick",function()OpenPreview(kind)end)
+        return A(button,(kind=="notification" or kind=="boundary") and function()return Window.content:GetWidth()<740 end or nil)
+    end
     local groups={
-        {card=typographyCard,entries={E(fontChoice),E(fontScale),E(fontOutline)}},
-        {card=behaviorCard,entries={E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow)}},
-        {card=accessCard,entries={E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
-            E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),
-            E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),A(resetAccess,function()return HasMinimap() or HasWidget()end)}},
+        {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
+            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),
+            Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
+            E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
+            A(resetAccess,function()return HasWidget() or HasMinimap()end),
+            Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
         {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudScale),E(hudOpacity),A(resetHUD),
             E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(instanceRow),A(editTournamentHUD)}},
+        {card=hudNotificationsCard,kind="notification",entries={E(notifyRow),StudioLink("Customize notifications","notification")}},
+        {card=boundaryCard,kind="boundary",entries={E(boundaryRows[1]),StudioLink("Customize boundary assistant","boundary")}},
         {card=preparationCard,entries={E(preparationRow)}},
-        {card=boundaryCard,entries={E(boundaryRows[1]),E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
+        {card=countdownCard,name="Visuals & Effects",kind="countdown",entries={StudioLink("Countdown & Showdown","countdown"),StudioLink("Duel Result","result"),StudioLink("Ranked Confrontation","ranked")}},
+        {card=appearanceCard,entries={E(matchFontRow),E(availability)}},
+    }
+    if warConsentRow then table.insert(groups[1].entries,E(warConsentRow)) end
+    local countdownVisual={E(countdownRow),E(countdownChoice),E(countdownFont),E(showdownCountdownRow)}
+    local countdownSound={E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel)}
+    local resultVisuals={E(resultVisual),E(resultVignette)}
+    local resultSounds={E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel)}
+    local studioGroups={
+        countdown={visual=countdownVisual,sound=countdownSound},
+        showdown={visual={countdownVisual[1],countdownVisual[3],countdownVisual[4]},sound=countdownSound},
+        ranked={visual={countdownVisual[1],countdownVisual[3]},sound=countdownSound},
+        result={visual=resultVisuals,sound=resultSounds},
+        notification={visual={},sound={E(notifySoundRow)}},
+        boundary={visual={E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
             E(boundaryChoiceRows[1][1],Compass),E(boundaryChoiceRows[2][1],Compass),E(boundaryChoiceRows[3][1],Compass),
             E(boundarySliders[1][1],Compass),E(boundarySliders[4][1],Compass),A(resetBoundaryPosition,function()return Compass() and Detached()end),
             E(boundaryRows[3],Boundary),E(boundarySliders[2][1],Ring),E(boundarySliders[5][1],Ring),
             E(boundaryRows[4],Boundary),E(boundarySliders[3][1],Vignette),E(boundaryChoiceRows[4][1],Boundary),
-            E(boundaryChoiceRows[5][1],Boundary),E(boundaryChoiceRows[6][1],Boundary),E(boundaryChoiceRows[7][1],Boundary),
-            }},
-        {card=countdownCard,entries={Sub(countdownCard,"Countdown"),E(countdownRow),E(countdownChoice),E(countdownFont),
-            E(showdownCountdownRow),
-            Sub(countdownCard,"Duel Result"),E(resultVisual),E(resultVignette)}},
-        {card=hudNotificationsCard,entries={E(notifyRow)}},
-        {card=notificationsCard,entries={Sub(notificationsCard,"Interface & Notifications"),E(notificationsCard.interfaceAudio.toggle),
-            E(notificationsCard.interfaceAudio.channel),E(notifySoundRow),
-            Sub(notificationsCard,"Countdown & Fight"),E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel),
-            Sub(notificationsCard,"Duel Result"),E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),
-            E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel),
-            Sub(notificationsCard,"Boundary Warning"),E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
-        {card=appearanceCard,entries={E(matchFontRow),E(availability)}},
+            E(boundaryChoiceRows[5][1],Boundary),E(boundaryChoiceRows[6][1],Boundary),E(boundaryChoiceRows[7][1],Boundary)},
+            sound={E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
     }
-    if warConsentRow then table.insert(groups[2].entries,E(warConsentRow)) end
+    -- Unused construction cards are no longer part of the visible page.
+    behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide()
     local soundActions={}
     local function AudioAction(row,kind,key)
-        local button=Style.Action(notificationsCard,"Play","footer",{plate="dark",fontSize=12,text=C.pale})
+        local button=Style.Action(notificationsCard,"▶","footer",{plate="dark",fontSize=12,text=C.pale})
         button:SetScript("OnClick",function()
             if not ns.CountdownAudio.PreviewCue(kind) and ns.Feedback then ns.Feedback.Toast("Enable this sound and finish any duel or combat first.",button)end
         end)
@@ -703,133 +726,277 @@ do
     boundarySoundPreview.optionsVisible=function()return Boundary() and Settings.Get("boundarySound")==true end
     soundActions[boundarySoundChoice]={button=boundarySoundPreview,enabled=boundarySoundPreview.optionsVisible}
     local cardsByName={}
-    for _,group in ipairs(groups) do
-        cardsByName[group.card.optionsCategory]=group.card
-        for _,entry in ipairs(group.entries) do
+    local expanded
+    local accordionKey={}
+    local editorCards,editorEntries,studioKind
+    local function BindEntry(entry,parent,owner,reveal)
+        local widget=entry.widget
+        widget:SetParent(parent);widget.optionsScroll=owner
+        widget.optionsVisible=entry.visible
+        widget.optionsReveal=reveal
+        if not entry.subheading and widget~=availability then
+            local line=parent:CreateTexture(nil,"ARTWORK",nil,0);line:SetColorTexture(.75,.60,.37,.11);line:SetHeight(1)
+            entry.line=line
+        end
+        local audio=soundActions[widget]
+        if audio then
+            audio.button:SetParent(parent)
+            audio.button.optionsScroll=owner;audio.button.optionsReveal=reveal
+            audio.button.optionsVisible=function()return (not entry.visible or entry.visible()==true) and audio.enabled() end
+        end
+    end
+    local function LayoutEntries(entries,parent,width,top,offset)
+        local scale=Settings.Get("fontScale") or 1
+        local padding=12
+        local usable=math.max(1,width-2*padding)
+        local y=top
+        for _,entry in ipairs(entries) do
             local widget=entry.widget
-            widget.optionsVisible=entry.visible
-            if widget:GetParent()~=group.card then widget:SetParent(group.card) end
-            if widget.optionsScroll or entry.action then widget.optionsScroll=appearance.scrollOwner end
-            if not entry.subheading and widget~=availability then
-                local line=group.card:CreateTexture(nil,"ARTWORK",nil,0)
-                line:SetColorTexture(.75,.60,.37,.11)
-                line:SetHeight(1)
-                entry.line=line
-            end
-        end
-    end
-    -- The available scroll width, not the physical screen, decides how
-    -- many intact categories fit. Larger text needs a wider minimum card.
-    local COLUMN_GAP, SECTION_GAP = 12, 9
-    local function ColumnGeometry(width,fontScale)
-        local full=math.max(1,width-18)
-        local minimum=math.ceil(420*math.max(1,fontScale or 1))
-        local columns=math.max(1,math.min(3,math.floor((full+COLUMN_GAP)/(minimum+COLUMN_GAP))))
-        local cardWidth=(full-(columns-1)*COLUMN_GAP)/columns
-        return columns,cardWidth
-    end
-    local function ShortestColumn(bottoms)
-        local column=1
-        for i=2,#bottoms do
-            if bottoms[i]<bottoms[column] then column=i end
-        end
-        return column
-    end
-    function appearance:Relayout(width)
-        if not width or width<=1 then return end
-        local fontScale=Settings.Get("fontScale") or 1
-        local large=fontScale>1.20
-        local columns,cardWidth=ColumnGeometry(width,fontScale)
-        if self.optionsColumns and self.optionsColumns~=columns then Widgets.CloseChoices() end
-        self.optionsColumns=columns
-        local padding=(columns>1 or cardWidth<500) and 18 or 38
-        local usable=math.max(1,cardWidth-2*padding)
-        local compact=not large or columns>1 or usable<560
-        local bottoms={}
-        for i=1,columns do bottoms[i]=0 end
-        for _,group in ipairs(groups) do
-            local column=ShortestColumn(bottoms)
-            local sectionY=bottoms[column]
-            local card=group.card
-            card:ClearAllPoints()
-            card:SetPoint("TOPLEFT",self,"TOPLEFT",(column-1)*(cardWidth+COLUMN_GAP),-sectionY)
-            card:SetWidth(cardWidth)
-            card.scrollTop=sectionY
-            card.optionsBand:SetHeight(large and 44 or 34)
-            local y=large and 50 or 39
-            for _,entry in ipairs(group.entries) do
-                local widget=entry.widget
-                local visible=not entry.visible or entry.visible()==true
-                widget:SetShown(visible)
-                if entry.line then entry.line:SetShown(visible) end
-                local audio=soundActions[widget]
-                local soundAction=audio and visible and audio.enabled()
-                if audio then audio.button:SetShown(soundAction==true) end
-                if visible then
-                    widget:ClearAllPoints()
-                    if entry.action then
-                        widget:SetPoint("TOPRIGHT",card,"TOPRIGHT",-padding,-y)
-                        widget:SetWidth(math.min(245,usable));widget:SetHeight(large and 36 or 28)
-                    else
-                        widget:SetPoint("TOPLEFT",card,"TOPLEFT",padding,-y)
-                        local rowWidth=soundAction and math.max(1,usable-52) or usable
-                        widget:SetWidth(rowWidth)
-                        if widget.LayoutForWidth then
-                            widget:LayoutForWidth(rowWidth,compact,true)
-                            if compact and widget.name and widget.name.GetStringHeight then
-                                -- Reserve the reset affordance even while it is hidden.
-                                local label=widget.name
-                                label:SetWidth(math.max(50,label:GetWidth()-14))
-                                label:SetWordWrap(true)
-                                local textHeight=label:GetStringHeight() or 0
-                                widget:SetHeight(math.max(widget:GetHeight(),math.ceil(textHeight)+14,math.ceil(28*fontScale)))
-                            end
-                        elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
-                        elseif entry.subheading then widget:SetHeight(large and 30 or 25) end
-                    end
-                    if soundAction then
-                        local button=audio.button
-                        button:ClearAllPoints();button:SetSize(48,28)
-                        button:SetPoint("RIGHT",card,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
-                        button.optionsY=sectionY+y
-                    end
-                    if widget.optionsScroll then widget.optionsY=sectionY+y end
-                    y=y+widget:GetHeight()+2
-                    if entry.line then
-                        entry.line:ClearAllPoints()
-                        entry.line:SetPoint("TOPLEFT",card,"TOPLEFT",16,-y)
-                        entry.line:SetPoint("TOPRIGHT",card,"TOPRIGHT",-16,-y)
-                    end
+            local visible=not entry.visible or entry.visible()==true
+            widget:SetShown(visible)
+            if entry.line then entry.line:SetShown(visible) end
+            local audio=soundActions[widget]
+            local soundAction=audio and visible and audio.enabled()
+            if audio then audio.button:SetShown(soundAction==true) end
+            if visible then
+                widget:ClearAllPoints()
+                if entry.action then
+                    widget:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
+                    widget:SetSize(math.min(245,usable),scale>1.2 and 36 or 28)
+                else
+                    widget:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
+                    local rowWidth=soundAction and math.max(1,usable-36) or usable
+                    widget:SetWidth(rowWidth)
+                    if widget.LayoutForWidth then
+                        widget:LayoutForWidth(rowWidth,true,true)
+                        if widget.name and widget.name.GetStringHeight then
+                            local label=widget.name
+                            label:SetWidth(math.max(45,label:GetWidth()-14));label:SetWordWrap(true)
+                            widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+14,math.ceil(28*scale)))
+                        end
+                    elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
+                    elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
+                end
+                if soundAction then
+                    local button=audio.button
+                    button:ClearAllPoints();button:SetSize(32,28)
+                    button:SetPoint("RIGHT",parent,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
+                    button.optionsY=offset+y
+                end
+                widget.optionsY=offset+y
+                y=y+widget:GetHeight()+2
+                if entry.line then
+                    entry.line:ClearAllPoints();entry.line:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
+                    entry.line:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
                 end
             end
-            card:SetHeight(y+7)
-            bottoms[column]=sectionY+card:GetHeight()+SECTION_GAP
         end
-        local owner=self.scrollOwner
-        local contentHeight=math.max(unpack(bottoms))
-        self:SetHeight(math.max(contentHeight,owner:GetHeight()-.5,1))
+        return y+6
+    end
+    local function PositionCards()
+        local y=0
+        for _,g in ipairs(groups) do
+            local card=g.card
+            card:ClearAllPoints();card:SetPoint("TOPLEFT",appearance,"TOPLEFT",0,-y)
+            card.scrollTop=y
+            for _,e in ipairs(g.entries) do
+                e.widget.optionsY=y+g.headerHeight+(e.relativeY or 0)
+            end
+            y=y+card:GetHeight()+9
+        end
+        local owner=appearance.scrollOwner
+        appearance:SetHeight(math.max(y,owner:GetHeight()-.5,1))
         if owner.UpdateScrollChildRect then owner:UpdateScrollChildRect() end
-        local limit=math.max(0,self:GetHeight()-owner:GetHeight())
+        local limit=math.max(0,appearance:GetHeight()-owner:GetHeight())
         if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end
-        self.scrollBar:Refresh()
+        appearance.scrollBar:Refresh()
+    end
+    local function FinishAccordion()
+        Motion.Stop(accordionKey)
+        for _,g in ipairs(groups) do
+            local on=g==expanded
+            g.card:SetHeight(on and g.fullHeight or g.headerHeight)
+            g.body:SetHeight(math.max(1,(on and g.fullHeight or g.headerHeight)-g.headerHeight))
+            g.body:SetShown(on);g.body:SetAlpha(1)
+            g.chevron:SetPhase(on and 1 or 0)
+            g.accent:SetAlpha(on and .6 or 0)
+        end
+        PositionCards()
+    end
+    local function SelectGroup(g,force)
+        Widgets.CloseChoices()
+        local previous=expanded
+        expanded=(force or expanded~=g) and g or nil
+        if g.kind and (expanded==g or #g.entries==0) and (Window.content:GetWidth()>=740 or #g.entries==0) then OpenPreview(g.kind) end
+        if previous==expanded then FinishAccordion();return end
+        Motion.Stop(accordionKey)
+        if Settings.Get("reduceMotion") or not appearance.scrollOwner:IsVisible() or not g.body.SetClipsChildren then
+            FinishAccordion();return
+        end
+        local starts={}
+        for _,item in ipairs(groups) do
+            starts[item]=item.card:GetHeight()
+            if item==expanded or starts[item]>item.headerHeight then item.body:Show() end
+            item.accent:SetAlpha(item==expanded and .6 or 0)
+        end
+        Motion.Value(accordionKey,0,1,.20,function(_,v)
+            for _,item in ipairs(groups) do
+                local target=item==expanded and item.fullHeight or item.headerHeight
+                local height=starts[item]+(target-starts[item])*v
+                item.card:SetHeight(height)
+                item.body:SetHeight(math.max(1,height-item.headerHeight))
+                local fraction=math.max(0,math.min(1,(height-item.headerHeight)/math.max(1,item.fullHeight-item.headerHeight)))
+                item.body:SetAlpha(fraction);item.chevron:SetPhase(fraction)
+            end
+            PositionCards()
+            if v>=1 then FinishAccordion() end
+        end)
+    end
+    local descriptions={Interface="Fonts, behavior, access and interface audio.",["Duel Widget"]="Configure your in-game duel companion.",
+        Notifications="Manage duel notifications.",["Boundary Assistant"]="Compass, minimap and boundary warnings.",
+        ["Duel Preparation"]="Buffs and pre-duel readiness.",["Visuals & Effects"]="Customize animations and sound effects.",
+        Integrations="Optional addon integration."}
+    for _,g in ipairs(groups) do
+        local card=g.card
+        g.name=g.name or card.optionsCategory
+        cardsByName[g.name]=g
+        card.optionsTitle:SetText(g.name)
+        card.optionsTitle:ClearAllPoints()
+        card.optionsTitle:SetPoint("TOPLEFT",card.optionsBand,"TOPLEFT",48,-7)
+        card.optionsTitle:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-31,-7)
+        card.optionsTitle:SetHeight(25)
+        local desc=Style.Text(card.optionsBand,descriptions[g.name],11,C.muted)
+        desc:SetPoint("TOPLEFT",card.optionsTitle,"BOTTOMLEFT",0,-2)
+        desc:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-30,-34);desc:SetHeight(23);desc:SetWordWrap(true)
+        local chevron=CreateFrame("Frame",nil,card.optionsBand)
+        chevron:SetSize(14,14);chevron:SetPoint("RIGHT",card.optionsBand,"RIGHT",-12,0);chevron:EnableMouse(false)
+        local upper=chevron:CreateTexture(nil,"ARTWORK");upper:SetColorTexture(.91,.70,.34,1);upper:SetSize(8,1.5)
+        local lower=chevron:CreateTexture(nil,"ARTWORK");lower:SetColorTexture(.91,.70,.34,1);lower:SetSize(8,1.5)
+        g.chevron={SetPhase=function(_,v)
+            local a=-v*math.pi/2
+            for i,t in ipairs({upper,lower}) do
+                local x,y=0,i==1 and 2.5 or -2.5
+                t:ClearAllPoints();t:SetPoint("CENTER",chevron,"CENTER",x*math.cos(a)-y*math.sin(a),x*math.sin(a)+y*math.cos(a))
+                t:SetRotation((i==1 and -math.pi/4 or math.pi/4)+a)
+            end
+        end}
+        g.chevron:SetPhase(0)
+        g.desc=desc
+        g.accent=Style.FeedbackOverlay(card.optionsBand,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.18,rim=.45});g.accent:SetAlpha(0)
+        g.body=CreateFrame("Frame",nil,card)
+        if g.body.SetClipsChildren then g.body:SetClipsChildren(true) end
+        g.body:SetPoint("TOPLEFT",card.optionsBand,"BOTTOMLEFT",0,0)
+        g.body:SetPoint("TOPRIGHT",card.optionsBand,"BOTTOMRIGHT",0,0)
+        g.body:SetHeight(1);g.body:Hide()
+        card.optionsBand:RegisterForClicks("LeftButtonUp")
+        card.optionsBand:SetScript("OnClick",function()SelectGroup(g,false)end)
+        Widgets.PressFeedback(card.optionsBand,nil)
+        for _,entry in ipairs(g.entries) do
+            BindEntry(entry,g.body,appearance.scrollOwner,function()SelectGroup(g,true);FinishAccordion()end)
+        end
+    end
+    for _,old in ipairs({"Appearance","Window Behavior","Addon Access","Sounds","Interface Sounds"}) do cardsByName[old]=cardsByName.Interface end
+    cardsByName["Combat Visuals"]=cardsByName["Visuals & Effects"]
+    function appearance:Relayout(width)
+        if not width or width<=1 then return end
+        Motion.Stop(accordionKey)
+        local scale=Settings.Get("fontScale") or 1
+        local cardWidth=math.max(1,width-18)
+        for _,g in ipairs(groups) do
+            g.headerHeight=math.ceil(scale>1.2 and 80 or 60)
+            g.card:SetWidth(cardWidth);g.card.optionsBand:SetHeight(g.headerHeight-2)
+            g.card.optionsTitle:SetHeight(scale>1.2 and 32 or 25)
+            g.desc:ClearAllPoints();g.desc:SetPoint("TOPLEFT",g.card.optionsTitle,"BOTTOMLEFT",0,-2)
+            g.desc:SetPoint("TOPRIGHT",g.card.optionsBand,"TOPRIGHT",-30,scale>1.2 and -41 or -34)
+            g.desc:SetHeight(scale>1.2 and 35 or 23)
+            local total=LayoutEntries(g.entries,g.body,cardWidth-2,5,0)
+            for _,e in ipairs(g.entries) do e.relativeY=e.widget.optionsY end
+            g.fullHeight=g.headerHeight+total
+            g.body:SetHeight(math.max(1,total))
+        end
+        FinishAccordion()
     end
     function Options.JumpSection(name)
-        local card=cardsByName[name]
-        if not card then return false end
-        appearance:Relayout(appearance:GetWidth())
+        local g=cardsByName[name]
+        if not g then return false end
+        SelectGroup(g,true)
+        FinishAccordion()
         local owner=appearance.scrollOwner
-        owner:SetVerticalScroll(math.max(0,math.min(card.scrollTop,appearance:GetHeight()-owner:GetHeight())))
+        owner:SetVerticalScroll(math.max(0,math.min(g.card.scrollTop,appearance:GetHeight()-owner:GetHeight())))
         appearance.scrollBar:Refresh()
         return true
     end
-    for _,group in ipairs(groups) do
-        local name=group.card.optionsCategory
-        ns.Search.Register("options:section:"..name,name,"Options","Jump to "..name.." settings",function()
+    for name in pairs(cardsByName) do
+        local label=name
+        ns.Search.Register("options:section:"..label,label,"Options","Jump to "..label.." settings",function()
             if ns.Navigation then ns.Navigation.SelectKey("options","options") end
-            Options.JumpSection(name)
+            Options.JumpSection(label)
         end)
     end
+    installStudio=function(panel)
+        local host=panel.editorBody;host.scrollOwner=panel.editorScroll
+        local visual=Card(host,0,100);local sound=Card(host,0,100)
+        local function StudioHeading(card,label)
+            local icon=Style.TintedImage(card.optionsBand,"Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelOptionsIcons.tga",C.gold,"ARTWORK")
+            local slot=label=="Visuals" and 6 or 8
+            local x,y=slot%4,math.floor(slot/4);icon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4);icon:SetSize(25,25);icon:SetPoint("LEFT",card.optionsBand,"LEFT",12,0)
+            local title=Style.Text(card.optionsBand,label,19,C.pale);title:SetPoint("LEFT",card.optionsBand,"LEFT",44,0)
+        end
+        StudioHeading(visual,"Visuals");StudioHeading(sound,"Sounds")
+        editorCards={visual=visual,sound=sound}
+        editorEntries={}
+        for _,kind in ipairs({"countdown","showdown","ranked","result","notification","boundary"}) do
+            for _,lane in ipairs({"visual","sound"}) do
+                local card=editorCards[lane]
+                for _,entry in ipairs(studioGroups[kind][lane]) do
+                    local widget=entry.widget
+                    if not editorEntries[widget] then
+                        local target=kind
+                        if widget==showdownCountdownRow then target="showdown" end
+                        BindEntry(entry,card,panel.editorScroll,function()OpenPreview(target)end)
+                        editorEntries[widget]=entry
+                    end
+                end
+            end
+        end
+        boundarySoundPreview.optionsReveal=function()OpenPreview("boundary")end
+        function panel.OnEditorLayout(kind,state,width)
+            if width<=1 then return end
+            local active=studioGroups[kind]
+            if not active then return end
+            if studioKind~=kind then
+                for widget,e in pairs(editorEntries) do
+                    widget:Hide();if e.line then e.line:Hide()end
+                    if soundActions[widget] then soundActions[widget].button:Hide()end
+                end
+                studioKind=kind
+            end
+            local scale=Settings.Get("fontScale") or 1
+            local two=width>=math.ceil(670*math.max(1,scale))
+            local cw=two and (width-10)/2 or width
+            local y,maxHeight=0,0
+            for _,lane in ipairs({"visual","sound"}) do
+                local card=editorCards[lane]
+                local entries=active[lane]
+                local show=#entries>0
+                card:SetShown(show)
+                if show then
+                    local x=two and lane=="sound" and #active.visual>0 and cw+10 or 0
+                    local cardWidth=cw
+                    if #active.visual==0 or #active.sound==0 then cardWidth=width end
+                    card:ClearAllPoints();card:SetPoint("TOPLEFT",host,"TOPLEFT",x,-y);card:SetWidth(cardWidth)
+                    card.optionsBand:SetHeight(scale>1.2 and 44 or 34)
+                    local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 50 or 39,y)
+                    card:SetHeight(h);maxHeight=math.max(maxHeight,y+h)
+                    if not two then y=y+h+9 end
+                end
+            end
+            host:SetHeight(math.max(1,maxHeight+5,panel.editorScroll:GetHeight()-.5))
+        end
+        panel.Layout()
+    end
     appearance:Relayout(appearance:GetWidth())
+    appearance.scrollOwner:HookScript("OnHide",function()Motion.Stop(accordionKey)end)
 end -- Options layout scope
 
 -- During a live slider drag repaint only its reset/modified indicator.
@@ -1029,17 +1196,20 @@ function Options.SetPageScroll(pageKey, offset)
 end
 
 previewPanel=ns.OptionsPreview.Create(Window.content,function()
-    previewOpen=false;Widgets.CloseChoices();LayoutPreview()
+    previewOpen=false;narrowStudio=false;appearance.scrollOwner:Show();Widgets.CloseChoices();LayoutPreview()
 end)
-previewToggle=Style.Action(Window.content,"Live Preview","footer",{plate="dark",fontSize=13,text=C.pale})
-previewToggle:SetSize(112,27);previewToggle:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-94,-20)
-previewToggle:SetScript("OnClick",function()previewOpen=true;LayoutPreview()end)
+if installStudio then installStudio(previewPanel) end
+previewToggle=Style.Action(Window.content,"Customization Studio","footer",{plate="dark",fontSize=13,text=C.pale})
+previewToggle:SetSize(174,27);previewToggle:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-94,-20)
+previewToggle:SetScript("OnClick",function()previewOpen=true;narrowStudio=true;LayoutPreview()end)
 previewToggle:Hide()
 Window.content:HookScript("OnSizeChanged",LayoutPreview)
 function Options.Show(pageKey)
     Widgets.CloseChoices()
     local page=ScrollPage(pageKey)
+    narrowStudio=false
     appearance.scrollOwner:SetShown(page~=nil)
+    if not page then previewPanel:Hide();previewToggle:Hide() end
     LayoutPreview()
     if page then Options.Refresh() end
 end
