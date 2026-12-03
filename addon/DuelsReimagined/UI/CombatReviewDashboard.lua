@@ -115,7 +115,7 @@ function D.New(parent,onLayout)
     end
     -- One private-test pair, read only. No live opponent data or network reads from render.
     local dualPlot=Panel(page)
-    local dualTitle=Label(dualPlot,"Dual Perspective - private test",17,C.pale)
+    local dualTitle=Label(dualPlot,"Dual Perspective",17,C.pale)
     local dualHint=Label(dualPlot,"",11,C.muted,true)
     local dualDetail=Label(dualPlot,"Select a spell marker to inspect an observation.",13,C.text,true)
     local dualLanes,dualTicks,dualMarkers={},{},{}
@@ -127,7 +127,7 @@ function D.New(parent,onLayout)
     for i=1,5 do dualTicks[i]=Label(dualPlot,"",10,C.muted);dualTicks[i]:SetJustifyH("CENTER") end
     local refreshDual=Button(page,"Refresh",function()relayout()end)
     local shareDual=Button(page,"Share my recording",function()
-        ns.DualReview.Command("share");relayout()
+        if ns.DualReview then ns.DualReview.Share(revision) end;relayout()
     end)
     local function ReadValue(fn,...)
         if type(fn)~="function" then return nil end
@@ -464,10 +464,10 @@ function D.New(parent,onLayout)
                 Add("Practice focus","Compare the timing of one common spell and one defensive response. Different counts alone do not measure skill, damage, or missed opportunities.")
             end
         elseif tab==4 then
-            Add("Dual Perspective - private test","Both players: target each other, use /duels coach dual start CODE with the same fresh code, then complete a normal duel. Explicitly share after combat. Only spell event IDs, times and cast references are exchanged; no notes or health/resource values. Session expires after 3 minutes or new combat.")
+            Add("Dual Perspective","Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat.")
             local pair=ns.DualReview and ns.DualReview.GetPair(revision)
-            Add("Exchange status",ns.DualReview and ns.DualReview.Status() or "Private dual review unavailable.")
-            At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanCommunicate());shareDual:Show()
+            Add("Exchange status",ns.DualReview and ns.DualReview.Status() or "Dual review unavailable.")
+            At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanShare(revision));shareDual:Show()
             At(refreshDual,page,math.min(186,width*.62),y,math.min(100,width*.35),29);refreshDual:Show();y=y+38
             if pair then
                 y=PaintDual(pair,y,width)
@@ -479,7 +479,7 @@ function D.New(parent,onLayout)
                 for i,name in ipairs(A.roles) do counts[#counts+1]=name..": "..localCount[i].." | "..peerCount[i] end
                 Add("Ability usage by role",Lines(counts).."\nCounts are observations, not proof of inputs, damage, responses or mistakes.")
             else
-                Add("No paired recording","Complete the private test and ask the other player to share. Press Refresh after transfer. Your normal personal review stays available.")
+                Add("No paired recording","Ask the other player to share their matching recording after the duel. Press Refresh after transfer. Your personal review stays available.")
             end
 
         end
@@ -490,7 +490,7 @@ function D.New(parent,onLayout)
         tab=index;confirmDelete=nil
         if index==3 then RefreshComparisons() end
         if index==4 then
-            -- Private pair belongs to the newest test revision, never an older selection.
+            -- Pair belongs to the newest review revision, never an older selection.
             if raw then raw.SetRecord(nil) end
             savedMode=false;first=1;ReloadIDs();SelectID(ids[1])
         end

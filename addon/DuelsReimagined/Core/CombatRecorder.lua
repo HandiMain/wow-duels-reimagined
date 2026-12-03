@@ -76,7 +76,7 @@ local function Validate(v)
     o.evidence=ValidateEvidence(v.evidence,v.elapsed)
     return o
 end
-local function Build(api,detector,client,save,read,blocked,scope)
+local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
     local R={};local frame=api.CreateFrame("Frame")
     local current,report,remove,timer,autoRemove,lastAttempt
     local function Access(v)
@@ -115,7 +115,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
         if state=="Completed" and scope=="LOCAL_TEST" and save then
             safe=Validate(report);if safe then local ok,saved=pcall(save,safe);report.saved=ok and saved==true else report.saved=false end
         end
-        -- Only an explicitly armed private test receives a completed, validated copy.
+        -- Exchange receives only a completed, validated save result.
         if hooks then pcall(hooks.finish,safe,report.saved==true) end
     end
     local function Field(t,k,kind)
@@ -271,7 +271,7 @@ local function Build(api,detector,client,save,read,blocked,scope)
         if snapshot and api==_G and Read(api.IsInInstance,"boolean")~=false then return false,"Automatic review is for open-world duels." end
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
         report={version=1,scope=snapshot and scope=="LOCAL_TEST" and "LOCAL" or scope,client=kind,state="Waiting for a duel",rows={},elapsed=0,outcome="unknown",failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=0,evidence={samples={},cooldowns={}}}
-        current={seen={},nextRef=0,hooks=hooks,automatic=snapshot~=nil}
+        current={seen={},nextRef=0,hooks=hooks or (snapshot and autoHooks),automatic=snapshot~=nil}
         local ready=pcall(function()
             frame:RegisterEvent("PLAYER_ENTERING_WORLD")
             if not snapshot then remove=detector.Subscribe(function(s)local good=pcall(Observe,s);if not good then Finish("Detector callback error; not saved")end end) end
@@ -312,10 +312,10 @@ local function Build(api,detector,client,save,read,blocked,scope)
     function R.GetLatestCompleted() return read and Validate(read()) or nil end
     function R.GetReport()
         local r=report or R.GetLatestCompleted()
-        if not r then return "No review yet. Complete an eligible duel or arm a private recorder test." end
+        if not r then return "No review yet. Complete an eligible duel." end
         local elapsed=current and (current.boundary or Elapsed()) or r.elapsed
         local lines={r.scope.." | Personal Combat Recorder 1.0 | "..r.client.." | "..r.state,
-            "Personal review only; no competitive history or ranking changes. Private dual-review sharing requires a separately armed post-duel test.",
+            "Personal review only; no competitive history or ranking changes. Spell-event sharing is explicit after a completed eligible duel.",
             "Outcome: "..r.outcome.." | Observed elapsed (includes countdown): "..string.format("%.2fs",(elapsed or 0)/1000),
             "Rows: "..#r.rows.." / "..LIMIT.." | Registered event types: "..r.registered,
             "Failed events (not mistakes): "..r.failed.." | Exact duplicates excluded: "..r.duplicates.." | Restricted: "..r.restricted.." | Unavailable: "..r.unavailable.." | Capacity omissions: "..r.omitted,
@@ -342,7 +342,10 @@ end
 local R=Build(_G,ns.DuelDetection,ns.Client.Kind,ns.Settings.SaveAcademyRecorderTest,ns.Settings.GetAcademyRecorderTest,function()
     if ns.CombatCapabilities and ns.CombatCapabilities.IsActive() then return "Stop the capability probe first." end
     if ns.CompetitivePreview and ns.CompetitivePreview.IsActive() then return "Stop the solo simulation before testing a real duel." end
-end,"LOCAL_TEST")
+end,"LOCAL_TEST",{
+    begin=function(active)if ns.DualReview then ns.DualReview.BeginAutomatic(active) end end,
+    finish=function(record,saved)if ns.DualReview then ns.DualReview.FinishAutomatic(record,saved) end end,
+})
 ns.CombatRecorder=R
 R.ValidateTestRecord=Validate
 function R.NewSandbox(api,detector,client)return Build(api,detector,client,nil,nil,nil,"SIMULATED")end
