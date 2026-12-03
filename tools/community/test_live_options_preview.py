@@ -125,8 +125,10 @@ class LiveOptionsPreviewTests(unittest.TestCase):
             self.assertEqual(art[:8],b"\x89PNG\r\n\x1a\n")
             self.assertEqual(struct.unpack_from(">II",art,16),size)
             self.assertIn(b"tRNS",art)
-        for name in ("studioAccordion","studioExpanded","studioCard","studioShell","studioPrimary","studioSelected","studioControl"):
+        for name in ("studioExpanded","studioCard","studioShell"):
             self.assertIn(name+' = { path=PLATE_ROOT .. "StudioPlates.png"',s)
+        for name in ("studioAccordion","studioPrimary","studioSelected","studioControl"):
+            self.assertIn(name+' = { path=PLATE_ROOT .. "StudioButtons.png"',s)
         self.assertIn('g.button.plate:SetStyle(on and "studioSelected" or "studioAccordion")',o)
         self.assertIn('math.ceil(30*scale)',o)
         self.assertIn('Style.ResizeText(widget.name,14)',o)
@@ -196,3 +198,43 @@ press:SetAlpha(-1)
 assert(press:GetAlpha()==0 and plate.r==1 and plate.g==1 and plate.b==1)
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
+
+    def test_studio_button_art_has_matching_padded_slice_geometry(self):
+        import struct
+        import zlib
+        s=read("UI/Style.lua")
+        art=(ROOT/"Media/Skin/StudioButtons.png").read_bytes()
+        self.assertEqual(art[:8],b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack_from(">IIBB",art,16),(256,256,8,6))
+        offset=8
+        compressed=[]
+        while offset<len(art):
+            size=struct.unpack_from(">I",art,offset)[0]
+            kind=art[offset+4:offset+8]
+            data=art[offset+8:offset+8+size]
+            self.assertEqual(zlib.crc32(kind+data)&0xffffffff,
+                             struct.unpack_from(">I",art,offset+8+size)[0])
+            if kind==b"IDAT": compressed.append(data)
+            offset+=size+12
+        self.assertEqual(offset,len(art))
+        raw=zlib.decompress(b"".join(compressed))
+        stride=256*4+1
+        self.assertEqual(len(raw),256*stride)
+        self.assertTrue(all(raw[y*stride]==0 for y in range(256)))
+        def pixel(x,y):
+            i=y*stride+1+x*4
+            return raw[i:i+4]
+        for name,x,y in (("studioAccordion",4,4),("studioSelected",132,4),
+                         ("studioPrimary",4,132),("studioControl",132,132)):
+            self.assertIn(name+' = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX='+str(x)+', atlasY='+str(y)+', atlasW=256, atlasH=256 }',s)
+            self.assertEqual(pixel(x,y)[3],0)
+            self.assertEqual(pixel(x+60,y+60)[3],255)
+            self.assertEqual(pixel(x-1,y+60)[3],0)
+            self.assertEqual(pixel(x+120,y+60)[3],0)
+            self.assertEqual(pixel(x+60,y-1)[3],0)
+            self.assertEqual(pixel(x+60,y+120)[3],0)
+            for row in range(y,y+120):
+                for join in (x+32,x+88):
+                    self.assertEqual(pixel(join-1,row),pixel(join,row))
+        self.assertNotEqual(pixel(64,64),pixel(192,64))
+        self.assertNotEqual(pixel(64,64),pixel(64,192))

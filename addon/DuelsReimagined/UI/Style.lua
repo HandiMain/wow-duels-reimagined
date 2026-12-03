@@ -401,14 +401,15 @@ end
 local PLATE_ROOT = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local PLATE_ATLAS = PLATE_ROOT .. "DuelAtlas.png"
 local PLATES = {
-    -- Isolated corners, edge samples and surfaces from the approved Studio art.
-    studioAccordion = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=0, atlasY=0, atlasW=256, atlasH=128 },
+    -- Original button surfaces share identical padded slice geometry across states.
+    -- Panel and shell art retain their approved independent atlas.
+    studioAccordion = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=4, atlasW=256, atlasH=256 },
     studioExpanded = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=64, atlasY=0, atlasW=256, atlasH=128 },
     studioCard = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=128, atlasY=0, atlasW=256, atlasH=128 },
     studioShell = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=192, atlasY=0, atlasW=256, atlasH=128 },
-    studioPrimary = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=10, cutY=10, atlasX=0, atlasY=64, atlasW=256, atlasH=128 },
-    studioSelected = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=10, cutY=10, atlasX=64, atlasY=64, atlasW=256, atlasH=128 },
-    studioControl = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=10, cutY=10, atlasX=128, atlasY=64, atlasW=256, atlasH=128 },
+    studioPrimary = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=132, atlasW=256, atlasH=256 },
+    studioSelected = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=4, atlasW=256, atlasH=256 },
+    studioControl = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=132, atlasW=256, atlasH=256 },
     organizerHero = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=0, atlasY=0, atlasW=512, atlasH=512 },
     organizerPanel = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=256, atlasY=0, atlasW=512, atlasH=512 },
     organizerClockGreen = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=0, atlasY=128, atlasW=512, atlasH=512 },
