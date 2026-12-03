@@ -102,6 +102,7 @@ local function Card(page, y, height)
     divider:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -82)
     divider:SetHeight(1)
     divider:SetAlpha(0.60)
+    card.optionsDivider = divider
     card.scrollOwner, card.scrollTop = page.scrollOwner, y
     return card
 end
@@ -126,6 +127,7 @@ local boundaryCard = Card(widgetPage, 646, 380)
 local preparationCard = Card(widgetPage, 1040, 360)
 local countdownCard = Card(combatVisuals, 0, 180)
 local resultCard = Card(combatVisuals, 188, 210)
+combatVisuals.rankedCard = Card(combatVisuals, 406, 150)
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Combat Visuals",combatVisuals.scrollOwner) end
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Widget",widgetPage.scrollOwner) end
 
@@ -149,6 +151,7 @@ local bannerIndices = {
     widgetNotifications = 0,
     countdown = 0,
     result = 0,
+    ranked = 0,
 }
 local bannerSubtitles = {
     appearance="FONT MATCHING & VISUAL IDENTITY",
@@ -161,6 +164,7 @@ local bannerSubtitles = {
     widgetNotifications="ALERTS, SOUNDS & PREVIEWS",
     countdown="DUEL START & COUNTDOWN",
     result="VICTORY, DEFEAT & SCREEN EFFECTS",
+    ranked="RANKED DUEL INTRODUCTION",
 }
 -- One header renderer for all Options pages: live font labels, gold icon
 -- art and motifs, without a separate backdrop.
@@ -189,7 +193,7 @@ local function Section(card, key, title, help, extra)
     local left = Slice(0, BANNER_LEFT)
     local right = Slice(BANNER_CELL_W - BANNER_RIGHT, BANNER_CELL_W)
     local isAppearance = key == "appearance"
-    local nativeWidget = key == "widget" or key == "widgetNotifications" or key == "minimap" or key == "countdown" or key == "result"
+    local nativeWidget = key == "widget" or key == "widgetNotifications" or key == "minimap" or key == "countdown" or key == "result" or key == "ranked"
     local nativeMotif
     if isAppearance then
         left:Hide()
@@ -291,6 +295,7 @@ Section(countdownCard,"countdown","Duel Countdown",
 Section(resultCard,"result","Duel Result",
     "Show the outcome of a completed duel. Previews are sample data only.",
     "The screen-edge glow fades automatically and never takes control of your character.")
+Section(combatVisuals.rankedCard,"ranked","Ranked Confrontation","Preview the ranked introduction without starting a duel.")
 end -- Options banner scope
 
 local unavailable = "Enable EllesmereUI and its third-party skinning support to use this setting."
@@ -310,6 +315,7 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
             if ns.Navigation and ns.Navigation.SelectKey then
                 ns.Navigation.SelectKey("options", pageKey)
             end
+            if widget and widget.optionsReveal then widget.optionsReveal() end
             if widget and widget.optionsScroll then
                 local sf, top = widget.optionsScroll, widget.optionsY or 0
                 local current, height = sf:GetVerticalScroll(), sf:GetHeight()
@@ -501,7 +507,7 @@ end)
 RegisterOption("previewBoundary","Preview boundary assistant","Show sample compass and minimap states; drag detached compass to save its position.","widget",boundaryPreview)
 local countdownRow=AddToggle(countdownCard,"combatvisuals","duelCountdownVisual","Show duel countdown",
     "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.",-90,false)
-local introLighting=AddToggle(countdownCard,"combatvisuals","duelIntroLighting","Duel introduction glow",
+local introLighting=AddToggle(combatVisuals.rankedCard,"combatvisuals","duelIntroLighting","Duel introduction glow",
     "Brief edge lighting for ranked duels, Showdown rounds and tournament finals. Never replaces boundary or result warnings.",-120,false)
 local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
     "Choose a different entrance, impact and exit animation.",
@@ -559,13 +565,13 @@ countdownPreview:SetScript("OnClick",function()
     if not ok and ns.Feedback then ns.Feedback.Toast(why,countdownPreview) end
 end)
 RegisterOption("previewDuelCountdown","Preview countdown","Play the countdown animation without starting a duel","combatvisuals",countdownPreview)
-local rankedPreview=Style.Action(countdownCard,"Preview ranked confrontation","footer")
+local rankedPreview=Style.Action(combatVisuals.rankedCard,"Preview ranked confrontation","footer")
 rankedPreview:SetHeight(30)
 rankedPreview:SetScript("OnClick",function()
     local ok,why=ns.DuelCountdown.PreviewRanked()
     if not ok and ns.Feedback then ns.Feedback.Toast(why,rankedPreview) end
 end)
-RegisterOption("previewRankedConfrontation","Preview ranked confrontation","Preview the ranked countdown with simulated players","combatvisuals",rankedPreview)
+RegisterOption("previewRankedConfrontation","Preview ranked confrontation","See the ranked introduction without starting a duel","combatvisuals",rankedPreview)
 local editLayout=Style.Action(countdownCard,"Edit layout","footer")
 editLayout:SetHeight(30)
 MarkPosition(editLayout,countdownCard,-657)
@@ -1081,9 +1087,150 @@ if warConsentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]=
 function appearance:Relayout(width) LayoutPage(self, appearanceGroups, width) end
 function interface:Relayout(width) LayoutPage(self, interfaceGroups, width) end
 function widgetPage:Relayout(width) LayoutPage(self, widgetGroups, width) end
-local combatGroups={{card=countdownCard,entries={{widget=countdownRow},{widget=introLighting},{widget=countdownChoice},{widget=countdownFont},{widget=countdownSounds},{widget=soundPack},{widget=audioChannel},{widget=fightSounds},{widget=fightPack},{widget=fightChannel},{widget=countdownPreview,height=30},{widget=rankedPreview,height=30},{widget=editLayout,height=30}}},
-    {card=resultCard,entries={{widget=resultVisual},{widget=resultVignette},{widget=victoryAudio.enabled},{widget=victoryAudio.pack},{widget=victoryAudio.channel},{widget=defeatAudio.enabled},{widget=defeatAudio.pack},{widget=defeatAudio.channel},{widget=victoryPreview,height=30},{widget=defeatPreview,height=30}}}}
-function combatVisuals:Relayout(width) LayoutPage(self,combatGroups,width) end
+-- Combat Visuals uses full-width horizontal cards. Their illustrations are
+-- independent texture and text regions, not a flattened settings screenshot.
+-- Detailed controls are collapsed by default; Search expands their owner.
+do
+    local media="Interface\\AddOns\\DuelsReimagined\\Media\\"
+    local function Picture(card,kind)
+        local panel=CreateFrame("Frame",nil,card)
+        panel:EnableMouse(false)
+        Style.Skin(panel,C.nav,{corner=8,edge=C.goldDim,shine=.12,shade=.15,rim=.9})
+        local scene=panel:CreateTexture(nil,"BACKGROUND")
+        scene:SetPoint("TOPLEFT",panel,"TOPLEFT",4,-4)
+        scene:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-4,4)
+        scene:SetTexture(media.."Artwork\\Landing\\LandingArena.png")
+        scene:SetTexCoord(.08,.92,.16,.84)
+        scene:SetVertexColor(.55,.55,.55)
+        local effect=panel:CreateTexture(nil,"ARTWORK")
+        effect:SetPoint("TOPLEFT",panel,"TOPLEFT",8,-8)
+        effect:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-8,8)
+        local label=Style.Text(panel,kind=="countdown" and "3" or kind=="result" and "VICTORY" or "RANKED DUEL",kind=="countdown" and 48 or 20,C.pale,true,"display")
+        label:SetPoint("CENTER",panel,"CENTER",0,kind=="ranked" and -27 or 0)
+        label:SetJustifyH("CENTER")
+        if kind=="countdown" then
+            effect:SetTexture(media.."Skin\\DuelCountdownEffects.tga")
+            effect:SetTexCoord(0,.5,0,1)
+            effect:SetVertexColor(1,.69,.27);effect:SetBlendMode("ADD")
+        elseif kind=="result" then
+            effect:SetTexture(media.."Skin\\DuelResultBanner.tga")
+        else
+            effect:SetTexture(media.."Skin\\ProfileEffectGlow.tga")
+            effect:SetBlendMode("ADD")
+            effect:SetVertexColor(1,.69,.27)
+            local emblem=ns.Chrome.Icon(panel,"Hall")
+            emblem:SetSize(64,64);emblem:SetPoint("CENTER",panel,"CENTER",0,12)
+        end
+        local hint=Style.Text(panel,"PREVIEW",10,C.gold)
+        hint:SetPoint("TOP",panel,"TOP",0,-5)
+        return panel
+    end
+    local groups={
+        {card=countdownCard,kind="countdown",primary={countdownRow,countdownChoice,soundPack},
+            details={countdownFont,countdownSounds,audioChannel,fightSounds,fightPack,fightChannel},
+            actions={countdownPreview,editLayout}},
+        {card=resultCard,kind="result",primary={resultVisual,resultVignette},
+            details={victoryAudio.enabled,victoryAudio.pack,victoryAudio.channel,defeatAudio.enabled,defeatAudio.pack,defeatAudio.channel},
+            actions={victoryPreview,defeatPreview}},
+        {card=combatVisuals.rankedCard,kind="ranked",primary={introLighting},details={},actions={rankedPreview}},
+    }
+    for _,g in ipairs(groups) do
+        g.preview=Picture(g.card,g.kind)
+        g.expanded=false
+        if #g.details>0 then
+            g.more=Style.Action(g.card,"More settings","footer")
+            g.more:SetHeight(28)
+            g.more:SetScript("OnClick",function()
+                g.expanded=not g.expanded
+                Widgets.CloseChoices()
+                combatVisuals:Relayout(combatVisuals:GetWidth())
+            end)
+            for _,row in ipairs(g.details) do
+                row.optionsReveal=function()
+                    if not g.expanded then
+                        g.expanded=true
+                        combatVisuals:Relayout(combatVisuals:GetWidth())
+                    end
+                end
+            end
+        end
+    end
+    local function Place(card,widget,x,y,w,h,top,compact)
+        widget:ClearAllPoints()
+        widget:SetPoint("TOPLEFT",card,"TOPLEFT",x,-y)
+        widget:SetWidth(math.max(1,w))
+        if widget.LayoutForWidth then widget:LayoutForWidth(math.max(1,w),compact)
+        elseif h then widget:SetHeight(h) end
+        widget.optionsScroll=card.scrollOwner
+        widget.optionsY=top+y
+        return widget:GetHeight()
+    end
+    function combatVisuals:Relayout(width)
+        if not width or width<=1 then return end
+        local large=(Settings.Get("fontScale") or 1)>1.20
+        local full=math.max(1,width-18)
+        local wide=full>=(large and 1080 or 760)
+        local top=0
+        for _,g in ipairs(groups) do
+            local card=g.card
+            card:ClearAllPoints()
+            card:SetPoint("TOPLEFT",self,"TOPLEFT",0,-top)
+            card:SetWidth(full)
+            card.optionsBand:SetHeight(54)
+            card.optionsTitle:ClearAllPoints()
+            card.optionsTitle:SetPoint("TOPLEFT",card.optionsHeading,"TOPLEFT",88,-2)
+            card.optionsSubtitle:ClearAllPoints()
+            card.optionsSubtitle:SetPoint("TOPLEFT",card.optionsHeading,"TOPLEFT",88,-29)
+            card.optionsDivider:ClearAllPoints()
+            card.optionsDivider:SetPoint("TOPLEFT",card,"TOPLEFT",12,-64)
+            card.optionsDivider:SetPoint("TOPRIGHT",card,"TOPRIGHT",-12,-64)
+            local inner=math.max(1,full-40)
+            local controls=wide and math.floor(inner*.43) or inner
+            local actionW=wide and math.floor(inner*.20) or inner
+            local previewW=wide and inner-controls-actionW-20 or inner
+            local y=70
+            for _,row in ipairs(g.primary) do
+                row:Show()
+                y=y+Place(card,row,20,y,controls,nil,top,not large)+2
+            end
+            if wide then
+                local previewH=math.max(104,y-70)
+                Place(card,g.preview,30+controls,70,previewW,previewH,top,false)
+                local ay=70
+                for _,button in ipairs(g.actions) do
+                    ay=ay+Place(card,button,40+controls+previewW,ay,actionW,30,top,false)+5
+                end
+                if g.more then ay=ay+Place(card,g.more,40+controls+previewW,ay,actionW,28,top,false)+5 end
+                y=math.max(y,70+previewH,ay)
+            else
+                y=y+6
+                y=y+Place(card,g.preview,20,y,inner,120,top,false)+8
+                for _,button in ipairs(g.actions) do
+                    y=y+Place(card,button,20,y,inner,30,top,false)+5
+                end
+                if g.more then y=y+Place(card,g.more,20,y,inner,28,top,false)+5 end
+            end
+            if g.more and g.more.label then
+                g.more.label:SetText(g.expanded and "Fewer settings" or "More settings")
+            end
+            for _,row in ipairs(g.details) do
+                row:SetShown(g.expanded)
+                if g.expanded then
+                    y=y+Place(card,row,20,y,inner,nil,top,not large)+2
+                end
+            end
+            card:SetHeight(y+10)
+            top=top+card:GetHeight()+8
+        end
+        local owner=self.scrollOwner
+        self:SetHeight(math.max(top,owner:GetHeight()-.5,1))
+        if owner.UpdateScrollChildRect then owner:UpdateScrollChildRect() end
+        local limit=math.max(0,self:GetHeight()-owner:GetHeight())
+        if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end
+        self.scrollBar:Refresh()
+    end
+end
+
 appearance:Relayout(appearance:GetWidth())
 interface:Relayout(interface:GetWidth())
 widgetPage:Relayout(widgetPage:GetWidth())
