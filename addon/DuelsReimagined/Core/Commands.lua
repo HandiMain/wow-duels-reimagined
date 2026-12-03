@@ -112,11 +112,13 @@ end)
 SLASH_DUELSREIMAGINED1="/duels"
 SlashCmdList.DUELSREIMAGINED=function(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")
-    -- TEMPORARY S02 VISUAL TEST: removed with the widget fixture.
-    if message=="familiar preview" then
-        if not SafeOpen() then return end
-        local ok,shown=ns.DuelHUD.ToggleFamiliarPreview()
-        Tell(ok and (shown and "Familiar opponent sample shown." or "Familiar opponent sample closed.") or "Show and unfold the idle Duel Widget first.")
+    -- TEMPORARY S03 VISUAL TEST: remove on acceptance with sample provider.
+    if message=="favorite preview" then
+        if not SafeOpen() or not EnsureWindow() then return end
+        if not (ns.CombatReviewPage and ns.CombatReviewPage.IsFavoritePreviewActive and ns.CombatReviewPage.IsFavoritePreviewActive()) then ns.Navigation.SelectKey("review","combat-review") end
+        if ns.CombatReviewPage and ns.CombatReviewPage.ToggleFavoritePreview then
+            ns.CombatReviewPage.ToggleFavoritePreview()
+        end
         return
     end
     local entry=commands[message]

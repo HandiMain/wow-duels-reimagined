@@ -174,6 +174,25 @@ assert(ns.CombatRecorder.ValidateTestRecord(safe))
 safe.scope="LOCAL_TEST";assert(not ns.CombatRecorder.ValidateTestRecord(safe))
 safe.scope="LOCAL";assert(S.SaveAcademyRecorderTest(safe))
 assert(#S.GetAcademyReviewIDs(false)==5 and #S.GetAcademyReviewIDs(true)==2)
+-- Real Settings owner: bookmarks are independent of note preservation.
+do
+    local _,id=S.GetAcademyReview()
+    assert(S.SetAcademyReviewFavorite(id,true))
+    assert(S.GetAcademyReviewSummary(id).favorite)
+    assert(S.SaveAcademyReviewNote(id,"") and S.SetAcademyReviewFavorite(id,false))
+    assert(S.GetAcademyReviewSummary(id) and not S.GetAcademyReviewSummary(id).saved)
+    assert(S.SetAcademyReviewFavorite(id,true))
+    assert(S.SaveAcademyReviewNote(id,"keep this note"))
+    assert(S.SetAcademyReviewFavorite(id,false))
+    local _,_,note,saved,favorite=S.GetAcademyReviewByID(id)
+    assert(note=="keep this note" and saved and not favorite)
+    assert(S.SetAcademyReviewFavorite(id,true))
+    for i=1,6 do assert(S.SaveAcademyRecorderTest(safe)) end
+    assert(S.GetAcademyReviewSummary(id).favorite)
+    assert(S.SetAcademyReviewFavorite(id,false) and S.GetAcademyReviewByID(id))
+    assert(not S.SetAcademyReviewFavorite(-1,true))
+    print("Favorite Duels: PASS (bookmark, note preservation, rotation, invalid ID)")
+end
 print("Combat Review: automatic lifecycle, five-slot rotation, note retention, deletion, migration and character isolation contracts passed")
 
 

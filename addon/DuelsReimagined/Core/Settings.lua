@@ -287,6 +287,7 @@ function Settings.SaveCombatProbeReport(text)
 end
 -- Character-local review storage. Recent entries rotate; saved entries never do.
 local REVIEW_LIMIT=5
+local REVIEW_FAVORITE_LIMIT=100
 local function ReviewID(v)
     return type(v)=="number" and v>=1 and v<=2147483647 and v%1==0
 end
@@ -331,24 +332,24 @@ end
 local function FindReview(store,id)
     if not store or not ReviewID(id) then return nil end
     local saved=store.saved[id]
-    if type(saved)=="table" then return saved.record,ReviewNote(saved.note),true end
+    if type(saved)=="table" then return saved.record,ReviewNote(saved.note),true,saved.favorite==true end
     for i=1,math.min(REVIEW_LIMIT,#store.recent) do
         local item=store.recent[i]
         if type(item)=="table" and item.id==id then return item.record,"",false end
     end
 end
 function Settings.GetAcademyReviewByID(id)
-    local record,note,saved=FindReview(ReviewStore(false),id)
+    local record,note,saved,favorite=FindReview(ReviewStore(false),id)
     local safe=ns.CombatRecorder and ns.CombatRecorder.ValidateTestRecord(record)
-    if safe then return safe,id,note,saved end
+    if safe then return safe,id,note,saved,favorite==true end
 end
 -- Lightweight selector metadata: no full event-array copy during resize.
 function Settings.GetAcademyReviewSummary(id)
-    local record,_,saved=FindReview(ReviewStore(false),id)
+    local record,_,saved,favorite=FindReview(ReviewStore(false),id)
     if type(record)~="table" or type(record.elapsed)~="number" or record.elapsed~=record.elapsed or record.elapsed<0 or record.elapsed>1800000 then return nil end
     local e=type(record.evidence)=="table" and record.evidence or {}
     local function Token(v)if type(v)=="string" and #v<=20 and v:match("^[A-Z]+$") then return v end end
-    return {outcome=type(record.outcome)=="string" and record.outcome or "unknown",elapsed=record.elapsed,saved=saved==true,scope=record.scope=="LOCAL_TEST" and "LOCAL_TEST" or "LOCAL",
+    return {outcome=type(record.outcome)=="string" and record.outcome or "unknown",elapsed=record.elapsed,saved=saved==true,favorite=favorite==true,scope=record.scope=="LOCAL_TEST" and "LOCAL_TEST" or "LOCAL",
         client=(record.client=="retail" or record.client=="forever") and record.client or nil,
         opponentClass=Token(e.opponentClass),class=Token(e.class)}
 end
@@ -401,7 +402,36 @@ function Settings.SaveAcademyReviewNote(expected,text)
     local record,_,saved=FindReview(store,expected)
     local safe=ns.CombatRecorder and ns.CombatRecorder.ValidateTestRecord(record)
     if not safe then return false end
-    if text:find("%S") or saved then store.saved[expected]={record=safe,note=text} end
+    if text:find("%S") or saved then
+        local old=store.saved[expected]
+        local favorite=old and old.favorite==true
+        -- Legacy saved entries (including cleared notes) retain protection.
+        local noteSaved=not not (text:find("%S") or old and (old.noteSaved==true or old.favorite~=true))
+        store.saved[expected]={record=safe,note=text,favorite=favorite or nil,noteSaved=noteSaved or nil}
+    end
+    return true
+end
+-- Bookmarking uses the existing archive, not a second SavedVariables store.
+-- Limit only new explicit favorites; never evict a saved note or legacy entry.
+function Settings.SetAcademyReviewFavorite(id,enabled)
+    if type(enabled)~="boolean" then return false,"Invalid bookmark" end
+    local store=ReviewStore(false)
+    local record,note,saved,favorite=FindReview(store,id)
+    local safe=ns.CombatRecorder and ns.CombatRecorder.ValidateTestRecord(record)
+    if not safe or safe.scope~="LOCAL" then return false,"Recording unavailable" end
+    if (favorite==true)==enabled then return true end
+    local old=store.saved[id]
+    if enabled then
+        local count=0
+        for _,item in pairs(store.saved) do if type(item)=="table" and item.favorite==true then count=count+1 end end
+        if count>=REVIEW_FAVORITE_LIMIT then return false,"Favorite limit reached (100). Unbookmark a duel first." end
+        store.saved[id]={record=safe,note=note or "",favorite=true,
+            noteSaved=(saved or note and note:find("%S")) and true or nil}
+    elseif old and (old.noteSaved==true or (note and note:find("%S"))) then
+        old.favorite=nil;old.noteSaved=true
+    else
+        store.saved[id]=nil
+    end
     return true
 end
 function Settings.DeleteAcademySavedReview(id)

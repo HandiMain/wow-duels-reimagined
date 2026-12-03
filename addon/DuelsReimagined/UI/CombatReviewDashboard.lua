@@ -31,6 +31,7 @@ local function Description(r)
 end
 function D.New(parent,onLayout)
     local V={};local f=CreateFrame("Frame",nil,parent);f:Hide();V.frame=f
+    local source=ns.Settings
     local record,revision,note,analysis=nil,nil,"",nil
     local latestID,savedMode,ids,first,confirmDelete=nil,false,{},1,nil
     local comparisonIDs,comparisonIndex={},1
@@ -50,12 +51,32 @@ function D.New(parent,onLayout)
         if not savedMode or not revision then return end
         if confirmDelete~=revision then confirmDelete=revision;relayout();return end
         if raw then raw.SetRecord(nil) end
-        ns.Settings.DeleteAcademySavedReview(revision);confirmDelete=nil
+        source.DeleteAcademySavedReview(revision);confirmDelete=nil
         ReloadIDs();SelectID(ids[math.min(first,#ids)]);relayout()
     end)
-    local choices={}
+    local choices,pins={},{}
+    local pinStatus=Label(selector,"",11,C.muted)
     for i=1,5 do
         choices[i]=Button(selector,"",function(self)if self.reviewID then SelectID(self.reviewID);confirmDelete=nil;relayout()end end)
+        local b=Button(selector,"",function(self)
+            if not self.reviewID then return end
+            local id=self.reviewID
+            -- Commit real note editing before changing preservation state.
+            if raw and source==ns.Settings then raw.SetRecord(nil) end
+            local ok,why=source.SetAcademyReviewFavorite(id,not self.favorite)
+            pinStatus:SetText(ok and "" or why or "Bookmark unavailable")
+            confirmDelete=nil;ReloadIDs()
+            local keep
+            for _,candidate in ipairs(ids) do if candidate==revision then keep=candidate;break end end
+            SelectID(keep or ids[math.min(first,#ids)]);relayout()
+        end)
+        local icon=b:CreateTexture(nil,"OVERLAY")
+        icon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WarGamesPickerGlyphs.tga")
+        icon:SetSize(18,18);icon:SetPoint("CENTER",b,"CENTER");b.glyph=icon
+        if ns.Tooltips then ns.Tooltips.Bind(b,function()
+            return {title=b.favorite and "Remove bookmark" or "Save duel",detail=b.favorite and "Notes remain saved when a bookmark is removed." or "Keep this recording in Saved Duels."}
+        end) end
+        pins[i]=b
     end
     local function Card(i)
         if cards[i] then return cards[i] end
@@ -264,10 +285,10 @@ function D.New(parent,onLayout)
         local seen,matched,other={}, {},{}
         local class=record.evidence and record.evidence.opponentClass
         for _,saved in ipairs({false,true}) do
-            for _,id in ipairs(ns.Settings.GetAcademyReviewIDs(saved)) do
+            for _,id in ipairs(source.GetAcademyReviewIDs(saved)) do
                 if not seen[id] and id~=revision then
                     seen[id]=true
-                    local s=ns.Settings.GetAcademyReviewSummary(id)
+                    local s=source.GetAcademyReviewSummary(id)
                     if s and s.client==record.client then
                         local dest=class and s.opponentClass==class and matched or other
                         if #dest<100 then dest[#dest+1]=id end
@@ -323,15 +344,15 @@ function D.New(parent,onLayout)
         for _,b in ipairs(dualMarkers) do b.items=nil;b:Hide() end
     end
     ReloadIDs=function()
-        ids=ns.Settings.GetAcademyReviewIDs(savedMode)
+        ids=source.GetAcademyReviewIDs(savedMode)
         first=math.max(1,math.min(first,math.floor(math.max(0,#ids-1)/5)*5+1))
     end
     SelectID=function(id)
         -- Flush a note against its original stable ID before changing records.
         if raw and id~=revision then raw.SetRecord(nil) end
-        local value,rev,text=ns.Settings.GetAcademyReviewByID(id)
+        local value,rev,text=source.GetAcademyReviewByID(id)
         record,revision,note=value,rev,text or ""
-        analysis=record and A.Analyze(record) or nil
+        analysis=record and source==ns.Settings and A.Analyze(record) or nil
         if tab==3 then RefreshComparisons() end
     end
     ChangeCollection=function(mode)
@@ -347,7 +368,7 @@ function D.New(parent,onLayout)
             At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
             b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
         end
-        At(selector,f,0,39,width,70);selector:Show()
+        At(selector,f,0,39,width,88);selector:Show()
         At(recent,selector,0,0,128,28);At(saved,selector,134,0,128,28)
         recent:SetAlpha(savedMode and .65 or 1);saved:SetAlpha(savedMode and 1 or .65)
         At(prev,selector,270,0,28,28);At(nextButton,selector,302,0,28,28)
@@ -360,22 +381,35 @@ function D.New(parent,onLayout)
         local cw=(width-24)/5
         for i,b in ipairs(choices) do
             local id=ids[first+i-1];b.reviewID=id
-            local r=id and ns.Settings.GetAcademyReviewSummary(id)
+            local r=id and source.GetAcademyReviewSummary(id)
             b:SetShown(r~=nil)
+            local pin=pins[i];pin.reviewID=r and id or nil;pin.favorite=r and r.favorite==true or false
+            pin:SetShown(r~=nil)
             if r then
                 b.label:SetText("#"..id.." "..(outcomes[r.outcome] or "Unknown").." | "..Time(r.elapsed))
-                At(b,selector,(i-1)*(cw+6),35,cw,30);b:SetAlpha(id==revision and 1 or .64)
+                local x=(i-1)*(cw+6);At(b,selector,x,35,math.max(1,cw-27),30);b:SetAlpha(id==revision and 1 or .64)
+                At(pin,selector,x+cw-25,35,25,30);pin.glyph:SetTexCoord(pin.favorite and .25 or 0,pin.favorite and .5 or .25,0,1)
+                pin.glyph:SetAlpha(pin.favorite and 1 or .75)
                 b.label:SetTextColor(unpack(id==revision and C.pale or C.muted))
             end
         end
-        local contentY=tab==4 and 40 or 115
+        At(pinStatus,selector,0,70,width,16)
+        local contentY=tab==4 and 40 or 133
         selector:SetShown(tab~=4)
         At(content,f,0,contentY,width,1);page:SetPoint("TOPLEFT",content,"TOPLEFT",0,0)
         HidePage()
         if not record then
             if raw then raw.frame:Hide() end
             page:Show()
-            local tall=PlaceCard(1,savedMode and "No saved duels" or "No recorded duels",savedMode and "Add a note to a recent duel to keep it permanently." or "Complete an eligible duel. Your personal timeline records automatically.",0,width)
+            local tall=PlaceCard(1,savedMode and "No saved duels" or "No recorded duels",savedMode and "Bookmark a recent duel or add a note to keep it." or "Complete an eligible duel. Your personal timeline records automatically.",0,width)
+            page:SetSize(width,tall);content:SetHeight(tall);f:SetSize(width,tall+contentY);return tall+contentY
+        end
+        -- TEMPORARY S03: sample selector is real UI; do not instantiate the
+        -- recorder/note editor or exchange actions against fictional records.
+        if source~=ns.Settings then
+            if raw then raw.frame:Hide() end
+            page:Show()
+            local tall=PlaceCard(1,"SAMPLE DATA — Bookmark trial","Try the gold stars beside the five sample duels. Switch to Saved Duels to check preservation. A sample with a note stays saved after unbookmarking. No real recording is changed.",0,width)
             page:SetSize(width,tall);content:SetHeight(tall);f:SetSize(width,tall+contentY);return tall+contentY
         end
         if tab==1 then
@@ -438,7 +472,7 @@ function D.New(parent,onLayout)
             local class=record.evidence and record.evidence.opponentClass
             Add("Compare recorded duels","Current #"..revision.." | "..Description(record).."\nOpponent class: "..(class or "Not observed")..". Same-class records appear first when known. Different duel lengths and evidence coverage affect counts.")
             local id=comparisonIDs[comparisonIndex]
-            local prior=id and ns.Settings.GetAcademyReviewByID(id)
+            local prior=id and source.GetAcademyReviewByID(id)
             local c=prior and A.Compare(record,prior)
             if not c then Add("No comparable recording","Complete another eligible duel on this client or select a different saved duel.")
             else
@@ -487,6 +521,7 @@ function D.New(parent,onLayout)
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(width,available) end end
     Switch=function(index)
+        if source~=ns.Settings then return end
         tab=index;confirmDelete=nil
         if index==3 then RefreshComparisons() end
         if index==4 then
@@ -500,6 +535,38 @@ function D.New(parent,onLayout)
         if raw then raw.SetRecord(nil) end
         latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;first=1;confirmDelete=nil
     end
+    -- TEMPORARY S03 VISUAL TEST START. Ephemeral provider, never SavedVariables.
+    function V.SetFavoriteSample(enabled)
+        V.ResetSelection()
+        source=ns.Settings
+        if enabled then
+            local items,archive={},{}
+            for i=1,5 do
+                local id=900+i
+                items[id]={outcome=i%2==0 and "lost" or "won",elapsed=60000+i*17000,
+                    favorite=i==4 or i==5,note=i==5 and "Sample preserved note" or ""}
+                if items[id].favorite then archive[id]=true end
+            end
+            source={}
+            function source.GetAcademyReviewIDs(saved)
+                local out={};for id in pairs(items) do if not saved or archive[id] then out[#out+1]=id end end
+                table.sort(out,function(a,b)return a>b end);return out
+            end
+            function source.GetAcademyReviewSummary(id)return items[id] end
+            function source.GetAcademyReviewByID(id)local item=items[id];if item then return item,id,item.note end end
+            function source.SetAcademyReviewFavorite(id,on)
+                local item=items[id];if not item then return false end
+                item.favorite=on;archive[id]=on or item.note~="" or nil;return true
+            end
+            function source.DeleteAcademySavedReview(id)
+                if not items[id] then return false end
+                items[id].favorite=false;items[id].note="";archive[id]=nil;return true
+            end
+            ReloadIDs();SelectID(ids[1]);f:Show()
+        end
+        for i,b in ipairs(tabButtons) do b:SetEnabled(not enabled or i==1) end
+    end
+    -- TEMPORARY S03 VISUAL TEST END.
     function V.SetRecord(value,rev,text)
         if not value then V.ResetSelection();f:Hide();return end
         if latestID~=rev or (not record and not savedMode) then

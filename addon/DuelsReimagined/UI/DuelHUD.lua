@@ -732,7 +732,7 @@ function familiar.Layout(base,data)
             p.recent[i]={back=Rect(x,42,20,15,.20,.16,.10,1),label=Label("",10,C.text,x,42,20,15)}
         end
         p.link=Action("View Rivalry",90,62,156,22,function()
-            if familiar.preview or Combat() or folded or not root:IsShown() or not p:IsShown() or not p.guid or not snap or snap.state~="idle" then return end
+            if Combat() or folded or not root:IsShown() or not p:IsShown() or not p.guid or not snap or snap.state~="idle" then return end
             local id=Identity("target")
             if not id or id.guid~=p.guid or id.guid~=selectedTargetGuid then return end
             if ns.CompetitiveUI.OpenCurrentRivalry then ns.CompetitiveUI.OpenCurrentRivalry(id.guid) end
@@ -740,8 +740,8 @@ function familiar.Layout(base,data)
         surface=content
     end
     local p=familiar.panel
-    p.guid=not familiar.preview and selectedTargetGuid or nil
-    p.heading:SetText(familiar.preview and "FAMILIAR OPPONENT  /  SAMPLE DATA" or "FAMILIAR OPPONENT")
+    p.guid=selectedTargetGuid
+    p.heading:SetText("FAMILIAR OPPONENT")
     p.total:SetText(data.total.." Duels");p.wins:SetText(data.wins.." Wins");p.losses:SetText(data.losses.." Losses")
     local stamp=data.last
     local now=Plain(GetServerTime)
@@ -759,7 +759,7 @@ function familiar.Layout(base,data)
         if result then if won then cell.back:SetColorTexture(.16,.29,.12,1) else cell.back:SetColorTexture(.36,.13,.10,1) end
         else cell.back:SetColorTexture(.20,.16,.10,1) end
     end
-    Enable(p.link,not familiar.preview and p.guid~=nil)
+    Enable(p.link,p.guid~=nil)
     Place(p,0,base-14,WIDTH,90);p:Show()
     return base+90
 end
@@ -786,7 +786,7 @@ local function Layout(kind,actions,familiarData)
     local prep=ns.DuelPreparation
     local prepUI=ns.PreparationUI
     if prep and prepUI then
-        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not familiar.preview and not (actions and actions.preview) and not Combat() and prep.Safe()
+        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
         local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
         if not prepButton then
             prepButton=Action("Check Preparation",14,204,145,25,function()
@@ -802,7 +802,7 @@ local function Layout(kind,actions,familiarData)
     end
     base=LayoutRematch(base,actions)
     base=familiar.Layout(base,selected and familiarData or nil)
-    local show=not familiar.preview and not (actions and actions.preview) and (kind=="idle" or kind=="selected") and Settings.Get("duelHUDSessionStats")==true
+    local show=not (actions and actions.preview) and (kind=="idle" or kind=="selected") and Settings.Get("duelHUDSessionStats")==true
     sessionPanel:SetShown(show)
     if show then Place(sessionPanel,0,base-18,WIDTH,104);PaintSession() end
     Resize(base+(show and 104 or 0),adaptive and kind=="idle")
@@ -872,27 +872,6 @@ local function Paint()
         Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
         return
     end
-    -- TEMPORARY S02 VISUAL TEST START: explicit opt-in, no real history or
-    -- native actions, no storage writes. Remove after owner acceptance.
-    if familiar.preview then
-        if Combat() or snap.state~="idle" or snap.active or snap.challenge then familiar.preview=false
-        else
-            local now=Plain(GetServerTime)
-            SetReactiveAccent("idle");selectedTargetGuid=nil
-            Layout("selected",nil,{total=14,wins=8,losses=6,last=type(now)=="number" and now-172800 or nil,
-                recent={"won","lost","won","won","lost"}})
-            state:SetText("VISUAL TEST - SAMPLE DATA")
-            PreviewSide(me,"Your character","PRIEST",{name="Unranked",label="Unranked"},0,100)
-            PreviewSide(other,"Sample opponent","WARRIOR",{name="Unranked",label="Rank unknown"},0,100)
-            me.badge:Hide();other.badge:Hide();me.rating:SetText("");other.rating:SetText("")
-            modeRank.selected=false;modePractice.selected=true
-            note:SetText("Sample only - duel actions disabled")
-            challenge.label:SetText("Challenge Unranked")
-            Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
-            return
-        end
-    end
-    -- TEMPORARY S02 VISUAL TEST END.
     local sample=ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
     if sample then
         SetReactiveAccent("idle")
@@ -986,7 +965,7 @@ local function UpdateDriver()
     -- refresh unless the range state changes.
     local id=not preview and snap and snap.state=="idle" and Identity("target")
     local me=id and Identity("player")
-    local checkRange=not familiar.preview and id and me and id.guid~=me.guid and not shownResult and not Combat()
+    local checkRange=id and me and id.guid~=me.guid and not shownResult and not Combat()
     SetProfiledUpdate(not preview and snap and (snap.active or shownResult or checkRange) and function(_,dt)
         H.elapsed=(H.elapsed or 0)+dt
         if H.elapsed<.25 then return end
@@ -1006,7 +985,7 @@ local function Receive(s)
     snap=s
     if s.active or s.challenge or s.state~="idle" then
         CancelProbeRetry()
-        familiar.preview=false;preview=false
+        preview=false
     end
     if s.active then
         if activeID~=s.active.id then
@@ -1110,7 +1089,6 @@ function H.Fold(value)
     local want=value==true
     if want==folded then return end
     StopDrag();StopLayout();CancelProbeRetry();ClearReactiveAccent();folded=want
-    familiar.preview=false
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     if folded then if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
@@ -1122,7 +1100,7 @@ function H.Fold(value)
 end
 local events={"PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}
 root:SetScript("OnEvent",function(_,event,unit)
-    if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();familiar.preview=false;preview=false end
+    if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();preview=false end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then H.ApplyPosition() end
     if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then
         if folded or preview or not participants:IsShown() then return end
@@ -1136,7 +1114,6 @@ root:SetScript("OnEvent",function(_,event,unit)
         return
     end
     if event=="PLAYER_TARGET_CHANGED" then
-        familiar.preview=false
         local c=snap and snap.challenge
         local id=Identity("target")
         if c and c.direction=="outgoing" and not c.requestConfirmed and
@@ -1158,7 +1135,7 @@ root:SetScript("OnHide",function()
     if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     StopDrag();StopLayout();ClearReactiveAccent();ResetHealthTrail(me);ResetHealthTrail(other);hoverGeneration=hoverGeneration+1
-    sessionCache=nil;familiar.index=nil;familiar.preview=false
+    sessionCache=nil;familiar.index=nil
     if familiar.panel then familiar.panel:Hide();familiar.panel.guid=nil end
     if unsubscribe then unsubscribe();unsubscribe=nil end
     if unsubscribeDiscovery then unsubscribeDiscovery();unsubscribeDiscovery=nil end
@@ -1299,27 +1276,16 @@ end
 -- leaving it above the Showdown sample in Paint's priority order.
 function H.BeginShowdownWidgetPreview()
     if not ready or folded or tournamentActive or instanceHidden or not Settings.Get("duelHUDEnabled") or Combat() then return false end
-    familiar.preview=false;preview=false;CancelProbeRetry()
+    preview=false;CancelProbeRetry()
     H.Refresh()
     return root:IsShown() and ns.ShowdownUI.WidgetProjection()~=nil
-end
--- TEMPORARY S02 VISUAL TEST COMMAND. Does not enable the HUD or alter
--- settings. The existing widget must be visible and idle.
-function H.ToggleFamiliarPreview()
-    if familiar.preview then familiar.preview=false;Paint();UpdateDriver();return true,false end
-    if not ready or folded or tournamentActive or instanceHidden or not root:IsShown() or Combat() or
-        not snap or snap.state~="idle" or snap.active or snap.challenge or
-        (ns.ShowdownSession and ns.ShowdownSession.IsEngaged()) then return false end
-    if ns.ShowdownUI and ns.ShowdownUI.IsActive() then return false end
-    preview=false;familiar.preview=true;CancelProbeRetry();Paint();UpdateDriver()
-    return true,true
 end
 local PREVIEW_ENABLED=true
 function H.TogglePreview()
     if instanceHidden then return end
     if tournamentActive or not PREVIEW_ENABLED or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
     if not Settings.Get("duelHUDEnabled") then Settings.Set("duelHUDEnabled",true) end
-    familiar.preview=false;preview=not preview
+    preview=not preview
     if preview then CancelProbeRetry() end
     H.Refresh()
 end
