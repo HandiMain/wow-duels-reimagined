@@ -58,3 +58,14 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn("if not editorEntries[widget] then",o)
         self.assertIn("f.RefreshEditor(true)",p)
         self.assertIn("winButton.selection",p)
+
+    def test_visual_effects_owned_only_by_studio(self):
+        o=read("UI/Options.lua")
+        groups=o.split("local groups={",1)[1].split("if warConsentRow",1)[0]
+        self.assertEqual(groups.count("{card="),6)
+        self.assertNotIn("card=countdownCard",groups)
+        self.assertNotIn("Visuals & Effects",groups)
+        self.assertIn("countdownCard:Hide()",o)
+        self.assertIn('if name=="Combat Visuals" or name=="Visuals & Effects" or name=="Customization Studio" then',o)
+        self.assertIn('OpenPreview("countdown");return true',o)
+        self.assertIn("BindEntry(entry,card,panel.editorScroll",o)

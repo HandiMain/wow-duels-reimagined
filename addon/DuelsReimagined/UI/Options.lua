@@ -685,7 +685,6 @@ do
         {card=hudNotificationsCard,kind="notification",entries={E(notifyRow),StudioLink("Customize notifications","notification")}},
         {card=boundaryCard,kind="boundary",entries={E(boundaryRows[1]),StudioLink("Customize boundary assistant","boundary")}},
         {card=preparationCard,entries={E(preparationRow)}},
-        {card=countdownCard,name="Visuals & Effects",kind="countdown",entries={StudioLink("Countdown & Showdown","countdown"),StudioLink("Duel Result","result"),StudioLink("Ranked Confrontation","ranked")}},
         {card=appearanceCard,entries={E(matchFontRow),E(availability)}},
     }
     if warConsentRow then table.insert(groups[1].entries,E(warConsentRow)) end
@@ -708,7 +707,7 @@ do
             sound={E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
     }
     -- Unused construction cards are no longer part of the visible page.
-    behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide()
+    behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide();countdownCard:Hide()
     local soundActions={}
     local function AudioAction(row,kind,key)
         local button=Style.Action(notificationsCard,"▶","footer",{plate="dark",fontSize=12,text=C.pale})
@@ -896,7 +895,6 @@ do
         end
     end
     for _,old in ipairs({"Appearance","Window Behavior","Addon Access","Sounds","Interface Sounds"}) do cardsByName[old]=cardsByName.Interface end
-    cardsByName["Combat Visuals"]=cardsByName["Visuals & Effects"]
     function appearance:Relayout(width)
         if not width or width<=1 then return end
         Motion.Stop(accordionKey)
@@ -917,6 +915,10 @@ do
         FinishAccordion()
     end
     function Options.JumpSection(name)
+        -- Legacy navigation resolves directly to the single effect editor.
+        if name=="Combat Visuals" or name=="Visuals & Effects" or name=="Customization Studio" then
+            OpenPreview("countdown");return true
+        end
         local g=cardsByName[name]
         if not g then return false end
         SelectGroup(g,true)
@@ -929,6 +931,13 @@ do
     for name in pairs(cardsByName) do
         local label=name
         ns.Search.Register("options:section:"..label,label,"Options","Jump to "..label.." settings",function()
+            if ns.Navigation then ns.Navigation.SelectKey("options","options") end
+            Options.JumpSection(label)
+        end)
+    end
+    for _,name in ipairs({"Combat Visuals","Visuals & Effects","Customization Studio"}) do
+        local label=name
+        ns.Search.Register("options:section:"..label,label,"Options / Customization Studio","Open the visual and sound editor",function()
             if ns.Navigation then ns.Navigation.SelectKey("options","options") end
             Options.JumpSection(label)
         end)
