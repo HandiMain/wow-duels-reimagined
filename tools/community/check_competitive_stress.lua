@@ -4,7 +4,9 @@ local ns={}
 for _,name in ipairs({"CompetitiveScope","PeerAgreement","ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","SeasonRules","RatingEngine","LeaderboardSync","CompetitiveManifest","CompetitiveIntegrity","SyncProtocol"}) do
     assert(loadfile(root..name..".lua"))("DuelsReimagined",ns)
 end
-local sp,sf=ns.CompetitiveScope.RunSelfTest(print)
+assert(ns.CompetitiveScope.RunSelfTest==nil,"scope self-tests must not ship")
+local lifecycleTests=assert(loadfile("tools/community/fixtures/CompetitiveLifecycleSelfTests.lua"))("DuelsReimagined",ns)
+local sp,sf=lifecycleTests.CompetitiveScope(print)
 assert(sp==7 and sf==0,"competitive population QA")
 assert(ns.CompetitiveStorage.RunPopulationSelfTest==nil,"storage self-tests must not ship")
 local storageTests=assert(loadfile("tools/community/fixtures/CompetitiveStorageSelfTests.lua"))("DuelsReimagined",ns)

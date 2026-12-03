@@ -18,14 +18,16 @@ C_Timer={After=function()end}
 CreateFrame=function()return {RegisterEvent=function()end,SetScript=function()end} end
 assert(loadfile("addon/DuelsReimagined/Core/OpponentDiscovery.lua"))("DuelsReimagined",ns)
 local P=ns.OpponentDiscovery
-local passed,failed=P.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(P.RunSelfTest==nil,"discovery self-tests must not ship")
+local lifecycleTests=assert(loadfile("tools/community/fixtures/CompetitiveLifecycleSelfTests.lua"))("DuelsReimagined",ns)
+local passed,failed=lifecycleTests.OpponentDiscovery(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(passed==15 and failed==0 and sent==0,"isolated discovery suite")
 duel({scope="SIMULATED",state="challenge",challenge={opponent={guid="Player-2-BBB"}}})
 duel({scope="LOCAL",state="challenge",challenge={opponent={guid="Player-3-CCC"}}})
 assert(sent==0,"simulation or unrelated target sent a live probe")
 duel({scope="LOCAL",state="challenge",challenge={opponent={guid="Player-2-BBB"}}})
 assert(sent==1 and P.GetSnapshot().state=="checking" and not P.GetSnapshot().rankEligible,"live challenge probe")
-passed,failed=P.RunSelfTest()
+passed,failed=lifecycleTests.OpponentDiscovery()
 assert(passed==15 and failed==0 and sent==1 and P.GetSnapshot().state=="checking","QA did not change pending live probe")
 print("Opponent discovery simulated protocol and live wiring mock: PASS")
 
@@ -221,7 +223,8 @@ local sandboxNS={Client={Kind=function()return "retail" end,IsSupported=function
 assert(loadfile("addon/DuelsReimagined/Core/DuelDetection.lua"))("DuelsReimagined",sandboxNS)
 ns.DuelDetection.NewSandbox=sandboxNS.DuelDetection.NewSandbox
 assert(loadfile("addon/DuelsReimagined/Core/CompetitiveLifecycle.lua"))("DuelsReimagined",ns)
-local lp,lf=ns.CompetitiveLifecycle.RunSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+assert(ns.CompetitiveLifecycle.RunSelfTest==nil,"lifecycle self-tests must not ship")
+local lp,lf=lifecycleTests.CompetitiveLifecycle(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(lp==15 and lf==0 and sent==previous and P.GetSnapshot().state=="checking","integrated competitive lifecycle")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"integration QA never writes live roots")
