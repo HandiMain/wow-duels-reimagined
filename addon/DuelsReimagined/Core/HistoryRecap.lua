@@ -192,3 +192,15 @@ function H.SessionPeriod(groups,period,asOf)
     for _,s in ipairs(groups) do if s.time>=since and s.time<=asOf then out[#out+1]=s end end
     return out
 end
+
+-- Resolve outcome tiles by canonical record ID within the selected session.
+-- A stale/missing record must never open another duel.
+function H.SessionSelection(session,id,index)
+    if type(session)~="table" or type(id)~="string" then return nil end
+    for _,row in ipairs(session.members or {}) do
+        if row.id==id then
+            local group=index and index[id]
+            return row,group and group.id or nil
+        end
+    end
+end

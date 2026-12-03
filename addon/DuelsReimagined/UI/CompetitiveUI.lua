@@ -1510,14 +1510,14 @@ for i,entry in ipairs({{"duels","Individual Duels"},{"encounters","Encounters"},
     historyState.tabs[i]:SetScript("OnClick",function()
         if key~="sessions" then historyState.ClearSample() end
         historyState.mode=key;historyState.encounters=key~="duels"
-        historyState.sessionID=nil;historyState.openGroup=nil;expandedId=nil;history.Render(true)
+        historyState.sessionID=nil;historyState.revealID=nil;historyState.openGroup=nil;expandedId=nil;history.Render(true)
     end)
 end
 -- TEMPORARY S04 VISUAL TEST START. Session-only, never shared with Data(),
 -- CompetitivePreview, storage, progression, communications or profiles.
 function historyState.ClearSample()
     historyState.sample=nil;historyState.fixture=nil;historyState.sessionSource=nil;historyState.groups=nil;historyState.past=nil;historyState.session=nil
-    historyState.sessionID=nil
+    historyState.sessionID=nil;historyState.revealID=nil
     if historyState.realCaption then history.dataCaption:SetText(historyState.realCaption);historyState.realCaption=nil end
 end
 function historyState.SessionData(d)
@@ -1604,6 +1604,12 @@ local function Refilter()
             historyState.indexSource=d.matches
             historyState.index=ns.HistoryRecap.EncounterIndex(d.matches)
         end
+        if historyState.mode=="sessions" and historyState.revealID then
+            local row,group=ns.HistoryRecap.SessionSelection(historyState.session,historyState.revealID,historyState.index)
+            expandedId=row and row.id or nil
+            historyState.openGroup=group
+            historyState.revealID=nil
+        end
         filtered,historyState.children=ns.HistoryRecap.EncounterRows(filtered,historyState.index,historyState.openGroup)
     end
     historyState.unavailable=why~=nil or d.storageReason~=nil
@@ -1636,11 +1642,13 @@ historyList.Configure(function()return filtered,historyState.expandedIndex end,
 function historyState.BuildSessions()
     if historyState.hero then return end
     local f=Panel(history);historyState.hero=f
-    f.art=f:CreateTexture(nil,"BACKGROUND",nil,2)
-    f.art:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\coliseum.tga")
-    f.art:SetTexCoord(.15,.95,.20,.72);f.art:SetAlpha(.56)
-    f.shade=f:CreateTexture(nil,"BACKGROUND",nil,3)
-    f.shade:SetColorTexture(.045,.03,.02,.36)
+    -- Restrained native surface, not a cropped environment image.
+    f.surface=f:CreateTexture(nil,"BACKGROUND",nil,2)
+    f.surface:SetColorTexture(.070,.046,.026,1)
+    if type(f.surface.SetGradient)=="function" and type(CreateColor)=="function" then
+        pcall(function()f.surface:SetGradient("VERTICAL",CreateColor(.045,.031,.023,1),CreateColor(.145,.097,.054,1))end)
+    end
+    f.watermark=ns.Chrome.Icon(f,"Hall");f.watermark:SetVertexColor(.66,.46,.24,1);f.watermark:SetAlpha(.075)
     f.rim=S.Plate(f,"studioSelected",{corner=12,center=false,layer="BORDER",sublevel=5})
     f.crest=ns.Chrome.Icon(f,"Hall");f.date=Text(f,12,C.pale);f.title=Text(f,25,C.pale)
     f.sub=Text(f,13,C.text);f.metrics={}
@@ -1651,11 +1659,39 @@ function historyState.BuildSessions()
     end
     f.chips={}
     for i=1,24 do
-        local p=CreateFrame("Frame",nil,f);p.fill=p:CreateTexture(nil,"BACKGROUND");p.fill:SetAllPoints(p)
-        S.Plate(p,"studioControl",{corner=4,center=false})
+        local p=CreateFrame("Button",nil,f);p:RegisterForClicks("LeftButtonUp")
+        p.fill=p:CreateTexture(nil,"BACKGROUND");p.fill:SetAllPoints(p)
+        p.rim=S.Plate(p,"studioControl",{corner=4,center=false})
+        local hover,press=S.PlateFeedback(p.rim)
+        p.highlight=p:CreateTexture(nil,"ARTWORK");p.highlight:SetColorTexture(.9,.65,.25,.16);p.highlight:SetAllPoints(p);p.highlight:SetAlpha(0)
+        W.PressFeedback(p,p.highlight,{corner=4,hoverAlpha=.7,clickAlpha=.9,
+            pressVisual=function(amount)press:SetAlpha(amount)end})
+        p:HookScript("OnEnter",function(self)hover:SetAlpha(1);self.rim:SetStyle("studioSelected")end)
+        p:HookScript("OnLeave",function(self)hover:SetAlpha(0);self.rim:SetStyle(self.selected and "studioSelected" or "studioControl")end)
+        p:HookScript("OnHide",function(self)hover:SetAlpha(0);press:SetAlpha(0)end)
+        p:SetScript("OnClick",function(self)
+            if not f.item or not self.recordID then return end
+            local row=ns.HistoryRecap.SessionSelection(f.item,self.recordID)
+            if not row then return end
+            ns.Tooltips.Hide(self,true)
+            historyState.sessionID=f.item.id
+            historyState.revealID=row.id;expandedId=row.id
+            history.Render(false,row.id,true)
+        end)
+        ns.Tooltips.Bind(p,function()
+            local row=ns.HistoryRecap.SessionSelection(f.item,p.recordID)
+            if not row then return nil end
+            local name=row.identity and (row.identity.name or row.identity.fullName) or "Unknown opponent"
+            local label=Outcome(row.outcome)
+            local body=label.." • "..Duration(row.duration).." elapsed"
+            if row.confirmed and type(row.delta)=="number" then body=body.."\nRating change: "..Delta(row.delta) end
+            return {title=name,detail=body.."\nClick to open this duel's recap."}
+        end)
         p.text=Text(p,12,C.text,"CENTER");p.text:SetAllPoints(p);f.chips[i]=p
     end
     f.more=Text(f,11,C.muted,"RIGHT")
+    f.prev=Action(f,"<",function()f.chipPage=math.max(1,(f.chipPage or 1)-1);history.Render(false)end)
+    f.next=Action(f,">",function()f.chipPage=(f.chipPage or 1)+1;history.Render(false)end)
     f.open=S.Action(f,"View Session Details","footer",{plate="studioSelected",text=C.pale,tooltip=false})
     f.open:SetScript("OnClick",function()
         historyState.sessionID=historyState.sessionID and nil or f.item and f.item.id
@@ -1705,7 +1741,9 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     for _,s in ipairs(groups) do if s.id==historyState.sessionID then chosen=s;break end end
     if not chosen then historyState.sessionID=nil end
     historyState.session=chosen
-    local item=chosen or groups[1];f.item=item;f.isDetail=chosen~=nil
+    local item=chosen or groups[1]
+    if not item or not f.item or f.item.id~=item.id then f.chipPage=1 end
+    f.item=item;f.isDetail=chosen~=nil
     historyStats:Hide();historySearch:Hide();typeChoice:Hide();outcomeChoice:Hide();historyState.classChoice:Hide()
     historyState.dateChoice:Show()
     local tw=(w-184-18)/3
@@ -1723,7 +1761,8 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     local hh=224
     Place(f,history,0,126,w-18,hh)
     local fw=w-18
-    Place(f.art,f,fw*.39,4,fw*.60-3,hh-8);Place(f.shade,f,fw*.39,4,fw*.60-3,hh-8)
+    Place(f.surface,f,4,4,fw-8,hh-8)
+    Place(f.watermark,f,fw-152,7,136,136)
     Place(f.crest,f,17,14,68,68);Place(f.date,f,97,11,fw-112,22)
     Place(f.title,f,97,35,fw-112,34);Place(f.sub,f,97,72,fw-112,22)
     Set(f.date,ns.HistoryRecap.Date(item).." UTC",C.pale)
@@ -1736,21 +1775,30 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
         Place(p.value,p,3,3,mw-6,29);Place(p.caption,p,3,31,mw-6,19)
         Set(p.value,vals[i],i==2 and GREEN or i==3 and RED or C.pale)
     end
-    local count=math.min(24,#item.members)
+    local pageCount=math.max(1,math.ceil(#item.members/24))
+    f.chipPage=math.min(pageCount,math.max(1,f.chipPage or 1))
+    local first=(f.chipPage-1)*24
+    local count=math.min(24,#item.members-first)
     local openW=math.min(190,fw*.27)
     local cw=math.min(29,(fw-openW-45)/24)
     for i,p in ipairs(f.chips) do
+        p.recordID=nil;p.selected=false
         p:SetShown(i<=count)
         if i<=count then
-            local row=item.members[#item.members-i+1]
+            local row=item.members[#item.members-first-i+1]
+            p.recordID=row.id;p.selected=expandedId==row.id
+            p.rim:SetStyle(p.selected and "studioSelected" or "studioControl")
             local label,col=Outcome(row.outcome)
             p.fill:SetColorTexture(col[1]*.32,col[2]*.32,col[3]*.32,1)
             p.text:SetText((row.outcome=="won" or row.outcome=="they_fled") and "W" or (row.outcome=="lost" or row.outcome=="fled") and "L" or "?")
             p.text:SetTextColor(unpack(col));Place(p,f,13+(i-1)*cw,hh-46,cw-3,25)
         end
     end
-    Place(f.more,f,13,hh-19,fw-openW-34,16)
-    Set(f.more,#item.members>24 and ("First 24 of "..#item.members.." outcomes") or "Oldest to newest",C.muted)
+    Place(f.more,f,13,hh-19,fw-openW-(pageCount>1 and 88 or 34),16)
+    Set(f.more,pageCount>1 and (first+1).."-"..(first+count).." of "..#item.members.." • Oldest to newest" or "Click a result • Oldest to newest",C.muted)
+    Place(f.prev,f,fw-openW-66,hh-20,22,17);Place(f.next,f,fw-openW-41,hh-20,22,17)
+    f.prev:SetShown(pageCount>1);f.next:SetShown(pageCount>1)
+    f.prev:SetEnabled(f.chipPage>1);f.next:SetEnabled(f.chipPage<pageCount)
     Place(f.open,f,fw-openW-12,hh-47,openW,34);f.open.label:SetText(chosen and "Back to sessions" or "View Session Details")
     local top=126+hh+10
     if chosen then

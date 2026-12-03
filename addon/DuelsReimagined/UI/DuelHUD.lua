@@ -383,7 +383,6 @@ if ns.Tooltips then
         detail=function() return rankHelp end})
 end
 local challenge,forfeit
-local prepButton
 local lastRequest
 local function Native(fn,unit)
     note:SetTextColor(unpack(C.muted))
@@ -782,7 +781,7 @@ local function Layout(kind,actions,familiarData)
     Place(participants,0,selected and -20 or pending and -48 or -15,WIDTH,HEIGHT)
     Place(timerGroup,0,-30,WIDTH,HEIGHT)
     Place(note,16,selected and 184 or pending and 156 or 102,WIDTH-32,15)
-    Place(challenge,106,204,124,25)
+    Place(challenge,38,204,WIDTH-76,25)
     Place(forfeit,106,pending and 174 or 190,124,25)
     local adaptive=Settings.Get("duelHUDAdaptive")~=false
     local base=adaptive and HEIGHTS[kind] or HEIGHTS.selected
@@ -791,15 +790,8 @@ local function Layout(kind,actions,familiarData)
     if prep and prepUI then
         local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
         local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
-        if not prepButton then
-            prepButton=Action("Check Preparation",14,204,145,25,function()
-                if ns.DuelPreparation then ns.DuelPreparation.Request(false) end
-            end)
-        end
-        prepButton:SetShown(allowed and selected)
         if allowed and selected then
-            Place(prepButton,14,204+extra,145,25)
-            Place(challenge,177,204+extra,145,25)
+            Place(challenge,38,204+extra,WIDTH-76,25)
             base=base+extra
         elseif allowed and kind=="idle" then base=math.max(base,66+extra+17) end
     end

@@ -531,3 +531,12 @@ assert(press._duelsPressFlash:GetAlpha()==0 and not Motion.GetRuntimeState().dri
 press.scripts.OnMouseDown(press,"LeftButton");press.scripts.OnHide(press)
 assert(#frames-pressBefore==9 and not Motion.GetRuntimeState().driver)
 print("Deferred press mask: PASS (no idle or disabled allocation, exact first-press alpha, reuse and cleanup)")
+
+do
+    local f=assert(io.open("addon/DuelsReimagined/UI/DuelHUD.lua","r"))
+    local source=f:read("*a");f:close()
+    assert(not source:find("Check Preparation",1,true) and not source:find("prepButton",1,true))
+    assert(source:find("prepUI.Layout(root,content,kind",1,true),"automatic preparation remains")
+    assert(source:find("Place(challenge,38,204+extra,WIDTH-76,25)",1,true),"challenge follows reminder height")
+    print("Widget preparation cleanup: PASS (structural guard)")
+end

@@ -62,3 +62,22 @@ do
     assert(#H.SessionPeriod(groups,"All time",nil)==3 and #H.SessionPeriod(groups,"Today (UTC)",nil)==0)
     print("Dueling Session History: PASS (gap boundary, peers, unknown, missing time, deduplication, period)")
 end
+
+do
+    local H=ns.HistoryRecap
+    local a={id="a",peer="P",kind="standard",time=5000,duration=60,outcome="won"}
+    local b={id="b",peer="P",kind="standard",time=4800,duration=60,outcome="lost"}
+    local c={id="c",peer="Q",kind="standard",time=4600,duration=60,outcome="lost"}
+    local groups=H.SessionGroups({a,b,c})
+    local index=H.EncounterIndex(groups[1].members)
+    local row,g=H.SessionSelection(groups[1],"b",index)
+    assert(row==b and g==index.b.id,"exact nested loss selection")
+    local rows,children=H.EncounterRows(groups[1].members,index,g)
+    local visible=false
+    for _,item in ipairs(rows) do if item.id=="b" then visible=item==b end end
+    assert(visible and children.b,"selected duel revealed inside encounter")
+    assert(H.SessionSelection(groups[1],"c",index)==c)
+    assert(H.SessionSelection(groups[1],"missing",index)==nil)
+    assert(H.SessionSelection(nil,"b",index)==nil)
+    print("S04 outcome selection: PASS (stable ID, exact loss, encounter expansion, stale ID)")
+end
