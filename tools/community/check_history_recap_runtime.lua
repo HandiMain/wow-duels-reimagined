@@ -106,3 +106,45 @@ do
     b.outcome="won";assert(#H.ShowdownRows({matches={a,b,c}},archive)==0,"conflicting outcome")
     print("S05 exact round projection: PASS")
 end
+
+-- Detached LOCAL fixture: exercise the exact shipped storage transaction
+-- without touching installed SavedVariables, live communication or ranks.
+do
+    local isolated={Challenges={Observe=function()return nil end}}
+    local root="addon/DuelsReimagined/Core/"
+    assert(loadfile(root.."PersonalHistory.lua"))("DuelsReimagined",isolated)
+    assert(loadfile(root.."CompetitiveStorage.lua"))("DuelsReimagined",isolated)
+    local P=isolated.CompetitiveStorage
+    local owner,peer="Player-1-AAA","Player-2-BBB"
+    local client="retail"
+    local account,character
+    local function Open()
+        local store=P.NewPrivateTournamentFixture(function()return account,character end,
+            function(a,c)account,character=a,c end,function()return client end,function()return owner end)
+        store.MarkLoaded();return store
+    end
+    local d=Open();local run=assert(d.BeginLocalRun())
+    local rounds={}
+    for i,outcome in ipairs({"won","lost","won"}) do
+        assert(d.RecordLocalObservation(run,{scope="LOCAL",client=client,id=i,kind="standard",
+            duelMode="practice",rankReason="practice_agreed",opponent={guid=peer},acceptedAt=i*100,endedAt=i*100+50,
+            observedAt=1000+i*100,rankEligible=false,outcome=outcome,endType="knockout",
+            reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false}))
+        rounds[i]={historyID=run..":"..i,outcome=outcome}
+    end
+    local series={scope="SHOWDOWN",rankEligible=false,state="complete",id="1000-1",
+        peer={guid=peer},bestOf=3,score=2,opponentScore=1,rounds=rounds}
+    series.state="paused";assert(not d.CommitShowdownHistory(series,owner));series.state="complete"
+    series.scope="SIMULATED";assert(not d.CommitShowdownHistory(series,owner));series.scope="SHOWDOWN"
+    assert(not d.CommitShowdownHistory(series,"Player-3-CCC"))
+    series.score=3;assert(not d.CommitShowdownHistory(series,owner));series.score=2
+    rounds[2].outcome="won";assert(not d.CommitShowdownHistory(series,owner));rounds[2].outcome="lost"
+    assert(d.CommitShowdownHistory(series,owner));assert(d.CommitShowdownHistory(series,owner))
+    d=Open();local saved=assert(d.ReadShowdownHistory())
+    assert(#saved==1 and saved[1].rounds[2].id==run..":2","reload and idempotence")
+    assert(d.ReadLocalHistory().overall.total==3,"series does not count as another duel")
+    client="forever";assert(#assert(d.ReadShowdownHistory())==0);client="retail"
+    series.state="disputed";assert(d.CommitShowdownHistory(series,owner))
+    d=Open();assert(#assert(d.ReadShowdownHistory())==0 and d.ReadLocalHistory().overall.total==3)
+    print("S05 archive: PASS (detached local storage, evidence, scope, client, reload, duplicate, late dispute)")
+end
