@@ -143,3 +143,13 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('Style.Fill(f,{.022,.023,.024,1})',p)
         self.assertIn('if opts.center==false then m:Hide() end',s)
         self.assertIn('Style.Plate(checkBox,"studioControl",{corner=4,layer="BACKGROUND"})',p)
+
+    def test_sync_sounds_has_visible_button_and_clear_check_state(self):
+        p=read("UI/OptionsPreview.lua")
+        sync=p.split('local sync=Style.Action(f,"Sync sounds"',1)[1].split('play:SetScript("OnClick"',1)[0]
+        self.assertIn('plate="studioControl"',sync)
+        self.assertNotIn('sync.plate:SetAlpha(0)',sync)
+        self.assertIn('checkBox:SetSize(20,20)',sync)
+        self.assertIn('sync.studioGlyph:SetShown(syncSounds)',sync)
+        self.assertIn('Stop();syncSounds=not syncSounds',sync)
+        self.assertIn('local syncSounds=true',p)
