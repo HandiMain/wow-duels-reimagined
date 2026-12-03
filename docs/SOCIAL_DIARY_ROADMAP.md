@@ -1,0 +1,291 @@
+# Duels Reimagined — Social Diary inspiration roadmap
+
+Established 2026-12-03 at the owner's request to preserve the entire discussion queue across chats. This is a separate **IDEA / discussion-only** queue, not implementation authorization.
+
+## Resume here
+
+- Current discussion candidate: **S01 — Duel Encounters**.
+- Decisions: **0 / 24**. All S01–S24 are UNDECIDED / IDEA.
+- Discuss one candidate at a time: PROCEED, SKIP, MODIFY (agree a variation), or DEFER. Record the decision, reasons, exact agreed scope and status before moving on.
+- PROCEED means permission to develop the concept, not to implement. Major UI changes require realistic in-game image concepts, approval, then explicit BUILD AUTHORIZED. Follow the main DEVELOPMENT_ROADMAP.md workflow, reference-first policy and release register. Do not silently revive skipped ideas or reorder IDs.
+- The separate private verification checkpoint and December 15 two-account test remain unchanged. No release, live gate change, main merge, new features or broad refactors are authorized by saving this document.
+
+## Reference baseline and audit context
+
+Prior inspiration review: Social Diary 4.2.4 (supplied archive), Polestar 0.4.4.1 (primary reference), own develop checkpoint 602106e689c42859b745c74c324bb015a8eac78a. The earlier survey reviewed duel encounter grouping, player/People context, Reunions, Journey, timeline, illustrated event cards, Match Story, Memory/retention, contextual hints, paper/ink presentation, controller navigation and feature registries. The reference leads below preserve that discussion; re-open relevant source before each meaningful design or implementation decision. The survey is not a line-by-line correctness audit, license clearance, or actual client verification. Original independent work; no reference code/assets copied. Social Diary licensing was reported as GPL-3.0-or-later, with separate bundled asset terms; recheck archive notices and permissions before any adaptation. Do not assume a private prototype grants redistribution rights.
+
+Existing owners already cover profiles, Rivalries, Showdowns, Combat Review, session stats, achievements, personal records, saved reviews, Handbook, Customization Studio, patch notes and diagnostics. Improve these, don't duplicate them. The primary lesson is cohesive personal storytelling within the existing bronze competitive identity, not a parchment redesign.
+
+## Ordered candidates
+
+## Phase 1 — New systems and existing feature expansions
+
+### S01 — Duel Encounters
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Group consecutive duels against the same opponent into expandable Match History entries.
+- **Proposed behavior / how:** Proposed 15-minute maximum gap between consecutive duels with the same validated opponent. Show opponent, date, duel count, W/L, encounter elapsed span; expand to individual results, existing recaps and available review links. Retain individual-duel view, ranked/unranked distinctions, existing filters; official Showdowns are separate. Derive groups from canonical history, cache by history/filter revision, reuse HistoryScroll and its recycled rows. Missing timestamps/identity must not be guessed.
+- **Player benefit:** Makes long practice sessions easier to navigate without losing individual results.
+- **Reference leads / existing owners:** Social Diary duel capture and encounter grouping; Core/PersonalHistory.lua, Core/HistoryRecap.lua, UI/CompetitiveUI.lua, UI/HistoryScroll.lua.
+- **Complexity, limitations and verification:** Medium; both clients intended; high priority (10/10). Test gap boundary, opponent change, mixed outcomes/modes, filtering, missing evidence, scrolling/expansion and no record mutation. Realistic in-game concept required.
+
+### S02 — Familiar Opponent Recognition
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Recognize previously encountered duel opponents in the Duel Widget.
+- **Proposed behavior / how:** For a validated current target, show a small familiar-opponent summary with last recorded duel and local head-to-head wins/losses, optionally link existing Rivalries. No background scan of nearby players, unsolicited messages or automatic new notification. Hide if unknown/no history; do not infer installation from nonresponse. Reuse local identity and existing rivalry projection; refresh on target/history change.
+- **Player benefit:** Makes rivalries feel alive and provides useful pre-duel context without requiring the opponent to install the addon.
+- **Reference leads / existing owners:** Social Diary Reunions and People; Core/Rivalries.lua, Core/OpponentDiscovery.lua, UI/DuelHUD.lua.
+- **Complexity, limitations and verification:** High priority (10/10); keep widget compact, test target changes, identity collisions, combat/instance hiding and no extra network traffic.
+
+### S03 — Favorite Duels
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Bookmark combat recordings without requiring a written note.
+- **Proposed behavior / how:** Add an explicit bookmark to the existing Saved Duels collection. Keep the existing five recent completed recordings and note-based preservation. A favorite flag should not erase a note or remove a note-protected duel when unbookmarked. Reuse existing storage ownership and stable review IDs; define archive bounds and deletion behavior before build.
+- **Player benefit:** Preserves memorable fights without forcing players to write notes or introducing a second archive.
+- **Reference leads / existing owners:** Social Diary saved memories; Core/Settings.lua, Core/CombatRecorder.lua, UI/CombatReviewDashboard.lua.
+- **Complexity, limitations and verification:** High priority (9/10); test bookmark/unbookmark, note preservation, recent eviction, reload/relog and character isolation.
+
+### S04 — Dueling Session History
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Preserve summaries of individual dueling sessions.
+- **Proposed behavior / how:** Extend existing current-session statistics into revisitable sessions. Show start/end as observed, wins/losses, distinct opponents, duration, and optional chronological outcome strip. Use existing session boundaries or an explicitly approved boundary policy; derive summaries from existing records. No extra tracking engine; historical boundary metadata needs a small validated storage extension. Keep distinct from deferred monthly/seasonal Wrapped.
+- **Player benefit:** Lets players revisit and compare practice sessions.
+- **Reference leads / existing owners:** Social Diary Journey/timeline and session storytelling; Core/CompetitiveStorage.lua sessionStartIndex/ReadSessionStats, Core/PersonalHistory.lua, UI/DuelHUD.lua.
+- **Complexity, limitations and verification:** High priority (8/10); storage and migration review needed; test reset, relog, missing dates, duplicate IDs and bounded retention.
+
+### S05 — Showdown History
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Permanently record completed official Best of 3/5 series.
+- **Proposed behavior / how:** A recognizable Match History entry with verified final score, format, opponent and expandable linked individual rounds. Preserve ordinary encounter distinction. Existing Showdown engine is session-oriented; a durable reference to completed series is a new record type, not a second result engine. No extra ranked effects or duplicate round totals. Define incomplete/disputed/disconnected series handling and storage ownership before build.
+- **Player benefit:** Gives Showdowns lasting significance.
+- **Reference leads / existing owners:** Social Diary duel series; Core/Showdown.lua, Core/ShowdownSession.lua, Core/CompetitiveStorage.lua, UI/ShowdownUI.lua.
+- **Complexity, limitations and verification:** Medium priority (8/10); defer production work until actual multiplayer series evidence is verified.
+
+### S06 — The Story of a Duel
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Present recorded combat events as readable chronological sections.
+- **Proposed behavior / how:** Within the existing Analysis tab, present observed opening, grouped offensive activations, recorded defensive/recovery events and observed outcome, with click-to-jump timeline links. Use observed timestamps and researched ability categories; missing events remain unavailable. No invented enemy actions, causal verdicts or AI skill grading. Keep Timeline the first page.
+- **Player benefit:** Makes Combat Review approachable without discarding detailed evidence.
+- **Reference leads / existing owners:** Social Diary Core/MatchStory.lua; Core/CombatReviewAnalysis.lua, UI/CombatReviewDashboard.lua, UI/CombatReviewUI.lua.
+- **Complexity, limitations and verification:** High priority (9/10); test incomplete recordings, ordering, timestamp links, missing ability knowledge and both clients.
+
+### S07 — Career Milestones
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Chronological display of significant personal accomplishments.
+- **Proposed behavior / how:** Show first recorded victory, first earned rank, qualifying personal records, achievement unlocks and tournament victories when dated evidence exists. Use existing evaluators and archives, not new counters or notification spam. Missing dates labeled unavailable; no fabricated milestones. Integrate with existing own Profile/Career rather than adding sidebar navigation.
+- **Player benefit:** Gives the profile a personal progression story rather than a dashboard of numbers.
+- **Reference leads / existing owners:** Social Diary Journey/Firsts/illustrated cards; Core/Achievements.lua, Core/PersonalRecords.lua, Core/CompetitiveStorage.lua, UI/CompetitiveUI.lua, UI/TournamentChampions.lua.
+- **Complexity, limitations and verification:** High priority (9/10); source/chronology evidence and concept required; avoid overlapping existing Hall of Champions.
+
+### S08 — Duel Loadout Snapshots
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Investigate recording the player's own equipment and specialization before duels.
+- **Proposed behavior / how:** Only readable own equipment/spec data, captured safely before eligible duels, if APIs allow. Consider compact metadata and bounded retention within existing Combat Review storage. No automatic inspection of opponent gear, no assumed stats or unsupported Forever spec field. No gameplay or rating effects.
+- **Player benefit:** Allows meaningful comparisons between different equipment setups, particularly in Forever.
+- **Reference leads / existing owners:** Social Diary equipment-upgrade detection; Core/CombatRecorder.lua, Core/Settings.lua, UI/CombatReviewDashboard.lua, Core/Client.lua.
+- **Complexity, limitations and verification:** Research first; verify exact client APIs, privacy, combat restrictions, storage costs, reload/migration and missing data.
+
+### S09 — Personal Data Management
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Explain saved recordings, storage capacity and retention.
+- **Proposed behavior / how:** Present understandable data usage, character/account scope, capacity and optional personal review management in existing Options/Addon Status. Protect canonical competitive history and rating evidence from destructive cleanup. No global reset or automatic deletion of rated records; explicit confirmation for permitted optional review deletion.
+- **Player benefit:** Improves transparency and safe management of optional personal data.
+- **Reference leads / existing owners:** Social Diary Memory/retention; Core/Settings.lua, Core/CompetitiveStorage.lua, Core/PersonalHistory.lua, UI/AddonStatus.lua, UI/Options.lua.
+- **Complexity, limitations and verification:** Medium priority; reuse existing diagnostics and storage owners; test protected evidence, data scope, capacity and deletion confirmation.
+
+## Phase 2 — Graphical and visual improvements
+
+### S10 — Consistent Lighting and Depth
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Unify lighting direction, metallic highlights, bevels and shadows.
+- **Proposed behavior / how:** Use a shared, restrained light direction for copper frames, buttons, panels and ornaments. Keep original bronze/dark fantasy aesthetic; separate artwork, live labels, and input. Extend Style/Chrome rather than create a second theme engine. Preserve approved dimensions; check texture seams and scaling.
+- **Player benefit:** Makes the entire addon look like one professionally designed product.
+- **Reference leads / existing owners:** Social Diary UI/Paper/Light.lua and paper/ink surfaces; UI/Style.lua, UI/Chrome.lua.
+- **Complexity, limitations and verification:** High priority (9/10); concept first, scope by component; compare 65–120% scale and both clients.
+
+### S11 — Illustrated Milestone Cards
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Custom graphical cards for significant career accomplishments.
+- **Proposed behavior / how:** Use original art for exceptional milestones (e.g. first victory, major career achievement), with native text, real dates, and compact ordinary entries. Coordinate with S07; no new achievement criteria or notification spam.
+- **Player benefit:** Makes meaningful achievements memorable and rewarding.
+- **Reference leads / existing owners:** Social Diary Close Calls, Firsts, Upgrades and event illustrations; UI/AchievementUI.lua, UI/PlayerShowcase.lua.
+- **Complexity, limitations and verification:** High priority (8/10); concept first; avoid baked text, repeated art and excessive texture memory.
+
+### S12 — Animated Drawing Effects
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Smooth line-reveal animations for graphs, timelines and selected bracket paths.
+- **Proposed behavior / how:** One-shot restrained gold line/stroke reveal on a purposeful UI transition; use existing Motion and Reduce Motion. No continuously running ornament animation. Do not conceal data when animations are disabled/interrupted.
+- **Player benefit:** Adds refined motion and visual continuity.
+- **Reference leads / existing owners:** Social Diary UI/Ink and procedural stroke geometry; UI/Motion.lua, UI/CompetitiveUI.lua, UI/BracketView.lua.
+- **Complexity, limitations and verification:** Medium; concept first; test hide, resize, rapid selection, completion and Reduce Motion.
+
+### S13 — Intelligent Visual Hierarchy
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Give important information larger visual areas and simplify supporting statistics.
+- **Proposed behavior / how:** Use a focused hero or dominant fact with supporting metrics in lighter grouped strips instead of identical boxes. Start with a chosen existing page (Profile, Statistics or Match History), preserve all approved functionality, don't redesign all screens at once.
+- **Player benefit:** Improves readability and reduces repetitive boxed appearance.
+- **Reference leads / existing owners:** Social Diary illustrated page layouts and event importance; UI/CompetitiveUI.lua, UI/PersonalRecordsUI.lua, UI/Style.lua.
+- **Complexity, limitations and verification:** Medium; concept first, responsive text and scale checks.
+
+### S14 — Illustrated Empty States
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Meaningful art and helpful descriptions for pages without data.
+- **Proposed behavior / how:** Create coherent original empty states for Match History, Rivalries, Leaderboard and Combat Review. Distinguish no recorded data from unavailable/disabled/loading; explain relevant next action without false claims. Reuse shared artwork where sensible.
+- **Player benefit:** Improves the first-time experience and helps players understand what to do.
+- **Reference leads / existing owners:** Social Diary empty-page presentation; existing history/rivalry/leaderboard/review views.
+- **Complexity, limitations and verification:** High priority (8/10); concept first; test all empty/unavailable/populated transitions.
+
+### S15 — Contextual Feature Discovery
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Small dismissible explanations when a feature first becomes useful.
+- **Proposed behavior / how:** Anchor a concise useful hint to its relevant control, one-time acknowledgment through existing discovery state. Do not rely on more flashing NEW badges or a second tutorial engine. Keep hints unobtrusive, no combat popup, no automatic preference change.
+- **Player benefit:** Helps players discover functionality without reading the full Handbook.
+- **Reference leads / existing owners:** Social Diary contextual hints; UI/Feedback.lua, Core/Settings.lua, UI/Handbook.lua.
+- **Complexity, limitations and verification:** Medium; test first-use, dismiss, reload, keyboard focus, combat and reduced motion.
+
+## Phase 3 — Quality-of-life improvements
+
+### S16 — Contextual Tooltips
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Replace generic button descriptions with meaningful explanations.
+- **Proposed behavior / how:** Use existing shared Tooltips owner and feature-specific descriptions, including disabled reasons where helpful; do not reskin Blizzard tooltips or repeat obvious text.
+- **Player benefit:** Makes controls intuitive and removes ambiguity.
+- **Reference leads / existing owners:** Social Diary contextual wording; UI/Tooltips.lua, UI/Style.lua, UI/Widgets.lua.
+- **Complexity, limitations and verification:** Low.
+
+### S17 — Improved History Navigation
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Jump conveniently between dates, encounters and archived recordings.
+- **Proposed behavior / how:** Extend existing filters and recycled history list with a compact date/month/encounter jump or saved-review locator. Reuse actual records and stable IDs; coordinate with S01 and S03, no second history page or search engine.
+- **Player benefit:** Makes large histories easier to navigate.
+- **Reference leads / existing owners:** Social Diary timeline navigation; UI/HistoryScroll.lua, UI/CompetitiveUI.lua, UI/CombatReviewDashboard.lua.
+- **Complexity, limitations and verification:** Low–medium; test filter interaction and scroll restoration.
+
+### S18 — Historical Profile Context
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Show first and most recent recorded encounters with known opponents.
+- **Proposed behavior / how:** Use local canonical duel history for the selected validated identity; show first/last recorded duel and relevant head-to-head context on the existing opponent profile. No claims about global history, no new broadcast or opponent notes.
+- **Player benefit:** Adds personal context to opponent profiles.
+- **Reference leads / existing owners:** Social Diary People; Core/Rivalries.lua, Core/HistoryRecap.lua, UI/CompetitiveUI.lua.
+- **Complexity, limitations and verification:** Low; unknown dates and identities remain unavailable.
+
+### S19 — Keyboard Shortcuts
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Optional native keybindings for selected addon actions.
+- **Proposed behavior / how:** Evaluate native bindings for main window and safe Combat Review actions, centrally configurable. Preserve native Enter/Escape/chat/edit focus and combat restrictions. No automated gameplay or binding overrides.
+- **Player benefit:** Faster and more convenient access.
+- **Reference leads / existing owners:** Social Diary navigation and focus; Core/Commands.lua, UI/Window.lua, UI/CombatReviewUI.lua.
+- **Complexity, limitations and verification:** Medium; verify client binding APIs and conflict handling.
+
+### S20 — Controller Support
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Gamepad-compatible navigation and focus management.
+- **Proposed behavior / how:** Evaluate native focus traversal, selection, back/close, scroll and modal behavior. Social Diary has dedicated navigation but compatibility issues are a warning. Keep mouse/keyboard intact and no second page owner.
+- **Player benefit:** Improves controller accessibility.
+- **Reference leads / existing owners:** Social Diary controller/navigation subsystem; UI/Window.lua, UI/Navigation.lua, UI/Widgets.lua.
+- **Complexity, limitations and verification:** High complexity; recommended after release, not an actual deferral decision yet.
+
+### S21 — Natural Player-Facing Wording
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Present recorded statistics and events through short factual descriptions.
+- **Proposed behavior / how:** Improve labels/summary sentences in existing pages. Use observed evidence and uncertainty; no inferred feelings, mistakes, tactical conclusions or inflated significance. Keep numerical data available.
+- **Player benefit:** Makes complex information easier to understand.
+- **Reference leads / existing owners:** Social Diary Journey and shared wording; Core/HistoryRecap.lua, Core/CombatReviewAnalysis.lua, UI/CompetitiveUI.lua.
+- **Complexity, limitations and verification:** Low; maintain localization compatibility.
+
+### S22 — Adaptive Notification Content
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Prioritize relevant detail inside existing notification cards.
+- **Proposed behavior / how:** Use existing notification queue, card, sounds and deduplication. Choose most relevant facts from one event; combine achievement and reward as already approved, never increase notification frequency by default. No extra toast engine.
+- **Player benefit:** More useful notifications without additional spam.
+- **Reference leads / existing owners:** Social Diary Core/Reunions.lua and event presentation; UI/Notifications.lua.
+- **Complexity, limitations and verification:** Medium; test existing producers, queue, expiry, combat and preview.
+
+### S23 — Improved Duel Comparisons
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Enhance existing Comparison tab with clearer side-by-side visuals.
+- **Proposed behavior / how:** Compare two actual saved/recent recordings with comparable observed timing, abilities and other supported facts. Make duel length, class and missing evidence explicit. Link to existing timeline; no new analysis engine or ungrounded skill score.
+- **Player benefit:** Helps players understand differences between performances.
+- **Reference leads / existing owners:** Social Diary Match Story and event presentation; Core/CombatReviewAnalysis.lua, UI/CombatReviewDashboard.lua.
+- **Complexity, limitations and verification:** Medium; concept first; test different lengths/classes, missing data and record selection.
+
+## Phase 4 — Technical research
+
+### S24 — Post-Combat Damage Recovery
+
+**Decision / status:** UNDECIDED / IDEA.
+
+- **What:** Investigate delayed Blizzard damage-meter queries after combat.
+- **Proposed behavior / how:** Study Social Diary's bounded after-combat retries. Verify exact Retail and Forever API support, readable non-secret values, reliable duel segment ownership and exclusion of unrelated combat. Only extend existing CombatRecorder/Review if actual observations prove usable. No polling in combat, hidden data bypass, fabricated per-spell damage, or second meter.
+- **Player benefit:** Could improve Combat Review damage information if accurate duel-specific evidence is obtainable.
+- **Reference leads / existing owners:** Social Diary Features/CloseCalls/Capture.lua; Core/CombatRecorder.lua, Core/CombatReviewAnalysis.lua, Core/Client.lua.
+- **Complexity, limitations and verification:** Research only; requires client-specific proof and separate build approval. No promise of per-spell or cross-client support.
+
+## Recommended shortlist from original audit
+
+Subjective design scores, not approvals or a changed execution order: S01 (10/10), S02 (10/10), S03 (9/10), S06 (9/10), S07 (9/10), S10 (9/10), S04 (8/10), S11 (8/10), S14 (8/10), S05 (8/10).
+
+## Shared engineering inspiration (not separate approved features)
+
+- Derived statistics (Social Diary Core/People.lua): canonical history rather than duplicate counters.
+- Feature registries (Core/Registry.lua): existing shared registry ownership, not new parallel engines.
+- Event cleanup (Core/Events.lua), virtual lists (UI/Kit/List.lua), reusable pools (UI/Kit/Pool.lua): adopt only when measured useful; existing HistoryScroll and Motion already handle much of this.
+- Pure chronological presentation (Core/MatchStory.lua); shared lighting (UI/Paper/Light.lua); deduplication/cooldowns (Core/Reunions.lua); localized result parsing (Features/Duels/Capture.lua); delayed post-combat capture (Features/CloseCalls/Capture.lua, S24).
+- Polestar first for relevant patterns: profiles/identity, widget lifecycle, shared theme and motion, event-driven presentation, bounded storage, tooltips, navigation and compatibility. Check current relevant source before proceeding.
+
+## Exclusions and prior decisions
+
+Do not import continuous nearby-player recording, friend/foe reputation tags, whisper recording, editable competitive outcomes, automatic competitive history deletion, full parchment redesign, quest/dungeon tracking, or duplicate event/motion/storage engines. Previously skipped personal opponent notes, duel hotspots, interface presets and personal data export remain skipped; monthly/seasonal Duelist Wrapped remains skipped for now. S04 is session-specific, not Wrapped. Preserve all prior R/V/O decisions in the main roadmap.
+
+## Decision and evidence log
+
+| Date | ID | Decision / status | Scope / reason | Evidence / next step |
+|---|---|---|---|---|
+| 2026-12-03 | — | Queue recorded / IDEA | Owner requested durable full 24-candidate list; no runtime authorization. | Resume S01 discussion. |
+
+When a candidate is decided, update its status, this log and the resume pointer together. Keep skipped and deferred entries permanently. Use existing release register for implementation tests and evidence; no simulated or automated result is live multiplayer proof.
