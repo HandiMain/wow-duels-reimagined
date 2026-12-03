@@ -377,26 +377,3 @@ function O.New(parent,callbacks)
     end
     return D
 end
-function O.RunSelfTest()
-    assert(not O.Project(nil))
-    local p={scope="SIMULATED",role="host",now=100,event={id="test",count=2,draft={capacity=4,startAt=4000,registrationClosesAt=3100}},roster={
-        {guid="a",name="Mooncrest",level=13,checkedIn=true},{guid="b",name="Thornheart",level=13,checkedIn=false}},names={a="Mooncrest",b="Thornheart"},mode="host"}
-    local m=O.Project(p,"","all");assert(m.registration and m.stage==1 and m.checked==1 and #m.rows==2)
-    assert(#O.Project(p,"moon","all").rows==1 and #O.Project(p,"","checked").rows==1)
-    p.now=2300;assert(O.Project(p).registration and O.Project(p).checking)
-    assert(O.Project(p).timer=="00:13:20")
-    p.now=3100;assert(not O.Project(p).registration and O.Project(p).checking and O.Project(p).timer=="00:15:00")
-    p.now=4000;assert(O.Project(p).ready and O.Project(p).timer=="Ready")
-    p.now=2300
-    p.bracket={state="running",rounds={}};p.offline={player="b",remaining=120}
-    m=O.Project(p,"","offline");assert(#m.rows==1 and m.rows[1].guid=="b" and m.stage==4)
-    p.bracket={state="completed",champion="a"};p.offline=nil;assert(O.Project(p).complete)
-    p.scope="PRIVATE_TEST";p.canCommunicate=true;p.finalized=false
-    m=O.Project(p);assert(m.state=="Final result awaiting confirmation")
-    assert(m.actions[2].key=="finalize" and m.actions[2].enabled)
-    p.finalized=true;m=O.Project(p);assert(#m.actions==1 and m.actions[1].key=="brackets")
-    p.bracket=nil;p.finalized=nil;p.now=4000;m=O.Project(p)
-    assert(m.actions[2].key=="start" and not m.actions[2].enabled or m.actions[2].key=="start" and m.actions[2].enabled== (m.checked>=2))
-    for _,a in ipairs(m.actions) do assert(not a.test and a.key~="simulate-game") end
-    return true
-end

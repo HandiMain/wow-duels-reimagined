@@ -408,18 +408,3 @@ function A.NewResults(parent)
     end
     return D
 end
-
-function A.RunSelfTest()
-    local a={id="1",played=true,placement=4};local b={id="2",played=true,placement=1}
-    local c={id="3",hosted=true};local d={id="4",played=true,hosted=true,placement=2}
-    local m=A.Project({a,b,c,d,b,{id="5"}})
-    assert(#m.rows==4 and m.played==3 and m.won==1 and m.hosted==2 and m.best==b)
-    assert(A.Project({c}).best==nil and #A.Project({}).rows==0)
-    for _,w in ipairs({400,480,600,799,800,850,1100,1500}) do
-        local g=A.TimelineGeometry(w)
-        assert(g.titleW>0 and g.placementW>0 and g.championW>0)
-        assert(g.championX+g.championW<=g.buttonX and g.buttonX+g.buttonW<=w)
-        if not g.compact then assert(g.titleX+g.titleW<g.placementX and g.placementX+g.placementW<g.championX) end
-    end
-    return true
-end

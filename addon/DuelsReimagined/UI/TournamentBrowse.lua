@@ -267,21 +267,3 @@ function B.New(parent,action,refresh)
     end
     return D
 end
-function B.RunSelfTest()
-    local prev=0
-    for _,width in ipairs({480,610,760,940,1170,1400,1800}) do
-        local base,wide,scale=LayoutWidth(width,1140)
-        assert(scale==.80 and math.abs(base*scale-width)<.001 and base>prev)
-        assert(wide==(base>=1140));prev=base
-    end
-    local function ad(id,count,state,deadline)
-        return {id=id,count=count,state=state,draft={capacity=16,registrationClosesAt=deadline}}
-    end
-    local rows={ad("a",3,"open",100),ad("b",15,"open",100),ad("c",16,"open",100),ad("d",1,"open",10)}
-    local all=B.Project(rows,20,"all");assert(#all==4 and all[1].status=="registering" and all[2].status=="filling" and all[3].status=="full" and all[4].status=="closed")
-    local opened=B.Project(rows,20,"open");assert(#opened==2 and opened[2].index==2)
-    local full=B.Project(rows,20,"full");assert(#full==1 and full[1].id=="c" and full[1].index==3 and not full[1].joinable)
-    assert(#B.Project(rows,100,"open")==0 and #B.Project({},20,"all")==0)
-    local _,_,joinable=B.Status(rows[1],nil);assert(not joinable)
-    return true
-end

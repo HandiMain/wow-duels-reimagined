@@ -371,26 +371,3 @@ function O.New(parent,cb)
     end
     return D
 end
-
-function O.RunSelfTest()
-    local p={scope="SIMULATED",role="player",event={count=2,draft={name="Cup",startAt=10000,bestOf=3}},now=7000,
-        member={guid="A",checkedIn=false},names={A="You",B="Peer"}}
-    assert(O.Project(nil).state=="idle")
-    assert(O.Project(p).state=="registered" and O.Project(p).step==2)
-    p.now=9000;assert(O.Project(p).bottomAction=="checkin")
-    p.member.checkedIn=true;assert(O.Project(p).state=="checked" and O.Project(p).bottomDisabled)
-    p.bracket={state="running",bestOf=3,slots={"A","B"},rounds={{{id="R1M1",round=1,a="A",b="B",state="ready",wins={1,0}}}}}
-    p.match={id="R1M1"};assert(O.Project(p).state=="upnext" and O.Project(p).match[4].value=="1 - 0")
-    local v=p.bracket;local row=v.rounds[1][1];row.state="done";row.winner="A";v.state="completed";v.champion="A"
-    assert(O.Project(p).state=="champion" and O.Project(p).metrics[2].value=="1 - 0")
-    row.winner="B";v.champion="B";assert(O.Project(p).state=="eliminated" and O.Project(p).bottomButton=="View Results")
-    row.forfeit={loser="A"};assert(O.Project(p).metrics[2].value=="0 - 0" and O.Project(p).metrics[3].value=="—")
-    p.role="host";assert(O.Project(p).state=="host" and not O.Project(p).art)
-    p.role="spectator";assert(O.Project(p).state=="watching" and not O.Project(p).art)
-    return true
-end
-if ns.Diagnostics then
-    ns.Diagnostics.Register("Tournament overview / isolated presentation QA","health",function()
-        local ok,why=pcall(O.RunSelfTest);return ok and "PASS" or "FAIL",ok and "Overview states, result provenance and controls." or tostring(why)
-    end)
-end

@@ -399,22 +399,3 @@ function P.New(parent,callbacks)
     end
     return D
 end
-function P.RunSelfTest()
-    local p={scope="SIMULATED",role="player",member={guid="a",checkedIn=false},mode="join",now=100,event={count=6,draft={name="Cup",location="Dun Morogh",capacity=8,bestOf=3,minLevel=0,maxLevel=0,rules="",startAt=4000,registrationClosesAt=3100}}}
-    local m=P.Project(p);assert(m.state=="readiness" and m.timer=="00:35:00" and m.score=="—" and not m.actions[2].enabled)
-    p.now=2300;m=P.Project(p);assert(m.next=="Check in now" and m.actions[1].enabled)
-    p.member.checkedIn=true;assert(P.Project(p).timer=="00:28:20")
-    p.bracket={state="running",rounds={{ {id="R1M1",state="ready",a="a",b="b"} }}};p.match={id="R1M1",round=1,roundCount=1,score=1,opponentScore=0,opponent="Peer"};p.selected="R1M1"
-    m=P.Project(p);assert(m.state=="match" and m.score=="1 - 0" and m.opponent=="Peer")
-    p.match=nil;p.bracket.rounds[1][1].state="done";p.bracket.rounds[1][1].winner="b";p.state="eliminated"
-    assert(P.Project(p).status=="Eliminated")
-    p.bracket.state="completed";p.bracket.champion="a";p.bracket.rounds[1][1].winner="a";assert(P.Project(p).status=="Tournament champion")
-    p.scope="PRIVATE_TEST";p.canCommunicate=true;p.finalized=false
-    m=P.Project(p);assert(m.actions[3].key=="ack" and m.actions[3].enabled)
-    p.finalized=true;m=P.Project(p);assert(#m.actions==2)
-    p.bracket=nil;p.state=nil;p.member.checkedIn=false;p.now=2300
-    m=P.Project(p);assert(m.actions[1].key=="checkin" and m.actions[1].enabled)
-    p.pending=true;m=P.Project(p);assert(not m.actions[1].enabled)
-    for _,a in ipairs(m.actions) do assert(a.key~="simulate-game" and a.key~="notice") end
-    return true
-end

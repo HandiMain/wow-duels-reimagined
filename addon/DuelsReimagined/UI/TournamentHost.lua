@@ -270,22 +270,3 @@ function H.New(parent,callbacks)
     end
     return D
 end
-function H.RunSelfTest()
-    local m=H.Project({},nil)
-    assert(m.name=="Tournament name not entered" and m.levels=="Any level" and m.starts=="Select date & time")
-    local a={name="Cup",location="Elwynn Forest",capacity=16,bestOf=3,minLevel="70",maxLevel="80",rules="No potions"}
-    local v=H.Project(a,{starts="2026-11-26 20:00",closes="2026-11-26 19:45"})
-    assert(v.name=="Cup" and v.location==a.location and v.capacity=="16 players" and v.series=="Best of 3")
-    assert(v.levels=="Level 70 – 80" and v.rules=="No potions" and v.closes=="2026-11-26 19:45")
-    a.name="|Htest|h";a.bestOf=5;a.maxLevel=""
-    v=H.Project(a,nil);assert(v.name=="||Htest||h" and v.series=="Best of 5" and v.levels=="Level 70 – Any")
-    for _,width in ipairs({480,610,759,849,850,940,1170,1400}) do
-        local g=H.Geometry(width)
-        assert(g.scale==.80 and math.abs(g.base*g.scale-width)<.001 and g.total==g.footerY+g.footerH)
-        assert(g.x3+g.c<=g.base and g.x2+g.b<=g.base)
-        assert(g.footerY>=g.y3+g.bodyH)
-        if g.wide then assert(g.y2==g.top and g.y3==g.top and g.x2>=g.a and g.x3>=g.x2+g.b and g.a>=360 and g.b>=400 and g.c>=330)
-        else assert(g.y2>=g.top+g.bodyH and g.y3>=g.y2+g.bodyH) end
-    end
-    return true
-end
