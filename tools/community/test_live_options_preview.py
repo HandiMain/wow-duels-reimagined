@@ -106,7 +106,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertEqual(art[:8],b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack_from(">II",art,16),(128,128))
         self.assertIn(b"tRNS",art)
-        self.assertIn('Style.Plate(f,"studioShell",{corner=11})',p)
+        self.assertIn('Style.Plate(f,"studioShell",{corner=14,center=false})',p)
         self.assertIn('Style.StudioAction(f,"Play preview",7,true)',p)
         self.assertIn('sync.studioGlyph:SetShown(syncSounds)',p)
         self.assertIn('controlSkin:SetAlpha(0)',w)
@@ -134,3 +134,12 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('header:SetHeight(58)',p)
         self.assertIn('play:SetSize(bw,32)',p)
         self.assertIn('resultSounds[4].gapBefore=5',o)
+
+    def test_studio_chrome_keeps_existing_controls_and_renderers(self):
+        o,p,s=(read(f"UI/{name}.lua") for name in ("Options","OptionsPreview","Style"))
+        self.assertIn('g.accent:SetAlpha(on and .90 or 0)',o)
+        self.assertIn('g.card.optionsPlate:SetStyle(on and "studioExpanded" or "studioAccordion")',o)
+        self.assertIn('card.optionsFace:SetTexCoord(.56,.69,.03125,.10)',o)
+        self.assertIn('Style.Fill(f,{.022,.023,.024,1})',p)
+        self.assertIn('if opts.center==false then m:Hide() end',s)
+        self.assertIn('Style.Plate(checkBox,"studioControl",{corner=4,layer="BACKGROUND"})',p)

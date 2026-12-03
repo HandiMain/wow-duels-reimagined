@@ -13,7 +13,8 @@ class ResponsiveSettingsTests(unittest.TestCase):
         self.assertIn("expanded=(force or expanded~=g) and g or nil",o)
         self.assertIn("Motion.Value(accordionKey,0,1,.20",o)
         self.assertIn('Settings.Get("reduceMotion")',o)
-        self.assertIn("g.body:SetShown(on)",o)
+        self.assertIn("SetGroupHeight(g,on and ExpandedHeight(g) or g.headerHeight,on)",o)
+        self.assertIn("g.viewport:SetShown(visible)",o)
         self.assertIn("if content.Relayout then content:Relayout(content:GetWidth()) end",o)
     def test_responsive_geometry_and_scroll_clamp(self):
         o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
@@ -133,3 +134,33 @@ end
         self.assertIn('AddToggle(hudNotificationsCard,"widget","notificationEnabled"',o)
         self.assertIn('ns.Navigation.SelectKey("options","widget")',h)
         self.assertIn('widget="Duel Widget"',n)
+
+    def test_expanded_body_scroll_budget_and_search_owner(self):
+        o=read("UI/Options.lua")
+        self.assertIn('g.viewport=CreateFrame("ScrollFrame",nil,card)',o)
+        self.assertIn('g.viewport:SetScrollChild(g.body)',o)
+        self.assertIn('BindEntry(entry,g.body,g.viewport,function()RevealGroup(g)end)',o)
+        self.assertIn('g.body:SetHeight(math.max(1,g.contentHeight))',o)
+        self.assertIn('g.viewport:SetHeight(math.max(1,height-g.headerHeight-3))',o)
+        self.assertIn('local limit=math.max(0,g.body:GetHeight()-sf:GetHeight())',o)
+        self.assertNotIn('e.widget.optionsY=y+g.headerHeight',o)
+        self.assertIn('widget.optionsY=offset+y',o)
+        self.assertIn('g.bar:Refresh()',o)
+        self.assertIn('RevealGroup(g)',o)
+        import shutil, subprocess
+        lua=shutil.which("lua5.1") or shutil.which("lua")
+        if not lua:
+            self.skipTest("Lua interpreter unavailable")
+        code="local function AccordionBudget"+o.split("local function AccordionBudget",1)[1].split("local function ExpandedHeight",1)[0]
+        code+="""
+-- Four 60px headers plus their gaps, at the screenshot's approximate height.
+assert(AccordionBudget(540,276)==264)
+assert(276+AccordionBudget(540,276)==540)
+-- At a larger font scale, the headers consume more space.
+assert(AccordionBudget(540,348)==192)
+-- Tiny windows use a bounded outer-scroll fallback, never a zero-height editor.
+assert(AccordionBudget(300,276)==100)
+-- A fractional UI size may not produce a fractional overflow.
+assert(AccordionBudget(540.8,276)==264)
+"""
+        subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
