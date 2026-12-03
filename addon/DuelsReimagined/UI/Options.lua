@@ -350,8 +350,6 @@ end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
     "Use your selected EllesmereUI interface font.", -61, true)
-local profileBackdropRow=AddToggle(appearanceCard,"options","profileFactionBackdrop","Faction profile background",
-    "Use your faction colors behind the character instead of a neutral bronze background.",-170,false)
 local autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
 local reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
@@ -373,18 +371,12 @@ boundaryRows[6]=AddToggle(boundaryCard,"widget","boundaryShowCompass","Show comp
 boundaryRows[3]=AddToggle(boundaryCard,"widget","boundaryMinimap","Minimap boundary ring","Show an estimated area when the minimap scale is readable.",-150,false)
 boundaryRows[4]=AddToggle(boundaryCard,"widget","boundaryVignette","Screen-edge warning","Show a restrained glow near the estimated edge or outside.",-180,false)
 boundaryRows[5]=AddToggle(boundaryCard,"widget","boundarySound","Boundary warning sound","Play an Effects-channel warning on Blizzard's out-of-bounds event.",-210,false)
-boundaryRows[7]=AddToggle(boundaryCard,"widget","boundaryPredictive","Movement-aware warnings","Warn earlier when measured outward movement suggests the estimated edge is close.",-240,false)
-boundaryRows[8]=AddToggle(boundaryCard,"widget","boundaryReturnGuidance","Estimated return distance","Outside the boundary, show an estimated return distance with a safety margin.",-270,false)
-boundaryRows[9]=AddToggle(boundaryCard,"widget","boundaryReturnFlash","Return confirmation","Briefly celebrate a native in-bounds event.",-300,false)
-boundaryRows[10]=AddToggle(boundaryCard,"widget","boundaryDynamicRing","Distance gauge","Fill the compass segments as you approach the estimated edge.",-330,false)
 local boundarySliders={}
 for i,entry in ipairs({
     {"boundaryScale","Compass size","Scale relative to the Duel Widget.",.75,1.25},
     {"boundaryRingOpacity","Minimap ring opacity","Adjust visibility of the estimated ring.",.2,1},
     {"boundaryWarningIntensity","Warning intensity","Adjust the screen-edge warning glow.",.1,1},
     {"boundaryOpacity","Compass opacity","Adjust compass transparency.",.3,1},
-    {"boundaryResponsiveness","Arrow responsiveness","Higher values turn the arrow more quickly.",.5,2},
-    {"boundaryGlow","Compass glow","Adjust the breathing glow, or turn it off.",0,1},
     {"boundaryRingThickness","Minimap ring thickness","Adjust the width of the minimap boundary markers.",.5,2},
 }) do
     local key,title,help=entry[1],entry[2],entry[3]
@@ -402,7 +394,6 @@ do
         {"boundaryDistanceUnit","Distance unit","Display-only conversion; estimates are unchanged.",{{"yards","Yards"},{"meters","Meters"}}},
         {"boundaryDistanceMode","Distance display","Show center distance, remaining edge distance, or both (C / E).",{{"center","To center"},{"edge","To boundary"},{"both","Both"}}},
         {"boundaryVisibility","Compass visibility","Choose when the compass appears; native outside warnings take priority.",{{"always","Always"},{"adaptive","Adaptive fade"},{"warning","Warning only"},{"emergency","Emergency only"}}},
-        {"boundaryPreviewScenario","Preview scenario","Select a labeled sample situation; no live position reads.",{{"auto","Automatic cycle"},{"safe","Inside area"},{"near","Approaching edge"},{"outside","Out of bounds"},{"return","Returned in bounds"}}},
         {"boundaryPalette","Warning palette","Classic green/amber/red or high-contrast blue/gold/orange.",{{"classic","Classic"},{"accessible","Colorblind-friendly"}}},
         {"boundarySafeColor","Inside color","Override the palette for the inside state.",colors},
         {"boundaryNearColor","Approaching color","Override the palette for the estimated edge state.",colors},
@@ -454,8 +445,6 @@ end)
 RegisterOption("previewBoundary","Preview boundary assistant","Show sample compass and minimap states; drag detached compass to save its position.","widget",boundaryPreview)
 local countdownRow=AddToggle(countdownCard,"combatvisuals","duelCountdownVisual","Show duel countdown",
     "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.",-90,false)
-local introLighting=AddToggle(combatVisuals.rankedCard,"combatvisuals","duelIntroLighting","Duel introduction glow",
-    "Brief edge lighting for ranked duels, Showdown rounds and tournament finals. Never replaces boundary or result warnings.",-120,false)
 local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
     "Choose a different entrance, impact and exit animation.",
     function(key) Settings.Set("duelCountdownStyle",key) end,
@@ -580,9 +569,6 @@ if ns.WarGames and ns.WarGames.PeerTestingEnabled() then
 end
 local tooltipsRow = AddToggle(notificationsCard, "interface", "showTooltips", "Show addon tooltips",
     "Show helpful descriptions when hovering over Duels controls.", -64, false)
-local reminderRow = AddToggle(notificationsCard, "interface", "patchNotesReminder", "New patch reminder",
-    "Show a subtle unread dot on Patch Notes when a new update is published.",
-    -119, false)
 -- Keep this small extension scoped; do not extend the Options chunk's
 -- long-lived local register set. The Settings owner persists both values.
 notificationsCard.interfaceAudio={}
@@ -642,28 +628,6 @@ warningPreview:SetScript("OnClick",function()
 end)
 RegisterOption("previewWarning","Preview warning notification",
     "Preview the compact warning card without changing duel results.","widget",warningPreview)
-local recordNotify=AddToggle(hudNotificationsCard,"widget","personalRecordNotifications","Personal record notifications",
-    "Celebrate genuine improvements. Multiple records from a duel are grouped.",-436,false)
-local recordSound=Widgets.ChoiceRow(hudNotificationsCard,"Personal record sound",
-    "Choose a celebration sound, SharedMedia sound or no sound.",
-    function(key)Settings.Set("personalRecordNotificationSound",key)end,
-    function()Settings.Reset("personalRecordNotificationSound")end,false,false,true)
-local function RefreshRecordSound()
-    local key=Settings.Get("personalRecordNotificationSound")
-    recordSound:SetChoices(ns.CountdownAudio.GetRecordNotificationChoices(key),key)
-end
-recordSound.BeforeOpen=RefreshRecordSound
-MarkPosition(recordSound,hudNotificationsCard,-492)
-RegisterOption("personalRecordNotificationSound","Personal record sound","Choose the record celebration sound.","widget",recordSound)
-local recordPreview=Style.Action(hudNotificationsCard,"Preview personal record notification","footer")
-recordPreview:SetHeight(30);MarkPosition(recordPreview,hudNotificationsCard,-562)
-recordPreview:SetScript("OnClick",function()
-    if ns.Notifications then
-        local ok,why=ns.Notifications.PreviewPersonalRecord()
-        if not ok and ns.Feedback then ns.Feedback.Toast(why,recordPreview) end
-    end
-end)
-RegisterOption("previewPersonalRecord","Preview personal record notification","Preview without changing records.","widget",recordPreview)
 local gameMenuRow = AddToggle(gameAccessCard, "interface", "showGameMenuButton", "Show Escape menu button",
     "Add Duels Reimagined to Blizzard's Escape menu. Uses Blizzard's normal look unless EllesmereUI skins that menu.",
     -64, false)
@@ -955,7 +919,6 @@ local appearanceGroups = {
     { card = appearanceCard, entries = {
         { widget = matchFontRow },
         { widget = availability, height = 26 },
-        { widget = profileBackdropRow },
     }},
 }
 local interfaceGroups = {
@@ -984,7 +947,7 @@ local interfaceGroups = {
         { widget = fontOutline },
     }},
     { card = notificationsCard, entries = {
-        { widget = tooltipsRow }, { widget = reminderRow },
+        { widget = tooltipsRow },
         { widget = notificationsCard.interfaceAudio.toggle }, { widget = notificationsCard.interfaceAudio.channel },
     }},
 }
@@ -999,20 +962,18 @@ local widgetGroups = {
     { card = preparationCard, entries = {{widget=preparationRow}} },
     { card = boundaryCard, entries = {
         {widget=boundaryRows[1]}, {widget=boundaryRows[6]}, {widget=boundaryRows[2]},
-        {widget=boundaryChoiceRows[4][1]}, {widget=boundaryPreview,height=30},
+        {widget=boundaryPreview,height=30},
         {widget=boundaryChoiceRows[1][1]}, {widget=boundaryChoiceRows[2][1]}, {widget=boundaryChoiceRows[3][1]},
-        {widget=boundaryRows[7]}, {widget=boundaryRows[8]}, {widget=boundaryRows[9]}, {widget=boundaryRows[10]},
-        {widget=boundarySliders[1][1]}, {widget=boundarySliders[4][1]}, {widget=boundarySliders[5][1]}, {widget=boundarySliders[6][1]},
+        {widget=boundarySliders[1][1]}, {widget=boundarySliders[4][1]},
         {widget=resetBoundaryPosition,height=30},
-        {widget=boundaryChoiceRows[5][1]}, {widget=boundaryChoiceRows[6][1]}, {widget=boundaryChoiceRows[7][1]}, {widget=boundaryChoiceRows[8][1]},
-        {widget=boundaryRows[3]}, {widget=boundarySliders[2][1]}, {widget=boundarySliders[7][1]},
+        {widget=boundaryChoiceRows[4][1]}, {widget=boundaryChoiceRows[5][1]}, {widget=boundaryChoiceRows[6][1]}, {widget=boundaryChoiceRows[7][1]},
+        {widget=boundaryRows[3]}, {widget=boundarySliders[2][1]}, {widget=boundarySliders[5][1]},
         {widget=boundaryRows[4]}, {widget=boundarySliders[3][1]},
         {widget=boundaryRows[5]}, {widget=boundarySoundChoice}, {widget=boundarySoundPreview,height=30},
     }},
     { card = hudNotificationsCard, entries = {
         { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
         { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = warningPreview, height=30 },
-        { widget = recordNotify }, { widget = recordSound }, { widget = recordPreview, height=30 },
     }},
 }
 if warConsentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]={widget=warConsentRow} end
@@ -1064,7 +1025,7 @@ do
         {card=resultCard,kind="result",primary={resultVisual,resultVignette},
             details={victoryAudio.enabled,victoryAudio.pack,victoryAudio.channel,defeatAudio.enabled,defeatAudio.pack,defeatAudio.channel},
             actions={victoryPreview,defeatPreview}},
-        {card=combatVisuals.rankedCard,kind="ranked",primary={introLighting},details={},actions={rankedPreview}},
+        {card=combatVisuals.rankedCard,kind="ranked",primary={},details={},actions={rankedPreview}},
     }
     for _,g in ipairs(groups) do
         g.preview=Picture(g.card,g.kind)
@@ -1222,7 +1183,6 @@ local function RefreshCombatVisuals()
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
     end
     local visualOn=Settings.Get("duelCountdownVisual")
-    introLighting:SetAvailable(visualOn and not Settings.Get("reduceMotion"),"Enable the countdown and turn off Reduce Motion first.")
     local soundOn=visualOn and Settings.Get("duelCountdownSounds")
     countdownSounds:SetAvailable(visualOn,"Enable the duel countdown first.")
     soundPack:SetChoices(ns.CountdownAudio.GetChoices(Settings.Get("duelCountdownSoundPack")),Settings.Get("duelCountdownSoundPack"))
@@ -1292,11 +1252,6 @@ function Options.Refresh()
     boundarySoundChoice:SetAvailable(boundaryOn and Settings.Get("boundarySound"),"Enable boundary warning sound first.")
     boundarySoundChoice:SetModified(Settings.IsModified("boundarySoundPack"))
     boundarySoundChoice.resetIcon:SetVertexColor(unpack(C.gold))
-    recordNotify:SetAvailable(Settings.Get("notificationEnabled"),"Enable notifications first.")
-    RefreshRecordSound()
-    recordSound:SetAvailable(Settings.Get("notificationEnabled") and Settings.Get("notificationSounds") and Settings.Get("personalRecordNotifications"),"Enable notifications, sounds and personal records first.")
-    recordSound:SetModified(Settings.IsModified("personalRecordNotificationSound"))
-    recordSound.resetIcon:SetVertexColor(unpack(C.gold))
     RefreshCombatVisuals()
     local matching = ready and Settings.Get("matchFont")
     fontChoice:SetChoices(Fonts.GetChoices(), Settings.Get("fontChoice"),

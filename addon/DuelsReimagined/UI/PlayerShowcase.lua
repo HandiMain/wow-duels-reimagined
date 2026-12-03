@@ -442,16 +442,17 @@ function P.Create(parent)
     modelToggle:SetFrameLevel(panel:GetFrameLevel()+5)
     modelToggle:Hide()
     local function PaintModelToggle()
-        local enabled=ns.Settings.Get("profileShowModel")~=false
+        local enabled=not ns.Settings or not ns.Settings.Get or ns.Settings.Get("profileShowModel")~=false
         modelToggle:SetAlpha(enabled and 1 or .65)
     end
     modelToggle:SetScript("OnClick",function()
+        if not ns.Settings or not ns.Settings.Get or not ns.Settings.Set then return end
         ns.Settings.Set("profileShowModel",not ns.Settings.Get("profileShowModel"))
         PaintModelToggle()
         Refresh(true)
     end)
     ns.Tooltips.Bind(modelToggle,function()
-        return {title="Live character model",detail=ns.Settings.Get("profileShowModel") and "Switch to the static portrait." or "Switch to the live 3D model."}
+        return {title="Live character model",detail=(not ns.Settings or not ns.Settings.Get or ns.Settings.Get("profileShowModel")) and "Switch to the static portrait." or "Switch to the live 3D model."}
     end)
     function panel.FocusModelToggle()
         if modelToggle:IsVisible() and ns.Feedback then ns.Feedback.PulseTarget(modelToggle) end
@@ -487,7 +488,7 @@ function P.Create(parent)
     function panel.Paint(id,kind,info,appearance,own)
         if id~=identity or kind~=scope then Clear();unit=nil;facing=0;zoom=0 end
         identity,scope,metadata=id,kind,info
-        modelToggle:SetShown(own==true and kind=="LOCAL")
+        modelToggle:SetShown(own==true and kind=="LOCAL" and ns.Settings~=nil and type(ns.Settings.Get)=="function" and type(ns.Settings.Set)=="function")
         PaintModelToggle()
         local faction=info and info.faction
         local tint=not ns.Settings or ns.Settings.Get("profileFactionBackdrop")~=false

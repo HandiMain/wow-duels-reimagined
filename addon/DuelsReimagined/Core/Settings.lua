@@ -79,6 +79,18 @@ end
 -- Retired preferences remain readable for existing runtime callers, but cannot
 -- be disabled by legacy SavedVariables or written as user settings.
 local fixedPreferences = {
+    profileFactionBackdrop = true,
+    patchNotesReminder = true,
+    boundaryPredictive = true,
+    boundaryReturnGuidance = true,
+    boundaryReturnFlash = true,
+    boundaryDynamicRing = true,
+    personalRecordNotifications = true,
+    duelIntroLighting = true,
+    boundaryResponsiveness = 1,
+    boundaryGlow = 1,
+    boundaryPreviewScenario = "auto",
+    personalRecordNotificationSound = "achievement",
     competitiveConsent = true,
     duelHUDAdaptive = true,
     duelHUDRematch = true,
@@ -116,7 +128,6 @@ local fixedPreferences = {
 local boolDefaults = {
     matchFont = false,
     profileShowModel = true,
-    profileFactionBackdrop = true,
     autoPeekMoving = true,
     reduceMotion = false,
     interfaceSounds = false,
@@ -133,12 +144,7 @@ local boolDefaults = {
     boundaryMinimap = true,
     boundaryVignette = true,
     boundarySound = false,
-    boundaryPredictive = true,
-    boundaryReturnGuidance = true,
-    boundaryReturnFlash = true,
-    boundaryDynamicRing = true,
     duelCountdownVisual = true,
-    duelIntroLighting = true,
     duelCountdownSounds = true,
     duelFightSounds = true,
     duelResultVisual = true,
@@ -147,10 +153,8 @@ local boolDefaults = {
     duelDefeatSounds = true,
     warGamesConsent = false,
     showTooltips = true,
-    patchNotesReminder = true,
     notificationEnabled = true,
     notificationSounds = true,
-    personalRecordNotifications = true,
     showGameMenuButton = true,
     -- This is our membership in Blizzard's addon compartment, NOT the
     -- visibility of Blizzard's own compartment button.
@@ -170,12 +174,11 @@ local function EllesmereReady()
 end
 
 local boundaryNumbers={boundaryScale={1,.75,1.25},boundaryRingOpacity={.8,.2,1},boundaryWarningIntensity={.65,.1,1},
-    boundaryOpacity={1,.3,1},boundaryResponsiveness={1,.5,2},boundaryGlow={1,0,1},boundaryRingThickness={1,.5,2}}
+    boundaryOpacity={1,.3,1},boundaryRingThickness={1,.5,2}}
 local boundaryChoices={
     boundaryDistanceUnit={"yards","meters"},
     boundaryDistanceMode={"center","edge","both"},
     boundaryVisibility={"always","adaptive","warning","emergency"},
-    boundaryPreviewScenario={"auto","safe","near","outside","return"},
     boundaryPalette={"classic","accessible"},
     boundarySafeColor={"default","green","blue","teal","gold","orange","red","violet","white"},
     boundaryNearColor={"default","green","blue","teal","gold","orange","red","violet","white"},
@@ -198,7 +201,6 @@ function Settings.GetDefault(key)
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
     if boundaryChoices[key] then return boundaryChoices[key][1] end
     if key=="boundarySoundPack" then return "builtin:warning" end
-    if key=="personalRecordNotificationSound" then return "achievement" end
     if resultSoundKeys[key] then return resultDefaults[resultSoundKeys[key]] end
     if resultChannelKeys[key] then return "SFX" end
     if key=="duelCountdownStyle" then return "impact" end
@@ -727,9 +729,6 @@ function Settings.Get(key)
         local v=db and db[key]
         return (v=="builtin:warning" or ValidSharedSound(v)) and v or "builtin:warning"
     end
-    if key=="personalRecordNotificationSound" then
-        local v=db and db[key];return ValidRecordSound(v) and v or "achievement"
-    end
     local kind=resultSoundKeys[key]
     if kind then
         local value=db and db[key]
@@ -948,14 +947,6 @@ function Settings.Set(key, value)
         if db[key]==v then return end;db[key]=v
         if ns.DuelBoundary then ns.DuelBoundary.Refresh() end
         if ns.Options and ns.Options.RefreshBoundaryModified then ns.Options.RefreshBoundaryModified() end
-        return
-    end
-    if key=="personalRecordNotificationSound" then
-        if not ValidRecordSound(value) then return end
-        if ValidSharedSound(value) and (not ns.CountdownAudio or not ns.CountdownAudio.ResolveRecordNotificationSound(value)) then return end
-        local db=WriteDB();if db[key]==value then return end;db[key]=value
-        if ns.Notifications and ns.Notifications.RecordSoundChanged then ns.Notifications.RecordSoundChanged() end
-        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
         return
     end
     local kind=resultSoundKeys[key] or resultChannelKeys[key]
@@ -1220,7 +1211,6 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.duelFightSoundPack = Settings.Get("duelFightSoundPack")
     db.duelFightAudioChannel = Settings.Get("duelFightAudioChannel")
     db.boundarySoundPack=Settings.Get("boundarySoundPack")
-    db.personalRecordNotificationSound=Settings.Get("personalRecordNotificationSound")
     for key in pairs(resultSoundKeys) do db[key]=Settings.Get(key) end
     for key in pairs(resultChannelKeys) do db[key]=Settings.Get(key) end
     for key in pairs(accessDefaults) do db[key] = Settings.Get(key) end

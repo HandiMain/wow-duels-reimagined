@@ -91,7 +91,7 @@ Check(Settings.Get("showInCompartment") == false, "Saved false compartment setti
 Check(Settings.GetDefault("shareDuelistProfile")==nil and Settings.Get("shareDuelistProfile")==nil
     and _G.DuelsReimaginedDB.shareDuelistProfile==nil,"retired profile sharing preference removed at load")
 Check(Settings.GetDefault("showdownConsent")==true and Settings.Get("showdownConsent")==true
-    and _G.DuelsReimaginedDB.showdownConsent==true, "missing Showdown setting defaults enabled")
+    and _G.DuelsReimaginedDB.showdownConsent==nil, "retired Showdown setting is not persisted")
 Check(not Settings.NeedsReload(), "Correct saved startup setting should not need reload")
 Settings.Set("showInCompartment", true)
 Check(Settings.NeedsReload(), "Compartment change should require reload")
@@ -117,22 +117,27 @@ local privacyRefresh=fullRefresh
 Settings.Set("shareDuelistProfile",false)
 Check(Settings.Get("shareDuelistProfile")==nil and _G.DuelsReimaginedDB.shareDuelistProfile==nil
     and fullRefresh==privacyRefresh,"retired sharing preference cannot be recreated")
--- Invitation availability defaults ON; an explicit OFF remains authoritative.
-local showdownRefresh=0
-local oldShowdown=ns.ShowdownSession
-ns.ShowdownSession={PreferenceChanged=function()showdownRefresh=showdownRefresh+1 end}
-Check(Settings.GetDefault("showdownConsent")==true and Settings.Get("showdownConsent")==true,
-    "Showdown invitations default enabled")
-Settings.Set("showdownConsent",false)
-Check(Settings.Get("showdownConsent")==false and _G.DuelsReimaginedDB.showdownConsent==false
-    and Settings.IsModified("showdownConsent"),"Showdown opt-out persists")
-Check(showdownRefresh==1,"Showdown opt-out refreshes session")
-Settings.Set("showdownConsent","true")
-Check(Settings.Get("showdownConsent")==false and showdownRefresh==1,"invalid Showdown write refused")
-Settings.Reset("showdownConsent")
-Check(Settings.Get("showdownConsent")==true and not Settings.IsModified("showdownConsent")
-    and showdownRefresh==2,"reset restores enabled default")
-ns.ShowdownSession=oldShowdown
+-- Fixed preferences ignore legacy values and reject writes.
+local fixedCases={
+    showdownConsent=true,competitiveConsent=true,duelHUDAdaptive=true,
+    duelHUDRematch=true,duelHUDHideDungeon=true,duelHUDHideRaid=true,
+    duelHUDHideBattleground=true,duelHUDHideArena=true,duelHUDInstanceNotice=false,
+    prepClickCast=true,prepHealth=true,prepMana=true,prepDurability=true,
+    profileFactionBackdrop=true,patchNotesReminder=true,boundaryPredictive=true,
+    boundaryReturnGuidance=true,boundaryReturnFlash=true,boundaryDynamicRing=true,
+    boundaryResponsiveness=1,boundaryGlow=1,boundaryPreviewScenario="auto",
+    personalRecordNotifications=true,personalRecordNotificationSound="achievement",duelIntroLighting=true,
+}
+for key,expected in pairs(fixedCases) do
+    local old=type(expected)=="boolean" and not expected or "legacy"
+    _G.DuelsReimaginedDB[key]=old
+    Check(Settings.GetDefault(key)==expected and Settings.Get(key)==expected,key.." ignores legacy override")
+    Settings.Set(key,"invalid");Settings.Set(key,old);Settings.Reset(key)
+    Check(Settings.Get(key)==expected and not Settings.IsModified(key),key.." cannot be changed")
+    Check(_G.DuelsReimaginedDB[key]==old,key.." does not write retired preference")
+    _G.DuelsReimaginedDB[key]=nil
+end
+Check(Settings.GetDefault("duelHUDSessionStats")==true,"session statistics default enabled")
 fullRefresh=privacyRefresh
 Check(Settings.GetDefault("autoPeekMoving")==true and Settings.Get("autoPeekMoving")==true,
     "Auto Peek defaults on")

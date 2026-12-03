@@ -28,7 +28,7 @@ class SimplifiedOptions(unittest.TestCase):
         self.assertNotIn('"profileShowModel"',o)
         self.assertNotIn('"openHandbook"',o)
         p=read("UI/PlayerShowcase.lua")
-        self.assertIn('modelToggle:SetShown(own==true and kind=="LOCAL")',p)
+        self.assertIn('modelToggle:SetShown(own==true and kind=="LOCAL" and ns.Settings~=nil',p)
         self.assertIn('modelToggle:SetFrameLevel(panel:GetFrameLevel()+5)',p)
         f=read("UI/Footer.lua")
         self.assertIn('handbook:SetScript("OnClick",OpenHandbook)',f)
@@ -38,3 +38,17 @@ class SimplifiedOptions(unittest.TestCase):
         self.assertIn('Choice("prepArmor","MAGE"',r)
         self.assertIn('Choice("prepAspect","HUNTER"',r)
         self.assertIn('Choice("prepShield","SHAMAN"',r)
+
+    def test_second_cleanup_preserves_fixed_behavior(self):
+        s,o=read("Core/Settings.lua"),read("UI/Options.lua")
+        fixed=s.split("local fixedPreferences = {",1)[1].split("}",1)[0]
+        for key in ("profileFactionBackdrop","patchNotesReminder","boundaryPredictive","boundaryReturnGuidance","boundaryReturnFlash","boundaryDynamicRing","personalRecordNotifications","duelIntroLighting"):
+            self.assertIn(key+" = true",fixed)
+            self.assertNotIn('"'+key+'"',o)
+        for key,value in (("boundaryResponsiveness","1"),("boundaryGlow","1"),("boundaryPreviewScenario",'"auto"'),("personalRecordNotificationSound",'"achievement"')):
+            self.assertIn(key+" = "+value,fixed)
+            self.assertNotIn('"'+key+'"',o)
+        self.assertNotIn('"previewPersonalRecord"',o)
+        self.assertIn('RegisterOption("previewRankedConfrontation"',o)
+        self.assertIn('RegisterOption("previewBoundary"',o)
+        self.assertIn('AddToggle(hudNotificationsCard,"widget","notificationEnabled"',o)
