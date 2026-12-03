@@ -76,30 +76,18 @@ function Settings.GetCountdownStyles()
 end
 
 -- Every persistent Options toggle belongs here, including future ones.
-local boolDefaults = {
-    matchFont = false,
-    profileShowModel = true,
-    profileFactionBackdrop = true,
-    autoPeekMoving = true,
-    reduceMotion = false,
-    interfaceSounds = false,
-    competitiveConsent = false,
-    practiceDuels = false,
-    duelHUDEnabled = true,
-    duelHUDHideInstances = true,
-    duelHUDInstanceNotice = true,
+-- Retired preferences remain readable for existing runtime callers, but cannot
+-- be disabled by legacy SavedVariables or written as user settings.
+local fixedPreferences = {
+    competitiveConsent = true,
+    duelHUDAdaptive = true,
+    duelHUDRematch = true,
+    showdownConsent = true,
     duelHUDHideDungeon = true,
     duelHUDHideRaid = true,
     duelHUDHideBattleground = true,
     duelHUDHideArena = true,
-    duelHUDLocked = false,
-    duelHUDAdaptive = true,
-    duelHUDSessionStats = false,
-    duelHUDRematch = true,
-    showdownConsent = true,
-    showdownCountdown = true,
-    boundaryEnabled = true,
-    prepEnabled = true,
+    duelHUDInstanceNotice = false,
     prepClickCast = true,
     prepHealth = true,
     prepMana = true,
@@ -116,6 +104,30 @@ local boolDefaults = {
     prepUtilityPoison = true,
     prepWeapon = true,
     prepPet = true,
+    prepSpirit = true,
+    prepShadowProtection = true,
+    prepArmor = true,
+    prepThorns = true,
+    prepAspect = true,
+    prepPaladinAura = true,
+    prepBlessing = true,
+    prepShield = true,
+}
+local boolDefaults = {
+    matchFont = false,
+    profileShowModel = true,
+    profileFactionBackdrop = true,
+    autoPeekMoving = true,
+    reduceMotion = false,
+    interfaceSounds = false,
+    practiceDuels = false,
+    duelHUDEnabled = true,
+    duelHUDHideInstances = true,
+    duelHUDLocked = false,
+    duelHUDSessionStats = true,
+    showdownCountdown = true,
+    boundaryEnabled = true,
+    prepEnabled = true,
     boundaryCompass = true, -- attachment, not visibility
     boundaryShowCompass = true,
     boundaryMinimap = true,
@@ -182,6 +194,7 @@ local function IsMatchPreference(key)
 end
 
 function Settings.GetDefault(key)
+    if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
     if boundaryChoices[key] then return boundaryChoices[key][1] end
     if key=="boundarySoundPack" then return "builtin:warning" end
@@ -706,6 +719,7 @@ local function ValidCountdownFont(value)
         (value:match("^builtin:.+") or value:match("^lsm:.+"))~=nil
 end
 function Settings.Get(key)
+    if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     local db = ReadDB()
     if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
     if boundaryChoices[key] then return BoundaryChoice(key,db and db[key]) or boundaryChoices[key][1] end
@@ -906,6 +920,7 @@ function Settings.ResetAccessPositions()
 end
 
 function Settings.Set(key, value)
+    if fixedPreferences[key]~=nil then return end
     if key=="interfaceSoundChannel" then
         if type(value)~="string" or not allowedCountdownChannels[value] then return end
         local db=WriteDB();if db[key]==value then return end;db[key]=value
@@ -1173,6 +1188,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     local db = WriteDB()
     -- Public profile appearance no longer has a player preference.
     db.shareDuelistProfile = nil
+    for key in pairs(fixedPreferences) do db[key]=nil end
     for key, default in pairs(boolDefaults) do
         if IsMatchPreference(key) then
             -- Keep nil for automatic detection. Legacy true/false choices

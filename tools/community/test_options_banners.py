@@ -43,7 +43,7 @@ class ApprovedOptionsBannersTests(unittest.TestCase):
         self.assertNotIn('Style.Plate(headingBand, "cardHeading"',src)
         self.assertNotIn('local heading = Style.Text(header, title',src)
         self.assertNotIn('local detail = Style.Text(header',src)
-        self.assertEqual(src.count('Section('),13)
+        self.assertEqual(src.count('Section('),14)
         self.assertIn('Section(boundaryCard,"widget","Boundary Assistant",',src)
         self.assertIn('Section(preparationCard,"widget","Duel Preparation",', src)
         self.assertIn('Section(resultCard,"result","Duel Result",',src)

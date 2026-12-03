@@ -21,7 +21,7 @@ class TextSafeOptionsAndHoverTests(unittest.TestCase):
             'function appearance:Relayout(width)',
             'function interface:Relayout(width)',
         ): self.assertIn(t,o)
-        self.assertEqual(o.count('Section('),13)
+        self.assertEqual(o.count('Section('),14)
         self.assertIn('Section(boundaryCard,"widget","Boundary Assistant",',o)
         self.assertIn('Section(preparationCard,"widget","Duel Preparation",', o)
         self.assertIn('Section(resultCard,"result","Duel Result",',o)

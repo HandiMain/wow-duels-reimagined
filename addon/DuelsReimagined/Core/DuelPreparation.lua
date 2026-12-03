@@ -149,7 +149,7 @@ function P.Evaluate()
                 if r.kind=="aura" or r.kind=="choiceAura" then
                     if not aurasRead then ids,names=Auras();aurasRead=true end
                     local has=HasAura(ids,names,r.auras or r.ids)
-                    Add(r.key,has,r.label or name.." missing",r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character",
+                    Add(r.key,has,r.label or name.." missing",r.detail or (r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character"),
                         icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil)
                 elseif r.kind=="weapon" then
                     local ok,has=Read(GetWeaponEnchantInfo)

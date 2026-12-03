@@ -350,8 +350,6 @@ end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
     "Use your selected EllesmereUI interface font.", -61, true)
-local profileModelRow=AddToggle(appearanceCard,"options","profileShowModel","Live character model",
-    "Display your character in 3D where available; otherwise show a portrait or class emblem.",-118,false)
 local profileBackdropRow=AddToggle(appearanceCard,"options","profileFactionBackdrop","Faction profile background",
     "Use your faction colors behind the character instead of a neutral bronze background.",-170,false)
 local autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
@@ -362,63 +360,12 @@ local hudEnabledRow=AddToggle(hudCard,"widget","duelHUDEnabled","Show Duel Widge
     "Show the independent duel companion, separate from the floating access icon.",-90,false)
 local hudLockRow=AddToggle(hudCard,"widget","duelHUDLocked","Lock position",
     "Prevent moving the duel companion by its header.",-119,false)
-local hudAdaptiveRow=AddToggle(hudCard,"widget","duelHUDAdaptive","Adaptive layout",
-    "Automatically resize as the duel state changes. Off keeps a fixed height.",-148,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
-local rematchRow=AddToggle(hudCard,"widget","duelHUDRematch","Show Quick Rematch",
-    "Offer a rematch after an observed duel with the same selected opponent.",-200,false)
-local showdownConsentRow=AddToggle(hudCard,"widget","showdownConsent","Allow Showdown invitations",
-    "Allow invitations and series messages with a compatible previous duel opponent. No ranking or rewards.",-200,false)
 local showdownCountdownRow=AddToggle(hudCard,"widget","showdownCountdown","Showdown countdown",
     "Use the exclusive Showdown animation for an assigned series round.",-200,false)
-local instanceRows={}
-instanceRows[1]=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Temporarily hide the regular Duel Widget; restore it when you leave.",-210,false)
-instanceRows[2]=AddToggle(hudCard,"widget","duelHUDInstanceNotice","Show instance visibility notification","Show a brief silent notice when the widget hides automatically.",-240,false)
-instanceRows[3]=AddToggle(hudCard,"widget","duelHUDHideDungeon","Hide in dungeons","Temporarily hide in dungeon instances.",-270,false)
-instanceRows[4]=AddToggle(hudCard,"widget","duelHUDHideRaid","Hide in raids","Temporarily hide in raids.",-300,false)
-instanceRows[5]=AddToggle(hudCard,"widget","duelHUDHideBattleground","Hide in battlegrounds","Temporarily hide in battlegrounds.",-330,false)
-instanceRows[6]=AddToggle(hudCard,"widget","duelHUDHideArena","Hide in arenas","Temporarily hide in arenas; War Games controls are unaffected.",-360,false)
-local preparationRows,preparationEntries={},{}
-do
-    local definitions={
-        {"prepEnabled","Enable preparation checks","Show relevant warnings while preparing to challenge another player."},
-        {"prepClickCast","Click to cast","Cast supported, learned preparation spells when you click a warning outside combat."},
-        {"prepHealth","Low health","Warn below 90% health."},
-        {"prepMana","Low mana","Warn below 80% mana on mana-using characters."},
-        {"prepDurability","Low durability","Warn if a readable equipped item is below 25% durability."},
-        {"prepFortitude","Power Word: Fortitude","Remind you to apply this learned buff.",true},
-        {"prepInnerFire","Inner Fire","Remind you to apply this learned Forever buff.",true},
-        {"prepShadowform","Shadowform","Remind you to activate your applicable learned form.",true},
-        {"prepIntellect","Arcane Intellect","Remind you to apply this learned buff.",true},
-        {"prepMark","Mark of the Wild","Remind you to apply this learned buff.",true},
-        {"prepShout","Battle Shout","Remind you to apply this learned buff.",true},
-        {"prepSkyfury","Skyfury","Remind you to apply this learned buff.",true},
-        {"prepBronze","Blessing of the Bronze","Remind you to apply this learned buff.",true},
-        {"prepLethalPoison","Lethal poison","Remind you to choose a learned lethal poison.",true},
-        {"prepUtilityPoison","Utility poison","Remind you to choose a learned utility poison.",true},
-        {"prepWeapon","Weapon enhancement","Remind you if the main hand has no readable temporary enchant.",true},
-        {"prepPet","Pet readiness","Remind you about missing or dead pets in supported builds.",true},
-    }
-    for i,def in ipairs(definitions) do
-        local key,title,help,classSpecific=def[1],def[2],def[3],def[4]
-        local visible=classSpecific and function()return ns.DuelPreparation.ChecksForClass()[key]==true end or nil
-        local row=AddToggle(preparationCard,"widget",key,title,help,-90-(i-1)*30,false,visible)
-        preparationRows[#preparationRows+1]={key=key,row=row}
-        preparationEntries[#preparationEntries+1]={widget=row,visible=visible}
-    end
-    for _,def in ipairs({{"checkPreparation","Check preparation now",false},{"previewPreparation","Preview preparation warnings",true}}) do
-        local key,title,sample=def[1],def[2],def[3]
-        local button=Style.Action(preparationCard,title,"footer")
-        button:SetHeight(30);MarkPosition(button,preparationCard,-360)
-        button:SetScript("OnClick",function()
-            local ok,why=ns.DuelPreparation.Request(sample)
-            if not ok and ns.Feedback then ns.Feedback.Toast(why,button) end
-        end)
-        RegisterOption(key,title,sample and "Show sample warnings; no spells are cast." or "Check your character without selecting an opponent.","widget",button)
-        preparationEntries[#preparationEntries+1]={widget=button,height=30}
-    end
-end
+local instanceRow=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Hide the Duel Widget in dungeons, raids, battlegrounds and arenas; restore it when you leave.",-210,false)
+local preparationRow=AddToggle(preparationCard,"widget","prepEnabled","Enable preparation checks","Automatically check relevant buffs, pets, health, mana and equipment before dueling. Click a supported reminder to cast outside combat.",-90,false)
 local boundaryRows={}
 boundaryRows[1]=AddToggle(boundaryCard,"widget","boundaryEnabled","Enable boundary assistant","Guide you during ordinary outdoor duels.",-90,false)
 boundaryRows[2]=AddToggle(boundaryCard,"widget","boundaryCompass","Attach compass to widget","Off: move the independent compass during preview. Its position is saved.",-120,false)
@@ -626,11 +573,6 @@ local function ResultPreview(label,outcome,y)
 end
 local victoryPreview=ResultPreview("Preview victory","won",-515)
 local defeatPreview=ResultPreview("Preview defeat","lost",-550)
-local consentRow
-if ns.CompetitiveStorage and ns.CompetitiveStorage.PeerEpoch() then
-    consentRow = AddToggle(behaviorCard,"interface","competitiveConsent","Allow competitive duel exchange",
-        "Opt in to compatible peer agreements before the countdown. Never accepts a duel automatically.",-229,false)
-end
 local warConsentRow
 if ns.WarGames and ns.WarGames.PeerTestingEnabled() then
     warConsentRow=AddToggle(behaviorCard,"interface","warGamesConsent","War Games captain exchange",
@@ -1013,19 +955,12 @@ local appearanceGroups = {
     { card = appearanceCard, entries = {
         { widget = matchFontRow },
         { widget = availability, height = 26 },
-        { widget = profileModelRow }, { widget = profileBackdropRow },
+        { widget = profileBackdropRow },
     }},
 }
-local handbookButton=Style.Action(behaviorCard,"Open Tutorial","footer")
-handbookButton:SetHeight(30)
-handbookButton:SetScript("OnClick",function()
-    local ok,why=ns.Handbook.Open()
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,handbookButton) end
-end)
-RegisterOption("openHandbook","Open Tutorial","Read the Duelist's Handbook.","interface",handbookButton)
 local interfaceGroups = {
     { card = behaviorCard, entries = {
-        { widget = autoPeekRow }, { widget = reduceMotionRow }, { widget = handbookButton, height=30 },
+        { widget = autoPeekRow }, { widget = reduceMotionRow },
     }},
     { card = gameAccessCard, entries = {
         { widget = gameMenuRow }, { widget = compartmentToggle },
@@ -1055,15 +990,13 @@ local interfaceGroups = {
 }
 local widgetGroups = {
     { card = hudCard, entries = {
-        { widget = hudEnabledRow }, { widget = hudLockRow }, { widget = hudAdaptiveRow },
+        { widget = hudEnabledRow }, { widget = hudLockRow },
         { widget = hudScale }, { widget = hudOpacity }, { widget = resetHUD, height=30 },
         { widget = hudStatsRow }, { widget = resetSession, height=30 },
-        { widget = rematchRow }, { widget = showdownConsentRow }, { widget = showdownCountdownRow },
-        { widget = instanceRows[1] }, { widget = instanceRows[2] },
-        { widget = instanceRows[3] }, { widget = instanceRows[4] }, { widget = instanceRows[5] }, { widget = instanceRows[6] },
+        { widget = showdownCountdownRow }, { widget = instanceRow },
         { widget = editTournamentHUD, height=30 },
     }},
-    { card = preparationCard, entries = preparationEntries },
+    { card = preparationCard, entries = {{widget=preparationRow}} },
     { card = boundaryCard, entries = {
         {widget=boundaryRows[1]}, {widget=boundaryRows[6]}, {widget=boundaryRows[2]},
         {widget=boundaryChoiceRows[4][1]}, {widget=boundaryPreview,height=30},
@@ -1082,7 +1015,6 @@ local widgetGroups = {
         { widget = recordNotify }, { widget = recordSound }, { widget = recordPreview, height=30 },
     }},
 }
-if consentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]={widget=consentRow} end
 if warConsentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]={widget=warConsentRow} end
 function appearance:Relayout(width) LayoutPage(self, appearanceGroups, width) end
 function interface:Relayout(width) LayoutPage(self, interfaceGroups, width) end
@@ -1346,13 +1278,6 @@ function Options.Refresh()
         audio.channel:SetAvailable(available==true and Settings.Get("interfaceSounds")==true,"Install SoundPacks and enable Interface sounds first.")
         audio.channel:SetModified(Settings.IsModified("interfaceSoundChannel"))
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
-    end
-    showdownConsentRow:SetAvailable(ns.ShowdownSession and ns.ShowdownSession.IsEnabled(),"Showdowns are unavailable in this build.")
-    for _,row in ipairs({instanceRows[2],instanceRows[3],instanceRows[4],instanceRows[5],instanceRows[6]}) do
-        row:SetAvailable(Settings.Get("duelHUDHideInstances"),"Enable automatic instance hiding first.")
-    end
-    for _,entry in ipairs(preparationRows) do
-        if entry.key~="prepEnabled" then entry.row:SetAvailable(Settings.Get("prepEnabled"),"Enable preparation checks first.") end
     end
     local boundaryOn=Settings.Get("boundaryEnabled")
     for i=2,#boundaryRows do boundaryRows[i]:SetAvailable(boundaryOn,"Enable the boundary assistant first.") end

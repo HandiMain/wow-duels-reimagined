@@ -1033,9 +1033,9 @@ profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileView.profileAwa
     cancel=function()profileTabs.active="Overview";profile.Render()end,
     browse=function()card:Hide();Go("achievements","achievements")end,
     customize=function()
-        card:Hide()
-        local item=ns.Search and ns.Search.entries and ns.Search.entries["setting:profileShowModel"]
-        if item then ns.Search.Open(item) else Go("options","options") end
+        profileTabs.active="Overview"
+        profile.Render()
+        showcase.FocusModelToggle()
     end,
     changed=function()
         if ns.AchievementUI and ns.AchievementUI.RefreshShowcase then ns.AchievementUI.RefreshShowcase() end
@@ -1194,7 +1194,7 @@ function profile.Render()
                 border=ns.DuelistCollections.Art("border",a.border),effect=ns.DuelistCollections.Art("effect",a.effect)}
         end
         -- Only the already identified live target may supply a model.
-        showcase.Paint(profileId,shared and not privateCached and "LOCAL" or d.scope,v,appearance)
+        showcase.Paint(profileId,shared and not privateCached and "LOCAL" or d.scope,v,appearance,own)
     end
     local recordPane=own and profileTabs.active=="Statistics" and profileTabs.records
     local heroH=recordPane and 62 or overview and 106 or 112

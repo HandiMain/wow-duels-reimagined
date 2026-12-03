@@ -5,7 +5,13 @@ local R={};ns.PreparationRules=R
 local function Buff(key,class,ids,auras,spec)
     return {key=key,class=class,ids=ids,auras=auras or ids,spec=spec,kind="aura"}
 end
+-- Choice groups recognize any supported aura; never auto-select a build.
+local function Choice(key,class,ids,label,detail,auras)
+    return {key=key,class=class,ids=ids,auras=auras or ids,kind="choiceAura",label=label,detail=detail}
+end
 R.retail={
+    Choice("prepPaladinAura","PALADIN",{465,317920},"Paladin aura missing","Activate your preferred aura"),
+    Choice("prepShield","SHAMAN",{192106,52127},"Elemental shield missing","Activate your preferred shield"),
     Buff("prepFortitude","PRIEST",{21562}),
     Buff("prepShadowform","PRIEST",{232698},{232698,15473},258),
     Buff("prepIntellect","MAGE",{1459}),
@@ -19,6 +25,15 @@ R.retail={
     {key="prepPet",class="WARLOCK",kind="pet",ids={30146},specs={[266]=true}},
 }
 R.forever={
+    Buff("prepSpirit","PRIEST",{14752,14818,14819,27841},{14752,14818,14819,27841,27681}),
+    Buff("prepShadowProtection","PRIEST",{976,10957,10958},{976,10957,10958,27683}),
+    Buff("prepThorns","DRUID",{467,782,1075,8914,9756,9910}),
+    Choice("prepArmor","MAGE",{168,7300,7301,7302,7320,10219,10220,6117,22782,22783},"Mage armor missing","Activate your preferred armor"),
+    Choice("prepArmor","WARLOCK",{687,696,706,1086,11733,11734,11735},"Warlock armor missing","Activate your preferred armor"),
+    Choice("prepAspect","HUNTER",{13165,14318,14319,14320,14321,14322,13163,13161,20043,20190},"Hunter aspect missing","Activate your preferred aspect"),
+    Choice("prepPaladinAura","PALADIN",{465,10290,643,10291,1032,10292,10293,7294,10298,10299,10300,10301,19746,19876,19895,19896,19888,19897,19898,19891,19899,19900},"Paladin aura missing","Activate your preferred aura"),
+    Choice("prepBlessing","PALADIN",{19740,19834,19835,19836,19837,19838,19742,19850,19852,19853,19854,20217,19977,19978,19979},"Paladin blessing missing","Apply your preferred blessing",{19740,19834,19835,19836,19837,19838,19742,19850,19852,19853,19854,20217,19977,19978,19979,25782,25916,25894,25918,25898,25890}),
+    Buff("prepShield","SHAMAN",{324,325,905,945,8134,10431,10432}),
     Buff("prepFortitude","PRIEST",{1243,1244,1245,2791,10937,10938},{1243,1244,1245,2791,10937,10938,21562,21564}),
     Buff("prepInnerFire","PRIEST",{588,7128,602,1006,10951,10952}),
     Buff("prepShadowform","PRIEST",{15473}),

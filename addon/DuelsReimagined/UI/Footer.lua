@@ -76,9 +76,30 @@ local function FooterButton(label, width, detail)
     return button
 end
 
+local handbook=CreateFrame("Button",nil,footer)
+handbook:SetSize(28,28)
+handbook:SetPoint("LEFT",discord,"RIGHT",8,0)
+handbook:RegisterForClicks("LeftButtonUp")
+local bookIcon=handbook:CreateTexture(nil,"ARTWORK")
+bookIcon:SetSize(23,23);bookIcon:SetPoint("CENTER")
+bookIcon:SetTexture("Interface\\Icons\\INV_Misc_Book_11")
+bookIcon:SetVertexColor(1,.82,.52)
+ns.Chrome.Sharp(bookIcon)
+handbook:SetScript("OnEnter",function()bookIcon:SetVertexColor(1,1,.85)end)
+handbook:SetScript("OnLeave",function()bookIcon:SetVertexColor(1,.82,.52)end)
+ns.Widgets.PressFeedback(handbook,nil,{corner=8,clickAlpha=.34})
+ns.Tooltips.Bind(handbook,{title="Duelist's Handbook",detail="Open the tutorial."})
+local function OpenHandbook()
+    if not ns.Handbook then return end
+    local ok,why=ns.Handbook.Open()
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,handbook) end
+end
+handbook:SetScript("OnClick",OpenHandbook)
+ns.Search.Register("footer:handbook","Duelist's Handbook","Footer","Open the tutorial",OpenHandbook)
+
 local reset = FooterButton("Reset window", 132,
     "Restore default dimensions and 100% Menu Scale.")
-reset:SetPoint("LEFT", discord, "RIGHT", 24, 0)
+reset:SetPoint("LEFT", handbook, "RIGHT", 12, 0)
 reset:SetScript("OnClick", function()
     if not Window.IsDefault() then
         Window.ResetWindow()
@@ -215,7 +236,7 @@ local function FitFooter()
     reset:SetWidth(105 + 27 * ratio)
     reload:SetWidth(85 + 25 * ratio)
     reset:ClearAllPoints()
-    reset:SetPoint("LEFT", discord, "RIGHT", 12 + 12 * ratio, 0)
+    reset:SetPoint("LEFT", handbook, "RIGHT", 6 + 6 * ratio, 0)
     reload:ClearAllPoints()
     reload:SetPoint("LEFT", reset, "RIGHT", 6 + 6 * ratio, 0)
 end

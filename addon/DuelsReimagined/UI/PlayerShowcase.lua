@@ -434,6 +434,28 @@ function P.Create(parent)
             if not Method(model,"SetUnit",unit) then Clear() end
         end
     end
+    -- Only the owning player's profile exposes this preference. The model
+    -- mouse overlay and decorative effects remain below the control.
+    local modelToggle=S.Action(panel,"3D","footer")
+    modelToggle:SetSize(36,26)
+    modelToggle:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-10)
+    modelToggle:SetFrameLevel(panel:GetFrameLevel()+5)
+    modelToggle:Hide()
+    local function PaintModelToggle()
+        local enabled=ns.Settings.Get("profileShowModel")~=false
+        modelToggle:SetAlpha(enabled and 1 or .65)
+    end
+    modelToggle:SetScript("OnClick",function()
+        ns.Settings.Set("profileShowModel",not ns.Settings.Get("profileShowModel"))
+        PaintModelToggle()
+        Refresh(true)
+    end)
+    ns.Tooltips.Bind(modelToggle,function()
+        return {title="Live character model",detail=ns.Settings.Get("profileShowModel") and "Switch to the static portrait." or "Switch to the live 3D model."}
+    end)
+    function panel.FocusModelToggle()
+        if modelToggle:IsVisible() and ns.Feedback then ns.Feedback.PulseTarget(modelToggle) end
+    end
     local registered=false
     local function Register()
         if registered then return end
@@ -460,10 +482,13 @@ function P.Create(parent)
         panel:SetParent(host);panel:SetFrameLevel(host:GetFrameLevel()+1)
         if model then model:SetFrameLevel(panel:GetFrameLevel()+1) end
         if overlay then overlay:SetFrameLevel(model:GetFrameLevel()+1) end
+        modelToggle:SetFrameLevel(panel:GetFrameLevel()+5)
     end
-    function panel.Paint(id,kind,info,appearance)
+    function panel.Paint(id,kind,info,appearance,own)
         if id~=identity or kind~=scope then Clear();unit=nil;facing=0;zoom=0 end
         identity,scope,metadata=id,kind,info
+        modelToggle:SetShown(own==true and kind=="LOCAL")
+        PaintModelToggle()
         local faction=info and info.faction
         local tint=not ns.Settings or ns.Settings.Get("profileFactionBackdrop")~=false
         art=appearance and appearance.background or {id=tint and "faction" or "bronze"}

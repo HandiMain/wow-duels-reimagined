@@ -64,20 +64,13 @@ class IntegrationContracts(unittest.TestCase):
         # Extract actual AddToggle argument lists, not a greedy match spanning
         # unrelated lines that could hide an unregistered new setting.
         registered = set(re.findall(
-            r'\bAddToggle\(\s*\w+\s*,\s*"(?:options|interface|widget|combatvisuals)"\s*,\s*"([^"]+)"',
+            r'\bAddToggle\(\s*[\w.]+\s*,\s*"(?:options|interface|widget|combatvisuals)"\s*,\s*"([^"]+)"',
             options, re.S))
-        # The preparation card registers its declarative rows through the
-        # same AddToggle helper. Accept only the bounded definition block
-        # with its actual registration loop, not arbitrary quoted keys.
-        prep = options.split("local preparationRows,preparationEntries={},{}", 1)[1].split("local boundaryRows={}", 1)[0]
-        definitions = prep.split("local definitions={", 1)[1].split("for i,def in ipairs(definitions) do", 1)[0]
-        self.assertIn('local key,title,help,classSpecific=def[1],def[2],def[3],def[4]', prep)
-        self.assertIn('AddToggle(preparationCard,"widget",key,title,help,-90-(i-1)*30,false,visible)', prep)
-        self.assertIn('ns.DuelPreparation.ChecksForClass()[key]==true', prep)
-        self.assertIn('preparationEntries[#preparationEntries+1]={widget=row,visible=visible}', prep)
-        registered.update(re.findall(r'^\s*\{"(prep\w+)"\s*,', definitions, re.M))
-        # Mode is an immediate gameplay choice, not a general option.
-        gameplay = {"practiceDuels"}
+        # Player-model preference is contextual; fixed behavior is not a toggle.
+        self.assertIn('AddToggle(preparationCard,"widget","prepEnabled"', options)
+        self.assertIn('ns.Settings.Set("profileShowModel",', read("UI/PlayerShowcase.lua"))
+        self.assertIn('ns.Search.Register("footer:handbook"', read("UI/Footer.lua"))
+        gameplay = {"practiceDuels", "profileShowModel"}
         self.assertTrue((set(toggle_keys) - gameplay).issubset(registered),
             "Missing Options/Search registration for toggles: " +
             str(sorted(set(toggle_keys) - gameplay - registered)))
