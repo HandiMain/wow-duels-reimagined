@@ -67,7 +67,6 @@ Core\WarGames.lua [AllowLoadGameType standard]
 UI\Fonts.lua
 UI\Style.lua
 UI\Motion.lua
-UI\MaskedFX.lua
 UI\Tooltips.lua
 UI\Chrome.lua
 UI\Widgets.lua
