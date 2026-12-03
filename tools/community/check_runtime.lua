@@ -88,6 +88,8 @@ Settings.RegisterReloadRequired("showInCompartment")
 Check(type(loader.scripts.OnEvent) == "function", "ADDON_LOADED handler missing")
 loader.scripts.OnEvent(loader, "ADDON_LOADED", "DuelsReimagined")
 Check(Settings.Get("showInCompartment") == false, "Saved false compartment setting lost")
+Check(Settings.GetDefault("showdownConsent")==true and Settings.Get("showdownConsent")==true
+    and _G.DuelsReimaginedDB.showdownConsent==true, "missing Showdown setting defaults enabled")
 Check(not Settings.NeedsReload(), "Correct saved startup setting should not need reload")
 Settings.Set("showInCompartment", true)
 Check(Settings.NeedsReload(), "Compartment change should require reload")
@@ -125,6 +127,23 @@ _G.DuelsReimaginedDB.shareDuelistProfile="true"
 Check(Settings.Get("shareDuelistProfile")==false,"malformed saved privacy fails closed")
 _G.DuelsReimaginedDB.shareDuelistProfile=nil
 Check(fullRefresh==privacyRefresh+2,"reset refreshes Options")
+fullRefresh=privacyRefresh
+-- Invitation availability defaults ON; an explicit OFF remains authoritative.
+local showdownRefresh=0
+local oldShowdown=ns.ShowdownSession
+ns.ShowdownSession={PreferenceChanged=function()showdownRefresh=showdownRefresh+1 end}
+Check(Settings.GetDefault("showdownConsent")==true and Settings.Get("showdownConsent")==true,
+    "Showdown invitations default enabled")
+Settings.Set("showdownConsent",false)
+Check(Settings.Get("showdownConsent")==false and _G.DuelsReimaginedDB.showdownConsent==false
+    and Settings.IsModified("showdownConsent"),"Showdown opt-out persists")
+Check(showdownRefresh==1,"Showdown opt-out refreshes session")
+Settings.Set("showdownConsent","true")
+Check(Settings.Get("showdownConsent")==false and showdownRefresh==1,"invalid Showdown write refused")
+Settings.Reset("showdownConsent")
+Check(Settings.Get("showdownConsent")==true and not Settings.IsModified("showdownConsent")
+    and showdownRefresh==2,"reset restores enabled default")
+ns.ShowdownSession=oldShowdown
 fullRefresh=privacyRefresh
 Check(Settings.GetDefault("autoPeekMoving")==true and Settings.Get("autoPeekMoving")==true,
     "Auto Peek defaults on")
