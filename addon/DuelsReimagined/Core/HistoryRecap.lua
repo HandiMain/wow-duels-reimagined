@@ -60,3 +60,86 @@ function H.Filter(data,opts)
     end
     return result,summary
 end
+
+-- Encounter groups are a read-only projection of the original newest-first
+-- observation sequence. Build BEFORE applying filters or presentation sorts.
+local function EncounterEligible(row)
+    -- Historical Showdown rounds and mutually agreed practice share the
+    -- same rankReason; keep those ambiguous observations individual.
+    return row.kind=="standard" and row.rankReason~="practice_agreed"
+        and type(row.peer)=="string" and row.peer~="" and ValidTime(row.time)
+        and type(row.duration)=="number" and row.duration>=0
+        and row.duration<=row.time
+end
+function H.EncounterIndex(matches)
+    local byId,run,seen={},nil,{}
+    local function Finish()
+        if run and #run>1 then
+            local group={id="encounter:"..run[#run].id,members=run}
+            for _,row in ipairs(run) do byId[row.id]=group end
+        end
+        run=nil
+    end
+    for _,row in ipairs(matches or {}) do
+        if type(row.id)=="string" and not seen[row.id] then
+            seen[row.id]=true
+            if EncounterEligible(row) then
+                local previous=run and run[#run]
+                local gap=previous and previous.time-previous.duration-row.time
+                if previous and previous.peer==row.peer and gap>=0 and gap<=900 then
+                    run[#run+1]=row
+                else Finish();run={row} end
+            else Finish() end
+        end
+    end
+    Finish()
+    return byId
+end
+
+-- Preserve every filtered duel, in the requested group order. Members of
+-- an encounter stay newest-first even when the table is sorted by another
+-- column. Group totals reflect only the active filters.
+function H.EncounterRows(filtered,index,openGroup)
+    local display,children,groups={},{},{}
+    for _,row in ipairs(filtered or {}) do
+        local group=index[row.id]
+        if not group then display[#display+1]=row
+        else
+            local entry=groups[group.id]
+            if not entry then
+                entry={id=group.id,encounter=true,peer=row.peer,
+                    total=#group.members,matches={},wins=0,losses=0,unknown=0}
+                groups[group.id]=entry;display[#display+1]=entry
+            end
+            entry.matches[row.id]=true
+        end
+    end
+    local out={}
+    for _,item in ipairs(display) do
+        if not item.encounter then out[#out+1]=item
+        else
+            local members={}
+            local group
+            -- All grouped matches point to the same original encounter.
+            for id in pairs(item.matches) do group=index[id];break end
+            for _,row in ipairs(group.members) do
+                if item.matches[row.id] then
+                    members[#members+1]=row
+                    if row.outcome=="won" or row.outcome=="they_fled" then item.wins=item.wins+1
+                    elseif row.outcome=="lost" or row.outcome=="fled" then item.losses=item.losses+1
+                    else item.unknown=item.unknown+1 end
+                end
+            end
+            local first,last=members[1],members[#members]
+            item.identity=first.identity;item.opponentClass=first.opponentClass
+            item.time=first.time;item.duration=first.time-last.time+last.duration
+            item.count=#members;item.category="Encounter"
+            item.matches=nil;item.open=openGroup==item.id
+            out[#out+1]=item
+            if item.open then for _,row in ipairs(members) do
+                out[#out+1]=row;children[row.id]=true
+            end end
+        end
+    end
+    return out,children,groups
+end

@@ -5,7 +5,8 @@ Established 2026-12-03 at the owner's request to preserve the entire discussion 
 ## Resume here
 
 - Current discussion candidate: **S01 — Duel Encounters**.
-- Decisions: **0 / 24**. All S01–S24 are UNDECIDED / IDEA.
+- Decisions: **0 / 24 completed**. S01 is BUILD AUTHORIZED / IMPLEMENTED-UNTESTED (temporary visual test); S02–S24 remain UNDECIDED / IDEA.
+- Owner testing workflow (2026-12-03): when a candidate requires a visual/functional test, add only a minimal clearly marked temporary preview or fake UI data, isolated from real storage, rankings, achievements, networking and progression. After owner acceptance, immediately remove all temporary in-game fake data, test-only controls and preview wiring before moving to the next candidate. Keep offline automated regression fixtures outside the installed addon; ordinary new players receive a clean build. Never imply fake data verifies real gameplay.
 - Discuss one candidate at a time: PROCEED, SKIP, MODIFY (agree a variation), or DEFER. Record the decision, reasons, exact agreed scope and status before moving on.
 - PROCEED means permission to develop the concept, not to implement. Major UI changes require realistic in-game image concepts, approval, then explicit BUILD AUTHORIZED. Follow the main DEVELOPMENT_ROADMAP.md workflow, reference-first policy and release register. Do not silently revive skipped ideas or reorder IDs.
 - The separate private verification checkpoint and December 15 two-account test remain unchanged. No release, live gate change, main merge, new features or broad refactors are authorized by saving this document.
@@ -22,7 +23,11 @@ Existing owners already cover profiles, Rivalries, Showdowns, Combat Review, ses
 
 ### S01 — Duel Encounters
 
-**Decision / status:** UNDECIDED / IDEA.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED (owner-authorized in-game sample review; not yet visually approved).
+
+Trial implementation: existing Match History layout, switch View: Individual duels / Encounters, temporary Sample history / Show real history button (session-only, opt-in), 14 explicitly labeled fictional rows. Expand/collapse one encounter, expand individual recap, preserve filters and table sort. No data writes or progression changes. Original records remain the source; grouping before filters prevents merging across intervening opponents. 900-second gap uses newer observed completion minus elapsed and older completion; missing/overlapping timing or unknown identity splits. Historical mutually agreed practice and Showdown rounds have the same rankReason (practice_agreed), so conservatively keep all such observations individual; accurate official Showdown history remains S05. Individual view remains default during the trial, sample enables Encounters. On acceptance remove sample source/button/branches and confirm desired default before S02. Live and automated verification pending.
+
+Reference re-opened: Polestar Theme/Widgets.lua 3390–3554 (clamped scroll/glide and cleanup), Core/Profiles.lua 126–181 (separate presentation and persisted scope); Social Diary Features/Duels/Kind.lua 49–59 (15-minute separation and retreat conventions), Features/Duels/Dev.lua 1–25 (test data excluded from package). Independent implementation; no reference code/assets copied.
 
 - **What:** Group consecutive duels against the same opponent into expandable Match History entries.
 - **Proposed behavior / how:** Proposed 15-minute maximum gap between consecutive duels with the same validated opponent. Show opponent, date, duel count, W/L, encounter elapsed span; expand to individual results, existing recaps and available review links. Retain individual-duel view, ranked/unranked distinctions, existing filters; official Showdowns are separate. Derive groups from canonical history, cache by history/filter revision, reuse HistoryScroll and its recycled rows. Missing timestamps/identity must not be guessed.
@@ -289,3 +294,5 @@ Do not import continuous nearby-player recording, friend/foe reputation tags, wh
 | 2026-12-03 | — | Queue recorded / IDEA | Owner requested durable full 24-candidate list; no runtime authorization. | Resume S01 discussion. |
 
 When a candidate is decided, update its status, this log and the resume pointer together. Keep skipped and deferred entries permanently. Use existing release register for implementation tests and evidence; no simulated or automated result is live multiplayer proof.
+
+2026-12-03 — S01: Owner approved building an in-game visual trial using fake Match History data and expressly requested immediate removal after acceptance before moving to S02. Temporary sample data is in the local UI only; no storage or gameplay changes. Test in both clients: Match History > Sample history, expand group, expand member, collapse, switch Individual duels, apply filters, return to real history, verify actual history unchanged. No live pass claimed.
