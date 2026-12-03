@@ -246,3 +246,13 @@ do
     ns.CombatReviewDashboard=real
     print("Direct Combat Review page: empty, recorded, reopen, frame reuse and removed route passed")
 end
+
+-- Structural guard for the approved library migration (not live UI evidence).
+do
+    local f=assert(io.open(root.."/UI/CombatReviewDashboard.lua","r"));local src=f:read("*a");f:close()
+    assert(src:find("ns.HistoryScroll.Create(selector",1,true))
+    assert(src:find("library.list.Configure",1,true) and src:find("viewport:SetScrollChild(content)",1,true))
+    assert(not src:find("local cw=(width-24)/5",1,true))
+    assert(src:find("source.SaveAcademyReviewNote(id,text)",1,true),"sample note routing")
+    print("Recording library structure: PASS")
+end

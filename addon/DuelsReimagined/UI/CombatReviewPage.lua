@@ -50,6 +50,7 @@ local function Build()
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*42);bar:Refresh()end)
     scroll:HookScript("OnSizeChanged",Layout)
     root:HookScript("OnShow",function() A.RefreshRecording() end)
+    root:HookScript("OnHide",function()if favoriteSample and review then favoriteSample=false;review.SetFavoriteSample(false) end end)
 end
 function A.RefreshRecording()
     if not root or not active then return end
@@ -93,5 +94,5 @@ function A.Show(key)
     if review then review.ResetSelection() end
     A.RefreshRecording();root:Show();Offset(0);Layout()
 end
-function A.GetPageScroll()return scroll and scroll:GetVerticalScroll() or 0 end
-function A.SetPageScroll(_,value)if scroll then Offset(value);bar:Refresh() end end
+function A.GetPageScroll()return hasReview and review and review.GetScroll and review.GetScroll() or scroll and scroll:GetVerticalScroll() or 0 end
+function A.SetPageScroll(_,value)if hasReview and review and review.SetScroll then review.SetScroll(value) elseif scroll then Offset(value);bar:Refresh() end end

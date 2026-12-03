@@ -33,51 +33,111 @@ function D.New(parent,onLayout)
     local V={};local f=CreateFrame("Frame",nil,parent);f:Hide();V.frame=f
     local source=ns.Settings
     local record,revision,note,analysis=nil,nil,"",nil
-    local latestID,savedMode,ids,first,confirmDelete=nil,false,{},1,nil
+    local latestID,savedMode,ids,confirmDelete=nil,false,{},nil
+    local library={collapsed=false,items={},reset=true}
     local comparisonIDs,comparisonIndex={},1
-    local tab=1;local raw;local content=CreateFrame("Frame",nil,f);local page=CreateFrame("Frame",nil,content)
+    local tab=1;local raw
+    -- Fixed library and independent review viewport: only the detail scrolls.
+    local viewport=CreateFrame("ScrollFrame",nil,f)
+    viewport:EnableMouseWheel(true);if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
+    local content=CreateFrame("Frame",nil,viewport);content:SetSize(1,1);viewport:SetScrollChild(content)
+    local page=CreateFrame("Frame",nil,content)
+    function library.DetailOffset(value)
+        viewport:SetVerticalScroll(math.max(0,math.min(value or 0,math.max(0,content:GetHeight()-viewport:GetHeight()))))
+    end
+    library.detailBar=ns.Widgets.ScrollBar(f,function()return viewport:GetHeight(),content:GetHeight(),viewport:GetVerticalScroll()end,library.DetailOffset,{viewport=viewport})
+    viewport:SetScript("OnMouseWheel",function(_,delta)library.DetailOffset(viewport:GetVerticalScroll()-delta*48);library.detailBar:Refresh()end)
+    function library.Finish(w,h,reviewHeight)
+        content:SetSize(w,math.max(1,reviewHeight));library.DetailOffset(viewport:GetVerticalScroll())
+        library.detailBar:Refresh();return h
+    end
     local tabButtons,cards,dots,bars={},{},{},{}
     local relayout,Switch
     local nav=CreateFrame("Frame",nil,f)
     for i,title in ipairs(tabs) do local index=i;tabButtons[i]=Button(nav,title,function()Switch(index)end) end
-    local selector=CreateFrame("Frame",nil,f)
+    local selector=Panel(f)
     local SelectID,ReloadIDs,ChangeCollection
     local recent=Button(selector,"Recent Duels",function()ChangeCollection(false)end)
     local saved=Button(selector,"Saved Duels",function()ChangeCollection(true)end)
-    local prev=Button(selector,"<",function()first=math.max(1,first-5);confirmDelete=nil;relayout()end)
-    local nextButton=Button(selector,">",function()if first+5<=#ids then first=first+5;confirmDelete=nil;relayout()end end)
-    local collectionLabel=Label(selector,"",12,C.muted)
+    local collectionLabel=Label(selector,"",11,C.muted)
+    library.title=Label(selector,"Duel Recording Library",16,C.pale)
+    library.toggle=Button(f,"Hide library",function()library.collapsed=not library.collapsed;relayout()end)
     local delete=Button(selector,"Delete saved",function()
         if not savedMode or not revision then return end
         if confirmDelete~=revision then confirmDelete=revision;relayout();return end
         if raw then raw.SetRecord(nil) end
         source.DeleteAcademySavedReview(revision);confirmDelete=nil
-        ReloadIDs();SelectID(ids[math.min(first,#ids)]);relayout()
+        ReloadIDs();SelectID(ids[1]);relayout()
     end)
-    local choices,pins={},{}
-    local pinStatus=Label(selector,"",11,C.muted)
-    for i=1,5 do
-        choices[i]=Button(selector,"",function(self)if self.reviewID then SelectID(self.reviewID);confirmDelete=nil;relayout()end end)
-        local b=Button(selector,"",function(self)
-            if not self.reviewID then return end
-            local id=self.reviewID
-            -- Commit real note editing before changing preservation state.
-            if raw and source==ns.Settings then raw.SetRecord(nil) end
-            local ok,why=source.SetAcademyReviewFavorite(id,not self.favorite)
+    local pinStatus=Label(selector,"",11,C.muted,true)
+    local classes={WARRIOR="Warrior",PALADIN="Paladin",HUNTER="Hunter",ROGUE="Rogue",PRIEST="Priest",
+        DEATHKNIGHT="Death Knight",SHAMAN="Shaman",MAGE="Mage",WARLOCK="Warlock",MONK="Monk",
+        DRUID="Druid",DEMONHUNTER="Demon Hunter",EVOKER="Evoker"}
+    local function CardRow(parent,click)
+        local b=CreateFrame("Button",nil,parent);b:RegisterForClicks("LeftButtonUp")
+        b.plate=S.Plate(b,"studioAccordion",{corner=9,layer="BACKGROUND",sublevel=0})
+        b.wash=b:CreateTexture(nil,"BACKGROUND",nil,1);b.wash:SetPoint("TOPLEFT",b,"TOPLEFT",5,-5);b.wash:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-5,5)
+        b.accent=b:CreateTexture(nil,"ARTWORK");b.accent:SetPoint("TOPLEFT",b,"TOPLEFT",5,-8);b.accent:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",5,8);b.accent:SetWidth(2)
+        b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexCoord(.07,.93,.07,.93)
+        -- Live icon and text; one shared bronze plate owns the rim.
+        b.name=Label(b,"",13,C.pale);b.meta=Label(b,"",11,C.muted)
+        b.result=Label(b,"",12,C.text);b.duration=Label(b,"",11,C.muted)
+        b.result:SetJustifyH("RIGHT");b.duration:SetJustifyH("RIGHT")
+        b.pin=CreateFrame("Button",nil,b);b.pin:RegisterForClicks("LeftButtonUp")
+        b.pin.glyph=b.pin:CreateTexture(nil,"OVERLAY")
+        b.pin.glyph:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WarGamesPickerGlyphs.tga")
+        b.pin.glyph:SetSize(21,21);b.pin.glyph:SetPoint("CENTER",b.pin,"CENTER")
+        b.pin:EnableMouseWheel(true);b.pin:SetScript("OnMouseWheel",function(_,delta)if library.list then library.list.Wheel(delta) end end)
+        b.pin:SetScript("OnClick",function(self)
+            local item=b.item;if not item then return end
+            if raw then raw.SetRecord(nil) end
+            local ok,why=source.SetAcademyReviewFavorite(item.id,not self.favorite)
             pinStatus:SetText(ok and "" or why or "Bookmark unavailable")
             confirmDelete=nil;ReloadIDs()
             local keep
-            for _,candidate in ipairs(ids) do if candidate==revision then keep=candidate;break end end
-            SelectID(keep or ids[math.min(first,#ids)]);relayout()
+            for _,id in ipairs(ids) do if id==revision then keep=id;break end end
+            SelectID(keep or ids[1]);relayout()
         end)
-        local icon=b:CreateTexture(nil,"OVERLAY")
-        icon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WarGamesPickerGlyphs.tga")
-        icon:SetSize(18,18);icon:SetPoint("CENTER",b,"CENTER");b.glyph=icon
-        if ns.Tooltips then ns.Tooltips.Bind(b,function()
-            return {title=b.favorite and "Remove bookmark" or "Save duel",detail=b.favorite and "Notes remain saved when a bookmark is removed." or "Keep this recording in Saved Duels."}
+        b:SetScript("OnClick",function(self)if self.item then click(self.item)end end)
+        b:SetScript("OnEnter",function(self)self.plate:SetTint(1,1,1);self.wash:SetAlpha(.34)end)
+        b:SetScript("OnLeave",function(self)self.plate:SetTint(1,1,1);self.wash:SetAlpha(.18)end)
+        if ns.Tooltips then ns.Tooltips.Bind(b.pin,function()
+            return {title=b.pin.favorite and "Remove bookmark" or "Save duel",detail=b.pin.favorite and "Notes remain saved when a bookmark is removed." or "Keep this recording in Saved Duels."}
         end) end
-        pins[i]=b
+        return b
     end
+    local function CardPaint(b,item,w,h)
+        local s=source.GetAcademyReviewSummary(item.id);b.item=item
+        local c=s and s.outcome=="won" and {.42,.78,.26,1} or s and s.outcome=="lost" and {.95,.34,.28,1} or C.muted
+        b.plate:SetStyle(item.id==revision and "studioSelected" or "studioAccordion")
+        b.wash:SetColorTexture(c[1]*.26,c[2]*.26,c[3]*.26,.55);b.wash:SetAlpha(.18)
+        b.accent:SetColorTexture(c[1],c[2],c[3],.9)
+        local class=s and s.opponentClass
+        b.icon:SetTexture(classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        b.name:SetText("#"..item.id);b.meta:SetText(classes[class] or "Class not recorded")
+        b.result:SetText(s and (outcomes[s.outcome] or "Unknown") or "Unavailable");b.result:SetTextColor(unpack(c))
+        local secs=s and math.floor(s.elapsed/1000) or 0
+        b.duration:SetText(s and string.format("%d:%02d",math.floor(secs/60),secs%60) or "—")
+        At(b.icon,b,12,10,36,36)
+        local right=math.max(60,math.min(92,w*.32))
+        At(b.name,b,57,7,math.max(1,w-right-91),20)
+        At(b.meta,b,57,29,math.max(1,w-right-91),18)
+        At(b.result,b,w-right-32,7,right,20);At(b.duration,b,w-right-32,29,right,18)
+        S.ConstrainText(b.meta,math.max(1,w-right-91),18,9)
+        S.ConstrainText(b.result,right,20,9)
+        At(b.pin,b,w-31,10,26,36)
+        b.pin.favorite=s and s.favorite==true or false
+        b.pin.glyph:SetTexCoord(b.pin.favorite and .25 or 0,b.pin.favorite and .5 or .25,0,1)
+        b.pin.glyph:SetAlpha(b.pin.favorite and 1 or .72)
+        b.pin:SetEnabled(s~=nil)
+    end
+    -- Reuse the history viewport's fixed pool, clipping, scroll and motion.
+    library.list=ns.HistoryScroll.Create(selector,59,CardRow,function(item)
+        SelectID(item.id);confirmDelete=nil;relayout()
+    end,function(row,parent,x,y,w,h)At(row,parent,x,y,w,h-4)end)
+    library.list.Configure(function()return library.items,0 end,CardPaint,{frame=CreateFrame("Frame",nil,selector),Height=function()return 0 end})
+    library.list.SetEmptyText("No recordings")
+    library.list:Hide()
     local function Card(i)
         if cards[i] then return cards[i] end
         local p=Panel(page);p.title=Label(p,"",17,C.pale);p.body=Label(p,"",13,C.text,true);cards[i]=p;return p
@@ -345,79 +405,80 @@ function D.New(parent,onLayout)
     end
     ReloadIDs=function()
         ids=source.GetAcademyReviewIDs(savedMode)
-        first=math.max(1,math.min(first,math.floor(math.max(0,#ids-1)/5)*5+1))
+        library.items={};for _,id in ipairs(ids) do library.items[#library.items+1]={id=id} end
     end
     SelectID=function(id)
         -- Flush a note against its original stable ID before changing records.
-        if raw and id~=revision then raw.SetRecord(nil) end
+        if raw and id~=revision then raw.SetRecord(nil);library.DetailOffset(0) end
         local value,rev,text=source.GetAcademyReviewByID(id)
         record,revision,note=value,rev,text or ""
-        analysis=record and source==ns.Settings and A.Analyze(record) or nil
+        analysis=record and A.Analyze(record) or nil
         if tab==3 then RefreshComparisons() end
     end
     ChangeCollection=function(mode)
         if raw then raw.SetRecord(nil) end
-        savedMode=mode;first=1;confirmDelete=nil;ReloadIDs();SelectID(ids[1]);relayout()
+        savedMode=mode;library.reset=true;confirmDelete=nil;ReloadIDs();SelectID(ids[1]);relayout()
     end
-    local width,available=0,0
+    local width,available,outerWidth=0,0,0
     function V.Layout(w,h)
-        width=math.max(1,w);available=h or 0
-        local bw=(width-(#tabs-1)*6)/#tabs
-        At(nav,f,0,0,width,32)
+        width=math.max(1,w);outerWidth=width;available=h or 0
+        local outer=width
+        local totalH=math.max(440,available)
+        local bw=(outer-(#tabs-1)*6)/#tabs
+        At(nav,f,0,0,outer,32)
         for i,b in ipairs(tabButtons) do
             At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
             b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
         end
-        At(selector,f,0,39,width,88);selector:Show()
-        At(recent,selector,0,0,128,28);At(saved,selector,134,0,128,28)
-        recent:SetAlpha(savedMode and .65 or 1);saved:SetAlpha(savedMode and 1 or .65)
-        At(prev,selector,270,0,28,28);At(nextButton,selector,302,0,28,28)
-        prev:SetShown(savedMode and #ids>5);nextButton:SetShown(savedMode and #ids>5)
-        prev:SetEnabled(first>1);nextButton:SetEnabled(first+5<=#ids)
-        collectionLabel:SetText(#ids==0 and "No reviews" or (savedMode and tostring(first).."-"..math.min(first+4,#ids).." / "..#ids..(#ids>100 and " (large archive)" or "") or #ids.." / 5"))
-        At(collectionLabel,selector,338,4,math.max(50,width-490),22)
-        At(delete,selector,width-146,0,146,28);delete:SetShown(savedMode and revision~=nil)
-        delete.label:SetText(confirmDelete==revision and revision~=nil and "Confirm deletion" or "Delete saved")
-        local cw=(width-24)/5
-        for i,b in ipairs(choices) do
-            local id=ids[first+i-1];b.reviewID=id
-            local r=id and source.GetAcademyReviewSummary(id)
-            b:SetShown(r~=nil)
-            local pin=pins[i];pin.reviewID=r and id or nil;pin.favorite=r and r.favorite==true or false
-            pin:SetShown(r~=nil)
-            if r then
-                b.label:SetText("#"..id.." "..(outcomes[r.outcome] or "Unknown").." | "..Time(r.elapsed))
-                local x=(i-1)*(cw+6);At(b,selector,x,35,math.max(1,cw-27),30);b:SetAlpha(id==revision and 1 or .64)
-                At(pin,selector,x+cw-25,35,25,30);pin.glyph:SetTexCoord(pin.favorite and .25 or 0,pin.favorite and .5 or .25,0,1)
-                pin.glyph:SetAlpha(pin.favorite and 1 or .75)
-                b.label:SetTextColor(unpack(id==revision and C.pale or C.muted))
-            end
-        end
-        At(pinStatus,selector,0,70,width,16)
-        local contentY=tab==4 and 40 or 133
-        selector:SetShown(tab~=4)
-        At(content,f,0,contentY,width,1);page:SetPoint("TOPLEFT",content,"TOPLEFT",0,0)
+        local show=tab~=4 and not library.collapsed
+        local split=show and outer>=940
+        local lw=split and math.min(340,math.max(255,math.floor(outer*.29))) or outer
+        local lh=split and totalH-40 or 244
+        local x=split and lw+12 or 0
+        local y=show and not split and 292 or 40
+        if library.collapsed and tab~=4 then y=72 end
+        local detailH=math.max(140,totalH-y)
+        local detailW=math.max(1,outer-x-16)
+        At(selector,f,0,40,lw,lh);selector:SetShown(show)
+        library.toggle.label:SetText(library.collapsed and "Show library" or "Hide library")
+        At(library.toggle,show and selector or f,show and lw-112 or 0,show and 40 or 38,106,24)
+        library.toggle:SetShown(tab~=4)
+        if show then
+            local tw=(lw-26)/2
+            At(recent,selector,8,7,tw,28);At(saved,selector,14+tw,7,tw,28)
+            recent.label:SetText("Recent Duels");saved.label:SetText("Saved Duels")
+            recent:SetAlpha(savedMode and .65 or 1);saved:SetAlpha(savedMode and 1 or .65)
+            At(library.title,selector,10,42,math.max(1,lw-126),22);S.ConstrainText(library.title,math.max(1,lw-126),22,10)
+            collectionLabel:SetText(#ids..(savedMode and " saved recordings" or " / 5 recent recordings"))
+            At(collectionLabel,selector,10,66,lw-20,17)
+            At(library.list,selector,7,89,lw-14,math.max(1,lh-142));library.list:Show()
+            if library.reset then library.reset=false;library.list.SetOffset(0) end
+            library.list.Render(false)
+            At(pinStatus,selector,10,lh-49,lw-20,18)
+            At(delete,selector,10,lh-29,lw-20,24);delete:SetShown(savedMode and revision~=nil)
+            delete.label:SetText(confirmDelete==revision and revision~=nil and "Confirm deletion" or "Delete saved")
+        else library.list:Hide() end
+        At(viewport,f,x,y,detailW,detailH)
+        library.detailBar:ClearAllPoints();library.detailBar:SetPoint("TOPLEFT",viewport,"TOPRIGHT",2,0);library.detailBar:SetPoint("BOTTOMLEFT",viewport,"BOTTOMRIGHT",2,0)
+        viewport:Show();f:SetSize(outer,totalH)
+        -- Existing detail layout uses its minimum readable width. Split only
+        -- when this width is available; narrow layouts keep the library above.
+        width=detailW;content:SetWidth(width)
+        local contentY=0
+        page:SetPoint("TOPLEFT",content,"TOPLEFT",0,0)
         HidePage()
         if not record then
             if raw then raw.frame:Hide() end
             page:Show()
             local tall=PlaceCard(1,savedMode and "No saved duels" or "No recorded duels",savedMode and "Bookmark a recent duel or add a note to keep it." or "Complete an eligible duel. Your personal timeline records automatically.",0,width)
-            page:SetSize(width,tall);content:SetHeight(tall);f:SetSize(width,tall+contentY);return tall+contentY
-        end
-        -- TEMPORARY S03: sample selector is real UI; do not instantiate the
-        -- recorder/note editor or exchange actions against fictional records.
-        if source~=ns.Settings then
-            if raw then raw.frame:Hide() end
-            page:Show()
-            local tall=PlaceCard(1,"SAMPLE DATA — Bookmark trial","Try the gold stars beside the five sample duels. Switch to Saved Duels to check preservation. A sample with a note stays saved after unbookmarking. No real recording is changed.",0,width)
-            page:SetSize(width,tall);content:SetHeight(tall);f:SetSize(width,tall+contentY);return tall+contentY
+            page:SetSize(width,tall);return library.Finish(width,totalH,tall)
         end
         if tab==1 then
             page:Hide()
-            if not raw then raw=ns.CombatReviewUI.New(content);raw.frame:SetPoint("TOPLEFT",content,"TOPLEFT",0,0) end
+            if not raw then raw=ns.CombatReviewUI.New(content,function(id,text)return source.SaveAcademyReviewNote(id,text)end);raw.frame:SetPoint("TOPLEFT",content,"TOPLEFT",0,0) end
             raw.SetRecord(record,revision,note);raw.frame:Show()
-            local tall=raw.Layout(width,math.max(0,available-contentY),function(y,w)return TimelineExtras(y,w,raw.frame)end)
-            content:SetHeight(tall);f:SetSize(width,tall+contentY);return tall+contentY
+            local tall=raw.Layout(width,detailH,function(y,w)return TimelineExtras(y,w,raw.frame)end)
+            return library.Finish(width,totalH,tall)
         end
         if raw then raw.frame:Hide() end
         page:Show()
@@ -517,52 +578,68 @@ function D.New(parent,onLayout)
             end
 
         end
-        page:SetSize(width,y);content:SetHeight(y);f:SetSize(width,y+contentY);return y+contentY
+        page:SetSize(width,y);return library.Finish(width,totalH,y)
     end
-    relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(width,available) end end
+    relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
-        if source~=ns.Settings then return end
-        tab=index;confirmDelete=nil
+        if source~=ns.Settings and index~=1 then return end
+        tab=index;confirmDelete=nil;library.DetailOffset(0)
         if index==3 then RefreshComparisons() end
         if index==4 then
             -- Pair belongs to the newest review revision, never an older selection.
             if raw then raw.SetRecord(nil) end
-            savedMode=false;first=1;ReloadIDs();SelectID(ids[1])
+            savedMode=false;library.reset=true;ReloadIDs();SelectID(ids[1])
         end
         relayout()
     end
+    function V.GetScroll()return viewport:GetVerticalScroll()end
+    function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
         if raw then raw.SetRecord(nil) end
-        latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;first=1;confirmDelete=nil
+        latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;library.reset=true;confirmDelete=nil;library.DetailOffset(0)
     end
     -- TEMPORARY S03 VISUAL TEST START. Ephemeral provider, never SavedVariables.
     function V.SetFavoriteSample(enabled)
         V.ResetSelection()
         source=ns.Settings
         if enabled then
-            local items,archive={},{}
-            for i=1,5 do
-                local id=900+i
-                items[id]={outcome=i%2==0 and "lost" or "won",elapsed=60000+i*17000,
-                    favorite=i==4 or i==5,note=i==5 and "Sample preserved note" or ""}
+            local items,archive,records={},{},{}
+            local classes={"WARRIOR","MAGE","ROGUE","PRIEST","WARLOCK","DRUID","SHAMAN","HUNTER","PALADIN"}
+            for i=1,29 do
+                local id=876+i
+                local elapsed=60000+(i%9)*17000
+                local class=classes[(i-1)%#classes+1]
+                items[id]={outcome=i%3==0 and "lost" or "won",elapsed=elapsed,opponentClass=class,
+                    favorite=i<=24 or i==29,note=i==29 and "Sample preserved note" or ""}
                 if items[id].favorite then archive[id]=true end
+                local rows={}
+                for j,spell in ipairs({{589,"Shadow Word: Pain",136207},{17,"Power Word: Shield",135940},{8092,"Mind Blast",136224},{15407,"Mind Flay",136208},{589,"Shadow Word: Pain",136207}}) do
+                    rows[j]={ms=math.floor(elapsed*j/6),id=spell[1],name=spell[2],icon=spell[3],event="success",ref=j}
+                end
+                records[id]={version=1,scope="LOCAL_TEST",state="Completed",client=ns.Client.Kind(),outcome=items[id].outcome,
+                    elapsed=elapsed,rows=rows,failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10,
+                    evidence={opponentClass=class,class="PRIEST",samples={},cooldowns={}}}
             end
             source={}
             function source.GetAcademyReviewIDs(saved)
-                local out={};for id in pairs(items) do if not saved or archive[id] then out[#out+1]=id end end
+                local out={};for id in pairs(items) do if saved and archive[id] or not saved and id>=901 then out[#out+1]=id end end
                 table.sort(out,function(a,b)return a>b end);return out
             end
             function source.GetAcademyReviewSummary(id)return items[id] end
-            function source.GetAcademyReviewByID(id)local item=items[id];if item then return item,id,item.note end end
+            function source.GetAcademyReviewByID(id)local item=items[id];if item then return records[id],id,item.note end end
             function source.SetAcademyReviewFavorite(id,on)
                 local item=items[id];if not item then return false end
                 item.favorite=on;archive[id]=on or item.note~="" or nil;return true
+            end
+            function source.SaveAcademyReviewNote(id,text)
+                local item=items[id];if not item then return false end
+                item.note=text;if text:find("%S") then archive[id]=true end;return true
             end
             function source.DeleteAcademySavedReview(id)
                 if not items[id] then return false end
                 items[id].favorite=false;items[id].note="";archive[id]=nil;return true
             end
-            ReloadIDs();SelectID(ids[1]);f:Show()
+            savedMode=true;library.collapsed=false;ReloadIDs();SelectID(ids[1]);f:Show()
         end
         for i,b in ipairs(tabButtons) do b:SetEnabled(not enabled or i==1) end
     end
