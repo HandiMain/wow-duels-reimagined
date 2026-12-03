@@ -53,7 +53,7 @@ class CompetitiveUI(unittest.TestCase):
         p=read("UI/CompetitivePreview.lua")
         storage=read("Core/CompetitiveStorage.lua")
         history=read("Core/PersonalHistory.lua")
-        self.assertIn('LOCAL_RECORDING_ENABLED=false',storage)
+        self.assertIn('LOCAL_RECORDING_ENABLED=true',storage)
         self.assertIn('function P.OpenLocal(',history)
         self.assertIn('function D.ReadLocalHistory()',storage)
         self.assertIn('function P.Local()',p)
@@ -62,9 +62,13 @@ class CompetitiveUI(unittest.TestCase):
         self.assertNotIn('competitivePreview',read("Core/Settings.lua"))
         self.assertNotIn('competitivePreview',read("UI/Options.lua"))
         self.assertIn('ns.CompetitivePreview.IsActive()',ui)
-        self.assertIn('function P.Command(command)',p)
-        self.assertIn('local TEST_ENABLED=true',p)
-        self.assertIn('session,cached=nil,nil',p)
+        fixture=(ROOT/"tools/community/fixtures/competitive_preview.lua").read_text(encoding="utf-8")
+        self.assertIn('function P.TestEnabled() return false end',p)
+        self.assertIn('function P.IsActive() return false end',p)
+        self.assertNotIn('function P.Command(command)',p)
+        self.assertIn('function P.Command(command)',fixture)
+        self.assertIn('local TEST_ENABLED=true',fixture)
+        self.assertIn('session,cached=nil,nil',fixture)
         self.assertIn('SOLO TEST - SIMULATED',ui)
         self.assertIn('Placement Matches',ui)
         self.assertIn('rules.PLACEMENT_CREDIT',ui)
@@ -105,7 +109,7 @@ class CompetitiveUI(unittest.TestCase):
         results=read("Core/ResultConfirmation.lua")
         transport=read("Core/Communication.lua")
         provider=read("UI/CompetitivePreview.lua")
-        for token in ("LOCAL_RECORDING_ENABLED=false","PEER_TEST_ENABLED=false","PEER_EPOCH=nil",
+        for token in ("LOCAL_RECORDING_ENABLED=true","PEER_TEST_ENABLED=false","PEER_EPOCH=nil",
                       "function D.OpenPeerNode()","function D.CommitPeerNode(node)","stale_or_incomplete_evidence",
                       "OpenCompactPeer","function D.ReadLocalCapacity()"):
             self.assertIn(token,store)
@@ -131,8 +135,10 @@ class CompetitiveUI(unittest.TestCase):
         for token in ("SOLO TEST - SIMULATED","W.ScrollBar","W.ChoiceControl","W.OpenChoices","W.PressFeedback",
                       "OnEscapePressed","OnEnterPressed","RegisterUIRoot","ProfileSummary","view.Progression","view.Leaderboard"):
             self.assertIn(token,ui)
+        fixture=(ROOT/"tools/community/fixtures/competitive_preview.lua").read_text(encoding="utf-8")
         for token in ("NewSimulated","OpenSeasonSimulated","OpenCompetitiveView","preview is read-only"):
-            self.assertIn(token,p)
+            self.assertIn(token,fixture)
+            self.assertNotIn(token,p)
         for source in (ui,p):
             for token in ("SendAddonMessage(","AcceptDuel(","StartDuel(","_G.DuelsReimaginedCompetitiveDB","SetScript(\"OnUpdate\""):
                 self.assertNotIn(token,source)

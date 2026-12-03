@@ -1,11 +1,11 @@
 local _,ns=...
--- Isolated fixtures and gated local/peer persistence. Activation is locked.
+-- Character-local observations and separately gated competitive peer persistence.
 local P={}
 ns.CompetitiveStorage=P
 local VERSION,MAX=2,2147483647
--- Explicit development gate. No local recording or run allocation before
--- actual detector/persistence verification; ranking has its own disabled gate.
-local LOCAL_RECORDING_ENABLED=false
+-- Player-build local recording is independent of the ranked peer epoch.
+-- Only canonical LOCAL observations reach the character history.
+local LOCAL_RECORDING_ENABLED=true
 -- Separate production journal and transport from historical QA.
 local TOURNAMENT_TEST_ENABLED=false
 local TOURNAMENT_ENABLED=true
@@ -478,6 +478,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
     end
     function D.RecordLocalObservation(run,r,agreement)
         if scope~="LOCAL" or not LOCAL_RECORDING_ENABLED then return false,"disabled" end
+        if agreement~=nil and not P.PeerEpoch() then return false,"peer_disabled" end
         local a,c,k,why=Pair();if not a then return false,why end
         local cp=c.clients[k]
         if not cp or cp.runCounter==0 or run~="run-"..cp.runCounter then return false,"stale_run" end
@@ -1132,8 +1133,8 @@ function P.RunPopulationSelfTest(emit)
             assert(#messages==1)
         end)
     end
-    Case("local history and production gates remain untouched",function()
-        assert(not P.LocalRecordingEnabled() and not P.PeerEpoch() and not S.RankedReady())
+    Case("local recording enabled without ranked epoch",function()
+        assert(P.LocalRecordingEnabled() and not P.PeerEpoch() and not S.RankedReady())
     end)
     return pass,fail
 end
@@ -1152,9 +1153,9 @@ function P.RunSessionSelfTest()
     evidence.client="retail"
     v=assert(SessionStats(h,5));assert(v.total==0 and v.winRate==nil and v.rating==nil)
     assert(not SessionStats(h,6));replay.scope="SIMULATED";assert(SessionStats(h,1,replay).rating==nil)
-    h.scope="SIMULATED";assert(not SessionStats(h,0));assert(P.ReadSessionStats().state=="disabled" and not P.StartSession(true))
+    h.scope="SIMULATED";assert(not SessionStats(h,0));assert(P.LocalRecordingEnabled() and not P.PeerEpoch())
     -- Both encodings must preserve run counters and the exact session row
-    -- boundary, including through a storage-owner write while gates are off.
+    -- boundary, including through a storage-owner write.
     for _,client in ipairs({"forever","retail"}) do
         local me="Player-1-AAA"
         local hist=assert(ns.PersonalHistory.OpenLocal(client,me))
@@ -1186,7 +1187,8 @@ function P.RunSessionSelfTest()
             local part=c.clients[client]
             assert(part.localHistory.version==raw.version and part.sessionStartIndex==1 and part.runCounter==2)
             assert(d.ReadLocalHistory().overall.wins==1)
-            assert(not d.RecordLocalObservation("run-2",R(2,"won")) and writes==1)
+            assert(not d.RecordLocalObservation("run-1",R(2,"won")) and writes==1)
+            assert(not d.RecordLocalObservation("run-2",R(2,"won"),{scope="PEER"}) and writes==1)
             part.runCounter=1;assert(d.Snapshot().state=="unavailable" and not d.Probe() and writes==1)
             part.runCounter=2;part.sessionStartIndex=3;assert(d.Snapshot().state=="unavailable" and writes==1)
         end
@@ -1217,7 +1219,7 @@ function P.RunSelfTest(emit)
         local ok,err=pcall(fn);if ok then passed=passed+1 else failed=failed+1 end
         emit("DR | SIMULATED | "..(ok and "PASS " or "FAIL ")..label..(ok and "" or ": "..tostring(err)))
     end
-    Case("session statistics projection and disabled live gate",P.RunSessionSelfTest)
+    Case("session statistics projection and local recording isolation",P.RunSessionSelfTest)
     local me,alt="Player-1-AAA","Player-2-BBB"
     for _,client in ipairs({"forever","retail"}) do
         local other=client=="forever" and "retail" or "forever"

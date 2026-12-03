@@ -1,7 +1,7 @@
 local _,ns=...
--- One lifecycle owner for the opt-in, gated live adapter and isolated QA.
+-- One lifecycle owner for local recording, separately gated peer exchange and QA.
 -- The live adapter never enters the simulation stores or awards authority
--- to a peer claim. Both recording and peer communication are build-locked.
+-- to a peer claim.
 local P={}
 ns.CompetitiveLifecycle=P
 local Store=ns.CompetitiveStorage
