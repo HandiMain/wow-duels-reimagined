@@ -33,7 +33,9 @@ print("Opponent discovery simulated protocol and live wiring mock: PASS")
 local previous=sent
 assert(loadfile("addon/DuelsReimagined/Core/PeerAgreement.lua"))("DuelsReimagined",ns)
 local A=ns.PeerAgreement
-local ap,af=A.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(A.RunSelfTest==nil,"agreement self-tests must not ship")
+local exchangeTests=assert(loadfile("tools/community/fixtures/CompetitiveExchangeSelfTests.lua"))("DuelsReimagined",ns)
+local ap,af=exchangeTests.Agreement(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(ap==25 and af==0 and sent==previous and P.GetSnapshot().state=="checking","isolated agreement suite")
 assert(A.GetSnapshot().state=="disabled" and not A.GetSnapshot().rankEligible,"live agreement gate")
 print("Peer agreement isolated protocol: PASS")
@@ -41,7 +43,8 @@ print("Peer agreement isolated protocol: PASS")
 -- Result confirmation stays isolated from both existing live and simulated peer states.
 assert(loadfile("addon/DuelsReimagined/Core/ResultConfirmation.lua"))("DuelsReimagined",ns)
 local R=ns.ResultConfirmation
-local rp,rf=R.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(R.RunSelfTest==nil,"confirmation self-tests must not ship")
+local rp,rf=exchangeTests.Confirmation(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(rp==21 and rf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated result confirmation suite")
 assert(R.GetSnapshot().state=="disabled" and not R.GetSnapshot().rankEligible and A.GetSnapshot().state=="disabled","live competitive gates")
 print("Result confirmation isolated records: PASS")
@@ -171,7 +174,8 @@ print("Sync protocol isolated packet lifecycle: PASS")
 assert(loadfile("addon/DuelsReimagined/Core/CompetitiveManifest.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/CompetitiveIntegrity.lua"))("DuelsReimagined",ns)
 local I=ns.CompetitiveIntegrity
-local ip,ifail=I.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(I.RunSelfTest==nil and I.RunReviewSelfTest==nil,"integrity self-tests must not ship")
+local ip,ifail=exchangeTests.Integrity(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(ip==13 and ifail==0 and sent==previous and P.GetSnapshot().state=="checking","isolated compatibility")
 assert(I.GetSnapshot().state=="disabled" and not I.GetSnapshot().rankEligible and not I.GetSnapshot().originVerified
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount

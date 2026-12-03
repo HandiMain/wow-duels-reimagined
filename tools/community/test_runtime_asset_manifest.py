@@ -141,6 +141,12 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertNotIn("RunBalanceSelfTest", source)
         self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/CompetitivePolicySelfTests.lua").is_file())
         self.assertNotIn("CompetitivePolicySelfTests.lua", toc)
+        for module in ("PeerAgreement", "ResultConfirmation", "CompetitiveIntegrity"):
+            source = (ADDON / ("Core/" + module + ".lua")).read_text(encoding="utf-8")
+            self.assertNotIn("RunSelfTest", source)
+            self.assertNotIn("RunReviewSelfTest", source)
+        self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/CompetitiveExchangeSelfTests.lua").is_file())
+        self.assertNotIn("CompetitiveExchangeSelfTests.lua", toc)
         for before, after in (
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),
