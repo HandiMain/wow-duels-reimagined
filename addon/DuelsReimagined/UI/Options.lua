@@ -94,7 +94,7 @@ local narrowStudio=false
 local previewOpen=true
 local function StudioWidth(width)
     if width<740 then return nil end
-    return math.min(width-340,math.max(400,math.floor(width*.62)))
+    return math.min(width-340,math.max(400,math.floor(width*.59)))
 end
 local function LayoutPreview()
     if not previewPanel then return end
@@ -721,8 +721,8 @@ do
     boundarySoundPreview.optionsVisible=function()return Boundary() and Settings.Get("boundarySound")==true end
     soundActions[boundarySoundChoice]={button=boundarySoundPreview,enabled=boundarySoundPreview.optionsVisible}
     local cardsByName={}
-    local expanded
-    local accordionKey={}
+    local selected=groups[1]
+    local categoryMotion={}
     local editorCards,editorEntries,studioKind
     local function BindEntry(entry,parent,owner,reveal)
         local widget=entry.widget
@@ -792,183 +792,118 @@ do
         end
         return y+6
     end
-    -- Leave all category headers in view whenever the viewport has room.
-    -- Extremely short windows retain the outer scroll as a safe fallback.
-    local function AccordionBudget(viewHeight,headerTotal)
-        return math.max(100,math.floor(viewHeight-headerTotal))
+    -- One fixed selector and one shared settings viewport. Reuse the existing
+    -- controls; category changes never move or duplicate their preferences.
+    local categoryIcons={Interface=1,["Duel Widget"]=2,["Duel Preparation"]=3,Integrations=4}
+    local settingsCard=Card(appearance,0,100)
+    settingsCard.optionsBand:SetHeight(38)
+    local settingsIcon=Style.StudioGlyph(settingsCard.optionsBand,1,25)
+    settingsIcon:SetPoint("LEFT",settingsCard.optionsBand,"LEFT",10,0)
+    local settingsTitle=Style.Text(settingsCard.optionsBand,"Interface",19,C.pale)
+    settingsTitle:SetPoint("LEFT",settingsCard.optionsBand,"LEFT",42,0)
+    settingsTitle:SetPoint("RIGHT",settingsCard.optionsBand,"RIGHT",-10,0)
+    settingsTitle:SetJustifyH("LEFT")
+    local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)
+    settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)
+    settingsScroll:SetPoint("BOTTOMRIGHT",settingsCard,"BOTTOMRIGHT",-3,4)
+    settingsScroll:EnableMouseWheel(true)
+    local settingsBody=CreateFrame("Frame",nil,settingsScroll)
+    settingsBody:SetSize(1,1);settingsScroll:SetScrollChild(settingsBody)
+    local settingsBar=Widgets.ScrollBar(settingsScroll,
+        function()return settingsScroll:GetHeight(),settingsBody:GetHeight(),settingsScroll:GetVerticalScroll()end,
+        function(v)settingsScroll:SetVerticalScroll(v)end,{})
+    appearance.settingsOwner,appearance.settingsBar=settingsScroll,settingsBar
+    local function ClampSettings()
+        if settingsScroll.UpdateScrollChildRect then settingsScroll:UpdateScrollChildRect()end
+        local limit=math.max(0,settingsBody:GetHeight()-settingsScroll:GetHeight())
+        settingsScroll:SetVerticalScroll(math.max(0,math.min(limit,settingsScroll:GetVerticalScroll())))
+        settingsBar:Refresh()
     end
-    local function ExpandedHeight(g)
-        local headerTotal=0
-        for _,item in ipairs(groups) do headerTotal=headerTotal+item.headerHeight+9 end
-        return g.headerHeight+math.min(g.contentHeight+3,AccordionBudget(appearance.scrollOwner:GetHeight(),headerTotal))
-    end
-    local function ClampGroup(g)
-        local sf=g.viewport
-        if sf.UpdateScrollChildRect then sf:UpdateScrollChildRect() end
-        local limit=math.max(0,g.body:GetHeight()-sf:GetHeight())
-        local offset=math.max(0,math.min(limit,sf:GetVerticalScroll()))
-        if offset~=sf:GetVerticalScroll() then sf:SetVerticalScroll(offset) end
-        g.bar:Refresh()
-    end
-    local function SetGroupHeight(g,height,visible)
-        g.card:SetHeight(height)
-        g.viewport:SetHeight(math.max(1,height-g.headerHeight-3))
-        g.viewport:SetShown(visible)
-        if visible then ClampGroup(g) end
-    end
-    local function PositionCards()
-        local y=0
+    settingsScroll:SetScript("OnVerticalScroll",function()settingsBar:Refresh()end)
+    settingsScroll:SetScript("OnMouseWheel",function(sf,delta)
+        local limit=math.max(0,settingsBody:GetHeight()-sf:GetHeight())
+        sf:SetVerticalScroll(math.max(0,math.min(limit,sf:GetVerticalScroll()-delta*48)))
+        settingsBar:Refresh();Widgets.CloseChoices()
+    end)
+    local function PaintSelection()
         for _,g in ipairs(groups) do
-            local card=g.card
-            card:ClearAllPoints();card:SetPoint("TOPLEFT",appearance,"TOPLEFT",0,-y)
-            card.scrollTop=y
-            -- Row offsets remain relative to their own scroll child.
-            y=y+card:GetHeight()+9
+            local on=g==selected
+            g.button.plate:SetStyle(on and "studioSelected" or "studioAccordion")
+            g.body:SetShown(on)
+            if not on then g.body:SetAlpha(1)end
         end
-        local owner=appearance.scrollOwner
-        appearance:SetHeight(math.max(y,owner:GetHeight()-.5,1))
-        if owner.UpdateScrollChildRect then owner:UpdateScrollChildRect() end
-        local limit=math.max(0,appearance:GetHeight()-owner:GetHeight())
-        if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end
-        appearance.scrollBar:Refresh()
+        local slot=categoryIcons[selected.name]
+        local x,y=slot%4,math.floor(slot/4)
+        settingsIcon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
+        settingsTitle:SetText(selected.name)
     end
-    local function FinishAccordion()
-        Motion.Stop(accordionKey)
-        for _,g in ipairs(groups) do
-            local on=g==expanded
-            SetGroupHeight(g,on and ExpandedHeight(g) or g.headerHeight,on)
-            g.body:SetAlpha(1)
-            g.chevron:SetPhase(on and 1 or 0)
-            g.accent:SetAlpha(on and .90 or 0)
-            g.card.optionsPlate:SetStyle(on and "studioExpanded" or "studioAccordion")
-            g.card.optionsFace:SetAlpha(on and 1 or 0)
-            g.card.optionsSeam:SetShown(on)
-        end
-        PositionCards()
-    end
-    local function SelectGroup(g,force)
+    local function SelectGroup(g,immediate)
         Widgets.CloseChoices()
-        local previous=expanded
-        expanded=(force or expanded~=g) and g or nil
-        if previous==expanded then FinishAccordion();return end
-        Motion.Stop(accordionKey)
-        if Settings.Get("reduceMotion") or not appearance.scrollOwner:IsVisible() then
-            FinishAccordion();return
+        local changed=g~=selected
+        Motion.Stop(categoryMotion)
+        selected=g
+        PaintSelection()
+        appearance:Relayout(appearance:GetWidth())
+        if changed then settingsScroll:SetVerticalScroll(0);settingsBar:Refresh()end
+        g.body:SetAlpha(1)
+        if changed and not immediate and not Settings.Get("reduceMotion") and settingsScroll:IsVisible() then
+            g.body:SetAlpha(.55)
+            Motion.Value(categoryMotion,.55,1,.14,function(_,v)g.body:SetAlpha(v)end)
         end
-        local starts={}
-        for _,item in ipairs(groups) do
-            starts[item]=item.card:GetHeight()
-            if item==expanded or starts[item]>item.headerHeight then item.viewport:Show() end
-            item.accent:SetAlpha(item==expanded and .90 or 0)
-            item.card.optionsPlate:SetStyle(item==expanded and "studioExpanded" or "studioAccordion")
-            item.card.optionsFace:SetAlpha(item==expanded and 1 or 0)
-            item.card.optionsSeam:SetShown(item==expanded)
-        end
-        Motion.Value(accordionKey,0,1,.20,function(_,v)
-            for _,item in ipairs(groups) do
-                local maximum=ExpandedHeight(item)
-                local target=item==expanded and maximum or item.headerHeight
-                local height=starts[item]+(target-starts[item])*v
-                SetGroupHeight(item,height,height>item.headerHeight or item==expanded)
-                local fraction=math.max(0,math.min(1,(height-item.headerHeight)/math.max(1,maximum-item.headerHeight)))
-                item.body:SetAlpha(fraction);item.chevron:SetPhase(fraction)
-            end
-            PositionCards()
-            if v>=1 then FinishAccordion() end
-        end)
     end
-    local function RevealGroup(g)
-        SelectGroup(g,true)
-        FinishAccordion()
-        local owner=appearance.scrollOwner
-        local current,height=owner:GetVerticalScroll(),owner:GetHeight()
-        if g.card.scrollTop<current or g.card.scrollTop+g.card:GetHeight()>current+height then
-            local limit=math.max(0,appearance:GetHeight()-height)
-            owner:SetVerticalScroll(math.max(0,math.min(g.card.scrollTop,limit)))
-        end
-        appearance.scrollBar:Refresh()
-    end
-    local accordionIcons={Interface=1,["Duel Widget"]=2,["Duel Preparation"]=3,Integrations=4}
-    local descriptions={Interface="Fonts, behavior, access and audio.",["Duel Widget"]="Your in-game duel companion.",
-        ["Duel Preparation"]="Buffs and readiness checks.",
-        Integrations="Optional addon integration."}
+    local function RevealGroup(g)SelectGroup(g,true)end
     for _,g in ipairs(groups) do
-        local card=g.card
-        g.name=g.name or card.optionsCategory
+        g.name=g.name or g.card.optionsCategory
         cardsByName[g.name]=g
-        card.optionsTitle:SetText(g.name)
-        card.optionsIcon:Hide()
-        card.optionsPlate:SetStyle("studioAccordion")
-        card.optionsFace:SetTexCoord(.315,.435,.03,.095)
-        local icon=Style.StudioGlyph(card.optionsBand,accordionIcons[g.name],30)
-        icon:SetPoint("LEFT",card.optionsBand,"LEFT",10,0)
-        card.optionsTitle:ClearAllPoints()
-        card.optionsTitle:SetPoint("TOPLEFT",card.optionsBand,"TOPLEFT",50,-7)
-        card.optionsTitle:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-29,-7)
-        card.optionsTitle:SetHeight(25)
-        local desc=Style.Text(card.optionsBand,descriptions[g.name],11,C.text)
-        desc:SetPoint("TOPLEFT",card.optionsTitle,"BOTTOMLEFT",0,-2)
-        desc:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-30,-34);desc:SetHeight(23);desc:SetWordWrap(true)
-        local chevron=CreateFrame("Frame",nil,card.optionsBand)
-        chevron:SetSize(14,14);chevron:SetPoint("RIGHT",card.optionsBand,"RIGHT",-12,0);chevron:EnableMouse(false)
-        local upper=chevron:CreateTexture(nil,"ARTWORK");upper:SetColorTexture(.91,.70,.34,1);upper:SetSize(8,1.5)
-        local lower=chevron:CreateTexture(nil,"ARTWORK");lower:SetColorTexture(.91,.70,.34,1);lower:SetSize(8,1.5)
-        g.chevron={SetPhase=function(_,v)
-            local a=-v*math.pi/2
-            for i,t in ipairs({upper,lower}) do
-                local x,y=0,i==1 and 2.5 or -2.5
-                t:ClearAllPoints();t:SetPoint("CENTER",chevron,"CENTER",x*math.cos(a)-y*math.sin(a),x*math.sin(a)+y*math.cos(a))
-                t:SetRotation((i==1 and -math.pi/4 or math.pi/4)+a)
-            end
-        end}
-        g.chevron:SetPhase(0)
-        g.desc=desc
-        g.accent=Style.FeedbackOverlay(card,{corner=10,inset=1,fill=C.gold,edge={1,.72,.28,1},shine=.025,rim=1});g.accent:SetAlpha(0)
-        g.viewport=CreateFrame("ScrollFrame",nil,card)
-        g.viewport:SetPoint("TOPLEFT",card.optionsBand,"BOTTOMLEFT",2,-1)
-        g.viewport:SetPoint("TOPRIGHT",card.optionsBand,"BOTTOMRIGHT",-2,-1)
-        g.viewport:SetHeight(1);g.viewport:EnableMouseWheel(true);g.viewport:Hide()
-        g.body=CreateFrame("Frame",nil,g.viewport)
-        g.body:SetSize(1,1);g.viewport:SetScrollChild(g.body)
-        g.bar=Widgets.ScrollBar(g.viewport,
-            function()return g.viewport:GetHeight(),g.body:GetHeight(),g.viewport:GetVerticalScroll()end,
-            function(v)g.viewport:SetVerticalScroll(v)end,{})
-        g.viewport:SetScript("OnVerticalScroll",function()g.bar:Refresh()end)
-        g.viewport:SetScript("OnMouseWheel",function(sf,delta)
-            local limit=math.max(0,g.body:GetHeight()-sf:GetHeight())
-            sf:SetVerticalScroll(math.max(0,math.min(limit,sf:GetVerticalScroll()-delta*48)))
-            g.bar:Refresh();Widgets.CloseChoices()
-        end)
-        g.viewport:HookScript("OnShow",function()ClampGroup(g)end)
-        card.optionsBand:RegisterForClicks("LeftButtonUp")
-        card.optionsBand:SetScript("OnClick",function()SelectGroup(g,false)end)
-        Widgets.PressFeedback(card.optionsBand,nil)
+        g.card:Hide()
+        local label=g.name=="Duel Preparation" and "Preparation" or g.name
+        g.button=Style.StudioAction(appearance,label,categoryIcons[g.name],false)
+        g.button.plate:SetStyle("studioAccordion")
+        g.button:SetScript("OnClick",function()SelectGroup(g,false)end)
+        g.body=CreateFrame("Frame",nil,settingsBody)
+        g.body:SetPoint("TOPLEFT",settingsBody,"TOPLEFT")
+        g.body:SetPoint("TOPRIGHT",settingsBody,"TOPRIGHT")
+        g.body:SetHeight(1);g.body:Hide()
         for _,entry in ipairs(g.entries) do
-            BindEntry(entry,g.body,g.viewport,function()RevealGroup(g)end)
+            BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)
         end
     end
     for _,old in ipairs({"Appearance","Window Behavior","Addon Access","Sounds","Interface Sounds"}) do cardsByName[old]=cardsByName.Interface end
+    local function CategoryGeometry(width,height,scale)
+        local cw=math.max(1,width-8)
+        local gap=8
+        local bh=math.ceil(42*math.max(1,scale))
+        local bw=math.max(1,(cw-gap)/2)
+        local top=2*bh+gap+12
+        return cw,bw,bh,top,math.max(130,height-top-3)
+    end
     function appearance:Relayout(width)
         if not width or width<=1 then return end
-        Motion.Stop(accordionKey)
         local scale=Settings.Get("fontScale") or 1
-        local cardWidth=math.max(1,width-18)
-        for _,g in ipairs(groups) do
-            g.headerHeight=math.ceil(scale>1.2 and 78 or 60)
-            g.card:SetWidth(cardWidth);g.card.optionsBand:SetHeight(g.headerHeight-2)
-            g.card.optionsTitle:SetHeight(scale>1.2 and 31 or 24)
-            g.desc:ClearAllPoints();g.desc:SetPoint("TOPLEFT",g.card.optionsTitle,"BOTTOMLEFT",0,-2)
-            g.desc:SetPoint("TOPRIGHT",g.card.optionsBand,"TOPRIGHT",-30,scale>1.2 and -40 or -33)
-            g.desc:SetHeight(scale>1.2 and 33 or 24)
-            -- A dedicated gutter prevents the inner scrollbar covering a toggle.
-            local bodyWidth=math.max(1,cardWidth-18)
-            g.body:SetWidth(bodyWidth)
-            local total=LayoutEntries(g.entries,g.body,bodyWidth,5,0)
-            g.contentHeight=total+2
-            g.body:SetHeight(math.max(1,g.contentHeight))
+        local owner=appearance.scrollOwner
+        local cw,bw,bh,top,ph=CategoryGeometry(width,owner:GetHeight(),scale)
+        for i,g in ipairs(groups) do
+            g.button:ClearAllPoints()
+            g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%2)*(bw+8),-math.floor((i-1)/2)*(bh+8))
+            g.button:SetSize(bw,bh)
         end
-        FinishAccordion()
+        settingsCard:ClearAllPoints()
+        settingsCard:SetPoint("TOPLEFT",appearance,"TOPLEFT",0,-top)
+        settingsCard:SetSize(cw,ph)
+        settingsCard.optionsBand:SetHeight(scale>1.2 and 48 or 38)
+        local bodyWidth=math.max(1,cw-22)
+        settingsBody:SetWidth(bodyWidth)
+        local total=LayoutEntries(selected.entries,selected.body,bodyWidth,5,0)
+        selected.body:SetHeight(math.max(1,total))
+        settingsBody:SetHeight(math.max(1,total))
+        ClampSettings()
+        appearance:SetHeight(math.max(top+ph+3,owner:GetHeight()))
+        if owner.UpdateScrollChildRect then owner:UpdateScrollChildRect()end
+        local limit=math.max(0,appearance:GetHeight()-owner:GetHeight())
+        if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit)end
+        appearance.scrollBar:Refresh()
     end
+    PaintSelection()
     function Options.JumpSection(name)
         -- Legacy navigation resolves directly to the single effect editor.
         if name=="Combat Visuals" or name=="Visuals & Effects" or name=="Customization Studio" then
@@ -1062,7 +997,7 @@ do
         panel.Layout()
     end
     appearance:Relayout(appearance:GetWidth())
-    appearance.scrollOwner:HookScript("OnHide",function()Motion.Stop(accordionKey)end)
+    appearance.scrollOwner:HookScript("OnHide",function()Motion.Stop(categoryMotion);selected.body:SetAlpha(1)end)
 end -- Options layout scope
 
 -- During a live slider drag repaint only its reset/modified indicator.
@@ -1249,16 +1184,17 @@ local function ScrollPage(key)
 end
 function Options.GetPageScroll(pageKey)
     local page = ScrollPage(pageKey)
-    return page and page.scrollOwner:GetVerticalScroll() or 0
+    return page and (page.settingsOwner or page.scrollOwner):GetVerticalScroll() or 0
 end
 function Options.SetPageScroll(pageKey, offset)
     local page = ScrollPage(pageKey)
     if not page or type(offset) ~= "number" then return end
-    local owner = page.scrollOwner
+    local owner = page.settingsOwner or page.scrollOwner
     page:Relayout(page:GetWidth())
-    local limit = math.max(0, page:GetHeight() - owner:GetHeight())
+    local limit = math.max(0, owner:GetScrollChild():GetHeight() - owner:GetHeight())
     owner:SetVerticalScroll(math.max(0, math.min(limit, offset)))
-    page.scrollBar:Refresh()
+    local bar=page.settingsBar or page.scrollBar
+    bar:Refresh()
 end
 
 previewPanel=ns.OptionsPreview.Create(Window.content,function()

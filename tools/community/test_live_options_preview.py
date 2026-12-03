@@ -112,7 +112,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('controlSkin:SetAlpha(0)',w)
         self.assertIn('Style.Plate(control,"studioControl",{corner=7})',w)
         self.assertIn('visual:SetHeight(maxHeight);sound:SetHeight(maxHeight)',o)
-        self.assertIn('local accordionIcons={Interface=1',o)
+        self.assertIn('local categoryIcons={Interface=1',o)
         self.assertIn('Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,25)',o)
         self.assertIn('function Style.StudioAction(parent,caption,slot,primary)',s)
 
@@ -126,10 +126,10 @@ class LiveOptionsPreviewTests(unittest.TestCase):
             self.assertIn(b"tRNS",art)
         for name in ("studioAccordion","studioExpanded","studioCard","studioShell","studioPrimary","studioSelected","studioControl"):
             self.assertIn(name+' = { path=PLATE_ROOT .. "StudioPlates.png"',s)
-        self.assertIn('g.card.optionsPlate:SetStyle(on and "studioExpanded" or "studioAccordion")',o)
+        self.assertIn('g.button.plate:SetStyle(on and "studioSelected" or "studioAccordion")',o)
         self.assertIn('math.ceil(30*scale)',o)
         self.assertIn('Style.ResizeText(widget.name,14)',o)
-        self.assertIn('g.headerHeight=math.ceil(scale>1.2 and 78 or 60)',o)
+        self.assertIn('local bh=math.ceil(42*math.max(1,scale))',o)
         self.assertIn('picker.control:SetWidth(pickerControl)',p)
         self.assertIn('header:SetHeight(58)',p)
         self.assertIn('play:SetSize(bw,32)',p)
@@ -137,8 +137,8 @@ class LiveOptionsPreviewTests(unittest.TestCase):
 
     def test_studio_chrome_keeps_existing_controls_and_renderers(self):
         o,p,s=(read(f"UI/{name}.lua") for name in ("Options","OptionsPreview","Style"))
-        self.assertIn('g.accent:SetAlpha(on and .90 or 0)',o)
-        self.assertIn('g.card.optionsPlate:SetStyle(on and "studioExpanded" or "studioAccordion")',o)
+        self.assertIn('g.body:SetShown(on)',o)
+        self.assertIn('g.button.plate:SetStyle(on and "studioSelected" or "studioAccordion")',o)
         self.assertIn('card.optionsFace:SetTexCoord(.56,.69,.03125,.10)',o)
         self.assertIn('Style.Fill(f,{.022,.023,.024,1})',p)
         self.assertIn('if opts.center==false then m:Hide() end',s)

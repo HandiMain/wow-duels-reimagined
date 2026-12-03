@@ -13,7 +13,7 @@ class CompactDefaultWindowTests(unittest.TestCase):
     def test_larger_default_preserves_compact_minimum(self):
         window = source("UI/Window.lua")
         self.assertIn("local MIN_WIDTH, MIN_HEIGHT = 1050, 650", window)
-        self.assertIn("local DEFAULT_WIDTH, DEFAULT_HEIGHT, EDGE = 1240, 770, 16", window)
+        self.assertIn("local DEFAULT_WIDTH, DEFAULT_HEIGHT, EDGE = 1400, 770, 16", window)
         self.assertIn("frame:SetSize(DEFAULT_WIDTH, DEFAULT_HEIGHT)", window)
         self.assertIn("math.min(MIN_WIDTH, maxW)", window)
         self.assertIn("math.min(MIN_HEIGHT, maxH)", window)

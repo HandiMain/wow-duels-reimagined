@@ -4,7 +4,7 @@ local C = Style.color
 -- Default matches the approved larger in-game layout. Keep the older
 -- minimum available for players who prefer a compact, resizable window.
 local MIN_WIDTH, MIN_HEIGHT = 1050, 650
-local DEFAULT_WIDTH, DEFAULT_HEIGHT, EDGE = 1240, 770, 16
+local DEFAULT_WIDTH, DEFAULT_HEIGHT, EDGE = 1400, 770, 16
 
 local Window = {}
 ns.Window = Window

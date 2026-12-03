@@ -5,17 +5,17 @@ import unittest
 ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
 def read(path): return (ROOT/path).read_text(encoding="utf-8")
 class ResponsiveSettingsTests(unittest.TestCase):
-    def test_accordion_and_independent_studio_scroll(self):
+    def test_category_selector_and_independent_studio_scroll(self):
         o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
         self.assertEqual(len(re.findall(r"=Page\(",o)),1)
         self.assertIn('local editor=CreateFrame("ScrollFrame",nil,f)',p)
-        self.assertIn('local editorBody=CreateFrame("Frame",nil,editor)',p)
-        self.assertIn("expanded=(force or expanded~=g) and g or nil",o)
-        self.assertIn("Motion.Value(accordionKey,0,1,.20",o)
+        self.assertIn('local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)',o)
+        self.assertIn("local selected=groups[1]",o)
+        self.assertIn("Motion.Value(categoryMotion,.55,1,.14",o)
         self.assertIn('Settings.Get("reduceMotion")',o)
-        self.assertIn("SetGroupHeight(g,on and ExpandedHeight(g) or g.headerHeight,on)",o)
-        self.assertIn("g.viewport:SetShown(visible)",o)
+        self.assertIn("g.body:SetShown(on)",o)
         self.assertIn("if content.Relayout then content:Relayout(content:GetWidth()) end",o)
+        self.assertNotIn("AccordionBudget",o)
     def test_responsive_geometry_and_scroll_clamp(self):
         o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
         self.assertIn("local usable=math.max(1,width-2*padding)",o)
@@ -135,32 +135,36 @@ end
         self.assertIn('ns.Navigation.SelectKey("options","widget")',h)
         self.assertIn('widget="Duel Widget"',n)
 
-    def test_expanded_body_scroll_budget_and_search_owner(self):
+    def test_fixed_category_geometry_and_search_owner(self):
         o=read("UI/Options.lua")
-        self.assertIn('g.viewport=CreateFrame("ScrollFrame",nil,card)',o)
-        self.assertIn('g.viewport:SetScrollChild(g.body)',o)
-        self.assertIn('BindEntry(entry,g.body,g.viewport,function()RevealGroup(g)end)',o)
-        self.assertIn('g.body:SetHeight(math.max(1,g.contentHeight))',o)
-        self.assertIn('g.viewport:SetHeight(math.max(1,height-g.headerHeight-3))',o)
-        self.assertIn('local limit=math.max(0,g.body:GetHeight()-sf:GetHeight())',o)
-        self.assertNotIn('e.widget.optionsY=y+g.headerHeight',o)
+        self.assertEqual(o.count('local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)'),1)
+        self.assertIn('settingsScroll:SetScrollChild(settingsBody)',o)
+        self.assertIn('BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)',o)
+        self.assertIn('settingsBody:SetHeight(math.max(1,total))',o)
+        self.assertIn('local limit=math.max(0,settingsBody:GetHeight()-settingsScroll:GetHeight())',o)
         self.assertIn('widget.optionsY=offset+y',o)
-        self.assertIn('g.bar:Refresh()',o)
-        self.assertIn('RevealGroup(g)',o)
+        self.assertIn('settingsBar:Refresh()',o)
+        self.assertIn('page.settingsOwner or page.scrollOwner',o)
+        self.assertIn('g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%2)*(bw+8),-math.floor((i-1)/2)*(bh+8))',o)
         import shutil, subprocess
         lua=shutil.which("lua5.1") or shutil.which("lua")
         if not lua:
             self.skipTest("Lua interpreter unavailable")
-        code="local function AccordionBudget"+o.split("local function AccordionBudget",1)[1].split("local function ExpandedHeight",1)[0]
+        code="local function CategoryGeometry"+o.split("local function CategoryGeometry",1)[1].split("function appearance:Relayout",1)[0]
         code+="""
--- Four 60px headers plus their gaps, at the screenshot's approximate height.
-assert(AccordionBudget(540,276)==264)
-assert(276+AccordionBudget(540,276)==540)
--- At a larger font scale, the headers consume more space.
-assert(AccordionBudget(540,348)==192)
--- Tiny windows use a bounded outer-scroll fallback, never a zero-height editor.
-assert(AccordionBudget(300,276)==100)
--- A fractional UI size may not produce a fractional overflow.
-assert(AccordionBudget(540.8,276)==264)
+for _,width in ipairs({290,370,430,700}) do
+    for _,height in ipairs({440,540,650}) do
+        for _,scale in ipairs({.8,1,1.3}) do
+            local cw,bw,bh,top,ph=CategoryGeometry(width,height,scale)
+            assert(bw>0 and bh>=42)
+            assert(2*bw+8==cw)
+            assert(top>=2*bh+8)
+            assert(ph>=130)
+            assert(top+ph+3==height)
+        end
+    end
+end
+local _,_,_,top,ph=CategoryGeometry(260,180,1.3)
+assert(ph==130 and top+ph+3>180)
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)

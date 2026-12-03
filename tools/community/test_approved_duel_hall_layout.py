@@ -12,10 +12,10 @@ def read(name):
 
 class ApprovedDuelHallLayoutTests(unittest.TestCase):
     def test_default_window_has_separate_nonoverlapping_regions(self):
-        # Default matches the player's approved larger 1240x770 window.
+        # Default matches the player's approved wider 1400x770 window.
         # The smaller minimum remains available via the resize corner. Reflow at smaller effective screen resolutions
         # still requires visual inspection.
-        width, height = 1240, 770
+        width, height = 1400, 770
         inset, header, footer, rail = 6, 72, 50, 226
         self.assertLess(rail, width - 2 * inset)
         self.assertGreater(height - 2 * inset - header - footer, 450)
