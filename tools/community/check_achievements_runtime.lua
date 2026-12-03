@@ -4,6 +4,7 @@ for _,name in ipairs({"ResultConfirmation","MatchLedger","PersonalHistory","Comp
     assert(loadfile(base.."Core/"..name..".lua"))("DuelsReimagined",ns)
 end
 assert(loadfile(base.."UI/CompetitivePreview.lua"))("DuelsReimagined",ns)
+assert(loadfile("tools/community/fixtures/competitive_preview.lua"))("DuelsReimagined",ns)
 local function Row(a,id)for _,r in ipairs(a.rows) do if r.id==id then return r end end end
 for _,client in ipairs({"retail","forever"}) do
     local function Eval(events)return ns.Achievements.Evaluate(ns.CompetitivePreview.Build(client,events))end

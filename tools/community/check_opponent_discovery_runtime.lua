@@ -176,7 +176,7 @@ assert(I.GetSnapshot().state=="disabled" and not I.GetSnapshot().rankEligible an
 print("Competitive integrity isolated compatibility: PASS")
 
 local sp,sf=ns.SeasonRules.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
-assert(sp==23 and sf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated season policy")
+assert(sp==24 and sf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated season policy")
 assert(ns.SeasonRules.GetSnapshot().state=="disabled" and not ns.SeasonRules.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"season QA never writes live data")

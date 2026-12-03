@@ -76,6 +76,7 @@ function U.Create(parent,callbacks,owner)
         return not motion or ns.Settings and ns.Settings.Get and ns.Settings.Get("reduceMotion")==true
     end
     local function PaintSample(tile,run)
+        if run==nil then run=hovered==tile end
         local r=tile.item
         if not tile.effectSample then return end
         if r and r.kind=="effect" and tile:IsVisible() then
@@ -196,7 +197,7 @@ function U.Create(parent,callbacks,owner)
                     tile.art:SetColorTexture(.025,.025,.035,1);tile.art:SetTexCoord(0,1,0,1)
                     tile.art:SetVertexColor(1,1,1,1);tile.crest:Hide()
                     if not tile.effectSample then tile.effectSample=P.CreateEffectLayer(tile.picture,tile.art) end
-                    PaintSample(tile,hovered==tile)
+                    PaintSample(tile)
                 end
                 tile.crest:SetDesaturated(not r.earned)
                 tile.art:SetDesaturated(not r.earned)

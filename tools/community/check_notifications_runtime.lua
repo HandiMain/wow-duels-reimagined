@@ -6,6 +6,9 @@ local function Frame(kind,name,parent)
     local function noop() end
     function f:SetSize(w,h) self.width,self.height=w,h end
     function f:GetHeight() return self.height end
+    function f:GetFrameLevel() return self.level or 1 end
+    function f:SetFrameLevel(v) self.level=v end
+    function f:SetShown(v) if v then self:Show() else self:Hide() end end
     function f:GetWidth() return self.width end
     function f:SetScale(v) self.scale=v end
     function f:GetScale() return self.scale end

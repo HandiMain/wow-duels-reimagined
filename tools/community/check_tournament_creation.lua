@@ -48,7 +48,15 @@ assert(hp==72 and hf==0,"tournament host recovery QA failed")
 local np,nf=ns.TournamentRegistration.RunPrivateNetworkSelfTest(print)
 assert(np==2 and nf==0,"private tournament lifecycle QA failed")
 assert(loadfile(root.."/Core/TournamentSession.lua"))("DuelsReimagined",ns)
-assert(ns.TournamentSession.RunGateSelfTest(),"private tournament network gate QA failed")
+-- Exercise the disabled-build rejection contract only in this offline namespace.
+-- The enabled production transport is tested separately by check_tournament_production_runtime.lua.
+local enabled=ns.CompetitiveStorage.TournamentEnabled
+assert(enabled() and not ns.CompetitiveStorage.TournamentTestEnabled())
+ns.CompetitiveStorage.TournamentEnabled=function()return false end
+local gateOK,gateResult=pcall(ns.TournamentSession.RunGateSelfTest)
+ns.CompetitiveStorage.TournamentEnabled=enabled
+assert(gateOK and gateResult,"isolated disabled tournament gate QA failed")
+assert(ns.CompetitiveStorage.TournamentEnabled() and not ns.TournamentSession.IsActive())
 local pp,pf=ns.TournamentRegistration.RunPlayerPreviewSelfTest(print)
 assert(pp==2 and pf==0,"tournament player preview QA failed")
 local xp,xf=ns.TournamentRegistration.RunShowcaseSelfTest(print)

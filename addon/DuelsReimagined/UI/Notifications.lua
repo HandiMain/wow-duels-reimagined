@@ -163,15 +163,14 @@ local queue,seen={},{}
 local ready,loginDone=false,false
 local unsubscribePresence,unsubscribeDuel
 local delayCount=0
-local expiryTimer,expiryAt,expiryRemaining
 local lifetime={total=nil,span=1}
 -- Shared toast expiry owns the timing; this texture is presentation only.
 lifetime.layer=CreateFrame("Frame",nil,card)
 lifetime.layer:SetAllPoints(panel);lifetime.layer:SetFrameLevel(panel:GetFrameLevel()+5);lifetime.layer:EnableMouse(false)
-local lifeTrack=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,3)
-local lifeFill=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,4)
-lifeTrack:SetColorTexture(.13,.095,.055,.78);lifeFill:SetColorTexture(.86,.64,.29,.88)
-lifeTrack:Hide();lifeFill:Hide()
+lifetime.track=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,3)
+lifetime.fill=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,4)
+lifetime.track:SetColorTexture(.13,.095,.055,.78);lifetime.fill:SetColorTexture(.86,.64,.29,.88)
+lifetime.track:Hide();lifetime.fill:Hide()
 local rankGlowKey,promotionCelebrated
 local lastSound=-math.huge
 local function Plain(fn,...)
@@ -253,8 +252,8 @@ local function Place()
     panel:SetPoint("TOPLEFT",card,"TOPLEFT",0,below and -extension or 0)
     local inset=isWarning and 82 or isAch and 113 or 36
     lifetime.span=math.max(1,width-inset-22)
-    Position(lifeTrack,panel,inset,body-(isWarning and 9 or 12),lifetime.span,2)
-    lifeFill:ClearAllPoints();lifeFill:SetPoint("TOPLEFT",lifeTrack,"TOPLEFT")
+    Position(lifetime.track,panel,inset,body-(isWarning and 9 or 12),lifetime.span,2)
+    lifetime.fill:ClearAllPoints();lifetime.fill:SetPoint("TOPLEFT",lifetime.track,"TOPLEFT")
     if isAch then
         Position(achConnector,card,122,below and 0 or body-ACH_OVERLAP,166,ACH_CONNECTOR)
         achConnector:SetTexCoord(8.5/1024,339.5/1024,(below and 402.5 or 300.5)/512,(below and 300.5 or 402.5)/512)
@@ -290,27 +289,27 @@ local function Animate(from,to,duration,done)
     if animationKey==key then M.Value(key,from,to,duration,Apply) end
 end
 local function StopLifetime()
-    M.Stop(lifetime);lifeTrack:Hide();lifeFill:Hide()
+    M.Stop(lifetime);lifetime.track:Hide();lifetime.fill:Hide()
 end
 local function PaintLifetime()
-    if not expiryAt or not lifetime.total or Settings.Get("reduceMotion") or not card:IsShown() then StopLifetime();return end
+    if not lifetime.at or not lifetime.total or Settings.Get("reduceMotion") or not card:IsShown() then StopLifetime();return end
     local now=Plain(GetTime)
     if type(now)~="number" then StopLifetime();return end
-    local fraction=math.max(0,math.min(1,(expiryAt-now)/lifetime.total))
-    lifeFill:SetSize(math.max(.1,lifetime.span*fraction),2)
-    lifeTrack:Show();lifeFill:SetShown(fraction>0)
+    local fraction=math.max(0,math.min(1,(lifetime.at-now)/lifetime.total))
+    lifetime.fill:SetSize(math.max(.1,lifetime.span*fraction),2)
+    lifetime.track:Show();lifetime.fill:SetShown(fraction>0)
 end
 local function CancelExpiry(pause)
     StopLifetime()
-    if expiryTimer then
+    if lifetime.timer then
         if pause then
             local now=Plain(GetTime)
-            if type(now)=="number" and expiryAt then expiryRemaining=math.max(0,expiryAt-now) end
+            if type(now)=="number" and lifetime.at then lifetime.remaining=math.max(0,lifetime.at-now) end
         end
-        expiryTimer:Cancel();expiryTimer=nil;delayCount=delayCount-1
+        lifetime.timer:Cancel();lifetime.timer=nil;delayCount=delayCount-1
     end
-    expiryAt=nil
-    if not pause then expiryRemaining=nil;lifetime.total=nil end
+    lifetime.at=nil
+    if not pause then lifetime.remaining=nil;lifetime.total=nil end
 end
 local function StopRankGlow()
     if rankGlowKey then M.Stop(rankGlowKey);rankGlowKey=nil end
@@ -431,18 +430,18 @@ local function Paint(m)
 end
 local function StartExpiry()
     if not current or (current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
-    local seconds=expiryRemaining or ((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
+    local seconds=lifetime.remaining or ((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
     local now=Plain(GetTime)
-    expiryAt=type(now)=="number" and now+seconds or nil
+    lifetime.at=type(now)=="number" and now+seconds or nil
     lifetime.total=lifetime.total or seconds
     local m=current
     delayCount=delayCount+1
-    expiryTimer=C_Timer.NewTimer(seconds,function()
-        expiryTimer=nil;expiryAt=nil;expiryRemaining=nil;delayCount=delayCount-1
+    lifetime.timer=C_Timer.NewTimer(seconds,function()
+        lifetime.timer=nil;lifetime.at=nil;lifetime.remaining=nil;delayCount=delayCount-1
         StopLifetime()
         if current==m and card:IsShown() then Dismiss(false) end
     end)
-    if expiryAt and seconds>0 and not Settings.Get("reduceMotion") then
+    if lifetime.at and seconds>0 and not Settings.Get("reduceMotion") then
         PaintLifetime()
         -- Use absolute expiry, not eased tween progress, for the remaining time.
         M.Value(lifetime,0,1,seconds,function() PaintLifetime() end)

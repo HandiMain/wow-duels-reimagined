@@ -8,7 +8,7 @@ local folded=false
 local instanceKind,instanceID,instanceNotified,instanceHidden=nil,nil,false,false
 local instancePrefs={party="duelHUDHideDungeon",raid="duelHUDHideRaid",pvp="duelHUDHideBattleground",arena="duelHUDHideArena"}
 local tournamentActive,tournamentSuspended,switchingAnchor=false,false,false
-local tournamentUnsubscribe,tournamentRetry,previewUnsubscribe
+local tournamentUnsubscribe,tournamentRetry
 local tournamentKey
 local HEIGHTS={idle=84,selected=248,pending=220,incoming=188,active=232,result=136}
 local root=CreateFrame("Frame","DuelsReimaginedDuelHUD",UIParent)
@@ -1204,7 +1204,7 @@ function H.ResetSession()
     H.Refresh();return true
 end
 function H.GetDiagnosticResources()
-    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0)+(previewUnsubscribe and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)}
+    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)}
 end
 -- The Options entry must supersede the ordinary HUD sample rather than
 -- leaving it above the Showdown sample in Paint's priority order.
@@ -1227,7 +1227,6 @@ local login=CreateFrame("Frame");login:RegisterEvent("PLAYER_LOGIN")
 login:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then
         login:UnregisterAllEvents();ready=true
-        previewUnsubscribe=ns.TournamentRegistration.SubscribePreview(H.Refresh)
         -- The visibility owner stays subscribed while its HUD is hidden.
         pcall(login.RegisterEvent,login,"PLAYER_ENTERING_WORLD")
         pcall(login.RegisterEvent,login,"ZONE_CHANGED_NEW_AREA")
