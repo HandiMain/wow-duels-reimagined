@@ -160,6 +160,7 @@ function R.New(parent)
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
     local annotationPool={};local reviewAnalysis
+    D.playback=ns.CombatReviewPlayback and ns.CombatReviewPlayback.New(f)
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
     local dragX,dragPan,dragMoved,dragRevision
     local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
@@ -447,6 +448,10 @@ function R.New(parent)
     end
     function D.Layout(w,available,afterTimeline)
         width=math.max(620,w);local compact=width<820;local bodyY=compact and 426 or 395
+        if D.playback then
+            At(D.playback.frame,f,0,bodyY,width,D.playback.Layout(width))
+            bodyY=bodyY+104
+        end
         if afterTimeline then bodyY=afterTimeline(bodyY,width) end
         local side=math.floor(width*.39);local lw=width-side-12
         local bodyH=math.max(335,(available or 0)-bodyY-45);height=bodyY+bodyH+45;f:SetSize(width,height)
@@ -480,6 +485,7 @@ function R.New(parent)
         return height
     end
     function D.SetRecord(value,rev,noteText)
+        if D.playback then D.playback.SetRecord(value,rev) end
         if not value then
             StopDrag();note:ClearFocus();CommitNote()
             record,revision,reviewAnalysis=nil,nil,nil
