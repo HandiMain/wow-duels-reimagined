@@ -64,7 +64,7 @@ local function Add(_,root,context)
         if not Safe() then Tell("Finish combat, layout editing or solo testing first.");return end
         if unit and UnitIdentity(unit)~=id then Tell("Player is no longer available.");return end
         if not ns.CompetitiveUI.OpenContextProfile(id) then
-            Tell("Profile unavailable. Only known records or profiles from an active private test can be viewed right now.")
+            Tell("Profile unavailable. Select the player and ask them to target you, or view a known local record.")
         end
     end)
 end

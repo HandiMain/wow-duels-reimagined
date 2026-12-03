@@ -1,4 +1,4 @@
--- Two independent private-profile peers with a queued mock transport.
+-- Two independent public-profile peers with a queued mock transport.
 -- No WoW delivery, unlocks, SavedVariables or competitive evidence asserted.
 local function noop()end
 local known={first=true,seasoned=true,challenger=true}
@@ -28,7 +28,7 @@ ns.Settings={Get=function(key)assert(key=="shareDuelistProfile");return preferen
 assert(not ns.PublicProfile.IsSharingEnabled())
 preference="true";assert(not ns.PublicProfile.IsSharingEnabled())
 preference=true;assert(ns.PublicProfile.IsSharingEnabled())
-assert(not ns.PublicProfile.CanCommunicate(),"opt-in alone must not enable private sessions")
+assert(not ns.PublicProfile.CanCommunicate(),"opt-in cannot bypass unavailable transport")
 preference=false
 for _,client in ipairs({"retail","forever"}) do
     local now=100
@@ -54,8 +54,8 @@ for _,client in ipairs({"retail","forever"}) do
     local A=New(a,function()return targetA end,"a",{background="faction",border="bronze",effect="none",pins={}})
     local B=New(b,function()return targetB end,"b",{title="first",background="bronze",border="bronze",effect="none",pins={"first","seasoned","challenger"}})
     local function Take()return assert(table.remove(inbox,1))end
-    assert(not A.Request() and not A.CanRequest(b.guid) and not A.RequestFor(b.guid) and #inbox==0)
-    assert(A.Start() and A.CanRequest(b.guid) and not A.CanRequest(c.guid))
+    assert(A.CanRequest(b.guid) and not A.CanRequest(c.guid) and not A.Snapshot().enabled and #inbox==0)
+    assert(not A.CanCommunicate() and not B.CanCommunicate())
     assert(not A.RequestFor(c.guid) and #inbox==0)
     assert(A.RequestFor(b.guid) and A.RequestFor(b.guid) and #inbox==1,"repeat clicks share one request")
     assert(A.Snapshot().waitRemaining==8 and A.Snapshot().peer.guid==b.guid)
@@ -63,7 +63,7 @@ for _,client in ipairs({"retail","forever"}) do
     B.Receive(q.body,q.sender)
     assert(#inbox==0 and reads==0,"disabled peer must not respond")
     now=109;assert(A.Snapshot().state=="no_reply")
-    assert(B.Start() and A.Request())
+    assert(A.RequestFor(b.guid))
     q=Take()
     B.Receive(q.body,c.fullName);assert(#inbox==0)
     B.Receive(q.body:gsub("Player%-1%-AAA","Player-1-CCC"),q.sender);assert(#inbox==0)
@@ -83,7 +83,7 @@ for _,client in ipairs({"retail","forever"}) do
     A.Receive(reply.body.."|extra",reply.sender);assert(A.Snapshot().state=="checking")
     A.Receive(reply.body,reply.sender)
     local s=A.Snapshot()
-    assert(s.state=="received" and s.profile.scope=="PRIVATE_TEST" and s.profile.source=="PEER_REPORTED")
+    assert(s.state=="received" and s.profile.scope=="PUBLIC_PROFILE" and s.profile.source=="PEER_REPORTED")
     assert(sharingA==false,"receiving a profile never requires sharing one's own")
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
     assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
@@ -100,7 +100,7 @@ for _,client in ipairs({"retail","forever"}) do
     A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")
     now=170;assert(not A.HasReceipt(b.guid) and A.Snapshot().state=="expired" and not A.Snapshot().profile)
     assert(A.HasCached(b.guid) and A.Cached(b.guid).remaining==239,"cache lifetime not extended by reads")
-    assert(A.Request());q=Take()
+    assert(A.RequestFor(b.guid));q=Take()
     local beforeReads=reads
     sharingB=false
     B.Receive(q.body,q.sender);assert(#inbox==0 and reads==beforeReads,"revocation immediately prevents future replies")
@@ -111,17 +111,20 @@ for _,client in ipairs({"retail","forever"}) do
     assert(A.HasCached(b.guid) and not A.CanRequest(b.guid),"target loss preserves display only")
     A.EndTargetSession();assert(A.Cached().profile.peer.guid==b.guid and #inbox==0)
     now=409;assert(not A.HasCached(b.guid) and not A.Cached() and A.ResourceCounts().cached==0,"cache expires from original receipt")
-    targetA=b;assert(A.Start());available=false;assert(not A.CanCommunicate())
-    available=true;assert(A.Start());now=now+599;assert(A.CanCommunicate(),"session before deadline")
+    targetA=b;assert(A.RequestFor(b.guid));Take()
+    available=false;assert(not A.CanCommunicate() and not A.CanRequest(b.guid))
+    available=true;now=now+3;assert(A.RequestFor(b.guid));Take()
+    now=now+599;assert(A.CanCommunicate(),"session before deadline")
     now=now+1;assert(not A.CanCommunicate(),"session expiry")
-    assert(A.Start());A.Stop();assert(not A.CanCommunicate() and not A.Cached())
-    -- A fresh session may populate exactly one cache. Explicit stop erases
-    -- it even when the recipient never opens a profile.
-    assert(A.Start() and B.Start() and A.RequestFor(b.guid));q=Take()
-    B.Receive(q.body,q.sender);reply=Take();A.Receive(reply.body,reply.sender)
+    A.Stop();assert(not A.CanCommunicate() and not A.Cached())
+    -- A single click can populate exactly one cache without any manual
+    -- session setup by the responder. Explicit stop erases the cache.
+    assert(A.RequestFor(b.guid));q=Take()
+    targetB=c;B.Receive(q.body,q.sender);assert(#inbox==0,"unobserved sender cannot request appearance")
+    targetB=a;B.Receive(q.body,q.sender);reply=Take();A.Receive(reply.body,reply.sender)
     assert(A.HasCached(b.guid));A.Stop();assert(not A.HasCached(b.guid) and A.ResourceCounts().cached==0)
-    print("Private profile cache mock: PASS "..client)
-    print("Private profile protocol mock: PASS "..client)
+    print("Public profile cache mock: PASS "..client)
+    print("Public profile protocol mock: PASS "..client)
 end
 assert(not ns.PublicProfile.Snapshot().enabled)
 
@@ -213,21 +216,21 @@ for _,client in ipairs({"retail","forever"}) do
         local q=assert(table.remove(inbox,1));Message(q.to,q.body,q.sender);return q
     end
     local A,B=peers[1].PublicProfile,peers[2].PublicProfile
-    active=1;assert(not A.RequestFor(people[2].guid) and #inbox==0)
-    assert(A.Start());active=2;assert(B.Start())
-    active=1;assert(A.RequestFor(people[2].guid));local q=Deliver()
+    active=1;assert(A.CanRequest(people[2].guid) and not A.Snapshot().enabled and #inbox==0)
+    assert(A.RequestFor(people[2].guid));local q=Deliver()
     assert(#inbox==0 and reads[2]==0,"no private reply or progression read")
     now=now+9;active=1;assert(A.Snapshot().state=="no_reply")
     consent[2]=true;assert(A.RequestFor(people[2].guid))
     q=Deliver()
-    assert(#inbox==1 and reads[2]==1)
+    assert(#inbox==1 and reads[2]==1 and not B.Snapshot().enabled,"sharing does not start a viewing session")
     local answer=inbox[1]
     local before=changes[1]
     for i=1,20 do
         Message(1,answer.body,"Stranger-Realm")
         Message(1,answer.body,answer.sender,"PARTY")
         Message(1,answer.body,secret)
-        Message(1,"V1|malformed",answer.sender)
+        Message(1,"V1|"..answer.body:sub(4),answer.sender)
+        Message(1,"V2|malformed",answer.sender)
     end
     assert(changes[1]==before and #inbox==1,"unaccepted packets must not invalidate UI")
     Deliver();active=1
@@ -243,11 +246,12 @@ for _,client in ipairs({"retail","forever"}) do
     for i=1,20 do Message(1,answer.body,answer.sender) end
     assert(changes[1]==before,"disabled transport must not repaint cached view")
     Fire(1,"PLAYER_REGEN_DISABLED");assert(not A.Cached())
-    active=1;locked=true;assert(not A.Start() and #inbox==0)
-    locked=false;combat=true;assert(not A.Start());combat=false
-    simulated[1]=true;assert(not A.Start());simulated[1]=false
-    assert(A.Start());A.Stop()
+    active=1;locked=true;assert(not A.RequestFor(people[2].guid) and #inbox==0)
+    locked=false;combat=true;assert(not A.RequestFor(people[2].guid));combat=false
+    simulated[1]=true;assert(not A.RequestFor(people[2].guid));simulated[1]=false
+    now=now+3;assert(A.RequestFor(people[2].guid));assert(#inbox==1);A.Stop()
+    assert(not peers[1].Communication.Send("V1","legacy","WHISPER",Route(2)))
     assert(not A.CanCommunicate() and not A.Cached() and A.GetDiagnosticResources().pending==0)
     assert(_G.DuelsReimaginedCompetitiveDB==nil and _G.DuelsReimaginedCharacterDB==nil)
-    print("Private profile shipped adapter mock: PASS "..client.." (actual identity, transport, catalog, privacy, rejected packet silence and cleanup)")
+    print("Public profile shipped adapter mock: PASS "..client.." (actual identity, transport, catalog, privacy, rejected packet silence and cleanup)")
 end

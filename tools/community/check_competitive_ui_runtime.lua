@@ -386,33 +386,35 @@ ns.PublicProfile={
     Subscribe=function(fn)subscriber=fn;return function()subscriber=nil end end,
 }
 assert(not U.OpenPrivateProfile())
-receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
+receipt={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
     appearance={title="first",background="bronze",border="bronze",effect="none",pins={"first","begin"}}}
 local savedCount=#frames
+receipt.scope="PRIVATE_TEST";assert(not U.OpenPrivateProfile(),"legacy receipt must not open production card")
+receipt.scope="PUBLIC_PROFILE"
 assert(U.CanOpenPlayerCard("Player-1-REMOTE") and not U.CanOpenPlayerCard("Player-1-OTHER"))
 assert(not U.OpenPrivateProfile("Player-1-OTHER") and not U.OpenPlayerCard("Player-1-OTHER"))
 assert(not U.IsPlayerCardOpen() and #frames==savedCount,"unmatched receipt must not open or allocate")
 assert(U.OpenPlayerCard("Player-1-REMOTE") and U.IsPlayerCardOpen() and DuelsReimaginedPlayerCard==profileCard)
-assert(HasText("PRIVATE TEST • PEER REPORTED") and HasText("Remote-Realm"))
+assert(HasText("SHARED PROFILE • PEER REPORTED") and HasText("Remote-Realm"))
 assert(HasText("First Blood") and HasText("The Beginning") and HasText("Not shared"))
 assert(not ClickVisible("Statistics") and not ClickVisible("Titles") and not ClickVisible("Edit Showcase"))
 assert(#frames==savedCount,"remote preview should reuse the existing shell")
 U.Refresh();assert(U.IsPlayerCardOpen())
 receipt=nil;subscriber({});assert(not U.IsPlayerCardOpen() and subscriber==nil and expiry.cancelled)
-receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},appearance={background="bronze",border="bronze",effect="none",pins={}}}
+receipt={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},appearance={background="bronze",border="bronze",effect="none",pins={}}}
 assert(U.OpenPrivateProfile());expiry.fire();assert(not U.IsPlayerCardOpen() and subscriber==nil)
-assert(U.OpenPrivateProfile());assert(U.OpenMyProfile());assert(subscriber==nil and expiry.cancelled and not HasText("PRIVATE TEST • PEER REPORTED"))
+assert(U.OpenPrivateProfile());assert(U.OpenMyProfile());assert(subscriber==nil and expiry.cancelled and not HasText("SHARED PROFILE • PEER REPORTED"))
 U.ClosePlayerCard()
 -- Even an identical GUID in a simulated tournament is not a real peer.
 local entrant={guid="Player-1-REMOTE",name="Test entrant"}
 assert(U.OpenTournamentPlayerCard(entrant,"Local tournament","SIMULATED"))
-assert(HasText("Test entrant") and not HasText("PRIVATE TEST • PEER REPORTED") and subscriber==nil)
+assert(HasText("Test entrant") and not HasText("SHARED PROFILE • PEER REPORTED") and subscriber==nil)
 U.CloseTournamentPlayerCard();assert(not U.IsPlayerCardOpen())
-assert(U.OpenTournamentPlayerCard({guid="Player-1-OTHER",name="Other entrant"},"Private tournament","PRIVATE_TEST"))
-assert(HasText("Other entrant") and not HasText("PRIVATE TEST • PEER REPORTED") and subscriber==nil)
+assert(U.OpenTournamentPlayerCard({guid="Player-1-OTHER",name="Other entrant"},"Tournament","TOURNAMENT"))
+assert(HasText("Other entrant") and not HasText("SHARED PROFILE • PEER REPORTED") and subscriber==nil)
 U.CloseTournamentPlayerCard()
-assert(U.OpenTournamentPlayerCard(entrant,"Private tournament","PRIVATE_TEST"))
-assert(HasText("Remote-Realm") and HasText("PRIVATE TEST • PEER REPORTED"))
+assert(U.OpenTournamentPlayerCard(entrant,"Tournament","TOURNAMENT"))
+assert(HasText("Remote-Realm") and HasText("SHARED PROFILE • PEER REPORTED"))
 U.CloseTournamentPlayerCard();assert(not U.IsPlayerCardOpen() and subscriber==nil and expiry.cancelled)
 assert(P.Command("start"))
 assert(not U.OpenPlayerCard("Player-1-REMOTE") and not U.OpenPrivateProfile())
@@ -425,9 +427,9 @@ assert(U.OpenPlayerCard(testPeer.guid) and requests==1,"repeat click reuses requ
 assert(not ClickVisible("Statistics"))
 local oldExpiry=expiry
 U.ClosePlayerCard();assert(subscriber==nil and oldExpiry.cancelled)
-receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer=testPeer,appearance={background="bronze",border="bronze",effect="none",pins={}}}
+receipt={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=testPeer,appearance={background="bronze",border="bronze",effect="none",pins={}}}
 testState="received";oldExpiry.fire();assert(not U.IsPlayerCardOpen(),"late timer cannot reopen closed window")
-assert(U.OpenPlayerCard(testPeer.guid) and requests==1 and HasText("PRIVATE TEST • PEER REPORTED"))
+assert(U.OpenPlayerCard(testPeer.guid) and requests==1 and HasText("SHARED PROFILE • PEER REPORTED"))
 U.ClosePlayerCard()
 receipt=nil;testState="ready"
 assert(U.OpenPlayerCard(testPeer.guid) and requests==2)
@@ -435,19 +437,19 @@ testState="no_reply";expiry.fire()
 assert(U.IsPlayerCardOpen() and HasText("Profile unavailable") and not HasText("Not shared"))
 U.ClosePlayerCard()
 testState="ready"
-assert(U.OpenTournamentPlayerCard({guid=testPeer.guid,name="Test entrant"},"Private tournament","PRIVATE_TEST"))
+assert(U.OpenTournamentPlayerCard({guid=testPeer.guid,name="Test entrant"},"Tournament","TOURNAMENT"))
 assert(requests==3 and HasText("Requesting profile..."))
-receipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer=testPeer,appearance={background="bronze",border="bronze",effect="none",pins={"first"}}}
+receipt={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=testPeer,appearance={background="bronze",border="bronze",effect="none",pins={"first"}}}
 testState="received";subscriber(TestSnapshot())
-assert(U.IsPlayerCardOpen() and HasText("First Blood") and HasText("PRIVATE TEST • PEER REPORTED"))
+assert(U.IsPlayerCardOpen() and HasText("First Blood") and HasText("SHARED PROFILE • PEER REPORTED"))
 U.CloseTournamentPlayerCard();assert(subscriber==nil and expiry.cancelled and not U.IsPlayerCardOpen())
 receipt=nil;testState="ready"
 assert(U.OpenPlayerCard(testPeer.guid) and requests==4)
 testPeer=nil;testState="off";subscriber(TestSnapshot());assert(not U.IsPlayerCardOpen())
 assert(#frames==savedCount,"loading and unavailable views reuse existing details pane")
 -- Previously received appearance is display-only, not an observed online
--- state, and may be reopened without a target or enabled test session.
-cachedReceipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
+-- state, and may be reopened without a target or active viewing session.
+cachedReceipt={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
     appearance={background="bronze",border="bronze",effect="none",pins={"first"}}}
 local oldShowcaseRace=ns.PlayerShowcase.Race
 ns.PlayerShowcase.Race=function(id,scope)
@@ -460,7 +462,7 @@ assert(not ClickVisible("Statistics") and not ClickVisible("Edit Showcase"))
 assert(not U.OpenCachedProfile("Player-1-OTHER"))
 U.ClosePlayerCard();assert(subscriber==nil and expiry.cancelled)
 assert(U.OpenCachedProfile());cachedReceipt=nil;subscriber(TestSnapshot());assert(not U.IsPlayerCardOpen())
-cachedReceipt={scope="PRIVATE_TEST",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
+cachedReceipt={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer={guid="Player-1-REMOTE",route="Remote-Realm"},
     appearance={background="bronze",border="bronze",effect="none",pins={"first"}}}
 testPeer=cachedReceipt.peer;testState="ready"
 assert(U.OpenPlayerCard(testPeer.guid) and requests==5 and HasText("Requesting profile..."))

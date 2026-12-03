@@ -1,12 +1,16 @@
 local _,ns=...
--- Private, target-bound profile transport rehearsal. No progression or storage writes.
+-- Target-bound public appearance exchange. No progression or storage writes.
 local P={};ns.PublicProfile=P
 local SESSION,WAIT,TTL,GAP,CACHE_TTL=600,8,60,3,300
-local TAG="V1"
+local TAG="V2"
 local function Plain(v)
     if type(issecretvalue)=="function" then
         local ok,secret=pcall(issecretvalue,v)
         if not ok or secret then return nil end
+    end
+    if type(canaccessvalue)=="function" then
+        local ok,allowed=pcall(canaccessvalue,v)
+        if not ok or allowed~=true then return nil end
     end
     return v
 end
@@ -117,18 +121,21 @@ local function Build(api)
         if received and now>=received.expires then received=nil;if state=="received" then state="expired" end end
         return true
     end
-    function D.Start()
-        D.Stop()
-        local now,me,peer=Clock(),Identity("player"),Identity("target")
-        if not now or not me or not peer or me.guid==peer.guid or me.key==peer.key or not api.available() then
-            return false,"Target the other tester outside combat and stop any solo simulation."
-        end
-        session={me=me,peer=peer,untilTime=now+SESSION};state="ready"
-        return true,"Private profile test enabled for the current target (10 minutes)."
+    local function TargetPair(id)
+        if not Guid(id) or not api.available() then return end
+        local me,peer=Identity("player"),Identity("target")
+        if me and peer and peer.guid==id and me.guid~=peer.guid and me.key~=peer.key then return me,peer end
     end
-    function D.Request()
+    local function Begin(id,now)
+        local me,peer=TargetPair(id)
+        if not now or not me then return false end
+        D.EndTargetSession()
+        session={me=me,peer=peer,untilTime=now+SESSION};state="ready"
+        return true
+    end
+    local function Request()
         local now=Clock()
-        if not Active(now) then return false,"Enable the private profile test on both accounts first." end
+        if not Active(now) then return false,"Select that player outside combat." end
         if pending or now-lastRequest<GAP then return false,"A request is pending or cooling down." end
         seq=seq+1
         local nonce=api.prefix.."-"..seq
@@ -139,43 +146,50 @@ local function Build(api)
         if not api.send(msg,session.peer.route) then pending=nil;state="refused";return false,"Blizzard did not accept the request." end
         return true,"Profile requested. Check status after the reply."
     end
-    -- Explicit player clicks only; never start a session, switch targets,
-    -- or issue another packet while an exact request/receipt is current.
+    -- Eligibility never sends or starts a session. Only an explicit click
+    -- opens a bounded viewing session for the exact current target.
     function D.CanRequest(id)
-        if not Guid(id) or not session or session.peer.guid~=id then return false end
-        return Active(Clock()) and session.peer.guid==id
+        return TargetPair(id)~=nil
     end
     function D.RequestFor(id)
-        if not D.CanRequest(id) then return false,"No private test session for this player." end
+        if not D.CanRequest(id) then return false,"Select that player outside combat." end
+        local now=Clock()
+        if not Active(now) or session.peer.guid~=id then
+            if not Begin(id,now) then return false,"Profile unavailable." end
+        end
         if pending then return true,"Profile request pending." end
         if received then return true,"Profile already received." end
-        return D.Request()
+        return Request()
     end
     function D.Receive(body,sender)
         local now=Clock()
         body,sender=Plain(body),Plain(sender)
-        if type(body)~="string" or #body>237 or body:find("%c") or type(sender)~="string" or not Active(now) then return end
-        if api.normalize(sender)~=session.peer.key then return end
+        if not now or not api.available() or type(body)~="string" or #body>237
+            or body:find("%c") or type(sender)~="string" then return end
+        local key=api.normalize(sender);if not key then return end
         local fields={}
         for field in (body.."|"):gmatch("([^|]*)|") do fields[#fields+1]=field end
         local mode,nonce,client,from,to=unpack(fields)
-        if not Token(nonce,40) or client~=api.kind or from~=session.peer.guid or to~=session.me.guid then return end
+        if not Token(nonce,40) or client~=api.kind or not Guid(from) or not Guid(to) then return end
         if mode=="R" and #fields==5 then
-            -- Opt-in is independent of viewing and of the temporary session.
-            -- Check before reading progression or constructing a reply.
+            -- Sharing is independent of viewing. Only the exact observed
+            -- current target may ask; never read progression without opt-in.
             if Call(api.canShare)~=true then return end
+            local me,peer=TargetPair(from)
+            if not me or to~=me.guid or key~=peer.key then return end
             if now-lastReply<GAP then return end
             lastReply=now
             local data=api.read()
             local encoded=Encode(data,api.kind)
             if not encoded then return end
-            local response=table.concat({"A",nonce,api.kind,session.me.guid,session.peer.guid,encoded},"|")
+            local response=table.concat({"A",nonce,api.kind,me.guid,peer.guid,encoded},"|")
             if #response<=237 then api.send(response,sender) end
-        elseif mode=="A" and #fields==12 and pending and pending.nonce==nonce then
+        elseif mode=="A" and #fields==12 and Active(now) and pending and pending.nonce==nonce
+            and from==session.peer.guid and to==session.me.guid and key==session.peer.key then
             local model=Decode(fields,api.kind)
             if not model then return end
             pending=nil
-            received={scope="PRIVATE_TEST",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,expires=now+TTL}
+            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,expires=now+TTL}
             -- Only a validated reply populates this single session-local
             -- entry. No SavedVariables, refresh-on-read, or rank data.
             local archived=Copy(received);archived.expires=nil
@@ -205,7 +219,7 @@ local function Build(api)
     function D.CanCommunicate()
         local hadSession=session~=nil
         local ok=Active(Clock())
-        return ok,hadSession and not ok
+        return api.available() and (ok or Call(api.canShare)==true),hadSession and not ok
     end
     return D
 end
@@ -250,15 +264,7 @@ local function Notify()
     if not next(listeners) then return end
     for fn in pairs(listeners) do pcall(fn,live.Snapshot()) end
 end
-function P.Start()
-    local ok,why=live.Start()
-    if ok and not P.IsSharingEnabled() then
-        why=why.." Your own profile is private; enable Share my Duelist Profile (test) in Options to reply."
-    end
-    Notify();return ok,why
-end
 function P.Stop()live.Stop();Notify()end
-function P.Request()local ok,why=live.Request();Notify();return ok,why end
 P.Snapshot=live.Snapshot
 P.HasReceipt=live.HasReceipt
 P.HasCached=live.HasCached
@@ -286,36 +292,3 @@ frame:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_TARGET_CHANGED" then live.EndTargetSession();Notify()
     else P.Stop() end
 end)
-function P.Command(command)
-    if command=="on" then return P.Start()
-    elseif command=="off" then P.Stop();return true,"Private profile test disabled."
-    elseif command=="request" then return P.Request()
-    elseif command=="open" then
-        local ui=ns.CompetitiveUI
-        local s=live.Snapshot()
-        if s.peer and ui and ui.OpenPlayerCard and ui.OpenPlayerCard(s.peer.guid) then
-            return true,"Opened your test partner's profile."
-        end
-        return false,"Enable a private profile test with your target first."
-    elseif command=="view" then
-        local ui=ns.CompetitiveUI
-        if ui and ui.OpenPrivateProfile and ui.OpenPrivateProfile() then
-            return true,"Showing the received private-test profile."
-        end
-        return false,"No current profile reply. Request the profile first."
-    elseif command=="cached" then
-        local ui=ns.CompetitiveUI
-        if ui and ui.OpenCachedProfile and ui.OpenCachedProfile() then
-            return true,"Showing the last received test profile (not live)."
-        end
-        return false,"No cached test profile available."
-    elseif command=="status" then
-        local s=live.Snapshot();local a=s.profile and s.profile.appearance
-        if a then
-            return true,"PRIVATE TEST / PEER REPORTED: title="..(a.title or "none").."; background="..a.background
-                .."; border="..a.border.."; effect="..a.effect.."; showcase="..(#a.pins>0 and table.concat(a.pins,", ") or "empty")
-        end
-        return true,"Private profile test: "..s.state..(P.IsSharingEnabled() and " | Sharing permitted during test." or " | Sharing off.")
-    end
-    return false,"Use /duels profile test on, open, request, status, view, cached or off."
-end

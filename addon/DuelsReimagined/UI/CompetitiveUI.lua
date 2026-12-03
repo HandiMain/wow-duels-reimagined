@@ -1103,8 +1103,8 @@ function profile.Render()
             Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,100)
             Set(profileView.tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable")
             Place(profileView.tournamentNotice,profileView.tournamentDetails,24,200,w-48,100)
-            Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for your test partner's reply." or "No current shared profile. The player may be private, unavailable, or unable to reply.")
-            profile.dataCaption:SetText("PRIVATE TEST")
+            Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for the player's reply. Both players must target each other." or "No current shared profile. The player may be private, unavailable, or unable to reply.")
+            profile.dataCaption:SetText("SHARED PROFILE")
             return
         end
         profileTabs.active="Overview"
@@ -1125,10 +1125,10 @@ function profile.Render()
         profile.dataCaption:SetText(tournamentCard.scope=="TOURNAMENT" and "TOURNAMENT PARTICIPANT" or tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
         return
     end
-    -- Private-test receipt is deliberately not joined to competitive data.
+    -- Shared appearance is deliberately not joined to competitive data.
     -- The empty display projection below is not a storage or replay record.
-    local d=shared and {scope="PRIVATE_TEST",current=0,identities={}} or Data();if not d then return end
-    profile.dataCaption:SetText(privateCached and "CACHED • NOT LIVE" or shared and "PRIVATE TEST • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data")
+    local d=shared and {scope="PUBLIC_PROFILE",current=0,identities={}} or Data();if not d then return end
+    profile.dataCaption:SetText(privateCached and "CACHED • NOT LIVE" or shared and "SHARED PROFILE • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data")
     local w,h=profile:GetWidth(),profile:GetHeight()
     local own=profileId~=nil and profileId==d.me
     local p=d.current>0 and d.view.Profile(profileId,profileSeason) or nil
@@ -1336,7 +1336,7 @@ function U.CanOpenPlayerCard(id)
 end
 OpenProfile=function(id)
     -- Only explicit clicks reach this path. List eligibility and paint
-    -- never send requests. The existing private session still gates delivery.
+    -- never send requests. The exact current target still gates delivery.
     if HasPrivateReceipt(id) and U.OpenPrivateProfile(id) then return true end
     if CanRequestPrivate(id) and U.RequestPrivateProfile(id) then return true end
     if HasCachedProfile(id) and U.OpenCachedProfile(id) then return true end
@@ -1363,7 +1363,7 @@ end
 U.OpenPlayerCard=OpenProfile
 local function ValidReceipt(snapshot,expectedId)
     local shared=snapshot.profile
-    return shared and shared.scope=="PRIVATE_TEST" and shared.source=="PEER_REPORTED"
+    return shared and shared.scope=="PUBLIC_PROFILE" and shared.source=="PEER_REPORTED"
         and shared.peer and (expectedId==nil or shared.peer.guid==expectedId)
         and snapshot.remaining and snapshot.remaining>0 and shared or nil
 end
@@ -1447,7 +1447,7 @@ end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
     if (scope~="SIMULATED" and scope~="PRIVATE_TEST" and scope~="TOURNAMENT") or type(member)~="table" or type(member.name)~="string" then return false end
-    if scope=="PRIVATE_TEST" and ((HasPrivateReceipt(member.guid) and U.OpenPrivateProfile(member.guid))
+    if scope=="TOURNAMENT" and ((HasPrivateReceipt(member.guid) and U.OpenPrivateProfile(member.guid))
         or (CanRequestPrivate(member.guid) and U.RequestPrivateProfile(member.guid))
         or (HasCachedProfile(member.guid) and U.OpenCachedProfile(member.guid))) then
         privateTournament=true;return true
@@ -1607,7 +1607,7 @@ local function EnsureData(force)
     return true
 end
 -- Native player menus resolve a real GUID before entering this route.
--- Do not load fixture data, start a private session, or open the main window
+-- Do not load fixture data, start a request while building a menu, or open the main window
 -- merely to discover that the player is unavailable.
 function U.OpenContextProfile(id)
     if type(id)~="string" or ns.CompetitivePreview.IsActive() then return false end
