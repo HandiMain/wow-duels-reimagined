@@ -51,7 +51,8 @@ end
 function methods:CreateTexture()return Frame(self,"texture")end
 CreateFrame=function(kind,_,parent)return Frame(parent,kind)end
 local root=Frame(nil,"Frame")
-ns.Style={color={body={},goldDim={},muted={}},Skin=noop,Text=function(parent,text)local f=Frame(parent,"text");f:SetText(text);return f end}
+ns.Style={color={body={},goldDim={},muted={}},Skin=noop,Action=function(parent,text)local f=Frame(parent,"Button");f:SetText(text);return f end,Text=function(parent,text)local f=Frame(parent,"text");f:SetText(text);return f end}
+ns.Tooltips={Bind=noop}
 local mode,tint,reduced=true,true,false
 ns.Settings={Get=function(key)if key=="profileShowModel" then return mode elseif key=="profileFactionBackdrop" then return tint elseif key=="reduceMotion" then return reduced end end}
 local combat,target,mouse,x=false,"Player-1-RIVAL",true,10

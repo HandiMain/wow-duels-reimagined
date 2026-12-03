@@ -6,36 +6,6 @@ local root=CreateFrame("Frame","DuelsReimaginedCountdown",UIParent)
 root:SetSize(480,240);root:SetPoint("CENTER",UIParent,"CENTER",0,0)
 root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel countdown",root) end
-local art="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelCountdownEffects.tga"
-local function Effect(left,right,r,g,b)
-    local t=root:CreateTexture(nil,"ARTWORK")
-    t:SetTexture(art);t:SetTexCoord(left,right,0,1)
-    t:SetPoint("CENTER",root,"CENTER");t:SetVertexColor(r,g,b,1)
-    t:SetBlendMode("ADD");return t
-end
-local glow=Effect(.5,1,1,.44,.12)
-local ring=Effect(0,.5,1,.69,.27)
-local sparks={}
-for i=1,12 do
-    local t=root:CreateTexture(nil,"OVERLAY")
-    t:SetColorTexture(1,.72,.32,1);t:SetBlendMode("ADD")
-    t:SetSize(3,3);t:Hide();sparks[i]=t
-end
-local glyph=CreateFrame("Frame",nil,root)
-glyph:SetSize(440,200);glyph:SetPoint("CENTER",root,"CENTER");glyph:EnableMouse(false)
--- Display artwork uses Blizzard's fantasy font; Options controls remain
--- configurable. Layered real glyphs, not a flattened movie or text image.
-local layers={}
-local gold={{.19,.075,.025},{.33,.14,.045},{.53,.25,.075},{.76,.42,.16},{1,.81,.45}}
-for i=1,5 do
-    local f=glyph:CreateFontString(nil,"OVERLAY",nil,i)
-    f:SetPoint("CENTER",glyph,"CENTER",0,-(5-i)*1.8)
-    f:SetJustifyH("CENTER");f:SetJustifyV("MIDDLE")
-    f:SetTextColor(unpack(gold[i]))
-    layers[i]=f
-end
-local front=layers[5]
-front:SetShadowColor(.27,.095,.015,1);front:SetShadowOffset(1,-2)
 local previewLabel=root:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
 previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
 previewLabel:SetText("COUNTDOWN PREVIEW");previewLabel:Hide()
@@ -66,88 +36,41 @@ local function Now()
     local n=Read(GetTime)
     return type(n)=="number" and n>=0 and n<math.huge and n or nil
 end
-local function ApplyLayout()
-    if not Settings.GetVisualLayout or not Settings.ClampVisualLayout then return end
-    local x,y,scale
-    if layoutDraft then x,y,scale=unpack(layoutDraft)
-    else x,y,scale=Settings.GetVisualLayout("countdown") end
-    local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
-    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 700 or BASE_W,versusData and 416 or BASE_H)
-    if not x then return end
-    root:SetScale(scale);root:ClearAllPoints()
-    root:SetPoint("CENTER",UIParent,"CENTER",(x-.5)*w/scale,(y-.5)*h/scale)
+-- Shared renderer: independent region ownership, no duel state or audio.
+local function NewGlyphRenderer(root)
+    local selectedStyle="impact"
+    local showdownEmblem,showdownTitle
+local art="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelCountdownEffects.tga"
+local function Effect(left,right,r,g,b)
+    local t=root:CreateTexture(nil,"ARTWORK")
+    t:SetTexture(art);t:SetTexCoord(left,right,0,1)
+    t:SetPoint("CENTER",root,"CENTER");t:SetVertexColor(r,g,b,1)
+    t:SetBlendMode("ADD");return t
 end
-local function StopTimer()
-    if timer then timer:Cancel();timer=nil end
+local glow=Effect(.5,1,1,.44,.12)
+local ring=Effect(0,.5,1,.69,.27)
+local sparks={}
+for i=1,12 do
+    local t=root:CreateTexture(nil,"OVERLAY")
+    t:SetColorTexture(1,.72,.32,1);t:SetBlendMode("ADD")
+    t:SetSize(3,3);t:Hide();sparks[i]=t
 end
-local function StopEdgeLighting()
-    Motion.Stop(edgeKey)
-    if edgeFrame then edgeFrame:SetAlpha(0);edgeFrame:Hide() end
+local glyph=CreateFrame("Frame",nil,root)
+glyph:SetSize(440,200);glyph:SetPoint("CENTER",root,"CENTER");glyph:EnableMouse(false)
+-- Display artwork uses Blizzard's fantasy font; Options controls remain
+-- configurable. Layered real glyphs, not a flattened movie or text image.
+local layers={}
+local gold={{.19,.075,.025},{.33,.14,.045},{.53,.25,.075},{.76,.42,.16},{1,.81,.45}}
+for i=1,5 do
+    local f=glyph:CreateFontString(nil,"OVERLAY",nil,i)
+    f:SetPoint("CENTER",glyph,"CENTER",0,-(5-i)*1.8)
+    f:SetJustifyH("CENTER");f:SetJustifyV("MIDDLE")
+    f:SetTextColor(unpack(gold[i]))
+    layers[i]=f
 end
-V.StopEdgeLighting=StopEdgeLighting
-local function EdgeBlocked()
-    return Settings.Get("duelIntroLighting")~=true or Settings.Get("reduceMotion")==true
-        or Read(InCombatLockdown)~=false
-        or ns.DuelBoundaryUI and Read(ns.DuelBoundaryUI.IsWarningVisible)==true
-        or ns.DuelResult and Read(ns.DuelResult.IsVignetteVisible)==true
-end
-local EDGE_COLORS={
-    ranked={.85,.49,.20,.32},
-    showdown={1,.72,.31,.34},
-    final={1,.79,.43,.43},
-}
-local function StartEdgeLighting(kind,seconds)
-    if edgeSeen or not EDGE_COLORS[kind] then return end
-    edgeSeen=true
-    if not Settings.Get("duelCountdownVisual") or EdgeBlocked() or layoutDraft then return end
-    if not edgeFrame then
-        edgeFrame=CreateFrame("Frame","DuelsReimaginedIntroLighting",UIParent)
-        edgeFrame:SetAllPoints(UIParent);edgeFrame:SetFrameStrata("LOW")
-        edgeFrame:EnableMouse(false);edgeFrame:Hide()
-        edgeTexture=edgeFrame:CreateTexture(nil,"BACKGROUND")
-        edgeTexture:SetAllPoints(edgeFrame)
-        edgeTexture:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultVignette.tga")
-        if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel introduction lighting",edgeFrame) end
-    end
-    local c=EDGE_COLORS[kind]
-    local span=math.min(.82,seconds)
-    if span<.18 then return end
-    local started=Now()
-    edgeTexture:SetVertexColor(c[1],c[2],c[3],1)
-    edgeFrame:SetAlpha(0);edgeFrame:Show()
-    local blocked=false
-    Motion.Value(edgeKey,0,1,span,function(_,v)
-        if blocked or EdgeBlocked() then
-            blocked=true;edgeFrame:SetAlpha(0);edgeFrame:Hide();return
-        end
-        local now=Now()
-        local p=v==1 and 1 or started and now and math.max(0,math.min(1,(now-started)/span)) or v
-        local u=p<.28 and p/.28 or (1-p)/.72
-        u=math.max(0,math.min(1,u))
-        edgeFrame:SetAlpha(c[4]*u*u*(3-2*u))
-        if p>=1 then edgeFrame:Hide() end
-    end)
-end
-local function Hide()
-    Motion.Stop(animKey);StopEdgeLighting();root:Hide()
-end
-local function Clear()
-    StopTimer();Hide()
-    if ns.CountdownAudio then ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
-    cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
-    rankedPreview,rankedEntrance,versusData=nil,nil,nil
-    edgeSeen,tournamentFinal=nil,nil
-    if versus then versus:Hide() end
-    tournamentFinish=nil;showdownFinish=nil;showdownRound=nil
-    if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
-    previewLabel:SetText("COUNTDOWN PREVIEW")
-    previewLabel:ClearAllPoints();previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
-end
-local function Live(s,id)
-    return s and s.scope=="LOCAL" and s.state=="accepted" and s.active and
-        s.active.id==id and (s.active.kind=="standard" or s.active.kind=="unclassified") and
-        not s.active.finishSeen and not s.active.result
-end
+local front=layers[5]
+front:SetShadowColor(.27,.095,.015,1);front:SetShadowOffset(1,-2)
+
 local function Font(value,compact)
     local size=value=="FIGHT!" and 100 or compact and 100 or 156
     -- These private display glyphs are not registered with Style/Theme.
@@ -213,6 +136,7 @@ local function MoveGlyph(x,y,scale,alpha)
     glyph:SetScale(scale);glyph:SetAlpha(alpha)
 end
 local function ResetLayers(style)
+    selectedStyle=style
     MoveGlyph(0,0,1,1)
     local color=palettes[style]
     for i,f in ipairs(layers) do
@@ -339,6 +263,122 @@ local function RenderPreset(p,fight,value)
     end
     MoveGlyph(x,y,scale,a)
 end
+
+    return {glyph=glyph,glow=glow,ring=ring,sparks=sparks,Font=Font,ResetLayers=ResetLayers,
+        MoveGlyph=MoveGlyph,RenderPreset=RenderPreset,
+        SetShowdown=function(emblem,title)showdownEmblem,showdownTitle=emblem,title end}
+end
+local liveRenderer=NewGlyphRenderer(root)
+local glyph,glow,ring,sparks=liveRenderer.glyph,liveRenderer.glow,liveRenderer.ring,liveRenderer.sparks
+local Font,ResetLayers,MoveGlyph,RenderPreset=liveRenderer.Font,liveRenderer.ResetLayers,liveRenderer.MoveGlyph,liveRenderer.RenderPreset
+function V.CreateEmbeddedGlyph(parent)
+    local frame=CreateFrame("Frame",nil,parent)
+    frame:SetSize(480,240);frame:EnableMouse(false)
+    local renderer=NewGlyphRenderer(frame)
+    local title=frame:CreateFontString(nil,"OVERLAY")
+    title:SetFont("Fonts\\MORPHEUS.TTF",23,"OUTLINE")
+    title:SetPoint("TOP",frame,"TOP",0,-5);title:SetTextColor(1,.76,.35)
+    local emblem=frame:CreateTexture(nil,"OVERLAY")
+    emblem:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png")
+    emblem:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
+    emblem:SetSize(40,40);emblem:SetPoint("BOTTOM",title,"TOP",0,2)
+    renderer.SetShowdown(emblem,title)
+    local previousStyle,previousValue,previousFont,previousMotion
+    function frame.Paint(style,value,progress,showdown)
+        local font,reduced=Settings.Get("duelCountdownFont"),Settings.Get("reduceMotion")
+        if style~=previousStyle or value~=previousValue or font~=previousFont or reduced~=previousMotion then
+            renderer.Font(value,false);renderer.ResetLayers(style)
+            previousStyle,previousValue,previousFont,previousMotion=style,value,font,reduced
+        end
+        title:SetText("SHOWDOWN  ·  ROUND 1");title:SetShown(showdown==true);emblem:SetShown(showdown==true)
+        for _,t in ipairs(renderer.sparks) do t:SetShown(not Settings.Get("reduceMotion")) end
+        if not Settings.Get("reduceMotion") then renderer.RenderPreset(progress,value=="FIGHT!",value) end
+    end
+    return frame
+end
+
+local function ApplyLayout()
+    if not Settings.GetVisualLayout or not Settings.ClampVisualLayout then return end
+    local x,y,scale
+    if layoutDraft then x,y,scale=unpack(layoutDraft)
+    else x,y,scale=Settings.GetVisualLayout("countdown") end
+    local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
+    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 700 or BASE_W,versusData and 416 or BASE_H)
+    if not x then return end
+    root:SetScale(scale);root:ClearAllPoints()
+    root:SetPoint("CENTER",UIParent,"CENTER",(x-.5)*w/scale,(y-.5)*h/scale)
+end
+local function StopTimer()
+    if timer then timer:Cancel();timer=nil end
+end
+local function StopEdgeLighting()
+    Motion.Stop(edgeKey)
+    if edgeFrame then edgeFrame:SetAlpha(0);edgeFrame:Hide() end
+end
+V.StopEdgeLighting=StopEdgeLighting
+local function EdgeBlocked()
+    return Settings.Get("duelIntroLighting")~=true or Settings.Get("reduceMotion")==true
+        or Read(InCombatLockdown)~=false
+        or ns.DuelBoundaryUI and Read(ns.DuelBoundaryUI.IsWarningVisible)==true
+        or ns.DuelResult and Read(ns.DuelResult.IsVignetteVisible)==true
+end
+local EDGE_COLORS={
+    ranked={.85,.49,.20,.32},
+    showdown={1,.72,.31,.34},
+    final={1,.79,.43,.43},
+}
+local function StartEdgeLighting(kind,seconds)
+    if edgeSeen or not EDGE_COLORS[kind] then return end
+    edgeSeen=true
+    if not Settings.Get("duelCountdownVisual") or EdgeBlocked() or layoutDraft then return end
+    if not edgeFrame then
+        edgeFrame=CreateFrame("Frame","DuelsReimaginedIntroLighting",UIParent)
+        edgeFrame:SetAllPoints(UIParent);edgeFrame:SetFrameStrata("LOW")
+        edgeFrame:EnableMouse(false);edgeFrame:Hide()
+        edgeTexture=edgeFrame:CreateTexture(nil,"BACKGROUND")
+        edgeTexture:SetAllPoints(edgeFrame)
+        edgeTexture:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultVignette.tga")
+        if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel introduction lighting",edgeFrame) end
+    end
+    local c=EDGE_COLORS[kind]
+    local span=math.min(.82,seconds)
+    if span<.18 then return end
+    local started=Now()
+    edgeTexture:SetVertexColor(c[1],c[2],c[3],1)
+    edgeFrame:SetAlpha(0);edgeFrame:Show()
+    local blocked=false
+    Motion.Value(edgeKey,0,1,span,function(_,v)
+        if blocked or EdgeBlocked() then
+            blocked=true;edgeFrame:SetAlpha(0);edgeFrame:Hide();return
+        end
+        local now=Now()
+        local p=v==1 and 1 or started and now and math.max(0,math.min(1,(now-started)/span)) or v
+        local u=p<.28 and p/.28 or (1-p)/.72
+        u=math.max(0,math.min(1,u))
+        edgeFrame:SetAlpha(c[4]*u*u*(3-2*u))
+        if p>=1 then edgeFrame:Hide() end
+    end)
+end
+local function Hide()
+    Motion.Stop(animKey);StopEdgeLighting();root:Hide()
+end
+local function Clear()
+    StopTimer();Hide()
+    if ns.CountdownAudio then ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
+    cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
+    rankedPreview,rankedEntrance,versusData=nil,nil,nil
+    edgeSeen,tournamentFinal=nil,nil
+    if versus then versus:Hide() end
+    tournamentFinish=nil;showdownFinish=nil;showdownRound=nil
+    if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
+    previewLabel:SetText("COUNTDOWN PREVIEW")
+    previewLabel:ClearAllPoints();previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
+end
+local function Live(s,id)
+    return s and s.scope=="LOCAL" and s.state=="accepted" and s.active and
+        s.active.id==id and (s.active.kind=="standard" or s.active.kind=="unclassified") and
+        not s.active.finishSeen and not s.active.result
+end
 -- Presentation only: use the frozen detector identities and the competitive
 -- agreement state, not the current target or the player's preferred mode.
 local function RankedData()
@@ -378,9 +418,11 @@ local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={.86,.48,.20},MAGE={.30,.72,1},
     DEATHKNIGHT={.83,.13,.23},MONK={.24,.90,.63},DEMONHUNTER={.68,.37,.87},
     EVOKER={.27,.68,.62}}
 local VS_NAMES={DEATHKNIGHT="Death Knight",DEMONHUNTER="Demon Hunter"}
+local function NewVersusRenderer(root,name)
+    local versus,versusSides
 local function BuildVersus()
     if versus then return end
-    local f=CreateFrame("Frame","DuelsReimaginedConfrontation",root)
+    local f=CreateFrame("Frame",name,root)
     f:SetSize(620,172);f:SetPoint("CENTER",root,"CENTER",0,72)
     f:EnableMouse(false);f:Hide()
     local function Text(parent,value,size,x,y,w,height,color,font)
@@ -480,6 +522,35 @@ local function PaintVersus(data)
         side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -169 or 169,-12)
     end
     versus:SetAlpha(1);versus:Show()
+end
+
+    return function(data)
+        PaintVersus(data)
+        return versus,versusSides
+    end
+end
+local liveVersus=NewVersusRenderer(root,"DuelsReimaginedConfrontation")
+local function PaintVersus(data)
+    versus,versusSides=liveVersus(data)
+end
+function V.CreateEmbeddedRanked(parent)
+    local frame=CreateFrame("Frame",nil,parent)
+    frame:SetSize(700,300);frame:EnableMouse(false)
+    local scene=NewVersusRenderer(frame)
+    local result
+    function frame.Paint(progress)
+        if not result then
+            result=scene({{name="Shadowweaver",class="PRIEST",rating="1840"},
+                {name="Ironblade",class="WARRIOR",rating="1865"}})
+            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,-18)
+        end
+        local p=progress or 1
+        result:SetAlpha(Settings.Get("reduceMotion") and 1 or .70+.30*math.min(1,p*3))
+        if result.clash then
+            if Settings.Get("reduceMotion") or p>=1 then result.clash.Reset() else result.clash.Draw(p) end
+        end
+    end
+    return frame
 end
 local function ShowStage(value,seconds)
     Hide()
@@ -675,6 +746,7 @@ SetupShowdown=function(round)
         showdownEmblem:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
         showdownEmblem:SetSize(40,40);showdownEmblem:SetPoint("BOTTOM",showdownTitle,"TOP",0,2)
     end
+    liveRenderer.SetShowdown(showdownEmblem,showdownTitle)
     showdownRound=round;showdownTitle:SetText("SHOWDOWN  ·  ROUND "..tostring(round))
     showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1);showdownTitle:Show();showdownEmblem:Show()
 end

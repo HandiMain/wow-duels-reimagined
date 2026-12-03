@@ -92,6 +92,40 @@ local function Card(page, y, height)
 end
 
 local appearance=Page(150)
+local previewPanel,previewToggle
+local previewOpen=true
+local function LayoutPreview()
+    if not previewPanel then return end
+    local scroll=appearance.scrollOwner
+    local width,height=Window.content:GetWidth(),Window.content:GetHeight()
+    if width<=1 or height<=1 then return end
+    local show=scroll:IsShown() and previewOpen
+    previewPanel:SetShown(show)
+    previewToggle:SetShown(scroll:IsShown() and not previewOpen)
+    scroll:ClearAllPoints()
+    if show and width>=760 then
+        local pw=math.min(470,math.max(330,math.floor(width*.42)))
+        previewPanel:ClearAllPoints();previewPanel:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-18,-76)
+        previewPanel:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-18,17)
+        previewPanel:SetWidth(pw)
+        scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
+        scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-pw-42,17)
+    elseif show then
+        local ph=math.min(310,math.max(250,math.floor(height*.50)))
+        previewPanel:ClearAllPoints();previewPanel:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
+        previewPanel:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-18,-76);previewPanel:SetHeight(ph)
+        scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-88-ph)
+        scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-26,17)
+    else
+        scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
+        scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-26,17)
+    end
+    if show then previewPanel.Layout() end
+end
+local function OpenPreview(kind,state)
+    previewOpen=true;LayoutPreview()
+    if previewPanel then previewPanel.Select(kind,state) end
+end
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options",appearance.scrollOwner) end
 -- Each named category has exactly one visible card. Keep existing row
 -- construction owners compatible; shared audio rows are reparented once.
@@ -159,6 +193,17 @@ end
 -- Search must reveal the target in scrollable pages, not merely select a page
 -- while the relevant row remains below the viewport.
 local function RegisterOption(key, name, detail, pageKey, widget, available)
+    -- Preserve old search keys while routing every visual sample to the one panel.
+    local visualPreviews={previewBoundary={"boundary"},previewDuelCountdown={"countdown"},previewRankedConfrontation={"ranked"},previewResultwon={"result","won"},previewResultlost={"result","lost"},previewUpdateNotification={"notification","update"},previewRankPromotion={"notification","promotion"},previewAchievement={"notification","achievement"},previewWarning={"notification","warning"},editCountdownLayout={"countdown"}}
+    local route=visualPreviews[key]
+    if route then
+        ns.Search.Register("setting:"..key,name,"Options / Live Preview",detail,function()
+            if ns.Navigation then ns.Navigation.SelectKey("options","options") end
+            OpenPreview(route[1],route[2])
+        end)
+        if widget then widget:Hide() end
+        return
+    end
     local parent=widget and widget:GetParent()
     local category=parent and parent.optionsCategory or "Options"
     if key=="showTooltips" then category="Window Behavior"
@@ -279,10 +324,10 @@ end
 boundarySoundChoice.BeforeOpen=RefreshBoundarySound
 MarkPosition(boundarySoundChoice,boundaryCard,-350)
 RegisterOption("boundarySoundPack","Boundary warning sound effect","Select a Blizzard or SharedMedia warning sound.","widget",boundarySoundChoice)
-local boundarySoundPreview=Style.Action(boundaryCard,"Preview warning sound","footer")
+local boundarySoundPreview=Style.Action(boundaryCard,"Play","footer",{plate="dark",fontSize=12,text=C.pale})
 boundarySoundPreview:SetHeight(30);MarkPosition(boundarySoundPreview,boundaryCard,-380)
 boundarySoundPreview:SetScript("OnClick",function()
-    local ok,why=ns.DuelBoundary.PreviewSound()
+    local ok,why=ns.CountdownAudio.PreviewCue("boundary"),"Enable boundary sound and finish any duel or combat first."
     if not ok and ns.Feedback then ns.Feedback.Toast(why,boundarySoundPreview) end
 end)
 RegisterOption("previewBoundarySound","Preview boundary warning sound","Listen to the selected sound.","widget",boundarySoundPreview)
@@ -294,14 +339,7 @@ resetBoundaryPosition:SetScript("OnClick",function()
     if ns.Feedback then ns.Feedback.ConfirmAction(resetBoundaryPosition,"Position restored") end
 end)
 RegisterOption("resetBoundaryPosition","Reset detached compass position","Restore independent compass position.","widget",resetBoundaryPosition)
-local boundaryPreview=Style.Action(boundaryCard,"Preview boundary assistant","footer")
-boundaryPreview:SetHeight(30)
-MarkPosition(boundaryPreview,boundaryCard,-348)
-boundaryPreview:SetScript("OnClick",function()
-    local ok,why=ns.DuelBoundary.TogglePreview()
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,boundaryPreview) end
-end)
-RegisterOption("previewBoundary","Preview boundary assistant","Show sample compass and minimap states; drag detached compass to save its position.","widget",boundaryPreview)
+RegisterOption("previewBoundary","Preview boundary assistant","Inspect sample compass and minimap states.","widget",nil)
 local countdownRow=AddToggle(countdownCard,"combatvisuals","duelCountdownVisual","Show duel countdown",
     "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.",-90,false)
 local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
@@ -352,29 +390,9 @@ local fightChannel=Widgets.ChoiceRow(countdownCard,"FIGHT! volume channel",
     function() Settings.Reset("duelFightAudioChannel") end,false)
 MarkPosition(fightChannel,countdownCard,-551)
 RegisterOption("duelFightAudioChannel","FIGHT! volume channel","Choose the Blizzard audio channel for FIGHT!","combatvisuals",fightChannel)
-local countdownPreview=Style.Action(countdownCard,"Preview countdown","footer")
-countdownPreview:SetHeight(30)
-MarkPosition(countdownPreview,countdownCard,-622)
-countdownPreview:SetScript("OnClick",function()
-    local ok,why=ns.DuelCountdown.Preview()
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,countdownPreview) end
-end)
-RegisterOption("previewDuelCountdown","Preview countdown","Play the countdown animation without starting a duel","combatvisuals",countdownPreview)
-local rankedPreview=Style.Action(combatVisuals.rankedCard,"Preview ranked confrontation","footer")
-rankedPreview:SetHeight(30)
-rankedPreview:SetScript("OnClick",function()
-    local ok,why=ns.DuelCountdown.PreviewRanked()
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,rankedPreview) end
-end)
-RegisterOption("previewRankedConfrontation","Preview ranked confrontation","See the ranked introduction without starting a duel","combatvisuals",rankedPreview)
-local editLayout=Style.Action(countdownCard,"Edit layout","footer")
-editLayout:SetHeight(30)
-MarkPosition(editLayout,countdownCard,-657)
-editLayout:SetScript("OnClick",function()
-    local ok,why=ns.EditMode.Open("countdown")
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,editLayout) end
-end)
-RegisterOption("editCountdownLayout","Edit countdown layout","Move and resize the entire countdown effect","combatvisuals",editLayout)
+RegisterOption("previewDuelCountdown","Preview countdown","Inspect the selected countdown animation.","combatvisuals",nil)
+RegisterOption("previewRankedConfrontation","Preview ranked confrontation","Inspect the ranked introduction.","combatvisuals",nil)
+RegisterOption("editCountdownLayout","Edit countdown layout","Open the countdown preview and layout editor.","combatvisuals",nil)
 local editTournamentHUD=Style.Action(hudCard,"Edit tournament HUD","footer")
 editTournamentHUD:SetHeight(30)
 editTournamentHUD:SetScript("OnClick",function()
@@ -409,18 +427,8 @@ local function ResultAudio(kind,title,prefix,top,enabled)
 end
 local victoryAudio=ResultAudio("victory","Victory","duelVictory",-161,victorySounds)
 local defeatAudio=ResultAudio("defeat","Defeat","duelDefeat",-338,defeatSounds)
-local function ResultPreview(label,outcome,y)
-    local button=Style.Action(resultCard,label,"footer")
-    button:SetHeight(30);MarkPosition(button,resultCard,y)
-    button:SetScript("OnClick",function()
-        local ok,why=ns.DuelResult.Preview(outcome)
-        if not ok and ns.Feedback then ns.Feedback.Toast(why,button) end
-    end)
-    RegisterOption("previewResult"..outcome,label,"Preview the duel-end banner using sample data","combatvisuals",button)
-    return button
-end
-local victoryPreview=ResultPreview("Preview victory","won",-515)
-local defeatPreview=ResultPreview("Preview defeat","lost",-550)
+RegisterOption("previewResultwon","Preview victory","Inspect the result banner with sample data.","combatvisuals",nil)
+RegisterOption("previewResultlost","Preview defeat","Inspect the result banner with sample data.","combatvisuals",nil)
 local warConsentRow
 if ns.WarGames and ns.WarGames.PeerTestingEnabled() then
     warConsentRow=AddToggle(behaviorCard,"interface","warGamesConsent","War Games captain exchange",
@@ -443,50 +451,10 @@ local notifyRow=AddToggle(hudNotificationsCard,"widget","notificationEnabled","S
     "Show cards while the Duel HUD is visible or folded. Hiding the HUD disables notifications. Never interrupts duels or combat.",-174,false)
 local notifySoundRow=AddToggle(hudNotificationsCard,"widget","notificationSounds","Notification sounds",
     "Play your notification sound through Blizzard's Effects channel.",-230,false)
-local notifyPreview=Style.Action(hudNotificationsCard,"Preview update notification","footer")
-notifyPreview:SetHeight(30)
-MarkPosition(notifyPreview,hudNotificationsCard,-284)
-notifyPreview:SetScript("OnClick",function()
-    if ns.Notifications then
-        local ok,why=ns.Notifications.Preview()
-        if not ok and ns.Feedback then ns.Feedback.Toast(why,notifyPreview) end
-    end
-end)
-RegisterOption("previewUpdateNotification","Preview update notification",
-    "Preview the update card and its sound without inventing a real release.","widget",notifyPreview)
-local promotionPreview=Style.Action(hudNotificationsCard,"Preview rank promotion","footer")
-promotionPreview:SetHeight(30)
-MarkPosition(promotionPreview,hudNotificationsCard,-322)
-promotionPreview:SetScript("OnClick",function()
-    if ns.Notifications then
-        local ok,why=ns.Notifications.PreviewPromotion()
-        if not ok and ns.Feedback then ns.Feedback.Toast(why,promotionPreview) end
-    end
-end)
-RegisterOption("previewRankPromotion","Preview rank promotion",
-    "Simulate a promotion without changing ranks, rating or duel history.","widget",promotionPreview)
-local achievementPreview=Style.Action(hudNotificationsCard,"Preview achievement notification","footer")
-achievementPreview:SetHeight(30)
-MarkPosition(achievementPreview,hudNotificationsCard,-360)
-achievementPreview:SetScript("OnClick",function()
-    if ns.Notifications then
-        local ok,why=ns.Notifications.PreviewAchievement()
-        if not ok and ns.Feedback then ns.Feedback.Toast(why,achievementPreview) end
-    end
-end)
-RegisterOption("previewAchievement","Preview achievement notification",
-    "Preview the achievement card, included reward names and sound without awarding points.","widget",achievementPreview)
-local warningPreview=Style.Action(hudNotificationsCard,"Preview warning notification","footer")
-warningPreview:SetHeight(30)
-MarkPosition(warningPreview,hudNotificationsCard,-398)
-warningPreview:SetScript("OnClick",function()
-    if ns.Notifications then
-        local ok,why=ns.Notifications.PreviewWarning()
-        if not ok and ns.Feedback then ns.Feedback.Toast(why,warningPreview) end
-    end
-end)
-RegisterOption("previewWarning","Preview warning notification",
-    "Preview the compact warning card without changing duel results.","widget",warningPreview)
+RegisterOption("previewUpdateNotification","Preview update notification","Inspect a sample update notification.","widget",nil)
+RegisterOption("previewRankPromotion","Preview rank promotion","Inspect a sample rank promotion.","widget",nil)
+RegisterOption("previewAchievement","Preview achievement notification","Inspect a sample achievement notification.","widget",nil)
+RegisterOption("previewWarning","Preview warning notification","Inspect a sample warning notification.","widget",nil)
 local gameMenuRow = AddToggle(gameAccessCard, "interface", "showGameMenuButton", "Show Escape menu button",
     "Add Duels Reimagined to Blizzard's Escape menu. Uses Blizzard's normal look unless EllesmereUI skins that menu.",
     -64, false)
@@ -704,21 +672,36 @@ do
             E(boundaryRows[3],Boundary),E(boundarySliders[2][1],Ring),E(boundarySliders[5][1],Ring),
             E(boundaryRows[4],Boundary),E(boundarySliders[3][1],Vignette),E(boundaryChoiceRows[4][1],Boundary),
             E(boundaryChoiceRows[5][1],Boundary),E(boundaryChoiceRows[6][1],Boundary),E(boundaryChoiceRows[7][1],Boundary),
-            A(boundaryPreview,Boundary)}},
+            }},
         {card=countdownCard,entries={Sub(countdownCard,"Countdown"),E(countdownRow),E(countdownChoice),E(countdownFont),
-            A(countdownPreview),A(editLayout),E(showdownCountdownRow),
-            Sub(countdownCard,"Duel Result"),E(resultVisual),E(resultVignette),A(victoryPreview),A(defeatPreview),
-            Sub(countdownCard,"Ranked Confrontation"),A(rankedPreview)}},
-        {card=hudNotificationsCard,entries={E(notifyRow),A(notifyPreview),A(promotionPreview),A(achievementPreview),A(warningPreview)}},
+            E(showdownCountdownRow),
+            Sub(countdownCard,"Duel Result"),E(resultVisual),E(resultVignette)}},
+        {card=hudNotificationsCard,entries={E(notifyRow)}},
         {card=notificationsCard,entries={Sub(notificationsCard,"Interface & Notifications"),E(notificationsCard.interfaceAudio.toggle),
             E(notificationsCard.interfaceAudio.channel),E(notifySoundRow),
             Sub(notificationsCard,"Countdown & Fight"),E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel),
             Sub(notificationsCard,"Duel Result"),E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),
             E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel),
-            Sub(notificationsCard,"Boundary Warning"),E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary),A(boundarySoundPreview,Boundary)}},
+            Sub(notificationsCard,"Boundary Warning"),E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
         {card=appearanceCard,entries={E(matchFontRow),E(availability)}},
     }
     if warConsentRow then table.insert(groups[2].entries,E(warConsentRow)) end
+    local soundActions={}
+    local function AudioAction(row,kind,key)
+        local button=Style.Action(notificationsCard,"Play","footer",{plate="dark",fontSize=12,text=C.pale})
+        button:SetScript("OnClick",function()
+            if not ns.CountdownAudio.PreviewCue(kind) and ns.Feedback then ns.Feedback.Toast("Enable this sound and finish any duel or combat first.",button)end
+        end)
+        ns.Tooltips.Bind(button,{title="Preview sound",detail="Listen to the selected sound."})
+        soundActions[row]={button=button,enabled=function()return Settings.Get(key)==true end}
+    end
+    AudioAction(soundPack,"countdown","duelCountdownSounds")
+    AudioAction(fightPack,"fight","duelFightSounds")
+    AudioAction(victoryAudio.pack,"victory","duelVictorySounds")
+    AudioAction(defeatAudio.pack,"defeat","duelDefeatSounds")
+    boundarySoundPreview:SetParent(notificationsCard)
+    boundarySoundPreview.optionsVisible=function()return Boundary() and Settings.Get("boundarySound")==true end
+    soundActions[boundarySoundChoice]={button=boundarySoundPreview,enabled=boundarySoundPreview.optionsVisible}
     local cardsByName={}
     for _,group in ipairs(groups) do
         cardsByName[group.card.optionsCategory]=group.card
@@ -779,6 +762,9 @@ do
                 local visible=not entry.visible or entry.visible()==true
                 widget:SetShown(visible)
                 if entry.line then entry.line:SetShown(visible) end
+                local audio=soundActions[widget]
+                local soundAction=audio and visible and audio.enabled()
+                if audio then audio.button:SetShown(soundAction==true) end
                 if visible then
                     widget:ClearAllPoints()
                     if entry.action then
@@ -786,9 +772,10 @@ do
                         widget:SetWidth(math.min(245,usable));widget:SetHeight(large and 36 or 28)
                     else
                         widget:SetPoint("TOPLEFT",card,"TOPLEFT",padding,-y)
-                        widget:SetWidth(usable)
+                        local rowWidth=soundAction and math.max(1,usable-52) or usable
+                        widget:SetWidth(rowWidth)
                         if widget.LayoutForWidth then
-                            widget:LayoutForWidth(usable,compact,true)
+                            widget:LayoutForWidth(rowWidth,compact,true)
                             if compact and widget.name and widget.name.GetStringHeight then
                                 -- Reserve the reset affordance even while it is hidden.
                                 local label=widget.name
@@ -799,6 +786,12 @@ do
                             end
                         elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
                         elseif entry.subheading then widget:SetHeight(large and 30 or 25) end
+                    end
+                    if soundAction then
+                        local button=audio.button
+                        button:ClearAllPoints();button:SetSize(48,28)
+                        button:SetPoint("RIGHT",card,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
+                        button.optionsY=sectionY+y
                     end
                     if widget.optionsScroll then widget.optionsY=sectionY+y end
                     y=y+widget:GetHeight()+2
@@ -860,6 +853,7 @@ function Options.RefreshHUDModified()
 end
 
 function Options.RefreshBoundaryModified()
+    if previewPanel then previewPanel.Refresh() end
     for _,entry in ipairs(boundarySliders) do
         local row,key=entry[1],entry[2]
         if not row:IsDragging() then row:SetValue(Settings.Get(key)) end
@@ -1011,6 +1005,7 @@ function Options.Refresh()
     -- Font scaling can change the one/two-column breakpoint without
     -- changing window dimensions. Keep the adaptive layout in sync.
     appearance:Relayout(appearance:GetWidth())
+    if previewPanel then previewPanel.Refresh() end
 end
 
 end -- options refresh scope
@@ -1033,12 +1028,22 @@ function Options.SetPageScroll(pageKey, offset)
     page.scrollBar:Refresh()
 end
 
+previewPanel=ns.OptionsPreview.Create(Window.content,function()
+    previewOpen=false;Widgets.CloseChoices();LayoutPreview()
+end)
+previewToggle=Style.Action(Window.content,"Live Preview","footer",{plate="dark",fontSize=13,text=C.pale})
+previewToggle:SetSize(112,27);previewToggle:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-94,-20)
+previewToggle:SetScript("OnClick",function()previewOpen=true;LayoutPreview()end)
+previewToggle:Hide()
+Window.content:HookScript("OnSizeChanged",LayoutPreview)
 function Options.Show(pageKey)
     Widgets.CloseChoices()
     local page=ScrollPage(pageKey)
     appearance.scrollOwner:SetShown(page~=nil)
+    LayoutPreview()
     if page then Options.Refresh() end
 end
 
+appearance.scrollOwner:HookScript("OnHide",function()ns.CountdownAudio.Stop("preview")end)
 Window.frame:HookScript("OnHide", Widgets.CloseChoices)
 Theme.Refresh()

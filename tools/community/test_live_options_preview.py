@@ -1,0 +1,46 @@
+"""Static integration contracts for the isolated Options preview."""
+from pathlib import Path
+import unittest
+
+ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
+def read(path):return (ROOT/path).read_text(encoding="utf-8")
+
+class LiveOptionsPreviewTests(unittest.TestCase):
+    def test_one_preview_panel_and_six_types(self):
+        o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
+        self.assertEqual(o.count("ns.OptionsPreview.Create("),1)
+        self.assertIn("previewOpen=false",o)
+        self.assertIn("width>=760",o)
+        self.assertIn("-pw-42,17",o)
+        self.assertIn("-88-ph",o)
+        self.assertIn("previewPanel.Refresh()",o)
+        for key in ("countdown","showdown","result","ranked","notification","boundary"):
+            self.assertIn('key="'+key+'"',p)
+        for key in ("previewBoundary","previewDuelCountdown","previewRankedConfrontation","previewResultwon","previewResultlost","previewUpdateNotification","previewRankPromotion","previewAchievement","previewWarning"):
+            self.assertIn(key+"={",o)
+            self.assertIn('RegisterOption("'+key+'"',o)
+        for name in ("boundaryPreview","countdownPreview","rankedPreview","victoryPreview","defeatPreview","notifyPreview","promotionPreview","achievementPreview","warningPreview"):
+            self.assertNotIn("A("+name,o)
+        toc=read("DuelsReimagined.toc")
+        self.assertLess(toc.index("UI\\OptionsPreview.lua"),toc.index("UI\\Options.lua"))
+    def test_shared_actual_art_and_no_gameplay_writes(self):
+        p=read("UI/OptionsPreview.lua")
+        for marker in ("ns.DuelCountdown.CreateEmbeddedGlyph","ns.DuelCountdown.CreateEmbeddedRanked","ns.DuelResult.CreateEmbedded","ns.Notifications.CreateEmbedded","ns.DuelBoundaryUI.StateColor","ns.DuelBoundary.DistanceText"):
+            self.assertIn(marker,p)
+        for marker in ("Enqueue(","Settings.Set(","SetParent(UIParent","UnitPosition(","SendAddonMessage(","Save"):
+            self.assertNotIn(marker,p)
+        self.assertIn("NewGlyphRenderer(root)",read("UI/DuelCountdown.lua"))
+        self.assertIn("NewVersusRenderer(root",read("UI/DuelCountdown.lua"))
+        self.assertIn("BuildResultScene(root)",read("UI/DuelResult.lua"))
+        self.assertIn("NewNotificationView(card",read("UI/Notifications.lua"))
+    def test_cancellation_and_local_audio(self):
+        p,o,a=read("UI/OptionsPreview.lua"),read("UI/Options.lua"),read("Core/CountdownAudio.lua")
+        self.assertIn("M.Stop(animationKey)",p)
+        self.assertIn("stepTimer:Cancel()",p)
+        self.assertIn('f:SetScript("OnHide",function()Stop();StopWorld();',p)
+        self.assertIn('f:RegisterEvent("PLAYER_REGEN_DISABLED")',p)
+        self.assertIn('d.state~="idle"',a)
+        self.assertIn('kind~="preview" and handle',a)
+        self.assertIn('ns.CountdownAudio.Stop("preview")',o)
+        for name in ("soundPack","fightPack","victoryAudio.pack","defeatAudio.pack"):
+            self.assertIn("AudioAction("+name,o)

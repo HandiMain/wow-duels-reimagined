@@ -332,3 +332,16 @@ assert(N.ShowInstanceNotice("pvp"));local latest=expiry[#expiry]
 N.HideInstanceNotice();assert(latest.cancelled and not notice:IsShown() and N.GetDiagnosticResources().timers==0)
 prefs.duelHUDInstanceNotice=false;assert(not N.ShowInstanceNotice("arena") and played==before)
 print("Instance notice mock: PASS (independent anchor, no audio, single timer, stale timer rejection, disable)")
+
+-- Actual shared notification view, with inert actions and no real queue.
+do
+    local before=N.GetDiagnosticResources()
+    local original=card:IsShown()
+    local audio=played
+    local sample=N.CreateEmbedded(UIParent)
+    for _,state in ipairs({"update","promotion","achievement","warning"}) do sample.Paint(state,.5);sample.Paint(state,1) end
+    local after=N.GetDiagnosticResources()
+    assert(card:IsShown()==original and played==audio)
+    assert(before.queued==after.queued and before.timers==after.timers and before.subscriptions==after.subscriptions)
+    print("Embedded notification renderer: PASS (four states, no queue or sound changes)")
+end

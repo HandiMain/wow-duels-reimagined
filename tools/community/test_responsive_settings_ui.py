@@ -13,12 +13,13 @@ class ResponsiveSettingsTests(unittest.TestCase):
         self.assertIn('card:SetPoint("TOPLEFT",self,"TOPLEFT",(column-1)*(cardWidth+COLUMN_GAP),-sectionY)',o)
         self.assertIn("card:SetWidth(cardWidth)",o)
         self.assertIn("bottoms[column]=sectionY+card:GetHeight()+SECTION_GAP",o)
-        self.assertIn("widget:LayoutForWidth(usable,compact,true)",o)
+        self.assertIn("widget:LayoutForWidth(rowWidth,compact,true)",o)
         self.assertIn("if content.Relayout then content:Relayout(content:GetWidth()) end",o)
     def test_responsive_geometry_and_scroll_clamp(self):
         o=read("UI/Options.lua")
         self.assertIn("local full=math.max(1,width-18)",o)
         self.assertIn("local usable=math.max(1,cardWidth-2*padding)",o)
+        self.assertIn("previewPanel=ns.OptionsPreview.Create",o)
         self.assertIn("if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end",o)
         self.assertIn("local contentHeight=math.max(unpack(bottoms))",o)
         self.assertIn("label:GetStringHeight()",o)
@@ -68,10 +69,10 @@ end
     def test_rows_have_one_layout_owner_and_audio_is_grouped(self):
         o=read("UI/Options.lua")
         group=o.split("local groups={",1)[1].split("if warConsentRow",1)[0]
-        for name in ("fontChoice","fontScale","fontOutline","autoPeekRow","reduceMotionRow","tooltipsRow","gameMenuRow","compartmentToggle","iconMode","minimapSize","minimapTransparency","widgetSize","widgetTransparency","resetAccess","hudEnabledRow","hudLockRow","hudScale","hudOpacity","resetHUD","hudStatsRow","resetSession","instanceRow","editTournamentHUD","preparationRow","countdownRow","countdownChoice","countdownFont","countdownPreview","editLayout","showdownCountdownRow","resultVisual","resultVignette","victoryPreview","defeatPreview","rankedPreview","notifyRow","notifyPreview","promotionPreview","achievementPreview","warningPreview","matchFontRow","availability"):
+        for name in ("fontChoice","fontScale","fontOutline","autoPeekRow","reduceMotionRow","tooltipsRow","gameMenuRow","compartmentToggle","iconMode","minimapSize","minimapTransparency","widgetSize","widgetTransparency","resetAccess","hudEnabledRow","hudLockRow","hudScale","hudOpacity","resetHUD","hudStatsRow","resetSession","instanceRow","editTournamentHUD","preparationRow","countdownRow","countdownChoice","countdownFont","showdownCountdownRow","resultVisual","resultVignette","notifyRow","matchFontRow","availability"):
             self.assertEqual(len(re.findall(r"\b(?:E|A)\("+name+r"[,)]",group)),1,name)
         sounds=group.split("{card=notificationsCard,entries=",1)[1].split("{card=appearanceCard",1)[0]
-        for name in ("notifySoundRow","countdownSounds","soundPack","audioChannel","fightSounds","fightPack","fightChannel","victoryAudio.enabled","victoryAudio.pack","victoryAudio.channel","defeatAudio.enabled","defeatAudio.pack","defeatAudio.channel","boundaryRows[5]","boundarySoundChoice","boundarySoundPreview"):
+        for name in ("notifySoundRow","countdownSounds","soundPack","audioChannel","fightSounds","fightPack","fightChannel","victoryAudio.enabled","victoryAudio.pack","victoryAudio.channel","defeatAudio.enabled","defeatAudio.pack","defeatAudio.channel","boundaryRows[5]","boundarySoundChoice"):
             self.assertIn(name,sounds)
             self.assertEqual(group.count("("+name+"," )+group.count("("+name+")"),1,name)
         self.assertIn("widget:SetParent(group.card)",o)

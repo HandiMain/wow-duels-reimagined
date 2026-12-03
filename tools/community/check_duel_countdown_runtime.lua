@@ -614,3 +614,26 @@ assert(A.Play(2) and played[#played][1]:find("DuelsReimagined_SoundPacks\\Countd
 A.Stop()
 assert(A.GetDiagnosticResources().handles==0)
 print("Sound pack rename: PASS (modern paths, legacy fallback, optional installation, preserved selection)")
+
+-- Embedded renderers are children of a private sample host, not live roots.
+do
+    local host=Frame(UIParent)
+    local liveShown=root:IsShown()
+    local before=V.GetDiagnosticResources().timers
+    local glyph=V.CreateEmbeddedGlyph(host)
+    prefs.reduceMotion=false
+    glyph.Paint("impact","3",.35,false)
+    glyph.Paint("arcane","2",.4,false)
+    glyph.Paint("showdown","1",.4,true)
+    assert(glyph.parent==host and root:IsShown()==liveShown and V.GetDiagnosticResources().timers==before)
+    local ranked=V.CreateEmbeddedRanked(host)
+    ranked.Paint(.5);ranked.Paint(1)
+    assert(ranked.parent==host and DuelsReimaginedConfrontation==vs)
+    local result=R.CreateEmbedded(host)
+    local liveResult=DuelsReimaginedResult
+    local resultShown=liveResult:IsShown()
+    local handles=A.GetDiagnosticResources().handles
+    result.Paint("won",.5);result.Paint("lost",1)
+    assert(result.parent==host and liveResult:IsShown()==resultShown and A.GetDiagnosticResources().handles==handles)
+    print("Embedded countdown, ranked and result renderers: PASS (independent parents, no live timer or sound changes)")
+end

@@ -38,16 +38,8 @@ local function Label(parent,value,size,w,h,y,color,role)
     if Style.ConstrainText then Style.ConstrainText(t,w,h,10) end
     return t
 end
-local function Build()
-    if root then return end
-    edge=CreateFrame("Frame","DuelsReimaginedResultVignette",UIParent)
-    edge:SetAllPoints(UIParent);edge:SetFrameStrata("LOW");edge:EnableMouse(false);edge:Hide()
-    local tex=edge:CreateTexture(nil,"BACKGROUND")
-    tex:SetAllPoints(edge);tex:SetTexture(MEDIA.."DuelResultVignette.tga")
-    if ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
-    edge.texture=tex
-    root=CreateFrame("Frame","DuelsReimaginedResult",UIParent)
-    root:SetSize(W,H);root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
+local function BuildResultScene(root)
+    local scene,background,card,crest,heading,subtitle,seriesScore,seriesCaption,seriesGlow,meta,rank,detail,strip,stripSkin,statValues
     -- Scene and its cosmetic effect layer sit below every label and stat.
     scene=CreateFrame("Frame",nil,root);scene:SetAllPoints(root);scene:EnableMouse(false)
     -- Painted ornaments extend 35 pixels above the live result content.
@@ -101,6 +93,43 @@ local function Build()
             rule:SetSize(1,34);rule:SetPoint("LEFT",cell,"LEFT",0,0)
         end
     end
+    return {scene=scene,background=background,card=card,crest=crest,heading=heading,subtitle=subtitle,seriesScore=seriesScore,seriesCaption=seriesCaption,seriesGlow=seriesGlow,meta=meta,rank=rank,detail=detail,strip=strip,stripSkin=stripSkin,statValues=statValues}
+end
+-- An independent result scene shares the original artwork, text and stat layout.
+function R.CreateEmbedded(parent)
+    local frame=CreateFrame("Frame",nil,parent)
+    frame:SetSize(W,H);frame:EnableMouse(false)
+    local vignette=frame:CreateTexture(nil,"BACKGROUND")
+    vignette:SetAllPoints(frame);vignette:SetTexture(MEDIA.."DuelResultVignette.tga")
+    local p=BuildResultScene(frame)
+    function frame.Paint(outcome,progress)
+        local win=outcome~="lost"
+        p.heading:SetText(win and "VICTORY" or "DEFEAT")
+        p.heading:SetTextColor(1,win and .79 or .53,win and .37 or .42)
+        p.subtitle:SetText(win and "You defeated Thornblade" or "You were defeated by Thornblade")
+        p.meta:SetText("Duel duration: 00:28")
+        p.rank.label:SetText(win and "+10 Rating" or "-9 Rating")
+        p.detail:SetText("PREVIEW  •  SAMPLE DATA")
+        for j,v in ipairs(p.statValues) do v:SetText(string.format("%.1fK",sampleStats[j]/1000)) end
+        vignette:SetVertexColor(win and .95 or .66,win and .58 or .09,win and .14 or .07,.28)
+        vignette:SetShown(S.Get("duelResultVignette")==true)
+        p.card:SetAlpha(progress or 1)
+        p.scene:SetAlpha(progress or 1)
+    end
+    return frame
+end
+local function Build()
+    if root then return end
+    edge=CreateFrame("Frame","DuelsReimaginedResultVignette",UIParent)
+    edge:SetAllPoints(UIParent);edge:SetFrameStrata("LOW");edge:EnableMouse(false);edge:Hide()
+    local tex=edge:CreateTexture(nil,"BACKGROUND")
+    tex:SetAllPoints(edge);tex:SetTexture(MEDIA.."DuelResultVignette.tga")
+    if ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+    edge.texture=tex
+    root=CreateFrame("Frame","DuelsReimaginedResult",UIParent)
+    root:SetSize(W,H);root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
+    local parts=BuildResultScene(root)
+    scene,background,card,crest,heading,subtitle,seriesScore,seriesCaption,seriesGlow,meta,rank,detail,strip,stripSkin,statValues=parts.scene,parts.background,parts.card,parts.crest,parts.heading,parts.subtitle,parts.seriesScore,parts.seriesCaption,parts.seriesGlow,parts.meta,parts.rank,parts.detail,parts.strip,parts.stripSkin,parts.statValues
     if ns.DiagnosticAudit then
         ns.DiagnosticAudit.RegisterUIRoot("Duel Result",root)
         ns.DiagnosticAudit.RegisterUIRoot("Duel Result Vignette",edge)

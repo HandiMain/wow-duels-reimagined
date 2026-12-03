@@ -12,7 +12,7 @@ class TextSafeOptionsAndHoverTests(unittest.TestCase):
         self.assertEqual(sum(line.lstrip().startswith("Section(") for line in o.splitlines()),10)
         self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)',o)
         self.assertIn('local y=large and 50 or 39',o)
-        self.assertIn('widget:LayoutForWidth(usable,compact,true)',o)
+        self.assertIn('widget:LayoutForWidth(rowWidth,compact,true)',o)
         self.assertIn('entry.line:SetShown(visible)',o)
         self.assertLess(34,39)
         self.assertLess(44,50)

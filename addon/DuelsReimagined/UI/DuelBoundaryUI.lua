@@ -22,6 +22,7 @@ local function StateColor(state)
     local pref=key=="inside" and "boundarySafeColor" or key=="near" and "boundaryNearColor" or key=="outside" and "boundaryOutsideColor"
     return pref and named[S.Get(pref)] or palette[key] or palette.unavailable
 end
+U.StateColor=StateColor
 local ringOpacity,warningIntensity=.8,.65
 local dragging,freePosition,mouseEnabled=false,nil,false
 local function CanDrag()
