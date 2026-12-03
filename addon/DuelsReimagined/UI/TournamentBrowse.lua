@@ -260,7 +260,6 @@ function B.New(parent,action,refresh)
         At(query,list,30,450,left-60,40)
         Bind(query,"Find Target's Tournament",model.canQuery,"Join the organizer's group outside combat.",function()action("query")end)
         -- Keep the search action clear of the last row, including narrow windows.
-        At(note,list,14,120,left-28,88)
         note:SetShown(#entries==0)
         Text(note,list,14,232,left-28,130,model.feedback~="" and model.feedback or "Target an organizer in your group, then find their tournament.",C.muted,13)
         PaintDetail(detail,e,right,h,model,confirmed,Dispatch)

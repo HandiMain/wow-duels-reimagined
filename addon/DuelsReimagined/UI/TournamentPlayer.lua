@@ -53,7 +53,9 @@ function P.Project(p)
         m.record=won.." won / "..lost.." lost";m.step=4;m.state="progress"
         m.round=Round(lastRound,#(v.rounds or {}))
         m.result="In progress"
-        if v.state=="completed" and v.champion==own then
+        if p.scope=="TOURNAMENT" and v.state=="completed" and not p.finalized then
+            m.status="Final result awaiting confirmation";m.result="Pending";m.next="View the organizer log";m.hint="Rewards unlock after the final result is saved.";m.timer="Pending";m.timerLabel="FINAL RESULT"
+        elseif v.state=="completed" and v.champion==own then
             m.status="Tournament champion";m.result="Champion";m.next="Congratulations!";m.hint="You've won the tournament. View the final bracket.";m.timer="Champion";m.timerLabel="FINAL RESULT"
         elseif exitRound or p.state=="eliminated" then
             m.status="Eliminated";m.result=exitRound and Round(exitRound,#v.rounds).." exit" or "Eliminated"

@@ -33,7 +33,7 @@ function O.Project(p,query,filter)
     end
     if p.offline then m.notices[#m.notices+1]={text=(p.names and p.names[p.offline.player] or "Participant").." disconnected · "..Clock(p.offline.remaining).." remaining",kind="warning"} end
     if bracket and bracket.dispute then m.notices[#m.notices+1]={text="A match result needs review.",kind="warning"} end
-    if complete then m.notices[#m.notices+1]={text="Champion: "..(p.names and p.names[bracket.champion] or "Unavailable"),kind="info"}
+    if complete then m.notices[#m.notices+1]={text=(p.scope=="TOURNAMENT" and not p.finalized and "Reported winner: " or "Champion: ")..(p.names and p.names[bracket.champion] or "Unavailable"),kind="info"}
     elseif bracket then
         local featured
         for _,round in ipairs(bracket.rounds or {}) do for _,match in ipairs(round) do if match.id==p.featured then featured=match end end end

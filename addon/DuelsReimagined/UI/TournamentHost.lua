@@ -226,7 +226,7 @@ function H.New(parent,callbacks)
         return record
     end
     save:SetScript("OnClick",SaveForm)
-    ns.Tooltips.Bind(publish,{title="Publish Tournament",detail="Publish to your current group. The organizer must be in the group and outside combat."})
+    ns.Tooltips.Bind(publish,{title="Publish Tournament",detail="Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."})
     publish:SetScript("OnClick",function()
         local record=SaveForm();if not record then return end
         local ok,why=ns.TournamentSession.PublishDraft()

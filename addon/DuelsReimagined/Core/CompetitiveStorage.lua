@@ -8,7 +8,7 @@ local VERSION,MAX=2,2147483647
 local LOCAL_RECORDING_ENABLED=false
 -- Separate production journal and transport from historical QA.
 local TOURNAMENT_TEST_ENABLED=false
-local TOURNAMENT_ENABLED=false
+local TOURNAMENT_ENABLED=true
 function P.TournamentTestEnabled() return TOURNAMENT_TEST_ENABLED end
 function P.TournamentEnabled() return TOURNAMENT_ENABLED end
 -- Test activation is a separate explicit build decision, not a preference.
@@ -408,7 +408,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
     -- Production history has no fallback to test evidence.
     function D.ReadTournamentLiveJournal()
         if scope~="LOCAL" or not TOURNAMENT_ENABLED then return nil,"disabled" end
-        local a,c,k,why=Pair();if not a then return nil,why end
+        local a,c,k,why=Pair(true);if not a then return nil,why end
         local part=c.clients[k];local envelope=part and part.tournamentLiveJournal
         return TournamentJournal(k,c.owner,envelope and envelope.journal,true,ValidateArchive)
     end

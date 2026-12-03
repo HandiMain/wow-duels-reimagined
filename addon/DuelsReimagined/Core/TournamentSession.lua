@@ -700,13 +700,13 @@ local function Receive(body,channel,sender)
 end
 local function Open(role)
     if not Store.TournamentEnabled() then return false,"Tournaments are unavailable in this build." end
-    if active then return false,"Stop the current network session first." end
+    if active then return false,"Close your current tournament session first." end
     local duel=ns.DuelDetection and ns.DuelDetection.GetSnapshot()
     if not duel or duel.state~="idle" or duel.challenge or duel.active then return false,"Finish your duel first." end
-    if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Finish your Showdown first." end
+    if ns.ShowdownSession and ns.ShowdownSession.IsEngaged and ns.ShowdownSession.IsEngaged() then return false,"Finish your Showdown first." end
     local lifecycle=ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetSnapshot()
     if lifecycle and lifecycle.peerState=="settling" then return false,"Wait for your previous ranked result." end
-    if not Roster() or Read(InCombatLockdown)~=false or not Comm.IsAvailable() then return false,"Join a readable group outside combat." end
+    if not Roster() or Read(InCombatLockdown)~=false or not Comm.IsAvailable() then return false,"Join your tournament group outside combat. Addon messaging must be available." end
     if type(C_Timer)~="table" or type(C_Timer.NewTimer)~="function" then return false,"Timer unavailable." end
     local s=P.GetCurrent();local key=P.Key(s)
     local actor=key and Actor("player",s)
