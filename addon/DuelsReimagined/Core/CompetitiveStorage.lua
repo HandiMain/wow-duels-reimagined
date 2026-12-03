@@ -153,6 +153,48 @@ local function TournamentJournal(client,owner,raw,private,validator)
     return r and (validator or r.Validate)(client,owner,raw,private)
 end
 -- Only called on roots already validated by PersonalHistory.OpenLocal.
+-- Compact completed-series index, inside the existing character/client root.
+-- No copies of duel payloads, rankings, timestamps or peer statements.
+local function ShowdownKey(id)
+    if type(id)~="string" or #id>40 then return nil end
+    local run,cycle=id:match("^run%-(%d+):(%d+)$")
+    run,cycle=tonumber(run),tonumber(cycle)
+    if Count(run) and Count(cycle) and run>0 and cycle>0 and id=="run-"..run..":"..cycle then return run,cycle end
+end
+local function ShowdownArchive(raw,owner,maxRun)
+    if raw==nil then return {} end
+    if type(raw)~="table" or #raw>4096 then return nil end
+    local out,used={},{}
+    local n=0
+    for k in pairs(raw) do n=n+1;if not Count(k) or k<1 or k>#raw then return nil end end
+    if n~=#raw then return nil end
+    for _,v in ipairs(raw) do
+        if type(v)~="table" or not Guid(v.peer) or v.peer==owner or type(v.token)~="string"
+            or #v.token>32 or not v.token:match("^%d+%-%d+$")
+            or (v.bestOf~=3 and v.bestOf~=5) or type(v.rounds)~="table"
+            or #v.rounds<(v.bestOf+1)/2 or #v.rounds>v.bestOf then return nil end
+        local clean={peer=v.peer,token=v.token,bestOf=v.bestOf,rounds={}}
+        for k in pairs(v) do if k~="peer" and k~="token" and k~="bestOf" and k~="rounds" then return nil end end
+        local count=0;for k in pairs(v.rounds) do count=count+1;if not Count(k) or k<1 or k>#v.rounds then return nil end end
+        if count~=#v.rounds then return nil end
+        local wins,losses,previousRun,previousCycle=0,0,nil,nil
+        local need=(v.bestOf+1)/2
+        for i,row in ipairs(v.rounds) do
+            if type(row)~="table" or (row.outcome~="won" and row.outcome~="lost") then return nil end
+            local run,cycle=ShowdownKey(row.id)
+            if not run or run>maxRun or used[row.id] or (previousRun and (run~=previousRun or cycle<=previousCycle)) then return nil end
+            for k in pairs(row) do if k~="id" and k~="outcome" then return nil end end
+            if wins==need or losses==need then return nil end
+            if row.outcome=="won" then wins=wins+1 else losses=losses+1 end
+            previousRun,previousCycle=run,cycle;used[row.id]=true
+            clean.rounds[i]={id=row.id,outcome=row.outcome}
+        end
+        if wins~=need and losses~=need then return nil end
+        out[#out+1]=clean
+    end
+    return out
+end
+P.ValidateShowdownArchive=ShowdownArchive
 local function LocalHistoryCount(raw)
     if not raw then return 0 end
     return raw.version==3 and raw.count or #raw.observations
@@ -178,7 +220,7 @@ local function Root(raw,kind,owner,scope,validator)
             if field~="probe" and not (not legacy and kind=="character" and field=="runCounter")
                 and not (not legacy and scope=="SIMULATED" and ((kind=="account" and (field=="ledger" or field=="season" or field=="identities"))
                     or (kind=="character" and (field=="history" or field=="tournamentJournal"))))
-                and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal"))
+                and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal" or field=="showdownHistory"))
                 and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="challengeProgress")) then return nil end
         end
         if scope=="SIMULATED" and not legacy and kind=="character" and v.tournamentJournal~=nil then
@@ -230,6 +272,10 @@ local function Root(raw,kind,owner,scope,validator)
                 local n=tonumber(run:match("^run%-(%d+)$"))
                 if not Count(n) or n==0 or n>part.runCounter or run~="run-"..n then return nil end
             end
+        end
+        if scope=="LOCAL" and not legacy and kind=="character" and v.showdownHistory~=nil then
+            part.showdownHistory=ShowdownArchive(v.showdownHistory,owner,part.runCounter)
+            if not part.showdownHistory then return nil end
         end
         if scope=="LOCAL" and not legacy and kind=="character" and v.sessionStartIndex~=nil then
             if not Count(v.sessionStartIndex) or v.sessionStartIndex>LocalHistoryCount(part.localHistory) then return nil end
@@ -463,6 +509,59 @@ local function Build(read,write,client,identity,scope,privateFixture)
         local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
         if not h then return nil,"invalid_history" end
         return h.Snapshot()
+    end
+    function D.ReadShowdownHistory()
+        if scope~="LOCAL" then return nil,"wrong_scope" end
+        local a,c,k,why=Pair(true);if not a then return nil,why end
+        local part=c.clients[k] or {runCounter=0}
+        return ShowdownArchive(part.showdownHistory,c.owner,part.runCounter)
+    end
+    function D.CommitShowdownHistory(series,owner)
+        if scope~="LOCAL" or not LOCAL_RECORDING_ENABLED or type(series)~="table"
+            or series.scope~="SHOWDOWN" or series.rankEligible~=false
+            or (series.state~="complete" and series.state~="disputed") or type(series.peer)~="table"
+            or type(series.rounds)~="table" or #series.rounds<1 or #series.rounds>5 then return false,"invalid_series" end
+        local a,c,k,why=Pair();if not a then return false,why end
+        if owner~=c.owner then return false,"wrong_character" end
+        local part=c.clients[k];if not part then return false,"history_unavailable" end
+        local first=series.rounds[1] and series.rounds[1].historyID
+        if not ShowdownKey(first) then return false,"round_unlinked" end
+        local archive=ShowdownArchive(part.showdownHistory,owner,part.runCounter)
+        if not archive then return false,"invalid_series_archive" end
+        for i,old in ipairs(archive) do
+            if old.rounds[1].id==first then
+                if old.token~=series.id or old.peer~=series.peer.guid then return false,"series_conflict" end
+                if series.state=="complete" then return true,"already_saved" end
+                -- A late conflicting acknowledgement revokes the completed
+                -- summary. The underlying observed duels remain untouched.
+                table.remove(archive,i);part.showdownHistory=archive;write(a,c);return true
+            end
+        end
+        if series.state~="complete" then return true,"not_saved" end
+        if #archive>=4096 then return false,"capacity" end
+        local candidate={token=series.id,peer=series.peer.guid,bestOf=series.bestOf,rounds={}}
+        for i,row in ipairs(series.rounds) do
+            candidate.rounds[i]={id=row.historyID,outcome=row.outcome}
+        end
+        archive[#archive+1]=candidate
+        local clean=ShowdownArchive(archive,owner,part.runCounter)
+        if not clean then return false,"invalid_series" end
+        local history=ns.PersonalHistory.OpenLocal(k,owner,part.localHistory)
+        if not history then return false,"history_unavailable" end
+        local byID={}
+        for _,row in ipairs(history.Snapshot().history) do byID[row.id]=row end
+        local wins,losses=0,0
+        for _,round in ipairs(candidate.rounds) do
+            local row=byID[round.id]
+            if not row or row.opponent~=candidate.peer or row.outcome~=round.outcome
+                or row.rankReason~="practice_agreed" or row.duelMode~="practice" or row.matchID then
+                return false,"round_evidence_unavailable"
+            end
+            if round.outcome=="won" then wins=wins+1 else losses=losses+1 end
+        end
+        if wins~=series.score or losses~=series.opponentScore then return false,"score_conflict" end
+        part.showdownHistory=clean
+        write(a,c);return true
     end
     function D.StartSession(reset)
         if scope~="LOCAL" or not LOCAL_RECORDING_ENABLED then return false,"disabled" end
@@ -933,6 +1032,8 @@ P.GetSnapshot=live.Snapshot
 P.RunPersistenceProbe=live.Probe
 P.PrepareSchema=live.Prepare
 P.ReadLocalHistory=live.ReadLocalHistory
+P.ReadShowdownHistory=live.ReadShowdownHistory
+P.CommitShowdownHistory=live.CommitShowdownHistory
 P.ReadChallenges=live.ReadChallenges
 P.ReadTournamentTestJournal=live.ReadTournamentTestJournal
 P.CommitTournamentTestJournal=live.CommitTournamentTestJournal

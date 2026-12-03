@@ -40,7 +40,7 @@ local function Build(api,factory)
             activeId=s.id;lastHeard=Now();nextHeartbeat=Now()+HEARTBEAT
             recovery,resumed,assignedAttempt=nil,nil,nil
         end
-        if api.changed then api.changed()end
+        if api.changed then api.changed(s,api.me.guid)end
     end
     local function NextToken()
         seq=seq+1
@@ -238,7 +238,8 @@ local function Build(api,factory)
             if r and type(r.id)=="number" and r.id>lastSeen then
                 lastSeen=r.id
                 if r.duelMode=="showdown" and Engaged(s) then
-                    local ok,why=engine.ObserveResult(r)
+                    local historyID=api.historyIdentity and api.historyIdentity(r)
+                    local ok,why=engine.ObserveResult(r,historyID)
                     if not ok and why=="unrelated" then engine.Interrupt("round_not_confirmed")end
                 elseif Engaged(s) then engine.Interrupt("different_duel")end
                 assignedAttempt=nil
@@ -323,11 +324,32 @@ local function Paint()
     elseif ns.ShowdownUI and ns.ShowdownUI.RefreshLive then ns.ShowdownUI.RefreshLive(L.GetSnapshot())end
 end
 local Arm
-local function Changed()
+-- Completion may arrive before the history observer in the same event.
+-- Flush through the existing deferred repaint, not a second polling loop.
+local journalPending,journalLast
+local function Changed(snapshot,owner)
+    if snapshot and (snapshot.state=="complete" or snapshot.state=="disputed") then
+        local first=snapshot.rounds and snapshot.rounds[1]
+        local key=first and first.historyID and (first.historyID..":"..snapshot.state)
+        if key and key~=journalLast then
+            journalPending={snapshot=snapshot,owner=owner,key=key,stamp=Epoch()}
+        end
+    end
     if not live and not L.CanCommunicate() then return end
     if not refreshTimer and C_Timer and C_Timer.NewTimer then
         refreshTimer=C_Timer.NewTimer(0,function()
-            refreshTimer=nil;Paint();Arm()
+            refreshTimer=nil
+            local job=journalPending;journalPending=nil
+            if job and ns.CompetitiveStorage and ns.CompetitiveStorage.CommitShowdownHistory then
+                local ok,saved,why=pcall(ns.CompetitiveStorage.CommitShowdownHistory,job.snapshot,job.owner,job.stamp)
+                journalLast=job.key
+                if ok and saved then
+                    if ns.CompetitiveUI and ns.CompetitiveUI.Refresh then pcall(ns.CompetitiveUI.Refresh) end
+                elseif ns.Diagnostics and ns.Diagnostics.Record then
+                    ns.Diagnostics.Record("Showdown history",ok and tostring(why or "unavailable") or "archive_error")
+                end
+            end
+            Paint();Arm()
         end)
     end
 end
@@ -353,7 +375,11 @@ local function Ensure()
         send=function(body,route)return ns.Communication.Send("X2",body,"WHISPER",route)end,
         range=function(guid)return ns.DuelDetection.GetChallengeAvailability(guid)==true end,
         launch=function(guid,id,round)return ns.DuelDetection.LaunchShowdownChallenge(guid,id,round)end,
-        changed=Changed},ns.Showdown.NewLiveEngine)
+        historyIdentity=function(result)
+            if ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.ReviewHistoryIdentity then
+                return ns.CompetitiveLifecycle.ReviewHistoryIdentity(result)
+            end
+        end,changed=Changed},ns.Showdown.NewLiveEngine)
     return live
 end
 function L.ProbePrevious()

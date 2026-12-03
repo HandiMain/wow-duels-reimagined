@@ -92,3 +92,17 @@ do
     assert(source:find("ns.HistoryRecap.SessionGroups(data.matches)",1,true),"real sessions retained")
     print("S04 clean player UI: PASS (structural guard)")
 end
+
+do
+    local H=ns.HistoryRecap
+    local a={id="run-1:1",peer="P",outcome="won",time=1000,duration=50}
+    local b={id="run-1:2",peer="P",outcome="lost",time=1100,duration=50}
+    local c={id="run-1:3",peer="P",outcome="won",time=1200,duration=50}
+    local archive={{peer="P",bestOf=3,rounds={{id=a.id,outcome="won"},{id=b.id,outcome="lost"},{id=c.id,outcome="won"}}}}
+    local groups=H.ShowdownRows({matches={c,b,a}},archive)
+    assert(#groups==1 and groups[1].wins==2 and groups[1].losses==1 and groups[1].duration==250)
+    assert(groups[1].members[2]==b and H.SessionSelection(groups[1],b.id)==b)
+    assert(#H.ShowdownRows({matches={a,c}},archive)==0,"missing round does not invent a series")
+    b.outcome="won";assert(#H.ShowdownRows({matches={a,b,c}},archive)==0,"conflicting outcome")
+    print("S05 exact round projection: PASS")
+end

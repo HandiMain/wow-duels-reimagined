@@ -37,8 +37,8 @@ local function Identity(parent)
     f.tint=f:CreateTexture(nil,"BACKGROUND");f.tint:SetColorTexture(1,1,1,1)
     f.crest=f:CreateTexture(nil,"ARTWORK");f.icon=f:CreateTexture(nil,"OVERLAY")
     f.name=Text(f,20,C.pale,"LEFT");f.class=Text(f,12,C.muted,"LEFT")
-    function f.Paint(w,h,info,name,class,right)
-        local faction=info and info.faction
+    function f.Paint(w,h,info,name,class,right,noFaction)
+        local faction=not noFaction and info and info.faction or nil
         local r,g,b=.16,.13,.09
         if faction=="Alliance" then r,g,b=.12,.26,.48 elseif faction=="Horde" then r,g,b=.43,.11,.08 end
         Place(f.tint,f,0,0,w,h)
@@ -107,7 +107,7 @@ function U.Create(parent,actions)
     function f.BindWheel(wheel)
         for _,b in ipairs({f,profileButton,rivalButton,reviewButton}) do b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",function(_,delta)wheel(delta)end) end
     end
-    function f.Paint(m,w,h,d,r,explanation,canProfile)
+    function f.Paint(m,w,h,d,r,explanation,canProfile,noFaction)
         item=m
         reviewKey,reviewOwner,reviewClient=nil,nil,nil
         local hasRecording=d.scope=="LOCAL" and ns.Settings.FindAcademyReviewForHistory
@@ -137,8 +137,8 @@ function U.Create(parent,actions)
         local compact=h<207
         local topH=compact and 52 or 73
         local midW=math.min(w*.30,220);local sideW=(w-midW-24)/2
-        Place(own,f,8,7,sideW,topH);own.Paint(sideW,topH,ownInfo,"You (current)",ownInfo and ownInfo.class,false)
-        Place(opponent,f,w-sideW-8,7,sideW,topH);opponent.Paint(sideW,topH,info,info and (info.name or info.fullName) or "Unknown opponent",ns.HistoryRecap.Class(m),true)
+        Place(own,f,8,7,sideW,topH);own.Paint(sideW,topH,ownInfo,"You (current)",ownInfo and ownInfo.class,false,noFaction)
+        Place(opponent,f,w-sideW-8,7,sideW,topH);opponent.Paint(sideW,topH,info,info and (info.name or info.fullName) or "Unknown opponent",ns.HistoryRecap.Class(m),true,noFaction)
         local cx=(w-midW)/2
         Put(result,f,cx+4,compact and 5 or 9,midW-8,compact and 21 or 25,outcome,color)
         local icon=compact and 16 or 22

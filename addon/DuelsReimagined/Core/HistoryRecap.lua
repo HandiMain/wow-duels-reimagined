@@ -204,3 +204,31 @@ function H.SessionSelection(session,id,index)
         end
     end
 end
+
+function H.ShowdownRows(data,archive)
+    local matches,out={},{}
+    for _,row in ipairs(data.matches or {}) do matches[row.id]=row end
+    for i=#(archive or {}),1,-1 do
+        local src=archive[i]
+        local group={id="showdown:"..src.rounds[1].id,peer=src.peer,bestOf=src.bestOf,members={},wins=0,losses=0}
+        local valid=true
+        for _,round in ipairs(src.rounds) do
+            local row=matches[round.id]
+            if not row or row.peer~=src.peer or row.outcome~=round.outcome then valid=false;break end
+            group.members[#group.members+1]=row
+            if row.outcome=="won" then group.wins=group.wins+1 else group.losses=group.losses+1 end
+        end
+        if valid then
+            local first,last=group.members[1],group.members[#group.members]
+            group.identity=last.identity or first.identity
+            group.time=last.time
+            if ValidTime(first.time) and ValidTime(last.time) and type(first.duration)=="number"
+                and first.duration>=0 and first.duration<first.time and last.time>=first.time then
+                group.duration=last.time-first.time+first.duration
+            end
+            group.outcome=group.wins>group.losses and "won" or "lost"
+            out[#out+1]=group
+        end
+    end
+    return out
+end

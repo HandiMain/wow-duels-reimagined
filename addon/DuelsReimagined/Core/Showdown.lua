@@ -56,7 +56,7 @@ local function Build(api)
     local function Prepare(generation)
         s.generation=generation or "1"
         s.ready=false;s.peerReady=false;s.cycle=nil;s.localWinner=nil;s.remoteWinner=nil
-        s.remoteAck=nil;s.ackSent=nil;s.lastRetry=nil;s.pausedFrom=nil
+        s.remoteAck=nil;s.ackSent=nil;s.lastRetry=nil;s.pausedFrom=nil;s.localHistoryID=nil
         Change("preparing",PREP_WAIT)
     end
     local function Winner(outcome)
@@ -67,7 +67,7 @@ local function Build(api)
         if s.state~="confirming" or not s.localWinner or s.remoteWinner~=s.localWinner or
             s.remoteAck~=s.localWinner or not s.ackSent then return end
         local won=(s.localWinner=="i")==s.initiator
-        s.rounds[s.round]={winner=s.localWinner,outcome=won and "won" or "lost"}
+        s.rounds[s.round]={winner=s.localWinner,outcome=won and "won" or "lost",historyID=s.localHistoryID}
         if won then s.score=s.score+1 else s.opponentScore=s.opponentScore+1 end
         if s.score==s.needed or s.opponentScore==s.needed then
             Change("complete",nil);return
@@ -157,7 +157,7 @@ local function Build(api)
             session~=s.id or round~=s.round or type(cycle)~="number" or cycle<1 or cycle~=math.floor(cycle) then return false end
         s.cycle=cycle;Change("fighting",nil);return true
     end
-    function D.ObserveResult(r)
+    function D.ObserveResult(r,historyID)
         if not s or s.state~="fighting" or type(r)~="table" or r.scope~=api.observationScope or
             r.id~=s.cycle or r.showdownSession~=s.id or r.showdownRound~=s.round or r.duelMode~="showdown"
             or not r.opponent or r.opponent.guid~=s.peer.guid then return false,"unrelated" end
@@ -166,6 +166,7 @@ local function Build(api)
             r.outcomeObserved~=true or r.resultObserved~=true or r.finishObserved~=true or r.conflict~=false then
             return Pause("result_not_confirmed")
         end
+        if api.scope=="SHOWDOWN" and type(historyID)=="string" then s.localHistoryID=historyID end
         s.localWinner=winner;Change("confirming",RESULT_WAIT)
         if not SendOrPause("W",s.round,winner) then return false,"message_unavailable" end
         s.lastRetry=Now();Confirm();return true
