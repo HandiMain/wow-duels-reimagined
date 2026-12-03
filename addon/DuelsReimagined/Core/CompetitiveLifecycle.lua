@@ -80,7 +80,7 @@ local function PopulationKey()
     return scope and scope.Key(scope.GetCurrent())
 end
 function P.CanCommunicate()
-    if not initialized or not Store.PeerEpoch() or ns.Settings.Get("competitiveConsent")~=true then return false end
+    if not initialized or ns.Settings.Get("competitiveConsent")~=true or not Store.CurrentPeerSchedule() then return false end
     local key=PopulationKey()
     return key~=nil and (not node or node.GetPopulation()==key) and (not match or match.population==key)
 end
@@ -190,7 +190,7 @@ local function Capacity()
 end
 local function LocalRankReady()
     if ns.TournamentSession and ns.TournamentSession.IsActive() then return false,"Tournament session active" end
-    if not P.CanCommunicate() then return false,"Ranked testing disabled" end
+    if not P.CanCommunicate() then return false,"Ranked exchange unavailable" end
     if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Showdown active"end
     if InCombat() or not Available() then return false,"Communication unavailable" end
     if match and match.phase=="settling" then return false,"Previous result pending" end

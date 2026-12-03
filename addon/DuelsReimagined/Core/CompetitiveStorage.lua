@@ -19,6 +19,31 @@ function P.LocalRecordingEnabled() return LOCAL_RECORDING_ENABLED end
 function P.PeerEpoch()
     if LOCAL_RECORDING_ENABLED and PEER_TEST_ENABLED and ns.CompetitiveScope and ns.CompetitiveScope.RankedReady() then return PEER_EPOCH end
 end
+-- One calendar contract for read, write and transport. A configured
+-- epoch is not permission to exchange evidence before the season starts.
+function P.ActivePeerSchedule(asOf)
+    local epoch=P.PeerEpoch()
+    if not epoch then return nil,"disabled" end
+    local rules=ns.SeasonRules
+    local schedule=rules and rules.Schedule(epoch,asOf)
+    if not schedule then return nil,"season_unavailable" end
+    return schedule
+end
+function P.CurrentPeerSchedule()
+    if not P.PeerEpoch() then return nil,"disabled" end
+    if type(GetServerTime)~="function" then return nil,"season_unavailable" end
+    local ok,stamp=pcall(GetServerTime)
+    if not ok then return nil,"season_unavailable" end
+    if type(issecretvalue)=="function" then
+        local safe,secret=pcall(issecretvalue,stamp)
+        if not safe or secret then return nil,"season_unavailable" end
+    end
+    if type(canaccessvalue)=="function" then
+        local safe,allowed=pcall(canaccessvalue,stamp)
+        if not safe or allowed~=true then return nil,"season_unavailable" end
+    end
+    return P.ActivePeerSchedule(stamp)
+end
 local function Client(k) return k=="forever" or k=="retail" end
 local function Guid(v)
     return type(v)=="string" and #v<=64 and v:match("^Player%-%w[%w%-]*$")~=nil
@@ -501,8 +526,10 @@ local function Build(read,write,client,identity,scope,privateFixture)
     -- Single live owner obtains a detached node, then commits only its
     -- validated compact source. No derived rating is written to SavedVariables.
     function D.OpenPeerNode()
-        local epoch=P.PeerEpoch()
-        if scope~="LOCAL" or not epoch then return nil,"disabled" end
+        if scope~="LOCAL" then return nil,"disabled" end
+        local schedule,reason=P.CurrentPeerSchedule()
+        if not schedule then return nil,reason end
+        local epoch=schedule.epoch
         local a,c,k,why=Pair();if not a then return nil,why end
         local key=CurrentPopulation(k)
         if not key then return nil,"population_unavailable" end
@@ -512,8 +539,10 @@ local function Build(read,write,client,identity,scope,privateFixture)
         return ns.LeaderboardSync.OpenSeasonPeer(k,epoch,nil,key)
     end
     function D.CommitPeerNode(node)
-        local epoch=P.PeerEpoch()
-        if scope~="LOCAL" or not epoch then return false,"disabled" end
+        if scope~="LOCAL" then return false,"disabled" end
+        local schedule,reason=P.CurrentPeerSchedule()
+        if not schedule then return false,reason end
+        local epoch=schedule.epoch
         local a,c,k,why=Pair();if not a then return false,why end
         local key=CurrentPopulation(k)
         if not key or not node or node.GetScope()~="PEER" or node.GetSeasonEpoch()~=epoch or node.GetPopulation()~=key then return false,"context" end
@@ -547,15 +576,17 @@ local function Build(read,write,client,identity,scope,privateFixture)
     end
     function D.ReadPeerView(asOf)
         if scope~="LOCAL" then return nil,"wrong_scope" end
-        if not ns.CompetitiveScope or not ns.CompetitiveScope.RankedReady() then return nil,"population_migration_required" end
+        local schedule,reason=P.ActivePeerSchedule(asOf)
+        if not schedule then return nil,reason end
         local a,c,k,why=Pair(true);if not a then return nil,why end
         local key=CurrentPopulation(k)
         if not key then return nil,"population_unavailable" end
         local raw=ScopedEvidence(a.clients[k],key)
-        if not raw then return nil,"no_evidence" end
+        if not raw then return nil,"no_evidence",schedule end
+        if raw.epoch~=schedule.epoch then return nil,"schedule_mismatch" end
         local node=OpenPeerEvidence(k,raw,key)
         if not node then return nil,"invalid_evidence" end
-        local replay,err=node.ReplaySeasonPeer({epoch=raw.epoch,asOf=asOf})
+        local replay,err=node.ReplaySeasonPeer(schedule)
         if not replay then return nil,err end
         local cp=c.clients[k] or {}
         local history=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)

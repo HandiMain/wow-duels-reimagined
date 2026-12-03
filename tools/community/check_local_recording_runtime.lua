@@ -89,3 +89,74 @@ for _,client in ipairs({"forever","retail"}) do
     assert(not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
 end
 print("Local recording: PASS (both mocked clients, native unranked, duplicates, tournament/death exclusion, unknown outcome, challenge progress, peer gate, reload and character isolation)")
+
+-- Calendar activation contract in an isolated offline namespace. Override
+-- only the configured epoch here; the shipped activation gates remain shut.
+for _,client in ipairs({"forever","retail"}) do
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
+    local epoch=1797000000
+    now=epoch-1
+    GetServerTime=function()return now end
+    GetCurrentRegion=function()return 3 end
+    UnitFactionGroup=function()return "Alliance" end
+    Enum={GameRule={PvPRuleset=213,RPRuleset=214,HardcoreRuleset=10}}
+    C_GameRules={IsGameRuleActive=function()return false end}
+    local consent=true
+    local ns={Client={Kind=function()return client end,IsSupported=function()return true end},
+        Group={ReadPlayerIdentity=function()return {guid=me} end},
+        Settings={Get=function(k)return k=="competitiveConsent" and consent end}}
+    local subs=0
+    ns.DuelDetection={GetSnapshot=function()return {scope="LOCAL",state="idle"}end,Subscribe=function()end}
+    ns.Communication={Subscribe=function()subs=subs+1 end,Send=function()error("calendar test must not transmit")end}
+    CreateFrame=function()return {RegisterEvent=function()end,UnregisterAllEvents=function()end,SetScript=function()end}end
+    for _,name in ipairs({"CompetitiveScope","ResultConfirmation","MatchLedger","PersonalHistory",
+        "CompetitiveRules","SeasonRules","RatingEngine","LeaderboardSync","CompetitiveManifest",
+        "CompetitiveIntegrity","SyncProtocol","Challenges","CompetitiveStorage","CompetitiveLifecycle"}) do
+        assert(loadfile(base.."Core/"..name..".lua"))("DuelsReimagined",ns)
+    end
+    assert(loadfile(base.."UI/CompetitivePreview.lua"))("DuelsReimagined",ns)
+    local S,L,V=ns.CompetitiveStorage,ns.CompetitiveLifecycle,ns.CompetitivePreview
+    assert(not S.PeerEpoch() and not S.CurrentPeerSchedule())
+    S.PeerEpoch=function()return epoch end
+    S.MarkLoaded();L.Initialize()
+    assert(subs==3 and not L.CanCommunicate(),"future season must not exchange evidence")
+    local node,why=S.OpenPeerNode()
+    assert(not node and why=="season_unavailable")
+    local ok,reason=S.CommitPeerNode(nil)
+    assert(not ok and reason=="season_unavailable")
+    assert(V.Local().current==0)
+    now=epoch
+    assert(L.CanCommunicate() and S.CurrentPeerSchedule().season==1)
+    local beforeA,beforeC=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
+    local peer,why,schedule=S.ReadPeerView(now)
+    assert(not peer and why=="no_evidence" and schedule.season==1 and schedule.epoch==epoch)
+    local view=V.Local()
+    assert(view.current==1 and view.epoch==epoch and not view.peerEvidence
+        and not view.view.ProfileSummary(me,1) and view.view.Leaderboard(1,0,10,"","rating").total==0
+        and #view.matches==0 and DuelsReimaginedCompetitiveDB==beforeA and DuelsReimaginedCharacterDB==beforeC,
+        "empty active calendar is read-only and has no invented rating")
+    now=epoch+ns.SeasonRules.DURATION
+    assert(V.Local().current==2)
+    consent=false;assert(not L.CanCommunicate());consent=true
+    local readClock=GetServerTime
+    GetServerTime=function()error("unavailable")end
+    assert(not S.CurrentPeerSchedule() and not L.CanCommunicate() and not S.OpenPeerNode())
+    GetServerTime=readClock
+    issecretvalue=function(v)return v==now end
+    assert(not S.CurrentPeerSchedule() and not L.CanCommunicate())
+    issecretvalue=nil
+    node=assert(S.OpenPeerNode())
+    assert(S.CommitPeerNode(node))
+    assert(S.ReadPeerView(now))
+    local savedA,savedC=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
+    epoch=epoch+1
+    peer,why,schedule=S.ReadPeerView(now)
+    assert(not peer and why=="schedule_mismatch" and not schedule)
+    node,why=S.OpenPeerNode();assert(not node and why=="schedule_mismatch")
+    local foreign=assert(ns.LeaderboardSync.OpenSeasonPeer(client,epoch,nil,ns.CompetitiveScope.Key(ns.CompetitiveScope.GetCurrent())))
+    ok,reason=S.CommitPeerNode(foreign)
+    assert(not ok and reason=="schedule_mismatch" and DuelsReimaginedCompetitiveDB==savedA
+        and DuelsReimaginedCharacterDB==savedC,"wrong epoch must preserve saved roots")
+    view=V.Local();assert(view.current==0 and view.peerReason=="schedule_mismatch" and not view.peerEvidence)
+end
+print("Ranked calendar: PASS (offline configured epoch, both clients, future start, consent, unavailable clock, read-only empty season, rollover and saved epoch mismatch)")

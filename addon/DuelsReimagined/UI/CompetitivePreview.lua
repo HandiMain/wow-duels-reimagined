@@ -23,8 +23,8 @@ function P.Local()
     function view.Profile() return nil end
     function view.Leaderboard() return {rows={},total=0} end
     function view.Progression() return {rows={},total=0} end
-    local peer,peerReason
-    if snapshot and asOf then peer,peerReason=storage.ReadPeerView(asOf) end
+    local peer,peerReason,emptySeason
+    if snapshot and asOf then peer,peerReason,emptySeason=storage.ReadPeerView(asOf) end
     if peer and peer.view then view=peer.view else peer=nil end
     local matched,disputed,changes={},{},{}
     if peer then
@@ -64,7 +64,8 @@ function P.Local()
     end
     local capacity=storage.ReadLocalCapacity()
     return {scope="LOCAL",client=client,rankEligible=false,me=me and me.guid,
-        current=peer and peer.replay.season or 0,epoch=peer and peer.epoch,asOf=asOf,
+        current=peer and peer.replay.season or emptySeason and emptySeason.season or 0,
+        epoch=peer and peer.epoch or emptySeason and emptySeason.epoch,asOf=asOf,
         view=view,identities=peer and peer.identities or {},personal=snapshot and snapshot.overall or {},
         matches=matches,storageReason=why,peerReason=peerReason,peerEvidence=peer~=nil,
         capacity=capacity,recordingDisabled=not storage.LocalRecordingEnabled(),achievementReplay=peer and peer.replay}

@@ -756,7 +756,8 @@ function hall.Render()
         local remain=math.max(0,d.epoch+d.current*ns.SeasonRules.DURATION-d.asOf)
         seasonInfo:SetText("Season "..d.current.."  —  "..math.floor(remain/86400).."d remaining")
     else
-        seasonInfo:SetText(d.storageReason and "Local history unavailable" or "Ranked seasons not active")
+        seasonInfo:SetText(d.storageReason and "Local history unavailable" or
+            d.peerReason=="schedule_mismatch" and "Ranked history belongs to another calendar" or "Ranked seasons not active")
     end
     FitMetrics(seasonMetrics,hero,left+8,57,w-left-16,heroH-60)
     local stats=p and p.stats or {}
