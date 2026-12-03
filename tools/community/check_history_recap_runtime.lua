@@ -81,3 +81,14 @@ do
     assert(H.SessionSelection(nil,"b",index)==nil)
     print("S04 outcome selection: PASS (stable ID, exact loss, encounter expansion, stale ID)")
 end
+
+do
+    local f=assert(io.open("addon/DuelsReimagined/UI/CompetitiveUI.lua","r"))
+    local source=f:read("*a");f:close()
+    for _,marker in ipairs({"TEMPORARY S04","historyState.sample","historyState.fixture","historyState.SessionData","session-sample:","Sample sessions","Show real sessions","historyState.ClearSample"}) do
+        assert(not source:find(marker,1,true),"S04 sample leaked into installed UI: "..marker)
+    end
+    assert(source:find("history.Render(false,row.id,true)",1,true),"exact outcome navigation retained")
+    assert(source:find("ns.HistoryRecap.SessionGroups(data.matches)",1,true),"real sessions retained")
+    print("S04 clean player UI: PASS (structural guard)")
+end

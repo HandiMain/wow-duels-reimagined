@@ -230,7 +230,7 @@ local function BoardRow(f,item,w,h,season,scope)
     for i=3,5 do Place(f.cols[i],f,col[i+1],0,w*boardWidths[i+1],h) end
     Set(f.cols[3],Number(item.rating),C.text);Set(f.cols[4],item.wins.." / "..item.losses,C.text);Set(f.cols[5],Rate(item.winRate),GREEN)
 end
-local function HistoryRow(f,item,w,h,child,sample)
+local function HistoryRow(f,item,w,h,child)
     local inset=child and 22 or 5
     f.item=item;Identity(f,item.identity,item.peer);FitIdentity(f,inset,w*historyWidths[1]-inset-5,h,false)
     local class=ns.HistoryRecap.Class(item)
@@ -238,7 +238,7 @@ local function HistoryRow(f,item,w,h,child,sample)
     local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     f.name:SetTextColor(unpack(c and {c.r,c.g,c.b,1} or C.text))
     ns.ChallengesUI.PaintFaction(f.faction,item.identity and item.identity.faction)
-    Place(f.profileHit,f,0,0,w*historyWidths[1],h);f.profileHit:SetShown(not sample and not item.encounter and U.CanOpenPlayerCard(item.peer))
+    Place(f.profileHit,f,0,0,w*historyWidths[1],h);f.profileHit:SetShown(not item.encounter and U.CanOpenPlayerCard(item.peer))
     if S.ConstrainText then S.ConstrainText(f.name,math.max(1,w*historyWidths[1]-60-inset),h*.55,9) end
     local x=w*historyWidths[1]
     for i=1,5 do local width=w*historyWidths[i+1];Place(f.cols[i],f,x,0,width,h);x=x+width end
@@ -1508,48 +1508,10 @@ for i,entry in ipairs({{"duels","Individual Duels"},{"encounters","Encounters"},
     local key=entry[1]
     historyState.tabs[i]=S.Action(history,entry[2],"footer",{plate="studioControl",text=C.pale,tooltip=false})
     historyState.tabs[i]:SetScript("OnClick",function()
-        if key~="sessions" then historyState.ClearSample() end
         historyState.mode=key;historyState.encounters=key~="duels"
         historyState.sessionID=nil;historyState.revealID=nil;historyState.openGroup=nil;expandedId=nil;history.Render(true)
     end)
 end
--- TEMPORARY S04 VISUAL TEST START. Session-only, never shared with Data(),
--- CompetitivePreview, storage, progression, communications or profiles.
-function historyState.ClearSample()
-    historyState.sample=nil;historyState.fixture=nil;historyState.sessionSource=nil;historyState.groups=nil;historyState.past=nil;historyState.session=nil
-    historyState.sessionID=nil;historyState.revealID=nil
-    if historyState.realCaption then history.dataCaption:SetText(historyState.realCaption);historyState.realCaption=nil end
-end
-function historyState.SessionData(d)
-    if not historyState.sample then return d end
-    if not historyState.fixture then
-        local now=d.asOf or 1796320800
-        local rows,classes={},{"WARRIOR","MAGE","ROGUE","PRIEST","WARLOCK","DRUID","SHAMAN"}
-        local names={"Thornblade","Ironfury","Moonveil","Ashwarden","Emberfall","Duskwalker","Stormfang"}
-        for s,entry in ipairs({{24,16,92,7,0},{12,9,48,4,1},{32,18,134,6,3},{20,13,65,5,5},{10,6,36,3,6}}) do
-            local total,wins,minutes,peers,days=unpack(entry)
-            local finish=now-120-days*86400
-            local step=(minutes*60-90)/(total-1)
-            for i=1,total do
-                local p=(math.floor((i-1)/2)%peers)+1
-                local win=math.floor(i*wins/total)>math.floor((i-1)*wins/total)
-                rows[#rows+1]={id="session-sample:"..s..":"..i,peer="session-sample:"..p,
-                    identity={name=names[p],class=classes[p],realm="Sample"},opponentClass=classes[p],
-                    kind="standard",category="Unranked",rankReason="native_unranked",
-                    outcome=win and "won" or "lost",duration=90,time=math.floor(finish-(i-1)*step)}
-            end
-        end
-        historyState.fixture={scope="SIMULATED",asOf=now,matches=rows,identities={}}
-    end
-    return historyState.fixture
-end
-historyState.sampleButton=Action(history,"Sample sessions",function()
-    if historyState.sample then historyState.ClearSample()
-    else historyState.realCaption=history.dataCaption:GetText();historyState.sample=true;historyState.sessionID=nil end
-    expandedId=nil;historyState.openGroup=nil;history.Render(true)
-end)
-history:HookScript("OnHide",function()historyState.ClearSample()end)
--- TEMPORARY S04 VISUAL TEST END.
 
 local historyList=ns.HistoryScroll.Create(history,38,function(parent,click)return Row(parent,"history",click)end,function(item)
     if item.encounter then
@@ -1591,7 +1553,7 @@ local filtered={}
 local function Refilter()
     local d=Data()
     if historyState.mode=="sessions" and historyState.session then
-        local full=historyState.SessionData(d)
+        local full=d
         d={scope=full.scope,client=full.client,me=full.me,asOf=full.asOf,matches=historyState.session.members,identities=full.identities,storageReason=full.storageReason}
     end
     historyState.data=d
@@ -1618,14 +1580,14 @@ local function Refilter()
         for i,item in ipairs(filtered) do if item.id==expandedId then historyState.expandedIndex=i;break end end
         if not historyState.expandedIndex then expandedId=nil end
     end
-    historyState.rivals=expandedId and not historyState.sample and ns.Rivalries.Evaluate(d,"All Duels") or nil
+    historyState.rivals=expandedId and ns.Rivalries.Evaluate(d,"All Duels") or nil
     historyList.SetEmptyText(why or (d.storageReason and "Local history unavailable") or
         (#(d.matches or {})==0 and (d.recordingDisabled and "Duel recording is not active" or "No recorded duels")) or "No matching results")
     return stats
 end
 historyList.Configure(function()return filtered,historyState.expandedIndex end,
     function(row,item,w,h)
-        HistoryRow(row,item,w,h,historyState.children[item.id],historyState.sample)
+        HistoryRow(row,item,w,h,historyState.children[item.id])
         row.Mark(item.id==expandedId or item.encounter and item.open)
     end,{
     frame=detail,Height=function()
@@ -1636,7 +1598,7 @@ historyList.Configure(function()return filtered,historyState.expandedIndex end,
         local d=historyState.data
         local rival=historyState.rivals and historyState.rivals.byId[item.peer]
         local explanation=MatchExplanation(item)
-        detail.Paint(item,w,h,d,rival,explanation,not historyState.sample and U.CanOpenPlayerCard(item.peer))
+        detail.Paint(item,w,h,d,rival,explanation,U.CanOpenPlayerCard(item.peer))
     end
 })
 function historyState.BuildSessions()
@@ -1731,7 +1693,7 @@ end
 function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     historyState.BuildSessions()
     local f=historyState.hero
-    local data=historyState.SessionData(d)
+    local data=d
     if historyState.sessionSource~=data.matches then
         historyState.sessionSource=data.matches
         historyState.groups,historyState.omitted=ns.HistoryRecap.SessionGroups(data.matches)
@@ -1749,10 +1711,7 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     local tw=(w-184-18)/3
     for i,b in ipairs(historyState.tabs) do Place(b,history,(i-1)*(tw+6),58,tw,32);b:SetAlpha(i==3 and 1 or .70);b:Show() end
     Place(historyState.dateChoice,history,w-178,58,178,32)
-    Place(historyState.sampleButton,history,w-168,96,168,24);historyState.sampleButton:Show()
-    historyState.sampleButton.label:SetText(historyState.sample and "Show real sessions" or "Sample sessions")
-    if historyState.sample then history.dataCaption:SetText("VISUAL TEST / SAMPLE DATA") end
-    Place(historyState.note,history,0,96,w-180,24);historyState.note:Show()
+    Place(historyState.note,history,0,96,w,24);historyState.note:Show()
     Set(historyState.note,why or ((historyState.omitted or 0)>0 and historyState.omitted.." records lack usable session timing" or "20-minute inactivity gap • elapsed span, not active combat time"),C.muted)
     f:SetShown(item~=nil);historyState.empty:SetShown(item==nil)
     if not item then
@@ -1822,7 +1781,7 @@ function history.Render(reset,reveal,animate)
     local w,h=history:GetWidth(),history:GetHeight()
     if historyState.mode=="sessions" then historyState.DrawSessions(d,w,h,reset,reveal,animate);return end
     if historyState.hero then historyState.hero:Hide();historyState.sessionList:Hide();historyState.empty:Hide();historyState.note:Hide() end
-    historyState.session=nil;historyState.sampleButton:Hide()
+    historyState.session=nil
     historyStats:Show();historySearch:Show();typeChoice:Show();outcomeChoice:Show();historyState.classChoice:Show();historyState.dateChoice:Show();historyHeader:Show();historyList:Show()
     local tw=(w-12)/3
     for i,b in ipairs(historyState.tabs) do Place(b,history,(i-1)*(tw+6),58,tw,30);b:SetAlpha((i==1 and historyState.mode=="duels" or i==2 and historyState.mode=="encounters") and 1 or .70);b:Show() end
