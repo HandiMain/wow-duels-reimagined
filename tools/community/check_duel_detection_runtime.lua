@@ -40,6 +40,8 @@ local function Setup(interface,missing,formats,widgetTest)
     local launches=0
     local range=true
     local targetCombat=false
+    local dead={player=false,target=false}
+    _G.UnitIsDeadOrGhost=function(unit)return dead[unit] end
     _G.UnitAffectingCombat=function(unit) assert(unit=="target");return targetCombat end
     _G.CheckInteractDistance=function(unit,index) assert(unit=="target" and index==3);return range end
     _G.ERR_DUEL_REQUESTED="Duel requested";_G.ERR_DUEL_CANCELLED="Duel canceled"
@@ -76,7 +78,7 @@ local function Setup(interface,missing,formats,widgetTest)
     end
     return {D=ns.DuelDetection,G=ns.Group,fire=Fire,advance=Advance,setShowdown=function(series)ns.ShowdownSession=series end,
         hooks=hooks,people=people,driver=f,launches=function()return launches end,
-        setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end}
+        setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end,setDead=function(unit,v)dead[unit]=v end}
 end
 local function Snap(x) return x.D.GetSnapshot() end
 local function Msg(x,text) x.fire("CHAT_MSG_SYSTEM",text) end
@@ -378,3 +380,29 @@ for _,interface in ipairs({120105,16001})do
     Check(Snap(x).challenge.duelMode~="showdown","death duel excluded")
 end
 print("Showdown detector binding, explicit launch and ranked isolation: PASS")
+
+-- Life-state preflight uses the live detector with mocked native APIs.
+for _,interface in ipairs({120105,16001}) do
+    local x=Setup(interface,nil,nil,true)
+    _G.InCombatLockdown=function()return false end
+    for _,unit in ipairs({"player","target"}) do
+        for _,value in ipairs({true,HIDDEN}) do
+            x.setDead(unit,value)
+            for _,ranked in ipairs({true,false}) do
+                Check(not x.D.LaunchWidgetChallenge(ranked,"Player-2") and x.launches()==0,"dead/secret participant cannot launch")
+            end
+        end
+        x.setDead(unit,nil);Check(not x.D.LaunchWidgetChallenge(false,"Player-2"),"unknown life state")
+        x.setDead(unit,false)
+    end
+    Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"alive launch allowed")
+    x.setDead("target",true);x.fire("UNIT_FLAGS","target")
+    Check(Snap(x).state=="idle" and not Snap(x).last,"dead opponent clears unconfirmed request only")
+    x.setDead("target",false);Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"resurrection permits new request")
+    x.setDead("player",true);x.fire("PLAYER_DEAD")
+    Check(Snap(x).state=="idle" and not Snap(x).last,"player death clears unconfirmed request only")
+    x.setDead("player",false);Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"alive again")
+    Msg(x,"Duel starting: 3");x.setDead("player",true);x.fire("PLAYER_DEAD")
+    Check(Snap(x).active~=nil and not Snap(x).last,"active duel evidence unaffected")
+end
+print("Duel life-state guard: PASS (dead/ghost, secret, unavailable, resurrection, unconfirmed cleanup, active evidence)")

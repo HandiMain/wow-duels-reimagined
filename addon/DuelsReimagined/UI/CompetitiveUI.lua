@@ -230,7 +230,7 @@ local function BoardRow(f,item,w,h,season,scope)
     for i=3,5 do Place(f.cols[i],f,col[i+1],0,w*boardWidths[i+1],h) end
     Set(f.cols[3],Number(item.rating),C.text);Set(f.cols[4],item.wins.." / "..item.losses,C.text);Set(f.cols[5],Rate(item.winRate),GREEN)
 end
-local function HistoryRow(f,item,w,h,child)
+local function HistoryRow(f,item,w,h,child,sample)
     local inset=child and 22 or 5
     f.item=item;Identity(f,item.identity,item.peer);FitIdentity(f,inset,w*historyWidths[1]-inset-5,h,false)
     local class=ns.HistoryRecap.Class(item)
@@ -238,7 +238,7 @@ local function HistoryRow(f,item,w,h,child)
     local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     f.name:SetTextColor(unpack(c and {c.r,c.g,c.b,1} or C.text))
     ns.ChallengesUI.PaintFaction(f.faction,item.identity and item.identity.faction)
-    Place(f.profileHit,f,0,0,w*historyWidths[1],h);f.profileHit:SetShown(not item.encounter and U.CanOpenPlayerCard(item.peer))
+    Place(f.profileHit,f,0,0,w*historyWidths[1],h);f.profileHit:SetShown(not sample and not item.encounter and U.CanOpenPlayerCard(item.peer))
     if S.ConstrainText then S.ConstrainText(f.name,math.max(1,w*historyWidths[1]-60-inset),h*.55,9) end
     local x=w*historyWidths[1]
     for i=1,5 do local width=w*historyWidths[i+1];Place(f.cols[i],f,x,0,width,h);x=x+width end
@@ -1503,10 +1503,54 @@ for i,name in ipairs({"Opponent","Type","Outcome","Elapsed","Rating change","Dat
     b:SetScript("OnClick",function()if historyState.sort==key then historyState.ascending=not historyState.ascending else historyState.sort=key;historyState.ascending=false end;history.Render(true)end)
     historyHeaders[i]=b
 end
-historyState.modeButton=Action(history,"View: Encounters",function()
-    historyState.encounters=not historyState.encounters
-    historyState.openGroup=nil;expandedId=nil;history.Render(true)
+historyState.mode="encounters";historyState.tabs={}
+for i,entry in ipairs({{"duels","Individual Duels"},{"encounters","Encounters"},{"sessions","Sessions"}}) do
+    local key=entry[1]
+    historyState.tabs[i]=S.Action(history,entry[2],"footer",{plate="studioControl",text=C.pale,tooltip=false})
+    historyState.tabs[i]:SetScript("OnClick",function()
+        if key~="sessions" then historyState.ClearSample() end
+        historyState.mode=key;historyState.encounters=key~="duels"
+        historyState.sessionID=nil;historyState.openGroup=nil;expandedId=nil;history.Render(true)
+    end)
+end
+-- TEMPORARY S04 VISUAL TEST START. Session-only, never shared with Data(),
+-- CompetitivePreview, storage, progression, communications or profiles.
+function historyState.ClearSample()
+    historyState.sample=nil;historyState.fixture=nil;historyState.sessionSource=nil;historyState.groups=nil;historyState.past=nil;historyState.session=nil
+    historyState.sessionID=nil
+    if historyState.realCaption then history.dataCaption:SetText(historyState.realCaption);historyState.realCaption=nil end
+end
+function historyState.SessionData(d)
+    if not historyState.sample then return d end
+    if not historyState.fixture then
+        local now=d.asOf or 1796320800
+        local rows,classes={},{"WARRIOR","MAGE","ROGUE","PRIEST","WARLOCK","DRUID","SHAMAN"}
+        local names={"Thornblade","Ironfury","Moonveil","Ashwarden","Emberfall","Duskwalker","Stormfang"}
+        for s,entry in ipairs({{24,16,92,7,0},{12,9,48,4,1},{32,18,134,6,3},{20,13,65,5,5},{10,6,36,3,6}}) do
+            local total,wins,minutes,peers,days=unpack(entry)
+            local finish=now-120-days*86400
+            local step=(minutes*60-90)/(total-1)
+            for i=1,total do
+                local p=(math.floor((i-1)/2)%peers)+1
+                local win=math.floor(i*wins/total)>math.floor((i-1)*wins/total)
+                rows[#rows+1]={id="session-sample:"..s..":"..i,peer="session-sample:"..p,
+                    identity={name=names[p],class=classes[p],realm="Sample"},opponentClass=classes[p],
+                    kind="standard",category="Unranked",rankReason="native_unranked",
+                    outcome=win and "won" or "lost",duration=90,time=math.floor(finish-(i-1)*step)}
+            end
+        end
+        historyState.fixture={scope="SIMULATED",asOf=now,matches=rows,identities={}}
+    end
+    return historyState.fixture
+end
+historyState.sampleButton=Action(history,"Sample sessions",function()
+    if historyState.sample then historyState.ClearSample()
+    else historyState.realCaption=history.dataCaption:GetText();historyState.sample=true;historyState.sessionID=nil end
+    expandedId=nil;historyState.openGroup=nil;history.Render(true)
 end)
+history:HookScript("OnHide",function()historyState.ClearSample()end)
+-- TEMPORARY S04 VISUAL TEST END.
+
 local historyList=ns.HistoryScroll.Create(history,38,function(parent,click)return Row(parent,"history",click)end,function(item)
     if item.encounter then
         historyState.openGroup=historyState.openGroup~=item.id and item.id or nil
@@ -1546,11 +1590,16 @@ end
 local filtered={}
 local function Refilter()
     local d=Data()
+    if historyState.mode=="sessions" and historyState.session then
+        local full=historyState.SessionData(d)
+        d={scope=full.scope,asOf=full.asOf,matches=historyState.session.members,identities=full.identities,storageReason=full.storageReason}
+    end
     historyState.data=d
     local stats,why
-    filtered,stats,why=ns.HistoryRecap.Filter(d,historyState)
+    local opts=historyState.mode=="sessions" and {sort=historyState.sort,ascending=historyState.ascending} or historyState
+    filtered,stats,why=ns.HistoryRecap.Filter(d,opts)
     historyState.children={}
-    if historyState.encounters then
+    if historyState.encounters or historyState.mode=="sessions" then
         if historyState.indexSource~=d.matches then
             historyState.indexSource=d.matches
             historyState.index=ns.HistoryRecap.EncounterIndex(d.matches)
@@ -1563,14 +1612,14 @@ local function Refilter()
         for i,item in ipairs(filtered) do if item.id==expandedId then historyState.expandedIndex=i;break end end
         if not historyState.expandedIndex then expandedId=nil end
     end
-    historyState.rivals=expandedId and ns.Rivalries.Evaluate(d,"All Duels") or nil
+    historyState.rivals=expandedId and not historyState.sample and ns.Rivalries.Evaluate(d,"All Duels") or nil
     historyList.SetEmptyText(why or (d.storageReason and "Local history unavailable") or
         (#(d.matches or {})==0 and (d.recordingDisabled and "Duel recording is not active" or "No recorded duels")) or "No matching results")
     return stats
 end
 historyList.Configure(function()return filtered,historyState.expandedIndex end,
     function(row,item,w,h)
-        HistoryRow(row,item,w,h,historyState.children[item.id])
+        HistoryRow(row,item,w,h,historyState.children[item.id],historyState.sample)
         row.Mark(item.id==expandedId or item.encounter and item.open)
     end,{
     frame=detail,Height=function()
@@ -1581,13 +1630,155 @@ historyList.Configure(function()return filtered,historyState.expandedIndex end,
         local d=historyState.data
         local rival=historyState.rivals and historyState.rivals.byId[item.peer]
         local explanation=MatchExplanation(item)
-        detail.Paint(item,w,h,d,rival,explanation,U.CanOpenPlayerCard(item.peer))
+        detail.Paint(item,w,h,d,rival,explanation,not historyState.sample and U.CanOpenPlayerCard(item.peer))
     end
 })
+function historyState.BuildSessions()
+    if historyState.hero then return end
+    local f=Panel(history);historyState.hero=f
+    f.art=f:CreateTexture(nil,"BACKGROUND",nil,2)
+    f.art:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\coliseum.tga")
+    f.art:SetTexCoord(.15,.95,.20,.72);f.art:SetAlpha(.56)
+    f.shade=f:CreateTexture(nil,"BACKGROUND",nil,3)
+    f.shade:SetColorTexture(.045,.03,.02,.36)
+    f.rim=S.Plate(f,"studioSelected",{corner=12,center=false,layer="BORDER",sublevel=5})
+    f.crest=ns.Chrome.Icon(f,"Hall");f.date=Text(f,12,C.pale);f.title=Text(f,25,C.pale)
+    f.sub=Text(f,13,C.text);f.metrics={}
+    for i,label in ipairs({"Duels","Victories","Defeats","Win Rate"}) do
+        local p=Panel(f);S.Plate(p,"studioAccordion",{corner=7,layer="BORDER",sublevel=1})
+        p.value=Text(p,24,C.pale,"CENTER");p.caption=T(p,label,12,C.text,"CENTER")
+        f.metrics[i]=p
+    end
+    f.chips={}
+    for i=1,24 do
+        local p=CreateFrame("Frame",nil,f);p.fill=p:CreateTexture(nil,"BACKGROUND");p.fill:SetAllPoints(p)
+        S.Plate(p,"studioControl",{corner=4,center=false})
+        p.text=Text(p,12,C.text,"CENTER");p.text:SetAllPoints(p);f.chips[i]=p
+    end
+    f.more=Text(f,11,C.muted,"RIGHT")
+    f.open=S.Action(f,"View Session Details","footer",{plate="studioSelected",text=C.pale,tooltip=false})
+    f.open:SetScript("OnClick",function()
+        historyState.sessionID=historyState.sessionID and nil or f.item and f.item.id
+        -- Lua's and/or cannot express nil on true; explicitly clear on back.
+        if f.isDetail then historyState.sessionID=nil end
+        historyState.openGroup=nil;expandedId=nil;history.Render(true)
+    end)
+    historyState.empty=T(history,"No dated dueling sessions yet",17,C.muted,"CENTER")
+    historyState.note=Text(history,11,C.muted)
+    local function SessionRow(parent,click)
+        local b=CreateFrame("Button",nil,parent);b:RegisterForClicks("LeftButtonUp")
+        b.plate=S.Plate(b,"studioAccordion",{corner=9,layer="BACKGROUND"})
+        b.crest=ns.Chrome.Icon(b,"Hall");b.name=Text(b,15,C.pale);b.sub=Text(b,11,C.muted)
+        b.cols={};for i=1,4 do b.cols[i]=Text(b,14,C.text,"CENTER") end
+        b.arrow=T(b,">",20,C.gold,"CENTER")
+        b:SetScript("OnClick",function(self)if self.item then click(self.item)end end)
+        b:HookScript("OnEnter",function()b.plate:SetTint(1,.93,.80)end)
+        b:HookScript("OnLeave",function()b.plate:SetTint(1,1,1)end)
+        return b
+    end
+    local function PaintSession(b,item,w,h)
+        b.item=item
+        Place(b.crest,b,12,8,36,36);Place(b.name,b,60,5,w*.31-60,24)
+        Place(b.sub,b,60,28,w*.31-60,18)
+        Set(b.name,ns.HistoryRecap.Date(item),C.pale);Set(b.sub,Duration(item.duration).." span",C.muted)
+        local cw=(w*.69-35)/4
+        for i,col in ipairs(b.cols) do Place(col,b,w*.31+(i-1)*cw,0,cw,h-5) end
+        Set(b.cols[1],item.total.." Duels",C.text);Set(b.cols[2],item.wins.." W",GREEN)
+        Set(b.cols[3],item.losses.." L",RED);Set(b.cols[4],Rate(item.winRate),C.pale)
+        Place(b.arrow,b,w-31,0,26,h-5)
+    end
+    historyState.sessionList=ns.HistoryScroll.Create(history,60,SessionRow,function(item)
+        historyState.sessionID=item.id;historyState.openGroup=nil;expandedId=nil;history.Render(true)
+    end,function(row,parent,x,y,w,h)Place(row,parent,x,y,w,h-6)end)
+    historyState.sessionList.Configure(function()return historyState.past or {},0 end,PaintSession,{frame=CreateFrame("Frame",nil,history),Height=function()return 0 end})
+end
+function historyState.DrawSessions(d,w,h,reset,reveal,animate)
+    historyState.BuildSessions()
+    local f=historyState.hero
+    local data=historyState.SessionData(d)
+    if historyState.sessionSource~=data.matches then
+        historyState.sessionSource=data.matches
+        historyState.groups,historyState.omitted=ns.HistoryRecap.SessionGroups(data.matches)
+    end
+    local groups,why=ns.HistoryRecap.SessionPeriod(historyState.groups or {},historyState.period,data.asOf)
+    local chosen
+    for _,s in ipairs(groups) do if s.id==historyState.sessionID then chosen=s;break end end
+    if not chosen then historyState.sessionID=nil end
+    historyState.session=chosen
+    local item=chosen or groups[1];f.item=item;f.isDetail=chosen~=nil
+    historyStats:Hide();historySearch:Hide();typeChoice:Hide();outcomeChoice:Hide();historyState.classChoice:Hide()
+    historyState.dateChoice:Show()
+    local tw=(w-184-18)/3
+    for i,b in ipairs(historyState.tabs) do Place(b,history,(i-1)*(tw+6),58,tw,32);b:SetAlpha(i==3 and 1 or .70);b:Show() end
+    Place(historyState.dateChoice,history,w-178,58,178,32)
+    Place(historyState.sampleButton,history,w-168,96,168,24);historyState.sampleButton:Show()
+    historyState.sampleButton.label:SetText(historyState.sample and "Show real sessions" or "Sample sessions")
+    if historyState.sample then history.dataCaption:SetText("VISUAL TEST / SAMPLE DATA") end
+    Place(historyState.note,history,0,96,w-180,24);historyState.note:Show()
+    Set(historyState.note,why or ((historyState.omitted or 0)>0 and historyState.omitted.." records lack usable session timing" or "20-minute inactivity gap • elapsed span, not active combat time"),C.muted)
+    f:SetShown(item~=nil);historyState.empty:SetShown(item==nil)
+    if not item then
+        Place(historyState.empty,history,0,170,w,50);historyHeader:Hide();historyList:Hide();historyState.sessionList:Hide();return
+    end
+    local hh=224
+    Place(f,history,0,126,w-18,hh)
+    local fw=w-18
+    Place(f.art,f,fw*.39,4,fw*.60-3,hh-8);Place(f.shade,f,fw*.39,4,fw*.60-3,hh-8)
+    Place(f.crest,f,17,14,68,68);Place(f.date,f,97,11,fw-112,22)
+    Place(f.title,f,97,35,fw-112,34);Place(f.sub,f,97,72,fw-112,22)
+    Set(f.date,ns.HistoryRecap.Date(item).." UTC",C.pale)
+    Set(f.title,"Dueling Session",C.pale)
+    Set(f.sub,Duration(item.duration).." elapsed span  •  "..item.opponents.." known opponents"..(item.unknown>0 and ("  •  "..item.unknown.." unknown results") or ""),C.text)
+    local mw=(fw-45)/4
+    local vals={item.total,item.wins,item.losses,Rate(item.winRate)}
+    for i,p in ipairs(f.metrics) do
+        Place(p,f,13+(i-1)*(mw+6),100,mw,55)
+        Place(p.value,p,3,3,mw-6,29);Place(p.caption,p,3,31,mw-6,19)
+        Set(p.value,vals[i],i==2 and GREEN or i==3 and RED or C.pale)
+    end
+    local count=math.min(24,#item.members)
+    local openW=math.min(190,fw*.27)
+    local cw=math.min(29,(fw-openW-45)/24)
+    for i,p in ipairs(f.chips) do
+        p:SetShown(i<=count)
+        if i<=count then
+            local row=item.members[#item.members-i+1]
+            local label,col=Outcome(row.outcome)
+            p.fill:SetColorTexture(col[1]*.32,col[2]*.32,col[3]*.32,1)
+            p.text:SetText((row.outcome=="won" or row.outcome=="they_fled") and "W" or (row.outcome=="lost" or row.outcome=="fled") and "L" or "?")
+            p.text:SetTextColor(unpack(col));Place(p,f,13+(i-1)*cw,hh-46,cw-3,25)
+        end
+    end
+    Place(f.more,f,13,hh-19,fw-openW-34,16)
+    Set(f.more,#item.members>24 and ("First 24 of "..#item.members.." outcomes") or "Oldest to newest",C.muted)
+    Place(f.open,f,fw-openW-12,hh-47,openW,34);f.open.label:SetText(chosen and "Back to sessions" or "View Session Details")
+    local top=126+hh+10
+    if chosen then
+        historyState.sessionList:Hide();historyHeader:Show();historyList:Show()
+        Refilter()
+        Place(historyHeader,history,0,top,w-18,30);FitColumns(historyHeaders,historyHeader,w-18,30,historyWidths)
+        Place(historyList,history,0,top+32,w,math.max(1,h-top-35))
+        historyList.Render(animate,reveal and historyState.expandedIndex)
+        if reset then historyList.SetOffset(0) end
+    else
+        historyHeader:Hide();historyList:Hide();historyState.past={}
+        for i=2,#groups do historyState.past[#historyState.past+1]=groups[i] end
+        Place(historyState.sessionList,history,0,top,w,math.max(1,h-top-3));historyState.sessionList:Show()
+        historyState.sessionList.SetEmptyText("No earlier sessions")
+        historyState.sessionList.Render(false)
+        if reset then historyState.sessionList.SetOffset(0) end
+    end
+end
 function history.Render(reset,reveal,animate)
     local d=Data();if not d then return end
     local w,h=history:GetWidth(),history:GetHeight()
-    Place(historyStats,history,0,58,w,66);Place(historyIcon,historyStats,17,6,60,54)
+    if historyState.mode=="sessions" then historyState.DrawSessions(d,w,h,reset,reveal,animate);return end
+    if historyState.hero then historyState.hero:Hide();historyState.sessionList:Hide();historyState.empty:Hide();historyState.note:Hide() end
+    historyState.session=nil;historyState.sampleButton:Hide()
+    historyStats:Show();historySearch:Show();typeChoice:Show();outcomeChoice:Show();historyState.classChoice:Show();historyState.dateChoice:Show();historyHeader:Show();historyList:Show()
+    local tw=(w-12)/3
+    for i,b in ipairs(historyState.tabs) do Place(b,history,(i-1)*(tw+6),58,tw,30);b:SetAlpha((i==1 and historyState.mode=="duels" or i==2 and historyState.mode=="encounters") and 1 or .70);b:Show() end
+    Place(historyStats,history,0,95,w,66);Place(historyIcon,historyStats,17,6,60,54)
     FitMetrics(historyMetrics,historyStats,95,3,w-105,60)
     local stats=Refilter()
     if historyState.unavailable then
@@ -1597,12 +1788,10 @@ function history.Render(reset,reveal,animate)
         Set(historyMetrics[3].value,stats.losses,RED);Set(historyMetrics[4].value,Rate(stats.winRate),GREEN)
     end
     local searchW=math.floor(w*.30);local choiceW=(w-searchW-4*8)/4
-    Place(historySearch,history,0,141,searchW,32)
+    Place(historySearch,history,0,175,searchW,32)
     for i,control in ipairs({typeChoice,outcomeChoice,historyState.classChoice,historyState.dateChoice}) do
-        Place(control,history,searchW+8+(i-1)*(choiceW+8),141,choiceW,32)
+        Place(control,history,searchW+8+(i-1)*(choiceW+8),175,choiceW,32)
     end
-    historyState.modeButton.label:SetText(historyState.encounters and "View: Encounters" or "View: Individual duels")
-    Place(historyState.modeButton,history,0,180,180,29)
     Place(historyHeader,history,0,218,w-18,30);FitColumns(historyHeaders,historyHeader,w-18,30,historyWidths)
     Place(historyList,history,0,250,w,math.max(1,h-253))
     historyList.Render(animate,reveal and historyState.expandedIndex)
@@ -1710,13 +1899,13 @@ function U.Show(key)
     end
 end
 function U.GetPageScroll(key)
-    if key=="standings" then return boardList.Offset() elseif key=="history" then return historyList.Offset() end
+    if key=="standings" then return boardList.Offset() elseif key=="history" then return historyState.mode=="sessions" and not historyState.session and historyState.sessionList and historyState.sessionList.Offset() or historyList.Offset() end
     return 0
 end
 function U.SetPageScroll(key,offset)
     if key~="standings" and key~="history" then return end
     if not preview then pendingScroll[key]=offset;return end
-    if key=="standings" then boardList.SetOffset(offset) elseif key=="history" then historyList.SetOffset(offset) end
+    if key=="standings" then boardList.SetOffset(offset) elseif key=="history" then if historyState.mode=="sessions" and not historyState.session and historyState.sessionList then historyState.sessionList.SetOffset(offset) else historyList.SetOffset(offset) end end
 end
 
 function U.Refresh()

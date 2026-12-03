@@ -415,6 +415,9 @@ challenge=Action("Challenge Target",38,268,124,25,function()
         if why=="range" then note:SetText("Move closer or range unavailable")
         elseif why=="target_combat" then note:SetText("Player is in combat")
         elseif why=="target_combat_unknown" then note:SetText("Player combat status unavailable")
+        elseif why=="player_dead" then note:SetText("You must be alive")
+        elseif why=="target_dead" then note:SetText("Opponent is dead")
+        elseif why=="player_life_unknown" or why=="target_life_unknown" then note:SetText("Life status unavailable")
         elseif why=="native_refused" then note:SetText("Challenge refused by game")
         else note:SetText("Request not confirmed; try again") end
     end
@@ -1073,6 +1076,7 @@ local function ProbeSelected()
     if folded or preview or ns.ShowdownUI and ns.ShowdownUI.WidgetProjection() or not snap or snap.state~="idle" or Combat() then return end
     local id=Identity("target");local own=Identity("player")
     if not id or not own or id.guid==own.guid then return end
+    if ns.DuelDetection.GetAliveAvailability and ns.DuelDetection.GetAliveAvailability(id.guid)~=true then return end
     -- One throttled retry on rapid target changes; no repeating network poll.
     local ok,reason=ns.OpponentDiscovery.ProbeTarget(true)
     if not ok and reason=="cooldown" and C_Timer and C_Timer.NewTimer then
@@ -1080,7 +1084,7 @@ local function ProbeSelected()
             retryTimer=nil
             if not root:IsShown() or folded or preview or Combat() or not snap or snap.state~="idle" then return end
             local current=Identity("target")
-            if current and current.guid==id.guid then ns.OpponentDiscovery.ProbeTarget(true);Paint() end
+            if current and current.guid==id.guid and (not ns.DuelDetection.GetAliveAvailability or ns.DuelDetection.GetAliveAvailability(id.guid)==true) then ns.OpponentDiscovery.ProbeTarget(true);Paint() end
         end)
     end
 end
@@ -1098,7 +1102,7 @@ function H.Fold(value)
     if not folded and root:IsShown() then rankDirty=true;Receive(ns.DuelDetection.GetSnapshot());ProbeSelected() end
     UpdateDriver()
 end
-local events={"PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}
+local events={"PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","UNIT_FLAGS","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}
 root:SetScript("OnEvent",function(_,event,unit)
     if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();preview=false end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then H.ApplyPosition() end
@@ -1119,7 +1123,9 @@ root:SetScript("OnEvent",function(_,event,unit)
         if c and c.direction=="outgoing" and not c.requestConfirmed and
             (not id or not c.opponent or id.guid~=c.opponent.guid) then ns.DuelDetection.DismissUnconfirmed() end
     end
-    if event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_REGEN_ENABLED" then ProbeSelected() end
+    if event=="UNIT_FLAGS" and unit~="player" and unit~="target" then return end
+    if event=="PLAYER_DEAD" then CancelProbeRetry() end
+    if event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" or event=="UNIT_FLAGS" then ProbeSelected() end
     if event=="PLAYER_REGEN_ENABLED" and tournamentSuspended then H.ScheduleTournamentRefresh() end
     Paint();UpdateDriver()
 end)

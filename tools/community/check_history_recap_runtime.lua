@@ -44,3 +44,21 @@ do
     assert(source:find("ascending=false,encounters=true",1,true),"Encounters default")
     print("S01 clean player UI: PASS (temporary sample removed)")
 end
+
+do
+    local H=ns.HistoryRecap
+    local function row(id,peer,time,duration,outcome)
+        return {id=id,peer=peer,time=time,duration=duration,kind="standard",outcome=outcome}
+    end
+    local a,b,c=row("a","P",5000,100,"won"),row("b","Q",3700,60,"lost"),row("c","P",2439,60,"unknown")
+    local bad=row("bad","Q",nil,60,"won")
+    local d,e=row("d","P",2000,60,"they_fled"),row("e","P",1900,60,"fled")
+    local groups,omitted=H.SessionGroups({a,b,c,bad,d,e,a})
+    assert(#groups==3 and omitted==1,"20-minute gap, invalid timestamp and duplicate boundary")
+    assert(groups[1].total==2 and groups[1].opponents==2 and groups[1].duration==1360 and groups[1].winRate==.5)
+    assert(groups[2].unknown==1 and groups[2].winRate==nil)
+    assert(groups[3].wins==1 and groups[3].losses==1 and groups[3].opponents==1)
+    assert(a.members==nil and b.id=="b","read-only projection")
+    assert(#H.SessionPeriod(groups,"All time",nil)==3 and #H.SessionPeriod(groups,"Today (UTC)",nil)==0)
+    print("Dueling Session History: PASS (gap boundary, peers, unknown, missing time, deduplication, period)")
+end

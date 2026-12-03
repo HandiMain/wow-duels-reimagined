@@ -143,3 +143,52 @@ function H.EncounterRows(filtered,index,openGroup)
     end
     return out,children,groups
 end
+
+-- Historical sessions: newest-first recorded sequence, 20-minute gap between
+-- older completion and newer observed start. Invalid or overlapping times
+-- split groups rather than fabricate elapsed time. All ordinary recorded
+-- standard/unclassified observations remain distinct; no rank mutation.
+function H.SessionGroups(matches)
+    local out,run,seen,omitted={},nil,{},0
+    local function Finish()
+        if not run then return end
+        local first,last=run.members[1],run.members[#run.members]
+        run.id="session:"..last.id;run.time=first.time;run.start=last.time-last.duration
+        run.duration=run.time-run.start
+        run.total=#run.members;run.opponents=0
+        for _ in pairs(run.peers) do run.opponents=run.opponents+1 end
+        run.peers=nil
+        if run.wins+run.losses>0 then run.winRate=run.wins/(run.wins+run.losses) end
+        out[#out+1]=run;run=nil
+    end
+    for _,row in ipairs(matches or {}) do
+        if type(row.id)=="string" and not seen[row.id] then
+            seen[row.id]=true
+            local eligible=(row.kind=="standard" or row.kind=="unclassified") and ValidTime(row.time)
+                and type(row.duration)=="number" and row.duration>=0 and row.duration<row.time
+            if not eligible then Finish();omitted=omitted+1
+            else
+                local previous=run and run.members[#run.members]
+                local gap=previous and previous.time-previous.duration-row.time
+                if not previous or gap<0 or gap>1200 then
+                    Finish();run={members={},peers={},wins=0,losses=0,unknown=0}
+                end
+                run.members[#run.members+1]=row
+                if type(row.peer)=="string" and row.peer~="" then run.peers[row.peer]=true end
+                if row.outcome=="won" or row.outcome=="they_fled" then run.wins=run.wins+1
+                elseif row.outcome=="lost" or row.outcome=="fled" then run.losses=run.losses+1
+                else run.unknown=run.unknown+1 end
+            end
+        end
+    end
+    Finish();return out,omitted
+end
+function H.SessionPeriod(groups,period,asOf)
+    if not period or period=="All time" then return groups end
+    if not ValidTime(asOf) then return {},"Date filter unavailable" end
+    local days=period=="Today (UTC)" and 1 or period=="Last 7 days" and 7 or 30
+    local since=(math.floor(asOf/86400)-days+1)*86400
+    local out={}
+    for _,s in ipairs(groups) do if s.time>=since and s.time<=asOf then out[#out+1]=s end end
+    return out
+end

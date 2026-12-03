@@ -28,6 +28,15 @@ local function Plain(v)
     end
     return v
 end
+-- A readable false is required; secret/unsupported values never mean alive.
+local function Dead(unit)
+    if type(api.unitDead)~="function" then return nil end
+    local ok,v=pcall(api.unitDead,unit)
+    if not ok then return nil end
+    v=Plain(v)
+    if v==true or v==1 then return true end
+    if v==false or v==0 then return false end
+end
 local function Text(v)
     v=Plain(v)
     if type(v)=="string" and #v>0 and #v<=2048 then return v end
@@ -457,6 +466,8 @@ Register("world","PLAYER_ENTERING_WORLD")
 Register("death","DUEL_TO_THE_DEATH_REQUESTED")
 Register("requestInfo","UI_INFO_MESSAGE")
 Register("requestError","UI_ERROR_MESSAGE")
+Register("playerDead","PLAYER_DEAD")
+Register("unitFlags","UNIT_FLAGS")
 if not (capabilities.finish and capabilities.system and capabilities.world and
     capabilities.countdown and capabilities.knockout and capabilities.retreat) then
     driver:UnregisterAllEvents()
@@ -471,6 +482,14 @@ driver:SetScript("OnEvent",function(_,event,value,message)
     elseif event=="CHAT_MSG_SYSTEM" then System(value)
     elseif event=="UI_INFO_MESSAGE" or event=="UI_ERROR_MESSAGE" then
         RequestFeedback(message or value,event=="UI_ERROR_MESSAGE")
+    elseif event=="PLAYER_DEAD" or event=="UNIT_FLAGS" then
+        local c=challenge
+        if c and c.direction=="outgoing" and not c.requestConfirmed and not active then
+            local target=Identity("target")
+            if event=="PLAYER_DEAD" or Dead("player")==true or (value=="target" and target and c.opponent and target.guid==c.opponent.guid and Dead("target")==true) then
+                ClearAttempt(c,"request_participant_dead")
+            end
+        end
     elseif event=="DUEL_FINISHED" then Finish()
     elseif event=="PLAYER_ENTERING_WORLD" then ResetWorld() end
 end)
@@ -519,7 +538,20 @@ function D.GetChallengeRange(expectedGuid)
 end
 -- One preflight for both HUD presentation and the explicit widget click.
 -- Unknown or restricted combat state is not evidence that the target is free.
+function D.GetAliveAvailability(expectedGuid)
+    local player=Dead("player")
+    if player==true then return false,"You must be alive","player_dead" end
+    if player~=false then return nil,"Your life status unavailable","player_life_unknown" end
+    local id=Identity("target")
+    if not id or not id.guid or expectedGuid and id.guid~=expectedGuid then return nil,"Select another player","target_changed" end
+    local target=Dead("target")
+    if target==true then return false,"Opponent is dead","target_dead" end
+    if target~=false then return nil,"Opponent life status unavailable","target_life_unknown" end
+    return true
+end
 function D.GetChallengeAvailability(expectedGuid)
+    local alive,reason,code=D.GetAliveAvailability(expectedGuid)
+    if alive~=true then return alive,reason,code end
     local inRange,rangeReason=D.GetChallengeRange(expectedGuid)
     if inRange~=true then return inRange,rangeReason,"range" end
     if type(api.unitCombat)~="function" then return nil,"Player combat status unavailable","target_combat_unknown" end
@@ -591,7 +623,7 @@ local live = BuildDetector(ns,{
     scope="LOCAL", GetTime=GetTime, CreateFrame=CreateFrame, C_Timer=C_Timer,
     hooksecurefunc=hooksecurefunc, StartDuel=StartDuel, issecretvalue=issecretvalue,
     countdown=DUEL_COUNTDOWN, knockout=DUEL_WINNER_KNOCKOUT, retreat=DUEL_WINNER_RETREAT,
-    interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
+    interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,unitDead=UnitIsDeadOrGhost,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
     requestErrors={ERR_OUT_OF_RANGE,ERR_TOO_FAR_TO_INTERACT,ERR_UNIT_NOT_FOUND,ERR_GENERIC_NO_TARGET,
         ERR_INVALID_ATTACK_TARGET,ERR_PLAYER_DEAD,ERR_CLIENT_LOCKED_OUT,ERR_DUEL_IN_PROGRESS,
         SPELL_FAILED_TARGET_DUELING},
@@ -607,6 +639,7 @@ function live.NewSandbox(kind, currentLocale, missing)
     if kind~="forever" and kind~="retail" then return nil end
     local clock, timers, hooks = 0, {}, {}
     local targetCombat=false
+    local dead={player=false,target=false}
     local inRange=true
     local hidden={}
     local frame={events={},scripts={}}
@@ -648,11 +681,13 @@ function live.NewSandbox(kind, currentLocale, missing)
         countdown=formats.countdown,knockout=formats.knockout,retreat=formats.retreat,
         interactDistance=function()return inRange end,
         unitCombat=function()return targetCombat end,
+        unitDead=function(unit)return dead[unit] end,
         requested="SIMULATED request acknowledged",
         requestErrors={"SIMULATED target already dueling"},
     })
     local box={detector=d,people=people,hidden=hidden,formats=formats}
     function box.SetTargetCombat(value) targetCombat=value end
+    function box.SetDead(unit,value)dead[unit]=value end
     function box.SetInRange(value) inRange=value end
     function box.Fire(event,value)
         if frame.events[event] and frame.scripts.OnEvent then
