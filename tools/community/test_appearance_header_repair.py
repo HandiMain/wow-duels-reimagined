@@ -13,8 +13,8 @@ SOURCE = (BASE / "UI" / "Options.lua").read_text(encoding="utf-8")
 
 class AppearanceHeaderRepairTests(unittest.TestCase):
     def test_appearance_palette_retained_and_all_text_uses_shared_font(self):
-        self.assertIn("DuelPaletteMarks.tga", SOURCE)
-        self.assertIn('mark:SetSize(25,25)', SOURCE)
+        self.assertIn("DuelOptionsIcons.tga", SOURCE)
+        self.assertIn('mark:SetSize(28,28)', SOURCE)
         self.assertIn('local name=Style.Text(header,title,20,C.pale)', SOURCE)
         self.assertNotIn(':SetFont(', SOURCE)
         self.assertNotIn(':CreateFontString(', SOURCE)
@@ -38,7 +38,7 @@ class AppearanceHeaderRepairTests(unittest.TestCase):
         self.assertGreater(len(set(alpha)), 3)
 
     def test_ten_headers_and_options_controls(self):
-        self.assertEqual(SOURCE.count("Section("),11)
+        self.assertEqual(sum(line.lstrip().startswith("Section(") for line in SOURCE.splitlines()),10)
         self.assertIn('Section(boundaryCard,"Boundary Assistant",', SOURCE)
         self.assertIn('Section(preparationCard,"Duel Preparation",', SOURCE)
         self.assertIn('Section(countdownCard,"Combat Visuals",', SOURCE)

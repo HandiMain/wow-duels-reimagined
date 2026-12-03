@@ -11,7 +11,7 @@ def lua(path):
 
 class ApprovedOptionsPolishTests(unittest.TestCase):
     def test_banners_fit_card_rim_and_leave_controls_below(self):
-        o=lua("Options.lua")
+        o=lua("UI/Options.lua")
         self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
         self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
         self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)',o)

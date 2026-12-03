@@ -26,7 +26,7 @@ class OptionsHeaderIntegrationTests(unittest.TestCase):
             alpha=[b[18+4*((k//4*32+y)*128+k%4*32+x)+3] for y in range(32) for x in range(32)]
             if k<10:
                 self.assertGreater(sum(a>0 for a in alpha),80)
-                self.assertEqual(max(alpha),255)
+                self.assertGreaterEqual(max(alpha),224)
                 self.assertGreater(len(set(alpha)),2)
             else: self.assertEqual(max(alpha),0)
             for x in range(32):

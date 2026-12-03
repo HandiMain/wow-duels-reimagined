@@ -22,7 +22,8 @@ class FlatDarkOptionsHeaderTests(unittest.TestCase):
     def test_clean_top_over_source_card_plate_below_live_art(self):
         src=(ROOT/"UI/Options.lua").read_text(encoding="utf-8")
         self.assertEqual(src.count('Style.Plate(card,"cardBody",{corner=9})'),1)
-        self.assertEqual(src.count('Style.Plate(band,"cardHeading",{corner=8})'),1)
+        self.assertNotIn('Style.Plate(band,"cardHeading"',src)
+        self.assertIn('seam:SetHeight(Style.Pixel(band,1))',src)
         self.assertIn('band:SetHeight(34)',src)
         self.assertIn('local y=large and 50 or 39',src)
         self.assertNotIn("BANNER_AMBIENT",src)

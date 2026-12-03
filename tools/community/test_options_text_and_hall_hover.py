@@ -9,7 +9,7 @@ def lua(name): return (ROOT/"UI"/name).read_text(encoding="utf-8")
 class TextSafeOptionsAndHoverTests(unittest.TestCase):
     def test_all_ten_headers_have_safe_text_height_and_row_separation(self):
         o=lua("Options.lua")
-        self.assertEqual(o.count('Section('),11)
+        self.assertEqual(sum(line.lstrip().startswith("Section(") for line in o.splitlines()),10)
         self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)',o)
         self.assertIn('local y=large and 50 or 39',o)
         self.assertIn('widget:LayoutForWidth(usable,not large,true)',o)

@@ -36,10 +36,11 @@ class ApprovedOptionsBannersTests(unittest.TestCase):
 
     def test_compact_headers_use_native_plate_and_live_labels(self):
         src=OPTIONS.read_text(encoding="utf-8")
-        self.assertEqual(src.count('Section('),11)
-        self.assertIn('Style.Plate(band,"cardHeading",{corner=8})',src)
+        self.assertEqual(sum(line.lstrip().startswith("Section(") for line in src.splitlines()),10)
+        self.assertNotIn('Style.Plate(band,"cardHeading"',src)
+        self.assertIn('seam:SetHeight(Style.Pixel(band,1))',src)
         self.assertIn('local name=Style.Text(header,title,20,C.pale)',src)
-        self.assertIn("DuelPaletteMarks.tga",src)
+        self.assertIn("DuelOptionsIcons.tga",src)
         self.assertIn("widget.optionsY=sectionY+y",src)
         self.assertIn("ns.Tooltips.Bind(header,{title=title,detail=help})",src)
         self.assertNotIn(':SetFont(',src)

@@ -25,7 +25,8 @@ class OptionsSoftArtTests(unittest.TestCase):
         self.assertNotIn("BANNER_AMBIENT",s)
         self.assertNotIn("wash:SetTexture",s)
         self.assertFalse((MEDIA/"DuelBannerAmbient.png").exists())
-        self.assertIn('Style.Plate(band,"cardHeading",{corner=8})',s)
+        self.assertNotIn('Style.Plate(band,"cardHeading"',s)
+        self.assertIn('seam:SetHeight(Style.Pixel(band,1))',s)
         self.assertIn('function appearance:Relayout(width)',s)
 
     def test_filled_triangle_preserves_clickable_grip(self):
