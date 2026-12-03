@@ -20,11 +20,8 @@ Core\DuelDetection.lua
 Core\DuelBoundary.lua
 Core\PreparationRules.lua
 Core\DuelPreparation.lua
-Core\DuelSelfTest.lua
 Core\Diagnostics.lua
-Core\CombatCapabilities.lua
 Core\CombatRecorder.lua
-Core\CombatRecorderSelfTest.lua
 Core\AbilityKnowledge.lua
 Core\CombatReviewAnalysis.lua
 Core\DiagnosticAudit.lua
@@ -80,7 +77,6 @@ UI\Header.lua
 UI\PatchNotesData.lua
 UI\AddonStatus.lua
 UI\Diagnostics.lua
-UI\CombatProbeUI.lua
 UI\WarGamesArenaPicker.lua [AllowLoadGameType standard]
 UI\WarGames.lua [AllowLoadGameType standard]
 UI\CompetitivePreview.lua
