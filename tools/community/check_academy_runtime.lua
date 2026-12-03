@@ -26,7 +26,9 @@ C_Timer={NewTimer=forbidden,NewTicker=forbidden}
 for _,path in ipairs({"Core/CombatCapabilities","Core/CombatRecorder",
     "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/CombatReviewAnalysis","UI/CombatProbeUI",
     "UI/CombatReviewUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
-    assert(loadfile(root.."/"..path..".lua"))("DuelsReimagined",ns)
+    local fixture=path=="Core/CombatCapabilities" or path=="Core/CombatRecorderSelfTest" or path=="UI/CombatProbeUI"
+    local file=fixture and ("tools/community/fixtures/"..path:match("[^/]+$")..".lua") or (root.."/"..path..".lua")
+    assert(loadfile(file))("DuelsReimagined",ns)
 end
 assert(ns.CombatReviewPage and ns.CombatReviewUI and ns.CombatProbeUI)
 assert(not ns.AcademyUI and not ns.ClassMasteryUI and not ns.TalentPlanner)

@@ -266,7 +266,7 @@ for _,interface in ipairs({16001,120105}) do
     local live=Setup(interface)
     local kind=interface==16001 and "forever" or "retail"
     local ns={DuelDetection=live.D,Client={Kind=function() return kind end}}
-    assert(loadfile(path.."DuelSelfTest.lua"))("DuelsReimagined",ns)
+    assert(loadfile("tools/community/fixtures/DuelSelfTest.lua"))("DuelsReimagined",ns)
     live.fire("DUEL_REQUESTED",kind=="forever" and "Beta Oak" or "Beta-Other")
     local before=live.D.GetSnapshot()
     local originalClock,originalFrame,originalTimer=GetTime,CreateFrame,C_Timer

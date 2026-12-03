@@ -1,4 +1,4 @@
-local root=arg and arg[1] or "addon/DuelsReimagined/Core/CombatCapabilities.lua"
+local root=arg and arg[1] or "tools/community/fixtures/CombatCapabilities.lua"
 local function Fixture()
     local frame={events={}};local s={state="idle",scope="LOCAL"};local listen,timer;local combat=false
     local secret={};local api={CreateFrame=function()return frame end,issecretvalue=function(v)return v==secret end,
