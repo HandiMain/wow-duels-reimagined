@@ -81,8 +81,9 @@ function P.SessionMatches(key,client,session)
     local a,b=session:match("^([%w%-]+):([%w%-]+)$")
     return P.TokenMatches(key,client,a) and P.TokenMatches(key,client,b)
 end
--- A separate release gate; scoped implementation is NOT multiplayer evidence.
-function P.RankedReady() return false end
+-- Scoped competitive data is enabled for private two-account verification.
+-- This does not certify multiplayer behavior or authorize public release.
+function P.RankedReady() return true end
 function P.RunSelfTest(emit)
     emit=type(emit)=="function" and emit or function() end
     local pass,fail=0,0
@@ -153,8 +154,8 @@ function P.RunSelfTest(emit)
         local t=Detect("retail",function()return 3 end,nil,nil,function()error("unavailable")end)
         assert(t.region=="EU" and not t.faction and not P.Key(t))
     end)
-    Case("ranked activation remains locked pending release verification",function()
-        assert(not P.RankedReady())
+    Case("scoped ranking is enabled; unsupported populations remain excluded",function()
+        assert(P.RankedReady() and not P.Key({client="retail",region="EU",ruleset="retail",faction="Neutral"}))
     end)
     return pass,fail
 end

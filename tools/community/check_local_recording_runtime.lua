@@ -26,7 +26,9 @@ for _,client in ipairs({"forever","retail"}) do
             assert(loadfile(base..path))("DuelsReimagined",ns)
         end
         local S,L=ns.CompetitiveStorage,ns.CompetitiveLifecycle
-        assert(S.LocalRecordingEnabled() and not S.PeerEpoch() and not ns.CompetitiveScope.RankedReady())
+        assert(S.LocalRecordingEnabled() and S.PeerEpoch()==1797292800 and ns.CompetitiveScope.RankedReady())
+        -- Explicitly exercise the disabled build contract in this offline namespace.
+        S.PeerEpoch=function()return nil end
         S.MarkLoaded()
         L.Initialize();L.Initialize()
         assert(#callbacks==1 and #frames==1)
@@ -90,11 +92,11 @@ for _,client in ipairs({"forever","retail"}) do
 end
 print("Local recording: PASS (both mocked clients, native unranked, duplicates, tournament/death exclusion, unknown outcome, challenge progress, peer gate, reload and character isolation)")
 
--- Calendar activation contract in an isolated offline namespace. Override
--- only the configured epoch here; the shipped activation gates remain shut.
+-- Exercise the exact configured verification calendar in an isolated offline
+-- namespace. No simulated evidence or controls are present in the player UI.
 for _,client in ipairs({"forever","retail"}) do
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
-    local epoch=1797000000
+    local epoch=1797292800
     now=epoch-1
     GetServerTime=function()return now end
     GetCurrentRegion=function()return 3 end
@@ -116,8 +118,7 @@ for _,client in ipairs({"forever","retail"}) do
     end
     assert(loadfile(base.."UI/CompetitivePreview.lua"))("DuelsReimagined",ns)
     local S,L,V=ns.CompetitiveStorage,ns.CompetitiveLifecycle,ns.CompetitivePreview
-    assert(not S.PeerEpoch() and not S.CurrentPeerSchedule())
-    S.PeerEpoch=function()return epoch end
+    assert(S.PeerEpoch()==epoch and not S.CurrentPeerSchedule())
     S.MarkLoaded();L.Initialize()
     assert(subs==3 and not L.CanCommunicate(),"future season must not exchange evidence")
     local node,why=S.OpenPeerNode()
@@ -149,10 +150,13 @@ for _,client in ipairs({"forever","retail"}) do
     assert(S.CommitPeerNode(node))
     assert(S.ReadPeerView(now))
     local savedA,savedC=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
+    -- Model a distinct future public calendar only in this offline namespace.
     epoch=epoch+1
+    S.PeerEpoch=function()return epoch end
     peer,why,schedule=S.ReadPeerView(now)
     assert(not peer and why=="schedule_mismatch" and not schedule)
     node,why=S.OpenPeerNode();assert(not node and why=="schedule_mismatch")
+    assert(S.ReadLocalCapacity().peerEpoch==epoch-1)
     local foreign=assert(ns.LeaderboardSync.OpenSeasonPeer(client,epoch,nil,ns.CompetitiveScope.Key(ns.CompetitiveScope.GetCurrent())))
     ok,reason=S.CommitPeerNode(foreign)
     assert(not ok and reason=="schedule_mismatch" and DuelsReimaginedCompetitiveDB==savedA

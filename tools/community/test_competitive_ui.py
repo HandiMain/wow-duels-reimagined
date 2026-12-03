@@ -109,7 +109,7 @@ class CompetitiveUI(unittest.TestCase):
         results=read("Core/ResultConfirmation.lua")
         transport=read("Core/Communication.lua")
         provider=read("UI/CompetitivePreview.lua")
-        for token in ("LOCAL_RECORDING_ENABLED=true","PEER_TEST_ENABLED=false","PEER_EPOCH=nil",
+        for token in ("LOCAL_RECORDING_ENABLED=true","PEER_TEST_ENABLED=true","PEER_EPOCH=1797292800",
                       "function D.OpenPeerNode()","function D.CommitPeerNode(node)","stale_or_incomplete_evidence",
                       "OpenCompactPeer","function D.ReadLocalCapacity()"):
             self.assertIn(token,store)

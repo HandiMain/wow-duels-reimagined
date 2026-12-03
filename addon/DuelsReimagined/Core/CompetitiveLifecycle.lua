@@ -186,7 +186,10 @@ local function Send(tag,body,peer)
 end
 local function Capacity()
     local c=Store.ReadLocalCapacity()
-    return c and c.history.state~="full" and c.ledger.state~="full"
+    if not c then return false,"Competitive storage unavailable" end
+    if c.peerEpoch and c.peerEpoch~=Store.PeerEpoch() then return false,"Ranked history belongs to another calendar" end
+    if c.history.state=="full" or c.ledger.state=="full" then return false,"Competitive storage full" end
+    return true
 end
 local function LocalRankReady()
     if ns.TournamentSession and ns.TournamentSession.IsActive() then return false,"Tournament session active" end
@@ -194,7 +197,8 @@ local function LocalRankReady()
     if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Showdown active"end
     if InCombat() or not Available() then return false,"Communication unavailable" end
     if match and match.phase=="settling" then return false,"Previous result pending" end
-    if not Capacity() then return false,"Competitive storage unavailable" end
+    local capacity,reason=Capacity()
+    if not capacity then return false,reason end
     local epoch=Store.PeerEpoch()
     local stamp=EpochNow()
     local fp=ns.CompetitiveManifest and ns.CompetitiveManifest.fingerprint
@@ -386,7 +390,7 @@ local function FinalizeObservation(r)
     end
     if not showdown then lastRematchID=r.id;lastRematchMode=candidate and "ranked" or "unranked" end
     local body
-    if candidate and stamp then
+    if candidate and stamp and Store.ActivePeerSchedule(stamp) then
         body=ns.ResultConfirmation.MakePeerStatement({scope="PEER",client=ns.Client.Kind(),
             me=x.me,peer=x.peer.guid,cycle=r.id,agreement=candidate},r)
         if body and #body>237 then body=nil end

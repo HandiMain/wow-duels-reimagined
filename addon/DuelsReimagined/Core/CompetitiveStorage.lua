@@ -11,10 +11,11 @@ local TOURNAMENT_TEST_ENABLED=false
 local TOURNAMENT_ENABLED=true
 function P.TournamentTestEnabled() return TOURNAMENT_TEST_ENABLED end
 function P.TournamentEnabled() return TOURNAMENT_ENABLED end
--- Test activation is a separate explicit build decision, not a preference.
--- A nil epoch cannot start a competitive calendar.
-local PEER_TEST_ENABLED=false
-local PEER_EPOCH=nil
+-- Develop-only verification calendar. Real observed duels, no simulation.
+-- Do not promote this calendar or its evidence to a public season.
+-- The public release must explicitly choose a distinct epoch.
+local PEER_TEST_ENABLED=true
+local PEER_EPOCH=1797292800 -- 2026-12-15 00:00 UTC
 function P.LocalRecordingEnabled() return LOCAL_RECORDING_ENABLED end
 function P.PeerEpoch()
     if LOCAL_RECORDING_ENABLED and PEER_TEST_ENABLED and ns.CompetitiveScope and ns.CompetitiveScope.RankedReady() then return PEER_EPOCH end
@@ -567,12 +568,13 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if scope~="LOCAL" then return nil,"wrong_scope" end
         local a,c,k,why=Pair(true);if not a then return nil,why end
         local ap,cp=a.clients[k] or {},c.clients[k] or {}
-        local n=PeerEvidenceCount(ScopedEvidence(ap,CurrentPopulation(k)))
+        local raw=ScopedEvidence(ap,CurrentPopulation(k))
+        local n=PeerEvidenceCount(raw)
         local function Cap(used,limit)
             return {used=used,limit=limit,state=used>=limit and "full" or used>=limit*.9 and "near_capacity" or "available"}
         end
         return {scope="LOCAL",policy="preserve_exact_evidence",history=Cap(LocalHistoryCount(cp.localHistory),ns.PersonalHistory.GetCapacity()),
-            ledger=Cap(n,ns.MatchLedger.GetCapacity())}
+            ledger=Cap(n,ns.MatchLedger.GetCapacity()),peerEpoch=raw and raw.epoch}
     end
     function D.ReadPeerView(asOf)
         if scope~="LOCAL" then return nil,"wrong_scope" end
@@ -1164,8 +1166,10 @@ function P.RunPopulationSelfTest(emit)
             assert(#messages==1)
         end)
     end
-    Case("local recording enabled without ranked epoch",function()
-        assert(P.LocalRecordingEnabled() and not P.PeerEpoch() and not S.RankedReady())
+    Case("local recording and private verification calendar configured",function()
+        assert(P.LocalRecordingEnabled() and P.PeerEpoch()==1797292800 and S.RankedReady())
+        assert(not P.ActivePeerSchedule(1797292799))
+        assert(P.ActivePeerSchedule(1797292800).season==1)
     end)
     return pass,fail
 end
@@ -1184,7 +1188,7 @@ function P.RunSessionSelfTest()
     evidence.client="retail"
     v=assert(SessionStats(h,5));assert(v.total==0 and v.winRate==nil and v.rating==nil)
     assert(not SessionStats(h,6));replay.scope="SIMULATED";assert(SessionStats(h,1,replay).rating==nil)
-    h.scope="SIMULATED";assert(not SessionStats(h,0));assert(P.LocalRecordingEnabled() and not P.PeerEpoch())
+    h.scope="SIMULATED";assert(not SessionStats(h,0));assert(P.LocalRecordingEnabled())
     -- Both encodings must preserve run counters and the exact session row
     -- boundary, including through a storage-owner write.
     for _,client in ipairs({"forever","retail"}) do
