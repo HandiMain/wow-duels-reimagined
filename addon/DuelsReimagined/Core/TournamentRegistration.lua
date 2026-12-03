@@ -2607,21 +2607,29 @@ function R.RunHostRecoverySelfTest(emit,checkpoint)
     return pass,fail
 end
 
-local preview,catalog
-local previewListeners={}
-function R.SubscribePreview(fn)
-    if type(fn)~="function" then return function()end end
-    previewListeners[fn]=true
-    return function()previewListeners[fn]=nil end
+-- Compatibility queries for existing presentation consumers. No player
+-- installation can create a synthetic tournament or a simulated catalog.
+function R.SubscribePreview() return function()end end
+function R.PreviewState() return nil end
+function R.PreviewHasBracket() return false end
+function R.PreviewSnapshot() return nil end
+function R.TestListings() return nil end
+function R.TestCatalogTime() return nil end
+function R.SyncHostPreviewClock() return nil end
+function R.SyncPlayerPreviewClock() return nil end
+function R.CanCreatePreview()
+    return not (ns.TournamentSession and ns.TournamentSession.IsActive())
 end
-local function PreviewChanged()
-    for fn in pairs(previewListeners) do
-        local ok=pcall(fn)
-        if not ok and ns.Diagnostics and ns.Diagnostics.Record then
-            ns.Diagnostics.Record("Tournament preview callback","A local tournament listener failed")
-        end
-    end
-end
+local function RemovedRehearsal() return false,"Tournament rehearsal is unavailable." end
+R.StartPreview=RemovedRehearsal
+R.OpenTestCatalog=RemovedRehearsal
+R.JoinTestListing=RemovedRehearsal
+R.WatchTestListing=RemovedRehearsal
+R.PreviewAction=RemovedRehearsal
+function R.EndPreview() end
+function R.CancelBroadcastFixture() end
+
+-- Isolated regression helpers only; no live session state.
 local TEST_NAMES={"Ashwarden","Duskblade","Ironwill","Frostvale","Emberguard","Stormveil","Mooncrest","Thornheart",
     "Silveroak","Redspire","Shadowfen","Brightforge","Ravenward","Nightbloom","Dawnsteel","Stonewake",
     "Mistfall","Flamecrest","Oakshield","Wintermark","Goldthorn","Duskmantle","Skyrune","Sablewind",
@@ -2747,39 +2755,6 @@ local function Read(fn,...)
     if type(issecretvalue)=="function" then local good,secret=pcall(issecretvalue,v);if not good or secret then return nil end end
     return v
 end
-local function Current()
-    local key=P.Key(P.GetCurrent())
-    if preview and key~=preview.key then preview=nil end
-    if catalog and key~=catalog.key then catalog=nil end
-    return preview
-end
-local function SyncHostedSchedule(x,server)
-    if not x or x.mode~="host" or x.role~="host" or x.bracket then return nil end
-    local ad=x.engine.Ad()
-    if not ad or not Whole(server,1,4102444800) then return x.now end
-    x.now=math.max(x.now,math.min(server,ad.draft.startAt))
-    return x.now
-end
-function R.SyncHostPreviewClock(id)
-    local x=Current()
-    if not x or x.id~=id then return nil end
-    return SyncHostedSchedule(x,Read(GetServerTime))
-end
-local function SyncPlayerSchedule(x,server)
-    if not x or x.mode~="join" or x.role~="player" or not x.joined or x.bracket then return nil end
-    if not Whole(server,1,4102444800) then return x.now end
-    local last=x.scheduleServer
-    if not last then x.scheduleServer=server;return x.now end
-    local elapsed=math.max(0,server-last)
-    x.scheduleServer=math.max(last,server)
-    x.now=math.max(x.now,math.min(x.now+elapsed,x.engine.Ad().draft.startAt))
-    return x.now
-end
-function R.SyncPlayerPreviewClock(id)
-    local x=Current()
-    if not x or x.id~=id then return nil end
-    return SyncPlayerSchedule(x,Read(GetServerTime))
-end
 local function MakeCatalog(s,a,n,formatter)
     local data={key=P.Key(s),entries={}}
     local titles={"Duskblade Invitational","Iron Ring Cup","Emberfall Open","Stormcrest Championship"}
@@ -2798,111 +2773,6 @@ local function MakeCatalog(s,a,n,formatter)
         data.entries[i]=x
     end
     return data
-end
-function R.OpenTestCatalog()
-    if ns.TournamentSession and ns.TournamentSession.IsActive() then return false,"End the private network test first." end
-    if Current() then return false,"End the active local test first." end
-    local s=P.GetCurrent();local n=Read(GetServerTime);local level=Read(UnitLevel,"player")
-    if not P.Key(s) or not Whole(n,1,4102444800) or not Whole(level,1,255) then return false,"Character or time unavailable." end
-    local a=Copy(s);a.guid,a.name,a.level="Player-0-TESTPLAYER","You (local test)",level
-    catalog=MakeCatalog(s,a,n)
-    return catalog~=nil,catalog and "Choose a local test tournament." or "Could not prepare test tournaments."
-end
--- Catalog clocks are frozen local rehearsal clocks, not real deadlines.
-function R.TestCatalogTime()
-    if not Current() and catalog and catalog.entries[1] then return catalog.entries[1].now end
-end
-function R.TestListings()
-    if Current() or not catalog then return nil end
-    local rows={}
-    for i,x in ipairs(catalog.entries) do rows[i]=x.engine.Ad() end
-    return rows
-end
-function R.JoinTestListing(index)
-    if Current() or not catalog or not Whole(index,1,#catalog.entries) then return false,"Choose a test tournament." end
-    local x=catalog.entries[index]
-    local ok,why=x.engine.Join(x.id,x.player.guid,x.player)
-    if not ok then return false,why end
-    x.joined=true;preview=x;catalog=nil
-    x.scheduleServer=Read(GetServerTime)
-    return true,why
-end
-function R.WatchTestListing(index)
-    if Current() or not catalog or not Whole(index,1,#catalog.entries) then return false,"Choose a test tournament." end
-    local x=catalog.entries[index]
-    x.role,x.mode,x.broadcast="spectator","watch",true
-    local ok,why=StartPreviewBracket(x)
-    if not ok then x.role,x.mode,x.broadcast="player","join",nil;return false,why end
-    preview=x;catalog=nil;PreviewChanged()
-    return true,"Watching local test tournament."
-end
-function R.PreviewState()
-    local x=Current();if not x then return nil end
-    if x.role=="host" then return "hosting" end
-    if x.role=="spectator" then return "watching" end
-    if x.bracket then
-        local v=x.bracket.Snapshot()
-        for _,round in ipairs(v.rounds) do
-            for _,m in ipairs(round) do
-                if m.state=="done" and not m.bye and (m.a==x.player.guid or m.b==x.player.guid)
-                    and m.winner~=x.player.guid then return "eliminated" end
-            end
-        end
-        return "competing"
-    end
-    return x.joined and "registered" or "preview-browse"
-end
-function R.PreviewHasBracket()
-    local x=Current();return x~=nil and x.bracket~=nil
-end
-function R.CanCreatePreview()
-    return Current()==nil and not (ns.TournamentSession and ns.TournamentSession.IsActive())
-end
-function R.StartPreview(d)
-    if not R.CanCreatePreview() then return false,"End the current test first." end
-    local s=P.GetCurrent();local n=Read(GetServerTime);local level=Read(UnitLevel,"player")
-    if not P.Key(s) or not Whole(n,1,4102444800) or not Whole(level,1,255) then return false,"Character or time unavailable." end
-    local h,a=Copy(s),Copy(s)
-    h.guid,h.name="Player-0-TESTHOST","Local test organizer"
-    a.guid,a.name,a.level="Player-0-TESTPLAYER","You (local test)",level
-    local count=math.max(2,d.capacity-1-n%math.min(4,d.capacity-1))
-    local x,why=PreparePreview(s,h,a,d,n,"host",count)
-    if not x then return false,why end
-    preview=x;catalog=nil
-    return true,"Local test created with "..count.." simulated participants. Nothing sent to other players."
-end
-function R.EndPreview()
-    preview=nil;catalog=nil;PreviewChanged()
-end
-function R.PreviewSnapshot()
-    local x=Current();if not x then return nil end
-    local server=Read(GetServerTime)
-    SyncHostedSchedule(x,server);SyncPlayerSchedule(x,server)
-    local ad=x.engine.Ad();x.cache.Accept(x.host.guid,ad)
-    local rows=x.engine.Roster(x.host.guid);local member
-    local names,players={},{}
-    for _,r in ipairs(rows) do
-        names[r.guid]=r.name;players[r.guid]=Copy(r)
-        if r.guid==x.player.guid then member=r end
-    end
-    local bracket=x.bracket and x.bracket.Snapshot()
-    local featured,ready=FeaturedMatch(x,bracket)
-    local chosen=SelectedMatch(x,bracket)
-    local match=PreviewMatch(x,bracket)
-    local opponent
-    if match and x.role=="player" then
-        for _,round in ipairs(bracket.rounds) do
-            for _,m in ipairs(round) do if m.id==match.id then
-                local peer=m.a==x.player.guid and m.b or m.a
-                for _,r in ipairs(rows) do if r.guid==peer then opponent=Copy(r);break end end
-            end end
-        end
-    end
-    return {scope="SIMULATED",role=x.role,state=R.PreviewState(),event=ad,events=bracket and {} or x.cache.Browse(),
-        roster=x.role=="host" and rows or nil,member=member,now=x.now,bracket=bracket,
-        match=match,opponent=opponent,names=names,players=players,finishedAt=x.finishedAt,mode=x.mode,broadcast=x.broadcast==true,
-        featured=featured and featured.id,selected=chosen and chosen.id,readyCount=#ready,
-        demo=Copy(x.demo),offline=Copy(x.offline),upcoming=UpcomingRound(x,bracket)}
 end
 -- Read-only personal archive. Local rehearsals never enter the durable journal.
 function R.ProjectPersonalResult(ad,bracket,names,actor,host,finishedAt,scope)
@@ -3139,61 +3009,6 @@ local function StopOffline(x,connected)
     if o then o.sequence=d.sequence end
     x.offline=nil
     return true,connected and "Simulated player reconnected." or "Test observation interrupted.",nil,o
-end
-function R.CancelBroadcastFixture()
-    local x=Current()
-    if not x then return end
-    x.demo=nil
-    if x.offline then StopOffline(x,false) end
-end
-local function PreviewAction(action)
-    local x=Current();if not x then return false,"No local test tournament." end
-    local server=Read(GetServerTime)
-    SyncHostedSchedule(x,server);SyncPlayerSchedule(x,server)
-    if action=="start-demo" then return StartDemo(x) end
-    if action=="tick-demo" then return AdvanceDemo(x) end
-    if action=="disconnect" then return StartOffline(x) end
-    if action=="tick-grace" then return AdvanceOffline(x,1) end
-    if action=="advance-grace" then return AdvanceOffline(x,60) end
-    if action=="reconnect" then return StopOffline(x,true) end
-    if x.demo or x.offline then return false,"Finish the current test first." end
-    if action=="host" or action=="player" then
-        if x.mode then return false,"This local test keeps your tournament role." end
-        x.role=action;return true
-    end
-    if action=="broadcast" and x.bracket then
-        x.broadcast=not x.broadcast;return true,x.broadcast and "Broadcast view." or "Personal view."
-    end
-    if (action=="feature-next" or action=="feature-prev") and x.role=="host" and x.bracket then
-        local featured,ready=FeaturedMatch(x,x.bracket.Snapshot())
-        if not featured or #ready<2 then return false,"Only one match is ready." end
-        for i,m in ipairs(ready) do if m.id==featured.id then
-            local offset=action=="feature-next" and 1 or -1
-            x.featured=ready[(i-1+offset)%#ready+1].id
-            return true,"Featured match changed."
-        end end
-    end
-    if action=="fill" and x.mode=="host" and not x.bracket then return FillPreview(x,x.engine.Ad().draft.capacity) end
-    if action=="start-bracket" and x.mode=="join" and x.role=="player" then return StartPreviewBracket(x) end
-    if action=="simulate-game" and x.bracket then return SimulatePreviewGame(x) end
-    if action=="cancel" and x.role=="host" then local ok,why=x.engine.Cancel(x.id,x.host.guid);if ok then R.EndPreview() end;return ok,why end
-    if action=="start-bracket" and x.role=="host" then return StartPreviewBracket(x) end
-    if x.bracket then return false,"The local test has already started." end
-    if x.role~="player" then return false,"Switch to player preview first." end
-    if action=="checkin-time" and x.joined then x.now=math.max(x.now,x.engine.Ad().draft.startAt-1800);return true,"Local test clock advanced." end
-    if action=="join" then local ok,why=x.engine.Join(x.id,x.player.guid,x.player);if ok then x.joined=true end;return ok,why end
-    if action=="leave" then
-        local ok,why=x.engine.Leave(x.id,x.player.guid)
-        if ok then x.joined=false;if x.mode=="join" then R.EndPreview() end end
-        return ok,why
-    end
-    if action=="checkin" then return x.engine.CheckIn(x.id,x.player.guid) end
-    return false,"Action unavailable."
-end
-function R.PreviewAction(action)
-    local ok,why,result,notice=PreviewAction(action)
-    if ok and preview then PreviewChanged() end
-    return ok,why,result,notice
 end
 function R.RunPlayerPreviewSelfTest(emit)
     emit=type(emit)=="function" and emit or function()end

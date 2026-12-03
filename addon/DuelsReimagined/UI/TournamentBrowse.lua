@@ -216,7 +216,6 @@ function B.New(parent,action,refresh)
     local cards={};for i=1,4 do cards[i]=Row(list) end
     local empty=Label(list,19,C.muted,"CENTER")
     local note=Label(list,15,C.muted,"CENTER")
-    local open=Action(list,false,20)
     local detail=Detail(f)
     local selected,filterKey,offset,confirmation,lastModel="","all",0,nil,nil
     local D={}
@@ -258,11 +257,9 @@ function B.New(parent,action,refresh)
         end)
         At(rule,list,12,53,left-24,1);rule:SetAlpha(.7)
         for i,r in ipairs(cards) do PaintRow(r,entries[offset+i],left,66+(i-1)*96,entries[offset+i] and entries[offset+i].id==selected,Choose) end
-        empty:SetShown(#entries==0);open:SetShown(model.canOpenTest==true)
+        empty:SetShown(#entries==0)
         Text(empty,list,24,120,left-48,140,#(model.rows or {})>0 and "No tournaments match this filter." or "No tournaments discovered.")
-        At(open,list,30,282,left-60,44)
-        Bind(open,"Browse Test Tournaments",model.canOpenTest,nil,function()filterKey="all";selected="";action("open")end)
-        Text(note,list,14,455,left-28,40,model.catalog and "Local test tournaments only. Choose a tournament to inspect or join." or model.preview and "Local rehearsal only. Nothing is published online." or "Tournament discovery is not active yet.",C.muted,12)
+        Text(note,list,14,455,left-28,40,"Tournament discovery is not available yet.",C.muted,12)
         PaintDetail(detail,e,right,h,model,confirmed,Dispatch)
         return total*scale
     end
