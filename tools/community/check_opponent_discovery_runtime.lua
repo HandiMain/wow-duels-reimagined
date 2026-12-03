@@ -53,7 +53,9 @@ print("Result confirmation isolated records: PASS")
 local originalDB=_G.DuelsReimaginedDB
 assert(loadfile("addon/DuelsReimagined/Core/MatchLedger.lua"))("DuelsReimagined",ns)
 local L=ns.MatchLedger
-local lp,lf=L.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(L.RunSelfTest==nil,"ledger self-tests must not ship")
+local recordTests=assert(loadfile("tools/community/fixtures/CompetitiveRecordSelfTests.lua"))("DuelsReimagined",ns)
+local lp,lf=recordTests.Ledger(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(lp==25 and lf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated match ledger suite")
 assert(L.GetSnapshot().state=="disabled" and not L.GetSnapshot().rankEligible and _G.DuelsReimaginedDB==originalDB,"live storage gate")
 print("Match ledger isolated storage: PASS")
@@ -95,7 +97,8 @@ print("Late compatible record correction: PASS (exact claims, both senders, malf
 -- Personal history derives projections from private ledger instances only.
 assert(loadfile("addon/DuelsReimagined/Core/PersonalHistory.lua"))("DuelsReimagined",ns)
 local H=ns.PersonalHistory
-local hp,hf=H.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(H.RunSelfTest==nil,"history self-tests must not ship")
+local hp,hf=recordTests.History(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(hp==27 and hf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated personal history suite")
 assert(H.GetSnapshot().state=="disabled" and not H.GetSnapshot().rankEligible and _G.DuelsReimaginedDB==originalDB,"live history gate")
 print("Personal history isolated statistics: PASS")
@@ -133,7 +136,8 @@ assert(loadfile("addon/DuelsReimagined/Core/CompetitiveRules.lua"))("DuelsReimag
 assert(loadfile("addon/DuelsReimagined/Core/SeasonRules.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/RatingEngine.lua"))("DuelsReimagined",ns)
 local E=ns.RatingEngine
-local ep,ef=E.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(E.RunSelfTest==nil,"rating self-tests must not ship")
+local ep,ef=recordTests.Rating(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(ep==25 and ef==0 and sent==previous and P.GetSnapshot().state=="checking","isolated rating replay")
 assert(E.GetSnapshot().state=="disabled" and not E.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
