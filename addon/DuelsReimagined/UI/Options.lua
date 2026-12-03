@@ -87,6 +87,7 @@ local function Card(page, y, height)
     seam:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",-3,0)
     seam:SetHeight(Style.Pixel(band,1))
     card.optionsBand=band
+    card.optionsFace=face
     card.scrollOwner,card.scrollTop=page.scrollOwner,y
     return card
 end
@@ -98,7 +99,7 @@ local narrowStudio=false
 local previewOpen=true
 local function StudioWidth(width)
     if width<740 then return nil end
-    return math.min(width-340,math.max(400,math.floor(width*.64)))
+    return math.min(width-340,math.max(400,math.floor(width*.62)))
 end
 local function LayoutPreview()
     if not previewPanel then return end
@@ -165,9 +166,10 @@ do
         local x,y=slot%4,math.floor(slot/4)
         mark:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
         mark:SetSize(28,28)
+        card.optionsIcon=mark
         mark:SetPoint("LEFT",header,"LEFT",12,0)
         ns.Chrome.Sharp(mark)
-        local name=Style.Text(header,title,20,C.pale)
+        local name=Style.Text(header,title,18,C.pale)
         name:SetPoint("LEFT",header,"LEFT",61,0)
         name:SetPoint("RIGHT",header,"RIGHT",-15,0)
         name:SetJustifyH("LEFT");name:SetWordWrap(false)
@@ -685,6 +687,9 @@ do
     local countdownSound={E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel)}
     local resultVisuals={E(resultVisual),E(resultVignette)}
     local resultSounds={E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel)}
+    -- Context supplies the effect name; retain full setting names in search and tooltips.
+    victoryAudio.pack.name:SetText("Victory effect");victoryAudio.channel.name:SetText("Victory channel")
+    defeatAudio.pack.name:SetText("Defeat effect");defeatAudio.channel.name:SetText("Defeat channel")
     local studioGroups={
         countdown={visual=countdownVisual,sound=countdownSound},
         showdown={visual={countdownVisual[1],countdownVisual[3],countdownVisual[4]},sound=countdownSound},
@@ -727,6 +732,8 @@ do
         widget:SetParent(parent);widget.optionsScroll=owner
         widget.optionsVisible=entry.visible
         widget.optionsReveal=reveal
+        widget.optionsDense=true
+        if widget.name then Style.ResizeText(widget.name,13) end
         if not entry.subheading and widget~=availability then
             local line=parent:CreateTexture(nil,"ARTWORK",nil,0);line:SetColorTexture(.75,.60,.37,.11);line:SetHeight(1)
             entry.line=line
@@ -740,7 +747,7 @@ do
     end
     local function LayoutEntries(entries,parent,width,top,offset)
         local scale=Settings.Get("fontScale") or 1
-        local padding=12
+        local padding=9
         local usable=math.max(1,width-2*padding)
         local y=top
         for _,entry in ipairs(entries) do
@@ -758,26 +765,26 @@ do
                     widget:SetSize(math.min(245,usable),scale>1.2 and 36 or 28)
                 else
                     widget:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
-                    local rowWidth=soundAction and math.max(1,usable-36) or usable
+                    local rowWidth=soundAction and math.max(1,usable-29) or usable
                     widget:SetWidth(rowWidth)
                     if widget.LayoutForWidth then
                         widget:LayoutForWidth(rowWidth,true,true)
                         if widget.name and widget.name.GetStringHeight then
                             local label=widget.name
                             label:SetWidth(math.max(45,label:GetWidth()-14));label:SetWordWrap(true)
-                            widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+14,math.ceil(28*scale)))
+                            widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+9,math.ceil(24*scale)))
                         end
                     elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
                     elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
                 end
                 if soundAction then
                     local button=audio.button
-                    button:ClearAllPoints();button:SetSize(32,28)
+                    button:ClearAllPoints();button:SetSize(25,24)
                     button:SetPoint("RIGHT",parent,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
                     button.optionsY=offset+y
                 end
                 widget.optionsY=offset+y
-                y=y+widget:GetHeight()+2
+                y=y+widget:GetHeight()+1
                 if entry.line then
                     entry.line:ClearAllPoints();entry.line:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
                     entry.line:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
@@ -812,7 +819,8 @@ do
             g.body:SetHeight(math.max(1,(on and g.fullHeight or g.headerHeight)-g.headerHeight))
             g.body:SetShown(on);g.body:SetAlpha(1)
             g.chevron:SetPhase(on and 1 or 0)
-            g.accent:SetAlpha(on and .6 or 0)
+            g.accent:SetAlpha(on and .9 or 0)
+            g.card.optionsFace:SetAlpha(on and 1 or .24)
         end
         PositionCards()
     end
@@ -829,7 +837,8 @@ do
         for _,item in ipairs(groups) do
             starts[item]=item.card:GetHeight()
             if item==expanded or starts[item]>item.headerHeight then item.body:Show() end
-            item.accent:SetAlpha(item==expanded and .6 or 0)
+            item.accent:SetAlpha(item==expanded and .9 or 0)
+            item.card.optionsFace:SetAlpha(item==expanded and 1 or .24)
         end
         Motion.Value(accordionKey,0,1,.20,function(_,v)
             for _,item in ipairs(groups) do
@@ -844,8 +853,8 @@ do
             if v>=1 then FinishAccordion() end
         end)
     end
-    local descriptions={Interface="Fonts, behavior, access and interface audio.",["Duel Widget"]="Configure your in-game duel companion.",
-        ["Duel Preparation"]="Buffs and pre-duel readiness.",
+    local descriptions={Interface="Fonts, behavior, access and audio.",["Duel Widget"]="Your in-game duel companion.",
+        ["Duel Preparation"]="Buffs and readiness checks.",
         Integrations="Optional addon integration."}
     for _,g in ipairs(groups) do
         local card=g.card
@@ -853,10 +862,10 @@ do
         cardsByName[g.name]=g
         card.optionsTitle:SetText(g.name)
         card.optionsTitle:ClearAllPoints()
-        card.optionsTitle:SetPoint("TOPLEFT",card.optionsBand,"TOPLEFT",48,-7)
-        card.optionsTitle:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-31,-7)
+        card.optionsTitle:SetPoint("TOPLEFT",card.optionsBand,"TOPLEFT",44,-5)
+        card.optionsTitle:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-29,-5)
         card.optionsTitle:SetHeight(25)
-        local desc=Style.Text(card.optionsBand,descriptions[g.name],11,C.muted)
+        local desc=Style.Text(card.optionsBand,descriptions[g.name],10,C.text)
         desc:SetPoint("TOPLEFT",card.optionsTitle,"BOTTOMLEFT",0,-2)
         desc:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-30,-34);desc:SetHeight(23);desc:SetWordWrap(true)
         local chevron=CreateFrame("Frame",nil,card.optionsBand)
@@ -873,7 +882,7 @@ do
         end}
         g.chevron:SetPhase(0)
         g.desc=desc
-        g.accent=Style.FeedbackOverlay(card.optionsBand,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.18,rim=.45});g.accent:SetAlpha(0)
+        g.accent=Style.FeedbackOverlay(card.optionsBand,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.20,rim=.95});g.accent:SetAlpha(0)
         g.body=CreateFrame("Frame",nil,card)
         if g.body.SetClipsChildren then g.body:SetClipsChildren(true) end
         g.body:SetPoint("TOPLEFT",card.optionsBand,"BOTTOMLEFT",0,0)
@@ -893,12 +902,12 @@ do
         local scale=Settings.Get("fontScale") or 1
         local cardWidth=math.max(1,width-18)
         for _,g in ipairs(groups) do
-            g.headerHeight=math.ceil(scale>1.2 and 80 or 60)
+            g.headerHeight=math.ceil(scale>1.2 and 72 or 52)
             g.card:SetWidth(cardWidth);g.card.optionsBand:SetHeight(g.headerHeight-2)
-            g.card.optionsTitle:SetHeight(scale>1.2 and 32 or 25)
+            g.card.optionsTitle:SetHeight(scale>1.2 and 29 or 21)
             g.desc:ClearAllPoints();g.desc:SetPoint("TOPLEFT",g.card.optionsTitle,"BOTTOMLEFT",0,-2)
-            g.desc:SetPoint("TOPRIGHT",g.card.optionsBand,"TOPRIGHT",-30,scale>1.2 and -41 or -34)
-            g.desc:SetHeight(scale>1.2 and 35 or 23)
+            g.desc:SetPoint("TOPRIGHT",g.card.optionsBand,"TOPRIGHT",-30,scale>1.2 and -36 or -28)
+            g.desc:SetHeight(scale>1.2 and 31 or 20)
             local total=LayoutEntries(g.entries,g.body,cardWidth-2,5,0)
             for _,e in ipairs(g.entries) do e.relativeY=e.widget.optionsY end
             g.fullHeight=g.headerHeight+total
@@ -943,7 +952,7 @@ do
             local icon=Style.TintedImage(card.optionsBand,"Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelOptionsIcons.tga",C.gold,"ARTWORK")
             local slot=label=="Visuals" and 6 or 8
             local x,y=slot%4,math.floor(slot/4);icon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4);icon:SetSize(25,25);icon:SetPoint("LEFT",card.optionsBand,"LEFT",12,0)
-            local title=Style.Text(card.optionsBand,label,19,C.pale);title:SetPoint("LEFT",card.optionsBand,"LEFT",44,0)
+            local title=Style.Text(card.optionsBand,label,17,C.pale);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)
         end
         StudioHeading(visual,"Visuals");StudioHeading(sound,"Sounds")
         editorCards={visual=visual,sound=sound}
@@ -975,7 +984,7 @@ do
                 studioKind=kind
             end
             local scale=Settings.Get("fontScale") or 1
-            local two=width>=math.ceil(670*math.max(1,scale))
+            local two=width>=math.ceil(510*math.max(1,scale))
             local cw=two and (width-10)/2 or width
             local y,maxHeight=0,0
             for _,lane in ipairs({"visual","sound"}) do
@@ -988,8 +997,8 @@ do
                     local cardWidth=cw
                     if #active.visual==0 or #active.sound==0 then cardWidth=width end
                     card:ClearAllPoints();card:SetPoint("TOPLEFT",host,"TOPLEFT",x,-y);card:SetWidth(cardWidth)
-                    card.optionsBand:SetHeight(scale>1.2 and 44 or 34)
-                    local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 50 or 39,y)
+                    card.optionsBand:SetHeight(scale>1.2 and 38 or 29)
+                    local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 44 or 34,y)
                     card:SetHeight(h);maxHeight=math.max(maxHeight,y+h)
                     if not two then y=y+h+9 end
                 end

@@ -545,6 +545,18 @@ function Style.BindFont(region, size, outline, color)
     RegisterFont(region, size or 13, color or C.text, outline)
 end
 
+function Style.ResizeText(label,size)
+    for _,entry in ipairs(fontStrings) do
+        if entry.label==label then
+            entry.size=size
+            local face,_,flags=label:GetFont()
+            local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
+            if face then label:SetFont(face,size*scale,flags or "") end
+            return
+        end
+    end
+end
+
 function Style.Text(parent, value, size, color, outline, role)
     local label = parent:CreateFontString(nil, "OVERLAY")
     local defaultPath = role == "display" and "Fonts\\MORPHEUS.TTF" or

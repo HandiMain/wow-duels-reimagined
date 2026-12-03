@@ -20,7 +20,7 @@ class ResponsiveSettingsTests(unittest.TestCase):
         self.assertIn("local usable=math.max(1,width-2*padding)",o)
         self.assertIn("if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end",o)
         self.assertIn("label:GetStringHeight()",o)
-        self.assertIn("local two=width>=math.ceil(670*math.max(1,scale))",o)
+        self.assertIn("local two=width>=math.ceil(510*math.max(1,scale))",o)
         self.assertIn("ClampEditor()",p)
         import shutil, subprocess
         lua=shutil.which("lua5.1") or shutil.which("lua")
