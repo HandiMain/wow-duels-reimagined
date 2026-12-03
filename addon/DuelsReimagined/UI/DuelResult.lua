@@ -206,7 +206,7 @@ local function Show(data)
     if series then
         local gold=win and "|cffffd987" or "|cffe28c83"
         seriesScore:SetText(gold..data.score.."|r  |cffb9a17c:|r  |cffd1c9bc"..data.opponentScore.."|r")
-        seriesCaption:SetText("BEST OF "..data.bestOf.."  ·  UNRANKED  ·  "..(data.preview and "SIMULATED" or "PRIVATE TEST"))
+        seriesCaption:SetText("BEST OF "..data.bestOf.."  ·  UNRANKED"..(data.preview and "  ·  SIMULATED" or ""))
         seriesGlow:SetVertexColor(win and 1 or .85,win and .63 or .12,win and .18 or .07,1)
     end
     local duration=data.duration

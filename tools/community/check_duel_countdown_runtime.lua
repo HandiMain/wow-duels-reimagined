@@ -540,12 +540,16 @@ Advance(now+4);assert(recap==1 and not R.IsShowdownFinaleVisible())
 assert(R.PreviewShowdownFinale("lost",3) and Text("SERIES DEFEAT"))
 R.CancelShowdownFinale();assert(not resultRoot:IsShown())
 assert(not R.PreviewShowdownFinale("won",7))
-local complete={scope="PRIVATE_TEST",state="complete",rankEligible=false,id="test-series",bestOf=3,
+local complete={scope="SHOWDOWN",state="complete",rankEligible=false,id="test-series",bestOf=3,
     peer={name="Peer",guid="Player-2-B"},score=2,opponentScore=1,rounds={{outcome="won"},{outcome="lost"},{outcome="won"}}}
-ns.ShowdownSession={IsTestBuild=function()return true end,GetSnapshot=function()return complete end}
+ns.ShowdownSession={IsEnabled=function()return true end,GetSnapshot=function()return complete end}
+complete.scope="PRIVATE_TEST";assert(not R.ShowShowdownFinale(),"legacy test scope must never present a real series result")
+complete.scope="SIMULATED";assert(not R.ShowShowdownFinale(),"simulated scope must never present a real series result")
+complete.scope="SHOWDOWN"
 complete.state="confirming";assert(not R.ShowShowdownFinale())
 complete.state="complete";complete.score=1;assert(not R.ShowShowdownFinale())
-complete.score=2;assert(R.ShowShowdownFinale() and Text("BEST OF 3  ·  UNRANKED  ·  PRIVATE TEST"))
+complete.score=2;assert(R.ShowShowdownFinale() and Text("BEST OF 3  ·  UNRANKED"))
+assert(not Text("BEST OF 3  ·  UNRANKED  ·  PRIVATE TEST"),"real finale has no private-test caption")
 assert(not R.ShowShowdownFinale())
 Advance(now+4);assert(not R.ShowShowdownFinale())
 ns.ShowdownSession=nil
