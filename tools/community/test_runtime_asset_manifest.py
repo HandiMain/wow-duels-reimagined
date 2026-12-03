@@ -159,6 +159,11 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertNotIn(method, storage)
         self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/CompetitiveStorageSelfTests.lua").is_file())
         self.assertNotIn("CompetitiveStorageSelfTests.lua", toc)
+        for module in ("LeaderboardSync", "SyncProtocol"):
+            source = (ADDON / ("Core/" + module + ".lua")).read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"function\s+\w+\.Run\w*SelfTest\(")
+        self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/CompetitiveSyncSelfTests.lua").is_file())
+        self.assertNotIn("CompetitiveSyncSelfTests.lua", toc)
         for before, after in (
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),

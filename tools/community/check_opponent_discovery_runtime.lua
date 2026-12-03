@@ -161,8 +161,12 @@ print("Competitive rules isolated anti-farming: PASS")
 
 -- Logical pages never enter the actual communication transport or SavedVariables.
 assert(loadfile("addon/DuelsReimagined/Core/LeaderboardSync.lua"))("DuelsReimagined",ns)
+assert(loadfile("addon/DuelsReimagined/Core/SyncProtocol.lua"))("DuelsReimagined",ns)
+local syncTests=assert(loadfile("tools/community/fixtures/CompetitiveSyncSelfTests.lua"))("DuelsReimagined",ns)
 local Y=ns.LeaderboardSync
-local yp,yf=Y.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(Y.RunSelfTest==nil and Y.RunPageSelfTest==nil and Y.RunMergeSelfTest==nil and Y.RunDeltaSelfTest==nil
+    and Y.RunDeltaCacheSelfTest==nil and Y.RunPreparationSelfTest==nil,"leaderboard self-tests must not ship")
+local yp,yf=syncTests.LeaderboardSync.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(yp==25 and yf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated peer convergence")
 assert(Y.GetSnapshot().state=="disabled" and not Y.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
@@ -170,9 +174,10 @@ assert(Y.GetSnapshot().state=="disabled" and not Y.GetSnapshot().rankEligible
 print("Leaderboard sync isolated peer convergence: PASS")
 
 -- Simulated byte packets never use the live transport.
-assert(loadfile("addon/DuelsReimagined/Core/SyncProtocol.lua"))("DuelsReimagined",ns)
 local W=ns.SyncProtocol
-local wp,wf=W.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(W.RunSelfTest==nil and W.RunSeasonSelfTest==nil and W.RunCapacitySelfTest==nil
+    and W.RunDeltaWireSelfTest==nil and W.RunRecoverySelfTest==nil,"wire self-tests must not ship")
+local wp,wf=syncTests.SyncProtocol.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(wp==23 and wf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated packet lifecycle")
 assert(W.GetSnapshot().state=="disabled" and not W.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
@@ -222,54 +227,54 @@ assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==old
     and _G.DuelsReimaginedCharacterDB==oldChar,"integration QA never writes live roots")
 print("Integrated competitive lifecycle: PASS")
 
-local swp,swf=ns.SyncProtocol.RunSeasonSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local swp,swf=syncTests.SyncProtocol.RunSeasonSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(swp==13 and swf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated season-aware wire")
 assert(ns.SyncProtocol.GetSnapshot().state=="disabled" and not ns.SyncProtocol.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"season wire QA never writes live data")
 print("Season-aware synchronization: PASS")
 
-local pp,pf=ns.LeaderboardSync.RunPageSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local pp,pf=syncTests.LeaderboardSync.RunPageSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(pp==7 and pf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated page export")
 assert(ns.LeaderboardSync.GetSnapshot().state=="disabled" and not ns.LeaderboardSync.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"page QA never writes live data")
 print("Single page export: PASS")
 
-local mp,mf=ns.LeaderboardSync.RunMergeSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local mp,mf=syncTests.LeaderboardSync.RunMergeSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(mp==7 and mf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated atomic batch merge")
 assert(ns.LeaderboardSync.GetSnapshot().state=="disabled" and not ns.LeaderboardSync.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"merge QA never writes live data")
 print("Atomic batch merge: PASS")
 
-local cp,cf=ns.SyncProtocol.RunCapacitySelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local cp,cf=syncTests.SyncProtocol.RunCapacitySelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(cp==5 and cf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated expanded capacity")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"capacity QA never writes live data")
 print("Expanded capacity contracts: PASS")
 
-local dp,df=ns.LeaderboardSync.RunDeltaSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local dp,df=syncTests.LeaderboardSync.RunDeltaSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(dp==9 and df==0 and sent==previous and P.GetSnapshot().state=="checking","isolated delta comparison")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"delta QA never writes live data")
 print("Delta comparison: PASS")
 
-local dwp,dwf=ns.SyncProtocol.RunDeltaWireSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local dwp,dwf=syncTests.SyncProtocol.RunDeltaWireSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(dwp==9 and dwf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated delta packet QA")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"delta wire QA never writes live data")
 print("Delta wire: PASS")
 
-local dcp,dcf=ns.LeaderboardSync.RunDeltaCacheSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local dcp,dcf=syncTests.LeaderboardSync.RunDeltaCacheSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(dcp==7 and dcf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated incremental comparison")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"delta cache QA never writes live data")
 print("Incremental comparison: PASS")
 
-local prepP,prepF=ns.LeaderboardSync.RunPreparationSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local prepP,prepF=syncTests.LeaderboardSync.RunPreparationSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(prepP==7 and prepF==0,"cooperative preparation")
-local recP,recF=ns.SyncProtocol.RunRecoverySelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local recP,recF=syncTests.SyncProtocol.RunRecoverySelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(recP==9 and recF==0 and sent==previous and P.GetSnapshot().state=="checking","isolated recovery sessions")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"recovery QA never writes live data")
