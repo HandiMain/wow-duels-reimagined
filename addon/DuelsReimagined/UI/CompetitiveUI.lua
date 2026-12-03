@@ -43,6 +43,7 @@ end
 local function Rank(parent,size,division,inspect)
     local f=CreateFrame("Frame",nil,parent);f:SetSize(size,size)
     local art=Atlas(f);art:SetAllPoints(f)
+    local sheen=ns.MaskedFX and ns.MaskedFX.Rank(f,art,ATLAS,inspect=="row",inspect=="row" and parent or (inspect and f or nil))
     local tag=division and T(f,"",15,C.pale,"CENTER") or nil
     if tag then tag:SetPoint("BOTTOM",f,"BOTTOM",0,0);tag:SetSize(40,19) end
     local rankData
@@ -66,6 +67,7 @@ local function Rank(parent,size,division,inspect)
     function f.Paint(rank,rating,season,scope)
         local slot=ranks[rank and rank.name or "Unranked"] or 0
         art:SetTexCoord(slot/8,(slot+1)/8,0,.5)
+        if sheen then sheen.Paint(slot) end
         if tag then tag:SetText(rank and roman[rank.division] or "") end
         if inspect then
             if not rankData or rankData.label~=(rank and rank.label) or rankData.rating~=rating or rankData.season~=season or rankData.scope~=scope then
