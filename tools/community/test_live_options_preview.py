@@ -62,10 +62,24 @@ class LiveOptionsPreviewTests(unittest.TestCase):
     def test_visual_effects_owned_only_by_studio(self):
         o=read("UI/Options.lua")
         groups=o.split("local groups={",1)[1].split("if warConsentRow",1)[0]
-        self.assertEqual(groups.count("{card="),6)
+        self.assertEqual(groups.count("{card="),4)
         self.assertNotIn("card=countdownCard",groups)
         self.assertNotIn("Visuals & Effects",groups)
         self.assertIn("countdownCard:Hide()",o)
         self.assertIn('if name=="Combat Visuals" or name=="Visuals & Effects" or name=="Customization Studio" then',o)
         self.assertIn('OpenPreview("countdown");return true',o)
         self.assertIn("BindEntry(entry,card,panel.editorScroll",o)
+
+    def test_notification_and_boundary_settings_owned_only_by_studio(self):
+        o=read("UI/Options.lua")
+        groups=o.split("local groups={",1)[1].split("if warConsentRow",1)[0]
+        self.assertNotIn("card=hudNotificationsCard",groups)
+        self.assertNotIn("card=boundaryCard",groups)
+        self.assertNotIn("StudioLink(",o)
+        self.assertIn("hudNotificationsCard:Hide();boundaryCard:Hide()",o)
+        self.assertIn("notification={visual={E(notifyRow)},sound={E(notifySoundRow)}}",o)
+        self.assertIn("boundary={visual={E(boundaryRows[1]),",o)
+        self.assertIn('if name=="Notifications" then OpenPreview("notification");return true end',o)
+        self.assertIn('if name=="Boundary Assistant" then OpenPreview("boundary");return true end',o)
+        self.assertEqual(o.count("E(notifyRow)"),1)
+        self.assertEqual(o.count("E(boundaryRows[1])"),1)

@@ -220,7 +220,7 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     elseif key=="showdownCountdown" then category="Combat Visuals"
     elseif key=="notificationSounds" or key=="previewBoundarySound" or key=="boundarySoundPack" or key=="boundarySound" or key=="interfaceSoundChannel"
         or key:find("Sound",1,true) or key:find("AudioChannel",1,true) then category="Sounds" end
-    if key~="interfaceSounds" and key~="interfaceSoundChannel" and (category=="Combat Visuals" or category=="Sounds" or category=="Boundary Assistant" and key~="boundaryEnabled") then category="Customization Studio" end
+    if key~="interfaceSounds" and key~="interfaceSoundChannel" and (category=="Combat Visuals" or category=="Sounds" or category=="Boundary Assistant" or category=="Notifications") then category="Customization Studio" end
     ns.Search.Register("setting:" .. key, name,
         "Options / " .. category,
         detail, function()
@@ -668,11 +668,6 @@ do
     local function Compass() return Boundary() and Settings.Get("boundaryShowCompass")==true end
     local function Ring() return Boundary() and Settings.Get("boundaryMinimap")==true end
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
-    local function StudioLink(label,kind)
-        local button=Style.Action(countdownCard,label,"footer",{plate="dark",fontSize=13,text=C.pale})
-        button:SetScript("OnClick",function()OpenPreview(kind)end)
-        return A(button,(kind=="notification" or kind=="boundary") and function()return Window.content:GetWidth()<740 end or nil)
-    end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
             Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),
@@ -682,8 +677,6 @@ do
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
         {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudScale),E(hudOpacity),A(resetHUD),
             E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(instanceRow),A(editTournamentHUD)}},
-        {card=hudNotificationsCard,kind="notification",entries={E(notifyRow),StudioLink("Customize notifications","notification")}},
-        {card=boundaryCard,kind="boundary",entries={E(boundaryRows[1]),StudioLink("Customize boundary assistant","boundary")}},
         {card=preparationCard,entries={E(preparationRow)}},
         {card=appearanceCard,entries={E(matchFontRow),E(availability)}},
     }
@@ -697,8 +690,8 @@ do
         showdown={visual={countdownVisual[1],countdownVisual[3],countdownVisual[4]},sound=countdownSound},
         ranked={visual={countdownVisual[1],countdownVisual[3]},sound=countdownSound},
         result={visual=resultVisuals,sound=resultSounds},
-        notification={visual={},sound={E(notifySoundRow)}},
-        boundary={visual={E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
+        notification={visual={E(notifyRow)},sound={E(notifySoundRow)}},
+        boundary={visual={E(boundaryRows[1]),E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
             E(boundaryChoiceRows[1][1],Compass),E(boundaryChoiceRows[2][1],Compass),E(boundaryChoiceRows[3][1],Compass),
             E(boundarySliders[1][1],Compass),E(boundarySliders[4][1],Compass),A(resetBoundaryPosition,function()return Compass() and Detached()end),
             E(boundaryRows[3],Boundary),E(boundarySliders[2][1],Ring),E(boundarySliders[5][1],Ring),
@@ -708,6 +701,7 @@ do
     }
     -- Unused construction cards are no longer part of the visible page.
     behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide();countdownCard:Hide()
+    hudNotificationsCard:Hide();boundaryCard:Hide()
     local soundActions={}
     local function AudioAction(row,kind,key)
         local button=Style.Action(notificationsCard,"▶","footer",{plate="dark",fontSize=12,text=C.pale})
@@ -826,7 +820,6 @@ do
         Widgets.CloseChoices()
         local previous=expanded
         expanded=(force or expanded~=g) and g or nil
-        if g.kind and (expanded==g or #g.entries==0) and (Window.content:GetWidth()>=740 or #g.entries==0) then OpenPreview(g.kind) end
         if previous==expanded then FinishAccordion();return end
         Motion.Stop(accordionKey)
         if Settings.Get("reduceMotion") or not appearance.scrollOwner:IsVisible() or not g.body.SetClipsChildren then
@@ -852,8 +845,7 @@ do
         end)
     end
     local descriptions={Interface="Fonts, behavior, access and interface audio.",["Duel Widget"]="Configure your in-game duel companion.",
-        Notifications="Manage duel notifications.",["Boundary Assistant"]="Compass, minimap and boundary warnings.",
-        ["Duel Preparation"]="Buffs and pre-duel readiness.",["Visuals & Effects"]="Customize animations and sound effects.",
+        ["Duel Preparation"]="Buffs and pre-duel readiness.",
         Integrations="Optional addon integration."}
     for _,g in ipairs(groups) do
         local card=g.card
@@ -919,6 +911,8 @@ do
         if name=="Combat Visuals" or name=="Visuals & Effects" or name=="Customization Studio" then
             OpenPreview("countdown");return true
         end
+        if name=="Notifications" then OpenPreview("notification");return true end
+        if name=="Boundary Assistant" then OpenPreview("boundary");return true end
         local g=cardsByName[name]
         if not g then return false end
         SelectGroup(g,true)
@@ -935,7 +929,7 @@ do
             Options.JumpSection(label)
         end)
     end
-    for _,name in ipairs({"Combat Visuals","Visuals & Effects","Customization Studio"}) do
+    for _,name in ipairs({"Combat Visuals","Visuals & Effects","Customization Studio","Notifications","Boundary Assistant"}) do
         local label=name
         ns.Search.Register("options:section:"..label,label,"Options / Customization Studio","Open the visual and sound editor",function()
             if ns.Navigation then ns.Navigation.SelectKey("options","options") end
