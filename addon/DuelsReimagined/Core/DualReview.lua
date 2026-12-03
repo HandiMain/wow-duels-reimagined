@@ -24,6 +24,7 @@ local function Build(api)
     local function Clear(why,stop)
         local x=s;s=nil;CancelTimer(x);last=why or 'Private test cleared.'
         if stop and x and x.armed then api.stop() end
+        if x and x.received and api.pairChanged then api.pairChanged() end
     end
     local function Current()
         if not s then return nil end
@@ -126,7 +127,10 @@ local function Build(api)
             if x.received then return false end
             if x.incoming and x.incoming.header~=body then x.incoming=nil;last='Conflicting header rejected.';return false end
             x.incoming={header=body,count=count,seq=1,rows={},countdown=cd,epoch=epoch,elapsed=elapsed,restricted=restricted,omitted=omitted}
-            if count==0 then x.received=x.incoming;x.incoming=nil;last='Peer reported no readable events.' end
+            if count==0 then
+                x.received=x.incoming;x.incoming=nil;last='Peer reported no readable events.'
+                if api.pairChanged then api.pairChanged() end
+            end
             return true
         end
         local a=x.incoming
@@ -142,14 +146,21 @@ local function Build(api)
             lastMS=ms;parsed[#parsed+1]={ms=ms,id=id,event=events[e],ref=ref>0 and ref or nil}
         end
         for _,r in ipairs(parsed) do a.rows[#a.rows+1]=r end;a.seq=a.seq+1
-        if #a.rows==a.count then x.received=a;x.incoming=nil;last='Opponent-shared recording received (private test; not independently verified).' end
+        if #a.rows==a.count then
+            x.received=a;x.incoming=nil;last='Opponent-shared recording received (private test; not independently verified).'
+            if api.pairChanged then api.pairChanged() end
+        end
         return true
     end
     function M.Pair(revision)
         local x=Current()
         if not Ready(x) or x.revision~=revision or not x.received then return nil end
         local a=x.received
-        return {localCountdown=x.countdown,peerCountdown=a.countdown,localElapsed=x.record.elapsed,peerElapsed=a.elapsed,rows=Copy(a.rows),restricted=a.restricted,omitted=a.omitted}
+        return {localCountdown=x.countdown,peerCountdown=a.countdown,localElapsed=x.record.elapsed,peerElapsed=a.elapsed,rows=Copy(a.rows),restricted=a.restricted,omitted=a.omitted},x.expires
+    end
+    function M.HasPair(revision)
+        local x=Current()
+        return Ready(x) and x.revision==revision and x.received~=nil or false
     end
     function M.Status()local x=Current();return last..(x and x.received and ' | Peer data received.' or '') end
     function M.Stop()Clear('Private dual-review test cleared.',true)end
@@ -169,13 +180,23 @@ local function Available()
         and not (ns.CompetitivePreview and ns.CompetitivePreview.IsActive()) and ns.Communication.IsAvailable()==true
 end
 local function Revision()local _,r=ns.Settings.GetAcademyReview();return r end
-local live=Build({now=function()return Read(GetTime)end,epoch=function()return Read(GetServerTime)end,
+local pairListeners={}
+function D.SubscribePairChanged(fn)
+    if type(fn)~='function' then return function()end end
+    pairListeners[fn]=true
+    return function()pairListeners[fn]=nil end
+end
+local function PairChanged()
+    local list={};for fn in pairs(pairListeners)do list[#list+1]=fn end
+    for _,fn in ipairs(list)do if pairListeners[fn] then pcall(fn)end end
+end
+local live=Build({pairChanged=PairChanged,now=function()return Read(GetTime)end,epoch=function()return Read(GetServerTime)end,
     client=ns.Client.Kind,identity=ns.Group.ReadPlayerIdentity,normalize=ns.OpponentDiscovery.NormalizeSender,
     available=Available,snapshot=ns.DuelDetection.GetSnapshot,revision=Revision,
     active=ns.CombatRecorder.IsActive,start=ns.CombatRecorder.Start,stop=ns.CombatRecorder.Stop,
     send=function(body,target)return ns.Communication.Send(TAG,body,'WHISPER',target)end,
     after=function(delay,fn)if C_Timer and type(C_Timer.NewTimer)=='function' then return C_Timer.NewTimer(delay,fn)end end})
-D.CanCommunicate=live.CanCommunicate;D.GetPair=live.Pair;D.Status=live.Status
+D.CanCommunicate=live.CanCommunicate;D.GetPair=live.Pair;D.HasPair=live.HasPair;D.Status=live.Status
 function D.Command(action)
     local code=action:match('^start ([a-z0-9]+)$')
     if code then return live.Start(code) elseif action=='share' then return live.Share() elseif action=='off' then live.Stop();return true,live.Status() elseif action=='status' then return true,live.Status() end
