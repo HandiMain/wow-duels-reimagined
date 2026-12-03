@@ -181,12 +181,14 @@ class DuelHUDTests(unittest.TestCase):
 
     def test_session_panel_is_gated_and_uses_shared_layout(self):
         h,o,s=read("UI/DuelHUD.lua"),read("UI/Options.lua"),read("Core/CompetitiveStorage.lua")
-        self.assertIn('SESSION PREVIEW - SIMULATED',h)
+        self.assertNotIn('SESSION PREVIEW - SIMULATED',h)
+        self.assertIn('sessionHeading:SetText("CURRENT SESSION")',h)
+        self.assertIn('store.ReadSessionStats(Plain(GetServerTime))',h)
         self.assertIn('Duel recording not enabled yet',h)
         self.assertIn('Resize(base+(show and 104 or 0)',h)
         self.assertIn('sessionCache=nil',h)
         self.assertIn('AddToggle(hudCard,"widget","duelHUDSessionStats"',o)
-        self.assertIn('local LOCAL_RECORDING_ENABLED=false',s)
+        self.assertIn('local LOCAL_RECORDING_ENABLED=true',s)
         self.assertIn('P.ReadSessionStats=live.ReadSessionStats',s)
         self.assertIn('sessionStartIndex',s)
         self.assertIn('replay.scope=="PEER"',s)

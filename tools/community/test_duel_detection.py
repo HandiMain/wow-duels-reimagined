@@ -31,9 +31,12 @@ class DuelDetectionContracts(unittest.TestCase):
 
     def test_solo_sandbox_isolated_and_repeatable(self):
         e=(ADDON/"Core/DuelDetection.lua").read_text()
-        s=(ADDON/"Core/DuelSelfTest.lua").read_text()
+        s=(ROOT/"tools/community/fixtures/DuelSelfTest.lua").read_text()
         toc=(ADDON/"DuelsReimagined.toc").read_text()
-        self.assertLess(toc.index("Core\\DuelDetection.lua"),toc.index("Core\\DuelSelfTest.lua"))
+        self.assertNotIn("Core\\DuelSelfTest.lua",toc)
+        self.assertFalse((ADDON/"Core/DuelSelfTest.lua").exists())
+        self.assertIn('loadfile("tools/community/fixtures/DuelSelfTest.lua")',
+            (ROOT/"tools/community/check_duel_detection_runtime.lua").read_text())
         self.assertIn("local function BuildDetector(ns, api)",e)
         self.assertIn('scope="LOCAL", GetTime=GetTime',e)
         self.assertIn('scope="SIMULATED",GetTime=function() return clock end',e)
@@ -43,13 +46,16 @@ class DuelDetectionContracts(unittest.TestCase):
         for forbidden in ("_G.", "SendAddonMessage", "DuelsReimaginedDB",
                           "C_Timer.After", "AcceptDuel(", "StartDuel("):
             self.assertNotIn(forbidden,s)
-        self.assertIn('message=="test verbose"',(ADDON/"Core/Commands.lua").read_text())
+        self.assertNotIn('Register("test', (ADDON/"Core/Commands.lua").read_text())
 
     def test_runtime_and_diagnostic_commands(self):
         test=(ROOT/"tools/community/check_runtime.lua").read_text()
         self.assertIn('dofile("tools/community/check_duel_detection_runtime.lua")',test)
         cmd=(ADDON/"Core/Commands.lua").read_text()
-        self.assertIn('ns.DuelDetection.PrintStatus(message=="trace")',cmd)
+        self.assertIn('Register("diagnostics","General"',cmd)
+        self.assertIn("ns.DiagnosticsUI.Open()",cmd)
+        self.assertNotIn("ns.DuelDetection.PrintStatus",cmd)
+        self.assertNotIn('Register("trace"',cmd)
         self.assertIn("ns.Window.Toggle()",cmd)
 
 if __name__=="__main__":

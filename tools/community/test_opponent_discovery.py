@@ -15,5 +15,9 @@ class OpponentDiscovery(unittest.TestCase):
         self.assertIn('rankEligible=false',p)
         for x in ("DuelsReimaginedDB","AcceptDuel(","StartDuel(","SendChatMessage(","CHAT_MSG_ADDON"):
             self.assertNotIn(x,p)
-        self.assertIn("RunSelfTest", (ADDON/"Core/Diagnostics.lua").read_text())
+        diagnostics=(ADDON/"Core/Diagnostics.lua").read_text()
+        self.assertIn('Check("Opponent discovery","health"',diagnostics)
+        self.assertIn('ns.OpponentDiscovery.GetSnapshot()',diagnostics)
+        self.assertNotIn("ns.OpponentDiscovery.RunSelfTest",diagnostics)
+        self.assertIn("P.RunSelfTest(",(ROOT/"tools/community/check_opponent_discovery_runtime.lua").read_text())
 if __name__=="__main__": unittest.main()

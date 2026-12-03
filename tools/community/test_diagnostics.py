@@ -8,7 +8,8 @@ def read(path): return (ADDON/path).read_text()
 class DiagnosticsContracts(unittest.TestCase):
     def test_entry_points_and_load_order(self):
         toc=read("DuelsReimagined.toc")
-        self.assertLess(toc.index("Core\\DuelSelfTest.lua"),toc.index("Core\\Diagnostics.lua"))
+        self.assertNotIn("Core\\DuelSelfTest.lua",toc)
+        self.assertTrue((ROOT/"tools/community/fixtures/DuelSelfTest.lua").is_file())
         self.assertLess(toc.index("UI\\Header.lua"),toc.index("UI\\Diagnostics.lua"))
         self.assertLess(toc.index("UI\\Diagnostics.lua"),toc.index("UI\\BlizzardSettings.lua"))
         for path in ("UI/AddonStatus.lua","UI/BlizzardSettings.lua"):
@@ -19,11 +20,13 @@ class DiagnosticsContracts(unittest.TestCase):
         for forbidden in ("StartDuel(", "AcceptDuel(", "ForfeitDuel(", "SendAddonMessage(",
                           "DuelsReimaginedDB", "seterrorhandler(", 'SetScript("OnUpdate"'):
             self.assertNotIn(forbidden,core)
-        self.assertIn("ns.DuelSelfTest.Run",core)
-        self.assertIn("Fingerprint()==before",core)
-        self.assertIn('Static package / Lua syntax","SKIP"',core)
-        self.assertIn('Live gameplay / multiplayer","SKIP"',core)
-        self.assertIn('ns.Motion.GetRuntimeState()',core)
+        self.assertNotIn("ns.DuelSelfTest.Run",core)
+        self.assertNotIn("RunSelfTest(",core)
+        self.assertIn("function D.Register() return false end",core)
+        self.assertIn("pcall(p.run)",core)
+        self.assertIn('Live appearance not verified.',core)
+        self.assertIn('peer delivery not tested.',core)
+        self.assertIn('native detector must not assign ranking authority',core)
     def test_extended_audit_contracts(self):
         audit=read("Core/DiagnosticAudit.lua")
         core=read("Core/Diagnostics.lua")
@@ -36,13 +39,11 @@ class DiagnosticsContracts(unittest.TestCase):
                        "GetAddOnMemoryUsage","CompareResources","CompareBaseline",
                        "RELEASE BLOCKED","geterrorhandler","state.previous"):
             self.assertIn(marker,audit)
-        self.assertIn("C_Timer.NewTicker(5",ui)
-        self.assertIn("ticker:Cancel()",ui)
-        self.assertIn("SaveDiagnosticBaseline",ui)
-        self.assertIn("Regression Intelligence / baseline",core)
-        self.assertIn("Leak Sentinel / remaining resource coverage",core)
-        self.assertNotIn("SetScript(\"OnUpdate\"",audit)
-        self.assertIn("Learning receipt:",core)
+        self.assertNotIn("C_Timer.NewTicker",ui)
+        self.assertNotIn("SaveDiagnosticBaseline",ui)
+        self.assertNotIn("Regression Intelligence / baseline",core)
+        self.assertNotIn("Leak Sentinel / remaining resource coverage",core)
+        self.assertNotIn('SetScript("OnUpdate"',audit)
         self.assertIn("function Settings.SaveDiagnosticBaseline",read("Core/Settings.lua"))
 
     def test_cost_and_capture_regressions(self):
@@ -58,46 +59,44 @@ class DiagnosticsContracts(unittest.TestCase):
         self.assertIn("coroutine.yield()",a)
         self.assertIn("GetNumRegions",a)
         self.assertIn("function D.RunAsync",d)
-        self.assertIn("ns.Diagnostics.CancelPending()",u)
-        self.assertIn('Tool("Sample Memory"',u)
+        self.assertIn("D.CancelPending();box:ClearFocus()",u)
+        self.assertNotIn('Tool("Sample Memory"',u)
+        self.assertIn("job.timer:Cancel()",d)
+        self.assertIn('C_Timer.NewTimer(.01,Next)',d)
         for page in ("Options","Community","AddonStatus","WarGames","PatchNotes"):
             self.assertIn("RegisterUIRoot",read("UI/"+page+".lua"))
 
     def test_player_first_diagnostics_disclosure(self):
         u=read("UI/Diagnostics.lua")
-        self.assertIn('Button("Run Full Scan",20,78,220,"gold"',u)
-        self.assertIn('Run("complete")',u)
-        self.assertIn('local advanced=true',u)
-        self.assertIn('SetTools(false)',u)
-        self.assertIn('for _,b in ipairs(tools) do b:SetShown(open) end',u)
-        self.assertIn('Footer("Copy Report"',u)
+        self.assertIn('scan=Button("Run Scan",20,78,174,"gold"',u)
+        self.assertIn('D.RunAsync("health"',u)
+        self.assertIn('capture=Button("Capture errors"',u)
+        self.assertIn('details=Button("Technical details"',u)
+        self.assertIn('copy=Footer("Copy report"',u)
         self.assertIn('box:SetFocus();box:HighlightText()',u)
         self.assertIn('press ctrl+c',u.lower())
-        self.assertIn('closeFooter:SetScript("OnClick",function() frame:Hide() end)',u)
-        for label in ("Quick Health","Summary","Performance","Error Capture","Save Baseline",
-                      "Release Gate","Incident Log","Sample Memory","Save Report","Saved Reports",
-                      "Latest","Clear Saved"):
-            self.assertIn('Tool("'+label+'"',u)
-        self.assertNotIn('Button("Run Complete Check"',u)
-        self.assertNotIn('Button("Run Health Check"',u)
+        self.assertIn('Footer("Close",626,114,"hall",function() frame:Hide() end)',u)
+        self.assertIn('Nothing is sent automatically.',u)
+        self.assertNotIn('Run("complete")',u)
+        self.assertNotIn('Tool("Release Gate"',u)
 
     def test_shareable_report_is_explicit_and_local_copy_is_separate(self):
         u=read("UI/Diagnostics.lua")
         d=read("Core/Diagnostics.lua")
         self.assertIn("function D.BuildShareReport",d)
         self.assertIn("function D.IsShareReport",d)
-        self.assertIn("local share=ns.Diagnostics.BuildShareReport(r)",u)
-        self.assertIn("ns.Settings.SaveDiagnosticReport(r.stamp,share)",u)
-        self.assertNotIn("SaveDiagnosticReport(r.stamp,ns.Diagnostics.BuildReport",u)
-        self.assertIn("ns.Diagnostics.IsShareReport(report)",u)
-        self.assertIn('Tool("Copy Local Detail"',u)
-        self.assertIn("if not confirmLocal then",u)
-        self.assertIn("SetText(share,share)",u)
-        self.assertIn("LOCAL DETAILS",u)
+        self.assertIn("local share=D.BuildShareReport(r)",u)
+        self.assertIn("SetText(D.BuildReport(r,true),D.BuildShareReport(r),true)",u)
+        self.assertIn("D.IsShareReport(shareText)",u)
+        self.assertIn("if localDetail and not confirmLocal then",u)
+        self.assertIn('copy.label:SetText("Confirm copy")',u)
+        self.assertIn('Private details omitted. No data sent automatically.',d)
+        self.assertNotIn("SaveDiagnosticReport(",u)
 
     def test_report_storage_owned_by_settings(self):
         self.assertIn("function Settings.SaveDiagnosticReport",read("Core/Settings.lua"))
-        self.assertIn("ns.Settings.SaveDiagnosticReport",read("UI/Diagnostics.lua"))
+        self.assertNotIn("SaveDiagnosticReport",read("UI/Diagnostics.lua"))
+        self.assertNotIn("SaveDiagnosticReport",read("Core/Diagnostics.lua"))
         self.assertIn("while #list>3",read("Core/Settings.lua"))
         self.assertIn("98304",read("Core/Settings.lua"))
         self.assertIn('dofile("tools/community/check_diagnostics_runtime.lua")',

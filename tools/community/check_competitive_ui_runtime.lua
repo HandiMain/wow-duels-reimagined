@@ -496,7 +496,11 @@ do
     InCombatLockdown=function()return combat end
     issecretvalue=function(v)return v==secret end
     DEFAULT_CHAT_FRAME={AddMessage=function(_,message)messages[#messages+1]=message end}
+    local menuBefore=#frames
     assert(loadfile(base.."UI/ProfileMenu.lua"))("DuelsReimagined",fake)
+    assert(#frames==menuBefore+1 and type(frames[#frames].scripts.OnEvent)=="function",
+        "native profile menu owns exactly one login frame")
+    local menuWarmed=#frames
     fake.ProfileMenu.Register();fake.ProfileMenu.Register()
     local function Build(tag,context)
         local entry
@@ -528,7 +532,10 @@ do
     assert(not U.OpenContextProfile("Player-1-UNKNOWN"))
     assert(P.Command("start") and not U.OpenContextProfile("Player-1-REMOTE"))
     assert(P.Command("stop"))
-    print("Native profile menu: PASS (exact identity, no build-time requests, stale target, combat, simulation, missing API)")
+    assert(#frames==menuWarmed,"native menu actions must not allocate frames")
+    assert(menuBefore==warmed,"no unexpected competitive UI allocation before menu load")
+    warmed=menuWarmed
+    print("Native profile menu: PASS (one login frame, exact identity, no build-time requests, stale target, combat, simulation, missing API)")
 end
 print("Private profile access: PASS (exact receipt, row route, tournament isolation, solo guard, reuse)")
 print("Private profile preview: PASS (shared shell, read-only claims, no local rating, expiry and cleanup)")
