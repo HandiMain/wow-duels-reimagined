@@ -62,26 +62,3 @@ function M.Sorted(model,sort)
     table.sort(rows,sort=="Win rate" and RateMore or sort=="Duels" and More or NameLess)
     return rows
 end
-function M.RunSelfTest()
-    local d={scope="SIMULATED",client="retail",matches={}}
-    local function add(id,class,outcome,category,kind,confirmed)
-        table.insert(d.matches,1,{id=id,identity=class and {class=class} or nil,outcome=outcome,category=category or "Unranked",kind=kind or "standard",confirmed=confirmed})
-    end
-    for i=1,10 do add("a"..i,"WARRIOR",i<=8 and "won" or "lost") end
-    for i=1,10 do add("b"..i,"MAGE",i<=2 and "won" or "lost","Ranked",nil,true) end
-    for i=1,4 do add("c"..i,"ROGUE","won") end
-    add("a1","WARRIOR","won");add("unknown",nil,"won");add("evoker","EVOKER","lost","Pending")
-    add("death","MAGE","won",nil,"unclassified");add("unfinished","MAGE","unknown")
-    local m=M.Evaluate(d,"All Duels")
-    assert(#m.rows==13 and m.count==26 and m.unknown==1)
-    assert(m.byClass.WARRIOR.total==10 and m.byClass.WARRIOR.rate==.8 and m.strongest.class=="WARRIOR")
-    assert(m.weakest.class=="MAGE" and m.byClass.MAGE.rate==.2 and m.byClass.DRUID.rate==nil)
-    assert(M.Sorted(m,"Win rate")[1].class=="ROGUE")
-    assert(M.Evaluate(d,"Ranked").count==10 and M.Evaluate(d,"Unranked").count==15)
-    d.client="forever";m=M.Evaluate(d,"All Duels");assert(#m.rows==9 and m.unknown==2 and not m.byClass.EVOKER)
-    table.insert(d.matches,1,{id="class-only",opponentClass="PRIEST",kind="standard",outcome="won",category="Unranked"})
-    assert(M.Evaluate(d,"All Duels").byClass.PRIEST.wins==1)
-    d.scope="LOCAL";d.recordingDisabled=true;m=M.Evaluate(d,"All Duels");assert(m.count==0 and #m.rows==9 and not m.strongest)
-    d.recordingDisabled=false;d.storageReason="bad";assert(M.Evaluate(d,"All Duels").count==0)
-    return true
-end

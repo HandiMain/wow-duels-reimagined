@@ -60,23 +60,3 @@ function H.Filter(data,opts)
     end
     return result,summary
 end
-function H.RunSelfTest()
-    local t=20000*86400+400
-    local a={id="a",time=t,opponentClass="MAGE",outcome="won",category="Ranked",confirmed=true,identity={name="Test"}}
-    local b={id="b",time=t-86400,outcome="lost",category="Unranked",opponentClass="ROGUE"}
-    local c={id="c",outcome="unknown",category="Unranked"}
-    local d={id="d",time=t-8*86400,outcome="they_fled",category="Rating capped",confirmed=true}
-    local data={asOf=t,matches={a,b,c,d,a}}
-    local rows,s=H.Filter(data,{})
-    assert(#rows==4 and s.wins==2 and s.losses==1 and s.winRate==2/3)
-    rows,s=H.Filter(data,{period="Today (UTC)"});assert(#rows==1 and rows[1]==a)
-    rows=H.Filter(data,{period="Last 7 days"});assert(#rows==2)
-    rows=H.Filter(data,{period="Last 30 days"});assert(#rows==3)
-    rows=H.Filter(data,{kind="Ranked"});assert(#rows==2)
-    rows=H.Filter(data,{class="MAGE",query="test"});assert(#rows==1 and rows[1]==a)
-    rows=H.Filter(data,{class="Unknown class",outcome="Unknown"});assert(#rows==1 and rows[1]==c)
-    rows=H.Filter(data,{sort="time",ascending=true});assert(rows[1]==d and rows[4]==c)
-    rows=H.Filter(data,{sort="time",ascending=false});assert(rows[1]==a and rows[4]==c)
-    data.asOf=nil;local why;rows,s,why=H.Filter(data,{period="Today (UTC)"});assert(#rows==0 and why)
-    return true
-end

@@ -1,6 +1,10 @@
 local ns={}
 assert(loadfile("addon/DuelsReimagined/Core/PersonalRecords.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Rivalries.lua"))("DuelsReimagined",ns)
-assert(ns.PersonalRecords.RunSelfTest() and ns.PersonalRecords.RunNotificationSelfTest())
-assert(ns.Rivalries.RunSelfTest())
+assert(ns.PersonalRecords.RunNotificationSelfTest==nil,"PersonalRecords.RunNotificationSelfTest must not ship")
+assert(ns.PersonalRecords.RunSelfTest==nil,"PersonalRecords.RunSelfTest must not ship")
+assert(ns.Rivalries.RunSelfTest==nil,"Rivalries.RunSelfTest must not ship")
+local tests=assert(loadfile("tools/community/fixtures/StatisticsSelfTests.lua"))("DuelsReimagined",ns)
+assert(tests.PersonalRecords.RunSelfTest() and tests.PersonalRecords.RunNotificationSelfTest())
+assert(tests.Rivalries.RunSelfTest())
 print("Rivalries: PASS (isolated evidence, highlights, streaks, filters and record regression)")

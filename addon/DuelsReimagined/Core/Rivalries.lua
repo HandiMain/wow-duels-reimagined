@@ -86,25 +86,3 @@ function R.Sorted(model,sort)
     end
     return out
 end
-function R.RunSelfTest()
-    local d={scope="SIMULATED",me="self",matches={}}
-    local function add(peer,outcome,id,category,kind)
-        table.insert(d.matches,1,{id=id,peer=peer,outcome=outcome,kind=kind or "standard",
-            category=category or "Unranked",confirmed=category=="Ranked",identity={name=peer}})
-    end
-    for i=1,7 do add("A",i<=3 and "lost" or "won","a"..i) end
-    for i=1,5 do add("B",i==1 and "won" or "lost","b"..i,"Ranked") end
-    for i=1,4 do add("C","won","c"..i) end
-    add("A","won","a7");add("A","lost","excluded","Unranked","death_duel")
-    local m=R.Evaluate(d,"All Duels")
-    assert(#m.rows==3 and m.byId.A.total==7 and m.byId.A.streak==4 and m.byId.A.bestLoss==3)
-    assert(m.highlights.greatest.id=="A" and m.highlights.nemesis.id=="B" and m.highlights.dominant.id=="A")
-    assert(m.byId.A.recent[1].id=="a7" and m.byId.A.recent[7].id=="a1")
-    assert(R.Sorted(m,"Win rate")[1].id=="C")
-    assert(#R.Evaluate(d,"Ranked").rows==1 and #R.Evaluate(d,"Unranked").rows==2)
-    d.scope="LOCAL";d.recordingDisabled=true
-    assert(#R.Evaluate(d,"All Duels").rows==0)
-    d.recordingDisabled=false;d.storageReason="bad"
-    assert(#R.Evaluate(d,"All Duels").rows==0)
-    return true
-end

@@ -1,6 +1,8 @@
 local ns={}
 assert(loadfile("addon/DuelsReimagined/Core/PersonalRecords.lua"))("DuelsReimagined",ns)
-assert(ns.PersonalRecords.RunSelfTest())
+assert(ns.PersonalRecords.RunSelfTest==nil,"PersonalRecords.RunSelfTest must not ship")
+local tests=assert(loadfile("tools/community/fixtures/StatisticsSelfTests.lua"))("DuelsReimagined",ns)
+assert(tests.PersonalRecords.RunSelfTest())
 ns.Style={color={}};ns.Chrome={Sharp=function(t)return t end}
 assert(loadfile("addon/DuelsReimagined/UI/PersonalRecordsUI.lua"))("DuelsReimagined",ns)
 local t={SetTexture=function(self,v)self.path=v end,SetTexCoord=function(self,...)self.uv={...}end}

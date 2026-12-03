@@ -120,6 +120,13 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         fixture = ADDON.parents[1] / "tools/community/fixtures/CombatReviewSelfTests.lua"
         self.assertTrue(fixture.is_file())
         self.assertNotIn("CombatReviewSelfTests.lua", toc)
+        for module in ("PersonalRecords", "Rivalries", "ClassMatchups", "HistoryRecap"):
+            source = (ADDON / ("Core/" + module + ".lua")).read_text(encoding="utf-8")
+            self.assertNotIn("RunSelfTest", source)
+            self.assertNotIn("RunNotificationSelfTest", source)
+            self.assertNotIn("RunInsightsSelfTest", source)
+        self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/StatisticsSelfTests.lua").is_file())
+        self.assertNotIn("StatisticsSelfTests.lua", toc)
         for before, after in (
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),
