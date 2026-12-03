@@ -68,3 +68,58 @@ c.Draw(1);assert(emblem.alpha==1);for _,t in ipairs(parent.children)do assert(no
 c.Draw(.5);reduced=true;c.Draw(.6);assert(emblem.alpha==1 and not glow.visible)
 reduced=false;c.Draw(.5);parent:Hide();assert(emblem.alpha==1);for _,t in ipairs(parent.children)do assert(not t.visible)end
 print("Playback and clash: PASS (observed sequence, speed, pause, replay, hide, replacement, empty, clash, cleanup, Reduce Motion)")
+-- Shared clock, countdown alignment and transient peer-lane lifecycle.
+local P=ns.CombatReviewPlayback
+local merged,peer,clipped=P.Project(r,{localCountdown=2,peerCountdown=3,rows={
+    {ms=800,id=10,event="success"},{ms=1500,id=11,event="success"},
+    {ms=2000,id=12,event="success"},{ms=4200,id=13,event="success"}}})
+assert(#merged==6 and #peer==2 and clipped==2 and peer[1].ms==500 and peer[2].ms==1000)
+assert(merged[1].side==1 and merged[2].side==2 and merged[3].row==r.rows[2] and merged[4].row==r.rows[3] and merged[5].side==2)
+local originalRegion=Region
+Region=function(parent)
+    local t=originalRegion(parent)
+    function t:SetHeight(h)self.h=h end
+    return t
+end
+local frames={}
+CreateFrame=function(_,_,parent)local t=Region(parent);frames[#frames+1]=t;return t end
+ns.CombatReviewUI={Bins=function(items,elapsed,zoom,start,w)
+    local bins,pos={},{};local span=math.max(1,elapsed/zoom)
+    for _,it in ipairs(items)do if it.ms>=start and it.ms<=start+span then
+        local x=(it.ms-start)/span*w;bins[#bins+1]={it};pos[#pos+1]=x
+    end end
+    return bins,#bins,start,span,pos
+end}
+local timers={}
+C_Timer.NewTimer=function(delay,callback)
+    local t={delay=delay,callback=callback};timers[t]=true
+    function t:Cancel()timers[self]=nil end
+    return t
+end
+local function Fire(delay,now)
+    local hit
+    for t in pairs(timers)do if (delay==.10 and t.delay==.10) or (delay~=.10 and t.delay~=.10) then assert(not hit);hit=t end end
+    assert(hit);timers[hit]=nil;clock=now;hit.callback()
+end
+local function CountTimers()local n=0;for _ in pairs(timers)do n=n+1 end;return n end
+local shared,listener,expiryAt=nil,nil,20
+ns.DualReview={GetPair=function(rev)if rev==4 and shared and clock<expiryAt then return shared,expiryAt end end,
+    HasPair=function(rev)return rev==4 and shared~=nil and clock<expiryAt end,
+    SubscribePairChanged=function(fn)listener=fn;return function()listener=nil end end}
+local at=#buttons;local tt=#texts
+local replay=P.New(Region());local action=buttons[at+1]
+local plot=Region();local rim=Region();local mark={playbackRim=rim,items={{row=r.rows[1],group={rows={r.rows[1]}}}}}
+local followed
+replay.AttachTimeline(plot,function(ms)followed=ms end)
+replay.Layout(800);replay.SetRecord(r,4);replay.SetViewport(0,3000,600,{mark},1)
+clock=10;replay.frame.hooks.OnShow();assert(listener and CountTimers()==0)
+shared={localCountdown=2,peerCountdown=3,rows={{ms=1500,id=11,event="success"},{ms=2000,id=12,event="success"}}}
+listener();assert(CountTimers()==1 and frames[#frames].items[1].side==2)
+action:Click();assert(CountTimers()==2 and rim.visible and plot.children[1].visible and followed==0)
+Fire(.10,10.5);assert(texts[tt+3].text=="Opponent: Spell 11" and followed==500)
+assert(plot.children[1].point[4]==200 and frames[#frames-1].edge.visible)
+action:Click();assert(CountTimers()==1 and plot.children[1].visible)
+Fire(1,20.1);assert(CountTimers()==0 and frames[#frames].items==nil and not frames[#frames].visible and not texts[tt+3].text:find("Opponent:"))
+expiryAt=40;listener();assert(CountTimers()==1)
+replay.frame:Hide();assert(CountTimers()==0 and listener==nil and frames[#frames].items==nil and not plot.children[1].visible)
+print("Timeline sync: PASS (stable merge, clipped peer events, playhead, highlights, pause, expiry and hide)")
