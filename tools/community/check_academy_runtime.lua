@@ -262,3 +262,33 @@ do
     end
     print("Recording library structure: PASS")
 end
+
+-- Exact persisted join: old and private test recordings never acquire a link.
+do
+    local S=isolated.Settings
+    local record={}
+    for k,value in pairs(safe) do record[k]=value end
+    record.scope="LOCAL";record.client="retail";record.historyID="run-123:8";record.historyOwner="Player-1-ABC"
+    local valid=assert(ns.CombatRecorder.ValidateTestRecord(record))
+    assert(valid.historyID==record.historyID and valid.historyOwner==record.historyOwner)
+    assert(S.SaveAcademyRecorderTest(valid))
+    local _,id=S.GetAcademyReview()
+    assert(S.FindAcademyReviewForHistory(record.historyID,record.historyOwner,"retail")==id)
+    assert(not S.FindAcademyReviewForHistory(record.historyID,"Player-1-OTHER","retail"))
+    assert(not S.FindAcademyReviewForHistory(record.historyID,record.historyOwner,"forever"))
+    assert(not S.FindAcademyReviewForHistory("run-124:8",record.historyOwner,"retail"))
+    assert(S.SetAcademyReviewFavorite(id,true))
+    assert(S.FindAcademyReviewForHistory(record.historyID,record.historyOwner,"retail")==id)
+    local other={};for k,value in pairs(record) do other[k]=value end
+    other.historyID=nil;other.historyOwner=nil
+    for i=1,6 do assert(S.SaveAcademyRecorderTest(other)) end
+    assert(S.FindAcademyReviewForHistory(record.historyID,record.historyOwner,"retail")==id,"saved-only link survives rotation")
+    assert(S.DeleteAcademySavedReview(id))
+    assert(not S.FindAcademyReviewForHistory(record.historyID,record.historyOwner,"retail"),"deleted link unavailable")
+    record.scope="LOCAL_TEST";record.elapsed=2000
+    local private=assert(ns.CombatRecorder.ValidateTestRecord(record))
+    assert(not private.historyID and not private.historyOwner)
+    record.scope="LOCAL";record.historyID="run-0001:8"
+    assert(not assert(ns.CombatRecorder.ValidateTestRecord(record)).historyID)
+    print("Review history identity: PASS (scope, owner, client, run, rotation, deletion, legacy)")
+end

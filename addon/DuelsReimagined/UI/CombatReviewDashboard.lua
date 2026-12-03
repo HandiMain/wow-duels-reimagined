@@ -590,6 +590,23 @@ function D.New(parent,onLayout)
         end
         relayout()
     end
+    function V.OpenRecording(id)
+        if not ns.Settings.GetAcademyReviewByID(id) then return false end
+        V.ResetSelection()
+        local _,latest=ns.Settings.GetAcademyReview()
+        latestID=latest or id
+        ReloadIDs()
+        local position
+        for i,value in ipairs(ids) do if value==id then position=i;break end end
+        if not position then
+            savedMode=true;ReloadIDs()
+            for i,value in ipairs(ids) do if value==id then position=i;break end end
+        end
+        if not position then return false end
+        SelectID(id);library.collapsed=false;f:Show();relayout()
+        library.list.SetOffset((position-1)*59)
+        return revision==id
+    end
     function V.GetScroll()return viewport:GetVerticalScroll()end
     function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
@@ -599,7 +616,9 @@ function D.New(parent,onLayout)
     function V.SetRecord(value,rev,text)
         if not value then V.ResetSelection();f:Hide();return end
         if latestID~=rev or (not record and not savedMode) then
-            V.ResetSelection();latestID=rev;ReloadIDs();SelectID(ids[1])
+            V.ResetSelection();latestID=rev;ReloadIDs()
+            if #ids==0 then savedMode=true;ReloadIDs() end
+            SelectID(ids[1])
         end
         f:Show()
     end

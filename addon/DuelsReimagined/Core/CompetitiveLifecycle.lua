@@ -108,6 +108,22 @@ local function EnsureRun()
     if not run then Note("Local run unavailable: "..tostring(why)) end
     return run
 end
+-- The local history owner supplies the same stable identity to a completed
+-- automatic review. Never allocate a separate review run or match by time.
+function P.ReviewHistoryIdentity(result)
+    if not initialized or not Store.LocalRecordingEnabled() or type(result)~="table"
+        or result.scope~="LOCAL" or result.client~=ns.Client.Kind()
+        or result.duelMode=="tournament" or result.kind~="standard" and result.kind~="unclassified"
+        or result.reason=="death_duel_excluded" or type(result.id)~="number"
+        or result.id<1 or result.id>2147483647 or result.id%1~=0 then return end
+    local snapshot=ns.DuelDetection.GetSnapshot()
+    if not snapshot or snapshot.scope~="LOCAL" or snapshot.state~="idle"
+        or not snapshot.last or snapshot.last.id~=result.id then return end
+    local me=ns.Group.ReadCompetitiveIdentity("player")
+    if not me or not Guid(me.guid) then return end
+    local id=EnsureRun()
+    if id then return id..":"..result.id,me.guid end
+end
 local function Prefix()
     if not EnsureRun() or seq>=999999 then return nil end
     seq=seq+1

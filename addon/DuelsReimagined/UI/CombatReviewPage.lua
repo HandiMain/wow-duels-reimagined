@@ -53,6 +53,10 @@ end
 function A.RefreshRecording()
     if not root or not active then return end
     local record,revision,note=ns.Settings.GetAcademyReview()
+    if not record then
+        local ids=ns.Settings.GetAcademyReviewIDs(true)
+        if ids[1] then record,revision,note=ns.Settings.GetAcademyReviewByID(ids[1]) end
+    end
     hasReview=record~=nil
     if hasReview then
         if not review then
@@ -73,6 +77,13 @@ function A.Show(key)
     if not root then Build() end
     if review then review.ResetSelection() end
     A.RefreshRecording();root:Show();Offset(0);Layout()
+end
+-- Exact local history navigation. Recheck availability at click time.
+function A.OpenHistoryReview(historyID,owner,client)
+    local id=ns.Settings.FindAcademyReviewForHistory(historyID,owner,client)
+    if not id or not ns.Navigation.SelectKey("review","combat-review") then return false end
+    if not active or not review then return false end
+    return review.OpenRecording(id)
 end
 function A.GetPageScroll()return hasReview and review and review.GetScroll and review.GetScroll() or scroll and scroll:GetVerticalScroll() or 0 end
 function A.SetPageScroll(_,value)if hasReview and review and review.SetScroll then review.SetScroll(value) elseif scroll then Offset(value);bar:Refresh() end end

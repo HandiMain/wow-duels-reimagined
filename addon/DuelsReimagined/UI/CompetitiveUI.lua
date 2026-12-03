@@ -1592,7 +1592,7 @@ local function Refilter()
     local d=Data()
     if historyState.mode=="sessions" and historyState.session then
         local full=historyState.SessionData(d)
-        d={scope=full.scope,asOf=full.asOf,matches=historyState.session.members,identities=full.identities,storageReason=full.storageReason}
+        d={scope=full.scope,client=full.client,me=full.me,asOf=full.asOf,matches=historyState.session.members,identities=full.identities,storageReason=full.storageReason}
     end
     historyState.data=d
     local stats,why

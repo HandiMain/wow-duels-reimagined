@@ -55,6 +55,15 @@ local function ValidateEvidence(e,elapsed)
 end
 -- Validate and copy only known fields; no raw GUID, secret values or extra fields saved.
 -- SavedVariables are plain serialized data. The live path checks accessibility first.
+local function HistoryKey(id,owner)
+    if type(id)~="string" or #id>40 or type(owner)~="string" or #owner>64
+        or not owner:match("^Player%-%w[%w%-]*$") then return nil end
+    local a,b=id:match("^run%-(%d+):(%d+)$")
+    a,b=tonumber(a),tonumber(b)
+    if not Int(a,2147483647) or a==0 or not Int(b,2147483647) or b==0
+        or id~="run-"..a..":"..b then return nil end
+    return id,owner
+end
 local function Validate(v)
     if type(v)~="table" or v.version~=1 or (v.scope~="LOCAL_TEST" and v.scope~="LOCAL") or v.state~="Completed"
         or (v.client~="retail" and v.client~="forever") or not outcomes[v.outcome]
@@ -74,6 +83,7 @@ local function Validate(v)
     end
     -- Old records remain readable. Optional evidence is validated independently.
     o.evidence=ValidateEvidence(v.evidence,v.elapsed)
+    if v.scope=="LOCAL" then o.historyID,o.historyOwner=HistoryKey(v.historyID,v.historyOwner) end
     return o
 end
 local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
@@ -254,6 +264,10 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         elseif current.cycle and s.state=="idle" and s.last and s.last.id==current.cycle then
             if s.last.finishObserved and s.last.outcomeObserved and not s.last.conflict and s.last.reason~="world_transition" then
                 OpponentClass(s.last.opponent)
+                if current.automatic and report.scope=="LOCAL" and autoHooks and autoHooks.historyIdentity then
+                    local ok,id,owner=pcall(autoHooks.historyIdentity,s.last)
+                    if ok then report.historyID,report.historyOwner=HistoryKey(id,owner) end
+                end
                 Finish("Completed",s.last.outcome)
             else Finish("Incomplete duel evidence; not saved") end
         elseif current.cycle and (not s.active or s.active.id~=current.cycle) then Finish("Duel changed; not saved") end
@@ -343,6 +357,11 @@ local R=Build(_G,ns.DuelDetection,ns.Client.Kind,ns.Settings.SaveAcademyRecorder
     if ns.CombatCapabilities and ns.CombatCapabilities.IsActive() then return "Stop the capability probe first." end
     if ns.CompetitivePreview and ns.CompetitivePreview.IsActive() then return "Stop the solo simulation before testing a real duel." end
 end,"LOCAL_TEST",{
+    historyIdentity=function(result)
+        if ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.ReviewHistoryIdentity then
+            return ns.CompetitiveLifecycle.ReviewHistoryIdentity(result)
+        end
+    end,
     begin=function(active)if ns.DualReview then ns.DualReview.BeginAutomatic(active) end end,
     finish=function(record,saved)if ns.DualReview then ns.DualReview.FinishAutomatic(record,saved) end end,
 })

@@ -85,14 +85,34 @@ function U.Create(parent,actions)
     local cells={}
     for i=1,5 do local p=Panel(recent);p.label=Text(p,15,C.pale);cells[i]=p end
     local reason=Text(f,11,C.muted)
-    local item
+    local item,reviewKey,reviewOwner,reviewClient
     local profileButton=Button(f,"View Opponent Profile",function()if item then actions.profile(item.peer) end end)
     local rivalButton=Button(f,"View Rivalry",function()if item then actions.rival(item.peer) end end)
+    local reviewButton
+    reviewButton=Button(f,"Open Combat Review",function()
+        if reviewKey and ns.CombatReviewPage then
+            if not ns.CombatReviewPage.OpenHistoryReview(reviewKey,reviewOwner,reviewClient) then reviewButton:Hide() end
+        end
+    end)
+    reviewButton:Hide()
+    local function Actions(w,y,height,hasRecording)
+        local count=hasRecording and 3 or 2
+        local bw=math.min(255,(w-30-(count-1)*6)/count)
+        local x=(w-count*bw-(count-1)*6)/2
+        Place(profileButton,f,x,y,bw,height)
+        Place(rivalButton,f,x+bw+6,y,bw,height)
+        if hasRecording then Place(reviewButton,f,x+2*(bw+6),y,bw,height) end
+        reviewButton:SetShown(hasRecording)
+    end
     function f.BindWheel(wheel)
-        for _,b in ipairs({f,profileButton,rivalButton}) do b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",function(_,delta)wheel(delta)end) end
+        for _,b in ipairs({f,profileButton,rivalButton,reviewButton}) do b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",function(_,delta)wheel(delta)end) end
     end
     function f.Paint(m,w,h,d,r,explanation,canProfile)
         item=m
+        reviewKey,reviewOwner,reviewClient=nil,nil,nil
+        local hasRecording=d.scope=="LOCAL" and ns.Settings.FindAcademyReviewForHistory
+            and ns.Settings.FindAcademyReviewForHistory(m.id,d.me,d.client)~=nil
+        if hasRecording then reviewKey,reviewOwner,reviewClient=m.id,d.me,d.client end
         local ownInfo=d.identities and d.identities[d.me]
         if d.scope=="LOCAL" and ns.Group.ReadCompetitiveIdentity then
             local v=ns.Group.ReadCompetitiveIdentity("player");if v and v.guid==d.me then ownInfo=v end
@@ -109,8 +129,7 @@ function U.Create(parent,actions)
             Put(result,f,8,4,w*.48-12,24,outcome,color)
             Put(elapsed,f,w*.48,2,w*.52-8,24,ns.PersonalRecords.Format("longest",m.duration).." elapsed",C.pale)
             Put(reason,f,8,29,w-16,math.max(15,h-63),explanation,C.muted)
-            local bw=math.min(255,(w-30)/2)
-            Place(profileButton,f,w/2-bw-6,h-30,bw,24);Place(rivalButton,f,w/2+6,h-30,bw,24)
+            Actions(w,h-30,24,hasRecording)
             Enable(profileButton,canProfile,canProfile and "View Opponent Profile" or "Opponent profile unavailable")
             Enable(rivalButton,r~=nil,r and "View Rivalry" or "Rivalry unavailable")
             return
@@ -144,8 +163,7 @@ function U.Create(parent,actions)
             Place(p,recent,start+(i-1)*(size+3),20,size,math.min(25,mh-23));Place(p.label,p,0,0,size,math.min(25,mh-23))
             p.label:SetText(e and (e.outcome=="won" and "W" or "L") or "—");p.label:SetTextColor(unpack(e and (e.outcome=="won" and GREEN or RED) or C.muted))
         end
-        local by=h-34;local bw=math.min(255,(w-30)/2)
-        Place(profileButton,f,w/2-bw-6,by,bw,26);Place(rivalButton,f,w/2+6,by,bw,26)
+        local by=h-34;Actions(w,by,26,hasRecording)
         Enable(profileButton,canProfile,canProfile and "View Opponent Profile" or "Opponent profile unavailable")
         Enable(rivalButton,r~=nil,r and "View Rivalry" or "Rivalry unavailable")
         Put(reason,f,8,my+mh+2,w-16,math.max(14,by-my-mh-4),explanation,C.muted)

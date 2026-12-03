@@ -369,6 +369,33 @@ function Settings.GetAcademyReviewIDs(saved)
     end
     return out
 end
+-- Read-only join of the existing recent/saved archive against an exact
+-- local history key. Duplicate IDs in the two collections count once;
+-- conflicting distinct recordings fail closed rather than choose one.
+function Settings.FindAcademyReviewForHistory(historyID,owner,client)
+    if type(historyID)~="string" or type(owner)~="string" or (client~="retail" and client~="forever") then return nil end
+    local store=ReviewStore(false)
+    if not store then return nil end
+    local found,seen
+    seen={}
+    local function Check(id)
+        if seen[id] then return true end
+        seen[id]=true
+        local record=FindReview(store,id)
+        if type(record)=="table" and record.scope=="LOCAL" and record.client==client
+            and record.historyID==historyID and record.historyOwner==owner then
+            local safe=ns.CombatRecorder.ValidateTestRecord(record)
+            if safe and safe.historyID==historyID and safe.historyOwner==owner then
+                if found and found~=id then return false end
+                found=id
+            end
+        end
+        return true
+    end
+    for _,id in ipairs(Settings.GetAcademyReviewIDs(true)) do if not Check(id) then return nil end end
+    for _,id in ipairs(Settings.GetAcademyReviewIDs(false)) do if not Check(id) then return nil end end
+    return found
+end
 function Settings.GetAcademyReview()
     local ids=Settings.GetAcademyReviewIDs(false)
     if ids[1] then return Settings.GetAcademyReviewByID(ids[1]) end
