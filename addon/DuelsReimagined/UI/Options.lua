@@ -68,7 +68,24 @@ local function Card(page, y, height)
     band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)
     band:SetHeight(34)
     band:EnableMouse(false)
-    Style.Plate(band,"cardHeading",{corner=8})
+    -- The card alone owns its outside rim. The header has a borderless
+    -- inset face and one bottom divider, never another nine-slice outline.
+    local face=card:CreateTexture(nil,"BORDER",nil,5)
+    face:SetPoint("TOPLEFT",card,"TOPLEFT",4,-4)
+    face:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",-3,1)
+    face:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if face.SetGradient and CreateColor then
+        face:SetGradient("VERTICAL",CreateColor(.10,.075,.045,1),CreateColor(.24,.16,.075,1))
+    elseif face.SetGradientAlpha then
+        face:SetGradientAlpha("VERTICAL",.10,.075,.045,1,.24,.16,.075,1)
+    else
+        face:SetVertexColor(.17,.115,.06,1)
+    end
+    local seam=band:CreateTexture(nil,"ARTWORK")
+    seam:SetColorTexture(.67,.46,.20,.60)
+    seam:SetPoint("BOTTOMLEFT",band,"BOTTOMLEFT",3,0)
+    seam:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",-3,0)
+    seam:SetHeight(Style.Pixel(band,1))
     card.optionsBand=band
     card.scrollOwner,card.scrollTop=page.scrollOwner,y
     return card
@@ -93,19 +110,20 @@ local notificationsCard=Card(appearance,0,300)
 local appearanceCard=Card(appearance,0,110)
 local availability
 do
+    -- One original 128x128 alpha atlas, ten distinct 32px cells.
+    -- All glyphs share the same stroke width, optical size and gold tint.
+    local iconAtlas="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelOptionsIcons.tga"
+    local iconSlots={appearance=0,window=1,access=2,duel=3,preparation=4,
+        boundary=5,combat=6,notifications=7,sounds=8,integrations=9}
     local function Section(card,title,icon,help)
         local header=card.optionsBand
-        local mark
-        if icon=="palette" then
-            mark=header:CreateTexture(nil,"ARTWORK",nil,6)
-            mark:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPaletteMarks.tga")
-            mark:SetSize(25,25);ns.Chrome.Sharp(mark)
-        elseif icon=="Hall" or icon=="Options" then
-            mark=ns.Chrome.Icon(header,icon);mark:SetSize(25,25)
-        else
-            mark=ns.Chrome.WidgetGlyph(header,icon,25)
-        end
-        mark:SetPoint("LEFT",header,"LEFT",15,0)
+        local slot=assert(iconSlots[icon],"Unknown Options category glyph")
+        local mark=Style.TintedImage(header,iconAtlas,C.gold,"ARTWORK")
+        local x,y=slot%4,math.floor(slot/4)
+        mark:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
+        mark:SetSize(28,28)
+        mark:SetPoint("LEFT",header,"LEFT",12,0)
+        ns.Chrome.Sharp(mark)
         local name=Style.Text(header,title,20,C.pale)
         name:SetPoint("LEFT",header,"LEFT",61,0)
         name:SetPoint("RIGHT",header,"RIGHT",-15,0)
@@ -115,16 +133,16 @@ do
         header:EnableMouse(true)
         ns.Tooltips.Bind(header,{title=title,detail=help})
     end
-    Section(typographyCard,"Appearance","palette","Choose the interface font and text styling.")
-    Section(behaviorCard,"Window Behavior","widget","Control movement, motion and tooltips.")
-    Section(accessCard,"Addon Access","launcher","Choose where to open Duels Reimagined.")
-    Section(hudCard,"Duel Widget","Hall","Customize your duel companion.")
-    Section(preparationCard,"Duel Preparation","Options","Automatic readiness checks.")
-    Section(boundaryCard,"Boundary Assistant","launcher","Estimated boundary guidance and native warnings.")
-    Section(countdownCard,"Combat Visuals","countdown","Countdown, Showdown and duel result effects.")
+    Section(typographyCard,"Appearance","appearance","Choose the interface font and text styling.")
+    Section(behaviorCard,"Window Behavior","window","Control movement, motion and tooltips.")
+    Section(accessCard,"Addon Access","access","Choose where to open Duels Reimagined.")
+    Section(hudCard,"Duel Widget","duel","Customize your duel companion.")
+    Section(preparationCard,"Duel Preparation","preparation","Automatic readiness checks.")
+    Section(boundaryCard,"Boundary Assistant","boundary","Estimated boundary guidance and native warnings.")
+    Section(countdownCard,"Combat Visuals","combat","Countdown, Showdown and duel result effects.")
     Section(hudNotificationsCard,"Notifications","notifications","Choose which notifications are displayed.")
-    Section(notificationsCard,"Sounds","notifications","All interface, combat and warning audio settings.")
-    Section(appearanceCard,"Integrations","Options","Optional third-party addon integration.")
+    Section(notificationsCard,"Sounds","sounds","All interface, combat and warning audio settings.")
+    Section(appearanceCard,"Integrations","integrations","Optional third-party addon integration.")
     availability=Style.Text(appearanceCard,"",12,C.muted)
     availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
     availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
