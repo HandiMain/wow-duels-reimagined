@@ -189,6 +189,7 @@ local function Capacity()
     return c and c.history.state~="full" and c.ledger.state~="full"
 end
 local function LocalRankReady()
+    if ns.TournamentSession and ns.TournamentSession.IsActive() then return false,"Tournament session active" end
     if not P.CanCommunicate() then return false,"Ranked testing disabled" end
     if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Showdown active"end
     if InCombat() or not Available() then return false,"Communication unavailable" end
@@ -231,6 +232,7 @@ function P.EvaluateRankOffer(d,guid,epoch,fp,code)
     return true,"Ranked available",true
 end
 local function StartChallenge(s)
+    if ns.TournamentSession and ns.TournamentSession.IsActive() then return end
     local c=s.challenge
     if c and (c.duelMode=="tournament" or c.duelMode=="showdown") then return end
     if not c or not c.opponent or not Guid(c.opponent.guid) then return end

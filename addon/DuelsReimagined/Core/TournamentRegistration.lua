@@ -2837,14 +2837,14 @@ function R.ReadPersonalArchive(previewSnapshot)
         return row and {row} or {},"SIMULATED"
     end
     local store=ns.CompetitiveStorage
-    if not store or not store.TournamentTestEnabled() then personalArchiveCache=nil;return {},"LOCAL" end
+    if not store or not store.TournamentEnabled() then personalArchiveCache=nil;return {},"LOCAL" end
     local scope=P.GetCurrent();local key=P.Key(scope);local actor=Read(UnitGUID,"player")
-    if not key or type(actor)~="string" then return {},"PRIVATE_TEST","unavailable" end
-    local journal=store.ReadTournamentTestJournal()
-    if not journal then personalArchiveCache=nil;return {},"PRIVATE_TEST","unavailable" end
+    if not key or type(actor)~="string" then return {},"TOURNAMENT","unavailable" end
+    local journal=store.ReadTournamentLiveJournal()
+    if not journal then personalArchiveCache=nil;return {},"TOURNAMENT","unavailable" end
     local cached=personalArchiveCache
     if cached and cached.actor==actor and cached.key==key and Equal(cached.hosted,journal.completed or {})
-        and Equal(cached.played,journal.participantCompleted or {}) then return Copy(cached.rows),"PRIVATE_TEST" end
+        and Equal(cached.played,journal.participantCompleted or {}) then return Copy(cached.rows),"TOURNAMENT" end
     local rows={}
     for _,record in pairs(journal.completed or {}) do
         if record.population==key then
@@ -2854,9 +2854,9 @@ function R.ReadPersonalArchive(previewSnapshot)
                 local engine=ns.TournamentBracket.OpenSimulated(scope,actor,saved)
                 if engine then
                     local names={};for _,m in ipairs(cp.roster) do names[m.guid]=m.name end
-                    local row=R.ProjectPersonalResult(ad,engine.Snapshot(),names,actor,true,record.finishedAt,"PRIVATE_TEST")
+                    local row=R.ProjectPersonalResult(ad,engine.Snapshot(),names,actor,true,record.finishedAt,"TOURNAMENT")
                     if row then
-                        row.board={event=ad,bracket=engine.Snapshot(),names=names,scope="PRIVATE_TEST"}
+                        row.board={event=ad,bracket=engine.Snapshot(),names=names,scope="TOURNAMENT"}
                         rows[#rows+1]=row
                     end
                 end
@@ -2871,8 +2871,8 @@ function R.ReadPersonalArchive(previewSnapshot)
                 local names,member={},nil
                 for _,m in ipairs(cp.roster) do names[m.guid]=m.name;if m.guid==actor then member=m end end
                 local view=engine.Snapshot()
-                local row=R.ProjectPersonalResult(ad,view,names,actor,false,record.finishedAt,"PRIVATE_TEST")
-                if row then row.board={event=ad,bracket=view,names=names,scope="PRIVATE_TEST",member=member};rows[#rows+1]=row end
+                local row=R.ProjectPersonalResult(ad,view,names,actor,false,record.finishedAt,"TOURNAMENT")
+                if row then row.board={event=ad,bracket=view,names=names,scope="TOURNAMENT",member=member};rows[#rows+1]=row end
             end
         end
     end
@@ -2882,7 +2882,7 @@ function R.ReadPersonalArchive(previewSnapshot)
         return x>y
     end)
     personalArchiveCache={actor=actor,key=key,hosted=Copy(journal.completed or {}),played=Copy(journal.participantCompleted or {}),rows=Copy(rows)}
-    return rows,"PRIVATE_TEST"
+    return rows,"TOURNAMENT"
 end
 function R.RunPersonalArchiveSelfTest()
     local ad={id="test",draft={name="Cup",bestOf=3}}

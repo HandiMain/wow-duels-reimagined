@@ -190,8 +190,8 @@ Check("Ranked exchange","health",function()
     return p.peerEnabled and "PASS" or "SKIP",p.peerEnabled and "Compatible peer exchange available." or "Ranked exchange unavailable or not opted in."
 end)
 Check("Tournament availability","health",function()
-    local enabled=ns.CompetitiveStorage.TournamentTestEnabled()
-    return enabled and "PASS" or "SKIP",enabled and "Tournament transport enabled; live operation not verified." or "Tournament transport unavailable in this build."
+    local enabled=ns.CompetitiveStorage.TournamentEnabled()
+    return enabled and "PASS" or "SKIP",enabled and "Group tournament feature enabled; peer delivery not tested." or "Tournament transport unavailable in this build."
 end)
 Check("Settings / defaults / bounds","health",function()
     local S=ns.Settings

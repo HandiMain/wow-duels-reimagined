@@ -77,7 +77,7 @@ function D.ArmSimulatedTournament(me,peer,session)
     return ArmTournament(me,peer,session)
 end
 function D.ArmPrivateTournament(me,peer,session)
-    if api.scope~="LOCAL" or not ns.CompetitiveStorage or not ns.CompetitiveStorage.TournamentTestEnabled()
+    if api.scope~="LOCAL" or not ns.CompetitiveStorage or not (ns.CompetitiveStorage.TournamentEnabled and ns.CompetitiveStorage.TournamentEnabled())
         or not ns.TournamentSession or not ns.TournamentSession.CanArm(me,peer,session) then return nil end
     local n=Now()
     if not n then return nil end

@@ -116,7 +116,7 @@ local function Resolve(s,own,sender,guid)
 end
 function L.IsActive() return active~=nil end
 function L.CanCommunicate()
-    if not Store.TournamentTestEnabled() or not active then return false end
+    if not Store.TournamentEnabled() or not active then return false end
     local s=P.GetCurrent()
     if P.Key(s)~=active.key or Read(InCombatLockdown)~=false then return false end
     local me=Group.ReadPlayerIdentity("player")
@@ -143,7 +143,7 @@ local function Pump()
     if not row then return true end
     local a=Resolve(active.scope,active.actor.guid,nil,row.guid)
     if not a then ClearQueue();return false,"Recipient unavailable." end
-    local ok,why=Comm.Send("T1",row.body,"WHISPER",a.name)
+    local ok,why=Comm.Send("T2",row.body,"WHISPER",a.name)
     active.sendStatus=ok and "Request sent; delivery not confirmed." or "Send refused; retry explicitly ("..tostring(why)..")."
     if not ok then ClearQueue();return false,why end
     table.remove(queue,1)
@@ -286,7 +286,7 @@ local function TickGrace()
     local old=active.grace
     local notice=observed and observed.notice
     local function Notify(o)
-        o.scope="PRIVATE_TEST"
+        o.scope="TOURNAMENT"
         if ns.Notifications and ns.Notifications.OnPrivateTournamentGrace then ns.Notifications.OnPrivateTournamentGrace(o) end
         PublishGrace(o)
     end
@@ -590,7 +590,7 @@ local function ReceiveGrace(body,a,lock)
         remoteGraceTimer=C_Timer.NewTimer(math.min(5,untilAt-now),Tick)
     end
     if (notice=="started" or old and old.sequence==serial or notice=="forfeited") and ns.Notifications and ns.Notifications.OnPrivateTournamentGrace then
-        ns.Notifications.OnPrivateTournamentGrace({scope="PRIVATE_TEST",event=id,match=match,player=player,sequence=serial,notice=notice,reported=true})
+        ns.Notifications.OnPrivateTournamentGrace({scope="TOURNAMENT",event=id,match=match,player=player,sequence=serial,notice=notice,reported=true})
     end
     Changed()
     if notice=="forfeited" then ScheduleRefresh("sync") end
@@ -699,22 +699,25 @@ local function Receive(body,channel,sender)
     end
 end
 local function Open(role)
-    if not Store.TournamentTestEnabled() then return false,"Private tournament network test is disabled in this build." end
+    if not Store.TournamentEnabled() then return false,"Tournaments are unavailable in this build." end
     if active then return false,"Stop the current network session first." end
-    if Store.LocalRecordingEnabled() or Store.PeerEpoch() then return false,"Use a separate private tournament build with ordinary recording and rankings disabled." end
-    if R.PreviewState() or R.TestListings() then return false,"End the local simulation first." end
+    local duel=ns.DuelDetection and ns.DuelDetection.GetSnapshot()
+    if not duel or duel.state~="idle" or duel.challenge or duel.active then return false,"Finish your duel first." end
+    if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Finish your Showdown first." end
+    local lifecycle=ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetSnapshot()
+    if lifecycle and lifecycle.peerState=="settling" then return false,"Wait for your previous ranked result." end
     if not Roster() or Read(InCombatLockdown)~=false or not Comm.IsAvailable() then return false,"Join a readable group outside combat." end
     if type(C_Timer)~="table" or type(C_Timer.NewTimer)~="function" then return false,"Timer unavailable." end
     local s=P.GetCurrent();local key=P.Key(s)
     local actor=key and Actor("player",s)
     if not actor or not Clock() then return false,"Character or community unavailable." end
-    local store={ReadTournamentJournal=Store.ReadTournamentTestJournal,CommitTournamentJournal=Store.CommitTournamentTestJournal,privateArchive=true}
+    local store={ReadTournamentJournal=Store.ReadTournamentLiveJournal,CommitTournamentJournal=Store.CommitTournamentLiveJournal,privateArchive=true}
     local function resolve(sender) return Resolve(s,actor.guid,sender) end
     local engine,cache=R.OpenRegistrationSession(s,actor,Clock,resolve,store,role)
     if not engine then return false,"Journal unavailable or committed to another role/community." end
     active={scope=s,key=key,actor=actor,role=role,engine=engine,cache=cache}
     queue={}
-    unsubscribe=Comm.Subscribe("T1",Receive)
+    unsubscribe=Comm.Subscribe("T2",Receive)
     unroster=Group.Subscribe(function()
         if not L.CanCommunicate() then
             StopHints();StopAuto();StopFetch();StopEcho();ClearQueue();StopGrace()
@@ -765,7 +768,7 @@ local function Open(role)
         ScheduleRefresh(L.RefreshIntent(engine.Status(),#engine.PendingArchives()>0))
         if #engine.PendingArchives()>0 then ScheduleRefresh("sync-archive") end
     end
-    return true,"Private "..role.." session opened. No rating."
+    return true,"Tournament session opened. Tournament results do not affect rating."
 end
 local function SelectedTarget()
     local id=Group.ReadPlayerIdentity("target")
@@ -773,8 +776,8 @@ local function SelectedTarget()
 end
 function L.Command(command)
     if command=="status" then
-        if not Store.TournamentTestEnabled() then return true,"Private tournament network test disabled." end
-        if not active then return true,"No private tournament network session." end
+        if not Store.TournamentEnabled() then return true,"Tournaments are unavailable." end
+        if not active then return true,"No active tournament session." end
         local detail=active.role=="player" and active.engine.Status() or active.engine.Snapshot()
         local state=active.role=="player" and (detail and detail.status or "not registered")
             or detail and detail.ad and detail.ad.state or "no event"
@@ -782,7 +785,7 @@ function L.Command(command)
     end
     if command=="stop" then Stop();return true,"Network session closed. Durable commitments retained." end
     if command=="host" or command=="player" then return Open(command) end
-    if not L.CanCommunicate() then return false,"Open a private network session outside combat first." end
+    if not L.CanCommunicate() then return false,"Open a tournament session outside combat first." end
     local d=active.engine
     if command=="progress" then
         local v=active.role=="host" and d.PrivateProgress() or active.progress
@@ -797,10 +800,10 @@ function L.Command(command)
             if not draft then return false,"Save a tournament draft first." end
             local ad=d.Publish(draft)
             Changed()
-            return ad~=nil,ad and "Private group tournament published; players may query you." or "Publication refused."
+            return ad~=nil,ad and "Tournament published for your group. Players can target you and find it." or "Publication refused."
         elseif command=="start" then
             local ok=d.StartBracket(active.actor.guid);Changed()
-            return not not ok,ok and "Private bracket started." or "Wait for the scheduled start and at least two checked-in entrants."
+            return not not ok,ok and "Tournament started." or "Wait for the scheduled start and at least two checked-in entrants."
         elseif command=="assign" then
             local p=L.GetProjection();local a=p and p.selected and d.PrivateAssign(p.selected)
             Changed();return a~=nil,a and "Assignment issued. Both players must request it and confirm readiness." or "No unassigned ready game."
@@ -819,11 +822,11 @@ function L.Command(command)
             if ok and before and ns.Notifications and ns.Notifications.CheckTournamentAwards then
                 ns.Notifications.CheckTournamentAwards(before.id)
             end
-            return not not ok,ok and "Tournament finalized in private history." or "Final result and exact finalist acknowledgements required."
+            return not not ok,ok and "Tournament results saved." or "Final result and exact finalist acknowledgements required."
         elseif command=="history" then
             local rows=d.PrivateHistory();local lines={}
             for _,r in ipairs(rows) do lines[#lines+1]=r.title.." - "..r.champion end
-            return true,#lines>0 and table.concat(lines,"\n") or "No finalized private test tournaments."
+            return true,#lines>0 and table.concat(lines,"\n") or "No completed tournaments."
         elseif command=="feature" then
             local v=d.PrivateProgress();local list={}
             if v then for _,round in ipairs(v.bracket.rounds) do for _,m in ipairs(round) do if m.state=="ready" then list[#list+1]=m.id end end end end
@@ -832,6 +835,7 @@ function L.Command(command)
             active.featured=list[i%#list+1];Changed();return true,"Featured match changed."
         elseif command=="cancel" then
             local snap=d.Snapshot()
+            if d.PrivateProgress() then return false,"A started tournament cannot be cancelled." end
             local ok=snap and d.Cancel(active.actor.guid,snap.ad.id)
             Changed()
             return not not ok,ok and "Tournament cancelled. Participants must request status." or "Cancellation refused."
@@ -920,7 +924,7 @@ function L.Command(command)
             local a=SelectedTarget();if not a then return false,"Target the organizer in your group." end
             owner=a.guid;body=d.Query(owner)
         elseif command:match("^join %d+$") then
-            if d.ArchiveFull() then return false,"Private tournament history is full. Existing results are preserved." end
+            if d.ArchiveFull() then return false,"Tournament history is full. Existing results are preserved." end
             local selected=active.browseRows and active.browseRows[tonumber(command:match("%d+$"))]
             if not selected then return false,"Browse and choose a fresh tournament." end
             owner=selected.owner;body=d.Join(owner,selected.id)
@@ -938,11 +942,11 @@ end
 -- Read model uses the same bracket rows as the solo renderer. No local
 -- fixture health, class guesses, simulated controls or live combat claims.
 function L.GetProjection()
-    if not active or not Store.TournamentTestEnabled() then return nil end
+    if not active or not Store.TournamentEnabled() then return nil end
     local v=active.role=="host" and active.engine.PrivateProgress() or active.progress
     if not v then return nil end
     local cp=v.saved.checkpoint
-    local p={scope="PRIVATE_TEST",role=active.role,event=cp.ad,bracket=v.bracket,names={},broadcast=active.broadcast==true,
+    local p={scope="TOURNAMENT",role=active.role,event=cp.ad,bracket=v.bracket,names={},broadcast=active.broadcast==true,
         source=v.source,held=v.control.paused,readyCount=0,state=active.role=="host" and "hosting" or "competing",
         now=Clock(),roster=cp.roster,finishedAt=v.finishedAt,finalized=v.finishedAt~=nil,players={}}
     local first,featured,own
@@ -1004,29 +1008,31 @@ end
 -- Same private registration owner; no new data or authority is created
 -- for the Overview before a bracket has been synchronized.
 function L.GetOverviewProjection()
-    if not active or not Store.TournamentTestEnabled() then return nil end
+    if not active or not Store.TournamentEnabled() then return nil end
     local p=L.GetProjection()
     if p then return p end
     if active.role=="host" then
         local snap=active.engine.Snapshot()
         if snap and snap.ad and snap.ad.state=="open" then
-            return {scope="PRIVATE_TEST",role="host",event=snap.ad,now=Clock(),roster=snap.roster,names={},canCommunicate=L.CanCommunicate()}
+            return {scope="TOURNAMENT",role="host",event=snap.ad,now=Clock(),roster=snap.roster,names={},canCommunicate=L.CanCommunicate()}
         end
     else
         local lock=active.engine.Status()
         if not lock then return nil end
         local ad=active.cache and active.cache.Known(lock.id)
         local confirmed=lock.status=="registered" or lock.status=="checked"
-        return {scope="PRIVATE_TEST",role="player",event=ad,now=Clock(),canCommunicate=L.CanCommunicate() and not active.organizerMissing,pending=active.engine.PendingOwner()~=nil,
+        return {scope="TOURNAMENT",role="player",event=ad,now=Clock(),canCommunicate=L.CanCommunicate() and not active.organizerMissing,pending=active.engine.PendingOwner()~=nil,
             registrationPending=lock.status=="pending",
             member=confirmed and {guid=active.actor.guid,checkedIn=lock.status=="checked"} or nil}
     end
 end
 function L.PageFlags()
-    if not active or not Store.TournamentTestEnabled() then return {} end
+    if not active or not Store.TournamentEnabled() then return {} end
     if not pageFlags then
         local p=L.GetOverviewProjection()
         pageFlags={overview=true,champions=true}
+        if active.role=="host" and not p then pageFlags.host=true end
+        if active.role=="player" and not active.engine.Status() then pageFlags.browse=true end
         if p and p.event and p.now then
             pageFlags.brackets=p.bracket~=nil
             pageFlags.manage=p.role=="host"
@@ -1036,17 +1042,66 @@ function L.PageFlags()
     local out={};for k,v in pairs(pageFlags) do out[k]=v end
     return out
 end
+-- Explicit player actions. No global scanning or unsolicited registration.
+function L.PublishDraft()
+    if not active then
+        local ok,why=Open("host");if not ok then return false,why end
+    end
+    if active.role~="host" then return false,"Finish your current registration first." end
+    return L.Command("publish")
+end
+function L.QueryOrganizer()
+    if not active then
+        local ok,why=Open("player");if not ok then return false,why end
+    end
+    if active.role~="player" or active.engine.Status() then return false,"You already have an active tournament." end
+    return L.Command("query")
+end
+function L.GetBrowseModel()
+    local model={rows={},now=Clock(),canJoin=false,canQuery=Store.TournamentEnabled() and not active}
+    if active and active.role=="player" and not active.engine.Status() then
+        model.canQuery=L.CanCommunicate()
+        model.canJoin=model.canQuery and not active.engine.ArchiveFull()
+        if model.canQuery then
+            for _,ad in ipairs(active.cache.Browse()) do
+                if Resolve(active.scope,active.actor.guid,nil,ad.owner) then model.rows[#model.rows+1]=ad end
+            end
+        end
+    end
+    return model
+end
+function L.JoinListing(id,revision)
+    if not active or active.role~="player" or not L.CanCommunicate() or active.engine.Status() or active.engine.PendingOwner()
+        or active.engine.ArchiveFull() or fetch or echo then return false,"Registration unavailable." end
+    for _,ad in ipairs(active.cache.Browse()) do
+        if ad.id==id and ad.revision==revision and Resolve(active.scope,active.actor.guid,nil,ad.owner) then
+            local body=active.engine.Join(ad.owner,ad.id)
+            if not body then return false,"Registration closed or unavailable." end
+            local ok,why=Send(ad.owner,{body});Changed();return ok,why
+        end
+    end
+    return false,"Tournament details changed. Find the organizer again."
+end
 function L.Now() return Clock() end
 function L.GetControlModel()
-    if not Store.TournamentTestEnabled() or R.PreviewState() or R.TestListings() then return nil end
+    if not Store.TournamentEnabled() then return nil end
     local actions={}
     local function Add(label,command,confirm)
         for _,a in ipairs(actions) do if a.command==command then return end end
         if #actions<11 or command=="stop" and #actions<12 then actions[#actions+1]={label=label,command=command,confirm=confirm==true} end
     end
     if not active then
-        Add("Organizer session","host");Add("Participant session","player")
-        return {active=false,context="idle",detail="PRIVATE NETWORK TEST\nSave a tournament draft first if organizing. Group with the other testers. Rankings are disabled.",actions=actions}
+        local journal=Store.ReadTournamentLiveJournal()
+        local commitment=journal and journal.commitment
+        if commitment then
+            local role=commitment.role=="host" and "host" or "player"
+            Add("Resume tournament",role)
+            return {active=false,context="resume",detail="Resume your saved tournament with your group.",actions=actions}
+        elseif journal and next(journal.archiveReceipts or {}) then
+            Add("Recover saved results","player")
+            return {active=false,context="archive",detail="Group with the organizer to recover completed results.",actions=actions}
+        end
+        return nil
     end
     local d=active.engine
     local p=L.GetProjection()
@@ -1066,7 +1121,7 @@ function L.GetControlModel()
             Add("Start tournament","start");Add("Cancel tournament","cancel",true)
         elseif p.held then
             detail=detail.."\nTournament paused. Matching participant acknowledgements required."
-            Add("Resume tournament","resume");Add("View bracket","view-bracket");Add("Cancel tournament","cancel",true)
+            Add("Resume tournament","resume");Add("View bracket","view-bracket")
         elseif p.bracket.state=="completed" then
             detail=detail.."\nFinal winner: "..(p.names[p.bracket.champion] or "Unknown")
             Add("Finalize tournament","finalize");Add("View bracket","view-bracket")
@@ -1082,14 +1137,8 @@ function L.GetControlModel()
         local missing=d.PendingArchives()
         context=lock and lock.id or "player"
         if not lock then
-            detail=d.ArchiveFull() and "Private tournament history is full. Existing results are preserved." or "Target the organizer in your group, then check their tournament."
-            Add("Check target organizer","query")
-            active.browseRows={}
-            for i,ad in ipairs(active.cache.Browse()) do
-                if i>4 then break end
-                active.browseRows[i]={id=ad.id,owner=ad.owner}
-                if not d.ArchiveFull() then Add("Join "..ad.draft.name,"join "..i) end
-            end
+            detail=d.ArchiveFull() and "Tournament history is full. Existing results are preserved." or "Target the organizer in your group, then check their tournament."
+            Add("Browse tournaments","view-browse")
         else
             detail="Registration: "..lock.status
             if d.PendingOwner() then Add("Retry request","retry")
@@ -1124,7 +1173,7 @@ function L.GetControlModel()
             if fetch then Add("Stop result sync","stop-sync") else Add("Recover saved results","sync-archive") end
         end
     end
-    Add("Close network session","stop",true)
+    Add("Close tournament session","stop",true)
     return {active=true,context=context,detail=detail.."\n\n"..(active.receipt or active.sendStatus or "Waiting for organizer information."),
         actions=actions,role=active.role}
 end
@@ -1167,7 +1216,7 @@ function L.RunReliabilitySelfTest()
 end
 function L.RunGateSelfTest()
     -- This diagnostic never opens a live session in an enabled build.
-    if Store.TournamentTestEnabled() then return nil,"Live test gate enabled; no network action attempted." end
+    if Store.TournamentEnabled() or Store.TournamentTestEnabled() then return nil,"Tournament gate enabled; no network action attempted." end
     assert(L.DecodeAdvisory("B|key|event|1|drawn","key","event")==1)
     assert(not L.DecodeAdvisory("B|key|wrong|1|terminal","key","event"))
     assert(not L.DecodeAdvisory("B|key|event|01|drawn","key","event"))
