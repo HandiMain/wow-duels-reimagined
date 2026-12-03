@@ -24,7 +24,6 @@ ns.Settings={Get=function()return enabled end,Set=function(_,value)enabled=value
     ResetDuelHUDPosition=function()actions[#actions+1]="reset position" end,Reset=function(key)actions[#actions+1]=key end}
 ns.EditMode={IsActive=function()return editing end,Open=function(key)editing=true;actions[#actions+1]=key;return true end,
     Cancel=function()editing=false end}
-ns.DuelSelfTest={Run=function(_,verbose)actions[#actions+1]=verbose and "verbose" or "test" end}
 assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns)
 local run=SlashCmdList.DUELSREIMAGINED
 local function Last()return actions[#actions] end
@@ -55,7 +54,12 @@ run("");assert(not shown)
 combat=true;local n=#actions;run("options");run("");run("diagnostics");run("hud");assert(not shown and #actions==n and not enabled)
 combat=false
 Item("page:tournaments:champions",function()return false end);run("champions");assert(not shown and #actions==n)
-run("test verbose");assert(Last()=="verbose")
+for _,name in ipairs({"sim start","sim win 1","test verbose","trace","peer test","storage test","storage prepare",
+    "sync","tournament net start","profile test start","showdown preview","coach probe start","coach recorder start",
+    "coach dual start test123","hud preview","result victory","notify rank","countdown preview"}) do
+    local prior=#actions;run(name)
+    assert(#actions==prior and output[#output]:find("Unknown command",1,true),name)
+end
 run("diagnostics");assert(Last()=="diagnostics")
 run("");assert(shown);run("");assert(not shown)
-print("Player slash command registry: PASS (help, client gating, navigation, settings, edit, combat, unknown, hidden QA)")
+print("Player slash command registry: PASS (help, client gating, navigation, settings, edit, combat, unknown, removed developer routes)")

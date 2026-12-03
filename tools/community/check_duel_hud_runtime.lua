@@ -294,14 +294,14 @@ print("HUD customization mock: PASS (fixed/adaptive layout, manual fold, idle op
 prefs.duelHUDSessionStats=true;H.Refresh()
 assert(root:GetHeight()==352 and VisibleText("CURRENT SESSION") and VisibleText("Session data unavailable"))
 Select(nil);FlushTimers();assert(root:GetHeight()==188 and VisibleText("CURRENT SESSION"))
-assert(H.ToggleSessionPreview() and VisibleText("SESSION PREVIEW - SIMULATED") and VisibleText("+126"))
-Select("target");assert(root:GetHeight()==352 and VisibleText("SESSION PREVIEW - SIMULATED"))
+assert(H.ToggleSessionPreview==nil and not VisibleText("SESSION PREVIEW - SIMULATED"))
+Select("target");assert(root:GetHeight()==352 and VisibleText("CURRENT SESSION"))
 Publish({state="challenge",challenge={direction="incoming",opponent=ID("target")}})
 assert(root:GetHeight()==188 and not VisibleText("SESSION PREVIEW - SIMULATED") and not VisibleText("CURRENT SESSION"))
 Publish({state="idle"});assert(root:GetHeight()==352 and VisibleText("CURRENT SESSION"))
 prefs.duelHUDSessionStats=false;H.Refresh()
 assert(root:GetHeight()==248 and not VisibleText("CURRENT SESSION") and #frames==frameCount)
-print("Session HUD mock: PASS (opt-in, resize, explicit simulation, pending cancellation, no added frames during play)")
+print("Session HUD mock: PASS (opt-in, resize, no simulation, pending cancellation, no added frames during play)")
 -- Rapid target changes keep at most one retry and cancel it on fold/hide.
 probeCooldown=true
 for i=1,25 do Select("peer"..i) end
@@ -311,7 +311,6 @@ assert(liveRetries==1 and H.GetDiagnosticResources().timers==2)
 local beforeRetry=probes
 H.Fold(true);FlushTimers();assert(probes==beforeRetry and H.GetDiagnosticResources().timers==0)
 probeCooldown=false;H.Fold(false)
-assert(H.ToggleSessionPreview() and VisibleText("SESSION PREVIEW - SIMULATED"))
 root.scripts.OnEvent(root,"PLAYER_REGEN_DISABLED")
 assert(not VisibleText("SESSION PREVIEW - SIMULATED"))
 H.TogglePreview();assert(VisibleText("SOLO PREVIEW - SIMULATED"))

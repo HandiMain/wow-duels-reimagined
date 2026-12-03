@@ -605,20 +605,15 @@ local sessionTrack=Rect(22,70,292,5,.44,.17,.13,1)
 local sessionFill=Rect(22,70,1,5,.38,.64,.31,1)
 local sessionNote=Label("",10,C.muted,20,79,296,15)
 surface=content
-local sessionPreview,sessionCache=false,nil
+local sessionCache
 local function PaintSession()
-    local v
-    if sessionPreview then
-        v={scope="SIMULATED",state="ready",total=12,wins=8,losses=4,unknown=0,rating=126,winRate=8/12}
-    else
-        if not sessionCache then
-            local store=ns.CompetitiveStorage
-            sessionCache=store and store.ReadSessionStats and store.ReadSessionStats(Plain(GetServerTime))
-                or {state="unavailable"}
-        end
-        v=sessionCache
+    if not sessionCache then
+        local store=ns.CompetitiveStorage
+        sessionCache=store and store.ReadSessionStats and store.ReadSessionStats(Plain(GetServerTime))
+            or {state="unavailable"}
     end
-    sessionHeading:SetText(sessionPreview and "SESSION PREVIEW - SIMULATED" or "CURRENT SESSION")
+    local v=sessionCache
+    sessionHeading:SetText("CURRENT SESSION")
     local available=v.state=="ready"
     sessionValues[1]:SetText(available and tostring(v.total) or "—")
     sessionValues[2]:SetText(available and tostring(v.wins) or "—")
@@ -727,7 +722,7 @@ local function Layout(kind,actions)
     local prep=ns.DuelPreparation
     local prepUI=ns.PreparationUI
     if prep and prepUI then
-        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not sessionPreview and not (actions and actions.preview) and not Combat() and prep.Safe()
+        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
         local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
         if not prepButton then
             prepButton=Action("Check Preparation",14,204,145,25,function()
@@ -742,8 +737,7 @@ local function Layout(kind,actions)
         elseif allowed and kind=="idle" then base=math.max(base,66+extra+17) end
     end
     base=LayoutRematch(base,actions)
-    if kind~="idle" and kind~="selected" then sessionPreview=false end
-    local show=not (actions and actions.preview) and (kind=="idle" or kind=="selected") and (sessionPreview or Settings.Get("duelHUDSessionStats")==true)
+    local show=not (actions and actions.preview) and (kind=="idle" or kind=="selected") and Settings.Get("duelHUDSessionStats")==true
     sessionPanel:SetShown(show)
     if show then Place(sessionPanel,0,base-18,WIDTH,104);PaintSession() end
     Resize(base+(show and 104 or 0),adaptive and kind=="idle")
@@ -777,7 +771,7 @@ function H.ApplyOpacity(hovered)
     local engaged=snap and (snap.active or snap.challenge)
     local over=hovered==true or Plain(root.IsMouseOver,root)==true
     local opacity=Settings.Get("duelHUDOpacity") or 1
-    root:SetAlpha((over or dragging or engaged or shownResult or preview or sessionPreview) and 1 or opacity)
+    root:SetAlpha((over or dragging or engaged or shownResult or preview) and 1 or opacity)
 end
 local hoverGeneration=0
 local function Enter()
@@ -926,7 +920,7 @@ local function Receive(s)
     snap=s
     if s.active or s.challenge or s.state~="idle" then
         CancelProbeRetry()
-        preview=false;sessionPreview=false
+        preview=false
     end
     if s.active then
         if activeID~=s.active.id then
@@ -1011,7 +1005,7 @@ header:SetScript("OnDragStop",StopDrag)
 local unsubscribe,unsubscribeDiscovery
 local function ProbeSelected()
     CancelProbeRetry()
-    if folded or preview or sessionPreview or ns.ShowdownUI and ns.ShowdownUI.WidgetProjection() or not snap or snap.state~="idle" or Combat() then return end
+    if folded or preview or ns.ShowdownUI and ns.ShowdownUI.WidgetProjection() or not snap or snap.state~="idle" or Combat() then return end
     local id=Identity("target");local own=Identity("player")
     if not id or not own or id.guid==own.guid then return end
     -- One throttled retry on rapid target changes; no repeating network poll.
@@ -1019,7 +1013,7 @@ local function ProbeSelected()
     if not ok and reason=="cooldown" and C_Timer and C_Timer.NewTimer then
         retryTimer=C_Timer.NewTimer(8.1,function()
             retryTimer=nil
-            if not root:IsShown() or folded or preview or sessionPreview or Combat() or not snap or snap.state~="idle" then return end
+            if not root:IsShown() or folded or preview or Combat() or not snap or snap.state~="idle" then return end
             local current=Identity("target")
             if current and current.guid==id.guid then ns.OpponentDiscovery.ProbeTarget(true);Paint() end
         end)
@@ -1031,7 +1025,7 @@ function H.Fold(value)
     if want==folded then return end
     StopDrag();StopLayout();CancelProbeRetry();ClearReactiveAccent();folded=want
     if ns.PreparationUI then ns.PreparationUI.Stop() end
-    if folded then sessionPreview=false;if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
+    if folded then if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
     content:Hide()
     if folded then root:SetHeight(FOLDED_HEIGHT) end
@@ -1041,7 +1035,7 @@ function H.Fold(value)
 end
 local events={"PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}
 root:SetScript("OnEvent",function(_,event,unit)
-    if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();preview=false;sessionPreview=false end
+    if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();preview=false end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then H.ApplyPosition() end
     if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then
         if folded or preview or not participants:IsShown() then return end
@@ -1076,7 +1070,7 @@ root:SetScript("OnHide",function()
     if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     StopDrag();StopLayout();ClearReactiveAccent();ResetHealthTrail(me);ResetHealthTrail(other);hoverGeneration=hoverGeneration+1
-    sessionPreview=false;sessionCache=nil
+    sessionCache=nil
     if unsubscribe then unsubscribe();unsubscribe=nil end
     if unsubscribeDiscovery then unsubscribeDiscovery();unsubscribeDiscovery=nil end
     CancelProbeRetry()
@@ -1203,19 +1197,11 @@ function H.InvalidateRank()
     rankDirty=true;sessionCache=nil
     if root:IsShown() and not preview then Paint() end
 end
-function H.ToggleSessionPreview()
-    if instanceHidden then return false,"The Duel Widget is hidden in this instance." end
-    if tournamentActive or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" or preview then return false,"Finish your duel first" end
-    if not Settings.Get("duelHUDEnabled") or folded then return false,"Show and unfold the Duel Widget first" end
-    sessionPreview=not sessionPreview
-    if sessionPreview then CancelProbeRetry() end
-    H.Refresh();return true
-end
 function H.ResetSession()
     if Combat() or ns.DuelDetection.GetSnapshot().state~="idle" then return false,"Finish your duel first" end
     local ok,why=ns.CompetitiveStorage.StartSession(true)
     if not ok then return false,why=="disabled" and "Duel recording not enabled yet" or "Session reset unavailable" end
-    sessionPreview=false;H.Refresh();return true
+    H.Refresh();return true
 end
 function H.GetDiagnosticResources()
     return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0)+(previewUnsubscribe and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)}
@@ -1224,7 +1210,7 @@ end
 -- leaving it above the Showdown sample in Paint's priority order.
 function H.BeginShowdownWidgetPreview()
     if not ready or folded or tournamentActive or instanceHidden or not Settings.Get("duelHUDEnabled") or Combat() then return false end
-    preview=false;sessionPreview=false;CancelProbeRetry()
+    preview=false;CancelProbeRetry()
     H.Refresh()
     return root:IsShown() and ns.ShowdownUI.WidgetProjection()~=nil
 end
@@ -1234,7 +1220,7 @@ function H.TogglePreview()
     if tournamentActive or not PREVIEW_ENABLED or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
     if not Settings.Get("duelHUDEnabled") then Settings.Set("duelHUDEnabled",true) end
     preview=not preview
-    if preview then CancelProbeRetry();sessionPreview=false end
+    if preview then CancelProbeRetry() end
     H.Refresh()
 end
 local login=CreateFrame("Frame");login:RegisterEvent("PLAYER_LOGIN")

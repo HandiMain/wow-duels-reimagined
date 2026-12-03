@@ -368,16 +368,6 @@ local showdownConsentRow=AddToggle(hudCard,"widget","showdownConsent","Showdowns
     "Allow invitations and series messages with a compatible previous duel opponent. No ranking or rewards.",-200,false)
 local showdownCountdownRow=AddToggle(hudCard,"widget","showdownCountdown","Showdown countdown",
     "Use the exclusive Showdown animation for an assigned series round.",-200,false)
-local showdownPreviewButton=Style.Action(hudCard,"Preview Showdowns","footer")
-showdownPreviewButton:SetHeight(30);MarkPosition(showdownPreviewButton,hudCard,-200)
-showdownPreviewButton:SetScript("OnClick",function()
-    local ok,why=ns.ShowdownUI.Preview("widget")
-    if ok then
-        -- The independent widget is below the main DIALOG window.
-        if Window.frame:IsShown() then Window.Toggle() end
-    elseif ns.Feedback then ns.Feedback.Toast(why,showdownPreviewButton)end
-end)
-RegisterOption("previewShowdowns","Preview Showdowns","Inspect the simulated widget, invitation, scoreboard and result. Live series are not enabled.","widget",showdownPreviewButton)
 local instanceRows={}
 instanceRows[1]=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Temporarily hide the regular Duel Widget; restore it when you leave.",-210,false)
 instanceRows[2]=AddToggle(hudCard,"widget","duelHUDInstanceNotice","Show instance visibility notification","Show a brief silent notice when the widget hides automatically.",-240,false)
@@ -857,14 +847,6 @@ resetHUD:SetScript("OnClick",function()
     if ns.Feedback then ns.Feedback.ConfirmAction(resetHUD,"Position restored") end
 end)
 RegisterOption("resetDuelHUDPosition","Reset Duel Widget position","Restore the duel companion's position","widget",resetHUD)
-local sessionPreviewButton=Style.Action(hudCard,"Preview session statistics","footer")
-sessionPreviewButton:SetHeight(30)
-MarkPosition(sessionPreviewButton,hudCard,-280)
-sessionPreviewButton:SetScript("OnClick",function()
-    local ok,why=ns.DuelHUD.ToggleSessionPreview()
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,sessionPreviewButton) end
-end)
-RegisterOption("previewSessionStats","Preview session statistics","Show simulated session numbers without recording a duel","widget",sessionPreviewButton)
 local resetSession=Style.Action(hudCard,"Reset session statistics","footer")
 resetSession:SetHeight(30)
 MarkPosition(resetSession,hudCard,-312)
@@ -1072,8 +1054,8 @@ local widgetGroups = {
     { card = hudCard, entries = {
         { widget = hudEnabledRow }, { widget = hudLockRow }, { widget = hudAdaptiveRow },
         { widget = hudScale }, { widget = hudOpacity }, { widget = resetHUD, height=30 },
-        { widget = hudStatsRow }, { widget = sessionPreviewButton, height=30 }, { widget = resetSession, height=30 },
-        { widget = rematchRow }, { widget = showdownConsentRow }, { widget = showdownCountdownRow }, { widget = showdownPreviewButton, height=30 },
+        { widget = hudStatsRow }, { widget = resetSession, height=30 },
+        { widget = rematchRow }, { widget = showdownConsentRow }, { widget = showdownCountdownRow },
         { widget = instanceRows[1] }, { widget = instanceRows[2] },
         { widget = instanceRows[3] }, { widget = instanceRows[4] }, { widget = instanceRows[5] }, { widget = instanceRows[6] },
         { widget = editTournamentHUD, height=30 },

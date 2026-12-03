@@ -6,6 +6,8 @@ for _,name in ipairs({"ResultConfirmation","MatchLedger","PersonalHistory","Comp
     assert(loadfile(base.."Core/"..name..".lua"))("DuelsReimagined",ns)
 end
 assert(loadfile(base.."UI/CompetitivePreview.lua"))("DuelsReimagined",ns)
+assert(not ns.CompetitivePreview.TestEnabled() and not ns.CompetitivePreview.IsActive() and ns.CompetitivePreview.Command==nil and ns.CompetitivePreview.Build==nil)
+assert(loadfile("tools/community/fixtures/competitive_preview.lua"))("DuelsReimagined",ns)
 local P=ns.CompetitivePreview
 assert(not P.IsActive())
 for _,client in ipairs({"forever","retail"}) do
