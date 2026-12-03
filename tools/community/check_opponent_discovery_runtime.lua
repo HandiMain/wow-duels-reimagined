@@ -138,7 +138,10 @@ assert(E.GetSnapshot().state=="disabled" and not E.GetSnapshot().rankEligible
 print("Rating engine isolated replay: PASS")
 
 local C=ns.CompetitiveRules
-local cp,cf=C.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+assert(C.RunSelfTest==nil and ns.SeasonRules.RunSelfTest==nil and ns.SeasonRules.RunBalanceSelfTest==nil,
+    "policy self-tests must not ship")
+local policyTests=assert(loadfile("tools/community/fixtures/CompetitivePolicySelfTests.lua"))("DuelsReimagined",ns)
+local cp,cf=policyTests.Rules(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(cp==19 and cf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated competitive rules")
 assert(C.GetSnapshot().state=="disabled" and not C.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
@@ -175,14 +178,14 @@ assert(I.GetSnapshot().state=="disabled" and not I.GetSnapshot().rankEligible an
     and _G.DuelsReimaginedCharacterDB==oldChar,"integrity QA never writes live data")
 print("Competitive integrity isolated compatibility: PASS")
 
-local sp,sf=ns.SeasonRules.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+local sp,sf=policyTests.Season(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(sp==24 and sf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated season policy")
 assert(ns.SeasonRules.GetSnapshot().state=="disabled" and not ns.SeasonRules.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"season QA never writes live data")
 print("Season rules isolated replay: PASS")
 
-local bp,bf=ns.SeasonRules.RunBalanceSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+local bp,bf=policyTests.Balance(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(bp==14 and bf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated rating balance")
 assert(ns.SeasonRules.GetSnapshot().state=="disabled" and not ns.SeasonRules.GetSnapshot().rankEligible
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount

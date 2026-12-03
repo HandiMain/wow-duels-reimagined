@@ -135,6 +135,12 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertNotIn("ns.Diagnostics.Register", source)
         self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/ProgressionSelfTests.lua").is_file())
         self.assertNotIn("ProgressionSelfTests.lua", toc)
+        for module in ("CompetitiveRules", "SeasonRules"):
+            source = (ADDON / ("Core/" + module + ".lua")).read_text(encoding="utf-8")
+            self.assertNotIn("RunSelfTest", source)
+            self.assertNotIn("RunBalanceSelfTest", source)
+        self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/CompetitivePolicySelfTests.lua").is_file())
+        self.assertNotIn("CompetitivePolicySelfTests.lua", toc)
         for before, after in (
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),
