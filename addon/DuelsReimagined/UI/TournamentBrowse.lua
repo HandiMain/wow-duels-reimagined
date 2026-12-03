@@ -199,10 +199,7 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
     At(d.bracket,f,26+(w-46)*.63,h-93,(w-46)*.37,45)
     Bind(d.join,confirmed and "Confirm Join" or "Inspect & Join",canJoin,
         not e.joinable and e.statusText or "You already have an active tournament.",function()cb("join",e)end)
-    local bracketLabel=model.catalog and "Test Bracket" or model.organizer and "Organizer View" or "View Bracket"
-    Bind(d.bracket,bracketLabel,model.catalog or model.organizer or model.hasBracket,
-        "The bracket will be available after the tournament starts.",function()cb("bracket",e)end,
-        model.catalog and "Start a simulated bracket to watch this local test tournament." or nil)
+    Bind(d.bracket,"View Bracket",false,"Join and wait for the tournament to start.",function()end)
     Text(d.note,f,14,h-34,w-28,27,confirmed and "Confirm registration for this tournament." or model.feedback or "",C.muted,12)
 end
 function B.New(parent,action,refresh)
@@ -216,6 +213,7 @@ function B.New(parent,action,refresh)
     local cards={};for i=1,4 do cards[i]=Row(list) end
     local empty=Label(list,19,C.muted,"CENTER")
     local note=Label(list,15,C.muted,"CENTER")
+    local query=Action(list,false,18)
     local detail=Detail(f)
     local selected,filterKey,offset,confirmation,lastModel="","all",0,nil,nil
     local D={}
@@ -242,7 +240,7 @@ function B.New(parent,action,refresh)
         if lastModel~=model.context then confirmation=nil;lastModel=model.context end
         local confirmed=e and confirmation==e.id..":"..tostring(e.ad.revision)
         local left=wide and math.floor((base-12)*.51) or base;local right=wide and base-left-12 or base
-        local h=DetailHeight(e,right);local listH=502
+        local h=DetailHeight(e,right);local listH=510
         local top=wide and 78 or 132
         local total=top+(wide and math.max(h,listH) or listH+12+h)
         f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
@@ -258,8 +256,13 @@ function B.New(parent,action,refresh)
         At(rule,list,12,53,left-24,1);rule:SetAlpha(.7)
         for i,r in ipairs(cards) do PaintRow(r,entries[offset+i],left,66+(i-1)*96,entries[offset+i] and entries[offset+i].id==selected,Choose) end
         empty:SetShown(#entries==0)
-        Text(empty,list,24,120,left-48,140,#(model.rows or {})>0 and "No tournaments match this filter." or "No tournaments discovered.")
-        Text(note,list,14,455,left-28,40,"Tournament discovery is not available yet.",C.muted,12)
+        Text(empty,list,24,105,left-48,112,#(model.rows or {})>0 and "No tournaments match this filter." or "No tournaments discovered.")
+        At(query,list,30,450,left-60,40)
+        Bind(query,"Find Target's Tournament",model.canQuery,"Join the organizer's group outside combat.",function()action("query")end)
+        -- Keep the search action clear of the last row, including narrow windows.
+        At(note,list,14,120,left-28,88)
+        note:SetShown(#entries==0)
+        Text(note,list,14,232,left-28,130,model.feedback~="" and model.feedback or "Target an organizer in your group, then find their tournament.",C.muted,13)
         PaintDetail(detail,e,right,h,model,confirmed,Dispatch)
         return total*scale
     end

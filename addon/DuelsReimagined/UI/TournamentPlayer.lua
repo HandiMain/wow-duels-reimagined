@@ -13,9 +13,9 @@ local function Round(r,total)
     return r and (r==total and "Final" or "Round "..r) or "Not started"
 end
 function P.Project(p)
-    if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST") or p.role~="player" or not p.member or not p.event then return nil end
+    if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or p.role~="player" or not p.member or not p.event then return nil end
     local d=p.event.draft;local v=p.bracket;local own=p.member.guid
-    local private=p.scope=="PRIVATE_TEST"
+    local private=p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT"
     local m={name=d.name,location=d.location,players=p.event.count.." / "..d.capacity,
         format="Single elimination · Best of "..d.bestOf,bestOf=d.bestOf,
         levels=(d.minLevel>0 and d.minLevel or "Any").." - "..(d.maxLevel>0 and d.maxLevel or "Any"),
@@ -213,12 +213,12 @@ function P.New(parent,callbacks)
     local current,model,clockTimer,confirm,eventId
     local function Stop() if clockTimer then clockTimer:Cancel();clockTimer=nil end end
     local function Arm()
-        if clockTimer or not current or current.bracket or (current.mode~="join" and current.scope~="PRIVATE_TEST") or current.now>=current.event.draft.startAt or not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
+        if clockTimer or not current or current.bracket or (current.mode~="join" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or current.now>=current.event.draft.startAt or not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
             if not current or not f:IsVisible() or current.bracket then return end
             local now
-            if current.scope=="PRIVATE_TEST" then now=ns.TournamentSession.Now() else now=ns.TournamentRegistration.SyncPlayerPreviewClock(current.event.id) end
+            if current.scope=="PRIVATE_TEST" or current.scope=="TOURNAMENT" then now=ns.TournamentSession.Now() else now=ns.TournamentRegistration.SyncPlayerPreviewClock(current.event.id) end
             if not now then return end
             current.now=now
             local m=P.Project(current)
@@ -278,7 +278,7 @@ function P.New(parent,callbacks)
         match:SetShown(isMatch);ready:SetShown(isMatch)
         if isMatch then
             At(match,f,0,contentY,base,matchH)
-            At(matchTitle,match,base*.26,8,base*.48,37);Text(matchTitleText,matchTitle,6,0,base*.48-12,37,p.scope=="PRIVATE_TEST" and "UPCOMING MATCH — PRIVATE TEST" or "UPCOMING MATCH — LOCAL TEST",GOLD,15)
+            At(matchTitle,match,base*.26,8,base*.48,37);Text(matchTitleText,matchTitle,6,0,base*.48-12,37,p.scope=="TOURNAMENT" and "UPCOMING MATCH" or p.scope=="PRIVATE_TEST" and "UPCOMING MATCH — PRIVATE TEST" or "UPCOMING MATCH — LOCAL TEST",GOLD,15)
             if base<760 then
                 local half=base*.5
                 At(youPortrait,match,half*.5-39,52,78,78)
@@ -373,7 +373,7 @@ function P.New(parent,callbacks)
             At(row.icon,info,x,ry+4,22,22)
             Text(row.text,info,x+30,ry,cellW-39,32+(i==5 and rulesExtra or 0),vals[i],C.text,13)
         end
-        At(footer,f,0,footerY,base,footerH);Text(testLabel,footer,12,5,wide and 144 or base-24,wide and 50 or 39,p.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST",GOLD,15)
+        At(footer,f,0,footerY,base,footerH);Text(testLabel,footer,12,5,wide and 144 or base-24,wide and 50 or 39,p.scope=="TOURNAMENT" and "TOURNAMENT" or p.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST",GOLD,15)
         for i,b in ipairs(buttons) do
             local action=m.actions[i];b:SetShown(action~=nil)
             if action then

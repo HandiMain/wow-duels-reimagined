@@ -209,8 +209,9 @@ function H.New(parent,callbacks)
         Text(scheduleHint,details,15,365,geometry.a-30,42,times and
             "Registration ends "..times.closes.." (local)" or "Choose a start time to preview your schedule.",13)
     end
-    local save=chrome.Action(footer,true,23)
-    save.label:SetText("Save Draft")
+    local save=chrome.Action(footer,false,21)
+    local publish=chrome.Action(footer,true,23)
+    save.label:SetText("Save Draft");publish.label:SetText("Publish Tournament")
     ns.Tooltips.Bind(save,{title="Save Draft",detail="Validate and keep this draft in your current session. It will not be published."})
     local function SaveForm()
         local form=ReadForm();ClearFocus();W.CloseChoices()
@@ -225,6 +226,12 @@ function H.New(parent,callbacks)
         return record
     end
     save:SetScript("OnClick",SaveForm)
+    ns.Tooltips.Bind(publish,{title="Publish Tournament",detail="Publish to your current group. The organizer must be in the group and outside combat."})
+    publish:SetScript("OnClick",function()
+        local record=SaveForm();if not record then return end
+        local ok,why=ns.TournamentSession.PublishDraft()
+        if ok then callbacks.published() else SetStatus(why or "Unable to publish tournament.") end
+    end)
     local function FieldAt(key,x,y,w)
         local v=controls[key];local pad=v.icon and 30 or 0
         if v.icon then At(v.icon,v.parent,x,y+2,23,23) end
@@ -256,7 +263,8 @@ function H.New(parent,callbacks)
         At(footer,f,0,g.footerY,g.base,g.footerH)
         At(footerIcon,footer,13,14,25,25)
         local by=g.wide and 12 or 52
-        At(save,footer,g.base-236,by,222,46)
+        At(save,footer,g.base-470,by,220,46)
+        At(publish,footer,g.base-236,by,222,46)
         PaintStatus();refreshSummary()
         return g.total*g.scale
     end

@@ -74,6 +74,7 @@ function O.Project(p,hasListings)
     local ad=p.event;local draft=ad and ad.draft or {}
     local v=p.bracket;local member=p.member
     m.test=p.scope=="SIMULATED" and "LOCAL TEST" or p.scope=="PRIVATE_TEST" and "PRIVATE TEST" or nil
+    m.live=p.scope=="TOURNAMENT"
     m.event=draft.name or "Tournament details unavailable"
     m.banner=m.event..(m.test and "  •  "..m.test or "")
     m.bottom="No upcoming match."
@@ -357,7 +358,7 @@ function O.New(parent,cb)
         end
         Bind(bottomButton,showAction and m.bottomButton or nil,showAction and not m.bottomDisabled and can(m.bottomAction),m.bottomAction,cb)
         At(localEnd,f,base-184,total-33,184,29);Bind(localEnd,localTest and "End Local Test" or nil,localTest,"end-test",cb)
-        if m.test=="PRIVATE TEST" and (m.state=="registered" or m.state=="checked") and f:IsVisible() and C_Timer and type(C_Timer.NewTimer)=="function" and refresh then
+        if (m.live or m.test=="PRIVATE TEST") and (m.state=="registered" or m.state=="checked") and f:IsVisible() and C_Timer and type(C_Timer.NewTimer)=="function" and refresh then
             if not clockTimer then clockTimer=C_Timer.NewTimer(15,function() clockTimer=nil;if f:IsVisible() then refresh() end end) end
         else StopClock() end
         return total*scale

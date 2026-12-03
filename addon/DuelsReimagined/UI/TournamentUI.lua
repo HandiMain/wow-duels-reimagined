@@ -107,7 +107,7 @@ local browseView
 local host=Page("host")
 local hostView
 local function LayoutHost(w)
-    if not R.CanCreatePreview() then
+    if not T.IsPageAvailable("host") then
         if hostView then hostView.Hide() end
         return 1
     end
@@ -163,7 +163,7 @@ local privatePanel,privateDetail,privateButtons,privateFeedback,privateConfirm
 local privateBack
 local function LayoutPrivate(model,w,y)
     if not privatePanel then
-        privatePanel=Panel(overview,"Private Tournament Test")
+        privatePanel=Panel(overview,"Tournament Controls")
         privateDetail=Label(privatePanel,"",14,C.text)
         privateButtons={}
         for i=1,12 do
@@ -190,6 +190,7 @@ local function LayoutPrivate(model,w,y)
             Place(button,privatePanel,12+(i-1)%cols*(bw+8),46+detailH+math.floor((i-1)/cols)*38,bw,30)
             button:SetScript("OnClick",function()
                 if command=="view-bracket" then privateConfirm=nil;Switch("brackets");return end
+                if command=="view-browse" then privateConfirm=nil;Switch("browse");return end
                 if action.confirm and not (privateConfirm and privateConfirm.command==command and privateConfirm.context==model.context) then
                     privateConfirm={command=command,context=model.context}
                     U.Show("overview");return
@@ -214,7 +215,7 @@ local function Describe(ad)
         "\nLevels: "..levels.."\nRules: "..(d.rules~="" and d.rules or "None specified")
 end
 local function RefreshHost()
-    if hostView and not R.CanCreatePreview() then hostView.Hide() end
+    if hostView and not T.IsPageAvailable("host") then hostView.Hide() end
 end
 local function MaxScroll() return math.max(0,canvas:GetHeight()-scroll:GetHeight()) end
 local function SetOffset(v)
@@ -226,18 +227,25 @@ end,SetOffset)
 bar:ClearAllPoints()
 bar:SetPoint("TOPLEFT",scroll,"TOPRIGHT",4,0);bar:SetPoint("BOTTOMLEFT",scroll,"BOTTOMRIGHT",4,0)
 local function BrowseAction(kind,entry)
-    feedback="Tournament discovery is not available yet."
+    local session=ns.TournamentSession
+    local ok,why
+    if kind=="query" then ok,why=session.QueryOrganizer()
+    elseif kind=="join" and entry and entry.ad then ok,why=session.JoinListing(entry.id,entry.ad.revision)
+    else return end
+    feedback=why or (ok and "Request submitted." or "Request unavailable.")
     U.RefreshActive()
 end
 local function LayoutBrowse(w)
     if not browseView then browseView=ns.TournamentBrowse.New(browse,BrowseAction,U.RefreshActive) end
-    return browseView.Show({rows={},scope=Population.GetCurrent(),canJoin=false,
-        canOpenTest=false,feedback=feedback,context="empty"},w)
+    local model=ns.TournamentSession.GetBrowseModel()
+    model.scope=Population.GetCurrent();model.feedback=feedback
+    model.context="group";model.hasBracket=false
+    return browseView.Show(model,w)
 end
 local function LayoutOverview(w,p,listings,private)
     local privateActive=private and private.active
     local projection=p or (privateActive and ns.TournamentSession.GetOverviewProjection()) or nil
-    if privateActive then subtitle:SetText("PRIVATE NETWORK TEST - No rating changes") end
+    if privateActive then subtitle:SetText("Group tournament - No rating changes") end
     if not overviewView then overviewView=ns.TournamentOverview.New(overview,OverviewAction) end
     local model=ns.TournamentOverview.Project(projection,listings~=nil)
     local function Can(action)
@@ -268,7 +276,7 @@ local function Layout()
     local privateView=needsProjection and session and session.IsActive() and session.GetOverviewProjection()
     local privateProjection=privateView and privateView.bracket and privateView
     local presentation=p or privateView
-    if privateView then subtitle:SetText("PRIVATE NETWORK TEST - No rating changes") end
+    if privateView then subtitle:SetText("Group tournament - No rating changes") end
     if privatePanel then privatePanel:Hide() end
     if privateBack then privateBack:Hide() end
     if session and session.IsActive() then communityNote:SetText("Tournament results do not affect rating.") end
@@ -323,7 +331,7 @@ local function Layout()
         TextAt(bracketPanel.detail,bracketPanel,20,54,w-40,h-90)
         if not privateBack then privateBack=Action(bracketPanel,"Tournament controls",function()Switch("overview")end) end
         Place(privateBack,bracketPanel,12,h-34,w-24,28);privateBack:Show()
-        subtitle:SetText("PRIVATE NETWORK TEST - Organizer snapshot")
+        subtitle:SetText("Organizer-reported bracket")
         height=h
     elseif active=="browse" then
         height=LayoutBrowse(w)
@@ -438,7 +446,7 @@ function U.RefreshActive()
     if active and root:IsShown() then
         if ns.TournamentSession and ns.TournamentSession.IsActive() then
             local flags=ns.TournamentSession.PageFlags()
-            local sig=tostring(flags.manage)..":"..tostring(flags["my-tournament"])..":"..tostring(flags.brackets)
+            local sig=tostring(flags.manage)..":"..tostring(flags["my-tournament"])..":"..tostring(flags.brackets)..":"..tostring(flags.host)..":"..tostring(flags.browse)
             if sig~=navSignature then
                 navSignature=sig
                 if ns.Navigation and ns.Navigation.RefreshSelection then ns.Navigation.RefreshSelection() end

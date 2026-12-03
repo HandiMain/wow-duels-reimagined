@@ -8,9 +8,9 @@ local function Clock(n)
     return string.format("%02d:%02d:%02d",math.floor(n/3600),math.floor(n/60)%60,n%60)
 end
 function O.Project(p,query,filter)
-    if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST") or p.role~="host" or not p.event or not p.event.draft then return end
+    if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or p.role~="host" or not p.event or not p.event.draft then return end
     local d=p.event.draft;local now=p.now
-    local private=p.scope=="PRIVATE_TEST"
+    local private=p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT"
     local bracket=p.bracket
     local complete=bracket and bracket.state=="completed"
     local checking=not bracket and now>=d.startAt-1800 and now<d.startAt
@@ -59,7 +59,7 @@ function O.Project(p,query,filter)
             Add("hold","Pause Tournament",enabled,"Communication unavailable.")
             Add("broadcast",p.broadcast and "Exit Broadcast" or "Broadcast View",enabled,"Communication unavailable.")
         end
-        if not p.finalized then Add("cancel","Cancel Tournament",enabled,"Communication unavailable.") end
+        if not bracket then Add("cancel","Cancel Tournament",enabled,"Communication unavailable.") end
         return m
     end
     local busy=p.demo or p.offline
@@ -229,13 +229,13 @@ function O.New(parent,callbacks)
     local D={}
     function D.Hide() StopClock();if f:IsShown() then f:Hide() end;current=nil end
     local function ArmClock()
-        if clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST") or
+        if clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
             not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
             if not f:IsVisible() or not current or current.bracket then return end
             local now
-            if current.scope=="PRIVATE_TEST" then now=ns.TournamentSession.Now() else now=ns.TournamentRegistration.SyncHostPreviewClock(current.event.id) end
+            if current.scope=="PRIVATE_TEST" or current.scope=="TOURNAMENT" then now=ns.TournamentSession.Now() else now=ns.TournamentRegistration.SyncHostPreviewClock(current.event.id) end
             if not now then return end
             if now~=current.now then
                 current.now=now
@@ -371,7 +371,7 @@ function O.New(parent,callbacks)
                 Text(row.label,notices,40,48+(i-1)*29,right-52,29,item.text,C.text,13)
             end
         end
-        Text(footer,f,0,bottom+6,base,36,p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
+        Text(footer,f,0,bottom+6,base,36,p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
         if current.bracket or model.ready then StopClock() else ArmClock() end
         return total*scale
     end
