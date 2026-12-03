@@ -249,7 +249,15 @@ end
 local function Combat()
     if type(InCombatLockdown)~="function" then return false end
     local ok,v=pcall(InCombatLockdown)
-    if not ok or (v~=nil and Plain(v)==nil) then return true end
+    if not ok then return true end
+    if type(issecretvalue)=="function" then
+        local good,secret=pcall(issecretvalue,v)
+        if not good or secret then return true end
+    end
+    if type(canaccessvalue)=="function" then
+        local good,allowed=pcall(canaccessvalue,v)
+        if not good or allowed~=true then return true end
+    end
     return v~=false and v~=nil
 end
 local function Version(v)
@@ -284,7 +292,7 @@ end
 function D.GetLast() return Copy(last) end
 function D.IsRunning() return running or pendingAudit~=nil end
 local function NewScan()
-    return {mode="health",stamp=Stamp(),rows={},counts={},metadata=Metadata()},1
+    return {mode="health",stamp=Stamp(),rows={},counts={},metadata=Metadata()}
 end
 local function Add(r,id,status,detail,ms)
     r.rows[#r.rows+1]={id=id,status=status,detail=SafeText(detail,16000),ms=ms}

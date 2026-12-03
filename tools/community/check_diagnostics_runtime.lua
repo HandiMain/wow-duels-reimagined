@@ -38,9 +38,9 @@ local D=ns.Diagnostics
 assert(loadfile("addon/DuelsReimagined/Core/DiagnosticAudit.lua"))("DuelsReimagined",ns)
 local A=ns.DiagnosticAudit
 local calls=0
-Check(D.Register("fixture","health",function()calls=calls+1;return "PASS","fixture" end),"provider registration")
-Check(not D.Register("fixture","health",function()end),"duplicate provider rejected")
-D.Register("broken fixture","health",function()error("expected failure")end)
+Check(not D.Register("fixture","health",function()calls=calls+1 end),"unapproved health provider rejected")
+Check(not D.Register("fixture","deep",function()calls=calls+1 end),"developer provider rejected")
+ns.DuelResult={GetDiagnosticResources=function()calls=calls+1;error("expected failure")end}
 driver.scripts.OnEvent(driver,"ADDON_ACTION_BLOCKED","OtherAddon","ignored")
 Check(#D.GetIncidents()==0,"other addon incident ignored")
 driver.scripts.OnEvent(driver,"ADDON_ACTION_BLOCKED","DuelsReimagined","fixture")
@@ -49,7 +49,7 @@ Check(D.GetIncidents()[1].count==2,"incident deduplication")
 local result=D.Run("health")
 Check(result.status=="FAIL" and calls==1 and not D.IsRunning(),"isolated provider failure and runner cleanup")
 local report=D.BuildReport(result,true)
-Check(report:find("broken fixture",1,true) and report:find("expected failure",1,true),"report includes failure evidence")
+Check(report:find("Health / Duel result presentation",1,true) and report:find("expected failure",1,true),"report includes failure evidence")
 local again=D.Run("health")
 Check(again.previous=="FAIL" and calls==2,"repeat / previous summary")
 result.status="changed"
@@ -184,53 +184,57 @@ Check(A.ReleaseGate({mode="complete",counts={PASS=1}}):find("RELEASE BLOCKED",1,
 Check(A.ReleaseGate({mode="complete",counts={FAIL=1}}):find("BLOCKED",1,true),"failed runtime gate")
 print("Diagnostics provider, native capture, baseline, resource and storage contracts: PASS")
 
--- Full scan runner: cooperate between providers/cases without changing the
--- existing protected check contract. Mock only final isolation collaborators.
-ns.DuelDetection={GetSnapshot=function()return {scope="LOCAL",state="idle",revision=1,trace={}} end}
-ns.Group={GetSnapshot=function()return {revision=1} end}
-ns.Motion={GetRuntimeState=function()return {active=0,driver=false} end}
-ns.DuelSelfTest={Run=function()return 1,0 end}
-local prevAudit,prevResources=A.BeginUIAudit,A.Resources
-A.BeginUIAudit=function()return function()return true,"PASS","fixture" end end
-A.Resources=function()return {},true end
+-- One bounded health provider per timer; no development suites.
 local queued={}
-C_Timer={After=function(_,fn)queued[#queued+1]=fn end}
-local steps,callbacks=0,0
-D.Register("cooperative fixture","deep",function(yield)
-    for i=1,4 do steps=steps+1;yield() end
-    return "PASS","all four cases"
-end,true)
-local function Next() local fn=table.remove(queued,1);Check(fn~=nil,"scheduled slice");fn() end
+local combat=false
+InCombatLockdown=function()return combat end
+C_Timer={NewTimer=function(_,fn)
+    local timer={fn=fn,cancelled=false}
+    function timer:Cancel()self.cancelled=true end
+    queued[#queued+1]=timer
+    return timer
+end}
+local function Next()
+    local timer=table.remove(queued,1);Check(timer~=nil,"scheduled slice")
+    if not timer.cancelled then timer.fn() end
+end
+local callbacks=0
 Check(D.RunAsync("complete",function()callbacks=callbacks+1 end),"start async")
-Check(D.IsRunning() and not D.RunAsync("complete",function()end),"reject overlap")
-local limit=0
-while steps<1 do Next();limit=limit+1;Check(limit<500,"fixture reached") end
-Check(steps==1 and callbacks==0,"first case yields")
+Check(D.IsRunning() and not D.RunAsync("health",function()end),"reject overlap")
+Next()
+Check(D.IsRunning() and callbacks==0,"scan yields")
 D.CancelPending();Check(not D.IsRunning(),"cancel releases runner")
 while #queued>0 do Next() end
-Check(steps==1 and callbacks==0,"cancel prevents stale callback and remaining work")
-steps=0
-local complete
-Check(D.RunAsync("complete",function(r)complete=r;callbacks=callbacks+1 end),"restart")
-limit=0
-while #queued>0 do
-    local before=steps;Next();Check(steps-before<=1,"one cooperative case per slice")
-    limit=limit+1;Check(limit<500,"scan terminates")
+Check(callbacks==0,"cancel prevents stale callback")
+local completed
+Check(D.RunAsync("health",function(r)completed=r;callbacks=callbacks+1 end),"restart")
+local limit=0
+while #queued>0 do Next();limit=limit+1;Check(limit<100,"scan terminates") end
+Check(callbacks==1 and completed and completed.mode=="health" and not D.IsRunning(),"completed real health scan")
+for _,row in ipairs(completed.rows)do
+    Check(not row.id:find("QA",1,true) and not row.id:find("Release Gate",1,true),"no developer suite")
 end
-Check(steps==4 and callbacks==1 and complete and not D.IsRunning(),"complete after restart")
-local found
-for _,row in ipairs(complete.rows) do if row.id=="Deep Health / cooperative fixture" then found=row end end
-Check(found and found.status=="PASS" and found.ms and complete.peakSlice,"timing and evidence preserved")
-Check(type(complete.peakOwner)=="string" and #complete.peakOwner>0,"longest slice attributed")
-A.BeginUIAudit,A.Resources=prevAudit,prevResources
-print("Cooperative diagnostics: PASS (one case per slice, overlap refusal, cancellation, restart, report and timing)")
-
+Check(D.RunAsync("health",function(r,why)Check(not r and why,"combat cancellation");callbacks=callbacks+1 end),"start before combat")
+combat=true;Next()
+Check(callbacks==2 and not D.IsRunning() and #queued==0,"combat stopped async scan")
+Check(not D.Run("health") and not D.RunAsync("health",function()end),"refuse scans during combat")
+combat=false
+GetBuildInfo=function()return "12.0.7","123456","fixture",120107 end
+GetAddOnMetadata=function()return "1.2.3" end
+ns.CompetitiveManifest={fingerprint=string.rep("a",64)}
+ns.CompetitiveLifecycle={GetSnapshot=function()return {localRecording=true,peerEnabled=false} end}
+local actual=D.BuildShareReport(D.Run("health"))
+Check(D.IsShareReport(actual),"actual report validates")
+Check(actual:find("Addon version: 1.2.3",1,true) and actual:find("Game build: 123456",1,true),"safe version metadata")
+Check(actual:find("Local duel recording: enabled",1,true) and actual:find("Ranked exchange: disabled",1,true),"live gate metadata")
+print("Player diagnostic scan: PASS (bounded health checks, rejected synthetic providers, overlap, cancellation, combat and metadata)")
 
 -- Privacy projection must omit all untrusted strings, not just recognizable
 -- name/GUID patterns, including unknown provider IDs, timestamps and traces.
 local private="PrivateCharacter-Realm Player-123-456 SECRET_CHAT C:\\Users\\PrivateUser\\"
 local fixture={stamp=private,mode="complete",status="FAIL",previous=private,release=private,peakOwner=private,
     ms=1.25,peakSlice=0.25,counts={PASS=1,FAIL=1},trace={private},
+    metadata={version=private,game=private,build=private,interface=private,manifest=private,recording=private,exchange=private},
     incidents={{kind=private,message=private,latest=private,count=1}},
     rows={{id="Health / Client and API profile",status="PASS",detail=private,ms=0.15},
         {id=private,status="FAIL",detail=private,ms=0.20}}}
@@ -245,6 +249,7 @@ end
 Check(not D.IsShareReport(public.."\n"..private),"appended text rejected")
 Check(not D.IsShareReport(public:gsub("Additional check #2",private)),"forged label rejected")
 Check(not D.IsShareReport(public:gsub("Client: forever","Client: "..private)),"forged header field rejected")
+Check(not D.IsShareReport(public:gsub("Addon version: unavailable","Addon version: "..private)),"forged metadata rejected")
 Check(not D.IsShareReport(D.BuildReport(result,true)),"legacy detailed report not classified as shareable")
 Check(D.BuildShareReport(nil)==nil,"empty report")
 Check(fixture.rows[1].detail==private and fixture.incidents[1].message==private,"local evidence untouched")
@@ -254,5 +259,5 @@ Check(D.IsShareReport(D.BuildShareReport(fixture)),"invalid fields reduced to kn
 local bulk={rows={},counts={},status="PASS",mode="health"}
 for i=1,240 do bulk.rows[i]={id=private,status="PASS"}end
 local bounded=D.BuildShareReport(bulk)
-Check(D.IsShareReport(bounded) and bounded:find("Checks shown: 200/240",1,true),"bounded share report")
+Check(D.IsShareReport(bounded) and bounded:find("Checks shown: 100/240",1,true),"bounded share report")
 print("Diagnostic privacy: PASS (allowlisted labels, numeric projection, raw details excluded, legacy/forged text rejected)")

@@ -89,7 +89,7 @@ local function Build()
     end
     local function Render()
         local r=D.GetLast()
-        status:SetText(r and ("Scan complete: "..(r.status=="PASS" and "No issues found" or r.status=="WARN" and "Review recommended" or "Issues found")) or "Run a scan to create a report for support.")
+        status:SetText(r and ("Scan complete: "..(r.status=="PASS" and "No issues in available checks" or r.status=="WARN" and "Review recommended" or "Issues found")) or "Run a scan to create a report for support.")
         local share=D.BuildShareReport(r)
         SetText(share or "1. Run Scan.\n2. Select Copy Report and press Ctrl+C.\n3. Paste your report into your support request.\n\nIf the issue happens during gameplay, enable Capture errors, reproduce it, and run another scan.",share)
         details.label:SetText("Technical details");copy.label:SetText("Copy report")
