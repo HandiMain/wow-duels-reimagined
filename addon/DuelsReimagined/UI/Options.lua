@@ -735,17 +735,42 @@ do
             end
         end
     end
+    -- The available scroll width, not the physical screen, decides how
+    -- many intact categories fit. Larger text needs a wider minimum card.
+    local COLUMN_GAP, SECTION_GAP = 12, 9
+    local function ColumnGeometry(width,fontScale)
+        local full=math.max(1,width-18)
+        local minimum=math.ceil(420*math.max(1,fontScale or 1))
+        local columns=math.max(1,math.min(3,math.floor((full+COLUMN_GAP)/(minimum+COLUMN_GAP))))
+        local cardWidth=(full-(columns-1)*COLUMN_GAP)/columns
+        return columns,cardWidth
+    end
+    local function ShortestColumn(bottoms)
+        local column=1
+        for i=2,#bottoms do
+            if bottoms[i]<bottoms[column] then column=i end
+        end
+        return column
+    end
     function appearance:Relayout(width)
         if not width or width<=1 then return end
-        local large=(Settings.Get("fontScale") or 1)>1.20
-        local full=math.max(1,width-18)
-        local usable=math.max(1,full-76)
-        local sectionY=0
+        local fontScale=Settings.Get("fontScale") or 1
+        local large=fontScale>1.20
+        local columns,cardWidth=ColumnGeometry(width,fontScale)
+        if self.optionsColumns and self.optionsColumns~=columns then Widgets.CloseChoices() end
+        self.optionsColumns=columns
+        local padding=(columns>1 or cardWidth<500) and 18 or 38
+        local usable=math.max(1,cardWidth-2*padding)
+        local compact=not large or columns>1 or usable<560
+        local bottoms={}
+        for i=1,columns do bottoms[i]=0 end
         for _,group in ipairs(groups) do
+            local column=ShortestColumn(bottoms)
+            local sectionY=bottoms[column]
             local card=group.card
             card:ClearAllPoints()
-            card:SetPoint("TOPLEFT",self,"TOPLEFT",0,-sectionY)
-            card:SetWidth(full)
+            card:SetPoint("TOPLEFT",self,"TOPLEFT",(column-1)*(cardWidth+COLUMN_GAP),-sectionY)
+            card:SetWidth(cardWidth)
             card.scrollTop=sectionY
             card.optionsBand:SetHeight(large and 44 or 34)
             local y=large and 50 or 39
@@ -757,12 +782,21 @@ do
                 if visible then
                     widget:ClearAllPoints()
                     if entry.action then
-                        widget:SetPoint("TOPRIGHT",card,"TOPRIGHT",-38,-y)
+                        widget:SetPoint("TOPRIGHT",card,"TOPRIGHT",-padding,-y)
                         widget:SetWidth(math.min(245,usable));widget:SetHeight(large and 36 or 28)
                     else
-                        widget:SetPoint("TOPLEFT",card,"TOPLEFT",38,-y)
+                        widget:SetPoint("TOPLEFT",card,"TOPLEFT",padding,-y)
                         widget:SetWidth(usable)
-                        if widget.LayoutForWidth then widget:LayoutForWidth(usable,not large,true)
+                        if widget.LayoutForWidth then
+                            widget:LayoutForWidth(usable,compact,true)
+                            if compact and widget.name and widget.name.GetStringHeight then
+                                -- Reserve the reset affordance even while it is hidden.
+                                local label=widget.name
+                                label:SetWidth(math.max(50,label:GetWidth()-14))
+                                label:SetWordWrap(true)
+                                local textHeight=label:GetStringHeight() or 0
+                                widget:SetHeight(math.max(widget:GetHeight(),math.ceil(textHeight)+14,math.ceil(28*fontScale)))
+                            end
                         elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
                         elseif entry.subheading then widget:SetHeight(large and 30 or 25) end
                     end
@@ -776,10 +810,11 @@ do
                 end
             end
             card:SetHeight(y+7)
-            sectionY=sectionY+card:GetHeight()+9
+            bottoms[column]=sectionY+card:GetHeight()+SECTION_GAP
         end
         local owner=self.scrollOwner
-        self:SetHeight(math.max(sectionY,owner:GetHeight()-.5,1))
+        local contentHeight=math.max(unpack(bottoms))
+        self:SetHeight(math.max(contentHeight,owner:GetHeight()-.5,1))
         if owner.UpdateScrollChildRect then owner:UpdateScrollChildRect() end
         local limit=math.max(0,self:GetHeight()-owner:GetHeight())
         if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end
