@@ -160,7 +160,6 @@ function R.New(parent)
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
     local annotationPool={};local reviewAnalysis
-    D.playback=ns.CombatReviewPlayback and ns.CombatReviewPlayback.New(f)
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
     local dragX,dragPan,dragMoved,dragRevision
     local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
@@ -178,11 +177,6 @@ function R.New(parent)
     search:SetScript("OnEditFocusGained",function()placeholder:Hide()end)
     search:SetScript("OnEditFocusLost",function()placeholder:SetShown(query=="")end)
     local timeline=Panel(f);local timelineLabel=Text(timeline,"Timeline • Drag to pan · Wheel to zoom",13,C.pale)
-    if D.playback then D.playback.AttachTimeline(timeline,function(ms)
-        if not record or width<=0 or zoom<=1 or dragX then return end
-        local start,span=R.Viewport(record.elapsed,zoom,pan)
-        if ms<start or ms>start+span then pan=ms-span*.15;PaintTimeline() end
-    end) end
     local zoomLabel=Text(timeline,"",12,C.muted);local ticks={};for i=1,5 do ticks[i]=Text(timeline,"",11,C.muted);ticks[i]:SetJustifyH("CENTER") end
     local annotationLabel=Text(timeline,"Notes",10,C.muted)
     local function StopDrag()
@@ -303,7 +297,6 @@ function R.New(parent)
         S.Skin(b,C.nav,{corner=5,edge=C.goldDim,shine=.12,shade=.10});b.icon=Icon(b);b.icon:SetPoint("TOPLEFT",b,"TOPLEFT",2,-2);b.icon:SetSize(24,24)
         b.count=Text(b,"",10,C.pale);b.count:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",0,0)
         b.rim=b:CreateTexture(nil,"OVERLAY");b.rim:SetColorTexture(unpack(C.gold));b.rim:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT");b.rim:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT");b.rim:SetHeight(2);b.rim:Hide()
-        b.playbackRim=b:CreateTexture(nil,"OVERLAY",nil,3);b.playbackRim:SetColorTexture(1,.82,.39,.95);b.playbackRim:SetPoint("TOPLEFT",b,"TOPLEFT");b.playbackRim:SetPoint("TOPRIGHT",b,"TOPRIGHT");b.playbackRim:SetHeight(3);b.playbackRim:Hide()
         b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",Wheel)
         b:SetScript("OnMouseDown",StartDrag);b:SetScript("OnMouseUp",EndDrag)
         b:SetScript("OnClick",function(self)
@@ -434,7 +427,6 @@ function R.New(parent)
             At(b,timeline,LANE_LEFT+positions[i]-8,258,16,14);b:Show()
         end
         for i=n+1,#annotationPool do annotationPool[i].items=nil;annotationPool[i].next=1;annotationPool[i]:Hide() end
-        if D.playback then D.playback.SetViewport(start,span,tw,markerPool,zoom) end
     end
     Select=function(item,scrollTo)
         selected=item
@@ -455,11 +447,6 @@ function R.New(parent)
     end
     function D.Layout(w,available,afterTimeline)
         width=math.max(620,w);local compact=width<820;local bodyY=compact and 426 or 395
-        if D.playback then bodyY=bodyY+44 end
-        if D.playback then
-            At(D.playback.frame,f,0,bodyY,width,D.playback.Layout(width))
-            bodyY=bodyY+104
-        end
         if afterTimeline then bodyY=afterTimeline(bodyY,width) end
         local side=math.floor(width*.39);local lw=width-side-12
         local bodyH=math.max(335,(available or 0)-bodyY-45);height=bodyY+bodyH+45;f:SetSize(width,height)
@@ -472,7 +459,7 @@ function R.New(parent)
         local sx=compact and 0 or 4*(btnW+6);local sy=compact and 31 or 0
         local rw=82;local sw=compact and width-rw-6 or width-sx-rw-6
         At(searchWell,tools,sx,sy,sw,28);search:SetAllPoints(searchWell);At(rawButton,tools,sx+sw+6,sy,rw,28)
-        At(timeline,f,0,compact and 138 or 108,width,D.playback and 320 or 276);Bound(timelineLabel,timeline,12,4,width-276,23,10)
+        At(timeline,f,0,compact and 138 or 108,width,276);Bound(timelineLabel,timeline,12,4,width-276,23,10)
         Bound(zoomLabel,timeline,width-260,4,182,23,9);At(minus,timeline,width-73,4,28,23);At(plus,timeline,width-41,4,28,23)
         for i,lane in ipairs(lanes) do
             local y=LANE_TOP+(i-1)*LANE_STEP
@@ -493,7 +480,6 @@ function R.New(parent)
         return height
     end
     function D.SetRecord(value,rev,noteText)
-        if D.playback then D.playback.SetRecord(value,rev) end
         if not value then
             StopDrag();note:ClearFocus();CommitNote()
             record,revision,reviewAnalysis=nil,nil,nil

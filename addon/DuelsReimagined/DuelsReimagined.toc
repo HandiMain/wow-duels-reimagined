@@ -115,7 +115,6 @@ UI\DuelCountdown.lua
 UI\DuelResult.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua
-UI\CombatReviewPlayback.lua
 UI\CombatReviewUI.lua
 UI\CombatReviewDashboard.lua
 UI\CombatReviewPage.lua
