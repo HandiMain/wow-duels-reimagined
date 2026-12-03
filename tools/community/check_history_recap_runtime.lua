@@ -33,3 +33,14 @@ do
     assert(a.encounter==nil and a.id=="a","canonical observations unchanged")
     print("Duel Encounters: PASS (group boundaries, filtering, expansion, ambiguous practice, immutable observations)")
 end
+
+-- Installed UI must never retain the temporary S01 visual trial after approval.
+do
+    local f=assert(io.open("addon/DuelsReimagined/UI/CompetitiveUI.lua","r"))
+    local source=f:read("*a");f:close()
+    for _,marker in ipairs({"historyState.sampleButton","historyState.Sample(","historyState.fixture","TEMPORARY S01 VISUAL TEST","Thornblade","Show real history"}) do
+        assert(not source:find(marker,1,true),"S01 sample leaked into installed UI: "..marker)
+    end
+    assert(source:find("ascending=false,encounters=true",1,true),"Encounters default")
+    print("S01 clean player UI: PASS (temporary sample removed)")
+end

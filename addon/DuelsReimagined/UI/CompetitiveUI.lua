@@ -230,7 +230,7 @@ local function BoardRow(f,item,w,h,season,scope)
     for i=3,5 do Place(f.cols[i],f,col[i+1],0,w*boardWidths[i+1],h) end
     Set(f.cols[3],Number(item.rating),C.text);Set(f.cols[4],item.wins.." / "..item.losses,C.text);Set(f.cols[5],Rate(item.winRate),GREEN)
 end
-local function HistoryRow(f,item,w,h,child,sample)
+local function HistoryRow(f,item,w,h,child)
     local inset=child and 22 or 5
     f.item=item;Identity(f,item.identity,item.peer);FitIdentity(f,inset,w*historyWidths[1]-inset-5,h,false)
     local class=ns.HistoryRecap.Class(item)
@@ -238,7 +238,7 @@ local function HistoryRow(f,item,w,h,child,sample)
     local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     f.name:SetTextColor(unpack(c and {c.r,c.g,c.b,1} or C.text))
     ns.ChallengesUI.PaintFaction(f.faction,item.identity and item.identity.faction)
-    Place(f.profileHit,f,0,0,w*historyWidths[1],h);f.profileHit:SetShown(not sample and not item.encounter and U.CanOpenPlayerCard(item.peer))
+    Place(f.profileHit,f,0,0,w*historyWidths[1],h);f.profileHit:SetShown(not item.encounter and U.CanOpenPlayerCard(item.peer))
     if S.ConstrainText then S.ConstrainText(f.name,math.max(1,w*historyWidths[1]-60-inset),h*.55,9) end
     local x=w*historyWidths[1]
     for i=1,5 do local width=w*historyWidths[i+1];Place(f.cols[i],f,x,0,width,h);x=x+width end
@@ -1478,7 +1478,7 @@ function U.CloseTournamentPlayerCard()
 end
 -- Private history: display local observations, join only confirmed replay IDs.
 local history=Page("history","Match History","Your dueling journey, one match at a time.",-71)
-local historyState={query="",kind="All duels",outcome="All outcomes",class="All classes",period="All time",sort="recent",ascending=false,encounters=false}
+local historyState={query="",kind="All duels",outcome="All outcomes",class="All classes",period="All time",sort="recent",ascending=false,encounters=true}
 local expandedId
 local historyStats=Panel(history)
 local historyIcon=ns.Chrome.Icon(historyStats,"Hall")
@@ -1503,52 +1503,10 @@ for i,name in ipairs({"Opponent","Type","Outcome","Elapsed","Rating change","Dat
     b:SetScript("OnClick",function()if historyState.sort==key then historyState.ascending=not historyState.ascending else historyState.sort=key;historyState.ascending=false end;history.Render(true)end)
     historyHeaders[i]=b
 end
-historyState.modeButton=Action(history,"View: Individual duels",function()
+historyState.modeButton=Action(history,"View: Encounters",function()
     historyState.encounters=not historyState.encounters
     historyState.openGroup=nil;expandedId=nil;history.Render(true)
 end)
--- TEMPORARY S01 VISUAL TEST START. Delete this entire source and its UI
--- branches after owner acceptance, before beginning S02. No storage writes,
--- real GUIDs, network, progression, or shared CompetitivePreview mutation.
-historyState.sampleButton=Action(history,"Sample history",function()
-    historyState.sample=not historyState.sample
-    if not historyState.sample then historyState.fixture=nil;historyState.indexSource=nil;historyState.index=nil end
-    historyState.encounters=historyState.sample or false
-    historyState.openGroup=nil;expandedId=nil;history.Render(true)
-end)
-function historyState.Sample(d)
-    if not historyState.sample then return d end
-    if not historyState.fixture then
-        local now=d.asOf or 1796320800
-        local rows={}
-        local function Add(name,class,peer,offset,elapsed,won,category,delta,reason)
-            local id="sample:"..(#rows+1)
-            rows[#rows+1]={id=id,peer="sample:"..peer,identity={name=name,class=class,realm="Sample"},
-                opponentClass=class,kind="standard",category=category or "Unranked",
-                outcome=won==nil and "unknown" or (won and "won" or "lost"),
-                time=now-offset,duration=elapsed,confirmed=category=="Ranked",
-                delta=delta,before=delta and 1250 or nil,after=delta and 1250+delta or nil,
-                rankReason=reason or "native_unranked"}
-        end
-        Add("Thornblade","WARRIOR","thorn",120,102,true,"Ranked",14)
-        Add("Thornblade","WARRIOR","thorn",360,131,false,"Ranked",-12)
-        Add("Thornblade","WARRIOR","thorn",600,113,false)
-        Add("Thornblade","WARRIOR","thorn",840,152,true)
-        Add("Thornblade","WARRIOR","thorn",1200,88,true)
-        Add("Ironfury","ROGUE","iron",2300,73,true)
-        Add("Ironfury","ROGUE","iron",2500,98,false)
-        Add("Ironfury","ROGUE","iron",2800,126,true)
-        Add("Moonveil","PRIEST","moon",3900,164,nil)
-        Add("Thornblade","WARRIOR","thorn",7200,75,false)
-        Add("Thornblade","WARRIOR","thorn",7440,89,true)
-        Add("Emberfall","MAGE","ember",86400+600,105,true,nil,nil,"practice_agreed")
-        Add("Emberfall","MAGE","ember",86400+900,95,false,nil,nil,"practice_agreed")
-        Add("Ashwarden","DRUID","ash",86400+1500,103,true)
-        historyState.fixture={scope="SIMULATED",asOf=now,matches=rows,identities={}}
-    end
-    return historyState.fixture
-end
--- TEMPORARY S01 VISUAL TEST END.
 local historyList=ns.HistoryScroll.Create(history,38,function(parent,click)return Row(parent,"history",click)end,function(item)
     if item.encounter then
         historyState.openGroup=historyState.openGroup~=item.id and item.id or nil
@@ -1587,7 +1545,7 @@ local function MatchExplanation(item)
 end
 local filtered={}
 local function Refilter()
-    local d=historyState.Sample(Data())
+    local d=Data()
     historyState.data=d
     local stats,why
     filtered,stats,why=ns.HistoryRecap.Filter(d,historyState)
@@ -1605,14 +1563,14 @@ local function Refilter()
         for i,item in ipairs(filtered) do if item.id==expandedId then historyState.expandedIndex=i;break end end
         if not historyState.expandedIndex then expandedId=nil end
     end
-    historyState.rivals=expandedId and not historyState.sample and ns.Rivalries.Evaluate(d,"All Duels") or nil
+    historyState.rivals=expandedId and ns.Rivalries.Evaluate(d,"All Duels") or nil
     historyList.SetEmptyText(why or (d.storageReason and "Local history unavailable") or
         (#(d.matches or {})==0 and (d.recordingDisabled and "Duel recording is not active" or "No recorded duels")) or "No matching results")
     return stats
 end
 historyList.Configure(function()return filtered,historyState.expandedIndex end,
     function(row,item,w,h)
-        HistoryRow(row,item,w,h,historyState.children[item.id],historyState.sample)
+        HistoryRow(row,item,w,h,historyState.children[item.id])
         row.Mark(item.id==expandedId or item.encounter and item.open)
     end,{
     frame=detail,Height=function()
@@ -1623,8 +1581,7 @@ historyList.Configure(function()return filtered,historyState.expandedIndex end,
         local d=historyState.data
         local rival=historyState.rivals and historyState.rivals.byId[item.peer]
         local explanation=MatchExplanation(item)
-        if historyState.sample then explanation="SAMPLE DATA — "..explanation end
-        detail.Paint(item,w,h,d,rival,explanation,not historyState.sample and U.CanOpenPlayerCard(item.peer))
+        detail.Paint(item,w,h,d,rival,explanation,U.CanOpenPlayerCard(item.peer))
     end
 })
 function history.Render(reset,reveal,animate)
@@ -1645,10 +1602,7 @@ function history.Render(reset,reveal,animate)
         Place(control,history,searchW+8+(i-1)*(choiceW+8),141,choiceW,32)
     end
     historyState.modeButton.label:SetText(historyState.encounters and "View: Encounters" or "View: Individual duels")
-    historyState.sampleButton.label:SetText(historyState.sample and "Show real history" or "Sample history")
-    history.dataCaption:SetText(historyState.sample and "VISUAL TEST / SAMPLE DATA" or (d.scope=="SIMULATED" and "SOLO TEST - SIMULATED" or d.storageReason and "Local data unavailable" or d.capacity and d.capacity.history and d.capacity.history.state=="full" and "Local • History full" or d.peerEvidence and "Peer evidence • Unverified" or d.recordingDisabled and "Local • Recording disabled" or "Local observations"))
     Place(historyState.modeButton,history,0,180,180,29)
-    Place(historyState.sampleButton,history,math.max(184,w-152),180,152,29)
     Place(historyHeader,history,0,218,w-18,30);FitColumns(historyHeaders,historyHeader,w-18,30,historyWidths)
     Place(historyList,history,0,250,w,math.max(1,h-253))
     historyList.Render(animate,reveal and historyState.expandedIndex)

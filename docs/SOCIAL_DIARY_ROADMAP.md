@@ -4,8 +4,8 @@ Established 2026-12-03 at the owner's request to preserve the entire discussion 
 
 ## Resume here
 
-- Current discussion candidate: **S01 — Duel Encounters**.
-- Decisions: **0 / 24 completed**. S01 is BUILD AUTHORIZED / IMPLEMENTED-UNTESTED (temporary visual test); S02–S24 remain UNDECIDED / IDEA.
+- Current discussion candidate: **S02 — Familiar Opponent Recognition** (discussion only; build gate remains separate).
+- Decisions: **1 / 24 decided**. S01 owner-approved visual sample; temporary test removed, clean-build CI and real-duel verification pending. S02–S24 remain UNDECIDED / IDEA. Full-suite failures from prior Options/collections work must be reconciled before further runtime builds.
 - Owner testing workflow (2026-12-03): when a candidate requires a visual/functional test, add only a minimal clearly marked temporary preview or fake UI data, isolated from real storage, rankings, achievements, networking and progression. After owner acceptance, immediately remove all temporary in-game fake data, test-only controls and preview wiring before moving to the next candidate. Keep offline automated regression fixtures outside the installed addon; ordinary new players receive a clean build. Never imply fake data verifies real gameplay.
 - Discuss one candidate at a time: PROCEED, SKIP, MODIFY (agree a variation), or DEFER. Record the decision, reasons, exact agreed scope and status before moving on.
 - PROCEED means permission to develop the concept, not to implement. Major UI changes require realistic in-game image concepts, approval, then explicit BUILD AUTHORIZED. Follow the main DEVELOPMENT_ROADMAP.md workflow, reference-first policy and release register. Do not silently revive skipped ideas or reorder IDs.
@@ -23,7 +23,7 @@ Existing owners already cover profiles, Rivalries, Showdowns, Combat Review, ses
 
 ### S01 — Duel Encounters
 
-**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED (owner-authorized in-game sample review; not yet visually approved).
+**Decision / status:** PROCEED / owner visually approved sample in game; clean implementation UNTESTED on real duels.
 
 Trial implementation: existing Match History layout, switch View: Individual duels / Encounters, temporary Sample history / Show real history button (session-only, opt-in), 14 explicitly labeled fictional rows. Expand/collapse one encounter, expand individual recap, preserve filters and table sort. No data writes or progression changes. Original records remain the source; grouping before filters prevents merging across intervening opponents. 900-second gap uses newer observed completion minus elapsed and older completion; missing/overlapping timing or unknown identity splits. Historical mutually agreed practice and Showdown rounds have the same rankReason (practice_agreed), so conservatively keep all such observations individual; accurate official Showdown history remains S05. Individual view remains default during the trial, sample enables Encounters. On acceptance remove sample source/button/branches and confirm desired default before S02. Live and automated verification pending.
 
@@ -296,3 +296,5 @@ Do not import continuous nearby-player recording, friend/foe reputation tags, wh
 When a candidate is decided, update its status, this log and the resume pointer together. Keep skipped and deferred entries permanently. Use existing release register for implementation tests and evidence; no simulated or automated result is live multiplayer proof.
 
 2026-12-03 — S01: Owner approved building an in-game visual trial using fake Match History data and expressly requested immediate removal after acceptance before moving to S02. Temporary sample data is in the local UI only; no storage or gameplay changes. Test in both clients: Match History > Sample history, expand group, expand member, collapse, switch Individual duels, apply filters, return to real history, verify actual history unchanged. No live pass claimed.
+
+2026-12-03 — S01 acceptance and cleanup: owner reports the in-game sample looks perfect and requests immediate cleanup. Remove all 14 fictional rows, sample switch, temporary caption and preview-only branches from CompetitiveUI; retain actual encounter projection, existing filter and individual recap behavior, and offline regression fixture. Encounters is the normal default, individual view remains available. No history/storage/rank/network writes or migrations; main unchanged. Exact trial run 47183128965: compiler audit and Duel Encounters regression PASS; full preflight 31/33, failed collections runtime assertion and 32 Python checks (largely earlier Options/visual contracts plus two unreferenced assets). Full clean-build CI and real duel observations are pending. Do not mark full verification complete. Advance discussion only to S02; no S02 implementation authorized. Polestar Theme/Widgets.lua 3398–3421, 3529–3549 and Core/Profiles.lua 126–181, then Social Diary Features/Duels/Dev.lua 1–25 and Core/Reunions.lua 1–101 freshly inspected for cleanup and next-candidate reference. No new reference code/assets copied.
