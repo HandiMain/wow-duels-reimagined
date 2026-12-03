@@ -172,7 +172,7 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     function row:LayoutForWidth(width, compact, fullWidth)
         -- other UI addons-like dense compact rows: title and toggle are always
         -- visible, while its full explanation remains available on hover.
-        self:SetHeight(compact and (self.optionsDense and 24 or 28) or 54)
+        self:SetHeight(compact and (self.optionsDense and 30 or 28) or 54)
         self.name:ClearAllPoints()
         self.name:SetPoint("TOPLEFT", self, "TOPLEFT", 1, compact and -6 or -7)
         self.name:SetWidth(math.max(70, width - (compact and 66 or 93)))
@@ -762,7 +762,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     function row:UseStudioChrome()
         if self.studioChrome then return end
         controlSkin:SetAlpha(0)
-        self.studioChrome=Style.Plate(control,"browseCard",{corner=6})
+        self.studioChrome=Style.Plate(control,"studioControl",{corner=7})
     end
     local function ChoiceLabel(owner)
         if not fontSamples then return Style.Text(owner,"",12,C.text) end
@@ -979,7 +979,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     row.popup = popup
     function row:LayoutForWidth(width, compact, fullWidth)
         self.compact = compact
-        self:SetHeight(compact and (self.optionsDense and 26 or 32) or 66)
+        self:SetHeight(compact and 32 or 66)
         self.name:ClearAllPoints()
         self.name:SetPoint("TOPLEFT", self, "TOPLEFT",
             1, compact and -7 or -7)
@@ -992,7 +992,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         control:ClearAllPoints()
         local controlWidth=compact and (fullWidth and math.min(280,math.floor(width*.38)) or math.max(112,math.min(140,width-165))) or 226
         control:SetWidth(controlWidth)
-        control:SetHeight(compact and self.optionsDense and 24 or 30)
+        control:SetHeight(compact and self.optionsDense and 28 or 30)
         control:SetPoint("RIGHT", self, "RIGHT", -8, -1)
         if fontSamples then
             valueWidth=controlWidth-34
@@ -1125,7 +1125,7 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
     end
     function row:LayoutForWidth(width, compact, fullWidth)
         self.compact = compact
-        self:SetHeight(compact and (self.optionsDense and 26 or 32) or 64)
+        self:SetHeight(compact and 32 or 64)
         self.name:ClearAllPoints()
         self.name:SetPoint("TOPLEFT", self, "TOPLEFT",
             1, compact and -7 or -8)

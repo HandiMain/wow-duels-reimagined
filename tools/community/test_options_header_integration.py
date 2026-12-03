@@ -11,12 +11,12 @@ class OptionsHeaderIntegrationTests(unittest.TestCase):
         src=(ROOT/"UI/Options.lua").read_text(encoding="utf-8")
         card=src.split("local function Card(",1)[1].split("local appearance=Page",1)[0]
         self.assertEqual(card.count("Style.Plate("),1)
-        self.assertIn('Style.Plate(card,"browseCard",{corner=8})',card)
+        self.assertIn('Style.Plate(card,"studioCard",{corner=10})',card)
         self.assertNotIn("cardHeading",card)
         self.assertIn('face:SetPoint("TOPLEFT",card,"TOPLEFT",4,-4)',card)
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',card)
-        self.assertIn('card.optionsBand:SetHeight(scale>1.2 and 38 or 29)',src)
-        self.assertIn('scale>1.2 and 44 or 34',src)
+        self.assertIn('card.optionsBand:SetHeight(scale>1.2 and 44 or 35)',src)
+        self.assertIn('scale>1.2 and 50 or 42',src)
     def test_original_atlas_ten_nonempty_separate_cells(self):
         b=(ROOT/"Media/Skin/DuelOptionsIcons.tga").read_bytes()
         self.assertEqual((b[2],b[16],b[17]),(2,32,40))

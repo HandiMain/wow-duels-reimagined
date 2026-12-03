@@ -401,6 +401,14 @@ end
 local PLATE_ROOT = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local PLATE_ATLAS = PLATE_ROOT .. "DuelAtlas.png"
 local PLATES = {
+    -- Isolated corners, edge samples and surfaces from the approved Studio art.
+    studioAccordion = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=0, atlasY=0, atlasW=256, atlasH=128 },
+    studioExpanded = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=64, atlasY=0, atlasW=256, atlasH=128 },
+    studioCard = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=128, atlasY=0, atlasW=256, atlasH=128 },
+    studioShell = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=192, atlasY=0, atlasW=256, atlasH=128 },
+    studioPrimary = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=10, cutY=10, atlasX=0, atlasY=64, atlasW=256, atlasH=128 },
+    studioSelected = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=10, cutY=10, atlasX=64, atlasY=64, atlasW=256, atlasH=128 },
+    studioControl = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=10, cutY=10, atlasX=128, atlasY=64, atlasW=256, atlasH=128 },
     organizerHero = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=0, atlasY=0, atlasW=512, atlasH=512 },
     organizerPanel = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=256, atlasY=0, atlasW=512, atlasH=512 },
     organizerClockGreen = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=0, atlasY=128, atlasW=512, atlasH=512 },
@@ -1090,8 +1098,8 @@ end
 -- The icon is a texture, so it remains readable with any SharedMedia font.
 function Style.StudioAction(parent,caption,slot,primary)
     local button=Style.Action(parent,caption,"footer",{
-        plate=primary and "browsePrimary" or "browseCard",
-        fontSize=13,text=C.pale,labelLeft=slot and caption~="" and 27 or 7,
+        plate=primary and "studioPrimary" or "studioControl",
+        fontSize=14,text=C.pale,labelLeft=slot and caption~="" and 29 or 7,
         labelRight=7,minimumFont=9})
     if slot then
         local glyph=Style.StudioGlyph(button,slot,16)

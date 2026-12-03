@@ -62,7 +62,7 @@ local function Card(page, y, height)
     card:SetPoint("TOPLEFT",page,"TOPLEFT",0,-y)
     card:SetPoint("TOPRIGHT",page,"TOPRIGHT",-18,-y)
     card:SetHeight(height)
-    card.optionsPlate=Style.Plate(card,"browseCard",{corner=8})
+    card.optionsPlate=Style.Plate(card,"studioCard",{corner=10})
     local band=CreateFrame("Button",nil,card)
     band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)
     band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)
@@ -73,14 +73,8 @@ local function Card(page, y, height)
     local face=card:CreateTexture(nil,"BORDER",nil,5)
     face:SetPoint("TOPLEFT",card,"TOPLEFT",4,-4)
     face:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",-3,1)
-    face:SetTexture("Interface\\Buttons\\WHITE8X8")
-    if face.SetGradient and CreateColor then
-        face:SetGradient("VERTICAL",CreateColor(.055,.041,.027,1),CreateColor(.20,.105,.035,1))
-    elseif face.SetGradientAlpha then
-        face:SetGradientAlpha("VERTICAL",.055,.041,.027,1,.20,.105,.035,1)
-    else
-        face:SetVertexColor(.105,.066,.028,1)
-    end
+    face:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\StudioPlates.png")
+    face:SetTexCoord(.875,1,.5,1)
     local seam=band:CreateTexture(nil,"ARTWORK")
     seam:SetColorTexture(.67,.46,.20,.60)
     seam:SetPoint("BOTTOMLEFT",band,"BOTTOMLEFT",3,0)
@@ -88,6 +82,7 @@ local function Card(page, y, height)
     seam:SetHeight(Style.Pixel(band,1))
     card.optionsBand=band
     card.optionsFace=face
+    card.optionsSeam=seam
     card.scrollOwner,card.scrollTop=page.scrollOwner,y
     return card
 end
@@ -169,7 +164,7 @@ do
         card.optionsIcon=mark
         mark:SetPoint("LEFT",header,"LEFT",12,0)
         ns.Chrome.Sharp(mark)
-        local name=Style.Text(header,title,18,C.pale)
+        local name=Style.Text(header,title,20,C.pale)
         name:SetPoint("LEFT",header,"LEFT",61,0)
         name:SetPoint("RIGHT",header,"RIGHT",-15,0)
         name:SetJustifyH("LEFT");name:SetWordWrap(false)
@@ -687,6 +682,8 @@ do
     local countdownSound={E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel)}
     local resultVisuals={E(resultVisual),E(resultVignette)}
     local resultSounds={E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel)}
+    resultSounds[4].gapBefore=5
+    countdownSound[4].gapBefore=5
     -- Context supplies the effect name; retain full setting names in search and tooltips.
     victoryAudio.pack.name:SetText("Victory effect");victoryAudio.channel.name:SetText("Victory channel")
     defeatAudio.pack.name:SetText("Defeat effect");defeatAudio.channel.name:SetText("Defeat channel")
@@ -733,7 +730,7 @@ do
         widget.optionsVisible=entry.visible
         widget.optionsReveal=reveal
         widget.optionsDense=true
-        if widget.name then Style.ResizeText(widget.name,13) end
+        if widget.name then Style.ResizeText(widget.name,14) end
         if widget.UseStudioChrome then widget:UseStudioChrome() end
         if not entry.subheading and widget~=availability then
             local line=parent:CreateTexture(nil,"ARTWORK",nil,0);line:SetColorTexture(.75,.60,.37,.11);line:SetHeight(1)
@@ -748,7 +745,7 @@ do
     end
     local function LayoutEntries(entries,parent,width,top,offset)
         local scale=Settings.Get("fontScale") or 1
-        local padding=9
+        local padding=12
         local usable=math.max(1,width-2*padding)
         local y=top
         for _,entry in ipairs(entries) do
@@ -760,32 +757,33 @@ do
             local soundAction=audio and visible and audio.enabled()
             if audio then audio.button:SetShown(soundAction==true) end
             if visible then
+                y=y+(entry.gapBefore or 0)
                 widget:ClearAllPoints()
                 if entry.action then
                     widget:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
                     widget:SetSize(math.min(245,usable),scale>1.2 and 36 or 28)
                 else
                     widget:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
-                    local rowWidth=soundAction and math.max(1,usable-29) or usable
+                    local rowWidth=soundAction and math.max(1,usable-34) or usable
                     widget:SetWidth(rowWidth)
                     if widget.LayoutForWidth then
                         widget:LayoutForWidth(rowWidth,true,true)
                         if widget.name and widget.name.GetStringHeight then
                             local label=widget.name
                             label:SetWidth(math.max(45,label:GetWidth()-14));label:SetWordWrap(true)
-                            widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+9,math.ceil(24*scale)))
+                            widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+12,math.ceil(30*scale)))
                         end
                     elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
                     elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
                 end
                 if soundAction then
                     local button=audio.button
-                    button:ClearAllPoints();button:SetSize(25,24)
+                    button:ClearAllPoints();button:SetSize(29,28)
                     button:SetPoint("RIGHT",parent,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
                     button.optionsY=offset+y
                 end
                 widget.optionsY=offset+y
-                y=y+widget:GetHeight()+1
+                y=y+widget:GetHeight()+3
                 if entry.line then
                     entry.line:ClearAllPoints();entry.line:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
                     entry.line:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
@@ -820,8 +818,10 @@ do
             g.body:SetHeight(math.max(1,(on and g.fullHeight or g.headerHeight)-g.headerHeight))
             g.body:SetShown(on);g.body:SetAlpha(1)
             g.chevron:SetPhase(on and 1 or 0)
-            g.accent:SetAlpha(on and .9 or 0)
-            g.card.optionsFace:SetAlpha(on and 1 or .08)
+            g.accent:SetAlpha(on and .12 or 0)
+            g.card.optionsPlate:SetStyle(on and "studioExpanded" or "studioAccordion")
+            g.card.optionsFace:SetAlpha(on and 1 or 0)
+            g.card.optionsSeam:SetShown(on)
         end
         PositionCards()
     end
@@ -838,8 +838,10 @@ do
         for _,item in ipairs(groups) do
             starts[item]=item.card:GetHeight()
             if item==expanded or starts[item]>item.headerHeight then item.body:Show() end
-            item.accent:SetAlpha(item==expanded and .9 or 0)
-            item.card.optionsFace:SetAlpha(item==expanded and 1 or .08)
+            item.accent:SetAlpha(item==expanded and .12 or 0)
+            item.card.optionsPlate:SetStyle(item==expanded and "studioExpanded" or "studioAccordion")
+            item.card.optionsFace:SetAlpha(item==expanded and 1 or 0)
+            item.card.optionsSeam:SetShown(item==expanded)
         end
         Motion.Value(accordionKey,0,1,.20,function(_,v)
             for _,item in ipairs(groups) do
@@ -864,13 +866,15 @@ do
         cardsByName[g.name]=g
         card.optionsTitle:SetText(g.name)
         card.optionsIcon:Hide()
-        local icon=Style.StudioGlyph(card.optionsBand,accordionIcons[g.name],26)
-        icon:SetPoint("LEFT",card.optionsBand,"LEFT",9,0)
+        card.optionsPlate:SetStyle("studioAccordion")
+        card.optionsFace:SetTexCoord(.75,.875,.5,1)
+        local icon=Style.StudioGlyph(card.optionsBand,accordionIcons[g.name],30)
+        icon:SetPoint("LEFT",card.optionsBand,"LEFT",10,0)
         card.optionsTitle:ClearAllPoints()
-        card.optionsTitle:SetPoint("TOPLEFT",card.optionsBand,"TOPLEFT",44,-5)
-        card.optionsTitle:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-29,-5)
+        card.optionsTitle:SetPoint("TOPLEFT",card.optionsBand,"TOPLEFT",50,-7)
+        card.optionsTitle:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-29,-7)
         card.optionsTitle:SetHeight(25)
-        local desc=Style.Text(card.optionsBand,descriptions[g.name],10,C.text)
+        local desc=Style.Text(card.optionsBand,descriptions[g.name],11,C.text)
         desc:SetPoint("TOPLEFT",card.optionsTitle,"BOTTOMLEFT",0,-2)
         desc:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-30,-34);desc:SetHeight(23);desc:SetWordWrap(true)
         local chevron=CreateFrame("Frame",nil,card.optionsBand)
@@ -907,12 +911,12 @@ do
         local scale=Settings.Get("fontScale") or 1
         local cardWidth=math.max(1,width-18)
         for _,g in ipairs(groups) do
-            g.headerHeight=math.ceil(scale>1.2 and 72 or 52)
+            g.headerHeight=math.ceil(scale>1.2 and 78 or 60)
             g.card:SetWidth(cardWidth);g.card.optionsBand:SetHeight(g.headerHeight-2)
-            g.card.optionsTitle:SetHeight(scale>1.2 and 29 or 21)
+            g.card.optionsTitle:SetHeight(scale>1.2 and 31 or 24)
             g.desc:ClearAllPoints();g.desc:SetPoint("TOPLEFT",g.card.optionsTitle,"BOTTOMLEFT",0,-2)
-            g.desc:SetPoint("TOPRIGHT",g.card.optionsBand,"TOPRIGHT",-30,scale>1.2 and -36 or -28)
-            g.desc:SetHeight(scale>1.2 and 31 or 20)
+            g.desc:SetPoint("TOPRIGHT",g.card.optionsBand,"TOPRIGHT",-30,scale>1.2 and -40 or -33)
+            g.desc:SetHeight(scale>1.2 and 33 or 24)
             local total=LayoutEntries(g.entries,g.body,cardWidth-2,5,0)
             for _,e in ipairs(g.entries) do e.relativeY=e.widget.optionsY end
             g.fullHeight=g.headerHeight+total
@@ -954,9 +958,9 @@ do
         local host=panel.editorBody;host.scrollOwner=panel.editorScroll
         local visual=Card(host,0,100);local sound=Card(host,0,100)
         local function StudioHeading(card,label)
-            local icon=Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,22)
+            local icon=Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,25)
             icon:SetPoint("LEFT",card.optionsBand,"LEFT",10,0)
-            local title=Style.Text(card.optionsBand,label,17,C.pale);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)
+            local title=Style.Text(card.optionsBand,label,19,C.pale);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)
         end
         StudioHeading(visual,"Visuals");StudioHeading(sound,"Sounds")
         editorCards={visual=visual,sound=sound}
@@ -1001,8 +1005,8 @@ do
                     local cardWidth=cw
                     if #active.visual==0 or #active.sound==0 then cardWidth=width end
                     card:ClearAllPoints();card:SetPoint("TOPLEFT",host,"TOPLEFT",x,-y);card:SetWidth(cardWidth)
-                    card.optionsBand:SetHeight(scale>1.2 and 38 or 29)
-                    local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 44 or 34,y)
+                    card.optionsBand:SetHeight(scale>1.2 and 44 or 35)
+                    local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 50 or 42,y)
                     card:SetHeight(h);maxHeight=math.max(maxHeight,y+h)
                     if not two then y=y+h+9 end
                 end

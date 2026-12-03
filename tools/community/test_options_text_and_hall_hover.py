@@ -10,8 +10,8 @@ class TextSafeOptionsAndHoverTests(unittest.TestCase):
     def test_all_ten_headers_have_safe_text_height_and_row_separation(self):
         o=lua("Options.lua")
         self.assertEqual(sum(line.lstrip().startswith("Section(") for line in o.splitlines()),10)
-        self.assertIn('card.optionsBand:SetHeight(scale>1.2 and 38 or 29)',o)
-        self.assertIn('scale>1.2 and 44 or 34',o)
+        self.assertIn('card.optionsBand:SetHeight(scale>1.2 and 44 or 35)',o)
+        self.assertIn('scale>1.2 and 50 or 42',o)
         self.assertIn('widget:LayoutForWidth(rowWidth,true,true)',o)
         self.assertIn('entry.line:SetShown(visible)',o)
         self.assertLess(34,39)

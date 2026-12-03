@@ -78,19 +78,19 @@ local states={
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Fill(f,{.018,.015,.013,1})
-    Style.Plate(f,"shellCopper",{corner=15})
-    local header=CreateFrame("Frame",nil,f);header:SetPoint("TOPLEFT",f,"TOPLEFT",4,-4);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-4,-4);header:SetHeight(49)
+    Style.Plate(f,"studioShell",{corner=11})
+    local header=CreateFrame("Frame",nil,f);header:SetPoint("TOPLEFT",f,"TOPLEFT",4,-4);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-4,-4);header:SetHeight(58)
     Style.LitBand(header,{.105,.032,.016,1},{brightness=.14,light={.62,.26,.09,1},edge=C.goldDim})
-    local drape=header:CreateTexture(nil,"ARTWORK",nil,0);drape:SetTexture(MEDIA.."StudioDecor.png")
-    drape:SetTexCoord(0,1,.75,1)
-    drape:SetPoint("TOPRIGHT",header,"TOPRIGHT",-1,0);drape:SetSize(190,49)
-    local crest=Style.StudioGlyph(header,0,35)
+    local drape=header:CreateTexture(nil,"ARTWORK",nil,0);drape:SetTexture(MEDIA.."StudioFabric.png")
+    drape:SetPoint("TOPRIGHT",header,"TOPRIGHT",-1,0);drape:SetSize(212,58)
+    local crest=Style.StudioGlyph(header,0,39)
     crest:SetPoint("LEFT",header,"LEFT",8,0)
-    local heading=Style.Text(header,"Customization Studio",20,C.pale);heading:SetPoint("TOPLEFT",header,"TOPLEFT",50,-5);heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-5);heading:SetHeight(25);heading:SetWordWrap(false)
-    local subtitle=Style.Text(header,"Customize visuals and sounds together.",10,C.text)
-    subtitle:SetPoint("TOPLEFT",header,"TOPLEFT",50,-30);subtitle:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-30);subtitle:SetHeight(15);subtitle:SetWordWrap(false)
+    local heading=Style.Text(header,"Customization Studio",22,C.pale);heading:SetPoint("TOPLEFT",header,"TOPLEFT",50,-5);heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-5);heading:SetHeight(25);heading:SetWordWrap(false)
+    local subtitle=Style.Text(header,"Customize visuals and sounds together.",12,C.text)
+    subtitle:SetPoint("TOPLEFT",header,"TOPLEFT",53,-33);subtitle:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-33);subtitle:SetHeight(18);subtitle:SetWordWrap(false)
     local close=Style.StudioAction(f,"×",nil,false)
-    close:SetSize(23,23);close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-9)
+    close:SetSize(26,26);close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-9)
+    close:SetFrameLevel(header:GetFrameLevel()+3)
     close:SetScript("OnClick",onClose)
     local kind,state="result","won"
     local scenes={}
@@ -195,9 +195,9 @@ function P.Create(parent,onClose)
         variant:SetShown(states[k]~=nil and k~="result")
         winButton:SetShown(k=="result");loseButton:SetShown(k=="result")
         winButton:SetAlpha(1);loseButton:SetAlpha(1)
-        winButton.plate:SetStyle(state=="won" and "gold" or "browseCard")
-        loseButton.plate:SetStyle(state=="lost" and "gold" or "browseCard")
-        winButton.selection:SetAlpha(state=="won" and .8 or 0);loseButton.selection:SetAlpha(state=="lost" and .8 or 0)
+        winButton.plate:SetStyle(state=="won" and "studioSelected" or "studioControl")
+        loseButton.plate:SetStyle(state=="lost" and "studioSelected" or "studioControl")
+        winButton.selection:SetAlpha(state=="won" and .12 or 0);loseButton.selection:SetAlpha(state=="lost" and .12 or 0)
         if states[k] then variant:SetChoices(states[k],state) end
         edit:SetShown(k=="countdown" or k=="showdown" or k=="ranked")
         world:SetShown(k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
@@ -205,7 +205,7 @@ function P.Create(parent,onClose)
     end
     picker=W.ChoiceRow(f,"Effect","Choose an effect to inspect.",function(v)f.Select(v)end,nil,false)
     variant=W.ChoiceRow(f,"State","Choose a sample state.",function(v)f.Select(kind,v)end,nil,false)
-    for _,r in ipairs({picker,variant}) do r.optionsDense=true;Style.ResizeText(r.name,13);r:UseStudioChrome() end
+    for _,r in ipairs({picker,variant}) do r.optionsDense=true;Style.ResizeText(r.name,14);r:UseStudioChrome() end
     play=Style.StudioAction(f,"Play preview",7,true)
     winButton=Style.StudioAction(f,"Victory",nil,false)
     loseButton=Style.StudioAction(f,"Defeat",nil,false)
@@ -213,7 +213,7 @@ function P.Create(parent,onClose)
     loseButton:SetScript("OnClick",function()f.Select("result","lost")end)
     winButton.selection=Style.FeedbackOverlay(winButton,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.45,rim=.9})
     loseButton.selection=Style.FeedbackOverlay(loseButton,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.45,rim=.9})
-    winButton.plate:SetStyle("gold");winButton.selection:SetAlpha(.8);loseButton:SetAlpha(1)
+    winButton.plate:SetStyle("studioSelected");winButton.selection:SetAlpha(.12);loseButton:SetAlpha(1)
     local sync=Style.Action(f,"Sync sounds","footer",{plate="browseCard",fontSize=13,text=C.pale,labelLeft=27,labelRight=7})
     sync.plate:SetAlpha(0)
     local checkBox=CreateFrame("Frame",nil,sync);checkBox:SetSize(15,15);checkBox:SetPoint("LEFT",sync,"LEFT",9,0);checkBox:EnableMouse(false)
@@ -267,16 +267,19 @@ function P.Create(parent,onClose)
         local w,h=f:GetWidth(),f:GetHeight()
         if w<=1 or h<=1 then return end
         local scale=S.Get("fontScale") or 1
-        drape:SetWidth(math.min(205,w*.34));drape:SetShown(w>=440)
-        heading:ClearAllPoints();heading:SetPoint("TOPLEFT",header,"TOPLEFT",46,-5)
+        drape:SetWidth(math.min(222,w*.36));drape:SetShown(w>=440)
+        heading:ClearAllPoints();heading:SetPoint("TOPLEFT",header,"TOPLEFT",53,-6)
         heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",w>=570 and -90 or -32,-5)
-        Style.ConstrainText(heading,w-(w>=570 and 140 or 84),25,13,false)
-        local y=55
+        Style.ConstrainText(heading,w-(w>=570 and 150 or 90),27,14,false)
+        local y=65
         local horizontal=w>=math.ceil(485*math.max(1,scale))
         local hasState=variant:IsShown() or kind=="result"
         local pickerWidth=horizontal and hasState and math.floor((w-34)*.53) or w-26
         picker:ClearAllPoints();picker:SetPoint("TOPLEFT",f,"TOPLEFT",13,-y)
         picker:SetWidth(pickerWidth);picker:LayoutForWidth(pickerWidth,true,true)
+        local pickerControl=math.min(200,math.max(100,pickerWidth-78))
+        picker.control:SetWidth(pickerControl)
+        picker.name:SetWidth(math.max(45,pickerWidth-pickerControl-25))
         local rowH=picker:GetHeight()
         if variant:IsShown() then
             local rw=horizontal and w-34-pickerWidth or w-26
@@ -285,11 +288,11 @@ function P.Create(parent,onClose)
             rowH=horizontal and math.max(rowH,variant:GetHeight()) or rowH+variant:GetHeight()+3
         elseif kind=="result" then
             local room=horizontal and w-34-pickerWidth or w-26
-            local sw=math.min(108,(room-6)/2)
-            winButton:ClearAllPoints();winButton:SetSize(sw,25)
+            local sw=math.min(122,(room-6)/2)
+            winButton:ClearAllPoints();winButton:SetSize(sw,29)
             winButton:SetPoint("TOPRIGHT",f,"TOPRIGHT",-19-sw,-(horizontal and y or y+rowH+3))
-            loseButton:ClearAllPoints();loseButton:SetSize(sw,25);loseButton:SetPoint("LEFT",winButton,"RIGHT",6,0)
-            if not horizontal then rowH=rowH+28 end
+            loseButton:ClearAllPoints();loseButton:SetSize(sw,29);loseButton:SetPoint("LEFT",winButton,"RIGHT",6,0)
+            if not horizontal then rowH=rowH+32 end
         end
         y=y+rowH+5
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y)
@@ -300,13 +303,13 @@ function P.Create(parent,onClose)
         y=y+vh+7
         local extra=edit:IsShown() and edit or world:IsShown() and world
         local count=extra and 3 or 2
-        local bw=math.min(135,(w-32-(count-1)*7)/count)
-        local start=(w-count*bw-(count-1)*7)/2
-        play:ClearAllPoints();play:SetSize(bw,27);play:SetPoint("TOPLEFT",f,"TOPLEFT",start,-y)
-        sync:ClearAllPoints();sync:SetSize(bw,27);sync:SetPoint("LEFT",play,"RIGHT",7,0)
-        if extra then extra:ClearAllPoints();extra:SetSize(bw,27);extra:SetPoint("LEFT",sync,"RIGHT",7,0) end
-        hint:ClearAllPoints();hint:SetPoint("TOP",f,"TOP",0,-y-29)
-        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-45)
+        local bw=math.min(164,(w-32-(count-1)*10)/count)
+        local start=(w-count*bw-(count-1)*10)/2
+        play:ClearAllPoints();play:SetSize(bw,32);play:SetPoint("TOPLEFT",f,"TOPLEFT",start,-y)
+        sync:ClearAllPoints();sync:SetSize(bw,32);sync:SetPoint("LEFT",play,"RIGHT",10,0)
+        if extra then extra:ClearAllPoints();extra:SetSize(bw,32);extra:SetPoint("LEFT",sync,"RIGHT",10,0) end
+        hint:ClearAllPoints();hint:SetPoint("TOP",f,"TOP",0,-y-34)
+        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-51)
         editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12,11)
         -- Reserve a real gutter inside the scroll viewport for its thumb.
         editorBody:SetWidth(math.max(1,w-42))
