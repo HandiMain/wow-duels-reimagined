@@ -424,7 +424,7 @@ local function Paint(m)
         ratingGain:SetText("+"..m.gain.." rating")
     else
         Position(close,panel,WIDTH-35,12,18,18)
-        category:SetText(tournament and (m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update")
+        category:SetText(tournament and (m.productionTournament and "Tournament" or m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update")
         heading:SetText(m.title)
         description:SetText(m.body)
     end
@@ -670,7 +670,7 @@ function N.ClearTournamentPreview()
     for i=#queue,1,-1 do if TournamentMessage(queue[i]) then table.remove(queue,i) end end
     if TournamentMessage(current) then Clear();Pump() end
 end
-local function Announce(event,key,title,body,warning,personal,private)
+local function Announce(event,key,title,body,warning,personal,private,production)
     if type(event)~="string" or type(key)~="string" then return false end
     if tournamentEvent~=event then
         tournamentEvent=event;tournamentAnnouncements={}
@@ -678,7 +678,7 @@ local function Announce(event,key,title,body,warning,personal,private)
     end
     if tournamentAnnouncements[key] then return false end
     local ok=Enqueue({id="preview:tournament:"..event..":"..key,kind=warning and "warning" or "tournament",
-        tournamentPreview=true,privateTest=private==true,personalTournament=personal==true,preview=true,title=title,body=body..(private and "\nPrivate test only" or "\nLocal test only")})
+        tournamentPreview=true,productionTournament=production==true,privateTest=private==true and not production,personalTournament=personal==true,preview=not production,title=title,body=body..(production and "" or private and "\nPrivate test only" or "\nLocal test only")})
     if ok then tournamentAnnouncements[key]=true end
     return ok
 end
@@ -688,7 +688,7 @@ function N.CheckTournamentAwards(event,p)
     if not ready or not ns.Achievements or not ns.TournamentRegistration or type(event)~="string" then return end
     if p and (p.scope~="SIMULATED" or p.event.id~=event or localAwardEvent==event) then return end
     local rows,scope=ns.TournamentRegistration.ReadPersonalArchive(p)
-    if scope~="SIMULATED" and scope~="PRIVATE_TEST" then return end
+    if scope~="SIMULATED" and scope~="PRIVATE_TEST" and scope~="TOURNAMENT" then return end
     local before,found={},false
     for _,r in ipairs(rows) do
         if r.id==event and r.scope==scope then found=true else before[#before+1]=r end
@@ -701,7 +701,10 @@ function N.CheckTournamentAwards(event,p)
     local earned={}
     for _,r in ipairs(old.rows) do if r.earned then earned[r.id]=true end end
     for _,r in ipairs(model.rows) do
-        if r.testOnly and r.earned and not earned[r.id] then
+        if scope=="TOURNAMENT" and r.category=="Tournaments" and r.earned and not r.testOnly and not earned[r.id] and not observedLive[r.id] then
+            observedLive[r.id]=true
+            Enqueue({id="achievement:"..r.id,kind="achievement",achievement=r,rewardText=RewardText(r)})
+        elseif r.testOnly and r.earned and not earned[r.id] then
             Enqueue({id="test:tournament-achievement:"..scope..":"..event..":"..r.id,kind="achievement",
                 preview=true,testTournament=true,privateTest=scope=="PRIVATE_TEST",
                 tournamentPreview=scope=="SIMULATED",achievement=r})
@@ -709,18 +712,19 @@ function N.CheckTournamentAwards(event,p)
     end
 end
 function N.OnTournamentProgress(p,visible)
-    if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST") or not p.bracket then
+    if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or not p.bracket then
         localAwardEvent=nil
         if tournamentEvent then tournamentEvent=nil;tournamentAnnouncements={};N.ClearTournamentPreview() end
         return
     end
     if not visible or not p.event then return end
     local id=p.event.id
-    if p.scope=="PRIVATE_TEST" then
+    if p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT" then
+        local production=p.scope=="TOURNAMENT"
         if p.bracket.state=="completed" and p.bracket.champion then
-            Announce(id,"private-final","Final result reported",(p.names[p.bracket.champion] or "Winner").." - organizer log",false,false,true)
+            Announce(id,p.finalized and "finalized" or "private-final",p.finalized and "Tournament complete" or "Final result reported",(p.names[p.bracket.champion] or "Winner")..(p.finalized and " - finalized result" or " - organizer log; awaiting confirmation"),false,false,true,production)
         elseif p.role=="player" and not p.broadcast and p.assignmentStatus=="Both players ready" and p.match then
-            Announce(id,"private-ready:"..p.match.id..":"..p.bracket.revision,"Your match is ready","Challenge your assigned opponent.",false,true,true)
+            Announce(id,"private-ready:"..p.match.id..":"..p.bracket.revision,"Your match is ready","Challenge your assigned opponent.",false,true,true,production)
         end
         return
     end
@@ -761,7 +765,7 @@ function N.ClearPrivateTournamentGrace(event,match,sequence)
     if current and current.id==id then Clear();Pump() end
 end
 function N.OnPrivateTournamentGrace(o)
-    if type(o)~="table" or o.scope~="PRIVATE_TEST" or not o.notice then return end
+    if type(o)~="table" or (o.scope~="PRIVATE_TEST" and o.scope~="TOURNAMENT") or not o.notice then return end
     if o.notice~="started" then N.ClearPrivateTournamentGrace(o.event,o.match,o.sequence) end
     if o.notice=="interrupted" then return end
     local p=ns.TournamentSession and ns.TournamentSession.GetProjection()
@@ -769,12 +773,13 @@ function N.OnPrivateTournamentGrace(o)
     local name=p.names[o.player] or "Player"
     local key="private-grace:"..o.match..":"..tostring(o.sequence or 0)..":"..o.notice
     local prefix=o.reported and "Organizer reports: " or ""
+    local production=o.scope=="TOURNAMENT"
     if o.notice=="started" then
-        Announce(o.event,key,"Player disconnected",prefix..name.." has a reconnect window.",true,false,true)
+        Announce(o.event,key,"Player disconnected",prefix..name.." has a reconnect window.",true,false,true,production)
     elseif o.notice=="reconnected" then
-        Announce(o.event,key,"Player reconnected",prefix..name.." is back.",false,false,true)
+        Announce(o.event,key,"Player reconnected",prefix..name.." is back.",false,false,true,production)
     elseif o.notice=="forfeited" then
-        Announce(o.event,key,"Match forfeited",prefix..name.." did not reconnect in time.",true,false,true)
+        Announce(o.event,key,"Match forfeited",prefix..name.." did not reconnect in time.",true,false,true,production)
     end
 end
 function N.PreviewTournamentReady()

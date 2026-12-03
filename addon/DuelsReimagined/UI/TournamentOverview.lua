@@ -127,6 +127,12 @@ function O.Project(p,hasListings)
         return m
     end
     local result=Results(v,member.guid)
+    if p.scope=="TOURNAMENT" and v.state=="completed" and not p.finalized then
+        m.state="waiting";m.title="Final result awaiting confirmation";m.status="Waiting for organizer finalization"
+        m.hint="View the bracket for the reported result. Rewards unlock only after the final result is saved."
+        m.primary="View Bracket";m.primaryAction="brackets";m.bottomButton="View Bracket";m.bottomAction="brackets"
+        return m
+    end
     local champion=v.state=="completed" and v.champion==member.guid
     if champion or result.eliminated then
         m.state=champion and "champion" or "eliminated";m.step=4

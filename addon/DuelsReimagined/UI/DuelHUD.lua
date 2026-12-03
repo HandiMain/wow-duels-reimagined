@@ -1138,7 +1138,7 @@ function H.Refresh()
     local p=ns.TournamentRegistration.PreviewHasBracket() and ns.TournamentRegistration.PreviewSnapshot() or nil
     if not p and ns.TournamentSession then p=ns.TournamentSession.GetProjection() end
     local model=enabled and B.Project(p)
-    local assigned=model and model.scope=="PRIVATE_TEST" and ns.TournamentSession.IsAssignedDuel(d)
+    local assigned=model and (model.scope=="PRIVATE_TEST" or model.scope=="TOURNAMENT") and ns.TournamentSession.IsAssignedDuel(d)
     local want=model and (assigned or d.state=="idle" and not d.active and not d.challenge and not Combat())
     tournamentSuspended=not not (model and not want)
     local regularWasShown=root:IsShown()
@@ -1156,7 +1156,7 @@ function H.Refresh()
                 if s.state~="idle" or s.active or s.challenge or ns.TournamentSession and ns.TournamentSession.IsActive() then H.ScheduleTournamentRefresh() end
             end)
             for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do f:RegisterEvent(e) end
-            if model.scope=="PRIVATE_TEST" then
+            if model.scope=="PRIVATE_TEST" or model.scope=="TOURNAMENT" then
                 for _,e in ipairs({"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_CONNECTION","GROUP_ROSTER_UPDATE"}) do pcall(f.RegisterEvent,f,e) end
             end
             f:SetScript("OnEvent",function(_,e,unit)

@@ -96,10 +96,11 @@ end
 -- All local consumers share the same archive read and evaluation path.
 function A.Current(data)
     local r=ns.TournamentRegistration
-    local rows,scope
+    local rows,scope,reason
     if r and r.ReadPersonalArchive then
         local p=r.PreviewSnapshot and r.PreviewSnapshot()
-        rows,scope=r.ReadPersonalArchive(p)
+        rows,scope,reason=r.ReadPersonalArchive(p)
+        if reason then rows,scope=nil,nil end
     end
     data=data or ns.CompetitivePreview.Get()
     local challenges
@@ -201,7 +202,8 @@ function A.Evaluate(data,tournamentRows,tournamentScope,challenges)
     -- Public tournament awards stay gated: only explicitly marked, read-only
     -- rehearsal/private archive projections can exercise these milestones today.
     local tournamentTest=tournamentScope=="SIMULATED" or tournamentScope=="PRIVATE_TEST"
-    if tournamentTest and type(tournamentRows)=="table" then
+    local tournamentAvailable=(tournamentTest or (tournamentScope=="TOURNAMENT" and data.scope=="LOCAL")) and type(tournamentRows)=="table"
+    if tournamentAvailable then
         local ordered={}
         for _,r in ipairs(tournamentRows) do
             if type(r)=="table" and r.scope==tournamentScope and type(r.id)=="string" and Date(r.finishedAt) then ordered[#ordered+1]=r end
@@ -243,7 +245,7 @@ function A.Evaluate(data,tournamentRows,tournamentScope,challenges)
     for _,cat in ipairs(A.Categories) do out.categories[cat]={earned=0,total=0} end
     local function Unavailable(d)
         local competitiveOnly=d[5]=="rank" or d[5]=="rated" or d[5]=="giant" or d[5]=="seasons" or d[5]=="ratedRivals"
-        if d[2]=="Tournaments" then return not tournamentTest end
+        if d[2]=="Tournaments" then return not tournamentAvailable end
         if d[2]=="Challenges" then return not challengeAvailable end
         return data.storageReason~=nil or (competitiveOnly and not competitive) or (data.scope=="LOCAL" and data.recordingDisabled)
     end

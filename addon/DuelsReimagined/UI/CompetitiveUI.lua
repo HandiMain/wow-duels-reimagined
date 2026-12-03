@@ -1120,8 +1120,8 @@ function profile.Render()
         Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,150)
         Set(profileView.tournamentInfo,"Tournament: "..tournamentCard.event.."\nLevel: "..tournamentCard.level.."\nStatus: "..tournamentCard.status.."\nClass: Not observed")
         Place(profileView.tournamentNotice,profileView.tournamentDetails,24,248,w-48,100)
-        Set(profileView.tournamentNotice,tournamentCard.scope=="PRIVATE_TEST" and "Organizer-reported participant. Competitive rating, match history and statistics are not available." or "Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified.")
-        profile.dataCaption:SetText(tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
+        Set(profileView.tournamentNotice,(tournamentCard.scope=="PRIVATE_TEST" or tournamentCard.scope=="TOURNAMENT") and "Organizer-reported participant. Competitive rating, match history and statistics are not available." or "Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified.")
+        profile.dataCaption:SetText(tournamentCard.scope=="TOURNAMENT" and "TOURNAMENT PARTICIPANT" or tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
         return
     end
     -- Private-test receipt is deliberately not joined to competitive data.
@@ -1445,7 +1445,7 @@ function U.OpenRivalry(id)
 end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
-    if (scope~="SIMULATED" and scope~="PRIVATE_TEST") or type(member)~="table" or type(member.name)~="string" then return false end
+    if (scope~="SIMULATED" and scope~="PRIVATE_TEST" and scope~="TOURNAMENT") or type(member)~="table" or type(member.name)~="string" then return false end
     if scope=="PRIVATE_TEST" and ((HasPrivateReceipt(member.guid) and U.OpenPrivateProfile(member.guid))
         or (CanRequestPrivate(member.guid) and U.RequestPrivateProfile(member.guid))
         or (HasCachedProfile(member.guid) and U.OpenCachedProfile(member.guid))) then
@@ -1454,7 +1454,7 @@ function U.OpenTournamentPlayerCard(member,event,scope)
     EnsureProfileShell()
     W.CloseChoices()
     ClearPrivateCard()
-    tournamentCard={name=member.name,scope=scope,event=event or (scope=="PRIVATE_TEST" and "Private test" or "Local test"),level=tostring(member.level or "Unknown"),
+    tournamentCard={name=member.name,scope=scope,event=event or (scope=="TOURNAMENT" and "Tournament" or scope=="PRIVATE_TEST" and "Private test" or "Local test"),level=tostring(member.level or "Unknown"),
         status=member.checkedIn and "Checked in" or "Registered"}
     local width,height=UIParent:GetWidth(),UIParent:GetHeight()
     card:SetScale(math.max(.4,math.min(1,(width-24)/800,(height-24)/590)))

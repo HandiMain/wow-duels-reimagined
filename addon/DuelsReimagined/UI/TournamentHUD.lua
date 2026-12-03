@@ -13,11 +13,11 @@ local function Round(m)
     return remaining==0 and "Final" or remaining==1 and "Semifinal" or remaining==2 and "Quarterfinal" or "Round of "..2^(remaining+1)
 end
 function B.Project(p)
-    if type(p)~="table" or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST") or (p.role~="player" and p.role~="host" and p.role~="spectator")
+    if type(p)~="table" or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or (p.role~="player" and p.role~="host" and p.role~="spectator")
         or type(p.bracket)~="table" or type(p.event)~="table" or type(p.event.id)~="string"
         or type(p.event.draft)~="table" or type(p.event.draft.name)~="string" then return nil end
     local v=p.bracket
-    local private=p.scope=="PRIVATE_TEST"
+    local private=p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT"
     if v.state~="running" and v.state~="disputed" then return nil end
     local rows=v.rounds
     if type(rows)~="table" or #rows<1 or #rows>6 then return nil end
@@ -190,22 +190,22 @@ local function Paint(m)
     fields.score:SetText(tostring(m.score));fields.opponentScore:SetText(tostring(m.opponentScore))
     fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and "Round "..m.game.." of "..m.bestOf or "Game "..m.game))
     fields.status:SetText(m.status)
-    fields.test:SetText(m.owner=="showdown" and (m.scope=="PRIVATE_TEST" and "SHOWDOWN TEST" or "SHOWDOWN PREVIEW") or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
+    fields.test:SetText(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.owner=="showdown" and (m.scope=="PRIVATE_TEST" and "SHOWDOWN TEST" or "SHOWDOWN PREVIEW") or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
     local units={}
-    if m.scope=="PRIVATE_TEST" then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown");units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown") end
+    if m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown");units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown") end
     observedUnits=units
     local function Icon(side,name,unit)
         local seed=0;for i=1,#name do seed=seed+name:byte(i) end
-        local path=m.scope=="PRIVATE_TEST" and (unit and unit.class and "Interface\\Icons\\ClassIcon_"..unit.class or "Interface\\Icons\\INV_Misc_QuestionMark") or "Interface\\Icons\\ClassIcon_"..classes[seed%#classes+1]
+        local path=(m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT") and (unit and unit.class and "Interface\\Icons\\ClassIcon_"..unit.class or "Interface\\Icons\\INV_Misc_QuestionMark") or "Interface\\Icons\\ClassIcon_"..classes[seed%#classes+1]
         if not SetPortraitToTexture or not pcall(SetPortraitToTexture,side.icon,path) then side.icon:SetTexture(path) end
     end
     Icon(fields.left,m.left,units[1]);Icon(fields.right,m.right,units[2])
     for i,side in ipairs({fields.left,fields.right}) do
         local hp=i==1 and m.hpA or m.hpB
-        if m.scope=="PRIVATE_TEST" and units[i] and ns.DuelHUD and ns.DuelHUD.PaintObservedHealth then
+        if (m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT") and units[i] and ns.DuelHUD and ns.DuelHUD.PaintObservedHealth then
             ns.DuelHUD.PaintObservedHealth(side.hp,side.health,units[i].unit)
         elseif hp~=nil then
             side.hp:SetMinMaxValues(0,100);side.hp:SetValue(hp);side.hp:Show();side.health:SetText(hp.."% (test)")
@@ -274,7 +274,7 @@ end
 local shownModel
 function B.RefreshObservedHealth(unit)
     local m=shownModel
-    if not root or not root:IsShown() or not m or m.scope~="PRIVATE_TEST" or editing then return end
+    if not root or not root:IsShown() or not m or (m.scope~="PRIVATE_TEST" and m.scope~="TOURNAMENT") or editing then return end
     local guids={m.leftGuid,m.rightGuid}
     for i,side in ipairs({fields.left,fields.right}) do
         local previous=observedUnits[i]

@@ -2780,7 +2780,7 @@ function R.ProjectPersonalResult(ad,bracket,names,actor,host,finishedAt,scope)
         or type(bracket)~="table" or bracket.state~="completed" or bracket.event~=ad.id
         or type(bracket.champion)~="string" or type(bracket.slots)~="table"
         or type(bracket.rounds)~="table" or type(actor)~="string"
-        or (scope~="SIMULATED" and scope~="PRIVATE_TEST") then return nil end
+        or (scope~="SIMULATED" and scope~="PRIVATE_TEST" and scope~="TOURNAMENT") then return nil end
     local played,count=false,0
     for _,guid in ipairs(bracket.slots) do
         if type(guid)=="string" then count=count+1;if guid==actor then played=true end end
