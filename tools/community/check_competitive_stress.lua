@@ -6,7 +6,9 @@ for _,name in ipairs({"CompetitiveScope","PeerAgreement","ResultConfirmation","M
 end
 local sp,sf=ns.CompetitiveScope.RunSelfTest(print)
 assert(sp==7 and sf==0,"competitive population QA")
-local pp,pf=ns.CompetitiveStorage.RunPopulationSelfTest(print)
+assert(ns.CompetitiveStorage.RunPopulationSelfTest==nil,"storage self-tests must not ship")
+local storageTests=assert(loadfile("tools/community/fixtures/CompetitiveStorageSelfTests.lua"))("DuelsReimagined",ns)
+local pp,pf=storageTests.RunPopulationSelfTest(print)
 assert(pp==9 and pf==0,"scoped ranked storage and wire QA")
 -- Reuse the isolated tournament model in the existing CI runner.
 ns.Client={Kind=function()return "forever" end,IsSupported=function()return true end}

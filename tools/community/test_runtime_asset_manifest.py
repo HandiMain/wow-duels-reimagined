@@ -152,6 +152,13 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertNotIn("RunSelfTest", source)
         self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/CompetitiveRecordSelfTests.lua").is_file())
         self.assertNotIn("CompetitiveRecordSelfTests.lua", toc)
+        storage = (ADDON / "Core/CompetitiveStorage.lua").read_text(encoding="utf-8")
+        for method in ("RunPopulationSelfTest", "RunSessionSelfTest", "RunTournamentTestStorageSelfTest",
+                       "RunSelfTest", "RunRecordSelfTest", "RunArchiveSelfTest",
+                       "RunCompetitiveViewSelfTest", "RunFoundationSelfTest"):
+            self.assertNotIn(method, storage)
+        self.assertTrue((ADDON.parents[1] / "tools/community/fixtures/CompetitiveStorageSelfTests.lua").is_file())
+        self.assertNotIn("CompetitiveStorageSelfTests.lua", toc)
         for before, after in (
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),

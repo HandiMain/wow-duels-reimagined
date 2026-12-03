@@ -104,21 +104,25 @@ assert(H.GetSnapshot().state=="disabled" and not H.GetSnapshot().rankEligible an
 print("Personal history isolated statistics: PASS")
 
 -- Exercise the explicit live probe against temporary globals, then restore.
+local storageTests
 local oldAccount,oldChar=_G.DuelsReimaginedCompetitiveDB,_G.DuelsReimaginedCharacterDB
 local ok,err=pcall(function()
     _G.DuelsReimaginedCompetitiveDB=nil;_G.DuelsReimaginedCharacterDB=nil
     assert(loadfile("addon/DuelsReimagined/Core/CompetitiveStorage.lua"))("DuelsReimagined",ns)
     local S=ns.CompetitiveStorage
+    assert(S.RunSelfTest==nil and S.RunSessionSelfTest==nil and S.RunRecordSelfTest==nil and S.RunArchiveSelfTest==nil
+        and S.RunCompetitiveViewSelfTest==nil and S.RunFoundationSelfTest==nil,"storage self-tests must not ship")
+    storageTests=assert(loadfile("tools/community/fixtures/CompetitiveStorageSelfTests.lua"))("DuelsReimagined",ns)
     assert(not S.RunPersistenceProbe(),"storage must wait for addon load")
     S.MarkLoaded()
     assert(S.GetSnapshot().accountProbe==0 and S.GetSnapshot().characterProbe==0)
     assert(S.RunPersistenceProbe(),"explicit storage probe")
     local a,c=_G.DuelsReimaginedCompetitiveDB,_G.DuelsReimaginedCharacterDB
-    local sp,sf=S.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+    local sp,sf=storageTests.RunSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
     local q=S.GetSnapshot()
     assert(sp==22 and sf==0 and q.accountProbe==1 and q.characterProbe==1 and not q.rankEligible,"isolated storage lifecycle suite")
     assert(a==_G.DuelsReimaginedCompetitiveDB and c==_G.DuelsReimaginedCharacterDB and _G.DuelsReimaginedDB==originalDB,"QA never writes live roots")
-    local dp,df=S.RunRecordSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+    local dp,df=storageTests.RunRecordSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
     assert(dp==15 and df==0 and a==_G.DuelsReimaginedCompetitiveDB and c==_G.DuelsReimaginedCharacterDB,"isolated durable record suite")
     _G.DuelsReimaginedCompetitiveDB={version=1,kind="account",clients={retail={probe=1}}}
     _G.DuelsReimaginedCharacterDB={version=1,kind="character",owner="Player-1-AAA",clients={retail={probe=1}}}
@@ -200,7 +204,7 @@ assert(ns.SeasonRules.GetSnapshot().state=="disabled" and not ns.SeasonRules.Get
     and _G.DuelsReimaginedCharacterDB==oldChar,"balance QA never writes live data")
 print("Season rating balance isolated replay: PASS")
 
-local ap,af=ns.CompetitiveStorage.RunArchiveSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
+local ap,af=storageTests.RunArchiveSelfTest(function(line)if line:find("FAIL",1,true) then print(line) end end)
 assert(ap==15 and af==0 and sent==previous and P.GetSnapshot().state=="checking","isolated season archive")
 assert(ns.CompetitiveStorage.GetSnapshot().rankEligible==false
     and _G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
@@ -271,13 +275,13 @@ assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==old
     and _G.DuelsReimaginedCharacterDB==oldChar,"recovery QA never writes live data")
 print("Cooperative preparation and recovery sessions: PASS")
 
-local vp,vf=ns.CompetitiveStorage.RunCompetitiveViewSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local vp,vf=storageTests.RunCompetitiveViewSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(vp==15 and vf==0 and sent==previous and P.GetSnapshot().state=="checking","isolated competitive view")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"competitive view QA never writes live data")
 print("Competitive data views: PASS")
 
-local fp,ff=ns.CompetitiveStorage.RunFoundationSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
+local fp,ff=storageTests.RunFoundationSelfTest(function(line)if line:find("FAIL",1,true)then print(line)end end)
 assert(fp==13 and ff==0 and sent==previous and P.GetSnapshot().state=="checking","isolated final competitive foundations")
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"foundation QA never writes live data")
