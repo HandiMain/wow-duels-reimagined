@@ -5,7 +5,7 @@ local active,starts={},0
 local ns={Settings={Get=function(key)assert(key=="reduceMotion");return reduced end},Motion={}}
 function ns.Motion.Stop(key)active[key]=nil end
 function ns.Motion.Value(key,from,to,duration,apply)
-    assert(from==0 and to==1 and duration==.85)
+    assert(from==0 and to==1 and duration==1.2)
     active[key]=apply;starts=starts+1
 end
 local function Step(p)
@@ -41,12 +41,15 @@ local function Frame()
 end
 assert(loadfile(base.."UI/MaskedFX.lua"))("DuelsReimagined",ns)
 local f=Frame();local art={};local fx=assert(ns.MaskedFX.Rank(f,art,"Atlas.png",false,f))
-local l,r=f.regions[1],f.regions[2]
-assert(not l.shown and not r.shown and l.mask==f.mask and r.mask==f.mask and f.mask.art==art)
+local l=f.regions[1]
+assert(#f.regions==1 and not l.shown and l.mask==f.mask and f.mask.art==art and l.art==art)
+assert(l.texture[1]:match('RankSheen%.tga$'))
 fx.Paint(2);assert(starts==1 and f.mask.coords[1]==.25 and f.mask.coords[2]==.375)
-Step(.5);assert(l.shown and r.shown and l.x==35 and l.w==15 and r.w==15 and r.parent==l and l.alpha>.29)
+Step(.25);local first=l.coords[1]
+Step(.5);assert(l.shown and l.art==art and math.abs(l.coords[1]-.30)<.00001 and math.abs(l.coords[2]-.70)<.00001 and l.alpha>.22)
+Step(.75);assert(l.coords[1]<first and l.coords[1]>=0 and l.coords[2]<=1)
 fx.Paint(2);assert(starts==1)
-Step(1);assert(not next(active) and not l.shown and not r.shown)
+Step(1);assert(not next(active) and not l.shown)
 f.hooks.OnEnter();assert(starts==2);f.visible=false;f.hooks.OnHide();assert(not next(active) and not l.shown)
 f.visible=true;f.hooks.OnShow();assert(starts==3);reduced=true;Step(.2);assert(not next(active) and not l.shown)
 f.hooks.OnEnter();assert(starts==3);reduced=false
