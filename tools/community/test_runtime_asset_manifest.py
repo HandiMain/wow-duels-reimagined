@@ -113,6 +113,13 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertFalse((ADDON / retired).exists())
             self.assertTrue((ADDON.parents[1] / "tools/community/fixtures" /
                              Path(retired).name).is_file())
+        for projection in ("Core/CombatReviewAnalysis.lua", "UI/CombatReviewUI.lua"):
+            source = (ADDON / projection).read_text(encoding="utf-8")
+            self.assertNotIn("RunSelfTest", source)
+            self.assertNotIn("ns.Diagnostics.Register", source)
+        fixture = ADDON.parents[1] / "tools/community/fixtures/CombatReviewSelfTests.lua"
+        self.assertTrue(fixture.is_file())
+        self.assertNotIn("CombatReviewSelfTests.lua", toc)
         for before, after in (
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),

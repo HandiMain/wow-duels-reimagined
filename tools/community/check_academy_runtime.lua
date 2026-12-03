@@ -45,8 +45,13 @@ end
 Idle()
 assert(ns.CombatRecorder.RunSelfTest()==18)
 assert(ns.AbilityKnowledge.RunSelfTest())
-assert(ns.CombatReviewUI.RunSelfTest())
-assert(ns.CombatReviewAnalysis.RunSelfTest())
+assert(ns.CombatReviewUI.RunSelfTest==nil and ns.CombatReviewAnalysis.RunSelfTest==nil,
+    "test implementations must not ship inside production projection modules")
+assert(not checks["Combat Review / observed analysis"] and not checks["Combat Review / isolated projection"],
+    "production modules must not register synthetic health checks")
+local reviewTests=assert(loadfile("tools/community/fixtures/CombatReviewSelfTests.lua"))("DuelsReimagined",ns)
+assert(reviewTests.timeline())
+assert(reviewTests.analysis())
 local old={version=1,scope="LOCAL_TEST",state="Completed",client="retail",outcome="lost",elapsed=2000,rows={},failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10}
 assert(ns.CombatRecorder.ValidateTestRecord(old).evidence==nil)
 old.evidence={samples={{ms=0,health=100,power=0,powerType=0},{ms=1000,health=101,power=40,powerType=13}},cooldowns={{ms=0,id=589,duration=15,onGCD=false,enabled=true},{ms=1000,id=17,duration=0/0}}}
@@ -113,7 +118,7 @@ Publish({state="idle",last={id=5}})
 recorder.DisableAutomatic();assert(callback==nil and recorder.GetResources().automaticSubscriptions==0)
 assert(not recorder.GetLatestCompleted())
 Idle()
-assert(checks["Combat capability probe"] and checks["Combat Review / observed analysis"])
+assert(checks["Combat capability probe"] and not checks["Combat Review / observed analysis"])
 assert(checks["Personal combat recorder / isolated QA"] and checks["Combat Review / ability knowledge"])
 print("Combat Review contracts: PASS (idle load, recorder fixtures, catalogue and review projection)")
 

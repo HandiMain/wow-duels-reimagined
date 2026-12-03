@@ -513,27 +513,3 @@ function R.New(parent)
     f:HookScript("OnHide",function()StopDrag();search:ClearFocus();note:ClearFocus();CommitNote()end)
     return D
 end
-function R.RunSelfTest()
-    local notes=R.NoteMarkers({rows={{ms=1000,id=1},{ms=2000,id=2}}},"[2.00s] later\n[1.00s] earlier\n[2.00s] duplicate\n[9.00s] unknown\n[1.00s] ")
-    assert(#notes==2 and notes[1].ms==1000 and notes[2].ms==2000)
-    assert(#R.NoteMarkers({rows={{ms=1000}}},"[1.00s] ")==0)
-    local rec={elapsed=27240,rows={{ms=3540,id=594,name="Shadow Word: Pain",event="success",ref=1},{ms=10800,id=8092,name="Mind Blast",event="start",ref=4},{ms=12670,id=8092,name="Mind Blast",event="success",ref=4},{ms=12670,id=8092,name="Mind Blast",event="stop",ref=4},{ms=12870,id=10797,name="Starshards",event="channel_start"},{ms=12870,id=10797,name="Starshards",event="success",ref=5},{ms=15220,id=10797,name="Starshards",event="channel_stop"}}}
-    local a=R.Project(rec,false,"all","");assert(#a==3 and R.Duration(a[2].group)==1870)
-    assert(R.Duration(a[3].group)==2350 and a[3].group.channel.approximate)
-    assert(#R.Project(rec,true,"all","")==7);assert(#R.Project(rec,false,"success","")==3)
-    assert(#R.Project(rec,false,"cast","")==1);assert(#R.Project(rec,false,"channel","")==1)
-    assert(#R.Project(rec,false,"all","mind blast")==1 and #R.Project(rec,false,"all","8092")==1)
-    assert(#R.Project(rec,false,"all","%[")==0)
-    local b,n,start,span=R.Bins(a,rec.elapsed,1,0,720);local total=0;for _,g in pairs(b) do total=total+#g end;assert(total==#a and n<=40 and start==0 and span==rec.elapsed)
-    local _,_,p,s=R.Bins(a,rec.elapsed,4,999999,720);assert(p+s==rec.elapsed)
-    local e={elapsed=0,rows={}};assert(#R.Project(e,false,"all","")==0);local _,k=R.Bins({},0,1,0,0);assert(k==0)
-    local z,left=R.ZoomAt(10000,1,0,2,.25);assert(z==2 and left==1250)
-    z,left=R.ZoomAt(10000,2,1250,1,.25);assert(z==1 and left==0)
-    assert(R.PanBy(10000,2,2500,100,500)==1500)
-    assert(R.PanBy(10000,2,0,999,500)==0 and R.PanBy(10000,2,0,-999,500)==5000)
-    local _,_,_,_,pos=R.Bins(a,rec.elapsed,2,1000,720)
-    local _,_,_,_,pos2=R.Bins(a,rec.elapsed,2,1100,720)
-    assert(math.abs(pos[1]-pos2[1]-100/(rec.elapsed/2)*720)<.001)
-    return true
-end
-if ns.Diagnostics then ns.Diagnostics.Register("Combat Review / isolated projection","health",function()local ok,result=pcall(R.RunSelfTest);return ok and result and "PASS" or "FAIL",ok and "Grouped casts, filters and timeline bounds; live layout not verified" or tostring(result)end)end
