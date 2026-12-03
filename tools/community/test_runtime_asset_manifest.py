@@ -6,9 +6,8 @@ import unittest
 ADDON = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 
 REVIEW_MODULES = {
-    "Core/CombatCapabilities.lua", "Core/CombatRecorder.lua",
-    "Core/CombatRecorderSelfTest.lua", "Core/AbilityKnowledge.lua",
-    "UI/CombatProbeUI.lua", "UI/CombatReviewUI.lua",
+    "Core/CombatRecorder.lua", "Core/AbilityKnowledge.lua",
+    "UI/CombatReviewUI.lua",
     "UI/CombatReviewPage.lua",
     "Core/CombatReviewAnalysis.lua", "UI/CombatReviewDashboard.lua", "Core/DualReview.lua",
 }
@@ -108,15 +107,16 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         self.assertEqual(len(listed), len(set(listed)))
         self.assertEqual(set(listed), set(actual))
         self.assertTrue(REVIEW_MODULES.issubset(listed))
+        for retired in ("Core/CombatCapabilities.lua", "Core/CombatRecorderSelfTest.lua",
+                        "UI/CombatProbeUI.lua", "Core/DuelSelfTest.lua"):
+            self.assertNotIn(retired, listed)
+            self.assertFalse((ADDON / retired).exists())
+            self.assertTrue((ADDON.parents[1] / "tools/community/fixtures" /
+                             Path(retired).name).is_file())
         for before, after in (
-            ("Core/Diagnostics.lua", "Core/CombatCapabilities.lua"),
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),
-            ("Core/CombatCapabilities.lua", "Core/CombatRecorder.lua"),
-            ("Core/CombatRecorder.lua", "Core/CombatRecorderSelfTest.lua"),
             ("Core/AbilityKnowledge.lua", "UI/CombatReviewUI.lua"),
-            ("UI/Diagnostics.lua", "UI/CombatProbeUI.lua"),
-            ("UI/CombatProbeUI.lua", "UI/CombatReviewPage.lua"),
             ("Core/AbilityKnowledge.lua", "Core/CombatReviewAnalysis.lua"),
             ("Core/CombatRecorder.lua", "Core/DualReview.lua"),
             ("Core/Communication.lua", "Core/DualReview.lua"),

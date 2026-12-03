@@ -50,8 +50,8 @@ class VisualOwnerTests(unittest.TestCase):
         header=lua("UI/Header.lua")
         options=lua("UI/Options.lua")
         for text in ('ns.Search.Register("page:" .. section.key',
-                     'button:SetScript("OnClick", function() Select(index, 1) end)',
-                     'sub:SetScript("OnClick", function() Select(index, pageIndex) end)'):
+                     'button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)',
+                     'sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end\n            Select(index,pageIndex)\n        end)'):
             self.assertIn(text,nav)
         self.assertIn('function Header.Fold(value)',header)
         self.assertIn('function Header.SetManualPeek(on)',header)

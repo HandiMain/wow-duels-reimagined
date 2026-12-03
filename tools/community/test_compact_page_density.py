@@ -68,7 +68,7 @@ class CompactPageDensityTests(unittest.TestCase):
         self.assertIn("local travel = TOGGLE_W - TOGGLE_KNOB - TOGGLE_PAD * 2", w)
         self.assertIn("TOGGLE_PAD + travel * p", w)
         self.assertIn("Motion.Value(self.slideKey, self.progress or 0, dest,", w)
-        self.assertIn("if self.available and self.onToggle then self.onToggle(not self.checked) end", w)
+        self.assertIn("if self.available and self.onToggle then\n            local value=not self.checked\n            self.onToggle(value)", w)
         self.assertIn("self.resetButton:SetEnabled(self.modified and self.available)", w)
         self.assertIn("function methods:RefreshColors()", w)
         self.assertTrue((BASE / "Media/Textures/ToggleTrack.tga").is_file())

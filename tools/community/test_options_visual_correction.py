@@ -29,7 +29,7 @@ class OptionsVisualCorrectionTests(unittest.TestCase):
             "6a15481f315ab81a7b20f7b5a594080dc93db4bf057ff3708761ad102e8879dd")
         n=source("UI/Navigation.lua")
         self.assertIn("glyph:SetSize(28, 28)",n)
-        self.assertIn('sub:SetScript("OnClick", function() Select(index, pageIndex) end)',n)
+        self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end\n            Select(index,pageIndex)\n        end)',n)
         self.assertIn('item.plate:SetStyle(active and "gold" or "dark")',n)
     def test_background_does_not_occupy_external_border_pixels(self):
         w=source("UI/Window.lua")

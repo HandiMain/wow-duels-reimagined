@@ -65,6 +65,6 @@ class TextSafeOptionsAndHoverTests(unittest.TestCase):
         self.assertIn('ns.Motion.Fade(hover,0,ns.Motion.Duration("gentle"))',s)
         self.assertIn('flashFactory=function() return MenuPlate(surface,kind,1,true) end',s)
         self.assertIn('ns.Widgets.PressFeedback(button, hover, {',s)
-        self.assertIn('button:SetScript("OnClick", function() Select(index, 1) end)',n)
+        self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)',n)
         self.assertNotIn('SetScript("OnUpdate"',n)
 if __name__=="__main__":unittest.main()

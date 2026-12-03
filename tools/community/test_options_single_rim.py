@@ -41,7 +41,7 @@ class SingleRimOptionsTests(unittest.TestCase):
         n=lua("UI/Navigation.lua")
         self.assertIn("DuelTabIcons.tga",n)
         self.assertIn("glyph:SetSize(28, 28)",n)
-        self.assertIn('sub:SetScript("OnClick", function() Select(index, pageIndex) end)',n)
+        self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end\n            Select(index,pageIndex)\n        end)',n)
         self.assertIn('Motion.Fade(subHover, chosen and 0.16 or 0.42',n)
 
     def test_corner_uses_one_subtle_artpiece_and_existing_resize_owner(self):

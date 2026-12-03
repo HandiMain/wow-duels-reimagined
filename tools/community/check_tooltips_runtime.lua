@@ -50,20 +50,21 @@ issecretvalue=function(v)return v==secret end
 canaccessvalue=function(v)return v~=secret end
 local reduced,enabled=false,true
 ns.Settings={Get=function(k)if k=="reduceMotion" then return reduced elseif k=="showTooltips" then return enabled end end}
-local C={nav={},goldDim={},window={},pale={},muted={}}
+local C={nav={},goldDim={},window={},pale={},muted={},gold={.85,.64,.29,1}}
 ns.Style={color=C,Skin=function(f)f.skinned=true end,Fill=function(f)return f:CreateTexture()end,
     Text=function(f)local r=Frame(f);f.texts[#f.texts+1]=r;return r end}
 assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
 local driver,tip=frames[1],frames[2]
-local gradient,divider=tip.textures[1],tip.textures[2]
+local gradient,divider,badge,track,fill=unpack(tip.textures)
 local heading,body=tip.texts[1],tip.texts[2]
 local function tick(dt)local fn=driver:GetScript("OnUpdate");if fn then fn(driver,dt)end end
 local a=Frame(UIParent);a.left=20;a.right=100;a.top=790;a.bottom=740
 ns.Tooltips.Bind(a,{title="War Games",detail="Available only on Retail.",disabled="Not available here.",iconRegion=function()error("Removed icons must not be resolved")end,anchor="LEFT"})
 a.enabled=false;a:Fire("OnEnter")
 assert(tip.shown and tip.skinned and heading.text=="War Games" and body.text=="Not available here.")
-assert(#tip.textures==2 and gradient.shown and divider.shown)
+assert(#tip.textures==5 and gradient.shown and divider.shown)
+assert(not badge.shown and not track.shown and not fill.shown)
 assert(gradient.color[4]==1 and gradient.gradient[1]=="VERTICAL")
 assert(gradient.gradient[2][1]<gradient.gradient[3][1] and gradient.gradient[2][4]==1 and gradient.gradient[3][4]==1)
 assert(heading.points[1][4]==14 and heading.w==tip.w-28,"logo-free heading uses full width")
@@ -77,6 +78,15 @@ ns.Tooltips.Show(b,"Title only")
 assert(tip.shown and tip.alpha==1 and gradient.shown and not divider.shown and not body.shown)
 assert(tip.points[1][1]=="TOP","top-edge tooltip should flip down")
 assert(not ns.Motion.GetRuntimeState().driver)
+ns.Tooltips.Hide(b,true)
+ns.Tooltips.Show(b,{title="Duelist IV",detail="Rating: 2200",rankBadge=3,progress=.5})
+assert(badge.shown and track.shown and fill.shown and badge.texture:find("DuelCompetitiveAtlas.png",1,true))
+assert(heading.points[1][4]==58 and heading.w==tip.w-28-44)
+assert(math.abs(fill.w-track.w*.5)<.001)
+ns.Tooltips.Show(b,{title="Duelist IV",rankBadge=3,progress=0})
+assert(badge.shown and track.shown and not fill.shown)
+ns.Tooltips.Show(b,{title="Invalid optional art",rankBadge=99,progress=2})
+assert(not badge.shown and not track.shown and not fill.shown and heading.w==tip.w-28)
 ns.Tooltips.Hide(b,true)
 b.scale=.5;b.left=2180;b.right=2380;b.top=800;b.bottom=700
 ns.Tooltips.Show(b,{title="Scaled owner",detail="Details",anchor="RIGHT"})

@@ -118,8 +118,12 @@ class IntegrationContracts(unittest.TestCase):
     def test_workflow_runs_whenever_any_addon_file_changes(self):
         text = (ROOT / ".github" / "workflows" / "community-credits.yml").read_text()
         self.assertIn("- addon/DuelsReimagined/**", text)
-        self.assertIn("lua5.1 tools/community/check_runtime.lua", text)
-        self.assertIn("python3 -m unittest discover -s tools/community", text)
+        self.assertIn("python3 tools/community/preflight.py", text)
+        preflight = (ROOT / "tools/community/preflight.py").read_text()
+        self.assertIn('"tools/community/check_runtime.lua"', preflight)
+        self.assertIn("commands.extend([lua, path] for path in CONTRACTS)", preflight)
+        self.assertIn('[sys.executable, "-m", "unittest", "discover",', preflight)
+        self.assertIn('"-s", "tools/community", "-p", "test_*.py", "-v"', preflight)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,10 @@ class GroupRosterContracts(unittest.TestCase):
                       "PARTY_LEADER_CHANGED", "UNIT_CONNECTION", "UNIT_NAME_UPDATE"):
             self.assertIn(event, src)
         workflow = (ROOT / ".github/workflows/community-credits.yml").read_text()
-        self.assertIn("lua5.1 tools/community/check_group_runtime.lua", workflow)
+        self.assertIn("python3 tools/community/preflight.py", workflow)
+        preflight = (ROOT / "tools/community/preflight.py").read_text()
+        self.assertIn('"tools/community/check_group_runtime.lua"', preflight)
+        self.assertIn("commands.extend([lua, path] for path in CONTRACTS)", preflight)
 
 
 if __name__ == "__main__":

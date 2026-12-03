@@ -84,8 +84,8 @@ class DuelHallArtworkTests(unittest.TestCase):
     def test_existing_state_and_input_owners_preserved(self):
         nav,header,options = (read(p) for p in
             ("UI/Navigation.lua","UI/Header.lua","UI/Options.lua"))
-        for token in ('button:SetScript("OnClick", function() Select(index, 1) end)',
-                      'sub:SetScript("OnClick", function() Select(index, pageIndex) end)',
+        for token in ('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)',
+                      'sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end\n            Select(index,pageIndex)\n        end)',
                       'ns.Search.Register("page:" .. section.key'):
             self.assertIn(token,nav)
         for token in ('function Header.Fold(', 'function Header.SetManualPeek(',

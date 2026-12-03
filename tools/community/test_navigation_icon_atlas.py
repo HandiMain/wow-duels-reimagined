@@ -48,7 +48,7 @@ class NavigationIconAtlasTests(unittest.TestCase):
             "FitSubTabs = function(self, width)",
             "FadeSelection(item, active)",
             'patchPulse:SetLooping("BOUNCE")',
-            'button:SetScript("OnClick", function() Select(index, 1) end)',
+            'button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)',
             'ns.Search.Register("page:" .. section.key',
         ):
             self.assertIn(token, nav)

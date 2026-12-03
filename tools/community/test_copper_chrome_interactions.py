@@ -71,7 +71,7 @@ class CopperChromeTests(unittest.TestCase):
         self.assertIn('ns.Widgets.PressFeedback(discord, nil, {',footer)
         self.assertIn('ns.Widgets.PressFeedback(button, hover, {',footer)
         self.assertIn('function Header.Fold(value)',header)
-        self.assertIn('button:SetScript("OnClick", function() Select(index, 1) end)',nav)
+        self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)',nav)
 
     def test_hover_and_click_glows_are_above_approved_art(self):
         style=lua("UI/Style.lua")

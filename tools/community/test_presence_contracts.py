@@ -51,7 +51,10 @@ class PresenceContracts(unittest.TestCase):
                       "sendResult = 11", "issecretvalue"):
             self.assertIn(value, src)
         workflow = (ROOT / ".github/workflows/community-credits.yml").read_text()
-        self.assertIn("lua5.1 tools/community/check_presence_runtime.lua", workflow)
+        self.assertIn("python3 tools/community/preflight.py", workflow)
+        preflight = (ROOT / "tools/community/preflight.py").read_text()
+        self.assertIn('"tools/community/check_presence_runtime.lua"', preflight)
+        self.assertIn("commands.extend([lua, path] for path in CONTRACTS)", preflight)
 
 
 if __name__ == "__main__":

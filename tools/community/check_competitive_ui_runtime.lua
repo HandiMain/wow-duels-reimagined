@@ -86,6 +86,7 @@ function methods:GetFrameLevel()return 1 end
 function methods:GetEffectiveScale()return 1 end
 local function Frame(parent)
     local f=setmetatable({parent=parent,scripts={},shown=true}, {__index=function(_,k)return methods[k] or (type(k)=="string" and k:match("^[A-Z]") and noop or nil) end})
+    f.allocation=debug.traceback("Mock frame allocation",2)
     frames[#frames+1]=f;return f
 end
 function methods:CreateTexture()return Frame(self)end
@@ -581,7 +582,15 @@ assert(not activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"Reduc
 ns.Settings=savedGraphSettings
 assert(P.Command("stop"))
 U.Show(nil)
-assert(#frames==warmed,"page navigation must reuse frames")
+if #frames~=warmed then
+    local sources={}
+    for i=warmed+1,#frames do
+        local key=frames[i].allocation
+        sources[key]=(sources[key] or 0)+1
+    end
+    for source,n in pairs(sources) do print("Unexpected allocations: "..n.."\n"..source) end
+end
+assert(#frames==warmed,"page navigation must reuse frames: "..#frames.." vs "..warmed)
 assert(_G.DuelsReimaginedCompetitiveDB==nil and _G.DuelsReimaginedCharacterDB==nil)
 print("Competitive UI simulated data and mocked page controllers: PASS")
 
