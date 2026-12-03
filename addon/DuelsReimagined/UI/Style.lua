@@ -430,6 +430,18 @@ local PLATES = {
     cardHeading = { path=PLATE_ATLAS, w=256, h=64, cutX=22, cutY=12,
         atlasX=256, atlasY=128, atlasW=512, atlasH=256 },
 }
+-- Studio artwork uses the already approved sculpted tournament plates.
+-- The icon atlas contains isolated decorative artwork, never baked UI text.
+function Style.StudioGlyph(parent,slot,size)
+    local tex=parent:CreateTexture(nil,"ARTWORK",nil,6)
+    tex:SetTexture(PLATE_ROOT.."StudioDecor.png")
+    local x,y=slot%4,math.floor(slot/4)
+    tex:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
+    tex:SetSize(size,size)
+    if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+    return tex
+end
+
 local PLATE_REGIONS = {
     hall = { 0, 0.5, 0, 0.5 },
     corner = { 0.5, 0.625, 0.75, 1 },
@@ -1071,6 +1083,22 @@ function Style.Action(parent, caption, variant, palette)
             detail = "Click to activate this action." })
     end
     button.label = label
+    return button
+end
+
+-- Keep native Action input, press feedback, tooltips and font fitting.
+-- The icon is a texture, so it remains readable with any SharedMedia font.
+function Style.StudioAction(parent,caption,slot,primary)
+    local button=Style.Action(parent,caption,"footer",{
+        plate=primary and "browsePrimary" or "browseCard",
+        fontSize=13,text=C.pale,labelLeft=slot and caption~="" and 27 or 7,
+        labelRight=7,minimumFont=9})
+    if slot then
+        local glyph=Style.StudioGlyph(button,slot,16)
+        if caption=="" then glyph:SetPoint("CENTER",button,"CENTER")
+        else glyph:SetPoint("LEFT",button,"LEFT",9,0) end
+        button.studioGlyph=glyph
+    end
     return button
 end
 

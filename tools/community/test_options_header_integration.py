@@ -11,7 +11,7 @@ class OptionsHeaderIntegrationTests(unittest.TestCase):
         src=(ROOT/"UI/Options.lua").read_text(encoding="utf-8")
         card=src.split("local function Card(",1)[1].split("local appearance=Page",1)[0]
         self.assertEqual(card.count("Style.Plate("),1)
-        self.assertIn('Style.Plate(card,"cardBody",{corner=9})',card)
+        self.assertIn('Style.Plate(card,"browseCard",{corner=8})',card)
         self.assertNotIn("cardHeading",card)
         self.assertIn('face:SetPoint("TOPLEFT",card,"TOPLEFT",4,-4)',card)
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',card)

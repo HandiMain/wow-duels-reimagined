@@ -86,9 +86,9 @@ class LiveOptionsPreviewTests(unittest.TestCase):
 
     def test_studio_visual_fidelity_and_local_density(self):
         o,p,w,d,s=(read(f"UI/{name}.lua") for name in ("Options","OptionsPreview","Widgets","DuelResult","Style"))
-        self.assertIn('StudioHeaderArt.tga',p)
-        self.assertIn('drape:SetTexCoord(.25,1,0,1)',p)
-        self.assertIn('crest:SetTexCoord(0,.25,0,1)',p)
+        self.assertIn('StudioDecor.png',p)
+        self.assertIn('drape:SetTexCoord(0,1,.75,1)',p)
+        self.assertIn('Style.StudioGlyph(header,0,35)',p)
         self.assertIn('local horizontal=w>=math.ceil(485*math.max(1,scale))',p)
         self.assertIn('local two=width>=math.ceil(510*math.max(1,scale))',o)
         self.assertIn('local vh=math.max(80,math.min(220,math.floor((w-24)/3.35)',p)
@@ -100,12 +100,18 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('entry.size=size',s)
         self.assertIn('vignette:SetPoint("TOPLEFT",parent,"TOPLEFT",1,-1)',d)
         self.assertIn('vignette:SetBlendMode("ADD")',d)
-        art=(ROOT/"Media/Skin/StudioHeaderArt.tga").read_bytes()
-        self.assertEqual(len(art),18+256*64*4)
-        self.assertEqual(art[2],2)
-        self.assertEqual(art[12:16],bytes((0,1,64,0)))
-        self.assertEqual(art[16:18],bytes((32,40)))
-        for left,right in ((0,64),(64,256)):
-            alpha=[art[18+4*(y*256+x)+3] for y in range(64) for x in range(left,right)]
-            self.assertGreater(sum(a>0 for a in alpha),100)
-            self.assertIn(0,alpha)
+        # The isolated icon/fabric artwork is independent from all labels.
+        import struct
+        art=(ROOT/"Media/Skin/StudioDecor.png").read_bytes()
+        self.assertEqual(art[:8],b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack_from(">II",art,16),(128,128))
+        self.assertIn(b"tRNS",art)
+        self.assertIn('Style.Plate(f,"shellCopper",{corner=15})',p)
+        self.assertIn('Style.StudioAction(f,"Play preview",7,true)',p)
+        self.assertIn('sync.studioGlyph:SetShown(syncSounds)',p)
+        self.assertIn('controlSkin:SetAlpha(0)',w)
+        self.assertIn('Style.Plate(control,"browseCard",{corner=6})',w)
+        self.assertIn('visual:SetHeight(maxHeight);sound:SetHeight(maxHeight)',o)
+        self.assertIn('local accordionIcons={Interface=1',o)
+        self.assertIn('Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,22)',o)
+        self.assertIn('function Style.StudioAction(parent,caption,slot,primary)',s)

@@ -62,7 +62,7 @@ local function Card(page, y, height)
     card:SetPoint("TOPLEFT",page,"TOPLEFT",0,-y)
     card:SetPoint("TOPRIGHT",page,"TOPRIGHT",-18,-y)
     card:SetHeight(height)
-    Style.Plate(card,"cardBody",{corner=9})
+    card.optionsPlate=Style.Plate(card,"browseCard",{corner=8})
     local band=CreateFrame("Button",nil,card)
     band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)
     band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)
@@ -75,11 +75,11 @@ local function Card(page, y, height)
     face:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",-3,1)
     face:SetTexture("Interface\\Buttons\\WHITE8X8")
     if face.SetGradient and CreateColor then
-        face:SetGradient("VERTICAL",CreateColor(.10,.075,.045,1),CreateColor(.24,.16,.075,1))
+        face:SetGradient("VERTICAL",CreateColor(.055,.041,.027,1),CreateColor(.20,.105,.035,1))
     elseif face.SetGradientAlpha then
-        face:SetGradientAlpha("VERTICAL",.10,.075,.045,1,.24,.16,.075,1)
+        face:SetGradientAlpha("VERTICAL",.055,.041,.027,1,.20,.105,.035,1)
     else
-        face:SetVertexColor(.17,.115,.06,1)
+        face:SetVertexColor(.105,.066,.028,1)
     end
     local seam=band:CreateTexture(nil,"ARTWORK")
     seam:SetColorTexture(.67,.46,.20,.60)
@@ -337,7 +337,7 @@ end
 boundarySoundChoice.BeforeOpen=RefreshBoundarySound
 MarkPosition(boundarySoundChoice,boundaryCard,-350)
 RegisterOption("boundarySoundPack","Boundary warning sound effect","Select a Blizzard or SharedMedia warning sound.","widget",boundarySoundChoice)
-local boundarySoundPreview=Style.Action(boundaryCard,"▶","footer",{plate="dark",fontSize=12,text=C.pale})
+local boundarySoundPreview=Style.StudioAction(boundaryCard,"",7,false)
 boundarySoundPreview:SetHeight(30);MarkPosition(boundarySoundPreview,boundaryCard,-380)
 boundarySoundPreview:SetScript("OnClick",function()
     local ok,why=ns.CountdownAudio.PreviewCue("boundary"),"Enable boundary sound and finish any duel or combat first."
@@ -709,7 +709,7 @@ do
     hudNotificationsCard:Hide();boundaryCard:Hide()
     local soundActions={}
     local function AudioAction(row,kind,key)
-        local button=Style.Action(notificationsCard,"▶","footer",{plate="dark",fontSize=12,text=C.pale})
+        local button=Style.StudioAction(notificationsCard,"",7,false)
         button:SetScript("OnClick",function()
             if not ns.CountdownAudio.PreviewCue(kind) and ns.Feedback then ns.Feedback.Toast("Enable this sound and finish any duel or combat first.",button)end
         end)
@@ -734,6 +734,7 @@ do
         widget.optionsReveal=reveal
         widget.optionsDense=true
         if widget.name then Style.ResizeText(widget.name,13) end
+        if widget.UseStudioChrome then widget:UseStudioChrome() end
         if not entry.subheading and widget~=availability then
             local line=parent:CreateTexture(nil,"ARTWORK",nil,0);line:SetColorTexture(.75,.60,.37,.11);line:SetHeight(1)
             entry.line=line
@@ -820,7 +821,7 @@ do
             g.body:SetShown(on);g.body:SetAlpha(1)
             g.chevron:SetPhase(on and 1 or 0)
             g.accent:SetAlpha(on and .9 or 0)
-            g.card.optionsFace:SetAlpha(on and 1 or .24)
+            g.card.optionsFace:SetAlpha(on and 1 or .08)
         end
         PositionCards()
     end
@@ -838,7 +839,7 @@ do
             starts[item]=item.card:GetHeight()
             if item==expanded or starts[item]>item.headerHeight then item.body:Show() end
             item.accent:SetAlpha(item==expanded and .9 or 0)
-            item.card.optionsFace:SetAlpha(item==expanded and 1 or .24)
+            item.card.optionsFace:SetAlpha(item==expanded and 1 or .08)
         end
         Motion.Value(accordionKey,0,1,.20,function(_,v)
             for _,item in ipairs(groups) do
@@ -853,6 +854,7 @@ do
             if v>=1 then FinishAccordion() end
         end)
     end
+    local accordionIcons={Interface=1,["Duel Widget"]=2,["Duel Preparation"]=3,Integrations=4}
     local descriptions={Interface="Fonts, behavior, access and audio.",["Duel Widget"]="Your in-game duel companion.",
         ["Duel Preparation"]="Buffs and readiness checks.",
         Integrations="Optional addon integration."}
@@ -861,6 +863,9 @@ do
         g.name=g.name or card.optionsCategory
         cardsByName[g.name]=g
         card.optionsTitle:SetText(g.name)
+        card.optionsIcon:Hide()
+        local icon=Style.StudioGlyph(card.optionsBand,accordionIcons[g.name],26)
+        icon:SetPoint("LEFT",card.optionsBand,"LEFT",9,0)
         card.optionsTitle:ClearAllPoints()
         card.optionsTitle:SetPoint("TOPLEFT",card.optionsBand,"TOPLEFT",44,-5)
         card.optionsTitle:SetPoint("TOPRIGHT",card.optionsBand,"TOPRIGHT",-29,-5)
@@ -882,7 +887,7 @@ do
         end}
         g.chevron:SetPhase(0)
         g.desc=desc
-        g.accent=Style.FeedbackOverlay(card.optionsBand,{corner=8,inset=2,fill=C.gold,edge=C.gold,shine=.20,rim=.95});g.accent:SetAlpha(0)
+        g.accent=Style.FeedbackOverlay(card,{corner=8,inset=1,fill=C.gold,edge=C.gold,shine=.06,rim=1});g.accent:SetAlpha(0)
         g.body=CreateFrame("Frame",nil,card)
         if g.body.SetClipsChildren then g.body:SetClipsChildren(true) end
         g.body:SetPoint("TOPLEFT",card.optionsBand,"BOTTOMLEFT",0,0)
@@ -949,9 +954,8 @@ do
         local host=panel.editorBody;host.scrollOwner=panel.editorScroll
         local visual=Card(host,0,100);local sound=Card(host,0,100)
         local function StudioHeading(card,label)
-            local icon=Style.TintedImage(card.optionsBand,"Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelOptionsIcons.tga",C.gold,"ARTWORK")
-            local slot=label=="Visuals" and 6 or 8
-            local x,y=slot%4,math.floor(slot/4);icon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4);icon:SetSize(25,25);icon:SetPoint("LEFT",card.optionsBand,"LEFT",12,0)
+            local icon=Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,22)
+            icon:SetPoint("LEFT",card.optionsBand,"LEFT",10,0)
             local title=Style.Text(card.optionsBand,label,17,C.pale);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)
         end
         StudioHeading(visual,"Visuals");StudioHeading(sound,"Sounds")
@@ -1002,6 +1006,9 @@ do
                     card:SetHeight(h);maxHeight=math.max(maxHeight,y+h)
                     if not two then y=y+h+9 end
                 end
+            end
+            if two and #active.visual>0 and #active.sound>0 then
+                visual:SetHeight(maxHeight);sound:SetHeight(maxHeight)
             end
             host:SetHeight(math.max(1,maxHeight+5,panel.editorScroll:GetHeight()-.5))
         end

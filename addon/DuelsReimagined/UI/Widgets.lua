@@ -758,7 +758,12 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     control:SetSize(226, 30)
     control:SetPoint("RIGHT", row, "RIGHT", -8, -1)
     control:RegisterForClicks("LeftButtonUp")
-    Style.Skin(control, C.body, { corner=9, edge=C.border, shine=0.22, shade=0.22 })
+    local controlSkin=Style.Skin(control, C.body, { corner=9, edge=C.border, shine=0.22, shade=0.22 })
+    function row:UseStudioChrome()
+        if self.studioChrome then return end
+        controlSkin:SetAlpha(0)
+        self.studioChrome=Style.Plate(control,"browseCard",{corner=6})
+    end
     local function ChoiceLabel(owner)
         if not fontSamples then return Style.Text(owner,"",12,C.text) end
         -- Never bind samples to Style/Theme; they have a face of their own.
