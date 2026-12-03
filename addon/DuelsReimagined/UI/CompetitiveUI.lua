@@ -1652,6 +1652,15 @@ function U.OpenContextProfile(id)
     if not ns.Window.frame:IsShown() then return false end
     return OpenProfile(id)
 end
+-- Explicit widget shortcut: refresh real local data before opening the
+-- existing Rivalries destination; no peer request or sample identity.
+function U.OpenCurrentRivalry(id)
+    if type(id)~="string" or ns.CompetitivePreview.IsActive() or not EnsureData(true) then return false end
+    if not preview or preview.scope~="LOCAL" or not ns.Rivalries.Evaluate(preview,"All Duels").byId[id] then return false end
+    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    if not ns.Window.frame:IsShown() then return false end
+    return U.OpenRivalry(id)
+end
 function U.OpenMyProfile()
     if not EnsureData(true) or not preview.me then return false end
     return OpenProfile(preview.me)

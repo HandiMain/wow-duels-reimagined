@@ -86,3 +86,28 @@ function R.Sorted(model,sort)
     end
     return out
 end
+
+-- Compact, character-local head-to-head projection for the Duel Widget.
+-- The canonical history snapshot is oldest-first; retain only five results
+-- per peer. Match the Rivalries page's standard knockout W/L semantics.
+function R.FamiliarIndex(snapshot)
+    local byId,seen={},{}
+    if type(snapshot)~="table" or snapshot.scope~="LOCAL" or type(snapshot.character)~="string" then return byId end
+    for i=#(snapshot.history or {}),1,-1 do
+        local row=snapshot.history[i]
+        if type(row)=="table" and type(row.id)=="string" and not seen[row.id] then
+            seen[row.id]=true
+            local peer=row.opponent
+            if KnownPeer(peer,snapshot.character) and row.kind=="standard" and (row.outcome=="won" or row.outcome=="lost") then
+                local v=byId[peer]
+                if not v then
+                    v={total=0,wins=0,losses=0,recent={},last=row.time};byId[peer]=v
+                end
+                v.total=v.total+1
+                if row.outcome=="won" then v.wins=v.wins+1 else v.losses=v.losses+1 end
+                if #v.recent<5 then v.recent[#v.recent+1]=row.outcome end
+            end
+        end
+    end
+    return byId
+end
