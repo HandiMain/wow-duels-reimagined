@@ -519,7 +519,29 @@ function Style.Plate(parent, kind, opts)
     function group:SetAlpha(value)
         for _, tile in ipairs(tiles) do tile.tex:SetAlpha(value) end
     end
+    function group:SetTint(r,g,b)
+        for _,tile in ipairs(tiles) do tile.tex:SetVertexColor(r,g,b,1) end
+    end
     return group
+end
+
+-- Two animation channels, one painted surface. Tint the actual nine-slice
+-- instead of layering a differently shaped rectangular flash over the art.
+function Style.PlateFeedback(plate)
+    local hover,press={alpha=0},{alpha=0}
+    local function Paint()
+        local h,p=hover.alpha,press.alpha
+        plate:SetTint(1-.22*p,1-.10*h-.30*p,1-.22*h-.38*p)
+    end
+    local function Bind(channel)
+        function channel:GetAlpha()return self.alpha end
+        function channel:SetAlpha(value)
+            self.alpha=math.max(0,math.min(1,value or 0))
+            Paint()
+        end
+    end
+    Bind(hover);Bind(press)
+    return hover,press
 end
 
 function Style.LitBand(parent, base, opts)
@@ -1026,7 +1048,7 @@ function Style.Action(parent, caption, variant, palette)
     -- to the existing footer Close button. All other callers keep their
     -- current Skin/Plate choice and the SAME input, label and motion owner.
     if palette and palette.plate then
-        button.plate = Style.Plate(button, palette.plate, { corner=footer and 9 or 11 })
+        button.plate = Style.Plate(button, palette.plate, { corner=palette.plateCorner or (footer and 9 or 11) })
     elseif palette then
         Style.Skin(button, palette.fill, {
             corner=palette.corner or 11, edge=palette.edge, light=palette.light,
@@ -1039,7 +1061,13 @@ function Style.Action(parent, caption, variant, palette)
             corner=9, edge=C.gold, shine=0.52, shade=0.42, rim=0.97,
         })
     end
-    if not landingArt then
+    local feedback=palette and palette.feedback
+    local studioFeedback=palette and palette.studioFeedback and button.plate
+    if studioFeedback then
+        local press
+        hover,press=Style.PlateFeedback(button.plate)
+        feedback={flashFactory=function()return press end,hoverAlpha=.24,downAlpha=.64,clickAlpha=.40,downHover=.32}
+    elseif not landingArt then
         hover = Style.FeedbackOverlay(button, {
             corner=footer and 10 or 11, inset=2,
             fill=palette and palette.hover or C.gold,
@@ -1047,7 +1075,6 @@ function Style.Action(parent, caption, variant, palette)
             shine=0.58, rim=0.78,
         })
     end
-    local feedback=palette and palette.feedback
     local label = Style.Text(button, caption, palette and palette.fontSize or 15,
         palette and palette.text or C.buttonText)
     local placeLabel = Style.ConstrainButtonLabel(button, label,
@@ -1066,7 +1093,9 @@ function Style.Action(parent, caption, variant, palette)
     end
     button:SetScript("OnMouseDown", function(_,mouse)
         if not feedback or (mouse=="LeftButton" and button:IsEnabled()) then
-            placeLabel(feedback and -2 or -1)
+            if studioFeedback then
+                placeLabel(ns.Settings and ns.Settings.Get("reduceMotion") and 0 or -1)
+            else placeLabel(feedback and -2 or -1) end
         end
     end)
     button:SetScript("OnMouseUp", function() placeLabel(0) end)
@@ -1100,6 +1129,7 @@ end
 function Style.StudioAction(parent,caption,slot,primary)
     local button=Style.Action(parent,caption,"footer",{
         plate=primary and "studioPrimary" or "studioControl",
+        studioFeedback=true,plateCorner=caption=="" and 7 or 8,
         fontSize=14,text=C.pale,labelLeft=slot and caption~="" and 29 or 7,
         labelRight=7,minimumFont=9})
     if slot then

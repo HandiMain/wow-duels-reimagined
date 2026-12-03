@@ -759,10 +759,12 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     control:SetPoint("RIGHT", row, "RIGHT", -8, -1)
     control:RegisterForClicks("LeftButtonUp")
     local controlSkin=Style.Skin(control, C.body, { corner=9, edge=C.border, shine=0.22, shade=0.22 })
+    local studioHover,studioPress
     function row:UseStudioChrome()
         if self.studioChrome then return end
         controlSkin:SetAlpha(0)
         self.studioChrome=Style.Plate(control,"studioControl",{corner=7})
+        studioHover,studioPress=Style.PlateFeedback(self.studioChrome)
     end
     local function ChoiceLabel(owner)
         if not fontSamples then return Style.Text(owner,"",12,C.text) end
@@ -810,15 +812,29 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0)
     Chrome.Sharp(arrow)
     Widgets.AttachModified(row, control, onReset)
-    local hover = Style.Fill(control, C.goldDim)
-    hover:SetAlpha(0)
+    -- Preserve the normal dropdown appearance, but studio controls must
+    -- never show its old rectangular wash or generic press mask.
+    local normalHover = Style.Fill(control, C.goldDim)
+    normalHover:SetAlpha(0)
+    local hover={}
+    function hover:GetAlpha()return (studioHover or normalHover):GetAlpha()end
+    function hover:SetAlpha(value)(studioHover or normalHover):SetAlpha(value)end
     control:SetScript("OnEnter", function()
         Motion.Fade(hover, 0.18, Motion.Duration("quick"))
     end)
     control:SetScript("OnLeave", function()
         Motion.Fade(hover, 0, Motion.Duration("quick"))
     end)
-    Widgets.PressFeedback(control, hover)
+    Widgets.PressFeedback(control, hover,{flashFactory=function()
+        if studioPress then return studioPress end
+        return Style.SkinMask(control,C.gold,"shine","OVERLAY",-1,9,2)
+    end})
+    control:HookScript("OnDisable",function()
+        if studioHover then
+            Motion.Stop(hover,0)
+            if control._duelsPressFlash then Motion.Stop(control._duelsPressFlash,0) end
+        end
+    end)
     ns.Tooltips.Bind(control, function()
         return { title = caption,
             detail = row.available and detail or

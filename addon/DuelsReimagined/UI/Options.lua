@@ -778,7 +778,7 @@ do
                 end
                 if soundAction then
                     local button=audio.button
-                    button:ClearAllPoints();button:SetSize(29,28)
+                    button:ClearAllPoints();button:SetSize(28,28)
                     button:SetPoint("RIGHT",parent,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
                     button.optionsY=offset+y
                 end

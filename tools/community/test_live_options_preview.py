@@ -57,7 +57,8 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn("widget.optionsReveal=reveal",o)
         self.assertIn("if not editorEntries[widget] then",o)
         self.assertIn("f.RefreshEditor(true)",p)
-        self.assertIn("winButton.selection",p)
+        self.assertIn('winButton.plate:SetStyle(state=="won" and "studioSelected" or "studioControl")',p)
+        self.assertNotIn("winButton.selection",p)
 
     def test_visual_effects_owned_only_by_studio(self):
         o=read("UI/Options.lua")
@@ -153,3 +154,45 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('sync.studioGlyph:SetShown(syncSounds)',sync)
         self.assertIn('Stop();syncSounds=not syncSounds',sync)
         self.assertIn('local syncSounds=true',p)
+
+    def test_studio_feedback_tints_only_the_existing_plate(self):
+        s,w,p,o=(read(f"UI/{name}.lua") for name in ("Style","Widgets","OptionsPreview","Options"))
+        self.assertIn('hover,press=Style.PlateFeedback(button.plate)',s)
+        self.assertIn('studioFeedback=true,plateCorner=caption=="" and 7 or 8',s)
+        self.assertIn('studioHover,studioPress=Style.PlateFeedback(self.studioChrome)',w)
+        self.assertIn('if studioPress then return studioPress end',w)
+        self.assertIn('return (studioHover or normalHover):GetAlpha()',w)
+        self.assertIn('local normalHover = Style.Fill(control, C.goldDim)',w)
+        self.assertIn('normalHover:SetAlpha(0)',w)
+        self.assertNotIn('winButton.selection',p)
+        self.assertNotIn('loseButton.selection',p)
+        self.assertIn('button:SetSize(28,28)',o)
+        self.assertIn('studioFeedback=true,plateCorner=8',p)
+        import shutil, subprocess
+        lua=shutil.which("lua5.1") or shutil.which("lua")
+        if not lua:
+            self.skipTest("Lua interpreter unavailable")
+        code="local Style={}\nfunction Style.PlateFeedback"+s.split("function Style.PlateFeedback",1)[1].split("function Style.LitBand",1)[0]
+        code+="""
+local plate={calls=0}
+function plate:SetTint(r,g,b)
+    self.calls=self.calls+1
+    assert(r>=0 and r<=1 and g>=0 and g<=1 and b>=0 and b<=1)
+    self.r,self.g,self.b=r,g,b
+end
+local hover,press=Style.PlateFeedback(plate)
+assert(plate.calls==0)
+hover:SetAlpha(.24)
+assert(hover:GetAlpha()==.24 and plate.r==1 and plate.b<1)
+press:SetAlpha(.64)
+assert(press:GetAlpha()==.64 and plate.r<1)
+hover:SetAlpha(0)
+assert(plate.r<1)
+press:SetAlpha(0)
+assert(plate.r==1 and plate.g==1 and plate.b==1)
+press:SetAlpha(9)
+assert(press:GetAlpha()==1)
+press:SetAlpha(-1)
+assert(press:GetAlpha()==0 and plate.r==1 and plate.g==1 and plate.b==1)
+"""
+        subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
