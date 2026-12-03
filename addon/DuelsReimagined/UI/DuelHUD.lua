@@ -1179,7 +1179,7 @@ function H.Refresh()
         end
     end
     switchingAnchor=false
-    if ns.ShowdownUI and ns.ShowdownUI.RefreshLive and ns.ShowdownSession and ns.ShowdownSession.IsTestBuild() then ns.ShowdownUI.RefreshLive(ns.ShowdownSession.GetSnapshot()) end
+    if ns.ShowdownUI and ns.ShowdownUI.RefreshLive and ns.ShowdownSession and ns.ShowdownSession.IsEnabled() then ns.ShowdownUI.RefreshLive(ns.ShowdownSession.GetSnapshot()) end
     if ns.Notifications then
         if changed and not tournamentActive and (not p or not p.bracket or p.bracket.state~="completed") then ns.Notifications.ClearTournamentPreview() end
         if changed or regularWasShown~=root:IsShown() then

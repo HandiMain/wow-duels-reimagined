@@ -190,22 +190,22 @@ local function Paint(m)
     fields.score:SetText(tostring(m.score));fields.opponentScore:SetText(tostring(m.opponentScore))
     fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and "Round "..m.game.." of "..m.bestOf or "Game "..m.game))
     fields.status:SetText(m.status)
-    fields.test:SetText(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.owner=="showdown" and (m.scope=="PRIVATE_TEST" and "SHOWDOWN TEST" or "SHOWDOWN PREVIEW") or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
+    fields.test:SetText(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
     local units={}
-    if m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown");units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown") end
+    if m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown");units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown") end
     observedUnits=units
     local function Icon(side,name,unit)
         local seed=0;for i=1,#name do seed=seed+name:byte(i) end
-        local path=(m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT") and (unit and unit.class and "Interface\\Icons\\ClassIcon_"..unit.class or "Interface\\Icons\\INV_Misc_QuestionMark") or "Interface\\Icons\\ClassIcon_"..classes[seed%#classes+1]
+        local path=(m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN") and (unit and unit.class and "Interface\\Icons\\ClassIcon_"..unit.class or "Interface\\Icons\\INV_Misc_QuestionMark") or "Interface\\Icons\\ClassIcon_"..classes[seed%#classes+1]
         if not SetPortraitToTexture or not pcall(SetPortraitToTexture,side.icon,path) then side.icon:SetTexture(path) end
     end
     Icon(fields.left,m.left,units[1]);Icon(fields.right,m.right,units[2])
     for i,side in ipairs({fields.left,fields.right}) do
         local hp=i==1 and m.hpA or m.hpB
-        if (m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT") and units[i] and ns.DuelHUD and ns.DuelHUD.PaintObservedHealth then
+        if (m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN") and units[i] and ns.DuelHUD and ns.DuelHUD.PaintObservedHealth then
             ns.DuelHUD.PaintObservedHealth(side.hp,side.health,units[i].unit)
         elseif hp~=nil then
             side.hp:SetMinMaxValues(0,100);side.hp:SetValue(hp);side.hp:Show();side.health:SetText(hp.."% (test)")
@@ -274,7 +274,7 @@ end
 local shownModel
 function B.RefreshObservedHealth(unit)
     local m=shownModel
-    if not root or not root:IsShown() or not m or (m.scope~="PRIVATE_TEST" and m.scope~="TOURNAMENT") or editing then return end
+    if not root or not root:IsShown() or not m or (m.scope~="PRIVATE_TEST" and m.scope~="TOURNAMENT" and m.scope~="SHOWDOWN") or editing then return end
     local guids={m.leftGuid,m.rightGuid}
     for i,side in ipairs({fields.left,fields.right}) do
         local previous=observedUnits[i]
@@ -302,15 +302,15 @@ function B.ShowShowdownPreview(best,score,other,round,status)
         status=status,hpA=100,hpB=100,canPlay=false})
 end
 function B.ShowShowdownLive(s,status)
-    if editing or shownModel and shownModel.owner~="showdown" or not s or s.scope~="PRIVATE_TEST" or
+    if editing or shownModel and shownModel.owner~="showdown" or not s or s.scope~="SHOWDOWN" or
         not s.me or not s.peer or not s.id or (s.bestOf~=3 and s.bestOf~=5) then return false end
-    return B.Show({scope="PRIVATE_TEST",owner="showdown",title="SHOWDOWN",round="Round "..s.round,
+    return B.Show({scope="SHOWDOWN",owner="showdown",title="SHOWDOWN",round="Round "..s.round,
         bestOf=s.bestOf,game=s.round,left=s.me.name or "You",right=s.peer.name or "Opponent",
         leftGuid=s.me.guid,rightGuid=s.peer.guid,score=s.score,opponentScore=s.opponentScore,
         status=status,canPlay=false})
 end
 function B.HideShowdownLive()
-    if shownModel and shownModel.owner=="showdown" and shownModel.scope=="PRIVATE_TEST" then
+    if shownModel and shownModel.owner=="showdown" and shownModel.scope=="SHOWDOWN" then
         shownModel=nil;observedUnits={};if root and not editing then root:Hide()end
         StopFixtureTimer()
     end

@@ -327,9 +327,9 @@ function R.PreviewShowdownFinale(outcome,best,finish)
 end
 function R.ShowShowdownFinale(finish)
     local L=ns.ShowdownSession
-    if not SeriesIdle() or not L or not L.IsTestBuild() then return false end
+    if not SeriesIdle() or not L or not L.IsEnabled() then return false end
     local s=L.GetSnapshot()
-    if not s or s.scope~="PRIVATE_TEST" or type(s.id)~="string" or type(s.peer)~="table"
+    if not s or s.scope~="SHOWDOWN" or type(s.id)~="string" or type(s.peer)~="table"
         or type(s.peer.guid)~="string" then return false end
     local key=s.id..":"..s.peer.guid
     if lastSeriesKey==key then return false end

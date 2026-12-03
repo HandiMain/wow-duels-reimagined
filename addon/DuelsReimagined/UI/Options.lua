@@ -364,7 +364,7 @@ local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
 local rematchRow=AddToggle(hudCard,"widget","duelHUDRematch","Show Quick Rematch",
     "Offer a rematch after an observed duel with the same selected opponent.",-200,false)
-local showdownConsentRow=AddToggle(hudCard,"widget","showdownConsent","Showdowns (private test)",
+local showdownConsentRow=AddToggle(hudCard,"widget","showdownConsent","Allow Showdown invitations",
     "Allow invitations and series messages with a compatible previous duel opponent. No ranking or rewards.",-200,false)
 local showdownCountdownRow=AddToggle(hudCard,"widget","showdownCountdown","Showdown countdown",
     "Use the exclusive Showdown animation for an assigned series round.",-200,false)
@@ -1203,7 +1203,7 @@ function Options.Refresh()
         audio.channel:SetModified(Settings.IsModified("interfaceSoundChannel"))
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
     end
-    showdownConsentRow:SetAvailable(ns.ShowdownSession and ns.ShowdownSession.IsTestBuild(),"Private Showdown testing is not enabled in this build.")
+    showdownConsentRow:SetAvailable(ns.ShowdownSession and ns.ShowdownSession.IsEnabled(),"Showdowns are unavailable in this build.")
     for _,row in ipairs({instanceRows[2],instanceRows[3],instanceRows[4],instanceRows[5],instanceRows[6]}) do
         row:SetAvailable(Settings.Get("duelHUDHideInstances"),"Enable automatic instance hiding first.")
     end

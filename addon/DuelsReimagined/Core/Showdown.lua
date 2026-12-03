@@ -255,8 +255,8 @@ function P.GetSnapshot()
     return ns.ShowdownSession and ns.ShowdownSession.GetSnapshot() or {scope="LOCAL",state="disabled",rankEligible=false}
 end
 function P.GetDiagnosticResources()return {subscriptions=0,timers=0,pending=0}end
-function P.NewPrivateEngine(api)
-    if not P.CanCommunicate() or type(api)~="table" or api.scope~="PRIVATE_TEST" or api.observationScope~="LOCAL" then return nil end
+function P.NewLiveEngine(api)
+    if not P.CanCommunicate() or type(api)~="table" or api.scope~="SHOWDOWN" or api.observationScope~="LOCAL" then return nil end
     return Build(api)
 end
 function P.NewSimulated(api)
@@ -278,8 +278,8 @@ function P.GetRematchState(s)
     if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return end
     local target=ns.Group.ReadPlayerIdentity("target")
     if not target or target.guid~=r.opponent.guid then return end
-    -- Rank mode is locked in the current build. Do not silently downgrade a
-    -- future ranked match: disable until its frozen mode can be retrieved.
+    -- A confirmed prior ranked mode must never silently become unranked.
+    -- Disable the rematch until its recorded mode is available.
     local rankLocked=ns.CompetitiveStorage and ns.CompetitiveStorage.PeerEpoch and not ns.CompetitiveStorage.PeerEpoch()
     local mode=rankLocked and "unranked" or ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetRematchMode and ns.CompetitiveLifecycle.GetRematchMode(r.id)
     local allowed,why=ns.DuelDetection.GetChallengeAvailability(target.guid)
@@ -405,7 +405,7 @@ function P.RunSelfTest(emit)
         local f=Fixture("retail");f.start(3);f.play(true);f.play(true)
         local after=P.GetSnapshot()
         assert(before.scope==after.scope and before.state==after.state and before.id==after.id and not after.rankEligible)
-        if not P.CanCommunicate() and not before.id then assert(before.state=="disabled")end
+        if not P.CanCommunicate() and not before.id then assert(before.state=="disabled" or before.state=="idle")end
     end)
     return pass,fail
 end
@@ -413,8 +413,5 @@ if ns.Diagnostics then
     ns.Diagnostics.Register("Showdowns / isolated peer protocol","deep",function()
         local log={};local p,f=P.RunSelfTest(function(line)log[#log+1]=line end)
         return f==0 and p==19 and "PASS" or "FAIL",string.format("%d passed / %d failed (SIMULATED)\n",p,f)..table.concat(log,"\n")
-    end)
-    ns.Diagnostics.Register("Showdowns / live communication gate","deep",function()
-        return "SKIP","Live Showdown transport is private-test gated; real two-account verification required."
     end)
 end

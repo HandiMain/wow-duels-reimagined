@@ -1,8 +1,8 @@
 local _,ns=...
--- Private rehearsal transport adapter. Communication owns CHAT_MSG_ADDON,
+-- Live session-only transport adapter. Communication owns CHAT_MSG_ADDON,
 -- DuelDetection owns native evidence, Showdown owns the series rules.
 local L={};ns.ShowdownSession=L
-local PRIVATE_TEST_ENABLED=false
+local LIVE_ENABLED=true
 local live,subscriptions,timer,refreshTimer,events=nil,0,nil,nil,nil
 local CAP_TTL,PROBE_WAIT,HEARTBEAT,PEER_TIMEOUT=90,8,4,16
 local function Guid(v)return type(v)=="string" and #v<=64 and v:match("^Player%-%w[%w%-]*$")~=nil end
@@ -282,13 +282,16 @@ local function Read(fn,...)
     if type(issecretvalue)=="function" then
         local good,secret=pcall(issecretvalue,v);if not good or secret then return nil end
     end
+    if type(canaccessvalue)=="function" then
+        local good,allowed=pcall(canaccessvalue,v);if not good or allowed~=true then return nil end
+    end
     return v
 end
 local function Clock()local n=Read(GetTime);return type(n)=="number" and n>=0 and n<math.huge and n or nil end
 local function Epoch()local n=Read(GetServerTime);return type(n)=="number" and n>=1 and n<=4102444800 and n==math.floor(n) and n or nil end
-function L.IsTestBuild()return PRIVATE_TEST_ENABLED end
+function L.IsEnabled()return LIVE_ENABLED end
 function L.CanCommunicate()
-    return PRIVATE_TEST_ENABLED and ns.Client.IsSupported() and ns.Settings.Get("showdownConsent")==true
+    return LIVE_ENABLED and ns.Client.IsSupported() and ns.Settings.Get("showdownConsent")==true
         and Read(IsInInstance)==false and Clock()~=nil and Epoch()~=nil
         and not (ns.TournamentSession and ns.TournamentSession.IsActive and ns.TournamentSession.IsActive())
         and not (ns.TournamentRegistration and ns.TournamentRegistration.PreviewHasBracket and ns.TournamentRegistration.PreviewHasBracket())
@@ -306,7 +309,7 @@ local function Identity(unit)
     return ns.Group.ReadCompetitiveIdentity(unit)
 end
 local function Disabled()
-    return {scope="LOCAL",state="disabled",rankEligible=false}
+    return {scope="SHOWDOWN",state=LIVE_ENABLED and "idle" or "disabled",rankEligible=false}
 end
 function L.GetSnapshot()return live and live.Snapshot() or Disabled()end
 function L.IsEngaged()return live and not not Engaged(live.Snapshot()) or false end
@@ -321,6 +324,7 @@ local function Paint()
 end
 local Arm
 local function Changed()
+    if not live and not L.CanCommunicate() then return end
     if not refreshTimer and C_Timer and C_Timer.NewTimer then
         refreshTimer=C_Timer.NewTimer(0,function()
             refreshTimer=nil;Paint();Arm()
@@ -341,30 +345,30 @@ local function Ensure()
     local me=Identity("player")
     if not me or not Guid(me.guid) then return nil end
     local seed=math.floor(Clock()*1000)%100000000
-    live=Build({scope="PRIVATE_TEST",observationScope="LOCAL",client=ns.Client.Kind(),me=me,seed=seed,
+    live=Build({scope="SHOWDOWN",observationScope="LOCAL",client=ns.Client.Kind(),me=me,seed=seed,
         now=Clock,epoch=Epoch,available=function()
             local current=Identity("player");return Available() and current and current.guid==me.guid or false
         end,safe=Safe,duel=ns.DuelDetection.GetSnapshot,target=function()return Identity("target")end,
         normalize=ns.OpponentDiscovery.NormalizeSender,
-        send=function(body,route)return ns.Communication.Send("X1",body,"WHISPER",route)end,
+        send=function(body,route)return ns.Communication.Send("X2",body,"WHISPER",route)end,
         range=function(guid)return ns.DuelDetection.GetChallengeAvailability(guid)==true end,
         launch=function(guid,id,round)return ns.DuelDetection.LaunchShowdownChallenge(guid,id,round)end,
-        changed=Changed},ns.Showdown.NewPrivateEngine)
+        changed=Changed},ns.Showdown.NewLiveEngine)
     return live
 end
 function L.ProbePrevious()
     local d=Ensure();if d then local ok,why=d.Probe();Arm();return ok,why end
-    return false,"private_test_disabled"
+    return false,"unavailable"
 end
 for _,name in ipairs({"Invite","Accept","Decline","Ready","ArmRound","StartRound","Leave","Resume"})do
     local action=name
     L[action]=function(...)
-        local d=Ensure();if not d then return false,"private_test_disabled" end
+        local d=Ensure();if not d then return false,"unavailable" end
         local ok,why=d[action](...);Arm();return ok,why
     end
 end
 function L.PreferenceChanged()
-    if not PRIVATE_TEST_ENABLED then return end
+    if not LIVE_ENABLED then return end
     if live and not L.CanCommunicate() then
         live.Interrupt("communication_disabled")
     elseif L.CanCommunicate() then L.ProbePrevious()end
@@ -372,8 +376,8 @@ function L.PreferenceChanged()
 end
 -- The live gate is build-time, not a command, preference or simulation flag.
 -- Disabled builds install no Showdown message receiver or detector listener.
-if PRIVATE_TEST_ENABLED then
-    ns.Communication.Subscribe("X1",function(body,_,sender)
+if LIVE_ENABLED then
+    ns.Communication.Subscribe("X2",function(body,_,sender)
         local d=Ensure();if d then d.Receive(body,sender);Arm()end
     end)
     subscriptions=subscriptions+1
@@ -398,15 +402,9 @@ end
 function L.GetDiagnosticResources()
     return {subscriptions=subscriptions,timers=(timer and 1 or 0)+(refreshTimer and 1 or 0),pending=L.IsEngaged() and 1 or 0}
 end
-if ns.Diagnostics then
-    ns.Diagnostics.Register("Showdowns / private adapter gate","deep",function()
-        local s=L.GetSnapshot()
-        return PRIVATE_TEST_ENABLED and "SKIP" or "PASS",PRIVATE_TEST_ENABLED and "Private test only; multiplayer evidence outstanding." or
-            ("Live network locked; "..s.state.."; no Showdown subscriptions.")
-    end)
-end
+-- The player health scanner reads resources without running a series.
 
--- The same adapter used by the private bridge, with a detached clock,
+-- The same adapter used by the live bridge, with a detached clock,
 -- two independent native-evidence snapshots and a queued test transport.
 function L.RunSelfTest(emit)
     emit=type(emit)=="function" and emit or function()end

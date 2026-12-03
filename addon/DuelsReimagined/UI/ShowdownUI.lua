@@ -1,5 +1,5 @@
 local _,ns=...
--- The approved preview and private-test projections share one renderer.
+-- The approved preview and live projections share one renderer.
 -- ShowdownSession owns every live action and all network / result state.
 local U={};ns.ShowdownUI=U
 local S,C=ns.Style,ns.Style.color
@@ -313,7 +313,7 @@ end
 function U.RefreshLive(s)
     if stage then return end
     local L=ns.ShowdownSession
-    if not L or not L.IsTestBuild() or not s or s.scope~="PRIVATE_TEST" or not s.id or not s.peer or not s.me
+    if not L or not L.IsEnabled() or not s or s.scope~="SHOWDOWN" or not s.id or not s.peer or not s.me
         or not ns.Settings.Get("duelHUDEnabled") or (ns.DuelHUD and ns.DuelHUD.IsInstanceHidden())
         or (ns.DuelHUD and ns.DuelHUD.IsTournamentHUDActive())
         or (ns.TournamentSession and ns.TournamentSession.IsActive())
@@ -362,7 +362,7 @@ function U.RefreshLive(s)
     fields.detail:SetText("Round "..s.round.." · First to "..s.needed)
     fields.line1:Show();fields.line2:Show();fields.line3:Show();fields.progress:Hide()
     fields.line1:SetText("");fields.line2:SetText("");fields.line3:SetText("")
-    fields.label:SetText("PRIVATE TEST · no rating or series rewards")
+    fields.label:SetText("UNRANKED · no series rewards")
     for _,chip in ipairs(fields.chips)do chip.frame:Hide()end
     local function Act(name,...)local args={...};return function()CallAction(name,s.id,unpack(args))end end
     if s.state=="incoming" or s.state=="offered" or s.state=="accepting" then
