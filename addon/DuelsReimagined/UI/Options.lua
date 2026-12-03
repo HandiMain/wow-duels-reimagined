@@ -348,8 +348,6 @@ local profileModelRow=AddToggle(appearanceCard,"options","profileShowModel","Liv
     "Display your character in 3D where available; otherwise show a portrait or class emblem.",-118,false)
 local profileBackdropRow=AddToggle(appearanceCard,"options","profileFactionBackdrop","Faction profile background",
     "Use your faction colors behind the character instead of a neutral bronze background.",-170,false)
-local shareProfileRow=AddToggle(appearanceCard,"options","shareDuelistProfile","Share my Duelist Profile",
-    "Share your equipped cosmetics and showcase with addon users targeting you while you target them. No rating or match history is sent.",-222,false)
 local autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
 local reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
@@ -1010,7 +1008,6 @@ local appearanceGroups = {
         { widget = matchFontRow },
         { widget = availability, height = 26 },
         { widget = profileModelRow }, { widget = profileBackdropRow },
-        { widget = shareProfileRow },
     }},
 }
 local handbookButton=Style.Action(behaviorCard,"Open Tutorial","footer")

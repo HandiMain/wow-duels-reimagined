@@ -60,7 +60,7 @@ local chapters={
             "Your victories tell your story.",
             {"Your profile","Open My Profile in the Hall or type /duels profile. Overview shows your character and progress, including specialization on Retail."},
             {"Explore the tabs","Visit Statistics, Career, Challenges, Achievements, Titles and Collections. Browse your progress and equip the rewards you've earned."},
-            {"Public profiles","Enable profile sharing if you'd like other addon users to see your dueling profile. You can also request profiles from other duelists."},
+            {"Public profiles","Other addon users can view your equipped cosmetics, title and showcased achievements when you target each other. Rating and match history are not sent by profile sharing."},
             "Your Combat Review notes stay private."),
         Spread("The Hall","Standings & History",
             "Want to see where you stand or remember a fight from yesterday? The Leaderboard tracks ranked competition, while Match History keeps your own duel results. Unranked wins still matter to your personal record, even though they don't move your rank.",
@@ -131,7 +131,7 @@ local chapters={
             "Make your victories your own.",
             {"Browse rewards","Open Collections or type /duels collections. Check the requirements on locked items and preview available rewards."},
             {"Equip a style","Select an unlocked background, border, effect or result style. Locked items need to be earned before you can equip them."},
-            {"Showcase achievements","Choose earned achievements for your profile showcase. Enable public profile sharing if you want other duelists to see it."},
+            {"Showcase achievements","Choose earned achievements for your profile showcase. Other addon users can see these pins through shared profiles."},
             "Cosmetic rewards change appearance, not combat power."),
     }},
     {key="challenges",short="Challenges",icon="achievements",art=9,spreads={

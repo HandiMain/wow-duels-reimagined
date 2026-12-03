@@ -197,16 +197,17 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('not ns.CompetitivePreview.IsActive()',ui)
         self.assertNotIn('PublicProfile.Request(',ui)
 
-    def test_profile_privacy_uses_central_opt_in(self):
+    def test_public_profile_sharing_has_no_preference(self):
         settings=read("Core/Settings.lua")
         options=read("UI/Options.lua")
         profile=read("Core/PublicProfile.lua")
-        self.assertIn('shareDuelistProfile = false',settings)
-        self.assertIn('AddToggle(appearanceCard,"options","shareDuelistProfile"',options)
-        self.assertIn('{ widget = shareProfileRow }',options)
-        self.assertIn('Call(ns.Settings.Get,"shareDuelistProfile")==true',profile)
-        self.assertLess(profile.index('if Call(api.canShare)~=true then return end'),profile.index('local data=api.read()'))
-        self.assertIn('canShare=P.IsSharingEnabled',profile)
+        self.assertIn('db.shareDuelistProfile = nil',settings)
+        self.assertNotIn('shareDuelistProfile = false',settings)
+        self.assertNotIn('shareProfileRow',options)
+        self.assertNotIn('shareDuelistProfile',options)
+        self.assertNotIn('shareDuelistProfile',profile)
+        self.assertNotIn('api.canShare',profile)
+        self.assertLess(profile.index('if not me or to~=me.guid or key~=peer.key then return end'),profile.index('local data=api.read()'))
 
     def test_profile_cache_is_bounded_and_display_only(self):
         profile=read("Core/PublicProfile.lua")

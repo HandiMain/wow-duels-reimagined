@@ -172,9 +172,8 @@ local function Build(api)
         local mode,nonce,client,from,to=unpack(fields)
         if not Token(nonce,40) or client~=api.kind or not Guid(from) or not Guid(to) then return end
         if mode=="R" and #fields==5 then
-            -- Sharing is independent of viewing. Only the exact observed
-            -- current target may ask; never read progression without opt-in.
-            if Call(api.canShare)~=true then return end
+            -- Public appearance is a standard feature. Only the exact
+            -- observed current target may request it; never broadcast.
             local me,peer=TargetPair(from)
             if not me or to~=me.guid or key~=peer.key then return end
             if now-lastReply<GAP then return end
@@ -218,8 +217,9 @@ local function Build(api)
     end
     function D.CanCommunicate()
         local hadSession=session~=nil
-        local ok=Active(Clock())
-        return api.available() and (ok or Call(api.canShare)==true),hadSession and not ok
+        local now=Clock()
+        local ok=Active(now)
+        return now~=nil and api.available()==true,hadSession and not ok
     end
     return D
 end
@@ -241,9 +241,6 @@ local function ReadProfile()
     end)
     return ok and result or nil
 end
-function P.IsSharingEnabled()
-    return ns.Settings~=nil and Call(ns.Settings.Get,"shareDuelistProfile")==true or false
-end
 local function Available()
     return ns.CompetitivePreview and not ns.CompetitivePreview.IsActive()
         and Call(InCombatLockdown)==false and ns.Communication.IsAvailable()==true
@@ -251,7 +248,6 @@ end
 local live=Build({kind=ns.Client.Kind(),now=function()return Call(GetTime)end,
     home=function()return Call(GetNormalizedRealmName)end,identity=ns.Group.ReadPlayerIdentity,
     normalize=ns.OpponentDiscovery.NormalizeSender,available=Available,read=ReadProfile,
-    canShare=P.IsSharingEnabled,
     prefix=tostring(math.floor(Call(GetServerTime) or 0)).."-"..tostring(math.floor((Call(GetTime) or 0)*1000)),
     send=function(body,target)return ns.Communication.Send(TAG,body,"WHISPER",target)end})
 local listeners={}

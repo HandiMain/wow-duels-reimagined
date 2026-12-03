@@ -70,7 +70,7 @@ Check(Search.Query("searchable ITEM")[1] ~= nil, "Search normalization failed")
 
 -- Settings storage and reload-button contract.
 local loader
-_G.DuelsReimaginedDB = { showInCompartment = false }
+_G.DuelsReimaginedDB = { showInCompartment = false, shareDuelistProfile = false }
 _G.CreateFrame = function()
     local frame = { scripts = {} }
     function frame:RegisterEvent() end
@@ -88,6 +88,8 @@ Settings.RegisterReloadRequired("showInCompartment")
 Check(type(loader.scripts.OnEvent) == "function", "ADDON_LOADED handler missing")
 loader.scripts.OnEvent(loader, "ADDON_LOADED", "DuelsReimagined")
 Check(Settings.Get("showInCompartment") == false, "Saved false compartment setting lost")
+Check(Settings.GetDefault("shareDuelistProfile")==nil and Settings.Get("shareDuelistProfile")==nil
+    and _G.DuelsReimaginedDB.shareDuelistProfile==nil,"retired profile sharing preference removed at load")
 Check(Settings.GetDefault("showdownConsent")==true and Settings.Get("showdownConsent")==true
     and _G.DuelsReimaginedDB.showdownConsent==true, "missing Showdown setting defaults enabled")
 Check(not Settings.NeedsReload(), "Correct saved startup setting should not need reload")
@@ -110,24 +112,11 @@ ns.AccessIcons = { Refresh=function() updates=updates+1 end }
 ns.Options = { RefreshAccessModified=function() modified=modified+1 end,
                Refresh=function() fullRefresh=fullRefresh+1 end }
 ns.Header = { RefreshAutoPeek=function() peekRefresh=peekRefresh+1 end }
--- Account-wide privacy uses the same boolean owner and defaults off.
-Check(Settings.GetDefault("shareDuelistProfile")==false and Settings.Get("shareDuelistProfile")==false,
-    "profile sharing defaults private")
+-- Public appearance sharing is not a setting, even for upgraded accounts.
 local privacyRefresh=fullRefresh
-Settings.Set("shareDuelistProfile",true)
-Check(Settings.Get("shareDuelistProfile")==true and _G.DuelsReimaginedDB.shareDuelistProfile==true
-    and Settings.IsModified("shareDuelistProfile"),"explicit profile opt-in persists")
-Check(fullRefresh==privacyRefresh+1,"profile sharing refreshes Options")
-Settings.Set("shareDuelistProfile","true")
-Check(Settings.Get("shareDuelistProfile")==true,"invalid sharing write refused")
-Settings.Reset("shareDuelistProfile")
-Check(Settings.Get("shareDuelistProfile")==false and not Settings.IsModified("shareDuelistProfile"),
-    "privacy reset restores private")
-_G.DuelsReimaginedDB.shareDuelistProfile="true"
-Check(Settings.Get("shareDuelistProfile")==false,"malformed saved privacy fails closed")
-_G.DuelsReimaginedDB.shareDuelistProfile=nil
-Check(fullRefresh==privacyRefresh+2,"reset refreshes Options")
-fullRefresh=privacyRefresh
+Settings.Set("shareDuelistProfile",false)
+Check(Settings.Get("shareDuelistProfile")==nil and _G.DuelsReimaginedDB.shareDuelistProfile==nil
+    and fullRefresh==privacyRefresh,"retired sharing preference cannot be recreated")
 -- Invitation availability defaults ON; an explicit OFF remains authoritative.
 local showdownRefresh=0
 local oldShowdown=ns.ShowdownSession

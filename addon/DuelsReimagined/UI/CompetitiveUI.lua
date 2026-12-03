@@ -1103,7 +1103,7 @@ function profile.Render()
             Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,100)
             Set(profileView.tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable")
             Place(profileView.tournamentNotice,profileView.tournamentDetails,24,200,w-48,100)
-            Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for the player's reply. Both players must target each other." or "No current shared profile. The player may be private, unavailable, or unable to reply.")
+            Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for the player's reply. Both players must target each other." or "No current shared profile. The player may be unavailable, using an incompatible addon, or unable to reply.")
             profile.dataCaption:SetText("SHARED PROFILE")
             return
         end
