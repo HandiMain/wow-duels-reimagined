@@ -110,6 +110,7 @@ UI\TournamentHUD.lua
 UI\DuelHUD.lua
 UI\DuelBoundaryUI.lua
 UI\PreparationUI.lua
+UI\VersusClash.lua
 UI\DuelCountdown.lua
 UI\DuelResult.lua
 UI\ShowdownUI.lua

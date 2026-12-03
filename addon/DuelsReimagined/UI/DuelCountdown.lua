@@ -407,6 +407,7 @@ local function BuildVersus()
     local swords=f:CreateTexture(nil,"OVERLAY")
     swords:SetTexture(VS_EMBLEMS);swords:SetTexCoord(.5/512,127.5/512,.5/512,127.5/512)
     swords:SetSize(54,54);swords:SetPoint("CENTER",f,"CENTER",0,104)
+    if ns.VersusClash then f.clash=ns.VersusClash.New(f,swords) end
     Text(f,"VS",44,0,-12,84,56,{1,.74,.36},"Fonts\\MORPHEUS.TTF")
     local sides={}
     for i=1,2 do
@@ -462,6 +463,7 @@ local function PaintPortrait(texture,data)
 end
 local function PaintVersus(data)
     BuildVersus()
+    if versus.clash then versus.clash.Reset() end
     for i,v in ipairs(data) do
         local side=versusSides[i]
         side.name:SetText(v.name)
@@ -508,11 +510,16 @@ local function ShowStage(value,seconds)
         for _,t in ipairs(sparks) do t:Hide() end
         versus:SetAlpha(1)
         if firstEntrance and not Settings.Get("reduceMotion") then
+            local clash=seconds>=.28 and versus.clash or nil
+            local span=math.min(clash and .68 or .18,seconds)
             local function Enter(_,p)
-                if Settings.Get("reduceMotion") then versus:SetAlpha(1);return end
-                versus:SetAlpha(.70+.30*p)
+                if Settings.Get("reduceMotion") then
+                    versus:SetAlpha(1);if clash then clash.Reset() end;return
+                end
+                versus:SetAlpha(.70+.30*math.min(1,p*3))
+                if clash then clash.Draw(p) end
             end
-            Enter(nil,0);Motion.Value(animKey,0,1,math.min(.18,seconds),Enter)
+            Enter(nil,0);Motion.Value(animKey,0,1,span,Enter)
         end
         return
     end
