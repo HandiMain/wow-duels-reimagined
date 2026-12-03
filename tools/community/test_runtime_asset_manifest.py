@@ -12,6 +12,30 @@ REVIEW_MODULES = {
     "Core/CombatReviewAnalysis.lua", "UI/CombatReviewDashboard.lua", "Core/DualReview.lua",
 }
 class RuntimeAssetManifestTests(unittest.TestCase):
+    def test_distribution_source_excludes_development_artifacts(self):
+        # The installable source is addon/DuelsReimagined, not the repository.
+        # Keep fixture, tool and concept files outside that directory.
+        for item in ADDON.rglob("*"):
+            rel = item.relative_to(ADDON)
+            with self.subTest(path=rel.as_posix()):
+                self.assertFalse(item.is_symlink(), "Unexpected package symlink")
+                self.assertFalse(any(part.startswith(".") or part.lower() in
+                                     {"tests", "test", "fixtures", "tools", "__pycache__"}
+                                     for part in rel.parts))
+                if not item.is_file():
+                    continue
+                self.assertNotRegex(item.stem.lower(), r"selftests?|^test_|^check_|fixture")
+                if rel.as_posix() in {"DuelsReimagined.toc", "LICENSE", "LICENSE.txt",
+                                      "NOTICE", "NOTICE.txt"}:
+                    continue
+                if rel.parts[0] in {"Core", "UI", "Community"}:
+                    self.assertEqual(item.suffix.lower(), ".lua")
+                elif rel.parts[0] == "Media":
+                    self.assertIn(item.suffix.lower(), {".png", ".blp", ".tga", ".mp3",
+                                                        ".ogg", ".wav", ".ttf", ".otf"})
+                else:
+                    self.fail("Unexpected file in installable source: " + rel.as_posix())
+
     def test_every_packaged_image_has_a_runtime_reference(self):
         toc = (ADDON / "DuelsReimagined.toc").read_text(encoding="utf-8")
         lua = "\n".join(path.read_text(encoding="utf-8")
