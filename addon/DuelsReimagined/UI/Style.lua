@@ -429,6 +429,12 @@ local PLATES = {
         atlasX=256, atlasY=0, atlasW=512, atlasH=256 },
     dark = { path=PLATE_ATLAS, w=256, h=64, cutX=24, cutY=16,
         atlasX=256, atlasY=64, atlasW=512, atlasH=256 },
+    -- Showdown archive uses isolated, existing detailed artwork. Keep the
+    -- metalwork separate from the material and all dynamic text.
+    showdownArchiveRim = { path=PLATE_ROOT .. "NotificationArt.png",
+        w=792,h=356,cutX=58,cutY=48,atlasX=8,atlasY=8,atlasW=1024,atlasH=512 },
+    showdownArchivePlaque = { path=PLATE_ROOT .. "DuelHUDPremiumParts.png",
+        w=618,h=58,cutX=25,cutY=18,atlasX=26,atlasY=162,atlasW=1024,atlasH=512 },
     -- Browse-only metallic relief, transparent corners and no baked labels.
     browsePrimary = { path=PLATE_ROOT .. "TournamentBrowseArt.png",
         w=256, h=64, cutX=20, cutY=16, atlasX=256, atlasY=120, atlasW=512, atlasH=256 },

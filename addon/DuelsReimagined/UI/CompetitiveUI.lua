@@ -1814,43 +1814,67 @@ history:HookScript("OnHide",function()historyState.ClearShowdownTrial()end)
 function historyState.BuildShowdowns()
     if historyState.showdownUI then return end
     local v={};historyState.showdownUI=v
-    local function Ornament(parent,x,y,w,h,layer,level,flip)
+    local skin="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
+    local function Art(parent,file,aw,ah,x,y,w,h,layer,level,flip)
         local tex=parent:CreateTexture(nil,layer or "ARTWORK",nil,level or 1)
-        tex:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownHistoryArt.tga")
-        tex:SetTexCoord((x+(flip and w-.5 or .5))/512,(x+(flip and .5 or w-.5))/512,(y+.5)/256,(y+h-.5)/256)
-        return ns.Chrome.Sharp(tex)
+        tex:SetTexture(skin..file)
+        tex:SetTexCoord((x+(flip and w-.5 or .5))/aw,(x+(flip and .5 or w-.5))/aw,(y+.5)/ah,(y+h-.5)/ah)
+        ns.Chrome.Sharp(tex);return tex
     end
-    v.ornament=Ornament
-    -- No generic opaque panel face over the dedicated warm material.
+    local function Laurel(parent,flip)
+        -- Isolated sculpted leaves from the approved tournament artwork.
+        return Art(parent,"TournamentBrowseArt.png",512,256,311,32,31,37,"ARTWORK",2,flip)
+    end
+    local function Glow(parent,layer,level)
+        local tex=Art(parent,"NotificationArt.png",1024,512,820,8,192,88,layer,level)
+        if tex.SetDesaturated then tex:SetDesaturated(true) end
+        tex:SetBlendMode("ADD");return tex
+    end
+    local function Strong(parent,size,color)
+        local label=S.Text(parent,"",size,color)
+        label:SetJustifyH("CENTER");label:SetWordWrap(false)
+        label:SetShadowColor(0,0,0,1);label:SetShadowOffset(1,-2)
+        return label
+    end
     local f=CreateFrame("Frame",nil,history);v.hero=f
-    f.surface=Ornament(f,256,0,256,128,"BACKGROUND",0)
-    S.Plate(f,"shellCopper",{corner=19,center=false,layer="BORDER",sublevel=5})
+    -- Crop ONLY an undecorated material region of the existing achievement
+    -- skin; no scene, baked text, character or complete screenshot.
+    f.surface=Art(f,"AchievementNotificationArt.png",1024,512,250,101,365,64,"BACKGROUND",0)
+    f.surface:SetVertexColor(.66,.62,.56,1)
+    f.centerLight=Glow(f,"BACKGROUND",2);f.centerLight:SetVertexColor(.92,.54,.23,.13)
+    f.resultLight=Glow(f,"ARTWORK",0)
+    S.Plate(f,"showdownArchiveRim",{corner=25,center=false,layer="BORDER",sublevel=5})
     f.heading=CreateFrame("Frame",nil,f)
-    f.heading.art=Ornament(f.heading,0,128,256,64,"BACKGROUND",0);f.heading.art:SetAllPoints(f.heading)
-    f.format=S.Text(f.heading,"",17,C.pale,true,"display");f.format:SetJustifyH("CENTER");f.format:SetAllPoints(f.heading)
-    f.result=S.Text(f,"",27,C.pale,true,"display");f.result:SetJustifyH("CENTER")
-    f.score=S.Text(f,"",54,GREEN,true,"display");f.score:SetJustifyH("CENTER")
-    f.colon=T(f,":",36,C.gold,"CENTER")
-    f.against=S.Text(f,"",54,RED,true,"display");f.against:SetJustifyH("CENTER")
-    f.leftLaurel=Ornament(f,128,0,128,128,"ARTWORK",1)
-    f.rightLaurel=Ornament(f,128,0,128,128,"ARTWORK",1,true)
-    f.headingLeft=Ornament(f,128,0,128,128,"ARTWORK",1)
-    f.headingRight=Ornament(f,128,0,128,128,"ARTWORK",1,true)
+    S.Plate(f.heading,"showdownArchivePlaque",{corner=13,layer="BACKGROUND",sublevel=1})
+    f.format=Strong(f.heading,17,C.pale);f.format:SetAllPoints(f.heading)
+    f.result=Strong(f,27,C.pale);f.score=Strong(f,56,GREEN)
+    f.colon=Strong(f,37,C.gold);f.colon:SetText(":")
+    f.against=Strong(f,56,RED)
+    f.leftLaurel=Laurel(f,false);f.rightLaurel=Laurel(f,true)
+    f.headingLeft=Laurel(f,false);f.headingRight=Laurel(f,true)
     f.leftIcon=CreateFrame("Frame",nil,f);f.rightIcon=CreateFrame("Frame",nil,f)
     for _,p in ipairs({f.leftIcon,f.rightIcon}) do
-        p.icon=p:CreateTexture(nil,"ARTWORK",nil,1)
-        p.ring=Ornament(p,0,0,128,128,"OVERLAY",2);p.ring:SetAllPoints(p)
+        -- Detailed, independently authored gem-studded frame. Put the icon
+        -- ABOVE the dark center so the art cannot dim the live class icon.
+        p.frameArt=Art(p,"AchievementCommonFrame.png",256,256,4,4,248,248,"ARTWORK",1)
+        p.frameArt:SetAllPoints(p)
+        p.icon=p:CreateTexture(nil,"ARTWORK",nil,2)
+        p.ring=Art(p,"DuelHUDArt.png",512,512,342,238,48,48,"ARTWORK",3)
+        p.ring:SetAlpha(.94)
+        p.jewel=Art(p,"DuelHUDPremiumParts.png",1024,512,496,2,130,57,"OVERLAY",1)
         if p.CreateMaskTexture and p.icon.AddMaskTexture then
             local mask=p:CreateMaskTexture()
-            mask:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPortraitMask.png","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+            mask:SetTexture(skin.."DuelHUDPortraitMask.png","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
             mask:SetAllPoints(p.icon);p.icon:AddMaskTexture(mask);p.mask=mask
         end
     end
     f.leftName=Text(f,19,C.pale);f.rightName=Text(f,19,C.pale,"RIGHT")
     f.leftClass=Text(f,12,C.muted);f.rightClass=Text(f,12,C.muted,"RIGHT")
-    f.footer=Ornament(f,0,128,256,64,"ARTWORK",0)
-    f.line=Hair(f);f.meta=Text(f,13,C.text)
-    f.open=S.Action(f,"View Series Details","footer",{plate="browsePrimary",text=C.pale,tooltip=false})
+    f.footer=CreateFrame("Frame",nil,f)
+    S.Plate(f.footer,"showdownArchivePlaque",{corner=12,layer="BACKGROUND",sublevel=0})
+    -- The footer's text/actions are children of the face, so never hidden by it.
+    f.line=Hair(f);f.meta=Text(f.footer,13,C.text)
+    f.open=S.Action(f.footer,"View Series Details","footer",{plate="gold",text=C.pale,tooltip=false})
     f.open:SetScript("OnClick",function()
         if not f.item then return end
         if historyState.showdownID then historyState.showdownID=nil else historyState.showdownID=f.item.id end
@@ -1859,15 +1883,16 @@ function historyState.BuildShowdowns()
     f.tiles={}
     for i=1,5 do
         local p=CreateFrame("Button",nil,f);p:RegisterForClicks("LeftButtonUp")
-        p.face=Ornament(p,256,128,128,64,"BACKGROUND",0);p.face:SetAllPoints(p)
-        p.rim=S.Plate(p,"studioSelected",{corner=8,center=false});p.rim:SetAlpha(0)
-        p.highlight=Ornament(p,256,128,128,64,"ARTWORK",1);p.highlight:SetAllPoints(p);p.highlight:SetBlendMode("ADD");p.highlight:SetAlpha(0)
-        W.PressFeedback(p,p.highlight,{corner=7,hoverAlpha=.24,clickAlpha=.42})
+        p.base=S.Plate(p,"browseCard",{corner=11,layer="BACKGROUND",sublevel=0})
+        p.light=Glow(p,"BACKGROUND",2)
+        p.rim=S.Plate(p,"gold",{corner=10,center=false,layer="BORDER"});p.rim:SetAlpha(.0)
+        p.highlight=Glow(p,"ARTWORK",1);p.highlight:SetAllPoints(p);p.highlight:SetAlpha(0)
+        W.PressFeedback(p,p.highlight,{corner=9,hoverAlpha=.24,clickAlpha=.42})
         p:HookScript("OnEnter",function(self)self.rim:SetAlpha(1)end)
         p:HookScript("OnLeave",function(self)self.rim:SetAlpha(self.selected and 1 or 0)end)
         p:HookScript("OnHide",function(self)self.rim:SetAlpha(0)end)
         p.caption=T(p,"Round "..i,12,C.pale,"CENTER")
-        p.result=S.Text(p,"",26,C.pale,true,"display");p.result:SetJustifyH("CENTER")
+        p.result=Strong(p,28,C.pale)
         p:SetScript("OnClick",function(self)
             local row=ns.HistoryRecap.SessionSelection(f.item,self.recordID)
             if not row then return end
@@ -1889,10 +1914,14 @@ function historyState.BuildShowdowns()
     end)
     local function Make(parent,click)
         local p=CreateFrame("Button",nil,parent);p:RegisterForClicks("LeftButtonUp")
-        p.rim=S.Plate(p,"studioAccordion",{corner=9,layer="BACKGROUND"})
-        p.icon=ns.Chrome.Icon(p,"Hall");p.name=Text(p,15,C.pale);p.format=Text(p,11,C.muted)
+        p.rim=S.Plate(p,"browseCard",{corner=10,layer="BACKGROUND"})
+        p.icon=Art(p,"TournamentBrowseArt.png",512,256,0,0,96,80,"ARTWORK",1);p.name=Text(p,15,C.pale);p.format=Text(p,11,C.muted)
         p.date=Text(p,12,C.text,"CENTER");p.duration=Text(p,12,C.text,"CENTER")
-        p.score=Text(p,23,C.pale,"CENTER");p.badge=Ornament(p,0,192,128,64,"ARTWORK",0);p.outcome=Text(p,13,C.pale,"CENTER");p.arrow=T(p,">",20,C.gold,"CENTER")
+        p.score=Strong(p,23,C.pale)
+        p.badge=CreateFrame("Frame",nil,p);S.Plate(p.badge,"browseCard",{corner=8,layer="BACKGROUND"})
+        p.badgeLight=Glow(p.badge,"ARTWORK",0);p.badgeLight:SetAllPoints(p.badge)
+        p.outcome=Strong(p.badge,13,C.pale);p.outcome:SetAllPoints(p.badge)
+        p.arrow=T(p,">",20,C.gold,"CENTER")
         p:SetScript("OnClick",function(self)if self.item then click(self.item)end end)
         p:HookScript("OnEnter",function(self)self.rim:SetTint(1,.93,.80)end)
         p:HookScript("OnLeave",function(self)self.rim:SetTint(1,1,1)end)
@@ -1907,10 +1936,10 @@ function historyState.BuildShowdowns()
         Place(p.duration,p,w*.51,0,w*.15,h-5);Set(p.duration,Duration(item.duration),C.text)
         Place(p.score,p,w*.66,0,w*.16,h-5);Set(p.score,"|cff83d858"..item.wins.."|r : |cffff6655"..item.losses.."|r",C.pale)
         local badgeW=math.min(100,w*.15-12);local bx=w*.82+(w*.15-12-badgeW)/2
-        local uv=item.outcome=="won" and 0 or 128
-        p.badge:SetTexCoord((uv+.5)/512,(uv+127.5)/512,192.5/256,255.5/256)
+        local color=item.outcome=="won" and GREEN or RED
         Place(p.badge,p,bx,10,badgeW,h-25)
-        Place(p.outcome,p,bx,10,badgeW,h-25);Set(p.outcome,item.outcome=="won" and "Victory" or "Defeat",item.outcome=="won" and GREEN or RED)
+        p.badgeLight:SetVertexColor(color[1],color[2],color[3],.24)
+        Set(p.outcome,item.outcome=="won" and "Victory" or "Defeat",color)
         Place(p.arrow,p,w-26,0,20,h-5)
     end
     v.list=ns.HistoryScroll.Create(history,54,Make,function(item)
@@ -1940,31 +1969,40 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
         Set(v.empty,why and "Showdown history unavailable" or "No completed Showdowns yet",C.muted)
         Place(v.empty,history,0,170,w,65);v.list:Hide();historyList:Hide();historyHeader:Hide();return
     end
-    local fw=w-18;local hh=chosen and 228 or 280
-    Place(f,history,0,126,fw,hh);Place(f.surface,f,5,5,fw-10,hh-10)
-    local cap=math.min(285,fw*.40)
-    Place(f.heading,f,(fw-cap)/2,8,cap,36)
-    Place(f.headingLeft,f,(fw-cap)/2-36,4,42,46);Place(f.headingRight,f,(fw+cap)/2-6,4,42,46)
+    local fw=w-18;local hh=chosen and 215 or 250
+    Place(f,history,0,126,fw,hh);Place(f.surface,f,8,8,fw-16,hh-16)
+    Place(f.centerLight,f,fw*.17,9,fw*.66,hh-35)
+    local cap=math.min(292,fw*.40)
+    Place(f.heading,f,(fw-cap)/2,8,cap,33)
+    Place(f.headingLeft,f,(fw-cap)/2-31,5,33,40);Place(f.headingRight,f,(fw+cap)/2-2,5,33,40)
     Set(f.format,"BEST OF "..item.bestOf.." SHOWDOWN",C.pale)
     Set(f.result,item.outcome=="won" and "VICTORY" or "DEFEAT",item.outcome=="won" and GREEN or RED)
-    Place(f.result,f,fw*.34,45,fw*.32,31)
-    Place(f.score,f,fw/2-91,74,75,58);Set(f.score,item.wins,GREEN)
-    Place(f.colon,f,fw/2-16,74,32,58)
-    Place(f.against,f,fw/2+16,74,75,58);Set(f.against,item.losses,RED)
-    Place(f.leftLaurel,f,fw/2-125,73,55,61);Place(f.rightLaurel,f,fw/2+70,73,55,61)
+    local resultColor=item.outcome=="won" and GREEN or RED
+    Place(f.resultLight,f,fw/2-102,38,204,49)
+    f.resultLight:SetVertexColor(resultColor[1],resultColor[2],resultColor[3],.20)
+    Place(f.result,f,fw*.34,41,fw*.32,31)
+    Place(f.score,f,fw/2-88,69,72,57);Set(f.score,item.wins,GREEN)
+    Place(f.colon,f,fw/2-16,69,32,57)
+    Place(f.against,f,fw/2+16,69,72,57);Set(f.against,item.losses,RED)
+    Place(f.leftLaurel,f,fw/2-132,70,43,56);Place(f.rightLaurel,f,fw/2+89,70,43,56)
     local own=data.scope=="LOCAL" and ns.Group.ReadCompetitiveIdentity("player") or nil
-    local ico=math.min(116,fw*.125)
-    local margin=math.min(65,fw*.055)
-    Place(f.leftIcon,f,margin,38,ico,ico);Place(f.rightIcon,f,fw-ico-margin,38,ico,ico)
+    local ico=math.min(chosen and 99 or 124,fw*.125)
+    local margin=math.min(97,fw*.081)
+    Place(f.leftIcon,f,margin,chosen and 40 or 33,ico,ico);Place(f.rightIcon,f,fw-ico-margin,chosen and 40 or 33,ico,ico)
     for _,entry in ipairs({{f.leftIcon,own and own.class or (historyState.showdownTrial and "PRIEST")},{f.rightIcon,item.identity and item.identity.class}}) do
         local p=entry[1];local icon=p.icon
         local path=entry[2] and "Interface\\Icons\\ClassIcon_"..entry[2] or "Interface\\Icons\\INV_Misc_QuestionMark"
-        Place(icon,p,ico*.18,ico*.15,ico*.64,ico*.64)
+        Place(icon,p,ico*.19,ico*.19,ico*.62,ico*.62)
         if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,icon,path) then icon:SetTexture(path);icon:SetTexCoord(.07,.93,.07,.93) end
+        icon:SetVertexColor(1,1,1,1);icon:SetAlpha(1)
+        -- HUD ring is behind the icon rather than covering its face.
+        p.ring:SetDrawLayer("ARTWORK",1)
+        Place(p.ring,p,ico*.115,ico*.115,ico*.77,ico*.77)
+        Place(p.jewel,p,ico*.29,ico*.85,ico*.42,ico*.18)
     end
     local side=math.max(35,fw*.34-ico-margin-12)
-    Place(f.leftName,f,ico+margin+9,66,side,27);Place(f.leftClass,f,ico+margin+9,94,side,20)
-    Place(f.rightName,f,fw-ico-margin-9-side,66,side,27);Place(f.rightClass,f,fw-ico-margin-9-side,94,side,20)
+    Place(f.leftName,f,ico+margin+8,61,side,27);Place(f.leftClass,f,ico+margin+8,89,side,20)
+    Place(f.rightName,f,fw-ico-margin-8-side,61,side,27);Place(f.rightClass,f,fw-ico-margin-8-side,89,side,20)
     Set(f.leftName,own and own.name or "You",C.pale);Set(f.leftClass,own and own.class and ((LOCALIZED_CLASS_NAMES_MALE or {})[own.class] or own.class) or "Your character",C.muted)
     Set(f.rightName,item.identity and item.identity.name or "Unknown opponent",C.pale)
     local class=item.identity and item.identity.class
@@ -1975,21 +2013,22 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
         local row=item.members[i];tile.recordID=row and row.id;tile:SetShown(row~=nil)
         if row then
             tile.selected=row.id==expandedId;tile.rim:SetAlpha(tile.selected and 1 or 0)
-            local _,color=Outcome(row.outcome);local uv=row.outcome=="won" and 256 or 384
-            for _,tex in ipairs({tile.face,tile.highlight}) do tex:SetTexCoord((uv+.5)/512,(uv+127.5)/512,128.5/256,191.5/256) end
-            local th=chosen and 45 or 61
-            Place(tile,f,start+(i-1)*(tileW+10),chosen and 134 or 151,tileW,th)
-            Place(tile.caption,tile,0,3,tileW,17);Place(tile.result,tile,0,20,tileW,th-23)
+            local _,color=Outcome(row.outcome)
+            local th=chosen and 45 or 58
+            Place(tile,f,start+(i-1)*(tileW+10),chosen and 122 or 139,tileW,th)
+            Place(tile.light,tile,6,th*.30,tileW-12,th*.60)
+            tile.light:SetVertexColor(color[1],color[2],color[3],.57)
+            tile.highlight:SetVertexColor(color[1],color[2],color[3],1)
+            Place(tile.caption,tile,0,3,tileW,17);Place(tile.result,tile,0,19,tileW,th-22)
             Set(tile.result,row.outcome=="won" and "W" or "L",color)
         end
     end
-    Place(f.footer,f,12,hh-43,fw-24,37)
-    f.footer:SetAlpha(.70)
+    Place(f.footer,f,12,hh-43,fw-24,36)
     Place(f.line,f,18,hh-44,fw-36,1)
-    local bw=math.min(220,fw*.30)
-    Place(f.meta,f,18,hh-37,fw-bw-38,29)
+    local bw=math.min(218,fw*.30)
+    Place(f.meta,f.footer,12,3,fw-bw-54,29)
     Set(f.meta,ns.HistoryRecap.Date(item).." UTC  •  "..Duration(item.duration).." span  •  Unranked series",C.text)
-    Place(f.open,f,fw-bw-12,hh-35,bw,28);f.open.label:SetText(chosen and "Back to Showdowns" or "View Series Details")
+    Place(f.open,f.footer,fw-24-bw-4,4,bw,28);f.open.label:SetText(chosen and "Back to Showdowns" or "View Series Details")
     local top=126+hh+9
     if chosen then
         v.list:Hide();historyHeader:Show();historyList:Show()
