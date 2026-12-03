@@ -1,7 +1,9 @@
 local ns={}
 assert(loadfile("addon/DuelsReimagined/Core/Challenges.lua"))("DuelsReimagined",ns)
 local Q=ns.Challenges
-assert(Q.RunSelfTest())
+assert(Q.RunSelfTest==nil,"synthetic challenge tests must not ship")
+local tests=assert(loadfile("tools/community/fixtures/ProgressionSelfTests.lua"))("DuelsReimagined",ns)
+assert(tests.Challenges())
 for _,client in ipairs({"retail","forever"}) do
     local variants,n={},0
     for _,week in ipairs({false,true}) do

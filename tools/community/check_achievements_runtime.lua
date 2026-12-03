@@ -70,6 +70,10 @@ for _,scope in ipairs({"SIMULATED","PRIVATE_TEST"}) do
     assert(Row(ns.Achievements.Evaluate(data,{r},"LOCAL"),"tourwin").unavailable)
     assert(not Row(ns.Achievements.Evaluate(data,{r},scope=="SIMULATED" and "PRIVATE_TEST" or "SIMULATED"),"tourwin").earned)
 end
-assert(ns.Achievements.RunExpansionSelfTest())
+assert(ns.Achievements.RunExpansionSelfTest==nil and ns.Achievements.RunTournamentSelfTest==nil,
+    "synthetic achievement tests must not ship")
+local tests=assert(loadfile("tools/community/fixtures/ProgressionSelfTests.lua"))("DuelsReimagined",ns)
+assert(tests.Tournament())
+assert(tests.Expansion())
 assert(_G.DuelsReimaginedCompetitiveDB==nil and _G.DuelsReimaginedCharacterDB==nil)
 print("Duel-only achievements: PASS (catalogue, evidence, streaks, simulation isolation, duplicate and disabled gates)")

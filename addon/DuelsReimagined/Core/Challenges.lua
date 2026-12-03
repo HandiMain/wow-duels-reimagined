@@ -189,29 +189,3 @@ function Q.Model(raw,t,client,disabled)
     end
     return out
 end
-function Q.RunSelfTest()
-    for _,client in ipairs({"retail","forever"}) do
-        for _,week in ipairs({false,true}) do
-            for i=1,120 do
-                local a,b=Rotation(i,week,client),Rotation(i+1,week,client)
-                for slot=1,3 do assert(a[slot].key~=b[slot].key) end
-            end
-        end
-    end
-    local t=1764547200 -- UTC Monday
-    local actor,peer="Player-1-A","Player-1-B"
-    local function row(time,outcome,p) return {kind="standard",time=time,outcome=outcome,opponent=p or peer,class="MAGE",duration=120} end
-    local a=assert(Q.Observe(nil,row(t,"lost"),actor,"retail"))
-    a=assert(Q.Observe(a,row(t+1,"won"),actor,"retail"))
-    a=assert(Q.Observe(a,row(t+2,"won"),actor,"retail"))
-    local b=assert(Q.Observe(a,row(t+3,"won"),"Player-1-C","retail"))
-    assert(b.day.duels==3 and b.week.duels==3 and b.day.rematch==1 and b.day.streak==0)
-    local nextDay=assert(Q.Observe(b,row(t+DAY,"won"),actor,"retail"))
-    assert(nextDay.day.duels==1 and nextDay.week.duels==4 and nextDay.dailyTotal>=b.dailyTotal)
-    local nextWeek=assert(Q.Observe(nextDay,row(t+7*DAY,"won"),actor,"retail"))
-    assert(nextWeek.week.duels==1 and nextWeek.weeklyTotal>=nextDay.weeklyTotal)
-    assert(not Q.Observe(nextWeek,row(t,"won"),actor,"retail"))
-    local model=Q.Model(nextWeek,t+7*DAY,"retail",true)
-    assert(not model.available and #model.daily==3 and #model.weekly==3)
-    return true
-end
