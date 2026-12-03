@@ -8,6 +8,8 @@ do
 local P=assert(ns.LeaderboardSync)
 local RULE="elo-trial-2"
 local GROUPS,LIMIT=ns.MatchLedger.GetSegmentCount(),ns.MatchLedger.GetCapacity()
+-- Same shared segment mapping used by the production synchronization engine.
+local Group=assert(ns.MatchLedger.SegmentForID)
 local function Open(client,saved,epoch)
     if epoch~=nil then return P.OpenSeasonSimulated(client,epoch,saved) end
     return P.OpenSimulated(client,saved)
