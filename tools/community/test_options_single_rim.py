@@ -19,18 +19,11 @@ class SingleRimOptionsTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(b).hexdigest(),
                          "1981b7fc18b5c0e77a5079470524624e2f329fec8a7093e9237279ea5a4755c9")
         o=lua("UI/Options.lua")
-        self.assertEqual(o.count('Style.Plate(card, "cardBody", { corner=15 })'),1)
-        self.assertNotIn('Style.Plate(headingBand, "cardHeading"',o)
-        for marker in (
-            'headingBand:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -6)',
-            'headingBand:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -6)',
-            'divider:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -82)',
-            'divider:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -82)',
-            'card.optionsBand:SetHeight(BANNER_HEIGHT)',
-            'widget.optionsY = sectionY + y',
-            'function appearance:Relayout(width)',
-            'function interface:Relayout(width)',
-        ):self.assertIn(marker,o)
+        self.assertEqual(o.count('Style.Plate(card,"cardBody",{corner=9})'),1)
+        self.assertEqual(o.count('Style.Plate(band,"cardHeading",{corner=8})'),1)
+        self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
+        self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
+        self.assertIn('widget.optionsY=sectionY+y',o)
 
     def test_simple_icons_remain_two_distinct_live_tabs(self):
         b=(SKIN/"DuelTabIcons.tga").read_bytes()

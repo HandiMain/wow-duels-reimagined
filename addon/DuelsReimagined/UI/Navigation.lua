@@ -58,14 +58,8 @@ local sections = {
     } },
     { key = "patchnotes", label = "Patch Notes", icon = "PatchNotes", footerWidths = {98,124}, pages = {} },
     { key = "options", label = "Options", icon = "Options", footerWidths = {82,104}, pages = {
-        { key = "options", label = "Appearance", title = "Appearance",
-          subtitle = "Make the interface your own." },
-        { key = "interface", label = "Interface", title = "Interface",
-          subtitle = "Control how the window behaves while you play." },
-        { key = "widget", label = "Widget", title = "Widget",
-          subtitle = "Customize your duel companion and notifications." },
-        { key = "combatvisuals", label = "Combat Visuals", title = "Combat Visuals",
-          subtitle = "Customize the effects you see during duels." },
+        { key = "options", label = "Options", title = "Options",
+          subtitle = "Configure the addon to your preference." },
     } },
 }
 
@@ -635,6 +629,8 @@ ns.Navigation = {
             offset=pageKey=="combat-review" and offset or 0
             sectionKey,pageKey="review","combat-review"
         end
+        local oldOptionsSection=sectionKey=="options" and ({interface="Window Behavior",widget="Duel Widget",combatvisuals="Combat Visuals"})[pageKey]
+        if oldOptionsSection then pageKey,offset="options",0 end
         if sectionKey and pageKey and
             not (sectionKey == "wargames" and not ns.Client.IsRetail()) then
             for i, section in ipairs(sections) do
@@ -643,6 +639,7 @@ ns.Navigation = {
                         if page.key == pageKey or (sectionKey=="leaderboard" and pageKey=="profile" and page.key=="standings") then
                             scrollMemory[sectionKey .. ":" .. page.key] = pageKey=="profile" and 0 or offset
                             Select(i, j, true, false, true)
+                            if oldOptionsSection and ns.Options then ns.Options.JumpSection(oldOptionsSection) end
                             return
                         end
                     end
@@ -671,12 +668,15 @@ ns.Navigation = {
     SelectKey = function(sectionKey, pageKey)
         -- Compatibility for old direct-review links only; removed lessons stay removed.
         if sectionKey=="academy" and pageKey=="combat-review" then sectionKey="review" end
+        local oldOptionsSection=sectionKey=="options" and ({interface="Window Behavior",widget="Duel Widget",combatvisuals="Combat Visuals"})[pageKey]
+        if oldOptionsSection then pageKey="options" end
         for sectionIndex, section in ipairs(sections) do
             if section.key == sectionKey then
                 for pageIndex, page in ipairs(section.pages) do
                     if page.key == pageKey then
                         if not PageAvailable(section,page) then return false end
                         Select(sectionIndex, pageIndex)
+                        if oldOptionsSection and ns.Options then ns.Options.JumpSection(oldOptionsSection) end
                         return true
                     end
                 end

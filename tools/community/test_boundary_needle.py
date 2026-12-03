@@ -46,5 +46,10 @@ class BoundaryNeedleTests(unittest.TestCase):
         options = (ROOT / "UI" / "Options.lua").read_text()
         settings = (ROOT / "Core" / "Settings.lua").read_text()
         for key in ("boundaryDistanceUnit","boundaryDistanceMode","boundaryVisibility","boundaryPreviewScenario","boundaryPredictive","boundaryReturnGuidance","boundaryReturnFlash","boundaryDynamicRing","boundaryPalette","boundarySafeColor","boundaryNearColor","boundaryOutsideColor","boundaryOpacity","boundaryResponsiveness","boundaryGlow","boundaryRingThickness"):
-            self.assertIn(key, options)
+            fixed = {"boundaryPreviewScenario","boundaryPredictive","boundaryReturnGuidance","boundaryReturnFlash","boundaryDynamicRing","boundaryResponsiveness","boundaryGlow"}
+            if key in fixed:
+                self.assertNotIn('"'+key+'"', options)
+                self.assertIn(key, settings.split("local fixedPreferences = {",1)[1].split("}",1)[0])
+            else:
+                self.assertIn(key, options)
             self.assertIn(key, settings)

@@ -11,15 +11,13 @@ def lua(path):
 
 class ApprovedOptionsPolishTests(unittest.TestCase):
     def test_banners_fit_card_rim_and_leave_controls_below(self):
-        o = lua("UI/Options.lua")
-        self.assertIn('headingBand:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -6)',o)
-        self.assertIn('headingBand:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -6)',o)
-        self.assertIn('local BANNER_LEFT, BANNER_RIGHT = 112, 160',o)
-        self.assertIn('local BANNER_HEIGHT = 72',o)
-        self.assertIn('local ROW_TOP = 90',o)
-        self.assertIn('widget.optionsY = sectionY + y',o)
+        o=lua("Options.lua")
+        self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
+        self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
+        self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)',o)
+        self.assertIn('local y=large and 50 or 39',o)
+        self.assertIn('widget.optionsY=sectionY+y',o)
         self.assertIn('function appearance:Relayout(width)',o)
-        self.assertIn('function interface:Relayout(width)',o)
 
     def test_footer_text_is_clamped_by_its_button_at_every_font_refresh(self):
         s,n,f = (lua(p) for p in

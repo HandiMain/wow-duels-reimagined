@@ -733,7 +733,7 @@ function Window.ShowPage(page)
     local isCustomPage = isOptions or isCommunity or isPatchNotes or isAddonStatus or isWarGames or isCompetitive or isAchievements or isTournament or isCombatReview
     -- Hall artwork stays Hall-only. Other owners present their own pages.
     title:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
-    titleRule:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
+    titleRule:SetShown(not isOptions and not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
     subtitle:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
     watermark:SetShown(not isCustomPage)
     emptyHeading:SetShown(not isCustomPage)

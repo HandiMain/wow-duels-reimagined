@@ -13,27 +13,18 @@ SOURCE = (BASE / "UI" / "Options.lua").read_text(encoding="utf-8")
 
 class AppearanceHeaderRepairTests(unittest.TestCase):
     def test_appearance_palette_retained_and_all_text_uses_shared_font(self):
-        self.assertIn('local isAppearance = key == "appearance"', SOURCE)
-        self.assertIn('palette:SetTexture(COMPLETE_PALETTE)', SOURCE)
-        self.assertIn('motifPalette:SetTexture(COMPLETE_PALETTE)', SOURCE)
-        self.assertIn('palette:SetPoint("CENTER", header, "LEFT", 50, 0)', SOURCE)
-        self.assertIn('motifPalette:SetPoint("CENTER", header, "RIGHT", -69, 0)', SOURCE)
-        self.assertIn('card.appearancePalette, card.appearanceMotifPalette = palette, motifPalette', SOURCE)
-        self.assertIn('local name = Style.Text(header, title, 20, C.pale)', SOURCE)
-        self.assertIn('local sub = Style.Text(header, bannerSubtitles[key], 10, C.muted)', SOURCE)
+        self.assertIn("DuelPaletteMarks.tga", SOURCE)
+        self.assertIn('mark:SetSize(25,25)', SOURCE)
+        self.assertIn('local name=Style.Text(header,title,20,C.pale)', SOURCE)
         self.assertNotIn(':SetFont(', SOURCE)
         self.assertNotIn(':CreateFontString(', SOURCE)
 
     def test_visual_height_and_responsive_fit_are_safe(self):
         self.assertTrue((BASE / "Media" / "Skin" / "DuelPaletteMarks.tga").is_file())
-        self.assertIn('name:SetPoint("TOPLEFT",header,"TOPLEFT",88,-10)', SOURCE)
-        self.assertIn('sub:SetPoint("TOPLEFT",header,"TOPLEFT",88,-42)', SOURCE)
-        self.assertIn('name:SetSize(room,30);sub:SetSize(room,19)', SOURCE)
-        self.assertIn('Style.ConstrainText(name,room,30,9)', SOURCE)
-        self.assertIn('Style.ConstrainText(sub,room,19,7)', SOURCE)
-        self.assertIn('headingBand:SetClipsChildren(false)', SOURCE)
-        self.assertIn('local BANNER_HEIGHT = 72', SOURCE)
-        self.assertLess(42 + 19, 72)
+        self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)', SOURCE)
+        self.assertIn('local y=large and 50 or 39', SOURCE)
+        self.assertLess(34,39)
+        self.assertLess(44,50)
 
     def test_complete_palette_image_is_wow_compatible(self):
         data = (BASE / "Media" / "Skin" / "DuelPaletteMarks.tga").read_bytes()
@@ -46,20 +37,14 @@ class AppearanceHeaderRepairTests(unittest.TestCase):
         self.assertLess(sum(1 for p in alpha if p == 255), 2500)
         self.assertGreater(len(set(alpha)), 3)
 
-    def test_other_banners_and_options_controls_unchanged(self):
-        self.assertIn("local left = Slice(0, BANNER_LEFT)", SOURCE)
-        self.assertIn(
-            "local right = Slice(BANNER_CELL_W - BANNER_RIGHT, BANNER_CELL_W)",
-            SOURCE)
-        self.assertEqual(SOURCE.count("Section("), 14)  # helper plus thirteen approved cards
-        self.assertIn('Section(boundaryCard,"widget","Boundary Assistant",', SOURCE)
-        self.assertIn('Section(preparationCard,"widget","Duel Preparation",', SOURCE)
-        self.assertIn('Section(resultCard,"result","Duel Result",', SOURCE)
+    def test_ten_headers_and_options_controls(self):
+        self.assertEqual(SOURCE.count("Section("),11)
+        self.assertIn('Section(boundaryCard,"Boundary Assistant",', SOURCE)
+        self.assertIn('Section(preparationCard,"Duel Preparation",', SOURCE)
+        self.assertIn('Section(countdownCard,"Combat Visuals",', SOURCE)
         self.assertIn("function appearance:Relayout(width)", SOURCE)
-        self.assertIn("function interface:Relayout(width)", SOURCE)
         self.assertIn('ns.Search.Register("setting:" .. key', SOURCE)
         self.assertNotIn('SetScript("OnUpdate"', SOURCE)
-
 
 if __name__ == "__main__":
     unittest.main()

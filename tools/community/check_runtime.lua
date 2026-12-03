@@ -204,8 +204,8 @@ Settings.Set("duelHUDOpacity",2);Check(Settings.Get("duelHUDOpacity")==1,"HUD up
 Settings.Set("duelHUDOpacity",.5);Settings.Reset("duelHUDOpacity")
 Check(Settings.Get("duelHUDOpacity")==1 and not Settings.IsModified("duelHUDOpacity") and opacityChanges==5,"HUD opacity reset")
 Check(math.abs(Settings.Get("widgetTransparency")-.65)<.001,"HUD opacity does not affect launcher")
-Settings.Set("duelHUDAdaptive",false);Check(Settings.Get("duelHUDAdaptive")==false,"adaptive off")
-Settings.Reset("duelHUDAdaptive");Check(Settings.Get("duelHUDAdaptive")==true and hudChanges==2,"adaptive reset")
+Settings.Set("duelHUDAdaptive",false);Check(Settings.Get("duelHUDAdaptive")==true,"adaptive always on")
+Settings.Reset("duelHUDAdaptive");Check(Settings.Get("duelHUDAdaptive")==true and hudChanges==0,"retired adaptive preference has no writes")
 _G.DuelsReimaginedDB.duelHUDOpacity="bad";Check(Settings.Get("duelHUDOpacity")==1,"invalid opacity uses default")
 ns.DuelHUD=nil
 Check(Settings.Get("duelCountdownStyle")=="impact" and #Settings.GetCountdownStyles()==9,"countdown style defaults")

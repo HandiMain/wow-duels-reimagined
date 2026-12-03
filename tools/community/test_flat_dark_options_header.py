@@ -21,28 +21,11 @@ class FlatDarkOptionsHeaderTests(unittest.TestCase):
 
     def test_clean_top_over_source_card_plate_below_live_art(self):
         src=(ROOT/"UI/Options.lua").read_text(encoding="utf-8")
-        for needle in (
-            'Style.Plate(card, "cardBody", { corner=15 })',
-            'local cleanTop = card:CreateTexture(nil, "BORDER", nil, 5)',
-            'cleanTop:SetColorTexture(unpack(C.window))',
-            'cleanTop:SetPoint("TOPLEFT", card, "TOPLEFT", 5, -5)',
-            'cleanTop:SetPoint("TOPRIGHT", card, "TOPRIGHT", -5, -5)',
-            'cleanTop:SetHeight(21)',
-            'left:SetPoint("LEFT", header, "LEFT", 0, 0)',
-            'right:SetPoint("RIGHT", header, "RIGHT", 0, 0)',
-            'divider:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -82)',
-            'local ROW_TOP = 90',
-            "function appearance:Relayout(width)",
-            "function interface:Relayout(width)",
-        ):
-            self.assertIn(needle,src)
-        self.assertLess(src.index('Style.Plate(card, "cardBody"'),
-                        src.index('local cleanTop = card:CreateTexture('))
-        self.assertLess(src.index('local cleanTop = card:CreateTexture('),
-                        src.index('local headingBand = CreateFrame('))
-        self.assertEqual(src.count('Style.Plate(card, "cardBody"'),1)
-        self.assertNotIn('BANNER_AMBIENT',src)
-        self.assertNotIn('Style.Plate(headingBand, "cardHeading"',src)
+        self.assertEqual(src.count('Style.Plate(card,"cardBody",{corner=9})'),1)
+        self.assertEqual(src.count('Style.Plate(band,"cardHeading",{corner=8})'),1)
+        self.assertIn('band:SetHeight(34)',src)
+        self.assertIn('local y=large and 50 or 39',src)
+        self.assertNotIn("BANNER_AMBIENT",src)
 
     def test_shared_card_plate_and_approved_other_ui_untouched(self):
         style=(ROOT/"UI/Style.lua").read_text(encoding="utf-8")

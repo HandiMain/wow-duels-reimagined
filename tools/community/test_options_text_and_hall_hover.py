@@ -7,31 +7,15 @@ import unittest
 ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
 def lua(name): return (ROOT/"UI"/name).read_text(encoding="utf-8")
 class TextSafeOptionsAndHoverTests(unittest.TestCase):
-    def test_all_eight_banners_have_safe_text_height_and_row_separation(self):
+    def test_all_ten_headers_have_safe_text_height_and_row_separation(self):
         o=lua("Options.lua")
-        for t in (
-            'local BANNER_HEIGHT = 72',
-            'local ROW_TOP = 90',
-            'headingBand:SetHeight(72)',
-            'math.max(1, height - 8) / BANNER_CELL_H',
-            'left:SetPoint("LEFT", header, "LEFT", 0, 0)',
-            'right:SetPoint("RIGHT", header, "RIGHT", 0, 0)',
-            'divider:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -82)',
-            'local y = largeText and 104 or ROW_TOP',
-            'function appearance:Relayout(width)',
-            'function interface:Relayout(width)',
-        ): self.assertIn(t,o)
-        self.assertEqual(o.count('Section('),14)
-        self.assertIn('Section(boundaryCard,"widget","Boundary Assistant",',o)
-        self.assertIn('Section(preparationCard,"widget","Duel Preparation",', o)
-        self.assertIn('Section(resultCard,"result","Duel Result",',o)
-        self.assertIn('headingBand:SetClipsChildren(false)',o)
-        self.assertIn('(width - 24) / BANNER_REFERENCE_WIDTH',o)
-        self.assertIn("DuelOptionsBanner.png",o)
-        self.assertNotIn("DuelBannerAmbient.png",o)
-        self.assertNotIn("local center = Slice(",o)
-        self.assertLess(6+72,82) # card-header end before divider
-        self.assertLess(82,90) # divider before first live row
+        self.assertEqual(o.count('Section('),11)
+        self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)',o)
+        self.assertIn('local y=large and 50 or 39',o)
+        self.assertIn('widget:LayoutForWidth(usable,not large,true)',o)
+        self.assertIn('entry.line:SetShown(visible)',o)
+        self.assertLess(34,39)
+        self.assertLess(44,50)
 
     def test_large_window_uses_short_gradients_not_stretched_masks(self):
         style=lua("Style.lua")

@@ -34,47 +34,16 @@ class ApprovedOptionsBannersTests(unittest.TestCase):
         self.assertEqual(p,len(data))
         self.assertIn(b"IDAT",seen)
 
-    def test_original_atlas_kept_and_all_banner_text_live(self):
-        src = OPTIONS.read_text(encoding="utf-8")
-        self.assertIn("DuelOptionsBanner.png",src)
-        self.assertNotIn("DuelBannerAmbient.png",src)
-        self.assertNotIn("local center = Slice(",src)
-        self.assertNotIn("DuelOptionsCategoryArt.png",src)
-        self.assertNotIn('Style.Plate(headingBand, "cardHeading"',src)
-        self.assertNotIn('local heading = Style.Text(header, title',src)
-        self.assertNotIn('local detail = Style.Text(header',src)
-        self.assertEqual(src.count('Section('),14)
-        self.assertIn('Section(boundaryCard,"widget","Boundary Assistant",',src)
-        self.assertIn('Section(preparationCard,"widget","Duel Preparation",', src)
-        self.assertIn('Section(resultCard,"result","Duel Result",',src)
-        self.assertIn('local isAppearance = key == "appearance"',src)
-        self.assertIn('DuelPaletteMarks.tga',src)
-        self.assertIn('motifPalette:SetTexture(COMPLETE_PALETTE)',src)
-        self.assertIn('local name = Style.Text(header, title, 20, C.pale)',src)
-        self.assertIn('local sub = Style.Text(header, bannerSubtitles[key], 10, C.muted)',src)
-        self.assertIn('appearance="FONT MATCHING & VISUAL IDENTITY"',src)
+    def test_compact_headers_use_native_plate_and_live_labels(self):
+        src=OPTIONS.read_text(encoding="utf-8")
+        self.assertEqual(src.count('Section('),11)
+        self.assertIn('Style.Plate(band,"cardHeading",{corner=8})',src)
+        self.assertIn('local name=Style.Text(header,title,20,C.pale)',src)
+        self.assertIn("DuelPaletteMarks.tga",src)
+        self.assertIn("widget.optionsY=sectionY+y",src)
+        self.assertIn("ns.Tooltips.Bind(header,{title=title,detail=help})",src)
         self.assertNotIn(':SetFont(',src)
-        self.assertIn('local BANNER_LEFT, BANNER_RIGHT = 112, 160',src)
-        for key in ("appearance","motion","access","minimap","typography","notifications","widget","widgetNotifications"):
-            self.assertIn("    "+key+" = ",src)
-            self.assertIn('Section(',src)
-        for name in ("Appearance","Window & Motion","Game Access",
-                     "Minimap & Launcher","Typography","Notifications & Help"):
-            self.assertIn('"'+name+'"',src)
-        for needle in (
-            "local function Slice(fromX, toX)",
-            "local left = Slice(0, BANNER_LEFT)",
-            'left:SetPoint("LEFT", header, "LEFT", 0, 0)',
-            "local right = Slice(BANNER_CELL_W - BANNER_RIGHT, BANNER_CELL_W)",
-            'header:SetScript("OnSizeChanged", FitSlices)',
-            "ns.Tooltips.Bind(header, {",
-            "function appearance:Relayout(width)",
-            "function interface:Relayout(width)",
-            'ns.Search.Register("setting:" .. key',
-            "widget.optionsY = sectionY + y",
-            'if widget.LayoutForWidth then',
-        ):
-            self.assertIn(needle,src)
+        self.assertNotIn("DuelBannerAmbient.png",src)
 
 if __name__ == "__main__":
     unittest.main()

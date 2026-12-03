@@ -13,14 +13,10 @@ class OptionsVisualCorrectionTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(b).hexdigest(),
             "1981b7fc18b5c0e77a5079470524624e2f329fec8a7093e9237279ea5a4755c9")
         o=source("UI/Options.lua")
-        for s in ("BANNER_ATLAS_W, BANNER_ATLAS_H = 2048, 256",
-                  "BANNER_CELL_W, BANNER_CELL_H = 640, 80",
-                  "BANNER_LEFT, BANNER_RIGHT = 112, 160",
-                  'headingBand:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -6)',
-                  'headingBand:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -6)',
-                  "function interface:Relayout(width)",
-                  "function appearance:Relayout(width)"):
-            self.assertIn(s,o)
+        self.assertIn('Style.Plate(band,"cardHeading",{corner=8})',o)
+        self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
+        self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
+        self.assertIn('function appearance:Relayout(width)',o)
     def test_legible_gold_symbols_preserve_native_tab_interaction(self):
         b=(ROOT/"Media/Skin/DuelTabIcons.tga").read_bytes()
         self.assertEqual(struct.unpack_from("<HH",b,12),(128,64))

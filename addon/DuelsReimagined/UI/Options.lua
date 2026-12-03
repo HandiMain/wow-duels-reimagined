@@ -6,13 +6,11 @@ local Theme, Window, Fonts = ns.Theme, ns.Window, ns.Fonts
 local Options = {}
 ns.Options = Options
 
--- One scroll owner per Options page. Only section cards get outlines; the
--- scroll content itself is transparent, so separate groups do not blend into
--- one giant panel. The same shared thumb supports smaller window sizes.
+-- One scroll owner for the entire Options page; rows retain their native controls.
 local function Page(contentHeight)
     local scroll = CreateFrame("ScrollFrame", nil, Window.content)
     -- Leave a comfortable gap below the page subtitle, even with a short card.
-    scroll:SetPoint("TOPLEFT", Window.content, "TOPLEFT", 26, -153)
+    scroll:SetPoint("TOPLEFT", Window.content, "TOPLEFT", 18, -76)
     scroll:SetPoint("BOTTOMRIGHT", Window.content, "BOTTOMRIGHT", -26, 17)
     scroll:EnableMouseWheel(true)
     local content = CreateFrame("Frame", nil, scroll)
@@ -57,246 +55,80 @@ local function Page(contentHeight)
     return content
 end
 
--- The approved gold icon/title/subtitle/motif artwork now has genuinely
--- cleaned alpha. A brown source strip ALSO exists inside the original
--- cardBody 9-slice's upper edge. Card() masks only its interior inset while
--- leaving the perimeter texture and its corners intact; no separate banner
--- backdrop or stretched center slice is needed.
-
+-- Compact full-width sections use existing copper plate art, with live
+-- labels and native controls. No flattened settings image.
 local function Card(page, y, height)
-    local card = CreateFrame("Frame", nil, page)
-    card:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
-    card:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, -y)
+    local card=CreateFrame("Frame",nil,page)
+    card:SetPoint("TOPLEFT",page,"TOPLEFT",0,-y)
+    card:SetPoint("TOPRIGHT",page,"TOPRIGHT",-18,-y)
     card:SetHeight(height)
-    Style.Plate(card, "cardBody", { corner=15 })
-
-    -- The brown band was baked into the top of the cardBody 9-slice atlas,
-    -- NOT into the old banner gradient alone. The shared plate retains the
-    -- approved copper outer rim, but this inset, near-black underlay hides
-    -- the source's sepia top fill without covering those outside gold edges.
-    -- BORDER sublevel 5 draws above cardBody's sublevel 4 and below ALL
-    -- interactive rows, titles, icons and gold decorative text.
-    local cleanTop = card:CreateTexture(nil, "BORDER", nil, 5)
-    cleanTop:SetColorTexture(unpack(C.window))
-    cleanTop:SetPoint("TOPLEFT", card, "TOPLEFT", 5, -5)
-    cleanTop:SetPoint("TOPRIGHT", card, "TOPRIGHT", -5, -5)
-    cleanTop:SetHeight(21)
-
-    -- The banner is inset past the card's existing gold rim. It has NO
-    -- baked strokes: only artwork/title/subtitle/motif can paint here.
-    local headingBand = CreateFrame("Frame", nil, card)
-    headingBand:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -6)
-    headingBand:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -6)
-    headingBand:SetHeight(72)
-    headingBand:EnableMouse(false)
-    -- The fixed artwork includes full-height glyphs and subtitle descenders;
-    -- clipping this frame cuts letters at some render scales.
-    if headingBand.SetClipsChildren then headingBand:SetClipsChildren(false) end
-    card.optionsBand = headingBand
-
-    -- A single native divider links the banner to the real settings body.
-    -- The frame's existing 9-slice alone owns all four outside edges.
-    local divider = Style.Fill(card, C.goldDim, "ARTWORK")
-    divider:ClearAllPoints()
-    divider:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -82)
-    divider:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -82)
-    divider:SetHeight(1)
-    divider:SetAlpha(0.60)
-    card.optionsDivider = divider
-    card.scrollOwner, card.scrollTop = page.scrollOwner, y
+    Style.Plate(card,"cardBody",{corner=9})
+    local band=CreateFrame("Frame",nil,card)
+    band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)
+    band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)
+    band:SetHeight(34)
+    band:EnableMouse(false)
+    Style.Plate(band,"cardHeading",{corner=8})
+    card.optionsBand=band
+    card.scrollOwner,card.scrollTop=page.scrollOwner,y
     return card
 end
 
-local appearance = Page(130)
-local interface = Page(740)
-local widgetPage = Page(480)
-local combatVisuals = Page(180)
-if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Appearance",appearance.scrollOwner) end
-if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Interface",interface.scrollOwner) end
-
--- Four subcategories, one Options owner and one responsive layout.
-local appearanceCard = Card(appearance, 0, 165)
-local behaviorCard = Card(interface, 0, 100)
-local gameAccessCard = Card(interface, 108, 100)
-local accessCard = Card(interface, 216, 174)
-local typographyCard = Card(interface, 398, 143)
-local notificationsCard = Card(interface, 549, 100)
-local hudCard = Card(widgetPage, 0, 290)
-local hudNotificationsCard = Card(widgetPage, 298, 340)
-local boundaryCard = Card(widgetPage, 646, 380)
-local preparationCard = Card(widgetPage, 1040, 360)
-local countdownCard = Card(combatVisuals, 0, 180)
-local resultCard = Card(combatVisuals, 188, 210)
-combatVisuals.rankedCard = Card(combatVisuals, 406, 150)
-if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Combat Visuals",combatVisuals.scrollOwner) end
-if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options / Widget",widgetPage.scrollOwner) end
-
+local appearance=Page(150)
+if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options",appearance.scrollOwner) end
+-- Each named category has exactly one visible card. Keep existing row
+-- construction owners compatible; shared audio rows are reparented once.
+local typographyCard=Card(appearance,0,130)
+local behaviorCard=Card(appearance,0,130)
+local accessCard=Card(appearance,0,220)
+local gameAccessCard=accessCard
+local hudCard=Card(appearance,0,250)
+local preparationCard=Card(appearance,0,90)
+local boundaryCard=Card(appearance,0,400)
+local countdownCard=Card(appearance,0,200)
+local resultCard=countdownCard
+local combatVisuals={rankedCard=countdownCard}
+local hudNotificationsCard=Card(appearance,0,150)
+local notificationsCard=Card(appearance,0,300)
+local appearanceCard=Card(appearance,0,110)
 local availability
--- Banner-only state stays local to the section construction pass.
 do
-local BANNER_ART = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelOptionsBanner.png"
-local COMPLETE_PALETTE = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPaletteMarks.tga"
-local BANNER_ATLAS_W, BANNER_ATLAS_H = 2048, 256
-local BANNER_CELL_W, BANNER_CELL_H = 640, 80
-local BANNER_LEFT, BANNER_RIGHT = 112, 160
-local BANNER_REFERENCE_WIDTH = 598 -- retain original artwork scale, not its lettering
-local bannerIndices = {
-    appearance = 0,
-    motion = 1,
-    access = 2,
-    minimap = 3,
-    typography = 4,
-    notifications = 5,
-    widget = 0,
-    widgetNotifications = 0,
-    countdown = 0,
-    result = 0,
-    ranked = 0,
-}
-local bannerSubtitles = {
-    appearance="FONT MATCHING & VISUAL IDENTITY",
-    motion="MOVEMENT, BEHAVIOR & PERFORMANCE",
-    access="GAME MENU & ADDON INTEGRATION",
-    minimap="MINIMAP & FLOATING ACCESS ICON",
-    typography="INTERFACE FONT & TEXT STYLING",
-    notifications="TOOLTIPS, REMINDERS & GUIDANCE",
-    widget="POSITION, SIZE & BEHAVIOR",
-    widgetNotifications="ALERTS, SOUNDS & PREVIEWS",
-    countdown="DUEL START & COUNTDOWN",
-    result="VICTORY, DEFEAT & SCREEN EFFECTS",
-    ranked="RANKED DUEL INTRODUCTION",
-}
--- One header renderer for all Options pages: live font labels, gold icon
--- art and motifs, without a separate backdrop.
-local function Section(card, key, title, help, extra)
-    local index = assert(bannerIndices[key], "Unknown Duels Options banner")
-    local band = card.optionsBand
-    local header = CreateFrame("Frame", nil, band)
-    header:SetAllPoints(band)
-    header:EnableMouse(true)
-
-    local spriteX = (index % 2) * BANNER_CELL_W
-    local spriteY = math.floor(index / 2) * BANNER_CELL_H
-    local function Slice(fromX, toX)
-        local piece = header:CreateTexture(nil, "ARTWORK", nil, 4)
-        piece:SetTexture(BANNER_ART)
-        piece:SetTexCoord(
-            (spriteX + fromX) / BANNER_ATLAS_W,
-            (spriteX + toX) / BANNER_ATLAS_W,
-            spriteY / BANNER_ATLAS_H,
-            (spriteY + BANNER_CELL_H) / BANNER_ATLAS_H)
-        if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(piece) end
-        return piece
+    local function Section(card,title,icon,help)
+        local header=card.optionsBand
+        local mark
+        if icon=="palette" then
+            mark=header:CreateTexture(nil,"ARTWORK",nil,6)
+            mark:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPaletteMarks.tga")
+            mark:SetSize(25,25);ns.Chrome.Sharp(mark)
+        elseif icon=="Hall" or icon=="Options" then
+            mark=ns.Chrome.Icon(header,icon);mark:SetSize(25,25)
+        else
+            mark=ns.Chrome.WidgetGlyph(header,icon,25)
+        end
+        mark:SetPoint("LEFT",header,"LEFT",15,0)
+        local name=Style.Text(header,title,20,C.pale)
+        name:SetPoint("LEFT",header,"LEFT",61,0)
+        name:SetPoint("RIGHT",header,"RIGHT",-15,0)
+        name:SetJustifyH("LEFT");name:SetWordWrap(false)
+        card.optionsTitle=name
+        card.optionsCategory=title
+        header:EnableMouse(true)
+        ns.Tooltips.Bind(header,{title=title,detail=help})
     end
-    -- Use only the icon and decorative motif slices. Never draw the old
-    -- atlas lettering: all eight titles/subtitles are live shared fonts.
-    local left = Slice(0, BANNER_LEFT)
-    local right = Slice(BANNER_CELL_W - BANNER_RIGHT, BANNER_CELL_W)
-    local isAppearance = key == "appearance"
-    local nativeWidget = key == "widget" or key == "widgetNotifications" or key == "minimap" or key == "countdown" or key == "result" or key == "ranked"
-    local nativeMotif
-    if isAppearance then
-        left:Hide()
-        local palette = header:CreateTexture(nil, "ARTWORK", nil, 6)
-        palette:SetTexture(COMPLETE_PALETTE)
-        palette:SetSize(37, 37)
-        palette:SetPoint("CENTER", header, "LEFT", 50, 0)
-        local motifPalette = header:CreateTexture(nil, "ARTWORK", nil, 6)
-        motifPalette:SetTexture(COMPLETE_PALETTE)
-        motifPalette:SetSize(33, 33)
-        motifPalette:SetPoint("CENTER", header, "RIGHT", -69, 0)
-        ns.Chrome.Sharp(palette);ns.Chrome.Sharp(motifPalette)
-        card.appearancePalette, card.appearanceMotifPalette = palette, motifPalette
-    elseif nativeWidget then
-        left:Hide();right:Hide()
-        local kind=key=="widgetNotifications" and "notifications" or key=="minimap" and "launcher" or (key=="countdown" or key=="result") and "countdown" or "widget"
-        local nativeIcon=ns.Chrome.WidgetGlyph(header,kind,34)
-        nativeIcon:SetPoint("CENTER",header,"LEFT",50,0)
-        nativeMotif=ns.Chrome.WidgetGlyph(header,kind,46)
-        nativeMotif:SetPoint("RIGHT",header,"RIGHT",-19,0)
-        nativeMotif:SetAlpha(.38)
-    end
-    left:SetPoint("LEFT", header, "LEFT", 0, 0)
-    right:SetPoint("RIGHT", header, "RIGHT", 0, 0)
-
-    local name = Style.Text(header, title, 20, C.pale)
-    local sub = Style.Text(header, bannerSubtitles[key], 10, C.muted)
-    name:SetWordWrap(false);sub:SetWordWrap(false)
-    name:SetShadowColor(0,0,0,.85);name:SetShadowOffset(1,-1)
-    sub:SetShadowColor(0,0,0,.8);sub:SetShadowOffset(1,-1)
-    name:SetPoint("TOPLEFT",header,"TOPLEFT",88,-10)
-    sub:SetPoint("TOPLEFT",header,"TOPLEFT",88,-42)
-    card.optionsTitle,card.optionsSubtitle=name,sub
-
-    local function FitSlices(self)
-        local width = math.max(1, self:GetWidth())
-        local height = math.max(1, self:GetHeight())
-        local scale = math.min(math.max(1, height - 8) / BANNER_CELL_H,
-            math.max(0.01, (width - 24) / BANNER_REFERENCE_WIDTH))
-        left:SetSize(math.max(1, BANNER_LEFT * scale),
-            math.max(1, BANNER_CELL_H * scale))
-        right:SetSize(math.max(1, BANNER_RIGHT * scale),
-            math.max(1, BANNER_CELL_H * scale))
-        local motifWidth=nativeWidget and 75 or math.max(100,BANNER_RIGHT*scale)
-        local showMotif=width-88-motifWidth>=190
-        right:SetShown(not nativeWidget and showMotif)
-        if nativeMotif then nativeMotif:SetShown(showMotif) end
-        if isAppearance then card.appearanceMotifPalette:SetShown(showMotif) end
-        local room=math.max(1,width-88-(showMotif and motifWidth or 8))
-        name:SetSize(room,30);sub:SetSize(room,19)
-        Style.ConstrainText(name,room,30,9)
-        Style.ConstrainText(sub,room,19,7)
-    end
-    header:SetScript("OnSizeChanged", FitSlices)
-    FitSlices(header)
-
-    -- All live headings retain their original tooltips.
-    -- No fake row controls; do not attach handlers to texture regions.
-    ns.Tooltips.Bind(header, {
-        title = title,
-        detail = help .. (extra and (" " .. extra) or ""),
-        anchor = "RIGHT",
-    })
-    card.optionsHeading = header
-    return header
+    Section(typographyCard,"Appearance","palette","Choose the interface font and text styling.")
+    Section(behaviorCard,"Window Behavior","widget","Control movement, motion and tooltips.")
+    Section(accessCard,"Addon Access","launcher","Choose where to open Duels Reimagined.")
+    Section(hudCard,"Duel Widget","Hall","Customize your duel companion.")
+    Section(preparationCard,"Duel Preparation","Options","Automatic readiness checks.")
+    Section(boundaryCard,"Boundary Assistant","launcher","Estimated boundary guidance and native warnings.")
+    Section(countdownCard,"Combat Visuals","countdown","Countdown, Showdown and duel result effects.")
+    Section(hudNotificationsCard,"Notifications","notifications","Choose which notifications are displayed.")
+    Section(notificationsCard,"Sounds","notifications","All interface, combat and warning audio settings.")
+    Section(appearanceCard,"Integrations","Options","Optional third-party addon integration.")
+    availability=Style.Text(appearanceCard,"",12,C.muted)
+    availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
+    availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
 end
-
-local appearanceDescription = Section(appearanceCard, "appearance", "Appearance",
-    "Duel Hall is our permanent design; optional font matching is available.")
-availability = Style.Text(appearanceCard, "", 12, C.muted)
-availability:SetJustifyH("LEFT")
-availability:SetWordWrap(true)
-availability:SetPoint("TOPLEFT", appearanceCard, "TOPLEFT", 20, -131)
-Section(behaviorCard, "motion", "Window & Motion",
-    "Control how Duels moves, fades and responds while you play.",
-    "Hold the eye to Peek. Fold leaves the header visible.")
-Section(gameAccessCard, "access", "Game Access",
-    "Choose where to open Duels from Blizzard's interface.",
-    "The Escape menu button uses Blizzard's normal look unless EllesmereUI skins it.")
-Section(accessCard, "minimap", "Minimap & Launcher",
-    "Choose your minimap button or floating access icon.",
-    "Drag either icon to move it. If both are hidden, type /duels to open this window.")
-Section(typographyCard, "typography", "Typography",
-    "Choose text appearance independently of window scale.",
-    "Font matching is controlled under Appearance.")
-Section(notificationsCard, "notifications", "Notifications & Help",
-    "Choose which hints and notifications Duels shows.",
-    "Patch reminders and shared addon tooltips.")
-Section(hudCard, "widget", "Duel Widget",
-    "Customize the independent duel companion.")
-Section(hudNotificationsCard, "widgetNotifications", "Notifications",
-    "Choose the notifications attached to your duel companion.",
-    "Notification audio follows Blizzard's Effects volume.")
-Section(boundaryCard,"widget","Boundary Assistant","Estimated duel area and native boundary warnings.","Distance is approximate; Blizzard warnings take priority.")
-Section(preparationCard,"widget","Duel Preparation","Personal readiness reminders before a duel.","Optional, silent and advisory; click-to-cast only out of combat.")
-Section(countdownCard,"countdown","Duel Countdown",
-    "Show a cinematic countdown when a duel begins.",
-    "The fight cue follows the observed Blizzard countdown; reduced motion is respected.")
-Section(resultCard,"result","Duel Result",
-    "Show the outcome of a completed duel. Previews are sample data only.",
-    "The screen-edge glow fades automatically and never takes control of your character.")
-Section(combatVisuals.rankedCard,"ranked","Ranked Confrontation","Preview the ranked introduction without starting a duel.")
-end -- Options banner scope
 
 local unavailable = "Enable EllesmereUI and its third-party skinning support to use this setting."
 local rows = {}
@@ -309,11 +141,17 @@ end
 -- Search must reveal the target in scrollable pages, not merely select a page
 -- while the relevant row remains below the viewport.
 local function RegisterOption(key, name, detail, pageKey, widget, available)
+    local parent=widget and widget:GetParent()
+    local category=parent and parent.optionsCategory or "Options"
+    if key=="showTooltips" then category="Window Behavior"
+    elseif key=="showdownCountdown" then category="Combat Visuals"
+    elseif key=="notificationSounds" or key=="previewBoundarySound" or key=="boundarySoundPack" or key=="boundarySound" or key=="interfaceSoundChannel"
+        or key:find("Sound",1,true) or key:find("AudioChannel",1,true) then category="Sounds" end
     ns.Search.Register("setting:" .. key, name,
-        "Options / " .. (pageKey == "options" and "Appearance" or pageKey == "widget" and "Widget" or pageKey == "combatvisuals" and "Combat Visuals" or "Interface"),
+        "Options / " .. category,
         detail, function()
             if ns.Navigation and ns.Navigation.SelectKey then
-                ns.Navigation.SelectKey("options", pageKey)
+                ns.Navigation.SelectKey("options", "options")
             end
             if widget and widget.optionsReveal then widget.optionsReveal() end
             if widget and widget.optionsScroll then
@@ -333,7 +171,10 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
             -- our earlier addon's 2-pulse destination outline: it follows the same
             -- real widget/search target and cancels the previous pulse.
             if widget and ns.Feedback then ns.Feedback.PulseTarget(widget) end
-        end, available)
+        end, function()
+            if available and not available() then return false end
+            return not widget or not widget.optionsVisible or widget.optionsVisible()==true
+        end)
 end
 
 local function AddToggle(card, pageKey, key, name, detail, top, requiresEllesmere, available)
@@ -813,321 +654,136 @@ RegisterOption("resetIconPositions", "Reset icon positions",
     "Return the minimap and floating widget to their default locations",
     "interface", resetAccess)
 MarkPosition(resetAccess, accessCard, -332)
--- Layout-only state is retained by the existing page callbacks.
+-- A single ordered layout, independent from setting creation order.
+-- Shared rows retain their callbacks, tooltips, reset and sound owners.
 do
--- One responsive card-layout owner. Keep all controls inside their original
--- section card; change the number of CARDS per row, never the settings order
--- inside a card. At compact widths stack complete cards. At wider widths,
--- two Interface cards fit side by side; Appearance's lone card stays full width.
--- other UI addons's section-height measurement informed this approach; no source
--- copied, and all Settings/Search/scroll/tooltip owners remain unchanged.
-local CARD_BREAKPOINT = 720
-local CARD_GAP, SECTION_GAP, ROW_GAP = 14, 8, 1
-local BANNER_HEIGHT = 72
-local ROW_TOP = 90
-
-local function LayoutPage(page, groups, width)
-    width = math.max(1, width or page:GetWidth())
-    if width <= 1 then return end
-    local largeText = (Settings.Get("fontScale") or 1) > 1.20
-    -- Each half-card must still be wide enough for a label AND its control.
-    -- A page with only one card (Appearance) always uses the full width.
-    local twoCards = #groups > 1 and
-        width >= (largeText and 1080 or CARD_BREAKPOINT)
-    local columns = twoCards and 2 or 1
-    local fullWidth = math.max(1, width - 18)
-    local cardWidth = columns == 2 and
-        math.floor((fullWidth - CARD_GAP) / 2) or fullWidth
-    local usable = math.max(1, cardWidth - 40)
-    local sectionY, tallest = 0, 0
-    local isAppearance = page == appearance
-    -- Native, artwork-extracted banners follow the same compact/stacked grid.
-    local rowGap = largeText and 4 or (isAppearance and 4 or ROW_GAP)
-
-    for index, group in ipairs(groups) do
-        local column = (index - 1) % columns
-        if index > 1 and column == 0 then
-            sectionY = sectionY + tallest + SECTION_GAP
-            tallest = 0
-        end
-        local card = group.card
-        local cardX = column * (cardWidth + CARD_GAP)
-        card:ClearAllPoints()
-        card:SetPoint("TOPLEFT", page, "TOPLEFT", cardX, -sectionY)
-        card:SetWidth(cardWidth)
-        -- At 125-150% text, trade density for fully readable rows.
-        if card.optionsBand then
-            card.optionsBand:SetHeight(BANNER_HEIGHT)
-        end
-
-        local y = largeText and 104 or ROW_TOP
-        for _, entry in ipairs(group.entries) do
-            local widget = entry.widget
-            local visible = not entry.visible or entry.visible()
-            widget:SetShown(visible)
-            if visible then
-            widget:ClearAllPoints()
-            widget:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -y)
-            widget:SetWidth(usable)
-            -- Appearance's font-status explanation grows with font size.
-            if widget == availability then
-                entry.height = math.max(26,
-                    math.ceil(widget:GetStringHeight() or 18) + 8)
-            end
-            -- Keep one setting per line in each intact card. Large fonts
-            -- fall back to the original descriptive row layout.
-            if widget.LayoutForWidth then
-                widget:LayoutForWidth(usable, not largeText)
-            elseif entry.height then
-                widget:SetHeight(entry.height)
-            end
-            if isAppearance and not largeText then
-                widget:SetHeight(widget:GetHeight() + 6)
-            end
-            if widget.optionsScroll then
-                -- Search follows the card into its new grid row on resize.
-                widget.optionsY = sectionY + y
-            end
-            y = y + widget:GetHeight() + rowGap
-            end
-        end
-        if group.footer then y = group.footer(card, sectionY, y, usable) end
-        local cardHeight = y + (isAppearance and 10 or 6)
-        card:SetHeight(cardHeight)
-        tallest = math.max(tallest, cardHeight)
+    local function E(widget,visible) return {widget=widget,visible=visible} end
+    local function A(widget,visible) return {widget=widget,action=true,visible=visible} end
+    local function Sub(card,label)
+        local title=Style.Text(card,label,13,C.gold)
+        title:SetJustifyH("LEFT")
+        return {widget=title,subheading=true}
     end
-
-    local contentHeight = sectionY + tallest + 6
-    -- Avoid a full-height phantom scrollbar from fractional UI scaling.
-    local viewHeight = page.scrollOwner:GetHeight()
-    page:SetHeight(contentHeight > viewHeight + 1 and contentHeight or
-        math.max(1, viewHeight - 0.5))
-    if page.scrollOwner.UpdateScrollChildRect then
-        page.scrollOwner:UpdateScrollChildRect()
-    end
-    -- A wide layout can become shorter than the previous narrow scroll
-    -- extent; reset only out-of-bounds scroll, not the chosen page.
-    local maxScroll = math.max(0,
-        page:GetHeight() - page.scrollOwner:GetHeight())
-    if page.scrollOwner:GetVerticalScroll() > maxScroll then
-        page.scrollOwner:SetVerticalScroll(maxScroll)
-    end
-    page.scrollBar:Refresh()
-end
-
-local appearanceGroups = {
-    { card = appearanceCard, entries = {
-        { widget = matchFontRow },
-        { widget = availability, height = 26 },
-    }},
-}
-local interfaceGroups = {
-    { card = behaviorCard, entries = {
-        { widget = autoPeekRow }, { widget = reduceMotionRow },
-    }},
-    { card = gameAccessCard, entries = {
-        { widget = gameMenuRow }, { widget = compartmentToggle },
-    }},
-    { card = accessCard, entries = {
-        { widget = iconMode },
-        { widget = minimapSize, visible = HasMinimap },
-        { widget = minimapTransparency, visible = HasMinimap },
-        { widget = widgetSize, visible = HasWidget },
-        { widget = widgetTransparency, visible = HasWidget },
-    }, footer = function(card, sectionY, y, usable)
-        local buttonY = y + 4
-        resetAccess:ClearAllPoints()
-        resetAccess:SetPoint("TOPRIGHT", card, "TOPRIGHT", -20, -buttonY)
-        resetAccess.optionsY = sectionY + buttonY
-        resetAccess:SetWidth(math.min(190, usable))
-        return buttonY + resetAccess:GetHeight()
-    end },
-    { card = typographyCard, entries = {
-        { widget = fontChoice }, { widget = fontScale },
-        { widget = fontOutline },
-    }},
-    { card = notificationsCard, entries = {
-        { widget = tooltipsRow },
-        { widget = notificationsCard.interfaceAudio.toggle }, { widget = notificationsCard.interfaceAudio.channel },
-    }},
-}
-local widgetGroups = {
-    { card = hudCard, entries = {
-        { widget = hudEnabledRow }, { widget = hudLockRow },
-        { widget = hudScale }, { widget = hudOpacity }, { widget = resetHUD, height=30 },
-        { widget = hudStatsRow }, { widget = resetSession, height=30 },
-        { widget = showdownCountdownRow }, { widget = instanceRow },
-        { widget = editTournamentHUD, height=30 },
-    }},
-    { card = preparationCard, entries = {{widget=preparationRow}} },
-    { card = boundaryCard, entries = {
-        {widget=boundaryRows[1]}, {widget=boundaryRows[6]}, {widget=boundaryRows[2]},
-        {widget=boundaryPreview,height=30},
-        {widget=boundaryChoiceRows[1][1]}, {widget=boundaryChoiceRows[2][1]}, {widget=boundaryChoiceRows[3][1]},
-        {widget=boundarySliders[1][1]}, {widget=boundarySliders[4][1]},
-        {widget=resetBoundaryPosition,height=30},
-        {widget=boundaryChoiceRows[4][1]}, {widget=boundaryChoiceRows[5][1]}, {widget=boundaryChoiceRows[6][1]}, {widget=boundaryChoiceRows[7][1]},
-        {widget=boundaryRows[3]}, {widget=boundarySliders[2][1]}, {widget=boundarySliders[5][1]},
-        {widget=boundaryRows[4]}, {widget=boundarySliders[3][1]},
-        {widget=boundaryRows[5]}, {widget=boundarySoundChoice}, {widget=boundarySoundPreview,height=30},
-    }},
-    { card = hudNotificationsCard, entries = {
-        { widget = notifyRow }, { widget = notifySoundRow }, { widget = notifyPreview, height=30 },
-        { widget = promotionPreview, height=30 }, { widget = achievementPreview, height=30 }, { widget = warningPreview, height=30 },
-    }},
-}
-if warConsentRow then interfaceGroups[1].entries[#interfaceGroups[1].entries+1]={widget=warConsentRow} end
-function appearance:Relayout(width) LayoutPage(self, appearanceGroups, width) end
-function interface:Relayout(width) LayoutPage(self, interfaceGroups, width) end
-function widgetPage:Relayout(width) LayoutPage(self, widgetGroups, width) end
--- Combat Visuals uses full-width horizontal cards. Their illustrations are
--- independent texture and text regions, not a flattened settings screenshot.
--- Detailed controls are collapsed by default; Search expands their owner.
-do
-    local media="Interface\\AddOns\\DuelsReimagined\\Media\\"
-    local function Picture(card,kind)
-        local panel=CreateFrame("Frame",nil,card)
-        panel:EnableMouse(false)
-        Style.Skin(panel,C.nav,{corner=8,edge=C.goldDim,shine=.12,shade=.15,rim=.9})
-        local scene=panel:CreateTexture(nil,"BACKGROUND")
-        scene:SetPoint("TOPLEFT",panel,"TOPLEFT",4,-4)
-        scene:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-4,4)
-        scene:SetTexture(media.."Artwork\\Landing\\LandingArena.png")
-        scene:SetTexCoord(.08,.92,.16,.84)
-        scene:SetVertexColor(.55,.55,.55)
-        local effect=panel:CreateTexture(nil,"ARTWORK")
-        effect:SetPoint("TOPLEFT",panel,"TOPLEFT",8,-8)
-        effect:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-8,8)
-        local label=Style.Text(panel,kind=="countdown" and "3" or kind=="result" and "VICTORY" or "RANKED DUEL",kind=="countdown" and 48 or 20,C.pale,true,"display")
-        label:SetPoint("CENTER",panel,"CENTER",0,kind=="ranked" and -27 or 0)
-        label:SetJustifyH("CENTER")
-        if kind=="countdown" then
-            effect:SetTexture(media.."Skin\\DuelCountdownEffects.tga")
-            effect:SetTexCoord(0,.5,0,1)
-            effect:SetVertexColor(1,.69,.27);effect:SetBlendMode("ADD")
-        elseif kind=="result" then
-            effect:SetTexture(media.."Skin\\DuelResultBanner.tga")
-        else
-            effect:SetTexture(media.."Skin\\ProfileEffectGlow.tga")
-            effect:SetBlendMode("ADD")
-            effect:SetVertexColor(1,.69,.27)
-            local emblem=ns.Chrome.Icon(panel,"Hall")
-            emblem:SetSize(64,64);emblem:SetPoint("CENTER",panel,"CENTER",0,12)
-        end
-        local hint=Style.Text(panel,"PREVIEW",10,C.gold)
-        hint:SetPoint("TOP",panel,"TOP",0,-5)
-        return panel
-    end
+    local function Enabled(key) return function() return Settings.Get(key)==true end end
+    local function Detached() return Settings.Get("boundaryCompass")==false and Settings.Get("boundaryShowCompass")==true end
+    local function Compartment() return AddonCompartmentFrame and type(AddonCompartmentFrame.RegisterAddon)=="function" end
+    local function Boundary() return Settings.Get("boundaryEnabled")==true end
+    local function Compass() return Boundary() and Settings.Get("boundaryShowCompass")==true end
+    local function Ring() return Boundary() and Settings.Get("boundaryMinimap")==true end
+    local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
     local groups={
-        {card=countdownCard,kind="countdown",primary={countdownRow,countdownChoice,soundPack},
-            details={countdownFont,countdownSounds,audioChannel,fightSounds,fightPack,fightChannel},
-            actions={countdownPreview,editLayout}},
-        {card=resultCard,kind="result",primary={resultVisual,resultVignette},
-            details={victoryAudio.enabled,victoryAudio.pack,victoryAudio.channel,defeatAudio.enabled,defeatAudio.pack,defeatAudio.channel},
-            actions={victoryPreview,defeatPreview}},
-        {card=combatVisuals.rankedCard,kind="ranked",primary={},details={},actions={rankedPreview}},
+        {card=typographyCard,entries={E(fontChoice),E(fontScale),E(fontOutline)}},
+        {card=behaviorCard,entries={E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow)}},
+        {card=accessCard,entries={E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
+            E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),
+            E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),A(resetAccess,function()return HasMinimap() or HasWidget()end)}},
+        {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudScale),E(hudOpacity),A(resetHUD),
+            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(instanceRow),A(editTournamentHUD)}},
+        {card=preparationCard,entries={E(preparationRow)}},
+        {card=boundaryCard,entries={E(boundaryRows[1]),E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
+            E(boundaryChoiceRows[1][1],Compass),E(boundaryChoiceRows[2][1],Compass),E(boundaryChoiceRows[3][1],Compass),
+            E(boundarySliders[1][1],Compass),E(boundarySliders[4][1],Compass),A(resetBoundaryPosition,function()return Compass() and Detached()end),
+            E(boundaryRows[3],Boundary),E(boundarySliders[2][1],Ring),E(boundarySliders[5][1],Ring),
+            E(boundaryRows[4],Boundary),E(boundarySliders[3][1],Vignette),E(boundaryChoiceRows[4][1],Boundary),
+            E(boundaryChoiceRows[5][1],Boundary),E(boundaryChoiceRows[6][1],Boundary),E(boundaryChoiceRows[7][1],Boundary),
+            A(boundaryPreview,Boundary)}},
+        {card=countdownCard,entries={Sub(countdownCard,"Countdown"),E(countdownRow),E(countdownChoice),E(countdownFont),
+            A(countdownPreview),A(editLayout),E(showdownCountdownRow),
+            Sub(countdownCard,"Duel Result"),E(resultVisual),E(resultVignette),A(victoryPreview),A(defeatPreview),
+            Sub(countdownCard,"Ranked Confrontation"),A(rankedPreview)}},
+        {card=hudNotificationsCard,entries={E(notifyRow),A(notifyPreview),A(promotionPreview),A(achievementPreview),A(warningPreview)}},
+        {card=notificationsCard,entries={Sub(notificationsCard,"Interface & Notifications"),E(notificationsCard.interfaceAudio.toggle),
+            E(notificationsCard.interfaceAudio.channel),E(notifySoundRow),
+            Sub(notificationsCard,"Countdown & Fight"),E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel),
+            Sub(notificationsCard,"Duel Result"),E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),
+            E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel),
+            Sub(notificationsCard,"Boundary Warning"),E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary),A(boundarySoundPreview,Boundary)}},
+        {card=appearanceCard,entries={E(matchFontRow),E(availability)}},
     }
-    for _,g in ipairs(groups) do
-        g.preview=Picture(g.card,g.kind)
-        g.expanded=false
-        if #g.details>0 then
-            g.more=Style.Action(g.card,"More settings","footer")
-            g.more:SetHeight(28)
-            g.more:SetScript("OnClick",function()
-                g.expanded=not g.expanded
-                Widgets.CloseChoices()
-                combatVisuals:Relayout(combatVisuals:GetWidth())
-            end)
-            for _,row in ipairs(g.details) do
-                row.optionsReveal=function()
-                    if not g.expanded then
-                        g.expanded=true
-                        combatVisuals:Relayout(combatVisuals:GetWidth())
-                    end
-                end
+    if warConsentRow then table.insert(groups[2].entries,E(warConsentRow)) end
+    local cardsByName={}
+    for _,group in ipairs(groups) do
+        cardsByName[group.card.optionsCategory]=group.card
+        for _,entry in ipairs(group.entries) do
+            local widget=entry.widget
+            widget.optionsVisible=entry.visible
+            if widget:GetParent()~=group.card then widget:SetParent(group.card) end
+            if widget.optionsScroll or entry.action then widget.optionsScroll=appearance.scrollOwner end
+            if not entry.subheading and widget~=availability then
+                local line=group.card:CreateTexture(nil,"ARTWORK",nil,0)
+                line:SetColorTexture(.75,.60,.37,.11)
+                line:SetHeight(1)
+                entry.line=line
             end
         end
     end
-    local function Place(card,widget,x,y,w,h,top,compact)
-        widget:ClearAllPoints()
-        widget:SetPoint("TOPLEFT",card,"TOPLEFT",x,-y)
-        widget:SetWidth(math.max(1,w))
-        if widget.LayoutForWidth then widget:LayoutForWidth(math.max(1,w),compact)
-        elseif h then widget:SetHeight(h) end
-        widget.optionsScroll=card.scrollOwner
-        widget.optionsY=top+y
-        return widget:GetHeight()
-    end
-    function combatVisuals:Relayout(width)
+    function appearance:Relayout(width)
         if not width or width<=1 then return end
         local large=(Settings.Get("fontScale") or 1)>1.20
         local full=math.max(1,width-18)
-        local wide=full>=(large and 1080 or 760)
-        local top=0
-        for _,g in ipairs(groups) do
-            local card=g.card
+        local usable=math.max(1,full-76)
+        local sectionY=0
+        for _,group in ipairs(groups) do
+            local card=group.card
             card:ClearAllPoints()
-            card:SetPoint("TOPLEFT",self,"TOPLEFT",0,-top)
+            card:SetPoint("TOPLEFT",self,"TOPLEFT",0,-sectionY)
             card:SetWidth(full)
-            card.optionsBand:SetHeight(54)
-            card.optionsTitle:ClearAllPoints()
-            card.optionsTitle:SetPoint("TOPLEFT",card.optionsHeading,"TOPLEFT",88,-2)
-            card.optionsSubtitle:ClearAllPoints()
-            card.optionsSubtitle:SetPoint("TOPLEFT",card.optionsHeading,"TOPLEFT",88,-29)
-            card.optionsDivider:ClearAllPoints()
-            card.optionsDivider:SetPoint("TOPLEFT",card,"TOPLEFT",12,-64)
-            card.optionsDivider:SetPoint("TOPRIGHT",card,"TOPRIGHT",-12,-64)
-            local inner=math.max(1,full-40)
-            local controls=wide and math.floor(inner*.43) or inner
-            local actionW=wide and math.floor(inner*.20) or inner
-            local previewW=wide and inner-controls-actionW-20 or inner
-            local y=70
-            for _,row in ipairs(g.primary) do
-                row:Show()
-                y=y+Place(card,row,20,y,controls,nil,top,not large)+2
-            end
-            if wide then
-                local previewH=math.max(104,y-70)
-                Place(card,g.preview,30+controls,70,previewW,previewH,top,false)
-                local ay=70
-                for _,button in ipairs(g.actions) do
-                    ay=ay+Place(card,button,40+controls+previewW,ay,actionW,30,top,false)+5
-                end
-                if g.more then ay=ay+Place(card,g.more,40+controls+previewW,ay,actionW,28,top,false)+5 end
-                y=math.max(y,70+previewH,ay)
-            else
-                y=y+6
-                y=y+Place(card,g.preview,20,y,inner,120,top,false)+8
-                for _,button in ipairs(g.actions) do
-                    y=y+Place(card,button,20,y,inner,30,top,false)+5
-                end
-                if g.more then y=y+Place(card,g.more,20,y,inner,28,top,false)+5 end
-            end
-            if g.more and g.more.label then
-                g.more.label:SetText(g.expanded and "Fewer settings" or "More settings")
-            end
-            for _,row in ipairs(g.details) do
-                row:SetShown(g.expanded)
-                if g.expanded then
-                    y=y+Place(card,row,20,y,inner,nil,top,not large)+2
+            card.scrollTop=sectionY
+            card.optionsBand:SetHeight(large and 44 or 34)
+            local y=large and 50 or 39
+            for _,entry in ipairs(group.entries) do
+                local widget=entry.widget
+                local visible=not entry.visible or entry.visible()==true
+                widget:SetShown(visible)
+                if entry.line then entry.line:SetShown(visible) end
+                if visible then
+                    widget:ClearAllPoints()
+                    if entry.action then
+                        widget:SetPoint("TOPRIGHT",card,"TOPRIGHT",-38,-y)
+                        widget:SetWidth(math.min(245,usable));widget:SetHeight(large and 36 or 28)
+                    else
+                        widget:SetPoint("TOPLEFT",card,"TOPLEFT",38,-y)
+                        widget:SetWidth(usable)
+                        if widget.LayoutForWidth then widget:LayoutForWidth(usable,not large,true)
+                        elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
+                        elseif entry.subheading then widget:SetHeight(large and 30 or 25) end
+                    end
+                    if widget.optionsScroll then widget.optionsY=sectionY+y end
+                    y=y+widget:GetHeight()+2
+                    if entry.line then
+                        entry.line:ClearAllPoints()
+                        entry.line:SetPoint("TOPLEFT",card,"TOPLEFT",16,-y)
+                        entry.line:SetPoint("TOPRIGHT",card,"TOPRIGHT",-16,-y)
+                    end
                 end
             end
-            card:SetHeight(y+10)
-            top=top+card:GetHeight()+8
+            card:SetHeight(y+7)
+            sectionY=sectionY+card:GetHeight()+9
         end
         local owner=self.scrollOwner
-        self:SetHeight(math.max(top,owner:GetHeight()-.5,1))
+        self:SetHeight(math.max(sectionY,owner:GetHeight()-.5,1))
         if owner.UpdateScrollChildRect then owner:UpdateScrollChildRect() end
         local limit=math.max(0,self:GetHeight()-owner:GetHeight())
         if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end
         self.scrollBar:Refresh()
     end
-end
-
-appearance:Relayout(appearance:GetWidth())
-interface:Relayout(interface:GetWidth())
-widgetPage:Relayout(widgetPage:GetWidth())
-    combatVisuals:Relayout(combatVisuals:GetWidth())
+    function Options.JumpSection(name)
+        local card=cardsByName[name]
+        if not card then return false end
+        appearance:Relayout(appearance:GetWidth())
+        local owner=appearance.scrollOwner
+        owner:SetVerticalScroll(math.max(0,math.min(card.scrollTop,appearance:GetHeight()-owner:GetHeight())))
+        appearance.scrollBar:Refresh()
+        return true
+    end
+    for _,group in ipairs(groups) do
+        local name=group.card.optionsCategory
+        ns.Search.Register("options:section:"..name,name,"Options","Jump to "..name.." settings",function()
+            if ns.Navigation then ns.Navigation.SelectKey("options","options") end
+            Options.JumpSection(name)
+        end)
+    end
+    appearance:Relayout(appearance:GetWidth())
 end -- Options layout scope
 
 -- During a live slider drag repaint only its reset/modified indicator.
@@ -1301,24 +957,14 @@ function Options.Refresh()
     resetSession:SetEnabled(ns.CompetitiveStorage.LocalRecordingEnabled())
     -- Font scaling can change the one/two-column breakpoint without
     -- changing window dimensions. Keep the adaptive layout in sync.
-    for _,page in ipairs({appearance,interface,widgetPage,combatVisuals}) do
-        local width=page:GetWidth()
-        page:Relayout(width)
-        -- LayoutPage already refreshes the scrollbar for usable widths.
-        -- Retain the fallback when the frame has not been sized yet.
-        if width<=1 then page.scrollBar:Refresh() end
-    end
+    appearance:Relayout(appearance:GetWidth())
 end
 
 end -- options refresh scope
 
--- Navigation only requests positions; this module remains the single owner
--- of both Options scroll frames, and clamps restored offsets after reflow.
+-- Legacy keys remain accepted by callers, but share the same scroll owner.
 local function ScrollPage(key)
-    if key == "options" then return appearance end
-    if key == "interface" then return interface end
-    if key == "widget" then return widgetPage end
-    if key == "combatvisuals" then return combatVisuals end
+    if key=="options" or key=="interface" or key=="widget" or key=="combatvisuals" then return appearance end
 end
 function Options.GetPageScroll(pageKey)
     local page = ScrollPage(pageKey)
@@ -1336,11 +982,8 @@ end
 
 function Options.Show(pageKey)
     Widgets.CloseChoices()
-    appearance.scrollOwner:SetShown(pageKey == "options")
-    interface.scrollOwner:SetShown(pageKey == "interface")
-    widgetPage.scrollOwner:SetShown(pageKey == "widget")
-    combatVisuals.scrollOwner:SetShown(pageKey == "combatvisuals")
     local page=ScrollPage(pageKey)
+    appearance.scrollOwner:SetShown(page~=nil)
     if page then Options.Refresh() end
 end
 

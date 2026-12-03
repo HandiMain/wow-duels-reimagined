@@ -169,7 +169,7 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     end)
     -- Layout changes only the presentation; the toggle remains the same
     -- full-row click target, SavedVariables owner and animation.
-    function row:LayoutForWidth(width, compact)
+    function row:LayoutForWidth(width, compact, fullWidth)
         -- other UI addons-like dense compact rows: title and toggle are always
         -- visible, while its full explanation remains available on hover.
         self:SetHeight(compact and 28 or 54)
@@ -972,20 +972,20 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     row:HookScript("OnHide", function(self) ns.Tooltips.Hide(self, true) end)
     row.control = control
     row.popup = popup
-    function row:LayoutForWidth(width, compact)
+    function row:LayoutForWidth(width, compact, fullWidth)
         self.compact = compact
         self:SetHeight(compact and 32 or 66)
         self.name:ClearAllPoints()
         self.name:SetPoint("TOPLEFT", self, "TOPLEFT",
             1, compact and -7 or -7)
-        self.name:SetWidth(math.max(76, width - (compact and 167 or 10)))
+        self.name:SetWidth(math.max(76, width - (compact and (fullWidth and math.min(307,math.floor(width*.38)+27) or 167) or 10)))
         self.description:ClearAllPoints()
         self.description:SetPoint("TOPLEFT", self.name, "BOTTOMLEFT", 0, -3)
         self.description:SetWidth(math.max(70, width - 262))
         self.description:SetHeight(30)
         self.description:SetShown(not compact)
         control:ClearAllPoints()
-        local controlWidth=compact and math.max(112,math.min(140,width-165)) or 226
+        local controlWidth=compact and (fullWidth and math.min(280,math.floor(width*.38)) or math.max(112,math.min(140,width-165))) or 226
         control:SetWidth(controlWidth)
         control:SetPoint("RIGHT", self, "RIGHT", -8, -1)
         if fontSamples then
@@ -1117,13 +1117,13 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
         filled:SetColorTexture(unpack(C.gold))
         self.resetIcon:SetVertexColor(unpack(C.gold))
     end
-    function row:LayoutForWidth(width, compact)
+    function row:LayoutForWidth(width, compact, fullWidth)
         self.compact = compact
         self:SetHeight(compact and 32 or 64)
         self.name:ClearAllPoints()
         self.name:SetPoint("TOPLEFT", self, "TOPLEFT",
             1, compact and -7 or -8)
-        self.name:SetWidth(math.max(76, width - (compact and 185 or 10)))
+        self.name:SetWidth(math.max(76, width - (compact and (fullWidth and math.min(293,math.floor(width*.30)+73) or 185) or 10)))
         self.description:ClearAllPoints()
         self.description:SetPoint("TOPLEFT", self.name, "BOTTOMLEFT", 0, -3)
         self.description:SetWidth(math.max(70, width - 262))
@@ -1131,7 +1131,7 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
         self.description:SetShown(not compact)
         slider:ClearAllPoints()
         if compact then
-            slider:SetWidth(math.max(75, math.min(112, width - 165)))
+            slider:SetWidth(fullWidth and math.min(220,math.floor(width*.30)) or math.max(75, math.min(112, width - 165)))
         else
             slider:SetWidth(172)
         end
