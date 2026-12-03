@@ -155,7 +155,7 @@ end
 local function PaintIcon(t,row)
     t:SetTexture(row and row.icon and row.icon>0 and row.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 end
-function R.New(parent,saveNote)
+function R.New(parent)
     local D={};local f=CreateFrame("Frame",nil,parent);f:Hide();D.frame=f
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
@@ -265,7 +265,7 @@ function R.New(parent,saveNote)
         if changing or not record or revision==nil then return end
         local text=note:GetText() or ""
         if text==savedNote then return end
-        if (saveNote or ns.Settings.SaveAcademyReviewNote)(revision,text) then
+        if ns.Settings.SaveAcademyReviewNote(revision,text) then
             savedNote=text;noteStatus:SetText("Saved duel")
             if PaintTimeline and f:IsShown() then PaintTimeline() end
         else noteStatus:SetText("Review unavailable; note not saved") end

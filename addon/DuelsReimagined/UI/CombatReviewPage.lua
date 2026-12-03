@@ -3,7 +3,6 @@ local _,ns=...
 local S,W,C=ns.Style,ns.Widgets,ns.Style.color
 local A={};ns.CombatReviewPage=A
 local root,scroll,canvas,bar,status,empty,emptyTitle,emptyText,review,active,hasReview
-local favoriteSample=false -- TEMPORARY S03
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -50,11 +49,9 @@ local function Build()
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*42);bar:Refresh()end)
     scroll:HookScript("OnSizeChanged",Layout)
     root:HookScript("OnShow",function() A.RefreshRecording() end)
-    root:HookScript("OnHide",function()if favoriteSample and review then favoriteSample=false;review.SetFavoriteSample(false) end end)
 end
 function A.RefreshRecording()
     if not root or not active then return end
-    if favoriteSample then Layout();return end
     local record,revision,note=ns.Settings.GetAcademyReview()
     hasReview=record~=nil
     if hasReview then
@@ -70,25 +67,8 @@ function A.RefreshRecording()
     end
     Layout()
 end
--- TEMPORARY S03 VISUAL TEST: existing dashboard, isolated source.
-function A.IsFavoritePreviewActive()return favoriteSample end
-function A.ToggleFavoritePreview()
-    if not active or not root then return end
-    favoriteSample=not favoriteSample
-    if favoriteSample then
-        if not review then
-            review=ns.CombatReviewDashboard.New(canvas,function()Offset(0);Layout()end)
-            review.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0)
-        end
-        hasReview=true;empty:Hide();status:SetText("SAMPLE DATA")
-        review.SetFavoriteSample(true);Layout()
-    else
-        review.SetFavoriteSample(false);A.RefreshRecording()
-    end
-end
 function A.Show(key)
     active=key=="combat-review"
-    if favoriteSample then favoriteSample=false;review.SetFavoriteSample(false) end
     if not active then if root then root:Hide() end;return end
     if not root then Build() end
     if review then review.ResetSelection() end

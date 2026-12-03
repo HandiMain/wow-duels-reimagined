@@ -112,15 +112,6 @@ end)
 SLASH_DUELSREIMAGINED1="/duels"
 SlashCmdList.DUELSREIMAGINED=function(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")
-    -- TEMPORARY S03 VISUAL TEST: remove on acceptance with sample provider.
-    if message=="favorite preview" then
-        if not SafeOpen() or not EnsureWindow() then return end
-        if not (ns.CombatReviewPage and ns.CombatReviewPage.IsFavoritePreviewActive and ns.CombatReviewPage.IsFavoritePreviewActive()) then ns.Navigation.SelectKey("review","combat-review") end
-        if ns.CombatReviewPage and ns.CombatReviewPage.ToggleFavoritePreview then
-            ns.CombatReviewPage.ToggleFavoritePreview()
-        end
-        return
-    end
     local entry=commands[message]
     if entry then
         if entry.available and not entry.available() then

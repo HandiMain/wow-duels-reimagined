@@ -253,6 +253,12 @@ do
     assert(src:find("ns.HistoryScroll.Create(selector",1,true))
     assert(src:find("library.list.Configure",1,true) and src:find("viewport:SetScrollChild(content)",1,true))
     assert(not src:find("local cw=(width-24)/5",1,true))
-    assert(src:find("source.SaveAcademyReviewNote(id,text)",1,true),"sample note routing")
+    assert(src:find("ns.CombatReviewUI.New(content)",1,true),"real note owner restored")
+    for _,path in ipairs({"UI/CombatReviewDashboard.lua","UI/CombatReviewPage.lua","UI/CombatReviewUI.lua","Core/Commands.lua"}) do
+        local f=assert(io.open(root.."/"..path,"r"));local body=f:read("*a");f:close()
+        for _,marker in ipairs({"SetFavoriteSample","ToggleFavoritePreview","IsFavoritePreviewActive","favoriteSample","favorite preview","Sample preserved note","TEMPORARY S03","source.SaveAcademyReviewNote(id,text)"}) do
+            assert(not body:find(marker,1,true),"S03 sample remains: "..path.." / "..marker)
+        end
+    end
     print("Recording library structure: PASS")
 end
