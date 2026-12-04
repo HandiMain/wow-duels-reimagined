@@ -76,13 +76,17 @@ function U.Create(parent,callbacks)
     local function Reset()draft=nil;baseline=nil end
     function f.Reset()Reset();model=nil;editing=false end
     local status=Text(f,"",12,C.muted,"CENTER")
-    local function ProfileAction(label,fn)
+    local function ProfileAction(label,fn,mark)
         if not callbacks.profileLayout then return Button(f,label,fn) end
-        local b=S.Action(f,label,"footer",{plate="profileTabOn",plateCorner=10,studioFeedback=true,fontSize=14,text=C.text,tooltip=false})
+        local b=S.Action(f,label,"footer",{plate="profileTabOn",plateCorner=10,studioFeedback=true,fontSize=14,text=C.text,tooltip=false,labelLeft=mark and 38 or 9})
+        if mark and S.ProfileMark then
+            local glyph=S.ProfileMark(b,mark,"ARTWORK",2)
+            glyph:SetSize(23,23);glyph:SetPoint("LEFT",b,"LEFT",10,0)
+        end
         b:SetScript("OnClick",fn);return b
     end
     local edit=ProfileAction("Edit Showcase",function()callbacks.edit()end)
-    local customize=ProfileAction("Customize Profile",function()callbacks.customize()end)
+    local customize=ProfileAction("Customize Profile",function()callbacks.customize()end,9)
     local browse=Button(f,"View Achievements",function()callbacks.browse()end)
     local clear=Button(f,"Clear All",function()draft={};render()end)
     local cancel=Button(f,"Cancel",function()Reset();callbacks.cancel()end)
@@ -99,7 +103,7 @@ function U.Create(parent,callbacks)
     for i=1,Q.MAX do
         local index=i
         local slot=CreateFrame("Frame",nil,f)
-        S.Skin(slot,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=.65})
+        S.Skin(slot,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=callbacks.profileLayout and 0 or .65})
         slot.number=Text(slot,tostring(i),11,C.pale,"CENTER")
         if callbacks.profileLayout then
             S.Plate(slot,"profileSlot",{corner=9,center=false,layer="BORDER",sublevel=2})
@@ -153,7 +157,9 @@ function U.Create(parent,callbacks)
         elseif wideOverview then
             Place(edit,f,w-164,7,151,29)
             -- Native button occupies the approved footer outside the panel.
-            Place(customize,f,(w-220)/2,h+6,220,32)
+            local page=f:GetParent():GetParent()
+            local pageW=page and page:GetWidth() or w
+            Place(customize,f,(w-220)/2-math.max(0,pageW-w)/2,h+6,220,32)
             Place(status,f,w*.50,8,math.max(1,w*.50-(canEdit and 173 or 15)),23)
             if S.ConstrainText then S.ConstrainText(status,math.max(1,w*.50-(canEdit and 173 or 15)),23,9) end
         else

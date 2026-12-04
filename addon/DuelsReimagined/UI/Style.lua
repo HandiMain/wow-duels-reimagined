@@ -703,7 +703,7 @@ function Style.ProfileMark(parent,slot,layer,sublevel)
     local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,sublevel or 1)
     t:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileMarks.png")
     local x,y=slot%4,math.floor(slot/4)
-    t:SetTexCoord(x/4,(x+1)/4,y/2,(y+1)/2)
+    t:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
     return t

@@ -315,6 +315,8 @@ function P.Create(parent,profileDecor)
     -- Separate extracted rim on a non-interactive layer above the live
     -- PlayerModel. Non-default collectible borders keep their own painter.
     local portraitFrame,profileFrameWanted
+    local defaultRim=border.skin and border.skin.groups and border.skin.groups[4]
+    local defaultRimAlpha=defaultRim and defaultRim:GetAlpha()
     if profileDecor then
         portraitFrame=CreateFrame("Frame",nil,panel)
         portraitFrame:SetAllPoints(panel);portraitFrame:EnableMouse(false)
@@ -330,7 +332,10 @@ function P.Create(parent,profileDecor)
     end
     function panel.SetProfileFrame(on)
         profileFrameWanted=on==true
-        if portraitFrame and not profileFrameWanted then portraitFrame:Hide() end
+        if portraitFrame and not profileFrameWanted then
+            portraitFrame:Hide()
+            if defaultRim then defaultRim:SetAlpha(defaultRimAlpha) end
+        end
     end
     local backdrop=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     backdrop:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-6);backdrop:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,38)
@@ -520,7 +525,9 @@ function P.Create(parent,profileDecor)
         P.PaintBorder(border,appearance and appearance.border)
         if portraitFrame then
             local selected=appearance and appearance.border
-            portraitFrame:SetShown(profileFrameWanted and (not selected or selected.id=="bronze"))
+            local ornate=profileFrameWanted and (not selected or selected.id=="bronze")
+            portraitFrame:SetShown(ornate)
+            if defaultRim then defaultRim:SetAlpha(ornate and 0 or defaultRimAlpha) end
         end
         effectArt=appearance and appearance.effect;FitEffect()
         if panel:IsVisible() then

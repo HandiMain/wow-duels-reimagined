@@ -289,6 +289,23 @@ assert(U.IsPlayerCardOpen() and navigations==0 and U.GetPageScroll("standings")=
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.OpenPlayerCard(d.me);U.Refresh()
 assert(U.IsPlayerCardOpen() and navigations==0)
+do
+    local profilePage=assert(registeredPages["Competitive / Duelist Profile"])
+    local name,rank,graph,showcaseTitle
+    for _,f in ipairs(frames) do
+        if f:IsVisible() then
+            if f.text=="Rating status" then rank=f
+            elseif f.text=="Rating Progression" or (type(f.text)=="string" and f.text:find("Rating Progression",1,true)==1) then graph=f
+            elseif f.text=="Achievement Showcase" then showcaseTitle=f end
+        end
+    end
+    assert(rank and graph and showcaseTitle,"overview's live sections")
+    assert(rank.parent:GetParent()==profilePage and graph.parent:GetParent()==profilePage)
+    assert(-graph.parent.point[5]>=-rank.parent.point[5]+rank.parent.h)
+    assert(-showcaseTitle.parent.point[5]>=-graph.parent.point[5]+graph.parent.h)
+    assert(-showcaseTitle.parent.point[5]+showcaseTitle.parent.h<profilePage:GetHeight())
+    print("S13 Profile overview geometry: PASS (native rank, graph, showcase and footer)")
+end
 local function ClickVisible(label)
     for _,f in ipairs(frames) do
         if f:IsVisible() and type(f.label)=="table" and f.label:GetText()==label and f.scripts.OnClick then f.scripts.OnClick();return true end
@@ -387,23 +404,7 @@ assert(deferredCounts.DuelistTitleUI==0 and deferredCounts.DuelistCollectionsUI=
 assert(HasText("Local test — no challenge progress or rewards saved") or HasText("Duel recording is not active") or HasText("Challenge progress unavailable"))
 assert(U.OpenMyProfile())
 assert(HasText("Empty") and HasText("Achievement Showcase"))
-do
-    local profilePage=assert(registeredPages["Competitive / Duelist Profile"])
-    local name,rank,graph,showcaseTitle
-    for _,f in ipairs(frames) do
-        if f:IsVisible() then
-            if f.text=="Rating status" then rank=f
-            elseif f.text=="Rating Progression" or (type(f.text)=="string" and f.text:find("Rating Progression",1,true)==1) then graph=f
-            elseif f.text=="Achievement Showcase" then showcaseTitle=f end
-        end
-    end
-    assert(rank and graph and showcaseTitle,"overview's live sections")
-    assert(rank.parent:GetParent()==profilePage and graph.parent:GetParent()==profilePage)
-    assert(-graph.parent.point[5]>=-rank.parent.point[5]+rank.parent.h)
-    assert(-showcaseTitle.parent.point[5]>=-graph.parent.point[5]+graph.parent.h)
-    assert(-showcaseTitle.parent.point[5]+showcaseTitle.parent.h<profilePage:GetHeight())
-    print("S13 Profile overview geometry: PASS (native rank, graph, showcase and footer)")
-end
+
 U.Refresh();assert(U.IsPlayerCardOpen());U.ClosePlayerCard()
 assert(not U.IsPlayerCardOpen())
 assert(U.OpenMyTitles() and HasText("0 / 42") and HasText("The Challenger") and HasText("Locked"))
