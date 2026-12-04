@@ -1016,6 +1016,7 @@ profile=Page("profile","Duelist Profile","Character, progression, and dueling ca
 local titleCrest=profile:CreateTexture(nil,"ARTWORK",nil,2)
 titleCrest:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileCrest.png")
 Place(titleCrest,profile,14,0,85,85)
+titleCrest:SetTexCoord(18/128,114/128,14/128,110/128)
 ns.Chrome.Sharp(titleCrest)
 local captionHost=profile.dataCaption:GetParent()
 captionHost:ClearAllPoints();captionHost:SetPoint("TOPRIGHT",profile,"TOPRIGHT",-32,-51);captionHost:SetSize(190,22)
@@ -1062,7 +1063,7 @@ local showcase=ns.PlayerShowcase.Create(profile,true)
 -- Keep profile-owned handles together so render callbacks capture one
 -- view instead of a separate upvalue for every frame and row pool.
 local profileView={}
-profileView.profileHero=Panel(profile,"profileHero",14)
+profileView.profileHero=Panel(profile,"profilePanel",13)
 profileView.heroScene=profileView.profileHero:CreateTexture(nil,"BACKGROUND",nil,4)
 profileView.heroScene:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileHero.png")
 profileView.heroScene:SetAlpha(.82)

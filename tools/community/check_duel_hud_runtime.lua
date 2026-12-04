@@ -495,6 +495,40 @@ local smooth=sty.Style.Skin(skinParent,sty.Style.color.body,{smooth=true})
 assert(#frames-nativeBefore==20 and smooth.groups[2]:GetAlpha()==0 and smooth.groups[3]:GetAlpha()==0)
 print("Shared skin resource regression: PASS (invisible masks omitted, live layer alpha retained)")
 
+-- Late-created profile / deferred tab labels inherit the active theme.
+-- Use an isolated Style namespace to avoid altering the rest of the harness.
+do
+    local config={fontScale=1.2,fontOutline="outline"}
+    local deferred={Settings={Get=function(key)return config[key] end}}
+    assert(loadfile("addon/DuelsReimagined/UI/Style.lua"))("DuelsReimagined",deferred)
+    local function Font()
+        local fs={}
+        function fs:SetFont(path,size,flags)self.face,self.size,self.flags=path,size,flags;return true end
+        function fs:GetFont()return self.face,self.size,self.flags end
+        function fs:SetTextColor()end
+        function fs:SetJustifyH()end
+        function fs:SetJustifyV()end
+        function fs:SetText()end
+        return fs
+    end
+    local host={CreateFontString=function()return Font() end}
+    local early=deferred.Style.Text(host,"Earlier",15)
+    deferred.Style.ApplyTheme("MockEllesmereFont.ttf")
+    local late=deferred.Style.Text(host,"Profile",20,nil,nil,"display")
+    local ordinary=deferred.Style.Text(host,"Overview",12)
+    assert(early.face=="MockEllesmereFont.ttf" and early.size==18)
+    assert(late.face==early.face and late.size==24 and late.flags=="OUTLINE")
+    assert(ordinary.face==early.face and math.abs(ordinary.size-14.4)<.0001)
+    local bound=Font();deferred.Style.BindFont(bound,10,nil)
+    assert(bound.face==early.face and bound.size==12)
+    deferred.Style.ApplyTheme("AnotherFont.ttf")
+    assert(early.face=="AnotherFont.ttf" and late.face==early.face and ordinary.face==early.face and bound.face==early.face)
+    deferred.Style.ApplyTheme(nil)
+    assert(late.face=="Fonts\\MORPHEUS.TTF","default display role still works when no font override is selected")
+    print("Deferred shared font registration: PASS (late profile, native labels, bound font, live theme switch, default)")
+end
+
+
 do
     local panel=Frame(nil);panel:SetSize(500,180)
     local n=#frames

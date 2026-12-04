@@ -68,6 +68,7 @@ for token, code in pairs(duelHall) do Style.color[token] = Hex(code) end
 local C = Style.color
 local colorTextures, fontStrings, pixelEdges = {}, {}, {}
 local activeThemeFont
+local themeApplied=false
 -- Shared bounded-label measurement; no permanent OnUpdate or duplicate font engine.
 -- Restricted text can produce a secret width even from ordinary font APIs.
 -- Check before EVERY comparison or arithmetic, and fail closed on refusal.
@@ -154,9 +155,13 @@ end
 local function RegisterFont(label, size, color, outline, role)
     local token
     for name, value in pairs(C) do if value == color then token = name; break end end
-    fontStrings[#fontStrings+1] = {
+    local entry = {
         label=label, token=token, size=size, outline=outline, role=role,
     }
+    fontStrings[#fontStrings+1] = entry
+    -- Deferred windows/tabs may be created long after the active theme has
+    -- been selected. Inherit it now, without repainting every other label.
+    if themeApplied and Style.RefreshFontEntry then Style.RefreshFontEntry(entry) end
 end
 
 function Style.Fill(parent, color, layer)
@@ -558,14 +563,14 @@ local PLATE_ROOT = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local PLATE_ATLAS = PLATE_ROOT .. "DuelAtlas.png"
 local PROFILE_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfilePlates.png"
 local PLATES = {
-    profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=0, atlasY=0, atlasW=512, atlasH=256 },
-    profilePortrait = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=128, atlasY=0, atlasW=512, atlasH=256 },
-    profileHero = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=256, atlasY=0, atlasW=512, atlasH=256 },
-    profilePanel = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=384, atlasY=0, atlasW=512, atlasH=256 },
-    profileTabOn = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=0, atlasY=128, atlasW=512, atlasH=256 },
-    profileTabOff = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=128, atlasY=128, atlasW=512, atlasH=256 },
-    profileMetrics = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=256, atlasY=128, atlasW=512, atlasH=256 },
-    profileSlot = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=384, atlasY=128, atlasW=512, atlasH=256 },
+    profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=64, atlasW=1024, atlasH=512 },
+    profilePortrait = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=320, atlasY=64, atlasW=1024, atlasH=512 },
+
+    profilePanel = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=832, atlasY=64, atlasW=1024, atlasH=512 },
+    profileTabOn = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=320, atlasW=1024, atlasH=512 },
+    profileTabOff = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=320, atlasY=320, atlasW=1024, atlasH=512 },
+    profileMetrics = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=576, atlasY=320, atlasW=1024, atlasH=512 },
+    profileSlot = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=832, atlasY=320, atlasW=1024, atlasH=512 },
     -- Original button surfaces share identical padded slice geometry across states.
     -- Panel and shell art retain their approved independent atlas.
     studioAccordion = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=4, atlasW=256, atlasH=256 },
@@ -1346,6 +1351,7 @@ function Style.ApplyTheme(fontPath)
         entry.region:SetAlpha(opacity)
     end
     activeThemeFont=fontPath
+    themeApplied=true
     for _,entry in ipairs(fontStrings) do Style.RefreshFontEntry(entry) end
 end
 

@@ -182,6 +182,7 @@ function U.Create(parent,callbacks)
                 Place(slot,f,x,slotY,sw,slotH)
                 local size=isEditor and math.min(76,sw-32,sh-67) or math.min(28,sh-5)
                 size=math.max(16,size)
+                if S.SetRegisteredFontSize then S.SetRegisteredFontSize(slot.number,wideOverview and not row and 19 or 11) end
                 Place(slot.number,slot,3,2,14,15)
                 Place(slot.iconHolder,slot,(sw-size)/2,isEditor and 22 or 2,size,size)
                 slot.iconHolder:SetShown(row~=nil)
@@ -196,13 +197,13 @@ function U.Create(parent,callbacks)
                 if slot.laurel then slot.laurel:SetShown(wideOverview and not row) end
                 if slot.emptyHint then slot.emptyHint:SetShown(wideOverview and not row and not id) end
                 if wideOverview then
-                    local glyph=math.min(46,slotH-10,sw*.27)
+                    local glyph=math.min(52,slotH-10,sw*.27)
                     if slot.laurel then Place(slot.laurel,slot,6,(slotH-glyph)/2,glyph,glyph) end
                     if row then
                         Place(slot.iconHolder,slot,8,(slotH-glyph)/2,glyph,glyph)
                         Place(slot.number,slot,2,1,14,15)
                     else
-                        Place(slot.number,slot,6,(slotH-18)/2,glyph,18)
+                        Place(slot.number,slot,6,(slotH-24)/2-2,glyph,24)
                     end
                     local textX=glyph+14
                     slot.label:SetJustifyH("LEFT");slot.empty:SetJustifyH("LEFT")

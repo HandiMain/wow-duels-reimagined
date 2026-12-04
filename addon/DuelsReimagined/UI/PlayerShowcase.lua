@@ -324,9 +324,9 @@ function P.Create(parent,profileDecor)
         S.Plate(portraitFrame,"profilePortrait",{corner=23,center=false,layer="ARTWORK",sublevel=1})
         if S.ProfileMark then
             local top=S.ProfileMark(portraitFrame,5,"OVERLAY")
-            top:SetSize(62,62);top:SetPoint("TOP",portraitFrame,"TOP",0,17)
+            top:SetSize(82,82);top:SetPoint("CENTER",portraitFrame,"TOP",0,-1)
             local bottom=S.ProfileMark(portraitFrame,6,"OVERLAY")
-            bottom:SetSize(62,62);bottom:SetPoint("BOTTOM",portraitFrame,"BOTTOM",0,-18)
+            bottom:SetSize(82,82);bottom:SetPoint("CENTER",portraitFrame,"BOTTOM",0,-3)
         end
         portraitFrame:Hide()
     end
@@ -380,7 +380,8 @@ function P.Create(parent,profileDecor)
     local portrait=panel:CreateTexture(nil,"ARTWORK",nil,1)
     portrait:SetSize(118,118);portrait:SetPoint("CENTER",panel,"CENTER",0,16)
     local caption=S.Text(panel,"Character display",11,C.muted)
-    caption:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",7,10);caption:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-7,10)
+    local captionInset=profileDecor and 14 or 10
+    caption:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",7,captionInset);caption:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-7,captionInset)
     caption:SetJustifyH("CENTER");caption:SetWordWrap(false)
     local model,overlay,dragging,lastX,facing,zoom=nil,nil,false,nil,0,0
     local identity,scope,metadata,unit,requestedModel
