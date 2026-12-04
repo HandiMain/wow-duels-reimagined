@@ -164,11 +164,11 @@ function Tooltips.Show(owner, source)
     heading:SetText(title)
     local badge=type(data)=="table" and Value(data.rankBadge,owner)
     local fraction=type(data)=="table" and Value(data.progress,owner)
-    local showBadge=type(badge)=="number" and badge>=0 and badge<=6 and badge==math.floor(badge) and S.PaintRankArt~=nil
+    local showBadge=type(badge)=="number" and badge>=0 and badge<=6 and badge==math.floor(badge) and Style.PaintRankArt~=nil
     local showProgress=type(fraction)=="number" and fraction>=0 and fraction<=1
     rankBadge:SetShown(showBadge);progressTrack:SetShown(showProgress);progressFill:SetShown(showProgress and fraction>0)
     if showBadge then
-        S.PaintRankArt(rankBadge,badge,true,36)
+        Style.PaintRankArt(rankBadge,badge,true,36)
         rankBadge:ClearAllPoints();rankBadge:SetPoint("TOPLEFT",tip,"TOPLEFT",PAD,-PAD)
     end
     description:SetText(body or "")
