@@ -20,32 +20,27 @@ local function Action(p,label,fn)
     local b=S.Action(p,label,"footer",{plate="studioControl",text=C.pale,fontSize=11,minimumFont=9,tooltip=false,refitOnText=true})
     b:SetScript("OnClick",fn);return b
 end
--- A single continuous bronze face, a separately cropped scene and a
--- translucent rim. Fade the scene into the face rather than paste rectangles.
+-- Presentation only: use a small dedicated scene palette for earned
+-- milestones, independent of collectible profile cosmetics and unlocks.
+local artByID={
+    first="careerFirst", tested="careerBattle", seasoned="careerBattle",
+    unstoppable="careerStreak", untouchable="careerStreak", perfection="careerStreak",
+    born="careerLegacy", thousand="careerLegacy",
+    placement="careerRank", grandmaster="careerRank", legend="careerRank",
+    tourwin="careerChampion", tourreign="careerChampion",
+}
 local function Surface(p,style)
     S.Skin(p,FACE,{corner=10,edge=C.goldDim,light={.18,.11,.06,1},dark=C.window,shine=.04,shade=.04,rim=0})
-    p.scene=p:CreateTexture(nil,"BACKGROUND",nil,2)
-    p.fade=p:CreateTexture(nil,"BORDER",nil,0);p.fade:SetColorTexture(1,1,1,1)
-    p.wash=p:CreateTexture(nil,"BORDER",nil,1);p.wash:SetColorTexture(.025,.018,.012,.22)
     S.Plate(p,style or "shellCopper",{corner=11,center=false,layer="BORDER",sublevel=4})
-    p.blend=false
-    if p.fade.SetGradient and CreateColor then
-        local ok=pcall(function()
-            p.fade:SetGradient("HORIZONTAL",CreateColor(FACE[1],FACE[2],FACE[3],1),CreateColor(FACE[1],FACE[2],FACE[3],0))
-        end)
-        p.blend=ok
-    end
 end
-local function Scene(p,key,w,h,start)
-    local x=math.floor(w*start);local width=math.max(1,w-x-4)
-    At(p.scene,p,x,4,width,h-8);At(p.fade,p,x,4,width,h-8);At(p.wash,p,x,4,width,h-8)
-    local art=ns.DuelistCollections and ns.DuelistCollections.Art("background",key)
-    local show=p.blend and art~=nil and ns.PlayerShowcase and ns.PlayerShowcase.PaintBackdrop
-    if show then
-        ns.PlayerShowcase.PaintBackdrop(p.scene,art,nil,width,h-8,false)
-        p.scene:SetVertexColor(.83,.77,.71,1)
+local function Scene(p,key,header)
+    if p.atmosphere then p.atmosphere:SetScene(key);return end
+    if S.Atmosphere then
+        -- Keep the existing date and action column on plain dark material.
+        -- The scene contains its own gentle left-edge fade.
+        p.atmosphere=S.Atmosphere(p,key,{fit="right",top=4,inset=4,right=header and 4 or 112,
+            alpha=header and .38 or .55,tint=.92})
     end
-    p.scene:SetShown(not not show);p.fade:SetShown(not not show);p.wash:SetShown(not not show)
 end
 local function Jewel(p)
     local t=p:CreateTexture(nil,"OVERLAY",nil,2)
@@ -105,7 +100,7 @@ function U.New(parent,open)
     function f.Paint(data,awards,w,h)
         local model=ns.CareerMilestones.Project(data,awards)
         local headerH=64
-        At(hero,f,0,0,w,headerH);Scene(hero,"gladiator",w,headerH,.30)
+        At(hero,f,0,0,w,headerH);Scene(hero,"careerFirst",true)
         local leaf=math.min(25,w*.055)
         At(left,hero,w*.14,11,leaf,36);At(right,hero,w*.86-leaf,11,leaf,36)
         At(title,hero,w*.21,4,w*.58,32);Fit(title,w*.58,32,12)
@@ -119,7 +114,7 @@ function U.New(parent,open)
         for i,item in ipairs(model.rows) do
             local row=Row(i);row.item=item;row:Show()
             local rw=cw-25;At(row,content,23,2+(i-1)*step,rw,rh)
-            Scene(row,item.art,rw,rh,.34)
+            Scene(row,artByID[item.id],false)
             At(row.jewel,row,-19,(rh-15)/2,13,15)
             At(row.icon,row,6,9,48,48)
             if ns.AchievementUI and ns.AchievementUI.PaintAchievementIcon then

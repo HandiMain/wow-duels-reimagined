@@ -492,6 +492,31 @@ do
     scene:SetScene("leaderboard");assert(scene.texture:IsShown() and scene.sourceAspect==4 and #frames-n==1)
     assert(not panel:GetScript("OnUpdate"))
     print("S10 shared depth and atmospheric layer: PASS (allocation, opt-out, resize, fallback, reuse)")
+    -- A milestone card keeps the illustration's subject visible on the
+    -- right without taking the date/action column or allocating new art.
+    local card=Frame(nil);card:SetSize(620,68)
+    local create=card.CreateTexture
+    function card:CreateTexture(...)
+        local t=create(self,...)
+        function t:SetWidth(w)self.w=w end
+        function t:SetTexCoord(...)self.uv={...}end
+        return t
+    end
+    n=#frames
+    local illustration=sty.Style.Atmosphere(card,"careerFirst",{fit="right",top=4,inset=4,right=112})
+    assert(#frames-n==1 and illustration.texture:IsShown())
+    assert(illustration.texture:GetWidth()==240 and illustration.texture.uv[1]==0 and illustration.texture.uv[2]==1)
+    card:SetSize(236,68);card.scripts.OnSizeChanged(card)
+    assert(illustration.texture:GetWidth()==120 and illustration.texture.uv[1]==.5 and illustration.texture.uv[2]==1)
+    for _,key in ipairs({"careerBattle","careerStreak","careerLegacy","careerRank","careerChampion"}) do
+        illustration:SetScene(key);assert(illustration.texture:IsShown() and #frames-n==1)
+    end
+    illustration:SetScene("unrecorded");assert(not illustration.texture:IsShown())
+    illustration:SetScene("careerFirst")
+    card:SetSize(110,68);card.scripts.OnSizeChanged(card);assert(not illustration.texture:IsShown())
+    card:SetSize(620,68);card.scripts.OnSizeChanged(card);assert(illustration.texture:IsShown())
+    assert(not card:GetScript("OnUpdate"))
+    print("S11 milestone art: PASS (right fit, crop, all scene keys, missing scene, narrow card, reuse)")
 end
 
 sty.Style.Text(parent,"x",11)

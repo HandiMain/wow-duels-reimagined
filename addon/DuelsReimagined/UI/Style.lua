@@ -337,6 +337,12 @@ local scenes={
     activity={path=sceneRoot.."HallActivity.png",aspect=4,alpha=.52},
     leaderboard={path=sceneRoot.."HallLeaderboard.png",aspect=4,alpha=.52},
     progression={path=sceneRoot.."HallProgression.png",aspect=8,alpha=.47},
+    careerFirst={path=sceneRoot.."CareerFirstVictory.png",aspect=4,alpha=.55},
+    careerBattle={path=sceneRoot.."CareerBattleTested.png",aspect=4,alpha=.55},
+    careerStreak={path=sceneRoot.."CareerStreak.png",aspect=4,alpha=.55},
+    careerLegacy={path=sceneRoot.."CareerVictoryLegacy.png",aspect=4,alpha=.55},
+    careerRank={path=sceneRoot.."CareerRank.png",aspect=4,alpha=.55},
+    careerChampion={path=sceneRoot.."CareerChampion.png",aspect=4,alpha=.55},
 }
 function Style.Atmosphere(parent,scene,opts)
     opts=opts or {}
@@ -345,8 +351,14 @@ function Style.Atmosphere(parent,scene,opts)
     local texture=parent:CreateTexture(nil,"BACKGROUND",nil,4)
     local inset=opts.inset or 6
     local top=opts.top or inset
-    texture:SetPoint("TOPLEFT",parent,"TOPLEFT",inset,-top)
-    texture:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-inset,inset)
+    local right=opts.right or inset
+    local rightFit=opts.fit=="right"
+    if rightFit then
+        texture:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-right,-top)
+    else
+        texture:SetPoint("TOPLEFT",parent,"TOPLEFT",inset,-top)
+    end
+    texture:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-right,inset)
     local tint=math.max(0,math.min(1,opts.tint or .88))
     texture:SetVertexColor(tint,tint,tint,1)
     if texture.SetSnapToPixelGrid then texture:SetSnapToPixelGrid(false) end
@@ -354,12 +366,17 @@ function Style.Atmosphere(parent,scene,opts)
     local view={texture=texture,enabled=true,populated=false,strength=0,sourceAspect=1}
     parent._duelsAtmosphere=view
     local function Fit()
-        local w,h=parent:GetWidth()-2*inset,parent:GetHeight()-top-inset
+        local w,h=parent:GetWidth()-inset-right,parent:GetHeight()-top-inset
         if w<=0 or h<=0 then texture:Hide();return end
         local aspect=w/h
         local sourceAspect=view.sourceAspect
         local l,r,t,b=0,1,0,1
-        if aspect<sourceAspect then
+        if rightFit then
+            -- Narrative cards keep the whole height of their illustration.
+            -- On narrow cards crop the quiet left edge, never the subject.
+            texture:SetWidth(math.min(w,h*sourceAspect))
+            l=math.max(0,1-aspect/sourceAspect)
+        elseif aspect<sourceAspect then
             local crop=(1-aspect/sourceAspect)/2;l,r=crop,1-crop
         elseif aspect>sourceAspect then
             local crop=(1-sourceAspect/aspect)/2;t,b=crop,1-crop
@@ -371,6 +388,8 @@ function Style.Atmosphere(parent,scene,opts)
         texture:SetAlpha(view.strength*(view.populated and .44 or 1))
     end
     function view:SetScene(id)
+        if self.scene==id and self.available then return end
+        self.scene=id
         local art=scenes[id]
         self.available=false
         if art then
