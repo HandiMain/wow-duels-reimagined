@@ -516,11 +516,29 @@ function D.New(parent,onLayout)
             if ok and mask then maskOK=true;rim.mask=mask end
         end
         rim:SetShown(maskOK)
+        -- The icon has its own circular silhouette, independent of the
+        -- ornamental frame. Never apply the shield-shaped rim mask to it.
+        if parent.CreateMaskTexture and icon.AddMaskTexture then
+            local ok,mask=pcall(function()
+                local m=parent:CreateMaskTexture()
+                m:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPortraitMask.png","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+                m:SetAllPoints(icon);icon:AddMaskTexture(m);return m
+            end)
+            if ok and mask then icon.portraitMask=mask end
+        end
         return rim
     end
     local function BreakdownPanel(parent,title,glyph,quiet)
         local panel=CreateFrame("Frame",nil,parent)
-        S.Plate(panel,quiet and "browseCard" or "showdownArchiveRim",{corner=quiet and 11 or 16,layer="BACKGROUND",sublevel=0})
+        if quiet then
+            S.Plate(panel,"browseCard",{corner=11,layer="BACKGROUND",sublevel=0})
+        else
+            -- A separate continuous face and the transparent house rim.
+            -- Do not scale the opaque notification artwork across a card.
+            S.Skin(panel,{.047,.037,.026,1},{corner=12,edge=C.goldDim,shine=.08,shade=.10,rim=0})
+            local rim=S.Plate(panel,"shellCopper",{corner=13,center=false,layer="BORDER",sublevel=4})
+            rim:SetAlpha(.78)
+        end
         panel.heading=CreateFrame("Frame",nil,panel)
         panel.rule=panel.heading:CreateTexture(nil,"ARTWORK");panel.rule:SetColorTexture(.68,.46,.22,.52)
         panel.rule:SetPoint("BOTTOMLEFT",panel.heading,"BOTTOMLEFT",8,0);panel.rule:SetPoint("BOTTOMRIGHT",panel.heading,"BOTTOMRIGHT",-8,0);panel.rule:SetHeight(1)
@@ -538,9 +556,10 @@ function D.New(parent,onLayout)
         local b=breakdown
         b.root=CreateFrame("Frame",nil,page)
         b.hero=CreateFrame("Frame",nil,b.root)
-        b.material=BreakdownArt(b.hero,"AchievementNotificationArt.png",1024,512,250,101,365,64,"BACKGROUND",0)
-        b.material:SetVertexColor(.65,.60,.55,1)
-        S.Plate(b.hero,"showdownArchiveRim",{corner=24,center=false,layer="BORDER",sublevel=5})
+        -- Fill the entire hero with one rounded continuous surface. A cropped
+        -- rectangle behind the notification border made an abrupt brown band.
+        S.Skin(b.hero,{.075,.046,.026,1},{corner=15,edge=C.goldDim,light={.23,.14,.065,1},dark=C.window,shine=.13,shade=.22,rim=0})
+        S.Plate(b.hero,"shellCopper",{corner=15,center=false,layer="BORDER",sublevel=5})
         b.glow=BreakdownArt(b.hero,"NotificationArt.png",1024,512,820,8,192,88,"ARTWORK",0)
         if b.glow.SetDesaturated then b.glow:SetDesaturated(true) end
         b.glow:SetBlendMode("ADD")
@@ -582,7 +601,10 @@ function D.New(parent,onLayout)
         local row=CreateFrame("Button",nil,b.story);row:RegisterForClicks("LeftButtonUp")
         row.wash=row:CreateTexture(nil,"BACKGROUND",nil,2);row.wash:SetAllPoints(row)
         row.wash:SetColorTexture(.63,.39,.15,.13);row.wash:Hide()
-        row.edge=BreakdownArt(row,"DuelHUDPremiumParts.png",1024,512,496,2,130,57,"ARTWORK",2)
+        -- Crop the jewel itself, not the long winged ornament. Desaturate
+        -- its red center and tint warm gold; keep the original proportions.
+        row.edge=BreakdownArt(row,"DuelHUDPremiumParts.png",1024,512,532,2,59,57,"ARTWORK",2)
+        if row.edge.SetDesaturated then row.edge:SetDesaturated(true) end
         row.icon=row:CreateTexture(nil,"ARTWORK",nil,2)
         row.iconRim=CreateFrame("Frame",nil,row)
         S.Plate(row.iconRim,"shellCopper",{corner=8,center=false,layer="BORDER"})
@@ -637,17 +659,16 @@ function D.New(parent,onLayout)
         local e=record.evidence or {}
         local color=record.outcome=="won" and {.48,.88,.29,1} or record.outcome=="lost" and {1,.38,.28,1} or C.pale
         At(b.hero,root,0,0,w,103)
-        At(b.material,b.hero,7,7,w-14,89)
         At(b.glow,b.hero,w*.29,6,w*.42,79);b.glow:SetVertexColor(color[1],color[2],color[3],.18)
         local function ClassIcon(tex,class)
             tex:SetTexture(classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark")
             if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,tex,classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark") then tex:SetTexCoord(.07,.93,.07,.93) end
         end
         ClassIcon(b.mine,e.class);ClassIcon(b.other,e.opponentClass)
-        local margin=math.min(35,w*.035);local med=w<560 and 62 or 82;local inset=med*.19
+        local margin=math.min(35,w*.035);local med=w<560 and 62 or 82;local inset=med*.20
         At(b.mineRim,b.hero,margin,10,med,med);At(b.otherRim,b.hero,w-margin-med,10,med,med)
-        At(b.mine,b.hero,margin+inset,10+inset,med*.62,med*.62)
-        At(b.other,b.hero,w-margin-med+inset,10+inset,med*.62,med*.62)
+        At(b.mine,b.hero,margin+inset,10+inset,med*.60,med*.60)
+        At(b.other,b.hero,w-margin-med+inset,10+inset,med*.60,med*.60)
         local side=math.max(1,w*.31-margin-med-12)
         At(b.mineName,b.hero,margin+med+7,27,side,24);b.mineName:SetText(classes[e.class] or "You")
         At(b.otherName,b.hero,w-margin-med-7-side,27,side,24);b.otherName:SetText(classes[e.opponentClass] or "Opponent")
@@ -672,17 +693,17 @@ function D.New(parent,onLayout)
         local yy=65
         for i,moment in ipairs(story.moments) do
             local row=StoryRow(i);row.moment=moment;row:Show()
-        local context=ContextText(moment.context,moment.ms)
+            local context=ContextText(moment.context,moment.ms)
             local hasContext=context~="Context unavailable"
             local rh=hasContext and 73 or 61;local txt=moment.body
             row.title:SetText(moment.title);row.body:SetText(txt);row.context:SetText(hasContext and context or "");row.context:SetShown(hasContext)
             row.time:SetText(Time(moment.ms))
             local c=moment.kind=="defense" and A.colors[2] or moment.kind=="control" and A.colors[3] or moment.kind=="healing" and A.colors[4] or moment.kind=="offense" and A.colors[1] or C.gold
-            row.edge:SetVertexColor(1,.89,.69,.95);row.title:SetTextColor(unpack(c))
+            row.edge:SetVertexColor(1,.78,.34,1);row.title:SetTextColor(unpack(c))
             local _,icon;if moment.row then _,icon=Spell(moment.row) end
             row.icon:SetTexture(icon or (moment.kind=="result" and "Interface\\Icons\\Achievement_Arena_2v2_7" or "Interface\\Icons\\INV_Misc_PocketWatch_01"))
             At(row,b.story,8,yy,sw-16,rh)
-            At(row.edge,row,2,15,22,10)
+            At(row.edge,row,6,14,12,12)
             At(row.icon,row,27,8,36,36);At(row.iconRim,row,24,5,42,42)
             At(row.title,row,71,5,sw-157,20);S.ConstrainText(row.title,sw-157,20,10)
             At(row.time,row,sw-81,6,49,18);At(row.arrow,row,sw-32,30,12,20)
@@ -693,7 +714,10 @@ function D.New(parent,onLayout)
         end
         for i=#story.moments+1,#b.rows do b.rows[i].moment=nil;b.rows[i]:Hide() end
         PanelAt(b.story,root,0,sy,sw,yy+4)
-        At(b.spine,b.story,20,yy>65 and 77 or 65,1,math.max(1,yy-94));b.spine:SetShown(#story.moments>1)
+        local last=b.rows[#story.moments]
+        local spineEnd=65
+        if last then local _,_,_,_,offset=last:GetPoint(1);spineEnd=-(offset or 0)+20 end
+        At(b.spine,b.story,19.5,85,1,math.max(1,spineEnd-85));b.spine:SetShown(#story.moments>1)
         local midX=cols>1 and sw+gap or 0
         local midY=cols>1 and sy or sy+yy+14
         local nextY=Graph(midY,mw,root,midX)
