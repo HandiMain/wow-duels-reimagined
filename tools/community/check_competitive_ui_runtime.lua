@@ -563,6 +563,14 @@ assert(U.OpenCachedProfile());expiry.fire();assert(not U.IsPlayerCardOpen() and 
 ns.PlayerShowcase.Race=oldShowcaseRace
 assert(#frames==savedCount,"cached preview reuses profile shell")
 U.ClosePlayerCard();ns.PublicProfile=nil;C_Timer=oldTimer
+-- Visual sample is a detached projection, never a public receipt.
+assert(U.PreviewExpandedProfile() and HasText("SAMPLE • NOT REAL") and HasText("SAMPLE — fictional player statistics") and HasText("63.2%"))
+assert(HasText("SAMPLE — fictional duel history") and HasText("Sample only — no real records opened or changed."))
+assert(ClickVisible("Overview") and HasText("SAMPLE • NOT REAL"))
+U.Refresh();assert(HasText("SAMPLE • NOT REAL"))
+U.ClosePlayerCard();assert(not U.IsPlayerCardOpen())
+assert(U.OpenMyProfile() and not HasText("SAMPLE • NOT REAL"));U.ClosePlayerCard()
+assert(#frames==savedCount,"visual sample must reuse the warmed shell")
 print("Private profile cache preview: PASS (offline lookup, expired/cleared receipt, no live model, failed refresh, reuse)")
 print("Automatic private profile request: PASS (one click, no render send, timeout, late close, tournament and target cleanup)")
 -- Native menu adapter: no profile work while generating the menu; only a
