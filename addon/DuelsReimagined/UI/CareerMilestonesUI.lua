@@ -6,8 +6,14 @@ local FACE={.064,.045,.030,1}
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
-local function Text(p,s,n,color,align,wrap)
-    local t=S.Text(p,s,n,color);t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(wrap==true);return t
+local function Text(p,s,n,color,align,wrap,role)
+    local t=S.Text(p,s,n,color,nil,role);t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(wrap==true);return t
+end
+local function CareerArt(p,name,layer,sublevel)
+    local t=p:CreateTexture(nil,layer,nil,sublevel)
+    t:SetTexture(MEDIA.."Artwork\\Career\\"..name..".png")
+    ns.Chrome.Sharp(t)
+    return t
 end
 local function Fit(t,w,h,min)
     if S.ConstrainText then S.ConstrainText(t,math.max(1,w),h,min or 9) end
@@ -53,13 +59,19 @@ end
 function U.New(parent,open)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     local state={rows={},offset=0}
-    local hero=CreateFrame("Frame",nil,f);Surface(hero)
-    local title=Text(hero,"Your Duelist Journey",21,C.pale,"CENTER")
-    local subtitle=Text(hero,"Key moments that shaped your career.",11,C.text,"CENTER")
-    local left=hero:CreateTexture(nil,"ARTWORK",nil,1);local right=hero:CreateTexture(nil,"ARTWORK",nil,1)
-    for _,tex in ipairs({left,right}) do tex:SetTexture(MEDIA.."Skin\\TournamentBrowseArt.png");ns.Chrome.Sharp(tex) end
-    left:SetTexCoord(311.5/512,341.5/512,32.5/256,68.5/256)
-    right:SetTexCoord(341.5/512,311.5/512,32.5/256,68.5/256)
+    -- Independent, text-free pieces of the approved Career design.
+    local hero=CreateFrame("Frame",nil,f)
+    local left=CareerArt(hero,"CareerHeaderLeft","ARTWORK",0)
+    local right=CareerArt(hero,"CareerHeaderRight","ARTWORK",0)
+    local plaque=CareerArt(hero,"CareerHeaderPlaque","ARTWORK",1)
+    local title=Text(hero,"Your Duelist Journey",26,C.pale,"CENTER",false,"display")
+    local subtitle=Text(hero,"KEY MOMENTS THAT SHAPED YOUR CAREER.",11,C.pale,"CENTER")
+    local emptyScene=CareerArt(f,"CareerEmptyScene","BACKGROUND",0)
+    local emptyDivider=CareerArt(f,"CareerEmptyDivider","ARTWORK",2)
+    local emptyTitle=Text(f,"",19,C.pale,"CENTER",true,"display")
+    local emptyMessage=Text(f,"Complete duels to build your career, track your progress,\nand relive your key moments.",13,C.text,"CENTER",true)
+    local emptyArt={emptyScene,emptyDivider,emptyTitle,emptyMessage}
+    for _,region in ipairs(emptyArt) do region:Hide() end
     local note=Text(f,"",10,C.muted,"LEFT")
     local viewport=CreateFrame("ScrollFrame",nil,f);viewport:EnableMouseWheel(true)
     if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
@@ -140,12 +152,27 @@ function U.New(parent,open)
     end
     function f.Paint(data,awards,w,h)
         local model=ns.CareerMilestones.Project(data,awards)
-        local headerH=64
-        At(hero,f,0,0,w,headerH);Scene(hero,"careerFirst",true)
-        local leaf=math.min(25,w*.055)
-        At(left,hero,w*.14,11,leaf,36);At(right,hero,w*.86-leaf,11,leaf,36)
-        At(title,hero,w*.21,4,w*.58,32);Fit(title,w*.58,32,12)
-        At(subtitle,hero,w*.16,35,w*.68,22);Fit(subtitle,w*.68,22,9)
+        local headerH=math.floor(w*.085+5)
+        At(hero,f,0,0,w,headerH)
+        At(left,hero,0,0,w*.270,w*.0845)
+        At(right,hero,w*.710,0,w*.290,w*.0845)
+        At(plaque,hero,w*.216,-w*.0437,w*.541,w*.1415)
+        At(title,hero,w*.296,w*.002,w*.40,w*.043);Fit(title,w*.40,w*.043,12)
+        At(subtitle,hero,w*.286,w*.044,w*.42,w*.025);Fit(subtitle,w*.42,w*.025,9)
+        -- Only a genuinely empty local journey gets the welcome artwork.
+        -- An unavailable record still reports its actual reason.
+        local illustrated=#model.rows==0 and model.reason=="Your story starts with your first recorded victory."
+        for _,region in ipairs(emptyArt) do region:SetShown(illustrated) end
+        if illustrated then
+            local sceneY=headerH+12
+            local sceneH=math.max(1,h-sceneY)
+            At(emptyScene,f,0,sceneY,w,sceneH)
+            emptyTitle:SetText(model.reason)
+            At(emptyTitle,f,w*.292,sceneY+sceneH*.383,w*.55,sceneH*.10);Fit(emptyTitle,w*.55,sceneH*.10,11)
+            At(emptyDivider,f,w*.333,sceneY+sceneH*.463,w*.486,sceneH*.072)
+            At(emptyMessage,f,w*.31,sceneY+sceneH*.552,w*.51,sceneH*.11);Fit(emptyMessage,w*.51,sceneH*.11,9)
+        end
+        viewport:SetShown(not illustrated)
         note:SetText("Recorded career • dates in UTC")
         At(note,f,5,headerH+4,w-10,22);Fit(note,w-10,22,8)
         local vy=headerH+31
@@ -171,8 +198,9 @@ function U.New(parent,open)
         end
         for i=#model.rows+1,#state.rows do state.rows[i].item=nil;state.rows[i]:Hide() end
         RevealSpine(#model.rows,step,2+rh/2)
-        empty:SetText(model.reason or "");At(empty,content,15,28,cw-30,95);empty:SetShown(#model.rows==0)
+        empty:SetText(model.reason or "");At(empty,content,15,28,cw-30,95);empty:SetShown(#model.rows==0 and not illustrated)
         Offset(state.offset);bar:Refresh()
+        if illustrated then bar:Hide() end
     end
     return f
 end

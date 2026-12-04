@@ -909,3 +909,48 @@ do
     assert(src:find("open(row.item)",1,true))
     print("S07 clean player UI: PASS (structural guard)")
 end
+
+
+-- S14 Career: art belongs only to a genuinely empty local journey.
+do
+    local oldTexture=methods.SetTexture
+    methods.SetTexture=function(self,path)self.texture=path end
+    local start=#frames
+    local journey=ns.CareerMilestonesUI.New(UIParent,function()end)
+    journey:Show()
+    local d={scope="LOCAL",matches={}}
+    local awards={scope="LOCAL",rows={}}
+    local function Art(name)
+        for i=start+1,#frames do
+            local region=frames[i]
+            if type(region.texture)=="string" and region.texture:find(name..".png",1,true) then return region end
+        end
+        error("Missing Career texture: "..name)
+    end
+    local function VisibleText(value)
+        for i=start+1,#frames do
+            if frames[i].text==value and frames[i]:IsVisible() then return true end
+        end
+        return false
+    end
+    journey.Paint(d,awards,790,510)
+    local scene=Art("CareerEmptyScene")
+    local divider=Art("CareerEmptyDivider")
+    local plaque=Art("CareerHeaderPlaque")
+    assert(scene:IsVisible() and divider:IsVisible() and plaque:IsVisible())
+    assert(VisibleText("Your story starts with your first recorded victory."),"Native welcome label missing")
+    assert(Art("CareerHeaderLeft"):IsVisible() and Art("CareerHeaderRight"):IsVisible())
+    awards.rows={{id="first",earned=true,earnedAt=100}}
+    journey.Paint(d,awards,790,510)
+    assert(not scene:IsVisible() and not divider:IsVisible() and plaque:IsVisible(),"Milestones must replace welcome art")
+    assert(not VisibleText("Your story starts with your first recorded victory."))
+    d.storageReason="unavailable"
+    journey.Paint(d,awards,790,510)
+    assert(not scene:IsVisible() and not divider:IsVisible() and VisibleText("Career history is unavailable."),"Unavailable is not an empty career")
+    d.storageReason=nil;awards.rows={}
+    journey.Paint(d,awards,790,510)
+    assert(scene:IsVisible() and divider:IsVisible(),"Welcome art must restore")
+    journey:Hide();assert(not scene:IsVisible())
+    methods.SetTexture=oldTexture
+    print("S14 Career empty state: PASS (native labels, art, evidence, transitions)")
+end
