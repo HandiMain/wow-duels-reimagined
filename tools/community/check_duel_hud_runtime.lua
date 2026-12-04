@@ -463,6 +463,36 @@ nativeBefore=#frames
 local smooth=sty.Style.Skin(skinParent,sty.Style.color.body,{smooth=true})
 assert(#frames-nativeBefore==20 and smooth.groups[2]:GetAlpha()==0 and smooth.groups[3]:GetAlpha()==0)
 print("Shared skin resource regression: PASS (invisible masks omitted, live layer alpha retained)")
+
+do
+    local panel=Frame(nil);panel:SetSize(500,180)
+    local n=#frames
+    local depth=sty.Style.Skin(panel,sty.Style.color.body,{shine=.1,shade=.1,rim=.65})
+    assert(#frames-n==36,"depth must not allocate extra masks")
+    assert(math.abs(depth.groups[2]:GetAlpha()-.24)<.0001)
+    assert(math.abs(depth.groups[3]:GetAlpha()-.24)<.0001)
+    assert(math.abs(depth.groups[4]:GetAlpha()-.82)<.0001)
+    local legacy=sty.Style.Skin(panel,sty.Style.color.body,{depth=false,shine=.1,shade=.1,rim=.65})
+    assert(legacy.groups[2]:GetAlpha()==.1 and legacy.groups[3]:GetAlpha()==.1 and legacy.groups[4]:GetAlpha()==.65)
+    sty.DuelistCollections={
+        Art=function(_,id)if id=="bronze" then return {id=id} end end,
+        TextureFor=function(art)return "mock/"..art.id end,
+    }
+    n=#frames
+    local scene=sty.Style.Atmosphere(panel,"bronze",{top=38})
+    assert(#frames-n==1 and scene.texture:IsShown())
+    assert(scene.texture.texture=="mock/bronze")
+    scene:SetShown(false);assert(not scene.texture:IsShown())
+    scene:SetShown(true);assert(scene.texture:IsShown())
+    panel:SetSize(0,0);panel.scripts.OnSizeChanged(panel);assert(not scene.texture:IsShown())
+    panel:SetSize(300,140);panel.scripts.OnSizeChanged(panel);assert(scene.texture:IsShown())
+    assert(sty.Style.Atmosphere(panel,"missing")==scene and #frames-n==1 and not scene.texture:IsShown())
+    scene:SetScene("bronze");assert(scene.texture:IsShown() and #frames-n==1)
+    assert(not panel:GetScript("OnUpdate"))
+    sty.DuelistCollections=nil
+    print("S10 shared depth and atmospheric layer: PASS (allocation, opt-out, resize, fallback, reuse)")
+end
+
 sty.Style.Text(parent,"x",11)
 sty.Style.ConstrainText(label,100,20,8)
 assert(fontSize==11)
