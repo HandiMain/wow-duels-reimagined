@@ -109,13 +109,6 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end
 end)
--- TEMPORARY S18 VISUAL PREVIEW — intentionally blocked by release guard.
-Register("testprofile","Testing","Preview expanded opponent statistics (fictional data).",function()
-    if SafeOpen() and EnsureWindow() then
-        if not ns.CompetitiveUI.PreviewExpandedProfile() then Tell("Profile preview unavailable.")
-        else Tell("Sample only — no real records or requests changed.") end
-    end
-end)
 SLASH_DUELSREIMAGINED1="/duels"
 SlashCmdList.DUELSREIMAGINED=function(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")

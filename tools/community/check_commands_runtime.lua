@@ -92,9 +92,3 @@ local profileBody=profileSource:read("*a");profileSource:close()
 for _,marker in ipairs({"PreviewHistoryTogether","previewTogether","sample-first","sample-last"}) do
     assert(not profileBody:find(marker,1,true),"Retired installed profile fixture: "..marker)
 end
-
--- Temporary visual-only command is intentionally present on develop.
-local sampleCalls=0
-ns.CompetitiveUI.PreviewExpandedProfile=function()sampleCalls=sampleCalls+1;return true end
-combat=true;run("testprofile");assert(sampleCalls==0 and not shown);combat=false
-run("testprofile");assert(sampleCalls==1 and shown);run("");assert(not shown)
