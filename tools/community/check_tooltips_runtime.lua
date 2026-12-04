@@ -147,20 +147,12 @@ ns.Tooltips.Show(b,"Window closed");assert(not tip.shown)
 ns.Tooltips.Show(b,{title="Launcher",outsideWindow=true});assert(tip.shown)
 ns.Tooltips.Hide(nil,true);assert(not tip.shown)
 assert(#frames==2,"one shared tooltip and existing motion driver")
--- Temporary command presentation is the same tooltip, not a second renderer.
-local window=Frame(UIParent);ns.Window.frame=window
-for i=1,10 do
-    local title,index,total=ns.Tooltips.PreviewNext()
-    assert(title==heading.text and index==i and total==10 and tip.shown)
-end
-assert(#frames==3,"preview adds only a temporary anchor")
-enabled=false;assert(not ns.Tooltips.PreviewNext());enabled=true
-window:Hide();assert(not tip.shown,"preview hides with main window")
+assert(ns.Tooltips.PreviewNext==nil,"no shipped tooltip preview API")
 -- Without native gradients the opaque skin remains and the decorative
 -- region stays hidden; the tooltip must still show readable text.
 CreateColor=nil
 assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
-local fallback=frames[4]
+local fallback=frames[3]
 ns.Tooltips.Show(b,{title="Fallback",outsideWindow=true})
 assert(fallback.shown and fallback.skinned and not fallback.textures[1].shown)
 assert(fallback.plateKind=="shellCopper" and fallback.skinOpts.rim==0)

@@ -69,10 +69,7 @@ local beforeHint=#actions
 run("testhint")
 assert(#actions==beforeHint and output[#output]:find("Unknown command",1,true),"temporary hint command must be removed")
 
--- Temporary S16 visual test uses the normal window guard and shared tooltip owner.
-local previewCount=0
-ns.Tooltips={PreviewNext=function()previewCount=previewCount+1;return "Ranked duels",previewCount,10 end}
-run("testtooltip");assert(shown and previewCount==1)
-run("testtooltip");assert(shown and previewCount==2)
-combat=true;run("testtooltip");assert(previewCount==2)
-combat=false;run("");assert(not shown)
+assert(not help:find("/duels testtooltip",1,true),"temporary tooltip command must not appear in help")
+local beforeTooltip=#actions
+run("testtooltip")
+assert(#actions==beforeTooltip and not shown and output[#output]:find("Unknown command",1,true),"temporary tooltip command must be removed")

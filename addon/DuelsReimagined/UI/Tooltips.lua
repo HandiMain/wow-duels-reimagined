@@ -325,38 +325,3 @@ function Tooltips.Bind(region, info, whileDisabled)
     region:HookScript("OnHide", function(self) Tooltips.Hide(self, true) end)
     region:HookScript("OnMouseDown", function(self) Tooltips.Hide(self, true) end)
 end
-
-
--- TEMPORARY S16 VISUAL TEST: reuse the real content helpers and renderer.
--- No gameplay actions, fake history, settings writes or saved preview state.
-do
-    local anchor,index
-    local examples={
-        function()return Context.Ranked(true)end,
-        function()return Context.Ranked(false,"Opponent prefers Unranked")end,
-        function()return Context.Ranked(false,"Addon not confirmed")end,
-        Context.Unranked,
-        function()return Context.Bookmark(false)end,
-        function()return Context.Bookmark(true)end,
-        function()return Context.Review("Comparison")end,
-        function()return Context.Review("Dual Review")end,
-        function()return Context.History("profile",false)end,
-        function()return Context.Section("matchhistory","Match History")end,
-    }
-    function Tooltips.PreviewNext()
-        if not Tooltips.Enabled() then return nil,"Enable Show addon tooltips in Options first." end
-        local window=ns.Window and ns.Window.frame
-        if not window or not window:IsVisible() then return nil,"Open Duels first." end
-        if not anchor then
-            anchor=CreateFrame("Frame",nil,window)
-            anchor:SetSize(1,1);anchor:SetPoint("CENTER",window,"CENTER",-160,0)
-            anchor:EnableMouse(false)
-            window:HookScript("OnHide",function()Tooltips.Hide(anchor,true)end)
-        end
-        index=(index or 0)%#examples+1
-        local info=examples[index]()
-        info.anchor="RIGHT"
-        Tooltips.Show(anchor,info)
-        return info.title,index,#examples
-    end
-end
