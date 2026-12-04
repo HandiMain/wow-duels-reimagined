@@ -269,6 +269,7 @@ local contextual = {
 }
 local anchors, hint, hintTitle, hintBody, hintEvents = {}
 local activeHint, offered
+local offerToken=0
 -- TEMPORARY S15 VISUAL TEST: session-only queue; remove after owner approval.
 local previewOrder={"review","favorite","career","showcase","collection","comparison","sessions","rivals","challenges","showdowns"}
 local previewIndex=1
@@ -440,6 +441,7 @@ local function Choose()
     end
 end
 function Feedback.HideDiscovery()
+    offerToken=offerToken+1
     activeHint=nil;activePreview=nil
     if hintEvents then hintEvents:UnregisterAllEvents() end
     if hint then hint:Hide() end
@@ -502,19 +504,34 @@ function Feedback.ShowDiscoveryOnOpen()
         if not target or not target:IsVisible() then return false end
     elseif not Pending(spec) then return false end
     BuildDiscovery()
-    hintTitle:SetText(spec.title);hintBody:SetText(spec.body)
-    if Style.ConstrainText then
-        Style.ConstrainText(hintTitle,268,26,13,false)
-        Style.ConstrainText(hintBody,296,57,11,true)
-    end
-    hint:ClearAllPoints();hint:SetPoint("LEFT",target,"RIGHT",24,0)
-    activeHint=spec;activePreview=testing
-    if testing then
-        queuedPreview=nil;previewIndex=previewIndex%#previewOrder+1
-    end
+    -- Only one delayed presentation per opening; invalidate on navigation,
+    -- window close, combat, cinematic or settings changes.
+    if not C_Timer or type(C_Timer.After)~="function" then return false end
+    offerToken=offerToken+1
+    local token=offerToken
     hintEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
     hintEvents:RegisterEvent("CINEMATIC_START")
-    hint:Show()
+    C_Timer.After(1,function()
+        if token~=offerToken then return end
+        local current=anchors[spec.anchor]
+        if not Window.frame:IsVisible() or Settings.Get("showFeatureHints")==false or Blocked()
+            or not current or not current:IsVisible() or (not testing and not Pending(spec)) then
+            Feedback.HideDiscovery();return
+        end
+        hintTitle:SetText(spec.title);hintBody:SetText(spec.body)
+        if Style.ConstrainText then
+            Style.ConstrainText(hintTitle,268,26,13,false)
+            Style.ConstrainText(hintBody,296,57,11,true)
+        end
+        hint:ClearAllPoints();hint:SetPoint("LEFT",current,"RIGHT",24,0)
+        activeHint=spec;activePreview=testing
+        if testing then
+            queuedPreview=nil;previewIndex=previewIndex%#previewOrder+1
+        end
+        hint:Show()
+        -- Sound belongs to each actual arrival, not to window-open or build.
+        if ns.InterfaceAudio then ns.InterfaceAudio.Play("page") end
+    end)
     return true
 end
 Window.frame:HookScript("OnHide",function()

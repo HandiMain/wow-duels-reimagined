@@ -781,10 +781,8 @@ function Window.Toggle()
         Motion.Fade(frame, 1, 0.22)
         local handbookOpened=ns.Handbook and ns.Handbook.MaybeOpen and ns.Handbook.MaybeOpen()
         if not handbookOpened then
-            local hintShown=ns.Feedback and ns.Feedback.ShowDiscoveryOnOpen and ns.Feedback.ShowDiscoveryOnOpen()
-            -- A discovery replaces the ordinary open cue; the shared audio
-            -- owner applies the existing UI Sounds toggle and channel.
-            if ns.InterfaceAudio then ns.InterfaceAudio.Play(hintShown and "page" or "open") end
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
+            if ns.Feedback and ns.Feedback.ShowDiscoveryOnOpen then ns.Feedback.ShowDiscoveryOnOpen() end
         end
     end
 end

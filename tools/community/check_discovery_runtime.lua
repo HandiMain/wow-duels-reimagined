@@ -59,7 +59,17 @@ local function check()
         DuelistCollectionsUI={},DuelistCollections={Model=function()return collection end},
         Handbook={IsShown=function()return handbook end},EditMode={IsActive=function()return false end},
         CompetitiveUI={IsPlayerCardOpen=function()return false end},Chrome={Sharp=function()end}}
+    local pendingTimers,sounds={},{}
+    ns.InterfaceAudio={Play=function(cue)
+        assert(cue=="page","discovery uses the shared page cue")
+        sounds[#sounds+1]=cue
+        return true
+    end}
     local env=setmetatable({Feedback=Feedback,Window=Window,Settings=Settings,Style=Style,C=C,ns=ns,
+        C_Timer={After=function(delay,callback)
+            assert(delay==1,"hint delay must be one second")
+            pendingTimers[#pendingTimers+1]=callback
+        end},
         CreateFrame=function(_,_,parent)return Frame(parent)end,
         InCombatLockdown=function()return combat end,InCinematic=function()return cinematic end},{__index=_G})
     if setfenv and loadstring then
@@ -69,7 +79,16 @@ local function check()
     end
     local anchors={hall=Frame(Window.frame),review=Frame(Window.frame),achievements=Frame(Window.frame),matchhistory=Frame(Window.frame)}
     for key,anchor in pairs(anchors)do Feedback.RegisterDiscoveryAnchor(key,anchor)end
-    local function Open() Window.frame:Show();return Feedback.ShowDiscoveryOnOpen() end
+    local function Advance()
+        local callbacks=pendingTimers;pendingTimers={}
+        for _,callback in ipairs(callbacks) do callback() end
+    end
+    local function Open()
+        Window.frame:Show()
+        local result=Feedback.ShowDiscoveryOnOpen()
+        Advance()
+        return result
+    end
     local function Close()Window.frame:Hide()end
     local function HasText(value)
         for _,f in ipairs(frames)do if f.text==value and f:IsVisible() then return true end end
@@ -163,13 +182,32 @@ local function check()
     assert(title=="Review your duels" and index==1 and total==10)
     assert(not Feedback.ShowDiscoveryOnOpen() and not HasText(title),"preview must wait until reopen")
     Close();combat=true;assert(not Open());Close();combat=false
-    assert(Open() and HasText(title));Click("Got it");assert(not seen[reviewID] and not HasText(title));Close()
+    -- Opening queues exactly one hint; before the timer, neither UI nor sound.
+    Window.frame:Show()
+    local before=#sounds
+    assert(Feedback.ShowDiscoveryOnOpen() and #pendingTimers==1)
+    assert(not HasText(title) and #sounds==before)
+    Close();Advance()
+    assert(not HasText(title) and #sounds==before,"close cancels pending sound")
+    Window.frame:Show();assert(Feedback.ShowDiscoveryOnOpen())
+    Event("PLAYER_REGEN_DISABLED");Advance()
+    assert(not HasText(title) and #sounds==before,"combat cancels pending sound")
+    Close()
+    Window.frame:Show();assert(Feedback.ShowDiscoveryOnOpen())
+    hintsEnabled=false;Feedback.RefreshContextHint();Advance()
+    assert(not HasText(title) and #sounds==before,"setting cancels pending sound")
+    Close();hintsEnabled=true
+    assert(Feedback.QueueDiscoveryPreview()==title)
+    assert(Open() and HasText(title) and #sounds==before+1)
+    Click("Got it");assert(not seen[reviewID] and not HasText(title));Close()
     local expected={"Keep a duel worth revisiting","Your duelist journey begins","Show your achievements","Make your profile your own",
         "Compare your duels","Review your whole session","Get to know your rivals","Make your duels count","Revisit your Showdowns"}
     for i,name in ipairs(expected) do
         local actual,index=Feedback.QueueDiscoveryPreview()
         assert(actual==name and index==i+1)
-        assert(Open() and HasText(name));Click("X");Close()
+        local before=#sounds
+        assert(Open() and HasText(name) and #sounds==before+1,"every preview plays its own arrival cue")
+        Click("X");Close()
     end
     assert(next(seen)==nil,"preview must not acknowledge real discoveries")
     assert(not Open(),"preview cannot enable real hints");Close()
