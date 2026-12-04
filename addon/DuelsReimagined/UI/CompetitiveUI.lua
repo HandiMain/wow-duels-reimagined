@@ -1021,6 +1021,74 @@ function U.RetainedProfileIdentity(id,onlyPresence)
     if v and type(v.fullName)=="string" then return {guid=id,fullName=v.fullName,realm=v.realm,name=v.name,class=v.class,faction=v.faction} end
 end
 end -- retained profile address index
+function U.CreateHistoryTogetherPane(profile)
+    local f=Panel(profile,"profilePanel",11)
+    f.title=T(f,"Your History Together",22,C.pale)
+    f.caption=T(f,"Your recorded duels • Local history • UTC",12,C.muted)
+    f.metrics=Metrics(f,{"Recorded duels","Wins","Losses","Win rate"})
+    f.rule=Hair(f)
+    f.note=T(f,"",13,C.muted,"CENTER")
+    f.cards={}
+    for i,name in ipairs({"First recorded duel","Most recent recorded duel"}) do
+        local b=S.Action(f,"","footer",{plate="studioControl",text=C.pale,tooltip=false})
+        b.label:Hide()
+        b.heading=T(b,name,13,C.muted,"CENTER")
+        b.date=T(b,"",19,C.pale,"CENTER")
+        b.result=T(b,"",13,C.text,"CENTER")
+        b:SetScript("OnClick",function()
+            if b.record and not f.testing and U.OpenRecordedDuel then U.OpenRecordedDuel(b.record.id,b.record.peer) end
+        end)
+        f.cards[i]=b
+    end
+    function f.Paint(model,w,h,testing)
+        f.testing=testing
+        Place(f.title,f,16,8,w-32,29)
+        Place(f.caption,f,16,39,w-32,19)
+        f.caption:SetText(testing and "TEST PREVIEW — sample opponent history" or "Your recorded duels • Local history • UTC")
+        local has=model.available and model.total>0
+        for _,metric in ipairs(f.metrics) do metric:SetShown(has==true) end
+        if has then
+            FitMetrics(f.metrics,f,12,65,w-24,56)
+            Set(f.metrics[1].value,model.total,C.pale);Set(f.metrics[2].value,model.wins,GREEN)
+            Set(f.metrics[3].value,model.losses,RED);Set(f.metrics[4].value,Rate(model.rate),C.text)
+        end
+        f.rule:SetShown(has==true);Place(f.rule,f,14,126,w-28,1)
+        local bw=(w-42)/2
+        for i,b in ipairs(f.cards) do
+            local record
+            if i==1 then record=model.first else record=model.last end
+            b.record=record;b:SetShown(has==true)
+            Place(b,f,14+(i-1)*(bw+14),139,bw,math.max(76,math.min(108,h-178)))
+            Place(b.heading,b,8,7,bw-16,20);Place(b.date,b,8,30,bw-16,24);Place(b.result,b,8,57,bw-16,18)
+            Set(b.date,record and ns.HistoryRecap.Date(record) or "Date unavailable",C.pale)
+            local label,color=Outcome(record and record.outcome)
+            Set(b.result,record and label or "No dated observation",record and color or C.muted)
+            b:SetEnabled(record~=nil and not testing)
+        end
+        local message=not model.available and "Your local duel history is unavailable." or model.total==0 and "You haven't recorded any duels against this player yet."
+            or model.unknown>0 and (model.unknown.." unresolved outcome(s) excluded from win rate.") or "Select a duel to open its exact Match History record."
+        if testing then message="Sample only — no real records are opened or changed." end
+        Place(f.note,f,16,has and math.max(220,math.min(h-32,254)) or 92,w-32,24);Set(f.note,message,C.muted)
+    end
+    f:Hide()
+    return f
+end
+
+function U.LayoutProfileTabs(profile,profileTabs,w,own,isShared)
+    local visibleCount=isShared and 2 or own and (ns.ChallengesUI and 7 or 6) or 4
+    local tabIndex=0
+    for i,button in ipairs(profileTabs.buttons) do
+        if button:IsShown() then
+            local step=w/visibleCount
+            Place(button,profile,tabIndex*step,85,step-9,35)
+            tabIndex=tabIndex+1
+            local selected=profileTabs.names[i]==profileTabs.active
+            if button.plate then button.plate:SetStyle(selected and "profileTabOn" or "profileTabOff") end
+            button:SetAlpha(selected and 1 or .94)
+        end
+    end
+end
+
 local function EnsureProfileShell()
     if card then return end
     -- Keep the approved shell and existing renderers together. Construction
@@ -1134,56 +1202,8 @@ profileView.opponentPanel=Header(profile,"Competitive Opponents","Hall")
 profileView.opponentEmpty=T(profileView.opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")
 -- Lazily allocate the one opponent-only history pane.
 function profileView.EnsureTogether()
-    if profileView.together then return profileView.together end
-    local f=Panel(profile,"profilePanel",11)
-    f.title=T(f,"Your History Together",22,C.pale)
-    f.caption=T(f,"Your recorded duels • Local history • UTC",12,C.muted)
-    f.metrics=Metrics(f,{"Recorded duels","Wins","Losses","Win rate"})
-    f.rule=Hair(f)
-    f.note=T(f,"",13,C.muted,"CENTER")
-    f.cards={}
-    for i,name in ipairs({"First recorded duel","Most recent recorded duel"}) do
-        local b=S.Action(f,"","footer",{plate="studioControl",text=C.pale,tooltip=false})
-        b.label:Hide()
-        b.heading=T(b,name,13,C.muted,"CENTER")
-        b.date=T(b,"",19,C.pale,"CENTER")
-        b.result=T(b,"",13,C.text,"CENTER")
-        b:SetScript("OnClick",function()
-            if b.record and not f.testing and U.OpenRecordedDuel then U.OpenRecordedDuel(b.record.id,b.record.peer) end
-        end)
-        f.cards[i]=b
-    end
-    function f.Paint(model,w,h,testing)
-        f.testing=testing
-        Place(f.title,f,16,8,w-32,29)
-        Place(f.caption,f,16,39,w-32,19)
-        f.caption:SetText(testing and "TEST PREVIEW — sample opponent history" or "Your recorded duels • Local history • UTC")
-        local has=model.available and model.total>0
-        for _,metric in ipairs(f.metrics) do metric:SetShown(has==true) end
-        if has then
-            FitMetrics(f.metrics,f,12,65,w-24,56)
-            Set(f.metrics[1].value,model.total,C.pale);Set(f.metrics[2].value,model.wins,GREEN)
-            Set(f.metrics[3].value,model.losses,RED);Set(f.metrics[4].value,Rate(model.rate),C.text)
-        end
-        f.rule:SetShown(has==true);Place(f.rule,f,14,126,w-28,1)
-        local bw=(w-42)/2
-        for i,b in ipairs(f.cards) do
-            local record=i==1 and model.first or model.last
-            b.record=record;b:SetShown(has==true)
-            Place(b,f,14+(i-1)*(bw+14),139,bw,math.max(76,math.min(108,h-178)))
-            Place(b.heading,b,8,7,bw-16,20);Place(b.date,b,8,30,bw-16,24);Place(b.result,b,8,57,bw-16,18)
-            Set(b.date,record and ns.HistoryRecap.Date(record) or "Date unavailable",C.pale)
-            local label,color=Outcome(record and record.outcome)
-            Set(b.result,record and label or "No dated observation",record and color or C.muted)
-            b:SetEnabled(record~=nil and not testing)
-        end
-        local message=not model.available and "Your local duel history is unavailable." or model.total==0 and "You haven't recorded any duels against this player yet."
-            or model.unknown>0 and (model.unknown.." unresolved outcome(s) excluded from win rate.") or "Select a duel to open its exact Match History record."
-        if testing then message="Sample only — no real records are opened or changed." end
-        Place(f.note,f,16,has and math.max(220,math.min(h-32,254)) or 92,w-32,24);Set(f.note,message,C.muted)
-    end
-    f:Hide();profileView.together=f
-    return f
+    if not profileView.together then profileView.together=U.CreateHistoryTogetherPane(profile) end
+    return profileView.together
 end
 profileView.seasonRows,profileView.opponentRows={},{}
 for i=1,3 do
@@ -1413,18 +1433,7 @@ function profile.Render()
     local width=w-x
     local top=133
     Place(profileView.footerArt,profile,math.max(0,w-490),h-48,490,48)
-    local visibleCount=privateCard and 2 or own and (ns.ChallengesUI and 7 or 6) or 4
-    local tabIndex=0
-    for i,button in ipairs(profileTabs.buttons) do
-        if button:IsShown() then
-            local step=w/visibleCount
-            Place(button,profile,tabIndex*step,85,step-9,35)
-            tabIndex=tabIndex+1
-            local selected=profileTabs.names[i]==profileTabs.active
-            if button.plate then button.plate:SetStyle(selected and "profileTabOn" or "profileTabOff") end
-            button:SetAlpha(selected and 1 or .94)
-        end
-    end
+    U.LayoutProfileTabs(profile,profileTabs,w,own,privateCard~=nil)
     if profileTabs.active=="Challenges" and own and profileTabs.challenges then
         Place(profileTabs.challenges,profile,0,top,w,h-top)
         profileTabs.challenges.Paint(d,profileId,v,ns.PlayerShowcase.Specialization and ns.PlayerShowcase.Specialization(profileId,d.scope))

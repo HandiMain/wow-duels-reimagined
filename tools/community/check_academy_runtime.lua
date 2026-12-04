@@ -214,6 +214,7 @@ do
         function r:GetVerticalScroll()return self.offset end
         function r:Show()self.shown=true end
         function r:Hide()self.shown=false end
+        function r:IsVisible()return self.shown and (not self.parent or not self.parent.IsVisible or self.parent:IsVisible()) end
         function r:SetScript(k,fn)self[k]=fn end
         function r:HookScript(k,fn)self[k]=fn end
         for _,k in ipairs({"SetAllPoints","ClearAllPoints","SetPoint","SetWordWrap","SetJustifyH","EnableMouseWheel","SetClipsChildren","SetScrollChild"}) do r[k]=function()end end

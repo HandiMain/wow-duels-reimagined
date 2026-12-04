@@ -1020,25 +1020,9 @@ function D.New(parent,onLayout)
         root:SetHeight(bottom+36)
         return bottom+36
     end
-    function V.Layout(w,h)
-        width=math.max(1,w);outerWidth=width;available=h or 0
-        local outer=width
-        local totalH=math.max(440,available)
-        local bw=(outer-(#tabs-1)*6)/#tabs
-        At(nav,f,0,0,outer,32)
-        for i,b in ipairs(tabButtons) do
-            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
-            b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
-        end
-        local show=tab~=4 and not library.collapsed
-        local split=show and outer>=940
-        local lw=split and math.min(340,math.max(255,math.floor(outer*.29))) or outer
-        local lh=split and totalH-40 or 244
-        local x=split and lw+12 or 0
-        local y=show and not split and 292 or 40
-        if library.collapsed and tab~=4 then y=72 end
-        local detailH=math.max(140,totalH-y)
-        local detailW=math.max(1,outer-x-16)
+    -- The selector owns its own geometry. Avoid capturing every library
+    -- control in the detail renderer (Lua 5.1 has a 60-upvalue limit).
+    function library.LayoutSelector(show,lw,lh)
         At(selector,f,0,40,lw,lh);selector:SetShown(show)
         library.toggle.label:SetText(library.collapsed and "Show library" or "Hide library")
         At(library.toggle,show and selector or f,show and lw-112 or 0,show and 40 or 38,106,24)
@@ -1058,6 +1042,27 @@ function D.New(parent,onLayout)
             At(delete,selector,10,lh-29,lw-20,24);delete:SetShown(savedMode and revision~=nil)
             delete.label:SetText(confirmDelete==revision and revision~=nil and "Confirm deletion" or "Delete saved")
         else library.list:Hide() end
+    end
+    function V.Layout(w,h)
+        width=math.max(1,w);outerWidth=width;available=h or 0
+        local outer=width
+        local totalH=math.max(440,available)
+        local bw=(outer-(#tabs-1)*6)/#tabs
+        At(nav,f,0,0,outer,32)
+        for i,b in ipairs(tabButtons) do
+            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
+            b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
+        end
+        local show=tab~=4 and not library.collapsed
+        local split=show and outer>=940
+        local lw=split and math.min(340,math.max(255,math.floor(outer*.29))) or outer
+        local lh=split and totalH-40 or 244
+        local x=split and lw+12 or 0
+        local y=show and not split and 292 or 40
+        if library.collapsed and tab~=4 then y=72 end
+        local detailH=math.max(140,totalH-y)
+        local detailW=math.max(1,outer-x-16)
+        library.LayoutSelector(show,lw,lh)
         At(viewport,f,x,y,detailW,detailH)
         library.detailBar:ClearAllPoints();library.detailBar:SetPoint("TOPLEFT",viewport,"TOPRIGHT",2,0);library.detailBar:SetPoint("BOTTOMLEFT",viewport,"BOTTOMRIGHT",2,0)
         viewport:Show();f:SetSize(outer,totalH)

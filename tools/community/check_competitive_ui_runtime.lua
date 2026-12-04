@@ -371,7 +371,7 @@ for _,f in ipairs(frames) do
     if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then historyRow=f;break end
 end
 assert(historyRow)
-historyRow.scripts.OnClick();FinishTweens();assert(HasText("Rating change") and HasText("Latest 5 encounters") and HasText("View Rivalry"))
+historyRow.scripts.OnClick();FinishTweens();assert(HasText("Rating change") and HasText("Latest 5 encounters") and HasText("Rivalry unavailable"),"simulated recap cannot claim a real local rivalry")
 -- Row pool can recycle after reveal; locate the selected row again.
 local function SelectedHistoryRow()
     for _,f in ipairs(frames) do
@@ -379,8 +379,10 @@ local function SelectedHistoryRow()
     end
 end
 assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens();assert(not HasText("Latest 5 encounters"))
-assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens();assert(ClickVisible("View Rivalry") and U.IsPlayerCardOpen())
-assert(HasText("Head-to-Head: "..d.matches[1].identity.fullName))
+assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens()
+assert(HasText("Rivalry unavailable") and not HasText("View Rivalry") and not U.IsPlayerCardOpen())
+-- Direct rivalry navigation was independently exercised above. Do not
+-- authorize a real-history link solely from this simulated fixture.
 U.ClosePlayerCard();U.Show("standings");U.OpenPlayerCard(d.me)
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.ClosePlayerCard()

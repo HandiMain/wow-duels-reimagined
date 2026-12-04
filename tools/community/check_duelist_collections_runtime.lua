@@ -124,13 +124,14 @@ for _,kind in ipairs({"retail","forever"}) do
     assert(not S.SetCharacterCosmetic("background","spec-1480"))
 end
 client="retail"
+-- Automatic faction backdrop is an owner-approved fixed preference.
+-- A stale setting must not override it; explicit earned cosmetics still work.
 S.Set("profileFactionBackdrop",false)
-assert(Read().equipped.background=="bronze")
-S.Set("profileFactionBackdrop",true)
+assert(S.Get("profileFactionBackdrop")==true and Read().equipped.background=="faction")
 assert(saved.equippedTitle=="first" and saved.showcase[1]=="begin")
-assert(K.Equip("background","bronze"))
+assert(K.Equip("background","bronze") and Read().equipped.background=="bronze")
 S.Set("profileFactionBackdrop",false)
-assert(K.Equip("background",nil) and Read().equipped.background=="bronze")
+assert(K.Equip("background",nil) and Read().equipped.background=="faction")
 S.Set("profileFactionBackdrop",true)
 assert(Read().equipped.background=="faction")
 live.recordingDisabled=false
