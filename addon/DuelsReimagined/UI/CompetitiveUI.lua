@@ -595,6 +595,7 @@ local function Page(key,title,subtitle,previewX,owner)
     if f.SetClipsChildren then f:SetClipsChildren(true) end
     local heading=T(f,title,26,C.pale);heading:SetPoint("TOPLEFT",f,"TOPLEFT",0,0);heading:SetSize(360,32)
     local sub=T(f,subtitle,13,C.text);sub:SetPoint("TOPLEFT",f,"TOPLEFT",1,-33);sub:SetSize(460,20)
+    if owner then f.heading=heading;f.subtitle=sub end
     local label=Panel(f);label:SetSize(173,24);label:SetPoint("TOPRIGHT",f,"TOPRIGHT",previewX or 0,-4)
     local caption=T(label,"Local data",11,C.muted,"CENTER");caption:SetAllPoints(label)
     f.dataCaption=caption
@@ -990,16 +991,35 @@ local function EnsureProfileShell()
     -- Keep the approved shell and existing renderers together. Construction
     -- is entered only after an eligible player or tournament open request.
 card=CreateFrame("Frame","DuelsReimaginedPlayerCard",UIParent)
-card:SetSize(800,590)
+-- Match the approved composition in logical coordinates, scaling down as
+-- one window on smaller displays instead of crushing its portrait and cards.
+card:SetSize(1136,724)
+local fit=math.min(1,math.max(.25,(UIParent:GetWidth()-36)/1136),math.max(.25,(UIParent:GetHeight()-36)/724))
+card:SetScale(fit)
 card:SetPoint("CENTER",UIParent,"CENTER",70,12)
 card:SetFrameStrata("FULLSCREEN_DIALOG")
 card:SetToplevel(true);card:SetClampedToScreen(true);card:SetMovable(true);card:EnableMouse(true)
 card:Hide()
-S.Skin(card,C.window,{corner=11,edge=C.goldDim,shine=.10,shade=.10})
-S.Plate(card,"shellCopper",{corner=20,layer="ARTWORK",sublevel=1})
+S.Skin(card,C.window,{corner=11,edge=C.goldDim,shine=.08,shade=.08,rim=0})
+S.Plate(card,"profileShell",{corner=27,center=false,layer="ARTWORK",sublevel=1})
+-- All scenery and ornaments are separate, text-free source fragments.
+local headerScene=card:CreateTexture(nil,"BACKGROUND",nil,4)
+headerScene:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileHeader.png")
+headerScene:SetPoint("TOPRIGHT",card,"TOPRIGHT",-8,-4);headerScene:SetSize(740,124)
 profile=Page("profile","Duelist Profile","Your character and dueling career.",-35,card)
+profile.heading:Hide();profile.subtitle:Hide()
+local heading=S.Text(profile,"Duelist Profile",34,C.pale,nil,"display")
+Place(heading,profile,110,1,650,44)
+local subtitle=S.Text(profile,"Character, progression, and dueling career",15,C.pale,nil,"display")
+Place(subtitle,profile,112,47,650,24)
+local titleCrest=profile:CreateTexture(nil,"ARTWORK",nil,2)
+titleCrest:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileCrest.png")
+Place(titleCrest,profile,14,0,85,85)
+ns.Chrome.Sharp(titleCrest)
+local captionHost=profile.dataCaption:GetParent()
+captionHost:ClearAllPoints();captionHost:SetPoint("TOPRIGHT",profile,"TOPRIGHT",-32,-51);captionHost:SetSize(190,22)
 local drag=CreateFrame("Frame",nil,card)
-drag:SetPoint("TOPLEFT",card,"TOPLEFT",12,-8);drag:SetPoint("TOPRIGHT",card,"TOPRIGHT",-46,-8);drag:SetHeight(48)
+drag:SetPoint("TOPLEFT",card,"TOPLEFT",12,-8);drag:SetPoint("TOPRIGHT",card,"TOPRIGHT",-46,-8);drag:SetHeight(64)
 drag:SetFrameLevel(profile:GetFrameLevel()+6)
 drag:EnableMouse(true);drag:RegisterForDrag("LeftButton")
 drag:SetScript("OnDragStart",function() W.CloseChoices();card:StartMoving() end)
@@ -1037,13 +1057,22 @@ card:SetScript("OnHide",function()
     end
     mainSpecialIndex=nil
 end)
-local showcase=ns.PlayerShowcase.Create(profile)
+local showcase=ns.PlayerShowcase.Create(profile,true)
 -- Keep profile-owned handles together so render callbacks capture one
 -- view instead of a separate upvalue for every frame and row pool.
 local profileView={}
 profileView.profileHero=Panel(profile)
-profileView.profileEmblem=Rank(profileView.profileHero,106,true,true)
-profileView.profileName=Text(profileView.profileHero,25,C.pale)
+S.Plate(profileView.profileHero,"profileHero",{corner=14,center=false,layer="BORDER",sublevel=2})
+profileView.heroScene=profileView.profileHero:CreateTexture(nil,"BACKGROUND",nil,4)
+profileView.heroScene:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileHero.png")
+profileView.heroScene:SetAlpha(.82)
+profileView.profileEmblem=Rank(profileView.profileHero,150,true,true)
+profileView.profileName=Text(profileView.profileHero,32,C.pale)
+profileView.rankStatus=S.Text(profileView.profileHero,"Rating status",13,C.pale,nil,"display")
+profileView.rankStatus:SetJustifyH("CENTER")
+profileView.footerArt=profile:CreateTexture(nil,"BACKGROUND",nil,1)
+profileView.footerArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileFooter.png")
+profileView.footerArt:SetAlpha(.8)
 profileView.profileIdentity=Text(profileView.profileHero,14,C.text)
 profileView.profileRealm=Text(profileView.profileHero,12,C.muted)
 profileView.profileRank=Text(profileView.profileHero,22,C.pale,"CENTER")
@@ -1051,10 +1080,18 @@ profileView.profileRankCaption=Text(profileView.profileHero,12,C.muted,"CENTER")
 profileChoice=Choice(profileView.profileHero,Seasons(),profileSeason,function(v)profileSeason=v;profile.Render()end,card)
 profileChoice.SetValues(Seasons(),profileSeason)
 profileView.profileStats=Panel(profile)
+profileView.statsTrim=S.Plate(profileView.profileStats,"profileMetrics",{corner=9,center=false,layer="BORDER",sublevel=2})
 profileView.profileMetrics=Metrics(profileView.profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
-profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression",nil,"progression")
+if S.ProfileMark then
+    for i=1,3 do profileView.profileMetrics[i].profileIcon=S.ProfileMark(profileView.profileMetrics[i],i-1) end
+end
+profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression",nil,"profileGraph")
+S.Plate(profileView.profileGraphPanel,"profilePanel",{corner=13,center=false,layer="BORDER",sublevel=2})
+if S.ProfileMark then profileView.graphIcon=S.ProfileMark(profileView.profileGraphPanel,2) end
 profileView.profileGraph=Graph(profileView.profileGraphPanel,card)
-profileView.profileGraphMetrics=Metrics(profileView.profileGraphPanel,{"Peak Rating","This Season"})
+profileView.graphSummary=Panel(profileView.profileGraphPanel)
+S.Plate(profileView.graphSummary,"profileMetrics",{corner=9,center=false,layer="BORDER",sublevel=2})
+profileView.profileGraphMetrics=Metrics(profileView.graphSummary,{"Peak Rating","This Season"})
 profileView.seasonsPanel=Header(profile,"Season History")
 profileView.opponentPanel=Header(profile,"Competitive Opponents","Hall")
 profileView.opponentEmpty=T(profileView.opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")
@@ -1135,8 +1172,11 @@ function profileTabs.Ensure(key)
         return profileTabs.collections
     end
 end
-profileView.profileAwards=Header(profile,"Achievement Showcase")
+profileView.profileAwards,profileView.awardTitle=Header(profile,"Achievement Showcase",nil,"profileGraph")
+S.Plate(profileView.profileAwards,"profilePanel",{corner=13,center=false,layer="BORDER",sublevel=2})
+if S.ProfileMark then profileView.awardIcon=S.ProfileMark(profileView.profileAwards,3) end
 profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileView.profileAwards,{
+    profileLayout=true,
     edit=function()profileTabs.active="Achievements";profile.Render()end,
     cancel=function()profileTabs.active="Overview";profile.Render()end,
     browse=function()card:Hide();Go("achievements","achievements")end,
@@ -1151,11 +1191,13 @@ profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileView.profileAwa
 })
 for _,name in ipairs(profileTabs.names) do
     local key=name
-    profileTabs.buttons[#profileTabs.buttons+1]=Action(profile,key,function()
+    local button=S.Action(profile,key,"footer",{plate="profileTabOff",plateCorner=10,studioFeedback=true,fontSize=15,text=C.text,tooltip=false})
+    button:SetScript("OnClick",function()
         if profileTabs.active=="Career" and key~="Career" and profileTabs.journey then profileTabs.journey.Reset() end
         if key=="Career" and profileTabs.active~="Career" then profileTabs.careerMode="journey" end
         profileTabs.active=key;profile.Render()
     end)
+    profileTabs.buttons[#profileTabs.buttons+1]=button
 end
 local function ProfileMode(isTournament,own)
     if (not own and (profileTabs.active=="Titles" or profileTabs.active=="Collections" or profileTabs.active=="Challenges")) or (profileTabs.active=="Challenges" and not ns.ChallengesUI) then profileTabs.active="Overview" end
@@ -1177,11 +1219,16 @@ local function ProfileMode(isTournament,own)
     if profileTabs.titles then profileTabs.titles:SetShown(not not titles) end
     if profileTabs.collections then profileTabs.collections:SetShown(not not collections) end
     if not collections then showcase.Reparent(profile);showcase:SetShown(overview or not not profileTabs.journeyActive) end
-    local statsHost=records and records.Content or profile
+    local statsHost=records and records.Content or overview and profileView.profileHero or profile
     if profileView.profileStats:GetParent()~=statsHost then
         profileView.profileStats:SetParent(statsHost);profileView.profileStats:SetFrameLevel(statsHost:GetFrameLevel()+1)
     end
     profileView.profileStats:SetShown(overview or stats)
+    profileView.heroScene:SetShown(overview);profileView.rankStatus:SetShown(overview)
+    profileView.footerArt:SetShown(overview)
+    profileView.graphSummary:SetShown(overview)
+    if profileView.statsTrim then profileView.statsTrim:SetAlpha(overview and 1 or 0) end
+    if showcase.SetProfileFrame then showcase.SetProfileFrame(overview or not not profileTabs.journeyActive) end
     profileView.profileGraphPanel:SetShown(overview or (career and not profileTabs.journeyActive))
     profileView.seasonsPanel:SetShown(career and not profileTabs.journeyActive);profileView.opponentPanel:SetShown(stats and not records)
     profileView.profileAwards:SetShown(overview or awards)
@@ -1269,18 +1316,21 @@ function profile.Render()
     local stat=(own and d.personal or p.stats) or {}
     local known=(own and not d.storageReason) or (not own and hasProfile)
     local overview=profileTabs.active=="Overview"
-    local side=(overview or profileTabs.journeyActive) and math.floor(w*.32) or 0
+    local side=(overview or profileTabs.journeyActive) and math.floor(w*.265) or 0
     local x=(overview or profileTabs.journeyActive) and side+12 or 0
     local width=w-x
-    local top=86
+    local top=133
+    Place(profileView.footerArt,profile,math.max(0,w-490),h-48,490,48)
     local visibleCount=own and (ns.ChallengesUI and 7 or 6) or 4
     local tabIndex=0
     for i,button in ipairs(profileTabs.buttons) do
         if button:IsShown() then
-            local step=math.min(118,w/visibleCount)
-            Place(button,profile,tabIndex*step,53,step-6,26)
+            local step=w/visibleCount
+            Place(button,profile,tabIndex*step,85,step-9,35)
             tabIndex=tabIndex+1
-            button:SetAlpha(profileTabs.names[i]==profileTabs.active and 1 or .72)
+            local selected=profileTabs.names[i]==profileTabs.active
+            if button.plate then button.plate:SetStyle(selected and "profileTabOn" or "profileTabOff") end
+            button:SetAlpha(selected and 1 or .94)
         end
     end
     if profileTabs.active=="Challenges" and own and profileTabs.challenges then
@@ -1303,7 +1353,7 @@ function profile.Render()
         Place(profileTabs.careerSwitch,profile,w-142,top,142,24);top=top+29
     end
     if overview or profileTabs.journeyActive then
-        Place(showcase,profile,0,top,side,h-top)
+        Place(showcase,profile,0,top,side,h-top-(overview and 38 or 0))
         local appearance=collectionModel and {background=ns.DuelistCollections.Art("background",collectionModel.equipped.background),border=ns.DuelistCollections.Art("border",collectionModel.equipped.border),effect=ns.DuelistCollections.Art("effect",collectionModel.equipped.effect)}
         if shared then
             local a=shared.appearance
@@ -1319,15 +1369,23 @@ function profile.Render()
         return
     end
     local recordPane=own and profileTabs.active=="Statistics" and profileTabs.records
-    local heroH=recordPane and 62 or overview and 106 or 112
+    local usable=h-top-44-24
+    local heroH=recordPane and 62 or overview and math.max(144,math.min(196,math.floor(usable*.39))) or 112
     Place(profileView.profileHero,profile,x,top,width,heroH)
     w=width
-    local icon=overview and 58 or 72
-    Place(profileView.profileEmblem,profileView.profileHero,w-icon-14,6,icon,icon);profileView.profileEmblem.Paint(p.rank,p.rating,profileSeason,d.scope)
+    local rankW=overview and math.floor(w*.265) or math.min(150,w*.28)
+    local icon=overview and math.min(heroH-14,math.floor(w*.22),164) or 72
+    local iconX=overview and w-rankW-icon-6 or w-icon-14
+    Place(profileView.heroScene,profileView.profileHero,math.max(12,iconX-200),3,220,heroH-6)
+    Place(profileView.profileEmblem,profileView.profileHero,iconX,overview and (heroH-icon)/2 or 6,icon,icon)
+    profileView.profileEmblem.Paint(p.rank,p.rating,profileSeason,d.scope)
     profileView.profileEmblem:SetShown(not shared)
-    local left=12
-    local identityWidth=w-math.min(150,w*.28)-20
-    Place(profileView.profileName,profileView.profileHero,left,8,identityWidth,32);Set(profileView.profileName,v and (d.scope=="LOCAL" and not v.realm and v.fullName or v.name) or "Unknown player")
+    local left=overview and 18 or 12
+    local identityWidth=overview and math.max(60,iconX-left-8) or w-rankW-20
+    if S.ResizeText then S.ResizeText(profileView.profileName,overview and 32 or 25) end
+    Place(profileView.profileName,profileView.profileHero,left,8,identityWidth,32)
+    Set(profileView.profileName,v and (d.scope=="LOCAL" and not v.realm and v.fullName or v.name) or "Unknown player")
+    if S.ConstrainText then S.ConstrainText(profileView.profileName,identityWidth,32,14) end
     local race=ns.PlayerShowcase.Race(profileId,shared and not privateCached and "LOCAL" or d.scope)
     local spec=own and ns.PlayerShowcase.Specialization and ns.PlayerShowcase.Specialization(profileId,d.scope)
     local equipped=titleModel and titleModel.equipped and titleModel.byId[titleModel.equipped]
@@ -1335,20 +1393,50 @@ function profile.Render()
     profileTabs.titleText:SetShown(not not equipped)
     Place(profileTabs.titleText,profileView.profileHero,left,37,identityWidth,20);Set(profileTabs.titleText,equipped and equipped.name or "")
     Place(profileView.profileIdentity,profileView.profileHero,left,equipped and 58 or 42,identityWidth,20);Set(profileView.profileIdentity,v and ((race and race.." " or "")..(v.class or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
-    Place(profileView.profileRealm,profileView.profileHero,equipped and left+120 or left,equipped and 82 or 65,math.max(1,identityWidth-(equipped and 120 or 0)),18);Set(profileView.profileRealm,v and v.realm or "—")
-    local rankW=math.min(150,w*.28);Place(profileView.profileRank,profileView.profileHero,w-rankW-6,64,rankW,22);Set(profileView.profileRank,shared and "Not shared" or p.rank and p.rank.label or "Unranked")
+    Place(profileView.profileRealm,profileView.profileHero,overview and left or equipped and left+120 or left,overview and (equipped and 79 or 63) or equipped and 82 or 65,math.max(1,identityWidth-(not overview and equipped and 120 or 0)),18)
+    Set(profileView.profileRealm,v and v.realm or "—")
+    if S.ConstrainText then
+        S.ConstrainText(profileView.profileIdentity,identityWidth,20,9)
+        S.ConstrainText(profileTabs.titleText,identityWidth,20,9)
+        S.ConstrainText(profileView.profileRealm,identityWidth,18,9)
+    end
+    local rankX=w-rankW-8
+    Place(profileView.rankStatus,profileView.profileHero,rankX,heroH*.20,rankW,20)
+    if S.ResizeText then S.ResizeText(profileView.profileRank,overview and 25 or 22) end
+    Place(profileView.profileRank,profileView.profileHero,rankX,overview and heroH*.36 or 64,rankW,30)
+    Set(profileView.profileRank,shared and "Not shared" or p.rank and p.rank.label or "Unranked")
     local placement=Placement(d,p,profileSeason)
     if placement then Set(profileView.profileRank,"Placement "..CreditText(placement)) end
-    Place(profileView.profileRankCaption,profileView.profileHero,w-rankW-6,86,rankW,16)
+    Place(profileView.profileRankCaption,profileView.profileHero,rankX,overview and heroH*.58 or 86,rankW,20)
+    if S.ConstrainText then
+        S.ConstrainText(profileView.profileRank,rankW,30,12)
+        S.ConstrainText(profileView.profileRankCaption,rankW,20,9)
+    end
     Set(profileView.profileRankCaption,shared and "Rating unavailable" or p.rating and (Number(p.rating)..(p.position and "  •  #"..p.position or "")) or placement and (placement.rivals.." / "..placement.required.." rivals") or "No active rating")
     profileChoice:SetShown(profileTabs.active=="Career" and d.current>0)
     Place(profileChoice,profileView.profileHero,12,85,112,24)
     local statY=top+heroH+8
-    local summaryWidth=recordPane and recordPane.ContentWidth(w) or w
-    Place(profileView.profileStats,recordPane and recordPane.Content or profile,recordPane and 0 or x,recordPane and 70 or statY,summaryWidth,62)
-    for i,metric in ipairs(profileView.profileMetrics) do metric:SetShown(not overview or i<=3) end
-    if overview then FitMetrics({profileView.profileMetrics[1],profileView.profileMetrics[2],profileView.profileMetrics[3]},profileView.profileStats,0,2,w,58)
+    local summaryWidth=recordPane and recordPane.ContentWidth(w) or overview and identityWidth or w
+    Place(profileView.profileStats,recordPane and recordPane.Content or overview and profileView.profileHero or profile,overview and left or recordPane and 0 or x,overview and heroH-61 or recordPane and 70 or statY,summaryWidth,overview and 53 or 62)
+    for i,metric in ipairs(profileView.profileMetrics) do
+        metric:SetShown(not overview or i<=3)
+        if metric.profileIcon then metric.profileIcon:SetShown(overview) end
+    end
+    if overview then FitMetrics({profileView.profileMetrics[1],profileView.profileMetrics[2],profileView.profileMetrics[3]},profileView.profileStats,2,0,summaryWidth-4,53)
     else FitMetrics(profileView.profileMetrics,profileView.profileStats,0,2,summaryWidth,58) end
+    for i,metric in ipairs(profileView.profileMetrics) do
+        local mw=overview and (summaryWidth-4)/3 or summaryWidth/6
+        if overview and i<=3 then
+            local glyph=math.min(32,mw*.28)
+            if metric.profileIcon then Place(metric.profileIcon,metric,5,11,glyph,glyph) end
+            Place(metric.caption,metric,glyph+8,4,mw-glyph-10,17)
+            Place(metric.value,metric,glyph+8,20,mw-glyph-10,28)
+            if S.ConstrainText then S.ConstrainText(metric.caption,mw-glyph-10,17,8) end
+        else
+            Place(metric.caption,metric,1,4,mw-2,20)
+            Place(metric.value,metric,1,25,mw-2,28)
+        end
+    end
     Set(profileView.profileMetrics[1].value,known and (stat.wins or 0) or nil,GREEN);Set(profileView.profileMetrics[2].value,known and (stat.losses or 0) or nil,RED)
     Set(profileView.profileMetrics[3].value,Rate(stat.winRate),C.text);Set(profileView.profileMetrics[4].value,Number(p.peakRating))
     local streak=stat.signedStreak or stat.currentStreak
@@ -1359,16 +1447,23 @@ function profile.Render()
         return
     end
     local lowerH=math.max(122,math.min(177,h*.27))
-    local graphY=overview and statY+70 or statY
-    local awardH=118
-    local graphH=math.max(100,h-graphY-(overview and awardH or lowerH)-10)
+    local graphY=statY
+    local awardH=overview and math.max(104,math.min(132,math.floor(usable*.27))) or 118
+    local graphH=math.max(100,h-graphY-(overview and awardH+44 or lowerH)-12)
     Place(profileView.profileGraphPanel,profile,x,graphY,w,graphH)
     profileView.profileGraphTitle:SetText(d.current>0 and "Rating Progression — Season "..profileSeason or "Rating Progression")
-    local graphSide=overview and 110 or 0
-    Place(profileView.profileGraph,profileView.profileGraphPanel,12,41,w-24-graphSide,graphH-47)
+    local graphSide=overview and math.floor(w*.255) or 0
+    if profileView.graphIcon then
+        Place(profileView.graphIcon,profileView.profileGraphPanel,10,7,26,26)
+        Place(profileView.profileGraphTitle,profileView.profileGraphPanel,40,7,w-52,26)
+    end
+    if S.ResizeText then S.ResizeText(profileView.profileGraphTitle,19) end
+    Place(profileView.profileGraph,profileView.profileGraphPanel,12,40,w-26-graphSide,graphH-46)
+    Place(profileView.graphSummary,profileView.profileGraphPanel,w-graphSide-8,9,math.max(1,graphSide),graphH-18)
     for i,metric in ipairs(profileView.profileGraphMetrics) do
         metric:SetShown(overview);metric.line:Hide()
-        Place(metric,profileView.profileGraphPanel,w-110,40+(i-1)*math.max(56,(graphH-45)/2),102,56)
+        local mh=(graphH-22)/2
+        Place(metric,profileView.graphSummary,4,2+(i-1)*mh,math.max(1,graphSide-8),mh)
     end
     Set(profileView.profileGraphMetrics[1].value,Number(p.peakRating));Set(profileView.profileGraphMetrics[2].value,Number(p.rating))
     if overview or profileTabs.active=="Career" then
@@ -1377,9 +1472,14 @@ function profile.Render()
         if profileView.profileGraphPanel.atmosphere then profileView.profileGraphPanel.atmosphere:SetPopulated(#points>0) end
     end
     if overview or profileTabs.active=="Achievements" then
-        local ay=overview and h-awardH or statY
+        local ay=overview and h-awardH-44 or statY
         local ah=overview and awardH or h-ay
         Place(profileView.profileAwards,profile,x,ay,w,ah)
+        if profileView.awardIcon then
+            Place(profileView.awardIcon,profileView.profileAwards,10,6,28,28)
+            Place(profileView.awardTitle,profileView.profileAwards,42,7,math.min(300,w*.48),24)
+        end
+        if S.ResizeText then S.ResizeText(profileView.awardTitle,19) end
         if shared then
             local f=profileTabs.showcasePanel
             Place(f,profileView.profileAwards,0,0,w,ah);f:Show()

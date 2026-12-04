@@ -76,8 +76,13 @@ function U.Create(parent,callbacks)
     local function Reset()draft=nil;baseline=nil end
     function f.Reset()Reset();model=nil;editing=false end
     local status=Text(f,"",12,C.muted,"CENTER")
-    local edit=Button(f,"Edit Showcase",function()callbacks.edit()end)
-    local customize=Button(f,"Customize Profile",function()callbacks.customize()end)
+    local function ProfileAction(label,fn)
+        if not callbacks.profileLayout then return Button(f,label,fn) end
+        local b=S.Action(f,label,"footer",{plate="profileTabOn",plateCorner=10,studioFeedback=true,fontSize=14,text=C.text,tooltip=false})
+        b:SetScript("OnClick",fn);return b
+    end
+    local edit=ProfileAction("Edit Showcase",function()callbacks.edit()end)
+    local customize=ProfileAction("Customize Profile",function()callbacks.customize()end)
     local browse=Button(f,"View Achievements",function()callbacks.browse()end)
     local clear=Button(f,"Clear All",function()draft={};render()end)
     local cancel=Button(f,"Cancel",function()Reset();callbacks.cancel()end)
@@ -96,6 +101,11 @@ function U.Create(parent,callbacks)
         local slot=CreateFrame("Frame",nil,f)
         S.Skin(slot,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=.65})
         slot.number=Text(slot,tostring(i),11,C.pale,"CENTER")
+        if callbacks.profileLayout then
+            S.Plate(slot,"profileSlot",{corner=9,center=false,layer="BORDER",sublevel=2})
+            if S.ProfileMark then slot.laurel=S.ProfileMark(slot,4) end
+            slot.emptyHint=Text(slot,"No achievement selected",11,C.muted)
+        end
         slot.iconHolder=CreateFrame("Frame",nil,slot);slot.iconHolder:EnableMouse(true)
         slot.icon=slot.iconHolder:CreateTexture(nil,"ARTWORK");slot.icon:SetAllPoints(slot.iconHolder)
         BindTip(slot.iconHolder)
@@ -115,6 +125,7 @@ function U.Create(parent,callbacks)
         if w<10 or h<10 then return end
         local canEdit=own and scope=="LOCAL" and model.editable
         local isEditor=own and editing and scope=="LOCAL"
+        local wideOverview=callbacks.profileLayout and not editing
         local ids=isEditor and (draft or {}) or model.saved
         local available=model.available
         local count=#ids
@@ -139,13 +150,19 @@ function U.Create(parent,callbacks)
             Place(save,f,w-bw-12,h-40,bw,28)
             clear:SetEnabled(count>0)
             save:SetEnabled(draft~=nil and baseline~=nil and not Q.Same(draft,baseline) and Q.Same(baseline,model.saved))
+        elseif wideOverview then
+            Place(edit,f,w-164,7,151,29)
+            -- Native button occupies the approved footer outside the panel.
+            Place(customize,f,(w-220)/2,h+6,220,32)
+            Place(status,f,w*.50,8,math.max(1,w*.50-(canEdit and 173 or 15)),23)
+            if S.ConstrainText then S.ConstrainText(status,math.max(1,w*.50-(canEdit and 173 or 15)),23,9) end
         else
             Place(edit,f,w-136,6,126,25)
             Place(customize,f,w-136,h-31,126,25)
             Place(status,f,10,37,peer and w-20 or w-148,16)
         end
-        local usable=(isEditor or peer) and w-24 or w-150
-        local gap=isEditor and 12 or 4
+        local usable=(isEditor or peer or wideOverview) and w-24 or w-150
+        local gap=(isEditor or wideOverview) and 10 or 4
         local sw=math.max(1,(usable-2*gap)/3)
         local sh=isEditor and math.min(174,math.max(90,h-124)) or math.max(1,h-54)
         for i,slot in ipairs(slots) do
@@ -153,8 +170,10 @@ function U.Create(parent,callbacks)
             local present=peer or own and (scope=="LOCAL" or scope=="SIMULATED")
             slot:SetShown(present)
             if present then
-                local x=(isEditor and 12 or 8)+(i-1)*(sw+gap)
-                Place(slot,f,x,isEditor and 76 or 53,sw,sh)
+                local x=((isEditor or wideOverview) and 12 or 8)+(i-1)*(sw+gap)
+                local slotY=isEditor and 76 or wideOverview and 45 or 53
+                local slotH=wideOverview and math.max(1,h-57) or sh
+                Place(slot,f,x,slotY,sw,slotH)
                 local size=isEditor and math.min(76,sw-32,sh-67) or math.min(28,sh-5)
                 size=math.max(16,size)
                 Place(slot.number,slot,3,2,14,15)
@@ -168,6 +187,28 @@ function U.Create(parent,callbacks)
                 slot.label:SetShown(row~=nil)
                 slot.label:SetText(row and row.title or "")
                 Place(slot.label,slot,3,isEditor and size+25 or size+1,sw-6,isEditor and 29 or 17)
+                if slot.laurel then slot.laurel:SetShown(wideOverview and not row) end
+                if slot.emptyHint then slot.emptyHint:SetShown(wideOverview and not row and not id) end
+                if wideOverview then
+                    local glyph=math.min(46,slotH-10,sw*.27)
+                    if slot.laurel then Place(slot.laurel,slot,6,(slotH-glyph)/2,glyph,glyph) end
+                    if row then
+                        Place(slot.iconHolder,slot,8,(slotH-glyph)/2,glyph,glyph)
+                        Place(slot.number,slot,2,1,14,15)
+                    else
+                        Place(slot.number,slot,6,(slotH-18)/2,glyph,18)
+                    end
+                    local textX=glyph+14
+                    slot.label:SetJustifyH("LEFT");slot.empty:SetJustifyH("LEFT")
+                    Place(slot.label,slot,textX,4,sw-textX-6,slotH-8)
+                    Place(slot.empty,slot,textX,math.max(2,slotH*.12),sw-textX-6,21)
+                    if slot.emptyHint then
+                        Place(slot.emptyHint,slot,textX,math.max(23,slotH*.50),sw-textX-6,18)
+                        if S.ConstrainText then S.ConstrainText(slot.emptyHint,sw-textX-6,18,8) end
+                    end
+                else
+                    slot.label:SetJustifyH("CENTER");slot.empty:SetJustifyH("CENTER")
+                end
                 slot.remove:SetShown(isEditor and canEdit and id~=nil)
                 slot.left:SetShown(isEditor and canEdit and id~=nil)
                 slot.right:SetShown(isEditor and canEdit and id~=nil)

@@ -309,9 +309,29 @@ function P.CreateEffectLayer(parent,anchor)
     f.Refresh=Refresh
     f:Hide();return f
 end
-function P.Create(parent)
+function P.Create(parent,profileDecor)
     local panel=CreateFrame("Frame",nil,parent)
     local border=P.CreateBorder(panel)
+    -- Separate extracted rim on a non-interactive layer above the live
+    -- PlayerModel. Non-default collectible borders keep their own painter.
+    local portraitFrame,profileFrameWanted
+    if profileDecor then
+        portraitFrame=CreateFrame("Frame",nil,panel)
+        portraitFrame:SetAllPoints(panel);portraitFrame:EnableMouse(false)
+        portraitFrame:SetFrameLevel(panel:GetFrameLevel()+4)
+        S.Plate(portraitFrame,"profilePortrait",{corner=23,center=false,layer="ARTWORK",sublevel=1})
+        if S.ProfileMark then
+            local top=S.ProfileMark(portraitFrame,5,"OVERLAY")
+            top:SetSize(62,62);top:SetPoint("TOP",portraitFrame,"TOP",0,17)
+            local bottom=S.ProfileMark(portraitFrame,6,"OVERLAY")
+            bottom:SetSize(62,62);bottom:SetPoint("BOTTOM",portraitFrame,"BOTTOM",0,-18)
+        end
+        portraitFrame:Hide()
+    end
+    function panel.SetProfileFrame(on)
+        profileFrameWanted=on==true
+        if portraitFrame and not profileFrameWanted then portraitFrame:Hide() end
+    end
     local backdrop=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     backdrop:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-6);backdrop:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,38)
     backdrop:SetColorTexture(.065,.055,.048,1)
@@ -484,6 +504,7 @@ function P.Create(parent)
         if model then model:SetFrameLevel(panel:GetFrameLevel()+1) end
         if overlay then overlay:SetFrameLevel(model:GetFrameLevel()+1) end
         modelToggle:SetFrameLevel(panel:GetFrameLevel()+5)
+        if portraitFrame then portraitFrame:SetFrameLevel(panel:GetFrameLevel()+4) end
     end
     function panel.Paint(id,kind,info,appearance,own)
         if id~=identity or kind~=scope then Clear();unit=nil;facing=0;zoom=0 end
@@ -497,6 +518,10 @@ function P.Create(parent)
         FitBackdrop()
         PaintMark()
         P.PaintBorder(border,appearance and appearance.border)
+        if portraitFrame then
+            local selected=appearance and appearance.border
+            portraitFrame:SetShown(profileFrameWanted and (not selected or selected.id=="bronze"))
+        end
         effectArt=appearance and appearance.effect;FitEffect()
         if panel:IsVisible() then
             if kind=="LOCAL" then Register() end

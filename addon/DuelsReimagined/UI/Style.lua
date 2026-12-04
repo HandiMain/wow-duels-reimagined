@@ -368,6 +368,7 @@ local scenes={
     activity={path=sceneRoot.."HallActivity.png",aspect=4,alpha=.52},
     leaderboard={path=sceneRoot.."HallLeaderboard.png",aspect=4,alpha=.52},
     progression={path=sceneRoot.."HallProgression.png",aspect=8,alpha=.47},
+    profileGraph={path="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileGraph.png",aspect=4.76,alpha=.55},
     placement={path="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementPanel.png",aspect=3,alpha=.94,maxAlpha=.94},
     careerFirst={path=sceneRoot.."CareerFirstVictory.png",aspect=4,alpha=.55},
     careerBattle={path=sceneRoot.."CareerBattleTested.png",aspect=4,alpha=.55},
@@ -555,7 +556,16 @@ end
 -- imagined brush strokes. The native Lua state and controls still own input.
 local PLATE_ROOT = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local PLATE_ATLAS = PLATE_ROOT .. "DuelAtlas.png"
+local PROFILE_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfilePlates.png"
 local PLATES = {
+    profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=0, atlasY=0, atlasW=512, atlasH=256 },
+    profilePortrait = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=128, atlasY=0, atlasW=512, atlasH=256 },
+    profileHero = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=256, atlasY=0, atlasW=512, atlasH=256 },
+    profilePanel = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=384, atlasY=0, atlasW=512, atlasH=256 },
+    profileTabOn = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=0, atlasY=128, atlasW=512, atlasH=256 },
+    profileTabOff = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=128, atlasY=128, atlasW=512, atlasH=256 },
+    profileMetrics = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=256, atlasY=128, atlasW=512, atlasH=256 },
+    profileSlot = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=384, atlasY=128, atlasW=512, atlasH=256 },
     -- Original button surfaces share identical padded slice geometry across states.
     -- Panel and shell art retain their approved independent atlas.
     studioAccordion = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=4, atlasW=256, atlasH=256 },
@@ -685,6 +695,18 @@ function Style.Plate(parent, kind, opts)
         for _,tile in ipairs(tiles) do tile.tex:SetVertexColor(r,g,b,1) end
     end
     return group
+end
+
+-- Individual marks isolated from the approved Profile composition. The
+-- caller owns native text, data and geometry; no baked values.
+function Style.ProfileMark(parent,slot,layer,sublevel)
+    local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,sublevel or 1)
+    t:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileMarks.png")
+    local x,y=slot%4,math.floor(slot/4)
+    t:SetTexCoord(x/4,(x+1)/4,y/2,(y+1)/2)
+    if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+    if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+    return t
 end
 
 -- Two animation channels, one painted surface. Tint the actual nine-slice
