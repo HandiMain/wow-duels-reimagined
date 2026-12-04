@@ -39,7 +39,7 @@ local function TrialRecord()
     local rows,samples={},{}
     for _,v in ipairs(spells) do rows[#rows+1]={ms=v[1],id=v[2],name=v[3],event="success"} end
     for sec=0,72 do
-        local health=sec<20 and 100-sec*1.2 or sec<25 and 76-(sec-20)*11 or sec<36 and 32+(sec-25)*3.1 or 66-(sec-36)*1.1
+        local health=sec<23 and 100-sec*1.2 or sec<25 and 32-(sec-23)*2 or sec<36 and 30+(sec-25)*3.2 or 66-(sec-36)*1.1
         samples[#samples+1]={ms=sec*1000,health=math.max(0,math.min(100,health)),power=math.max(10,83-sec*.8),powerType=0}
     end
     return ns.CombatRecorder.ValidateTestRecord({version=1,scope="LOCAL_TEST",state="Completed",client=client,outcome="won",
