@@ -175,7 +175,7 @@ Existing review selector uses existing favorite star atlas per recording; one cl
 
 ### S15 — Contextual Feature Discovery
 
-**Decision / status:** UNDECIDED / IDEA.
+**Decision / status:** ACCEPTED / IMPLEMENTED — owner-approved in-game presentation; temporary preview removed; natural eligibility and full regression verification pending.
 
 - **What:** Small dismissible explanations when a feature first becomes useful.
 - **Proposed behavior / how:** Anchor a concise useful hint to its relevant control, one-time acknowledgment through existing discovery state. Do not rely on more flashing NEW badges or a second tutorial engine. Keep hints unobtrusive, no combat popup, no automatic preference change.
@@ -347,3 +347,6 @@ When a candidate is decided, update its status, this log and the resume pointer 
 
 
 2026-12-04 — S15 owner accepted the original in-game hint appearance, requested more useful hints and an Options toggle, and reiterated Social Diary review before every update. Expand the existing discovery owner from five to ten meaningful contexts: same-client review comparison, sessions with at least three retained duels, rivalry after the existing five-encounter threshold, actual challenge progress, and completed Showdowns with retained linked rounds. Interface > Window Behavior > Show feature hints defaults on, hides immediately when disabled, retains account acknowledgements, and does not offer a hint mid-window when re-enabled. Reuse the approved callout, UI sound cue and next-opening flow; temporary `/duels testhint` cycles all ten and obeys the option. Retire on real feature use, not test previews. References re-opened: Polestar UI/Welcome.lua and UI/GuideEnd.lua; Social Diary Core/Hints.lua, UI/Journal/Hints.lua and UI/Journal/HintPad.lua. Adopt separate eligibility/retirement and master opt-out, not their polling or timers. No reference code/assets copied. Runtime and live verification pending; do not remove preview until owner approves the expanded set. No ranked-opponent hint without verified eligibility.
+
+
+2026-12-04 — S15 owner approved the expanded ten-hint presentation and one-second sound delay in-game, requested removal of temporary test functionality, and authorized discussion of S16. Remove /duels testhint, forced-preview queue/cycle and acknowledgement bypass from shipped code. Retain all ten real evidence gates, account-wide acknowledgement, master setting, one hint per opening, delayed sound, and offline regression fixtures (including real-eligibility timing/cancellation and removed-command checks). No saved player data touched. Natural eligibility and full CI remain pending. Reopened Polestar UI/Welcome.lua and Gear/Tooltip.lua; Social Diary Core/Hints.lua, Features/Duels/Dev.lua and UI/Blizzard/Tooltip.lua. S16 idea: improve existing addon-only hover descriptions and disabled reasons; no new tooltip owner or Blizzard tooltip hooks. S14 remaining empty-state artwork deferred to final redesign/polish as requested. S16 not authorized to build.

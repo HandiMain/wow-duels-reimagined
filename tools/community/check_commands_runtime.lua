@@ -63,3 +63,8 @@ end
 run("diagnostics");assert(Last()=="diagnostics")
 run("");assert(shown);run("");assert(not shown)
 print("Player slash command registry: PASS (help, client gating, navigation, settings, edit, combat, unknown, removed developer routes)")
+
+assert(not help:find("/duels testhint",1,true),"temporary hint command must not appear in help")
+local beforeHint=#actions
+run("testhint")
+assert(#actions==beforeHint and output[#output]:find("Unknown command",1,true),"temporary hint command must be removed")

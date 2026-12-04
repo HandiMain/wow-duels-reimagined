@@ -85,8 +85,11 @@ local function check()
     end
     local function Open()
         Window.frame:Show()
+        local before=#sounds
         local result=Feedback.ShowDiscoveryOnOpen()
+        assert(#sounds==before,"no hint sound before delay")
         Advance()
+        assert(#sounds==before+(result and 1 or 0),"each eligible opening plays one cue after the delay")
         return result
     end
     local function Close()Window.frame:Hide()end
@@ -155,7 +158,6 @@ local function check()
     reviews[3].client="retail";assert(Open() and HasText("Compare your duels"))
     hintsEnabled=false;Feedback.RefreshContextHint()
     assert(not HasText("Compare your duels") and not seen[compareID],"disabling hides without acknowledgement")
-    assert(not Feedback.QueueDiscoveryPreview(),"preview respects disabled preference")
     Close();assert(not Open(),"disabled suppresses eligible hints")
     hintsEnabled=true;Feedback.RefreshContextHint();assert(not Feedback.ShowDiscoveryOnOpen(),"enable waits for another opening")
     Close();assert(Open() and HasText("Compare your duels"));Click("Got it");assert(seen[compareID]);Close()
@@ -172,17 +174,10 @@ local function check()
     showdownGroups={{id="showdown"}};assert(Open() and HasText("Revisit your Showdowns"));Click("Got it");Close()
     assert(seen["history-showdowns-v1"] and not Open());Close()
     print("S15 expanded discovery: PASS (real comparison, sessions, rivals, challenges, showdowns, master setting)")
-    -- TEMPORARY S15 VISUAL TEST: exercise the exact production renderer.
-    for key in pairs(seen) do seen[key]=nil end
-    for key in pairs(reviews) do reviews[key]=nil end
-    milestones.rows={};showcase.byId={};showcase.saved={};collection.rows={};collection.saved={}
-    groups={};rivalModel={highlights={}};challengeModel={available=true,daily={},weekly={}};archive={};showdownGroups={}
-    assert(not Open())
-    local title,index,total=Feedback.QueueDiscoveryPreview()
-    assert(title=="Review your duels" and index==1 and total==10)
-    assert(not Feedback.ShowDiscoveryOnOpen() and not HasText(title),"preview must wait until reopen")
-    Close();combat=true;assert(not Open());Close();combat=false
-    -- Opening queues exactly one hint; before the timer, neither UI nor sound.
+    -- Recheck timing and cancellation through real eligibility, not a bypass.
+    seen[reviewID]=nil
+    assert(Feedback.QueueDiscoveryPreview==nil,"no shipped visual-test API")
+    local title="Review your duels"
     Window.frame:Show()
     local before=#sounds
     assert(Feedback.ShowDiscoveryOnOpen() and #pendingTimers==1)
@@ -197,25 +192,14 @@ local function check()
     hintsEnabled=false;Feedback.RefreshContextHint();Advance()
     assert(not HasText(title) and #sounds==before,"setting cancels pending sound")
     Close();hintsEnabled=true
-    assert(Feedback.QueueDiscoveryPreview()==title)
+    Window.frame:Show();assert(Feedback.ShowDiscoveryOnOpen())
+    Feedback.HideDiscovery();Advance()
+    assert(not HasText(title) and #sounds==before,"navigation cancels pending sound")
+    Close()
     assert(Open() and HasText(title) and #sounds==before+1)
-    Click("Got it");assert(not seen[reviewID] and not HasText(title));Close()
-    local expected={"Keep a duel worth revisiting","Your duelist journey begins","Show your achievements","Make your profile your own",
-        "Compare your duels","Review your whole session","Get to know your rivals","Make your duels count","Revisit your Showdowns"}
-    for i,name in ipairs(expected) do
-        local actual,index=Feedback.QueueDiscoveryPreview()
-        assert(actual==name and index==i+1)
-        local before=#sounds
-        assert(Open() and HasText(name) and #sounds==before+1,"every preview plays its own arrival cue")
-        Click("X");Close()
-    end
-    assert(next(seen)==nil,"preview must not acknowledge real discoveries")
-    assert(not Open(),"preview cannot enable real hints");Close()
-    seen[reviewID]=true;assert(Feedback.QueueDiscoveryPreview()=="Review your duels")
-    assert(Open() and HasText("Review your duels"));Feedback.RefreshContextHint()
-    assert(HasText("Review your duels"),"preview works after real acknowledgement")
-    Event("PLAYER_REGEN_DISABLED");assert(not HasText("Review your duels"));Close()
-    print("S15 temporary preview: PASS (open-only, all ten, combat, no acknowledgement, repeatability)")
+    Click("Got it");assert(seen[reviewID] and not HasText(title));Close()
+    assert(not Open());Close()
+    print("S15 delayed discovery: PASS (one cue per eligible opening, cancellation, no preview API)")
 end
 check()
 print("S15 contextual discovery: PASS (evidence, open-only, one offer, acknowledgement, existing use, combat, cinematic, handbook, unavailable)")
