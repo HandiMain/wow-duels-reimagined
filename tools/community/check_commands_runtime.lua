@@ -1,6 +1,8 @@
 -- Player command smoke test: execute the shipped registry with stubbed owners.
 local ns,output,actions={}, {}, {}
 local shown,combat,retail,editing=false,false,true,false
+local focus
+GetCurrentKeyBoardFocus=function()return focus end
 DEFAULT_CHAT_FRAME={AddMessage=function(_,line) output[#output+1]=line end}
 SlashCmdList={}
 InCombatLockdown=function()return combat end
@@ -11,7 +13,7 @@ local function Item(id,available)
     ns.Search.entries[id]={activate=function()actions[#actions+1]=id end,available=available}
 end
 for _,id in ipairs({"page:options:options","page:addonstatus:status","page:hall:overview","page:leaderboard:standings",
-    "page:matchhistory:history","page:achievements:achievements","page:tournaments:overview","page:tournaments:champions",
+    "page:matchhistory:history","page:review:combat-review","page:achievements:achievements","page:tournaments:overview","page:tournaments:champions",
     "page:wargames:player","page:community:community","page:patchnotes:latest",
     "setting:duelCountdownVisual","setting:notificationEnabled","setting:duelCountdownSoundPack"}) do Item(id) end
 ns.PatchNotesData={{key="latest"}}
@@ -19,6 +21,7 @@ ns.CompetitiveUI={OpenMyProfile=function()actions[#actions+1]="profile";return t
     OpenMyTitles=function()actions[#actions+1]="titles";return true end,
     OpenMyCollections=function()actions[#actions+1]="collections";return true end}
 ns.DiagnosticsUI={Open=function()actions[#actions+1]="diagnostics" end}
+ns.Handbook={Open=function()actions[#actions+1]="handbook";return true end}
 local enabled=true
 ns.Settings={Get=function()return enabled end,Set=function(_,value)enabled=value end,
     ResetDuelHUDPosition=function()actions[#actions+1]="reset position" end,Reset=function(key)actions[#actions+1]=key end}
@@ -92,3 +95,27 @@ local profileBody=profileSource:read("*a");profileSource:close()
 for _,marker in ipairs({"PreviewHistoryTogether","previewTogether","sample-first","sample-last"}) do
     assert(not profileBody:find(marker,1,true),"Retired installed profile fixture: "..marker)
 end
+
+-- Execute native declarations through the actual shared command owner.
+local f=assert(io.open("addon/DuelsReimagined/Bindings.xml","r"))
+local xml=f:read("*a");f:close()
+local expected={TOGGLE="toggle",HALL="page:hall:overview",PROFILE="profile",LEADERBOARD="page:leaderboard:standings",HISTORY="page:matchhistory:history",REVIEW="page:review:combat-review",ACHIEVEMENTS="page:achievements:achievements",TOURNAMENTS="page:tournaments:overview",CHAMPIONS="page:tournaments:champions",WARGAMES="page:wargames:player",OPTIONS="page:options:options",HANDBOOK="handbook"}
+Item("page:tournaments:champions")
+local seen,n={},0
+for id,body in xml:gmatch('<Binding name="DR_([A-Z]+)" category="BINDING_HEADER_DUELSREIMAGINED">%s*(.-)%s*</Binding>') do
+    assert(not seen[id] and type(_G["BINDING_NAME_DR_"..id])=="string",id);seen[id]=true;n=n+1
+    local invoke=assert(loadstring(body))
+    if shown then run("") end
+    local before=#actions;combat=true;invoke();assert(#actions==before and not shown,id.." combat");combat=false
+    editing=true;invoke();assert(#actions==before and not shown,id.." edit");editing=false
+    focus={};invoke();assert(#actions==before and not shown,id.." text");focus=nil
+    if id=="HUD" then local old=enabled;invoke();assert(enabled~=old and #actions==before and not shown)
+    else assert(expected[id],id);invoke();assert(Last()==expected[id],id) end
+end
+assert(n==13 and BINDING_HEADER_DUELSREIMAGINED=="Duels Reimagined")
+for id in pairs(expected) do assert(seen[id],id) end
+assert(seen.HUD)
+if shown then run("") end
+retail=false;local before=#actions;DuelsReimagined_InvokeBinding("WARGAMES");assert(#actions==before and not shown);retail=true
+DuelsReimagined_InvokeBinding("UNKNOWN");assert(#actions==before and not shown)
+print("Native addon keybinding dispatch: PASS (13 routes, combat, edit, text focus, client gating)")

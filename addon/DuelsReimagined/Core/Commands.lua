@@ -81,6 +81,7 @@ Register("collections","Competition","Browse your Duelist Collections.",function
 end)
 Register("leaderboard","Competition","View the leaderboard.",Page("leaderboard","standings"))
 Register("history","Competition","View your match history.",Page("matchhistory","history"))
+Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
@@ -109,8 +110,7 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end
 end)
-SLASH_DUELSREIMAGINED1="/duels"
-SlashCmdList.DUELSREIMAGINED=function(message)
+local function Dispatch(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")
     local entry=commands[message]
     if entry then
@@ -120,4 +120,35 @@ SlashCmdList.DUELSREIMAGINED=function(message)
         entry.action();return
     end
     Tell("Unknown command. Type /duels help for available commands.")
+end
+
+SLASH_DUELSREIMAGINED1="/duels"
+SlashCmdList.DUELSREIMAGINED=Dispatch
+
+-- Native assignments belong to Blizzard; reuse existing command actions.
+BINDING_HEADER_DUELSREIMAGINED="Duels Reimagined"
+local bindings={
+    TOGGLE={"Open / Close Duels Reimagined",""},
+    HALL={"Open Duel Hall","hall"},
+    PROFILE={"Open Duelist Profile","profile"},
+    LEADERBOARD={"Open Leaderboard","leaderboard"},
+    HISTORY={"Open Match History","history"},
+    REVIEW={"Open Combat Review","review"},
+    ACHIEVEMENTS={"Open Achievements","achievements"},
+    TOURNAMENTS={"Open Tournaments","tournaments"},
+    CHAMPIONS={"Open Hall of Champions","champions"},
+    WARGAMES={"Open War Games (Retail only)","wargames"},
+    HUD={"Show / Hide Duel Widget","hud"},
+    OPTIONS={"Open Options","options"},
+    HANDBOOK={"Open Duelist's Handbook","handbook"},
+}
+for id,entry in pairs(bindings) do _G["BINDING_NAME_DR_"..id]=entry[1] end
+function DuelsReimagined_InvokeBinding(id)
+    local entry=bindings[id]
+    if not entry or not SafeOpen() then return end
+    if type(GetCurrentKeyBoardFocus)=="function" then
+        local ok,focus=pcall(GetCurrentKeyBoardFocus)
+        if not ok or (type(issecretvalue)=="function" and issecretvalue(focus)) or focus~=nil then return end
+    end
+    Dispatch(entry[2])
 end

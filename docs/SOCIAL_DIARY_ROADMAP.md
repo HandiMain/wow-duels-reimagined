@@ -4,9 +4,9 @@ Established 2026-12-03 at the owner's request to preserve the entire discussion 
 
 ## Resume here
 
-- **ACTIVE CHECKPOINT: S19 — Keyboard Shortcuts / IDEA discussion.** Owner requested removal of S18 preview and next idea. S18 production expansion preserved; clean-up CI pending, no S19 build authorization.
-- Last verified automated baseline: 4d01eca (workflow 47377777937 success). S18 preview 16ec6a4 returned 33/34 groups, two Python source assertions (preview lifecycle and test-command guard). Cleanup restores the four preview-touched runtime/test files byte-for-byte to verified 4d01eca. New CI pending; do not claim new green result.
-- Next: verify cleanup push workflow. Discuss S19 optional native keybindings only, starting with open/close addon, Match History, Combat Review and own Profile, unassigned defaults; review owner decision before any build. S18 real peer delivery remains unverified until two-account test.
+- **ACTIVE CHECKPOINT: S19 — Keyboard Shortcuts / BUILD AUTHORIZED, IMPLEMENTED.** Owner approved 13 native unassigned bindings after seeing Polestar's in-game category. S18 cleanup automated PASS; S19 new CI and owner live test pending.
+- Last verified automated baseline: ee1126b (workflow 47380567853 success). S19 adds only root Bindings.xml, existing command dispatch, exact package allowlist and tests. No default key, key assignment API, gameplay action or new persistence.
+- Next: verify S19 push workflow, then owner fully restarts WoW and checks native Keybindings category, 13 unassigned entries, routes, conflicts, combat and text focus. War Games dispatch blocked outside Retail; static XML row may be visible on Forever. After owner acceptance, discuss S20. S18 actual peer delivery still unverified.
 - S01–S07 and S15–S17 accepted; S08–S14 retain their documented individual statuses (S14 remaining illustrated empty states deferred); S19–S24 remain ideas. Do not silently revive skipped/deferred items. Update this checkpoint with every development commit; newer evidence supersedes historical log entries below.
 - Owner testing workflow (2026-12-03): when a candidate requires a visual/functional test, add only a minimal clearly marked temporary preview or fake UI data, isolated from real storage, rankings, achievements, networking and progression. After owner acceptance, remove all temporary in-game fake data, test-only controls and preview wiring. Owner refinement: combine that cleanup with the next authorized candidate's implementation in a single focused update; do not carry the previous fixture past that update. If no further build follows, clean up separately before release. Keep offline automated regression fixtures outside the installed addon; ordinary new players receive a clean build. Never imply fake data verifies real gameplay.
 - Discuss one candidate at a time: PROCEED, SKIP, MODIFY (agree a variation), or DEFER. Record the decision, reasons, exact agreed scope and status before moving on.
@@ -219,7 +219,7 @@ Existing review selector uses existing favorite star atlas per recording; one cl
 
 ### S19 — Keyboard Shortcuts
 
-**Decision / status:** UNDECIDED / IDEA.
+**Decision / status:** BUILD AUTHORIZED / IMPLEMENTED — 13 native unbound routes; CI and live tests pending.
 
 - **What:** Optional native keybindings for selected addon actions.
 - **Proposed behavior / how:** Evaluate native bindings for main window and safe Combat Review actions, centrally configurable. Preserve native Enter/Escape/chat/edit focus and combat restrictions. No automated gameplay or binding overrides.
@@ -387,3 +387,6 @@ When a candidate is decided, update its status, this log and the resume pointer 
 
 
 2026-12-04 — Owner requested S18 temporary visual preview cleanup and next idea. Restored CompetitiveUI.lua, Commands.lua, check_commands_runtime.lua and check_competitive_ui_runtime.lua exactly to verified 4d01eca; all production profile expansion, negotiated statistics, local history, and offline fixtures preserved. Preview CI 16ec6a4 was 33/34, two source assertions; no changes to thresholds or release guard. Reviewed supplied Polestar Bindings.xml lines 1–26 and UI/JourneyPanel.lua 18–40, followed by Social Diary Features/Duels/Dev.lua 1–25, Bindings.xml 1–12, UI/Blizzard/Bindings.lua 1–20,48–56 and UI/Settings/Sections/Shortcuts.lua 19–36. S19 discussion: use small native addon keybind catalogue, all unbound initially, dispatch to existing safe commands, no new key interception or gameplay binds; consider Options discoverability while keeping Blizzard the binding owner. No source copied. New cleanup CI pending; S19 IDEA only, no main merge or release.
+
+
+2026-12-04 — Owner approved 13 native unbound bindings. Directly reopened Polestar Bindings.xml, TOC and Core/Commands.lua labels, then Social Diary Bindings.xml, UI/Blizzard/Bindings.lua, UI/Settings/Sections/Shortcuts.lua and Features/Duels/Dev.lua. Adopt native root declaration and existing command owner, not custom setter UI or key interception. Added Combat Review to shared commands. Exact package allowlist extended only for Bindings.xml; smoke tests execute actual declarations and check client/combat/edit/text guards; manifest tests pin count and absence of defaults; package tests verify bytes. No gameplay, SavedVariables, default assignments or main merge. Native rendering, conflicts and persistence require Retail/Forever testing. War Games row may appear on Forever but action is blocked. New CI pending.

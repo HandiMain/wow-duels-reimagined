@@ -1,0 +1,41 @@
+<Bindings>
+    <Binding name="DR_TOGGLE" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("TOGGLE")
+    </Binding>
+    <Binding name="DR_HALL" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("HALL")
+    </Binding>
+    <Binding name="DR_PROFILE" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("PROFILE")
+    </Binding>
+    <Binding name="DR_LEADERBOARD" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("LEADERBOARD")
+    </Binding>
+    <Binding name="DR_HISTORY" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("HISTORY")
+    </Binding>
+    <Binding name="DR_REVIEW" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("REVIEW")
+    </Binding>
+    <Binding name="DR_ACHIEVEMENTS" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("ACHIEVEMENTS")
+    </Binding>
+    <Binding name="DR_TOURNAMENTS" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("TOURNAMENTS")
+    </Binding>
+    <Binding name="DR_CHAMPIONS" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("CHAMPIONS")
+    </Binding>
+    <Binding name="DR_WARGAMES" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("WARGAMES")
+    </Binding>
+    <Binding name="DR_HUD" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("HUD")
+    </Binding>
+    <Binding name="DR_OPTIONS" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("OPTIONS")
+    </Binding>
+    <Binding name="DR_HANDBOOK" category="BINDING_HEADER_DUELSREIMAGINED">
+        DuelsReimagined_InvokeBinding("HANDBOOK")
+    </Binding>
+</Bindings>

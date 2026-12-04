@@ -12,6 +12,26 @@ REVIEW_MODULES = {
     "Core/CombatReviewAnalysis.lua", "UI/CombatReviewDashboard.lua", "Core/DualReview.lua",
 }
 class RuntimeAssetManifestTests(unittest.TestCase):
+    def test_native_binding_declarations_are_unassigned_and_autoloaded(self):
+        import xml.etree.ElementTree as ET
+        root=ET.parse(ADDON / "Bindings.xml").getroot()
+        self.assertEqual(root.tag,"Bindings")
+        self.assertEqual(len(root),13)
+        names=set()
+        for binding in root:
+            self.assertEqual(binding.tag,"Binding")
+            self.assertEqual(set(binding.attrib),{"name","category"})
+            self.assertEqual(binding.attrib["category"],"BINDING_HEADER_DUELSREIMAGINED")
+            name=binding.attrib["name"]
+            self.assertRegex(name,r"^DR_[A-Z]+$")
+            self.assertNotIn(name,names)
+            names.add(name)
+            self.assertEqual(binding.text.strip(),'DuelsReimagined_InvokeBinding("' + name[3:] + '")')
+        self.assertNotIn("Bindings.xml",(ADDON / "DuelsReimagined.toc").read_text())
+        commands=(ADDON / "Core/Commands.lua").read_text()
+        for forbidden in ("SetBinding(", "SaveBindings(", "SetOverrideBinding", "EnableKeyboard("):
+            self.assertNotIn(forbidden,commands)
+
     def test_distribution_source_excludes_development_artifacts(self):
         # The installable source is addon/DuelsReimagined, not the repository.
         # Keep fixture, tool and concept files outside that directory.
@@ -25,7 +45,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
                 if not item.is_file():
                     continue
                 self.assertNotRegex(item.stem.lower(), r"selftests?|^test_|^check_|fixture")
-                if rel.as_posix() in {"DuelsReimagined.toc", "LICENSE", "LICENSE.txt",
+                if rel.as_posix() in {"DuelsReimagined.toc", "Bindings.xml", "LICENSE", "LICENSE.txt",
                                       "NOTICE", "NOTICE.txt"}:
                     continue
                 if rel.parts[0] in {"Core", "UI", "Community"}:

@@ -46,7 +46,7 @@ def collect(ref):
                 raise ValueError("Unexpected addon path: " + name)
             if re.search(r"selftests?|^test_|^check_|fixture", p.stem.lower()):
                 raise ValueError("Development artifact: " + name)
-            if not (dest == "DuelsReimagined.toc" or
+            if not (dest in {"DuelsReimagined.toc", "Bindings.xml"} or
                     (p.parts[0] in {"Core", "UI", "Community"} and p.suffix.lower() == ".lua") or
                     (p.parts[0] == "Media" and p.suffix.lower() in MEDIA)):
                 raise ValueError("Unexpected addon file: " + name)
@@ -55,6 +55,8 @@ def collect(ref):
         tracked[name] = FOLDER + dest
     if not set(NOTICES).issubset(tracked) or PREFIX + "DuelsReimagined.toc" not in tracked:
         raise ValueError("TOC or required attribution missing")
+    if PREFIX + "Bindings.xml" not in tracked:
+        raise ValueError("Native keybinding declaration missing")
     if len(set(v.casefold() for v in tracked.values())) != len(tracked):
         raise ValueError("Duplicate or case-conflicting archive paths")
     data = {}
