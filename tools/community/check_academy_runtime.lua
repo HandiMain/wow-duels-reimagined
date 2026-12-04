@@ -292,3 +292,25 @@ do
     assert(not assert(ns.CombatRecorder.ValidateTestRecord(record)).historyID)
     print("Review history identity: PASS (scope, owner, client, run, rotation, deletion, legacy)")
 end
+
+do
+    local A=ns.CombatReviewAnalysis
+    local r={client="retail",outcome="won",elapsed=12000,rows={
+        {ms=1000,id=589,name="Pain",event="success"},
+        {ms=2000,id=8092,name="Blast",event="success"},
+        {ms=5000,id=17,name="Shield",event="success"},
+        {ms=6000,id=2061,name="Heal",event="success"},
+        {ms=8000,id=8122,name="Fear",event="success"}},
+        evidence={samples={{ms=1000,health=90,power=80},{ms=4000,health=75},
+            {ms=5000,health=32},{ms=6000},{ms=11000,health=50}},cooldowns={}}}
+    local analysis=A.Analyze(r);local s=A.Story(r,analysis)
+    assert(s.firstDefense==r.rows[3] and s.defenseHealth==32)
+    assert(s.drop and s.drop.amount==43 and s.low.health==32)
+    assert(A.ContextAt(analysis,6000).health==nil and A.ContextAt(analysis,9000)==nil,"do not carry forward missing/stale samples")
+    for i=2,#s.moments do assert(s.moments[i].ms>=s.moments[i-1].ms) end
+    assert(s.moments[#s.moments].kind=="result" and s.moments[#s.moments].ms==12000)
+    assert(#r.rows==5 and r.rows[1].title==nil,"projection is read-only")
+    local empty=A.Story({client="forever",outcome="unknown",elapsed=0,rows={}})
+    assert(#empty.moments==1 and empty.moments[1].title=="Outcome unknown" and empty.defenseHealth==nil)
+    print("S06 duel story: PASS (stable events, chronology, context gaps, first defensive, read-only)")
+end

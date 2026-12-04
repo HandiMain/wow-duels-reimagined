@@ -71,7 +71,7 @@ function A.Channels(record)
     return groups,map
 end
 function A.Analyze(record)
-    local out={counts={0,0,0,0,0,0},success=0,interrupts=0,uses={},moments={},sequences={},prompts={},samples=record.evidence and record.evidence.samples or {},cooldowns=record.evidence and record.evidence.cooldowns or {},health=0,power=0}
+    local out={activations={},counts={0,0,0,0,0,0},success=0,interrupts=0,uses={},moments={},sequences={},prompts={},samples=record.evidence and record.evidence.samples or {},cooldowns=record.evidence and record.evidence.cooldowns or {},health=0,power=0}
     local seen,bySpell,byFamily={}, {},{}
     local _,channels=A.Channels(record)
     out.rawSuccess=0;out.channelStarts=0
@@ -89,6 +89,7 @@ function A.Analyze(record)
         if row.event=="channel_start" then out.channelStarts=out.channelStarts+1 end
         local channel=channels[index]
         if row.event=="channel_start" or (row.event=="success" and not channel) then
+            out.activations[#out.activations+1]={row=row,role=role}
             out.success=out.success+1;out.counts[role]=out.counts[role]+1
             local k=ns.AbilityKnowledge.Get(record.client,row.id)
             local use=bySpell[row.id]
@@ -179,4 +180,89 @@ function A.Compare(a,b)
     return {delta=delta,current=x,previous=y,sameSpec=ea and eb and ea.class and ea.class==eb.class and ea.spec and ea.spec==eb.spec or false,
         sameBuild=ea and eb and ea.build and ea.build==eb.build or false,
         sameOpponentClass=ea and eb and ea.opponentClass and ea.opponentClass==eb.opponentClass or false}
+end
+
+-- S06: pure post-duel projection; timestamps retain the recorder's origin
+-- (including countdown). No interpolation, enemy inference or skill grades.
+function A.ContextAt(analysis,ms)
+    local result
+    for _,sample in ipairs(analysis.samples or {}) do
+        if sample.ms>ms then break end
+        -- The most recent sample is authoritative, even if unreadable.
+        result=sample
+    end
+    if result and ms-result.ms<=1500 then return result end
+end
+function A.FirstDefense(record,analysis)
+    analysis=analysis or A.Analyze(record)
+    for _,event in ipairs(analysis.activations) do
+        if event.role==2 then
+            local sample=A.ContextAt(analysis,event.row.ms)
+            return event.row,sample and sample.health,sample
+        end
+    end
+end
+function A.Story(record,analysis)
+    analysis=analysis or A.Analyze(record)
+    local out={moments={},uses=analysis.uses,health=analysis.health,power=analysis.power}
+    local seen,chosen={},{}
+    local function Add(row,title,kind,body)
+        if not row or seen[row] then return end
+        seen[row]=true
+        out.moments[#out.moments+1]={row=row,ms=row.ms,title=title,kind=kind,body=body,
+            context=A.ContextAt(analysis,row.ms)}
+    end
+    local first=analysis.activations[1]
+    if first then Add(first.row,"Opening activation","opening",first.row.name) end
+    local longest
+    for _,chain in ipairs(analysis.sequences) do
+        if not longest or #chain>#longest then longest=chain end
+    end
+    if longest then
+        local row=longest[1]
+        local message=#longest.." offensive activations across "..string.format("%.1fs",(longest[#longest].ms-row.ms)/1000).."."
+        if seen[row] then
+            for _,moment in ipairs(out.moments) do if moment.row==row then moment.body=moment.body.." • "..message end end
+        else Add(row,"Offensive sequence","offense",message) end
+    end
+    local titles={[2]={"Defensive activation","defense"},[3]={"Control activation","control"},[4]={"Healing activation","healing"}}
+    for _,event in ipairs(analysis.activations) do
+        local kind=titles[event.role]
+        if kind and not chosen[event.role] then
+            chosen[event.role]=true
+            Add(event.row,kind[1],kind[2],event.row.name)
+        end
+        local knowledge=ns.AbilityKnowledge.Get(record.client,event.row.id)
+        if knowledge and knowledge.key=="gladiators-medallion" and not chosen.trinket then
+            chosen.trinket=true;Add(event.row,"Trinket activation","utility",event.row.name)
+        end
+    end
+    for _,row in ipairs(record.rows) do
+        if row.event=="interrupted" then Add(row,"Interrupted cast","interrupted",row.name.." — cause not established.");break end
+    end
+    local previous,drop,low
+    for _,sample in ipairs(analysis.samples) do
+        if sample.health~=nil then
+            if not low or sample.health<low.health then low=sample end
+            if previous and sample.ms-previous.ms<=2000 and previous.health-sample.health>=20
+                and (not drop or previous.health-sample.health>drop.amount) then
+                drop={before=previous,after=sample,amount=previous.health-sample.health}
+            end
+            previous=sample
+        else previous=nil end
+    end
+    out.low=low;out.drop=drop
+    if drop then
+        out.moments[#out.moments+1]={ms=drop.after.ms,title="Health drop observed",kind="health",
+            body=string.format("%.0f%% to %.0f%% in %.1fs",drop.before.health,drop.after.health,(drop.after.ms-drop.before.ms)/1000),context=drop.after}
+    end
+    table.sort(out.moments,function(x,y)
+        if x.ms~=y.ms then return x.ms<y.ms end
+        return x.kind<y.kind
+    end)
+    local labels={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Outcome unknown"}
+    out.moments[#out.moments+1]={ms=record.elapsed,title=labels[record.outcome] or labels.unknown,kind="result",
+        body="Recording ended.",context=A.ContextAt(analysis,record.elapsed)}
+    out.firstDefense,out.defenseHealth,out.defenseSample=A.FirstDefense(record,analysis)
+    return out
 end

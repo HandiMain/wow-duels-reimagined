@@ -3,7 +3,7 @@ local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local A=ns.CombatReviewAnalysis
 local D={};ns.CombatReviewDashboard=D
-local tabs={"Timeline","Analysis","Comparison","Dual Review"}
+local tabs={"Timeline","Duel Breakdown","Comparison","Dual Review"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
 local function Time(ms)return string.format("%.2fs",ms/1000)end
 local function At(f,p,x,y,w,h)
@@ -36,6 +36,7 @@ function D.New(parent,onLayout)
     local library={collapsed=false,items={},reset=true}
     local comparisonIDs,comparisonIndex={},1
     local tab=1;local raw
+    local story,preview,priorContext
     -- Fixed library and independent review viewport: only the detail scrolls.
     local viewport=CreateFrame("ScrollFrame",nil,f)
     viewport:EnableMouseWheel(true);if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
@@ -162,9 +163,9 @@ function D.New(parent,onLayout)
         if dots[i] then return dots[i] end
         local d=plot:CreateTexture(nil,"ARTWORK");dots[i]=d;return d
     end
-    local function Graph(y,w,parent)
+    local function Graph(y,w,parent,x)
         plot:SetParent(parent)
-        local h=215;At(plot,parent,0,y,w,h);plot:Show()
+        local h=215;At(plot,parent,x or 0,y,w,h);plot:Show()
         At(plotTitle,plot,12,8,w-24,24)
         local text=analysis.health.." readable health samples (green) | "..analysis.power.." readable resource samples (blue). Individual observations only; gaps are unknown."
         if #analysis.samples==0 then text="No context samples in this recording. Future eligible duels are recorded automatically."
@@ -392,7 +393,9 @@ function D.New(parent,onLayout)
         end
         return Graph(y+math.ceil(#A.roles/columns)*28+6,w,parent)+8
     end
+    local breakdown={rows={},uses={}}
     local function HidePage()
+        if breakdown.root then breakdown.root:Hide() end
         for _,p in ipairs(cards) do p:Hide() end
         for _,p in ipairs(bars) do p:Hide() end
         for _,p in ipairs(visualRows) do p:Hide() end
@@ -412,6 +415,7 @@ function D.New(parent,onLayout)
         local value,rev,text=ns.Settings.GetAcademyReviewByID(id)
         record,revision,note=value,rev,text or ""
         analysis=record and A.Analyze(record) or nil
+        story=record and A.Story(record,analysis) or nil;priorContext=nil
         if tab==3 then RefreshComparisons() end
     end
     ChangeCollection=function(mode)
@@ -419,6 +423,211 @@ function D.New(parent,onLayout)
         savedMode=mode;library.reset=true;confirmDelete=nil;ReloadIDs();SelectID(ids[1]);relayout()
     end
     local width,available,outerWidth=0,0,0
+    local function JumpMoment(moment)
+        if not moment then return end
+        Switch(1)
+        if not raw then return end
+        if moment.row then raw.Jump(moment.row) else raw.JumpTime(moment.ms) end
+    end
+    local function ContextText(sample,ms)
+        if not sample then return "Context unavailable" end
+        local bits={}
+        if sample.health~=nil then bits[#bits+1]=string.format("%.0f%% health",sample.health) end
+        if sample.power~=nil then bits[#bits+1]=string.format("%.0f%% resource",sample.power) end
+        if #bits==0 then return "Context unavailable" end
+        return table.concat(bits," • ")..(sample.ms~=ms and (" @ "..Time(sample.ms)) or "")
+    end
+    local function BreakdownPanel(parent,title,glyph)
+        local panel=CreateFrame("Frame",nil,parent)
+        S.Plate(panel,"studioCard",{corner=12,layer="BACKGROUND",sublevel=0})
+        panel.heading=CreateFrame("Frame",nil,panel)
+        S.Plate(panel.heading,"showdownArchivePlaque",{corner=10,layer="BACKGROUND"})
+        panel.glyph=S.StudioGlyph(panel.heading,glyph or 0,22)
+        panel.title=Label(panel.heading,title,16,C.pale)
+        return panel
+    end
+    local function PanelAt(panel,parent,x,y,w,h)
+        At(panel,parent,x,y,w,h);At(panel.heading,panel,5,4,w-10,32)
+        At(panel.glyph,panel.heading,8,5,22,22);At(panel.title,panel.heading,36,6,w-54,22)
+        S.ConstrainText(panel.title,w-54,22,10)
+    end
+    local function BuildBreakdown()
+        if breakdown.root then return end
+        local b=breakdown
+        b.root=CreateFrame("Frame",nil,page)
+        b.hero=CreateFrame("Frame",nil,b.root)
+        S.Plate(b.hero,"showdownArchiveRim",{corner=22,layer="BACKGROUND"})
+        b.crest=ns.Chrome.Icon(b.hero,"Hall")
+        b.result=Label(b.hero,"",25,C.pale);b.result:SetJustifyH("CENTER")
+        b.summary=Label(b.hero,"",12,C.text);b.summary:SetJustifyH("CENTER")
+        b.mine=b.hero:CreateTexture(nil,"ARTWORK")
+        b.other=b.hero:CreateTexture(nil,"ARTWORK")
+        b.mineName=Label(b.hero,"",14,C.pale);b.otherName=Label(b.hero,"",14,C.pale);b.otherName:SetJustifyH("RIGHT")
+        b.story=BreakdownPanel(b.root,"The Story of Your Duel",3)
+        b.storyHint=Label(b.story,"Observed moments • click to inspect the timeline",11,C.muted,true)
+        b.usage=BreakdownPanel(b.root,"Ability Usage",0)
+        b.usageHint=Label(b.usage,"",11,C.muted,true)
+        b.takeaways=BreakdownPanel(b.root,"Review Highlights",4)
+        b.takeText=Label(b.takeaways,"",13,C.text,true)
+        b.practice=BreakdownPanel(b.root,"Personal Practice Goal",3)
+        b.noteText=Label(b.practice,"",13,C.text,true)
+        b.edit=Button(b.practice,"Edit note",function()
+            if preview or not revision then return end
+            Switch(1)
+            if raw then
+                local ok,y=raw.FocusNote()
+                if ok then library.DetailOffset(y);library.detailBar:Refresh() end
+            end
+        end)
+        b.compare=BreakdownPanel(b.root,"Performance Context",4)
+        b.compareText=Label(b.compare,"",13,C.text,true)
+        b.compareOpen=Button(b.compare,"Compare recordings",function()if not preview then Switch(3) end end)
+        b.timeline=Button(b.root,"Open Timeline",function()Switch(1)end)
+    end
+    local function StoryRow(i)
+        local b=breakdown
+        if b.rows[i] then return b.rows[i] end
+        local row=CreateFrame("Button",nil,b.story);row:RegisterForClicks("LeftButtonUp")
+        row.plate=S.Plate(row,"studioAccordion",{corner=8,layer="BACKGROUND"})
+        row.edge=row:CreateTexture(nil,"ARTWORK");row.icon=row:CreateTexture(nil,"ARTWORK")
+        row.title=Label(row,"",14,C.pale);row.body=Label(row,"",12,C.text,true)
+        row.context=Label(row,"",11,C.muted);row.time=Label(row,"",11,C.pale);row.time:SetJustifyH("RIGHT")
+        row.arrow=Label(row,">",17,C.gold);row.arrow:SetJustifyH("CENTER")
+        row:SetScript("OnClick",function(self)JumpMoment(self.moment)end)
+        row:HookScript("OnEnter",function(self)self.plate:SetStyle("studioSelected")end)
+        row:HookScript("OnLeave",function(self)self.plate:SetStyle("studioAccordion")end)
+        b.rows[i]=row;return row
+    end
+    local function UsageRow(i)
+        local b=breakdown
+        if b.uses[i] then return b.uses[i] end
+        local row=CreateFrame("Button",nil,b.usage);row:RegisterForClicks("LeftButtonUp")
+        row.icon=row:CreateTexture(nil,"ARTWORK");row.name=Label(row,"",12,C.pale)
+        row.meta=Label(row,"",10,C.muted);row.value=Label(row,"",13,C.pale);row.value:SetJustifyH("RIGHT")
+        row:SetScript("OnClick",function(self)JumpMoment(self.moment)end)
+        b.uses[i]=row;return row
+    end
+    local function Prior()
+        if priorContext~=nil then return priorContext or nil end
+        priorContext=false
+        if preview or record.scope~="LOCAL" or not revision or not record.evidence or not record.evidence.opponentClass then return end
+        local candidate
+        for _,saved in ipairs({false,true}) do
+            for _,id in ipairs(ns.Settings.GetAcademyReviewIDs(saved)) do
+                if id<revision and (not candidate or id>candidate) then
+                    local s=ns.Settings.GetAcademyReviewSummary(id)
+                    if s and s.scope=="LOCAL" and s.client==record.client and s.opponentClass==record.evidence.opponentClass
+                        and s.class==record.evidence.class then candidate=id end
+                end
+            end
+        end
+        if candidate then
+            local previous=ns.Settings.GetAcademyReviewByID(candidate)
+            if previous and previous.scope=="LOCAL" and previous.evidence and previous.evidence.spec==record.evidence.spec
+                and previous.evidence.build==record.evidence.build then
+                local row,hp=A.FirstDefense(previous)
+                if row and hp~=nil then priorContext={id=candidate,health=hp} end
+            end
+        end
+        return priorContext or nil
+    end
+    local function DrawBreakdown(w)
+        BuildBreakdown()
+        local b=breakdown;local root=b.root;root:Show()
+        At(root,page,0,0,w,1)
+        local e=record.evidence or {}
+        local color=record.outcome=="won" and {.48,.88,.29,1} or record.outcome=="lost" and {1,.38,.28,1} or C.pale
+        At(b.hero,root,0,0,w,90)
+        local function ClassIcon(tex,class)
+            tex:SetTexture(classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark")
+            tex:SetTexCoord(.07,.93,.07,.93)
+        end
+        ClassIcon(b.mine,e.class);ClassIcon(b.other,e.opponentClass)
+        At(b.mine,b.hero,14,19,50,50);At(b.other,b.hero,w-64,19,50,50)
+        At(b.mineName,b.hero,73,28,math.max(1,w*.30-75),24);b.mineName:SetText(classes[e.class] or "You")
+        At(b.otherName,b.hero,w*.70,28,math.max(1,w*.30-75),24);b.otherName:SetText(classes[e.opponentClass] or "Opponent")
+        S.ConstrainText(b.mineName,math.max(1,w*.30-75),24,9);S.ConstrainText(b.otherName,math.max(1,w*.30-75),24,9)
+        At(b.crest,b.hero,w/2-22,5,44,44);b.crest:SetAlpha(.18)
+        At(b.result,b.hero,w*.30,13,w*.40,32);b.result:SetText(outcomes[record.outcome] or "Unknown result");b.result:SetTextColor(unpack(color))
+        At(b.summary,b.hero,w*.28,49,w*.44,30);b.summary:SetText(Time(record.elapsed).." recorded • "..analysis.success.." activations")
+        S.ConstrainText(b.summary,w*.44,30,9)
+        local gap=10
+        local cols=w>=1000 and 3 or w>=650 and 2 or 1
+        local sw=cols==3 and math.floor(w*.40) or cols==2 and math.floor((w-gap)*.53) or w
+        local rw=cols>1 and w-sw-gap or w
+        local mw=cols==3 and math.floor((rw-gap)*.56) or rw
+        local uw=cols==3 and rw-mw-gap or rw
+        local sy=100
+        At(b.storyHint,b.story,12,40,sw-24,30)
+        local yy=73
+        for i,moment in ipairs(story.moments) do
+            local row=StoryRow(i);row.moment=moment;row:Show()
+            local rh=85;local txt=moment.body
+            row.title:SetText(moment.title);row.body:SetText(txt);row.context:SetText(ContextText(moment.context,moment.ms))
+            row.time:SetText(Time(moment.ms))
+            local c=moment.kind=="defense" and A.colors[2] or moment.kind=="control" and A.colors[3] or moment.kind=="healing" and A.colors[4] or moment.kind=="offense" and A.colors[1] or C.gold
+            row.edge:SetColorTexture(c[1],c[2],c[3],.85)
+            local _,icon;if moment.row then _,icon=Spell(moment.row) end
+            row.icon:SetTexture(icon or (moment.kind=="result" and "Interface\\Icons\\Achievement_Arena_2v2_7" or "Interface\\Icons\\INV_Misc_PocketWatch_01"))
+            At(row,b.story,8,yy,sw-16,rh);At(row.edge,row,3,7,2,rh-14)
+            At(row.icon,row,10,9,32,32);At(row.title,row,49,6,sw-139,21);S.ConstrainText(row.title,sw-139,21,10)
+            At(row.time,row,sw-85,7,52,19);At(row.arrow,row,sw-32,29,12,20)
+            At(row.body,row,49,28,sw-90,32);At(row.context,row,49,62,sw-74,17)
+            S.ConstrainText(row.context,sw-74,17,9)
+            yy=yy+rh+5
+        end
+        for i=#story.moments+1,#b.rows do b.rows[i].moment=nil;b.rows[i]:Hide() end
+        PanelAt(b.story,root,0,sy,sw,yy+4)
+        local midX=cols>1 and sw+gap or 0
+        local midY=cols>1 and sy or sy+yy+14
+        local nextY=Graph(midY,mw,root,midX)
+        local highlights={}
+        if story.firstDefense then
+            highlights[#highlights+1]="First defensive: "..Time(story.firstDefense.ms).." • "..ContextText(story.defenseSample,story.firstDefense.ms)
+        else highlights[#highlights+1]="No researched defensive activation observed." end
+        if story.low then highlights[#highlights+1]=string.format("Lowest recorded health: %.0f%% at %s.",story.low.health,Time(story.low.ms)) end
+        if analysis.interrupts>0 then highlights[#highlights+1]=analysis.interrupts.." interrupted cast events; cause unknown." end
+        highlights[#highlights+1]="Observed events, not a grade of your play."
+        b.takeText:SetText(Lines(highlights));local th=TextHeight(b.takeText,mw-24)
+        PanelAt(b.takeaways,root,midX,nextY,mw,th+51);At(b.takeText,b.takeaways,12,41,mw-24,th)
+        local midEnd=nextY+th+61
+        local ux=cols==3 and sw+gap+mw+gap or midX
+        local uy=cols==3 and sy or midEnd
+        b.usageHint:SetText("Recorded activations • linked channels counted once.")
+        At(b.usageHint,b.usage,12,40,uw-24,30)
+        local used=math.min(12,#analysis.uses);local by=73
+        for i=1,used do
+            local use=analysis.uses[i];local row=UsageRow(i);local _,icon=Spell(use)
+            row.icon:SetTexture(icon);row.name:SetText(use.name);row.meta:SetText(A.roles[use.role].." • "..Time(use.times[1]))
+            row.value:SetText(tostring(#use.times));row.moment=nil
+            for _,event in ipairs(analysis.activations) do if event.row.id==use.id then row.moment={row=event.row,ms=event.row.ms};break end end
+            At(row,b.usage,9,by,uw-18,35);At(row.icon,row,1,3,28,28);At(row.name,row,35,1,uw-91,17)
+            At(row.meta,row,35,18,uw-91,15);At(row.value,row,uw-55,8,31,20)
+            S.ConstrainText(row.name,uw-91,17,9);S.ConstrainText(row.meta,uw-91,15,8);row:Show();by=by+37
+        end
+        for i=used+1,#b.uses do b.uses[i].moment=nil;b.uses[i]:Hide() end
+        if used==0 then b.usageHint:SetText("No readable activations recorded.") end
+        if #analysis.uses>used then b.usageHint:SetText("Top 12 observed abilities • see Timeline for the rest.") end
+        PanelAt(b.usage,root,ux,uy,uw,by+4)
+        local py=uy+by+14
+        if not preview and revision then local _,_,savedNote=ns.Settings.GetAcademyReviewByID(revision);note=savedNote or note end
+        b.noteText:SetText(note~="" and note or "Add one thing you want to practice next. Notes preserve your recording.")
+        local nh=TextHeight(b.noteText,uw-24)
+        PanelAt(b.practice,root,ux,py,uw,nh+83);At(b.noteText,b.practice,12,41,uw-24,nh)
+        At(b.edit,b.practice,12,nh+48,math.min(120,uw-24),25);b.edit:SetEnabled(not preview)
+        local cy=py+nh+93
+        local prior=Prior()
+        if prior and story.defenseHealth~=nil then
+            b.compareText:SetText(string.format("Health at first recorded defensive\\nPrevious #%d: %.0f%% • This duel: %.0f%%\\nDifferent situations may require different timing.",prior.id,prior.health,story.defenseHealth))
+        else b.compareText:SetText("Comparable earlier recording and readable defensive context required. No performance judgment is inferred.") end
+        local ch=TextHeight(b.compareText,uw-24)
+        PanelAt(b.compare,root,ux,cy,uw,ch+83);At(b.compareText,b.compare,12,41,uw-24,ch)
+        At(b.compareOpen,b.compare,12,ch+48,math.min(165,uw-24),25);b.compareOpen:SetEnabled(not preview)
+        local bottom=math.max(sy+yy+4,midEnd,cy+ch+83)+gap
+        At(b.timeline,root,0,bottom,w,29)
+        root:SetHeight(bottom+36)
+        return bottom+36
+    end
     function V.Layout(w,h)
         width=math.max(1,w);outerWidth=width;available=h or 0
         local outer=width
@@ -426,22 +635,22 @@ function D.New(parent,onLayout)
         local bw=(outer-(#tabs-1)*6)/#tabs
         At(nav,f,0,0,outer,32)
         for i,b in ipairs(tabButtons) do
-            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
+            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68);b:SetEnabled(not preview or i<=2)
             b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
         end
-        local show=tab~=4 and not library.collapsed
+        local show=not preview and tab~=4 and not library.collapsed
         local split=show and outer>=940
         local lw=split and math.min(340,math.max(255,math.floor(outer*.29))) or outer
         local lh=split and totalH-40 or 244
         local x=split and lw+12 or 0
         local y=show and not split and 292 or 40
-        if library.collapsed and tab~=4 then y=72 end
+        if not preview and library.collapsed and tab~=4 then y=72 end
         local detailH=math.max(140,totalH-y)
         local detailW=math.max(1,outer-x-16)
         At(selector,f,0,40,lw,lh);selector:SetShown(show)
         library.toggle.label:SetText(library.collapsed and "Show library" or "Hide library")
         At(library.toggle,show and selector or f,show and lw-112 or 0,show and 40 or 38,106,24)
-        library.toggle:SetShown(tab~=4)
+        library.toggle:SetShown(not preview and tab~=4)
         if show then
             local tw=(lw-26)/2
             At(recent,selector,8,7,tw,28);At(saved,selector,14+tw,7,tw,28)
@@ -487,47 +696,7 @@ function D.New(parent,onLayout)
             rowIndex=rowIndex+1;y=PaintRow(rowIndex,r,meta,value,ratio,y,width)
         end
         if tab==2 then
-            Add("Ability usage", "Most-used abilities by observed activations. Linked channel events count once; incomplete evidence can leave separate events. Cast gaps are not cooldown availability.")
-            local peak=analysis.uses[1] and #analysis.uses[1].times or 1
-            if #analysis.uses==0 then Add("No observed activations","No readable cast successes or channel starts in this review.") end
-            for n,u in ipairs(analysis.uses) do
-                if n>12 then break end
-                local gaps={}
-                for j=2,math.min(#u.times,4) do gaps[#gaps+1]=Time(u.times[j]-u.times[j-1]) end
-                local meta=A.roles[u.role].." | First "..Time(u.times[1])..(#gaps>0 and " | Gaps "..table.concat(gaps,", ") or "")
-                Row(u,meta,tostring(#u.times),#u.times/peak)
-            end
-            if #analysis.uses>12 then Add("More abilities","See the full spell list in Timeline.") end
-            Add("Offensive sequences","Nearby researched offensive activations, not proof of damage or optimal rotations.")
-            for n,chain in ipairs(analysis.sequences) do if n>6 then break end;y=SequenceRow(n,chain,y,width) end
-            if #analysis.sequences==0 then Add("No grouped sequence","No consecutive researched offensive activations in the grouping window.") end
-            Add("Defensive & recovery use","Observed use times only. Not observed does not mean missed.")
-            local count=0
-            for _,u in ipairs(analysis.uses) do
-                if u.role==2 or u.role==4 then
-                    count=count+1;if count>12 then break end
-                    local t={};for j=1,math.min(5,#u.times) do t[j]=Time(u.times[j]) end
-                    Row(u,table.concat(t,"  |  "),tostring(#u.times),nil)
-                end
-            end
-            if count==0 then Add("No researched defensive use","No known defensive or recovery activation observed.") end
-            local known=0
-            for _,v in ipairs(analysis.cooldowns) do if v.duration~=nil or v.charges~=nil then known=known+1 end end
-            Add("Cooldown snapshots",known.." / "..#analysis.cooldowns.." readable snapshots. API readings are immediate after casts; readiness is not established.")
-            local shown=0
-            for _,v in ipairs(analysis.cooldowns) do
-                if v.duration~=nil or v.charges~=nil then
-                    shown=shown+1;if shown>8 then break end
-                    local meta=Time(v.ms)..(v.onGCD==true and " | GCD" or v.onGCD==false and " | Non-GCD flag" or " | GCD unknown")
-                    if v.charges~=nil then meta=meta.." | Charges "..v.charges.."/"..v.maxCharges end
-                    Row(v,meta,v.duration and string.format("%.1fs",v.duration) or "Charges",nil)
-                end
-            end
-            local p=analysis.pattern
-            Add("Research comparison",p and (p.first.." > "..p.second.." | "..p.matches.." observed pair(s)\n"..p.detail.."\nReviewed "..p.checked.."; patch applicability unverified.") or "No reviewed example for the recorded specialization.")
-            local prompts={};for n,v in ipairs(analysis.prompts) do if n<=4 then prompts[#prompts+1]="- "..v end end
-            Add("Practice focus",Lines(prompts).."\nReview questions, not detected mistakes.")
-            Add("Damage & healing","Unavailable until meter data can be reliably attributed to this duel.")
+            y=DrawBreakdown(width)
         elseif tab==3 then
             local class=record.evidence and record.evidence.opponentClass
             Add("Compare recorded duels","Current #"..revision.." | "..Description(record).."\nOpponent class: "..(class or "Not observed")..". Same-class records appear first when known. Different duel lengths and evidence coverage affect counts.")
@@ -581,6 +750,7 @@ function D.New(parent,onLayout)
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
+        if preview and index>2 then return end
         tab=index;confirmDelete=nil;library.DetailOffset(0)
         if index==3 then RefreshComparisons() end
         if index==4 then
@@ -611,9 +781,17 @@ function D.New(parent,onLayout)
     function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
         if raw then raw.SetRecord(nil) end
+        preview=nil;story=nil;priorContext=nil
         latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;library.reset=true;confirmDelete=nil;library.DetailOffset(0)
     end
+    -- TEMPORARY S06 preview: no storage ID, no real library or peer actions.
+    function V.IsBreakdownPreview()return preview==true end
+    function V.SetBreakdownPreview(value)
+        V.ResetSelection();preview=true;record=value;revision=nil;note="Review defensive timing in the next duel."
+        analysis=A.Analyze(record);story=A.Story(record,analysis);tab=2;f:Show()
+    end
     function V.SetRecord(value,rev,text)
+        if preview then V.ResetSelection() end
         if not value then V.ResetSelection();f:Hide();return end
         if latestID~=rev or (not record and not savedMode) then
             V.ResetSelection();latestID=rev;ReloadIDs()

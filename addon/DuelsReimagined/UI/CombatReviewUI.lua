@@ -496,11 +496,22 @@ function R.New(parent)
             reviewAnalysis=Analysis.Analyze(record)
             search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved duel" or "Notes preserve this duel");NoteOffset(0);changing=false
             outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
-            client:SetText((record.client=="retail" and "Retail" or "Forever")..(record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
+            client:SetText((record.client=="retail" and "Retail" or "Forever")..(revision==nil and " • SAMPLE" or record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
+            note:SetEnabled(revision~=nil);stamp:SetEnabled(revision~=nil);save:SetEnabled(revision~=nil)
             metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText("Personal observations • "..record.failed.." failed (not mistakes), "..record.duplicates.." duplicates excluded, "..record.unavailable.." unavailable. Events are not verified button presses.")
             Refilter()
         end
         f:Show()
+    end
+    function D.FocusNote()
+        if not record or revision==nil then return false end
+        note:SetFocus();return true,math.max(0,select(5,notes:GetPoint(1)) and -select(5,notes:GetPoint(1)) or 0)
+    end
+    function D.JumpTime(ms)
+        if not record or type(ms)~="number" then return end
+        zoom=math.max(zoom,4)
+        zoom,pan=R.ZoomAt(record.elapsed,zoom,0,ms,.5)
+        PaintTimeline()
     end
     function D.Jump(row)
         if not record or not row then return end
