@@ -49,6 +49,7 @@ Core\CompetitiveManifest.lua
 Core\CompetitiveIntegrity.lua
 Core\CompetitiveLifecycle.lua
 Core\Achievements.lua
+Core\CareerMilestones.lua
 Core\DuelistTitles.lua
 Core\AchievementShowcase.lua
 Core\DuelistCollections.lua
@@ -91,6 +92,7 @@ UI\ClassMatchupsUI.lua
 UI\PersonalRecordsUI.lua
 UI\HistoryRecapUI.lua
 UI\HistoryScroll.lua
+UI\CareerMilestonesUI.lua
 UI\CompetitiveUI.lua
 UI\ProfileMenu.lua
 UI\AchievementUI.lua

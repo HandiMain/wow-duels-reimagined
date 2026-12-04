@@ -176,6 +176,8 @@ local function DeferredTotal()
     for _,n in pairs(deferredFrames) do total=total+n end
     return total
 end
+assert(loadfile(base.."Core/CareerMilestones.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."UI/CareerMilestonesUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 local count=#frames
@@ -803,3 +805,22 @@ assert(HasText("124.6K") and HasText("37.2K") and HasText("18.9K"),"Reduce Motio
 settings.duelResultVisual=false;R.Refresh()
 assert(not DuelsReimaginedResult:IsVisible() and resultMotion.GetRuntimeState().active==0)
 print("Default duel result: PASS (victory/defeat, retired cosmetic isolation, combat/duel gates, reduced motion and cleanup)")
+
+-- S07 projection: dated, retained evidence, no simulation or duplicate grants.
+do
+    local K=ns.CareerMilestones
+    local d={scope="LOCAL",asOf=1000,matches={{id="run-1",kind="standard",outcome="won",time=100}}}
+    local a={scope="LOCAL",tournamentScope="PRIVATE_TEST",rows={
+        {id="first",earned=true,earnedAt=100},{id="placement",earned=true,earnedAt=200},
+        {id="unstoppable",earned=true,earnedAt=300},{id="tourwin",earned=true,earnedAt=400,testOnly=true},
+        {id="grandmaster",earned=true},{id="tested",earned=false,earnedAt=500}}}
+    local model=K.Project(d,a)
+    assert(#model.rows==4 and model.rows[1].recordID=="run-1" and model.rows[4].time==nil)
+    d.matches[2]={id="run-2",kind="standard",outcome="won",time=100}
+    assert(K.Project(d,a).rows[1].recordID==nil,"ambiguous timestamp must not link wrong duel")
+    a.tournamentScope="TOURNAMENT";a.rows[4].testOnly=nil
+    assert(#K.Project(d,a).rows==5)
+    d.scope="SIMULATED";assert(#K.Project(d,a).rows==0)
+    d.scope="LOCAL";d.storageReason="unavailable";assert(#K.Project(d,a).rows==0)
+    print("S07 Career Milestones: PASS (scope, dates, source identity, ambiguity, test exclusion)")
+end

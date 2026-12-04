@@ -997,7 +997,7 @@ profileView.tournamentInfo=Text(profileView.tournamentDetails,18,C.text)
 profileView.tournamentInfo:SetWordWrap(true)
 profileView.tournamentNotice=Text(profileView.tournamentDetails,16,C.muted)
 profileView.tournamentNotice:SetWordWrap(true)
-profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"}}
+profileTabs={active="Overview",buttons={},names={"Overview","Statistics","Career","Challenges","Achievements","Titles","Collections"},careerMode="journey"}
 profileTabs.titleText=Text(profileView.profileHero,15,C.gold)
 -- Create expensive private tabs on their first visit, then keep the same
 -- frame and callbacks for the rest of the session. Module availability is
@@ -1011,6 +1011,19 @@ function profileTabs.Ensure(key)
             profileTabs.records=ns.PersonalRecordsUI.Create(profile,function()profile.Render()end,function(id)return OpenProfile(id)end)
         end
         return profileTabs.records
+    elseif key=="Career" then
+        if Data() and Data().scope=="LOCAL" and ns.CareerMilestonesUI and not profileTabs.journey then
+            profileTabs.journey=ns.CareerMilestonesUI.New(profile,function(item)
+                if item.kind=="rank" then profileTabs.careerMode="rating";profile.Render()
+                elseif item.recordID and U.OpenCareerDuel then U.OpenCareerDuel(item.recordID)
+                elseif item.kind=="tournament" then card:Hide();Go("tournaments","champions")
+                else card:Hide();Go("achievements","achievements") end
+            end)
+            profileTabs.careerSwitch=Action(profile,"Rating & Seasons",function()
+                profileTabs.careerMode=profileTabs.careerMode=="journey" and "rating" or "journey";profile.Render()
+            end)
+        end
+        return profileTabs.journey
     elseif key=="Titles" then
         if not profileTabs.titles then profileTabs.titles=ns.DuelistTitleUI.Create(profile,function()U.Refresh()end) end
         return profileTabs.titles
@@ -1055,6 +1068,8 @@ profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileView.profileAwa
 for _,name in ipairs(profileTabs.names) do
     local key=name
     profileTabs.buttons[#profileTabs.buttons+1]=Action(profile,key,function()
+        if profileTabs.active=="Career" and key~="Career" and profileTabs.journey then profileTabs.journey.Reset() end
+        if key=="Career" and profileTabs.active~="Career" then profileTabs.careerMode="journey" end
         profileTabs.active=key;profile.Render()
     end)
 end
@@ -1068,20 +1083,23 @@ local function ProfileMode(isTournament,own)
     local overview=not isTournament and profileTabs.active=="Overview"
     local stats=not isTournament and profileTabs.active=="Statistics"
     local career=not isTournament and profileTabs.active=="Career"
+    profileTabs.journeyActive=career and own and Data() and Data().scope=="LOCAL" and profileTabs.journey~=nil and profileTabs.careerMode=="journey"
+    if profileTabs.journey then profileTabs.journey:SetShown(not not profileTabs.journeyActive) end
+    if profileTabs.careerSwitch then profileTabs.careerSwitch:SetShown(not not (career and own and Data() and Data().scope=="LOCAL")) end
     local awards=not isTournament and profileTabs.active=="Achievements"
     local records=stats and own and profileTabs.records
     if profileTabs.records then profileTabs.records:SetShown(not not records) end
-    profileView.profileHero:SetShown(not isTournament and not titles and not collections and not challenges and not records)
+    profileView.profileHero:SetShown(not isTournament and not titles and not collections and not challenges and not records and not profileTabs.journeyActive)
     if profileTabs.titles then profileTabs.titles:SetShown(not not titles) end
     if profileTabs.collections then profileTabs.collections:SetShown(not not collections) end
-    if not collections then showcase.Reparent(profile);showcase:SetShown(overview) end
+    if not collections then showcase.Reparent(profile);showcase:SetShown(overview or not not profileTabs.journeyActive) end
     local statsHost=records and records.Content or profile
     if profileView.profileStats:GetParent()~=statsHost then
         profileView.profileStats:SetParent(statsHost);profileView.profileStats:SetFrameLevel(statsHost:GetFrameLevel()+1)
     end
     profileView.profileStats:SetShown(overview or stats)
-    profileView.profileGraphPanel:SetShown(overview or career)
-    profileView.seasonsPanel:SetShown(career);profileView.opponentPanel:SetShown(stats and not records)
+    profileView.profileGraphPanel:SetShown(overview or (career and not profileTabs.journeyActive))
+    profileView.seasonsPanel:SetShown(career and not profileTabs.journeyActive);profileView.opponentPanel:SetShown(stats and not records)
     profileView.profileAwards:SetShown(overview or awards)
     if not (overview or awards) then profileTabs.showcasePanel:Hide();profileTabs.showcasePanel.Reset() end
     profileView.tournamentDetails:SetShown(isTournament)
@@ -1159,7 +1177,7 @@ function profile.Render()
     -- Only evaluate cosmetic unlocks when a visible pane consumes them.
     local tab=profileTabs.active
     local needsTitles=own and tab~="Challenges" and (tab~="Statistics" or not profileTabs.records)
-    local needsCollections=own and (tab=="Overview" or tab=="Collections")
+    local needsCollections=own and (tab=="Overview" or tab=="Collections" or profileTabs.journeyActive)
     local awards
     if needsTitles and ns.Achievements then local ok,result=pcall(ns.Achievements.Current,d);if ok then awards=result end end
     local titleModel=needsTitles and ns.DuelistTitles.Model(awards or {scope=d.scope,storageReason="unavailable"}) or nil
@@ -1167,8 +1185,8 @@ function profile.Render()
     local stat=(own and d.personal or p.stats) or {}
     local known=(own and not d.storageReason) or (not own and hasProfile)
     local overview=profileTabs.active=="Overview"
-    local side=overview and math.floor(w*.32) or 0
-    local x=overview and side+12 or 0
+    local side=(overview or profileTabs.journeyActive) and math.floor(w*.32) or 0
+    local x=(overview or profileTabs.journeyActive) and side+12 or 0
     local width=w-x
     local top=86
     local visibleCount=own and (ns.ChallengesUI and 7 or 6) or 4
@@ -1196,7 +1214,11 @@ function profile.Render()
         profileTabs.collections.Paint(collectionModel,profileId,v)
         return
     end
-    if overview then
+    if profileTabs.careerSwitch and profileTabs.careerSwitch:IsShown() then
+        profileTabs.careerSwitch.label:SetText(profileTabs.journeyActive and "Rating & Seasons" or "Duelist Journey")
+        Place(profileTabs.careerSwitch,profile,w-142,top,142,24);top=top+29
+    end
+    if overview or profileTabs.journeyActive then
         Place(showcase,profile,0,top,side,h-top)
         local appearance=collectionModel and {background=ns.DuelistCollections.Art("background",collectionModel.equipped.background),border=ns.DuelistCollections.Art("border",collectionModel.equipped.border),effect=ns.DuelistCollections.Art("effect",collectionModel.equipped.effect)}
         if shared then
@@ -1206,6 +1228,11 @@ function profile.Render()
         end
         -- Only the already identified live target may supply a model.
         showcase.Paint(profileId,shared and not privateCached and "LOCAL" or d.scope,v,appearance,own)
+    end
+    if profileTabs.journeyActive then
+        Place(profileTabs.journey,profile,x,top,width,h-top)
+        profileTabs.journey.Paint(d,awards,width,h-top)
+        return
     end
     local recordPane=own and profileTabs.active=="Statistics" and profileTabs.records
     local heroH=recordPane and 62 or overview and 106 or 112
@@ -1307,6 +1334,7 @@ end
 card:HookScript("OnHide",function()
     ClearPrivateCard();tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
     if profileTabs.collections then profileTabs.collections.Reset() end
+    if profileTabs.journey then profileTabs.journey.Reset() end
 end)
 profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview or tournamentCard or privateCard) then self.Render()end end)
 if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
@@ -1355,7 +1383,8 @@ OpenProfile=function(id)
     EnsureProfileShell()
     W.CloseChoices()
     ClearPrivateCard();tournamentCard=nil
-    profileTabs.active="Overview"
+    profileTabs.active="Overview";profileTabs.careerMode="journey"
+    if profileTabs.journey then profileTabs.journey.Reset() end
     if profileTabs.records then profileTabs.records.Reset() end
     if profileTabs.titles then profileTabs.titles.Reset() end
     if profileTabs.collections then profileTabs.collections.Reset() end
@@ -2052,6 +2081,23 @@ function history.Render(reset,reveal,animate)
     Place(historyList,history,0,250,w,math.max(1,h-253))
     historyList.Render(animate,reveal and historyState.expandedIndex)
     if reset then historyList.SetOffset(0) end
+end
+-- Exact retained history link; the source record is rechecked on click.
+function U.OpenCareerDuel(id)
+    local d=Data();if not d or d.scope~="LOCAL" or d.storageReason then return false end
+    local found
+    for _,row in ipairs(d.matches or {}) do if row.id==id and row.kind=="standard" and row.outcome=="won" then found=true;break end end
+    if not found then return false end
+    if not ns.Navigation.SelectKey("matchhistory","history") then return false end
+    U.ClosePlayerCard()
+    historyState.mode="duels";historyState.encounters=false
+    historyState.sessionID=nil;historyState.showdownID=nil;historyState.revealID=nil;historyState.openGroup=nil
+    historyState.query="";historyState.kind="All duels";historyState.outcome="All outcomes";historyState.class="All classes"
+    historyState.period="All time";historyState.sort="recent";historyState.ascending=false
+    historySearch.edit:SetText("");typeChoice.SetChoice("All duels");outcomeChoice.SetChoice("All outcomes")
+    historyState.classChoice.SetChoice("All classes");historyState.dateChoice.SetChoice("All time")
+    expandedId=id;history.Render(false,id,false)
+    return expandedId==id
 end
 local failed=T(ns.Window.content,"Competitive data is unavailable.",18,C.muted,"CENTER")
 failed:SetPoint("CENTER",ns.Window.content,"CENTER");failed:SetSize(440,30);failed:Hide()
