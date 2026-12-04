@@ -36,7 +36,7 @@ function D.New(parent,onLayout)
     local library={collapsed=false,items={},reset=true}
     local comparisonIDs,comparisonIndex={},1
     local tab=1;local raw
-    local story,preview,priorContext
+    local story,priorContext
     -- Fixed library and independent review viewport: only the detail scrolls.
     local viewport=CreateFrame("ScrollFrame",nil,f)
     viewport:EnableMouseWheel(true);if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
@@ -583,7 +583,7 @@ function D.New(parent,onLayout)
         b.practice=BreakdownPanel(b.root,"Personal Practice Goal",3,true)
         b.noteText=Label(b.practice,"",13,C.text,true)
         b.edit=Button(b.practice,"Edit note",function()
-            if preview or not revision then return end
+            if not revision then return end
             Switch(1)
             if raw then
                 local ok,y=raw.FocusNote()
@@ -592,7 +592,7 @@ function D.New(parent,onLayout)
         end)
         b.compare=BreakdownPanel(b.root,"Performance Context",4,true)
         b.compareText=Label(b.compare,"",13,C.text,true)
-        b.compareOpen=Button(b.compare,"Compare recordings",function()if not preview then Switch(3) end end)
+        b.compareOpen=Button(b.compare,"Compare recordings",function()Switch(3)end)
         b.timeline=Button(b.root,"Open Timeline",function()Switch(1)end)
     end
     local function StoryRow(i)
@@ -631,7 +631,7 @@ function D.New(parent,onLayout)
     local function Prior()
         if priorContext~=nil then return priorContext or nil end
         priorContext=false
-        if preview or record.scope~="LOCAL" or not revision or not record.evidence or not record.evidence.opponentClass then return end
+        if record.scope~="LOCAL" or not revision or not record.evidence or not record.evidence.opponentClass then return end
         local candidate
         for _,saved in ipairs({false,true}) do
             for _,id in ipairs(ns.Settings.GetAcademyReviewIDs(saved)) do
@@ -751,11 +751,11 @@ function D.New(parent,onLayout)
         if #analysis.uses>used then b.usageHint:SetText("Top 12 observed abilities • see Timeline for the rest.") end
         PanelAt(b.usage,root,ux,uy,uw,by+4)
         local py=uy+by+14
-        if not preview and revision then local _,_,savedNote=ns.Settings.GetAcademyReviewByID(revision);note=savedNote or note end
+        if revision then local _,_,savedNote=ns.Settings.GetAcademyReviewByID(revision);note=savedNote or note end
         b.noteText:SetText(note~="" and note or "Add one thing you want to practice next. Notes preserve your recording.")
         local nh=TextHeight(b.noteText,uw-24)
         PanelAt(b.practice,root,ux,py,uw,nh+83);At(b.noteText,b.practice,12,41,uw-24,nh)
-        At(b.edit,b.practice,12,nh+48,math.min(120,uw-24),25);b.edit:SetEnabled(not preview)
+        At(b.edit,b.practice,12,nh+48,math.min(120,uw-24),25);b.edit:SetEnabled(revision~=nil)
         local cy=py+nh+93
         local prior=Prior()
         if prior and story.defenseHealth~=nil then
@@ -763,7 +763,7 @@ function D.New(parent,onLayout)
         else b.compareText:SetText("Comparable earlier recording and readable defensive context required. No performance judgment is inferred.") end
         local ch=TextHeight(b.compareText,uw-24)
         PanelAt(b.compare,root,ux,cy,uw,ch+83);At(b.compareText,b.compare,12,41,uw-24,ch)
-        At(b.compareOpen,b.compare,12,ch+48,math.min(165,uw-24),25);b.compareOpen:SetEnabled(not preview)
+        At(b.compareOpen,b.compare,12,ch+48,math.min(165,uw-24),25);b.compareOpen:SetEnabled(revision~=nil)
         local bottom=math.max(sy+yy+4,midEnd,cy+ch+83)+gap
         At(b.timeline,root,0,bottom,w,29)
         root:SetHeight(bottom+36)
@@ -776,22 +776,22 @@ function D.New(parent,onLayout)
         local bw=(outer-(#tabs-1)*6)/#tabs
         At(nav,f,0,0,outer,32)
         for i,b in ipairs(tabButtons) do
-            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68);b:SetEnabled(not preview or i<=2)
+            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
             b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
         end
-        local show=not preview and tab~=4 and not library.collapsed
+        local show=tab~=4 and not library.collapsed
         local split=show and outer>=940
         local lw=split and math.min(340,math.max(255,math.floor(outer*.29))) or outer
         local lh=split and totalH-40 or 244
         local x=split and lw+12 or 0
         local y=show and not split and 292 or 40
-        if not preview and library.collapsed and tab~=4 then y=72 end
+        if library.collapsed and tab~=4 then y=72 end
         local detailH=math.max(140,totalH-y)
         local detailW=math.max(1,outer-x-16)
         At(selector,f,0,40,lw,lh);selector:SetShown(show)
         library.toggle.label:SetText(library.collapsed and "Show library" or "Hide library")
         At(library.toggle,show and selector or f,show and lw-112 or 0,show and 40 or 38,106,24)
-        library.toggle:SetShown(not preview and tab~=4)
+        library.toggle:SetShown(tab~=4)
         if show then
             local tw=(lw-26)/2
             At(recent,selector,8,7,tw,28);At(saved,selector,14+tw,7,tw,28)
@@ -891,7 +891,6 @@ function D.New(parent,onLayout)
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
-        if preview and index>2 then return end
         tab=index;confirmDelete=nil;library.DetailOffset(0)
         if index==3 then RefreshComparisons() end
         if index==4 then
@@ -922,17 +921,10 @@ function D.New(parent,onLayout)
     function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
         if raw then raw.SetRecord(nil) end
-        preview=nil;story=nil;priorContext=nil
+        story=nil;priorContext=nil
         latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;library.reset=true;confirmDelete=nil;library.DetailOffset(0)
     end
-    -- TEMPORARY S06 preview: no storage ID, no real library or peer actions.
-    function V.IsBreakdownPreview()return preview==true end
-    function V.SetBreakdownPreview(value)
-        V.ResetSelection();preview=true;record=value;revision=nil;note="Review defensive timing in the next duel."
-        analysis=A.Analyze(record);story=A.Story(record,analysis);tab=2;f:Show()
-    end
     function V.SetRecord(value,rev,text)
-        if preview then V.ResetSelection() end
         if not value then V.ResetSelection();f:Hide();return end
         if latestID~=rev or (not record and not savedMode) then
             V.ResetSelection();latestID=rev;ReloadIDs()

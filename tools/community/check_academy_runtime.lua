@@ -314,3 +314,14 @@ do
     assert(#empty.moments==1 and empty.moments[1].title=="Outcome unknown" and empty.defenseHealth==nil)
     print("S06 duel story: PASS (stable events, chronology, context gaps, first defensive, read-only)")
 end
+
+-- S06 approved player UI: synthetic data stays in offline tests, not the addon.
+do
+    for _,path in ipairs({"UI/CombatReviewPage.lua","UI/CombatReviewDashboard.lua","UI/CombatReviewUI.lua"}) do
+        local f=assert(io.open(root.."/"..path,"r"));local src=f:read("*a");f:close()
+        for _,marker in ipairs({"TEMPORARY S06","TrialRecord","trialButton","SetBreakdownPreview","IsBreakdownPreview","Sample Breakdown","VISUAL TEST / SAMPLE","Review defensive timing in the next duel.","elapsed=72000"}) do
+            assert(not src:find(marker,1,true),"S06 sample leaked into "..path..": "..marker)
+        end
+    end
+    print("S06 clean player UI: PASS (structural guard)")
+end

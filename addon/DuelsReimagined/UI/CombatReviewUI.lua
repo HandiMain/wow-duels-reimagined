@@ -496,7 +496,7 @@ function R.New(parent)
             reviewAnalysis=Analysis.Analyze(record)
             search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved duel" or "Notes preserve this duel");NoteOffset(0);changing=false
             outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
-            client:SetText((record.client=="retail" and "Retail" or "Forever")..(revision==nil and " • SAMPLE" or record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
+            client:SetText((record.client=="retail" and "Retail" or "Forever")..(record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
             if revision~=nil then note:Enable() else note:Disable() end
             stamp:SetEnabled(revision~=nil);save:SetEnabled(revision~=nil)
             metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText("Personal observations • "..record.failed.." failed (not mistakes), "..record.duplicates.." duplicates excluded, "..record.unavailable.." unavailable. Events are not verified button presses.")
