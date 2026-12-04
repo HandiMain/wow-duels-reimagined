@@ -192,6 +192,33 @@ local function HasText(t)
 end
 assert(HasText("Placement Matches") and HasText("0 / 5 completed"))
 assert(HasText("Unique opponents: 0 / 3"))
+do
+    local hall=assert(registeredPages["Competitive / Welcome to the Hall"])
+    local placement,stats,activity,graph
+    for _,f in ipairs(frames) do
+        if f:IsVisible() then
+            if f.text=="Placement Matches" then placement=f.parent
+            elseif f.text=="Season Summary" or f.text=="Personal statistics" then stats=f.parent
+            elseif f.text=="Recent Activity" then activity=f.parent
+            elseif f.text=="Rating Progression" then graph=f.parent end
+        end
+    end
+    local hero=assert(placement).parent
+    assert(stats and activity and graph and hero~=stats,"rank and stats must have independent surfaces")
+    local savedW,savedH=hall:GetWidth(),hall:GetHeight()
+    for _,size in ipairs({{1118,606},{760,490},{1240,670}}) do
+        hall:SetSize(size[1],size[2]);U.Refresh()
+        assert(hero.w>stats.w and hero.h==stats.h and hero.h>=110,"rank must dominate the first row")
+        assert(stats.point[4]>=hero.w+11,"separate card gutters")
+        assert(-activity.point[5]>=-hero.point[5]+hero.h+11)
+        assert(-graph.point[5]>=-activity.point[5]+activity.h+11)
+        assert(-graph.point[5]+graph.h<=size[2]+.01)
+        assert(placement.w==hero.w and placement.h==hero.h)
+    end
+    hall:SetSize(savedW,savedH);U.Refresh()
+    assert(#frames==count,"Hall hierarchy resize must reuse existing surfaces")
+    print("S13 Hall hierarchy: PASS (dominant rank, independent stats, responsive layout, pooled refresh)")
+end
 for i=1,5 do
     assert(P.Command(i==2 and "loss" or "win"))
     assert(#P.Get().matches==i)

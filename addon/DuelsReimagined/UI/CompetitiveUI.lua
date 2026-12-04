@@ -166,7 +166,7 @@ local function Metric(parent,label)
     local a=T(f,label,12,C.muted,"CENTER");a:SetPoint("TOPLEFT",f,"TOPLEFT",1,-4);a:SetPoint("TOPRIGHT",f,"TOPRIGHT",-1,-4);a:SetHeight(20)
     local b=T(f,"—",21,C.pale,"CENTER");b:SetPoint("TOPLEFT",f,"TOPLEFT",1,-25);b:SetPoint("TOPRIGHT",f,"TOPRIGHT",-1,-25);b:SetHeight(28)
     local line=Hair(f);line:ClearAllPoints();line:SetPoint("TOPRIGHT",f,"TOPRIGHT",0,-6);line:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",0,6);line:SetWidth(1)
-    f.value=b;f.line=line;return f
+    f.value=b;f.line=line;f.caption=a;return f
 end
 local function Metrics(parent,labels)
     local list={}
@@ -592,11 +592,20 @@ end
 -- Keep page-owned widgets out of the following pages' local-variable scope.
 do
 local hall=Page("overview","Welcome to the Hall","Your dueling journey starts here.",-71)
+-- The title band borrows the existing dark landscape, not a second hero.
+-- Its background layer sits behind the native page labels and controls.
+local hallBackdrop=CreateFrame("Frame",nil,hall)
+hallBackdrop:SetFrameLevel(hall:GetFrameLevel())
+if S.Atmosphere then S.Atmosphere(hallBackdrop,"progression",{top=0,inset=0,alpha=.33,tint=.90}) end
 local hallRule=ns.Chrome.Divider(hall,300,12)
 local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end)
-local hero=Panel(hall);local emblem=Rank(hero,120,true,true)
-local rankText=Text(hero,24,C.pale);local ratingCaption=T(hero,"Rating",13,C.muted)
-local rating=Text(hero,28,C.pale)
+-- Rank has the dominant surface; stats are a separate, quieter companion.
+local hero=CreateFrame("Frame",nil,hall)
+S.Skin(hero,{.075,.045,.025,1},{corner=10,edge=C.gold,light={.38,.22,.085,1},dark=C.window,shine=.24,shade=.24,rim=.9})
+if S.Atmosphere then S.Atmosphere(hero,"leaderboard",{top=4,inset=4,alpha=.50,tint=.90}) end
+local emblem=Rank(hero,150,true,true)
+local rankText=Text(hero,30,C.pale);local ratingCaption=T(hero,"Rating",13,C.muted)
+local rating=Text(hero,38,C.pale)
 -- Approved Hall placement plate: art without embedded text or state.
 -- The five dark shield sockets are permanent art; independent gold fills,
 -- glows and live text reflect the existing weighted placement read model.
@@ -606,10 +615,10 @@ local placementPanel=CreateFrame("Frame",nil,hero)
 placementPanel:SetFrameLevel(hero:GetFrameLevel()+4)
 local plateArt=placementPanel:CreateTexture(nil,"BACKGROUND")
 plateArt:SetTexture(PLATE_ART);plateArt:SetAllPoints(placementPanel);ns.Chrome.Sharp(plateArt)
-local placementTitle=T(placementPanel,"Placement Matches",19,C.pale,"CENTER")
-local placementHint=T(placementPanel,"Play 5 full-credit ranked duels to reveal your rank.",11,C.text,"CENTER")
-local placementCredit=Text(placementPanel,13,C.text,"CENTER")
-local placementRivals=Text(placementPanel,12,C.pale,"CENTER")
+local placementTitle=T(placementPanel,"Placement Matches",26,C.pale,"CENTER")
+local placementHint=T(placementPanel,"Play 5 full-credit ranked duels to reveal your rank.",12,C.text,"CENTER")
+local placementCredit=Text(placementPanel,16,C.text,"CENTER")
+local placementRivals=Text(placementPanel,13,C.pale,"CENTER")
 local function PlacementEffect(parent,glow)
     local t=parent:CreateTexture(nil,glow and "OVERLAY" or "ARTWORK",nil,glow and 1 or 2)
     t:SetTexture(PLATE_FX)
@@ -636,15 +645,17 @@ end)
 local function PlacementLayout(w,h,progress,animate)
     -- Layout is registered against the approved 541 x 180 text-free art.
     -- All text remains a real font string and all markers are fixed pools.
-    local function ArtPlace(f,x,y,aw,ah)
-        Place(f,placementPanel,w*x/541,h*y/180,w*aw/541,h*ah/180)
+    local function ArtPlace(f,x,y,aw,ah,minFont)
+        local width,height=w*aw/541,h*ah/180
+        Place(f,placementPanel,w*x/541,h*y/180,width,height)
+        if minFont and S.ConstrainText then S.ConstrainText(f,width,height,minFont) end
     end
-    ArtPlace(placementTitle,142,6,392,30)
-    ArtPlace(placementHint,141,36,393,22)
+    ArtPlace(placementTitle,142,6,392,30,14)
+    ArtPlace(placementHint,141,36,393,22,9)
     -- The compact font-safe variant retains the same meaning at narrow widths.
     placementHint:SetText(w<365 and "Earn 5 full ranked duel credits." or "Play 5 full-credit ranked duels to reveal your rank.")
-    ArtPlace(placementCredit,244,118,189,28)
-    ArtPlace(placementRivals,250,149,207,24)
+    ArtPlace(placementCredit,244,118,189,28,10)
+    ArtPlace(placementRivals,250,149,207,24,9)
     placementCredit:SetText(CreditText(progress).." completed")
     placementRivals:SetText("Unique opponents: "..progress.rivals.." / "..progress.required)
     local step=progress.total/5
@@ -715,10 +726,11 @@ local function PaintPlacement(d,p,left,h,icon)
     placementKey,wasPlacement=key,progress~=nil
     return progress
 end
-local seasonTitle=T(hero,"Season Summary",17,C.pale)
-local seasonInfo=Text(hero,11,C.muted,"RIGHT")
-local heroLine=Hair(hero)
-local seasonMetrics=Metrics(hero,{"Wins","Losses","Win Rate","Peak Rating","Current Streak"})
+local seasonPanel=Panel(hall)
+local seasonTitle=T(seasonPanel,"Season Summary",19,C.pale)
+local seasonInfo=Text(seasonPanel,11,C.muted,"RIGHT")
+local heroLine=Hair(seasonPanel)
+local seasonMetrics=Metrics(seasonPanel,{"Wins","Losses","Win Rate","Peak Rating","Current Streak"})
 local activity=Header(hall,"Recent Activity","Hall","activity")
 local activityLink=Action(activity,"View History",function()Go("matchhistory","history")end)
 local leaders=Header(hall,"Leaderboard — Top Duelists",nil,"leaderboard")
@@ -746,26 +758,52 @@ local currentHint=T(current,"vs. first shown match",10,C.muted,"CENTER")
 function hall.Render()
     local d=Data();if not d then return end
     local w,h=hall:GetWidth(),hall:GetHeight()
-    local heroH=math.max(110,math.min(146,h*.245))
-    local bodyTop=58;local middleTop=bodyTop+heroH+11
-    local graphH=math.max(145,math.min(198,h*.32))
-    local middleH=math.max(85,h-middleTop-graphH-10)
+    local bodyTop,gap=58,12
+    local left=(w-gap)*.54
+    local right=w-gap-left
+    -- Give the rank hero the larger share of width and height, while
+    -- respecting the placement illustration's proportions at small sizes.
+    local graphH=math.max(118,math.min(198,h*.30))
+    local heroH=math.max(88,math.min(196,h*.32,left*180/541+5,h-bodyTop-graphH-85-2*gap))
+    local middleTop=bodyTop+heroH+gap
+    local middleH=math.max(1,h-middleTop-graphH-gap)
+    Place(hallBackdrop,hall,0,-4,w,62)
     Place(hallRule,hall,0,50,w,12)
     Place(myProfileLink,hall,w-176,30,100,21)
-    Place(hero,hall,0,bodyTop,w,heroH)
-    local left=w*.445;local icon=math.min(heroH-14,124)
+    Place(hero,hall,0,bodyTop,left,heroH)
+    Place(seasonPanel,hall,left+gap,bodyTop,right,heroH)
+    local icon=math.min(heroH-14,174,left*.38)
     Place(emblem,hero,10,(heroH-icon)/2,icon,icon)
     local p=d.view.ProfileSummary(d.me,d.current)
     emblem.Paint(p and p.rank,p and p.rating,d.current,d.scope)
-    Place(rankText,hero,icon+16,13,left-icon-24,32);Set(rankText,p and p.rank and p.rank.label or "Unranked")
-    Place(ratingCaption,hero,icon+18,50,left-icon-24,20)
-    Place(rating,hero,icon+16,69,left-icon-24,34);Set(rating,Number(p and p.rating))
+    local textX=icon+22
+    local textW=math.max(1,left-textX-12)
+    local titleH=math.min(38,heroH*.25)
+    local ratingH=math.min(49,heroH*.32)
+    local textTop=math.max(4,(heroH-titleH-19-ratingH-8)/2)
+    Place(rankText,hero,textX,textTop,textW,titleH);Set(rankText,p and p.rank and p.rank.label or "Unranked")
+    Place(ratingCaption,hero,textX,textTop+titleH+4,textW,19)
+    Place(rating,hero,textX,textTop+titleH+23,textW,ratingH);Set(rating,Number(p and p.rating))
+    if S.ConstrainText then
+        S.ConstrainText(rankText,textW,titleH,14)
+        S.ConstrainText(rating,textW,ratingH,16)
+    end
     local placement=PaintPlacement(d,p,left,heroH,icon)
     emblem:SetShown(not placement)
     rankText:SetShown(not placement);ratingCaption:SetShown(not placement);rating:SetShown(not placement)
-    Place(heroLine,hero,left,13,1,heroH-26)
-    Place(seasonTitle,hero,left+18,12,w-left-26,25)
-    Place(seasonInfo,hero,left+18,36,w-left-26,17)
+    local wideStats=right>=440
+    local titleW=wideStats and right*.46 or right-24
+    local infoW=wideStats and right-titleW-30 or right-24
+    local infoX=wideStats and titleW+14 or 12
+    local infoY=wideStats and 13 or 35
+    local ruleY=wideStats and 44 or 54
+    Place(seasonTitle,seasonPanel,12,10,titleW,25)
+    Place(seasonInfo,seasonPanel,infoX,infoY,infoW,19)
+    Place(heroLine,seasonPanel,12,ruleY,right-24,1)
+    if S.ConstrainText then
+        S.ConstrainText(seasonTitle,titleW,25,12)
+        S.ConstrainText(seasonInfo,infoW,19,8)
+    end
     if d.current>0 and d.epoch and d.asOf then
         local remain=math.max(0,d.epoch+d.current*ns.SeasonRules.DURATION-d.asOf)
         seasonInfo:SetText("Season "..d.current.."  —  "..math.floor(remain/86400).."d remaining")
@@ -773,7 +811,15 @@ function hall.Render()
         seasonInfo:SetText(d.storageReason and "Local history unavailable" or
             d.peerReason=="schedule_mismatch" and "Ranked history belongs to another calendar" or "Ranked seasons not active")
     end
-    FitMetrics(seasonMetrics,hero,left+8,57,w-left-16,heroH-60)
+    local metricY=ruleY+math.max(3,(heroH-ruleY-56)/2)
+    FitMetrics(seasonMetrics,seasonPanel,5,metricY,right-10,math.max(1,heroH-metricY-5))
+    if S.ConstrainText then
+        local cell=(right-10)/#seasonMetrics
+        for _,metric in ipairs(seasonMetrics) do
+            S.ConstrainText(metric.caption,cell-2,20,8)
+            S.ConstrainText(metric.value,cell-2,28,11)
+        end
+    end
     local stats=p and p.stats or {}
     if d.scope=="LOCAL" then
         seasonTitle:SetText("Personal statistics")
@@ -785,8 +831,8 @@ function hall.Render()
     Set(seasonMetrics[3].value,Rate(stats.winRate),C.text);Set(seasonMetrics[4].value,Number(p and p.peakRating),C.text)
     local streak=stats.signedStreak or stats.currentStreak
     Set(seasonMetrics[5].value,Streak(streak),streak and streak<0 and RED or GREEN)
-    local half=(w-12)/2
-    Place(activity,hall,0,middleTop,half,middleH);Place(leaders,hall,half+12,middleTop,half,middleH)
+    local half=(w-gap)/2
+    Place(activity,hall,0,middleTop,half,middleH);Place(leaders,hall,half+gap,middleTop,half,middleH)
     Place(activityLink,activity,half-104,7,93,23);Place(leadersLink,leaders,half-92,7,81,23)
     local rh=math.min(36,math.max(22,(middleH-41)/5));local count=math.max(1,math.min(5,math.floor((middleH-41)/rh)))
     local topResult=d.view.Leaderboard(d.current,0,5,"","rating")
@@ -820,9 +866,14 @@ function hall.Render()
     for i,b in ipairs(graphButtons) do Place(b,graphPanel,w-3*112-8+(i-1)*112,6,106,24);b.label:SetTextColor(unpack(({"This Season","Last 30 days","All time"})[i]==hallFilter and C.gold or C.text)) end
     local side=math.min(142,w*.19)
     Place(hallGraph,graphPanel,8,43,w-side-26,graphH-48)
-    Place(current,graphPanel,w-side-10,45,side,graphH-58)
-    Place(currentLabel,current,2,7,side-4,19);Place(currentValue,current,2,26,side-4,31)
-    Place(currentDelta,current,2,60,side-4,21);Place(currentHint,current,2,83,side-4,15)
+    local summaryH=graphH-58
+    Place(current,graphPanel,w-side-10,45,side,summaryH)
+    local compact=summaryH<102
+    Place(currentLabel,current,2,compact and 2 or 7,side-4,compact and 15 or 19)
+    Place(currentValue,current,2,compact and 17 or 26,side-4,compact and 25 or 31)
+    Place(currentDelta,current,2,compact and 42 or 60,side-4,compact and 14 or 21)
+    Place(currentHint,current,2,compact and 56 or 83,side-4,compact and 12 or 15)
+    currentHint:SetShown(summaryH>=70)
     local points=Points(d.me,d.current,hallFilter);hallGraph.Paint(points)
     if graphPanel.atmosphere then graphPanel.atmosphere:SetPopulated(#points>0) end
     currentLabel:SetText(placement and d.current>0 and "Provisional Rating" or "Current Rating")
