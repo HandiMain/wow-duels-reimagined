@@ -109,14 +109,6 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end
 end)
--- TEMPORARY S17 VISUAL TEST: sample calendar only; remove after approval.
-Register("testdate","Testing","Preview recorded-date navigation.",function()
-    if not SafeOpen() or not EnsureWindow() then return end
-    if not ns.Navigation or not ns.Navigation.SelectKey("matchhistory","history") then Tell("Match History unavailable.");return end
-    if not ns.CompetitiveUI or not ns.CompetitiveUI.PreviewHistoryCalendar or not ns.CompetitiveUI.PreviewHistoryCalendar() then
-        Tell("Date preview unavailable.")
-    else Tell("Calendar preview - sample dates only. Your actual history is unchanged.") end
-end)
 SLASH_DUELSREIMAGINED1="/duels"
 SlashCmdList.DUELSREIMAGINED=function(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")

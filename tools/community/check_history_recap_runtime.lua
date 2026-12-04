@@ -282,3 +282,13 @@ do
     Click(Find("Confirm date & time","Action"));assert(selected==1796385600 and not popup.shown)
     print("S17 shared calendar: PASS (one popup, recorded-day selection, range presets, month bounds, scheduling restoration)")
 end
+
+-- Installed calendar must use retained dates only, with no preview entry point.
+do
+    local f=assert(io.open("addon/DuelsReimagined/UI/CompetitiveUI.lua","r"))
+    local source=f:read("*a");f:close()
+    assert(not source:find("PreviewHistoryCalendar",1,true) and not source:find("TEMPORARY S17",1,true))
+    f=assert(io.open("addon/DuelsReimagined/UI/Widgets.lua","r"))
+    source=f:read("*a");f:close()
+    assert(not source:find("historyDates.preview",1,true) and not source:find("TEST PREVIEW - sample dates",1,true))
+end

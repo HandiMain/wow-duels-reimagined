@@ -74,10 +74,7 @@ local beforeTooltip=#actions
 run("testtooltip")
 assert(#actions==beforeTooltip and not shown and output[#output]:find("Unknown command",1,true),"temporary tooltip command must be removed")
 
--- Temporary S17 command must use the existing history and combat guards.
-local previews=0
-ns.Navigation={SelectKey=function(section,page)assert(section=="matchhistory" and page=="history");return true end}
-ns.CompetitiveUI.PreviewHistoryCalendar=function()previews=previews+1;return true end
-run("testdate");assert(shown and previews==1)
-combat=true;run("testdate");assert(previews==1);combat=false
-run("");assert(not shown)
+assert(not help:find("/duels testdate",1,true),"temporary date command must not appear in help")
+local beforeDate=#actions
+run("testdate")
+assert(#actions==beforeDate and not shown and output[#output]:find("Unknown command",1,true),"temporary date command must be removed")

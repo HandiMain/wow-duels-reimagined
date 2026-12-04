@@ -722,7 +722,7 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
                 end
             end
             if historyDates then
-                note:SetText(historyDates.preview and "TEST PREVIEW - sample dates (UTC)" or next(historyDates.counts) and "Gold dots mark recorded duels (UTC)." or "No recorded dates match these filters.")
+                note:SetText(next(historyDates.counts) and "Gold dots mark recorded duels (UTC)." or "No recorded dates match these filters.")
                 return
             end
             hourText:SetText(string.format("%02d",selected.hour));minuteText:SetText(string.format("%02d",selected.minute))

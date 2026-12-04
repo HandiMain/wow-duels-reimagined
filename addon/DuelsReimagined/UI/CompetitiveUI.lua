@@ -1783,19 +1783,6 @@ function historyState.OpenCalendar()
 end
 if ns.Tooltips then ns.Tooltips.Bind(historyState.dateChoice,{title="Jump to date",
     detail="Find a recorded UTC day or select a date range. Existing filters remain in effect."}) end
--- TEMPORARY S17 VISUAL TEST: sample calendar only, never a fake history provider.
-function U.PreviewHistoryCalendar()
-    if not history:IsVisible() then return false end
-    local H=ns.HistoryRecap
-    local month=H.CalendarMonth(2026,12)
-    local model={parts={year=2026,month=12,day=4},minimum={year=2026,month=11,day=27},
-        maximum={year=2026,month=12,day=4},counts={},selected=month.first+2,month=H.CalendarMonth,preview=true}
-    model.counts[month.first-4]=1;model.counts[month.first]=2
-    model.counts[month.first+2]=4;model.counts[month.first+3]=1
-    return W.OpenRecordedDateCalendar(historyState.dateChoice,model,function(day,period)
-        if ns.Feedback then ns.Feedback.Toast("Sample: "..(day and H.DayLabel(day) or period),historyState.dateChoice) end
-    end)
-end
 local historyHeader=Panel(history)
 local historyHeaders={}
 local historySorts={"opponent","category","outcome","duration","delta","time"}
