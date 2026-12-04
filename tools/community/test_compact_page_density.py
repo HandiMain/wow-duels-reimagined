@@ -113,7 +113,7 @@ end
         widgets = src("UI/Widgets.lua")
         for height in (54,66,64):
             self.assertIn(f"row:SetHeight({height})", widgets)
-        for compact in ("compact and 28 or 54", "compact and 32 or 66",
+        for compact in ("compact and (self.optionsDense and 30 or 28) or 54", "compact and 32 or 66",
                         "compact and 32 or 64"):
             self.assertIn(compact, widgets)
 

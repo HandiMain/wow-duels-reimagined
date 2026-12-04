@@ -1036,15 +1036,13 @@ function U.CreateHistoryTogetherPane(profile)
         b.date=T(b,"",19,C.pale,"CENTER")
         b.result=T(b,"",13,C.text,"CENTER")
         b:SetScript("OnClick",function()
-            if b.record and not f.testing and U.OpenRecordedDuel then U.OpenRecordedDuel(b.record.id,b.record.peer) end
+            if b.record and U.OpenRecordedDuel then U.OpenRecordedDuel(b.record.id,b.record.peer) end
         end)
         f.cards[i]=b
     end
-    function f.Paint(model,w,h,testing)
-        f.testing=testing
+    function f.Paint(model,w,h)
         Place(f.title,f,16,8,w-32,29)
         Place(f.caption,f,16,39,w-32,19)
-        f.caption:SetText(testing and "TEST PREVIEW — sample opponent history" or "Your recorded duels • Local history • UTC")
         local has=model.available and model.total>0
         for _,metric in ipairs(f.metrics) do metric:SetShown(has==true) end
         if has then
@@ -1063,11 +1061,10 @@ function U.CreateHistoryTogetherPane(profile)
             Set(b.date,record and ns.HistoryRecap.Date(record) or "Date unavailable",C.pale)
             local label,color=Outcome(record and record.outcome)
             Set(b.result,record and label or "No dated observation",record and color or C.muted)
-            b:SetEnabled(record~=nil and not testing)
+            b:SetEnabled(record~=nil)
         end
         local message=not model.available and "Your local duel history is unavailable." or model.total==0 and "You haven't recorded any duels against this player yet."
             or model.unknown>0 and (model.unknown.." unresolved outcome(s) excluded from win rate.") or "Select a duel to open its exact Match History record."
-        if testing then message="Sample only — no real records are opened or changed." end
         Place(f.note,f,16,has and math.max(220,math.min(h-32,254)) or 92,w-32,24);Set(f.note,message,C.muted)
     end
     f:Hide()
@@ -1309,7 +1306,7 @@ for _,name in ipairs(profileTabs.names) do
     button:SetScript("OnClick",function()
         if profileTabs.active=="Career" and key~="Career" and profileTabs.journey then profileTabs.journey.Reset() end
         if key=="Career" and profileTabs.active~="Career" then profileTabs.careerMode="journey" end
-        profileTabs.previewTogether=nil;profileTabs.active=key;profile.Render()
+        profileTabs.active=key;profile.Render()
     end)
     profileTabs.buttons[#profileTabs.buttons+1]=button
 end
@@ -1385,7 +1382,7 @@ function profile.Render()
         end
         if profileTabs.active~="Statistics" then profileTabs.active="Overview" end
     end
-    ProfileMode(tournamentCard~=nil,not profileTabs.previewTogether and not privateCard and not tournamentCard and Data()~=nil and profileId~=nil and profileId==Data().me)
+    ProfileMode(tournamentCard~=nil,not privateCard and not tournamentCard and Data()~=nil and profileId~=nil and profileId==Data().me)
     if privateCard then
         for i,button in ipairs(profileTabs.buttons) do local key=profileTabs.names[i];button:SetShown(key=="Overview" or key=="Statistics") end
     end
@@ -1406,7 +1403,7 @@ function profile.Render()
     local d=shared and {scope="PUBLIC_PROFILE",current=0,identities={}} or Data();if not d then return end
     profile.dataCaption:SetText(privateCached and "CACHED • NOT LIVE" or shared and "SHARED PROFILE • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data")
     local w,h=profile:GetWidth(),profile:GetHeight()
-    local own=not profileTabs.previewTogether and profileId~=nil and profileId==d.me
+    local own=profileId~=nil and profileId==d.me
     local p=d.current>0 and d.view.Profile(profileId,profileSeason) or nil
     local hasProfile=p~=nil
     if not p then p={id=profileId,stats={},seasons={}} end
@@ -1431,7 +1428,6 @@ function profile.Render()
     local collectionModel=needsCollections and ns.DuelistCollections.Model(awards or {scope=d.scope,storageReason="unavailable"},titleModel) or nil
     local stat=(own and d.personal or shared and shared.stats or p.stats) or {}
     local known=(own and not d.storageReason) or (not own and (hasProfile or shared and shared.stats~=nil))
-    if profileTabs.previewTogether then stat={wins=36,losses=24,winRate=.6};known=true end
     local overview=profileTabs.active=="Overview"
     local side=(overview or profileTabs.journeyActive) and math.floor(w*.265) or 0
     local x=(overview or profileTabs.journeyActive) and side+12 or 0
@@ -1531,7 +1527,7 @@ function profile.Render()
     Place(profileChoice,profileView.profileHero,12,85,112,24)
     local statY=top+heroH+8
     if profileTabs.active=="Statistics" and not own then
-        local source=profileTabs.previewTogether and " • TEST PREVIEW" or shared and (shared.stats and " • Peer-reported totals" or " • Not shared") or hasProfile and " • Available ranked data" or " • Unavailable"
+        local source=shared and (shared.stats and " • Peer-reported totals" or " • Not shared") or hasProfile and " • Available ranked data" or " • Unavailable"
         Set(profileView.statsHeading,"Player Statistics"..source,C.pale)
         Place(profileView.statsHeading,profile,0,statY,w,22);statY=statY+26
     end
@@ -1576,16 +1572,11 @@ function profile.Render()
         local localHistory=Data()
         if shared and not localHistory and ns.CompetitivePreview and ns.CompetitivePreview.Local then localHistory=ns.CompetitivePreview.Local() end
         local model=ns.Rivalries.HistoryTogether(localHistory,profileId)
-        if profileTabs.previewTogether then
-            model={available=true,total=24,wins=16,losses=8,unknown=0,rate=16/24,
-                first={id="sample-first",time=1795305600,outcome="lost"},
-                last={id="sample-last",time=1796342400,outcome="won"}}
-        end
         local pane=profileView.EnsureTogether()
         local y=statY+76
         local ph=math.max(248,h-y-8)
         Place(pane,profile,0,y,w,ph);pane:Show()
-        pane.Paint(model,w,ph,profileTabs.previewTogether)
+        pane.Paint(model,w,ph)
         return
     end
     local lowerH=math.max(122,math.min(177,h*.27))
@@ -1674,7 +1665,7 @@ function profile.Render()
     end
 end
 card:HookScript("OnHide",function()
-    ClearPrivateCard();tournamentCard=nil;profileTabs.previewTogether=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
+    ClearPrivateCard();tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
     if profileTabs.collections then profileTabs.collections.Reset() end
     if profileTabs.journey then profileTabs.journey.Reset() end
 end)
@@ -1726,7 +1717,7 @@ OpenProfile=function(id)
     EnsureProfileShell()
     W.CloseChoices()
     ClearPrivateCard();tournamentCard=nil
-    profileTabs.previewTogether=nil;profileTabs.active="Overview";profileTabs.careerMode="journey"
+    profileTabs.active="Overview";profileTabs.careerMode="journey"
     if profileTabs.journey then profileTabs.journey.Reset() end
     if profileTabs.records then profileTabs.records.Reset() end
     if profileTabs.titles then profileTabs.titles.Reset() end
@@ -1754,7 +1745,7 @@ local function ShowPrivate(owner,id,snapshot,waiting)
     EnsureProfileShell()
     if card:IsShown() then card:Hide() end
     W.CloseChoices();tournamentCard=nil
-    profileId=id;privateCard=id;privateWaiting=waiting;privateCached=snapshot.cached==true;profileTabs.previewTogether=nil;profileTabs.active="Overview"
+    profileId=id;privateCard=id;privateWaiting=waiting;privateCached=snapshot.cached==true;profileTabs.active="Overview"
     local width,height=UIParent:GetWidth(),UIParent:GetHeight()
     card:SetScale(math.max(.4,math.min(1,(width-24)/800,(height-24)/590)))
     local function Update(nextSnapshot)
@@ -2505,12 +2496,6 @@ function U.OpenRecordedDuel(id,peer,winOnly)
     return expandedId==id
 end
 function U.OpenCareerDuel(id)return U.OpenRecordedDuel(id,nil,true)end
--- TEMPORARY S18 VISUAL TEST: paint only the isolated history pane fixture.
-function U.PreviewHistoryTogether()
-    if not U.OpenMyProfile() then return false end
-    profileTabs.previewTogether=true;profileTabs.active="Statistics";profile.Render()
-    return true
-end
 local failed=T(ns.Window.content,"Competitive data is unavailable.",18,C.muted,"CENTER")
 failed:SetPoint("CENTER",ns.Window.content,"CENTER");failed:SetSize(440,30);failed:Hide()
 local function Caption()

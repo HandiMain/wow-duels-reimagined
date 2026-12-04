@@ -79,8 +79,16 @@ local beforeDate=#actions
 run("testdate")
 assert(#actions==beforeDate and not shown and output[#output]:find("Unknown command",1,true),"temporary date command must be removed")
 
-local previewCount=0
-ns.CompetitiveUI.PreviewHistoryTogether=function()previewCount=previewCount+1;return true end
-run("testprofilehistory");assert(shown and previewCount==1)
-combat=true;run("testprofilehistory");assert(previewCount==1);combat=false
-run("");assert(not shown)
+assert(not help:find("/duels testprofilehistory",1,true),"retired profile preview must not appear in help")
+local beforeProfile=#actions
+run("testprofilehistory")
+assert(#actions==beforeProfile and not shown and output[#output]:find("Unknown command",1,true),"retired profile preview must not open a window")
+combat=true
+run("testprofilehistory")
+assert(#actions==beforeProfile and not shown and output[#output]:find("Unknown command",1,true),"retired profile preview must stay unavailable in combat")
+combat=false
+local profileSource=assert(io.open("addon/DuelsReimagined/UI/CompetitiveUI.lua","r"))
+local profileBody=profileSource:read("*a");profileSource:close()
+for _,marker in ipairs({"PreviewHistoryTogether","previewTogether","sample-first","sample-last"}) do
+    assert(not profileBody:find(marker,1,true),"Retired installed profile fixture: "..marker)
+end

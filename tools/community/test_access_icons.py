@@ -200,7 +200,8 @@ class AccessIconsTests(unittest.TestCase):
             self.assertIn(key + ", " + predicate + ")", o)
         self.assertIn("local visible=not entry.visible or entry.visible()==true", o)
         self.assertIn("widget:SetShown(visible)", o)
-        self.assertIn("end, available)", o)
+        self.assertIn("if available and not available() then return false end", o)
+        self.assertIn("return not widget or not widget.optionsVisible or widget.optionsVisible()==true", o)
         self.assertNotIn("C_Timer.After", a)
 
     def test_compartment_toggle_and_collector_contract(self):

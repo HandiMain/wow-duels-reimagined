@@ -109,13 +109,6 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end
 end)
--- TEMPORARY S18 VISUAL TEST: remove after approval.
-Register("testprofilehistory","Testing","Preview opponent history statistics.",function()
-    if not SafeOpen() or not EnsureWindow() then return end
-    if not ns.CompetitiveUI or not ns.CompetitiveUI.PreviewHistoryTogether or not ns.CompetitiveUI.PreviewHistoryTogether() then
-        Tell("Profile history preview unavailable.")
-    else Tell("Sample statistics only. No player data or requests are changed.") end
-end)
 SLASH_DUELSREIMAGINED1="/duels"
 SlashCmdList.DUELSREIMAGINED=function(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")
