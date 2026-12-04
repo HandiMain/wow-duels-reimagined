@@ -23,10 +23,10 @@ class DuelsEscapeMenuTests(unittest.TestCase):
         o = src("UI/Options.lua")
         self.assertIn('AddToggle(gameAccessCard, "interface", "showGameMenuButton"', o)
         self.assertIn('"Show Escape menu button"', o)
-        self.assertIn('{ widget = gameMenuRow }', o)
+        self.assertIn('E(gameMenuRow)', o)
         self.assertIn('RegisterOption(key, name, detail, pageKey, row, available)', o)
-        self.assertIn('function LayoutPage(page, groups, width)', o)
-        self.assertIn('card:SetHeight(cardHeight)', o)
+        self.assertIn('local function LayoutEntries(entries,parent,width,top,offset)', o)
+        self.assertIn('selected.body:SetHeight(math.max(1,total))', o)
         self.assertNotIn('Settings.RegisterReloadRequired("showGameMenuButton")', o)
 
     def test_uses_native_blizzard_button_in_default_and_no_eui_mode(self):

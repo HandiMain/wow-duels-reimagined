@@ -19,12 +19,12 @@ class SingleRimOptionsTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(b).hexdigest(),
                          "1981b7fc18b5c0e77a5079470524624e2f329fec8a7093e9237279ea5a4755c9")
         o=lua("UI/Options.lua")
-        self.assertEqual(o.count('Style.Plate(card,"cardBody",{corner=9})'),1)
+        self.assertEqual(o.count('Style.Plate(card,"studioCard",{corner=10})'),1)
         self.assertNotIn('Style.Plate(band,"cardHeading"',o)
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',o)
         self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
         self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
-        self.assertIn('widget.optionsY=sectionY+y',o)
+        self.assertIn('widget.optionsY=offset+y',o)
 
     def test_simple_icons_remain_two_distinct_live_tabs(self):
         b=(SKIN/"DuelTabIcons.tga").read_bytes()

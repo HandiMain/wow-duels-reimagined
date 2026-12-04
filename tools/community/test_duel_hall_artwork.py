@@ -76,8 +76,8 @@ class DuelHallArtworkTests(unittest.TestCase):
         self.assertIn('item.plate:SetStyle(active and "gold" or "dark")',nav)
         self.assertNotIn('for i = 1, 7 do',nav)
         self.assertIn('Style.Plate(rim, "shellCopper"',chrome)
-        self.assertIn('Style.Plate(card, "cardBody", { corner=15 })',options)
-        self.assertIn('DuelOptionsBanner.png', options)
+        self.assertIn('Style.Plate(card,"studioCard",{corner=10})',options)
+        self.assertIn('StudioPlates.png', options)
         self.assertNotIn('Style.Plate(headingBand, "cardHeading"',options)
         self.assertIn('Style.Plate(b, name == "Close" and "hall" or "dark"',header)
 
@@ -92,7 +92,7 @@ class DuelHallArtworkTests(unittest.TestCase):
                       'function Header.CloseSearch('):
             self.assertIn(token,header)
         self.assertIn('function appearance:Relayout(width)',options)
-        self.assertIn('function interface:Relayout(width)',options)
+        self.assertIn('appearance.settingsOwner,appearance.settingsBar=settingsScroll,settingsBar',options)
 
 if __name__ == "__main__":
     unittest.main()

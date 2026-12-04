@@ -74,7 +74,7 @@ class Artwork06CornerTests(unittest.TestCase):
         self.assertGreater(64-54,0)
         self.assertGreater(187-(64+105),0)
         self.assertIn("DuelTabIcons.tga",source("UI/Navigation.lua"))
-        self.assertIn("DuelOptionsBanner.png",source("UI/Options.lua"))
+        self.assertIn("StudioPlates.png",source("UI/Options.lua"))
         self.assertFalse((SKIN/"DuelFilledTriangleCorner.png").exists())
         for old in ("DuelFactionCorner06.png","DuelFactionCorner06Hover.png","DuelFactionCorner06Press.png",
                     "DuelFactionCorner06Blended.png","DuelFactionCorner06BlendedHover.png","DuelFactionCorner06BlendedPress.png"):

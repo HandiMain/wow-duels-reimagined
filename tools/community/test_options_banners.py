@@ -41,7 +41,7 @@ class ApprovedOptionsBannersTests(unittest.TestCase):
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',src)
         self.assertIn('local name=Style.Text(header,title,20,C.pale)',src)
         self.assertIn("DuelOptionsIcons.tga",src)
-        self.assertIn("widget.optionsY=sectionY+y",src)
+        self.assertIn("widget.optionsY=offset+y",src)
         self.assertIn("ns.Tooltips.Bind(header,{title=title,detail=help})",src)
         self.assertNotIn(':SetFont(',src)
         self.assertNotIn("DuelBannerAmbient.png",src)

@@ -45,7 +45,9 @@ class NotificationTests(unittest.TestCase):
         self.assertIn('Preview rank promotion',read("UI/Options.lua"))
         self.assertNotIn('Register("notify rank"',read("Core/Commands.lua"))
         self.assertNotIn('message=="notify rank"',read("Core/Commands.lua"))
-        self.assertIn('ns.Notifications.PreviewPromotion()',read("UI/Options.lua"))
+        self.assertIn('previewRankPromotion={"notification","promotion"}',read("UI/Options.lua"))
+        self.assertIn('ns.Notifications.CreateEmbedded',read("UI/OptionsPreview.lua"))
+        self.assertNotIn('ns.Notifications.PreviewPromotion()',read("UI/Options.lua"))
         self.assertTrue((ROOT/"Media/Skin/RankPromotionArt.tga").is_file())
 
     def test_original_promotion_sound_and_lifetime(self):
@@ -74,7 +76,9 @@ class NotificationTests(unittest.TestCase):
             self.assertIn(token,u)
         self.assertNotIn('Register("notify achievement"',read("Core/Commands.lua"))
         self.assertNotIn('message=="notify achievement"',read("Core/Commands.lua"))
-        self.assertIn('ns.Notifications.PreviewAchievement()',read("UI/Options.lua"))
+        self.assertIn('previewAchievement={"notification","achievement"}',read("UI/Options.lua"))
+        self.assertIn('ns.Notifications.CreateEmbedded',read("UI/OptionsPreview.lua"))
+        self.assertNotIn('ns.Notifications.PreviewAchievement()',read("UI/Options.lua"))
         self.assertIn('Preview achievement notification',read("UI/Options.lua"))
 
     def test_achievement_points_share_wreath_center(self):
@@ -100,5 +104,7 @@ class NotificationTests(unittest.TestCase):
             self.assertIn(token,u)
         self.assertNotIn('Register("notify warning"',read("Core/Commands.lua"))
         self.assertNotIn('message=="notify warning"',read("Core/Commands.lua"))
-        self.assertIn('ns.Notifications.PreviewWarning()',read("UI/Options.lua"))
+        self.assertIn('previewWarning={"notification","warning"}',read("UI/Options.lua"))
+        self.assertIn('ns.Notifications.CreateEmbedded',read("UI/OptionsPreview.lua"))
+        self.assertNotIn('ns.Notifications.PreviewWarning()',read("UI/Options.lua"))
         self.assertIn('Preview warning notification',read("UI/Options.lua"))

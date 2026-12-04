@@ -21,7 +21,7 @@ class OptionsSoftArtTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from(">IIBB",b,16),(*dimensions,8,6))
             self.assertEqual(hashlib.sha256(b).hexdigest(),sha)
         s=source("UI/Options.lua")
-        self.assertEqual(s.count('Style.Plate(card,"cardBody",{corner=9})'),1)
+        self.assertEqual(s.count('Style.Plate(card,"studioCard",{corner=10})'),1)
         self.assertNotIn("BANNER_AMBIENT",s)
         self.assertNotIn("wash:SetTexture",s)
         self.assertFalse((MEDIA/"DuelBannerAmbient.png").exists())

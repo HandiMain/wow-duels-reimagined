@@ -48,17 +48,36 @@ class CompactPageDensityTests(unittest.TestCase):
 
     def test_appearance_fits_compact_window_viewport(self):
         o = src("UI/Options.lua")
-        self.assertIn('Window.content, "TOPLEFT", 26, -153', o)
+        self.assertIn('Window.content, "TOPLEFT", 18, -76', o)
         self.assertIn('Window.content, "BOTTOMRIGHT", -26, 17', o)
-        self.assertIn("local appearance = Page(130)", o)
-        self.assertIn("Card(appearance, 0, 165)", o)
-        self.assertIn("{ widget = matchFontRow }", o)
+        self.assertIn("local appearance=Page(150)", o)
+        self.assertIn("E(matchFontRow)", o)
         self.assertNotIn("themeChoice", o)
-        visible = 650 - 12 - 72 - 50 - 14
-        viewport = visible - 153 - 17
-        self.assertGreaterEqual(viewport, 130)
-        self.assertIn("local ROW_TOP = 90", o)
-        self.assertIn("local cardHeight = y + (isAppearance and 10 or 6)", o)
+        self.assertIn('settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)', o)
+        self.assertIn("appearance:SetHeight(math.max(top+ph+3,owner:GetHeight()))", o)
+        # Execute the current geometry owner rather than assert old fixed-card coordinates.
+        import shutil, subprocess
+        lua = shutil.which("lua5.1") or shutil.which("lua")
+        self.assertIsNotNone(lua, "Lua required for layout regression")
+        start = o.index("local function CategoryGeometry")
+        end = o.index("    function appearance:Relayout", start)
+        code = o[start:end] + """
+for _,width in ipairs({340,480,740,950,1320,1600}) do
+    for _,height in ipairs({200,350,490,620,800}) do
+        for _,scale in ipairs({.8,1,1.3,1.5}) do
+            local cw,bw,bh,top,ph=CategoryGeometry(width,height,scale)
+            assert(cw>0 and bw>0 and bh>0 and ph>=130)
+            assert(2*bw+8<=cw+.001)
+            assert(top>=2*bh+8+12)
+            local header=scale>1.2 and 48 or 38
+            assert(ph-header-7>=75)
+            local contentHeight=math.max(top+ph+3,height)
+            assert(top+ph<=contentHeight)
+        end
+    end
+end
+"""
+        subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
 
     def test_pill_switch_uses_existing_rounded_assets_and_preserves_behavior(self):
         w = src("UI/Widgets.lua")
@@ -76,25 +95,21 @@ class CompactPageDensityTests(unittest.TestCase):
 
     def test_interface_cards_do_not_overlap_and_search_scrolls(self):
         o = src("UI/Options.lua")
-        self.assertIn("local interface = Page(740)", o)
         for marker in (
-            "Card(interface, 0, 100)", "Card(interface, 108, 100)",
-            "Card(interface, 216, 174)", "Card(interface, 398, 143)",
-            "Card(interface, 549, 100)",
-            "MarkPosition(fontScale, typographyCard, -131)",
-            "MarkPosition(iconMode, accessCard, -64)",
-            "MarkPosition(resetAccess, accessCard, -332)",
+            'local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)',
+            "settingsScroll:SetScrollChild(settingsBody)",
+            "BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)",
+            "g.body:SetShown(on)",
+            "E(fontScale)", "E(iconMode)", "A(resetAccess,function()",
             'ns.Search.Register("setting:" .. key',
             "sf:SetVerticalScroll(",
-            "tallest = math.max(tallest, cardHeight)",
-            "local contentHeight = sectionY + tallest + 6",
+            "widget.optionsY=offset+y",
+            "y=y+widget:GetHeight()+3",
+            "settingsBody:SetHeight(math.max(1,total))",
+            "settingsScroll:SetVerticalScroll(math.max(0,math.min(limit,settingsScroll:GetVerticalScroll())))",
         ):
             self.assertIn(marker, o)
-        spans = [(0,100), (108,100), (216,174),
-                 (398,143), (549,100)]
-        for i in range(len(spans) - 1):
-            self.assertLess(spans[i][0] + spans[i][1], spans[i+1][0])
-        self.assertLessEqual(549 + 100, 740)
+        self.assertEqual(o.count('local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)'),1)
         widgets = src("UI/Widgets.lua")
         for height in (54,66,64):
             self.assertIn(f"row:SetHeight({height})", widgets)

@@ -21,10 +21,9 @@ class AppearanceHeaderRepairTests(unittest.TestCase):
 
     def test_visual_height_and_responsive_fit_are_safe(self):
         self.assertTrue((BASE / "Media" / "Skin" / "DuelPaletteMarks.tga").is_file())
-        self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)', SOURCE)
-        self.assertIn('local y=large and 50 or 39', SOURCE)
-        self.assertLess(34,39)
-        self.assertLess(44,50)
+        self.assertIn('settingsCard.optionsBand:SetHeight(scale>1.2 and 48 or 38)', SOURCE)
+        self.assertIn('settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)', SOURCE)
+        self.assertIn("LayoutEntries(selected.entries,selected.body,bodyWidth,5,0)", SOURCE)
 
     def test_complete_palette_image_is_wow_compatible(self):
         data = (BASE / "Media" / "Skin" / "DuelPaletteMarks.tga").read_bytes()

@@ -45,17 +45,18 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
 
     def test_appearance_full_width_interface_dense_fallback(self):
         o = read("UI/Options.lua")
-        for text in ('local CARD_BREAKPOINT = 720',
-                     'local twoCards = #groups > 1 and',
-                     'width >= (largeText and 1080 or CARD_BREAKPOINT)',
-                     'scroll:SetPoint("TOPLEFT", Window.content, "TOPLEFT", 26, -153)',
-                     'widget:LayoutForWidth(usable, not largeText)',
-                     'page.scrollOwner:SetVerticalScroll(maxScroll)'):
+        for text in ('local function CategoryGeometry(width,height,scale)',
+                     'local two=width>=math.ceil(510*math.max(1,scale))',
+                     'local bw=math.max(1,(cw-gap)/2)',
+                     'scroll:SetPoint("TOPLEFT", Window.content, "TOPLEFT", 18, -76)',
+                     'widget:LayoutForWidth(rowWidth,true,true)',
+                     'settingsScroll:SetVerticalScroll(math.max(0,math.min(limit,settingsScroll:GetVerticalScroll())))'):
             self.assertIn(text, o)
         self.assertNotIn('local themeChoice =', o)
-        self.assertIn('{ widget = matchFontRow }', o)
+        self.assertIn('E(matchFontRow)', o)
         self.assertIn('function appearance:Relayout(width)', o)
-        self.assertIn('function interface:Relayout(width)', o)
+        self.assertIn('appearance.settingsOwner,appearance.settingsBar=settingsScroll,settingsBar', o)
+        self.assertNotIn('function interface:Relayout(width)', o)
 
     def test_fixed_duel_hall_colors_and_optional_font_matching(self):
         style, theme, settings = (read(name) for name in

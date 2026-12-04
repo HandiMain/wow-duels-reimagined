@@ -14,9 +14,9 @@ class ApprovedOptionsPolishTests(unittest.TestCase):
         o=lua("UI/Options.lua")
         self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
         self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
-        self.assertIn('card.optionsBand:SetHeight(large and 44 or 34)',o)
-        self.assertIn('local y=large and 50 or 39',o)
-        self.assertIn('widget.optionsY=sectionY+y',o)
+        self.assertIn('settingsCard.optionsBand:SetHeight(scale>1.2 and 48 or 38)',o)
+        self.assertIn('settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)',o)
+        self.assertIn('widget.optionsY=offset+y',o)
         self.assertIn('function appearance:Relayout(width)',o)
 
     def test_footer_text_is_clamped_by_its_button_at_every_font_refresh(self):

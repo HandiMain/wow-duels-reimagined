@@ -74,6 +74,6 @@ class ApprovedCorner03Tests(unittest.TestCase):
                      "DuelFactionCorner06BlendedHover.png","DuelFactionCorner06BlendedPress.png"):
             self.assertFalse((SKIN/name).exists(),name)
         self.assertIn("DuelTabIcons.tga",source("UI/Navigation.lua"))
-        self.assertIn("DuelOptionsBanner.png",source("UI/Options.lua"))
+        self.assertIn("StudioPlates.png",source("UI/Options.lua"))
 
 if __name__=="__main__": unittest.main()

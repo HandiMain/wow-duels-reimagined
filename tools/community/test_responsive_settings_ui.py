@@ -19,7 +19,7 @@ class ResponsiveSettingsTests(unittest.TestCase):
     def test_responsive_geometry_and_scroll_clamp(self):
         o,p=read("UI/Options.lua"),read("UI/OptionsPreview.lua")
         self.assertIn("local usable=math.max(1,width-2*padding)",o)
-        self.assertIn("if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit) end",o)
+        self.assertIn("if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit)end",o)
         self.assertIn("label:GetStringHeight()",o)
         self.assertIn("local two=width>=math.ceil(510*math.max(1,scale))",o)
         self.assertIn("ClampEditor()",p)

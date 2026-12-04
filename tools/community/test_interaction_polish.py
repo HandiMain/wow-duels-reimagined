@@ -31,7 +31,7 @@ class InteractionPolishTests(unittest.TestCase):
             read("UI/Options.lua"), read("UI/PatchNotes.lua"),
             read("UI/Motion.lua"), read("UI/Feedback.lua"))
         self.assertIn('ns.Search.Register("setting:" .. key', opt)
-        self.assertIn('ns.Navigation.SelectKey("options", pageKey)', opt)
+        self.assertIn('ns.Navigation.SelectKey("options", "options")', opt)
         self.assertIn("sf:SetVerticalScroll(", opt)
         self.assertIn("ns.Feedback.PulseTarget(widget)", opt)
         self.assertIn('if item then Search.Open(item) end', notes)

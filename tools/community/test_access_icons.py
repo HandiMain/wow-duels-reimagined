@@ -97,7 +97,7 @@ class AccessIconsTests(unittest.TestCase):
     def test_settings_visible_searchable(self):
         o = read("UI/Options.lua")
         s = read("Core/Settings.lua")
-        self.assertIn('Section(accessCard, "minimap", "Minimap & Launcher"', o)
+        self.assertIn('Section(accessCard,"Addon Access","access"', o)
         for name in ("iconMode", "widgetSize", "widgetTransparency",
                      "minimapSize", "minimapTransparency", "resetIconPositions"):
             self.assertIn('RegisterOption("' + name + '"', o)
@@ -194,10 +194,11 @@ class AccessIconsTests(unittest.TestCase):
                                ("minimapTransparency", "HasMinimap"),
                                ("widgetSize", "HasWidget"),
                                ("widgetTransparency", "HasWidget")):
-            self.assertIn("{ widget = " + key + ", visible = " + predicate + " }", o)
+            self.assertIn("E(" + key + "," + predicate + ")", o)
             self.assertIn(key + ':SetModified(Settings.IsModified("' + key + '"))', o)
             self.assertIn(key + ':SetValue(Settings.Get("' + key + '"))', o)
             self.assertIn(key + ", " + predicate + ")", o)
+        self.assertIn("local visible=not entry.visible or entry.visible()==true", o)
         self.assertIn("widget:SetShown(visible)", o)
         self.assertIn("end, available)", o)
         self.assertNotIn("C_Timer.After", a)

@@ -41,7 +41,7 @@ class ThemeRedesignTests(unittest.TestCase):
         self.assertNotIn('if key == "uiTheme"', settings)
         self.assertNotIn('themeChoice', opts)
         self.assertNotIn('matchColorsRow', opts)
-        self.assertIn('{ widget = matchFontRow }', opts)
+        self.assertIn('E(matchFontRow)', opts)
 
     def test_ellesmere_can_update_fonts_but_not_project_colors(self):
         style, theme = src("UI/Style.lua"), src("UI/Theme.lua")

@@ -114,7 +114,8 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
             self.assertIn('function ' + owner + '.GetPageScroll(', code)
             self.assertIn('function ' + owner + '.SetPageScroll(', code)
             self.assertIn('scroll:SetVerticalScroll(', code)
-        self.assertIn('page.scrollBar:Refresh()', read('UI/Options.lua'))
+        self.assertIn('local bar=page.settingsBar or page.scrollBar', read('UI/Options.lua'))
+        self.assertIn('bar:Refresh()', read('UI/Options.lua'))
         self.assertIn('bar:Refresh()', read('UI/Community.lua'))
         self.assertIn('bar:Refresh()', read('UI/PatchNotes.lua'))
 

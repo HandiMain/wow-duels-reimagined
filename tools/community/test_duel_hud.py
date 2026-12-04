@@ -58,7 +58,7 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         for token in ('ns.DuelDetection.Subscribe(Receive)','root:UnregisterAllEvents()',
                       'SetProfiledUpdate(nil)','ns.PerformanceInspector.Bind(root,"OnUpdate","Duel Widget",fn)',
-                      'return root:SetScript("OnUpdate",fn)','Layout(kind,actions)',
+                      'return root:SetScript("OnUpdate",fn)','Layout(kind,actions,familiarData)',
                       'ns.DuelDetection.LaunchWidgetChallenge(ranked,id.guid)','Native(ForfeitDuel)',
                       'Plain(UnitGUID,unit)==id.guid','side.hp:SetMinMaxValues(0,max)',
                       'side.hp:SetValue(value)','SOLO PREVIEW - SIMULATED'):
@@ -97,8 +97,10 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         self.assertIn("HEIGHTS={idle=84,selected=248,pending=220,incoming=188,active=232,result=136}",h)
         self.assertIn("Place(gem,WIDTH/2-20,height-16,40,16)",h)
-        self.assertIn("Place(challenge,106,204,124,25)",h)
+        self.assertIn("Place(challenge,38,204,WIDTH-76,25)",h)
         self.assertIn("Place(forfeit,106,pending and 174 or 190,124,25)",h)
+        self.assertIn("Place(challenge,38,204+extra,WIDTH-76,25)",h)
+        self.assertIn("base=base+extra",h)
         for height,y in ((248,204),(220,174),(232,190)):
             self.assertLessEqual(y+25,height-16)
         self.assertIn("ns.Motion.Value(layoutKey",h)
@@ -156,7 +158,8 @@ class DuelHUDTests(unittest.TestCase):
         header=read("UI/Header.lua")
         positions=[tuple(map(int,re.search(r'Place\('+name+r',(\d+),6\+dy,(\d+),(\d+)\)',h).groups())) for name in ("gear","foldButton","close")]
         self.assertEqual(positions,[(234,22,22),(258,22,22),(282,22,22)])
-        self.assertIn('foldButton:SetGlyph(folded and "FoldDown" or "FoldUp")',h)
+        self.assertIn('foldButton:SetGlyph((folded~=up) and "FoldDown" or "FoldUp")',h)
+        self.assertIn('local up=Settings.Get("duelHUDGrowUp")==true',h)
         for crop in ("10/64,54/64,10/64,54/64","6/64,58/64,14/64,46/64","6/64,58/64,19/64,51/64"):
             self.assertIn("art:SetTexCoord("+crop+")",header)
         for names in (("Ranked","Unranked"),("Challenge Target","Forfeit")):
