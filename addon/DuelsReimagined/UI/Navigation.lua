@@ -625,6 +625,26 @@ ns.Navigation = {
         return true
     end,
     CanGoBack = CanReturn,
+    -- Controller tab changes use the same navigation and availability owner.
+    StepTab = function(direction)
+        local section=sections[currentSection]
+        if not section or (direction~=1 and direction~=-1) then return false end
+        local count=#section.pages
+        if count>1 then
+            for i=1,count-1 do
+                local index=((currentPage-1+direction*i)%count)+1
+                if PageAvailable(section,section.pages[index]) then Select(currentSection,index);return true end
+            end
+        end
+        for i=1,#sections-1 do
+            local index=((currentSection-1+direction*i)%#sections)+1
+            local candidate=sections[index]
+            for j,page in ipairs(candidate.pages) do
+                if PageAvailable(candidate,page) then Select(index,j);return true end
+            end
+        end
+        return false
+    end,
     ResumeWorkspace = function()
         -- ADDON_LOADED has already seeded SavedVariables when the player
         -- opens Duels; don't mark a hidden Patch Notes page read on login.

@@ -1735,10 +1735,25 @@ if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
         if event=="PLAYER_SPECIALIZATION_CHANGED" and (not issecretvalue or not issecretvalue(unit)) and unit=="player" and card:IsShown() and preview and not tournamentCard then profile.Render() end
     end)
 end
+    if ns.Controller then ns.Controller.RegisterWindow(card) end
 end
 ns.Window.frame:HookScript("OnHide",function()if card then card:Hide() end end)
 function U.ClosePlayerCard()if card then card:Hide() end end
 function U.IsPlayerCardOpen()return card~=nil and card:IsShown() or false end
+function U.StepProfileTab(direction)
+    if not U.IsPlayerCardOpen() or (direction~=1 and direction~=-1) then return false end
+    local count=#profileTabs.buttons
+    for i,name in ipairs(profileTabs.names) do
+        if name==profileTabs.active then
+            for j=1,count-1 do
+                local b=profileTabs.buttons[((i-1+direction*j)%count)+1]
+                if b:IsVisible() and b:IsEnabled() then b:Click("LeftButton");return true end
+            end
+            break
+        end
+    end
+    return false
+end
 local function HasPrivateReceipt(id)
     local owner=ns.PublicProfile
     return id~=nil and owner and owner.HasReceipt and not ns.CompetitivePreview.IsActive()

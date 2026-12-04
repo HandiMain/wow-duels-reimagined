@@ -128,3 +128,4 @@ UI\GameMenu.lua
 Core\Commands.lua
 UI\AccessIcons.lua
 UI\BlizzardSettings.lua
+UI\Controller.lua

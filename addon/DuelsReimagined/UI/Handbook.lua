@@ -381,6 +381,7 @@ local function Build()
         StopDrag();self:UnregisterAllEvents();ResetTurn();SnapWindow()
     end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedHandbook") end
+    if ns.Controller then ns.Controller.RegisterWindow(f) end
 end
 function H.Open()
     if Blocked() then return false,"Finish combat or layout editing before opening the handbook." end

@@ -154,6 +154,7 @@ local function Build()
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:SetScript("OnEvent",function() if frame:IsShown() then frame:Hide() end end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedDiagnosticsWindow") end
+    if ns.Controller then ns.Controller.RegisterWindow(frame) end
 end
 function View.Open()
     if not frame then Build() end
