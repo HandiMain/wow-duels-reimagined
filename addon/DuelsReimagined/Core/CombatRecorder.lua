@@ -19,6 +19,207 @@ end
 local function Finite(v) return type(v)=="number" and v==v and v>-math.huge and v<math.huge end
 local function Int(v,max) return Finite(v) and v>=0 and v<=max and v%1==0 end
 local function Clean(v,max) if type(v)=="string" then return v:gsub("[%c|]"," "):sub(1,max) end end
+
+-- Personal loadout snapshots. Read once at the confirmed countdown; never
+-- query live equipment to fill an older record. Reference: Polestar's
+-- active combat config / activeRank reads and Social Diary's worn-item snapshot.
+local loadoutSlots={1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17}
+local function ItemLink(v)
+    if type(v)~="string" or #v>1024 or v:find("[%c]") then return nil end
+    if v:match("^|c%x%x%x%x%x%x%x%x|Hitem:[%d:%-]+|h%[[^|]+%]|h|r$") or v:match("^|Hitem:[%d:%-]+|h%[[^|]+%]|h$") then return v end
+end
+local function ValidateLoadout(v,client)
+    if type(v)~="table" or v.version~=1 then return nil end
+    local out={version=1,gear={},talents={},pvp={}}
+    if Int(v.level,1000) and v.level>0 then out.level=v.level end
+    out.spec=Clean(v.spec,80)
+    for _,slot in ipairs(loadoutSlots) do
+        local g=type(v.gear)=="table" and v.gear[slot]
+        if type(g)=="table" then
+            local link=ItemLink(g.link)
+            local id=Int(g.id,2147483647) and g.id>0 and g.id or nil
+            if link or id then
+                out.gear[slot]={link=link,id=id,name=Clean(g.name,120),icon=Int(g.icon,2147483647) and g.icon or nil,
+                    quality=Int(g.quality,8) and g.quality or nil,level=Int(g.level,10000) and g.level or nil}
+            elseif g.empty==true then out.gear[slot]={empty=true} end
+        end
+    end
+    if v.gearPartial==true then out.gearPartial=true end
+    if type(v.talents)=="table" and #v.talents<=512 then
+        local seen={}
+        for _,n in ipairs(v.talents) do
+            if type(n)~="table" or not Int(n.id,2147483647) or n.id==0 or seen[n.id] or
+                not Int(n.tree,2147483647) or n.tree==0 or not Int(n.rank,100) then
+                out.talents={};out.talentPartial=true;break
+            end
+            seen[n.id]=true
+            local row={id=n.id,tree=n.tree,rank=n.rank,max=Int(n.max,100) and n.max or nil,
+                spell=Int(n.spell,2147483647) and n.spell>0 and n.spell or nil,
+                icon=Int(n.icon,2147483647) and n.icon or nil,name=Clean(n.name,120)}
+            if Finite(n.x) and Finite(n.y) and math.abs(n.x)<=100000 and math.abs(n.y)<=100000 then row.x,row.y=n.x,n.y end
+            if Int(n.subtree,2147483647) and n.subtree>0 then row.subtree=n.subtree end
+            out.talents[#out.talents+1]=row
+        end
+        out.talentRead=v.talentRead==true and not out.talentPartial or nil
+    end
+    if v.talentPartial==true then out.talentPartial=true end
+    if client=="retail" and type(v.pvp)=="table" and #v.pvp<=12 then
+        local seen={}
+        for _,p in ipairs(v.pvp) do
+            if type(p)=="table" and Int(p.id,2147483647) and p.id>0 and not seen[p.id] then
+                seen[p.id]=true
+                out.pvp[#out.pvp+1]={id=p.id,name=Clean(p.name,120),icon=Int(p.icon,2147483647) and p.icon or nil}
+            else out.pvp={};return out end
+        end
+        out.pvpRead=v.pvpRead==true or nil
+    end
+    return out
+end
+local function CaptureLoadout(api,client)
+    local function Plain(v,kind)
+        if type(api.issecretvalue)=="function" then local ok,s=pcall(api.issecretvalue,v);if not ok or s~=false then return nil end end
+        if type(api.canaccessvalue)=="function" then local ok,s=pcall(api.canaccessvalue,v);if not ok or s~=true then return nil end end
+        if type(v)==kind then return v end
+    end
+    local function Read(fn,kind,...)
+        if type(fn)~="function" then return nil end
+        local ok,v=pcall(fn,...);if ok then return Plain(v,kind) end
+    end
+    local function Field(t,k,kind)
+        if not Plain(t,"table") then return nil end
+        local ok,v=pcall(function()return t[k]end)
+        if ok then return Plain(v,kind) end
+    end
+    local function ID(v) return Int(v,2147483647) and v>0 and v or nil end
+    local function Array(t,limit)
+        if not Plain(t,"table") then return nil end
+        local ok,n=pcall(function()return #t end)
+        if not ok or not Int(Plain(n,"number"),limit) then return nil end
+        return n
+    end
+    local o={version=1,gear={},talents={},pvp={}}
+    o.level=Read(api.UnitLevel,"number","player")
+    if client=="retail" then
+        local spec=Read(api.GetSpecialization,"number")
+        if spec and type(api.GetSpecializationInfo)=="function" then
+            local ok,_,name=pcall(api.GetSpecializationInfo,spec)
+            if ok then o.spec=Plain(name,"string") end
+        end
+    end
+    local items=api.C_Item or {}
+    for _,slot in ipairs(loadoutSlots) do
+        local link=ItemLink(Read(api.GetInventoryItemLink,"string","player",slot))
+        local id=ID(Read(api.GetInventoryItemID,"number","player",slot))
+        local icon=ID(Read(api.GetInventoryItemTexture,"number","player",slot))
+        if link or id then
+            o.gear[slot]={id=id,link=link,name=link and link:match("|h%[([^|]+)%]|h"),
+                icon=icon,quality=Read(api.GetInventoryItemQuality,"number","player",slot),
+                level=link and Read(items.GetDetailedItemLevelInfo or api.GetDetailedItemLevelInfo,"number",link)}
+            if not link then o.gearPartial=true end
+        else
+            -- Do not equate inaccessible equipment with an empty slot.
+            local empty=false
+            if type(api.GetInventoryItemID)=="function" then
+                local ok,v=pcall(api.GetInventoryItemID,"player",slot)
+                if ok then
+                    local accessible=true
+                    if type(api.issecretvalue)=="function" then local good,s=pcall(api.issecretvalue,v);accessible=good and s==false end
+                    if accessible and type(api.canaccessvalue)=="function" then local good,s=pcall(api.canaccessvalue,v);accessible=good and s==true end
+                    if accessible and v==nil and not icon then empty=true end
+                end
+            end
+            if empty then o.gear[slot]={empty=true} else o.gearPartial=true end
+        end
+    end
+    local function CaptureTalents()
+        local traits=api.C_Traits
+        if not traits then return end
+        local spec=api.C_SpecializationInfo or {}
+        local class=api.C_ClassTalents or {}
+        local config
+        if client=="forever" then
+            local group=Read(spec.GetActiveSpecGroup,"number")
+            if group then config=ID(Read(spec.GetCombatConfigIDForSpecGroup,"number",group)) end
+        end
+        config=config or ID(Read(class.GetActiveConfigID,"number"))
+        if not config then return end
+        -- Selection swaps may be staged even where ranks are unchanged. Do
+        -- not claim a pending build as historical equipment/talent evidence.
+        if type(traits.GetStagedChanges)=="function" then
+            local ok,a,b,c=pcall(traits.GetStagedChanges,config)
+            if not ok then o.talentPartial=true;return end
+            for _,list in ipairs({a or {},b or {},c or {}}) do
+                local count=Array(list,512)
+                if not count or count>0 then o.talentPartial=true;return end
+            end
+        end
+        local info=Read(traits.GetConfigInfo,"table",config)
+        local trees=Field(info,"treeIDs","table")
+        local count=Array(trees,16)
+        if not count or count==0 then return end
+        local seen={}
+        for i=1,count do
+            local tree=ID(Field(trees,i,"number"))
+            local ids=tree and Read(traits.GetTreeNodes,"table",tree)
+            local n=Array(ids,512)
+            if not n or n==0 then o.talentPartial=true
+            else
+                for j=1,n do
+                    local id=ID(Field(ids,j,"number"))
+                    local node=id and Read(traits.GetNodeInfo,"table",config,id)
+                    local rank=Field(node,"activeRank","number")
+                    local visible=Field(node,"isVisible","boolean")
+                    if not Int(rank,100) then o.talentPartial=true
+                    elseif not seen[id] and (rank>0 or visible==true) then
+                        if #o.talents>=512 then o.talentPartial=true;return end
+                        seen[id]=true
+                        local active=Field(node,"activeEntry","table")
+                        local entry=ID(Field(active,"entryID","number"))
+                        if not entry then
+                            local options=Field(node,"entryIDs","table")
+                            if Array(options,16)==1 then entry=ID(Field(options,1,"number")) end
+                        end
+                        local e=entry and Read(traits.GetEntryInfo,"table",config,entry)
+                        local definition=ID(Field(e,"definitionID","number"))
+                        local d=definition and Read(traits.GetDefinitionInfo,"table",definition)
+                        local spell=ID(Field(d,"spellID","number"))
+                        local spells=api.C_Spell or {}
+                        local name=Field(d,"overrideName","string")
+                        if not name or name=="" then name=spell and Read(spells.GetSpellName,"string",spell) end
+                        local icon=spell and Read(spells.GetSpellTexture,"number",spell)
+                        if rank>0 and not spell and not name then o.talentPartial=true end
+                        o.talents[#o.talents+1]={id=id,tree=tree,rank=rank,max=Field(node,"maxRanks","number"),
+                            spell=spell,name=name,icon=icon,x=Field(node,"posX","number"),y=Field(node,"posY","number"),
+                            subtree=Field(node,"subTreeID","number")}
+                    end
+                end
+            end
+        end
+        o.talentRead=#o.talents>0 and not o.talentPartial
+    end
+    local ok=pcall(CaptureTalents)
+    if not ok then o.talentPartial=true end
+    if client=="retail" then
+        local spec=api.C_SpecializationInfo or {}
+        local ids=Read(spec.GetAllSelectedPvpTalentIDs,"table")
+        local count=Array(ids,12)
+        if count then
+            o.pvpRead=true
+            for i=1,count do
+                local id=ID(Field(ids,i,"number"))
+                if not id then o.pvpRead=nil;break end
+                local p={id=id}
+                if type(api.GetPvpTalentInfoByID)=="function" then
+                    local good,_,name,icon=pcall(api.GetPvpTalentInfoByID,id)
+                    if good then p.name=Plain(name,"string");p.icon=Plain(icon,"number") end
+                end
+                o.pvp[#o.pvp+1]=p
+            end
+        end
+    end
+    return ValidateLoadout(o,client)
+end
+
 local outcomes={won=true,lost=true,fled=true,they_fled=true,unknown=true}
 local SAMPLE_LIMIT,COOLDOWN_LIMIT=301,64
 local function ValidateEvidence(e,elapsed)
@@ -83,6 +284,7 @@ local function Validate(v)
     end
     -- Old records remain readable. Optional evidence is validated independently.
     o.evidence=ValidateEvidence(v.evidence,v.elapsed)
+    if v.scope=="LOCAL" then o.loadout=ValidateLoadout(v.loadout,v.client) end
     if v.scope=="LOCAL" then o.historyID,o.historyOwner=HistoryKey(v.historyID,v.historyOwner) end
     return o
 end
@@ -246,6 +448,10 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
             current.cycle=s.active.id;lastAttempt=s.active.id;current.started=t;report.state="Recording duel"
             if current.hooks then pcall(current.hooks.begin,s.active) end
             Identity();OpponentClass(s.active.opponent);Sample(0)
+            if report.scope=="LOCAL" then
+                local ok,value=pcall(CaptureLoadout,api,report.client)
+                if ok then report.loadout=value end
+            end
             for _,e in ipairs({"UNIT_HEALTH","UNIT_POWER_UPDATE","UNIT_DISPLAYPOWER"}) do
                 pcall(frame.RegisterUnitEvent,frame,e,"player")
             end
