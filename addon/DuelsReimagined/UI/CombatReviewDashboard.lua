@@ -163,14 +163,27 @@ function D.New(parent,onLayout)
         if dots[i] then return dots[i] end
         local d=plot:CreateTexture(nil,"ARTWORK");dots[i]=d;return d
     end
+    -- Same graph owns both views; the Breakdown adds a clean grid and
+    -- connects only consecutive readable samples with the same resource type.
+    local chart={lines={},grid={},ticks={}}
+    local function HideChart()
+        for _,list in ipairs({chart.lines,chart.grid,chart.ticks}) do
+            for _,region in ipairs(list) do region:Hide() end
+        end
+        if chart.well then chart.well:Hide();chart.legend:Hide() end
+    end
     local function Graph(y,w,parent,x)
+        HideChart()
+        local polished=x~=nil
         plot:SetParent(parent)
-        local h=215;At(plot,parent,x or 0,y,w,h);plot:Show()
-        At(plotTitle,plot,12,8,w-24,24)
+        local h=polished and 222 or 215;At(plot,parent,x or 0,y,w,h);plot:Show()
+        plotTitle:SetText(polished and "Health & Resource Context" or "Health & resource observations")
+        At(plotTitle,plot,12,8,w-24,24);S.ConstrainText(plotTitle,w-24,24,10)
         local text=analysis.health.." readable health samples (green) | "..analysis.power.." readable resource samples (blue). Individual observations only; gaps are unknown."
         if #analysis.samples==0 then text="No context samples in this recording. Future eligible duels are recorded automatically."
         elseif analysis.health+analysis.power==0 then text="Health and resources were restricted or unavailable. No values are inferred." end
-        plotHint:SetText(text);At(plotHint,plot,12,36,w-24,42)
+        if polished and analysis.health+analysis.power>0 then text="Recorded samples • gaps are unknown." end
+        plotHint:SetText(text);At(plotHint,plot,12,36,w-24,polished and 29 or 42)
         local hasValues=analysis.health+analysis.power>0
         for _,v in ipairs({axis,topTick,bottomTick,startTick,endTick}) do v:SetShown(hasValues) end
         if not hasValues then
@@ -178,18 +191,65 @@ function D.New(parent,onLayout)
             plot:SetHeight(84);return y+93
         end
         local x0,xw=40,math.max(1,w-62)
-        At(axis,plot,x0,175,xw,1)
-        At(topTick,plot,6,82,33,16);At(bottomTick,plot,6,170,33,16)
-        At(startTick,plot,x0,181,70,18);endTick:SetText(Time(record.elapsed));endTick:SetJustifyH("RIGHT");At(endTick,plot,w-100,181,78,18)
-        local used=0;local resourceType
+        local bottom,range=polished and 183 or 172,polished and 103 or 87
+        At(axis,plot,x0,bottom+3,xw,1)
+        At(topTick,plot,6,bottom-range-2,33,16);At(bottomTick,plot,6,bottom-2,33,16)
+        At(startTick,plot,x0,bottom+9,70,18);endTick:SetText(Time(record.elapsed));endTick:SetJustifyH("RIGHT");At(endTick,plot,w-100,bottom+9,78,18)
+        if polished then
+            if not chart.well then
+                chart.well=plot:CreateTexture(nil,"BACKGROUND",nil,6);chart.well:SetColorTexture(.025,.025,.023,.88)
+                chart.legend=Label(plot,"",11,C.text)
+            end
+            At(chart.well,plot,x0,bottom-range-4,xw,range+8);chart.well:Show()
+            chart.legend:SetText("|cff84d45dHealth|r   |cffb18aeaResource|r")
+            At(chart.legend,plot,x0,59,xw,17);chart.legend:Show()
+            for i=1,3 do
+                local line=chart.grid[i]
+                if not line then line=plot:CreateTexture(nil,"BORDER",nil,0);line:SetColorTexture(.65,.52,.33,.15);chart.grid[i]=line end
+                local yy=bottom-range*i/4
+                At(line,plot,x0,yy,xw,1);line:Show()
+                local tick=chart.ticks[i]
+                if not tick then tick=Label(plot,tostring(i*25).."%",10,C.muted);chart.ticks[i]=tick end
+                At(tick,plot,6,yy-5,33,14);tick:Show()
+            end
+        end
+        local used,segments=0,0;local resourceType,previous
+        local function Segment(a,b,color)
+            if not polished or not plot.CreateLine or segments>=1200 then return end
+            local line=chart.lines[segments+1]
+            if not line then
+                local ok,new=pcall(plot.CreateLine,plot,nil,"ARTWORK",nil,1)
+                if not ok or not new then return end
+                line=new;chart.lines[segments+1]=line
+            end
+            local ok=pcall(function()
+                line:SetThickness(1.6);line:SetColorTexture(color[1],color[2],color[3],.90)
+                line:SetStartPoint("TOPLEFT",plot,a.x,-a.y)
+                line:SetEndPoint("TOPLEFT",plot,b.x,-b.y)
+            end)
+            if ok then segments=segments+1;line:Show() else line:Hide() end
+        end
         for _,p in ipairs(analysis.samples) do
             local x=x0+xw*p.ms/math.max(1,record.elapsed)
-            if p.health~=nil then used=used+1;local d=Dot(used);d:SetColorTexture(.35,.8,.42,1);At(d,plot,x-1,172-p.health*.87,3,3);d:Show() end
-            if p.power~=nil then
-                -- Different resource types remain independent points, never a joined curve.
-                resourceType=resourceType or p.powerType
-                used=used+1;local d=Dot(used);d:SetColorTexture(.35,.66,.95,p.powerType==resourceType and 1 or .6);At(d,plot,x-1,172-p.power*.87,3,3);d:Show()
+            local hc=polished and {.51,.83,.33} or {.35,.8,.42}
+            local pc=polished and {.70,.54,.91} or {.35,.66,.95}
+            local function Point(value,c,alpha)
+                used=used+1;local d=Dot(used);local yy=bottom-value*range/100
+                d:SetColorTexture(c[1],c[2],c[3],alpha or 1)
+                local size=polished and 2 or 3
+                At(d,plot,x-size/2,yy-size/2,size,size);d:Show();return {x=x,y=yy}
             end
+            local hp,power
+            if p.health~=nil then hp=Point(p.health,hc) end
+            if p.power~=nil then
+                resourceType=resourceType or p.powerType
+                power=Point(p.power,pc,p.powerType==resourceType and 1 or .6)
+            end
+            if previous and p.ms-previous.ms<=1500 then
+                if hp and previous.hp then Segment(previous.hp,hp,hc) end
+                if power and previous.power and previous.kind==p.powerType then Segment(previous.power,power,pc) end
+            end
+            previous={ms=p.ms,hp=hp,power=power,kind=p.powerType}
         end
         for i=used+1,#dots do dots[i]:Hide() end
         return y+h+9
@@ -400,7 +460,7 @@ function D.New(parent,onLayout)
         for _,p in ipairs(bars) do p:Hide() end
         for _,p in ipairs(visualRows) do p:Hide() end
         for _,p in ipairs(sequenceRows) do p:Hide() end
-        plot:Hide();roleTitle:Hide();momentTitle:Hide();comparePrevious:Hide();compareNext:Hide()
+        plot:Hide();HideChart();roleTitle:Hide();momentTitle:Hide();comparePrevious:Hide();compareNext:Hide()
         for _,b in ipairs(momentButtons) do b.moment=nil;b:Hide() end
         dualPlot:Hide();refreshDual:Hide();shareDual:Hide()
         for _,b in ipairs(dualMarkers) do b.items=nil;b:Hide() end
@@ -437,11 +497,33 @@ function D.New(parent,onLayout)
         if #bits==0 then return "Context unavailable" end
         return table.concat(bits," • ")..(sample.ms~=ms and (" @ "..Time(sample.ms)) or "")
     end
-    local function BreakdownPanel(parent,title,glyph)
+    local function BreakdownArt(parent,file,aw,ah,x,y,w,h,layer,level)
+        local tex=parent:CreateTexture(nil,layer or "ARTWORK",nil,level or 1)
+        tex:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"..file)
+        tex:SetTexCoord((x+.5)/aw,(x+w-.5)/aw,(y+.5)/ah,(y+h-.5)/ah)
+        ns.Chrome.Sharp(tex);return tex
+    end
+    local function Medal(parent,icon)
+        local rim=BreakdownArt(parent,"AchievementCommonFrame.png",256,256,0,0,256,256,"ARTWORK",1)
+        rim:SetTexCoord(0,1,0,1)
+        local maskOK=false
+        if parent.CreateMaskTexture and rim.AddMaskTexture then
+            local ok,mask=pcall(function()
+                local m=parent:CreateMaskTexture()
+                m:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\AchievementBadgeMask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+                m:SetAllPoints(rim);rim:AddMaskTexture(m);return m
+            end)
+            if ok and mask then maskOK=true;rim.mask=mask end
+        end
+        rim:SetShown(maskOK)
+        return rim
+    end
+    local function BreakdownPanel(parent,title,glyph,quiet)
         local panel=CreateFrame("Frame",nil,parent)
-        S.Plate(panel,"studioCard",{corner=12,layer="BACKGROUND",sublevel=0})
+        S.Plate(panel,quiet and "browseCard" or "showdownArchiveRim",{corner=quiet and 11 or 16,layer="BACKGROUND",sublevel=0})
         panel.heading=CreateFrame("Frame",nil,panel)
-        S.Plate(panel.heading,"showdownArchivePlaque",{corner=10,layer="BACKGROUND"})
+        panel.rule=panel.heading:CreateTexture(nil,"ARTWORK");panel.rule:SetColorTexture(.68,.46,.22,.52)
+        panel.rule:SetPoint("BOTTOMLEFT",panel.heading,"BOTTOMLEFT",8,0);panel.rule:SetPoint("BOTTOMRIGHT",panel.heading,"BOTTOMRIGHT",-8,0);panel.rule:SetHeight(1)
         panel.glyph=S.StudioGlyph(panel.heading,glyph or 0,22)
         panel.title=Label(panel.heading,title,16,C.pale)
         return panel
@@ -456,20 +538,30 @@ function D.New(parent,onLayout)
         local b=breakdown
         b.root=CreateFrame("Frame",nil,page)
         b.hero=CreateFrame("Frame",nil,b.root)
-        S.Plate(b.hero,"showdownArchiveRim",{corner=22,layer="BACKGROUND"})
-        b.crest=ns.Chrome.Icon(b.hero,"Hall")
-        b.result=Label(b.hero,"",25,C.pale);b.result:SetJustifyH("CENTER")
+        b.material=BreakdownArt(b.hero,"AchievementNotificationArt.png",1024,512,250,101,365,64,"BACKGROUND",0)
+        b.material:SetVertexColor(.65,.60,.55,1)
+        S.Plate(b.hero,"showdownArchiveRim",{corner=24,center=false,layer="BORDER",sublevel=5})
+        b.glow=BreakdownArt(b.hero,"NotificationArt.png",1024,512,820,8,192,88,"ARTWORK",0)
+        if b.glow.SetDesaturated then b.glow:SetDesaturated(true) end
+        b.glow:SetBlendMode("ADD")
+        b.laurelLeft=BreakdownArt(b.hero,"TournamentBrowseArt.png",512,256,311,32,31,37,"ARTWORK",2)
+        b.laurelRight=BreakdownArt(b.hero,"TournamentBrowseArt.png",512,256,311,32,31,37,"ARTWORK",2)
+        b.laurelRight:SetTexCoord(341.5/512,311.5/512,32.5/256,68.5/256)
+        b.result=Label(b.hero,"",31,C.pale);b.result:SetJustifyH("CENTER");b.result:SetShadowColor(0,0,0,1);b.result:SetShadowOffset(1,-2)
         b.summary=Label(b.hero,"",12,C.text);b.summary:SetJustifyH("CENTER")
-        b.mine=b.hero:CreateTexture(nil,"ARTWORK")
-        b.other=b.hero:CreateTexture(nil,"ARTWORK")
+        b.mine=b.hero:CreateTexture(nil,"ARTWORK",nil,2)
+        b.other=b.hero:CreateTexture(nil,"ARTWORK",nil,2)
+        b.mineRim=Medal(b.hero,b.mine);b.otherRim=Medal(b.hero,b.other)
+        b.mineSub=Label(b.hero,"Your character",11,C.muted);b.otherSub=Label(b.hero,"Opponent",11,C.muted);b.otherSub:SetJustifyH("RIGHT")
         b.mineName=Label(b.hero,"",14,C.pale);b.otherName=Label(b.hero,"",14,C.pale);b.otherName:SetJustifyH("RIGHT")
         b.story=BreakdownPanel(b.root,"The Story of Your Duel",3)
+        b.spine=b.story:CreateTexture(nil,"ARTWORK",nil,0);b.spine:SetColorTexture(.72,.49,.21,.6)
         b.storyHint=Label(b.story,"Observed moments • click to inspect the timeline",11,C.muted,true)
-        b.usage=BreakdownPanel(b.root,"Ability Usage",0)
+        b.usage=BreakdownPanel(b.root,"Ability Usage",0,true)
         b.usageHint=Label(b.usage,"",11,C.muted,true)
         b.takeaways=BreakdownPanel(b.root,"Review Highlights",4)
         b.takeText=Label(b.takeaways,"",13,C.text,true)
-        b.practice=BreakdownPanel(b.root,"Personal Practice Goal",3)
+        b.practice=BreakdownPanel(b.root,"Personal Practice Goal",3,true)
         b.noteText=Label(b.practice,"",13,C.text,true)
         b.edit=Button(b.practice,"Edit note",function()
             if preview or not revision then return end
@@ -479,7 +571,7 @@ function D.New(parent,onLayout)
                 if ok then library.DetailOffset(y);library.detailBar:Refresh() end
             end
         end)
-        b.compare=BreakdownPanel(b.root,"Performance Context",4)
+        b.compare=BreakdownPanel(b.root,"Performance Context",4,true)
         b.compareText=Label(b.compare,"",13,C.text,true)
         b.compareOpen=Button(b.compare,"Compare recordings",function()if not preview then Switch(3) end end)
         b.timeline=Button(b.root,"Open Timeline",function()Switch(1)end)
@@ -488,14 +580,20 @@ function D.New(parent,onLayout)
         local b=breakdown
         if b.rows[i] then return b.rows[i] end
         local row=CreateFrame("Button",nil,b.story);row:RegisterForClicks("LeftButtonUp")
-        row.plate=S.Plate(row,"studioAccordion",{corner=8,layer="BACKGROUND"})
-        row.edge=row:CreateTexture(nil,"ARTWORK");row.icon=row:CreateTexture(nil,"ARTWORK")
+        row.wash=row:CreateTexture(nil,"BACKGROUND",nil,2);row.wash:SetAllPoints(row)
+        row.wash:SetColorTexture(.63,.39,.15,.13);row.wash:Hide()
+        row.edge=BreakdownArt(row,"DuelHUDPremiumParts.png",1024,512,496,2,130,57,"ARTWORK",2)
+        row.icon=row:CreateTexture(nil,"ARTWORK",nil,2)
+        row.iconRim=CreateFrame("Frame",nil,row)
+        S.Plate(row.iconRim,"shellCopper",{corner=8,center=false,layer="BORDER"})
+        row.divider=row:CreateTexture(nil,"ARTWORK");row.divider:SetColorTexture(.65,.49,.27,.25)
         row.title=Label(row,"",14,C.pale);row.body=Label(row,"",12,C.text,true)
         row.context=Label(row,"",11,C.muted);row.time=Label(row,"",11,C.pale);row.time:SetJustifyH("RIGHT")
         row.arrow=Label(row,">",17,C.gold);row.arrow:SetJustifyH("CENTER")
         row:SetScript("OnClick",function(self)JumpMoment(self.moment)end)
-        row:HookScript("OnEnter",function(self)self.plate:SetStyle("studioSelected")end)
-        row:HookScript("OnLeave",function(self)self.plate:SetStyle("studioAccordion")end)
+        row:HookScript("OnEnter",function(self)self.wash:Show()end)
+        row:HookScript("OnLeave",function(self)self.wash:Hide()end)
+        row:HookScript("OnHide",function(self)self.wash:Hide()end)
         b.rows[i]=row;return row
     end
     local function UsageRow(i)
@@ -503,7 +601,8 @@ function D.New(parent,onLayout)
         if b.uses[i] then return b.uses[i] end
         local row=CreateFrame("Button",nil,b.usage);row:RegisterForClicks("LeftButtonUp")
         row.icon=row:CreateTexture(nil,"ARTWORK");row.name=Label(row,"",12,C.pale)
-        row.meta=Label(row,"",10,C.muted);row.value=Label(row,"",13,C.pale);row.value:SetJustifyH("RIGHT")
+        row.meta=Label(row,"",10,C.muted);row.value=Label(row,"",15,C.pale);row.value:SetJustifyH("RIGHT")
+        row.rule=row:CreateTexture(nil,"ARTWORK");row.rule:SetColorTexture(.65,.49,.27,.20)
         row:SetScript("OnClick",function(self)JumpMoment(self.moment)end)
         b.uses[i]=row;return row
     end
@@ -537,19 +636,29 @@ function D.New(parent,onLayout)
         At(root,page,0,0,w,1)
         local e=record.evidence or {}
         local color=record.outcome=="won" and {.48,.88,.29,1} or record.outcome=="lost" and {1,.38,.28,1} or C.pale
-        At(b.hero,root,0,0,w,90)
+        At(b.hero,root,0,0,w,103)
+        At(b.material,b.hero,7,7,w-14,89)
+        At(b.glow,b.hero,w*.29,6,w*.42,79);b.glow:SetVertexColor(color[1],color[2],color[3],.18)
         local function ClassIcon(tex,class)
             tex:SetTexture(classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark")
-            tex:SetTexCoord(.07,.93,.07,.93)
+            if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,tex,classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark") then tex:SetTexCoord(.07,.93,.07,.93) end
         end
         ClassIcon(b.mine,e.class);ClassIcon(b.other,e.opponentClass)
-        At(b.mine,b.hero,14,19,50,50);At(b.other,b.hero,w-64,19,50,50)
-        At(b.mineName,b.hero,73,28,math.max(1,w*.30-75),24);b.mineName:SetText(classes[e.class] or "You")
-        At(b.otherName,b.hero,w*.70,28,math.max(1,w*.30-75),24);b.otherName:SetText(classes[e.opponentClass] or "Opponent")
-        S.ConstrainText(b.mineName,math.max(1,w*.30-75),24,9);S.ConstrainText(b.otherName,math.max(1,w*.30-75),24,9)
-        At(b.crest,b.hero,w/2-22,5,44,44);b.crest:SetAlpha(.18)
-        At(b.result,b.hero,w*.30,13,w*.40,32);b.result:SetText(outcomes[record.outcome] or "Unknown result");b.result:SetTextColor(unpack(color))
-        At(b.summary,b.hero,w*.28,49,w*.44,30);b.summary:SetText(Time(record.elapsed).." recorded • "..analysis.success.." activations")
+        local margin=math.min(35,w*.035);local med=w<560 and 62 or 82;local inset=med*.19
+        At(b.mineRim,b.hero,margin,10,med,med);At(b.otherRim,b.hero,w-margin-med,10,med,med)
+        At(b.mine,b.hero,margin+inset,10+inset,med*.62,med*.62)
+        At(b.other,b.hero,w-margin-med+inset,10+inset,med*.62,med*.62)
+        local side=math.max(1,w*.31-margin-med-12)
+        At(b.mineName,b.hero,margin+med+7,27,side,24);b.mineName:SetText(classes[e.class] or "You")
+        At(b.otherName,b.hero,w-margin-med-7-side,27,side,24);b.otherName:SetText(classes[e.opponentClass] or "Opponent")
+        At(b.mineSub,b.hero,margin+med+7,52,side,19);At(b.otherSub,b.hero,w-margin-med-7-side,52,side,19)
+        S.ConstrainText(b.mineName,side,24,9);S.ConstrainText(b.otherName,side,24,9)
+        S.ConstrainText(b.mineSub,side,19,8);S.ConstrainText(b.otherSub,side,19,8)
+        local leaf=math.min(39,w*.045)
+        At(b.laurelLeft,b.hero,w*.33-leaf,25,leaf,49);At(b.laurelRight,b.hero,w*.67,25,leaf,49)
+        At(b.result,b.hero,w*.33,17,w*.34,40);b.result:SetText((outcomes[record.outcome] or "Unknown result"):upper());b.result:SetTextColor(unpack(color))
+        S.ConstrainText(b.result,w*.34,40,12)
+        At(b.summary,b.hero,w*.28,63,w*.44,25);b.summary:SetText(Time(record.elapsed).." recorded • "..analysis.success.." activations")
         S.ConstrainText(b.summary,w*.44,30,9)
         local gap=10
         local cols=w>=1000 and 3 or w>=650 and 2 or 1
@@ -557,27 +666,34 @@ function D.New(parent,onLayout)
         local rw=cols>1 and w-sw-gap or w
         local mw=cols==3 and math.floor((rw-gap)*.56) or rw
         local uw=cols==3 and rw-mw-gap or rw
-        local sy=100
-        At(b.storyHint,b.story,12,40,sw-24,30)
-        local yy=73
+        local sy=113
+        b.storyHint:SetText(analysis.health+analysis.power==0 and "Context was not recorded for this duel." or "Click a moment to inspect the timeline.")
+        At(b.storyHint,b.story,12,40,sw-24,27)
+        local yy=65
         for i,moment in ipairs(story.moments) do
             local row=StoryRow(i);row.moment=moment;row:Show()
-            local rh=85;local txt=moment.body
-            row.title:SetText(moment.title);row.body:SetText(txt);row.context:SetText(ContextText(moment.context,moment.ms))
+        local context=ContextText(moment.context,moment.ms)
+            local hasContext=context~="Context unavailable"
+            local rh=hasContext and 73 or 61;local txt=moment.body
+            row.title:SetText(moment.title);row.body:SetText(txt);row.context:SetText(hasContext and context or "");row.context:SetShown(hasContext)
             row.time:SetText(Time(moment.ms))
             local c=moment.kind=="defense" and A.colors[2] or moment.kind=="control" and A.colors[3] or moment.kind=="healing" and A.colors[4] or moment.kind=="offense" and A.colors[1] or C.gold
-            row.edge:SetColorTexture(c[1],c[2],c[3],.85)
+            row.edge:SetVertexColor(1,.89,.69,.95);row.title:SetTextColor(unpack(c))
             local _,icon;if moment.row then _,icon=Spell(moment.row) end
             row.icon:SetTexture(icon or (moment.kind=="result" and "Interface\\Icons\\Achievement_Arena_2v2_7" or "Interface\\Icons\\INV_Misc_PocketWatch_01"))
-            At(row,b.story,8,yy,sw-16,rh);At(row.edge,row,3,7,2,rh-14)
-            At(row.icon,row,10,9,32,32);At(row.title,row,49,6,sw-139,21);S.ConstrainText(row.title,sw-139,21,10)
-            At(row.time,row,sw-85,7,52,19);At(row.arrow,row,sw-32,29,12,20)
-            At(row.body,row,49,28,sw-90,32);At(row.context,row,49,62,sw-74,17)
-            S.ConstrainText(row.context,sw-74,17,9)
-            yy=yy+rh+5
+            At(row,b.story,8,yy,sw-16,rh)
+            At(row.edge,row,2,15,22,10)
+            At(row.icon,row,27,8,36,36);At(row.iconRim,row,24,5,42,42)
+            At(row.title,row,71,5,sw-157,20);S.ConstrainText(row.title,sw-157,20,10)
+            At(row.time,row,sw-81,6,49,18);At(row.arrow,row,sw-32,30,12,20)
+            At(row.body,row,71,26,sw-108,hasContext and 27 or 31)
+            At(row.context,row,71,54,sw-96,17);S.ConstrainText(row.context,sw-96,17,9)
+            At(row.divider,row,26,rh-1,sw-54,1)
+            yy=yy+rh+2
         end
         for i=#story.moments+1,#b.rows do b.rows[i].moment=nil;b.rows[i]:Hide() end
         PanelAt(b.story,root,0,sy,sw,yy+4)
+        At(b.spine,b.story,20,yy>65 and 77 or 65,1,math.max(1,yy-94));b.spine:SetShown(#story.moments>1)
         local midX=cols>1 and sw+gap or 0
         local midY=cols>1 and sy or sy+yy+14
         local nextY=Graph(midY,mw,root,midX)
@@ -593,9 +709,9 @@ function D.New(parent,onLayout)
         local midEnd=nextY+th+61
         local ux=cols==3 and sw+gap+mw+gap or midX
         local uy=cols==3 and sy or midEnd
-        b.usageHint:SetText("Recorded activations • linked channels counted once.")
-        At(b.usageHint,b.usage,12,40,uw-24,30)
-        local used=math.min(12,#analysis.uses);local by=73
+        b.usageHint:SetText("Observed activations")
+        At(b.usageHint,b.usage,12,40,uw-24,23)
+        local used=math.min(12,#analysis.uses);local by=64
         for i=1,used do
             local use=analysis.uses[i];local row=UsageRow(i);local _,icon=Spell(use)
             row.icon:SetTexture(icon);row.name:SetText(use.name);row.meta:SetText(A.roles[use.role].." • "..Time(use.times[1]))
@@ -603,6 +719,7 @@ function D.New(parent,onLayout)
             for _,event in ipairs(analysis.activations) do if event.row.id==use.id then row.moment={row=event.row,ms=event.row.ms};break end end
             At(row,b.usage,9,by,uw-18,35);At(row.icon,row,1,3,28,28);At(row.name,row,35,1,uw-91,17)
             At(row.meta,row,35,18,uw-91,15);At(row.value,row,uw-55,8,31,20)
+            At(row.rule,row,1,34,uw-20,1)
             S.ConstrainText(row.name,uw-91,17,9);S.ConstrainText(row.meta,uw-91,15,8);row:Show();by=by+37
         end
         for i=used+1,#b.uses do b.uses[i].moment=nil;b.uses[i]:Hide() end
@@ -618,7 +735,7 @@ function D.New(parent,onLayout)
         local cy=py+nh+93
         local prior=Prior()
         if prior and story.defenseHealth~=nil then
-            b.compareText:SetText(string.format("Health at first recorded defensive\\nPrevious #%d: %.0f%% • This duel: %.0f%%\\nDifferent situations may require different timing.",prior.id,prior.health,story.defenseHealth))
+            b.compareText:SetText(string.format("Health at first recorded defensive\nPrevious #%d: %.0f%% • This duel: %.0f%%\nDifferent situations may require different timing.",prior.id,prior.health,story.defenseHealth))
         else b.compareText:SetText("Comparable earlier recording and readable defensive context required. No performance judgment is inferred.") end
         local ch=TextHeight(b.compareText,uw-24)
         PanelAt(b.compare,root,ux,cy,uw,ch+83);At(b.compareText,b.compare,12,41,uw-24,ch)
