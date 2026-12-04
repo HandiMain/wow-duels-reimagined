@@ -1352,12 +1352,9 @@ function profile.Render()
         profileTabs.collections.Paint(collectionModel,profileId,v)
         return
     end
-    if profileTabs.careerSwitch and profileTabs.careerSwitch:IsShown() then
-        profileTabs.careerSwitch.label:SetText(profileTabs.journeyActive and "Rating & Seasons" or "Duelist Journey")
-        Place(profileTabs.careerSwitch,profile,w-142,top,142,24);top=top+29
-    end
     if overview or profileTabs.journeyActive then
-        Place(showcase,profile,0,top,side,h-top-(overview and 38 or 0))
+        -- Both portrait tabs use the same shell bounds; only the right pane shifts.
+        Place(showcase,profile,0,top,side,h-top-38)
         local appearance=collectionModel and {background=ns.DuelistCollections.Art("background",collectionModel.equipped.background),border=ns.DuelistCollections.Art("border",collectionModel.equipped.border),effect=ns.DuelistCollections.Art("effect",collectionModel.equipped.effect)}
         if shared then
             local a=shared.appearance
@@ -1366,6 +1363,10 @@ function profile.Render()
         end
         -- Only the already identified live target may supply a model.
         showcase.Paint(profileId,shared and not privateCached and "LOCAL" or d.scope,v,appearance,own)
+    end
+    if profileTabs.careerSwitch and profileTabs.careerSwitch:IsShown() then
+        profileTabs.careerSwitch.label:SetText(profileTabs.journeyActive and "Rating & Seasons" or "Duelist Journey")
+        Place(profileTabs.careerSwitch,profile,w-142,top,142,24);top=top+29
     end
     if profileTabs.journeyActive then
         Place(profileTabs.journey,profile,x,top,width,h-top)
