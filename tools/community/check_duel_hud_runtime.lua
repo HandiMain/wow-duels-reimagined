@@ -474,22 +474,23 @@ do
     assert(math.abs(depth.groups[4]:GetAlpha()-.82)<.0001)
     local legacy=sty.Style.Skin(panel,sty.Style.color.body,{depth=false,shine=.1,shade=.1,rim=.65})
     assert(legacy.groups[2]:GetAlpha()==.1 and legacy.groups[3]:GetAlpha()==.1 and legacy.groups[4]:GetAlpha()==.65)
-    sty.DuelistCollections={
-        Art=function(_,id)if id=="bronze" then return {id=id} end end,
-        TextureFor=function(art)return "mock/"..art.id end,
-    }
     n=#frames
-    local scene=sty.Style.Atmosphere(panel,"bronze",{top=38})
+    local scene=sty.Style.Atmosphere(panel,"activity",{top=38})
     assert(#frames-n==1 and scene.texture:IsShown())
-    assert(scene.texture.texture=="mock/bronze")
+    assert(scene.texture.texture=="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Atmosphere\\HallActivity.png")
+    assert(scene.sourceAspect==4 and math.abs(scene.texture:GetAlpha()-.52)<.0001)
+    scene:SetPopulated(true);assert(math.abs(scene.texture:GetAlpha()-.52*.44)<.0001)
+    scene:SetPopulated(false);assert(math.abs(scene.texture:GetAlpha()-.52)<.0001)
     scene:SetShown(false);assert(not scene.texture:IsShown())
     scene:SetShown(true);assert(scene.texture:IsShown())
     panel:SetSize(0,0);panel.scripts.OnSizeChanged(panel);assert(not scene.texture:IsShown())
     panel:SetSize(300,140);panel.scripts.OnSizeChanged(panel);assert(scene.texture:IsShown())
     assert(sty.Style.Atmosphere(panel,"missing")==scene and #frames-n==1 and not scene.texture:IsShown())
-    scene:SetScene("bronze");assert(scene.texture:IsShown() and #frames-n==1)
+    scene:SetScene("progression");assert(scene.texture:IsShown() and #frames-n==1)
+    assert(scene.sourceAspect==8 and math.abs(scene.texture:GetAlpha()-.47)<.0001)
+    scene:SetScene("bronze");assert(not scene.texture:IsShown(),"old profile scene must not be a fallback")
+    scene:SetScene("leaderboard");assert(scene.texture:IsShown() and scene.sourceAspect==4 and #frames-n==1)
     assert(not panel:GetScript("OnUpdate"))
-    sty.DuelistCollections=nil
     print("S10 shared depth and atmospheric layer: PASS (allocation, opt-out, resize, fallback, reuse)")
 end
 

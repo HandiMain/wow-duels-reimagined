@@ -328,8 +328,16 @@ end
 -- Optional atmospheric scenery, deliberately separate from panel geometry,
 -- controls, unlock state and gameplay. A single reusable non-interactive
 -- texture per owner; anchor inside the rim and crop, never stretch a scene.
--- Existing original addon backgrounds are resolved by their established
--- catalog owner. The plain skin remains readable if the art is unavailable.
+-- Decorative panel artwork has its own visual registry. Profile rewards
+-- and player background selections never control these scenes.
+-- Unknown keys leave the normal skin intact; no profile art fallback.
+do
+local sceneRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Atmosphere\\"
+local scenes={
+    activity={path=sceneRoot.."HallActivity.png",aspect=4,alpha=.52},
+    leaderboard={path=sceneRoot.."HallLeaderboard.png",aspect=4,alpha=.52},
+    progression={path=sceneRoot.."HallProgression.png",aspect=8,alpha=.47},
+}
 function Style.Atmosphere(parent,scene,opts)
     opts=opts or {}
     local existing=parent._duelsAtmosphere
@@ -339,18 +347,17 @@ function Style.Atmosphere(parent,scene,opts)
     local top=opts.top or inset
     texture:SetPoint("TOPLEFT",parent,"TOPLEFT",inset,-top)
     texture:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-inset,inset)
-    local strength=math.max(0,math.min(.55,opts.alpha or .32))
-    local tint=math.max(0,math.min(1,opts.tint or .65))
+    local tint=math.max(0,math.min(1,opts.tint or .88))
     texture:SetVertexColor(tint,tint,tint,1)
     if texture.SetSnapToPixelGrid then texture:SetSnapToPixelGrid(false) end
     if texture.SetTexelSnappingBias then texture:SetTexelSnappingBias(0) end
-    local view={texture=texture,enabled=true}
+    local view={texture=texture,enabled=true,populated=false,strength=0,sourceAspect=1}
     parent._duelsAtmosphere=view
     local function Fit()
         local w,h=parent:GetWidth()-2*inset,parent:GetHeight()-top-inset
         if w<=0 or h<=0 then texture:Hide();return end
         local aspect=w/h
-        local sourceAspect=opts.aspect or 2
+        local sourceAspect=view.sourceAspect
         local l,r,t,b=0,1,0,1
         if aspect<sourceAspect then
             local crop=(1-aspect/sourceAspect)/2;l,r=crop,1-crop
@@ -360,16 +367,26 @@ function Style.Atmosphere(parent,scene,opts)
         texture:SetTexCoord(l,r,t,b)
         texture:SetShown(view.enabled and view.available==true)
     end
+    local function PaintAlpha()
+        texture:SetAlpha(view.strength*(view.populated and .44 or 1))
+    end
     function view:SetScene(id)
-        local k=ns.DuelistCollections
-        local art=k and k.Art and k.Art("background",id)
-        local path=art and k.TextureFor and k.TextureFor(art)
+        local art=scenes[id]
         self.available=false
-        if type(path)=="string" then
-            local ok,result=pcall(texture.SetTexture,texture,path)
+        if art then
+            local ok,result=pcall(texture.SetTexture,texture,art.path)
             self.available=ok and result~=false
+            self.sourceAspect=opts.aspect or art.aspect
+            self.strength=math.max(0,math.min(.55,opts.alpha or art.alpha))
+        else
+            self.strength=0
         end
-        texture:SetAlpha(strength);Fit()
+        PaintAlpha();Fit()
+    end
+    -- Populated panels retain atmosphere at a substantially lower contrast.
+    -- This uses the same texture and does not alter child controls or text.
+    function view:SetPopulated(populated)
+        self.populated=populated==true;PaintAlpha()
     end
     function view:SetShown(shown)
         self.enabled=shown==true;Fit()
@@ -378,6 +395,7 @@ function Style.Atmosphere(parent,scene,opts)
     view:SetScene(scene)
     return view
 end
+end -- atmospheric artwork registry scope
 
 -- Opt-in entrance for a small group of already constructed content cards.
 -- One transient tween; existing shine/rim textures, no geometry or timers.

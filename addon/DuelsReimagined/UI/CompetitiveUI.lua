@@ -150,7 +150,7 @@ end
 local function Header(parent,title,icon,scene)
     local f=Panel(parent)
     if scene and S.Atmosphere then
-        f.atmosphere=S.Atmosphere(f,scene,{top=38,inset=6,alpha=.43,tint=.70})
+        f.atmosphere=S.Atmosphere(f,scene,{top=38,inset=6})
     end
     local label=T(f,title,17,C.pale)
     if icon then
@@ -719,9 +719,9 @@ local seasonTitle=T(hero,"Season Summary",17,C.pale)
 local seasonInfo=Text(hero,11,C.muted,"RIGHT")
 local heroLine=Hair(hero)
 local seasonMetrics=Metrics(hero,{"Wins","Losses","Win Rate","Peak Rating","Current Streak"})
-local activity=Header(hall,"Recent Activity","Hall","bronze")
+local activity=Header(hall,"Recent Activity","Hall","activity")
 local activityLink=Action(activity,"View History",function()Go("matchhistory","history")end)
-local leaders=Header(hall,"Leaderboard — Top Duelists",nil,"coliseum")
+local leaders=Header(hall,"Leaderboard — Top Duelists",nil,"leaderboard")
 local leadersLink=Action(leaders,"View Full",function()Go("leaderboard","standings")end)
 local activityEmpty=T(activity,"No recorded duels",13,C.muted,"CENTER")
 local leadersEmpty=T(leaders,"No ranked standings",13,C.muted,"CENTER")
@@ -730,7 +730,7 @@ for i=1,5 do
     activityRows[i]=Row(activity,"recent",function()Go("matchhistory","history")end)
     leaderRows[i]=Row(leaders,"mini",function(item)OpenProfile(item.id)end)
 end
-local graphPanel=Header(hall,"Rating Progression",nil,"gladiator")
+local graphPanel=Header(hall,"Rating Progression",nil,"progression")
 local hallGraph=Graph(graphPanel,hall)
 local hallFilter="This Season"
 local graphButtons={}
@@ -796,8 +796,8 @@ function hall.Render()
     activityEmpty:SetText(d.storageReason and "Local history unavailable" or "No recorded duels")
     activityEmpty:SetShown(#d.matches==0)
     leadersEmpty:SetShown(#top==0)
-    if activity.atmosphere then activity.atmosphere:SetShown(#d.matches==0) end
-    if leaders.atmosphere then leaders.atmosphere:SetShown(#top==0) end
+    if activity.atmosphere then activity.atmosphere:SetPopulated(#d.matches>0) end
+    if leaders.atmosphere then leaders.atmosphere:SetPopulated(#top>0) end
     for i=1,5 do
         local row=activityRows[i];local item=d.matches[i];row:SetShown(i<=count and item~=nil)
         if item then
@@ -824,6 +824,7 @@ function hall.Render()
     Place(currentLabel,current,2,7,side-4,19);Place(currentValue,current,2,26,side-4,31)
     Place(currentDelta,current,2,60,side-4,21);Place(currentHint,current,2,83,side-4,15)
     local points=Points(d.me,d.current,hallFilter);hallGraph.Paint(points)
+    if graphPanel.atmosphere then graphPanel.atmosphere:SetPopulated(#points>0) end
     currentLabel:SetText(placement and d.current>0 and "Provisional Rating" or "Current Rating")
     Set(currentValue,Number(p and p.rating))
     local diff=#points>0 and p and p.rating and p.rating-points[1].rating
@@ -973,7 +974,7 @@ profileChoice=Choice(profileView.profileHero,Seasons(),profileSeason,function(v)
 profileChoice.SetValues(Seasons(),profileSeason)
 profileView.profileStats=Panel(profile)
 profileView.profileMetrics=Metrics(profileView.profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
-profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression",nil,"gladiator")
+profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression",nil,"progression")
 profileView.profileGraph=Graph(profileView.profileGraphPanel,card)
 profileView.profileGraphMetrics=Metrics(profileView.profileGraphPanel,{"Peak Rating","This Season"})
 profileView.seasonsPanel=Header(profile,"Season History")
@@ -1292,7 +1293,11 @@ function profile.Render()
         Place(metric,profileView.profileGraphPanel,w-110,40+(i-1)*math.max(56,(graphH-45)/2),102,56)
     end
     Set(profileView.profileGraphMetrics[1].value,Number(p.peakRating));Set(profileView.profileGraphMetrics[2].value,Number(p.rating))
-    if overview or profileTabs.active=="Career" then profileView.profileGraph.Paint(d.current>0 and Points(profileId,profileSeason) or {}) end
+    if overview or profileTabs.active=="Career" then
+        local points=d.current>0 and Points(profileId,profileSeason) or {}
+        profileView.profileGraph.Paint(points)
+        if profileView.profileGraphPanel.atmosphere then profileView.profileGraphPanel.atmosphere:SetPopulated(#points>0) end
+    end
     if overview or profileTabs.active=="Achievements" then
         local ay=overview and h-awardH or statY
         local ah=overview and awardH or h-ay
