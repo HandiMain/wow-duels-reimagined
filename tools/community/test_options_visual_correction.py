@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
 def source(p):return (ROOT/p).read_text(encoding="utf-8")
 class OptionsVisualCorrectionTests(unittest.TestCase):
     def test_banner_inlays_keep_chrome_on_the_card_frame(self):
-        b=(ROOT/"Media/Skin/DuelOptionsBanner.png").read_bytes()
+        b=(Path(__file__).resolve().parent/"artwork"/"DuelOptionsBanner.png").read_bytes()
         self.assertEqual(b[:8],bytes([137,80,78,71,13,10,26,10]))
         self.assertEqual(struct.unpack_from(">IIBB",b,16),(2048,256,8,6))
         self.assertEqual(hashlib.sha256(b).hexdigest(),

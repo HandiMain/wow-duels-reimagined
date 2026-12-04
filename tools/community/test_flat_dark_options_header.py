@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
 
 class FlatDarkOptionsHeaderTests(unittest.TestCase):
     def test_native_clean_gold_art(self):
-        data=(ROOT/"Media/Skin/DuelOptionsBanner.png").read_bytes()
+        data=(Path(__file__).resolve().parent/"artwork"/"DuelOptionsBanner.png").read_bytes()
         self.assertEqual(data[:8],bytes((137,80,78,71,13,10,26,10)))
         self.assertEqual(struct.unpack_from(">IIBB",data,16),(2048,256,8,6))
         self.assertEqual(hashlib.sha256(data).hexdigest(),

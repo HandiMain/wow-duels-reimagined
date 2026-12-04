@@ -16,7 +16,7 @@ class OptionsSoftArtTests(unittest.TestCase):
         for file, dimensions, sha in (
             ("DuelOptionsBanner.png",(2048,256),"1981b7fc18b5c0e77a5079470524624e2f329fec8a7093e9237279ea5a4755c9"),
         ):
-            b=(MEDIA/file).read_bytes()
+            b=(Path(__file__).resolve().parent/"artwork"/file).read_bytes()
             self.assertEqual(b[:8],bytes((137,80,78,71,13,10,26,10)))
             self.assertEqual(struct.unpack_from(">IIBB",b,16),(*dimensions,8,6))
             self.assertEqual(hashlib.sha256(b).hexdigest(),sha)

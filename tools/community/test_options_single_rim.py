@@ -13,7 +13,7 @@ def lua(p):return (ROOT/p).read_text(encoding="utf-8")
 
 class SingleRimOptionsTests(unittest.TestCase):
     def test_banner_inlay_preserves_graphics_without_baked_frame_strokes(self):
-        b=(SKIN/"DuelOptionsBanner.png").read_bytes()
+        b=(Path(__file__).resolve().parent/"artwork"/"DuelOptionsBanner.png").read_bytes()
         self.assertEqual(b[:8],bytes((137,80,78,71,13,10,26,10)))
         self.assertEqual(struct.unpack_from(">IIBB",b,16),(2048,256,8,6))
         self.assertEqual(hashlib.sha256(b).hexdigest(),

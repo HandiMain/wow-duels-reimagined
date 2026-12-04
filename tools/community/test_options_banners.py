@@ -10,11 +10,12 @@ import unittest
 import zlib
 
 ROOT = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
-ART = ROOT / "Media" / "Skin" / "DuelOptionsBanner.png"
+ART = Path(__file__).resolve().parent / "artwork" / "DuelOptionsBanner.png"
 OPTIONS = ROOT / "UI" / "Options.lua"
 
 class ApprovedOptionsBannersTests(unittest.TestCase):
     def test_full_resolution_rgba_atlas_with_complete_native_png_chunks(self):
+        self.assertFalse((ROOT / "Media" / "Skin" / ART.name).exists())
         data = ART.read_bytes()
         self.assertEqual(data[:8], bytes((137,80,78,71,13,10,26,10)))
         self.assertEqual(struct.unpack(">IIBB", data[16:26]), (2048,256,8,6))
