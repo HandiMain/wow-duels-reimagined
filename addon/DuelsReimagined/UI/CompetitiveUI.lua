@@ -1071,6 +1071,69 @@ function U.CreateHistoryTogetherPane(profile)
     return f
 end
 
+-- Opponent statistics retain the existing header and scroll as one read-only
+-- view. Remote aggregates and your own history never share a data source.
+function U.CreateOpponentStatistics(profile)
+    local viewport=CreateFrame("ScrollFrame",nil,profile)
+    local body=CreateFrame("Frame",nil,viewport);body:SetSize(1,1);viewport:SetScrollChild(body)
+    local offset,height,bar,identity=0,1,nil,nil
+    local function Scroll(v)
+        offset=math.max(0,math.min(v,math.max(0,height-viewport:GetHeight())))
+        viewport:SetVerticalScroll(offset)
+        if bar then bar:Refresh() end
+    end
+    viewport:EnableMouseWheel(true);viewport:SetScript("OnMouseWheel",function(_,d)Scroll(offset-d*42)end)
+    bar=W.ScrollBar(viewport,function()return viewport:GetHeight(),height,offset end,Scroll,{})
+    local summary=Panel(body,"profilePanel",11)
+    local heading=T(summary,"Player Statistics",19,C.pale)
+    local caption=T(summary,"",12,C.muted)
+    local metrics=Metrics(summary,{"Recorded duels","Wins","Losses","Win rate","Unresolved"})
+    local records=Panel(body,"profilePanel",11)
+    local recordTitle=T(records,"Personal Records",19,C.pale)
+    local recordNote=T(records,"Retained duels • Countdown included • UTC days",12,C.muted)
+    local labels={"Current streak","Best win streak","Longest loss streak","Average duel","Shortest victory","Longest duel","Most wins in a day","Most duels in a day","Most wins vs one rival","Consecutive duel days"}
+    local keys={"signedStreak","bestStreak","worstStreak","averageDuration","fastest","longest","dailyWins","dailyDuels","rival","days"}
+    local rows={}
+    for i,label in ipairs(labels) do
+        local row=Panel(records,"profileMetrics",7)
+        row.caption=T(row,label,13,C.muted);row.value=T(row,"—",19,C.pale,"RIGHT")
+        rows[i]=row
+    end
+    local together=U.CreateHistoryTogetherPane(body)
+    function viewport.Paint(id,stat,source,model,w)
+        if identity~=id then identity=id;offset=0 end
+        w=math.max(1,w-18);body:SetWidth(w)
+        Place(summary,body,0,0,w,112)
+        Place(heading,summary,14,7,w-28,24);Place(caption,summary,14,34,w-28,19)
+        Set(caption,source)
+        FitMetrics(metrics,summary,10,57,w-20,50)
+        local values={stat.total,stat.wins,stat.losses,Rate(stat.winRate),stat.unknown}
+        for i,m in ipairs(metrics) do Set(m.value,values[i],i==2 and GREEN or i==3 and RED or C.pale) end
+        local details=stat.details or {}
+        Place(records,body,0,120,w,264)
+        Place(recordTitle,records,14,7,w-28,24);Place(recordNote,records,14,34,w-28,18)
+        Set(recordNote,stat.details and "Peer-reported retained duels • Countdown included • UTC days" or "Detailed records not shared or unavailable.")
+        local col=(w-32)/2
+        for i,row in ipairs(rows) do
+            local x=10+(i-1)%2*(col+12);local y=58+math.floor((i-1)/2)*39
+            Place(row,records,x,y,col,34)
+            Place(row.caption,row,8,2,col*.65-8,30);Place(row.value,row,col*.65,2,col*.35-8,30)
+            local v=details[keys[i]]
+            if i>=4 and i<=6 and v~=nil then v=ns.PersonalRecords.Format("longest",v)
+            elseif i==1 and v~=nil then v=Streak(v) end
+            Set(row.value,v)
+            if S.ConstrainText then S.ConstrainText(row.caption,col*.65-8,30,9);S.ConstrainText(row.value,col*.35-8,30,10) end
+        end
+        Place(together,body,0,392,w,270);together:Show();together.Paint(model,w,270)
+        height=668;body:SetHeight(height)
+        if viewport.UpdateScrollChildRect then viewport:UpdateScrollChildRect() end
+        Scroll(offset)
+    end
+    viewport:HookScript("OnHide",function()identity=nil;Scroll(0)end)
+    viewport:Hide()
+    return viewport
+end
+
 function U.LayoutProfileTabs(profile,profileTabs,w,own,isShared)
     local visibleCount=isShared and 2 or own and (ns.ChallengesUI and 7 or 6) or 4
     local tabIndex=0
@@ -1204,7 +1267,7 @@ profileView.opponentPanel=Header(profile,"Competitive Opponents","Hall")
 profileView.opponentEmpty=T(profileView.opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")
 -- Lazily allocate the one opponent-only history pane.
 function profileView.EnsureTogether()
-    if not profileView.together then profileView.together=U.CreateHistoryTogetherPane(profile) end
+    if not profileView.together then profileView.together=U.CreateOpponentStatistics(profile) end
     return profileView.together
 end
 profileView.seasonRows,profileView.opponentRows={},{}
@@ -1334,8 +1397,8 @@ local function ProfileMode(isTournament,own)
     if profileView.profileStats:GetParent()~=statsHost then
         profileView.profileStats:SetParent(statsHost);profileView.profileStats:SetFrameLevel(statsHost:GetFrameLevel()+1)
     end
-    profileView.profileStats:SetShown(overview or stats)
-    profileView.statsHeading:SetShown(stats and not own and not isTournament)
+    profileView.profileStats:SetShown(overview or (stats and own))
+    profileView.statsHeading:Hide()
     profileView.heroScene:SetShown(overview);profileView.rankStatus:SetShown(overview)
     profileView.footerArt:SetShown(overview)
     profileView.graphSummary:SetShown(overview)
@@ -1526,11 +1589,7 @@ function profile.Render()
     profileChoice:SetShown(profileTabs.active=="Career" and d.current>0)
     Place(profileChoice,profileView.profileHero,12,85,112,24)
     local statY=top+heroH+8
-    if profileTabs.active=="Statistics" and not own then
-        local source=shared and (shared.stats and " • Peer-reported totals" or " • Not shared") or hasProfile and " • Available ranked data" or " • Unavailable"
-        Set(profileView.statsHeading,"Player Statistics"..source,C.pale)
-        Place(profileView.statsHeading,profile,0,statY,w,22);statY=statY+26
-    end
+
     local summaryWidth=recordPane and recordPane.ContentWidth(w) or overview and identityWidth or w
     Place(profileView.profileStats,recordPane and recordPane.Content or overview and profileView.profileHero or profile,overview and left or recordPane and 0 or x,overview and heroH-61 or recordPane and 70 or statY,summaryWidth,overview and 53 or 62)
     for i,metric in ipairs(profileView.profileMetrics) do
@@ -1573,10 +1632,9 @@ function profile.Render()
         if shared and not localHistory and ns.CompetitivePreview and ns.CompetitivePreview.Local then localHistory=ns.CompetitivePreview.Local() end
         local model=ns.Rivalries.HistoryTogether(localHistory,profileId)
         local pane=profileView.EnsureTogether()
-        local y=statY+76
-        local ph=math.max(248,h-y-8)
-        Place(pane,profile,0,y,w,ph);pane:Show()
-        pane.Paint(model,w,ph)
+        local source=shared and (shared.stats and "Peer-reported totals • Not verified" or "No totals shared") or hasProfile and "Available ranked data • Locally observed" or "Player statistics unavailable"
+        Place(pane,profile,0,statY,w,math.max(1,h-statY-8));pane:Show()
+        pane.Paint(profileId,known and stat or {},source,model,w)
         return
     end
     local lowerH=math.max(122,math.min(177,h*.27))

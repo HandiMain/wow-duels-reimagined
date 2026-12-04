@@ -75,6 +75,64 @@ local function DecodeCounts(value)
     local w,l,u=value:match("^(%d+),(%d+),(%d+)$")
     return Counts(tonumber(w),tonumber(l),tonumber(u))
 end
+-- Extended aggregates are opt-in through a backwards-compatible s1 nonce.
+-- A dash means not observed/available; no individual records or identifiers.
+local detailKeys={"signedStreak","bestStreak","worstStreak","averageDuration","fastest","longest","dailyWins","dailyDuels","rival","days"}
+local function Details(value)
+    if type(value)~="table" then return nil end
+    local out={}
+    for i,key in ipairs(detailKeys) do
+        local n=value[key]
+        if n~=nil then
+            local min=i==1 and -8192 or 0
+            local max=i>=4 and i<=6 and 86400 or 8192
+            if type(n)~="number" or n~=n or n<min or n>max or n~=math.floor(n) then return nil end
+            out[key]=n
+        end
+    end
+    if out.bestStreak and out.signedStreak and out.signedStreak>out.bestStreak then return nil end
+    if out.worstStreak and out.signedStreak and -out.signedStreak>out.worstStreak then return nil end
+    if out.fastest and out.longest and out.fastest>out.longest then return nil end
+    if out.dailyWins and out.dailyDuels and out.dailyWins>out.dailyDuels then return nil end
+    return out
+end
+local function EncodeDetails(value)
+    local detail=Details(value)
+    if not detail or not next(detail) then return nil end
+    local fields={}
+    for i,key in ipairs(detailKeys) do fields[i]=detail[key]~=nil and tostring(detail[key]) or "-" end
+    return table.concat(fields,",")
+end
+local function DecodeDetails(value)
+    if type(value)~="string" or #value>64 then return nil end
+    local fields,n={},0
+    for field in (value..","):gmatch("([^,]*),") do
+        n=n+1;if n>#detailKeys then return nil end
+        if field~="-" then
+            if not field:match("^%-?%d+$") then return nil end
+            fields[detailKeys[n]]=tonumber(field)
+        end
+    end
+    if n~=#detailKeys or not next(fields) then return nil end
+    return Details(fields)
+end
+local function ReadDetails(data)
+    local p=data.personal
+    if type(p)~="table" then return nil end
+    local values={}
+    for _,key in ipairs({"signedStreak","bestStreak","worstStreak","averageDuration"}) do
+        local n=p[key]
+        if type(n)=="number" and n==n and n<math.huge and n>-math.huge then values[key]=math.floor(n+.5) end
+    end
+    if ns.PersonalRecords and ns.PersonalRecords.Evaluate then
+        local records=ns.PersonalRecords.Evaluate(data,"All Duels").values
+        for _,key in ipairs({"fastest","longest","dailyWins","dailyDuels","rival","days"}) do
+            local n=records[key]
+            if type(n)=="number" and n==n and n>=0 and n<math.huge then values[key]=math.floor(n+.5) end
+        end
+    end
+    return Details(values)
+end
 local function Build(api)
     local D={}
     local session,pending,received,cached
@@ -151,7 +209,7 @@ local function Build(api)
         if not Active(now) then return false,"Player address unavailable or communication restricted." end
         if pending or now-lastRequest<GAP then return false,"A request is pending or cooling down." end
         seq=seq+1
-        local nonce="s1-"..api.prefix.."-"..seq
+        local nonce="s1-e2-"..api.prefix.."-"..seq
         if not Token(nonce,40) then return false,"Request identity unavailable." end
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
@@ -205,16 +263,23 @@ local function Build(api)
                 local stats=Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
                 if stats then
                     local extra=response.."|"..stats.wins..","..stats.losses..","..stats.unknown
-                    if #extra<=237 then response=extra end
+                    if #extra<=237 then
+                        response=extra
+                        if nonce:sub(1,6)=="s1-e2-" then
+                            local detail=EncodeDetails(data.details)
+                            if detail and #response+#detail+1<=237 then response=response.."|"..detail end
+                        end
+                    end
                 end
             end
             if #response<=237 then api.send(response,sender) end
-        elseif mode=="A" and (#fields==12 or #fields==13 and nonce:sub(1,3)=="s1-") and Active(now) and pending and pending.nonce==nonce
+        elseif mode=="A" and (#fields==12 or #fields==13 and nonce:sub(1,3)=="s1-" or #fields==14 and nonce:sub(1,6)=="s1-e2-") and Active(now) and pending and pending.nonce==nonce
             and from==session.peer.guid and to==session.me.guid and key==session.peer.key then
             local model=Decode(fields,api.kind)
             if not model then return end
             local stats
-            if #fields==13 then stats=DecodeCounts(fields[13]);if not stats then return end end
+            if #fields>=13 then stats=DecodeCounts(fields[13]);if not stats then return end end
+            if #fields==14 then stats.details=DecodeDetails(fields[14]);if not stats.details then return end end
             pending=nil
             received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,expires=now+TTL}
             -- Only a validated reply populates this single session-local
@@ -267,7 +332,8 @@ local function ReadProfile()
         local personal=data.personal
         local stats=not data.storageReason and type(personal)=="table" and Counts(personal.wins,personal.losses,personal.unknown) or nil
         return {title=titles.equipped,background=collections.equipped.background,
-            border=collections.equipped.border,effect=collections.equipped.effect,pins=pins,stats=stats}
+            border=collections.equipped.border,effect=collections.equipped.effect,pins=pins,stats=stats,
+            details=stats and not data.recordingDisabled and ReadDetails(data) or nil}
     end)
     return ok and result or nil
 end
