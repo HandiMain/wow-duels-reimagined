@@ -99,7 +99,8 @@ local function NewLoadout(parent,changed)
     end
     local function Node(i,p,n)
         local b=nodes[i]
-        if not b then b=Cell(p);b:SetScript("OnEnter",TalentTooltip);nodes[i]=b end
+        if not b then b=Cell(p);nodes[i]=b end
+        b:SetScript("OnEnter",TalentTooltip);b.icon:Show();b.border:Show()
         b:SetParent(p);b.node=n
         b.icon:SetTexture(n.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         b.icon:SetDesaturated(n.rank==0);b.icon:SetAlpha(n.rank==0 and .38 or 1)
@@ -265,12 +266,6 @@ local function NewLoadout(parent,changed)
         noticeText:SetText(message);local nh=math.max(44,TextHeight(noticeText,w-24)+12)
         At(notice,root,0,y,w,nh);At(noticeText,notice,12,8,w-24,nh-12)
         y=y+nh+8;root:SetSize(w,y);return y
-    end
-    -- Reused frames may have been used for an empty-state row.
-    local draw=M.Draw
-    function M.Draw(...)
-        for _,b in ipairs(nodes) do b.icon:Show();b.border:Show() end
-        return draw(...)
     end
     return M
 end
