@@ -378,10 +378,12 @@ local function OpponentStatus(guid,canRank,why,unranked)
     -- communication, or other local ranked gates.
     return "Addon detected - "..(why or "Ranked unavailable"),recognitionColors.checking
 end
-local rankHelp="Select another player to check ranked availability."
+local rankHelp="Select another player"
 if ns.Tooltips then
-    ns.Tooltips.Bind(modeRank,{title="Ranked duels",outsideWindow=true,
-        detail=function() return rankHelp end})
+    ns.Tooltips.Bind(modeRank,function()
+        return ns.Tooltips.Context.Ranked(modeRank.rankAvailable,rankHelp)
+    end,true)
+    ns.Tooltips.Bind(modePractice,function()return ns.Tooltips.Context.Unranked()end,true)
 end
 local challenge,forfeit
 local lastRequest
@@ -856,7 +858,7 @@ local function Paint()
     if folded then return end
     note:SetTextColor(unpack(C.muted))
     if preview then
-        rankHelp="Visual preview only."
+        rankHelp="Visual preview only";modeRank.rankAvailable=false
         SetReactiveAccent("active")
         selectedTargetGuid=nil;Layout("active")
         modeRank.selected=true;modePractice.selected=false
@@ -870,6 +872,7 @@ local function Paint()
     end
     local sample=ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
     if sample then
+        rankHelp="Visual preview only";modeRank.rankAvailable=false
         SetReactiveAccent("idle")
         selectedTargetGuid=nil;Layout("selected",sample)
         state:SetText("Previous duel · Victory")
@@ -906,7 +909,7 @@ local function Paint()
     local intent=Settings.Get("practiceDuels")==true
     local idle=snap.state=="idle"
     local canRank,why,selectable=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
-    rankHelp=canRank and "Both clients currently advertise ranked availability. The duel still requires agreement and confirmed results." or (why or "Ranked unavailable")..". A missing reply does not prove the addon is absent."
+    rankHelp=why;modeRank.rankAvailable=canRank==true
     local liveMode=ns.CompetitiveLifecycle.GetSnapshot().duelMode
     local effectiveRank=idle and canRank and not intent or not idle and liveMode=="Ranked candidate"
     -- The gold mode is the effective duel type, not an unconfirmed preference.

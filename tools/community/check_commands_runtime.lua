@@ -68,3 +68,11 @@ assert(not help:find("/duels testhint",1,true),"temporary hint command must not 
 local beforeHint=#actions
 run("testhint")
 assert(#actions==beforeHint and output[#output]:find("Unknown command",1,true),"temporary hint command must be removed")
+
+-- Temporary S16 visual test uses the normal window guard and shared tooltip owner.
+local previewCount=0
+ns.Tooltips={PreviewNext=function()previewCount=previewCount+1;return "Ranked duels",previewCount,10 end}
+run("testtooltip");assert(shown and previewCount==1)
+run("testtooltip");assert(shown and previewCount==2)
+combat=true;run("testtooltip");assert(previewCount==2)
+combat=false;run("");assert(not shown)

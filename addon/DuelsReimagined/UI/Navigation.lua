@@ -360,10 +360,9 @@ for index, section in ipairs(sections) do
     end)
     local unavailable = section.key == "wargames" and
         not ns.Client.IsRetail()
-    ns.Tooltips.Bind(button, { title = section.label,
-        detail = section.key == "wargames" and
-            "Retail War Games let groups arrange private arena fights or let a host spectate two teams." or
-            ("Open the " .. section.label .. " section.") })
+    ns.Tooltips.Bind(button,function()
+        return ns.Tooltips.Context.Section(section.key,section.label)
+    end)
     if unavailable then
         button:SetEnabled(false)
         button:SetAlpha(0.42)
@@ -463,7 +462,7 @@ for index, section in ipairs(sections) do
         })
         ns.Tooltips.Bind(sub, {
             title = page.label,
-            detail = page.subtitle or ("Open the " .. page.label .. " page.")
+            detail = page.subtitle
         })
         pages[#pages + 1] = {
             button = sub, selected = subSelected, hover = subHover,

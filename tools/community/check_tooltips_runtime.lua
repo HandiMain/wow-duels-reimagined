@@ -76,6 +76,31 @@ assert(tip.alpha==0 and ns.Motion.GetRuntimeState().active==1)
 tick(.20);assert(tip.alpha==1 and not ns.Motion.GetRuntimeState().driver)
 a:Fire("OnLeave");assert(not tip.shown and not ns.Motion.GetRuntimeState().driver)
 local b=Frame(UIParent);b.left=550;b.right=650;b.top=790;b.bottom=740
+local context=ns.Tooltips.Context
+local function Contains(value,part)assert(value:find(part,1,true),part)end
+Contains(context.Ranked(true).detail,"Both players must agree")
+Contains(context.Ranked(true).detail,"Ranked availability confirmed")
+Contains(context.Ranked(false,"Opponent prefers Unranked").detail,"Both players must choose Ranked")
+Contains(context.Ranked(false,"Addon not confirmed").detail,"No reply does not mean")
+Contains(context.Ranked(false,"Competitive storage full").detail,"reached its limit")
+Contains(context.Ranked(false,"unknown").detail,"has not been confirmed")
+Contains(context.Unranked().detail,"without affecting your rating")
+Contains(context.Bookmark(false).detail,"latest five")
+Contains(context.Bookmark(true).detail,"Saved notes still protect")
+Contains(context.Review("Comparison").detail,"same game client")
+Contains(context.Review("Dual Review").detail,"when available")
+Contains(context.History("profile",false).detail,"No accessible profile")
+Contains(context.History("rival",true).detail,"head-to-head")
+Contains(context.History("review",true).detail,"exact duel")
+Contains(context.Section("matchhistory","Match History").detail,"completed Showdowns")
+assert(context.Section("unknown","Title").detail==nil)
+function b:SetMotionScriptsWhileDisabled(value)self.disabledHover=value end
+b.enabled=false
+ns.Tooltips.Bind(b,function()return context.History("profile",b:IsEnabled())end,true)
+assert(b.disabledHover==true)
+b:Fire("OnEnter");assert(heading.text=="View Opponent Profile");Contains(body.text,"No accessible profile")
+b:Fire("OnLeave");b.enabled=true
+b:Fire("OnEnter");Contains(body.text,"available Duelist Profile");b:Fire("OnLeave")
 reduced=true
 ns.Tooltips.Show(b,"Title only")
 assert(tip.shown and tip.alpha==1 and gradient.shown and not divider.shown and not body.shown)
@@ -109,11 +134,20 @@ ns.Tooltips.Show(b,"Window closed");assert(not tip.shown)
 ns.Tooltips.Show(b,{title="Launcher",outsideWindow=true});assert(tip.shown)
 ns.Tooltips.Hide(nil,true);assert(not tip.shown)
 assert(#frames==2,"one shared tooltip and existing motion driver")
+-- Temporary command presentation is the same tooltip, not a second renderer.
+local window=Frame(UIParent);ns.Window.frame=window
+for i=1,10 do
+    local title,index,total=ns.Tooltips.PreviewNext()
+    assert(title==heading.text and index==i and total==10 and tip.shown)
+end
+assert(#frames==3,"preview adds only a temporary anchor")
+enabled=false;assert(not ns.Tooltips.PreviewNext());enabled=true
+window:Hide();assert(not tip.shown,"preview hides with main window")
 -- Without native gradients the opaque skin remains and the decorative
 -- region stays hidden; the tooltip must still show readable text.
 CreateColor=nil
 assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
-local fallback=frames[3]
+local fallback=frames[4]
 ns.Tooltips.Show(b,{title="Fallback",outsideWindow=true})
 assert(fallback.shown and fallback.skinned and not fallback.textures[1].shown)
 ns.Tooltips.Hide(nil,true)

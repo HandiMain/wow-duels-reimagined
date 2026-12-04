@@ -187,7 +187,7 @@ Existing review selector uses existing favorite star atlas per recording; one cl
 
 ### S16 — Contextual Tooltips
 
-**Decision / status:** UNDECIDED / IDEA.
+**Decision / status:** BUILD AUTHORIZED / IMPLEMENTED — contextual wording and existing tooltip renderer; visual trial and cleanup pending.
 
 - **What:** Replace generic button descriptions with meaningful explanations.
 - **Proposed behavior / how:** Use existing shared Tooltips owner and feature-specific descriptions, including disabled reasons where helpful; do not reskin Blizzard tooltips or repeat obvious text.
@@ -350,3 +350,6 @@ When a candidate is decided, update its status, this log and the resume pointer 
 
 
 2026-12-04 — S15 owner approved the expanded ten-hint presentation and one-second sound delay in-game, requested removal of temporary test functionality, and authorized discussion of S16. Remove /duels testhint, forced-preview queue/cycle and acknowledgement bypass from shipped code. Retain all ten real evidence gates, account-wide acknowledgement, master setting, one hint per opening, delayed sound, and offline regression fixtures (including real-eligibility timing/cancellation and removed-command checks). No saved player data touched. Natural eligibility and full CI remain pending. Reopened Polestar UI/Welcome.lua and Gear/Tooltip.lua; Social Diary Core/Hints.lua, Features/Duels/Dev.lua and UI/Blizzard/Tooltip.lua. S16 idea: improve existing addon-only hover descriptions and disabled reasons; no new tooltip owner or Blizzard tooltip hooks. S14 remaining empty-state artwork deferred to final redesign/polish as requested. S16 not authorized to build.
+
+
+2026-12-04 — S16 owner authorized improvement of existing tooltips now; matching gold main-window border deferred to final visual design. Fresh reference review: Polestar Gear/Tooltip.lua (context-specific reasons and on-demand comparison), Polestar UI/Report.lua (guarded SetMotionScriptsWhileDisabled), Social Diary UI/Blizzard/Tooltip.lua (concise known information and no fabricated context). Retain one addon-only tooltip renderer and existing gradient, theme, scale, motion and preference. Provide meaningful navigation, ranked/unranked, recording preservation, review-tab and history-action descriptions; use existing eligibility and disabled state without hover-side networking or persistence. Replace generic click instruction with compact title-only fallback. Temporary /duels testtooltip cycles ten representative content variants through the real renderer and a noninteractive session-only anchor, then remove command and preview block after acceptance. No Blizzard tooltip hooks, new design assets or saved data. Native disabled-hover support is conditional on client API; live checks pending.

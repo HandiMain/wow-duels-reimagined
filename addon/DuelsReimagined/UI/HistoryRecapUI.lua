@@ -94,6 +94,11 @@ function U.Create(parent,actions)
             if not ns.CombatReviewPage.OpenHistoryReview(reviewKey,reviewOwner,reviewClient) then reviewButton:Hide() end
         end
     end)
+    if ns.Tooltips then
+        ns.Tooltips.Bind(profileButton,function(self)return ns.Tooltips.Context.History("profile",self:IsEnabled())end,true)
+        ns.Tooltips.Bind(rivalButton,function(self)return ns.Tooltips.Context.History("rival",self:IsEnabled())end,true)
+        ns.Tooltips.Bind(reviewButton,function()return ns.Tooltips.Context.History("review",true)end)
+    end
     reviewButton:Hide()
     local function Actions(w,y,height,hasRecording)
         local count=hasRecording and 3 or 2

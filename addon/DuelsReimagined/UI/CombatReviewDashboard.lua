@@ -295,7 +295,10 @@ function D.New(parent,onLayout)
     local tabButtons,cards,dots,bars={},{},{},{}
     local relayout,Switch
     local nav=CreateFrame("Frame",nil,f)
-    for i,title in ipairs(tabs) do local index=i;tabButtons[i]=Button(nav,title,function()Switch(index)end) end
+    for i,title in ipairs(tabs) do
+        local index=i;tabButtons[i]=Button(nav,title,function()Switch(index)end)
+        if ns.Tooltips then ns.Tooltips.Bind(tabButtons[i],function()return ns.Tooltips.Context.Review(tabs[index])end) end
+    end
     local selector=Panel(f)
     local SelectID,ReloadIDs,ChangeCollection
     local recent=Button(selector,"Recent Duels",function()ChangeCollection(false)end)
@@ -310,6 +313,11 @@ function D.New(parent,onLayout)
         ns.Settings.DeleteAcademySavedReview(revision);confirmDelete=nil
         ReloadIDs();SelectID(ids[1]);relayout()
     end)
+    if ns.Tooltips then
+        ns.Tooltips.Bind(recent,function()return ns.Tooltips.Context.Review("Recent Duels")end)
+        ns.Tooltips.Bind(saved,function()return ns.Tooltips.Context.Review("Saved Duels")end)
+        ns.Tooltips.Bind(delete,function()return ns.Tooltips.Context.Review("Delete saved")end)
+    end
     local pinStatus=Label(selector,"",11,C.muted,true)
     local classes={WARRIOR="Warrior",PALADIN="Paladin",HUNTER="Hunter",ROGUE="Rogue",PRIEST="Priest",
         DEATHKNIGHT="Death Knight",SHAMAN="Shaman",MAGE="Mage",WARLOCK="Warlock",MONK="Monk",
@@ -343,7 +351,7 @@ function D.New(parent,onLayout)
         b:SetScript("OnEnter",function(self)self.plate:SetTint(1,1,1);self.wash:SetAlpha(.34)end)
         b:SetScript("OnLeave",function(self)self.plate:SetTint(1,1,1);self.wash:SetAlpha(.18)end)
         if ns.Tooltips then ns.Tooltips.Bind(b.pin,function()
-            return {title=b.pin.favorite and "Remove bookmark" or "Save duel",detail=b.pin.favorite and "Notes remain saved when a bookmark is removed." or "Keep this recording in Saved Duels."}
+            return ns.Tooltips.Context.Bookmark(b.pin.favorite)
         end) end
         return b
     end

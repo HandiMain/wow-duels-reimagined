@@ -1306,8 +1306,9 @@ function Style.Action(parent, caption, variant, palette)
     -- the boxed help tooltip obscuring their illustration on hover.
     if not landingArt and ns.Tooltips and
         not (palette and palette.tooltip == false) then
-        ns.Tooltips.Bind(button, { title = caption,
-            detail = "Click to activate this action." })
+        -- Title-only fallback retains the label when a compact button truncates it.
+        -- Feature owners supply meaningful help instead of generic click instructions.
+        ns.Tooltips.Bind(button, { title = caption })
     end
     button.label = label
     return button

@@ -109,6 +109,14 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end
 end)
+-- TEMPORARY S16 VISUAL TEST: remove after owner approval.
+Register("testtooltip","Testing","Preview the next contextual tooltip.",function()
+    if not SafeOpen() or not EnsureWindow() then return end
+    if not ns.Tooltips or not ns.Tooltips.PreviewNext then Tell("Tooltip preview unavailable.");return end
+    local title,index,total=ns.Tooltips.PreviewNext()
+    if not title then Tell(index or "Tooltip preview unavailable.");return end
+    Tell("Tooltip preview "..index.."/"..total..": "..title)
+end)
 SLASH_DUELSREIMAGINED1="/duels"
 SlashCmdList.DUELSREIMAGINED=function(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")

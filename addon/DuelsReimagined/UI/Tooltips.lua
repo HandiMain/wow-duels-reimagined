@@ -7,6 +7,83 @@ local C = Style.color
 local Tooltips = {}
 ns.Tooltips = Tooltips
 
+-- Explanations describe the real action or its current availability.
+-- The caller supplies already-known state; hovering never requests peer
+-- data, reads combat logs, evaluates rating or writes preferences.
+local Context={}
+Tooltips.Context=Context
+local sectionHelp={
+    hall="See your dueling progress, recent activity and your Duelist Profile.",
+    leaderboard="Browse competitive standings based on confirmed ranked results.",
+    matchhistory="Find individual duels, grouped encounters, sessions and completed Showdowns.",
+    review="Inspect your own recorded abilities, combat moments and saved recordings.",
+    achievements="Track accomplishments and discover cosmetic rewards you can earn.",
+    tournaments="Browse, host or join eligible duel tournaments and follow their brackets.",
+    wargames="Arrange private arena matches or spectate two teams on Retail.",
+    addonstatus="Check which party or raid members are recognized by the addon.",
+    community="Meet contributors and players helping shape Duels Reimagined.",
+    patchnotes="See what has changed in recent addon updates.",
+    options="Adjust the interface, Duel Widget, sounds and combat effects.",
+}
+function Context.Section(key,title)
+    return {title=title,detail=sectionHelp[key]}
+end
+local rankReasons={
+    ["Select a player"]="Select another player to check ranked availability.",
+    ["Select another player"]="Select another player to check ranked availability.",
+    ["Checking opponent"]="Waiting for the other player's addon to respond.",
+    ["Addon not confirmed"]="The opponent's addon has not been confirmed. No reply does not mean they do not have it.",
+    ["Incompatible addon"]="The other player's addon is incompatible with this version.",
+    ["Opponent prefers Unranked"]="Your opponent currently prefers Unranked. Both players must choose Ranked.",
+    ["Ranked compatibility not confirmed"]="Matching ranked rules have not been confirmed.",
+    ["Ranked exchange unavailable"]="Ranked communication is unavailable.",
+    ["Communication unavailable"]="Ranked communication is unavailable right now.",
+    ["Competitive season unavailable"]="There is no available competitive season.",
+    ["Competitive storage unavailable"]="Local competitive history is unavailable.",
+    ["Competitive storage full"]="Local competitive history has reached its limit.",
+    ["Ranked history belongs to another calendar"]="Your saved ranked history belongs to a different competitive calendar.",
+    ["Previous result pending"]="Wait for the previous ranked result to finish processing.",
+    ["Tournament session active"]="Finish your tournament session before starting a ranked duel.",
+    ["Showdown active"]="Finish your Showdown before starting a ranked duel.",
+    ["Visual preview only"]="Actions are unavailable in this visual preview.",
+}
+function Context.Ranked(available,reason)
+    local detail="Ranked duels can affect your rating. Both players must agree and the result must be confirmed."
+    local status=available and "Ranked availability confirmed." or rankReasons[reason] or "Ranked availability has not been confirmed."
+    return {title="Ranked duels",detail=detail.."\n\n"..status,outsideWindow=true}
+end
+function Context.Unranked()
+    return {title="Unranked duels",detail="Duel without affecting your rating. Eligible completed duels still count toward personal history and achievements.",outsideWindow=true}
+end
+function Context.Bookmark(favorite)
+    if favorite then
+        return {title="Remove bookmark",detail="Remove this duel from your bookmarks. Saved notes still protect the recording; otherwise it only remains while retained in Recent Duels."}
+    end
+    return {title="Save duel",detail="Bookmark this recording so it stays in Saved Duels after rotating out of your latest five recent recordings."}
+end
+local reviewHelp={
+    Timeline="Follow observed abilities and combat moments in chronological order. Select a moment to inspect it.",
+    ["Duel Breakdown"]="Explore observed ability usage and important moments. Missing evidence is not treated as a mistake.",
+    Comparison="Compare two recordings from the same game client. Different duel lengths and evidence coverage affect the comparison.",
+    ["Dual Review"]="Inspect the latest matching opponent-shared recording when available. Your own review remains usable without it.",
+    Loadout="Inspect the equipment and talents recorded at duel start, where available.",
+    ["Recent Duels"]="Browse the latest five completed recordings. Bookmark or add a note to preserve a recording.",
+    ["Saved Duels"]="Browse recordings protected by a bookmark or saved note.",
+    ["Delete saved"]="Remove the selected saved entry and its protection, after confirming. A recent copy can still remain until it rotates out.",
+}
+function Context.Review(key)
+    return {title=key,detail=reviewHelp[key]}
+end
+function Context.History(key,available)
+    if key=="profile" then
+        return {title="View Opponent Profile",detail=available and "Inspect the opponent's available Duelist Profile." or "No accessible profile is available for this opponent right now."}
+    elseif key=="rival" then
+        return {title="View Rivalry",detail=available and "Open your recorded head-to-head results against this opponent." or "No usable head-to-head history is available for this opponent."}
+    elseif key=="review" then
+        return {title="Open Combat Review",detail="Open the recording linked to this exact duel, not just your most recent review."}
+    end
+end
+
 local WIDTH, PAD, GAP = 292, 14, 8
 local activeOwner
 
@@ -230,8 +307,12 @@ end
 
 -- Rebind updates descriptions without stacking duplicate hooks.
 -- Shared widget factories call this, as should future manually-built buttons.
-function Tooltips.Bind(region, info)
+function Tooltips.Bind(region, info, whileDisabled)
     if not region or not region.HookScript then return end
+    -- Native hover support when available; never enable a disabled action.
+    if whileDisabled and type(region.SetMotionScriptsWhileDisabled)=="function" then
+        pcall(region.SetMotionScriptsWhileDisabled,region,true)
+    end
     region._duelsTooltipInfo = info
     if region._duelsTooltipBound then return end
     region._duelsTooltipBound = true
@@ -244,3 +325,37 @@ function Tooltips.Bind(region, info)
     region:HookScript("OnMouseDown", function(self) Tooltips.Hide(self, true) end)
 end
 
+
+-- TEMPORARY S16 VISUAL TEST: reuse the real content helpers and renderer.
+-- No gameplay actions, fake history, settings writes or saved preview state.
+do
+    local anchor,index
+    local examples={
+        function()return Context.Ranked(true)end,
+        function()return Context.Ranked(false,"Opponent prefers Unranked")end,
+        function()return Context.Ranked(false,"Addon not confirmed")end,
+        Context.Unranked,
+        function()return Context.Bookmark(false)end,
+        function()return Context.Bookmark(true)end,
+        function()return Context.Review("Comparison")end,
+        function()return Context.Review("Dual Review")end,
+        function()return Context.History("profile",false)end,
+        function()return Context.Section("matchhistory","Match History")end,
+    }
+    function Tooltips.PreviewNext()
+        if not Tooltips.Enabled() then return nil,"Enable Show addon tooltips in Options first." end
+        local window=ns.Window and ns.Window.frame
+        if not window or not window:IsVisible() then return nil,"Open Duels first." end
+        if not anchor then
+            anchor=CreateFrame("Frame",nil,window)
+            anchor:SetSize(1,1);anchor:SetPoint("CENTER",window,"CENTER",-160,0)
+            anchor:EnableMouse(false)
+            window:HookScript("OnHide",function()Tooltips.Hide(anchor,true)end)
+        end
+        index=(index or 0)%#examples+1
+        local info=examples[index]()
+        info.anchor="RIGHT"
+        Tooltips.Show(anchor,info)
+        return info.title,index,#examples
+    end
+end
