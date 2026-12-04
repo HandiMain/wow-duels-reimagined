@@ -109,6 +109,13 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end
 end)
+-- TEMPORARY S15 VISUAL TEST: remove this command after in-game approval.
+Register("testhint","Testing","Queue the next contextual hint preview.",function()
+    if not SafeOpen() then return end
+    if not ns.Feedback or not ns.Feedback.QueueDiscoveryPreview then Tell("Hint preview unavailable.");return end
+    local title,index,total=ns.Feedback.QueueDiscoveryPreview()
+    Tell("Hint preview "..index.."/"..total..": "..title..". "..(ns.Window.frame:IsShown() and "Close and reopen Duels." or "Open Duels to see it."))
+end)
 SLASH_DUELSREIMAGINED1="/duels"
 SlashCmdList.DUELSREIMAGINED=function(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")

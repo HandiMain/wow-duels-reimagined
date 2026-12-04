@@ -122,6 +122,29 @@ local function check()
     Close();anchors.hall:Show();assert(Open());Event("CINEMATIC_START")
     assert(not HasText("Your duelist journey begins") and not seen[careerID])
     Close()
+    -- TEMPORARY S15 VISUAL TEST: exercise the exact production renderer.
+    for key in pairs(seen) do seen[key]=nil end
+    for key in pairs(reviews) do reviews[key]=nil end
+    milestones.rows={};showcase.byId={};showcase.saved={};collection.rows={};collection.saved={}
+    assert(not Open())
+    local title,index,total=Feedback.QueueDiscoveryPreview()
+    assert(title=="Review your duels" and index==1 and total==5)
+    assert(not Feedback.ShowDiscoveryOnOpen() and not HasText(title),"preview must wait until reopen")
+    Close();combat=true;assert(not Open());Close();combat=false
+    assert(Open() and HasText(title));Click("Got it");assert(not seen[reviewID] and not HasText(title));Close()
+    local expected={"Keep a duel worth revisiting","Your duelist journey begins","Show your achievements","Make your profile your own"}
+    for i,name in ipairs(expected) do
+        local actual,index=Feedback.QueueDiscoveryPreview()
+        assert(actual==name and index==i+1)
+        assert(Open() and HasText(name));Click("X");Close()
+    end
+    assert(next(seen)==nil,"preview must not acknowledge real discoveries")
+    assert(not Open(),"preview cannot enable real hints");Close()
+    seen[reviewID]=true;assert(Feedback.QueueDiscoveryPreview()=="Review your duels")
+    assert(Open() and HasText("Review your duels"));Feedback.RefreshContextHint()
+    assert(HasText("Review your duels"),"preview works after real acknowledgement")
+    Event("PLAYER_REGEN_DISABLED");assert(not HasText("Review your duels"));Close()
+    print("S15 temporary preview: PASS (open-only, all five, combat, no acknowledgement, repeatability)")
 end
 check()
 print("S15 contextual discovery: PASS (evidence, open-only, one offer, acknowledgement, existing use, combat, cinematic, handbook, unavailable)")

@@ -259,6 +259,14 @@ local contextual = {
 }
 local anchors, hint, hintTitle, hintBody, hintEvents = {}
 local activeHint, offered
+-- TEMPORARY S15 VISUAL TEST: session-only queue; remove after owner approval.
+local previewOrder={"review","favorite","career","showcase","collection"}
+local previewIndex=1
+local queuedPreview,activePreview
+function Feedback.QueueDiscoveryPreview()
+    queuedPreview=contextual[previewOrder[previewIndex]]
+    return queuedPreview.title,previewIndex,#previewOrder
+end
 local function Pending(spec)
     local anchor=anchors[spec.anchor]
     return anchor and anchor:IsVisible() and not Settings.HasSeenDiscovery(spec.id)
@@ -363,12 +371,12 @@ local function Choose()
     end
 end
 function Feedback.HideDiscovery()
-    activeHint=nil
+    activeHint=nil;activePreview=nil
     if hintEvents then hintEvents:UnregisterAllEvents() end
     if hint then hint:Hide() end
 end
 function Feedback.RefreshContextHint()
-    if activeHint and Settings.HasSeenDiscovery(activeHint.id) then Feedback.HideDiscovery() end
+    if activeHint and not activePreview and Settings.HasSeenDiscovery(activeHint.id) then Feedback.HideDiscovery() end
 end
 function Feedback.RegisterDiscoveryAnchor(key,button)
     if key~="review" and key~="hall" and key~="achievements" then return end
@@ -398,7 +406,7 @@ local function BuildDiscovery()
     hintBody:SetJustifyV("TOP");hintBody:SetWordWrap(true)
     local function Dismiss()
         local spec=activeHint
-        if spec then Settings.MarkDiscoverySeen(spec.id) end
+        if spec and not activePreview then Settings.MarkDiscoverySeen(spec.id) end
         Feedback.HideDiscovery()
     end
     local close=Style.Action(hint,"X","footer",{plate="studioControl",fontSize=12,text=C.pale,tooltip=false})
@@ -407,16 +415,20 @@ local function BuildDiscovery()
     got:SetSize(96,28);got:SetPoint("BOTTOMRIGHT",hint,"BOTTOMRIGHT",-14,11);got:SetScript("OnClick",Dismiss)
     hintEvents=CreateFrame("Frame")
     hintEvents:SetScript("OnEvent",Feedback.HideDiscovery)
-    hint:HookScript("OnHide",function() activeHint=nil;hintEvents:UnregisterAllEvents() end)
+    hint:HookScript("OnHide",function() activeHint=nil;activePreview=nil;hintEvents:UnregisterAllEvents() end)
     hint:Hide()
 end
 function Feedback.ShowDiscoveryOnOpen()
     if offered or not Window.frame:IsVisible() then return false end
     offered=true
     if Blocked() then return false end
-    local spec=Read(Choose)
-    if not spec or not Pending(spec) or Blocked() then return false end
+    local testing=queuedPreview~=nil
+    local spec=queuedPreview or Read(Choose)
+    if not spec or Blocked() then return false end
     local target=anchors[spec.anchor]
+    if testing then
+        if not target or not target:IsVisible() then return false end
+    elseif not Pending(spec) then return false end
     BuildDiscovery()
     hintTitle:SetText(spec.title);hintBody:SetText(spec.body)
     if Style.ConstrainText then
@@ -424,7 +436,10 @@ function Feedback.ShowDiscoveryOnOpen()
         Style.ConstrainText(hintBody,296,57,11,true)
     end
     hint:ClearAllPoints();hint:SetPoint("LEFT",target,"RIGHT",24,0)
-    activeHint=spec
+    activeHint=spec;activePreview=testing
+    if testing then
+        queuedPreview=nil;previewIndex=previewIndex%#previewOrder+1
+    end
     hintEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
     hintEvents:RegisterEvent("CINEMATIC_START")
     hint:Show()
