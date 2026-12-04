@@ -243,7 +243,8 @@ local function PaintFold()
     Place(close,282,6+dy,22,22)
     Place(header,0,0,230,folded and FOLDED_HEIGHT or 35)
     expandedFace:SetShown(not folded)
-    foldButton:SetGlyph(folded and "FoldDown" or "FoldUp")
+    local up=Settings.Get("duelHUDGrowUp")==true
+    foldButton:SetGlyph((folded~=up) and "FoldDown" or "FoldUp")
     ns.Motion.Fade(foldButton.chosen,folded and .42 or 0,ns.Motion.Duration("quick"))
     for _,part in ipairs(expandedTop) do part:SetShown(not folded) end
 end
@@ -1036,12 +1037,28 @@ function H.ScheduleTournamentRefresh()
 end
 function H.ApplyPosition()
     if dragging then return end
-    local x,y=Settings.GetDuelHUDPosition()
+    local x,y,format=Settings.GetDuelHUDPosition()
     local ratio=UIParent:GetEffectiveScale()/root:GetEffectiveScale()
+    local w,h=UIParent:GetWidth()*ratio,UIParent:GetHeight()*ratio
+    if w<=0 or h<=0 then return end
+    local point=Settings.Get("duelHUDGrowUp")==true and "BOTTOM" or "TOP"
+    local oldPoint=format or "TOP"
+    local px,py=w*x,h*y+(format and 0 or HEIGHT/2)
+    if point~=oldPoint then
+        -- Re-pin at the opposite edge of the CURRENT visible rectangle.
+        -- Do not flip the contents or move the window when changing modes.
+        local height=root:GetHeight()
+        local cx,cy
+        if root:IsShown() and H.positionAnchor==oldPoint then cx,cy=root:GetCenter() end
+        if cx and cy then px=cx;py=cy+(point=="TOP" and height/2 or -height/2)
+        else py=py+(point=="TOP" and height or -height) end
+        px=math.max(0,math.min(w,px));py=math.max(0,math.min(h,py))
+        format=point
+        Settings.SetDuelHUDPosition(px/w,py/h,format)
+    end
     root:ClearAllPoints()
-    -- Store the expanded centre as before, but anchor the actual top edge.
-    -- Folding therefore never moves the title or its notification anchor.
-    root:SetPoint("TOP",UIParent,"BOTTOMLEFT",UIParent:GetWidth()*x*ratio,UIParent:GetHeight()*y*ratio+HEIGHT/2)
+    root:SetPoint(point,UIParent,"BOTTOMLEFT",px,py)
+    H.positionAnchor,H.positionFormat=point,format
     if ns.Notifications then ns.Notifications.Reanchor() end
     AlignPreparation()
 end
@@ -1049,13 +1066,27 @@ local function StopDrag()
     if not dragging then return end
     dragging=false;root:StopMovingOrSizing()
     local x,y=root:GetCenter()
-    if y then y=y+(root:GetHeight()-HEIGHT)/2 end
+    local point=H.positionAnchor or "TOP"
+    local format=H.positionFormat
     local ratio=root:GetEffectiveScale()/UIParent:GetEffectiveScale()
     if x and y and UIParent:GetWidth()>0 and UIParent:GetHeight()>0 then
-        Settings.SetDuelHUDPosition(x*ratio/UIParent:GetWidth(),y*ratio/UIParent:GetHeight())
+        local edge=y+(point=="TOP" and root:GetHeight()/2 or -root:GetHeight()/2)
+        local savedY=edge-(format and 0 or HEIGHT/2)
+        local normalized=savedY*ratio/UIParent:GetHeight()
+        if not format and (normalized<0 or normalized>1) then
+            -- A legacy virtual centre cannot express every screen-edge placement.
+            format=point;normalized=edge*ratio/UIParent:GetHeight()
+        end
+        Settings.SetDuelHUDPosition(x*ratio/UIParent:GetWidth(),normalized,format)
     end
-    if ns.Notifications then ns.Notifications.Reanchor() end
+    -- StartMoving can replace the original anchor. Restore the chosen pin
+    -- immediately so the next adaptive resize uses the correct edge.
+    H.ApplyPosition()
     H.ApplyOpacity();AlignPreparation()
+end
+function H.ApplyGrowthDirection()
+    if not ready then return end
+    StopDrag();PaintFold();H.ApplyPosition()
 end
 header:SetScript("OnDragStart",function()
     if Settings.Get("duelHUDLocked") or Combat() then return end
@@ -1081,16 +1112,18 @@ local function ProbeSelected()
     end
 end
 function H.IsFolded() return folded end
-function H.Fold(value)
+function H.Fold(value,restoring)
     local want=value==true
     if want==folded then return end
     StopDrag();StopLayout();CancelProbeRetry();ClearReactiveAccent();folded=want
+    if not restoring then Settings.Set("duelHUDFolded",folded) end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     if folded then if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
     content:Hide()
     if folded then root:SetHeight(FOLDED_HEIGHT) end
-    PaintFold();H.ApplyPosition()
+    PaintFold()
+    if not restoring then H.ApplyPosition() end
     if not folded and root:IsShown() then rankDirty=true;Receive(ns.DuelDetection.GetSnapshot());ProbeSelected() end
     UpdateDriver()
 end
@@ -1291,6 +1324,9 @@ local login=CreateFrame("Frame");login:RegisterEvent("PLAYER_LOGIN")
 login:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then
         login:UnregisterAllEvents();ready=true
+        -- SavedVariables are available by PLAYER_LOGIN. Restore user intent
+        -- before showing the widget, without writing defaults over saved data.
+        if Settings.Get("duelHUDFolded")==true then H.Fold(true,true) else PaintFold() end
         -- The visibility owner stays subscribed while its HUD is hidden.
         pcall(login.RegisterEvent,login,"PLAYER_ENTERING_WORLD")
         pcall(login.RegisterEvent,login,"ZONE_CHANGED_NEW_AREA")

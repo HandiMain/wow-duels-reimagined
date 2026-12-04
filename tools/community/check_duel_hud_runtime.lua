@@ -32,7 +32,7 @@ function methods:SetScale(v)self.scale=v end
 function methods:GetScale()return self.scale or 1 end
 function methods:GetEffectiveScale()return self.scale or 1 end
 function methods:GetFrameLevel()return 1 end
-function methods:GetCenter()return self.point[4],self.point[5]-self.h/2 end
+function methods:GetCenter()return self.point[4],self.point[5]+(self.point[1]=="BOTTOM" and self.h/2 or -self.h/2) end
 function methods:RegisterEvent(e)self.events[e]=true end
 function methods:UnregisterAllEvents()self.events={}end
 local function Frame(parent)
@@ -51,7 +51,7 @@ local function FlushTimers()local list=pendingTimers;pendingTimers={};for _,t in
 InCombatLockdown=function()return false end
 local C=setmetatable({}, {__index=function(t,k)local v={1,1,1,1};rawset(t,k,v);return v end})
 local prefs={duelHUDEnabled=true,duelHUDLocked=false,duelHUDScale=1}
-local px,py=.4,.5
+local px,py,positionFormat=.4,.5,nil
 local fits,anchors,subscribers=0,0,0
 local fitted={}
 local snap={state="idle"}
@@ -74,8 +74,9 @@ local ns={
     Style={color=C,Text=function(p,t)local f=Frame(p);f:SetText(t);return f end,
         ConstrainText=function(label,w,h)assert(w>0 and h>0);fits=fits+1;fitted[label]=true end,
         Plate=noop,FeedbackOverlay=function(p)return Frame(p)end},
-    Settings={Get=function(k)return prefs[k] end,GetDuelHUDPosition=function()return px,py end,
-        SetDuelHUDPosition=function(x,y)px,py=x,y end},
+    Settings={Get=function(k)return prefs[k] end,GetDuelHUDPosition=function()return px,py,positionFormat end,
+        Set=function(k,v)prefs[k]=v end,
+        SetDuelHUDPosition=function(x,y,anchor)px,py,positionFormat=x,y,anchor end},
     Motion={Fade=function(f,a)f.alpha=a end,Duration=function()return .1 end,Stop=noop,Value=function(key,from,to,_,apply)apply(key,(from+to)/2);apply(key,to)end},Widgets={PressFeedback=noop},
     Chrome={Sharp=function(t)return t end},
     Header={CreateHUDButton=function(p,name,size)
@@ -127,7 +128,7 @@ assert(foldBacking.w==330 and foldBacking.h==36 and not foldBacking:IsVisible())
 assert(expandedFace:IsVisible() and title.point[5]==-4)
 local top=root.point[5];local frameCount=#frames
 arrow.scripts.OnClick()
-assert(H.IsFolded() and root:IsShown() and root:GetHeight()==42 and root.point[5]==top)
+assert(H.IsFolded() and prefs.duelHUDFolded==true and root:IsShown() and root:GetHeight()==42 and root.point[5]==top)
 assert(not ranked:IsVisible() and arrow:IsVisible() and not root:GetScript("OnUpdate") and subscribers==2)
 assert(foldTrim:IsVisible() and arrow.chosen.alpha==.42)
 assert(foldBacking:IsVisible() and foldFace:IsVisible() and not expandedFace:IsShown())
@@ -139,7 +140,7 @@ header.scripts.OnDragStart();root.point[4]=720;root.point[5]=650
 header.scripts.OnDragStop()
 assert(math.abs(px-.5)<.0001 and math.abs(py-(650-155)/900)<.0001)
 arrow.scripts.OnClick()
-assert(not H.IsFolded() and root:GetHeight()==248 and math.abs(root.point[5]-650)<.001)
+assert(not H.IsFolded() and prefs.duelHUDFolded==false and root:GetHeight()==248 and math.abs(root.point[5]-650)<.001)
 assert(ranked:IsVisible() and root:GetScript("OnUpdate") and subscribers==2)
 assert(not foldTrim:IsShown() and arrow.chosen.alpha==0)
 assert(expandedFace:IsVisible() and title.point[5]==-4 and arrow.point[5]==-6)
@@ -214,6 +215,36 @@ Select(nil);H.Fold(true);FlushTimers();assert(root:GetHeight()==42)
 H.Fold(false);assert(root:GetHeight()==84)
 Select("target");assert(root:GetHeight()==248 and root.point[5]==top and #frames==frameCount)
 print("Adaptive HUD mock: PASS (idle/invalid/selected/pending/incoming/active/result, debounce, target lock, timer, fold, anchor, no new frames)")
+
+do
+    local oldTop=root.point[5]
+    local oldBottom=oldTop-root:GetHeight()
+    prefs.duelHUDGrowUp=true;H.ApplyGrowthDirection()
+    assert(root.point[1]=="BOTTOM" and math.abs(root.point[5]-oldBottom)<.001 and positionFormat=="BOTTOM")
+    assert(arrow.art.texture=="FoldDown.png")
+    Select(nil);FlushTimers();assert(root:GetHeight()==84 and root.point[5]==oldBottom)
+    Select("target");assert(root:GetHeight()==248 and root.point[5]==oldBottom)
+    H.Fold(true);assert(prefs.duelHUDFolded and root:GetHeight()==42 and root.point[5]==oldBottom)
+    assert(arrow.art.texture=="FoldUp.png")
+    H.Fold(false);assert(not prefs.duelHUDFolded and root:GetHeight()==248 and root.point[5]==oldBottom)
+    header.scripts.OnDragStart();root.point[4]=720;root.point[5]=290;header.scripts.OnDragStop()
+    assert(positionFormat=="BOTTOM" and math.abs(py-290/900)<.001 and root.point[1]=="BOTTOM")
+    assert(math.abs(root.point[5]-290)<.001)
+    local upTop=root.point[5]+root:GetHeight()
+    prefs.duelHUDGrowUp=false;H.ApplyGrowthDirection()
+    assert(root.point[1]=="TOP" and positionFormat=="TOP" and math.abs(root.point[5]-upTop)<.001)
+    assert(arrow.art.texture=="FoldUp.png" and #frames==frameCount)
+    prefs.duelHUDGrowUp=true;H.ApplyGrowthDirection()
+    H.Fold(true);prefs.duelHUDEnabled=false;H.Refresh()
+    assert(not root:IsShown() and prefs.duelHUDFolded)
+    local x,y,anchor=px,py,positionFormat
+    prefs.duelHUDEnabled=true;H.Refresh()
+    assert(H.IsFolded() and root:GetHeight()==42 and root.point[1]=="BOTTOM")
+    assert(px==x and py==y and positionFormat==anchor)
+    H.Fold(false);prefs.duelHUDGrowUp=false;H.ApplyGrowthDirection()
+    print("Widget direction and fold persistence: PASS (saved intent, fixed edge, re-pin, drag, visibility, glyphs)")
+end
+
 -- Presentation and click recheck use the detector availability contract, not a second range owner.
 local challengeButton
 for _,f in ipairs(frames) do if f.text=="Challenge Unranked" and f:IsVisible() then challengeButton=f.parent;break end end

@@ -270,6 +270,8 @@ local hudEnabledRow=AddToggle(hudCard,"widget","duelHUDEnabled","Show Duel Widge
     "Show the independent duel companion, separate from the floating access icon.",-90,false)
 local hudLockRow=AddToggle(hudCard,"widget","duelHUDLocked","Lock position",
     "Prevent moving the duel companion by its header.",-119,false)
+hudCard.growthRow=AddToggle(hudCard,"widget","duelHUDGrowUp","Grow upward",
+    "Expand above the bottom edge instead of below the top edge.",-149,false)
 hudCard.familiarRow=AddToggle(hudCard,"widget","duelHUDFamiliar","Familiar opponents",
     "Show your local head-to-head history when targeting a previously dueled player.",-178,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
@@ -674,7 +676,7 @@ do
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
-        {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudScale),E(hudOpacity),A(resetHUD),
+        {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
             E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow),A(editTournamentHUD)}},
         {card=preparationCard,entries={E(preparationRow)}},
         {card=appearanceCard,entries={E(matchFontRow),E(availability)}},

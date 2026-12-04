@@ -135,6 +135,8 @@ local boolDefaults = {
     duelHUDEnabled = true,
     duelHUDHideInstances = true,
     duelHUDLocked = false,
+    duelHUDFolded = false,
+    duelHUDGrowUp = false,
     duelHUDSessionStats = true,
     duelHUDFamiliar = true,
     showdownCountdown = true,
@@ -951,13 +953,17 @@ function Settings.GetDuelHUDPosition()
     local db=ReadDB();local p=db and db.duelHUDPosition
     if type(p)=="table" and type(p.x)=="number" and type(p.y)=="number"
         and p.x==p.x and p.y==p.y and p.x>=0 and p.x<=1 and p.y>=0 and p.y<=1 then
-        return p.x,p.y
+        local anchor=(p.anchor=="TOP" or p.anchor=="BOTTOM") and p.anchor or nil
+        return p.x,p.y,anchor
     end
     return .30,.52
 end
-function Settings.SetDuelHUDPosition(x,y)
-    if type(x)~="number" or type(y)~="number" or x~=x or y~=y then return end
-    WriteDB().duelHUDPosition={x=math.max(0,math.min(1,x)),y=math.max(0,math.min(1,y))}
+-- Untagged positions retain their original virtual expanded-centre format.
+-- New edge-pinned positions are normalized to the UIParent dimensions.
+function Settings.SetDuelHUDPosition(x,y,anchor)
+    if type(x)~="number" or type(y)~="number" or x~=x or y~=y or math.abs(x)==math.huge or math.abs(y)==math.huge then return end
+    WriteDB().duelHUDPosition={x=math.max(0,math.min(1,x)),y=math.max(0,math.min(1,y)),
+        anchor=(anchor=="TOP" or anchor=="BOTTOM") and anchor or nil}
 end
 function Settings.ResetDuelHUDPosition()
     WriteDB().duelHUDPosition=nil
@@ -1175,6 +1181,12 @@ function Settings.Set(key, value)
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "warGamesConsent" then
         if ns.WarGames then ns.WarGames.PreferenceChanged() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key=="duelHUDFolded" then
+        -- The widget owns its live fold transition; this setting only saves it.
+        return
+    elseif key=="duelHUDGrowUp" then
+        if ns.DuelHUD then ns.DuelHUD.ApplyGrowthDirection() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats" or key=="duelHUDFamiliar"
         or key:match("^duelHUDHide") or key=="duelHUDInstanceNotice" or key=="duelHUDRematch" then
