@@ -337,6 +337,7 @@ local scenes={
     activity={path=sceneRoot.."HallActivity.png",aspect=4,alpha=.52},
     leaderboard={path=sceneRoot.."HallLeaderboard.png",aspect=4,alpha=.52},
     progression={path=sceneRoot.."HallProgression.png",aspect=8,alpha=.47},
+    placement={path="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementPanel.png",aspect=3,alpha=.94,maxAlpha=.94},
     careerFirst={path=sceneRoot.."CareerFirstVictory.png",aspect=4,alpha=.55},
     careerBattle={path=sceneRoot.."CareerBattleTested.png",aspect=4,alpha=.55},
     careerStreak={path=sceneRoot.."CareerStreak.png",aspect=4,alpha=.55},
@@ -353,6 +354,7 @@ function Style.Atmosphere(parent,scene,opts)
     local top=opts.top or inset
     local right=opts.right or inset
     local rightFit=opts.fit=="right"
+    local leftCrop=opts.fit=="left"
     if rightFit then
         texture:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-right,-top)
     else
@@ -365,6 +367,20 @@ function Style.Atmosphere(parent,scene,opts)
     if texture.SetTexelSnappingBias then texture:SetTexelSnappingBias(0) end
     local view={texture=texture,enabled=true,populated=false,strength=0,sourceAspect=1}
     parent._duelsAtmosphere=view
+    -- Feather the scene itself rather than paint a rectangular image over
+    -- the skin. A single optional mask follows the actual scene geometry;
+    -- its gradient remains independent of the scene's aspect crop.
+    if opts.integrated and parent.CreateMaskTexture and texture.AddMaskTexture then
+        local ok,mask=pcall(function()
+            local m=parent:CreateMaskTexture()
+            if not m then return nil end
+            m:SetTexture(sceneRoot.."PanelFadeMask.png","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+            m:SetAllPoints(texture)
+            texture:AddMaskTexture(m)
+            return m
+        end)
+        if ok then view.mask=mask end
+    end
     local function Fit()
         local w,h=parent:GetWidth()-inset-right,parent:GetHeight()-top-inset
         if w<=0 or h<=0 then texture:Hide();return end
@@ -377,7 +393,8 @@ function Style.Atmosphere(parent,scene,opts)
             texture:SetWidth(math.min(w,h*sourceAspect))
             l=math.max(0,1-aspect/sourceAspect)
         elseif aspect<sourceAspect then
-            local crop=(1-aspect/sourceAspect)/2;l,r=crop,1-crop
+            if leftCrop then r=aspect/sourceAspect
+            else local crop=(1-aspect/sourceAspect)/2;l,r=crop,1-crop end
         elseif aspect>sourceAspect then
             local crop=(1-sourceAspect/aspect)/2;t,b=crop,1-crop
         end
@@ -396,7 +413,7 @@ function Style.Atmosphere(parent,scene,opts)
             local ok,result=pcall(texture.SetTexture,texture,art.path)
             self.available=ok and result~=false
             self.sourceAspect=opts.aspect or art.aspect
-            self.strength=math.max(0,math.min(.55,opts.alpha or art.alpha))
+            self.strength=math.max(0,math.min(art.maxAlpha or .55,opts.alpha or art.alpha))
         else
             self.strength=0
         end

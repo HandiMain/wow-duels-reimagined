@@ -548,6 +548,28 @@ do
     card:SetSize(620,68);card.scripts.OnSizeChanged(card);assert(illustration.texture:IsShown())
     assert(not card:GetScript("OnUpdate"))
     print("S11 milestone art: PASS (right fit, crop, all scene keys, missing scene, narrow card, reuse)")
+    local hero=Frame(nil);hero:SetSize(602,204)
+    local create=hero.CreateTexture
+    function hero:CreateTexture(...)
+        local t=create(self,...)
+        function t:SetTexCoord(...)self.uv={...}end
+        function t:AddMaskTexture(m)self.mask=m end
+        return t
+    end
+    function hero:CreateMaskTexture()return Frame(self) end
+    n=#frames
+    local hd=sty.Style.Atmosphere(hero,"placement",{fit="left",top=2,inset=2,integrated=true,tint=1})
+    assert(#frames-n==2 and hd.texture.mask==hd.mask and hd.mask~=nil)
+    assert(hd.mask.texture=="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Atmosphere\\PanelFadeMask.png")
+    assert(hd.texture.texture=="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementPanel.png")
+    assert(hd.sourceAspect==3 and math.abs(hd.texture:GetAlpha()-.94)<.0001)
+    assert(hd.texture.uv[1]==0 and hd.texture.uv[2]<1)
+    hero:SetSize(804,204);hero.scripts.OnSizeChanged(hero)
+    assert(hd.texture.uv[1]==0 and hd.texture.uv[2]==1 and hd.texture.uv[3]>0)
+    hd:SetScene("leaderboard");assert(math.abs(hd.texture:GetAlpha()-.52)<.0001)
+    assert(#frames-n==2 and not hero:GetScript("OnUpdate"))
+    print("S13 integrated scenery: PASS (single feather mask, HD scene, aspect crop, reuse, ordinary opacity)")
+
 end
 
 sty.Style.Text(parent,"x",11)

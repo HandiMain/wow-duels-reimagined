@@ -150,7 +150,7 @@ end
 local function Header(parent,title,icon,scene)
     local f=Panel(parent)
     if scene and S.Atmosphere then
-        f.atmosphere=S.Atmosphere(f,scene,{top=38,inset=6})
+        f.atmosphere=S.Atmosphere(f,scene,{top=2,inset=2,integrated=true})
     end
     local label=T(f,title,17,C.pale)
     if icon then
@@ -159,6 +159,7 @@ local function Header(parent,title,icon,scene)
     else label:SetPoint("TOPLEFT",f,"TOPLEFT",12,-9) end
     label:SetHeight(22);label:SetPoint("RIGHT",f,"RIGHT",-12,0)
     local line=Hair(f);line:ClearAllPoints();line:SetPoint("TOPLEFT",f,"TOPLEFT",10,-35);line:SetPoint("TOPRIGHT",f,"TOPRIGHT",-10,-35);line:SetHeight(1)
+    if scene then line:SetAlpha(.24) end
     return f,label
 end
 local function Metric(parent,label)
@@ -596,29 +597,35 @@ local hall=Page("overview","Welcome to the Hall","Your dueling journey starts he
 -- Its background layer sits behind the native page labels and controls.
 local hallBackdrop=CreateFrame("Frame",nil,hall)
 hallBackdrop:SetFrameLevel(hall:GetFrameLevel())
-if S.Atmosphere then S.Atmosphere(hallBackdrop,"progression",{top=0,inset=0,alpha=.33,tint=.90}) end
+if S.Atmosphere then S.Atmosphere(hallBackdrop,"progression",{top=0,inset=0,alpha=.33,tint=.90,integrated=true}) end
 local hallRule=ns.Chrome.Divider(hall,300,12)
 local myProfileLink=Action(hall,"My Profile",function() U.OpenMyProfile() end)
 -- Rank has the dominant surface; stats are a separate, quieter companion.
 local hero=CreateFrame("Frame",nil,hall)
 S.Skin(hero,{.075,.045,.025,1},{corner=10,edge=C.gold,light={.38,.22,.085,1},dark=C.window,shine=.24,shade=.24,rim=.9})
-if S.Atmosphere then S.Atmosphere(hero,"leaderboard",{top=4,inset=4,alpha=.50,tint=.90}) end
+if S.Atmosphere then S.Atmosphere(hero,"leaderboard",{top=2,inset=2,alpha=.50,tint=.90,integrated=true}) end
 local emblem=Rank(hero,150,true,true)
 local rankText=Text(hero,30,C.pale);local ratingCaption=T(hero,"Rating",13,C.muted)
 local rating=Text(hero,38,C.pale)
--- Approved Hall placement plate: art without embedded text or state.
--- The five dark shield sockets are permanent art; independent gold fills,
--- glows and live text reflect the existing weighted placement read model.
-local PLATE_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementPanel.png"
+-- The high-resolution illustration is a continuous surface, with no
+-- embedded sockets, text, rail or frame. Keep the existing weighted
+-- placement state and its animation independent of the new scenery.
 local PLATE_FX="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementEffects.png"
 local placementPanel=CreateFrame("Frame",nil,hero)
 placementPanel:SetFrameLevel(hero:GetFrameLevel()+4)
-local plateArt=placementPanel:CreateTexture(nil,"BACKGROUND")
-plateArt:SetTexture(PLATE_ART);plateArt:SetAllPoints(placementPanel);ns.Chrome.Sharp(plateArt)
+if S.Atmosphere then
+    S.Atmosphere(placementPanel,"placement",{fit="left",top=2,inset=2,integrated=true,tint=1})
+end
 local placementTitle=T(placementPanel,"Placement Matches",26,C.pale,"CENTER")
 local placementHint=T(placementPanel,"Play 5 full-credit ranked duels to reveal your rank.",12,C.text,"CENTER")
-local placementCredit=Text(placementPanel,16,C.text,"CENTER")
+local creditPlate=CreateFrame("Frame",nil,placementPanel)
+S.Plate(creditPlate,"studioControl",{corner=9,layer="BACKGROUND",sublevel=0})
+local placementCredit=Text(creditPlate,16,C.text,"CENTER")
+placementCredit:SetAllPoints(creditPlate)
 local placementRivals=Text(placementPanel,13,C.pale,"CENTER")
+local rivalIcon=ns.Chrome.Icon(placementPanel,"Community")
+local socketRail=placementPanel:CreateTexture(nil,"ARTWORK",nil,0)
+socketRail:SetColorTexture(.74,.49,.19,.68)
 local function PlacementEffect(parent,glow)
     local t=parent:CreateTexture(nil,glow and "OVERLAY" or "ARTWORK",nil,glow and 1 or 2)
     t:SetTexture(PLATE_FX)
@@ -628,7 +635,11 @@ local function PlacementEffect(parent,glow)
 end
 local placementShields={}
 for i=1,5 do
-    placementShields[i]={fill=PlacementEffect(placementPanel,false),glow=PlacementEffect(placementPanel,true)}
+    local socket=placementPanel:CreateTexture(nil,"ARTWORK",nil,1)
+    socket:SetTexture(PLATE_FX);socket:SetTexCoord(0,.5,0,1);ns.Chrome.Sharp(socket)
+    if socket.SetDesaturated then socket:SetDesaturated(true) end
+    socket:SetVertexColor(.58,.58,.58,1)
+    placementShields[i]={socket=socket,fill=PlacementEffect(placementPanel,false),glow=PlacementEffect(placementPanel,true)}
 end
 local revealGlow=PlacementEffect(hero,true)
 local placementKey,previousCredit,wasPlacement,revealing
@@ -643,8 +654,8 @@ hall:HookScript("OnHide",function()
     placementKey,previousCredit,wasPlacement=nil,nil,nil
 end)
 local function PlacementLayout(w,h,progress,animate)
-    -- Layout is registered against the approved 541 x 180 text-free art.
-    -- All text remains a real font string and all markers are fixed pools.
+    -- Keep the approved placement geometry, now with separate native
+    -- controls and a resolution-independent background composition.
     local function ArtPlace(f,x,y,aw,ah,minFont)
         local width,height=w*aw/541,h*ah/180
         Place(f,placementPanel,w*x/541,h*y/180,width,height)
@@ -654,8 +665,11 @@ local function PlacementLayout(w,h,progress,animate)
     ArtPlace(placementHint,141,36,393,22,9)
     -- The compact font-safe variant retains the same meaning at narrow widths.
     placementHint:SetText(w<365 and "Earn 5 full ranked duel credits." or "Play 5 full-credit ranked duels to reveal your rank.")
-    ArtPlace(placementCredit,244,118,189,28,10)
+    ArtPlace(creditPlate,244,118,189,28)
+    if S.ConstrainText then S.ConstrainText(placementCredit,w*181/541,h*26/180,10) end
+    ArtPlace(rivalIcon,230,151,18,18)
     ArtPlace(placementRivals,250,149,207,24,9)
+    ArtPlace(socketRail,185,87,305,2)
     placementCredit:SetText(CreditText(progress).." completed")
     placementRivals:SetText("Unique opponents: "..progress.rivals.." / "..progress.required)
     local step=progress.total/5
@@ -664,6 +678,7 @@ local function PlacementLayout(w,h,progress,animate)
         local old=math.max(0,math.min(1,((previousCredit or 0)-(i-1)*step)/step))
         local x=205+(i-1)*66.3
         local baseGlow=fraction>=1 and .35 or (fraction<1 and progress.credit>=(i-1)*step and .58 or 0)
+        ArtPlace(s.socket,x-21,65,42,45)
         ArtPlace(s.glow,x-37,49,74,77)
         if fraction>0 then
             -- Crop upwards from the lower edge, preserving partial credits.

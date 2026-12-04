@@ -89,14 +89,16 @@ class CompetitiveUI(unittest.TestCase):
 
     def test_approved_placement_plate_and_shared_animation(self):
         ui=read("UI/CompetitiveUI.lua")
-        for token in ("DuelPlacementPanel.png","DuelPlacementEffects.png",
+        self.assertIn("DuelPlacementPanel.png",read("UI/Style.lua"))
+        self.assertIn("PanelFadeMask.png",read("UI/Style.lua"))
+        for token in ("DuelPlacementEffects.png",
                       "Placement(d,p,d.current,true)","Unique opponents: ",
                       "M.Value(placementPanel,0,1,.78","StopPlacementEffects()",
                       "hall:HookScript(\"OnHide\"","progress.total/5",
                       "1-fraction,1","p.rank.provisional"):
             self.assertIn(token,ui)
         self.assertNotIn("local placementBars={}",ui)
-        for name,dimensions in (("DuelPlacementPanel.png",(512,256)),("DuelPlacementEffects.png",(128,64))):
+        for name,dimensions in (("DuelPlacementPanel.png",(2048,512)),("DuelPlacementEffects.png",(128,64))):
             import struct
             data=(ADDON/"Media/Skin"/name).read_bytes()
             self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
