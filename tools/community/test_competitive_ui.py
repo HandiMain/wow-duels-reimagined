@@ -23,7 +23,16 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)',n)
         self.assertIn('backButton:SetEnabled(can)',n)
         self.assertIn('page and (page.achievements or (page.competitive and page.key~="overview")) then Select(1,1,false,false,true)',n)
-        self.assertTrue((ADDON/"Media/Skin/DuelCompetitiveAtlas.png").is_file())
+        import struct
+        style=read("UI/Style.lua")
+        for name in ("Unranked","Aspirant","Contender","Veteran","Duelist","Master","Grandmaster"):
+            art=ADDON/"Media/Artwork/Ranks"/(name+".png")
+            data=art.read_bytes()
+            self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II",data[16:24]),(512,512))
+            self.assertIn(name+".png",style)
+        self.assertNotIn("DuelCompetitiveAtlas.png",read("UI/CompetitiveUI.lua"))
+        self.assertNotIn("DuelCompetitiveAtlas.png",read("UI/Tooltips.lua"))
     def test_navigation_keeps_shared_owner_and_deferred_review_gate(self):
         n=read("UI/Navigation.lua")
         self.assertIn('local menuOpts={primary=isPrimary,selectionGlow=true}',n)

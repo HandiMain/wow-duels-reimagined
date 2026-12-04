@@ -5,6 +5,37 @@ local _, ns = ...
 local Style = {}
 ns.Style = Style
 
+-- Shared rank artwork: the approved full crests and a compact, aspect-safe
+-- crop of their upper insignia. The compact mode omits the baked nameplate
+-- and empty division plaque; surrounding native text carries the rank.
+do
+    local root="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Ranks\\"
+    local art={
+        [0]={"Unranked.png",60,16,452,394},
+        [1]={"Aspirant.png",65,12,442,364},
+        [2]={"Contender.png",64,12,446,356},
+        [3]={"Veteran.png",44,12,468,364},
+        [4]={"Duelist.png",73,12,440,355},
+        [5]={"Master.png",33,12,479,372},
+        [6]={"Grandmaster.png",18,12,494,352},
+    }
+    function Style.PaintRankArt(texture,slot,compact,size)
+        local entry=art[slot]
+        if not entry then texture:Hide();return false end
+        texture:SetTexture(root..entry[1])
+        local x1,y1,x2,y2=0,0,512,512
+        if compact then x1,y1,x2,y2=entry[2],entry[3],entry[4],entry[5] end
+        texture:SetTexCoord(x1/512,x2/512,y1/512,y2/512)
+        local w,h=x2-x1,y2-y1
+        local scale=math.max(1,size)/math.max(w,h)
+        texture:SetSize(w*scale,h*scale)
+        if texture.SetSnapToPixelGrid then texture:SetSnapToPixelGrid(false) end
+        if texture.SetTexelSnappingBias then texture:SetTexelSnappingBias(0) end
+        texture:Show()
+        return true
+    end
+end
+
 local function Hex(code)
     return {
         tonumber(code:sub(1, 2), 16) / 255,

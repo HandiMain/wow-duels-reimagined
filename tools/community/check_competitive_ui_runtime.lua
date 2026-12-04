@@ -180,6 +180,33 @@ assert(loadfile(base.."Core/CareerMilestones.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CareerMilestonesUI.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
+-- The actual UI controller supplies authoritative slots and division text
+-- to the shared artist. No player data or rank requirements are changed.
+do
+    local prev=ns.Style.PaintRankArt
+    local calls={}
+    ns.Style.PaintRankArt=function(t,slot,compact,size)
+        calls[#calls+1]={slot=slot,compact=compact,size=size}
+    end
+    local hero=U.CreateRankEmblem(ns.Window.content,150,true)
+    local small=U.CreateRankEmblem(ns.Window.content,30,false)
+    for i,name in ipairs({"Aspirant","Contender","Veteran","Duelist","Master"}) do
+        hero.Paint({name=name,division=3,provisional=false})
+        assert(calls[#calls].slot==i and not calls[#calls].compact)
+        local tag
+        for _,f in ipairs(frames) do if f.parent==hero and f.text=="III" then tag=f;break end end
+        assert(tag and tag:IsShown() and tag.point[1]=="CENTER")
+        small.Paint({name=name,division=3,provisional=false})
+        assert(calls[#calls].slot==i and calls[#calls].compact)
+    end
+    hero.Paint({name="Grandmaster",provisional=false})
+    assert(calls[#calls].slot==6)
+    for _,f in ipairs(frames) do if f.parent==hero and f.text~=nil then assert(not f:IsShown(),"Grandmaster must have no division") end end
+    hero.Paint(nil);assert(calls[#calls].slot==0)
+    hero:Hide();small:Hide()
+    ns.Style.PaintRankArt=prev
+    print("S13 rank renderer: PASS (all tier slots, live divisions, compact display, Grandmaster and unranked)")
+end
 local count=#frames
 assert(not DuelsReimaginedPlayerCard and not U.IsPlayerCardOpen(),"profile shell must not allocate at login")
 assert(deferredPages["Competitive / Duelist Profile"])

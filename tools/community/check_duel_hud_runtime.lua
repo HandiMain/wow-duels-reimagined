@@ -569,6 +569,19 @@ do
     hd:SetScene("leaderboard");assert(math.abs(hd.texture:GetAlpha()-.52)<.0001)
     assert(#frames-n==2 and not hero:GetScript("OnUpdate"))
     print("S13 integrated scenery: PASS (single feather mask, HD scene, aspect crop, reuse, ordinary opacity)")
+    local badge=Frame(nil)
+    function badge:SetTexCoord(...)self.uv={...}end
+    local names={"Unranked","Aspirant","Contender","Veteran","Duelist","Master","Grandmaster"}
+    for i,name in ipairs(names) do
+        assert(sty.Style.PaintRankArt(badge,i-1,false,150))
+        assert(badge.texture:find("Media\\Artwork\\Ranks\\"..name..".png",1,true))
+        assert(badge:GetWidth()==150 and badge:GetHeight()==150 and badge.uv[4]==1)
+        assert(sty.Style.PaintRankArt(badge,i-1,true,19))
+        assert(badge.uv[4]<.8 and math.max(badge:GetWidth(),badge:GetHeight())<=19.0001)
+    end
+    assert(not sty.Style.PaintRankArt(badge,7,false,150) and not badge:IsShown())
+    print("S13 shared rank art: PASS (seven textures, full UVs, compact aspect fit, invalid slot)")
+
 
 end
 

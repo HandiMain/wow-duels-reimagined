@@ -2,16 +2,11 @@ local _,ns=...
 local S,M,W,C=ns.Style,ns.Motion,ns.Widgets,ns.Style.color
 local U={}
 ns.CompetitiveUI=U
-local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelCompetitiveAtlas.png"
 local ranks={Unranked=0,Aspirant=1,Contender=2,Veteran=3,Duelist=4,Master=5,Grandmaster=6}
 local roman={"I","II","III","IV"}
 local GREEN={0.49,0.92,0.30,1}
 local RED={1,0.28,0.20,1}
 local WHITE=C.text
-local function Atlas(parent,layer,sub)
-    local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,sub or 1)
-    t:SetTexture(ATLAS);ns.Chrome.Sharp(t);return t
-end
 local function Place(f,parent,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
     f:SetSize(math.max(1,w),math.max(1,h))
@@ -42,10 +37,26 @@ local function Action(parent,label,fn)
 end
 local function Rank(parent,size,division,inspect)
     local f=CreateFrame("Frame",nil,parent);f:SetSize(size,size)
-    local art=Atlas(f);art:SetAllPoints(f)
+    local art=f:CreateTexture(nil,"ARTWORK",nil,1)
+    art:SetPoint("CENTER",f,"CENTER")
     local tag=division and T(f,"",15,C.pale,"CENTER") or nil
-    if tag then tag:SetPoint("BOTTOM",f,"BOTTOM",0,0);tag:SetSize(40,19) end
-    local rankData
+    local rankData,slot,numeral=nil,0,nil
+    -- The complete approved artwork contains the blank lower plaque.
+    -- Centre its live division number on that plaque, not below the crest.
+    local function FitArt()
+        local size=math.max(1,math.min(f:GetWidth(),f:GetHeight()))
+        if S.PaintRankArt then S.PaintRankArt(art,slot,not division,size) end
+        if tag then
+            local x=slot==3 and .518 or .5
+            tag:ClearAllPoints()
+            tag:SetPoint("CENTER",f,"CENTER",(x-.5)*size,-.382*size)
+            tag:SetSize(math.max(1,size*.125),math.max(1,size*.092))
+            if S.ConstrainText then S.ConstrainText(tag,size*.125,size*.092,6) end
+            tag:SetShown(numeral~=nil and slot>=1 and slot<=5)
+        end
+    end
+    f:HookScript("OnSizeChanged",FitArt)
+    FitArt()
     function f.Inspection()
         local d=rankData
         if not d then return nil end
@@ -64,9 +75,10 @@ local function Rank(parent,size,division,inspect)
         return {title=rank.label,detail=body,rankBadge=ranks[rank.name] or 0,progress=progress and progress.fraction}
     end
     function f.Paint(rank,rating,season,scope)
-        local slot=ranks[rank and rank.name or "Unranked"] or 0
-        art:SetTexCoord(slot/8,(slot+1)/8,0,.5)
-        if tag then tag:SetText(rank and roman[rank.division] or "") end
+        slot=ranks[rank and rank.name or "Unranked"] or 0
+        numeral=rank and not rank.provisional and roman[rank.division] or nil
+        if tag then tag:SetText(numeral or "") end
+        FitArt()
         if inspect then
             if not rankData or rankData.label~=(rank and rank.label) or rankData.rating~=rating or rankData.season~=season or rankData.scope~=scope then
                 if ns.Tooltips then ns.Tooltips.Hide(f,true);if inspect=="row" then ns.Tooltips.Hide(parent,true) end end

@@ -52,6 +52,9 @@ local reduced,enabled=false,true
 ns.Settings={Get=function(k)if k=="reduceMotion" then return reduced elseif k=="showTooltips" then return enabled end end}
 local C={nav={},goldDim={},window={},pale={},muted={},gold={.85,.64,.29,1}}
 ns.Style={color=C,Skin=function(f)f.skinned=true end,Fill=function(f)return f:CreateTexture()end,
+    PaintRankArt=function(t,slot,compact,size)
+        t:SetTexture("mock/rank/"..slot);t:SetSize(size,size);t.compact=compact;t:Show();return true
+    end,
     Text=function(f)local r=Frame(f);f.texts[#f.texts+1]=r;return r end}
 assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
@@ -80,7 +83,7 @@ assert(tip.points[1][1]=="TOP","top-edge tooltip should flip down")
 assert(not ns.Motion.GetRuntimeState().driver)
 ns.Tooltips.Hide(b,true)
 ns.Tooltips.Show(b,{title="Duelist IV",detail="Rating: 2200",rankBadge=3,progress=.5})
-assert(badge.shown and track.shown and fill.shown and badge.texture:find("DuelCompetitiveAtlas.png",1,true))
+assert(badge.shown and track.shown and fill.shown and badge.texture=="mock/rank/3" and badge.compact==true)
 assert(heading.points[1][4]==58 and heading.w==tip.w-28-44)
 assert(math.abs(fill.w-track.w*.5)<.001)
 ns.Tooltips.Show(b,{title="Duelist IV",rankBadge=3,progress=0})
