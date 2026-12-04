@@ -147,8 +147,11 @@ local function Search(parent,placeholder,change)
     f:HookScript("OnHide",function()edit:ClearFocus()end)
     f.edit=edit;return f
 end
-local function Header(parent,title,icon)
+local function Header(parent,title,icon,scene)
     local f=Panel(parent)
+    if scene and S.Atmosphere then
+        f.atmosphere=S.Atmosphere(f,scene,{top=38,inset=6,alpha=.43,tint=.70})
+    end
     local label=T(f,title,17,C.pale)
     if icon then
         local image=ns.Chrome.Icon(f,icon);image:SetSize(24,24);image:SetPoint("TOPLEFT",f,"TOPLEFT",11,-7)
@@ -716,9 +719,9 @@ local seasonTitle=T(hero,"Season Summary",17,C.pale)
 local seasonInfo=Text(hero,11,C.muted,"RIGHT")
 local heroLine=Hair(hero)
 local seasonMetrics=Metrics(hero,{"Wins","Losses","Win Rate","Peak Rating","Current Streak"})
-local activity=Header(hall,"Recent Activity","Hall")
+local activity=Header(hall,"Recent Activity","Hall","bronze")
 local activityLink=Action(activity,"View History",function()Go("matchhistory","history")end)
-local leaders=Header(hall,"Leaderboard — Top Duelists")
+local leaders=Header(hall,"Leaderboard — Top Duelists",nil,"coliseum")
 local leadersLink=Action(leaders,"View Full",function()Go("leaderboard","standings")end)
 local activityEmpty=T(activity,"No recorded duels",13,C.muted,"CENTER")
 local leadersEmpty=T(leaders,"No ranked standings",13,C.muted,"CENTER")
@@ -727,7 +730,7 @@ for i=1,5 do
     activityRows[i]=Row(activity,"recent",function()Go("matchhistory","history")end)
     leaderRows[i]=Row(leaders,"mini",function(item)OpenProfile(item.id)end)
 end
-local graphPanel=Header(hall,"Rating Progression")
+local graphPanel=Header(hall,"Rating Progression",nil,"gladiator")
 local hallGraph=Graph(graphPanel,hall)
 local hallFilter="This Season"
 local graphButtons={}
@@ -793,6 +796,8 @@ function hall.Render()
     activityEmpty:SetText(d.storageReason and "Local history unavailable" or "No recorded duels")
     activityEmpty:SetShown(#d.matches==0)
     leadersEmpty:SetShown(#top==0)
+    if activity.atmosphere then activity.atmosphere:SetShown(#d.matches==0) end
+    if leaders.atmosphere then leaders.atmosphere:SetShown(#top==0) end
     for i=1,5 do
         local row=activityRows[i];local item=d.matches[i];row:SetShown(i<=count and item~=nil)
         if item then
@@ -968,7 +973,7 @@ profileChoice=Choice(profileView.profileHero,Seasons(),profileSeason,function(v)
 profileChoice.SetValues(Seasons(),profileSeason)
 profileView.profileStats=Panel(profile)
 profileView.profileMetrics=Metrics(profileView.profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
-profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression")
+profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression",nil,"gladiator")
 profileView.profileGraph=Graph(profileView.profileGraphPanel,card)
 profileView.profileGraphMetrics=Metrics(profileView.profileGraphPanel,{"Peak Rating","This Season"})
 profileView.seasonsPanel=Header(profile,"Season History")
