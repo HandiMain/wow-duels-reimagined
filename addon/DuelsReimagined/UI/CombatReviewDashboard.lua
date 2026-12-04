@@ -3,7 +3,7 @@ local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local A=ns.CombatReviewAnalysis
 local D={};ns.CombatReviewDashboard=D
-local tabs={"Timeline","Duel Breakdown","Comparison","Dual Review"}
+local tabs={"Timeline","Duel Breakdown","Comparison","Dual Review","Loadout"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
 local function Time(ms)return string.format("%.2fs",ms/1000)end
 local function At(f,p,x,y,w,h)
@@ -29,6 +29,252 @@ local function Lines(t)return table.concat(t,"\n")end
 local function Description(r)
     return (outcomes[r.outcome] or "Unknown").." | "..(r.client=="retail" and "Retail" or "Forever").." | "..Time(r.elapsed).." including countdown"
 end
+
+-- Read-only historical loadout view. The recorder owns every saved value.
+local function NewLoadout(parent,changed)
+    local M={};local root=CreateFrame("Frame",nil,parent);M.root=root
+    local header=Panel(root);local title=Label(header,"",19,C.pale)
+    local meta=Label(header,"",12,C.muted,true)
+    local gear=Panel(root);local gearTitle=Label(gear,"Loadout at duel start",17,C.pale)
+    local gearStatus=Label(gear,"",11,C.muted)
+    local talents=Panel(root);local talentTitle=Label(talents,"Talents",17,C.pale)
+    local talentText=Label(talents,"",13,C.muted,true)
+    local notice=Panel(root);local noticeText=Label(notice,"",12,C.muted,true)
+    local expanded=false;local selected
+    local toggle=Button(talents,"View Talent Build",function()expanded=not expanded;changed()end)
+    local slots={
+        {1,"Head","Head"},{2,"Neck","Neck"},{3,"Shoulders","Shoulder"},{15,"Back","Chest"},
+        {5,"Chest","Chest"},{9,"Wrists","Wrists"},{10,"Hands","Hands"},{6,"Waist","Waist"},
+        {7,"Legs","Legs"},{8,"Feet","Feet"},{11,"Ring 1","Finger"},{12,"Ring 2","Finger"},
+        {13,"Trinket 1","Trinket"},{14,"Trinket 2","Trinket"},{16,"Main Hand","MainHand"},{17,"Off Hand","SecondaryHand"}}
+    local cells,nodes,groupPanels={},{},{}
+    local function TooltipOwner(b)
+        if GameTooltip then GameTooltip:SetOwner(b,"ANCHOR_RIGHT");return true end
+    end
+    local function Leave(b)if GameTooltip and GameTooltip:IsOwned(b) then GameTooltip:Hide() end end
+    local function Cell(p)
+        local b=CreateFrame("Frame",nil,p);b:EnableMouse(true)
+        b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexCoord(.07,.93,.07,.93)
+        b.border=b:CreateTexture(nil,"BACKGROUND");b.border:SetColorTexture(.45,.34,.19,1)
+        b.label=Label(b,"",11,C.pale,true);b.detail=Label(b,"",10,C.muted,true)
+        b.rank=Label(b,"",10,C.pale);b.rank:SetJustifyH("RIGHT")
+        b:SetScript("OnLeave",Leave)
+        return b
+    end
+    local function GearTooltip(b)
+        if not TooltipOwner(b) then return end
+        local g=b.item
+        if g and g.link then
+            local ok=pcall(GameTooltip.SetHyperlink,GameTooltip,g.link)
+            if ok then
+                GameTooltip:AddLine("Recorded at duel start",.8,.72,.47)
+                GameTooltip:Show();return
+            end
+        end
+        GameTooltip:SetText(b.slotName or "Equipment")
+        if g and g.empty then GameTooltip:AddLine("Empty at duel start",.8,.8,.8)
+        elseif g then
+            GameTooltip:AddLine(g.name or ("Item ID "..tostring(g.id or "?")),1,1,1)
+            if g.level then GameTooltip:AddLine("Recorded item level: "..g.level,.8,.8,.8) end
+            if not g.link then GameTooltip:AddLine("Full item link unavailable",.8,.7,.5) end
+        else GameTooltip:AddLine("Not recorded",.8,.8,.8) end
+        GameTooltip:Show()
+    end
+    local function TalentTooltip(b)
+        if not b.node or not TooltipOwner(b) then return end
+        local n=b.node
+        GameTooltip:SetText(n.name or (n.spell and "Spell #"..n.spell) or ("Talent #"..n.id))
+        if n.rank~=nil then GameTooltip:AddLine("Recorded rank: "..n.rank..(n.max and "/"..n.max or ""),.9,.8,.5) end
+        if n.spell then GameTooltip:AddLine("Spell ID: "..n.spell,.7,.7,.7) end
+        GameTooltip:AddLine("Historical snapshot; current spell effects may differ.",.65,.65,.65,true)
+        GameTooltip:Show()
+    end
+    for i,slot in ipairs(slots) do
+        local b=Cell(gear);b.slotName=slot[2];b:SetScript("OnEnter",GearTooltip);cells[i]=b
+    end
+    local function HidePools()
+        for _,b in ipairs(cells) do Leave(b);b:Hide() end
+        for _,b in ipairs(nodes) do Leave(b);b:Hide();b.node=nil end
+        for _,p in ipairs(groupPanels) do p:Hide() end
+    end
+    local function Node(i,p,n)
+        local b=nodes[i]
+        if not b then b=Cell(p);b:SetScript("OnEnter",TalentTooltip);nodes[i]=b end
+        b:SetParent(p);b.node=n
+        b.icon:SetTexture(n.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        b.icon:SetDesaturated(n.rank==0);b.icon:SetAlpha(n.rank==0 and .38 or 1)
+        b.border:SetColorTexture(n.rank==0 and .24 or .64,n.rank==0 and .23 or .48,n.rank==0 and .21 or .22,1)
+        b.rank:SetText(n.rank~=nil and (n.rank..(n.max and "/"..n.max or "")) or "")
+        b.label:SetText(n.name or (n.spell and "Spell #"..n.spell) or ("Talent #"..n.id))
+        b.detail:SetText("")
+        b:Show();return b
+    end
+    local function Group(i,name)
+        local p=groupPanels[i]
+        if not p then p=Panel(root);p.title=Label(p,"",15,C.pale);groupPanels[i]=p end
+        p.title:SetText(name);p:Show();return p
+    end
+    local function PlaceNode(b,p,x,y,side)
+        At(b,p,x,y,side,side+14)
+        At(b.border,b,0,0,side,side);At(b.icon,b,1,1,side-2,side-2)
+        At(b.rank,b,0,side,side,13);b.rank:Show();b.label:Hide();b.detail:Hide()
+    end
+    local function DrawTree(p,list,y,w,index)
+        local minX,maxX,minY,maxY=math.huge,-math.huge,math.huge,-math.huge
+        local geometry=#list>0
+        for _,n in ipairs(list) do
+            if not n.x or not n.y then geometry=false;break end
+            minX,maxX=math.min(minX,n.x),math.max(maxX,n.x)
+            minY,maxY=math.min(minY,n.y),math.max(maxY,n.y)
+        end
+        local spanX,spanY=maxX-minX,maxY-minY
+        local side=30
+        local scale=geometry and math.min(1,(math.max(1,w-48-side))/math.max(1,spanX)) or 1
+        -- If coordinates are too compressed, use a readable learned-talent
+        -- list instead of drawing invented or overlapping tree positions.
+        if geometry then
+            local occupied={}
+            for _,n in ipairs(list) do
+                local x,y=(n.x-minX)*scale,(n.y-minY)*scale
+                for _,q in ipairs(occupied) do if math.abs(x-q.x)<side+2 and math.abs(y-q.y)<side+14 then geometry=false;break end end
+                if not geometry then break end
+                occupied[#occupied+1]={x=x,y=y}
+            end
+        end
+        if geometry and spanY*scale<1400 then
+            local startX=math.max(10,(w-spanX*scale-side)/2)
+            for _,n in ipairs(list) do
+                index=index+1;local b=Node(index,p,n)
+                PlaceNode(b,p,startX+(n.x-minX)*scale,y+(n.y-minY)*scale,side)
+            end
+            return y+spanY*scale+side+24,index
+        end
+        local cols=w>=540 and 2 or 1;local cw=(w-20)/cols;local count=0
+        for _,n in ipairs(list) do
+            if n.rank>0 then
+                index=index+1;local b=Node(index,p,n)
+                local x=10+(count%cols)*cw;local top=y+math.floor(count/cols)*44
+                At(b,p,x,top,cw-8,42);At(b.border,b,0,0,32,32);At(b.icon,b,1,1,30,30)
+                At(b.label,b,40,0,cw-84,32);At(b.rank,b,cw-48,2,34,16)
+                b.label:Show();b.rank:Show();b.detail:Hide();count=count+1
+            end
+        end
+        return y+math.max(28,math.ceil(count/cols)*44)+8,index
+    end
+    function M.Hide()
+        HidePools();root:Hide()
+    end
+    function M.Draw(record,revision,w)
+        if selected~=revision then selected=revision;expanded=false end
+        HidePools();root:Show()
+        local l=record.loadout
+        local list=l and l.talents or {}
+        local learned=0
+        for _,n in ipairs(list) do if n.rank>0 then learned=learned+1 end end
+        local hasTalents=#list>0 or l and l.pvpRead
+        if not hasTalents then expanded=false end
+        title:SetText(outcomes[record.outcome] or "Unknown")
+        meta:SetText((record.client=="retail" and "Retail" or "Forever").."  |  "..Time(record.elapsed).." including countdown  |  "..#record.rows.." recorded events")
+        At(header,root,0,0,w,64);At(title,header,14,9,w-28,24);At(meta,header,14,35,w-28,24)
+        local y=76
+        toggle.label:SetText(expanded and "Back to Loadout" or "View Talent Build");toggle:SetEnabled(hasTalents==true)
+        if expanded then
+            gear:Hide()
+            talentTitle:SetText("Recorded Talent Build")
+            talentText:SetText((l.spec and l.spec.."  |  " or "")..learned.." learned talents  |  Read-only snapshot")
+            At(talents,root,0,y,w,94);talents:Show()
+            At(talentTitle,talents,12,10,w-24,24)
+            At(talentText,talents,12,38,w-24,20)
+            At(toggle,talents,12,62,math.min(180,w-24),25)
+            y=y+106
+            local groups,order={},{}
+            for _,n in ipairs(list) do
+                local key=n.tree..":"..(n.subtree or 0)
+                if not groups[key] then groups[key]={rows={},subtree=n.subtree};order[#order+1]=key end
+                groups[key].rows[#groups[key].rows+1]=n
+            end
+            local index=0
+            for i,key in ipairs(order) do
+                local group=groups[key]
+                local p=Group(i,group.subtree and "Recorded talent subtree" or (#order==1 and "Recorded talent tree" or ("Recorded talent tree "..i)))
+                At(p.title,p,12,9,w-24,23)
+                local h;h,index=DrawTree(p,group.rows,40,w,index)
+                At(p,root,0,y,w,h);y=y+h+10
+            end
+            if record.client=="retail" then
+                local p=Group(#order+1,"PvP Talents")
+                At(p.title,p,12,9,w-24,24)
+                local rows=l.pvp or {}
+                local h=44
+                for _,n in ipairs(rows) do
+                    index=index+1;local b=Node(index,p,n)
+                    At(b,p,12,h,w-24,36);At(b.border,b,0,0,32,32);At(b.icon,b,1,1,30,30)
+                    At(b.label,b,42,3,w-70,30);b.label:Show();b.rank:Hide();h=h+40
+                end
+                if #rows==0 then
+                    index=index+1;local b=nodes[index] or Cell(p);nodes[index]=b;b:SetParent(p);b.node=nil
+                    At(b,p,12,h,w-24,28);b.icon:Hide();b.border:Hide();b.rank:Hide();b.detail:Hide()
+                    b.label:SetText(l.pvpRead and "No selected PvP talents" or "Not recorded");At(b.label,b,0,0,w-24,24);b.label:Show();b:Show();h=h+30
+                end
+                At(p,root,0,y,w,h+6);y=y+h+16
+            end
+        else
+            gear:Show();talents:Show();talentTitle:SetText("Talents")
+            local split=w>=610
+            local gw=split and math.floor(w*.61) or w;local tw=split and w-gw-10 or w
+            local cols=gw>=440 and 4 or 2
+            local cw=(gw-24)/cols;local gh=54+math.ceil(#slots/cols)*64
+            At(gear,root,0,y,gw,gh)
+            At(gearTitle,gear,12,10,gw-24,24)
+            local gearCount=0
+            for _,slot in ipairs(slots) do if l and l.gear and l.gear[slot[1]] then gearCount=gearCount+1 end end
+            gearStatus:SetText(not l and "Not recorded" or gearCount==#slots and not l.gearPartial and "Recorded" or "Partial / unavailable")
+            At(gearStatus,gear,12,33,gw-24,17)
+            for i,slot in ipairs(slots) do
+                local b=cells[i];local g=l and l.gear and l.gear[slot[1]];b.item=g
+                local x=12+((i-1)%cols)*cw;local top=54+math.floor((i-1)/cols)*64
+                local side=math.min(36,math.max(24,cw-48))
+                At(b,gear,x,top,cw-4,56);At(b.border,b,0,1,side,side);At(b.icon,b,1,2,side-2,side-2)
+                b.icon:SetTexture(g and g.icon or ("Interface\\PaperDoll\\UI-PaperDoll-Slot-"..slot[3]))
+                local equipped=g and not g.empty
+                b.icon:SetDesaturated(not equipped);b.icon:SetAlpha(equipped and 1 or .35)
+                local color=equipped and g.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[g.quality]
+                b.border:SetColorTexture(color and color.r or .38,color and color.g or .30,color and color.b or .20,1)
+                b.label:SetText(slot[2]);At(b.label,b,side+5,0,cw-side-9,24)
+                b.detail:SetText(equipped and (g.level and ("iLvl "..g.level) or "Equipped") or g and g.empty and "Empty" or "Not recorded")
+                At(b.detail,b,side+5,24,cw-side-9,30)
+                b.icon:Show();b.border:Show();b.label:Show();b.detail:Show();b.rank:Hide();b:Show()
+            end
+            local th=split and gh or 152
+            At(talents,root,split and gw+10 or 0,split and y or y+gh+10,tw,th)
+            At(talentTitle,talents,12,10,tw-24,24)
+            local lines={}
+            if l and l.level then lines[#lines+1]="Level "..l.level end
+            if l and l.spec then lines[#lines+1]=l.spec end
+            if #list>0 then lines[#lines+1]=learned.." learned talents";if l.talentPartial then lines[#lines+1]="Partial snapshot" end
+            else lines[#lines+1]="Not recorded" end
+            if record.client=="retail" and l and l.pvpRead then lines[#lines+1]=#l.pvp.." selected PvP talents" end
+            At(talentText,talents,12,42,tw-24,math.max(35,th-84));talentText:SetText(table.concat(lines,"\n"))
+            At(toggle,talents,12,th-37,tw-24,27)
+            y=y+(split and math.max(gh,th) or gh+10+th)+12
+        end
+        local message
+        if not l then message="This duel has no saved loadout. New eligible duels capture equipment and talents at the start."
+        elseif l.gearPartial or l.talentPartial then message="Some information was unavailable at duel start. Only recorded values are shown."
+        else message="Saved at duel start. Changes to your current equipment or talents do not change this record." end
+        noticeText:SetText(message);local nh=math.max(44,TextHeight(noticeText,w-24)+12)
+        At(notice,root,0,y,w,nh);At(noticeText,notice,12,8,w-24,nh-12)
+        y=y+nh+8;root:SetSize(w,y);return y
+    end
+    -- Reused frames may have been used for an empty-state row.
+    local draw=M.Draw
+    function M.Draw(...)
+        for _,b in ipairs(nodes) do b.icon:Show();b.border:Show() end
+        return draw(...)
+    end
+    return M
+end
+
 function D.New(parent,onLayout)
     local V={};local f=CreateFrame("Frame",nil,parent);f:Hide();V.frame=f
     local record,revision,note,analysis=nil,nil,"",nil
@@ -454,7 +700,9 @@ function D.New(parent,onLayout)
         return Graph(y+math.ceil(#A.roles/columns)*28+6,w,parent)+8
     end
     local breakdown={rows={},uses={}}
+    local loadout
     local function HidePage()
+        if loadout then loadout.Hide() end
         if breakdown.root then breakdown.root:Hide() end
         for _,p in ipairs(cards) do p:Hide() end
         for _,p in ipairs(bars) do p:Hide() end
@@ -867,6 +1115,9 @@ function D.New(parent,onLayout)
                 if count==0 then Add("No shared exact spells","No matching observed spell IDs in these recordings.") end
                 Add("Practice focus","Compare the timing of one common spell and one defensive response. Different counts alone do not measure skill, damage, or missed opportunities.")
             end
+        elseif tab==5 then
+            if not loadout then loadout=NewLoadout(page,function()library.DetailOffset(0);relayout()end);loadout.root:SetPoint("TOPLEFT",page,"TOPLEFT",0,0) end
+            y=loadout.Draw(record,revision,width)
         elseif tab==4 then
             Add("Dual Perspective","Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat.")
             local pair=ns.DualReview and ns.DualReview.GetPair(revision)
