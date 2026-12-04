@@ -164,43 +164,60 @@ function B.New(parent)
         return not motion or ns.Settings and ns.Settings.Get("reduceMotion")==true
     end
     local function StopPulse(pulse)
-        motion.Stop(pulse);pulse:Hide();pulse.edge=nil
+        motion.Stop(pulse)
+        for _,strip in ipairs(pulse.strips) do strip:Hide() end
+        pulse.edge=nil
     end
     local function ClearPulses()
         if motion then for _,pulse in pairs(pulses) do StopPulse(pulse) end end
         seen=nil
+    end
+    -- Replace the travelling orb with a bronze trace. The underlying
+    -- bracket remains fully legible before, during and after the animation.
+    -- Three pooled strips follow the actual orthogonal edge geometry.
+    local function TraceStrip(strip,x1,y1,x2,y2,distance,length,alpha)
+        if length<=0 or distance<=0 then strip:Hide();return end
+        local q=min(1,distance/length)
+        local x,y=x1+(x2-x1)*q,y1+(y2-y1)*q
+        At(strip,canvas,min(x1,x)-1,min(y1,y)-1,max(2,math.abs(x-x1)+2),max(2,math.abs(y-y1)+2))
+        strip:SetAlpha(alpha);strip:Show()
     end
     local function MovePulse(pulse,t)
         local e=pulse.edge
         if not e or t>=1 or Reduced() or not board:IsVisible() then StopPulse(pulse);return end
         local mid=(e.x1+e.x2)/2
         local a,b,c=math.abs(mid-e.x1),math.abs(e.y2-e.y1),math.abs(e.x2-mid)
-        local d=(a+b+c)*t
-        local x,y
-        if d<=a and a>0 then x=e.x1+(mid-e.x1)*d/a;y=e.y1
-        elseif d<=a+b and b>0 then x=mid;y=e.y1+(e.y2-e.y1)*(d-a)/b
-        else x=c>0 and mid+(e.x2-mid)*min(1,max(0,(d-a-b)/c)) or e.x2;y=e.y2 end
-        At(pulse,canvas,x-9,y-9,18,18)
-        pulse:SetAlpha(.95*math.sin(math.pi*t));pulse:Show()
+        -- Reach the destination before the final fade back into the real path.
+        local d=(a+b+c)*min(1,t/.78)
+        local alpha=.82*min(1,t/.10,max(0,(1-t)/.22))
+        TraceStrip(pulse.strips[1],e.x1,e.y1,mid,e.y1,d,a,alpha)
+        TraceStrip(pulse.strips[2],mid,e.y1,mid,e.y2,d-a,b,alpha)
+        TraceStrip(pulse.strips[3],mid,e.y2,e.x2,e.y2,d-a-b,c,alpha)
+        pulse.progress=t
     end
     local function PaintPulses(edges)
         local nextSeen={}
         for i,e in ipairs(edges) do
             local pulse=pulses[i]
             if pulse and pulse.edge then
-                if pulse.edge.id==e.id and pulse.edge.advanced==e.advanced then pulse.edge=e
+                if pulse.edge.id==e.id and pulse.edge.advanced==e.advanced then
+                    pulse.edge=e;MovePulse(pulse,pulse.progress or 0)
                 else StopPulse(pulse) end
             end
             if e.advanced then
                 nextSeen[e.id]=e.advanced
                 if seen and not seen[e.id] and not Reduced() and board:IsVisible() then
                     if not pulse then
-                        pulse=canvas:CreateTexture(nil,"OVERLAY",nil,2)
-                        pulse:SetTexture(ROOT.."Skin\\ProfileEffectGlow.tga");pulse:SetBlendMode("ADD")
-                        pulse:SetVertexColor(1,.74,.24);pulse:Hide();pulses[i]=pulse
+                        pulse={strips={}};pulses[i]=pulse
+                        for j=1,3 do
+                            -- Below the cards, above the static connector.
+                            local strip=canvas:CreateTexture(nil,"ARTWORK",nil,1)
+                            strip:SetColorTexture(1,.68,.26,1);strip:Hide()
+                            pulse.strips[j]=strip
+                        end
                     end
                     pulse.edge=e;MovePulse(pulse,0)
-                    motion.Value(pulse,0,1,.65,MovePulse)
+                    motion.Value(pulse,0,1,.70,MovePulse)
                 end
             end
         end

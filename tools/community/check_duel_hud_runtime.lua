@@ -566,6 +566,104 @@ Motion.Loop(first,1,function()Motion.Stop(first)end)
 assert(Motion.GetRuntimeState().active==0 and not Motion.GetRuntimeState().driver)
 print("Shared motion regression: PASS (retarget, cross-key cleanup, new tween, self-stopping loop and driver release)")
 
+-- S12: exercise the installed views with the actual shared Motion driver.
+-- These records exist ONLY in this offline harness; no player data is used.
+do
+    local reduced=false
+    local viewNS={
+        Motion=Motion,Settings={Get=function()return reduced end},
+        Style={color=sty.Style.color,Skin=noop,Plate=noop,
+            Text=function(p,t)local f=Frame(p);f:SetText(t);return f end,
+            Action=function(p,t)local f=Frame(p);f.label=Frame(f);f.label:SetText(t);return f end},
+        Chrome={Sharp=noop},
+        Widgets={ScrollBar=function(p)local f=Frame(p);f.Refresh=noop;return f end},
+    }
+    -- The driver reads its own settings namespace.
+    animNS.Settings.Get=function()return reduced end
+    assert(loadfile("addon/DuelsReimagined/Core/CareerMilestones.lua"))("DuelsReimagined",viewNS)
+    assert(loadfile("addon/DuelsReimagined/UI/CareerMilestonesUI.lua"))("DuelsReimagined",viewNS)
+    local parent=Frame(nil)
+    local before=#frames
+    local journey=viewNS.CareerMilestonesUI.New(parent,noop)
+    local spine
+    for i=before+1,#frames do
+        local t=frames[i];local c=t.color
+        if c and c[1]==.77 and c[2]==.52 and c[3]==.21 then spine=t;break end
+    end
+    assert(spine,"journey connector missing")
+    local data={scope="LOCAL",asOf=1000,matches={}}
+    local awards={scope="LOCAL",rows={{id="first",earned=true,earnedAt=100},{id="tested",earned=true,earnedAt=200},{id="seasoned",earned=true,earnedAt=300}}}
+    journey:Show();journey.Paint(data,awards,620,450)
+    assert(not spine:IsShown() and Motion.GetRuntimeState().active==1)
+    driver.scripts.OnUpdate(driver,.30)
+    assert(spine:IsShown() and spine:GetHeight()>0 and spine:GetHeight()<148)
+    local height=spine:GetHeight()
+    journey.Paint(data,awards,580,420)
+    assert(spine:GetHeight()==height and Motion.GetRuntimeState().active==1)
+    driver.scripts.OnUpdate(driver,.30)
+    assert(spine:GetHeight()==148 and not Motion.GetRuntimeState().driver)
+    journey.Paint(data,awards,620,450)
+    assert(not Motion.GetRuntimeState().driver,"refresh must not replay the connector")
+    journey:Hide();assert(not spine:IsShown())
+    journey:Show();journey.Paint(data,awards,620,450)
+    assert(Motion.GetRuntimeState().active==1)
+    reduced=true;driver.scripts.OnUpdate(driver,.05)
+    assert(spine:GetHeight()==148 and not Motion.GetRuntimeState().driver)
+    journey:Hide();journey:Show();journey.Paint(data,awards,620,450)
+    assert(spine:GetHeight()==148 and not Motion.GetRuntimeState().driver)
+    reduced=false;journey:Hide();journey:Show();journey.Paint(data,awards,620,450)
+    assert(Motion.GetRuntimeState().active==1)
+    journey.Reset();assert(not spine:IsShown() and not Motion.GetRuntimeState().driver)
+    journey.Paint(data,{scope="LOCAL",rows={}},620,450)
+    assert(not spine:IsShown() and not Motion.GetRuntimeState().driver)
+    journey:Hide()
+    print("S12 career trace: PASS (real projection, resize, one reveal, reduced motion, reset, empty)")
+    -- Native bracket geometry and actual new-advancement trace lifecycle.
+    local oldH,oldV=methods.GetHorizontalScroll,methods.GetVerticalScroll
+    local oldSH,oldSV=methods.SetHorizontalScroll,methods.SetVerticalScroll
+    methods.GetHorizontalScroll=function(f)return f.hs or 0 end
+    methods.GetVerticalScroll=function(f)return f.vs or 0 end
+    methods.SetHorizontalScroll=function(f,v)f.hs=v end
+    methods.SetVerticalScroll=function(f,v)f.vs=v end
+    assert(loadfile("addon/DuelsReimagined/UI/BracketView.lua"))("DuelsReimagined",viewNS)
+    before=#frames
+    local bracket=viewNS.BracketView.New(parent)
+    local view={slots={"A","B","C","D"},rounds={
+        {{id="r1a",a="A",b="B",state="ready",wins={0,0}},{id="r1b",a="C",b="D",state="ready",wins={0,0}}},
+        {{id="final",state="waiting",wins={0,0}}}}}
+    local p={scope="LOCAL",bracket=view,event={id="e",draft={name="Offline bracket",bestOf=3}},names={}}
+    assert(bracket.Show(p,900,520))
+    assert(not Motion.GetRuntimeState().driver,"opening an existing bracket must not animate")
+    view.rounds[1][1].state="done";view.rounds[1][1].winner="A";view.rounds[2][1].a="A"
+    assert(bracket.Show(p,900,520) and Motion.GetRuntimeState().active==1)
+    local strips={}
+    for i=before+1,#frames do
+        local c=frames[i].color
+        if c and c[1]==1 and c[2]==.68 and c[3]==.26 then strips[#strips+1]=frames[i] end
+    end
+    assert(#strips==3,"one advancement owns three pooled trace strips")
+    driver.scripts.OnUpdate(driver,.25)
+    assert(strips[1]:IsShown() and strips[1]:GetAlpha()>0)
+    assert(bracket.Show(p,840,480) and Motion.GetRuntimeState().active==1)
+    driver.scripts.OnUpdate(driver,.50)
+    assert(not Motion.GetRuntimeState().driver)
+    for _,strip in ipairs(strips)do assert(not strip:IsShown())end
+    assert(bracket.Show(p,840,480) and not Motion.GetRuntimeState().driver)
+    view.rounds[1][2].state="done";view.rounds[1][2].winner="C";view.rounds[2][1].b="C"
+    assert(bracket.Show(p,840,480) and Motion.GetRuntimeState().active==1)
+    reduced=true;driver.scripts.OnUpdate(driver,.05)
+    assert(not Motion.GetRuntimeState().driver)
+    reduced=false;bracket.Hide()
+    assert(not Motion.GetRuntimeState().driver)
+    assert(bracket.Show(p,840,480) and not Motion.GetRuntimeState().driver)
+    bracket.Hide()
+    methods.GetHorizontalScroll,methods.GetVerticalScroll=oldH,oldV
+    methods.SetHorizontalScroll,methods.SetVerticalScroll=oldSH,oldSV
+    animNS.Settings.Get=function()return false end
+    print("S12 tournament trace: PASS (observed advancement, pooled geometry, refresh, reduced motion, reopen)")
+end
+
+
 -- The real press feedback owner allocates its uniquely layered mask only
 -- after a valid press; it retains the same alpha/motion contract.
 sty.Motion=Motion;sty.Chrome={}

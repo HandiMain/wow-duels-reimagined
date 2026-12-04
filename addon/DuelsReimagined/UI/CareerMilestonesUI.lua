@@ -65,6 +65,46 @@ function U.New(parent,open)
     if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
     local content=CreateFrame("Frame",nil,viewport);content:SetSize(1,1);viewport:SetScrollChild(content)
     local spine=content:CreateTexture(nil,"ARTWORK",nil,0);spine:SetColorTexture(.77,.52,.21,.65)
+    -- Native card content remains available immediately. Only its decorative
+    -- connector reveals, once per visible journey, through shared Motion.
+    local motion=ns.Motion
+    local trace={length=0,progress=1,played=false}
+    local function Reduced()
+        return not motion or ns.Settings and ns.Settings.Get("reduceMotion")==true
+    end
+    local function DrawSpine(_,progress)
+        if Reduced() or not f:IsVisible() then
+            if motion then motion.Stop(trace) end
+            progress=1
+        end
+        trace.progress=progress
+        local length=trace.length*progress
+        spine:SetShown(length>0)
+        if length>0 then spine:SetHeight(math.max(1,length)) end
+    end
+    local function ResetSpine()
+        if motion then motion.Stop(trace) end
+        trace.played=false;trace.length=0;trace.progress=1;spine:Hide()
+    end
+    f:HookScript("OnHide",ResetSpine)
+    local function RevealSpine(count,step,top)
+        trace.length=math.max(0,(count-1)*step)
+        At(spine,content,10,top,1,math.max(1,trace.length))
+        if trace.length==0 then
+            if motion then motion.Stop(trace) end
+            trace.progress=1;spine:Hide()
+        elseif not f:IsVisible() or Reduced() then
+            if motion then motion.Stop(trace) end
+            if f:IsVisible() then trace.played=true end
+            DrawSpine(trace,1)
+        elseif not trace.played then
+            trace.played=true
+            DrawSpine(trace,0)
+            motion.Value(trace,0,1,.60,DrawSpine)
+        else
+            DrawSpine(trace,trace.progress)
+        end
+    end
     local empty=Text(content,"",14,C.muted,"CENTER",true)
     local function Offset(v)
         state.offset=math.max(0,math.min(v or 0,math.max(0,content:GetHeight()-viewport:GetHeight())))
@@ -94,6 +134,7 @@ function U.New(parent,open)
         state.rows[i]=row;return row
     end
     function f.Reset()
+        ResetSpine()
         state.offset=0
         for _,row in ipairs(state.rows) do row.item=nil;row:Hide() end
     end
@@ -129,7 +170,7 @@ function U.New(parent,open)
             row.button.label:SetText(label);At(row.button,row,rw-aw-6,34,aw,24)
         end
         for i=#model.rows+1,#state.rows do state.rows[i].item=nil;state.rows[i]:Hide() end
-        At(spine,content,10,2+rh/2,1,math.max(1,(#model.rows-1)*step));spine:SetShown(#model.rows>1)
+        RevealSpine(#model.rows,step,2+rh/2)
         empty:SetText(model.reason or "");At(empty,content,15,28,cw-30,95);empty:SetShown(#model.rows==0)
         Offset(state.offset);bar:Refresh()
     end
