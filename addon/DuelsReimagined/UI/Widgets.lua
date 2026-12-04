@@ -595,10 +595,10 @@ end
 -- Calendar uses the same transient-popup owner and click catcher as choices.
 -- The caller supplies the calendar/time conversion model, not game data.
 local calendarPopup
-function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
+function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
     if not anchor or type(onChoose)~="function" or type(calendar)~="table" then return false end
-    local selection=calendar.CalendarSelection(value,lead)
-    local today=calendar.CalendarToday(lead)
+    local selection=recorded and recorded.parts or calendar.CalendarSelection(value,lead)
+    local today=recorded and recorded.minimum or calendar.CalendarToday(lead)
     if not selection or not today then return false end
     if calendarPopup and calendarPopup:IsShown() then Widgets.CloseChoices();return true end
     Widgets.CloseChoices()
@@ -608,7 +608,7 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
         p:SetSize(334,376);p:SetClampedToScreen(true);p:EnableMouse(true)
         Style.Skin(p,C.nav,{corner=10,edge=C.goldDim,shine=.18,shade=.16})
         if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedCalendarPopup") end
-        local model,selected,minimum,deadline,callback,year,month,mode
+        local model,selected,minimum,deadline,callback,year,month,mode,historyDates
         local months={"January","February","March","April","May","June","July","August","September","October","November","December"}
         local function At(f,x,y,w,h)
             f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
@@ -634,27 +634,46 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
             local bg=b:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints(b);bg:SetColorTexture(unpack(C.goldDim));bg:SetAlpha(0)
             local hover=b:CreateTexture(nil,"HIGHLIGHT");hover:SetAllPoints(b);hover:SetColorTexture(.8,.65,.35,.18)
             local label=Style.Text(b,"",13,C.text);label:SetAllPoints(b);label:SetJustifyH("CENTER");label:SetJustifyV("MIDDLE")
-            local cell={button=b,bg=bg,label=label};cells[i]=cell
+            local dot=b:CreateTexture(nil,"ARTWORK")
+            dot:SetSize(5,5);dot:SetPoint("BOTTOM",b,"BOTTOM",0,1);dot:SetColorTexture(1,.70,.23,1);dot:Hide()
+            local cell={button=b,bg=bg,label=label,dot=dot};cells[i]=cell
             b:SetScript("OnClick",function()
-                if cell.value==nil then return end
+                if cell.value==nil or not b:IsEnabled() then return end
+                if historyDates then
+                    local action=callback
+                    local key=model.CalendarMonth(year,month).first+cell.value-1
+                    Widgets.CloseChoices()
+                    if action then action(key,"All time") end
+                    return
+                end
                 if mode=="hour" then selected.hour=cell.value;mode="day"
                 elseif mode=="minute" then selected.minute=cell.value;mode="day"
                 else selected.year,selected.month,selected.day=year,month,cell.value end
                 render()
             end)
         end
-        Text("Start time",12,10,250,100,28,C.muted)
+        local timeLabel=Text("Start time",12,10,250,100,28,C.muted)
         local hour,hourText=Widgets.ChoiceControl(p,78);At(hour,120,250,78,28)
         local minute,minuteText=Widgets.ChoiceControl(p,78);At(minute,218,250,78,28)
-        Text(":",15,200,250,16,28)
+        local timeColon=Text(":",15,200,250,16,28)
         local note=Text("",12,10,282,314,42,C.muted)
         local confirm=Button("Confirm date & time",10,334,222,30,true)
         local cancel=Button("Cancel",240,334,84,30,false)
+        local presets={}
+        for i,entry in ipairs({{"All time","All time"},{"Today","Today (UTC)"},{"Last 7 days","Last 7 days"},{"Last 30 days","Last 30 days"}}) do
+            local key=entry[2]
+            local b=Button(entry[1],10+(i-1)*79,279,76,28)
+            b:SetScript("OnClick",function()
+                local action=callback;Widgets.CloseChoices();if action then action(nil,key) end
+            end)
+            b:Hide();presets[i]=b
+        end
         local candidate
         local function MonthKey(y,m,d) return y*10000+m*100+d end
         local function Cell(i,value,active,enabled,x,y,w,h,shown)
             local c=cells[i];c.value=value
             c.button:SetShown(shown)
+            c.dot:Hide()
             if shown then
                 At(c.button,x,y,w,h)
                 c.label:SetText(value~=nil and (mode=="day" and tostring(value) or string.format("%02d",value)) or "")
@@ -666,22 +685,28 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
         end
         render=function()
             if not model or not selected then return end
-            minimum=model.CalendarToday(deadline) or minimum
+            if not historyDates then minimum=model.CalendarToday(deadline) or minimum end
             local floorKey=MonthKey(minimum.year,minimum.month,minimum.day)
             local validMonth=model.CalendarMonth(year,month)
             if not validMonth then return end
             heading:SetText(mode=="day" and months[month].." "..year or mode=="hour" and "Select hour" or "Select minute")
             prev:SetShown(mode=="day");nextMonth:SetShown(mode=="day")
             prev:SetEnabled(year*12+month>minimum.year*12+minimum.month);prev:SetAlpha(year*12+month>minimum.year*12+minimum.month and 1 or .4)
-            nextMonth:SetEnabled(year<2099 or month<12);nextMonth:SetAlpha((year<2099 or month<12) and 1 or .4)
+            local upper=historyDates and historyDates.maximum
+            local canNext=upper and year*12+month<upper.year*12+upper.month or not upper and (year<2099 or month<12)
+            nextMonth:SetEnabled(canNext);nextMonth:SetAlpha(canNext and 1 or .4)
             for _,w in ipairs(weekdays) do w:SetShown(mode=="day") end
             for i=1,42 do
                 if mode=="day" then
                     local day=i-validMonth.offset
                     local v=day>=1 and day<=validMonth.days and day or nil
-                    local enabled=v~=nil and MonthKey(year,month,v)>=floorKey
-                    Cell(i,v,v~=nil and year==selected.year and month==selected.month and v==selected.day,enabled,
+                    local key=historyDates and v and validMonth.first+v-1
+                    local enabled=v~=nil and (historyDates and historyDates.counts[key]~=nil or not historyDates and MonthKey(year,month,v)>=floorKey)
+                    local active=historyDates and key~=nil and key==historyDates.selected or not historyDates and v~=nil and year==selected.year and month==selected.month and v==selected.day
+                    Cell(i,v,active,enabled,
                         12+((i-1)%7)*44,68+math.floor((i-1)/7)*29,42,27,true)
+                    cells[i].dot:SetShown(historyDates~=nil and enabled)
+                    if historyDates and enabled then cells[i].label:SetTextColor(unpack(C.pale)) end
                 else
                     local n=mode=="hour" and 24 or 12
                     local v=i<=n and (mode=="hour" and i-1 or (i-1)*5) or nil
@@ -696,6 +721,10 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
                         12+((i-1)%6)*52,60+math.floor((i-1)/6)*40,48,34,v~=nil)
                 end
             end
+            if historyDates then
+                note:SetText(historyDates.preview and "TEST PREVIEW - sample dates (UTC)" or next(historyDates.counts) and "Gold dots mark recorded duels (UTC)." or "No recorded dates match these filters.")
+                return
+            end
             hourText:SetText(string.format("%02d",selected.hour));minuteText:SetText(string.format("%02d",selected.minute))
             local why
             candidate,why=model.ResolveCalendar(selected.year,selected.month,selected.day,selected.hour,selected.minute,deadline)
@@ -706,7 +735,9 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
         local function Shift(n)
             local y,m=year,month+n
             if m<1 then y,m=y-1,12 elseif m>12 then y,m=y+1,1 end
-            if model.CalendarMonth(y,m) and y*12+m>=minimum.year*12+minimum.month then year,month=y,m;render() end
+            local upper=historyDates and historyDates.maximum
+            if model.CalendarMonth(y,m) and y*12+m>=minimum.year*12+minimum.month
+                and (not upper or y*12+m<=upper.year*12+upper.month) then year,month=y,m;render() end
         end
         prev:SetScript("OnClick",function()Shift(-1)end)
         nextMonth:SetScript("OnClick",function()Shift(1)end)
@@ -724,11 +755,20 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
         p:SetScript("OnHide",function()
             if openChoicePopup==p then openChoicePopup=nil end
             if clickCatcher then clickCatcher:Hide() end
-            callback=nil;model=nil;selected=nil;candidate=nil
+            callback=nil;model=nil;selected=nil;candidate=nil;historyDates=nil
             if p:IsShown() then p:Hide() end
         end)
-        function p:Open(target,api,parts,lower,leadTime,action)
+        function p:Open(target,api,parts,lower,leadTime,action,recordedDates)
             model,selected,minimum,deadline,callback=api,parts,lower,leadTime,action
+            historyDates=recordedDates
+            local history=historyDates~=nil
+            self:SetSize(334,history and 350 or 376)
+            for _,control in ipairs({timeLabel,timeColon,hour,minute,confirm}) do control:SetShown(not history) end
+            for _,control in ipairs(presets) do control:SetShown(history) end
+            At(note,10,history and 250 or 282,314,history and 26 or 42)
+            At(cancel,240,history and 313 or 334,84,30)
+            cancel.label:SetText(history and "Close" or "Cancel")
+            self._duelsAnchor=target
             year,month,mode=parts.year,parts.month,"day"
             self:SetFrameStrata(host:GetFrameStrata());self:SetFrameLevel(host:GetFrameLevel()+55)
             self:ClearAllPoints()
@@ -738,8 +778,14 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose)
         end
         p:Hide();calendarPopup=p
     end
-    calendarPopup:Open(anchor,calendar,selection,today,lead,onChoose)
+    calendarPopup:Open(anchor,calendar,selection,today,lead,onChoose,recorded)
     return true
+end
+
+-- Recorded dates use the existing calendar popup and its dismissal owner.
+function Widgets.OpenRecordedDateCalendar(anchor,recorded,onChoose)
+    if type(recorded)~="table" or type(recorded.month)~="function" then return false end
+    return Widgets.OpenCalendar(anchor,{CalendarMonth=recorded.month},nil,nil,onChoose,recorded)
 end
 
 -- Reusable compact picker for SharedMedia fonts, outlines, and later Options.

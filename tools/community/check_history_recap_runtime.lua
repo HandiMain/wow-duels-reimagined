@@ -160,3 +160,125 @@ do
     assert(source:find("S.Border(p.rim,C.gold,1)",1,true),"physical one-pixel hover border")
     print("S05 clean player UI: PASS (structural guard)")
 end
+
+-- S17: UTC date projection and exact-day filtering, using detached fixtures.
+do
+    local H=ns.HistoryRecap
+    local oldDate=date;date=os.date
+    local dec=assert(H.CalendarMonth(2026,12))
+    assert(dec.days==31 and dec.offset==1 and H.DayLabel(dec.first)=="01 Dec 2026")
+    assert(H.CalendarMonth(2024,2).days==29 and H.CalendarMonth(2100,2).days==28)
+    assert(H.CalendarMonth(2026,0)==nil and H.CalendarMonth(1969,12)==nil)
+    local day=dec.first+2
+    local function row(id,at,opponent,outcome)
+        return {id=id,time=at,peer=opponent,identity={name=opponent},outcome=outcome,category="Unranked",kind="standard",duration=60}
+    end
+    local a=row("a",day*86400,"Mage","won")
+    local b=row("b",day*86400-1,"Mage","lost")
+    local c=row("c",(day+1)*86400-1,"Priest","lost")
+    local future=row("future",(day+2)*86400,"Mage","won")
+    local bad=row("bad",nil,"Mage","won")
+    local d={scope="LOCAL",asOf=(day+1)*86400-1,matches={future,c,a,b,a,bad}}
+    local filtered=H.Filter(d,{day=day,query="Mage",outcome="Win"})
+    assert(#filtered==1 and filtered[1]==a,"exact UTC boundary and existing filters")
+    assert(#H.Filter(d,{day=day-1})==1 and #H.Filter(d,{day=-1})==0)
+    local model=assert(H.RecordedCalendar(d,d.matches,day))
+    assert(model.counts[day]==2 and model.counts[day-1]==1 and model.counts[day+2]==nil,"unique, dated, nonfuture retained rows only")
+    assert(model.parts.day==3 and model.minimum.day==2 and model.maximum.day==3)
+    local subset=H.Filter(d,{query="Mage",outcome="Win"})
+    assert(H.RecordedCalendar(d,subset,nil).counts[day]==1)
+    local group={time=a.time,members={a,b}}
+    assert(#H.GroupPeriod({group},"All time",d.asOf,day-1)==1 and #H.GroupPeriod({group},"All time",d.asOf,day)==1)
+    assert(#H.SessionPeriod({group},"All time",d.asOf,day+1)==0,"cross-midnight groups stay intact")
+    assert(#H.GroupPeriod({group},"Today (UTC)",d.asOf,nil)==1)
+    local empty=assert(H.RecordedCalendar(d,{},nil));assert(next(empty.counts)==nil and empty.parts.day==3)
+    d.scope="SIMULATED";assert(not H.RecordedCalendar(d,d.matches,nil))
+    d.scope="LOCAL";d.storageReason="unavailable";assert(not H.RecordedCalendar(d,d.matches,nil))
+    assert(a.members==nil and a.id=="a","calendar is read-only")
+    date=oldDate
+    print("S17 recorded dates: PASS (UTC, leap years, filters, deduplication, groups, empty and unavailable)")
+end
+
+-- Exercise the existing calendar popup in both recorded-date and scheduling
+-- modes using its actual shared implementation and lightweight frame mocks.
+do
+    local sourceFile=assert(io.open("addon/DuelsReimagined/UI/Widgets.lua","r"))
+    local source=sourceFile:read("*a");sourceFile:close()
+    local first=assert(source:find("local calendarPopup",1,true))
+    local last=assert(source:find("-- Reusable compact picker for SharedMedia",first,true))
+    local code=source:sub(first,last-1)
+    local frames,env={},{}
+    local function Frame(parent,kind)
+        local f={parent=parent,kind=kind,shown=true,enabled=true,scripts={},children={}}
+        if parent then parent.children[#parent.children+1]=f end
+        frames[#frames+1]=f
+        local methods={}
+        function methods:SetScript(event,fn) self.scripts[event]=fn end
+        function methods:Show()self.shown=true end
+        function methods:Hide()
+            local was=self.shown;self.shown=false
+            if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+        end
+        function methods:IsShown()return self.shown end
+        function methods:SetShown(v)if v then self:Show()else self:Hide()end end
+        function methods:IsEnabled()return self.enabled end
+        function methods:SetEnabled(v)self.enabled=v==true end
+        function methods:SetText(v)self.text=v end
+        function methods:SetSize(w,h)self.w=w;self.h=h end
+        function methods:GetFrameStrata()return "HIGH" end
+        function methods:GetFrameLevel()return 1 end
+        function methods:CreateTexture()return Frame(self,"Texture")end
+        return setmetatable(f,{__index=function(_,k)return methods[k] or function()end end})
+    end
+    local host=Frame(nil,"Frame")
+    local Widgets={}
+    local Style={Skin=function()end,Text=function(parent,txt)local f=Frame(parent,"Text");f:SetText(txt);return f end,
+        Action=function(parent,txt)local f=Frame(parent,"Action");f.label=Frame(f,"Text");f.label:SetText(txt);return f end}
+    Widgets.ChoiceControl=function(parent)local f=Frame(parent,"Choice");f.label=Frame(f,"Text");return f,f.label end
+    Widgets.CloseChoices=function()
+        local p=rawget(env,"openChoicePopup");if p then p:Hide()end;env.openChoicePopup=nil
+    end
+    local colors=setmetatable({}, {__index=function()return {1,1,1,1}end})
+    env=setmetatable({Widgets=Widgets,Style=Style,C=colors,ns={Window={frame=host}},UISpecialFrames={},
+        CreateFrame=function(kind,_,parent)return Frame(parent,kind)end,
+        ChoiceCatcher=function()return Frame(host,"Catcher")end},{__index=_G})
+    if setfenv and loadstring then local chunk=assert(loadstring(code,"calendar"));setfenv(chunk,env);chunk()
+    else assert(load(code,"calendar","t",env))()end
+    local H=ns.HistoryRecap
+    local month=assert(H.CalendarMonth(2026,12))
+    local selected,period
+    local recorded={parts={year=2026,month=12,day=3},minimum={year=2026,month=11,day=28},
+        maximum={year=2026,month=12,day=4},counts={[month.first+2]=2,[month.first-3]=1},
+        selected=month.first+2,month=H.CalendarMonth}
+    local anchor=Frame(host,"Button")
+    assert(Widgets.OpenRecordedDateCalendar(anchor,recorded,function(day,range)selected,period=day,range end))
+    local popup=env.openChoicePopup
+    assert(popup.h==350)
+    local function Find(label,kind)
+        for _,f in ipairs(popup.children) do
+            if f.kind==kind and f.shown then
+                if f.label and type(f.label)=="table" and f.label.text==label then return f end
+                for _,c in ipairs(f.children) do if c.kind=="Text" and c.text==label then return f end end
+            end
+        end
+    end
+    local function Click(f)assert(f and f.enabled);f.scripts.OnClick(f)end
+    local three=assert(Find("3","Button"));assert(three.enabled and three.children[4].shown)
+    local four=assert(Find("4","Button"));assert(not four.enabled and not four.children[4].shown)
+    assert(not Find(">","Action").enabled and Find("<","Action").enabled)
+    Click(Find("<","Action"));assert(Find("28","Button").enabled)
+    Click(Find(">","Action"));Click(Find("3","Button"))
+    assert(selected==month.first+2 and period=="All time" and not popup.shown)
+    assert(Widgets.OpenRecordedDateCalendar(anchor,recorded,function(day,range)selected,period=day,range end))
+    Click(Find("Last 7 days","Action"));assert(selected==nil and period=="Last 7 days")
+    local schedule={CalendarSelection=function()return {year=2026,month=12,day=4,hour=12,minute=0}end,
+        CalendarToday=function()return {year=2026,month=12,day=4,hour=0,minute=0}end,
+        CalendarMonth=H.CalendarMonth,ResolveCalendar=function()return 1796385600 end,
+        GetSchedulePreview=function()return {starts="12:00",closes="11:00"}end}
+    assert(Widgets.OpenCalendar(anchor,schedule,nil,nil,function(value)selected=value end))
+    assert(env.openChoicePopup==popup and popup.h==376,"same popup restored for tournament scheduling")
+    assert(not Find("Last 7 days","Action") and not Find("3","Button").enabled and Find("4","Button").enabled)
+    assert(not Find("4","Button").children[4].shown,"history marker never leaks into tournament mode")
+    Click(Find("Confirm date & time","Action"));assert(selected==1796385600 and not popup.shown)
+    print("S17 shared calendar: PASS (one popup, recorded-day selection, range presets, month bounds, scheduling restoration)")
+end

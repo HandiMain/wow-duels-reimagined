@@ -4,6 +4,73 @@ local H={};ns.HistoryRecap=H
 H.Periods={"All time","Today (UTC)","Last 7 days","Last 30 days"}
 local outcomes={won="Win",lost="Loss",fled="Fled",they_fled="Opponent fled",unknown="Unknown"}
 local function ValidTime(t) return type(t)=="number" and t>=1 and t<=4102444800 and t==math.floor(t) end
+-- Calendar keys are UTC epoch days, not local-midnight timestamps.
+local function Day(t) return ValidTime(t) and math.floor(t/86400) or nil end
+local function ValidDay(d) return type(d)=="number" and d>=0 and d<=47482 and d==math.floor(d) end
+local function Parts(d)
+    if not ValidDay(d) or type(date)~="function" then return nil end
+    local ok,p=pcall(date,"!*t",d*86400)
+    if ok and type(p)=="table" and type(p.year)=="number" and type(p.month)=="number" and type(p.day)=="number" then return p end
+end
+local function Leap(y)return y%4==0 and (y%100~=0 or y%400==0)end
+local function BeforeYear(y)
+    local n=y-1
+    return n*365+math.floor(n/4)-math.floor(n/100)+math.floor(n/400)
+end
+function H.CalendarMonth(y,m)
+    if type(y)~="number" or type(m)~="number" or y%1~=0 or m%1~=0 or y<1970 or y>2100 or m<1 or m>12 then return nil end
+    local lengths={31,Leap(y) and 29 or 28,31,30,31,30,31,31,30,31,30,31}
+    local first=BeforeYear(y)-BeforeYear(1970)
+    for i=1,m-1 do first=first+lengths[i] end
+    return {days=lengths[m],offset=(first+3)%7,first=first}
+end
+function H.DayLabel(d)
+    local p=Parts(d)
+    if not p then return nil end
+    return string.format("%02d %s %04d",p.day,({"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"})[p.month],p.year)
+end
+function H.InDay(row,day) return ValidDay(day) and Day(row.time)==day end
+local function GroupInDay(group,day)
+    for _,row in ipairs(group.members or {}) do if H.InDay(row,day) then return true end end
+    return false
+end
+function H.GroupPeriod(groups,period,asOf,day)
+    if day~=nil then
+        local out={}
+        if not ValidDay(day) then return out,"Date filter unavailable" end
+        for _,group in ipairs(groups or {}) do if GroupInDay(group,day) then out[#out+1]=group end end
+        return out
+    end
+    if not period or period=="All time" then return groups end
+    if not ValidTime(asOf) then return {},"Date filter unavailable" end
+    local days=period=="Today (UTC)" and 1 or period=="Last 7 days" and 7 or 30
+    local since=(math.floor(asOf/86400)-days+1)*86400
+    local out={}
+    for _,group in ipairs(groups or {}) do if ValidTime(group.time) and group.time>=since and group.time<=asOf then out[#out+1]=group end end
+    return out
+end
+-- Counts are derived from retained records only. Group views use member
+-- dates, so a session spanning midnight remains intact on either day.
+function H.RecordedCalendar(data,rows,selected)
+    if type(data)~="table" or data.scope~="LOCAL" or data.storageReason then return nil end
+    local now=Day(data.asOf)
+    if not now then return nil end
+    local counts,seen={},{}
+    local first,last
+    local function Add(row)
+        local d=Day(row.time)
+        if not d or d>now or type(row.id)~="string" or seen[row.id] then return end
+        seen[row.id]=true;counts[d]=(counts[d] or 0)+1
+        first=math.min(first or d,d);last=math.max(last or d,d)
+    end
+    for _,row in ipairs(rows or {}) do
+        if row.members then for _,member in ipairs(row.members) do Add(member) end else Add(row) end
+    end
+    local start=counts[selected] and selected or last or now
+    local parts,minimum,maximum=Parts(start),Parts(first or now),Parts(last or now)
+    if not parts or not minimum or not maximum then return nil end
+    return {parts=parts,minimum=minimum,maximum=maximum,counts=counts,selected=selected,month=H.CalendarMonth}
+end
 function H.Class(row) return row.opponentClass or (row.identity and row.identity.class) end
 function H.Date(row)
     if not ValidTime(row.time) or type(date)~="function" then return "—" end
@@ -18,7 +85,9 @@ function H.Filter(data,opts)
     local result,summary={}, {total=0,wins=0,losses=0}
     local query=(opts.query or ""):lower()
     local since,untilTime
-    if opts.period and opts.period~="All time" then
+    if opts.day~=nil then
+        if not ValidDay(opts.day) then return result,summary,"Date filter unavailable" end
+    elseif opts.period and opts.period~="All time" then
         if not ValidTime(data.asOf) then return result,summary,"Date filter unavailable" end
         untilTime=data.asOf
         local days=opts.period=="Today (UTC)" and 1 or opts.period=="Last 7 days" and 7 or 30
@@ -32,6 +101,7 @@ function H.Filter(data,opts)
                 (opts.kind=="Ranked" and r.confirmed and r.category=="Rating capped")
             if category and (not opts.outcome or opts.outcome=="All outcomes" or outcomes[r.outcome]==opts.outcome)
                 and (not opts.class or opts.class=="All classes" or H.Class(r)==opts.class or opts.class=="Unknown class" and not H.Class(r))
+                and (opts.day==nil or H.InDay(r,opts.day))
                 and (not since or ValidTime(r.time) and r.time>=since and r.time<=untilTime)
                 and Name(r):lower():find(query,1,true) then
                 result[#result+1]=r;summary.total=summary.total+1
@@ -183,14 +253,8 @@ function H.SessionGroups(matches)
     end
     Finish();return out,omitted
 end
-function H.SessionPeriod(groups,period,asOf)
-    if not period or period=="All time" then return groups end
-    if not ValidTime(asOf) then return {},"Date filter unavailable" end
-    local days=period=="Today (UTC)" and 1 or period=="Last 7 days" and 7 or 30
-    local since=(math.floor(asOf/86400)-days+1)*86400
-    local out={}
-    for _,s in ipairs(groups) do if s.time>=since and s.time<=asOf then out[#out+1]=s end end
-    return out
+function H.SessionPeriod(groups,period,asOf,day)
+    return H.GroupPeriod(groups,period,asOf,day)
 end
 
 -- Resolve outcome tiles by canonical record ID within the selected session.

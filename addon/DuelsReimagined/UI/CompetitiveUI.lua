@@ -1744,7 +1744,58 @@ for _,row in ipairs(ns.ClassMatchups.Roster(ns.Client.Kind())) do
 end
 historyState.classValues[#historyState.classValues+1]={key="Unknown class",label="Unknown class"}
 historyState.classChoice=Choice(history,historyState.classValues,"All classes",function(v)historyState.class=v;expandedId=nil;history.Render(true)end)
-historyState.dateChoice=Choice(history,Values(ns.HistoryRecap.Periods),"All time",function(v)historyState.period=v;expandedId=nil;history.Render(true)end)
+historyState.dateChoice=S.Action(history,"Jump to date","footer",{plate="studioControl",text=C.pale,fontSize=13,minimumFont=9,refitOnText=true,tooltip=false})
+historyState.dateChoice:SetScript("OnClick",function()historyState.OpenCalendar()end)
+function historyState.dateChoice.SetChoice(period)
+    local label=historyState.day and ns.HistoryRecap.DayLabel(historyState.day)
+    historyState.dateChoice.label:SetText(label or (period=="All time" and "Jump to date" or period))
+end
+function historyState.CalendarModel(d)
+    if not d or d.scope~="LOCAL" or d.storageReason then return nil end
+    local H=ns.HistoryRecap
+    local rows
+    if historyState.mode=="sessions" then
+        rows=H.SessionGroups(d.matches)
+    elseif historyState.mode=="showdowns" then
+        rows=H.ShowdownRows(d,ns.CompetitiveStorage.ReadShowdownHistory())
+    else
+        rows=H.Filter(d,{query=historyState.query,kind=historyState.kind,outcome=historyState.outcome,class=historyState.class})
+    end
+    return H.RecordedCalendar(d,rows,historyState.day)
+end
+function historyState.OpenCalendar()
+    local model=historyState.CalendarModel(Data())
+    if not model then
+        if ns.Feedback then ns.Feedback.Toast("Recorded dates unavailable",historyState.dateChoice) end
+        return false
+    end
+    local mode=historyState.mode
+    return W.OpenRecordedDateCalendar(historyState.dateChoice,model,function(day,period)
+        if not history:IsVisible() or historyState.mode~=mode then return end
+        local current=historyState.CalendarModel(Data())
+        if not current or day~=nil and not current.counts[day] then return end
+        historyState.day=day;historyState.period=period or "All time"
+        historyState.sessionID=nil;historyState.showdownID=nil;historyState.revealID=nil
+        historyState.openGroup=nil;expandedId=nil
+        historyState.dateChoice.SetChoice(historyState.period)
+        history.Render(true)
+    end)
+end
+if ns.Tooltips then ns.Tooltips.Bind(historyState.dateChoice,{title="Jump to date",
+    detail="Find a recorded UTC day or select a date range. Existing filters remain in effect."}) end
+-- TEMPORARY S17 VISUAL TEST: sample calendar only, never a fake history provider.
+function U.PreviewHistoryCalendar()
+    if not history:IsVisible() then return false end
+    local H=ns.HistoryRecap
+    local month=H.CalendarMonth(2026,12)
+    local model={parts={year=2026,month=12,day=4},minimum={year=2026,month=11,day=27},
+        maximum={year=2026,month=12,day=4},counts={},selected=month.first+2,month=H.CalendarMonth,preview=true}
+    model.counts[month.first-4]=1;model.counts[month.first]=2
+    model.counts[month.first+2]=4;model.counts[month.first+3]=1
+    return W.OpenRecordedDateCalendar(historyState.dateChoice,model,function(day,period)
+        if ns.Feedback then ns.Feedback.Toast("Sample: "..(day and H.DayLabel(day) or period),historyState.dateChoice) end
+    end)
+end
 local historyHeader=Panel(history)
 local historyHeaders={}
 local historySorts={"opponent","category","outcome","duration","delta","time"}
@@ -1759,6 +1810,7 @@ for i,entry in ipairs({{"duels","Individual Duels"},{"encounters","Encounters"},
     local key=entry[1]
     historyState.tabs[i]=S.Action(history,entry[2],"footer",{plate="studioControl",text=C.pale,tooltip=false})
     historyState.tabs[i]:SetScript("OnClick",function()
+        W.CloseChoices()
         historyState.mode=key;historyState.encounters=key=="encounters" or key=="sessions"
         historyState.sessionID=nil;historyState.showdownID=nil;historyState.revealID=nil;historyState.openGroup=nil;expandedId=nil;history.Render(true)
     end)
@@ -1952,7 +2004,7 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
         historyState.sessionSource=data.matches
         historyState.groups,historyState.omitted=ns.HistoryRecap.SessionGroups(data.matches)
     end
-    local groups,why=ns.HistoryRecap.SessionPeriod(historyState.groups or {},historyState.period,data.asOf)
+    local groups,why=ns.HistoryRecap.SessionPeriod(historyState.groups or {},historyState.period,data.asOf,historyState.day)
     local chosen
     for _,s in ipairs(groups) do if s.id==historyState.sessionID then chosen=s;break end end
     if not chosen then historyState.sessionID=nil end
@@ -1969,6 +2021,7 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     Set(historyState.note,why or ((historyState.omitted or 0)>0 and historyState.omitted.." records lack usable session timing" or "20-minute inactivity gap • elapsed span, not active combat time"),C.muted)
     f:SetShown(item~=nil);historyState.empty:SetShown(item==nil)
     if not item then
+        Set(historyState.empty,why or ((historyState.day or historyState.period~="All time") and "No sessions match this date filter" or "No dated dueling sessions yet"),C.muted)
         Place(historyState.empty,history,0,170,w,50);historyHeader:Hide();historyList:Hide();historyState.sessionList:Hide();return
     end
     if d.scope=="LOCAL" and history:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
@@ -2186,18 +2239,21 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     local archive,why=ns.CompetitiveStorage.ReadShowdownHistory()
     historyState.showdownData=data
     local groups=ns.HistoryRecap.ShowdownRows(data,archive)
+    local dateWhy
+    groups,dateWhy=ns.HistoryRecap.GroupPeriod(groups,historyState.period,data.asOf,historyState.day)
     local chosen
     for _,item in ipairs(groups) do if item.id==historyState.showdownID then chosen=item;break end end
     if not chosen then historyState.showdownID=nil end
     historyState.showdownSelected=chosen
     local item=chosen or groups[1];f.item=item
-    historyStats:Hide();historySearch:Hide();typeChoice:Hide();outcomeChoice:Hide();historyState.classChoice:Hide();historyState.dateChoice:Hide()
-    local tw=(w-18)/4
+    historyStats:Hide();historySearch:Hide();typeChoice:Hide();outcomeChoice:Hide();historyState.classChoice:Hide();historyState.dateChoice:Show()
+    local tw=(w-184-24)/4
     for i,tab in ipairs(historyState.tabs) do Place(tab,history,(i-1)*(tw+6),58,tw,32);tab:SetAlpha(i==4 and 1 or .70);tab:Show() end
+    Place(historyState.dateChoice,history,w-178,58,178,32)
     Place(v.note,history,0,96,w,24);v.note:Show()
     f:SetShown(item~=nil);v.empty:SetShown(item==nil)
     if not item then
-        Set(v.empty,why and "Showdown history unavailable" or "No completed Showdowns yet",C.muted)
+        Set(v.empty,why and "Showdown history unavailable" or dateWhy or ((historyState.day or historyState.period~="All time") and "No Showdowns match this date filter" or "No completed Showdowns yet"),C.muted)
         Place(v.empty,history,0,170,w,65);v.list:Hide();historyList:Hide();historyHeader:Hide();return
     end
     if d.scope=="LOCAL" and history:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
@@ -2321,7 +2377,7 @@ function U.OpenCareerDuel(id)
     historyState.mode="duels";historyState.encounters=false
     historyState.sessionID=nil;historyState.showdownID=nil;historyState.revealID=nil;historyState.openGroup=nil
     historyState.query="";historyState.kind="All duels";historyState.outcome="All outcomes";historyState.class="All classes"
-    historyState.period="All time";historyState.sort="recent";historyState.ascending=false
+    historyState.day=nil;historyState.period="All time";historyState.sort="recent";historyState.ascending=false
     historySearch.edit:SetText("");typeChoice.SetChoice("All duels");outcomeChoice.SetChoice("All outcomes")
     historyState.classChoice.SetChoice("All classes");historyState.dateChoice.SetChoice("All time")
     expandedId=id;history.Render(false,id,false)
