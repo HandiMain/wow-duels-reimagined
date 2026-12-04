@@ -148,3 +148,15 @@ do
     d=Open();assert(#assert(d.ReadShowdownHistory())==0 and d.ReadLocalHistory().overall.total==3)
     print("S05 archive: PASS (detached local storage, evidence, scope, client, reload, duplicate, late dispute)")
 end
+
+-- Installed S05 view must read actual history; retain offline fixtures only.
+do
+    local f=assert(io.open("addon/DuelsReimagined/UI/CompetitiveUI.lua","r"))
+    local source=f:read("*a");f:close()
+    for _,marker in ipairs({"TEMPORARY S05","ClearShowdownTrial","showdownTrial","showdownExample","trial-showdown:","trial-showdown-","Sample Showdowns","Real Showdowns","historyState.ShowdownData","Dawnreaver","Frostward","Emberwake","Silverthorn","Nightbloom"}) do
+        assert(not source:find(marker,1,true),"S05 sample leaked: "..marker)
+    end
+    assert(source:find("ns.CompetitiveStorage.ReadShowdownHistory()",1,true))
+    assert(source:find("S.Border(p.rim,C.gold,1)",1,true),"physical one-pixel hover border")
+    print("S05 clean player UI: PASS (structural guard)")
+end
