@@ -168,9 +168,10 @@ function U.New(parent,open)
             local sceneH=math.max(1,h-sceneY)
             At(emptyScene,f,0,sceneY,w,sceneH)
             emptyTitle:SetText(model.reason)
-            At(emptyTitle,f,w*.292,sceneY+sceneH*.383,w*.55,sceneH*.10);Fit(emptyTitle,w*.55,sceneH*.10,11)
-            At(emptyDivider,f,w*.333,sceneY+sceneH*.463,w*.486,sceneH*.072)
-            At(emptyMessage,f,w*.31,sceneY+sceneH*.552,w*.51,sceneH*.11);Fit(emptyMessage,w*.51,sceneH*.11,9)
+            local titleW,dividerW,messageW=w*.55,w*.486,w*.51
+            At(emptyTitle,f,(w-titleW)/2,sceneY+sceneH*.383,titleW,sceneH*.10);Fit(emptyTitle,titleW,sceneH*.10,11)
+            At(emptyDivider,f,(w-dividerW)/2,sceneY+sceneH*.463,dividerW,sceneH*.072)
+            At(emptyMessage,f,(w-messageW)/2,sceneY+sceneH*.552,messageW,sceneH*.11);Fit(emptyMessage,messageW,sceneH*.11,9)
         end
         viewport:SetShown(not illustrated)
         note:SetText("Recorded career • dates in UTC")
