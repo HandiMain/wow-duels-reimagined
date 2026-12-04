@@ -241,13 +241,29 @@ end
 -- preserving existing hover, pressed and selected-state animations.
 -- Restrained second metal lip: pixel-width bevel lines, all theme-bound.
 -- Unlike a stretched bitmap these anchors follow resizing and UI scale.
+-- Shared static depth policy. Keep all existing masks, alpha contracts and
+-- zero-strength opt-outs; artwork-backed/private palettes retain their paint.
+-- Reference: Polestar's semantic surface roles and Social Diary's single
+-- surface owner. This is our existing skin renderer, not a second theme.
+local depthProfiles={
+    [C.body]={shine=.24,shade=.24,rim=.82},
+    [C.nav]={shine=.32,shade=.28,rim=.86},
+    [C.button]={shine=.52,shade=.42,rim=.97},
+    [C.selected]={shine=.38,shade=.30,rim=.92},
+}
+local function DepthStrength(value,baseline,minimum)
+    if value==nil then return baseline end
+    if value<=0 or not minimum then return value end
+    return math.max(value,minimum)
+end
 function Style.Skin(parent, fill, opts)
     opts = opts or {}
     local corner, inset = opts.corner or 11, opts.inset or 0
+    local depth=not opts.smooth and opts.depth~=false and depthProfiles[fill] or nil
     local strengths = {
-        1, opts.shine == nil and 0.40 or opts.shine,
-        opts.shade == nil and 0.28 or opts.shade,
-        opts.rim == nil and 0.8 or opts.rim,
+        1, DepthStrength(opts.shine,.40,depth and depth.shine),
+        DepthStrength(opts.shade,.28,depth and depth.shade),
+        DepthStrength(opts.rim,.80,depth and depth.rim),
     }
     if opts.smooth then strengths[2], strengths[3] = 0, 0 end
     local function Layer(index,color,mask,layer,sublevel)
@@ -307,6 +323,60 @@ function Style.Skin(parent, fill, opts)
     function skin:GetAlpha() return self.alpha end
     skin:SetAlpha(opts.alpha == nil and 1 or opts.alpha)
     return skin
+end
+
+-- Optional atmospheric scenery, deliberately separate from panel geometry,
+-- controls, unlock state and gameplay. A single reusable non-interactive
+-- texture per owner; anchor inside the rim and crop, never stretch a scene.
+-- Existing original addon backgrounds are resolved by their established
+-- catalog owner. The plain skin remains readable if the art is unavailable.
+function Style.Atmosphere(parent,scene,opts)
+    opts=opts or {}
+    local existing=parent._duelsAtmosphere
+    if existing then existing:SetScene(scene);return existing end
+    local texture=parent:CreateTexture(nil,"BACKGROUND",nil,4)
+    local inset=opts.inset or 6
+    local top=opts.top or inset
+    texture:SetPoint("TOPLEFT",parent,"TOPLEFT",inset,-top)
+    texture:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-inset,inset)
+    local strength=math.max(0,math.min(.55,opts.alpha or .32))
+    local tint=math.max(0,math.min(1,opts.tint or .65))
+    texture:SetVertexColor(tint,tint,tint,1)
+    if texture.SetSnapToPixelGrid then texture:SetSnapToPixelGrid(false) end
+    if texture.SetTexelSnappingBias then texture:SetTexelSnappingBias(0) end
+    local view={texture=texture,enabled=true}
+    parent._duelsAtmosphere=view
+    local function Fit()
+        local w,h=parent:GetWidth()-2*inset,parent:GetHeight()-top-inset
+        if w<=0 or h<=0 then texture:Hide();return end
+        local aspect=w/h
+        local sourceAspect=opts.aspect or 2
+        local l,r,t,b=0,1,0,1
+        if aspect<sourceAspect then
+            local crop=(1-aspect/sourceAspect)/2;l,r=crop,1-crop
+        elseif aspect>sourceAspect then
+            local crop=(1-sourceAspect/aspect)/2;t,b=crop,1-crop
+        end
+        texture:SetTexCoord(l,r,t,b)
+        texture:SetShown(view.enabled and view.available==true)
+    end
+    function view:SetScene(id)
+        local k=ns.DuelistCollections
+        local art=k and k.Art and k.Art("background",id)
+        local path=art and k.TextureFor and k.TextureFor(art)
+        self.available=false
+        if type(path)=="string" then
+            local ok,result=pcall(texture.SetTexture,texture,path)
+            self.available=ok and result~=false
+        end
+        texture:SetAlpha(strength);Fit()
+    end
+    function view:SetShown(shown)
+        self.enabled=shown==true;Fit()
+    end
+    parent:HookScript("OnSizeChanged",Fit)
+    view:SetScene(scene)
+    return view
 end
 
 -- Opt-in entrance for a small group of already constructed content cards.
