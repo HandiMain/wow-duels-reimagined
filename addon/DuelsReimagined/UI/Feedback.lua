@@ -256,14 +256,25 @@ local contextual = {
         body="Pin up to three earned achievements to display on your Duelist Profile."},
     collection = {id="profile-collection-v1", anchor="hall", title="Make your profile your own",
         body="Open Hall, then My Profile > Collections to equip your unlocked rewards."},
+    comparison = {id="review-comparison-v1", anchor="review", title="Compare your duels",
+        body="Open Combat Review > Comparison to compare your recorded ability usage across two duels."},
+    sessions = {id="history-sessions-v1", anchor="matchhistory", title="Review your whole session",
+        body="Open Match History > Sessions to see duels grouped by time, with wins, losses and opponents."},
+    rivals = {id="profile-rivalries-v1", anchor="hall", title="Get to know your rivals",
+        body="Open Hall > My Profile > Statistics, then Rivalries, to see your head-to-head record."},
+    challenges = {id="profile-challenges-v1", anchor="hall", title="Make your duels count",
+        body="Open Hall > My Profile > Challenges to track daily and weekly objectives and cosmetic rewards."},
+    showdowns = {id="history-showdowns-v1", anchor="matchhistory", title="Revisit your Showdowns",
+        body="Open Match History > Showdowns to review the rounds and results of completed Best of 3 or Best of 5 series."},
 }
 local anchors, hint, hintTitle, hintBody, hintEvents = {}
 local activeHint, offered
 -- TEMPORARY S15 VISUAL TEST: session-only queue; remove after owner approval.
-local previewOrder={"review","favorite","career","showcase","collection"}
+local previewOrder={"review","favorite","career","showcase","collection","comparison","sessions","rivals","challenges","showdowns"}
 local previewIndex=1
 local queuedPreview,activePreview
 function Feedback.QueueDiscoveryPreview()
+    if Settings.Get("showFeatureHints")==false then return nil end
     queuedPreview=contextual[previewOrder[previewIndex]]
     return queuedPreview.title,previewIndex,#previewOrder
 end
@@ -322,6 +333,30 @@ local function ReviewEvidence(wantFavorite)
     end
     return count,favorite
 end
+-- Validate two same-client local recordings, without analyzing spell arrays
+-- or counting test records. The selector still owns the actual comparison.
+local function ComparableReviews()
+    local client=ns.Client and Read(ns.Client.Kind)
+    if client~="retail" and client~="forever" then return false end
+    local count,seen=0,{}
+    for _,saved in ipairs({false,true}) do
+        local ids=Read(Settings.GetAcademyReviewIDs,saved)
+        for _,id in ipairs(type(ids)=="table" and ids or {}) do
+            if not seen[id] then
+                seen[id]=true
+                local summary=Read(Settings.GetAcademyReviewSummary,id)
+                if type(summary)=="table" and summary.scope=="LOCAL" and summary.client==client then
+                    local record=Read(Settings.GetAcademyReviewByID,id)
+                    if RealReview(record) and record.client==client then
+                        count=count+1
+                        if count>=2 then return true end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
 local function Choose()
     local source=ns.CompetitivePreview
     if source and source.IsActive and Read(source.IsActive)~=false then return nil end
@@ -333,20 +368,27 @@ local function Choose()
         if review and count>0 then return contextual.review end
         if favorite and count>=2 and Settings.HasSeenDiscovery(contextual.review.id) then return contextual.favorite end
     end
+    local comparison=ns.CombatReviewPage and ns.CombatReviewDashboard and Pending(contextual.comparison)
+    if comparison and Settings.HasSeenDiscovery(contextual.review.id) and ComparableReviews() then return contextual.comparison end
     local career=ns.CareerMilestonesUI and ns.CareerMilestones and Pending(contextual.career)
     local showcase=ns.AchievementShowcase and ns.AchievementShowcaseUI and Pending(contextual.showcase)
     local collection=ns.DuelistCollections and ns.DuelistCollectionsUI and Pending(contextual.collection)
-    if not (career or showcase or collection) or not source or not ns.Achievements then return nil end
-    -- One fresh read on an actual open, shared by all profile candidates.
+    local sessions=ns.HistoryRecap and ns.HistoryRecap.SessionGroups and Pending(contextual.sessions)
+    local rivals=ns.Rivalries and ns.PersonalRecordsUI and Pending(contextual.rivals)
+    local challenges=ns.ChallengesUI and ns.CompetitiveStorage and Pending(contextual.challenges)
+    local showdowns=ns.HistoryRecap and ns.HistoryRecap.ShowdownRows and ns.CompetitiveStorage and Pending(contextual.showdowns)
+    if not (career or showcase or collection or sessions or rivals or challenges or showdowns) or not source then return nil end
+    -- One fresh read on an actual open, shared by all history/profile candidates.
     local data=Read(source.Local)
     if type(data)~="table" or data.scope~="LOCAL" or not data.me or data.storageReason or data.recordingDisabled then return nil end
-    local awards=Read(ns.Achievements.Current,data)
-    if type(awards)~="table" or awards.scope~="LOCAL" or awards.storageReason or awards.recordingDisabled then return nil end
-    if career then
+    local awards
+    if (career or showcase or collection) and ns.Achievements then awards=Read(ns.Achievements.Current,data) end
+    local validAwards=type(awards)=="table" and awards.scope=="LOCAL" and not awards.storageReason and not awards.recordingDisabled
+    if career and validAwards then
         local model=Read(ns.CareerMilestones.Project,data,awards)
         if model and type(model.rows)=="table" and #model.rows>0 then return contextual.career end
     end
-    if showcase then
+    if showcase and validAwards then
         local model=Read(ns.AchievementShowcase.Model,awards)
         if model and model.editable and model.available then
             if type(model.saved)=="table" and #model.saved>0 then
@@ -354,7 +396,7 @@ local function Choose()
             elseif type(model.byId)=="table" and next(model.byId) then return contextual.showcase end
         end
     end
-    if collection then
+    if collection and validAwards then
         local K=ns.DuelistCollections
         local model=Read(K.Model,awards)
         if model and model.editable and type(model.rows)=="table" then
@@ -369,6 +411,33 @@ local function Choose()
             elseif earned then return contextual.collection end
         end
     end
+    if sessions then
+        local groups=Read(ns.HistoryRecap.SessionGroups,data.matches)
+        for _,group in ipairs(type(groups)=="table" and groups or {}) do
+            if type(group.members)=="table" and #group.members>=3 then return contextual.sessions end
+        end
+    end
+    if rivals then
+        local model=Read(ns.Rivalries.Evaluate,data,"All Duels")
+        if type(model)=="table" and model.highlights and model.highlights.greatest then return contextual.rivals end
+    end
+    if challenges then
+        local model=Read(ns.CompetitiveStorage.ReadChallenges,data.asOf)
+        if type(model)=="table" and model.available then
+            for _,kind in ipairs({"daily","weekly"}) do
+                for _,row in ipairs(model[kind] or {}) do
+                    if type(row.progress)=="number" and row.progress>0 then return contextual.challenges end
+                end
+            end
+        end
+    end
+    if showdowns then
+        local archive=Read(ns.CompetitiveStorage.ReadShowdownHistory)
+        if type(archive)=="table" and #archive>0 then
+            local groups=Read(ns.HistoryRecap.ShowdownRows,data,archive)
+            if type(groups)=="table" and #groups>0 then return contextual.showdowns end
+        end
+    end
 end
 function Feedback.HideDiscovery()
     activeHint=nil;activePreview=nil
@@ -376,10 +445,13 @@ function Feedback.HideDiscovery()
     if hint then hint:Hide() end
 end
 function Feedback.RefreshContextHint()
-    if activeHint and not activePreview and Settings.HasSeenDiscovery(activeHint.id) then Feedback.HideDiscovery() end
+    if Settings.Get("showFeatureHints")==false then
+        queuedPreview=nil
+        Feedback.HideDiscovery()
+    elseif activeHint and not activePreview and Settings.HasSeenDiscovery(activeHint.id) then Feedback.HideDiscovery() end
 end
 function Feedback.RegisterDiscoveryAnchor(key,button)
-    if key~="review" and key~="hall" and key~="achievements" then return end
+    if key~="review" and key~="hall" and key~="achievements" and key~="matchhistory" then return end
     if not button or anchors[key]==button then return end
     anchors[key]=button
     button:HookScript("OnHide",function(self)
@@ -421,7 +493,7 @@ end
 function Feedback.ShowDiscoveryOnOpen()
     if offered or not Window.frame:IsVisible() then return false end
     offered=true
-    if Blocked() then return false end
+    if Settings.Get("showFeatureHints")==false or Blocked() then return false end
     local testing=queuedPreview~=nil
     local spec=queuedPreview or Read(Choose)
     if not spec or Blocked() then return false end

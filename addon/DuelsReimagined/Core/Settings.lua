@@ -131,6 +131,7 @@ local boolDefaults = {
     autoPeekMoving = true,
     reduceMotion = false,
     interfaceSounds = false,
+    showFeatureHints = true,
     practiceDuels = false,
     duelHUDEnabled = true,
     duelHUDHideInstances = true,
@@ -562,6 +563,9 @@ local discoveries = {
     ["combat-review-first-v1"] = true, ["review-favorite-v1"] = true,
     ["career-first-v1"] = true, ["achievement-showcase-v1"] = true,
     ["profile-collection-v1"] = true,
+    ["review-comparison-v1"] = true, ["history-sessions-v1"] = true,
+    ["profile-rivalries-v1"] = true, ["profile-challenges-v1"] = true,
+    ["history-showdowns-v1"] = true,
 }
 function Settings.HasSeenDiscovery(id)
     if not discoveries[id] then return true end
@@ -1149,7 +1153,10 @@ function Settings.Set(key, value)
     local db = WriteDB()
     if db[key] == value then return end
     db[key] = value
-    if key == "interfaceSounds" then
+    if key == "showFeatureHints" then
+        if ns.Feedback and ns.Feedback.RefreshContextHint then ns.Feedback.RefreshContextHint() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "interfaceSounds" then
         if not value and ns.InterfaceAudio then ns.InterfaceAudio.Stop() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "profileShowModel" or key == "profileFactionBackdrop" then

@@ -114,6 +114,7 @@ Register("testhint","Testing","Queue the next contextual hint preview.",function
     if not SafeOpen() then return end
     if not ns.Feedback or not ns.Feedback.QueueDiscoveryPreview then Tell("Hint preview unavailable.");return end
     local title,index,total=ns.Feedback.QueueDiscoveryPreview()
+    if not title then Tell("Enable Show feature hints in Options first.");return end
     Tell("Hint preview "..index.."/"..total..": "..title..". "..(ns.Window.frame:IsShown() and "Close and reopen Duels." or "Open Duels to see it."))
 end)
 SLASH_DUELSREIMAGINED1="/duels"

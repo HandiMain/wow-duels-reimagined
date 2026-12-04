@@ -1089,6 +1089,9 @@ function D.New(parent,onLayout)
             local c=prior and A.Compare(record,prior)
             if not c then Add("No comparable recording","Complete another eligible duel on this client or select a different saved duel.")
             else
+                if f:IsVisible() and record.scope=="LOCAL" and prior.scope=="LOCAL" and ns.Feedback and ns.Feedback.Acknowledge then
+                    ns.Feedback.Acknowledge("review-comparison-v1")
+                end
                 At(comparePrevious,page,0,y,math.min(150,width*.45),29);comparePrevious:SetEnabled(comparisonIndex>1);comparePrevious:Show()
                 At(compareNext,page,math.min(156,width*.47),y,math.min(150,width*.45),29);compareNext:SetEnabled(comparisonIndex<#comparisonIDs);compareNext:Show();y=y+36
                 local pclass=prior.evidence and prior.evidence.opponentClass

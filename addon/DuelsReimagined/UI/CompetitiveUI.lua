@@ -1702,7 +1702,9 @@ function U.OpenRivalry(id)
     local model=ns.Rivalries.Evaluate(d,"All Duels")
     if not model.byId[id] or not ns.PersonalRecordsUI or not OpenProfile(d.me) then return false end
     local records=profileTabs.Ensure("Statistics")
-    profileTabs.active="Statistics";records.SelectRival(id);profile.Render();return true
+    profileTabs.active="Statistics";records.SelectRival(id);profile.Render()
+    if d.scope=="LOCAL" and ns.Feedback and ns.Feedback.Acknowledge then ns.Feedback.Acknowledge("profile-rivalries-v1") end
+    return true
 end
 function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
@@ -1969,6 +1971,9 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     if not item then
         Place(historyState.empty,history,0,170,w,50);historyHeader:Hide();historyList:Hide();historyState.sessionList:Hide();return
     end
+    if d.scope=="LOCAL" and history:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
+        ns.Feedback.Acknowledge("history-sessions-v1")
+    end
     local hh=224
     Place(f,history,0,126,w-18,hh)
     local fw=w-18
@@ -2194,6 +2199,9 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     if not item then
         Set(v.empty,why and "Showdown history unavailable" or "No completed Showdowns yet",C.muted)
         Place(v.empty,history,0,170,w,65);v.list:Hide();historyList:Hide();historyHeader:Hide();return
+    end
+    if d.scope=="LOCAL" and history:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
+        ns.Feedback.Acknowledge("history-showdowns-v1")
     end
     local fw=w-18;local hh=chosen and 215 or 250
     Place(f,history,0,126,fw,hh);Place(f.surface,f,8,8,fw-16,hh-16)

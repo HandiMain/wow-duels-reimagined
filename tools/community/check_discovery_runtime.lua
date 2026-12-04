@@ -42,12 +42,18 @@ local function check()
     local showcase={available=true,editable=true,saved={},byId={}}
     local collection={editable=true,effectEditable=true,rows={},saved={}}
     local combat,cinematic,handbook,simulated=false,false,false,false
-    local Settings={HasSeenDiscovery=function(id)return seen[id]==true end,
+    local hintsEnabled=true
+    local groups,rivalModel,challengeModel,archive,showdownGroups={},{highlights={}},{available=true,daily={},weekly={}},{},{}
+    local Settings={Get=function(key)assert(key=="showFeatureHints");return hintsEnabled end,HasSeenDiscovery=function(id)return seen[id]==true end,
         MarkDiscoverySeen=function(id)seen[id]=true;if Feedback.RefreshContextHint then Feedback.RefreshContextHint()end;return true end,
         GetAcademyReviewIDs=function(saved)local out={};for id in pairs(reviews)do if not saved or favorites[id] then out[#out+1]=id end end;table.sort(out);return out end,
-        GetAcademyReviewSummary=function(id)return {favorite=favorites[id]==true}end,
+        GetAcademyReviewSummary=function(id)local record=reviews[id] or {};return {favorite=favorites[id]==true,scope=record.scope,client=record.client}end,
         GetAcademyReviewByID=function(id)return reviews[id],id,"",favorites[id]==true,favorites[id]==true end}
-    local ns={Settings=Settings,CombatReviewPage={},CompetitivePreview={Local=function()return localData end,IsActive=function()return simulated end},
+    local ns={Settings=Settings,CombatReviewPage={},CombatReviewDashboard={},Client={Kind=function()return "retail" end},
+        HistoryRecap={SessionGroups=function()return groups end,ShowdownRows=function()return showdownGroups end},
+        Rivalries={Evaluate=function()return rivalModel end},PersonalRecordsUI={},ChallengesUI={},
+        CompetitiveStorage={ReadChallenges=function()return challengeModel end,ReadShowdownHistory=function()return archive end},
+        CompetitivePreview={Local=function()return localData end,IsActive=function()return simulated end},
         Achievements={Current=function()return awards end},CareerMilestonesUI={},CareerMilestones={Project=function()return milestones end},
         AchievementShowcaseUI={},AchievementShowcase={Model=function()return showcase end},
         DuelistCollectionsUI={},DuelistCollections={Model=function()return collection end},
@@ -61,7 +67,7 @@ local function check()
     else
         assert(load(code,"discovery","t",env))()
     end
-    local anchors={hall=Frame(Window.frame),review=Frame(Window.frame),achievements=Frame(Window.frame)}
+    local anchors={hall=Frame(Window.frame),review=Frame(Window.frame),achievements=Frame(Window.frame),matchhistory=Frame(Window.frame)}
     for key,anchor in pairs(anchors)do Feedback.RegisterDiscoveryAnchor(key,anchor)end
     local function Open() Window.frame:Show();return Feedback.ShowDiscoveryOnOpen() end
     local function Close()Window.frame:Hide()end
@@ -122,17 +128,44 @@ local function check()
     Close();anchors.hall:Show();assert(Open());Event("CINEMATIC_START")
     assert(not HasText("Your duelist journey begins") and not seen[careerID])
     Close()
+    seen[careerID]=true
+    -- New discoveries are conditional on meaningful, validated evidence.
+    local compareID="review-comparison-v1"
+    reviews[2].client="retail";reviews[3].client="forever";reviews[1].client="retail"
+    assert(not Open(),"test records and other-client reviews are not comparable");Close()
+    reviews[3].client="retail";assert(Open() and HasText("Compare your duels"))
+    hintsEnabled=false;Feedback.RefreshContextHint()
+    assert(not HasText("Compare your duels") and not seen[compareID],"disabling hides without acknowledgement")
+    assert(not Feedback.QueueDiscoveryPreview(),"preview respects disabled preference")
+    Close();assert(not Open(),"disabled suppresses eligible hints")
+    hintsEnabled=true;Feedback.RefreshContextHint();assert(not Feedback.ShowDiscoveryOnOpen(),"enable waits for another opening")
+    Close();assert(Open() and HasText("Compare your duels"));Click("Got it");assert(seen[compareID]);Close()
+    groups={{members={1,2}}};assert(not Open(),"two duels are not enough for session hint");Close()
+    groups={{members={1,2,3}}};assert(Open() and HasText("Review your whole session"));Click("Got it");Close()
+    assert(seen["history-sessions-v1"])
+    rivalModel.highlights.greatest={total=5};assert(Open() and HasText("Get to know your rivals"));Click("Got it");Close()
+    assert(seen["profile-rivalries-v1"])
+    challengeModel={available=false,daily={{progress=1}},weekly={}};assert(not Open());Close()
+    challengeModel.available=true;challengeModel.daily[1].progress=0;assert(not Open());Close()
+    challengeModel.daily[1].progress=1;assert(Open() and HasText("Make your duels count"));Click("Got it");Close()
+    assert(seen["profile-challenges-v1"])
+    archive={{rounds={}}};assert(not Open(),"archive without retained matching rounds is not enough");Close()
+    showdownGroups={{id="showdown"}};assert(Open() and HasText("Revisit your Showdowns"));Click("Got it");Close()
+    assert(seen["history-showdowns-v1"] and not Open());Close()
+    print("S15 expanded discovery: PASS (real comparison, sessions, rivals, challenges, showdowns, master setting)")
     -- TEMPORARY S15 VISUAL TEST: exercise the exact production renderer.
     for key in pairs(seen) do seen[key]=nil end
     for key in pairs(reviews) do reviews[key]=nil end
     milestones.rows={};showcase.byId={};showcase.saved={};collection.rows={};collection.saved={}
+    groups={};rivalModel={highlights={}};challengeModel={available=true,daily={},weekly={}};archive={};showdownGroups={}
     assert(not Open())
     local title,index,total=Feedback.QueueDiscoveryPreview()
-    assert(title=="Review your duels" and index==1 and total==5)
+    assert(title=="Review your duels" and index==1 and total==10)
     assert(not Feedback.ShowDiscoveryOnOpen() and not HasText(title),"preview must wait until reopen")
     Close();combat=true;assert(not Open());Close();combat=false
     assert(Open() and HasText(title));Click("Got it");assert(not seen[reviewID] and not HasText(title));Close()
-    local expected={"Keep a duel worth revisiting","Your duelist journey begins","Show your achievements","Make your profile your own"}
+    local expected={"Keep a duel worth revisiting","Your duelist journey begins","Show your achievements","Make your profile your own",
+        "Compare your duels","Review your whole session","Get to know your rivals","Make your duels count","Revisit your Showdowns"}
     for i,name in ipairs(expected) do
         local actual,index=Feedback.QueueDiscoveryPreview()
         assert(actual==name and index==i+1)
@@ -144,7 +177,7 @@ local function check()
     assert(Open() and HasText("Review your duels"));Feedback.RefreshContextHint()
     assert(HasText("Review your duels"),"preview works after real acknowledgement")
     Event("PLAYER_REGEN_DISABLED");assert(not HasText("Review your duels"));Close()
-    print("S15 temporary preview: PASS (open-only, all five, combat, no acknowledgement, repeatability)")
+    print("S15 temporary preview: PASS (open-only, all ten, combat, no acknowledgement, repeatability)")
 end
 check()
 print("S15 contextual discovery: PASS (evidence, open-only, one offer, acknowledgement, existing use, combat, cinematic, handbook, unavailable)")

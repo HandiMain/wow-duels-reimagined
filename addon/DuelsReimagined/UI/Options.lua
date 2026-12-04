@@ -450,6 +450,8 @@ local tooltipsRow = AddToggle(notificationsCard, "interface", "showTooltips", "S
     "Show helpful descriptions when hovering over Duels controls.", -64, false)
 -- Keep this small extension scoped; do not extend the Options chunk's
 -- long-lived local register set. The Settings owner persists both values.
+notificationsCard.featureHints=AddToggle(notificationsCard,"interface","showFeatureHints","Show feature hints",
+    "Discover useful features as your dueling history grows. Hints appear only when opening Duels.",-119,false)
 notificationsCard.interfaceAudio={}
 notificationsCard.interfaceAudio.toggle=AddToggle(notificationsCard,"interface","interfaceSounds","Interface sounds",
     "Play optional paper sounds for deliberate menu actions. Requires the SoundPacks companion and Interface audio files.",-174,false)
@@ -671,7 +673,7 @@ do
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
-            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),
+            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(notificationsCard.featureHints),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),

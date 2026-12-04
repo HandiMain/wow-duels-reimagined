@@ -145,6 +145,9 @@ function U.Create(parent)
             model=ns.Challenges.Model(nil,now,data.client,true)
         end
         model=model or {daily={},weekly={},dailyTotal=0,weeklyTotal=0,reason="Challenge progress unavailable"}
+        if data.scope=="LOCAL" and model.available and f:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
+            ns.Feedback.Acknowledge("profile-challenges-v1")
+        end
         for i=1,3 do daily.rows[i].Paint(model.daily[i]);weekly.rows[i].Paint(model.weekly[i]) end
         dr.Paint(model.dailyReward,model.dailyTotal);wr.Paint(model.weeklyReward,model.weeklyTotal)
         if not model.dailyReset then dr:Hide();wr:Hide() else dr:Show();wr:Show() end

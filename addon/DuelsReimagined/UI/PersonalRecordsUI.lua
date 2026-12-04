@@ -255,7 +255,10 @@ function U.Create(parent,changed,openProfile)
         buttons[i]=Button(f,key,function()selected=key;rival.Reset();matchups.Reset();changed()end)
         buttons[i]:EnableMouseWheel(true);buttons[i]:SetScript("OnMouseWheel",Wheel)
     end
-    local toggle=Button(f,"Rivalries",function()Offset(rivalryY)end)
+    local toggle=Button(f,"Rivalries",function()
+        Offset(rivalryY)
+        if viewport.discoveryLocal and ns.Feedback and ns.Feedback.Acknowledge then ns.Feedback.Acknowledge("profile-rivalries-v1") end
+    end)
     toggle:EnableMouseWheel(true);toggle:SetScript("OnMouseWheel",Wheel)
     local hint=Text(f,11,C.muted,"CENTER")
     local rows={}
@@ -270,6 +273,7 @@ function U.Create(parent,changed,openProfile)
         selected="All Duels";rival.Reset();rival.Select(id);matchups.Reset();jumpRival=true
     end
     function viewport.Paint(data,player,info,spec,profile)
+        viewport.discoveryLocal=data.scope=="LOCAL" and data.me==player and not data.storageReason and not data.recordingDisabled
         local w=viewport.ContentWidth(viewport:GetWidth())
         f:SetWidth(w)
         Place(hero,f,0,0,w,62);Place(portrait,hero,9,8,46,46)
