@@ -32,7 +32,7 @@ class UtilityRailTests(unittest.TestCase):
         n = read("UI/Navigation.lua")
         for key in ('community','patchnotes','options'):
             self.assertIn('key = "' + key + '"', n)
-        self.assertIn('if isPrimary then item.key=section.key;primaryButtons[#primaryButtons + 1] = item end', n)
+        self.assertIn('if isPrimary then\n        item.key=section.key;primaryButtons[#primaryButtons + 1] = item', n)
         self.assertIn('item.button:SetPoint("TOP",self,"TOP",0,-top)', n)
         self.assertIn('item:SetPoint("LEFT", Window.utility, "LEFT",', n)
         self.assertNotIn('button:SetSize(90, 90)', n)

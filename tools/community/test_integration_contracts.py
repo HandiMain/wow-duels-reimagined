@@ -70,7 +70,10 @@ class IntegrationContracts(unittest.TestCase):
         self.assertIn('AddToggle(preparationCard,"widget","prepEnabled"', options)
         self.assertIn('ns.Settings.Set("profileShowModel",', read("UI/PlayerShowcase.lua"))
         self.assertIn('ns.Search.Register("footer:handbook"', read("UI/Footer.lua"))
-        gameplay = {"practiceDuels", "profileShowModel"}
+        # Folded is persisted widget state, controlled by its own fold button.
+        self.assertIn('Settings.Set("duelHUDFolded",folded)', read("UI/DuelHUD.lua"))
+        self.assertIn('Settings.Get("duelHUDFolded")', read("UI/DuelHUD.lua"))
+        gameplay = {"practiceDuels", "profileShowModel", "duelHUDFolded"}
         self.assertTrue((set(toggle_keys) - gameplay).issubset(registered),
             "Missing Options/Search registration for toggles: " +
             str(sorted(set(toggle_keys) - gameplay - registered)))

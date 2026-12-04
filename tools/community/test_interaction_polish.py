@@ -66,7 +66,13 @@ class InteractionPolishTests(unittest.TestCase):
         settings, feedback, nav, opts = (
             read("Core/Settings.lua"), read("UI/Feedback.lua"),
             read("UI/Navigation.lua"), read("UI/Options.lua"))
-        self.assertIn('local discoveries = { ["navigation-back-v1"] = true, ["widget-preview-v1"] = true }', settings)
+        whitelist = settings.split("local discoveries = {",1)[1].split("}",1)[0]
+        for key in ("navigation-back-v1", "widget-preview-v1", "combat-review-first-v1",
+                    "review-favorite-v1", "career-first-v1", "achievement-showcase-v1",
+                    "profile-collection-v1", "review-comparison-v1", "history-sessions-v1",
+                    "profile-rivalries-v1", "profile-challenges-v1", "history-showdowns-v1"):
+            self.assertIn('["' + key + '"] = true', whitelist)
+        self.assertIn('if not discoveries[id] then return false end', settings)
         self.assertIn('function Settings.HasSeenDiscovery(id)', settings)
         self.assertIn('function Settings.MarkDiscoverySeen(id)', settings)
         self.assertIn('if type(db.discoverySeen) ~= "table"', settings)

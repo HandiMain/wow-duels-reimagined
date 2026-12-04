@@ -1089,6 +1089,46 @@ function U.LayoutProfileTabs(profile,profileTabs,w,own,isShared)
     end
 end
 
+-- Existing overview construction, independent of the profile lifecycle.
+function U.InitializeProfileOverview(profile,card,profileView)
+profileView.profileHero=Panel(profile,"profilePanel",13)
+profileView.heroScene=profileView.profileHero:CreateTexture(nil,"BACKGROUND",nil,4)
+profileView.heroScene:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileHero.png")
+profileView.heroScene:SetAlpha(.82)
+profileView.profileEmblem=Rank(profileView.profileHero,150,true,true)
+profileView.profileName=Text(profileView.profileHero,32,C.pale)
+profileView.rankStatus=S.Text(profileView.profileHero,"Rating status",13,C.pale,nil,"display")
+profileView.rankStatus:SetJustifyH("CENTER")
+profileView.footerArt=profile:CreateTexture(nil,"BACKGROUND",nil,1)
+profileView.footerArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileFooter.png")
+profileView.footerArt:SetAlpha(.8)
+profileView.identityIcon=ClassIcon(profileView.profileHero)
+profileView.profileIdentity=Text(profileView.profileHero,14,C.text)
+profileView.profileRealm=Text(profileView.profileHero,12,C.muted)
+profileView.profileRank=Text(profileView.profileHero,22,C.pale,"CENTER")
+profileView.profileRankCaption=Text(profileView.profileHero,12,C.muted,"CENTER")
+profileChoice=Choice(profileView.profileHero,Seasons(),profileSeason,function(v)profileSeason=v;profile.Render()end,card)
+profileChoice.SetValues(Seasons(),profileSeason)
+profileView.profileStats=Panel(profile,"profileMetrics",9)
+profileView.profileMetrics=Metrics(profileView.profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
+profileView.statsHeading=T(profile,"Player Statistics",16,C.pale)
+profileView.statsHeading:Hide()
+if S.ProfileMark then
+    for i=1,3 do profileView.profileMetrics[i].profileIcon=S.ProfileMark(profileView.profileMetrics[i],i-1) end
+end
+profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression",nil,"profileGraph","profilePanel")
+if S.ProfileMark then profileView.graphIcon=S.ProfileMark(profileView.profileGraphPanel,2) end
+profileView.profileGraph=Graph(profileView.profileGraphPanel,card)
+profileView.graphSummary=Panel(profileView.profileGraphPanel,"profileMetrics",9)
+profileView.graphDivider=Hair(profileView.graphSummary)
+profileView.profileGraphMetrics=Metrics(profileView.graphSummary,{"Peak Rating","This Season"})
+if S.ProfileMark then
+    for i,metric in ipairs(profileView.profileGraphMetrics) do
+        metric.profileIcon=S.ProfileMark(metric,i+6)
+    end
+end
+end
+
 local function EnsureProfileShell()
     if card then return end
     -- Keep the approved shell and existing renderers together. Construction
@@ -1161,42 +1201,7 @@ local showcase=ns.PlayerShowcase.Create(profile,true)
 -- Keep profile-owned handles together so render callbacks capture one
 -- view instead of a separate upvalue for every frame and row pool.
 local profileView={}
-profileView.profileHero=Panel(profile,"profilePanel",13)
-profileView.heroScene=profileView.profileHero:CreateTexture(nil,"BACKGROUND",nil,4)
-profileView.heroScene:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileHero.png")
-profileView.heroScene:SetAlpha(.82)
-profileView.profileEmblem=Rank(profileView.profileHero,150,true,true)
-profileView.profileName=Text(profileView.profileHero,32,C.pale)
-profileView.rankStatus=S.Text(profileView.profileHero,"Rating status",13,C.pale,nil,"display")
-profileView.rankStatus:SetJustifyH("CENTER")
-profileView.footerArt=profile:CreateTexture(nil,"BACKGROUND",nil,1)
-profileView.footerArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileFooter.png")
-profileView.footerArt:SetAlpha(.8)
-profileView.identityIcon=ClassIcon(profileView.profileHero)
-profileView.profileIdentity=Text(profileView.profileHero,14,C.text)
-profileView.profileRealm=Text(profileView.profileHero,12,C.muted)
-profileView.profileRank=Text(profileView.profileHero,22,C.pale,"CENTER")
-profileView.profileRankCaption=Text(profileView.profileHero,12,C.muted,"CENTER")
-profileChoice=Choice(profileView.profileHero,Seasons(),profileSeason,function(v)profileSeason=v;profile.Render()end,card)
-profileChoice.SetValues(Seasons(),profileSeason)
-profileView.profileStats=Panel(profile,"profileMetrics",9)
-profileView.profileMetrics=Metrics(profileView.profileStats,{"Wins","Losses","Win Rate","Peak Rating","Current Streak","Best Streak"})
-profileView.statsHeading=T(profile,"Player Statistics",16,C.pale)
-profileView.statsHeading:Hide()
-if S.ProfileMark then
-    for i=1,3 do profileView.profileMetrics[i].profileIcon=S.ProfileMark(profileView.profileMetrics[i],i-1) end
-end
-profileView.profileGraphPanel,profileView.profileGraphTitle=Header(profile,"Rating Progression",nil,"profileGraph","profilePanel")
-if S.ProfileMark then profileView.graphIcon=S.ProfileMark(profileView.profileGraphPanel,2) end
-profileView.profileGraph=Graph(profileView.profileGraphPanel,card)
-profileView.graphSummary=Panel(profileView.profileGraphPanel,"profileMetrics",9)
-profileView.graphDivider=Hair(profileView.graphSummary)
-profileView.profileGraphMetrics=Metrics(profileView.graphSummary,{"Peak Rating","This Season"})
-if S.ProfileMark then
-    for i,metric in ipairs(profileView.profileGraphMetrics) do
-        metric.profileIcon=S.ProfileMark(metric,i+6)
-    end
-end
+U.InitializeProfileOverview(profile,card,profileView)
 profileView.seasonsPanel=Header(profile,"Season History")
 profileView.opponentPanel=Header(profile,"Competitive Opponents","Hall")
 profileView.opponentEmpty=T(profileView.opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")

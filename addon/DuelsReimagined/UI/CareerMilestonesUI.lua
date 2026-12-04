@@ -11,7 +11,7 @@ local function Text(p,s,n,color,align,wrap,role)
 end
 local function CareerArt(p,name,layer,sublevel)
     local t=p:CreateTexture(nil,layer,nil,sublevel)
-    t:SetTexture(MEDIA.."Artwork\\Career\\"..name..".png")
+    t:SetTexture(MEDIA.."Artwork\\Career\\"..name)
     ns.Chrome.Sharp(t)
     return t
 end
@@ -61,13 +61,13 @@ function U.New(parent,open)
     local state={rows={},offset=0}
     -- Independent, text-free pieces of the approved Career design.
     local hero=CreateFrame("Frame",nil,f)
-    local left=CareerArt(hero,"CareerHeaderLeft","ARTWORK",0)
-    local right=CareerArt(hero,"CareerHeaderRight","ARTWORK",0)
-    local plaque=CareerArt(hero,"CareerHeaderPlaque","ARTWORK",1)
+    local left=CareerArt(hero,"CareerHeaderLeft.png","ARTWORK",0)
+    local right=CareerArt(hero,"CareerHeaderRight.png","ARTWORK",0)
+    local plaque=CareerArt(hero,"CareerHeaderPlaque.png","ARTWORK",1)
     local title=Text(hero,"Your Duelist Journey",26,C.pale,"CENTER",false,"display")
     local subtitle=Text(hero,"KEY MOMENTS THAT SHAPED YOUR CAREER.",11,C.pale,"CENTER")
-    local emptyScene=CareerArt(f,"CareerEmptyScene","BACKGROUND",0)
-    local emptyDivider=CareerArt(f,"CareerEmptyDivider","ARTWORK",2)
+    local emptyScene=CareerArt(f,"CareerEmptyScene.png","BACKGROUND",0)
+    local emptyDivider=CareerArt(f,"CareerEmptyDivider.png","ARTWORK",2)
     local emptyTitle=Text(f,"",19,C.pale,"CENTER",true,"display")
     local emptyMessage=Text(f,"Complete duels to build your career, track your progress,\nand relive your key moments.",13,C.text,"CENTER",true)
     local emptyArt={emptyScene,emptyDivider,emptyTitle,emptyMessage}

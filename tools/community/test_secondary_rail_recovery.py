@@ -34,7 +34,8 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
         for section in ("community", "patchnotes", "options"):
             self.assertIn('{ key = "' + section + '"', nav)
         self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', nav)
-        self.assertIn('if isPrimary then item.key=section.key;primaryButtons[#primaryButtons + 1] = item end', nav)
+        self.assertIn('if isPrimary then\n        item.key=section.key;primaryButtons[#primaryButtons + 1] = item', nav)
+        self.assertIn('ns.Feedback.RegisterDiscoveryAnchor(section.key,button)', nav)
         self.assertIn('ns.Search.Register("page:" .. section.key', nav)
 
     def test_primary_hall_and_subcategories_do_not_share_a_rail(self):
@@ -58,7 +59,7 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
         window = text("UI/Window.lua")
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',nav)
         self.assertIn('ns.Widgets.PressFeedback(button, hover, {',text("UI/Style.lua"))
-        self.assertIn('ns.Tooltips.Bind(button, { title = section.label,',nav)
+        self.assertIn('ns.Tooltips.Context.Section(section.key,section.label)',nav)
         self.assertNotIn('Style.Fill(underline, C.gold, "ARTWORK")',window)
         self.assertIn('function Window.PlaceBrandBefore(searchBox)', window)
         self.assertIn('brandArea:SetPoint("RIGHT", searchBox, "LEFT", -12, 0)',window)
