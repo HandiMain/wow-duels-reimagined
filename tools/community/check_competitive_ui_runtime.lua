@@ -824,3 +824,15 @@ do
     d.scope="LOCAL";d.storageReason="unavailable";assert(#K.Project(d,a).rows==0)
     print("S07 Career Milestones: PASS (scope, dates, source identity, ambiguity, test exclusion)")
 end
+
+-- Installed S07 journey uses real evidence only; offline fixture above remains.
+do
+    local f=assert(io.open(base.."UI/CareerMilestonesUI.lua","r"))
+    local src=f:read("*a");f:close()
+    for _,marker in ipairs({"TEMPORARY S07","local function Sample()","state.sample","Sample Journey","Real Journey","VISUAL TEST / SAMPLE","1795219200","1795392000","1795564800","1795824000","1796083200"}) do
+        assert(not src:find(marker,1,true),"S07 sample leaked: "..marker)
+    end
+    assert(src:find("ns.CareerMilestones.Project(data,awards)",1,true))
+    assert(src:find("open(row.item)",1,true))
+    print("S07 clean player UI: PASS (structural guard)")
+end

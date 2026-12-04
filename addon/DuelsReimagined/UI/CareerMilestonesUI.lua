@@ -55,16 +55,6 @@ local function Jewel(p)
     if t.SetDesaturated then t:SetDesaturated(true) end
     t:SetVertexColor(1,.79,.34,1);ns.Chrome.Sharp(t);return t
 end
--- TEMPORARY S07 VISUAL TRIAL. Display-only entries, no storage or links.
-local function Sample()
-    return {scope="SAMPLE",rows={
-        {id="first",title="Where It All Began",body="Your earliest recorded duel victory.",art="gladiator",kind="duel",time=1795219200},
-        {id="placement",title="The Competitive Journey",body="Earned your first competitive rank.",art="gladiator",kind="rank",time=1795392000},
-        {id="unstoppable",title="Unstoppable",body="Reached a ten-duel winning streak.",art="inferno",kind="achievement",time=1795564800},
-        {id="tourwin",title="A Champion Is Born",body="Won your first tournament.",art="coliseum",kind="tournament",time=1795824000},
-        {id="grandmaster",title="Among the Elite",body="Reached Grandmaster rank.",art="grandmaster",kind="rank",time=1796083200},
-    }}
-end
 function U.New(parent,open)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     local state={rows={},offset=0}
@@ -75,10 +65,6 @@ function U.New(parent,open)
     for _,tex in ipairs({left,right}) do tex:SetTexture(MEDIA.."Skin\\TournamentBrowseArt.png");ns.Chrome.Sharp(tex) end
     left:SetTexCoord(311.5/512,341.5/512,32.5/256,68.5/256)
     right:SetTexCoord(341.5/512,311.5/512,32.5/256,68.5/256)
-    local trial=Action(f,"Sample Journey",function()
-        state.sample=not state.sample;state.offset=0
-        if state.data then f.Paint(state.data,state.awards,state.w,state.h) end
-    end)
     local note=Text(f,"",10,C.muted,"LEFT")
     local viewport=CreateFrame("ScrollFrame",nil,f);viewport:EnableMouseWheel(true)
     if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
@@ -101,7 +87,7 @@ function U.New(parent,open)
         row.date=Text(row,"",10,C.pale,"RIGHT")
         row.jewel=Jewel(row)
         row.button=Action(row,"",function()
-            if state.sample or not row.item then return end
+            if not row.item then return end
             open(row.item)
         end)
         row.hover=row:CreateTexture(nil,"ARTWORK",nil,0)
@@ -113,22 +99,19 @@ function U.New(parent,open)
         state.rows[i]=row;return row
     end
     function f.Reset()
-        state.sample=nil;state.data=nil;state.awards=nil;state.offset=0
+        state.offset=0
         for _,row in ipairs(state.rows) do row.item=nil;row:Hide() end
     end
     function f.Paint(data,awards,w,h)
-        state.data,state.awards,state.w,state.h=data,awards,w,h
-        local model=state.sample and Sample() or ns.CareerMilestones.Project(data,awards)
+        local model=ns.CareerMilestones.Project(data,awards)
         local headerH=64
         At(hero,f,0,0,w,headerH);Scene(hero,"gladiator",w,headerH,.30)
         local leaf=math.min(25,w*.055)
         At(left,hero,w*.14,11,leaf,36);At(right,hero,w*.86-leaf,11,leaf,36)
         At(title,hero,w*.21,4,w*.58,32);Fit(title,w*.58,32,12)
         At(subtitle,hero,w*.16,35,w*.68,22);Fit(subtitle,w*.68,22,9)
-        trial.label:SetText(state.sample and "Real Journey" or "Sample Journey")
-        At(trial,f,w-114,headerH+4,114,22)
-        note:SetText(state.sample and "VISUAL TEST / SAMPLE" or "Recorded career • dates in UTC")
-        At(note,f,5,headerH+4,w-123,22);Fit(note,w-123,22,8)
+        note:SetText("Recorded career • dates in UTC")
+        At(note,f,5,headerH+4,w-10,22);Fit(note,w-10,22,8)
         local vy=headerH+31
         At(viewport,f,0,vy,w-14,h-vy);At(bar,f,w-12,vy,10,h-vy)
         local cw=w-14;local rh=68;local step=rh+6
@@ -148,9 +131,7 @@ function U.New(parent,open)
             At(row.body,row,60,30,textW,32);Fit(row.body,textW,32,9)
             row.date:SetText(Date(item.time));At(row.date,row,rw-aw-6,7,aw,19);Fit(row.date,aw,19,8)
             local label=item.kind=="rank" and "Rating & Seasons" or item.kind=="tournament" and "Champions" or item.recordID and "View Duel" or "Achievements"
-            if state.sample and item.kind=="duel" then label="View Duel" end
             row.button.label:SetText(label);At(row.button,row,rw-aw-6,34,aw,24)
-            row.button:SetEnabled(not state.sample)
         end
         for i=#model.rows+1,#state.rows do state.rows[i].item=nil;state.rows[i]:Hide() end
         At(spine,content,10,2+rh/2,1,math.max(1,(#model.rows-1)*step));spine:SetShown(#model.rows>1)
