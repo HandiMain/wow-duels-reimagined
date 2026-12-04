@@ -78,3 +78,9 @@ assert(not help:find("/duels testdate",1,true),"temporary date command must not 
 local beforeDate=#actions
 run("testdate")
 assert(#actions==beforeDate and not shown and output[#output]:find("Unknown command",1,true),"temporary date command must be removed")
+
+local previewCount=0
+ns.CompetitiveUI.PreviewHistoryTogether=function()previewCount=previewCount+1;return true end
+run("testprofilehistory");assert(shown and previewCount==1)
+combat=true;run("testprofilehistory");assert(previewCount==1);combat=false
+run("");assert(not shown)

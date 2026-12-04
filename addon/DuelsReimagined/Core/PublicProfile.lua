@@ -1,5 +1,5 @@
 local _,ns=...
--- Target-bound public appearance exchange. No progression or storage writes.
+-- Explicit public appearance requests by observed identity/address. No progression or storage writes.
 local P={};ns.PublicProfile=P
 local SESSION,WAIT,TTL,GAP,CACHE_TTL=600,8,60,3,300
 local TAG="V2"
@@ -62,6 +62,19 @@ local function Decode(fields,client)
     if not Encode(p,client) then return nil end
     return p
 end
+-- Optional public aggregate, explicitly negotiated via the request nonce.
+-- Older V2 peers still receive/return the original appearance-only packet.
+-- No rating, peer identities, timestamps or individual observations travel.
+local function Counts(w,l,u)
+    local function Valid(n)return type(n)=="number" and n>=0 and n<=8192 and n==math.floor(n) end
+    if not Valid(w) or not Valid(l) or not Valid(u) or w+l+u>8192 then return nil end
+    return {wins=w,losses=l,unknown=u,total=w+l+u,winRate=w+l>0 and w/(w+l) or nil}
+end
+local function DecodeCounts(value)
+    if type(value)~="string" or #value>14 then return nil end
+    local w,l,u=value:match("^(%d+),(%d+),(%d+)$")
+    return Counts(tonumber(w),tonumber(l),tonumber(u))
+end
 local function Build(api)
     local D={}
     local session,pending,received,cached
@@ -70,19 +83,22 @@ local function Build(api)
         local n=api.now()
         if type(n)=="number" and n==n and n>=0 and n<math.huge then return n end
     end
-    local function Identity(unit)
-        local p=api.identity(unit)
+    local function Address(p,observed)
         if type(p)~="table" or not Guid(p.guid) or type(p.fullName)~="string" then return end
         local route=p.fullName
+        if #route==0 or #route>160 or route:find("[%c|]") then return end
         if api.kind=="retail" and not route:find("-",1,true) then
-            local home=api.home();if type(home)~="string" or home=="" then return end
+            local home=observed and api.home() or p.realm
+            if type(home)~="string" or home=="" then return end
             route=route.."-"..home
         end
+        if api.kind=="forever" and not observed and not route:find(" ",1,true) then return end
         local key=api.normalize(route)
         if key then return {guid=p.guid,route=route,key=key} end
     end
-    -- A target change ends all communication but retains one previously
-    -- accepted receipt for display only. Explicit stop clears both.
+    local function Identity(unit) return Address(api.identity(unit),true) end
+    -- Explicit stop / world or combat transitions clear the bounded session.
+    -- Target changes alone do not invalidate an explicitly addressed request.
     function D.EndTargetSession()
         session,pending,received=nil,nil,nil;state="off"
     end
@@ -110,24 +126,21 @@ local function Build(api)
         if not session then return false end
         if not now or not api.available() then D.Stop();return false end
         if now>=session.untilTime then D.EndTargetSession();return false end
-        local me,peer=Identity("player"),Identity("target")
-        if not me or not peer or me.guid~=session.me.guid or peer.guid~=session.peer.guid
-            or me.key~=session.me.key or peer.key~=session.peer.key then
-            if not me or me.guid~=session.me.guid or me.key~=session.me.key then D.Stop()
-            else D.EndTargetSession() end
-            return false
-        end
+        local me=Identity("player")
+        if not me or me.guid~=session.me.guid or me.key~=session.me.key then D.Stop();return false end
         if pending and now>=pending.deadline then pending=nil;state="no_reply" end
         if received and now>=received.expires then received=nil;if state=="received" then state="expired" end end
         return true
     end
-    local function TargetPair(id)
+    local function AddressPair(id,known)
         if not Guid(id) or not api.available() then return end
-        local me,peer=Identity("player"),Identity("target")
+        local me=Identity("player")
+        local peer=Identity("target")
+        if not peer or peer.guid~=id then peer=Address(known,false) end
         if me and peer and peer.guid==id and me.guid~=peer.guid and me.key~=peer.key then return me,peer end
     end
-    local function Begin(id,now)
-        local me,peer=TargetPair(id)
+    local function Begin(id,now,known)
+        local me,peer=AddressPair(id,known)
         if not now or not me then return false end
         D.EndTargetSession()
         session={me=me,peer=peer,untilTime=now+SESSION};state="ready"
@@ -135,10 +148,10 @@ local function Build(api)
     end
     local function Request()
         local now=Clock()
-        if not Active(now) then return false,"Select that player outside combat." end
+        if not Active(now) then return false,"Player address unavailable or communication restricted." end
         if pending or now-lastRequest<GAP then return false,"A request is pending or cooling down." end
         seq=seq+1
-        local nonce=api.prefix.."-"..seq
+        local nonce="s1-"..api.prefix.."-"..seq
         if not Token(nonce,40) then return false,"Request identity unavailable." end
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
@@ -146,16 +159,16 @@ local function Build(api)
         if not api.send(msg,session.peer.route) then pending=nil;state="refused";return false,"Blizzard did not accept the request." end
         return true,"Profile requested. Check status after the reply."
     end
-    -- Eligibility never sends or starts a session. Only an explicit click
-    -- opens a bounded viewing session for the exact current target.
-    function D.CanRequest(id)
-        return TargetPair(id)~=nil
+    -- Eligibility is read-only. An explicitly selected, observed or retained
+    -- full address is required; no guessing a historical character's realm.
+    function D.CanRequest(id,known)
+        return AddressPair(id,known)~=nil
     end
-    function D.RequestFor(id)
-        if not D.CanRequest(id) then return false,"Select that player outside combat." end
+    function D.RequestFor(id,known)
+        if not D.CanRequest(id,known) then return false,"Player address unavailable or communication restricted." end
         local now=Clock()
         if not Active(now) or session.peer.guid~=id then
-            if not Begin(id,now) then return false,"Profile unavailable." end
+            if not Begin(id,now,known) then return false,"Profile unavailable." end
         end
         if pending then return true,"Profile request pending." end
         if received then return true,"Profile already received." end
@@ -172,23 +185,38 @@ local function Build(api)
         local mode,nonce,client,from,to=unpack(fields)
         if not Token(nonce,40) or client~=api.kind or not Guid(from) or not Guid(to) then return end
         if mode=="R" and #fields==5 then
-            -- Public appearance is a standard feature. Only the exact
-            -- observed current target may request it; never broadcast.
-            local me,peer=TargetPair(from)
-            if not me or to~=me.guid or key~=peer.key then return end
+            -- A public request receives only public appearance and negotiated aggregates. The event's
+            -- sender is the reply destination; the claimed requester GUID is
+            -- an echoed correlation field, NOT authenticated identity evidence.
+            local me=Identity("player")
+            if not me or to~=me.guid or from==me.guid or key==me.key then return end
+            -- When the sender is currently observable, reject a conflicting
+            -- GUID. Otherwise do not require targeting or trust its claim.
+            local observed=Identity("target")
+            if observed and (observed.key==key or observed.guid==from) and
+                (observed.key~=key or observed.guid~=from) then return end
             if now-lastReply<GAP then return end
             lastReply=now
             local data=api.read()
             local encoded=Encode(data,api.kind)
             if not encoded then return end
-            local response=table.concat({"A",nonce,api.kind,me.guid,peer.guid,encoded},"|")
+            local response=table.concat({"A",nonce,api.kind,me.guid,from,encoded},"|")
+            if nonce:sub(1,3)=="s1-" and type(data.stats)=="table" then
+                local stats=Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
+                if stats then
+                    local extra=response.."|"..stats.wins..","..stats.losses..","..stats.unknown
+                    if #extra<=237 then response=extra end
+                end
+            end
             if #response<=237 then api.send(response,sender) end
-        elseif mode=="A" and #fields==12 and Active(now) and pending and pending.nonce==nonce
+        elseif mode=="A" and (#fields==12 or #fields==13 and nonce:sub(1,3)=="s1-") and Active(now) and pending and pending.nonce==nonce
             and from==session.peer.guid and to==session.me.guid and key==session.peer.key then
             local model=Decode(fields,api.kind)
             if not model then return end
+            local stats
+            if #fields==13 then stats=DecodeCounts(fields[13]);if not stats then return end end
             pending=nil
-            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,expires=now+TTL}
+            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,expires=now+TTL}
             -- Only a validated reply populates this single session-local
             -- entry. No SavedVariables, refresh-on-read, or rank data.
             local archived=Copy(received);archived.expires=nil
@@ -236,8 +264,10 @@ local function ReadProfile()
         local showcase=ns.AchievementShowcase.Model(awards)
         local pins={}
         for _,id in ipairs(showcase.saved) do if showcase.byId[id] then pins[#pins+1]=id end end
+        local personal=data.personal
+        local stats=not data.storageReason and type(personal)=="table" and Counts(personal.wins,personal.losses,personal.unknown) or nil
         return {title=titles.equipped,background=collections.equipped.background,
-            border=collections.equipped.border,effect=collections.equipped.effect,pins=pins}
+            border=collections.equipped.border,effect=collections.equipped.effect,pins=pins,stats=stats}
     end)
     return ok and result or nil
 end
@@ -266,7 +296,7 @@ P.HasReceipt=live.HasReceipt
 P.HasCached=live.HasCached
 P.Cached=live.Cached
 P.CanRequest=live.CanRequest
-function P.RequestFor(id)local ok,why=live.RequestFor(id);Notify();return ok,why end
+function P.RequestFor(id,known)local ok,why=live.RequestFor(id,known);Notify();return ok,why end
 function P.CanCommunicate()
     local ok,ended=live.CanCommunicate()
     if ended then Notify() end
@@ -283,8 +313,5 @@ ns.Communication.Subscribe(TAG,function(body,channel,sender)
     if channel=="WHISPER" and live.Receive(body,sender) then Notify() end
 end)
 local frame=CreateFrame("Frame")
-for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_REGEN_DISABLED"}) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent",function(_,event)
-    if event=="PLAYER_TARGET_CHANGED" then live.EndTargetSession();Notify()
-    else P.Stop() end
-end)
+for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED"}) do frame:RegisterEvent(event) end
+frame:SetScript("OnEvent",function() P.Stop() end)

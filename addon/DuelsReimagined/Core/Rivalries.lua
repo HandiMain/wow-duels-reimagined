@@ -111,3 +111,28 @@ function R.FamiliarIndex(snapshot)
     end
     return byId
 end
+
+-- Historical context is private, character-local and derived from exact
+-- retained standard duel IDs. Use personal-history outcome semantics;
+-- unknown outcomes count as observations, not wins or losses.
+function R.HistoryTogether(data,id)
+    if type(data)~="table" or data.scope~="LOCAL" or data.storageReason
+        or type(data.me)~="string" or not KnownPeer(id,data.me)
+        or not id:match("^Player%-%w[%w%-]*$") then return {available=false} end
+    local out={available=true,total=0,wins=0,losses=0,unknown=0}
+    local seen={}
+    for _,m in ipairs(data.matches or {}) do
+        if type(m)=="table" and m.peer==id and m.kind=="standard" and type(m.id)=="string" and not seen[m.id] then
+            seen[m.id]=true;out.total=out.total+1
+            if m.outcome=="won" or m.outcome=="they_fled" then out.wins=out.wins+1
+            elseif m.outcome=="lost" or m.outcome=="fled" then out.losses=out.losses+1
+            else out.unknown=out.unknown+1 end
+            if type(m.time)=="number" and m.time>=1 and m.time<=4102444800 and m.time==math.floor(m.time) then
+                if not out.first or m.time<out.first.time or m.time==out.first.time and m.id<out.first.id then out.first=m end
+                if not out.last or m.time>out.last.time or m.time==out.last.time and m.id>out.last.id then out.last=m end
+            end
+        end
+    end
+    if out.wins+out.losses>0 then out.rate=out.wins/(out.wins+out.losses) end
+    return out
+end

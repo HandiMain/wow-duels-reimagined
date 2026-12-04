@@ -28,6 +28,7 @@ for _,client in ipairs({"retail","forever"}) do
     local a={guid="Player-1-AAA",fullName="Alpha-Realm"}
     local b={guid="Player-1-BBB",fullName="Beta-Realm"}
     local c={guid="Player-1-CCC",fullName="Other-Realm"}
+    if client=="forever" then a.fullName="Alpha Dawn";b.fullName="Beta Moon";c.fullName="Other Star" end
     local targetA,targetB=b,a
     local available=true
     local reads=0
@@ -43,7 +44,7 @@ for _,client in ipairs({"retail","forever"}) do
         })
     end
     local A=New(a,function()return targetA end,"a",{background="faction",border="bronze",effect="none",pins={}})
-    local B=New(b,function()return targetB end,"b",{title="first",background="bronze",border="bronze",effect="none",pins={"first","seasoned","challenger"}})
+    local B=New(b,function()return targetB end,"b",{title="first",background="bronze",border="bronze",effect="none",pins={"first","seasoned","challenger"},stats={wins=12,losses=8,unknown=1}})
     local function Take()return assert(table.remove(inbox,1))end
     assert(A.CanRequest(b.guid) and not A.CanRequest(c.guid) and not A.Snapshot().enabled and #inbox==0)
     assert(A.CanCommunicate() and B.CanCommunicate(),"public sharing needs no manual session or opt-in")
@@ -51,26 +52,28 @@ for _,client in ipairs({"retail","forever"}) do
     assert(A.RequestFor(b.guid) and A.RequestFor(b.guid) and #inbox==1,"repeat clicks share one request")
     assert(A.Snapshot().waitRemaining==8 and A.Snapshot().peer.guid==b.guid)
     local q=Take()
+    -- Drop the first request to exercise timeout, then answer without mutual targeting.
     targetB=c
-    B.Receive(q.body,q.sender)
-    assert(#inbox==0 and reads==0,"unobserved peer must not respond")
-    targetB=a
     now=109;assert(A.Snapshot().state=="no_reply")
     assert(A.RequestFor(b.guid))
     q=Take()
+    targetB=a
     B.Receive(q.body,c.fullName);assert(#inbox==0)
     B.Receive(q.body:gsub("Player%-1%-AAA","Player-1-CCC"),q.sender);assert(#inbox==0)
     assert(reads==0,"invalid sender cannot read data")
+    targetB=c
     B.Receive(q.body,q.sender)
-    assert(#inbox==1 and reads==1)
+    assert(#inbox==1 and reads==1,"public response does not need mutual targeting")
+    targetA=c
     B.Receive(q.body,q.sender);assert(#inbox==1 and reads==1,"reply throttle")
     local reply=Take()
     A.Receive(reply.body,c.fullName);assert(A.Snapshot().state=="checking")
-    A.Receive(reply.body:gsub("|a%-2|","|wrong|"),reply.sender);assert(A.Snapshot().state=="checking")
-    A.Receive(reply.body:gsub("|first|seasoned|challenger$","|first|first|challenger"),reply.sender)
+    A.Receive(reply.body:gsub("|s1%-a%-2|","|wrong|"),reply.sender);assert(A.Snapshot().state=="checking")
+    A.Receive(reply.body:gsub("|first|seasoned|challenger|","|first|first|challenger|"),reply.sender)
     assert(A.Snapshot().state=="checking","duplicate pins rejected")
     A.Receive(reply.body:gsub("|bronze|bronze|","|unknown|bronze|"),reply.sender)
     assert(A.Snapshot().state=="checking","unknown cosmetic rejected")
+    A.Receive(reply.body:gsub("|12,8,1$","|8192,1,1"),reply.sender);assert(A.Snapshot().state=="checking","aggregate bounds")
     A.Receive(reply.body.."|extra",reply.sender);assert(A.Snapshot().state=="checking")
     A.Receive(reply.body,reply.sender)
     local s=A.Snapshot()
@@ -78,6 +81,7 @@ for _,client in ipairs({"retail","forever"}) do
     assert(not B.Snapshot().enabled,"responding does not start a viewing session")
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
     assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
+    assert(s.profile.stats.wins==12 and s.profile.stats.losses==8 and s.profile.stats.total==21 and s.profile.stats.winRate==.6)
     assert(s.remaining==60 and A.ResourceCounts().receipts==1 and A.ResourceCounts().pending==0)
     local archive=A.Cached(b.guid)
     assert(archive.cached and archive.remaining==300 and archive.age==0)
@@ -85,21 +89,20 @@ for _,client in ipairs({"retail","forever"}) do
     archive.profile.appearance.pins[1]="tampered";assert(A.Cached(b.guid).profile.appearance.pins[1]=="first")
     local beforeLookup=#inbox
     assert(A.HasReceipt(b.guid) and not A.HasReceipt(a.guid) and not A.HasReceipt(c.guid))
-    assert(A.RequestFor(b.guid) and #inbox==beforeLookup,"fresh receipt suppresses another request")
+    assert(A.RequestFor(b.guid,b) and #inbox==beforeLookup,"fresh receipt suppresses another request")
     assert(not A.HasReceipt(nil) and #inbox==beforeLookup,"receipt lookup must never send")
     s.profile.appearance.pins[1]="tampered";assert(A.Snapshot().profile.appearance.pins[1]=="first")
     A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="received")
     now=170;assert(not A.HasReceipt(b.guid) and A.Snapshot().state=="expired" and not A.Snapshot().profile)
     assert(A.HasCached(b.guid) and A.Cached(b.guid).remaining==239,"cache lifetime not extended by reads")
-    assert(A.RequestFor(b.guid));q=Take()
+    assert(A.RequestFor(b.guid,b));q=Take()
     local beforeReads=reads
     targetB=c
-    B.Receive(q.body,q.sender);assert(#inbox==0 and reads==beforeReads,"changed target immediately prevents replies")
-    targetB=a
-    B.Receive(q.body,q.sender);reply=Take()
+    B.Receive(q.body,q.sender);assert(#inbox==1 and reads==beforeReads+1,"known address works without either target")
+    reply=Take()
     now=179;A.Receive(reply.body,reply.sender);assert(A.Snapshot().state=="no_reply","late response rejected")
-    targetA=c;assert(A.CanCommunicate() and not A.Snapshot().enabled)
-    assert(A.HasCached(b.guid) and not A.CanRequest(b.guid),"target loss preserves display only")
+    targetA=c;assert(A.CanCommunicate() and A.Snapshot().enabled)
+    assert(A.HasCached(b.guid) and A.CanRequest(b.guid,b) and not A.CanRequest(b.guid),"historical address required when target differs")
     A.EndTargetSession();assert(A.Cached().profile.peer.guid==b.guid and #inbox==0)
     now=409;assert(not A.HasCached(b.guid) and not A.Cached() and A.ResourceCounts().cached==0,"cache expires from original receipt")
     targetA=b;assert(A.RequestFor(b.guid));Take()
@@ -111,8 +114,9 @@ for _,client in ipairs({"retail","forever"}) do
     -- A single click can populate exactly one cache without any manual
     -- session setup by the responder. Explicit stop erases the cache.
     assert(A.RequestFor(b.guid));q=Take()
-    targetB=c;B.Receive(q.body,q.sender);assert(#inbox==0,"unobserved sender cannot request appearance")
-    targetB=a;B.Receive(q.body,q.sender);reply=Take();A.Receive(reply.body,reply.sender)
+    targetB=c;B.Receive(q.body,q.sender);reply=Take()
+    A.Receive(reply.body:gsub("|12,8,1$",""),reply.sender)
+    assert(A.Snapshot().profile and not A.Snapshot().profile.stats,"legacy appearance-only reply remains valid")
     assert(A.HasCached(b.guid));A.Stop();assert(not A.HasCached(b.guid) and A.ResourceCounts().cached==0)
     print("Public profile cache mock: PASS "..client)
     print("Public profile protocol mock: PASS "..client)
@@ -188,7 +192,7 @@ for _,client in ipairs({"retail","forever"}) do
             CompetitivePreview={IsActive=function()return simulated[index]end,
                 Local=function()
                     reads[index]=reads[index]+1
-                    return {scope="LOCAL",client=client,recordingDisabled=false,
+                    return {scope="LOCAL",client=client,recordingDisabled=false,personal={wins=2,losses=0,unknown=0},
                         matches={{id="one",kind="standard",outcome="won",time=1790000000},
                                  {id="two",kind="standard",outcome="won",time=1790000001}}}
                 end},
@@ -210,11 +214,9 @@ for _,client in ipairs({"retail","forever"}) do
     local A,B=peers[1].PublicProfile,peers[2].PublicProfile
     active=1;assert(A.CanRequest(people[2].guid) and not A.Snapshot().enabled and #inbox==0)
     assert(A.RequestFor(people[2].guid));local q=Deliver()
-    assert(#inbox==0 and reads[2]==0,"nonmutual target cannot receive appearance")
-    now=now+9;active=1;assert(A.Snapshot().state=="no_reply")
-    targetVisible[2]=true;assert(A.RequestFor(people[2].guid))
-    q=Deliver()
-    assert(#inbox==1 and reads[2]==1 and not B.Snapshot().enabled,"sharing does not start a viewing session")
+    assert(#inbox==1 and reads[2]==1 and not B.Snapshot().enabled,"nonmutual public response; no viewing session on responder")
+    targetVisible[1]=false;Fire(1,"PLAYER_TARGET_CHANGED")
+    assert(A.Snapshot().enabled and A.Snapshot().state=="checking","changing target does not cancel pending request")
     local answer=inbox[1]
     local before=changes[1]
     for i=1,20 do
@@ -229,16 +231,16 @@ for _,client in ipairs({"retail","forever"}) do
     local received=assert(A.Snapshot().profile)
     assert(received.appearance.title=="first" and received.appearance.background=="alliance")
     assert(received.appearance.effect=="frostfall" and #received.appearance.pins==3)
-    assert(received.rating==nil and received.history==nil)
+    assert(received.rating==nil and received.history==nil and received.stats.wins==2 and received.stats.winRate==1)
     assert(changes[1]==before+1)
     Message(1,answer.body,answer.sender);assert(changes[1]==before+1,"duplicate reply must not repaint")
     Fire(1,"PLAYER_TARGET_CHANGED")
-    assert(not A.Snapshot().enabled and A.HasCached(people[2].guid))
+    assert(A.Snapshot().enabled and A.HasCached(people[2].guid))
     before=changes[1]
     for i=1,20 do Message(1,answer.body,answer.sender) end
     assert(changes[1]==before,"disabled transport must not repaint cached view")
     Fire(1,"PLAYER_REGEN_DISABLED");assert(not A.Cached())
-    active=1;locked=true;assert(not A.RequestFor(people[2].guid) and #inbox==0)
+    targetVisible[1]=true;active=1;locked=true;assert(not A.RequestFor(people[2].guid) and #inbox==0)
     locked=false;combat=true;assert(not A.RequestFor(people[2].guid));combat=false
     simulated[1]=true;assert(not A.RequestFor(people[2].guid));simulated[1]=false
     now=now+3;assert(A.RequestFor(people[2].guid));assert(#inbox==1);A.Stop()

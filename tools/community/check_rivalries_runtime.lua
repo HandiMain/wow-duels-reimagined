@@ -27,3 +27,25 @@ do
     assert(next(R.FamiliarIndex(nil))==nil)
     print("Familiar opponents: PASS (local scope, standard knockout counts, five newest, self exclusion)")
 end
+
+-- S18: exact retained identities, dates, outcome semantics and unavailable state.
+do
+    local R=ns.Rivalries
+    local id="Player-1-BBB"
+    local function row(key,peer,time,outcome,kind)
+        return {id=key,peer=peer,time=time,outcome=outcome,kind=kind or "standard"}
+    end
+    local a=row("a",id,100,"lost")
+    local b=row("b",id,200,"won")
+    local c=row("c",id,300,"they_fled")
+    local d=row("d",id,nil,"fled")
+    local e=row("e",id,250,"unknown")
+    local data={scope="LOCAL",me="Player-1-AAA",matches={c,b,a,b,d,e,row("other","Player-1-CCC",50,"won"),row("not-duel",id,500,"won","unclassified")}}
+    local model=R.HistoryTogether(data,id)
+    assert(model.available and model.total==5 and model.wins==2 and model.losses==2 and model.unknown==1 and model.rate==.5)
+    assert(model.first==a and model.last==c and R.HistoryTogether(data,"Player-1-NEW").total==0)
+    assert(not R.HistoryTogether(data,data.me).available)
+    data.scope="SIMULATED";assert(not R.HistoryTogether(data,id).available)
+    data.scope="LOCAL";data.storageReason="unavailable";assert(not R.HistoryTogether(data,id).available)
+    print("S18 opponent history: PASS (retained GUID, duplicate exclusion, exact dates, unknown outcomes, local scope)")
+end
