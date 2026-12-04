@@ -178,6 +178,7 @@ function Feedback.RefreshDiscovery()
     for id, badge in pairs(badges) do
         badge:SetShown(not Settings.HasSeenDiscovery(id))
     end
+    if Feedback.RefreshContextHint then Feedback.RefreshContextHint() end
 end
 function Feedback.Acknowledge(id)
     Settings.MarkDiscoverySeen(id)
@@ -240,4 +241,196 @@ Window.frame:HookScript("OnHide", function()
     Feedback.HidePreview()
     ClearTarget(activeTarget)
     activeTarget = nil
+end)
+
+-- Contextual discovery is a read-only projection of real character evidence.
+-- Opening the main window is the only offer point; Settings owns acknowledgements.
+local contextual = {
+    review = {id="combat-review-first-v1", anchor="review", title="Review your duels",
+        body="See your abilities, defensive cooldowns and important combat moments after a recorded duel."},
+    favorite = {id="review-favorite-v1", anchor="review", title="Keep a duel worth revisiting",
+        body="Bookmark a combat review to keep it beyond your latest five recordings."},
+    career = {id="career-first-v1", anchor="hall", title="Your duelist journey begins",
+        body="Open Hall, then My Profile > Career to revisit your earned milestones."},
+    showcase = {id="achievement-showcase-v1", anchor="achievements", title="Show your achievements",
+        body="Pin up to three earned achievements to display on your Duelist Profile."},
+    collection = {id="profile-collection-v1", anchor="hall", title="Make your profile your own",
+        body="Open Hall, then My Profile > Collections to equip your unlocked rewards."},
+}
+local anchors, hint, hintTitle, hintBody, hintEvents = {}
+local activeHint, offered
+local function Pending(spec)
+    local anchor=anchors[spec.anchor]
+    return anchor and anchor:IsVisible() and not Settings.HasSeenDiscovery(spec.id)
+end
+local function Read(fn,...)
+    if type(fn)~="function" then return nil end
+    local ok,a,b,c,d,e=pcall(fn,...)
+    if ok then return a,b,c,d,e end
+end
+local function Blocked()
+    -- Missing/secret combat state must not permit an unsolicited hint.
+    if type(InCombatLockdown)~="function" then return true end
+    local function Safe(fn)
+        local ok,value=pcall(fn)
+        if not ok then return false end
+        if type(issecretvalue)=="function" then
+            local readable,secret=pcall(issecretvalue,value)
+            if not readable or secret then return false end
+        end
+        return value==nil or value==false
+    end
+    if not Safe(InCombatLockdown) then return true end
+    if type(InCinematic)=="function" and not Safe(InCinematic) then return true end
+    if type(IsInCinematicScene)=="function" and not Safe(IsInCinematicScene) then return true end
+    if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return true end
+    if ns.Handbook and ns.Handbook.IsShown and ns.Handbook.IsShown() then return true end
+    if ns.CompetitiveUI and ns.CompetitiveUI.IsPlayerCardOpen and ns.CompetitiveUI.IsPlayerCardOpen() then return true end
+    return false
+end
+local function RealReview(record)
+    return type(record)=="table" and record.scope=="LOCAL" and record.state=="Completed"
+end
+local function ReviewEvidence(wantFavorite)
+    local count, favorite, seen=0,false,{}
+    for _,saved in ipairs({false,true}) do
+        local ids=Read(Settings.GetAcademyReviewIDs,saved)
+        for _,id in ipairs(type(ids)=="table" and ids or {}) do
+            if not seen[id] then
+                seen[id]=true
+                -- Full validation for candidate records; after two, use the
+                -- lightweight index to avoid copying unrelated event arrays.
+                local summary=wantFavorite and not favorite and Read(Settings.GetAcademyReviewSummary,id)
+                if count<2 or type(summary)=="table" and summary.favorite==true then
+                    local record,_,_,_,fav=Read(Settings.GetAcademyReviewByID,id)
+                    if RealReview(record) then
+                        count=math.min(2,count+1);favorite=favorite or fav==true
+                    end
+                end
+                if count>=2 and (not wantFavorite or favorite) then return count,favorite end
+                if count>=1 and not wantFavorite then return count,false end
+            end
+        end
+    end
+    return count,favorite
+end
+local function Choose()
+    local source=ns.CompetitivePreview
+    if source and source.IsActive and Read(source.IsActive)~=false then return nil end
+    local review=ns.CombatReviewPage and Pending(contextual.review)
+    local favorite=ns.CombatReviewPage and Pending(contextual.favorite)
+    if review or favorite then
+        local count,bookmarked=ReviewEvidence(favorite)
+        if bookmarked then Settings.MarkDiscoverySeen(contextual.favorite.id);favorite=false end
+        if review and count>0 then return contextual.review end
+        if favorite and count>=2 and Settings.HasSeenDiscovery(contextual.review.id) then return contextual.favorite end
+    end
+    local career=ns.CareerMilestonesUI and ns.CareerMilestones and Pending(contextual.career)
+    local showcase=ns.AchievementShowcase and ns.AchievementShowcaseUI and Pending(contextual.showcase)
+    local collection=ns.DuelistCollections and ns.DuelistCollectionsUI and Pending(contextual.collection)
+    if not (career or showcase or collection) or not source or not ns.Achievements then return nil end
+    -- One fresh read on an actual open, shared by all profile candidates.
+    local data=Read(source.Local)
+    if type(data)~="table" or data.scope~="LOCAL" or not data.me or data.storageReason or data.recordingDisabled then return nil end
+    local awards=Read(ns.Achievements.Current,data)
+    if type(awards)~="table" or awards.scope~="LOCAL" or awards.storageReason or awards.recordingDisabled then return nil end
+    if career then
+        local model=Read(ns.CareerMilestones.Project,data,awards)
+        if model and type(model.rows)=="table" and #model.rows>0 then return contextual.career end
+    end
+    if showcase then
+        local model=Read(ns.AchievementShowcase.Model,awards)
+        if model and model.editable and model.available then
+            if type(model.saved)=="table" and #model.saved>0 then
+                Settings.MarkDiscoverySeen(contextual.showcase.id)
+            elseif type(model.byId)=="table" and next(model.byId) then return contextual.showcase end
+        end
+    end
+    if collection then
+        local K=ns.DuelistCollections
+        local model=Read(K.Model,awards)
+        if model and model.editable and type(model.rows)=="table" then
+            local earned, equipped=false,false
+            for _,r in ipairs(model.rows) do
+                if r.achievement and r.earned and (r.kind~="effect" or model.effectEditable) then
+                    earned=true
+                    if model.saved and model.saved[r.kind]==r.id then equipped=true end
+                end
+            end
+            if equipped then Settings.MarkDiscoverySeen(contextual.collection.id)
+            elseif earned then return contextual.collection end
+        end
+    end
+end
+function Feedback.HideDiscovery()
+    activeHint=nil
+    if hintEvents then hintEvents:UnregisterAllEvents() end
+    if hint then hint:Hide() end
+end
+function Feedback.RefreshContextHint()
+    if activeHint and Settings.HasSeenDiscovery(activeHint.id) then Feedback.HideDiscovery() end
+end
+function Feedback.RegisterDiscoveryAnchor(key,button)
+    if key~="review" and key~="hall" and key~="achievements" then return end
+    if not button or anchors[key]==button then return end
+    anchors[key]=button
+    button:HookScript("OnHide",function(self)
+        if activeHint and anchors[activeHint.anchor]==self then Feedback.HideDiscovery() end
+    end)
+end
+local function BuildDiscovery()
+    if hint then return end
+    hint=CreateFrame("Frame",nil,Window.frame)
+    hint:SetSize(328,146);hint:SetClampedToScreen(true)
+    hint:SetFrameLevel(Window.frame:GetFrameLevel()+45)
+    hint:EnableMouse(true)
+    Style.Skin(hint,C.body or C.nav,{corner=10,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.09,shade=.15,rim=0})
+    Style.Plate(hint,"shellCopper",{corner=15,center=false,layer="BORDER",sublevel=4})
+    local pointer=hint:CreateTexture(nil,"ARTWORK",nil,2)
+    pointer:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Discovery\\DiscoveryPointer.png")
+    pointer:SetSize(38,42);pointer:SetPoint("RIGHT",hint,"LEFT",9,0)
+    if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(pointer) end
+    hintTitle=Style.Text(hint,"",19,C.pale,nil,"display")
+    hintTitle:SetPoint("TOPLEFT",hint,"TOPLEFT",16,-12);hintTitle:SetSize(268,26)
+    hintTitle:SetWordWrap(false)
+    hintBody=Style.Text(hint,"",13,C.text)
+    hintBody:SetPoint("TOPLEFT",hint,"TOPLEFT",16,-43);hintBody:SetSize(296,57)
+    hintBody:SetJustifyV("TOP");hintBody:SetWordWrap(true)
+    local function Dismiss()
+        local spec=activeHint
+        if spec then Settings.MarkDiscoverySeen(spec.id) end
+        Feedback.HideDiscovery()
+    end
+    local close=Style.Action(hint,"X","footer",{plate="studioControl",fontSize=12,text=C.pale,tooltip=false})
+    close:SetSize(24,22);close:SetPoint("TOPRIGHT",hint,"TOPRIGHT",-10,-9);close:SetScript("OnClick",Dismiss)
+    local got=Style.Action(hint,"Got it","footer",{plate="studioPrimary",fontSize=13,text=C.buttonText,tooltip=false})
+    got:SetSize(96,28);got:SetPoint("BOTTOMRIGHT",hint,"BOTTOMRIGHT",-14,11);got:SetScript("OnClick",Dismiss)
+    hintEvents=CreateFrame("Frame")
+    hintEvents:SetScript("OnEvent",Feedback.HideDiscovery)
+    hint:HookScript("OnHide",function() activeHint=nil;hintEvents:UnregisterAllEvents() end)
+    hint:Hide()
+end
+function Feedback.ShowDiscoveryOnOpen()
+    if offered or not Window.frame:IsVisible() then return false end
+    offered=true
+    if Blocked() then return false end
+    local spec=Read(Choose)
+    if not spec or not Pending(spec) or Blocked() then return false end
+    local target=anchors[spec.anchor]
+    BuildDiscovery()
+    hintTitle:SetText(spec.title);hintBody:SetText(spec.body)
+    if Style.ConstrainText then
+        Style.ConstrainText(hintTitle,268,26,13,false)
+        Style.ConstrainText(hintBody,296,57,11,true)
+    end
+    hint:ClearAllPoints();hint:SetPoint("LEFT",target,"RIGHT",24,0)
+    activeHint=spec
+    hintEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+    hintEvents:RegisterEvent("CINEMATIC_START")
+    hint:Show()
+    return true
+end
+Window.frame:HookScript("OnHide",function()
+    offered=false
+    Feedback.HideDiscovery()
 end)

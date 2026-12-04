@@ -152,6 +152,9 @@ function U.New(parent,open)
     end
     function f.Paint(data,awards,w,h)
         local model=ns.CareerMilestones.Project(data,awards)
+        if f:IsVisible() and #model.rows>0 and ns.Feedback and ns.Feedback.Acknowledge then
+            ns.Feedback.Acknowledge("career-first-v1")
+        end
         local headerH=math.floor(w*.085+5)
         At(hero,f,0,0,w,headerH)
         At(left,hero,0,0,w*.270,w*.0845)

@@ -238,7 +238,8 @@ function K.Equip(kind,id)
     if not source or source.IsActive() then return false,"Collection changes are unavailable in a test." end
     local prefs=ns.Settings
     if not prefs or not prefs.SetCharacterCosmetic then return false,"Collection preferences unavailable." end
-    if id~=nil and index[kind][id][4] then
+    local reward=id~=nil and index[kind][id][4]~=nil
+    if reward then
         local ok,model=pcall(function()
             local d=source.Local()
             if not d or d.scope~="LOCAL" then return nil end
@@ -248,5 +249,6 @@ function K.Equip(kind,id)
     end
     if kind=="effect" and id=="none" then id=nil end
     if not prefs.SetCharacterCosmetic(kind,id) then return false,"Collection preferences unavailable." end
+    if reward and prefs.MarkDiscoverySeen then prefs.MarkDiscoverySeen("profile-collection-v1") end
     return true
 end

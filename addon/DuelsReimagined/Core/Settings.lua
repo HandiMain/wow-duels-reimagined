@@ -456,6 +456,7 @@ function Settings.SetAcademyReviewFavorite(id,enabled)
         if count>=REVIEW_FAVORITE_LIMIT then return false,"Favorite limit reached (100). Unbookmark a duel first." end
         store.saved[id]={record=safe,note=note or "",favorite=true,
             noteSaved=(saved or note and note:find("%S")) and true or nil}
+        Settings.MarkDiscoverySeen("review-favorite-v1")
     elseif old and (old.noteSaved==true or (note and note:find("%S"))) then
         old.favorite=nil;old.noteSaved=true
     else
@@ -556,7 +557,12 @@ end
 
 -- Feature discovery acknowledgements are account-wide and owned by this
 -- storage module. Only actual, installed controls may use these stable IDs.
-local discoveries = { ["navigation-back-v1"] = true, ["widget-preview-v1"] = true }
+local discoveries = {
+    ["navigation-back-v1"] = true, ["widget-preview-v1"] = true,
+    ["combat-review-first-v1"] = true, ["review-favorite-v1"] = true,
+    ["career-first-v1"] = true, ["achievement-showcase-v1"] = true,
+    ["profile-collection-v1"] = true,
+}
 function Settings.HasSeenDiscovery(id)
     if not discoveries[id] then return true end
     local db = ReadDB()

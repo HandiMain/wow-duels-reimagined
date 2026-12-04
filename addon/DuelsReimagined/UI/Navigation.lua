@@ -274,7 +274,10 @@ local function Select(sectionIndex, pageIndex, noMotion, repaintOnly, isBack)
     if FitSubTabs then FitSubTabs(Window.nav,Window.nav:GetWidth()) end
     if repaintOnly then return end
     if changed and not noMotion then SweepPage() end
-    if ns.Feedback then ns.Feedback.HidePreview() end
+    if ns.Feedback then
+        ns.Feedback.HidePreview()
+        if changed and ns.Feedback.HideDiscovery then ns.Feedback.HideDiscovery() end
+    end
     if ns.Footer and ns.Footer.ClosePopup then ns.Footer.ClosePopup() end
     if ns.Tooltips then ns.Tooltips.Hide(nil, true) end
     Window.ShowPage(page)
@@ -379,7 +382,12 @@ for index, section in ipairs(sections) do
         selected = selected, hover = hover, icon = icon, label = label,
     }
     railButtons[index] = item
-    if isPrimary then item.key=section.key;primaryButtons[#primaryButtons + 1] = item end
+    if isPrimary then
+        item.key=section.key;primaryButtons[#primaryButtons + 1] = item
+        if ns.Feedback and ns.Feedback.RegisterDiscoveryAnchor then
+            ns.Feedback.RegisterDiscoveryAnchor(section.key,button)
+        end
+    end
 
     subButtons[index] = {}
     if section.key ~= "patchnotes" and section.key ~= "addonstatus" and not section.pages[1].competitive and not section.pages[1].achievements and not section.pages[1].combatReview then

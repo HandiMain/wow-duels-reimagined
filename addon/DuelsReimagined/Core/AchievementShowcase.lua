@@ -79,7 +79,11 @@ function Q.Toggle(id)
         return false,"Earn this achievement before showcasing it."
     end
     saved[#saved+1]=id
-    return ns.Settings.SetCharacterShowcase(saved),"Showcase preferences unavailable."
+    local stored=ns.Settings.SetCharacterShowcase(saved)
+    if stored and ns.Settings.MarkDiscoverySeen then
+        ns.Settings.MarkDiscoverySeen("achievement-showcase-v1")
+    end
+    return stored,"Showcase preferences unavailable."
 end
 function Q.SaveOrder(ids,expected)
     local nextIds=Q.Validate(ids)

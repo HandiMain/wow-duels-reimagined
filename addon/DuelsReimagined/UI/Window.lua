@@ -767,7 +767,6 @@ function Window.Toggle()
         if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end
         frame:Hide()
     else
-        if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
         -- Recompute the physical-pixel footprint if resolution or UI scale changed.
         Window.ApplyScale(Settings.Get("menuScale") or 1)
         frame:SetAlpha(0.25)
@@ -780,7 +779,13 @@ function Window.Toggle()
             ns.Navigation.ResumeWorkspace()
         end
         Motion.Fade(frame, 1, 0.22)
-        if ns.Handbook and ns.Handbook.MaybeOpen then ns.Handbook.MaybeOpen() end
+        local handbookOpened=ns.Handbook and ns.Handbook.MaybeOpen and ns.Handbook.MaybeOpen()
+        if not handbookOpened then
+            local hintShown=ns.Feedback and ns.Feedback.ShowDiscoveryOnOpen and ns.Feedback.ShowDiscoveryOnOpen()
+            -- A discovery replaces the ordinary open cue; the shared audio
+            -- owner applies the existing UI Sounds toggle and channel.
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play(hintShown and "page" or "open") end
+        end
     end
 end
 

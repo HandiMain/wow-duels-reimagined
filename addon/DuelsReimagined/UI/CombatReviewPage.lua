@@ -65,6 +65,10 @@ function A.RefreshRecording()
         end
         empty:Hide();status:SetText("Personal review")
         review.SetRecord(record,revision,note)
+        if root:IsVisible() and record.scope=="LOCAL" and record.state=="Completed"
+            and ns.Feedback and ns.Feedback.Acknowledge then
+            ns.Feedback.Acknowledge("combat-review-first-v1")
+        end
     else
         if review then review.ResetSelection();review.frame:Hide() end
         empty:Show();status:SetText("Automatic duel review")

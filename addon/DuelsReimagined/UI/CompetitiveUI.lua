@@ -1041,6 +1041,7 @@ local function RemoveSpecial(name)
     end
 end
 card:SetScript("OnShow",function()
+    if ns.Feedback and ns.Feedback.HideDiscovery then ns.Feedback.HideDiscovery() end
     if type(UISpecialFrames)=="table" then
         mainSpecialIndex=RemoveSpecial("DuelsReimaginedWindow")
         if not mainSpecialIndex then mainSpecialIndex=false end

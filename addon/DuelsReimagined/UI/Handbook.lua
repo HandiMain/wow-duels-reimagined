@@ -384,6 +384,7 @@ local function Build()
 end
 function H.Open()
     if Blocked() then return false,"Finish combat or layout editing before opening the handbook." end
+    if ns.Feedback and ns.Feedback.HideDiscovery then ns.Feedback.HideDiscovery() end
     Build();ResetTurn();SnapWindow();index,spread=1,1;Fit();Render()
     frame:Show();frame:Raise();AnimateOpen()
     if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
