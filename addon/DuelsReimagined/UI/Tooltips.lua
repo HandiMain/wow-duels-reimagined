@@ -84,7 +84,7 @@ function Context.History(key,available)
     end
 end
 
-local WIDTH, PAD, GAP = 292, 14, 8
+local WIDTH, PAD, GAP = 292, 16, 8
 local activeOwner
 
 local tip = CreateFrame("Frame", nil, UIParent)
@@ -93,15 +93,16 @@ tip:SetFrameLevel(160)
 tip:SetClampedToScreen(true)
 tip:EnableMouse(false)
 tip:SetSize(WIDTH, 48)
--- Reuse the house skin; an opaque dark face keeps text legible over
--- gameplay. The warm bevel is decoration, not a second tooltip owner.
-Style.Skin(tip,C.nav,{corner=10,edge=C.goldDim,
-    shine=0,shade=0,rim=1})
--- One static gradient beneath the text and bronze rim. Keep the opaque
--- house face underneath as the fallback on clients without this API.
+-- Keep the dark face, but give the perimeter to the same transparent
+-- copper nine-slice used by Chrome.Shell. Smaller fixed corners preserve
+-- the metal detail without stretching it across variable tooltip heights.
+Style.Skin(tip,C.nav,{corner=8,edge=C.goldDim,
+    shine=0,shade=0,rim=0})
+Style.Plate(tip,"shellCopper",{corner=18,center=false,layer="BORDER",sublevel=4})
+-- Keep the gradient inside the rim and retain the opaque face fallback.
 local gradient=tip:CreateTexture(nil,"BACKGROUND",nil,2)
-gradient:SetPoint("TOPLEFT",tip,"TOPLEFT",3,-3)
-gradient:SetPoint("BOTTOMRIGHT",tip,"BOTTOMRIGHT",-3,3)
+gradient:SetPoint("TOPLEFT",tip,"TOPLEFT",4,-4)
+gradient:SetPoint("BOTTOMRIGHT",tip,"BOTTOMRIGHT",-4,4)
 gradient:SetColorTexture(1,1,1,1)
 gradient:Hide()
 if type(gradient.SetGradient)=="function" and type(CreateColor)=="function" then

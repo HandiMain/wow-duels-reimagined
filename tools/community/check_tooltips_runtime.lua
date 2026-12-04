@@ -51,7 +51,11 @@ canaccessvalue=function(v)return v~=secret end
 local reduced,enabled=false,true
 ns.Settings={Get=function(k)if k=="reduceMotion" then return reduced elseif k=="showTooltips" then return enabled end end}
 local C={nav={},goldDim={},window={},pale={},muted={},gold={.85,.64,.29,1}}
-ns.Style={color=C,Skin=function(f)f.skinned=true end,Fill=function(f)return f:CreateTexture()end,
+ns.Style={color=C,Skin=function(f,fill,opts)f.skinned=true;f.skinOpts=opts end,
+    Plate=function(f,kind,opts)
+        f.plateCalls=(f.plateCalls or 0)+1;f.plateKind=kind;f.plateOpts=opts
+    end,
+    Fill=function(f)return f:CreateTexture()end,
     PaintRankArt=function(t,slot,compact,size)
         t:SetTexture("mock/rank/"..slot);t:SetSize(size,size);t.compact=compact;t:Show();return true
     end,
@@ -67,10 +71,15 @@ ns.Tooltips.Bind(a,{title="War Games",detail="Available only on Retail.",disable
 a.enabled=false;a:Fire("OnEnter")
 assert(tip.shown and tip.skinned and heading.text=="War Games" and body.text=="Not available here.")
 assert(#tip.textures==5 and gradient.shown and divider.shown)
+assert(tip.plateCalls==1 and tip.plateKind=="shellCopper")
+assert(tip.plateOpts.corner==18 and tip.plateOpts.center==false and tip.plateOpts.layer=="BORDER")
+assert(tip.skinOpts.rim==0,"no duplicate procedural border")
+assert(gradient.points[1][4]==4 and gradient.points[1][5]==-4)
+assert(gradient.points[2][4]==-4 and gradient.points[2][5]==4)
 assert(not badge.shown and not track.shown and not fill.shown)
 assert(gradient.color[4]==1 and gradient.gradient[1]=="VERTICAL")
 assert(gradient.gradient[2][1]<gradient.gradient[3][1] and gradient.gradient[2][4]==1 and gradient.gradient[3][4]==1)
-assert(heading.points[1][4]==14 and heading.w==tip.w-28,"logo-free heading uses full width")
+assert(heading.points[1][4]==16 and heading.w==tip.w-32,"logo-free heading uses full width")
 assert(tip.points[1][1]=="LEFT","left-edge tooltip should flip right")
 assert(tip.alpha==0 and ns.Motion.GetRuntimeState().active==1)
 tick(.20);assert(tip.alpha==1 and not ns.Motion.GetRuntimeState().driver)
@@ -106,15 +115,19 @@ ns.Tooltips.Show(b,"Title only")
 assert(tip.shown and tip.alpha==1 and gradient.shown and not divider.shown and not body.shown)
 assert(tip.points[1][1]=="TOP","top-edge tooltip should flip down")
 assert(not ns.Motion.GetRuntimeState().driver)
+local shortHeight=tip.h
+assert(shortHeight>=2*tip.plateOpts.corner,"short tooltip fits fixed corners")
+ns.Tooltips.Show(b,{title="Long tooltip",detail=string.rep("A longer explanation. ",20)})
+assert(tip.h>shortHeight and tip.plateCalls==1,"same border follows resized tooltip")
 ns.Tooltips.Hide(b,true)
 ns.Tooltips.Show(b,{title="Duelist IV",detail="Rating: 2200",rankBadge=3,progress=.5})
 assert(badge.shown and track.shown and fill.shown and badge.texture=="mock/rank/3" and badge.compact==true)
-assert(heading.points[1][4]==58 and heading.w==tip.w-28-44)
+assert(heading.points[1][4]==60 and heading.w==tip.w-32-44)
 assert(math.abs(fill.w-track.w*.5)<.001)
 ns.Tooltips.Show(b,{title="Duelist IV",rankBadge=3,progress=0})
 assert(badge.shown and track.shown and not fill.shown)
 ns.Tooltips.Show(b,{title="Invalid optional art",rankBadge=99,progress=2})
-assert(not badge.shown and not track.shown and not fill.shown and heading.w==tip.w-28)
+assert(not badge.shown and not track.shown and not fill.shown and heading.w==tip.w-32)
 ns.Tooltips.Hide(b,true)
 b.scale=.5;b.left=2180;b.right=2380;b.top=800;b.bottom=700
 ns.Tooltips.Show(b,{title="Scaled owner",detail="Details",anchor="RIGHT"})
@@ -150,6 +163,7 @@ assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DuelsReimagined",ns)
 local fallback=frames[4]
 ns.Tooltips.Show(b,{title="Fallback",outsideWindow=true})
 assert(fallback.shown and fallback.skinned and not fallback.textures[1].shown)
+assert(fallback.plateKind=="shellCopper" and fallback.skinOpts.rim==0)
 ns.Tooltips.Hide(nil,true)
 CreateFrame,UIParent,issecretvalue,canaccessvalue,CreateColor=oldFrame,oldParent,oldSecret,oldAccess,oldColor
 print("Premium tooltips: PASS (one frame, gradient and fallback, no logos, disabled help, edge anchors, scale, lifecycle, Reduce Motion, unavailable values)")
