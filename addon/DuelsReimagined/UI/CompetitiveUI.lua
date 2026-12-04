@@ -1856,8 +1856,22 @@ function historyState.BuildShowdowns()
     for _,p in ipairs({f.leftIcon,f.rightIcon}) do
         -- Detailed, independently authored gem-studded frame. Put the icon
         -- ABOVE the dark center so the art cannot dim the live class icon.
-        p.frameArt=Art(p,"AchievementCommonFrame.png",256,256,4,4,248,248,"ARTWORK",1)
-        p.frameArt:SetAllPoints(p)
+        p.frameArt=Art(p,"AchievementCommonFrame.png",256,256,0,0,256,256,"ARTWORK",1)
+        p.frameArt:SetTexCoord(0,1,0,1);p.frameArt:SetAllPoints(p)
+        -- Same silhouette as the achievement badge: mask the frame itself,
+        -- not just its class icon. Opaque atlas corners otherwise show black.
+        local masked=false
+        if p.CreateMaskTexture and p.frameArt.AddMaskTexture then
+            local ok,mask=pcall(function()
+                local m=p:CreateMaskTexture()
+                m:SetTexture(skin.."AchievementBadgeMask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+                m:SetAllPoints(p.frameArt);p.frameArt:AddMaskTexture(m)
+                return m
+            end)
+            if ok and mask then p.frameMask=mask;masked=true end
+        end
+        -- Never show the opaque frame on a client without usable masks.
+        p.frameArt:SetShown(masked)
         p.icon=p:CreateTexture(nil,"ARTWORK",nil,2)
         p.ring=Art(p,"DuelHUDArt.png",512,512,342,238,48,48,"ARTWORK",3)
         p.ring:SetAlpha(.94)
@@ -1874,7 +1888,7 @@ function historyState.BuildShowdowns()
     S.Plate(f.footer,"showdownArchivePlaque",{corner=12,layer="BACKGROUND",sublevel=0})
     -- The footer's text/actions are children of the face, so never hidden by it.
     f.line=Hair(f);f.meta=Text(f.footer,13,C.text)
-    f.open=S.Action(f.footer,"View Series Details","footer",{plate="gold",text=C.pale,tooltip=false})
+    f.open=S.Action(f.footer,"View Series Details","footer",{plate="studioSelected",plateCorner=8,fontSize=13,text=C.pale,tooltip=false,studioFeedback=true})
     f.open:SetScript("OnClick",function()
         if not f.item then return end
         if historyState.showdownID then historyState.showdownID=nil else historyState.showdownID=f.item.id end
@@ -1885,11 +1899,11 @@ function historyState.BuildShowdowns()
         local p=CreateFrame("Button",nil,f);p:RegisterForClicks("LeftButtonUp")
         p.base=S.Plate(p,"browseCard",{corner=11,layer="BACKGROUND",sublevel=0})
         p.light=Glow(p,"BACKGROUND",2)
-        p.rim=S.Plate(p,"gold",{corner=10,center=false,layer="BORDER"});p.rim:SetAlpha(.0)
+        p.rim=S.Plate(p,"gold",{corner=10,inset=2,center=false,layer="BORDER"});p.rim:SetAlpha(0)
         p.highlight=Glow(p,"ARTWORK",1);p.highlight:SetAllPoints(p);p.highlight:SetAlpha(0)
-        W.PressFeedback(p,p.highlight,{corner=9,hoverAlpha=.24,clickAlpha=.42})
-        p:HookScript("OnEnter",function(self)self.rim:SetAlpha(1)end)
-        p:HookScript("OnLeave",function(self)self.rim:SetAlpha(self.selected and 1 or 0)end)
+        W.PressFeedback(p,p.highlight,{corner=9,hoverAlpha=.11,clickAlpha=.22,downAlpha=.06,downHover=.08})
+        p:HookScript("OnEnter",function(self)self.rim:SetAlpha(self.selected and .28 or .14)end)
+        p:HookScript("OnLeave",function(self)self.rim:SetAlpha(self.selected and .22 or 0)end)
         p:HookScript("OnHide",function(self)self.rim:SetAlpha(0)end)
         p.caption=T(p,"Round "..i,12,C.pale,"CENTER")
         p.result=Strong(p,28,C.pale)
@@ -2012,7 +2026,7 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     for i,tile in ipairs(f.tiles) do
         local row=item.members[i];tile.recordID=row and row.id;tile:SetShown(row~=nil)
         if row then
-            tile.selected=row.id==expandedId;tile.rim:SetAlpha(tile.selected and 1 or 0)
+            tile.selected=row.id==expandedId;tile.rim:SetAlpha(tile.selected and .22 or 0)
             local _,color=Outcome(row.outcome)
             local th=chosen and 45 or 58
             Place(tile,f,start+(i-1)*(tileW+10),chosen and 122 or 139,tileW,th)
@@ -2025,10 +2039,10 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     end
     Place(f.footer,f,12,hh-43,fw-24,36)
     Place(f.line,f,18,hh-44,fw-36,1)
-    local bw=math.min(218,fw*.30)
-    Place(f.meta,f.footer,12,3,fw-bw-54,29)
+    local bw=math.min(184,(fw-24)*.29)
+    Place(f.meta,f.footer,14,4,fw-bw-64,28)
     Set(f.meta,ns.HistoryRecap.Date(item).." UTC  •  "..Duration(item.duration).." span  •  Unranked series",C.text)
-    Place(f.open,f.footer,fw-24-bw-4,4,bw,28);f.open.label:SetText(chosen and "Back to Showdowns" or "View Series Details")
+    Place(f.open,f.footer,fw-24-bw-14,6,bw,24);f.open.label:SetText(chosen and "Back to Showdowns" or "View Series Details")
     local top=126+hh+9
     if chosen then
         v.list:Hide();historyHeader:Show();historyList:Show()
