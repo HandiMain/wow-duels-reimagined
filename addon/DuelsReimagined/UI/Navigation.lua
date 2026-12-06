@@ -61,6 +61,10 @@ local sections = {
         { key = "options", label = "Options", title = "Options",
           subtitle = "Configure the addon to your preference." },
     } },
+    { key = "studio", label = "Studio", icon = "Options", footerWidths = {92,110}, pages = {
+        { key = "studio", label = "Customization Studio", title = "Customization Studio",
+          subtitle = "Customize visuals and sounds together.", studio = true },
+    } },
 }
 
 -- Register the direct Review destination only when its page owner is loaded.
@@ -118,6 +122,7 @@ local scrollMemory = {}
 local function ScrollOwner(page)
     if not page then return nil end
     if page.key == "options" or page.key == "interface" or page.key == "widget" or page.key == "combatvisuals" then return ns.Options end
+    if page.studio then return ns.Options end
     if page.combatReview then return ns.CombatReviewPage end
     if page.competitive then return ns.CompetitiveUI end
     if page.achievements then return ns.AchievementUI end
@@ -307,6 +312,41 @@ end
 -- available width becomes constrained.
 local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68
 local utilityButtons = {}
+local refreshStudioAccent
+-- A single visible-only cosmetic loop uses the shared Motion owner.
+-- Quantize the phase to avoid repainting nine-slice regions each frame.
+local function StudioAccent(button,surface)
+    local accent=Style.FeedbackOverlay(surface,{corner=9,inset=2,fill={.82,.38,1,1},edge={1,.69,.32,1},shine=.22,rim=1})
+    local key={}
+    local last
+    local function Paint(_,p)
+        local phase=math.floor(p*90)
+        if phase==last then return end
+        last=phase
+        local t=phase/90*math.pi*2
+        local q=(1-math.cos(t))*.5
+        local color={1-.31*q,.65-.34*q,.25+.75*q,1}
+        accent:SetColors(color,color)
+        accent:SetAlpha(.58+.26*math.sin(t)^2)
+    end
+    local function Stop()
+        Motion.Stop(key);last=nil
+        Paint(nil,.15)
+    end
+    local function Refresh()
+        if not Window.frame:IsVisible() or not button:IsVisible() then Stop();return end
+        if ns.Settings.Get("reduceMotion") then Stop();return end
+        Motion.Loop(key,4.8,Paint)
+    end
+    button:HookScript("OnShow",Refresh)
+    button:HookScript("OnHide",Stop)
+    Window.frame:HookScript("OnShow",Refresh)
+    Window.frame:HookScript("OnHide",Stop)
+    Window.footer:HookScript("OnShow",Refresh)
+    Window.footer:HookScript("OnHide",Stop)
+    Refresh()
+    return Refresh
+end
 for index, section in ipairs(sections) do
     local isPrimary = primaryKeys[section.key] == true
     local parent = isPrimary and Window.rail or Window.utility
@@ -323,8 +363,13 @@ for index, section in ipairs(sections) do
     end
 
     local menuOpts={primary=isPrimary,selectionGlow=true}
+    if section.key=="studio" then
+        menuOpts.emblemTexture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\StudioDecor.png"
+        menuOpts.emblemUV={0,.25,0,.25}
+    end
     local visual=Style.MenuButton(button, section.key, section.label, menuOpts)
     local selected,hover,icon,label=visual.selected,visual.hover,visual.icon,visual.label
+    if section.key=="studio" then refreshStudioAccent=StudioAccent(button,visual.surface) end
 
     if section.key == "patchnotes" then
         -- Preserve the unread animation, not the old mismatched bitmap.
@@ -502,7 +547,7 @@ Window.frame:HookScript("OnHide", function()
     sweep:Hide()
 end)
 
--- Keep FOUR footer destinations separated from Reset/Reload, including at
+-- Keep all five footer destinations separated from Reset/Reload, including at
 -- the smallest supported window width. No horizontal overflow or text crop.
 local function FitUtilityButtons()
     local ratio = math.max(0, math.min(1,
@@ -656,7 +701,8 @@ ns.Navigation = {
             offset=pageKey=="combat-review" and offset or 0
             sectionKey,pageKey="review","combat-review"
         end
-        local oldOptionsSection=sectionKey=="options" and ({interface="Window Behavior",widget="Duel Widget",combatvisuals="Combat Visuals"})[pageKey]
+        if sectionKey=="options" and pageKey=="combatvisuals" then sectionKey,pageKey,offset="studio","studio",0 end
+        local oldOptionsSection=sectionKey=="options" and ({interface="Window Behavior",widget="Duel Widget"})[pageKey]
         if oldOptionsSection then pageKey,offset="options",0 end
         if sectionKey and pageKey and
             not (sectionKey == "wargames" and not ns.Client.IsRetail()) then
@@ -691,11 +737,13 @@ ns.Navigation = {
         if currentSection and currentPage then
             Select(currentSection, currentPage, true, true)
         end
+        if refreshStudioAccent then refreshStudioAccent() end
     end,
     SelectKey = function(sectionKey, pageKey)
         -- Compatibility for old direct-review links only; removed lessons stay removed.
         if sectionKey=="academy" and pageKey=="combat-review" then sectionKey="review" end
-        local oldOptionsSection=sectionKey=="options" and ({interface="Window Behavior",widget="Duel Widget",combatvisuals="Combat Visuals"})[pageKey]
+        if sectionKey=="options" and pageKey=="combatvisuals" then sectionKey,pageKey="studio","studio" end
+        local oldOptionsSection=sectionKey=="options" and ({interface="Window Behavior",widget="Duel Widget"})[pageKey]
         if oldOptionsSection then pageKey="options" end
         for sectionIndex, section in ipairs(sections) do
             if section.key == sectionKey then

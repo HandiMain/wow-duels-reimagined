@@ -730,11 +730,12 @@ function Window.ShowPage(page)
     local isAchievements = page.achievements == true
     local isTournament = page.tournament == true
     local isCombatReview = page.combatReview == true
-    local isCustomPage = isOptions or isCommunity or isPatchNotes or isAddonStatus or isWarGames or isCompetitive or isAchievements or isTournament or isCombatReview
+    local isStudio = page.studio == true
+    local isCustomPage = isStudio or isOptions or isCommunity or isPatchNotes or isAddonStatus or isWarGames or isCompetitive or isAchievements or isTournament or isCombatReview
     -- Hall artwork stays Hall-only. Other owners present their own pages.
-    title:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
-    titleRule:SetShown(not isOptions and not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
-    subtitle:SetShown(not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
+    title:SetShown(not isStudio and not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
+    titleRule:SetShown(not isStudio and not isOptions and not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
+    subtitle:SetShown(not isStudio and not isCommunity and not isPatchNotes and not isAddonStatus and not isWarGames and not isCompetitive and not isAchievements and not isTournament and not isCombatReview)
     watermark:SetShown(not isCustomPage)
     emptyHeading:SetShown(not isCustomPage)
     emptyDetail:SetShown(not isCustomPage)
@@ -746,7 +747,7 @@ function Window.ShowPage(page)
         ns.WarGamesUI.Show(isWarGames and page.key or nil)
     end
     if ns.AddonStatus then ns.AddonStatus.Show(isAddonStatus) end
-    if ns.Options then ns.Options.Show(isOptions and page.key or nil) end
+    if ns.Options then ns.Options.Show((isOptions or isStudio) and page.key or nil) end
     if ns.Community then ns.Community.Show(isCommunity and page.key or nil) end
     if ns.PatchNotes then
         ns.PatchNotes.Show(isPatchNotes and page.key or nil)

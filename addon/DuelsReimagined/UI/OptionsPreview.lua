@@ -168,6 +168,8 @@ function P.Create(parent,onClose)
     close:SetSize(26,26);close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-9)
     close:SetFrameLevel(header:GetFrameLevel()+3)
     close:SetScript("OnClick",onClose)
+    -- Navigation owns leaving the full Studio page; do not overlap Back.
+    close:Hide()
     local kind,state="result","won"
     local scenes={}
     local animationKey={}
@@ -440,7 +442,7 @@ function P.Create(parent,onClose)
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y)
         viewport:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-y)
         -- Fit the wide stage to the remaining room, reserving a useful settings area.
-        local vh=math.max(80,math.min(220,math.floor((w-24)/3.35),math.floor(h*.30),h-y-175))
+        local vh=math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
         viewport:SetHeight(vh)
         y=y+vh+7
         local extra=edit:IsShown() and edit or world:IsShown() and world

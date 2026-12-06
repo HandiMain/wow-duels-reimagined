@@ -446,3 +446,7 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 ### B02 full duel flow preview (2026-12-06)
 
 - [ ] B02-STUDIO — Retail and Forever: Options > Customization Studio > Full Duel Flow; all modes/outcomes, skip disabled effects, one sample reward, selected audio/Sync sounds, reduced motion, Stop, mode changes, close/reopen, real duel/combat/world interruption, resize/font scale, shared editor controls and individual previews. No real history/rating/achievement/queue/network writes. B01 baseline passed 34/34 at 2842162; B02 CI pending, live appearance/audio unverified until December 15.
+
+### B04 standalone Studio navigation
+
+- [ ] Both clients: dedicated Studio footer button, animation only while visible, static Reduce Motion, folded/closed window no active loop, all Options categories, responsive Interface cards, legacy search/deep links, workspace restore and Back, full Studio preview and audio cleanup. Check minimum and maximum size/font scale; actual visual match remains unverified.

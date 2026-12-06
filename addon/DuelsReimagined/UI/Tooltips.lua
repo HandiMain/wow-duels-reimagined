@@ -23,7 +23,8 @@ local sectionHelp={
     addonstatus="Check which party or raid members are recognized by the addon.",
     community="Meet contributors and players helping shape Duels Reimagined.",
     patchnotes="See what has changed in recent addon updates.",
-    options="Adjust the interface, Duel Widget, sounds and combat effects.",
+    options="Adjust the interface, Duel Widget, preparation and integrations.",
+    studio="Customize and preview duel visuals, colors and sounds.",
 }
 function Context.Section(key,title)
     return {title=title,detail=sectionHelp[key]}

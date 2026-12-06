@@ -88,47 +88,27 @@ local function Card(page, y, height)
 end
 
 local appearance=Page(150)
-local previewPanel,previewToggle
+local previewPanel
 local installStudio
-local narrowStudio=false
-local previewOpen=true
-local function StudioWidth(width)
-    if width<740 then return nil end
-    return math.min(width-340,math.max(400,math.floor(width*.59)))
-end
+local activePage
+-- Options and Studio share the same preference widgets, not a split window.
 local function LayoutPreview()
     if not previewPanel then return end
-    local scroll=appearance.scrollOwner
     local width,height=Window.content:GetWidth(),Window.content:GetHeight()
     if width<=1 or height<=1 then return end
-    local active=scroll:IsShown() or narrowStudio and previewPanel:IsShown()
-    if not active then previewPanel:Hide();previewToggle:Hide();return end
-    local show=previewOpen
-    local pw=StudioWidth(width)
-    local wide=pw~=nil
-    scroll:ClearAllPoints()
-    previewPanel:ClearAllPoints()
-    if wide and show then
-        previewPanel:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-18,-12)
+    local studio=activePage=="studio"
+    appearance.scrollOwner:SetShown(activePage=="options")
+    if studio then
+        previewPanel:ClearAllPoints()
+        previewPanel:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-12)
         previewPanel:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-18,17)
-        previewPanel:SetWidth(pw)
-        scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
-        scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-pw-42,17)
-        scroll:Show();previewPanel:Show();narrowStudio=false
-    elseif show and narrowStudio then
-        previewPanel:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
-        previewPanel:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-18,17)
-        previewPanel:Show();scroll:Hide()
-    else
-        scroll:SetPoint("TOPLEFT",Window.content,"TOPLEFT",18,-76)
-        scroll:SetPoint("BOTTOMRIGHT",Window.content,"BOTTOMRIGHT",-26,17)
-        scroll:Show();previewPanel:Hide();narrowStudio=false
-    end
-    previewToggle:SetShown(not previewPanel:IsShown())
-    if previewPanel:IsShown() then previewPanel.Layout() end
+        previewPanel:Show();previewPanel.Layout()
+    else previewPanel:Hide() end
 end
 local function OpenPreview(kind,state)
-    previewOpen=true;narrowStudio=true;LayoutPreview()
+    if activePage~="studio" then
+        if not ns.Navigation or not ns.Navigation.SelectKey("studio","studio") then return end
+    end
     if previewPanel then previewPanel.Select(kind,state) end
 end
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options",appearance.scrollOwner) end
@@ -211,7 +191,6 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     local route=visualPreviews[key]
     if route then
         ns.Search.Register("setting:"..key,name,"Options / Live Preview",detail,function()
-            if ns.Navigation then ns.Navigation.SelectKey("options","options") end
             OpenPreview(route[1],route[2])
         end)
         if widget then widget:Hide() end
@@ -227,7 +206,7 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     ns.Search.Register("setting:" .. key, name,
         "Options / " .. category,
         detail, function()
-            if ns.Navigation and ns.Navigation.SelectKey then
+            if ns.Navigation and ns.Navigation.SelectKey and category~="Customization Studio" then
                 ns.Navigation.SelectKey("options", "options")
             end
             if widget and widget.optionsReveal then widget.optionsReveal() end
@@ -886,8 +865,27 @@ do
         g.body:SetPoint("TOPLEFT",settingsBody,"TOPLEFT")
         g.body:SetPoint("TOPRIGHT",settingsBody,"TOPRIGHT")
         g.body:SetHeight(1);g.body:Hide()
-        for _,entry in ipairs(g.entries) do
-            BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)
+        if g.name=="Interface" then
+            g.blocks={}
+            local block
+            for _,entry in ipairs(g.entries)do
+                if entry.subheading or not block then
+                    local card=Card(g.body,0,100)
+                    local label=entry.subheading and entry.widget:GetText() or "General"
+                    local heading=Style.Text(card.optionsBand,label,16,C.pale)
+                    heading:SetPoint("LEFT",card.optionsBand,"LEFT",14,0)
+                    block={card=card,entries={}};g.blocks[#g.blocks+1]=block
+                    if entry.subheading then entry.widget:Hide() end
+                end
+                if not entry.subheading then
+                    block.entries[#block.entries+1]=entry
+                    BindEntry(entry,block.card,settingsScroll,function()RevealGroup(g)end)
+                end
+            end
+        else
+            for _,entry in ipairs(g.entries) do
+                BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)
+            end
         end
     end
     for _,old in ipairs({"Appearance","Window Behavior","Addon Access","Sounds","Interface Sounds"}) do cardsByName[old]=cardsByName.Interface end
@@ -895,18 +893,19 @@ do
         local cw=math.max(1,width-8)
         local gap=8
         local bh=math.ceil(42*math.max(1,scale))
-        local bw=math.max(1,(cw-gap)/2)
-        local top=2*bh+gap+12
-        return cw,bw,bh,top,math.max(130,height-top-3)
+        local columns=cw>=math.ceil(680*math.max(1,scale)) and 4 or 2
+        local bw=math.max(1,(cw-gap*(columns-1))/columns)
+        local top=math.ceil(4/columns)*bh+(math.ceil(4/columns)-1)*gap+12
+        return cw,bw,bh,top,math.max(130,height-top-3),columns
     end
     function appearance:Relayout(width)
         if not width or width<=1 then return end
         local scale=Settings.Get("fontScale") or 1
         local owner=appearance.scrollOwner
-        local cw,bw,bh,top,ph=CategoryGeometry(width,owner:GetHeight(),scale)
+        local cw,bw,bh,top,ph,columns=CategoryGeometry(width,owner:GetHeight(),scale)
         for i,g in ipairs(groups) do
             g.button:ClearAllPoints()
-            g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%2)*(bw+8),-math.floor((i-1)/2)*(bh+8))
+            g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%columns)*(bw+8),-math.floor((i-1)/columns)*(bh+8))
             g.button:SetSize(bw,bh)
         end
         settingsCard:ClearAllPoints()
@@ -915,7 +914,25 @@ do
         settingsCard.optionsBand:SetHeight(scale>1.2 and 48 or 38)
         local bodyWidth=math.max(1,cw-22)
         settingsBody:SetWidth(bodyWidth)
-        local total=LayoutEntries(selected.entries,selected.body,bodyWidth,5,0)
+        local total
+        if selected.blocks then
+            local two=bodyWidth>=math.ceil(630*math.max(1,scale))
+            local laneWidth=two and (bodyWidth-16)/2 or bodyWidth-6
+            local heights={5,5}
+            for i,block in ipairs(selected.blocks)do
+                local lane=two and (i<=2 and 1 or 2) or 1
+                local x=3+(lane-1)*(laneWidth+10)
+                local y=heights[lane]
+                local card=block.card
+                card:ClearAllPoints();card:SetPoint("TOPLEFT",selected.body,"TOPLEFT",x,-y);card:SetWidth(laneWidth)
+                card.optionsBand:SetHeight(scale>1.2 and 44 or 35)
+                local h=LayoutEntries(block.entries,card,laneWidth,card.optionsBand:GetHeight()+8,y)
+                card:SetHeight(h);heights[lane]=y+h+9
+            end
+            total=math.max(heights[1],heights[2])
+        else
+            total=LayoutEntries(selected.entries,selected.body,bodyWidth,5,0)
+        end
         selected.body:SetHeight(math.max(1,total))
         settingsBody:SetHeight(math.max(1,total))
         ClampSettings()
@@ -948,7 +965,6 @@ do
     for _,name in ipairs({"Combat Visuals","Visuals & Effects","Customization Studio","Notifications","Boundary Assistant"}) do
         local label=name
         ns.Search.Register("options:section:"..label,label,"Options / Customization Studio","Open the visual and sound editor",function()
-            if ns.Navigation then ns.Navigation.SelectKey("options","options") end
             Options.JumpSection(label)
         end)
     end
@@ -1235,10 +1251,19 @@ local function ScrollPage(key)
     if key=="options" or key=="interface" or key=="widget" or key=="combatvisuals" then return appearance end
 end
 function Options.GetPageScroll(pageKey)
+    if pageKey=="studio" then return previewPanel and previewPanel.editorScroll:GetVerticalScroll() or 0 end
     local page = ScrollPage(pageKey)
     return page and (page.settingsOwner or page.scrollOwner):GetVerticalScroll() or 0
 end
 function Options.SetPageScroll(pageKey, offset)
+    if pageKey=="studio" then
+        if previewPanel and type(offset)=="number" then
+            local sf=previewPanel.editorScroll
+            sf:SetVerticalScroll(math.max(0,math.min(offset,previewPanel.editorBody:GetHeight()-sf:GetHeight())))
+            previewPanel.editorBar:Refresh()
+        end
+        return
+    end
     local page = ScrollPage(pageKey)
     if not page or type(offset) ~= "number" then return end
     local owner = page.settingsOwner or page.scrollOwner
@@ -1250,22 +1275,15 @@ function Options.SetPageScroll(pageKey, offset)
 end
 
 previewPanel=ns.OptionsPreview.Create(Window.content,function()
-    previewOpen=false;narrowStudio=false;appearance.scrollOwner:Show();Widgets.CloseChoices();LayoutPreview()
+    if ns.Navigation then ns.Navigation.SelectKey("options","options") end
 end)
 if installStudio then installStudio(previewPanel) end
-previewToggle=Style.Action(Window.content,"Customization Studio","footer",{plate="dark",fontSize=13,text=C.pale})
-previewToggle:SetSize(174,27);previewToggle:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-94,-20)
-previewToggle:SetScript("OnClick",function()previewOpen=true;narrowStudio=true;LayoutPreview()end)
-previewToggle:Hide()
 Window.content:HookScript("OnSizeChanged",LayoutPreview)
 function Options.Show(pageKey)
     Widgets.CloseChoices()
-    local page=ScrollPage(pageKey)
-    narrowStudio=false
-    appearance.scrollOwner:SetShown(page~=nil)
-    if not page then previewPanel:Hide();previewToggle:Hide() end
+    activePage=pageKey=="studio" and "studio" or ScrollPage(pageKey) and "options" or nil
     LayoutPreview()
-    if page then Options.Refresh() end
+    if activePage then Options.Refresh() end
 end
 
 appearance.scrollOwner:HookScript("OnHide",function()ns.CountdownAudio.Stop("preview")end)
