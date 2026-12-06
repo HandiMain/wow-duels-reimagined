@@ -155,29 +155,20 @@ local function Head(f,w,title)
     At(f.rule,f,12,39,w-24,1)
 end
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentJourneyAtlas.png"
--- Use both halves of the same original full-detail tournament artwork.
--- Omit the old baked laurels and keep the text on its own centered plane.
-local BANNER="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentOverviewArt.png"
-local BACK={.054,.043,.039}
+-- Matching, text-free crops from the approved purple tournament camp.
+-- The inner edges share the same baked ground; no separate scene or tint.
+local BANNER="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentJourneyBanner.png"
+local BACK={19/255,16/255,24/255}
 local function NewScene(p)
     local a={base=p:CreateTexture(nil,"BACKGROUND",nil,2)}
     a.base:SetColorTexture(BACK[1],BACK[2],BACK[3],1)
     for _,key in ipairs({"left","right"})do
         local t=p:CreateTexture(nil,"BACKGROUND",nil,3)
         t:SetTexture(BANNER)
+        local first,last=key=="left" and 0 or 352,key=="left" and 352 or 512
+        t:SetTexCoord((first+.5)/512,(last-.5)/512,.5/128,127.5/128)
         if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t) end
         a[key]=t
-        local fade=p:CreateTexture(nil,"BACKGROUND",nil,4)
-        fade:SetColorTexture(BACK[1],BACK[2],BACK[3],1)
-        if fade.SetGradient and CreateColor then
-            local clear=CreateColor(BACK[1],BACK[2],BACK[3],0)
-            local solid=CreateColor(BACK[1],BACK[2],BACK[3],1)
-            fade:SetGradient("HORIZONTAL",key=="left" and clear or solid,key=="left" and solid or clear)
-        elseif fade.SetGradientAlpha then
-            fade:SetGradientAlpha("HORIZONTAL",BACK[1],BACK[2],BACK[3],key=="left" and 0 or 1,
-                BACK[1],BACK[2],BACK[3],key=="left" and 1 or 0)
-        else fade:Hide();t:SetAlpha(.55) end
-        a[key.."Fade"]=fade
     end
     return a
 end
@@ -188,24 +179,16 @@ function J.BannerGeometry(w)
     local buttonW=sideActions and 228 or math.max(1,(w-34)/2)
     local tx=sideActions and buttonW+24 or 12
     local tw=math.max(1,w-tx*2)
-    local artH=136
-    local artW=math.min((w-8)/2,410)
-    return {h=h,sideActions=sideActions,tx=tx,tw=tw,artH=artH,artW=math.max(1,artW),
+    local scale=math.min(136/128,math.max(1,w-8)/512)
+    return {h=h,sideActions=sideActions,tx=tx,tw=tw,
+        artH=128*scale,leftW=352*scale,rightW=160*scale,
         buttonW=buttonW,primaryX=sideActions and w-buttonW-12 or 12,secondaryX=sideActions and w-buttonW-12 or (w+10)/2,
         primaryY=sideActions and 30 or 155,secondaryY=sideActions and 76 or 155}
 end
 local function PaintScene(a,p,w,g)
-    At(a.base,p,4,4,w-8,g.h-8)
-    local aw,ah=g.artW,g.artH
-    local crop=math.min(362,aw/ah*100)
-    -- Same aspect ratio as the source, without magnifying the small glyph atlas.
-    a.left:SetTexCoord(.5/1024,(crop+.5)/1024,.5/512,99.5/512)
-    a.right:SetTexCoord((891.5-crop)/1024,891.5/1024,.5/512,99.5/512)
-    At(a.left,p,4,3,aw,ah)
-    At(a.right,p,w-aw-4,3,aw,ah)
-    local fade=math.min(aw,math.max(48,aw*.52))
-    At(a.leftFade,p,4+aw-fade,3,fade,ah)
-    At(a.rightFade,p,w-aw-4,3,fade,ah)
+    At(a.base,p,4,3,w-8,g.h-6)
+    At(a.left,p,4,3,g.leftW,g.artH)
+    At(a.right,p,w-g.rightW-4,3,g.rightW,g.artH)
 end
 local function StageArt(t,state)
     local cell=state=="done" and 0 or state=="active" and 1 or 2

@@ -41,7 +41,8 @@ print("Tournament Journey visual preview: PASS (explicit private sample, product
 for _,w in ipairs({420,640,740,919,920,1060,1106,1440})do
     local g=J.BannerGeometry(w)
     assert(math.abs(g.tx+g.tw/2-w/2)<.01,"title is not centered")
-    assert(g.artW*2<=w and g.artH<=g.h-6,"art exceeds banner")
+    assert(g.leftW+g.rightW<=w-8+.001 and g.artH<=g.h-6,"art exceeds banner")
+    assert(math.abs(g.leftW/g.artH-352/128)<.001 and math.abs(g.rightW/g.artH-160/128)<.001,"art stretched")
     assert(g.primaryX+g.buttonW<=w and g.secondaryX+g.buttonW<=w)
     if g.sideActions then
         assert(g.tx+g.tw<g.primaryX,"action overlaps text")
