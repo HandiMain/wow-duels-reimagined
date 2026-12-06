@@ -23,7 +23,7 @@ Established 2026-11-24; implementation baseline `09cc4e1` (develop). Practical v
 
 Last observed on 2026-12-06. Do not select the B24 revision as a verified candidate. The earlier B23 run is historical automated evidence, not proof of the current code.
 
-- [ ] **B24-REGRESSION** — Inspect compiler headroom and the 27 failed Python checks (including exact shared navigation renderer and Back/Patch Notes text contracts). Repair the root cause without weakening budgets or deleting meaningful assertions; verify a fresh exact-commit run. The localization-specific runtime pass alone is insufficient.
+- [ ] **B24-REGRESSION** — Repair staged: Handbook localization moved to its existing Text/Button helpers so its constructor does not capture an additional upvalue. Navigation resolves display labels before construction while retaining original English search aliases; shared renderer contracts unchanged. Patch Notes and Back structural assertions updated to require localized text, not removed. Compiler budgets unchanged. Fresh exact-commit verification required before closing.
 - [ ] **B25-CI** — Verify the existing Actions workflow produces exact-checkout SHA/tree, command exit statuses, summary and retained artifact on completed preflight runs. A missing, incomplete, failed or expired artifact is not a pass. Raw logs remain available through Actions subject to retention.
 - [ ] **B25-LIVE** — Reconcile prior live observations against the selected candidate, using exact client/build, scenario and date. No bulk promotion of live statuses.
 

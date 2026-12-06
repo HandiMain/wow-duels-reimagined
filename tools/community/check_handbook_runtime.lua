@@ -193,3 +193,31 @@ Control(assert(Text("Finish"))):Fire("OnClick")
 assert(not frame:IsShown())
 Idle()
 print("Handbook: illustrated tabs, all spreads, both clients, fonts, drag, directional turns, reopen/close and motion cleanup contracts passed")
+
+-- Actual render-boundary fixture: a translated catalog is loaded before
+-- the lazy constructor, but chapter identities and source prose remain stable.
+GetLocale=function()return "deDE" end
+assert(loadfile(root.."/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."/Core/Localization.lua"))("DuelsReimagined",ns)
+local original=ns.HandbookChapters(false)[1].spreads[1]
+assert(ns.Localization.Register("deDE",{
+    ["The Duelist's"]="Das Duellantenbuch",
+    ["Welcome"]="Willkommen",
+    ["Welcome, Duelist"]="Willkommen, Duellant",
+    ["Skip Tutorial"]="Tutorial überspringen",
+    ["Next  >"]="Weiter  >",
+    ["Chapter %d/%d  |  %d/%d"]="Kapitel %d/%d  |  %d/%d",
+    [original.intro]="Einführung",
+    [original.steps[1][1]]="Addon öffnen",
+    [original.steps[1][2]]="Benutze /duels",
+}))
+UISpecialFrames={}
+assert(loadfile(root.."/UI/Handbook.lua"))("DuelsReimagined",ns)
+assert(ns.Handbook.Open());frame=ns.Handbook.frame
+assert(Text("Das Duellantenbuch") and Text("Willkommen") and Text("Willkommen, Duellant"))
+assert(Text("Einführung") and Text("Addon öffnen") and Text("Benutze /duels"))
+assert(Text("Kapitel 1/11  |  1/2") and Text("Weiter  >"))
+assert(ns.HandbookChapters(false)[1].key=="welcome" and original.title=="Welcome, Duelist")
+Control(assert(Text("Tutorial überspringen"))):Fire("OnClick")
+assert(not frame:IsShown());Idle()
+print("Handbook localized render boundary: PASS (static controls, chapter prose, counter, stable source data)")

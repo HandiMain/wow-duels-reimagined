@@ -49,7 +49,7 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
 
     def test_compact_back_is_in_footer_with_real_close_anchor(self):
         nav, win = read("UI/Navigation.lua"), read("UI/Window.lua")
-        self.assertIn('Style.Action(Window.content, "Back", "footer", {', nav)
+        self.assertIn('Style.Action(Window.content, L("Back"), "footer", {', nav)
         self.assertIn('backButton:SetSize(60, 24)', nav)
         self.assertIn('backButton:SetPoint("TOPRIGHT", Window.content, "TOPRIGHT", -24, -25)', nav)
         self.assertIn('ns.Tooltips.Bind(backButton', nav)

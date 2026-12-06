@@ -40,7 +40,7 @@ local function At(f,parent,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y);f:SetSize(w,h)
 end
 local function Text(parent,value,size,color,display,center)
-    local f=S.Text(parent,value,size,color,false,display and "display" or nil)
+    local f=S.Text(parent,L(value),size,color,false,display and "display" or nil)
     f:SetJustifyH(center and "CENTER" or "LEFT");f:SetJustifyV("TOP");f:SetWordWrap(true)
     labels[#labels+1]=f
     return f
@@ -49,7 +49,7 @@ end
 local function Button(parent,value,fn,key,danger)
     local b=CreateFrame("Button",nil,parent)
     b:SetSize(150,34)
-    local skin=S.MenuButton(b,key or "close",value,{
+    local skin=S.MenuButton(b,key or "close",L(value),{
         textOnly=not key,danger=danger,labelColor=controlText,labelSize=14,outline=false,
     })
     b.bookSkin=skin;labels[#labels+1]=b.label
@@ -82,7 +82,7 @@ local function Bookmark(parent,chapter,fn)
     b.selected=Plate(true,-1);b.selected:SetAlpha(0)
     local hover=Plate(true,0);hover:SetAlpha(0)
     Emblem(b,chapter.art-1,12,4,24)
-    b.label=Text(b,L(chapter.short),13,controlText,false,false)
+    b.label=Text(b,chapter.short,13,controlText,false,false)
     b.label:SetJustifyV("MIDDLE");At(b.label,b,40,2,130,28)
     S.ConstrainText(b.label,130,28,10)
     b:SetScript("OnClick",fn)
@@ -286,8 +286,8 @@ local function Build()
     local art=f:CreateTexture(nil,"BORDER")
     art:SetTexture(bookArt)
     art:SetTexCoord(0,.75,0,1);At(art,f,artX,0,artW,HEIGHT)
-    local leftTitle=Text(f,L("The Duelist's"),17,{1,.84,.48,1},true,true)
-    local rightTitle=Text(f,L("Handbook"),17,{1,.84,.48,1},true,true)
+    local leftTitle=Text(f,"The Duelist's",17,{1,.84,.48,1},true,true)
+    local rightTitle=Text(f,"Handbook",17,{1,.84,.48,1},true,true)
     At(leftTitle,f,artX+291,57,130,28);At(rightTitle,f,artX+541,57,130,28)
     -- The index sits against the cover. Selected tabs extend toward the paper.
     local mount=f:CreateTexture(nil,"ARTWORK",nil,-2)
@@ -362,9 +362,9 @@ local function Build()
         leafBands[i]=band
     end
     leaf:Hide();leaf:SetAlpha(0)
-    local skip=Button(f,L("Skip Tutorial"),AnimateClose);At(skip,f,artX+112,526,140,30)
-    back=Button(f,L("<  Back"),function()Turn(-1)end);At(back,f,artX+603,526,92,30)
-    nextButton=Button(f,L("Next"),function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
+    local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
+    back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
+    nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
     number=Text(f,"",13,muted,false,true);At(number,f,artX+283,533,205,20);S.ConstrainText(number,205,20,10)
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
     -- Only a shown window owns these lifecycle events; no keyboard capture

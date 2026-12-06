@@ -64,7 +64,10 @@ class PatchNotesUITests(unittest.TestCase):
 
     def test_shared_owners_and_font_consistency(self):
         nav, page = load("UI/Navigation.lua"), load("UI/PatchNotes.lua")
-        self.assertIn('label:SetText("Patch Notes")', nav)
+        self.assertIn('label:SetText(section.label)', nav)
+        self.assertIn('section.label=L(section.sourceLabel)', nav)
+        self.assertIn('page.label=L(page.sourceLabel)', nav)
+        self.assertIn('page.sourceLabel, section.sourceLabel,', nav)
         self.assertNotIn('PatchNotesAtlas.tga', nav)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
         self.assertNotIn('local parchment = Style.Fill(icon, C.goldDim, "ARTWORK")', nav)

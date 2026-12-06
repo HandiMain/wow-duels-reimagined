@@ -91,6 +91,18 @@ for _, section in ipairs(sections) do
     end
 end
 
+-- Resolve the authored navigation labels once, before the existing shared
+-- renderer constructs the controls. Keep the original search aliases and
+-- stable routing keys; the catalog is loaded before this module.
+for _,section in ipairs(sections) do
+    section.sourceLabel=section.label
+    section.label=L(section.sourceLabel)
+    for _,page in ipairs(section.pages) do
+        page.sourceLabel=page.label
+        page.label=L(page.sourceLabel)
+    end
+end
+
 -- Only primary gameplay destinations live in the expandable upper strip.
 -- Secondary utility sections remain in the narrow left rail. New gameplay
 -- sections can be promoted here only when their real pages are implemented.
@@ -368,13 +380,13 @@ for index, section in ipairs(sections) do
         menuOpts.emblemTexture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\StudioDecor.png"
         menuOpts.emblemUV={0,.25,0,.25}
     end
-    local visual=Style.MenuButton(button, section.key, L(section.label), menuOpts)
+    local visual=Style.MenuButton(button, section.key, section.label, menuOpts)
     local selected,hover,icon,label=visual.selected,visual.hover,visual.icon,visual.label
     if section.key=="studio" then refreshStudioAccent=StudioAccent(button,visual.surface) end
 
     if section.key == "patchnotes" then
         -- Preserve the unread animation, not the old mismatched bitmap.
-        label:SetText(L("Patch Notes"))
+        label:SetText(section.label)
         patchDot = CreateFrame("Frame", nil, button)
         patchDot:SetSize(9, 9)
         patchDot:SetPoint("TOPRIGHT", button, "TOPRIGHT", -6, -5)
@@ -409,7 +421,7 @@ for index, section in ipairs(sections) do
     local unavailable = section.key == "wargames" and
         not ns.Client.IsRetail()
     ns.Tooltips.Bind(button,function()
-        return ns.Tooltips.Context.Section(section.key,L(section.label))
+        return ns.Tooltips.Context.Section(section.key,section.label)
     end)
     if unavailable then
         button:SetEnabled(false)
@@ -453,7 +465,7 @@ for index, section in ipairs(sections) do
         subBar:SetPoint("BOTTOMLEFT", sub, "BOTTOMLEFT", 8, 0)
         subBar:SetPoint("BOTTOMRIGHT", sub, "BOTTOMRIGHT", -8, 0)
         subBar:SetHeight(2)
-        local text = Style.Text(sub, L(page.label), 15, C.text)
+        local text = Style.Text(sub, page.label, 15, C.text)
         text:SetWordWrap(false)
         if page.key == "options" or page.key == "interface" then
             -- Bold gold symbols designed to read at 28px: a sparkle for
@@ -512,7 +524,7 @@ for index, section in ipairs(sections) do
             corner=11, hoverAlpha=0.25, clickAlpha=0.52,
         })
         ns.Tooltips.Bind(sub, {
-            title = L(page.label),
+            title = page.label,
             detail = L(page.subtitle)
         })
         pages[#pages + 1] = {
@@ -791,7 +803,7 @@ for sectionIndex, section in ipairs(sections) do
     for pageIndex, page in ipairs(section.pages) do
         local si, pi = sectionIndex, pageIndex
         ns.Search.Register("page:" .. section.key .. ":" .. page.key,
-            page.label, section.label,
+            page.sourceLabel, section.sourceLabel,
             (page.title or "") .. " " .. (page.subtitle or ""),
             function() Select(si, pi) end,
             function() return PageAvailable(section,page) end)
