@@ -187,6 +187,12 @@ do
     availability=Style.Text(appearanceCard,"",12,C.muted)
     availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
     availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
+    appearanceCard.integrationStatus={}
+    for _,key in ipairs({"ellesmere","consoleport","consoleDetail"}) do
+        local label=Style.Text(appearanceCard,"",key=="consoleDetail" and 12 or 15,key=="consoleDetail" and C.muted or C.text)
+        label:SetJustifyH("LEFT");label:SetWordWrap(true)
+        appearanceCard.integrationStatus[key]=label
+    end
 end
 
 local unavailable = "Enable EllesmereUI and its third-party skinning support to use this setting."
@@ -261,7 +267,7 @@ local function AddToggle(card, pageKey, key, name, detail, top, requiresEllesmer
 end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
-    "Use your selected EllesmereUI interface font.", -61, true)
+    "Use your selected EllesmereUI interface font.", -61, true, function()return Theme.IsAvailable()end)
 local autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
 local reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
@@ -681,7 +687,8 @@ do
         {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
             E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow),A(editTournamentHUD)}},
         {card=preparationCard,entries={E(preparationRow)}},
-        {card=appearanceCard,entries={E(matchFontRow),E(availability)}},
+        {card=appearanceCard,entries={E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
+            E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail)}},
     }
     if warConsentRow then table.insert(groups[1].entries,E(warConsentRow)) end
     local countdownVisual={E(countdownRow),E(countdownChoice),E(countdownFont),E(showdownCountdownRow)}
@@ -779,7 +786,9 @@ do
                             label:SetWidth(math.max(45,label:GetWidth()-14));label:SetWordWrap(true)
                             widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+12,math.ceil(30*scale)))
                         end
-                    elseif widget==availability then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
+                    elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
+                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport then
+                        widget:SetHeight(math.max(28,(widget:GetStringHeight() or 18)+8))
                     elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
                 end
                 if soundAction then
@@ -1082,19 +1091,49 @@ local function RefreshCombatVisuals()
     fightChannel.resetIcon:SetVertexColor(unpack(C.gold))
 end
 
+-- Read-only integration status; provider owners remain authoritative.
+function Options.RefreshIntegrations()
+    local status=appearanceCard.integrationStatus
+    local function Status(label,loaded)
+        return label.."    "..(loaded and "|cff78d98aLoaded|r" or "|cffff6868Not loaded|r")
+    end
+    local loaded=Theme.IsLoaded()
+    local ready=Theme.IsAvailable()
+    status.ellesmere:SetText(Status("EllesmereUI",loaded))
+    if not loaded then
+        availability:SetText("Install and enable EllesmereUI to match its font.")
+    elseif not ready then
+        availability:SetText("Enable EllesmereUI's third-party skinning support to match its font.")
+    elseif Settings.Get("matchFont") then
+        availability:SetText("Using EllesmereUI's font. Duel Hall colors and artwork stay unchanged.")
+    else
+        availability:SetText("Enable font matching to use EllesmereUI's font. Duel Hall colors stay unchanged.")
+    end
+    availability:SetTextColor(unpack(C.muted))
+    matchFontRow:SetAvailable(ready,unavailable)
+    matchFontRow:SetChecked(Settings.Get("matchFont"))
+    matchFontRow:SetModified(Settings.IsModified("matchFont"))
+    local provider=ns.Controller and ns.Controller.Provider and ns.Controller.Provider() or "NONE"
+    local present=provider=="CONSOLEPORT" or provider=="CONSOLEPORT_PENDING"
+    status.consoleport:SetText(Status("ConsolePort",present))
+    if provider=="CONSOLEPORT" then
+        status.consoleDetail:SetText("Controller navigation is handled automatically by ConsolePort. Configure your controls in ConsolePort.")
+    elseif provider=="CONSOLEPORT_PENDING" then
+        status.consoleDetail:SetText("ConsolePort is loaded. Its interface cursor is not available yet. Enable it in ConsolePort if needed.")
+    elseif provider=="FOREVER_NATIVE" then
+        status.consoleDetail:SetText("Using native Forever controller support when available. ConsolePort is optional.")
+    else
+        status.consoleDetail:SetText("Install and enable ConsolePort to use controller navigation in Duels.")
+    end
+    if appearance.scrollOwner:IsShown() then appearance:Relayout(appearance:GetWidth()) end
+end
+
 function Options.Refresh()
     Options.RefreshBoundaryModified()
     local ready = Theme.IsAvailable()
     local compartmentAvailable = AddonCompartmentFrame and
         type(AddonCompartmentFrame.RegisterAddon) == "function"
-    if not ready then
-        availability:SetText("Duel Hall colors are fixed. Font matching requires EllesmereUI.")
-    elseif Settings.Get("matchFont") then
-        availability:SetText("Using EllesmereUI's font. Duel Hall colors and artwork stay unchanged.")
-    else
-        availability:SetText("Duel Hall colors are fixed. Enable font matching to use EllesmereUI's font.")
-    end
-    availability:SetTextColor(unpack(C.muted))
+    Options.RefreshIntegrations()
     for _, entry in ipairs(rows) do
         local widget = entry.widget
         widget:RefreshColors()
@@ -1134,7 +1173,7 @@ function Options.Refresh()
     fontChoice:SetChoices(Fonts.GetChoices(), Settings.Get("fontChoice"),
         matching and "Managed by EllesmereUI" or nil)
     fontChoice:SetAvailable(not matching,
-        "Disable Match EllesmereUI font under Appearance to choose a manual font.")
+        "Disable Match EllesmereUI font under Integrations to choose a manual font.")
     fontChoice:SetModified(Settings.IsModified("fontChoice"))
     fontChoice.resetIcon:SetVertexColor(unpack(C.gold))
     fontScale:SetValue(Settings.Get("fontScale"))

@@ -6,6 +6,16 @@ local Theme = {}
 ns.Theme = Theme
 
 local skin
+local registered
+
+function Theme.IsLoaded()
+    local query=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    if type(query)=="function" then
+        local ok,loaded=pcall(query,"EllesmereUI")
+        if ok and (not issecretvalue or not issecretvalue(loaded)) then return loaded==true end
+    end
+    return type(_G.EllesmereUI)=="table" and type(_G.EllesmereUI.RegisterSkin)=="function"
+end
 
 function Theme.IsAvailable()
     if type(skin) ~= "table" then return false end
@@ -53,9 +63,11 @@ end
 
 -- Register only through the documented, optional third-party appearance API.
 -- Never call S.Shell: it would remove the original Duels window artwork.
-local eui = _G.EllesmereUI
-if eui and type(eui.RegisterSkin) == "function" then
-    pcall(eui.RegisterSkin, "DuelsReimagined", function(S)
+local function RegisterEllesmere()
+    local eui = _G.EllesmereUI
+    if registered or not eui or type(eui.RegisterSkin) ~= "function" then return end
+    registered=true
+    local ok=pcall(eui.RegisterSkin, "DuelsReimagined", function(S)
         if type(S) ~= "table" then return end
         skin = S
         if type(S.OnLooksChanged) == "function" then
@@ -65,4 +77,16 @@ if eui and type(eui.RegisterSkin) == "function" then
         end
         Theme.Refresh()
     end)
+    if not ok then registered=nil end
 end
+RegisterEllesmere()
+-- A late-loaded provider must register once and repaint its real availability.
+local integrationLoader=CreateFrame("Frame")
+integrationLoader:RegisterEvent("ADDON_LOADED")
+integrationLoader:SetScript("OnEvent",function(self,_,name)
+    if name~="EllesmereUI" then return end
+    RegisterEllesmere()
+    if ns.Options and ns.Options.RefreshIntegrations then ns.Options.RefreshIntegrations() end
+    if registered then self:UnregisterEvent("ADDON_LOADED") end
+end)
+if registered then integrationLoader:UnregisterEvent("ADDON_LOADED") end

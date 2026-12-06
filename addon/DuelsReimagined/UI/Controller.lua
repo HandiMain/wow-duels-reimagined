@@ -403,7 +403,10 @@ driver:SetScript("OnUpdate",function(_,dt)
 end)
 driver:SetScript("OnEvent",function(_,event,arg)
     if event=="ADDON_LOADED" then
-        if arg=="ConsolePort" or arg=="ConsolePort_Cursor" then refresh() end
+        if arg=="ConsolePort" or arg=="ConsolePort_Cursor" then
+            refresh()
+            if ns.Options and ns.Options.RefreshIntegrations then ns.Options.RefreshIntegrations() end
+        end
         return
     elseif event=="PLAYER_REGEN_DISABLED" then fighting=true;stop();return
     elseif event=="PLAYER_REGEN_ENABLED" then fighting=false
@@ -428,3 +431,4 @@ for _,name in ipairs({"DuelsReimaginedHandbook","DuelsReimaginedPlayerCard","Due
 end
 
 refresh()
+if ns.Options and ns.Options.RefreshIntegrations then ns.Options.RefreshIntegrations() end

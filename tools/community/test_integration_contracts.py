@@ -87,6 +87,26 @@ class IntegrationContracts(unittest.TestCase):
         self.assertIn('ns.Search.Register("page:" .. section.key', read("UI/Navigation.lua"))
         self.assertIn('ns.Search.Register("setting:menuScale"', read("UI/Footer.lua"))
 
+    def test_integration_status_uses_existing_capabilities(self):
+        o=read("UI/Options.lua")
+        theme=read("UI/Theme.lua")
+        controller=read("UI/Controller.lua")
+        self.assertIn('Theme.IsLoaded()',o)
+        self.assertIn('Theme.IsAvailable()',o)
+        self.assertIn('ns.Controller.Provider()',o)
+        self.assertIn('|cff78d98aLoaded|r',o)
+        self.assertIn('|cffff6868Not loaded|r',o)
+        self.assertIn('provider=="CONSOLEPORT_PENDING"',o)
+        self.assertIn('provider=="FOREVER_NATIVE"',o)
+        self.assertIn('matchFontRow:SetAvailable(ready,unavailable)',o)
+        self.assertIn('E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability)',o)
+        self.assertIn('E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail)',o)
+        self.assertIn('pcall(query,"EllesmereUI")',theme)
+        self.assertIn('RegisterEllesmere()',theme)
+        self.assertIn('ns.Options.RefreshIntegrations()',controller)
+        self.assertNotIn('Settings.Set("consolePort',o)
+        self.assertNotIn('LoadAddOn("ConsolePort',controller)
+
     def test_compartment_is_independent_and_requires_reload(self):
         a = read("UI/AccessIcons.lua")
         s = read("Core/Settings.lua")
