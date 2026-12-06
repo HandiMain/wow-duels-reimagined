@@ -240,7 +240,13 @@ end
 local function OpenQuickActions(button)
     if not QuickAllowed() or not button:IsShown() then return end
     Tooltips.Hide(nil,true)
-    ns.Widgets.OpenChoices(button,shortcuts,nil,OpenShortcut,UIParent,"launcher")
+    -- The enhanced launcher uses the same transient-popup coordinator.
+    -- Keep the original route for isolated clients without the provider.
+    if ns.QuickActions and ns.Widgets.OpenSmartLauncher then
+        ns.Widgets.OpenSmartLauncher(button,ns.QuickActions,UIParent)
+    else
+        ns.Widgets.OpenChoices(button,shortcuts,nil,OpenShortcut,UIParent,"launcher")
+    end
 end
 
 local function ConnectClick(button, isWidget)

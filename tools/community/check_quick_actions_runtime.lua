@@ -1,84 +1,97 @@
--- Exercise actual access icon click and lifecycle routes; shared popup
--- selection is separately represented by its explicit contract here.
 local ns={}
-local frames={}
-local function Frame(parent,name)
-    local f={parent=parent,name=name,shown=true,w=36,h=36,alpha=1,scale=1,level=1,scripts={},points={}}
-    function f:GetName()return self.name or "Mock" end
-    function f:GetParent()return self.parent end
+InCombatLockdown=function()return false end
+local prefs={}
+local workspace={"hall","overview"}
+local reviewID=4
+local opened
+ns.Settings={GetQuickActionFavorites=function()local t={};for i,k in ipairs(prefs)do t[i]=k end;return t end,
+ SetQuickActionFavorites=function(t)prefs=t;return true end,GetWorkspace=function()return unpack(workspace)end,
+ GetAcademyReviewIDs=function()return {reviewID}end,
+ GetAcademyReviewByID=function(id)if id==reviewID then return {scope="LOCAL",state="Completed",client="retail"}end end,
+ Get=function()return true end,GetPatchNotesSeenId=function()return "old"end}
+ns.Client={Kind=function()return "retail"end}
+ns.CompetitivePreview={IsActive=function()return false end}
+ns.CompetitiveUI={OpenMyProfile=function()opened="profile";return true end,OpenMyChallenges=function()opened="challenges";return true end}
+ns.CombatReviewPage={OpenRecording=function(id)opened=id;return true end}
+ns.Window={frame={IsShown=function()return true end}}
+ns.Search={entries={},Open=function(e)if e then opened=e.title;return true end end}
+for _,k in ipairs({"page:matchhistory:history","page:review:combat-review","page:tournaments:overview","page:options:options","page:hall:overview","page:patchnotes:new"})do ns.Search.entries[k]={title=k}end
+ns.PatchNotesData={{key="new",id="new"}}
+assert(loadfile("addon/DuelsReimagined/UI/QuickActions.lua"))("DuelsReimagined",ns)
+local Q=ns.QuickActions
+local rows=Q.Build()
+assert(#rows==8 and rows[1].key=="recording" and rows[1].id==4 and rows[8].group=="recent")
+assert(Q.Open(rows[1]) and opened==4)
+reviewID=5;assert(not Q.Open(rows[1]))
+assert(Q.Favorite("profile") and Q.Favorite("challenges") and Q.Favorite("page:options:options"))
+assert(not Q.Favorite("page:matchhistory:history"))
+assert(Q.Favorite("challenges",true) and prefs[1]=="challenges")
+rows=Q.Build();assert(rows[2].key=="challenges" and rows[2].favorite and rows[3].key=="profile")
+assert(Q.Favorite("profile") and #prefs==2)
+ns.Settings.GetAcademyReviewByID=function()return {scope="LOCAL_TEST",state="Completed",client="retail"}end
+rows=Q.Build();assert(rows[1].key=="page:patchnotes:new")
+ns.Search.entries["page:patchnotes:new"].available=function()return false end
+assert(Q.Build()[1].group=="favorites")
+ns.Search.entries["page:options:options"].available=function()return false end
+for _,r in ipairs(Q.Build())do assert(r.key~="page:options:options")end
+local match="M1"
+ns.Search.entries["page:tournaments:my-tournament"]={title="My Tournament"}
+ns.TournamentSession={IsActive=function()return true end,GetOverviewProjection=function()
+ return {scope="TOURNAMENT",role="player",member={},canCommunicate=true,event={id="E1"},match={id=match}}
+end}
+local current=Q.Build()[1]
+assert(current.label=="View Your Match" and current.id=="E1:M1")
+match="M2";assert(not Q.Open(current))
+ns.TournamentSession.GetOverviewProjection=function()return {scope="SIMULATED",role="player",member={},canCommunicate=true,event={id="E1"},match={id="M2"}}end
+assert(Q.Build()[1].group=="favorites")
+InCombatLockdown=function()return true end
+assert(#Q.Build()==0 and not Q.Open(rows[1]) and not Q.Favorite("profile"))
+print("Quick Actions: PASS (stable favorites, bounded order, exact real review, stale rejection, unread notes, recent route, combat gate)")
+
+-- Exercise the actual launcher presentation, not a second fake navigation owner.
+local function Region(parent)
+    local f={parent=parent,children={},shown=true,scripts={},w=1,h=1}
+    if parent then parent.children[#parent.children+1]=f end
+    for _,k in ipairs({"ClearAllPoints","SetPoint","SetAllPoints","EnableMouse","SetClampedToScreen","SetFrameStrata","SetFrameLevel","RegisterForClicks","SetJustifyH","SetWordWrap","SetTexCoord","SetColorTexture","SetEnabled"})do f[k]=function()end end
+    function f:SetParent(p)self.parent=p end
+    function f:SetSize(w,h)self.w,self.h=w,h end
     function f:GetWidth()return self.w end
     function f:GetHeight()return self.h end
-    function f:SetSize(w,h)self.w,self.h=w,h end
-    function f:SetScale(s)self.scale=s end
-    function f:GetScale()return self.scale end
-    function f:GetEffectiveScale()return 1 end
+    function f:GetFrameLevel()return 1 end
+    function f:GetBottom()return 500 end
+    function f:GetRight()return 1000 end
+    function f:SetText(s)self.text=s end
+    function f:SetTexture(s)self.texture=s end
     function f:SetAlpha(a)self.alpha=a end
-    function f:GetAlpha()return self.alpha end
-    function f:SetFrameLevel(v)self.level=v end
-    function f:GetFrameLevel()return self.level end
-    function f:SetPoint(...)self.points={...}end
-    function f:GetPoint()return unpack(self.points)end
-    function f:ClearAllPoints()self.points={}end
-    function f:Show()local was=self.shown;self.shown=true;if not was then self:Fire("OnShow")end end
-    function f:Hide()local was=self.shown;self.shown=false;if was then self:Fire("OnHide")end end
+    function f:SetScript(k,fn)self.scripts[k]=fn end
+    function f:Show()self.shown=true end
+    function f:Hide()local changed=self.shown;self.shown=false;if changed and self.scripts.OnHide then self.scripts.OnHide(self)end end
     function f:SetShown(v)if v then self:Show()else self:Hide()end end
     function f:IsShown()return self.shown end
-    function f:SetScript(k,v)self.scripts[k]=v end
-    function f:GetScript(k)return self.scripts[k]end
-    function f:HookScript(k,v)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;v(...)end end
-    function f:Fire(k,...)if self.scripts[k]then self.scripts[k](self,...)end end
-    function f:CreateTexture(name)return Frame(self,name)end
-    function f:RegisterForClicks(...)self.clicks={...}end
-    for _,k in ipairs({"SetTexture","SetBlendMode","SetVertexColor","SetColorTexture","SetRotation","EnableMouse","SetFrameStrata","RegisterForDrag","SetMovable","SetClampedToScreen","RegisterEvent","StartMoving","StopMovingOrSizing"})do f[k]=function()end end
+    function f:CreateTexture()return Region(self)end
     return f
 end
-local oldFrame,oldParent,oldMap,oldCompartment,oldSecret,oldCombat=CreateFrame,UIParent,Minimap,AddonCompartmentFrame,issecretvalue,InCombatLockdown
-UIParent=Frame(nil,"UIParent");UIParent:SetSize(1920,1080)
-Minimap=Frame(UIParent,"Minimap");Minimap:SetSize(140,140)
-AddonCompartmentFrame=nil;issecretvalue=nil
-local combat=false
-InCombatLockdown=function()return combat end
-CreateFrame=function(_,name,p)local f=Frame(p,name);frames[#frames+1]=f;return f end
-local prefs={iconMode="both",minimapSize=36,widgetSize=42,minimapTransparency=.25,widgetTransparency=.15,minimapAngle=225,reduceMotion=true,showInCompartment=false}
-ns.Settings={Get=function(k)return prefs[k]end,GetWidgetPosition=function()return 0,0 end,RegisterReloadRequired=function()end}
-ns.Tooltips={Bind=function()end,Hide=function()end}
-local window=Frame(UIParent,"Window");window:Hide()
-local toggles,profile,route,closed=0,0,nil,0
-ns.Window={frame=window,Toggle=function()toggles=toggles+1;window:SetShown(not window:IsShown())end}
-ns.CompetitiveUI={OpenMyProfile=function()profile=profile+1;return true end,ClosePlayerCard=function()end}
-ns.Search={entries={},Open=function(entry)route=entry.id;return true end}
-for _,id in ipairs({"page:matchhistory:history","page:review:combat-review","page:tournaments:overview","page:options:options"})do ns.Search.entries[id]={id=id,available=function()return true end}end
-local menu
-ns.Widgets={
-    OpenChoices=function(anchor,choices,selected,callback,owner,presentation)
-        assert(owner==UIParent and presentation=="launcher" and #choices==5 and not selected)
-        for _,choice in ipairs(choices) do assert(type(choice.label)=="string" and choice.emblem==nil) end
-        menu={anchor=anchor,choices=choices,callback=callback}
-    end,
-    CloseChoicesFor=function(anchor)if menu and menu.anchor==anchor then menu=nil;closed=closed+1 end end,
-}
-assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DuelsReimagined",ns)
-assert(loadfile("addon/DuelsReimagined/UI/AccessIcons.lua"))("DuelsReimagined",ns)
-local A=ns.AccessIcons
-local mini,widget=A.minimapButton,A.widgetButton
-local events=frames[#frames];events:Fire("OnEvent","PLAYER_LOGIN")
-assert(mini.clicks[2]=="RightButtonUp" and #widget.clicks==1)
-mini:Fire("OnClick","RightButton");assert(menu and not window:IsShown() and toggles==0)
-assert(menu.choices[1].key=="profile" and menu.choices[5].key=="page:options:options")
-local choose=menu.callback;ns.Widgets.CloseChoicesFor(mini);choose("profile")
-assert(window:IsShown() and profile==1 and toggles==1)
-mini:Fire("OnClick","RightButton");choose=menu.callback;ns.Widgets.CloseChoicesFor(mini)
-choose("page:review:combat-review");assert(route=="page:review:combat-review" and toggles==1)
-mini:Fire("OnClick","RightButton");choose=menu.callback
-combat=true;events:Fire("OnEvent","PLAYER_REGEN_DISABLED");assert(not menu)
-choose("page:options:options");assert(route=="page:review:combat-review")
-mini:Fire("OnClick","RightButton");assert(not menu)
-combat=false
-widget:Fire("OnClick","RightButton");assert(not menu)
-mini:Fire("OnClick","RightButton");assert(menu)
-prefs.iconMode="none";A.Refresh();assert(not menu and not mini:IsShown())
-prefs.iconMode="both";A.Refresh()
-mini:Fire("OnMouseDown","LeftButton");mini:Fire("OnClick","LeftButton");assert(not window:IsShown() and toggles==2)
-mini.duelsDraggedThisPress=true;mini:Fire("OnClick","LeftButton");assert(toggles==2)
-CreateFrame,UIParent,Minimap,AddonCompartmentFrame,issecretvalue,InCombatLockdown=oldFrame,oldParent,oldMap,oldCompartment,oldSecret,oldCombat
-print("Quick actions routes: PASS (minimap only, five destinations, profile/page, combat, hidden icon, left click, drag suppression)")
+InCombatLockdown=function()return false end
+UIParent=Region();UISpecialFrames={}
+CreateFrame=function(_,_,parent)return Region(parent)end
+ns.Style={color={gold={1,.8,.4},goldDim={.5,.4,.2},pale={1,.9,.7},text={1,1,1},muted={.6,.6,.6},window={.1,.1,.1},hover={.2,.2,.2}},
+    Skin=function()return Region()end,Text=function(parent,s)local f=Region(parent);f:SetText(s);return f end,ConstrainText=function()end}
+ns.Motion={Fade=function()end,Stop=function()end,Duration=function()return .1 end}
+ns.Chrome={Sharp=function()end}
+assert(loadfile("addon/DuelsReimagined/UI/Widgets.lua"))("DuelsReimagined",ns)
+ns.Widgets.PressFeedback=function()end
+local anchor=Region(UIParent)
+ns.Widgets.OpenSmartLauncher(anchor,Q,UIParent)
+local popup
+for _,f in ipairs(UIParent.children)do if f.rows and f.provider==Q then popup=f end end
+assert(popup and popup:IsShown() and popup:GetWidth()==280 and popup:GetHeight()<410)
+assert(popup.title.text=="Quick Actions")
+assert(popup.rows[1].row and popup.rows[1].icon.texture:find("QuickActionGlyphs.png",1,true))
+local count=#UIParent.children
+ns.Widgets.OpenSmartLauncher(anchor,Q,UIParent)
+assert(not popup:IsShown() and not popup.provider)
+ns.Widgets.OpenSmartLauncher(anchor,Q,UIParent)
+assert(popup:IsShown() and #UIParent.children==count)
+ns.Widgets.CloseChoicesFor(anchor)
+assert(not popup:IsShown() and not popup._duelsAnchor and not popup.provider)
+print("Quick Actions popup: PASS (bounded rows, original glyphs, shared close, lazy reuse)")

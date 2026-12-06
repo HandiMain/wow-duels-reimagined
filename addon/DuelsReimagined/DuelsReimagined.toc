@@ -147,6 +147,7 @@ UI\NotificationContent.lua
 UI\Notifications.lua
 UI\GameMenu.lua
 Core\Commands.lua
+UI\QuickActions.lua
 UI\AccessIcons.lua
 UI\BlizzardSettings.lua
 UI\Controller.lua

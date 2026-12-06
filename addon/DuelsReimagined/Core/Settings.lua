@@ -788,6 +788,36 @@ local function CleanArenaFavorites(source)
     end
     return out
 end
+-- Account UI preferences only; never save context, activity or navigation callbacks.
+function Settings.GetQuickActionFavorites()
+    local db=ReadDB()
+    local raw=db and db.quickActionFavorites
+    local result,seen={},{}
+    if type(raw)=="table" then
+        for i=1,3 do
+            local key=raw[i]
+            if ns.QuickActions and ns.QuickActions.IsShortcut(key) and not seen[key] then
+                result[#result+1]=key;seen[key]=true
+            end
+        end
+    end
+    return result
+end
+function Settings.SetQuickActionFavorites(value)
+    if type(value)~="table" or not ns.QuickActions then return false end
+    local result,seen={},{}
+    for i,key in pairs(value) do
+        if type(i)~="number" or i%1~=0 or i<1 or i>3 or
+            not ns.QuickActions.IsShortcut(key) or seen[key] then return false end
+        result[i]=key;seen[key]=true
+    end
+    local n=0;for _ in pairs(result)do n=n+1 end
+    for i=1,n do if not result[i] then return false end end
+    local raw=_G.DuelsReimaginedDB
+    if raw~=nil and type(raw)~="table" then return false end
+    WriteDB().quickActionFavorites=n>0 and result or nil
+    return true
+end
 function Settings.GetWarGamesArenaFavorites()
     local db=ReadDB()
     return CleanArenaFavorites(db and db.warGamesArenaFavorites)

@@ -593,6 +593,148 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
     warChoiceMenu:Open(anchor,choices,selected,onChoose,owner,presentation)
 end
 
+-- Compact launcher presentation; shares the existing modal choice owner,
+-- catcher, controller registration, anchor cleanup and Escape handling.
+do
+    local menu
+    local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
+    local function At(f,p,x,y,w,h)
+        f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
+    end
+    local STAR="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WarGamesPickerGlyphs.tga"
+    local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\QuickActionGlyphs.png"
+    local cells={INV_Misc_Book_07=0,INV_Misc_Book_09=1,Ability_DualWield=2,INV_Scroll_03=3,INV_Misc_Trophy_01=4,INV_Misc_Gear_01=5}
+    local function Glyph(texture,cell)
+        texture:SetTexture(ART)
+        texture:SetTexCoord((cell*32+2)/256,(cell*32+30)/256,2/32,30/32)
+        if Chrome and Chrome.Sharp then Chrome.Sharp(texture) end
+    end
+    local headings={recommended="Recommended Now",favorites="Favorites",shortcuts="Quick Access",recent="Recently Visited"}
+    local function Build(host)
+        choiceCounter=choiceCounter+1
+        local name="DuelsReimaginedChoicePopup"..choiceCounter
+        local p=CreateFrame("Frame",name,host);p:Hide()
+        if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,name) end
+        p:SetClampedToScreen(true);p:EnableMouse(true)
+        Style.Skin(p,C.window,{corner=10,edge=C.goldDim,light=C.gold,dark=C.window,shine=.12,shade=.16,rim=1})
+        local emblem=p:CreateTexture(nil,"ARTWORK");Glyph(emblem,6)
+        At(emblem,p,45,5,26,26)
+        p.title=Style.Text(p,L("Quick Actions"),15,C.pale)
+        p.title:SetJustifyH("LEFT")
+        At(p.title,p,76,5,190,25);Style.ConstrainText(p.title,190,25,10)
+        p.headers={}
+        for _,k in ipairs({"recommended","favorites","shortcuts","recent"})do
+            local h=CreateFrame("Frame",nil,p);h:Hide()
+            h.label=Style.Text(h,L(headings[k]),11,C.pale);h.label:SetJustifyH("CENTER")
+            h.label:SetWordWrap(false)
+            At(h.label,h,52,0,152,19);Style.ConstrainText(h.label,152,19,8)
+            for _,x in ipairs({0,212})do
+                local line=h:CreateTexture(nil,"ARTWORK");line:SetColorTexture(.48,.32,.16,.75)
+                At(line,h,x,9,44,1)
+            end
+            p.headers[k]=h
+        end
+        p.rows={}
+        for i=1,8 do
+            local b=CreateFrame("Button",nil,p);b:Hide();b:RegisterForClicks("LeftButtonUp")
+            b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexCoord(.07,.93,.07,.93)
+            b.label=Style.Text(b,"",13,C.text);b.label:SetWordWrap(false)
+            b.detail=Style.Text(b,"",10,C.muted);b.detail:SetWordWrap(false)
+            b.arrow=Style.Text(b,">",14,C.gold)
+            b.arrow:SetJustifyH("CENTER")
+            b.glow=Style.Skin(b,C.hover,{corner=7,edge=C.goldDim,shine=.12,shade=.1,alpha=0})
+            b.star=CreateFrame("Button",nil,b);b.star:RegisterForClicks("LeftButtonUp","RightButtonUp")
+            b.star.glyph=b.star:CreateTexture(nil,"ARTWORK")
+            b.star.glyph:SetTexture(STAR);b.star.glyph:SetSize(16,16);b.star.glyph:SetPoint("CENTER")
+            b:SetScript("OnEnter",function()Motion.Fade(b.glow,.32,Motion.Duration("quick"))end)
+            b:SetScript("OnLeave",function()Motion.Fade(b.glow,b.row and b.row.group=="recommended" and .20 or 0,Motion.Duration("quick"))end)
+            Widgets.PressFeedback(b,b.glow)
+            b:SetScript("OnClick",function()
+                local row,provider,anchor=b.row,p.provider,p._duelsAnchor
+                if not row or not provider or not provider.Allowed() then Widgets.CloseChoices();return end
+                Widgets.CloseChoices()
+                if not provider.Open(row) and anchor and ns.Tooltips then
+                    ns.Tooltips.Show(anchor,{title=L("Quick Actions"),detail=L("Action no longer available"),outsideWindow=true})
+                end
+            end)
+            b.star:SetScript("OnClick",function(_,mouse)
+                if not b.row or not p.provider then return end
+                local ok,why=p.provider.Favorite(b.row.key,mouse=="RightButton")
+                if ok then p:Render() elseif ns.Tooltips then ns.Tooltips.Show(b.star,{title=L("Favorites"),detail=why}) end
+            end)
+            if ns.Tooltips then
+                ns.Tooltips.Bind(b,function()local row=b.row;return row and {title=row.label,detail=row.detail or L("Open this page.")} end)
+                ns.Tooltips.Bind(b.star,function()
+                    return {title=L(b.row and b.row.favorite and "Remove favorite" or "Add favorite"),
+                        detail=L("Left-click to toggle. Right-click a favorite to move it up.")}
+                end)
+            end
+            p.rows[i]=b
+        end
+        function p:Render()
+            local rows=self.provider.Build()
+            local y,last=34,nil
+            for _,h in pairs(self.headers)do h:Hide() end
+            for i,b in ipairs(self.rows)do
+                local row=rows[i];b.row=row
+                b:SetShown(row~=nil)
+                if row then
+                    if row.group~=last then
+                        local h=self.headers[row.group];At(h,self,12,y,256,19);h:Show();y=y+21;last=row.group
+                    end
+                    local big=row.group=="recommended"
+                    local height=big and 42 or 27
+                    At(b,self,8,y,264,height)
+                    At(b.icon,b,6,big and 9 or 4,21,21)
+                    Glyph(b.icon,cells[row.icon] or 3)
+                    At(b.label,b,34,big and 3 or 2,200,21)
+                    b.label:SetText(row.label);Style.ConstrainText(b.label,200,21,9)
+                    b.detail:SetShown(big);b.detail:SetText(big and (row.detail or "") or "")
+                    At(b.detail,b,34,23,200,15);Style.ConstrainText(b.detail,200,15,8)
+                    At(b.star,b,238,0,25,height)
+                    b.star:SetShown(row.canFavorite==true)
+                    b.star.glyph:SetTexCoord(row.favorite and .25 or 0,row.favorite and .5 or .25,0,1)
+                    b.star.glyph:SetAlpha(row.favorite and 1 or .46)
+                    At(b.arrow,b,238,2,24,23);b.arrow:SetShown(not row.canFavorite)
+                    Motion.Stop(b.glow,big and .20 or 0)
+                    y=y+height+1
+                end
+            end
+            self:SetSize(280,y+8)
+        end
+        p:SetScript("OnHide",function()
+            if openChoicePopup==p then openChoicePopup=nil end
+            if clickCatcher then clickCatcher:Hide() end
+            Motion.Stop(p,1)
+            for _,b in ipairs(p.rows)do Motion.Stop(b.glow,0);b.row=nil end
+            p.provider=nil;p._duelsAnchor=nil
+        end)
+        if ns.Controller then ns.Controller.RegisterWindow(p) end
+        return p
+    end
+    function Widgets.OpenSmartLauncher(anchor,provider,host)
+        if not anchor or not provider or not provider.Allowed() or not anchor:IsShown() then return end
+        if menu and menu:IsShown() and menu._duelsAnchor==anchor then Widgets.CloseChoices();return end
+        Widgets.CloseChoices()
+        host=host or UIParent
+        if not menu then menu=Build(host) end
+        menu:SetParent(host);menu:SetFrameStrata("FULLSCREEN_DIALOG");menu:SetFrameLevel(host:GetFrameLevel()+55)
+        menu.provider=provider;menu._duelsAnchor=anchor
+        menu:Render()
+        menu:ClearAllPoints()
+        local bottom,right,limit=anchor:GetBottom(),anchor:GetRight(),host:GetRight()
+        local align=not right or not limit or right+15>limit-menu:GetWidth()
+        if bottom and bottom<menu:GetHeight()+16 then
+            menu:SetPoint(align and "BOTTOMRIGHT" or "BOTTOMLEFT",anchor,align and "TOPRIGHT" or "TOPLEFT",0,4)
+        else
+            menu:SetPoint(align and "TOPRIGHT" or "TOPLEFT",anchor,align and "BOTTOMRIGHT" or "BOTTOMLEFT",0,-4)
+        end
+        openChoicePopup=menu
+        ChoiceCatcher(host,"FULLSCREEN_DIALOG"):Show()
+        menu:Show();menu:SetAlpha(0);Motion.Fade(menu,1,.14)
+    end
+end
+
 -- Calendar uses the same transient-popup owner and click catcher as choices.
 -- The caller supplies the calendar/time conversion model, not game data.
 local calendarPopup

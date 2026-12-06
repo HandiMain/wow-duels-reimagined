@@ -37,3 +37,5 @@ This register is a minimum, not a closed list. Inventory new features and every 
 5. Record locale, build, client, coverage, translation review and actual live evidence. Until complete, label the locale partial/unverified. No full-locale claim from mock tests or English fallback.
 
 The English text is not being rewritten or translated as part of B24. Future locale catalogs must be reviewed independently.
+
+- H02: Quick Actions headings, labels, tooltips, messages, dynamic recommendation and recent-route text require complete locale review. Stable shortcut IDs remain untranslated. No new locale shipped.

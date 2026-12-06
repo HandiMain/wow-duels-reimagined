@@ -394,13 +394,9 @@ First slice: daily/weekly challenge and visible eligible achievement bookmarks, 
 
 ### H02 — Contextual Quick Actions
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** UX. **Priority:** High. **Complexity / gates:** Low–medium.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED (compact approved concept, initial providers). Actual references reviewed: Polestar/UI/QuickSettings.lua 1–9, 37–87, 95–109 (lazy compact popover, outside close and Escape); HorizonSuite/modules/Focus/rendering/FocusAggregator.lua 350–419, 471–608 (separate sorting and stable groups). DashboardContext.lua 1–9 is only a shared build context, not an action engine. No copied source.
 
-- **What / behavior:** Prioritize the existing quick actions according to current state: review after a recorded duel, next round when due, or invitation response when pending.
-- **Why useful:** Find the relevant action with less menu navigation.
-- **How we would improve/adapt it:** Extend the existing Quick Actions/AccessIcons and Search routes, not another launcher or dashboard. Preserve stable options and player choice, no automatic rematch/accept, no actions from stale or unsupported states. Show one clear reason if unavailable.
-- **Reference leads and existing owners:** modules/Focus/rendering/FocusAggregator.lua; options/dashboard/DashboardContext.lua; Polestar/UI/QuickSettings.lua 1–12, 95–105; DR UI/AccessIcons.lua, Search.lua, Feedback.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+Existing minimap right-click entry and shared Widgets choice catcher, Escape/anchor/combat closure retained; compact 280px bronze popup, one recommendation, up to three optional account favorites, stable shortcuts with Challenges added, one distinct last workspace route, star toggle and right-click move-up. No additional settings page, new launcher, timers, activity log, automatic acceptance or gameplay actions. Existing search/profile/review owners navigate; stale recommendations revalidated. Latest validated same-client local review and unread patch notes implemented; tournament candidate requires actual TOURNAMENT session projection, player membership and current match ID, not simulation or a readiness claim. Additional achievement/challenge completion, ranked placement, Showdown and invitation-specific recommendation providers still need verified source contracts; not claimed implemented. No fake example statistics shipped. Exact visual fit and input lifecycle await live testing. Test model with isolated fixtures and full preflight.
 
 ### H03 — Personal Practice Sessions
 

@@ -89,5 +89,13 @@ function A.OpenHistoryReview(historyID,owner,client)
     if not active or not review then return false end
     return review.OpenRecording(id)
 end
+-- Exact stored review, validated again on explicit navigation.
+function A.OpenRecording(id)
+    local record=ns.Settings.GetAcademyReviewByID(id)
+    if not record or record.scope~="LOCAL" or record.state~="Completed" or
+        record.client~=ns.Client.Kind() then return false end
+    if not ns.Navigation.SelectKey("review","combat-review") or not active or not review then return false end
+    return review.OpenRecording(id)
+end
 function A.GetPageScroll()return hasReview and review and review.GetScroll and review.GetScroll() or scroll and scroll:GetVerticalScroll() or 0 end
 function A.SetPageScroll(_,value)if hasReview and review and review.SetScroll then review.SetScroll(value) elseif scroll then Offset(value);bar:Refresh() end end

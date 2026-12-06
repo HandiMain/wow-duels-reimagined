@@ -228,3 +228,7 @@ The ProfilePlates atlas is now 1024×512 with separated padded cells; tabs use t
 ### Objective bookmark glyphs — 2026-12-06
 
 `Media/Skin/ObjectiveBookmarks.png` is a new original 64×32 RGBA atlas, independently drawn from a simple geometric ribbon silhouette with antialiased outline and solid variants on transparent 32×32 cells. White tintable glyphs, no text or third-party assets. Git blob `0f17bfc8fc26bc7f75280db5b0862c30adfc7d1d`. Shared source-page bookmark renderer owns tint/UV; the widget does not display this control. PNG dimensions and blob hash checked locally; actual in-game rendering pending.
+
+### Compact Quick Actions glyphs — 2026-12-06
+
+`Media/Skin/QuickActionGlyphs.png`: 256×32 RGBA, seven isolated gold pictograms extracted from the owner-approved compact Quick Actions concept d962e714-d4db-4c02-9e5-7c6e6f27fe02. Original screenshot background, labels and example data excluded; alpha isolation, resizing and restrained gold tint only. SHA-256 `9653bce0b7784909f09c0349a2823d42af4f7466ea07346177fefdecd9787572`; Git blob `eb47d5bcb1afb8e07f0cdc6027996eedb07d1af3`. PNG decoded and hash checked locally. Existing shared skin, fonts, favorite glyph atlas and popup input owner retained. No reference-addon graphics copied. Live rendering pending.
