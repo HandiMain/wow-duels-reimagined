@@ -358,14 +358,8 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 - Regression fixtures cover valid/idempotent migration, malformed legacy notes/records, duplicate review IDs, malformed preference root preservation, wrong character, and read-only peer integrity with active calendar. Existing peer stress tests remain required.
 
 ### B23 — Media Pack Intelligence
-
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / visual. **Priority:** High. **Complexity / gates:** Low–medium.
-
-- **What / behavior:** Improve existing sound/artwork availability and missing-media fallback.
-- **Why useful:** Players see which optional packs can actually play and avoid blank art or repeated failed sound calls.
-- **How we would improve/adapt it:** Extend CountdownAudio and existing pack checks; validate manifest paths, installed/readable state and licensing; separate availability from actual playback. Lazy reference optional art where practical, no mass preloading or silent media substitution. Use default bronze fallback.
-- **Reference leads and existing owners:** Core/Packs.lua 1–40; Core/Audio.lua; UI/WelcomeSpecArt.lua 1–6; DR Core/CountdownAudio.lua, UI/OptionsPreview.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED. Owner approved a narrow hardening pass. Inspected Polestar UI/Packs.lua (status/report rows and pack availability), Experimental/Pack.lua (versioned metadata); BurstFX Core/Packs.lua 10–37, Core/Audio.lua (protected native playback), UI/WelcomeSpecArt.lua 76–103 (optional resolution); Horizon Suite media/MediaRegistry.lua 11–18 and modules/Echo/EchoSound.lua 19–64 (defined fallbacks and throttling). No imported code. Existing CountdownAudio exact-name catalog and missing-pack labels, default tick fallback, Fonts fallback and lazy Studio scenes retained. AudioPlayback now bounds explicit native file rejection retries by path/channel for 30 seconds, max 64 retained entries, resets cooldowns on pack catalogue changes; denied priority/missing API/unknown native result are not classified as file failures. No extra playback or automatic sound replacement on rejection. Media diagnostic reports only aggregate counts, no paths; pending rejection is advisory, never proof of missing file. Optional atmospheric art explicitly rejected by the renderer remains on base bronze skin and isn't repeatedly submitted for the same scene. Runtime texture existence cannot reliably be established from SetTexture's return; no claim of general asset availability, disk access, preloading, license verification, or auditory/visual playback proof. No new player controls or media pack format changes. Offline tests added for cooldown, lane preservation, bounded cache and reset. Actual audio/visual and redistribution permission review remain release gates.
+- Font discovery/fetch calls protected in existing Fonts owner; unavailable selection retained; offline provider-error cases added.
 
 ### B24 — Localization Preparation
 

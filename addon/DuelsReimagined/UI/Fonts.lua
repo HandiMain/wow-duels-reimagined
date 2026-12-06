@@ -16,7 +16,14 @@ local builtins = {
 
 local function Library()
     if type(LibStub) ~= "function" and type(LibStub) ~= "table" then return nil end
-    return LibStub("LibSharedMedia-3.0", true)
+    local ok,lib=pcall(function()return LibStub("LibSharedMedia-3.0",true)end)
+    if ok and type(lib)=="table" then return lib end
+end
+
+local function SharedPath(lib,name)
+    if not lib or type(lib.Fetch)~="function" or type(name)~="string" or #name==0 or #name>124 or name:find("%c") then return nil end
+    local ok,path=pcall(lib.Fetch,lib,"font",name,true)
+    if ok and type(path)=="string" and path~="" then return path end
 end
 
 function Fonts.Resolve(key)
@@ -26,10 +33,7 @@ function Fonts.Resolve(key)
     end
     if type(key) == "string" and key:sub(1, 4) == "lsm:" then
         local lib = Library()
-        if lib and type(lib.Fetch) == "function" then
-            local path = lib:Fetch("font", key:sub(5), true)
-            if type(path) == "string" and path ~= "" then return path end
-        end
+        return SharedPath(lib,key:sub(5))
     end
     return nil
 end
@@ -44,13 +48,15 @@ function Fonts.GetChoices(selected, omitDefault)
     end
     local lib = Library()
     if lib and type(lib.List) == "function" then
-        local names = lib:List("font")
-        if type(names) == "table" then
-            for _, name in ipairs(names) do
-                local key = "lsm:" .. tostring(name)
-                if not seen[key] and type(lib:Fetch("font", name, true)) == "string" then
-                    list[#list + 1] = { key = key, label = name }
-                    seen[key] = true
+        local ok,names=pcall(lib.List,lib,"font")
+        if ok and type(names)=="table" then
+            for _,name in ipairs(names) do
+                if type(name)=="string" and #name<=124 then
+                    local key="lsm:"..name
+                    if not seen[key] and SharedPath(lib,name) then
+                        list[#list+1]={key=key,label=name}
+                        seen[key]=true
+                    end
                 end
             end
         end

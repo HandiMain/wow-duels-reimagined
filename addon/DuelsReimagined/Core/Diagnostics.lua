@@ -140,6 +140,17 @@ Check("Optional sound packs","health",function()
     return state=="ready" and "PASS" or state=="invalid" and "WARN" or "SKIP",
         detail.."; "..countdown.." countdown packs / "..fight.." FIGHT! sounds / "..victory.." victory / "..defeat.." defeat / "..ns.CountdownAudio.GetSharedSoundCount().." SharedMedia sounds. Playback not tested."
 end)
+Check("Media playback evidence","health",function()
+    local audio=ns.AudioPlayback
+    if not audio or not audio.GetMediaHealth then return "SKIP","Playback observations unavailable." end
+    local r=audio.GetMediaHealth()
+    local detail=r.observed.." native file playback attempt(s); "..r.rejected.." rejected; "..
+        r.suppressed.." retry attempt(s) deferred; "..r.pending.." path/channel cooldown(s) active. "..
+        "Native rejection does not establish a missing asset; sound settings or transient errors may be involved. No file paths collected in reports."
+    if r.pending>0 then return "WARN",detail end
+    if r.observed==0 then return "SKIP",detail end
+    return r.rejected>0 and "SKIP" or "PASS",detail
+end)
 Check("Detector capability and state","health",function()
     local d=ns.DuelDetection.GetSnapshot()
     Assert(d.scope=="LOCAL","live scope invalid")

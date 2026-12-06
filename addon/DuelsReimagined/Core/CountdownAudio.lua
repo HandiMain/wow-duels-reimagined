@@ -26,6 +26,7 @@ local function RefreshCatalog()
     local results=type(manifest)=="table" and manifest.results
     if manifest==previous and g==previousGroups and f==previousFight and results==previousResults and source==previousAddon then return false end
     previous,previousGroups,previousFight,previousResults,previousAddon=manifest,g,f,results,source
+    if Audio.ClearMediaFailures then Audio.ClearMediaFailures() end
     groups,available,fightPacks,fightOrder={},{},{},{}
     resultPacks,resultOrder={victory={},defeat={}},{victory={},defeat={}}
     if type(manifest)=="table" and manifest.version==1 and type(manifest.groups)=="table" then

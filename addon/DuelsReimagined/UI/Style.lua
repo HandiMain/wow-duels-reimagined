@@ -442,13 +442,21 @@ function Style.Atmosphere(parent,scene,opts)
         texture:SetAlpha(view.strength*(view.populated and .44 or 1))
     end
     function view:SetScene(id)
-        if self.scene==id and self.available then return end
+        -- A rejected optional scene stays on the existing bronze panel.
+        -- Do not repeatedly submit a rejected path during ordinary refreshes.
+        if self.scene==id and self.resolved then return end
+        self.resolved=true
         self.scene=id
         local art=scenes[id]
         self.available=false
         if art then
             local ok,result=pcall(texture.SetTexture,texture,art.path)
             self.available=ok and result~=false
+            if not self.available then
+                -- Hide and detach the rejected optional art; never replace the
+                -- player's scene with unrelated art or remove the base skin.
+                pcall(texture.SetTexture,texture,nil)
+            end
             self.sourceAspect=opts.aspect or art.aspect
             self.strength=math.max(0,math.min(art.maxAlpha or .55,opts.alpha or art.alpha))
         else

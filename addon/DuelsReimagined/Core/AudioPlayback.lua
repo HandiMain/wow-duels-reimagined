@@ -14,6 +14,13 @@ local policies={
     boundary={lane="alert",priority=2,seconds=5,fade=0},
 }
 local slots={}
+-- Playback rejection is not proof of a missing file: client sound options,
+-- channel availability and transient errors also affect the native API.
+-- Bound retries in the existing owner, not in each individual feature.
+local failures={}
+local MAX_FAILURES,RETRY_SECONDS=64,30
+local observed,rejected,suppressed=0,0,0
+local function Increment(n)return math.min(1000000,n+1)end
 local function Readable(value)
     if type(issecretvalue)~="function" then return true end
     local ok,secret=pcall(issecretvalue,value)
@@ -28,6 +35,37 @@ local function Number(v)return type(v)=="number" and v==v and math.abs(v)<math.h
 local function Clock()
     local now=Read(GetTime)
     if Number(now) then return now end
+end
+local function FailureKey(fn,path,channel)
+    if fn~=PlaySoundFile or not Readable(path) or not Readable(channel) or type(path)~="string"
+        or #path==0 or #path>512 or type(channel)~="string" or #channel>32 then return nil end
+    return path.."\0"..channel
+end
+local function RememberFailure(key,now)
+    if not key or not now then return end
+    local count,oldest,oldTime=0,nil,nil
+    for k,v in pairs(failures)do
+        if now>=v.untilTime or now<v.at then failures[k]=nil
+        else
+            count=count+1
+            if not oldTime or v.at<oldTime then oldest,oldTime=k,v.at end
+        end
+    end
+    if not failures[key] and count>=MAX_FAILURES and oldest then failures[oldest]=nil end
+    failures[key]={at=now,untilTime=now+RETRY_SECONDS}
+end
+function A.GetMediaHealth()
+    local now=Clock()
+    local pending=0
+    if now then
+        for _,v in pairs(failures)do if now>=v.at and now<v.untilTime then pending=pending+1 end end
+    end
+    return {observed=observed,rejected=rejected,suppressed=suppressed,pending=pending}
+end
+function A.ClearMediaFailures()
+    -- A changed media catalogue gets one fresh opportunity. Totals remain
+    -- session evidence; no new native calls, timers or playback are started.
+    failures={}
 end
 local function Active(entry)
     if not entry then return false end
@@ -69,8 +107,21 @@ end
 function A.Play(owner,fn,path,channel,seconds)
     if type(fn)~="function" or not A.CanPlay(owner) then return false end
     local policy=policies[owner]
+    local key=FailureKey(fn,path,channel)
+    local stamp=key and Clock()
+    local prior=key and failures[key]
+    if prior and stamp and stamp>=prior.at and stamp<prior.untilTime then
+        suppressed=Increment(suppressed);return false
+    end
     local ok,played,handle=pcall(fn,path,channel)
-    if not ok or not Readable(played) or played~=true then return false end
+    if key then observed=Increment(observed) end
+    if not ok or not Readable(played) or played~=true then
+        if key and (not ok or (Readable(played) and played==false)) then
+            rejected=Increment(rejected);RememberFailure(key,stamp)
+        end
+        return false
+    end
+    if key then failures[key]=nil end
     if not Readable(handle) or not Number(handle) then handle=nil end
     local now=Clock()
     local duration=Number(seconds) and math.max(.05,math.min(10,seconds)) or policy.seconds
