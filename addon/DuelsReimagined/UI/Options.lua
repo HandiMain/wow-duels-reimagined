@@ -1278,6 +1278,9 @@ previewPanel=ns.OptionsPreview.Create(Window.content,function()
     if ns.Navigation then ns.Navigation.SelectKey("options","options") end
 end)
 if installStudio then installStudio(previewPanel) end
+ns.Search.Register("studio:effect-colors","Effect colors","Customization Studio","Customize countdown, FIGHT and introductory lighting",function()
+    OpenPreview("countdown");if previewPanel:IsVisible() then previewPanel.OpenColors()end
+end)
 Window.content:HookScript("OnSizeChanged",LayoutPreview)
 function Options.Show(pageKey)
     Widgets.CloseChoices()

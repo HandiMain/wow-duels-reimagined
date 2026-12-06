@@ -815,6 +815,91 @@ function Settings.SetWorkspace(section, page, scroll)
     db.lastWorkspace = { section = section, page = page, scroll = offset }
 end
 
+-- Account-wide cosmetic preferences. Drafts are detached; there is one
+-- explicit write, never a setting change for each picker movement.
+do
+    local scopes={"all","countdown","fight","intro"}
+    local function Hex(v)
+        if type(v)~="string" or #v>7 then return nil end
+        v=v:gsub("^#","")
+        if #v==6 and v:match("^%x+$") then return v:upper() end
+    end
+    Settings.EffectHex=Hex
+    local function Color(v)
+        return v=="default" and v or Hex(v)
+    end
+    local function DefaultPalette()
+        return {letter="default",glow="default",linked=true,intensity=100}
+    end
+    local function Default()
+        local p={version=1,shared=true,palettes={},recent={},favorites={}}
+        for _,k in ipairs(scopes)do p.palettes[k]=DefaultPalette()end
+        return p
+    end
+    Settings.DefaultEffectColors=Default
+    local function CleanPalette(p)
+        if type(p)~="table" then return nil end
+        local l,g=Color(p.letter),Color(p.glow)
+        local n=p.intensity
+        if not l or not g or type(p.linked)~="boolean" or type(n)~="number"
+            or n~=n or n<0 or n>100 then return nil end
+        return {letter=l,glow=p.linked and l or g,linked=p.linked,intensity=math.floor(n+.5)}
+    end
+    local function CleanList(list,limit)
+        if type(list)~="table" then return nil end
+        local out,seen={},{}
+        for i=1,math.min(#list,limit)do
+            local color=Hex(list[i])
+            if not color then return nil end
+            if not seen[color] then seen[color]=true;out[#out+1]=color end
+        end
+        return out
+    end
+    function Settings.ValidateEffectColors(p)
+        if type(p)~="table" or p.version~=1 or type(p.shared)~="boolean" or type(p.palettes)~="table" then return nil end
+        local out=Default();out.shared=p.shared
+        for _,k in ipairs(scopes)do
+            local q=CleanPalette(p.palettes[k])
+            if not q then return nil end
+            out.palettes[k]=q
+        end
+        out.recent=CleanList(p.recent,6);out.favorites=CleanList(p.favorites,4)
+        if not out.recent or not out.favorites then return nil end
+        return out
+    end
+    function Settings.GetEffectColors()
+        local db=ReadDB()
+        return Settings.ValidateEffectColors(db and db.effectColors) or Default()
+    end
+    function Settings.SaveEffectColors(p)
+        local safe=Settings.ValidateEffectColors(p)
+        if not safe then return false end
+        WriteDB().effectColors=safe
+        return true
+    end
+    function Settings.EffectRGB(v)
+        local h=Hex(v)
+        if not h then return nil end
+        return {tonumber(h:sub(1,2),16)/255,tonumber(h:sub(3,4),16)/255,tonumber(h:sub(5,6),16)/255}
+    end
+    function Settings.ResolveEffectColors(scope,config)
+        local p=config or Settings.GetEffectColors()
+        if type(p)~="table" or type(p.palettes)~="table" then return nil,nil,1 end
+        local palette=CleanPalette(p.palettes[p.shared and "all" or scope])
+        if not palette then return nil,nil,1 end
+        local letter,glow=Settings.EffectRGB(palette.letter),Settings.EffectRGB(palette.glow)
+        -- Retain a readable front layer for extremely dark text selections.
+        if letter then
+            local high=math.max(letter[1],letter[2],letter[3])
+            if high<.32 then
+                local add=.32-high
+                for i=1,3 do letter[i]=math.min(1,letter[i]+add)end
+            end
+        end
+        return letter,glow,palette.intensity/100
+    end
+end
+
 local function ValidCountdownFont(value)
     return type(value)=="string" and #value<=128 and
         (value:match("^builtin:.+") or value:match("^lsm:.+"))~=nil
@@ -1315,6 +1400,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.fontChoice = Settings.Get("fontChoice")
     db.fontScale = Settings.Get("fontScale")
     db.fontOutline = Settings.Get("fontOutline")
+    if db.effectColors~=nil then db.effectColors=Settings.GetEffectColors() end
     db.duelCountdownStyle = Settings.Get("duelCountdownStyle")
     db.duelCountdownFont = Settings.Get("duelCountdownFont")
     db.duelCountdownSoundPack = Settings.Get("duelCountdownSoundPack")

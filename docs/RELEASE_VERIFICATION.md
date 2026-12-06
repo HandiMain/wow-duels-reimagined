@@ -450,3 +450,5 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 ### B04 standalone Studio navigation
 
 - [ ] Both clients: dedicated Studio footer button, animation only while visible, static Reduce Motion, folded/closed window no active loop, all Options categories, responsive Interface cards, legacy search/deep links, workspace restore and Back, full Studio preview and audio cleanup. Check minimum and maximum size/font scale; actual visual match remains unverified.
+
+- [ ] B04-COLOR — Both clients: Original preserves exact style, shared/independent scope, dual color, six curated palettes, saturation/value and hue/HEX input, intensity zero/maximum, apply/cancel/reset/compare, recent and favorite persistence, B02 and individual preview, close/fold/combat, Reduce Motion and actual live countdown/FIGHT/intro. Verify boundary/result/class colors unchanged, no preview state leaks, no writes before Apply; layout and input at min/max width/font scale. No live testing before December 15.

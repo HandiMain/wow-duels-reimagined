@@ -176,6 +176,7 @@ function P.Create(parent,onClose)
     local playing=false
     local stepTimer,worldOwned
     local currentScene
+    local colorEditor,colorButton,appliedColors,previewColors,previewScope
     local syncSounds=true
     local lastCue
     local editor=CreateFrame("ScrollFrame",nil,f)
@@ -200,6 +201,8 @@ function P.Create(parent,onClose)
     local viewport=CreateFrame("Frame",nil,f);viewport:EnableMouse(false)
     if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
     Style.Skin(viewport,{.012,.011,.010,1},{corner=8,edge=C.goldDim,shine=0,shade=0})
+    local previewEdge=viewport:CreateTexture(nil,"ARTWORK",nil,-7)
+    previewEdge:SetAllPoints(viewport);previewEdge:SetTexture(MEDIA.."DuelResultVignette.tga");previewEdge:Hide()
     local hint=Style.Text(f,"Sample only · no duel activity",11,C.muted)
     hint:SetPoint("BOTTOM",f,"BOTTOM",0,9);hint:SetJustifyH("CENTER")
     local picker,variant,play,edit,world
@@ -207,7 +210,7 @@ function P.Create(parent,onClose)
     local flow={mode="ranked"}
     local function Stop()
         if flow.runner then flow.runner.Stop() end
-        if flow.unsubscribe then flow.unsubscribe();flow.unsubscribe=nil end
+        if flow.unsubscribe and not (colorEditor and colorEditor:IsShown()) then flow.unsubscribe();flow.unsubscribe=nil end
         flow.stage,flow.progress,flow.index=nil,nil,nil
         if play then play.label:SetText(kind=="flow" and "Play full sequence" or "Play preview") end
         M.Stop(animationKey);playing=false;lastCue=nil
@@ -250,8 +253,27 @@ function P.Create(parent,onClose)
         end
         return scene
     end
+    local function ColorConfig()
+        return previewColors or appliedColors
+    end
+    local function ColorEligible()
+        return kind=="countdown" or kind=="showdown" or kind=="ranked" or kind=="flow"
+    end
+    local function PaintIntro(mode,progress,show)
+        previewEdge:Hide()
+        if not show or S.Get("reduceMotion") or not S.Get("duelIntroLighting") or not ns.DuelCountdown.GetIntroTint then return end
+        local color,alpha=ns.DuelCountdown.GetIntroTint(mode,ColorConfig())
+        if not color or alpha<=0 then return end
+        previewEdge:SetVertexColor(color[1],color[2],color[3],1)
+        previewEdge:SetAlpha(alpha*math.max(0,math.min(1,progress or 1)))
+        previewEdge:Show()
+    end
     local function PaintFlow()
         local stage=flow.stage or P.FlowStages(flow.mode,state,S.Get)[1]
+        if not flow.stage and previewScope=="fight" then
+            for _,x in ipairs(P.FlowStages(flow.mode,state,S.Get))do if x.number=="FIGHT!" then stage=x;break end end
+        end
+        previewEdge:Hide()
         local progress=flow.stage and flow.progress or .38
         if not stage or stage.key=="interval" then
             for _,scene in pairs(scenes)do scene:Hide()end
@@ -260,9 +282,15 @@ function P.Create(parent,onClose)
             local scene=ActiveScene(stage.key)
             local reduced=S.Get("reduceMotion")==true
             if stage.key=="ranked" then
-                scene.Paint(stage.number=="3" and (reduced and 1 or math.min(1,progress/.68)) or 1,stage.number,stage.style)
+                scene.Paint(stage.number=="3" and (reduced and 1 or math.min(1,progress/.68)) or 1,stage.number,stage.style,ColorConfig())
+                local q=flow.stage and math.min(1,progress/.82) or .28
+                local u=q<.28 and q/.28 or (1-q)/.72
+                PaintIntro("ranked",u*u*(3-2*u),(not flow.stage and previewScope=="intro") or stage.number=="3" and progress<.82)
             elseif stage.key=="countdown" then
-                scene.Paint(stage.style,stage.number,reduced and .38 or progress,stage.style=="showdown")
+                scene.Paint(stage.style,stage.number,reduced and .38 or progress,stage.style=="showdown",ColorConfig())
+                local q=flow.stage and math.min(1,progress/.82) or .28
+                local u=q<.28 and q/.28 or (1-q)/.72
+                PaintIntro("showdown",u*u*(3-2*u),stage.style=="showdown" and stage.number=="3" and progress<.82 or not flow.stage and previewScope=="intro")
             elseif stage.key=="result" then
                 local elapsed=progress*stage.seconds
                 local alpha=not flow.stage and 1 or reduced and 1 or math.min(1,elapsed/.68,math.max(0,(stage.seconds-elapsed)/.55))
@@ -280,28 +308,45 @@ function P.Create(parent,onClose)
         if not f:IsVisible() then return end
         if kind=="flow" then PaintFlow();return end
         local scene=ActiveScene()
+        previewEdge:Hide()
         if kind=="countdown" or kind=="showdown" then
             local v=math.min(3.9,(p or 0)*3.9)
             local stage=math.floor(v)
+            if not playing and previewScope=="fight" then stage=3 end
             if playing and syncSounds and lastCue~=stage then
                 lastCue=stage
                 if stage==3 then ns.CountdownAudio.PreviewCue("fight") else ns.CountdownAudio.PreviewCue("countdown",3-stage) end
             end
-            scene.Paint(kind=="showdown" and "showdown" or S.Get("duelCountdownStyle"),stage>=3 and "FIGHT!" or tostring(3-stage),playing and (v-stage) or .38,kind=="showdown")
-        elseif kind=="ranked" then scene.Paint(p or 1)
+            scene.Paint(kind=="showdown" and "showdown" or S.Get("duelCountdownStyle"),stage>=3 and "FIGHT!" or tostring(3-stage),playing and (v-stage) or .38,kind=="showdown",ColorConfig())
+            PaintIntro(kind=="showdown" and "showdown" or "ranked",1,not playing and previewScope=="intro")
+        elseif kind=="ranked" then
+            scene.Paint(p or 1,previewColors and "3" or nil,S.Get("duelCountdownStyle"),ColorConfig())
+            PaintIntro("ranked",1,previewScope=="intro")
         else scene.Paint(state,p or 1) end
         scene:SetShown(Enabled()==true)
         hint:SetText(Enabled() and "Sample only · no duel activity" or "Enable this effect to preview it.")
         play:SetEnabled(Enabled()==true and CanPlay())
     end
+    local function GuardPreview()
+        if flow.unsubscribe or not ns.DuelDetection.Subscribe then return end
+        flow.unsubscribe=ns.DuelDetection.Subscribe(function(snapshot)
+            if (playing or colorEditor and colorEditor:IsShown()) and (not snapshot or snapshot.state~="idle" or snapshot.active or snapshot.challenge) then
+                Stop();if colorEditor then colorEditor.Cancel() end
+                if flow.unsubscribe then flow.unsubscribe();flow.unsubscribe=nil end
+                Paint()
+            end
+        end)
+    end
     function f.Refresh()
         if not f:IsVisible() then return end
-        Stop();local showWorld=kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
+        Stop();appliedColors=S.GetEffectColors and S.GetEffectColors() or nil
+        local showWorld=kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
         if world:IsShown()~=showWorld then world:SetShown(showWorld);f.Layout() end
         Paint();f.RefreshEditor(false)
     end
     function f.Select(k,s)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
+        if colorEditor and colorEditor:IsShown() and k~=kind then colorEditor.Cancel() end
         kind=k;state=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
         play.label:SetText(k=="flow" and "Play full sequence" or "Play preview")
         picker:SetChoices(choices,kind)
@@ -315,6 +360,7 @@ function P.Create(parent,onClose)
         elseif states[k] then variant:SetChoices(states[k],state) end
         edit:SetShown(k=="countdown" or k=="showdown" or k=="ranked")
         world:SetShown(k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
+        if colorButton then colorButton:SetShown(ColorEligible())end
         f.Layout();Paint();f.RefreshEditor(true)
     end
     picker=W.ChoiceRow(f,"Effect","Choose an effect to inspect.",function(v)f.Select(v)end,nil,false)
@@ -356,11 +402,7 @@ function P.Create(parent,onClose)
             Stop();StopWorld()
             if not C_Timer or type(C_Timer.NewTimer)~="function" then return end
             playing=true;play.label:SetText("Stop preview")
-            if ns.DuelDetection.Subscribe then
-                flow.unsubscribe=ns.DuelDetection.Subscribe(function(snapshot)
-                    if playing and kind=="flow" and (not snapshot or snapshot.state~="idle" or snapshot.active or snapshot.challenge) then Stop();Paint() end
-                end)
-            end
+            GuardPreview()
             if not flow.runner.Start(P.FlowStages(flow.mode,state,S.Get)) then Stop();Paint() end
             return
         end
@@ -401,6 +443,28 @@ function P.Create(parent,onClose)
             if not ok and ns.Feedback then ns.Feedback.Toast(why,world)end
         end
     end)
+    colorButton=Style.StudioAction(f,"Effect colors",nil,false)
+    colorButton:SetScript("OnClick",function()
+        if colorEditor and colorEditor:IsShown() then colorEditor.Cancel();return end
+        if not ColorEligible() or not CanPlay() or not ns.EffectColorUI then return end
+        Stop();StopWorld()
+        if not colorEditor then
+            colorEditor=ns.EffectColorUI.Create(f,function(config,scope)
+                previewColors,previewScope=config,scope
+                if not playing then Paint()end
+            end,function()
+                previewColors,previewScope=nil,nil;appliedColors=S.GetEffectColors()
+                Stop()
+                if f:IsVisible() then f.Layout();Paint()end
+            end,CanPlay)
+        end
+        if colorEditor.Open() then GuardPreview();f.Layout();Paint() end
+    end)
+    colorButton:SetShown(ColorEligible())
+    function f.OpenColors()
+        if not ColorEligible() then f.Select("countdown")end
+        if not colorEditor or not colorEditor:IsShown() then colorButton:GetScript("OnClick")()end
+    end
     function f.Layout()
         local w,h=f:GetWidth(),f:GetHeight()
         if w<=1 or h<=1 then return end
@@ -409,6 +473,13 @@ function P.Create(parent,onClose)
         heading:ClearAllPoints();heading:SetPoint("TOPLEFT",header,"TOPLEFT",53,-6)
         heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",w>=570 and -90 or -32,-5)
         Style.ConstrainText(heading,w-(w>=570 and 150 or 90),27,14,false)
+        local reserve=0
+        if colorEditor and colorEditor:IsShown() then
+            local dw=math.min(350,math.max(210,math.floor(w*.40)))
+            colorEditor:ClearAllPoints();colorEditor:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-65)
+            colorEditor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12,11);colorEditor:SetWidth(dw)
+            colorEditor.Layout();reserve=dw+10;w=w-reserve
+        end
         local y=65
         local horizontal=w>=math.ceil(485*math.max(1,scale))
         local hasState=variant:IsShown() or kind=="result"
@@ -428,33 +499,45 @@ function P.Create(parent,onClose)
             local room=horizontal and w-34-pickerWidth or w-26
             local sw=math.min(122,(room-6)/2)
             winButton:ClearAllPoints();winButton:SetSize(sw,29)
-            winButton:SetPoint("TOPRIGHT",f,"TOPRIGHT",-19-sw,-(horizontal and y or y+rowH+3))
+            winButton:SetPoint("TOPRIGHT",f,"TOPRIGHT",-19-sw-reserve,-(horizontal and y or y+rowH+3))
             loseButton:ClearAllPoints();loseButton:SetSize(sw,29);loseButton:SetPoint("LEFT",winButton,"RIGHT",6,0)
             if not horizontal then rowH=rowH+32 end
         end
         if kind=="flow" then
             local sw=math.min(122,(w-32)/2)
-            winButton:ClearAllPoints();winButton:SetSize(sw,29);winButton:SetPoint("TOP",f,"TOP",-sw/2-3,-(y+rowH+4))
+            winButton:ClearAllPoints();winButton:SetSize(sw,29);winButton:SetPoint("TOPLEFT",f,"TOPLEFT",(w-2*sw-6)/2,-(y+rowH+4))
             loseButton:ClearAllPoints();loseButton:SetSize(sw,29);loseButton:SetPoint("LEFT",winButton,"RIGHT",6,0)
             rowH=rowH+36
         end
         y=y+rowH+5
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y)
-        viewport:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-y)
+        viewport:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12-reserve,-y)
         -- Fit the wide stage to the remaining room, reserving a useful settings area.
         local vh=math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
         viewport:SetHeight(vh)
         y=y+vh+7
         local extra=edit:IsShown() and edit or world:IsShown() and world
-        local count=extra and 3 or 2
-        local bw=math.min(164,(w-32-(count-1)*10)/count)
-        local start=(w-count*bw-(count-1)*10)/2
+        local count=(extra and 3 or 2)+(ColorEligible() and 1 or 0)
+        local split=count>3 and w<510
+        local first=split and 2 or count
+        local bw=math.min(164,(w-32-(first-1)*10)/first)
+        local start=(w-first*bw-(first-1)*10)/2
         play:ClearAllPoints();play:SetSize(bw,32);play:SetPoint("TOPLEFT",f,"TOPLEFT",start,-y)
         sync:ClearAllPoints();sync:SetSize(bw,32);sync:SetPoint("LEFT",play,"RIGHT",10,0)
-        if extra then extra:ClearAllPoints();extra:SetSize(bw,32);extra:SetPoint("LEFT",sync,"RIGHT",10,0) end
-        hint:ClearAllPoints();hint:SetPoint("TOP",f,"TOP",0,-y-34)
+        local anchor=sync
+        if extra then
+            extra:ClearAllPoints();extra:SetSize(bw,32)
+            if split then extra:SetPoint("TOPLEFT",play,"BOTTOMLEFT",0,-4)else extra:SetPoint("LEFT",sync,"RIGHT",10,0)end
+            anchor=extra
+        end
+        if ColorEligible() then
+            colorButton:ClearAllPoints();colorButton:SetSize(bw,32);colorButton:SetPoint("LEFT",anchor,"RIGHT",10,0)
+            colorButton:Show()
+        else colorButton:Hide()end
+        if split then y=y+36 end
+        hint:ClearAllPoints();hint:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-34);hint:SetWidth(w-24)
         editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-51)
-        editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12,11)
+        editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12-reserve,11)
         -- Reserve a real gutter inside the scroll viewport for its thumb.
         editorBody:SetWidth(math.max(1,w-42))
         f.RefreshEditor(false)
@@ -463,11 +546,11 @@ function P.Create(parent,onClose)
     picker:SetChoices(choices,kind);variant:SetChoices(states.result,state);variant:Hide()
     edit:Hide();world:Hide()
     f:SetScript("OnSizeChanged",f.Layout)
-    f:SetScript("OnHide",function()Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
+    f:SetScript("OnHide",function()Stop();StopWorld();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
     f:SetScript("OnShow",function()f.Layout();f.Refresh()end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent",function(_,event)Stop();StopWorld();if f:IsVisible() then Paint()end end)
+    f:SetScript("OnEvent",function(_,event)Stop();StopWorld();if colorEditor and event~="PLAYER_REGEN_ENABLED" then colorEditor.Cancel()end;if f:IsVisible() then Paint()end end)
     return f
 end

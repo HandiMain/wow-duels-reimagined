@@ -39,6 +39,7 @@ end
 -- Shared renderer: independent region ownership, no duel state or audio.
 local function NewGlyphRenderer(root)
     local selectedStyle="impact"
+    local effectIntensity=1
     local showdownEmblem,showdownTitle
 local art="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelCountdownEffects.tga"
 local function Effect(left,right,r,g,b)
@@ -112,16 +113,16 @@ local function RenderGladiator(p,fight)
     glyph:SetScale(scale);glyph:SetAlpha(alpha)
     local shock=math.min(1,p/.65)
     local diameter=Lerp(55,fight and 365 or 285,shock)
-    ring:SetSize(diameter,diameter);ring:SetAlpha((1-shock)*.74)
+    ring:SetSize(diameter,diameter);ring:SetAlpha((1-shock)*.74*effectIntensity)
     local flare=math.max(0,1-p/.38)
     glow:SetSize(fight and 440 or 320,fight and 240 or 210)
-    glow:SetAlpha(flare*(fight and .69 or .48))
+    glow:SetAlpha(flare*(fight and .69 or .48)*effectIntensity)
     for i,t in ipairs(sparks) do
         local q=math.max(0,math.min(1,(p-.1)/.65))
         local angle=(i-1)*math.pi*2/#sparks+.27
         local distance=Lerp(34,fight and 172 or 118,q)
         t:ClearAllPoints();t:SetPoint("CENTER",root,"CENTER",math.cos(angle)*distance,math.sin(angle)*distance)
-        t:SetAlpha(p<.1 and 0 or (1-q)*.8)
+        t:SetAlpha(p<.1 and 0 or (1-q)*.8*effectIntensity)
     end
 end
 -- One palette/choreography catalogue, same stage clock and motion owner.
@@ -135,10 +136,16 @@ local function MoveGlyph(x,y,scale,alpha)
     glyph:ClearAllPoints();glyph:SetPoint("CENTER",root,"CENTER",x,y)
     glyph:SetScale(scale);glyph:SetAlpha(alpha)
 end
-local function ResetLayers(style)
+local function ResetLayers(style,value,config)
     selectedStyle=style
     MoveGlyph(0,0,1,1)
-    local color=palettes[style]
+    local letter,fx,intensity
+    if Settings.ResolveEffectColors then
+        letter,fx,intensity=Settings.ResolveEffectColors(value=="FIGHT!" and "fight" or "countdown",config)
+    end
+    effectIntensity=intensity or 1
+    local color=letter or palettes[style]
+    local effectColor=fx or palettes[style]
     for i,f in ipairs(layers) do
         f:ClearAllPoints();f:SetPoint("CENTER",glyph,"CENTER",0,-(5-i)*1.8)
         if color then
@@ -147,18 +154,16 @@ local function ResetLayers(style)
         else f:SetTextColor(unpack(gold[i])) end
         f:SetAlpha(style=="minimal" and i<5 and 0 or 1)
     end
-    if color then
-        front:SetShadowColor(color[1]*.2,color[2]*.2,color[3]*.2,1)
-        glow:SetVertexColor(color[1],color[2],color[3],1)
-        ring:SetVertexColor(color[1],color[2],color[3],1)
-    else
-        front:SetShadowColor(.27,.095,.015,1)
-        glow:SetVertexColor(1,.44,.12,1);ring:SetVertexColor(1,.69,.27,1)
-    end
+    if color then front:SetShadowColor(color[1]*.2,color[2]*.2,color[3]*.2,1)
+    else front:SetShadowColor(.27,.095,.015,1) end
+    if effectColor then
+        glow:SetVertexColor(effectColor[1],effectColor[2],effectColor[3],1)
+        ring:SetVertexColor(effectColor[1],effectColor[2],effectColor[3],1)
+    else glow:SetVertexColor(1,.44,.12,1);ring:SetVertexColor(1,.69,.27,1) end
     glow:ClearAllPoints();glow:SetPoint("CENTER",root,"CENTER")
     ring:ClearAllPoints();ring:SetPoint("CENTER",root,"CENTER")
     for _,t in ipairs(sparks) do
-        if color then t:SetColorTexture(color[1],color[2],color[3],1)
+        if effectColor then t:SetColorTexture(effectColor[1],effectColor[2],effectColor[3],1)
         else t:SetColorTexture(1,.72,.32,1) end
         t:SetSize(3,3);t:SetAlpha(0)
     end
@@ -166,13 +171,13 @@ local function ResetLayers(style)
 end
 local function Spark(t,x,y,w,h,alpha)
     t:ClearAllPoints();t:SetPoint("CENTER",root,"CENTER",x,y)
-    t:SetSize(w,h);t:SetAlpha(math.max(0,math.min(1,alpha)))
+    t:SetSize(w,h);t:SetAlpha(math.max(0,math.min(1,alpha))*effectIntensity)
 end
 local function Ring(p,size,alpha)
-    ring:SetSize(size,size);ring:SetAlpha(math.max(0,alpha))
+    ring:SetSize(size,size);ring:SetAlpha(math.max(0,alpha)*effectIntensity)
 end
 local function Flare(w,h,alpha)
-    glow:SetSize(w,h);glow:SetAlpha(math.max(0,alpha))
+    glow:SetSize(w,h);glow:SetAlpha(math.max(0,alpha)*effectIntensity)
 end
 local function Ease(p) p=math.max(0,math.min(1,p));return 1-(1-p)^3 end
 local function Envelope(p,entry,exit)
@@ -283,12 +288,12 @@ function V.CreateEmbeddedGlyph(parent)
     emblem:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
     emblem:SetSize(40,40);emblem:SetPoint("BOTTOM",title,"TOP",0,2)
     renderer.SetShowdown(emblem,title)
-    local previousStyle,previousValue,previousFont,previousMotion
-    function frame.Paint(style,value,progress,showdown)
+    local previousStyle,previousValue,previousFont,previousMotion,previousConfig
+    function frame.Paint(style,value,progress,showdown,config)
         local font,reduced=Settings.Get("duelCountdownFont"),Settings.Get("reduceMotion")
-        if style~=previousStyle or value~=previousValue or font~=previousFont or reduced~=previousMotion then
-            renderer.Font(value,false);renderer.ResetLayers(style)
-            previousStyle,previousValue,previousFont,previousMotion=style,value,font,reduced
+        if style~=previousStyle or value~=previousValue or font~=previousFont or reduced~=previousMotion or config~=previousConfig then
+            renderer.Font(value,false);renderer.ResetLayers(style,value,config)
+            previousStyle,previousValue,previousFont,previousMotion,previousConfig=style,value,font,reduced,config
         end
         title:SetText("SHOWDOWN  ·  ROUND 1");title:SetShown(showdown==true);emblem:SetShown(showdown==true)
         for _,t in ipairs(renderer.sparks) do t:SetShown(not Settings.Get("reduceMotion")) end
@@ -327,6 +332,13 @@ local EDGE_COLORS={
     showdown={1,.72,.31,.34},
     final={1,.79,.43,.43},
 }
+function V.GetIntroTint(kind,config)
+    local c=EDGE_COLORS[kind]
+    if not c then return nil end
+    local _,fx,intensity
+    if Settings.ResolveEffectColors then _,fx,intensity=Settings.ResolveEffectColors("intro",config) end
+    return fx or c,c[4]*(intensity or 1)
+end
 local function StartEdgeLighting(kind,seconds)
     if edgeSeen or not EDGE_COLORS[kind] then return end
     edgeSeen=true
@@ -340,7 +352,7 @@ local function StartEdgeLighting(kind,seconds)
         edgeTexture:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResultVignette.tga")
         if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel introduction lighting",edgeFrame) end
     end
-    local c=EDGE_COLORS[kind]
+    local c,alpha=V.GetIntroTint(kind)
     local span=math.min(.82,seconds)
     if span<.18 then return end
     local started=Now()
@@ -355,7 +367,7 @@ local function StartEdgeLighting(kind,seconds)
         local p=v==1 and 1 or started and now and math.max(0,math.min(1,(now-started)/span)) or v
         local u=p<.28 and p/.28 or (1-p)/.72
         u=math.max(0,math.min(1,u))
-        edgeFrame:SetAlpha(c[4]*u*u*(3-2*u))
+        edgeFrame:SetAlpha(alpha*u*u*(3-2*u))
         if p>=1 then edgeFrame:Hide() end
     end)
 end
@@ -537,8 +549,8 @@ function V.CreateEmbeddedRanked(parent)
     local frame=CreateFrame("Frame",nil,parent)
     frame:SetSize(700,300);frame:EnableMouse(false)
     local scene=NewVersusRenderer(frame)
-    local result,numberHost,numberRenderer
-    function frame.Paint(progress,value,style)
+    local result,numberHost,numberRenderer,lastValue,lastStyle,lastConfig,lastFont,lastMotion
+    function frame.Paint(progress,value,style,config)
         if not result then
             result=scene({{name="Shadowweaver",class="PRIEST",rating="1840"},
                 {name="Ironblade",class="WARRIOR",rating="1865"}})
@@ -550,7 +562,12 @@ function V.CreateEmbeddedRanked(parent)
                 numberRenderer=NewGlyphRenderer(numberHost)
             end
             result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,28)
-            numberHost:Show();numberRenderer.Font(value,true);numberRenderer.ResetLayers(style or "impact")
+            numberHost:Show()
+            local font,motion=Settings.Get("duelCountdownFont"),Settings.Get("reduceMotion")
+            if value~=lastValue or style~=lastStyle or config~=lastConfig or font~=lastFont or motion~=lastMotion then
+                numberRenderer.Font(value,true);numberRenderer.ResetLayers(style or "impact",value,config)
+                lastValue,lastStyle,lastConfig,lastFont,lastMotion=value,style,config,font,motion
+            end
             numberRenderer.MoveGlyph(0,-95,.78,1)
             for _,t in ipairs(numberRenderer.sparks)do t:Hide()end
         else
@@ -575,7 +592,7 @@ local function ShowStage(value,seconds)
     end
     versusData=data
     if not data and versus then versus:Hide() end
-    ApplyLayout();Font(value,data~=nil);ResetLayers(selectedStyle)
+    ApplyLayout();Font(value,data~=nil);ResetLayers(selectedStyle,value)
     previewLabel:ClearAllPoints()
     if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-162)
     else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
