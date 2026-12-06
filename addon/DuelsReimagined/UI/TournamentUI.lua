@@ -126,7 +126,7 @@ end
 local championPage=Page("champions")
 local championView,completedView,selectedResult,selectedScope,archiveOffset
 local mine=Page("my-tournament")
-local myView,journeyView
+local participantViews={}
 local brackets=Page("brackets")
 local bracketPanel=Panel(brackets,"Brackets")
 bracketPanel.detail=Label(bracketPanel,"No tournament bracket available.",15,C.muted,"CENTER")
@@ -245,9 +245,9 @@ local function LayoutBrowse(w)
     model.context="group";model.hasBracket=false
     return browseView.Show(model,w)
 end
-local function LayoutJourney(host,p,w)
-    if not journeyView then
-        journeyView=ns.TournamentJourney.New(host,{
+function participantViews.ShowJourney(host,p,w,visual)
+    if not participantViews.journey then
+        participantViews.journey=ns.TournamentJourney.New(host,{
             snapshot=function()return ns.TournamentSession.GetOverviewProjection()end,
             refresh=function()U.RefreshActive()end,
             action=function(command)
@@ -263,20 +263,27 @@ local function LayoutJourney(host,p,w)
             end,
         })
     end
-    return journeyView.Show(host,p,w,feedback)
+    return participantViews.journey.Show(host,p,w,visual and "" or feedback,visual)
 end
 local function LayoutOverview(w,p,listings,private)
+    if participantViews.preview and not (ns.TournamentSession and ns.TournamentSession.IsActive()) then
+        if overviewView then overviewView.Hide() end
+        subtitle:SetText("VISUAL PREVIEW - Sample data only")
+        privateControlsTop=nil
+        return participantViews.ShowJourney(overview,participantViews.preview,w,true)
+    end
+    participantViews.preview=nil
     local privateActive=private and private.active
     local projection=p or (privateActive and ns.TournamentSession.GetOverviewProjection()) or nil
     if privateActive then subtitle:SetText("Group tournament - No rating changes") end
     if ns.TournamentJourney and ns.TournamentJourney.Eligible(projection) then
         if overviewView then overviewView.Hide() end
-        local height=LayoutJourney(overview,projection,w)
+        local height=participantViews.ShowJourney(overview,projection,w)
         privateControlsTop=nil
         if private then privateControlsTop=height+12;height=privateControlsTop+LayoutPrivate(private,w,privateControlsTop)end
         return height
     end
-    if journeyView then journeyView.Hide() end
+    if participantViews.journey then participantViews.journey.Hide() end
     if not overviewView then overviewView=ns.TournamentOverview.New(overview,OverviewAction) end
     local model=ns.TournamentOverview.Project(projection,listings~=nil)
     local function Can(action)
@@ -324,8 +331,8 @@ local function Layout()
     if active~="browse" and browseView then browseView.Hide() end
     if active~="host" and hostView then hostView.Hide() end
     if active~="manage" and organizerView then organizerView.Hide() end
-    if active~="my-tournament" and myView then myView.Hide() end
-    if journeyView and active~="overview" and active~="my-tournament" then journeyView.Hide() end
+    if active~="my-tournament" and participantViews.legacy then participantViews.legacy.Hide() end
+    if participantViews.journey and active~="overview" and active~="my-tournament" then participantViews.journey.Hide() end
     if active~="champions" and championView then championView.Hide() end
     if active~="champions" and completedView then completedView.Hide() end
     if active=="champions" then
@@ -371,12 +378,12 @@ local function Layout()
         height=LayoutHost(w)
     elseif active=="my-tournament" then
         if ns.TournamentJourney and ns.TournamentJourney.Eligible(presentation) then
-            if myView then myView.Hide() end
-            height=LayoutJourney(mine,presentation,w)
+            if participantViews.legacy then participantViews.legacy.Hide() end
+            height=participantViews.ShowJourney(mine,presentation,w)
         elseif presentation and presentation.role=="player" and presentation.member and presentation.event and presentation.now then
-            if journeyView then journeyView.Hide() end
-            if not myView then
-                myView=ns.TournamentPlayer.New(mine,{
+            if participantViews.journey then participantViews.journey.Hide() end
+            if not participantViews.legacy then
+                participantViews.legacy=ns.TournamentPlayer.New(mine,{
                     refresh=U.RefreshActive,
                     action=function(command)
                         if ns.TournamentSession and ns.TournamentSession.IsActive() and command~="brackets" then
@@ -392,10 +399,10 @@ local function Layout()
                     end,
                 })
             end
-            height=myView.Show(presentation,w,Population.GetCurrent(),feedback)
+            height=participantViews.legacy.Show(presentation,w,Population.GetCurrent(),feedback)
         else
-            if myView then myView.Hide() end
-            if journeyView then journeyView.Hide() end
+            if participantViews.legacy then participantViews.legacy.Hide() end
+            if participantViews.journey then participantViews.journey.Hide() end
             height=1
         end
     elseif active=="manage" then
@@ -450,6 +457,7 @@ function U.BackFromResult()
     Layout();SetOffset(offset);bar:Refresh();return true
 end
 function U.Show(key)
+    if key~="overview" then participantViews.preview=nil end
     selectedResult,selectedScope,archiveOffset=nil,nil,nil
     if completedView then completedView.Hide() end
     if (active=="host" or active=="browse" or active=="manage") and key~=active then W.CloseChoices() end
@@ -459,8 +467,8 @@ function U.Show(key)
         if browseView then browseView.Hide() end
         if hostView then hostView.Hide() end
         if organizerView then organizerView.Hide() end
-        if myView then myView.Hide() end
-        if journeyView then journeyView.Hide() end
+        if participantViews.legacy then participantViews.legacy.Hide() end
+        if participantViews.journey then participantViews.journey.Hide() end
         if championView then championView.Hide() end
         privateConfirm=nil
         active=nil;root:Hide();return
@@ -510,3 +518,30 @@ scroll:HookScript("OnSizeChanged",function()
     if active then Layout() end
 end)
 root:HookScript("OnShow",function() if active then RefreshCommunity();Layout() end end)
+-- TEMPORARY visual QA entry. Never forwards its sample to Session, HUD,
+-- profile requests, bracket owner, storage, notifications or real actions.
+function U.ShowJourneyPreview(sample)
+    if not sample then
+        participantViews.preview=nil
+        if active=="overview" and root:IsVisible() then U.Show("overview") end
+        return true
+    end
+    if not ns.TournamentJourney.Project(sample,true) or sample.scope~="PRIVATE_TEST" or sample.journeyVisualOnly~=true then return false end
+    if ns.TournamentSession and ns.TournamentSession.IsActive() then return false end
+    if type(InCombatLockdown)~="function" or ns.RuntimeSafety.Plain(InCombatLockdown(),nil,"boolean")~=false then return false end
+    if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return false end
+    if not ns.Window or not ns.Window.frame or not ns.Navigation then return false end
+    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    if not ns.Window.frame:IsShown() then return false end
+    ns.Navigation.SelectKey("tournaments","overview")
+    if active~="overview" or not root:IsVisible() then return false end
+    participantViews.preview=sample
+    Layout();SetOffset(0);bar:Refresh()
+    return true
+end
+root:HookScript("OnHide",function()
+    if participantViews.preview then
+        participantViews.preview=nil
+        if participantViews.journey then participantViews.journey.Hide() end
+    end
+end)

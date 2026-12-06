@@ -13,19 +13,23 @@ local function Score(r,own)
     local i=r.a==own and 1 or 2
     return r.wins[i],r.wins[3-i]
 end
-function J.Eligible(p)
-    return type(p)=="table" and p.scope=="TOURNAMENT" and p.role=="player" and type(p.member)=="table"
+local function ValidParticipant(p)
+    return type(p)=="table" and p.role=="player" and type(p.member)=="table"
         and type(p.member.guid)=="string" and type(p.event)=="table" and type(p.event.id)=="string"
         and type(p.event.draft)=="table" and type(p.now)=="number"
 end
-function J.Project(p)
-    if not J.Eligible(p) then return nil end
+function J.Eligible(p)
+    return ValidParticipant(p) and p.scope=="TOURNAMENT"
+end
+function J.Project(p,visual)
+    if not (J.Eligible(p) or visual==true and ValidParticipant(p) and p.scope=="PRIVATE_TEST" and p.journeyVisualOnly==true) then return nil end
     local m=ns.TournamentPlayer.Project(p)
     if not m then return nil end
     local b=p.bracket;local rounds=b and b.rounds or {};local n=#rounds
     if n>6 then return nil end
     local own=p.member.guid
     local j={event=p.event.id,name=m.name,member=p.member,opponent=p.opponent,match=p.match,
+        visual=visual==true and p.scope=="PRIVATE_TEST" and p.journeyVisualOnly==true,
         state=m.state,status=m.status,hint=m.hint,round=m.round,format=m.format,location=m.location,
         checked=m.checked,nodes={},matches={},won=0,lost=0,duelsWon=0,duelsLost=0,scoreKnown=true,
         timerLabel=m.timerLabel,timer=m.timer,startAt=p.event.draft.startAt,hasBracket=b~=nil,
@@ -214,7 +218,7 @@ function J.New(parent,cb)
     local current,confirm,clockTimer
     local function StopClock()if clockTimer then clockTimer:Cancel();clockTimer=nil end end
     local function ArmClock()
-        if clockTimer or not current or current.hasBracket or not f:IsVisible() or
+        if clockTimer or not current or current.visual or current.hasBracket or not f:IsVisible() or
             not C_Timer or type(C_Timer.NewTimer)~="function" or current.timer=="Ready" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
@@ -233,7 +237,7 @@ function J.New(parent,cb)
         if not action then return end
         button.label:SetText(L(action.label));button:SetEnabled(action.enabled==true);button:SetAlpha(action.enabled and 1 or .52)
         button:SetScript("OnClick",function()
-            if not current or not action.enabled then return end
+            if not current or current.visual or not action.enabled then return end
             local fresh=cb.snapshot();local j=J.Project(fresh)
             if not j or j.event~=current.event or (j.current and j.current.id)~=(current.current and current.current.id) then cb.refresh();return end
             local allowed=action.key=="history" and j.finished
@@ -245,14 +249,15 @@ function J.New(parent,cb)
             end
             confirm=nil;cb.action(action.key)
         end)
-        button.journeyTip=action.reason
+        button.journeyTip=current and current.visual and L("Visual preview only. No tournament action will run.") or action.reason
         if not button.journeyBound and ns.Tooltips then
             button.journeyBound=true
-            ns.Tooltips.Bind(button,function(owner)if not owner:IsEnabled() then return {title=owner.label:GetText(),disabled=owner.journeyTip or L("Action unavailable")} end end)
+            ns.Tooltips.Bind(button,function(owner)if current and current.visual then return {title=owner.label:GetText(),detail=L("Visual preview only. No tournament action will run.")} end;if not owner:IsEnabled() then return {title=owner.label:GetText(),disabled=owner.journeyTip or L("Action unavailable")} end end)
         end
     end
     profile.label:SetText(L("Inspect Duelist Profile"))
     profile:SetScript("OnClick",function()
+        if not current or current.visual then return end
         local fresh=cb.snapshot()
         if current and J.Eligible(fresh) and fresh.event.id==current.event and fresh.match and current.current and fresh.match.id==current.current.id and fresh.opponent then cb.profile() else cb.refresh() end
     end)
@@ -262,23 +267,20 @@ function J.New(parent,cb)
         StopClock();current=nil;confirm=nil
     end
     f:HookScript("OnHide",function()StopClock();confirm=nil;if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard()end end)
-    function D.Show(host,p,w,feedback)
-        local j=J.Project(p);if not j then D.Hide();return 1 end
-        if current and current.event~=j.event then confirm=nil end
-        StopClock();current=j
-        if f:GetParent()~=host then f:SetParent(host) end
-        local wide=w>=740
+    local function PaintHero(j,w,wide)
         local heroH=wide and 142 or 204
         At(hero,f,0,0,w,heroH)
         At(left,hero,3,3,math.min(w*.38,420),heroH-6);At(right,hero,w-math.min(w*.38,420)-3,3,math.min(w*.38,420),heroH-6)
         local tw=wide and w-264 or w-24
         Put(title,hero,12,7,tw,39,j.name,gold,17)
-        Put(subtitle,hero,12,46,tw,24,L("Your Tournament Journey"),C.pale)
+        Put(subtitle,hero,12,46,tw,24,j.visual and L("VISUAL PREVIEW · Sample data only") or L("Your Tournament Journey"),j.visual and gold or C.pale)
         Put(status,hero,12,72,tw,27,j.round.."  ·  "..j.status,gold,12)
         Put(hint,hero,12,102,tw,wide and 34 or 39,j.hint,C.text,11)
         At(primary,hero,wide and w-244 or 12,wide and 30 or 155,wide and 232 or (w-34)/2,36);Bind(primary,j.primary)
         At(secondary,hero,wide and w-244 or (w+10)/2,wide and 76 or 155,wide and 232 or (w-34)/2,36);Bind(secondary,j.secondary)
-        local y=heroH+10
+        return heroH+10
+    end
+    local function PaintTrack(j,w,y)
         local count=#j.nodes;local cols=math.min(count,math.max(2,math.floor(w/104)))
         local rows=math.ceil(count/cols);local trackH=rows*84+12
         At(track,f,0,y,w,trackH)
@@ -301,6 +303,9 @@ function J.New(parent,cb)
             elseif links[i]then links[i]:Hide()end
         end
         y=y+trackH+10
+        return y
+    end
+    local function PaintMatch(p,j,w,wide,y)
         local r=j.current;match:SetShown(r~=nil);opponent:SetShown(r~=nil)
         if r then
             local mw=wide and math.floor(w*.70)-5 or w
@@ -335,6 +340,9 @@ function J.New(parent,cb)
             profile:SetEnabled(p.opponent~=nil);profile:SetAlpha(p.opponent and 1 or .5)
             y=y+(wide and math.max(150,mh) or mh+160)+10
         end
+        return y
+    end
+    local function PaintRecap(j,w,y)
         local recent={};for _,r in ipairs(j.matches)do recent[#recent+1]=r end
         if j.current then recent[#recent+1]={round=j.current.round,opponent=j.current.opponent,detail=j.current.score.." · "..L("In progress"),state="active"}end
         local recCount=#recent;local rc=math.max(1,math.min(3,math.floor(w/240)))
@@ -353,10 +361,16 @@ function J.New(parent,cb)
         if j.scoreKnown and ((j.won+j.lost)>0 or j.current) then total=total.."   ·   "..string.format(L("Duel score: %d–%d"),j.duelsWon,j.duelsLost)end
         Put(totals,recap,12,recCount==0 and 46 or rh-31,w-24,recCount==0 and 50 or 28,recCount==0 and L("No completed matches yet") or total,gold,11)
         y=y+rh+10
+        return y
+    end
+    local function PaintBottom(j,w,y)
         At(bottom,f,0,y,w,48);At(calendar,bottom,12,10,26,26)
         Put(nextLabel,bottom,45,3,170,42,L("Tournament Status"),gold,12)
         Put(nextText,bottom,218,3,w-230,42,j.hint,C.text,11)
         y=y+58
+        return y
+    end
+    local function PaintControls(j,w,y,feedback)
         -- Keep all original eligible participant operations and details below
         -- the compact hero. Overview additionally retains recovery controls.
         local rest={}
@@ -370,6 +384,20 @@ function J.New(parent,cb)
             At(b,controls,12+((i-1)%ac)*(aw+8),84+math.floor((i-1)/ac)*39,aw,34);Bind(b,action)
         end
         y=y+ah
+        return y
+    end
+    function D.Show(host,p,w,feedback,visual)
+        local j=J.Project(p,visual);if not j then D.Hide();return 1 end
+        if current and current.event~=j.event then confirm=nil end
+        StopClock();current=j
+        if f:GetParent()~=host then f:SetParent(host) end
+        local wide=w>=740
+        local y=PaintHero(j,w,wide)
+        y=PaintTrack(j,w,y)
+        y=PaintMatch(p,j,w,wide,y)
+        y=PaintRecap(j,w,y)
+        y=PaintBottom(j,w,y)
+        y=PaintControls(j,w,y,feedback)
         At(f,host,0,0,w,y);f:Show();ArmClock()
         return y
     end

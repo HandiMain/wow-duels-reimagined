@@ -29,3 +29,10 @@ p.finalized=true;j=J.Project(p);assert(j.finished and j.primary.key=="history")
 p.scope="SIMULATED";assert(not J.Project(p))
 p.scope="TOURNAMENT";p.role="host";assert(not J.Project(p))
 print("Tournament Journey: PASS (registration, rounds, orientation, readiness, reconnect, result, elimination, bye/forfeit, finalization and scope)")
+
+-- Visual sample admission is separate from all real eligibility paths.
+p.role="player";p.scope="PRIVATE_TEST";p.journeyVisualOnly=true
+assert(not J.Eligible(p) and not J.Project(p))
+assert(J.Project(p,true).visual)
+p.journeyVisualOnly=nil;assert(not J.Project(p,true))
+print("Tournament Journey visual preview: PASS (explicit private sample, production projection rejects it)")
