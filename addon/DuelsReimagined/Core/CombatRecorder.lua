@@ -306,6 +306,9 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
     end
     local function Finish(state,result)
         if not current then return end
+        local audit=api==_G and current.automatic and report.scope=="LOCAL" and ns.EventAudit
+        local cycle=current.cycle
+        if audit and cycle and state=="Completed" then pcall(audit.Mark,cycle,"review","attempted") end
         report.elapsed=current.boundary or Elapsed() or 0
         report.outcome=result and outcomes[result] and result or "unknown"
         report.state=state
@@ -324,6 +327,9 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         local safe
         if state=="Completed" and scope=="LOCAL_TEST" and save then
             safe=Validate(report);if safe then local ok,saved=pcall(save,safe);report.saved=ok and saved==true else report.saved=false end
+        end
+        if audit and cycle and state=="Completed" and report.saved==true then
+            pcall(audit.Mark,cycle,"review","completed")
         end
         -- Exchange receives only a completed, validated save result.
         if hooks then pcall(hooks.finish,safe,report.saved==true) end
@@ -502,6 +508,16 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
     end
     frame:SetScript("OnEvent",function(...)local ok=pcall(Event,...);if not ok then Finish("Event error; not saved")end end)
     function R.IsActive()return current~=nil end
+    function R.GetEventExpectation(r)
+        if api~=_G then return nil end
+        if not autoRemove then return false end
+        if not current or not current.automatic or current.cycle~=r.id then
+            -- Automatic recording may legitimately have been blocked at start.
+            return nil
+        end
+        return r.finishObserved==true and r.outcomeObserved==true and not r.conflict
+            and r.reason~="world_transition"
+    end
     local function Start(hooks,snapshot)
         if current then return false,"Recorder test already active." end
         if hooks~=nil and (scope~="LOCAL_TEST" or type(hooks)~="table" or type(hooks.begin)~="function" or type(hooks.finish)~="function") then return false,"Invalid private recorder test." end

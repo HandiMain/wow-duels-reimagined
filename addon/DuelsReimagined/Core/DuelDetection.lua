@@ -230,7 +230,10 @@ local function Finalize(why,allowResult)
         outcomeObserved=result~=nil,finishObserved=d.finishSeen==true,
         resultObserved=d.result~=nil,conflict=d.conflict==true,
         reason=why,rankEligible=false}
+    local audit=api.scope=="LOCAL" and ns.EventAudit
+    if audit then pcall(audit.Begin,last) end
     Publish("idle",why)
+    if audit then pcall(audit.End,last.id) end
 end
 local function Await(d)
     if d.waiting then return end

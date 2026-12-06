@@ -372,6 +372,14 @@ local function StartSync()
     Arm();return true
 end
 P.StartSync=StartSync
+-- Independent pre-dispatch expectation; no identity or storage mutation.
+function P.GetEventExpectation(r)
+    return initialized and Store.LocalRecordingEnabled() and r.duelMode~="tournament"
+        and (r.kind=="standard" or r.kind=="unclassified") and r.reason~="death_duel_excluded" or false
+end
+local function AuditHistory(id,phase)
+    local a=ns.EventAudit;if a then pcall(a.Mark,id,"history",phase)end
+end
 local function FinalizeObservation(r)
     if not r or r.id<=lastSeen then return end
     lastSeen=r.id
@@ -421,9 +429,11 @@ local function FinalizeObservation(r)
     if r.kind=="standard" and (r.outcome=="won" or r.outcome=="lost") then
         baseline=RecordCall("CaptureRecordBaseline")
     end
+    AuditHistory(r.id,"attempted")
     local id=EnsureRun()
     local ok,why
     if id then ok,why=Store.RecordLocalObservation(id,r,body and candidate or nil) end
+    if ok then AuditHistory(r.id,"completed") end
     if not ok then
         Note("Local observation refused: "..tostring(why or "run_unavailable"))
         if not earlier then status="local_record_failed";match=nil end;return

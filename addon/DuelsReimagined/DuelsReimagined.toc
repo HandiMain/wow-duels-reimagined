@@ -18,6 +18,7 @@ Core\AudioPlayback.lua
 Core\CountdownAudio.lua
 Core\InterfaceAudio.lua
 Core\Group.lua
+Core\EventAudit.lua
 Core\DuelDetection.lua
 Core\DuelBoundary.lua
 Core\PreparationRules.lua

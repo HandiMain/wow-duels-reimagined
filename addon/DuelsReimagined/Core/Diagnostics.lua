@@ -152,6 +152,15 @@ Check("Detector capability and state","health",function()
     return d.state=="unavailable" and "WARN" or "PASS",
         d.state.." / "..d.reason.."; "..table.concat(flags,", ")
 end)
+-- B19: bounded evidence from existing owner callbacks, no synthetic duel.
+for _,entry in ipairs({{"Duel final dispatch","dispatch"},{"Local history events","history"},
+    {"Combat Review events","review"},{"Result card events","result"}})do
+    local name,key=entry[1],entry[2]
+    Check(name,"health",function()
+        if not ns.EventAudit then return "SKIP","Event accounting unavailable." end
+        return ns.EventAudit.Check(key)
+    end)
+end
 Check("Group roster snapshot","health",function()
     local g=ns.Group.GetSnapshot()
     Assert(type(g.members)=="table" and type(g.revision)=="number","invalid roster")

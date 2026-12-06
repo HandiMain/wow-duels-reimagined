@@ -285,6 +285,7 @@ local function Show(data)
     for i,v in ipairs(statValues) do v:SetText("Not observed") end
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
+    if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     if ns.CountdownAudio then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
@@ -324,6 +325,10 @@ local function Eligible(s)
     if not n or not Number(l.endedAt) or n-l.endedAt>2 or l.endedAt>n+.1 then return nil end
     return l
 end
+function R.GetEventExpectation(r)
+    if not unsubscribe then return false end
+    return Eligible({scope="LOCAL",state="idle",last=r})~=nil
+end
 function R.BlocksNotifications()
     if not unsubscribe or not S.Get("duelResultVisual") then return false end
     local s=ns.DuelDetection.GetSnapshot()
@@ -349,12 +354,17 @@ local function Receive(s)
     local opponent=l.opponent and l.opponent.display
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
     local duration=start and l.endedAt>=start and l.endedAt-start or nil
-    local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament"}
-    if Idle() then Show(data)
+    local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament",auditCycle=l.id}
+    local audit=ns.EventAudit
+    if audit then pcall(audit.Mark,l.id,"result","attempted") end
+    if Idle() then
+        local shown=Show(data)
+        if shown and audit then pcall(audit.Mark,l.id,"result","completed") end
     else
         Clear();pending=data
         WakeNotifications(true)
         Arm(5,Clear)
+        if audit then pcall(audit.Mark,l.id,"result","completed") end
     end
 end
 function R.Preview(outcome)
