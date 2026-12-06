@@ -159,12 +159,12 @@ local profile = PlatedButton("My Profile", "LandingArenaSecondary.png", 317.5, 1
 local diagnostics = PlatedButton("Diagnostics", "LandingArenaSecondary.png", 268, 220, 88, 18.5)
 
 -- The frame and arena backdrop are baked together: keep them fixed.
--- Only independent art and illumination move. No text or button hitbox moves.
+-- All artwork stays fixed. Lighting and reflections change opacity only.
 local living,ambient
 if ns.LivingSurfaces then
-    local shadow=SourceImage("LandingArenaCrest.png",260,13,103,72.5,"BACKGROUND",4)
+    local shadow=SourceImage("LandingArenaCrest.png",260,14.5,103,72.5,"BACKGROUND",4)
     shadow:SetVertexColor(0,0,0);shadow:SetAlpha(0)
-    local reflection=SourceImage("LandingArenaGlow.png",260,13,60,72.5,"ARTWORK",2)
+    local reflection=SourceImage("LandingArenaGlow.png",281,13,60,72.5,"ARTWORK",2)
     reflection:SetBlendMode("ADD");reflection:SetVertexColor(1,.76,.38);reflection:SetAlpha(0)
     -- Native alpha mask when supported. Fall back to an additive crest
     -- duplicate; never spill a square highlight over text or the background.
@@ -177,42 +177,28 @@ if ns.LivingSurfaces then
             mask:SetAllPoints(crest);reflection:AddMaskTexture(mask)
         end)
     end
-    if not masked then reflection:SetTexture(media.."LandingArenaCrest.png");reflection:SetSize(103,72.5)end
+    if not masked then reflection:SetTexture(media.."LandingArenaCrest.png");reflection:SetSize(103,72.5);reflection:ClearAllPoints();reflection:SetPoint("TOPLEFT",layout,"TOPLEFT",260,-13)end
     local light=SourceImage("LandingArenaGlow.png",190,5,244,142,"BACKGROUND",1)
     light:SetBlendMode("ADD");light:SetVertexColor(1,.57,.20);light:SetAlpha(0)
-    local influence=SourceImage("LandingArenaGlow.png",0,0,150,80,"BACKGROUND",1)
-    influence:SetBlendMode("ADD");influence:SetVertexColor(1,.58,.22);influence:SetAlpha(0)
-    local function Place(t,x,y)
-        t:ClearAllPoints();t:SetPoint("TOPLEFT",layout,"TOPLEFT",x,-y)
-    end
     local zones={{157+76,184+17.5,open},{317.5+74.75,184+17.5,profile},{312,229.25,diagnostics}}
-    local function Paint(x,y,p,h)
-        local dx,dy=x*3.5,y*2.5
+    for _,z in ipairs(zones)do
+        local influence=SourceImage("LandingArenaGlow.png",z[1]-75,z[2]-40,150,80,"BACKGROUND",1)
+        influence:SetBlendMode("ADD");influence:SetVertexColor(1,.58,.22);influence:SetAlpha(0)
+        z[4]=influence
+    end
+    local function Paint(p,h,zone)
         local reveal=math.sin(p*math.pi)
-        Place(crest,260+dx,13-dy)
-        Place(shadow,260-dx*.65,13+dy*.65+1.5)
         shadow:SetAlpha(h*.22+reveal*.08)
-        if masked then
-            local sweep=(p<1 and (p*2-1)*23 or x*23)
-            Place(reflection,260+dx+21+sweep,13-dy)
-        else Place(reflection,260+dx,13-dy)end
-        reflection:SetAlpha((masked and .30 or .11)*reveal+h*(.07+.04*x))
-        Place(light,190+x*2,5-y*1.5);light:SetAlpha(h*.085+reveal*.10)
-        local px,py=312+x*BASE_W/2,BASE_H/2-y*BASE_H/2
-        local amount,bx,by=0,312,202
-        for _,z in ipairs(zones)do
-            local dist=((px-z[1])/90)^2+((py-z[2])/34)^2
-            local v=math.max(0,1-dist)
-            if v>amount then amount,bx,by=v,z[1],z[2]end
-        end
-        Place(influence,bx-75,by-40);influence:SetAlpha(h*amount*.18)
+        reflection:SetAlpha((masked and .30 or .11)*reveal+h*.09)
+        light:SetAlpha(h*.085+reveal*.10)
+        for i,z in ipairs(zones)do z[4]:SetAlpha(zone==i and h*.18 or 0)end
     end
     -- Layout is an empty backdrop behind the three existing native buttons.
     -- Motion-only input on modern clients, with the older frame fallback.
     if type(layout.EnableMouseMotion)=="function" then layout:EnableMouseMotion(true)
     else layout:EnableMouse(true)end
     living=ns.LivingSurfaces.Attach(layout,Paint,{duration=.72})
-    for _,z in ipairs(zones)do living.HookInput(z[3])end
+    for i,z in ipairs(zones)do living.HookInput(z[3],i)end
     ambient={}
     for i,x in ipairs({54,566})do
         local t=SourceImage("LandingArenaGlow.png",x-55,252-65,110,110,"BACKGROUND",1)

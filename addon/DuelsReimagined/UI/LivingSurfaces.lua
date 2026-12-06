@@ -3,7 +3,7 @@ local _,ns=...
 -- No gameplay observations, saved settings, network, or clickable overlays.
 local L={};ns.LivingSurfaces=L
 local M=ns.Motion
-local abs,min,max=math.abs,math.min,math.max
+local abs,min=math.abs,math.min
 local GLOW="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\LandingArenaGlow.png"
 local function Plain(v)
     if type(issecretvalue)=="function" then
@@ -22,57 +22,52 @@ local function Read(fn,...)
     local ok,a,b=pcall(fn,...)
     if ok then return Plain(a),Plain(b)end
 end
-local function Clamp(v)return max(-1,min(1,v))end
 function L.IsAllowed()
     return ns.Settings and ns.Settings.Get("reduceMotion")~=true
         and Read(InCombatLockdown)==false
 end
-function L.Cursor(surface)
-    local x,y=Read(GetCursorPosition)
-    local cx,cy=Read(surface.GetCenter,surface)
-    local scale=Num(Read(surface.GetEffectiveScale,surface))
-    local w,h=Num(Read(surface.GetWidth,surface)),Num(Read(surface.GetHeight,surface))
-    x,y,cx,cy=Num(x),Num(y),Num(cx),Num(cy)
-    if not x or not y or not cx or not cy or not scale or scale<=0 or not w or w<=0 or not h or h<=0 then return end
-    x,y=(x/scale-cx)*2/w,(y/scale-cy)*2/h
-    if abs(x)>1 or abs(y)>1 then return end
-    return Clamp(x),Clamp(y)
-end
--- Explicit geometry, not a cursor sensor overlay. Hosts may already own
--- mouse input. Motion-only input is opt-in and never replaces click scripts.
+-- Stationary layers: only opacity responds to native hover events.
+-- No cursor coordinate reads, parallax offsets, or moving sheen.
 function L.Attach(surface,render,opts)
     opts=opts or {}
     local key={}
-    local x,y,intro,hover,lastX,lastY,lastIntro,lastHover=0,0,1,0
+    local intro,hover,lastIntro,lastHover,lastZone=1,0
     local active=false
+    local inputs={}
+    local zone
     local D={}
     local function Safe()
         return L.IsAllowed() and Read(surface.IsVisible or surface.IsShown,surface)==true
     end
+    local function HoverZone()
+        if opts.interactive==false then return nil end
+        for i=#inputs,1,-1 do
+            local input=inputs[i]
+            if Read(input.frame.IsMouseOver,input.frame)==true then return input.zone or true end
+        end
+    end
     local function Draw(force)
-        if force or not lastX or abs(x-lastX)>.002 or abs(y-lastY)>.002 or abs(intro-lastIntro)>.002 or abs(hover-lastHover)>.002 then
-            lastX,lastY,lastIntro,lastHover=x,y,intro,hover
-            render(x,y,intro,hover)
+        if force or not lastIntro or abs(intro-lastIntro)>.002 or abs(hover-lastHover)>.002 or zone~=lastZone then
+            lastIntro,lastHover,lastZone=intro,hover,zone
+            render(intro,hover,zone)
         end
     end
     function D.Stop()
-        M.Stop(key);active=false;x,y,intro,hover=0,0,1,0
+        M.Stop(key);active=false;intro,hover,zone=1,0,nil
         Draw(true)
     end
     local function Tick(_,dt)
         if not Safe() then D.Stop();return false end
-        local tx,ty
-        if opts.interactive~=false then tx,ty=L.Cursor(surface)end
-        local inside=tx~=nil
+        local target=HoverZone()
         local k=1-math.exp(-dt*12)
-        x=x+((tx or 0)-x)*k;y=y+((ty or 0)-y)*k
-        hover=hover+((inside and 1 or 0)-hover)*k
+        hover=hover+((target and 1 or 0)-hover)*k
         intro=min(1,intro+dt/(opts.duration or .65))
-        if abs(x-(tx or 0))<.002 then x=tx or 0 end
-        if abs(y-(ty or 0))<.002 then y=ty or 0 end
-        if abs(hover-(inside and 1 or 0))<.002 then hover=inside and 1 or 0 end
+        if abs(hover-(target and 1 or 0))<.002 then hover=target and 1 or 0 end
+        if target then zone=target elseif hover==0 then zone=nil end
         Draw(false)
-        if not inside and x==0 and y==0 and hover==0 and intro==1 then
+        -- Retain the existing inexpensive visibility/reduced-motion guard
+        -- while hovered, but settled layers never rewrite their geometry.
+        if not target and hover==0 and intro==1 then
             active=false;Draw(true);return false
         end
         return true
@@ -86,7 +81,8 @@ function L.Attach(surface,render,opts)
         intro=0;Draw(true);D.Wake()
     end
     function D.IsActive()return active end
-    function D.HookInput(frame)
+    function D.HookInput(frame,hoverZone)
+        inputs[#inputs+1]={frame=frame,zone=hoverZone}
         frame:HookScript("OnEnter",D.Wake)
         frame:HookScript("OnLeave",D.Wake)
     end
@@ -107,13 +103,16 @@ function L.Accent(surface,anchor,opts)
     light:SetTexture(GLOW);light:SetBlendMode("ADD");light:SetVertexColor(1,.70,.30)
     if light.EnableMouse then light:EnableMouse(false)end
     light:SetAlpha(0)
-    local function Paint(x,y,p,hover)
+    light:SetPoint("CENTER",anchor,"CENTER",0,0)
+    local lastW,lastH
+    local function Paint(p,hover)
         local alpha=(math.sin(p*math.pi)*.09+hover*.065)*(opts.strength or 1)
         if alpha<=.001 or Read(anchor.IsVisible or anchor.IsShown,anchor)~=true then light:SetAlpha(0);return end
         local w,h=Num(Read(anchor.GetWidth,anchor)),Num(Read(anchor.GetHeight,anchor))
         if not w or not h or w<=0 or h<=0 then light:SetAlpha(0);return end
-        light:SetSize(w*.82,h*.82)
-        light:ClearAllPoints();light:SetPoint("CENTER",anchor,"CENTER",x*w*.13,y*h*.13)
+        if w~=lastW or h~=lastH then
+            light:SetSize(w*.82,h*.82);lastW,lastH=w,h
+        end
         light:SetAlpha(alpha)
     end
     return L.Attach(surface,Paint,{motionOnly=opts.motionOnly,interactive=opts.interactive,duration=.6})

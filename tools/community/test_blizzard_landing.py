@@ -84,8 +84,12 @@ class BlizzardLandingTests(unittest.TestCase):
         living = read("UI/LivingSurfaces.lua")
         self.assertIn("M.Watch(key,1/30,Tick)", living)
         self.assertIn("ns.LivingSurfaces.Attach(layout,Paint", s)
+        self.assertNotIn("GetCursorPosition", living)
+        self.assertNotIn("L.Cursor", living)
+        self.assertNotIn("Place(crest", s)
+        self.assertIn('light:SetPoint("CENTER",anchor,"CENTER",0,0)', living)
         self.assertNotIn('SetScript("OnUpdate"', living)
-        self.assertLess(read("DuelsReimagined.toc").index(r"UI\\Motion.lua"), read("DuelsReimagined.toc").index(r"UI\\LivingSurfaces.lua"))
+        self.assertLess(read("DuelsReimagined.toc").index(r"UI\Motion.lua"), read("DuelsReimagined.toc").index(r"UI\LivingSurfaces.lua"))
 
     def test_mock_runtime(self):
         lua = shutil.which("lua5.1") or shutil.which("lua") or shutil.which("texlua")
