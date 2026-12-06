@@ -1063,6 +1063,13 @@ function Settings.SetVisualLayout(key,x,y,scale)
     db.visualLayouts[key]={x=Clamp(x,0,1),y=Clamp(y,0,1),scale=Clamp(scale,.5,2)}
     return true
 end
+-- Removing an override restores the renderer's original automatic default.
+function Settings.ResetVisualLayout(key)
+    if not visualKeys[key] then return false end
+    local db=ReadDB()
+    if db and type(db.visualLayouts)=="table" then db.visualLayouts[key]=nil end
+    return true
+end
 -- UIParent units, not scaled child units. Clamp the settled visual's
 -- footprint, keeping stored relative coordinates portable across resolutions.
 function Settings.ClampVisualLayout(x,y,scale,w,h,bw,bh)

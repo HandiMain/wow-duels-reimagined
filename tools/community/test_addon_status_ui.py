@@ -39,7 +39,8 @@ class AddonStatusUIContracts(unittest.TestCase):
         self.assertIn('Window.utility:SetWidth(offset)', nav)
         self.assertIn('local function FitFooter()', foot)
         self.assertIn('frame:HookScript("OnSizeChanged", FitFooter)', foot)
-        self.assertIn('reload:SetWidth(85 + 25 * ratio)', foot)
+        self.assertIn('reload:SetWidth(compact and 51 or 85 + 25 * ratio)', foot)
+        self.assertIn('edit = FooterButton("Edit Mode", 94', foot)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
 
     def test_custom_page_excludes_hall_art_and_uses_live_status(self):
@@ -90,11 +91,9 @@ class AddonStatusUIContracts(unittest.TestCase):
                                                (136, 110, 124, 104))]
             utility_width = sum(buttons) + 3 * (5 + 3 * ratio)
             utility_left = width - 187 - utility_width
-            # Earlier footer: build tag, icon, reset and reload.
-            # The left controls shrink with the same ratio.
-            left_edge = (247 + (12 + 12 * ratio - 24) +
-                         (105 + 27 * ratio) + (6 + 6 * ratio) +
-                         (85 + 25 * ratio))
+            # Conservative left footprint: existing build/handbook group,
+            # dedicated Edit Mode, compact Reset/Reload, and three gaps.
+            left_edge = 247 - 24 + 94 + 47 + 51 + 18
             self.assertGreaterEqual(utility_left - left_edge, 16)
             self.assertLess(width - 187, width - 169)
 

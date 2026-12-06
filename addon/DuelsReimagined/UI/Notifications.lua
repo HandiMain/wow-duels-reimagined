@@ -1003,7 +1003,7 @@ function N.ShowInstanceNotice(kind)
     return true
 end
 -- Isolated, inert sample view: uses exactly the live art and Paint routine.
-function N.CreateEmbedded(parent,layoutOnly)
+function N.CreateEmbedded(parent)
     local host=CreateFrame("Frame",nil,parent);host:SetSize(450,265);host:EnableMouse(false)
     local sample=CreateFrame("Frame",nil,host);sample:EnableMouse(false)
     sample:SetPoint("CENTER",host,"CENTER",0,-12)
@@ -1028,9 +1028,6 @@ function N.CreateEmbedded(parent,layoutOnly)
             local height=m.kind=="warning" and WARN_BODY or m.kind=="achievement" and ACH_BODY or BODY
             local extension=m.kind=="warning" and WARN_EXTENSION or m.kind=="achievement" and ACH_CONNECTOR-ACH_OVERLAP or CONNECTOR
             sample:SetSize(width,height+extension)
-            if layoutOnly then
-                host:SetSize(width,height+extension);sample:ClearAllPoints();sample:SetPoint("CENTER",host,"CENTER",0,0)
-            end
             view.panel:SetSize(width,height);view.panel:ClearAllPoints();view.panel:SetPoint("TOPLEFT",sample,"TOPLEFT")
             view.Paint(m);prior=state
         end

@@ -1069,7 +1069,6 @@ function H.ApplyPosition()
     H.positionAnchor,H.positionFormat=point,format
     if ns.Notifications then ns.Notifications.Reanchor() end
     AlignPreparation()
-    if ns.EditMode and ns.EditMode.RefreshReferences then ns.EditMode.RefreshReferences()end
 end
 local function StopDrag()
     if not dragging then return end

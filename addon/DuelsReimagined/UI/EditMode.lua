@@ -6,9 +6,9 @@ local Settings,Style=ns.Settings,ns.Style
 local C=Style.color
 local specs,order={},{}
 local guides,selectors={},{}
-local selectorBar,coordinateText,overlapText,referenceNote
+local selectorBar,coordinateText,overlapText
 local alignX,alignY
-local resultSample,notificationSample
+local resultSample
 local root,bar,box,tools,scaleText,slider,gridButton,snapButton,boxTitle
 local gridLines={}
 local scaleFill
@@ -91,7 +91,6 @@ function M.Register(spec)
     return true
 end
 function M.IsActive() return session~=nil end
-local function IsReference(spec)return spec.readonly or spec.attached and spec.attached()end
 local function Get(spec)
     if spec.get then return spec.get()end
     return Settings.GetVisualLayout(spec.key)
@@ -104,33 +103,19 @@ local function Entries()return session and session.entries or {}end
 local function Selected()return session and session.selected end
 local function Bound(entry,w,h)
     local spec=entry.spec
-    if spec.bounds then return spec.bounds(entry,w,h)end
     local bw,bh=spec.size()
     return {x=entry.x*w,y=entry.y*h,w=bw*entry.scale,h=bh*entry.scale}
-end
-function M.FrameBounds(f)
-    if not f or not f:IsShown() then return end
-    local ratio=Read(f.GetEffectiveScale,f)
-    local parentScale=Read(UIParent.GetEffectiveScale,UIParent)
-    local ok,cx,cy=pcall(function()return f:GetCenter()end)
-    local w,h=Read(f.GetWidth,f),Read(f.GetHeight,f)
-    if not ok or not Number(cx) or not Number(cy) or not ratio or not parentScale or parentScale<=0 or not w or not h then return end
-    ratio=ratio/parentScale
-    return {x=cx*ratio,y=cy*ratio,w=w*ratio,h=h*ratio}
 end
 local function Simultaneous(a,b)
     if a==b then return false end
     if a=="countdown" and b=="duelResult" or a=="duelResult" and b=="countdown" then return false end
-    if a=="widget" and b=="tournamentHUD" or a=="tournamentHUD" and b=="widget" then return false end
-    if a=="notifications" and (b=="countdown" or b=="duelResult" or b=="widget") or b=="notifications" and (a=="countdown" or a=="duelResult" or a=="widget") then return false end
-    if a=="boundaryCompass" and (b=="countdown" or b=="duelResult") or b=="boundaryCompass" and (a=="countdown" or a=="duelResult") then return false end
     return true
 end
 function M.Overlaps(a,b)
     return a and b and math.abs(a.x-b.x)<(a.w+b.w)/2-3 and math.abs(a.y-b.y)<(a.h+b.h)/2-3 or false
 end
 function M.CanOverlap(a,b)return Simultaneous(a,b)end
-local function MarkDirty(e)e.dirty=true end
+local function MarkDirty(e)e.dirty=true;e.reset=nil end
 local function Limit(e,s)
     if e.spec.min then s=math.max(e.spec.min,math.min(e.spec.max,s))end
     return s
@@ -179,10 +164,7 @@ local function RefreshGeometry()
         for j=i+1,#session.entries do
             local b=session.entries[j]
             if Simultaneous(a.spec.key,b.spec.key) and M.Overlaps(bounds[a.spec.key],bounds[b.spec.key]) then
-                -- The attached compass intentionally meets its widget edge.
-                if not ((a.spec.key=="widget" and b.spec.key=="boundaryCompass" or b.spec.key=="widget" and a.spec.key=="boundaryCompass") and Settings.Get("boundaryCompass")==true) then
-                    collisions[a.spec.key]=true;collisions[b.spec.key]=true;count=count+1
-                end
+                collisions[a.spec.key]=true;collisions[b.spec.key]=true;count=count+1
             end
         end
     end
@@ -193,28 +175,23 @@ local function RefreshGeometry()
         local b=bounds[e.spec.key]
         local selected=e==chosen
         if g then
-            g:SetShown(b~=nil and (not selected or IsReference(e.spec)))
+            g:SetShown(b~=nil and not selected)
             if b then
                 g:ClearAllPoints();g:SetPoint("CENTER",root,"BOTTOMLEFT",b.x,b.y);g:SetSize(math.max(1,b.w),math.max(1,b.h))
                 for _,line in ipairs(g.edges)do
                     line:SetColorTexture(collisions[e.spec.key] and 1 or .80,collisions[e.spec.key] and .36 or .61,.29,.80)
                 end
-                g:EnableMouse(not IsReference(e.spec))
+                g:EnableMouse(true)
             end
         end
         local selector=selectors[e.spec.key]
         if selector then selector:SetAlpha(selected and 1 or .75)end
     end
     local b=chosen and bounds[chosen.spec.key]
-    local reference=chosen and IsReference(chosen.spec)
-    box:SetShown(b~=nil and not reference)
-    tools:SetShown(b~=nil and not reference)
-    referenceNote:SetShown(reference==true)
-    if reference then referenceNote:SetText(chosen.spec.note or "This element follows its existing anchor.")end
+    box:SetShown(b~=nil)
+    tools:SetShown(b~=nil)
     if not b then coordinateText:SetText("Position unavailable");return end
-    coordinateText:SetText(reference and string.format("X: %.0f   Y: %.0f   •   Reference only",b.x-w/2,b.y-h/2) or
-        string.format("X: %.0f   Y: %.0f   •   Arrow keys: 1 / Shift: 10",b.x-w/2,b.y-h/2))
-    if reference then return end
+    coordinateText:SetText(string.format("X: %.0f   Y: %.0f   •   Arrow keys: 1 / Shift: 10",b.x-w/2,b.y-h/2))
     box:ClearAllPoints();box:SetPoint("CENTER",root,"BOTTOMLEFT",b.x,b.y);box:SetSize(b.w,b.h)
     tools:SetScale(math.min(1,math.max(.1,(w-24)/TOOLS_W)))
     tools:ClearAllPoints()
@@ -226,11 +203,8 @@ local function RefreshGeometry()
     scaleFill:SetWidth(math.max(1,TRACK_W*math.max(0,math.min(1,(s-.5)/1.5))))
     painting=true;slider:SetMinMaxValues(chosen.spec.min or .5,chosen.spec.max or 2);slider:SetValue(s);painting=false
 end
-function M.RefreshReferences()
-    if session and not painting then RefreshGeometry()end
-end
 local function Apply(e,w,h)
-    if IsReference(e.spec) then return end
+    if e.reset then e.x,e.y,e.scale=Default(e.spec)end
     local bw,bh=e.spec.size()
     local x,y,s=Clamp(e.x,e.y,Limit(e,e.scale),w,h,bw,bh)
     if not x then return end
@@ -257,7 +231,7 @@ end
 function M.Nudge(dx,dy)
     local e=Selected()
     local w,h=Screen()
-    if not e or not w or not Idle() or IsReference(e.spec) then return false end
+    if not e or not w or not Idle() then return false end
     e.x=e.x+dx/w;e.y=e.y+dy/h;MarkDirty(e);Paint();return true
 end
 local function SnapOthers(x,y,e,w,h,bw,bh)
@@ -294,8 +268,8 @@ local function Finish(save,reopen)
     session=nil
     if save then
         for _,e in ipairs(old.entries)do
-            if e.dirty and not IsReference(e.spec)then
-                if e.spec.save then e.spec.save(e.x,e.y,e.scale)
+            if e.dirty then
+                if e.reset then Settings.ResetVisualLayout(e.spec.key)
                 else Settings.SetVisualLayout(e.spec.key,e.x,e.y,e.scale)end
             end
         end
@@ -320,7 +294,7 @@ local function DragTick()
     if type(IsMouseButtonDown)=="function" and not IsMouseButtonDown("LeftButton") then StopDrag();HideGuides();return end
     local x,y=Cursor();local w,h=Screen()
     if not x or not w then StopDrag();return end
-    local e=Selected();if not e or IsReference(e.spec)then StopDrag();return end
+    local e=Selected();if not e then StopDrag();return end
     local bw,bh=e.spec.size()
     local dx,dy=x-drag.cx,y-drag.cy
     if drag.resize then
@@ -336,7 +310,7 @@ end
 local function BeginDrag(resize,button)
     if button~="LeftButton" or not session or not Idle() then return end
     local x,y=Cursor();if not x then return end
-    local e=Selected();if not e or IsReference(e.spec)then return end
+    local e=Selected();if not e then return end
     StopDrag();M.RestoreSample()
     drag={cx=x,cy=y,x=e.x,y=e.y,scale=e.scale,resize=resize}
     root:SetScript("OnUpdate",DragTick)
@@ -360,7 +334,21 @@ local function Check(parent,text,x,handler)
     end)
     return b
 end
-local function Build()
+local function ResetEntry(e)
+    e.x,e.y,e.scale=Default(e.spec);e.dirty=true;e.reset=true
+end
+function M.ResetSelected()
+    local e=Selected()
+    if not e or not Idle() then return false end
+    StopDrag();HideGuides();ResetEntry(e);Paint();M.RestoreSample();return true
+end
+function M.ResetAll()
+    if not session or not Idle() then return false end
+    StopDrag();HideGuides()
+    for _,e in ipairs(Entries())do ResetEntry(e)end
+    Paint(true);M.RestoreSample();return true
+end
+local function BuildRoot()
     if root then return end
     root=CreateFrame("Frame","DuelsReimaginedEditMode",UIParent)
     root:SetAllPoints(UIParent);root:SetFrameStrata("FULLSCREEN_DIALOG");root:SetFrameLevel(50)
@@ -401,6 +389,8 @@ local function Build()
     grip:SetScript("OnMouseUp",function()StopDrag();HideGuides()end)
     if ns.Tooltips then ns.Tooltips.Bind(grip,{title="Resize selected element",detail="Drag to resize the entire effect proportionally."}) end
 
+end
+local function BuildHeader()
     bar=CreateFrame("Frame",nil,root)
     bar:SetSize(BAR_W,BAR_H);bar:SetPoint("TOP",root,"TOP",0,-22)
     bar:SetFrameLevel(root:GetFrameLevel()+15);bar:EnableMouse(true)
@@ -423,13 +413,13 @@ local function Build()
     selectorBar:SetFrameLevel(root:GetFrameLevel()+15);selectorBar:EnableMouse(true);Panel(selectorBar,13)
     coordinateText=Style.Text(selectorBar,"",12,C.pale);coordinateText:SetPoint("TOPLEFT",selectorBar,"TOPLEFT",12,-38)
     overlapText=Style.Text(selectorBar,"",11,C.pale);overlapText:SetPoint("TOPLEFT",coordinateText,"BOTTOMLEFT",0,-3)
-    referenceNote=Style.Text(selectorBar,"",11,C.pale);referenceNote:SetPoint("RIGHT",coordinateText,"LEFT",0,0)
-    referenceNote:ClearAllPoints();referenceNote:SetPoint("TOPRIGHT",selectorBar,"TOPRIGHT",-12,-38)
-    referenceNote:SetWidth(390);referenceNote:SetWordWrap(false);referenceNote:SetJustifyH("RIGHT")
-    Style.ConstrainText(referenceNote,390,18,9)
-    referenceNote:Hide()
+    local resetAll=Button(selectorBar,"Reset All",112,function()M.ResetAll()end)
+    resetAll:SetPoint("TOPRIGHT",selectorBar,"TOPRIGHT",-10,-5)
+    if ns.Tooltips then ns.Tooltips.Bind(resetAll,{title="Reset all layouts",detail="Restore all positions and scales in Edit Mode. Save & Exit to apply; Cancel to discard."})end
     alignX=root:CreateTexture(nil,"OVERLAY");alignY=root:CreateTexture(nil,"OVERLAY")
     for _,line in ipairs({alignX,alignY})do line:SetColorTexture(.55,.87,1,.65);line:Hide()end
+end
+local function BuildTools()
     tools=CreateFrame("Frame",nil,root)
     tools:SetSize(TOOLS_W,TOOLS_H);tools:SetClampedToScreen(true)
     tools:SetFrameLevel(root:GetFrameLevel()+12);tools:EnableMouse(true)
@@ -457,19 +447,15 @@ local function Build()
     slider:SetScript("OnValueChanged",function(_,v)
         if painting or not session then return end
         v=Number(v);if not v or not Idle() then return end
-        local e=Selected();if not e or IsReference(e.spec)then return end
+        local e=Selected();if not e then return end
         e.scale=Limit(e,v);MarkDirty(e);Paint();M.RestoreSample()
     end)
     local preview=Button(tools,"Preview",90,function()
         local e=Selected()
-        if e and Idle() and not IsReference(e.spec) then StopDrag();e.spec.preview()end
+        if e and Idle() then StopDrag();e.spec.preview()end
     end)
     preview:SetPoint("LEFT",tools,"LEFT",246,0)
-    local reset=Button(tools,"Reset",82,function()
-        if not session then return end
-        local e=Selected();if not e or IsReference(e.spec)then return end
-        StopDrag();e.x,e.y,e.scale=Default(e.spec);MarkDirty(e);Paint();M.RestoreSample()
-    end)
+    local reset=Button(tools,"Reset",82,function()M.ResetSelected()end)
     reset:SetPoint("RIGHT",tools,"RIGHT",-10,0)
     root:SetScript("OnHide",function()if session then M.Cancel(true)end end)
     if type(root.SetPropagateKeyboardInput)=="function" then
@@ -493,6 +479,10 @@ local function Build()
         end
     end)
 end
+local function Build()
+    if root then return end
+    BuildRoot();BuildHeader();BuildTools()
+end
 local function PlaceSample(f,e,w,h)
     f:SetScale(e.scale);f:ClearAllPoints();f:SetPoint("CENTER",root,"BOTTOMLEFT",w*e.x/e.scale,h*e.y/e.scale);f:Show()
 end
@@ -510,57 +500,6 @@ local function RegisterExtras()
             end,sample=function()if resultSample then resultSample.Paint("won",1,"unranked");resultSample:Show()end end,
             preview=function()if resultSample then resultSample.Paint("lost",1,"unranked")end end,
             finish=function()if resultSample then resultSample:Hide()end end})
-    end
-    local U=ns.DuelBoundaryUI
-    if U and U.LayoutSize and not specs.boundaryCompass then
-        M.Register({key="boundaryCompass",label="BOUNDARY COMPASS",short="Compass",size=U.LayoutSize,min=.75,max=1.25,
-            attached=function()return Settings.Get("boundaryCompass")==true end,
-            note="Attached to Duel Widget • change attachment in Options.",
-            get=function()local x,y=Settings.GetVisualLayout("boundaryCompass");return x,y,Settings.Get("boundaryScale") or 1 end,
-            default=function()local x,y=Settings.DefaultVisualLayout("boundaryCompass");return x,y,1 end,
-            draft=U.SetLayoutDraft,sample=function()
-                if Settings.Get("boundaryCompass")==true then
-                    local x,y=Settings.GetVisualLayout("boundaryCompass");U.SetLayoutDraft(x,y,Settings.Get("boundaryScale") or 1)
-                end
-                U.ShowLayoutSample()
-            end,preview=U.ShowLayoutSample,finish=U.EndLayoutDraft,
-            bounds=function(e,w,h)
-                if Settings.Get("boundaryCompass")==true then return M.FrameBounds(U.LayoutFrame())end
-                local bw,bh=U.LayoutSize();return {x=e.x*w,y=e.y*h,w=bw*e.scale,h=bh*e.scale}
-            end,save=function(x,y,s)Settings.SetVisualLayout("boundaryCompass",x,y,1);Settings.Set("boundaryScale",s)end})
-    end
-    local H=ns.DuelHUD
-    if H and H.GetRegularNotificationAnchor and not specs.widget then
-        M.Register({key="widget",label="DUEL WIDGET",short="Widget",readonly=true,
-            note="Move the Widget normally • its own lock and position are unchanged.",
-            size=function()return 336,310 end,draft=function()end,sample=function()end,preview=function()end,finish=function()end,
-            bounds=function(_,w,h)
-                local b=M.FrameBounds(H.GetRegularNotificationAnchor())
-                if b then return b end
-                local x,y=Settings.GetDuelHUDPosition();local scale=Settings.Get("duelHUDScale") or 1
-                return {x=x*w,y=y*h,w=336*scale,h=310*scale}
-            end})
-    end
-    local N=ns.Notifications
-    if N and N.CreateEmbedded and H and H.GetRegularNotificationAnchor and not specs.notifications then
-        M.Register({key="notifications",label="NOTIFICATIONS",short="Notices",readonly=true,
-            note="Notifications follow the active Widget or tournament scoreboard.",
-            size=function()return 340,200 end,draft=function()end,
-            sample=function()
-                if not notificationSample then notificationSample=N.CreateEmbedded(root,true);notificationSample:SetFrameLevel(root:GetFrameLevel()+1)end
-                notificationSample.Paint("update",1);notificationSample:Show()
-            end,preview=function()end,finish=function()if notificationSample then notificationSample:Hide()end end,
-            bounds=function(_,w,h)
-                local widget=M.FrameBounds(H.GetRegularNotificationAnchor())
-                if not widget or not notificationSample then if notificationSample then notificationSample:Hide()end;return end
-                local scale=H.GetNotificationScale and H.GetNotificationScale() or 1
-                local nw,nh=notificationSample:GetWidth()*scale,notificationSample:GetHeight()*scale
-                local y=widget.y+widget.h/2+nh/2+2
-                if y+nh/2>h and widget.y-widget.h/2>nh+8 then y=widget.y-widget.h/2-nh/2-2 end
-                notificationSample:SetScale(scale);notificationSample:ClearAllPoints()
-                notificationSample:SetPoint("CENTER",root,"BOTTOMLEFT",widget.x/scale,y/scale);notificationSample:Show()
-                return {x=widget.x,y=y,w=nw,h=nh}
-            end})
     end
 end
 local function BuildGuide(spec)
@@ -594,7 +533,7 @@ function M.Open(key)
     Build()
     local wasOpen=ns.Window and ns.Window.frame:IsShown()
     session={entries={},byKey={},grid=true,snap=true,wasOpen=wasOpen}
-    local buttonWidth=math.min(128,(760-(#order-1)*5)/#order)
+    local buttonWidth=math.min(128,(632-(#order-1)*5)/#order)
     for i,k in ipairs(order)do
         local v=specs[k];local x,y,s=Get(v)
         local e={spec=v,x=x,y=y,scale=s};session.byKey[k]=e;session.entries[#session.entries+1]=e
@@ -609,7 +548,6 @@ function M.Open(key)
     session.selected=session.byKey[spec.key]
     if ns.Widgets then ns.Widgets.CloseChoices() end
     if wasOpen then ns.Window.frame:Hide() end
-    if ns.DuelBoundary and ns.DuelBoundary.IsPreviewing and ns.DuelBoundary.IsPreviewing() then ns.DuelBoundary.TogglePreview()end
     gridButton:SetChecked(true);snapButton:SetChecked(true)
     for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do root:RegisterEvent(e) end
     root:Show();DrawGrid(w,h);Paint(true);M.RestoreSample()

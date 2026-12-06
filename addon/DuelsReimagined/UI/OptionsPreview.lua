@@ -174,7 +174,7 @@ function P.Create(parent,onClose)
     local scenes={}
     local animationKey={}
     local playing=false
-    local stepTimer
+    local stepTimer,worldOwned
     local currentScene
     local colorEditor,colorButton,appliedColors,previewColors,previewScope
     local syncSounds=true
@@ -205,7 +205,7 @@ function P.Create(parent,onClose)
     previewEdge:SetAllPoints(viewport);previewEdge:SetTexture(MEDIA.."DuelResultVignette.tga");previewEdge:Hide()
     local hint=Style.Text(f,"Sample only · no duel activity",11,C.muted)
     hint:SetPoint("BOTTOM",f,"BOTTOM",0,9);hint:SetJustifyH("CENTER")
-    local picker,variant,play
+    local picker,variant,play,world
     local winButton,loseButton
     local flow={mode="ranked"}
     local function Stop()
@@ -216,6 +216,10 @@ function P.Create(parent,onClose)
         M.Stop(animationKey);playing=false;lastCue=nil
         if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if stepTimer then stepTimer:Cancel();stepTimer=nil end
+    end
+    local function StopWorld()
+        if worldOwned and ns.DuelBoundary.IsPreviewing() then ns.DuelBoundary.TogglePreview() end
+        worldOwned=false
     end
     local function CanPlay()
         if not f:IsVisible() or type(InCombatLockdown)~="function" then return false end
@@ -336,10 +340,12 @@ function P.Create(parent,onClose)
     function f.Refresh()
         if not f:IsVisible() then return end
         Stop();appliedColors=S.GetEffectColors and S.GetEffectColors() or nil
+        local showWorld=kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
+        if world:IsShown()~=showWorld then world:SetShown(showWorld);f.Layout() end
         Paint();f.RefreshEditor(false)
     end
     function f.Select(k,s)
-        Stop();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
+        Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if colorEditor and colorEditor:IsShown() and k~=kind then colorEditor.Cancel() end
         kind=k;state=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
         play.label:SetText(k=="flow" and "Play full sequence" or "Play preview")
@@ -352,6 +358,7 @@ function P.Create(parent,onClose)
         loseButton.plate:SetStyle(state=="lost" and "studioSelected" or "studioControl")
         if k=="flow" then variant:SetChoices(flowModes,flow.mode)
         elseif states[k] then variant:SetChoices(states[k],state) end
+        world:SetShown(k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
         if colorButton then colorButton:SetShown(ColorEligible())end
         f.Layout();Paint();f.RefreshEditor(true)
     end
@@ -391,7 +398,7 @@ function P.Create(parent,onClose)
         if kind=="flow" and playing then Stop();Paint();return end
         if not CanPlay() or not Enabled() then return end
         if kind=="flow" then
-            Stop()
+            Stop();StopWorld()
             if not C_Timer or type(C_Timer.NewTimer)~="function" then return end
             playing=true;play.label:SetText("Stop preview")
             GuardPreview()
@@ -425,11 +432,19 @@ function P.Create(parent,onClose)
             if v>=1 then playing=false;Paint() end
         end)
     end)
+    world=Style.StudioAction(f,"Position compass",8,false)
+    world:SetScript("OnClick",function()
+        if CanPlay() and ns.DuelBoundary then
+            local ok,why=ns.DuelBoundary.TogglePreview()
+            worldOwned=ok and ns.DuelBoundary.IsPreviewing() or false
+            if not ok and ns.Feedback then ns.Feedback.Toast(why,world)end
+        end
+    end)
     colorButton=Style.StudioAction(f,"Effect colors",nil,false)
     colorButton:SetScript("OnClick",function()
         if colorEditor and colorEditor:IsShown() then colorEditor.Cancel();return end
         if not ColorEligible() or not CanPlay() or not ns.EffectColorUI then return end
-        Stop()
+        Stop();StopWorld()
         if not colorEditor then
             colorEditor=ns.EffectColorUI.Create(f,function(config,scope)
                 previewColors,previewScope=config,scope
@@ -498,7 +513,8 @@ function P.Create(parent,onClose)
         local vh=math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
         viewport:SetHeight(vh)
         y=y+vh+7
-        local count=2+(ColorEligible() and 1 or 0)
+        local extra=world:IsShown() and world
+        local count=(extra and 3 or 2)+(ColorEligible() and 1 or 0)
         local split=count>3 and w<510
         local first=split and 2 or count
         local bw=math.min(164,(w-32-(first-1)*10)/first)
@@ -506,6 +522,11 @@ function P.Create(parent,onClose)
         play:ClearAllPoints();play:SetSize(bw,32);play:SetPoint("TOPLEFT",f,"TOPLEFT",start,-y)
         sync:ClearAllPoints();sync:SetSize(bw,32);sync:SetPoint("LEFT",play,"RIGHT",10,0)
         local anchor=sync
+        if extra then
+            extra:ClearAllPoints();extra:SetSize(bw,32)
+            if split then extra:SetPoint("TOPLEFT",play,"BOTTOMLEFT",0,-4)else extra:SetPoint("LEFT",sync,"RIGHT",10,0)end
+            anchor=extra
+        end
         if ColorEligible() then
             colorButton:ClearAllPoints();colorButton:SetSize(bw,32);colorButton:SetPoint("LEFT",anchor,"RIGHT",10,0)
             colorButton:Show()
@@ -520,12 +541,13 @@ function P.Create(parent,onClose)
         if f:IsVisible() then Paint() end
     end
     picker:SetChoices(choices,kind);variant:SetChoices(states.result,state);variant:Hide()
+    world:Hide()
     f:SetScript("OnSizeChanged",f.Layout)
-    f:SetScript("OnHide",function()Stop();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
+    f:SetScript("OnHide",function()Stop();StopWorld();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
     f:SetScript("OnShow",function()f.Layout();f.Refresh()end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent",function(_,event)Stop();if colorEditor and event~="PLAYER_REGEN_ENABLED" then colorEditor.Cancel()end;if f:IsVisible() then Paint()end end)
+    f:SetScript("OnEvent",function(_,event)Stop();StopWorld();if colorEditor and event~="PLAYER_REGEN_ENABLED" then colorEditor.Cancel()end;if f:IsVisible() then Paint()end end)
     return f
 end

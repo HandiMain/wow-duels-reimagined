@@ -57,6 +57,17 @@ ns.DuelCountdown={LayoutSize=function()return 480,240 end,
     EndLayoutDraft=function()draft=nil;finishes=finishes+1 end}
 ns.TournamentHUD={LayoutSize=function()return 480,240 end,SetLayoutDraft=function(x,y,s)tourDraft={x,y,s}end,
     ShowLayoutSample=noop,EndLayoutDraft=function()tourDraft=nil end}
+local resultFrame
+ns.DuelResult={LayoutSize=function()return 800,345 end,DefaultLayout=function()return .5,.74,1 end,
+    CreateEmbedded=function(parent,layoutOnly)
+        assert(layoutOnly);resultFrame=Frame("Frame",nil,parent);resultFrame.Paint=noop;return resultFrame
+    end}
+-- Any call into these owners is a regression: the editor must leave them alone.
+local function untouched()error("Widget family must not be edited")end
+ns.DuelHUD={GetRegularNotificationAnchor=untouched}
+ns.DuelBoundaryUI={LayoutSize=untouched,SetLayoutDraft=untouched}
+ns.DuelBoundary={IsPreviewing=untouched}
+ns.Notifications={CreateEmbedded=untouched}
 local count=#frames
 assert(loadfile("addon/DuelsReimagined/UI/EditMode.lua"))("DuelsReimagined",ns)
 local M=ns.EditMode
@@ -116,10 +127,30 @@ assert(M.Open());assert(M.Nudge(10,0));firstX=draft[1]
 assert(M.Select("tournamentHUD"));Slider():SetValue(.8)
 M.Save()
 assert(select(3,S.GetVisualLayout("tournamentHUD"))==.8 and S.GetVisualLayout("countdown")==firstX)
-assert(not M.CanOverlap("countdown","duelResult") and not M.CanOverlap("widget","tournamentHUD"))
+assert(not M.CanOverlap("countdown","duelResult"))
 assert(M.CanOverlap("countdown","tournamentHUD"))
 assert(M.Overlaps({x=50,y=50,w=20,h=20},{x=55,y=55,w=20,h=20}))
 assert(not M.Overlaps({x=50,y=50,w=20,h=20},{x=100,y=100,w=20,h=20}))
+-- Reset All only touches managed layouts. Cancel preserves prior overrides;
+-- Save removes overrides so automatic result defaults are restored too.
+S.SetVisualLayout("duelResult",.6,.6,.8)
+S.SetVisualLayout("boundaryCompass",.2,.3,1)
+S.SetDuelHUDPosition(.25,.35,"TOP")
+local prior=DuelsReimaginedDB.visualLayouts.boundaryCompass
+local priorHUD=DuelsReimaginedDB.duelHUDPosition
+assert(M.Open())
+for _,key in ipairs({"widget","notifications","boundaryCompass"})do assert(not M.Select(key))end
+assert(not Control("Widget") and not Control("Notices") and not Control("Compass"))
+assert(Control("Reset All"));Control("Reset All").scripts.OnClick()
+assert(draft[3]==1 and tourDraft[3]==1)
+assert(select(3,S.GetVisualLayout("duelResult"))==.8)
+M.Cancel(true)
+assert(select(3,S.GetVisualLayout("tournamentHUD"))==.8)
+assert(select(3,S.GetVisualLayout("duelResult"))==.8)
+assert(M.Open());Control("Reset All").scripts.OnClick();M.Save()
+for _,key in ipairs({"countdown","tournamentHUD","duelResult"})do assert(not DuelsReimaginedDB.visualLayouts[key],key)end
+assert(DuelsReimaginedDB.visualLayouts.boundaryCompass==prior and DuelsReimaginedDB.duelHUDPosition==priorHUD)
+assert(not resultFrame:IsShown())
 local sx,sy,ss=M.SnapPosition(.504,.505,1,1000,700,480,240,true,true)
 assert(sx==.5 and sy==.5 and ss==1)
 state={state="accepted",active={}};assert(not M.Open("countdown"))

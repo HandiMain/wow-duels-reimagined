@@ -167,7 +167,8 @@ local function Layout()
     if not root then return end
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
     if not Number(w) or not Number(h) or w<=0 or h<=0 then return end
-    local x,y,scale,saved=S.GetVisualLayout("duelResult")
+    local x,y,scale,saved
+    if S.GetVisualLayout then x,y,scale,saved=S.GetVisualLayout("duelResult")end
     if saved then
         x,y,scale=S.ClampVisualLayout(x,y,scale,w,h,W,H)
         if not x then return end
