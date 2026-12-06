@@ -65,10 +65,11 @@ class CompactPageDensityTests(unittest.TestCase):
 for _,width in ipairs({340,480,740,950,1320,1600}) do
     for _,height in ipairs({200,350,490,620,800}) do
         for _,scale in ipairs({.8,1,1.3,1.5}) do
-            local cw,bw,bh,top,ph=CategoryGeometry(width,height,scale)
+            local cw,bw,bh,top,ph,columns=CategoryGeometry(width,height,scale)
             assert(cw>0 and bw>0 and bh>0 and ph>=130)
-            assert(2*bw+8<=cw+.001)
-            assert(top>=2*bh+8+12)
+            assert(columns==2 or columns==4)
+            assert(columns*bw+(columns-1)*8<=cw+.001)
+            assert(top>=math.ceil(4/columns)*bh+(math.ceil(4/columns)-1)*8+12)
             local header=scale>1.2 and 48 or 38
             assert(ph-header-7>=75)
             local contentHeight=math.max(top+ph+3,height)

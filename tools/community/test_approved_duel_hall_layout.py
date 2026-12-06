@@ -47,7 +47,7 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
         o = read("UI/Options.lua")
         for text in ('local function CategoryGeometry(width,height,scale)',
                      'local two=width>=math.ceil(510*math.max(1,scale))',
-                     'local bw=math.max(1,(cw-gap)/2)',
+                     'local bw=math.max(1,(cw-gap*(columns-1))/columns)',
                      'scroll:SetPoint("TOPLEFT", Window.content, "TOPLEFT", 18, -76)',
                      'widget:LayoutForWidth(rowWidth,true,true)',
                      'settingsScroll:SetVerticalScroll(math.max(0,math.min(limit,settingsScroll:GetVerticalScroll())))'):

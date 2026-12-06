@@ -38,7 +38,7 @@ class CommunityUITests(unittest.TestCase):
         self.assertIn('local isCommunity = page.community == true', window)
         self.assertIn('watermark:SetShown(not isCustomPage)', window)
         self.assertIn("ns.Community.Show(isCommunity and page.key or nil)", window)
-        self.assertIn('ns.Options.Show(isOptions and page.key or nil)', window)
+        self.assertIn('ns.Options.Show((isOptions or isStudio) and page.key or nil)', window)
 
     def test_community_navigation_and_search(self):
         nav = content("UI/Navigation.lua")

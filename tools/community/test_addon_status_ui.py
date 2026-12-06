@@ -46,7 +46,7 @@ class AddonStatusUIContracts(unittest.TestCase):
         win, page = read("UI/Window.lua"), read("UI/AddonStatus.lua")
         self.assertIn('local isAddonStatus = page.addonStatus == true', win)
         self.assertIn('ns.AddonStatus.Show(isAddonStatus)', win)
-        self.assertIn('local isCustomPage = isOptions or isCommunity or isPatchNotes or isAddonStatus', win)
+        self.assertIn('local isCustomPage = isStudio or isOptions or isCommunity or isPatchNotes or isAddonStatus', win)
         self.assertIn('ns.AddonStatus = Status', page)
         self.assertIn('local snap = Presence.GetSnapshot()', page)
         self.assertIn('Presence.CheckNow()', page)

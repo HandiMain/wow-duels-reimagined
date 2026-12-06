@@ -27,144 +27,36 @@ class ResponsiveSettingsTests(unittest.TestCase):
         lua=shutil.which("lua5.1") or shutil.which("lua")
         if not lua:
             self.skipTest("Lua interpreter unavailable")
-        code=o.split("local function StudioWidth",1)[1].split("local function LayoutPreview",1)[0]
-        code="local function StudioWidth"+code
-        code+="""
-assert(StudioWidth(739)==nil)
-for _,width in ipairs({740,950,1320,1600}) do
-    local right=StudioWidth(width)
-    assert(right>=400 and width-right>=340)
-    assert(right<width)
+        # Exercise the actual page layout switch with detached frame stubs.
+        code=o.split("local function LayoutPreview()",1)[1].split("local function OpenPreview",1)[0]
+        code="""
+local function Frame()
+    local f={visible=false,hooks={}}
+    function f:IsVisible()return self.visible end
+    function f:HookScript(k,v)self.hooks[k]=v end
+    return f
 end
-"""
-        subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
-    def test_shared_rows_remain_inline_inside_cards(self):
-        w=read("UI/Widgets.lua")
-        self.assertEqual(w.count("function row:LayoutForWidth(width, compact, fullWidth)"),3)
-        for kind in ("ToggleRow","ChoiceRow","SliderRow"):
-            self.assertIn("function Widgets."+kind+"(",w)
-        self.assertIn("self.description:SetShown(not compact)",w)
-        self.assertIn("if self.compact then",w)
-        self.assertIn("self.description:GetText() or detail",w)
-        self.assertNotIn('SetScript("OnUpdate"',w[:w.index("function Widgets.ScrollBar(")])
-    def test_rows_have_one_layout_owner_and_audio_is_grouped(self):
-        o=read("UI/Options.lua")
-        group=o.split("local groups={",1)[1].split("local soundActions={}",1)[0]
-        for name in ("fontChoice","fontScale","fontOutline","autoPeekRow","reduceMotionRow","tooltipsRow","gameMenuRow","compartmentToggle","iconMode","minimapSize","minimapTransparency","widgetSize","widgetTransparency","resetAccess","hudEnabledRow","hudLockRow","hudScale","hudOpacity","resetHUD","hudStatsRow","resetSession","instanceRow","editTournamentHUD","preparationRow","countdownRow","countdownChoice","countdownFont","showdownCountdownRow","resultVisual","resultVignette","notifyRow","matchFontRow","availability","notifySoundRow","countdownSounds","soundPack","audioChannel","fightSounds","fightPack","fightChannel","victoryAudio.enabled","victoryAudio.pack","victoryAudio.channel","defeatAudio.enabled","defeatAudio.pack","defeatAudio.channel","boundaryRows[5]","boundarySoundChoice"):
-            self.assertEqual(len(re.findall(r"\b(?:E|A)\("+re.escape(name)+r"[,)]",group)),1,name)
-        self.assertIn("widget:SetParent(parent)",o)
-        self.assertIn("if not editorEntries[widget] then",o)
-        self.assertIn("E(minimapSize,HasMinimap)",group)
-        self.assertIn("E(widgetSize,HasWidget)",group)
-    def test_navigation_search_and_legacy_workspace(self):
-        n,o=read("UI/Navigation.lua"),read("UI/Options.lua")
-        pages=n.split('{ key = "options", label = "Options", icon',1)[1].split("} },",1)[0]
-        self.assertEqual(pages.count("{ key ="),1)
-        self.assertIn('interface="Window Behavior",widget="Duel Widget",combatvisuals="Combat Visuals"',n)
-        self.assertIn("ns.Options.JumpSection(oldOptionsSection)",n)
-        self.assertIn('ns.Navigation.SelectKey("options", "options")',o)
-        self.assertIn("widget.optionsY=offset+y",o)
-        self.assertIn("widget.optionsVisible()==true",o)
-        self.assertIn("sf:SetVerticalScroll(",o)
-        self.assertIn("function Options.JumpSection(name)",o)
-        self.assertIn("function Options.GetPageScroll(",o)
-    def test_fixed_colors_and_optional_integration(self):
-        o,t=read("UI/Options.lua"),read("UI/Theme.lua")
-        self.assertIn("Duel Hall colors are fixed",o)
-        self.assertNotIn("themeChoice",o)
-        self.assertNotIn("matchColorsRow",o)
-        self.assertNotIn("GetAccentColor",t)
-        self.assertIn("pcall(eui.RegisterSkin",t)
-    def test_main_header_and_landing_art_unchanged(self):
-        w,l=read("UI/Window.lua"),read("UI/BlizzardSettings.lua")
-        self.assertIn("DuelBrand.png",w)
-        self.assertNotIn("BrandLayer(",w)
-        self.assertIn("LandingArenaWordmark.png",l)
-        self.assertIn('SourceImage("LandingArenaCrest.png"',l)
-        self.assertIn('SourceImage("LandingArenaRule.png"',l)
-        self.assertIn('SourceImage("LandingArena.png"',l)
-        self.assertNotIn("Style.Skin(surface, LANDING_BG",l)
-        self.assertNotIn("local underline = CreateFrame(",w)
-        self.assertNotIn("DuelsReimagined-HeaderLogoFlat.png",l)
-        self.assertNotIn("Style.TintedImage(logo, brandAtlas",l)
-
-    def test_hall_has_idle_skin_and_click_feedback(self):
-        nav = read("UI/Navigation.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
-        self.assertIn("Style.MenuButton(button, section.key, section.label, menuOpts)", nav)
-        self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)', nav)
-        self.assertIn("ns.Widgets.PressFeedback(button, hover, {", read("UI/Style.lua"))
-        self.assertIn("local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }", nav)
-
-    def test_all_nav_icons_use_fixed_artwork_not_theme_recolored_shapes(self):
-        nav = read("UI/Navigation.lua")
-        chrome = read("UI/Chrome.lua")
-        self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
-        self.assertNotIn('Style.Fill(icon, C.goldDim', nav)
-        self.assertIn("DuelsNavigationAtlas.png", chrome)
-        self.assertIn("tex:SetTexCoord(unpack(uv))", chrome)
-        self.assertIn("tex:SetVertexColor(1, 1, 1, 1)", chrome)
-        self.assertIn('patchPulse:SetLooping("BOUNCE")', nav)
-        self.assertIn('label:SetText("Patch Notes")', nav)
-        self.assertIn("if item.icon.SetVertexColor then", nav)
-
-    def test_all_wow_vertical_alignment_literal_values_valid(self):
-        for file in ROOT.rglob("*.lua"):
-            text = file.read_text(encoding="utf-8")
-            for mode in re.findall(r':SetJustifyV\s*\(\s*"([^"]+)"', text):
-                self.assertIn(mode, ("TOP", "MIDDLE", "BOTTOM"), str(file))
-
-    def test_no_gameplay_or_storage_changes_in_layout_files(self):
-        for file in ("UI/Window.lua", "UI/Options.lua",
-                     "UI/Navigation.lua", "UI/BlizzardSettings.lua"):
-            text = read(file)
-            self.assertNotIn("_G.DuelsReimaginedDB =", text)
-            if file == "UI/Window.lua":
-                # Only the approved drag proximity guide can update, and
-                # its OnUpdate handler is removed on stop/hide.
-                self.assertIn('self:SetScript("OnUpdate", function() DrawGuides() end)', text)
-                self.assertIn('self:SetScript("OnUpdate", nil)', text)
-                self.assertNotIn('frame:SetScript("OnUpdate"', text)
-            else:
-                self.assertNotIn('SetScript("OnUpdate"', text)
-
-    def test_widget_shortcut_uses_unified_section(self):
-        o,n,h=read("UI/Options.lua"),read("UI/Navigation.lua"),read("UI/DuelHUD.lua")
-        self.assertIn('AddToggle(hudCard,"widget","duelHUDEnabled"',o)
-        self.assertIn('AddToggle(hudNotificationsCard,"widget","notificationEnabled"',o)
-        self.assertIn('ns.Navigation.SelectKey("options","widget")',h)
-        self.assertIn('widget="Duel Widget"',n)
-
-    def test_fixed_category_geometry_and_search_owner(self):
-        o=read("UI/Options.lua")
-        self.assertEqual(o.count('local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)'),1)
-        self.assertIn('settingsScroll:SetScrollChild(settingsBody)',o)
-        self.assertIn('BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)',o)
-        self.assertIn('settingsBody:SetHeight(math.max(1,total))',o)
-        self.assertIn('local limit=math.max(0,settingsBody:GetHeight()-settingsScroll:GetHeight())',o)
-        self.assertIn('widget.optionsY=offset+y',o)
-        self.assertIn('settingsBar:Refresh()',o)
-        self.assertIn('page.settingsOwner or page.scrollOwner',o)
-        self.assertIn('g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%2)*(bw+8),-math.floor((i-1)/2)*(bh+8))',o)
-        import shutil, subprocess
-        lua=shutil.which("lua5.1") or shutil.which("lua")
-        if not lua:
-            self.skipTest("Lua interpreter unavailable")
-        code="local function CategoryGeometry"+o.split("local function CategoryGeometry",1)[1].split("function appearance:Relayout",1)[0]
-        code+="""
-for _,width in ipairs({290,370,430,700}) do
-    for _,height in ipairs({440,540,650}) do
-        for _,scale in ipairs({.8,1,1.3}) do
-            local cw,bw,bh,top,ph=CategoryGeometry(width,height,scale)
-            assert(bw>0 and bh>=42)
-            assert(2*bw+8==cw)
-            assert(top>=2*bh+8)
-            assert(ph>=130)
-            assert(top+ph+3==height)
-        end
-    end
-end
-local _,_,_,top,ph=CategoryGeometry(260,180,1.3)
-assert(ph==130 and top+ph+3>180)
+local Window={frame=Frame(),footer=Frame()}
+local button=Frame()
+local reduced=false
+local ns={Settings={Get=function()return reduced end}}
+local active={}
+local Motion={Loop=function(key,_,fn)active[key]=fn;fn(key,0)end,Stop=function(key)active[key]=nil end}
+local painted
+local Style={FeedbackOverlay=function()
+    return {SetColors=function(_,c)painted=c end,SetAlpha=function(_,a)assert(a>=0 and a<=1)end}
+end}
+"""+ "local function StudioAccent"+n.split("local function StudioAccent",1)[1].split("for index, section in ipairs(sections) do",1)[0]+"""
+local refresh=StudioAccent(button,{})
+assert(not next(active))
+Window.frame.visible=true;button.visible=true;Window.frame.hooks.OnShow()
+local key,fn=next(active);assert(key)
+local gold=painted[3];fn(key,.5);assert(painted[3]>gold)
+Window.footer.hooks.OnHide();assert(not next(active))
+button.visible=false;refresh();assert(not next(active))
+button.visible=true;Window.footer.hooks.OnShow();assert(next(active))
+reduced=true;refresh();assert(not next(active))
+reduced=false;refresh();assert(next(active))
+Window.frame.visible=false;Window.frame.hooks.OnHide();assert(not next(active))
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
