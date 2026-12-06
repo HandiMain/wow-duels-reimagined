@@ -1,0 +1,661 @@
+# Duels Reimagined — BurstFX and Horizon Suite inspiration roadmap
+
+Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi's BurstFX, then Horizon Suite; include visual, technical, duel-specific and adjacent PvP systems. **56 distinct candidates (25 BurstFX, 31 Horizon). All are IDEAS / UNDECIDED.** The owner authorized research, brainstorming and saving the roadmap, not implementing the candidates. No runtime, asset, version, manifest or release changes are authorized by this document.
+
+## Resume here
+
+- **Active candidate: B01 — Coordinated Duel Effects.** Review B01 first; B02–B25 follow, then H01–H31. Discuss one candidate at a time: PROCEED / SKIP / MODIFY / DEFER. Preserve IDs and decisions. No fixed idea count: additional well-grounded candidates may be appended after owner agreement.
+- **Decisions: 0/56.** Do not treat a recommendation, visual approval, or a roadmap entry as BUILD AUTHORIZED.
+- Source baseline: `922a94d892ccbfbfc4fc966655baae31b95a3c9a`, matching workflow [47639374375](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47639374375) completed success. S23 visual cleanup complete; S24 offline analytics preparation automated PASS, production collection/attribution still gated on real evidence. The separate [Social Diary roadmap](SOCIAL_DIARY_ROADMAP.md), [S24 evidence gate](S24_METER_RESEARCH.md) and [release register](RELEASE_VERIFICATION.md) remain authoritative for their scope.
+- Owner cannot perform live testing until December 15, 2026. Ideas needing live evidence stay planned/conditional, not certified. Work offline only after explicit authorization. Do not revive skipped/deferred older candidates by renaming them; explicitly reconsider where noted. Release blockers outrank optional expansion. No release/main merge or new public feature claims.
+- For every candidate: inspect relevant Polestar source first, then Social Diary (standing instruction) and the originating reference; inspect actual DR owner/callers and client APIs. Discuss purpose, UI, behavior, empty/error states, settings, dependencies/exclusions, risk and tests. Major visual work requires realistic in-game concept approval then explicit build permission. Use one owner; no unapproved extras. Record commit and exact test evidence. After two regression-producing fixes stop/re-audit last verified baseline. Keep temporary samples isolated, remove after acceptance, keep offline tests outside installed addon.
+
+## Reference survey and boundaries
+
+Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (secondary standing review), Handi's BurstFX v0.1.0 Build 1004bugfix, Horizon Suite v6.17.0. Selective source inspection, not installation or live execution. File inventory and relevant excerpts were reviewed; further per-candidate code/API inspection is mandatory before design/build. No code or asset copied. Permission to learn/adapt is not an unlimited redistribution license; record actual license/notice review before any reuse. Some candidates are original extensions suggested by observed patterns, not features implemented in the reference addon.
+
+- **Polestar first:** Core/Profiles.lua 1–130 (one active settings table, scope, bounded typed import and undo); UI/Toasts.lua 214–350 (stack/lifecycle); UI/JourneyPanel.lua 663–747 (refresh/layout); UI/Trackers.lua 1–14, 59–70 (shared visibility/appearance); UI/LayoutCard.lua 1–14, 90–102 (preview snapshot); UI/QuickSettings.lua 1–12, 95–105; Nav/Journey.lua 1–14, 108–118; Nav/Pins.lua 1–14, 186–197; Maps/TravelPins.lua 1–14, 154–164; Gear/Tooltip.lua; Core/Search.lua 1–14, 406–417; UI/Welcome.lua 1–14; Polestar_Options/UI/Preview.lua 911–979 (isolated host/size). Adopt ownership, bounded read-only projections, context and restoration. Avoid copying complete skins/routes/guide engine or overriding the player's native UI.
+- **Social Diary second:** UI/Windows/Reunion/Queue.lua 1–155 (bounded queue, stale timer generations, combat); Capture/Matches.lua 1–14, 231–284, 506–514 (actual observed PvP sessions, not duel attribution proof); Core/People.lua 1–14 (versioned derived index); Core/Events.lua 1–14, 164–175 (real unregister); UI/Kit/List.lua 180–192, Pool.lua 27–38 (bounded reuse). Do not build another diary/notification owner.
+- **BurstFX:** DeveloperArchitecture.md and the selected files named below. Effect ownership, factual CDM edges vs cosmetic timing, successful-cast gate, character/settings boundaries, audio lifecycle, report triage, isolation/leak/repair, calibrated mover and subtle UI polish. Do not transplant its class-effect engine, CDM CVar bootstrap, per-spec profile engine, automatic repair, or expensive permanent scan. Its code is not proof of DR client compatibility.
+- **Horizon:** README plus selected source below, notably Platform.lua 1–18, 74–110: a namespace can exist even if the feature is absent; Focus run tracker uses wall-clock session identity, event-driven projection; Echo uses structured conversation state and dirty redraw; Vista uses map APIs; Insight/Essence render identity/gear; Augment styles/alerts; dashboard previews/news/guide. Adopt relevant patterns, not a general quest tracker, chat replacement, character sheet, minimap replacement, auto vendor, loot UI, or duplicated game notifications. Horizon's beta/API claims are source observations, not live verification of our current build.
+- **Current DR comparison:** source tree inventory; inspected UI/Motion.lua, DuelCountdown.lua, VersusClash.lua, DuelResult.lua, EditMode.lua, OptionsPreview.lua, AccessIcons.lua, AddonStatus.lua, ProfileMenu.lua, Feedback.lua, PreparationUI.lua, TournamentOverview/Organizer/Player/Host.lua, WarGamesArenaPicker.lua, Core/PerformanceInspector.lua, DiagnosticAudit.lua, PreparationRules.lua, AbilityKnowledge.lua, Presence.lua, WarGames.lua, HistoryRecap.lua, and prior roadmap/verification records. Existing native View Duelist Profile menu is already implemented; no duplicate proposed. Existing bronze UI, Studio, Handbook, S22 notifications, S23 comparison and S24 closed collection policy are retained.
+- Complexity labels are estimates, not test results. “High potential” means substantial player value **if feasibility is proven**, not recommended pre-release activation. Critical candidates are safety/verification ideas, not automatic permission to reopen code. File references are archive-relative leads; uninspected implementation details must be checked before approval.
+
+## Quick index
+| ID | Idea | Area | Priority | Complexity / main gate | Decision |
+|---|---|---|---|---|---|
+| B01 | Coordinated Duel Effects | Visual / technical | High | Medium; cancellation and combat tests | UNDECIDED |
+| B02 | Complete Duel Flow Preview | Visual / UX | High | Medium | UNDECIDED |
+| B03 | Screen-Safe Effects | Visual / accessibility | High | Medium; resolution QA | UNDECIDED |
+| B04 | Effect Color Designer | Visual / customization | Medium | Low–medium | UNDECIDED |
+| B05 | Presentation Timing | Visual / motion | Medium | Medium; timing boundaries | UNDECIDED |
+| B06 | Intelligent Audio Coordination | Technical / UX | High | Medium; live audio verification | UNDECIDED |
+| B07 | BurstFX Integration | New optional integration | High | Medium–high; two-addon test | UNDECIDED |
+| B08 | Personal Burst Window Analysis | Duel-specific / research | High potential | High; research and live verification | UNDECIDED |
+| B09 | Burst Window Comparisons | Duel-specific / analytics | High potential | High; depends on B08 | UNDECIDED |
+| B10 | Improved Preparation Context | Duel-specific / UX | High | Low–medium | UNDECIDED |
+| B11 | Advanced Layout Calibration | Visual / tools | High | Medium | UNDECIDED |
+| B12 | Interactive Landing Artwork | Visual | Medium | Medium; measure before retaining | UNDECIDED |
+| B13 | Settings Change Feedback | Visual / UX | Medium | Low | UNDECIDED |
+| B14 | Personal Presentation Profiles | Customization / reconsideration | Medium | High; storage scope and earlier decision | UNDECIDED |
+| B15 | Handi Addon Family | Community / visual | Medium | Low | UNDECIDED |
+| B16 | Feature Capability Intelligence | Technical / player UX | Critical | Medium; cross-client evidence | UNDECIDED |
+| B17 | Shared API Safety Contracts | Technical | Critical | Medium; targeted regressions only | UNDECIDED |
+| B18 | Intelligent Diagnostic Triage | Technical / support | High | Medium | UNDECIDED |
+| B19 | Missing and Duplicate Event Detection | Technical | Critical | Medium | UNDECIDED |
+| B20 | Resource Leak Sentinel | Technical / performance | Critical | Medium; actual WoW resource tests | UNDECIDED |
+| B21 | Safe Layout Recovery | Technical / recovery | High | Medium | UNDECIDED |
+| B22 | Storage and Migration Protection | Technical / data | Critical | High; storage and manifest tests | UNDECIDED |
+| B23 | Media Pack Intelligence | Technical / visual | High | Low–medium | UNDECIDED |
+| B24 | Localization Preparation | Accessibility / technical | High | High; translation and client verification | UNDECIDED |
+| B25 | Advanced Release Evidence | Technical / release | Critical | Low–medium; documentation and CI | UNDECIDED |
+| H01 | Duelist Objective Tracker | Duel-specific / UI | High | Medium | UNDECIDED |
+| H02 | Contextual Quick Actions | UX | High | Low–medium | UNDECIDED |
+| H03 | Personal Practice Sessions | New duel system | High | Medium–high | UNDECIDED |
+| H04 | Reusable Practice Routines | New duel system | Medium–high | Medium; H03 relationship | UNDECIDED |
+| H05 | Sparring Lobby | Major new system | High potential | High; peer gate | UNDECIDED |
+| H06 | Opt-In Challenger Availability | Major new system | High potential | High; privacy, transport and peer verification | UNDECIDED |
+| H07 | Practice Event Gatherings | Major new system | High potential | High; new product scope | UNDECIDED |
+| H08 | Team Lineups and Practice Rotations | Major new system | High potential | High; Retail native and Forever limits | UNDECIDED |
+| H09 | War Games Practice Worksheet | PvP / new feature | High | Medium; native result attribution optional | UNDECIDED |
+| H10 | Arena Practice Briefing | PvP / visual | Medium–high | Medium | UNDECIDED |
+| H11 | Tournament Participant Journey | Tournament / UX | High | Medium; live peer state | UNDECIDED |
+| H12 | Organizer Control Room | Tournament / UX | High | Medium–high; multiplayer state | UNDECIDED |
+| H13 | Event Invitation Composer | Community / PvP | High | Low–medium | UNDECIDED |
+| H14 | Duel Rendezvous Pins | Duel-specific / map | Medium–high | Medium–high; API and privacy | UNDECIDED |
+| H15 | Duel Self-Highlight | Gameplay accessibility | Medium | Medium–high; API/CVar verification | UNDECIDED |
+| H16 | Equipment Readiness | Duel-specific / QoL | Medium–high | Low–medium | UNDECIDED |
+| H17 | Gear Difference Review | Combat Review / visual | High | Medium | UNDECIDED |
+| H18 | Native Player Tooltip Duel Summary | Duel-specific / UI | High | Medium–high; native tooltip API/identity | UNDECIDED |
+| H19 | Intelligent Tooltip Placement | Visual / UX | Medium | Low–medium | UNDECIDED |
+| H20 | Pending Invitation Drawer | New interaction / reconsideration | Medium–high | High; cross-owner stale state | UNDECIDED |
+| H21 | Competitor Roster Tiles | Visual / PvP | Medium–high | Medium | UNDECIDED |
+| H22 | Expandable Detail Rows | Visual / UX | Medium | Low–medium | UNDECIDED |
+| H23 | Adaptive Studio Preview Dock | Visual / UX | Medium–high | Medium; layout QA | UNDECIDED |
+| H24 | Community and Release Stories | Community / visual | Medium | Low–medium | UNDECIDED |
+| H25 | Contextual Feature Guide Cards | UX | Medium | Low–medium | UNDECIDED |
+| H26 | Semantic Toast Framing | Visual | Medium | Low–medium | UNDECIDED |
+| H27 | Scoped UI Refresh Batching | Technical / performance | Critical | Medium; measured only | UNDECIDED |
+| H28 | Reusable Row Pool Contracts | Technical / performance | High | Medium | UNDECIDED |
+| H29 | Personal Practice Circles | New social / local system | Medium–high | Medium | UNDECIDED |
+| H30 | Shareable Event Recap | Community / reconsideration | Medium–high | Medium; consent and data scope | UNDECIDED |
+| H31 | PvP Practice Journal | Major new system beyond duels | High potential | High; scope, client API and live tests | UNDECIDED |
+
+## Recommended shortlist (subjective, not approvals or reordered queue)
+
+- **Visual / UX:** B01, B02, B03, B11, H01, H11, H17, H21.
+- **Engineering / release quality:** B16–B20, B22, B25, H27–H28. These address actual safety and verification boundaries; don't force broad refactors.
+- **Duel-specific:** B08–B10, H01, H03, H05–H06, H16–H18. Personal burst evidence is separate from S24 damage recovery.
+- **Ambitious new PvP directions:** H05–H09, H31. Scope private practice first; new peer features, gameplay APIs and persistence require separate design and live tests.
+- **Earlier decisions explicitly revisited:** B02 (R18), B14 (R23), B21 (narrow alternative to R15), B24 (R22), H14 (narrow R12 alternative), H20 (S22 no additional inbox), H30 (narrow R13 alternative). They are not approved.
+- **Not recommended:** replace Blizzard chat/character/minimap/quest tracker; automatic messaging, broad CVar changes, opponent cooldown/DR guessing (R07/R08 skipped), unrelated auto-vendor/loot systems, more achievement/reward toasts, revived Academy, battle pass, generic skin packs, replaying hidden combat log, fake duel or PvP results. Do not duplicate existing rank, tournament, notifications, profile, history, recorder, storage or communication owners.
+
+## BurstFX — detailed decision queue
+
+### B01 — Coordinated Duel Effects
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / technical. **Priority:** High. **Complexity / gates:** Medium; cancellation and combat tests.
+
+- **What / behavior:** One presentation arbitration policy for the existing confrontation, countdown, FIGHT, result, notification and tournament/showdown effects.
+- **Why useful:** Avoid stacked flashes, leftover overlays and sounds fighting each other; make each duel feel intentional.
+- **How we would improve/adapt it:** Keep DuelDetection as factual owner, Motion as animation owner and each existing renderer. Define exclusive visual lanes, priorities, cycle/generation cleanup and reduced-motion behavior; ordinary notifications retain their queue. Do not copy BurstFX's single-global-effect lock or change duel timing.
+- **Reference leads and existing owners:** Core/EffectCoordinator.lua 56–137; Core/Audio.lua 18–27; DR UI/DuelCountdown.lua, DuelResult.lua, Notifications.lua, VersusClash.lua, Motion.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B02 — Complete Duel Flow Preview
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** High. **Complexity / gates:** Medium.
+
+- **What / behavior:** Play one isolated sample sequence from invitation through result inside the existing Options Studio.
+- **Why useful:** Lets players see how their chosen countdown, audio, effects and result look together without finding an opponent.
+- **How we would improve/adapt it:** Reuse the same embedded renderers and existing preference values. Preview owns its own clock and cancel action, never detector events, fake duel records, achievement/rank changes or live audio handles. Keep individual previews. B01 contract first if required. This is a narrower reconsideration of R18 unified preview, not automatic approval.
+- **Reference leads and existing owners:** Core/EffectCoordinator.lua; UI/PresentationMover.lua 644–688; UI/CustomSettings.lua preview/test sound paths; Polestar_Options/UI/Preview.lua 911–979; DR UI/OptionsPreview.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B03 — Screen-Safe Effects
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / accessibility. **Priority:** High. **Complexity / gates:** Medium; resolution QA.
+
+- **What / behavior:** Keep large decorative effects around safe edge areas and away from the important action region.
+- **Why useful:** Less distraction while retaining the bronze cinematic atmosphere.
+- **How we would improve/adapt it:** Use authored bounds, screen size/scale and existing EditMode drafts; test overlap of our own overlays and avoid scanning other addon's protected frames. Reduce Motion keeps static equivalents; no automatic repositioning of Blizzard UI. Combine with B01 priorities, not another animation engine.
+- **Reference leads and existing owners:** Core/Effects.lua; UI/PresentationMover.lua 606–688; Polestar/UI/Trackers.lua; DR UI/EditMode.lua, DuelCountdown.lua, DuelResult.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B04 — Effect Color Designer
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / customization. **Priority:** Medium. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** One live color-and-strength control for tintable existing countdown, edge and notification art.
+- **Why useful:** Personalize effects without turning Options into a wall of RGB sliders.
+- **How we would improve/adapt it:** Reuse existing Style color controls and Studio. Restrict tint to authored masks, preserve semantic warning/outcome contrast, provide cancel/reset and color-safe presets; no recoloring of full character illustrations. Only expose controls for supported elements.
+- **Reference leads and existing owners:** UI/OverlayColorPicker.lua 328–470, 533–561; Core/OverlayColor.lua; DR UI/Options.lua, OptionsPreview.lua, Style.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B05 — Presentation Timing
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / motion. **Priority:** Medium. **Complexity / gates:** Medium; timing boundaries.
+
+- **What / behavior:** Tune existing non-gameplay animation speed or duration using live Studio feedback.
+- **Why useful:** A calmer or faster presentation suited to player preference and accessibility.
+- **How we would improve/adapt it:** Only control decorative entrance/exit/travel speed within a shared bounded pacing preference or existing motion settings; never change countdown, duel duration, real buff lifetime, expiry truth or tournament timers. Reduce Motion takes precedence. Assess whether one preset is enough before adding a slider.
+- **Reference leads and existing owners:** Classes/DeathKnight/SindragosasDescent.lua (presentation-only accent); Docs/DeveloperArchitecture.md successful-cast ownership; Core/Audio.lua 21–27; DR UI/Motion.lua, DuelCountdown.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B06 — Intelligent Audio Coordination
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / UX. **Priority:** High. **Complexity / gates:** Medium; live audio verification.
+
+- **What / behavior:** Coordinate sound ownership and interruption across existing countdown, notifications, result and Studio.
+- **Why useful:** Avoid noisy duplicates and late sounds after a cancelled duel or new screen.
+- **How we would improve/adapt it:** Audit CountdownAudio and InterfaceAudio, extend their existing handle/channel rules; no new parallel sound engine, no forced CVars, no hover audio, no audio-derived gameplay duration. Fade only where native sound handles support it; preserve user-selected channel and mute. Respect B01 lanes.
+- **Reference leads and existing owners:** Core/Audio.lua 18–60; UI/UISounds.lua 1–7, 79–152; DR Core/CountdownAudio.lua, InterfaceAudio.lua; UI/Notifications.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B07 — BurstFX Integration
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** New optional integration. **Priority:** High. **Complexity / gates:** Medium–high; two-addon test.
+
+- **What / behavior:** Investigate a small voluntary bridge between our own two addons so overlapping visual moments can coexist.
+- **Why useful:** Players using both Handi addons get fewer visual collisions and clearer compatibility information.
+- **How we would improve/adapt it:** Read actual documented/exported interfaces before building; neither addon force-loads or depends on the other. Prefer cosmetic arbitration or public capability reporting, not commanding another addon's effects or inventing a bridge. Feature availability is checked independently; never share hidden game values.
+- **Reference leads and existing owners:** Core/EffectCoordinator.lua 47–137; Core/Modules.lua; UI/AddonFamily.lua 102–124; DR UI/Options.lua integrations.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B08 — Personal Burst Window Analysis
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / research. **Priority:** High potential. **Complexity / gates:** High; research and live verification.
+
+- **What / behavior:** Investigate annotating the player's own evidenced offensive power windows in Combat Review.
+- **Why useful:** Understand when a major offensive window began/ended relative to already recorded activations and health.
+- **How we would improve/adapt it:** Use recorder's existing bounded event model; validate public readable CDM evidence separately on both clients. Read successful casts as activations only, not a buff duration; actual active/inactive edges must be observable. No guessed duration, opponent tracking, forced Cooldown Manager setting or hidden value bypass. If unavailable, keep only existing observed casts.
+- **Reference leads and existing owners:** Core/PowerWindowTracker.lua 962–1079, 1090–1185; Core/CastAccentTracker.lua 118–226; Docs/DeveloperArchitecture.md; DR Core/CombatRecorder.lua, AbilityKnowledge.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B09 — Burst Window Comparisons
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / analytics. **Priority:** High potential. **Complexity / gates:** High; depends on B08.
+
+- **What / behavior:** Compare verified self-window timing, overlap with own observed spells and recovery context across two compatible recorded duels.
+- **Why useful:** Makes the new Comparison tab more actionable without inventing performance grades.
+- **How we would improve/adapt it:** Requires B08 verified window schema and compatible client/build/spec records. Use common elapsed scale, visible missing intervals and exact timeline jumps. Do not infer damage from buff presence or introduce hidden opponent timelines. Separate from S24 damage data.
+- **Reference leads and existing owners:** Core/PowerWindowTracker.lua 1090–1152; Core/CastAccentTracker.lua 294–336; DR Core/CombatReviewAnalysis.lua, UI/CombatComparisonUI.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B10 — Improved Preparation Context
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / UX. **Priority:** High. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Make existing preparation checks explain observed prerequisites, unknown values and why a relevant action is unavailable.
+- **Why useful:** Reduce confusing warnings without more mandatory checks or automated actions.
+- **How we would improve/adapt it:** Extend PreparationRules/DuelPreparation and the existing HUD rows, with client/class gating, identity and readable readiness only outside restricted contexts. Never assume a cooldown's readiness establishes an active window; never block a duel or auto-buff. Keep the approved automatic-check UX.
+- **Reference leads and existing owners:** Core/RuntimeSafety.lua 43–140; Core/PowerWindowTracker.lua 1158–1185; Core/HeroTalents.lua; DR Core/PreparationRules.lua, DuelPreparation.lua; UI/PreparationUI.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B11 — Advanced Layout Calibration
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / tools. **Priority:** High. **Complexity / gates:** Medium.
+
+- **What / behavior:** Show the existing HUD, countdown, result, boundary and notification anchor geometry together in an out-of-combat layout rehearsal.
+- **Why useful:** Makes alignment and overlap obvious at different UI scales and resolutions.
+- **How we would improve/adapt it:** Extend the existing EditMode registry and draft/save/cancel semantics; no second mover or permanent calibration overlay. Use actual scale and safe margins, optional coordinate labels in edit mode, snap and reset per element. Do not move unrelated add-ons.
+- **Reference leads and existing owners:** UI/PresentationMover.lua 484–560, 606–688; Polestar/UI/LayoutCard.lua 1–14, 90–102; DR UI/EditMode.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B12 — Interactive Landing Artwork
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual. **Priority:** Medium. **Complexity / gates:** Medium; measure before retaining.
+
+- **What / behavior:** A subtle layered depth response to cursor movement on the approved landing artwork.
+- **Why useful:** Premium sense of depth without a constantly animated wallpaper.
+- **How we would improve/adapt it:** Reuse separate background/emblem/wash assets and Motion; track only while the landing hero is visible and interacted with, small bounded offsets, return to rest, fully static under Reduce Motion. Preserve approved art/composition. Reconsider motion scope in light of earlier choppy transitions; skip if no measured visual benefit.
+- **Reference leads and existing owners:** UI/LandingParallax.lua 13–76; UI/Parallax.lua; DR UI/Window.lua, Motion.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B13 — Settings Change Feedback
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** Medium. **Complexity / gates:** Low.
+
+- **What / behavior:** Clarify saved/applied/reset state and reload-required changes at the exact control.
+- **Why useful:** Players know their change worked, especially for controls with deferred application.
+- **How we would improve/adapt it:** Extend Feedback and the existing control factory only where missing; use a short pulse, textual confirmation, and explicit reload reason when truly required. Do not add badges to every field or a second toast system. Already present confirmation/discovery features are not duplicated.
+- **Reference leads and existing owners:** UI/SettingsPolish.lua 142–195, 349–375; UI/InteractionSkin.lua 123–154; DR UI/Feedback.lua, Options.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B14 — Personal Presentation Profiles
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Customization / reconsideration. **Priority:** Medium. **Complexity / gates:** High; storage scope and earlier decision.
+
+- **What / behavior:** Named personal visual setups for different play contexts using existing preferences.
+- **Why useful:** Switch appearance/audio/layout without manually redoing dozens of settings.
+- **How we would improve/adapt it:** Reconsider R23 (skipped presets) explicitly. Start with one local user-saved appearance snapshot and restore, not automatic environment switches, imports or progression copies. Polestar's scoped validated profiles are a stronger data model than unrestricted copying. No account/character mixing; consent/gameplay flags excluded.
+- **Reference leads and existing owners:** Core/Experience.lua 302–324, 950–1061; Core/CharacterSettings.lua 410–466; Polestar/Core/Profiles.lua 1–130; DR Core/Settings.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B15 — Handi Addon Family
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Community / visual. **Priority:** Medium. **Complexity / gates:** Low.
+
+- **What / behavior:** A modest catalog of Handi-authored products in the existing Community/Integrations area.
+- **Why useful:** Give the addons a coherent identity and help users see optional compatibility.
+- **How we would improve/adapt it:** Show installed versus loaded status, confirmed metadata and explicit existing destination links. Do not create a second Community page, advertise unreleased features as live, download anything or create dependencies. B07 optional integration may link here.
+- **Reference leads and existing owners:** UI/AddonFamily.lua 1–6, 54–124, 376–479; DR UI/Community.lua, Options.lua, AddonStatus.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B16 — Feature Capability Intelligence
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / player UX. **Priority:** Critical. **Complexity / gates:** Medium; cross-client evidence.
+
+- **What / behavior:** Explain the difference between installed, loaded, available on this client, restricted now, and verified functioning.
+- **Why useful:** Avoid green indicators that imply a feature actually works just because a namespace exists.
+- **How we would improve/adapt it:** Extend Client, AddonStatus and Diagnostics with shared bounded capability contracts; no new health engine or constant probes. Horizon Platform.lua confirms Forever may expose namespaces for absent gameplay. Keep live evidence separate from static support, and expose reasons in existing UI.
+- **Reference leads and existing owners:** Core/RuntimeSafety.lua 43–140; Core/PowerWindowTracker.lua 1158–1185; Horizon core/Platform.lua 1–18, 74–110; DR Core/Client.lua, UI/AddonStatus.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B17 — Shared API Safety Contracts
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical. **Priority:** Critical. **Complexity / gates:** Medium; targeted regressions only.
+
+- **What / behavior:** Audit repeated secret/readability wrappers and standardize only the inconsistent or unsafe paths.
+- **Why useful:** Reduce Lua errors, bad nil/zero conversions and incompatible client behavior.
+- **How we would improve/adapt it:** Read actual callers and reuse proven safe contracts incrementally. Guard nested tables and values before comparison/index/format; no fallback to invented zero or guessed identity. No bulk rewrite or new combat polling; preserve current verified modules and performance.
+- **Reference leads and existing owners:** Core/RuntimeSafety.lua 43–140; DR Core/CombatRecorder.lua, DuelDetection.lua, DuelMeterResearch.lua, Group.lua, Communication.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B18 — Intelligent Diagnostic Triage
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / support. **Priority:** High. **Complexity / gates:** Medium.
+
+- **What / behavior:** Group incidents by stable failure signature, compare matching-context scans and summarize likely root causes.
+- **Why useful:** A single broken dependency no longer looks like many independent failures; regressions are easier to locate.
+- **How we would improve/adapt it:** Extend existing Diagnostics/DiagnosticAudit; preserve full details and uncertainty. Distinguish new, recurring, resolved and incomparable evidence by client/build/context. No automatic root-cause claim or repair; no secret values or private identifiers in default support report.
+- **Reference leads and existing owners:** Diagnostics/Intelligence.lua 571–641; Diagnostics/IncidentRecorder.lua 451–507; DR Core/Diagnostics.lua, DiagnosticAudit.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B19 — Missing and Duplicate Event Detection
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical. **Priority:** Critical. **Complexity / gates:** Medium.
+
+- **What / behavior:** Account for expected, attempted and completed reactions to one verified duel cycle or UI operation.
+- **Why useful:** Detect missing results/notifications and duplicate saves/effects even when no Lua error occurs.
+- **How we would improve/adapt it:** Add bounded counters/trace assertions to relevant existing owners and offline tests, not another gameplay detector. Correlate by existing exact cycle/record IDs; expected is derived from approved conditions, not every cast. No extra permanent event handlers; reset generation on lifecycle.
+- **Reference leads and existing owners:** Core/CastAccentTracker.lua 131–205; Diagnostics/DiagnosticsRegression.lua; Docs/DeveloperArchitecture.md diagnostics philosophy; DR Core/DuelDetection.lua, CompetitiveLifecycle.lua; UI/Notifications.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B20 — Resource Leak Sentinel
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / performance. **Priority:** Critical. **Complexity / gates:** Medium; actual WoW resource tests.
+
+- **What / behavior:** Compare resource snapshots before and after repeatable open/close, preview and cancellation operations.
+- **Why useful:** Find frames, timers, subscriptions or animation handles that accumulate invisibly.
+- **How we would improve/adapt it:** Reuse DiagnosticAudit.Resources and existing performance tool. Compare warm baselines after lazy allocation, bounded scenarios, allow known pools, verify teardown; use offline fixtures first and opt-in live audit only later. Do not claim memory leak from one GC sample or automatically destroy resources.
+- **Reference leads and existing owners:** Diagnostics/LeakSentinel.lua; Diagnostics/Isolation.lua; Diagnostics/ReleaseGate.lua 235–285; DR Core/DiagnosticAudit.lua 230–248, PerformanceInspector.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B21 — Safe Layout Recovery
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / recovery. **Priority:** High. **Complexity / gates:** Medium.
+
+- **What / behavior:** Offer a narrow, previewable repair for invalid/off-screen addon layout coordinates.
+- **Why useful:** Recover a usable window without resetting duels, ranks, favorites or character data.
+- **How we would improve/adapt it:** Reuse Settings normalization and EditMode reset; detect the invalid field, show what would change, require explicit confirm and support undo. No automated destructive fix or sweeping restore. This is a bounded reconsideration distinct from skipped R15 general backup/recovery.
+- **Reference leads and existing owners:** Diagnostics/SafeRepair.lua; UI/LayoutReset.lua; Polestar/UI/LayoutCard.lua; DR Core/Settings.lua, UI/EditMode.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B22 — Storage and Migration Protection
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / data. **Priority:** Critical. **Complexity / gates:** High; storage and manifest tests.
+
+- **What / behavior:** Review account/character ownership, version migrations and exact target-root writes.
+- **Why useful:** Preserve preferences, notes and character-specific progression across updates and failures.
+- **How we would improve/adapt it:** Use current Settings and CompetitiveStorage owners; validate and stage only needed migrations with idempotent tests, old/new/malformed roots, relog and character switch. No new SavedVariables, automatic wiping, or blanket migration reruns. This is release-hardening work, not a storage redesign.
+- **Reference leads and existing owners:** Core/CharacterSettings.lua 284–306, 410–466; Core/Migrations.lua; Core/MigrationFinalize.lua; Docs/DeveloperArchitecture.md; Polestar/Core/Profiles.lua 1–48.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B23 — Media Pack Intelligence
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / visual. **Priority:** High. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Improve existing sound/artwork availability and missing-media fallback.
+- **Why useful:** Players see which optional packs can actually play and avoid blank art or repeated failed sound calls.
+- **How we would improve/adapt it:** Extend CountdownAudio and existing pack checks; validate manifest paths, installed/readable state and licensing; separate availability from actual playback. Lazy reference optional art where practical, no mass preloading or silent media substitution. Use default bronze fallback.
+- **Reference leads and existing owners:** Core/Packs.lua 1–40; Core/Audio.lua; UI/WelcomeSpecArt.lua 1–6; DR Core/CountdownAudio.lua, UI/OptionsPreview.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B24 — Localization Preparation
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Accessibility / technical. **Priority:** High. **Complexity / gates:** High; translation and client verification.
+
+- **What / behavior:** Prepare UI strings and native duel-system detection for supported languages.
+- **Why useful:** Make UI readable and prevent translated native duel messages from breaking evidence collection.
+- **How we would improve/adapt it:** Explicitly revisit deferred R22 final pre-release localization. Inventory strings/format arguments and localized Blizzard constants; fallback to English for missing translations; test long text, surnames, realm handling, pluralization and actual localized events. No promise of full translation or non-English live support without evidence.
+- **Reference leads and existing owners:** Core/Localization.lua; Locales/*.lua; Polestar/UI/Welcome.lua; DR Core/DuelDetection.lua, UI/Style.lua, HandbookContent.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### B25 — Advanced Release Evidence
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / release. **Priority:** Critical. **Complexity / gates:** Low–medium; documentation and CI.
+
+- **What / behavior:** A single durable report of exact commits, automated checks, actual in-game evidence, unresolved blockers and feature readiness.
+- **Why useful:** Make December 15 tests efficient and prevent old green checks being mistaken for current live proof.
+- **How we would improve/adapt it:** Extend existing release register/CI artifacts and diagnostics summary, do not reintroduce a shipping developer lab. Scope by client/build, preserve SKIP/unverified, verify actual run conclusions. No main merge, package publishing or automated claim of readiness.
+- **Reference leads and existing owners:** Diagnostics/ReleaseGate.lua 235–285; Diagnostics/ReportWorkflow.lua; Diagnostics/Intelligence.lua 571–641; DR docs/RELEASE_VERIFICATION.md, tools/community/preflight.py.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+## Horizon Suite — detailed decision queue
+
+### H01 — Duelist Objective Tracker
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / UI. **Priority:** High. **Complexity / gates:** Medium.
+
+- **What / behavior:** A compact contextual goal strip for an explicitly pinned daily/weekly challenge, practice goal or upcoming tournament action.
+- **Why useful:** Players can follow a chosen goal without opening the whole profile during gameplay.
+- **How we would improve/adapt it:** Extend existing Challenges/Profile/HUD projection; one or very few relevant goals, no quest replacement, no duplicate counters, no combat obstruction. Hide when irrelevant; derive progress from actual local history/challenge records only. Use existing Options only if a preference is warranted.
+- **Reference leads and existing owners:** modules/Focus/providers/FocusAchievements.lua; modules/Focus/rendering/FocusAggregator.lua 43–162; Polestar/UI/Trackers.lua; DR Core/Challenges.lua, UI/ChallengesUI.lua, DuelHUD.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H02 — Contextual Quick Actions
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** UX. **Priority:** High. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Prioritize the existing quick actions according to current state: review after a recorded duel, next round when due, or invitation response when pending.
+- **Why useful:** Find the relevant action with less menu navigation.
+- **How we would improve/adapt it:** Extend the existing Quick Actions/AccessIcons and Search routes, not another launcher or dashboard. Preserve stable options and player choice, no automatic rematch/accept, no actions from stale or unsupported states. Show one clear reason if unavailable.
+- **Reference leads and existing owners:** modules/Focus/rendering/FocusAggregator.lua; options/dashboard/DashboardContext.lua; Polestar/UI/QuickSettings.lua 1–12, 95–105; DR UI/AccessIcons.lua, Search.lua, Feedback.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H03 — Personal Practice Sessions
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** New duel system. **Priority:** High. **Complexity / gates:** Medium–high.
+
+- **What / behavior:** Start a named local practice session with a goal and optional planned rounds; show actual completed duels and a short recap.
+- **Why useful:** Organize purposeful practice beyond automatic historical session grouping.
+- **How we would improve/adapt it:** Use HistoryRecap.SessionGroups and exact record IDs, not a second win/loss store. Explicit start/finish, bounded saved draft or session reference, pause/abandon distinction; no reward/rating changes or fake matches. If reload persistence is approved, store real epoch boundaries under character ownership.
+- **Reference leads and existing owners:** modules/Focus/scenarios/FocusRunTracker.lua 1–28; DR Core/HistoryRecap.lua 221–262, PersonalRecords.lua, UI/HistoryRecapUI.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H04 — Reusable Practice Routines
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** New duel system. **Priority:** Medium–high. **Complexity / gates:** Medium; H03 relationship.
+
+- **What / behavior:** Save a short manual routine such as practice three openers, defensive timing, review one duel.
+- **Why useful:** Give players a repeatable training structure without a scripted coach or revived Academy.
+- **How we would improve/adapt it:** Attach user-selected tasks to H03 or existing Combat Review notes; mark manual completion explicitly, automatically fill only independently observed facts. No automatic advice, skill grade, fake achievements or class guide promises. Keep simple templates, not a new tutorial system.
+- **Reference leads and existing owners:** modules/Focus/FocusClickConfig.lua; modules/Focus/providers/FocusAchievements.lua; modules/Focus/scenarios/FocusScenarioRegistry.lua; DR UI/CombatReviewDashboard.lua notes, Core/HistoryRecap.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H05 — Sparring Lobby
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Major new system. **Priority:** High potential. **Complexity / gates:** High; peer gate.
+
+- **What / behavior:** A private practice lobby where invited players can see who is ready, agree to a duel or series, and rotate practice partners.
+- **Why useful:** Make organized practice more convenient than repeated whispers or informal instructions.
+- **How we would improve/adapt it:** Start with existing explicitly invited group and existing presence/readiness/Showdown owners. No global matchmaking or auto-pair/auto-accept. Ready is only an explicit acknowledged state; missing replies unknown. Real peer protocol, client/faction eligibility, expiry, consent and disconnects require design and multiplayer proof.
+- **Reference leads and existing owners:** modules/Echo/EchoCompose.lua 50–108; modules/Focus/scenarios/FocusScenarioRegistry.lua; modules/Augment/LootRoll/AugmentRollTally.lua 91–102; DR Core/Group.lua, Presence.lua, ShowdownSession.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H06 — Opt-In Challenger Availability
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Major new system. **Priority:** High potential. **Complexity / gates:** High; privacy, transport and peer verification.
+
+- **What / behavior:** A short-lived voluntary 'Available to practice' signal to eligible known addon peers.
+- **Why useful:** Help nearby friends or existing group members find a partner without claiming global matchmaking.
+- **How we would improve/adapt it:** Session-only explicit opt-in, expiry, clear stop action, no automatic broadcast to strangers or remote population claims. Reuse scoped Presence/Communication; missing peers unknown, no scan of all players. Start within verified group scope; broader discovery is separate research. Does not alter always-on profile sharing.
+- **Reference leads and existing owners:** modules/Echo/EchoCompose.lua 68–108; modules/Echo/EchoStore.lua 334–345; DR Core/Presence.lua, OpponentDiscovery.lua, Communication.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H07 — Practice Event Gatherings
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Major new system. **Priority:** High potential. **Complexity / gates:** High; new product scope.
+
+- **What / behavior:** Schedule a casual training meetup or club night without a tournament bracket or ranked requirement.
+- **Why useful:** Organize social PvP activities even for people who do not want competitive elimination.
+- **How we would improve/adapt it:** Reuse proven tournament time/registration concepts but model a distinct noncompetitive gathering. First design local/manual planning; only later approved peer invite flow. Explicit time zone, limited participants, cancel/reschedule, no implied global visibility or fabricated attendance. Avoid a second scheduler.
+- **Reference leads and existing owners:** modules/Focus/scenarios/FocusScenarioRegistry.lua; options/dashboard/DashboardNewsLogic.lua 23–55; DR Core/TournamentRegistration.lua, TournamentState.lua, UI/TournamentHost.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H08 — Team Lineups and Practice Rotations
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Major new system. **Priority:** High potential. **Complexity / gates:** High; Retail native and Forever limits.
+
+- **What / behavior:** A private training roster with agreed teams, captains, ready status and manual rotation between rounds.
+- **Why useful:** Makes War Games and group PvP practice useful beyond individual duels.
+- **How we would improve/adapt it:** Extend the existing group and War Games setup where supported; no duplicate ready-check protocol, auto group changes or fake roster knowledge. Forever can only show manual group practice if native team challenge unsupported. Respect role eligibility, empty seats and real peer consent.
+- **Reference leads and existing owners:** modules/Augment/LootRoll/AugmentRollTally.lua 91–102; modules/Focus/rendering/FocusAggregator.lua; DR Core/Group.lua, WarGames.lua, UI/WarGames.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H09 — War Games Practice Worksheet
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** PvP / new feature. **Priority:** High. **Complexity / gates:** Medium; native result attribution optional.
+
+- **What / behavior:** Plan a scrimmage objective and record explicit post-match practice notes alongside the selected arena and team setup.
+- **Why useful:** Useful to small teams even if no automatic War Game result API exists.
+- **How we would improve/adapt it:** Build within existing War Games view; notes/manual outcomes clearly marked MANUAL, exact match association only if observed. No ranked results, fabricated kills, rating or automatic claims of winner. Reuse existing local notes/persistence contract after approval. H08 and H31 may inform later layout.
+- **Reference leads and existing owners:** modules/Focus/scenarios/FocusRunTracker.lua; modules/Echo/EchoHistory.lua 1–17; DR Core/WarGames.lua, UI/WarGames.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H10 — Arena Practice Briefing
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** PvP / visual. **Priority:** Medium–high. **Complexity / gates:** Medium.
+
+- **What / behavior:** Extend the existing arena picker with compact arena practice cards: actual map, selected mode and manually entered practice goal.
+- **Why useful:** Teams can agree what they want to practice on a map before a native challenge.
+- **How we would improve/adapt it:** Reuse current arena map IDs and preview, verify map-specific content before adding factual descriptions. No fabricated tactical map data, safe-spot suggestions from guesses, opponent positions, or auto-routing. Retail native War Games only; images require rights.
+- **Reference leads and existing owners:** modules/Vista/VistaMapPin.lua 40–90; modules/Focus/scenarios/FocusScenarioRegistry.lua; Polestar/Nav/Pins.lua; DR UI/WarGamesArenaPicker.lua, Core/WarGames.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H11 — Tournament Participant Journey
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Tournament / UX. **Priority:** High. **Complexity / gates:** Medium; live peer state.
+
+- **What / behavior:** Show a clear progression of registration, eligibility, ready, upcoming match, result and next step.
+- **Why useful:** Reduce confusion during the entire tournament without opening multiple pages.
+- **How we would improve/adapt it:** Extend TournamentPlayer/HUD read-only projections of existing session state. One primary action, explicit unavailable/disconnected states, no automatic acceptance or predicted bracket results. Honor existing host rules, UTC schedule and disconnection timer.
+- **Reference leads and existing owners:** modules/Focus/scenarios/FocusScenarioRegistry.lua; modules/Presence/PresenceScenario.lua; DR UI/TournamentPlayer.lua, TournamentHUD.lua, Core/TournamentSession.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H12 — Organizer Control Room
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Tournament / UX. **Priority:** High. **Complexity / gates:** Medium–high; multiplayer state.
+
+- **What / behavior:** Consolidate existing organizer tools into a prioritized overview of actual next actions and unresolved participant issues.
+- **Why useful:** Hosts can spot pending matches, readiness gaps and conflicting results faster.
+- **How we would improve/adapt it:** Improve existing TournamentOrganizer rather than introduce new administration or adjudication engine. Derive rows from canonical bracket/session, distinguish verified/local/unknown, respect host migration and cancellation restrictions. No automated forfeits beyond approved existing rules.
+- **Reference leads and existing owners:** modules/Focus/rendering/FocusAggregator.lua; modules/Augment/LootRoll/AugmentRollTally.lua; DR UI/TournamentOrganizer.lua, Core/TournamentState.lua, TournamentRecovery.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H13 — Event Invitation Composer
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Community / PvP. **Priority:** High. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Create a readable invitation from an actual tournament or practice-event record.
+- **Why useful:** Players can share time, format and venue without retyping the details.
+- **How we would improve/adapt it:** Open an explicit native chat input or offer copyable text; user chooses recipient and sends. No automatic whispers, spam, hidden chat filters, cross-faction sends or fabricated attendance. Reuse existing chat flow and respect chat lockdown/focus.
+- **Reference leads and existing owners:** modules/Echo/EchoCompose.lua 50–108, 139–147; modules/Echo/EchoSend.lua 127–186; DR Core/Commands.lua, UI/TournamentHost.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H14 — Duel Rendezvous Pins
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / map. **Priority:** Medium–high. **Complexity / gates:** Medium–high; API and privacy.
+
+- **What / behavior:** Let a player save or share a single manually chosen meeting point for an upcoming duel/practice event.
+- **Why useful:** Find the agreed meeting place without claiming where duelists are currently located.
+- **How we would improve/adapt it:** Explicitly reconsider narrower variant of skipped R12 hotspots; use native map waypoint only when supported and clicked, with readable map/coordinates and faction/world/instance checks. No global hotspot claims, live position tracking, forced map pins, route engine or automatic travel. Prefer Polestar/native navigation handoff.
+- **Reference leads and existing owners:** modules/Vista/VistaMapPin.lua 40–90, 167–210; modules/Vista/VistaTeleports.lua 334–419; Polestar/Nav/Journey.lua 108–118, Nav/Pins.lua 1–14; DR tournament/practice event UI.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H15 — Duel Self-Highlight
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Gameplay accessibility. **Priority:** Medium. **Complexity / gates:** Medium–high; API/CVar verification.
+
+- **What / behavior:** Investigate Blizzard's native self-highlight outline/circle/icon specifically around eligible duel play.
+- **Why useful:** Help identify one's own character amid spell effects.
+- **How we would improve/adapt it:** Reference only native supported feature; opt-in, never manipulate CVar/protected UI in combat if forbidden, preserve and restore player-owned state and coexist with other addons. No opponent outline, hidden identity or artificial target marker. If safe ownership is not possible, explain native setting instead.
+- **Reference leads and existing owners:** modules/Augment/SelfHighlight/AugmentSelfHighlight.lua 1–110; DR UI/DuelHUD.lua, Core/DuelDetection.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H16 — Equipment Readiness
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / QoL. **Priority:** Medium–high. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** One unobtrusive readiness item for truly relevant readable equipment problems such as broken gear.
+- **Why useful:** Prevent starting a practice fight with unexpectedly unusable equipment.
+- **How we would improve/adapt it:** Add only if actual client behavior affects the duel; integrate into existing automatic Preparation checks, no auto-repair, bag/mail alerts or generic vendor automation. Distinguish unknown durability from broken. Never inspect opponent gear without permitted data.
+- **Reference leads and existing owners:** modules/Augment/Alerts/AugmentAlertsDurability.lua 1–100; DR Core/PreparationRules.lua, DuelPreparation.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H17 — Gear Difference Review
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Combat Review / visual. **Priority:** High. **Complexity / gates:** Medium.
+
+- **What / behavior:** Show meaningful slot changes between existing loadout snapshots and supported local gear context.
+- **Why useful:** Understand changed equipment when comparing duels, rather than scrolling full gear lists.
+- **How we would improve/adapt it:** Extend S08's existing snapshot/Comparison projection; exact item/slot IDs and readable item info, no current item data presented as old snapshot, no universal gear score or inferred PvP effectiveness. Hide unchanged slots and expand on click. No new storage owner or remote inspect spam.
+- **Reference leads and existing owners:** modules/Essence/EssenceCore.lua 410–493; modules/Insight/InsightItemTooltip.lua 46–57, 264–312; Polestar/Gear/Tooltip.lua; DR Core/CombatRecorder.lua loadout, UI/CombatReviewDashboard.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H18 — Native Player Tooltip Duel Summary
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / UI. **Priority:** High. **Complexity / gates:** Medium–high; native tooltip API/identity.
+
+- **What / behavior:** Add a compact optional/read-only duel-history summary to a supported Blizzard player tooltip.
+- **Why useful:** Recognize previous opponents without opening the full player profile.
+- **How we would improve/adapt it:** Extend existing exact local identity and history lookups; show observed meetings/results and verified cached profile info only where safe. No network request on hover, no name-only cross-realm guesses, no replacement of Blizzard tooltip, no enemy health/cooldown tracker. Coexist with Insight/other addons.
+- **Reference leads and existing owners:** modules/Insight/InsightPlayerTooltip.lua 85–115; Polestar/Gear/Tooltip.lua; DR UI/Tooltips.lua, ProfileMenu.lua, Core/PersonalHistory.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H19 — Intelligent Tooltip Placement
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** Medium. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Make existing premium tooltips choose a comfortable edge and avoid covering their originating control or clipping off screen.
+- **Why useful:** Keep explanations readable in compact layouts and at unusual scales.
+- **How we would improve/adapt it:** Extend Tooltips placement only, retain accepted gold border and font. Use actual frame bounds and one fallback position; no native tooltip replacement or permanent cursor tracking. Respect Escape, focus, clipping and combat gates.
+- **Reference leads and existing owners:** modules/Insight/InsightCursorAnchor.lua 18–70; DR UI/Tooltips.lua, Style.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H20 — Pending Invitation Drawer
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** New interaction / reconsideration. **Priority:** Medium–high. **Complexity / gates:** High; cross-owner stale state.
+
+- **What / behavior:** One compact view of currently actionable duel/series/practice/tournament invitations.
+- **Why useful:** Recover an invitation if the transient notification is gone, without a chat inbox.
+- **How we would improve/adapt it:** Explicitly reconsider S22's no-extra-inbox scope; only pending structured requests with exact existing owner/token and expiry, not a permanent notification archive. No duplicate transport, auto-accept, fake invites or new chat replacement. If existing HUD actions already suffice, skip.
+- **Reference leads and existing owners:** modules/Echo/EchoStore.lua 334–345, 427–449; modules/Echo/EchoTiles.lua 596–656; DR Core/PeerAgreement.lua, ShowdownSession.lua, TournamentRegistration.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H21 — Competitor Roster Tiles
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / PvP. **Priority:** Medium–high. **Complexity / gates:** Medium.
+
+- **What / behavior:** Improve dense participant/captain displays using compact visual cards for name, class, observed role and real readiness.
+- **Why useful:** Scan teams and tournament players more quickly without reading large tables.
+- **How we would improve/adapt it:** Use existing participant identity and group/roster projections, same actions and selection. Avoid replacing proven bracket geometry; make compact cards responsive and keyboard/controller friendly. Unknown status has a text label, no color-only meaning.
+- **Reference leads and existing owners:** modules/Echo/EchoTiles.lua 278–471, 596–656; modules/Essence/EssenceCore.lua 417–493; DR UI/TournamentOrganizer.lua, WarGames.lua, AddonStatus.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H22 — Expandable Detail Rows
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** Medium. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Keep roster or dense history rows compact, with an explicit expanded detail view when selected.
+- **Why useful:** See important facts without overcrowding the page.
+- **How we would improve/adapt it:** Reuse existing HistoryScroll and native expansion/selection pattern; use on a proven cluttered list only, not a global redesign. No hidden essential rank/result labels; preserve scroll/focus and row identity. Prior S17 history improvements remain intact.
+- **Reference leads and existing owners:** options/dashboard/DashboardAccordionCard.lua 178–195; DashboardModuleGuide.lua 155–166; DR UI/HistoryScroll.lua, TournamentOrganizer.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H23 — Adaptive Studio Preview Dock
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** Medium–high. **Complexity / gates:** Medium; layout QA.
+
+- **What / behavior:** Allow the existing Studio preview to use space intelligently at narrow or wide window sizes.
+- **Why useful:** Keep settings legible without shrinking the preview until unreadable.
+- **How we would improve/adapt it:** Improve approved Studio's existing right-side geometry; when cramped, allow a temporary expanded/pull-out preview or stack, never a second permanent settings window. Close on context changes and combat; no unapproved default redesign. B02 can reuse same host.
+- **Reference leads and existing owners:** options/dashboard/DashboardPreviewPullout.lua 109–150; Polestar_Options/UI/Preview.lua 911–979; DR UI/OptionsPreview.lua, Options.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H24 — Community and Release Stories
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Community / visual. **Priority:** Medium. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** A small curated feed of actual update highlights, supported events and verified community announcements in Community or Patch Notes.
+- **Why useful:** Make changes easier to discover without overwhelming players with long patch lists.
+- **How we would improve/adapt it:** Use locally authored, version/date-gated content and existing update-read state; no fabricated news, live external feeds, new popup spam or false event availability. Link to exact existing pages; only keep one unseen indicator.
+- **Reference leads and existing owners:** options/dashboard/DashboardNewsLogic.lua 23–55, 147–179; DR UI/PatchNotesData.lua, PatchNotes.lua, Community.lua, Core/UpdateNotices.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H25 — Contextual Feature Guide Cards
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** UX. **Priority:** Medium. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Provide short expandable help and a deep link to the relevant existing Handbook chapter beside complex features.
+- **Why useful:** Players learn a specific workflow without rereading the entire tutorial.
+- **How we would improve/adapt it:** Extend existing Feedback/Handbook routes, no second onboarding system or mandatory popups. Use actual player context and feature availability. Focus on War Games/tournament/Combat Review steps that current help does not cover. Do not repeat S15/S16 already shipped behavior.
+- **Reference leads and existing owners:** options/dashboard/DashboardModuleGuide.lua 155–166; Polestar/UI/Welcome.lua 1–14; DR UI/Handbook.lua, HandbookContent.lua, Feedback.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H26 — Semantic Toast Framing
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Visual. **Priority:** Medium. **Complexity / gates:** Low–medium.
+
+- **What / behavior:** Give warnings, accomplishments and informational events appropriate restrained framing while keeping the accepted bronze notification identity.
+- **Why useful:** Recognize urgency quickly without reading every notification.
+- **How we would improve/adapt it:** Keep S22 queue/content/expiry and artwork; adjust existing shared chrome, icon and hierarchy only where useful. No six new style presets or duplicated toasts, no color-only warning signal or noisy animation. Design image approval before any visual change.
+- **Reference leads and existing owners:** modules/Augment/ToastStyles/AugmentToastStyles.lua 171–181; modules/Augment/Alerts/AugmentAlertsQueue.lua; Polestar/UI/Toasts.lua 214–350; DR UI/Notifications.lua, NotificationContent.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H27 — Scoped UI Refresh Batching
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / performance. **Priority:** Critical. **Complexity / gates:** Medium; measured only.
+
+- **What / behavior:** Coalesce bursts of changes into one refresh of the affected visible page or section.
+- **Why useful:** Prevent unnecessary layout churn during repeated events or preference updates.
+- **How we would improve/adapt it:** Measure current bottlenecks first; reuse existing refresh methods and dirty flags, cancel on hide/combat, keep important state transitions immediate. No permanent OnUpdate, global rewrite or delayed gameplay truth. Compare before/after offline counts and live performance later.
+- **Reference leads and existing owners:** modules/Focus/FocusEvents.lua 117–151; modules/Echo/EchoRedraw.lua 28–63; Social Diary Core/People.lua 1–14; DR UI/Navigation.lua, Options.lua, CompetitiveUI.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H28 — Reusable Row Pool Contracts
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / performance. **Priority:** High. **Complexity / gates:** Medium.
+
+- **What / behavior:** Ensure recycled rows reset stale labels, click targets, hover state and textures, and allocate only visible needs.
+- **Why useful:** Avoid stale links and excessive allocations across large lists.
+- **How we would improve/adapt it:** Extend existing HistoryScroll and row-specific pooling only where tests show a problem; don't introduce a parallel list framework. Test repeated selection/filter/resize/empty states, stale row clicks, detached data, pool warm-up plateau. Preserve approved UI.
+- **Reference leads and existing owners:** modules/Focus/rendering/FocusEntryPool.lua 539–598; modules/Echo/EchoRedraw.lua; Social Diary UI/Kit/List.lua 180–192, Pool.lua 27–38; DR UI/HistoryScroll.lua, CombatComparisonUI.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H29 — Personal Practice Circles
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** New social / local system. **Priority:** Medium–high. **Complexity / gates:** Medium.
+
+- **What / behavior:** Create small named local groups of favorite opponents or training partners for filtering practice history and selecting invitations.
+- **Why useful:** Organize friends/rivals without a guild system or public network.
+- **How we would improve/adapt it:** Use exact existing player identities and favorites where supported; store group membership as local preference, not new duplicated history. No notes resurrection (R09 skipped), hidden tracking, automatic invites or forced sharing. Keep list bounded and remove membership without deleting duel history.
+- **Reference leads and existing owners:** modules/Echo/EchoGroups.lua 1–20, 35–102; modules/Echo/EchoStore.lua 449–485; Social Diary Core/People.lua; DR Core/Rivalries.lua, UI/RivalriesUI.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H30 — Shareable Event Recap
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Community / reconsideration. **Priority:** Medium–high. **Complexity / gates:** Medium; consent and data scope.
+
+- **What / behavior:** Generate an explicit concise tournament, series or practice-session summary from real available results.
+- **Why useful:** Share a finished event with friends or community without copying screenshots manually.
+- **How we would improve/adapt it:** Narrow reconsideration of skipped R13 broad data export. Use existing recap projection, explicit copy only, label partial/manual results, exclude private GUIDs/transport details and no automatic publication. Only include real participants/results with appropriate visibility. Do not create an export database.
+- **Reference leads and existing owners:** modules/Focus/scenarios/FocusRunTracker.lua 1–28; modules/Echo/EchoHistory.lua 1–17; DR Core/HistoryRecap.lua, TournamentState.lua, UI/TournamentChampions.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+### H31 — PvP Practice Journal
+
+**Decision / status:** UNDECIDED / IDEA. **Area:** Major new system beyond duels. **Priority:** High potential. **Complexity / gates:** High; scope, client API and live tests.
+
+- **What / behavior:** A separate local activity view for actual arena, battleground and War Games practice, with notes and supported match evidence.
+- **Why useful:** Extend the addon into a broader PvP improvement companion without contaminating duel rankings.
+- **How we would improve/adapt it:** Start with explicit manual practice entries or native verified match lifecycle, separated from duel history/rating/achievements; never assume a PvP instance is a War Game or invent scoreboard stats. Investigate client-specific APIs and Social Diary match capture; only verified summaries, clear unknowns, no opponent tracker, global ladder or second damage meter. Requires independent design/authorization after release-critical work.
+- **Reference leads and existing owners:** modules/Focus/scenarios/FocusRunTracker.lua 1–28; modules/Focus/scenarios/FocusScenarioRegistry.lua; Social Diary Capture/Matches.lua 1–14, 231–284, 506–514; DR Core/WarGames.lua, CombatRecorder.lua.
+- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+## Decision log
+
+| Date | ID | Decision | Scope / evidence / next |
+|---|---|---|---|
+| 2026-12-06 | B01–B25, H01–H31 | UNDECIDED | Owner authorized research and durable idea roadmap. No runtime modifications. Begin B01 discussion. |

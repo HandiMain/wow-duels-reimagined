@@ -4,8 +4,10 @@ Established 2026-12-03 at the owner's request to preserve the entire discussion 
 
 ## Resume here
 
+**New idea queue (2026-12-06):** [BURSTFX_HORIZON_ROADMAP.md](BURSTFX_HORIZON_ROADMAP.md), resume B01. Owner requested a new source-inspired brainstorm, not automatic implementation. Social Diary S24 remains gated for live collection; this new queue does not change it.
+
 - **ACTIVE CHECKPOINT: S24 — Advanced Post-Duel Analytics / CONDITIONAL BUILD AUTHORIZED.** Owner cannot test before December 15; prepare validated metrics, safe attachment, Breakdown, Comparison and Narrative offline, keep live attribution policy closed. Research probe available for real verification.
-- Last verified automated baseline: 187c1d2 (workflow 47638389173 success). Native incoming/outgoing research corrections verified. Offline analytics preparation CI pending.
+- Last verified automated baseline: 922a94d (workflow 47639374375 success). Offline S24 analytics preparation passed; actual meter attribution and collection are not live verified.
 - Next: verify offline analytics CI; December 15 real Retail/Forever probe evidence and targeted production collector verification. Do not populate verified profile table without client/build-specific proof. Remove temporary research instrument before public release.
 - S01–S07 and S15–S17 accepted; S08–S14 retain their documented individual statuses (S14 remaining illustrated empty states deferred); S19–S24 remain ideas. Do not silently revive skipped/deferred items. Update this checkpoint with every development commit; newer evidence supersedes historical log entries below.
 - Owner testing workflow (2026-12-03): when a candidate requires a visual/functional test, add only a minimal clearly marked temporary preview or fake UI data, isolated from real storage, rankings, achievements, networking and progression. After owner acceptance, remove all temporary in-game fake data, test-only controls and preview wiring. Owner refinement: combine that cleanup with the next authorized candidate's implementation in a single focused update; do not carry the previous fixture past that update. If no further build follows, clean up separately before release. Keep offline automated regression fixtures outside the installed addon; ordinary new players receive a clean build. Never imply fake data verifies real gameplay.
