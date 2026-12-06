@@ -1,4 +1,5 @@
 local _,ns=...
+local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
 -- Illustrated handbook: manual access plus account-wide first-open offer.
 local H={};ns.Handbook=H
 local S,M=ns.Style,ns.Motion
@@ -81,7 +82,7 @@ local function Bookmark(parent,chapter,fn)
     b.selected=Plate(true,-1);b.selected:SetAlpha(0)
     local hover=Plate(true,0);hover:SetAlpha(0)
     Emblem(b,chapter.art-1,12,4,24)
-    b.label=Text(b,chapter.short,13,controlText,false,false)
+    b.label=Text(b,L(chapter.short),13,controlText,false,false)
     b.label:SetJustifyV("MIDDLE");At(b.label,b,40,2,130,28)
     S.ConstrainText(b.label,130,28,10)
     b:SetScript("OnClick",fn)
@@ -113,13 +114,13 @@ end
 local function Render()
     local chapter=chapters[index]
     local content=chapter.spreads[spread]
-    heading:SetText(content.title);rightHeading:SetText(content.right);intro:SetText(content.intro);tip:SetText(content.tip);note:SetText(content.note)
+    heading:SetText(L(content.title));rightHeading:SetText(L(content.right));intro:SetText(L(content.intro));tip:SetText(L(content.tip));note:SetText(L(content.note))
     local artIndex=chapter.art-1
     local x,y=artIndex%4,math.floor(artIndex/4)
     sketch:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
     for i,r in ipairs(rows) do
         local source=content.steps[i]
-        r.title:SetText(source[1]);r.body:SetText(source[2])
+        r.title:SetText(L(source[1]));r.body:SetText(L(source[2]))
     end
     local cell=chapter.art-1
     local u,v=(cell%8)/8,.5+math.floor(cell/8)/8
@@ -132,8 +133,10 @@ local function Render()
     local canBack=index>1 or spread>1
     local last=index==#chapters and spread==#chapter.spreads
     back:SetEnabled(canBack);back:SetAlpha(canBack and 1 or .48)
-    nextButton.label:SetText(last and "Finish" or "Next  >")
-    number:SetText("Chapter "..index.."/"..#chapters.."  |  "..spread.."/"..#chapter.spreads)
+    nextButton.label:SetText(last and L("Finish") or L("Next  >"))
+    local format="Chapter %d/%d  |  %d/%d"
+    local F=ns.Localization and ns.Localization.Format or string.format
+    number:SetText(F(format,index,#chapters,spread,#chapter.spreads))
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
 end
 
@@ -283,8 +286,8 @@ local function Build()
     local art=f:CreateTexture(nil,"BORDER")
     art:SetTexture(bookArt)
     art:SetTexCoord(0,.75,0,1);At(art,f,artX,0,artW,HEIGHT)
-    local leftTitle=Text(f,"The Duelist's",17,{1,.84,.48,1},true,true)
-    local rightTitle=Text(f,"Handbook",17,{1,.84,.48,1},true,true)
+    local leftTitle=Text(f,L("The Duelist's"),17,{1,.84,.48,1},true,true)
+    local rightTitle=Text(f,L("Handbook"),17,{1,.84,.48,1},true,true)
     At(leftTitle,f,artX+291,57,130,28);At(rightTitle,f,artX+541,57,130,28)
     -- The index sits against the cover. Selected tabs extend toward the paper.
     local mount=f:CreateTexture(nil,"ARTWORK",nil,-2)
@@ -359,9 +362,9 @@ local function Build()
         leafBands[i]=band
     end
     leaf:Hide();leaf:SetAlpha(0)
-    local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
-    back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
-    nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
+    local skip=Button(f,L("Skip Tutorial"),AnimateClose);At(skip,f,artX+112,526,140,30)
+    back=Button(f,L("<  Back"),function()Turn(-1)end);At(back,f,artX+603,526,92,30)
+    nextButton=Button(f,L("Next"),function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
     number=Text(f,"",13,muted,false,true);At(number,f,artX+283,533,205,20);S.ConstrainText(number,205,20,10)
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
     -- Only a shown window owns these lifecycle events; no keyboard capture

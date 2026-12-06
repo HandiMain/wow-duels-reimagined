@@ -1,4 +1,5 @@
 local _, ns = ...
+local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
 -- One public command catalogue supplies both dispatch and chat help.
 -- Only registered player commands are dispatched.
 local commands, ordered = {}, {}
@@ -45,15 +46,15 @@ end
 local function Page(section,page) return Destination("page:"..section..":"..page) end
 local function Setting(key) return Destination("setting:"..key) end
 local function Help()
-    Chat("|cffd8b36aDuels Reimagined - Available Commands|r")
+    Chat("|cffd8b36a"..L("Duels Reimagined - Available Commands").."|r")
     local group
     for _,entry in ipairs(ordered) do
         if not entry.available or entry.available() then
             if group~=entry.group then
-                group=entry.group;Chat("|cffd8b36a"..group.."|r")
+                group=entry.group;Chat("|cffd8b36a"..L(group).."|r")
             end
             local suffix=entry.name=="" and "" or " "..entry.name
-            Chat("  |cffffdc80/duels"..suffix.."|r  |cffbfbfbf"..entry.description.."|r")
+            Chat("  |cffffdc80/duels"..suffix.."|r  |cffbfbfbf"..L(entry.description).."|r")
         end
     end
 end

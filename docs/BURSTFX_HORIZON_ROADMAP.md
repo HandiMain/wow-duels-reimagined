@@ -363,13 +363,14 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B24 — Localization Preparation
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Accessibility / technical. **Priority:** High. **Complexity / gates:** High; translation and client verification.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED (foundation only). Owner approved B24 after B23 regression correction (commit 6edf394, run 47682520951, 42/42 preflight and 370 Python tests). B23 cooldown is now interface-only; deliberate previews, live duel cues, notifications and warnings can retry immediately. B24 references inspected: Polestar Core/Locale.lua 1–64 (English source fallback, early locale load and optional reload-based override); BurstFX Core/Localization.lua 1–79 (render-only localization and stable internal IDs); Horizon locales/LocaleCore.lua 1–18 (fallback before UI). No copied code; no shipping translator/debug mode.
 
-- **What / behavior:** Prepare UI strings and native duel-system detection for supported languages.
-- **Why useful:** Make UI readable and prevent translated native duel messages from breaking evidence collection.
-- **How we would improve/adapt it:** Explicitly revisit deferred R22 final pre-release localization. Inventory strings/format arguments and localized Blizzard constants; fallback to English for missing translations; test long text, surnames, realm handling, pluralization and actual localized events. No promise of full translation or non-English live support without evidence.
-- **Reference leads and existing owners:** Core/Localization.lua; Locales/*.lua; Polestar/UI/Welcome.lua; DR Core/DuelDetection.lua, UI/Style.lua, HandbookContent.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+**Owner requirement: eventual translations must cover EVERY player-facing surface, not only settings or navigation.** Includes landing/welcome page, all Handbook pages and controls, every main-window page including Hall/profile/leaderboard/history/review/achievements/tournaments/War Games/community/patch notes/Options/Studio, HUDs, launcher, dialogs, tooltips, notifications, dropdowns, empty/error states, accessibility and command help. Include text baked into images, if any, as a separate replacement-art task. No language is release-ready until every applicable surface and dynamic message is translated and verified. Do not equate fallback English with completed localization.
+
+- Single Core/Localization.lua owner, protected client locale detection, enGB English fallback, explicit active-locale catalog registration before UI, missing strings fall back to source English. No language override or saved settings until actual translations are available.
+- First-pass display boundaries: navigation rail and tabs, shared page headings/empty text, search display (original English search aliases retained), all Handbook chapter prose and chapter controls, command help. No changes to stable keys, protocols, rating, history, commands or player names. Existing font fitting remains responsible for layout; translated fit and Unicode search case-folding not verified.
+- Full surface coverage register in docs/LOCALIZATION.md. Offline source inventory includes candidate literals across all addon Lua and XML, not just already-wired strings; review context and wire remaining boundaries before claiming completeness. No translated locale shipped.
+- Existing native detector already compiles client-owned Blizzard formats with ordered/positional arguments, rejects unsupported format, and validates participant identity. Preserve detector and competitive manifest unchanged. Actual localized game messages still require live verification. Locale-specific plural/gender/number formatting remains future work.
 
 ### B25 — Advanced Release Evidence
 

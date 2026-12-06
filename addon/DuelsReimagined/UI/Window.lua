@@ -1,4 +1,5 @@
 local _, ns = ...
+local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
 local Style, Chrome, Motion = ns.Style, ns.Chrome, ns.Motion
 local C = Style.color
 -- Default matches the approved larger in-game layout. Keep the older
@@ -712,9 +713,9 @@ local emptyDetail = Style.Text(content, "Your recent activity will appear here."
 emptyDetail:SetPoint("TOP", emptyHeading, "BOTTOM", 0, -8)
 function Window.ShowPage(page)
     local isOptions = page.key == "options" or page.key == "interface" or page.key == "widget" or page.key == "combatvisuals"
-    title:SetText(isOptions and "Options" or (page.title or ""))
-    subtitle:SetText(isOptions and
-        "Configure the addon to your preference." or (page.subtitle or ""))
+    title:SetText(L(isOptions and "Options" or (page.title or "")))
+    subtitle:SetText(L(isOptions and
+        "Configure the addon to your preference." or (page.subtitle or "")))
     pageIcon:SetShown(isOptions)
     title:ClearAllPoints()
     if isOptions then
@@ -724,8 +725,8 @@ function Window.ShowPage(page)
     end
     subtitle:ClearAllPoints()
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    emptyHeading:SetText(page.emptyTitle or "")
-    emptyDetail:SetText(page.emptyDetail or "")
+    emptyHeading:SetText(L(page.emptyTitle or ""))
+    emptyDetail:SetText(L(page.emptyDetail or ""))
     local isCommunity = page.community == true
     local isPatchNotes = page.patchNotes == true
     local isAddonStatus = page.addonStatus == true

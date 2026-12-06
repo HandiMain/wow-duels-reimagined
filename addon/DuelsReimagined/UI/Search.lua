@@ -1,4 +1,5 @@
 local _, ns = ...
+local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
 
 -- One searchable registry for every visible page, setting and header action.
 -- Owners register their actual controls; search never maintains a second
@@ -16,15 +17,17 @@ function Search.Register(id, title, where, details, activate, available)
     if type(id) ~= "string" or type(title) ~= "string" or
         type(activate) ~= "function" then return end
     if not Search.entries[id] then Search.order[#Search.order + 1] = id end
+    local displayTitle,displayWhere,displayDetails=L(title),L(where or ""),L(details or "")
     Search.entries[id] = {
-        id = id, title = title, where = where or "",
-        details = details or "", activate = activate,
+        id = id, title = displayTitle, where = displayWhere,
+        details = displayDetails, activate = activate,
         -- An unavailable action should not show up as a dead search result.
         available = type(available) == "function" and available or nil,
-        titleKey = Normalize(title),
-        whereKey = Normalize(where or ""),
+        titleKey = Normalize(displayTitle),
+        whereKey = Normalize(displayWhere),
         keywords = Normalize((title or "") .. " " ..
-            (where or "") .. " " .. (details or "")),
+            (where or "") .. " " .. (details or "") .. " " ..
+            displayTitle .. " " .. displayWhere .. " " .. displayDetails),
     }
 end
 
