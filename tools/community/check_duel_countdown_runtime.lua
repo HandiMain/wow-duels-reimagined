@@ -479,15 +479,17 @@ callback(snap);assert(not resultRoot:IsShown())
 Advance(now+31)
 snap={scope="LOCAL",state="idle",last={id=id,kind="standard",outcome="won",opponent={display="Test Opponent"},
     endedAt=now,reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false}}
-callback(snap);assert(resultRoot:IsShown() and Text("You defeated Test Opponent") and Text("Rating not confirmed") and Text("Not observed"))
+assert(R.BlocksNotifications(),"eligible result reserves before its detector callback")
+callback(snap);assert(resultRoot:IsShown() and R.BlocksNotifications() and Text("You defeated Test Opponent") and Text("Rating not confirmed") and Text("Not observed"))
 assert(Text("Duel duration: 00:28"))
-Advance(now+6);callback(snap);assert(not resultRoot:IsShown())
+Advance(now+6);callback(snap);assert(not resultRoot:IsShown() and not R.BlocksNotifications())
 snap.last.id=id+1;snap.last.endedAt=now;snap.last.conflict=true;callback(snap);assert(not resultRoot:IsShown())
-snap.last.id=id+2;snap.last.conflict=false;combat=true;callback(snap);assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==1)
+snap.last.id=id+2;snap.last.conflict=false;combat=true;callback(snap);assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==1 and R.BlocksNotifications())
 combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-assert(resultRoot:IsShown())
+assert(resultRoot:IsShown() and R.BlocksNotifications())
+R.SuppressVignette();R.Refresh();assert(resultRoot:IsShown() and not vignette:IsShown(),"boundary suppresses only cosmetic vignette")
 resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0)
+assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and not R.BlocksNotifications())
 snap={scope="LOCAL",state="idle"}
 prefs.reduceMotion=false;prefs.duelResultVignette=true
 assert(R.Preview("won"))

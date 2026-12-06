@@ -139,11 +139,17 @@ end
 local function CancelTimer()
     if timer then timer:Cancel();timer=nil end
 end
+-- The result owner supplies the reservation; notifications retain their queue.
+local function WakeNotifications(hold)
+    if ns.Notifications and ns.Notifications.PresentationChanged then ns.Notifications.PresentationChanged(hold) end
+end
 local function Clear()
+    local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     M.Stop(animation);statTargets=nil;statsSettled=false
     if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
+    if held then WakeNotifications(false) end
 end
 local function Finish()
     local done=current and current.finish
@@ -153,7 +159,9 @@ end
 local function Arm(seconds,fn)
     CancelTimer()
     if not C_Timer or type(C_Timer.NewTimer)~="function" then Clear();return end
-    timer=C_Timer.NewTimer(seconds,function()timer=nil;fn()end)
+    local armed
+    armed=C_Timer.NewTimer(seconds,function()if timer~=armed then return end;timer=nil;fn()end)
+    timer=armed
 end
 local function Layout()
     if not root then return end
@@ -167,7 +175,7 @@ end
 -- is consumed once, so the hold, exit and setting refresh cannot replay it.
 local function PaintVignette()
     if not edge then return end
-    if not current or not S.Get("duelResultVignette") then
+    if not current or current.edgeSuppressed or not S.Get("duelResultVignette") then
         vignettePulse=false;edge:SetAlpha(0);return
     end
     local win=current.outcome=="won" or current.outcome=="they_fled"
@@ -219,6 +227,10 @@ end
 local function Show(data)
     if not S.Get("duelResultVisual") or not Idle() then return false end
     Clear();Build();current=data;Layout()
+    if data.live then
+        data.edgeSuppressed=ns.DuelBoundaryUI and Read(ns.DuelBoundaryUI.IsWarningVisible)==true or false
+        WakeNotifications(true)
+    end
     local win=data.outcome=="won" or data.outcome=="they_fled"
     heading:SetText(data.series and (win and "SERIES VICTORY" or "SERIES DEFEAT") or data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
     if win then heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14)
@@ -255,7 +267,7 @@ local function Show(data)
     statsSettled=false
     for i,v in ipairs(statValues) do v:SetText("Not observed") end
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
-    root:Show();edge:SetShown(S.Get("duelResultVignette")==true)
+    root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
     Progress(0)
     if ns.CountdownAudio then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
@@ -280,6 +292,29 @@ local function CaptureDuration(s)
         end
     end
 end
+-- Pure eligibility is shared with the notification gate. Detector listeners
+-- run in unspecified order, so an eligible unconsumed result reserves its
+-- presentation even before this owner's own Receive callback executes.
+local function Eligible(s)
+    local l=s and s.last
+    if not s or s.scope~="LOCAL" or s.state~="idle" or s.active or s.challenge
+        or not S.Get("duelResultVisual") or not l or not Number(l.id)
+        or l.duelMode=="showdown" or (l.kind~="standard" and l.kind~="unclassified")
+        or l.reason~="matching_result_and_finish" or l.outcomeObserved~=true
+        or l.finishObserved~=true or l.resultObserved~=true or l.conflict~=false
+        or (l.outcome~="won" and l.outcome~="lost" and l.outcome~="fled" and l.outcome~="they_fled") then return nil end
+    local n=Now()
+    if not n or not Number(l.endedAt) or n-l.endedAt>2 or l.endedAt>n+.1 then return nil end
+    return l
+end
+function R.BlocksNotifications()
+    if not unsubscribe or not S.Get("duelResultVisual") then return false end
+    local s=ns.DuelDetection.GetSnapshot()
+    if not s or s.state~="idle" or s.active or s.challenge then return false end
+    if (pending and pending.live) or (current and current.live) then return true end
+    local l=Eligible(s)
+    return l~=nil and l.id>lastSeen
+end
 local function Receive(s)
     if s.scope~="LOCAL" then return end
     if s.challenge or s.active then
@@ -293,22 +328,16 @@ local function Receive(s)
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
     -- Series results are shown only after the Showdown engine confirms both observations.
-    if l.duelMode=="showdown" then return end
-    if not S.Get("duelResultVisual") or s.state~="idle" or
-        (l.kind~="standard" and l.kind~="unclassified") or
-        l.reason~="matching_result_and_finish" or l.outcomeObserved~=true or
-        l.finishObserved~=true or l.resultObserved~=true or l.conflict~=false or
-        (l.outcome~="won" and l.outcome~="lost" and l.outcome~="fled" and l.outcome~="they_fled") then return end
-    local n=Now()
-    if not n or not Number(l.endedAt) or n-l.endedAt>2 or l.endedAt>n+.1 then return end
+    if not Eligible(s) then return end
     local opponent=l.opponent and l.opponent.display
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
     local duration=start and l.endedAt>=start and l.endedAt-start or nil
-    local data={outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament"}
+    local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament"}
     if Idle() then Show(data)
     else
         Clear();pending=data
-        Arm(5,function()pending=nil end)
+        WakeNotifications(true)
+        Arm(5,Clear)
     end
 end
 function R.Preview(outcome)
@@ -364,7 +393,9 @@ function R.ShowShowdownFinale(finish)
     local key=s.id..":"..s.peer.guid
     if lastSeriesKey==key then return false end
     local data=SeriesData(s,false,finish)
-    if not data or not Show(data) then return false end
+    if not data then return false end
+    data.live=true
+    if not Show(data) then return false end
     lastSeriesKey=key
     return true
 end
@@ -388,9 +419,15 @@ end
 function R.Refresh()
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear() end;return end
     if edge then
-        edge:SetShown(current~=nil and S.Get("duelResultVignette")==true)
+        edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
         PaintVignette()
         if S.Get("reduceMotion") then PaintStats(1) end
+    end
+end
+function R.SuppressVignette()
+    if current and current.live and not current.edgeSuppressed then
+        current.edgeSuppressed=true;vignettePulse=false
+        if edge then edge:SetAlpha(0);edge:Hide() end
     end
 end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end

@@ -272,6 +272,10 @@ local function Paint(s)
     if warn then
         if not glow then BuildGlow() end
         glow.texture:SetVertexColor(unpack(c))
+        if not s.preview and not glow:IsShown() then
+            if ns.DuelCountdown and ns.DuelCountdown.StopEdgeLighting then ns.DuelCountdown.StopEdgeLighting() end
+            if ns.DuelResult and ns.DuelResult.SuppressVignette then ns.DuelResult.SuppressVignette() end
+        end
         glow:Show()
     elseif glow then glow:Hide() end
     if compass and compass:IsShown() or overlay and overlay:IsShown() or glow and glow:IsShown() then

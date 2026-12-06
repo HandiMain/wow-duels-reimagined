@@ -310,6 +310,9 @@ local function Blocked()
     local d=ns.DuelDetection.GetSnapshot()
     return not d or d.state~="idle"
 end
+local function ResultHeld()
+    return ns.DuelResult and Plain(ns.DuelResult.BlocksNotifications)==true or false
+end
 local function Later(fn)
     if C_Timer and C_Timer.After then
         delayCount=delayCount+1
@@ -551,26 +554,70 @@ local function Snoozed(m)
     local now=Plain(GetServerTime)
     return not m.preview and m.version and type(now)=="number" and Settings.IsUpdateSnoozed(m.version,now)
 end
+local function PauseCurrent()
+    if current and card:IsShown() then
+        if closing then Clear()
+        else CancelExpiry(true);lifetime.hovered=nil;StopRankGlow();StopAnimation();StopAudio();card:Hide() end
+    end
+end
+local function EligibleMessage(m)
+    return (m.preview or not seen[m.id]) and not Snoozed(m)
+        and (m.kind~="record" or Settings.Get("personalRecordNotifications")==true)
+end
+-- One suspended card belongs to the existing queue, not another renderer.
+-- Preserve the exact remaining lifetime and sound/celebration flags.
+local function HoldCurrent()
+    lifetime.held={message=current,remaining=lifetime.remaining,total=lifetime.total,
+        sound=shownSound,celebrated=promotionCelebrated}
+    Clear()
+end
 Pump=function()
     if not ready then return end
-    if not Enabled() then Clear();queue={};return end
-    if Blocked() then
-        if current and card:IsShown() then
-            if closing then Clear()
-            else CancelExpiry(true);lifetime.hovered=nil;StopRankGlow();StopAnimation();StopAudio();card:Hide() end
+    if not Enabled() then Clear();queue={};lifetime.held=nil;return end
+    if Blocked() then PauseCurrent();return end
+    local held=ResultHeld()
+    if held and current and current.kind~="warning" then
+        PauseCurrent()
+        if current and current.preview then Clear() end
+        -- Allow an eligible real warning through while a celebration is
+        -- paused. Never evict the paused card or replay its sound.
+        if current and not lifetime.held then
+            for _,m in ipairs(queue)do
+                if m.kind=="warning" and not m.preview and EligibleMessage(m) then HoldCurrent();break end
+            end
         end
-        return
+        if current then return end
     end
     if current then
         if not closing then ShowCurrent() end
         return
     end
-    while #queue>0 do
-        local m=table.remove(queue,1)
-        if (m.preview or not seen[m.id]) and not Snoozed(m) and (m.kind~="record" or Settings.Get("personalRecordNotifications")==true) then
-            current=m;shownSound=false;ShowCurrent();return
+    if not held and lifetime.held then
+        local h=lifetime.held;lifetime.held=nil
+        if not Snoozed(h.message) and (h.message.kind~="record" or Settings.Get("personalRecordNotifications")==true) then
+            current=h.message;shownSound=h.sound;promotionCelebrated=h.celebrated
+            lifetime.remaining=h.remaining;lifetime.total=h.total
+            ShowCurrent();return
         end
     end
+    local i=1
+    while i<=#queue do
+        local m=queue[i]
+        if not EligibleMessage(m) then table.remove(queue,i)
+        elseif held and (m.kind~="warning" or m.preview) then i=i+1
+        else
+            table.remove(queue,i);current=m;shownSound=false;ShowCurrent();return
+        end
+    end
+end
+function N.PresentationChanged(hold)
+    if not ready then return end
+    if hold then Pump();return end
+    -- Releasing one result can be part of showing another in the same
+    -- call stack. Defer the wake, then recheck the actual reservation.
+    if lifetime.resultWake then return end
+    lifetime.resultWake=true
+    Later(function() lifetime.resultWake=nil;Pump() end)
 end
 local function Enqueue(m)
     if not Enabled() or not ready or seen[m.id] or Snoozed(m) or (m.kind=="record" and Settings.Get("personalRecordNotifications")~=true) then return false end
@@ -604,6 +651,7 @@ function N.Refresh()
     if Settings.Get("personalRecordNotifications")~=true then
         for i=#queue,1,-1 do if queue[i].kind=="record" then table.remove(queue,i) end end
         if current and current.kind=="record" then Clear() end
+        if lifetime.held and lifetime.held.message.kind=="record" then lifetime.held=nil end
     end
     Pump();Update()
 end
@@ -613,7 +661,7 @@ function N.PreviewPersonalRecord()
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") or not Settings.Get("personalRecordNotifications") then return false,"Personal record notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
-    if current or #queue>0 then return false,"Dismiss the current notification first" end
+    if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     return Enqueue({id="preview:record",kind="record",preview=true,record={key="fastest",index=1,label="Shortest Victory",old=12.6,new=8.4},extra=2})
 end
 -- Explicit lifecycle boundary only. No polling, login replay, or simulated
@@ -662,7 +710,7 @@ function N.Preview()
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
-    if current or #queue>0 then return false,"Dismiss the current notification first" end
+    if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     return Enqueue({id="preview:update",preview=true,title="New update available",
         body="Example version 0.2.0.\nSimulated preview — not a real release."})
 end
@@ -671,7 +719,7 @@ function N.PreviewPromotion()
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
-    if current or #queue>0 then return false,"Dismiss the current notification first" end
+    if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     -- Fictional values through the existing read-only rank policy. Never insert
     -- a ledger result or mutate rating. Live promotion requires exact settlement evidence.
     local rules=ns.SeasonRules
@@ -730,6 +778,7 @@ function N.ResetAchievementPreview()
     observedSim={}
     for i=#queue,1,-1 do if queue[i].simulated then table.remove(queue,i) end end
     if current and current.simulated then Clear() end
+    if lifetime.held and lifetime.held.message.simulated then lifetime.held=nil end
     Pump()
 end
 function N.PreviewAchievement()
@@ -737,7 +786,7 @@ function N.PreviewAchievement()
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
-    if current or #queue>0 then return false,"Dismiss the current notification first" end
+    if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     local sample=ns.Achievements.Evaluate({scope="SIMULATED",matches={{id="preview",kind="standard",outcome="won"}}})
     for _,row in ipairs(sample.rows) do if row.id=="first" and row.earned then
         return Enqueue({id="preview:achievement",kind="achievement",preview=true,achievement=row,rewardText=RewardText(row)})
@@ -753,6 +802,7 @@ local function TournamentMessage(m)
 end
 function N.ClearTournamentPreview()
     for i=#queue,1,-1 do if TournamentMessage(queue[i]) then table.remove(queue,i) end end
+    if lifetime.held and TournamentMessage(lifetime.held.message) then lifetime.held=nil end
     if TournamentMessage(current) then Clear();Pump() end
 end
 local function Announce(event,key,title,body,warning,personal,private,production,warningAction)
@@ -816,6 +866,7 @@ function N.OnTournamentProgress(p,visible)
     end
     if p.broadcast then
         for i=#queue,1,-1 do if queue[i].personalTournament then table.remove(queue,i) end end
+        if lifetime.held and lifetime.held.message.personalTournament then lifetime.held=nil end
         if current and current.personalTournament then Clear();Pump() end
     end
     if p.bracket.state=="completed" and p.bracket.champion then
@@ -872,7 +923,7 @@ function N.PreviewTournamentReady()
     if not ready or Blocked() then return false,"Finish your duel or combat first." end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled." end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications." end
-    if current or #queue>0 then return false,"Dismiss the current notification first." end
+    if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first." end
     local p=ns.TournamentRegistration and ns.TournamentRegistration.PreviewSnapshot()
     if not p or p.scope~="SIMULATED" or p.role~="player" or not p.match then return false,"No local test match ready." end
     return Enqueue({id="preview:tournament-ready",kind="tournament",preview=true,
@@ -883,7 +934,7 @@ function N.PreviewWarning()
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
-    if current or #queue>0 then return false,"Dismiss the current notification first" end
+    if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     return Enqueue({id="preview:warning",kind="warning",preview=true,
         title="Preview: Disputed result",body="Rating was not changed.",warningAction="history"})
 end
@@ -982,7 +1033,7 @@ function N.CreateEmbedded(parent)
 end
 function N.GetDiagnosticResources()
     return {subscriptions=(unsubscribePresence and 1 or 0)+(unsubscribeDuel and 1 or 0),
-        timers=delayCount+(instanceTimer and 1 or 0),queued=#queue,instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}
+        timers=delayCount+(instanceTimer and 1 or 0),queued=#queue+(lifetime.held and 1 or 0),instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}
 end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do

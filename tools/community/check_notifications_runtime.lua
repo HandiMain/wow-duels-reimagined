@@ -389,3 +389,31 @@ do
     latest.rank.games=12;assert(not C.Promotion(notice,latest))
     print("Intelligent notification content: PASS (detached facts, priority, fit, grouped rewards, destination, duration, settlement evidence)")
 end
+
+-- B01: use the real notification queue, actual award producer and a
+-- detached result reservation. Previews never enter the held queue.
+do
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;prefs.notificationSounds=true
+    local reserved=false
+    ns.DuelResult={BlocksNotifications=function()return reserved end}
+    now=600;assert(N.PreviewPromotion() and card:IsShown())
+    reserved=true;N.PresentationChanged(true)
+    assert(not card:IsShown() and not N.PreviewPromotion(),"preview cannot overlap a live result")
+    reserved=false;N.PresentationChanged(false);flush();assert(not card:IsShown())
+    -- A real update notice is queued while the result owns presentation.
+    version="0.1.0";snoozed=nil
+    now=620;reserved=true
+    pc(R("0.1.9","0.1.9"));assert(not card:IsShown() and N.GetDiagnosticResources().queued>=1)
+    local soundBefore=played
+    reserved=false;N.PresentationChanged(false);flush()
+    assert(card:IsShown() and played==soundBefore+1,"result release pumps queued notice")
+    -- Another result pauses that notice. Its existing sound never replays.
+    reserved=true;N.PresentationChanged(true);assert(not card:IsShown())
+    reserved=false;N.PresentationChanged(false);flush()
+    assert(card:IsShown() and played==soundBefore+1)
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    assert(not card:IsShown() and N.GetDiagnosticResources().queued==0 and N.GetDiagnosticResources().timers==0)
+    ns.DuelResult=nil
+    print("B01 notification handoff: PASS (reservation, preview isolation, deferred wake, preserved audio, cleanup)")
+end

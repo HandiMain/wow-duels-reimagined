@@ -616,7 +616,9 @@ local Tick
 local function Arm(delay)
     StopTimer()
     if not C_Timer or type(C_Timer.NewTimer)~="function" then Clear();return end
-    timer=C_Timer.NewTimer(math.max(.02,delay),function() timer=nil;Tick() end)
+    local armed
+    armed=C_Timer.NewTimer(math.max(.02,delay),function() if timer~=armed then return end;timer=nil;Tick() end)
+    timer=armed
 end
 Tick=function()
     local now=Now()

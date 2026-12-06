@@ -438,3 +438,7 @@ Candidate runtime revision: `c4c99af4772ba9ab20016a8843a48fdc76e95973`. [GitHub 
 5. Reconcile open register items and real evidence before public release. Public season/epoch, version/TOC metadata, retention and late-claim policy, attribution/redistribution review, actual package install, multiplayer coverage and release authorization remain open. Internal test helpers are not all eliminated or proven unreachable; only reopen cleanup for a confirmed distribution/player-impact issue. Preserve ordinary visual previews and opt-in support diagnostics.
 
 No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or distribution change in this checkpoint. Status: AUTOMATED PASS / LIVE VERIFICATION OUTSTANDING; not public-release certified.
+
+### B01 coordinated presentation (2026-12-06)
+
+- [ ] B01-PRESENTATION — Both clients: normal/ranked/series/tournament result and achievement handoff, actual warnings during result, fresh challenge, cancelled countdown, combat-delayed result, disabled result, Reduce Motion and standalone Studio previews. Preserve exact existing artwork, durations, HUD, sounds and no stale timer/duplicate reward. Offline checks only at implementation; no live tests before December 15. See BURSTFX_HORIZON_ROADMAP.md B01.
