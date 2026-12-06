@@ -234,7 +234,8 @@ function P.Evaluate()
         local client=ns.Client.Kind()
         if not identityCache or identityCache.class~=class or identityCache.spec~=spec or identityCache.client~=client then
             local families=D.Families(client,class)
-            identityCache={class=class,spec=spec,client=client,candidates=D.Candidates(families,D.Overrides(families),Learned)}
+            local overrides,discovered=D.Overrides(families)
+            identityCache={class=class,spec=spec,client=client,candidates=D.Candidates(families,overrides,Learned,discovered)}
         end
         for _,ability in ipairs(identityCache.candidates)do
             local state,at=D.SpellState(ability.id,now);Schedule(at)

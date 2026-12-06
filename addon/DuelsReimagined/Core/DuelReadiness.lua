@@ -108,75 +108,129 @@ function R.Action(id,now)
     return true
 end
 -- Narrow learned-ability families, not every CDM entry or guessed duration.
+-- Each inner list represents ranks of ONE spell, not alternatives in
+-- an entire offensive/defensive category. Separate learned abilities
+-- must remain independently visible. Live learned state gates every ID.
+local function Families(role,...)
+    local out={}
+    for i=1,select("#",...)do
+        local id=select(i,...)
+        out[#out+1]={role,type(id)=="table" and id or {id}}
+    end
+    return out
+end
+local function Class(offense,defense,control,utility)
+    local out={}
+    for _,v in ipairs({offense,defense,control,utility or {}})do
+        for _,family in ipairs(v)do out[#out+1]=family end
+    end
+    return out
+end
+local function O(...)return Families("Offense",...)end
+local function D(...)return Families("Defense",...)end
+local function C(...)return Families("Control",...)end
+local function U(...)return Families("Utility",...)end
 local catalog={
     retail={
-        PRIEST={{"Offense",{228260} },{"Defense",{47585,33206,47788}},{"Control",{8122}}},
-        WARRIOR={{"Offense",{1719,107574}},{"Defense",{871,118038,184364}},{"Control",{107570}}},
-        MAGE={{"Offense",{190319,12472,12042}},{"Defense",{45438,110960}},{"Control",{122}}},
-        ROGUE={{"Offense",{13750,121471}},{"Defense",{31224,5277}},{"Control",{2094}}},
-        PALADIN={{"Offense",{31884,231895}},{"Defense",{642,498}},{"Control",{853}}},
-        SHAMAN={{"Offense",{114050,114051,114052}},{"Defense",{108271}},{"Control",{51514}}},
-        DRUID={{"Offense",{106951,194223}},{"Defense",{22812,61336}},{"Control",{5211}}},
-        HUNTER={{"Offense",{19574,288613,266779}},{"Defense",{186265}},{"Control",{187650}}},
-        WARLOCK={{"Offense",{113858,113860,113861,265187}},{"Defense",{104773}},{"Control",{6789}}},
-        DEATHKNIGHT={{"Offense",{51271,275699,63560}},{"Defense",{48792,48707}},{"Control",{221562}}},
-        MONK={{"Offense",{137639,123904}},{"Defense",{122278,122783,115203}},{"Control",{119381}}},
-        DEMONHUNTER={{"Offense",{191427,187827}},{"Defense",{198589,196555}},{"Control",{179057}}},
-        EVOKER={{"Offense",{375087,403631}},{"Defense",{363916,374348}},{"Control",{360806}}},
+        PRIEST=Class(O(228260,10060,200174,123040),D(47585,15286,19236,33206,47788,586),C(8122,15487,64044,205369),U(32375,73325)),
+        WARRIOR=Class(O(1719,107574,227847,118000,376079),D(871,118038,184364,1160,55694),C(107570,5246,46968),U(23920,3411)),
+        MAGE=Class(O(190319,12472,12042,365350,55342),D(45438,110960,342245,414658),C(122,31661,157981,113724),U(1953,212653,2139)),
+        ROGUE=Class(O(13750,121471,185313,137619,360194),D(31224,5277,1856,1966,185311),C(2094,408,1776),U(2983,1766,76577)),
+        PALADIN=Class(O(31884,231895,216331,375576),D(642,498,1022,1044,184662,633),C(853,20066,105421),U(96231,190784)),
+        SHAMAN=Class(O(114050,114051,114052,198067,51533,191634),D(108271,108270,98008,108280),C(51514,192058,51490),U(57994,58875,8143)),
+        DRUID=Class(O(106951,194223,102543,102560,5217,391528),D(22812,61336,22842,102342,740),C(5211,99,132469,102359),U(106839,1850,77764)),
+        HUNTER=Class(O(19574,288613,266779,359844,360952),D(186265,109304,264735,5384),C(187650,19577,147362,109248),U(781,186257,272682)),
+        WARLOCK=Class(O(113858,113860,113861,265187,1122,205180,267217),D(104773,108416,48020,6262),C(6789,30283,5484),U(19647,111771)),
+        DEATHKNIGHT=Class(O(51271,275699,63560,49206,42650),D(48792,48707,49028,55233,51052,49039),C(221562,108194,207167),U(47528,48265,49576)),
+        MONK=Class(O(137639,123904,152173,115080,325197),D(122278,122783,115203,122470,116849),C(119381,115078,116705),U(109132,119996,116841)),
+        DEMONHUNTER=Class(O(191427,187827,198013,258925),D(198589,196555,204021,202137),C(179057,217832,202138),U(183752,195072,185123)),
+        EVOKER=Class(O(375087,403631,442204),D(363916,374348,370960,357170),C(360806,368970,357214),U(351338,358267,374251)),
     },
     forever={
-        PRIEST={{"Offense",{10060}},{"Defense",{19236}},{"Control",{8122,8124,10888,10890}}},
-        WARRIOR={{"Offense",{1719,12292}},{"Defense",{871,12975}},{"Control",{5246}}},
-        MAGE={{"Offense",{12042,11129}},{"Defense",{45438}},{"Control",{122,865,6131,10230}}},
-        ROGUE={{"Offense",{13750,14177}},{"Defense",{5277,1856,1857}},{"Control",{2094}}},
-        PALADIN={{"Offense",{20216}},{"Defense",{642,1020}},{"Control",{853,5588,5589,10308}}},
-        SHAMAN={{"Offense",{16166}},{"Defense",{16188}},{"Control",{8177}}},
-        DRUID={{"Offense",{17116}},{"Defense",{22812}},{"Control",{5211,6798,8983}}},
-        HUNTER={{"Offense",{19574,3045}},{"Defense",{19263}},{"Control",{14311,14310,1499}}},
-        WARLOCK={{"Offense",{18708}},{"Defense",{6229,11739,11740}},{"Control",{6789,17925,17926}}},
+        PRIEST=Class(O(10060),D(19236,586),C({8122,8124,10888,10890},15487),U(15286)),
+        WARRIOR=Class(O(1719,12292,12328,20230),D(871,12975,2565),C(5246,12809),U(18499,6552)),
+        MAGE=Class(O(12042,11129,12043,12472),D(45438,11958),C({122,865,6131,10230}),U(1953,2139)),
+        ROGUE=Class(O(13750,14177,13877),D(5277,{1856,1857}),C(2094,{408,8643}),U({2983,8696,11305},{1766,1767,1768,1769})),
+        PALADIN=Class(O(20216),D({642,1020},{498,5573},{1022,5599,10278},{633,2800,10310}),C({853,5588,5589,10308},20066),U(1044)),
+        SHAMAN=Class(O(16166),D(16188),C(8177),U(8143)),
+        DRUID=Class(O(17116),D(22812,{22842,22895,22896}),C({5211,6798,8983}),U({1850,9821},29166)),
+        HUNTER=Class(O(19574,3045),D(19263,5384),C({1499,14310,14311},19503),U(1543)),
+        WARLOCK=Class(O(18708),D({6229,11739,11740},19028),C({6789,17925,17926},{5484,17928}),U(19647)),
     },
 }
 function R.Families(client,class)return catalog[client] and catalog[client][class] or {}end
--- Optional identity catalogue, not a claim about a player's custom CDM layout.
--- Read bounded categories only on identity invalidation; never inspect frames.
+local function ActiveOverride(id)
+    local fn=C_Spell and C_Spell.GetOverrideSpell
+    local v=Value(fn,id)
+    if Num(v) and v>0 then return v end
+end
+-- The available CDM catalogue is not the player's configured layout.
+-- Enumerate once per identity invalidation, bounded by category and ID.
+-- Only verified learned active identities can become candidates.
 function R.Overrides(families)
-    local out,wanted={},{}
+    local out,wanted,discovered,seen={}, {},{},{}
     for _,family in ipairs(families)do for _,id in ipairs(family[2])do wanted[id]=true end end
     local cv=C_CooldownViewer
-    if not cv or not cv.GetCooldownViewerCategorySet or not cv.GetCooldownViewerCooldownInfo then return out end
+    if not cv or not cv.GetCooldownViewerCategorySet or not cv.GetCooldownViewerCooldownInfo then return out,discovered end
     local categories=Enum and Enum.CooldownViewerCategory
-    if not categories then return out end
+    if not categories then return out,discovered end
     for _,name in ipairs({"Essential","Utility"})do
         local category=categories[name]
         if Num(category) then
             local ids=Value(cv.GetCooldownViewerCategorySet,category,false)
             if type(ids)=="table" then
-                for i=1,math.min(#ids,128)do
-                    local id=Get(ids,i)
-                    if Num(id) then
-                        local info=Value(cv.GetCooldownViewerCooldownInfo,id)
-                        local primary,override=Get(info,"spellID"),Get(info,"overrideSpellID")
-                        if Num(primary) and wanted[primary] and Num(override) and override>0 then out[primary]=override end
+                local ok,count=Read(function()return #ids end)
+                if ok and Num(count) then
+                    for i=1,math.min(count,128)do
+                        local id=Get(ids,i)
+                        if Num(id) then
+                            local info=Value(cv.GetCooldownViewerCooldownInfo,id)
+                            local primary,override=Get(info,"spellID"),Get(info,"overrideSpellID")
+                            if Num(primary) and primary>0 then
+                                if Num(override) and override>0 and wanted[primary] then out[primary]=override end
+                                local live=ActiveOverride(primary) or (Num(override) and override>0 and override) or primary
+                                if not seen[live]then
+                                    seen[live]=true
+                                    discovered[#discovered+1]={id=live,base=primary,role="Cooldown"}
+                                end
+                            end
+                        end
                     end
                 end
             end
         end
     end
-    return out
+    return out,discovered
 end
-function R.Candidates(families,overrides,learned)
+function R.Candidates(families,overrides,learned,discovered)
     local out,seen={},{}
+    local function Add(id,name,icon,role)
+        if id and not seen[id]then
+            seen[id]=true;out[#out+1]={id=id,name=name,icon=icon,role=role}
+        end
+    end
     for _,family in ipairs(families)do
         local id,name,icon
         for i=#family[2],1,-1 do
             local base=family[2][i]
-            local override=overrides[base]
+            local override=ActiveOverride(base) or overrides[base]
             if override then id,name,icon=learned({override})end
             if not id then id,name,icon=learned({base})end
             if id then break end
         end
-        if id and not seen[id]then
-            seen[id]=true;out[#out+1]={id=id,name=name,icon=icon,role=family[1]}
+        Add(id,name,icon,family[1])
+    end
+    -- Supplement the curated list with learned CDM abilities with a readable
+    -- base cooldown of at least 30s. This is a relevance filter ONLY; actual
+    -- availability and end time always come from SpellState, never base data.
+    for _,entry in ipairs(discovered or {})do
+        if not seen[entry.id] and #out<64 then
+            local id,name,icon=learned({entry.id})
+            if id then
+                local ms=Value(GetSpellBaseCooldown,id)
+                if not Num(ms) or ms==0 then ms=Value(GetSpellBaseCooldown,entry.base)end
+                if Num(ms) and ms>=30000 then Add(id,name,icon,entry.role)end
+            end
         end
     end
     return out

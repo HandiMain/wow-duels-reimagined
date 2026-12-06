@@ -259,3 +259,58 @@ assert(R.SpellState(228260,clock)=="ready")
 GetSpellCooldown=function()return secret,1.5,1,1 end
 assert(R.SpellState(228260,clock)=="unknown")
 print("Readiness API mock: PASS (bounded identity, equipped trinket, modern and legacy enchants, legacy GCD)")
+
+-- Coverage regression: one class can have several independent cooldowns in
+-- the same role. Every class's curated entries must be reachable.
+local function LearnedAll(ids)return ids[1],"Spell "..ids[1],1 end
+for _,entry in ipairs({
+    {"retail",{"PRIEST","WARRIOR","MAGE","ROGUE","PALADIN","SHAMAN","DRUID","HUNTER","WARLOCK","DEATHKNIGHT","MONK","DEMONHUNTER","EVOKER"}},
+    {"forever",{"PRIEST","WARRIOR","MAGE","ROGUE","PALADIN","SHAMAN","DRUID","HUNTER","WARLOCK"}}
+})do
+    for _,className in ipairs(entry[2])do
+        local fs=R.Families(entry[1],className);assert(#fs>=3)
+        local found=R.Candidates(fs,{},LearnedAll)
+        local expected={}
+        for _,family in ipairs(fs)do
+            local id=family[2][#family[2]]
+            assert(not expected[id],className.." duplicate family")
+            expected[id]=true
+        end
+        assert(#found==#fs,className.." lost independent ability")
+        for _,v in ipairs(found)do assert(expected[v.id],className.." unexpected identity")end
+    end
+end
+-- Priest's reported bug: all three real cooldowns at once, with missing
+-- Shadowform still shown by the original preparation owner.
+client,class,spec="retail","PRIEST",258
+known={[232698]=true,[10060]=true,[15286]=true,[47585]=true}
+names[10060]="Power Infusion";names[15286]="Vampiric Embrace";names[47585]="Dispersion"
+auraList={}
+C_Spell.GetSpellCooldown=function(id)
+    local recovering=id==10060 or id==15286 or id==47585
+    return {isActive=recovering,isOnGCD=false,startTime=recovering and clock or 0,duration=recovering and 60 or 0,modRate=1,isEnabled=true}
+end
+P.Stop()
+local list=P.Evaluate()
+for _,key in ipairs({"prepShadowform","readiness:10060","readiness:15286","readiness:47585"})do
+    assert(ByKey(list,key),key.." missing from simultaneous warnings")
+end
+-- Independent spells vs actual rank groups; only highest learned rank.
+local classic=R.Candidates(R.Families("forever","PRIEST"),{},function(ids)
+    if ids[1]==8122 or ids[1]==10890 then return ids[1],"Fear",1 end
+end)
+assert(#classic==1 and classic[1].id==10890)
+-- Optional learned long cooldowns from the CDM catalogue, no rotation spam
+-- and no unlearned abilities. Direct active override deduplication.
+local savedOverride=C_Spell.GetOverrideSpell
+C_Spell.GetOverrideSpell=function(id)return id==10060 and 22222 or id end
+GetSpellBaseCooldown=function(id)return id==33333 and 60000 or id==44444 and 8000 or 90000 end
+local extra=R.Candidates(R.Families("retail","PRIEST"),{},function(ids)
+    local id=ids[1]
+    if id==22222 or id==33333 or id==44444 then return id,"Spell "..id,1 end
+end,{{id=22222,base=10060,role="Cooldown"},{id=33333,base=33333,role="Cooldown"},
+    {id=44444,base=44444,role="Cooldown"},{id=55555,base=55555,role="Cooldown"}})
+assert(#extra==2 and extra[1].id==22222 and extra[2].id==33333)
+C_Spell.GetOverrideSpell=savedOverride
+P.Stop()
+print("Readiness coverage: PASS (all class families, simultaneous Priest warnings, ranks, active override deduplication, learned CDM supplement)")
