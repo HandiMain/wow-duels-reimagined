@@ -4,8 +4,8 @@ Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi'
 
 ## Resume here
 
-- **Active candidate: B01 — Coordinated Duel Effects.** Review B01 first; B02–B25 follow, then H01–H31. Discuss one candidate at a time: PROCEED / SKIP / MODIFY / DEFER. Preserve IDs and decisions. No fixed idea count: additional well-grounded candidates may be appended after owner agreement.
-- **Decisions: 0/56.** Do not treat a recommendation, visual approval, or a roadmap entry as BUILD AUTHORIZED.
+- **Active candidate: B01 — Coordinated Duel Effects / PROCEED, CONCEPT IN REVIEW.** Owner selected Proceed; review the behavior contract below before any build. B02–B25 follow, then H01–H31. Discuss one candidate at a time: PROCEED / SKIP / MODIFY / DEFER. Preserve IDs and decisions. No fixed idea count: additional well-grounded candidates may be appended after owner agreement.
+- **Decisions: 1/56 selected (0 built or closed in this queue).** Do not treat a recommendation, visual approval, or a roadmap entry as BUILD AUTHORIZED.
 - Source baseline: `922a94d892ccbfbfc4fc966655baae31b95a3c9a`, matching workflow [47639374375](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47639374375) completed success. S23 visual cleanup complete; S24 offline analytics preparation automated PASS, production collection/attribution still gated on real evidence. The separate [Social Diary roadmap](SOCIAL_DIARY_ROADMAP.md), [S24 evidence gate](S24_METER_RESEARCH.md) and [release register](RELEASE_VERIFICATION.md) remain authoritative for their scope.
 - Owner cannot perform live testing until December 15, 2026. Ideas needing live evidence stay planned/conditional, not certified. Work offline only after explicit authorization. Do not revive skipped/deferred older candidates by renaming them; explicitly reconsider where noted. Release blockers outrank optional expansion. No release/main merge or new public feature claims.
 - For every candidate: inspect relevant Polestar source first, then Social Diary (standing instruction) and the originating reference; inspect actual DR owner/callers and client APIs. Discuss purpose, UI, behavior, empty/error states, settings, dependencies/exclusions, risk and tests. Major visual work requires realistic in-game concept approval then explicit build permission. Use one owner; no unapproved extras. Record commit and exact test evidence. After two regression-producing fixes stop/re-audit last verified baseline. Keep temporary samples isolated, remove after acceptance, keep offline tests outside installed addon.
@@ -24,7 +24,7 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 ## Quick index
 | ID | Idea | Area | Priority | Complexity / main gate | Decision |
 |---|---|---|---|---|---|
-| B01 | Coordinated Duel Effects | Visual / technical | High | Medium; cancellation and combat tests | UNDECIDED |
+| B01 | Coordinated Duel Effects | Visual / technical | High | Medium; cancellation and combat tests | PROCEED / CONCEPT IN REVIEW |
 | B02 | Complete Duel Flow Preview | Visual / UX | High | Medium | UNDECIDED |
 | B03 | Screen-Safe Effects | Visual / accessibility | High | Medium; resolution QA | UNDECIDED |
 | B04 | Effect Color Designer | Visual / customization | Medium | Low–medium | UNDECIDED |
@@ -94,13 +94,27 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 
 ### B01 — Coordinated Duel Effects
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / technical. **Priority:** High. **Complexity / gates:** Medium; cancellation and combat tests.
+**Decision / status:** PROCEED / CONCEPT IN REVIEW (owner selected Proceed; no runtime build authorization). **Area:** Visual / technical. **Priority:** High. **Complexity / gates:** Medium; cancellation and combat tests.
 
 - **What / behavior:** One presentation arbitration policy for the existing confrontation, countdown, FIGHT, result, notification and tournament/showdown effects.
 - **Why useful:** Avoid stacked flashes, leftover overlays and sounds fighting each other; make each duel feel intentional.
 - **How we would improve/adapt it:** Keep DuelDetection as factual owner, Motion as animation owner and each existing renderer. Define exclusive visual lanes, priorities, cycle/generation cleanup and reduced-motion behavior; ordinary notifications retain their queue. Do not copy BurstFX's single-global-effect lock or change duel timing.
 - **Reference leads and existing owners:** Core/EffectCoordinator.lua 56–137; Core/Audio.lua 18–27; DR UI/DuelCountdown.lua, DuelResult.lua, Notifications.lua, VersusClash.lua, Motion.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+#### Proposed B01 behavior contract — 2026-12-06
+
+Re-inspected Polestar UI/Toasts.lua 214–390 (bounded placement, independent toast hide/enter/leave, sandbox attachment); Social Diary UI/Windows/Reunion/Queue.lua 30–105, 128–154 (one-card queue, showing-generation guard, combat defer and dedup); BurstFX Core/EffectCoordinator.lua 17–137 (identity, priority, preemption, cleanup, no repeated same-owner activation), Core/Audio.lua 18–27 (factual lifecycle rather than aesthetic timing). Compared actual DR UI/DuelCountdown.lua 311–391, 555–693; UI/DuelResult.lua 142–159, 219–313; UI/Notifications.lua 306–342, 436–601; Core/CountdownAudio.lua 226–320; UI/Motion.lua 1–119. No code copied. Source inspection only, no live observation.
+
+- Preserve existing ranked VS panels **together with** countdown digits below them (current ShowStage behavior); no new intro delay or art replacement. Ordinary unranked countdown remains unchanged. FIGHT clears intro visuals and retains existing deadline and bounded audio tail. Real gameplay and HUD always outrank decorative overlays.
+- Confirmed source-level gap: notification Blocked checks detector idle, combat and instance, but does not check visible/pending result presentation. A notification and a result can both become eligible after the same terminal duel or regen event. Countdown/result/boundary already have some direct coordination and shared audio ownership; retain it rather than build duplicate animation/audio engines. Actual visible overlap has not been tested.
+- Proposed visual policy: one central presentation lane for intro/countdown/FIGHT/result (existing intentional VS+number composition), one edge-effect lane with boundary warning above cosmetic intro/result pulses, existing notification lane. Normal tournament/showdown gameplay HUD stays visible and responsive under all policies. No global exclusive lock across all visual elements. New verified duel cancels stale prior decorative presentation; actual authoritative warning may appear promptly even if a decorative effect is suppressed. Preserve approved victory/defeat and notification art.
+- After an eligible result, use a short event-driven reservation for the existing result owner until it shows, declines, expires under its existing five-second pending recovery, or cancels. Avoid callback-order race with the queue. Hold ordinary celebration/reward/update presentation until result releases. Important actionable warnings retain existing priority and relevance; never let a decorative lease suppress a boundary warning or critical action. Already-visible notifications pause/resume with remaining expiry, never replay sound or re-award. Do not lose or reorder queued items except existing priority/dedup/expiry policy. Result visuals disabled/unavailable/unobserved => no unnecessary wait. Existing result duration and sound choices unchanged.
+- Generation/identity checks and idempotent releases protect new cycles from stale timers, frame stalls, repeated events, cancellation, combat transitions, logout/world and previews. No permanent polling or additional tween clock. Motion owns interpolation; existing audio owners retain handles; B06 broader audio redesign is separate. Any temporary preview remains isolated (B02 separate).
+- No new settings, assets, SavedVariables, networking, rank/history/achievement changes, gameplay timers, interface redesign, or external BurstFX dependency. Existing Reduce Motion, HUD visibility, result and notification options remain authoritative.
+- Proposed focused implementation order: reservation/release handoff contract first, result/notification coordination second, then check existing intro/edge cleanup contracts and change only proven gaps; each affected path tested before next change. Offline scenarios: both subscriber orders, duplicate finish, new challenge during result, no result/disabled result, combat-delayed result success/expiry, stale completion and timer cancellation, warning priority, Reduce Motion, disabled audio, existing preview isolation, normal/series/tournament presentation, resource return to warm baseline. Retail/Forever live appearance/audio and actual cancellation/multiplayer paths remain December 15 verification gates. Inspect exact callers/load order before edits. No major new art concept needed for this behavior-only proposal; any requested redesigned visuals need separate in-game concept approval.
+
+**Approval gate:** owner to approve the above design and explicitly authorize implementation. No runtime changes made. B02 remains undecided until B01 disposition.
 
 ### B02 — Complete Duel Flow Preview
 
@@ -659,3 +673,5 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 | Date | ID | Decision | Scope / evidence / next |
 |---|---|---|---|
 | 2026-12-06 | B01–B25, H01–H31 | UNDECIDED | Owner authorized research and durable idea roadmap. No runtime modifications. Begin B01 discussion. |
+
+| 2026-12-06 | B01 | PROCEED | Source-level behavior contract proposed; awaiting explicit concept/build approval. No runtime changes. |
