@@ -61,16 +61,19 @@ local function Row(parent)
     f.icon=f:CreateTexture(nil,"ARTWORK");f.icon:SetTexCoord(.07,.93,.07,.93)
     f.name=Text(f,15,C.pale);f.desc=Text(f,12,C.text);f.desc:SetWordWrap(true)
     f.count=Text(f,13,C.text,"RIGHT");f.bar=Progress(f)
+    if ns.ObjectiveUI then f.bookmark=ns.ObjectiveUI.Bookmark(f) end
     function f.Layout(w,h)
         local icon=math.min(42,h-12)
         Place(f.icon,f,6,6,icon,icon)
         local x=icon+14
-        Place(f.name,f,x,2,w-x-8,20)
+        Place(f.name,f,x,2,w-x-(f.bookmark and 32 or 8),20)
+        if f.bookmark then Place(f.bookmark,f,w-28,2,24,20) end
         Place(f.desc,f,x,21,w-x-8,math.max(22,h-40))
         Place(f.bar,f,x,h-15,w-x-66,7)
         Place(f.count,f,w-62,h-24,54,22)
     end
-    function f.Paint(r)
+    function f.Paint(r,kind,reset,enabled)
+        if f.bookmark then f.bookmark.Paint(enabled and r and ns.Objectives.ChallengeKey(kind,reset,r.key) or nil,r and r.complete) end
         f:SetShown(r~=nil);if not r then return end
         f.name:SetText(r.name);f.desc:SetText(r.description)
         U.PaintObjective(f.icon,r.key)
@@ -148,7 +151,10 @@ function U.Create(parent)
         if data.scope=="LOCAL" and model.available and f:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
             ns.Feedback.Acknowledge("profile-challenges-v1")
         end
-        for i=1,3 do daily.rows[i].Paint(model.daily[i]);weekly.rows[i].Paint(model.weekly[i]) end
+        for i=1,3 do
+            daily.rows[i].Paint(model.daily[i],"daily",model.dailyReset,model.available and data.scope=="LOCAL")
+            weekly.rows[i].Paint(model.weekly[i],"weekly",model.weeklyReset,model.available and data.scope=="LOCAL")
+        end
         dr.Paint(model.dailyReward,model.dailyTotal);wr.Paint(model.weeklyReward,model.weeklyTotal)
         if not model.dailyReset then dr:Hide();wr:Hide() else dr:Show();wr:Show() end
         hint:SetText(data.scope~="LOCAL" and "Local test — no challenge progress or rewards saved"

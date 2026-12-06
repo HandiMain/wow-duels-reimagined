@@ -808,7 +808,10 @@ local function Layout(kind,actions,familiarData)
     local show=not (actions and actions.preview) and (kind=="idle" or kind=="selected") and Settings.Get("duelHUDSessionStats")==true
     sessionPanel:SetShown(show)
     if show then Place(sessionPanel,0,base-18,WIDTH,104);PaintSession() end
-    Resize(base+(show and 104 or 0),adaptive and kind=="idle")
+    local objectiveExtra=ns.ObjectiveUI and ns.ObjectiveUI.Layout(content,WIDTH,base-18+(show and 104 or 0),
+        (kind=="idle" or kind=="selected") and not preview and not (actions and actions.preview)
+        and not Combat() and not tournamentActive and not tournamentSuspended) or 0
+    Resize(base+(show and 104 or 0)+objectiveExtra,adaptive and kind=="idle")
     AlignPreparation()
 end
 local function Tick()
@@ -1191,6 +1194,8 @@ root:SetScript("OnHide",function()
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     StopDrag();StopLayout();ClearReactiveAccent();ResetHealthTrail(me);ResetHealthTrail(other);hoverGeneration=hoverGeneration+1
     sessionCache=nil;familiar.index=nil
+    if ns.ObjectiveUI then ns.ObjectiveUI.Suspend() end
+    if ns.Objectives then ns.Objectives.Invalidate() end
     if familiar.panel then familiar.panel:Hide();familiar.panel.guid=nil end
     if unsubscribe then unsubscribe();unsubscribe=nil end
     if unsubscribeDiscovery then unsubscribeDiscovery();unsubscribeDiscovery=nil end
@@ -1254,6 +1259,7 @@ function H.Refresh()
         return
     end
     sessionCache=nil
+    if ns.Objectives then ns.Objectives.Invalidate() end
     local enabled=Settings.Get("duelHUDEnabled") and ns.Client.IsSupported()
     local d=ns.DuelDetection.GetSnapshot()
     local p=ns.TournamentRegistration.PreviewHasBracket() and ns.TournamentRegistration.PreviewSnapshot() or nil
@@ -1310,12 +1316,16 @@ function H.Refresh()
     end
     UpdateInstanceNotice(enabled,tournamentActive)
 end
+function H.ObjectivesChanged()
+    if root:IsShown() and not folded and not tournamentActive then Paint();UpdateDriver() end
+end
 function H.PreparationChanged()
     if root:IsShown() and not folded then Paint();UpdateDriver() end
 end
 function H.InvalidateRank()
     -- Lazy refresh avoids replaying the ledger on repeated Hall resizes.
     rankDirty=true;sessionCache=nil;familiar.index=nil
+    if ns.Objectives then ns.Objectives.Invalidate() end
     if root:IsShown() and not preview then Paint() end
 end
 function H.ResetSession()
@@ -1325,7 +1335,7 @@ function H.ResetSession()
     H.Refresh();return true
 end
 function H.GetDiagnosticResources()
-    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)}
+    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)+(ns.ObjectiveUI and ns.ObjectiveUI.TimerCount() or 0)}
 end
 -- The Options entry must supersede the ordinary HUD sample rather than
 -- leaving it above the Showdown sample in Paint's priority order.

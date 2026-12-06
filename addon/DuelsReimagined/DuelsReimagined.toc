@@ -49,6 +49,7 @@ Core\Rivalries.lua
 Core\ClassMatchups.lua
 Core\HistoryRecap.lua
 Core\Challenges.lua
+Core\Objectives.lua
 Core\CompetitiveStorage.lua
 Core\CompetitiveRules.lua
 Core\SeasonRules.lua
@@ -99,6 +100,7 @@ UI\PlayerShowcase.lua
 UI\DuelistTitleUI.lua
 UI\AchievementShowcaseUI.lua
 UI\DuelistCollectionsUI.lua
+UI\ObjectiveUI.lua
 UI\ChallengesUI.lua
 UI\RivalriesUI.lua
 UI\ClassMatchupsUI.lua

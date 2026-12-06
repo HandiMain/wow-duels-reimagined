@@ -218,6 +218,7 @@ local function Row()
         Render()
         if ns.CompetitiveUI and ns.CompetitiveUI.RefreshPlayerShowcase then ns.CompetitiveUI.RefreshPlayerShowcase() end
     end)
+    if ns.ObjectiveUI then f.bookmark=ns.ObjectiveUI.Bookmark(f) end
     f:EnableMouseWheel(true);f:SetScript("OnMouseWheel",function(_,d)U.SetPageScroll(nil,offset-(d>0 and 1 or -1))end)
     f:Hide();return f
 end
@@ -274,6 +275,11 @@ local function Paint(f,r,w,h)
     local dateFn=date or (os and os.date)
     f.when:SetText(r.earned and (r.earnedAt and dateFn and dateFn("!%b %d, %Y",r.earnedAt) or "Date unavailable") or "")
     Place(f.pin,f,w-37,h-36,30,28);f.pin.Paint(r,showcaseModel)
+    if f.bookmark then
+        Place(f.bookmark,f,w-66,h-36,24,28)
+        f.bookmark.Paint(data.scope=="LOCAL" and not r.hidden and not r.unavailable and not r.testOnly
+            and ns.Objectives.AchievementKey(r.id) or nil,r.earned)
+    end
 end
 Render=function()
     if not shown or not data or not page:IsVisible() then return end

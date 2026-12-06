@@ -47,6 +47,7 @@ CONTRACTS = (
     "tools/community/check_layout_recovery.lua",
     "tools/community/check_media_runtime.lua",
     "tools/community/check_localization_runtime.lua",
+    "tools/community/check_objectives_runtime.lua",
     "tools/community/check_academy_runtime.lua",
     "tools/community/check_burst_review_runtime.lua",
     "tools/community/check_dual_review_runtime.lua",

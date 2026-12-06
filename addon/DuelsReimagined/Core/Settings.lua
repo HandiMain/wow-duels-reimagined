@@ -615,6 +615,28 @@ function Settings.SetCharacterShowcase(ids)
     return true
 end
 
+-- Character-owned objective references only; progress is never persisted here.
+function Settings.GetObjectiveBookmarks()
+    if not characterPreferencesLoaded or not ns.Objectives then return nil end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    if db==nil then return {} end
+    if type(db)~="table" then return nil end
+    if db.objectiveBookmarks==nil then return {} end
+    return ns.Objectives.Validate(db.objectiveBookmarks)
+end
+function Settings.SetObjectiveBookmarks(value)
+    if not characterPreferencesLoaded or not ns.Objectives then return false end
+    local clean=ns.Objectives.Validate(value)
+    if not clean then return false end
+    local db=_G.DuelsReimaginedCharacterPreferences
+    if db~=nil and type(db)~="table" then return false end
+    if db and db.objectiveBookmarks~=nil and not ns.Objectives.Validate(db.objectiveBookmarks) then return false end
+    if not db and #clean==0 then return true end
+    if not db then db={};_G.DuelsReimaginedCharacterPreferences=db end
+    db.objectiveBookmarks=#clean>0 and clean or nil
+    return true
+end
+
 -- Collection choices share the character cosmetic preferences owner.
 local collectionKeys={background="profileBackground",border="profileBorder",effect="profileEffect"}
 function Settings.GetCharacterCosmetic(kind)

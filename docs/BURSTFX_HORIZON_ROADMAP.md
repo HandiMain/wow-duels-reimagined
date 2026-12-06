@@ -386,13 +386,9 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### H01 — Duelist Objective Tracker
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / UI. **Priority:** High. **Complexity / gates:** Medium.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED (first slice). Approved in-game concept: section inside existing Duel Widget below Current Session; hidden entirely until explicit bookmark, max three, no standalone tracker, hide during combat/duel/tournament/preview. Polestar/UI/Trackers.lua 80–173 and HorizonSuite/modules/Focus/providers/FocusAchievements.lua 18–34 and FocusAggregator.lua 1–162 inspected from uploaded ZIPs. Adopt shared visibility and read-only normalized projections, not external quest tracking, auto selection, or duplicate counters. No copied source.
 
-- **What / behavior:** A compact contextual goal strip for an explicitly pinned daily/weekly challenge, practice goal or upcoming tournament action.
-- **Why useful:** Players can follow a chosen goal without opening the whole profile during gameplay.
-- **How we would improve/adapt it:** Extend existing Challenges/Profile/HUD projection; one or very few relevant goals, no quest replacement, no duplicate counters, no combat obstruction. Hide when irrelevant; derive progress from actual local history/challenge records only. Use existing Options only if a preference is warranted.
-- **Reference leads and existing owners:** modules/Focus/providers/FocusAchievements.lua; modules/Focus/rendering/FocusAggregator.lua 43–162; Polestar/UI/Trackers.lua; DR Core/Challenges.lua, UI/ChallengesUI.lua, DuelHUD.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+First slice: daily/weekly challenge and visible eligible achievement bookmarks, per-character references in existing Settings owner, period-bound expiry, removal, compact collapse, click existing page, completion highlight and timed removal, one visible-only reset/completion timer, local source reads and invalidation. Existing widget owns height. No new settings toggle, peer data, or progress store. Bookmark UI uses +/- text controls with tooltips pending in-game artwork review. Completion animation, compact one-row default, additional personal/session goals, ranked placement, smart suggestions and explicit tournament objectives remain outstanding; do not mark H01 complete. Live layout, combat/taint, persistence, reset and completion behavior unverified.
 
 ### H02 — Contextual Quick Actions
 
