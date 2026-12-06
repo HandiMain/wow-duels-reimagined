@@ -498,7 +498,7 @@ function R.New(parent)
         D.burstOffset=0
         if D.burstTimeline then
             local _,count=ns.BurstReviewUI.Tracks(D.burstModel)
-            D.burstOffset=count*24
+            D.burstOffset=count*28
         end
         bodyY=bodyY+D.burstOffset
         if D.burstDetails then
@@ -538,7 +538,7 @@ function R.New(parent)
             StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
             reviewAnalysis=Analysis.Analyze(record)
             D.burstModel=ns.BurstReview and ns.BurstReview.Project(record,reviewAnalysis) or nil;D.burstIndex=1
-            if ns.BurstReviewUI then local _,count=ns.BurstReviewUI.Tracks(D.burstModel);D.burstOffset=count*24 end
+            if ns.BurstReviewUI then local _,count=ns.BurstReviewUI.Tracks(D.burstModel);D.burstOffset=count*28 end
             tabs[2]:SetEnabled(D.burstModel~=nil and #D.burstModel.windows>0)
             search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved duel" or "Notes preserve this duel");NoteOffset(0);changing=false
             outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))

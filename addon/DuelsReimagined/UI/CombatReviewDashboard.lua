@@ -432,16 +432,17 @@ function D.New(parent,onLayout)
         if chart.burstShade then chart.burstShade:Hide()end
     end
     local function Graph(y,w,parent,x)
-        HideChart()
-        local polished=x~=nil or parent==(raw and raw.frame)
+        HideChart();chart.burstGeometry=nil
+        local timelineContext=parent==(raw and raw.frame)
+        local polished=x~=nil or timelineContext
         plot:SetParent(parent)
-        local h=polished and 222 or 215;At(plot,parent,x or 0,y,w,h);plot:Show()
+        local h=timelineContext and 176 or polished and 222 or 215;At(plot,parent,x or 0,y,w,h);plot:Show()
         plotTitle:SetText(polished and "Health & Resource Context" or "Health & resource observations")
         At(plotTitle,plot,12,8,w-24,24);S.ConstrainText(plotTitle,w-24,24,10)
         local text=analysis.health.." readable health samples (green) | "..analysis.power.." readable resource samples (blue). Individual observations only; gaps are unknown."
         if #analysis.samples==0 then text="No context samples in this recording. Future eligible duels are recorded automatically."
         elseif analysis.health+analysis.power==0 then text="Health and resources were restricted or unavailable. No values are inferred." end
-        if polished and analysis.health+analysis.power>0 then text="Recorded samples • gaps are unknown." end
+        if polished and analysis.health+analysis.power>0 then text=timelineContext and "Full duel context • gaps are unknown." or "Recorded samples • gaps are unknown." end
         plotHint:SetText(text);At(plotHint,plot,12,36,w-24,polished and 29 or 42)
         local hasValues=analysis.health+analysis.power>0
         for _,v in ipairs({axis,topTick,bottomTick,startTick,endTick}) do v:SetShown(hasValues) end
@@ -449,8 +450,9 @@ function D.New(parent,onLayout)
             for _,d in ipairs(dots) do d:Hide() end
             plot:SetHeight(84);return y+93
         end
-        local x0,xw=40,math.max(1,w-62)
-        local bottom,range=polished and 183 or 172,polished and 103 or 87
+        local x0=timelineContext and 100 or 40
+        local xw=math.max(1,w-x0-(timelineContext and 26 or 22))
+        local bottom,range=timelineContext and 139 or polished and 183 or 172,timelineContext and 64 or polished and 103 or 87
         chart.burstGeometry={x=x0,w=xw,y=bottom-range,h=range,parent=parent}
         if library.BurstShade then library.BurstShade()end
         At(axis,plot,x0,bottom+3,xw,1)
@@ -518,11 +520,11 @@ function D.New(parent,onLayout)
     function library.BurstShade()
         local g=chart.burstGeometry
         local win=raw and raw.GetBurst and raw.GetBurst()
-        if not g or g.parent~=(raw and raw.frame) or not record or not win or win.status=="activation" or not plot:IsShown() then
+        if not g or g.parent~=(raw and raw.frame) or not record or not win or win.status=="activation" or win.finish<=win.start or not plot:IsShown() then
             if chart.burstShade then chart.burstShade:Hide()end;return
         end
         if not chart.burstShade then
-            chart.burstShade=plot:CreateTexture(nil,"ARTWORK",nil,0);chart.burstShade:SetColorTexture(.55,.28,.8,.18)
+            chart.burstShade=plot:CreateTexture(nil,"BACKGROUND",nil,7);chart.burstShade:SetColorTexture(.55,.28,.8,.21)
         end
         local elapsed=math.max(1,record.elapsed)
         At(chart.burstShade,plot,g.x+g.w*win.start/elapsed,g.y,g.w*(win.finish-win.start)/elapsed,g.h);chart.burstShade:Show()
@@ -692,6 +694,8 @@ function D.New(parent,onLayout)
         end
     end
     local function TimelineExtras(y,w,parent)
+        local hasBurst=raw and raw.GetBurst and raw.GetBurst()~=nil
+        if hasBurst then y=Graph(y,w,parent)+8 end
         momentTitle:SetParent(parent);At(momentTitle,parent,4,y,w-8,24);momentTitle:SetShown(#analysis.moments>0)
         if #analysis.moments>0 then
             y=y+25
@@ -722,7 +726,9 @@ function D.New(parent,onLayout)
             At(b.fill,b,73,7,math.max(1,(cw-106)*analysis.counts[j]/max),8);b.fill:SetShown(analysis.counts[j]>0)
             At(b.value,b,cw-28,0,25,21);b:Show()
         end
-        return Graph(y+math.ceil(#A.roles/columns)*28+6,w,parent)+8
+        y=y+math.ceil(#A.roles/columns)*28+6
+        if hasBurst then return y end
+        return Graph(y,w,parent)+8
     end
     local breakdown={rows={},uses={}}
     local loadout
