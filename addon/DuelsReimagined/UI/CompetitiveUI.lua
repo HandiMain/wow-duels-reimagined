@@ -2634,6 +2634,10 @@ function U.OpenMyProfile()
     if not EnsureData(true) or not preview.me then return false end
     return OpenProfile(preview.me)
 end
+function U.OpenMyChallenges()
+    if not ns.ChallengesUI or not U.OpenMyProfile() then return false end
+    profileTabs.active="Challenges";profile.Render();return true
+end
 function U.OpenMyTitles()
     if not U.OpenMyProfile() then return false end
     profileTabs.active="Titles";profile.Render();return true

@@ -105,6 +105,7 @@ assert(loadfile(root.."Core/Achievements.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/DuelistTitles.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/DuelistCollections.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."UI/NotificationContent.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."UI/Notifications.lua"))("DuelsReimagined",ns)
 local card,events
 for _,f in ipairs(frames) do
@@ -181,7 +182,7 @@ end
 assert(foundIcon and foundPoints)
 local rewardText=false
 for _,f in ipairs(frames) do
-    if f.text=="Unlocked: Effect: Frostfall; Title: The Blooded" then rewardText=true end
+    if type(f.text)=="string" and f.text:find("Unlocked: Effect: Frostfall; Title: The Blooded",1,true) then rewardText=true end
 end
 assert(rewardText and N.GetDiagnosticResources().queued==0,"preview combines achievement and rewards")
 expiry[#expiry].fn();flush();assert(not card:IsShown())
@@ -212,18 +213,26 @@ assert(N.PreviewWarning() and card:IsShown())
 assert(card:GetWidth()==320 and card:GetHeight()==86 and card.point[2]==hud)
 assert(not buttons["Got it"]:IsShown() and not buttons["What's new"]:IsShown())
 assert(played==beforeWarningSound+1 and lastPlayedPath:find("Warning.mp3",1,true))
-assert(math.abs(expiry[#expiry].seconds-3.227750)<.001 and not N.PreviewWarning())
+assert(math.abs(expiry[#expiry].seconds-4.227750)<.001 and not N.PreviewWarning())
+-- Actual lifetime pause, resumed with the unused remainder. Stale timer
+-- callbacks cannot dismiss a replacement or decrement the active counter.
+local paused=expiry[#expiry]
+now=251;card.scripts.OnEnter(card)
+assert(paused.cancelled and card:IsShown())
+now=252;card.scripts.OnLeave(card)
+assert(math.abs(expiry[#expiry].seconds-3.227750)<.001)
+paused.fn();assert(card:IsShown())
 now=252;combat=true;fire("PLAYER_REGEN_DISABLED")
 assert(not card:IsShown() and expiry[#expiry].cancelled)
 combat=false;fire("PLAYER_REGEN_ENABLED")
-assert(card:IsShown() and played==beforeWarningSound+1 and math.abs(expiry[#expiry].seconds-1.227750)<.001)
+assert(card:IsShown() and played==beforeWarningSound+1 and math.abs(expiry[#expiry].seconds-3.227750)<.001)
 hud:Hide();hud.scripts.OnHide();assert(not card:IsShown() and not N.PreviewWarning())
 hud:Show();hud.scripts.OnShow()
 now=260;assert(N.PreviewWarning() and card:IsShown())
 assert(played==beforeWarningSound+2 and lastPlayedPath:find("Warning.mp3",1,true))
 expiry[#expiry].fn();flush();assert(not card:IsShown())
 now=264;prefs.notificationSounds=false;assert(N.PreviewWarning() and card:IsShown())
-assert(played==beforeWarningSound+2 and math.abs(expiry[#expiry].seconds-3.227750)<.001)
+assert(played==beforeWarningSound+2 and math.abs(expiry[#expiry].seconds-4.227750)<.001)
 expiry[#expiry].fn();flush();assert(not card:IsShown())
 prefs.notificationSounds=true
 now=270;assert(N.PreviewAchievement() and card:GetWidth()==410 and card:GetHeight()==172)
@@ -344,4 +353,39 @@ do
     assert(card:IsShown()==original and played==audio)
     assert(before.queued==after.queued and before.timers==after.timers and before.subscriptions==after.subscriptions)
     print("Embedded notification renderer: PASS (four states, no queue or sound changes)")
+end
+
+-- Detached content, FIFO priorities, exact promotion evidence and adaptive
+-- fitting use the shipped helper. No mock result is installed in the addon.
+do
+    local C=ns.NotificationContent
+    local q={}
+    assert(C.Insert(q,{id="update",version="0.1.1"}))
+    assert(C.Insert(q,{id="award1",kind="achievement"}))
+    assert(C.Insert(q,{id="award2",kind="achievement"}))
+    assert(C.Insert(q,{id="promotion",kind="promotion"}))
+    assert(C.Insert(q,{id="warning",kind="warning"}))
+    assert(q[1].id=="warning" and q[2].id=="promotion" and q[3].id=="award1" and q[4].id=="award2" and q[5].id=="update")
+    local a={id="a",kind="achievement",achievement={id="tested",earned=true,category="Dueling",description="Complete 50 duels.",points=10,target=50,earnedAt=123},rewardText="Title: Test",rewardTarget="titles"}
+    local snap=C.Snapshot(a);a.achievement.title="changed";assert(not snap.achievement.title)
+    local choices,full=C.Words(snap);assert(full:find("You've completed 50 duels.",1,true) and full:find("Title: Test",1,true))
+    local label={SetText=function(self,text)self.text=text end,IsTruncated=function(self)return #self.text>25 end}
+    C.Fit(label,{"Long wording that must not fit","Short alternative"},100,20,8,true);assert(label.text=="Short alternative")
+    assert(C.Destination(snap,true)=="titles")
+    local route,id=C.Destination(snap);assert(route=="achievement" and id=="tested")
+    snap.preview=true;assert(not C.Destination(snap));snap.preview=nil
+    local batch={};C.Relate(batch,snap)
+    local b=C.Snapshot(snap);b.id="b";b.achievement.id="second";C.Relate(batch,b)
+    assert(#batch==1 and #batch[1].related==1 and batch[1].combinedPoints==20)
+    assert(C.Duration({kind="warning",body=string.rep("x",500)},3)==7)
+    local rank=ns.SeasonRules.Rank
+    local notice={id="exact",me="Player-1-A",client="retail",rankBefore=C.RankSnapshot({rating=2188,rank=rank(2188,20,3),peakRating=2188,peakRank=rank(2188,20,3),stats={games=10}},1)}
+    local latest={me=notice.me,client=notice.client,row={id="exact",kind="standard",outcome="won",category="Ranked",confirmed=true,before=2188,after=2212,delta=24},
+        rank=C.RankSnapshot({rating=2212,rank=rank(2212,20,3),peakRating=2212,peakRank=rank(2212,20,3),stats={games=11}},1)}
+    local p=assert(C.Promotion(notice,latest));assert(p.gain==24 and p.rating==2212 and p.rankContext=="New season rating peak!")
+    latest.row.id="other";assert(not C.Promotion(notice,latest));latest.row.id="exact"
+    latest.rank.season=2;assert(not C.Promotion(notice,latest));latest.rank.season=1
+    latest.row.confirmed=false;assert(not C.Promotion(notice,latest));latest.row.confirmed=true
+    latest.rank.games=12;assert(not C.Promotion(notice,latest))
+    print("Intelligent notification content: PASS (detached facts, priority, fit, grouped rewards, destination, duration, settlement evidence)")
 end

@@ -359,7 +359,20 @@ page:HookScript("OnHide",function()
 end)
 
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Achievements",page) end
-return {Show=ShowPage,Refresh=RefreshPage,Render=Render,GetPageScroll=GetPageScroll,SetPageScroll=SetPageScroll}
+local function Reveal(id)
+    if not data then RefreshPage() end
+    if not data then return false end
+    local found
+    for _,row in ipairs(data.rows)do if row.id==id and not row.hidden then found=row;break end end
+    if not found then return false end
+    category=found.category;offset=0
+    local index=0
+    for _,row in ipairs(data.rows)do
+        if row.category==category then index=index+1;if row.id==id then offset=index-1;break end end
+    end
+    Render();return true
+end
+return {Show=ShowPage,Refresh=RefreshPage,Render=Render,GetPageScroll=GetPageScroll,SetPageScroll=SetPageScroll,Reveal=Reveal}
 end
 -- Art and notification evaluation remain available even before the page exists.
 function U.GetPageScroll()return view and view.GetPageScroll() or 0 end
@@ -372,4 +385,9 @@ function U.RefreshShowcase() if view then view.Render() end end
 function U.Show(on)
     if on==true and not view then view=BuildPage() end
     if view then view.Show(on) end
+end
+
+function U.OpenAchievement(id)
+    if type(id)~="string" or not ns.Navigation or not ns.Navigation.SelectKey("achievements","achievements") then return false end
+    return view and view.Reveal(id) or false
 end

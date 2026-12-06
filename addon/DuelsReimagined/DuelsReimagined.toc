@@ -124,6 +124,7 @@ UI\OptionsPreview.lua
 UI\Options.lua
 UI\PatchNotes.lua
 UI\Footer.lua
+UI\NotificationContent.lua
 UI\Notifications.lua
 UI\GameMenu.lua
 Core\Commands.lua

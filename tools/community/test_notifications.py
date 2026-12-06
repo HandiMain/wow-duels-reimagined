@@ -6,9 +6,10 @@ class NotificationTests(unittest.TestCase):
     def test_shared_card_and_effects_channel(self):
         u=read("UI/Notifications.lua")
         for token in ('pcall(PlaySoundFile,SOUND,"SFX")','ns.Motion','ns.Presence.Subscribe','ns.DuelDetection.Subscribe',
-                      'GetNotificationAnchor','if #queue>=8','PREVIEW: Addon update','Settings.SnoozeUpdate',
+                      'GetNotificationAnchor','ns.NotificationContent.Insert(queue,snapshot)','PREVIEW: Addon update','Settings.SnoozeUpdate',
                       'ns.Footer.ShowReleaseLink','NotificationArt.png'):
             self.assertIn(token,u)
+        self.assertIn('if #queue>=8',read("UI/NotificationContent.lua"))
         for token in ('SetCVar(','SendAddonMessage(','RecordLocalObservation(','OnUpdate','"Master"'):
             self.assertNotIn(token,u)
         self.assertTrue((ROOT/"Media/Sounds/Notifications/General.mp3").is_file())

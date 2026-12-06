@@ -193,6 +193,7 @@ SmoothTexture(rankClose);rankClose:Hide()
 local warningClose=WarnArt(close,"BACKGROUND",0,0,21,22,744,4,42,44)
 warningClose:Hide()
 local function Paint(m)
+    local content=ns.NotificationContent
     local record=m.kind=="record"
     local ranked=m.kind=="promotion"
     local rankFrame=ranked or record
@@ -221,16 +222,16 @@ local function Paint(m)
         rankHalo:SetVertexColor(1,.73,.28,1)
     elseif warned then
         Position(close,panel,294,9,21,22)
-        warningTitle:SetText(m.title);warningDescription:SetText(m.body)
+        warningTitle:SetText(m.title)
+        content.Fit(warningDescription,content.Words(m),213,23,8,true)
     elseif achieved then
         Position(close,panel,WIDTH-27,32,19,19)
         achCategory:SetText(m.testTournament and (m.privateTest and "PRIVATE TEST: Achievement" or "LOCAL TEST: Achievement") or m.preview and "PREVIEW: Achievement unlocked" or m.achievement.category=="Challenges" and "CHALLENGE MILESTONE" or "ACHIEVEMENT UNLOCKED")
         Visible(achIcon,true);Visible(achDescription,true);Visible(achPoints,true);Visible(achPointsLabel,true)
         ns.AchievementUI.PaintAchievementIcon(achIcon,m.achievement.id,false,achievement)
         achTitle:SetText(m.achievement.title)
-        achDescription:SetText(m.rewardText and ("Unlocked: "..m.rewardText) or m.achievement.description)
-        if S.ConstrainText then S.ConstrainText(achDescription,208,40,8,true) end
-        achPoints:SetText(m.testTournament and "TEST" or "+"..m.achievement.points)
+        content.Fit(achDescription,content.Words(m),208,40,8,true)
+        achPoints:SetText(m.testTournament and "TEST" or "+"..(m.combinedPoints or m.achievement.points))
         local rarityColors={{1,.78,.36},{.57,1,.43},{.39,.70,1},{.80,.48,1},{1,.67,.22}}
         local color=rarityColors[m.achievement.rarity] or rarityColors[1]
         achGlow:SetVertexColor(color[1],color[2],color[3],1)
@@ -243,16 +244,27 @@ local function Paint(m)
         newRank:SetTextColor(unpack(color))
         rankHalo:SetVertexColor(color[1],color[2],color[3],1)
         transition:SetText(m.oldRank.label.." > "..m.newRank.label)
-        ratingGain:SetText("+"..m.gain.." rating")
+        congrats:SetText(m.rankContext or "Congratulations!")
+        ratingGain:SetText("+"..m.gain.." rating"..(m.rating and (" • "..m.rating.." total") or ""))
+        if S.ConstrainText then S.ConstrainText(congrats,222,24,9);S.ConstrainText(ratingGain,232,25,9) end
     else
         Position(close,panel,WIDTH-35,12,18,18)
         category:SetText(tournament and (m.productionTournament and "Tournament" or m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update")
         heading:SetText(m.title)
-        description:SetText(m.body)
+        content.Fit(description,content.Words(m),264,56,9,true)
     end
+    if panel.rewardHit then panel.rewardHit:SetShown(achieved and content.Destination(m,true)~=nil and m.rewardTarget~=nil) end
 end
 
-    if not actions.interactive then
+    if actions.interactive then
+        panel.rewardHit=CreateFrame("Button",nil,achievement)
+        panel.rewardHit:SetAllPoints(achDescription)
+        panel.rewardHit:RegisterForClicks("LeftButtonUp")
+        panel.rewardHit:SetScript("OnClick",function()if actions.reward then actions.reward()end end)
+        panel.rewardHit:Hide()
+        if ns.Tooltips then ns.Tooltips.Bind(panel.rewardHit,{title="Unlocked reward",detail="Click to open your reward collection.",outsideWindow=true}) end
+        actions.hoverTargets={panel.rewardHit,updateAction,updateDismiss,close}
+    else
         for _,button in ipairs({updateAction,updateDismiss,close}) do button:EnableMouse(false) end
     end
     return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint}
@@ -422,7 +434,7 @@ local function StopRankGlow()
     if rankGlowKey then M.Stop(rankGlowKey);rankGlowKey=nil end
 end
 local function Clear()
-    CancelExpiry(false);StopRankGlow();promotionCelebrated=nil
+    CancelExpiry(false);lifetime.hovered=nil;StopRankGlow();promotionCelebrated=nil
     StopAnimation();StopAudio();card:Hide()
     current,closing,shownSound=nil,false,false;offset=0
 end
@@ -449,23 +461,66 @@ end
 liveActions.dismiss=Dismiss
 local function StartExpiry()
     if not current or (current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
-    local seconds=lifetime.remaining or ((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
+    if lifetime.hovered or lifetime.timer or closing then return end
+    local base=((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
+    local seconds=lifetime.remaining or ns.NotificationContent.Duration(current,base)
     local now=Plain(GetTime)
     lifetime.at=type(now)=="number" and now+seconds or nil
     lifetime.total=lifetime.total or seconds
     local m=current
     delayCount=delayCount+1
-    lifetime.timer=C_Timer.NewTimer(seconds,function()
+    local timer
+    timer=C_Timer.NewTimer(seconds,function()
+        if lifetime.timer~=timer then return end
         lifetime.timer=nil;lifetime.at=nil;lifetime.remaining=nil;delayCount=delayCount-1
         StopLifetime()
         if current==m and card:IsShown() then Dismiss(false) end
     end)
+    lifetime.timer=timer
     if lifetime.at and seconds>0 and not Settings.Get("reduceMotion") then
         PaintLifetime()
         -- Use absolute expiry, not eased tween progress, for the remaining time.
         M.Value(lifetime,0,1,seconds,function() PaintLifetime() end)
     end
 end
+-- Hover is a pause of the same timer, never a second lifetime engine.
+local function Hover()
+    if not current or closing or not card:IsShown() then return end
+    lifetime.hovered=true;CancelExpiry(true)
+end
+local function Leave()
+    if not lifetime.hovered then return end
+    if Plain(card.IsMouseOver,card)==true then return end
+    lifetime.hovered=nil
+    if current and card:IsShown() and not Blocked() then StartExpiry() end
+end
+card:HookScript("OnEnter",Hover);card:HookScript("OnLeave",Leave)
+for _,b in ipairs(liveActions.hoverTargets or {})do b:HookScript("OnEnter",Hover);b:HookScript("OnLeave",Leave)end
+local function Navigate(reward)
+    if Blocked() or not current or closing then return end
+    local route,id=ns.NotificationContent.Destination(current,reward)
+    if not route then return end
+    if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return end
+    if type(GetCurrentKeyBoardFocus)=="function" then
+        local ok,focus=pcall(GetCurrentKeyBoardFocus)
+        if not ok or (issecretvalue and issecretvalue(focus)) or focus~=nil then return end
+    end
+    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    if not ns.Window.frame:IsShown() then return end
+    local ui=ns.CompetitiveUI
+    local done
+    if route=="achievement" and ns.AchievementUI and ns.AchievementUI.OpenAchievement then done=ns.AchievementUI.OpenAchievement(id)
+    elseif route=="profile" and ui.OpenMyProfile then done=ui.OpenMyProfile()
+    elseif route=="challenges" and ui.OpenMyChallenges then done=ui.OpenMyChallenges()
+    elseif route=="titles" and ui.OpenMyTitles then done=ui.OpenMyTitles()
+    elseif route=="collections" and ui.OpenMyCollections then done=ui.OpenMyCollections()
+    elseif route=="patchnotes" and ns.Navigation and ns.PatchNotesData and ns.PatchNotesData[1] then done=ns.Navigation.SelectKey("patchnotes",ns.PatchNotesData[1].key)
+    elseif route=="tournaments" and ns.Navigation then done=ns.Navigation.SelectKey("tournaments","brackets") end
+    if done then Dismiss(false) end
+end
+liveActions.reward=function()Navigate(true)end
+card:SetScript("OnMouseUp",function(_,button)if button=="LeftButton" then Navigate(false) end end)
+if ns.Tooltips then ns.Tooltips.Bind(card,function()return ns.NotificationContent.Tooltip(current)end) end
 local function Celebrate()
     StopRankGlow()
     local key={};rankGlowKey=key
@@ -502,7 +557,7 @@ Pump=function()
     if Blocked() then
         if current and card:IsShown() then
             if closing then Clear()
-            else CancelExpiry(true);StopRankGlow();StopAnimation();StopAudio();card:Hide() end
+            else CancelExpiry(true);lifetime.hovered=nil;StopRankGlow();StopAnimation();StopAudio();card:Hide() end
         end
         return
     end
@@ -521,8 +576,10 @@ local function Enqueue(m)
     if not Enabled() or not ready or seen[m.id] or Snoozed(m) or (m.kind=="record" and Settings.Get("personalRecordNotifications")~=true) then return false end
     if current and current.id==m.id then return false end
     for _,v in ipairs(queue) do if v.id==m.id then return false end end
-    if #queue>=8 then return false end
-    queue[#queue+1]=m;Pump();return true
+    -- Snapshot at enqueue, not when the card eventually becomes visible.
+    local snapshot=ns.NotificationContent.Snapshot(m)
+    if not ns.NotificationContent.Insert(queue,snapshot) then return false end
+    Pump();return true
 end
 local function Update()
     if not ready or not loginDone then return end
@@ -562,28 +619,31 @@ end
 -- Explicit lifecycle boundary only. No polling, login replay, or simulated
 -- records. The record engine owns all calculations.
 function N.CaptureRecordBaseline()
-    if not ready or not Enabled() or Settings.Get("personalRecordNotifications")~=true or
+    if not ready or not Enabled() or
         not ns.PersonalRecords or not ns.CompetitivePreview or ns.CompetitivePreview.IsActive() or
         not ns.CompetitiveStorage.LocalRecordingEnabled() then return nil end
     local d=ns.CompetitivePreview.Local()
     if d.scope~="LOCAL" or d.recordingDisabled or d.storageReason or not d.me then return nil end
     local profile=d.current>0 and d.view.Profile(d.me,d.current) or nil
     local model=ns.PersonalRecords.Evaluate(d,"All Duels",profile)
-    return {me=d.me,client=d.client,values=model.values,count=model.count,row=d.matches[1]}
+    return {me=d.me,client=d.client,values=model.values,count=model.count,row=d.matches[1],rank=ns.NotificationContent.RankSnapshot(profile,d.current)}
 end
 function N.PrepareRecordNotice(before,after,outcome)
     local row=after and after.row
     if not before or not row or before.me~=after.me or before.client~=after.client or
         before.row and before.row.id==row.id or after.count~=before.count+1 or
         row.kind~="standard" or row.outcome~=outcome or (outcome~="won" and outcome~="lost") then return nil end
-    return {id=row.id,me=after.me,client=after.client,before=before.values,after=after.values}
+    return {id=row.id,me=after.me,client=after.client,before=before.values,after=after.values,rankBefore=before.rank}
 end
 function N.EmitRecordNotice(notice,settled)
     if not notice or not ns.CompetitiveStorage.LocalRecordingEnabled() or ns.CompetitivePreview.IsActive() then return end
     -- Only a directly settled own result can add a rating improvement.
     -- A later imported peak or unrelated peer sync is never a celebration.
+    local promoted
     if settled then
         local latest=N.CaptureRecordBaseline()
+        local promotion=ns.NotificationContent.Promotion(notice,latest)
+        if promotion then promoted=Enqueue(promotion) end
         local row=latest and latest.row
         if row and row.id==notice.id and latest.me==notice.me and latest.client==notice.client and
             row.confirmed==true and row.after and latest.values.rating==row.after then
@@ -591,8 +651,11 @@ function N.EmitRecordNotice(notice,settled)
         end
     end
     local changes=ns.PersonalRecords.Improvements(notice.before,notice.after)
-    if #changes==0 then return end
-    return Enqueue({id="record:"..notice.id,kind="record",record=changes[1],extra=#changes-1})
+    if promoted then
+        for i=#changes,1,-1 do if changes[i].key=="rating" then table.remove(changes,i) end end
+    end
+    if #changes==0 then return promoted end
+    return Enqueue({id="record:"..notice.id,kind="record",record=changes[1],extra=#changes-1}) or promoted
 end
 function N.Preview()
     if not PREVIEW_ENABLED or not ready then return false,"Preview unavailable" end
@@ -610,12 +673,12 @@ function N.PreviewPromotion()
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
     if current or #queue>0 then return false,"Dismiss the current notification first" end
     -- Fictional values through the existing read-only rank policy. Never insert
-    -- a ledger result, mutate rating, or expose a live promotion producer.
+    -- a ledger result or mutate rating. Live promotion requires exact settlement evidence.
     local rules=ns.SeasonRules
     local previous=rules.Rank(2188,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
     local nextRank=rules.Rank(2212,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
     return Enqueue({id="preview:promotion",kind="promotion",preview=true,
-        oldRank=previous,newRank=nextRank,gain=24})
+        oldRank=previous,newRank=nextRank,gain=24,rating=2212,rankContext="New season rating peak!"})
 end
 -- Only the achievement engine decides what is earned. The notification
 -- bridge keeps ephemeral observed state, not a second progression database.
@@ -638,7 +701,7 @@ local function RewardText(row)
     if row.testOnly or row.hidden or row.unavailable then return nil end
     local cosmetics=ns.DuelistCollections and ns.DuelistCollections.Rewards(row.id)
     local title=ns.DuelistTitles and ns.DuelistTitles.Reward(row.id)
-    return cosmetics and (cosmetics..(title and "; Title: "..title or "")) or title and ("Title: "..title) or nil
+    return cosmetics and (cosmetics..(title and "; Title: "..title or "")) or title and ("Title: "..title) or nil,cosmetics and "collections" or title and "titles" or nil
 end
 function N.CheckAchievements()
     if not ready then return end
@@ -646,18 +709,22 @@ function N.CheckAchievements()
     if not data then return end
     local simulated=data.scope=="SIMULATED"
     local observed=simulated and observedSim or observedLive
+    local batch={}
     for _,row in ipairs(data.rows) do
         if not row.unavailable then
             local previous=observed[row.id]
             if previous==nil then observed[row.id]=row.earned
             elseif row.earned and not previous then
                 observed[row.id]=true
-                Enqueue({id=(simulated and "sim:achievement:" or "achievement:")..row.id,
+                local reward,target
+                if not simulated then reward,target=RewardText(row) end
+                ns.NotificationContent.Relate(batch,{id=(simulated and "sim:achievement:" or "achievement:")..row.id,
                     kind="achievement",preview=simulated,simulated=simulated,achievement=row,
-                    rewardText=not simulated and RewardText(row) or nil})
+                    rewardText=reward,rewardTarget=target})
             end
         end
     end
+    for _,m in ipairs(batch) do Enqueue(m) end
 end
 function N.ResetAchievementPreview()
     observedSim={}
@@ -688,7 +755,7 @@ function N.ClearTournamentPreview()
     for i=#queue,1,-1 do if TournamentMessage(queue[i]) then table.remove(queue,i) end end
     if TournamentMessage(current) then Clear();Pump() end
 end
-local function Announce(event,key,title,body,warning,personal,private,production)
+local function Announce(event,key,title,body,warning,personal,private,production,warningAction)
     if type(event)~="string" or type(key)~="string" then return false end
     if tournamentEvent~=event then
         tournamentEvent=event;tournamentAnnouncements={}
@@ -696,7 +763,7 @@ local function Announce(event,key,title,body,warning,personal,private,production
     end
     if tournamentAnnouncements[key] then return false end
     local ok=Enqueue({id="preview:tournament:"..event..":"..key,kind=warning and "warning" or "tournament",
-        tournamentPreview=true,productionTournament=production==true,privateTest=private==true and not production,personalTournament=personal==true,preview=not production,title=title,body=body..(production and "" or private and "\nPrivate test only" or "\nLocal test only")})
+        tournamentPreview=true,productionTournament=production==true,privateTest=private==true and not production,personalTournament=personal==true,preview=not production,title=title,warningAction=warningAction,body=body..(production and "" or private and "\nPrivate test only" or "\nLocal test only")})
     if ok then tournamentAnnouncements[key]=true end
     return ok
 end
@@ -721,7 +788,8 @@ function N.CheckTournamentAwards(event,p)
     for _,r in ipairs(model.rows) do
         if scope=="TOURNAMENT" and r.category=="Tournaments" and r.earned and not r.testOnly and not earned[r.id] and not observedLive[r.id] then
             observedLive[r.id]=true
-            Enqueue({id="achievement:"..r.id,kind="achievement",achievement=r,rewardText=RewardText(r)})
+            local reward,target=RewardText(r)
+            Enqueue({id="achievement:"..r.id,kind="achievement",achievement=r,rewardText=reward,rewardTarget=target})
         elseif r.testOnly and r.earned and not earned[r.id] then
             Enqueue({id="test:tournament-achievement:"..scope..":"..event..":"..r.id,kind="achievement",
                 preview=true,testTournament=true,privateTest=scope=="PRIVATE_TEST",
@@ -793,11 +861,11 @@ function N.OnPrivateTournamentGrace(o)
     local prefix=o.reported and "Organizer reports: " or ""
     local production=o.scope=="TOURNAMENT"
     if o.notice=="started" then
-        Announce(o.event,key,"Player disconnected",prefix..name.." has a reconnect window.",true,false,true,production)
+        Announce(o.event,key,"Player disconnected",prefix..name.." has a reconnect window.",true,false,true,production,"reconnect")
     elseif o.notice=="reconnected" then
         Announce(o.event,key,"Player reconnected",prefix..name.." is back.",false,false,true,production)
     elseif o.notice=="forfeited" then
-        Announce(o.event,key,"Match forfeited",prefix..name.." did not reconnect in time.",true,false,true,production)
+        Announce(o.event,key,"Match forfeited",prefix..name.." did not reconnect in time.",true,false,true,production,"bracket")
     end
 end
 function N.PreviewTournamentReady()
@@ -817,7 +885,7 @@ function N.PreviewWarning()
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
     if current or #queue>0 then return false,"Dismiss the current notification first" end
     return Enqueue({id="preview:warning",kind="warning",preview=true,
-        title="Preview: Disputed result",body="Rating was not changed."})
+        title="Preview: Disputed result",body="Rating was not changed.",warningAction="history"})
 end
 -- Visibility notice belongs to Notifications, but is deliberately not queued
 -- against the hidden HUD. It has no sound or mouse capture; existing alerts
@@ -887,14 +955,14 @@ function N.CreateEmbedded(parent)
             if state=="promotion" then
                 local rules=ns.SeasonRules
                 m.kind="promotion";m.oldRank=rules.Rank(2188,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
-                m.newRank=rules.Rank(2212,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS);m.gain=24
+                m.newRank=rules.Rank(2212,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS);m.gain=24;m.rating=2212;m.rankContext="New season rating peak!"
             elseif state=="achievement" then
                 local data=ns.Achievements.Evaluate({scope="SIMULATED",matches={{id="preview",kind="standard",outcome="won"}}})
                 for _,row in ipairs(data.rows) do
                     if row.id=="first" and row.earned then m.kind="achievement";m.achievement=row;m.rewardText=RewardText(row);break end
                 end
             elseif state=="warning" then
-                m.kind="warning";m.title="Disputed result";m.body="Rating was not changed."
+                m.kind="warning";m.title="Disputed result";m.body="Rating was not changed.";m.warningAction="history"
             end
             local width=m.kind=="warning" and WARN_WIDTH or WIDTH
             local height=m.kind=="warning" and WARN_BODY or m.kind=="achievement" and ACH_BODY or BODY
