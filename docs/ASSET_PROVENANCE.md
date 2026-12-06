@@ -224,3 +224,7 @@ Source: owner-approved generated Profile concept a7a237ed-fa60-482c-bf5d-1d4f6dd
 #### Profile visual refinement
 
 The ProfilePlates atlas is now 1024×512 with separated padded cells; tabs use text-free strips from the same approved concept, and matching corner edge samples remove abrupt joins on the portrait and panel frames. Rank, rating progression and achievement showcase use one profilePanel material. ProfileMarks remains 256×256, re-isolated from the approved artwork with closer transparent cropping; the sample laurel number is removed and the game draws its actual slot number. New Git blobs: ProfilePlates `2bdb17120c0456adcdf15a99674c4c65ab9bde15`, ProfileMarks `c62dfa47ab8e2dc1abc969e6cdf8bd40ad6c50d1`. Profile frame and collection behavior are preserved. No new scene or rank artwork. In-game verification pending.
+
+### Objective bookmark glyphs — 2026-12-06
+
+`Media/Skin/ObjectiveBookmarks.png` is a new original 64×32 RGBA atlas, independently drawn from a simple geometric ribbon silhouette with antialiased outline and solid variants on transparent 32×32 cells. White tintable glyphs, no text or third-party assets. Git blob `0f17bfc8fc26bc7f75280db5b0862c30adfc7d1d`. Shared source-page bookmark renderer owns tint/UV; the widget does not display this control. PNG dimensions and blob hash checked locally; actual in-game rendering pending.

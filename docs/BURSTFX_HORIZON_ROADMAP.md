@@ -390,6 +390,8 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 First slice: daily/weekly challenge and visible eligible achievement bookmarks, per-character references in existing Settings owner, period-bound expiry, removal, compact collapse, click existing page, completion highlight and timed removal, one visible-only reset/completion timer, local source reads and invalidation. Existing widget owns height. No new settings toggle, peer data, or progress store. Bookmark UI uses +/- text controls with tooltips pending in-game artwork review. Completion animation, compact one-row default, additional personal/session goals, ranked placement, smart suggestions and explicit tournament objectives remain outstanding; do not mark H01 complete. Live layout, combat/taint, persistence, reset and completion behavior unverified.
 
+- 2026-12-06 owner screenshot correction: replace generic red +/- controls with original transparent outline/filled gold bookmark atlas on source pages. Remove the widget's dropdown/header button, count badge and per-row removal buttons; use static gold heading/divider, compact icon/title/count/progress rows, all bookmarked rows visible, existing source-page unbookmark and click-to-navigate behavior. No data, timer, widget-width or settings changes. Reference review: Polestar/UI/Trackers.lua 132–143, Polestar/UI/DungeonTracker.lua 236–270, HorizonSuite/modules/Focus/rendering/FocusAggregator.lua 1186–1192; visual principles only. Live screenshot confirmation pending.
+
 ### H02 — Contextual Quick Actions
 
 **Decision / status:** UNDECIDED / IDEA. **Area:** UX. **Priority:** High. **Complexity / gates:** Low–medium.
