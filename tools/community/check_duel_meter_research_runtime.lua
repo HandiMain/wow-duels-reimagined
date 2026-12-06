@@ -1,0 +1,90 @@
+-- Detached API fixtures exercise the temporary research instrument.
+-- Not live WoW verification and never installed as an addon.
+local ns={Client={Kind=function()return "retail" end},DuelDetection={}}
+assert(loadfile("addon/DuelsReimagined/Core/DuelMeterResearch.lua"))("DuelsReimagined",ns)
+local function Fixture(kind)
+    local combat,grouped,now,reads=false,false,100,0
+    local secret={}
+    local frame,listener,timer
+    local snapshot={scope="LOCAL",state="idle"}
+    local before={{sessionID=4,durationSeconds=17}}
+    local sessions=before
+    local localRow={isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=120}
+    local peerRow={isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=90}
+    local api={issecretvalue=function(v)return v==secret end,canaccessvalue=function(v)return v~=secret end,
+        InCombatLockdown=function()return combat end,UnitAffectingCombat=function()return combat end,
+        IsInInstance=function()return false end,IsInGroup=function()return grouped end,GetTime=function()return now end,
+        Enum={DamageMeterType={DamageDone=0,DamageTaken=7,HealingDone=2,Absorbs=4,EnemyDamageTaken=10}},
+        C_DamageMeter={IsDamageMeterAvailable=function()return true end,
+            GetAvailableCombatSessions=function()assert(not combat);reads=reads+1;return sessions end,
+            GetCombatSessionFromID=function()assert(not combat);reads=reads+1;return {combatSources={localRow,peerRow},durationSeconds=20}end,
+            GetCombatSessionSourceFromID=function()assert(not combat);reads=reads+1;return {combatSpells={{spellID=17,totalAmount=120,
+                combatSpellDetails={{unitName="Hidden Peer Name",amount=120,isPet=false,isMob=false}}}}}end},
+        C_Timer={NewTimer=function(_,fn)local t={fn=fn};function t:Cancel()self.cancelled=true end;timer=t;return t end},
+        CreateFrame=function()
+            frame={events={}}
+            function frame:RegisterEvent(e)self.events[e]=true end
+            function frame:UnregisterAllEvents()self.events={} end
+            function frame:SetScript(_,fn)self.event=fn end
+            return frame
+        end}
+    local d={GetSnapshot=function()return snapshot end,Subscribe=function(fn)listener=fn;return function()listener=nil end end}
+    local p=ns.DuelMeterResearch.NewProbe(api,d,function()return kind end)
+    local function Publish(s)snapshot=s;if listener then listener(s)end end
+    local function Event(e)if frame and frame.events[e] then frame.event(frame,e)end end
+    local f={p=p,api=api,secret=secret,row=localRow}
+    function f.Accept()
+        Publish({scope="LOCAL",state="accepted",active={id=11,kind="standard",player={guid="Player-1-Me",display="Hidden Me Name"},opponent={guid="Player-1-Peer",display="Hidden Peer Name"}}})
+    end
+    function f.Combat(on)
+        combat=on;now=now+1;Event(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+    end
+    function f.End()
+        Publish({scope="LOCAL",state="idle",last={id=11,finishObserved=true,outcomeObserved=true,outcome="won"}})
+    end
+    function f.SetSessions(v)sessions=v end
+    function f.Fire()local t=timer;assert(t and not t.cancelled);now=now+1;t.fn();return t end
+    function f.Reset()Event("DAMAGE_METER_RESET")end
+    function f.Reads()return reads end
+    function f.ResourcesEmpty()return not listener and next(frame.events)==nil and p.GetDiagnosticResources().timers==0 end
+    return f
+end
+for _,kind in ipairs({"retail","forever"})do
+    local f=Fixture(kind);local p=f.p
+    assert(f.Reads()==0 and not p.IsActive())
+    assert(p.Arm());assert(f.Reads()==0)
+    f.Accept();assert(f.Reads()==1)
+    f.Combat(true);f.End();assert(f.Reads()==1,"no meter reads in combat")
+    f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
+    f.Combat(false)
+    local old=f.Fire();local n=f.Reads();old.fn();assert(f.Reads()==n,"stale timer ignored")
+    for i=2,5 do f.Fire() end
+    local report=assert(p.GetReport())
+    assert(report:find("NEW; sessions 2; new/changed/removed 1/0/0",1,true))
+    assert(report:find("own 1 (120.00)",1,true) and report:find("peer GUID 1 (90.00)",1,true))
+    assert(report:find("peer name 1",1,true) and report:find("attribution not verified",1,true))
+    assert(not report:find("Hidden Peer Name",1,true) and not report:find("Player%-1%-Peer"))
+    assert(not p.IsActive() and f.ResourcesEmpty())
+end
+do
+    local f=Fixture("retail");assert(f.p.Arm());f.Accept();f.Combat(true);f.End();f.Combat(false)
+    f.SetSessions({{sessionID=4,durationSeconds=37}})
+    f.row.totalAmount=f.secret
+    f.Fire();f.Combat(true)
+    local r=f.p.GetReport()
+    assert(r:find("REUSED",1,true) and r:find("own 1 (unavailable)",1,true) and r:find("New combat outside tracked duel",1,true))
+    assert(f.ResourcesEmpty())
+end
+do
+    local f=Fixture("forever");assert(f.p.Arm());f.Accept();f.Combat(true);f.End();f.Combat(false)
+    f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20},{sessionID=6,durationSeconds=21}})
+    f.Fire();assert(f.Reads()==2,"ambiguous sessions must not query source values")
+    f.Reset();assert(f.p.GetReport():find("AMBIGUOUS",1,true) and f.ResourcesEmpty())
+end
+do
+    local f=Fixture("retail");assert(f.p.Arm());f.Accept();f.Reset()
+    assert(f.p.GetReport():find("Meter reset",1,true) and f.ResourcesEmpty())
+    local g=Fixture("retail");assert(g.p.Arm());g.Fire()
+    assert(g.p.GetReport():find("No duel started",1,true) and g.ResourcesEmpty())
+end
+print("S24 research probe: PASS (Retail/Forever mocks, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")

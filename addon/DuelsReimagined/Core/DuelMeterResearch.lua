@@ -1,0 +1,315 @@
+local _,ns=...
+-- TEMPORARY S24 RESEARCH (develop only). This is an opt-in observation
+-- instrument, not a damage meter or duel statistics writer. No fake records,
+-- SavedVariables, communication, combat queries, CVars or Blizzard resets.
+local function Build(api,detector,client)
+    local R={}
+    local active,frame,timer,last
+    local WAIT,ATTEMPTS=1,5
+    local kinds={"DamageDone","DamageTaken","HealingDone","Absorbs","EnemyDamageTaken"}
+    local function Accessible(v)
+        if type(api.issecretvalue)=="function" then
+            local ok,secret=pcall(api.issecretvalue,v);if not ok or secret~=false then return false end
+        end
+        if type(api.canaccessvalue)=="function" then
+            local ok,yes=pcall(api.canaccessvalue,v);if not ok or yes~=true then return false end
+        end
+        return true
+    end
+    local function Plain(v,kind)
+        if Accessible(v) and type(v)==kind then return v end
+    end
+    local function Read(fn,kind,...)
+        if type(fn)~="function" then return nil end
+        local ok,v=pcall(fn,...);if ok then return Plain(v,kind) end
+    end
+    local function Field(t,k,kind)
+        if not Plain(t,"table") then return nil end
+        local ok,v=pcall(function()return t[k]end)
+        if ok then return Plain(v,kind) end
+    end
+    local function Number(v,max)
+        if type(v)=="number" and v==v and v>=0 and v<=max then return v end
+    end
+    local function Length(t,limit)
+        if not Plain(t,"table") then return nil end
+        local ok,n=pcall(function()return #t end)
+        if ok then n=Plain(n,"number");return Number(n,limit) end
+    end
+    local function Clock()return Number(Read(api.GetTime,"number"),1e12)end
+    local function ClearCombat()
+        return Read(api.InCombatLockdown,"boolean")==false and Read(api.UnitAffectingCombat,"boolean","player")==false
+    end
+    local function OpenWorld()
+        return Read(api.IsInInstance,"boolean")==false and Read(api.IsInGroup,"boolean")==false
+    end
+    local function Meter()
+        local m=Plain(api.C_DamageMeter,"table")
+        if not m or type(m.GetAvailableCombatSessions)~="function" or type(m.GetCombatSessionFromID)~="function"
+            or Read(m.IsDamageMeterAvailable,"boolean")~=true then return nil end
+        return m
+    end
+    local function EnumValue(name)
+        return Field(Field(api.Enum,"DamageMeterType","table"),name,"number")
+    end
+    local function Sessions(m)
+        if not ClearCombat() or not OpenWorld() then return nil end
+        local list=Read(m.GetAvailableCombatSessions,"table")
+        local count=Length(list,128);if count==nil then return nil end
+        local map={}
+        for i=1,count do
+            local entry=Field(list,i,"table")
+            local id=Number(Field(entry,"sessionID","number"),9007199254740991)
+            if not id or id%1~=0 or map[id]~=nil then return nil end
+            local seconds=Number(Field(entry,"durationSeconds","number"),86400)
+            map[id]=seconds or false
+        end
+        return map,count
+    end
+    local function ShowNumber(v)
+        if v==nil or v==false then return "unavailable" end
+        return string.format("%.2f",v)
+    end
+    local function Diff(before,after)
+        local new,changed,removed={},{},0
+        for id,d in pairs(after)do
+            if before[id]==nil then new[#new+1]=id
+            elseif before[id]~=d then changed[#changed+1]=id end
+        end
+        for id in pairs(before)do if after[id]==nil then removed=removed+1 end end
+        table.sort(new);table.sort(changed)
+        local id,kind
+        if #new==1 and #changed==0 then id,kind=new[1],"NEW"
+        elseif #new==0 and #changed==1 then id,kind=changed[1],"REUSED"
+        elseif #new+#changed>0 then kind="AMBIGUOUS"
+        else kind="NO CHANGE" end
+        return id,kind,#new,#changed,removed
+    end
+    -- Exact GUID comparisons only for source identity. Target details have
+    -- names, not GUIDs; exact name match is reported as evidence, not proof.
+    local function Identity(t)
+        return Field(t,"guid","string"),Field(t,"display","string")
+    end
+    local function TargetCounts(detail,a,counts)
+        if not Plain(detail,"table") then counts.missingDetails=counts.missingDetails+1;return end
+        local function Count(t)
+            local amount=Number(Field(t,"amount","number"),1e15)
+            local name=Field(t,"unitName","string")
+            if amount==nil then counts.unreadableTargets=counts.unreadableTargets+1;return end
+            counts.targets=counts.targets+1
+            if name and name~="" then
+                if a.peerName and name==a.peerName then counts.peerNames=counts.peerNames+1
+                elseif a.meName and name==a.meName then counts.selfNames=counts.selfNames+1
+                else counts.otherNames=counts.otherNames+1 end
+            else counts.unnamed=counts.unnamed+1 end
+            if Field(t,"isPet","boolean")==true then counts.pets=counts.pets+1 end
+            if Field(t,"isMob","boolean")==true then counts.mobs=counts.mobs+1 end
+        end
+        -- Generated documentation describes a target structure; builds
+        -- may expose a list. Probe both readable shapes without guessing.
+        if Field(detail,"amount","number")~=nil or Field(detail,"unitName","string")~=nil then
+            counts.singleDetails=counts.singleDetails+1;Count(detail)
+        else
+            local n=Length(detail,128)
+            if not n or n==0 then counts.missingDetails=counts.missingDetails+1;return end
+            counts.listDetails=counts.listDetails+1
+            for i=1,n do
+                local t=Field(detail,i,"table")
+                if t then Count(t) else counts.unreadableTargets=counts.unreadableTargets+1 end
+            end
+        end
+    end
+    local function SpellDetails(m,id,kind,source,a)
+        if type(m.GetCombatSessionSourceFromID)~="function" then return "spell API unavailable" end
+        local guid=Field(source,"sourceGUID","string")
+        local creature=Field(source,"sourceCreatureID","number")
+        -- Never pass a restricted or guessed identity to the API.
+        if not guid and not creature then return "source identity unavailable" end
+        if not ClearCombat() or not OpenWorld() then return "read canceled" end
+        local info=Read(m.GetCombatSessionSourceFromID,"table",id,kind,guid,creature)
+        local spells=Field(info,"combatSpells","table")
+        local n=Length(spells,256)
+        if n==nil then return "spell rows unavailable" end
+        local counts={readable=0,unreadable=0,targets=0,unreadableTargets=0,peerNames=0,selfNames=0,otherNames=0,unnamed=0,pets=0,mobs=0,
+            singleDetails=0,listDetails=0,missingDetails=0}
+        local sum=0
+        for i=1,n do
+            local row=Field(spells,i,"table")
+            local spellID=Number(Field(row,"spellID","number"),2147483647)
+            local amount=Number(Field(row,"totalAmount","number"),1e15)
+            if spellID and amount then
+                counts.readable=counts.readable+1;sum=sum+amount
+                TargetCounts(Field(row,"combatSpellDetails","table"),a,counts)
+            else counts.unreadable=counts.unreadable+1 end
+        end
+        return string.format("spells %d/%d; readable sum %s; target rows %d (peer name %d, self name %d, other %d, unnamed %d, pet %d, mob %d, unreadable %d); detail shapes single/list/missing %d/%d/%d",
+            counts.readable,n,ShowNumber(sum),counts.targets,counts.peerNames,counts.selfNames,counts.otherNames,counts.unnamed,counts.pets,counts.mobs,counts.unreadableTargets,
+            counts.singleDetails,counts.listDetails,counts.missingDetails)
+    end
+    local function Inspect(m,id,name,a)
+        local kind=EnumValue(name)
+        if kind==nil then return name..": enum unavailable" end
+        if not ClearCombat() or not OpenWorld() then return name..": read canceled" end
+        local data=Read(m.GetCombatSessionFromID,"table",id,kind)
+        local sources=Field(data,"combatSources","table")
+        local n=Length(sources,128)
+        if n==nil then return name..": sources unavailable" end
+        local own,peer,ownCount,peerCount,other,unknown=nil,nil,0,0,0,0
+        for i=1,n do
+            local source=Field(sources,i,"table")
+            local mine=Field(source,"isLocalPlayer","boolean")
+            local guid=Field(source,"sourceGUID","string")
+            if mine==true and (not a.meGuid or not guid or guid==a.meGuid) then
+                ownCount=ownCount+1;own=source
+            elseif mine==false and a.peerGuid and guid==a.peerGuid then
+                peerCount=peerCount+1;peer=source
+            elseif mine==false and guid and (not a.meGuid or guid~=a.meGuid) then other=other+1
+            else unknown=unknown+1 end
+        end
+        local ownAmount=ownCount==1 and Number(Field(own,"totalAmount","number"),1e15) or nil
+        local peerAmount=peerCount==1 and Number(Field(peer,"totalAmount","number"),1e15) or nil
+        local seconds=Number(Field(data,"durationSeconds","number"),86400)
+        local line=string.format("%s: sources %d; own %d (%s); peer GUID %d (%s); other %d; unknown %d; duration %s",
+            name,n,ownCount,ShowNumber(ownAmount),peerCount,ShowNumber(peerAmount),other,unknown,ShowNumber(seconds))
+        if ownCount==1 then line=line.."; "..SpellDetails(m,id,kind,own,a) end
+        return line
+    end
+    local function CancelTimer()
+        local t=timer;timer=nil
+        if t then pcall(function()t:Cancel()end) end
+    end
+    local function Finish(reason)
+        local a=active;if not a then return end
+        active=nil;CancelTimer()
+        if frame then frame:UnregisterAllEvents() end
+        if a.remove then pcall(a.remove) end
+        local report={"S24 METER RESEARCH — NOT VERIFIED DUEL STATISTICS", "Client: "..a.client,
+            "Result: "..reason.."; outcome "..(a.outcome or "not observed"),
+            "Duel elapsed including countdown: "..ShowNumber(a.elapsed).."; combat starts/ends "..a.starts.."/"..a.ends,
+            "Opponent GUID at countdown: "..(a.peerGuid and "readable" or "unavailable").."; player GUID: "..(a.meGuid and "readable" or "unavailable"),
+            "Baseline sessions: "..(a.baselineCount or "unavailable").."; attempts "..#a.attempts.."/"..ATTEMPTS}
+        for _,v in ipairs(a.attempts)do report[#report+1]=v end
+        if a.detail then report[#report+1]="Latest candidate session ONLY (not assigned to the duel):";for _,v in ipairs(a.detail)do report[#report+1]=v end end
+        report[#report+1]="No names, GUIDs or spell IDs exported. No saved record changed. Missing rows are not zero."
+        last=table.concat(report,"\n")
+        if a.done then pcall(a.done,reason) end
+    end
+    local function Schedule(seconds,fn)
+        CancelTimer()
+        local a=active
+        local t
+        local ok,value=pcall(api.C_Timer.NewTimer,seconds,function()
+            if active~=a or timer~=t then return end
+            timer=nil
+            local good=pcall(fn)
+            if not good then Finish("Probe read failed safely") end
+        end)
+        if not ok or not value then Finish("Timer unavailable");return false end
+        t=value;timer=t;return true
+    end
+    local function Attempt()
+        local a=active;if not a or not a.outcome then return end
+        if not ClearCombat() or not OpenWorld() then Finish("Combat or world state changed");return end
+        local m=Meter()
+        local sessions,count
+        if m then sessions,count=Sessions(m) end
+        local detail={}
+        local line
+        if sessions then
+            local id,kind,new,changed,removed=Diff(a.baseline,sessions)
+            line=string.format("%s; sessions %d; new/changed/removed %d/%d/%d",kind,count,new,changed,removed)
+            if id then
+                line=line.."; candidate ID "..string.format("%.0f",id).."; duration "..ShowNumber(sessions[id])
+                for _,name in ipairs(kinds)do detail[#detail+1]=Inspect(m,id,name,a) end
+            end
+        else line="Session list unavailable" end
+        a.attempts[#a.attempts+1]="Attempt "..(#a.attempts+1)..": "..line
+        a.detail=#detail>0 and detail or nil
+        if #a.attempts>=ATTEMPTS then Finish("Bounded reads finished; attribution not verified")
+        else Schedule(WAIT,Attempt) end
+    end
+    local function ReadyToRead()
+        if not active or not active.outcome or active.reading then return end
+        if ClearCombat() and OpenWorld() then
+            active.reading=true;Schedule(WAIT,Attempt)
+        else Schedule(15,function()Finish("Combat did not end in the recovery window")end) end
+    end
+    local function Observe(s)
+        local a=active
+        if not a or not s or s.scope~="LOCAL" then return end
+        if not a.cycle and s.state=="accepted" and s.active then
+            local duel=s.active
+            if duel.kind~="standard" or duel.duelMode=="tournament" or duel.tournamentSession or duel.showdownSession then
+                Finish("Not a standard open-world research duel");return
+            end
+            if not ClearCombat() or not OpenWorld() then Finish("Countdown began in unsafe state");return end
+            local m=Meter()
+            if not m then Finish("Meter not available at countdown");return end
+            a.baseline,a.baselineCount=Sessions(m)
+            if not a.baseline then Finish("Baseline session list unreadable");return end
+            a.cycle=duel.id;a.started=Clock()
+            a.meGuid,a.meName=Identity(duel.player)
+            a.peerGuid,a.peerName=Identity(duel.opponent)
+            if not a.started then Finish("Clock unavailable");return end
+            Schedule(180,function()Finish("Research duel timed out")end)
+        elseif a.cycle and s.active and s.active.id~=a.cycle then Finish("Another duel started")
+        elseif a.cycle and not a.outcome and s.state=="idle" and s.last and s.last.id==a.cycle then
+            local result=s.last
+            if not result.finishObserved or not result.outcomeObserved or result.conflict or result.reason=="world_transition" then
+                Finish("Duel result incomplete");return
+            end
+            local outcome=Plain(result.outcome,"string")
+            if outcome~="won" and outcome~="lost" and outcome~="fled" and outcome~="they_fled" then Finish("Outcome not supported");return end
+            a.outcome=outcome
+            local now=Clock();a.elapsed=now and Number(now-a.started,86400) or nil
+            ReadyToRead()
+        end
+    end
+    local function Event(_,event)
+        local a=active;if not a then return end
+        if event=="DAMAGE_METER_RESET" then Finish("Meter reset during research")
+        elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT" then Finish("World transition")
+        elseif event=="GROUP_ROSTER_UPDATE" and not OpenWorld() then Finish("Group state changed")
+        elseif event=="PLAYER_REGEN_DISABLED" then
+            if not a.cycle or a.outcome then Finish("New combat outside tracked duel")
+            else a.starts=a.starts+1 end
+        elseif event=="PLAYER_REGEN_ENABLED" then
+            if a.cycle then a.ends=a.ends+1 end
+            if a.outcome then ReadyToRead() end
+        end
+    end
+    function R.IsActive()return active~=nil end
+    function R.Stop()if active then Finish("Stopped by player")end end
+    function R.GetReport()
+        if active then return "S24 meter research active. Complete the real duel and leave combat." end
+        return last
+    end
+    function R.GetDiagnosticResources()
+        return {subscriptions=active and active.remove and 1 or 0,timers=timer and 1 or 0}
+    end
+    function R.Arm(done)
+        if active then return false,"Research already active." end
+        local kind=client()
+        if kind~="retail" and kind~="forever" then return false,"Client unsupported." end
+        if not ClearCombat() or not OpenWorld() then return false,"Start outside combat, ungrouped and outside instances." end
+        if not Meter() then return false,"Blizzard's damage meter is unavailable or disabled." end
+        if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
+        local s=detector.GetSnapshot()
+        if not s or s.scope~="LOCAL" or s.state~="idle" then return false,"Start before challenging someone." end
+        last=nil;active={client=kind,starts=0,ends=0,attempts={},done=done}
+        local ok=pcall(function()
+            if not frame then
+                frame=api.CreateFrame("Frame")
+                frame:SetScript("OnEvent",function(...)local good=pcall(Event,...);if not good then Finish("Event read failed safely")end end)
+            end
+            for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DAMAGE_METER_RESET","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","GROUP_ROSTER_UPDATE"})do frame:RegisterEvent(e) end
+            active.remove=detector.Subscribe(function(v)local good=pcall(Observe,v);if not good then Finish("Detector read failed safely")end end)
+        end)
+        if not ok then Finish("Probe setup unavailable");return false,"Research event setup unavailable." end
+        if not Schedule(180,function()Finish("No duel started within research window")end) then return false,"Timer unavailable." end
+        return true,"Research armed for one normal duel. Do not reset the damage meter or enter other combat."
+    end
+    return R
+end
+ns.DuelMeterResearch=Build(_G,ns.DuelDetection,ns.Client.Kind)
+ns.DuelMeterResearch.NewProbe=Build

@@ -22,6 +22,7 @@ Core\PreparationRules.lua
 Core\DuelPreparation.lua
 Core\Diagnostics.lua
 Core\CombatRecorder.lua
+Core\DuelMeterResearch.lua
 Core\AbilityKnowledge.lua
 Core\CombatReviewAnalysis.lua
 Core\DiagnosticAudit.lua

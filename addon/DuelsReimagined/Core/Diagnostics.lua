@@ -181,6 +181,12 @@ Check("Competitive storage","health",function()
     end
     return "PASS","Schema v"..p.version.."; "..(p.prepared and "prepared" or "preparation pending")
 end)
+-- TEMPORARY S24 research output: deliberately SKIP, never a proof of
+-- gameplay health or verified attribution. Details are local only.
+Check("Post-duel meter research","health",function()
+    local probe=ns.DuelMeterResearch
+    return "SKIP",probe and probe.GetReport() or "Not run. Arm /duels meter research before a real duel."
+end)
 Check("Duel recording","health",function()
     local p=ns.CompetitiveLifecycle.GetSnapshot()
     return p.localRecording and "PASS" or "WARN",p.localRecording and "Local recording enabled." or "Local duel history is not enabled in this build."

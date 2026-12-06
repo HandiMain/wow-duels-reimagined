@@ -82,6 +82,18 @@ end)
 Register("leaderboard","Competition","View the leaderboard.",Page("leaderboard","standings"))
 Register("history","Competition","View your match history.",Page("matchhistory","history"))
 Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
+-- TEMPORARY S24 RESEARCH: remove when live evidence has been gathered.
+if ns.DuelMeterResearch then
+    Register("meter research","Research","Arm or stop the temporary post-duel meter experiment.",function()
+        local probe=ns.DuelMeterResearch
+        if probe.IsActive() then probe.Stop();return end
+        if not SafeOpen() then return end
+        local ok,message=probe.Arm(function()
+            Tell("Meter research ended. Open Diagnostics, run Scan, then Technical details. Copy the S24 research section.")
+        end)
+        Tell(message)
+    end)
+end
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
