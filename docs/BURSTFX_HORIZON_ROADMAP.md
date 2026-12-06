@@ -4,8 +4,8 @@ Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi'
 
 ## Resume here
 
-- **Active candidate: B02 — Complete Duel Flow Preview / BUILD AUTHORIZED, IMPLEMENTED.** B01 CI 47642520176 passed 34/34 preflight, 366 Python tests; owner approved B02 conditional on that gate. B02 automated verification pending; no live tests before Dec 15. B02–B25 follow, then H01–H31. Discuss one candidate at a time: PROCEED / SKIP / MODIFY / DEFER. Preserve IDs and decisions. No fixed idea count: additional well-grounded candidates may be appended after owner agreement.
-- **Decisions: 2/56 selected (B01 automated PASS; B02 implemented, verification pending).** Do not treat a recommendation, visual approval, or a roadmap entry as BUILD AUTHORIZED.
+- **Active candidate: B04 — Effect Color Designer / UNDECIDED.** B01 and B02 automated PASS; B03 skipped by owner. Continue B04–B25 then H01–H31, one decision at a time. Preserve explicit concept and build gates.
+- **Decisions: 3/56 (2 implemented, automated PASS; 1 skipped).** No live verification before December 15. B04 discussion is not build permission.
 - Source baseline: `922a94d892ccbfbfc4fc966655baae31b95a3c9a`, matching workflow [47639374375](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47639374375) completed success. S23 visual cleanup complete; S24 offline analytics preparation automated PASS, production collection/attribution still gated on real evidence. The separate [Social Diary roadmap](SOCIAL_DIARY_ROADMAP.md), [S24 evidence gate](S24_METER_RESEARCH.md) and [release register](RELEASE_VERIFICATION.md) remain authoritative for their scope.
 - Owner cannot perform live testing until December 15, 2026. Ideas needing live evidence stay planned/conditional, not certified. Work offline only after explicit authorization. Do not revive skipped/deferred older candidates by renaming them; explicitly reconsider where noted. Release blockers outrank optional expansion. No release/main merge or new public feature claims.
 - For every candidate: inspect relevant Polestar source first, then Social Diary (standing instruction) and the originating reference; inspect actual DR owner/callers and client APIs. Discuss purpose, UI, behavior, empty/error states, settings, dependencies/exclusions, risk and tests. Major visual work requires realistic in-game concept approval then explicit build permission. Use one owner; no unapproved extras. Record commit and exact test evidence. After two regression-producing fixes stop/re-audit last verified baseline. Keep temporary samples isolated, remove after acceptance, keep offline tests outside installed addon.
@@ -24,9 +24,9 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 ## Quick index
 | ID | Idea | Area | Priority | Complexity / main gate | Decision |
 |---|---|---|---|---|---|
-| B01 | Coordinated Duel Effects | Visual / technical | High | Medium; cancellation and combat tests | PROCEED / IMPLEMENTED-UNTESTED |
-| B02 | Complete Duel Flow Preview | Visual / UX | High | Medium | PROCEED / CONCEPT IN REVIEW |
-| B03 | Screen-Safe Effects | Visual / accessibility | High | Medium; resolution QA | UNDECIDED |
+| B01 | Coordinated Duel Effects | Visual / technical | High | Medium; cancellation and combat tests | AUTOMATED PASS |
+| B02 | Complete Duel Flow Preview | Visual / UX | High | Medium | AUTOMATED PASS |
+| B03 | Screen-Safe Effects | Visual / accessibility | High | Medium; resolution QA | SKIP |
 | B04 | Effect Color Designer | Visual / customization | Medium | Low–medium | UNDECIDED |
 | B05 | Presentation Timing | Visual / motion | Medium | Medium; timing boundaries | UNDECIDED |
 | B06 | Intelligent Audio Coordination | Technical / UX | High | Medium; live audio verification | UNDECIDED |
@@ -118,7 +118,7 @@ Re-inspected Polestar UI/Toasts.lua 214–390 (bounded placement, independent to
 
 ### B02 — Complete Duel Flow Preview
 
-**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED (explicit build authorization after B01 green; CI pending). **Area:** Visual / UX. **Priority:** High. **Complexity / gates:** Medium.
+**Decision / status:** PROCEED / AUTOMATED PASS (9051780, workflow 47643056186 success; live verification pending). **Area:** Visual / UX. **Priority:** High. **Complexity / gates:** Medium.
 
 - **What / behavior:** Play one isolated sample sequence from invitation through result inside the existing Options Studio.
 - **Why useful:** Lets players see how their chosen countdown, audio, effects and result look together without finding an opponent.
@@ -141,13 +141,15 @@ Owner selected Proceed. Reopened Polestar_Options/UI/Preview.lua 911–979 (isol
 
 ### B03 — Screen-Safe Effects
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / accessibility. **Priority:** High. **Complexity / gates:** Medium; resolution QA.
+**Decision / status:** SKIP / CLOSED (owner decision, existing coverage). **Area:** Visual / accessibility. **Priority:** High. **Complexity / gates:** Medium; resolution QA.
 
 - **What / behavior:** Keep large decorative effects around safe edge areas and away from the important action region.
 - **Why useful:** Less distraction while retaining the bronze cinematic atmosphere.
 - **How we would improve/adapt it:** Use authored bounds, screen size/scale and existing EditMode drafts; test overlap of our own overlays and avoid scanning other addon's protected frames. Reduce Motion keeps static equivalents; no automatic repositioning of Blizzard UI. Combine with B01 priorities, not another animation engine.
 - **Reference leads and existing owners:** Core/Effects.lua; UI/PresentationMover.lua 606–688; Polestar/UI/Trackers.lua; DR UI/EditMode.lua, DuelCountdown.lua, DuelResult.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+**Decision reason (2026-12-06):** Existing countdown placement and scale use Settings.ClampVisualLayout; ranked layout bounds, result responsive scaling, LOW-strata edge vignettes, screen-clamped notifications, combat gating, Reduce Motion and B01 boundary/result priority already cover most of the goal. No observed visibility defect justifies another protection system. Extreme resolution/scale and visual overlap remain December 15 QA, not new implementation. Owner explicitly skipped. No runtime change.
 
 ### B04 — Effect Color Designer
 
@@ -694,3 +696,5 @@ Owner selected Proceed. Reopened Polestar_Options/UI/Preview.lua 911–979 (isol
 2026-12-06 — B01 CI 47642175832: 33/34, 366 Python tests ran, failure at check_notifications_runtime.lua:400. Correct fixture setup (restore HUD visibility after instance notice test and neutralize version before preview), no production visibility change. B02 selected Proceed, concept recorded, build not authorized. Pending B01 exact-commit automated results.
 
 2026-12-06 — B01 regression repair PASS: exact commit 28421628604e9cb8ad4ad4e12a2f4572f0912802 workflow 47642520176, 34/34 preflight and 366 Python tests. B02 explicit conditional build approved and gate satisfied. Reopened Polestar_Options/UI/Preview.lua 911–979, Social Diary UI/Windows/Reunion/Queue.lua 30–105, BurstFX UI/PresentationMover.lua 644–688 and Core/EffectCoordinator.lua 56–137; source inspection, no copied code. Existing OptionsPreview receives Full Duel Flow entry, mode and outcome controls, one bounded stage runner sharing existing Motion and PreviewCue; no new SavedVariables, live queue or gameplay calls. Embedded ranked scene can show existing compact glyph; individual preview stays unchanged. Unranked/Showdown samples label rank appropriately, Showdown one round only; if its special style is disabled ordinary countdown remains enabled. Existing settings rows reused, no new preference. Stage order, reduced motion, disabled segments, generation and cancellation tested offline; matching CI pending. Actual graphics/scale/audio and real safety contexts remain live unverified. No release or main merge.
+
+2026-12-06 — B02 matching workflow 47643056186 completed success at 9051780. B03 skipped at owner's direction after inspecting actual countdown, result, boundary, notification and EditMode source; no extra safe-area owner. Resume B04, undecided. Reopened Polestar_Options/UI/Controls.lua color-picker references (swatch, native picker, restoration), Social Diary UI/Map/HeatSheet.lua (semantic swatches; no comparable native picker found in source search), BurstFX Core/OverlayColor.lua and UI/OverlayColorPicker.lua (custom RGB and explicit apply/cancel/reset). DR already has style-specific countdown palettes and outcome/warning colors. Discuss custom tint only for suitable cosmetic effects, preserve semantic colors; no implementation authorized.
