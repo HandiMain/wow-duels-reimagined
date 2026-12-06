@@ -161,6 +161,19 @@ Owner selected Proceed. Reopened Polestar_Options/UI/Preview.lua 911–979 (isol
 - **Reference leads and existing owners:** UI/OverlayColorPicker.lua 328–470, 533–561; Core/OverlayColor.lua; DR UI/Options.lua, OptionsPreview.lua, Style.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
+#### Expanded concept discussion (2026-12-06)
+
+Owner likes B04 and asked for further improvements. These are proposed options, not approval of individual additions or BUILD AUTHORIZED.
+
+Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swatches, hex, recent/favorite colors, prior value, live apply and picker ownership); Social Diary UI/Map/HeatSheet.lua (semantic color mapping and layered alpha); BurstFX Core/OverlayColor.lua 85–158 and UI/OverlayColorPicker.lua 328–369, 410–482, 533–556 (palette fallback, capture/restore, live hue/RGB/hex and strength, cancel/reset); actual DR Core/Settings.lua 186–189 (existing boundary color choices), UI/DuelCountdown.lua 129–165, 325–359 (style palettes, layered glyph and edge tint), UI/OptionsPreview.lua 80 onward (B02 sample flow). No source copied.
+
+- Preserve Original / Style default exactly, with optional authored palettes independent of animation style.
+- Shared signature tint for eligible decorative countdown, FIGHT and intro edge lighting, with optional per-effect overrides rather than mandatory separate settings.
+- Advanced dual-color lettering and cosmetic glow/particles only where existing artwork supports tint; keep legibility and original layered highlights. One relative decorative strength control, bounded to existing safe opacity envelope, not BurstFX's unrestricted double-strength maximum. Preserve warning and result semantics, existing boundary choices, and ranked class colors.
+- One reusable swatch/picker with valid HEX/RGB, before/after, apply/cancel/reset, optional small bounded recent/favorite palette. No duplicate persistent profile engine. Exact storage ownership/scope and both-client native picker compatibility require review before building.
+- Integrate current B02 full sequence and individual Studio preview for immediate color feedback; draft edits isolated from live effects until confirmed. Use existing Motion and audio ownership. No additional permanent polling, full artwork recoloring, ranked identity changes or unapproved gameplay preferences.
+- Keep default UI compact; advanced controls hidden until explicitly expanded. Major new visual layout requires realistic in-game image concept and approval, then separate build authorization. All refinements remain undecided; no runtime changes.
+
 ### B05 — Presentation Timing
 
 **Decision / status:** UNDECIDED / IDEA. **Area:** Visual / motion. **Priority:** Medium. **Complexity / gates:** Medium; timing boundaries.
