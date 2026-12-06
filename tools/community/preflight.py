@@ -36,6 +36,7 @@ CONTRACTS = (
     "tools/community/check_duel_preparation_runtime.lua",
     "tools/community/check_showdown_runtime.lua",
     "tools/community/check_performance_inspector_runtime.lua",
+    "tools/community/check_living_surfaces_runtime.lua",
     "tools/community/check_combat_capabilities_runtime.lua",
     "tools/community/check_academy_runtime.lua",
     "tools/community/check_burst_review_runtime.lua",

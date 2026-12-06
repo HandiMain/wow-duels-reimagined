@@ -244,9 +244,9 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 - **Reference leads and existing owners:** UI/PresentationMover.lua 484–560, 606–688; Polestar/UI/LayoutCard.lua 1–14, 90–102; DR UI/EditMode.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
-### B12 — Interactive Landing Artwork
+### B12 — Interactive Landing Artwork (Living Surfaces)
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual. **Priority:** Medium. **Complexity / gates:** Medium; measure before retaining.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED. Owner approved shared presentation system 2026-12-06. Landing crest/shadow, optional masked reflection, linked torch ambience and button-area light; restrained rank hero and champion archive accents. Existing baked arena/frame stays fixed, native labels and hitboxes stay fixed, no combat/result-widget changes or new preferences. Shared Motion watch samples only during visible interaction/settling; stationary cursor avoids visual rewrites. Mask fallback is a crest-shaped additive texture. Live appearance, pointer wake and client mask support pending. Reference: Polestar UI/Welcome.lua layered artwork; BurstFX UI/LandingParallax.lua and UI/Parallax.lua bounded cursor smoothing/cleanup; Horizon dashboard hover cleanup. Adapted approach, no imported source/assets. **Area:** Visual. **Priority:** Medium. **Complexity / gates:** Medium; measure before retaining.
 
 - **What / behavior:** A subtle layered depth response to cursor movement on the approved landing artwork.
 - **Why useful:** Premium sense of depth without a constantly animated wallpaper.

@@ -38,7 +38,15 @@ local function Tick(_, elapsed)
         local key,tween=tickKeys[i],tickTweens[i]
         tickKeys[i],tickTweens[i]=nil,nil
         if active[key]==tween then
-        if tween.loop then
+        if tween.watch then
+            -- A bounded presentation observer shares this driver. It owns
+            -- neither input events nor a second animation clock.
+            tween.elapsed=tween.elapsed+elapsed
+            if tween.elapsed>=tween.interval or Reduced() then
+                local dt=math.min(.1,tween.elapsed);tween.elapsed=0
+                if tween.apply(key,dt)==false and active[key]==tween then active[key]=nil end
+            end
+        elseif tween.loop then
             if Reduced() then
                 active[key]=nil;tween.apply(key,.35)
             else
@@ -90,6 +98,16 @@ function Motion.Loop(key,duration,apply)
     active[key]={loop=true,elapsed=0,duration=duration,apply=apply}
     apply(key,0)
     SetProfiledUpdate(next(active) and Tick or nil)
+end
+
+-- Only while a caller has an active, visible interaction. Returning false
+-- retires the watch. No per-surface OnUpdate or repeating native timer.
+function Motion.Watch(key,interval,apply)
+    if not key or type(apply)~="function" or type(interval)~="number" or interval<1/60 then return end
+    if Reduced() then Motion.Stop(key);return end
+    if active[key] and active[key].watch then return end
+    active[key]={watch=true,interval=interval,elapsed=0,apply=apply}
+    SetProfiledUpdate(Tick)
 end
 
 local function ApplyAlpha(region, value)

@@ -15,6 +15,8 @@ function methods:SetWidth(w) self.width=w end
 function methods:ClearAllPoints() self.point=nil end
 function methods:SetPoint(...) self.point={...} end
 function methods:GetHeight() return self.height end
+function methods:GetCenter()return self.width/2,self.height/2 end
+function methods:GetEffectiveScale()return self.scale or 1 end
 function methods:SetScale(v) self.scale=v end
 function methods:SetAlpha(v) self.alpha=v end
 function methods:GetAlpha() return self.alpha or 1 end
@@ -49,6 +51,8 @@ CreateFrame=function(kind,_,parent)
     local r=Node(kind,parent);frames[#frames+1]=r;return r
 end
 local loop,loopKey,stops,combat,reduced,edit=false,nil,0,false,false,false
+local watch,watchKey
+GetCursorPosition=function()return 10000,10000 end
 local shown,raises,profiles,diagnostics=false,0,0,0
 local profileAvailable=true
 local categories,registrations,notices,hidden=0,0,0,0
@@ -63,7 +67,8 @@ local function Drain() while #queue>0 do table.remove(queue,1)() end end
 local ns={Style={Action=function(parent,caption,variant)
         assert(variant=="landing-art");local b=Node("Button",parent);b.label=b:CreateFontString();b.label:SetText(caption);buttons[#buttons+1]=b;return b end},
     Chrome={Sharp=noop},Motion={Duration=function()return 0 end,
-        Fade=function(r,a)r:SetAlpha(a)end,Stop=function(key,a)if key==loopKey then loop=false;stops=stops+1 end;if a then key:SetAlpha(a)end end,
+        Fade=function(r,a)r:SetAlpha(a)end,Stop=function(key,a)if key==loopKey then loop=false;stops=stops+1 end;if key==watchKey then watch=nil end;if a then key:SetAlpha(a)end end,
+        Watch=function(key,interval,fn)assert(interval==1/30);watchKey=key;watch=fn end,
         Loop=function(key,_,fn)assert(not loop);loop=true;loopKey=key;fn(key,.3)end},
     Settings={Get=function(key)assert(key=="reduceMotion");return reduced end},
     Window={frame={IsShown=function()return shown end,Raise=function()raises=raises+1 end},Toggle=function()shown=true end},
@@ -71,6 +76,7 @@ local ns={Style={Action=function(parent,caption,variant)
     CompetitiveUI={OpenMyProfile=function() assert(shown);profiles=profiles+1;return profileAvailable end},
     DiagnosticsUI={Open=function()diagnostics=diagnostics+1 end},
     Theme={Refresh=noop},Tooltips={Hide=noop}}
+assert(loadfile(root.."/UI/LivingSurfaces.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/UI/BlizzardSettings.lua"))("DuelsReimagined",ns)
 assert(#buttons==3 and buttons[1].label.text=="Open Addon" and buttons[2].label.text=="My Profile" and buttons[3].label.text=="Diagnostics")
 assert(buttons[3].width<buttons[1].width and buttons[3].point[4]+buttons[3].width/2==312)
@@ -78,7 +84,9 @@ local panel=ns.BlizzardLanding.panel
 local surface,layout=frames[2],frames[3]
 frames[#frames]:Fire("OnEvent");frames[#frames]:Fire("OnEvent")
 assert(categories==1 and registrations==1)
-panel:Show();assert(loop and layout.scale==math.min(640/624,580/357.5))
+panel:Show();assert(loop and watch and layout.scale==math.min(640/624,580/357.5))
+for i=1,40 do if watch and watch(watchKey,1/30)==false then watch=nil end end
+assert(not watch,"landing intro does not retire")
 assert(panel.events.UI_SCALE_CHANGED and panel.events.DISPLAY_SIZE_CHANGED)
 local commands,dividers=0,0
 local commandText,commandLines={},{}
@@ -129,11 +137,11 @@ local previousScale=layout.scale
 surface:SetSize(0,0);surface:Fire("OnSizeChanged");assert(layout.scale==previousScale)
 surface:SetSize(400,200)
 panel:Dispatch("UI_SCALE_CHANGED");assert(#queue==1)
-panel:Hide();assert(not loop and stops>=1 and not next(panel.events))
+panel:Hide();assert(not loop and not watch and stops>=1 and not next(panel.events))
 surface:SetSize(200,100);Drain();assert(layout.scale==previousScale,"hidden queued fit must be ignored")
 panel:Dispatch("DISPLAY_SIZE_CHANGED");assert(#queue==0)
 surface:SetSize(400,200)
-reduced=true;panel:Show();assert(not loop);panel:Hide();reduced=false
+reduced=true;panel:Show();assert(not loop and not watch);panel:Hide();reduced=false
 local before=#textures
 buttons[1]:Fire("OnEnter");buttons[1]:Fire("OnLeave");buttons[1]:Fire("OnHide");assert(#textures==before)
 combat=true;buttons[1]:Fire("OnClick");Drain();assert(not shown and notices==1 and hidden==0)
@@ -146,6 +154,6 @@ shown=false;SettingsPanel:Show();GameMenuFrame:Show()
 buttons[3]:Fire("OnClick");Drain();assert(diagnostics==1 and not shown and profiles==2 and hidden==4)
 combat=true;buttons[3]:Fire("OnClick");Drain();assert(diagnostics==1 and notices==4)
 combat=false;buttons[2]:Fire("OnClick");edit=true;Drain();assert(profiles==2 and not shown);edit=false
-for i=1,5 do panel:Show();assert(loop);panel:Hide();assert(not loop) end
+for i=1,5 do panel:Show();assert(loop and watch);panel:Hide();assert(not loop and not watch) end
 assert(#textures==before)
 print("Native landing runtime: PASS (registration, fit, three distinct actions, equal command gaps, handoff, combat, reduced motion, cleanup)")

@@ -629,6 +629,11 @@ local hero=CreateFrame("Frame",nil,hall)
 S.Skin(hero,{.075,.045,.025,1},{corner=10,edge=C.gold,light={.38,.22,.085,1},dark=C.window,shine=.24,shade=.24,rim=.9})
 if S.Atmosphere then S.Atmosphere(hero,"leaderboard",{top=2,inset=2,alpha=.50,tint=.90,integrated=true}) end
 local emblem=Rank(hero,150,true,true)
+-- Restrained ambient reflection on the existing rank hero; rank emblem
+-- keeps its own tooltip, atlas, sizing and placement reveal.
+if ns.LivingSurfaces then
+    ns.LivingSurfaces.Accent(emblem,emblem,{strength=.7})
+end
 local rankText=Text(hero,30,C.pale);local ratingCaption=T(hero,"Rating",13,C.muted)
 local rating=Text(hero,38,C.pale)
 -- The high-resolution illustration is a continuous surface, with no

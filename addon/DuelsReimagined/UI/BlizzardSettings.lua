@@ -31,7 +31,7 @@ local function SourceImage(filename, x, y, width, height, layer, sublevel)
 end
 SourceImage("LandingArena.png", 0, 0, BASE_W, BASE_H, "BACKGROUND")
 -- Positions are derived from the approved composition, at half source scale.
-SourceImage("LandingArenaCrest.png", 260, 13, 103, 72.5)
+local crest = SourceImage("LandingArenaCrest.png", 260, 13, 103, 72.5)
 SourceImage("LandingArenaWordmark.png", 173, 86.5, 277, 26)
 SourceImage("LandingArenaRule.png", 190, 120, 245.5, 16)
 SourceImage("LandingArenaRuleWide.png", 150, 237.5, 320, 17)
@@ -158,6 +158,68 @@ local open = PlatedButton("Open Addon", "LandingArenaPrimary.png", 157, 184, 152
 local profile = PlatedButton("My Profile", "LandingArenaSecondary.png", 317.5, 184, 149.5, 35)
 local diagnostics = PlatedButton("Diagnostics", "LandingArenaSecondary.png", 268, 220, 88, 18.5)
 
+-- The frame and arena backdrop are baked together: keep them fixed.
+-- Only independent art and illumination move. No text or button hitbox moves.
+local living,ambient
+if ns.LivingSurfaces then
+    local shadow=SourceImage("LandingArenaCrest.png",260,13,103,72.5,"BACKGROUND",4)
+    shadow:SetVertexColor(0,0,0);shadow:SetAlpha(0)
+    local reflection=SourceImage("LandingArenaGlow.png",260,13,60,72.5,"ARTWORK",2)
+    reflection:SetBlendMode("ADD");reflection:SetVertexColor(1,.76,.38);reflection:SetAlpha(0)
+    -- Native alpha mask when supported. Fall back to an additive crest
+    -- duplicate; never spill a square highlight over text or the background.
+    local masked=false
+    if type(layout.CreateMaskTexture)=="function" and type(reflection.AddMaskTexture)=="function" then
+        masked=pcall(function()
+            local mask=layout:CreateMaskTexture()
+            assert(mask and mask.SetTexture and mask.SetAllPoints)
+            mask:SetTexture(media.."LandingArenaCrest.png","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(crest);reflection:AddMaskTexture(mask)
+        end)
+    end
+    if not masked then reflection:SetTexture(media.."LandingArenaCrest.png");reflection:SetSize(103,72.5)end
+    local light=SourceImage("LandingArenaGlow.png",190,5,244,142,"BACKGROUND",1)
+    light:SetBlendMode("ADD");light:SetVertexColor(1,.57,.20);light:SetAlpha(0)
+    local influence=SourceImage("LandingArenaGlow.png",0,0,150,80,"BACKGROUND",1)
+    influence:SetBlendMode("ADD");influence:SetVertexColor(1,.58,.22);influence:SetAlpha(0)
+    local function Place(t,x,y)
+        t:ClearAllPoints();t:SetPoint("TOPLEFT",layout,"TOPLEFT",x,-y)
+    end
+    local zones={{157+76,184+17.5,open},{317.5+74.75,184+17.5,profile},{312,229.25,diagnostics}}
+    local function Paint(x,y,p,h)
+        local dx,dy=x*3.5,y*2.5
+        local reveal=math.sin(p*math.pi)
+        Place(crest,260+dx,13-dy)
+        Place(shadow,260-dx*.65,13+dy*.65+1.5)
+        shadow:SetAlpha(h*.22+reveal*.08)
+        if masked then
+            local sweep=(p<1 and (p*2-1)*23 or x*23)
+            Place(reflection,260+dx+21+sweep,13-dy)
+        else Place(reflection,260+dx,13-dy)end
+        reflection:SetAlpha((masked and .30 or .11)*reveal+h*(.07+.04*x))
+        Place(light,190+x*2,5-y*1.5);light:SetAlpha(h*.085+reveal*.10)
+        local px,py=312+x*BASE_W/2,BASE_H/2-y*BASE_H/2
+        local amount,bx,by=0,312,202
+        for _,z in ipairs(zones)do
+            local dist=((px-z[1])/90)^2+((py-z[2])/34)^2
+            local v=math.max(0,1-dist)
+            if v>amount then amount,bx,by=v,z[1],z[2]end
+        end
+        Place(influence,bx-75,by-40);influence:SetAlpha(h*amount*.18)
+    end
+    -- Layout is an empty backdrop behind the three existing native buttons.
+    -- Motion-only input on modern clients, with the older frame fallback.
+    if type(layout.EnableMouseMotion)=="function" then layout:EnableMouseMotion(true)
+    else layout:EnableMouse(true)end
+    living=ns.LivingSurfaces.Attach(layout,Paint,{duration=.72})
+    for _,z in ipairs(zones)do living.HookInput(z[3])end
+    ambient={}
+    for i,x in ipairs({54,566})do
+        local t=SourceImage("LandingArenaGlow.png",x-55,252-65,110,110,"BACKGROUND",1)
+        t:SetBlendMode("ADD");t:SetVertexColor(1,.52,.18);t:SetAlpha(0);ambient[i]=t
+    end
+end
+
 -- One existing Motion loop for both braziers. No dedicated OnUpdate, timer,
 -- or model/particle system. Stops when hidden and honors reduced motion.
 local flames, sparks = {}, {}
@@ -179,12 +241,15 @@ local function StopFire()
     Motion.Stop(fireKey)
     for _, glow in ipairs(flames) do glow:SetAlpha(0) end
     for _, spark in ipairs(sparks) do spark.tex:SetAlpha(0) end
+    for _, glow in ipairs(ambient or {})do glow:SetAlpha(0)end
 end
 local function Fire(_, phase)
-    if ns.Settings and ns.Settings.Get("reduceMotion") == true then StopFire();return end
+    if ns.Settings and ns.Settings.Get("reduceMotion") == true or ns.LivingSurfaces and not ns.LivingSurfaces.IsAllowed() then StopFire();return end
     for i, glow in ipairs(flames) do
         local p = phase*math.pi*2+i*1.7
-        glow:SetAlpha(.13 + .045*math.sin(p*4) + .035*math.sin(p*7))
+        local intensity=.13 + .045*math.sin(p*4) + .035*math.sin(p*7)
+        glow:SetAlpha(intensity)
+        if ambient then ambient[i]:SetAlpha(intensity*.45)end
     end
     for _, spark in ipairs(sparks) do
         local p = (phase+spark.phase)%1
@@ -283,12 +348,14 @@ panel:SetScript("OnShow", function()
     Fit()
     Motion.Stop(surface, .8)
     Motion.Fade(surface, 1, Motion.Duration("gentle"))
-    if not (ns.Settings and ns.Settings.Get("reduceMotion") == true) then Motion.Loop(fireKey, 6, Fire) end
+    if not (ns.Settings and ns.Settings.Get("reduceMotion") == true) and (not ns.LivingSurfaces or ns.LivingSurfaces.IsAllowed()) then Motion.Loop(fireKey, 6, Fire) end
+    if living then living.Show()end
 end)
 panel:SetScript("OnHide", function()
     panel:UnregisterEvent("UI_SCALE_CHANGED")
     panel:UnregisterEvent("DISPLAY_SIZE_CHANGED")
     StopFire()
+    if living then living.Stop()end
     Motion.Stop(surface, 1)
     ns.Tooltips.Hide(nil, true)
 end)
