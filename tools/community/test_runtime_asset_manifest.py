@@ -224,6 +224,8 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             ("Core/DualReview.lua", "UI/CombatReviewDashboard.lua"),
             ("Core/CombatReviewAnalysis.lua", "UI/CombatReviewUI.lua"),
             ("UI/CombatReviewUI.lua", "UI/CombatReviewDashboard.lua"),
+            ("Core/CombatReviewAnalysis.lua", "UI/CombatComparisonUI.lua"),
+            ("UI/CombatComparisonUI.lua", "UI/CombatReviewDashboard.lua"),
             ("UI/CombatReviewDashboard.lua", "UI/CombatReviewPage.lua"),
             ("UI/CombatReviewUI.lua", "UI/CombatReviewPage.lua"),
             ("UI/CombatReviewPage.lua", "UI/Navigation.lua"),

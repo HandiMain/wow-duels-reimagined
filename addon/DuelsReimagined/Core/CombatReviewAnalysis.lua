@@ -172,14 +172,51 @@ function A.Counterplay(record,enemy,analysis)
     return prompt
 end
 -- One shared comparison projection; no new archive or opponent inference.
-function A.Compare(a,b)
-    if not a or not b or a.client~=b.client then return nil end
-    local x,y=A.Analyze(a),A.Analyze(b)
+-- The same normalized activation analysis supplies both sides.
+function A.Compare(a,b,current)
+    if not a or not b or a.client~=b.client or a.scope~=b.scope then return nil end
+    local x,y=current or A.Analyze(a),A.Analyze(b)
     local delta={};for i=1,6 do delta[i]=x.counts[i]-y.counts[i] end
     local ea,eb=a.evidence,b.evidence
-    return {delta=delta,current=x,previous=y,sameSpec=ea and eb and ea.class and ea.class==eb.class and ea.spec and ea.spec==eb.spec or false,
+    local out={delta=delta,current=x,previous=y,sameSpec=ea and eb and ea.class and ea.class==eb.class and ea.spec and ea.spec==eb.spec or false,
         sameBuild=ea and eb and ea.build and ea.build==eb.build or false,
-        sameOpponentClass=ea and eb and ea.opponentClass and ea.opponentClass==eb.opponentClass or false}
+        sameOpponentClass=ea and eb and ea.opponentClass and ea.opponentClass==eb.opponentClass or false,
+        elapsed=math.max(a.elapsed,b.elapsed),shared={}}
+    local function Detail(r,m)
+        local d={points={},segments={},samples=m.health,defense=A.FirstDefense(r,m)}
+        local previous
+        for _,sample in ipairs(m.samples) do
+            if type(sample.health)=="number" and sample.health>=0 and sample.health<=100 and sample.ms>=0 and sample.ms<=r.elapsed then
+                d.points[#d.points+1]=sample
+                if not d.low or sample.health<d.low.health then d.low=sample end
+                if previous and sample.ms>previous.ms and sample.ms-previous.ms<=1500 then
+                    d.segments[#d.segments+1]={previous,sample}
+                end
+                previous=sample
+            else previous=nil end
+        end
+        return d
+    end
+    out.left=Detail(a,x);out.right=Detail(b,y)
+    local map={};for _,u in ipairs(y.uses) do map[u.id]=u end
+    local firstA,firstB={},{}
+    for _,v in ipairs(x.activations)do firstA[v.row.id]=firstA[v.row.id] or v.row end
+    for _,v in ipairs(y.activations)do firstB[v.row.id]=firstB[v.row.id] or v.row end
+    for _,u in ipairs(x.uses)do
+        local v=map[u.id]
+        if v then out.shared[#out.shared+1]={id=u.id,name=u.name,left=#u.times,right=#v.times,
+            firstLeft=firstA[u.id],firstRight=firstB[u.id]} end
+    end
+    return out
+end
+-- Ranking candidates uses known player specialization, not an inferred
+-- opponent specialization. Unknown metadata never counts as a match.
+function A.ComparisonPriority(record,summary)
+    if not record or not summary or summary.client~=record.client or summary.scope~=record.scope then return nil end
+    local e=record.evidence or {}
+    local opponent=e.opponentClass and e.opponentClass==summary.opponentClass
+    local spec=e.class and e.class==summary.class and e.spec and e.spec==summary.spec
+    return (opponent and 2 or 0)+(spec and 1 or 0)
 end
 
 -- S06: pure post-duel projection; timestamps retain the recorder's origin

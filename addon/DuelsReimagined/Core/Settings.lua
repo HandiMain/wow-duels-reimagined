@@ -354,7 +354,7 @@ function Settings.GetAcademyReviewSummary(id)
     local function Token(v)if type(v)=="string" and #v<=20 and v:match("^[A-Z]+$") then return v end end
     return {outcome=type(record.outcome)=="string" and record.outcome or "unknown",elapsed=record.elapsed,saved=saved==true,favorite=favorite==true,scope=record.scope=="LOCAL_TEST" and "LOCAL_TEST" or "LOCAL",
         client=(record.client=="retail" or record.client=="forever") and record.client or nil,
-        opponentClass=Token(e.opponentClass),class=Token(e.class)}
+        opponentClass=Token(e.opponentClass),class=Token(e.class),spec=type(e.spec)=="number" and e.spec>0 and e.spec<=100000 and e.spec%1==0 and e.spec or nil}
 end
 function Settings.GetAcademyReviewIDs(saved)
     local out={};local store=ReviewStore(false)

@@ -180,3 +180,24 @@ function N.Career(item,data)
         end
     end
 end
+
+-- Comparison wording describes observations, not skill, causal claims or
+-- an unrecorded opponent's behavior.
+function N.Comparison(model)
+    if not model then return "Complete another eligible duel to compare recordings." end
+    local a,b=model.left,model.right
+    local words={}
+    if a.defense and b.defense then
+        local delta=a.defense.ms-b.defense.ms
+        words[#words+1]=delta==0 and "Your first recorded defensive activation occurred at the same elapsed time."
+            or string.format("Your first recorded defensive activation occurred %.1fs %s in the selected duel.",math.abs(delta)/1000,delta<0 and "earlier" or "later")
+    end
+    if a.low and b.low then
+        words[#words+1]=string.format("Your lowest recorded health samples were %.0f%% and %.0f%%.",a.low.health,b.low.health)
+    end
+    if model.current.interrupts~=model.previous.interrupts then
+        words[#words+1]=string.format("Recorded interrupted cast events: %d versus %d. Their cause is not established.",model.current.interrupts,model.previous.interrupts)
+    end
+    if #words==0 then words[1]="Compare the recorded spell counts and timings. There is not enough shared context for a more specific observation." end
+    return table.concat(words,"\n").."\nDifferent situations, duel lengths and recording coverage can affect these observations."
+end

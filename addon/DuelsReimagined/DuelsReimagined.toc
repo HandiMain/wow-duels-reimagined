@@ -115,6 +115,7 @@ UI\DuelResult.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua
 UI\CombatReviewUI.lua
+UI\CombatComparisonUI.lua
 UI\CombatReviewDashboard.lua
 UI\CombatReviewPage.lua
 UI\Navigation.lua

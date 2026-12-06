@@ -651,23 +651,20 @@ function D.New(parent,onLayout)
     local function RefreshComparisons()
         comparisonIDs={};comparisonIndex=1
         if not record then return end
-        local seen,matched,other={}, {},{}
-        local class=record.evidence and record.evidence.opponentClass
+        local seen,buckets={},{{},{},{},{}}
         for _,saved in ipairs({false,true}) do
             for _,id in ipairs(ns.Settings.GetAcademyReviewIDs(saved)) do
                 if not seen[id] and id~=revision then
                     seen[id]=true
-                    local s=ns.Settings.GetAcademyReviewSummary(id)
-                    if s and s.client==record.client then
-                        local dest=class and s.opponentClass==class and matched or other
-                        if #dest<100 then dest[#dest+1]=id end
-                    end
+                    local priority=A.ComparisonPriority(record,ns.Settings.GetAcademyReviewSummary(id))
+                    if priority~=nil then local dest=buckets[priority+1];if #dest<100 then dest[#dest+1]=id end end
                 end
             end
         end
-        table.sort(matched,function(a,b)return a>b end);table.sort(other,function(a,b)return a>b end)
-        for _,id in ipairs(matched) do comparisonIDs[#comparisonIDs+1]=id end
-        for _,id in ipairs(other) do comparisonIDs[#comparisonIDs+1]=id end
+        for i=4,1,-1 do
+            table.sort(buckets[i],function(a,b)return a>b end)
+            for _,id in ipairs(buckets[i])do comparisonIDs[#comparisonIDs+1]=id end
+        end
     end
     local function TimelineExtras(y,w,parent)
         momentTitle:SetParent(parent);At(momentTitle,parent,4,y,w-8,24);momentTitle:SetShown(#analysis.moments>0)
@@ -707,6 +704,7 @@ function D.New(parent,onLayout)
     local function HidePage()
         if loadout then loadout.Hide() end
         if breakdown.root then breakdown.root:Hide() end
+        if library.comparison then library.comparison.Hide() end
         for _,p in ipairs(cards) do p:Hide() end
         for _,p in ipairs(bars) do p:Hide() end
         for _,p in ipairs(visualRows) do p:Hide() end
@@ -1022,6 +1020,27 @@ function D.New(parent,onLayout)
         root:SetHeight(bottom+36)
         return bottom+36
     end
+    -- The comparison presentation owns its regions, not the dashboard.
+    -- Resolve a clicked recording by stable ID through the existing library.
+    function library.DrawComparison(w)
+        if not library.comparison then
+            library.comparison=ns.CombatComparisonUI.New(page,function(id,ms,row)
+                if id~=revision then
+                    if not V.OpenRecording(id) then return end
+                end
+                if row then JumpMoment({row=row}) else JumpMoment({ms=ms}) end
+            end)
+        end
+        local id=comparisonIDs[comparisonIndex]
+        local prior=id and ns.Settings.GetAcademyReviewByID(id)
+        local model=prior and A.Compare(record,prior,analysis)
+        if model and f:IsVisible() and record.scope=="LOCAL" and prior.scope=="LOCAL" and ns.Feedback and ns.Feedback.Acknowledge then
+            ns.Feedback.Acknowledge("review-comparison-v1")
+        end
+        At(comparePrevious,page,0,0,math.min(150,w*.45),29);comparePrevious:SetEnabled(comparisonIndex>1);comparePrevious:Show()
+        At(compareNext,page,math.min(156,w*.47),0,math.min(150,w*.45),29);compareNext:SetEnabled(comparisonIndex<#comparisonIDs);compareNext:Show()
+        return library.comparison.Draw(w,36,record,revision,prior,id,model,comparisonIndex,#comparisonIDs)
+    end
     -- The selector owns its own geometry. Avoid capturing every library
     -- control in the detail renderer (Lua 5.1 has a 60-upvalue limit).
     function library.LayoutSelector(show,lw,lh)
@@ -1097,37 +1116,7 @@ function D.New(parent,onLayout)
         if tab==2 then
             y=DrawBreakdown(width)
         elseif tab==3 then
-            local class=record.evidence and record.evidence.opponentClass
-            Add("Compare recorded duels","Current #"..revision.." | "..Description(record).."\nOpponent class: "..(class or "Not observed")..". Same-class records appear first when known. Different duel lengths and evidence coverage affect counts.")
-            local id=comparisonIDs[comparisonIndex]
-            local prior=id and ns.Settings.GetAcademyReviewByID(id)
-            local c=prior and A.Compare(record,prior)
-            if not c then Add("No comparable recording","Complete another eligible duel on this client or select a different saved duel.")
-            else
-                if f:IsVisible() and record.scope=="LOCAL" and prior.scope=="LOCAL" and ns.Feedback and ns.Feedback.Acknowledge then
-                    ns.Feedback.Acknowledge("review-comparison-v1")
-                end
-                At(comparePrevious,page,0,y,math.min(150,width*.45),29);comparePrevious:SetEnabled(comparisonIndex>1);comparePrevious:Show()
-                At(compareNext,page,math.min(156,width*.47),y,math.min(150,width*.45),29);compareNext:SetEnabled(comparisonIndex<#comparisonIDs);compareNext:Show();y=y+36
-                local pclass=prior.evidence and prior.evidence.opponentClass
-                Add("Comparison "..comparisonIndex.." / "..#comparisonIDs,"Duel #"..id.." | "..Description(prior).."\nOpponent class: "..(pclass or "Not observed").." | "..(c.sameOpponentClass and "Same opponent class" or "Opponent class match not established").."\n"..(c.sameSpec and "Same recorded specialization" or "Specialization match not established").." | "..(c.sameBuild and "Same recorded build" or "Build match not established"))
-                local lines={"Current | Comparison | Difference"}
-                for n,name in ipairs(A.roles) do
-                    lines[#lines+1]=name..": "..c.current.counts[n].." | "..c.previous.counts[n].." | "..string.format("%+d",c.delta[n])
-                end
-                Add("Observed activations by role",Lines(lines))
-                local map={};for _,u in ipairs(c.previous.uses) do map[u.id]=u end
-                local count=0
-                for _,u in ipairs(c.current.uses) do
-                    local v=map[u.id]
-                    if v and count<12 then
-                        count=count+1
-                        Row(u,"First "..Time(u.times[1]).." vs "..Time(v.times[1]),#u.times.." / "..#v.times,nil)
-                    end
-                end
-                if count==0 then Add("No shared exact spells","No matching observed spell IDs in these recordings.") end
-                Add("Practice focus","Compare the timing of one common spell and one defensive response. Different counts alone do not measure skill, damage, or missed opportunities.")
-            end
+            y=library.DrawComparison(width)
         elseif tab==5 then
             if not loadout then loadout=NewLoadout(page,function()library.DetailOffset(0);relayout()end);loadout.root:SetPoint("TOPLEFT",page,"TOPLEFT",0,0) end
             y=loadout.Draw(record,revision,width)

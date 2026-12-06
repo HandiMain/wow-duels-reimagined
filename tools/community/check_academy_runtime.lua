@@ -25,7 +25,7 @@ local ns={
 C_Timer={NewTimer=forbidden,NewTicker=forbidden}
 for _,path in ipairs({"Core/CombatCapabilities","Core/CombatRecorder",
     "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/CombatReviewAnalysis","UI/CombatProbeUI",
-    "UI/CombatReviewUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
+    "UI/CombatReviewUI","UI/CombatComparisonUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
     local fixture=path=="Core/CombatCapabilities" or path=="Core/CombatRecorderSelfTest" or path=="UI/CombatProbeUI"
     local file=fixture and ("tools/community/fixtures/"..path:match("[^/]+$")..".lua") or (root.."/"..path..".lua")
     assert(loadfile(file))("DuelsReimagined",ns)
@@ -325,4 +325,27 @@ do
         end
     end
     print("S06 clean player UI: PASS (structural guard)")
+end
+
+-- S23 uses the shipped comparison projection; no in-game fixture.
+do
+    local A=ns.CombatReviewAnalysis
+    local a={client="retail",scope="LOCAL",outcome="won",elapsed=12000,rows={{ms=1000,id=589,name="Pain",event="success"},{ms=5000,id=17,name="Shield",event="success"}},
+        evidence={class="PRIEST",spec=258,opponentClass="WARRIOR",samples={{ms=0,health=100},{ms=1000,health=80},{ms=2000},{ms=3000,health=30},{ms=4000,health=60},{ms=10000,health=20}}}}
+    local b={client="retail",scope="LOCAL",outcome="lost",elapsed=8000,rows={{ms=2000,id=589,name="Pain",event="success"},{ms=6000,id=17,name="Shield",event="success"}},
+        evidence={class="PRIEST",spec=258,opponentClass="WARRIOR",samples={{ms=1000,health=75},{ms=2000,health=50},{ms=8000,health=1}}}}
+    local c=assert(A.Compare(a,b))
+    assert(c.elapsed==12000 and c.sameSpec and c.sameOpponentClass and not c.sameBuild)
+    assert(#c.left.points==5 and #c.left.segments==2 and #c.right.segments==1,"missing samples and long gaps break lines")
+    assert(c.left.low.health==20 and c.right.low.health==1 and c.left.defense.ms==5000 and c.right.defense.ms==6000)
+    assert(#c.shared==2 and c.shared[1].firstLeft.id==c.shared[1].firstRight.id)
+    assert(A.ComparisonPriority(a,{client="retail",scope="LOCAL",class="PRIEST",spec=258,opponentClass="WARRIOR"})==3)
+    assert(A.ComparisonPriority(a,{client="retail",scope="LOCAL",class="PRIEST",opponentClass="WARRIOR"})==2)
+    assert(A.ComparisonPriority(a,{client="retail",scope="LOCAL",class="PRIEST",spec=258})==1)
+    assert(not A.ComparisonPriority(a,{client="forever",scope="LOCAL"}))
+    b.scope="LOCAL_TEST";assert(not A.Compare(a,b));b.scope="LOCAL"
+    b.evidence=nil;b.rows={};c=assert(A.Compare(a,b))
+    assert(not c.right.low and not c.right.defense and #c.right.points==0 and #c.shared==0)
+    assert(a.rows[1].name=="Pain" and #a.evidence.samples==6)
+    print("S23 comparison: PASS (unequal lengths, gaps, no missing-value guesses, exact spells, selection priority and scope)")
 end
