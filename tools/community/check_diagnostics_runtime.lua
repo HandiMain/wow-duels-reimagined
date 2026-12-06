@@ -33,6 +33,7 @@ Check(#S.GetDiagnosticReports()==0 and _G.DuelsReimaginedDB.unrelated=="keep","c
 Check(S.GetDiagnosticBaseline("forever")~=nil,"clearing reports preserves baseline")
 _G.DuelsReimaginedDB=original
 
+assert(loadfile("addon/DuelsReimagined/Core/DiagnosticTriage.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Diagnostics.lua"))("DuelsReimagined",ns)
 local D=ns.Diagnostics
 assert(loadfile("addon/DuelsReimagined/Core/DiagnosticAudit.lua"))("DuelsReimagined",ns)
@@ -225,6 +226,8 @@ ns.CompetitiveManifest={fingerprint=string.rep("a",64)}
 ns.CompetitiveLifecycle={GetSnapshot=function()return {localRecording=true,peerEnabled=false} end}
 local actual=D.BuildShareReport(D.Run("health"))
 Check(D.IsShareReport(actual),"actual report validates")
+Check(actual:find("Support Report | v3",1,true) and actual:find("Triage | groups=",1,true),"triage report extension")
+Check(not D.IsShareReport(actual:gsub("Diagnostic read retry: none","Diagnostic read retry: PrivateCharacter")),"triage privacy validation")
 Check(actual:find("Addon version: 1.2.3",1,true) and actual:find("Game build: 123456",1,true),"safe version metadata")
 Check(actual:find("Local duel recording: enabled",1,true) and actual:find("Ranked exchange: disabled",1,true),"live gate metadata")
 print("Player diagnostic scan: PASS (bounded health checks, rejected synthetic providers, overlap, cancellation, combat and metadata)")
@@ -261,3 +264,69 @@ for i=1,240 do bulk.rows[i]={id=private,status="PASS"}end
 local bounded=D.BuildShareReport(bulk)
 Check(D.IsShareReport(bounded) and bounded:find("Checks shown: 100/240",1,true),"bounded share report")
 print("Diagnostic privacy: PASS (allowlisted labels, numeric projection, raw details excluded, legacy/forged text rejected)")
+
+-- B18: exact capability dependencies, context-aware grouping and bounded scan history.
+local T=ns.DiagnosticTriage
+local function Evidence(state,check)
+    return {client="forever",metadata={build="123",interface="16001",manifest=string.rep("a",64)},
+        rows={{id="Health / Competitive storage",status=check or "PASS"}},
+        capabilities={rows={{key="communication",state=state},
+            {key="ranked",state=state,dependency="communication"},
+            {key="profiles",state=state=="available" and "available" or "limited",dependency=state~="available" and "communication" or nil},
+            {key="wargames",state="unsupported"},
+            {key="storage",state="available"}}}}
+end
+local waiting=T.Analyze(Evidence("waiting"))
+Check(#waiting.history==0,"normal wait and unsupported client feature are not incidents")
+local failed=T.Analyze(Evidence("problem","FAIL"),waiting)
+local byKey={};for _,g in ipairs(failed.groups)do byKey[g.key]=g end
+Check(byKey["feature/communication"].confidence=="confirmed" and #byKey["feature/communication"].affected==3,"explicit dependency grouping")
+Check(byKey["check/Health / Competitive storage"].state=="critical","storage check severity; no data mutation")
+Check(#failed.history==2 and failed.new==2,"track only actual failed checks")
+local unknown=T.Analyze(Evidence("restricted","SKIP"),failed)
+Check(unknown.recovered==0,"restricted or skipped checks cannot establish recovery")
+local healthy=T.Analyze(Evidence("available"),unknown)
+Check(healthy.recovered==2,"later positive evidence closes both observed check issues")
+local again=T.Analyze(Evidence("problem","FAIL"),healthy)
+Check(again.regressed==2 and again.new==0,"reopened incidents are regressions")
+for i=1,12 do
+    again=T.Analyze(Evidence(i%2==0 and "problem" or "available",i%2==0 and "FAIL" or "PASS"),again)
+end
+for _,h in ipairs(again.history)do Check(#h.timeline<=8,"bounded timeline")end
+local different=Evidence("problem");different.metadata.build="124"
+Check(not T.Analyze(different,again).comparable,"different build not compared")
+local malformed=Evidence("problem")
+malformed.capabilities.rows[1].dependency="ranked"
+local cyclic=T.Analyze(malformed)
+Check(#cyclic.groups>0,"cyclic dependency fails closed")
+local labels={["Health / Competitive storage"]=true}
+local extension=T.ShareLines(again,labels)
+Check(extension and T.ValidateShare(extension,1,labels),"bounded triage projection roundtrip")
+extension[3]="Root | feature/PrivateCharacter | failed | unknown | -"
+Check(not T.ValidateShare(extension,1,labels),"unknown root rejected")
+local saved=ns.Client.GetFeatureCapabilities
+local savedFormat=ns.Client.FormatFeatureCapabilities
+local attempts=0
+ns.Client.GetFeatureCapabilities=function()
+    attempts=attempts+1
+    if attempts==1 then error("transient diagnostic read")end
+    return Evidence("available").capabilities
+end
+ns.Client.FormatFeatureCapabilities=function()return "Capability fixture"end
+local retried=D.Run()
+Check(attempts==2 and retried.triage.retry=="recovered","one safe read retry")
+local firstError=false
+for _,e in ipairs(retried.incidents)do
+    if e.kind=="Check Feature availability" and e.message:find("transient diagnostic read",1,true) then firstError=true end
+end
+Check(firstError,"initial read failure retained")
+attempts=0
+ns.Client.GetFeatureCapabilities=function()attempts=attempts+1;error("persistent diagnostic read")end
+local blocked=D.Run()
+Check(attempts==2 and blocked.triage.retry=="failed","persistent failure bounded to one retry")
+ns.Client.GetFeatureCapabilities=saved;ns.Client.FormatFeatureCapabilities=savedFormat
+Check(D.IsShareReport(D.BuildShareReport(blocked)),"actual triage with failed retry validates")
+D.ClearIncidents()
+local cleared=D.Run()
+Check(cleared.triage and not cleared.triage.comparable,"explicit history clear resets comparison")
+print("Diagnostic triage: PASS (dependency confidence, normal limitations, critical severity, session comparison, bounds, privacy and safe retry)")

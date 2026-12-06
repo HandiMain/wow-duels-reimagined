@@ -49,6 +49,7 @@ local function Build()
     scroll:SetScrollChild(box)
     local text=""
     local shareText,localDetail,confirmLocal=false,false,false
+    local triageView=false
     local updating=false
     local function Fit()
         -- Multi-line EditBox grows to its text automatically. It has no
@@ -59,7 +60,7 @@ local function Build()
         return scroll:GetHeight(),box:GetHeight(),scroll:GetVerticalScroll()
     end,function(v) scroll:SetVerticalScroll(v) end)
     local function SetText(v,share,isLocal)
-        shareText=share;localDetail=isLocal==true;confirmLocal=false
+        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false
         text=v;updating=true
         box:SetText(v);box:SetCursorPosition(0);box:ClearFocus()
         Fit();scroll:SetVerticalScroll(0);bar:Refresh()
@@ -79,13 +80,18 @@ local function Build()
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
     local D=ns.Diagnostics
     local A=ns.DiagnosticAudit
-    local scan,copy,details,capture,availability
+    local scan,copy,details,capture,availability,triage
     local function RefreshButtons()
         local busy=D.IsRunning()
         scan:SetEnabled(not busy);copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
         details:SetEnabled(not busy and D.GetLast()~=nil)
         capture:SetEnabled(not busy)
         if availability then availability:SetEnabled(not busy)end
+        if triage then
+            local r=D.GetLast()
+            triage:SetEnabled(not busy and r~=nil and r.triage~=nil)
+            triage.label:SetText(triageView and "Basic report" or "Issue summary")
+        end
         capture.label:SetText(A.CaptureState()=="active" and "Stop error capture" or "Capture errors")
     end
     local function Render()
@@ -152,6 +158,16 @@ local function Build()
         local s=ns.Client.GetFeatureCapabilities(true)
         SetText(ns.Client.FormatFeatureCapabilities(s),nil,false)
         status:SetText("Current availability • re-open this view to refresh. No gameplay tests performed.")
+        details.label:SetText("Technical details");copy.label:SetText("Copy report")
+        RefreshButtons()
+    end)
+    triage=Footer("Issue summary",422,196,"dark",function()
+        if D.IsRunning() then return end
+        if triageView then Render();return end
+        local r=D.GetLast()
+        if not r or not r.triage then return end
+        SetText(D.BuildTriageReport(r),nil,false);triageView=true
+        status:SetText("Issue summary and session timeline. Local evidence; live behavior not verified.")
         details.label:SetText("Technical details");copy.label:SetText("Copy report")
         RefreshButtons()
     end)

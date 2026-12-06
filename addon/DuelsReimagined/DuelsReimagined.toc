@@ -23,6 +23,7 @@ Core\DuelBoundary.lua
 Core\PreparationRules.lua
 Core\DuelReadiness.lua
 Core\DuelPreparation.lua
+Core\DiagnosticTriage.lua
 Core\Diagnostics.lua
 Core\CombatReviewMetrics.lua
 Core\BurstReview.lua

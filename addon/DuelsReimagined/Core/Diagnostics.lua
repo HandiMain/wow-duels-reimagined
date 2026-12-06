@@ -6,6 +6,8 @@ local providers,ids,incidents,last={},{},{},nil
 local shareLabels={}
 local running=false
 local pendingAudit
+local triagePrevious
+local T=ns.DiagnosticTriage
 local function Plain(v)
     if type(issecretvalue)=="function" then
         local ok,secret=pcall(issecretvalue,v)
@@ -50,11 +52,12 @@ function D.Record(kind,message)
             item.count=item.count+1; item.latest=Stamp(); return
         end
     end
-    incidents[#incidents+1]={kind=kind,message=message,count=1,latest=Stamp()}
+    local stamp=Stamp()
+    incidents[#incidents+1]={kind=kind,message=message,count=1,first=stamp,latest=stamp}
     if #incidents>32 then table.remove(incidents,1) end
 end
 function D.GetIncidents() return Copy(incidents) end
-function D.ClearIncidents() incidents={} end
+function D.ClearIncidents() incidents={};triagePrevious=nil end
 -- Observe attributable protected actions here; opt-in native capture is
 -- owned by DiagnosticAudit and preserves the previous error handler.
 local driver=CreateFrame("Frame")
@@ -208,7 +211,7 @@ Check("Feature availability","health",function()
     local s=ns.Client.GetFeatureCapabilities(true)
     local problem=false
     for _,r in ipairs(s.rows)do if r.state=="problem" then problem=true end end
-    return problem and "WARN" or "SKIP",ns.Client.FormatFeatureCapabilities(s)
+    return problem and "WARN" or "SKIP",ns.Client.FormatFeatureCapabilities(s),s
 end)
 Check("Settings / defaults / bounds","health",function()
     local S=ns.Settings
@@ -309,7 +312,7 @@ end
 function D.GetLast() return Copy(last) end
 function D.IsRunning() return running or pendingAudit~=nil end
 local function NewScan()
-    return {mode="health",stamp=Stamp(),rows={},counts={},metadata=Metadata()}
+    return {mode="health",stamp=Stamp(),client=ns.Client.Kind(),rows={},counts={},metadata=Metadata()}
 end
 local function Add(r,id,status,detail,ms)
     r.rows[#r.rows+1]={id=id,status=status,detail=SafeText(detail,16000),ms=ms}
@@ -319,9 +322,21 @@ local function Step(r,i)
     local p=providers[i]
     if not p then return true end
     local t=Clock()
-    local ok,status,detail=pcall(p.run)
+    local ok,status,detail,evidence=pcall(p.run)
+    local recorded=false
+    -- Only the read-only capability projection may be retried. Never call
+    -- gameplay, transport registration, storage writers, or general repair hooks.
+    if not ok and p.id=="Feature availability" and not Combat() then
+        D.Record("Check "..p.id,SafeText(status));recorded=true
+        local good,nextStatus,nextDetail,nextEvidence=pcall(p.run)
+        r.recovery=good and "recovered" or "failed"
+        ok,status,detail,evidence=good,nextStatus,nextDetail,nextEvidence
+    end
     local done=Clock()
-    if not ok then detail=SafeText(status);status="FAIL";D.Record("Check "..p.id,detail) end
+    if not ok then
+        detail=SafeText(status);status="FAIL"
+        if not recorded then D.Record("Check "..p.id,detail) end
+    elseif p.id=="Feature availability" then r.capabilities=evidence end
     if status~="PASS" and status~="WARN" and status~="SKIP" and status~="FAIL" then
         status="FAIL";detail="Invalid health check response."
     end
@@ -333,6 +348,15 @@ end
 local function Finish(r)
     r.incidents=D.GetIncidents()
     if #r.incidents>0 then Add(r,"Incident ledger","WARN",#r.incidents.." captured incident(s).") end
+    if T then
+        local ok,analysis=pcall(T.Analyze,r,triagePrevious)
+        if ok and type(analysis)=="table" then
+            r.triage=analysis;triagePrevious=analysis
+        else
+            Add(r,"Diagnostic triage","WARN","Issue summary unavailable; individual health results retained.")
+        end
+    end
+    r.capabilities=nil
     r.status=r.counts.FAIL and "FAIL" or r.counts.WARN and "WARN" or "PASS"
     r.previous=last and last.status or "none"
     last=r
@@ -340,6 +364,12 @@ local function Finish(r)
     return Copy(r)
 end
 shareLabels["Incident ledger"]=true
+shareLabels["Diagnostic triage"]=true
+function D.BuildTriageReport(r)
+    if not T or not r then return "Run Scan to create an issue summary." end
+    local ok,value=pcall(T.Format,r.triage)
+    return ok and value or "Issue summary unavailable; individual health checks remain available."
+end
 function D.Run()
     if D.IsRunning() then return nil,"Scan already running." end
     if Combat() then return nil,"Finish combat before scanning." end
@@ -387,6 +417,7 @@ function D.RunAsync(_,callback,progress)
     return true
 end
 local SHARE_HEADER="Duels Reimagined Support Report | v2"
+local TRIAGE_HEADER="Duels Reimagined Support Report | v3"
 local SHARE_NOTE="Private details omitted. No data sent automatically. Review before sharing."
 local SHARE_LIMIT=100
 local function ShareStatus(v)
@@ -417,7 +448,12 @@ function D.BuildShareReport(r)
     local counts=type(Plain(r.counts))=="table" and r.counts or {}
     local rows=type(Plain(r.rows))=="table" and r.rows or {}
     local incidents=type(Plain(r.incidents))=="table" and r.incidents or {}
-    local lines={SHARE_HEADER,"Client: "..client}
+    local triageLines
+    if T and type(Plain(r.triage))=="table" then
+        local ok,value=pcall(T.ShareLines,r.triage,shareLabels)
+        if ok then triageLines=value end
+    end
+    local lines={triageLines and TRIAGE_HEADER or SHARE_HEADER,"Client: "..client}
     for _,line in ipairs(MetadataLines(r)) do lines[#lines+1]=line end
     lines[#lines+1]="Health: "..ShareStatus(r.status)
     lines[#lines+1]=string.format("PASS %d | WARN %d | FAIL %d | SKIP %d",ShareCount(counts.PASS),ShareCount(counts.WARN),ShareCount(counts.FAIL),ShareCount(counts.SKIP))
@@ -433,6 +469,7 @@ function D.BuildShareReport(r)
             lines[#lines+1]=ShareStatus(row.status).." | "..label.." | "..ShareMs(row.ms)
         else lines[#lines+1]="UNKNOWN | Additional check #"..i.." | unavailable" end
     end
+    if triageLines then for _,line in ipairs(triageLines)do lines[#lines+1]=line end end
     return table.concat(lines,"\n")
 end
 function D.BuildReport(r,technical)
@@ -448,18 +485,20 @@ function D.BuildReport(r,technical)
     if #incidents==0 then lines[#lines+1]="No captured incidents; error coverage may be incomplete." end
     for i=math.max(1,#incidents-7),#incidents do
         local e=incidents[i]
-        lines[#lines+1]=e.kind.." x"..e.count.."\n"..SafeText(e.message,1800)
+        lines[#lines+1]=e.kind.." x"..e.count.." | first: "..SafeText(e.first,40).." | latest: "..SafeText(e.latest,40).."\n"..SafeText(e.message,1800)
     end
     return table.concat(lines,"\n"):sub(1,32768)
 end
--- Accept only the complete structured v2 report. Older saved text is
--- preserved in storage but never automatically marked shareable.
+-- Accept only a complete structured v2 or v3 report. The triage extension
+-- uses allowlisted keys and bounded numeric scan transitions, never raw errors.
 function D.IsShareReport(value)
     value=Plain(value)
     if type(value)~="string" or #value>32768 or value:sub(-1)=="\n" then return false end
     local lines={}
     for line in (value.."\n"):gmatch("(.-)\n") do lines[#lines+1]=line end
-    if #lines<15 or #lines>15+SHARE_LIMIT or lines[1]~=SHARE_HEADER or lines[15]~=SHARE_NOTE then return false end
+    local v3=lines[1]==TRIAGE_HEADER
+    if #lines<15 or #lines>15+SHARE_LIMIT+74 or
+        (lines[1]~=SHARE_HEADER and not v3) or lines[15]~=SHARE_NOTE then return false end
     if lines[2]~="Client: retail" and lines[2]~="Client: forever" and lines[2]~="Client: unknown" then return false end
     local validators={{"Addon version: ",Version},{"Game version: ",Version},{"Game build: ",Digits},{"Interface: ",Digits},{"Advertised manifest: ",Manifest}}
     for i,item in ipairs(validators) do
@@ -480,10 +519,12 @@ function D.IsShareReport(value)
     if not Ms(lines[12]:match("^Measured work: (.+)$")) then return false end
     if not lines[13]:match("^Distinct incidents: %d+$") then return false end
     local shown,total=lines[14]:match("^Checks shown: (%d+)/(%d+)$");shown,total=tonumber(shown),tonumber(total)
-    if not shown or not total or shown~=math.min(SHARE_LIMIT,total) or shown~=#lines-15 then return false end
-    for i=16,#lines do
+    if not shown or not total or shown~=math.min(SHARE_LIMIT,total)
+        or (not v3 and shown~=#lines-15) or (v3 and #lines<15+shown+2) then return false end
+    for i=16,15+shown do
         local state,label,ms=lines[i]:match("^(%u+) | (.-) | (.+)$")
         if not Status(state) or not Ms(ms) or not (shareLabels[label] or label=="Additional check #"..(i-15)) then return false end
     end
+    if v3 then return T~=nil and T.ValidateShare(lines,16+shown,shareLabels) end
     return true
 end

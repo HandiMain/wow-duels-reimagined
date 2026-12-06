@@ -32,6 +32,7 @@ class DiagnosticsContracts(unittest.TestCase):
         core=read("Core/Diagnostics.lua")
         ui=read("UI/Diagnostics.lua")
         toc=read("DuelsReimagined.toc")
+        self.assertLess(toc.index("Core\\DiagnosticTriage.lua"),toc.index("Core\\Diagnostics.lua"))
         self.assertLess(toc.index("Core\\Diagnostics.lua"),toc.index("Core\\DiagnosticAudit.lua"))
         for owner in ("DuelDetection","Group","Presence","Communication","WarGames"):
             self.assertIn("GetDiagnosticResources()",read("Core/"+owner+".lua"))
@@ -92,6 +93,20 @@ class DiagnosticsContracts(unittest.TestCase):
         self.assertIn('copy.label:SetText("Confirm copy")',u)
         self.assertIn('Private details omitted. No data sent automatically.',d)
         self.assertNotIn("SaveDiagnosticReport(",u)
+
+    def test_triage_is_advisory_and_bounded(self):
+        t=read("Core/DiagnosticTriage.lua")
+        d=read("Core/Diagnostics.lua")
+        u=read("UI/Diagnostics.lua")
+        for marker in ("function T.Analyze", "function T.ValidateShare", "MAX_HISTORY", "MAX_TIMELINE"):
+            self.assertIn(marker,t)
+        for forbidden in ("CreateFrame(", "C_Timer", "SendAddonMessage", "DuelsReimaginedDB",
+                          "RegisterAddonMessagePrefix", "StartDuel(", "OnUpdate"):
+            self.assertNotIn(forbidden,t)
+        self.assertIn('p.id=="Feature availability" and not Combat()',d)
+        self.assertIn("pcall(T.Analyze",d)
+        self.assertIn('triage=Footer("Issue summary"',u)
+        self.assertIn("D.BuildTriageReport(r)",u)
 
     def test_report_storage_owned_by_settings(self):
         self.assertIn("function Settings.SaveDiagnosticReport",read("Core/Settings.lua"))
