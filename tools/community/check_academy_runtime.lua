@@ -168,6 +168,31 @@ assert(#S.GetAcademyReviewIDs(false)==5 and #S.GetAcademyReviewIDs(true)==2)
 local _,_,oldNote=S.GetAcademyReviewByID(S.GetAcademyReviewIDs(true)[2])
 assert(oldNote=="old legacy" and legacy.academyRecorderTest==nil)
 assert(#S.GetAcademyReviewIDs(true)==2,"migration idempotent")
+-- B22: reject partial migrations rather than silently deleting the bad source.
+local migrated=_G.DuelsReimaginedCharacterPreferences
+local bad={academyRecorderTest=safe,academyRecorderRevision=42,academyReviewNote={revision=41,text="unresolved note"}}
+_G.DuelsReimaginedCharacterPreferences=bad
+assert(S.GetStorageHealth()=="WARN" and not bad.academyReviews)
+assert(#S.GetAcademyReviewIDs(false)==0 and not S.SaveAcademyRecorderTest(safe))
+assert(bad.academyReviewNote.text=="unresolved note" and bad.academyRecorderTest==safe and not bad.academyReviews)
+bad.academyReviewNote.revision=42
+bad.academyReviewArchive={{record=safe,note="preserve"}, {record={},note="invalid source"}}
+assert(S.GetStorageHealth()=="WARN" and #S.GetAcademyReviewIDs(false)==0)
+assert(not bad.academyReviews and #bad.academyReviewArchive==2)
+bad.academyReviewArchive[2]=nil
+assert(S.GetStorageHealth()=="SKIP" and not bad.academyReviews)
+assert(#S.GetAcademyReviewIDs(true)==2 and S.GetStorageHealth()=="PASS")
+assert(not bad.academyReviewArchive and not bad.academyReviewNote)
+local corrupt={academyReviews={version=1,nextID=1,recent={{id=1,record=safe},{id=1,record=safe}},saved={}}}
+_G.DuelsReimaginedCharacterPreferences=corrupt
+assert(S.GetStorageHealth()=="WARN" and not S.SaveAcademyRecorderTest(safe))
+assert(#corrupt.academyReviews.recent==2 and corrupt.academyReviews.nextID==1)
+_G.DuelsReimaginedCharacterPreferences=migrated
+local priorAccount=_G.DuelsReimaginedDB
+_G.DuelsReimaginedDB="malformed root fixture"
+S.SetWidgetPosition(123,456)
+assert(_G.DuelsReimaginedDB=="malformed root fixture" and S.GetStorageHealth()=="WARN")
+_G.DuelsReimaginedDB=priorAccount
 -- Local automatic records validate separately from manual five-minute tests.
 safe.scope="LOCAL";safe.elapsed=600000
 assert(ns.CombatRecorder.ValidateTestRecord(safe))

@@ -185,6 +185,16 @@ Check("Opponent discovery","health",function()
     Assert(p.scope=="LOCAL" and p.rankEligible==false,"invalid discovery state")
     return "PASS",p.state.." / "..p.reason
 end)
+Check("Preference migration protection","health",function()
+    if not ns.Settings or not ns.Settings.GetStorageHealth then return "SKIP","Storage audit unavailable." end
+    return ns.Settings.GetStorageHealth()
+end)
+Check("Competitive evidence integrity","health",function()
+    if not ns.CompetitiveStorage.CheckPeerIntegrity then return "SKIP","Evidence audit unavailable." end
+    local ok,stamp=pcall(GetServerTime)
+    if not ok or not ns.RuntimeSafety.Plain(stamp,nil,"number") then return "SKIP","Server clock unavailable." end
+    return ns.CompetitiveStorage.CheckPeerIntegrity(stamp)
+end)
 Check("Competitive storage","health",function()
     local p=ns.CompetitiveStorage.GetSnapshot()
     Assert(p.scope=="LOCAL" and p.rankEligible==false,"invalid storage scope")

@@ -395,8 +395,18 @@ local function Build(read,write,client,identity,scope,privateFixture)
             return memo.account,memo.character,k,nil,prepared
         end
         readMemo=nil
-        local aa,cc=Root(a,"account",nil,scope),Root(c,"character",owner,scope,ValidateArchive)
-        if not aa or not cc then return nil,nil,nil,"invalid_or_unsupported_storage" end
+        local okA,aa=pcall(Root,a,"account",nil,scope)
+        local okC,cc=pcall(Root,c,"character",owner,scope,ValidateArchive)
+        if not okA or not okC or not aa or not cc then return nil,nil,nil,"invalid_or_unsupported_storage" end
+        -- A legacy or empty root is staged, never overwritten until the
+        -- canonical result can itself be reopened without further changes.
+        if not prepared then
+            local okAA,aa2=pcall(Root,aa,"account",nil,scope)
+            local okCC,cc2=pcall(Root,cc,"character",owner,scope,ValidateArchive)
+            if not okAA or not okCC or not aa2 or not cc2 or not SameEvidence(aa,aa2) or not SameEvidence(cc,cc2) then
+                return nil,nil,nil,"migration_validation_failed"
+            end
+        end
         -- Noncanonical/legacy input is still readable when Root accepts it,
         -- but is never memoized as an exact match for another input.
         if readOnly and scope=="LOCAL" and (a==nil or SameEvidence(aa,a)) and (c==nil or SameEvidence(cc,c)) then
@@ -649,11 +659,15 @@ local function Build(read,write,client,identity,scope,privateFixture)
         local ap=a.clients[k] or {probe=0}
         local existing=ScopedEvidence(ap,key)
         if existing and existing.epoch~=epoch then return false,"schedule_mismatch" end
+        local proposed=node.Save()
         local raw=SavePeerEvidence(k,node,key)
-        if not raw or not OpenPeerEvidence(k,raw,key) then return false,"invalid_evidence" end
+        local reopened=raw and OpenPeerEvidence(k,raw,key)
+        if not reopened then return false,"invalid_evidence" end
+        -- Exact canonical evidence, including clocks, must survive the disk
+        -- encoding. Counts and advertised hashes alone cannot establish this.
+        if not SameEvidence(reopened.Save(),proposed) then return false,"evidence_roundtrip_mismatch" end
         if existing then
             local prior=OpenPeerEvidence(k,existing,key)
-            local proposed=node.Save()
             if not prior or not prior.MergeSaved(proposed) or not SameEvidence(prior.Save(),proposed) then
                 return false,"stale_or_incomplete_evidence"
             end
@@ -662,6 +676,42 @@ local function Build(read,write,client,identity,scope,privateFixture)
         local clean=Root(a,"account",nil,scope)
         if not clean then return false,"invalid_evidence" end
         write(clean,c);return true
+    end
+    -- Explicit read-only integrity check. Reuse the canonical ledger,
+    -- existing digest summary and rating replay; never request peer data here.
+    function D.CheckPeerIntegrity(asOf)
+        if scope~="LOCAL" then return "SKIP","Private fixture scope." end
+        local schedule,reason=P.ActivePeerSchedule(asOf)
+        if not schedule then return "SKIP","Competitive season not available." end
+        local a,c,k,why=Pair(true)
+        if not a then return "WARN","Competitive storage unavailable; evidence preserved." end
+        local key=CurrentPopulation(k)
+        if not key then return "SKIP","Competitive population unavailable." end
+        local raw=ScopedEvidence(a.clients[k],key)
+        if not raw then return "SKIP","No saved peer evidence for the current population." end
+        if raw.epoch~=schedule.epoch then return "SKIP","Saved season differs; previous evidence preserved." end
+        local node=OpenPeerEvidence(k,raw,key)
+        if not node then return "WARN","Peer evidence cannot be reopened; original storage preserved." end
+        local saved=node.Save()
+        local ledger,clocks=node.ReadEvidence()
+        local replay=node.ReplaySeasonPeer(schedule)
+        if not replay or replay.scope~="PEER" or replay.client~=k or replay.population~=key
+            or replay.knownMatched~=#ledger.matched then
+            return "WARN","Canonical evidence or rating reconstruction inconsistent; no changes made."
+        end
+        local encoded=SavePeerEvidence(k,node,key)
+        local reopened=encoded and OpenPeerEvidence(k,encoded,key)
+        if not reopened or not SameEvidence(reopened.Save(),saved) then
+            return "WARN","Evidence encoding round-trip differs; no changes made."
+        end
+        local summary=node.DeltaSummary()
+        if not summary or not SameEvidence(summary,reopened.DeltaSummary()) then
+            return "WARN","Canonical peer summary differs after encoding; no changes made."
+        end
+        local disputed=#ledger.disputed
+        return disputed>0 and "WARN" or "PASS",
+            #ledger.matched.." matched; "..disputed.." disputed; "..replay.missingTime.." missing clock; "..replay.timeDisputed..
+            " clock disputes. Local reconstruction and existing peer summary verified; origin and completeness unknown. No cheating determination."
     end
     function D.ReadLocalCapacity()
         if scope~="LOCAL" then return nil,"wrong_scope" end
@@ -1044,6 +1094,7 @@ P.RecordLocalObservation=live.RecordLocalObservation
 P.OpenPeerNode=live.OpenPeerNode
 P.CommitPeerNode=live.CommitPeerNode
 P.ReadLocalCapacity=live.ReadLocalCapacity
+P.CheckPeerIntegrity=live.CheckPeerIntegrity
 P.ReadPeerView=live.ReadPeerView
 P.StartSession=live.StartSession
 P.ReadSessionStats=live.ReadSessionStats

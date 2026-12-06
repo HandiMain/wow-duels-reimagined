@@ -150,6 +150,20 @@ for _,client in ipairs({"forever","retail"}) do
     assert(S.CommitPeerNode(node))
     assert(S.ReadPeerView(now))
     local savedA,savedC=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
+    assert(S.CheckPeerIntegrity(now)=="PASS")
+    assert(DuelsReimaginedCompetitiveDB==savedA and DuelsReimaginedCharacterDB==savedC)
+    local legacyA={version=1,kind="account",clients={[client]={probe=3}}}
+    local legacyC={version=1,kind="character",owner=me,clients={[client]={probe=7}}}
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=legacyA,legacyC
+    assert(S.GetSnapshot().prepared==false and DuelsReimaginedCompetitiveDB==legacyA)
+    assert(S.PrepareSchema())
+    local stagedA,stagedC=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
+    assert(stagedA.version==2 and stagedC.version==2 and stagedA.clients[client].probe==3 and stagedC.clients[client].probe==7)
+    assert(S.PrepareSchema() and DuelsReimaginedCompetitiveDB==stagedA and DuelsReimaginedCharacterDB==stagedC)
+    DuelsReimaginedCharacterDB={version=1,kind="character",owner="Player-3-ALT",clients={}}
+    local wrong=DuelsReimaginedCharacterDB
+    assert(not S.PrepareSchema() and DuelsReimaginedCharacterDB==wrong and DuelsReimaginedCompetitiveDB==stagedA)
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=savedA,savedC
     -- Model a distinct future public calendar only in this offline namespace.
     epoch=epoch+1
     S.PeerEpoch=function()return epoch end

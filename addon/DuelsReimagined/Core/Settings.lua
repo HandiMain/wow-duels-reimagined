@@ -256,9 +256,14 @@ function Settings.NeedsReload()
     return false
 end
 
+-- A malformed non-nil root is not permission to erase it. Preferences
+-- remain usable in a session-only fallback until the original is restored.
+local fallbackPreferences={}
 ReadDB = function()
     local db = _G.DuelsReimaginedDB
-    return type(db) == "table" and db or nil
+    if type(db)=="table" then return db end
+    if db~=nil then return fallbackPreferences end
+    return nil
 end
 
 local function WriteDB()
@@ -297,6 +302,63 @@ end
 local function ReviewNote(v)
     return type(v)=="string" and #v<=2000 and v or ""
 end
+local function HasLegacyReview(db)
+    return db.academyRecorderTest~=nil or db.academyRecorderRevision~=nil
+        or db.academyReviewNote~=nil or db.academyReviewArchive~=nil
+end
+local function ReviewHeader(store)
+    if type(store)~="table" or store.version~=1 or type(store.recent)~="table"
+        or type(store.saved)~="table" or not (store.nextID==0 or ReviewID(store.nextID)) then return false end
+    local seen,n={},0
+    for i,item in pairs(store.recent)do
+        n=n+1
+        if n>REVIEW_LIMIT or not ReviewID(i) or i>REVIEW_LIMIT or type(item)~="table"
+            or not ReviewID(item.id) or item.id>store.nextID or seen[item.id]
+            or type(item.record)~="table" then return false end
+        seen[item.id]=true
+    end
+    for i=1,n do if not store.recent[i] then return false end end
+    return true
+end
+-- Construct a detached migration and refuse ambiguous or incomplete inputs.
+-- Never clear legacy notes/records when any source cannot be validated.
+local function StageLegacyReviews(db)
+    local legacy={}
+    local function Add(record,note)
+        if note~=nil and (type(note)~="string" or #note>2000) then return false end
+        local ok,safe=pcall(ns.CombatRecorder.ValidateTestRecord,record)
+        if not ok or not safe then return false end
+        legacy[#legacy+1]={record=safe,note=note or ""}
+        return true
+    end
+    local n=db.academyReviewNote
+    if n~=nil and (type(n)~="table" or n.revision~=db.academyRecorderRevision
+        or type(n.text)~="string" or #n.text>2000 or db.academyRecorderTest==nil) then return nil end
+    if db.academyRecorderTest~=nil then
+        if not Add(db.academyRecorderTest,n and n.text) then return nil end
+    elseif db.academyRecorderRevision~=nil then return nil end
+    local archive=db.academyReviewArchive
+    if archive~=nil then
+        if type(archive)~="table" then return nil end
+        local count=0
+        for i in pairs(archive)do
+            count=count+1
+            if count>8 or not ReviewID(i) or i>8 then return nil end
+        end
+        for i=1,count do
+            local item=archive[i]
+            if type(item)~="table" or not Add(item.record,item.note) then return nil end
+        end
+    end
+    local store={version=1,nextID=#legacy,recent={},saved={}}
+    for i,item in ipairs(legacy) do
+        local id=#legacy-i+1
+        if i<=REVIEW_LIMIT then store.recent[#store.recent+1]={id=id,record=item.record} end
+        -- Preserve every legacy note, even beyond the recent rotation cap.
+        if item.note~="" then store.saved[id]={record=item.record,note=item.note} end
+    end
+    if ReviewHeader(store) then return store end
+end
 local function ReviewStore(create)
     if not characterPreferencesLoaded or not ns.CombatRecorder then return nil end
     local db=_G.DuelsReimaginedCharacterPreferences
@@ -304,33 +366,47 @@ local function ReviewStore(create)
     if type(db)~="table" then return nil end
     local store=db.academyReviews
     if store~=nil then
-        if type(store)~="table" or store.version~=1 or type(store.recent)~="table" or type(store.saved)~="table" or not (store.nextID==0 or ReviewID(store.nextID)) then return nil end
+        if not ReviewHeader(store) then return nil end
         return store
     end
-    if not create and db.academyRecorderTest==nil and db.academyReviewArchive==nil then return nil end
-    -- Migrate all valid legacy notes, including ones outside the new recent cap.
-    local legacy={}
-    local function Add(record,note)
-        local safe=ns.CombatRecorder.ValidateTestRecord(record)
-        if safe then legacy[#legacy+1]={record=safe,note=ReviewNote(note)} end
-    end
-    local n=db.academyReviewNote
-    Add(db.academyRecorderTest,type(n)=="table" and n.revision==db.academyRecorderRevision and n.text or "")
-    if type(db.academyReviewArchive)=="table" then
-        for i=1,math.min(8,#db.academyReviewArchive) do
-            local item=db.academyReviewArchive[i]
-            if type(item)=="table" then Add(item.record,item.note) end
-        end
-    end
-    store={version=1,nextID=#legacy,recent={},saved={}}
-    for i,item in ipairs(legacy) do
-        local id=#legacy-i+1
-        if i<=REVIEW_LIMIT then store.recent[#store.recent+1]={id=id,record=item.record} end
-        if item.note~="" then store.saved[id]={record=item.record,note=item.note} end
-    end
+    if not create and not HasLegacyReview(db) then return nil end
+    store=StageLegacyReviews(db)
+    if not store then return nil end
+    -- Publish the complete result before retiring only its migrated keys.
     db.academyReviews=store
     db.academyRecorderTest=nil;db.academyRecorderRevision=nil;db.academyReviewNote=nil;db.academyReviewArchive=nil
     return store
+end
+-- Explicit, read-only diagnostics. Do not trigger migration from a scan.
+function Settings.GetStorageHealth()
+    if not characterPreferencesLoaded then return "SKIP","Preferences not loaded." end
+    local a,c=_G.DuelsReimaginedDB,_G.DuelsReimaginedCharacterPreferences
+    if a~=nil and type(a)~="table" then
+        return "WARN","Account preferences unreadable; original root preserved. Changes are session-only."
+    end
+    if c~=nil and type(c)~="table" then return "WARN","Character preferences unreadable; original root preserved." end
+    if c then
+        local store=c.academyReviews
+        if store~=nil and not ReviewHeader(store) then return "WARN","Combat Review storage invalid; original archive preserved." end
+        if HasLegacyReview(c) then
+            if store~=nil then return "WARN","Both current and legacy review archives exist; legacy sources preserved." end
+            if not ns.CombatRecorder then return "SKIP","Review validator not loaded." end
+            if not StageLegacyReviews(c) then return "WARN","Legacy review migration blocked; original records and notes preserved." end
+            return "SKIP","Legacy review migration pending; validation passed without writing."
+        end
+        if store then
+            local count=0
+            for id,item in pairs(store.saved)do
+                count=count+1
+                if count>2000 then return "SKIP","Saved review metadata exceeds scan coverage; archive preserved." end
+                if not ReviewID(id) or id>store.nextID or type(item)~="table" or type(item.record)~="table"
+                    or type(item.note)~="string" or #item.note>2000 then
+                    return "WARN","Saved review metadata invalid; archive preserved."
+                end
+            end
+        end
+    end
+    return "PASS","Account and character preference roots readable; review metadata and migration boundary checked. Not a complete record-content audit."
 end
 local function FindReview(store,id)
     if not store or not ReviewID(id) then return nil end

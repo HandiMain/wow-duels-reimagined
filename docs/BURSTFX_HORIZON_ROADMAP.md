@@ -348,15 +348,14 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 - **Reference leads and existing owners:** Diagnostics/SafeRepair.lua; UI/LayoutReset.lua; Polestar/UI/LayoutCard.lua; DR Core/Settings.lua, UI/EditMode.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
-### B22 — Storage and Migration Protection
+### B22 — Storage, Migration & Competitive Integrity Protection
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / data. **Priority:** Critical. **Complexity / gates:** High; storage and manifest tests.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED. Owner approved expanded B22. Inspected Polestar Core/Profiles.lua lines 6–23, 40–45, 59–64 (exact storage ownership, registered migrations and staged validated import); BurstFX Core/CharacterSettings.lua 284–306, 410–466, Core/Migrations.lua 39–118, Core/MigrationFinalize.lua 1–28 (authoritative roots, completion flags and deterministic finalization); Horizon core/migrations/MigrationRunner.lua 29–37, 83–112 (idempotent execution and mark completion only on success). No copied code.
 
-- **What / behavior:** Review account/character ownership, version migrations and exact target-root writes.
-- **Why useful:** Preserve preferences, notes and character-specific progression across updates and failures.
-- **How we would improve/adapt it:** Use current Settings and CompetitiveStorage owners; validate and stage only needed migrations with idempotent tests, old/new/malformed roots, relog and character switch. No new SavedVariables, automatic wiping, or blanket migration reruns. This is release-hardening work, not a storage redesign.
-- **Reference leads and existing owners:** Core/CharacterSettings.lua 284–306, 410–466; Core/Migrations.lua; Core/MigrationFinalize.lua; Docs/DeveloperArchitecture.md; Polestar/Core/Profiles.lua 1–48.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+- Preserve malformed non-nil account preference roots, using session-only fallback. Combat Review legacy migration stages all supported source records and notes; blocked or ambiguous migration leaves original keys intact. Current archive header rejects malformed recent IDs before rotation. Read-only preference diagnostics report blocked migrations and bounded metadata coverage.
+- CompetitiveStorage remains sole competitive writer. Protect root validation with pcall, require detached legacy/empty canonical round-trip before writing, retain existing owner/scope checks and idempotent preparation. Peer commit verifies exact canonical evidence including clocks after disk encoding, then existing monotonic merge check. Reject before publishing affected roots; no automatic deletion or rewriting of malformed data.
+- Explicit health scan reuses existing peer ledger, rating reconstruction and DeltaSummary to compare canonical round-trip evidence and summary. No new hashing protocol, storage roots, migrations on scans, peer requests, rating formula changes, quarantine database or accusations. Existing dispute policy retains deterministic variants; no claim that valid evidence proves authenticity or a peer's addon files. Before the active competitive calendar, evidence scan SKIP is expected. Diagnostic result is local only. Full archive-content audit, live relog/character-switch and real peer tests remain outstanding.
+- Regression fixtures cover valid/idempotent migration, malformed legacy notes/records, duplicate review IDs, malformed preference root preservation, wrong character, and read-only peer integrity with active calendar. Existing peer stress tests remain required.
 
 ### B23 — Media Pack Intelligence
 

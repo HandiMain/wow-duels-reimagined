@@ -1,3 +1,3 @@
 -- Generated offline; advertised identity, not proof of unmodified files.
 local _,ns=...
-ns.CompetitiveManifest={version=1,fingerprint="c663aefd2c84898bd55f238bb636f6191e4abbcaa007a27f520d48616520cdb7"}
+ns.CompetitiveManifest={version=1,fingerprint="f9d1aa178d725886a629ec2df0c26f5bd022b508e58198c0bf4fadfeb8999044"}
