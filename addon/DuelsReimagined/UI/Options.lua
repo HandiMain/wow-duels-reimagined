@@ -1107,7 +1107,7 @@ function Options.RefreshIntegrations()
     elseif Settings.Get("matchFont") then
         availability:SetText("Using EllesmereUI's font. Duel Hall colors and artwork stay unchanged.")
     else
-        availability:SetText("Enable font matching to use EllesmereUI's font. Duel Hall colors stay unchanged.")
+        availability:SetText("Duel Hall colors are fixed. Enable font matching to use EllesmereUI's font.")
     end
     availability:SetTextColor(unpack(C.muted))
     matchFontRow:SetAvailable(ready,unavailable)
