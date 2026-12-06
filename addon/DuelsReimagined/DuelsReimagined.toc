@@ -67,6 +67,7 @@ Core\TournamentSession.lua
 Core\Showdown.lua
 Core\ShowdownSession.lua
 Core\WarGames.lua [AllowLoadGameType standard]
+Core\FeatureCapabilities.lua
 UI\Fonts.lua
 UI\Style.lua
 UI\Narrative.lua

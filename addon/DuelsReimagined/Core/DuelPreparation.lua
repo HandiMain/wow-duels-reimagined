@@ -416,6 +416,16 @@ events:SetScript("OnEvent",function(_,event,unit)
 end)
 
 if ns.PerformanceInspector then ns.PerformanceInspector.Register(events,"OnEvent","Preparation Reminders") end
+-- Report only the existing live scan, not the sample or a new spell scan.
+function P.GetCapabilityEvidence()
+    local out={active=P.IsLive(),readable=0,unknown=0}
+    if not out.active then return out end
+    for _,state in pairs(states)do
+        if state=="unknown" then out.unknown=out.unknown+1
+        elseif state=="ready" or state=="warning" then out.readable=out.readable+1 end
+    end
+    return out
+end
 function P.GetDiagnosticResources()
     return {sessions=active and 1 or 0,previews=mode=="preview" and 1 or 0,
         timers=(requestTimer and 1 or 0)+(scanTimer and 1 or 0)+(clearTimer and 1 or 0)+(readinessTimer and 1 or 0),warnings=#rows}

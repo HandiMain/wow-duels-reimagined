@@ -79,12 +79,13 @@ local function Build()
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
     local D=ns.Diagnostics
     local A=ns.DiagnosticAudit
-    local scan,copy,details,capture
+    local scan,copy,details,capture,availability
     local function RefreshButtons()
         local busy=D.IsRunning()
         scan:SetEnabled(not busy);copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
         details:SetEnabled(not busy and D.GetLast()~=nil)
         capture:SetEnabled(not busy)
+        if availability then availability:SetEnabled(not busy)end
         capture.label:SetText(A.CaptureState()=="active" and "Stop error capture" or "Capture errors")
     end
     local function Render()
@@ -145,6 +146,14 @@ local function Build()
         confirmLocal=false;copy.label:SetText(localDetail and "Copy details" or "Copy report")
         box:SetFocus();box:HighlightText()
         status:SetText("Report selected. Press Ctrl+C, then paste it into your support request.")
+    end)
+    availability=Footer("Feature availability",212,202,"dark",function()
+        if D.IsRunning() or not ns.Client.GetFeatureCapabilities then return end
+        local s=ns.Client.GetFeatureCapabilities(true)
+        SetText(ns.Client.FormatFeatureCapabilities(s),nil,false)
+        status:SetText("Current availability • re-open this view to refresh. No gameplay tests performed.")
+        details.label:SetText("Technical details");copy.label:SetText("Copy report")
+        RefreshButtons()
     end)
     Footer("Close",626,114,"hall",function() frame:Hide() end)
     frame:SetScript("OnHide",function()

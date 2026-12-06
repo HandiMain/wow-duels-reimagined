@@ -71,7 +71,7 @@ local function TrialRestricted()
     return false
 end
 
-function Comm.IsAvailable()
+local function ContextAvailable()
     if ns.Client and ns.Client.IsSupported and not ns.Client.IsSupported() then
         return false, "unsupported"
     end
@@ -79,7 +79,20 @@ function Comm.IsAvailable()
     if not C_ChatInfo or type(C_ChatInfo.SendAddonMessage)~="function" then
         return false, "unavailable"
     end
-    if not Comm.Register() then return false, "unavailable" end
+    return true
+end
+
+-- Pure status query: never registers a prefix or sends a test packet.
+function Comm.GetAvailability()
+    local ok,why=ContextAvailable()
+    if not ok then return false,why end
+    if not registered then return false,"not_registered" end
+    return true
+end
+function Comm.IsAvailable()
+    local ok,why=ContextAvailable()
+    if not ok then return false,why end
+    if not Comm.Register() then return false,"unavailable" end
     return true
 end
 

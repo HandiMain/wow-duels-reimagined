@@ -284,9 +284,9 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 - **Reference leads and existing owners:** UI/AddonFamily.lua 1–6, 54–124, 376–479; DR UI/Community.lua, Options.lua, AddonStatus.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
-### B16 — Feature Capability Intelligence
+### B16 — Adaptive Feature Intelligence
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / player UX. **Priority:** Critical. **Complexity / gates:** Medium; cross-client evidence.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED. Owner approved B16 expansion. Read-only Client capability projection over existing owners; explicit Diagnostics availability view and scan detail. Separate configuration, context, observed local evidence and multiplayer verification; shared communication/storage dependency reasons. Existing action gates and fallback paths retained. No new timers, polling, peer probes, storage, automatic repair or blanket disabling. Declared interface comparison is not a verified build matrix. Polestar Compat, BurstFX RuntimeSafety/PowerWindowTracker and Horizon Platform inspected; adapted concepts, not imported code. **Area:** Technical / player UX. **Priority:** Critical. **Complexity / gates:** Medium; cross-client evidence.
 
 - **What / behavior:** Explain the difference between installed, loaded, available on this client, restricted now, and verified functioning.
 - **Why useful:** Avoid green indicators that imply a feature actually works just because a namespace exists.

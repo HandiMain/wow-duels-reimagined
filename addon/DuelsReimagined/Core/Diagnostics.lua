@@ -193,11 +193,22 @@ Check("Duel recording","health",function()
 end)
 Check("Ranked exchange","health",function()
     local p=ns.CompetitiveLifecycle.GetSnapshot()
-    return p.peerEnabled and "PASS" or "SKIP",p.peerEnabled and "Compatible peer exchange available." or "Ranked exchange unavailable or not opted in."
+    if not p.peerEnabled then return "SKIP","Ranked exchange configuration is not ready." end
+    local comm=ns.Communication
+    if not comm or not comm.GetAvailability then return "SKIP","Current messaging availability not confirmed." end
+    local ready=comm.GetAvailability()
+    return ready and "PASS" or "SKIP",ready and "Ranked transport configured and available; peer delivery not verified." or "Ranked configuration ready; addon communication currently unavailable."
 end)
 Check("Tournament availability","health",function()
     local enabled=ns.CompetitiveStorage.TournamentEnabled()
     return enabled and "PASS" or "SKIP",enabled and "Group tournament feature enabled; peer delivery not tested." or "Tournament transport unavailable in this build."
+end)
+Check("Feature availability","health",function()
+    if not ns.Client.GetFeatureCapabilities then return "SKIP","Feature status provider unavailable." end
+    local s=ns.Client.GetFeatureCapabilities(true)
+    local problem=false
+    for _,r in ipairs(s.rows)do if r.state=="problem" then problem=true end end
+    return problem and "WARN" or "SKIP",ns.Client.FormatFeatureCapabilities(s)
 end)
 Check("Settings / defaults / bounds","health",function()
     local S=ns.Settings
