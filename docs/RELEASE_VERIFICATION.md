@@ -12,6 +12,48 @@ Established 2026-11-24; implementation baseline `09cc4e1` (develop). Practical v
 - This is a consolidated starting register from the audit and subsystem records, not exhaustive certification of every historical change. Reconcile older individual checks before release.
 - Existing evidence: prior documented simulation/CI checkpoints and one user-reported Forever outgoing duel loss in DUEL_DETECTION.md. Neither verifies the new integration baseline; no new tests were performed when creating this register.
 
+## Current release evidence — B25
+
+**Release decision: BLOCKED.** This is a GitHub-only register, not an in-game feature. The table below records observed Actions results for exact revisions; later green runs must not overwrite failed historical evidence or imply live verification.
+
+| Checked revision | Actions evidence | Automated outcome | Live evidence |
+|---|---|---|---|
+| `6edf394f466666e7ac12b7550c917ba4d9c7df82` | [47682520951](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47682520951) | 42/42 preflight; 370 Python tests passed; B23 audio correction | Not assessed by CI |
+| `9ca921b0eed0ebc51139bf6aad9b2ece86ae01ed` | [47683176311](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47683176311), job 146188680312 | **FAIL: 41/43 preflight; 27 Python assertion failures among 370 tests; compiler audit failed.** Localization-specific runtime test passed. | Not assessed by CI |
+
+Last observed on 2026-12-06. Do not select the B24 revision as a verified candidate. The earlier B23 run is historical automated evidence, not proof of the current code.
+
+- [ ] **B24-REGRESSION** — Inspect compiler headroom and the 27 failed Python checks (including exact shared navigation renderer and Back/Patch Notes text contracts). Repair the root cause without weakening budgets or deleting meaningful assertions; verify a fresh exact-commit run. The localization-specific runtime pass alone is insufficient.
+- [ ] **B25-CI** — Verify the existing Actions workflow produces exact-checkout SHA/tree, command exit statuses, summary and retained artifact on completed preflight runs. A missing, incomplete, failed or expired artifact is not a pass. Raw logs remain available through Actions subject to retention.
+- [ ] **B25-LIVE** — Reconcile prior live observations against the selected candidate, using exact client/build, scenario and date. No bulk promotion of live statuses.
+
+### Feature readiness index
+
+This index points to existing checks; it does not duplicate or close their evidence. Current-build Retail and Forever results are **not assessed** here until exact matching live evidence is recorded.
+
+| Area | Register links / IDs | Required evidence |
+|---|---|---|
+| Install, UI, Options, Studio, Handbook | B01–B05, F01–F05, HANDBOOK01–07, B02-STUDIO, B04-COLOR | Both clients; fresh install, upgrade, layout and inputs |
+| Local duels, HUD, history, progression, Combat Review | C01–C06, HUD/H01–H10, REVIEW-AUTO01 | Both clients; ordinary duel, outcome, persistence, no-addon opponent |
+| Ranked and competitive integrity | A01–A05, D01–D06, D-mode02–03, B04–B05 | Matching two-client evidence; multi-peer cases separately |
+| Profile sharing, Showdown, tournaments | PUBLIC/PROFILE01–02 and subsystem entries below | Real peers, appropriate participants and recovery cases |
+| Retail War Games | G01–G10 | Actual players/captains/host/spectator where applicable; Forever exclusion |
+| Diagnostics, resources and media | GROUP/H01–H04, B23 evidence above | Explicit local observations; playback and visual verification |
+| Localization | C04, F02–F03, B24-REGRESSION, [localization specification](LOCALIZATION.md) | Full translation and per-client/locale testing; foundation only |
+| Publication | I01–I06 | All blockers reviewed, licensing/package/metadata, explicit owner approval |
+
+### December 15 private test order
+
+Use a fresh candidate only after matching automated checks pass. Record the actual installed revision, package SHA256, game client/build and locale before each session.
+
+1. Back up test SavedVariables and install matching candidate on isolated characters. Solo smoke test navigation, landing, Handbook, Studio, HUD, diagnostics, media and storage.
+2. Ordinary duels both roles, retreat/cancel, opponent without addon, unknown result, reload/relog and character isolation. Check exactly one local record and unchanged competitive rating for unranked.
+3. Two accounts, same eligible population and authorized test calendar: discovery, mutual ranked consent, result exchange, agreement, rating/history replay and convergence. Check incompatible versions, unavailable peer and disconnect; no fabricated evidence or adversarial tests against public players.
+4. Public profiles, rematches/Showdowns and peer Combat Review where supported. Then tournament and War Games cases with enough authorized participants. Two accounts alone cannot certify larger brackets, host migration, full War Games or multi-peer convergence.
+5. Repeat affected checks on Forever separately; record SKIP with reason for unavailable clients/features. Review actual blockers, localization and attribution before any release decision.
+
+Record each observation in the existing evidence log using the canonical scoped ID, exact commit and installed package hash, client/version/locale, UTC date, scenario, result (SOLO IN-GAME VERIFIED / MULTIPLAYER VERIFIED / FAIL / SKIP / NOT OBSERVED), and sanitized evidence link. Do not publish private reports, player names or account identifiers. Reopen changed dependencies rather than silently carrying forward live results. Automated reports are retained as Actions artifacts (30 days); the durable historical register remains the authority for release decisions.
+
 ## A. Engineering blockers (not merely tests)
 
 - [ ] A01 — Sustainable retention beyond 8,192 shared IDs and 8,192 personal observations: exact evidence or explicit archive trust/finality, no silent loss, deterministic replay, late corrections and rolling seven-day opponent budget across seasons.

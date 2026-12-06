@@ -1,0 +1,36 @@
+"""Offline contract for release evidence; never infer game verification."""
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+SPEC = importlib.util.spec_from_file_location("preflight", Path(__file__).with_name("preflight.py"))
+P = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(P)
+
+
+class ReleaseEvidenceTests(unittest.TestCase):
+    def test_exact_identity_and_no_live_promotion(self):
+        commit, tree = "a" * 40, "b" * 40
+        result = P.evidence(commit, tree, [{"command": ["lua", "fixture"], "exit_code": 0}], 1)
+        self.assertEqual(result["state"], "AUTOMATED PASS")
+        self.assertEqual((result["commit"], result["tree"]), (commit, tree))
+        self.assertEqual(result["solo_in_game"], "NOT_ASSESSED")
+        self.assertEqual(result["multiplayer"], "NOT_ASSESSED")
+        self.assertFalse(result["release_authorized"])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            P.write_evidence(result, root, root / "summary.md")
+            self.assertEqual(json.loads((root / "preflight.json").read_text()), result)
+            self.assertIn(commit, (root / "preflight.md").read_text())
+            self.assertIn("NOT ASSESSED", (root / "summary.md").read_text())
+
+    def test_failure_and_incomplete_never_green(self):
+        bad = [{"command": ["lua", "fixture"], "exit_code": 1}]
+        result = P.evidence("a", "b", bad, 1)
+        self.assertEqual(result["state"], "AUTOMATED FAIL")
+        self.assertIn("| FAIL | 1 |", P.render_evidence(result))
+        self.assertEqual(P.evidence("a", "b", [], 1)["state"], "BLOCKED")
+        self.assertEqual(P.evidence(None, None, bad, 1)["state"], "BLOCKED")
+        self.assertEqual(P.evidence("a", "b", [], 1, "Missing compiler")["state"], "BLOCKED")

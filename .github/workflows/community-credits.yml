@@ -55,7 +55,18 @@ jobs:
           if [[ -n "$PREVIOUS_SHA" && "$PREVIOUS_SHA" != "0000000000000000000000000000000000000000" ]]; then
             args+=(--baseline-ref "$PREVIOUS_SHA")
           fi
-          python3 tools/community/preflight.py "${args[@]}"
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/duels-release-evidence"
+          python3 tools/community/preflight.py "${args[@]}" --evidence-dir "$RUNNER_TEMP/duels-release-evidence" 2>&1 | tee "$RUNNER_TEMP/duels-release-evidence/preflight.log"
+
+      - name: Retain exact-build verification evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: duels-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/duels-release-evidence/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Refresh verified credits from GitHub
         if: ${{ success() }}

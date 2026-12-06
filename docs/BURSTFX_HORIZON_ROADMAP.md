@@ -374,13 +374,11 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B25 — Advanced Release Evidence
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / release. **Priority:** Critical. **Complexity / gates:** Low–medium; documentation and CI.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED (GitHub only). Owner explicitly excluded in-game additions. Source references inspected: Polestar/Core/Perf.lua 1–39 (bounded observed evidence and privacy); BurstFX Diagnostics/ReleaseGate.lua 235–285 (phase outcomes), Diagnostics/ReportWorkflow.lua 56–94 (report status distinct from save success), Diagnostics/Intelligence.lua 571–641 (contextual comparisons and advisory triage). Adopt evidence boundaries only, not the in-game release laboratory, report storage or mutation features. No copied source.
 
-- **What / behavior:** A single durable report of exact commits, automated checks, actual in-game evidence, unresolved blockers and feature readiness.
-- **Why useful:** Make December 15 tests efficient and prevent old green checks being mistaken for current live proof.
-- **How we would improve/adapt it:** Extend existing release register/CI artifacts and diagnostics summary, do not reintroduce a shipping developer lab. Scope by client/build, preserve SKIP/unverified, verify actual run conclusions. No main merge, package publishing or automated claim of readiness.
-- **Reference leads and existing owners:** Diagnostics/ReleaseGate.lua 235–285; Diagnostics/ReportWorkflow.lua; Diagnostics/Intelligence.lua 571–641; DR docs/RELEASE_VERIFICATION.md, tools/community/preflight.py.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+- Extend the existing RELEASE_VERIFICATION.md register and existing preflight owner, not a second release database or workflow. Exact checked Git SHA/tree, baseline refs, individual process exit statuses, automated-only state and explicit live not assessed; Actions summary and retained JSON/Markdown/log artifact. Missing tools/identity/incomplete checks are blocked. Existing failure exit and credits gating preserved.
+- Record actual B23 successful run and B24 failed run; current release blocked. Preserve prior verification IDs, explicit client distinctions and December 15 test order. No automatic release decisions, main merge, publishing, changes to installed addon, in-game diagnostics or feature gates.
+- Test report formatting, incomplete/failure states and exact-checkout identity; GitHub workflow integration remains unverified until real run. Existing B24 failures are separate blockers, not cured by this reporting update.
 
 ## Horizon Suite — detailed decision queue
 
