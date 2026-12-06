@@ -82,21 +82,6 @@ end)
 Register("leaderboard","Competition","View the leaderboard.",Page("leaderboard","standings"))
 Register("history","Competition","View your match history.",Page("matchhistory","history"))
 Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
--- TEMPORARY B08: remove on visual approval, including the sample module.
-if ns.BurstReviewSample then
-    Register("burst preview","Research","Toggle the isolated burst review visual sample.",function()
-        if not SafeOpen() or not EnsureWindow() then return end
-        local snapshot=ns.DuelDetection and ns.DuelDetection.GetSnapshot()
-        if not snapshot or snapshot.state~="idle" or snapshot.active or snapshot.challenge then Tell("Finish the duel first.");return end
-        if not ns.CombatReviewPage then return end
-        if not ns.CombatReviewPage.ToggleBurstSample then return end
-        local ok,message=ns.CombatReviewPage.ToggleBurstSample()
-        if not ok then
-            if ns.Navigation.SelectKey("review","combat-review") then ok,message=ns.CombatReviewPage.ToggleBurstSample()end
-        end
-        Tell(message or "Visual sample unavailable.")
-    end)
-end
 -- TEMPORARY S24 RESEARCH: remove when live evidence has been gathered.
 if ns.DuelMeterResearch then
     Register("meter research","Research","Arm or stop the temporary post-duel meter experiment.",function()

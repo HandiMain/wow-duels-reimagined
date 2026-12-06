@@ -104,3 +104,13 @@ assert(details.Paint(projected,4,1180)==h-28)
 assert(details.Draw(projected,2,20,620)>h)
 details.Hide();assert(not details.frame.shown and details.model==nil)
 print("Burst Review UI mock: PASS (responsive geometry, overlap rows, observations, visible selection layer, click, pool reuse, activation-only and cleanup)")
+-- Keep the approved visual QA data offline; never ship its temporary route.
+local root="addon/DuelsReimagined/"
+assert(not io.open(root.."UI/BurstReviewSample.lua","r"),"Retired B08 sample file")
+for _,path in ipairs({"DuelsReimagined.toc","Core/Commands.lua","UI/CombatReviewPage.lua","UI/CombatReviewDashboard.lua","UI/CombatReviewUI.lua"})do
+    local f=assert(io.open(root..path,"r"));local src=f:read("*a");f:close()
+    for _,marker in ipairs({"BurstReviewSample","ToggleBurstSample","SetBurstSample","library.sample","burstSample","burst preview","VISUAL SAMPLE","Visual sample","TEMPORARY B08"})do
+        assert(not src:find(marker,1,true),path.." still includes "..marker)
+    end
+end
+print("Burst Review production cleanup: PASS (sample and temporary route removed; offline QA retained)")

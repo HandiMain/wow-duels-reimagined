@@ -34,7 +34,7 @@ run(" HELP ");local help=table.concat(output,"\n")
 for _,name in ipairs({"help","options","status","diagnostics","hall","profile","titles","collections","leaderboard","history","achievements","tournaments","champions","wargames","hud","hud reset","edit","countdown","notifications","sounds","community","patchnotes"}) do
     assert(help:find("/duels "..name.."|r",1,true),name)
 end
-for _,name in ipairs({"sim","test","trace","peer","storage","sync","tournament net","sounds status","hud preview"}) do assert(not help:find("/duels "..name.."|r",1,true),name) end
+for _,name in ipairs({"sim","test","trace","peer","storage","sync","tournament net","sounds status","hud preview","burst preview"}) do assert(not help:find("/duels "..name.."|r",1,true),name) end
 assert(not shown and #actions==0)
 retail=false;output={};run("help");assert(not table.concat(output,"\n"):find("/duels wargames",1,true))
 run("wargames");assert(not shown and #actions==0)
@@ -59,7 +59,7 @@ combat=false
 Item("page:tournaments:champions",function()return false end);run("champions");assert(not shown and #actions==n)
 for _,name in ipairs({"sim start","sim win 1","test verbose","trace","peer test","storage test","storage prepare",
     "sync","tournament net start","profile test start","showdown preview","coach probe start","coach recorder start",
-    "coach dual start test123","hud preview","result victory","notify rank","countdown preview"}) do
+    "coach dual start test123","hud preview","result victory","notify rank","countdown preview","burst preview"}) do
     local prior=#actions;run(name)
     assert(#actions==prior and output[#output]:find("Unknown command",1,true),name)
 end

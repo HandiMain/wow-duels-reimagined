@@ -119,7 +119,6 @@ UI\DuelResult.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua
 UI\BurstReviewUI.lua
-UI\BurstReviewSample.lua
 UI\CombatReviewUI.lua
 UI\CombatMetricsUI.lua
 UI\CombatComparisonUI.lua

@@ -4,10 +4,10 @@ Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi'
 
 ## Resume here
 
-- **Active candidate: B04 — Effect Color Studio / IMPLEMENTED-UNTESTED.** Full-page split automated PASS at 2d9826b (47646166405, 34/34, 367 Python tests). Owner explicitly authorized color studio and window-visible animated button. New color-editor verification pending.
-- **Decisions: 3/56 (2 implemented, automated PASS; 1 skipped).** No live verification before December 15. B04 discussion is not build permission.
+- **Next candidate: B09 — Burst Window Comparisons / IDEA.** B08 visual layout accepted by owner on 2026-12-06; live aura evidence remains unverified. B08 visual polish baseline `49328f3` passed workflow 47660645347. Temporary visual sample and command removed in this cleanup; offline regression fixtures retained.
+- B04 visual behavior accepted; B05 reverted by owner; B06 interface click feedback accepted (live duel audio arbitration still unverified); B07 permanently skipped (BurstFX reference only).
 - Source baseline: `922a94d892ccbfbfc4fc966655baae31b95a3c9a`, matching workflow [47639374375](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47639374375) completed success. S23 visual cleanup complete; S24 offline analytics preparation automated PASS, production collection/attribution still gated on real evidence. The separate [Social Diary roadmap](SOCIAL_DIARY_ROADMAP.md), [S24 evidence gate](S24_METER_RESEARCH.md) and [release register](RELEASE_VERIFICATION.md) remain authoritative for their scope.
-- Owner cannot perform live testing until December 15, 2026. Ideas needing live evidence stay planned/conditional, not certified. Work offline only after explicit authorization. Do not revive skipped/deferred older candidates by renaming them; explicitly reconsider where noted. Release blockers outrank optional expansion. No release/main merge or new public feature claims.
+- Owner can perform solo in-game UI checks; two-account verification planned for December 15, 2026. Peer or live aura evidence must not be certified from visual samples. Work only after explicit authorization. Do not revive skipped/deferred older candidates by renaming them; explicitly reconsider where noted. Release blockers outrank optional expansion. No release/main merge or new public feature claims.
 - For every candidate: inspect relevant Polestar source first, then Social Diary (standing instruction) and the originating reference; inspect actual DR owner/callers and client APIs. Discuss purpose, UI, behavior, empty/error states, settings, dependencies/exclusions, risk and tests. Major visual work requires realistic in-game concept approval then explicit build permission. Use one owner; no unapproved extras. Record commit and exact test evidence. After two regression-producing fixes stop/re-audit last verified baseline. Keep temporary samples isolated, remove after acceptance, keep offline tests outside installed addon.
 
 ## Reference survey and boundaries
@@ -27,11 +27,11 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 | B01 | Coordinated Duel Effects | Visual / technical | High | Medium; cancellation and combat tests | AUTOMATED PASS |
 | B02 | Complete Duel Flow Preview | Visual / UX | High | Medium | AUTOMATED PASS |
 | B03 | Screen-Safe Effects | Visual / accessibility | High | Medium; resolution QA | SKIP |
-| B04 | Effect Color Designer | Visual / customization | Medium | Low–medium | UNDECIDED |
-| B05 | Presentation Timing | Visual / motion | Medium | Medium; timing boundaries | UNDECIDED |
-| B06 | Intelligent Audio Coordination | Technical / UX | High | Medium; live audio verification | UNDECIDED |
-| B07 | BurstFX Integration | New optional integration | High | Medium–high; two-addon test | UNDECIDED |
-| B08 | Personal Burst Window Analysis | Duel-specific / research | High potential | High; research and live verification | UNDECIDED |
+| B04 | Effect Color Designer | Visual / customization | Medium | Low–medium | SOLO UI VERIFIED |
+| B05 | Presentation Timing | Visual / motion | Medium | Medium; timing boundaries | SCRAPPED |
+| B06 | Intelligent Audio Coordination | Technical / UX | High | Medium; live audio verification | SOLO UI VERIFIED; live duel audio pending |
+| B07 | BurstFX Integration | New optional integration | High | Medium–high; two-addon test | SKIP |
+| B08 | Personal Burst Window Analysis | Duel-specific / research | High potential | High; research and live verification | VISUAL VERIFIED; live evidence pending |
 | B09 | Burst Window Comparisons | Duel-specific / analytics | High potential | High; depends on B08 | UNDECIDED |
 | B10 | Improved Preparation Context | Duel-specific / UX | High | Low–medium | UNDECIDED |
 | B11 | Advanced Layout Calibration | Visual / tools | High | Medium | UNDECIDED |
@@ -153,7 +153,7 @@ Owner selected Proceed. Reopened Polestar_Options/UI/Preview.lua 911–979 (isol
 
 ### B04 — Effect Color Designer
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / customization. **Priority:** Medium. **Complexity / gates:** Low–medium.
+**Decision / status:** SOLO UI VERIFIED. **Area:** Visual / customization. **Priority:** Medium. **Complexity / gates:** Low–medium.
 
 - **What / behavior:** One live color-and-strength control for tintable existing countdown, edge and notification art.
 - **Why useful:** Personalize effects without turning Options into a wall of RGB sliders.
@@ -176,7 +176,7 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B05 — Presentation Timing
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / motion. **Priority:** Medium. **Complexity / gates:** Medium; timing boundaries.
+**Decision / status:** SCRAPPED. **Area:** Visual / motion. **Priority:** Medium. **Complexity / gates:** Medium; timing boundaries.
 
 - **What / behavior:** Tune existing non-gameplay animation speed or duration using live Studio feedback.
 - **Why useful:** A calmer or faster presentation suited to player preference and accessibility.
@@ -186,7 +186,7 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B06 — Intelligent Audio Coordination
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / UX. **Priority:** High. **Complexity / gates:** Medium; live audio verification.
+**Decision / status:** SOLO UI VERIFIED; live duel audio pending. **Area:** Technical / UX. **Priority:** High. **Complexity / gates:** Medium; live audio verification.
 
 - **What / behavior:** Coordinate sound ownership and interruption across existing countdown, notifications, result and Studio.
 - **Why useful:** Avoid noisy duplicates and late sounds after a cancelled duel or new screen.
@@ -196,7 +196,7 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B07 — BurstFX Integration
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** New optional integration. **Priority:** High. **Complexity / gates:** Medium–high; two-addon test.
+**Decision / status:** SKIP. **Area:** New optional integration. **Priority:** High. **Complexity / gates:** Medium–high; two-addon test.
 
 - **What / behavior:** Investigate a small voluntary bridge between our own two addons so overlapping visual moments can coexist.
 - **Why useful:** Players using both Handi addons get fewer visual collisions and clearer compatibility information.
@@ -206,7 +206,7 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B08 — Personal Burst Window Analysis
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / research. **Priority:** High potential. **Complexity / gates:** High; research and live verification.
+**Decision / status:** VISUAL VERIFIED; live evidence pending. **Area:** Duel-specific / research. **Priority:** High potential. **Complexity / gates:** High; research and live verification.
 
 - **What / behavior:** Investigate annotating the player's own evidenced offensive power windows in Combat Review.
 - **Why useful:** Understand when a major offensive window began/ended relative to already recorded activations and health.
