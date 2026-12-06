@@ -391,18 +391,15 @@ do
     right.scripts.OnClick(right);assert(#clicked==1 and clicked[1].id==102 and clicked[1].ms==5000)
     view.Hide(true);right.scripts.OnClick(right);assert(#clicked==1,"hidden target released")
     assert(view.Draw(400,36,empty,101,nil,nil,nil,1,0)>36)
-    local a,b=temp.CombatComparisonUI.VisualPreview("retail")
-    assert(a.scope=="LOCAL_TEST" and b.scope=="LOCAL_TEST" and a.elapsed>b.elapsed)
-    assert(view.Draw(560,36,a,"A",b,"B",assert(A.Compare(a,b)),1,1,true)>36)
-    local sampleButtons=0
-    for _,f in ipairs(frames)do
-        if f.kind=="button" and f.shown then
-            assert(not f.enabled and not f.id,"sample rows cannot navigate into actual recordings")
-            f.scripts.OnClick(f);sampleButtons=sampleButtons+1
-        end
-    end
-    assert(sampleButtons>0 and #clicked==1)
     view.Hide(true)
     CreateFrame=previousCreate;ns.Style=previousStyle
     print("S23 comparison: PASS (unequal lengths, gaps, no missing-value guesses, exact spells, selection priority, scope and renderer click isolation)")
+end
+
+-- Accepted S23 visual preview must not ship. Keep offline comparison tests.
+for _,path in ipairs({"UI/CombatComparisonUI.lua","UI/CombatReviewDashboard.lua"})do
+    local file=assert(io.open(root.."/"..path,"r"));local source=file:read("*a");file:close()
+    for _,marker in ipairs({"VisualPreview","comparisonPreview","Preview two sample duels","TEMPORARY S23 VISUAL PREVIEW"})do
+        assert(not source:find(marker,1,true),"S23 preview leaked into "..path)
+    end
 end

@@ -649,7 +649,7 @@ function D.New(parent,onLayout)
     local comparePrevious=Button(page,"Previous duel",function()comparisonIndex=math.max(1,comparisonIndex-1);relayout()end)
     local compareNext=Button(page,"Next duel",function()comparisonIndex=math.min(#comparisonIDs,comparisonIndex+1);relayout()end)
     local function RefreshComparisons()
-        comparisonIDs={};comparisonIndex=1;library.comparisonPreview=nil
+        comparisonIDs={};comparisonIndex=1
         if not record then return end
         local seen,buckets={},{{},{},{},{}}
         for _,saved in ipairs({false,true}) do
@@ -705,7 +705,6 @@ function D.New(parent,onLayout)
         if loadout then loadout.Hide() end
         if breakdown.root then breakdown.root:Hide() end
         if library.comparison then library.comparison.Hide(tab~=3) end
-        if library.comparisonPreviewButton then library.comparisonPreviewButton:Hide() end
         for _,p in ipairs(cards) do p:Hide() end
         for _,p in ipairs(bars) do p:Hide() end
         for _,p in ipairs(visualRows) do p:Hide() end
@@ -1035,24 +1034,6 @@ function D.New(parent,onLayout)
         local id=comparisonIDs[comparisonIndex]
         local prior=id and ns.Settings.GetAcademyReviewByID(id)
         local model=prior and A.Compare(record,prior,analysis)
-        -- TEMPORARY S23 VISUAL PREVIEW: only accessible without a comparable
-        -- recording. No fake archive entry or timeline/feedback interaction.
-        if not model or library.comparisonPreview then
-            if not library.comparisonPreviewButton then
-                library.comparisonPreviewButton=Button(page,"Preview two sample duels",function()
-                    library.comparisonPreview=not library.comparisonPreview
-                    library.DetailOffset(0);relayout()
-                end)
-            end
-            local button=library.comparisonPreviewButton
-            button.label:SetText(library.comparisonPreview and "Exit visual preview" or "Preview two sample duels")
-            At(button,page,0,0,math.min(240,w),29);button:Show()
-            if library.comparisonPreview then
-                local a,b=ns.CombatComparisonUI.VisualPreview(record.client)
-                return library.comparison.Draw(w,36,a,"A",b,"B",A.Compare(a,b),1,1,true)
-            end
-            return library.comparison.Draw(w,36,record,revision,nil,nil,nil,1,0)
-        end
         if model and f:IsVisible() and record.scope=="LOCAL" and prior.scope=="LOCAL" and ns.Feedback and ns.Feedback.Acknowledge then
             ns.Feedback.Acknowledge("review-comparison-v1")
         end
@@ -1163,7 +1144,7 @@ function D.New(parent,onLayout)
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
-        tab=index;confirmDelete=nil;library.comparisonPreview=nil;library.DetailOffset(0)
+        tab=index;confirmDelete=nil;library.DetailOffset(0)
         if index==3 then RefreshComparisons() end
         if index==4 then
             -- Pair belongs to the newest review revision, never an older selection.
@@ -1193,7 +1174,7 @@ function D.New(parent,onLayout)
     function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
         if raw then raw.SetRecord(nil) end
-        story=nil;priorContext=nil;library.comparisonPreview=nil
+        story=nil;priorContext=nil
         latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;library.reset=true;confirmDelete=nil;library.DetailOffset(0)
     end
     function V.SetRecord(value,rev,text)
