@@ -381,6 +381,18 @@ function A.NewResults(parent)
         Put(personalTitle,personal,12,5,inside-24,29,"Your Performance")
         local placement=Placement(r)
         local stat=r.played and (placement.."  ·  "..tostring(r.wins or 0).." matches won  ·  "..tostring(r.losses or 0).." lost") or "Organizer — no personal placement"
+        -- Sum only actual archived, non-forfeit scores, never a bye.
+        if r.played then
+            local won,lost,known=0,0,0
+            for _,m in ipairs(matches)do
+                if not m.forfeit and type(m.score)=="string" then
+                    local a,b=m.score:match("^(%d+) %- (%d+)$")
+                    if a and b then won=won+tonumber(a);lost=lost+tonumber(b);known=known+1 end
+                end
+            end
+            local expected=0;for _,m in ipairs(matches)do if not m.forfeit then expected=expected+1 end end
+            if known>0 and known==expected then stat=stat.."  ·  Duel score: "..won.." - "..lost end
+        end
         Put(summary,personal,12,34,inside-24,34,stat)
         for i,m in ipairs(matches) do
             local f=Match(i);local h=wide and 36 or 52

@@ -240,3 +240,7 @@ The ProfilePlates atlas is now 1024×512 with separated padded cells; tabs use t
 ### Quick Actions glyph refinement — 2026-12-06
 
 Replaces QuickActionGlyphs.png with a 256×64 indexed transparent PNG (3365 bytes, Git blob 14b84ff6b107c45d9f93ed9146bd7470bea4ba52; SHA256 6d81ac86da4014ccfcc57bc020bd94fdb2085413f841ac8e757f3fcf76a154e8). Original approved concept d962e714-d4db-4c02-9ee5-7c6e6f27fe02, direct tight crops of the seven existing gold pictograms plus filled star, single chevron and Quick Access diamond; cropped alpha isolation, resampling, and palette reduction. No sample text, third-party art or whole-window screenshot. Shared source glyph texture now supplies arrows and favorites as well. Existing surface atlas is unchanged. Actual WoW rendering pending.
+
+### H11 Tournament Journey — 2026-12-06
+
+Media/Skin/TournamentJourneyAtlas.png: 256×128 indexed transparent PNG, 4587 bytes. SHA256 848c4c35c5ca5cdae6d071a2c20dd3456e5f2f668fa5a0472ef25d1457269461; Git blob 1925bfab23bfd013d45c26f1e69c317ab4787be4, matched against locally generated exact bytes. Direct crop of owner-approved concept 1583728c-ae3b-4c00-aaae-13e19855fb4a: text-free left banner region and three round emblem crops, resized and palette reduced with circular alpha masking. No sample names, portrait identities or scores. Existing right banner and gold panel skins retained. Live proportions remain unverified.

@@ -30,6 +30,17 @@ function B.Project(p)
     if not m and v.dispute then
         for _,round in ipairs(rows) do for _,row in ipairs(round) do if row.id==v.dispute.match then m=row end end end
     end
+    -- Personal journey state is distinct from a featured match. Never
+    -- paint a different player's score as the participant's own scoreboard.
+    if p.scope=="TOURNAMENT" and p.role=="player" and not p.broadcast and
+        (not m or not p.match or p.match.id~=m.id) then
+        local j=ns.TournamentJourney and ns.TournamentJourney.Project(p)
+        if j then
+            return {title=p.event.draft.name,round=j.round,left=p.member.name or "You",right="Awaiting opponent",
+                bestOf=v.bestOf,score=0,opponentScore=0,game=1,status=j.status,key=p.event.id..":waiting",
+                scope=p.scope,viewer=p.role,canPlay=false,waiting=true}
+        end
+    end
     if not m then
         return {title=p.event.draft.name,round="Tournament",left="Awaiting match",right="Awaiting match",
             bestOf=v.bestOf,score=0,opponentScore=0,game=1,status="Waiting for next match",key=p.event.id..":waiting",
@@ -187,8 +198,9 @@ end
 local function Paint(m)
     fields.title:SetText(m.title);fields.format:SetText(m.owner=="showdown" and ("BEST OF "..m.bestOf) or (m.round.."  -  Best of "..m.bestOf))
     fields.left.name:SetText(m.left);fields.right.name:SetText(m.right)
-    fields.score:SetText(tostring(m.score));fields.opponentScore:SetText(tostring(m.opponentScore))
+    fields.score:SetText(m.waiting and "—" or tostring(m.score));fields.opponentScore:SetText(m.waiting and "—" or tostring(m.opponentScore))
     fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and "Round "..m.game.." of "..m.bestOf or "Game "..m.game))
+    if m.waiting then fields.game:SetText("")end
     fields.status:SetText(m.status)
     fields.test:SetText(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
     -- Class icons are illustrative only in local simulation; private test

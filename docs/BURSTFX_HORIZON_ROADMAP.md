@@ -482,13 +482,11 @@ Existing minimap right-click entry and shared Widgets choice catcher, Escape/anc
 
 ### H11 — Tournament Participant Journey
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Tournament / UX. **Priority:** High. **Complexity / gates:** Medium; live peer state.
-
-- **What / behavior:** Show a clear progression of registration, eligibility, ready, upcoming match, result and next step.
-- **Why useful:** Reduce confusion during the entire tournament without opening multiple pages.
-- **How we would improve/adapt it:** Extend TournamentPlayer/HUD read-only projections of existing session state. One primary action, explicit unavailable/disconnected states, no automatic acceptance or predicted bracket results. Honor existing host rules, UTC schedule and disconnection timer.
-- **Reference leads and existing owners:** modules/Focus/scenarios/FocusScenarioRegistry.lua; modules/Presence/PresenceScenario.lua; DR UI/TournamentPlayer.lua, TournamentHUD.lua, Core/TournamentSession.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+**Decision / status:** APPROVED / IMPLEMENTED-UNTESTED (initial live participant presentation, 2026-12-06).
+Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explicitly. Polestar 0.4.4.1 UI/DungeonTracker.lua 1–35, UI/GuideFrameStatus.lua 1–35, Quests/Tracker.lua 1–22 and Horizon Suite 6.17.0 FocusScenarioRegistry.lua, FocusRunTracker.lua and PresenceScenario.lua inspected: adopt detached projection, existing event refresh, and bounded view; avoid duplicate storage/polling. No reference source copied.
+- New TournamentJourney projection/view uses existing TournamentPlayer action model and canonical TournamentSession snapshots. One shared participant view for Overview and My Tournament, with inactive/host paths unchanged. Actual registration, check-in, bracket and 1–6 rounds, confirmed results, byes/forfeits, contextual primary action, current match, observed portraits or unknown, existing opponent profile entry, recap and explicit waiting/finalization states. Full bracket and existing recovery controls remain. Existing archived results gain non-forfeit duel score totals. Existing HUD shows personal waiting state without a featured opponent's score. No extra DB, protocol, rank, permanent polling, automatic acceptance or sample values.
+- Visual: extracted left banner and check/current/lock emblems from the approved artwork; original existing right banner/skin reused. Real observed unit portraits or unavailable, never fictional character crops. One cancellable countdown timer while visible before the start, replacing the old participant timer. Final proportions, populated state and multiplayer interaction not verified. H02 visual approval recorded separately; latest H02 CI success run 47692800202.
+- Remaining: fresh automated verification, solo layout tests with explicit isolated fixtures only, real two-account participant journey and tournament finalization/portrait/peer/grace/record verification. Do not equate render tests with live behavior.
 
 ### H12 — Organizer Control Room
 

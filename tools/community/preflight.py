@@ -18,6 +18,7 @@ CONTRACTS = (
     "tools/community/check_competitive_stress.lua",
     "tools/community/check_local_recording_runtime.lua",
     "tools/community/check_tournament_production_runtime.lua",
+    "tools/community/check_tournament_journey.lua",
     "tools/community/check_notifications_runtime.lua",
     "tools/community/check_duel_hud_runtime.lua",
     "tools/community/check_duel_countdown_runtime.lua",
