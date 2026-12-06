@@ -62,7 +62,7 @@ end
 C_ChatInfo={RegisterAddonMessagePrefix=function()return true end,
     SendAddonMessage=function(_,payload,channel,target)sent={payload,channel,target};return true end}
 ns.TournamentSession={CanCommunicate=function()return true end}
-Load("Core/Communication.lua")
+Load("Core/RuntimeSafety.lua");Load("Core/Communication.lua")
 local C=ns.Communication
 assert(not C.Send("T1","query","WHISPER","Organizer-Realm") and not sent)
 assert(not C.Send("T2","query","PARTY") and not sent)

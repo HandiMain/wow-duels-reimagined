@@ -220,6 +220,7 @@ print("Competitive storage isolated seasonal archive: PASS")
 
 -- Detector sandbox uses injected APIs. The mock live detector is deliberately unavailable.
 local sandboxNS={Client={Kind=function()return "retail" end,IsSupported=function()return false end},Group=ns.Group}
+assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",sandboxNS)
 assert(loadfile("addon/DuelsReimagined/Core/DuelDetection.lua"))("DuelsReimagined",sandboxNS)
 ns.DuelDetection.NewSandbox=sandboxNS.DuelDetection.NewSandbox
 assert(loadfile("addon/DuelsReimagined/Core/CompetitiveLifecycle.lua"))("DuelsReimagined",ns)

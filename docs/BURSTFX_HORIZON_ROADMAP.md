@@ -296,7 +296,7 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B17 — Shared API Safety Contracts
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical. **Priority:** Critical. **Complexity / gates:** Medium; targeted regressions only.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED. Owner approved B17 with BurstFX and Horizon Suite explicitly central to reference work. Polestar Core/Compat.lua 38–72 (central readable boundary, nil for unknown); BurstFX Core/RuntimeSafety.lua 11–145 (value/table/access checks, protected calls); Horizon core/Platform.lua 11–18, 74–114 (client capability is not namespace presence), modules/Focus/scenarios/FocusRunTracker.lua 415–425 (protected message matching), modules/Insight/InsightPlayerTooltip.lua 641–656 (readability before formatting). Adapted concepts; no imported code. Shared RuntimeSafety guards the targeted communication/group/detector, readiness/preparation, burst, recorder, meter research and capability reads. Retains caller-specific nil/false handling, injected replay environments, event/transport ownership, storage and gameplay gates. No global bulk refactor, timers or new UI. Remaining modules assessed independently after verification. **Area:** Technical. **Priority:** Critical. **Complexity / gates:** Medium; targeted regressions only.
 
 - **What / behavior:** Audit repeated secret/readability wrappers and standardize only the inconsistent or unsafe paths.
 - **Why useful:** Reduce Lua errors, bad nil/zero conversions and incompatible client behavior.

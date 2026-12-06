@@ -9,6 +9,7 @@
 ## IconTexture: Interface\AddOns\DuelsReimagined\Media\Icons\DuelsDRIcon.png
 
 # Shared client detection loads before any gameplay or settings module.
+Core\RuntimeSafety.lua
 Core\Client.lua
 Core\PerformanceInspector.lua
 Core\CompetitiveScope.lua

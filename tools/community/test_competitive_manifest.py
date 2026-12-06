@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 FILES = tuple(sorted("""Client Communication CompetitiveIntegrity CompetitiveLifecycle CompetitiveRules
 CompetitiveScope CompetitiveStorage DuelDetection Group LeaderboardSync MatchLedger OpponentDiscovery
-PeerAgreement PersonalHistory Presence RatingEngine ResultConfirmation SeasonRules Settings SyncProtocol""".split()))
+PeerAgreement PersonalHistory Presence RatingEngine ResultConfirmation RuntimeSafety SeasonRules Settings SyncProtocol""".split()))
 
 def fingerprint(root=ROOT):
     # Git blob IDs preserve exact packaged bytes and work without a git checkout.

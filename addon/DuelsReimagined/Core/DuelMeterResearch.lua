@@ -7,35 +7,20 @@ local function Build(api,detector,client)
     local active,frame,timer,last
     local WAIT,ATTEMPTS=1,5
     local kinds={"DamageDone","DamageTaken","HealingDone","Absorbs","EnemyDamageTaken"}
-    local function Accessible(v)
-        if type(api.issecretvalue)=="function" then
-            local ok,secret=pcall(api.issecretvalue,v);if not ok or secret~=false then return false end
-        end
-        if type(api.canaccessvalue)=="function" then
-            local ok,yes=pcall(api.canaccessvalue,v);if not ok or yes~=true then return false end
-        end
-        return true
-    end
-    local function Plain(v,kind)
-        if Accessible(v) and type(v)==kind then return v end
-    end
+    local Safety=ns.RuntimeSafety
+    local function Plain(v,kind)return Safety.Plain(v,api,kind)end
     local function Read(fn,kind,...)
         if type(fn)~="function" then return nil end
         local ok,v=pcall(fn,...);if ok then return Plain(v,kind) end
     end
     local function Field(t,k,kind)
-        if not Plain(t,"table") then return nil end
-        local ok,v=pcall(function()return t[k]end)
-        if ok then return Plain(v,kind) end
+        local ok,v=Safety.Field(t,k,api)
+        if ok and type(v)==kind then return v end
     end
     local function Number(v,max)
         if type(v)=="number" and v==v and v>=0 and v<=max then return v end
     end
-    local function Length(t,limit)
-        if not Plain(t,"table") then return nil end
-        local ok,n=pcall(function()return #t end)
-        if ok then n=Plain(n,"number");return Number(n,limit) end
-    end
+    local function Length(t,limit)return Safety.Length(t,limit,api)end
     local function Clock()return Number(Read(api.GetTime,"number"),1e12)end
     local function ClearCombat()
         return Read(api.InCombatLockdown,"boolean")==false and Read(api.UnitAffectingCombat,"boolean","player")==false

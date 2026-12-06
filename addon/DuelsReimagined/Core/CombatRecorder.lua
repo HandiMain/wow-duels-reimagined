@@ -1,5 +1,6 @@
 local _,ns=...
 -- One recorder for automatic personal reviews and explicit private tests. No competitive writes or peer sends.
+local Safety=ns.RuntimeSafety
 local LIMIT, TIMEOUT, AUTO_TIMEOUT, NEAR_END=256,300,1800,.75
 local eventMap={UNIT_SPELLCAST_SUCCEEDED="success",UNIT_SPELLCAST_START="start",
     UNIT_SPELLCAST_STOP="stop",UNIT_SPELLCAST_INTERRUPTED="interrupted",
@@ -76,11 +77,7 @@ local function ValidateLoadout(v,client)
     return out
 end
 local function CaptureLoadout(api,client)
-    local function Plain(v,kind)
-        if type(api.issecretvalue)=="function" then local ok,s=pcall(api.issecretvalue,v);if not ok or s~=false then return nil end end
-        if type(api.canaccessvalue)=="function" then local ok,s=pcall(api.canaccessvalue,v);if not ok or s~=true then return nil end end
-        if type(v)==kind then return v end
-    end
+    local function Plain(v,kind)return Safety.Plain(v,api,kind)end
     local function Read(fn,kind,...)
         if type(fn)~="function" then return nil end
         local ok,v=pcall(fn,...);if ok then return Plain(v,kind) end
@@ -122,10 +119,7 @@ local function CaptureLoadout(api,client)
             if type(api.GetInventoryItemID)=="function" then
                 local ok,v=pcall(api.GetInventoryItemID,"player",slot)
                 if ok then
-                    local accessible=true
-                    if type(api.issecretvalue)=="function" then local good,s=pcall(api.issecretvalue,v);accessible=good and s==false end
-                    if accessible and type(api.canaccessvalue)=="function" then local good,s=pcall(api.canaccessvalue,v);accessible=good and s==true end
-                    if accessible and v==nil and not icon then empty=true end
+                    if Safety.Accessible(v,api) and v==nil and not icon then empty=true end
                 end
             end
             if empty then o.gear[slot]={empty=true} else o.gearPartial=true end
@@ -295,12 +289,8 @@ end
 local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
     local R={};local frame=api.CreateFrame("Frame")
     local current,report,remove,timer,autoRemove,lastAttempt
-    local function Access(v)
-        if type(api.issecretvalue)=="function" then local ok,s=pcall(api.issecretvalue,v);if not ok or s~=false then return false end end
-        if type(api.canaccessvalue)=="function" then local ok,s=pcall(api.canaccessvalue,v);if not ok or s~=true then return false end end
-        return true
-    end
-    local function Plain(v,kind) if Access(v) and type(v)==kind then return v end end
+    local function Access(v)return Safety.Accessible(v,api)end
+    local function Plain(v,kind)return Safety.Plain(v,api,kind)end
     local function Now()
         local ok,v=pcall(api.GetTime);if ok and Access(v) and Finite(v) then return v end
     end

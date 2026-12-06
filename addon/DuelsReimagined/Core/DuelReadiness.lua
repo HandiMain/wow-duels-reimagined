@@ -2,27 +2,10 @@ local _,ns=...
 -- Read-only preparation helpers. No frames, timers, CVar writes or
 -- Cooldown Manager configuration ownership.
 local R={};ns.DuelReadiness=R
-local function Accessible(v)
-    for _,k in ipairs({"issecretvalue","canaccessvalue"})do
-        local fn=_G[k]
-        if type(fn)=="function" then
-            local ok,result=pcall(fn,v)
-            if not ok or result~=(k=="canaccessvalue") then return false end
-        end
-    end
-    return true
-end
-local function Read(fn,...)
-    if type(fn)~="function" then return false end
-    local ok,a,b,c,d,e=pcall(fn,...)
-    if not ok or not Accessible(a) or not Accessible(b) or not Accessible(c) or not Accessible(d) or not Accessible(e) then return false end
-    return true,a,b,c,d,e
-end
+local Safety=ns.RuntimeSafety
+local Read=Safety.ReadFive
 local function Num(v)if type(v)=="number" and v==v and math.abs(v)<math.huge then return v end end
-local function Field(v,k)
-    if type(v)~="table" then return false end
-    return Read(function()return v[k]end)
-end
+local Field=Safety.Field
 local function Value(fn,...)
     local ok,v=Read(fn,...);if ok then return v end
 end
@@ -264,9 +247,10 @@ function R.WeaponEnchant()
     local kinds=Enum and Enum.ItemEnchantType
     if type(modern)=="function" and slots and kinds and slots.MainHand~=nil then
         local list=Value(modern,slots.MainHand)
-        if type(list)~="table" or #list>16 then return nil end
+        local count=Safety.Length(list,16)
+        if count==nil then return nil end
         local has,latest,unknown=false,nil,false
-        for i=1,math.min(#list,16)do
+        for i=1,count do
             local entry=Get(list,i)
             local ok,v=Field(entry,"hasEnchant")
             local kind=Get(entry,"enchantType")

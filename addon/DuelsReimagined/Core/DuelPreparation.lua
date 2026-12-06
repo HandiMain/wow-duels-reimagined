@@ -5,21 +5,9 @@ local P={};ns.DuelPreparation=P
 local S,R=ns.Settings,ns.PreparationRules
 local D=ns.DuelReadiness
 local identityCache,recoveredID
-local function Secret(v)
-    if type(issecretvalue)=="function" then
-        local ok,s=pcall(issecretvalue,v);if not ok or s~=false then return true end
-    end
-    if type(canaccessvalue)=="function" then
-        local ok,s=pcall(canaccessvalue,v);if not ok or s~=true then return true end
-    end
-    return false
-end
-local function Read(fn,...)
-    if type(fn)~="function" then return false end
-    local ok,a,b,c,d,e=pcall(fn,...)
-    if not ok or Secret(a) or Secret(b) or Secret(c) or Secret(d) or Secret(e) then return false end
-    return true,a,b,c,d,e
-end
+local Safety=ns.RuntimeSafety
+local function Secret(v)return not Safety.Accessible(v)end
+local Read=Safety.ReadFive
 local function Value(fn,...)
     local ok,v=Read(fn,...);if ok then return v end
 end

@@ -56,6 +56,7 @@ CreateFrame = function()
 end
 local function Load()
     local ns = {}
+    assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
     assert(loadfile("addon/DuelsReimagined/Core/Client.lua"))("DuelsReimagined", ns)
     assert(loadfile("addon/DuelsReimagined/Core/Group.lua"))("DuelsReimagined", ns)
     return ns.Group, frame

@@ -36,16 +36,8 @@ for client,rows in pairs(definitions)do
     end
 end
 local function Int(v,max)return type(v)=="number" and v==v and v>=0 and v<=max and v%1==0 end
-local function Readable(api,v)
-    for _,k in ipairs({"issecretvalue","canaccessvalue"})do
-        local fn=api[k]
-        if type(fn)=="function" then
-            local ok,result=pcall(fn,v)
-            if not ok or result~=(k=="canaccessvalue") then return false end
-        end
-    end
-    return true
-end
+local Safety=ns.RuntimeSafety
+local function Readable(api,v)return Safety.Accessible(v,api)end
 local function Read(api,fn,...)
     if type(fn)~="function" then return false end
     local ok,v=pcall(fn,...)

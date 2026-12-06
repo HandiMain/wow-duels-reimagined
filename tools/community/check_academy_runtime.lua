@@ -23,7 +23,7 @@ local ns={
     Style={color={}},Widgets={},
 }
 C_Timer={NewTimer=forbidden,NewTicker=forbidden}
-for _,path in ipairs({"Core/CombatCapabilities","Core/CombatReviewMetrics","Core/BurstReview","Core/CombatRecorder",
+for _,path in ipairs({"Core/RuntimeSafety","Core/CombatCapabilities","Core/CombatReviewMetrics","Core/BurstReview","Core/CombatRecorder",
     "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/CombatReviewAnalysis","UI/CombatProbeUI",
     "UI/BurstReviewUI","UI/CombatReviewUI","UI/CombatMetricsUI","UI/CombatComparisonUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
     local fixture=path=="Core/CombatCapabilities" or path=="Core/CombatRecorderSelfTest" or path=="UI/CombatProbeUI"

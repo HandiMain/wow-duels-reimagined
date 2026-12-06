@@ -90,7 +90,7 @@ local ns={Client={Kind=function()return client end,IsSupported=function()return 
     Motion={Stop=noop,Fade=noop,Value=function(key,_,_,_,apply)accentTweens=accentTweens+1;apply(key,.5);apply(key,1)end},
     Style={color={pale={1,1,1},muted={.8,.8,.8}},Text=function(parent,text)local f=Frame(parent);f:SetText(text);return f end,Plate=noop}}
 local function Load(path)assert(loadfile("addon/DuelsReimagined/"..path))("DuelsReimagined",ns)end
-Load("Core/PreparationRules.lua");Load("Core/DuelReadiness.lua");Load("Core/DuelPreparation.lua")
+Load("Core/RuntimeSafety.lua");Load("Core/PreparationRules.lua");Load("Core/DuelReadiness.lua");Load("Core/DuelPreparation.lua")
 local P=ns.DuelPreparation
 local driver=frames[#frames]
 local function ByKey(rows,key)for _,r in ipairs(rows)do if r.key==key then return r end end end

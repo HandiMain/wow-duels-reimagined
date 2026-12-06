@@ -8,13 +8,7 @@ local listeners = {}
 local current = { mode = "unknown", complete = false, members = {}, revision = 0 }
 
 -- Inspect secrecy BEFORE touching a value with type, comparisons or keys.
-local function Readable(v)
-    if type(issecretvalue) == "function" then
-        local ok, secret = pcall(issecretvalue, v)
-        if not ok or secret then return false end
-    end
-    return true
-end
+local Readable=ns.RuntimeSafety.Accessible
 local function ReadOne(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, a = pcall(fn, ...)

@@ -64,6 +64,7 @@ UnitIsUnit = function(a, b) return a == b end
 UnitGUID = function(unit) return unit == "player" and "GUID-A" or nil end
 local ns = { Group=G, Client={IsRetail=function() return true end,
     IsSupported=function() return true end} }
+assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Communication.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Presence.lua"))("DuelsReimagined",ns)
 Check(#frames == 2, "one communication frame and one restriction-event frame")

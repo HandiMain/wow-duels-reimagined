@@ -37,6 +37,7 @@ local ns={Client={Kind=function()return client end,IsSupported=function()return 
         GetLatestCompleted=function()recordReads=recordReads+1;return saved end},
     DuelPreparation={GetCapabilityEvidence=function()return preparation end},
     DuelBoundary={},WarGames={},Settings={Get=function()return true end}}
+assert(loadfile(root.."RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Communication.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."FeatureCapabilities.lua"))("DuelsReimagined",ns)
 local C=ns.Client

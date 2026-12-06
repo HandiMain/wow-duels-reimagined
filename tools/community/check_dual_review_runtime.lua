@@ -113,7 +113,7 @@ for _,client in ipairs({'retail','forever'}) do
         for _,f in ipairs(frames)do if f.events[event] and f.OnEvent then f.OnEvent(f,event,...)end end
     end
     local function Publish(s)state=s;for fn in pairs(listeners)do fn(s)end end
-    Load('Settings');Load('CombatRecorder');Load('Communication');Load('DualReview')
+    Load('RuntimeSafety');Load('Settings');Load('CombatRecorder');Load('Communication');Load('DualReview')
     Fire('ADDON_LOADED','DR');Fire('PLAYER_LOGIN')
     local R,D,S=n.CombatRecorder,n.DualReview,n.Settings
     assert(R.GetResources().automaticSubscriptions==1 and not D.CanCommunicate() and not D.CanShare(1))

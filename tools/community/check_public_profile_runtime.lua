@@ -200,7 +200,7 @@ for _,client in ipairs({"retail","forever"}) do
                                  {id="two",kind="standard",outcome="won",time=1790000001}}}
                 end},
             Diagnostics={Record=function(_,detail)error(detail)end}}
-        for _,file in ipairs({"Group","Communication","OpponentDiscovery","Achievements","DuelistTitles","AchievementShowcase","DuelistCollections","PublicProfile"}) do Load(n,file)end
+        for _,file in ipairs({"RuntimeSafety","Group","Communication","OpponentDiscovery","Achievements","DuelistTitles","AchievementShowcase","DuelistCollections","PublicProfile"}) do Load(n,file)end
         peers[i]=n
         n.PublicProfile.Subscribe(function()changes[index]=changes[index]+1 end)
     end

@@ -54,7 +54,7 @@ local function Setup(interface,missing,formats,widgetTest)
     end
     _G.hooksecurefunc=function(name,fn) hooks[name]=fn end
     local ns={CompetitiveLifecycle={RankedAvailability=function()return widgetTest==true end}}
-    for _,file in ipairs({"Client.lua","Group.lua","DuelDetection.lua"}) do
+    for _,file in ipairs({"RuntimeSafety.lua","Client.lua","Group.lua","DuelDetection.lua"}) do
         assert(loadfile(path..file))("DuelsReimagined",ns)
     end
     local f=frames[#frames]

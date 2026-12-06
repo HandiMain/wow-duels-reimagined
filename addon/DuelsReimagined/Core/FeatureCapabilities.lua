@@ -3,19 +3,8 @@ local _,ns=...
 -- registrations, automatic repairs, packets or persistence. Re-evaluated
 -- on demand; the owning gameplay modules remain the action authority.
 local C=ns.Client
-local function Plain(v)
-    for _,k in ipairs({"issecretvalue","canaccessvalue"})do
-        local f=_G[k]
-        if type(f)=="function" then
-            local ok,a=pcall(f,v)
-            if not ok or a~=(k=="canaccessvalue") then return nil end
-        end
-    end
-    if type(v)=="table" and type(issecrettable)=="function" then
-        local ok,s=pcall(issecrettable,v);if not ok or s~=false then return nil end
-    end
-    return v
-end
+local Safety=ns.RuntimeSafety
+local Plain=Safety.Plain
 local function Read(fn,...)
     if type(fn)~="function" then return nil,nil,"missing" end
     local ok,a,b=pcall(fn,...)
@@ -23,13 +12,10 @@ local function Read(fn,...)
     return Plain(a),Plain(b)
 end
 local function Field(t,k)
-    if type(Plain(t))~="table" then return nil end
-    return Read(function()return t[k]end)
+    local ok,v=Safety.Field(t,k)
+    if ok then return v end
 end
-local function Owner(t,k)
-    if type(t)~="table" then return nil end
-    return Field(t,k)
-end
+local Owner=Field
 local function Has(t,k)return type(Owner(t,k))=="function"end
 local function Digits(v)
     v=Plain(v)

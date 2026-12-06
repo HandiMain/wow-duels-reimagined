@@ -1,4 +1,5 @@
 local ns={}
+assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/BurstReview.lua"))("DuelsReimagined",ns)
 local B=ns.BurstReview
 local api={C_Secrets={ShouldAurasBeSecret=function()return false end},C_UnitAuras={}}

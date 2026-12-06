@@ -97,6 +97,7 @@ for _,client in ipairs({"forever","retail"}) do
             end}
         local create=CreateFrame
         CreateFrame=function()local f=create();drivers[i]=f;return f end
+        assert(loadfile(base.."RuntimeSafety.lua"))("DuelsReimagined",n)
         assert(loadfile(base.."Communication.lua"))("DuelsReimagined",n)
         local receiver=drivers[i]
         CreateFrame=create

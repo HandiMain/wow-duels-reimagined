@@ -6,7 +6,8 @@ local _, ns = ...
 -- receives real WoW APIs; the sandbox has its own clock, events and identities.
 local function BuildDetector(ns, api)
 local GetTime, CreateFrame, C_Timer = api.GetTime, api.CreateFrame, api.C_Timer
-local hooksecurefunc, StartDuel, issecretvalue = api.hooksecurefunc, api.StartDuel, api.issecretvalue
+local hooksecurefunc, StartDuel = api.hooksecurefunc, api.StartDuel
+local Safety=ns.RuntimeSafety
 local DUEL_COUNTDOWN, DUEL_WINNER_KNOCKOUT, DUEL_WINNER_RETREAT =
     api.countdown, api.knockout, api.retreat
 local D = {}
@@ -21,13 +22,7 @@ local suppressDeath = false
 -- Scoped to one synchronous, explicitly clicked native launch. Never persisted.
 local widgetLaunch
 local tournamentLease
-local function Plain(v)
-    if type(issecretvalue)=="function" then
-        local ok, secret=pcall(issecretvalue,v)
-        if not ok or secret then return nil end
-    end
-    return v
-end
+local function Plain(v)return Safety.Plain(v,api)end
 -- A readable false is required; secret/unsupported values never mean alive.
 local function Dead(unit)
     if type(api.unitDead)~="function" then return nil end
@@ -622,6 +617,7 @@ end
 local live = BuildDetector(ns,{
     scope="LOCAL", GetTime=GetTime, CreateFrame=CreateFrame, C_Timer=C_Timer,
     hooksecurefunc=hooksecurefunc, StartDuel=StartDuel, issecretvalue=issecretvalue,
+    canaccessvalue=canaccessvalue,issecrettable=issecrettable,
     countdown=DUEL_COUNTDOWN, knockout=DUEL_WINNER_KNOCKOUT, retreat=DUEL_WINNER_RETREAT,
     interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,unitDead=UnitIsDeadOrGhost,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
     requestErrors={ERR_OUT_OF_RANGE,ERR_TOO_FAR_TO_INTERACT,ERR_UNIT_NOT_FOUND,ERR_GENERIC_NO_TARGET,

@@ -9,13 +9,7 @@ Comm.PREFIX = "DuelsReimagined"
 local receivers = {}
 local registered = false
 
-local function Readable(value)
-    if type(issecretvalue) == "function" then
-        local ok, secret = pcall(issecretvalue, value)
-        if not ok or secret then return false end
-    end
-    return true
-end
+local Readable=ns.RuntimeSafety.Accessible
 
 function Comm.Register()
     if registered then return true end
