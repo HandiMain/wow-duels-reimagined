@@ -1016,6 +1016,12 @@ function D.New(parent,onLayout)
         PanelAt(b.compare,root,ux,cy,uw,ch+83);At(b.compareText,b.compare,12,41,uw-24,ch)
         At(b.compareOpen,b.compare,12,ch+48,math.min(165,uw-24),25);b.compareOpen:SetEnabled(revision~=nil)
         local bottom=math.max(sy+yy+4,midEnd,cy+ch+83)+gap
+        if ns.CombatMetricsUI then
+            if not b.combatMetrics then
+                b.combatMetrics=ns.CombatMetricsUI.New(root,JumpMoment,ns.Narrative and ns.Narrative.Metrics)
+            end
+            bottom=b.combatMetrics.Draw(w,bottom,record,analysis,false)
+        end
         At(b.timeline,root,0,bottom,w,29)
         root:SetHeight(bottom+36)
         return bottom+36

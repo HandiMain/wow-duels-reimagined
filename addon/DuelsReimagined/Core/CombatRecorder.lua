@@ -285,7 +285,10 @@ local function Validate(v)
     -- Old records remain readable. Optional evidence is validated independently.
     o.evidence=ValidateEvidence(v.evidence,v.elapsed)
     if v.scope=="LOCAL" then o.loadout=ValidateLoadout(v.loadout,v.client) end
-    if v.scope=="LOCAL" then o.historyID,o.historyOwner=HistoryKey(v.historyID,v.historyOwner) end
+    if v.scope=="LOCAL" then
+        o.historyID,o.historyOwner=HistoryKey(v.historyID,v.historyOwner)
+        if o.historyID and ns.CombatReviewMetrics then o.metrics=ns.CombatReviewMetrics.Validate(o,v.metrics) end
+    end
     return o
 end
 local function Build(api,detector,client,save,read,blocked,scope,autoHooks)

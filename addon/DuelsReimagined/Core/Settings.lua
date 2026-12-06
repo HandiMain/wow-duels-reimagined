@@ -415,6 +415,35 @@ function Settings.SaveAcademyRecorderTest(record)
     store.nextID=store.nextID+1
     table.insert(store.recent,1,{id=store.nextID,record=safe})
     while #store.recent>REVIEW_LIMIT do table.remove(store.recent) end
+    return true,store.nextID
+end
+-- A future verified collector may attach once to the exact original
+-- recording. All existing copies are staged before any is changed.
+-- Never create a deleted/rotated recording, change notes, or replace totals.
+function Settings.AttachAcademyReviewMetrics(id,expected,metrics)
+    local M=ns.CombatReviewMetrics
+    if not M or not ReviewID(id) or not M.Validate(expected,metrics) then return false end
+    local store=ReviewStore(false)
+    if not store or not ns.CombatRecorder then return false end
+    local staged={}
+    local function Stage(item)
+        if type(item)~="table" or type(item.record)~="table" or item.record.metrics~=nil then return false end
+        local safe=ns.CombatRecorder.ValidateTestRecord(item.record)
+        if not safe or not M.SameRecording(safe,expected) then return false end
+        safe.metrics=M.Validate(safe,metrics)
+        if not safe.metrics then return false end
+        staged[#staged+1]={item=item,record=safe};return true
+    end
+    if store.saved[id] and not Stage(store.saved[id]) then return false end
+    local seen=false
+    for _,item in ipairs(store.recent)do
+        if type(item)=="table" and item.id==id then
+            if seen or not Stage(item) then return false end
+            seen=true
+        end
+    end
+    if #staged==0 then return false end
+    for _,v in ipairs(staged)do v.item.record=v.record end
     return true
 end
 -- Compatibility accessor for diagnostics; no separate comparison store.

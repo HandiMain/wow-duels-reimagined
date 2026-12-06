@@ -215,6 +215,9 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         self.assertNotIn("CompetitiveLifecycleSelfTests.lua", toc)
         for before, after in (
             ("Core/Settings.lua", "Core/CombatRecorder.lua"),
+            ("Core/CombatReviewMetrics.lua", "Core/CombatRecorder.lua"),
+            ("Core/CombatReviewMetrics.lua", "UI/CombatMetricsUI.lua"),
+            ("UI/CombatMetricsUI.lua", "UI/CombatReviewDashboard.lua"),
             ("Core/DuelDetection.lua", "Core/CombatRecorder.lua"),
             ("Core/AbilityKnowledge.lua", "UI/CombatReviewUI.lua"),
             ("Core/AbilityKnowledge.lua", "Core/CombatReviewAnalysis.lua"),

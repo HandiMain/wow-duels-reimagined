@@ -21,6 +21,7 @@ Core\DuelBoundary.lua
 Core\PreparationRules.lua
 Core\DuelPreparation.lua
 Core\Diagnostics.lua
+Core\CombatReviewMetrics.lua
 Core\CombatRecorder.lua
 Core\DuelMeterResearch.lua
 Core\AbilityKnowledge.lua
@@ -116,6 +117,7 @@ UI\DuelResult.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua
 UI\CombatReviewUI.lua
+UI\CombatMetricsUI.lua
 UI\CombatComparisonUI.lua
 UI\CombatReviewDashboard.lua
 UI\CombatReviewPage.lua

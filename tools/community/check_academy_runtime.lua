@@ -23,9 +23,9 @@ local ns={
     Style={color={}},Widgets={},
 }
 C_Timer={NewTimer=forbidden,NewTicker=forbidden}
-for _,path in ipairs({"Core/CombatCapabilities","Core/CombatRecorder",
+for _,path in ipairs({"Core/CombatCapabilities","Core/CombatReviewMetrics","Core/CombatRecorder",
     "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/CombatReviewAnalysis","UI/CombatProbeUI",
-    "UI/CombatReviewUI","UI/CombatComparisonUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
+    "UI/CombatReviewUI","UI/CombatMetricsUI","UI/CombatComparisonUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
     local fixture=path=="Core/CombatCapabilities" or path=="Core/CombatRecorderSelfTest" or path=="UI/CombatProbeUI"
     local file=fixture and ("tools/community/fixtures/"..path:match("[^/]+$")..".lua") or (root.."/"..path..".lua")
     assert(loadfile(file))("DuelsReimagined",ns)
@@ -402,4 +402,102 @@ for _,path in ipairs({"UI/CombatComparisonUI.lua","UI/CombatReviewDashboard.lua"
     for _,marker in ipairs({"VisualPreview","comparisonPreview","Preview two sample duels","TEMPORARY S23 VISUAL PREVIEW"})do
         assert(not source:find(marker,1,true),"S23 preview leaked into "..path)
     end
+end
+
+-- S24 production schema, projection and exact-ID writer exercised against
+-- a detached, deliberately synthetic policy. The shipped policy remains
+-- empty until real client/build attribution evidence is reviewed.
+do
+    local M=ns.CombatReviewMetrics
+    local rec={version=1,scope="LOCAL",state="Completed",client="retail",outcome="won",elapsed=60000,rows={},
+        failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10,evidence={build="12345"},
+        historyID="run-1:2",historyOwner="Player-1-Me"}
+    local value={version=1,source="BLIZZARD_METER",client="retail",build="12345",rule="detached-policy",
+        totals={damage=120,taken=80,healing=0},spells={damage={{id=17,amount=80},{id=589,amount=40}}},
+        distribution={direct=80,periodic=40,pet=0,other=0},seconds=30}
+    assert(not M.Validate(rec,value),"shipped policy must remain closed")
+    local P=M.NewPolicy({retail={["12345"]={rule="detached-policy",metrics={damage=true,taken=true,healing=true,absorbs=true},
+        spells={damage=true},distribution=true,duration=true}}})
+    for k,v in pairs(M)do if P[k]==nil then P[k]=v end end
+    local safe=assert(P.Validate(rec,value));rec.metrics=safe
+    local v=P.Project(rec);assert(v.status=="partial" and v.dps==4 and v.rows[3].amount==0 and v.rows[4].amount==nil)
+    assert(v.spells.damage.complete and v.distribution.periodic==40)
+    assert(P.Compare(rec,rec).rows[4].key=="dps")
+    assert(M.Format(248420)=="248,420" and M.Format(0)=="0" and M.Format(nil)=="Not recorded")
+    value.spells.damage[2].id=17
+    assert(not P.Validate(rec,value).spells.damage,"duplicate spells rejected independently")
+    value.spells.damage[2].id=589;value.spells.damage[2].amount=39
+    local partial=P.Validate(rec,value);local partialRecord={scope=rec.scope,state=rec.state,client=rec.client,
+        elapsed=rec.elapsed,outcome=rec.outcome,evidence=rec.evidence,metrics=partial}
+    assert(not P.Project(partialRecord).spells.damage.complete)
+    value.spells.damage[2].amount=40;value.distribution.pet=1
+    assert(not P.Validate(rec,value).distribution,"overlapping classifications rejected")
+    value.distribution.pet=0;value.seconds=61;assert(not P.Validate(rec,value).seconds);value.seconds=30
+    value.build="wrong";assert(not P.Validate(rec,value));value.build="12345"
+    rec.scope="LOCAL_TEST";assert(not P.Validate(rec,value));rec.scope="LOCAL"
+    rec.outcome="fled";assert(not P.Validate(rec,value));rec.outcome="won"
+    rec.metrics=nil
+    local previousDB=_G.DuelsReimaginedCharacterPreferences
+    _G.DuelsReimaginedCharacterPreferences={}
+    -- Both actual Settings and recorder validators use the same detached policy.
+    ns.CombatReviewMetrics=P;isolated.CombatReviewMetrics=P
+    local saved,id=S.SaveAcademyRecorderTest(rec);assert(saved and id)
+    local original=assert(S.GetAcademyReviewByID(id))
+    assert(S.SaveAcademyReviewNote(id,"preserve note"))
+    assert(S.SetAcademyReviewFavorite(id,true))
+    local wrong=ns.CombatRecorder.ValidateTestRecord(rec);wrong.historyID="run-1:3"
+    assert(not S.AttachAcademyReviewMetrics(id,wrong,value))
+    assert(S.AttachAcademyReviewMetrics(id,original,value))
+    local out,_,note,pinned,favorite=S.GetAcademyReviewByID(id)
+    assert(out.metrics.totals.damage==120 and note=="preserve note" and pinned and favorite)
+    assert(not S.AttachAcademyReviewMetrics(id,original,value),"never overwrite")
+    assert(S.DeleteAcademySavedReview(id))
+    assert(S.GetAcademyReviewByID(id).metrics.totals.damage==120,"recent copy updated too")
+    for i=1,6 do assert(S.SaveAcademyRecorderTest(rec))end
+    assert(not S.GetAcademyReviewByID(id) and not S.AttachAcademyReviewMetrics(id,original,value),"never recreate expired record")
+    -- Render actual production panels with a detached policy and frame mock.
+    local previousCreate=CreateFrame
+    local frames={}
+    local function Frame(kind,parent)
+        local f={kind=kind,parent=parent,shown=true,scripts={},width=1,height=1}
+        frames[#frames+1]=f
+        function f:ClearAllPoints()end
+        function f:SetPoint(...)self.point={...}end
+        function f:SetSize(w,h)self.width,self.height=w,h end
+        function f:SetHeight(h)self.height=h end
+        function f:Hide()self.shown=false end
+        function f:Show()self.shown=true end
+        function f:SetShown(v)self.shown=not not v end
+        function f:SetText(v)self.text=v end
+        function f:SetEnabled(v)self.enabled=v end
+        function f:SetScript(k,v)self.scripts[k]=v end
+        function f:CreateTexture()return Frame("texture",self)end
+        for _,k in ipairs({"SetJustifyH","SetJustifyV","SetWordWrap","SetTexture","SetTexCoord","SetTextColor","SetColorTexture"})do f[k]=function()end end
+        return f
+    end
+    CreateFrame=function(kind,_,parent)return Frame(kind,parent)end
+    local temp={CombatReviewMetrics=P,Style={color={body={},goldDim={},window={},text={1,1,1},pale={1,1,1},muted={.5,.5,.5}},
+        Skin=function()end,ConstrainText=function()end,Text=function(parent)return Frame("label",parent)end,
+        Action=function(parent)local f=Frame("button",parent);f.label=Frame("label",f);return f end}}
+    assert(loadfile(root.."/UI/CombatMetricsUI.lua"))("DuelsReimagined",temp)
+    local clicked
+    local view=temp.CombatMetricsUI.New(Frame("root"),function(moment)clicked=moment end)
+    local cast={id=17,ms=2000,event="success"}
+    rec.metrics=assert(P.Validate(rec,value))
+    assert(view.Draw(560,100,rec,{activations={{row=cast}}},false)>300)
+    local count,enabled=0,0
+    for _,f in ipairs(frames)do
+        if f.kind=="button" and f.shown then
+            count=count+1
+            if f.enabled then enabled=enabled+1;f.scripts.OnClick(f);assert(clicked.row==cast) end
+        end
+    end
+    assert(count==2 and enabled==1,"only observed exact spell activation is clickable")
+    view.Hide();clicked=nil
+    for _,f in ipairs(frames)do if f.kind=="button" then f.scripts.OnClick(f);assert(not clicked) end end
+    rec.metrics=nil;assert(view.Draw(400,0,rec,{},false)==98)
+    CreateFrame=previousCreate
+    ns.CombatReviewMetrics=M;isolated.CombatReviewMetrics=nil
+    _G.DuelsReimaginedCharacterPreferences=previousDB
+    print("S24 metrics: PASS (closed release policy, partial/zero values, spell sums, classification, duration, exact identity, saved/recent updates, notes and expiry)")
 end

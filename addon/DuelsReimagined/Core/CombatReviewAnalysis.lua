@@ -198,6 +198,7 @@ function A.Compare(a,b,current)
         return d
     end
     out.left=Detail(a,x);out.right=Detail(b,y)
+    if ns.CombatReviewMetrics then out.metrics=ns.CombatReviewMetrics.Compare(a,b) end
     local map={};for _,u in ipairs(y.uses) do map[u.id]=u end
     local firstA,firstB={},{}
     for _,v in ipairs(x.activations)do firstA[v.row.id]=firstA[v.row.id] or v.row end

@@ -152,6 +152,9 @@ function U.New(parent,jump)
             {"First defensive",Time(m.left.defense and m.left.defense.ms),Time(m.right.defense and m.right.defense.ms),m.left.defense,m.right.defense},
             {"Interrupted cast events",tostring(m.current.interrupts),tostring(m.previous.interrupts)}}
         for i,name in ipairs(ns.CombatReviewAnalysis.roles)do items[#items+1]={name.." activations",tostring(m.current.counts[i]),tostring(m.previous.counts[i])}end
+        if m.metrics and ns.CombatReviewMetrics then
+            for _,r in ipairs(m.metrics.rows)do items[#items+1]={r.label,ns.CombatReviewMetrics.Format(r.left),ns.CombatReviewMetrics.Format(r.right)} end
+        end
         local mh=50+#items*35
         At(metrics,root,0,y,w,mh);metrics:Show();Put(metrics.title,metrics,12,8,w-24,25,"Recorded metrics • selected / comparison")
         HideRows(metrics)

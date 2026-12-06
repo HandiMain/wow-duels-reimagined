@@ -181,6 +181,22 @@ function N.Career(item,data)
     end
 end
 
+-- Actual attributable totals only. Missing fields are omitted, not zero.
+function N.Metrics(view)
+    if not view or not view.metrics or not ns.CombatReviewMetrics then return nil end
+    local M=ns.CombatReviewMetrics
+    local t=view.metrics.totals;local words={}
+    if t.damage~=nil then words[#words+1]="You dealt "..M.Format(t.damage).." recorded damage." end
+    if t.healing~=nil then words[#words+1]="Your recorded healing done was "..M.Format(t.healing).."." end
+    if t.taken~=nil then words[#words+1]="You took "..M.Format(t.taken).." recorded damage." end
+    if t.absorbs~=nil then words[#words+1]="The meter recorded "..M.Format(t.absorbs).." absorbs." end
+    local group=view.spells.damage
+    if group and group.complete and group.rows[1] and group.total>0 then
+        words[#words+1]="Your largest recorded spell share was "..string.format("%.1f%%",100*group.rows[1].amount/group.total).." of damage."
+    end
+    return #words>0 and table.concat(words," ") or nil
+end
+
 -- Comparison wording describes observations, not skill, causal claims or
 -- an unrecorded opponent's behavior.
 function N.Comparison(model)
@@ -197,6 +213,14 @@ function N.Comparison(model)
     end
     if model.current.interrupts~=model.previous.interrupts then
         words[#words+1]=string.format("Recorded interrupted cast events: %d versus %d. Their cause is not established.",model.current.interrupts,model.previous.interrupts)
+    end
+    if model.metrics and ns.CombatReviewMetrics then
+        for _,r in ipairs(model.metrics.rows)do
+            if r.key=="damage" and r.left~=r.right then
+                words[#words+1]="Recorded damage: "..ns.CombatReviewMetrics.Format(r.left).." versus "..ns.CombatReviewMetrics.Format(r.right)..". Totals depend on duel length."
+                break
+            end
+        end
     end
     if #words==0 then words[1]="Compare the recorded spell counts and timings. There is not enough shared context for a more specific observation." end
     return table.concat(words,"\n").."\nDifferent situations, duel lengths and recording coverage can affect these observations."
