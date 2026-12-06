@@ -113,6 +113,13 @@ local function BuildRow(i)
     Style.Plate(f,"cardBody",{corner=9})
     f.icon=f:CreateTexture(nil,"ARTWORK");f.icon:SetSize(25,25);f.icon:SetPoint("LEFT",f,"LEFT",5,0)
     f.icon:SetTexCoord(.07,.93,.07,.93)
+    -- Native timer rendering; the model owns the single refresh deadline.
+    local ok,cd=pcall(CreateFrame,"Cooldown",nil,f,"CooldownFrameTemplate")
+    if ok and cd then
+        cd:SetAllPoints(f.icon);cd:EnableMouse(false);cd:SetDrawEdge(false);cd:SetDrawSwipe(false)
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false)end
+        cd:Hide();f.cooldown=cd
+    end
     -- A separate feathered icon accent; never part of a protected hitbox.
     f.glow=f:CreateTexture(nil,"OVERLAY",nil,2)
     f.glow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga")
@@ -138,6 +145,7 @@ end
 local function ResetRow(f)
     M.Stop(f);f:Hide();f:SetAlpha(1);f.glow:SetAlpha(0)
     f.check:Hide();f.mark:Show()
+    if f.cooldown then f.cooldown:Hide()end
     f.key=nil;f.resolved=nil;f.expiresAt=nil
 end
 local function PaintRow(f,v,i,previous)
@@ -146,6 +154,13 @@ local function PaintRow(f,v,i,previous)
     f.key,f.resolved,f.expiresAt=v.key,v.resolved,v.expiresAt
     f:ClearAllPoints();f:SetPoint("TOPLEFT",panel,"TOPLEFT",4,-(45+(i-1)*35))
     f.icon:SetTexture(v.icon or 134400)
+    if f.cooldown then
+        local now=GetTime and SafeNumber(GetTime())
+        local deadline=SafeNumber(v.deadline)
+        if not v.resolved and now and deadline and deadline>now then
+            f.cooldown:SetCooldown(now,deadline-now);f.cooldown:Show()
+        else f.cooldown:Hide()end
+    end
     f.title:SetText(v.resolved and "Resolved" or v.title)
     f.title:SetTextColor(unpack(v.resolved and green or Style.color.pale))
     if v.resolved then f.mark:Hide();f.check:Show()
@@ -197,8 +212,8 @@ function U.Layout(root,parent,kind,top,allowed)
     panel:ClearAllPoints();panel:SetPoint("TOPLEFT",parent,"TOPLEFT",14,-top)
     local height=65+#list*35
     panel:SetHeight(height)
-    heading:SetText(mode=="preview" and "Preparation Check • PREVIEW" or "Preparation Check")
-    summary:SetText(count>0 and (count..(count==1 and " preparation warning" or " preparation warnings"))
+    heading:SetText(mode=="preview" and "Preparation Check • PREVIEW" or mode=="recovery" and "Duel Recovery" or "Duel Readiness")
+    summary:SetText(count>0 and (count..(count==1 and " readiness warning" or " readiness warnings"))
         or (#list>0 and "Preparation updated" or "No readable warnings detected"))
     summary:SetTextColor(unpack(count>0 and amber or green))
     advisory:ClearAllPoints();advisory:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-(height-17))

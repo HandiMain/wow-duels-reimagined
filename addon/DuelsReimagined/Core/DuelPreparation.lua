@@ -3,9 +3,16 @@ local _,ns=...
 -- competitive state. Scan only during an explicit check or selected duel target.
 local P={};ns.DuelPreparation=P
 local S,R=ns.Settings,ns.PreparationRules
+local D=ns.DuelReadiness
+local identityCache,recoveredID
 local function Secret(v)
-    if type(issecretvalue)~="function" then return false end
-    local ok,s=pcall(issecretvalue,v);return not ok or s==true
+    if type(issecretvalue)=="function" then
+        local ok,s=pcall(issecretvalue,v);if not ok or s~=false then return true end
+    end
+    if type(canaccessvalue)=="function" then
+        local ok,s=pcall(canaccessvalue,v);if not ok or s~=true then return true end
+    end
+    return false
 end
 local function Read(fn,...)
     if type(fn)~="function" then return false end
@@ -64,35 +71,57 @@ end
 -- query is not evidence that a buff is absent. No secret-value bypass.
 local function Auras()
     if C_Secrets and C_Secrets.ShouldAurasBeSecret and Value(C_Secrets.ShouldAurasBeSecret)~=false then return nil end
-    local ids,names={},{}
+    local ids,names,expires={}, {},{}
+    local function Remember(id,name,expiration)
+        ids[id]=true;names[name]=true
+        local value=Num(expiration) or false
+        expires[id]=value
+        if expires[name]==nil then expires[name]=value
+        elseif type(expires[name])~="number" or type(value)~="number" or expires[name]<=0 or value<=0 then expires[name]=false
+        else expires[name]=math.max(expires[name],value)end
+    end
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         for i=1,80 do
             local ok,a=Read(C_UnitAuras.GetAuraDataByIndex,"player",i,"HELPFUL")
             if not ok then return nil end
-            if a==nil then return ids,names end
+            if a==nil then return ids,names,expires end
             if type(a)~="table" then return nil end
             local readable,id,name=Read(function()return a.spellId,a.name end)
             if not readable or type(id)~="number" or type(name)~="string" then return nil end
-            ids[id]=true;names[name]=true
+            local readableTime,expiration=Read(function()return a.expirationTime end)
+            Remember(id,name,readableTime and expiration or nil)
         end
     elseif UnitAura then
         for i=1,80 do
-            local ok,name,_,_,_,_,_,_,_,_,id=pcall(UnitAura,"player",i,"HELPFUL")
+            local ok,name,_,_,_,_,expiration,_,_,_,id=pcall(UnitAura,"player",i,"HELPFUL")
             if not ok or Secret(name) or Secret(id) then return nil end
-            if name==nil then return ids,names end
+            if name==nil then return ids,names,expires end
             if type(name)~="string" or type(id)~="number" then return nil end
-            ids[id]=true;names[name]=true
+            Remember(id,name,not Secret(expiration) and expiration or nil)
         end
     end
     return nil
 end
-local function HasAura(ids,names,candidates)
+local function HasAura(ids,names,candidates,expires)
     if not ids then return nil end
-    for _,id in ipairs(candidates) do
-        if ids[id] then return true end
-        local name=Spell(id)
-        if name and names[name] then return true end
+    local found,latest,unknown
+    for _,id in ipairs(candidates)do
+        if ids[id]then
+            found=true
+            local expiration=expires and expires[id]
+            if type(expiration)~="number" or expiration<=0 then unknown=true
+            else latest=math.max(latest or 0,expiration)end
+        else
+            local name=Spell(id)
+            if name and names[name]then
+                found=true
+                local expiration=expires and expires[name]
+                if type(expiration)~="number" or expiration<=0 then unknown=true
+                else latest=math.max(latest or 0,expiration)end
+            end
+        end
     end
+    if found then return true,not unknown and latest or nil end
     return false
 end
 local function Percent(fn,maxfn,...)
@@ -123,10 +152,21 @@ function P.ChecksForClass()
 end
 function P.Evaluate()
     local rows,states={},{}
-    local function Add(key,ok,title,detail,icon,id,unit)
-        if S.Get(key)~=true then return end
+    local now=Num(Value(GetTime))
+    local nextDeadline
+    local function Schedule(at)
+        if now and Num(at) and at>now then nextDeadline=math.min(nextDeadline or at,at)end
+    end
+    local function Add(key,ok,title,detail,icon,id,unit,extra,deadline)
+        if not extra and S.Get(key)~=true then return end
         states[key]=ok==nil and "unknown" or ok and "ready" or "warning"
-        if ok==false then rows[#rows+1]={key=key,title=title,detail=detail,icon=icon,spell=id,unit=unit} end
+        if ok==false then
+            if id and D and now then
+                local allowed,why,at=D.Action(id,now);Schedule(at)
+                if not allowed then id=nil;detail=why or detail;deadline=at end
+            end
+            rows[#rows+1]={key=key,title=title,detail=detail,icon=icon,spell=id,unit=unit,deadline=deadline}
+        end
     end
     if S.Get("prepHealth")==true then
         local h=Percent(UnitHealth,UnitHealthMax,"player")
@@ -141,21 +181,38 @@ function P.Evaluate()
         Add("prepDurability",d and d>=25,"Low durability",d and d.."% lowest equipped item",136241)
     end
     local class,spec=Class(),Spec()
-    local ids,names,aurasRead
+    local ids,names,expires,aurasRead
     for _,r in ipairs(R.ForClient(ns.Client.Kind())) do
         if r.class==class and (not r.spec or spec==r.spec) and (not r.specs or r.specs[spec]) and S.Get(r.key)==true then
             local id,name,icon=Learned(r.ids)
             if id then
                 if r.kind=="aura" or r.kind=="choiceAura" then
-                    if not aurasRead then ids,names=Auras();aurasRead=true end
-                    local has=HasAura(ids,names,r.auras or r.ids)
-                    Add(r.key,has,r.label or name.." missing",r.detail or (r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character"),
-                        icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil)
+                    if not aurasRead then ids,names,expires=Auras();aurasRead=true end
+                    local has,expiration=HasAura(ids,names,r.auras or r.ids,expires)
+                    local expiring=has==true and now and expiration and expiration>now and expiration-now<=60
+                    if expiration and now and expiration>now then
+                        Schedule(expiration-now>60 and expiration-60 or expiration)
+                    end
+                    if expiring then
+                        Add(r.key,false,name.." expiring","Refresh before dueling",icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,false,expiration)
+                    else
+                        Add(r.key,has,r.label or name.." missing",r.detail or (r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character"),
+                            icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil)
+                    end
                 elseif r.kind=="weapon" then
-                    local ok,has=Read(GetWeaponEnchantInfo)
                     local equipped=Value(GetInventoryItemID,"player",16)
-                    if ok and type(has)=="boolean" and type(equipped)=="number" then
-                        Add(r.key,has,"Main-hand enhancement missing","Apply your preferred poison or imbue",icon)
+                    if type(equipped)=="number" then
+                        local has,left
+                        if D then has,left=D.WeaponEnchant()else local ok,v=Read(GetWeaponEnchantInfo);if ok then has=v end end
+                        if has==true and now and left and left>0 then
+                            Schedule(now+(left>60 and left-60 or left))
+                            if left<=60 then Add(r.key,false,"Weapon enhancement expiring","Refresh before dueling",icon,nil,nil,false,now+left)
+                            else Add(r.key,true)end
+                        elseif type(has)=="boolean" then Add(r.key,has,"Main-hand enhancement missing","Apply your preferred poison or imbue",icon)end
+                    elseif equipped==nil and type(GetInventoryItemID)=="function" then
+                        -- Absence is asserted only from a successful readable slot query.
+                        local ok,item=Read(GetInventoryItemID,"player",16)
+                        if ok and item==nil then Add(r.key,false,"Main-hand weapon missing","Equip your weapon",icon)end
                     end
                 elseif r.kind=="pet" then
                     local exists=Value(UnitExists,"pet")
@@ -164,16 +221,46 @@ function P.Evaluate()
                     elseif exists==true and dead==true then
                         local revive=r.revive and Known(r.revive) and r.revive or nil
                         Add(r.key,false,"Pet needs reviving","Revive your pet",revive and select(2,Spell(revive)) or icon,revive,nil)
-                    elseif exists==true and dead==false then Add(r.key,true) end
+                    elseif exists==true and dead==false then
+                        Add(r.key,true)
+                        local hp=Percent(UnitHealth,UnitHealthMax,"pet")
+                        Add("prepPetHealth",hp and hp>=90,"Low pet health",hp and hp.."% health",icon,nil,nil,true)
+                    end
                 end
             end
         end
     end
-    return rows,states
+    if D and now then
+        local client=ns.Client.Kind()
+        if not identityCache or identityCache.class~=class or identityCache.spec~=spec or identityCache.client~=client then
+            local families=D.Families(client,class)
+            identityCache={class=class,spec=spec,client=client,candidates=D.Candidates(families,D.Overrides(families),Learned)}
+        end
+        for _,ability in ipairs(identityCache.candidates)do
+            local state,at=D.SpellState(ability.id,now);Schedule(at)
+            local key="readiness:"..ability.id
+            if state=="recovering" then
+                Add(key,false,ability.name,ability.role.." • Recovering",ability.icon,nil,nil,true,at)
+            else Add(key,state=="ready" and true or nil,nil,nil,nil,nil,nil,true)end
+        end
+        for _,item in ipairs(D.Trinkets(now))do
+            Schedule(item.deadline)
+            Add("readiness:trinket:"..item.slot,item.ready,"PvP escape trinket","Recovering",item.icon,nil,nil,true,item.deadline)
+        end
+    end
+    return rows,states,nextDeadline
 end
 local events=CreateFrame("Frame")
 local active,mode,requestTimer,scanTimer,clearTimer,rows,states,cleared=false,nil,nil,nil,nil,{}, {},{}
 local listener
+local readinessTimer
+local Scan
+local function EndRecovery()
+    if mode~="recovery" then return end
+    local s=ns.DuelDetection.GetSnapshot()
+    recoveredID=s and s.last and s.last.id
+    mode=nil
+end
 local RESOLVED_DURATION=2
 function P.ResolvedRemaining(v)
     local now=Num(Value(GetTime))
@@ -182,12 +269,12 @@ end
 local function Cancel(t)if t then t:Cancel() end end
 local function Notify()if listener then listener() end end
 local function Clear()
-    Cancel(scanTimer);scanTimer=nil;Cancel(clearTimer);clearTimer=nil
-    rows,states,cleared={},{},{}
+    Cancel(scanTimer);scanTimer=nil;Cancel(clearTimer);clearTimer=nil;Cancel(readinessTimer);readinessTimer=nil
+    identityCache=nil;rows,states,cleared={},{},{}
 end
 local function Signature(list)
     local s={}
-    for _,r in ipairs(list) do s[#s+1]=r.key..":"..tostring(r.detail)..":"..tostring(r.spell) end
+    for _,r in ipairs(list) do s[#s+1]=r.key..":"..tostring(r.detail)..":"..tostring(r.spell)..":"..tostring(r.deadline) end
     return table.concat(s,"|")
 end
 -- One expiry timer for all confirmed rows. A later buff or unrelated
@@ -208,11 +295,27 @@ local function ArmResolvedExpiry()
         for _,r in ipairs(cleared) do
             if P.ResolvedRemaining(r)>0 and states[r.key]=="ready" then keep[#keep+1]=r end
         end
-        cleared=keep;ArmResolvedExpiry();Notify()
+        cleared=keep;ArmResolvedExpiry()
+        if mode=="recovery" and #rows==0 and #cleared==0 then EndRecovery();P.Stop()end
+        Notify()
     end)
 end
-local function Scan(animate)
-    local nextRows,nextStates=P.Evaluate()
+Scan=function(animate)
+    local nextRows,nextStates,deadline=P.Evaluate()
+    Cancel(readinessTimer);readinessTimer=nil
+    local now=Num(Value(GetTime))
+    if mode=="recovery" and now then
+        local s=ns.DuelDetection.GetSnapshot();local ended=s and s.last and Num(s.last.endedAt)
+        if not ended or now>=ended+300 then EndRecovery();P.Stop();return true end
+        deadline=math.min(deadline or ended+300,ended+300)
+    end
+    if active and now and C_Timer and C_Timer.NewTimer and deadline and deadline>now then
+        readinessTimer=C_Timer.NewTimer(math.max(.1,deadline-now+.1),function()
+            readinessTimer=nil
+            if not active or not Safe() then P.Stop();Notify();return end
+            Scan(true);Notify()
+        end)
+    end
     local changed=Signature(nextRows)~=Signature(rows)
     local keep={}
     local resolutionChanged=false
@@ -230,17 +333,34 @@ local function Scan(animate)
         end
     end
     rows,states,cleared=nextRows,nextStates,keep
+    if mode=="recovery" and #rows==0 and #cleared==0 then
+        EndRecovery();P.Stop()
+    end
     if resolutionChanged then ArmResolvedExpiry() end
     return changed or resolutionChanged
 end
 function P.SetListener(fn) listener=fn end
 function P.Mode()return mode end
+function P.RecoveryWanted()
+    if not Safe() then return false end
+    local s=ns.DuelDetection.GetSnapshot()
+    local last=s and s.last
+    local now=Num(Value(GetTime))
+    return last and last.id~=nil and last.id~=recoveredID and last.finishObserved==true
+        and now and Num(last.endedAt) and now>=last.endedAt and now-last.endedAt<=300 or false
+end
+function P.BeginRecovery()
+    if not mode and P.RecoveryWanted() then
+        mode="recovery"
+        if active then Scan(false)end
+    end
+end
 function P.IsLive()return active and mode~="preview" and Safe() end
 function P.Stop()
     active=false;mode=nil;Cancel(requestTimer);requestTimer=nil
     events:UnregisterAllEvents();Clear()
 end
-local eventList={"UNIT_AURA","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_DISPLAYPOWER","UNIT_PET","PET_BAR_UPDATE","PLAYER_EQUIPMENT_CHANGED","UPDATE_INVENTORY_DURABILITY","UNIT_INVENTORY_CHANGED","SPELLS_CHANGED","PLAYER_SPECIALIZATION_CHANGED","CHARACTER_POINTS_CHANGED","PLAYER_TALENT_UPDATE","UPDATE_SHAPESHIFT_FORM","PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD"}
+local eventList={"UNIT_AURA","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_DISPLAYPOWER","UNIT_PET","PET_BAR_UPDATE","PLAYER_EQUIPMENT_CHANGED","UPDATE_INVENTORY_DURABILITY","UNIT_INVENTORY_CHANGED","SPELLS_CHANGED","PLAYER_SPECIALIZATION_CHANGED","CHARACTER_POINTS_CHANGED","PLAYER_TALENT_UPDATE","UPDATE_SHAPESHIFT_FORM","SPELL_UPDATE_COOLDOWN","SPELL_UPDATE_CHARGES","SPELL_UPDATE_USABLE","BAG_UPDATE_COOLDOWN","BAG_UPDATE_DELAYED","COOLDOWN_VIEWER_DATA_LOADED","COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED","PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD"}
 function P.SetContext(want)
     if not want or not Safe() then P.Stop();return end
     if mode=="preview" then
@@ -282,6 +402,8 @@ end
 events:SetScript("OnEvent",function(_,event,unit)
     if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or not Safe() then P.Stop();Notify();return end
     if event:sub(1,5)=="UNIT_" and unit~="player" and unit~="pet" then return end
+    if event=="SPELLS_CHANGED" or event=="PLAYER_SPECIALIZATION_CHANGED" or event=="PLAYER_TALENT_UPDATE"
+        or event=="CHARACTER_POINTS_CHANGED" or event=="COOLDOWN_VIEWER_DATA_LOADED" or event=="COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then identityCache=nil end
     if not active or scanTimer then return end
     if C_Timer and C_Timer.NewTimer then
         scanTimer=C_Timer.NewTimer(.08,function()
@@ -295,5 +417,5 @@ end)
 if ns.PerformanceInspector then ns.PerformanceInspector.Register(events,"OnEvent","Preparation Reminders") end
 function P.GetDiagnosticResources()
     return {sessions=active and 1 or 0,previews=mode=="preview" and 1 or 0,
-        timers=(requestTimer and 1 or 0)+(scanTimer and 1 or 0)+(clearTimer and 1 or 0),warnings=#rows}
+        timers=(requestTimer and 1 or 0)+(scanTimer and 1 or 0)+(clearTimer and 1 or 0)+(readinessTimer and 1 or 0),warnings=#rows}
 end

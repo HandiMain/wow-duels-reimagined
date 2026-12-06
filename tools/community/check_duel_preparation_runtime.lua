@@ -90,7 +90,7 @@ local ns={Client={Kind=function()return client end,IsSupported=function()return 
     Motion={Stop=noop,Fade=noop,Value=function(key,_,_,_,apply)accentTweens=accentTweens+1;apply(key,.5);apply(key,1)end},
     Style={color={pale={1,1,1},muted={.8,.8,.8}},Text=function(parent,text)local f=Frame(parent);f:SetText(text);return f end,Plate=noop}}
 local function Load(path)assert(loadfile("addon/DuelsReimagined/"..path))("DuelsReimagined",ns)end
-Load("Core/PreparationRules.lua");Load("Core/DuelPreparation.lua")
+Load("Core/PreparationRules.lua");Load("Core/DuelReadiness.lua");Load("Core/DuelPreparation.lua")
 local P=ns.DuelPreparation
 local driver=frames[#frames]
 local function ByKey(rows,key)for _,r in ipairs(rows)do if r.key==key then return r end end end
@@ -188,3 +188,74 @@ driver.scripts.OnEvent(driver,"PLAYER_REGEN_DISABLED");assert(P.Mode()==nil and 
 U.Stop();assert(U.GetDiagnosticResources().armed==0)
 snap.state="accepted";assert(not P.Request(false));assert(U.Layout(hud,content,"active",66,false)==0)
 print("Duel preparation model and UI mock: PASS (client rules, learned ranks, unknown data, resolution, secure attributes, preview, cleanup)")
+-- New readiness paths, isolated from the earlier secure-button fixtures.
+snap={scope="LOCAL",state="idle"}
+local R=ns.DuelReadiness
+local cd,charge
+C_Spell.GetSpellCooldown=function()return cd end
+C_Spell.GetSpellCharges=function()return charge end
+cd={isActive=true,isOnGCD=true,startTime=clock,duration=1.5,modRate=1,isEnabled=true}
+assert(R.SpellState(228260,clock)=="ready")
+cd.isOnGCD=false;cd.duration=30
+local state,deadline=R.SpellState(228260,clock);assert(state=="recovering" and deadline==clock+30)
+charge={currentCharges=1,maxCharges=2};assert(R.SpellState(228260,clock)=="ready")
+charge={currentCharges=0,maxCharges=2,cooldownStartTime=clock,cooldownDuration=20,chargeModRate=1}
+state,deadline=R.SpellState(228260,clock);assert(state=="recovering" and deadline==clock+20)
+charge.currentCharges=secret;assert(R.SpellState(228260,clock)=="unknown")
+charge=nil;cd.isOnGCD=secret;assert(R.SpellState(228260,clock)=="unknown")
+cd={isActive=false,isOnGCD=false,startTime=0,duration=0,modRate=1,isEnabled=true}
+C_Spell.IsSpellUsable=function()return false,true end
+local allowed,why=R.Action(21562,clock);assert(not allowed and why=="Not enough resources")
+C_Spell.IsSpellUsable=function()return true,false end
+known={[21562]=true,[228260]=true};names[228260]="Voidform"
+auraList={{name="Power Word: Fortitude",spellId=21562,expirationTime=clock+30}}
+local list,_,at=P.Evaluate()
+assert(ByKey(list,"prepFortitude").title:find("expiring",1,true) and at==clock+30)
+C_Spell.GetSpellCooldown=function(id)
+    if id==228260 then return {isActive=true,isOnGCD=false,startTime=clock,duration=30,modRate=1,isEnabled=true}end
+    return cd
+end
+P.Stop();P.SetContext(true);assert(ByKey(P.GetRows(),"readiness:228260"))
+assert(driver.events.SPELL_UPDATE_COOLDOWN and P.GetDiagnosticResources().timers>=1)
+P.Stop();assert(P.GetDiagnosticResources().timers==0 and not next(driver.events))
+snap.last={id=99,finishObserved=true,endedAt=clock}
+assert(P.RecoveryWanted());P.BeginRecovery();assert(P.Mode()=="recovery")
+P.SetContext(true);assert(P.Mode()=="recovery")
+P.Stop();snap.last=nil
+print("Duel readiness: PASS (GCD, charges, secret values, usability, aura expiry, timer cleanup, recovery scope)")
+
+-- CDM identity lookup is optional and never grants a spell by itself.
+Enum={CooldownViewerCategory={Essential=0,Utility=1},WeaponSlot={MainHand=0},ItemEnchantType={Imbue=1,Temporary=2}}
+C_CooldownViewer={GetCooldownViewerCategorySet=function(cat,includeUnknown)
+    assert(not includeUnknown);return cat==0 and {17,18} or {}
+end,GetCooldownViewerCooldownInfo=function(id)
+    return id==17 and {spellID=228260,overrideSpellID=12345} or {spellID=secret,overrideSpellID=999}
+end}
+local families=R.Families("retail","PRIEST")
+local overrides=R.Overrides(families);assert(overrides[228260]==12345)
+local candidates=R.Candidates(families,overrides,function(ids)if ids[1]==12345 then return 12345,"Override",1 end end)
+assert(#candidates==1 and candidates[1].id==12345)
+C_CooldownViewer=nil
+-- Equipped item identity, not generic on-use trinkets.
+C_Item={GetItemSpell=function(id)return "Use",id==777 and 336126 or 123 end}
+GetInventoryItemID=function(_,slot)return slot==13 and 777 or slot==14 and 888 or nil end
+GetInventoryItemCooldown=function()return clock,40,1 end
+GetInventoryItemTexture=function()return 1 end
+local items=R.Trinkets(clock);assert(#items==1 and items[1].slot==13 and items[1].deadline==clock+40)
+GetInventoryItemCooldown=function()return 0,0,1 end
+items=R.Trinkets(clock);assert(#items==1 and items[1].ready)
+C_Item.GetWeaponEnchantInfo=function()return {{hasEnchant=true,enchantType=1,timeLeft=30000}}end
+local has,left=R.WeaponEnchant();assert(has and left==30)
+C_Item.GetWeaponEnchantInfo=function()return {{hasEnchant=secret,enchantType=1,timeLeft=30000}}end
+assert(R.WeaponEnchant()==nil)
+C_Item=nil;GetWeaponEnchantInfo=function()return true,45000 end
+has,left=R.WeaponEnchant();assert(has and left==45)
+-- Legacy GCD match, unsupported and unreadable values.
+C_Spell.GetSpellCooldown=nil;C_Spell.GetSpellCharges=nil
+GetSpellCooldown=function(id)return clock,id==61304 and 1.5 or 30,1,1 end
+state,deadline=R.SpellState(228260,clock);assert(state=="recovering" and deadline==clock+30)
+GetSpellCooldown=function()return clock,1.5,1,1 end
+assert(R.SpellState(228260,clock)=="ready")
+GetSpellCooldown=function()return secret,1.5,1,1 end
+assert(R.SpellState(228260,clock)=="unknown")
+print("Readiness API mock: PASS (bounded identity, equipped trinket, modern and legacy enchants, legacy GCD)")

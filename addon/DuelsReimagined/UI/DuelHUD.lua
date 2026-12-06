@@ -795,6 +795,7 @@ local function Layout(kind,actions,familiarData)
     local prep=ns.DuelPreparation
     local prepUI=ns.PreparationUI
     if prep and prepUI then
+        if kind=="idle" and not preview and not (actions and actions.preview) and not Combat() and prep.BeginRecovery then prep.BeginRecovery()end
         local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
         local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
         if allowed and selected then

@@ -20,6 +20,7 @@ Core\Group.lua
 Core\DuelDetection.lua
 Core\DuelBoundary.lua
 Core\PreparationRules.lua
+Core\DuelReadiness.lua
 Core\DuelPreparation.lua
 Core\Diagnostics.lua
 Core\CombatReviewMetrics.lua
