@@ -714,6 +714,13 @@ do
             E(boundaryChoiceRows[5][1],Boundary),E(boundaryChoiceRows[6][1],Boundary),E(boundaryChoiceRows[7][1],Boundary)},
             sound={E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
     }
+    -- Full sequence uses existing editor rows exactly once, in one shared host.
+    studioGroups.flow={visual={},sound={}}
+    for _,lane in ipairs({"visual","sound"})do
+        for _,k in ipairs({"countdown","result","notification"})do
+            for _,entry in ipairs(studioGroups[k][lane])do table.insert(studioGroups.flow[lane],entry)end
+        end
+    end
     -- Unused construction cards are no longer part of the visible page.
     behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide();countdownCard:Hide()
     hudNotificationsCard:Hide();boundaryCard:Hide()

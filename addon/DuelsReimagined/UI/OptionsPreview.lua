@@ -69,12 +69,88 @@ local function Boundary(parent)
     end
     return f
 end
-local choices={{key="countdown",label="Countdown"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="ranked",label="Ranked Confrontation"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"}}
+local choices={{key="countdown",label="Countdown"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="ranked",label="Ranked Confrontation"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"},{key="flow",label="Full Duel Flow"}}
 local states={
     result={{key="won",label="Victory"},{key="lost",label="Defeat"}},
     notification={{key="update",label="Update"},{key="promotion",label="Rank promotion"},{key="achievement",label="Achievement"},{key="warning",label="Warning"}},
     boundary={{key="inside",label="Safe"},{key="near",label="Approaching"},{key="outside",label="Outside"},{key="return",label="Returning"}}
 }
+local flowModes={{key="unranked",label="Unranked"},{key="ranked",label="Ranked"},{key="showdown",label="Showdown"}}
+-- The plan contains only sample presentation stages, not duel evidence.
+function P.FlowStages(mode,outcome,get)
+    local stages={}
+    local function Add(key,seconds,label,cue,arg,number,style)
+        stages[#stages+1]={key=key,seconds=seconds,label=label,cue=cue,arg=arg,number=number,style=style}
+    end
+    if mode~="unranked" and mode~="ranked" and mode~="showdown" then return stages end
+    if outcome~="won" and outcome~="lost" then return stages end
+    local style=mode=="showdown" and get("showdownCountdown")==true and "showdown" or get("duelCountdownStyle") or "impact"
+    if get("duelCountdownVisual")==true then
+        for n=3,1,-1 do
+            Add(mode=="ranked" and "ranked" or "countdown",1,"Countdown · "..n,"countdown",n,tostring(n),style)
+        end
+        Add("countdown",.94,"FIGHT!","fight",nil,"FIGHT!",style)
+    end
+    if get("duelResultVisual")==true then
+        if #stages>0 then Add("interval",1.5,"Sample duel · abbreviated") end
+        Add("result",5.85,outcome=="won" and "Victory" or "Defeat",outcome=="won" and "victory" or "defeat")
+    end
+    if get("notificationEnabled")==true then Add("notification",4,"Example achievement","notification","achievement") end
+    return stages
+end
+
+-- One bounded stage timer with identity checks, driven by the existing
+-- Studio's animation key. The detached adapter permits real offline tests.
+function P.NewFlow(adapter)
+    local F={}
+    local token,timer,stages,index,started
+    local function CancelTimer()
+        local old=timer;timer=nil
+        if old then old:Cancel() end
+    end
+    function F.Stop()
+        token=nil;CancelTimer();adapter.stopMotion()
+        stages,index,started=nil,nil,nil
+    end
+    function F.Active()return token~=nil end
+    local function Advance(owned)
+        if token~=owned then return end
+        if not adapter.safe() then F.Stop();adapter.done(false);return end
+        index=index+1
+        local stage=stages[index]
+        if not stage then F.Stop();adapter.done(true);return end
+        adapter.stopMotion();started=adapter.now()
+        adapter.paint(stage,0,index)
+        if stage.cue then adapter.cue(stage.cue,stage.arg) end
+        if token~=owned then return end
+        -- Timers own stage transitions even under Reduce Motion.
+        local armed
+        armed=adapter.timer(stage.seconds,function()
+            if token~=owned or timer~=armed then return end
+            timer=nil;Advance(owned)
+        end)
+        if not armed then F.Stop();adapter.done(false);return end
+        timer=armed
+        if not adapter.reduced() and stage.key~="interval" then
+            local at=index
+            adapter.animate(stage.seconds,function(v)
+                if token~=owned or index~=at then return end
+                if not adapter.safe() then F.Stop();adapter.done(false);return end
+                local p=v>=1 and 1 or math.max(0,math.min(1,(adapter.now()-started)/stage.seconds))
+                adapter.paint(stage,p,at)
+            end)
+        end
+    end
+    function F.Start(plan)
+        F.Stop()
+        if #plan==0 or not adapter.safe() then return false end
+        token={};stages=plan;index=0
+        Advance(token)
+        return F.Active()
+    end
+    return F
+end
+
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Fill(f,{.022,.023,.024,1})
@@ -126,7 +202,12 @@ function P.Create(parent,onClose)
     hint:SetPoint("BOTTOM",f,"BOTTOM",0,9);hint:SetJustifyH("CENTER")
     local picker,variant,play,edit,world
     local winButton,loseButton
+    local flow={mode="ranked"}
     local function Stop()
+        if flow.runner then flow.runner.Stop() end
+        if flow.unsubscribe then flow.unsubscribe();flow.unsubscribe=nil end
+        flow.stage,flow.progress,flow.index=nil,nil,nil
+        if play then play.label:SetText(kind=="flow" and "Play full sequence" or "Play preview") end
         M.Stop(animationKey);playing=false;lastCue=nil
         if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if stepTimer then stepTimer:Cancel();stepTimer=nil end
@@ -137,20 +218,22 @@ function P.Create(parent,onClose)
     end
     local function CanPlay()
         if not f:IsVisible() or type(InCombatLockdown)~="function" then return false end
+        if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return false end
         local ok,locked=pcall(InCombatLockdown)
         if not ok or (issecretvalue and issecretvalue(locked)) or locked~=false then return false end
         local s=ns.DuelDetection.GetSnapshot()
         return s and s.state=="idle" and not s.active and not s.challenge
     end
     local function Enabled()
-        if kind=="result" then return S.Get("duelResultVisual")
+        if kind=="flow" then return #P.FlowStages(flow.mode,state,S.Get)>0
+        elseif kind=="result" then return S.Get("duelResultVisual")
         elseif kind=="notification" then return S.Get("notificationEnabled")
         elseif kind=="boundary" then return S.Get("boundaryEnabled")
         elseif kind=="showdown" then return S.Get("duelCountdownVisual") and S.Get("showdownCountdown")
         else return S.Get("duelCountdownVisual") end
     end
-    local function ActiveScene()
-        local key=(kind=="showdown" and "countdown" or kind)
+    local function ActiveScene(override)
+        local key=override or (kind=="showdown" and "countdown" or kind)
         if not scenes[key] then
             local make=key=="countdown" and ns.DuelCountdown.CreateEmbeddedGlyph or key=="ranked" and ns.DuelCountdown.CreateEmbeddedRanked or key=="result" and ns.DuelResult.CreateEmbedded or key=="notification" and ns.Notifications.CreateEmbedded or Boundary
             scenes[key]=make(viewport)
@@ -165,8 +248,35 @@ function P.Create(parent,onClose)
         end
         return scene
     end
+    local function PaintFlow()
+        local stage=flow.stage or P.FlowStages(flow.mode,state,S.Get)[1]
+        local progress=flow.stage and flow.progress or .38
+        if not stage or stage.key=="interval" then
+            for _,scene in pairs(scenes)do scene:Hide()end
+            hint:SetText(stage and "Sample duel · abbreviated · no duel activity" or "Enable an effect to preview the sequence.")
+        else
+            local scene=ActiveScene(stage.key)
+            local reduced=S.Get("reduceMotion")==true
+            if stage.key=="ranked" then
+                scene.Paint(stage.number=="3" and (reduced and 1 or math.min(1,progress/.68)) or 1,stage.number,stage.style)
+            elseif stage.key=="countdown" then
+                scene.Paint(stage.style,stage.number,reduced and .38 or progress,stage.style=="showdown")
+            elseif stage.key=="result" then
+                local elapsed=progress*stage.seconds
+                local alpha=not flow.stage and 1 or reduced and 1 or math.min(1,elapsed/.68,math.max(0,(stage.seconds-elapsed)/.55))
+                scene.Paint(state,alpha,flow.mode)
+            else
+                scene.Paint("achievement",not flow.stage and 1 or reduced and 1 or math.min(1,progress*stage.seconds/.32))
+            end
+            hint:SetText((flow.stage and stage.label or "Ready to preview").." · Sample only")
+        end
+        local safe=CanPlay()
+        play:SetEnabled(safe and (playing or (Enabled()==true and C_Timer and type(C_Timer.NewTimer)=="function")))
+        if not safe then hint:SetText("Finish combat or your duel to preview.") end
+    end
     local function Paint(p)
         if not f:IsVisible() then return end
+        if kind=="flow" then PaintFlow();return end
         local scene=ActiveScene()
         if kind=="countdown" or kind=="showdown" then
             local v=math.min(3.9,(p or 0)*3.9)
@@ -190,26 +300,31 @@ function P.Create(parent,onClose)
     end
     function f.Select(k,s)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
-        kind=k;state=s or (states[k] and states[k][1].key)
+        kind=k;state=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
+        play.label:SetText(k=="flow" and "Play full sequence" or "Play preview")
         picker:SetChoices(choices,kind)
-        variant:SetShown(states[k]~=nil and k~="result")
-        winButton:SetShown(k=="result");loseButton:SetShown(k=="result")
+        variant:SetShown(k=="flow" or states[k]~=nil and k~="result")
+        variant.name:SetText(k=="flow" and "Mode" or "State")
+        winButton:SetShown(k=="result" or k=="flow");loseButton:SetShown(k=="result" or k=="flow")
         winButton:SetAlpha(1);loseButton:SetAlpha(1)
         winButton.plate:SetStyle(state=="won" and "studioSelected" or "studioControl")
         loseButton.plate:SetStyle(state=="lost" and "studioSelected" or "studioControl")
-        if states[k] then variant:SetChoices(states[k],state) end
+        if k=="flow" then variant:SetChoices(flowModes,flow.mode)
+        elseif states[k] then variant:SetChoices(states[k],state) end
         edit:SetShown(k=="countdown" or k=="showdown" or k=="ranked")
         world:SetShown(k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
         f.Layout();Paint();f.RefreshEditor(true)
     end
     picker=W.ChoiceRow(f,"Effect","Choose an effect to inspect.",function(v)f.Select(v)end,nil,false)
-    variant=W.ChoiceRow(f,"State","Choose a sample state.",function(v)f.Select(kind,v)end,nil,false)
+    variant=W.ChoiceRow(f,"State","Choose a sample state.",function(v)
+        if kind=="flow" then flow.mode=v;f.Select(kind,state) else f.Select(kind,v) end
+    end,nil,false)
     for _,r in ipairs({picker,variant}) do r.optionsDense=true;Style.ResizeText(r.name,14);r:UseStudioChrome() end
     play=Style.StudioAction(f,"Play preview",7,true)
     winButton=Style.StudioAction(f,"Victory",nil,false)
     loseButton=Style.StudioAction(f,"Defeat",nil,false)
-    winButton:SetScript("OnClick",function()f.Select("result","won")end)
-    loseButton:SetScript("OnClick",function()f.Select("result","lost")end)
+    winButton:SetScript("OnClick",function()f.Select(kind=="flow" and "flow" or "result","won")end)
+    loseButton:SetScript("OnClick",function()f.Select(kind=="flow" and "flow" or "result","lost")end)
     winButton.plate:SetStyle("studioSelected");loseButton:SetAlpha(1)
     local sync=Style.Action(f,"Sync sounds","footer",{plate="studioControl",studioFeedback=true,plateCorner=8,fontSize=13,text=C.pale,labelLeft=34,labelRight=7})
     local checkBox=CreateFrame("Frame",nil,sync);checkBox:SetSize(20,20);checkBox:SetPoint("LEFT",sync,"LEFT",11,0);checkBox:EnableMouse(false)
@@ -219,9 +334,34 @@ function P.Create(parent,onClose)
     sync:SetScript("OnClick",function()
         Stop();syncSounds=not syncSounds
         sync.studioGlyph:SetShown(syncSounds)
+        if kind=="flow" then Paint() end
     end)
+    flow.runner=P.NewFlow({
+        safe=CanPlay,now=GetTime,reduced=function()return S.Get("reduceMotion")==true end,
+        timer=function(seconds,fn)if C_Timer and C_Timer.NewTimer then return C_Timer.NewTimer(seconds,fn) end end,
+        animate=function(seconds,fn)M.Value(animationKey,0,1,seconds,function(_,v)fn(v)end)end,
+        stopMotion=function()M.Stop(animationKey)end,
+        paint=function(stage,p,index)
+            flow.stage,flow.progress,flow.index=stage,p,index;PaintFlow()
+        end,
+        cue=function(cue,arg)if syncSounds and ns.CountdownAudio then ns.CountdownAudio.PreviewCue(cue,arg)end end,
+        done=function()Stop();Paint()end,
+    })
     play:SetScript("OnClick",function()
+        if kind=="flow" and playing then Stop();Paint();return end
         if not CanPlay() or not Enabled() then return end
+        if kind=="flow" then
+            Stop();StopWorld()
+            if not C_Timer or type(C_Timer.NewTimer)~="function" then return end
+            playing=true;play.label:SetText("Stop preview")
+            if ns.DuelDetection.Subscribe then
+                flow.unsubscribe=ns.DuelDetection.Subscribe(function(snapshot)
+                    if playing and kind=="flow" and (not snapshot or snapshot.state~="idle" or snapshot.active or snapshot.challenge) then Stop();Paint() end
+                end)
+            end
+            if not flow.runner.Start(P.FlowStages(flow.mode,state,S.Get)) then Stop();Paint() end
+            return
+        end
         Stop();playing=true
         if syncSounds and ns.CountdownAudio then
             if kind=="notification" then ns.CountdownAudio.PreviewCue("notification",state)
@@ -290,6 +430,12 @@ function P.Create(parent,onClose)
             loseButton:ClearAllPoints();loseButton:SetSize(sw,29);loseButton:SetPoint("LEFT",winButton,"RIGHT",6,0)
             if not horizontal then rowH=rowH+32 end
         end
+        if kind=="flow" then
+            local sw=math.min(122,(w-32)/2)
+            winButton:ClearAllPoints();winButton:SetSize(sw,29);winButton:SetPoint("TOP",f,"TOP",-sw/2-3,-(y+rowH+4))
+            loseButton:ClearAllPoints();loseButton:SetSize(sw,29);loseButton:SetPoint("LEFT",winButton,"RIGHT",6,0)
+            rowH=rowH+36
+        end
         y=y+rowH+5
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y)
         viewport:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-y)
@@ -319,6 +465,7 @@ function P.Create(parent,onClose)
     f:SetScript("OnShow",function()f.Layout();f.Refresh()end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:SetScript("OnEvent",function(_,event)Stop();StopWorld();if f:IsVisible() then Paint()end end)
     return f
 end

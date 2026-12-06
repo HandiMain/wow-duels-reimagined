@@ -442,3 +442,7 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 ### B01 coordinated presentation (2026-12-06)
 
 - [ ] B01-PRESENTATION — Both clients: normal/ranked/series/tournament result and achievement handoff, actual warnings during result, fresh challenge, cancelled countdown, combat-delayed result, disabled result, Reduce Motion and standalone Studio previews. Preserve exact existing artwork, durations, HUD, sounds and no stale timer/duplicate reward. Offline checks only at implementation; no live tests before December 15. See BURSTFX_HORIZON_ROADMAP.md B01.
+
+### B02 full duel flow preview (2026-12-06)
+
+- [ ] B02-STUDIO — Retail and Forever: Options > Customization Studio > Full Duel Flow; all modes/outcomes, skip disabled effects, one sample reward, selected audio/Sync sounds, reduced motion, Stop, mode changes, close/reopen, real duel/combat/world interruption, resize/font scale, shared editor controls and individual previews. No real history/rating/achievement/queue/network writes. B01 baseline passed 34/34 at 2842162; B02 CI pending, live appearance/audio unverified until December 15.

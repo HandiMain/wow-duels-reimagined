@@ -630,12 +630,14 @@ do
     assert(glyph.parent==host and root:IsShown()==liveShown and V.GetDiagnosticResources().timers==before)
     local ranked=V.CreateEmbeddedRanked(host)
     ranked.Paint(.5);ranked.Paint(1)
+    ranked.Paint(.5,"3","impact");ranked.Paint(1,"2","arcane");ranked.Paint(1)
     assert(ranked.parent==host and DuelsReimaginedConfrontation==vs)
     local result=R.CreateEmbedded(host)
     local liveResult=DuelsReimaginedResult
     local resultShown=liveResult:IsShown()
     local handles=A.GetDiagnosticResources().handles
     result.Paint("won",.5);result.Paint("lost",1)
+    result.Paint("won",1,"unranked");result.Paint("lost",1,"showdown")
     assert(result.parent==host and liveResult:IsShown()==resultShown and A.GetDiagnosticResources().handles==handles)
     print("Embedded countdown, ranked and result renderers: PASS (independent parents, no live timer or sound changes)")
 end

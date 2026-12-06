@@ -537,11 +537,24 @@ function V.CreateEmbeddedRanked(parent)
     local frame=CreateFrame("Frame",nil,parent)
     frame:SetSize(700,300);frame:EnableMouse(false)
     local scene=NewVersusRenderer(frame)
-    local result
-    function frame.Paint(progress)
+    local result,numberHost,numberRenderer
+    function frame.Paint(progress,value,style)
         if not result then
             result=scene({{name="Shadowweaver",class="PRIEST",rating="1840"},
                 {name="Ironblade",class="WARRIOR",rating="1865"}})
+            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,-18)
+        end
+        if value then
+            if not numberHost then
+                numberHost=CreateFrame("Frame",nil,frame);numberHost:SetAllPoints(frame);numberHost:EnableMouse(false)
+                numberRenderer=NewGlyphRenderer(numberHost)
+            end
+            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,28)
+            numberHost:Show();numberRenderer.Font(value,true);numberRenderer.ResetLayers(style or "impact")
+            numberRenderer.MoveGlyph(0,-95,.78,1)
+            for _,t in ipairs(numberRenderer.sparks)do t:Hide()end
+        else
+            if numberHost then numberHost:Hide()end
             result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,-18)
         end
         local p=progress or 1

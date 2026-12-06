@@ -307,6 +307,7 @@ dofile("tools/community/check_commands_runtime.lua")
 dofile("tools/community/check_controller_runtime.lua")
 dofile("tools/community/check_narrative_runtime.lua")
 dofile("tools/community/check_duel_meter_research_runtime.lua")
+dofile("tools/community/check_studio_flow_runtime.lua")
 
 dofile("tools/community/check_menu_buttons_runtime.lua")
 
