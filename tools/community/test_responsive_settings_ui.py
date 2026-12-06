@@ -128,7 +128,9 @@ assert(not appearance.scrollOwner.shown and not previewPanel.shown)
         self.assertIn("tex:SetTexCoord(unpack(uv))", chrome)
         self.assertIn("tex:SetVertexColor(1, 1, 1, 1)", chrome)
         self.assertIn('patchPulse:SetLooping("BOUNCE")', nav)
-        self.assertIn('label:SetText("Patch Notes")', nav)
+        self.assertIn('label:SetText(section.label)', nav)
+        self.assertIn('section.label=L(section.sourceLabel)', nav)
+        self.assertIn('key = "patchnotes", label = "Patch Notes"', nav)
         self.assertIn("if item.icon.SetVertexColor then", nav)
 
     def test_all_wow_vertical_alignment_literal_values_valid(self):
