@@ -49,7 +49,7 @@ local function Build()
     scroll:SetScrollChild(box)
     local text=""
     local shareText,localDetail,confirmLocal=false,false,false
-    local triageView=false
+    local triageView,resourceView=false,false
     local updating=false
     local function Fit()
         -- Multi-line EditBox grows to its text automatically. It has no
@@ -60,7 +60,7 @@ local function Build()
         return scroll:GetHeight(),box:GetHeight(),scroll:GetVerticalScroll()
     end,function(v) scroll:SetVerticalScroll(v) end)
     local function SetText(v,share,isLocal)
-        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false
+        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false
         text=v;updating=true
         box:SetText(v);box:SetCursorPosition(0);box:ClearFocus()
         Fit();scroll:SetVerticalScroll(0);bar:Refresh()
@@ -80,19 +80,21 @@ local function Build()
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
     local D=ns.Diagnostics
     local A=ns.DiagnosticAudit
-    local scan,copy,details,capture,availability,triage
+    local scan,copy,details,capture,availability,triage,resources
     local function RefreshButtons()
         local busy=D.IsRunning()
         scan:SetEnabled(not busy);copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
-        details:SetEnabled(not busy and D.GetLast()~=nil)
+        details:SetEnabled(not busy and (resourceView or D.GetLast()~=nil))
         capture:SetEnabled(not busy)
+        scan.label:SetText(resourceView and "Take snapshot" or "Run Scan")
+        if resources then resources:SetEnabled(not busy);resources.label:SetText(resourceView and "Basic report" or "Resource check") end
         if availability then availability:SetEnabled(not busy)end
         if triage then
             local r=D.GetLast()
             triage:SetEnabled(not busy and r~=nil and r.triage~=nil)
             triage.label:SetText(triageView and "Basic report" or "Issue summary")
         end
-        capture.label:SetText(A.CaptureState()=="active" and "Stop error capture" or "Capture errors")
+        capture.label:SetText(resourceView and "Reset baseline" or A.CaptureState()=="active" and "Stop error capture" or "Capture errors")
     end
     local function Render()
         local r=D.GetLast()
@@ -102,8 +104,17 @@ local function Build()
         details.label:SetText("Technical details");copy.label:SetText("Copy report")
         RefreshButtons()
     end
+    local function RenderResources(message)
+        SetText(A.ResourceReport(),true,true);resourceView=true
+        status:SetText(message or "Compare warmed-up resources after repeated, settled actions.")
+        details.label:SetText("Sample memory");copy.label:SetText("Copy details")
+        RefreshButtons()
+    end
     scan=Button("Run Scan",20,78,174,"gold",function()
         if D.IsRunning() then return end
+        if resourceView then
+            local _,message=A.TakeResourceSnapshot();RenderResources(message);return
+        end
         SetText("Checking the addon...",nil)
         details.label:SetText("Technical details");copy.label:SetText("Copy report")
         local ok,why=D.RunAsync("health",function(r,err)
@@ -115,6 +126,9 @@ local function Build()
     end)
     capture=Button("Capture errors",202,78,180,"dark",function()
         if D.IsRunning() then return end
+        if resourceView then
+            A.ResetResourceSentinel();RenderResources("Baseline cleared. Memory samples are retained separately.");return
+        end
         if A.CaptureState()=="active" then
             local ok=A.StopCapture();status:SetText(ok and "Error capture stopped. Run a scan to include captured errors." or "Unable to restore the previous error handler.")
         else
@@ -125,6 +139,9 @@ local function Build()
     end)
     details=Button("Technical details",390,78,184,"dark",function()
         if D.IsRunning() then return end
+        if resourceView then
+            local _,message=A.SampleResourceMemory();RenderResources(message);return
+        end
         if localDetail then Render();return end
         local r=D.GetLast()
         if not r then return end
@@ -132,6 +149,10 @@ local function Build()
         status:SetText("Technical details may contain private information. Review before copying.")
         details.label:SetText("Basic report");copy.label:SetText("Copy details")
         RefreshButtons()
+    end)
+    resources=Button("Resource check",582,78,158,"dark",function()
+        if D.IsRunning() then return end
+        if resourceView then Render() else RenderResources() end
     end)
     local bottom=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     bottom:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",20,49)

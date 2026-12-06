@@ -227,17 +227,75 @@ function A.BeginUIAudit()
         return false
     end
 end
+-- Count only registered ownership, not the global frame tree or untracked timers.
+local resourceOwners={"DuelDetection","DuelBoundary","DuelBoundaryUI","DuelPreparation","PreparationUI","Group","Presence","Communication","OpponentDiscovery","PublicProfile","PeerAgreement","ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","RatingEngine","LeaderboardSync","SyncProtocol","CompetitiveIntegrity","SeasonRules","CompetitiveLifecycle","WarGames","DuelHUD","Notifications","DuelCountdown","EditMode","CountdownAudio","DuelResult","TournamentSession","Showdown","ShowdownSession","ShowdownUI"}
+local function ResourceReadable(v)
+    local S=ns.RuntimeSafety
+    if S then return S.Accessible(v) end
+    return Plain(v)~=nil or v==nil
+end
+local function ResourceCount(v)
+    if not ResourceReadable(v) then return nil end
+    if type(v)=="boolean" then return v and 1 or 0 end
+    if type(v)=="number" and v==v and v>=0 and v<=1000000000 and v%1==0 then return v end
+end
+local function ResourceProbe(out,name,method)
+    local owner=ns[name]
+    if not owner or type(owner[method])~="function" then return false end
+    local ok,values=pcall(owner[method])
+    if not ok or not ResourceReadable(values) or type(values)~="table" then return false end
+    local good,clean=pcall(function()
+        local result,n={},0
+        for k,v in pairs(values)do
+            n=n+1
+            if n>64 or not ResourceReadable(k) or type(k)~="string" or #k>64
+                or not k:match("^[%a][%w_]*$") or ResourceCount(v)==nil then
+                return nil
+            end
+            result[name.."."..k]=v
+        end
+        return result
+    end)
+    if not good or not clean then return false end
+    for k,v in pairs(clean)do out[k]=v end
+    return true
+end
 function A.Resources()
-    local r=Inspect(false)
-    local out={frames=r.frames,regions=r.regions}
-    local complete=not r.limited and r.unreadable==0 and r.missingRoots==0
-    for _,name in ipairs({"DuelDetection","DuelBoundary","DuelBoundaryUI","DuelPreparation","PreparationUI","Group","Presence","Communication","OpponentDiscovery","PublicProfile","PeerAgreement","ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","RatingEngine","LeaderboardSync","SyncProtocol","CompetitiveIntegrity","SeasonRules","CompetitiveLifecycle","WarGames","DuelHUD","Notifications","DuelCountdown","EditMode","CountdownAudio","DuelResult","TournamentSession","Showdown","ShowdownSession","ShowdownUI"}) do
-        local owner=ns[name]
-        if owner and owner.GetDiagnosticResources then
-            for k,n in pairs(owner.GetDiagnosticResources()) do out[name.."."..k]=n end
-        elseif name~="WarGames" or ns.Client.IsRetail() then complete=false end
+    local out={}
+    local coverage={owners=0,expected=0,missing={},uiComplete=false}
+    local ok,r=pcall(Inspect,false)
+    if ok and r then
+        out.frames,out.regions=r.frames,r.regions
+        coverage.uiComplete=not r.limited and r.unreadable==0 and r.missingRoots==0 and r.frames>0
+        -- Missing cold roots do not invalidate counts from identical, readable
+        -- constructed roots; their absence remains explicit partial coverage.
+        if not r.limited and r.unreadable==0 and r.frames>0 then
+            local scope,counts={},{}
+            for _,name in ipairs(roots)do
+                if _G[name] then scope[#scope+1]="root:"..name end
+            end
+            for name,v in pairs(r.pages)do
+                scope[#scope+1]="page:"..name
+                counts["UI/"..name..".frames"]=v.frames
+                counts["UI/"..name..".regions"]=v.regions
+            end
+            for _,name in ipairs(r.deferred)do scope[#scope+1]="deferred:"..name end
+            table.sort(scope)
+            coverage.uiKey=table.concat(scope,"\n")
+            coverage.pageCounts=counts
+        end
     end
-    return out,complete
+    local function Probe(name,method)
+        coverage.expected=coverage.expected+1
+        if ResourceProbe(out,name,method) then coverage.owners=coverage.owners+1
+        else coverage.missing[#coverage.missing+1]=name end
+    end
+    for _,name in ipairs(resourceOwners)do
+        if name~="WarGames" or ns.Client.IsRetail() then Probe(name,"GetDiagnosticResources") end
+    end
+    Probe("Motion","GetRuntimeState")
+    Probe("CombatRecorder","GetResources")
+    return out,coverage.uiComplete and coverage.owners==coverage.expected,coverage
 end
 function A.CompareResources(before,after)
     local changes,keys={},{}
@@ -289,6 +347,182 @@ function A.MemoryText()
     end
     lines[#lines+1]="Samples are spaced and taken outside scans; GC and game activity can change memory. No leak verdict."
     return table.concat(lines,"\n")
+end
+-- B20: explicit quiet snapshots. No automatic scenario execution, timer,
+-- garbage collection, frame destruction, SavedVariables, or global hooks.
+local resourceSamples={}
+local RESOURCE_LIMIT,RESOURCE_FIELDS,RESOURCE_INTERVAL=5,256,15
+local transientFields={timers=true,subscriptions=true,automaticSubscriptions=true,
+    active=true,driver=true,pending=true,queued=true,instanceNotice=true}
+local function IsUIResource(key)
+    return key=="frames" or key=="regions" or key:sub(1,3)=="UI/"
+end
+local function ResourceContext()
+    if ns.Diagnostics and ns.Diagnostics.IsRunning and ns.Diagnostics.IsRunning() then
+        return nil,"Finish the health scan first."
+    end
+    if Call(InCombatLockdown)~=false then return nil,"Finish combat before sampling." end
+    if Call(IsInInstance)~=false then return nil,"Use an open-world location for comparable snapshots." end
+    local p=ns.PerformanceInspector
+    if p and p.IsActive and Call(p.IsActive)~=false then
+        return nil,"Stop the performance recording before sampling."
+    end
+    local detector=ns.DuelDetection and Call(ns.DuelDetection.GetSnapshot)
+    if type(detector)~="table" or detector.scope~="LOCAL" or detector.state~="idle"
+        or detector.active or detector.challenge then return nil,"Finish the duel or challenge first." end
+    local main=_G.DuelsReimaginedWindow
+    if not main then return nil,"Open and close the main window and the pages you want to test first." end
+    if Call(main.IsShown,main)~=false then return nil,"Close the main window before sampling." end
+    local group=ns.Group and Call(ns.Group.GetSnapshot)
+    if type(group)~="table" or group.complete~=true or ResourceCount(group.revision)==nil
+        or (group.mode~="solo" and group.mode~="party" and group.mode~="raid") then
+        return nil,"Wait for the group roster to settle."
+    end
+    local client=ns.Client and Call(ns.Client.Kind)
+    if client~="forever" and client~="retail" then return nil,"Client context unavailable." end
+    return client..":"..group.mode..":"..group.revision
+end
+local function ResourceKeys(values)
+    local keys={};for k in pairs(values)do keys[#keys+1]=k end
+    table.sort(keys);return keys
+end
+function A.ResetResourceSentinel()
+    resourceSamples={}
+end
+function A.TakeResourceSnapshot()
+    local context,why=ResourceContext()
+    if not context then return false,why end
+    local now=Number(Call(GetTime))
+    if not now then return false,"Session clock unavailable." end
+    local base,last=resourceSamples[1],resourceSamples[#resourceSamples]
+    if base and base.context~=context then
+        return false,"The group or client context changed. Reset the baseline after warming the same pages."
+    end
+    if last and now-last.time<RESOURCE_INTERVAL then
+        return false,"Wait at least 15 seconds between snapshots and let animations and timers settle."
+    end
+    local ok,values,complete,coverage=pcall(A.Resources)
+    if not ok or type(values)~="table" or type(coverage)~="table" then
+        return false,"Resource snapshot unavailable; previous evidence retained."
+    end
+    if ResourceContext()~=context then return false,"Context changed during capture; snapshot discarded." end
+    local metrics={}
+    for k,v in pairs(values)do
+        if type(k)=="string" and ((coverage.uiKey and IsUIResource(k))
+            or transientFields[k:match("%.([%w_]+)$")]) then
+            local count=ResourceCount(v)
+            if count~=nil then metrics[k]=count end
+        end
+    end
+    for k,v in pairs(coverage.pageCounts or {})do
+        local count=ResourceCount(v)
+        if count~=nil then metrics[k]=count end
+    end
+    local keys=ResourceKeys(metrics)
+    if #keys==0 then return false,"No readable resource counters; previous evidence retained." end
+    for i=RESOURCE_FIELDS+1,#keys do metrics[keys[i]]=nil end
+    local entry={time=now,context=context,values=metrics,uiKey=coverage.uiKey,
+        complete=complete==true and #keys<=RESOURCE_FIELDS,owners=coverage.owners,
+        expected=coverage.expected,uiComplete=coverage.uiComplete,missing=coverage.missing}
+    resourceSamples[#resourceSamples+1]=entry
+    if #resourceSamples>RESOURCE_LIMIT then table.remove(resourceSamples,2) end
+    return true,base and "Comparison snapshot captured." or "Warm baseline captured. Repeat the same actions twice, sampling after each settled batch."
+end
+local function CompareSentinel()
+    local n=#resourceSamples
+    local r={samples=n,compared=0,issues=0,changes=0,gaps=0,lines={},status="SKIP"}
+    if n==0 then return r end
+    local first,last,prior=resourceSamples[1],resourceSamples[n],resourceSamples[n-1]
+    r.latest=last
+    if n<2 then return r end
+    local uiSame=first.uiKey~=nil and first.uiKey==last.uiKey
+        and (not prior or prior.uiKey==first.uiKey)
+    r.uiChanged=not uiSame
+    local keys={}
+    for k in pairs(first.values)do keys[k]=true end
+    for k in pairs(last.values)do keys[k]=true end
+    if prior then for k in pairs(prior.values)do keys[k]=true end end
+    for _,key in ipairs(ResourceKeys(keys))do
+        local b,v,p=first.values[key],last.values[key],prior and prior.values[key]
+        local ui=IsUIResource(key)
+        if b==nil or v==nil or p==nil or (ui and not uiSame) then
+            r.gaps=r.gaps+1
+        else
+            r.compared=r.compared+1
+            local reason
+            local warning=false
+            if v>b then
+                if n>=3 and ui and p>b and v>p then
+                    reason="repeated allocation growth";warning=true
+                elseif n>=3 and not ui and p>b then
+                    reason="retained above warm baseline";warning=true
+                elseif n>=3 and ui and p==v then
+                    reason="allocation plateau; possible reusable pool"
+                elseif n>=3 and v<p then reason="settling toward baseline"
+                else reason="increase; repeat before interpreting" end
+            elseif v<b then reason="below baseline; resource released"
+            elseif p~=b then reason="returned to baseline" end
+            if reason then
+                r.changes=r.changes+1
+                if warning then r.issues=r.issues+1 end
+                r.lines[#r.lines+1]={key=key,text=string.format("%s: %d / %d / %d — %s%s",
+                    key,b,p,v,reason,warning and " (review)" or ""),warning=warning}
+            end
+        end
+    end
+    table.sort(r.lines,function(a,b)
+        if a.warning~=b.warning then return a.warning end
+        return a.key<b.key
+    end)
+    -- Partial coverage, warm allocation changes, or one comparison cannot
+    -- establish stable overall ownership. Warnings are evidence, not proof.
+    if r.issues>0 then r.status="WARN"
+    elseif n>=3 and r.compared>0 and r.gaps==0 and uiSame
+        and first.complete and prior.complete and last.complete and r.changes==0 then
+        r.status="PASS"
+    end
+    return r
+end
+function A.ResourceReport()
+    local r=CompareSentinel()
+    local lines={"RESOURCE CHECK — LOCAL SESSION",
+        "Warm and close the target pages. Wait until effects and legitimate timers settle.",
+        "Take a baseline, close Diagnostics, repeat the same operation batch, then take another snapshot.",
+        "Repeat once more with identical group and UI context. Wait at least 15 seconds between samples.",
+        "No automatic actions or cleanup. Counts cover registered owners and constructed UI roots only.","",
+        string.format("Snapshots retained: %d/%d (warm baseline retained)",r.samples,RESOURCE_LIMIT)}
+    if r.samples==0 then lines[#lines+1]="No baseline captured."
+    else
+        local l=r.latest
+        lines[#lines+1]=string.format("Latest owner probes: %d/%d; UI coverage: %s.",l.owners,l.expected,
+            l.uiComplete and "complete for declared roots" or "partial")
+        if #l.missing>0 then lines[#lines+1]="Unmeasured owners: "..table.concat(l.missing,", ") end
+        if r.samples<2 then lines[#lines+1]="Baseline ready; repeat a settled operation batch."
+        else
+            lines[#lines+1]=string.format("Compared counters: %d; incomplete/unmatched: %d; review findings: %d.",r.compared,r.gaps,r.issues)
+            if r.uiChanged then lines[#lines+1]="Constructed UI scope changed or was unreadable; allocation comparisons withheld. Warm the target pages and reset if needed." end
+            if r.samples<3 then lines[#lines+1]="One comparison only. Repeat the same settled operation batch." end
+            if r.changes==0 and r.compared>0 then lines[#lines+1]="Comparable counters match the baseline in the latest readings." end
+            if r.changes>0 then
+                lines[#lines+1]="Baseline / previous / latest:"
+                for i=1,math.min(40,#r.lines)do lines[#lines+1]=r.lines[i].text end
+                if #r.lines>40 then lines[#lines+1]="Additional changes omitted: "..(#r.lines-40) end
+            end
+        end
+    end
+    lines[#lines+1]="";lines[#lines+1]="Status: "..r.status.." — observed resource trends, not a confirmed memory leak or complete coverage."
+    lines[#lines+1]="";lines[#lines+1]=A.MemoryText()
+    return table.concat(lines,"\n")
+end
+function A.ResourceHealth()
+    local r=CompareSentinel()
+    if r.samples==0 then return "SKIP","No manual resource snapshots this session. Open Resource check to compare warmed-up ownership." end
+    return r.status,A.ResourceReport().."\nHistorical manual samples; this health check does not capture resources again."
+end
+function A.SampleResourceMemory()
+    local context,why=ResourceContext()
+    if not context then return false,why end
+    return A.SampleMemory()
 end
 function A.Performance()
     local lines={}

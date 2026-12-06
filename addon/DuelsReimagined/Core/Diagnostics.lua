@@ -270,6 +270,12 @@ end)
 Check("Addon CPU metrics","health",function()
     return ns.DiagnosticAudit.Performance()
 end)
+Check("Resource ownership trends","health",function()
+    if not ns.DiagnosticAudit or not ns.DiagnosticAudit.ResourceHealth then
+        return "SKIP","Manual resource comparison unavailable."
+    end
+    return ns.DiagnosticAudit.ResourceHealth()
+end)
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
