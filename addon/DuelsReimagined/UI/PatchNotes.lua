@@ -172,6 +172,7 @@ for index, release in ipairs(releases) do
     description:SetShown(not archived)
     button:SetScript("OnClick", function()
         if ns.Navigation then
+            if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
             ns.Navigation.SelectKey("patchnotes", release.key)
         end
     end)

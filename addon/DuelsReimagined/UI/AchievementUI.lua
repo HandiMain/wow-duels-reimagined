@@ -134,8 +134,11 @@ local function Icon(p)
     local t=p:CreateTexture(nil,"ARTWORK",nil,2);ns.Chrome.Sharp(t);FrameOverlay(t,p);return t
 end
 local function Button(p,fn)
-    local b=CreateFrame("Button",nil,p);local plate=S.Plate(b,"dark",{corner=8})
-    b.label=Label(b,"",14,C.pale,"CENTER");b:SetScript("OnClick",fn)
+    local b=CreateFrame("Button",nil,p);b:RegisterForClicks("LeftButtonUp");local plate=S.Plate(b,"dark",{corner=8})
+    b.label=Label(b,"",14,C.pale,"CENTER");b:SetScript("OnClick",function(...)
+        if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
+        fn(...)
+    end)
     -- Same separate chosen/hover/press layers and durations as main navigation.
     -- Motion owns reduced-motion behavior. Render never restarts an unchanged tween.
     local M=ns.Motion

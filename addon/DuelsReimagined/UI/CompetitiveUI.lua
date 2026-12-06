@@ -1375,6 +1375,7 @@ for _,name in ipairs(profileTabs.names) do
     local key=name
     local button=S.Action(profile,key,"footer",{plate="profileTabOff",plateCorner=10,studioFeedback=true,fontSize=15,text=C.text,tooltip=false})
     button:SetScript("OnClick",function()
+        if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
         if profileTabs.active=="Career" and key~="Career" and profileTabs.journey then profileTabs.journey.Reset() end
         if key=="Career" and profileTabs.active~="Career" then profileTabs.careerMode="journey" end
         profileTabs.active=key;profile.Render()
@@ -1999,6 +2000,7 @@ for i,entry in ipairs({{"duels","Individual Duels"},{"encounters","Encounters"},
     local key=entry[1]
     historyState.tabs[i]=S.Action(history,entry[2],"footer",{plate="studioControl",text=C.pale,tooltip=false})
     historyState.tabs[i]:SetScript("OnClick",function()
+        if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
         W.CloseChoices()
         historyState.mode=key;historyState.encounters=key=="encounters" or key=="sessions"
         historyState.sessionID=nil;historyState.showdownID=nil;historyState.revealID=nil;historyState.openGroup=nil;expandedId=nil;history.Render(true)

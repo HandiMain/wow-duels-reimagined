@@ -29,17 +29,18 @@ now=3;fail=true;assert(not A.Play("book") and #calls==3)
 fail=false;now=4
 local b={enabled=true,visible=true,available=true}
 function b:HookScript(name,fn)
-    assert(name=="PreClick" or name=="OnClick")
+    assert(name=="PreClick" or name=="OnClick" or name=="PostClick" or name=="OnMouseDown" or name=="OnLeave")
     self[name]=fn;self.binds=(self.binds or 0)+1
 end
 function b:Click(mouse,action)
     self:PreClick(mouse)
     if action then action(self) end
     self:OnClick(mouse)
+    self:PostClick(mouse)
 end
 function b:IsEnabled()return self.enabled end
 function b:IsVisible()return self.visible end
-A.Bind(b);A.Bind(b);assert(b.binds==2)
+A.Bind(b);A.Bind(b);assert(b.binds==5)
 b:Click("RightButton");assert(#calls==3)
 b.enabled=false;b:Click("LeftButton");assert(#calls==3)
 b.enabled=true;b.visible=false;b:Click("LeftButton");assert(#calls==3)
@@ -54,6 +55,12 @@ now=6;b.visible=true
 b:Click("LeftButton",function(self) self.enabled=false;assert(A.Play("confirm")) end)
 assert(#calls==6 and calls[6][1]:match("Confirm%.ogg$"))
 now=7;b.enabled=true;b:OnClick("LeftButton");assert(#calls==6)
-enabled=false;assert(not A.Play("cancel") and #calls==6)
-A.Stop();assert(stopped[#stopped]==6)
+-- Different physical clicks at identical clock times are not duplicates.
+b:Click("LeftButton");b:Click("LeftButton");assert(#calls==8)
+b:Click("LeftButton",function()assert(A.UserClick("page"))end);assert(#calls==9)
+b:PreClick("LeftButton");b:PostClick("LeftButton");assert(#calls==10)
+b:OnMouseDown("LeftButton");b:OnClick("LeftButton");b:PostClick("LeftButton");assert(#calls==11)
+b:OnMouseDown("LeftButton");b:OnLeave();b:OnClick("LeftButton");assert(#calls==11)
+enabled=false;assert(not A.Play("cancel") and #calls==11)
+A.Stop();assert(stopped[#stopped]==11)
 print("Interface audio: PASS (off, missing companion, combat, channel, paths, cooldown, cleanup, failed asset, bind guards)")

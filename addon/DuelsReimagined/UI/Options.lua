@@ -860,7 +860,10 @@ do
         local label=g.name=="Duel Preparation" and "Preparation" or g.name
         g.button=Style.StudioAction(appearance,label,categoryIcons[g.name],false)
         g.button.plate:SetStyle("studioAccordion")
-        g.button:SetScript("OnClick",function()SelectGroup(g,false)end)
+        g.button:SetScript("OnClick",function()
+            if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
+            SelectGroup(g,false)
+        end)
         g.body=CreateFrame("Frame",nil,settingsBody)
         g.body:SetPoint("TOPLEFT",settingsBody,"TOPLEFT")
         g.body:SetPoint("TOPRIGHT",settingsBody,"TOPRIGHT")

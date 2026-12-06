@@ -400,7 +400,9 @@ for index, section in ipairs(sections) do
     end
 
     button:SetScript("OnClick", function()
-        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end
+        if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[1]) then
+            ns.InterfaceAudio.UserClick((currentSection~=index or currentPage~=1) and "page" or "click")
+        end
         Select(index,1)
     end)
     local unavailable = section.key == "wargames" and
@@ -439,6 +441,7 @@ for index, section in ipairs(sections) do
     local pages = {}
     for pageIndex, page in ipairs(section.pages) do
         local sub = CreateFrame("Button", nil, Window.nav)
+        sub:RegisterForClicks("LeftButtonUp")
         sub:SetSize(174, 35)
         sub:SetPoint("LEFT", Window.nav, "LEFT", 6 + (pageIndex - 1) * 182, 0)
         -- Single extracted tab plate replaces the old stacked backdrop/rim.
@@ -493,7 +496,9 @@ for index, section in ipairs(sections) do
             text:SetJustifyH("CENTER")
         end
         sub:SetScript("OnClick", function()
-            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end
+            if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[pageIndex]) then
+                ns.InterfaceAudio.UserClick("click")
+            end
             Select(index,pageIndex)
         end)
         sub:SetScript("OnEnter", function()

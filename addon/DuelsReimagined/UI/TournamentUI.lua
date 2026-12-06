@@ -39,7 +39,10 @@ local function Header(f,w) TextAt(f.heading,f,12,6,w-24,28) end
 local function Button(p,label,key,primary)
     local b=S.Action(p,label,"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     b:SetScript("OnClick",function()
-        if ns.Navigation then ns.Navigation.SelectKey("tournaments",key) end
+        if ns.Navigation then
+            if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
+            ns.Navigation.SelectKey("tournaments",key)
+        end
     end)
     ns.Tooltips.Bind(b,{title=label,detail="Open this tournament page."})
     return b

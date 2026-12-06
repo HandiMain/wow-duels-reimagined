@@ -296,7 +296,10 @@ function D.New(parent,onLayout)
     local relayout,Switch
     local nav=CreateFrame("Frame",nil,f)
     for i,title in ipairs(tabs) do
-        local index=i;tabButtons[i]=Button(nav,title,function()Switch(index)end)
+        local index=i;tabButtons[i]=Button(nav,title,function()
+            if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
+            Switch(index)
+        end)
         if ns.Tooltips then ns.Tooltips.Bind(tabButtons[i],function()return ns.Tooltips.Context.Review(tabs[index])end) end
     end
     local selector=Panel(f)
