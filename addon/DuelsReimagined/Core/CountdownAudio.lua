@@ -75,7 +75,7 @@ local function RefreshCatalog()
                         local key=kind..":"..p.key
                         if not resultPacks[kind][key] then
                             local folder=modern and (kind=="victory" and "Victory" or "Defeat") or ("Results\\"..kind)
-                            local entry={key=key,label=p.label,duration=p.duration,path=root..folder.."\\"..p.key..".ogg"}
+                            local entry={key=key,label=p.label,path=root..folder.."\\"..p.key..".ogg"}
                             resultPacks[kind][key]=entry;resultOrder[kind][#resultOrder[kind]+1]=entry
                         end
                     end
@@ -306,16 +306,6 @@ function A.PlayFight(preview)
         -- stage timer and allow up to five seconds for an arbitrary clip.
         return shared and 4.95 or choice and choice.duration or .5
     end
-end
--- Only presentation timing uses this bound. Unknown SharedMedia clips
--- retain the existing maximum-length assumption; audio ownership is unchanged.
-function A.GetResultDuration(which)
-    if not resultPacks[which] then return nil end
-    RefreshCatalog()
-    local prefix=which=="victory" and "duelVictory" or "duelDefeat"
-    local key=Settings.Get(prefix.."SoundPack")
-    local choice=resultPacks[which][key]
-    return SharedPath(key) and 5.3 or choice and choice.duration or .5
 end
 function A.PlayResult(which,preview)
     if not resultPacks[which] then return false end

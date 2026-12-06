@@ -1,7 +1,6 @@
 -- B02 detached adapter tests exercise the real production sequence owner.
 -- No WoW installation, fake player records, or simulated live events.
 local ns={Settings={},Widgets={},Motion={},Style={color={}}}
-assert(loadfile("addon/DuelsReimagined/Core/PresentationTiming.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/UI/OptionsPreview.lua"))("DuelsReimagined",ns)
 local P=ns.OptionsPreview
 local prefs={duelCountdownVisual=true,showdownCountdown=true,duelCountdownStyle="arcane",duelResultVisual=true,notificationEnabled=true}
@@ -15,16 +14,6 @@ for _,mode in ipairs({"unranked","ranked","showdown"})do
         assert(plan[5].key=="interval" and plan[6].key=="result" and plan[7].key=="notification")
         assert(plan[6].cue==(outcome=="won" and "victory" or "defeat"))
     end
-end
-do
-    local config=ns.PresentationTiming.Default()
-    local original=P.FlowStages("ranked","won",Get,config)
-    config.global=ns.PresentationTiming.Preset("cinematic")
-    config.effects.victory=ns.PresentationTiming.Preset("competitive")
-    local custom=P.FlowStages("ranked","won",Get,config)
-    assert(#custom==#original and custom[1].seconds==1 and custom[4].seconds==.94)
-    assert(custom[6].seconds<original[6].seconds and custom[7].seconds>original[7].seconds)
-    assert(custom[1].timing.entry>original[1].timing.entry and custom[4].cue=="fight")
 end
 prefs.showdownCountdown=false
 assert(P.FlowStages("showdown","won",Get)[1].style=="arcane")

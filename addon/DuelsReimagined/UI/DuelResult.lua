@@ -3,11 +3,9 @@ local _,ns=...
 -- combat-log interpretation or peer/rating writes.
 local R={};ns.DuelResult=R
 local S,Style,M=ns.Settings,ns.Style,ns.Motion
-local T=ns.PresentationTiming
 local C=Style.color
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
-local layoutScale=1
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
 local scene,background,stripSkin
 local seriesScore,seriesCaption,seriesGlow
@@ -105,7 +103,7 @@ function R.CreateEmbedded(parent)
     vignette:SetPoint("TOPLEFT",parent,"TOPLEFT",1,-1);vignette:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-1,1)
     vignette:SetTexture(MEDIA.."DuelResultVignette.tga");vignette:SetBlendMode("ADD")
     local p=BuildResultScene(frame)
-    function frame.Paint(outcome,progress,mode,plan,exiting)
+    function frame.Paint(outcome,progress,mode)
         local win=outcome~="lost"
         p.heading:SetText(win and "VICTORY" or "DEFEAT")
         p.heading:SetTextColor(1,win and .79 or .53,win and .37 or .42)
@@ -116,13 +114,8 @@ function R.CreateEmbedded(parent)
         for j,v in ipairs(p.statValues) do v:SetText(string.format("%.1fK",sampleStats[j]/1000)) end
         vignette:SetVertexColor(win and .95 or .66,win and .58 or .09,win and .14 or .07,.11)
         vignette:SetShown(S.Get("duelResultVignette")==true)
-        local v=progress or 1
-        p.card:SetAlpha(v);p.scene:SetAlpha(v);vignette:SetAlpha(v)
-        local style=plan and (exiting and plan.exitStyle or plan.enterStyle) or "original"
-        local a,b,c,d=T.ResultLayers(v,style)
-        p.crest:SetAlpha(a);p.heading:SetAlpha(b);p.subtitle:SetAlpha(c);p.strip:SetAlpha(d)
-        local scale=T.ResultScale(v,style,exiting,S.Get("reduceMotion"))
-        p.card:SetScale(scale);p.scene:SetScale(scale)
+        p.card:SetAlpha(progress or 1)
+        p.scene:SetAlpha(progress or 1)
     end
     return frame
 end
@@ -175,7 +168,6 @@ local function Layout()
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
     if not Number(w) or not Number(h) or w<=0 or h<=0 then return end
     local scale=math.min(1,w*.84/W,h*.6/H)
-    layoutScale=scale
     root:SetScale(scale);root:ClearAllPoints()
     root:SetPoint("TOP",UIParent,"TOP",0,-h*(current and (current.tournament or current.privateTournament) and .20 or .09)/scale)
 end
@@ -215,15 +207,14 @@ local function PaintStats(p)
     end
     statsSettled=fraction>=1
 end
-local function Progress(v,plan,exiting)
-    local style=plan and (exiting and plan.exitStyle or plan.enterStyle) or "original"
-    local p=T.Shape(v,style,exiting)
+local function Progress(v)
+    local p=math.max(0,math.min(1,v))
     visibleProgress=p
     root:SetAlpha(p)
-    local scale=layoutScale*T.ResultScale(p,style,exiting,S.Get("reduceMotion"))
-    if root:GetScale()~=scale then root:SetScale(scale) end
-    local a,b,c,d=T.ResultLayers(p,style)
-    crest:SetAlpha(a);heading:SetAlpha(b);subtitle:SetAlpha(c);strip:SetAlpha(d)
+    crest:SetAlpha(math.min(1,p*1.8))
+    heading:SetAlpha(math.min(1,p*1.6))
+    subtitle:SetAlpha(math.max(0,math.min(1,(p-.12)*1.7)))
+    strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     PaintVignette()
     PaintStats(p)
     if current and current.series then
@@ -277,23 +268,13 @@ local function Show(data)
     for i,v in ipairs(statValues) do v:SetText("Not observed") end
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
-    -- Tournament/showdown callbacks keep their authored timings. Ordinary
-    -- results use the selected cosmetic plan, snapshotted for this appearance.
-    local scope=not (data.series or data.tournament or data.privateTournament or data.finish) and (win and "victory" or "defeat") or "protected"
-    local plan=T.Plan(scope,.68,data.series and 2.52 or 4.62,.55,nil,2.5)
-    Progress(0,plan,false)
-    if ns.CountdownAudio and ns.CountdownAudio.PlayResult(win and "victory" or "defeat") and not plan.original then
-        local duration=ns.CountdownAudio.GetResultDuration and ns.CountdownAudio.GetResultDuration(win and "victory" or "defeat")
-        if type(duration)=="number" then
-            plan.hold=math.max(plan.hold,duration-plan.entry-plan.exit)
-            plan.total=plan.entry+plan.hold+plan.exit
-        end
-    end
+    Progress(0)
+    if ns.CountdownAudio then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
-    M.Value(animation,0,1,plan.entry,function(_,p)Progress(p,plan,false)end)
-    Arm(plan.entry+plan.hold,function()
-        M.Value(animation,1,0,plan.exit,function(_,p)
-            Progress(p,plan,true)
+    M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
+    Arm(data.series and 3.2 or 5.3,function()
+        M.Value(animation,1,0,.55,function(_,p)
+            Progress(p)
             if p<=0 then Finish() end
         end)
     end)

@@ -1281,9 +1281,6 @@ if installStudio then installStudio(previewPanel) end
 ns.Search.Register("studio:effect-colors","Effect colors","Customization Studio","Customize countdown, FIGHT and introductory lighting",function()
     OpenPreview("countdown");if previewPanel:IsVisible() then previewPanel.OpenColors()end
 end)
-ns.Search.Register("studio:presentation","Presentation Director","Customization Studio","Customize visual effect timing and animation presets",function()
-    OpenPreview("result");if previewPanel:IsVisible() then previewPanel.OpenPresentation()end
-end)
 Window.content:HookScript("OnSizeChanged",LayoutPreview)
 function Options.Show(pageKey)
     Widgets.CloseChoices()

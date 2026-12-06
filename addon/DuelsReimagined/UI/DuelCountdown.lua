@@ -1,7 +1,6 @@
 local _,ns=...
 -- Passive screen overlay. The detector remains the sole owner of duel state.
 local Settings,Motion=ns.Settings,ns.Motion
-local T=ns.PresentationTiming
 local V={};ns.DuelCountdown=V
 local root=CreateFrame("Frame","DuelsReimaginedCountdown",UIParent)
 root:SetSize(480,240);root:SetPoint("CENTER",UIParent,"CENTER",0,0)
@@ -290,7 +289,7 @@ function V.CreateEmbeddedGlyph(parent)
     emblem:SetSize(40,40);emblem:SetPoint("BOTTOM",title,"TOP",0,2)
     renderer.SetShowdown(emblem,title)
     local previousStyle,previousValue,previousFont,previousMotion,previousConfig
-    function frame.Paint(style,value,progress,showdown,config,timing)
+    function frame.Paint(style,value,progress,showdown,config)
         local font,reduced=Settings.Get("duelCountdownFont"),Settings.Get("reduceMotion")
         if style~=previousStyle or value~=previousValue or font~=previousFont or reduced~=previousMotion or config~=previousConfig then
             renderer.Font(value,false);renderer.ResetLayers(style,value,config)
@@ -298,10 +297,7 @@ function V.CreateEmbeddedGlyph(parent)
         end
         title:SetText("SHOWDOWN  ·  ROUND 1");title:SetShown(showdown==true);emblem:SetShown(showdown==true)
         for _,t in ipairs(renderer.sparks) do t:SetShown(not Settings.Get("reduceMotion")) end
-        if not Settings.Get("reduceMotion") then
-            local p=value=="FIGHT!" and T.FightProgress(progress,timing) or progress
-            renderer.RenderPreset(p,value=="FIGHT!",value)
-        end
+        if not Settings.Get("reduceMotion") then renderer.RenderPreset(progress,value=="FIGHT!",value) end
     end
     return frame
 end
@@ -554,7 +550,7 @@ function V.CreateEmbeddedRanked(parent)
     frame:SetSize(700,300);frame:EnableMouse(false)
     local scene=NewVersusRenderer(frame)
     local result,numberHost,numberRenderer,lastValue,lastStyle,lastConfig,lastFont,lastMotion
-    function frame.Paint(progress,value,style,config,timing)
+    function frame.Paint(progress,value,style,config)
         if not result then
             result=scene({{name="Shadowweaver",class="PRIEST",rating="1840"},
                 {name="Ironblade",class="WARRIOR",rating="1865"}})
@@ -579,12 +575,9 @@ function V.CreateEmbeddedRanked(parent)
             result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,-18)
         end
         local p=progress or 1
-        local reduced=Settings.Get("reduceMotion")
-        local fade=timing and timing.enterStyle=="fade"
-        p=T.Shape(p,timing and timing.enterStyle or "original",false)
-        result:SetAlpha(reduced and 1 or (fade and p or .70+.30*math.min(1,p*3)))
+        result:SetAlpha(Settings.Get("reduceMotion") and 1 or .70+.30*math.min(1,p*3))
         if result.clash then
-            if reduced or fade or p>=1 then result.clash.Reset() else result.clash.Draw(p) end
+            if Settings.Get("reduceMotion") or p>=1 then result.clash.Reset() else result.clash.Draw(p) end
         end
     end
     return frame
@@ -619,17 +612,12 @@ local function ShowStage(value,seconds)
         versus:SetAlpha(1)
         if firstEntrance and not Settings.Get("reduceMotion") then
             local clash=seconds>=.28 and versus.clash or nil
-            local base=math.min(clash and .68 or .18,seconds)
-            local timing=T.Plan("ranked",base,seconds-base,0)
-            local span=timing.entry
-            local fade=timing.enterStyle=="fade"
-            if fade and clash then clash.Reset();clash=nil end
+            local span=math.min(clash and .68 or .18,seconds)
             local function Enter(_,p)
                 if Settings.Get("reduceMotion") then
                     versus:SetAlpha(1);if clash then clash.Reset() end;return
                 end
-                p=T.Shape(p,timing.enterStyle,false)
-                versus:SetAlpha(fade and p or .70+.30*math.min(1,p*3))
+                versus:SetAlpha(.70+.30*math.min(1,p*3))
                 if clash then clash.Draw(p) end
             end
             Enter(nil,0);Motion.Value(animKey,0,1,span,Enter)
@@ -643,7 +631,6 @@ local function ShowStage(value,seconds)
     end
     for _,t in ipairs(sparks) do t:Show() end
     local span=math.max(.06,seconds)
-    local timing=fight and T.Plan("fight",span*.25,span*.50,span*.25) or nil
     local start=Now()
     RenderPreset(0,fight,value)
     -- Shared driver only. Wall clock gives stage-local keyframes even
@@ -651,7 +638,7 @@ local function ShowStage(value,seconds)
     Motion.Value(animKey,0,1,span,function(_,v)
         local now=Now()
         local p=v==1 and 1 or start and now and math.max(0,math.min(1,(now-start)/span)) or v
-        RenderPreset(fight and T.FightProgress(p,timing) or p,fight,value)
+        RenderPreset(p,fight,value)
         if v==1 then root:Hide() end
     end)
 end

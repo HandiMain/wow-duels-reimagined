@@ -900,20 +900,6 @@ do
     end
 end
 
--- Account-wide cosmetic presentation preferences. Detached drafts are
--- committed once, just as effect colors are; no player records are touched.
-function Settings.GetPresentationTiming()
-    local db=ReadDB()
-    local T=ns.PresentationTiming
-    return T.Validate(db and db.presentationTiming) or T.Default()
-end
-function Settings.SavePresentationTiming(config)
-    local safe=ns.PresentationTiming.Validate(config)
-    if not safe then return false end
-    WriteDB().presentationTiming=safe
-    return true
-end
-
 local function ValidCountdownFont(value)
     return type(value)=="string" and #value<=128 and
         (value:match("^builtin:.+") or value:match("^lsm:.+"))~=nil
@@ -1415,7 +1401,6 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.fontScale = Settings.Get("fontScale")
     db.fontOutline = Settings.Get("fontOutline")
     if db.effectColors~=nil then db.effectColors=Settings.GetEffectColors() end
-    if db.presentationTiming~=nil then db.presentationTiming=Settings.GetPresentationTiming() end
     db.duelCountdownStyle = Settings.Get("duelCountdownStyle")
     db.duelCountdownFont = Settings.Get("duelCountdownFont")
     db.duelCountdownSoundPack = Settings.Get("duelCountdownSoundPack")

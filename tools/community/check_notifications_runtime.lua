@@ -106,7 +106,6 @@ assert(loadfile(root.."Core/DuelistTitles.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/DuelistCollections.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."UI/NotificationContent.lua"))("DuelsReimagined",ns)
-assert(loadfile(root.."Core/PresentationTiming.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."UI/Notifications.lua"))("DuelsReimagined",ns)
 local card,events
 for _,f in ipairs(frames) do
