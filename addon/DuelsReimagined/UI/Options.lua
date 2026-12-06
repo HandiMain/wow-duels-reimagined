@@ -631,6 +631,12 @@ RegisterOption("resetIconPositions", "Reset icon positions",
     "Return the minimap and floating widget to their default locations",
     "interface", resetAccess)
 MarkPosition(resetAccess, accessCard, -332)
+typographyCard.layoutRecovery=Style.Action(typographyCard,"Layout recovery","footer")
+typographyCard.layoutRecovery:SetHeight(30)
+typographyCard.layoutRecovery:SetScript("OnClick",function()
+    if ns.DiagnosticsUI and ns.DiagnosticsUI.OpenRecovery then ns.DiagnosticsUI.OpenRecovery() end
+end)
+RegisterOption("layoutRecovery","Layout recovery","Review and restore an individual saved layout without resetting other preferences.","interface",typographyCard.layoutRecovery)
 -- A single ordered layout, independent from setting creation order.
 -- Shared rows retain their callbacks, tooltips, reset and sound owners.
 do
@@ -653,7 +659,7 @@ do
             Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(notificationsCard.featureHints),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
-            A(resetAccess,function()return HasWidget() or HasMinimap()end),
+            A(resetAccess,function()return HasWidget() or HasMinimap()end),A(typographyCard.layoutRecovery),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
         {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
             E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow)}},

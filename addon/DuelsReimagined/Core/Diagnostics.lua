@@ -270,6 +270,10 @@ end)
 Check("Addon CPU metrics","health",function()
     return ns.DiagnosticAudit.Performance()
 end)
+Check("Layout recovery","health",function()
+    if not ns.LayoutRecovery then return "SKIP","Layout preview unavailable." end
+    return ns.LayoutRecovery.Health()
+end)
 Check("Resource ownership trends","health",function()
     if not ns.DiagnosticAudit or not ns.DiagnosticAudit.ResourceHealth then
         return "SKIP","Manual resource comparison unavailable."

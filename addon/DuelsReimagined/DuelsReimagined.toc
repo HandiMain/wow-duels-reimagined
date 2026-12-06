@@ -124,6 +124,7 @@ UI\DuelCountdown.lua
 UI\DuelResult.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua
+UI\LayoutRecovery.lua
 UI\BurstReviewUI.lua
 UI\CombatReviewUI.lua
 UI\CombatMetricsUI.lua

@@ -385,16 +385,18 @@ local initialMode = Mode()
 miniButton:SetShown(Minimap and Minimap:IsShown() and
     (initialMode == "minimap" or initialMode == "both"))
 
-local function WidgetPosition()
-    local x, y = Settings.GetWidgetPosition()
-    local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
-    if SafeNumber(screenW) and SafeNumber(screenH) and screenW > 0 then
-        local width = widgetButton:GetWidth()
+function Access.FitWidgetPosition(x,y,screenW,screenH,width)
+    if SafeNumber(screenW) and SafeNumber(screenH) and screenW>0 and screenH>0 and SafeNumber(width) then
         local halfW = math.max(width / 2, screenW / 2)
         local halfH = math.max(width / 2, screenH / 2)
         x = math.max(-halfW + width / 2, math.min(halfW - width / 2, x))
         y = math.max(-halfH + width / 2, math.min(halfH - width / 2, y))
     end
+    return x,y
+end
+local function WidgetPosition()
+    local x,y=Settings.GetWidgetPosition()
+    x,y=Access.FitWidgetPosition(x,y,UIParent:GetWidth(),UIParent:GetHeight(),widgetButton:GetWidth())
     widgetButton:ClearAllPoints()
     widgetButton:SetPoint("CENTER", UIParent, "CENTER", x, y)
 end

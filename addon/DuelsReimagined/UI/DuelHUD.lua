@@ -1043,6 +1043,22 @@ function H.ScheduleTournamentRefresh()
         tournamentRetry=nil;H.Refresh()
     end)
 end
+-- Preview the current visible widget footprint using the same anchor format
+-- and scale units as ApplyPosition. Do not guess hidden or tournament sizes.
+function H.FitRecoveryPosition(x,y,format)
+    if dragging or tournamentActive or not root:IsShown() then return end
+    local point=Settings.Get("duelHUDGrowUp")==true and "BOTTOM" or "TOP"
+    if point~=(format or "TOP") then return end
+    local ratio=UIParent:GetEffectiveScale()/root:GetEffectiveScale()
+    local w,h=UIParent:GetWidth()*ratio,UIParent:GetHeight()*ratio
+    local rw,rh=root:GetWidth(),root:GetHeight()
+    if w<=0 or h<=0 or rw>w or rh>h then return end
+    local px,py=w*x,h*y+(format and 0 or HEIGHT/2)
+    local nx=math.max(rw/2,math.min(w-rw/2,px))
+    local ny=point=="TOP" and math.max(rh,math.min(h,py)) or math.max(0,math.min(h-rh,py))
+    if math.abs(nx-px)<.01 and math.abs(ny-py)<.01 then return x,y,format end
+    return nx/w,ny/h,point
+end
 function H.ApplyPosition()
     if dragging then return end
     local x,y,format=Settings.GetDuelHUDPosition()

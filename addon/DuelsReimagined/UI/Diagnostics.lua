@@ -37,7 +37,7 @@ local function Build()
     end
     local scroll=CreateFrame("ScrollFrame",nil,frame)
     scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-120)
-    scroll:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,66)
+    scroll:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,82)
     scroll:EnableMouseWheel(true)
     Style.Skin(scroll,C.body,{corner=8,edge=C.border,shine=.08,shade=.08})
     local box=CreateFrame("EditBox",nil,scroll)
@@ -49,7 +49,8 @@ local function Build()
     scroll:SetScrollChild(box)
     local text=""
     local shareText,localDetail,confirmLocal=false,false,false
-    local triageView,resourceView=false,false
+    local triageView,resourceView,layoutView=false,false,false
+    local layoutPreview,layoutSelected
     local updating=false
     local function Fit()
         -- Multi-line EditBox grows to its text automatically. It has no
@@ -60,7 +61,7 @@ local function Build()
         return scroll:GetHeight(),box:GetHeight(),scroll:GetVerticalScroll()
     end,function(v) scroll:SetVerticalScroll(v) end)
     local function SetText(v,share,isLocal)
-        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false
+        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false;layoutView=false
         text=v;updating=true
         box:SetText(v);box:SetCursorPosition(0);box:ClearFocus()
         Fit();scroll:SetVerticalScroll(0);bar:Refresh()
@@ -80,13 +81,14 @@ local function Build()
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
     local D=ns.Diagnostics
     local A=ns.DiagnosticAudit
-    local scan,copy,details,capture,availability,triage,resources
+    local scan,copy,details,capture,availability,triage,resources,layoutRecovery
     local function RefreshButtons()
         local busy=D.IsRunning()
-        scan:SetEnabled(not busy);copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
-        details:SetEnabled(not busy and (resourceView or D.GetLast()~=nil))
-        capture:SetEnabled(not busy)
-        scan.label:SetText(resourceView and "Take snapshot" or "Run Scan")
+        scan:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>0));copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
+        details:SetEnabled(not busy and (layoutView and ns.LayoutRecovery.CanUndo() or not layoutView and (resourceView or D.GetLast()~=nil)))
+        capture:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>1))
+        scan.label:SetText(layoutView and "Confirm adjustment" or resourceView and "Take snapshot" or "Run Scan")
+        if layoutRecovery then layoutRecovery:SetEnabled(not busy);layoutRecovery.label:SetText(layoutView and "Basic report" or "Layout recovery") end
         if resources then resources:SetEnabled(not busy);resources.label:SetText(resourceView and "Basic report" or "Resource check") end
         if availability then availability:SetEnabled(not busy)end
         if triage then
@@ -94,7 +96,7 @@ local function Build()
             triage:SetEnabled(not busy and r~=nil and r.triage~=nil)
             triage.label:SetText(triageView and "Basic report" or "Issue summary")
         end
-        capture.label:SetText(resourceView and "Reset baseline" or A.CaptureState()=="active" and "Stop error capture" or "Capture errors")
+        capture.label:SetText(layoutView and "Next adjustment" or resourceView and "Reset baseline" or A.CaptureState()=="active" and "Stop error capture" or "Capture errors")
     end
     local function Render()
         local r=D.GetLast()
@@ -110,8 +112,20 @@ local function Build()
         details.label:SetText("Sample memory");copy.label:SetText("Copy details")
         RefreshButtons()
     end
+    local function RenderLayout(message,keep)
+        if not keep then layoutPreview=ns.LayoutRecovery.Preview();layoutSelected=1 end
+        SetText(ns.LayoutRecovery.Report(layoutPreview,layoutSelected),nil,false);layoutView=true
+        status:SetText(message or "Review one adjustment before confirming. No settings have changed.")
+        details.label:SetText("Undo adjustment");copy.label:SetText("Copy report")
+        RefreshButtons()
+    end
+    View.ShowRecovery=RenderLayout
     scan=Button("Run Scan",20,78,174,"gold",function()
         if D.IsRunning() then return end
+        if layoutView then
+            local _,message=ns.LayoutRecovery.Apply(layoutPreview.items[layoutSelected])
+            RenderLayout(message);return
+        end
         if resourceView then
             local _,message=A.TakeResourceSnapshot();RenderResources(message);return
         end
@@ -126,6 +140,10 @@ local function Build()
     end)
     capture=Button("Capture errors",202,78,180,"dark",function()
         if D.IsRunning() then return end
+        if layoutView then
+            if #layoutPreview.items>1 then layoutSelected=layoutSelected%#layoutPreview.items+1 end
+            RenderLayout(nil,true);return
+        end
         if resourceView then
             A.ResetResourceSentinel();RenderResources("Baseline cleared. Memory samples are retained separately.");return
         end
@@ -139,6 +157,9 @@ local function Build()
     end)
     details=Button("Technical details",390,78,184,"dark",function()
         if D.IsRunning() then return end
+        if layoutView then
+            local _,message=ns.LayoutRecovery.Undo();RenderLayout(message);return
+        end
         if resourceView then
             local _,message=A.SampleResourceMemory();RenderResources(message);return
         end
@@ -157,6 +178,11 @@ local function Build()
     local bottom=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     bottom:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",20,49)
     bottom:SetText("Nothing is sent automatically. Review your report before sharing.")
+    layoutRecovery=Button("Layout recovery",0,0,158,"dark",function()
+        if D.IsRunning() then return end
+        if layoutView then Render() else RenderLayout() end
+    end)
+    layoutRecovery:ClearAllPoints();layoutRecovery:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,48)
     local function Footer(label,x,w,plate,fn)
         local b=Button(label,x,0,w,plate,fn)
         b:ClearAllPoints();b:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",x,16)
@@ -207,6 +233,11 @@ function View.Open()
     local scale=math.min(1,(UIParent:GetWidth()-30)/760,(UIParent:GetHeight()-30)/560)
     frame:SetScale(math.max(.35,scale))
     frame:Show();frame:Raise()
+end
+function View.OpenRecovery()
+    if not ns.LayoutRecovery then return end
+    View.Open()
+    if not ns.Diagnostics.IsRunning() and View.ShowRecovery then View.ShowRecovery() end
 end
 ns.Search.Register("diagnostics:open","Diagnostics","Addon Status",
     "Report a problem, addon health, captured Lua errors, copy support report",View.Open)
