@@ -5,7 +5,7 @@ Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi'
 ## Resume here
 
 - **Active candidate: B01 — Coordinated Duel Effects / BUILD AUTHORIZED, IMPLEMENTED.** Owner approved behavior and explicitly requested in-game implementation preserving settings and graphics. Automated and live verification pending. B02–B25 follow, then H01–H31. Discuss one candidate at a time: PROCEED / SKIP / MODIFY / DEFER. Preserve IDs and decisions. No fixed idea count: additional well-grounded candidates may be appended after owner agreement.
-- **Decisions: 1/56 selected (B01 built, verification pending).** Do not treat a recommendation, visual approval, or a roadmap entry as BUILD AUTHORIZED.
+- **Decisions: 2/56 selected (B01 built, regression repair pending; B02 concept in review).** Do not treat a recommendation, visual approval, or a roadmap entry as BUILD AUTHORIZED.
 - Source baseline: `922a94d892ccbfbfc4fc966655baae31b95a3c9a`, matching workflow [47639374375](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47639374375) completed success. S23 visual cleanup complete; S24 offline analytics preparation automated PASS, production collection/attribution still gated on real evidence. The separate [Social Diary roadmap](SOCIAL_DIARY_ROADMAP.md), [S24 evidence gate](S24_METER_RESEARCH.md) and [release register](RELEASE_VERIFICATION.md) remain authoritative for their scope.
 - Owner cannot perform live testing until December 15, 2026. Ideas needing live evidence stay planned/conditional, not certified. Work offline only after explicit authorization. Do not revive skipped/deferred older candidates by renaming them; explicitly reconsider where noted. Release blockers outrank optional expansion. No release/main merge or new public feature claims.
 - For every candidate: inspect relevant Polestar source first, then Social Diary (standing instruction) and the originating reference; inspect actual DR owner/callers and client APIs. Discuss purpose, UI, behavior, empty/error states, settings, dependencies/exclusions, risk and tests. Major visual work requires realistic in-game concept approval then explicit build permission. Use one owner; no unapproved extras. Record commit and exact test evidence. After two regression-producing fixes stop/re-audit last verified baseline. Keep temporary samples isolated, remove after acceptance, keep offline tests outside installed addon.
@@ -25,7 +25,7 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 | ID | Idea | Area | Priority | Complexity / main gate | Decision |
 |---|---|---|---|---|---|
 | B01 | Coordinated Duel Effects | Visual / technical | High | Medium; cancellation and combat tests | PROCEED / IMPLEMENTED-UNTESTED |
-| B02 | Complete Duel Flow Preview | Visual / UX | High | Medium | UNDECIDED |
+| B02 | Complete Duel Flow Preview | Visual / UX | High | Medium | PROCEED / CONCEPT IN REVIEW |
 | B03 | Screen-Safe Effects | Visual / accessibility | High | Medium; resolution QA | UNDECIDED |
 | B04 | Effect Color Designer | Visual / customization | Medium | Low–medium | UNDECIDED |
 | B05 | Presentation Timing | Visual / motion | Medium | Medium; timing boundaries | UNDECIDED |
@@ -118,13 +118,26 @@ Re-inspected Polestar UI/Toasts.lua 214–390 (bounded placement, independent to
 
 ### B02 — Complete Duel Flow Preview
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** High. **Complexity / gates:** Medium.
+**Decision / status:** PROCEED / CONCEPT IN REVIEW (B01 regression gate must pass before build). **Area:** Visual / UX. **Priority:** High. **Complexity / gates:** Medium.
 
 - **What / behavior:** Play one isolated sample sequence from invitation through result inside the existing Options Studio.
 - **Why useful:** Lets players see how their chosen countdown, audio, effects and result look together without finding an opponent.
 - **How we would improve/adapt it:** Reuse the same embedded renderers and existing preference values. Preview owns its own clock and cancel action, never detector events, fake duel records, achievement/rank changes or live audio handles. Keep individual previews. B01 contract first if required. This is a narrower reconsideration of R18 unified preview, not automatic approval.
 - **Reference leads and existing owners:** Core/EffectCoordinator.lua; UI/PresentationMover.lua 644–688; UI/CustomSettings.lua preview/test sound paths; Polestar_Options/UI/Preview.lua 911–979; DR UI/OptionsPreview.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+#### Proposed B02 behavior contract — 2026-12-06
+
+Owner selected Proceed. Reopened Polestar_Options/UI/Preview.lua 911–979 (isolated clipped preview host and fit-to-room geometry), Social Diary UI/Windows/Reunion/Queue.lua 30–100 (generation-guarded callbacks and lifecycle cleanup), BurstFX UI/PresentationMover.lua 644–688 (preview lifecycle serial), Core/EffectCoordinator.lua 56–137 (scoped activation, ownership and release). Inspected actual DR UI/OptionsPreview.lua: existing Effect and State selectors, clipped viewport, Sync sounds, embedded countdown/ranked/result/notification renderers, shared Motion, CanPlay idle/combat check, Stop and hide/event cleanup. No copied source. Existing preview is already a useful foundation; no second Studio or live detector simulation.
+
+- Add one Full Duel Flow entry in existing Effect selector; show a compact mode selector (Unranked / Ranked / Showdown) and outcome selector (Victory / Defeat), using existing controls and responsive layout. Keep all current individual previews. No background screenshot, new character art, or independent settings area. One Play/Stop button and short phase caption; use current artwork and settings only.
+- Sample sequence: unranked or Showdown countdown (existing selected style or Showdown style); ranked uses existing VS composition through the 3/2/1 stages, not extra introduction delay. Existing FIGHT renderer, a brief clearly labeled sample interval, current victory/defeat result, then one example achievement notification if enabled. No fake rank change or invented match result presented as actual. Showdown requires actual existing supported embedded presentation contract; don't claim a full Bo3/Bo5 simulation. Mode and outcome remain temporary UI state; no persisted preview preferences.
+- Each effect obeys its existing enable setting; skip disabled segments with clear hint. If all selected elements disabled or no safe preview available, explain and disable Play. Sync sounds controls only preview audio; use existing PreviewCue/Stop("preview"), never play live owner audio or alter sound settings. One bounded private stage clock, existing Motion interpolation, Reduce Motion retains actual sample timing but static visuals. Guard generation and identity; no indefinite loops, permanent polling, real game timer changes, or extra gameplay event producer.
+- Stop immediately on close, page/effect/mode/outcome change, settings refresh, world transition, combat, fresh duel challenge, Edit Mode or relevant loss of safe context. No stale callbacks or overlapping audio; return to a stable static sample. Never enter the live notification queue, DuelResult.Show, DuelDetection, ranking, achievement, persistence or network paths. No new in-game fake history, timer in idle, or real reward.
+- Tests: modes/outcomes, renderer reuse, stage ordering and skip rules, Reduce Motion, sync off, stop/restart and stale timer, combat/duel/world/hidden cancellation, viewport resize and font scale, no gameplay writes/queue/timer leak. Both-client actual visual/audio verification deferred until Dec 15.
+- B01 current matching run 47642175832 failed 1/34: check_notifications_runtime.lua:400 preview assertion. Fixture inherited hud:Hide() from previous instance-notice tests. Restore HUD and clear metadata before B01 fixture enables notifications. Keep runtime HUD visibility protection unchanged. Fresh checks pending. Do not implement B02 until B01 passes.
+
+**Approval gate:** owner to approve this addition's concept and explicitly authorize implementation. No B02 runtime changes. 
 
 ### B03 — Screen-Safe Effects
 
@@ -677,3 +690,5 @@ Re-inspected Polestar UI/Toasts.lua 214–390 (bounded placement, independent to
 | 2026-12-06 | B01 | PROCEED | Source-level behavior contract proposed; awaiting explicit concept/build approval. No runtime changes. |
 
 2026-12-06 — B01 explicit build authorization. Re-read Polestar UI/Toasts.lua 214–390, Social Diary UI/Windows/Reunion/Queue.lua 30–154, BurstFX Core/EffectCoordinator.lua 1–137 and Core/Audio.lua 18–60. Adopt scoped ownership and generation checks, not a copied exclusive lock. Existing result owner exposes a read-only reservation from its shared exact eligibility predicate, live pending/current state and unconsumed terminal evidence. Notifications keep one queue with at most one suspended ordinary card, preserve remaining expiry and sound flags; real warnings pass the cosmetic hold. Deferred release rechecks reservation. Result/countdown timer identity guards; live boundary onset suppresses decorative edge only, not the result card. No new graphics, settings, animation engine, permanent polling, data or competitive changes. Standalone previews do not acquire live reservations. Automated tests expanded; CI pending. Actual appearance/audio/edge priorities and real Showdown/tournament sequences remain live unverified.
+
+2026-12-06 — B01 CI 47642175832: 33/34, 366 Python tests ran, failure at check_notifications_runtime.lua:400. Correct fixture setup (restore HUD visibility after instance notice test and neutralize version before preview), no production visibility change. B02 selected Proceed, concept recorded, build not authorized. Pending B01 exact-commit automated results.

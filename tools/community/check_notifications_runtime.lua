@@ -394,6 +394,8 @@ end
 -- detached result reservation. Previews never enter the held queue.
 do
     prefs.notificationEnabled=false;N.Refresh();flush()
+    -- Earlier instance-notice tests intentionally hid the regular HUD.
+    hud:Show();hud.scripts.OnShow();version=nil
     prefs.notificationEnabled=true;prefs.notificationSounds=true
     local reserved=false
     ns.DuelResult={BlocksNotifications=function()return reserved end}
