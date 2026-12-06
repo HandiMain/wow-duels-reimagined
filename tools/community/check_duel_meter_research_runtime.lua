@@ -33,14 +33,14 @@ local function Fixture(kind)
     local function Publish(s)snapshot=s;if listener then listener(s)end end
     local function Event(e)if frame and frame.events[e] then frame.event(frame,e)end end
     local f={p=p,api=api,secret=secret,row=localRow}
-    function f.Accept()
-        Publish({scope="LOCAL",state="accepted",active={id=11,kind="standard",player={guid="Player-1-Me",display="Hidden Me Name"},opponent={guid="Player-1-Peer",display="Hidden Peer Name"}}})
+    function f.Accept(kind,direction,mode)
+        Publish({scope="LOCAL",state="accepted",active={id=11,kind=kind or "standard",direction=direction or "incoming",duelMode=mode,player={guid="Player-1-Me",display="Hidden Me Name"},opponent={guid="Player-1-Peer",display="Hidden Peer Name"}}})
     end
     function f.Combat(on)
         combat=on;now=now+1;Event(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
     end
-    function f.End()
-        Publish({scope="LOCAL",state="idle",last={id=11,finishObserved=true,outcomeObserved=true,outcome="won"}})
+    function f.End(kind,mode)
+        Publish({scope="LOCAL",state="idle",last={id=11,kind=kind,duelMode=mode,finishObserved=true,outcomeObserved=true,outcome="won"}})
     end
     function f.SetSessions(v)sessions=v end
     function f.Fire()local t=timer;assert(t and not t.cancelled);now=now+1;t.fn();return t end
@@ -87,4 +87,18 @@ do
     local g=Fixture("retail");assert(g.p.Arm());g.Fire()
     assert(g.p.GetReport():find("No duel started",1,true) and g.ResourcesEmpty())
 end
-print("S24 research probe: PASS (Retail/Forever mocks, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")
+do
+    local f=Fixture("retail");assert(f.p.Arm());f.Accept("unclassified","outgoing")
+    assert(f.p.IsActive() and f.Reads()==1,"native outgoing challenge may be researched")
+    f.Combat(true);f.End("unclassified");f.Combat(false)
+    f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
+    for i=1,5 do f.Fire() end
+    assert(f.p.GetReport():find("Detector: unclassified / outgoing",1,true) and f.ResourcesEmpty())
+    for _,v in ipairs({{"unclassified","unknown"},{"death_duel","incoming"},{"standard","incoming","tournament"},{"standard","incoming","showdown"}})do
+        local g=Fixture("forever");assert(g.p.Arm());g.Accept(unpack(v))
+        assert(not g.p.IsActive() and g.Reads()==0 and g.ResourcesEmpty(),"excluded duel cannot read baseline")
+    end
+    local g=Fixture("retail");assert(g.p.Arm());g.Accept("unclassified","outgoing")
+    g.Combat(true);g.End("death_duel");assert(not g.p.IsActive() and g.ResourcesEmpty())
+end
+print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing eligibility, excluded modes, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")

@@ -185,6 +185,7 @@ local function Build(api,detector,client)
         if a.remove then pcall(a.remove) end
         local report={"S24 METER RESEARCH — NOT VERIFIED DUEL STATISTICS", "Client: "..a.client,
             "Result: "..reason.."; outcome "..(a.outcome or "not observed"),
+            "Detector: "..(a.kind or "not observed").." / "..(a.direction or "not observed"),
             "Duel elapsed including countdown: "..ShowNumber(a.elapsed).."; combat starts/ends "..a.starts.."/"..a.ends,
             "Opponent GUID at countdown: "..(a.peerGuid and "readable" or "unavailable").."; player GUID: "..(a.meGuid and "readable" or "unavailable"),
             "Baseline sessions: "..(a.baselineCount or "unavailable").."; attempts "..#a.attempts.."/"..ATTEMPTS}
@@ -239,7 +240,11 @@ local function Build(api,detector,client)
         if not a or not s or s.scope~="LOCAL" then return end
         if not a.cycle and s.state=="accepted" and s.active then
             local duel=s.active
-            if duel.kind~="standard" or duel.duelMode=="tournament" or duel.tournamentSession or duel.showdownSession then
+            -- Native outgoing calls are deliberately unclassified by the
+            -- detector. Allow that observed origin for research only; the
+            -- verified result gate still applies and no stats are saved.
+            local ordinary=duel.kind=="standard" or (duel.kind=="unclassified" and duel.direction=="outgoing")
+            if not ordinary or duel.duelMode=="tournament" or duel.tournamentSession or duel.duelMode=="showdown" or duel.showdownSession then
                 Finish("Not a standard open-world research duel");return
             end
             if not ClearCombat() or not OpenWorld() then Finish("Countdown began in unsafe state");return end
@@ -247,7 +252,8 @@ local function Build(api,detector,client)
             if not m then Finish("Meter not available at countdown");return end
             a.baseline,a.baselineCount=Sessions(m)
             if not a.baseline then Finish("Baseline session list unreadable");return end
-            a.cycle=duel.id;a.started=Clock()
+            a.cycle=duel.id;a.started=Clock();a.kind=duel.kind
+            a.direction=duel.direction=="outgoing" and "outgoing" or duel.direction=="incoming" and "incoming" or "unknown"
             a.meGuid,a.meName=Identity(duel.player)
             a.peerGuid,a.peerName=Identity(duel.opponent)
             if not a.started then Finish("Clock unavailable");return end
@@ -255,7 +261,9 @@ local function Build(api,detector,client)
         elseif a.cycle and s.active and s.active.id~=a.cycle then Finish("Another duel started")
         elseif a.cycle and not a.outcome and s.state=="idle" and s.last and s.last.id==a.cycle then
             local result=s.last
-            if not result.finishObserved or not result.outcomeObserved or result.conflict or result.reason=="world_transition" then
+            if not result.finishObserved or not result.outcomeObserved or result.conflict or result.reason=="world_transition"
+                or result.kind=="death_duel" or result.duelMode=="tournament" or result.tournamentSession
+                or result.duelMode=="showdown" or result.showdownSession then
                 Finish("Duel result incomplete");return
             end
             local outcome=Plain(result.outcome,"string")
