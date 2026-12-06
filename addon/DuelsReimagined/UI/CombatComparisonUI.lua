@@ -99,6 +99,8 @@ function U.New(parent,jump)
     local metrics=Panel(root);metrics.title=Text(metrics,17,C.pale);metrics.rows={}
     local spells=Panel(root);spells.title=Text(spells,17,C.pale);spells.rows={};spells.empty=Text(spells,12,C.muted,"LEFT",true)
     local summary=Panel(root);summary.title=Text(summary,17,C.pale);summary.body=Text(summary,13,C.text,"LEFT",true)
+    local burst=Panel(root);burst.title=Text(burst,17,C.pale);burst.hint=Text(burst,12,C.muted,"LEFT",true);burst.rows={}
+    local burstViolet={.76,.56,.98,1}
     local selection,other,history
     local function Button(p)
         local b=S.Action(p,"","footer",{plate="dark",tooltip=false,minimumFont=9,refitOnText=true})
@@ -124,8 +126,39 @@ function U.New(parent,jump)
             At(cell,p,lw+(j-1)*(cw+5),y,cw,29);cell:Show()
         end
     end
+    local function DrawBurst(model,y,w,id,pid)
+        HideRows(burst)
+        if not model or #model.rows==0 then burst:Hide();return y end
+        local items={}
+        local function Start(d)
+            if not d then return "Not observed" end
+            return Time(d.ms)..(d.activation and " • cast" or not d.started and " • partial" or "")
+        end
+        local function Span(d)
+            if not d or d.activation then return "—" end
+            return Time(d.span)..(d.complete and "" or " • partial")
+        end
+        local function Overlap(d)
+            if not d or d.activation then return "—" end
+            return d.overlap>0 and (Time(d.overlap)..(d.complete and "" or " • partial")) or "None observed"
+        end
+        for _,v in ipairs(model.rows)do
+            items[#items+1]={name=v.name.." • first observed",a=Start(v.left),b=Start(v.right),ma=v.left,mb=v.right,heading=true}
+            items[#items+1]={name="   Observed span",a=Span(v.left),b=Span(v.right),ma=v.left,mb=v.right}
+            items[#items+1]={name="   Combined-effect overlap",a=Overlap(v.left),b=Overlap(v.right),ma=v.left,mb=v.right}
+        end
+        local h=90+#items*35
+        At(burst,root,0,y,w,h);burst:Show()
+        Put(burst.title,burst,12,8,w-24,25,"Burst windows • selected / comparison",burstViolet)
+        Put(burst.hint,burst,12,34,w-24,47,model.context.." First observed aura window per effect; cast-only if unavailable. Partial spans are not full durations. Click a value to inspect the timeline.",C.muted,true)
+        for i,v in ipairs(items)do
+            RowPaint(burst,i,82+(i-1)*35,w,v.name,v.a,v.b,id,pid,v.ma,v.mb)
+            burst.rows[i].name:SetTextColor(unpack(v.heading and burstViolet or C.text))
+        end
+        return y+h+10
+    end
     function V.Hide(clear)
-        root:Hide();HideRows(metrics);HideRows(spells)
+        root:Hide();HideRows(metrics);HideRows(spells);HideRows(burst);burst:Hide()
         if clear then selection,other,history=nil,nil,nil end
     end
     function V.Draw(w,top,a,id,b,pid,m,index,total)
@@ -133,7 +166,8 @@ function U.New(parent,jump)
         Put(title,root,4,0,w-8,29,"Compare Your Duels")
         if not m then
             selection,other,history=nil,nil,nil
-            for _,p in ipairs({heads[1],heads[2],graph,metrics,spells,summary})do p:Hide()end
+            for _,p in ipairs({heads[1],heads[2],graph,metrics,spells,summary,burst})do p:Hide()end
+            HideRows(burst)
             Put(context,root,4,34,w-8,70,"Complete another eligible duel on this client or select a different saved duel.",C.muted,true)
             root:SetHeight(108);return top+108
         end
@@ -160,6 +194,7 @@ function U.New(parent,jump)
         HideRows(metrics)
         for i,r in ipairs(items)do RowPaint(metrics,i,40+(i-1)*35,w,r[1],r[2],r[3],id,pid,r[4],r[5])end
         y=y+mh+10
+        y=DrawBurst(m.burst,y,w,id,pid)
         local n=math.min(12,#m.shared);local sh=50+math.max(1,n)*39
         At(spells,root,0,y,w,sh);spells:Show();Put(spells.title,spells,12,8,w-24,25,"Shared abilities • count / first use")
         HideRows(spells);spells.empty:SetShown(n==0)

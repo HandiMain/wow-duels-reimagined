@@ -4,7 +4,7 @@ Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi'
 
 ## Resume here
 
-- **Next candidate: B09 — Burst Window Comparisons / IDEA.** B08 visual layout accepted by owner on 2026-12-06; live aura evidence remains unverified. B08 visual polish baseline `49328f3` passed workflow 47660645347. Temporary visual sample and command removed in this cleanup; offline regression fixtures retained.
+- **Next candidate: B09 — integrated burst comparison extension / IMPLEMENTED-UNTESTED.** B08 visual layout accepted by owner on 2026-12-06; live aura evidence remains unverified. B08 visual polish baseline `49328f3` passed workflow 47660645347. Temporary visual sample and command removed in this cleanup; offline regression fixtures retained.
 - B04 visual behavior accepted; B05 reverted by owner; B06 interface click feedback accepted (live duel audio arbitration still unverified); B07 permanently skipped (BurstFX reference only).
 - Source baseline: `922a94d892ccbfbfc4fc966655baae31b95a3c9a`, matching workflow [47639374375](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47639374375) completed success. S23 visual cleanup complete; S24 offline analytics preparation automated PASS, production collection/attribution still gated on real evidence. The separate [Social Diary roadmap](SOCIAL_DIARY_ROADMAP.md), [S24 evidence gate](S24_METER_RESEARCH.md) and [release register](RELEASE_VERIFICATION.md) remain authoritative for their scope.
 - Owner can perform solo in-game UI checks; two-account verification planned for December 15, 2026. Peer or live aura evidence must not be certified from visual samples. Work only after explicit authorization. Do not revive skipped/deferred older candidates by renaming them; explicitly reconsider where noted. Release blockers outrank optional expansion. No release/main merge or new public feature claims.
@@ -32,7 +32,7 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 | B06 | Intelligent Audio Coordination | Technical / UX | High | Medium; live audio verification | SOLO UI VERIFIED; live duel audio pending |
 | B07 | BurstFX Integration | New optional integration | High | Medium–high; two-addon test | SKIP |
 | B08 | Personal Burst Window Analysis | Duel-specific / research | High potential | High; research and live verification | VISUAL VERIFIED; live evidence pending |
-| B09 | Burst Window Comparisons | Duel-specific / analytics | High potential | High; depends on B08 | UNDECIDED |
+| B09 | Burst Window Comparisons | Duel-specific / analytics | High potential | High; depends on B08 | INTEGRATED; LIVE EVIDENCE PENDING |
 | B10 | Improved Preparation Context | Duel-specific / UX | High | Low–medium | UNDECIDED |
 | B11 | Advanced Layout Calibration | Visual / tools | High | Medium | UNDECIDED |
 | B12 | Interactive Landing Artwork | Visual | Medium | Medium; measure before retaining | UNDECIDED |
@@ -216,7 +216,7 @@ Source recheck: Polestar_Options/UI/Controls.lua 24–43, 216–280 (native swat
 
 ### B09 — Burst Window Comparisons
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / analytics. **Priority:** High potential. **Complexity / gates:** High; depends on B08.
+**Decision / status:** PROCEED / IMPLEMENTED-UNTESTED as a narrow extension of existing Comparison; no standalone page. Owner authorized immediate integration 2026-12-06. First observed effect start, span and union of observed overlaps; compatible recorded class/build and Retail spec required, Forever spec unknown disclosed. Live B08 evidence remains unverified. **Area:** Duel-specific / analytics. **Priority:** High potential. **Complexity / gates:** High; depends on B08.
 
 - **What / behavior:** Compare verified self-window timing, overlap with own observed spells and recovery context across two compatible recorded duels.
 - **Why useful:** Makes the new Comparison tab more actionable without inventing performance grades.

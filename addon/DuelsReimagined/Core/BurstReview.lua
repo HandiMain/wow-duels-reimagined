@@ -205,3 +205,70 @@ function B.Status(w)
     if w.status=="boundary" then return w.started and "Active at duel end" or "Partial • active at end" end
     return w.started and "Observed window" or "Start not observed"
 end
+
+-- Compare the first observed window of each supported effect, not a guessed
+-- pairing of nth casts. Preserve partial observations and do not infer
+-- unobserved uptime. Overlaps are unioned, not double counted.
+local function OverlapSpan(w)
+    local intervals={}
+    for _,v in ipairs(w.overlaps)do
+        intervals[#intervals+1]={start=v.start,finish=v.finish}
+    end
+    table.sort(intervals,function(a,b)return a.start<b.start end)
+    local total,first,last=0,nil,nil
+    for _,v in ipairs(intervals)do
+        if not last or v.start>last then
+            if last then total=total+last-first end
+            first,last=v.start,v.finish
+        else last=math.max(last,v.finish)end
+    end
+    return total+(last and last-first or 0)
+end
+function B.Compare(a,b,x,y)
+    local out={rows={}}
+    if not a or not b or a.client~=b.client or a.scope~=b.scope then
+        out.reason="Different recording scope or client.";return out
+    end
+    local ea,eb=a.evidence or {},b.evidence or {}
+    if not ea.burst or not eb.burst then
+        out.reason="Both duels need burst evidence recorded by the current recorder.";return out
+    end
+    if not ea.class or ea.class~=eb.class or not ea.build or ea.build~=eb.build then
+        out.reason="Matching recorded player class and game build required.";return out
+    end
+    if a.client=="retail" and (not ea.spec or ea.spec~=eb.spec) then
+        out.reason="Matching recorded player specialization required.";return out
+    end
+    -- Forever records class/build, not specialization. Show that limitation
+    -- rather than implying identical talent builds.
+    out.context=a.client=="forever" and "Same class and build; specialization not recorded." or "Same recorded specialization and build."
+    local left,right=B.Project(a,x),B.Project(b,y)
+    local map,order={},{}
+    local function Collect(model,side)
+        for _,w in ipairs(model.windows)do
+            local row=map[w.id]
+            if not row then row={id=w.id,name=w.name};map[w.id]=row;order[#order+1]=row end
+            local old=row[side]
+            -- Prefer the first actual aura observation; activation-only is
+            -- shown only when no aura window was observed for that effect.
+            if not old or old.status=="activation" and w.status~="activation" then row[side]=w end
+        end
+    end
+    Collect(left,"left");Collect(right,"right")
+    table.sort(order,function(a,b)if a.name==b.name then return a.id<b.id end;return a.name<b.name end)
+    for _,row in ipairs(order)do
+        local function Detail(w)
+            if not w then return nil end
+            local d={ms=w.start,status=B.Status(w),activation=w.status=="activation",
+                complete=w.started and w.status=="ended",started=w.started}
+            if not d.activation then
+                d.span=w.finish-w.start
+                d.overlap=OverlapSpan(w)
+            end
+            return d
+        end
+        out.rows[#out.rows+1]={id=row.id,name=row.name,left=Detail(row.left),right=Detail(row.right)}
+    end
+    if #out.rows==0 then out.reason="No supported offensive windows or activations observed in either duel." end
+    return out
+end

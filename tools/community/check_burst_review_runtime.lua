@@ -114,3 +114,29 @@ for _,path in ipairs({"DuelsReimagined.toc","Core/Commands.lua","UI/CombatReview
     end
 end
 print("Burst Review production cleanup: PASS (sample and temporary route removed; offline QA retained)")
+
+-- B09 is a projection inside the existing Comparison page, not another
+-- recorder. Compare only compatible evidence and never sum double overlap.
+local function Recorded(spec,windows)
+    return {client="retail",scope="LOCAL",elapsed=12000,rows={},
+        evidence={class="PRIEST",spec=spec,build="71263",burst={version=1,reads=8,gaps=0,omitted=0,windows=windows}}}
+end
+local function Win(id,start,finish,status,started)
+    return {id=id,start=start,finish=finish,status=status or "ended",started=started~=false}
+end
+local a=Recorded(258,{Win(194249,1000,9000),Win(10060,2000,6000),Win(190319,3000,7000)})
+local b=Recorded(258,{Win(194249,2000,8000,"boundary"),Win(10060,3000,4000)})
+local analysis={activations={},samples={}}
+local m=B.Compare(a,b,analysis,analysis)
+local map={};for _,v in ipairs(m.rows)do map[v.id]=v end
+assert(#m.rows==3 and map[194249].left.span==8000 and map[194249].left.overlap==5000)
+assert(map[194249].right.span==6000 and not map[194249].right.complete and map[194249].right.overlap==1000)
+assert(map[190319].right==nil and map[194249].left.ms==1000)
+b.evidence.spec=257;assert(#B.Compare(a,b,analysis,analysis).rows==0);b.evidence.spec=258
+b.evidence.build="1";assert(#B.Compare(a,b,analysis,analysis).rows==0);b.evidence.build="71263"
+local backup=b.evidence.burst;b.evidence.burst=nil;assert(#B.Compare(a,b,analysis,analysis).rows==0);b.evidence.burst=backup
+b.evidence.burst.windows={};b.rows={{id=228260,ms=2000,event="success"}}
+m=B.Compare(a,b,analysis,analysis)
+for _,v in ipairs(m.rows)do if v.id==194249 then assert(v.right.activation and v.right.span==nil and v.right.overlap==nil)end end
+assert(a.evidence.burst.windows[1].span==nil)
+print("Burst Comparison: PASS (scope/build/spec, first observed windows, partial data, overlap union, missing values, read-only projection)")
