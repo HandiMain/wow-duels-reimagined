@@ -474,20 +474,7 @@ function R.New(parent)
         for i,t in ipairs(tabs) do t:SetAlpha(filters[i][1]==filter and 1 or .72);t.label:SetTextColor(unpack(filters[i][1]==filter and C.pale or C.muted)) end
         listTitle:SetText("Observed spell events ("..#items..")");Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
     end
-    function D.Layout(w,available,afterTimeline)
-        width=math.max(620,w);local compact=width<900;local bodyY=compact and 426 or 395
-        D.burstOffset=0
-        if D.burstTimeline then
-            local _,count=ns.BurstReviewUI.Tracks(D.burstModel)
-            D.burstOffset=count*24
-        end
-        bodyY=bodyY+D.burstOffset
-        if D.burstDetails then
-            bodyY=D.burstDetails.Draw(D.burstModel,D.burstIndex,bodyY,width)
-        end
-        if afterTimeline then bodyY=afterTimeline(bodyY,width) end
-        local side=math.floor(width*.39);local lw=width-side-12
-        local bodyH=math.max(335,(available or 0)-bodyY-45);height=bodyY+bodyH+45;f:SetSize(width,height)
+    local function LayoutTimelineHeader(compact)
         At(summary,f,0,0,width,66);At(crest,summary,10,9,48,48);Bound(outcome,summary,64,5,width*.27-65,32,12);Bound(client,summary,64,36,width*.27-65,20,10)
         local x=width*.27;local mw=(width-x-8)/4
         for i,m in ipairs(metric) do Bound(m.name,summary,x+(i-1)*mw,8,mw-4,17,9);Bound(m.value,summary,x+(i-1)*mw,27,mw-4,28,12) end
@@ -505,6 +492,22 @@ function R.New(parent)
             At(lane.line,timeline,LANE_LEFT,y+15,TrackWidth(width),1)
         end
         At(annotationLabel,timeline,10,258+D.burstOffset,86,15)
+    end
+    function D.Layout(w,available,afterTimeline)
+        width=math.max(620,w);local compact=width<900;local bodyY=compact and 426 or 395
+        D.burstOffset=0
+        if D.burstTimeline then
+            local _,count=ns.BurstReviewUI.Tracks(D.burstModel)
+            D.burstOffset=count*24
+        end
+        bodyY=bodyY+D.burstOffset
+        if D.burstDetails then
+            bodyY=D.burstDetails.Draw(D.burstModel,D.burstIndex,bodyY,width)
+        end
+        if afterTimeline then bodyY=afterTimeline(bodyY,width) end
+        local side=math.floor(width*.39);local lw=width-side-12
+        local bodyH=math.max(335,(available or 0)-bodyY-45);height=bodyY+bodyH+45;f:SetSize(width,height)
+        LayoutTimelineHeader(compact)
         At(list,f,0,bodyY,lw,bodyH);At(listTitle,list,12,7,lw-24,24);At(columns,list,12,32,lw-24,20)
         At(scroll,list,9,55,lw-31,bodyH-65)
         local detailH=math.max(204,bodyH-135);At(detail,f,lw+12,bodyY,side,detailH)
