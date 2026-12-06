@@ -267,6 +267,7 @@ local function ConnectClick(button, isWidget)
     end)
     button:SetScript("OnClick", function(self, which)
         if which=="RightButton" and not isWidget and not self.duelsDragging then
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             OpenQuickActions(self);return
         end
         if which ~= "LeftButton" or self.duelsDraggedThisPress then return end

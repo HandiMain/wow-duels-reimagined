@@ -403,6 +403,7 @@ local function Card()
     end)
     star:SetScript("OnClick",function()
         if b.name and Settings.ToggleWarGamesArenaFavorite then
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             Settings.ToggleWarGamesArenaFavorite(b.name)
             Picker.Refresh()
         end

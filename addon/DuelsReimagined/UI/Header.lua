@@ -168,7 +168,10 @@ end
 
 local close = HeaderButton("Close", "Close", "Close Duels Reimagined.")
 close:SetPoint("RIGHT", header, "RIGHT", -19, 0)
-close:SetScript("OnClick", function() frame:Hide() end)
+close:SetScript("OnClick", function()
+    if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end
+    frame:Hide()
+end)
 
 local foldButton = HeaderButton("FoldUp", "Fold window",
     "Collapse to the header without closing. Click again to unfold.")

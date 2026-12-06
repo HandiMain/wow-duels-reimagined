@@ -44,9 +44,18 @@ end
 function A.Bind(button,cue)
     if not button or button._duelsInterfaceSoundBound then return end
     button._duelsInterfaceSoundBound=true
+    -- Capture eligibility before the action changes pages, hides a popup,
+    -- or disables its own button. Play after the action so an explicit
+    -- page/open/close/confirm cue can still take priority.
+    local eligible
+    button:HookScript("PreClick",function(self,mouse)
+        eligible=mouse=="LeftButton" and not self._duelsInterfaceSoundSilent and self.available~=false and
+            (not self.IsEnabled or self:IsEnabled()) and (not self.IsVisible or self:IsVisible())
+    end)
     button:HookScript("OnClick",function(self,mouse)
-        if mouse~="LeftButton" or self._duelsInterfaceSoundSilent or self.available==false or
-            (self.IsEnabled and not self:IsEnabled()) or (self.IsVisible and not self:IsVisible()) then return end
+        local accepted=eligible
+        eligible=nil
+        if not accepted or mouse~="LeftButton" or self._duelsInterfaceSoundSilent then return end
         A.Play(cue or "click")
     end)
 end

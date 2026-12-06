@@ -640,6 +640,7 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
             local cell={button=b,bg=bg,label=label,dot=dot};cells[i]=cell
             b:SetScript("OnClick",function()
                 if cell.value==nil or not b:IsEnabled() then return end
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
                 if historyDates then
                     local action=callback
                     local key=model.CalendarMonth(year,month).first+cell.value-1

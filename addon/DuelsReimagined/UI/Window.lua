@@ -396,6 +396,7 @@ scaleResetIcon:SetAllPoints(scaleReset)
 scaleResetIcon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Controls\\reset.tga")
 Chrome.Sharp(scaleResetIcon)
 scaleReset:SetScript("OnClick", function()
+    if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end
     Settings.Reset("menuScale")
 end)
 ns.Tooltips.Bind(scaleReset, { title = "Reset Menu Scale",
@@ -630,7 +631,10 @@ grip:SetScript("OnMouseUp", function(_, button)
     GripFeedback(grip:IsMouseOver() and 0.62 or 0, Motion.Duration("quick"))
 end)
 grip:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then Window.ResetSize() end
+    if button == "RightButton" then
+        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end
+        Window.ResetSize()
+    end
 end)
 grip:SetScript("OnEnter", function()
     GripFeedback(pressed and 0.94 or 0.62, Motion.Duration("quick"))

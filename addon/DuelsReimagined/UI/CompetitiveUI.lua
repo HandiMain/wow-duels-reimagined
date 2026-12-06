@@ -206,7 +206,12 @@ local function Row(parent,kind,click)
     local count=kind=="board" and 5 or kind=="history" and 5 or kind=="recent" and 3 or 2
     if kind=="history" then
         f.profileHit=CreateFrame("Button",nil,f);f.profileHit:Hide()
-        f.profileHit:SetScript("OnClick",function()if f.item and U.CanOpenPlayerCard(f.item.peer) then U.OpenPlayerCard(f.item.peer) end end)
+        f.profileHit:SetScript("OnClick",function()
+            if f.item and U.CanOpenPlayerCard(f.item.peer) then
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+                U.OpenPlayerCard(f.item.peer)
+            end
+        end)
         ns.Tooltips.Bind(f.profileHit,{title="Opponent profile",detail="Open the existing Duelist Profile.",anchor="LEFT"})
     end
     for i=1,count do f.cols[i]=Text(f,13,C.text,"CENTER") end
@@ -933,7 +938,10 @@ local sorts={"rating",false,"rating","rating","wins","winRate"}
 for i,name in ipairs({"#","Player","Rank","Rating","W / L","Win rate"}) do
     local idx=i
     local b=CreateFrame("Button",nil,boardHeader);local t=T(b,name,13,C.text,"CENTER");t:SetAllPoints(b)
-    if sorts[i] then b:SetScript("OnClick",function()boardSort=sorts[idx];board.Render(true)end) end
+    if sorts[i] then
+        b:SetScript("OnClick",function()boardSort=sorts[idx];board.Render(true)end)
+        if ns.InterfaceAudio then ns.InterfaceAudio.Bind(b) end
+    end
     boardHeaders[i]=b
 end
 local boardList=List(board,"board",37,function(item)OpenProfile(item.id)end)
@@ -1983,6 +1991,7 @@ for i,name in ipairs({"Opponent","Type","Outcome","Elapsed","Rating change","Dat
     local key=historySorts[i]
     local b=CreateFrame("Button",nil,historyHeader);local t=T(b,name,13,C.pale,"CENTER");t:SetAllPoints(b)
     b:SetScript("OnClick",function()if historyState.sort==key then historyState.ascending=not historyState.ascending else historyState.sort=key;historyState.ascending=false end;history.Render(true)end)
+    if ns.InterfaceAudio then ns.InterfaceAudio.Bind(b) end
     historyHeaders[i]=b
 end
 historyState.mode="encounters";historyState.tabs={}
@@ -2156,7 +2165,12 @@ function historyState.BuildSessions()
         b.crest=ns.Chrome.Icon(b,"Hall");b.name=Text(b,15,C.pale);b.sub=Text(b,11,C.muted)
         b.cols={};for i=1,4 do b.cols[i]=Text(b,14,C.text,"CENTER") end
         b.arrow=T(b,">",20,C.gold,"CENTER")
-        b:SetScript("OnClick",function(self)if self.item then click(self.item)end end)
+        b:SetScript("OnClick",function(self)
+            if self.item then
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+                click(self.item)
+            end
+        end)
         b:HookScript("OnEnter",function()b.plate:SetTint(1,.93,.80)end)
         b:HookScript("OnLeave",function()b.plate:SetTint(1,1,1)end)
         return b
@@ -2395,7 +2409,12 @@ function historyState.BuildShowdowns()
         p.badgeLight=Glow(p.badge,"ARTWORK",0);p.badgeLight:SetAllPoints(p.badge)
         p.outcome=Strong(p.badge,13,C.pale);p.outcome:SetAllPoints(p.badge)
         p.arrow=T(p,">",20,C.gold,"CENTER")
-        p:SetScript("OnClick",function(self)if self.item then click(self.item)end end)
+        p:SetScript("OnClick",function(self)
+            if self.item then
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+                click(self.item)
+            end
+        end)
         p:HookScript("OnEnter",function(self)self.rim:SetTint(1,.93,.80)end)
         p:HookScript("OnLeave",function(self)self.rim:SetTint(1,1,1)end)
         return p

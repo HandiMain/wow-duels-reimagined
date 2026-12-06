@@ -225,6 +225,7 @@ function U.Create(parent,changed,closed,canEdit)
         b:SetScript("OnClick",function(_,button)
             if not draft or not canEdit() then return end
             local h=draft.value[list][index]
+            if h and button=="RightButton" and ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             if h and button=="RightButton" and list=="favorites" then draft.Pin(h);Refresh(true);Notify()
             elseif h then SetColor(h) end
         end)

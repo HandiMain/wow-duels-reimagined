@@ -257,6 +257,11 @@ local function Paint(m)
 end
 
     if actions.interactive then
+        if ns.InterfaceAudio then
+            ns.InterfaceAudio.Bind(updateAction)
+            ns.InterfaceAudio.Bind(updateDismiss,"close")
+            ns.InterfaceAudio.Bind(close,"close")
+        end
         panel.rewardHit=CreateFrame("Button",nil,achievement)
         panel.rewardHit:SetAllPoints(achDescription)
         panel.rewardHit:RegisterForClicks("LeftButtonUp")
@@ -508,7 +513,8 @@ local function Navigate(reward)
         local ok,focus=pcall(GetCurrentKeyBoardFocus)
         if not ok or (issecretvalue and issecretvalue(focus)) or focus~=nil then return end
     end
-    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    local wasOpen=ns.Window.frame:IsShown()
+    if not wasOpen then ns.Window.Toggle() end
     if not ns.Window.frame:IsShown() then return end
     local ui=ns.CompetitiveUI
     local done
@@ -519,7 +525,10 @@ local function Navigate(reward)
     elseif route=="collections" and ui.OpenMyCollections then done=ui.OpenMyCollections()
     elseif route=="patchnotes" and ns.Navigation and ns.PatchNotesData and ns.PatchNotesData[1] then done=ns.Navigation.SelectKey("patchnotes",ns.PatchNotesData[1].key)
     elseif route=="tournaments" and ns.Navigation then done=ns.Navigation.SelectKey("tournaments","brackets") end
-    if done then Dismiss(false) end
+    if done then
+        if wasOpen and ns.InterfaceAudio then ns.InterfaceAudio.Play("page") end
+        Dismiss(false)
+    end
 end
 liveActions.reward=function()Navigate(true)end
 card:SetScript("OnMouseUp",function(_,button)if button=="LeftButton" then Navigate(false) end end)

@@ -188,7 +188,13 @@ local function Check(parent,text,x,handler)
     b:SetSize(22,22);b:SetPoint("LEFT",parent,"LEFT",x,0)
     local label=Style.Text(parent,text,13,C.pale)
     label:SetPoint("LEFT",b,"RIGHT",2,0)
-    b:SetScript("OnClick",function(self) if session then handler(self:GetChecked() and true or false) end end)
+    b:SetScript("OnClick",function(self)
+        if session then
+            local checked=self:GetChecked() and true or false
+            handler(checked)
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play(checked and "on" or "off") end
+        end
+    end)
     return b
 end
 local function Build()

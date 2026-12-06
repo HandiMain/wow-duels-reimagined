@@ -28,15 +28,32 @@ A.Stop();assert(stopped[2]==2)
 now=3;fail=true;assert(not A.Play("book") and #calls==3)
 fail=false;now=4
 local b={enabled=true,visible=true,available=true}
-function b:HookScript(name,fn)assert(name=="OnClick");self.hook=fn;self.binds=(self.binds or 0)+1 end
+function b:HookScript(name,fn)
+    assert(name=="PreClick" or name=="OnClick")
+    self[name]=fn;self.binds=(self.binds or 0)+1
+end
+function b:Click(mouse,action)
+    self:PreClick(mouse)
+    if action then action(self) end
+    self:OnClick(mouse)
+end
 function b:IsEnabled()return self.enabled end
 function b:IsVisible()return self.visible end
-A.Bind(b);A.Bind(b);assert(b.binds==1)
-b:hook("RightButton");assert(#calls==3)
-b.enabled=false;b:hook("LeftButton");assert(#calls==3)
-b.enabled=true;b.visible=false;b:hook("LeftButton");assert(#calls==3)
-b.visible=true;b:hook("LeftButton");assert(#calls==4 and calls[4][1]:match("Click%.ogg$"))
-now=5;b._duelsInterfaceSoundSilent=true;b:hook("LeftButton");assert(#calls==4)
-enabled=false;assert(not A.Play("cancel") and #calls==4)
-A.Stop();assert(stopped[#stopped]==4)
+A.Bind(b);A.Bind(b);assert(b.binds==2)
+b:Click("RightButton");assert(#calls==3)
+b.enabled=false;b:Click("LeftButton");assert(#calls==3)
+b.enabled=true;b.visible=false;b:Click("LeftButton");assert(#calls==3)
+b.visible=true;b:Click("LeftButton");assert(#calls==4 and calls[4][1]:match("Click%.ogg$"))
+now=5;b._duelsInterfaceSoundSilent=true;b:Click("LeftButton");assert(#calls==4)
+b._duelsInterfaceSoundSilent=false
+b.available=false;b:Click("LeftButton");assert(#calls==4)
+b.available=true
+b:Click("LeftButton",function(self) self.visible=false end)
+assert(#calls==5 and calls[5][1]:match("Click%.ogg$"))
+now=6;b.visible=true
+b:Click("LeftButton",function(self) self.enabled=false;assert(A.Play("confirm")) end)
+assert(#calls==6 and calls[6][1]:match("Confirm%.ogg$"))
+now=7;b.enabled=true;b:OnClick("LeftButton");assert(#calls==6)
+enabled=false;assert(not A.Play("cancel") and #calls==6)
+A.Stop();assert(stopped[#stopped]==6)
 print("Interface audio: PASS (off, missing companion, combat, channel, paths, cooldown, cleanup, failed asset, bind guards)")

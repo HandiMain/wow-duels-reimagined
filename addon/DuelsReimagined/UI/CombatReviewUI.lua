@@ -288,7 +288,12 @@ function R.New(parent)
         b.bg=b:CreateTexture(nil,"BACKGROUND");b.bg:SetAllPoints(b);b.bg:SetColorTexture(.3,.18,.04,0)
         b.hover=b:CreateTexture(nil,"HIGHLIGHT");b.hover:SetAllPoints(b);b.hover:SetColorTexture(.8,.55,.18,.14)
         b.time=Text(b,"",12,C.muted);b.icon=Icon(b);b.name=Text(b,"",13,C.text);b.kind=Text(b,"",11,C.muted)
-        b:SetScript("OnClick",function(self)if self.item then Select(self.item,false) end end)
+        b:SetScript("OnClick",function(self)
+            if self.item then
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+                Select(self.item,false)
+            end
+        end)
         rowPool[i]=b;return b
     end
     local function Marker(i)
@@ -301,6 +306,7 @@ function R.New(parent)
         b:SetScript("OnMouseDown",StartDrag);b:SetScript("OnMouseUp",EndDrag)
         b:SetScript("OnClick",function(self)
             if dragMoved or not self.items then return end
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             local n=1;for j,it in ipairs(self.items) do if selected and it.key==selected.key then n=j%#self.items+1;break end end
             Select(self.items[n],true)
         end)
@@ -317,6 +323,7 @@ function R.New(parent)
         b.label=Text(b,"",9,C.pale);b.label:SetAllPoints(b);b.label:SetJustifyH("CENTER")
         b:SetScript("OnClick",function(self)
             if not self.items or #self.items==0 then return end
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             local entry=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1
             D.Jump(entry.row)
         end)

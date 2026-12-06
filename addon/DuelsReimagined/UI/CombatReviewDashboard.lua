@@ -339,6 +339,7 @@ function D.New(parent,onLayout)
         b.pin:EnableMouseWheel(true);b.pin:SetScript("OnMouseWheel",function(_,delta)if library.list then library.list.Wheel(delta) end end)
         b.pin:SetScript("OnClick",function(self)
             local item=b.item;if not item then return end
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             if raw then raw.SetRecord(nil) end
             local ok,why=ns.Settings.SetAcademyReviewFavorite(item.id,not self.favorite)
             pinStatus:SetText(ok and "" or why or "Bookmark unavailable")
@@ -347,7 +348,12 @@ function D.New(parent,onLayout)
             for _,id in ipairs(ids) do if id==revision then keep=id;break end end
             SelectID(keep or ids[1]);relayout()
         end)
-        b:SetScript("OnClick",function(self)if self.item then click(self.item)end end)
+        b:SetScript("OnClick",function(self)
+            if self.item then
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+                click(self.item)
+            end
+        end)
         b:SetScript("OnEnter",function(self)self.plate:SetTint(1,1,1);self.wash:SetAlpha(.34)end)
         b:SetScript("OnLeave",function(self)self.plate:SetTint(1,1,1);self.wash:SetAlpha(.18)end)
         if ns.Tooltips then ns.Tooltips.Bind(b.pin,function()
@@ -549,6 +555,7 @@ function D.New(parent,onLayout)
         b.edge=b:CreateTexture(nil,"OVERLAY");b.edge:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT");b.edge:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT");b.edge:SetHeight(2)
         b:SetScript("OnClick",function(self)
             if not self.items or not ns.DualReview.GetPair(revision) then return end
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             local v=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1
             local name,icon=Spell(v.row);b.icon:SetTexture(icon)
             local k=ns.AbilityKnowledge.Get(record.client,v.row.id)
@@ -861,7 +868,10 @@ function D.New(parent,onLayout)
         row.title=Label(row,"",14,C.pale);row.body=Label(row,"",12,C.text,true)
         row.context=Label(row,"",11,C.muted);row.time=Label(row,"",11,C.pale);row.time:SetJustifyH("RIGHT")
         row.arrow=Label(row,">",17,C.gold);row.arrow:SetJustifyH("CENTER")
-        row:SetScript("OnClick",function(self)JumpMoment(self.moment)end)
+        row:SetScript("OnClick",function(self)
+            if self.moment and ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+            JumpMoment(self.moment)
+        end)
         row:HookScript("OnEnter",function(self)self.wash:Show()end)
         row:HookScript("OnLeave",function(self)self.wash:Hide()end)
         row:HookScript("OnHide",function(self)self.wash:Hide()end)
@@ -874,7 +884,10 @@ function D.New(parent,onLayout)
         row.icon=row:CreateTexture(nil,"ARTWORK");row.name=Label(row,"",12,C.pale)
         row.meta=Label(row,"",10,C.muted);row.value=Label(row,"",15,C.pale);row.value:SetJustifyH("RIGHT")
         row.rule=row:CreateTexture(nil,"ARTWORK");row.rule:SetColorTexture(.65,.49,.27,.20)
-        row:SetScript("OnClick",function(self)JumpMoment(self.moment)end)
+        row:SetScript("OnClick",function(self)
+            if self.moment and ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+            JumpMoment(self.moment)
+        end)
         b.uses[i]=row;return row
     end
     local function Prior()

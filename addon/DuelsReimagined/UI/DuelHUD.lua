@@ -105,7 +105,9 @@ local function Action(value,x,y,w,h,fn,red)
     b:SetScript("OnLeave",function() b.hovered=false;b.pressed=false;b.Paint() end)
     b:SetScript("OnMouseDown",function() b.pressed=true;b.Paint() end)
     b:SetScript("OnMouseUp",function() b.pressed=false;b.Paint() end)
-    b:SetScript("OnClick",fn);b.Paint();return b
+    b:SetScript("OnClick",fn)
+    if ns.InterfaceAudio then ns.InterfaceAudio.Bind(b) end
+    b.Paint();return b
 end
 local function Secret(v)
     if type(issecretvalue)~="function" then return false end
@@ -334,7 +336,9 @@ local function Side(x,enemy)
     local click=CreateFrame("Button",nil,participants);Place(click,x,163,142,19)
     click:SetScript("OnClick",function()
         if Combat() or preview or not side.profile or not side.id or ns.CompetitivePreview.IsActive() then return end
-        if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+        if ns.Window.frame:IsShown() then
+            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+        else ns.Window.Toggle() end
         ns.Navigation.SelectKey("hall","overview")
         ns.CompetitiveUI.OpenPlayerCard(side.id)
     end)

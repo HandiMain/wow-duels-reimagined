@@ -174,7 +174,10 @@ local function EnsureButton(menu, template)
         local window = ns.Window
         if window and window.frame then
             if not window.frame:IsShown() then window.Toggle()
-            else window.frame:Raise() end
+            else
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+                window.frame:Raise()
+            end
         end
     end)
     button:Hide()

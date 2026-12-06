@@ -253,7 +253,12 @@ function B.New(parent)
         b.iconRim=b:CreateTexture(nil,"BORDER");b.iconRim:SetColorTexture(.65,.43,.18,.72)
         b.name=Text(b,17,C.text);b.score=Text(b,19,C.pale,"CENTER")
         b.accent=b:CreateTexture(nil,"BORDER")
-        b:SetScript("OnClick",function(self) if self.guid then Profile(self.guid) end end)
+        b:SetScript("OnClick",function(self)
+            if self.guid then
+                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+                Profile(self.guid)
+            end
+        end)
         b:SetScript("OnEnter",function(self) if self.guid then self.light:SetAlpha(1) end end)
         b:SetScript("OnLeave",function(self) self.light:SetAlpha(0) end)
         b.light:SetAlpha(0)
