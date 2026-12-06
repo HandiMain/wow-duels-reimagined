@@ -28,6 +28,18 @@ assert(not A.Play("preview",PlaySoundFile,"preview.ogg","SFX"))
 assert(calls==before and A.HasHandle("fight") and A.GetMediaHealth().rejected==2)
 A.Stop("fight")
 reject=true
+local criticalCalls=calls
+assert(not A.Play("fight",PlaySoundFile,"fight.ogg","SFX",5))
+reject=false
+assert(A.Play("fight",PlaySoundFile,"fight.ogg","SFX",5) and calls==criticalCalls+2)
+A.Stop("fight")
+-- A failed interface cue must not block a live cue using the same path.
+reject=true
+assert(not A.Play("interface",PlaySoundFile,"shared.ogg","SFX"))
+reject=false
+assert(A.Play("fight",PlaySoundFile,"shared.ogg","SFX",5))
+A.Stop("fight")
+reject=true
 for i=1,80 do assert(not A.Play("interface",PlaySoundFile,"fixture"..i..".ogg","SFX")) end
 assert(A.GetMediaHealth().pending==64)
 before=calls

@@ -110,14 +110,17 @@ function A.Play(owner,fn,path,channel,seconds)
     local key=FailureKey(fn,path,channel)
     local stamp=key and Clock()
     local prior=key and failures[key]
-    if prior and stamp and stamp>=prior.at and stamp<prior.untilTime then
+    -- Only nonessential interface feedback is rate-limited. Live duel,
+    -- warning, notification and deliberate preview cues may recover on
+    -- their next legitimate request. A rejection never proves missing media.
+    if owner=="interface" and prior and stamp and stamp>=prior.at and stamp<prior.untilTime then
         suppressed=Increment(suppressed);return false
     end
     local ok,played,handle=pcall(fn,path,channel)
     if key then observed=Increment(observed) end
     if not ok or not Readable(played) or played~=true then
         if key and (not ok or (Readable(played) and played==false)) then
-            rejected=Increment(rejected);RememberFailure(key,stamp)
+            rejected=Increment(rejected);if owner=="interface" then RememberFailure(key,stamp) end
         end
         return false
     end
