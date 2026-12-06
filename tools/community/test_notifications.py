@@ -5,7 +5,7 @@ def read(p): return (ROOT/p).read_text(encoding="utf-8")
 class NotificationTests(unittest.TestCase):
     def test_shared_card_and_effects_channel(self):
         u=read("UI/Notifications.lua")
-        for token in ('pcall(PlaySoundFile,SOUND,"SFX")','ns.Motion','ns.Presence.Subscribe','ns.DuelDetection.Subscribe',
+        for token in ('Audio.Play(warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration)','ns.Motion','ns.Presence.Subscribe','ns.DuelDetection.Subscribe',
                       'GetNotificationAnchor','ns.NotificationContent.Insert(queue,snapshot)','PREVIEW: Addon update','Settings.SnoozeUpdate',
                       'ns.Footer.ShowReleaseLink','NotificationArt.png'):
             self.assertIn(token,u)
@@ -40,7 +40,7 @@ class NotificationTests(unittest.TestCase):
     def test_rank_promotion_preview_contract(self):
         u=read("UI/Notifications.lua")
         for token in ('ns.CompetitiveUI.CreateRankEmblem','ns.SeasonRules','PREVIEW: Rank promotion',
-                      'pcall(PlaySoundFile,PROMOTION_SOUND,"SFX")','C_Timer.NewTimer',
+                      'path==PROMOTION_SOUND and PROMOTION_SOUND_SECONDS','C_Timer.NewTimer',
                       'CancelExpiry(true)','preview:promotion','function N.PreviewPromotion()'):
             self.assertIn(token,u)
         self.assertIn('Preview rank promotion',read("UI/Options.lua"))
@@ -72,7 +72,7 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(struct.unpack(">II",art[16:24]),(1024,512))
         u=read("UI/Notifications.lua")
         for token in ('ACHIEVEMENT_SOUND_SECONDS=6.426094','ACHIEVEMENT_SOUND_SECONDS+2',
-                      'pcall(PlaySoundFile,ACHIEVEMENT_SOUND,"SFX")','ns.AchievementUI.PaintAchievementIcon',
+                      'path==ACHIEVEMENT_SOUND and ACHIEVEMENT_SOUND_SECONDS','ns.AchievementUI.PaintAchievementIcon',
                       'function N.CheckAchievements()','function N.ResetAchievementPreview()'):
             self.assertIn(token,u)
         self.assertNotIn('Register("notify achievement"',read("Core/Commands.lua"))
@@ -98,7 +98,7 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(hashlib.sha1(b"blob "+str(len(art)).encode()+b"\0"+art).hexdigest(),"d40e0f76abfdc885ea5fb71321cc625611f18003")
         u=read("UI/Notifications.lua")
         for token in ('WARN_WIDTH,WARN_BODY,WARN_EXTENSION=320,72,14',
-                      'pcall(PlaySoundFile,WARNING_SOUND,"SFX")',
+                      'path==WARNING_SOUND and WARNING_SOUND_SECONDS',
                       'local WARNING_SOUND_SECONDS=1.227750','WARNING_SOUND_SECONDS+2','function N.PreviewWarning()',
                       'id="preview:warning",kind="warning",preview=true',
                       'Visible(warning,warned);Visible(warningConnector,warned);Visible(warningClose,warned)'):

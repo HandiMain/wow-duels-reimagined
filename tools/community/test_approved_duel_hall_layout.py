@@ -39,8 +39,8 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
         self.assertIn("subButtons[index]=pages;subBuilders[index]=nil",n)
         self.assertIn('Window.nav:SetScript("OnSizeChanged", FitSubTabs)', n)
         self.assertIn('Window.rail:SetScript("OnSizeChanged", FitTabs)', n)
-        self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end\n            Select(index,pageIndex)\n        end)', n)
-        self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)', n)
+        self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[pageIndex]) then\n                ns.InterfaceAudio.UserClick("click")\n            end\n            Select(index,pageIndex)\n        end)', n)
+        self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[1]) then\n            ns.InterfaceAudio.UserClick((currentSection~=index or currentPage~=1) and "page" or "click")\n        end\n        Select(index,1)\n    end)', n)
         self.assertNotIn('button:SetSize(90, 90)', n)
 
     def test_appearance_full_width_interface_dense_fallback(self):

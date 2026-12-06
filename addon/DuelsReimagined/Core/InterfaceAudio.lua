@@ -2,12 +2,11 @@ local _,ns=...
 -- Optional paper interface cues. Audio assets belong to SoundPacks, not
 -- this addon. Never play from a refresh, hover, or background event.
 local A={};ns.InterfaceAudio=A
-local S=ns.Settings
+local S,Audio=ns.Settings,ns.AudioPlayback
 local BASE="Interface\\AddOns\\DuelsReimagined_SoundPacks\\Interface\\"
 local cues={open="Open",close="Close",page="Page",click="Click",confirm="Confirm",cancel="Cancel",on="On",off="Off",book="Book"}
 local last=-math.huge
 local serial=0
-local handle
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
@@ -24,8 +23,7 @@ function A.Available()
     return type(DuelsReimaginedSoundPacks)=="table" and DuelsReimaginedSoundPacks.version==1
 end
 function A.Stop()
-    if handle and type(StopSound)=="function" then pcall(StopSound,handle,40) end
-    handle=nil
+    Audio.Stop("interface")
 end
 local function Play(cue,userClick)
     if S.Get("interfaceSounds")~=true or not cues[cue] or not A.Available()
@@ -36,14 +34,12 @@ local function Play(cue,userClick)
     -- click transaction, not elapsed time, deduplicates action feedback.
     local elapsed=now-last
     if not userClick and elapsed>=0 and elapsed<.055 then return false end
-    local ok,played,nextHandle=pcall(PlaySoundFile,BASE..cues[cue]..".ogg",S.Get("interfaceSoundChannel"))
-    if (not ok or played~=true) and cue=="page" then
-        ok,played,nextHandle=pcall(PlaySoundFile,BASE..cues.click..".ogg",S.Get("interfaceSoundChannel"))
+    local channel=S.Get("interfaceSoundChannel")
+    local played=Audio.Play("interface",PlaySoundFile,BASE..cues[cue]..".ogg",channel)
+    if not played and cue=="page" then
+        played=Audio.Play("interface",PlaySoundFile,BASE..cues.click..".ogg",channel)
     end
-    if ok and played==true then
-        A.Stop();handle=type(nextHandle)=="number" and nextHandle or nil
-        last=now;serial=serial+1;return true
-    end
+    if played then last=now;serial=serial+1;return true end
     return false
 end
 function A.Play(cue)return Play(cue,false)end

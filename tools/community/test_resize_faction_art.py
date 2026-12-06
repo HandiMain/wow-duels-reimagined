@@ -55,7 +55,7 @@ class Artwork06CornerTests(unittest.TestCase):
             'frame:StartSizing("BOTTOMRIGHT")',
             'frame:StopMovingOrSizing()',
             'Window.CommitResize()',
-            'if button == "RightButton" then Window.ResetSize() end',
+            'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
             'Motion.Stop(gripGlow, 0)',
             'Motion.Stop(gripPress, 0)',
             'resizeArt:SetShown(on and true or false)',

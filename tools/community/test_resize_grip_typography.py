@@ -38,7 +38,7 @@ class GripTypographyTests(unittest.TestCase):
                        'Motion.Stop(gripGlow, 0)',
                        'frame:StartSizing("BOTTOMRIGHT")',
                        'frame:StopMovingOrSizing()', 'Window.CommitResize()',
-                       'if button == "RightButton" then Window.ResetSize() end',
+                       'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
                        'grip:SetScript("OnEnter"', 'grip:SetScript("OnLeave"',
                        'grip:HookScript("OnHide"'):
             self.assertIn(needle, win)

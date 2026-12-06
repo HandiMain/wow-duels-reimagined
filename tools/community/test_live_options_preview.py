@@ -48,7 +48,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('f:SetScript("OnHide",function()Stop();StopWorld();',p)
         self.assertIn('f:RegisterEvent("PLAYER_REGEN_DISABLED")',p)
         self.assertIn('d.state~="idle"',a)
-        self.assertIn('kind~="preview" and handle',a)
+        self.assertIn('if not Audio.CanPlay("preview") then return false end',a)
         self.assertIn('ns.CountdownAudio.Stop("preview")',o)
         for name in ("soundPack","fightPack","victoryAudio.pack","defeatAudio.pack"):
             self.assertIn("AudioAction("+name,o)

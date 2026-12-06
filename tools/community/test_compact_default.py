@@ -38,7 +38,7 @@ class CompactDefaultWindowTests(unittest.TestCase):
         self.assertIn("function Window.IsDefault()", window)
         self.assertIn("Window.IsDefault()", footer)
         self.assertIn("Window.ResetWindow()", footer)
-        self.assertIn("if button == \"RightButton\" then Window.ResetSize() end", window)
+        self.assertIn("if button == \"RightButton\" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play(\"confirm\") end\n        Window.ResetSize()\n    end", window)
 
     def test_saved_prefs_and_uiscale_are_unchanged(self):
         window = source("UI/Window.lua")

@@ -52,7 +52,7 @@ class ApprovedOptionsPolishTests(unittest.TestCase):
                        'frame:StartSizing("BOTTOMRIGHT")',
                        'frame:StopMovingOrSizing()',
                        'Window.CommitResize()',
-                       'if button == "RightButton" then Window.ResetSize() end',
+                       'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
                        'resizeArt:SetShown(on and true or false)',
                        'close:SetPoint("RIGHT", footer, "RIGHT", -64, 0)',
                        'utility:SetPoint("RIGHT", footer, "RIGHT", -187, 0)'):

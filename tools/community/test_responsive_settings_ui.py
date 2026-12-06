@@ -114,7 +114,7 @@ assert(not appearance.scrollOwner.shown and not previewPanel.shown)
         nav = read("UI/Navigation.lua")
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
         self.assertIn("Style.MenuButton(button, section.key, section.label, menuOpts)", nav)
-        self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and (currentSection~=index or currentPage~=1) and PageAvailable(sections[index],sections[index].pages[1]) then ns.InterfaceAudio.Play("page") end\n        Select(index,1)\n    end)', nav)
+        self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[1]) then\n            ns.InterfaceAudio.UserClick((currentSection~=index or currentPage~=1) and "page" or "click")\n        end\n        Select(index,1)\n    end)', nav)
         self.assertIn("ns.Widgets.PressFeedback(button, hover, {", read("UI/Style.lua"))
         self.assertIn("local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }", nav)
 

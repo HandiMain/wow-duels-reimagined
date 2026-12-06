@@ -39,7 +39,7 @@ class FactionCornerBlendTests(unittest.TestCase):
             "Motion.Fade(gripPress, pressed and 0.94 or 0, duration)",
             'frame:StartSizing("BOTTOMRIGHT")',
             "Window.CommitResize()",
-            'if button == "RightButton" then Window.ResetSize() end',
+            'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
             "resizeArt:SetShown(on and true or false)",
         ):self.assertIn(token,w)
         self.assertEqual(w.count('local grip = CreateFrame("Button", nil, frame)'),1)

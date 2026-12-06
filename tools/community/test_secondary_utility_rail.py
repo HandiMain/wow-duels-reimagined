@@ -45,7 +45,7 @@ class UtilityRailTests(unittest.TestCase):
         self.assertIn('glyph:SetSize(28, 28)', n)
         self.assertIn('local sub = CreateFrame("Button", nil, Window.nav)', n)
         self.assertIn('Style.Plate(sub, "dark", { corner=10 })', n)
-        self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and (currentSection~=index or currentPage~=pageIndex) and PageAvailable(sections[index],sections[index].pages[pageIndex]) then ns.InterfaceAudio.Play("page") end\n            Select(index,pageIndex)\n        end)', n)
+        self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[pageIndex]) then\n                ns.InterfaceAudio.UserClick("click")\n            end\n            Select(index,pageIndex)\n        end)', n)
         self.assertIn('item.label:SetTextColor(unpack(active and C.tabText or C.text))', n)
 
     def test_premium_skin_motion_search_unread_and_fold_stay_owned(self):

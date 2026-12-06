@@ -153,7 +153,7 @@ class DuelsEscapeMenuTests(unittest.TestCase):
         self.assertIn('if menu:IsShown() then', gm)
         self.assertIn('_G.HideUIPanel(menu)', gm)
         self.assertIn('if not window.frame:IsShown() then window.Toggle()', gm)
-        self.assertIn('else window.frame:Raise() end', gm)
+        self.assertIn('else\n                if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end\n                window.frame:Raise()\n            end', gm)
         self.assertNotIn('PlaySound(', gm)
         self.assertNotIn('SetScript("OnUpdate"', gm)
 

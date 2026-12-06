@@ -37,7 +37,7 @@ class OptionsSoftArtTests(unittest.TestCase):
         s=source("UI/Window.lua")
         for code in ("resizeArt:SetSize(96, 96)","grip:SetSize(54, 54)",
             'frame:StartSizing("BOTTOMRIGHT")',"Window.CommitResize()",
-            'if button == "RightButton" then Window.ResetSize() end',
+            'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
             "gripPress:SetBlendMode",
             "resizeArt:SetShown(on and true or false)"):
             self.assertIn(code,s)

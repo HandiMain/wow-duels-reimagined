@@ -304,6 +304,7 @@ DuelsReimaginedCountdownSoundPacks={version=1,groups={
     {label="Unreal Tournament",packs={{key="Unreal Tournament - 99",label="99"}}},
 },fight={{key="mortal_kombat",label="Mortal Kombat",category="Voices",duration=1.358},
     {key="sword_slice1",label="Sword Slice 1",category="Sword effects",duration=.74}}}
+assert(loadfile("addon/DuelsReimagined/Core/AudioPlayback.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/CountdownAudio.lua"))("DuelsReimagined",ns)
 local A=ns.CountdownAudio
 prefs.duelCountdownVisual=true;prefs.duelCountdownSounds=true

@@ -15,6 +15,7 @@ PlaySoundFile=function(path,bus)
     return true,#calls
 end
 StopSound=function(handle)stopped[#stopped+1]=handle end
+assert(loadfile(base.."Core/AudioPlayback.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/InterfaceAudio.lua"))("DuelsReimagined",ns)
 local A=ns.InterfaceAudio
 assert(not A.Available() and not A.Play("open") and #calls==0)

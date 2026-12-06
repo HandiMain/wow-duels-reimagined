@@ -1,8 +1,8 @@
 local _,ns=...
--- One owner for countdown media and its single native sound handle.
--- Playback is driven by the existing countdown controller, not a timer.
+-- Countdown media catalogue and existing cue lifecycle. Native handles
+-- belong to AudioPlayback, and duel timing stays with the countdown controller.
 local A={};ns.CountdownAudio=A
-local Settings=ns.Settings
+local Settings,Audio=ns.Settings,ns.AudioPlayback
 local TICK="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\CountdownTick.mp3"
 local DEFAULT="builtin:tick"
 local PACK_ADDON="DuelsReimagined_SoundPacks"
@@ -143,7 +143,7 @@ local function AppendShared(out)
     end
 end
 -- SharedMedia registry is resolved by the existing audio catalogue, while
--- Notifications retains ownership of its sound handle and queue.
+-- Notifications retains ownership of its cue choices and queue.
 function A.GetRecordNotificationChoices(selected)
     local out={{key="achievement",label="Achievement chime (default)"},
         {key="promotion",label="Rank promotion"},{key="update",label="Update chime"},{key="silent",label="No sound"}}
@@ -232,79 +232,74 @@ function A.GetResultSoundCounts()
     RefreshCatalog()
     return #resultOrder.victory,#resultOrder.defeat
 end
-local handle,kind,boundaryTimer
+local owners={"countdown","fight","victory","defeat","boundary","preview"}
+local boundaryTimer,boundaryOwner
 function A.Stop(which)
-    if which and which~=kind then return end
-    if boundaryTimer then boundaryTimer:Cancel();boundaryTimer=nil end
-    local old=handle;handle=nil;kind=nil
-    if old and type(StopSound)=="function" then pcall(StopSound,old,0) end
-end
-local function PlayNative(fn,path,channel,owner)
-    if type(fn)~="function" then return false end
-    local ok,played,id=pcall(fn,path,channel)
-    if not ok then return false end
-    if type(issecretvalue)=="function" then
-        local safe,secret=pcall(issecretvalue,played)
-        if not safe or secret then return false end
-        safe,secret=pcall(issecretvalue,id)
-        if not safe or secret then id=nil end
+    if boundaryTimer and (not which or which==boundaryOwner) then
+        boundaryTimer:Cancel();boundaryTimer,boundaryOwner=nil,nil
     end
-    if played==true then
-        kind=owner
-        if type(id)=="number" then handle=id end
+    if which then
+        for _,owner in ipairs(owners)do if owner==which then Audio.Stop(which);break end end
+    else
+        for _,owner in ipairs(owners)do Audio.Stop(owner)end
     end
-    return played==true
 end
-local function PlayPath(path,channel,owner)
-    return PlayNative(PlaySoundFile,path,channel,owner)
+local function PlayPath(path,channel,owner,seconds)
+    return Audio.Play(owner,PlaySoundFile,path,channel,seconds)
+end
+local function BeginStage(preview)
+    if preview and not Audio.CanPlay("preview") then return false end
+    A.Stop("preview")
+    if not preview then A.Stop("countdown");A.Stop("fight") end
+    return true
 end
 function A.PlayBoundary(preview)
-    -- Use the existing audio handle. Do not interrupt a fight/result cue.
+    -- Warnings have their own bounded lane: never cut an important duel
+    -- sound just to play a boundary cue, or let a preview interrupt either.
     if Settings.Get("boundaryEnabled")~=true or Settings.Get("boundarySound")~=true then return false end
-    if kind and kind~="boundary" and kind~="preview" and handle and type(IsSoundHandlePlaying)=="function" then
-        local ok,playing=pcall(IsSoundHandlePlaying,handle)
-        if not ok or (issecretvalue and issecretvalue(playing)) or playing==true then return false end
-    end
+    if preview and not Audio.CanPlay("preview") then return false end
     if not C_Timer or type(C_Timer.NewTimer)~="function" then return false end
     local key=Settings.Get("boundarySoundPack")
     local path=SharedPath(key)
     local builtin=key=="builtin:warning" and SOUNDKIT and SOUNDKIT.RAID_WARNING
     if not path and not builtin then return false end
-    A.Stop()
-    local played
+    if preview then A.Stop("preview") end
     local owner=preview and "preview" or "boundary"
-    if path then played=PlayPath(path,"SFX",owner)
-    else played=PlayNative(PlaySound,builtin,"SFX",owner) end
+    local played
+    if path then played=PlayPath(path,"SFX",owner,5)
+    else played=Audio.Play(owner,PlaySound,builtin,"SFX",5) end
     if played then
+        if boundaryTimer then boundaryTimer:Cancel() end
         local timer
         timer=C_Timer.NewTimer(5,function()
-            if boundaryTimer==timer then boundaryTimer=nil;A.Stop(owner) end
+            if boundaryTimer==timer then boundaryTimer,boundaryOwner=nil,nil;A.Stop(owner) end
         end)
-        boundaryTimer=timer
+        boundaryTimer,boundaryOwner=timer,owner
     end
     return played
 end
 function A.Play(stage,preview)
-    A.Stop()
+    if not BeginStage(preview) then return false end
     if stage~=1 and stage~=2 and stage~=3 then return false end
     if not Settings.Get("duelCountdownVisual") or not Settings.Get("duelCountdownSounds") then return false end
     RefreshCatalog()
     local key=Settings.Get("duelCountdownSoundPack")
     local choice=available[key]
     local path=SharedPath(key) or (choice and choice.folder..stage..".ogg") or TICK
-    return PlayPath(path,Settings.Get("duelCountdownAudioChannel") or "SFX",preview and "preview" or "countdown")
+    return PlayPath(path,Settings.Get("duelCountdownAudioChannel") or "SFX",preview and "preview" or "countdown",1)
 end
 function A.PlayFight(preview)
-    A.Stop()
+    if not BeginStage(preview) then return nil end
     if not Settings.Get("duelCountdownVisual") or not Settings.Get("duelFightSounds") then return nil end
     RefreshCatalog()
     local key=Settings.Get("duelFightSoundPack")
     local choice=fightPacks[key]
     local shared=SharedPath(key)
-    if PlayPath(shared or (choice and choice.path) or TICK,Settings.Get("duelFightAudioChannel") or "SFX",preview and "preview" or "fight") then
-        -- SharedMedia supplies no duration metadata. Keep the existing bounded
-        -- stage timer and allow up to five seconds for an arbitrary clip.
-        return shared and 4.95 or choice and choice.duration or .5
+    -- SharedMedia supplies no duration metadata. Keep the existing bounded
+    -- stage timer and allow up to five seconds for an arbitrary clip.
+    local duration=shared and 4.95 or choice and choice.duration or .5
+    if PlayPath(shared or (choice and choice.path) or TICK,Settings.Get("duelFightAudioChannel") or "SFX",preview and "preview" or "fight",duration+.05) then
+        return duration
     end
 end
 function A.PlayResult(which,preview)
@@ -314,9 +309,10 @@ function A.PlayResult(which,preview)
     RefreshCatalog()
     local key=Settings.Get(prefix.."SoundPack")
     local choice=resultPacks[which][key]
-    A.Stop()
+    if preview and not Audio.CanPlay("preview") then return false end
+    A.Stop("preview")
     return PlayPath(SharedPath(key) or (choice and choice.path) or TICK,
-        Settings.Get(prefix.."AudioChannel") or "SFX",preview and "preview" or which)
+        Settings.Get(prefix.."AudioChannel") or "SFX",preview and "preview" or which,5.85)
 end
 -- Never preempt a live cue. The normal cue functions can preempt this sample.
 function A.PreviewCue(which,state)
@@ -325,23 +321,21 @@ function A.PreviewCue(which,state)
     if not ok or (issecretvalue and issecretvalue(locked)) or locked~=false then return false end
     local d=ns.DuelDetection and ns.DuelDetection.GetSnapshot()
     if not d or d.state~="idle" or d.active or d.challenge then return false end
-    if kind and kind~="preview" and handle then
-        if type(IsSoundHandlePlaying)~="function" then return false end
-        local good,playing=pcall(IsSoundHandlePlaying,handle)
-        if not good or (issecretvalue and issecretvalue(playing)) or playing~=false then return false end
-    end
+    if not Audio.CanPlay("preview") then return false end
     if which=="countdown" then return A.Play(state==1 and 1 or state==2 and 2 or 3,true)
     elseif which=="fight" then return A.PlayFight(true)~=nil
     elseif which=="victory" or which=="defeat" then return A.PlayResult(which,true)
     elseif which=="boundary" then return A.PlayBoundary(true)
     elseif which=="notification" and ns.Notifications and ns.Notifications.GetPreviewSoundPath then
         local path=ns.Notifications.GetPreviewSoundPath(state)
-        if path then A.Stop();return PlayPath(path,"SFX","preview") end
+        if path then A.Stop("preview");return PlayPath(path,"SFX","preview",10) end
     end
     return false
 end
 function A.GetDiagnosticResources()
-    return {handles=handle and 1 or 0,timers=boundaryTimer and 1 or 0}
+    local handles=0
+    for _,owner in ipairs(owners)do if Audio.HasHandle(owner)then handles=handles+1 end end
+    return {handles=handles,timers=boundaryTimer and 1 or 0}
 end
 
 -- Inspect the actual catalogue, not inferred file availability. Optional

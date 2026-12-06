@@ -13,6 +13,7 @@ Core\Client.lua
 Core\PerformanceInspector.lua
 Core\CompetitiveScope.lua
 Core\Settings.lua
+Core\AudioPlayback.lua
 Core\CountdownAudio.lua
 Core\InterfaceAudio.lua
 Core\Group.lua

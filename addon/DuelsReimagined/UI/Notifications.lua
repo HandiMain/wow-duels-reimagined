@@ -3,6 +3,7 @@ local _,ns=...
 -- No gameplay, network, patch-catalogue or ranking writes.
 local N={};ns.Notifications=N
 local S,C,M,Settings=ns.Style,ns.Style.color,ns.Motion,ns.Settings
+local Audio=ns.AudioPlayback
 local WIDTH,BODY,CONNECTOR=410,183,35
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\NotificationArt.png"
 local SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\General.mp3"
@@ -277,7 +278,7 @@ end
 local liveActions={interactive=true}
 local liveView=NewNotificationView(card,liveActions)
 local panel,connector,glow,rankHeaderGlow,rankHalo,achGlow,achConnector,warningConnector,Paint=liveView.panel,liveView.connector,liveView.glow,liveView.rankHeaderGlow,liveView.rankHalo,liveView.achGlow,liveView.achConnector,liveView.warningConnector,liveView.Paint
-local current,closing,shownSound,handle,animationKey
+local current,closing,shownSound,animationKey
 local queue,seen={},{}
 local ready,loginDone=false,false
 local unsubscribePresence,unsubscribeDuel
@@ -291,7 +292,7 @@ lifetime.fill=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,4)
 lifetime.track:SetColorTexture(.13,.095,.055,.78);lifetime.fill:SetColorTexture(.86,.64,.29,.88)
 lifetime.track:Hide();lifetime.fill:Hide()
 local rankGlowKey,promotionCelebrated
-local lastSound=-math.huge
+local lastSound,lastWarning=-math.huge,-math.huge
 local function Plain(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...);if not ok then return nil end
@@ -325,8 +326,7 @@ local function Later(fn)
     end
 end
 local function StopAudio()
-    if handle and type(StopSound)=="function" then pcall(StopSound,handle,100) end
-    handle=nil
+    Audio.Stop("notification");Audio.Stop("warning")
 end
 function N.GetPreviewSoundPath(state)
     if not Settings.Get("notificationSounds") then return nil end
@@ -335,12 +335,12 @@ end
 local function Play()
     if shownSound or not Settings.Get("notificationSounds") then return end
     shownSound=true
-    if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
     local now=Plain(GetTime)
-    -- Prevent overlap even when the client does not return a sound handle.
-    if type(now)~="number" or now-lastSound<4.1 or type(PlaySoundFile)~="function" then return end
+    local warning=current and current.kind=="warning" and not current.preview
+    -- Urgent real alerts must not inherit the celebration cooldown.
+    -- The ordinary notification queue and its existing throttle remain.
+    if type(now)~="number" or (warning and now-lastWarning<WARNING_SOUND_SECONDS or not warning and now-lastSound<4.1) then return end
     local path=current and (current.kind=="promotion" and PROMOTION_SOUND or current.kind=="achievement" and ACHIEVEMENT_SOUND or current.kind=="warning" and WARNING_SOUND) or SOUND
-    local ok,played,id
     if current and current.kind=="record" then
         local selected=Settings.Get("personalRecordNotificationSound")
         if selected=="silent" then return end
@@ -348,12 +348,12 @@ local function Play()
             or selected=="achievement" and ACHIEVEMENT_SOUND
             or (ns.CountdownAudio and ns.CountdownAudio.ResolveRecordNotificationSound(selected))
         if not path then return end
-        ok,played,id=pcall(PlaySoundFile,path,"SFX")
-    elseif path==SOUND then ok,played,id=pcall(PlaySoundFile,SOUND,"SFX")
-    elseif path==PROMOTION_SOUND then ok,played,id=pcall(PlaySoundFile,PROMOTION_SOUND,"SFX")
-    elseif path==ACHIEVEMENT_SOUND then ok,played,id=pcall(PlaySoundFile,ACHIEVEMENT_SOUND,"SFX")
-    else ok,played,id=pcall(PlaySoundFile,WARNING_SOUND,"SFX") end
-    if ok and played==true then lastSound=now;handle=id end
+    end
+    local duration=path==PROMOTION_SOUND and PROMOTION_SOUND_SECONDS or path==ACHIEVEMENT_SOUND and ACHIEVEMENT_SOUND_SECONDS
+        or path==WARNING_SOUND and WARNING_SOUND_SECONDS or path==SOUND and 4.1 or 7
+    if Audio.Play(warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration) then
+        if warning then lastWarning=now else lastSound=now end
+    end
 end
 local offset=0
 local function Place()
