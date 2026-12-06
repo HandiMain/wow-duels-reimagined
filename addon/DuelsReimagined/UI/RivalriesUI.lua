@@ -93,7 +93,7 @@ function U.Create(parent,changed,openProfile,wheel)
     local detail=Panel(f)
     local detailTitle=Text(detail,18,C.pale)
     local detailInfo=Text(detail,12,C.text)
-    local narrativeText=Text(detail,12,C.text);narrativeText:SetWordWrap(true)
+    detail.narrativeText=Text(detail,12,C.text);detail.narrativeText:SetWordWrap(true)
     local detailIcon=detail:CreateTexture(nil,"ARTWORK")
     local profileButton=Button(detail,"View Profile",function()
         if selected and model and model.byId[selected] and openProfile then openProfile(selected) end
@@ -199,8 +199,8 @@ function U.Create(parent,changed,openProfile,wheel)
             Place(p.value,p,4,24,sw-8,23);Fit(p.value,sw-8,23);p.value:SetText(values[i])
             p.value:SetTextColor(unpack(i==2 and GREEN or i==3 and RED or item.streak>0 and GREEN or item.streak<0 and RED or C.pale))
         end
-        narrativeText:SetShown(story~=nil)
-        if story then narrativeText:SetText(story.body);Place(narrativeText,detail,9,116,dw,59);Fit(narrativeText,dw,59) end
+        detail.narrativeText:SetShown(story~=nil)
+        if story then detail.narrativeText:SetText(story.body);Place(detail.narrativeText,detail,9,116,dw,59);Fit(detail.narrativeText,dw,59) end
         Place(recentTitle,detail,9,120+extra,dw,23)
         for i,r in ipairs(encounters) do
             local m=item.recent[(historyPage-1)*historySize+i];r:SetShown(m~=nil)
