@@ -155,15 +155,57 @@ local function Head(f,w,title)
     At(f.rule,f,12,39,w-24,1)
 end
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentJourneyAtlas.png"
-local function Scene(p,key)
-    local t=p:CreateTexture(nil,"BACKGROUND",nil,3)
-    if key=="left" then
-        t:SetTexture(ART);t:SetTexCoord(.5/256,255.5/256,.5/128,95.5/128)
-    else
-        t:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentOverviewArt.png")
-        t:SetTexCoord(464/1024,892/1024,0,100/512)
+-- Use both halves of the same original full-detail tournament artwork.
+-- Omit the old baked laurels and keep the text on its own centered plane.
+local BANNER="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentOverviewArt.png"
+local BACK={.054,.043,.039}
+local function NewScene(p)
+    local a={base=p:CreateTexture(nil,"BACKGROUND",nil,2)}
+    a.base:SetColorTexture(BACK[1],BACK[2],BACK[3],1)
+    for _,key in ipairs({"left","right"})do
+        local t=p:CreateTexture(nil,"BACKGROUND",nil,3)
+        t:SetTexture(BANNER)
+        if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t) end
+        a[key]=t
+        local fade=p:CreateTexture(nil,"BACKGROUND",nil,4)
+        fade:SetColorTexture(BACK[1],BACK[2],BACK[3],1)
+        if fade.SetGradient and CreateColor then
+            local clear=CreateColor(BACK[1],BACK[2],BACK[3],0)
+            local solid=CreateColor(BACK[1],BACK[2],BACK[3],1)
+            fade:SetGradient("HORIZONTAL",key=="left" and clear or solid,key=="left" and solid or clear)
+        elseif fade.SetGradientAlpha then
+            fade:SetGradientAlpha("HORIZONTAL",BACK[1],BACK[2],BACK[3],key=="left" and 0 or 1,
+                BACK[1],BACK[2],BACK[3],key=="left" and 1 or 0)
+        else fade:Hide();t:SetAlpha(.55) end
+        a[key.."Fade"]=fade
     end
-    return t
+    return a
+end
+function J.BannerGeometry(w)
+    w=math.max(1,w)
+    local sideActions=w>=920
+    local h=sideActions and 142 or 204
+    local buttonW=sideActions and 228 or math.max(1,(w-34)/2)
+    local tx=sideActions and buttonW+24 or 12
+    local tw=math.max(1,w-tx*2)
+    local artH=136
+    local artW=math.min((w-8)/2,410)
+    return {h=h,sideActions=sideActions,tx=tx,tw=tw,artH=artH,artW=math.max(1,artW),
+        buttonW=buttonW,primaryX=sideActions and w-buttonW-12 or 12,secondaryX=sideActions and w-buttonW-12 or (w+10)/2,
+        primaryY=sideActions and 30 or 155,secondaryY=sideActions and 76 or 155}
+end
+local function PaintScene(a,p,w,g)
+    At(a.base,p,4,4,w-8,g.h-8)
+    local aw,ah=g.artW,g.artH
+    local crop=math.min(362,aw/ah*100)
+    -- Same aspect ratio as the source, without magnifying the small glyph atlas.
+    a.left:SetTexCoord(.5/1024,(crop+.5)/1024,.5/512,99.5/512)
+    a.right:SetTexCoord((891.5-crop)/1024,891.5/1024,.5/512,99.5/512)
+    At(a.left,p,4,3,aw,ah)
+    At(a.right,p,w-aw-4,3,aw,ah)
+    local fade=math.min(aw,math.max(48,aw*.52))
+    At(a.leftFade,p,4+aw-fade,3,fade,ah)
+    At(a.rightFade,p,w-aw-4,3,fade,ah)
 end
 local function StageArt(t,state)
     local cell=state=="done" and 0 or state=="active" and 1 or 2
@@ -188,7 +230,7 @@ local function PaintPortrait(f,member)
 end
 function J.New(parent,cb)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
-    local hero=Panel(f);local left,right=Scene(hero,"left"),Scene(hero,"right")
+    local hero=Panel(f);local scene=NewScene(hero)
     local title,subtitle,status,hint=Text(hero,28,gold,"CENTER"),Text(hero,15,C.pale,"CENTER"),Text(hero,17,gold,"CENTER"),Text(hero,15,C.text,"CENTER")
     local primary,secondary=chrome.Action(hero,true,17),chrome.Action(hero,false,16)
     local track=Panel(f);local nodes,links={},{}
@@ -267,18 +309,20 @@ function J.New(parent,cb)
         StopClock();current=nil;confirm=nil
     end
     f:HookScript("OnHide",function()StopClock();confirm=nil;if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard()end end)
-    local function PaintHero(j,w,wide)
-        local heroH=wide and 142 or 204
-        At(hero,f,0,0,w,heroH)
-        At(left,hero,3,3,math.min(w*.38,420),heroH-6);At(right,hero,w-math.min(w*.38,420)-3,3,math.min(w*.38,420),heroH-6)
-        local tw=wide and w-264 or w-24
-        Put(title,hero,12,7,tw,39,j.name,gold,17)
-        Put(subtitle,hero,12,46,tw,24,j.visual and L("VISUAL PREVIEW · Sample data only") or L("Your Tournament Journey"),j.visual and gold or C.pale)
-        Put(status,hero,12,72,tw,27,j.round.."  ·  "..j.status,gold,12)
-        Put(hint,hero,12,102,tw,wide and 34 or 39,j.hint,C.text,11)
-        At(primary,hero,wide and w-244 or 12,wide and 30 or 155,wide and 232 or (w-34)/2,36);Bind(primary,j.primary)
-        At(secondary,hero,wide and w-244 or (w+10)/2,wide and 76 or 155,wide and 232 or (w-34)/2,36);Bind(secondary,j.secondary)
-        return heroH+10
+    local function PaintHero(j,w)
+        local g=J.BannerGeometry(w)
+        At(hero,f,0,0,w,g.h)
+        PaintScene(scene,hero,w,g)
+        -- Both edges reserve equal width, so every line is truly centered.
+        Put(title,hero,g.tx,7,g.tw,39,j.name,gold,17)
+        Put(subtitle,hero,g.tx,46,g.tw,24,j.visual and L("VISUAL PREVIEW · Sample data only") or L("Your Tournament Journey"),j.visual and gold or C.pale)
+        Put(status,hero,g.tx,72,g.tw,27,j.round.."  ·  "..j.status,gold,12)
+        Put(hint,hero,g.tx,102,g.tw,34,j.hint,C.text,11)
+        local px=g.primaryX
+        if not g.sideActions and not j.secondary then px=(w-g.buttonW)/2 end
+        At(primary,hero,px,g.primaryY,g.buttonW,36);Bind(primary,j.primary)
+        At(secondary,hero,g.secondaryX,g.secondaryY,g.buttonW,36);Bind(secondary,j.secondary)
+        return g.h+10
     end
     local function PaintTrack(j,w,y)
         local count=#j.nodes;local cols=math.min(count,math.max(2,math.floor(w/104)))
@@ -392,7 +436,7 @@ function J.New(parent,cb)
         StopClock();current=j
         if f:GetParent()~=host then f:SetParent(host) end
         local wide=w>=740
-        local y=PaintHero(j,w,wide)
+        local y=PaintHero(j,w)
         y=PaintTrack(j,w,y)
         y=PaintMatch(p,j,w,wide,y)
         y=PaintRecap(j,w,y)

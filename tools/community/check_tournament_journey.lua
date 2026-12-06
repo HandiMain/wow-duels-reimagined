@@ -36,3 +36,17 @@ assert(not J.Eligible(p) and not J.Project(p))
 assert(J.Project(p,true).visual)
 p.journeyVisualOnly=nil;assert(not J.Project(p,true))
 print("Tournament Journey visual preview: PASS (explicit private sample, production projection rejects it)")
+
+-- Banner geometry is independent of the action column and artwork.
+for _,w in ipairs({420,640,740,919,920,1060,1106,1440})do
+    local g=J.BannerGeometry(w)
+    assert(math.abs(g.tx+g.tw/2-w/2)<.01,"title is not centered")
+    assert(g.artW*2<=w and g.artH<=g.h-6,"art exceeds banner")
+    assert(g.primaryX+g.buttonW<=w and g.secondaryX+g.buttonW<=w)
+    if g.sideActions then
+        assert(g.tx+g.tw<g.primaryX,"action overlaps text")
+    else
+        assert(g.primaryY>=136 and g.secondaryY>=136,"action overlaps artwork/text")
+    end
+end
+print("Tournament Journey banner: PASS (true center, independent actions, bounded artwork at eight widths)")
