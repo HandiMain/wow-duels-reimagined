@@ -347,5 +347,50 @@ do
     b.evidence=nil;b.rows={};c=assert(A.Compare(a,b))
     assert(not c.right.low and not c.right.defense and #c.right.points==0 and #c.shared==0)
     assert(a.rows[1].name=="Pain" and #a.evidence.samples==6)
-    print("S23 comparison: PASS (unequal lengths, gaps, no missing-value guesses, exact spells, selection priority and scope)")
+    -- Exercise the real renderer with a minimal detached native-frame mock.
+    -- In particular, absent left evidence must never inherit the right
+    -- timeline target through Lua's nil-falling and/or expression.
+    local previousCreate,previousStyle=CreateFrame,ns.Style
+    local frames={}
+    local function Frame(kind,parent)
+        local f={kind=kind,parent=parent,shown=true,scripts={},width=1,height=1}
+        frames[#frames+1]=f
+        function f:ClearAllPoints()end
+        function f:SetPoint(...)self.point={...}end
+        function f:SetSize(w,h)self.width,self.height=w,h end
+        function f:SetHeight(h)self.height=h end
+        function f:Hide()self.shown=false end
+        function f:Show()self.shown=true end
+        function f:SetShown(v)self.shown=not not v end
+        function f:SetText(v)self.text=v end
+        function f:SetEnabled(v)self.enabled=v end
+        function f:SetScript(k,v)self.scripts[k]=v end
+        function f:CreateTexture()return Frame("texture",self)end
+        for _,k in ipairs({"SetJustifyH","SetJustifyV","SetWordWrap","SetTexture","SetTexCoord","SetTextColor","SetColorTexture"})do f[k]=function()end end
+        return f
+    end
+    CreateFrame=function(kind,_,parent)return Frame(kind,parent)end
+    ns.Style={color={body={},goldDim={},window={},text={1,1,1},pale={1,1,1},muted={.5,.5,.5}},
+        Skin=function()end,ConstrainText=function()end,Text=function(parent)return Frame("label",parent)end,
+        Action=function(parent)local f=Frame("button",parent);f.label=Frame("label",f);return f end}
+    local temp={Style=ns.Style,CombatReviewAnalysis=A}
+    assert(loadfile(root.."/UI/CombatComparisonUI.lua"))("DuelsReimagined",temp)
+    local clicked={}
+    local view=temp.CombatComparisonUI.New(Frame("root"),function(id,ms,row)clicked[#clicked+1]={id=id,ms=ms,row=row}end)
+    local empty={client="retail",scope="LOCAL",outcome="unknown",elapsed=12000,rows={}}
+    local comparison=assert(A.Compare(empty,a))
+    assert(view.Draw(560,36,empty,101,a,102,comparison,1,1)>36)
+    local left,right
+    for _,f in ipairs(frames)do
+        if f.kind=="button" and f.shown and f.id==101 and f.label.text=="Not observed" then
+            assert(f.enabled==false and f.ms==nil);left=f
+        elseif f.kind=="button" and f.shown and f.id==102 and f.label.text=="5.0s" then right=f end
+    end
+    assert(left and right and right.enabled)
+    left.scripts.OnClick(left);assert(#clicked==0)
+    right.scripts.OnClick(right);assert(#clicked==1 and clicked[1].id==102 and clicked[1].ms==5000)
+    view.Hide(true);right.scripts.OnClick(right);assert(#clicked==1,"hidden target released")
+    assert(view.Draw(400,36,empty,101,nil,nil,nil,1,0)>36)
+    CreateFrame=previousCreate;ns.Style=previousStyle
+    print("S23 comparison: PASS (unequal lengths, gaps, no missing-value guesses, exact spells, selection priority, scope and renderer click isolation)")
 end

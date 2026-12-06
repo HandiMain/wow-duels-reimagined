@@ -61,7 +61,7 @@ local function NewGraph(root)
         local x0,y0,pw,ph=46,70,math.max(1,w-62),132
         for i=1,5 do local y=y0+(i-1)*ph/4
             At(g.grids[i],g,x0,y,pw,1);Put(g.ticks[i],g,3,y-8,37,16,(100-(i-1)*25).."%")
-            Put(g.times[i],g,x0+(i-1)*pw/4-24,y0+ph+6,48,18,Time(model.elapsed*(i-1)/4))
+            Put(g.times[i],g,math.max(0,math.min(w-48,x0+(i-1)*pw/4-24)),y0+ph+6,48,18,Time(model.elapsed*(i-1)/4))
         end
         for _,p in ipairs(g.points)do p:Hide() end
         for _,l in ipairs(g.lines)do l:Hide() end
@@ -116,19 +116,22 @@ function U.New(parent,jump)
         local r=Row(p,i);local lw=math.floor(w*.40);local cw=(w-lw-30)/2
         Put(r.name,p,10,y,lw-10,32,name);r.name:Show()
         for j,cell in ipairs({r.a,r.b})do
-            local m=j==1 and ma or mb
+            local m
+            if j==1 then m=ma else m=mb end
             cell.id=j==1 and id or pid;cell.ms=m and m.ms;cell.row=m and m.event and m or nil
             cell.label:SetText(j==1 and a or b);cell:SetEnabled(m~=nil)
             At(cell,p,lw+(j-1)*(cw+5),y,cw,29);cell:Show()
         end
     end
-    function V.Hide()
-        root:Hide();HideRows(metrics);HideRows(spells);selection,other,history=nil,nil,nil
+    function V.Hide(clear)
+        root:Hide();HideRows(metrics);HideRows(spells)
+        if clear then selection,other,history=nil,nil,nil end
     end
     function V.Draw(w,top,a,id,b,pid,m,index,total)
         root:Show();At(root,parent,0,top,w,1)
         Put(title,root,4,0,w-8,29,"Compare Your Duels")
         if not m then
+            selection,other,history=nil,nil,nil
             for _,p in ipairs({heads[1],heads[2],graph,metrics,spells,summary})do p:Hide()end
             Put(context,root,4,34,w-8,70,"Complete another eligible duel on this client or select a different saved duel.",C.muted,true)
             root:SetHeight(108);return top+108

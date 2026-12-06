@@ -704,7 +704,7 @@ function D.New(parent,onLayout)
     local function HidePage()
         if loadout then loadout.Hide() end
         if breakdown.root then breakdown.root:Hide() end
-        if library.comparison then library.comparison.Hide() end
+        if library.comparison then library.comparison.Hide(tab~=3) end
         for _,p in ipairs(cards) do p:Hide() end
         for _,p in ipairs(bars) do p:Hide() end
         for _,p in ipairs(visualRows) do p:Hide() end
