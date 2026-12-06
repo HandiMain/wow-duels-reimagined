@@ -187,7 +187,7 @@ end
 -- while the relevant row remains below the viewport.
 local function RegisterOption(key, name, detail, pageKey, widget, available)
     -- Preserve old search keys while routing every visual sample to the one panel.
-    local visualPreviews={previewBoundary={"boundary"},previewDuelCountdown={"countdown"},previewRankedConfrontation={"ranked"},previewResultwon={"result","won"},previewResultlost={"result","lost"},previewUpdateNotification={"notification","update"},previewRankPromotion={"notification","promotion"},previewAchievement={"notification","achievement"},previewWarning={"notification","warning"},editCountdownLayout={"countdown"}}
+    local visualPreviews={previewBoundary={"boundary"},previewDuelCountdown={"countdown"},previewRankedConfrontation={"ranked"},previewResultwon={"result","won"},previewResultlost={"result","lost"},previewUpdateNotification={"notification","update"},previewRankPromotion={"notification","promotion"},previewAchievement={"notification","achievement"},previewWarning={"notification","warning"}}
     local route=visualPreviews[key]
     if route then
         ns.Search.Register("setting:"..key,name,"Options / Live Preview",detail,function()
@@ -389,14 +389,6 @@ MarkPosition(fightChannel,countdownCard,-551)
 RegisterOption("duelFightAudioChannel","FIGHT! volume channel","Choose the Blizzard audio channel for FIGHT!","combatvisuals",fightChannel)
 RegisterOption("previewDuelCountdown","Preview countdown","Inspect the selected countdown animation.","combatvisuals",nil)
 RegisterOption("previewRankedConfrontation","Preview ranked confrontation","Inspect the ranked introduction.","combatvisuals",nil)
-RegisterOption("editCountdownLayout","Edit countdown layout","Open the countdown preview and layout editor.","combatvisuals",nil)
-local editTournamentHUD=Style.Action(hudCard,"Edit tournament HUD","footer")
-editTournamentHUD:SetHeight(30)
-editTournamentHUD:SetScript("OnClick",function()
-    local ok,why=ns.EditMode.Open("tournamentHUD")
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,editTournamentHUD) end
-end)
-RegisterOption("editTournamentHUD","Edit tournament HUD","Move and scale the tournament scoreboard","widget",editTournamentHUD)
 local resultVisual=AddToggle(resultCard,"combatvisuals","duelResultVisual","Show duel result",
     "Reveal the victory or defeat banner after a locally observed duel result.",-90,false)
 local resultVignette=AddToggle(resultCard,"combatvisuals","duelResultVignette","Screen-edge glow",
@@ -664,7 +656,7 @@ do
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
         {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
-            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow),A(editTournamentHUD)}},
+            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow)}},
         {card=preparationCard,entries={E(preparationRow)}},
         {card=appearanceCard,entries={E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail)}},

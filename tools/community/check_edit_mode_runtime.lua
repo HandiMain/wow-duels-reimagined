@@ -38,6 +38,7 @@ GetCursorPosition=function()return cursorX,cursorY end
 IsMouseButtonDown=function()return true end
 local state={state="idle"}
 local draft,committed,samples,previews,finishes= nil,nil,0,0,0
+local tourDraft
 local ns={Client={IsSupported=function()return true end},DuelDetection={GetSnapshot=function()return state end}}
 assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",ns)
 local S=ns.Settings
@@ -54,7 +55,8 @@ ns.DuelCountdown={LayoutSize=function()return 480,240 end,
     ShowLayoutSample=function()samples=samples+1 end,
     Preview=function()previews=previews+1 end,
     EndLayoutDraft=function()draft=nil;finishes=finishes+1 end}
-ns.TournamentHUD={LayoutSize=function()return 480,240 end,SetLayoutDraft=noop,ShowLayoutSample=noop,EndLayoutDraft=noop}
+ns.TournamentHUD={LayoutSize=function()return 480,240 end,SetLayoutDraft=function(x,y,s)tourDraft={x,y,s}end,
+    ShowLayoutSample=noop,EndLayoutDraft=function()tourDraft=nil end}
 local count=#frames
 assert(loadfile("addon/DuelsReimagined/UI/EditMode.lua"))("DuelsReimagined",ns)
 local M=ns.EditMode
@@ -101,6 +103,23 @@ assert(not M.IsActive() and not root:IsShown() and not root.scripts.OnUpdate and
 x,y,s=S.GetVisualLayout("countdown");assert(s==1.5,"combat discards unsaved draft")
 combat=false;assert(M.Open("countdown"));root:Hide();assert(not M.IsActive(),"Escape/hidden root closes edit")
 assert(#frames==built,"reopening must reuse frames and grid")
+-- Unified session: selecting a second owner keeps the first draft intact,
+-- writes neither until Save, and Escape discards both.
+assert(M.Open())
+assert(tourDraft and draft)
+assert(M.Nudge(10,0));local firstX=draft[1]
+assert(M.Select("tournamentHUD"));Slider():SetValue(.8)
+assert(tourDraft[3]==.8 and draft[1]==firstX)
+M.Cancel(true)
+assert(not draft and not tourDraft and not DuelsReimaginedDB.visualLayouts.tournamentHUD)
+assert(M.Open());assert(M.Nudge(10,0));firstX=draft[1]
+assert(M.Select("tournamentHUD"));Slider():SetValue(.8)
+M.Save()
+assert(select(3,S.GetVisualLayout("tournamentHUD"))==.8 and S.GetVisualLayout("countdown")==firstX)
+assert(not M.CanOverlap("countdown","duelResult") and not M.CanOverlap("widget","tournamentHUD"))
+assert(M.CanOverlap("countdown","tournamentHUD"))
+assert(M.Overlaps({x=50,y=50,w=20,h=20},{x=55,y=55,w=20,h=20}))
+assert(not M.Overlaps({x=50,y=50,w=20,h=20},{x=100,y=100,w=20,h=20}))
 local sx,sy,ss=M.SnapPosition(.504,.505,1,1000,700,480,240,true,true)
 assert(sx==.5 and sy==.5 and ss==1)
 state={state="accepted",active={}};assert(not M.Open("countdown"))

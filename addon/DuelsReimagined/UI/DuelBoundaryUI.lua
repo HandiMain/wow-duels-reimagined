@@ -25,6 +25,7 @@ end
 U.StateColor=StateColor
 local ringOpacity,warningIntensity=.8,.65
 local dragging,freePosition,mouseEnabled=false,nil,false
+local layoutDraft
 local function CanDrag()
     return B.IsPreviewing() and S.Get("boundaryCompass")==false
         and S.Get("boundaryShowCompass")==true
@@ -151,9 +152,11 @@ end
 local function PlaceFree()
     if dragging then return end
     local x,y=S.GetVisualLayout("boundaryCompass")
+    local requested=S.Get("boundaryScale") or 1
+    if layoutDraft then x,y,requested=unpack(layoutDraft) end
     local w,h=Num(UIParent:GetWidth()),Num(UIParent:GetHeight())
     if not w or not h then return end
-    local nx,ny,scale=S.ClampVisualLayout(x,y,S.Get("boundaryScale") or 1,w,h,124,138)
+    local nx,ny,scale=S.ClampVisualLayout(x,y,requested,w,h,124,138)
     if not nx or not scale or scale<=0 then return end
     if freePosition and freePosition[1]==nx and freePosition[2]==ny and freePosition[3]==scale
         and freePosition[4]==w and freePosition[5]==h then return end
@@ -166,7 +169,8 @@ local function PaintCompass(s)
     local root=ns.DuelHUD.GetRegularNotificationAnchor()
     local attached=S.Get("boundaryCompass")==true
     local visible,visibilityAlpha=B.Visible(S.Get("boundaryVisibility"),s)
-    if not S.Get("boundaryShowCompass") or not visible or attached and (not root or not root:IsShown()) then
+    if s.layout then visible,visibilityAlpha=true,1 end
+    if (not s.layout and not S.Get("boundaryShowCompass")) or not visible or attached and (not root or not root:IsShown()) then
         if compass then StopDrag(false);compass:EnableMouse(false);mouseEnabled=false;compass:Hide();M.Stop(turnKey);M.Stop(compass) end
         targetAlpha=nil
         return
@@ -179,7 +183,7 @@ local function PaintCompass(s)
         compass:SetFrameStrata("MEDIUM");compass:SetFrameLevel(parent:GetFrameLevel()+5)
         compass:SetClampedToScreen(not attached);side=nil;freePosition=nil
     end
-    local movable=s.preview==true and not attached and Call(InCombatLockdown)==false
+    local movable=s.preview==true and not s.layout and not attached and Call(InCombatLockdown)==false
     if mouseEnabled~=movable then
         if not movable then StopDrag(false) end
         compass:EnableMouse(movable);mouseEnabled=movable
@@ -203,7 +207,8 @@ local function PaintCompass(s)
     elseif s.returned and S.Get("boundaryReturnFlash")~=false then desc="BACK IN BOUNDS"
     elseif s.predicted then desc="APPROACHING EDGE"
     elseif s.stage=="near" then desc=s.trend=="inward" and "MOVING INWARD" or "NEAR EST. EDGE" end
-    if s.preview then
+    if s.layout then desc="LAYOUT PREVIEW"
+    elseif s.preview then
         desc="PREVIEW • "..(movable and "DRAG" or (s.outside and "OUTSIDE" or s.returned and "RETURNED" or s.stage=="near" and "NEAR" or "INSIDE"))
     end
     local dynamic=S.Get("boundaryDynamicRing")~=false
@@ -260,6 +265,7 @@ local function PaintMap(s)
     overlay:Show()
 end
 local function Paint(s)
+    if layoutDraft then return end
     if not s then Hide();return end
     local changed=stage~=s.stage
     stage=s.stage
@@ -282,6 +288,31 @@ local function Paint(s)
         M.Loop(phaseKey,stage=="outside" and 1.15 or stage=="returned" and 1.5 or s.predicted and 1.7 or 2.8,Pulse)
     else M.Stop(phaseKey) end
     if changed or S.Get("reduceMotion") then Pulse(nil,.35) end
+end
+-- Use the existing native compass renderer, not its live tracking/preview
+-- session. No map overlay, warning loop, movement save or gameplay sample.
+function U.LayoutSize()return 124,138 end
+function U.SetLayoutDraft(x,y,scale)
+    layoutDraft={x,y,scale}
+    if compass and compass:IsShown() then
+        if S.Get("boundaryCompass")==true then Place()else PlaceFree()end
+    end
+end
+function U.ShowLayoutSample()
+    if not layoutDraft then return end
+    M.Stop(phaseKey);M.Stop(turnKey)
+    stage="inside";c=StateColor(stage)
+    PaintCompass({layout=true,preview=true,stage="inside",distance=26,radius=80,angle=.6})
+    if compass and compass:IsShown()then
+        M.Stop(compass);compass:SetAlpha(S.Get("boundaryOpacity") or 1)
+        M.Stop(turnKey);ApplyTurn(nil,.6);Pulse(nil,.35)
+    end
+end
+function U.LayoutFrame()return compass end
+function U.EndLayoutDraft()
+    if not layoutDraft then return end
+    layoutDraft=nil;Hide()
+    if B.Refresh then B.Refresh()end
 end
 B.SetPresenter(Paint)
 function U.IsWarningVisible() return glow~=nil and glow:IsShown() end

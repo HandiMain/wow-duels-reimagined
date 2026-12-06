@@ -1033,10 +1033,11 @@ end
 
 -- Shared screen-layout storage. Only explicitly registered visual keys may
 -- be saved; editor drafts never touch SavedVariables.
-local visualKeys={countdown=true,tournamentHUD=true,boundaryCompass=true}
+local visualKeys={countdown=true,tournamentHUD=true,boundaryCompass=true,duelResult=true}
 function Settings.DefaultVisualLayout(key)
     if key=="tournamentHUD" then return .5,.94,1 end
     if key=="boundaryCompass" then return .45,.35,1 end
+    if key=="duelResult" then return .5,.74,1 end
     return .5,.5,1
 end
 local function LayoutNumber(n)
@@ -1051,7 +1052,7 @@ function Settings.GetVisualLayout(key)
     local db=ReadDB()
     local p=visualKeys[key] and db and type(db.visualLayouts)=="table" and db.visualLayouts[key]
     if type(p)=="table" and LayoutNumber(p.x) and LayoutNumber(p.y) and LayoutNumber(p.scale) then
-        return Clamp(p.x,0,1),Clamp(p.y,0,1),Clamp(p.scale,.5,2)
+        return Clamp(p.x,0,1),Clamp(p.y,0,1),Clamp(p.scale,.5,2),true
     end
     return Settings.DefaultVisualLayout(key)
 end

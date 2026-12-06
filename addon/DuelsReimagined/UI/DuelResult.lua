@@ -96,7 +96,7 @@ local function BuildResultScene(root)
     return {scene=scene,background=background,card=card,crest=crest,heading=heading,subtitle=subtitle,seriesScore=seriesScore,seriesCaption=seriesCaption,seriesGlow=seriesGlow,meta=meta,rank=rank,detail=detail,strip=strip,stripSkin=stripSkin,statValues=statValues}
 end
 -- An independent result scene shares the original artwork, text and stat layout.
-function R.CreateEmbedded(parent)
+function R.CreateEmbedded(parent,layoutOnly)
     local frame=CreateFrame("Frame",nil,parent)
     frame:SetSize(W,H);frame:EnableMouse(false)
     local vignette=frame:CreateTexture(nil,"BACKGROUND")
@@ -113,7 +113,7 @@ function R.CreateEmbedded(parent)
         p.detail:SetText("PREVIEW  •  SAMPLE DATA")
         for j,v in ipairs(p.statValues) do v:SetText(string.format("%.1fK",sampleStats[j]/1000)) end
         vignette:SetVertexColor(win and .95 or .66,win and .58 or .09,win and .14 or .07,.11)
-        vignette:SetShown(S.Get("duelResultVignette")==true)
+        vignette:SetShown(not layoutOnly and S.Get("duelResultVignette")==true)
         p.card:SetAlpha(progress or 1)
         p.scene:SetAlpha(progress or 1)
     end
@@ -167,10 +167,26 @@ local function Layout()
     if not root then return end
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
     if not Number(w) or not Number(h) or w<=0 or h<=0 then return end
-    local scale=math.min(1,w*.84/W,h*.6/H)
-    root:SetScale(scale);root:ClearAllPoints()
-    root:SetPoint("TOP",UIParent,"TOP",0,-h*(current and (current.tournament or current.privateTournament) and .20 or .09)/scale)
+    local x,y,scale,saved=S.GetVisualLayout("duelResult")
+    if saved then
+        x,y,scale=S.ClampVisualLayout(x,y,scale,w,h,W,H)
+        if not x then return end
+        root:SetScale(scale);root:ClearAllPoints()
+        root:SetPoint("CENTER",UIParent,"BOTTOMLEFT",w*x/scale,h*y/scale)
+    else
+        scale=math.min(1,w*.84/W,h*.6/H)
+        root:SetScale(scale);root:ClearAllPoints()
+        root:SetPoint("TOP",UIParent,"TOP",0,-h*(current and (current.tournament or current.privateTournament) and .20 or .09)/scale)
+    end
 end
+-- Without a saved override, preserve the original automatic positioning.
+function R.DefaultLayout()
+    local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
+    if not Number(w) or not Number(h) or w<=0 or h<=0 then return .5,.74,1 end
+    local scale=math.min(1,w*.84/W,h*.6/H)
+    return .5,.91-H*scale/(2*h),scale
+end
+function R.LayoutSize()return W,H end
 -- Use the existing reveal progress as the only pulse clock. The pulse
 -- is consumed once, so the hold, exit and setting refresh cannot replay it.
 local function PaintVignette()

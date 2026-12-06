@@ -57,7 +57,7 @@ local function FooterButton(label, width, detail)
     local title = Style.Text(button, label, 12, C.footerText)
     Style.ConstrainButtonLabel(button, title, 25, 9, 9)
     title:SetJustifyH("LEFT")
-    button.icon, button.hover = icon, hover
+    button.icon, button.hover, button.title = icon, hover, title
     button:SetScript("OnEnter", function(self)
         if self:IsEnabled() then Motion.Fade(hover, 0.28, 0.13) end
      end)
@@ -97,9 +97,19 @@ end
 handbook:SetScript("OnClick",OpenHandbook)
 ns.Search.Register("footer:handbook","Duelist's Handbook","Footer","Open the tutorial",OpenHandbook)
 
+local edit = FooterButton("Edit Mode", 94, "Arrange and align all duel visuals in one layout editor.")
+edit.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+edit:SetPoint("LEFT",handbook,"RIGHT",6,0)
+local function OpenEdit()
+    local ok,why=ns.EditMode.Open()
+    if not ok and ns.Feedback then ns.Feedback.Toast(why,edit)end
+end
+edit:SetScript("OnClick",OpenEdit)
+ns.Search.Register("footer:edit-mode","Edit Mode","Footer","Arrange and align duel visuals",OpenEdit)
+
 local reset = FooterButton("Reset window", 132,
     "Restore default dimensions and 100% Menu Scale.")
-reset:SetPoint("LEFT", handbook, "RIGHT", 12, 0)
+reset:SetPoint("LEFT", edit, "RIGHT", 6, 0)
 reset:SetScript("OnClick", function()
     if not Window.IsDefault() then
         Window.ResetWindow()
@@ -233,12 +243,21 @@ discord:SetScript("OnClick", Footer.ShowPopup)
 -- Preserve all existing controls even on the smallest supported window.
 local function FitFooter()
     local ratio = math.max(0, math.min(1, (frame:GetWidth() - 1050) / 190))
-    reset:SetWidth(105 + 27 * ratio)
-    reload:SetWidth(85 + 25 * ratio)
-    reset:ClearAllPoints()
-    reset:SetPoint("LEFT", handbook, "RIGHT", 6 + 6 * ratio, 0)
-    reload:ClearAllPoints()
-    reload:SetPoint("LEFT", reset, "RIGHT", 6 + 6 * ratio, 0)
+    local compact=frame:GetWidth()<1380
+    edit:SetWidth(94);edit:ClearAllPoints();edit:SetPoint("LEFT",handbook,"RIGHT",6,0)
+    reset:SetWidth(compact and 47 or 105 + 27 * ratio)
+    reload:SetWidth(compact and 51 or 85 + 25 * ratio)
+    for _,b in ipairs({reset,reload})do
+        b.icon:SetShown(not compact)
+        b.title:ClearAllPoints()
+        b.title:SetPoint("LEFT",b,"LEFT",compact and 3 or 25,0)
+        b.title:SetPoint("RIGHT",b,"RIGHT",-3,0)
+        b.title:SetJustifyH(compact and "CENTER" or "LEFT")
+        b.title:SetText(b==reset and (compact and "Reset" or "Reset window") or (compact and "Reload" or "Reload UI"))
+        Style.ConstrainText(b.title,b:GetWidth()-(compact and 6 or 28),25,9)
+    end
+    reset:ClearAllPoints();reset:SetPoint("LEFT",edit,"RIGHT",6,0)
+    reload:ClearAllPoints();reload:SetPoint("LEFT",reset,"RIGHT",6,0)
 end
 frame:HookScript("OnSizeChanged", FitFooter)
 FitFooter()
@@ -249,6 +268,7 @@ function Footer.Refresh()
     reload:SetEnabled(reloadReady)
     reset:SetAlpha(resetReady and 1 or 0.36)
     reload:SetAlpha(reloadReady and 1 or 0.36)
+    edit.icon:SetVertexColor(unpack(C.gold))
     reset.icon:SetVertexColor(unpack(C.gold))
     reload.icon:SetVertexColor(unpack(C.gold))
     if not resetReady then Motion.Stop(reset.hover, 0) end
