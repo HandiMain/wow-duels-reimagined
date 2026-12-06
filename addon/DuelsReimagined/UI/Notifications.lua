@@ -3,6 +3,7 @@ local _,ns=...
 -- No gameplay, network, patch-catalogue or ranking writes.
 local N={};ns.Notifications=N
 local S,C,M,Settings=ns.Style,ns.Style.color,ns.Motion,ns.Settings
+local T=ns.PresentationTiming
 local WIDTH,BODY,CONNECTOR=410,183,35
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\NotificationArt.png"
 local SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\General.mp3"
@@ -398,11 +399,15 @@ function N.Reanchor() if card:IsShown() then Place() end end
 local function StopAnimation()
     if animationKey then M.Stop(animationKey);animationKey=nil end
 end
-local function Animate(from,to,duration,done)
+local function Animate(from,to,duration,done,style)
     StopAnimation();local key={};animationKey=key
+    local startOffset=offset or (1-from)*18
+    local targetOffset=to==1 and 0 or style=="fade" and startOffset or style=="retract" and 28 or 18
     local function Apply(_,v)
         if animationKey~=key then return end
-        offset=(1-v)*18;card:SetAlpha(v)
+        local p=from==to and 1 or math.max(0,math.min(1,(v-from)/(to-from)))
+        offset=style and style~="original" and startOffset+(targetOffset-startOffset)*p or (1-v)*18
+        card:SetAlpha(v)
         if current and (current.kind=="promotion" or current.kind=="record") then
             glow:SetAlpha(0);rankHeaderGlow:SetAlpha(v*.82);rankHalo:SetAlpha(v*.68)
         elseif current and current.kind=="achievement" then
@@ -413,7 +418,13 @@ local function Animate(from,to,duration,done)
         if v==to then animationKey=nil;if done then done() end end
     end
     Apply(key,from)
-    if animationKey==key then M.Value(key,from,to,duration,Apply) end
+    if animationKey==key then
+        if not style or style=="original" then M.Value(key,from,to,duration,Apply)
+        else M.Value(key,0,1,duration,function(_,p)
+            local v=from+(to-from)*(to==0 and 1-T.Shape(1-p,style,true) or T.Shape(p,style,false))
+            Apply(key,v)
+        end) end
+    end
 end
 local function StopLifetime()
     M.Stop(lifetime);lifetime.track:Hide();lifetime.fill:Hide()
@@ -456,9 +467,10 @@ local function Dismiss(snooze)
     end
     closing=true
     CancelExpiry(false);StopRankGlow()
-    Animate(card:GetAlpha(),0,.19,function()
+    local timing=m.presentation or T.Plan(T.NotificationScope(m.kind),.32,0,.19)
+    Animate(card:GetAlpha(),0,timing.exit,function()
         Clear();Later(Pump)
-    end)
+    end,timing.exitStyle)
 end
 liveActions.open=function()
     if Blocked() or not current then return end
@@ -471,7 +483,11 @@ local function StartExpiry()
     if not current or (current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
     if lifetime.hovered or lifetime.timer or closing then return end
     local base=((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
-    local seconds=lifetime.remaining or ns.NotificationContent.Duration(current,base)
+    local original=ns.NotificationContent.Duration(current,base)
+    local timing=current.presentation
+    -- The original audio/read-time minimum is never shortened. Existing
+    -- hover and combat suspension continue to own the remaining lifetime.
+    local seconds=lifetime.remaining or (timing and math.max(original,timing.entry+math.max(0,original-.32)*timing.holdRate) or original)
     local now=Plain(GetTime)
     lifetime.at=type(now)=="number" and now+seconds or nil
     lifetime.total=lifetime.total or seconds
@@ -549,14 +565,21 @@ local function Celebrate()
 end
 local function ShowCurrent()
     if not current or card:IsShown() then return end
-    Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
+    local scope=T.NotificationScope(current.kind)
+    if not current.presentation then
+        local timing=T.Plan(scope,.32,0,.19)
+        timing.holdRate=math.max(1,T.Profile(scope).hold/100)
+        current.presentation=timing
+    end
+    local timing=current.presentation
+    Paint(current);offset=timing.enterStyle=="fade" and 0 or 18;if not Place() then return end;card:SetAlpha(0);card:Show()
     if not current.preview then seen[current.id]=true end
     local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record"
     local firstAppearance=not promotionCelebrated
     if isPromotion then promotionCelebrated=true end
     -- The shared entrance owns the glow until complete; celebration owns
     -- it only afterwards and never replays on a combat resume.
-    Animate(0,1,.32,isPromotion and firstAppearance and Celebrate or nil);Play()
+    Animate(0,1,timing.entry,isPromotion and firstAppearance and Celebrate or nil,timing.enterStyle);Play()
     if isPromotion or current.kind=="warning" or current.kind=="tournament" then StartExpiry() end
 end
 local function Snoozed(m)
@@ -1009,7 +1032,7 @@ function N.CreateEmbedded(parent)
     sample:SetPoint("CENTER",host,"CENTER",0,-12)
     local view=NewNotificationView(sample,{})
     local prior
-    function host.Paint(state,p)
+    function host.Paint(state,p,plan,exiting)
         if prior~=state then
             local m={preview=true,title="New update available",body="Sample notification — not a real release."}
             if state=="promotion" then
@@ -1037,6 +1060,9 @@ function N.CreateEmbedded(parent)
         view.rankHalo:SetAlpha(state=="promotion" and .68*v or 0)
         view.achGlow:SetAlpha(state=="achievement" and .85*v or 0)
         sample:SetAlpha(v)
+        local style=plan and (exiting and plan.exitStyle or plan.enterStyle) or "original"
+        local shift=style=="fade" and 0 or (1-v)*(style=="retract" and 28 or 18)
+        sample:ClearAllPoints();sample:SetPoint("CENTER",host,"CENTER",0,-12-shift)
     end
     return host
 end

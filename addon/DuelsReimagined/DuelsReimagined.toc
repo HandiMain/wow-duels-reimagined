@@ -12,6 +12,7 @@
 Core\Client.lua
 Core\PerformanceInspector.lua
 Core\CompetitiveScope.lua
+Core\PresentationTiming.lua
 Core\Settings.lua
 Core\CountdownAudio.lua
 Core\InterfaceAudio.lua
@@ -125,6 +126,7 @@ UI\Navigation.lua
 Community\Credits.lua
 UI\Community.lua
 UI\EffectColorUI.lua
+UI\PresentationTimingUI.lua
 UI\OptionsPreview.lua
 UI\Options.lua
 UI\PatchNotes.lua
