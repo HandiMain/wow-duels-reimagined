@@ -27,7 +27,10 @@ class GroupRosterContracts(unittest.TestCase):
 
     def test_group_events_and_secret_safety(self):
         src = (ADDON / "Core" / "Group.lua").read_text(encoding="utf-8")
-        self.assertIn("pcall(issecretvalue, v)", src)
+        self.assertIn("local Readable=ns.RuntimeSafety.Accessible", src)
+        self.assertIn("not Readable(a)", src)
+        safety = (ADDON / "Core" / "RuntimeSafety.lua").read_text(encoding="utf-8")
+        self.assertIn("pcall(probe,v)", safety)
         self.assertIn("if current.mode == mode and current.complete", src)
         self.assertIn("pcall(fn, Copy(current))", src)
         for event in ("PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE",

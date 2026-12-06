@@ -51,6 +51,7 @@ local oldAfter,oldHook=C_Timer,hooksecurefunc
 local oldGroup=ns.Group;ns.Group={ReadPlayerIdentity=function()end}
 CreateFrame=function()return {RegisterEvent=function()end,UnregisterAllEvents=function()end,SetScript=function()end}end
 GetTime=function()return 0 end;C_Timer={After=function()end};hooksecurefunc=function()end
+assert(loadfile(root.."/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/Core/DuelDetection.lua"))("DuelsReimagined",ns)
 CreateFrame,GetTime,C_Timer,hooksecurefunc=oldFrame,oldClock,oldAfter,oldHook
 ns.Group=oldGroup

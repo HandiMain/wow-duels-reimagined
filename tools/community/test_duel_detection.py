@@ -23,7 +23,7 @@ class DuelDetectionContracts(unittest.TestCase):
                           "ForfeitDuel(","StartDuel("):
             self.assertNotIn(forbidden,s)
         for required in ("DUEL_COUNTDOWN","DUEL_FINISHED","DUEL_WINNER_KNOCKOUT",
-                         "DUEL_WINNER_RETREAT","pcall(issecretvalue,v)",
+                         "DUEL_WINNER_RETREAT","Safety.Plain(v,api)", "RuntimeSafety=ns.RuntimeSafety",
                          "ns.Group.ReadPlayerIdentity(unit)","rankEligible=false",
                          'scope="LOCAL"',"function D.GetSnapshot()",
                          "function D.Subscribe(fn)"):

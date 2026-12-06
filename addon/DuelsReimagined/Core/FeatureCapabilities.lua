@@ -14,6 +14,7 @@ end
 local function Field(t,k)
     local ok,v=Safety.Field(t,k)
     if ok then return v end
+    return nil
 end
 local Owner=Field
 local function Has(t,k)return type(Owner(t,k))=="function"end

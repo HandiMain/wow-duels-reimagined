@@ -11,6 +11,8 @@ local env={issecretvalue=function(v)return v==secret end,
 assert(S.Accessible(nil,env) and S.Accessible(false,env) and S.Accessible(0,env))
 assert(S.Plain(false,env,"boolean")==false and S.Plain(0,env,"number")==0)
 assert(not S.Accessible(secret,env) and not S.Accessible(denied,env) and not S.Accessible(blocked,env))
+assert(select("#",S.Plain(secret,env))==1 and type(S.Plain(secret,env))=="nil")
+assert(select("#",S.Plain(0,env,"string"))==1 and S.Plain(0,env,"string")==nil)
 assert(not S.Field(blocked,"id",env) and accesses==0)
 assert(S.Length(blocked,32,env)==nil)
 local ok,value=S.Field({valid=false},"valid",env);assert(ok and value==false)

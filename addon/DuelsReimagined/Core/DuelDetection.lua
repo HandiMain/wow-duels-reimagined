@@ -661,6 +661,7 @@ function live.NewSandbox(kind, currentLocale, missing)
         formats.retreat=DUEL_WINNER_RETREAT
     end
     local fakeNS={
+        RuntimeSafety=ns.RuntimeSafety,
         Client={Kind=function() return kind end,IsSupported=function() return true end,
             IsForever=function() return kind=="forever" end},
         Group={ReadPlayerIdentity=function(unit) return people[unit] end},

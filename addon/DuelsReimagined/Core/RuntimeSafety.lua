@@ -27,6 +27,7 @@ function S.Accessible(v,env)
 end
 function S.Plain(v,env,kind)
     if S.Accessible(v,env) and (not kind or type(v)==kind) then return v end
+    return nil
 end
 -- Explicit success bit preserves a readable nil/false result.
 function S.ReadFive(fn,...)
