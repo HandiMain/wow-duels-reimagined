@@ -222,9 +222,10 @@ end
 
 local outcomes={won=true,lost=true,fled=true,they_fled=true,unknown=true}
 local SAMPLE_LIMIT,COOLDOWN_LIMIT=301,64
-local function ValidateEvidence(e,elapsed)
+local function ValidateEvidence(e,elapsed,client)
     if type(e)~="table" then return nil end
     local out={samples={},cooldowns={}}
+    if ns.BurstReview then out.burst=ns.BurstReview.Validate(e.burst,client,elapsed)end
     if type(e.class)=="string" and #e.class<=20 and e.class:match("^[A-Z]+$") then out.class=e.class end
     if Int(e.spec,100000) and e.spec>0 then out.spec=e.spec end
     if type(e.opponentClass)=="string" and #e.opponentClass<=20 and e.opponentClass:match("^[A-Z]+$") then out.opponentClass=e.opponentClass end
@@ -283,7 +284,7 @@ local function Validate(v)
             category=Category(r.id),nearEnd=r.event=="interrupted" and v.elapsed-r.ms<=NEAR_END*1000 or nil}
     end
     -- Old records remain readable. Optional evidence is validated independently.
-    o.evidence=ValidateEvidence(v.evidence,v.elapsed)
+    o.evidence=ValidateEvidence(v.evidence,v.elapsed,v.client)
     if v.scope=="LOCAL" then o.loadout=ValidateLoadout(v.loadout,v.client) end
     if v.scope=="LOCAL" then
         o.historyID,o.historyOwner=HistoryKey(v.historyID,v.historyOwner)
@@ -323,6 +324,10 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         end
         for _,r in ipairs(report.rows) do
             r.nearEnd=r.event=="interrupted" and report.elapsed-r.ms<=NEAR_END*1000 and state=="Completed" or nil
+        end
+        if current.burst and not current.boundary and state=="Completed" then
+            local ok,value=pcall(function()return current.burst.Finish(report.elapsed,ns.BurstReview.Snapshot(api,report.client))end)
+            if ok then report.evidence.burst=value end
         end
         local hooks=current.hooks
         Cleanup()
@@ -422,6 +427,16 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         if not current.started or current.boundary then return end
         if not Access(unit) then Count("restricted");return end
         if unit~="player" then return end
+        if event=="UNIT_AURA" then
+            if current.burst then
+                local ms=Elapsed()
+                if ms then
+                    local ok=pcall(function()current.burst.Observe(ms,ns.BurstReview.Snapshot(api,report.client))end)
+                    if not ok then current.burst.Observe(ms,nil)end
+                end
+            end
+            return
+        end
         if event=="UNIT_HEALTH" or event=="UNIT_POWER_UPDATE" or event=="UNIT_DISPLAYPOWER" then Sample(Elapsed());return end
         local kind=eventMap[event];if not kind then return end
         if kind=="failed" then Count("failed");return end
@@ -451,6 +466,14 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
             current.cycle=s.active.id;lastAttempt=s.active.id;current.started=t;report.state="Recording duel"
             if current.hooks then pcall(current.hooks.begin,s.active) end
             Identity();OpponentClass(s.active.opponent);Sample(0)
+            if ns.BurstReview then
+                local ok=pcall(function()
+                    current.burst=ns.BurstReview.New(report.client)
+                    frame:RegisterUnitEvent("UNIT_AURA","player")
+                    current.burst.Observe(0,ns.BurstReview.Snapshot(api,report.client))
+                end)
+                if not ok then current.burst=nil end
+            end
             if report.scope=="LOCAL" then
                 local ok,value=pcall(CaptureLoadout,api,report.client)
                 if ok then report.loadout=value end
@@ -465,7 +488,13 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         elseif current.cycle and s.active and s.active.id==current.cycle and s.state=="finishing" and not current.boundary then
             OpponentClass(s.active.opponent)
             local boundary=Elapsed() or (#report.rows>0 and report.rows[#report.rows].ms or 0)
-            Sample(boundary);current.boundary=boundary
+            Sample(boundary)
+            if current.burst then
+                local ok,value=pcall(function()return current.burst.Finish(boundary,ns.BurstReview.Snapshot(api,report.client))end)
+                if ok then report.evidence.burst=value end
+            end
+            pcall(frame.UnregisterEvent,frame,"UNIT_AURA")
+            current.boundary=boundary
             report.state="Waiting for duel result"
             -- Stop spell intake at first detector end evidence. No unrelated post-duel casts.
             for e in pairs(eventMap) do pcall(frame.UnregisterEvent,frame,e) end

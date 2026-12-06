@@ -3,6 +3,7 @@ local _,ns=...
 local S,W,C=ns.Style,ns.Widgets,ns.Style.color
 local A={};ns.CombatReviewPage=A
 local root,scroll,canvas,bar,status,empty,emptyTitle,emptyText,review,active,hasReview
+local burstSample
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -49,9 +50,13 @@ local function Build()
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*42);bar:Refresh()end)
     scroll:HookScript("OnSizeChanged",Layout)
     root:HookScript("OnShow",function() A.RefreshRecording() end)
+    root:HookScript("OnHide",function()
+        if burstSample then burstSample=nil;if review then review.ResetSelection()end end
+    end)
 end
 function A.RefreshRecording()
     if not root or not active then return end
+    if burstSample then Layout();return end
     local record,revision,note=ns.Settings.GetAcademyReview()
     if not record then
         local ids=ns.Settings.GetAcademyReviewIDs(true)
@@ -76,11 +81,29 @@ function A.RefreshRecording()
     Layout()
 end
 function A.Show(key)
+    if burstSample and review then review.ResetSelection()end
     active=key=="combat-review"
+    burstSample=nil
     if not active then if root then root:Hide() end;return end
     if not root then Build() end
     if review then review.ResetSelection() end
     A.RefreshRecording();root:Show();Offset(0);Layout()
+end
+-- TEMPORARY B08 visual QA: exercise the actual page without any saved duel.
+function A.ToggleBurstSample()
+    if burstSample then
+        burstSample=nil;if review then review.ResetSelection()end
+        A.RefreshRecording();return true,"Visual sample closed."
+    end
+    if not active or not root or not root:IsVisible() or not ns.BurstReviewSample then return false,"Open Combat Review first."end
+    if not review then
+        review=ns.CombatReviewDashboard.New(canvas,function()Offset(0);Layout()end)
+        review.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0)
+    end
+    burstSample=ns.BurstReviewSample.New();hasReview=true;empty:Hide()
+    status:SetText("VISUAL SAMPLE")
+    review.SetBurstSample(burstSample);Offset(0);Layout()
+    return true,"Burst visual sample. No recording saved. Repeat /duels burst preview to close."
 end
 -- Exact local history navigation. Recheck availability at click time.
 function A.OpenHistoryReview(historyID,owner,client)

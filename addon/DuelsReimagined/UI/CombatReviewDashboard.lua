@@ -341,7 +341,7 @@ function D.New(parent,onLayout)
         b.pin.glyph:SetSize(21,21);b.pin.glyph:SetPoint("CENTER",b.pin,"CENTER")
         b.pin:EnableMouseWheel(true);b.pin:SetScript("OnMouseWheel",function(_,delta)if library.list then library.list.Wheel(delta) end end)
         b.pin:SetScript("OnClick",function(self)
-            local item=b.item;if not item then return end
+            local item=b.item;if not item or library.sample then return end
             if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             if raw then raw.SetRecord(nil) end
             local ok,why=ns.Settings.SetAcademyReviewFavorite(item.id,not self.favorite)
@@ -365,14 +365,14 @@ function D.New(parent,onLayout)
         return b
     end
     local function CardPaint(b,item,w,h)
-        local s=ns.Settings.GetAcademyReviewSummary(item.id);b.item=item
+        local s=library.sample and {outcome=library.sample.outcome,opponentClass=library.sample.evidence.opponentClass,elapsed=library.sample.elapsed} or ns.Settings.GetAcademyReviewSummary(item.id);b.item=item
         local c=s and s.outcome=="won" and {.42,.78,.26,1} or s and s.outcome=="lost" and {.95,.34,.28,1} or C.muted
         b.plate:SetStyle(item.id==revision and "studioSelected" or "studioAccordion")
         b.wash:SetColorTexture(c[1]*.26,c[2]*.26,c[3]*.26,.55);b.wash:SetAlpha(.18)
         b.accent:SetColorTexture(c[1],c[2],c[3],.9)
         local class=s and s.opponentClass
         b.icon:SetTexture(classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        b.name:SetText("#"..item.id);b.meta:SetText(classes[class] or "Class not recorded")
+        b.name:SetText(library.sample and "Visual sample" or "#"..item.id);b.meta:SetText(classes[class] or "Class not recorded")
         b.result:SetText(s and (outcomes[s.outcome] or "Unknown") or "Unavailable");b.result:SetTextColor(unpack(c))
         local secs=s and math.floor(s.elapsed/1000) or 0
         b.duration:SetText(s and string.format("%d:%02d",math.floor(secs/60),secs%60) or "—")
@@ -387,7 +387,7 @@ function D.New(parent,onLayout)
         b.pin.favorite=s and s.favorite==true or false
         b.pin.glyph:SetTexCoord(b.pin.favorite and .25 or 0,b.pin.favorite and .5 or .25,0,1)
         b.pin.glyph:SetAlpha(b.pin.favorite and 1 or .72)
-        b.pin:SetEnabled(s~=nil)
+        b.pin:SetEnabled(s~=nil and not library.sample)
     end
     -- Reuse the history viewport's fixed pool, clipping, scroll and motion.
     library.list=ns.HistoryScroll.Create(selector,59,CardRow,function(item)
@@ -429,10 +429,11 @@ function D.New(parent,onLayout)
             for _,region in ipairs(list) do region:Hide() end
         end
         if chart.well then chart.well:Hide();chart.legend:Hide() end
+        if chart.burstShade then chart.burstShade:Hide()end
     end
     local function Graph(y,w,parent,x)
         HideChart()
-        local polished=x~=nil
+        local polished=x~=nil or parent==(raw and raw.frame)
         plot:SetParent(parent)
         local h=polished and 222 or 215;At(plot,parent,x or 0,y,w,h);plot:Show()
         plotTitle:SetText(polished and "Health & Resource Context" or "Health & resource observations")
@@ -450,6 +451,8 @@ function D.New(parent,onLayout)
         end
         local x0,xw=40,math.max(1,w-62)
         local bottom,range=polished and 183 or 172,polished and 103 or 87
+        chart.burstGeometry={x=x0,w=xw,y=bottom-range,h=range,parent=parent}
+        if library.BurstShade then library.BurstShade()end
         At(axis,plot,x0,bottom+3,xw,1)
         At(topTick,plot,6,bottom-range-2,33,16);At(bottomTick,plot,6,bottom-2,33,16)
         At(startTick,plot,x0,bottom+9,70,18);endTick:SetText(Time(record.elapsed));endTick:SetJustifyH("RIGHT");At(endTick,plot,w-100,bottom+9,78,18)
@@ -511,6 +514,18 @@ function D.New(parent,onLayout)
         end
         for i=used+1,#dots do dots[i]:Hide() end
         return y+h+9
+    end
+    function library.BurstShade()
+        local g=chart.burstGeometry
+        local win=raw and raw.GetBurst and raw.GetBurst()
+        if not g or g.parent~=(raw and raw.frame) or not record or not win or win.status=="activation" or not plot:IsShown() then
+            if chart.burstShade then chart.burstShade:Hide()end;return
+        end
+        if not chart.burstShade then
+            chart.burstShade=plot:CreateTexture(nil,"ARTWORK",nil,0);chart.burstShade:SetColorTexture(.55,.28,.8,.18)
+        end
+        local elapsed=math.max(1,record.elapsed)
+        At(chart.burstShade,plot,g.x+g.w*win.start/elapsed,g.y,g.w*(win.finish-win.start)/elapsed,g.h);chart.burstShade:Show()
     end
     -- One private-test pair, read only. No live opponent data or network reads from render.
     local dualPlot=Panel(page)
@@ -714,6 +729,7 @@ function D.New(parent,onLayout)
     local function HidePage()
         if loadout then loadout.Hide() end
         if breakdown.root then breakdown.root:Hide() end
+        if breakdown.burst then breakdown.burst.Hide()end
         if library.comparison then library.comparison.Hide(tab~=3) end
         for _,p in ipairs(cards) do p:Hide() end
         for _,p in ipairs(bars) do p:Hide() end
@@ -725,10 +741,12 @@ function D.New(parent,onLayout)
         for _,b in ipairs(dualMarkers) do b.items=nil;b:Hide() end
     end
     ReloadIDs=function()
+        if library.sample then ids={"sample"};library.items={{id="sample"}};return end
         ids=ns.Settings.GetAcademyReviewIDs(savedMode)
         library.items={};for _,id in ipairs(ids) do library.items[#library.items+1]={id=id} end
     end
     SelectID=function(id)
+        if library.sample then return end
         -- Flush a note against its original stable ID before changing records.
         if raw and id~=revision then raw.SetRecord(nil);library.DetailOffset(0) end
         local value,rev,text=ns.Settings.GetAcademyReviewByID(id)
@@ -738,6 +756,7 @@ function D.New(parent,onLayout)
         if tab==3 then RefreshComparisons() end
     end
     ChangeCollection=function(mode)
+        if library.sample then return end
         if raw then raw.SetRecord(nil) end
         savedMode=mode;library.reset=true;confirmDelete=nil;ReloadIDs();SelectID(ids[1]);relayout()
     end
@@ -1038,6 +1057,16 @@ function D.New(parent,onLayout)
             end
             bottom=b.combatMetrics.Draw(w,bottom,record,analysis,false)
         end
+        if ns.BurstReview and ns.BurstReviewUI then
+            if not b.burst then
+                b.burst=ns.BurstReviewUI.NewDetails(root,function(index)
+                    if b.burst.model and b.burst.model.windows[index]then b.burst.Paint(b.burst.model,index,b.burst.width)end
+                end, function(row)JumpMoment({row=row})end)
+            end
+            b.burstModel=ns.BurstReview.Project(record,analysis)
+            bottom=b.burst.Draw(b.burstModel,b.burstRecord==record and b.burst.index or 1,bottom,w)
+            b.burstRecord=record
+        end
         At(b.timeline,root,0,bottom,w,29)
         root:SetHeight(bottom+36)
         return bottom+36
@@ -1075,8 +1104,9 @@ function D.New(parent,onLayout)
             At(recent,selector,8,7,tw,28);At(saved,selector,14+tw,7,tw,28)
             recent.label:SetText("Recent Duels");saved.label:SetText("Saved Duels")
             recent:SetAlpha(savedMode and .65 or 1);saved:SetAlpha(savedMode and 1 or .65)
+            recent:SetEnabled(not library.sample);saved:SetEnabled(not library.sample)
             At(library.title,selector,10,42,math.max(1,lw-126),22);S.ConstrainText(library.title,math.max(1,lw-126),22,10)
-            collectionLabel:SetText(#ids..(savedMode and " saved recordings" or " / 5 recent recordings"))
+            collectionLabel:SetText(library.sample and "VISUAL SAMPLE • Not saved" or #ids..(savedMode and " saved recordings" or " / 5 recent recordings"))
             At(collectionLabel,selector,10,66,lw-20,17)
             At(library.list,selector,7,89,lw-14,math.max(1,lh-142));library.list:Show()
             if library.reset then library.reset=false;library.list.SetOffset(0) end
@@ -1095,6 +1125,7 @@ function D.New(parent,onLayout)
         for i,b in ipairs(tabButtons) do
             At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
             b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
+            b:SetEnabled(not library.sample or i<=2)
         end
         local show=tab~=4 and not library.collapsed
         local split=show and outer>=940
@@ -1124,6 +1155,7 @@ function D.New(parent,onLayout)
         if tab==1 then
             page:Hide()
             if not raw then raw=ns.CombatReviewUI.New(content);raw.frame:SetPoint("TOPLEFT",content,"TOPLEFT",0,0) end
+            raw.OnBurstChanged=library.BurstShade
             raw.SetRecord(record,revision,note);raw.frame:Show()
             local tall=raw.Layout(width,detailH,function(y,w)return TimelineExtras(y,w,raw.frame)end)
             return library.Finish(width,totalH,tall)
@@ -1166,6 +1198,7 @@ function D.New(parent,onLayout)
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
+        if library.sample and index>2 then return end
         tab=index;confirmDelete=nil;library.DetailOffset(0)
         if index==3 then RefreshComparisons() end
         if index==4 then
@@ -1195,9 +1228,15 @@ function D.New(parent,onLayout)
     function V.GetScroll()return viewport:GetVerticalScroll()end
     function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
+        library.sample=nil
         if raw then raw.SetRecord(nil) end
         story=nil;priorContext=nil
         latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;library.reset=true;confirmDelete=nil;library.DetailOffset(0)
+    end
+    function V.SetBurstSample(value)
+        V.ResetSelection();library.sample=value;library.collapsed=false
+        record,revision,note=value,nil,"";analysis=A.Analyze(record);story=A.Story(record,analysis)
+        ReloadIDs();f:Show()
     end
     function V.SetRecord(value,rev,text)
         if not value then V.ResetSelection();f:Hide();return end

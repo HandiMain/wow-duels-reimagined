@@ -23,9 +23,9 @@ local ns={
     Style={color={}},Widgets={},
 }
 C_Timer={NewTimer=forbidden,NewTicker=forbidden}
-for _,path in ipairs({"Core/CombatCapabilities","Core/CombatReviewMetrics","Core/CombatRecorder",
+for _,path in ipairs({"Core/CombatCapabilities","Core/CombatReviewMetrics","Core/BurstReview","Core/CombatRecorder",
     "Core/CombatRecorderSelfTest","Core/AbilityKnowledge","Core/CombatReviewAnalysis","UI/CombatProbeUI",
-    "UI/CombatReviewUI","UI/CombatMetricsUI","UI/CombatComparisonUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
+    "UI/BurstReviewUI","UI/CombatReviewUI","UI/CombatMetricsUI","UI/CombatComparisonUI","UI/CombatReviewDashboard","UI/CombatReviewPage"}) do
     local fixture=path=="Core/CombatCapabilities" or path=="Core/CombatRecorderSelfTest" or path=="UI/CombatProbeUI"
     local file=fixture and ("tools/community/fixtures/"..path:match("[^/]+$")..".lua") or (root.."/"..path..".lua")
     assert(loadfile(file))("DuelsReimagined",ns)
@@ -96,10 +96,10 @@ assert(not recorder.GetLatestCompleted())
 assert(recorder.EnableAutomatic())
 assert(recorder.GetResources().automaticSubscriptions==1 and not recorder.IsActive())
 clock=10;Publish({state="accepted",active={id=2,duelMode="unranked"}})
-assert(recorder.IsActive() and frame.events.UNIT_SPELLCAST_SUCCEEDED)
+assert(recorder.IsActive() and frame.events.UNIT_SPELLCAST_SUCCEEDED and frame.events.UNIT_AURA)
 clock=11;frame.OnEvent(frame,"UNIT_SPELLCAST_SUCCEEDED","player","auto",589)
 clock=12;Publish({state="finishing",active={id=2}})
-assert(not frame.events.UNIT_SPELLCAST_SUCCEEDED)
+assert(not frame.events.UNIT_SPELLCAST_SUCCEEDED and not frame.events.UNIT_AURA)
 Publish({state="idle",last={id=2,finishObserved=true,outcomeObserved=true,outcome="won"}})
 assert(not recorder.IsActive() and timer.cancelled and not next(frame.events))
 assert(recorder.GetReport():find("Rows: 1 / 256",1,true))

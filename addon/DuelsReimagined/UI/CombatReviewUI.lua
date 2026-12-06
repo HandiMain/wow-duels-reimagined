@@ -7,7 +7,7 @@ local LANE_LEFT,LANE_RIGHT,LANE_TOP,LANE_STEP=100,26,53,35
 local function TrackWidth(w)return math.max(1,w-LANE_LEFT-LANE_RIGHT)end
 local labels={success="Successful cast",start="Cast started",stop="Cast stopped",interrupted="Cast interrupted",channel_start="Channel started",channel_stop="Channel stopped",empower_start="Empower started",empower_stop="Empower stopped"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown result"}
-local filters={{"all","All Events"},{"success","Successful Casts"},{"cast","Cast Details"},{"channel","Channels"}}
+local filters={{"all","All Events"},{"burst","Burst Windows"},{"success","Successful Casts"},{"cast","Cast Details"},{"channel","Channels"}}
 local function IsChannel(e)return e=="channel_start" or e=="channel_stop" or e=="empower_start" or e=="empower_stop" end
 local function Time(ms)return string.format("%.2fs",ms/1000)end
 -- Knowledge is presentation-only; the raw recorder remains authoritative.
@@ -56,7 +56,7 @@ function R.Project(record,raw,filter,query)
     for _,item in ipairs(all) do
         local g,row=item.group,item.row
         local event=row.event
-        local include=filter=="all" or filter=="success" and event=="success" or filter=="cast" and (event=="start" or event=="stop" or event=="interrupted") or filter=="channel" and IsChannel(event)
+        local include=filter=="all" or filter=="burst" or filter=="success" and event=="success" or filter=="cast" and (event=="start" or event=="stop" or event=="interrupted") or filter=="channel" and IsChannel(event)
         if include and (query=="" or row.name:lower():find(query,1,true) or tostring(row.id):find(query,1,true)) then
             if raw then out[#out+1]=item
             elseif not seen[g.key] then
@@ -160,6 +160,7 @@ function R.New(parent)
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
     local annotationPool={};local reviewAnalysis
+    D.burstIndex=1;D.burstOffset=0
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
     local dragX,dragPan,dragMoved,dragRevision
     local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
@@ -214,6 +215,18 @@ function R.New(parent)
     timeline:EnableMouse(true);timeline:EnableMouseWheel(true)
     timeline:SetScript("OnMouseDown",StartDrag);timeline:SetScript("OnMouseUp",EndDrag)
     timeline:SetScript("OnMouseWheel",Wheel);timeline:HookScript("OnHide",StopDrag)
+    function D.SelectBurst(index)
+        if not D.burstModel or not D.burstModel.windows[index]then return end
+        D.burstIndex=index
+        if filter=="burst" then Refilter()else PaintTimeline()end
+        if D.burstDetails and D.burstDetails.width then D.burstDetails.Paint(D.burstModel,index,D.burstDetails.width)end
+        if D.OnBurstChanged then D.OnBurstChanged()end
+    end
+    function D.GetBurst()return D.burstModel and D.burstModel.windows[D.burstIndex]end
+    if ns.BurstReviewUI then
+        D.burstTimeline=ns.BurstReviewUI.NewTimeline(timeline,D.SelectBurst,Wheel)
+        D.burstDetails=ns.BurstReviewUI.NewDetails(f,D.SelectBurst,function(row)D.Jump(row)end)
+    end
     local minus=Button(timeline,"−",function()ZoomTo(zoom/1.25,.5)end)
     local plus=Button(timeline,"+",function()ZoomTo(zoom*1.25,.5)end)
     local lanes={}
@@ -392,8 +405,10 @@ function R.New(parent)
         zoomLabel:SetText(string.format("%.2gx  |  ",zoom)..Time(start).." - "..Time(math.min(record.elapsed,start+span)))
         minus:SetEnabled(zoom>1);plus:SetEnabled(zoom<8 and record.elapsed>0)
         for i,t in ipairs(ticks) do local p=(i-1)/4;t:SetText(Time(math.min(record.elapsed,start+span*p)));At(t,timeline,math.max(0,math.min(width-58,LANE_LEFT+p*tw-29)),32,58,18) end
+        if D.burstTimeline then D.burstTimeline.Paint(D.burstModel,D.burstIndex,start,span,LANE_LEFT,tw,LANE_TOP,222)end
         local groups={};for i=1,#lanes do groups[i]={} end
-        for _,item in ipairs(items) do local role=Analysis.Role(record.client,item.row);groups[role][#groups[role]+1]=item end
+        local timelineItems=filter=="burst" and R.Project(record,raw,"all",query) or items
+        for _,item in ipairs(timelineItems) do local role=Analysis.Role(record.client,item.row);groups[role][#groups[role]+1]=item end
         local used,barCount=0,0
         local painted={}
         for lane,groupItems in ipairs(groups) do
@@ -409,7 +424,7 @@ function R.New(parent)
                             if not t then t=timeline:CreateTexture(nil,"ARTWORK",nil,1);channelBars[barCount]=t end
                             local col=Analysis.colors[lane]
                             t:SetColorTexture(col[1],col[2],col[3],c.approximate and .48 or .82)
-                            At(t,timeline,LANE_LEFT+(a-start)/span*tw,LANE_TOP+(lane-1)*LANE_STEP+11,(b-a)/span*tw,9);t:Show()
+                            At(t,timeline,LANE_LEFT+(a-start)/span*tw,LANE_TOP+D.burstOffset+(lane-1)*LANE_STEP+11,(b-a)/span*tw,9);t:Show()
                         end
                     end
                 end
@@ -420,7 +435,7 @@ function R.New(parent)
                 local b=Marker(used);b.items=group;local choice=group[1];local active=false
                 for _,it in ipairs(group) do if selected and it.key==selected.key then active=true;choice=it;break end end
                 PaintIcon(b.icon,choice.row);b.count:SetText(#group>1 and "+"..(#group-1) or "");b.rim:SetShown(active)
-                At(b,timeline,LANE_LEFT+positions[i]-14,LANE_TOP+(lane-1)*LANE_STEP,28,30);b:Show()
+                At(b,timeline,LANE_LEFT+positions[i]-14,LANE_TOP+D.burstOffset+(lane-1)*LANE_STEP,28,30);b:Show()
             end
         end
         for i=used+1,#markerPool do markerPool[i].items=nil;markerPool[i]:Hide() end
@@ -431,7 +446,7 @@ function R.New(parent)
         for i=1,n do
             local b=Annotation(i);b.items=bins[i];b.next=math.min(b.next or 1,#b.items)
             b.label:SetText(#b.items>1 and tostring(#b.items) or "•")
-            At(b,timeline,LANE_LEFT+positions[i]-8,258,16,14);b:Show()
+            At(b,timeline,LANE_LEFT+positions[i]-8,258+D.burstOffset,16,14);b:Show()
         end
         for i=n+1,#annotationPool do annotationPool[i].items=nil;annotationPool[i].next=1;annotationPool[i]:Hide() end
     end
@@ -447,13 +462,29 @@ function R.New(parent)
     Refilter=function()
         if not record then return end
         local old=selected;items=R.Project(record,raw,filter,query);selected=nil
+        if filter=="burst" then
+            local w=D.GetBurst();local inside={}
+            if w then for _,item in ipairs(items)do
+                if item.ms>=w.start and item.ms<=w.finish then inside[#inside+1]=item end
+            end end
+            items=inside
+        end
         for _,item in ipairs(items) do if old and item.group.key==old.group.key and (not raw or item.row==old.row) then selected=item;break end end
         selected=selected or items[1];rawButton.label:SetText(raw and "Raw: On" or "Raw: Off")
         for i,t in ipairs(tabs) do t:SetAlpha(filters[i][1]==filter and 1 or .72);t.label:SetTextColor(unpack(filters[i][1]==filter and C.pale or C.muted)) end
         listTitle:SetText("Observed spell events ("..#items..")");Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
     end
     function D.Layout(w,available,afterTimeline)
-        width=math.max(620,w);local compact=width<820;local bodyY=compact and 426 or 395
+        width=math.max(620,w);local compact=width<900;local bodyY=compact and 426 or 395
+        D.burstOffset=0
+        if D.burstTimeline then
+            local _,count=ns.BurstReviewUI.Tracks(D.burstModel)
+            D.burstOffset=count*24
+        end
+        bodyY=bodyY+D.burstOffset
+        if D.burstDetails then
+            bodyY=D.burstDetails.Draw(D.burstModel,D.burstIndex,bodyY,width)
+        end
         if afterTimeline then bodyY=afterTimeline(bodyY,width) end
         local side=math.floor(width*.39);local lw=width-side-12
         local bodyH=math.max(335,(available or 0)-bodyY-45);height=bodyY+bodyH+45;f:SetSize(width,height)
@@ -461,19 +492,19 @@ function R.New(parent)
         local x=width*.27;local mw=(width-x-8)/4
         for i,m in ipairs(metric) do Bound(m.name,summary,x+(i-1)*mw,8,mw-4,17,9);Bound(m.value,summary,x+(i-1)*mw,27,mw-4,28,12) end
         At(tools,f,0,73,width,compact and 60 or 32)
-        local btnW=compact and (width-18)/4 or (width-220-96-30)/4
+        local btnW=compact and (width-6*(#tabs-1))/#tabs or (width-220-96-6*#tabs)/#tabs
         for i,b in ipairs(tabs) do At(b,tools,(i-1)*(btnW+6),0,btnW,28) end
-        local sx=compact and 0 or 4*(btnW+6);local sy=compact and 31 or 0
+        local sx=compact and 0 or #tabs*(btnW+6);local sy=compact and 31 or 0
         local rw=82;local sw=compact and width-rw-6 or width-sx-rw-6
         At(searchWell,tools,sx,sy,sw,28);search:SetAllPoints(searchWell);At(rawButton,tools,sx+sw+6,sy,rw,28)
-        At(timeline,f,0,compact and 138 or 108,width,276);Bound(timelineLabel,timeline,12,4,width-276,23,10)
+        At(timeline,f,0,compact and 138 or 108,width,276+D.burstOffset);Bound(timelineLabel,timeline,12,4,width-276,23,10)
         Bound(zoomLabel,timeline,width-260,4,182,23,9);At(minus,timeline,width-73,4,28,23);At(plus,timeline,width-41,4,28,23)
         for i,lane in ipairs(lanes) do
-            local y=LANE_TOP+(i-1)*LANE_STEP
+            local y=LANE_TOP+D.burstOffset+(i-1)*LANE_STEP
             Bound(lane.label,timeline,10,y,86,30,9)
             At(lane.line,timeline,LANE_LEFT,y+15,TrackWidth(width),1)
         end
-        At(annotationLabel,timeline,10,258,86,15)
+        At(annotationLabel,timeline,10,258+D.burstOffset,86,15)
         At(list,f,0,bodyY,lw,bodyH);At(listTitle,list,12,7,lw-24,24);At(columns,list,12,32,lw-24,20)
         At(scroll,list,9,55,lw-31,bodyH-65)
         local detailH=math.max(204,bodyH-135);At(detail,f,lw+12,bodyY,side,detailH)
@@ -490,6 +521,8 @@ function R.New(parent)
         if not value then
             StopDrag();note:ClearFocus();CommitNote()
             record,revision,reviewAnalysis=nil,nil,nil
+            D.burstModel=nil;D.burstIndex=1;D.burstOffset=0
+            if D.burstTimeline then D.burstTimeline.Hide();D.burstDetails.Hide()end
             -- Reuse the native frames, but release the cleared review's data.
             items,selected={},nil
             for _,b in ipairs(rowPool) do b.item=nil;b:Hide() end
@@ -501,9 +534,12 @@ function R.New(parent)
         if not record or revision~=rev then
             StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
             reviewAnalysis=Analysis.Analyze(record)
+            D.burstModel=ns.BurstReview and ns.BurstReview.Project(record,reviewAnalysis) or nil;D.burstIndex=1
+            if ns.BurstReviewUI then local _,count=ns.BurstReviewUI.Tracks(D.burstModel);D.burstOffset=count*24 end
+            tabs[2]:SetEnabled(D.burstModel~=nil and #D.burstModel.windows>0)
             search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved duel" or "Notes preserve this duel");NoteOffset(0);changing=false
             outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
-            client:SetText((record.client=="retail" and "Retail" or "Forever")..(record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
+            client:SetText((record.client=="retail" and "Retail" or "Forever")..(record.scope=="SIMULATED" and " • Visual sample" or record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
             if revision~=nil then note:Enable() else note:Disable() end
             stamp:SetEnabled(revision~=nil);save:SetEnabled(revision~=nil)
             metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText("Personal observations • "..record.failed.." failed (not mistakes), "..record.duplicates.." duplicates excluded, "..record.unavailable.." unavailable. Events are not verified button presses.")
