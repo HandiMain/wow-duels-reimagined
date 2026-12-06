@@ -236,3 +236,7 @@ The ProfilePlates atlas is now 1024×512 with separated padded cells; tabs use t
 ### Quick Actions surface correction — 2026-12-06
 
 `Media/Skin/QuickActionSurfaces.png` (256×256 indexed RGBA PNG, 3690 bytes; SHA256 `8f228480818f9aff9119bcdb177f0ae92994b98beae8fcb91fa86c2db17023fd`, blob `b30aed8591f96f6c71f53813fc41f370921715b5`) contains six text-free, separately extracted material regions from approved concept d962e714-d4db-4c02-9ee5-7c6e6f27fe02: top header cap, bottom cap, left/right rails, normal row and recommended glow. Source lettering, icon pixels and sample duel data removed by local material sampling; exterior masked. Actual label/glyph/control regions remain native. No reference-addon graphics. Fixed 280px popup width with variable rail length and separate row height. Local atlas decoded and visually inspected; live rendering not yet verified.
+
+### Quick Actions glyph refinement — 2026-12-06
+
+Replaces QuickActionGlyphs.png with a 256×64 indexed transparent PNG (3365 bytes, Git blob 14b84ff6b107c45d9f93ed9146bd7470bea4ba52; SHA256 6d81ac86da4014ccfcc57bc020bd94fdb2085413f841ac8e757f3fcf76a154e8). Original approved concept d962e714-d4db-4c02-9ee5-7c6e6f27fe02, direct tight crops of the seven existing gold pictograms plus filled star, single chevron and Quick Access diamond; cropped alpha isolation, resampling, and palette reduction. No sample text, third-party art or whole-window screenshot. Shared source glyph texture now supplies arrows and favorites as well. Existing surface atlas is unchanged. Actual WoW rendering pending.

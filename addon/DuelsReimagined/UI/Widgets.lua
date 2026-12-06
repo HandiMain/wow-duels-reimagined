@@ -601,12 +601,13 @@ do
     local function At(f,p,x,y,w,h)
         f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
     end
-    local STAR="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WarGamesPickerGlyphs.tga"
     local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\QuickActionGlyphs.png"
+    local goldTitle={1,.84,.42,1}
     local cells={INV_Misc_Book_07=0,INV_Misc_Book_09=1,Ability_DualWield=2,INV_Scroll_03=3,INV_Misc_Trophy_01=4,INV_Misc_Gear_01=5}
     local function Glyph(texture,cell)
         texture:SetTexture(ART)
-        texture:SetTexCoord((cell*32+2)/256,(cell*32+30)/256,2/32,30/32)
+        local x,y=(cell%8)*32,math.floor(cell/8)*32
+        texture:SetTexCoord((x+1)/256,(x+31)/256,(y+1)/64,(y+31)/64)
         if Chrome and Chrome.Sharp then Chrome.Sharp(texture) end
     end
     -- Text-free, independently extracted components of the approved menu.
@@ -637,19 +638,27 @@ do
         p.left=p:CreateTexture(nil,"BACKGROUND",nil,1);Slice(p.left,0,92,12,24)
         p.right=p:CreateTexture(nil,"BACKGROUND",nil,1);Slice(p.right,16,92,12,24)
         local emblem=p:CreateTexture(nil,"ARTWORK");Glyph(emblem,6)
-        At(emblem,p,56,20,34,34)
-        p.title=Style.Text(p,L("Quick Actions"),18,C.pale)
+        At(emblem,p,56,18,37,37)
+        p.title=Style.Text(p,L("Quick Actions"),21,goldTitle)
         p.title:SetJustifyH("LEFT");p.title:SetWordWrap(false)
-        At(p.title,p,94,20,164,29);Style.ConstrainText(p.title,164,29,11)
+        At(p.title,p,98,19,161,33);Style.ConstrainText(p.title,161,33,12)
         p.headers={}
         for _,k in ipairs({"recommended","favorites","shortcuts","recent"})do
             local h=CreateFrame("Frame",nil,p);h:Hide()
-            h.label=Style.Text(h,L(headings[k]),13,C.pale);h.label:SetJustifyH("CENTER")
+            h.label=Style.Text(h,L(headings[k]),15,goldTitle);h.label:SetJustifyH("CENTER")
             h.label:SetWordWrap(false)
-            At(h.label,h,52,0,152,19);Style.ConstrainText(h.label,152,19,8)
+            local emblemCell=k=="favorites" and 7 or k=="shortcuts" and 10
+            if emblemCell then
+                h.emblem=h:CreateTexture(nil,"ARTWORK");Glyph(h.emblem,emblemCell)
+                At(h.emblem,h,84,0,22,22)
+                h.label:SetJustifyH("LEFT")
+                At(h.label,h,110,0,100,23);Style.ConstrainText(h.label,100,23,10)
+            else
+                At(h.label,h,52,0,152,23);Style.ConstrainText(h.label,152,23,10)
+            end
             for _,x in ipairs({0,212})do
-                local line=h:CreateTexture(nil,"ARTWORK");line:SetColorTexture(.48,.32,.16,.75)
-                At(line,h,x,9,44,1)
+                local line=h:CreateTexture(nil,"ARTWORK");line:SetColorTexture(.67,.46,.22,.85)
+                At(line,h,x,11,44,1)
             end
             p.headers[k]=h
         end
@@ -658,14 +667,13 @@ do
             local b=CreateFrame("Button",nil,p);b:Hide();b:RegisterForClicks("LeftButtonUp")
             b.surface=b:CreateTexture(nil,"BACKGROUND")
             b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexCoord(.07,.93,.07,.93)
-            b.label=Style.Text(b,"",14,C.text);b.label:SetWordWrap(false)
-            b.detail=Style.Text(b,"",11,C.text);b.detail:SetWordWrap(false)
-            b.arrow=Style.Text(b,"›",21,C.gold)
-            b.arrow:SetJustifyH("CENTER")
+            b.label=Style.Text(b,"",16,C.text);b.label:SetWordWrap(false)
+            b.detail=Style.Text(b,"",12,C.text);b.detail:SetWordWrap(false)
+            b.arrow=b:CreateTexture(nil,"ARTWORK");Glyph(b.arrow,8)
             b.glow=Style.Skin(b,C.hover,{corner=7,edge=C.goldDim,shine=.12,shade=.1,alpha=0})
             b.star=CreateFrame("Button",nil,b);b.star:RegisterForClicks("LeftButtonUp","RightButtonUp")
             b.star.glyph=b.star:CreateTexture(nil,"ARTWORK")
-            b.star.glyph:SetTexture(STAR);b.star.glyph:SetSize(19,19);b.star.glyph:SetPoint("CENTER")
+            Glyph(b.star.glyph,7);b.star.glyph:SetSize(23,23);b.star.glyph:SetPoint("CENTER")
             local function Hover(on)
                 Affordance(b,on)
                 Motion.Fade(b.glow,on and .24 or 0,Motion.Duration("quick"))
@@ -707,23 +715,23 @@ do
                 if row then
                     if row.group~=last then
                         if last then y=y+6 end
-                        local h=self.headers[row.group];At(h,self,12,y,256,19);h:Show();y=y+25;last=row.group
+                        local h=self.headers[row.group];At(h,self,12,y,256,23);h:Show();y=y+27;last=row.group
                     end
                     local big=row.group=="recommended"
-                    local height=big and 48 or 34
+                    local height=big and 48 or 36
                     At(b,self,12,y,256,height)
                     At(b.surface,b,0,0,256,height)
                     Slice(b.surface,0,big and 160 or 120,256,big and 52 or 36)
-                    At(b.icon,b,10,big and 9 or 4,big and 30 or 26,big and 30 or 26)
+                    local iconSize=big and 34 or 30
+                    At(b.icon,b,8,math.floor((height-iconSize)/2),iconSize,iconSize)
                     Glyph(b.icon,cells[row.icon] or 3)
-                    At(b.label,b,46,big and 4 or 5,181,23)
-                    b.label:SetText(row.label);Style.ConstrainText(b.label,181,23,9)
+                    At(b.label,b,48,big and 3 or 4,178,28)
+                    b.label:SetText(row.label);Style.ConstrainText(b.label,178,28,10)
                     b.detail:SetShown(big);b.detail:SetText(big and (row.detail or "") or "")
-                    At(b.detail,b,46,26,181,16);Style.ConstrainText(b.detail,181,16,8)
+                    At(b.detail,b,48,27,178,17);Style.ConstrainText(b.detail,178,17,9)
                     At(b.star,b,228,0,26,height)
                     b.star:SetShown(row.canFavorite==true)
-                    b.star.glyph:SetTexCoord(row.favorite and .25 or 0,row.favorite and .5 or .25,0,1)
-                    At(b.arrow,b,228,math.floor((height-26)/2),26,26)
+                    At(b.arrow,b,231,math.floor((height-20)/2),20,20)
                     Affordance(b,false)
                     Motion.Stop(b.glow,0)
                     y=y+height+1
