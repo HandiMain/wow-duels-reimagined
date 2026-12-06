@@ -34,6 +34,7 @@ local function CreateInsights(parent,owner,changed,wheel,viewport)
     local f=BronzePanel(parent,true)
     local title=Text(f,21,C.pale);title:SetText("Performance Insights")
     local scope=Text(f,11,C.muted,"LEFT")
+    local narrativeText=Text(f,12,C.text,"LEFT");narrativeText:SetWordWrap(true)
     local headerLine=f:CreateTexture(nil,"ARTWORK");headerLine:SetColorTexture(.67,.43,.20,.75)
     local help=BronzePanel(f)
     local helpLabel=Text(help,14,C.pale,"CENTER");helpLabel:SetText("i");helpLabel:SetAllPoints(help)
@@ -130,7 +131,13 @@ local function CreateInsights(parent,owner,changed,wheel,viewport)
         local fontScale=ns.Settings and ns.Settings.Get("fontScale") or 1
         if type(fontScale)~="number" then fontScale=1 end
         local ch=math.max(94,math.ceil(fontScale*86))
+        local narrative=ns.Narrative and ns.Narrative.Progress(m)
+        narrativeText:SetShown(narrative~=nil)
         local top=60
+        if narrative then
+            Label(narrativeText,f,pad,57,inner,40,narrative.body,C.text)
+            top=105
+        end
         local values={Rate(m.rate),m.count>0 and (m.wins.."W – "..m.losses.."L") or "—",Duration(m.duration),m.spread and string.format("%.0f pp",m.spread*100) or "—"}
         local sub={
             m.rateDelta and (PP(m.rateDelta).." vs previous "..m.period) or (m.count==0 and "No results yet" or m.period=="all" and "All available results" or "Need "..(2*m.period).." results to compare"),

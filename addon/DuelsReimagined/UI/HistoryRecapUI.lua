@@ -84,7 +84,9 @@ function U.Create(parent,actions)
     recent.value:Hide();recent.sub:Hide()
     local cells={}
     for i=1,5 do local p=Panel(recent);p.label=Text(p,15,C.pale);cells[i]=p end
-    local reason=Text(f,11,C.muted)
+    local reason=Text(f,11,C.muted);reason:SetWordWrap(true)
+    local narrativeTitle=Text(f,14,C.gold,"LEFT")
+    local narrativeBody=Text(f,12,C.text,"LEFT");narrativeBody:SetWordWrap(true)
     local item,reviewKey,reviewOwner,reviewClient
     local profileButton=Button(f,"View Opponent Profile",function()if item then actions.profile(item.peer) end end)
     local rivalButton=Button(f,"View Rivalry",function()if item then actions.rival(item.peer) end end)
@@ -112,8 +114,9 @@ function U.Create(parent,actions)
     function f.BindWheel(wheel)
         for _,b in ipairs({f,profileButton,rivalButton,reviewButton}) do b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",function(_,delta)wheel(delta)end) end
     end
-    function f.Paint(m,w,h,d,r,explanation,canProfile,noFaction)
+    function f.Paint(m,w,h,d,r,explanation,canProfile,noFaction,narrativeData)
         item=m
+        narrativeTitle:Hide();narrativeBody:Hide()
         reviewKey,reviewOwner,reviewClient=nil,nil,nil
         local hasRecording=d.scope=="LOCAL" and ns.Settings.FindAcademyReviewForHistory
             and ns.Settings.FindAcademyReviewForHistory(m.id,d.me,d.client)~=nil
@@ -171,7 +174,17 @@ function U.Create(parent,actions)
         local by=h-34;Actions(w,by,26,hasRecording)
         Enable(profileButton,canProfile,canProfile and "View Opponent Profile" or "Opponent profile unavailable")
         Enable(rivalButton,r~=nil,r and "View Rivalry" or "Rivalry unavailable")
-        Put(reason,f,8,my+mh+2,w-16,math.max(14,by-my-mh-4),explanation,C.muted)
+        local story=ns.Narrative and ns.Narrative.Duel(m,narrativeData or d)
+        local textY=my+mh+2
+        if story and by-textY>=78 then
+            narrativeTitle:SetText(story.title);Place(narrativeTitle,f,12,textY,w-24,20)
+            narrativeTitle:Show()
+            narrativeBody:SetText(story.body);Place(narrativeBody,f,12,textY+20,w-24,32)
+            narrativeBody:Show()
+            if S.ConstrainText then S.ConstrainText(narrativeTitle,w-24,20,10);S.ConstrainText(narrativeBody,w-24,32,9) end
+            textY=textY+54
+        end
+        Put(reason,f,8,textY,w-16,math.max(14,by-textY-2),explanation,C.muted)
     end
     return f
 end

@@ -193,7 +193,7 @@ function U.New(parent,open)
                 ns.AchievementUI.PaintAchievementIcon(row.icon,item.id,false,row)
             else row.icon:SetTexture("Interface\\Icons\\INV_Sword_04");row.icon:SetTexCoord(0,1,0,1) end
             local aw=math.min(104,math.max(80,rw*.24));local textW=rw-62-aw-9
-            row.title:SetText(item.title);row.body:SetText(item.body)
+            row.title:SetText(item.title);row.body:SetText(ns.Narrative and ns.Narrative.Career(item,data) or item.body)
             At(row.title,row,60,7,textW,22);Fit(row.title,textW,22,10)
             At(row.body,row,60,30,textW,32);Fit(row.body,textW,32,9)
             row.date:SetText(Date(item.time));At(row.date,row,rw-aw-6,7,aw,19);Fit(row.date,aw,19,8)

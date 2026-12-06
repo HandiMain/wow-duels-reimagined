@@ -64,6 +64,7 @@ Core\ShowdownSession.lua
 Core\WarGames.lua [AllowLoadGameType standard]
 UI\Fonts.lua
 UI\Style.lua
+UI\Narrative.lua
 UI\Motion.lua
 UI\Tooltips.lua
 UI\Chrome.lua

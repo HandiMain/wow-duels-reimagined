@@ -976,6 +976,8 @@ function D.New(parent,onLayout)
         if story.firstDefense then
             highlights[#highlights+1]="First defensive: "..Time(story.firstDefense.ms).." • "..ContextText(story.defenseSample,story.firstDefense.ms)
         else highlights[#highlights+1]="No researched defensive activation observed." end
+        local narrative=ns.Narrative and ns.Narrative.Combat(record,story,analysis)
+        if narrative then table.insert(highlights,1,narrative.title.." — "..narrative.body) end
         if story.low then highlights[#highlights+1]=string.format("Lowest recorded health: %.0f%% at %s.",story.low.health,Time(story.low.ms)) end
         if analysis.interrupts>0 then highlights[#highlights+1]=analysis.interrupts.." interrupted cast events; cause unknown." end
         highlights[#highlights+1]="Observed events, not a grade of your play."

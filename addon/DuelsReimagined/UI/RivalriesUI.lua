@@ -93,6 +93,7 @@ function U.Create(parent,changed,openProfile,wheel)
     local detail=Panel(f)
     local detailTitle=Text(detail,18,C.pale)
     local detailInfo=Text(detail,12,C.text)
+    local narrativeText=Text(detail,12,C.text);narrativeText:SetWordWrap(true)
     local detailIcon=detail:CreateTexture(nil,"ARTWORK")
     local profileButton=Button(detail,"View Profile",function()
         if selected and model and model.byId[selected] and openProfile then openProfile(selected) end
@@ -180,7 +181,9 @@ function U.Create(parent,changed,openProfile,wheel)
         local count=#item.recent;local hpCount=math.max(1,math.ceil(count/historySize))
         historyPage=math.max(1,math.min(historyPage,hpCount))
         local visible=math.min(historySize,count-(historyPage-1)*historySize)
-        local dh=155+visible*48+(hpCount>1 and 31 or 0)
+        local story=ns.Narrative and ns.Narrative.Rival(item,d)
+        local extra=story and 65 or 0
+        local dh=155+extra+visible*48+(hpCount>1 and 31 or 0)
         Place(detail,f,0,y,w,dh)
         Place(detailIcon,detail,9,8,40,40);Identity(detailIcon,item,d)
         Place(detailTitle,detail,56,5,w-190,25);Fit(detailTitle,w-190,25);detailTitle:SetText("Head-to-Head: "..Name(item))
@@ -196,11 +199,13 @@ function U.Create(parent,changed,openProfile,wheel)
             Place(p.value,p,4,24,sw-8,23);Fit(p.value,sw-8,23);p.value:SetText(values[i])
             p.value:SetTextColor(unpack(i==2 and GREEN or i==3 and RED or item.streak>0 and GREEN or item.streak<0 and RED or C.pale))
         end
-        Place(recentTitle,detail,9,120,dw,23)
+        narrativeText:SetShown(story~=nil)
+        if story then narrativeText:SetText(story.body);Place(narrativeText,detail,9,116,dw,59);Fit(narrativeText,dw,59) end
+        Place(recentTitle,detail,9,120+extra,dw,23)
         for i,r in ipairs(encounters) do
             local m=item.recent[(historyPage-1)*historySize+i];r:SetShown(m~=nil)
             if m then
-                Place(r,detail,9,146+(i-1)*48,dw,43);Place(r.icon,r,6,5,32,32)
+                Place(r,detail,9,146+extra+(i-1)*48,dw,43);Place(r.icon,r,6,5,32,32)
                 Place(r.outcome,r,44,2,dw*.48-44,20);r.outcome:SetText(m.outcome=="won" and "Victory" or "Defeat");r.outcome:SetTextColor(unpack(m.outcome=="won" and GREEN or RED))
                 Place(r.date,r,44,21,dw*.62-44,20);Fit(r.date,dw*.62-44,20);r.date:SetText(DateText(m))
                 Place(r.duration,r,dw*.64,2,dw*.36-8,20);r.duration:SetText(ns.PersonalRecords.Format("longest",m.duration))
@@ -210,7 +215,7 @@ function U.Create(parent,changed,openProfile,wheel)
         end
         local hPaged=hpCount>1;hp:SetShown(hPaged);hn:SetShown(hPaged);ht:SetShown(hPaged)
         if hPaged then
-            local yy=146+visible*48
+            local yy=146+extra+visible*48
             Place(hp,detail,9,yy,90,25);Place(hn,detail,w-99,yy,90,25);Place(ht,detail,104,yy,w-208,25)
             ht:SetText(historyPage.." / "..hpCount);Enable(hp,historyPage>1);Enable(hn,historyPage<hpCount)
         end

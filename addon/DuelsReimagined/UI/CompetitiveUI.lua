@@ -2035,6 +2035,7 @@ end
 local filtered={}
 local function Refilter()
     local d=Data()
+    historyState.narrativeData=d
     if historyState.mode=="showdowns" and historyState.showdownSelected then
         local full=historyState.showdownData
         d={scope=full.scope,client=full.client,me=full.me,asOf=full.asOf,matches=historyState.showdownSelected.members,identities=full.identities,storageReason=full.storageReason}
@@ -2077,14 +2078,14 @@ historyList.Configure(function()return filtered,historyState.expandedIndex end,
         row.Mark(item.id==expandedId or item.encounter and item.open)
     end,{
     frame=detail,Height=function()
-        local h=math.min(224,historyList:GetHeight()-38)
+        local h=math.min(280,historyList:GetHeight()-38)
         return expandedId and h>=86 and h or 0
     end,
     Paint=function(item,w,h)
         local d=historyState.data
         local rival=historyState.rivals and historyState.rivals.byId[item.peer]
         local explanation=MatchExplanation(item)
-        detail.Paint(item,w,h,d,rival,explanation,d.scope=="LOCAL" and U.CanOpenPlayerCard(item.peer),historyState.mode=="showdowns")
+        detail.Paint(item,w,h,d,rival,explanation,d.scope=="LOCAL" and U.CanOpenPlayerCard(item.peer),historyState.mode=="showdowns",historyState.narrativeData)
     end
 })
 function historyState.BuildSessions()
@@ -2099,7 +2100,7 @@ function historyState.BuildSessions()
     f.watermark=ns.Chrome.Icon(f,"Hall");f.watermark:SetVertexColor(.66,.46,.24,1);f.watermark:SetAlpha(.075)
     f.rim=S.Plate(f,"studioSelected",{corner=12,center=false,layer="BORDER",sublevel=5})
     f.crest=ns.Chrome.Icon(f,"Hall");f.date=Text(f,12,C.pale);f.title=Text(f,25,C.pale)
-    f.sub=Text(f,13,C.text);f.metrics={}
+    f.sub=Text(f,13,C.text);f.narrative=Text(f,12,C.text);f.narrative:SetWordWrap(true);f.metrics={}
     for i,label in ipairs({"Duels","Victories","Defeats","Win Rate"}) do
         local p=Panel(f);S.Plate(p,"studioAccordion",{corner=7,layer="BORDER",sublevel=1})
         p.value=Text(p,24,C.pale,"CENTER");p.caption=T(p,label,12,C.text,"CENTER")
@@ -2207,7 +2208,9 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     if d.scope=="LOCAL" and history:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
         ns.Feedback.Acknowledge("history-sessions-v1")
     end
-    local hh=224
+    local story=ns.Narrative and ns.Narrative.Session(item,data)
+    local extra=story and 48 or 0
+    local hh=224+extra
     Place(f,history,0,126,w-18,hh)
     local fw=w-18
     Place(f.surface,f,4,4,fw-8,hh-8)
@@ -2215,12 +2218,17 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     Place(f.crest,f,17,14,68,68);Place(f.date,f,97,11,fw-112,22)
     Place(f.title,f,97,35,fw-112,34);Place(f.sub,f,97,72,fw-112,22)
     Set(f.date,ns.HistoryRecap.Date(item).." UTC",C.pale)
-    Set(f.title,"Dueling Session",C.pale)
+    Set(f.title,story and story.title or "Dueling Session",C.pale)
     Set(f.sub,Duration(item.duration).." elapsed span  •  "..item.opponents.." known opponents"..(item.unknown>0 and ("  •  "..item.unknown.." unknown results") or ""),C.text)
+    f.narrative:SetShown(story~=nil)
+    if story then
+        Place(f.narrative,f,17,99,fw-34,44);Set(f.narrative,story.body,C.text)
+        if S.ConstrainText then S.ConstrainText(f.narrative,fw-34,44,9) end
+    end
     local mw=(fw-45)/4
     local vals={item.total,item.wins,item.losses,Rate(item.winRate)}
     for i,p in ipairs(f.metrics) do
-        Place(p,f,13+(i-1)*(mw+6),100,mw,55)
+        Place(p,f,13+(i-1)*(mw+6),100+extra,mw,55)
         Place(p.value,p,3,3,mw-6,29);Place(p.caption,p,3,31,mw-6,19)
         Set(p.value,vals[i],i==2 and GREEN or i==3 and RED or C.pale)
     end
