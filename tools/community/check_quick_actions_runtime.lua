@@ -62,6 +62,7 @@ local function Region(parent)
     function f:GetRight()return 1000 end
     function f:SetText(s)self.text=s end
     function f:SetTexture(s)self.texture=s end
+    function f:SetTexCoord(...)self.uv={...}end
     function f:SetAlpha(a)self.alpha=a end
     function f:SetScript(k,fn)self.scripts[k]=fn end
     function f:Show()self.shown=true end
@@ -86,7 +87,20 @@ local popup
 for _,f in ipairs(UIParent.children)do if f.rows and f.provider==Q then popup=f end end
 assert(popup and popup:IsShown() and popup:GetWidth()==280 and popup:GetHeight()<410)
 assert(popup.title.text=="Quick Actions")
+assert(popup.top.texture:find("QuickActionSurfaces.png",1,true) and popup.top.h==64)
+assert(popup.bottom.h==20 and popup.left.h==popup:GetHeight()-84)
 assert(popup.rows[1].row and popup.rows[1].icon.texture:find("QuickActionGlyphs.png",1,true))
+assert(popup.rows[1].surface.texture:find("QuickActionSurfaces.png",1,true) and popup.rows[1].surface.h==34)
+assert(not popup.headers.recommended:IsShown())
+local favorite=popup.rows[1]
+assert(favorite.row.favorite and favorite.star.glyph.alpha==1 and not favorite.arrow:IsShown())
+local regular
+for _,b in ipairs(popup.rows)do if b.row and b.row.group=="shortcuts" then regular=b;break end end
+assert(regular and regular.star.glyph.alpha==0 and regular.arrow:IsShown())
+regular.scripts.OnEnter()
+assert(regular.star.glyph.alpha==1 and not regular.arrow:IsShown())
+regular.scripts.OnLeave()
+assert(regular.star.glyph.alpha==0 and regular.arrow:IsShown())
 local count=#UIParent.children
 ns.Widgets.OpenSmartLauncher(anchor,Q,UIParent)
 assert(not popup:IsShown() and not popup.provider)
@@ -95,3 +109,13 @@ assert(popup:IsShown() and #UIParent.children==count)
 ns.Widgets.CloseChoicesFor(anchor)
 assert(not popup:IsShown() and not popup._duelsAnchor and not popup.provider)
 print("Quick Actions popup: PASS (bounded rows, original glyphs, shared close, lazy reuse)")
+
+-- A real recording changes only the relevant recommended plate and heading.
+ns.Settings.GetAcademyReviewByID=function(id)
+    if id==reviewID then return {scope="LOCAL",state="Completed",client="retail"}end
+end
+ns.Widgets.OpenSmartLauncher(anchor,Q,UIParent)
+assert(popup.headers.recommended:IsShown() and popup.rows[1].row.group=="recommended")
+assert(popup.rows[1].surface.h==48 and popup.rows[1].surface.uv[3]>(.6))
+ns.Widgets.CloseChoices()
+print("Quick Actions concept surfaces: PASS (frame caps, dynamic rails, permanent row plates, favorite affordance, conditional recommendation)")

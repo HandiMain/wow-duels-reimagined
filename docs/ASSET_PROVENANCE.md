@@ -232,3 +232,7 @@ The ProfilePlates atlas is now 1024×512 with separated padded cells; tabs use t
 ### Compact Quick Actions glyphs — 2026-12-06
 
 `Media/Skin/QuickActionGlyphs.png`: 256×32 RGBA, seven isolated gold pictograms extracted from the owner-approved compact Quick Actions concept d962e714-d4db-4c02-9e5-7c6e6f27fe02. Original screenshot background, labels and example data excluded; alpha isolation, resizing and restrained gold tint only. SHA-256 `9653bce0b7784909f09c0349a2823d42af4f7466ea07346177fefdecd9787572`; Git blob `eb47d5bcb1afb8e07f0cdc6027996eedb07d1af3`. PNG decoded and hash checked locally. Existing shared skin, fonts, favorite glyph atlas and popup input owner retained. No reference-addon graphics copied. Live rendering pending.
+
+### Quick Actions surface correction — 2026-12-06
+
+`Media/Skin/QuickActionSurfaces.png` (256×256 indexed RGBA PNG, 3690 bytes; SHA256 `8f228480818f9aff9119bcdb177f0ae92994b98beae8fcb91fa86c2db17023fd`, blob `b30aed8591f96f6c71f53813fc41f370921715b5`) contains six text-free, separately extracted material regions from approved concept d962e714-d4db-4c02-9ee5-7c6e6f27fe02: top header cap, bottom cap, left/right rails, normal row and recommended glow. Source lettering, icon pixels and sample duel data removed by local material sampling; exterior masked. Actual label/glyph/control regions remain native. No reference-addon graphics. Fixed 280px popup width with variable rail length and separate row height. Local atlas decoded and visually inspected; live rendering not yet verified.

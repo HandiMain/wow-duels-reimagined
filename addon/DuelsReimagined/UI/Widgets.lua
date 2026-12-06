@@ -609,6 +609,20 @@ do
         texture:SetTexCoord((cell*32+2)/256,(cell*32+30)/256,2/32,30/32)
         if Chrome and Chrome.Sharp then Chrome.Sharp(texture) end
     end
+    -- Text-free, independently extracted components of the approved menu.
+    -- Fixed-width caps and variable-height rails, never a scaled screenshot.
+    local SURFACE="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\QuickActionSurfaces.png"
+    local function Slice(t,x,y,w,h)
+        t:SetTexture(SURFACE)
+        t:SetTexCoord((x+.5)/256,(x+w-.5)/256,(y+.5)/256,(y+h-.5)/256)
+    end
+    local function Affordance(b,hover)
+        local r=b.row
+        if not r then return end
+        local star=r.canFavorite and (r.favorite or hover)
+        b.star.glyph:SetAlpha(star and 1 or 0)
+        b.arrow:SetShown(not star)
+    end
     local headings={recommended="Recommended Now",favorites="Favorites",shortcuts="Quick Access",recent="Recently Visited"}
     local function Build(host)
         choiceCounter=choiceCounter+1
@@ -616,16 +630,21 @@ do
         local p=CreateFrame("Frame",name,host);p:Hide()
         if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,name) end
         p:SetClampedToScreen(true);p:EnableMouse(true)
-        Style.Skin(p,C.window,{corner=10,edge=C.goldDim,light=C.gold,dark=C.window,shine=.12,shade=.16,rim=1})
+        p.body=p:CreateTexture(nil,"BACKGROUND")
+        p.body:SetColorTexture(.048,.043,.034,1)
+        p.top=p:CreateTexture(nil,"BACKGROUND",nil,1);Slice(p.top,0,0,256,64)
+        p.bottom=p:CreateTexture(nil,"BACKGROUND",nil,1);Slice(p.bottom,0,68,256,20)
+        p.left=p:CreateTexture(nil,"BACKGROUND",nil,1);Slice(p.left,0,92,12,24)
+        p.right=p:CreateTexture(nil,"BACKGROUND",nil,1);Slice(p.right,16,92,12,24)
         local emblem=p:CreateTexture(nil,"ARTWORK");Glyph(emblem,6)
-        At(emblem,p,45,5,26,26)
-        p.title=Style.Text(p,L("Quick Actions"),15,C.pale)
-        p.title:SetJustifyH("LEFT")
-        At(p.title,p,76,5,190,25);Style.ConstrainText(p.title,190,25,10)
+        At(emblem,p,56,20,34,34)
+        p.title=Style.Text(p,L("Quick Actions"),18,C.pale)
+        p.title:SetJustifyH("LEFT");p.title:SetWordWrap(false)
+        At(p.title,p,94,20,164,29);Style.ConstrainText(p.title,164,29,11)
         p.headers={}
         for _,k in ipairs({"recommended","favorites","shortcuts","recent"})do
             local h=CreateFrame("Frame",nil,p);h:Hide()
-            h.label=Style.Text(h,L(headings[k]),11,C.pale);h.label:SetJustifyH("CENTER")
+            h.label=Style.Text(h,L(headings[k]),13,C.pale);h.label:SetJustifyH("CENTER")
             h.label:SetWordWrap(false)
             At(h.label,h,52,0,152,19);Style.ConstrainText(h.label,152,19,8)
             for _,x in ipairs({0,212})do
@@ -637,17 +656,24 @@ do
         p.rows={}
         for i=1,8 do
             local b=CreateFrame("Button",nil,p);b:Hide();b:RegisterForClicks("LeftButtonUp")
+            b.surface=b:CreateTexture(nil,"BACKGROUND")
             b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexCoord(.07,.93,.07,.93)
-            b.label=Style.Text(b,"",13,C.text);b.label:SetWordWrap(false)
-            b.detail=Style.Text(b,"",10,C.muted);b.detail:SetWordWrap(false)
-            b.arrow=Style.Text(b,">",14,C.gold)
+            b.label=Style.Text(b,"",14,C.text);b.label:SetWordWrap(false)
+            b.detail=Style.Text(b,"",11,C.text);b.detail:SetWordWrap(false)
+            b.arrow=Style.Text(b,"›",21,C.gold)
             b.arrow:SetJustifyH("CENTER")
             b.glow=Style.Skin(b,C.hover,{corner=7,edge=C.goldDim,shine=.12,shade=.1,alpha=0})
             b.star=CreateFrame("Button",nil,b);b.star:RegisterForClicks("LeftButtonUp","RightButtonUp")
             b.star.glyph=b.star:CreateTexture(nil,"ARTWORK")
-            b.star.glyph:SetTexture(STAR);b.star.glyph:SetSize(16,16);b.star.glyph:SetPoint("CENTER")
-            b:SetScript("OnEnter",function()Motion.Fade(b.glow,.32,Motion.Duration("quick"))end)
-            b:SetScript("OnLeave",function()Motion.Fade(b.glow,b.row and b.row.group=="recommended" and .20 or 0,Motion.Duration("quick"))end)
+            b.star.glyph:SetTexture(STAR);b.star.glyph:SetSize(19,19);b.star.glyph:SetPoint("CENTER")
+            local function Hover(on)
+                Affordance(b,on)
+                Motion.Fade(b.glow,on and .24 or 0,Motion.Duration("quick"))
+            end
+            b:SetScript("OnEnter",function()Hover(true)end)
+            b:SetScript("OnLeave",function()Hover(false)end)
+            b.star:SetScript("OnEnter",function()Hover(true)end)
+            b.star:SetScript("OnLeave",function()Hover(false)end)
             Widgets.PressFeedback(b,b.glow)
             b:SetScript("OnClick",function()
                 local row,provider,anchor=b.row,p.provider,p._duelsAnchor
@@ -673,34 +699,43 @@ do
         end
         function p:Render()
             local rows=self.provider.Build()
-            local y,last=34,nil
+            local y,last=66,nil
             for _,h in pairs(self.headers)do h:Hide() end
             for i,b in ipairs(self.rows)do
                 local row=rows[i];b.row=row
                 b:SetShown(row~=nil)
                 if row then
                     if row.group~=last then
-                        local h=self.headers[row.group];At(h,self,12,y,256,19);h:Show();y=y+21;last=row.group
+                        if last then y=y+6 end
+                        local h=self.headers[row.group];At(h,self,12,y,256,19);h:Show();y=y+25;last=row.group
                     end
                     local big=row.group=="recommended"
-                    local height=big and 42 or 27
-                    At(b,self,8,y,264,height)
-                    At(b.icon,b,6,big and 9 or 4,21,21)
+                    local height=big and 48 or 34
+                    At(b,self,12,y,256,height)
+                    At(b.surface,b,0,0,256,height)
+                    Slice(b.surface,0,big and 160 or 120,256,big and 52 or 36)
+                    At(b.icon,b,10,big and 9 or 4,big and 30 or 26,big and 30 or 26)
                     Glyph(b.icon,cells[row.icon] or 3)
-                    At(b.label,b,34,big and 3 or 2,200,21)
-                    b.label:SetText(row.label);Style.ConstrainText(b.label,200,21,9)
+                    At(b.label,b,46,big and 4 or 5,181,23)
+                    b.label:SetText(row.label);Style.ConstrainText(b.label,181,23,9)
                     b.detail:SetShown(big);b.detail:SetText(big and (row.detail or "") or "")
-                    At(b.detail,b,34,23,200,15);Style.ConstrainText(b.detail,200,15,8)
-                    At(b.star,b,238,0,25,height)
+                    At(b.detail,b,46,26,181,16);Style.ConstrainText(b.detail,181,16,8)
+                    At(b.star,b,228,0,26,height)
                     b.star:SetShown(row.canFavorite==true)
                     b.star.glyph:SetTexCoord(row.favorite and .25 or 0,row.favorite and .5 or .25,0,1)
-                    b.star.glyph:SetAlpha(row.favorite and 1 or .46)
-                    At(b.arrow,b,238,2,24,23);b.arrow:SetShown(not row.canFavorite)
-                    Motion.Stop(b.glow,big and .20 or 0)
+                    At(b.arrow,b,228,math.floor((height-26)/2),26,26)
+                    Affordance(b,false)
+                    Motion.Stop(b.glow,0)
                     y=y+height+1
                 end
             end
-            self:SetSize(280,y+8)
+            local height=y+18
+            self:SetSize(280,height)
+            At(self.body,self,5,62,270,height-78)
+            At(self.top,self,0,0,280,64)
+            At(self.bottom,self,0,height-20,280,20)
+            At(self.left,self,0,64,12,height-84)
+            At(self.right,self,268,64,12,height-84)
         end
         p:SetScript("OnHide",function()
             if openChoicePopup==p then openChoicePopup=nil end

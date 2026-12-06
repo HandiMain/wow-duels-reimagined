@@ -75,7 +75,14 @@ class AccessIconsTests(unittest.TestCase):
         self.assertIn('ChoiceCatcher(host,strata):Show()',w)
         self.assertIn('popup:SetFrameStrata(strata)',w)
         self.assertNotIn('Style.PaintMenuEmblem',w)
-        self.assertNotIn('row.icon',w[w.index("local warChoiceMenu"):w.index("-- Calendar uses")])
+        # Ordinary choice menus retain their original icon-free layout.
+        # The approved launcher-only presentation may use its own glyphs.
+        self.assertNotIn('row.icon',w[w.index("local warChoiceMenu"):w.index("-- Compact launcher presentation")])
+        smart=w[w.index("-- Compact launcher presentation"):w.index("-- Calendar uses")]
+        self.assertIn("QuickActionSurfaces.png",smart)
+        self.assertIn("Slice(b.surface,0,big and 160 or 120",smart)
+        self.assertIn('ns.Widgets.OpenSmartLauncher(button,ns.QuickActions,UIParent)',a)
+        self.assertIn('ChoiceCatcher(host,"FULLSCREEN_DIALOG"):Show()',smart)
         self.assertIn('row.label:SetPoint("LEFT",row.button,"LEFT",6,0)',w)
         self.assertIn('Style.SetRegisteredFontSize(row.label,actionMenu and 14 or 12)',w)
         self.assertIn('row.dot:SetShown(not actionMenu and type(status) == "boolean")',w)
