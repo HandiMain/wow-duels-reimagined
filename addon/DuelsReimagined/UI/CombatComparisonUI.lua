@@ -118,8 +118,9 @@ function U.New(parent,jump)
         for j,cell in ipairs({r.a,r.b})do
             local m
             if j==1 then m=ma else m=mb end
-            cell.id=j==1 and id or pid;cell.ms=m and m.ms;cell.row=m and m.event and m or nil
-            cell.label:SetText(j==1 and a or b);cell:SetEnabled(m~=nil)
+            if j==1 then cell.id=id else cell.id=pid end
+            cell.ms=m and m.ms;cell.row=m and m.event and m or nil
+            cell.label:SetText(j==1 and a or b);cell:SetEnabled(m~=nil and cell.id~=nil)
             At(cell,p,lw+(j-1)*(cw+5),y,cw,29);cell:Show()
         end
     end
@@ -127,9 +128,9 @@ function U.New(parent,jump)
         root:Hide();HideRows(metrics);HideRows(spells)
         if clear then selection,other,history=nil,nil,nil end
     end
-    function V.Draw(w,top,a,id,b,pid,m,index,total)
+    function V.Draw(w,top,a,id,b,pid,m,index,total,visualPreview)
         root:Show();At(root,parent,0,top,w,1)
-        Put(title,root,4,0,w-8,29,"Compare Your Duels")
+        Put(title,root,4,0,w-8,29,visualPreview and "VISUAL PREVIEW — Sample Duels" or "Compare Your Duels")
         if not m then
             selection,other,history=nil,nil,nil
             for _,p in ipairs({heads[1],heads[2],graph,metrics,spells,summary})do p:Hide()end
@@ -138,12 +139,14 @@ function U.New(parent,jump)
         end
         if selection~=id or other~=pid then
             selection,other=id,pid;history=nil
-            if ns.CompetitiveStorage and ns.CompetitiveStorage.ReadLocalHistory then history=ns.CompetitiveStorage.ReadLocalHistory() end
+            if not visualPreview and ns.CompetitiveStorage and ns.CompetitiveStorage.ReadLocalHistory then history=ns.CompetitiveStorage.ReadLocalHistory() end
         end
         local match=(m.sameOpponentClass and "Same opponent class" or "Opponent class match not established").." • "..(m.sameSpec and "Same recorded player spec" or "Player spec match not established").." • "..(m.sameBuild and "Same build" or "Build match not established")
-        Put(context,root,4,32,w-8,53,"Comparison "..index.." / "..total.." • "..(a.client=="retail" and "Retail" or "Forever")..(a.scope=="LOCAL_TEST" and " • TEST RECORDINGS" or " • Personal recordings").."\n"..match,C.muted,true)
+        Put(context,root,4,32,w-8,53,visualPreview and ("Sample data — not saved; timeline links disabled.\n"..match) or ("Comparison "..index.." / "..total.." • "..(a.client=="retail" and "Retail" or "Forever")..(a.scope=="LOCAL_TEST" and " • TEST RECORDINGS" or " • Personal recordings").."\n"..match),C.muted,true)
         local cw=(w-8)/2
         for i,h in ipairs(heads)do At(h,root,(i-1)*(cw+8),90,cw,176);h:Show();h.Paint(i==1 and a or b,i==1 and id or pid,cw,176,i==1 and "Selected duel" or "Comparison duel",history)end
+        local jumpID,jumpPrior=id,pid
+        if visualPreview then jumpID,jumpPrior=nil,nil end
         local y=276
         At(graph,root,0,y,w,277);graph:Show();y=y+graph.Paint(m,w)+10
         local function hp(d)return d.low and string.format("%.0f%%",d.low.health) or "Not observed" end
@@ -154,13 +157,13 @@ function U.New(parent,jump)
         local mh=50+#items*35
         At(metrics,root,0,y,w,mh);metrics:Show();Put(metrics.title,metrics,12,8,w-24,25,"Recorded metrics • selected / comparison")
         HideRows(metrics)
-        for i,r in ipairs(items)do RowPaint(metrics,i,40+(i-1)*35,w,r[1],r[2],r[3],id,pid,r[4],r[5])end
+        for i,r in ipairs(items)do RowPaint(metrics,i,40+(i-1)*35,w,r[1],r[2],r[3],jumpID,jumpPrior,r[4],r[5])end
         y=y+mh+10
         local n=math.min(12,#m.shared);local sh=50+math.max(1,n)*39
         At(spells,root,0,y,w,sh);spells:Show();Put(spells.title,spells,12,8,w-24,25,"Shared abilities • count / first use")
         HideRows(spells);spells.empty:SetShown(n==0)
         if n==0 then Put(spells.empty,spells,12,38,w-24,34,"No matching observed spell IDs in these recordings.",C.muted,true) end
-        for i=1,n do local r=m.shared[i];RowPaint(spells,i,38+(i-1)*39,w,r.name,r.left.." • "..Time(r.firstLeft.ms),r.right.." • "..Time(r.firstRight.ms),id,pid,r.firstLeft,r.firstRight)end
+        for i=1,n do local r=m.shared[i];RowPaint(spells,i,38+(i-1)*39,w,r.name,r.left.." • "..Time(r.firstLeft.ms),r.right.." • "..Time(r.firstRight.ms),jumpID,jumpPrior,r.firstLeft,r.firstRight)end
         y=y+sh+10
         local words=ns.Narrative and ns.Narrative.Comparison and ns.Narrative.Comparison(m) or "Compare observations, not skill grades. Different lengths and recording coverage affect counts."
         local h=math.max(92,math.ceil(#words/math.max(15,(w-24)/7))*19+16)
@@ -169,4 +172,30 @@ function U.New(parent,jump)
         y=y+h+50;root:SetHeight(y);return top+y
     end
     return V
+end
+
+-- TEMPORARY S23 VISUAL PREVIEW. Detached sample values only; never supplied
+-- to the archive, recorder, profile, ranking, feedback or timeline owners.
+-- Remove this helper and its dashboard entry point after visual acceptance.
+function U.VisualPreview(client)
+    local function Sample(outcome,health,defense)
+        local record={scope="LOCAL_TEST",client=client,state="Completed",outcome=outcome,elapsed=(#health-1)*1500,
+            rows={},evidence={class="PRIEST",spec=258,opponentClass="WARRIOR",samples={},cooldowns={}}}
+        for i,v in ipairs(health)do
+            record.evidence.samples[i]={ms=(i-1)*1500,health=v>=0 and v or nil}
+        end
+        local function Cast(ms,id,name,event)
+            record.rows[#record.rows+1]={ms=ms,id=id,name=name,event=event or "success"}
+        end
+        for ms=3000,record.elapsed-2000,4500 do Cast(ms,589,"Shadow Word: Pain") end
+        for ms=6000,record.elapsed-1000,6000 do Cast(ms,8092,"Mind Blast") end
+        Cast(defense,17,"Power Word: Shield");Cast(defense+12000,17,"Power Word: Shield")
+        Cast(defense+3000,2061,"Flash Heal");Cast(15000,8122,"Psychic Scream")
+        Cast(23000,8092,"Mind Blast","interrupted")
+        if outcome=="lost" then Cast(29000,2061,"Flash Heal","interrupted") end
+        table.sort(record.rows,function(a,b)return a.ms<b.ms end)
+        return record
+    end
+    return Sample("won",{100,100,98,93,86,89,82,73,71,77,64,57,38,27,17,14,24,32,49,63,59,65,56,47,-1,42,38,45,59,69,67,61,72,78,75,82,83,78,87,91,92,89,96,92,88,94,96,98,97},18000),
+        Sample("lost",{100,100,93,89,84,76,71,68,64,70,53,49,43,33,26,21,34,41,37,48,38,33,26,17,12,19,24,18,14,9,6,10,5,3,1},30000)
 end
