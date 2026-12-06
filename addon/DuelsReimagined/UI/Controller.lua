@@ -1,7 +1,9 @@
 local _, ns = ...
--- Forever native Gamepad UI only. No saved/override bindings, no gameplay
--- shortcuts, no global key capture and no calls into Blizzard's menu focus.
-if not ns.Client.IsForever() then return end
+-- One controller owner: ConsolePort's public interface cursor on supported
+-- clients, or the native Forever navigation fallback. Never capture both.
+-- No saved/override bindings, gameplay shortcuts or Blizzard focus hooks.
+local forever=ns.Client.IsForever()
+if not forever and not (ns.Client.IsRetail and ns.Client.IsRetail()) then return end
 local P = {}; ns.Controller=P
 local directions={PADUP={0,1},PADDOWN={0,-1},PADLEFT={-1,0},PADRIGHT={1,0}}
 local function plain(v)
@@ -44,15 +46,22 @@ local fighting=false
 local function combat()
     return fighting or (type(InCombatLockdown)=="function" and call(InCombatLockdown)~=false)
 end
+local function addonLoaded(name)
+    return call(C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded,name)==true
+end
+local function consolePortPresent()
+    return addonLoaded("ConsolePort") or (type(_G.ConsolePort)=="table"
+        and type(_G.ConsolePort.AddInterfaceCursorFrame)=="function")
+end
 local function padAvailable()
-    if not native() or not C_GamePad then return false end
+    if not forever or consolePortPresent() or not native() or not C_GamePad then return false end
     local enabled=call(C_GamePad.IsEnabled)
     if enabled==nil then enabled=cvar("GamePadEnable")=="1" end
     local ids=call(C_GamePad.GetAllDeviceIDs)
     return enabled==true and type(ids)=="table" and #ids>0
 end
 local function blocked()
-    if combat() or (ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive()) then return true end
+    if consolePortPresent() or combat() or (ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive()) then return true end
     if type(GetCurrentKeyBoardFocus)=="function" then
         local ok,focus=pcall(GetCurrentKeyBoardFocus)
         if not ok or (focus~=nil) then return true end
@@ -139,6 +148,27 @@ function P.Choose(items,current,dx,dy)
     return best
 end
 local registered=setmetatable({}, {__mode="k"})
+local cursorRegistered=setmetatable({}, {__mode="k"})
+-- ConsolePort 3.3.20 API.lua:143-151. Its cursor tracks visibility and owns
+-- navigation, scrolling, clicks, text entry and combat restrictions.
+-- Wait for its optional cursor module; never force-load or enable it.
+local function syncConsolePort()
+    if combat() or not addonLoaded("ConsolePort_Cursor") then return end
+    local cp=_G.ConsolePort
+    if type(cp)~="table" or type(cp.AddInterfaceCursorFrame)~="function" then return end
+    local function register(f)
+        if not f or cursorRegistered[f] or method(f,"IsForbidden")==true or method(f,"IsProtected")~=false then return end
+        local name=method(f,"GetName")
+        if type(name)~="string" or not name:match("^DuelsReimagined") or _G[name]~=f then return end
+        if call(cp.AddInterfaceCursorFrame,cp,name)==true then cursorRegistered[f]=true end
+    end
+    for f in pairs(registered) do register(f) end
+    -- Named addon modals use the existing special-frame lifecycle. Do not
+    -- register the duel HUD, world objects, protected or other-addon frames.
+    for _,name in ipairs(UISpecialFrames or {}) do
+        if type(name)=="string" and name:match("^DuelsReimagined") then register(_G[name]) end
+    end
+end
 local host,focus,catcher,ring,legend
 local held,stick={},nil
 local inHand,mouseGrace,lastUsing=false,0,nil
@@ -316,6 +346,11 @@ local function acquire(nextHost)
     return true
 end
 refresh=function()
+    if consolePortPresent() then
+        -- Release the native catcher BEFORE handing off to ConsolePort.
+        stop();driver:Hide();syncConsolePort();return
+    end
+    if not forever then stop();driver:Hide();return end
     local nextHost=top()
     driver:SetShown(nextHost~=nil)
     if not nextHost or not inHand or not padAvailable() or blocked() then stop();return end
@@ -329,6 +364,15 @@ function P.RegisterWindow(f)
         refresh()
     end)
     f:HookScript("OnHide",function()if host==f then stop() end;refresh() end)
+    if consolePortPresent() then refresh() end
+end
+-- Reports the chosen provider, not whether a real controller is connected.
+function P.Provider()
+    if consolePortPresent() then
+        return addonLoaded("ConsolePort_Cursor") and type(_G.ConsolePort)=="table"
+            and type(_G.ConsolePort.AddInterfaceCursorFrame)=="function" and "CONSOLEPORT" or "CONSOLEPORT_PENDING"
+    end
+    return forever and "FOREVER_NATIVE" or "NONE"
 end
 function P.IsActive()return host~=nil end
 function P.HasWindow()return host~=nil end
@@ -358,7 +402,10 @@ driver:SetScript("OnUpdate",function(_,dt)
     end
 end)
 driver:SetScript("OnEvent",function(_,event,arg)
-    if event=="PLAYER_REGEN_DISABLED" then fighting=true;stop();return
+    if event=="ADDON_LOADED" then
+        if arg=="ConsolePort" or arg=="ConsolePort_Cursor" then refresh() end
+        return
+    elseif event=="PLAYER_REGEN_DISABLED" then fighting=true;stop();return
     elseif event=="PLAYER_REGEN_ENABLED" then fighting=false
     elseif event=="GAME_PAD_ACTIVE_CHANGED" then inHand=arg==true
     elseif event=="GLOBAL_MOUSE_DOWN" then
@@ -367,10 +414,17 @@ driver:SetScript("OnEvent",function(_,event,arg)
     elseif event=="PLAYER_ENTERING_WORLD" then inHand=false;stop() end
     refresh()
 end)
-for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","GAME_PAD_ACTIVE_CHANGED","GAME_PAD_CONNECTED","GAME_PAD_DISCONNECTED","GAME_PAD_CONFIGS_CHANGED","INPUT_DEVICE_INTERFACE_TRANSITION","CVAR_UPDATE","GLOBAL_MOUSE_DOWN","PLAYER_ENTERING_WORLD"}) do
+for _,event in ipairs({"ADDON_LOADED","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do
     pcall(driver.RegisterEvent,driver,event)
+end
+if forever then
+    for _,event in ipairs({"GAME_PAD_ACTIVE_CHANGED","GAME_PAD_CONNECTED","GAME_PAD_DISCONNECTED","GAME_PAD_CONFIGS_CHANGED","INPUT_DEVICE_INTERFACE_TRANSITION","CVAR_UPDATE","GLOBAL_MOUSE_DOWN","PLAYER_ENTERING_WORLD"}) do
+        pcall(driver.RegisterEvent,driver,event)
+    end
 end
 P.RegisterWindow(ns.Window.frame)
 for _,name in ipairs({"DuelsReimaginedHandbook","DuelsReimaginedPlayerCard","DuelsReimaginedDiagnosticsWindow"}) do
     if _G[name] then P.RegisterWindow(_G[name]) end
 end
+
+refresh()

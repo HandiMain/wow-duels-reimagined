@@ -588,6 +588,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
         end
         warChoiceMenu=popup
         popup:Hide()
+        if ns.Controller then ns.Controller.RegisterWindow(popup) end
     end
     warChoiceMenu:Open(anchor,choices,selected,onChoose,owner,presentation)
 end
@@ -777,6 +778,7 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
             openChoicePopup=self;ChoiceCatcher(host):Show();self:Show();render()
         end
         p:Hide();calendarPopup=p
+        if ns.Controller then ns.Controller.RegisterWindow(p) end
     end
     calendarPopup:Open(anchor,calendar,selection,today,lead,onChoose,recorded)
     return true
@@ -986,6 +988,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
             Render()
         end)
     popup:Hide()
+    if ns.Controller then ns.Controller.RegisterWindow(popup) end
     control:SetScript("OnClick", function()
         if not row.available then return end
         if popup:IsShown() then Widgets.CloseChoices(); return end

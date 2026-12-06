@@ -3,7 +3,7 @@
 ## Notes: A dueling companion for World of Warcraft.
 ## Author: Handi
 ## Category: PvP
-## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia
+## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia, ConsolePort
 ## SavedVariables: DuelsReimaginedDB, DuelsReimaginedCompetitiveDB
 ## SavedVariablesPerCharacter: DuelsReimaginedCharacterDB, DuelsReimaginedCharacterPreferences
 ## IconTexture: Interface\AddOns\DuelsReimagined\Media\Icons\DuelsDRIcon.png
