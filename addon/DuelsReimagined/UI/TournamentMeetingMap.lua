@@ -70,19 +70,22 @@ local function Update()
             note="Open the selected zone to see the meeting area."
         elseif type(w)=="number" and type(h)=="number" and w>0 and h>0 then
             local cx,cy=p.x*w,p.y*h
-            Place(v.pin,v.canvas,cx-12,cy-12,24,24);v.pin:Show()
+            local zoom=Read(v.map.GetCanvasScale,v.map)
+            if type(zoom)~="number" or zoom<=0 or zoom>100 then zoom=1 end
+            local half=12/zoom
+            Place(v.pin,v.canvas,cx-half,cy-half,half*2,half*2);v.pin:Show()
             if p.radius>0 then
                 local mw,mh=Dimensions(map)
                 if mw then
                     local rx,ry=p.radius*w/mw,p.radius*h/mh
                     -- Parent canvas scales with native pan/zoom. A symbolic ring
                     -- only when the true radius is too small to read; say so.
-                    local symbolic=math.min(rx,ry)<15
-                    if symbolic then rx,ry=18,18 end
+                    local symbolic=math.min(rx,ry)*zoom<15
+                    if symbolic then rx,ry=18/zoom,18/zoom end
                     for i,dot in ipairs(v.dots) do
                         local a=(i-1)*math.pi*2/#v.dots
                         dot:ClearAllPoints();dot:SetPoint("CENTER",v.canvas,"TOPLEFT",cx+math.cos(a)*rx,-cy+math.sin(a)*ry)
-                        dot:SetSize(2,2)
+                        dot:SetSize(2/zoom,2/zoom)
                     end
                     v.ring:Show()
                     note=symbolic and "Symbolic ring at this map scale · planned area, not duel boundary." or "Scaled meeting area · not the actual duel boundary."
@@ -96,10 +99,11 @@ local function Update()
     v.note:SetText(note)
     local edit=v.mode=="edit"
     v.pick:SetShown(edit);v.confirm:SetShown(edit);v.clear:SetShown(edit)
+    v.pick:SetEnabled(valid~=nil or v.armed==true)
     v.pick.label:SetText(v.armed and "Cancel Pick" or "Pick Center")
     v.confirm:SetEnabled(p~=nil);v.clear:SetEnabled(p~=nil)
     v.showMap:SetShown(p~=nil and map~=p.map);v.waypoint:SetShown(not edit and p~=nil)
-    v.waypoint:SetEnabled(p~=nil and Zone(p.map)~=nil and Read(C_Map and C_Map.CanSetUserWaypointOnMap,p.map)==true and UiMapPoint~=nil and type(UiMapPoint.CreateFromCoordinates)=="function")
+    v.waypoint:SetEnabled(p~=nil and C_Map~=nil and type(C_Map.SetUserWaypoint)=="function" and Zone(p.map)~=nil and Read(C_Map and C_Map.CanSetUserWaypointOnMap,p.map)==true and UiMapPoint~=nil and type(UiMapPoint.CreateFromCoordinates)=="function")
     for i,b in ipairs(v.radii) do
         b:SetShown(edit)
         if b.plate and b.plate.SetStyle then b.plate:SetStyle(v.radius==v.presets[i] and "gold" or "dark") end
@@ -184,6 +188,9 @@ local function Build(map,canvas)
     if EventRegistry and type(EventRegistry.RegisterCallback)=="function" then
         EventRegistry:RegisterCallback("MapCanvas.MapSet",function()Update()end,M)
     elseif type(hooksecurefunc)=="function" then hooksecurefunc(map,"SetMapID",Update) end
+    if type(hooksecurefunc)=="function" and type(map.OnCanvasScaleChanged)=="function" then
+        hooksecurefunc(map,"OnCanvasScaleChanged",Update)
+    end
     p:Hide()
 end
 local function Open(mode,token,resolver,callback)

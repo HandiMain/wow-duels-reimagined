@@ -266,7 +266,7 @@ function S.Build(m,key,format,intro)
         local out={"Duels Reimagined: "..name.." - "..status..".",m.community..", 1v1 Bo"..m.best.."."}
         if schedule then
             out[#out+1]=m.utc.."."
-            if m.meetingShort then out[#out+1]="Meet: "..m.meetingShort.."."
+            if m.meetingShort then out[#out+1]="Meet: "..(venue~="" and m.meeting or m.meetingShort).."."
             elseif venue~="" then out[#out+1]=venue.."." end
             if countText~="" then out[#out+1]=countText.."." end
         end

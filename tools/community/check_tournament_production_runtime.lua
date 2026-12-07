@@ -34,11 +34,12 @@ local empty=assert(store.ReadTournamentLiveJournal())
 assert(empty.revision==0 and not empty.commitment and not character.clients.retail.tournamentLiveJournal)
 local live=Open(store.ReadTournamentLiveJournal,store.CommitTournamentLiveJournal)
 local form=T.DraftDefaults()
-form.name="Player tournament";form.location="Meeting place";form.startUTC="2026-11-25 19:00";form.capacity=4
+form.name="Player tournament";form.location="Meeting place";form.startUTC="2026-11-25 19:00";form.capacity=4;form.meeting="37:4260:6580:35"
 local production=assert(T.ValidateDraft("retail",form,now,"EU","retail","Alliance"))
 assert(live.Publish(production))
 local actual=assert(store.ReadTournamentLiveJournal())
 assert(actual.commitment and actual.checkpoint.host.ad.draft.name=="Player tournament")
+assert(actual.checkpoint.host.ad.draft.meeting=="37:4260:6580:35")
 assert(character.clients.retail.tournamentLiveJournal.scope=="TOURNAMENT")
 assert(store.ReadTournamentTestJournal().checkpoint.host.ad.draft.name=="Private fixture")
 local copy=store.ReadTournamentLiveJournal();copy.checkpoint.host.ad.draft.name="edited"

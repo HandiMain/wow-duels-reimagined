@@ -86,5 +86,85 @@ local cp,cf=T.RunCalendarSelfTest(print)
 assert(cp==5 and cf==0,"calendar QA failed")
 assert(T.RunSelfTest()==12)
 local p,f=T.RunCreationSelfTest(print)
-assert(p==15 and f==0,"creation QA failed")
-print("15 creation and 12 navigation checks passed")
+assert(p==17 and f==0,"creation QA failed")
+print("17 creation and 12 navigation checks passed")
+
+
+-- Mock the native map surface, not the live WoW renderer.
+do
+    assert(loadfile(root.."/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
+    local nodes={}
+    local function Frame(kind,_,parent)
+        local f={kind=kind,parent=parent,shown=true,enabled=true,scripts={},events={},w=600,h=400,text=""}
+        nodes[#nodes+1]=f
+        local function nop()end
+        for _,k in ipairs({"ClearAllPoints","SetPoint","SetAllPoints","EnableMouse","SetFrameLevel","SetFrameStrata","RegisterForClicks","SetColorTexture","SetTexture","SetAutoFocus","SetFont","SetTextColor","SetTextInsets","SetJustifyH","SetWordWrap","ClearFocus","HighlightText"})do f[k]=nop end
+        function f:GetFrameLevel()return 1 end
+        function f:GetWidth()return self.w end
+        function f:GetHeight()return self.h end
+        function f:SetSize(w,h)self.w=w;self.h=h end
+        function f:SetScript(k,fn)self.scripts[k]=fn end
+        function f:HookScript(k,fn)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;fn(...)end end
+        function f:Fire(k,...)if self.scripts[k]then self.scripts[k](self,...)end end
+        function f:Show()self.shown=true end
+        function f:Hide()if self.shown then self.shown=false;self:Fire("OnHide")end end
+        function f:IsShown()return self.shown end
+        function f:SetShown(x)if x then self:Show()else self:Hide()end end
+        function f:SetEnabled(x)self.enabled=not not x end
+        function f:SetText(x)self.text=x end
+        function f:GetText()return self.text end
+        function f:RegisterEvent(k)self.events[k]=true end
+        function f:UnregisterEvent(k)self.events[k]=nil end
+        function f:CreateTexture()return Frame("Texture",nil,self)end
+        return f
+    end
+    CreateFrame=Frame
+    local c={1,1,1,1}
+    ns.Style={color={pale=c,text=c,muted=c,body=c,nav=c,goldDim=c,gold=c},Fill=function()end,Border=function()end,BindFont=function()end,
+        Text=function(p,t)local f=Frame("Text",nil,p);f:SetText(t);return f end,
+        Action=function(p,t)local f=Frame("Button",nil,p);f.label=Frame("Text",nil,f);f.label:SetText(t);return f end}
+    local combat,inside,waypoint=false,false,nil
+    InCombatLockdown=function()return combat end
+    IsInInstance=function()return inside end
+    C_Map={GetMapInfo=function(id)return {name="Fixture map",mapType=id==37 and 3 or 2}end,
+        GetMapWorldSize=function()return 1000,800 end,CanSetUserWaypointOnMap=function(id)return id==37 end,
+        SetUserWaypoint=function(point)waypoint=point end}
+    UiMapPoint={CreateFromCoordinates=function(id,x,y)return {map=id,x=x,y=y}end}
+    WorldMapFrame=Frame("Map");local canvas=Frame("Canvas",nil,WorldMapFrame)
+    local mapID=37
+    function WorldMapFrame:GetCanvas()return canvas end
+    function WorldMapFrame:GetMapID()return mapID end
+    function WorldMapFrame:SetMapID(v)mapID=v end
+    function WorldMapFrame:GetCanvasScale()return 1 end
+    function WorldMapFrame:GetNormalizedCursorPosition()return .426,.658 end
+    ToggleWorldMap=function()WorldMapFrame:Show()end
+    assert(loadfile(root.."/UI/TournamentMeetingMap.lua"))("DuelsReimagined",ns)
+    local M=ns.TournamentMeetingMap
+    local selected
+    assert(M.Edit(nil,function(token)selected=token end))
+    local function Btn(label)
+        for _,f in ipairs(nodes)do if f.label and f.label.text==label then return f end end
+        error("missing "..label)
+    end
+    local capture
+    for _,f in ipairs(nodes)do if f.kind=="Button" and f.parent==canvas then capture=f end end
+    assert(capture and not capture.shown and not Btn("Confirm Zone").enabled)
+    Btn("Pick Center"):Fire("OnClick")
+    assert(capture.shown)
+    capture:Fire("OnClick")
+    assert(not capture.shown and Btn("Confirm Zone").enabled)
+    Btn("50 yd"):Fire("OnClick")
+    Btn("Confirm Zone"):Fire("OnClick")
+    assert(selected=="37:4260:6580:50")
+    assert(M.View(function()return selected end))
+    assert(not Btn("Pick Center").shown and not Btn("Confirm Zone").shown and Btn("Set Waypoint").shown)
+    assert(waypoint==nil)
+    Btn("Set Waypoint"):Fire("OnClick");assert(waypoint and waypoint.map==37 and waypoint.x==.426)
+    selected=nil;M.Refresh();assert(not Btn("Set Waypoint").parent.shown)
+    combat=true;assert(not M.Edit(nil,function()end));combat=false
+    inside=true;assert(not M.Edit(nil,function()end));inside=false
+    assert(M.Edit("37:4260:6580:35",function(token)selected=token end))
+    WorldMapFrame:Hide();assert(not Btn("Confirm Zone").parent.shown)
+    assert(selected==nil)
+    print("Tournament meeting map: PASS (host pick/confirm, radius, read-only view, explicit waypoint, stale source, combat, instance and close)")
+end

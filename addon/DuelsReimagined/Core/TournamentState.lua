@@ -481,7 +481,7 @@ if ns.Diagnostics then
     ns.Diagnostics.Register("Tournament creation / isolated draft QA","deep",function()
         local log={}
         local p,f=T.RunCreationSelfTest(function(line) log[#log+1]=line end)
-        return f==0 and p==15 and "PASS" or "FAIL",
+        return f==0 and p==17 and "PASS" or "FAIL",
             string.format("%d passed / %d failed (SIMULATED)\n",p,f)..table.concat(log,"\n")
     end)
     ns.Diagnostics.Register("tournament-ui-policy","deep",function()

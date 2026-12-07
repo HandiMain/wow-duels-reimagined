@@ -147,7 +147,9 @@ participantViews.shareButton=Action(root,"Share Tournament",function()
 end)
 participantViews.shareButton:SetSize(144,32);participantViews.shareButton:SetPoint("TOPRIGHT",root,"TOPRIGHT",-28,-15);participantViews.shareButton:Hide()
 participantViews.meetingButton=Action(root,"Show Meeting Zone",function()
-    if participantViews.meetingSource and ns.TournamentMeetingMap then ns.TournamentMeetingMap.View(participantViews.meetingSource) end
+    if participantViews.meetingSource and ns.TournamentMeetingMap and not ns.TournamentMeetingMap.View(participantViews.meetingSource) then
+        feedback="Meeting map unavailable on this client or in combat.";U.RefreshActive()
+    end
 end)
 participantViews.meetingButton:SetSize(144,30);participantViews.meetingButton:SetPoint("TOPRIGHT",root,"TOPRIGHT",-28,-50);participantViews.meetingButton:Hide()
 function participantViews.LiveMeetingSource(id)
@@ -264,10 +266,10 @@ local function BrowseAction(kind,entry)
     local ok,why
     if kind=="meeting" and entry and ns.TournamentMeetingMap then
         local id=entry.id
-        ns.TournamentMeetingMap.View(function()
+        if not ns.TournamentMeetingMap.View(function()
             local model=session.GetBrowseModel()
             for _,ad in ipairs(model.rows or {}) do if ad.id==id and ad.state=="open" then return ad.draft.meeting end end
-        end)
+        end) then feedback="Meeting map unavailable on this client or in combat.";U.RefreshActive() end
         return
     elseif kind=="share" and entry and ns.CommunitySharing then
         local id=entry.id
@@ -510,6 +512,7 @@ function U.BackFromResult()
     Layout();SetOffset(offset);bar:Refresh();return true
 end
 function U.Show(key)
+    if key~=active and ns.TournamentMeetingMap then ns.TournamentMeetingMap.Close() end
     if ns.CommunitySharing then ns.CommunitySharing.Close() end
     selectedResult,selectedScope,archiveOffset=nil,nil,nil
     if completedView then completedView.Hide() end
@@ -542,6 +545,7 @@ function U.Show(key)
 end
 local navSignature
 function U.RefreshActive()
+    if ns.TournamentMeetingMap then ns.TournamentMeetingMap.Refresh() end
     if active and root:IsShown() then
         if ns.TournamentSession and ns.TournamentSession.IsActive() then
             local flags=ns.TournamentSession.PageFlags()
