@@ -1,4 +1,6 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local U={};ns.AchievementUI=U
 local S,C,W=ns.Style,ns.Style.color,ns.Widgets
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelAchievementArt.png"
@@ -125,7 +127,7 @@ local function Crop(p,layer,sub,x,y,w,h)
     Sample(t,x,y,w,h);return t
 end
 local function Label(p,txt,size,color,align)
-    local f=S.Text(p,txt,size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(false);return f
+    local f=S.Text(p,L(txt),size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(false);return f
 end
 local function Panel(p)
     local f=CreateFrame("Frame",nil,p);f.skin=S.Skin(f,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.12,rim=.8});return f
@@ -241,24 +243,24 @@ local function Paint(f,r,w,h)
     local x=sz+17;local stateW=w>=530 and 130 or 90
     local pX=w-stateW-81
     local textW=math.max(55,pX-x-10)
-    f.name:SetText(r.title);f.name:SetTextColor(unpack(r.earned and C.pale or color))
-    f.desc:SetText(r.description);f.desc:SetWordWrap(h>=82)
+    f.name:SetText(L(r.title));f.name:SetTextColor(unpack(r.earned and C.pale or color))
+    f.desc:SetText(L(r.description));f.desc:SetWordWrap(h>=82)
     local reward=ns.DuelistTitles and ns.DuelistTitles.Reward(r.id)
     local cosmetic=ns.DuelistCollections and ns.DuelistCollections.Rewards(r.id)
     Place(f.name,f,x,5,textW,22);Place(f.desc,f,x,28,textW,reward and 28 or h>=82 and 28 or 18)
     f.reward:SetShown(reward~=nil)
-    f.reward:SetText(reward and ("Unlocks title: "..reward) or "")
+    f.reward:SetText(reward and F("Unlocks title: %s",L(reward)) or "")
     f.reward:SetTextColor(unpack(r.earned and not r.testOnly and data.scope=="LOCAL" and C.gold or C.muted))
     Place(f.reward,f,x,h-(cosmetic and 76 or 42),textW,18)
     f.cosmetic:SetShown(cosmetic~=nil)
-    f.cosmetic:SetText(cosmetic and ("Unlocks "..cosmetic) or "")
+    f.cosmetic:SetText(cosmetic and F("Unlocks %s",L(cosmetic)) or "")
     f.cosmetic:SetTextColor(unpack(r.earned and not r.testOnly and data.scope=="LOCAL" and C.gold or C.muted))
     Place(f.cosmetic,f,x,h-56,textW,32)
     Place(f.track,f,x,h-23,textW,16)
     local progress=r.progress/r.target
     Place(f.fill,f.track,3,3,math.max(1,(textW-6)*progress),10)
     f.fill:SetColorTexture(color[1],color[2],color[3],1);f.fill:SetShown(progress>0 and not r.unavailable)
-    f.counter:SetText(r.unavailable and "Unavailable" or r.hidden and "?" or r.progress.." / "..r.target)
+    f.counter:SetText(r.unavailable and L("Unavailable") or r.hidden and "?" or r.progress.." / "..r.target)
     -- A single sculpted open wreath; no baked-in shield, label or number.
     local medW=math.min(81,(h-6)*128/92)
     local medH=medW*92/128
@@ -270,10 +272,10 @@ local function Paint(f,r,w,h)
     f.points:SetText(tostring(r.points));f.points:SetTextColor(unpack(locked and C.muted or C.pale))
     f.pointsLabel:SetTextColor(unpack(locked and C.muted or C.text))
     Place(f.state,f,w-stateW-4,15,stateW,22);Place(f.when,f,w-stateW-4,37,stateW,18)
-    f.state:SetText(r.unavailable and "Unavailable" or r.testOnly and (r.earned and "Test completed" or r.progress>0 and "Test progress" or "Test locked") or r.earned and "Completed" or r.progress>0 and "In progress" or "Locked")
+    f.state:SetText(L(r.unavailable and "Unavailable" or r.testOnly and (r.earned and "Test completed" or r.progress>0 and "Test progress" or "Test locked") or r.earned and "Completed" or r.progress>0 and "In progress" or "Locked"))
     f.state:SetTextColor(unpack(r.earned and C.pale or C.muted))
     local dateFn=date or (os and os.date)
-    f.when:SetText(r.earned and (r.earnedAt and dateFn and dateFn("!%b %d, %Y",r.earnedAt) or "Date unavailable") or "")
+    f.when:SetText(r.earned and (r.earnedAt and dateFn and dateFn("!%b %d, %Y",r.earnedAt) or L("Date unavailable")) or "")
     Place(f.pin,f,w-37,h-36,30,28);f.pin.Paint(r,showcaseModel)
     if f.bookmark then
         Place(f.bookmark,f,w-66,h-36,24,28)
@@ -299,18 +301,18 @@ Render=function()
     points:SetText(tostring(data.points))
     Place(status,page,0,57,w-145,16)
     Place(showcaseCount,page,w-140,57,140,16)
-    showcaseCount:SetText("Showcase: "..#showcaseModel.saved.." / 3")
-    status:SetText(data.scope=="SIMULATED" and "SOLO TEST - SIMULATED" or data.storageReason and "Local history unavailable" or data.recordingDisabled and "Local recording disabled - achievements unavailable" or "Duel achievements - local records")
+    showcaseCount:SetText(F("Showcase: %d / 3",#showcaseModel.saved))
+    status:SetText(L(data.scope=="SIMULATED" and "SOLO TEST - SIMULATED" or data.storageReason and "Local history unavailable" or data.recordingDisabled and "Local recording disabled - achievements unavailable" or "Duel achievements - local records"))
     if data.tournamentTest then
-        status:SetText((data.tournamentScope=="SIMULATED" and "LOCAL TEST" or "PRIVATE NETWORK TEST").." - Tournament progress does not award achievement points")
-    elseif category=="Tournaments" then status:SetText("Tournament achievements unavailable until multiplayer verification") end
+        status:SetText(F("%s - Tournament progress does not award achievement points",L(data.tournamentScope=="SIMULATED" and "LOCAL TEST" or "PRIVATE NETWORK TEST")))
+    elseif category=="Tournaments" then status:SetText(L("Tournament achievements unavailable until multiplayer verification")) end
     local columns=w>=940 and #tabs or w>=650 and 4 or 3
     local tw=(w-(columns-1)*6)/columns
     local contentY=140+(math.ceil(#tabs/columns)-1)*54
     for i,b in ipairs(tabs) do
         local cat=ns.Achievements.Categories[i];local c=data.categories[cat]
         Place(b,page,((i-1)%columns)*(tw+6),78+math.floor((i-1)/columns)*54,tw,48);Place(b.icon,b,6,7,34,34);CategoryIcon(b.icon,cat,i)
-        Place(b.label,b,40,2,tw-43,24);b.label:SetText(cat)
+        Place(b.label,b,40,2,tw-43,24);b.label:SetText(L(cat))
         Place(b.count,b,40,24,tw-43,20);b.count:SetText(c.earned.." / "..c.total)
         b.Active(category==cat)
     end
@@ -319,13 +321,13 @@ Render=function()
     Place(categoryEmblem,left,9,8,29,26)
     if category=="All" then CollectionIcon(categoryEmblem)
     else for i,cat in ipairs(ns.Achievements.Categories) do if cat==category then CategoryIcon(categoryEmblem,cat,i);break end end end
-    Place(categoryTitle,left,42,8,lw-50,31);categoryTitle:SetText(category=="All" and "Collection" or category)
+    Place(categoryTitle,left,42,8,lw-50,31);categoryTitle:SetText(L(category=="All" and "Collection" or category))
     for i,b in ipairs(filters) do
         local cat=all[i];local c=cat=="All" and data or data.categories[cat]
         local step=math.max(24,math.min(33,math.floor((h-contentY-45)/#filters)))
         Place(b,left,7,45+(i-1)*step,lw-14,step-2);Place(b.icon,b,5,math.max(1,(step-25)/2),23,23);Place(b.label,b,29,0,lw-48,step-2)
         if cat=="All" then CollectionIcon(b.icon) else CategoryIcon(b.icon,cat,i-1) end
-        b.label:SetText((cat=="All" and "All" or cat).."   "..c.earned.." / "..c.total);b.Active(category==cat)
+        b.label:SetText(F("%s   %d / %d",L(cat),c.earned,c.total));b.Active(category==cat)
     end
     local listW=w-lw-10
     Place(list,page,lw+10,contentY,listW,math.max(1,h-contentY))

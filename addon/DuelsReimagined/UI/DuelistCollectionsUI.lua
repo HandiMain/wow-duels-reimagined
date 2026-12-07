@@ -1,4 +1,6 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local U={};ns.DuelistCollectionsUI=U
 local S,C,W,K,P=ns.Style,ns.Style.color,ns.Widgets,ns.DuelistCollections,ns.PlayerShowcase
 local function Place(f,p,x,y,w,h)
@@ -9,10 +11,10 @@ local function Panel(p)
     S.Skin(f,C.body,{corner=8,edge=C.goldDim,shine=.10,shade=.10,rim=.65});return f
 end
 local function Text(p,t,size,color,align,wrap)
-    local f=S.Text(p,t,size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(wrap==true);return f
+    local f=S.Text(p,L(t),size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(wrap==true);return f
 end
 local function Button(p,label,fn)
-    local b=S.Action(p,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
+    local b=S.Action(p,L(label),"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
     b:SetScript("OnClick",fn);return b
 end
 function U.Create(parent,callbacks,owner)
@@ -54,7 +56,9 @@ function U.Create(parent,callbacks,owner)
     local groupControl,groupLabel=W.ChoiceControl(f,180,{fontSize=12})
     groupControl:SetScript("OnClick",function()
         if not model or kind~="background" then return end
-        W.OpenChoices(groupControl,K.Groups(model),group,function(key)
+        local choices=K.Groups(model)
+        for _,choice in ipairs(choices) do choice.label=L(choice.label) end
+        W.OpenChoices(groupControl,choices,group,function(key)
             group=key;selected=nil;offset=0;render()
         end,owner or parent)
     end)
@@ -63,12 +67,12 @@ function U.Create(parent,callbacks,owner)
         local r=model.byKind[kind][selected]
         if not r or not r.earned or not model.editable or (kind=="effect" and not model.effectEditable) then return end
         local ok,why=K.Equip(kind,r.id)
-        if ok then callbacks.changed() else notice:SetText(why or "Unable to equip.") end
+        if ok then callbacks.changed() else notice:SetText(L(why or "Unable to equip.")) end
     end)
     local remove=Button(details,"Remove",function()
         if not model or not model.editable or (kind=="effect" and not model.effectEditable) then return end
         local ok,why=K.Equip(kind,nil)
-        if ok then callbacks.changed() else notice:SetText(why or "Unable to remove.") end
+        if ok then callbacks.changed() else notice:SetText(L(why or "Unable to remove.")) end
     end)
     local hovered
     local motion=ns.Motion
@@ -117,7 +121,7 @@ function U.Create(parent,callbacks,owner)
         tile:EnableMouseWheel(true);tile:SetScript("OnMouseWheel",function(_,d)Scroll(d)end)
         if ns.Tooltips then ns.Tooltips.Bind(tile,function()
             local r=tile.item
-            if r then return {title=r.name,detail=r.requirement.."\n"..(r.earned and "Collected" or "Locked - click to preview")} end
+            if r then return {title=L(r.name),detail=L(r.requirement).."\n"..L(r.earned and "Collected" or "Locked - click to preview")} end
         end) end
         tile:Hide();tiles[i]=tile
     end
@@ -128,11 +132,11 @@ function U.Create(parent,callbacks,owner)
         local left=math.floor(w*.56);local right=w-left-10
         Place(title,f,0,0,w-130,28)
         Place(subtitle,f,1,29,w-140,18)
-        Place(count,f,w-145,2,145,28);count:SetText("Collected: "..model.earned.." / "..model.total)
+        Place(count,f,w-145,2,145,28);count:SetText(F("Collected: %d / %d",model.earned,model.total))
         for i,item in ipairs(categories) do
             local q=model.counts[item.key]
             local label=item.label
-            item.button.label:SetText(label.." "..q.earned.."/"..q.total)
+            item.button.label:SetText(F("%s %d/%d",L(label),q.earned,q.total))
             item.button:SetAlpha(item.key==kind and 1 or .78)
             Place(item.button,f,(i-1)*(w/#categories+1),52,w/#categories-4,27)
         end
@@ -147,7 +151,7 @@ function U.Create(parent,callbacks,owner)
             local label
             for _,choice in ipairs(choices) do if choice.key==group then label=choice.label;break end end
             if not label then group="All";label="All backgrounds";selected=nil;offset=0 end
-            groupLabel:SetText(label)
+            groupLabel:SetText(L(label))
             Place(groupControl,f,0,116,left-4,25)
         end
         local listY=grouped and 146 or 116
@@ -203,9 +207,9 @@ function U.Create(parent,callbacks,owner)
                 tile.art:SetDesaturated(not r.earned)
                 tile.art:SetAlpha(r.earned and 1 or .67)
                 Place(tile.label,tile,3,th-22,tw-6,19)
-                tile.label:SetText(r.name);tile.label:SetTextColor(unpack(r.earned and C.pale or C.muted))
+                tile.label:SetText(L(r.name));tile.label:SetTextColor(unpack(r.earned and C.pale or C.muted))
                 Place(tile.state,tile.picture,2,2,tw-15,16)
-                tile.state:SetText(model.equipped[kind]==r.id and "Equipped" or r.earned and "Collected" or "Locked")
+                tile.state:SetText(L(model.equipped[kind]==r.id and "Equipped" or r.earned and "Collected" or "Locked"))
                 tile.state:SetTextColor(unpack(r.earned and C.gold or C.text))
                 tile:SetAlpha(chosen and chosen.id==r.id and 1 or .83)
             end
@@ -219,11 +223,11 @@ function U.Create(parent,callbacks,owner)
         local appearance={background=K.Art("background",model.equipped.background),border=K.Art("border",model.equipped.border),effect=K.Art("effect",model.equipped.effect)}
         if chosen then appearance[kind]=chosen end
         local mode=callbacks.preview(preview,playerId,scope,identity,appearance,kind)
-        previewLabel:SetText(mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW")
-        Place(name,details,6,previewH+7,right-12,24);name:SetText(chosen and chosen.name or "Select a collectible")
-        Place(requirement,details,6,previewH+32,right-12,36);requirement:SetText(chosen and chosen.requirement or "")
+        previewLabel:SetText(L(mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW"))
+        Place(name,details,6,previewH+7,right-12,24);name:SetText(L(chosen and chosen.name or "Select a collectible"))
+        Place(requirement,details,6,previewH+32,right-12,36);requirement:SetText(L(chosen and chosen.requirement or ""))
         Place(state,details,6,previewH+68,right-12,16)
-        state:SetText(chosen and (model.equipped[kind]==chosen.id and "Equipped" or chosen.earned and "Collected" or chosen.available and ("Locked - "..chosen.progress.." / "..chosen.target) or "Locked - progress unavailable") or "")
+        state:SetText(chosen and (model.equipped[kind]==chosen.id and L("Equipped") or chosen.earned and L("Collected") or chosen.available and F("Locked - %d / %d",chosen.progress,chosen.target) or L("Locked - progress unavailable")) or "")
         Place(equip,details,7,dh-29,(right-20)/2,24);Place(remove,details,right/2+3,dh-29,(right-20)/2,24)
         local editable=model.editable and (kind~="effect" or model.effectEditable)
         equip:SetEnabled(not not (chosen and chosen.earned and editable and model.equipped[kind]~=chosen.id))
@@ -232,7 +236,7 @@ function U.Create(parent,callbacks,owner)
     end
     function f.Paint(nextModel,id,info)
         model=nextModel;playerId=id;identity=info;scope=model.scope
-        notice:SetText(scope=="SIMULATED" and "Preview only - test rewards do not unlock cosmetics." or not model.editable and "Collection preferences unavailable." or "Select any collectible to preview it.")
+        notice:SetText(L(scope=="SIMULATED" and "Preview only - test rewards do not unlock cosmetics." or not model.editable and "Collection preferences unavailable." or "Select any collectible to preview it."))
         render()
     end
     local function ClearPreviews()

@@ -1,4 +1,6 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local U={};ns.DuelistTitleUI=U
 local S,C,W=ns.Style,ns.Style.color,ns.Widgets
 local function Place(f,p,x,y,w,h)
@@ -10,11 +12,11 @@ local function Panel(p)
     return f
 end
 local function Text(p,t,size,color,align)
-    local f=S.Text(p,t,size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(false)
+    local f=S.Text(p,L(t),size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(false)
     return f
 end
 local function Button(p,label,fn)
-    local b=S.Action(p,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
+    local b=S.Action(p,L(label),"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
     b:SetScript("OnClick",fn);return b
 end
 local function Track(parent)
@@ -48,7 +50,7 @@ function U.Create(parent,changed)
     local scrollbar=W.ScrollBar(list,function()return visible,total,offset end,function(v)offset=v;render()end)
     local function Equip(id)
         local ok,why=ns.DuelistTitles.Equip(id)
-        if ok then changed() else notice:SetText(why or "Title unavailable.") end
+        if ok then changed() else notice:SetText(L(why or "Title unavailable.")) end
     end
     for _,key in ipairs({"All","Unlocked","Locked"}) do
         local k=key
@@ -76,15 +78,15 @@ function U.Create(parent,changed)
         Place(header,f,0,0,w,88)
         Place(portrait,header,12,10,68,68)
         ns.PlayerShowcase.PaintPortrait(portrait,playerId,scope,identity)
-        Place(name,header,92,10,w-296,28);name:SetText(identity and (identity.name or identity.fullName) or "Your character")
+        Place(name,header,92,10,w-296,28);name:SetText(identity and (identity.name or identity.fullName) or L("Your character"))
         local active=model.equipped and model.byId[model.equipped]
-        Place(equipped,header,92,40,w-296,25);equipped:SetText(active and active.name or "No title equipped")
-        Place(summary,header,w-182,7,168,18);summary:SetText("Titles collected")
+        Place(equipped,header,92,40,w-296,25);equipped:SetText(L(active and active.name or "No title equipped"))
+        Place(summary,header,w-182,7,168,18);summary:SetText(L("Titles collected"))
         Place(count,header,w-182,26,168,25);count:SetText(model.earned.." / "..model.total)
         Place(track,header,w-172,60,148,14);Progress(track,fill,148,14,model.earned/model.total)
         for i,item in ipairs(filters) do
             local amount=item.key=="All" and model.total or item.key=="Unlocked" and model.earned or model.total-model.earned
-            item.button.label:SetText(item.key.." ("..amount..")")
+            item.button.label:SetText(F("%s (%d)",L(item.key),amount))
             item.button:SetAlpha(item.key==filter and 1 or .72)
             Place(item.button,f,(i-1)*((w+6)/3),96,(w-12)/3,27)
         end
@@ -108,19 +110,19 @@ function U.Create(parent,changed)
                 row.icon:SetDesaturated(not r.earned)
                 row.icon:SetVertexColor(r.earned and 1 or .65,r.earned and 1 or .65,r.earned and 1 or .65,1)
                 local textW=math.max(100,rw-276)
-                Place(row.name,row,62,3,textW,22);row.name:SetText(r.name);row.name:SetTextColor(unpack(r.earned and C.pale or C.muted))
-                Place(row.desc,row,62,24,textW,29);row.desc:SetText(r.description);row.desc:SetTextColor(unpack(r.earned and C.text or C.muted))
+                Place(row.name,row,62,3,textW,22);row.name:SetText(L(r.name));row.name:SetTextColor(unpack(r.earned and C.pale or C.muted))
+                Place(row.desc,row,62,24,textW,29);row.desc:SetText(L(r.description));row.desc:SetTextColor(unpack(r.earned and C.text or C.muted))
                 local wearing=model.equipped==r.id
                 local rim=row.skin and row.skin.groups and row.skin.groups[4]
                 if rim then for _,texture in ipairs(rim.regions) do texture:SetVertexColor(unpack(wearing and C.gold or C.goldDim)) end end
                 Place(row.progress,row,rw-205,6,102,19)
-                row.progress:SetText(r.available and (r.progress.." / "..r.target) or "Unavailable")
+                row.progress:SetText(r.available and (r.progress.." / "..r.target) or L("Unavailable"))
                 row.progress:SetShown(not r.earned)
                 Place(row.track,row,rw-200,29,92,11);row.track:SetShown(not r.earned and r.available)
                 Progress(row.track,row.fill,92,11,r.progress/r.target)
                 Place(row.action,row,rw-92,14,83,28);row.action:SetShown(r.earned and not wearing)
                 Place(row.state,row,rw-93,11,88,34)
-                row.state:SetText(wearing and "Equipped" or "Locked")
+                row.state:SetText(L(wearing and "Equipped" or "Locked"))
                 row.state:SetTextColor(unpack(wearing and C.gold or C.muted))
                 row.state:SetShown(wearing or not r.earned)
             end
@@ -131,7 +133,7 @@ function U.Create(parent,changed)
     end
     function f.Paint(nextModel,id,info)
         model=nextModel;playerId=id;identity=info;scope=model.scope
-        notice:SetText(scope=="SIMULATED" and "Local test - real titles remain locked" or model.saved and not model.equipped and "Selected title unavailable - unlock requirements no longer confirmed." or "Titles are earned through achievements.")
+        notice:SetText(L(scope=="SIMULATED" and "Local test - real titles remain locked" or model.saved and not model.equipped and "Selected title unavailable - unlock requirements no longer confirmed." or "Titles are earned through achievements."))
         render()
     end
     function f.Reset()filter="All";offset=0 end

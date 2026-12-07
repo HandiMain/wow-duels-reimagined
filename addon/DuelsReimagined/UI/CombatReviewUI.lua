@@ -1,4 +1,6 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 -- Read-only projection of the latest validated local diagnostic, not a second recorder.
 local S,W,C=ns.Style,ns.Widgets,ns.Style.color
 local R={};ns.CombatReviewUI=R
@@ -14,10 +16,10 @@ local function Time(ms)return string.format("%.2fs",ms/1000)end
 function R.KnowledgeLines(client,id)
     local K=ns.AbilityKnowledge
     local entry=K and K.Get(client,id)
-    if not entry then return {"Ability knowledge: Unknown", "Not researched for this client. Recorded events remain available."},nil end
+    if not entry then return {L("Ability knowledge: Unknown"), L("Not researched for this client. Recorded events remain available.")},nil end
     local scope=entry.client=="retail" and "Retail" or "Forever"
-    local title=K.CategoryText(entry).." | "..scope..(entry.rank and (" | Rank "..entry.rank) or "")
-    return {"|cffffda8bAbility knowledge|r",title,entry.purpose},entry
+    local title=L(K.CategoryText(entry)).." | "..scope..(entry.rank and F(" | Rank %s",tostring(entry.rank)) or "")
+    return {"|cffffda8b"..L("Ability knowledge").."|r",title,L(entry.purpose)},entry
 end
 local function LabelFor(row)
     if row.event=="interrupted" then return row.nearEnd and "Interrupted near duel end" or "Cast interrupted" end
@@ -137,7 +139,7 @@ local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
 local function Text(p,t,size,color,wrap)
-    local f=S.Text(p,t,size,color);f:SetWordWrap(wrap==true);return f
+    local f=S.Text(p,L(t),size,color);f:SetWordWrap(wrap==true);return f
 end
 local function Bound(f,p,x,y,w,h,min)
     At(f,p,x,y,w,h);S.ConstrainText(f,math.max(1,w),math.max(1,h),min or 10)
@@ -146,7 +148,7 @@ local function Panel(p)
     local f=CreateFrame("Frame",nil,p);S.Skin(f,C.body,{corner=10,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.12,shade=.16,rim=.9});return f
 end
 local function Button(p,label,fn)
-    local b=S.Action(p,label,"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=10,shine=.30,shade=.24,hover=C.gold,text=C.text,fontSize=13,minimumFont=9,tooltip=false,refitOnText=true})
+    local b=S.Action(p,L(label),"footer",{fill=C.nav,edge=C.goldDim,light=C.goldDim,dark=C.window,corner=10,shine=.30,shade=.24,hover=C.gold,text=C.text,fontSize=13,minimumFont=9,tooltip=false,refitOnText=true})
     b:SetScript("OnClick",fn);return b
 end
 local function Icon(p)
@@ -279,9 +281,9 @@ function R.New(parent)
         local text=note:GetText() or ""
         if text==savedNote then return end
         if ns.Settings.SaveAcademyReviewNote(revision,text) then
-            savedNote=text;noteStatus:SetText("Saved duel")
+            savedNote=text;noteStatus:SetText(L("Saved duel"))
             if PaintTimeline and f:IsShown() then PaintTimeline() end
-        else noteStatus:SetText("Review unavailable; note not saved") end
+        else noteStatus:SetText(L("Review unavailable; note not saved")) end
     end
     note:SetScript("OnEditFocusLost",function()noteHint:SetShown(note:GetText()=="");CommitNote()end)
     local stamp=Button(notes,"Add time",function()
@@ -293,7 +295,7 @@ function R.New(parent)
     local save=Button(notes,"Save Note",function()
         CommitNote();note:ClearFocus()
     end)
-    note:SetScript("OnTextChanged",function(self)if changing then return end;local text=self:GetText() or "";noteHint:SetShown(text=="" and not self:HasFocus());noteStatus:SetText(text==savedNote and "Saved locally" or "Saves when editing ends")end)
+    note:SetScript("OnTextChanged",function(self)if changing then return end;local text=self:GetText() or "";noteHint:SetShown(text=="" and not self:HasFocus());noteStatus:SetText(L(text==savedNote and "Saved locally" or "Saves when editing ends"))end)
     local footer=Text(f,"Personal observations • Spell events are not verified button presses. Failed events are not mistakes.",11,C.muted,true)
     local function Row(i)
         if rowPool[i] then return rowPool[i] end
@@ -353,45 +355,45 @@ function R.New(parent)
             local b=Row(i);b.item=item;At(b,canvas,0,(i-1)*44,w,43);b.bg:SetColorTexture(.42,.27,.07,selected and item.key==selected.key and .75 or i%2==0 and .17 or .04)
             At(b.time,b,7,0,67,43);b.time:SetText("+"..Time(item.ms));At(b.icon,b,77,8,27,27);PaintIcon(b.icon,item.row)
             Bound(b.name,b,113,3,w-121,21,10);b.name:SetText(item.row.name)
-            Bound(b.kind,b,113,24,w-121,17,9);b.kind:SetText(item.label..(not raw and #item.group.rows>1 and " • "..#item.group.rows.." events" or ""));b:Show()
+            Bound(b.kind,b,113,24,w-121,17,9);b.kind:SetText(not raw and #item.group.rows>1 and F("%s • %d events",L(item.label),#item.group.rows) or L(item.label));b:Show()
         end
         for i=#items+1,#rowPool do rowPool[i].item=nil;rowPool[i]:Hide() end
         Offset(scroll:GetVerticalScroll());bar:Refresh()
     end
     PaintDetail=function()
-        if not selected then spellIcon:Hide();spellName:SetText("Select an event");spellMeta:SetText("");detailBody:SetText("No matching observations.");FitDetail(2);return end
-        local g,row=selected.group,selected.row;PaintIcon(spellIcon,row);spellIcon:Show();spellName:SetText(row.name);spellMeta:SetText("Spell ID: "..row.id..(row.ref and "  |  Cast #"..row.ref or ""))
+        if not selected then spellIcon:Hide();spellName:SetText(L("Select an event"));spellMeta:SetText("");detailBody:SetText(L("No matching observations."));FitDetail(2);return end
+        local g,row=selected.group,selected.row;PaintIcon(spellIcon,row);spellIcon:Show();spellName:SetText(row.name);spellMeta:SetText(row.ref and F("Spell ID: %d  |  Cast #%s",row.id,tostring(row.ref)) or F("Spell ID: %d",row.id))
         local lines,knowledge=R.KnowledgeLines(record.client,row.id)
         lines[#lines+1]=""
-        lines[#lines+1]=row.ref and "|cffffda8bObserved cast events|r" or "|cffffda8bCast identity unavailable|r"
-        for _,r in ipairs(g.rows) do lines[#lines+1]=LabelFor(r)..": +"..Time(r.ms) end
-        local duration=R.Duration(g);if duration then lines[#lines+1]="Observed "..(g.channel and "channel " or "").."duration: "..Time(duration) end
+        lines[#lines+1]="|cffffda8b"..L(row.ref and "Observed cast events" or "Cast identity unavailable").."|r"
+        for _,r in ipairs(g.rows) do lines[#lines+1]=F("%s: +%s",L(LabelFor(r)),Time(r.ms)) end
+        local duration=R.Duration(g);if duration then lines[#lines+1]=F(g.channel and "Observed channel duration: %s" or "Observed duration: %s",Time(duration)) end
         if g.channel then
-            if g.channel.approximate then lines[#lines+1]="Linked by observed same-spell channel boundaries; cast identity not fully available." end
-            if not g.channel.finish then lines[#lines+1]="Channel end not observed; duration unknown." end
+            if g.channel.approximate then lines[#lines+1]=L("Linked by observed same-spell channel boundaries; cast identity not fully available.") end
+            if not g.channel.finish then lines[#lines+1]=L("Channel end not observed; duration unknown.") end
         end
-        if g.events.interrupted then lines[#lines+1]="Interruption cause unknown." end
-        if row.category=="secondary_candidate" then lines[#lines+1]="Secondary effect candidate." elseif row.category=="noncombat" then lines[#lines+1]="Non-combat event." end
+        if g.events.interrupted then lines[#lines+1]=L("Interruption cause unknown.") end
+        if row.category=="secondary_candidate" then lines[#lines+1]=L("Secondary effect candidate.") elseif row.category=="noncombat" then lines[#lines+1]=L("Non-combat event.") end
         local info=Analysis.Inspect(record,row,reviewAnalysis)
         lines[#lines+1]=""
-        lines[#lines+1]="|cffffda8bIn this duel|r"
-        lines[#lines+1]=#info.times.." observed activation(s) of this exact spell."
+        lines[#lines+1]="|cffffda8b"..L("In this duel").."|r"
+        lines[#lines+1]=F("%d observed activation(s) of this exact spell.",#info.times)
         if #info.times>0 then
             local t={};for i=1,math.min(8,#info.times) do t[i]=Time(info.times[i]) end
-            lines[#lines+1]="Times: "..table.concat(t,", ")..(#info.times>8 and " …" or "")
+            lines[#lines+1]=F("Times: %s",table.concat(t,", ")..(#info.times>8 and " …" or ""))
         end
         for _,v in ipairs(info.cooldowns) do
-            local state=v.onGCD==true and " (GCD)" or v.onGCD==false and " (non-GCD flag)" or " (GCD unknown)"
-            if v.duration~=nil then lines[#lines+1]="Immediate cooldown snapshot: "..string.format("%.1fs",v.duration)..state end
-            if v.charges~=nil then lines[#lines+1]="Observed charges: "..v.charges.."/"..v.maxCharges end
+            local state=L(v.onGCD==true and " (GCD)" or v.onGCD==false and " (non-GCD flag)" or " (GCD unknown)")
+            if v.duration~=nil then lines[#lines+1]=F("Immediate cooldown snapshot: %.1fs%s",v.duration,state) end
+            if v.charges~=nil then lines[#lines+1]=F("Observed charges: %d/%d",v.charges,v.maxCharges) end
         end
-        if #info.cooldowns==0 then lines[#lines+1]="No readable cooldown snapshot at this event." end
-        lines[#lines+1]="Damage / healing: not attributed to this duel."
+        if #info.cooldowns==0 then lines[#lines+1]=L("No readable cooldown snapshot at this event.") end
+        lines[#lines+1]=L("Damage / healing: not attributed to this duel.")
         if knowledge then
             lines[#lines+1]=""
-            lines[#lines+1]="|cffffda8bLearning focus|r"
-            lines[#lines+1]=knowledge.focus
-            lines[#lines+1]="Research checked: "..knowledge.checked..". Exact recorded patch not captured."
+            lines[#lines+1]="|cffffda8b"..L("Learning focus").."|r"
+            lines[#lines+1]=L(knowledge.focus)
+            lines[#lines+1]=F("Research checked: %s. Exact recorded patch not captured.",knowledge.checked)
         end
         detailBody:SetText(table.concat(lines,"\n"))
         local chars=math.max(12,math.floor(detailScroll:GetWidth()/9))
@@ -470,9 +472,9 @@ function R.New(parent)
             items=inside
         end
         for _,item in ipairs(items) do if old and item.group.key==old.group.key and (not raw or item.row==old.row) then selected=item;break end end
-        selected=selected or items[1];rawButton.label:SetText(raw and "Raw: On" or "Raw: Off")
+        selected=selected or items[1];rawButton.label:SetText(L(raw and "Raw: On" or "Raw: Off"))
         for i,t in ipairs(tabs) do t:SetAlpha(filters[i][1]==filter and 1 or .72);t.label:SetTextColor(unpack(filters[i][1]==filter and C.pale or C.muted)) end
-        listTitle:SetText("Observed spell events ("..#items..")");Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
+        listTitle:SetText(F("Observed spell events (%d)",#items));Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
     end
     local function LayoutTimelineHeader(compact)
         At(summary,f,0,0,width,66);At(crest,summary,10,9,48,48);Bound(outcome,summary,64,5,width*.27-65,32,12);Bound(client,summary,64,36,width*.27-65,20,10)
@@ -540,12 +542,12 @@ function R.New(parent)
             D.burstModel=ns.BurstReview and ns.BurstReview.Project(record,reviewAnalysis) or nil;D.burstIndex=1
             if ns.BurstReviewUI then local _,count=ns.BurstReviewUI.Tracks(D.burstModel);D.burstOffset=count*28 end
             tabs[2]:SetEnabled(D.burstModel~=nil and #D.burstModel.windows>0)
-            search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(savedNote~="" and "Saved duel" or "Notes preserve this duel");NoteOffset(0);changing=false
-            outcome:SetText(outcomes[record.outcome] or "Unknown result");outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
-            client:SetText((record.client=="retail" and "Retail" or "Forever")..(record.scope=="LOCAL_TEST" and " • Test recording" or " • Personal recording"))
+            search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(L(savedNote~="" and "Saved duel" or "Notes preserve this duel"));NoteOffset(0);changing=false
+            outcome:SetText(L(outcomes[record.outcome] or "Unknown result"));outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
+            client:SetText(F(record.scope=="LOCAL_TEST" and "%s • Test recording" or "%s • Personal recording",record.client=="retail" and "Retail" or "Forever"))
             if revision~=nil then note:Enable() else note:Disable() end
             stamp:SetEnabled(revision~=nil);save:SetEnabled(revision~=nil)
-            metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText("Personal observations • "..record.failed.." failed (not mistakes), "..record.duplicates.." duplicates excluded, "..record.unavailable.." unavailable. Events are not verified button presses.")
+            metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText(F("Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses.",record.failed,record.duplicates,record.unavailable))
             Refilter()
         end
         f:Show()

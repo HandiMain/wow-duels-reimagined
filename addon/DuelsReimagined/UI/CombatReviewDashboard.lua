@@ -1,4 +1,6 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 -- Combat Review's post-duel workspace; original interactive review owns the Timeline.
 local S,C=ns.Style,ns.Style.color
 local A=ns.CombatReviewAnalysis
@@ -10,13 +12,13 @@ local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
 local function Label(p,t,size,color,wrap)
-    local l=S.Text(p,t,size,color);l:SetWordWrap(wrap==true);l:SetJustifyV("TOP");return l
+    local l=S.Text(p,L(t),size,color);l:SetWordWrap(wrap==true);l:SetJustifyV("TOP");return l
 end
 local function Panel(p)
     local f=CreateFrame("Frame",nil,p);S.Skin(f,C.body,{corner=10,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.12,shade=.16,rim=.9});return f
 end
 local function Button(p,title,fn)
-    local b=S.Action(p,title,"footer",{plate="dark",tooltip=false,minimumFont=9,refitOnText=true});b:SetScript("OnClick",fn);return b
+    local b=S.Action(p,L(title),"footer",{plate="dark",tooltip=false,minimumFont=9,refitOnText=true});b:SetScript("OnClick",fn);return b
 end
 local function TextHeight(l,width)
     l:SetWidth(math.max(1,width));l:SetHeight(0)
@@ -174,15 +176,15 @@ local function NewLoadout(parent,changed)
         for _,n in ipairs(list) do if n.rank>0 then learned=learned+1 end end
         local hasTalents=#list>0 or l and l.pvpRead
         if not hasTalents then expanded=false end
-        title:SetText(outcomes[record.outcome] or "Unknown")
-        meta:SetText((record.client=="retail" and "Retail" or "Forever").."  |  "..Time(record.elapsed).." including countdown  |  "..#record.rows.." recorded events")
+        title:SetText(L(outcomes[record.outcome] or "Unknown"))
+        meta:SetText(F("%s  |  %s including countdown  |  %d recorded events",record.client=="retail" and "Retail" or "Forever",Time(record.elapsed),#record.rows))
         header:Hide() -- Shared Loadout workspace owns the record header.
         local y=0
-        toggle.label:SetText(expanded and "Back to Loadout" or "View Talent Build");toggle:SetEnabled(hasTalents==true)
+        toggle.label:SetText(L(expanded and "Back to Loadout" or "View Talent Build"));toggle:SetEnabled(hasTalents==true)
         if expanded then
             gear:Hide()
-            talentTitle:SetText("Recorded Talent Build")
-            talentText:SetText((l.spec and l.spec.."  |  " or "")..learned.." learned talents  |  Read-only snapshot")
+            talentTitle:SetText(L("Recorded Talent Build"))
+            talentText:SetText((l.spec and l.spec.."  |  " or "")..F("%d learned talents  |  Read-only snapshot",learned))
             At(talents,root,0,y,w,94);talents:Show()
             At(talentTitle,talents,12,10,w-24,24)
             At(talentText,talents,12,38,w-24,20)
@@ -197,13 +199,13 @@ local function NewLoadout(parent,changed)
             local index=0
             for i,key in ipairs(order) do
                 local group=groups[key]
-                local p=Group(i,group.subtree and "Recorded talent subtree" or (#order==1 and "Recorded talent tree" or ("Recorded talent tree "..i)))
+                local p=Group(i,group.subtree and L("Recorded talent subtree") or (#order==1 and L("Recorded talent tree") or F("Recorded talent tree %d",i)))
                 At(p.title,p,12,9,w-24,23)
                 local h;h,index=DrawTree(p,group.rows,40,w,index)
                 At(p,root,0,y,w,h);y=y+h+10
             end
             if record.client=="retail" then
-                local p=Group(#order+1,"PvP Talents")
+                local p=Group(#order+1,L("PvP Talents"))
                 At(p.title,p,12,9,w-24,24)
                 local rows=l.pvp or {}
                 local h=44
@@ -215,12 +217,12 @@ local function NewLoadout(parent,changed)
                 if #rows==0 then
                     index=index+1;local b=nodes[index] or Cell(p);nodes[index]=b;b:SetParent(p);b.node=nil
                     At(b,p,12,h,w-24,28);b.icon:Hide();b.border:Hide();b.rank:Hide();b.detail:Hide()
-                    b.label:SetText(l.pvpRead and "No selected PvP talents" or "Not recorded");At(b.label,b,0,0,w-24,24);b.label:Show();b:Show();h=h+30
+                    b.label:SetText(L(l.pvpRead and "No selected PvP talents" or "Not recorded"));At(b.label,b,0,0,w-24,24);b.label:Show();b:Show();h=h+30
                 end
                 At(p,root,0,y,w,h+6);y=y+h+16
             end
         else
-            gear:Show();talents:Show();talentTitle:SetText("Talents")
+            gear:Show();talents:Show();talentTitle:SetText(L("Talents"))
             local split=w>=610
             local gw=split and math.floor(w*.61) or w;local tw=split and w-gw-10 or w
             local cols=gw>=440 and 4 or 2
@@ -229,7 +231,7 @@ local function NewLoadout(parent,changed)
             At(gearTitle,gear,12,10,gw-24,24)
             local gearCount=0
             for _,slot in ipairs(slots) do if l and l.gear and l.gear[slot[1]] then gearCount=gearCount+1 end end
-            gearStatus:SetText(not l and "Not recorded" or gearCount==#slots and not l.gearPartial and "Recorded" or "Partial / unavailable")
+            gearStatus:SetText(L(not l and "Not recorded" or gearCount==#slots and not l.gearPartial and "Recorded" or "Partial / unavailable"))
             At(gearStatus,gear,12,33,gw-24,17)
             for i,slot in ipairs(slots) do
                 local b=cells[i];local g=l and l.gear and l.gear[slot[1]];b.item=g
@@ -241,8 +243,8 @@ local function NewLoadout(parent,changed)
                 b.icon:SetDesaturated(not equipped);b.icon:SetAlpha(equipped and 1 or .35)
                 local color=equipped and g.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[g.quality]
                 b.border:SetColorTexture(color and color.r or .38,color and color.g or .30,color and color.b or .20,1)
-                b.label:SetText(slot[2]);At(b.label,b,side+5,0,cw-side-9,24)
-                b.detail:SetText(equipped and (g.level and ("iLvl "..g.level) or "Equipped") or g and g.empty and "Empty" or "Not recorded")
+                b.label:SetText(L(slot[2]));At(b.label,b,side+5,0,cw-side-9,24)
+                b.detail:SetText(equipped and (g.level and F("iLvl %s",tostring(g.level)) or L("Equipped")) or g and g.empty and L("Empty") or L("Not recorded"))
                 At(b.detail,b,side+5,24,cw-side-9,30)
                 b.icon:Show();b.border:Show();b.label:Show();b.detail:Show();b.rank:Hide();b:Show()
             end
@@ -250,11 +252,11 @@ local function NewLoadout(parent,changed)
             At(talents,root,split and gw+10 or 0,split and y or y+gh+10,tw,th)
             At(talentTitle,talents,12,10,tw-24,24)
             local lines={}
-            if l and l.level then lines[#lines+1]="Level "..l.level end
+            if l and l.level then lines[#lines+1]=F("Level %d",l.level) end
             if l and l.spec then lines[#lines+1]=l.spec end
-            if #list>0 then lines[#lines+1]=learned.." learned talents";if l.talentPartial then lines[#lines+1]="Partial snapshot" end
-            else lines[#lines+1]="Not recorded" end
-            if record.client=="retail" and l and l.pvpRead then lines[#lines+1]=#l.pvp.." selected PvP talents" end
+            if #list>0 then lines[#lines+1]=F("%d learned talents",learned);if l.talentPartial then lines[#lines+1]=L("Partial snapshot") end
+            else lines[#lines+1]=L("Not recorded") end
+            if record.client=="retail" and l and l.pvpRead then lines[#lines+1]=F("%d selected PvP talents",#l.pvp) end
             At(talentText,talents,12,42,tw-24,math.max(35,th-84));talentText:SetText(table.concat(lines,"\n"))
             At(toggle,talents,12,th-37,tw-24,27)
             y=y+(split and math.max(gh,th) or gh+10+th)+12
@@ -263,7 +265,7 @@ local function NewLoadout(parent,changed)
         if not l then message="This duel has no saved loadout. New eligible duels capture equipment and talents at the start."
         elseif l.gearPartial or l.talentPartial then message="Some information was unavailable at duel start. Only recorded values are shown."
         else message="Saved at duel start. Changes to your current equipment or talents do not change this record." end
-        noticeText:SetText(message);local nh=math.max(44,TextHeight(noticeText,w-24)+12)
+        noticeText:SetText(L(message));local nh=math.max(44,TextHeight(noticeText,w-24)+12)
         At(notice,root,0,y,w,nh);At(noticeText,notice,12,8,w-24,nh-12)
         y=y+nh+8;root:SetSize(w,y);return y
     end
@@ -345,7 +347,7 @@ function D.New(parent,onLayout)
             if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             if raw then raw.SetRecord(nil) end
             local ok,why=ns.Settings.SetAcademyReviewFavorite(item.id,not self.favorite)
-            pinStatus:SetText(ok and "" or why or "Bookmark unavailable")
+            pinStatus:SetText(ok and "" or L(why or "Bookmark unavailable"))
             confirmDelete=nil;ReloadIDs()
             local keep
             for _,id in ipairs(ids) do if id==revision then keep=id;break end end
@@ -372,8 +374,8 @@ function D.New(parent,onLayout)
         b.accent:SetColorTexture(c[1],c[2],c[3],.9)
         local class=s and s.opponentClass
         b.icon:SetTexture(classes[class] and ("Interface\\Icons\\ClassIcon_"..class) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        b.name:SetText("#"..item.id);b.meta:SetText(classes[class] or "Class not recorded")
-        b.result:SetText(s and (outcomes[s.outcome] or "Unknown") or "Unavailable");b.result:SetTextColor(unpack(c))
+        b.name:SetText("#"..item.id);b.meta:SetText(L(classes[class] or "Class not recorded"))
+        b.result:SetText(L(s and (outcomes[s.outcome] or "Unknown") or "Unavailable"));b.result:SetTextColor(unpack(c))
         local secs=s and math.floor(s.elapsed/1000) or 0
         b.duration:SetText(s and string.format("%d:%02d",math.floor(secs/60),secs%60) or "—")
         At(b.icon,b,12,10,36,36)
@@ -401,7 +403,7 @@ function D.New(parent,onLayout)
         local p=Panel(page);p.title=Label(p,"",17,C.pale);p.body=Label(p,"",13,C.text,true);cards[i]=p;return p
     end
     local function PlaceCard(i,title,body,y,w)
-        local p=Card(i);p.title:SetText(title);p.body:SetText(body)
+        local p=Card(i);p.title:SetText(L(title));p.body:SetText(body)
         local h=TextHeight(p.body,w-24)
         At(p,page,0,y,w,h+42);At(p.title,p,12,8,w-24,25);S.ConstrainText(p.title,w-24,25,10);At(p.body,p,12,35,w-24,h);p:Show();return y+h+51
     end
@@ -437,12 +439,12 @@ function D.New(parent,onLayout)
         local polished=x~=nil or timelineContext
         plot:SetParent(parent)
         local h=timelineContext and 176 or polished and 222 or 215;At(plot,parent,x or 0,y,w,h);plot:Show()
-        plotTitle:SetText(polished and "Health & Resource Context" or "Health & resource observations")
+        plotTitle:SetText(L(polished and "Health & Resource Context" or "Health & resource observations"))
         At(plotTitle,plot,12,8,w-24,24);S.ConstrainText(plotTitle,w-24,24,10)
-        local text=analysis.health.." readable health samples (green) | "..analysis.power.." readable resource samples (blue). Individual observations only; gaps are unknown."
-        if #analysis.samples==0 then text="No context samples in this recording. Future eligible duels are recorded automatically."
-        elseif analysis.health+analysis.power==0 then text="Health and resources were restricted or unavailable. No values are inferred." end
-        if polished and analysis.health+analysis.power>0 then text=timelineContext and "Full duel context • gaps are unknown." or "Recorded samples • gaps are unknown." end
+        local text=F("%d readable health samples (green) | %d readable resource samples (blue). Individual observations only; gaps are unknown.",analysis.health,analysis.power)
+        if #analysis.samples==0 then text=L("No context samples in this recording. Future eligible duels are recorded automatically.")
+        elseif analysis.health+analysis.power==0 then text=L("Health and resources were restricted or unavailable. No values are inferred.") end
+        if polished and analysis.health+analysis.power>0 then text=L(timelineContext and "Full duel context • gaps are unknown." or "Recorded samples • gaps are unknown.") end
         plotHint:SetText(text);At(plotHint,plot,12,36,w-24,polished and 29 or 42)
         local hasValues=analysis.health+analysis.power>0
         for _,v in ipairs({axis,topTick,bottomTick,startTick,endTick}) do v:SetShown(hasValues) end
@@ -464,7 +466,7 @@ function D.New(parent,onLayout)
                 chart.legend=Label(plot,"",11,C.text)
             end
             At(chart.well,plot,x0,bottom-range-4,xw,range+8);chart.well:Show()
-            chart.legend:SetText("|cff84d45dHealth|r   |cffb18aeaResource|r")
+            chart.legend:SetText("|cff84d45d"..L("Health").."|r   |cffb18aea"..L("Resource").."|r")
             At(chart.legend,plot,x0,59,xw,17);chart.legend:Show()
             for i=1,3 do
                 local line=chart.grid[i]
@@ -591,7 +593,7 @@ function D.New(parent,onLayout)
         local height=344
         At(dualPlot,page,0,y,w,height);dualPlot:Show()
         At(dualTitle,dualPlot,12,8,w-24,24)
-        dualHint:SetText("Approximate countdown alignment. Server/countdown checks allow timing uncertainty; no causal or effectiveness claims. Peer omissions: "..pair.restricted.." restricted / "..pair.omitted.." capacity.")
+        dualHint:SetText(F("Approximate countdown alignment. Server/countdown checks allow timing uncertainty; no causal or effectiveness claims. Peer omissions: %d restricted / %d capacity.",pair.restricted,pair.omitted))
         At(dualHint,dualPlot,12,34,w-24,43)
         local earliest=-math.max(pair.localCountdown,pair.peerCountdown)*1000
         local latest=math.max(pair.localElapsed-pair.localCountdown*1000,pair.peerElapsed-pair.peerCountdown*1000)
@@ -618,7 +620,7 @@ function D.New(parent,onLayout)
             end
         end
         for i=used+1,#dualMarkers do dualMarkers[i].items=nil;dualMarkers[i]:Hide() end
-        dualDetail:SetText("Select a spell marker to inspect either player's observation. Click clustered markers again to cycle.")
+        dualDetail:SetText(L("Select a spell marker to inspect either player's observation. Click clustered markers again to cycle."))
         At(dualDetail,dualPlot,12,182,w-24,152)
         return y+height+9
     end
@@ -660,7 +662,7 @@ function D.New(parent,onLayout)
             end
             p.tail=Label(p,"",11,C.muted);sequenceRows[i]=p
         end
-        p.label:SetText(Time(chain[1].ms).."  -  "..#chain.." observed offensive activations")
+        p.label:SetText(F("%s  -  %d observed offensive activations",Time(chain[1].ms),#chain))
         At(p,page,0,y,w,77);At(p.label,p,12,7,w-24,20)
         local size=math.min(34,math.max(20,(w-90)/7-7))
         for n,b in ipairs(p.icons) do
@@ -957,16 +959,16 @@ function D.New(parent,onLayout)
         At(b.mine,b.hero,margin+inset,10+inset,med*.60,med*.60)
         At(b.other,b.hero,w-margin-med+inset,10+inset,med*.60,med*.60)
         local side=math.max(1,w*.31-margin-med-12)
-        At(b.mineName,b.hero,margin+med+7,27,side,24);b.mineName:SetText(classes[e.class] or "You")
-        At(b.otherName,b.hero,w-margin-med-7-side,27,side,24);b.otherName:SetText(classes[e.opponentClass] or "Opponent")
+        At(b.mineName,b.hero,margin+med+7,27,side,24);b.mineName:SetText(L(classes[e.class] or "You"))
+        At(b.otherName,b.hero,w-margin-med-7-side,27,side,24);b.otherName:SetText(L(classes[e.opponentClass] or "Opponent"))
         At(b.mineSub,b.hero,margin+med+7,52,side,19);At(b.otherSub,b.hero,w-margin-med-7-side,52,side,19)
         S.ConstrainText(b.mineName,side,24,9);S.ConstrainText(b.otherName,side,24,9)
         S.ConstrainText(b.mineSub,side,19,8);S.ConstrainText(b.otherSub,side,19,8)
         local leaf=math.min(39,w*.045)
         At(b.laurelLeft,b.hero,w*.33-leaf,25,leaf,49);At(b.laurelRight,b.hero,w*.67,25,leaf,49)
-        At(b.result,b.hero,w*.33,17,w*.34,40);b.result:SetText((outcomes[record.outcome] or "Unknown result"):upper());b.result:SetTextColor(unpack(color))
+        At(b.result,b.hero,w*.33,17,w*.34,40);b.result:SetText(L((outcomes[record.outcome] or "Unknown result"):upper()));b.result:SetTextColor(unpack(color))
         S.ConstrainText(b.result,w*.34,40,12)
-        At(b.summary,b.hero,w*.28,63,w*.44,25);b.summary:SetText(Time(record.elapsed).." recorded • "..analysis.success.." activations")
+        At(b.summary,b.hero,w*.28,63,w*.44,25);b.summary:SetText(F("%s recorded • %d activations",Time(record.elapsed),analysis.success))
         S.ConstrainText(b.summary,w*.44,30,9)
         local gap=10
         local cols=w>=1000 and 3 or w>=650 and 2 or 1
@@ -975,7 +977,7 @@ function D.New(parent,onLayout)
         local mw=cols==3 and math.floor((rw-gap)*.56) or rw
         local uw=cols==3 and rw-mw-gap or rw
         local sy=113
-        b.storyHint:SetText(analysis.health+analysis.power==0 and "Context was not recorded for this duel." or "Click a moment to inspect the timeline.")
+        b.storyHint:SetText(L(analysis.health+analysis.power==0 and "Context was not recorded for this duel." or "Click a moment to inspect the timeline."))
         At(b.storyHint,b.story,12,40,sw-24,27)
         local yy=65
         for i,moment in ipairs(story.moments) do
@@ -983,7 +985,7 @@ function D.New(parent,onLayout)
             local context=ContextText(moment.context,moment.ms)
             local hasContext=context~="Context unavailable"
             local rh=hasContext and 73 or 61;local txt=moment.body
-            row.title:SetText(moment.title);row.body:SetText(txt);row.context:SetText(hasContext and context or "");row.context:SetShown(hasContext)
+            row.title:SetText(L(moment.title));row.body:SetText(txt);row.context:SetText(hasContext and context or "");row.context:SetShown(hasContext)
             row.time:SetText(Time(moment.ms))
             local c=moment.kind=="defense" and A.colors[2] or moment.kind=="control" and A.colors[3] or moment.kind=="healing" and A.colors[4] or moment.kind=="offense" and A.colors[1] or C.gold
             row.edge:SetVertexColor(1,.78,.34,1);row.title:SetTextColor(unpack(c))
@@ -1022,12 +1024,12 @@ function D.New(parent,onLayout)
         local midEnd=nextY+th+61
         local ux=cols==3 and sw+gap+mw+gap or midX
         local uy=cols==3 and sy or midEnd
-        b.usageHint:SetText("Observed activations")
+        b.usageHint:SetText(L("Observed activations"))
         At(b.usageHint,b.usage,12,40,uw-24,23)
         local used=math.min(12,#analysis.uses);local by=64
         for i=1,used do
             local use=analysis.uses[i];local row=UsageRow(i);local _,icon=Spell(use)
-            row.icon:SetTexture(icon);row.name:SetText(use.name);row.meta:SetText(A.roles[use.role].." • "..Time(use.times[1]))
+            row.icon:SetTexture(icon);row.name:SetText(use.name);row.meta:SetText(F("%s • %s",L(A.roles[use.role]),Time(use.times[1])))
             row.value:SetText(tostring(#use.times));row.moment=nil
             for _,event in ipairs(analysis.activations) do if event.row.id==use.id then row.moment={row=event.row,ms=event.row.ms};break end end
             At(row,b.usage,9,by,uw-18,35);At(row.icon,row,1,3,28,28);At(row.name,row,35,1,uw-91,17)
@@ -1036,20 +1038,20 @@ function D.New(parent,onLayout)
             S.ConstrainText(row.name,uw-91,17,9);S.ConstrainText(row.meta,uw-91,15,8);row:Show();by=by+37
         end
         for i=used+1,#b.uses do b.uses[i].moment=nil;b.uses[i]:Hide() end
-        if used==0 then b.usageHint:SetText("No readable activations recorded.") end
-        if #analysis.uses>used then b.usageHint:SetText("Top 12 observed abilities • see Timeline for the rest.") end
+        if used==0 then b.usageHint:SetText(L("No readable activations recorded.")) end
+        if #analysis.uses>used then b.usageHint:SetText(L("Top 12 observed abilities • see Timeline for the rest.")) end
         PanelAt(b.usage,root,ux,uy,uw,by+4)
         local py=uy+by+14
         if revision then local _,_,savedNote=ns.Settings.GetAcademyReviewByID(revision);note=savedNote or note end
-        b.noteText:SetText(note~="" and note or "Add one thing you want to practice next. Notes preserve your recording.")
+        b.noteText:SetText(note~="" and note or L("Add one thing you want to practice next. Notes preserve your recording."))
         local nh=TextHeight(b.noteText,uw-24)
         PanelAt(b.practice,root,ux,py,uw,nh+83);At(b.noteText,b.practice,12,41,uw-24,nh)
         At(b.edit,b.practice,12,nh+48,math.min(120,uw-24),25);b.edit:SetEnabled(revision~=nil)
         local cy=py+nh+93
         local prior=Prior()
         if prior and story.defenseHealth~=nil then
-            b.compareText:SetText(string.format("Health at first recorded defensive\nPrevious #%d: %.0f%% • This duel: %.0f%%\nDifferent situations may require different timing.",prior.id,prior.health,story.defenseHealth))
-        else b.compareText:SetText("Comparable earlier recording and readable defensive context required. No performance judgment is inferred.") end
+            b.compareText:SetText(F("Health at first recorded defensive\nPrevious #%d: %.0f%% • This duel: %.0f%%\nDifferent situations may require different timing.",prior.id,prior.health,story.defenseHealth))
+        else b.compareText:SetText(L("Comparable earlier recording and readable defensive context required. No performance judgment is inferred.")) end
         local ch=TextHeight(b.compareText,uw-24)
         PanelAt(b.compare,root,ux,cy,uw,ch+83);At(b.compareText,b.compare,12,41,uw-24,ch)
         At(b.compareOpen,b.compare,12,ch+48,math.min(165,uw-24),25);b.compareOpen:SetEnabled(revision~=nil)
@@ -1099,23 +1101,23 @@ function D.New(parent,onLayout)
     -- control in the detail renderer (Lua 5.1 has a 60-upvalue limit).
     function library.LayoutSelector(show,lw,lh)
         At(selector,f,0,40,lw,lh);selector:SetShown(show)
-        library.toggle.label:SetText(library.collapsed and "Show library" or "Hide library")
+        library.toggle.label:SetText(L(library.collapsed and "Show library" or "Hide library"))
         At(library.toggle,show and selector or f,show and lw-112 or 0,show and 40 or 38,106,24)
         library.toggle:SetShown(tab~=4)
         if show then
             local tw=(lw-26)/2
             At(recent,selector,8,7,tw,28);At(saved,selector,14+tw,7,tw,28)
-            recent.label:SetText("Recent Duels");saved.label:SetText("Saved Duels")
+            recent.label:SetText(L("Recent Duels"));saved.label:SetText(L("Saved Duels"))
             recent:SetAlpha(savedMode and .65 or 1);saved:SetAlpha(savedMode and 1 or .65)
             At(library.title,selector,10,42,math.max(1,lw-126),22);S.ConstrainText(library.title,math.max(1,lw-126),22,10)
-            collectionLabel:SetText(#ids..(savedMode and " saved recordings" or " / 5 recent recordings"))
+            collectionLabel:SetText(F(savedMode and "%d saved recordings" or "%d / 5 recent recordings",#ids))
             At(collectionLabel,selector,10,66,lw-20,17)
             At(library.list,selector,7,89,lw-14,math.max(1,lh-142));library.list:Show()
             if library.reset then library.reset=false;library.list.SetOffset(0) end
             library.list.Render(false)
             At(pinStatus,selector,10,lh-49,lw-20,18)
             At(delete,selector,10,lh-29,lw-20,24);delete:SetShown(savedMode and revision~=nil)
-            delete.label:SetText(confirmDelete==revision and revision~=nil and "Confirm deletion" or "Delete saved")
+            delete.label:SetText(L(confirmDelete==revision and revision~=nil and "Confirm deletion" or "Delete saved"))
         else library.list:Hide() end
     end
     function V.Layout(w,h)

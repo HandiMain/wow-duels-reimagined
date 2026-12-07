@@ -1,4 +1,5 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
 -- Single direct Review page; dashboard owns the timeline and review selection.
 local S,W,C=ns.Style,ns.Widgets,ns.Style.color
 local A={};ns.CombatReviewPage=A
@@ -7,7 +8,7 @@ local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
 local function Label(p,txt,size,color)
-    local f=S.Text(p,txt,size,color);f:SetWordWrap(true);return f
+    local f=S.Text(p,L(txt),size,color);f:SetWordWrap(true);return f
 end
 local function Offset(v)
     if scroll then scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),tonumber(v) or 0))) end
@@ -63,7 +64,7 @@ function A.RefreshRecording()
             review=ns.CombatReviewDashboard.New(canvas,function()Offset(0);Layout()end)
             review.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0)
         end
-        empty:Hide();status:SetText("Personal review")
+        empty:Hide();status:SetText(L("Personal review"))
         review.SetRecord(record,revision,note)
         if root:IsVisible() and record.scope=="LOCAL" and record.state=="Completed"
             and ns.Feedback and ns.Feedback.Acknowledge then
@@ -71,7 +72,7 @@ function A.RefreshRecording()
         end
     else
         if review then review.ResetSelection();review.frame:Hide() end
-        empty:Show();status:SetText("Automatic duel review")
+        empty:Show();status:SetText(L("Automatic duel review"))
     end
     Layout()
 end

@@ -25,6 +25,10 @@ local definitions={
  long60={"Endurance","Complete %d duels lasting at least 1 minute.","INV_Misc_PocketWatch_01"},
  long120={"Lasting Resolve","Complete %d duels lasting at least 2 minutes.","INV_Misc_PocketWatch_01"},
 }
+-- Authored presentation template; rotation and saved progress stay unchanged.
+function Q.DescriptionTemplate(key)
+    local d=definitions[key];return d and d[2]
+end
 local function Pool(spec)
     local p={}
     for _,entry in ipairs(spec) do

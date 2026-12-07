@@ -1,4 +1,6 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local U={};ns.ChallengesUI=U
 local S,C=ns.Style,ns.Style.color
 -- Approved original artwork; one atlas and one mapping shared by all challenge surfaces.
@@ -45,9 +47,9 @@ local function Now()
     if ok and (not issecretvalue or not issecretvalue(v)) and type(v)=="number" and v>=1 and v<=4102444800 then return math.floor(v) end
 end
 local function Clock(n)
-    if not n then return "Reset unavailable" end
+    if not n then return L("Reset unavailable") end
     n=math.max(0,n);local days=math.floor(n/86400);local hours=math.floor(n/3600)%24;local minutes=math.floor(n/60)%60
-    return days>0 and string.format("Resets in %dd %dh",days,hours) or string.format("Resets in %dh %02dm",hours,minutes)
+    return days>0 and F("Resets in %dd %dh",days,hours) or F("Resets in %dh %02dm",hours,minutes)
 end
 local function Progress(parent)
     local f=CreateFrame("StatusBar",nil,parent)
@@ -75,16 +77,17 @@ local function Row(parent)
     function f.Paint(r,kind,reset,enabled)
         if f.bookmark then f.bookmark.Paint(enabled and r and ns.Objectives.ChallengeKey(kind,reset,r.key) or nil,r and r.complete) end
         f:SetShown(r~=nil);if not r then return end
-        f.name:SetText(r.name);f.desc:SetText(r.description)
+        f.name:SetText(L(r.name));local template=ns.Challenges.DescriptionTemplate(r.key)
+        f.desc:SetText(template and F(template,r.target) or L(r.description))
         U.PaintObjective(f.icon,r.key)
-        f.count:SetText(r.complete and "Done" or r.progress.."/"..r.target)
+        f.count:SetText(r.complete and L("Done") or r.progress.."/"..r.target)
         f.count:SetTextColor(r.complete and .49 or 1,r.complete and .92 or .84,r.complete and .30 or .60)
         f.bar:SetValue(r.target>0 and r.progress/r.target or 0)
     end
     return f
 end
 local function Column(parent,label)
-    local f=Panel(parent);f.title=Text(f,17,C.pale);f.title:SetText(label)
+    local f=Panel(parent);f.title=Text(f,17,C.pale);f.title:SetText(L(label))
     f.clock=Text(f,11,C.text,"RIGHT")
     f.rows={Row(f),Row(f),Row(f)}
     function f.Layout(w,h)
@@ -109,8 +112,8 @@ local function Reward(parent)
         Place(f.bar,f,x,h-12,w-x-10,7)
     end
     function f.Paint(r,total)
-        f.name:SetText(r and r.name or "All milestones completed")
-        f.kind:SetText(r and r.kind or "Lifetime progress retained")
+        f.name:SetText(L(r and r.name or "All milestones completed"))
+        f.kind:SetText(L(r and r.kind or "Lifetime progress retained"))
         f.count:SetText(r and (r.progress.."/"..r.target) or tostring(total))
         f.bar:SetValue(r and r.progress/r.target or 1)
         U.PaintReward(f.icon,r and r.id)
@@ -157,15 +160,15 @@ function U.Create(parent)
         end
         dr.Paint(model.dailyReward,model.dailyTotal);wr.Paint(model.weeklyReward,model.weeklyTotal)
         if not model.dailyReset then dr:Hide();wr:Hide() else dr:Show();wr:Show() end
-        hint:SetText(data.scope~="LOCAL" and "Local test — no challenge progress or rewards saved"
-            or model.reason or "Complete challenges to unlock cosmetic rewards.")
+        hint:SetText(L(data.scope~="LOCAL" and "Local test — no challenge progress or rewards saved"
+            or model.reason or "Complete challenges to unlock cosmetic rewards."))
         daily.clock:SetText(Clock(now and model.dailyReset and model.dailyReset-now))
         weekly.clock:SetText(Clock(now and model.weeklyReset and model.weeklyReset-now))
     end
     function f.Paint(d,playerId,v,specialization)
         data,id,info,spec=d,playerId,v,specialization
         Layout()
-        name:SetText(v and (v.name or v.fullName) or "Unknown player")
+        name:SetText(v and (v.name or v.fullName) or L("Unknown player"))
         local race=ns.PlayerShowcase.Race(id,d.scope)
         identity:SetText(v and ((race and race.." " or "")..(v.class or "Unknown class")..
             (spec and "  •  "..spec or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")

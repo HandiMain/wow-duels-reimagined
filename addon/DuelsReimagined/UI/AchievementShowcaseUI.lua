@@ -1,4 +1,6 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local U={};ns.AchievementShowcaseUI=U
 local S,C,Q=ns.Style,ns.Style.color,ns.AchievementShowcase
 -- Reuse the shipped favorite glyph atlas on both clients. No War Games
@@ -8,11 +10,11 @@ local function Place(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
 local function Text(p,t,size,color,align)
-    local f=S.Text(p,t,size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(false)
+    local f=S.Text(p,L(t),size,color);f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(false)
     return f
 end
 local function Button(p,label,fn)
-    local b=S.Action(p,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
+    local b=S.Action(p,L(label),"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
     b:SetScript("OnClick",fn);return b
 end
 local function BindTip(owner)
@@ -33,7 +35,7 @@ function U.CreatePin(parent,changed)
         if not self.pinId or not self.pinAllowed then return end
         local ok,why=Q.Toggle(self.pinId)
         if ok then changed() else
-            Tip(self,{title="Achievement Showcase",detail=why or "Showcase unavailable."})
+            Tip(self,{title=L("Achievement Showcase"),detail=L(why or "Showcase unavailable.")})
             if ns.Tooltips then ns.Tooltips.Show(self,self.showcaseTip) end
         end
     end)
@@ -52,21 +54,21 @@ function U.CreatePin(parent,changed)
             not model.byId[row.id] and "Earn this achievement before showcasing it." or
             #model.saved>=Q.MAX and "Showcase full. Unpin an achievement first." or
             "Pin this achievement to your Duelist Profile."
-        Tip(b,{title=pinned and "Pinned in slot "..model.index[row.id] or "Achievement Showcase",detail=reason})
+        Tip(b,{title=pinned and F("Pinned in slot %d",model.index[row.id]) or L("Achievement Showcase"),detail=L(reason)})
     end
     return b
 end
 local function AchievementTip(row)
     if not row then return end
     local rarity=({"Common","Uncommon","Rare","Epic","Legendary"})[row.rarity] or "Unknown"
-    local when="Date unavailable"
+    local when=L("Date unavailable")
     local dateFn=date or (os and os.date)
     if row.earnedAt and dateFn then when=dateFn("!%b %d, %Y",row.earnedAt) end
-    local detail=row.description.."\n"..row.points.." Achievement Points\nRarity: "..rarity
-        ..(row.source=="PEER_REPORTED" and "\nReported by player; completion not independently verified." or "\nCompleted: "..when)
+    local detail=L(row.description).."\n"..F("%d Achievement Points\nRarity: %s",row.points,L(rarity))
+        .."\n"..(row.source=="PEER_REPORTED" and L("Reported by player; completion not independently verified.") or F("Completed: %s",when))
     local reward=ns.DuelistTitles and ns.DuelistTitles.Reward(row.id)
-    if reward then detail=detail.."\nUnlocks title: "..reward end
-    return {title=row.title,detail=detail}
+    if reward then detail=detail.."\n"..F("Unlocks title: %s",L(reward)) end
+    return {title=L(row.title),detail=detail}
 end
 function U.Create(parent,callbacks)
     local f=CreateFrame("Frame",nil,parent)
@@ -78,7 +80,7 @@ function U.Create(parent,callbacks)
     local status=Text(f,"",12,C.muted,"CENTER")
     local function ProfileAction(label,fn,mark)
         if not callbacks.profileLayout then return Button(f,label,fn) end
-        local b=S.Action(f,label,"footer",{plate="profileTabOn",plateCorner=10,studioFeedback=true,fontSize=14,text=C.text,tooltip=false,labelLeft=mark and 38 or 9})
+        local b=S.Action(f,L(label),"footer",{plate="profileTabOn",plateCorner=10,studioFeedback=true,fontSize=14,text=C.text,tooltip=false,labelLeft=mark and 38 or 9})
         if mark and S.ProfileMark then
             local glyph=S.ProfileMark(b,mark,"ARTWORK",2)
             glyph:SetSize(23,23);glyph:SetPoint("LEFT",b,"LEFT",10,0)
@@ -94,7 +96,7 @@ function U.Create(parent,callbacks)
         if not draft or not baseline then return end
         local ok,why=Q.SaveOrder(draft,baseline)
         if ok then Reset();callbacks.changed();callbacks.cancel()
-        else status:SetText(why or "Unable to save showcase.") end
+        else status:SetText(L(why or "Unable to save showcase.")) end
     end)
     local function Move(i,step)
         if not draft or not draft[i] or not draft[i+step] then return end
@@ -137,9 +139,9 @@ function U.Create(parent,callbacks)
         local text=peer and (count==0 and "No showcased achievements" or "Shared showcase • Player reported") or not own and "Achievements not shared" or
             scope=="SIMULATED" and "Test achievements cannot be showcased" or
             model.reason or not available and "Achievement progress unavailable" or
-            count==0 and "Pin up to 3 earned achievements" or ("Showcase: "..count.." / 3")
+            count==0 and "Pin up to 3 earned achievements" or nil
         if isEditor and baseline and not Q.Same(baseline,model.saved) then text="Showcase changed. Cancel and reopen." end
-        status:SetText(text)
+        status:SetText(text and L(text) or F("Showcase: %d / 3",count))
         edit:SetShown(canEdit and not editing)
         customize:SetShown(own and scope=="LOCAL" and not editing)
         browse:SetShown(own and editing)
@@ -189,10 +191,10 @@ function U.Create(parent,callbacks)
                 Tip(slot.iconHolder,AchievementTip(row))
                 if row and ns.AchievementUI then ns.AchievementUI.PaintAchievementIcon(slot.icon,row.id,false,slot.iconHolder) end
                 slot.empty:SetShown(not row)
-                slot.empty:SetText(id and "Unavailable" or "Empty")
+                slot.empty:SetText(L(id and "Unavailable" or "Empty"))
                 Place(slot.empty,slot,15,isEditor and 35 or 2,sw-30,isEditor and 46 or 24)
                 slot.label:SetShown(row~=nil)
-                slot.label:SetText(row and row.title or "")
+                slot.label:SetText(row and L(row.title) or "")
                 Place(slot.label,slot,3,isEditor and size+25 or size+1,sw-6,isEditor and 29 or 17)
                 if slot.laurel then slot.laurel:SetShown(wideOverview and not row) end
                 if slot.emptyHint then slot.emptyHint:SetShown(wideOverview and not row and not id) end
