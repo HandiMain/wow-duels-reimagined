@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 -- Browse is a read-only presentation of the existing catalog. Registration,
 -- discovery, bracket creation, and validation remain in their original owners.
 local B={};ns.TournamentBrowse=B
@@ -61,9 +63,9 @@ local function Action(p,primary,size,reserveArrow)
     return S.Action(p,"","footer",palette)
 end
 local function Bind(b,caption,enabled,reason,fn,help)
-    b.label:SetText(caption);b:SetEnabled(enabled==true);b:SetAlpha(enabled and 1 or .52)
+    b.label:SetText(Tr(caption));b:SetEnabled(enabled==true);b:SetAlpha(enabled and 1 or .52)
     b:SetScript("OnClick",function()if enabled then fn() end end)
-    b.browseReason=reason;b.browseHelp=help;b.browseCaption=caption
+    b.browseReason=reason and Tr(reason);b.browseHelp=help and Tr(help);b.browseCaption=Tr(caption)
     if not b.browseTip and ns.Tooltips then
         b.browseTip=true
         ns.Tooltips.Bind(b,function(owner)
@@ -97,15 +99,15 @@ local function PaintRow(r,entry,w,y,selected,cb)
     At(r.logo,b,13,5,91,78)
     Text(r.title,b,116,8,bw-116-badgeW-20,36,ad.draft.name,C.pale,17)
     At(r.people,b,117,53,23,20)
-    Text(r.count,b,145,46,122,31,ad.count.." / "..ad.draft.capacity.." Players",C.text,13)
+    Text(r.count,b,145,46,122,31,Fmt("%d / %d Players",ad.count,ad.draft.capacity),C.text,13)
     local fx=bw<520 and 228 or 277
     if bw<520 then Text(r.count,b,145,46,79,31,ad.count.." / "..ad.draft.capacity,C.text,12) end
     At(r.swords,b,fx,53,24,20)
-    Text(r.format,b,fx+29,46,bw-fx-29-badgeW-13,31,"Best of "..ad.draft.bestOf,C.text,13)
+    Text(r.format,b,fx+29,46,bw-fx-29-badgeW-13,31,Fmt("Best of %d",ad.draft.bestOf),C.text,13)
     At(r.badge,b,bw-badgeW-10,27,badgeW,34)
     local color=entry.status=="registering" and green or entry.status=="filling" and amber or grey
     r.dot:SetVertexColor(unpack(color));At(r.dot,r.badge,1,5,24,24)
-    Text(r.badgeText,r.badge,25,0,badgeW-28,34,entry.statusText,color,12)
+    Text(r.badgeText,r.badge,25,0,badgeW-28,34,Tr(entry.statusText),color,12)
     b:SetScript("OnClick",function()cb(entry.id)end)
 end
 local function Community(parent)
@@ -120,7 +122,7 @@ local function PaintCommunity(d,scope,base,wide)
     local f=d.frame;local h=wide and 66 or 120
     At(f,f:GetParent(),0,0,base,h)
     At(d.icon,f,17,7,58,50)
-    Text(d.title,f,88,5,wide and 293 or base-100,53,"Tournament community",C.pale,17)
+    Text(d.title,f,88,5,wide and 293 or base-100,53,Tr("Tournament community"),C.pale,17)
     local names={"Game client","Region","Ruleset","Faction"}
     local modes={normal="PvE",pvp="PvP",rp="RP",["rp-pvp"]="RP-PvP",hardcore="Hardcore",retail="Standard"}
     local vals={scope.client=="forever" and "Forever" or scope.client=="retail" and "Retail" or "Unavailable",
@@ -130,8 +132,8 @@ local function PaintCommunity(d,scope,base,wide)
     for i=1,4 do
         local ox=x+(i-1)*cw;local oy=wide and 5 or 61
         At(d.rules[i],f,ox,oy+5,1,45);d.rules[i]:SetAlpha(.45)
-        Text(d.labels[i],f,ox+14,oy,cw-20,23,names[i],C.muted,11)
-        Text(d.values[i],f,ox+14,oy+23,cw-20,30,vals[i],i==4 and (scope.faction=="Alliance" and {.35,.70,1,1} or scope.faction=="Horde" and {1,.38,.31,1} or C.pale) or C.pale,14)
+        Text(d.labels[i],f,ox+14,oy,cw-20,23,Tr(names[i]),C.muted,11)
+        Text(d.values[i],f,ox+14,oy+23,cw-20,30,Tr(vals[i]),i==4 and (scope.faction=="Alliance" and {.35,.70,1,1} or scope.faction=="Horde" and {1,.38,.31,1} or C.pale) or C.pale,14)
     end
     return h
 end
@@ -159,7 +161,7 @@ local function DetailHeight(e,w)
 end
 local function PaintDetail(d,e,w,h,model,confirmed,cb)
     local f=d.frame
-    Text(d.title,f,64,4,w-128,44,"Tournament Details",C.pale,20)
+    Text(d.title,f,64,4,w-128,44,Tr("Tournament Details"),C.pale,20)
     At(d.la,f,34,9,29,31);At(d.ra,f,w-63,9,29,31)
     d.hero:SetShown(e~=nil);d.empty:SetShown(e==nil);d.join:SetShown(e~=nil);d.bracket:SetShown(e~=nil)
     d.note:SetShown(e~=nil);d.meeting:SetShown(e~=nil and e.ad.draft.meeting~=nil and model.context=="group")
@@ -167,7 +169,7 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
         r.icon:SetShown(e~=nil);r.label:SetShown(e~=nil);r.value:SetShown(e~=nil);r.line:SetShown(e~=nil)
     end
     if not e then
-        Text(d.empty,f,24,75,w-48,h-104,"Select a tournament to view its details and rules.");return
+        Text(d.empty,f,24,75,w-48,h-104,Tr("Select a tournament to view its details and rules."));return
     end
     local ad=e.ad;local draft=ad.draft
     At(d.hero,f,12,49,w-24,110)
@@ -191,7 +193,7 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
     for i,r in ipairs(d.rows) do
         local rh=i==6 and 31+h-502-meetingExtra or 31
         At(r.icon,f,19,y+5,23,23)
-        Text(r.label,f,51,y,w*.43-53,rh,detailNames[i],C.pale,14)
+        Text(r.label,f,51,y,w*.43-53,rh,Tr(detailNames[i]),C.pale,14)
         Text(r.value,f,w*.43,y,w*.57-20,rh,tostring(vals[i] or "Unavailable"),C.text,i==6 and nil or 13)
         At(r.line,f,18,y+rh,w-36,1);r.line:SetAlpha(.34);y=y+rh
     end
@@ -255,17 +257,19 @@ function B.New(parent,action,refresh)
         f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
         PaintCommunity(community,model.scope or {},base,wide)
         At(list,f,0,top,left,listH);At(detail.frame,f,wide and left+12 or 0,wide and top or top+listH+12,right,h)
-        At(listIcon,list,14,9,30,37);Text(listTitle,list,57,6,left-245,43,"Browse Tournaments",C.pale,18)
+        At(listIcon,list,14,9,30,37);Text(listTitle,list,57,6,left-245,43,Tr("Browse Tournaments"),C.pale,18)
         At(filter,list,left-192,13,176,34);At(filterArrow,filter,151,10,15,15)
         local caption="All Tournaments"
         for _,opt in ipairs(filters) do if opt.key==filterKey then caption=opt.label end end
         Bind(filter,caption,true,nil,function()
-            W.OpenChoices(filter,filters,filterKey,function(k)filterKey=k;selected="";offset=0;confirmation=nil;RenderAgain()end)
+            local options={}
+            for i,opt in ipairs(filters) do options[i]={key=opt.key,label=Tr(opt.label)} end
+            W.OpenChoices(filter,options,filterKey,function(k)filterKey=k;selected="";offset=0;confirmation=nil;RenderAgain()end)
         end)
         At(rule,list,12,53,left-24,1);rule:SetAlpha(.7)
         for i,r in ipairs(cards) do PaintRow(r,entries[offset+i],left,66+(i-1)*96,entries[offset+i] and entries[offset+i].id==selected,Choose) end
         empty:SetShown(#entries==0)
-        Text(empty,list,24,105,left-48,112,#(model.rows or {})>0 and "No tournaments match this filter." or "No tournaments discovered.")
+        Text(empty,list,24,105,left-48,112,Tr(#(model.rows or {})>0 and "No tournaments match this filter." or "No tournaments discovered."))
         At(query,list,30,450,left-60,40)
         Bind(query,"Find Target's Tournament",model.canQuery,"Join the organizer's group outside combat.",function()action("query")end)
         -- Keep the search action clear of the last row, including narrow windows.

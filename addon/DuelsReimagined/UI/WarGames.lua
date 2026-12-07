@@ -1,4 +1,10 @@
 local _, ns = ...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) else region:SetText(source) end
+    return region
+end
 -- Retail-only War Games view; Core/WarGames is the sole gameplay/API owner.
 local Style, Chrome, Window = ns.Style, ns.Chrome, ns.Window
 local Engine, Widgets = ns.WarGames, ns.Widgets
@@ -19,10 +25,11 @@ local openMenu
 local symbol = Chrome.Icon(root, "Hall")
 symbol:SetSize(37, 37)
 symbol:SetPoint("TOPLEFT", root, "TOPLEFT", 24, -16)
-local title = Style.Text(root, "WAR GAMES", 28, C.pale, nil, "display")
+local title = BindText(Style.Text(root, "WAR GAMES", 28, C.pale, nil, "display"),"WAR GAMES")
 title:SetPoint("TOPLEFT", root, "TOPLEFT", 70, -16)
 local tagline = Style.Text(root,
     "Private arena challenges and spectating  |  Retail only", 13, C.text)
+BindText(tagline,"Private arena challenges and spectating  |  Retail only")
 tagline:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 local scroll = CreateFrame("ScrollFrame", nil, root)
 scroll:SetPoint("TOPLEFT", root, "TOPLEFT", 25, -147)
@@ -37,7 +44,7 @@ local function Panel(y, height, heading)
     frame:SetSize(800, height)
     Style.Skin(frame, C.body, {corner=9, edge=C.goldDim,
         light=C.goldDim, dark=C.window, shade=0.12, shine=0.11, rim=0.82})
-    local label = Style.Text(frame, heading, 19, C.pale, nil, "display")
+    local label = BindText(Style.Text(frame, heading, 19, C.pale, nil, "display"),heading)
     label:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -11)
     local headingRule = Style.Fill(frame, C.goldDim, "BORDER")
     headingRule:ClearAllPoints()
@@ -49,7 +56,7 @@ local function Panel(y, height, heading)
     return frame
 end
 local function Text(parent, caption, x, y, size, color)
-    local s = Style.Text(parent, caption, size or 13, color or C.text)
+    local s = BindText(Style.Text(parent, caption, size or 13, color or C.text),caption)
     s:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     s:SetWordWrap(false)
     return s
@@ -59,6 +66,7 @@ local function Action(parent, caption, width, height)
         fill=C.button, edge=C.gold, light=C.goldDim,
         dark=C.window, hover=C.selected, text=C.pale,
     })
+    BindText(b.label,caption)
     b:SetSize(width, height)
     return b
 end
@@ -67,6 +75,7 @@ local function Small(parent, caption, width)
         fill=C.nav, edge=C.goldDim, light=C.goldDim,
         dark=C.window, hover=C.selected, text=C.text,
     })
+    BindText(b.label,caption)
     b:SetSize(width, 30)
     return b
 end
@@ -250,7 +259,7 @@ local function SetRow(row, info, placeholder)
     Cards.Paint(row.frame.card,class,info and info.isLeader==true,false)
     if row.frame.classLine then
         row.frame.classLine:SetText(info and ((info.isLeader==true and "|cffffd66bGroup leader|r  ·  " or "")..(info.class or Cards.ClassLabel(class))) or "")
-        row.frame.specLine:SetText(info and (info.specName or "Spec not reported") or "")
+        row.frame.specLine:SetText(info and (info.specName or Tr("Spec not reported")) or "")
         row.frame.roleLine:SetText(info and (Cards.RoleIcon(info.assignedRole,18)..Cards.RoleLabel(info.assignedRole)) or "")
         local action=row.frame.profileAction
         local id=info and info.guid
@@ -258,7 +267,7 @@ local function SetRow(row, info, placeholder)
         local enabled=type(id)=="string" and id:match("^Player%-%w[%w%-]*$")~=nil
         action:SetEnabled(enabled);action:SetAlpha(enabled and 1 or .45)
     end
-    row.name:SetText(name or placeholder or "Awaiting player...")
+    row.name:SetText(name or Tr(placeholder or "Awaiting player..."))
     local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then row.name:SetTextColor(c.r,c.g,c.b)
     elseif name then row.name:SetTextColor(unpack(C.text))
@@ -280,7 +289,7 @@ local function FillRows(rows, members, size, placeholder, readiness)
             if row.role then row.role:SetShown(i==1 and member~=nil) end
             if row.frame.readyStatus then
                 local status=member and readiness and readiness.rows[i] or ""
-                row.frame.readyStatus:SetText(status)
+                row.frame.readyStatus:SetText(Tr(status))
                 local iconKey=status=="Ready" and "ready" or status=="Not ready" and "notready" or status=="Waiting" and "waiting" or status=="Offline" and "offline" or nil
                 row.frame.readyIcon:SetShown(iconKey~=nil)
                 if iconKey then Cards.StatusIcon(row.frame.readyIcon,iconKey) end
@@ -345,7 +354,7 @@ local function Brackets(parent,page,y,store)
 end
 Brackets(playerForm,"player",53,playerBrackets)
 local hostBracketLabel = Brackets(hostForm,"host",63,hostBrackets)
-hostBracketLabel:SetText("Match Format")
+BindText(hostBracketLabel,"Match Format")
 
 local playerCaptainLabel=Text(playerForm,"Opposing captain",19,102,13)
 local playerCaptain=CaptainPicker(playerForm,1,"player")
@@ -550,10 +559,9 @@ function View.Refresh()
     local playerOther=Engine.GetCaptain("player",1)
     local hostA=Engine.GetCaptain("host",1)
     local hostB=Engine.GetCaptain("host",2)
-    playerCaptain.label:SetText(playerOther and playerOther.displayName or
-        "Choose opposing captain")
-    hostCaptain1.label:SetText(hostA and hostA.displayName or "Team 1 captain")
-    hostCaptain2.label:SetText(hostB and hostB.displayName or "Team 2 captain")
+    playerCaptain.label:SetText(playerOther and playerOther.displayName or Tr("Choose opposing captain"))
+    hostCaptain1.label:SetText(hostA and hostA.displayName or Tr("Team 1 captain"))
+    hostCaptain2.label:SetText(hostB and hostB.displayName or Tr("Team 2 captain"))
     local maps=Engine.GetMaps()
     local selectedPlayerMap=maps[cfgPlayer.map]
     local selectedHostMap=maps[cfgHost.map]
@@ -574,34 +582,33 @@ function View.Refresh()
     if hostB then second[1]={name=hostB.displayName} end
     FillRows(hostRows1,first,math.min(5,cfgHost.bracket))
     FillRows(hostRows2,second,math.min(5,cfgHost.bracket))
-    hostTeam1.heading:SetText("TEAM 1  •  "..cfgHost.bracket.." FIGHTERS")
-    hostTeam2.heading:SetText("TEAM 2  •  "..cfgHost.bracket.." FIGHTERS")
+    hostTeam1.heading:SetText(Fmt("TEAM 1  •  %d FIGHTERS",cfgHost.bracket))
+    hostTeam2.heading:SetText(Fmt("TEAM 2  •  %d FIGHTERS",cfgHost.bracket))
     local playerReason=Engine.GetReason("player")
     local hostReason=Engine.GetReason("host")
     playerSend:SetEnabled(not playerReason)
     hostSend:SetEnabled(not hostReason)
     playerSend:SetAlpha(playerReason and 0.48 or 1)
     hostSend:SetAlpha(hostReason and 0.48 or 1)
-    msgPlayer:SetText(playerReason or Engine.GetMessage("player") or
-        "Challenge requests require the opposing captain to accept.")
-    msgHost:SetText(hostReason or Engine.GetMessage("host") or
-        "Captains and full team lists are not automatically shared with spectators.")
+    msgPlayer:SetText(Tr(playerReason or Engine.GetMessage("player") or
+        "Challenge requests require the opposing captain to accept."))
+    msgHost:SetText(Tr(hostReason or Engine.GetMessage("host") or
+        "Captains and full team lists are not automatically shared with spectators."))
     local mapLabel=selectedPlayerMap and (selectedPlayerMap.clientReported and "Client-listed arena" or "Reference arena; availability unverified") or ""
     local availability=playerOther and playerOther.availability or "Captain not selected"
     local peerStatus=Engine.GetPeerStatus()
-    captainStatus:SetText(peerStatus or (availability.."  |  "..mapLabel))
+    captainStatus:SetText(peerStatus and Tr(peerStatus) or Fmt("%s  |  %s",Tr(availability),Tr(mapLabel)))
     peerCheck:SetShown(Engine.PeerTestingEnabled())
     peerCheck:SetEnabled(Engine.CanCommunicate()==true and playerOther~=nil and playerOther.route~=nil)
     local hostMapSource=selectedHostMap and (selectedHostMap.clientReported and "Client-listed arena" or "Reference arena") or "No arena"
-    hostAvailability:SetText("Team 1: "..(hostA and hostA.availability or "Unselected")..
-        "  |  Team 2: "..(hostB and hostB.availability or "Unselected").."  |  "..hostMapSource)
-    playerTeamInfo:SetText(team.complete and (readiness.active and (readiness.ready.."/"..readiness.total.." ready")
-        or (#team.members.." group members")) or "Group unavailable")
+    hostAvailability:SetText(Fmt("Team 1: %s  |  Team 2: %s  |  %s",Tr(hostA and hostA.availability or "Unselected"),Tr(hostB and hostB.availability or "Unselected"),Tr(hostMapSource)))
+    playerTeamInfo:SetText(team.complete and (readiness.active and Fmt("%d/%d ready",readiness.ready,readiness.total)
+        or Fmt("%d group members",#team.members)) or Tr("Group unavailable"))
     local phase,phaseLabel=Engine.GetMatchStatus()
-    playerTeam.heading:SetText(phase=="ordinary_arena" and "YOUR ARENA TEAM" or "YOUR TEAM")
-    enemyTeam.heading:SetText(phase=="ordinary_arena" and "ARENA OPPONENTS" or "ENEMY TEAM")
-    matchHint:SetText(phaseLabel)
-    waiting:SetText(phaseLabel.." — spectator rosters not confirmed.")
+    playerTeam.heading:SetText(Tr(phase=="ordinary_arena" and "YOUR ARENA TEAM" or "YOUR TEAM"))
+    enemyTeam.heading:SetText(Tr(phase=="ordinary_arena" and "ARENA OPPONENTS" or "ENEMY TEAM"))
+    matchHint:SetText(Tr(phaseLabel))
+    waiting:SetText(Fmt("%s — spectator rosters not confirmed.",Tr(phaseLabel)))
     -- Selected host captains are labels only, never proof of arena membership.
     if inArena then
         FillRows(hostRows1,{},math.min(5,cfgHost.bracket),"Roster not observed")

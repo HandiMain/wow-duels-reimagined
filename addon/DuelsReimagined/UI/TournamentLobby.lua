@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 local U={};ns.TournamentLobbyUI=U
 local S,C=ns.Style,ns.Style.color
 local views={};local refreshing
@@ -22,7 +24,7 @@ local function Panel(p,color,edge,name)
     return f
 end
 local function Button(p,label,fn,primary)
-    local b=S.Action(p,label,"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false,fontSize=14,minimumFont=11,refitOnText=true})
+    local b=S.Action(p,Tr(label),"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false,fontSize=14,minimumFont=11,refitOnText=true})
     b:SetScript("OnClick",fn);return b
 end
 local function Model(v)return ns.TournamentLobby.Live()end
@@ -94,7 +96,7 @@ local function New(parent,floating)
     v.edit:SetScript("OnEditFocusLost",function()U.Refresh()end)
     local function Submit(kind,retry)
         local ok,why=Send(v,kind,retry);if ok then v.edit:ClearFocus()end
-        U.Refresh();v.note:SetText(ok and "Message submitted." or why or "Unavailable.")
+        U.Refresh();v.note:SetText(Tr(ok and "Message submitted." or why or "Unavailable."))
     end
     v.edit:SetScript("OnEnterPressed",function()Submit("N")end)
     v.send=Button(v.chat,"Send",function()Submit("N")end,true)
@@ -167,7 +169,7 @@ end
 local function SafeName(name)return tostring(name or ""):gsub("|","||")end
 function U.NameLabel(p,name,kind)
     local m=Member(p,name)
-    local tag=(m and m.host and "  HOST" or "")..(kind=="P" and "  PINNED" or kind=="A" and "  ANNOUNCEMENT" or "")
+    local tag=(m and m.host and ("  "..Tr("HOST")) or "")..(kind=="P" and ("  "..Tr("PINNED")) or kind=="A" and ("  "..Tr("ANNOUNCEMENT")) or "")
     return EscapeColor(U.NameColor(p,name)).."["..SafeName(name).."]|r"..(tag~="" and EscapeColor(C.gold)..tag.."|r" or "")
 end
 local function ClassIcon(t,p,name)
@@ -196,8 +198,8 @@ local function BindName(b,v,name)
 end
 local function PaintRoster(v,p,w,h)
     local f=v.roster
-    Label(v.rosterTitle,f,12,10,w-24,24,"Participants - "..p.count.."/"..p.capacity)
-    Label(v.rosterNote,f,12,38,w-24,30,p.rosterComplete and "Organizer & registered players" or "Partial roster - awaiting snapshot")
+    Label(v.rosterTitle,f,12,10,w-24,24,Fmt("Participants - %d/%d",p.count,p.capacity))
+    Label(v.rosterNote,f,12,38,w-24,30,Tr(p.rosterComplete and "Organizer & registered players" or "Partial roster - awaiting snapshot"))
     At(v.rosterScroll,f,8,72,w-16,h-80)
     local rows={};for _,m in pairs(p.members)do rows[#rows+1]=m end
     table.sort(rows,function(a,b)if a.host~=b.host then return a.host==true end;return a.name<b.name end)
@@ -210,7 +212,7 @@ local function PaintRoster(v,p,w,h)
         At(r.name,r,40,5,w-48,18);r.name.label:SetText(U.NameLabel(p,m.name));BindName(r.name,v,m.name)
         local state=m.host and "Organizer" or m.checkedIn and "Checked in" or "Registered"
         if m.online==false then state=state.." - Offline" end
-        Label(r.state,r,40,23,w-68,17,state,m.online~=false and m.checkedIn and green or C.muted)
+        Label(r.state,r,40,23,w-68,17,Tr(state),m.online~=false and m.checkedIn and green or C.muted)
         r:Show()
     end
     for i=#rows+1,#v.people do v.people[i]:Hide()end
@@ -233,7 +235,7 @@ local function PaintMessages(v,p,w,h)
         local offset=new and 23 or 0
         local header=U.NameLabel(p,m.name,m.kind)
         local quoted=""
-        if m.reply~="-" then for _,q in ipairs(p.messages)do if q.id==m.reply then quoted="Reply to "..U.NameLabel(p,q.name)..": "..q.text;break end end end
+        if m.reply~="-" then for _,q in ipairs(p.messages)do if q.id==m.reply then quoted=Fmt("Reply to %s: %s",U.NameLabel(p,q.name),q.text);break end end end
         local textW=math.max(60,w-24)
         local function Measure(t,value)
             t:SetWidth(textW);t:SetHeight(0);t:SetText(value)
@@ -244,7 +246,7 @@ local function PaintMessages(v,p,w,h)
         local bh=math.max(18,Measure(r.body,m.text))
         local rh=offset+27+qh+bh+8
         At(r,v.content,0,y,w,rh)
-        Label(r.unread,r,(w-128)/2,4,128,19,"NEW MESSAGES");r.unread:SetShown(new)
+        Label(r.unread,r,(w-128)/2,4,128,19,Tr("NEW MESSAGES"));r.unread:SetShown(new)
         local lineW=math.max(1,(w-150)/2)
         At(r.unreadLeft,r,10,13,lineW,1);At(r.unreadRight,r,w-10-lineW,13,lineW,1)
         r.unreadLeft:SetShown(new);r.unreadRight:SetShown(new)
@@ -259,7 +261,7 @@ local function PaintMessages(v,p,w,h)
         r:Show();y=y+rh+5
     end
     for i=#p.messages+1,#v.rows do v.rows[i]:Hide()end
-    Label(v.empty,v.content,10,20,w-20,65,"No messages yet.\nStart the conversation with your tournament.")
+    Label(v.empty,v.content,10,20,w-20,65,Tr("No messages yet.\nStart the conversation with your tournament."))
     v.empty:SetShown(#p.messages==0)
     v.content:SetSize(math.max(1,w),math.max(1,y,h))
     if bottom then v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange())else v.scroll:SetVerticalScroll(math.min(v.scroll:GetVerticalScroll(),v.scroll:GetVerticalScrollRange()))end
@@ -268,9 +270,9 @@ local function Paint(v,p,w,h)
     local f=v.frame;local left,right,cw=U.Columns(w,v.floating)
     At(v.head,f,5,5,w-10,59);At(v.logo,v.head,9,11,38,34)
     Label(v.title,v.head,57,6,w-225,25,p.title)
-    Label(v.status,v.head,57,33,w-225,19,p.online and "Tournament lobby - transport available" or "Read-only - communication unavailable",p.online and green or C.muted)
+    Label(v.status,v.head,57,33,w-225,19,Tr(p.online and "Tournament lobby - transport available" or "Read-only - communication unavailable"),p.online and green or C.muted)
     At(v.toggle,v.head,w-154,14,68,29);At(v.close,v.head,w-80,14,61,29)
-    v.toggle.label:SetText(v.floating and (v.minimized and "+" or "-") or "Float")
+    v.toggle.label:SetText(v.floating and (v.minimized and "+" or "-") or Tr("Float"))
     if v.minimized then
         v.info:Hide();v.chat:Hide();v.roster:Hide();if v.grip then v.grip:Hide()end;f:Show();return
     end
@@ -308,12 +310,12 @@ local function Paint(v,p,w,h)
     end
     local footer=106;local chatH=math.max(38,ph-y-footer)
     At(v.scroll,chat,8,y,iw,chatH);PaintMessages(v,p,math.max(1,iw-10),chatH)
-    At(v.latest,chat,iw-68,ph-101,76,23);v.latest.label:SetText(p.unread>0 and p.unread.." new" or "Latest")
+    At(v.latest,chat,iw-68,ph-101,76,23);v.latest.label:SetText(p.unread>0 and Fmt("%d new",p.unread) or Tr("Latest"))
     local replyHint
-    if p.reply then for _,m in ipairs(p.messages)do if m.id==p.reply then replyHint="Replying to "..U.NameLabel(p,m.name);break end end end
-    Label(v.note,chat,9,ph-101,iw-85,24,p.pending and ("Message: "..p.pending.status) or replyHint or "Name: profile / Message: reply / Right-click: mute.")
+    if p.reply then for _,m in ipairs(p.messages)do if m.id==p.reply then replyHint=Fmt("Replying to %s",U.NameLabel(p,m.name));break end end end
+    Label(v.note,chat,9,ph-101,iw-85,24,p.pending and Fmt("Message: %s",Tr(p.pending.status)) or replyHint or Tr("Name: profile / Message: reply / Right-click: mute."))
     At(v.edit,chat,8,ph-73,iw-79,31);At(v.send,chat,iw-65,ph-73,72,31)
-    At(v.placeholder,chat,18,ph-72,iw-100,29);v.placeholder:SetText("Type a message to the tournament...")
+    At(v.placeholder,chat,18,ph-72,iw-100,29);v.placeholder:SetText(Tr("Type a message to the tournament..."))
     if not v.edit:HasFocus() and v.edit:GetText()~=p.draft then v.edit:SetText(p.draft)end
     v.placeholder:SetShown(v.edit:GetText()=="" and not v.edit:HasFocus())
     local can=CanInput(p)==true and (p.role=="host" or not p.mode) and not p.pending
@@ -322,7 +324,7 @@ local function Paint(v,p,w,h)
     local host=p.role=="host"
     At(v.pin,chat,8,ph-36,53,28);At(v.announce,chat,65,ph-36,79,28);At(v.mode,chat,148,ph-36,111,28)
     for _,b in ipairs({v.pin,v.announce,v.mode})do b:SetShown(host);b:SetEnabled(can==true)end
-    v.mode.label:SetText(p.mode and "Open chat" or "Announce only")
+    v.mode.label:SetText(Tr(p.mode and "Open chat" or "Announce only"))
     At(v.clear,chat,8,ph-36,95,28);v.clear:SetShown(not host and p.reply~=nil and not p.pending)
     At(v.retry,chat,8,ph-36,65,28);At(v.discard,chat,79,ph-36,70,28)
     local failed=p.pending~=nil and p.pending.status=="failed"

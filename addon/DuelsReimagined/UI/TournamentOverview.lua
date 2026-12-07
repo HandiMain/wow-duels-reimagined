@@ -1,4 +1,5 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
 -- Tournament Overview: one read-only projection and one responsive native view.
 -- The decorative atlas was extracted from the approved Overview concepts.
 local O={};ns.TournamentOverview=O
@@ -221,7 +222,7 @@ local function Button(p,primary,small)
 end
 local function Bind(b,caption,enabled,action,cb)
     b.overviewCaption=caption;b.overviewReason=action=="brackets" and "The bracket will be available when the tournament starts." or "Unavailable while your current tournament is active."
-    b.label:SetText(caption or "");b:SetShown(caption~=nil);b:SetEnabled(enabled==true)
+    b.label:SetText(Tr(caption or ""));b:SetShown(caption~=nil);b:SetEnabled(enabled==true)
     b:SetScript("OnClick",function()if enabled and action then cb(action) end end)
     b:SetAlpha(enabled and 1 or .52)
 end
@@ -231,7 +232,7 @@ end
 local function PaintCell(c,p,x,y,w,h,data,divider)
     local show=data~=nil;c.label:SetShown(show);c.value:SetShown(show);c.rule:SetShown(show and divider)
     if not show then return end
-    Text(c.label,p,x+3,y,w-6,24,data.label)
+    Text(c.label,p,x+3,y,w-6,24,Tr(data.label))
     Text(c.value,p,x+3,y+25,w-6,h-25,data.value,data.good and GREEN or C.pale)
     At(c.rule,p,x,y+6,1,h-10);c.rule:SetAlpha(.5)
 end
@@ -244,8 +245,8 @@ local function PaintSide(d,x,y,w,h,caption,enabled,action,cb)
     local f=d.frame;At(f,f:GetParent(),x,y,w,h)
     At(d.flag,f,w-63,6,58,h-12);d.flag:SetAlpha(.75)
     At(d.art,f,19,(h-125)/2,151,125)
-    Text(d.title,f,190,15,w-205,36,d.name)
-    Text(d.desc,f,190,52,w-212,55,d.description)
+    Text(d.title,f,190,15,w-205,36,Tr(d.name))
+    Text(d.desc,f,190,52,w-212,55,Tr(d.description))
     At(d.button,f,190,h-56,w-217,40);Bind(d.button,caption,enabled,action,cb)
 end
 local steps={{"Browse","Discover available\ntournaments.","browse"},{"Register","Sign up for a\ntournament.","register"},
@@ -294,7 +295,7 @@ function O.New(parent,cb)
         local icon=(m.state=="registered" or m.state=="checked" or m.state=="upnext") and "tick" or "info"
         local titleW=math.max(1,base-2*bw-76)
         local shift=showIcon and 19 or 0
-        Text(bannerTitle,banner,(base-titleW)/2+shift,12,titleW,52,m.title,GOLD)
+        Text(bannerTitle,banner,(base-titleW)/2+shift,12,titleW,52,m.state=="upnext" and m.title or Tr(m.title),GOLD)
         if S.ConstrainText then S.ConstrainText(bannerTitle,titleW,52,18) end
         local width
         if bannerTitle.GetStringWidth then
@@ -309,10 +310,10 @@ function O.New(parent,cb)
         SetArt(bannerIcon,icon)
         At(bannerIcon,banner,base/2+shift-width/2-36,24,27,27)
         bannerIcon:SetShown(showIcon)
-        Text(bannerText,banner,base*.20,60,base*.60,33,m.banner,m.state=="upnext" and GREEN or C.text)
+        Text(bannerText,banner,base*.20,60,base*.60,33,m.event and m.banner or Tr(m.banner),m.state=="upnext" and GREEN or C.text)
         At(main,f,0,bodyY,mainW,midH);At(mainIcon,main,20,15,59,52)
-        Text(heading,main,91,9,mainW-104,37,m.heading)
-        Text(desc,main,91,45,mainW-104,31,m.description)
+        Text(heading,main,91,9,mainW-104,37,Tr(m.heading))
+        Text(desc,main,91,45,mainW-104,31,Tr(m.description))
         At(line,main,14,80,mainW-28,1)
         local stepY=m.state=="eliminated" and 253 or 94
         local compact=m.state=="eliminated";local cellW=(mainW-38)/4
@@ -320,8 +321,8 @@ function O.New(parent,cb)
             local center=19+(i-.5)*cellW
             At(row.art,main,center-22,stepY,44,42)
             At(row.tick,main,center+18,stepY,22,24);row.tick:SetShown(i<=m.step)
-            Text(row.label,main,center-cellW/2+2,stepY+42,cellW-4,24,steps[i][1],C.pale)
-            Text(row.desc,main,center-cellW/2+3,stepY+65,cellW-6,compact and 35 or 45,steps[i][2])
+            Text(row.label,main,center-cellW/2+2,stepY+42,cellW-4,24,Tr(steps[i][1]),C.pale)
+            Text(row.desc,main,center-cellW/2+3,stepY+65,cellW-6,compact and 35 or 45,Tr(steps[i][2]))
             if row.arrow then Text(row.arrow,main,center+cellW/2-12,stepY+19,24,32,"»",C.gold) end
         end
         resultArt:SetShown(m.art~=nil);match:SetShown(m.match~=nil)
@@ -337,20 +338,20 @@ function O.New(parent,cb)
         Bind(primary,m.primary,m.primaryAction and can(m.primaryAction),m.primaryAction,cb)
         rule:SetShown(not m.art and not m.match);At(rule,main,mainW*.08,285,mainW*.84,12)
         note:SetShown(not m.art);subnote:SetShown(not m.art and m.hint~="")
-        Text(note,main,12,m.match and 337 or 300,mainW-24,m.match and 22 or 30,m.status,m.step>=2 and GREEN or GOLD)
-        Text(subnote,main,15,328,mainW-30,27,m.hint)
+        Text(note,main,12,m.match and 337 or 300,mainW-24,m.match and 22 or 30,Tr(m.status),m.step>=2 and GREEN or GOLD)
+        Text(subnote,main,15,328,mainW-30,27,Tr(m.hint))
         local sx=wide and mainW+gap or 0;local sy=wide and bodyY or bodyY+midH+gap
         PaintSide(host,sx,sy,sideW,sideH,"Host Tournament",can("host"),"host",cb)
         PaintSide(champions,sx,sy+sideH+gap,sideW,sideH,"Hall of Champions",can("champions"),"champions",cb)
         At(bottom,f,0,bottomY,base,bottomH)
         flag:SetShown(hasEvent);calendar:SetShown(not hasEvent)
         At(flag,bottom,12,6,82,106);At(calendar,bottom,21,10,39,40)
-        Text(summary,bottom,hasEvent and 106 or 76,hasEvent and 9 or 10,hasEvent and base-120 or 270,38,m.summary)
+        Text(summary,bottom,hasEvent and 106 or 76,hasEvent and 9 or 10,hasEvent and base-120 or 270,38,Tr(m.summary))
         event:SetShown(hasEvent);scope:SetShown(hasEvent);blank:SetShown(not hasEvent)
         local identityW=wide and math.min(400,math.max(196,base*.22)) or base-125
         Text(event,bottom,106,44,identityW,36,m.event)
-        Text(scope,bottom,106,82,identityW,21,m.test or "")
-        Text(blank,bottom,385,10,base-400,38,m.bottom)
+        Text(scope,bottom,106,82,identityW,21,Tr(m.test or ""))
+        Text(blank,bottom,385,10,base-400,38,Tr(m.bottom))
         local showAction=hasEvent and m.bottomButton~=nil
         local metricCount=#m.metrics
         if wide then

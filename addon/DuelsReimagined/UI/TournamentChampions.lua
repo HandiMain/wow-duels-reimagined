@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 -- Personal archive presentation only; no storage, network or tournament authority.
 local A={};ns.TournamentChampions=A
 local S,C=ns.Style,ns.Style.color
@@ -188,9 +190,9 @@ function A.New(parent,onResults)
         f.champLabel=Text(f,13,C.muted);f.champ=Text(f,17,C.text)
         f.details=Text(f,14,C.muted)
         f.result=chrome.Action(f,false,17)
-        f.result.label:SetText("View Results")
+        f.result.label:SetText(Tr("View Results"))
         f.result:SetScript("OnClick",function() if f.entry and onResults then onResults(f.entry.id,f.entry.scope) end end)
-        if ns.Tooltips then ns.Tooltips.Bind(f.result,{title="View Results",detail="Inspect this completed tournament and its bracket."}) end
+        if ns.Tooltips then ns.Tooltips.Bind(f.result,{title=Tr("View Results"),detail=Tr("Inspect this completed tournament and its bracket.")}) end
         cards[i]=f;return f
     end
     local function PaintRow(row,r,x,y,w,g)
@@ -203,12 +205,12 @@ function A.New(parent,onResults)
         Put(row.name,row,g.titleX,6,g.titleW,titleH,r.title)
         if S.ConstrainText then S.ConstrainText(row.name,g.titleW,titleH,15) end
         Put(row.date,row,g.titleX,g.compact and 45 or 51,g.titleW,21,Date(r.finishedAt))
-        Put(row.details,row,g.titleX,g.compact and 66 or 73,g.titleW,21,tostring(r.count).." players · Best of "..tostring(r.bestOf or "—"))
+        Put(row.details,row,g.titleX,g.compact and 66 or 73,g.titleW,21,Fmt("%s players · Best of %s",tostring(r.count),tostring(r.bestOf or "—")))
         local labelY=g.compact and 93 or 17
         local valueY=g.compact and 114 or 39
         local valueH=g.compact and 26 or 48
         Put(row.placeLabel,row,g.placementX,labelY,g.placementW,21,"Your placement")
-        Put(row.place,row,g.placementX,valueY,g.placementW,valueH,placement,color)
+        Put(row.place,row,g.placementX,valueY,g.placementW,valueH,Tr(placement),color)
         Put(row.champLabel,row,g.championX,labelY,g.championW,21,"Champion")
         Put(row.champ,row,g.championX,valueY,g.championW,valueH,r.champion)
         if S.ConstrainText then

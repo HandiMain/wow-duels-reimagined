@@ -1,4 +1,10 @@
 local _, ns = ...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) else region:SetText(source) end
+    return region
+end
 
 -- Retail-only visual War Games arena picker. Presentation and temporary
 -- selection live here; Core/WarGames is still the only request/gameplay owner.
@@ -120,7 +126,7 @@ local function PaintArt(image, missing, name, wide)
         image:SetColorTexture(unpack(C.nav))
         image:SetTexCoord(0,1,0,1)
     end
-    missing:SetText(id == ILLUSTRATED and "ILLUSTRATION" or "NO PREVIEW")
+    missing:SetText(Tr(id == ILLUSTRATED and "ILLUSTRATION" or "NO PREVIEW"))
     missing:SetShown(id == nil or id == ILLUSTRATED)
     return id ~= nil
 end
@@ -138,11 +144,11 @@ function Picker.CreatePreview(parent, page)
     local art = button:CreateTexture(nil,"ARTWORK")
     art:SetPoint("LEFT",button,"LEFT",4,0)
     art:SetSize(90,56)
-    local missing = Style.Text(button,"NO PREVIEW",10,C.muted)
+    local missing = BindText(Style.Text(button,"NO PREVIEW",10,C.muted),"NO PREVIEW")
     missing:SetJustifyH("CENTER")
     missing:SetPoint("CENTER",art,"CENTER")
     missing:SetWidth(78)
-    local title = Style.Text(button,"Choose arena",12,C.pale)
+    local title = BindText(Style.Text(button,"Choose arena",12,C.pale),"Choose arena")
     title:SetPoint("TOPLEFT",button,"TOPLEFT",103,-10)
     title:SetPoint("TOPRIGHT",button,"TOPRIGHT",-7,-10)
     title:SetHeight(17)
@@ -155,7 +161,7 @@ function Picker.CreatePreview(parent, page)
     Style.Skin(relief,C.selected,{
         corner=7,edge=C.goldDim,light=C.goldDim,shine=0.22,shade=0.12,
     })
-    local caption = Style.Text(relief,"Change Arena  ›",11,C.pale)
+    local caption = BindText(Style.Text(relief,"Change Arena  ›",11,C.pale),"Change Arena  ›")
     caption:SetPoint("CENTER",relief,"CENTER",0,0)
     local hover = Style.Fill(button,C.goldDim,"OVERLAY")
     hover:SetAlpha(0)
@@ -170,7 +176,7 @@ function Picker.CreatePreview(parent, page)
     function button:Refresh(map)
         local name = map and map.name or "Choose arena"
         self.mapName = name
-        title:SetText(name)
+        title:SetText(map and name or Tr("Choose arena"))
         PaintArt(art,missing,name)
     end
     function button:Resize(width)
@@ -185,7 +191,7 @@ function Picker.CreatePreview(parent, page)
         relief:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",imageWidth+12,6)
         relief:SetPoint("BOTTOMRIGHT",self,"BOTTOMRIGHT",-6,6)
         -- At minimum width, a short caption avoids overflowing the button.
-        caption:SetText(width<194 and "Change" or "Change Arena  ›")
+        BindText(caption,width<194 and "Change" or "Change Arena  ›")
     end
     -- The selected arena name and Change Arena label are self-explanatory.
     -- No tooltip on this preview or within the image gallery.
@@ -223,7 +229,7 @@ headerGroup:SetPoint("TOP",popup,"TOP",0,-5)
 local swords=ns.Chrome.Icon(headerGroup,"Hall")
 swords:SetSize(32,32)
 swords:SetPoint("LEFT",headerGroup,"LEFT",0,0)
-local heading = Style.Text(headerGroup,"CHOOSE ARENA",21,C.pale,nil,"display")
+local heading = BindText(Style.Text(headerGroup,"CHOOSE ARENA",21,C.pale,nil,"display"),"CHOOSE ARENA")
 heading:SetPoint("LEFT",swords,"RIGHT",7,0)
 heading:SetWidth(195)
 local rule = Style.Fill(popup,C.goldDim,"BORDER")
@@ -244,6 +250,7 @@ local function Action(text,width,variant)
     local b=Style.Action(popup,text,"footer",{
         plate=kind, tooltip=false,
     })
+    BindText(b.label,text)
     b:SetSize(width,30)
     return b
 end
@@ -262,7 +269,7 @@ local searchIcon=search:CreateTexture(nil,"ARTWORK")
 searchIcon:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
 searchIcon:SetSize(14,14)
 searchIcon:SetPoint("LEFT",search,"LEFT",8,0)
-local hint = Style.Text(search,"Search arenas...",12,C.muted)
+local hint = BindText(Style.Text(search,"Search arenas...",12,C.muted),"Search arenas...")
 hint:SetPoint("LEFT",search,"LEFT",26,0)
 local all = Action("All Arenas",101,"dark")
 all:SetPoint("TOPLEFT",search,"TOPRIGHT",9,0)
@@ -286,7 +293,7 @@ scroll:EnableMouseWheel(true)
 local canvas = CreateFrame("Frame",nil,scroll)
 canvas:SetSize(423,296)
 scroll:SetScrollChild(canvas)
-local empty = Style.Text(scroll,"No matching arenas. Clear search or switch to All Arenas.",13,C.muted)
+local empty = BindText(Style.Text(scroll,"No matching arenas. Clear search or switch to All Arenas.",13,C.muted),"No matching arenas. Clear search or switch to All Arenas.")
 empty:SetPoint("TOP",scroll,"TOP",0,-18)
 empty:SetWidth(380)
 empty:SetJustifyH("CENTER")
@@ -330,7 +337,7 @@ local function Card()
     local art=b:CreateTexture(nil,"ARTWORK")
     art:SetPoint("TOPLEFT",b,"TOPLEFT",3,-3)
     art:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,23)
-    local missing=Style.Text(b,"PREVIEW UNAVAILABLE",10,C.muted)
+    local missing=BindText(Style.Text(b,"PREVIEW UNAVAILABLE",10,C.muted),"PREVIEW UNAVAILABLE")
     missing:SetPoint("CENTER",art,"CENTER")
     local bar=Style.Fill(b,C.nav,"ARTWORK")
     -- This is a 21px label strip, NOT an all-over charcoal layer.

@@ -1,4 +1,10 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) else region:SetText(source) end
+    return region
+end
 -- One tournament view inside the shared window; no gameplay or network calls.
 local U={};ns.TournamentUI=U
 local S,C,W=ns.Style,ns.Style.color,ns.Widgets
@@ -19,7 +25,7 @@ local function Place(f,p,x,y,w,h)
     f:SetSize(math.max(1,w),math.max(1,h))
 end
 local function Label(p,txt,size,color,align)
-    local f=S.Text(p,txt,size,color)
+    local f=BindText(S.Text(p,txt,size,color),txt)
     f:SetJustifyH(align or "LEFT");f:SetJustifyV("MIDDLE");f:SetWordWrap(true)
     return f
 end
@@ -44,7 +50,8 @@ local function Button(p,label,key,primary)
             ns.Navigation.SelectKey("tournaments",key)
         end
     end)
-    ns.Tooltips.Bind(b,{title=label,detail="Open this tournament page."})
+    BindText(b.label,label)
+    ns.Tooltips.Bind(b,function()return {title=Tr(label),detail=Tr("Open this tournament page.")}end)
     return b
 end
 local title=Label(root,"TOURNAMENTS",27,C.pale)
@@ -73,15 +80,15 @@ local displayedKey
 local function RefreshCommunity()
     local s=Population.GetCurrent()
     local modes={normal="PvE",pvp="PvP",rp="RP",["rp-pvp"]="RP-PvP",hardcore="Hardcore",retail="Standard"}
-    values[1]:SetText(s.client=="retail" and "Retail" or s.client=="forever" and "Forever" or "Unavailable")
-    values[2]:SetText(s.region=="EU" and "Europe (EU)" or s.region=="US" and "Americas (US)" or "Unavailable")
-    values[3]:SetText(modes[s.ruleset] or "Unavailable")
-    values[4]:SetText(s.faction or "Unavailable")
+    values[1]:SetText(Tr(s.client=="retail" and "Retail" or s.client=="forever" and "Forever" or "Unavailable"))
+    values[2]:SetText(Tr(s.region=="EU" and "Europe (EU)" or s.region=="US" and "Americas (US)" or "Unavailable"))
+    values[3]:SetText(Tr(modes[s.ruleset] or "Unavailable"))
+    values[4]:SetText(Tr(s.faction or "Unavailable"))
     local color=s.faction=="Alliance" and {0.40,0.67,1,1} or s.faction=="Horde" and {1,0.39,0.32,1} or C.pale
     values[4]:SetTextColor(unpack(color))
     displayedKey=Population.Key(s)
-    communityNote:SetText(displayedKey and "Automatically detected. Only this community can participate." or
-        "Community unavailable or unsupported. Hosting and joining are unavailable.")
+    communityNote:SetText(Tr(displayedKey and "Automatically detected. Only this community can participate." or
+        "Community unavailable or unsupported. Hosting and joining are unavailable."))
     return displayedKey
 end
 local function LayoutCommunity(w)
@@ -138,6 +145,7 @@ local organizerView
 
 local function Action(parent,label,fn)
     local b=S.Action(parent,label,"footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
+    BindText(b.label,label)
     b:SetScript("OnClick",fn);return b
 end
 local feedback=""
@@ -222,7 +230,7 @@ local function LayoutPrivate(model,w,y)
         if action then
             local command,label=action.command,action.label
             local confirmed=privateConfirm and privateConfirm.command==command and privateConfirm.context==model.context
-            button.label:SetText(confirmed and "Confirm: "..label or label)
+            button.label:SetText(confirmed and Fmt("Confirm: %s",Tr(label)) or Tr(label))
             Place(button,privatePanel,12+(i-1)%cols*(bw+8),46+detailH+math.floor((i-1)/cols)*38,bw,30)
             button:SetScript("OnClick",function()
                 if command=="view-bracket" then privateConfirm=nil;Switch("brackets");return end
@@ -317,7 +325,7 @@ end
 local function LayoutOverview(w,p,listings,private)
     local privateActive=private and private.active
     local projection=p or (privateActive and ns.TournamentSession.GetOverviewProjection()) or nil
-    if privateActive then subtitle:SetText("Group tournament - No rating changes") end
+    if privateActive then subtitle:SetText(Tr("Group tournament - No rating changes")) end
     if ns.TournamentJourney and ns.TournamentJourney.Eligible(projection) then
         if overviewView then overviewView.Hide() end
         local height=participantViews.ShowJourney(overview,projection,w)
@@ -357,10 +365,10 @@ local function Layout()
     local privateView=needsProjection and session and session.IsActive() and session.GetOverviewProjection()
     local privateProjection=privateView and privateView.bracket and privateView
     local presentation=p or privateView
-    if privateView then subtitle:SetText("Group tournament - No rating changes") end
+    if privateView then subtitle:SetText(Tr("Group tournament - No rating changes")) end
     if privatePanel then privatePanel:Hide() end
     if privateBack then privateBack:Hide() end
-    if session and session.IsActive() then communityNote:SetText("Tournament results do not affect rating.") end
+    if session and session.IsActive() then communityNote:SetText(Tr("Tournament results do not affect rating.")) end
     local showCommunity=active=="brackets"
     community:SetShown(showCommunity)
     local top=showCommunity and LayoutCommunity(w) or 0
@@ -412,11 +420,11 @@ local function Layout()
         Place(bracketPanel,brackets,0,0,w,h);Header(bracketPanel,w)
         if not bracketView then bracketView=ns.BracketView.New(bracketPanel) end
         bracketPanel.detail:SetShown(not bracketView.Show(privateProjection,w,h-40))
-        bracketPanel.detail:SetText("Organizer bracket snapshot unavailable.")
+        bracketPanel.detail:SetText(Tr("Organizer bracket snapshot unavailable."))
         TextAt(bracketPanel.detail,bracketPanel,20,54,w-40,h-90)
         if not privateBack then privateBack=Action(bracketPanel,"Tournament controls",function()Switch("overview")end) end
         Place(privateBack,bracketPanel,12,h-34,w-24,28);privateBack:Show()
-        subtitle:SetText("Organizer-reported bracket")
+        subtitle:SetText(Tr("Organizer-reported bracket"))
         height=h
     elseif active=="browse" then
         height=LayoutBrowse(w)
@@ -486,7 +494,7 @@ local function Layout()
             Place(f,pages[active],0,0,w,h);Header(f,w)
             if active=="brackets" then
                 if bracketView then bracketView.Hide() end
-                f.detail:SetText("No tournament bracket available.");f.detail:Show()
+                f.detail:SetText(Tr("No tournament bracket available."));f.detail:Show()
             end
             TextAt(f.detail,f,20,54,w-40,100)
             height=h
@@ -543,9 +551,9 @@ function U.Show(key)
     local client=snapshot.client
     local modeNames={normal="PvE",pvp="PvP",rp="RP",["rp-pvp"]="RP-PvP",hardcore="Hardcore"}
     local label=client=="retail" and "Retail" or client=="forever" and "Forever" or "Unavailable"
-    if snapshot.region then label=label.." "..snapshot.region else label=label.." (region unavailable)" end
-    if client=="forever" then label=label.." / "..(modeNames[snapshot.ruleset] or "ruleset unavailable") end
-    subtitle:SetText("1v1 world duels  |  "..label)
+    if snapshot.region then label=label.." "..snapshot.region else label=Fmt("%s (region unavailable)",label) end
+    if client=="forever" then label=label.." / "..Tr(modeNames[snapshot.ruleset] or "ruleset unavailable") end
+    subtitle:SetText(Fmt("1v1 world duels  |  %s",label))
     root:Show();SetOffset(0);Layout()
 end
 local navSignature

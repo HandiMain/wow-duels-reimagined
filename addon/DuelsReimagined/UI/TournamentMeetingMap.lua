@@ -1,4 +1,5 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
 -- A single transient native world-map overlay. Never tracks player positions,
 -- takes ownership of third-party navigation or changes the actual duel boundary.
 local M={};ns.TournamentMeetingMap=M
@@ -82,7 +83,7 @@ local function Label(p,size,color,x,y,w,h)
     local f=S.Text(p,"",size,color);Place(f,p,x,y,w,h);f:SetJustifyH("LEFT");f:SetWordWrap(true);return f
 end
 local function Button(p,label,x,y,w,h,fn)
-    local b=S.Action(p,label,"footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
+    local b=S.Action(p,Tr(label),"footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     Place(b,p,x,y,w,h);b:SetScript("OnClick",fn);return b
 end
 -- All dock calculations are in UIParent units, from top left. Prefer
@@ -146,7 +147,7 @@ local function Dock()
         Place(v.pick,p,340,65,99,29);Place(v.confirm,p,443,65,99,29)
         Place(v.clear,p,546,65,60,29);Place(v.showMap,p,609,65,63,29)
         Place(v.waypoint,p,340,32,300,28);Place(v.copy,p,340,65,180,29)
-        v.confirm.label:SetText("Confirm");v.clear.label:SetText("Clear");v.showMap.label:SetText("Map")
+        v.confirm.label:SetText(Tr("Confirm"));v.clear.label:SetText(Tr("Clear"));v.showMap.label:SetText(Tr("Map"))
     else
         Place(v.title,p,12,8,290,27);Place(v.exit,p,312,8,30,27)
         Place(v.coords,p,12,40,328,30);Place(v.note,p,12,75,328,45)
@@ -154,7 +155,7 @@ local function Dock()
         Place(v.pick,p,12,156,158,29);Place(v.confirm,p,182,156,158,29)
         Place(v.clear,p,12,190,158,27);Place(v.showMap,p,182,190,158,27)
         Place(v.waypoint,p,12,124,328,35);Place(v.copy,p,12,164,158,30)
-        v.confirm.label:SetText("Confirm Zone");v.clear.label:SetText("Clear Zone");v.showMap.label:SetText("Show Zone Map")
+        v.confirm.label:SetText(Tr("Confirm Zone"));v.clear.label:SetText(Tr("Clear Zone"));v.showMap.label:SetText(Tr("Show Zone Map"))
     end
 end
 -- Use the native map's pin-level manager where available, like Polestar.
@@ -233,7 +234,7 @@ local function Update()
     local edit=v.mode=="edit"
     v.pick:SetShown(edit);v.confirm:SetShown(edit);v.clear:SetShown(edit)
     v.pick:SetEnabled(valid~=nil or v.armed==true)
-    v.pick.label:SetText(v.armed and "Cancel Pick" or "Pick Center")
+    v.pick.label:SetText(Tr(v.armed and "Cancel Pick" or "Pick Center"))
     v.confirm:SetEnabled(p~=nil);v.clear:SetEnabled(p~=nil)
     v.showMap:SetShown(p~=nil and map~=p.map);v.waypoint:SetShown(not edit and p~=nil)
     v.waypoint:SetEnabled(p~=nil and C_Map~=nil and type(C_Map.SetUserWaypoint)=="function" and Zone(p.map)~=nil and Read(C_Map and C_Map.CanSetUserWaypointOnMap,p.map)==true and UiMapPoint~=nil and type(UiMapPoint.CreateFromCoordinates)=="function")
@@ -258,8 +259,8 @@ local function SetWaypoint()
     local ok=pcall(C_Map.SetUserWaypoint,point)
     if ok then
         if C_SuperTrack and type(C_SuperTrack.SetSuperTrackedUserWaypoint)=="function" then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint,true) end
-        v.note:SetText("Waypoint requested. Use the native navigation indicator.")
-    else v.note:SetText("Waypoint unavailable; copy the coordinates instead.") end
+        v.note:SetText(Tr("Waypoint requested. Use the native navigation indicator."))
+    else v.note:SetText(Tr("Waypoint unavailable; copy the coordinates instead.")) end
 end
 local function Build(map,canvas)
     v.map,v.canvas=map,canvas
@@ -318,7 +319,7 @@ local function Build(map,canvas)
     end)
     v.showMap=Button(p,"Show Zone Map",182,190,158,27,ShowZone)
     v.waypoint=Button(p,"Set Waypoint",12,124,328,35,SetWaypoint)
-    v.copy=Button(p,"Select Coordinates",12,164,158,30,function()v.coords:SetFocus();v.coords:HighlightText();v.note:SetText("Press Ctrl+C (Cmd+C on Mac) to copy.")end)
+    v.copy=Button(p,"Select Coordinates",12,164,158,30,function()v.coords:SetFocus();v.coords:HighlightText();v.note:SetText(Tr("Press Ctrl+C (Cmd+C on Mac) to copy."))end)
     -- Separate copy placement in the read-only player view; no click overlap.
     v.copy:Hide()
     p:SetScript("OnEvent",Close)
@@ -360,7 +361,7 @@ local function Open(mode,token,resolver,callback)
     if ns.TournamentLobbyUI and ns.TournamentLobbyUI.HideFloating then ns.TournamentLobbyUI.HideFloating()end
     v.mode,v.token,v.resolver,v.callback=mode,token,resolver,callback
     local point=T.ParseMeeting(token);v.radius=point and point.radius or 35
-    v.title:SetText(mode=="edit" and "Choose Meeting Zone" or "Tournament Meeting Zone")
+    v.title:SetText(Tr(mode=="edit" and "Choose Meeting Zone" or "Tournament Meeting Zone"))
     v.copy:SetShown(mode=="view")
     v.panel:Show();v.panel:RegisterEvent("PLAYER_REGEN_DISABLED")
     if point then ShowZone() end

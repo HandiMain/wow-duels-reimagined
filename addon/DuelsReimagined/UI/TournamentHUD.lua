@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 -- A distinct presentation, not a new duel engine. DuelHUD alone selects
 -- which HUD is active. This view consumes a detached tournament snapshot.
 local B={};ns.TournamentHUD=B
@@ -196,13 +198,15 @@ local function ObservedUnit(guid,showdown)
     return found
 end
 local function Paint(m)
-    fields.title:SetText(m.title);fields.format:SetText(m.owner=="showdown" and ("BEST OF "..m.bestOf) or (m.round.."  -  Best of "..m.bestOf))
+    fields.title:SetText(m.owner=="showdown" and Tr(m.title) or m.title)
+    local round=m.round and m.round:match("^Round of (%d+)$")
+    fields.format:SetText(m.owner=="showdown" and Fmt("BEST OF %d",m.bestOf) or Fmt("%s  -  Best of %d",round and Fmt("Round of %d",tonumber(round)) or Tr(m.round or ""),m.bestOf))
     fields.left.name:SetText(m.left);fields.right.name:SetText(m.right)
     fields.score:SetText(m.waiting and "—" or tostring(m.score));fields.opponentScore:SetText(m.waiting and "—" or tostring(m.opponentScore))
-    fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and "Round "..m.game.." of "..m.bestOf or "Game "..m.game))
+    fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and Fmt("Round %d of %d",m.game,m.bestOf) or Fmt("Game %d",m.game)))
     if m.waiting then fields.game:SetText("")end
-    fields.status:SetText(m.status)
-    fields.test:SetText(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
+    fields.status:SetText(Tr(m.status))
+    fields.test:SetText(Tr(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
@@ -220,9 +224,9 @@ local function Paint(m)
         if (m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN") and units[i] and ns.DuelHUD and ns.DuelHUD.PaintObservedHealth then
             ns.DuelHUD.PaintObservedHealth(side.hp,side.health,units[i].unit)
         elseif hp~=nil then
-            side.hp:SetMinMaxValues(0,100);side.hp:SetValue(hp);side.hp:Show();side.health:SetText(hp.."% (test)")
+            side.hp:SetMinMaxValues(0,100);side.hp:SetValue(hp);side.hp:Show();side.health:SetText(Fmt("%d%% (test)",hp))
         else
-            side.hp:SetValue(0);side.hp:Hide();side.health:SetText("Health unavailable")
+            side.hp:SetValue(0);side.hp:Hide();side.health:SetText(Tr("Health unavailable"))
         end
     end
     fields.sim:SetShown(not editing and m.canPlay==true and not m.broadcast)

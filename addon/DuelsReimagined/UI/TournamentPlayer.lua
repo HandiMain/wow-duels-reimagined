@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 -- Read-only participant presentation. All actions route through TournamentUI.
 local P={};ns.TournamentPlayer=P
 local S,C=ns.Style,ns.Style.color
@@ -155,7 +157,7 @@ local function Art(p,kind)
     return t
 end
 local function Section(p,title,icon,kind)
-    local f=Rich(p,kind);f.heading=Label(f,22,C.pale);f.heading:SetText(title)
+    local f=Rich(p,kind);f.heading=Label(f,22,C.pale);f.heading:SetText(Tr(title))
     f.icon=chrome.Art(f,icon);f.rule=S.Fill(f,C.goldDim,"BORDER");f.rule:SetAlpha(.6)
     return f
 end
@@ -202,7 +204,7 @@ function P.New(parent,callbacks)
     local vs=Label(match,40,GOLD,"CENTER")
     local scoreBox=Rich(match,"organizerStageDone",13);local scoreCaption=Label(scoreBox,17,C.pale,"CENTER")
     local score=Label(scoreBox,31,GOLD,"CENTER")
-    local opponentButton=chrome.Action(match,false,18);opponentButton.label:SetText("Player Card")
+    local opponentButton=chrome.Action(match,false,18);opponentButton.label:SetText(Tr("Player Card"))
     opponentButton:SetScript("OnClick",callbacks.profile)
     local ready=Rich(f,"organizerStageActive",13);local readyText=Label(ready,21,GREEN,"CENTER")
     local footer=Rich(f,"organizerPanel",10);local testLabel=Label(footer,18,GOLD)
@@ -227,7 +229,7 @@ function P.New(parent,callbacks)
             if not m then return end
             if model.timerLabel~=m.timerLabel or model.registrationOpen~=m.registrationOpen then callbacks.refresh();return end
             model=m;clock:SetText(m.timer or "")
-            nodes[2].status:SetText(m.checked and "Complete" or m.next=="Check in now" and "Open now" or "In "..m.timer)
+            nodes[2].status:SetText(m.checked and Tr("Complete") or m.next=="Check in now" and Tr("Open now") or Fmt("In %s",m.timer))
             Arm()
         end)
     end
@@ -252,7 +254,7 @@ function P.New(parent,callbacks)
             At(badge,hero,176,112,math.min(titleW-11,350),42);Text(badgeText,badge,10,1,math.min(titleW-11,350)-20,39,m.status,m.status=="Eliminated" and RED or GREEN,14)
         else
             At(roundBox,hero,base-245,14,222,96);Text(roundText,roundBox,8,7,206,43,m.round,C.pale,18)
-            Text(seriesText,roundBox,8,52,206,32,"Best of "..m.bestOf,C.text)
+            Text(seriesText,roundBox,8,52,206,32,Fmt("Best of %d",m.bestOf),C.text)
         end
         track:SetShown(not isMatch)
         if not isMatch then
@@ -286,25 +288,25 @@ function P.New(parent,callbacks)
                 At(youPortrait,match,half*.5-39,52,78,78)
                 At(otherPortrait,match,half*1.5-39,52,78,78)
                 youName:SetJustifyH("CENTER");youSub:SetJustifyH("CENTER");otherName:SetJustifyH("CENTER");otherSub:SetJustifyH("CENTER")
-                Text(youName,match,12,132,half-24,34,"Yourself",C.pale,16)
-                Text(youSub,match,12,166,half-24,29,"Participant",C.muted,13)
+                Text(youName,match,12,132,half-24,34,Tr("Yourself"),C.pale,16)
+                Text(youSub,match,12,166,half-24,29,Tr("Participant"),C.muted,13)
                 Text(otherName,match,half+12,132,half-24,34,m.opponent,C.pale,16)
-                Text(otherSub,match,half+12,166,half-24,29,m.opponentLevel and "Level "..m.opponentLevel or "Level unavailable",C.muted,13)
+                Text(otherSub,match,half+12,166,half-24,29,m.opponentLevel and Fmt("Level %d",m.opponentLevel) or Tr("Level unavailable"),C.muted,13)
                 Text(vs,match,half-32,62,64,55,"VS",GOLD,26)
                 At(opponentButton,match,half+25,196,half-50,30)
             else
                 youName:SetJustifyH("LEFT");youSub:SetJustifyH("LEFT");otherName:SetJustifyH("LEFT");otherSub:SetJustifyH("LEFT")
                 At(youPortrait,match,20,58,94,94);At(otherPortrait,match,base*.58,58,94,94)
-                Text(youName,match,125,62,base*.37-126,37,"Yourself",C.pale,18)
-                Text(youSub,match,125,103,base*.32-106,33,"Participant",C.muted,13)
+                Text(youName,match,125,62,base*.37-126,37,Tr("Yourself"),C.pale,18)
+                Text(youSub,match,125,103,base*.32-106,33,Tr("Participant"),C.muted,13)
                 Text(vs,match,base*.44,63,base*.12,74,"VS",GOLD,26)
                 local ox=base*.58+106
                 Text(otherName,match,ox,58,base-ox-12,38,m.opponent,C.pale,16)
-                Text(otherSub,match,ox,99,base-ox-12,27,m.opponentLevel and "Level "..m.opponentLevel or "Level unavailable",C.muted,13)
+                Text(otherSub,match,ox,99,base-ox-12,27,m.opponentLevel and Fmt("Level %d",m.opponentLevel) or Tr("Level unavailable"),C.muted,13)
                 At(opponentButton,match,ox,133,base-ox-15,32)
             end
             opponentButton:SetEnabled(p.opponent~=nil);opponentButton:SetAlpha(p.opponent and 1 or .5)
-            At(scoreBox,match,base*.36,matchH-70,base*.28,60);Text(scoreCaption,scoreBox,5,1,base*.28-10,23,"SERIES SCORE",C.pale,13)
+            At(scoreBox,match,base*.36,matchH-70,base*.28,60);Text(scoreCaption,scoreBox,5,1,base*.28-10,23,Tr("SERIES SCORE"),C.pale,13)
             Text(score,scoreBox,5,24,base*.28-10,32,m.score,GOLD,20)
             At(ready,f,base*.28,contentY+matchH+12,base*.44,35)
             ready.plate:SetStyle(m.status=="Match ready" and "organizerStageActive" or "organizerStageDone")
@@ -384,11 +386,11 @@ function P.New(parent,callbacks)
                 At(b,footer,x+((i-1)%cols)*(bw+9),wide and 11 or 45+math.floor((i-1)/cols)*45,bw,38)
                 local confirmation=p.event.id..":"..action.key
                 local text=confirm==confirmation and ("Confirm "..(action.key=="leave" and "Leave" or "Replay")) or action.label
-                b.label:SetText(text);b.caption=text;b.reason=action.reason;b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .52)
+                b.label:SetText(Tr(text));b.caption=Tr(text);b.reason=action.reason and Tr(action.reason);b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .52)
                 b.plate:SetStyle(action.key=="leave" and "browsePrimary" or action.primary and "gold" or "browseCard")
                 b:SetScript("OnClick",function()
                     if not action.enabled then return end
-                    if (action.key=="leave" or action.key=="consent-replay") and confirm~=confirmation then confirm=confirmation;b.label:SetText(action.key=="leave" and "Confirm Leave" or "Confirm Replay");return end
+                    if (action.key=="leave" or action.key=="consent-replay") and confirm~=confirmation then confirm=confirmation;b.label:SetText(Tr(action.key=="leave" and "Confirm Leave" or "Confirm Replay"));return end
                     confirm=nil;callbacks.action(action.key)
                 end)
             end

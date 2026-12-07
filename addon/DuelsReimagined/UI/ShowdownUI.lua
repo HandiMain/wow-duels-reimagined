@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 -- The approved preview and live projections share one renderer.
 -- ShowdownSession owns every live action and all network / result state.
 local U={};ns.ShowdownUI=U
@@ -107,7 +109,7 @@ local function Build()
     for i=1,5 do
         local f=CreateFrame("Frame",nil,root);At(f,root,112+(i-1)*67,196,58,40)
         S.Fill(f,{.11,.08,.045,.95},"BACKGROUND");S.Plate(f,"dark",{corner=7})
-        local name=Text(f,0,0,58,16,10,C.muted);name:SetText("ROUND "..i)
+        local name=Text(f,0,0,58,16,10,C.muted);name:SetText(Fmt("ROUND %d",i))
         local result=Text(f,0,15,58,23,12,C.text)
         fields.chips[i]={frame=f,result=result}
     end
@@ -122,11 +124,11 @@ local function Build()
     fields.secondary=S.Action(root,"Decline","footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     At(fields.primary,root,95,278,170,32);At(fields.secondary,root,285,278,170,32)
     fields.label=Text(root,20,315,510,16,10,C.muted)
-    fields.label:SetText("SOLO PREVIEW - SIMULATED · no duel or peer data")
+    fields.label:SetText(Tr("SOLO PREVIEW - SIMULATED · no duel or peer data"))
 end
 local function Buttons(a,fn,b,other)
-    fields.primary.label:SetText(a);fields.primary:SetScript("OnClick",fn)
-    fields.secondary.label:SetText(b);fields.secondary:SetScript("OnClick",other or function()U.Stop()end)
+    fields.primary.label:SetText(Tr(a));fields.primary:SetScript("OnClick",fn)
+    fields.secondary.label:SetText(Tr(b));fields.secondary:SetScript("OnClick",other or function()U.Stop()end)
     fields.primary:SetShown(true);fields.primary:SetEnabled(fn~=nil);fields.secondary:SetShown(true);fields.secondary:SetEnabled(true)
 end
 local function PaintIcon(f,class)
@@ -143,7 +145,7 @@ local function ArmExpiry()
     local now=SafeRead(GetTime)
     if type(now)~="number" or not Safe() then U.Stop();return end
     local remaining=math.max(0,math.ceil(expires-now))
-    fields.line3:SetText("Invitation expires in "..remaining.." seconds")
+    fields.line3:SetText(Fmt("Invitation expires in %d seconds",remaining))
     fields.progress:SetValue(remaining)
     if remaining==0 then U.Stop();return end
     if C_Timer and C_Timer.NewTimer then timer=C_Timer.NewTimer(1,function()timer=nil;ArmExpiry()end)end
@@ -151,27 +153,27 @@ end
 local function ShowPanel(kind)
     Build()
     PaintIcon(fields.leftIcon,"PRIEST");PaintIcon(fields.rightIcon,"WARRIOR")
-    fields.label:SetText("SOLO PREVIEW - SIMULATED · no duel or peer data")
+    fields.label:SetText(Tr("SOLO PREVIEW - SIMULATED · no duel or peer data"))
     fields.left:SetText("Test Priest");fields.right:SetText("Gåsens")
-    fields.format:SetText("BEST OF "..bestOf.."  ·  UNRANKED")
+    fields.format:SetText(Fmt("BEST OF %d  ·  UNRANKED",bestOf))
     fields.line1:Show();fields.line2:Show();fields.line3:Show();fields.progress:Hide()
     for _,chip in ipairs(fields.chips)do chip.frame:Hide()end
     if kind=="invite" then
-        fields.heading:SetText("SHOWDOWN INVITATION")
+        fields.heading:SetText(Tr("SHOWDOWN INVITATION"))
         fields.score:SetText("VS");fields.detail:SetText("Gåsens has challenged you!")
-        fields.line1:SetText("First to "..((bestOf+1)/2).." victories · both players use the addon")
-        fields.line2:SetText("A new series begins at 0 - 0")
+        fields.line1:SetText(Fmt("First to %d victories · both players use the addon",(bestOf+1)/2))
+        fields.line2:SetText(Tr("A new series begins at 0 - 0"))
         fields.progress:Show()
-        local now=SafeRead(GetTime);if type(now)=="number" then expires=now+30;ArmExpiry()else fields.line3:SetText("Invitation timer unavailable")end
+        local now=SafeRead(GetTime);if type(now)=="number" then expires=now+30;ArmExpiry()else fields.line3:SetText(Tr("Invitation timer unavailable"))end
         Buttons("Accept",function()U.Preview("prepare",bestOf)end,"Decline")
     elseif kind=="prepare" then
         local score,other,round=bestOf==5 and 2 or 1,1,bestOf==5 and 4 or 3
         Scoreboard(score,other,round,score==other and "FINAL SHOWDOWN" or "MATCH POINT")
-        fields.heading:SetText("PREPARE FOR ROUND "..round)
-        fields.score:SetText(score.." - "..other);fields.detail:SetText("Round "..(round-1).." complete")
+        fields.heading:SetText(Fmt("PREPARE FOR ROUND %d",round))
+        fields.score:SetText(score.." - "..other);fields.detail:SetText(Fmt("Round %d complete",round-1))
         fields.line1:SetText("|cff99e079You: Ready|r     |cffffc56bGåsens: Preparing...|r")
-        fields.line2:SetText("Sample preparation status · no live buff inspection")
-        fields.line3:SetText("Both players must confirm before the next duel.")
+        fields.line2:SetText(Tr("Sample preparation status · no live buff inspection"))
+        fields.line3:SetText(Tr("Both players must confirm before the next duel."))
         Buttons("Ready / preview round",function()
             local ok,why=U.Preview("countdown",bestOf)
             if not ok and ns.Feedback then ns.Feedback.Toast(why or "Countdown unavailable.",root) end
@@ -179,18 +181,18 @@ local function ShowPanel(kind)
     else
         local won=kind=="victory"
         local score,other=(bestOf+1)/2,1
-        fields.heading:SetText(won and "|cffffd987VICTORY|r" or "|cffe28c83DEFEAT|r")
+        fields.heading:SetText(won and ("|cffffd987"..Tr("VICTORY").."|r") or ("|cffe28c83"..Tr("DEFEAT").."|r"))
         fields.score:SetText(won and (score.." - "..other) or (other.." - "..score))
-        fields.detail:SetText("SHOWDOWN RESULT · ROUND TIMELINE")
+        fields.detail:SetText(Tr("SHOWDOWN RESULT · ROUND TIMELINE"))
         fields.line1:Hide();fields.line2:Hide()
         local outcomes=bestOf==5 and {"Win","Loss","Win","Win"} or {"Win","Loss","Win"}
         for i,chip in ipairs(fields.chips)do
             chip.frame:SetShown(i<=bestOf)
             local value=outcomes[i]
             if value and not won then value=value=="Win" and "Loss" or "Win"end
-            chip.result:SetText(value and (value=="Win" and "|cff9fe57dWIN|r" or "|cfff17a70LOSS|r") or "—")
+            chip.result:SetText(value and (value=="Win" and ("|cff9fe57d"..Tr("WIN").."|r") or ("|cfff17a70"..Tr("LOSS").."|r")) or "—")
         end
-        fields.line3:SetText("Damage / healing: not observed in preview")
+        fields.line3:SetText(Tr("Damage / healing: not observed in preview"))
         Buttons("Rematch series",function()U.Preview("invite",bestOf)end,"Close")
     end
     if stage~=kind then return end
@@ -286,7 +288,7 @@ local function CallAction(name,id,...)
     local s=L and L.GetSnapshot()
     if not s or s.id~=id or not L[name] then return end
     local ok,why=L[name](...)
-    if not ok and ns.Feedback then ns.Feedback.Toast(reasons[why] or "Showdown action unavailable.",root)end
+    if not ok and ns.Feedback then ns.Feedback.Toast(Tr(reasons[why] or "Showdown action unavailable."),root)end
 end
 local function Status(s)
     if s.state=="fighting" then
@@ -305,7 +307,7 @@ function U.TickLive(s)
         local now=SafeRead(GetTime)
         if type(now)=="number" and type(s.deadline)=="number" then
             local remaining=math.max(0,math.ceil(s.deadline-now))
-            fields.line3:SetText("Invitation expires in "..remaining.." seconds")
+            fields.line3:SetText(Fmt("Invitation expires in %d seconds",remaining))
             fields.progress:SetValue(math.min(30,remaining))
         end
     end
@@ -355,62 +357,62 @@ function U.RefreshLive(s)
     local changed=liveKey~=key
     livePanel=true;liveKey=key
     PaintIcon(fields.leftIcon,s.me.class);PaintIcon(fields.rightIcon,s.peer.class)
-    fields.left:SetText(s.me.name or "You");fields.right:SetText(s.peer.name or "Opponent")
-    fields.heading:SetText((liveLabels[s.state] or "Showdown"):upper())
-    fields.format:SetText("BEST OF "..s.bestOf.."  ·  UNRANKED")
+    fields.left:SetText(s.me.name or Tr("You"));fields.right:SetText(s.peer.name or Tr("Opponent"))
+    fields.heading:SetText(Tr((liveLabels[s.state] or "Showdown"):upper()))
+    fields.format:SetText(Fmt("BEST OF %d  ·  UNRANKED",s.bestOf))
     fields.score:SetText(s.score.." - "..s.opponentScore)
-    fields.detail:SetText("Round "..s.round.." · First to "..s.needed)
+    fields.detail:SetText(Fmt("Round %d · First to %d",s.round,s.needed))
     fields.line1:Show();fields.line2:Show();fields.line3:Show();fields.progress:Hide()
     fields.line1:SetText("");fields.line2:SetText("");fields.line3:SetText("")
-    fields.label:SetText("UNRANKED · no series rewards")
+    fields.label:SetText(Tr("UNRANKED · no series rewards"))
     for _,chip in ipairs(fields.chips)do chip.frame:Hide()end
     local function Act(name,...)local args={...};return function()CallAction(name,s.id,unpack(args))end end
     if s.state=="incoming" or s.state=="offered" or s.state=="accepting" then
         fields.score:SetText("0 - 0")
-        fields.detail:SetText(s.state=="incoming" and (s.peer.name.." has challenged you!") or "Waiting for mutual confirmation")
-        fields.line1:SetText("Both players use compatible versions of Duels Reimagined.")
-        fields.line2:SetText("A new series begins at 0 - 0")
+        fields.detail:SetText(s.state=="incoming" and Fmt("%s has challenged you!",s.peer.name) or Tr("Waiting for mutual confirmation"))
+        fields.line1:SetText(Tr("Both players use compatible versions of Duels Reimagined."))
+        fields.line2:SetText(Tr("A new series begins at 0 - 0"))
         fields.progress:Show();U.TickLive(s)
         if s.state=="incoming" then Buttons("Accept",Act("Accept"),"Decline",Act("Decline"))
         else Buttons("Waiting…",nil,"Cancel",Act("Leave"))end
     elseif s.state=="preparing" or s.state=="arming" or s.state=="armed" then
-        fields.line1:SetText((s.ready and "|cff99e079You: Ready|r" or "|cffffc56bYou: Preparing|r").."     "..(s.peerReady and "|cff99e079Opponent: Ready|r" or "|cffffc56bOpponent: Preparing|r"))
-        fields.line2:SetText("Use the preparation checks in the Duel Widget.")
+        fields.line1:SetText((s.ready and "|cff99e079"..Tr("You: Ready") or "|cffffc56b"..Tr("You: Preparing")).."|r     "..(s.peerReady and "|cff99e079"..Tr("Opponent: Ready") or "|cffffc56b"..Tr("Opponent: Preparing")).."|r")
+        fields.line2:SetText(Tr("Use the preparation checks in the Duel Widget."))
         if s.state=="arming" then
-            fields.line3:SetText("Waiting for your opponent's confirmation.")
+            fields.line3:SetText(Tr("Waiting for your opponent's confirmation."))
             Buttons("Waiting…",nil,"Leave series",Act("Leave"))
         elseif s.state=="armed" then
-            fields.line3:SetText(s.initiator and "Select your opponent and start the duel." or "Accept the normal Blizzard duel request when it arrives.")
+            fields.line3:SetText(Tr(s.initiator and "Select your opponent and start the duel." or "Accept the normal Blizzard duel request when it arrives."))
             Buttons(s.initiator and "Start duel" or "Waiting for duel",s.initiator and Act("StartRound") or nil,"Leave series",Act("Leave"))
         elseif not s.ready then
-            fields.line3:SetText("Confirm when you are ready for this round.")
+            fields.line3:SetText(Tr("Confirm when you are ready for this round."))
             Buttons("Ready",Act("Ready"),"Leave series",Act("Leave"))
         elseif s.peerReady and s.initiator then
-            fields.line3:SetText("Both players are ready. Confirm this round.")
+            fields.line3:SetText(Tr("Both players are ready. Confirm this round."))
             Buttons("Confirm round",Act("ArmRound"),"Leave series",Act("Leave"))
         else
-            fields.line3:SetText("Waiting for your opponent.")
+            fields.line3:SetText(Tr("Waiting for your opponent."))
             Buttons("Ready",nil,"Leave series",Act("Leave"))
         end
     elseif s.state=="paused" or s.state=="disputed" or s.state=="ended" then
-        fields.detail:SetText(reasons[s.reason] or "The series cannot continue yet.")
-        fields.line1:SetText("Last agreed score preserved.")
-        fields.line2:SetText("No additional round is awarded.")
+        fields.detail:SetText(Tr(reasons[s.reason] or "The series cannot continue yet."))
+        fields.line1:SetText(Tr("Last agreed score preserved."))
+        fields.line2:SetText(Tr("No additional round is awarded."))
         if s.state=="paused" then
-            fields.line3:SetText(s.recoverable and "Reconnect and confirm the same score to resume." or "This round cannot be safely resumed.")
+            fields.line3:SetText(Tr(s.recoverable and "Reconnect and confirm the same score to resume." or "This round cannot be safely resumed."))
             Buttons(s.recovering and "Reconnecting…" or "Resume",s.recoverable and not s.recovering and Act("Resume") or nil,"Leave series",Act("Leave"))
         else Buttons("Close",function()Dismiss(s)end,"Close",function()Dismiss(s)end);fields.secondary:Hide()end
     elseif s.state=="complete" then
         local won=s.score==s.needed
-        fields.heading:SetText(won and "|cffffd987VICTORY|r" or "|cffe28c83DEFEAT|r")
-        fields.detail:SetText("SHOWDOWN RESULT · ROUND TIMELINE")
+        fields.heading:SetText(won and ("|cffffd987"..Tr("VICTORY").."|r") or ("|cffe28c83"..Tr("DEFEAT").."|r"))
+        fields.detail:SetText(Tr("SHOWDOWN RESULT · ROUND TIMELINE"))
         fields.line1:Hide();fields.line2:Hide()
         for i,chip in ipairs(fields.chips)do
             chip.frame:SetShown(i<=s.bestOf)
             local row=s.rounds[i]
-            chip.result:SetText(row and (row.outcome=="won" and "|cff9fe57dWIN|r" or "|cfff17a70LOSS|r") or "—")
+            chip.result:SetText(row and (row.outcome=="won" and ("|cff9fe57d"..Tr("WIN").."|r") or ("|cfff17a70"..Tr("LOSS").."|r")) or "—")
         end
-        fields.line3:SetText("Both local duel observations agree · unranked")
+        fields.line3:SetText(Tr("Both local duel observations agree · unranked"))
         Buttons("Rematch series",Act("Invite",s.peer.guid,s.bestOf),"Close",function()Dismiss(s)end)
     else HideLive();return end
     if changed then

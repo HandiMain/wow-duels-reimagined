@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 local O={};ns.TournamentOrganizer=O
 local S,C,W=ns.Style,ns.Style.color,ns.Widgets
 local chrome=ns.TournamentBrowse.Chrome
@@ -156,7 +158,7 @@ local function RichPanel(p,kind,corner)
 end
 local function Panel(p,title,icon)
     local f=RichPanel(p,"organizerPanel",12)
-    f.heading=Label(f,23,C.pale);f.heading:SetText(title)
+    f.heading=Label(f,23,C.pale);f.heading:SetText(Tr(title))
     f.icon=chrome.Art(f,icon)
     f.line=S.Fill(f,C.goldDim,"BORDER");f.line:SetAlpha(.48)
     return f
@@ -262,7 +264,7 @@ function O.New(parent,callbacks)
     search:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",17,"");search:SetTextColor(unpack(C.text));S.BindFont(search,17,false,C.text)
     search:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
     search:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
-    local placeholder=Label(searchHousing,16,C.muted);placeholder:SetText("Search players...")
+    local placeholder=Label(searchHousing,16,C.muted);placeholder:SetText(Tr("Search players..."))
     local headers={Label(roster,16,C.muted),Label(roster,16,C.muted,"CENTER"),Label(roster,16,C.muted)}
     local list=CreateFrame("Frame",nil,roster);list:EnableMouseWheel(true)
     local rows={}
@@ -384,7 +386,7 @@ function O.New(parent,callbacks)
                     local classLevel=class and (Cards.ClassLabel(class)..(item.level and (" · "..item.level) or "")) or tostring(item.level or "—")
                     Text(row.level,b,listW*.46,0,listW*.20,rowHeight,classLevel,C.muted,12)
                     At(row.dot,b,listW*.67,8,20,20);row.dot:SetVertexColor(unpack(color))
-                    local label=item.remaining and ("Disconnected "..Clock(item.remaining)) or item.status
+                    local label=item.remaining and Fmt("Disconnected %s",Clock(item.remaining)) or Tr(item.status)
                     Text(row.status,b,listW*.67+23,0,listW*.33-46,rowHeight,label,color,12)
                     b:SetScript("OnClick",function(self)
                         local target=self.item;if not target or not self:IsVisible() then return end
@@ -398,7 +400,7 @@ function O.New(parent,callbacks)
                 row.button:SetScript("OnClick",nil)
             end
         end
-        empty:SetShown(#model.rows==0);Text(empty,list,10,0,listW-30,rowCount*rowHeight,"No matching participants.")
+        empty:SetShown(#model.rows==0);Text(empty,list,10,0,listW-30,rowCount*rowHeight,Tr("No matching participants."))
     end
     local function Wheel(_,delta) SetOffset(offset-delta*rowHeight);bar:Refresh() end
     list:SetScript("OnMouseWheel",Wheel)
@@ -419,13 +421,15 @@ function O.New(parent,callbacks)
     end)
     filter:SetScript("OnClick",function()
         search:ClearFocus()
-        W.OpenChoices(filter,filters,filterKey,function(key)
+        local options={}
+        for i,item in ipairs(filters) do options[i]={key=item.key,label=Tr(item.label)} end
+        W.OpenChoices(filter,options,filterKey,function(key)
             filterKey=key;offset=0
-            for _,item in ipairs(filters) do if item.key==key then filter.label:SetText(item.label) end end
+            for _,item in ipairs(filters) do if item.key==key then filter.label:SetText(Tr(item.label)) end end
             Reproject()
         end)
     end)
-    filter.label:SetText("All Participants")
+    filter.label:SetText(Tr("All Participants"))
     local function Cleanup()
         for _,row in ipairs(rows)do row.paintKey=nil;row.button.item=nil;row.button.metadata=nil end
         StopClock()
@@ -467,7 +471,7 @@ function O.New(parent,callbacks)
         compositionPanel:SetShown(showComposition)
         if showComposition then
             At(compositionPanel,hero,base-390-compW,15,compW,130)
-            Text(compositionHeading,compositionPanel,12,6,compW-24,28,"Class composition ("..#contextRoster..")",C.pale,13)
+            Text(compositionHeading,compositionPanel,12,6,compW-24,28,Fmt("Class composition (%d)",#contextRoster),C.pale,13)
             At(compositionStrip,compositionPanel,12,40,compW-24,80)
             local fit=Cards.PaintCompositionStrip(compositionStrip,contextRoster,compW-24,80)
             composition:SetShown(not fit)
@@ -523,13 +527,13 @@ function O.New(parent,callbacks)
     end
     local function PaintRoster(p,wide,rosterY,left,rosterH)
         local d=p.event.draft
-        At(roster,f,0,rosterY,left,rosterH);Heading(roster,left,"Competitor Roster ("..p.event.count.." / "..d.capacity..")")
+        At(roster,f,0,rosterY,left,rosterH);Heading(roster,left,Fmt("Competitor Roster (%d / %d)",p.event.count,d.capacity))
         local compact=wide and left>=650
         local filterW=compact and 162 or math.floor(left*.43)
         local filterX=compact and left-358 or 12
         local filterY=compact and 8 or 54
         local searchW=left-filterX-filterW-22
-        if compact then Text(roster.heading,roster,49,4,filterX-57,39,"Competitor Roster ("..p.event.count.." / "..d.capacity..")",C.pale,15) end
+        if compact then Text(roster.heading,roster,49,4,filterX-57,39,Fmt("Competitor Roster (%d / %d)",p.event.count,d.capacity),C.pale,15) end
         At(filter,roster,filterX,filterY,filterW,34)
         At(arrow,filter,filterW-24,9,16,16)
         At(searchHousing,roster,filterX+filterW+10,filterY,searchW,34)
@@ -551,15 +555,15 @@ function O.New(parent,callbacks)
             if action then
                 local confirmation=p.event.id..":"..action.key
                 local label=confirm==confirmation and ("Confirm "..(action.key=="hold" and "Pause" or "Cancel")) or action.label
-                b.label:SetText(label);b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .5)
+                b.label:SetText(Tr(label));b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .5)
                 At(b,actions,12+((i-1)%2)*(bw+10),54+math.floor((i-1)/2)*43,bw,37)
-                b.reason=action.reason;b.caption=label
+                b.reason=action.reason and Tr(action.reason);b.caption=Tr(label)
                 if not b.bound then b.bound=true;ns.Tooltips.Bind(b,function(owner)
                     if not owner:IsEnabled() then return {title=owner.caption,disabled=owner.reason} end
                 end) end
                 b:SetScript("OnClick",function()
                     search:ClearFocus();W.CloseChoices()
-                    if (action.key=="cancel" or action.key=="hold") and confirm~=confirmation then confirm=confirmation;b.label:SetText(action.key=="hold" and "Confirm Pause" or "Confirm Cancel");return end
+                    if (action.key=="cancel" or action.key=="hold") and confirm~=confirmation then confirm=confirmation;b.label:SetText(Tr(action.key=="hold" and "Confirm Pause" or "Confirm Cancel"));return end
                     confirm=nil;callbacks.action(action.key)
                 end)
             end
@@ -567,7 +571,7 @@ function O.New(parent,callbacks)
     end
     function D.Show(p,width,scope,feedback)
         if eventId~=p.event.id then
-            eventId=p.event.id;offset=0;filterKey="all";query="";confirm=nil;selectedGuid=nil;search:SetText("");filter.label:SetText("All Participants")
+            eventId=p.event.id;offset=0;filterKey="all";query="";confirm=nil;selectedGuid=nil;search:SetText("");filter.label:SetText(Tr("All Participants"))
             if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard() end
         end
         current=p;model=O.Project(p,query,filterKey);BuildContext(p)

@@ -97,7 +97,7 @@ class TournamentFoundation(unittest.TestCase):
         self.assertIn("ns.TournamentRegistration.PreviewState()",read("Core/TournamentState.lua"))
         host=read("UI/TournamentHost.lua")
         self.assertNotIn("Test Publishing",host)
-        self.assertIn('publish.label:SetText("Publish Tournament")',host)
+        self.assertIn('publish.label:SetText(Tr("Publish Tournament"))',host)
         self.assertIn("ns.TournamentSession.PublishDraft()",host)
         self.assertIn("local record=SaveForm();if not record then return end",host)
         self.assertIn("function R.PreviewState() return nil end",c)

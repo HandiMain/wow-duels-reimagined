@@ -382,6 +382,33 @@ do
     head:Fire("OnDragStart");assert(float.moving);head:Fire("OnDragStop");assert(not float.moving)
     U.HideFloating();assert(not float.shown)
     full:Fire("OnClick");assert(float.shown)
+    -- Translation only at presentation: the original roster/message identities
+    -- are intentionally keys in this offline catalog to detect accidental lookup.
+    local previousLocale,previousSettings,previousGetLocale=ns.Localization,ns.Settings,GetLocale
+    GetLocale=function()return "enUS" end
+    ns.Settings={Get=function(key)return key=="addonLanguage" and "ltLT" or nil end}
+    assert(loadfile(root.."/Core/Localization.lua"))("DR",ns)
+    local T=ns.Localization
+    assert(T.Register("ltLT",{
+        ["HOST"]="ŠEIMININKAS",["ANNOUNCEMENT"]="PRANEŠIMAS",
+        ["Host-Realm"]="MUST NOT TRANSLATE NAME",
+        ["Offline fixture message"]="MUST NOT TRANSLATE CHAT",
+        ["Type a message to the tournament..."]="Rašykite turnyro žinutę..."
+    }))
+    assert(T.Initialize());ns.Settings=previousSettings;GetLocale=previousGetLocale
+    local name=U.NameLabel(identity,"Host-Realm","A")
+    assert(name:find("[Host-Realm]|r",1,true) and name:find("ŠEIMININKAS  PRANEŠIMAS",1,true))
+    assert(not name:find("MUST NOT",1,true))
+    U.Refresh()
+    local originalMessage,translatedPlaceholder=false,false
+    for _,node in ipairs(nodes)do
+        if node.text=="Offline fixture message" then originalMessage=true end
+        if node.text=="Rašykite turnyro žinutę..." then translatedPlaceholder=true end
+        assert(node.text~="MUST NOT TRANSLATE CHAT" and node.text~="MUST NOT TRANSLATE NAME")
+    end
+    assert(originalMessage and translatedPlaceholder,"localized lobby must preserve original message and repaint placeholder")
+    ns.Localization=previousLocale
     fixture=nil;U.Refresh();assert(not float.shown)
+    print("L02 tournament lobby: PASS (translated role tags and placeholder, raw player and chat text)")
     print("Tournament lobby mocked UI: PASS (full production view under offline mock, validated peer, float above main, raise, collapse, drag, map yield, cleanup)")
 end

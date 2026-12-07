@@ -1,4 +1,5 @@
 local _,ns=...
+local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
 -- Presentation only. The existing TournamentState draft store and registration
 -- preview retain exclusive ownership of validation, dates and publication.
 local H={};ns.TournamentHost=H
@@ -60,7 +61,7 @@ end
 local function Section(parent,title,icon,bright)
     local p=chrome.Panel(parent,bright)
     p.heading=Label(p,24,C.pale)
-    p.heading:SetText(title)
+    p.heading:SetText(Tr(title))
     p.icon=chrome.Art(p,icon)
     p.line=S.Fill(p,C.goldDim,"BORDER");p.line:SetAlpha(.55)
     return p
@@ -99,8 +100,8 @@ function H.New(parent,callbacks)
     local function PaintStatus()
         if geometry then
             local g=geometry
-            local message=status=="Local test only – no online publishing." and status or
-                "Local test only – no online publishing.\n"..status
+            local message=status=="Local test only – no online publishing." and Tr(status) or
+                Tr("Local test only – no online publishing.").."\n"..Tr(status)
             Text(feedback,footer,45,7,g.wide and g.base-540 or g.base-60,g.wide and 58 or 46,message,13)
         end
     end
@@ -112,7 +113,7 @@ function H.New(parent,callbacks)
         if refreshSummary then refreshSummary() end
     end
     local function Field(p,key,caption,limit,help,icon)
-        local label=Label(p,17,C.pale);label:SetText(caption)
+        local label=Label(p,17,C.pale);label:SetText(Tr(caption))
         -- Like the shared header search: paint the housing on a parent,
         -- then initialize the native input font before registering it for
         -- subsequent theme changes. Host is created after the first theme pass.
@@ -134,20 +135,22 @@ function H.New(parent,callbacks)
         box:SetScript("OnTextChanged",function(_,userInput)if userInput then Dirty() end end)
         box:SetText(defaults[key] or "")
         controls[key]={label=label,box=box,housing=housing,parent=p,icon=icon and chrome.Art(p,icon)}
-        ns.Tooltips.Bind(box,{title=caption,detail=help})
+        ns.Tooltips.Bind(box,{title=Tr(caption),detail=Tr(help)})
         return box
     end
     local function Choice(p,key,caption,options,icon)
-        local label=Label(p,17,C.pale);label:SetText(caption)
+        local label=Label(p,17,C.pale);label:SetText(Tr(caption))
         local box,value=W.ChoiceControl(p,226,choiceOptions)
         local selected=defaults[key]
         local function Select(k)
             selected=k;choices[key]=k
-            for _,o in ipairs(options) do if o.key==k then value:SetText(o.label);break end end
+            for _,o in ipairs(options) do if o.key==k then value:SetText(Tr(o.label));break end end
         end
         Select(selected)
         box:SetScript("OnClick",function()
-            W.OpenChoices(box,options,selected,function(k)Select(k);Dirty()end)
+            local labels={}
+            for i,o in ipairs(options) do labels[i]={key=o.key,label=Tr(o.label)} end
+            W.OpenChoices(box,labels,selected,function(k)Select(k);Dirty()end)
         end)
         controls[key]={label=label,box=box,parent=p,choice=true,select=Select,icon=icon and chrome.Art(p,icon)}
     end
@@ -158,9 +161,9 @@ function H.New(parent,callbacks)
     end
     Field(details,"name","Tournament name",60,"Name shown to participants. Plain text only; no links.","flag")
     Field(details,"location","World duel location",100,"Describe the meeting place. No automatic teleport or arena.","location")
-    local startLabel=Label(details,17,C.pale);startLabel:SetText("Start date & time (local)")
+    local startLabel=Label(details,17,C.pale);startLabel:SetText(Tr("Start date & time (local)"))
     local startButton,startText=W.ChoiceControl(details,226,choiceOptions)
-    startText:SetText("Select date & time")
+    startText:SetText(Tr("Select date & time"))
     controls.startUTC={label=startLabel,box=startButton,parent=details,calendar=true,icon=chrome.Art(details,1)}
     startButton:SetScript("OnClick",function()
         ClearFocus()
@@ -181,7 +184,7 @@ function H.New(parent,callbacks)
     local ruleHint=Label(rules,15,C.muted)
     local scheduleHint=Label(details,15,C.muted)
     controls.meeting={meeting=true,token=defaults.meeting,box=chrome.Action(details,false,16)}
-    controls.meeting.box.label:SetText("Choose Meeting Zone")
+    controls.meeting.box.label:SetText(Tr("Choose Meeting Zone"))
     controls.meeting.box:SetScript("OnClick",function()
         ClearFocus();W.CloseChoices()
         local key=displayedKey
@@ -204,8 +207,8 @@ function H.New(parent,callbacks)
         if not geometry then return end
         local form=ReadForm()
         local times=T.GetSchedulePreview(selectedUTC,choices.closeBefore)
-        startText:SetText(times and times.starts or "Select date & time")
-        controls.meeting.box.label:SetText(form.meeting and (T.MeetingText(form.meeting,true) or "Edit Meeting Zone") or "Choose Meeting Zone")
+        startText:SetText(times and times.starts or Tr("Select date & time"))
+        controls.meeting.box.label:SetText(form.meeting and (T.MeetingText(form.meeting,true) or Tr("Edit Meeting Zone")) or Tr("Choose Meeting Zone"))
         local m=H.Project(form,times)
         local w=geometry.c
         backdrop:SetShown(form.location=="Elwynn Forest" and scope and scope.faction=="Alliance")
@@ -225,7 +228,7 @@ function H.New(parent,callbacks)
     end
     local save=chrome.Action(footer,false,21)
     local publish=chrome.Action(footer,true,23)
-    save.label:SetText("Save Draft");publish.label:SetText("Publish Tournament")
+    save.label:SetText(Tr("Save Draft"));publish.label:SetText(Tr("Publish Tournament"))
     ns.Tooltips.Bind(save,{title="Save Draft",detail="Validate and keep this draft in your current session. It will not be published."})
     local function SaveForm()
         local form=ReadForm();ClearFocus();W.CloseChoices()
