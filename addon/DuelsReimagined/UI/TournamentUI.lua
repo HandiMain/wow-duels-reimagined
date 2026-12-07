@@ -351,6 +351,19 @@ local function LayoutOverview(w,p,listings,private)
     end
     return height
 end
+-- The existing private bracket view retains its frame and actions.
+local function LayoutPrivateBracket(w,top,privateProjection)
+    local h=math.max(560,scroll:GetHeight()-top)
+    Place(bracketPanel,brackets,0,0,w,h);Header(bracketPanel,w)
+    if not bracketView then bracketView=ns.BracketView.New(bracketPanel) end
+    bracketPanel.detail:SetShown(not bracketView.Show(privateProjection,w,h-40))
+    bracketPanel.detail:SetText(Tr("Organizer bracket snapshot unavailable."))
+    TextAt(bracketPanel.detail,bracketPanel,20,54,w-40,h-90)
+    if not privateBack then privateBack=Action(bracketPanel,"Tournament controls",function()Switch("overview")end) end
+    Place(privateBack,bracketPanel,12,h-34,w-24,28);privateBack:Show()
+    subtitle:SetText(Tr("Organizer-reported bracket"))
+    return h
+end
 local function Layout()
     participantViews.shareSource=nil;participantViews.meetingSource=nil
     local w=math.max(1,scroll:GetWidth()-1)
@@ -416,16 +429,7 @@ local function Layout()
     elseif active=="overview" then
         height=LayoutOverview(w,p,listings,private)
     elseif active=="brackets" and privateProjection then
-        local h=math.max(560,scroll:GetHeight()-top)
-        Place(bracketPanel,brackets,0,0,w,h);Header(bracketPanel,w)
-        if not bracketView then bracketView=ns.BracketView.New(bracketPanel) end
-        bracketPanel.detail:SetShown(not bracketView.Show(privateProjection,w,h-40))
-        bracketPanel.detail:SetText(Tr("Organizer bracket snapshot unavailable."))
-        TextAt(bracketPanel.detail,bracketPanel,20,54,w-40,h-90)
-        if not privateBack then privateBack=Action(bracketPanel,"Tournament controls",function()Switch("overview")end) end
-        Place(privateBack,bracketPanel,12,h-34,w-24,28);privateBack:Show()
-        subtitle:SetText(Tr("Organizer-reported bracket"))
-        height=h
+        height=LayoutPrivateBracket(w,top,privateProjection)
     elseif active=="browse" then
         height=LayoutBrowse(w)
     elseif active=="host" then

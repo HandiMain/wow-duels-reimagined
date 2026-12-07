@@ -532,6 +532,29 @@ local function RequestLayout()ns.UIRefresh.Request("War Games layout")end
 scroll:SetScript("OnSizeChanged",RequestLayout)
 root:HookScript("OnSizeChanged",RequestLayout)
 
+-- Render setup messages separately from roster and arena layout.
+local function PaintSetupStatus(playerOther,hostA,hostB,selectedPlayerMap,selectedHostMap,team,readiness)
+    local playerReason=Engine.GetReason("player")
+    local hostReason=Engine.GetReason("host")
+    playerSend:SetEnabled(not playerReason)
+    hostSend:SetEnabled(not hostReason)
+    playerSend:SetAlpha(playerReason and 0.48 or 1)
+    hostSend:SetAlpha(hostReason and 0.48 or 1)
+    msgPlayer:SetText(Tr(playerReason or Engine.GetMessage("player") or
+        "Challenge requests require the opposing captain to accept."))
+    msgHost:SetText(Tr(hostReason or Engine.GetMessage("host") or
+        "Captains and full team lists are not automatically shared with spectators."))
+    local mapLabel=selectedPlayerMap and (selectedPlayerMap.clientReported and "Client-listed arena" or "Reference arena; availability unverified") or ""
+    local availability=playerOther and playerOther.availability or "Captain not selected"
+    local peerStatus=Engine.GetPeerStatus()
+    captainStatus:SetText(peerStatus and Tr(peerStatus) or Fmt("%s  |  %s",Tr(availability),Tr(mapLabel)))
+    peerCheck:SetShown(Engine.PeerTestingEnabled())
+    peerCheck:SetEnabled(Engine.CanCommunicate()==true and playerOther~=nil and playerOther.route~=nil)
+    local hostMapSource=selectedHostMap and (selectedHostMap.clientReported and "Client-listed arena" or "Reference arena") or "No arena"
+    hostAvailability:SetText(Fmt("Team 1: %s  |  Team 2: %s  |  %s",Tr(hostA and hostA.availability or "Unselected"),Tr(hostB and hostB.availability or "Unselected"),Tr(hostMapSource)))
+    playerTeamInfo:SetText(team.complete and (readiness.active and Fmt("%d/%d ready",readiness.ready,readiness.total)
+        or Fmt("%d group members",#team.members)) or Tr("Group unavailable"))
+end
 function View.Refresh()
     if not root:IsVisible() then return end
     local inArena=Engine.InArena()
@@ -584,26 +607,7 @@ function View.Refresh()
     FillRows(hostRows2,second,math.min(5,cfgHost.bracket))
     hostTeam1.heading:SetText(Fmt("TEAM 1  •  %d FIGHTERS",cfgHost.bracket))
     hostTeam2.heading:SetText(Fmt("TEAM 2  •  %d FIGHTERS",cfgHost.bracket))
-    local playerReason=Engine.GetReason("player")
-    local hostReason=Engine.GetReason("host")
-    playerSend:SetEnabled(not playerReason)
-    hostSend:SetEnabled(not hostReason)
-    playerSend:SetAlpha(playerReason and 0.48 or 1)
-    hostSend:SetAlpha(hostReason and 0.48 or 1)
-    msgPlayer:SetText(Tr(playerReason or Engine.GetMessage("player") or
-        "Challenge requests require the opposing captain to accept."))
-    msgHost:SetText(Tr(hostReason or Engine.GetMessage("host") or
-        "Captains and full team lists are not automatically shared with spectators."))
-    local mapLabel=selectedPlayerMap and (selectedPlayerMap.clientReported and "Client-listed arena" or "Reference arena; availability unverified") or ""
-    local availability=playerOther and playerOther.availability or "Captain not selected"
-    local peerStatus=Engine.GetPeerStatus()
-    captainStatus:SetText(peerStatus and Tr(peerStatus) or Fmt("%s  |  %s",Tr(availability),Tr(mapLabel)))
-    peerCheck:SetShown(Engine.PeerTestingEnabled())
-    peerCheck:SetEnabled(Engine.CanCommunicate()==true and playerOther~=nil and playerOther.route~=nil)
-    local hostMapSource=selectedHostMap and (selectedHostMap.clientReported and "Client-listed arena" or "Reference arena") or "No arena"
-    hostAvailability:SetText(Fmt("Team 1: %s  |  Team 2: %s  |  %s",Tr(hostA and hostA.availability or "Unselected"),Tr(hostB and hostB.availability or "Unselected"),Tr(hostMapSource)))
-    playerTeamInfo:SetText(team.complete and (readiness.active and Fmt("%d/%d ready",readiness.ready,readiness.total)
-        or Fmt("%d group members",#team.members)) or Tr("Group unavailable"))
+    PaintSetupStatus(playerOther,hostA,hostB,selectedPlayerMap,selectedHostMap,team,readiness)
     local phase,phaseLabel=Engine.GetMatchStatus()
     playerTeam.heading:SetText(Tr(phase=="ordinary_arena" and "YOUR ARENA TEAM" or "YOUR TEAM"))
     enemyTeam.heading:SetText(Tr(phase=="ordinary_arena" and "ARENA OPPONENTS" or "ENEMY TEAM"))

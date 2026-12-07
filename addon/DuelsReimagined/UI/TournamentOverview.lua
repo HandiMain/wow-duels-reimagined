@@ -279,6 +279,30 @@ function O.New(parent,cb)
     local function StopClock() if clockTimer then clockTimer:Cancel();clockTimer=nil end end
     f:HookScript("OnHide",StopClock)
     function D.Hide() StopClock();f:Hide() end
+    -- Keep the upcoming-event footer in its own presentation section.
+    local function PaintBottom(m,base,wide,bottomY,bottomH,hasEvent,can)
+        At(bottom,f,0,bottomY,base,bottomH)
+        flag:SetShown(hasEvent);calendar:SetShown(not hasEvent)
+        At(flag,bottom,12,6,82,106);At(calendar,bottom,21,10,39,40)
+        Text(summary,bottom,hasEvent and 106 or 76,hasEvent and 9 or 10,hasEvent and base-120 or 270,38,Tr(m.summary))
+        event:SetShown(hasEvent);scope:SetShown(hasEvent);blank:SetShown(not hasEvent)
+        local identityW=wide and math.min(400,math.max(196,base*.22)) or base-125
+        Text(event,bottom,106,44,identityW,36,m.event)
+        Text(scope,bottom,106,82,identityW,21,Tr(m.test or ""))
+        Text(blank,bottom,385,10,base-400,38,Tr(m.bottom))
+        local showAction=hasEvent and m.bottomButton~=nil
+        local metricCount=#m.metrics
+        if wide then
+            local x=114+identityW;local endX=base-(showAction and 200 or 12);local cw=metricCount>0 and (endX-x)/metricCount or 0
+            for i,c in ipairs(cells) do PaintCell(c,bottom,x+(i-1)*cw,42,cw,63,m.metrics[i],true) end
+            At(bottomButton,bottom,base-191,55,177,42)
+        else
+            local cw=(base-24)/math.max(1,metricCount)
+            for i,c in ipairs(cells) do PaintCell(c,bottom,12+(i-1)*cw,114,cw,58,m.metrics[i],i>1) end
+            At(bottomButton,bottom,base*.25,177,base*.50,37)
+        end
+        Bind(bottomButton,showAction and m.bottomButton or nil,showAction and not m.bottomDisabled and can(m.bottomAction),m.bottomAction,cb)
+    end
     function D.Show(m,w,can,localTest,refresh)
         local base,wide,scale=ns.TournamentBrowse.Chrome.LayoutWidth(w,1100)
         local gap=12;local bannerH=110;local mainW=wide and math.floor((base-gap)*.57) or base;local sideW=wide and base-mainW-gap or base
@@ -343,27 +367,7 @@ function O.New(parent,cb)
         local sx=wide and mainW+gap or 0;local sy=wide and bodyY or bodyY+midH+gap
         PaintSide(host,sx,sy,sideW,sideH,"Host Tournament",can("host"),"host",cb)
         PaintSide(champions,sx,sy+sideH+gap,sideW,sideH,"Hall of Champions",can("champions"),"champions",cb)
-        At(bottom,f,0,bottomY,base,bottomH)
-        flag:SetShown(hasEvent);calendar:SetShown(not hasEvent)
-        At(flag,bottom,12,6,82,106);At(calendar,bottom,21,10,39,40)
-        Text(summary,bottom,hasEvent and 106 or 76,hasEvent and 9 or 10,hasEvent and base-120 or 270,38,Tr(m.summary))
-        event:SetShown(hasEvent);scope:SetShown(hasEvent);blank:SetShown(not hasEvent)
-        local identityW=wide and math.min(400,math.max(196,base*.22)) or base-125
-        Text(event,bottom,106,44,identityW,36,m.event)
-        Text(scope,bottom,106,82,identityW,21,Tr(m.test or ""))
-        Text(blank,bottom,385,10,base-400,38,Tr(m.bottom))
-        local showAction=hasEvent and m.bottomButton~=nil
-        local metricCount=#m.metrics
-        if wide then
-            local x=114+identityW;local endX=base-(showAction and 200 or 12);local cw=metricCount>0 and (endX-x)/metricCount or 0
-            for i,c in ipairs(cells) do PaintCell(c,bottom,x+(i-1)*cw,42,cw,63,m.metrics[i],true) end
-            At(bottomButton,bottom,base-191,55,177,42)
-        else
-            local cw=(base-24)/math.max(1,metricCount)
-            for i,c in ipairs(cells) do PaintCell(c,bottom,12+(i-1)*cw,114,cw,58,m.metrics[i],i>1) end
-            At(bottomButton,bottom,base*.25,177,base*.50,37)
-        end
-        Bind(bottomButton,showAction and m.bottomButton or nil,showAction and not m.bottomDisabled and can(m.bottomAction),m.bottomAction,cb)
+        PaintBottom(m,base,wide,bottomY,bottomH,hasEvent,can)
         At(localEnd,f,base-184,total-33,184,29);Bind(localEnd,localTest and "End Local Test" or nil,localTest,"end-test",cb)
         if (m.live or m.test=="PRIVATE TEST") and (m.state=="registered" or m.state=="checked") and f:IsVisible() and C_Timer and type(C_Timer.NewTimer)=="function" and refresh then
             if not clockTimer then clockTimer=C_Timer.NewTimer(15,function() clockTimer=nil;if f:IsVisible() then refresh() end end) end
