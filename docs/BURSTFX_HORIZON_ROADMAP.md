@@ -590,13 +590,16 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H18 — Native Player Tooltip Duel Summary
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / UI. **Priority:** High. **Complexity / gates:** Medium–high; native tooltip API/identity.
+**Decision / status:** BUILD AUTHORIZED / IMPLEMENTED-UNTESTED. **Area:** Duel-specific / UI. **Priority:** High. **Complexity / gates:** Medium–high; native tooltip API/identity.
 
 - **What / behavior:** Add a compact optional/read-only duel-history summary to a supported Blizzard player tooltip.
 - **Why useful:** Recognize previous opponents without opening the full player profile.
 - **How we would improve/adapt it:** Extend existing exact local identity and history lookups; show observed meetings/results and verified cached profile info only where safe. No network request on hover, no name-only cross-realm guesses, no replacement of Blizzard tooltip, no enemy health/cooldown tracker. Coexist with Insight/other addons.
 - **Reference leads and existing owners:** modules/Insight/InsightPlayerTooltip.lua 85–115; Polestar/Gear/Tooltip.lua; DR UI/Tooltips.lua, ProfileMenu.lua, Core/PersonalHistory.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+
+- Owner approved native tooltip with Horizon Insight compatibility and installed/not-installed status (2026-12-07). Polestar Core/Hooks.lua 131-181,253-273,368-376 and Gear/Tooltip.lua; Horizon Suite 6.17.0 InsightCore.lua 372-443,515-527,1042-1048,1116-1125; InsightShared.lua 536-553 inspected. Implemented exact GUID, native unit callbacks, deferred deduplicated append, local history index invalidated after successful observation/world change, existing rivalry summary, safe Shift detail and explicit mode preference. Horizon optional dependency and guarded native StyleFonts/FixTooltipSize, no patch of Horizon files. Status distinguishes installed/loaded/Insight enabled. No hover network requests, no current/ranked claims from peer appearance reply. Cached rating/favorite opponent omitted because no safe existing source confirmed; no synthetic records. Live compatibility not verified; legacy Shift refresh depends on native RefreshData. Offline test added; CI pending.
 
 ### H19 — Intelligent Tooltip Placement
 

@@ -200,7 +200,11 @@ local function IsMatchPreference(key)
     return key == "matchFont"
 end
 
+local function TooltipMode(v)
+    if v=="always" or v=="shift" or v=="disabled" then return v end
+end
 function Settings.GetDefault(key)
+    if key=="playerTooltipMode" then return "always" end
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
     if boundaryChoices[key] then return boundaryChoices[key][1] end
@@ -1035,6 +1039,7 @@ end
 function Settings.Get(key)
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     local db = ReadDB()
+    if key=="playerTooltipMode" then return TooltipMode(db and db[key]) or "always" end
     if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
     if boundaryChoices[key] then return BoundaryChoice(key,db and db[key]) or boundaryChoices[key][1] end
     if key=="boundarySoundPack" then
@@ -1244,6 +1249,13 @@ end
 
 function Settings.Set(key, value)
     if fixedPreferences[key]~=nil then return end
+    if key=="playerTooltipMode" then
+        if not TooltipMode(value) then return end
+        local db=WriteDB();if db[key]==value then return end;db[key]=value
+        if ns.PlayerDuelTooltip then ns.PlayerDuelTooltip.PreferenceChanged() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh()end
+        return
+    end
     if key=="interfaceSoundChannel" then
         if type(value)~="string" or not allowedCountdownChannels[value] then return end
         local db=WriteDB();if db[key]==value then return end;db[key]=value

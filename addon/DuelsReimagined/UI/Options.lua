@@ -168,8 +168,9 @@ do
     availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
     availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
     appearanceCard.integrationStatus={}
-    for _,key in ipairs({"ellesmere","consoleport","consoleDetail"}) do
-        local label=Style.Text(appearanceCard,"",key=="consoleDetail" and 12 or 15,key=="consoleDetail" and C.muted or C.text)
+    for _,key in ipairs({"ellesmere","consoleport","consoleDetail","horizon","horizonDetail"}) do
+        local detail=key=="consoleDetail" or key=="horizonDetail"
+        local label=Style.Text(appearanceCard,"",detail and 12 or 15,detail and C.muted or C.text)
         label:SetJustifyH("LEFT");label:SetWordWrap(true)
         appearanceCard.integrationStatus[key]=label
     end
@@ -438,6 +439,16 @@ notificationsCard.interfaceAudio.channel=Widgets.ChoiceRow(notificationsCard,"In
     function()Settings.Reset("interfaceSoundChannel")end,false)
 MarkPosition(notificationsCard.interfaceAudio.channel,notificationsCard,-210)
 RegisterOption("interfaceSoundChannel","Interface sound channel","Choose Effects, Master, Ambience, Music or Dialog.","interface",notificationsCard.interfaceAudio.channel)
+do
+    local key="playerTooltipMode"
+    local title="Player duel summary"
+    local help="Add your recorded duel history to native player tooltips. Supports Horizon Insight; no network requests on hover."
+    local row=Widgets.ChoiceRow(typographyCard,title,help,function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,false)
+    typographyCard.playerTooltipMode=row
+    MarkPosition(row,typographyCard,-120)
+    RegisterOption(key,title,help,"interface",row)
+end
+
 local notifyRow=AddToggle(hudNotificationsCard,"widget","notificationEnabled","Show notifications",
     "Show cards while the Duel HUD is visible or folded. Hiding the HUD disables notifications. Never interrupts duels or combat.",-174,false)
 local notifySoundRow=AddToggle(hudNotificationsCard,"widget","notificationSounds","Notification sounds",
@@ -650,7 +661,7 @@ do
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
-            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(notificationsCard.featureHints),
+            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipMode),E(notificationsCard.featureHints),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
@@ -659,7 +670,8 @@ do
             E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow)}},
         {card=preparationCard,entries={E(preparationRow)}},
         {card=appearanceCard,entries={E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
-            E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail)}},
+            E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
+            E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail)}},
     }
     if warConsentRow then table.insert(groups[1].entries,E(warConsentRow)) end
     local countdownVisual={E(countdownRow),E(countdownChoice),E(countdownFont),E(showdownCountdownRow)}
@@ -764,8 +776,8 @@ do
                             label:SetWidth(math.max(45,label:GetWidth()-14));label:SetWordWrap(true)
                             widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+12,math.ceil(30*scale)))
                         end
-                    elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
-                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport then
+                    elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail or widget==appearanceCard.integrationStatus.horizonDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
+                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon then
                         widget:SetHeight(math.max(28,(widget:GetStringHeight() or 18)+8))
                     elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
                 end
@@ -1143,6 +1155,9 @@ function Options.RefreshIntegrations()
     else
         status.consoleDetail:SetText("Install and enable ConsolePort to use controller navigation in Duels.")
     end
+    local h=ns.PlayerDuelTooltip and ns.PlayerDuelTooltip.HorizonStatus() or {installed=false}
+    status.horizon:SetText("Horizon Suite    "..(h.installed and "|cff78d98aInstalled|r" or "|cffff6868Not installed|r"))
+    status.horizonDetail:SetText(h.active and "Insight enabled. Duel summaries inherit Horizon tooltip styling." or h.loaded and "Loaded. Insight is disabled or unavailable; native tooltip summary remains available." or h.installed and "Installed but not loaded. Native tooltip summary remains available." or "Optional. Install Horizon Suite to use its Insight tooltip styling.")
     if appearance.scrollOwner:IsShown() then appearance:Relayout(appearance:GetWidth()) end
 end
 
@@ -1152,6 +1167,11 @@ function Options.Refresh()
     local compartmentAvailable = AddonCompartmentFrame and
         type(AddonCompartmentFrame.RegisterAddon) == "function"
     Options.RefreshIntegrations()
+    do
+        local row=typographyCard.playerTooltipMode
+        row:SetChoices({{key="always",label="Always"},{key="shift",label="Hold Shift"},{key="disabled",label="Disabled"}},Settings.Get("playerTooltipMode"))
+        row:SetModified(Settings.IsModified("playerTooltipMode"));row.resetIcon:SetVertexColor(unpack(C.gold))
+    end
     for _, entry in ipairs(rows) do
         local widget = entry.widget
         widget:RefreshColors()

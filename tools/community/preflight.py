@@ -34,6 +34,7 @@ CONTRACTS = (
     "tools/community/check_history_scroll_runtime.lua",
     "tools/community/check_personal_records_runtime.lua",
     "tools/community/check_rivalries_runtime.lua",
+    "tools/community/check_player_duel_tooltip.lua",
     "tools/community/check_shared_integrity.lua",
     "tools/community/check_tournament_creation.lua",
     "tools/community/check_public_profile_runtime.lua",

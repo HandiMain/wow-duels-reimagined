@@ -433,7 +433,10 @@ local function FinalizeObservation(r)
     local id=EnsureRun()
     local ok,why
     if id then ok,why=Store.RecordLocalObservation(id,r,body and candidate or nil) end
-    if ok then AuditHistory(r.id,"completed") end
+    if ok then
+        AuditHistory(r.id,"completed")
+        if ns.PlayerDuelTooltip then ns.PlayerDuelTooltip.InvalidateHistory()end
+    end
     if not ok then
         Note("Local observation refused: "..tostring(why or "run_unavailable"))
         if not earlier then status="local_record_failed";match=nil end;return
