@@ -1,4 +1,10 @@
 local _, ns = ...
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) end
+    return region
+end
 local Style, Chrome, Widgets = ns.Style, ns.Chrome, ns.Widgets
 local Motion, Search, Settings = ns.Motion, ns.Search, ns.Settings
 local C, Window = Style.color, ns.Window
@@ -35,11 +41,11 @@ local function BuildPage()
 local root = CreateFrame("Frame", nil, Window.content)
 root:SetAllPoints(Window.content)
 root:Hide()
-local heading = Style.Text(root, "Patch Notes", 24, C.pale, nil, "display")
+local heading = BindText(Style.Text(root, "Patch Notes", 24, C.pale, nil, "display"),"Patch Notes")
 heading:SetPoint("TOP", root, "TOP", 0, -13)
 local headingRule = Chrome.Divider(root, 300, 12)
 headingRule:SetPoint("TOP", heading, "BOTTOM", 0, -3)
-local subheading = Style.Text(root, "A more polished home for Duels updates.", 12, C.text)
+local subheading = BindText(Style.Text(root, "A more polished home for Duels updates.", 12, C.text),"A more polished home for Duels updates.")
 subheading:SetPoint("TOP", headingRule, "BOTTOM", 0, -1)
 subheading:SetJustifyH("CENTER")
 
@@ -69,7 +75,7 @@ rail:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", 20, 18)
 rail:SetWidth(194)
 Style.Skin(rail, C.window, { corner=11, edge=C.goldDim,
     smooth=true, rim=0.96 })
-local versionsTitle = Style.Text(rail, "Versions", 20, C.pale)
+local versionsTitle = BindText(Style.Text(rail, "Versions", 20, C.pale),"Versions")
 versionsTitle:SetPoint("TOP", rail, "TOP", 0, -8)
 versionsTitle:SetJustifyH("CENTER")
 -- The approved Versions heading uses two short flanking lines, NOT a
@@ -165,7 +171,7 @@ for index, release in ipairs(releases) do
     number:SetPoint("TOPLEFT", button, "TOPLEFT", 35, archived and -8 or -8)
     number:SetPoint("TOPRIGHT", button, "TOPRIGHT", -6, -8)
     number:SetWordWrap(false)
-    local description = Style.Text(button, release.navTitle or "Update", 11, C.muted)
+    local description = BindText(Style.Text(button, release.navTitle or "Update", 11, C.muted),release.navTitle or "Update")
     description:SetPoint("TOPLEFT", button, "TOPLEFT", 35, -33)
     description:SetPoint("TOPRIGHT", button, "TOPRIGHT", -6, -33)
     description:SetWordWrap(false)
@@ -183,11 +189,10 @@ for index, release in ipairs(releases) do
         Motion.Fade(hover, 0, Motion.Duration("gentle"))
     end)
     Widgets.PressFeedback(button, hover)
-    ns.Tooltips.Bind(button, {
-        title = (release.version or "Update") .. " — " .. (release.navTitle or ""),
-        detail = (release.demo == false and "Release notes" or "Fictional demo patch notes") ..
-            ". Select to read this version.",
-    })
+    ns.Tooltips.Bind(button, function()return {
+        title = Fmt("%s — %s",release.version or Tr("Update"),Tr(release.navTitle or "")),
+        detail = Tr(release.demo==false and "Release notes. Select to read this version." or "Fictional demo patch notes. Select to read this version."),
+    }end)
     versions[index] = { frame=button, selected=selected, dot=dot,
         archiveArrow=archiveArrow, archived=archived,
         version=number, description=description, offset=railY }
@@ -266,7 +271,7 @@ Style.Skin(summaryPanel, C.nav, { corner=10, edge=C.border,
     shine=0.13, shade=0.12, rim=0.80 })
 local summaryIcon = TileIcon(summaryPanel, "scroll", 42)
 summaryIcon:SetPoint("LEFT", summaryPanel, "LEFT", 16, 0)
-local summaryHeading = Style.Text(summaryPanel, "Version Summary", 19, C.gold)
+local summaryHeading = BindText(Style.Text(summaryPanel, "Version Summary", 19, C.gold),"Version Summary")
 summaryHeading:SetPoint("LEFT", summaryPanel, "LEFT", 72, 0)
 local summarySeparator = Style.Fill(summaryPanel, C.goldDim, "ARTWORK")
 summarySeparator:ClearAllPoints()
@@ -280,7 +285,7 @@ summaryDescription:SetPoint("RIGHT", summaryPanel, "RIGHT", -17, 0)
 summaryDescription:SetHeight(48)
 summaryDescription:SetWordWrap(true)
 
-local changesTitle = Style.Text(canvas, "WHAT CHANGED", 13, C.gold)
+local changesTitle = BindText(Style.Text(canvas, "WHAT CHANGED", 13, C.gold),"WHAT CHANGED")
 changesTitle:SetPoint("TOPLEFT", canvas, "TOPLEFT", 7, -232)
 local changesRule = Style.Fill(canvas, C.goldDim, "ARTWORK")
 changesRule:ClearAllPoints()
@@ -330,7 +335,7 @@ local function NewRow(index)
     description:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -49)
     description:SetHeight(18)
     description:SetWordWrap(false)
-    local action = Style.Text(row, "View setting  >", 11, C.gold)
+    local action = BindText(Style.Text(row, "View setting  >", 11, C.gold),"View setting  >")
     action:SetPoint("RIGHT", row, "RIGHT", -14, 0)
     action:SetJustifyH("RIGHT")
     row:SetScript("OnClick", function(self)
@@ -345,8 +350,8 @@ local function NewRow(index)
     Widgets.PressFeedback(row, hover)
     ns.Tooltips.Bind(row, function()
         return row.target and {
-            title="View related setting",
-            detail="Jump to this setting and briefly highlight it.",
+            title=Tr("View related setting"),
+            detail=Tr("Jump to this setting and briefly highlight it."),
         }
     end)
     return { frame=row, art=icon, category=category,
@@ -365,7 +370,7 @@ local highlightsIcon = highlights:CreateTexture(nil, "ARTWORK")
 highlightsIcon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelCornerJewel.tga")
 highlightsIcon:SetSize(32, 32)
 highlightsIcon:SetPoint("TOPLEFT", highlights, "TOPLEFT", 11, -6)
-local highlightsTitle = Style.Text(highlights, "Highlights", 18, C.pale)
+local highlightsTitle = BindText(Style.Text(highlights, "Highlights", 18, C.pale),"Highlights")
 highlightsTitle:SetPoint("TOPLEFT", highlights, "TOPLEFT", 44, -8)
 local highlightLines = {}
 for i=1,3 do
@@ -384,7 +389,7 @@ Style.Skin(related, C.nav, { corner=10, edge=C.goldDim,
     shine=0.11, shade=0.11, rim=0.78 })
 local relatedIcon = TileIcon(related, "gear", 35)
 relatedIcon:SetPoint("TOPLEFT", related, "TOPLEFT", 11, -9)
-local relatedTitle = Style.Text(related, "Related Settings", 18, C.pale)
+local relatedTitle = BindText(Style.Text(related, "Related Settings", 18, C.pale),"Related Settings")
 relatedTitle:SetPoint("TOPLEFT", related, "TOPLEFT", 47, -8)
 local relatedHint = Style.Text(related, "", 11, C.text)
 relatedHint:SetPoint("TOPLEFT", related, "TOPLEFT", 47, -37)
@@ -397,6 +402,7 @@ local relatedButton = Style.Action(related, "View Settings", "patchnotes", {
     fill=C.nav, edge=C.goldDim, light=C.gold, dark=C.border,
     hover=C.gold, text=C.pale,
 })
+BindText(relatedButton.label,"View Settings")
 relatedButton:SetSize(137, 28)
 relatedButton:SetPoint("BOTTOMRIGHT", related, "BOTTOMRIGHT", -12, 9)
 relatedButton:SetScript("OnClick", function()
@@ -405,12 +411,12 @@ relatedButton:SetScript("OnClick", function()
         if entry then Search.Open(entry) end
     end
 end)
-ns.Tooltips.Bind(relatedButton, {
-    title="Related setting", detail="Open a setting mentioned in this update.",
-})
-local legal = Style.Text(canvas,
+ns.Tooltips.Bind(relatedButton, function()return {
+    title=Tr("Related setting"), detail=Tr("Open a setting mentioned in this update."),
+}end)
+local legal = BindText(Style.Text(canvas,
     "Demo content only — not an actual changelog or released addon version.",
-    11, C.muted)
+    11, C.muted),"Demo content only — not an actual changelog or released addon version.")
 legal:SetJustifyH("CENTER")
 
 local selectedIndex = 1
@@ -454,12 +460,10 @@ local function Layout()
     versionBadge:ClearAllPoints()
     versionBadge:SetPoint("TOPLEFT", banner, "TOPLEFT",
         compact and 188 or 246, compact and -107 or -79)
-    local date = activeRelease and activeRelease.date or "Date not set"
+    local date = activeRelease and activeRelease.date or Tr("Date not set")
     local demo = not activeRelease or activeRelease.demo ~= false
-    local kind = demo and "DEMO NOTES" or "RELEASE NOTES"
-    bannerDate:SetText(compact and (date .. "  •  " .. kind) or
-        (date .. "  •  " .. kind ..
-            (demo and "  •  Fictional test update" or "")))
+    local kind = Tr(demo and "DEMO NOTES" or "RELEASE NOTES")
+    bannerDate:SetText(not compact and demo and Fmt("%s  •  %s  •  Fictional test update",date,kind) or Fmt("%s  •  %s",date,kind))
     if compact then
         summarySeparator:Hide()
         summaryDescription:ClearAllPoints()
@@ -551,10 +555,10 @@ root:HookScript("OnShow", LayoutWorkspace)
 
 local function Populate(release, index)
     activeRelease, selectedIndex = release, index
-    bannerTitle:SetText(release.title or release.version or "Patch Notes")
+    bannerTitle:SetText(release.title and Tr(release.title) or release.version or Tr("Patch Notes"))
     bannerVersion:SetText(release.version or "")
-    summaryDescription:SetText(release.overview or release.summary or "")
-    subheading:SetText("A more polished home for Duels updates.")
+    summaryDescription:SetText(Tr(release.overview or release.summary or ""))
+    subheading:SetText(Tr("A more polished home for Duels updates."))
 
     for i, item in ipairs(versions) do
         local current = i == index
@@ -568,9 +572,9 @@ local function Populate(release, index)
         row.frame:SetShown(entry ~= nil)
         if entry then
             row.art:SetSymbol(entry.symbol)
-            row.category:SetText(entry.category or "UPDATE")
-            row.title:SetText(entry.title or "")
-            row.description:SetText(entry.description or "")
+            row.category:SetText(Tr(entry.category or "UPDATE"))
+            row.title:SetText(Tr(entry.title or ""))
+            row.description:SetText(Tr(entry.description or ""))
             local linked = entry.target and Search.entries[entry.target] ~= nil
             row.frame.target = linked and entry.target or nil
             row.frame:EnableMouse(linked == true)
@@ -593,7 +597,7 @@ local function Populate(release, index)
             value = release.entries[i].title
         end
         label:SetShown(value ~= nil)
-        label:SetText(value or "")
+        label:SetText(Tr(value or ""))
     end
     PatchNotes.relatedTarget = nil
     for _, entry in ipairs(release.entries or {}) do
@@ -603,8 +607,8 @@ local function Populate(release, index)
         end
     end
     local hasSetting = PatchNotes.relatedTarget ~= nil
-    relatedHint:SetText(hasSetting and "Configure an option mentioned in this update."
-        or "No directly linked settings in this update.")
+    relatedHint:SetText(Tr(hasSetting and "Configure an option mentioned in this update."
+        or "No directly linked settings in this update."))
     relatedButton:SetShown(hasSetting)
     Layout()
 end

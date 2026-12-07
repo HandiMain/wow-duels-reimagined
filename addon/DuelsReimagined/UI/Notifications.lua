@@ -54,7 +54,7 @@ emblem:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon
 SmoothTexture(emblem)
 Position(emblem,panel,37,53,69,69)
 local function Label(text,size,color,x,y,w,h)
-    local v=S.Text(panel,text,size,color);v:SetJustifyH("CENTER");Position(v,panel,x,y,w,h);return v
+    local v=ns.NotificationContent.BindText(S.Text(panel,text,size,color),text);v:SetJustifyH("CENTER");Position(v,panel,x,y,w,h);return v
 end
 local category=Label("Addon update",13,C.pale,118,12,174,24)
 local heading=Label("",18,C.pale,120,48,264,32)
@@ -77,7 +77,7 @@ PromotionArt(55,-20,300,47,0,1,0,96/512,"ARTWORK",2)
 local rankArt=ns.CompetitiveUI.CreateRankEmblem(promotion,113,false)
 Position(rankArt,promotion,43,39,113,113)
 local function RankLabel(value,size,color,x,y,w,h)
-    local t=S.Text(promotion,value,size,color);t:SetJustifyH("CENTER")
+    local t=ns.NotificationContent.BindText(S.Text(promotion,value,size,color),value);t:SetJustifyH("CENTER")
     Position(t,promotion,x,y,w,h);return t
 end
 local rankCategory=RankLabel("",13,C.pale,76,-9,258,27)
@@ -129,7 +129,7 @@ achConnector:Hide();achGlow:SetAlpha(0)
 local achIcon=achievement:CreateTexture(nil,"OVERLAY");SmoothTexture(achIcon)
 Position(achIcon,achievement,11,35,96,96)
 local function AchLabel(value,size,color,x,y,w,h)
-    local t=S.Text(achievement,value,size,color);t:SetJustifyH("CENTER")
+    local t=ns.NotificationContent.BindText(S.Text(achievement,value,size,color),value);t:SetJustifyH("CENTER")
     Position(t,achievement,x,y,w,h)
     if S.ConstrainText then S.ConstrainText(t,w,h,8) end
     return t
@@ -153,7 +153,7 @@ WarnArt(warning,"ARTWORK",0,1,74,70,528,4,148,140)
 local warningConnector=WarnArt(card,"ARTWORK",147,64,26,22,684,4,52,43)
 warningConnector:Hide()
 local function WarnLabel(value,size,color,x,y,w,h)
-    local t=S.Text(warning,value,size,color);t:SetJustifyH("LEFT")
+    local t=ns.NotificationContent.BindText(S.Text(warning,value,size,color),value);t:SetJustifyH("LEFT")
     Position(t,warning,x,y,w,h)
     if S.ConstrainText then S.ConstrainText(t,w,h,8) end
     return t
@@ -173,7 +173,7 @@ local function Button(text,x,w,gold,fn)
         tx:SetTexCoord((ax+.5)/1024,(ax+279.5)/1024,448.5/512,503.5/512)
         local v=b.down and .74 or b.hover and 1 or .91;tx:SetVertexColor(v,v,v,1)
     end
-    local label=S.Text(b,text,12,C.text);label:SetAllPoints(b);label:SetJustifyH("CENTER")
+    local label=ns.NotificationContent.BindText(S.Text(b,text,12,C.text),text);label:SetAllPoints(b);label:SetJustifyH("CENTER")
     if label.SetJustifyV then label:SetJustifyV("MIDDLE") end
     b:SetScript("OnEnter",function() b.hover=true;Paint() end)
     b:SetScript("OnLeave",function() b.hover=false;b.down=false;Paint() end)
@@ -213,45 +213,45 @@ local function Paint(m)
     for _,region in ipairs({recordIcon,recordArrow,recordTitle,recordOld,recordNew,recordExtra}) do Visible(region,record) end
     if record then
         Position(close,panel,WIDTH-29,8,23,23)
-        rankCategory:SetText(m.preview and "PREVIEW: Personal record" or "NEW PERSONAL RECORD")
+        rankCategory:SetText(content.Text(m.preview and "PREVIEW: Personal record" or "NEW PERSONAL RECORD"))
         RecordCell(recordIcon,m.record.index)
-        recordTitle:SetText(m.record.label)
+        recordTitle:SetText(content.Text(m.record.label))
         local R=ns.PersonalRecords
         recordOld:SetText(R.Format(m.record.key,m.record.old))
         recordNew:SetText(R.Format(m.record.key,m.record.new))
-        recordExtra:SetText(m.extra>0 and ("+"..m.extra..(m.extra==1 and " more record" or " more records")) or "")
+        recordExtra:SetText(m.extra>0 and content.Format(m.extra==1 and "+%d more record" or "+%d more records",m.extra) or "")
         rankHalo:SetVertexColor(1,.73,.28,1)
     elseif warned then
         Position(close,panel,294,9,21,22)
-        warningTitle:SetText(m.title)
+        warningTitle:SetText(content.Title(m))
         content.Fit(warningDescription,content.Words(m),213,23,8,true)
     elseif achieved then
         Position(close,panel,WIDTH-27,32,19,19)
-        achCategory:SetText(m.testTournament and (m.privateTest and "PRIVATE TEST: Achievement" or "LOCAL TEST: Achievement") or m.preview and "PREVIEW: Achievement unlocked" or m.achievement.category=="Challenges" and "CHALLENGE MILESTONE" or "ACHIEVEMENT UNLOCKED")
+        achCategory:SetText(content.Text(m.testTournament and (m.privateTest and "PRIVATE TEST: Achievement" or "LOCAL TEST: Achievement") or m.preview and "PREVIEW: Achievement unlocked" or m.achievement.category=="Challenges" and "CHALLENGE MILESTONE" or "ACHIEVEMENT UNLOCKED"))
         Visible(achIcon,true);Visible(achDescription,true);Visible(achPoints,true);Visible(achPointsLabel,true)
         ns.AchievementUI.PaintAchievementIcon(achIcon,m.achievement.id,false,achievement)
-        achTitle:SetText(m.achievement.title)
+        achTitle:SetText(content.Text(m.achievement.title))
         content.Fit(achDescription,content.Words(m),208,40,8,true)
-        achPoints:SetText(m.testTournament and "TEST" or "+"..(m.combinedPoints or m.achievement.points))
+        achPoints:SetText(m.testTournament and content.Text("TEST") or "+"..(m.combinedPoints or m.achievement.points))
         local rarityColors={{1,.78,.36},{.57,1,.43},{.39,.70,1},{.80,.48,1},{1,.67,.22}}
         local color=rarityColors[m.achievement.rarity] or rarityColors[1]
         achGlow:SetVertexColor(color[1],color[2],color[3],1)
     elseif ranked then
         Position(close,panel,WIDTH-29,8,23,23)
-        rankCategory:SetText(m.preview and "PREVIEW: Rank promotion" or "RANK PROMOTION")
+        rankCategory:SetText(content.Text(m.preview and "PREVIEW: Rank promotion" or "RANK PROMOTION"))
         rankArt.Paint(m.newRank)
-        newRank:SetText(m.newRank.label)
+        newRank:SetText(content.Text(m.newRank.label))
         local color=rankColors[m.newRank.name] or C.pale
         newRank:SetTextColor(unpack(color))
         rankHalo:SetVertexColor(color[1],color[2],color[3],1)
-        transition:SetText(m.oldRank.label.." > "..m.newRank.label)
-        congrats:SetText(m.rankContext or "Congratulations!")
-        ratingGain:SetText("+"..m.gain.." rating"..(m.rating and (" • "..m.rating.." total") or ""))
+        transition:SetText(content.Format("%s > %s",content.Text(m.oldRank.label),content.Text(m.newRank.label)))
+        congrats:SetText(content.Text(m.rankContext or "Congratulations!"))
+        ratingGain:SetText(content.RatingText(m))
         if S.ConstrainText then S.ConstrainText(congrats,222,24,9);S.ConstrainText(ratingGain,232,25,9) end
     else
         Position(close,panel,WIDTH-35,12,18,18)
-        category:SetText(tournament and (m.productionTournament and "Tournament" or m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update")
-        heading:SetText(m.title)
+        category:SetText(content.Text(tournament and (m.productionTournament and "Tournament" or m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update"))
+        heading:SetText(content.Title(m))
         content.Fit(description,content.Words(m),264,56,9,true)
     end
     if panel.rewardHit then panel.rewardHit:SetShown(achieved and content.Destination(m,true)~=nil and m.rewardTarget~=nil) end
@@ -268,7 +268,7 @@ end
         panel.rewardHit:RegisterForClicks("LeftButtonUp")
         panel.rewardHit:SetScript("OnClick",function()if actions.reward then actions.reward()end end)
         panel.rewardHit:Hide()
-        if ns.Tooltips then ns.Tooltips.Bind(panel.rewardHit,{title="Unlocked reward",detail="Click to open your reward collection.",outsideWindow=true}) end
+        if ns.Tooltips then ns.Tooltips.Bind(panel.rewardHit,function()return {title=ns.NotificationContent.Text("Unlocked reward"),detail=ns.NotificationContent.Text("Click to open your reward collection."),outsideWindow=true}end) end
         actions.hoverTargets={panel.rewardHit,updateAction,updateDismiss,close}
     else
         for _,button in ipairs({updateAction,updateDismiss,close}) do button:EnableMouse(false) end
@@ -668,7 +668,7 @@ local function Update()
             if not queue[i].preview and queue[i].version and
                 ns.UpdateNotices.Compare(n.version,queue[i].version)==1 then table.remove(queue,i) end
         end
-        Enqueue({id="update:"..n.version,version=n.version,title="Version "..n.version.." reported",
+        Enqueue({id="update:"..n.version,version=n.version,mine=n.mine,title="Version "..n.version.." reported",
             body="You have "..n.mine..". Two peers report a newer version.\nCheck the official release page."})
     end
     Pump()
@@ -849,7 +849,7 @@ local function Announce(event,key,title,body,warning,personal,private,production
     end
     if not assignment and tournamentAnnouncements[key] then return false end
     local ok=Enqueue({id="preview:tournament:"..event..":"..key,kind=warning and "warning" or "tournament",
-        tournamentPreview=true,productionTournament=production==true,privateTest=private==true and not production,personalTournament=personal==true,preview=not production,title=title,warningAction=warningAction,body=body..(production and "" or private and "\nPrivate test only" or "\nLocal test only"),
+        tournamentPreview=true,productionTournament=production==true,privateTest=private==true and not production,personalTournament=personal==true,preview=not production,title=title,warningAction=warningAction,body=body..(production and "" or "\n"..ns.NotificationContent.Text(private and "Private test only" or "Local test only")),localizedBody=true,
         readyAssignment=assignment,readyEvent=assignment and event or nil})
     -- The queue/current/seen ledger already deduplicates action notices.
     -- If discarded before presentation, a truly ready assignment may return.
@@ -898,14 +898,14 @@ function N.OnTournamentProgress(p,visible)
     if p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT" then
         local production=p.scope=="TOURNAMENT"
         if p.bracket.state=="completed" and p.bracket.champion then
-            Announce(id,p.finalized and "finalized" or "private-final",p.finalized and "Tournament complete" or "Final result reported",(p.names[p.bracket.champion] or "Winner")..(p.finalized and " - finalized result" or " - organizer log; awaiting confirmation"),false,false,true,production)
+            Announce(id,p.finalized and "finalized" or "private-final",p.finalized and "Tournament complete" or "Final result reported",ns.NotificationContent.Format(p.finalized and "%s - finalized result" or "%s - organizer log; awaiting confirmation",p.names[p.bracket.champion] or ns.NotificationContent.Text("Winner")),false,false,true,production)
         elseif production then
             local assignment=ns.NotificationContent.TournamentReadyKey(p)
             if assignment then
-                Announce(id,"private-ready:"..assignment,"Your match is ready","Challenge your assigned opponent.",false,true,true,true,nil,assignment)
+                Announce(id,"private-ready:"..assignment,"Your match is ready",ns.NotificationContent.Text("Challenge your assigned opponent."),false,true,true,true,nil,assignment)
             end
         elseif p.role=="player" and not p.broadcast and p.assignmentStatus=="Both players ready" and p.match then
-            Announce(id,"private-ready:"..p.match.id..":"..p.bracket.revision,"Your match is ready","Challenge your assigned opponent.",false,true,true,false)
+            Announce(id,"private-ready:"..p.match.id..":"..p.bracket.revision,"Your match is ready",ns.NotificationContent.Text("Challenge your assigned opponent."),false,true,true,false)
         end
         return
     end
@@ -915,15 +915,15 @@ function N.OnTournamentProgress(p,visible)
         if current and current.personalTournament then Clear();Pump() end
     end
     if p.bracket.state=="completed" and p.bracket.champion then
-        Announce(id,"champion","Tournament complete",(p.names[p.bracket.champion] or "Winner").." is champion")
+        Announce(id,"champion","Tournament complete",ns.NotificationContent.Format("%s is champion",p.names[p.bracket.champion] or ns.NotificationContent.Text("Winner")))
         N.CheckTournamentAwards(id,p)
     elseif p.role=="player" and not p.broadcast then
         if p.state=="eliminated" then
-            Announce(id,"eliminated","Tournament result","You are eliminated. Keep watching the remaining matches.",false,true)
+            Announce(id,"eliminated","Tournament result",ns.NotificationContent.Text("You are eliminated. Keep watching the remaining matches."),false,true)
         elseif p.match then
-            Announce(id,"ready:"..p.match.id,"Your match is ready",p.match.opponent.."\nBest of "..p.match.bestOf,false,true)
+            Announce(id,"ready:"..p.match.id,"Your match is ready",ns.NotificationContent.Format("%s\nBest of %d",p.match.opponent,p.match.bestOf),false,true)
         elseif p.upcoming then
-            Announce(id,"upcoming:"..p.upcoming.id,"Get ready for the next round","Your opponent is being decided.",false,true)
+            Announce(id,"upcoming:"..p.upcoming.id,"Get ready for the next round",ns.NotificationContent.Text("Your opponent is being decided."),false,true)
         end
     end
 end
@@ -934,11 +934,11 @@ function N.OnTournamentGrace(o)
     local name=p.names[o.player] or "Test player"
     local key="grace:"..o.match..":"..tostring(o.sequence or 0)..":"..o.notice
     if o.notice=="started" then
-        Announce(o.event,key,"Player disconnected",name.." has five minutes to reconnect.",true)
+        Announce(o.event,key,"Player disconnected",ns.NotificationContent.Format("%s has five minutes to reconnect.",name),true)
     elseif o.notice=="reconnected" then
-        Announce(o.event,key,"Player reconnected",name.." is back.",false)
+        Announce(o.event,key,"Player reconnected",ns.NotificationContent.Format("%s is back.",name),false)
     elseif o.notice=="forfeited" then
-        Announce(o.event,key,"Match forfeited",name.." did not reconnect in time.",true)
+        Announce(o.event,key,"Match forfeited",ns.NotificationContent.Format("%s did not reconnect in time.",name),true)
     end
 end
 function N.ClearPrivateTournamentGrace(event,match,sequence)
@@ -954,14 +954,16 @@ function N.OnPrivateTournamentGrace(o)
     if not p or p.event.id~=o.event then return end
     local name=p.names[o.player] or "Player"
     local key="private-grace:"..o.match..":"..tostring(o.sequence or 0)..":"..o.notice
-    local prefix=o.reported and "Organizer reports: " or ""
+    local function Report(text)
+        return o.reported and ns.NotificationContent.Format("Organizer reports: %s",text) or text
+    end
     local production=o.scope=="TOURNAMENT"
     if o.notice=="started" then
-        Announce(o.event,key,"Player disconnected",prefix..name.." has a reconnect window.",true,false,true,production,"reconnect")
+        Announce(o.event,key,"Player disconnected",Report(ns.NotificationContent.Format("%s has a reconnect window.",name)),true,false,true,production,"reconnect")
     elseif o.notice=="reconnected" then
-        Announce(o.event,key,"Player reconnected",prefix..name.." is back.",false,false,true,production)
+        Announce(o.event,key,"Player reconnected",Report(ns.NotificationContent.Format("%s is back.",name)),false,false,true,production)
     elseif o.notice=="forfeited" then
-        Announce(o.event,key,"Match forfeited",prefix..name.." did not reconnect in time.",true,false,true,production,"bracket")
+        Announce(o.event,key,"Match forfeited",Report(ns.NotificationContent.Format("%s did not reconnect in time.",name)),true,false,true,production,"bracket")
     end
 end
 function N.PreviewTournamentReady()
@@ -972,7 +974,7 @@ function N.PreviewTournamentReady()
     local p=ns.TournamentRegistration and ns.TournamentRegistration.PreviewSnapshot()
     if not p or p.scope~="SIMULATED" or p.role~="player" or not p.match then return false,"No local test match ready." end
     return Enqueue({id="preview:tournament-ready",kind="tournament",preview=true,
-        title="Your match is ready",body=p.match.opponent.."\nBest of "..p.match.bestOf.." - Local test only"})
+        title="Your match is ready",body=ns.NotificationContent.Format("%s\nBest of %d - Local test only",p.match.opponent,p.match.bestOf),localizedBody=true})
 end
 function N.PreviewWarning()
     if not PREVIEW_ENABLED or not ready then return false,"Preview unavailable" end
@@ -1006,7 +1008,7 @@ local function BuildInstanceNotice()
     icon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
     Position(icon,f,14,17,40,40)
     local function Line(value,size,color,y,h)
-        local label=S.Text(f,value,size,color)
+        local label=ns.NotificationContent.BindText(S.Text(f,value,size,color),value)
         Position(label,f,66,y,256,h);label:SetJustifyH("LEFT");label:SetWordWrap(false)
         if S.ConstrainText then S.ConstrainText(label,256,h,8) end
         return label
@@ -1025,7 +1027,7 @@ function N.ShowInstanceNotice(kind)
     if not label or Settings.Get("duelHUDInstanceNotice")~=true or not C_Timer or type(C_Timer.NewTimer)~="function" then return false end
     N.HideInstanceNotice()
     if not instanceNotice then BuildInstanceNotice() end
-    instanceLine:SetText("Hidden in this "..label..".")
+    instanceLine:SetText(ns.NotificationContent.Text("Hidden in this "..label.."."))
     instanceProgress:SetSize(312,2)
     instanceNotice:Show()
     local t

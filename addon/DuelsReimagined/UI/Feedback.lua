@@ -1,4 +1,10 @@
 local _, ns = ...
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) end
+    return region
+end
 -- Small UI-only feedback layer. All transitions use the existing Motion owner,
 -- all persistent discovery acknowledgements go through Settings, and nothing
 -- here updates gameplay, networking, character data or minimap positioning.
@@ -140,7 +146,7 @@ function Feedback.NewBadge(parent, id, nearTitle)
         badge:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 6, 7)
     end
     Style.Fill(badge, C.gold)
-    local text = Style.Text(badge, "NEW", 10, C.buttonText)
+    local text = BindText(Style.Text(badge, "NEW", 10, C.buttonText),"NEW")
     text:SetPoint("CENTER")
     text:SetJustifyH("CENTER")
     badges[id] = badge
@@ -190,7 +196,7 @@ preview:SetSize(208, 114)
 preview:SetFrameLevel(Window.frame:GetFrameLevel() + 40)
 preview:EnableMouse(false)
 Style.Skin(preview, C.nav, { corner=9, edge=C.goldDim, shine=0.21, shade=0.18 })
-local title = Style.Text(preview, "WIDGET PREVIEW", 12, C.gold)
+local title = BindText(Style.Text(preview, "WIDGET PREVIEW", 12, C.gold),"WIDGET PREVIEW")
 title:SetPoint("TOPLEFT", preview, "TOPLEFT", 13, -10)
 local badgeIcon = preview:CreateTexture(nil, "ARTWORK")
 badgeIcon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
@@ -206,9 +212,7 @@ local function PaintWidgetPreview()
     local size = math.min(67, Settings.Get("widgetSize"))
     badgeIcon:SetSize(size, size)
     badgeIcon:SetAlpha(math.max(0.10, 1 - Settings.Get("widgetTransparency")))
-    previewInfo:SetText(math.floor(Settings.Get("widgetSize") + 0.5) ..
-        " px\n" .. math.floor(Settings.Get("widgetTransparency") * 100 + 0.5) ..
-        "% fade")
+    previewInfo:SetText(Fmt("%d px\n%d%% fade",math.floor(Settings.Get("widgetSize") + 0.5),math.floor(Settings.Get("widgetTransparency") * 100 + 0.5)))
 end
 function Feedback.RefreshWidgetPreview()
     if preview:IsShown() then PaintWidgetPreview() end
@@ -475,7 +479,7 @@ local function BuildDiscovery()
     end
     local close=Style.Action(hint,"X","footer",{plate="studioControl",fontSize=12,text=C.pale,tooltip=false})
     close:SetSize(24,22);close:SetPoint("TOPRIGHT",hint,"TOPRIGHT",-10,-9);close:SetScript("OnClick",Dismiss)
-    local got=Style.Action(hint,"Got it","footer",{plate="studioPrimary",fontSize=13,text=C.buttonText,tooltip=false})
+    local got=Style.Action(hint,Tr("Got it"),"footer",{plate="studioPrimary",fontSize=13,text=C.buttonText,tooltip=false})
     got:SetSize(96,28);got:SetPoint("BOTTOMRIGHT",hint,"BOTTOMRIGHT",-14,11);got:SetScript("OnClick",Dismiss)
     hintEvents=CreateFrame("Frame")
     hintEvents:SetScript("OnEvent",Feedback.HideDiscovery)
@@ -503,7 +507,7 @@ function Feedback.ShowDiscoveryOnOpen()
             or not current or not current:IsVisible() or not Pending(spec) then
             Feedback.HideDiscovery();return
         end
-        hintTitle:SetText(spec.title);hintBody:SetText(spec.body)
+        hintTitle:SetText(Tr(spec.title));hintBody:SetText(Tr(spec.body))
         if Style.ConstrainText then
             Style.ConstrainText(hintTitle,268,26,13,false)
             Style.ConstrainText(hintBody,296,57,11,true)

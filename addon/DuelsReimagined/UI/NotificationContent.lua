@@ -2,6 +2,23 @@ local _,ns=...
 -- Wording and presentation policy only. The existing Notifications owner
 -- retains its single bounded queue, timers, audio, and lifecycle.
 local C={};ns.NotificationContent=C
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) end
+    return region
+end
+C.Text,C.Format,C.BindText=Tr,Fmt,BindText
+function C.Title(m)
+    return m.version and Fmt("Version %s reported",m.version) or Tr(m.title or "Notification")
+end
+function C.Body(m)
+    if m.version and m.mine then return Fmt("You have %s. Two peers report a newer version.\nCheck the official release page.",m.mine) end
+    return m.localizedBody and (m.body or "") or Tr(m.body or "")
+end
+function C.RatingText(m)
+    return m.rating and Fmt("+%d rating • %d total",m.gain,m.rating) or Fmt("+%d rating",m.gain)
+end
 local function num(v)return type(v)=="number" and v==v and math.abs(v)<math.huge end
 local function copy(t)
     local result={}
@@ -32,28 +49,28 @@ function C.AchievementWords(row)
     if not row then return "" end
     if row.earned and not row.hidden and not row.unavailable and not row.testOnly then
         local n=row.target
-        if row.id=="begin" then return "You've completed your first recorded duel."
-        elseif row.id=="first" then return "You've recorded your first victory."
-        elseif row.id=="rematch" then return "You won after losing to the same opponent."
+        if row.id=="begin" then return Tr("You've completed your first recorded duel.")
+        elseif row.id=="first" then return Tr("You've recorded your first victory.")
+        elseif row.id=="rematch" then return Tr("You won after losing to the same opponent.")
         elseif num(n) and n>0 and n%1==0 then
             local spec=row.description or ""
-            if spec=="Complete "..n.." duels." then return string.format("You've completed %d duels.",n) end
-            if spec=="Win "..n.." duels." then return string.format("You've won %d duels.",n) end
-            if spec=="Win "..n.." consecutive duels." then return string.format("You've reached a %d-duel winning streak.",n) end
+            if spec=="Complete "..n.." duels." then return Fmt("You've completed %d duels.",n) end
+            if spec=="Win "..n.." duels." then return Fmt("You've won %d duels.",n) end
+            if spec=="Win "..n.." consecutive duels." then return Fmt("You've reached a %d-duel winning streak.",n) end
             if row.category=="Challenges" and num(row.progress) and row.progress>=n then
-                return spec.." Completed: "..n.." / "..n.."."
+                return Fmt("%s Completed: %d / %d.",Tr(spec),n,n)
             end
         end
     end
-    return row.description or ""
+    return Tr(row.description or "")
 end
 function C.WarningWords(m)
     -- Only established event types get advice. No invented cause or
     -- automatic ranked warnings from mere target/range changes.
-    local body=m.body or ""
-    if m.warningAction=="reconnect" then return body.." Wait for their return.",body
-    elseif m.warningAction=="bracket" then return body.." Check the bracket.",body
-    elseif m.warningAction=="history" then return body.." Check Match History.",body end
+    local body=C.Body(m)
+    if m.warningAction=="reconnect" then return Fmt("%s Wait for their return.",body),body
+    elseif m.warningAction=="bracket" then return Fmt("%s Check the bracket.",body),body
+    elseif m.warningAction=="history" then return Fmt("%s Check Match History.",body),body end
     return body,body
 end
 function C.Words(m)
@@ -61,8 +78,8 @@ function C.Words(m)
     if m.kind=="achievement" and m.achievement then
         local row=m.achievement
         local words=C.AchievementWords(row)
-        local reward=m.rewardText and ("Unlocked: "..m.rewardText) or nil
-        local group=m.related and #m.related>0 and ("+"..#m.related.." related achievements") or nil
+        local reward=m.rewardText and Fmt("Unlocked: %s",m.rewardText) or nil
+        local group=m.related and #m.related>0 and Fmt("+%d related achievements",#m.related) or nil
         local full=words
         if reward then full=full.."\n"..reward end
         if group then full=full.."\n"..group end
@@ -70,16 +87,16 @@ function C.Words(m)
         if reward and group then add(out,reward.."\n"..group) end
         if reward then add(out,reward) end
         if group then add(out,group.."\n"..words);add(out,group) end
-        add(out,words);add(out,row.description)
+        add(out,words);add(out,Tr(row.description))
         if row.category=="Challenges" and row.earned and num(row.target) and row.target>0 then
-            add(out,"Completed: "..row.target.." / "..row.target)
+            add(out,Fmt("Completed: %d / %d",row.target,row.target))
         end
         return out,full
     elseif m.kind=="warning" then
         local full,short=C.WarningWords(m)
         add(out,full);add(out,short);return out,full
     end
-    add(out,m.body or "");return out,m.body or ""
+    local body=C.Body(m);add(out,body);return out,body
 end
 -- Use the shared typography fitter, then choose a shorter *whole sentence*
 -- only when client text measurement says the preferred wording clips.
@@ -162,14 +179,14 @@ end
 function C.Tooltip(m)
     if not m then return nil end
     local _,detail=C.Words(m)
-    local title=m.achievement and m.achievement.title or m.newRank and m.newRank.label or m.title or "Notification"
-    if m.kind=="promotion" then detail=(m.rankContext or "Rank promotion").."\n+"..m.gain.." rating"..(m.rating and (" • "..m.rating.." total") or "") end
+    local title=m.achievement and Tr(m.achievement.title) or m.newRank and Tr(m.newRank.label) or C.Title(m)
+    if m.kind=="promotion" then detail=Tr(m.rankContext or "Rank promotion").."\n"..C.RatingText(m) end
     if m.related then
         for _,r in ipairs(m.related)do
-            detail=detail.."\n"..r.achievement.title..(r.rewardText and (" — Unlocked: "..r.rewardText) or "")
+            detail=detail.."\n"..(r.rewardText and Fmt("%s — Unlocked: %s",Tr(r.achievement.title),r.rewardText) or Tr(r.achievement.title))
         end
     end
-    if C.Destination(m) then detail=detail.."\nClick to open." end
+    if C.Destination(m) then detail=detail.."\n"..Tr("Click to open.") end
     return {title=title,detail=detail,outsideWindow=true}
 end
 -- Group newly observed same-category milestones from the same dated

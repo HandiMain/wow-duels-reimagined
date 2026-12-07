@@ -1,5 +1,10 @@
 local _, ns = ...
 local Style, Chrome, Motion = ns.Style, ns.Chrome, ns.Motion
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) end
+    return region
+end
 
 -- Native Blizzard Settings launcher. Approved arena artwork (2026-12-01).
 -- Scenic art, branding, empty button plates and native input stay separate.
@@ -50,7 +55,7 @@ local function Label(text, x, y, width, height, size, face, color)
     label:SetJustifyV("MIDDLE")
     label:SetWordWrap(false)
     label:SetText(text)
-    return label
+    return BindText(label,text)
 end
 Label("Your dueling hub in World of Warcraft.", 312, 150.5, 285, 20, 13,
     "Fonts\\FRIZQT__.TTF", { .95, .88, .75, 1 })
@@ -123,6 +128,7 @@ end
 -- Reuse the shared Action label/input owner and the approved silhouettes.
 local function PlatedButton(caption, art, x, y, width, height)
     local button = Style.Action(layout, caption, "landing-art")
+    BindText(button.label,caption)
     button:SetSize(width, height)
     button:ClearAllPoints()
     button:SetPoint("TOPLEFT", layout, "TOPLEFT", x, -y)
@@ -273,7 +279,7 @@ panel:SetScript("OnEvent", ScaleChanged)
 
 local function Notice(msg)
     if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffffcf84Duels Reimagined:|r " .. msg)
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffcf84Duels Reimagined:|r " .. Tr(msg))
     end
 end
 local function InCombat()

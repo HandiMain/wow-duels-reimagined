@@ -1,4 +1,5 @@
 local _, ns = ...
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
 
 -- Adapted from Handi's previous addon minimap/access-widget architecture.
 -- ONE owner for both entry points; saved values live only in Core/Settings.
@@ -305,11 +306,9 @@ local function ConnectClick(button, isWidget)
         local opened = ns.Window and ns.Window.frame and ns.Window.frame:IsShown()
         return {
             title = "Duels Reimagined",
-            detail = (opened and "Left-click: Close the window." or
-                "Left-click: Open the window.") .. "\n" ..
-                (not isWidget and "Right-click: Quick actions.\n" or "") ..
-                (isWidget and "Drag: Move the floating widget." or
-                    "Drag: Move around the minimap."),
+            detail = Tr(opened and "Left-click: Close the window." or "Left-click: Open the window.") .. "\n" ..
+                (not isWidget and (Tr("Right-click: Quick actions.").."\n") or "") ..
+                Tr(isWidget and "Drag: Move the floating widget." or "Drag: Move around the minimap."),
             outsideWindow = true,
             anchor = "LEFT",
         }

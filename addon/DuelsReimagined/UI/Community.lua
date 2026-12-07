@@ -7,6 +7,12 @@ local Widgets, Search = ns.Widgets, ns.Search
 local C = Style.color
 local Community = {}
 ns.Community = Community
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) end
+    return region
+end
 
 local GITHUB = "https://github.com/HandiMain/wow-duels-reimagined/issues/new?template="
 local LINKS = {
@@ -42,9 +48,9 @@ local function Entry(item)
     if type(item) == "string" then return item, nil end
     if type(item) ~= "table" or type(item.name) ~= "string" then return nil end
     if type(item.prs) == "number" then
-        return item.name, item.prs == 1 and "1 PR" or (item.prs .. " PRs")
+        return item.name, Fmt(item.prs==1 and "%d PR" or "%d PRs",item.prs)
     elseif type(item.reports) == "number" then
-        return item.name, item.reports == 1 and "1 report" or (item.reports .. " reports")
+        return item.name, Fmt(item.reports==1 and "%d report" or "%d reports",item.reports)
     elseif type(item.ref) == "number" then
         return item.name, "#" .. item.ref
     end
@@ -62,9 +68,9 @@ root:Hide()
 local communityIcon = Chrome.Icon(root, "Community")
 communityIcon:SetSize(34, 34)
 communityIcon:SetPoint("TOPLEFT", root, "TOPLEFT", 23, -16)
-local communityHeading = Style.Text(root, "Community", 26, C.pale, nil, "display")
+local communityHeading = BindText(Style.Text(root, "Community", 26, C.pale, nil, "display"),"Community")
 communityHeading:SetPoint("TOPLEFT", root, "TOPLEFT", 64, -16)
-local communityTagline = Style.Text(root, "The people shaping Duels Reimagined.", 13, C.text)
+local communityTagline = BindText(Style.Text(root, "The people shaping Duels Reimagined.", 13, C.text),"The people shaping Duels Reimagined.")
 communityTagline:SetPoint("TOPLEFT", communityHeading, "BOTTOMLEFT", 0, -3)
 
 -- Artwork was previously stretched across every available width. Restrict the
@@ -184,12 +190,10 @@ local function Action(kind, heading, xOffset)
     artTex:SetTexCoord(x / 1024, (x + 308) / 1024, 0, 60 / 128)
     artTex:EnableMouse(false)
     Chrome.Sharp(artTex)
-    ns.Tooltips.Bind(btn, {
-        title=heading,
-        detail=(kind == "bug" and "Get a link to report a bug on GitHub."
-            or "Get a link to suggest an improvement.") ..
-            " Copy the URL with Ctrl+C, then open it in your browser.",
-    })
+    ns.Tooltips.Bind(btn, function()return {
+        title=Tr(heading),
+        detail=Tr(kind=="bug" and "Get a link to report a bug on GitHub. Copy the URL with Ctrl+C, then open it in your browser." or "Get a link to suggest an improvement. Copy the URL with Ctrl+C, then open it in your browser."),
+    }end)
     return btn
 end
 
@@ -235,12 +239,12 @@ for i, def in ipairs(statDefs) do
     local value = Style.Text(cell, "—", 23, C.gold)
     value:SetPoint("TOPLEFT", cell, "TOPLEFT", 104, -8)
     value:SetPoint("TOPRIGHT", cell, "TOPRIGHT", -8, -8)
-    local label = Style.Text(cell, def.label, 12, C.text)
+    local label = BindText(Style.Text(cell, def.label, 12, C.text),def.label)
     label:SetPoint("TOPLEFT", cell, "TOPLEFT", 104, -34)
     label:SetPoint("TOPRIGHT", cell, "TOPRIGHT", -8, -34)
     label:SetWordWrap(false)
-    ns.Tooltips.Bind(cell, { title=def.label,
-        detail=def.tooltip .. " Counts come from the GitHub snapshot bundled with this addon build." })
+    ns.Tooltips.Bind(cell, function()return { title=Tr(def.label),
+        detail=Fmt("%s Counts come from the GitHub snapshot bundled with this addon build.",Tr(def.tooltip)) }end)
     if i > 1 then
         local separator = Style.Fill(cell, C.goldDim, "ARTWORK")
         separator:ClearAllPoints()
@@ -348,9 +352,9 @@ listing:Hide()
 
 local function UpdateList(data)
     local entries = Entries(data)
-    listTitle:SetText(data.title)
-    listHint:SetText(data.hint)
-    listEmpty:SetText(data.empty)
+    listTitle:SetText(Tr(data.title))
+    listHint:SetText(Tr(data.hint))
+    listEmpty:SetText(Tr(data.empty))
     listEmpty:SetShown(#entries == 0)
     for i = 1, math.max(#entries, #rows) do
         local r = Row(i)

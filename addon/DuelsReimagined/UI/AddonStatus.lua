@@ -8,6 +8,12 @@ local C = Style.color
 local Cards = ns.CompetitorCards
 local Status = {}
 ns.AddonStatus = Status
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) end
+    return region
+end
 
 local root = CreateFrame("Frame", nil, Window.content)
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Addon Status",root) end
@@ -23,10 +29,10 @@ mark:ClearAllPoints()
 mark:SetSize(7, 7)
 mark:SetPoint("BOTTOMRIGHT", emblem, "BOTTOMRIGHT", -1, 1)
 
-local heading = Style.Text(root, "Addon Status", 27, C.pale, nil, "display")
+local heading = BindText(Style.Text(root, "Addon Status", 27, C.pale, nil, "display"),"Addon Status")
 heading:SetPoint("TOPLEFT", root, "TOPLEFT", 69, -17)
-local subtitle = Style.Text(root,
-    "See which party or raid members are using Duels Reimagined.", 13, C.text)
+local subtitle = BindText(Style.Text(root,
+    "See which party or raid members are using Duels Reimagined.", 13, C.text),"See which party or raid members are using Duels Reimagined.")
 subtitle:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -4)
 local divider = Chrome.Divider(root, 500, 14)
 divider:SetPoint("TOPLEFT", root, "TOPLEFT", 24, -99)
@@ -71,7 +77,7 @@ Style.Skin(panel, C.window, {
 local partyIcon = Chrome.Icon(panel, "Community")
 partyIcon:SetSize(31, 31)
 partyIcon:SetPoint("TOPLEFT", panel, "TOPLEFT", 19, -13)
-local panelHeading = Style.Text(panel, "Your Party", 21, C.pale, nil, "display")
+local panelHeading = BindText(Style.Text(panel, "Your Party", 21, C.pale, nil, "display"),"Your Party")
 panelHeading:SetPoint("LEFT", partyIcon, "RIGHT", 9, 0)
 local panelDetail = Style.Text(panel, "", 12, C.muted)
 panelDetail:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -18, -23)
@@ -83,9 +89,9 @@ columns:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -13, -65)
 columns:SetHeight(39)
 Style.Fill(columns, C.nav)
 Style.Border(columns, C.goldDim)
-local columnName = Style.Text(columns, "PLAYER", 13, C.gold)
-local columnState = Style.Text(columns, "ADDON STATUS", 13, C.gold)
-local columnVersion = Style.Text(columns, "VERSION", 13, C.gold)
+local columnName = BindText(Style.Text(columns, "PLAYER", 13, C.gold),"PLAYER")
+local columnState = BindText(Style.Text(columns, "ADDON STATUS", 13, C.gold),"ADDON STATUS")
+local columnVersion = BindText(Style.Text(columns, "VERSION", 13, C.gold),"VERSION")
 columnName:SetPoint("LEFT", columns, "LEFT", 58, 0)
 
 local rows = {}
@@ -130,8 +136,8 @@ local function Row(index)
             unknown="The player's addon has not been confirmed.",
             offline="Blizzard reports this group member is offline.",
         }
-        return { title=data.fullName or data.name or "Player",
-            detail=descriptions[data.status] or descriptions.unknown,
+        return { title=data.fullName or data.name or Tr("Player"),
+            detail=Tr(descriptions[data.status] or descriptions.unknown),
             anchor="RIGHT" }
     end)
     rows[index] = row
@@ -143,8 +149,8 @@ empty:SetJustifyH("CENTER")
 empty:SetWordWrap(true)
 empty:SetPoint("TOP", columns, "BOTTOM", 0, -38)
 
-local note = Style.Text(root,
-    "No response does not mean the addon is missing.", 13, C.text)
+local note = BindText(Style.Text(root,
+    "No response does not mean the addon is missing.", 13, C.text),"No response does not mean the addon is missing.")
 note:SetJustifyH("CENTER")
 note:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", 32, 65)
 note:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -32, 65)
@@ -154,9 +160,11 @@ local check = Style.Action(root, "Check Again", "footer", {
     fill=C.button, edge=C.gold, light=C.goldDim,
     dark=C.window, hover=C.selected, text=C.pale,
 })
+BindText(check.label,"Check Again")
 check:SetSize(196, 36)
 check:SetPoint("BOTTOMRIGHT", root, "BOTTOM", -6, 20)
 local diagnostics=Style.Action(root,"Diagnostics","footer",{plate="dark"})
+BindText(diagnostics.label,"Diagnostics")
 diagnostics:SetSize(196,36)
 diagnostics:SetPoint("BOTTOMLEFT",root,"BOTTOM",6,20)
 diagnostics:SetScript("OnClick",function() ns.DiagnosticsUI.Open() end)
@@ -167,21 +175,19 @@ local lastMessage
 ns.Tooltips.Bind(check, function()
     local snap = Presence.GetSnapshot()
     if snap.mode ~= "party" and snap.mode ~= "raid" then
-        return { title="Check Again",
-            detail="Join a party or raid to check other members." }
+        return { title=Tr("Check Again"),
+            detail=Tr("Join a party or raid to check other members.") }
     end
     if not snap.complete then
-        return { title="Check Again",
-            detail="Wait until the group roster is available." }
+        return { title=Tr("Check Again"),
+            detail=Tr("Wait until the group roster is available.") }
     end
     if snap.transport ~= "ready" then
-        return { title="Check Again",
-            detail="Blizzard's addon communication is " ..
-                (snap.transport or "unavailable") .. ". Try again later." }
+        return { title=Tr("Check Again"),
+            detail=Fmt("Blizzard's addon communication is %s. Try again later.",Tr(snap.transport or "unavailable")) }
     end
-    return { title="Check Again",
-        detail="Ask group members running Duels Reimagined to reply. " ..
-            "Checks are rate-limited, and an unanswered request proves nothing." }
+    return { title=Tr("Check Again"),
+        detail=Tr("Ask group members running Duels Reimagined to reply. Checks are rate-limited, and an unanswered request proves nothing.") }
 end)
 
 local SCROLL_STEP = 42
@@ -268,7 +274,7 @@ local function DrawRow(row, member, index)
     row.member = member
     row.watermark:SetShown(panel:GetWidth()>=1000 and Cards.KnownClass(member.classFile))
     Cards.Paint(row.card,member.classFile,member.status=="self",false)
-    row.classLabel:SetText(member.class or Cards.ClassLabel(member.classFile))
+    row.classLabel:SetText(member.class or Tr(Cards.ClassLabel(member.classFile)))
     Cards.Icon(row.watermark,member.classFile)
     local wr,wg,wb=Cards.Color(member.classFile);row.watermark:SetVertexColor(wr,wg,wb,1);row.watermark:SetAlpha(.10)
     row:ClearAllPoints()
@@ -282,8 +288,8 @@ local function DrawRow(row, member, index)
         row.portrait:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
         row.portrait:SetTexCoord(0, 1, 0, 1)
     end
-    row.name:SetText(member.status == "self" and "You" or
-        (member.name or "Unknown player"))
+    row.name:SetText(member.status == "self" and Tr("You") or
+        (member.name or Tr("Unknown player")))
     local classColor = RAID_CLASS_COLORS and RAID_CLASS_COLORS[member.classFile or ""]
     if classColor and member.status ~= "self" then
         row.name:SetTextColor(classColor.r, classColor.g, classColor.b)
@@ -292,13 +298,13 @@ local function DrawRow(row, member, index)
     end
     local color = colors[member.status] or colors.unknown
     Cards.StatusIcon(row.dot,member.status)
-    row.state:SetText(statusNames[member.status] or "Not confirmed")
+    row.state:SetText(Tr(statusNames[member.status] or "Not confirmed"))
     row.state:SetTextColor(unpack(color))
     local details={self="Your game client",confirmed="Addon response received",checking="Waiting for reply",unknown="No confirmed response",offline="Player is offline"}
-    row.detail:SetText(details[member.status] or details.unknown)
+    row.detail:SetText(Tr(details[member.status] or details.unknown))
     row.version:SetText(member.version or
         ((member.status == "self" or member.status == "confirmed")
-            and "Not reported" or "—"))
+            and Tr("Not reported") or "—"))
     row:Show()
 end
 
@@ -308,17 +314,16 @@ local function Refresh(force)
     local snap = Presence.GetSnapshot()
     local hasGroup = snap.mode == "party" or snap.mode == "raid"
     local count = hasGroup and snap.complete and #snap.members or 0
-    panelHeading:SetText(snap.mode == "raid" and "Your Raid" or
-        snap.mode == "party" and "Your Party" or "Your Group")
-    panelDetail:SetText(count > 0 and (count .. " MEMBERS") or "")
+    panelHeading:SetText(Tr(snap.mode == "raid" and "Your Raid" or
+        snap.mode == "party" and "Your Party" or "Your Group"))
+    panelDetail:SetText(count > 0 and Fmt("%d MEMBERS",count) or "")
     columns:SetShown(count > 0)
     if not hasGroup then
-        empty:SetText("Join a party or raid to check which members use Duels Reimagined.")
+        empty:SetText(Tr("Join a party or raid to check which members use Duels Reimagined."))
     elseif not snap.complete then
-        empty:SetText("Group information is temporarily unavailable. " ..
-            "Wait for Blizzard to refresh the roster.")
+        empty:SetText(Tr("Group information is temporarily unavailable. Wait for Blizzard to refresh the roster."))
     elseif count == 0 then
-        empty:SetText("No group members were reported.")
+        empty:SetText(Tr("No group members were reported."))
     else
         empty:SetText("")
     end
@@ -338,13 +343,13 @@ local function Refresh(force)
     for i=1,count do local key=snap.members[i].status or "unknown";if totals[key]~=nil then totals[key]=totals[key]+1 end end
     local summaryKeys={"confirmed","checking","unknown","offline","self"}
     Cards.StatusIcon(summaryCells[1].icon,"self")
-    summaryCells[1].value:SetText(snap.mode=="raid" and "Raid Summary" or "Party Summary")
+    summaryCells[1].value:SetText(Tr(snap.mode=="raid" and "Raid Summary" or "Party Summary"))
     summaryCells[1].value:SetTextColor(unpack(C.pale))
-    summaryCells[1].label:SetText(count.." members")
+    summaryCells[1].label:SetText(Fmt("%d members",count))
     for i,key in ipairs(summaryKeys)do
         local cell=summaryCells[i+1]
         cell.value:SetText(tostring(totals[key]));cell.value:SetTextColor(unpack(colors[key]))
-        cell.label:SetText(statusNames[key]);Cards.StatusIcon(cell.icon,key)
+        cell.label:SetText(Tr(statusNames[key]));Cards.StatusIcon(cell.icon,key)
     end
     summary:SetShown(count>0)
     panel:ClearAllPoints();panel:SetPoint("TOP",canvas,"TOP",0,count>0 and -104 or 0)
@@ -354,15 +359,15 @@ local function Refresh(force)
     check:SetEnabled(canCheck)
     check:SetAlpha(canCheck and 1 or 0.48)
     if not hasGroup then
-        note:SetText("Group detection works on Retail and Forever.")
+        note:SetText(Tr("Group detection works on Retail and Forever."))
     elseif not snap.complete then
-        note:SetText("The group roster must be readable before checking.")
+        note:SetText(Tr("The group roster must be readable before checking."))
     elseif snap.transport == "restricted" then
-        note:SetText("Blizzard restricts addon messages on trial accounts and in some PvP areas.")
+        note:SetText(Tr("Blizzard restricts addon messages on trial accounts and in some PvP areas."))
     elseif snap.transport ~= "ready" then
-        note:SetText("Addon communication is unavailable: " .. tostring(snap.transport))
+        note:SetText(Fmt("Addon communication is unavailable: %s",Tr(tostring(snap.transport))))
     else
-        note:SetText(lastMessage or "No response does not mean the addon is missing.")
+        note:SetText(lastMessage or Tr("No response does not mean the addon is missing."))
     end
     Layout(force)
 end
@@ -371,13 +376,13 @@ ns.UIRefresh.Register("Addon Status",function()return root:IsVisible()end,functi
 local function CheckNow()
     local accepted, reason = Presence.CheckNow()
     if accepted then
-        lastMessage = "Check sent. Waiting for group members to respond."
+        lastMessage = Tr("Check sent. Waiting for group members to respond.")
     elseif reason == "cooldown" then
-        lastMessage = "Already checked recently. Try again in a moment."
+        lastMessage = Tr("Already checked recently. Try again in a moment.")
     elseif reason == "restricted" then
-        lastMessage = "Blizzard restricts addon communication for this account or area."
+        lastMessage = Tr("Blizzard restricts addon communication for this account or area.")
     else
-        lastMessage = "Check unavailable: " .. (reason or "unknown reason")
+        lastMessage = Fmt("Check unavailable: %s",Tr(reason or "unknown reason"))
     end
     ns.UIRefresh.Run("Addon Status")
 end
