@@ -4,7 +4,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 
 ## Resume here
 
-**Active reference: ForeverCCG. Next recommendation: R07 — Interactive first-duel practice (CC08 / F109 + CC10 / F110 + CC11 / F111).** R01, R04–R06 skipped; R02–R03 automated pass, owner advanced, live verification pending. Remaining recommendations are IDEA / UNDECIDED, not concept or build approval. Review one at a time; update this pointer after each explicit decision. Each retained item must still survive a focused Polestar-first/current-owner check immediately before design and implementation. If new evidence shows duplication, infeasibility or no meaningful benefit, remove the proposal instead of presenting it merely to fill a list. Preserve its disposition in the decision log; do not silently renumber retained IDs.
+**Curated inspiration review CLOSED. All seven recommendations decided.** R01 and R04–R07 skipped; R02 and R03 implemented and automated pass, live verification pending. No remaining active candidates. Next priority is existing-feature verification and polish, not new feature work; no additional implementation authorized by closure. Consult the release verification register for outstanding tests.
 
 ## What qualifies
 
@@ -25,7 +25,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 | 4 | R04 | WP06 / F080 + WP07 / F081 | Wrong-target reminder during duels | SKIP |
 | 5 | R05 | WY01 / F010 + WY13 / F092 | Protect existing waypoints | SKIP |
 | 6 | R06 | LU10 / F105 | Actual-size Studio previews | SKIP |
-| 7 | R07 | CC08 / F109 + CC10 / F110 + CC11 / F111 | Interactive first-duel practice | IDEA |
+| 7 | R07 | CC08 / F109 + CC10 / F110 + CC11 / F111 | Interactive first-duel practice | SKIP |
 
 ### DeathNote — R01: Combat Review recording summary
 
@@ -110,3 +110,5 @@ Release-critical issues (evidence contradiction, peer convergence, privacy, comp
 2026-12-07 — Owner skipped R05. Existing explicit Set Waypoint action retained; no additional confirmation. No runtime change. Next R06.
 
 2026-12-07 — Owner skipped R06: existing Edit Mode already provides actual-size previews. No runtime change. Next R07, last curated candidate.
+
+2026-12-07 — Owner skipped R07: existing Handbook and Studio already meet onboarding and preview needs. Curated roadmap CLOSED: 2 implemented with automated pass (R02, R03), 5 skipped (R01, R04–R07). Live verification pending; no new runtime change, release, or implementation authorization.
