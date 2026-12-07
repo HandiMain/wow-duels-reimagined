@@ -1058,8 +1058,8 @@ function Options.RefreshHUDModified()
     end
 end
 
-function Options.RefreshBoundaryModified()
-    if previewPanel then previewPanel.Refresh() end
+function Options.RefreshBoundaryModified(skipPreview)
+    if previewPanel and not skipPreview then previewPanel.Refresh() end
     for _,entry in ipairs(boundarySliders) do
         local row,key=entry[1],entry[2]
         if not row:IsDragging() then row:SetValue(Settings.Get(key)) end
@@ -1155,7 +1155,8 @@ function Options.RefreshIntegrations()
 end
 
 function Options.Refresh()
-    Options.RefreshBoundaryModified()
+    -- Refresh the existing Studio once, after all preference controls settle.
+    Options.RefreshBoundaryModified(true)
     local ready = Theme.IsAvailable()
     local compartmentAvailable = AddonCompartmentFrame and
         type(AddonCompartmentFrame.RegisterAddon) == "function"

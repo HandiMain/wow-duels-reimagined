@@ -81,6 +81,7 @@ UI\Fonts.lua
 UI\Style.lua
 UI\Narrative.lua
 UI\Motion.lua
+UI\RefreshQueue.lua
 UI\LivingSurfaces.lua
 UI\Tooltips.lua
 UI\Chrome.lua

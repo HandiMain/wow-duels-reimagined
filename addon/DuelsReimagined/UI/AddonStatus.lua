@@ -203,8 +203,15 @@ scroll:SetScript("OnMouseWheel", function(self, delta)
 end)
 scroll:SetScript("OnVerticalScroll", function() scrollbar:Refresh() end)
 
-local function Layout()
+local lastLayout
+local function Layout(force)
+    if not root:IsVisible() then return end
     local width = math.max(1, scroll:GetWidth())
+    local geometry={width,scroll:GetHeight(),#rows,canvas:GetHeight(),ns.Settings.Get("fontScale")}
+    if not force and ns.UIRefresh.Same(lastLayout,geometry,{1,2,3,4,5}) then
+        ns.UIRefresh.Mark("Addon Status","layoutSkipped");ClampScroll();scrollbar:Refresh();return
+    end
+    lastLayout=geometry
     local display = math.max(310, math.min(1440, width - 36))
     summary:SetWidth(display)
     local cellW=display/6
@@ -257,6 +264,7 @@ local statusNames = {
 }
 local function DrawRow(row, member, index)
     row.member = member
+    row.watermark:SetShown(panel:GetWidth()>=1000 and Cards.KnownClass(member.classFile))
     Cards.Paint(row.card,member.classFile,member.status=="self",false)
     row.classLabel:SetText(member.class or Cards.ClassLabel(member.classFile))
     Cards.Icon(row.watermark,member.classFile)
@@ -292,8 +300,9 @@ local function DrawRow(row, member, index)
     row:Show()
 end
 
-local function Refresh()
-    if not root:IsShown() then return end
+local rowFields={"guid","name","fullName","class","classFile","status","version"}
+local function Refresh(force)
+    if not root:IsVisible() then ns.UIRefresh.Mark("Addon Status","hidden");return end
     local snap = Presence.GetSnapshot()
     local hasGroup = snap.mode == "party" or snap.mode == "raid"
     local count = hasGroup and snap.complete and #snap.members or 0
@@ -312,8 +321,17 @@ local function Refresh()
         empty:SetText("")
     end
     empty:SetShown(count == 0)
-    for i = 1, count do DrawRow(Row(i), snap.members[i], i) end
-    for i = count + 1, #rows do rows[i]:Hide() end
+    local changed=0
+    for i=1,count do
+        local row,member=Row(i),snap.members[i]
+        if force or not row:IsShown() or not ns.UIRefresh.Same(row.member,member,rowFields) then
+            DrawRow(row,member,i);changed=changed+1
+        else row.member=member;ns.UIRefresh.Mark("Addon Status","rowsSkipped") end
+    end
+    for i=count+1,#rows do
+        if rows[i]:IsShown() then rows[i]:Hide();rows[i].member=nil;changed=changed+1 end
+    end
+    ns.UIRefresh.Mark("Addon Status",changed==0 and "unchanged" or (force or changed>=count) and "full" or "partial")
     local totals={self=0,confirmed=0,checking=0,unknown=0,offline=0}
     for i=1,count do local key=snap.members[i].status or "unknown";if totals[key]~=nil then totals[key]=totals[key]+1 end end
     local summaryKeys={"confirmed","checking","unknown","offline","self"}
@@ -344,9 +362,10 @@ local function Refresh()
     else
         note:SetText(lastMessage or "No response does not mean the addon is missing.")
     end
-    Layout()
+    Layout(force)
 end
 
+ns.UIRefresh.Register("Addon Status",function()return root:IsVisible()end,function()Refresh(false)end)
 local function CheckNow()
     local accepted, reason = Presence.CheckNow()
     if accepted then
@@ -358,7 +377,7 @@ local function CheckNow()
     else
         lastMessage = "Check unavailable: " .. (reason or "unknown reason")
     end
-    Refresh()
+    ns.UIRefresh.Run("Addon Status")
 end
 check:SetScript("OnClick", CheckNow)
 
@@ -366,11 +385,12 @@ local unsubscribe
 root:SetScript("OnShow", function()
     lastMessage = nil
     if not unsubscribe then
-        unsubscribe = Presence.Subscribe(Refresh)
+        unsubscribe = Presence.Subscribe(function()ns.UIRefresh.Request("Addon Status")end)
     end
-    Refresh()
+    ns.UIRefresh.Cancel("Addon Status");Refresh(true)
 end)
 root:SetScript("OnHide", function()
+    ns.UIRefresh.Cancel("Addon Status");lastLayout=nil
     if unsubscribe then unsubscribe(); unsubscribe = nil end
     if ns.Tooltips then ns.Tooltips.Hide(nil, true) end
 end)
@@ -379,7 +399,7 @@ scroll:SetScript("OnSizeChanged", function() Layout() end)
 function Status.Show(on)
     root:SetShown(on == true)
 end
-function Status.Refresh() Refresh() end
+function Status.Refresh() ns.UIRefresh.Cancel("Addon Status");Refresh(true) end
 function Status.GetPageScroll(page)
     return page == "status" and scroll:GetVerticalScroll() or 0
 end

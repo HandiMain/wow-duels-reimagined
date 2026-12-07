@@ -411,8 +411,13 @@ local function Position(frame,x,y,w,h)
     frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",x,-y)
     frame:SetSize(w,h)
 end
-local function Layout()
+local lastLayout
+local function Layout(force)
+    if not root:IsVisible() then return end
     local w=UsableCanvasWidth()
+    local signature={w,scroll:GetHeight(),active,Engine.InArena(),Engine.GetConfig("player").bracket,Engine.GetConfig("host").bracket,ns.Settings.Get("fontScale")}
+    if not force and ns.UIRefresh.Same(lastLayout,signature,{1,2,3,4,5,6,7}) then ns.UIRefresh.Mark("War Games layout","layoutSkipped");return end
+    lastLayout=signature
     -- Scroll child spans the viewport while panels and VS remain inside
     -- the scrollbar-safe content width. Prevents auto-size reflow overlap.
     canvas:SetWidth(w+SCROLLBAR_GUTTER)
@@ -497,15 +502,13 @@ scroll:SetScript("OnMouseWheel",function(self,delta)
     scrollbar:Refresh()
 end)
 scroll:SetScript("OnVerticalScroll",function() scrollbar:Refresh() end)
-scroll:SetScript("OnSizeChanged",function()
-    if root:IsShown() then Layout(); scrollbar:Refresh() end
-end)
-root:HookScript("OnSizeChanged",function()
-    if root:IsShown() then Layout(); scrollbar:Refresh() end
-end)
+ns.UIRefresh.Register("War Games layout",function()return root:IsVisible()end,function()Layout();scrollbar:Refresh()end)
+local function RequestLayout()ns.UIRefresh.Request("War Games layout")end
+scroll:SetScript("OnSizeChanged",RequestLayout)
+root:HookScript("OnSizeChanged",RequestLayout)
 
 function View.Refresh()
-    if not root:IsShown() then return end
+    if not root:IsVisible() then return end
     local inArena=Engine.InArena()
     if inArena and ns.WarGamesArenaPicker then
         ns.WarGamesArenaPicker.Close()
@@ -599,8 +602,7 @@ function View.Refresh()
     hostStatus:SetShown(active=="host" and inArena)
     vs:SetShown(inArena or active=="host")
 
-    Layout()
-    scrollbar:Refresh()
+    ns.UIRefresh.Run("War Games layout")
 end
 local function Visible(tab)
     if ns.WarGamesArenaPicker then ns.WarGamesArenaPicker.Close() end
@@ -625,17 +627,15 @@ function View.SetPageScroll(_,value)
 end
 root:SetScript("OnShow",function()
     if not unsubscribe then unsubscribe=Engine.Subscribe(View.Refresh) end
+    lastLayout=nil
     Engine.InvalidateFriends()
     Engine.Refresh()
     -- One single next-frame reflow resolves first-show order where anchors
     -- are not yet measured. No timers loop or stay active while hidden.
-    if C_Timer and type(C_Timer.After)=="function" then
-        C_Timer.After(0,function()
-            if root:IsShown() then Layout(); scrollbar:Refresh() end
-        end)
-    end
+    RequestLayout()
 end)
 root:SetScript("OnHide",function()
+    ns.UIRefresh.Cancel("War Games layout");lastLayout=nil
     if unsubscribe then unsubscribe(); unsubscribe=nil end
     if ns.WarGamesArenaPicker then ns.WarGamesArenaPicker.Close() end
     Widgets.CloseChoices()

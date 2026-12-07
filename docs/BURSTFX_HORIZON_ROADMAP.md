@@ -653,7 +653,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H24 — Community and Release Stories
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Community / visual. **Priority:** Medium. **Complexity / gates:** Low–medium.
+**Decision / status:** SKIPPED; Patch Notes redesign deferred. **Area:** Community / visual. **Priority:** Medium. **Complexity / gates:** Low–medium.
 
 - **What / behavior:** A small curated feed of actual update highlights, supported events and verified community announcements in Community or Patch Notes.
 - **Why useful:** Make changes easier to discover without overwhelming players with long patch lists.
@@ -663,7 +663,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H25 — Contextual Feature Guide Cards
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** UX. **Priority:** Medium. **Complexity / gates:** Low–medium.
+**Decision / status:** SKIPPED. **Area:** UX. **Priority:** Medium. **Complexity / gates:** Low–medium.
 
 - **What / behavior:** Provide short expandable help and a deep link to the relevant existing Handbook chapter beside complex features.
 - **Why useful:** Players learn a specific workflow without rereading the entire tutorial.
@@ -673,7 +673,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H26 — Semantic Toast Framing
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual. **Priority:** Medium. **Complexity / gates:** Low–medium.
+**Decision / status:** SKIPPED. **Area:** Visual. **Priority:** Medium. **Complexity / gates:** Low–medium.
 
 - **What / behavior:** Give warnings, accomplishments and informational events appropriate restrained framing while keeping the accepted bronze notification identity.
 - **Why useful:** Recognize urgency quickly without reading every notification.
@@ -681,15 +681,16 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 - **Reference leads and existing owners:** modules/Augment/ToastStyles/AugmentToastStyles.lua 171–181; modules/Augment/Alerts/AugmentAlertsQueue.lua; Polestar/UI/Toasts.lua 214–350; DR UI/Notifications.lua, NotificationContent.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
-### H27 — Scoped UI Refresh Batching
+### H27 — Intelligent UI Refresh & Performance Optimization
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / performance. **Priority:** Critical. **Complexity / gates:** Medium; measured only.
+**Decision / status:** BUILD AUTHORIZED; initial scoped implementation pending live verification. **Area:** Technical / performance. **Priority:** Critical. **Complexity / gates:** Medium; measured only.
 
 - **What / behavior:** Coalesce bursts of changes into one refresh of the affected visible page or section.
 - **Why useful:** Prevent unnecessary layout churn during repeated events or preference updates.
 - **How we would improve/adapt it:** Measure current bottlenecks first; reuse existing refresh methods and dirty flags, cancel on hide/combat, keep important state transitions immediate. No permanent OnUpdate, global rewrite or delayed gameplay truth. Compare before/after offline counts and live performance later.
-- **Reference leads and existing owners:** modules/Focus/FocusEvents.lua 117–151; modules/Echo/EchoRedraw.lua 28–63; Social Diary Core/People.lua 1–14; DR UI/Navigation.lua, Options.lua, CompetitiveUI.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+- **Reference leads:** Polestar Party.lua and PartyPanel.lua; Horizon FocusEvents.lua and EchoRedraw.lua. Adopt scoped dirty work, not permanent polling.
+- **Initial implementation:** one bounded, one-shot presentation scheduler; immediate explicit actions; Addon Status event coalescing and changed-row painting; War Games resize coalescing and geometry comparison; remove double Studio refresh; inspector-only counters and timer timing; cancellation on hide and combat suspension. Existing Group revision checks, War Games gameplay batching, and visibility-owned Motion remain independent.
+- **Evidence:** detached scheduler regression fixture and static contracts added. Full Lua 5.1 compilation and live measurements not established; no claimed FPS improvement. Expand to additional pages only after measurements and verification; preserve selection, input, and gameplay transitions.
 
 ### H28 — Reusable Row Pool Contracts
 

@@ -69,8 +69,8 @@ class AddonStatusUIContracts(unittest.TestCase):
                       "Group information is temporarily unavailable.",
                       "Blizzard restricts addon messages on trial accounts and in some PvP areas."):
             self.assertIn(label, page)
-        self.assertIn('if not root:IsShown() then return end', page)
-        self.assertIn('unsubscribe = Presence.Subscribe(Refresh)', page)
+        self.assertIn('if not root:IsVisible() then', page)
+        self.assertIn('unsubscribe = Presence.Subscribe(function()ns.UIRefresh.Request("Addon Status")end)', page)
         self.assertIn('if unsubscribe then unsubscribe(); unsubscribe = nil end', page)
         self.assertIn('check:SetEnabled(canCheck)', page)
         self.assertIn('reason == "cooldown"', page)

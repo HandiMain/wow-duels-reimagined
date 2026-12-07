@@ -108,6 +108,14 @@ function P.Bind(frame,script,owner,fn)
 end
 function P.IsActive()return session~=nil and session.active==true end
 function P.HasReport()return session~=nil end
+-- UI scope counters exist only inside the current recording. No player data.
+function P.RecordRefresh(key,metric,value)
+    local s=session;if not s or not s.active then return end
+    s.refresh=s.refresh or {}
+    local row=s.refresh[key] or {};s.refresh[key]=row
+    row[metric]=(row[metric] or 0)+value
+    if metric=="milliseconds" then row.peak=math.max(row.peak or 0,value)end
+end
 function P.SetStoppedObserver(fn)stoppedObserver=type(fn)=="function" and fn or nil end
 function P.Stop(reason)
     local s=session
@@ -176,6 +184,13 @@ function P.Report()
     for i=0,math.min(s.spikeTotal,MAX_SPIKES)-1 do
         local r=s.spikes[(s.spikeTotal-1-i)%MAX_SPIKES+1]
         lines[#lines+1]=string.format("%s: %.3f ms (own %.3f ms)",r.name,r.ms,r.own)
+    end
+    lines[#lines+1]="";lines[#lines+1]="UI REFRESH — sampled scoped presentation only"
+    local keys={};for key in pairs(s.refresh or {})do keys[#keys+1]=key end;table.sort(keys)
+    if #keys==0 then lines[#lines+1]="No instrumented refresh activity observed."end
+    for _,key in ipairs(keys)do
+        local r=s.refresh[key]
+        lines[#lines+1]=string.format("%s: requests %d | executed %d | combined %d | hidden %d | cancelled %d | unchanged %d | partial %d | full %d | rows skipped %d | layouts skipped %d | total %.3f ms | peak %.3f ms | errors %d",key,r.requested or 0,r.actual or 0,r.coalesced or 0,r.hidden or 0,r.cancelled or 0,r.unchanged or 0,r.partial or 0,r.full or 0,r.rowsSkipped or 0,r.layoutSkipped or 0,r.milliseconds or 0,r.peak or 0,r.errors or 0)
     end
     lines[#lines+1]="";lines[#lines+1]="Use existing Performance / Sample Memory / Full Scan for native aggregate CPU, cached memory and resource counts. Timers, unregistered scripts and secure hooks are not separately attributed. Reload discards recording."
     return table.concat(lines,"\n")
