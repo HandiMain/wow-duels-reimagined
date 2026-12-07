@@ -4,6 +4,15 @@ local _,ns=...
 local P={};ns.OptionsPreview=P
 local S,W,M,C=ns.Settings,ns.Widgets,ns.Motion,ns.Style.color
 local Style=ns.Style
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) else region:SetText(source) end
+    return region
+end
+local function ChoiceLabels(choices)
+    return W.LocalizedChoices and W.LocalizedChoices(choices) or choices
+end
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local function Tex(parent,file,w,h,layer)
     local t=parent:CreateTexture(nil,layer or "ARTWORK")
@@ -11,7 +20,7 @@ local function Tex(parent,file,w,h,layer)
     return t
 end
 local function Text(parent,value,size,color,w,h,x,y)
-    local t=Style.Text(parent,value,size,color)
+    local t=Style.Text(parent,Tr(value),size,color)
     t:SetSize(w,h);t:SetPoint("CENTER",parent,"CENTER",x,y);t:SetJustifyH("CENTER")
     return t
 end
@@ -54,7 +63,7 @@ local function Boundary(parent)
         for i,t in ipairs(segments) do t:SetShown(i<=math.min(24,math.ceil(d/80*24)));t:SetVertexColor(unpack(c)) end
         local distance=ns.DuelBoundary.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),true)
         label:SetText(distance or "")
-        caption:SetText(state=="return" and "BACK IN BOUNDS" or stage=="outside" and "RETURN NOW" or stage=="near" and "APPROACHING EDGE" or "INSIDE BOUNDARY")
+        caption:SetText(Tr(state=="return" and "BACK IN BOUNDS" or stage=="outside" and "RETURN NOW" or stage=="near" and "APPROACHING EDGE" or "INSIDE BOUNDARY"))
         caption:SetTextColor(unpack(c))
         map:SetShown(S.Get("boundaryMinimap")==true)
         local rr=42;local cx=-rr*d/80*.8;local size=2.5*(S.Get("boundaryRingThickness") or 1)
@@ -161,10 +170,10 @@ function P.Create(parent,onClose)
     drape:SetPoint("TOPRIGHT",header,"TOPRIGHT",-1,0);drape:SetSize(212,58)
     local crest=Style.StudioGlyph(header,0,39)
     crest:SetPoint("LEFT",header,"LEFT",8,0)
-    local heading=Style.Text(header,"Customization Studio",22,C.pale);heading:SetPoint("TOPLEFT",header,"TOPLEFT",50,-5);heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-5);heading:SetHeight(25);heading:SetWordWrap(false)
-    local subtitle=Style.Text(header,"Customize visuals and sounds together.",12,C.text)
+    local heading=BindText(Style.Text(header,"Customization Studio",22,C.pale),"Customization Studio");heading:SetPoint("TOPLEFT",header,"TOPLEFT",50,-5);heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-5);heading:SetHeight(25);heading:SetWordWrap(false)
+    local subtitle=BindText(Style.Text(header,"Customize visuals and sounds together.",12,C.text),"Customize visuals and sounds together.")
     subtitle:SetPoint("TOPLEFT",header,"TOPLEFT",53,-33);subtitle:SetPoint("TOPRIGHT",header,"TOPRIGHT",-40,-33);subtitle:SetHeight(18);subtitle:SetWordWrap(false)
-    local close=Style.StudioAction(f,"×",nil,false)
+    local close=Style.StudioAction(f,Tr("×"),nil,false)
     close:SetSize(26,26);close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-9)
     close:SetFrameLevel(header:GetFrameLevel()+3)
     close:SetScript("OnClick",onClose)
@@ -203,7 +212,7 @@ function P.Create(parent,onClose)
     Style.Skin(viewport,{.012,.011,.010,1},{corner=8,edge=C.goldDim,shine=0,shade=0})
     local previewEdge=viewport:CreateTexture(nil,"ARTWORK",nil,-7)
     previewEdge:SetAllPoints(viewport);previewEdge:SetTexture(MEDIA.."DuelResultVignette.tga");previewEdge:Hide()
-    local hint=Style.Text(f,"Sample only · no duel activity",11,C.muted)
+    local hint=Style.Text(f,Tr("Sample only · no duel activity"),11,C.muted)
     hint:SetPoint("BOTTOM",f,"BOTTOM",0,9);hint:SetJustifyH("CENTER")
     local picker,variant,play,world
     local winButton,loseButton
@@ -212,7 +221,7 @@ function P.Create(parent,onClose)
         if flow.runner then flow.runner.Stop() end
         if flow.unsubscribe and not (colorEditor and colorEditor:IsShown()) then flow.unsubscribe();flow.unsubscribe=nil end
         flow.stage,flow.progress,flow.index=nil,nil,nil
-        if play then play.label:SetText(kind=="flow" and "Play full sequence" or "Play preview") end
+        if play then BindText(play.label,kind=="flow" and "Play full sequence" or "Play preview") end
         M.Stop(animationKey);playing=false;lastCue=nil
         if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if stepTimer then stepTimer:Cancel();stepTimer=nil end
@@ -277,7 +286,7 @@ function P.Create(parent,onClose)
         local progress=flow.stage and flow.progress or .38
         if not stage or stage.key=="interval" then
             for _,scene in pairs(scenes)do scene:Hide()end
-            hint:SetText(stage and "Sample duel · abbreviated · no duel activity" or "Enable an effect to preview the sequence.")
+            hint:SetText(Tr(stage and "Sample duel · abbreviated · no duel activity" or "Enable an effect to preview the sequence."))
         else
             local scene=ActiveScene(stage.key)
             local reduced=S.Get("reduceMotion")==true
@@ -298,11 +307,11 @@ function P.Create(parent,onClose)
             else
                 scene.Paint("achievement",not flow.stage and 1 or reduced and 1 or math.min(1,progress*stage.seconds/.32))
             end
-            hint:SetText((flow.stage and stage.label or "Ready to preview").." · Sample only")
+            hint:SetText(Fmt("%s · Sample only",flow.stage and stage.cue=="countdown" and Fmt("Countdown · %d",stage.arg) or Tr(flow.stage and stage.label or "Ready to preview")))
         end
         local safe=CanPlay()
         play:SetEnabled(safe and (playing or (Enabled()==true and C_Timer and type(C_Timer.NewTimer)=="function")))
-        if not safe then hint:SetText("Finish combat or your duel to preview.") end
+        if not safe then hint:SetText(Tr("Finish combat or your duel to preview.")) end
     end
     local function Paint(p)
         if not f:IsVisible() then return end
@@ -324,7 +333,7 @@ function P.Create(parent,onClose)
             PaintIntro("ranked",1,previewScope=="intro")
         else scene.Paint(state,p or 1) end
         scene:SetShown(Enabled()==true)
-        hint:SetText(Enabled() and "Sample only · no duel activity" or "Enable this effect to preview it.")
+        hint:SetText(Tr(Enabled() and "Sample only · no duel activity" or "Enable this effect to preview it."))
         play:SetEnabled(Enabled()==true and CanPlay())
     end
     local function GuardPreview()
@@ -340,6 +349,10 @@ function P.Create(parent,onClose)
     function f.Refresh()
         if not f:IsVisible() then return end
         Stop();appliedColors=S.GetEffectColors and S.GetEffectColors() or nil
+        -- Initial construction precedes saved locale resolution.
+        picker:SetChoices(ChoiceLabels(choices),kind)
+        if kind=="flow" then variant:SetChoices(ChoiceLabels(flowModes),flow.mode)
+        elseif states[kind] then variant:SetChoices(ChoiceLabels(states[kind]),state) end
         local showWorld=kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
         if world:IsShown()~=showWorld then world:SetShown(showWorld);f.Layout() end
         Paint();f.RefreshEditor(false)
@@ -348,16 +361,16 @@ function P.Create(parent,onClose)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if colorEditor and colorEditor:IsShown() and k~=kind then colorEditor.Cancel() end
         kind=k;state=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
-        play.label:SetText(k=="flow" and "Play full sequence" or "Play preview")
-        picker:SetChoices(choices,kind)
+        BindText(play.label,k=="flow" and "Play full sequence" or "Play preview")
+        picker:SetChoices(ChoiceLabels(choices),kind)
         variant:SetShown(k=="flow" or states[k]~=nil and k~="result")
-        variant.name:SetText(k=="flow" and "Mode" or "State")
+        BindText(variant.name,k=="flow" and "Mode" or "State")
         winButton:SetShown(k=="result" or k=="flow");loseButton:SetShown(k=="result" or k=="flow")
         winButton:SetAlpha(1);loseButton:SetAlpha(1)
         winButton.plate:SetStyle(state=="won" and "studioSelected" or "studioControl")
         loseButton.plate:SetStyle(state=="lost" and "studioSelected" or "studioControl")
-        if k=="flow" then variant:SetChoices(flowModes,flow.mode)
-        elseif states[k] then variant:SetChoices(states[k],state) end
+        if k=="flow" then variant:SetChoices(ChoiceLabels(flowModes),flow.mode)
+        elseif states[k] then variant:SetChoices(ChoiceLabels(states[k]),state) end
         world:SetShown(k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
         if colorButton then colorButton:SetShown(ColorEligible())end
         f.Layout();Paint();f.RefreshEditor(true)
@@ -366,14 +379,21 @@ function P.Create(parent,onClose)
     variant=W.ChoiceRow(f,"State","Choose a sample state.",function(v)
         if kind=="flow" then flow.mode=v;f.Select(kind,state) else f.Select(kind,v) end
     end,nil,false)
-    for _,r in ipairs({picker,variant}) do r.optionsDense=true;Style.ResizeText(r.name,14);r:UseStudioChrome() end
+    for _,r in ipairs({picker,variant}) do
+        if W.LocalizeRow then W.LocalizeRow(r) end
+        r.optionsDense=true;Style.ResizeText(r.name,14);r:UseStudioChrome()
+    end
     play=Style.StudioAction(f,"Play preview",7,true)
+    BindText(play.label,"Play preview")
     winButton=Style.StudioAction(f,"Victory",nil,false)
+    BindText(winButton.label,"Victory")
     loseButton=Style.StudioAction(f,"Defeat",nil,false)
+    BindText(loseButton.label,"Defeat")
     winButton:SetScript("OnClick",function()f.Select(kind=="flow" and "flow" or "result","won")end)
     loseButton:SetScript("OnClick",function()f.Select(kind=="flow" and "flow" or "result","lost")end)
     winButton.plate:SetStyle("studioSelected");loseButton:SetAlpha(1)
     local sync=Style.Action(f,"Sync sounds","footer",{plate="studioControl",studioFeedback=true,plateCorner=8,fontSize=13,text=C.pale,labelLeft=34,labelRight=7})
+    BindText(sync.label,"Sync sounds")
     local checkBox=CreateFrame("Frame",nil,sync);checkBox:SetSize(20,20);checkBox:SetPoint("LEFT",sync,"LEFT",11,0);checkBox:EnableMouse(false)
     Style.Plate(checkBox,"studioControl",{corner=4,layer="BACKGROUND"})
     sync.studioGlyph=Style.StudioGlyph(checkBox,9,16)
@@ -400,7 +420,7 @@ function P.Create(parent,onClose)
         if kind=="flow" then
             Stop();StopWorld()
             if not C_Timer or type(C_Timer.NewTimer)~="function" then return end
-            playing=true;play.label:SetText("Stop preview")
+            playing=true;BindText(play.label,"Stop preview")
             GuardPreview()
             if not flow.runner.Start(P.FlowStages(flow.mode,state,S.Get)) then Stop();Paint() end
             return
@@ -433,6 +453,7 @@ function P.Create(parent,onClose)
         end)
     end)
     world=Style.StudioAction(f,"Position compass",8,false)
+    BindText(world.label,"Position compass")
     world:SetScript("OnClick",function()
         if CanPlay() and ns.DuelBoundary then
             local ok,why=ns.DuelBoundary.TogglePreview()
@@ -441,6 +462,7 @@ function P.Create(parent,onClose)
         end
     end)
     colorButton=Style.StudioAction(f,"Effect colors",nil,false)
+    BindText(colorButton.label,"Effect colors")
     colorButton:SetScript("OnClick",function()
         if colorEditor and colorEditor:IsShown() then colorEditor.Cancel();return end
         if not ColorEligible() or not CanPlay() or not ns.EffectColorUI then return end
@@ -540,7 +562,7 @@ function P.Create(parent,onClose)
         f.RefreshEditor(false)
         if f:IsVisible() then Paint() end
     end
-    picker:SetChoices(choices,kind);variant:SetChoices(states.result,state);variant:Hide()
+    picker:SetChoices(ChoiceLabels(choices),kind);variant:SetChoices(ChoiceLabels(states.result),state);variant:Hide()
     world:Hide()
     f:SetScript("OnSizeChanged",f.Layout)
     f:SetScript("OnHide",function()Stop();StopWorld();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)

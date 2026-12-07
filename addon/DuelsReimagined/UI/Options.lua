@@ -2,6 +2,14 @@ local _, ns = ...
 local Style, Widgets, Motion = ns.Style, ns.Widgets, ns.Motion
 local C, Settings = Style.color, ns.Settings
 local Theme, Window, Fonts = ns.Theme, ns.Window, ns.Fonts
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function BindText(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) else region:SetText(source) end
+    return region
+end
+local function ChoiceLabels(choices)
+    return Widgets.LocalizedChoices and Widgets.LocalizedChoices(choices) or choices
+end
 
 local Options = {}
 ns.Options = Options
@@ -144,7 +152,7 @@ do
         card.optionsIcon=mark
         mark:SetPoint("LEFT",header,"LEFT",12,0)
         ns.Chrome.Sharp(mark)
-        local name=Style.Text(header,title,20,C.pale)
+        local name=BindText(Style.Text(header,title,20,C.pale),title)
         name:SetPoint("LEFT",header,"LEFT",61,0)
         name:SetPoint("RIGHT",header,"RIGHT",-15,0)
         name:SetJustifyH("LEFT");name:SetWordWrap(false)
@@ -152,7 +160,7 @@ do
         card.optionsHelp=help
         card.optionsCategory=title
         header:EnableMouse(true)
-        ns.Tooltips.Bind(header,{title=title,detail=help})
+        ns.Tooltips.Bind(header,function()return {title=Tr(title),detail=Tr(help)}end)
     end
     Section(typographyCard,"Appearance","appearance","Choose the interface font and text styling.")
     Section(behaviorCard,"Window Behavior","window","Control movement, motion and tooltips.")
@@ -180,6 +188,8 @@ local unavailable = "Enable EllesmereUI and its third-party skinning support to 
 local rows = {}
 
 local function MarkPosition(row, card, top)
+    if Widgets.LocalizeRow then Widgets.LocalizeRow(row) end
+    if row.label and row.label.GetText then BindText(row.label,row.label:GetText() or "") end
     row.optionsScroll, row.optionsY = card.scrollOwner, card.scrollTop - top
     return row
 end
@@ -641,7 +651,7 @@ do
     local function E(widget,visible) return {widget=widget,visible=visible} end
     local function A(widget,visible) return {widget=widget,action=true,visible=visible} end
     local function Sub(card,label)
-        local title=Style.Text(card,label,13,C.gold)
+        local title=BindText(Style.Text(card,label,13,C.gold),label)
         title:SetJustifyH("LEFT")
         return {widget=title,subheading=true}
     end
@@ -674,8 +684,8 @@ do
     resultSounds[4].gapBefore=5
     countdownSound[4].gapBefore=5
     -- Context supplies the effect name; retain full setting names in search and tooltips.
-    victoryAudio.pack.name:SetText("Victory effect");victoryAudio.channel.name:SetText("Victory channel")
-    defeatAudio.pack.name:SetText("Defeat effect");defeatAudio.channel.name:SetText("Defeat channel")
+    BindText(victoryAudio.pack.name,"Victory effect");BindText(victoryAudio.channel.name,"Victory channel")
+    BindText(defeatAudio.pack.name,"Defeat effect");BindText(defeatAudio.channel.name,"Defeat channel")
     local studioGroups={
         countdown={visual=countdownVisual,sound=countdownSound},
         showdown={visual={countdownVisual[1],countdownVisual[3],countdownVisual[4]},sound=countdownSound},
@@ -797,7 +807,7 @@ do
     settingsCard.optionsBand:SetHeight(38)
     local settingsIcon=Style.StudioGlyph(settingsCard.optionsBand,1,25)
     settingsIcon:SetPoint("LEFT",settingsCard.optionsBand,"LEFT",10,0)
-    local settingsTitle=Style.Text(settingsCard.optionsBand,"Interface",19,C.pale)
+    local settingsTitle=BindText(Style.Text(settingsCard.optionsBand,"Interface",19,C.pale),"Interface")
     settingsTitle:SetPoint("LEFT",settingsCard.optionsBand,"LEFT",42,0)
     settingsTitle:SetPoint("RIGHT",settingsCard.optionsBand,"RIGHT",-10,0)
     settingsTitle:SetJustifyH("LEFT")
@@ -833,7 +843,7 @@ do
         local slot=categoryIcons[selected.name]
         local x,y=slot%4,math.floor(slot/4)
         settingsIcon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
-        settingsTitle:SetText(selected.name)
+        BindText(settingsTitle,selected.name)
     end
     local function SelectGroup(g,immediate)
         Widgets.CloseChoices()
@@ -856,6 +866,7 @@ do
         g.card:Hide()
         local label=g.name=="Duel Preparation" and "Preparation" or g.name
         g.button=Style.StudioAction(appearance,label,categoryIcons[g.name],false)
+        BindText(g.button.label,label)
         g.button.plate:SetStyle("studioAccordion")
         g.button:SetScript("OnClick",function()
             if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
@@ -872,7 +883,7 @@ do
                 if entry.subheading or not block then
                     local card=Card(g.body,0,100)
                     local label=entry.subheading and entry.widget:GetText() or "General"
-                    local heading=Style.Text(card.optionsBand,label,16,C.pale)
+                    local heading=BindText(Style.Text(card.optionsBand,label,16,C.pale),label)
                     heading:SetPoint("LEFT",card.optionsBand,"LEFT",14,0)
                     block={card=card,entries={}};g.blocks[#g.blocks+1]=block
                     if entry.subheading then entry.widget:Hide() end
@@ -976,7 +987,7 @@ do
             card.optionsFace:SetTexCoord(.56,.69,.03125,.10)
             local icon=Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,25)
             icon:SetPoint("LEFT",card.optionsBand,"LEFT",10,0)
-            local title=Style.Text(card.optionsBand,label,19,C.pale);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)
+            local title=BindText(Style.Text(card.optionsBand,label,19,C.pale),label);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)
         end
         StudioHeading(visual,"Visuals");StudioHeading(sound,"Sounds")
         editorCards={visual=visual,sound=sound}
@@ -1069,7 +1080,7 @@ end
 
 do
 local function RefreshCombatVisuals()
-    countdownChoice:SetChoices(Settings.GetCountdownStyles(),Settings.Get("duelCountdownStyle"))
+    countdownChoice:SetChoices(ChoiceLabels(Settings.GetCountdownStyles()),Settings.Get("duelCountdownStyle"))
     countdownChoice:SetAvailable(true)
     countdownChoice:SetModified(Settings.IsModified("duelCountdownStyle"))
     countdownChoice.resetIcon:SetVertexColor(unpack(C.gold))
@@ -1086,7 +1097,7 @@ local function RefreshCombatVisuals()
         audio.pack:SetAvailable(on,"Enable the duel result and its sound first.")
         audio.pack:SetModified(Settings.IsModified(audio.packKey))
         audio.pack.resetIcon:SetVertexColor(unpack(C.gold))
-        audio.channel:SetChoices(Settings.GetCountdownChannels(),Settings.Get(audio.channelKey))
+        audio.channel:SetChoices(ChoiceLabels(Settings.GetCountdownChannels()),Settings.Get(audio.channelKey))
         audio.channel:SetAvailable(on,"Enable the duel result and its sound first.")
         audio.channel:SetModified(Settings.IsModified(audio.channelKey))
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
@@ -1098,7 +1109,7 @@ local function RefreshCombatVisuals()
     soundPack:SetAvailable(soundOn,"Enable the duel countdown and countdown sounds first.")
     soundPack:SetModified(Settings.IsModified("duelCountdownSoundPack"))
     soundPack.resetIcon:SetVertexColor(unpack(C.gold))
-    audioChannel:SetChoices(Settings.GetCountdownChannels(),Settings.Get("duelCountdownAudioChannel"))
+    audioChannel:SetChoices(ChoiceLabels(Settings.GetCountdownChannels()),Settings.Get("duelCountdownAudioChannel"))
     audioChannel:SetAvailable(soundOn,"Enable the duel countdown and countdown sounds first.")
     audioChannel:SetModified(Settings.IsModified("duelCountdownAudioChannel"))
     audioChannel.resetIcon:SetVertexColor(unpack(C.gold))
@@ -1108,7 +1119,7 @@ local function RefreshCombatVisuals()
     fightPack:SetAvailable(fightOn,"Enable the duel countdown and FIGHT! sound first.")
     fightPack:SetModified(Settings.IsModified("duelFightSoundPack"))
     fightPack.resetIcon:SetVertexColor(unpack(C.gold))
-    fightChannel:SetChoices(Settings.GetCountdownChannels(),Settings.Get("duelFightAudioChannel"))
+    fightChannel:SetChoices(ChoiceLabels(Settings.GetCountdownChannels()),Settings.Get("duelFightAudioChannel"))
     fightChannel:SetAvailable(fightOn,"Enable the duel countdown and FIGHT! sound first.")
     fightChannel:SetModified(Settings.IsModified("duelFightAudioChannel"))
     fightChannel.resetIcon:SetVertexColor(unpack(C.gold))
@@ -1118,19 +1129,19 @@ end
 function Options.RefreshIntegrations()
     local status=appearanceCard.integrationStatus
     local function Status(label,loaded)
-        return label.."    "..(loaded and "|cff78d98aLoaded|r" or "|cffff6868Not loaded|r")
+        return label.."    "..(loaded and ("|cff78d98a"..Tr("Loaded").."|r") or ("|cffff6868"..Tr("Not loaded").."|r"))
     end
     local loaded=Theme.IsLoaded()
     local ready=Theme.IsAvailable()
     status.ellesmere:SetText(Status("EllesmereUI",loaded))
     if not loaded then
-        availability:SetText("Install and enable EllesmereUI to match its font.")
+        availability:SetText(Tr("Install and enable EllesmereUI to match its font."))
     elseif not ready then
-        availability:SetText("Enable EllesmereUI's third-party skinning support to match its font.")
+        availability:SetText(Tr("Enable EllesmereUI's third-party skinning support to match its font."))
     elseif Settings.Get("matchFont") then
-        availability:SetText("Using EllesmereUI's font. Duel Hall colors and artwork stay unchanged.")
+        availability:SetText(Tr("Using EllesmereUI's font. Duel Hall colors and artwork stay unchanged."))
     else
-        availability:SetText("Duel Hall colors are fixed. Enable font matching to use EllesmereUI's font.")
+        availability:SetText(Tr("Duel Hall colors are fixed. Enable font matching to use EllesmereUI's font."))
     end
     availability:SetTextColor(unpack(C.muted))
     matchFontRow:SetAvailable(ready,unavailable)
@@ -1140,16 +1151,16 @@ function Options.RefreshIntegrations()
     local present=provider=="CONSOLEPORT" or provider=="CONSOLEPORT_PENDING"
     status.consoleport:SetText(Status("ConsolePort",present))
     if provider=="CONSOLEPORT" then
-        status.consoleDetail:SetText("Controller navigation is handled automatically by ConsolePort. Configure your controls in ConsolePort.")
+        status.consoleDetail:SetText(Tr("Controller navigation is handled automatically by ConsolePort. Configure your controls in ConsolePort."))
     elseif provider=="CONSOLEPORT_PENDING" then
-        status.consoleDetail:SetText("ConsolePort is loaded. Its interface cursor is not available yet. Enable it in ConsolePort if needed.")
+        status.consoleDetail:SetText(Tr("ConsolePort is loaded. Its interface cursor is not available yet. Enable it in ConsolePort if needed."))
     elseif provider=="FOREVER_NATIVE" then
-        status.consoleDetail:SetText("Using native Forever controller support when available. ConsolePort is optional.")
+        status.consoleDetail:SetText(Tr("Using native Forever controller support when available. ConsolePort is optional."))
     else
-        status.consoleDetail:SetText("Install and enable ConsolePort to use controller navigation in Duels.")
+        status.consoleDetail:SetText(Tr("Install and enable ConsolePort to use controller navigation in Duels."))
     end
     local h=ns.PlayerDuelTooltip and ns.PlayerDuelTooltip.HorizonStatus() or {installed=false}
-    status.horizon:SetText("Horizon Suite    "..(h.installed and "|cff78d98aInstalled|r" or "|cffff6868Not installed|r"))
+    status.horizon:SetText("Horizon Suite    "..(h.installed and ("|cff78d98a"..Tr("Installed").."|r") or ("|cffff6868"..Tr("Not installed").."|r")))
     status.horizonDetail:SetText(h.active and "Insight enabled. Duel summaries inherit Horizon tooltip styling." or h.loaded and "Loaded. Insight is disabled or unavailable; native tooltip summary remains available." or h.installed and "Installed but not loaded. Native tooltip summary remains available." or "Optional. Install Horizon Suite to use its Insight tooltip styling.")
     if appearance.scrollOwner:IsShown() then appearance:Relayout(appearance:GetWidth()) end
 end
@@ -1177,7 +1188,7 @@ function Options.Refresh()
         local audio=notificationsCard.interfaceAudio
         local available=ns.InterfaceAudio and ns.InterfaceAudio.Available()
         audio.toggle:SetAvailable(available==true,"Install and enable DuelsReimagined_SoundPacks with the Interface audio files.")
-        audio.channel:SetChoices(Settings.GetCountdownChannels(),Settings.Get("interfaceSoundChannel"))
+        audio.channel:SetChoices(ChoiceLabels(Settings.GetCountdownChannels()),Settings.Get("interfaceSoundChannel"))
         audio.channel:SetAvailable(available==true and Settings.Get("interfaceSounds")==true,"Install SoundPacks and enable Interface sounds first.")
         audio.channel:SetModified(Settings.IsModified("interfaceSoundChannel"))
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
@@ -1187,7 +1198,7 @@ function Options.Refresh()
     boundaryRows[2]:SetAvailable(boundaryOn and Settings.Get("boundaryShowCompass"),"Enable the compass first.")
     for _,entry in ipairs(boundaryChoiceRows) do
         local row,key,choices=entry[1],entry[2],entry[3]
-        row:SetChoices(choices,Settings.Get(key))
+        row:SetChoices(ChoiceLabels(choices),Settings.Get(key))
         row:SetAvailable(boundaryOn,"Enable the boundary assistant first.")
         row:SetModified(Settings.IsModified(key));row.resetIcon:SetVertexColor(unpack(C.gold))
     end
@@ -1198,7 +1209,7 @@ function Options.Refresh()
     RefreshCombatVisuals()
     local matching = ready and Settings.Get("matchFont")
     fontChoice:SetChoices(Fonts.GetChoices(), Settings.Get("fontChoice"),
-        matching and "Managed by EllesmereUI" or nil)
+        matching and Tr("Managed by EllesmereUI") or nil)
     fontChoice:SetAvailable(not matching,
         "Disable Match EllesmereUI font under Integrations to choose a manual font.")
     fontChoice:SetModified(Settings.IsModified("fontChoice"))
@@ -1206,11 +1217,11 @@ function Options.Refresh()
     fontScale:SetValue(Settings.Get("fontScale"))
     fontScale:SetModified(Settings.IsModified("fontScale"))
     fontScale:RefreshColors()
-    fontOutline:SetChoices(outlineChoices, Settings.Get("fontOutline"))
+    fontOutline:SetChoices(ChoiceLabels(outlineChoices), Settings.Get("fontOutline"))
     fontOutline:SetAvailable(true)
     fontOutline:SetModified(Settings.IsModified("fontOutline"))
     fontOutline.resetIcon:SetVertexColor(unpack(C.gold))
-    iconMode:SetChoices(accessModes, Settings.Get("iconMode"))
+    iconMode:SetChoices(ChoiceLabels(accessModes), Settings.Get("iconMode"))
     iconMode:SetAvailable(true)
     iconMode:SetModified(Settings.IsModified("iconMode"))
     minimapSize:SetValue(Settings.Get("minimapSize"))
@@ -1234,10 +1245,10 @@ function Options.Refresh()
     widgetSize:SetAvailable(hasWidget)
     widgetTransparency:SetAvailable(hasWidget)
     -- Disabled sliders must still explain how to make them available.
-    widgetSize.description:SetText(hasWidget and
+    BindText(widgetSize.description,hasWidget and
         "Size of the movable floating icon (24 to 128 pixels)." or
         "Choose Widget or Both in Icon mode to change widget size.")
-    widgetTransparency.description:SetText(hasWidget and
+    BindText(widgetTransparency.description,hasWidget and
         "Fade the floating widget when you are not hovering over it." or
         "Choose Widget or Both in Icon mode to change transparency.")
     resetAccess:SetEnabled(true)

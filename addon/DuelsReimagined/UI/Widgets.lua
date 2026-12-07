@@ -87,6 +87,39 @@ local function ToggleLeave(row)
     Motion.Fade(row.hover, 0, 0.18)
 end
 
+-- Explicit opt-in for authored Options/Studio captions. These helpers
+-- never translate provider names, choice keys or arbitrary FontStrings.
+function Widgets.LocalizeRow(row)
+    if not row or not row.sourceCaption then return row end
+    row.localizedCaptions=true
+    if ns.Localization then
+        ns.Localization.Bind(row.name,row.sourceCaption)
+        ns.Localization.Bind(row.description,row.sourceDetail)
+    end
+    return row
+end
+local function RowText(row,source)
+    return row.localizedCaptions and ns.Localization and ns.Localization.Text(source) or source
+end
+local function RowFormat(row,template,...)
+    local f=row.localizedCaptions and ns.Localization and ns.Localization.Format or string.format
+    return f(template,...)
+end
+function Widgets.LocalizedChoices(choices)
+    -- Only call with addon-authored options, never SharedMedia choices.
+    local out={}
+    for i,choice in ipairs(choices or {}) do
+        local copy={}
+        for k,v in pairs(choice) do copy[k]=v end
+        if ns.Localization then
+            copy.label=ns.Localization.Text(copy.label)
+            if copy.displayLabel then copy.displayLabel=ns.Localization.Text(copy.displayLabel) end
+        end
+        out[i]=copy
+    end
+    return out
+end
+
 function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     local row = CreateFrame("Button", nil, parent)
     row:SetHeight(54)
@@ -96,6 +129,7 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     row.progress = 0
     row.onToggle = onToggle
     row.onReset = onReset
+    row.sourceCaption,row.sourceDetail=label,description
     row.slideKey = { owner = row }
 
     row.hover = Chrome.Texture(row, "Selection", 0, "BACKGROUND")
@@ -141,11 +175,10 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
             row.onReset()
         end
     end)
-    ns.Tooltips.Bind(reset, {
-        title = "Reset " .. label,
-        detail = "Restore the default value for this setting.",
-        anchor = "RIGHT",
-    })
+    ns.Tooltips.Bind(reset, function()
+        return { title = RowFormat(row,"Reset %s",RowText(row,label)),
+            detail = RowText(row,"Restore the default value for this setting."),anchor="RIGHT" }
+    end)
 
     for name, fn in pairs(methods) do row[name] = fn end
     row:SetScript("OnClick", function(self)
@@ -161,9 +194,9 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     Widgets.PressFeedback(row, row.hover)
     ns.Tooltips.Bind(row, function()
         return {
-            title = label,
-            detail = row.available and description or
-                (row.unavailableReason or description),
+            title = RowText(row,label),
+            detail = RowText(row,row.available and description or
+                (row.unavailableReason or description)),
             anchor = "RIGHT",
         }
     end)
@@ -310,11 +343,10 @@ function Widgets.AttachModified(row, anchor, onReset)
             onReset()
         end
     end)
-    ns.Tooltips.Bind(reset, {
-        title = "Reset " .. (row.name:GetText() or "setting"),
-        detail = "Restore the default value for this setting.",
-        anchor = "RIGHT",
-    })
+    ns.Tooltips.Bind(reset, function()
+        return {title=RowFormat(row,"Reset %s",row.name:GetText() or RowText(row,"setting")),
+            detail=RowText(row,"Restore the default value for this setting."),anchor="RIGHT"}
+    end)
     reset:Hide()
     row.modDot, row.resetButton, row.resetIcon = dot, reset, tex
     function row:SetModified(changed)
@@ -1169,6 +1201,7 @@ end
 -- Popup rows scroll rather than opening hundreds of Blizzard dropdown frames.
 function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fontSamples, grouped)
     local row = CreateFrame("Frame", nil, parent)
+    row.sourceCaption,row.sourceDetail=caption,detail
     row:SetHeight(66)
     row.available = true
     row.name = Style.Text(row, caption, 15, C.text)
@@ -1220,7 +1253,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
                 if choice.key==row.selected and not choice.heading then label=choice.displayLabel or choice.label;break end
             end
         end
-        label=label or "Blizzard Default"
+        label=label or RowText(row,"Blizzard Default")
         if fontSamples then
             ns.Fonts.PaintSample(valueText,row.displayOverride and "default" or row.selected,label,14,valueWidth)
             valueText:SetTextColor(unpack(C.text))
@@ -1259,9 +1292,9 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         end
     end)
     ns.Tooltips.Bind(control, function()
-        return { title = caption,
-            detail = row.available and detail or
-                (row.disabledReason or detail),
+        return { title = RowText(row,caption),
+            detail = RowText(row,row.available and detail or
+                (row.disabledReason or detail)),
             anchor = "LEFT" }
     end)
     -- Escape should dismiss the picker before the main Duels window.
@@ -1328,8 +1361,8 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
             local choice = (row.choices or {})[offset + i]
             if not choice then return end
             return { title = choice.label,
-                detail = choice.heading and "Expand or collapse this sound category." or
-                    ("Choose this value for " .. caption .. "."),
+                detail = choice.heading and RowText(row,"Expand or collapse this sound category.") or
+                    RowFormat(row,"Choose this value for %s.",RowText(row,caption)),
                 anchor = "LEFT" }
         end)
         b:EnableMouseWheel(true)
@@ -1407,8 +1440,8 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     row:SetScript("OnEnter", function(self)
         if not self.available or self.compact then
             ns.Tooltips.Show(self, {
-                title = caption,
-                detail = not self.available and (self.disabledReason or detail) or detail,
+                title = RowText(row,caption),
+                detail = RowText(row,not self.available and (self.disabledReason or detail) or detail),
                 anchor = "RIGHT",
             })
         end
@@ -1444,6 +1477,7 @@ end
 
 function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onCommit, onReset, formatValue, live)
     local row = CreateFrame("Frame", nil, parent)
+    row.sourceCaption,row.sourceDetail=caption,detail
     row:SetHeight(64)
     row.available = true
     row.name = Style.Text(row, caption, 15, C.text)
@@ -1538,11 +1572,11 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
         self:SetAlpha(self.available and 1 or 0.6)
     end
     ns.Tooltips.Bind(slider, function()
-        return { title = caption,
-            detail = (row.description:GetText() or detail or "") .. " Current: " ..
-                (formatValue and formatValue(slider:GetValue()) or
-                    (math.floor((slider:GetValue() or 1) * 100 + 0.5) .. "%")) ..
-                ". Drag or use the mouse wheel to adjust.",
+        return { title = RowText(row,caption),
+            detail = RowFormat(row,"%s Current: %s. Drag or use the mouse wheel to adjust.",
+                row.description:GetText() or RowText(row,detail) or "",
+                formatValue and formatValue(slider:GetValue()) or
+                    (math.floor((slider:GetValue() or 1) * 100 + 0.5) .. "%")),
             anchor = "LEFT" }
     end)
     -- Compact rows hide long descriptions; hovering the row itself
@@ -1550,8 +1584,8 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
         if self.compact then
-            ns.Tooltips.Show(self, { title = caption,
-                detail = self.description:GetText() or detail, anchor = "RIGHT" })
+            ns.Tooltips.Show(self, { title = RowText(row,caption),
+                detail = self.description:GetText() or RowText(row,detail), anchor = "RIGHT" })
         end
     end)
     row:SetScript("OnLeave", function(self) ns.Tooltips.Hide(self) end)

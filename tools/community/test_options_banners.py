@@ -40,10 +40,10 @@ class ApprovedOptionsBannersTests(unittest.TestCase):
         self.assertEqual(sum(line.lstrip().startswith("Section(") for line in src.splitlines()),10)
         self.assertNotIn('Style.Plate(band,"cardHeading"',src)
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',src)
-        self.assertIn('local name=Style.Text(header,title,20,C.pale)',src)
+        self.assertIn('local name=BindText(Style.Text(header,title,20,C.pale),title)',src)
         self.assertIn("DuelOptionsIcons.tga",src)
         self.assertIn("widget.optionsY=offset+y",src)
-        self.assertIn("ns.Tooltips.Bind(header,{title=title,detail=help})",src)
+        self.assertIn("ns.Tooltips.Bind(header,function()return {title=Tr(title),detail=Tr(help)}end)",src)
         self.assertNotIn(':SetFont(',src)
         self.assertNotIn("DuelBannerAmbient.png",src)
 

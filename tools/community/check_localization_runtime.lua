@@ -176,3 +176,29 @@ first:Fire("OnClick");assert(not popup:IsShown(),"blocked picker reopened")
 blocked=false;first:Fire("OnClick");main:Hide()
 assert(not popup:IsShown(),"owner hide left modal active")
 print("L01 shared picker: PASS (all flag cells, auto flag, scope switch, one popup, hover, selection, Escape-style hide, combat and owner cleanup)")
+
+-- Test the actual opt-in settings caption and detached choice helpers.
+-- Provider names are deliberately catalog keys: a caller must not pass
+-- provider lists to LocalizedChoices. This fixture ships no real catalog.
+assert(A.Register("ltLT",{
+    ["Widget scale"]="Valdiklio mastelis",["Adjust size."]="Keisti dydį.",
+    ["Effects"]="Efektai",["Audio / Effects"]="Garsas / efektai",
+    ["My SharedMedia font"]="MUST NOT TRANSLATE PROVIDER"
+}))
+local function Label(s)
+    return {text=s,SetText=function(self,v)self.text=v end}
+end
+local row={sourceCaption="Widget scale",sourceDetail="Adjust size.",
+    name=Label("Widget scale"),description=Label("Adjust size.")}
+assert(ui.Widgets.LocalizeRow(row)==row and row.localizedCaptions)
+assert(row.name.text=="Valdiklio mastelis" and row.description.text=="Keisti dydį.")
+assert(row.sourceCaption=="Widget scale" and row.sourceDetail=="Adjust size.")
+local raw={{key="SFX",label="Effects",displayLabel="Audio / Effects",group="sound",heading=false}}
+local rendered=ui.Widgets.LocalizedChoices(raw)
+assert(rendered~=raw and rendered[1]~=raw[1] and rendered[1].key=="SFX")
+assert(rendered[1].label=="Efektai" and rendered[1].displayLabel=="Garsas / efektai")
+assert(rendered[1].group=="sound" and rendered[1].heading==false)
+assert(raw[1].label=="Effects" and raw[1].displayLabel=="Audio / Effects")
+local untouched={label=Label("My SharedMedia font")}
+assert(ui.Widgets.LocalizeRow(untouched)==untouched and untouched.label.text=="My SharedMedia font")
+print("L02e row localization: PASS (opt-in captions, stable choice keys, detached labels)")
