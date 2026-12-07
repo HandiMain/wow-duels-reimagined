@@ -1,4 +1,5 @@
 local _, ns = ...
+local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
 
 -- Shared, addon-only UI help. Do not hook or reskin Blizzard GameTooltip.
 -- One frame, one motion owner, one set of theme-aware fonts/colors.
@@ -27,7 +28,7 @@ local sectionHelp={
     studio="Customize and preview duel visuals, colors and sounds.",
 }
 function Context.Section(key,title)
-    return {title=title,detail=sectionHelp[key]}
+    return {title=title,detail=sectionHelp[key] and L(sectionHelp[key])}
 end
 local rankReasons={
     ["Select a player"]="Select another player to check ranked availability.",
@@ -51,16 +52,16 @@ local rankReasons={
 function Context.Ranked(available,reason)
     local detail="Ranked duels can affect your rating. Both players must agree and the result must be confirmed."
     local status=available and "Ranked availability confirmed." or rankReasons[reason] or "Ranked availability has not been confirmed."
-    return {title="Ranked duels",detail=detail.."\n\n"..status,outsideWindow=true}
+    return {title=L("Ranked duels"),detail=L(detail).."\n\n"..L(status),outsideWindow=true}
 end
 function Context.Unranked()
-    return {title="Unranked duels",detail="Duel without affecting your rating. Eligible completed duels still count toward personal history and achievements.",outsideWindow=true}
+    return {title=L("Unranked duels"),detail=L("Duel without affecting your rating. Eligible completed duels still count toward personal history and achievements."),outsideWindow=true}
 end
 function Context.Bookmark(favorite)
     if favorite then
-        return {title="Remove bookmark",detail="Remove this duel from your bookmarks. Saved notes still protect the recording; otherwise it only remains while retained in Recent Duels."}
+        return {title=L("Remove bookmark"),detail=L("Remove this duel from your bookmarks. Saved notes still protect the recording; otherwise it only remains while retained in Recent Duels.")}
     end
-    return {title="Save duel",detail="Bookmark this recording so it stays in Saved Duels after rotating out of your latest five recent recordings."}
+    return {title=L("Save duel"),detail=L("Bookmark this recording so it stays in Saved Duels after rotating out of your latest five recent recordings.")}
 end
 local reviewHelp={
     Timeline="Follow observed abilities and combat moments in chronological order. Select a moment to inspect it.",
@@ -73,15 +74,15 @@ local reviewHelp={
     ["Delete saved"]="Remove the selected saved entry and its protection, after confirming. A recent copy can still remain until it rotates out.",
 }
 function Context.Review(key)
-    return {title=key,detail=reviewHelp[key]}
+    return {title=L(key),detail=reviewHelp[key] and L(reviewHelp[key])}
 end
 function Context.History(key,available)
     if key=="profile" then
-        return {title="View Opponent Profile",detail=available and "Inspect the opponent's available Duelist Profile." or "No accessible profile is available for this opponent right now."}
+        return {title=L("View Opponent Profile"),detail=L(available and "Inspect the opponent's available Duelist Profile." or "No accessible profile is available for this opponent right now.")}
     elseif key=="rival" then
-        return {title="View Rivalry",detail=available and "Open your recorded head-to-head results against this opponent." or "No usable head-to-head history is available for this opponent."}
+        return {title=L("View Rivalry"),detail=L(available and "Open your recorded head-to-head results against this opponent." or "No usable head-to-head history is available for this opponent.")}
     elseif key=="review" then
-        return {title="Open Combat Review",detail="Open the recording linked to this exact duel, not just your most recent review."}
+        return {title=L("Open Combat Review"),detail=L("Open the recording linked to this exact duel, not just your most recent review.")}
     end
 end
 

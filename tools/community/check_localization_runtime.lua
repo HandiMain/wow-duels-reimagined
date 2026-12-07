@@ -37,8 +37,15 @@ assert(T.Register("zhTW",{Hall="大廳"}))
 assert(T.CatalogStatus("ltLT")=="partial" and T.CatalogStatus("koKR")=="missing")
 assert(T.CatalogStatus("enUS")=="source")
 assert(not T.SetPreference("main","ltLT"),"write before initialization")
+local label={SetText=function(self,value)self.text=value end}
+local replacement={SetText=label.SetText}
+assert(T.Bind(label,"Hall")==label and label.text=="Halle")
+T.Bind(replacement,"Hall");T.Bind(replacement,"Chapter %d/%d")
 preference.addonLanguage="ltLT"
 assert(T.Initialize() and not T.Initialize())
+assert(label.text=="Salė" and replacement.text=="Skyrius %d/%d","startup static labels must use saved language")
+T.Bind(label,"Unknown label");assert(label.text=="Unknown label")
+assert(T.Bind(nil,"Hall")==nil)
 assert(T.GetLocale()=="ltLT" and T.GetHandbookLocale()=="ltLT")
 assert(T.Text("Hall")=="Salė" and T.HandbookFormat("Chapter %d/%d",2,4)=="Skyrius 2/4")
 ns.Search.RefreshLanguage()

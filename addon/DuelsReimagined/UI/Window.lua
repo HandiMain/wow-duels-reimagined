@@ -338,6 +338,7 @@ end
 
 local Settings = ns.Settings
 local scaleCaption = Style.Text(header, "Menu Scale", 12, C.headerMuted)
+if ns.Localization then ns.Localization.Bind(scaleCaption,"Menu Scale") end
 scaleCaption:SetPoint("RIGHT", header, "RIGHT", -223, 0)
 
 local scale = CreateFrame("Slider", nil, header)
@@ -380,8 +381,8 @@ function Window.HighlightMenuScale()
     Motion.Stop(scalePercent, 0.30)
     Motion.Fade(scalePercent, 1, 0.55)
     if ns.Tooltips and ns.Tooltips.Enabled() then
-        ns.Tooltips.Show(scale, { title = "Menu Scale",
-            detail = "Drag or scroll this header slider to resize the window." })
+        ns.Tooltips.Show(scale, { title = L("Menu Scale"),
+            detail = L("Drag or scroll this header slider to resize the window.") })
     end
 end
 
@@ -400,8 +401,8 @@ scaleReset:SetScript("OnClick", function()
     if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end
     Settings.Reset("menuScale")
 end)
-ns.Tooltips.Bind(scaleReset, { title = "Reset Menu Scale",
-    detail = "Restore the window to 100% scale." })
+ns.Tooltips.Bind(scaleReset, function() return { title = L("Reset Menu Scale"),
+    detail = L("Restore the window to 100% scale.") } end)
 Window.scaleReset = scaleReset
 function Window.RefreshScaleMarker()
     local changed = Settings.IsModified("menuScale")
@@ -538,9 +539,10 @@ scale:SetScript("OnHide", function()
     Window.ApplyScale(Settings.Get("menuScale") or 1)
 end)
 ns.Tooltips.Bind(scale, function()
-    return { title = "Menu Scale",
-        detail = "Current: " .. math.floor((Settings.Get("menuScale") or 1) * 100 + 0.5) ..
-            "%. Drag or scroll to resize the window; right-click to reset." }
+    return { title = L("Menu Scale"),
+        detail = (ns.Localization and ns.Localization.Format or string.format)(
+            "Current: %d%%. Drag or scroll to resize the window; right-click to reset.",
+            math.floor((Settings.Get("menuScale") or 1) * 100 + 0.5)) }
 end)
 
 function Window.RefreshTheme()
@@ -643,8 +645,8 @@ end)
 grip:SetScript("OnLeave", function()
     GripFeedback(pressed and 0.94 or 0, Motion.Duration("gentle"))
 end)
-ns.Tooltips.Bind(grip, { title = "Resize window",
-    detail = "Drag the corner to resize. Right-click to restore default dimensions." })
+ns.Tooltips.Bind(grip, function() return { title = L("Resize window"),
+    detail = L("Drag the corner to resize. Right-click to restore default dimensions.") } end)
 -- Stop fades and moving if the parent folds/hides during a press.
 grip:HookScript("OnHide", function()
     Motion.Stop(gripGlow, 0)
@@ -675,6 +677,7 @@ end
 local close = CreateFrame("Button", nil, footer)
 close:SetSize(105, 30)
 Style.MenuButton(close,"close","Close",{danger=true})
+if ns.Localization then ns.Localization.Bind(close.label,"Close") end
 -- Centered vertically, with safe padding from the actual interior boundary.
 -- The ornamental border corner stays clear of the working Close button.
 close:SetPoint("RIGHT", footer, "RIGHT", -64, 0)
@@ -683,8 +686,8 @@ close:SetScript("OnClick", function()
     frame:Hide()
 end)
 Window.closeButton = close -- Navigation anchors its compact Back beside Close.
-ns.Tooltips.Bind(close, { title = "Close Duels Reimagined",
-    detail = "Hide this window without changing your settings." })
+ns.Tooltips.Bind(close, function() return { title = L("Close Duels Reimagined"),
+    detail = L("Hide this window without changing your settings.") } end)
 
 local pageIcon = Chrome.Icon(content, "Options")
 pageIcon:SetSize(30, 30)

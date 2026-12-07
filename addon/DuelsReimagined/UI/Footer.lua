@@ -1,4 +1,5 @@
 local _, ns = ...
+local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
 local Style, Motion, Settings, Window = ns.Style, ns.Motion, ns.Settings, ns.Window
 local C, footer, frame = Style.color, Window.footer, Window.frame
 local Footer = {}
@@ -6,6 +7,7 @@ ns.Footer = Footer
 local iconBase = "Interface\\AddOns\\DuelsReimagined\\Media\\Controls\\"
 
 local version = Style.Text(footer, "Version Test Build", 11, C.footerMuted)
+if ns.Localization then ns.Localization.Bind(version,"Version Test Build") end
 version:SetPoint("LEFT", footer, "LEFT", 22, 0)
 local beta = CreateFrame("Frame", nil, footer)
 beta:SetSize(48, 22)
@@ -34,10 +36,10 @@ end)
 ns.Widgets.PressFeedback(discord, nil, {
     corner=8, clickAlpha=0.34,
 })
-ns.Tooltips.Bind(discord, {
-    title = "Duels Reimagined Discord",
-    detail = "Community invite is coming soon.",
-})
+ns.Tooltips.Bind(discord, function() return {
+    title = L("Duels Reimagined Discord"),
+    detail = L("Community invite is coming soon."),
+} end)
 
 local function FooterButton(label, width, detail)
     local button = CreateFrame("Button", nil, footer)
@@ -55,6 +57,7 @@ local function FooterButton(label, width, detail)
     icon:SetPoint("LEFT", button, "LEFT", 4, 0)
     ns.Chrome.Sharp(icon)
     local title = Style.Text(button, label, 12, C.footerText)
+    if ns.Localization then ns.Localization.Bind(title,label) end
     Style.ConstrainButtonLabel(button, title, 25, 9, 9)
     title:SetJustifyH("LEFT")
     button.icon, button.hover, button.title = icon, hover, title
@@ -68,10 +71,10 @@ local function FooterButton(label, width, detail)
         corner=9, hoverAlpha=0.24, clickAlpha=0.43,
     })
     ns.Tooltips.Bind(button, function(self)
-        return { title = label,
-            detail = self:IsEnabled() and detail or
+        return { title = L(label),
+            detail = L(self:IsEnabled() and detail or
                 (label == "Reload UI" and "No setting currently requires a reload." or
-                 "Window size and Menu Scale are already at their defaults.") }
+                 "Window size and Menu Scale are already at their defaults.")) }
     end)
     return button
 end
@@ -88,7 +91,7 @@ ns.Chrome.Sharp(bookIcon)
 handbook:SetScript("OnEnter",function()bookIcon:SetVertexColor(1,1,.85)end)
 handbook:SetScript("OnLeave",function()bookIcon:SetVertexColor(1,.82,.52)end)
 ns.Widgets.PressFeedback(handbook,nil,{corner=8,clickAlpha=.34})
-ns.Tooltips.Bind(handbook,{title="Duelist's Handbook",detail="Open the tutorial."})
+ns.Tooltips.Bind(handbook,function()return {title=L("Duelist's Handbook"),detail=L("Open the tutorial.")}end)
 local function OpenHandbook()
     if not ns.Handbook then return end
     local ok,why=ns.Handbook.Open()
@@ -113,7 +116,7 @@ reset:SetPoint("LEFT", edit, "RIGHT", 6, 0)
 reset:SetScript("OnClick", function()
     if not Window.IsDefault() then
         Window.ResetWindow()
-        if ns.Feedback then ns.Feedback.Toast("Window layout restored", reset) end
+        if ns.Feedback then ns.Feedback.Toast(L("Window layout restored"), reset) end
     end
 end)
 
@@ -171,6 +174,7 @@ copyBox:SetScript("OnTextChanged", function(self, userInput)
 end)
 copyBox:Hide()
 local close = Style.Action(dialog, "Close", "footer")
+if ns.Localization then ns.Localization.Bind(close.label,"Close") end
 close:SetSize(112, 30)
 close:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 16)
 function Footer.ClosePopup()
@@ -190,10 +194,10 @@ end
 function Footer.ShowPopup()
     dialog:SetHeight(202)
     logo:Show()
-    heading:SetText("Duels Reimagined Discord")
+    heading:SetText(L("Duels Reimagined Discord"))
     heading:ClearAllPoints()
     heading:SetPoint("TOP", logo, "BOTTOM", 0, -10)
-    message:SetText("COMING SOON")
+    message:SetText(L("COMING SOON"))
     copyBox:Hide()
     OpenDialog()
 end
@@ -206,10 +210,10 @@ function Footer.ShowCommunityLink(title, url)
        url ~= "https://github.com/HandiMain/wow-duels-reimagined/releases" then return end
     dialog:SetHeight(218)
     logo:Hide()
-    heading:SetText(title)
+    heading:SetText(L(title))
     heading:ClearAllPoints()
     heading:SetPoint("TOP", dialog, "TOP", 0, -30)
-    message:SetText("Select the link, press Ctrl+C, then paste it into your browser.")
+    message:SetText(L("Select the link, press Ctrl+C, then paste it into your browser."))
     copyBox:Show()
     linkText = url
     copyBox:SetText(url)
@@ -227,10 +231,10 @@ end
 copyBox:SetScript("OnEscapePressed", Footer.ClosePopup)
 copyBox:SetScript("OnEnterPressed", Footer.ClosePopup)
 close:SetScript("OnClick", Footer.ClosePopup)
-ns.Tooltips.Bind(close, {
-    title = "Close dialog",
-    detail = "Return to Duels Reimagined.",
-})
+ns.Tooltips.Bind(close, function() return {
+    title = L("Close dialog"),
+    detail = L("Return to Duels Reimagined."),
+} end)
 modal:SetScript("OnMouseDown", Footer.ClosePopup)
 modal:Hide()
 frame:HookScript("OnHide", function() modal:Hide() end)
@@ -253,7 +257,8 @@ local function FitFooter()
         b.title:SetPoint("LEFT",b,"LEFT",compact and 3 or 25,0)
         b.title:SetPoint("RIGHT",b,"RIGHT",-3,0)
         b.title:SetJustifyH(compact and "CENTER" or "LEFT")
-        b.title:SetText(b==reset and (compact and "Reset" or "Reset window") or (compact and "Reload" or "Reload UI"))
+        local caption=b==reset and (compact and "Reset" or "Reset window") or (compact and "Reload" or "Reload UI")
+        if ns.Localization then ns.Localization.Bind(b.title,caption) else b.title:SetText(caption) end
         Style.ConstrainText(b.title,b:GetWidth()-(compact and 6 or 28),25,9)
     end
     reset:ClearAllPoints();reset:SetPoint("LEFT",edit,"RIGHT",6,0)
@@ -284,7 +289,7 @@ ns.Search.Register("footer:reset-window", "Reset window", "Footer",
     "Restore window dimensions and menu scale defaults", function()
         if reset:IsEnabled() then
             Window.ResetWindow()
-            if ns.Feedback then ns.Feedback.Toast("Window layout restored", reset) end
+            if ns.Feedback then ns.Feedback.Toast(L("Window layout restored"), reset) end
         end
     end, function() return reset:IsEnabled() end)
 ns.Search.Register("footer:reload-ui", "Reload UI", "Footer",

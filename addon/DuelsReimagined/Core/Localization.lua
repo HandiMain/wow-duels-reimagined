@@ -28,6 +28,9 @@ end
 local locale,appliedChoice=clientLocale,"auto"
 local initialized=false
 local catalogs={}
+-- Only explicitly authored static labels are registered, never arbitrary
+-- SetText hooks. Release the startup bindings after the saved locale resolves.
+local pendingLabels=setmetatable({},{__mode="k"})
 local function Resolve(choice,fallback)
     return choice~="auto" and choice or fallback
 end
@@ -49,6 +52,8 @@ function T.Initialize()
     appliedChoice=T.GetPreference("main")
     locale=Resolve(appliedChoice,clientLocale)
     initialized=true
+    for region,source in pairs(pendingLabels) do region:SetText(T.Text(source)) end
+    pendingLabels=nil
     return true
 end
 function T.GetLocale()return locale end
@@ -93,6 +98,15 @@ local function Text(language,english)
 end
 function T.Text(english)return Text(locale,english) end
 function T.HandbookText(english)return Text(T.GetHandbookLocale(),english) end
+-- Bind an authored label built before ADDON_LOADED. Calling again before
+-- initialization replaces its source (e.g. responsive footer captions).
+-- Dynamic content uses Text/Format directly; the book retains its own reader.
+function T.Bind(region,english)
+    if not region or type(region.SetText)~="function" or type(english)~="string" then return region end
+    if pendingLabels then pendingLabels[region]=english end
+    region:SetText(T.Text(english))
+    return region
+end
 -- Lua 5.1 formatting does not support positional specifiers. Require exact
 -- conversion tokens in the same order, including width/precision and %%.
 -- Native Blizzard message parsing is independent of this presentation layer.

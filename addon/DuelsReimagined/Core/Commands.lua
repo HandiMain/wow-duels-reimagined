@@ -23,8 +23,8 @@ local function Combat()
     return value~=false and value~=nil
 end
 local function SafeOpen()
-    if Combat() then Tell("Finish combat before opening Duels.");return false end
-    if ns.EditMode and ns.EditMode.IsActive() then Tell("Finish editing your layout first.");return false end
+    if Combat() then Tell(L("Finish combat before opening Duels."));return false end
+    if ns.EditMode and ns.EditMode.IsActive() then Tell(L("Finish editing your layout first."));return false end
     return true
 end
 local function EnsureWindow()
@@ -35,10 +35,10 @@ local function Destination(id)
     return function()
         if not SafeOpen() then return end
         local item=ns.Search.entries[id]
-        if not item then Tell("This page is unavailable.");return end
+        if not item then Tell(L("This page is unavailable."));return end
         if item.available then
             local ok,available=pcall(item.available)
-            if not ok or available~=true then Tell("This page is unavailable right now.");return end
+            if not ok or available~=true then Tell(L("This page is unavailable right now."));return end
         end
         if EnsureWindow() then ns.Search.Open(item) end
     end
@@ -72,13 +72,13 @@ Register("diagnostics","General","Open diagnostics.",function()
 end)
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
 Register("profile","Competition","Open your Duelist Profile.",function()
-    if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell("Your profile is unavailable right now.") end
+    if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell(L("Your profile is unavailable right now.")) end
 end)
 Register("titles","Competition","Browse your Duelist Titles.",function()
-    if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyTitles() then Tell("Your titles are unavailable right now.") end
+    if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyTitles() then Tell(L("Your titles are unavailable right now.")) end
 end)
 Register("collections","Competition","Browse your Duelist Collections.",function()
-    if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyCollections() then Tell("Your collections are unavailable right now.") end
+    if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyCollections() then Tell(L("Your collections are unavailable right now.")) end
 end)
 Register("leaderboard","Competition","View the leaderboard.",Page("leaderboard","standings"))
 Register("history","Competition","View your match history.",Page("matchhistory","history"))
@@ -90,7 +90,7 @@ if ns.DuelMeterResearch then
         if probe.IsActive() then probe.Stop();return end
         if not SafeOpen() then return end
         local ok,message=probe.Arm(function()
-            Tell("Meter research ended. Open Diagnostics, run Scan, then Technical details. Copy the S24 research section.")
+            Tell(L("Meter research ended. Open Diagnostics, run Scan, then Technical details. Copy the S24 research section."))
         end)
         Tell(message)
     end)
@@ -100,15 +100,15 @@ Register("tournaments","Competition","Open tournaments.",Page("tournaments","ove
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
 Register("wargames","Competition","Open War Games.",Page("wargames","player"),function()return ns.Client.IsRetail() end)
 Register("hud","Interface","Toggle the Duel HUD.",function()
-    if Combat() then Tell("Finish combat before changing the Duel HUD.");return end
+    if Combat() then Tell(L("Finish combat before changing the Duel HUD."));return end
     local enabled=not ns.Settings.Get("duelHUDEnabled")
     ns.Settings.Set("duelHUDEnabled",enabled)
-    Tell(enabled and "Duel HUD enabled." or "Duel HUD disabled.")
+    Tell(L(enabled and "Duel HUD enabled." or "Duel HUD disabled."))
 end)
 Register("hud reset","Interface","Reset the Duel HUD position and scale.",function()
     if not SafeOpen() then return end
     ns.Settings.ResetDuelHUDPosition();ns.Settings.Reset("duelHUDScale")
-    Tell("Duel HUD position and scale reset.")
+    Tell(L("Duel HUD position and scale reset."))
 end)
 Register("edit","Interface","Edit the countdown layout.",function()
     if ns.EditMode.IsActive() then ns.EditMode.Cancel(true);return end
@@ -127,18 +127,18 @@ Register("share","Community","Share Duels Reimagined.",function()
 end)
 Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
-    if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end
+    if latest then Page("patchnotes",latest.key)() else Tell(L("Patch notes are unavailable.")) end
 end)
 local function Dispatch(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")
     local entry=commands[message]
     if entry then
         if entry.available and not entry.available() then
-            Tell("This command is unavailable on your client.");return
+            Tell(L("This command is unavailable on your client."));return
         end
         entry.action();return
     end
-    Tell("Unknown command. Type /duels help for available commands.")
+    Tell(L("Unknown command. Type /duels help for available commands."))
 end
 
 SLASH_DUELSREIMAGINED1="/duels"

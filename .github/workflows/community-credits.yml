@@ -57,6 +57,7 @@ jobs:
           fi
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/duels-release-evidence"
+          python3 tools/community/inventory_localization.py --output "$RUNNER_TEMP/duels-release-evidence/localization-candidates.tsv" --artwork "$RUNNER_TEMP/duels-release-evidence/localization-artwork.tsv" --summary "$RUNNER_TEMP/duels-release-evidence/localization-inventory.json"
           python3 tools/community/preflight.py "${args[@]}" --evidence-dir "$RUNNER_TEMP/duels-release-evidence" 2>&1 | tee "$RUNNER_TEMP/duels-release-evidence/preflight.log"
 
       - name: Retain exact-build verification evidence

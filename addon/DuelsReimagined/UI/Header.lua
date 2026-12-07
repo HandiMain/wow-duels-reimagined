@@ -1,4 +1,6 @@
 local _, ns = ...
+local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
+local F=ns.Localization and ns.Localization.Format or string.format
 local Window, Style = ns.Window, ns.Style
 local Motion, Settings, Search = ns.Motion, ns.Settings, ns.Search
 local C = Style.color
@@ -100,7 +102,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     end)
     if not withoutTooltip then
         Tooltips.Bind(b, function()
-            return { title = b.tooltipTitle, detail = b.tooltipDetail }
+            return { title = L(b.tooltipTitle), detail = L(b.tooltipDetail) }
         end)
     end
     return b
@@ -299,6 +301,7 @@ input:SetPoint("RIGHT", searchBox, "RIGHT", -7, 0)
 input:SetMaxLetters(80)
 input:SetText("")
 local hint = Style.Text(searchBox, "Search pages and settings...", 12, C.headerMuted)
+if ns.Localization then ns.Localization.Bind(hint,"Search pages and settings...") end
 hint:SetPoint("LEFT", searchBox, "LEFT", 33, 0)
 hint:EnableMouse(false)
 
@@ -351,6 +354,7 @@ for i = 1, PAGE_SIZE do
 end
 
 local noMatch = Style.Text(dropdown, "No matching pages or settings", 12, C.muted)
+if ns.Localization then ns.Localization.Bind(noMatch,"No matching pages or settings") end
 noMatch:SetPoint("CENTER", dropdown, "CENTER")
 noMatch:Hide()
 
@@ -382,8 +386,8 @@ RenderRows = function()
     local more = count > PAGE_SIZE
     moreInfo:SetShown(more)
     if more then
-        moreInfo:SetText("Showing " .. firstVisible .. "-" ..
-            (firstVisible + shown - 1) .. " of " .. count .. " • scroll for more")
+        moreInfo:SetText(F("Showing %d-%d of %d • scroll for more",
+            firstVisible,firstVisible + shown - 1,count))
     end
     dropdown:SetHeight(count == 0 and 44 or
         (16 + shown * 43 + (more and 22 or 0)))
@@ -453,10 +457,10 @@ input:SetScript("OnArrowPressed", function(_, key)
 end)
 searchBox:EnableMouse(true)
 searchBox:SetScript("OnMouseDown", function() input:SetFocus() end)
-Tooltips.Bind(searchBox, { title = "Search Duels Reimagined",
-    detail = "Find pages, settings, and available window actions." })
-Tooltips.Bind(input, { title = "Search pages and settings",
-    detail = "Type a name or keyword. Press Enter to open a result; Escape to clear." })
+Tooltips.Bind(searchBox, function() return { title = L("Search Duels Reimagined"),
+    detail = L("Find pages, settings, and available window actions.") } end)
+Tooltips.Bind(input, function() return { title = L("Search pages and settings"),
+    detail = L("Type a name or keyword. Press Enter to open a result; Escape to clear.") } end)
 
 frame:HookScript("OnShow", Header.RefreshAutoPeek)
 frame:HookScript("OnHide", function()

@@ -570,3 +570,9 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 - L01 extracted-art revision: preceding workflow 47893228705 succeeded. Dedicated concept-derived LanguagePickerArt.tga with reusable nine-slice and independent live flag buttons; no gameplay or localization preference changes. Exact-build regression and visual approval pending.
 
 - L01 final selector artwork: owner visual approval 2026-12-07; exact build e6f4457486ebd0084460f95fbe2a50c234aab089, workflow 47896296201 success. Full L01-LIVE gate remains open; no complete translation claim. Next L02 inventory and wiring.
+
+## L02 — Localization preparation
+
+- [ ] **L02a-AUTO** — Source-wide offline candidate/artwork inventory in existing CI evidence; explicit static-label initialization binding and header/footer/window/context tooltip/command presentation wiring. Exact-build regression pending. No new catalogs or runtime testing commands. Candidate counts do not certify coverage.
+- [ ] **L02a-LIVE** — English client: compare header search (empty/results/paging), Peek/Fold, scale/close, footer reset/reload and link dialog, context tooltips, slash help and feedback with prior build. Select LT and reload: without catalog, same English fallback. Confirm no loss of current page or menu scale. Actual non-English glyph and translation review deferred until real catalogs exist.
+- [ ] **L02-COVERAGE** — Remaining feature renderers, dynamic phrases, native binding labels, localized data descriptions and embedded art must be reviewed and wired; no complete localization claim. L03 Lithuanian starts only after preparation scope is reviewed.
