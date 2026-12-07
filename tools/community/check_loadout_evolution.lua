@@ -25,3 +25,63 @@ b.scope="LOCAL_TEST";assert(not E.Compare(a,b));b.scope="LOCAL";b.loadout=nil;as
 local c,d=record(),record();c.client="retail";d.client="retail";c.loadout.pvpRead=true;d.loadout.pvpRead=true;c.loadout.pvp={{id=7}};d.loadout.pvp={{id=8}}
 assert(#E.Compare(c,d).pvp==2)
 print("Loadout Evolution: PASS (identical, replacement, swap, variant, unknown, talents, PvP, scope isolation)")
+
+-- Native UI contract mock: exercise the real three-tab presentation and
+-- the actual empty/populated/explicit-current routes without game records.
+do
+    local frames={}
+    local function New(_,_,parent)
+        local f={parent=parent,shown=true,enabled=true,text="",scripts={}}
+        frames[#frames+1]=f
+        local function nop()end
+        for _,k in ipairs({"ClearAllPoints","SetPoint","SetWordWrap","SetJustifyV","SetJustifyH","SetTextColor","EnableMouse","SetTexture","SetDesaturated","SetAlpha"})do f[k]=nop end
+        function f:SetSize(w,h)assert(w>0 and h>0);self.w=w;self.h=h end
+        function f:SetText(s)self.text=s end
+        function f:SetScript(k,fn)self.scripts[k]=fn end
+        function f:Show()self.shown=true end
+        function f:Hide()self.shown=false end
+        function f:SetShown(v)self.shown=not not v end
+        function f:SetEnabled(v)self.enabled=not not v end
+        function f:CreateTexture()return New("Texture",nil,self)end
+        return f
+    end
+    CreateFrame=New
+    local col={1,1,1,1}
+    ns.Style={color={body=col,goldDim=col,window=col,pale=col,muted=col,text=col},Skin=function()end,
+        Text=function(p,t)local f=New("Text",nil,p);f:SetText(t);return f end,
+        Action=function(p,t)local f=New("Button",nil,p);f.label=New("Text",nil,f);f.label:SetText(t);return f end}
+    local empty={client="forever",scope="LOCAL",outcome="lost",elapsed=27240,rows={}}
+    local old,new=record(),record()
+    old.elapsed,new.elapsed=24000,30000;old.rows,new.rows={},{};old.outcome,new.outcome="lost","won"
+    new.loadout.gear[16]=item(99)
+    local data={[1]=empty};local ids={1}
+    ns.Settings={GetAcademyReviewIDs=function(saved)return saved and {} or ids end,
+        GetAcademyReviewSummary=function(id)return data[id]end,GetAcademyReviewByID=function(id)return data[id]end}
+    ns.CombatRecorder={ReadCurrentLoadout=function()return new.loadout,"forever"end}
+    assert(loadfile("addon/DuelsReimagined/UI/LoadoutEvolution.lua"))("DR",ns)
+    local panel=New("Frame")
+    local V,selected,id,width
+    local function Redraw()return V.Draw(selected,id,width)end
+    V=ns.LoadoutEvolutionUI.New(panel,function(p)
+        local root=New("Frame",nil,p)
+        return {root=root,Hide=function()root:Hide()end,Draw=function()root:Show();return 120 end}
+    end,Redraw)
+    local function Find(t)
+        for _,f in ipairs(frames)do if f.label and f.label.text==t then return f end end
+        error("Missing button: "..t)
+    end
+    local function Click(t)local b=Find(t);assert(b.enabled);b.scripts.OnClick(b)end
+    local function Seen(t)
+        for _,f in ipairs(frames)do if f.shown and f.text:find(t,1,true) then return true end end
+    end
+    selected,id,width=empty,1,650
+    assert(Redraw()==222);Click("Compare Builds")
+    assert(Seen("No loadout recorded for this duel.") and not Find("Compare with current gear").enabled)
+    data[2],data[3]=old,new;ids={3,2,1};selected,id=new,3;Redraw()
+    assert(Seen("Different item") and Find("Compare with current gear").enabled)
+    Click("Compare with current gear");assert(Seen("Current equipment - explicit snapshot") and Seen("Current gear has no duel outcome."))
+    Click("Recorded duel");Click("Evolution");assert(Seen("Retained recent and saved recordings only."))
+    width=430;Redraw();Click("Overview");assert(Redraw()==222)
+    V.Hide();assert(not V.root.shown)
+    print("Loadout Evolution UI mock: PASS (overview, empty, historical, current, retained history, narrow layout)")
+end
