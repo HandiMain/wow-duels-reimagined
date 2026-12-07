@@ -12,6 +12,11 @@ Established 2026-11-24; implementation baseline `09cc4e1` (develop). Practical v
 - This is a consolidated starting register from the audit and subsystem records, not exhaustive certification of every historical change. Reconcile older individual checks before release.
 - Existing evidence: prior documented simulation/CI checkpoints and one user-reported Forever outgoing duel loss in DUEL_DETECTION.md. Neither verifies the new integration baseline; no new tests were performed when creating this register.
 
+## GR01 — Opponent distance strip
+
+- [ ] **GR01-AUTO** — Run matching-commit Lua compiler budget, TOC/load-order, preflight and new opponent range evidence fixture. Check nil/secret/error, one-sided bounds, contradiction, minimum-range exclusion, target mismatch, instance and combat gates, invalidation and bounded scan. Status: IMPLEMENTED/UNTESTED.
+- [ ] **GR01-LIVE** — Retail and Forever separately: Options > Duel Widget > Show opponent distance defaults on, persists off/on after reload; select another player outdoors, move, use existing visual preview, begin ordinary duel, change/clear target, finish, fold/unfold, hide, switch instances and tournament HUD. Verify available estimates never become challenge eligibility, unknown remains unknown, strip does not overlap preparation, familiar opponent, session/objectives, compass or notifications; no blocked action or new polling on hide. Compare baseline and active resource cost; actual spellbook reach and API behavior need live observation. Existing solo preview is labeled simulated and never enters history.
+
 ## Current release evidence — B25
 
 **Release decision: BLOCKED.** This is a GitHub-only register, not an in-game feature. The table below records observed Actions results for exact revisions; later green runs must not overwrite failed historical evidence or imply live verification.

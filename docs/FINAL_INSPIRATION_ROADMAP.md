@@ -55,7 +55,7 @@ Then wait for the owner to decide. Major UI concepts and explicit build approval
 
 | Position | Candidate | Original ID | Idea | Potential / complexity | Decision |
 |---|---|---|---|---|---|
-| 001 | GR01 | F001 | Range confidence strip | H/M | UNDECIDED |
+| 001 | GR01 | F001 | Range confidence strip | H/M | IMPLEMENTED/UNTESTED |
 | 002 | GR02 | F012 | Duel range tape | H/M | UNDECIDED |
 | 003 | GR03 | F117 | Range edge transitions | M/M | UNDECIDED |
 | 004 | GR04 | F013 | Ability range zones | H/M | UNDECIDED |
@@ -643,3 +643,5 @@ These are the initial candidate descriptions, not the full per-candidate discuss
 2026-12-07 — Queue established; all candidates UNDECIDED. No implementation or tests performed.
 
 2026-12-07 — Owner requested addon-by-addon progression to minimize reuploads and full player-facing explanations for every candidate. Reorganized the existing 220 candidates without changing their titles, original IDs, priority or decision; added the required discussion format and archive-specific handoff instructions. No new archive inspection or code changes were performed for this documentation-only reordering.
+
+2026-12-07 — GR01 explicitly authorized: regular Duel Widget, one Options toggle on by default. Keep GR01 as resume pointer until visual/client verification or owner acceptance; GR02 follows. Future candidate explanations should be short (what, reference, existing overlap, benefit, limitations, recommendation). Reopened Polestar Nav/Arrow.lua 1415–1475 and Core/Compat.lua; GoodRange GoodRange.lua 79–307, Compat.lua 26–100, Estimator.lua 37–85; EllesmereUI_Range.lua 272–357; compared current DR boundary, detector, HUD, settings and runtime safety. Independent spell-only implementation, no protected item probes, no minimum-range spells, no speed/position prediction, local outdoor target GUID only, estimated one-/two-sided ranges, unavailable on contradictory or unreadable checks. Existing 0.25-second HUD cadence, no new timers or network; existing widget preview supplies explicitly simulated data only. Placed below existing primary controls and preparation to avoid shifting their anchors. Source and offline fixture committed together; no live tests or automated pass claimed. See release verification GR01.

@@ -260,6 +260,8 @@ hudCard.growthRow=AddToggle(hudCard,"widget","duelHUDGrowUp","Grow upward",
     "Expand above the bottom edge instead of below the top edge.",-149,false)
 hudCard.familiarRow=AddToggle(hudCard,"widget","duelHUDFamiliar","Familiar opponents",
     "Show your local head-to-head history when targeting a previously dueled player.",-178,false)
+hudCard.rangeRow=AddToggle(hudCard,"widget","duelHUDRange","Show opponent distance",
+    "Show an estimated opponent distance when readable range checks are available.",-178,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
 local showdownCountdownRow=AddToggle(hudCard,"widget","showdownCountdown","Showdown countdown",
@@ -660,7 +662,7 @@ do
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
         {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
-            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow)}},
+            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(hudCard.rangeRow),E(instanceRow)}},
         {card=preparationCard,entries={E(preparationRow)}},
         {card=appearanceCard,entries={E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
