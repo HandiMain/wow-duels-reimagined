@@ -695,13 +695,14 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H28 — Reusable Row Pool Contracts
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Technical / performance. **Priority:** High. **Complexity / gates:** Medium.
+**Decision / status:** BUILD AUTHORIZED; first scoped pass implemented, awaiting preflight/live verification. **Area:** Technical / performance. **Priority:** High. **Complexity / gates:** Medium.
 
 - **What / behavior:** Ensure recycled rows reset stale labels, click targets, hover state and textures, and allocate only visible needs.
 - **Why useful:** Avoid stale links and excessive allocations across large lists.
 - **How we would improve/adapt it:** Extend existing HistoryScroll and row-specific pooling only where tests show a problem; don't introduce a parallel list framework. Test repeated selection/filter/resize/empty states, stale row clicks, detached data, pool warm-up plateau. Preserve approved UI.
-- **Reference leads and existing owners:** modules/Focus/rendering/FocusEntryPool.lua 539–598; modules/Echo/EchoRedraw.lua; Social Diary UI/Kit/List.lua 180–192, Pool.lua 27–38; DR UI/HistoryScroll.lua, CombatComparisonUI.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+- **Reference review:** Polestar PartyPanel.lua 70–104, 200–251 (lazy indexed rows and current action identity); Horizon FocusEntryPool.lua 897–1047 (explicit identity, paint and interaction reset). Social Diary source not accessible in this turn. No copied reference implementation.
+- **Scope:** HistoryScroll viewport-sized lazy pool (no cold/empty allocation, grow on larger viewport, retain warmed rows), shared competitive row identity/hover/tooltip release and fixed leaderboard pool cleanup, session/showdown tint reset, unused War Games slots release identity and action. Dismiss old Addon Status/Organizer/War Games tooltips on rebinding; bind search clicks to the rendered result and clear on hide. Preserve page selection, scroll and expansion. Existing Combat Comparison already clears jump targets and Achievements already grows to a bounded visible pool; no duplicate framework or gameplay changes.
+- **Evidence:** H27 full preflight run 47863003601 succeeded before edits. Detached HistoryScroll fixture passed with exact source Git blobs under texlua (Lua 5.3); verified fixture prefix length/hash. 8192 records, 380-unit viewport: 11 warmed rows versus former 24; 570-unit viewport: 16 rows, stable through 30 scrolls; stale-click, hide/filter, animation and geometry assertions passed. Full competitive mock warmup contract added. Exact new-build Lua 5.1 preflight and live memory measurements pending. No claimed MB/FPS gain.
 
 ### H29 — Personal Practice Circles
 

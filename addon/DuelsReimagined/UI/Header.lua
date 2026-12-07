@@ -314,12 +314,14 @@ for i = 1, PAGE_SIZE do
     local where = Style.Text(b, "", 11, C.muted)
     where:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
     b:SetScript("OnEnter", function()
+        if not b.searchMatch then return end
         picked = firstVisible + i - 1
         Motion.Fade(hover, 0.30, 0.13)
     end)
     b:SetScript("OnLeave", function() Motion.Fade(hover, 0, 0.16) end)
     b:SetScript("OnClick", function()
-        local match = currentResults[firstVisible + i - 1]
+        local match = b.searchMatch
+        if not match or not b:IsVisible() then return end
         Header.CloseSearch(true)
         Search.Open(match)
     end)
@@ -330,7 +332,7 @@ for i = 1, PAGE_SIZE do
     end)
     ns.Widgets.PressFeedback(b, hover)
     Tooltips.Bind(b, function()
-        local match = currentResults[firstVisible + i - 1]
+        local match = b.searchMatch
         return match and { title = match.title, detail = match.details or match.where }
     end)
     resultButtons[i] = { button = b, title = title, where = where, hover = hover }
@@ -351,7 +353,13 @@ RenderRows = function()
     for i, row in ipairs(resultButtons) do
         local idx = firstVisible + i - 1
         local match = currentResults[idx]
-        row.button:SetShown(match ~= nil and i <= PAGE_SIZE)
+        local button=row.button
+        if button.searchMatch~=match then
+            Tooltips.Hide(button,true)
+            if button._duelsPressFlash then Motion.Stop(button._duelsPressFlash,0)end
+        end
+        button.searchMatch=match
+        button:SetShown(match ~= nil and i <= PAGE_SIZE)
         if match then
             row.title:SetText(match.title)
             row.where:SetText(match.where)
@@ -389,6 +397,13 @@ dropdown:SetScript("OnMouseWheel", function(_, delta)
         picked = firstVisible
     end
     RenderRows()
+end)
+
+dropdown:HookScript("OnHide",function()
+    for _,row in ipairs(resultButtons)do
+        row.button.searchMatch=nil;Motion.Stop(row.hover,0)
+        Tooltips.Hide(row.button,true)
+    end
 end)
 
 function Header.CloseSearch(clear)

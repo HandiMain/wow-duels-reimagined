@@ -217,6 +217,14 @@ local function Row(parent,kind,click)
     for i=1,count do f.cols[i]=Text(f,13,C.text,"CENTER") end
     if kind=="board" then f.rank=Rank(f,30,false,"row") end
     function f.Mark(on) f.marked=on;M.Stop(hover,on and .33 or 0) end
+    function f.ResetForReuse()
+        f.item=nil;f.Mark(false)
+        if f._duelsPressFlash then M.Stop(f._duelsPressFlash,0)end
+        if f.profileHit then
+            f.profileHit:Hide();ns.Tooltips.Hide(f.profileHit,true)
+        end
+        ns.Tooltips.Hide(f,true)
+    end
     return f
 end
 local function FitIdentity(f,x,w,h,small)
@@ -291,6 +299,10 @@ local function List(parent,kind,rowHeight,click)
     local offset,total,visible=0,0,1
     local fetch,paint,expanded
     local bar
+    local function Release(row)
+        if not row.item and not row:IsShown() then return end
+        row.item=nil;row:Hide();row.ResetForReuse()
+    end
     function f.SetOffset(value)
         offset=math.max(0,math.min(math.floor(value+.5),math.max(0,total-visible)))
         f.Render()
@@ -316,15 +328,15 @@ local function List(parent,kind,rowHeight,click)
         local y=0
         for i,row in ipairs(rows) do
             local item=result[i]
-            row:SetShown(item~=nil)
             if item then
-                Place(row,f,0,y,width,rowHeight);paint(row,item,width,rowHeight)
+                if row.item and row.item~=item then Release(row) end
+                Place(row,f,0,y,width,rowHeight);paint(row,item,width,rowHeight);row:Show()
                 y=y+rowHeight
                 if expanded and expanded.Is(item) and expanded.Height()>0 then
                     local height=expanded.Height();Place(expanded.frame,f,0,y,width,height)
                     expanded.Paint(item,width,height);expanded.frame:Show();y=y+height
                 end
-            else row.item=nil end
+            else Release(row) end
         end
         if bar then bar:Refresh() end
     end
@@ -336,6 +348,7 @@ local function List(parent,kind,rowHeight,click)
         if r.profileHit then r.profileHit:EnableMouseWheel(true);r.profileHit:SetScript("OnMouseWheel",Wheel) end
     end
     bar=W.ScrollBar(f,function()return visible,total,offset end,f.SetOffset,{rowPixels=rowHeight})
+    f:HookScript("OnHide",function()for _,row in ipairs(rows)do Release(row)end end)
     return f
 end
 -- Fixed-size graph pool. One shared, bounded entrance tween per opening.
@@ -2180,6 +2193,7 @@ function historyState.BuildSessions()
         end)
         b:HookScript("OnEnter",function()b.plate:SetTint(1,.93,.80)end)
         b:HookScript("OnLeave",function()b.plate:SetTint(1,1,1)end)
+        function b.ResetForReuse()b.item=nil;b.plate:SetTint(1,1,1)end
         return b
     end
     local function PaintSession(b,item,w,h)
@@ -2424,6 +2438,7 @@ function historyState.BuildShowdowns()
         end)
         p:HookScript("OnEnter",function(self)self.rim:SetTint(1,.93,.80)end)
         p:HookScript("OnLeave",function(self)self.rim:SetTint(1,1,1)end)
+        function p.ResetForReuse()p.item=nil;p.rim:SetTint(1,1,1)end
         return p
     end
     local function Paint(p,item,w,h)

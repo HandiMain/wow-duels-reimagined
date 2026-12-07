@@ -263,6 +263,8 @@ local statusNames = {
     unknown="Not confirmed", offline="Offline", self="This client",
 }
 local function DrawRow(row, member, index)
+    -- An open tooltip belongs to the old row contents until dismissed.
+    if row.member then ns.Tooltips.Hide(row,true) end
     row.member = member
     row.watermark:SetShown(panel:GetWidth()>=1000 and Cards.KnownClass(member.classFile))
     Cards.Paint(row.card,member.classFile,member.status=="self",false)
@@ -391,6 +393,7 @@ root:SetScript("OnShow", function()
 end)
 root:SetScript("OnHide", function()
     ns.UIRefresh.Cancel("Addon Status");lastLayout=nil
+    for _,row in ipairs(rows)do row.member=nil end
     if unsubscribe then unsubscribe(); unsubscribe = nil end
     if ns.Tooltips then ns.Tooltips.Hide(nil, true) end
 end)

@@ -13,7 +13,7 @@ function methods:Hide()local was=self.shown;self.shown=false;if was and self.scr
 function methods:IsShown()return self.shown end
 function methods:SetText(v)self.text=v end
 CreateFrame=function(_,_,p)
-    local f=setmetatable({parent=p,scripts={},shown=true},{__index=function(_,k)return methods[k] or noop end})
+    local f=setmetatable({parent=p,scripts={},shown=true},{__index=function(_,k)return methods[k] or (type(k)=="string" and k:match("^[A-Z]") and noop or nil) end})
     frames[#frames+1]=f;return f
 end
 local reduce=false
@@ -26,9 +26,17 @@ local driver=frames[1]
 local function tick(dt)if driver.scripts.OnUpdate then driver.scripts.OnUpdate(driver,dt)end end
 assert(loadfile(root.."HistoryScroll.lua"))("DuelsReimagined",ns)
 local rows={};local paints=0
-local function row(p,click)local f=CreateFrame("Button",nil,p);f.profileHit=CreateFrame("Button",nil,f);rows[#rows+1]=f;return f end
+local resets=0
+local clicked
+local function row(p,click)
+    local f=CreateFrame("Button",nil,p);f.profileHit=CreateFrame("Button",nil,f)
+    f:SetScript("OnClick",function(self)if self.item then clicked=self.item.id end end)
+    function f.ResetForReuse()assert(f.item==nil);f.marked=nil;f.profileHit:Hide();resets=resets+1 end
+    rows[#rows+1]=f;return f
+end
 local function place(f,p,x,y,w,h)f.x=x;f.y=y;f:SetSize(w,h)end
 local f=ns.HistoryScroll.Create(nil,38,row,noop,place);f:SetSize(900,380)
+assert(#rows==0,"cold pool must allocate no rows")
 local detail=CreateFrame("Frame",nil,f.DetailParent)
 local items={};for i=1,40 do items[i]={id=i}end
 local expanded=0;local detailPaints=0
@@ -43,7 +51,10 @@ local function coverage()
     for _,s in ipairs(spans) do if s[2]>0 then assert(s[1]<=endY+.001,"blank viewport gap");endY=math.max(endY,s[2])end end
     eq(math.min(view,endY),math.min(view,total-offset))
 end
-f.Render();coverage();eq(select(2,metrics()),1520)
+f.Render();coverage();eq(select(2,metrics()),1520);assert(#rows==11 and f.GetPoolState()==11)
+rows[1].marked=true;rows[1].scripts.OnClick(rows[1]);assert(clicked==1)
+drag(38);assert(rows[1].item.id==2 and rows[1].marked==nil and resets>0)
+rows[1].scripts.OnClick(rows[1]);assert(clicked==2);drag(0)
 expanded=4;f.Render(true,4);tick(.08);coverage();assert(f.DetailParent:IsShown());assert(f.DetailParent.h>0 and f.DetailParent.h<224)
 tick(.2);coverage();eq(select(2,metrics()),1744);assert(detail.item.id==4)
 local initial=detailPaints;f.Wheel(-1);tick(.04);assert(f.Offset()>0 and f.Offset()<64);coverage();tick(.2);coverage();eq(f.Offset(),64)
@@ -58,12 +69,23 @@ expanded=40;f.Render(true,40);tick(.2);coverage();eq(f.Offset(),1364);assert(det
 f.Wheel(1);tick(.03);drag(22);tick(.3);eq(f.Offset(),22);coverage()
 reduce=true;f.Wheel(-1);eq(f.Offset(),86);coverage();expanded=0;f.Render(true);eq(select(2,metrics()),1520);coverage()
 reduce=false;f.Wheel(-1);f:Hide();assert(not ns.Motion.GetRuntimeState().driver)
-f:Show();f.Render();coverage()
+for _,r in ipairs(rows)do assert(not r.item and not r:IsShown())end
+local oldClick=clicked;rows[1].scripts.OnClick(rows[1]);assert(clicked==oldClick)
+f:Show();f.Render();coverage();assert(#rows==11)
 -- Large histories stay viewport-bounded, not one row per match.
 for i=41,8192 do items[i]={id=i}end
-f.Render();drag(1e9);coverage();assert(#rows==24);assert(rows[1].item.id>8100)
+f.Render();drag(1e9);coverage();assert(#rows==11);assert(rows[1].item.id>8100)
+-- Resizing may grow the pool once, never with dataset size or repeated scrolls.
+f:SetSize(900,570);f.Render();assert(#rows==16);coverage()
+for i=1,30 do drag(i*55);coverage() end
+assert(#rows==16)
+f:SetSize(900,380);f.Render();assert(#rows==16);coverage()
 -- A filter refresh must discard an old expanded interval.
 items={{id=1},{id=2}};expanded=0;f.Render();eq(f.Offset(),0);coverage();eq(select(2,metrics()),76)
+for i=3,#rows do assert(rows[i].item==nil and not rows[i]:IsShown())end
+items={};f.Render();assert(select(2,f.GetPoolState())==0 and #rows==16)
+for _,r in ipairs(rows)do assert(r.item==nil)end
+print("H28 history pool: PASS (cold empty, viewport bound, resize plateau, released identities, stale click and hover cleanup)")
 print("History scroll: PASS (expand/collapse, pixel wheel, gap-free coverage, bottom, drag, reduced motion, hide, 8192 rows and filter reset)")
 
 

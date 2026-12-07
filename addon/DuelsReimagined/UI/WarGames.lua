@@ -208,6 +208,7 @@ local function Roster(parent, slots)
             action:SetPoint("RIGHT",f,"RIGHT",-8,0)
             f.profileAction=action
             action:SetScript("OnClick",function()
+                if not f:IsVisible() or not action:IsVisible() or not action:IsEnabled() then return end
                 local member=f.member;local id=member and member.guid
                 local ok,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
                 if not ok or combat~=false or type(id)~="string" or not ns.CompetitiveUI then return end
@@ -240,6 +241,11 @@ local hostRows2 = Roster(hostTeam2,5)
 local function SetRow(row, info, placeholder)
     local name = info and info.name
     local class = info and info.classFile
+    local old=row.frame.member
+    if old and (not info or old.guid~=info.guid or old.name~=info.name) then
+        ns.Tooltips.Hide(row.frame,true)
+        if row.frame.profileAction then ns.Tooltips.Hide(row.frame.profileAction,true)end
+    end
     row.frame.member=info
     Cards.Paint(row.frame.card,class,info and info.isLeader==true,false)
     if row.frame.classLine then
@@ -268,7 +274,6 @@ local function SetRow(row, info, placeholder)
 end
 local function FillRows(rows, members, size, placeholder, readiness)
     for i,row in ipairs(rows) do
-        row.frame:SetShown(i<=size)
         if i<=size then
             local member=members and members[i]
             SetRow(row,member,placeholder)
@@ -283,6 +288,17 @@ local function FillRows(rows, members, size, placeholder, readiness)
                 if status=="Ready" then row.frame.readyStatus:SetTextColor(.35,.85,.45)
                 elseif red then row.frame.readyStatus:SetTextColor(.92,.36,.30)
                 else row.frame.readyStatus:SetTextColor(unpack(C.muted)) end
+            end
+            row.frame:Show()
+        else
+            if row.frame.member or row.frame:IsShown() then
+                row.frame.member=nil
+                if row.frame.profileAction then
+                    row.frame.profileAction:SetEnabled(false);row.frame.profileAction:Hide()
+                    ns.Tooltips.Hide(row.frame.profileAction,true)
+                end
+                ns.Tooltips.Hide(row.frame,true)
+                row.frame:Hide()
             end
         end
     end

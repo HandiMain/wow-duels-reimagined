@@ -360,6 +360,7 @@ function O.New(parent,callbacks)
                 local class=metadata and metadata.class or item.classFile
                 local selected=not item.header and selectedGuid==item.guid
                 local key=O.RowPaintKey(eventId,item,metadata,class,selected,listW,ns.Settings.Get("fontScale"))
+                if b.item and (item.header or b.item.guid~=item.guid or b.item.key~=item.key) then ns.Tooltips.Hide(b,true) end
                 b.item=not item.header and item or nil
                 b.metadata=metadata
                 if O.SameRowPaint(row.paintKey,key) then
@@ -386,7 +387,7 @@ function O.New(parent,callbacks)
                     local label=item.remaining and ("Disconnected "..Clock(item.remaining)) or item.status
                     Text(row.status,b,listW*.67+23,0,listW*.33-46,rowHeight,label,color,12)
                     b:SetScript("OnClick",function(self)
-                        local target=self.item;if not target then return end
+                        local target=self.item;if not target or not self:IsVisible() then return end
                         selectedGuid=target.guid;renderRows();search:ClearFocus();W.CloseChoices();callbacks.profile(target)
                     end)
                 end

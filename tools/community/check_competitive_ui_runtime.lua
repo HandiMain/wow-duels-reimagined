@@ -280,6 +280,12 @@ U.Refresh();assert(revealStarts==1,"refresh restarted placement reveal")
 FinishTweens()
 assert(not HasText("Placement Matches"))
 assert(not P.Command("win 21") and #P.Get().matches==5)
+-- The history viewport now allocates its reusable rows only on first use.
+U.Show("history")
+local historyWarmCount=#frames
+assert(historyWarmCount>count and not DuelsReimaginedPlayerCard,"first history visit warms rows, not profile")
+U.Show("overview");U.Show("history");assert(#frames==historyWarmCount,"second history visit reuses warmed viewport")
+count=historyWarmCount
 for _,key in ipairs({"overview","standings","history","standings","overview"}) do
     U.Show(key);U.Refresh();U.SetPageScroll(key,3)
 end

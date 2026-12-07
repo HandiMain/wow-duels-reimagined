@@ -25,7 +25,24 @@ function H.Create(parent,rowHeight,makeRow,click,place)
         if r.profileHit then r.profileHit:EnableMouseWheel(true);r.profileHit:SetScript("OnMouseWheel",Wheel)end
         rows[#rows+1]=r
     end
-    for i=1,24 do AddRow() end
+    -- Grow to the viewport plus one partial scroll row, never to the
+    -- record count. Empty histories allocate no rows; the warmed pool stays.
+    local function Warm()
+        if #items==0 then return end
+        local capacity=math.ceil(view/rowHeight)+1
+        while #rows<capacity do AddRow() end
+    end
+    local function Release(row)
+        if not row.item and not row:IsShown() then return end
+        row.item=nil;row.historyRevision=nil
+        row:Hide()
+        if type(row.ResetForReuse)=="function" then row.ResetForReuse() end
+    end
+    function f.GetPoolState()
+        local visible=0
+        for _,r in ipairs(rows)do if r:IsShown() then visible=visible+1 end end
+        return #rows,visible
+    end
     local function Y(i)return (i-1)*rowHeight+(index>0 and i>index and height or 0)end
     local function Layout()
         offset=Clamp(offset)
@@ -43,6 +60,7 @@ function H.Create(parent,rowHeight,makeRow,click,place)
             if y>=view then break end
             slot=slot+1;if not rows[slot] then AddRow() end
             local row=rows[slot];local item=items[i]
+            if row.item and row.item~=item then Release(row) end
             place(row,f,0,y,width,rowHeight)
             if row.item~=item or row.historyRevision~=revision then
                 paint(row,item,width,rowHeight);row.historyRevision=revision
@@ -50,7 +68,7 @@ function H.Create(parent,rowHeight,makeRow,click,place)
             row:Show()
         end
         for i=slot+1,#rows do
-            local row=rows[i];row:Hide();row.item=nil;row.historyRevision=nil
+            Release(rows[i])
         end
         local top=gap-offset
         local shown=index>0 and height>.01 and top<view and top+height>0
@@ -89,6 +107,7 @@ function H.Create(parent,rowHeight,makeRow,click,place)
         local desired
         items,desired=fetch();desired=desired or 0
         view=math.max(1,f:GetHeight());width=math.max(1,f:GetWidth()-18)
+        Warm()
         revision=revision+1
         local want=desired>0 and extra.Height() or 0
         if want<=0 then desired=0 end
@@ -137,6 +156,7 @@ function H.Create(parent,rowHeight,makeRow,click,place)
     f:HookScript("OnHide",function()
         ns.Motion.Stop(scrollKey);ns.Motion.Stop(expandKey)
         revealPending=false;target=offset
+        for _,row in ipairs(rows)do Release(row)end
         -- Next visible render re-derives the expansion from the selection.
     end)
     return f
