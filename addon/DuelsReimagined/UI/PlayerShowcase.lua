@@ -1,4 +1,5 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
 local P={};ns.PlayerShowcase=P
 local S,C=ns.Style,ns.Style.color
 local function Read(v)
@@ -379,7 +380,7 @@ function P.Create(parent,profileDecor)
     panel:HookScript("OnSizeChanged",FitBackdrop)
     local portrait=panel:CreateTexture(nil,"ARTWORK",nil,1)
     portrait:SetSize(118,118);portrait:SetPoint("CENTER",panel,"CENTER",0,16)
-    local caption=S.Text(panel,"Character display",11,C.muted)
+    local caption=S.Text(panel,L("Character display"),11,C.muted)
     local captionInset=profileDecor and 14 or 10
     caption:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",7,captionInset);caption:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-7,captionInset)
     caption:SetJustifyH("CENTER");caption:SetWordWrap(false)
@@ -421,7 +422,7 @@ function P.Create(parent,profileDecor)
         model:SetScript("OnModelLoaded",function()
             if not panel:IsVisible() or not requestedModel or not Current() then return end
             ready=true;Camera();portrait:Hide();model:SetAlpha(1);overlay:Show()
-            caption:SetText("Drag to rotate - Scroll to zoom")
+            caption:SetText(L("Drag to rotate - Scroll to zoom"))
         end)
         overlay:SetScript("OnMouseDown",function(self,button)
             if button~="LeftButton" or not ready or not Current() then return end
@@ -453,7 +454,7 @@ function P.Create(parent,profileDecor)
         Clear();unit=nextUnit
         local hasPortrait=P.PaintPortrait(portrait,identity,scope,metadata)
         portrait:Show()
-        caption:SetText(hasPortrait and "Character portrait" or "Character model unavailable")
+        caption:SetText(L(hasPortrait and "Character portrait" or "Character model unavailable"))
         if useModel and CreateModel() then
             requestedModel=useModel
             model:Show()
@@ -478,7 +479,7 @@ function P.Create(parent,profileDecor)
         Refresh(true)
     end)
     ns.Tooltips.Bind(modelToggle,function()
-        return {title="Live character model",detail=(not ns.Settings or not ns.Settings.Get or ns.Settings.Get("profileShowModel")) and "Switch to the static portrait." or "Switch to the live 3D model."}
+        return {title=L("Live character model"),detail=L((not ns.Settings or not ns.Settings.Get or ns.Settings.Get("profileShowModel")) and "Switch to the static portrait." or "Switch to the live 3D model.")}
     end)
     function panel.FocusModelToggle()
         if modelToggle:IsVisible() and ns.Feedback then ns.Feedback.PulseTarget(modelToggle) end

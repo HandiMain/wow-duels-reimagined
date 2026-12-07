@@ -1,4 +1,5 @@
 local _,ns=...
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
 -- Append one native action to supported player menus. The existing profile
 -- owner remains responsible for all data, requests, receipt and cache lifetime.
 local P={}
@@ -60,11 +61,11 @@ local function Add(_,root,context)
     local id,unit=Resolve(context)
     if not id then return end
     -- Building the menu does not read profile history or send a request.
-    root:CreateButton("View Duelist Profile",function()
-        if not Safe() then Tell("Finish combat, layout editing or solo testing first.");return end
-        if unit and UnitIdentity(unit)~=id then Tell("Player is no longer available.");return end
+    root:CreateButton(L("View Duelist Profile"),function()
+        if not Safe() then Tell(L("Finish combat, layout editing or solo testing first."));return end
+        if unit and UnitIdentity(unit)~=id then Tell(L("Player is no longer available."));return end
         if not ns.CompetitiveUI.OpenContextProfile(id) then
-            Tell("Profile unavailable. Select the player and ask them to target you, or view a known local record.")
+            Tell(L("Profile unavailable. Select the player and ask them to target you, or view a known local record."))
         end
     end)
 end

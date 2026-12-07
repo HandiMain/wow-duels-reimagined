@@ -182,6 +182,8 @@ assert(loadfile(base.."UI/CareerMilestonesUI.lua"))("DuelsReimagined",ns)
 -- Load the real shared presentation dependency in production TOC order.
 assert(loadfile(base.."Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/RefreshQueue.lua"))("DuelsReimagined",ns)
+GetLocale=function()return "enUS" end
+assert(loadfile(base.."Core/Localization.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 -- The actual UI controller supplies authoritative slots and division text
@@ -721,6 +723,66 @@ end
 assert(#frames==warmed,"page navigation must reuse frames: "..#frames.." vs "..warmed)
 assert(_G.DuelsReimaginedCompetitiveDB==nil and _G.DuelsReimaginedCharacterDB==nil)
 print("Competitive UI simulated data and mocked page controllers: PASS")
+
+-- Real controller with the existing isolated test data and a small test-only
+-- locale. Complete the English checks above before changing the language.
+do
+    local T=ns.Localization
+    local originalSettings=ns.Settings
+    ns.Settings={Get=function(k)
+        if k=="addonLanguage" then return "ltLT" end
+        return originalSettings and originalSettings.Get and originalSettings.Get(k)
+    end}
+    assert(T.Register("ltLT",{
+        ["Welcome to the Hall"]="Bandomoji salė",
+        ["Placement Matches"]="Bandomosios dvikovos",
+        ["%s completed"]="Atlikta %s",
+        ["Unique opponents: %d / %d"]="Varžovai: %d / %d",
+        ["Ranked"]="Reitinginė",
+        ["All duels"]="Visos dvikovos",
+        ["Player"]="Žaidėjas",
+        ["Test Rival 1"]="MUST NOT TRANSLATE PLAYER NAME"
+    }))
+    assert(T.Initialize())
+    ns.Settings=originalSettings
+    assert(P.Command("start"))
+    U.Show("overview")
+    assert(HasText("Bandomoji salė") and HasText("Bandomosios dvikovos"))
+    assert(HasText("Atlikta 0 / 5") and HasText("Varžovai: 0 / 3"))
+    assert(P.Command("win"))
+    U.Show("history")
+    -- Select the individual-duel tab, so group captions cannot obscure the
+    -- raw player name in this identity test.
+    for _,f in ipairs(frames) do
+        if f.text=="Individual Duels" and f:IsVisible() and f.parent.scripts.OnClick then
+            f.parent.scripts.OnClick(f.parent);break
+        end
+    end
+    assert(HasText("Test Rival 1") and not HasText("MUST NOT TRANSLATE PLAYER NAME"))
+    assert(HasText("Reitinginė") and P.Get().matches[1].category=="Ranked")
+    local savedChoices=ns.Widgets.OpenChoices
+    local called=false
+    ns.Widgets.OpenChoices=function(_,choices,_,choose)
+        for _,option in ipairs(choices) do
+            if option.key=="Ranked" then
+                assert(option.label=="Reitinginė")
+                called=true;choose(option.key);return
+            end
+        end
+    end
+    for _,f in ipairs(frames) do
+        if f.text=="Visos dvikovos" and f:IsVisible() and f.parent.scripts.OnClick then
+            f.parent.scripts.OnClick(f.parent);break
+        end
+    end
+    ns.Widgets.OpenChoices=savedChoices
+    assert(called and HasText("Reitinginė") and HasText("Test Rival 1"))
+    U.Show("standings")
+    assert(HasText("Žaidėjas"))
+    assert(P.Command("stop"));U.Show(nil)
+    ns.Localization=nil;GetLocale=nil
+    print("L02 competitive presentation: PASS (static captions, formatted placement, display-only categories, filter keys, untouched player identity)")
+end
 
 -- Run the actual Achievements controller against the same reusable frame
 -- mock and the actual simulation provider. No artwork rendering claimed.

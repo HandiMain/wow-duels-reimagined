@@ -16,10 +16,31 @@ local function Text(parent,size,color,align)
     t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(false)
     return t
 end
-local function T(parent,value,size,color,align)
-    local t=Text(parent,size,color,align);t:SetText(value);return t
+-- Authored presentation only. Never translate raw player names, search
+-- input, dates, numeric values or evidence identifiers.
+local function L(value)
+    return ns.Localization and ns.Localization.Text(value) or value
 end
-local function Set(t,value,color)
+local function F(template,...)
+    return (ns.Localization and ns.Localization.Format or string.format)(template,...)
+end
+local function Bind(region,source)
+    if ns.Localization then ns.Localization.Bind(region,source) else region:SetText(source) end
+end
+local function RankLabel(rank)
+    if not rank then return L("Unranked") end
+    if not rank.name then return L(rank.label or "Unranked") end
+    local division=roman[rank.division]
+    if division and not rank.provisional then return F("%s %s",L(rank.name),division) end
+    return L(rank.name)
+end
+local function T(parent,value,size,color,align)
+    local t=Text(parent,size,color,align);Bind(t,value);return t
+end
+local function Set(t,value,color,presentation,...)
+    if presentation=="rank" then value=RankLabel(value)
+    elseif presentation=="format" then value=F(value,...)
+    elseif presentation=="source" and value~=nil then value=L(value) end
     t:SetText(value==nil and "—" or tostring(value))
     if color then t:SetTextColor(unpack(color)) end
 end
@@ -34,6 +55,7 @@ local function Panel(parent,plate,corner)
 end
 local function Action(parent,label,fn)
     local b=S.Action(parent,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false})
+    Bind(b.label,label)
     b:SetScript("OnClick",fn);return b
 end
 local function Rank(parent,size,division,inspect)
@@ -62,18 +84,20 @@ local function Rank(parent,size,division,inspect)
         local d=rankData
         if not d then return nil end
         local rank=d.rank
-        local body=d.scope=="SIMULATED" and "SIMULATED" or ""
-        if d.season and d.season>0 then body=body..(body~="" and "  •  " or "").."Season "..d.season end
+        local body=d.scope=="SIMULATED" and L("SIMULATED") or ""
+        if d.season and d.season>0 then body=body..(body~="" and "  •  " or "")..F("Season %d",d.season) end
         local function Line(value) body=body..(body~="" and "\n" or "")..value end
         if not rank or rank.provisional or type(d.rating)~="number" then
-            Line(d.season and d.season>0 and "Rank unavailable until placement requirements are met." or "No active rating available.")
-            return {title=rank and rank.label or "Unranked",detail=body,rankBadge=0}
+            Line(L(d.season and d.season>0 and "Rank unavailable until placement requirements are met." or "No active rating available."))
+            return {title=RankLabel(rank),detail=body,rankBadge=0}
         end
-        Line(tostring(d.rating).." Rating")
+        Line(F("%d Rating",d.rating))
         local progress=ns.SeasonRules.RankProgress(d.rating,rank)
-        if progress then Line("Next: "..progress.nextLabel.."  •  "..progress.remaining.." rating needed")
-        elseif rank.name=="Grandmaster" then Line("Highest rank reached") end
-        return {title=rank.label,detail=body,rankBadge=ranks[rank.name] or 0,progress=progress and progress.fraction}
+        if progress then
+            local nextRank=ns.SeasonRules.Rank(progress.nextRating,ns.SeasonRules.PLACEMENT_CREDIT,ns.SeasonRules.MIN_RIVALS)
+            Line(F("Next: %s  •  %d rating needed",RankLabel(nextRank),progress.remaining))
+        elseif rank.name=="Grandmaster" then Line(L("Highest rank reached")) end
+        return {title=RankLabel(rank),detail=body,rankBadge=ranks[rank.name] or 0,progress=progress and progress.fraction}
     end
     function f.Paint(rank,rating,season,scope)
         slot=ranks[rank and rank.name or "Unranked"] or 0
@@ -105,7 +129,7 @@ local function FactionIcon(parent)
     return t
 end
 local function Identity(row,v,id)
-    row.name:SetText(v and v.name or id or "Unknown player")
+    row.name:SetText(v and v.name or id or L("Unknown player"))
     row.realm:SetText(v and (v.realm or (v.fullName~=v.name and v.fullName or "")) or "")
     row.class:SetTexture(v and v.class and ("Interface\\Icons\\ClassIcon_"..v.class) or "Interface\\Icons\\INV_Misc_QuestionMark")
     local faction=v and v.faction
@@ -115,26 +139,39 @@ end
 local function Rate(v) return v and string.format("%.1f%%",v*100) or "—" end
 local function Number(v) return v and tostring(v):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","") or "—" end
 local function Delta(v) return v and string.format("%+d",v) or "—" end
-local function Streak(n) return n and n~=0 and (math.abs(n)..(n>0 and "W" or "L")) or "—" end
+local function Streak(n) return n and n~=0 and F(n>0 and "%dW" or "%dL",math.abs(n)) or "—" end
 local function Outcome(x)
-    if x=="won" then return "Win",GREEN elseif x=="lost" then return "Loss",RED
-    elseif x=="fled" then return "Fled",RED elseif x=="they_fled" then return "Opponent fled",GREEN end
-    return "Unknown",C.muted
+    if x=="won" then return L("Win"),GREEN elseif x=="lost" then return L("Loss"),RED
+    elseif x=="fled" then return L("Fled"),RED elseif x=="they_fled" then return L("Opponent fled"),GREEN end
+    return L("Unknown"),C.muted
 end
-local function Duration(n) return n and string.format("%dm %02ds",math.floor(n/60),math.floor(n%60)) or "—" end
+local function Duration(n) return n and F("%dm %02ds",math.floor(n/60),math.floor(n%60)) or "—" end
 local function Choice(parent,values,selected,change,owner)
     local b,label=W.ChoiceControl(parent,150)
     local current=selected
+    local function Display(v)
+        if v.season then return F("Season %d",v.season) end
+        return v.source and L(v.source) or v.label
+    end
     local function Paint()
-        for _,v in ipairs(values) do if v.key==current then label:SetText(v.label);break end end
+        for _,v in ipairs(values) do if v.key==current then
+            if v.source then Bind(label,v.source) else label:SetText(Display(v)) end
+            break
+        end end
     end
     function b.SetChoice(key) current=key;Paint() end
     function b.SetValues(nextValues,key)
         values=nextValues;current=key
-        if #values==0 then label:SetText("No active season") else Paint() end
+        if #values==0 then Bind(label,"No active season") else Paint() end
     end
     b:SetScript("OnClick",function()
-        W.OpenChoices(b,values,current,function(key)current=key;Paint();change(key)end,owner)
+        local options={}
+        for i,v in ipairs(values) do
+            local copy={}
+            for k,x in pairs(v) do copy[k]=x end
+            copy.label=Display(v);options[i]=copy
+        end
+        W.OpenChoices(b,options,current,function(key)current=key;Paint();change(key)end,owner)
     end)
     Paint();return b
 end
@@ -166,6 +203,7 @@ local function Header(parent,title,icon,scene,plate)
         f.atmosphere=S.Atmosphere(f,scene,{top=2,inset=2,integrated=true})
     end
     local label=plate and S.Text(f,title,19,C.pale,nil,"display") or T(f,title,17,C.pale)
+    if plate then Bind(label,title) end
     if icon then
         local image=ns.Chrome.Icon(f,icon);image:SetSize(24,24);image:SetPoint("TOPLEFT",f,"TOPLEFT",11,-7)
         label:SetPoint("TOPLEFT",f,"TOPLEFT",42,-9)
@@ -256,7 +294,7 @@ local function BoardRow(f,item,w,h,season,scope)
     Identity(f,item.identity,item.id);FitIdentity(f,col[2]+4,w*boardWidths[2]-8,h,false)
     local size=math.min(30,h-3);Place(f.rank,f,col[3]+2,(h-size)/2,size,size);f.rank.Paint(item.rank,item.rating,season,scope)
     Place(f.cols[2],f,col[3]+size+5,0,w*boardWidths[3]-size-7,h);f.cols[2]:SetJustifyH("LEFT")
-    Set(f.cols[2],item.rank and item.rank.label or "Unranked",C.pale)
+    Set(f.cols[2],item.rank,C.pale,"rank")
     for i=3,5 do Place(f.cols[i],f,col[i+1],0,w*boardWidths[i+1],h) end
     Set(f.cols[3],Number(item.rating),C.text);Set(f.cols[4],item.wins.." / "..item.losses,C.text);Set(f.cols[5],Rate(item.winRate),GREEN)
 end
@@ -272,7 +310,7 @@ local function HistoryRow(f,item,w,h,child,noFaction,localData)
     if S.ConstrainText then S.ConstrainText(f.name,math.max(1,w*historyWidths[1]-60-inset),h*.55,9) end
     local x=w*historyWidths[1]
     for i=1,5 do local width=w*historyWidths[i+1];Place(f.cols[i],f,x,0,width,h);x=x+width end
-    Set(f.cols[1],item.category,item.category=="Ranked" and C.text or item.category=="Disputed" and C.gold or C.muted)
+    Set(f.cols[1],item.category,item.category=="Ranked" and C.text or item.category=="Disputed" and C.gold or C.muted,"source")
     local result,color=Outcome(item.outcome);Set(f.cols[2],result,color)
     Set(f.cols[3],ns.PersonalRecords.Format("longest",item.duration),C.text)
     local delta=item.confirmed and item.delta or nil
@@ -281,13 +319,13 @@ local function HistoryRow(f,item,w,h,child,noFaction,localData)
     if S.ConstrainText then S.ConstrainText(f.cols[5],w*historyWidths[6]-4,h,9) end
     if item.encounter then
         local count=item.count==item.total and tostring(item.count) or item.count.."/"..item.total
-        f.name:SetText((item.open and "- " or "+ ")..(item.identity and item.identity.name or "Unknown opponent"))
-        f.realm:SetText(count.." duels  |  "..(item.open and "Collapse" or "Expand"))
-        Set(f.cols[1],"Encounter",C.pale)
+        f.name:SetText((item.open and "- " or "+ ")..(item.identity and item.identity.name or L("Unknown opponent")))
+        f.realm:SetText(F(item.open and "%s duels  |  Collapse" or "%s duels  |  Expand",count))
+        Set(f.cols[1],"Encounter",C.pale,"source")
         Set(f.cols[2],"|cff7deb4d"..item.wins.."W|r / |cffff4733"..item.losses.."L|r"..(item.unknown>0 and " / "..item.unknown.."?" or ""),C.text)
         Set(f.cols[3],Duration(item.duration),C.pale);Set(f.cols[4],"—",C.muted)
     elseif child then
-        f.realm:SetText("Duel  |  "..(item.identity and (item.identity.realm or "") or ""))
+        f.realm:SetText(F("Duel  |  %s",item.identity and (item.identity.realm or "") or ""))
     end
 end
 -- One bounded pool per table; the visible rows are always inset from scrollbar.
@@ -312,7 +350,7 @@ local function List(parent,kind,rowHeight,click)
         if index<=offset then f.SetOffset(index-1)
         elseif index>offset+visible then f.SetOffset(index-visible) end
     end
-    function f.SetEmptyText(value)empty:SetText(value or "No matching results")end
+    function f.SetEmptyText(value)empty:SetText(L(value or "No matching results"))end
     function f.Configure(provider,painter,extra)
         fetch,paint,expanded=provider,painter,extra
     end
@@ -585,7 +623,7 @@ local function Go(section,key)ns.Navigation.SelectKey(section,key)end
 local function Seasons()
     local current=preview and preview.current or 3
     local out={}
-    for n=current,1,-1 do out[#out+1]={key=n,label="Season "..n} end
+    for n=current,1,-1 do out[#out+1]={key=n,label="Season "..n,season=n} end
     return out
 end
 local function Points(id,season,filter)
@@ -615,6 +653,7 @@ local function Page(key,title,subtitle,previewX,owner)
     local heading=owner and S.Text(f,title,34,C.pale,nil,"display") or T(f,title,26,C.pale)
     local sub=owner and S.Text(f,subtitle,15,C.pale,nil,"display") or T(f,subtitle,13,C.text)
     if owner then
+        Bind(heading,title);Bind(sub,subtitle)
         Place(heading,f,110,1,650,44);Place(sub,f,112,47,650,24)
     else
         heading:SetPoint("TOPLEFT",f,"TOPLEFT",0,0);heading:SetSize(360,32)
@@ -706,14 +745,14 @@ local function PlacementLayout(w,h,progress,animate)
     ArtPlace(placementTitle,142,6,392,30,14)
     ArtPlace(placementHint,141,36,393,22,9)
     -- The compact font-safe variant retains the same meaning at narrow widths.
-    placementHint:SetText(w<365 and "Earn 5 full ranked duel credits." or "Play 5 full-credit ranked duels to reveal your rank.")
+    Set(placementHint,w<365 and "Earn 5 full ranked duel credits." or "Play 5 full-credit ranked duels to reveal your rank.",nil,"source")
     ArtPlace(creditPlate,244,118,189,28)
     if S.ConstrainText then S.ConstrainText(placementCredit,w*181/541,h*26/180,10) end
     ArtPlace(rivalIcon,230,151,18,18)
     ArtPlace(placementRivals,250,149,207,24,9)
     ArtPlace(socketRail,185,87,305,2)
-    placementCredit:SetText(CreditText(progress).." completed")
-    placementRivals:SetText("Unique opponents: "..progress.rivals.." / "..progress.required)
+    Set(placementCredit,"%s completed",nil,"format",CreditText(progress))
+    Set(placementRivals,"Unique opponents: %d / %d",nil,"format",progress.rivals,progress.required)
     local step=progress.total/5
     for i,s in ipairs(placementShields) do
         local fraction=math.max(0,math.min(1,(progress.credit-(i-1)*step)/step))
@@ -838,7 +877,7 @@ function hall.Render()
     local titleH=math.min(38,heroH*.25)
     local ratingH=math.min(49,heroH*.32)
     local textTop=math.max(4,(heroH-titleH-19-ratingH-8)/2)
-    Place(rankText,hero,textX,textTop,textW,titleH);Set(rankText,p and p.rank and p.rank.label or "Unranked")
+    Place(rankText,hero,textX,textTop,textW,titleH);Set(rankText,p and p.rank,nil,"rank")
     Place(ratingCaption,hero,textX,textTop+titleH+4,textW,19)
     Place(rating,hero,textX,textTop+titleH+23,textW,ratingH);Set(rating,Number(p and p.rating))
     if S.ConstrainText then
@@ -863,10 +902,10 @@ function hall.Render()
     end
     if d.current>0 and d.epoch and d.asOf then
         local remain=math.max(0,d.epoch+d.current*ns.SeasonRules.DURATION-d.asOf)
-        seasonInfo:SetText("Season "..d.current.."  —  "..math.floor(remain/86400).."d remaining")
+        Set(seasonInfo,"Season %d  —  %dd remaining",nil,"format",d.current,math.floor(remain/86400))
     else
-        seasonInfo:SetText(d.storageReason and "Local history unavailable" or
-            d.peerReason=="schedule_mismatch" and "Ranked history belongs to another calendar" or "Ranked seasons not active")
+        Set(seasonInfo,d.storageReason and "Local history unavailable" or
+            d.peerReason=="schedule_mismatch" and "Ranked history belongs to another calendar" or "Ranked seasons not active",nil,"source")
     end
     local metricY=ruleY+math.max(3,(heroH-ruleY-56)/2)
     FitMetrics(seasonMetrics,seasonPanel,5,metricY,right-10,math.max(1,heroH-metricY-5))
@@ -879,10 +918,10 @@ function hall.Render()
     end
     local stats=p and p.stats or {}
     if d.scope=="LOCAL" then
-        seasonTitle:SetText("Personal statistics")
+        Set(seasonTitle,"Personal statistics",nil,"source")
         stats=d.personal
     else
-        seasonTitle:SetText("Season Summary")
+        Set(seasonTitle,"Season Summary",nil,"source")
     end
     Set(seasonMetrics[1].value,stats.wins,GREEN);Set(seasonMetrics[2].value,stats.losses,RED)
     Set(seasonMetrics[3].value,Rate(stats.winRate),C.text);Set(seasonMetrics[4].value,Number(p and p.peakRating),C.text)
@@ -896,7 +935,7 @@ function hall.Render()
     local top=topResult and topResult.rows or {}
     Place(activityEmpty,activity,10,38,half-20,math.max(20,middleH-45))
     Place(leadersEmpty,leaders,10,38,half-20,math.max(20,middleH-45))
-    activityEmpty:SetText(d.storageReason and "Local history unavailable" or "No recorded duels")
+    Set(activityEmpty,d.storageReason and "Local history unavailable" or "No recorded duels",nil,"source")
     activityEmpty:SetShown(#d.matches==0)
     leadersEmpty:SetShown(#top==0)
     if activity.atmosphere then activity.atmosphere:SetPopulated(#d.matches>0) end
@@ -907,7 +946,7 @@ function hall.Render()
             row.item=item;Place(row,activity,10,38+(i-1)*rh,half-20,rh)
             Identity(row,item.identity,item.peer);FitIdentity(row,2,(half-20)*.46,rh,true)
             local result,color=Outcome(item.outcome)
-            Place(row.cols[1],row,(half-20)*.47,0,(half-20)*.18,rh);Set(row.cols[1],item.category=="Ranked" and result or item.category,item.category=="Ranked" and color or C.pale)
+            Place(row.cols[1],row,(half-20)*.47,0,(half-20)*.18,rh);Set(row.cols[1],item.category=="Ranked" and result or item.category,item.category=="Ranked" and color or C.pale,item.category~="Ranked" and "source" or nil)
             Place(row.cols[2],row,(half-20)*.65,0,(half-20)*.14,rh);Set(row.cols[2],Delta(item.delta),item.delta and (item.delta>=0 and GREEN or RED) or C.muted)
             Place(row.cols[3],row,(half-20)*.79,0,(half-20)*.21,rh);Set(row.cols[3],Duration(item.duration),C.muted)
         end
@@ -933,7 +972,7 @@ function hall.Render()
     currentHint:SetShown(summaryH>=70)
     local points=Points(d.me,d.current,hallFilter);hallGraph.Paint(points)
     if graphPanel.atmosphere then graphPanel.atmosphere:SetPopulated(#points>0) end
-    currentLabel:SetText(placement and d.current>0 and "Provisional Rating" or "Current Rating")
+    Set(currentLabel,placement and d.current>0 and "Provisional Rating" or "Current Rating",nil,"source")
     Set(currentValue,Number(p and p.rating))
     local diff=#points>0 and p and p.rating and p.rating-points[1].rating
     Set(currentDelta,Delta(diff),diff and diff<0 and RED or GREEN)
@@ -980,7 +1019,8 @@ function board.Render(reset)
     standRank.Paint(p and p.rank,p and p.rating,boardSeason,d.scope)
     local placement=Placement(d,p,boardSeason)
     Place(standName,standing,130,11,math.max(60,strip*.63-133),40)
-    Set(standName,placement and ("Placement\n"..CreditText(placement)) or (p and p.rank and p.rank.label or "Unranked"))
+    if placement then Set(standName,"Placement\n%s",nil,"format",CreditText(placement))
+    else Set(standName,p and p.rank,nil,"rank") end
     FitMetrics(standMetrics,standing,strip*.64,3,strip*.36-2,57)
     Set(standMetrics[1].value,Number(p and p.rating));Set(standMetrics[2].value,p and p.position and "#"..p.position or "—")
     local choiceW=math.min(142,w*.15)
@@ -1000,7 +1040,7 @@ function board.Render(reset)
         if d.capacity.ledger.state=="full" then note="Evidence limit reached; new competitive matches paused."
         elseif d.capacity.ledger.state=="near_capacity" then note="Competitive evidence is approaching its storage limit." end
     end
-    boardNote:SetText(note)
+    Set(boardNote,note,nil,"source")
     Place(boardNote,board,1,h-16,w-4,16)
 end
 -- One movable sibling window, not a route or a replacement for the main page.
@@ -1184,6 +1224,7 @@ profileView.heroScene:SetAlpha(.82)
 profileView.profileEmblem=Rank(profileView.profileHero,150,true,true)
 profileView.profileName=Text(profileView.profileHero,32,C.pale)
 profileView.rankStatus=S.Text(profileView.profileHero,"Rating status",13,C.pale,nil,"display")
+Bind(profileView.rankStatus,"Rating status")
 profileView.rankStatus:SetJustifyH("CENTER")
 profileView.footerArt=profile:CreateTexture(nil,"BACKGROUND",nil,1)
 profileView.footerArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileFooter.png")
@@ -1392,6 +1433,7 @@ profileTabs.showcasePanel=ns.AchievementShowcaseUI.Create(profileView.profileAwa
 for _,name in ipairs(profileTabs.names) do
     local key=name
     local button=S.Action(profile,key,"footer",{plate="profileTabOff",plateCorner=10,studioFeedback=true,fontSize=15,text=C.text,tooltip=false})
+    Bind(button.label,key)
     button:SetScript("OnClick",function()
         if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
         if profileTabs.active=="Career" and key~="Career" and profileTabs.journey then profileTabs.journey.Reset() end
@@ -1464,10 +1506,10 @@ function profile.Render()
             Place(profileView.tournamentDetails,profile,0,133,w,math.max(150,h-133))
             Place(profileView.tournamentName,profileView.tournamentDetails,24,18,w-48,48);Set(profileView.tournamentName,snapshot.peer.route)
             Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,100)
-            Set(profileView.tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable")
+            Set(profileView.tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable",nil,"source")
             Place(profileView.tournamentNotice,profileView.tournamentDetails,24,200,w-48,100)
-            Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for the player's addon to reply. You can change targets while waiting." or "No reply received. The player may be unavailable, using an incompatible version, or unable to reply.")
-            profile.dataCaption:SetText("SHARED PROFILE")
+            Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for the player's addon to reply. You can change targets while waiting." or "No reply received. The player may be unavailable, using an incompatible version, or unable to reply.",nil,"source")
+            Set(profile.dataCaption,"SHARED PROFILE",nil,"source")
             return
         end
         if profileTabs.active~="Statistics" then profileTabs.active="Overview" end
@@ -1484,14 +1526,14 @@ function profile.Render()
         Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,150)
         Set(profileView.tournamentInfo,"Tournament: "..tournamentCard.event.."\nLevel: "..tournamentCard.level.."\nStatus: "..tournamentCard.status.."\nClass: Not observed")
         Place(profileView.tournamentNotice,profileView.tournamentDetails,24,248,w-48,100)
-        Set(profileView.tournamentNotice,(tournamentCard.scope=="PRIVATE_TEST" or tournamentCard.scope=="TOURNAMENT") and "Organizer-reported participant. Competitive rating, match history and statistics are not available." or "Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified.")
-        profile.dataCaption:SetText(tournamentCard.scope=="TOURNAMENT" and "TOURNAMENT PARTICIPANT" or tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST")
+        Set(profileView.tournamentNotice,(tournamentCard.scope=="PRIVATE_TEST" or tournamentCard.scope=="TOURNAMENT") and "Organizer-reported participant. Competitive rating, match history and statistics are not available." or "Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified.",nil,"source")
+        Set(profile.dataCaption,tournamentCard.scope=="TOURNAMENT" and "TOURNAMENT PARTICIPANT" or tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST",nil,"source")
         return
     end
     -- Shared appearance is deliberately not joined to competitive data.
     -- The empty display projection below is not a storage or replay record.
     local d=shared and {scope="PUBLIC_PROFILE",current=0,identities={}} or Data();if not d then return end
-    profile.dataCaption:SetText(privateCached and "CACHED • NOT LIVE" or shared and "SHARED PROFILE • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data")
+    Set(profile.dataCaption,privateCached and "CACHED • NOT LIVE" or shared and "SHARED PROFILE • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data",nil,"source")
     local w,h=profile:GetWidth(),profile:GetHeight()
     local own=profileId~=nil and profileId==d.me
     local p=d.current>0 and d.view.Profile(profileId,profileSeason) or nil
@@ -1553,7 +1595,7 @@ function profile.Render()
         showcase.Paint(profileId,shared and not privateCached and "LOCAL" or d.scope,v,appearance,own)
     end
     if profileTabs.careerSwitch and profileTabs.careerSwitch:IsShown() then
-        profileTabs.careerSwitch.label:SetText(profileTabs.journeyActive and "Rating & Seasons" or "Duelist Journey")
+        Set(profileTabs.careerSwitch.label,profileTabs.journeyActive and "Rating & Seasons" or "Duelist Journey",nil,"source")
         Place(profileTabs.careerSwitch,profile,w-142,top,142,24);top=top+29
     end
     if profileTabs.journeyActive then
@@ -1604,15 +1646,18 @@ function profile.Render()
     Place(profileView.rankStatus,profileView.profileHero,rankX,heroH*.20,rankW,20)
     if S.ResizeText then S.ResizeText(profileView.profileRank,overview and 25 or 22) end
     Place(profileView.profileRank,profileView.profileHero,rankX,overview and heroH*.36 or 64,rankW,overview and 30 or 22)
-    Set(profileView.profileRank,shared and "Not shared" or p.rank and p.rank.label or "Unranked")
+    if shared then Set(profileView.profileRank,"Not shared",nil,"source") else Set(profileView.profileRank,p.rank,nil,"rank") end
     local placement=Placement(d,p,profileSeason)
-    if placement then Set(profileView.profileRank,"Placement "..CreditText(placement)) end
+    if placement then Set(profileView.profileRank,"Placement %s",nil,"format",CreditText(placement)) end
     Place(profileView.profileRankCaption,profileView.profileHero,rankX,overview and heroH*.58 or 86,rankW,overview and 20 or 16)
     if S.ConstrainText then
         S.ConstrainText(profileView.profileRank,rankW,overview and 30 or 22,12)
         S.ConstrainText(profileView.profileRankCaption,rankW,overview and 20 or 16,9)
     end
-    Set(profileView.profileRankCaption,shared and "Rating unavailable" or p.rating and (Number(p.rating)..(p.position and "  •  #"..p.position or "")) or placement and (placement.rivals.." / "..placement.required.." rivals") or "No active rating")
+    if shared then Set(profileView.profileRankCaption,"Rating unavailable",nil,"source")
+    elseif p.rating then Set(profileView.profileRankCaption,Number(p.rating)..(p.position and "  •  #"..p.position or ""))
+    elseif placement then Set(profileView.profileRankCaption,"%d / %d rivals",nil,"format",placement.rivals,placement.required)
+    else Set(profileView.profileRankCaption,"No active rating",nil,"source") end
     profileChoice:SetShown(profileTabs.active=="Career" and d.current>0)
     Place(profileChoice,profileView.profileHero,12,85,112,24)
     local statY=top+heroH+8
@@ -1669,7 +1714,8 @@ function profile.Render()
     local awardH=overview and math.max(104,math.min(132,math.floor(usable*.27))) or 118
     local graphH=math.max(100,h-graphY-(overview and awardH+44 or lowerH)-12)
     Place(profileView.profileGraphPanel,profile,x,graphY,w,graphH)
-    profileView.profileGraphTitle:SetText(d.current>0 and "Rating Progression — Season "..profileSeason or "Rating Progression")
+    if d.current>0 then Set(profileView.profileGraphTitle,"Rating Progression — Season %d",nil,"format",profileSeason)
+    else Set(profileView.profileGraphTitle,"Rating Progression",nil,"source") end
     local graphSide=overview and math.floor(w*.255) or 0
     if profileView.graphIcon then
         Place(profileView.graphIcon,profileView.profileGraphPanel,10,7,26,26)
@@ -1955,20 +2001,21 @@ local historyStats=Panel(history)
 local historyIcon=ns.Chrome.Icon(historyStats,"Hall")
 local historyMetrics=Metrics(historyStats,{"Total duels","Wins","Losses","Win rate"})
 local historySearch=Search(history,"Search opponent or realm...",function(v)historyState.query=v;history.Render(true)end)
-local function Values(list)local out={};for _,v in ipairs(list)do out[#out+1]={key=v,label=v}end;return out end
+local function Values(list)local out={};for _,v in ipairs(list)do out[#out+1]={key=v,label=v,source=v}end;return out end
 local typeChoice=Choice(history,Values({"All duels","Ranked","Unranked","Rating capped","Pending","Disputed","Unconfirmed"}),"All duels",function(v)historyState.kind=v;expandedId=nil;history.Render(true)end)
 local outcomeChoice=Choice(history,Values({"All outcomes","Win","Loss","Fled","Opponent fled","Unknown"}),"All outcomes",function(v)historyState.outcome=v;expandedId=nil;history.Render(true)end)
-historyState.classValues={{key="All classes",label="All classes"}}
+historyState.classValues={{key="All classes",label="All classes",source="All classes"}}
 for _,row in ipairs(ns.ClassMatchups.Roster(ns.Client.Kind())) do
     historyState.classValues[#historyState.classValues+1]={key=row.class,label=(LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[row.class]) or row.name}
 end
-historyState.classValues[#historyState.classValues+1]={key="Unknown class",label="Unknown class"}
+historyState.classValues[#historyState.classValues+1]={key="Unknown class",label="Unknown class",source="Unknown class"}
 historyState.classChoice=Choice(history,historyState.classValues,"All classes",function(v)historyState.class=v;expandedId=nil;history.Render(true)end)
 historyState.dateChoice=S.Action(history,"Jump to date","footer",{plate="studioControl",text=C.pale,fontSize=13,minimumFont=9,refitOnText=true,tooltip=false})
+Bind(historyState.dateChoice.label,"Jump to date")
 historyState.dateChoice:SetScript("OnClick",function()historyState.OpenCalendar()end)
 function historyState.dateChoice.SetChoice(period)
     local label=historyState.day and ns.HistoryRecap.DayLabel(historyState.day)
-    historyState.dateChoice.label:SetText(label or (period=="All time" and "Jump to date" or period))
+    if label then Set(historyState.dateChoice.label,label) else Bind(historyState.dateChoice.label,period=="All time" and "Jump to date" or period) end
 end
 function historyState.CalendarModel(d)
     if not d or d.scope~="LOCAL" or d.storageReason then return nil end
@@ -2017,6 +2064,7 @@ historyState.mode="encounters";historyState.tabs={}
 for i,entry in ipairs({{"duels","Individual Duels"},{"encounters","Encounters"},{"sessions","Sessions"},{"showdowns","Showdowns"}}) do
     local key=entry[1]
     historyState.tabs[i]=S.Action(history,entry[2],"footer",{plate="studioControl",text=C.pale,tooltip=false})
+    Bind(historyState.tabs[i].label,entry[2])
     historyState.tabs[i]:SetScript("OnClick",function()
         if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
         W.CloseChoices()
@@ -2171,6 +2219,7 @@ function historyState.BuildSessions()
     f.prev=Action(f,"<",function()f.chipPage=math.max(1,(f.chipPage or 1)-1);history.Render(false)end)
     f.next=Action(f,">",function()f.chipPage=(f.chipPage or 1)+1;history.Render(false)end)
     f.open=S.Action(f,"View Session Details","footer",{plate="studioSelected",text=C.pale,tooltip=false})
+    Bind(f.open.label,"View Session Details")
     f.open:SetScript("OnClick",function()
         historyState.sessionID=historyState.sessionID and nil or f.item and f.item.id
         -- Lua's and/or cannot express nil on true; explicitly clear on back.
@@ -2387,6 +2436,7 @@ function historyState.BuildShowdowns()
     -- The footer's text/actions are children of the face, so never hidden by it.
     f.line=Hair(f);f.meta=Text(f.footer,13,C.text)
     f.open=S.Action(f.footer,"View Series Details","footer",{plate="studioSelected",plateCorner=8,fontSize=13,text=C.pale,tooltip=false,studioFeedback=true})
+    Bind(f.open.label,"View Series Details")
     f.open:SetScript("OnClick",function()
         if not f.item then return end
         if historyState.showdownID then historyState.showdownID=nil else historyState.showdownID=f.item.id end
@@ -2700,8 +2750,8 @@ local function RenderActive(force)
     ns.UIRefresh.Cancel("Competitive pages")
     local f=pages[active]
     failed:Hide()
-    f.dataCaption:SetText(Caption())
-    if profile and not privateCard then profile.dataCaption:SetText(Caption()) end
+    Set(f.dataCaption,Caption(),nil,"source")
+    if profile and not privateCard then Set(profile.dataCaption,Caption(),nil,"source") end
     if f:IsVisible() and f:GetWidth()>1 and f:GetHeight()>1 then
         f.Render()
         if pendingScroll[active] then

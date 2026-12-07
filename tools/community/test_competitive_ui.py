@@ -50,7 +50,7 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('Media\\\\Artwork\\\\Header\\\\Search.png',ui)
         self.assertTrue((ADDON/"Media/Artwork/Header/Search.png").is_file())
         recap=read("UI/HistoryRecapUI.lua")
-        self.assertIn('ns.PersonalRecords.Format("rating",m.before).." to "..ns.PersonalRecords.Format("rating",m.after)',recap)
+        self.assertIn('F("%s to %s",ns.PersonalRecords.Format("rating",m.before),ns.PersonalRecords.Format("rating",m.after))',recap)
         self.assertNotIn("→",recap)
         self.assertIn('local confirmed=m.confirmed and type(m.before)=="number" and type(m.after)=="number" and type(m.delta)=="number"',recap)
         self.assertIn('rating.sub:SetText(confirmed and',recap)
@@ -181,7 +181,7 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('card:HookScript("OnShow",function()profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)',ui)
         self.assertIn('card:HookScript("OnHide",function()profile:UnregisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)',ui)
         self.assertIn('if profileChoice then profileChoice.SetValues(values,profileSeason) end',ui)
-        self.assertIn('if profile and not privateCard then profile.dataCaption:SetText(Caption()) end',ui)
+        self.assertIn('if profile and not privateCard then Set(profile.dataCaption,Caption(),nil,"source") end',ui)
         self.assertIn('if not CanOpenLocalProfile(id) then return false end\n    EnsureProfileShell()',ui)
 
     def test_public_profile_routes_are_identity_bound(self):

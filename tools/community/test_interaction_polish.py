@@ -90,7 +90,7 @@ class InteractionPolishTests(unittest.TestCase):
         self.assertIn('function Feedback.Toast(message, button)', feedback)
         self.assertIn('if token ~= toastToken then return end', feedback)
         self.assertIn('Window.frame:HookScript("OnHide"', feedback)
-        self.assertIn('ns.Feedback.Toast("Window layout restored", reset)', footer)
+        self.assertIn('ns.Feedback.Toast(L("Window layout restored"), reset)', footer)
         self.assertNotIn('FULLSCREEN_DIALOG', feedback)
         self.assertNotIn('C_Timer.NewTicker', feedback)
 

@@ -149,7 +149,7 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
         self.assertIn('toast:SetPoint("BOTTOMLEFT", button, "TOPLEFT", -2, 8)', feedback)
         self.assertNotIn('toast:SetPoint("TOP", Window.content', feedback)
         self.assertIn('toast:EnableMouse(false)', feedback)
-        self.assertEqual(footer.count('Feedback.Toast("Window layout restored", reset)'), 2)
+        self.assertEqual(footer.count('Feedback.Toast(L("Window layout restored"), reset)'), 2)
         self.assertIn('if token ~= toastToken then return end', feedback)
         self.assertIn('Window.frame:HookScript("OnHide"', feedback)
 

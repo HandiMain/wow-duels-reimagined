@@ -32,7 +32,7 @@ class IntegrationContracts(unittest.TestCase):
         self.assertIn('dropdown:SetScript("OnMouseWheel"', h)
         self.assertIn('firstVisible + i - 1', h)
         self.assertIn('if picked >= firstVisible + PAGE_SIZE', h)
-        self.assertIn('moreInfo:SetText("Showing "', h)
+        self.assertIn('moreInfo:SetText(F("Showing %d-%d of %d • scroll for more"', h)
         self.assertIn('function() return reset:IsEnabled() end', f)
         self.assertIn('function() return reload:IsEnabled() end', f)
         self.assertIn('Search.Register("header:close"', h)
