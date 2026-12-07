@@ -128,7 +128,7 @@ class CommunityUITests(unittest.TestCase):
         self.assertIn('local statsHeight = compact and 116 or 58', community)
         self.assertIn('local cardWidth = math.min(510, math.max(1, width - 24))', community)
         self.assertIn('stage:SetWidth(width)', community)
-        self.assertIn('local communityHeading = Style.Text(root, "Community"', community)
+        self.assertIn('local communityHeading = BindText(Style.Text(root, "Community"', community)
         self.assertIn('Style.Skin(hero, C.window', community)
         self.assertIn('heroTitle:SetTexture(titleImage)', community)
         self.assertIn('artTex:SetTexture(mediaRoot .. "CommunityCards.png")', community)
@@ -172,7 +172,7 @@ class CommunityUITests(unittest.TestCase):
         self.assertIn('Get a link to report a bug on GitHub.', community)
         self.assertIn('Get a link to suggest an improvement.', community)
         self.assertNotIn('local note = Style.Text(canvas, description, 12, C.muted)', community)
-        self.assertIn('ns.Tooltips.Bind(btn, {', community)
+        self.assertIn('ns.Tooltips.Bind(btn, function()return {', community)
         self.assertIn('elseif section.key == "community" then',
                       content("UI/Navigation.lua"))
 

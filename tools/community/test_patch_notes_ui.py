@@ -98,7 +98,7 @@ class PatchNotesUITests(unittest.TestCase):
         self.assertIn('bannerArt:SetTexCoord(28 / 1024, 996 / 1024, 51 / 256, 197 / 256)', page)
         self.assertNotIn('bannerArt:SetAllPoints(banner)', page)
         self.assertNotIn('bannerArt:SetTexCoord(0, 1, 37 / 256, 212 / 256)', page)
-        self.assertIn('bannerDate:SetText(compact and', page)
+        self.assertIn('bannerDate:SetText(not compact and demo and Fmt(', page)
         self.assertIn('local dense = scroll:GetHeight() < 590', page)
         self.assertIn('PatchNotes.relatedTarget = nil', page)
         self.assertIn('release.demo == false', page)

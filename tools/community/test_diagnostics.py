@@ -90,7 +90,7 @@ class DiagnosticsContracts(unittest.TestCase):
         self.assertIn("SetText(D.BuildReport(r,true),D.BuildShareReport(r),true)",u)
         self.assertIn("D.IsShareReport(shareText)",u)
         self.assertIn("if localDetail and not confirmLocal then",u)
-        self.assertIn('copy.label:SetText("Confirm copy")',u)
+        self.assertIn('copy.label:SetText(Tr("Confirm copy"))',u)
         self.assertIn('Private details omitted. No data sent automatically.',d)
         self.assertNotIn("SaveDiagnosticReport(",u)
 

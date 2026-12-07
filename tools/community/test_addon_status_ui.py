@@ -105,7 +105,7 @@ class AddonStatusUIContracts(unittest.TestCase):
                      "SAMPLE DATA", "DEMO", "version = 1."):
             self.assertNotIn(name, page)
         self.assertIn('member.version or', page)
-        self.assertIn('and "Not reported" or "—"', page)
+        self.assertIn('and Tr("Not reported") or "—"', page)
 
 
 if __name__ == "__main__":

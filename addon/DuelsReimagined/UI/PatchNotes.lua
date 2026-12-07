@@ -191,7 +191,7 @@ for index, release in ipairs(releases) do
     Widgets.PressFeedback(button, hover)
     ns.Tooltips.Bind(button, function()return {
         title = Fmt("%s — %s",release.version or Tr("Update"),Tr(release.navTitle or "")),
-        detail = Tr(release.demo==false and "Release notes. Select to read this version." or "Fictional demo patch notes. Select to read this version."),
+        detail = Tr(release.demo == false and "Release notes. Select to read this version." or "Fictional demo patch notes. Select to read this version."),
     }end)
     versions[index] = { frame=button, selected=selected, dot=dot,
         archiveArrow=archiveArrow, archived=archived,

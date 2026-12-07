@@ -4,7 +4,8 @@ local source=arg[1] or "addon/DuelsReimagined/UI/Feedback.lua"
 local file=assert(io.open(source,"r"));local contents=file:read("*a");file:close()
 local marker="-- Contextual discovery is a read-only projection of real character evidence."
 local first=assert(contents:find(marker,1,true),"Missing contextual discovery owner")
-local code=contents:sub(first)
+local helper=assert(contents:match("local function Tr%(s%).- end"),"Missing translation delegate")
+local code=helper.."\n"..contents:sub(first)
 local function check()
     local frames={}
     local methods={}
