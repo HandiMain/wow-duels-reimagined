@@ -645,14 +645,11 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H23 — Adaptive Studio Preview Dock
 
-**Decision / status:** BUILD AUTHORIZED; implemented, awaiting compiler/runtime and in-game verification (2026-12-07). **Area:** Visual / UX. **Priority:** Medium–high. **Complexity / gates:** Medium; layout QA.
+**Decision / status:** SCRAPPED by owner (2026-12-07). Implemented in `d57a473`, then reverted at owner request; original Studio layout restored. No further work planned.
 
-- **What / behavior:** Allow the existing Studio preview to use space intelligently at narrow or wide window sizes.
-- **Why useful:** Keep settings legible without shrinking the preview until unreadable.
-- **How we would improve/adapt it:** Improve approved Studio's existing right-side geometry; when cramped, allow a temporary expanded/pull-out preview or stack, never a second permanent settings window. Close on context changes and combat; no unapproved default redesign. B02 can reuse same host.
-- **Reference leads and existing owners:** inspected Polestar_Options/UI/Preview.lua 911–979 (one host, bounded available room), then Horizon Suite options/dashboard/DashboardPreviewPullout.lua 96–150 (close on context switch, refresh). DR UI/OptionsPreview.lua and Options.lua remain sole owners.
-- **Implementation:** in-place Expand preview / Show settings, bounded scene scaling, larger normal stage on wide windows, no persistent preference, no extra renderers. Hide only settings while expanded; restore editor scroll, close on effect/page changes and combat/world entry; opening effect colors restores settings. Existing preview controls, sample-only labels, audio and combat gates remain.
-- **Evidence:** source review and added detached geometry/lifecycle contracts; exact Lua 5.1 compilation and full regression suite require execution. Owner to verify default/wide/narrow sizes and cancellation in game.
+- Original proposal: temporarily expand the existing Studio preview and adapt its size to available space.
+- Owner decision: unnecessary for the existing Studio. Restore the exact pre-H23 Options, preview and automated-test sources; keep all earlier features.
+- No persistent settings or temporary commands were introduced by H23. Live verification was not completed.
 
 ### H24 — Community and Release Stories
 

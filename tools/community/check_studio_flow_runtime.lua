@@ -64,14 +64,3 @@ do
     assert(not x.F.Start(plan) and not x.F.Start({}))
 end
 print("B02 Studio flow: PASS (three modes, both outcomes, disabled stages, bounded sequencing, reduced motion, stale timers, cancel/restart and unsafe context)")
-
--- H23: use actual production geometry, including the two-control-row case.
-assert(P.DockHeight(800,650,104,false,false)==math.max(80,math.min(310,math.floor((800-24)/2.8),math.floor(650*.40),650-104-175)))
-assert(P.DockHeight(1300,850,104,false,false)>P.DockHeight(800,650,104,false,false))
-assert(P.DockHeight(800,650,104,true,false)==463)
-assert(P.DockHeight(480,650,140,true,true)==391)
-assert(P.DockHeight(480,150,140,true,true)==1)
-assert(P.DockSceneScale(1000,600,400,200,false)==1)
-assert(P.DockSceneScale(1000,600,400,200,true)==1.8)
-assert(P.DockSceneScale(212,112,400,200,true)==.5)
-print("H23 Studio dock geometry: PASS (default/wide/expanded, control reserve, bounded scene fit)")

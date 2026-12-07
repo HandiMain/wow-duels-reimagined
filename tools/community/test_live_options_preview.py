@@ -31,19 +31,6 @@ class LiveOptionsPreviewTests(unittest.TestCase):
             self.assertNotIn("A("+name,o)
         toc=read("DuelsReimagined.toc")
         self.assertLess(toc.index("UI\\OptionsPreview.lua"),toc.index("UI\\Options.lua"))
-    def test_h23_expanded_preview_is_session_only_and_reuses_host(self):
-        p,o=read("UI/OptionsPreview.lua"),read("UI/Options.lua")
-        self.assertIn('f.previewDock={expanded=false}',p)
-        self.assertIn('editor:SetShown(not dock.expanded)',p)
-        self.assertIn('if k~=kind then f.SetExpanded(false,true) end',p)
-        self.assertIn('Stop();StopWorld();f.SetExpanded(false,true)',p)
-        self.assertIn('if event~="PLAYER_REGEN_ENABLED" then f.SetExpanded(false,true)',p)
-        self.assertIn('previewPanel.SetExpanded(false);previewPanel.Select(kind,state)',o)
-        self.assertIn('previewPanel.GetEditorScroll()',o)
-        self.assertIn('previewPanel.SetEditorScroll(offset)',o)
-        self.assertEqual(p.count('local viewport=CreateFrame("Frame",nil,f)'),1)
-        self.assertNotIn('Settings.Set(',p)
-
     def test_shared_actual_art_and_no_gameplay_writes(self):
         p=read("UI/OptionsPreview.lua")
         for marker in ("ns.DuelCountdown.CreateEmbeddedGlyph","ns.DuelCountdown.CreateEmbeddedRanked","ns.DuelResult.CreateEmbedded","ns.Notifications.CreateEmbedded","ns.DuelBoundaryUI.StateColor","ns.DuelBoundary.DistanceText"):
@@ -113,8 +100,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('Style.StudioGlyph(header,0,39)',p)
         self.assertIn('local horizontal=w>=math.ceil(485*math.max(1,scale))',p)
         self.assertIn('local two=width>=math.ceil(510*math.max(1,scale))',o)
-        self.assertIn('local vh=P.DockHeight(w,h,y,dock.expanded,split)',p)
-        self.assertIn('math.min(310,math.floor((w-24)/2.8)',p)
+        self.assertIn('local vh=math.max(80,math.min(310,math.floor((w-24)/2.8)',p)
         self.assertIn('editorBody:SetWidth(math.max(1,w-42))',p)
         self.assertIn('widget.optionsDense=true',o)
         self.assertIn('self.optionsDense and 30 or 28',w)
