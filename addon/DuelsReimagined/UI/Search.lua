@@ -7,17 +7,53 @@ local L=ns.Localization and ns.Localization.Text or function(s)return s or "" en
 local Search = { entries = {}, order = {} }
 ns.Search = Search
 
+-- Search-only folding. Never normalize a displayed name, route key or saved value.
+-- Lua's byte-oriented lower() does not handle accented Latin or Cyrillic.
+-- Fold Latin accents (including Lithuanian), Cyrillic case, and common separators;
+-- leave CJK and Korean text byte-identical.
+local fold={}
+local latin={
+    a="ÀÁÂÃÄÅĀĂĄàáâãäåāăą",c="ÇĆČçćč",d="ĎĐďđ",e="ÈÉÊËĒĖĘĚèéêëēėęě",
+    i="ÌÍÎÏĪĮİìíîïīįı",l="Łł",n="ÑŃŇñńň",o="ÒÓÔÕÖØŌŐòóôõöøōő",
+    r="Řř",s="ŚŠŞśšş",t="ŤŢťţ",u="ÙÚÛÜŪŮŰŲùúûüūůűų",y="ÝŸýÿ",z="ŹŻŽźżž",
+    ae="Ææ",oe="Œœ",ss="ß",
+}
+for replacement,chars in pairs(latin) do
+    for ch in chars:gmatch("[\194-\223][\128-\191]") do fold[ch]=replacement end
+end
+for n=0,31 do
+    fold[string.char(208,144+n)]=n<16 and string.char(208,176+n) or string.char(209,128+n-16)
+end
+fold["Ё"],fold["ё"]="е","е"
 local function Normalize(value)
     if type(value) ~= "string" then return "" end
-    return value:lower():gsub("[%p%c]", " "):gsub("%s+", " ")
-        :gsub("^%s+", ""):gsub("%s+$", "")
+    return (value:lower():gsub("[\194-\223][\128-\191]",fold)
+        :gsub("ẞ","ss"):gsub("\204[\128-\191]",""):gsub("\205[\128-\175]","")
+        :gsub("　"," "):gsub("—"," "):gsub("–"," "):gsub("·"," "):gsub("•"," ")
+        :gsub("[%p%c]", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function LocalizedRoute(where)
+    local translated=L(where)
+    if translated~=where then return translated end
+    -- Routes are authored by the registry callers, not player input. A
+    -- full route translation takes precedence over separate category labels.
+    if not where:find(" / ",1,true) then return translated end
+    local pieces,first={},1
+    while true do
+        local a,b=where:find(" / ",first,true)
+        pieces[#pieces+1]=L(where:sub(first,a and a-1 or #where))
+        if not b then break end
+        first=b+1
+    end
+    return table.concat(pieces," / ")
 end
 
 function Search.Register(id, title, where, details, activate, available)
     if type(id) ~= "string" or type(title) ~= "string" or
         type(activate) ~= "function" then return end
     if not Search.entries[id] then Search.order[#Search.order + 1] = id end
-    local displayTitle,displayWhere,displayDetails=L(title),L(where or ""),L(details or "")
+    local displayTitle,displayWhere,displayDetails=L(title),LocalizedRoute(where or ""),L(details or "")
     Search.entries[id] = {
         id = id, sourceTitle=title,sourceWhere=where or "",sourceDetails=details or "",
         title = displayTitle, where = displayWhere,

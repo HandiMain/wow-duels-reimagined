@@ -968,7 +968,7 @@ do
     end
     for name in pairs(cardsByName) do
         local label=name
-        ns.Search.Register("options:section:"..label,label,"Options","Jump to "..label.." settings",function()
+        ns.Search.Register("options:section:"..label,label,"Options","Jump to this settings section.",function()
             if ns.Navigation then ns.Navigation.SelectKey("options","options") end
             Options.JumpSection(label)
         end)
