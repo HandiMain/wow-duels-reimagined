@@ -70,6 +70,7 @@ Core\TournamentRegistration.lua
 Core\TournamentBracket.lua
 Core\TournamentGameplay.lua
 Core\TournamentSession.lua
+Core\CommunitySharing.lua
 Core\Showdown.lua
 Core\ShowdownSession.lua
 Core\WarGames.lua [AllowLoadGameType standard]
@@ -84,6 +85,7 @@ UI\Chrome.lua
 UI\Widgets.lua
 UI\Theme.lua
 UI\Window.lua
+UI\CommunitySharing.lua
 UI\HandbookContent.lua
 UI\Handbook.lua
 UI\Feedback.lua

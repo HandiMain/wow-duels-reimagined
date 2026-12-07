@@ -297,6 +297,7 @@ local function Select(sectionIndex, pageIndex, noMotion, repaintOnly, isBack)
         if changed and ns.Feedback.HideDiscovery then ns.Feedback.HideDiscovery() end
     end
     if ns.Footer and ns.Footer.ClosePopup then ns.Footer.ClosePopup() end
+    if ns.CommunitySharing then ns.CommunitySharing.Close() end
     if ns.Tooltips then ns.Tooltips.Hide(nil, true) end
     Window.ShowPage(page)
     RestoreScroll(sectionIndex, pageIndex)

@@ -119,6 +119,12 @@ Register("countdown","Interface","Open countdown settings.",Setting("duelCountdo
 Register("notifications","Interface","Open notification settings.",Setting("notificationEnabled"))
 Register("sounds","Interface","Open combat sound settings.",Setting("duelCountdownSoundPack"))
 Register("community","Community","Open the community page.",Page("community","community"))
+Register("share","Community","Share Duels Reimagined.",function()
+    if SafeOpen() and EnsureWindow() then
+        if ns.Header and ns.Header.IsFolded and ns.Header.IsFolded() then ns.Header.Fold(false) end
+        if ns.CommunitySharing then ns.CommunitySharing.OpenAddon() end
+    end
+end)
 Register("patchnotes","Community","Read the latest patch notes.",function()
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest then Page("patchnotes",latest.key)() else Tell("Patch notes are unavailable.") end

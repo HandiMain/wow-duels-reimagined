@@ -61,7 +61,7 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 | H10 | Arena Practice Briefing | PvP / visual | Medium–high | Medium | UNDECIDED |
 | H11 | Tournament Participant Journey | Tournament / UX | High | Medium; live peer state | UNDECIDED |
 | H12 | Organizer Control Room | Tournament / UX | High | Medium–high; multiplayer state | APPROVED |
-| H13 | Event Invitation Composer | Community / PvP | High | Low–medium | UNDECIDED |
+| H13 | Community Sharing & Invitations | Community / PvP | High | Medium | APPROVED |
 | H14 | Duel Rendezvous Pins | Duel-specific / map | Medium–high | Medium–high; API and privacy | UNDECIDED |
 | H15 | Duel Self-Highlight | Gameplay accessibility | Medium | Medium–high; API/CVar verification | UNDECIDED |
 | H16 | Equipment Readiness | Duel-specific / QoL | Medium–high | Low–medium | UNDECIDED |
@@ -500,15 +500,19 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 - Implementation: focused enhancement of existing Organizer Control Center, no separate main window or wholesale redesign. Existing bronze panels, roster, stage, clock, and buttons retained. Prioritized attention panel before action buttons, four real counts (participants, resolved non-bye matches, current assignment, issues), existing enabled action promoted where relevant; no new authority or guesses about match reports. Source review: Polestar UI/DungeonTracker.lua 20–26, 145–185, 284–310, 418–434; Horizon FocusAggregator.lua 350–365, 598–644, AugmentRollTally.lua 56–79, 125–164. Reused detached model/layout and priority pattern, no copied reference code. Temporary /drorganizer fixture for visual QA, isolated view, no real callbacks, timers or data writes. Owner confirmed H12 complete on 2026-12-07. Baseline workflow 47768950333 succeeded. Removed temporary fixture, slash command, TOC entry, preview routing and sample-only projection bypass; retained real organizer and offline regression tests. Cleanup CI and live multiplayer verification pending.
 
-### H13 — Event Invitation Composer
+### H13 — Community Sharing & Invitations
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Community / PvP. **Priority:** High. **Complexity / gates:** Low–medium.
+**Decision / status:** BUILD AUTHORIZED / IMPLEMENTED-UNTESTED (2026-12-07). **Area:** Community / PvP. **Priority:** High. **Complexity / gates:** Medium; native chat and multiplayer source validation.
 
 - **What / behavior:** Create a readable invitation from an actual tournament or practice-event record.
 - **Why useful:** Players can share time, format and venue without retyping the details.
 - **How we would improve/adapt it:** Open an explicit native chat input or offer copyable text; user chooses recipient and sends. No automatic whispers, spam, hidden chat filters, cross-faction sends or fabricated attendance. Reuse existing chat flow and respect chat lockdown/focus.
 - **Reference leads and existing owners:** modules/Echo/EchoCompose.lua 50–108, 139–147; modules/Echo/EchoSend.lua 127–186; DR Core/Commands.lua, UI/TournamentHost.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+- Approved expansion: in-game, short, Discord, addon formats; optional intro; status-aware registration, last spots, starting soon, confirmed grand final, champion and cancellation; local time plus UTC/Discord timestamp; reuse one composer from native Settings landing, live organizer/participant overview, Browse and finalized archive. Group-based discovery remains explicit. No automated chat, no clipboard claim, no fake links, no new settings or persistence. Existing chat draft protected; byte budget 240 with UTF-8 boundaries. Re-read canonical source before each copy/open; require review if changed. Cached participant/listing counts marked organizer-reported. No rescheduling claim because there is no verified reschedule transition; only actual published schedule and cancellation. Project GitHub URL, not a claim of public package availability.
+- Reference review: Polestar UI/Copy.lua 21–65, 88–115; Quests/PartyChat.lua 44–52, 74–95; Quests/QuestLogLink.lua 60–69; Nav/Journey.lua 237–241; UI/OptionsLoader.lua 89–135. Horizon EchoCompose.lua 40–147, EchoSend.lua 100–175. Reused the patterns, not reference code. Existing DR Footer popup, Style.Action, RuntimeSafety, TournamentSession, archive and Blizzard Settings handoff remain authoritative.
+- Verification: offline formatting/gate test and updated native landing handoff mock registered. Fresh CI and both-client manual chat, live group discovery, finalization and rendering pending. No runtime samples.
 
 ### H14 — Duel Rendezvous Pins
 

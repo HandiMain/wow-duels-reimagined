@@ -20,6 +20,7 @@ CONTRACTS = (
     "tools/community/check_tournament_production_runtime.lua",
     "tools/community/check_tournament_journey.lua",
     "tools/community/check_tournament_control_room.lua",
+    "tools/community/check_community_sharing.lua",
     "tools/community/check_notifications_runtime.lua",
     "tools/community/check_duel_hud_runtime.lua",
     "tools/community/check_duel_countdown_runtime.lua",

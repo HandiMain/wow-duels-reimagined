@@ -1026,6 +1026,18 @@ function L.GetOverviewProjection()
             member=confirmed and {guid=active.actor.guid,checkedIn=lock.status=="checked"} or nil}
     end
 end
+-- Sharing uses the canonical live projection and a confirmed cancelled host
+-- snapshot. No new state, history, publication or network action.
+function L.GetSharingProjection()
+    local p=L.GetOverviewProjection()
+    if p then return p end
+    if active and active.role=="host" and Store.TournamentEnabled() then
+        local snap=active.engine.Snapshot()
+        if snap and snap.ad and snap.ad.state=="cancelled" then
+            return {scope="TOURNAMENT",role="host",event=snap.ad,now=Clock()}
+        end
+    end
+end
 function L.PageFlags()
     if not active or not Store.TournamentEnabled() then return {} end
     if not pageFlags then

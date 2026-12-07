@@ -21,11 +21,12 @@ class BlizzardLandingTests(unittest.TestCase):
         self.assertLess(toc.index(r"UI\AccessIcons.lua"), toc.index(r"UI\BlizzardSettings.lua"))
         self.assertIn("## Interface: 120107, 16001", toc)
 
-    def test_three_native_buttons_and_public_command_hints(self):
+    def test_four_native_buttons_and_public_command_hints(self):
         s = read("UI/BlizzardSettings.lua")
-        self.assertEqual(re.findall(r'PlatedButton\("([^"]+)"', s), ["Open Addon", "My Profile", "Diagnostics"])
+        self.assertEqual(re.findall(r'PlatedButton\("([^"]+)"', s), ["Open Addon", "My Profile", "Diagnostics", "Share Addon"])
         self.assertIn('ns.CompetitiveUI.OpenMyProfile()', s)
         self.assertIn('ns.DiagnosticsUI.Open()', s)
+        self.assertIn('ns.CommunitySharing.OpenAddon()', s)
         self.assertIn('COMMAND_GAP', s)
         self.assertIn('local x = (BASE_W - total) / 2', s)
         self.assertNotIn('Open Hall', s)

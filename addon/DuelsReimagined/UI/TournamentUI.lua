@@ -141,6 +141,26 @@ local function Action(parent,label,fn)
 end
 local feedback=""
 local active
+local shareSource
+local shareButton=Action(root,"Share Tournament",function()
+    if shareSource and ns.CommunitySharing then ns.CommunitySharing.Open(shareSource) end
+end)
+shareButton:SetSize(144,32);shareButton:SetPoint("TOPRIGHT",root,"TOPRIGHT",-28,-15);shareButton:Hide()
+local function LiveShareSource(id)
+    return function()
+        local session=ns.TournamentSession
+        local p=session and session.GetSharingProjection and session.GetSharingProjection()
+        if p and p.event and p.event.id==id then return ns.CommunitySharing.FromProjection(p) end
+    end
+end
+local function ArchiveShareSource(id)
+    return function()
+        local rows,scope=R.ReadPersonalArchive(nil)
+        if scope=="TOURNAMENT" then
+            for _,r in ipairs(rows) do if r.id==id then return ns.CommunitySharing.FromArchive(r) end end
+        end
+    end
+end
 local function Switch(key)
     if not (ns.Navigation and ns.Navigation.SelectKey("tournaments",key)) then U.Show(key) end
 end
@@ -232,7 +252,16 @@ bar:SetPoint("TOPLEFT",scroll,"TOPRIGHT",4,0);bar:SetPoint("BOTTOMLEFT",scroll,"
 local function BrowseAction(kind,entry)
     local session=ns.TournamentSession
     local ok,why
-    if kind=="query" then ok,why=session.QueryOrganizer()
+    if kind=="share" and entry and ns.CommunitySharing then
+        local id=entry.id
+        ns.CommunitySharing.Open(function()
+            local model=session.GetBrowseModel()
+            for _,ad in ipairs(model.rows or {}) do
+                if ad.id==id then return ns.CommunitySharing.FromListing(ad,model.now) end
+            end
+        end)
+        return
+    elseif kind=="query" then ok,why=session.QueryOrganizer()
     elseif kind=="join" and entry and entry.ad then ok,why=session.JoinListing(entry.id,entry.ad.revision)
     else return end
     feedback=why or (ok and "Request submitted." or "Request unavailable.")
@@ -295,6 +324,7 @@ local function LayoutOverview(w,p,listings,private)
     return height
 end
 local function Layout()
+    shareSource=nil
     local w=math.max(1,scroll:GetWidth()-1)
     subtitle:SetWidth(math.max(1,root:GetWidth()-170))
     local wide=w>=640
@@ -347,6 +377,7 @@ local function Layout()
             championView.Hide()
             if not completedView then completedView=ns.TournamentChampions.NewResults(championPage) end
             height=completedView.Show(selected,w,scroll:GetHeight())
+            if ns.CommunitySharing and ns.CommunitySharing.FromArchive(selected) then shareSource=ArchiveShareSource(selected.id) end
         else
             selectedResult,selectedScope=nil,nil
             if completedView then completedView.Hide() end
@@ -439,6 +470,13 @@ local function Layout()
             height=h
         end
     end
+    if ns.CommunitySharing and session and session.GetSharingProjection and
+        (active=="manage" or active=="my-tournament" or active=="overview") then
+        local projection=session.GetSharingProjection()
+        if ns.CommunitySharing.FromProjection(projection) then shareSource=LiveShareSource(projection.event.id) end
+    end
+    shareButton:SetShown(shareSource~=nil)
+    if ns.CommunitySharing then ns.CommunitySharing.RefreshIfOpen() end
     canvas:SetSize(w,math.max(1,(height or 1)+top))
     SetOffset(scroll:GetVerticalScroll())
     bar:Refresh()
@@ -450,6 +488,7 @@ function U.BackFromResult()
     Layout();SetOffset(offset);bar:Refresh();return true
 end
 function U.Show(key)
+    if ns.CommunitySharing then ns.CommunitySharing.Close() end
     selectedResult,selectedScope,archiveOffset=nil,nil,nil
     if completedView then completedView.Hide() end
     if (active=="host" or active=="browse" or active=="manage") and key~=active then W.CloseChoices() end

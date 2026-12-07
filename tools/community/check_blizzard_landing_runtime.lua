@@ -53,7 +53,7 @@ end
 local loop,loopKey,stops,combat,reduced,edit=false,nil,0,false,false,false
 local watch,watchKey
 GetCursorPosition=function()return 10000,10000 end
-local shown,raises,profiles,diagnostics=false,0,0,0
+local shown,raises,profiles,diagnostics,shares=false,0,0,0,0
 local profileAvailable=true
 local categories,registrations,notices,hidden=0,0,0,0
 Settings={RegisterCanvasLayoutCategory=function(p,name)assert(name=="Duels Reimagined");categories=categories+1;return p end,
@@ -75,10 +75,11 @@ local ns={Style={Action=function(parent,caption,variant)
     EditMode={IsActive=function()return edit end},Header={IsFolded=function()return false end},
     CompetitiveUI={OpenMyProfile=function() assert(shown);profiles=profiles+1;return profileAvailable end},
     DiagnosticsUI={Open=function()diagnostics=diagnostics+1 end},
+    CommunitySharing={OpenAddon=function()assert(shown);shares=shares+1 end},
     Theme={Refresh=noop},Tooltips={Hide=noop}}
 assert(loadfile(root.."/UI/LivingSurfaces.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/UI/BlizzardSettings.lua"))("DuelsReimagined",ns)
-assert(#buttons==3 and buttons[1].label.text=="Open Addon" and buttons[2].label.text=="My Profile" and buttons[3].label.text=="Diagnostics")
+assert(#buttons==4 and buttons[1].label.text=="Open Addon" and buttons[2].label.text=="My Profile" and buttons[3].label.text=="Diagnostics" and buttons[4].label.text=="Share Addon")
 assert(buttons[3].width<buttons[1].width and buttons[3].point[4]+buttons[3].width/2==312)
 local panel=ns.BlizzardLanding.panel
 local surface,layout=frames[2],frames[3]
@@ -154,6 +155,8 @@ shown=false;SettingsPanel:Show();GameMenuFrame:Show()
 buttons[3]:Fire("OnClick");Drain();assert(diagnostics==1 and not shown and profiles==2 and hidden==4)
 combat=true;buttons[3]:Fire("OnClick");Drain();assert(diagnostics==1 and notices==4)
 combat=false;buttons[2]:Fire("OnClick");edit=true;Drain();assert(profiles==2 and not shown);edit=false
+buttons[4]:Fire("OnClick");Drain();assert(shares==1 and shown)
+combat=true;buttons[4]:Fire("OnClick");Drain();assert(shares==1);combat=false
 for i=1,5 do panel:Show();assert(loop and watch);panel:Hide();assert(not loop and not watch) end
 assert(#textures==before)
 print("Native landing runtime: PASS (registration, fit, three distinct actions, equal command gaps, handoff, combat, reduced motion, cleanup)")

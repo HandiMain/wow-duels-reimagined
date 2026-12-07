@@ -157,6 +157,7 @@ end
 local open = PlatedButton("Open Addon", "LandingArenaPrimary.png", 157, 184, 152, 35)
 local profile = PlatedButton("My Profile", "LandingArenaSecondary.png", 317.5, 184, 149.5, 35)
 local diagnostics = PlatedButton("Diagnostics", "LandingArenaSecondary.png", 268, 220, 88, 18.5)
+local share = PlatedButton("Share Addon", "LandingArenaSecondary.png", 248, 305, 128, 26)
 
 -- The frame and arena backdrop are baked together: keep them fixed.
 -- All artwork stays fixed. Lighting and reflections change opacity only.
@@ -307,13 +308,15 @@ local function Handoff(action)
         end)
     end)
 end
-local function OpenDuels(openProfile)
+local function OpenDuels(openProfile,openShare)
     Handoff(function()
         if not ns.Window or not ns.Window.frame then return end
         if not ns.Window.frame:IsShown() then ns.Window.Toggle() else ns.Window.frame:Raise() end
         if not ns.Window.frame:IsShown() then return end
         if ns.Header and ns.Header.IsFolded and ns.Header.IsFolded() then ns.Header.Fold(false) end
-        if openProfile then
+        if openShare then
+            if ns.CommunitySharing then ns.CommunitySharing.OpenAddon() end
+        elseif openProfile then
             if not ns.CompetitiveUI or not ns.CompetitiveUI.OpenMyProfile or not ns.CompetitiveUI.OpenMyProfile() then
                 Notice("Your profile is unavailable right now.")
             end
@@ -322,6 +325,7 @@ local function OpenDuels(openProfile)
 end
 open:SetScript("OnClick", function() OpenDuels(false) end)
 profile:SetScript("OnClick", function() OpenDuels(true) end)
+share:SetScript("OnClick", function() OpenDuels(false,true) end)
 diagnostics:SetScript("OnClick", function()
     Handoff(function()
         if ns.DiagnosticsUI and ns.DiagnosticsUI.Open then ns.DiagnosticsUI.Open() end

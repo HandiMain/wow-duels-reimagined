@@ -199,7 +199,11 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
     At(d.bracket,f,26+(w-46)*.63,h-93,(w-46)*.37,45)
     Bind(d.join,confirmed and "Confirm Join" or "Inspect & Join",canJoin,
         not e.joinable and e.statusText or "You already have an active tournament.",function()cb("join",e)end)
-    Bind(d.bracket,"View Bracket",false,"Join and wait for the tournament to start.",function()end)
+    if model.context=="group" and ns.CommunitySharing and ns.CommunitySharing.FromListing(ad,model.now) then
+        Bind(d.bracket,"Share Tournament",true,nil,function()cb("share",e)end)
+    else
+        Bind(d.bracket,"View Bracket",false,"Join and wait for the tournament to start.",function()end)
+    end
     Text(d.note,f,14,h-34,w-28,27,confirmed and "Confirm registration for this tournament." or model.feedback or "",C.muted,12)
 end
 function B.New(parent,action,refresh)
