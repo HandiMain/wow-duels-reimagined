@@ -190,7 +190,8 @@ function P.Report()
     if #keys==0 then lines[#lines+1]="No instrumented refresh activity observed."end
     for _,key in ipairs(keys)do
         local r=s.refresh[key]
-        lines[#lines+1]=string.format("%s: requests %d | executed %d | combined %d | hidden %d | cancelled %d | unchanged %d | partial %d | full %d | rows skipped %d | layouts skipped %d | total %.3f ms | peak %.3f ms | errors %d",key,r.requested or 0,r.actual or 0,r.coalesced or 0,r.hidden or 0,r.cancelled or 0,r.unchanged or 0,r.partial or 0,r.full or 0,r.rowsSkipped or 0,r.layoutSkipped or 0,r.milliseconds or 0,r.peak or 0,r.errors or 0)
+        local timing=r.milliseconds~=nil and string.format("total %.3f ms | peak %.3f ms",r.milliseconds,r.peak or 0) or "timing not sampled"
+        lines[#lines+1]=string.format("%s: requests %d | executed %d | combined %d | hidden %d | cancelled %d | unchanged %d | partial %d | full %d | rows painted %d | rows skipped %d | layouts skipped %d | %s | errors %d",key,r.requested or 0,r.actual or 0,r.coalesced or 0,r.hidden or 0,r.cancelled or 0,r.unchanged or 0,r.partial or 0,r.full or 0,r.rowsPainted or 0,r.rowsSkipped or 0,r.layoutSkipped or 0,timing,r.errors or 0)
     end
     lines[#lines+1]="";lines[#lines+1]="Use existing Performance / Sample Memory / Full Scan for native aggregate CPU, cached memory and resource counts. Timers, unregistered scripts and secure hooks are not separately attributed. Reload discards recording."
     return table.concat(lines,"\n")

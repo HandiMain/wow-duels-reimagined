@@ -2675,11 +2675,14 @@ end
 function U.RefreshPlayerShowcase()
     if U.IsPlayerCardOpen() and not tournamentCard then profile.Render() end
 end
+U.dataDirty=false
 local function RenderActive(force)
     if not active then return end
-    if not EnsureData(force) then
+    if not EnsureData(force or U.dataDirty) then
         pages[active]:Hide();failed:Show();return
     end
+    U.dataDirty=false
+    ns.UIRefresh.Cancel("Competitive pages")
     local f=pages[active]
     failed:Hide()
     f.dataCaption:SetText(Caption())
@@ -2695,7 +2698,7 @@ end
 for key,f in pairs(pages) do
     f:SetScript("OnSizeChanged",function(self)if self:IsVisible() and preview then self.Render()end end)
     f:SetScript("OnShow",function()if active==key then RenderActive()end end)
-    f:HookScript("OnHide",function()W.CloseChoices()end)
+    f:HookScript("OnHide",function()W.CloseChoices();ns.UIRefresh.Cancel("Competitive pages")end)
 end
 function U.Show(key)
     if active~=key then W.CloseChoices() end
@@ -2718,8 +2721,7 @@ function U.SetPageScroll(key,offset)
     if key=="standings" then boardList.SetOffset(offset) elseif key=="history" then if historyState.mode=="showdowns" and not historyState.showdownSelected and historyState.showdownUI then historyState.showdownUI.list.SetOffset(offset) elseif historyState.mode=="sessions" and not historyState.session and historyState.sessionList then historyState.sessionList.SetOffset(offset) else historyList.SetOffset(offset) end end
 end
 
-function U.Refresh()
-    if ns.DuelHUD and ns.DuelHUD.InvalidateRank then ns.DuelHUD.InvalidateRank() end
+function U.PaintRefresh()
     -- The tournament card is independent of competitive page visibility.
     if tournamentCard and U.IsPlayerCardOpen() then return end
     if privateCard and U.IsPlayerCardOpen() then profile.Render();return end
@@ -2738,4 +2740,31 @@ function U.Refresh()
         if profileId==preview.me or (preview.current>0 and preview.view.ProfileSummary(profileId,profileSeason)) then profile.Render()
         else card:Hide() end
     end
+end
+
+ns.UIRefresh.Register("Competitive pages",function()return active~=nil and pages[active]:IsVisible()end,U.PaintRefresh)
+-- Explicit actions and theme changes retain the synchronous public refresh.
+function U.Refresh()
+    ns.UIRefresh.Cancel("Competitive pages")
+    if ns.DuelHUD and ns.DuelHUD.InvalidateRank then ns.DuelHUD.InvalidateRank() end
+    U.PaintRefresh()
+end
+-- Only the lifecycle's background presentation requests are coalesced.
+-- Rank invalidation, profile ownership and simulation boundaries stay immediate.
+function U.RequestRefresh()
+    if ns.DuelHUD and ns.DuelHUD.InvalidateRank then ns.DuelHUD.InvalidateRank() end
+    U.dataDirty=true
+    local simulated=ns.CompetitivePreview.IsActive()
+    if U.IsPlayerCardOpen() or preview and (preview.scope=="SIMULATED")~=simulated then
+        ns.UIRefresh.Cancel("Competitive pages")
+        U.PaintRefresh()
+        return
+    end
+    if not active or not pages[active]:IsVisible() then
+        preview=nil
+        ns.UIRefresh.Cancel("Competitive pages")
+        ns.UIRefresh.Mark("Competitive pages","hidden")
+        return
+    end
+    ns.UIRefresh.Request("Competitive pages")
 end

@@ -21,7 +21,7 @@ function Q.New(adapter)
         local finish=start and adapter.clock()
         Mark(key,"actual")
         if finish and finish>=start then Mark(key,"milliseconds",finish-start) end
-        if not ok then Mark(key,"errors");if adapter.error then adapter.error(err)end end
+        if not ok then Mark(key,"errors");if adapter.error then pcall(adapter.error,err)end end
     end
     local Arm
     local function Flush(id)

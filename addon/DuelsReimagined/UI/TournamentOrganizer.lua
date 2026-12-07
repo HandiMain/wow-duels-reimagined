@@ -8,6 +8,13 @@ local function Clock(n)
     return string.format("%02d:%02d:%02d",math.floor(n/3600),math.floor(n/60)%60,n%60)
 end
 local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
+local paintFields={"event","guid","header","name","key","status","remaining","level","class","source","familiar","selected","width","fontScale"}
+function O.RowPaintKey(event,item,metadata,class,selected,width,fontScale)
+    return {event=event,guid=item.guid,header=item.header,name=item.name,key=item.key,status=item.status,remaining=item.remaining,level=item.level,class=class,source=metadata and metadata.source,familiar=metadata and metadata.familiar,selected=selected,width=width,fontScale=fontScale}
+end
+function O.SameRowPaint(a,b)
+    return ns.UIRefresh.Same(a,b,paintFields)
+end
 function O.Control(p,m)
     if p.scope~="TOURNAMENT" then return nil end
     local b=p.bracket
@@ -317,7 +324,8 @@ function O.New(parent,callbacks)
         end
     end
     local function GroupRows()
-        displayRows={}
+        if displayRows.model==model then return end
+        displayRows={model=model}
         local groups={{key="checked",label="Checked in"},{key="registered",label="Registered"},{key="offline",label="Requires attention"}}
         for _,group in ipairs(groups)do
             local members={}
@@ -348,13 +356,20 @@ function O.New(parent,callbacks)
             row.button:SetShown(item~=nil)
             if item then
                 local b=row.button
-                At(b,list,0,(i-1)*rowHeight,listW-15,rowHeight-3)
-                local color=item.key=="offline" and red or item.key=="checked" and green or amber
                 local metadata=not item.header and context[item.guid] or nil
                 local class=metadata and metadata.class or item.classFile
-                Cards.Paint(row.card,class,not item.header and selectedGuid==item.guid,item.key=="offline",item.header and color or nil)
+                local selected=not item.header and selectedGuid==item.guid
+                local key=O.RowPaintKey(eventId,item,metadata,class,selected,listW,ns.Settings.Get("fontScale"))
                 b.item=not item.header and item or nil
                 b.metadata=metadata
+                if O.SameRowPaint(row.paintKey,key) then
+                    ns.UIRefresh.Mark("Organizer rows","rowsSkipped")
+                else
+                row.paintKey=key
+                ns.UIRefresh.Mark("Organizer rows","rowsPainted")
+                At(b,list,0,(i-1)*rowHeight,listW-15,rowHeight-3)
+                local color=item.key=="offline" and red or item.key=="checked" and green or amber
+                Cards.Paint(row.card,class,selected,item.key=="offline",item.header and color or nil)
                 row.icon:SetShown(not item.header);row.iconRim:SetShown(not item.header);row.dot:SetShown(not item.header)
                 row.level:SetShown(not item.header);row.status:SetShown(not item.header)
                 if item.header then
@@ -370,9 +385,16 @@ function O.New(parent,callbacks)
                     At(row.dot,b,listW*.67,8,20,20);row.dot:SetVertexColor(unpack(color))
                     local label=item.remaining and ("Disconnected "..Clock(item.remaining)) or item.status
                     Text(row.status,b,listW*.67+23,0,listW*.33-46,rowHeight,label,color,12)
-                    b:SetScript("OnClick",function()selectedGuid=item.guid;renderRows();search:ClearFocus();W.CloseChoices();callbacks.profile(item) end)
+                    b:SetScript("OnClick",function(self)
+                        local target=self.item;if not target then return end
+                        selectedGuid=target.guid;renderRows();search:ClearFocus();W.CloseChoices();callbacks.profile(target)
+                    end)
                 end
                 At(row.line,b,6,rowHeight-1,listW-29,1)
+                end
+            else
+                row.paintKey=nil;row.button.item=nil;row.button.metadata=nil
+                row.button:SetScript("OnClick",nil)
             end
         end
         empty:SetShown(#model.rows==0);Text(empty,list,10,0,listW-30,rowCount*rowHeight,"No matching participants.")
@@ -404,6 +426,7 @@ function O.New(parent,callbacks)
     end)
     filter.label:SetText("All Participants")
     local function Cleanup()
+        for _,row in ipairs(rows)do row.paintKey=nil;row.button.item=nil;row.button.metadata=nil end
         StopClock()
         search:ClearFocus();W.CloseChoices()
         if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard() end

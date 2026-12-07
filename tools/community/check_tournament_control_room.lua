@@ -29,3 +29,25 @@ m=O.Project(p,"gam","offline");assert(#m.rows==1 and m.rows[1].classFile=="MAGE"
 assert(#O.Project(p,"gam","checked").rows==0)
 assert(O.Project(p).rows[1].classFile==nil)
 print("Tournament Control Room: PASS (real counts, priority, readiness, reconnect, disputed/final state, real-only projection)")
+
+-- H27 organizer row comparison: unchanged timer projection must not repaint
+-- unrelated rows; identity, remaining time, selection and geometry are keys.
+ns.UIRefresh={Same=function(a,b,fields)
+    if not a or not b then return false end
+    for _,k in ipairs(fields)do if a[k]~=b[k]then return false end end
+    return true
+end}
+do
+    local item={guid="A",name="Alpha",key="offline",status="Offline",remaining=222}
+    local meta={class="MAGE",source="Reported",familiar=false}
+    local function Key(event,selected,width)return O.RowPaintKey(event,item,meta,meta.class,selected,width,1)end
+    local first=Key("event",false,600)
+    assert(O.SameRowPaint(first,Key("event",false,600)))
+    assert(not O.SameRowPaint(first,Key("other",false,600)))
+    assert(not O.SameRowPaint(first,Key("event",true,600)))
+    assert(not O.SameRowPaint(first,Key("event",false,650)))
+    item.remaining=221;assert(not O.SameRowPaint(first,Key("event",false,600)))
+    item.remaining=222;item.guid="B";assert(not O.SameRowPaint(first,Key("event",false,600)))
+    item.guid="A";meta.familiar=true;assert(not O.SameRowPaint(first,Key("event",false,600)))
+end
+print("H27 organizer row identity, countdown, selection and geometry comparison: PASS")

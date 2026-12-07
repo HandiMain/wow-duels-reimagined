@@ -515,6 +515,7 @@ function U.BackFromResult()
     Layout();SetOffset(offset);bar:Refresh();return true
 end
 function U.Show(key)
+    ns.UIRefresh.Cancel("Tournament pages")
     if key~=active and ns.TournamentMeetingMap then ns.TournamentMeetingMap.Close() end
     if key~="lobby" and ns.TournamentLobbyUI then ns.TournamentLobbyUI.HideFull() end
     if ns.CommunitySharing then ns.CommunitySharing.Close() end
@@ -548,7 +549,8 @@ function U.Show(key)
     root:Show();SetOffset(0);Layout()
 end
 local navSignature
-function U.RefreshActive()
+ns.UIRefresh.Register("Tournament pages",function()return active~=nil and root:IsVisible()end,Layout)
+function U.RefreshActive(deferLayout)
     if ns.TournamentMeetingMap then ns.TournamentMeetingMap.Refresh() end
     if active and root:IsShown() then
         if ns.TournamentSession and ns.TournamentSession.IsActive() then
@@ -565,9 +567,16 @@ function U.RefreshActive()
         if not T.IsPageAvailable(active) then Switch("overview");return end
         -- A child can remain shown while its parent window is hidden.
         -- Keep navigation reconciliation above; OnShow rebuilds the visible page.
-        if root:IsVisible() then Layout() end
+        if root:IsVisible() then
+            -- Organizer, lobby, bracket and participant actions retain immediate
+            -- presentation; only read-only browsing pages use the queue.
+            if deferLayout and (active=="overview" or active=="browse" or active=="champions") then
+                ns.UIRefresh.Request("Tournament pages")
+            else ns.UIRefresh.Run("Tournament pages") end
+        else ns.UIRefresh.Cancel("Tournament pages");ns.UIRefresh.Mark("Tournament pages","hidden") end
     end
 end
+function U.RequestRefresh() U.RefreshActive(true) end
 function U.GetPageScroll() return scroll:GetVerticalScroll() end
 function U.SetPageScroll(_,offset) SetOffset(offset);bar:Refresh() end
 scroll:SetScript("OnMouseWheel",function(_,d)
@@ -575,7 +584,9 @@ scroll:SetScript("OnMouseWheel",function(_,d)
     SetOffset(scroll:GetVerticalScroll()-d*42);bar:Refresh()
 end)
 scroll:HookScript("OnSizeChanged",function()
+    if not root:IsVisible() then return end
     if active=="host" or active=="browse" or active=="manage" then W.CloseChoices() end
     if active then Layout() end
 end)
+root:HookScript("OnHide",function()ns.UIRefresh.Cancel("Tournament pages")end)
 root:HookScript("OnShow",function() if active then RefreshCommunity();Layout() end end)

@@ -59,7 +59,10 @@ local function Changed()
     if RefreshGrace then RefreshGrace() end
     if PublishAdvisory then PublishAdvisory() end
     if ns.DuelHUD and ns.DuelHUD.Refresh then ns.DuelHUD.Refresh() end
-    if ns.TournamentUI and ns.TournamentUI.RefreshActive then ns.TournamentUI.RefreshActive() end
+    if ns.TournamentUI and ns.TournamentUI.RefreshActive then
+        local refresh=ns.TournamentUI.RequestRefresh or ns.TournamentUI.RefreshActive
+        refresh()
+    end
 end
 local function StopFetch()
     if syncTimer then syncTimer:Cancel();syncTimer=nil end

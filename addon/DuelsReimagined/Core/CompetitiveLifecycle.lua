@@ -67,7 +67,7 @@ local function Note(reason)
 end
 local function Refresh()
     if ns.CompetitiveUI and ns.CompetitiveUI.Refresh then
-        local ok=pcall(ns.CompetitiveUI.Refresh)
+        local ok=pcall(ns.CompetitiveUI.RequestRefresh or ns.CompetitiveUI.Refresh)
         if not ok then Note("Competitive view refresh failed") end
     end
     if ns.AchievementUI and ns.AchievementUI.Refresh then
