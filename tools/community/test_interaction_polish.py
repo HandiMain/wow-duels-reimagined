@@ -101,7 +101,7 @@ class InteractionPolishTests(unittest.TestCase):
         self.assertIn('button.label:SetText(message)', feedback)
         self.assertIn('button.label:SetText(button.duelsOriginalLabel)', feedback)
         self.assertIn('if actionTokens[button] ~= token then return end', feedback)
-        self.assertIn('ns.Feedback.ConfirmAction(resetAccess, "Positions restored")', opts)
+        self.assertIn('ns.Feedback.ConfirmAction(resetAccess, Tr("Positions restored"))', opts)
 
     def test_mini_bling_keeps_proven_ellesmere_independent_parent(self):
         access, notes = read("UI/AccessIcons.lua"), read("UI/PatchNotes.lua")
