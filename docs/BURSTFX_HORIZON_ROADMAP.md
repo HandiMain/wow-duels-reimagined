@@ -4,7 +4,7 @@ Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi'
 
 ## Resume here
 
-- **Next candidate: H15 — Duel Self-Highlight.** Owner accepted the H14/H14.1 solo visual checks and requested removal of temporary rehearsals on 2026-12-07. H14/H14.1 live multiplayer verification and unfinished lobby interactions remain outstanding; further visual refinement deferred until post-release.
+- **Next candidate: H16 — Equipment Readiness.** H15 skipped by owner. Owner accepted the H14/H14.1 solo visual checks and requested removal of temporary rehearsals on 2026-12-07. H14/H14.1 live multiplayer verification and unfinished lobby interactions remain outstanding; further visual refinement deferred until post-release.
 
 - **Next candidate: B09 — integrated burst comparison extension / IMPLEMENTED-UNTESTED.** B08 visual layout accepted by owner on 2026-12-06; live aura evidence remains unverified. B08 visual polish baseline `49328f3` passed workflow 47660645347. Temporary visual sample and command removed in this cleanup; offline regression fixtures retained.
 - B04 visual behavior accepted; B05 reverted by owner; B06 interface click feedback accepted (live duel audio arbitration still unverified); B07 permanently skipped (BurstFX reference only).
@@ -557,7 +557,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H15 — Duel Self-Highlight
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Gameplay accessibility. **Priority:** Medium. **Complexity / gates:** Medium–high; API/CVar verification.
+**Decision / status:** SKIPPED — owner decision 2026-12-07. **Area:** Gameplay accessibility. **Priority:** Medium. **Complexity / gates:** Medium–high; API/CVar verification.
 
 - **What / behavior:** Investigate Blizzard's native self-highlight outline/circle/icon specifically around eligible duel play.
 - **Why useful:** Help identify one's own character amid spell effects.
