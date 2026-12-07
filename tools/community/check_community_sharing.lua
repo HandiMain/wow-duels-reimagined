@@ -19,6 +19,30 @@ assert(rich:find("https://github.com/HandiMain/wow-duels-reimagined",1,true))
 assert(#rich>700 and rich:find("**Event details**",1,true) and rich:find("**How to register**",1,true))
 assert(rich:find("🎟️",1,true) and rich:find("<t:1950:F>",1,true) and rich:find("No consumables",1,true))
 assert(rich:find("Host",1,true) and rich:find("Join us",1,true))
+-- Read the published record on every projection; no invented default rules.
+do
+    local actual=event()
+    local function message()
+        return assert(S.Build(assert(S.FromProjection(actual)),"registration","discord",""))
+    end
+    assert(message():find("Character eligibility: Any level",1,true))
+    actual.event.draft.rules=""
+    local empty=message()
+    assert(empty:find("No additional rules set by the organizer.",1,true))
+    assert(not empty:find("No consumables",1,true))
+    actual.event.draft.rules="Potions allowed; no outside buffs"
+    assert(message():find("Organizer rules: Potions allowed; no outside buffs",1,true))
+    for _,v in ipairs({{40,60,"Levels 40 - 60"},{60,0,"Level 60 or above"},{0,59,"Level 59 or below"},{60,60,"Level 60 only"}})do
+        actual.event.draft.minLevel=v[1];actual.event.draft.maxLevel=v[2]
+        assert(message():find("Character eligibility: "..v[3],1,true))
+    end
+    actual.event.draft.minLevel=nil;actual.event.draft.rules=nil
+    local unknown=message()
+    assert(unknown:find("Level requirements unavailable",1,true))
+    assert(unknown:find("Organizer rules unavailable",1,true))
+    assert(not unknown:find("Any level",1,true) and not unknown:find("No additional rules set",1,true))
+    assert(unknown:find("Rating: Tournament matches do not affect ranked rating.",1,true))
+end
 local longAddon=assert(S.Build(S.Addon(),"addon","chat",""))
 local shortAddon=assert(S.Build(S.Addon(),"addon","short",""))
 local richAddon=assert(S.Build(S.Addon(),"addon","discord",""))

@@ -47,7 +47,7 @@ local function Event(p,reported)
         not d.startUTC:match("^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d$") then return nil end
     local m={kind="event",id=ad.id,name=name,venue=venue,host=host,community=community,utc=d.startUTC.." UTC",
         epoch=d.startAt,closes=d.registrationClosesAt,capacity=d.capacity,count=ad.count,slots=d.capacity-ad.count,best=d.bestOf,options={},
-        reported=reported==true,rules=Clean(d.rules),minLevel=d.minLevel,maxLevel=d.maxLevel}
+        reported=reported==true,rules=Clean(d.rules),rulesKnown=Plain(d.rules,"string")~=nil,minLevel=d.minLevel,maxLevel=d.maxLevel}
     if ns.TournamentState and ns.TournamentState.GetSchedulePreview then
         local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
         m.localStart=times and times.starts
@@ -151,6 +151,17 @@ local function AppendFit(base,part,budget)
     if part and part~="" and #base+1+#part<=budget then return base.." "..part,true end
     return base,false
 end
+-- Zero is the published draft's explicit "no restriction" sentinel.
+-- A missing field must never be advertised as unrestricted.
+local function LevelRequirement(m)
+    local lo,hi=m.minLevel,m.maxLevel
+    if not Whole(lo,0,255) or not Whole(hi,0,255) or lo>0 and hi>0 and lo>hi then return nil end
+    if lo==0 and hi==0 then return "Any level" end
+    if lo==0 then return "Level "..hi.." or below" end
+    if hi==0 then return "Level "..lo.." or above" end
+    if lo==hi then return "Level "..lo.." only" end
+    return "Levels "..lo.." - "..hi
+end
 local function DiscordEvent(m,key,c,registration,schedule,intro)
     local titles={registration="⚔️ **TOURNAMENT REGISTRATION OPEN**",spots="🔥 **LAST REMAINING SPOTS**",
         soon="⏳ **TOURNAMENT STARTING SOON**",final="⚔️ **THE GRAND FINAL**",champion="🏆 **TOURNAMENT CHAMPION**",
@@ -174,6 +185,7 @@ local function DiscordEvent(m,key,c,registration,schedule,intro)
         "🌍 Community: "..E(m.community),
         "📍 Venue: "..E(m.venue),
         "⚔️ Format: 1v1 single elimination • Best of "..m.best,
+        "🏅 Rating: Tournament matches do not affect ranked rating.",
         "👤 Organizer: "..E(m.host)}
     if schedule then
         out[#out+1]="📅 Scheduled start: <t:"..m.epoch..":F> (<t:"..m.epoch..":R>)"
@@ -194,9 +206,12 @@ local function DiscordEvent(m,key,c,registration,schedule,intro)
     if registration then
         out[#out+1]=""
         out[#out+1]="📜 **Eligibility & rules**"
-        out[#out+1]="• Character levels: "..(Whole(m.minLevel,1,255) and m.minLevel or "Any").." - "..(Whole(m.maxLevel,1,255) and m.maxLevel or "Any")
-        out[#out+1]="• Event rules: "..(m.rules~="" and E(m.rules) or "No additional rules specified.")
-        out[#out+1]="• Tournament results do not affect ranked rating."
+        out[#out+1]="• Character eligibility: "..(LevelRequirement(m) or "Level requirements unavailable; check the tournament details.")
+        if m.rulesKnown then
+            out[#out+1]="• Organizer rules: "..(m.rules~="" and E(m.rules) or "No additional rules set by the organizer.")
+        else
+            out[#out+1]="• Organizer rules unavailable; check the tournament details."
+        end
         out[#out+1]=""
         out[#out+1]="✅ **How to register**"
         out[#out+1]="1. Use Duels Reimagined on the matching game client, region, ruleset and faction."
