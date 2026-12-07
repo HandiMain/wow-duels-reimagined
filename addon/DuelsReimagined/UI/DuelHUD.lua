@@ -2,9 +2,9 @@ local _,ns=...
 -- Read-only duel companion; never owns results, ranking, or peer transport.
 local S,C,Settings=ns.Style,ns.Style.color,ns.Settings
 local H={};ns.DuelHUD=H
-local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
-local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
-local function BindText(region,source)
+function H.PresentationText(s)return ns.Localization and ns.Localization.Text(s) or s end
+function H.PresentationFormat(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+function H.BindPresentationText(region,source)
     if ns.Localization then ns.Localization.Bind(region,source) end
     return region
 end
@@ -89,7 +89,7 @@ end
 -- Only the standalone mode separator is drawn here.
 local modeDivider=Rect(14,74,308,1,.19,.15,.10,.85)
 local function Label(value,size,color,x,y,w,h,align)
-    local f=BindText(S.Text(surface,value,size,color or C.text),value)
+    local f=H.BindPresentationText(S.Text(surface,value,size,color or C.text),value)
     f:SetJustifyH(align or "CENTER");f:SetWordWrap(false);Place(f,x,y,w,h)
     S.ConstrainText(f,w,h,8);return f
 end
@@ -97,7 +97,7 @@ local function Action(value,x,y,w,h,fn,red)
     local b=CreateFrame("Button",nil,surface);Place(b,x,y,w,h)
     b:RegisterForClicks("LeftButtonUp")
     local t=b:CreateTexture(nil,"BACKGROUND");t:SetAllPoints(b)
-    local label=BindText(S.Text(b,value,12,C.text),value);label:SetAllPoints(b);label:SetJustifyH("CENTER");label:SetWordWrap(false)
+    local label=H.BindPresentationText(S.Text(b,value,12,C.text),value);label:SetAllPoints(b);label:SetJustifyH("CENTER");label:SetWordWrap(false)
     S.ConstrainText(label,w-8,h-4,8)
     b.label=label;b.selected=false;b.usable=true
     -- No alpha animation on the whole widget: the source art stays opaque.
@@ -259,9 +259,9 @@ end
 PaintFold()
 foldButton:SetScript("OnClick",function()H.Fold(not folded)end)
 if ns.Tooltips then
-    ns.Tooltips.Bind(gear,function()return {title=Tr("Duel HUD options"),detail=Tr("Open Widget settings.")}end)
-    ns.Tooltips.Bind(close,function()return {title=Tr("Hide Duel HUD"),detail=Tr("Also hides notifications. Show it again in Options or with /duels hud.")}end)
-    ns.Tooltips.Bind(foldButton,function()return {title=Tr("Fold / unfold Duel HUD"),detail=Tr("Collapse to the header while keeping notifications available.")}end)
+    ns.Tooltips.Bind(gear,function()return {title=H.PresentationText("Duel HUD options"),detail=H.PresentationText("Open Widget settings.")}end)
+    ns.Tooltips.Bind(close,function()return {title=H.PresentationText("Hide Duel HUD"),detail=H.PresentationText("Also hides notifications. Show it again in Options or with /duels hud.")}end)
+    ns.Tooltips.Bind(foldButton,function()return {title=H.PresentationText("Fold / unfold Duel HUD"),detail=H.PresentationText("Collapse to the header while keeping notifications available.")}end)
 end
 surface=content
 local modeRank,modePractice
@@ -362,31 +362,31 @@ local recognitionColors={confirmed={.46,.85,.44},checking={.96,.71,.25},
 local function OpponentStatus(guid,canRank,why,unranked)
     local d=ns.OpponentDiscovery.GetSnapshot()
     if not guid or not d or not d.opponent or d.opponent.guid~=guid then
-        return Tr("Opponent not checked"),recognitionColors.unknown
+        return H.PresentationText("Opponent not checked"),recognitionColors.unknown
     end
-    if d.state=="checking" then return Tr("Checking opponent..."),recognitionColors.checking end
-    if d.state=="incompatible" then return Tr("Incompatible addon version"),recognitionColors.incompatible end
+    if d.state=="checking" then return H.PresentationText("Checking opponent..."),recognitionColors.checking end
+    if d.state=="incompatible" then return H.PresentationText("Incompatible addon version"),recognitionColors.incompatible end
     if d.state=="unknown" then
-        if d.reason=="no_reply" then return Tr("Addon not detected (no reply)"),recognitionColors.unknown end
-        if d.reason=="confirmation_expired" then return Tr("Addon confirmation expired"),recognitionColors.unknown end
-        return Tr("Addon check unavailable"),recognitionColors.unknown
+        if d.reason=="no_reply" then return H.PresentationText("Addon not detected (no reply)"),recognitionColors.unknown end
+        if d.reason=="confirmation_expired" then return H.PresentationText("Addon confirmation expired"),recognitionColors.unknown end
+        return H.PresentationText("Addon check unavailable"),recognitionColors.unknown
     end
-    if d.state~="compatible" then return Tr("Opponent not checked"),recognitionColors.unknown end
+    if d.state~="compatible" then return H.PresentationText("Opponent not checked"),recognitionColors.unknown end
     if canRank then
-        return Tr(unranked and "Ranked available - Unranked selected" or "Ranked available"),recognitionColors.confirmed
+        return H.PresentationText(unranked and "Ranked available - Unranked selected" or "Ranked available"),recognitionColors.confirmed
     end
     if why=="Opponent prefers Unranked" then
-        return Tr("Addon detected - Opponent prefers Unranked"),recognitionColors.checking
+        return H.PresentationText("Addon detected - Opponent prefers Unranked"),recognitionColors.checking
     end
     if why=="Ranked compatibility not confirmed" then
         if type(d.rankOffer)=="string" then
-            return Tr("Incompatible ranked rules"),recognitionColors.incompatible
+            return H.PresentationText("Incompatible ranked rules"),recognitionColors.incompatible
         end
-        return Tr("Addon detected - Ranked unconfirmed"),recognitionColors.checking
+        return H.PresentationText("Addon detected - Ranked unconfirmed"),recognitionColors.checking
     end
     -- A successful discovery does not override consent, storage, season,
     -- communication, or other local ranked gates.
-    return Fmt("Addon detected - %s",Tr(why or "Ranked unavailable")),recognitionColors.checking
+    return H.PresentationFormat("Addon detected - %s",H.PresentationText(why or "Ranked unavailable")),recognitionColors.checking
 end
 local rankHelp="Select another player"
 if ns.Tooltips then
@@ -399,13 +399,13 @@ local challenge,forfeit
 local lastRequest
 local function Native(fn,unit)
     note:SetTextColor(unpack(C.muted))
-    if type(fn)~="function" then note:SetText(Tr("Native action unavailable."));return false end
+    if type(fn)~="function" then note:SetText(H.PresentationText("Native action unavailable."));return false end
     local ok,result
     if unit then ok,result=pcall(fn,unit) else ok,result=pcall(fn) end
     if not ok or Secret(result) or result==false then
-        note:SetText(Tr("Blizzard action unavailable; use native controls."));return false
+        note:SetText(H.PresentationText("Blizzard action unavailable; use native controls."));return false
     end
-    note:SetText(Tr("Request sent to Blizzard; awaiting observation."));return true
+    note:SetText(H.PresentationText("Request sent to Blizzard; awaiting observation."));return true
 end
 challenge=Action("Challenge Target",38,268,124,25,function()
     if preview or ns.CompetitivePreview.IsActive() or ns.ShowdownSession and ns.ShowdownSession.IsEngaged() or Combat() or not snap or snap.state~="idle" then return end
@@ -419,19 +419,19 @@ challenge=Action("Challenge Target",38,268,124,25,function()
         H.Refresh();return
     end
     local available,unavailableReason=ns.DuelDetection.GetChallengeAvailability(id.guid)
-    if available~=true then H.Refresh();note:SetText(Tr(unavailableReason or "Challenge unavailable"));return end
+    if available~=true then H.Refresh();note:SetText(H.PresentationText(unavailableReason or "Challenge unavailable"));return end
     lastRequest=now
     local ok,why=ns.DuelDetection.LaunchWidgetChallenge(ranked,id.guid)
     if not ok then
         note:SetTextColor(unpack(C.muted))
-        if why=="range" then note:SetText(Tr("Move closer or range unavailable"))
-        elseif why=="target_combat" then note:SetText(Tr("Player is in combat"))
-        elseif why=="target_combat_unknown" then note:SetText(Tr("Player combat status unavailable"))
-        elseif why=="player_dead" then note:SetText(Tr("You must be alive"))
-        elseif why=="target_dead" then note:SetText(Tr("Opponent is dead"))
-        elseif why=="player_life_unknown" or why=="target_life_unknown" then note:SetText(Tr("Life status unavailable"))
-        elseif why=="native_refused" then note:SetText(Tr("Challenge refused by game"))
-        else note:SetText(Tr("Request not confirmed; try again")) end
+        if why=="range" then note:SetText(H.PresentationText("Move closer or range unavailable"))
+        elseif why=="target_combat" then note:SetText(H.PresentationText("Player is in combat"))
+        elseif why=="target_combat_unknown" then note:SetText(H.PresentationText("Player combat status unavailable"))
+        elseif why=="player_dead" then note:SetText(H.PresentationText("You must be alive"))
+        elseif why=="target_dead" then note:SetText(H.PresentationText("Opponent is dead"))
+        elseif why=="player_life_unknown" or why=="target_life_unknown" then note:SetText(H.PresentationText("Life status unavailable"))
+        elseif why=="native_refused" then note:SetText(H.PresentationText("Challenge refused by game"))
+        else note:SetText(H.PresentationText("Request not confirmed; try again")) end
     end
 end,false)
 forfeit=Action("Forfeit",174,268,124,25,function()
@@ -477,7 +477,7 @@ participants:HookScript("OnHide",function()ResetHealthTrail(me);ResetHealthTrail
 local function Health(side,unit)
     local wasVisible=side.hp:IsVisible()
     side.hp:Hide()
-    side.hpText:SetText(Tr("Unavailable"))
+    side.hpText:SetText(H.PresentationText("Unavailable"))
     if not unit or type(UnitHealth)~="function" or type(UnitHealthMax)~="function" then ResetHealthTrail(side);return end
     -- Readable numbers can be formatted; secret values go directly to native
     -- statusbar setters, not into arithmetic, comparisons or SavedVariables.
@@ -532,7 +532,7 @@ end
 local function PaintSide(side,id,unit,own)
     side.id=id and id.guid;side.profile=false
     local v=id and (id.metadata or id)
-    side.name:SetText(id and (v.name or id.display or id.fullName) or Tr(own and "You" or "No target"))
+    side.name:SetText(id and (v.name or id.display or id.fullName) or H.PresentationText(own and "You" or "No target"))
     local icon=v and v.class and "Interface\\Icons\\ClassIcon_"..v.class or "Interface\\Icons\\INV_Misc_QuestionMark"
     if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
     local p
@@ -540,7 +540,7 @@ local function PaintSide(side,id,unit,own)
     side.profile=p~=nil
     side.badge:SetShown(p~=nil or own)
     side.badge.Paint(p and p.rank)
-    side.rank:SetText(Tr(p and p.rank and p.rank.label or (not id and "—" or own and not rankView and "No active rank" or "Rank unknown")))
+    side.rank:SetText(H.PresentationText(p and p.rank and p.rank.label or (not id and "—" or own and not rankView and "No active rank" or "Rank unknown")))
     side.rating:SetText(p and p.rating and tostring(p.rating) or "")
     Health(side,unit)
 end
@@ -551,7 +551,7 @@ local function PreviewSide(side,name,class,rank,value,health)
     local icon="Interface\\Icons\\ClassIcon_"..class
     if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
     side.badge:Show();side.badge.Paint(rank)
-    side.rank:SetText(Tr(rank.label));side.rating:SetText(tostring(value))
+    side.rank:SetText(H.PresentationText(rank.label));side.rating:SetText(tostring(value))
     side.hp:SetMinMaxValues(0,100);side.hp:SetValue(health);side.hp:Show();side.hpText:SetText(health.."%")
 end
 local function TimeText(n)
@@ -629,7 +629,7 @@ local function PaintSession()
             or {state="unavailable"}
     end
     local v=sessionCache
-    sessionHeading:SetText(Tr("CURRENT SESSION"))
+    sessionHeading:SetText(H.PresentationText("CURRENT SESSION"))
     local available=v.state=="ready"
     sessionValues[1]:SetText(available and tostring(v.total) or "—")
     sessionValues[2]:SetText(available and tostring(v.wins) or "—")
@@ -644,9 +644,9 @@ local function PaintSession()
     sessionTrack:SetShown(available and v.winRate~=nil)
     sessionFill:SetShown(available and v.winRate~=nil and v.winRate>0)
     if available and v.winRate then sessionFill:SetWidth(math.max(1,292*v.winRate)) end
-    sessionNote:SetText(not available and Tr(v.state=="disabled" and "Duel recording not enabled yet" or "Session data unavailable")
-        or not v.winRate and Tr(v.total==0 and "No duels recorded yet" or "No confirmed outcomes")
-        or (v.unknown>0 and Fmt("%.1f%% win rate · %d unknown",v.winRate*100,v.unknown) or Fmt("%.1f%% win rate",v.winRate*100)))
+    sessionNote:SetText(not available and H.PresentationText(v.state=="disabled" and "Duel recording not enabled yet" or "Session data unavailable")
+        or not v.winRate and H.PresentationText(v.total==0 and "No duels recorded yet" or "No confirmed outcomes")
+        or (v.unknown>0 and H.PresentationFormat("%.1f%% win rate · %d unknown",v.winRate*100,v.unknown) or H.PresentationFormat("%.1f%% win rate",v.winRate*100)))
 end
 -- The normal adaptive layout owns the extra post-duel lane. Preview
 -- controls are explicitly separated from live native rematch actions.
@@ -666,14 +666,14 @@ local function LayoutRematch(base,actions)
             local data=panel.data
             if not data or not root:IsShown() or folded then return end
             if data.preview then
-                if ns.Feedback then ns.Feedback.Toast(Tr("Preview only - no duel sent"),panel.rematch)end
+                if ns.Feedback then ns.Feedback.Toast(H.PresentationText("Preview only - no duel sent"),panel.rematch)end
                 return
             end
             local now=Now()
             if not now or lastRequest and now-lastRequest<5 then return end
             lastRequest=now
             local ok,why=ns.Showdown.Rematch(data.guid)
-            if not ok and ns.Feedback then ns.Feedback.Toast(Tr(why or "Rematch unavailable"),panel.rematch)end
+            if not ok and ns.Feedback then ns.Feedback.Toast(H.PresentationText(why or "Rematch unavailable"),panel.rematch)end
         end)
         panel.showdown=Action("Showdown  v",177,41,145,25,function()
             local data=panel.data
@@ -693,7 +693,7 @@ local function LayoutRematch(base,actions)
             end
             if not ns.ShowdownSession or not data.canShowdown then return end
             local ok,why=ns.ShowdownSession.Invite(data.guid,best)
-            if not ok and ns.Feedback then ns.Feedback.Toast(Tr(why or "Showdown unavailable"),panel.showdown)end
+            if not ok and ns.Feedback then ns.Feedback.Toast(H.PresentationText(why or "Showdown unavailable"),panel.showdown)end
         end
         panel.three=Action("Best of 3",177,70,145,25,function()Invite(3)end)
         panel.five=Action("Best of 5",177,98,145,25,function()Invite(5)end)
@@ -703,14 +703,14 @@ local function LayoutRematch(base,actions)
     if not panel.data or panel.data.guid~=actions.guid then panel.open=false end
     panel.data=actions
     local menu=actions.showdown and (actions.preview or actions.canShowdown) and panel.open
-    panel.heading:SetText(Fmt(actions.preview and "PREVIEW · %s" or "Previous opponent · %s",actions.name or Tr("Unknown")))
-    panel.reason:SetText(Tr(actions.reason or ""))
+    panel.heading:SetText(H.PresentationFormat(actions.preview and "PREVIEW · %s" or "Previous opponent · %s",actions.name or H.PresentationText("Unknown")))
+    panel.reason:SetText(H.PresentationText(actions.reason or ""))
     panel.showdown:SetShown(actions.showdown==true)
     panel.three:SetShown(menu==true);panel.five:SetShown(menu==true)
     Place(panel.rematch,actions.showdown and 14 or 84,41,actions.showdown and 145 or 168,25)
     Enable(panel.rematch,actions.canRematch)
     Enable(panel.showdown,actions.showdown and (actions.preview or actions.canShowdown))
-    panel.rematch.label:SetText(Tr(actions.preview and "Rematch" or actions.ranked and "Rematch Ranked" or "Rematch Unranked"))
+    panel.rematch.label:SetText(H.PresentationText(actions.preview and "Rematch" or actions.ranked and "Rematch Ranked" or "Rematch Unranked"))
     local h=menu and 130 or 72
     Place(panel,0,base-14,WIDTH,h);panel:Show()
     return base+h
@@ -756,20 +756,20 @@ function familiar.Layout(base,data)
     end
     local p=familiar.panel
     p.guid=selectedTargetGuid
-    p.heading:SetText(Tr("FAMILIAR OPPONENT"))
-    p.total:SetText(Fmt("%d Duels",data.total));p.wins:SetText(Fmt("%d Wins",data.wins));p.losses:SetText(Fmt("%d Losses",data.losses))
+    p.heading:SetText(H.PresentationText("FAMILIAR OPPONENT"))
+    p.total:SetText(H.PresentationFormat("%d Duels",data.total));p.wins:SetText(H.PresentationFormat("%d Wins",data.wins));p.losses:SetText(H.PresentationFormat("%d Losses",data.losses))
     local stamp=data.last
     local now=Plain(GetServerTime)
-    local last=Tr("Last result: date unknown")
+    local last=H.PresentationText("Last result: date unknown")
     if type(stamp)=="number" and type(now)=="number" and stamp>=1 and stamp<=now then
         local days=math.floor((now-stamp)/86400)
-        last=days==0 and Tr("Last result: today") or days==1 and Tr("Last result: 1 day ago") or Fmt("Last result: %d days ago",days)
+        last=days==0 and H.PresentationText("Last result: today") or days==1 and H.PresentationText("Last result: 1 day ago") or H.PresentationFormat("Last result: %d days ago",days)
     end
     p.last:SetText(last)
     for i,cell in ipairs(p.recent) do
         local result=data.recent[i]
         local won=result=="won"
-        cell.label:SetText(result and Tr(won and "W" or "L") or "-")
+        cell.label:SetText(result and H.PresentationText(won and "W" or "L") or "-")
         cell.label:SetTextColor(unpack(result and (won and {.55,.86,.48,1} or {1,.53,.45,1}) or C.muted))
         if result then if won then cell.back:SetColorTexture(.16,.29,.12,1) else cell.back:SetColorTexture(.36,.13,.10,1) end
         else cell.back:SetColorTexture(.20,.16,.10,1) end
@@ -835,9 +835,9 @@ local function Tick()
         elseif not countdownUntil and agreed and snap.state=="accepted" then SetReactiveAccent("ranked")
         else SetReactiveAccent("active") end
         local label=ranked and "Ranked candidate" or mode=="Unranked" and "Unranked duel" or "Duel in progress"
-        if snap.state=="finishing" then state:SetText(Tr("Awaiting observed result"))
-        elseif remaining and remaining>0 then state:SetText(Tr(ranked and "Ranked countdown" or "Duel countdown"))
-        else state:SetText(Tr(label)) end
+        if snap.state=="finishing" then state:SetText(H.PresentationText("Awaiting observed result"))
+        elseif remaining and remaining>0 then state:SetText(H.PresentationText(ranked and "Ranked countdown" or "Duel countdown"))
+        else state:SetText(H.PresentationText(label)) end
         timer:SetText(remaining and remaining>0 and tostring(math.ceil(remaining)) or TimeText(remaining and -remaining))
     elseif shownResult and now>=shownResult.untilTime then
         shownResult=nil;H.Refresh()
@@ -876,11 +876,11 @@ local function Paint()
         SetReactiveAccent("active")
         selectedTargetGuid=nil;Layout("active")
         modeRank.selected=true;modePractice.selected=false
-        state:SetText(Tr("SOLO PREVIEW - SIMULATED"));timer:SetText("00:32")
+        state:SetText(H.PresentationText("SOLO PREVIEW - SIMULATED"));timer:SetText("00:32")
         PreviewSide(me,"Test Priest","PRIEST",{name="Contender",division=2,label="Contender II"},1660,76)
         PreviewSide(other,"Test Mage","MAGE",{name="Veteran",division=3,label="Veteran III"},1925,43)
-        challenge.label:SetText(Tr("Challenge Ranked"))
-        note:SetText(Tr("Visual preview only - actions disabled"))
+        challenge.label:SetText(H.PresentationText("Challenge Ranked"))
+        note:SetText(H.PresentationText("Visual preview only - actions disabled"))
         Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
         return
     end
@@ -889,12 +889,12 @@ local function Paint()
         rankHelp="Visual preview only";modeRank.rankAvailable=false
         SetReactiveAccent("idle")
         selectedTargetGuid=nil;Layout("selected",sample)
-        state:SetText(Tr("Previous duel · Victory"))
+        state:SetText(H.PresentationText("Previous duel · Victory"))
         PreviewSide(me,"Test Priest","PRIEST",{name="Contender",division=2,label="No active rank"},0,100)
         PreviewSide(other,"Gåsens","WARRIOR",{name="Contender",division=2,label="Rank unknown"},0,100)
         me.badge:Hide();other.badge:Hide();me.rating:SetText("");other.rating:SetText("")
         modeRank.selected=false;modePractice.selected=true
-        note:SetText(Tr("SOLO PREVIEW - SIMULATED"))
+        note:SetText(H.PresentationText("SOLO PREVIEW - SIMULATED"))
         Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
         return
     end
@@ -930,7 +930,7 @@ local function Paint()
     modeRank.selected=effectiveRank==true;modePractice.selected=not effectiveRank
     Enable(modeRank,kind=="selected" and not Combat() and selectable and not ns.CompetitivePreview.IsActive())
     Enable(modePractice,kind=="selected" and not Combat() and not ns.CompetitivePreview.IsActive())
-    challenge.label:SetText(Tr(effectiveRank and "Challenge Ranked" or "Challenge Unranked"))
+    challenge.label:SetText(H.PresentationText(effectiveRank and "Challenge Ranked" or "Challenge Unranked"))
     lastRange,lastRangeReason=nil,nil
     if kind=="selected" and opponent and self and opponent.guid~=self.guid then
         lastRange,lastRangeReason=ns.DuelDetection.GetChallengeAvailability(opponent.guid)
@@ -938,7 +938,7 @@ local function Paint()
     local seriesBusy=ns.ShowdownSession and ns.ShowdownSession.IsEngaged()
     Enable(challenge,kind=="selected" and not seriesBusy and not Combat() and lastRange==true and
         type(StartDuel)=="function" and not ns.CompetitivePreview.IsActive())
-    forfeit.label:SetText(Tr(outgoing and (snap.challenge.requestConfirmed and "Cancel Request" or "Dismiss") or "Forfeit"))
+    forfeit.label:SetText(H.PresentationText(outgoing and (snap.challenge.requestConfirmed and "Cancel Request" or "Dismiss") or "Forfeit"))
     Enable(forfeit,not ns.CompetitivePreview.IsActive() and
         ((snap.active~=nil and snap.state~="finishing" and type(ForfeitDuel)=="function")
         or (outgoing and (not snap.challenge.requestConfirmed or (not Combat() and type(CancelDuel)=="function")))) or false)
@@ -946,19 +946,19 @@ local function Paint()
         Tick()
     elseif snap.challenge then
         local outgoing=snap.challenge.direction=="outgoing"
-        state:SetText(Tr(snap.challenge.kind=="death_duel" and "Death duel - excluded" or
+        state:SetText(H.PresentationText(snap.challenge.kind=="death_duel" and "Death duel - excluded" or
             outgoing and not snap.challenge.requestConfirmed and "Checking request" or "Challenge pending"))
         timer:SetText("00:00")
-        note:SetText(Tr(outgoing and not snap.challenge.requestConfirmed and "Waiting for client confirmation" or "Waiting for Blizzard countdown"))
+        note:SetText(H.PresentationText(outgoing and not snap.challenge.requestConfirmed and "Waiting for client confirmation" or "Waiting for Blizzard countdown"))
     elseif shownResult then
-        state:SetText(Tr(shownResult.text));timer:SetText(shownResult.duration)
-        note:SetText(Tr(shownResult.rating))
+        state:SetText(H.PresentationText(shownResult.text));timer:SetText(shownResult.duration)
+        note:SetText(H.PresentationText(shownResult.rating))
     elseif seriesBusy then
-        state:SetText(Tr("Showdown active"));timer:SetText("00:00");note:SetText(Tr("Use the Showdown controls"))
+        state:SetText(H.PresentationText("Showdown active"));timer:SetText("00:00");note:SetText(H.PresentationText("Use the Showdown controls"))
     else
         local refusal=snap.reason=="request_not_confirmed" or snap.reason=="request_dismissed"
         local readyText=snap.reason=="request_refused" and "Challenge refused by game" or refusal and "Previous request not confirmed" or "Ready to challenge"
-        state:SetText(Tr(snap.state=="unavailable" and "Duel detection unavailable" or
+        state:SetText(H.PresentationText(snap.state=="unavailable" and "Duel detection unavailable" or
             kind=="selected" and (lastRange==true and readyText or lastRangeReason or "Range unavailable") or "Select a player to duel"))
         timer:SetText("00:00")
         if kind=="selected" then
