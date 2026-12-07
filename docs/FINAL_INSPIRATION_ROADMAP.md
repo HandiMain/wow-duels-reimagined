@@ -4,7 +4,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 
 ## Resume here
 
-**Active reference: DeathNote. Next recommendation: R01 — Combat Review recording summary (DN07 / F044).** Start over from R01; all seven are IDEA / UNDECIDED, not concept or build approval. Review one at a time; update this pointer after each explicit decision. Each retained item must still survive a focused Polestar-first/current-owner check immediately before design and implementation. If new evidence shows duplication, infeasibility or no meaningful benefit, remove the proposal instead of presenting it merely to fill a list. Preserve its disposition in the decision log; do not silently renumber retained IDs.
+**Active reference: Overlord. Next recommendation: R02 — Responsive leaderboard search (OV01 / F008 + OV09 / F059 + OV04 / F054).** R01 skipped; remaining recommendations are IDEA / UNDECIDED, not concept or build approval. Review one at a time; update this pointer after each explicit decision. Each retained item must still survive a focused Polestar-first/current-owner check immediately before design and implementation. If new evidence shows duplication, infeasibility or no meaningful benefit, remove the proposal instead of presenting it merely to fill a list. Preserve its disposition in the decision log; do not silently renumber retained IDs.
 
 ## What qualifies
 
@@ -19,7 +19,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 
 | Order | Stable ID | Original source IDs | Recommendation | Status |
 |---:|---|---|---|---|
-| 1 | R01 | DN07 / F044 | Combat Review recording summary | IDEA |
+| 1 | R01 | DN07 / F044 | Combat Review recording summary | SKIP |
 | 2 | R02 | OV01 / F008 + OV09 / F059 + OV04 / F054 | Responsive leaderboard search | IDEA |
 | 3 | R03 | WS13 / F071 + WS14 / F072 | Keep tournament notifications current | IDEA |
 | 4 | R04 | WP06 / F080 + WP07 / F081 | Wrong-target reminder during duels | IDEA |
@@ -94,3 +94,5 @@ Release-critical issues (evidence contradiction, peer convergence, privacy, comp
 ## Decision log
 
 2026-12-07 — Owner requested a full restart of the recommendation queue with unsuitable ideas removed. Archived previous roadmap at 36b2adb6da86edef5d062e6d95fc39294c95e223. Current list contains seven recommendations across seven reference addons; 220 original candidates condensed into seven actionable recommendations; all other standalone entries retired or absorbed. No code changed, no build authorized, no tests run for this documentation change.
+
+2026-12-07 — Owner skipped R01: existing Combat Review already explains missing information; improve explanations only if live testing establishes a real clarity problem. No runtime change. Next R02.
