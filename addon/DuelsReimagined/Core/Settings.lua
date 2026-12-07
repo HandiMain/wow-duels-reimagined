@@ -202,6 +202,7 @@ local function IsMatchPreference(key)
 end
 
 function Settings.GetDefault(key)
+    if key=="addonLanguage" or key=="handbookLanguage" then return "auto" end
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
     if boundaryChoices[key] then return boundaryChoices[key][1] end
@@ -1036,6 +1037,10 @@ end
 function Settings.Get(key)
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     local db = ReadDB()
+    if key=="addonLanguage" or key=="handbookLanguage" then
+        local L=ns.Localization
+        return L and L.NormalizeChoice(db and db[key]) or "auto"
+    end
     if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
     if boundaryChoices[key] then return BoundaryChoice(key,db and db[key]) or boundaryChoices[key][1] end
     if key=="boundarySoundPack" then
@@ -1245,6 +1250,15 @@ end
 
 function Settings.Set(key, value)
     if fixedPreferences[key]~=nil then return end
+    if key=="addonLanguage" or key=="handbookLanguage" then
+        local L=ns.Localization
+        value=L and L.NormalizeChoice(value)
+        if not characterPreferencesLoaded or not value then return false end
+        local db=WriteDB()
+        if value=="auto" then db[key]=nil else db[key]=value end
+        if key=="addonLanguage" and ns.Footer and ns.Footer.Refresh then ns.Footer.Refresh() end
+        return true
+    end
     if key=="interfaceSoundChannel" then
         if type(value)~="string" or not allowedCountdownChannels[value] then return end
         local db=WriteDB();if db[key]==value then return end;db[key]=value
@@ -1575,6 +1589,20 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
         end
     end
     if not Settings.HasWindowSize() then db.windowSize = nil end
+    if ns.Localization then
+        for _,key in ipairs({"addonLanguage","handbookLanguage"}) do
+            local choice=Settings.Get(key)
+            db[key]=choice~="auto" and choice or nil
+        end
+        -- Main interface remains consistent until an explicit Reload UI.
+        reloadRequired.addonLanguage=true
+        local before=ns.Localization.GetLocale()
+        ns.Localization.Initialize()
+        if before~=ns.Localization.GetLocale() then
+            if ns.Search and ns.Search.RefreshLanguage then ns.Search.RefreshLanguage() end
+            if ns.Navigation and ns.Navigation.RefreshLanguage then ns.Navigation.RefreshLanguage() end
+        end
+    end
     for key in pairs(reloadRequired) do loadValues[key] = Settings.Get(key) end
     if ns.Window and ns.Window.ApplyScale then
         ns.Window.ApplyScale(db.menuScale)

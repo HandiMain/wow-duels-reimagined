@@ -200,6 +200,14 @@ GetLocale=function()return "deDE" end
 assert(loadfile(root.."/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/Core/Localization.lua"))("DuelsReimagined",ns)
 local original=ns.HandbookChapters(false)[1].spreads[1]
+local langPrefs={}
+local oldGet=ns.Settings.Get
+ns.Settings.Get=function(k)
+    if k=="addonLanguage" or k=="handbookLanguage" then return langPrefs[k] end
+    return oldGet(k)
+end
+ns.Settings.Set=function(k,v)langPrefs[k]=v;return true end
+assert(ns.Localization.Initialize())
 assert(ns.Localization.Register("deDE",{
     ["The Duelist's"]="Das Duellantenbuch",
     ["Welcome"]="Willkommen",
@@ -211,6 +219,21 @@ assert(ns.Localization.Register("deDE",{
     [original.steps[1][1]]="Addon öffnen",
     [original.steps[1][2]]="Benutze /duels",
 }))
+assert(ns.Localization.Register("ltLT",{
+    ["The Duelist's"]="Dvikovininko",["Handbook"]="Vadovas",["Welcome"]="Sveiki atvykę",
+    ["Welcome, Duelist"]="Sveikas, dvikovininke!",["Chapter %d/%d  |  %d/%d"]="Skyrius %d/%d  |  %d/%d",
+    ["Next  >"]="Toliau  >",["Skip Tutorial"]="Praleisti vadovą"
+}))
+-- The real Handbook callback owns repaint and preserves its spread. The
+-- shared chooser is tested separately; use an inert selection adapter here.
+ns.Widgets.LanguageSelector=function(parent,owner,scope,changed)
+    assert(scope=="handbook" and parent==owner)
+    local b=CreateFrame("Button",nil,parent)
+    function b.Choose(key)
+        assert(ns.Localization.SetPreference(scope,key));changed()
+    end
+    return b
+end
 UISpecialFrames={}
 assert(loadfile(root.."/UI/Handbook.lua"))("DuelsReimagined",ns)
 assert(ns.Handbook.Open());frame=ns.Handbook.frame
@@ -218,6 +241,13 @@ assert(Text("Das Duellantenbuch") and Text("Willkommen") and Text("Willkommen, D
 assert(Text("Einführung") and Text("Addon öffnen") and Text("Benutze /duels"))
 assert(Text("Kapitel 1/11  |  1/2") and Text("Weiter  >"))
 assert(ns.HandbookChapters(false)[1].key=="welcome" and original.title=="Welcome, Duelist")
+Control(assert(Text("Weiter  >"))):Fire("OnClick")
+assert(Text("Kapitel 1/11  |  2/2"))
+ns.Handbook.languageButton.Choose("ltLT")
+assert(Text("Skyrius 1/11  |  2/2") and Text("Dvikovininko") and Text("Sveiki atvykę"))
+assert(ns.Localization.GetLocale()=="deDE" and ns.Localization.GetHandbookLocale()=="ltLT")
+ns.Handbook.languageButton.Choose("auto")
+assert(Text("Kapitel 1/11  |  2/2") and Text("Willkommen"))
 Control(assert(Text("Tutorial überspringen"))):Fire("OnClick")
 assert(not frame:IsShown());Idle()
 print("Handbook localized render boundary: PASS (static controls, chapter prose, counter, stable source data)")

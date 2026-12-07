@@ -741,6 +741,18 @@ ns.Navigation = {
         end
         Select(currentSection or 1, currentPage or 1, true, false, true)
     end,
+    RefreshLanguage = function()
+        for i,section in ipairs(sections) do
+            section.label=L(section.sourceLabel)
+            if railButtons[i] then railButtons[i].label:SetText(section.label) end
+            for j,page in ipairs(section.pages) do
+                page.label=L(page.sourceLabel)
+                if subButtons[i] and subButtons[i][j] then subButtons[i][j].label:SetText(page.label) end
+            end
+        end
+        if backButton and backButton.label then backButton.label:SetText(L("Back")) end
+        -- ResumeWorkspace uses the normal page renderer on first open.
+    end,
     SetPatchUnread = function(unread)
         if not patchDot then return end
         patchDot:SetShown(unread == true)

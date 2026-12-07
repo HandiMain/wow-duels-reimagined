@@ -593,6 +593,150 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
     warChoiceMenu:Open(anchor,choices,selected,onChoose,owner,presentation)
 end
 
+
+-- One flag picker for the main header and Handbook. It participates in the
+-- existing choice-popup/catcher lifecycle; no second modal or keyboard owner.
+do
+    local popup
+    local atlas="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\LanguageFlags.tga"
+    local function Flag(t,choice)
+        local x,y=(choice.cell%4)*64,math.floor(choice.cell/4)*64
+        t:SetTexture(atlas)
+        t:SetTexCoord((x+2.5)/256,(x+61.5)/256,(y+12.5)/256,(y+51.5)/256)
+        if Chrome and Chrome.Sharp then Chrome.Sharp(t) end
+    end
+    local function Allowed(owner)
+        if not owner or not owner:IsVisible() then return false end
+        if type(InCombatLockdown)=="function" then
+            local ok,v=pcall(InCombatLockdown)
+            if not ok then return false end
+            if ns.RuntimeSafety then v=ns.RuntimeSafety.Plain(v,nil,"boolean") end
+            if v~=false then return false end
+        end
+        return true
+    end
+    local function Tooltip(scope,choice,button)
+        local L=ns.Localization
+        local language=choice.key
+        local automatic=language=="auto"
+        if automatic then language=scope=="main" and L.GetClientLocale() or L.GetLocale() end
+        local Text=scope=="handbook" and L.HandbookText or L.Text
+        local title=automatic and Text(scope=="main" and "Follow game language" or "Follow addon language") or choice.name
+        local detail=automatic and L.GetChoice(language).name or ""
+        local status=L.CatalogStatus(language)
+        if status=="missing" then
+            detail=detail..(detail~="" and "\n" or "")..Text("Translation not yet available. English fallback.")
+        elseif status=="partial" then
+            detail=detail..(detail~="" and "\n" or "")..Text("Translation coverage not yet verified.")
+        end
+        if scope=="main" and button and L.HasPendingLanguage() then
+            detail=detail..(detail~="" and "\n" or "")..Text("Use Reload UI to apply the selected language.")
+        elseif scope=="main" and not button then
+            detail=detail..(detail~="" and "\n" or "")..Text("Use Reload UI after changing language.")
+        end
+        return {title=title,detail=detail,outsideWindow=true}
+    end
+    local function Tile(parent,w,h,flagW,flagH)
+        local b=CreateFrame("Button",nil,parent)
+        b:SetSize(w,h);b:RegisterForClicks("LeftButtonUp")
+        Style.Plate(b,"dark",{corner=7})
+        local selected=Style.FeedbackOverlay(b,{corner=7,inset=1,fill=C.goldDim,edge=C.gold,shine=.30,rim=.9})
+        selected:SetAlpha(0)
+        local hover=Style.FeedbackOverlay(b,{corner=7,inset=1,fill=C.goldDim,edge=C.gold,shine=.20,rim=.65})
+        hover:SetAlpha(0)
+        b.flag=b:CreateTexture(nil,"OVERLAY",nil,2)
+        b.flag:SetSize(flagW,flagH);b.flag:SetPoint("CENTER")
+        b.selected=selected;b.hover=hover
+        Widgets.PressFeedback(b,hover,{hoverAlpha=.36,clickAlpha=.52})
+        return b
+    end
+    local function Build(owner)
+        choiceCounter=choiceCounter+1
+        local name="DuelsReimaginedChoicePopup"..choiceCounter
+        local p=CreateFrame("Frame",name,owner)
+        p:SetSize(244,180);p:SetClampedToScreen(true);p:EnableMouse(true);p:Hide()
+        if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,name) end
+        Style.Skin(p,C.window,{corner=10,edge=C.gold,shine=.25,shade=.35,rim=.9})
+        Style.Plate(p,"dark",{corner=10,center=false,layer="BORDER",sublevel=2})
+        p.tiles={}
+        for i,choice in ipairs(ns.Localization.GetChoices()) do
+            local b=Tile(p,49,38,38,25)
+            if choice.key=="auto" then
+                b:SetPoint("BOTTOM",p,"BOTTOM",0,7)
+                for _,side in ipairs({-1,1})do
+                    local line=p:CreateTexture(nil,"ARTWORK")
+                    line:SetColorTexture(.65,.43,.20,.8);line:SetSize(60,1)
+                    line:SetPoint("BOTTOM",p,"BOTTOM",side*66,26)
+                end
+            else
+                b:SetPoint("TOPLEFT",p,"TOPLEFT",12+((i-1)%4)*57,-10-math.floor((i-1)/4)*40)
+            end
+            Flag(b.flag,choice)
+            b:SetScript("OnClick",function()
+                local anchor=p._duelsAnchor
+                if not anchor or not Allowed(p.owner) then Widgets.CloseChoices();return end
+                local scope,changed=p.scope,p.changed
+                Widgets.CloseChoices()
+                if ns.Localization.SetPreference(scope,choice.key) then
+                    anchor.Refresh()
+                    if changed then changed() end
+                end
+            end)
+            if ns.Tooltips then ns.Tooltips.Bind(b,function()
+                return p.scope and Tooltip(p.scope,choice,false)
+            end) end
+            p.tiles[i]={button=b,choice=choice}
+        end
+        p:SetScript("OnHide",function()
+            p:UnregisterAllEvents()
+            if openChoicePopup==p then openChoicePopup=nil end
+            if clickCatcher then clickCatcher:Hide() end
+            for _,tile in ipairs(p.tiles) do
+                Motion.Stop(tile.button.hover,0)
+                if ns.Tooltips then ns.Tooltips.Hide(tile.button,true) end
+            end
+            p._duelsAnchor,p.scope,p.owner,p.changed=nil,nil,nil,nil
+        end)
+        p:SetScript("OnEvent",function()Widgets.CloseChoices()end)
+        if ns.Controller then ns.Controller.RegisterWindow(p) end
+        return p
+    end
+    function Widgets.LanguageSelector(parent,owner,scope,onChange,beforeOpen)
+        if not ns.Localization then return nil end
+        local b=Tile(parent,scope=="handbook" and 54 or 48,scope=="handbook" and 32 or 29,32,21)
+        -- The closed button is a flag only, without letters or a label.
+        function b.Refresh()
+            Flag(b.flag,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)))
+        end
+        b:SetScript("OnClick",function()
+            if not Allowed(owner) then return end
+            if popup and popup:IsShown() and popup._duelsAnchor==b then Widgets.CloseChoices();return end
+            if beforeOpen and beforeOpen()==false then return end
+            Widgets.CloseChoices()
+            if ns.Tooltips then ns.Tooltips.Hide(nil,true) end
+            if not popup then popup=Build(owner) end
+            local p=popup
+            p:SetParent(owner);p:SetFrameStrata("FULLSCREEN_DIALOG");p:SetFrameLevel(owner:GetFrameLevel()+55)
+            p._duelsAnchor,p.scope,p.owner,p.changed=b,scope,owner,onChange
+            p:ClearAllPoints();p:SetPoint("TOPRIGHT",b,"BOTTOMRIGHT",0,-4)
+            local current=ns.Localization.GetPreference(scope)
+            for _,tile in ipairs(p.tiles) do tile.button.selected:SetAlpha(tile.choice.key==current and .90 or 0) end
+            openChoicePopup=p
+            ChoiceCatcher(owner,"FULLSCREEN_DIALOG"):Show()
+            p:RegisterEvent("PLAYER_REGEN_DISABLED");p:Show()
+        end)
+        b:HookScript("OnShow",b.Refresh)
+        owner:HookScript("OnShow",b.Refresh)
+        b:HookScript("OnHide",function()Widgets.CloseChoicesFor(b)end)
+        owner:HookScript("OnHide",function()Widgets.CloseChoicesFor(b)end)
+        if ns.Tooltips then ns.Tooltips.Bind(b,function()
+            return Tooltip(scope,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)),true)
+        end) end
+        b.Refresh()
+        return b
+    end
+end
+
 -- Compact launcher presentation; shares the existing modal choice owner,
 -- catcher, controller registration, anchor cleanup and Escape handling.
 do

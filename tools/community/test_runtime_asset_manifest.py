@@ -138,6 +138,28 @@ class RuntimeAssetManifestTests(unittest.TestCase):
                 else:
                     self.assertNotIn(obsolete, body, str(path))
 
+    def test_language_flag_atlas(self):
+        data = (ADDON / "Media/Skin/LanguageFlags.tga").read_bytes()
+        self.assertEqual(data[2], 2)  # uncompressed true-color TGA
+        self.assertEqual(int.from_bytes(data[12:14], "little"), 256)
+        self.assertEqual(int.from_bytes(data[14:16], "little"), 256)
+        self.assertEqual(data[16:18], bytes((32, 40)))  # BGRA, top-left
+        self.assertEqual(len(data), 18 + 256 * 256 * 4)
+        tiles = []
+        for i in range(13):
+            x, y = i % 4 * 64, i // 4 * 64
+            tile = b"".join(data[18 + ((y + row) * 256 + x + 2) * 4:
+                                 18 + ((y + row) * 256 + x + 62) * 4]
+                            for row in range(12, 52))
+            self.assertEqual(len(tile), 60 * 40 * 4)
+            self.assertTrue(all(alpha == 255 for alpha in tile[3::4]))
+            tiles.append(tile)
+        self.assertEqual(len(set(tiles)), 13)  # custom auto is its own cell
+        source = (ADDON / "Core/Localization.lua").read_text(encoding="utf-8")
+        self.assertIn('{"auto","Automatic",12}', source)
+        widgets = (ADDON / "UI/Widgets.lua").read_text(encoding="utf-8")
+        self.assertIn("LanguageFlags.tga", widgets)
+
     def test_icon_and_toggle_files_exist(self):
         for name in (
             "Media/Icons/DuelsDRIcon.png",

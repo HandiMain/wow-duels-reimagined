@@ -2,19 +2,77 @@ local _,ns=...
 -- Player-visible text only. Source English remains the fallback and keys;
 -- gameplay messages, routing IDs, peer packets and storage never use this.
 local T={};ns.Localization=T
-local known={enUS=true,enGB=true,deDE=true,frFR=true,esES=true,esMX=true,
-    itIT=true,ptBR=true,ruRU=true,koKR=true,zhCN=true,zhTW=true}
-local locale="enUS"
+-- Shared flag atlas order. English client aliases use one English catalog.
+-- The last cell is our own automatic-language flag, not a country.
+local choices={
+    {"enUS","English",0},{"ltLT","Lietuvių",1},{"deDE","Deutsch",2},{"frFR","Français",3},
+    {"ruRU","Русский",4},{"esES","Español (España)",5},{"esMX","Español (Latinoamérica)",6},{"itIT","Italiano",7},
+    {"ptBR","Português (Brasil)",8},{"koKR","한국어",9},{"zhCN","简体中文",10},{"zhTW","繁體中文",11},
+    {"auto","Automatic",12},
+}
+local known={}
+for _,choice in ipairs(choices) do known[choice[1]]=choice end
+function T.NormalizeChoice(value)
+    if type(value)~="string" then return nil end
+    if value=="enGB" then return "enUS" end
+    return known[value] and value or nil
+end
+local clientLocale="enUS"
 if type(GetLocale)=="function" then
     local ok,v=pcall(GetLocale)
     if ok and ns.RuntimeSafety then v=ns.RuntimeSafety.Plain(v,nil,"string") end
-    if ok and type(v)=="string" and known[v] then locale=v end
+    local detected=ok and T.NormalizeChoice(v)
+    -- Lithuanian is an addon preference, not a Blizzard client locale.
+    if detected and detected~="auto" and detected~="ltLT" then clientLocale=detected end
 end
-if locale=="enGB" then locale="enUS" end
-local catalog={}
+local locale,appliedChoice=clientLocale,"auto"
+local initialized=false
+local catalogs={}
+local function Resolve(choice,fallback)
+    return choice~="auto" and choice or fallback
+end
+local function PreferenceKey(scope)
+    return scope=="main" and "addonLanguage" or scope=="handbook" and "handbookLanguage" or nil
+end
+function T.GetPreference(scope)
+    local key=PreferenceKey(scope)
+    return key and ns.Settings and ns.Settings.Get and T.NormalizeChoice(ns.Settings.Get(key)) or "auto"
+end
+function T.SetPreference(scope,choice)
+    local key=PreferenceKey(scope)
+    choice=T.NormalizeChoice(choice)
+    if not initialized or not key or not choice or not ns.Settings or not ns.Settings.Set then return false end
+    return ns.Settings.Set(key,choice)==true
+end
+function T.Initialize()
+    if initialized then return false end
+    appliedChoice=T.GetPreference("main")
+    locale=Resolve(appliedChoice,clientLocale)
+    initialized=true
+    return true
+end
 function T.GetLocale()return locale end
+function T.GetClientLocale()return clientLocale end
+function T.GetHandbookLocale()return Resolve(T.GetPreference("handbook"),locale) end
+function T.HasPendingLanguage()return T.GetPreference("main")~=appliedChoice end
+function T.GetChoices()
+    local out={}
+    for i,c in ipairs(choices) do out[i]={key=c[1],name=c[2],cell=c[3]} end
+    return out
+end
+function T.GetChoice(key)
+    local c=known[T.NormalizeChoice(key) or "auto"]
+    return {key=c[1],name=c[2],cell=c[3]}
+end
+function T.CatalogStatus(language)
+    language=T.NormalizeChoice(language)
+    if language=="enUS" then return "source" end
+    return catalogs[language] and next(catalogs[language]) and "partial" or "missing"
+end
+-- Catalogs may serve either reader. Registering a language never selects it.
 function T.Register(language,entries)
-    if language~=locale or locale=="enUS" or type(entries)~="table" then return false end
+    language=T.NormalizeChoice(language)
+    if not language or language=="auto" or language=="enUS" or type(entries)~="table" then return false end
     local staged,n={},0
     for key,value in pairs(entries)do
         n=n+1
@@ -23,13 +81,18 @@ function T.Register(language,entries)
             or key:find("%z") or value:find("%z") then return false end
         staged[key]=value
     end
+    local catalog=catalogs[language] or {}
     for key,value in pairs(staged)do catalog[key]=value end
+    catalogs[language]=catalog
     return true
 end
-function T.Text(english)
+local function Text(language,english)
     if type(english)~="string" then return "" end
-    return catalog[english] or english
+    local catalog=catalogs[language]
+    return catalog and catalog[english] or english
 end
+function T.Text(english)return Text(locale,english) end
+function T.HandbookText(english)return Text(T.GetHandbookLocale(),english) end
 -- Lua 5.1 formatting does not support positional specifiers. Require exact
 -- conversion tokens in the same order, including width/precision and %%.
 -- Native Blizzard message parsing is independent of this presentation layer.
@@ -43,9 +106,9 @@ local function Signature(s)
         tokens[#tokens+1]=token;i=p+#token
     end
 end
-function T.Format(english,...)
+local function Format(language,english,...)
     if type(english)~="string" then return "" end
-    local translated=T.Text(english)
+    local translated=Text(language,english)
     if translated~=english then
         local signature=Signature(english)
         if signature and Signature(translated)==signature then
@@ -56,3 +119,5 @@ function T.Format(english,...)
     local ok,out=pcall(string.format,english,...)
     return ok and out or english
 end
+function T.Format(english,...)return Format(locale,english,...) end
+function T.HandbookFormat(english,...)return Format(T.GetHandbookLocale(),english,...) end

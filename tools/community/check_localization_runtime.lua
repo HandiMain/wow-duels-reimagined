@@ -1,11 +1,12 @@
--- Offline preparation only. No translations or synthetic data ship in UI.
+-- Offline localization contracts; fixture strings never ship in UI.
 local ns={}
 GetLocale=function()return "deDE" end
 assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DuelsReimagined",ns)
 local T=ns.Localization
 assert(T.GetLocale()=="deDE" and T.Text("Hall")=="Hall")
-assert(not T.Register("frFR",{Hall="Salle"}))
+assert(T.Register("frFR",{Hall="Salle"}))
+assert(T.Text("Hall")=="Hall","inactive catalog changed the main language")
 assert(T.Register("deDE",{Hall="Halle",["Match History"]="Verlauf",
     ["Chapter %d/%d"]="Kapitel %d/%d",["Score %d"]="Punkte %s",
     ["Welcome, Duelist"]="Willkommen, Duellant"}))
@@ -26,4 +27,137 @@ assert(other.Localization.GetLocale()=="enUS" and not other.Localization.Registe
 GetLocale=function()error("unavailable")end
 assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DuelsReimagined",other)
 assert(other.Localization.GetLocale()=="enUS")
-print("Localization foundation: PASS (fallback, active catalog, formatting guard, stable search IDs, English aliases)")
+-- Account settings and two independently resolved presentation languages.
+local preference={}
+ns.Settings={Get=function(k)return preference[k]end,
+    Set=function(k,v)preference[k]=v;return true end}
+assert(T.GetClientLocale()=="deDE" and T.GetPreference("main")=="auto")
+assert(T.Register("ltLT",{Hall="Salė",["Chapter %d/%d"]="Skyrius %d/%d"}))
+assert(T.Register("zhTW",{Hall="大廳"}))
+assert(T.CatalogStatus("ltLT")=="partial" and T.CatalogStatus("koKR")=="missing")
+assert(T.CatalogStatus("enUS")=="source")
+assert(not T.SetPreference("main","ltLT"),"write before initialization")
+preference.addonLanguage="ltLT"
+assert(T.Initialize() and not T.Initialize())
+assert(T.GetLocale()=="ltLT" and T.GetHandbookLocale()=="ltLT")
+assert(T.Text("Hall")=="Salė" and T.HandbookFormat("Chapter %d/%d",2,4)=="Skyrius 2/4")
+ns.Search.RefreshLanguage()
+assert(ns.Search.Query("Salė")[1].id=="page:hall:overview")
+assert(ns.Search.Query("Hall")[1].title=="Salė")
+assert(T.SetPreference("handbook","frFR") and T.HandbookText("Hall")=="Salle")
+assert(T.Text("Hall")=="Salė" and not T.HasPendingLanguage())
+assert(T.SetPreference("main","enUS") and T.HasPendingLanguage() and T.GetLocale()=="ltLT")
+assert(T.SetPreference("handbook","auto") and T.GetHandbookLocale()=="ltLT")
+assert(not T.SetPreference("invalid","enUS") and not T.SetPreference("main","xxXX"))
+assert(T.SetPreference("main","auto") and T.HasPendingLanguage())
+local entries=T.GetChoices();assert(#entries==13 and entries[13].key=="auto" and entries[13].cell==12)
+local unique={}
+for _,c in ipairs(entries) do assert(not unique[c.cell]);unique[c.cell]=true end
+entries[1].name="mutated";assert(T.GetChoice("enGB").name=="English")
+-- Reload-style fresh initialization uses the persisted choice, not a
+-- globally mutated game locale. Handbook override does not need reload.
+local fresh={RuntimeSafety=ns.RuntimeSafety,Settings=ns.Settings}
+GetLocale=function()return "deDE" end
+assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DuelsReimagined",fresh)
+assert(fresh.Localization.Initialize() and fresh.Localization.GetLocale()=="deDE")
+assert(fresh.Localization.GetHandbookLocale()=="deDE")
+print("Localization L01: PASS (all flag choices, automatic detection, catalog isolation, independent handbook, reload boundary, fallback, format guard, stable search IDs and aliases)")
+
+-- Real Settings loader with isolated account preferences, including reload
+-- marker and invalid saved values. Do not write live account storage.
+local actual={RuntimeSafety=ns.RuntimeSafety}
+GetLocale=function()return "frFR" end
+assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DuelsReimagined",actual)
+local loader
+CreateFrame=function()
+    local f={scripts={}}
+    function f:RegisterEvent()end
+    function f:UnregisterEvent()end
+    function f:SetScript(k,v)self.scripts[k]=v end
+    loader=f;return f
+end
+DuelsReimaginedDB={addonLanguage="ltLT",handbookLanguage="enGB",showInCompartment=false}
+assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",actual)
+loader.scripts.OnEvent(loader,"ADDON_LOADED","DuelsReimagined")
+local A,S=actual.Localization,actual.Settings
+assert(A.GetLocale()=="ltLT" and A.GetClientLocale()=="frFR")
+assert(A.GetHandbookLocale()=="enUS" and DuelsReimaginedDB.handbookLanguage=="enUS")
+assert(not S.NeedsReload() and S.Get("showInCompartment")==false)
+assert(A.SetPreference("handbook","auto") and not S.NeedsReload() and DuelsReimaginedDB.handbookLanguage==nil)
+assert(A.GetHandbookLocale()=="ltLT")
+assert(A.SetPreference("main","ruRU") and S.NeedsReload() and DuelsReimaginedDB.addonLanguage=="ruRU")
+assert(A.GetLocale()=="ltLT" and not A.SetPreference("main","invalid"))
+assert(A.SetPreference("main","ltLT") and not S.NeedsReload())
+assert(A.SetPreference("main","auto") and S.NeedsReload() and DuelsReimaginedDB.addonLanguage==nil)
+print("L01 actual Settings: PASS (ADDON_LOADED, stored overrides, alias, reload marker, independent reader)")
+
+-- Actual shared picker construction and modal lifecycle; only drawing and
+-- client frame APIs are mocked. No alternate picker implementation.
+local frames={}
+local function Frame(kind,name,parent)
+    local f={kind=kind,name=name,parent=parent,shown=true,level=1,events={},scripts={},hooks={},alpha=1}
+    frames[#frames+1]=f
+    if name then _G[name]=f end
+    for _,k in ipairs({"SetSize","SetPoint","ClearAllPoints","SetAllPoints","EnableMouse",
+        "SetClampedToScreen","RegisterForClicks","SetColorTexture","SetFrameStrata"}) do f[k]=function()end end
+    function f:SetParent(p)self.parent=p end
+    function f:GetFrameLevel()return self.level end
+    function f:SetFrameLevel(v)self.level=v end
+    function f:SetAlpha(v)self.alpha=v end
+    function f:SetTexture(v)self.texture=v end
+    function f:SetTexCoord(...)self.uv={...}end
+    function f:CreateTexture()return Frame("Texture",nil,self)end
+    function f:HookScript(k,v)self.hooks[k]=self.hooks[k] or {};table.insert(self.hooks[k],v)end
+    function f:SetScript(k,v)self.scripts[k]=v end
+    function f:Fire(k,...)
+        if self.scripts[k] then self.scripts[k](self,...)end
+        for _,fn in ipairs(self.hooks[k] or {}) do fn(self,...)end
+    end
+    function f:IsShown()return self.shown end
+    function f:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible()) end
+    function f:Show()if not self.shown then self.shown=true;self:Fire("OnShow") end end
+    function f:Hide()if self.shown then self.shown=false;self:Fire("OnHide")end end
+    function f:RegisterEvent(e)self.events[e]=true end
+    function f:UnregisterAllEvents()self.events={}end
+    return f
+end
+CreateFrame=Frame;UIParent=Frame("Frame");UISpecialFrames={}
+local main,book=Frame("Frame",nil,UIParent),Frame("Frame",nil,UIParent)
+local ui={Localization=A,RuntimeSafety=ns.RuntimeSafety,Chrome={Sharp=function()end},
+    Style={color={gold={},goldDim={},window={}},Plate=function()end,Skin=function()end,
+        FeedbackOverlay=function()
+            return {alpha=0,SetAlpha=function(self,v)self.alpha=v end}
+        end},
+    Motion={Stop=function(r,v)r:SetAlpha(v)end},
+    Tooltips={Bind=function(f,fn)f.tooltip=fn end,Hide=function()end}}
+ui.Settings=S
+assert(loadfile("addon/DuelsReimagined/UI/Widgets.lua"))("DuelsReimagined",ui)
+ui.Widgets.PressFeedback=function()end
+local blocked=false
+InCombatLockdown=function()return blocked end
+local changes=0
+local first=assert(ui.Widgets.LanguageSelector(main,main,"main"))
+local second=assert(ui.Widgets.LanguageSelector(book,book,"handbook",function()changes=changes+1 end))
+assert(first.flag.uv[1]==2.5/256 and first.flag.uv[3]==204.5/256,"main auto flag cell")
+first:Fire("OnClick")
+local popup=_G[UISpecialFrames[#UISpecialFrames]]
+assert(popup:IsShown() and #popup.tiles==13 and popup.tiles[13].button.selected.alpha==.90)
+assert(popup.tiles[2].button.tooltip().title=="Lietuvių")
+popup.tiles[2].button:Fire("OnClick")
+assert(not popup:IsShown() and S.Get("addonLanguage")=="ltLT" and not S.NeedsReload())
+assert(first.flag.uv[1]==66.5/256 and first.flag.uv[3]==12.5/256)
+second:Fire("OnClick")
+assert(popup:IsShown() and popup.parent==book and #UISpecialFrames==1,"shared modal must be reused")
+popup.tiles[4].button:Fire("OnClick")
+assert(changes==1 and A.GetHandbookLocale()=="frFR" and A.GetLocale()=="ltLT")
+second:Fire("OnClick")
+popup.tiles[13].button:Fire("OnClick")
+assert(changes==2 and A.GetHandbookLocale()=="ltLT" and S.Get("handbookLanguage")=="auto")
+second:Fire("OnClick");popup:Hide()
+assert(not popup:IsShown() and not next(popup.events),"Escape-style hide releases modal events")
+first:Fire("OnClick");blocked=true;popup:Fire("OnEvent","PLAYER_REGEN_DISABLED")
+assert(not popup:IsShown() and not next(popup.events))
+first:Fire("OnClick");assert(not popup:IsShown(),"blocked picker reopened")
+blocked=false;first:Fire("OnClick");main:Hide()
+assert(not popup:IsShown(),"owner hide left modal active")
+print("L01 shared picker: PASS (all flag cells, auto flag, scope switch, one popup, hover, selection, Escape-style hide, combat and owner cleanup)")

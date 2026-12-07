@@ -19,7 +19,8 @@ function Search.Register(id, title, where, details, activate, available)
     if not Search.entries[id] then Search.order[#Search.order + 1] = id end
     local displayTitle,displayWhere,displayDetails=L(title),L(where or ""),L(details or "")
     Search.entries[id] = {
-        id = id, title = displayTitle, where = displayWhere,
+        id = id, sourceTitle=title,sourceWhere=where or "",sourceDetails=details or "",
+        title = displayTitle, where = displayWhere,
         details = displayDetails, activate = activate,
         -- An unavailable action should not show up as a dead search result.
         available = type(available) == "function" and available or nil,
@@ -29,6 +30,15 @@ function Search.Register(id, title, where, details, activate, available)
             (where or "") .. " " .. (details or "") .. " " ..
             displayTitle .. " " .. displayWhere .. " " .. displayDetails),
     }
+end
+
+-- Refresh eager registrations after the settings owner receives the saved
+-- language. Routing IDs, availability predicates and actions stay unchanged.
+function Search.RefreshLanguage()
+    for _,id in ipairs(Search.order) do
+        local item=Search.entries[id]
+        Search.Register(id,item.sourceTitle,item.sourceWhere,item.sourceDetails,item.activate,item.available)
+    end
 end
 
 function Search.Query(value)

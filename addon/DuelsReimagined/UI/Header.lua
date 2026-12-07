@@ -258,7 +258,19 @@ Window.scaleSlider:ClearAllPoints()
 Window.scaleSlider:SetPoint("RIGHT", Window.scalePercent, "LEFT", -11, 0)
 Window.scaleCaption:ClearAllPoints()
 Window.scaleCaption:SetPoint("RIGHT", Window.scaleSlider, "LEFT", -9, 0)
-foldButton:SetPoint("RIGHT", Window.scaleReset, "LEFT", -10, 0)
+local languageButton
+if ns.Widgets.LanguageSelector then
+    languageButton=ns.Widgets.LanguageSelector(header,frame,"main",nil,function()
+        Header.CloseSearch(true)
+    end)
+end
+if languageButton then
+    languageButton:SetPoint("RIGHT",Window.scaleReset,"LEFT",-10,0)
+    foldButton:SetPoint("RIGHT",languageButton,"LEFT",-5,0)
+    Header.languageButton=languageButton
+else
+    foldButton:SetPoint("RIGHT", Window.scaleReset, "LEFT", -10, 0)
+end
 
 local searchBox = CreateFrame("Frame", nil, header)
 searchBox:SetSize(254, 29)

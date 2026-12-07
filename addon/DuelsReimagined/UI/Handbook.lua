@@ -1,5 +1,5 @@
 local _,ns=...
-local L=ns.Localization and ns.Localization.Text or function(s)return s or "" end
+local L=ns.Localization and ns.Localization.HandbookText or function(s)return s or "" end
 -- Illustrated handbook: manual access plus account-wide first-open offer.
 local H={};ns.Handbook=H
 local S,M=ns.Style,ns.Motion
@@ -15,7 +15,7 @@ local artX,artW=160,960
 local chapters
 
 local frame,page,back,nextButton,heading,rightHeading,intro,tip,number,note,sketch
-local rows,bookmarks,labels={},{},{}
+local rows,bookmarks,labels,staticLabels={},{},{},{}
 local dragging=false
 local index,spread=1,1
 local fitScale=1
@@ -125,7 +125,9 @@ local function Render()
     local cell=chapter.art-1
     local u,v=(cell%8)/8,.5+math.floor(cell/8)/8
     page.chapterEmblem:SetTexCoord(u,u+.125,v,v+.125)
+    for label,english in pairs(staticLabels) do label:SetText(L(english)) end
     for i,b in ipairs(bookmarks) do
+        b.label:SetText(L(chapters[i].short))
         b:SetAlpha(1)
         b.selected:SetAlpha(i==index and 1 or 0)
         b.label:SetTextColor(unpack(i==index and {1,.92,.72,1} or {.88,.74,.53,1}))
@@ -135,7 +137,7 @@ local function Render()
     back:SetEnabled(canBack);back:SetAlpha(canBack and 1 or .48)
     nextButton.label:SetText(last and L("Finish") or L("Next  >"))
     local format="Chapter %d/%d  |  %d/%d"
-    local F=ns.Localization and ns.Localization.Format or string.format
+    local F=ns.Localization and ns.Localization.HandbookFormat or string.format
     number:SetText(F(format,index,#chapters,spread,#chapter.spreads))
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
 end
@@ -289,6 +291,8 @@ local function Build()
     local leftTitle=Text(f,"The Duelist's",17,{1,.84,.48,1},true,true)
     local rightTitle=Text(f,"Handbook",17,{1,.84,.48,1},true,true)
     At(leftTitle,f,artX+291,57,130,28);At(rightTitle,f,artX+541,57,130,28)
+    staticLabels[leftTitle]="The Duelist's";staticLabels[rightTitle]="Handbook"
+    S.ConstrainText(leftTitle,130,28,11);S.ConstrainText(rightTitle,130,28,11)
     -- The index sits against the cover. Selected tabs extend toward the paper.
     local mount=f:CreateTexture(nil,"ARTWORK",nil,-2)
     mount:SetTexture(bookArt);mount:SetTexCoord(42/2048,80/2048,246/1024,397/1024)
@@ -311,6 +315,19 @@ local function Build()
     end)
     grip:SetScript("OnDragStop",StopDrag)
     grip:HookScript("OnHide",StopDrag)
+    if ns.Widgets.LanguageSelector then
+        local language=ns.Widgets.LanguageSelector(f,f,"handbook",function()
+            FinishTurn();SnapWindow();Render()
+        end,function()
+            if Blocked() or closing then return false end
+            FinishTurn();StopDrag();return true
+        end)
+        if language then
+            At(language,f,artX+809,67,54,32)
+            language:SetFrameLevel(f:GetFrameLevel()+8)
+            H.languageButton=language
+        end
+    end
     page=CreateFrame("Frame",nil,f);page:SetAllPoints(f);page:EnableMouse(false)
     -- One two-page layout for every spread. Native text and controls remain
     -- independent of the transparent manuscript illustration atlas.
@@ -364,6 +381,7 @@ local function Build()
     leaf:Hide();leaf:SetAlpha(0)
     local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
     back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
+    staticLabels[skip.label]="Skip Tutorial";staticLabels[back.label]="<  Back"
     nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
     number=Text(f,"",13,muted,false,true);At(number,f,artX+283,533,205,20);S.ConstrainText(number,205,20,10)
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
