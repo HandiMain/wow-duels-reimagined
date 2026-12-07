@@ -11,6 +11,20 @@ local function Exact(a,b)
     if a.empty or b.empty then return a.empty==true and b.empty==true end
     return Payload(a)~=nil and Payload(a)==Payload(b) and (not a.level or not b.level or a.level==b.level)
 end
+-- Compare the documented enchant/socket prefix only when both links
+-- retain the complete numeric prefix. Missing trailing fields are unknown.
+-- https://warcraft.wiki.gg/wiki/ItemLink ; client-specific extensions
+-- remain opaque and temporary enchants are not represented.
+local function ModificationFields(payload)
+    local f={}
+    for v in (payload:sub(6)..":"):gmatch("(.-):")do f[#f+1]=v end
+    if #f<6 then return nil end
+    for i=1,6 do
+        if f[i]~="" and not f[i]:match("^%d+$")then return nil end
+        f[i]=tonumber(f[i]) or 0
+    end
+    return f
+end
 local function GearChange(a,b)
     if not a or not b then return "unknown","Not recorded on both sides" end
     if a.empty and b.empty then return "same","Both empty" end
@@ -19,10 +33,19 @@ local function GearChange(a,b)
     local x,y=ItemID(a),ItemID(b)
     if x and y and x~=y then return "replaced","Different item" end
     if not x or not y then return "unknown","Item identity unavailable" end
-    if a.level and b.level and a.level~=b.level then return "modified","Recorded item level changed" end
+    local detail={}
+    if a.level and b.level and a.level~=b.level then detail[#detail+1]="Recorded item level changed" end
     local l,r=Payload(a),Payload(b)
+    if l and r and l~=r then
+        local p,q=ModificationFields(l),ModificationFields(r)
+        if p and q then
+            if p[2]~=q[2] then detail[#detail+1]="Enchant field changed" end
+            for i=3,6 do if p[i]~=q[i] then detail[#detail+1]="Gem field changed";break end end
+        end
+        if #detail==0 then detail[1]="Item link variant changed" end
+    end
+    if #detail>0 then return "modified",table.concat(detail,"; ") end
     if not l or not r then return "unknown","Same item ID; full variant not recorded" end
-    if l~=r then return "modified","Item link variant changed" end
     return "same","Same recorded item link"
 end
 local function TalentMap(rows)

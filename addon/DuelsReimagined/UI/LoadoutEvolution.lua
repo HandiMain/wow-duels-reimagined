@@ -56,7 +56,7 @@ function U.New(parent,makeOverview,changed)
     for i,name in ipairs({"Overview","Compare Builds","Evolution"})do
         local k=i;state.nav[i]=Button(root,name,function()state.tab=k;Redraw()end)
     end
-    local header=Panel(body);local title=Text(header,19,C.pale);local meta=Text(header,12,C.muted)
+    local header=Panel(root);local title=Text(header,19,C.pale);local meta=Text(header,12,C.muted)
     local left,right=Panel(body),Panel(body)
     local lt,ld=Text(left,16,C.pale),Text(left,12,C.text)
     local rt,rd=Text(right,16,C.pale),Text(right,12,C.text)
@@ -80,12 +80,12 @@ function U.New(parent,makeOverview,changed)
     end
     local function Hide()
         overview.Hide()
-        for _,f in ipairs({header,left,right,heading,notice,filters[1],filters[2]})do f:Hide()end
+        for _,f in ipairs({left,right,heading,notice,filters[1],filters[2]})do f:Hide()end
         for _,pool in ipairs({state.cards,state.rows,state.history})do for _,p in ipairs(pool)do
             if p.left then Leave(p.left);Leave(p.right)end;p:Hide()
         end end
     end
-    function M.Hide()Hide();root:Hide()end
+    function M.Hide()Hide();header:Hide();root:Hide()end
     local function Note(w,y,s)
         At(notice,body,0,y,w,48);Put(noticeText,notice,12,8,w-24,38,s);notice:Show();return y+56
     end
@@ -97,7 +97,7 @@ function U.New(parent,makeOverview,changed)
     local function Row(i,y,w,name,detail,l,r,isCurrent,items)
         local p=state.rows[i]
         if not p then p=Panel(body);p.name=Text(p,13,C.pale);p.detail=Text(p,12,C.muted);p.left=ItemCell(p);p.right=ItemCell(p);p.values=Text(p,12,C.text);state.rows[i]=p end
-        local h=items and 80 or 59
+        local h=items and 91 or 68
         At(p,body,0,y,w,h);Put(p.name,p,10,6,w-20,20,name)
         Put(p.detail,p,10,26,w-20,18,detail)
         p.left:SetShown(items==true);p.right:SetShown(items==true);p.values:SetShown(not items)
@@ -110,8 +110,6 @@ function U.New(parent,makeOverview,changed)
         local other=state.current or cand and ns.Settings.GetAcademyReviewByID(cand.id)
         local model=E.Compare(r,other)
         local y=0
-        At(header,body,0,y,w,54);Put(title,header,12,7,w-24,23,outcomes[r.outcome] or "Unknown")
-        Put(meta,header,12,32,w-24,18,(r.client=="retail" and "Retail" or "Forever").."  |  "..string.format("%.2fs including countdown",r.elapsed/1000).."  |  "..#r.rows.." recorded events");header:Show();y=64
         local split=w>=470;local cw=split and (w-12)/2 or w
         At(left,body,0,y,cw,128);Put(lt,left,12,9,cw-24,24,"Selected Duel");Put(ld,left,12,38,cw-24,80,Summary(r,id).."\n\n"..(r.loadout and "Historical loadout" or "No loadout recorded for this duel."));left:Show()
         local ry=split and y or y+136
@@ -153,7 +151,7 @@ function U.New(parent,makeOverview,changed)
                 index=index+1;y=Row(index,y,w,g.label,"Selected duel  |  Comparison target",Value(g.left),Value(g.right),false,false)
             end
         end
-        return Note(w,y,state.error or (model.same and "Same readable loadout snapshot. This does not imply identical gameplay." or "Item-link variants may include metadata changes. Exact gem/enchant attribution is not assumed."))
+        return Note(w,y,state.error or (model.same and "Same readable loadout snapshot. This does not imply identical gameplay." or "Enchant and gem differences refer to recorded link fields only. Other link changes may include metadata."))
     end
     local function Evolution(r,id,w)
         Put(heading,body,0,0,w,25,"Loadout Evolution");heading:Show()
@@ -180,11 +178,13 @@ function U.New(parent,makeOverview,changed)
         Hide();root:Show()
         if state.id~=id then state.id=id;state.index=1;state.current=nil;state.error=nil end
         state.record=r;state.candidates=E.Candidates(r,id,ns.Settings);state.index=math.min(math.max(1,state.index),math.max(1,#state.candidates))
+        At(header,root,0,0,w,54);Put(title,header,12,7,w-24,23,outcomes[r.outcome] or "Unknown")
+        Put(meta,header,12,32,w-24,18,(r.client=="retail" and "Retail" or "Forever").."  |  "..string.format("%.2fs including countdown",r.elapsed/1000).."  |  "..#r.rows.." recorded events");header:Show()
         local bw=(w-12)/3
-        for i,b in ipairs(state.nav)do At(b,root,(i-1)*(bw+6),0,bw,30);b:SetAlpha(state.tab==i and 1 or .65);b.label:SetTextColor(unpack(state.tab==i and C.pale or C.muted));b:Show()end
-        At(body,root,0,40,w,1)
+        for i,b in ipairs(state.nav)do At(b,root,(i-1)*(bw+6),62,bw,30);b:SetAlpha(state.tab==i and 1 or .65);b.label:SetTextColor(unpack(state.tab==i and C.pale or C.muted));b:Show()end
+        At(body,root,0,102,w,1)
         local h=state.tab==1 and overview.Draw(r,id,w) or state.tab==2 and Compare(r,id,w) or Evolution(r,id,w)
-        body:SetSize(w,h);root:SetSize(w,h+40);return h+40
+        body:SetSize(w,h);root:SetSize(w,h+102);return h+102
     end
     return M
 end

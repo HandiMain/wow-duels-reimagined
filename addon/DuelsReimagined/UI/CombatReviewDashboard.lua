@@ -176,8 +176,8 @@ local function NewLoadout(parent,changed)
         if not hasTalents then expanded=false end
         title:SetText(outcomes[record.outcome] or "Unknown")
         meta:SetText((record.client=="retail" and "Retail" or "Forever").."  |  "..Time(record.elapsed).." including countdown  |  "..#record.rows.." recorded events")
-        At(header,root,0,0,w,64);At(title,header,14,9,w-28,24);At(meta,header,14,35,w-28,24)
-        local y=76
+        header:Hide() -- Shared Loadout workspace owns the record header.
+        local y=0
         toggle.label:SetText(expanded and "Back to Loadout" or "View Talent Build");toggle:SetEnabled(hasTalents==true)
         if expanded then
             gear:Hide()

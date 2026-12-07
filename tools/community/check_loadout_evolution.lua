@@ -15,6 +15,11 @@ b.loadout.talents[1].rank=2
 local m=E.Compare(a,b)
 assert(m.counts.moved==2 and m.counts.modified==1 and m.counts.unknown==1 and m.counts.replaced==1)
 assert(m.talentKnown and #m.talents==1 and not m.same)
+local e,f=record(),record()
+e.loadout.gear[5].link="|Hitem:5:0:0:0:0:0:0|h[Test]|h"
+f.loadout.gear[5].link="|Hitem:5:21:17:0:0:0:0|h[Test]|h"
+local detail=E.Compare(e,f).gear[5].detail
+assert(detail:find("Enchant field changed",1,true) and detail:find("Gem field changed",1,true))
 b.loadout.talentPartial=true;assert(not E.Compare(a,b).talentKnown)
 b.scope="LOCAL_TEST";assert(not E.Compare(a,b));b.scope="LOCAL";b.loadout=nil;assert(not E.Compare(a,b))
 local c,d=record(),record();c.client="retail";d.client="retail";c.loadout.pvpRead=true;d.loadout.pvpRead=true;c.loadout.pvp={{id=7}};d.loadout.pvp={{id=8}}
