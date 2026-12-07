@@ -7,6 +7,59 @@ local function Clock(n)
     n=math.max(0,math.floor(n or 0))
     return string.format("%02d:%02d:%02d",math.floor(n/3600),math.floor(n/60)%60,n%60)
 end
+local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
+function O.Control(p,m)
+    if p.scope~="TOURNAMENT" and not (p.scope=="PRIVATE_TEST" and p.organizerVisualOnly==true) then return nil end
+    local b=p.bracket
+    local c={participants=#(p.roster or {}),resolved=0,assigned=p.assigned==true and 1 or 0,issues=0,rows={}}
+    local named={}
+    for _,r in ipairs(p.roster or {})do named[r.guid]=r.name end
+    local function Name(id)return id and (p.names and p.names[id] or named[id]) or L("Unknown player") end
+    local function Match(id)
+        if not id then return nil end
+        for _,round in ipairs(b and b.rounds or {})do for _,r in ipairs(round)do
+            if r.id==id then return Name(r.a).." vs "..Name(r.b) end
+        end end
+    end
+    for _,round in ipairs(b and b.rounds or {})do for _,r in ipairs(round)do
+        if r.state=="done" and not r.bye and r.a and r.b and r.winner then c.resolved=c.resolved+1 end
+    end end
+    local function Add(title,detail,kind,key)
+        c.rows[#c.rows+1]={text=L(title).." — "..detail,kind=kind,key=key}
+        if kind=="warning" then c.issues=c.issues+1 end
+    end
+    if p.offline then
+        Add("Participant disconnected",Name(p.offline.player).." · "..Clock(p.offline.remaining)..L(" remaining"),"warning","brackets")
+    end
+    if b and b.dispute then Add("Result disputed",Match(b.dispute.match) or L("Review the bracket and recovery controls."),"warning","brackets")end
+    if p.held then Add("Tournament paused",L("Matching participant acknowledgements required before resuming."),"warning","resume")end
+    if p.canCommunicate~=true then Add("Communication unavailable",L("Wait until the organizer connection is available."),"warning",nil)end
+    if b and b.state=="completed" and not p.finalized then
+        Add("Final result awaiting confirmation",L("Finalize only after the required acknowledgements."),"warning","finalize")
+    elseif b and b.state=="completed" then
+        Add("Tournament complete",Name(b.champion),"info","brackets")
+    elseif b and not p.held and b.state~="disputed" and not p.offline and p.canCommunicate==true then
+        if p.assigned then
+            Add(p.assignmentStatus=="Both players ready" and "Both players ready" or "Awaiting readiness",Match(p.selected) or L("Current assignment"),"info","brackets")
+        elseif p.selected then Add("Match available to assign",Match(p.selected) or L("Open the current bracket."),"info","assign")end
+        if type(p.readyCount)=="number" and p.readyCount>0 then Add("Ready bracket matches",tostring(p.readyCount),"info","brackets")end
+    elseif not b then
+        if m.ready then Add("Scheduled start reached",string.format(L("%d checked in"),m.checked),m.checked<2 and "warning" or "info","start")
+        elseif m.checking then Add("Check-in open",string.format(L("%d of %d checked in"),m.checked,c.participants),"info",nil)
+        else Add("Registration",m.state,"info",nil)end
+    end
+    -- First available recommendation only; actions remain owned and gated
+    -- by O.Project and TournamentSession, never by this display.
+    for _,r in ipairs(c.rows)do
+        for i,action in ipairs(m.actions)do
+            if r.key==action.key and action.enabled then
+                if i>1 then table.remove(m.actions,i);table.insert(m.actions,1,action)end
+                return c
+            end
+        end
+    end
+    return c
+end
 function O.Project(p,query,filter)
     if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or p.role~="host" or not p.event or not p.event.draft then return end
     local d=p.event.draft;local now=p.now
@@ -60,6 +113,7 @@ function O.Project(p,query,filter)
             Add("broadcast",p.broadcast and "Exit Broadcast" or "Broadcast View",enabled,"Communication unavailable.")
         end
         if not bracket then Add("cancel","Cancel Tournament",enabled,"Communication unavailable.") end
+        m.control=O.Control(p,m)
         return m
     end
     local busy=p.demo or p.offline
@@ -103,6 +157,57 @@ end
 local function Heading(f,w,caption)
     At(f.icon,f,12,9,30,28);Text(f.heading,f,49,4,w-62,39,caption or f.heading:GetText(),C.pale,17)
     At(f.line,f,12,46,w-24,1)
+end
+-- Extend the existing alerts panel; shared native skin and geometry.
+local function NewAttention(parent)
+    local f=Panel(parent,"Requires Your Attention",2)
+    f.metrics={}
+    for i=1,4 do
+        local cell=RichPanel(f,"organizerPanel",8)
+        f.metrics[i]={frame=cell,value=Label(cell,25,C.pale,"CENTER"),label=Label(cell,13,C.muted,"CENTER")}
+    end
+    f.rows={}
+    for i=1,7 do
+        local cell=RichPanel(f,"organizerPanel",8)
+        f.rows[i]={frame=cell,dot=chrome.Art(cell,"statusLight"),label=Label(cell,16,C.text)}
+    end
+    return f
+end
+local function AttentionMessages(model,feedback)
+    local items={}
+    for _,r in ipairs(model.control and model.control.rows or model.notices)do items[#items+1]=r end
+    if feedback and feedback~="" then items[#items+1]={text=feedback,kind="info"}end
+    if #items==0 then items[1]={text=L("No current alerts."),kind="info"}end
+    return items
+end
+function O.AttentionHeight(model,feedback)
+    return 54+(model.control and 112 or 0)+math.min(7,#AttentionMessages(model,feedback))*47+8
+end
+function O.PaintAttention(f,model,feedback,w)
+    Heading(f,w,model.control and L("Requires Your Attention") or L("Alerts & Notices"))
+    local y=50
+    local c=model.control
+    local vals=c and {c.participants,c.resolved,c.assigned,c.issues}
+    local labels={L("Participants"),L("Resolved"),L("Assigned"),L("Issues")}
+    local cw=(w-32)/2
+    for i,t in ipairs(f.metrics)do
+        t.frame:SetShown(c~=nil)
+        if c then
+            At(t.frame,f,12+((i-1)%2)*(cw+8),y+math.floor((i-1)/2)*54,cw,48)
+            Text(t.value,t.frame,4,0,cw-8,27,tostring(vals[i]),i==4 and c.issues>0 and red or i==2 and green or C.pale,18)
+            Text(t.label,t.frame,4,27,cw-8,17,labels[i],C.muted,10)
+        end
+    end
+    if c then y=y+112 end
+    local items=AttentionMessages(model,feedback)
+    for i,t in ipairs(f.rows)do
+        local item=items[i];t.frame:SetShown(item~=nil)
+        if item then
+            At(t.frame,f,12,y+(i-1)*47,w-24,43)
+            At(t.dot,t.frame,7,12,17,17);t.dot:SetVertexColor(unpack(item.kind=="warning" and red or C.gold))
+            Text(t.label,t.frame,29,2,w-60,39,item.text,item.kind=="warning" and amber or C.text,12)
+        end
+    end
 end
 local filters={{key="all",label="All Participants"},{key="registered",label="Registered"},{key="checked",label="Checked in"},{key="offline",label="Offline"}}
 function O.New(parent,callbacks)
@@ -162,9 +267,7 @@ function O.New(parent,callbacks)
         buttons[i]=chrome.Action(actions,i==1,18)
         if i==1 then buttons[i].plate:SetStyle("gold") end
     end
-    local notices=Panel(f,"Alerts & Notices",2)
-    local noticeRows={}
-    for i=1,4 do noticeRows[i]={dot=chrome.Art(notices,"statusLight"),label=Label(notices,17,C.text)} end
+    local notices=NewAttention(f)
     local footer=Label(f,17,C.muted,"CENTER")
     local model,current,offset,filterKey,query={rows={}},nil,0,"all",""
     local clockTimer
@@ -198,7 +301,7 @@ function O.New(parent,callbacks)
                 At(row.dot,b,listW*.69,8,20,20);row.dot:SetVertexColor(unpack(color))
                 Text(row.status,b,listW*.69+23,0,listW*.31-45,rowHeight,item.status,color)
                 At(row.line,b,6,rowHeight-1,listW-29,1)
-                b:SetScript("OnClick",function()search:ClearFocus();W.CloseChoices();callbacks.profile(item)end)
+                b:SetScript("OnClick",function()search:ClearFocus();W.CloseChoices();if not callbacks.visualOnly then callbacks.profile(item)end end)
             end
         end
         empty:SetShown(#model.rows==0);Text(empty,list,10,0,listW-30,rowCount*rowHeight,"No matching participants.")
@@ -229,7 +332,7 @@ function O.New(parent,callbacks)
     local D={}
     function D.Hide() StopClock();if f:IsShown() then f:Hide() end;current=nil end
     local function ArmClock()
-        if clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
+        if callbacks.visualOnly or clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
             not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
@@ -246,9 +349,7 @@ function O.New(parent,callbacks)
                 end
                 model=nextModel
                 timer:SetText(model.timer)
-                for i,item in ipairs(model.notices) do
-                    if noticeRows[i] then noticeRows[i].label:SetText(item.text) end
-                end
+                O.PaintAttention(notices,model,notices.feedback,notices:GetWidth())
             end
             ArmClock()
         end)
@@ -265,14 +366,16 @@ function O.New(parent,callbacks)
         local stageY=heroY+heroH+12;local stageH=wide and 68 or 128
         local bodyY=stageY+stageH+12
         local left=wide and math.floor((base-12)*.58) or base;local right=wide and base-left-12 or base
-        local ax=wide and left+12 or 0;local ay=wide and bodyY or bodyY+385
+        local ax=wide and left+12 or 0
         local actionH=62+math.ceil(#model.actions/2)*43
-        local noteY=ay+actionH+12;local noteH=174
-        local bottom=math.max(bodyY+373,noteY+noteH)
+        local noteY=bodyY;local noteH=O.AttentionHeight(model,feedback)
+        local rosterY=wide and bodyY or noteY+noteH+12
+        local ay=wide and noteY+noteH+12 or rosterY+385
+        local bottom=math.max(rosterY+373,ay+actionH)
         local total=bottom+47
         f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
         chrome.PaintCommunity(community,scope or {},base,wide)
-        At(headingIcon,f,3,top+4,36,32);Text(heading,f,49,top,base-55,42,"Organizer Control Center",C.pale,20)
+        At(headingIcon,f,3,top+4,36,32);Text(heading,f,49,top,base-55,42,callbacks.visualOnly and L("Organizer Control Room · VISUAL PREVIEW") or L("Organizer Control Room"),C.pale,20)
         At(hero,f,0,heroY,base,heroH);At(logo,hero,16,15,124,112)
         At(heroLaurel,hero,4,12,52,heroH-24);At(heroLaurel2,hero,101,12,52,heroH-24)
         local d=p.event.draft;local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
@@ -319,7 +422,7 @@ function O.New(parent,callbacks)
             Text(row.status,row.frame,23,28,sw-28,22,labels[i],active and green or C.muted,12)
             if i<4 then At(links[i],stages,start+i*sw+(i-1)*10,y+25,10,2);links[i]:SetAlpha((done or active) and .9 or .35) end
         end
-        At(roster,f,0,bodyY,left,373);Heading(roster,left,"Participant Roster ("..p.event.count.." / "..d.capacity..")")
+        At(roster,f,0,rosterY,left,373);Heading(roster,left,"Participant Roster ("..p.event.count.." / "..d.capacity..")")
         local compact=wide and left>=650
         local filterW=compact and 162 or math.floor(left*.43)
         local filterX=compact and left-358 or 12
@@ -352,26 +455,15 @@ function O.New(parent,callbacks)
                     if not owner:IsEnabled() then return {title=owner.caption,disabled=owner.reason} end
                 end) end
                 b:SetScript("OnClick",function()
+                    if callbacks.visualOnly then return end
                     search:ClearFocus();W.CloseChoices()
                     if (action.key=="cancel" or action.key=="hold") and confirm~=confirmation then confirm=confirmation;b.label:SetText(action.key=="hold" and "Confirm Pause" or "Confirm Cancel");return end
                     confirm=nil;callbacks.action(action.key)
                 end)
             end
         end
-        At(notices,f,ax,noteY,right,noteH);Heading(notices,right)
-        local messages={}
-        for _,v in ipairs(model.notices) do messages[#messages+1]=v end
-        if feedback and feedback~="" then messages[#messages+1]={text=feedback,kind="info"} end
-        if #messages==0 then messages[1]={text="No current alerts.",kind="info"} end
-        for i,row in ipairs(noticeRows) do
-            local item=messages[i];row.dot:SetShown(item~=nil);row.label:SetShown(item~=nil)
-            if item then
-                At(row.dot,notices,13,52+(i-1)*29,19,19)
-                row.dot:SetVertexColor(unpack(item.kind=="warning" and red or C.gold))
-                Text(row.label,notices,40,48+(i-1)*29,right-52,29,item.text,C.text,13)
-            end
-        end
-        Text(footer,f,0,bottom+6,base,36,p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
+        At(notices,f,ax,noteY,right,noteH);notices.feedback=feedback;O.PaintAttention(notices,model,feedback,right)
+        Text(footer,f,0,bottom+6,base,36,callbacks.visualOnly and "VISUAL PREVIEW · Sample data only. Actions do not run." or p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
         if current.bracket or model.ready then StopClock() else ArmClock() end
         return total*scale
     end

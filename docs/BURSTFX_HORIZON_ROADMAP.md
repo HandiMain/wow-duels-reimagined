@@ -490,13 +490,15 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H12 — Organizer Control Room
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Tournament / UX. **Priority:** High. **Complexity / gates:** Medium–high; multiplayer state.
+**Decision / status:** BUILD AUTHORIZED / IMPLEMENTED-UNTESTED (2026-12-07). **Area:** Tournament / UX. **Priority:** High. **Complexity / gates:** Medium–high; multiplayer state.
 
 - **What / behavior:** Consolidate existing organizer tools into a prioritized overview of actual next actions and unresolved participant issues.
 - **Why useful:** Hosts can spot pending matches, readiness gaps and conflicting results faster.
 - **How we would improve/adapt it:** Improve existing TournamentOrganizer rather than introduce new administration or adjudication engine. Derive rows from canonical bracket/session, distinguish verified/local/unknown, respect host migration and cancellation restrictions. No automated forfeits beyond approved existing rules.
 - **Reference leads and existing owners:** modules/Focus/rendering/FocusAggregator.lua; modules/Augment/LootRoll/AugmentRollTally.lua; DR UI/TournamentOrganizer.lua, Core/TournamentState.lua, TournamentRecovery.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+- Implementation: focused enhancement of existing Organizer Control Center, no separate main window or wholesale redesign. Existing bronze panels, roster, stage, clock, and buttons retained. Prioritized attention panel before action buttons, four real counts (participants, resolved non-bye matches, current assignment, issues), existing enabled action promoted where relevant; no new authority or guesses about match reports. Source review: Polestar UI/DungeonTracker.lua 20–26, 145–185, 284–310, 418–434; Horizon FocusAggregator.lua 350–365, 598–644, AugmentRollTally.lua 56–79, 125–164. Reused detached model/layout and priority pattern, no copied reference code. Temporary /drorganizer fixture for visual QA, isolated view, no real callbacks, timers or data writes. Remove on visual approval. CI and live verification pending.
 
 ### H13 — Event Invitation Composer
 
