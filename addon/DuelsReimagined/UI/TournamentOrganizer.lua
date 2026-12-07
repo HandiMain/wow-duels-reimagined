@@ -295,7 +295,7 @@ function O.New(parent,callbacks)
     local renderRows
     local function BuildContext(p)
         context={};contextRoster={}
-        local live=p.scope=="TOURNAMENT" and not p.visualOnly
+        local live=p.scope=="TOURNAMENT"
         local group={}
         if live and ns.Group then
             local snapshot=ns.Group.GetSnapshot()
@@ -310,7 +310,7 @@ function O.New(parent,callbacks)
             local prior=ui and ui.RetainedProfileIdentity and ui.RetainedProfileIdentity(id)
             local familiar=ui and ui.RetainedProfileIdentity and ui.RetainedProfileIdentity(id,true)==true
             local class=member.classFile or member.class or known and known.classFile or prior and prior.class
-            local source=(member.classFile or member.class) and (p.visualOnly and "Sample" or "Reported") or known and "Current group" or prior and "Local duel history"
+            local source=(member.classFile or member.class) and "Reported" or known and "Current group" or prior and "Local duel history"
             if not Cards.KnownClass(class) then class=nil;source=nil end
             if id then context[id]={class=class,source=source,familiar=familiar} end
             contextRoster[#contextRoster+1]={classFile=class}
@@ -370,7 +370,7 @@ function O.New(parent,callbacks)
                     At(row.dot,b,listW*.67,8,20,20);row.dot:SetVertexColor(unpack(color))
                     local label=item.remaining and ("Disconnected "..Clock(item.remaining)) or item.status
                     Text(row.status,b,listW*.67+23,0,listW*.33-46,rowHeight,label,color,12)
-                    b:SetScript("OnClick",function()if current.visualOnly then return end;selectedGuid=item.guid;renderRows();search:ClearFocus();W.CloseChoices();callbacks.profile(item) end)
+                    b:SetScript("OnClick",function()selectedGuid=item.guid;renderRows();search:ClearFocus();W.CloseChoices();callbacks.profile(item) end)
                 end
                 At(row.line,b,6,rowHeight-1,listW-29,1)
             end
@@ -413,7 +413,7 @@ function O.New(parent,callbacks)
     local D={}
     function D.Hide() StopClock();if f:IsShown() then f:Hide() end;current=nil end
     local function ArmClock()
-        if clockTimer or not current or current.visualOnly or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
+        if clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
             not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
@@ -527,7 +527,7 @@ function O.New(parent,callbacks)
             if action then
                 local confirmation=p.event.id..":"..action.key
                 local label=confirm==confirmation and ("Confirm "..(action.key=="hold" and "Pause" or "Cancel")) or action.label
-                b.label:SetText(label);b:SetEnabled(not p.visualOnly and action.enabled);b:SetAlpha(action.enabled and 1 or .5)
+                b.label:SetText(label);b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .5)
                 At(b,actions,12+((i-1)%2)*(bw+10),54+math.floor((i-1)/2)*43,bw,37)
                 b.reason=action.reason;b.caption=label
                 if not b.bound then b.bound=true;ns.Tooltips.Bind(b,function(owner)
@@ -570,7 +570,7 @@ function O.New(parent,callbacks)
         PaintRoster(p,wide,rosterY,left,rosterH)
         PaintActions(p,ax,ay,right,actionH)
         At(notices,f,ax,noteY,right,noteH);notices.feedback=feedback;O.PaintAttention(notices,model,feedback,right)
-        Text(footer,f,0,bottom+6,base,36,p.visualOnly and "SCREENSHOT PREVIEW - No real participants or actions." or p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
+        Text(footer,f,0,bottom+6,base,36,p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
         if current.bracket or model.ready then StopClock() else ArmClock() end
         return total*scale
     end

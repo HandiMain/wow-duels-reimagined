@@ -623,18 +623,15 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 - **Reference leads and existing owners:** modules/Echo/EchoStore.lua 334–345, 427–449; modules/Echo/EchoTiles.lua 596–656; DR Core/PeerAgreement.lua, ShowdownSession.lua, TournamentRegistration.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
-### H21 — Competitor Roster Tiles
+### H21 — Adaptive Competitor Cards & Intelligent Rosters (Competitor Roster Tiles)
 
-**Decision / status:** BUILD AUTHORIZED — visual approval pending. **Area:** Visual / PvP. **Priority:** Medium–high. **Complexity / gates:** Medium.
+**Decision / status:** IMPLEMENTED — owner accepted current visuals for now, 2026-12-07. Live multiplayer and complete regression verification remain pending. **Area:** Visual / PvP.
 
-- **What / behavior:** Improve dense participant/captain displays using compact visual cards for name, class, observed role and real readiness.
-- **Why useful:** Scan teams and tournament players more quickly without reading large tables.
-- **How we would improve/adapt it:** Use existing participant identity and group/roster projections, same actions and selection. Avoid replacing proven bracket geometry; make compact cards responsive and keyboard/controller friendly. Unknown status has a text label, no color-only meaning.
-- **Reference leads and existing owners:** modules/Echo/EchoTiles.lua 278–471, 596–656; modules/Essence/EssenceCore.lua 417–493; DR UI/TournamentOrganizer.lua, WarGames.lua, AddonStatus.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
-
-
-- Temporary owner-authorized screenshot routes: `/duels screenshot organizer`, `/duels screenshot wargames` (Retail), `/duels screenshot status`, `/duels screenshot stop`. Existing page renderers only; isolated sample presentation data, interaction shield, no live actions, no persistent sample data. Remove module/routes/adapters after visual design approval. No H21 card redesign implemented yet.
+- Shared card presentation in `UI/CompetitorCards.lua`; Tournament Organizer, Retail War Games and Addon Status use existing identity, roster, presence and readiness owners. Unknown information stays unreported.
+- Native beveled skins, framed class icons, class composition, participant grouping, readiness/status icons, and contextual information. Existing gameplay rules and client gates retained.
+- Owner supplied in-game screenshots after the organizer closure-limit correction (`d528999`); accepted the subsequent visual refinement (`3dfa4f8`) for now. This does not establish multiplayer verification.
+- Temporary H21 screenshot provider, slash routes, shield and page adapters removed on owner request. Repository-only automated fixtures retained; no sample identities in live page sources.
+- Evidence: source review and in-game screenshot feedback. Complete Lua 5.1 compiler audit and regression suite not independently verified in this chat; do not mark as fully verified.
 
 ### H22 — Expandable Detail Rows
 

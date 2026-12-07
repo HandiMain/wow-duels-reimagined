@@ -135,7 +135,6 @@ local bracketView
 -- Explicit rehearsal views. Normal browsing never contains test events.
 local organizer=Page("manage")
 local organizerView
-local screenshotOrganizer
 
 local function Action(parent,label,fn)
     local b=S.Action(parent,label,"footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
@@ -350,16 +349,6 @@ local function Layout()
     subtitle:SetWidth(math.max(1,root:GetWidth()-170))
     local wide=w>=640
     local height
-    if ns.RosterScreenshot and ns.RosterScreenshot.Is("organizer") and active=="manage" then
-        community:Hide()
-        participantViews.shareButton:Hide();participantViews.meetingButton:Hide()
-        if organizerView then organizerView.Hide()end
-        if not screenshotOrganizer then screenshotOrganizer=ns.TournamentOrganizer.New(organizer,{action=function()end,profile=function()end})end
-        organizer:ClearAllPoints();organizer:SetAllPoints(canvas)
-        height=screenshotOrganizer.Show(ns.RosterScreenshot.Organizer(),w,Population.GetCurrent(),"Visual only")
-        canvas:SetSize(w,math.max(1,height));SetOffset(scroll:GetVerticalScroll());bar:Refresh();return
-    end
-    if screenshotOrganizer then screenshotOrganizer.Hide()end
     RefreshHost()
     local p,listings=nil,nil
     local session=ns.TournamentSession
@@ -526,7 +515,6 @@ function U.BackFromResult()
     Layout();SetOffset(offset);bar:Refresh();return true
 end
 function U.Show(key)
-    if key~="manage" and ns.RosterScreenshot then ns.RosterScreenshot.End("organizer")end
     if key~=active and ns.TournamentMeetingMap then ns.TournamentMeetingMap.Close() end
     if key~="lobby" and ns.TournamentLobbyUI then ns.TournamentLobbyUI.HideFull() end
     if ns.CommunitySharing then ns.CommunitySharing.Close() end
@@ -545,7 +533,7 @@ function U.Show(key)
         privateConfirm=nil
         active=nil;root:Hide();return
     end
-    if not T.IsPageAvailable(key) and not (key=="manage" and ns.RosterScreenshot and ns.RosterScreenshot.Is("organizer")) then key="overview" end
+    if not T.IsPageAvailable(key) then key="overview" end
     if key~="brackets" and bracketView then bracketView.Hide() end
     active=key
     RefreshCommunity()
@@ -574,18 +562,11 @@ function U.RefreshActive()
             navSignature=nil
             if ns.Navigation and ns.Navigation.RefreshSelection then ns.Navigation.RefreshSelection() end
         end
-        if not T.IsPageAvailable(active) and not (active=="manage" and ns.RosterScreenshot and ns.RosterScreenshot.Is("organizer")) then Switch("overview");return end
+        if not T.IsPageAvailable(active) then Switch("overview");return end
         -- A child can remain shown while its parent window is hidden.
         -- Keep navigation reconciliation above; OnShow rebuilds the visible page.
         if root:IsVisible() then Layout() end
     end
-end
-function U.Screenshot()
-    if not root:IsVisible() then return false end
-    U.Show("manage")
-    subtitle:SetText("Visual-only sample roster - no live tournament")
-    ns.RosterScreenshot.Shield("organizer",root,function(d)SetOffset(scroll:GetVerticalScroll()-d*42);bar:Refresh()end)
-    return true
 end
 function U.GetPageScroll() return scroll:GetVerticalScroll() end
 function U.SetPageScroll(_,offset) SetOffset(offset);bar:Refresh() end

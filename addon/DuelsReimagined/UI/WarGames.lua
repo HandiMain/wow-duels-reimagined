@@ -208,7 +208,6 @@ local function Roster(parent, slots)
             action:SetPoint("RIGHT",f,"RIGHT",-8,0)
             f.profileAction=action
             action:SetScript("OnClick",function()
-                if ns.RosterScreenshot and ns.RosterScreenshot.Is("wargames") then return end
                 local member=f.member;local id=member and member.guid
                 local ok,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
                 if not ok or combat~=false or type(id)~="string" or not ns.CompetitiveUI then return end
@@ -250,7 +249,7 @@ local function SetRow(row, info, placeholder)
         local action=row.frame.profileAction
         local id=info and info.guid
         action:SetShown(info~=nil)
-        local enabled=type(id)=="string" and id:match("^Player%-%w[%w%-]*$")~=nil and not (ns.RosterScreenshot and ns.RosterScreenshot.Is("wargames"))
+        local enabled=type(id)=="string" and id:match("^Player%-%w[%w%-]*$")~=nil
         action:SetEnabled(enabled);action:SetAlpha(enabled and 1 or .45)
     end
     row.name:SetText(name or placeholder or "Awaiting player...")
@@ -417,8 +416,7 @@ local function Layout()
     -- Scroll child spans the viewport while panels and VS remain inside
     -- the scrollbar-safe content width. Prevents auto-size reflow overlap.
     canvas:SetWidth(w+SCROLLBAR_GUTTER)
-    local preview=ns.RosterScreenshot and ns.RosterScreenshot.Is("wargames")
-    local inArena=not preview and Engine.InArena()
+    local inArena=Engine.InArena()
     local half=(w-72)/2
     local secondX=w-half
     if active=="player" then
@@ -430,7 +428,7 @@ local function Layout()
             vs:SetPoint("CENTER",canvas,"TOPLEFT",w/2,-145)
             canvas:SetHeight(366)
         else
-            local size=preview and 3 or Engine.GetConfig("player").bracket
+            local size=Engine.GetConfig("player").bracket
             local teamHeight=104+SETUP_ROW*size
             Position(playerForm,0,0,w,301)
             Position(playerSetup,0,317,w,teamHeight)
@@ -508,20 +506,6 @@ end)
 
 function View.Refresh()
     if not root:IsShown() then return end
-    if ns.RosterScreenshot and ns.RosterScreenshot.Is("wargames") then
-        local members,readiness=ns.RosterScreenshot.Team()
-        active="player"
-        for i,b in ipairs(playerBrackets)do local chosen=Engine.Brackets[i]==3;b.label:SetTextColor(unpack(chosen and C.pale or C.text));b.choiceTint:SetAlpha(chosen and .48 or 0)end
-        FillRows(setupRows,members,3,nil,readiness)
-        playerTeamInfo:SetText("2/3 ready (sample)")
-        PaintComposition(members,3)
-        playerCaptain.label:SetText("Sample opposing captain")
-        playerSend:SetEnabled(false);readyButton:SetEnabled(false);peerCheck:Hide()
-        msgPlayer:SetText("Visual-only sample group. Requests are disabled.")
-        captainStatus:SetText("Sample roster - not connected to a live group")
-        playerSetup:Show();playerForm:Show();playerTeam:Hide();enemyTeam:Hide();arenaStatus:Hide();hostForm:Hide();hostTeam1:Hide();hostTeam2:Hide();hostStatus:Hide();vs:Hide()
-        Layout();scrollbar:Refresh();return
-    end
     local inArena=Engine.InArena()
     if inArena and ns.WarGamesArenaPicker then
         ns.WarGamesArenaPicker.Close()
@@ -627,18 +611,11 @@ local function Visible(tab)
     if wasShown then View.Refresh() end
 end
 function View.Show(tab)
-    if tab~="player" and ns.RosterScreenshot then ns.RosterScreenshot.End("wargames")end
     if tab~="player" and tab~="host" then
         if ns.WarGamesArenaPicker then ns.WarGamesArenaPicker.Close() end
         root:Hide(); return
     end
     Visible(tab)
-end
-function View.Screenshot()
-    if not root:IsVisible() then return false end
-    View.Refresh()
-    ns.RosterScreenshot.Shield("wargames",root,function(d)View.SetPageScroll(nil,scroll:GetVerticalScroll()-d*42)end)
-    return true
 end
 function View.GetPageScroll() return scroll:GetVerticalScroll() end
 function View.SetPageScroll(_,value)

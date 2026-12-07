@@ -156,7 +156,6 @@ UI\Footer.lua
 UI\NotificationContent.lua
 UI\Notifications.lua
 UI\GameMenu.lua
-UI\RosterScreenshot.lua
 Core\Commands.lua
 UI\QuickActions.lua
 UI\AccessIcons.lua

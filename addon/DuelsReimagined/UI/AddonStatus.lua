@@ -294,8 +294,7 @@ end
 
 local function Refresh()
     if not root:IsShown() then return end
-    local preview=ns.RosterScreenshot and ns.RosterScreenshot.Is("status")
-    local snap = preview and ns.RosterScreenshot.Status() or Presence.GetSnapshot()
+    local snap = Presence.GetSnapshot()
     local hasGroup = snap.mode == "party" or snap.mode == "raid"
     local count = hasGroup and snap.complete and #snap.members or 0
     panelHeading:SetText(snap.mode == "raid" and "Your Raid" or
@@ -331,12 +330,10 @@ local function Refresh()
     panel:ClearAllPoints();panel:SetPoint("TOP",canvas,"TOP",0,count>0 and -104 or 0)
     panel:SetHeight(count > 0 and (120 + count * ROW_HEIGHT) or 240)
     canvas:SetHeight(panel:GetHeight() + (count>0 and 110 or 6))
-    local canCheck = not preview and hasGroup and snap.complete and snap.transport == "ready"
+    local canCheck = hasGroup and snap.complete and snap.transport == "ready"
     check:SetEnabled(canCheck)
     check:SetAlpha(canCheck and 1 or 0.48)
-    if preview then
-        note:SetText("Visual-only sample group. No addon checks are sent.")
-    elseif not hasGroup then
+    if not hasGroup then
         note:SetText("Group detection works on Retail and Forever.")
     elseif not snap.complete then
         note:SetText("The group roster must be readable before checking.")
@@ -351,7 +348,6 @@ local function Refresh()
 end
 
 local function CheckNow()
-    if ns.RosterScreenshot and ns.RosterScreenshot.Is("status") then return end
     local accepted, reason = Presence.CheckNow()
     if accepted then
         lastMessage = "Check sent. Waiting for group members to respond."
@@ -384,12 +380,6 @@ function Status.Show(on)
     root:SetShown(on == true)
 end
 function Status.Refresh() Refresh() end
-function Status.Screenshot()
-    if not root:IsVisible() then return false end
-    Refresh()
-    ns.RosterScreenshot.Shield("status",root,function(d)Status.SetPageScroll("status",scroll:GetVerticalScroll()-d*42)end)
-    return true
-end
 function Status.GetPageScroll(page)
     return page == "status" and scroll:GetVerticalScroll() or 0
 end

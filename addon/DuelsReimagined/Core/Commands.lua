@@ -131,28 +131,6 @@ Register("patchnotes","Community","Read the latest patch notes.",function()
 end)
 local function Dispatch(message)
     message=(type(message)=="string" and message or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," ")
-    -- Temporary private screenshot routes, deliberately absent from player help.
-    if ns.RosterScreenshot and message:match("^screenshot ") then
-        local p=ns.RosterScreenshot
-        local kind=message:sub(12)
-        if kind=="stop" then
-            p.Stop();if ns.Window.frame:IsShown() then ns.Window.Toggle()end
-            Tell("Screenshot preview closed.");return
-        end
-        local pages={organizer={"tournaments","overview"},wargames={"wargames","player"},status={"addonstatus","status"}}
-        local dest=pages[kind]
-        if not dest then Tell("Use /duels screenshot organizer, wargames, status, or stop.");return end
-        if not SafeOpen() then return end
-        if kind=="wargames" and not ns.Client.IsRetail() then Tell("War Games is Retail only.");return end
-        local safe,why=p.Safe();if not safe then Tell(why);return end
-        p.Stop()
-        Page(dest[1],dest[2])()
-        local ok,reason=p.Start(kind)
-        if not ok then Tell(reason);return end
-        local view=kind=="organizer" and ns.TournamentUI or kind=="wargames" and ns.WarGamesUI or ns.AddonStatus
-        if not view or not view.Screenshot or not view.Screenshot() then p.Stop();Tell("Screenshot page unavailable.");return end
-        Tell("Visual-only screenshot preview. Scroll to inspect. /duels screenshot stop closes it.");return
-    end
     local entry=commands[message]
     if entry then
         if entry.available and not entry.available() then
