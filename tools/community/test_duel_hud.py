@@ -185,7 +185,7 @@ class DuelHUDTests(unittest.TestCase):
     def test_session_panel_is_gated_and_uses_shared_layout(self):
         h,o,s=read("UI/DuelHUD.lua"),read("UI/Options.lua"),read("Core/CompetitiveStorage.lua")
         self.assertNotIn('SESSION PREVIEW - SIMULATED',h)
-        self.assertIn('sessionHeading:SetText("CURRENT SESSION")',h)
+        self.assertIn('sessionHeading:SetText(Tr("CURRENT SESSION"))',h)
         self.assertIn('store.ReadSessionStats(Plain(GetServerTime))',h)
         self.assertIn('Duel recording not enabled yet',h)
         self.assertIn('Resize(base+(show and 104 or 0)',h)

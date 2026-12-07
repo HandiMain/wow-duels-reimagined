@@ -4,6 +4,8 @@ local _,ns=...
 local R={};ns.DuelResult=R
 local S,Style,M=ns.Settings,ns.Style,ns.Motion
 local C=Style.color
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
@@ -32,7 +34,7 @@ end
 local function Now() local n=Read(GetTime);return Number(n) and n or nil end
 local function Idle() return Read(InCombatLockdown)==false end
 local function Label(parent,value,size,w,h,y,color,role)
-    local t=Style.Text(parent,value,size,color or C.text,false,role)
+    local t=Style.Text(parent,Tr(value),size,color or C.text,false,role)
     t:SetSize(w,h);t:SetPoint("TOP",parent,"TOP",0,y)
     t:SetJustifyH("CENTER");t:SetWordWrap(false)
     if Style.ConstrainText then Style.ConstrainText(t,w,h,10) end
@@ -85,8 +87,8 @@ local function BuildResultScene(root)
         local icon=cell:CreateTexture(nil,"ARTWORK");icon:SetSize(34,34);icon:SetPoint("LEFT",cell,"LEFT",7,0)
         icon:SetTexture(MEDIA.."DuelResultStatIcons.tga");icon:SetTexCoord(unpack(icons[i]))
         if ns.Chrome.Sharp then ns.Chrome.Sharp(icon) end
-        local name=Style.Text(cell,labels[i],11,C.muted);name:SetSize(128,18);name:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-7)
-        local value=Style.Text(cell,"Not observed",15,C.text);value:SetSize(128,23);value:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-25)
+        local name=Style.Text(cell,Tr(labels[i]),11,C.muted);name:SetSize(128,18);name:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-7)
+        local value=Style.Text(cell,Tr("Not observed"),15,C.text);value:SetSize(128,23);value:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-25)
         statValues[i]=value
         if i>1 then
             local rule=cell:CreateTexture(nil,"ARTWORK");rule:SetColorTexture(.55,.37,.16,.58)
@@ -105,12 +107,12 @@ function R.CreateEmbedded(parent,layoutOnly)
     local p=BuildResultScene(frame)
     function frame.Paint(outcome,progress,mode)
         local win=outcome~="lost"
-        p.heading:SetText(win and "VICTORY" or "DEFEAT")
+        p.heading:SetText(Tr(win and "VICTORY" or "DEFEAT"))
         p.heading:SetTextColor(1,win and .79 or .53,win and .37 or .42)
-        p.subtitle:SetText(win and "You defeated Thornblade" or "You were defeated by Thornblade")
-        p.meta:SetText("Duel duration: 00:28")
-        p.rank.label:SetText(mode=="unranked" and "Unranked" or mode=="showdown" and "Showdown round · Unranked" or win and "+10 Rating" or "-9 Rating")
-        p.detail:SetText("PREVIEW  •  SAMPLE DATA")
+        p.subtitle:SetText(Fmt(win and "You defeated %s" or "You were defeated by %s","Thornblade"))
+        p.meta:SetText(Fmt("Duel duration: %02d:%02d",0,28))
+        p.rank.label:SetText(mode=="unranked" and Tr("Unranked") or mode=="showdown" and Tr("Showdown round · Unranked") or Fmt("%+d Rating",win and 10 or -9))
+        p.detail:SetText(Tr("PREVIEW  •  SAMPLE DATA"))
         for j,v in ipairs(p.statValues) do v:SetText(string.format("%.1fK",sampleStats[j]/1000)) end
         vignette:SetVertexColor(win and .95 or .66,win and .58 or .09,win and .14 or .07,.11)
         vignette:SetShown(not layoutOnly and S.Get("duelResultVignette")==true)
@@ -249,40 +251,40 @@ local function Show(data)
         WakeNotifications(true)
     end
     local win=data.outcome=="won" or data.outcome=="they_fled"
-    heading:SetText(data.series and (win and "SERIES VICTORY" or "SERIES DEFEAT") or data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT")
+    heading:SetText(Tr(data.series and (win and "SERIES VICTORY" or "SERIES DEFEAT") or data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT"))
     if win then heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14)
     else heading:SetTextColor(1,.53,.42);edge.texture:SetVertexColor(.66,.09,.07) end
-    local opponent=data.opponent or "your opponent"
-    if data.series then subtitle:SetText("Showdown complete  ·  "..opponent)
-    elseif data.champion then subtitle:SetText(data.champion.." wins the tournament")
-    elseif data.spectated then subtitle:SetText((data.winnerName or "Winner").." defeated "..opponent)
-    elseif data.outcome=="they_fled" then subtitle:SetText(opponent.." retreated")
-    elseif data.outcome=="fled" then subtitle:SetText("You retreated from "..opponent)
-    else subtitle:SetText(win and "You defeated "..opponent or "You were defeated by "..opponent) end
+    local opponent=data.opponent or Tr("your opponent")
+    if data.series then subtitle:SetText(Fmt("Showdown complete  ·  %s",opponent))
+    elseif data.champion then subtitle:SetText(Fmt("%s wins the tournament",data.champion))
+    elseif data.spectated then subtitle:SetText(Fmt("%s defeated %s",data.winnerName or Tr("Winner"),opponent))
+    elseif data.outcome=="they_fled" then subtitle:SetText(Fmt("%s retreated",opponent))
+    elseif data.outcome=="fled" then subtitle:SetText(Fmt("You retreated from %s",opponent))
+    else subtitle:SetText(Fmt(win and "You defeated %s" or "You were defeated by %s",opponent)) end
     local series=data.series==true
     meta:SetShown(not series);rank:SetShown(not series);detail:SetShown(not series);strip:SetShown(not series)
     seriesScore:SetShown(series);seriesCaption:SetShown(series);seriesGlow:SetShown(series)
     if series then
         local gold=win and "|cffffd987" or "|cffe28c83"
         seriesScore:SetText(gold..data.score.."|r  |cffb9a17c:|r  |cffd1c9bc"..data.opponentScore.."|r")
-        seriesCaption:SetText("BEST OF "..data.bestOf.."  ·  UNRANKED"..(data.preview and "  ·  SIMULATED" or ""))
+        seriesCaption:SetText(Fmt(data.preview and "BEST OF %d  ·  UNRANKED  ·  SIMULATED" or "BEST OF %d  ·  UNRANKED",data.bestOf))
         seriesGlow:SetVertexColor(win and 1 or .85,win and .63 or .12,win and .18 or .07,1)
     end
     local duration=data.duration
-    meta:SetText(duration and string.format("Duel duration: %02d:%02d",math.floor(duration/60),math.floor(duration%60)) or "Duration not observed")
+    meta:SetText(duration and Fmt("Duel duration: %02d:%02d",math.floor(duration/60),math.floor(duration%60)) or Tr("Duration not observed"))
     if data.privateTournament then
-        rank.label:SetText("Tournament result")
-        detail:SetText("PRIVATE TEST  •  Awaiting organizer confirmation")
+        rank.label:SetText(Tr("Tournament result"))
+        detail:SetText(Tr("PRIVATE TEST  •  Awaiting organizer confirmation"))
     elseif data.tournament then
-        rank.label:SetText("Series: "..data.score.." - "..data.opponentScore)
-        detail:SetText("LOCAL TEST  •  "..(data.champion and "Tournament complete" or data.spectated and (data.complete and "Series complete" or "Tournament game") or data.complete and (data.advanced and "Series won" or "Series lost") or "Tournament game"))
+        rank.label:SetText(Fmt("Series: %d - %d",data.score,data.opponentScore))
+        detail:SetText(Fmt("LOCAL TEST  •  %s",Tr(data.champion and "Tournament complete" or data.spectated and (data.complete and "Series complete" or "Tournament game") or data.complete and (data.advanced and "Series won" or "Series lost") or "Tournament game")))
     else
-        rank.label:SetText(data.preview and (win and "+10 Rating" or "-9 Rating") or "Rating not confirmed")
-        detail:SetText(data.preview and "PREVIEW  •  SAMPLE DATA" or "Locally observed result")
+        rank.label:SetText(data.preview and Fmt("%+d Rating",win and 10 or -9) or Tr("Rating not confirmed"))
+        detail:SetText(Tr(data.preview and "PREVIEW  •  SAMPLE DATA" or "Locally observed result"))
     end
     statTargets=data.preview and not data.tournament and not series and sampleStats or nil
     statsSettled=false
-    for i,v in ipairs(statValues) do v:SetText("Not observed") end
+    for i,v in ipairs(statValues) do v:SetText(Tr("Not observed")) end
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end

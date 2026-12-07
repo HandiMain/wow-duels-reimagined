@@ -1,4 +1,6 @@
 local _,ns=...
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 -- All visuals consume one shared estimate; no additional positional polling.
 local U={};ns.DuelBoundaryUI=U
 local B,M,S=ns.DuelBoundary,ns.Motion,ns.Settings
@@ -104,6 +106,7 @@ local function BuildMap()
     end
     marker=Tex(overlay,"BoundaryNeedle.tga","OVERLAY");marker:SetSize(13,13);marker:Hide()
     mapCaption=ns.Style.Text(overlay,"PREVIEW",10,{1,.82,.39})
+    if ns.Localization then ns.Localization.Bind(mapCaption,"PREVIEW") end
     mapCaption:SetPoint("BOTTOM",overlay,"BOTTOM",0,6);mapCaption:Hide()
     overlay:Hide()
 end
@@ -204,8 +207,8 @@ local function PaintCompass(s)
     elseif s.predicted then desc="APPROACHING EDGE"
     elseif s.stage=="near" then desc=s.trend=="inward" and "MOVING INWARD" or "NEAR EST. EDGE" end
     if s.preview then
-        desc="PREVIEW • "..(movable and "DRAG" or (s.outside and "OUTSIDE" or s.returned and "RETURNED" or s.stage=="near" and "NEAR" or "INSIDE"))
-    end
+        desc=Fmt("PREVIEW • %s",Tr(movable and "DRAG" or (s.outside and "OUTSIDE" or s.returned and "RETURNED" or s.stage=="near" and "NEAR" or "INSIDE")))
+    else desc=Tr(desc) end
     local dynamic=S.Get("boundaryDynamicRing")~=false
     local filled=s.distance and s.radius and s.radius>0 and math.min(gaugeCount,math.max(0,math.ceil(s.distance/s.radius*gaugeCount))) or 0
     local key=(dynamic and tostring(filled) or "off")..":"..tostring(c)

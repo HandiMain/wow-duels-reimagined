@@ -3,6 +3,8 @@ local _,ns=...
 -- independent UIParent children, anchored to UIParent coordinates only.
 local U={};ns.PreparationUI=U
 local P,S,M,Style=ns.DuelPreparation,ns.Settings,ns.Motion,ns.Style
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local panel,heading,summary,advisory
 local rows,buttons={},{}
 local displayed={}
@@ -79,19 +81,19 @@ function U.Align(settled)
                 b:SetAttribute("unit",v.unit)
                 b.prepSpell=v.spell;b.prepUnit=v.unit
                 b:Show()
-                row.detail:SetText("Click to cast")
+                row.detail:SetText(Tr("Click to cast"))
             else
                 HideButton(b)
-                row.detail:SetText(v.detail or "Prepare manually")
+                row.detail:SetText(Tr(v.detail or "Prepare manually"))
             end
         else
             HideButton(b)
-            if v and v.spell and not v.resolved then row.detail:SetText(v.detail or "Prepare manually") end
+            if v and v.spell and not v.resolved then row.detail:SetText(Tr(v.detail or "Prepare manually")) end
         end
     end
 end
 local function Text(parent,text,size,color,x,y,w,h,align)
-    local t=Style.Text(parent,text,size,color)
+    local t=Style.Text(parent,Tr(text),size,color)
     t:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y);t:SetSize(w,h)
     t:SetJustifyH(align or "LEFT");t:SetWordWrap(false)
     return t
@@ -161,11 +163,11 @@ local function PaintRow(f,v,i,previous)
             f.cooldown:SetCooldown(now,deadline-now);f.cooldown:Show()
         else f.cooldown:Hide()end
     end
-    f.title:SetText(v.resolved and "Resolved" or v.title)
+    f.title:SetText(v.resolved and Tr("Resolved") or Tr(v.title))
     f.title:SetTextColor(unpack(v.resolved and green or Style.color.pale))
     if v.resolved then f.mark:Hide();f.check:Show()
     else f.check:Hide();f.mark:Show() end
-    f.detail:SetText(v.resolved and v.title or v.detail or "")
+    f.detail:SetText(Tr(v.resolved and v.title or v.detail or ""))
     f.back:SetColorTexture(v.resolved and .10 or .19,v.resolved and .22 or .12,v.resolved and .09 or .06,.86)
     f:Show()
     if changed then
@@ -212,13 +214,13 @@ function U.Layout(root,parent,kind,top,allowed)
     panel:ClearAllPoints();panel:SetPoint("TOPLEFT",parent,"TOPLEFT",14,-top)
     local height=65+#list*35
     panel:SetHeight(height)
-    heading:SetText(mode=="preview" and "Preparation Check • PREVIEW" or mode=="recovery" and "Duel Recovery" or "Duel Readiness")
-    summary:SetText(count>0 and (count..(count==1 and " readiness warning" or " readiness warnings"))
-        or (#list>0 and "Preparation updated" or "No readable warnings detected"))
+    heading:SetText(Tr(mode=="preview" and "Preparation Check • PREVIEW" or mode=="recovery" and "Duel Recovery" or "Duel Readiness"))
+    summary:SetText(count>0 and Fmt(count==1 and "%d readiness warning" or "%d readiness warnings",count)
+        or Tr(#list>0 and "Preparation updated" or "No readable warnings detected"))
     summary:SetTextColor(unpack(count>0 and amber or green))
     advisory:ClearAllPoints();advisory:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-(height-17))
-    advisory:SetText(mode=="preview" and "Sample only — no spells will be cast."
-        or "Warnings are advisory. You can still duel.")
+    advisory:SetText(Tr(mode=="preview" and "Sample only — no spells will be cast."
+        or "Warnings are advisory. You can still duel."))
     local previous={}
     for _,v in ipairs(displayed) do previous[v.key]=v end
     displayed=list

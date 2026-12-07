@@ -2,13 +2,15 @@ local _,ns=...
 -- Passive screen overlay. The detector remains the sole owner of duel state.
 local Settings,Motion=ns.Settings,ns.Motion
 local V={};ns.DuelCountdown=V
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local root=CreateFrame("Frame","DuelsReimaginedCountdown",UIParent)
 root:SetSize(480,240);root:SetPoint("CENTER",UIParent,"CENTER",0,0)
 root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel countdown",root) end
 local previewLabel=root:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
 previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
-previewLabel:SetText("COUNTDOWN PREVIEW");previewLabel:Hide()
+previewLabel:SetText("COUNTDOWN PREVIEW");if ns.Localization then ns.Localization.Bind(previewLabel,"COUNTDOWN PREVIEW") end;previewLabel:Hide()
 local animKey={}
 local timer,cycle,deadline,shown,preview,ready,unsubscribe
 local selectedStyle="impact"
@@ -91,10 +93,11 @@ local function Font(value,compact)
         path=original
         if not Apply(path,size) then path="Fonts\\FRIZQT__.TTF";Apply(path,size) end
     end
-    for _,f in ipairs(layers) do f:SetText(value) end
+    local display=value=="FIGHT!" and Tr("FIGHT!") or value
+    for _,f in ipairs(layers) do f:SetText(display) end
     -- Preserve the approved Morpheus dimensions. Exceptionally wide
     -- alternate fonts fit within the original 440-unit lettering region.
-    if path~=original then
+    if path~=original or display~=value then
         local width=Read(front.GetStringWidth,front)
         if type(width)=="number" and width>420 and width<math.huge then
             Apply(path,math.max(12,math.floor(size*420/width)))
@@ -295,7 +298,7 @@ function V.CreateEmbeddedGlyph(parent)
             renderer.Font(value,false);renderer.ResetLayers(style,value,config)
             previousStyle,previousValue,previousFont,previousMotion,previousConfig=style,value,font,reduced,config
         end
-        title:SetText("SHOWDOWN  ·  ROUND 1");title:SetShown(showdown==true);emblem:SetShown(showdown==true)
+        title:SetText(Fmt("SHOWDOWN  ·  ROUND %d",1));title:SetShown(showdown==true);emblem:SetShown(showdown==true)
         for _,t in ipairs(renderer.sparks) do t:SetShown(not Settings.Get("reduceMotion")) end
         if not Settings.Get("reduceMotion") then renderer.RenderPreset(progress,value=="FIGHT!",value) end
     end
@@ -383,7 +386,7 @@ local function Clear()
     if versus then versus:Hide() end
     tournamentFinish=nil;showdownFinish=nil;showdownRound=nil
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
-    previewLabel:SetText("COUNTDOWN PREVIEW")
+    previewLabel:SetText(Tr("COUNTDOWN PREVIEW"))
     previewLabel:ClearAllPoints();previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
 end
 local function Live(s,id)
@@ -440,7 +443,7 @@ local function BuildVersus()
     local function Text(parent,value,size,x,y,w,height,color,font)
         local label=parent:CreateFontString(nil,"OVERLAY")
         label:SetFont(font or "Fonts\\FRIZQT__.TTF",size,"")
-        label:SetText(value);label:SetTextColor(unpack(color or {1,.86,.64}))
+        if ns.Localization then ns.Localization.Bind(label,value) else label:SetText(value) end;label:SetTextColor(unpack(color or {1,.86,.64}))
         label:SetShadowColor(0,0,0,.92);label:SetShadowOffset(1,-1)
         label:SetPoint("CENTER",parent,"CENTER",x,y);label:SetSize(w,height)
         label:SetJustifyH("CENTER");label:SetWordWrap(false)
@@ -524,7 +527,7 @@ local function PaintVersus(data)
         local class=v.class
         PaintPortrait(side.portrait,v)
         local label=class and (VS_NAMES[class] or class:sub(1,1)..class:sub(2):lower()) or "Class unknown"
-        side.class:SetText(label)
+        side.class:SetText(Tr(label))
         side.rating:SetText(v.rating and tostring(v.rating) or "")
         local color=VS_COLORS[class] or {1,.72,.35}
         side.shade:SetVertexColor(.028+color[1]*.09,.025+color[2]*.09,.025+color[3]*.09,1)
@@ -751,7 +754,7 @@ local function StartPreview(final)
     local now=Now();if not now then return false,"Preview unavailable" end
     Clear();preview=true;deadline=now+3;selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
     tournamentFinal=final==true
-    if tournamentFinal then previewLabel:SetText("LOCAL TEST - TOURNAMENT FINAL") end
+    if tournamentFinal then previewLabel:SetText(Tr("LOCAL TEST - TOURNAMENT FINAL")) end
     Tick()
     return true
 end
@@ -765,7 +768,7 @@ function V.PreviewRanked()
     local now=Now();if not now then return false,"Countdown unavailable." end
     Clear();preview=true;rankedPreview=true;deadline=now+3
     selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
-    previewLabel:SetText("RANKED PREVIEW - SIMULATED");Tick()
+    previewLabel:SetText(Tr("RANKED PREVIEW - SIMULATED"));Tick()
     return true
 end
 SetupShowdown=function(round)
@@ -779,7 +782,7 @@ SetupShowdown=function(round)
         showdownEmblem:SetSize(40,40);showdownEmblem:SetPoint("BOTTOM",showdownTitle,"TOP",0,2)
     end
     liveRenderer.SetShowdown(showdownEmblem,showdownTitle)
-    showdownRound=round;showdownTitle:SetText("SHOWDOWN  ·  ROUND "..tostring(round))
+    showdownRound=round;showdownTitle:SetText(Fmt("SHOWDOWN  ·  ROUND %d",round))
     showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1);showdownTitle:Show();showdownEmblem:Show()
 end
 function V.PreviewShowdown(round,finish)
@@ -791,7 +794,7 @@ function V.PreviewShowdown(round,finish)
     Clear()
     SetupShowdown(round)
     showdownFinish=type(finish)=="function" and finish or nil
-    preview=true;deadline=now+3;selectedStyle="showdown";previewLabel:SetText("SHOWDOWN PREVIEW - SIMULATED");Tick()
+    preview=true;deadline=now+3;selectedStyle="showdown";previewLabel:SetText(Tr("SHOWDOWN PREVIEW - SIMULATED"));Tick()
     return true
 end
 function V.CancelShowdownPreview()if preview and showdownRound then Clear()end end
@@ -802,7 +805,7 @@ end
 function V.PreviewTournament(finish,final)
     if type(finish)~="function" or tournamentFinish or layoutDraft or not Settings.Get("duelCountdownVisual") then return false,"Countdown unavailable." end
     local ok,why=StartPreview(final==true)
-    if ok then tournamentFinish=finish;previewLabel:SetText(final==true and "LOCAL TEST - TOURNAMENT FINAL" or "LOCAL TEST - TOURNAMENT") end
+    if ok then tournamentFinish=finish;previewLabel:SetText(Tr(final==true and "LOCAL TEST - TOURNAMENT FINAL" or "LOCAL TEST - TOURNAMENT")) end
     return ok,why
 end
 function V.GetDiagnosticResources()
