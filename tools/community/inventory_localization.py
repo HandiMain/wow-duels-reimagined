@@ -21,11 +21,15 @@ TOKEN = re.compile(
     r"""|(?P<quoted>"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')""",
     re.DOTALL,
 )
+# Names of observed helpers are hints only. In particular, Style.Text,
+# ordinary Text constructors and string.format do not prove localization.
 LOOKUP = re.compile(
-    r"(?:\bL|\bF|\b(?:[A-Za-z_]\w*\.)?(?:Localization\.)?"
+    r"(?:(?<![\w.:])(?:L|F|Tr|Fmt)\b|"
+    r"\b(?:[A-Za-z_]\w*\.)*Localization\."
     r"(?:Text|Format|HandbookText|HandbookFormat))\s*\(\s*$"
 )
 BIND = re.compile(r"\b(?:[A-Za-z_]\w*\.)*Localization\.Bind\s*\([^,\n]+,\s*$")
+BIND_ALIAS = re.compile(r"(?<![\w.:])(?:Bind|BindText)\s*\([^,\n]+,\s*$")
 # Only direct render call signatures, not arbitrary fields named "title".
 RENDER = re.compile(r"(?:\bSetText|\bSetFormattedText|\bAddLine|\bAddMessage|\bSetLabel)\s*\(\s*$")
 IMAGE = {".png", ".blp", ".tga", ".jpg", ".jpeg", ".webp"}
@@ -53,7 +57,7 @@ def rows_for_lua(path, text):
             kind = "literal_review"
             if BIND.search(prefix):
                 kind = "explicit_static_binding"
-            elif LOOKUP.search(prefix):
+            elif LOOKUP.search(prefix) or BIND_ALIAS.search(prefix):
                 kind = "possible_lookup"
             elif RENDER.search(prefix):
                 kind = "direct_render_review"

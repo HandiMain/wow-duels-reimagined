@@ -29,6 +29,30 @@ local d='escaped\\' quote'
         self.assertEqual(rows[4][2], '"-- inside a string"')
         self.assertEqual(rows[5][6], "UI")
 
+    def test_lookup_hints_do_not_claim_coverage(self):
+        text = '''Tr("Caption")
+Fmt("Count %d", n)
+BindText(label, "Early caption")
+Bind(label, "Other caption")
+ns.Localization.Text("Qualified")
+ns.Localization.HandbookFormat("Chapter %d", n)
+S.Text("Raw constructor")
+Text("Ordinary text")
+string.format("Raw %d", n)
+obj.Tr("Unrelated member")
+label:SetText("Visible")
+ns.Localization.Bind(label,"Explicit binding")
+'''
+        rows = list(rows_for_lua("DuelsReimagined/UI/Sample.lua", text))
+        self.assertEqual(len(rows), 12)
+        self.assertEqual([r[5] for r in rows], [
+            "possible_lookup", "possible_lookup", "possible_lookup",
+            "possible_lookup", "possible_lookup", "possible_lookup",
+            "literal_review", "literal_review", "literal_review", "literal_review",
+            "direct_render_review", "explicit_static_binding",
+        ])
+        self.assertTrue(all(r[7] == "needs_context_review" for r in rows))
+
     def test_metadata_and_artwork(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
