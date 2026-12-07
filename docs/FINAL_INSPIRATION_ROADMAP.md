@@ -4,7 +4,7 @@ Established 2026-12-07. **220 candidates, exactly 20 per new reference. IDEA / U
 
 ## Resume here
 
-- **Active addon: Outfitter (3 of 11). Next candidate: OF04 — Weapon pair comparison (overall position 044/220; original ID F033).** GoodRange and MetaCodex closed; complete OF01–OF20 before moving to DeathNote. Then proceed through the remaining addon sections in the order below.
+- **Active addon: Outfitter (3 of 11). Next candidate: OF05 — Exact item instance comparison (overall position 045/220; original ID F034).** GoodRange and MetaCodex closed; complete OF01–OF20 before moving to DeathNote. Then proceed through the remaining addon sections in the order below.
 - **Resume by source ID**, not by original F number. Original F IDs are preserved as immutable historical cross-references; they no longer determine discussion order. Overall position is a navigation aid only. Never renumber or silently delete a candidate. Record DECISION (SKIP / SCRAP / DEFER / CONCEPT APPROVED / BUILD AUTHORIZED), status and evidence in the candidate row or an appended decision log, then advance the pointer within the active addon.
 - New chat: read this file, identify the active addon and next source ID, and reopen only the active reference archive if needed. Keep Polestar as the primary standing reference; reopen its relevant files before meaningful decisions. Use EllesmereUI or other references only where relevant. Check available attachments/project files before requesting a reupload. Do not require all eleven archives again. If a necessary source is inaccessible, state that rather than claiming inspection.
 - Priority is potential player value, not release requirement. H/M/L = high/medium/low potential; second letter = estimated complexity. Source sequence takes precedence over priority ranking for discussion; release blockers still outrank optional work. No promise to build all 220. Tiny/similar candidates may be discussed together only with owner approval. If another roadmap already contains equivalent work, skip or explicitly extend it; do not revive prior skips under a renamed feature. Cross-dependent ideas are independent decisions; a skipped prerequisite requires reconsideration, not automatic activation.
@@ -114,7 +114,7 @@ Then wait for the owner to decide. Major UI concepts and explicit build approval
 | 041 | OF01 | F006 | Personal loadout labels | H/L | SKIP |
 | 042 | OF02 | F134 | Slot participation mask | M/M | SKIP |
 | 043 | OF03 | F032 | Loadout slot completeness | H/L | SKIP |
-| 044 | OF04 | F033 | Weapon pair comparison | H/M | UNDECIDED |
+| 044 | OF04 | F033 | Weapon pair comparison | H/M | SKIP |
 | 045 | OF05 | F034 | Exact item instance comparison | H/M | UNDECIDED |
 | 046 | OF06 | F035 | Duplicate-slot matching | H/M | UNDECIDED |
 | 047 | OF07 | F036 | Gear delta preview | H/M | UNDECIDED |
@@ -675,3 +675,5 @@ These are the initial candidate descriptions, not the full per-candidate discuss
 2026-12-07 — Owner skipped OF02. No runtime change. Next OF03.
 
 2026-12-07 — Owner skipped OF03. No runtime change. Next OF04.
+
+2026-12-07 — Owner skipped OF04. No runtime change. Next OF05.
