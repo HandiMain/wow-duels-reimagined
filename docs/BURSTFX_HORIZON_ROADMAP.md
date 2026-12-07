@@ -575,15 +575,18 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 - **Reference leads and existing owners:** modules/Augment/Alerts/AugmentAlertsDurability.lua 1–100; DR Core/PreparationRules.lua, DuelPreparation.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
-### H17 — Gear Difference Review
+### H17 — Loadout Evolution & Build Comparison
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Combat Review / visual. **Priority:** High. **Complexity / gates:** Medium.
+**Decision / status:** BUILD AUTHORIZED / IMPLEMENTED-UNTESTED. **Area:** Combat Review / visual. **Priority:** High. **Complexity / gates:** Medium.
 
 - **What / behavior:** Show meaningful slot changes between existing loadout snapshots and supported local gear context.
 - **Why useful:** Understand changed equipment when comparing duels, rather than scrolling full gear lists.
 - **How we would improve/adapt it:** Extend S08's existing snapshot/Comparison projection; exact item/slot IDs and readable item info, no current item data presented as old snapshot, no universal gear score or inferred PvP effectiveness. Hide unchanged slots and expand on click. No new storage owner or remote inspect spam.
 - **Reference leads and existing owners:** modules/Essence/EssenceCore.lua 410–493; modules/Insight/InsightItemTooltip.lua 46–57, 264–312; Polestar/Gear/Tooltip.lua; DR Core/CombatRecorder.lua loadout, UI/CombatReviewDashboard.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+
+- Approved default-window Loadout concept: Overview retained; Compare Builds and Evolution internal tabs. Read-only existing snapshots, exact item identity/paired swaps, observed item-level and link variants, partial/unknown handling, compatible talent ranks and PvP selections, existing metric policy, explicit current snapshot via recorder, retained recent/saved history. No new storage or live sample data. Polestar Gear/Tooltip.lua (item info), Horizon EssenceCore.lua (quality, inventory tooltip) inspected. Exact enchant/gem attribution and talent-tree node jumping deferred pending client/schema verification; no inferred opponent identity or causation. Offline comparison regression added. In-game visual check and CI pending.
 
 ### H18 — Native Player Tooltip Duel Summary
 

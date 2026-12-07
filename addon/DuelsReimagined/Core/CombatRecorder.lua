@@ -611,6 +611,15 @@ end,"LOCAL_TEST",{
 })
 ns.CombatRecorder=R
 R.ValidateTestRecord=Validate
+-- Explicit read-only current comparison. Never writes a historical snapshot.
+function R.ReadCurrentLoadout()
+    local client=ns.Client.Kind()
+    if client~="retail" and client~="forever" or R.IsActive() then return nil end
+    local ok,combat=Safety.ReadFive(InCombatLockdown)
+    if not ok or combat~=false then return nil end
+    local good,value=pcall(CaptureLoadout,_G,client)
+    if good then return value,client end
+end
 function R.NewSandbox(api,detector,client)return Build(api,detector,client,nil,nil,nil,"SIMULATED")end
 local login=CreateFrame("Frame")
 login:RegisterEvent("PLAYER_LOGIN")

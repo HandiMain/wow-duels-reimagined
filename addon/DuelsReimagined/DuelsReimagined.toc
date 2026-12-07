@@ -31,6 +31,7 @@ Core\Diagnostics.lua
 Core\CombatReviewMetrics.lua
 Core\BurstReview.lua
 Core\CombatRecorder.lua
+Core\LoadoutEvolution.lua
 Core\DuelMeterResearch.lua
 Core\AbilityKnowledge.lua
 Core\CombatReviewAnalysis.lua
@@ -139,6 +140,7 @@ UI\BurstReviewUI.lua
 UI\CombatReviewUI.lua
 UI\CombatMetricsUI.lua
 UI\CombatComparisonUI.lua
+UI\LoadoutEvolution.lua
 UI\CombatReviewDashboard.lua
 UI\CombatReviewPage.lua
 UI\Navigation.lua

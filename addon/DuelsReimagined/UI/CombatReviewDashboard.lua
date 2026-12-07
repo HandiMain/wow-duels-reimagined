@@ -1173,7 +1173,7 @@ function D.New(parent,onLayout)
         elseif tab==3 then
             y=library.DrawComparison(width)
         elseif tab==5 then
-            if not loadout then loadout=NewLoadout(page,function()library.DetailOffset(0);relayout()end);loadout.root:SetPoint("TOPLEFT",page,"TOPLEFT",0,0) end
+            if not loadout then loadout=ns.LoadoutEvolutionUI.New(page,NewLoadout,function()library.DetailOffset(0);relayout()end);loadout.root:SetPoint("TOPLEFT",page,"TOPLEFT",0,0) end
             y=loadout.Draw(record,revision,width)
         elseif tab==4 then
             Add("Dual Perspective","Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat.")
