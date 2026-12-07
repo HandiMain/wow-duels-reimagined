@@ -64,7 +64,7 @@ assert(not appearance.scrollOwner.shown and not previewPanel.shown)
             self.assertIn("function Widgets."+kind+"(",w)
         self.assertIn("self.description:SetShown(not compact)",w)
         self.assertIn("if self.compact then",w)
-        self.assertIn("self.description:GetText() or detail",w)
+        self.assertIn("self.description:GetText() or RowText(row,detail)",w)
         self.assertNotIn('SetScript("OnUpdate"',w[:w.index("function Widgets.ScrollBar(")])
     def test_rows_have_one_layout_owner_and_audio_is_grouped(self):
         o=read("UI/Options.lua")

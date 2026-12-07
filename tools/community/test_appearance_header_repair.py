@@ -16,7 +16,7 @@ class AppearanceHeaderRepairTests(unittest.TestCase):
     def test_appearance_palette_retained_and_all_text_uses_shared_font(self):
         self.assertIn("DuelOptionsIcons.tga", SOURCE)
         self.assertIn('mark:SetSize(28,28)', SOURCE)
-        self.assertIn('local name=Style.Text(header,title,20,C.pale)', SOURCE)
+        self.assertIn('local name=BindText(Style.Text(header,title,20,C.pale),title)', SOURCE)
         self.assertNotIn(':SetFont(', SOURCE)
         self.assertNotIn(':CreateFontString(', SOURCE)
 
