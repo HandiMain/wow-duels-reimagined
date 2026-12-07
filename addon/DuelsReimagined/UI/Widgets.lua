@@ -639,37 +639,49 @@ do
     local function Tile(parent,w,h,flagW,flagH)
         local b=CreateFrame("Button",nil,parent)
         b:SetSize(w,h);b:RegisterForClicks("LeftButtonUp")
-        Style.Plate(b,"dark",{corner=7})
-        local selected=Style.FeedbackOverlay(b,{corner=7,inset=1,fill=C.goldDim,edge=C.gold,shine=.30,rim=.9})
-        selected:SetAlpha(0)
-        local hover=Style.FeedbackOverlay(b,{corner=7,inset=1,fill=C.goldDim,edge=C.gold,shine=.20,rim=.65})
-        hover:SetAlpha(0)
-        b.flag=b:CreateTexture(nil,"OVERLAY",nil,2)
+        -- Flag faces contain their own sculpted metal surround. Keep the
+        -- selected relief and hover above the face, rather than behind it.
+        b.flag=b:CreateTexture(nil,"ARTWORK",nil,2)
         b.flag:SetSize(flagW,flagH);b.flag:SetPoint("CENTER")
+        local rim=b:CreateTexture(nil,"OVERLAY",nil,3)
+        Flag(rim,{cell=13})
+        rim:SetSize(flagW+2,flagH+2);rim:SetPoint("CENTER")
+        local selected={alpha=0}
+        function selected:SetAlpha(v) self.alpha=v;rim:SetAlpha(v) end
+        selected:SetAlpha(0)
+        local hover=Style.FeedbackOverlay(b,{corner=7,inset=1,fill=C.gold,edge=C.gold,shine=.28,rim=.9})
+        hover:SetAlpha(0)
         b.selected=selected;b.hover=hover
-        Widgets.PressFeedback(b,hover,{hoverAlpha=.36,clickAlpha=.52})
+        Widgets.PressFeedback(b,hover,{hoverAlpha=.52,clickAlpha=.68})
         return b
     end
     local function Build(owner)
         choiceCounter=choiceCounter+1
         local name="DuelsReimaginedChoicePopup"..choiceCounter
         local p=CreateFrame("Frame",name,owner)
-        p:SetSize(244,180);p:SetClampedToScreen(true);p:EnableMouse(true);p:Hide()
+        p:SetSize(262,196);p:SetClampedToScreen(true);p:EnableMouse(true);p:Hide()
         if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,name) end
-        Style.Skin(p,C.window,{corner=10,edge=C.gold,shine=.25,shade=.35,rim=.9})
-        Style.Plate(p,"dark",{corner=10,center=false,layer="BORDER",sublevel=2})
+        -- The same sculpted copper rim used by the main window, with a
+        -- recessed artwork panel instead of the flat generic menu outline.
+        Style.Plate(p,"cardBody",{corner=15,layer="BACKGROUND",sublevel=0})
+        Style.Plate(p,"shellCopper",{corner=18,center=false,layer="BORDER",sublevel=4})
         p.tiles={}
         for i,choice in ipairs(ns.Localization.GetChoices()) do
-            local b=Tile(p,49,38,38,25)
-            if choice.key=="auto" then
-                b:SetPoint("BOTTOM",p,"BOTTOM",0,7)
+            local automatic=choice.key=="auto"
+            local b=automatic and Tile(p,66,42,60,40) or Tile(p,54,38,52,35)
+            if automatic then
+                b:SetPoint("BOTTOM",p,"BOTTOM",0,10)
                 for _,side in ipairs({-1,1})do
                     local line=p:CreateTexture(nil,"ARTWORK")
-                    line:SetColorTexture(.65,.43,.20,.8);line:SetSize(60,1)
-                    line:SetPoint("BOTTOM",p,"BOTTOM",side*66,26)
+                    line:SetColorTexture(.80,.54,.24,.92);line:SetSize(63,1)
+                    line:SetPoint("BOTTOM",p,"BOTTOM",side*77,30)
+                    local gem=p:CreateTexture(nil,"ARTWORK",nil,1)
+                    gem:SetColorTexture(1,.75,.30,1);gem:SetSize(4,4)
+                    gem:SetPoint("CENTER",line,"CENTER")
+                    if gem.SetRotation then gem:SetRotation(math.pi/4) end
                 end
             else
-                b:SetPoint("TOPLEFT",p,"TOPLEFT",12+((i-1)%4)*57,-10-math.floor((i-1)/4)*40)
+                b:SetPoint("TOPLEFT",p,"TOPLEFT",14+((i-1)%4)*60,-12-math.floor((i-1)/4)*43)
             end
             Flag(b.flag,choice)
             b:SetScript("OnClick",function()
@@ -703,7 +715,7 @@ do
     end
     function Widgets.LanguageSelector(parent,owner,scope,onChange,beforeOpen)
         if not ns.Localization then return nil end
-        local b=Tile(parent,scope=="handbook" and 54 or 48,scope=="handbook" and 32 or 29,32,21)
+        local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,48,29,43,29)
         -- The closed button is a flag only, without letters or a label.
         function b.Refresh()
             Flag(b.flag,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)))

@@ -155,6 +155,13 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertTrue(all(alpha == 255 for alpha in tile[3::4]))
             tiles.append(tile)
         self.assertEqual(len(set(tiles)), 13)  # custom auto is its own cell
+        # Visual-only relief in cell 13: solid gold rim and transparent
+        # center, with no additional selectable language.
+        rim = b"".join(data[18 + ((204 + row) * 256 + 66) * 4:
+                            18 + ((204 + row) * 256 + 126) * 4]
+                       for row in range(40))
+        self.assertEqual(rim[(20 * 60 + 30) * 4 + 3], 0)
+        self.assertGreater(max(rim[3::4]), 200)
         source = (ADDON / "Core/Localization.lua").read_text(encoding="utf-8")
         self.assertIn('{"auto","Automatic",12}', source)
         widgets = (ADDON / "UI/Widgets.lua").read_text(encoding="utf-8")

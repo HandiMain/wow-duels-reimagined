@@ -43,6 +43,7 @@ local function Text(parent,value,size,color,display,center)
     local f=S.Text(parent,L(value),size,color,false,display and "display" or nil)
     f:SetJustifyH(center and "CENTER" or "LEFT");f:SetJustifyV("TOP");f:SetWordWrap(true)
     labels[#labels+1]=f
+    if value~="" then staticLabels[f]=value end
     return f
 end
 -- The footer retains the shared authored bronze controls.
@@ -53,6 +54,7 @@ local function Button(parent,value,fn,key,danger)
         textOnly=not key,danger=danger,labelColor=controlText,labelSize=14,outline=false,
     })
     b.bookSkin=skin;labels[#labels+1]=b.label
+    staticLabels[b.label]=value
     b:SetScript("OnClick",fn)
     return b
 end
@@ -127,7 +129,6 @@ local function Render()
     page.chapterEmblem:SetTexCoord(u,u+.125,v,v+.125)
     for label,english in pairs(staticLabels) do label:SetText(L(english)) end
     for i,b in ipairs(bookmarks) do
-        b.label:SetText(L(chapters[i].short))
         b:SetAlpha(1)
         b.selected:SetAlpha(i==index and 1 or 0)
         b.label:SetTextColor(unpack(i==index and {1,.92,.72,1} or {.88,.74,.53,1}))
@@ -274,6 +275,11 @@ local function Turn(direction)
     elseif spread>1 then StartTurn(index,spread-1)
     elseif index>1 then StartTurn(index-1,#chapters[index-1].spreads) end
 end
+-- Keep the language repaint outside the already large constructor.
+function H.RefreshLanguage()
+    if not frame or not frame:IsShown() then return end
+    FinishTurn();SnapWindow();Render()
+end
 local function Build()
     if frame then return end
     chapters=ns.HandbookChapters(ns.Client.IsRetail())
@@ -291,7 +297,6 @@ local function Build()
     local leftTitle=Text(f,"The Duelist's",17,{1,.84,.48,1},true,true)
     local rightTitle=Text(f,"Handbook",17,{1,.84,.48,1},true,true)
     At(leftTitle,f,artX+291,57,130,28);At(rightTitle,f,artX+541,57,130,28)
-    staticLabels[leftTitle]="The Duelist's";staticLabels[rightTitle]="Handbook"
     S.ConstrainText(leftTitle,130,28,11);S.ConstrainText(rightTitle,130,28,11)
     -- The index sits against the cover. Selected tabs extend toward the paper.
     local mount=f:CreateTexture(nil,"ARTWORK",nil,-2)
@@ -316,9 +321,7 @@ local function Build()
     grip:SetScript("OnDragStop",StopDrag)
     grip:HookScript("OnHide",StopDrag)
     if ns.Widgets.LanguageSelector then
-        local language=ns.Widgets.LanguageSelector(f,f,"handbook",function()
-            FinishTurn();SnapWindow();Render()
-        end,function()
+        local language=ns.Widgets.LanguageSelector(f,f,"handbook",H.RefreshLanguage,function()
             if Blocked() or closing then return false end
             FinishTurn();StopDrag();return true
         end)
@@ -381,7 +384,6 @@ local function Build()
     leaf:Hide();leaf:SetAlpha(0)
     local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
     back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
-    staticLabels[skip.label]="Skip Tutorial";staticLabels[back.label]="<  Back"
     nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
     number=Text(f,"",13,muted,false,true);At(number,f,artX+283,533,205,20);S.ConstrainText(number,205,20,10)
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end

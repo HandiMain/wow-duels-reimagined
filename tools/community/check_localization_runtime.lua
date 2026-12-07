@@ -104,6 +104,7 @@ local function Frame(kind,name,parent)
     function f:GetFrameLevel()return self.level end
     function f:SetFrameLevel(v)self.level=v end
     function f:SetAlpha(v)self.alpha=v end
+    function f:SetSize(w,h)self.w,self.h=w,h end
     function f:SetTexture(v)self.texture=v end
     function f:SetTexCoord(...)self.uv={...}end
     function f:CreateTexture()return Frame("Texture",nil,self)end
@@ -142,6 +143,10 @@ assert(first.flag.uv[1]==2.5/256 and first.flag.uv[3]==204.5/256,"main auto flag
 first:Fire("OnClick")
 local popup=_G[UISpecialFrames[#UISpecialFrames]]
 assert(popup:IsShown() and #popup.tiles==13 and popup.tiles[13].button.selected.alpha==.90)
+assert(popup.w==262 and popup.h==196)
+assert(popup.tiles[1].button.flag.w==52 and popup.tiles[13].button.flag.w==60)
+assert(first.flag.w==43 and second.flag.w==48)
+assert(popup.tiles[1].button.selected.alpha==0 and popup.tiles[13].button.selected.alpha==.90)
 assert(popup.tiles[2].button.tooltip().title=="Lietuvių")
 popup.tiles[2].button:Fire("OnClick")
 assert(not popup:IsShown() and S.Get("addonLanguage")=="ltLT" and not S.NeedsReload())
