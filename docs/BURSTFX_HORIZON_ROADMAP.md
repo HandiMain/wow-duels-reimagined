@@ -4,7 +4,7 @@ Established 2026-12-06. Owner requested a new, uncapped brainstorm: first Handi'
 
 ## Resume here
 
-- **Next candidate: H20 — Pending Invitation Drawer.** H19 skipped; H17 and H18 implemented, automated checks passed; live verification pending.
+- **Next candidate: st evidence here..** H20 skipped by owner.
 
 - **Next candidate: B09 — integrated burst comparison extension / IMPLEMENTED-UNTESTED.** B08 visual layout accepted by owner on 2026-12-06; live aura evidence remains unverified. B08 visual polish baseline `49328f3` passed workflow 47660645347. Temporary visual sample and command removed in this cleanup; offline regression fixtures retained.
 - B04 visual behavior accepted; B05 reverted by owner; B06 interface click feedback accepted (live duel audio arbitration still unverified); B07 permanently skipped (BurstFX reference only).
@@ -615,7 +615,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H20 — Pending Invitation Drawer
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** New interaction / reconsideration. **Priority:** Medium–high. **Complexity / gates:** High; cross-owner stale state.
+**Decision / status:** SKIPPED — owner decision 2026-12-07. **Area:** New interaction / reconsideration. **Priority:** Medium–high. **Complexity / gates:** High; cross-owner stale state.
 
 - **What / behavior:** One compact view of currently actionable duel/series/practice/tournament invitations.
 - **Why useful:** Recover an invitation if the transient notification is gone, without a chat inbox.
