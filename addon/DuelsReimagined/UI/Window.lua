@@ -142,6 +142,8 @@ local function Drag(handle)
         Motion.Stop(snapKey)
     end)
 end
+-- Temporary overlays can expose their title as a normal main-window drag handle.
+Window.BindDragHandle=Drag
 frame:HookScript("OnHide", function()
     HideGuides()
     Motion.Stop(snapKey)

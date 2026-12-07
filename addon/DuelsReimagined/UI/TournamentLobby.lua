@@ -1,32 +1,97 @@
 local _,ns=...
 local U={};ns.TournamentLobbyUI=U
 local S,C=ns.Style,ns.Style.color
-local views={};local simulation
+local views={};local simulation,simulationAction,refreshing
+local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentOverviewArt.png"
+local crops={crest={0,112,151,125},swords={320,112,59,52},calendar={576,112,39,40},check={480,112,43,40},flag={656,112,82,110},banner={0,0,456,100},trophy={160,112,154,128},info={576,160,37,35}}
+local green={.65,.88,.36,1}
 local function At(f,p,x,y,w,h)f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))end
-local function Text(p,size,color)local t=S.Text(p,"",size,color);t:SetJustifyH("LEFT");t:SetWordWrap(true);return t end
-local function Button(p,label,fn)local b=S.Action(p,label,"footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false});b:SetScript("OnClick",fn);return b end
-local function Model(v)return v.simulated and simulation or ns.TournamentLobby.Live()end
+local function Text(p,size,color)local t=S.Text(p,"",size,color);t:SetJustifyH("LEFT");t:SetJustifyV("TOP");t:SetWordWrap(true);return t end
+local function Label(t,p,x,y,w,h,value,color)
+    At(t,p,x,y,w,h);t:SetText(value or "");if color then t:SetTextColor(unpack(color))end
+end
+local function Art(p,key,layer)
+    local t=p:CreateTexture(nil,layer or "ARTWORK");local r=crops[key]
+    t:SetTexture(ART);t:SetTexCoord(r[1]/1024,(r[1]+r[3])/1024,r[2]/512,(r[2]+r[4])/512)
+    if ns.Chrome then ns.Chrome.Sharp(t)end
+    return t
+end
+local function Panel(p,color,edge,name)
+    local f=CreateFrame("Frame",name,p)
+    S.Skin(f,color or C.body,{corner=9,edge=edge or C.goldDim,light=C.goldDim,dark=C.window,shine=.12,shade=.16,rim=.9})
+    return f
+end
+local function Button(p,label,fn,primary)
+    local b=S.Action(p,label,"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false,fontSize=14,minimumFont=11,refitOnText=true})
+    b:SetScript("OnClick",fn);return b
+end
+local function Model(v)if v.simulated then return simulation end;return ns.TournamentLobby.Live()end
+local function CanInput(p)
+    local readable,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
+    return p and p.online and readable and combat==false
+end
 local function Send(v,kind,retry)
+    if not CanInput(Model(v) and Model(v).Snapshot())then return false,"Chat unavailable." end
     if v.simulated then return simulation.Send(kind,retry)end
     return ns.TournamentLobby.Send(kind,retry)
 end
 local function OpenMap(v)
-    local model=Model(v)
+    local model=Model(v);if not model then return end
     if v.floating then v.frame:Hide()end
     ns.TournamentMeetingMap.View(function()local p=model.Snapshot();return p and p.meeting end,v.simulated==true)
 end
+local function OpenMatch(v)
+    if v.simulated then if simulationAction then simulationAction("brackets")end
+    else ns.Navigation.SelectKey("tournaments","my-tournament")end
+end
+local function CheckIn(v)
+    if v.simulated then if simulationAction then simulationAction("checkin")end
+    else ns.TournamentSession.Command("checkin")end
+end
+local function Scroll(p)
+    local scroll=CreateFrame("ScrollFrame",nil,p);scroll:EnableMouseWheel(true)
+    local content=CreateFrame("Frame",nil,scroll);content:SetSize(300,100);scroll:SetScrollChild(content)
+    scroll:SetScript("OnMouseWheel",function(self,d)self:SetVerticalScroll(math.max(0,math.min(self:GetVerticalScrollRange(),self:GetVerticalScroll()-d*44)))end)
+    return scroll,content
+end
+local function Card(p,key)
+    local c=Panel(p,C.nav);c.icon=Art(c,key);c.title=Text(c,15,C.pale);c.detail=Text(c,12,C.text)
+    return c
+end
+local function CardLayout(c,p,x,y,w,h,title,detail)
+    At(c,p,x,y,w,h);At(c.icon,c,10,9,30,30)
+    Label(c.title,c,48,8,w-58,22,title)
+    Label(c.detail,c,48,29,w-58,h-31,detail)
+end
 local function New(parent,floating)
-    local f=CreateFrame("Frame",floating and "DuelsReimaginedTournamentChat" or nil,parent);f:Hide()
-    S.Skin(f,C.body,{corner=8,edge=C.goldDim,light=C.goldDim,dark=C.window,shade=.15,shine=.10})
-    local v={frame=f,rows={},floating=floating}
-    v.title=Text(f,20,C.pale);v.status=Text(f,12,C.muted);v.pinned=Text(f,14,C.pale);v.note=Text(f,12,C.muted);v.roster=Text(f,13,C.text)
-    v.scroll=CreateFrame("ScrollFrame",nil,f);v.scroll:EnableMouseWheel(true)
-    v.content=CreateFrame("Frame",nil,v.scroll);v.content:SetSize(300,100);v.scroll:SetScrollChild(v.content)
-    v.scroll:SetScript("OnMouseWheel",function(self,d)self:SetVerticalScroll(math.max(0,math.min(self:GetVerticalScrollRange(),self:GetVerticalScroll()-d*44)))end)
-    v.edit=CreateFrame("EditBox",nil,f);v.edit:SetAutoFocus(false);v.edit:SetMaxBytes(180)
+    local f=Panel(parent,C.window,nil,floating and "DuelsReimaginedTournamentChat" or nil);f:Hide()
+    if floating then
+        S.Plate(f,"shellCopper",{corner=22,layer="ARTWORK",sublevel=1})
+    end
+    local v={frame=f,rows={},people={},floating=floating}
+    v.head=CreateFrame("Frame",nil,f);S.LitBand(v.head,C.header,{brightness=.12,edge=C.shellEdge})
+    v.logo=Art(v.head,"swords")
+    v.title=Text(v.head,20,C.pale);v.status=Text(v.head,12,C.muted)
+    v.info=Panel(f);v.crest=Art(v.info,"crest");v.eventName=Text(v.info,18,C.pale);v.eventName:SetJustifyH("CENTER")
+    v.infoText=Text(v.info,13,C.text)
+    v.banner=Art(v.info,"banner");v.banner:SetAlpha(.7)
+    v.chat=Panel(f);v.roster=Panel(f);v.rosterTitle=Text(v.roster,16,C.pale)
+    v.rosterNote=Text(v.roster,11,C.muted)
+    v.rosterScroll,v.rosterContent=Scroll(v.roster)
+    v.pinned=Card(v.chat,"flag");v.pinnedArt=Art(v.pinned,"banner","BACKGROUND");v.pinnedArt:SetAlpha(.24)
+    v.meeting=Card(v.chat,"info");v.event=Card(v.chat,"check")
+    v.scroll,v.content=Scroll(v.chat)
+    v.empty=Text(v.content,15,C.muted);v.empty:SetJustifyH("CENTER")
+    v.note=Text(v.chat,12,C.muted)
+    v.edit=CreateFrame("EditBox",nil,v.chat);v.edit:SetAutoFocus(false);v.edit:SetMaxBytes(180)
     v.edit:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",14,"");S.BindFont(v.edit,14)
-    v.edit:SetTextColor(unpack(C.text));v.edit:SetTextInsets(6,6,0,0);S.Fill(v.edit,C.nav);S.Border(v.edit,C.goldDim)
-    v.edit:SetScript("OnTextChanged",function(self,user)if user then Model(v).Draft(self:GetText())end end)
+    v.edit:SetTextColor(unpack(C.text));v.edit:SetTextInsets(10,8,0,0);S.Skin(v.edit,C.nav,{corner=5,edge=C.goldDim,shine=.06,shade=.10})
+    v.placeholder=Text(v.chat,13,C.muted);v.placeholder:SetJustifyV("MIDDLE")
+    v.edit:SetScript("OnTextChanged",function(self,user)
+        local m=Model(v);if user and m then m.Draft(self:GetText())end
+        v.placeholder:SetShown(self:GetText()=="" and not self:HasFocus())
+    end)
+    v.edit:SetScript("OnEditFocusGained",function()v.placeholder:Hide()end)
     v.edit:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
     v.edit:SetScript("OnHide",function(self)self:ClearFocus()end)
     v.edit:SetScript("OnEditFocusLost",function()U.Refresh()end)
@@ -35,99 +100,212 @@ local function New(parent,floating)
         U.Refresh();v.note:SetText(ok and "Message submitted." or why or "Unavailable.")
     end
     v.edit:SetScript("OnEnterPressed",function()Submit("N")end)
-    v.send=Button(f,"Send",function()Submit("N")end)
-    v.pin=Button(f,"Pin",function()Submit("P")end)
-    v.announce=Button(f,"Announce",function()Submit("A")end)
-    v.mode=Button(f,"Announce only",function()Submit("C")end)
-    v.retry=Button(f,"Retry",function()Submit(nil,true)end)
-    v.discard=Button(f,"Discard",function()Model(v).Discard()end)
-    v.map=Button(f,"Meeting Zone",function()OpenMap(v)end)
-    v.peer=Button(f,"Test peer message",function()
+    v.send=Button(v.chat,"Send",function()Submit("N")end,true)
+    v.pin=Button(v.chat,"Pin",function()Submit("P")end)
+    v.announce=Button(v.chat,"Announce",function()Submit("A")end)
+    v.mode=Button(v.chat,"Announce only",function()Submit("C")end)
+    v.retry=Button(v.chat,"Retry",function()Submit(nil,true)end)
+    v.discard=Button(v.chat,"Discard",function()local m=Model(v);if m then m.Discard()end end)
+    v.map=Button(v.meeting,"Show on Map",function()OpenMap(v)end)
+    v.peer=Button(v.chat,"Test peer",function()
         if v.simulated and simulation then local ok,why=simulation.SimulatePeer();if not ok then v.note:SetText(why or "Peer unavailable.")end end
     end)
-    v.check=Button(f,"Check In",function()if not v.simulated then ns.TournamentSession.Command("checkin")end end)
-    v.match=Button(f,"View Match",function()if not v.simulated then ns.Navigation.SelectKey("tournaments","my-tournament")end end)
-    v.latest=Button(f,"Latest",function()Model(v).Read();v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange());U.Refresh()end)
-    v.toggle=Button(f,floating and "−" or "Float",function()if floating then f:Hide()else U.ToggleFloating(v.simulated)end end)
-    v.close=Button(f,floating and "X" or "Clear",function()if floating then f:Hide()else Model(v).Reply(nil)end end)
+    v.check=Button(v.event,"Check In",function()CheckIn(v)end,true)
+    v.match=Button(v.event,"View Match",function()OpenMatch(v)end,true)
+    v.latest=Button(v.chat,"Latest",function()local m=Model(v);if m then m.Read()end;v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange());U.Refresh()end)
+    v.clear=Button(v.chat,"Clear reply",function()local m=Model(v);if m then m.Reply(nil)end end)
+    v.toggle=Button(v.head,floating and "−" or "Float",function()
+        if floating then v.minimized=not v.minimized
+            if v.minimized then v.expandedH=f:GetHeight();f:SetHeight(65)else f:SetHeight(v.expandedH or 490)end
+            U.Refresh()
+        else U.ToggleFloating(v.simulated)end
+    end)
+    v.close=Button(v.head,floating and "X" or "Clear",function()
+        if floating then f:Hide()else local m=Model(v);if m then m.Reply(nil)end end
+    end)
     if floating then
-        f:SetFrameStrata("HIGH");f:SetClampedToScreen(true);f:SetMovable(true);f:EnableMouse(true)
-        f:RegisterForDrag("LeftButton");f:SetScript("OnDragStart",function()if not InCombatLockdown()then f:StartMoving()end end)
-        f:SetScript("OnDragStop",function()f:StopMovingOrSizing()end)
-        f:SetPoint("CENTER",UIParent,"CENTER",0,0);f:SetSize(510,410)
-        f:RegisterEvent("PLAYER_REGEN_DISABLED");f:RegisterEvent("PLAYER_REGEN_ENABLED");f:SetScript("OnEvent",function()v.edit:ClearFocus();U.Refresh()end)
+        f:SetFrameStrata("DIALOG");f:SetToplevel(true);f:SetClampedToScreen(true);f:SetMovable(true);f:EnableMouse(true)
+        v.head:EnableMouse(true);v.head:RegisterForDrag("LeftButton")
+        v.head:SetScript("OnDragStart",function()local ok,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown);if ok and combat==false then f:StartMoving()end end)
+        v.head:SetScript("OnDragStop",function()f:StopMovingOrSizing()end)
+        v.head:HookScript("OnHide",function()f:StopMovingOrSizing()end)
+        f:SetPoint("CENTER",UIParent,"CENTER",0,0);f:SetSize(720,520)
+        f:SetResizable(true)
+        if f.SetResizeBounds then f:SetResizeBounds(470,480,1080,800)
+        elseif f.SetMinResize and f.SetMaxResize then f:SetMinResize(470,480);f:SetMaxResize(1080,800)end
+        v.grip=CreateFrame("Button",nil,f);v.grip:SetSize(17,17);v.grip:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-3,3)
+        v.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+        v.grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+        v.grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+        v.grip:SetScript("OnMouseDown",function(_,b)if b=="LeftButton" and not v.minimized and CanInput({online=true}) then f:StartSizing("BOTTOMRIGHT")end end)
+        v.grip:SetScript("OnMouseUp",function()f:StopMovingOrSizing()end)
+        f:HookScript("OnSizeChanged",function()if f:IsShown()then U.Refresh()end end)
+        f:RegisterEvent("PLAYER_REGEN_DISABLED");f:RegisterEvent("PLAYER_REGEN_ENABLED")
+        f:SetScript("OnEvent",function()v.edit:ClearFocus();U.Refresh()end)
         if UISpecialFrames then table.insert(UISpecialFrames,"DuelsReimaginedTournamentChat")end
     end
     return v
 end
-local function Paint(v,p,w,h)
-    local f=v.frame;local full=not v.floating and w>=700
-    local rw=full and math.min(240,w*.28) or 0
-    local cw=w-rw-24
-    v.title:SetText((p.simulation and "TEST LOBBY · " or "")..p.title)
-    At(v.title,f,12,8,w-150,29);At(v.toggle,f,w-124,8,66,28);At(v.close,f,w-54,8,44,28)
-    At(v.status,f,12,40,w-24,22);v.status:SetText((p.simulation and "SIMULATED · local messages only" or p.online and "Tournament lobby · transport available" or "Read-only · communication unavailable").." · "..p.count.."/"..p.capacity.." registered")
-    At(v.pinned,f,12,66,w-24,44);v.pinned:SetText(p.pinned and ("PINNED · "..p.pinned.text) or "Organizer and confirmed participants only.")
-    At(v.map,f,12,112,115,29);v.map:SetEnabled(p.meeting~=nil)
-    At(v.check,f,133,112,92,29);v.check:SetShown(p.checkin==true and not p.simulation)
-    At(v.match,f,230,112,100,29);v.match:SetShown(p.match~=nil and not p.simulation)
-    At(v.latest,f,w-92,112,80,29);v.latest.label:SetText(p.unread>0 and p.unread.." new" or "Latest")
+-- Shared deterministic responsive columns. No fixed widths tied to the
+-- test overlay. Compact chat keeps all input controls visible.
+function U.Columns(w,floating)
+    local left=not floating and w>=960 and math.min(200,math.floor(w*.20)) or 0
+    local right=w>=640 and math.min(226,math.floor(w*.28)) or 0
+    return left,right,w-24-left-right-(left>0 and 8 or 0)-(right>0 and 8 or 0)
+end
+local function NameColor(p,name)
+    for _,m in pairs(p.members)do
+        if m.name==name then
+            if m.host then return C.gold end
+            local c=type(m.class)=="string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+            if c and type(c.r)=="number" and type(c.g)=="number" and type(c.b)=="number" then return {c.r,c.g,c.b,1}end
+            return C.pale
+        end
+    end
+    return C.pale
+end
+local function PaintRoster(v,p,w,h)
+    local f=v.roster
+    Label(v.rosterTitle,f,12,10,w-24,24,"Participants · "..p.count.."/"..p.capacity)
+    Label(v.rosterNote,f,12,38,w-24,30,p.rosterComplete and "Organizer & registered players" or "Partial roster · awaiting snapshot")
+    At(v.rosterScroll,f,8,72,w-16,h-80)
+    local rows={};for _,m in pairs(p.members)do rows[#rows+1]=m end
+    table.sort(rows,function(a,b)if a.host~=b.host then return a.host==true end;return a.name<b.name end)
+    for i,m in ipairs(rows)do
+        local r=v.people[i]
+        if not r then r=Panel(v.rosterContent,C.nav,C.border);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,13,C.pale);r.state=Text(r,11,C.muted);v.people[i]=r end
+        At(r,v.rosterContent,0,(i-1)*49,w-22,45)
+        At(r.icon,r,7,9,26,26)
+        local uv=type(m.class)=="string" and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
+        if uv then r.icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes");r.icon:SetTexCoord(unpack(uv))
+        else local c=crops.swords;r.icon:SetTexture(ART);r.icon:SetTexCoord(c[1]/1024,(c[1]+c[3])/1024,c[2]/512,(c[2]+c[4])/512)end
+        Label(r.name,r,40,5,w-68,18,m.name,NameColor(p,m.name))
+        local state=m.host and "Organizer" or m.checkedIn and "Checked in" or "Registered"
+        if m.online==false then state=state.." · Offline" end
+        Label(r.state,r,40,23,w-68,17,state,m.online~=false and m.checkedIn and green or C.muted)
+        r:Show()
+    end
+    for i=#rows+1,#v.people do v.people[i]:Hide()end
+    v.rosterContent:SetSize(math.max(1,w-22),math.max(1,#rows*49))
+end
+local function PaintMessages(v,p,w,h)
     local y=0
-    At(v.scroll,f,12,146,cw,h-262)
     local bottom=v.scroll:GetVerticalScrollRange()-v.scroll:GetVerticalScroll()<8
     for i,m in ipairs(p.messages)do
         local r=v.rows[i]
-        if not r then r=CreateFrame("Button",nil,v.content);r.text=Text(r,14,C.text);r:RegisterForClicks("LeftButtonUp","RightButtonUp");v.rows[i]=r end
-        local header=m.name..(m.kind=="P" and " · PINNED" or m.kind=="A" and " · ANNOUNCEMENT" or "")
+        if not r then
+            r=CreateFrame("Button",nil,v.content);S.Skin(r,C.nav,{corner=5,edge=C.border,shine=.04,shade=.10,rim=.45})
+            r.name=Text(r,14,C.pale);r.time=Text(r,11,C.muted);r.body=Text(r,14,C.text);r.quote=Text(r,12,C.muted);r.unread=Text(r,12,C.gold)
+            r.unread:SetJustifyH("CENTER")
+            r:RegisterForClicks("LeftButtonUp","RightButtonUp");v.rows[i]=r
+        end
+        local new=m.id==p.firstUnread
+        local offset=new and 23 or 0
+        local header=m.name..(p.members[p.owner] and m.name==p.members[p.owner].name and " · Organizer" or "")..(m.kind=="P" and " · PINNED" or m.kind=="A" and " · ANNOUNCEMENT" or "")
         local quoted=""
-        if m.reply~="-" then for _,q in ipairs(p.messages)do if q.id==m.reply then quoted="Reply to "..q.name..": "..q.text:sub(1,40).."\n";break end end end
-        local line=(m.id==p.firstUnread and "── NEW MESSAGES ──\n" or "")..header.."\n"..quoted..m.text
-        local rh=38+math.floor(#m.text/math.max(16,math.floor(cw/8)))*16+(quoted~="" and 18 or 0)+(m.id==p.firstUnread and 16 or 0)
-        At(r,v.content,0,y,cw-12,rh);At(r.text,r,3,2,cw-20,rh-4)
-        r.text:SetText(line);r.text:SetTextColor(unpack((m.kind=="A" or m.kind=="P") and C.gold or C.text))
-        r:SetScript("OnClick",function(_,button)if button=="RightButton" then Model(v).Mute(m.name)else Model(v).Reply(m.id)end end)
-        r:Show();y=y+rh+4
+        if m.reply~="-" then for _,q in ipairs(p.messages)do if q.id==m.reply then quoted="Reply to "..q.name..": "..q.text;break end end end
+        local textW=math.max(60,w-24)
+        local function Measure(t,value)
+            t:SetWidth(textW);t:SetHeight(0);t:SetText(value)
+            local ok,n=ns.RuntimeSafety.ReadFive(t.GetStringHeight,t)
+            return ok and type(n)=="number" and n>0 and n or 18
+        end
+        local qh=quoted~="" and math.max(18,Measure(r.quote,quoted))+4 or 0
+        local bh=math.max(18,Measure(r.body,m.text))
+        local rh=offset+27+qh+bh+8
+        At(r,v.content,0,y,w,rh)
+        Label(r.unread,r,10,4,w-20,19,"──── NEW MESSAGES ────");r.unread:SetShown(new)
+        Label(r.name,r,10,7+offset,w-86,20,header,NameColor(p,m.name))
+        Label(r.time,r,w-62,8+offset,56,19,type(m.time)=="number" and date("%H:%M",m.time) or "")
+        Label(r.quote,r,14,27+offset,textW,qh,quoted);r.quote:SetShown(qh>0)
+        Label(r.body,r,10,27+offset+qh,textW,bh+2,m.text)
+        r:SetScript("OnClick",function(_,button)local model=Model(v);if not model then return end
+            if button=="RightButton" then model.Mute(m.name)else model.Reply(m.id)end
+        end)
+        r:Show();y=y+rh+5
     end
     for i=#p.messages+1,#v.rows do v.rows[i]:Hide()end
-    v.content:SetSize(math.max(1,cw-10),math.max(1,y))
-    if bottom then v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange())end
-    v.roster:SetShown(full)
-    if full then
-        local names={"PARTICIPANTS",p.rosterComplete and "" or "Partial roster · awaiting snapshot"}
-        for _,m in pairs(p.members)do names[#names+1]=(m.host and "♛ " or "")..m.name..(m.checkedIn and " · Checked in" or m.host and " · Organizer" or "")end
-        At(v.roster,f,cw+20,146,rw-8,h-164);v.roster:SetText(table.concat(names,"\n"))
+    Label(v.empty,v.content,10,20,w-20,65,"No messages yet.\nStart the conversation with your tournament.")
+    v.empty:SetShown(#p.messages==0)
+    v.content:SetSize(math.max(1,w),math.max(1,y,h))
+    if bottom then v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange())else v.scroll:SetVerticalScroll(math.min(v.scroll:GetVerticalScroll(),v.scroll:GetVerticalScrollRange()))end
+end
+local function Paint(v,p,w,h)
+    local f=v.frame;local left,right,cw=U.Columns(w,v.floating)
+    At(v.head,f,5,5,w-10,59);At(v.logo,v.head,9,11,38,34)
+    Label(v.title,v.head,57,6,w-190,25,(p.simulation and "TEST LOBBY · " or "")..p.title)
+    Label(v.status,v.head,57,33,w-190,19,p.simulation and "SIMULATED · local messages only" or p.online and "Tournament lobby · transport available" or "Read-only · communication unavailable",p.online and green or C.muted)
+    At(v.toggle,v.head,w-128,14,68,29);At(v.close,v.head,w-54,14,35,29)
+    v.toggle.label:SetText(v.floating and (v.minimized and "+" or "−") or "Float")
+    if v.minimized then
+        v.info:Hide();v.chat:Hide();v.roster:Hide();if v.grip then v.grip:Hide()end;f:Show();return
     end
-    At(v.note,f,12,h-105,w-24,22)
-    At(v.peer,f,w-210,66,198,28);v.peer:SetShown(v.simulated==true)
-    if v.simulated then At(v.pinned,f,12,66,w-234,44)end
-    v.note:SetText(p.pending and ("Message: "..p.pending.status) or p.reply and "Reply selected" or #p.messages==0 and "No messages yet." or "Click message to reply · right-click to toggle local mute.")
-    At(v.edit,f,12,h-77,w-100,32);At(v.send,f,w-82,h-77,70,32)
+    if v.grip then v.grip:Show()end
+    local x=12;local ph=h-80
+    v.info:SetShown(left>0)
+    if left>0 then
+        At(v.info,f,x,68,left,ph);At(v.crest,v.info,(left-90)/2,14,90,75)
+        Label(v.eventName,v.info,10,99,left-20,53,p.title)
+        local dateText=type(p.startAt)=="number" and date("%b %d · %H:%M",p.startAt) or "Schedule unavailable"
+        Label(v.infoText,v.info,13,157,left-26,130,"1v1 · Single elimination\n"..(p.bestOf and "Best of "..p.bestOf.."\n" or "")..p.count.."/"..p.capacity.." registered\n"..dateText.."\n"..(p.location or "Meeting point unavailable"))
+        At(v.banner,v.info,8,math.max(292,ph-83),left-16,72);v.banner:SetShown(ph>=380)
+        x=x+left+8
+    end
+    At(v.chat,f,x,68,cw,ph);v.chat:Show()
+    v.roster:SetShown(right>0)
+    if right>0 then At(v.roster,f,x+cw+8,68,right,ph);PaintRoster(v,p,right,ph)end
+    local chat=v.chat;local iw=cw-16
+    CardLayout(v.pinned,chat,8,8,iw,56,p.pinned and "PINNED ANNOUNCEMENT" or "TOURNAMENT LOBBY",p.pinned and p.pinned.text or "Organizer and confirmed participants only.")
+    At(v.pinnedArt,v.pinned,math.max(48,iw-180),3,170,50)
+    -- Current actionable tournament state, not fictional system history.
+    local y=70
+    if p.meeting then
+        CardLayout(v.meeting,chat,8,y,iw,51,"Tournament meeting zone",ns.TournamentState.MeetingText(p.meeting,true) or "Published meeting point")
+        At(v.meeting.detail,v.meeting,48,29,iw-181,19);At(v.map,v.meeting,iw-124,12,115,27);v.meeting:Show();y=y+57
+    else v.meeting:Hide()end
+    local action=p.checkin or p.match or p.finalized
+    v.event:SetShown(not not action)
+    if action then
+        CardLayout(v.event,chat,8,y,iw,52,p.finalized and "Tournament complete" or p.checkin and "Check-in is now open" or "Your match is ready",p.finalized and "Confirmed tournament result" or p.checkin and "Confirm your participation" or ("Opponent: "..tostring(p.match)))
+        At(v.event.detail,v.event,48,29,iw-181,19)
+        At(v.check,v.event,iw-124,12,115,27);At(v.match,v.event,iw-124,12,115,27)
+        v.check:SetShown(p.checkin==true and not p.finalized);v.match:SetShown(p.match~=nil and not p.checkin and not p.finalized)
+        v.check:SetEnabled(CanInput(p)==true);v.match:SetEnabled(true);y=y+58
+    end
+    local footer=106;local chatH=math.max(38,ph-y-footer)
+    At(v.scroll,chat,8,y,iw,chatH);PaintMessages(v,p,math.max(1,iw-10),chatH)
+    At(v.latest,chat,iw-68,ph-101,76,23);v.latest.label:SetText(p.unread>0 and p.unread.." new" or "Latest")
+    Label(v.note,chat,9,ph-101,iw-85,24,p.pending and ("Message: "..p.pending.status) or p.reply and "Reply selected" or "Click message to reply · right-click to mute.")
+    At(v.edit,chat,8,ph-73,iw-79,31);At(v.send,chat,iw-65,ph-73,72,31)
+    At(v.placeholder,chat,18,ph-72,iw-100,29);v.placeholder:SetText("Type a message to the tournament…")
     if not v.edit:HasFocus() and v.edit:GetText()~=p.draft then v.edit:SetText(p.draft)end
-    local readable,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
-    local can=p.online and (p.role=="host" or not p.mode) and not p.pending and readable and combat==false
-    v.send:SetEnabled(can);if can then v.edit:Enable()else v.edit:Disable();v.edit:ClearFocus()end
+    v.placeholder:SetShown(v.edit:GetText()=="" and not v.edit:HasFocus())
+    local can=CanInput(p)==true and (p.role=="host" or not p.mode) and not p.pending
+    v.send:SetEnabled(can==true)
+    if can then v.edit:Enable()else v.edit:Disable();v.edit:ClearFocus()end
     local host=p.role=="host"
-    At(v.pin,f,12,h-38,64,28);At(v.announce,f,82,h-38,90,28);At(v.mode,f,178,h-38,132,28);At(v.retry,f,w-82,h-38,70,28);At(v.discard,f,w-158,h-38,70,28)
-    for _,b in ipairs({v.pin,v.announce,v.mode})do b:SetShown(host);b:SetEnabled(can)end
+    At(v.pin,chat,8,ph-36,53,28);At(v.announce,chat,65,ph-36,79,28);At(v.mode,chat,148,ph-36,111,28)
+    for _,b in ipairs({v.pin,v.announce,v.mode})do b:SetShown(host);b:SetEnabled(can==true)end
     v.mode.label:SetText(p.mode and "Open chat" or "Announce only")
-    v.retry:SetShown(p.pending~=nil and p.pending.status=="failed");v.retry:SetEnabled(p.online)
-    v.discard:SetShown(p.pending~=nil and p.pending.status=="failed")
+    At(v.peer,chat,iw-85,ph-36,93,28);v.peer:SetShown(v.simulated==true and (not host or iw>=355))
+    At(v.clear,chat,8,ph-36,95,28);v.clear:SetShown(not host and p.reply~=nil and not p.pending)
+    At(v.retry,chat,8,ph-36,65,28);At(v.discard,chat,79,ph-36,70,28)
+    local failed=p.pending~=nil and p.pending.status=="failed"
+    v.retry:SetShown(failed);v.retry:SetEnabled(CanInput(p)==true);v.discard:SetShown(failed)
     f:Show()
 end
-local refreshing
 function U.Refresh()
     if refreshing then return end;refreshing=true
-    for _,v in pairs(views)do if v.frame:IsShown() then
-        local p=Model(v).Snapshot()
+    for _,v in pairs(views)do if v.frame:IsShown()then
+        local m=Model(v);local p=m and m.Snapshot()
         if not p then v.frame:Hide()else Paint(v,p,v.frame:GetWidth(),v.frame:GetHeight())end
     end end
     refreshing=nil
 end
 function U.ShowFull(parent,w,h)
     if not views.full then views.full=New(parent,false)end
-    local v=views.full;local p=Model(v).Snapshot();h=math.max(370,h-8)
-    At(v.frame,parent,0,0,w,h)
-    if p then Paint(v,p,w,h)else v.frame:Hide()end
+    local v=views.full;local p=Model(v).Snapshot();h=math.max(520,h-8)
+    At(v.frame,parent,0,0,w,h);if p then Paint(v,p,w,h)else v.frame:Hide()end
     return h
 end
 function U.HideFull()if views.full then views.full.frame:Hide()end end
@@ -135,16 +313,25 @@ function U.ToggleFloating(simulated)
     if simulated and not simulation then return end
     if not views.float then views.float=New(UIParent,true)end
     local v=views.float
-    if v.frame:IsShown() and v.simulated==(simulated==true) then v.frame:Hide();return end
     v.simulated=simulated==true
+    -- Raise even if it is already visible. Never make Float behave as an
+    -- invisible toggle while the main window is above it.
+    v.minimized=false
+    if v.frame:GetHeight()<100 then v.frame:SetHeight(v.expandedH or 520)end
     local p=Model(v).Snapshot()
-    if p then Paint(v,p,v.frame:GetWidth(),v.frame:GetHeight())else v.frame:Hide()end
+    if p then
+        local main=ns.Window and ns.Window.frame
+        v.frame:SetFrameStrata("DIALOG")
+        if main then v.frame:SetFrameLevel(math.max(20,main:GetFrameLevel()+70))end
+        Paint(v,p,v.frame:GetWidth(),v.frame:GetHeight())
+        v.frame:Raise()
+    else v.frame:Hide()end
 end
-function U.ShowRehearsal(parent,w,h,resolver)
+function U.ShowRehearsal(parent,w,h,resolver,action)
     if not simulation then simulation=ns.TournamentLobby.Rehearsal(resolver)end
+    simulationAction=action
     if not views.rehearsal then views.rehearsal=New(parent,false);views.rehearsal.simulated=true end
-    local v=views.rehearsal
-    h=math.max(420,h-8);At(v.frame,parent,0,0,w,h)
+    local v=views.rehearsal;h=math.max(520,h-8);At(v.frame,parent,0,0,w,h)
     local p=simulation.Snapshot()
     if p then Paint(v,p,w,h)else v.frame:Hide()end
     return h
@@ -153,5 +340,5 @@ function U.HideRehearsal()if views.rehearsal then views.rehearsal.frame:Hide()en
 function U.EndRehearsal()
     U.HideRehearsal()
     if views.float and views.float.simulated then views.float.frame:Hide();views.float.simulated=false end
-    simulation=nil
+    simulation=nil;simulationAction=nil
 end

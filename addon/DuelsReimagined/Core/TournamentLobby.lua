@@ -149,6 +149,7 @@ function L.Rehearsal(resolver,clock)
         if not me or not members[me] then return nil end
         return {event=p.event.id,role=role,owner=p.event.owner,me=me,name=members[me].name,title=p.event.draft.name,members=members,count=p.event.count,capacity=p.event.draft.capacity,
             online=true,now=(clock or GetServerTime)(),meeting=p.event.draft.meeting,finalized=p.finalized,rosterComplete=true,simulation=true,
+            bestOf=p.event.draft.bestOf,location=p.event.draft.location,startAt=p.event.draft.startAt,
             checkin=role=="player" and p.member and not p.member.checkedIn and not p.bracket and p.now>=p.event.draft.startAt-1800 and p.now<p.event.draft.startAt,
             match=role=="player" and p.match and p.match.opponent or nil}
     end

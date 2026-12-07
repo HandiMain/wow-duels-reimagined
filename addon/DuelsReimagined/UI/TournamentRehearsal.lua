@@ -90,8 +90,11 @@ local function Build()
     local parent=ns.Window.frame
     local f=CreateFrame("Frame","DuelsReimaginedTournamentRehearsal",parent);v.panel=f
     f:SetAllPoints(parent);f:SetFrameLevel(parent:GetFrameLevel()+45);f:EnableMouse(true)
-    S.Fill(f,C.window or C.body);S.Border(f,C.goldDim)
-    v.title=Text(f,24,C.pale);v.status=Text(f,13,C.muted);v.feedbackText=Text(f,13,C.pale)
+    S.Skin(f,C.window,{corner=12,edge=C.goldDim,light=C.goldDim,dark=C.header,shine=.10,shade=.15})
+    S.Plate(f,"shellCopper",{corner=27,layer="ARTWORK",sublevel=1})
+    v.head=CreateFrame("Frame",nil,f);S.LitBand(v.head,C.header,{brightness=.12,edge=C.shellEdge})
+    ns.Window.BindDragHandle(v.head)
+    v.title=Text(v.head,24,C.pale);v.status=Text(v.head,13,C.muted);v.feedbackText=Text(f,13,C.pale)
     v.host=Button(f,"Host Simulation",function()Q.Start("host",true)end)
     v.player=Button(f,"Player Simulation",function()Q.Start("player",true)end)
     v.exit=Button(f,"End Test",Q.Stop)
@@ -118,8 +121,9 @@ Render=function()
     if not Safe() then Q.Stop();return end
     local f=v.panel;local w,h=f:GetWidth(),f:GetHeight()
     if w<100 or h<200 then return end
-    At(v.title,f,16,10,w-32,32);v.title:SetText(v.role=="host" and "SIMULATED · Host Tournament Rehearsal" or "SIMULATED · Player Tournament Rehearsal")
-    At(v.status,f,16,44,w-32,22);v.status:SetText("Local only · no messages, real duels, ratings, rewards or saved tournament records")
+    At(v.head,f,8,7,w-16,59)
+    At(v.title,v.head,8,3,w-32,32);v.title:SetText(v.role=="host" and "SIMULATED · Host Tournament Rehearsal" or "SIMULATED · Player Tournament Rehearsal")
+    At(v.status,v.head,8,35,w-32,20);v.status:SetText("Local only · no network, real duels, ratings or rewards · drag this header to move")
     local cell=(w-44)/3
     for i,b in ipairs({v.host,v.player,v.exit})do At(b,f,16+(i-1)*(cell+6),70,cell,32)end
     At(v.next,f,16,110,w-32,36)
@@ -143,7 +147,7 @@ Render=function()
     v.setup:Hide()
     if target~="lobby" then ns.TournamentLobbyUI.HideRehearsal()end
     if target=="lobby" then
-        height=ns.TournamentLobbyUI.ShowRehearsal(v.canvas,width,h-236,function()return v.engine and v.engine.Snapshot()end)
+        height=ns.TournamentLobbyUI.ShowRehearsal(v.canvas,width,h-236,function()return v.engine and not v.engine.Cancelled() and v.engine.Snapshot()end,function(k)Action(k)end)
     elseif target=="host" then
         if not v.views.host then v.views.host=ns.TournamentHost.New(v.canvas,{rehearsal=true,defaults=v.form,refreshCommunity=function()return P.Key(v.scope)end,saveDraft=function(form)local record,why=Validate(form);if record then v.saved=record end;return record,why end,publishDraft=function(record)if record~=v.saved then return false,"Save the test draft first." end;return Begin(record)end,published=Render}) end
         height=v.views.host.Show(width,v.scope,P.Key(v.scope))

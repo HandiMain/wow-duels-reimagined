@@ -265,3 +265,19 @@ do
     assert(not demo.Send("P"));clock=2009;demo.Draft("Player reply");assert(demo.Send("N"));assert(not demo.Snapshot().pending and #demo.Snapshot().messages==3)
     print("Tournament lobby isolated model: PASS (host relay, eligibility, sender validation, pinned announcements, read state, two rehearsal roles)")
 end
+
+
+-- Shared lobby geometry at normal, compact and detached dimensions.
+do
+    ns.Style=ns.Style or {color={}}
+    assert(loadfile(root.."/UI/TournamentLobby.lua"))("DR",ns)
+    local U=ns.TournamentLobbyUI
+    for _,size in ipairs({{1400,false},{990,false},{760,false},{650,true},{470,true}})do
+        local w,float=size[1],size[2]
+        local l,r,c=U.Columns(w,float)
+        assert(c>=350 and l+r+c+24+(l>0 and 8 or 0)+(r>0 and 8 or 0)==w)
+        assert(not float or l==0)
+        assert((w>=640)==(r>0))
+    end
+    print("Tournament lobby responsive columns: PASS")
+end
