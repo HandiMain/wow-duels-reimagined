@@ -12,10 +12,10 @@ end
 local function Round(r,total)
     return r and (r==total and "Final" or "Round "..r) or "Not started"
 end
-function P.Project(p)
+function P.Project(p,rehearsal)
     if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or p.role~="player" or not p.member or not p.event then return nil end
     local d=p.event.draft;local v=p.bracket;local own=p.member.guid
-    local private=p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT"
+    local private=p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT" or rehearsal==true and p.scope=="SIMULATED"
     local m={name=d.name,location=d.location,players=p.event.count.." / "..d.capacity,
         format="Single elimination · Best of "..d.bestOf,bestOf=d.bestOf,
         levels=(d.minLevel>0 and d.minLevel or "Any").." - "..(d.maxLevel>0 and d.maxLevel or "Any"),
@@ -53,7 +53,7 @@ function P.Project(p)
         m.record=won.." won / "..lost.." lost";m.step=4;m.state="progress"
         m.round=Round(lastRound,#(v.rounds or {}))
         m.result="In progress"
-        if p.scope=="TOURNAMENT" and v.state=="completed" and not p.finalized then
+        if (p.scope=="TOURNAMENT" or rehearsal==true and p.scope=="SIMULATED") and v.state=="completed" and not p.finalized then
             m.status="Final result awaiting confirmation";m.result="Pending";m.next="View the organizer log";m.hint="Rewards unlock after the final result is saved.";m.timer="Pending";m.timerLabel="FINAL RESULT"
         elseif v.state=="completed" and v.champion==own then
             m.status="Tournament champion";m.result="Champion";m.next="Congratulations!";m.hint="You've won the tournament. View the final bracket.";m.timer="Champion";m.timerLabel="FINAL RESULT"

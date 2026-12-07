@@ -78,7 +78,7 @@ function H.New(parent,callbacks)
     local rules=Section(f,"Format & Rules","swords",false)
     local summary=Section(f,"Tournament Summary","logo",true)
     local footer=chrome.Panel(f,false)
-    local defaults=T.DraftDefaults()
+    local defaults=callbacks.rehearsal and callbacks.defaults or T.DraftDefaults()
     local controls,choices={},{}
     local selectedUTC=defaults.startUTC or ""
     local displayedKey,scope,geometry
@@ -180,15 +180,17 @@ function H.New(parent,callbacks)
     Field(rules,"rules","Additional rules (optional)",160,"Plain text rules for the organizer to enforce; not automatically detected.",6)
     local ruleHint=Label(rules,15,C.muted)
     local scheduleHint=Label(details,15,C.muted)
-    controls.meeting={meeting=true,box=chrome.Action(details,false,16)}
+    controls.meeting={meeting=true,token=defaults.meeting,box=chrome.Action(details,false,16)}
     controls.meeting.box.label:SetText("Choose Meeting Zone")
     controls.meeting.box:SetScript("OnClick",function()
         ClearFocus();W.CloseChoices()
         local key=displayedKey
         if not ns.TournamentMeetingMap or not ns.TournamentMeetingMap.Edit(controls.meeting.token,function(token)
             if key~=ns.CompetitiveScope.Key(ns.CompetitiveScope.GetCurrent()) then return end
-            controls.meeting.token=token;Dirty()
-        end) then SetStatus("World map meeting picker unavailable on this client or in combat.") end
+            controls.meeting.token=token
+            if callbacks.rehearsal and token then controls.location.box:SetText(T.MeetingText(token,true) or "Meeting point") end
+            Dirty()
+        end,callbacks.rehearsal) then SetStatus("World map meeting picker unavailable on this client or in combat.") end
     end)
     local backdrop=chrome.Art(summary,"landscape","ARTWORK")
     backdrop:SetAlpha(.24)
@@ -224,11 +226,13 @@ function H.New(parent,callbacks)
     end
     local save=chrome.Action(footer,false,21)
     local publish=chrome.Action(footer,true,23)
-    save.label:SetText("Save Draft");publish.label:SetText("Publish Tournament")
+    save.label:SetText(callbacks.rehearsal and "Save Test Draft" or "Save Draft");publish.label:SetText(callbacks.rehearsal and "Publish Locally" or "Publish Tournament")
     ns.Tooltips.Bind(save,{title="Save Draft",detail="Validate and keep this draft in your current session. It will not be published."})
     local function SaveForm()
         local form=ReadForm();ClearFocus();W.CloseChoices()
-        local record,why=T.SaveDraft(form,displayedKey)
+        local record,why
+        if callbacks.rehearsal then record,why=callbacks.saveDraft(form)
+        else record,why=T.SaveDraft(form,displayedKey) end
         displayedKey=callbacks.refreshCommunity()
         scope=ns.CompetitiveScope.GetCurrent()
         if geometry then
@@ -242,7 +246,9 @@ function H.New(parent,callbacks)
     ns.Tooltips.Bind(publish,{title="Publish Tournament",detail="Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."})
     publish:SetScript("OnClick",function()
         local record=SaveForm();if not record then return end
-        local ok,why=ns.TournamentSession.PublishDraft()
+        local ok,why
+        if callbacks.rehearsal then ok,why=callbacks.publishDraft(record)
+        else ok,why=ns.TournamentSession.PublishDraft() end
         if ok then callbacks.published() else SetStatus(why or "Unable to publish tournament.") end
     end)
     local function FieldAt(key,x,y,w)
@@ -256,6 +262,12 @@ function H.New(parent,callbacks)
     f:HookScript("OnHide",Cleanup)
     local D={}
     function D.Hide() if f:IsShown() then f:Hide() end end
+    function D.ResetRehearsal(form)
+        if not callbacks.rehearsal then return end
+        controls.meeting.token=form.meeting;selectedUTC=form.startUTC or ""
+        for k,c in pairs(controls) do if not c.choice and not c.calendar and not c.meeting then c.box:SetText(form[k] or "") end end
+        Dirty()
+    end
     function D.Show(width,currentScope,key)
         geometry=H.Geometry(width)
         local g=geometry;scope=currentScope or {}

@@ -2,6 +2,7 @@ local _,ns=...
 local Share,S,C,W=ns.CommunitySharing,ns.Style,ns.Style.color,ns.Widgets
 local modal,dialog,heading,summary,formatButtons,choiceButtons,intro,preview,scroll,hint,copy,chat
 local source,format,key,rendered,updating
+local rehearsal
 local lengthLabel
 local L=ns.Localization and ns.Localization.Text or function(v)return v end
 local formats={{key="chat",label="In-game"},{key="short",label="Short"},{key="discord",label="Discord"},{key="addon",label="Addon"}}
@@ -45,7 +46,8 @@ local function Refresh()
     end
     if not Share.HasChoice(m,key) then key=m.options[1].key end
     if m.kind=="addon" and format=="addon" then format="chat" end
-    heading:SetText(L(m.kind=="addon" and "Share Duels Reimagined" or "Share Tournament"))
+    rehearsal=m.rehearsal==true
+    heading:SetText(L(rehearsal and "SIMULATED · Invitation Preview" or m.kind=="addon" and "Share Duels Reimagined" or "Share Tournament"))
     local detail=m.name
     if m.kind=="event" then detail=detail.."  -  "..m.community.."\n"..(m.localStart and m.localStart.." (local time)" or m.utc)
         if m.reported then detail=detail.."  -  Organizer-reported" end
@@ -66,8 +68,8 @@ local function Refresh()
     local available,why=Share.ChatAvailable()
     -- A draft can close without a composer event. Recheck at the actual click,
     -- rather than leaving a valid format permanently disabled.
-    copy:SetEnabled(text~=nil);chat:SetEnabled(canChat)
-    local note=not text and L("The message cannot fit safely. Choose Discord or shorten the introduction.") or
+    copy:SetEnabled(text~=nil and not rehearsal);chat:SetEnabled(canChat and not rehearsal)
+    local note=rehearsal and L("SIMULATED event. Preview only; copying and sending are disabled.") or not text and L("The message cannot fit safely. Choose Discord or shorten the introduction.") or
         shortened and L("Shortened to fit chat. Review before sharing.") or
         format=="discord" and L("Copy with Ctrl+C; Discord renders the formatting and emoji.") or
         not available and L(why or "Native chat is unavailable; use Copy.") or L("Choose your channel or recipient in Blizzard chat. Enter sends.")
@@ -146,20 +148,20 @@ local function Build()
     preview:SetScript("OnTextChanged",function(self,user)
         if user and not updating and self:GetText()~=rendered then updating=true;self:SetText(rendered or "");updating=false end
     end)
-    preview:SetScript("OnEditFocusGained",function(self)self:HighlightText()end)
+    preview:SetScript("OnEditFocusGained",function(self)if rehearsal then self:ClearFocus() else self:HighlightText() end end)
     preview:SetScript("OnEscapePressed",Share.Close)
     preview:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
     hint=Text(dialog,"",11,C.muted,20,401,530,24)
     copy=Button(dialog,"Select to Copy",20,430,258,32)
     chat=Button(dialog,"Open in Chat",292,430,258,32,true)
     copy:SetScript("OnClick",function()
-        if not VerifyDisplayed() then return end
+        if rehearsal or not VerifyDisplayed() then return end
         intro:ClearFocus();preview:SetFocus();preview:HighlightText()
         hint:SetText(L("Text selected. Press Ctrl+C (Cmd+C on Mac)."))
     end)
     chat:SetScript("OnClick",function()
         local text=VerifyDisplayed()
-        if not text or format=="discord" then return end
+        if rehearsal or not text or format=="discord" then return end
         intro:ClearFocus();preview:ClearFocus()
         local ok,why=Share.OpenChat(text)
         if ok then Share.Close() else hint:SetText(L(why or "Native chat unavailable.")) end
@@ -168,7 +170,7 @@ local function Build()
     modal:SetScript("OnEvent",Share.Close)
     modal:SetScript("OnHide",function()
         modal:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        intro:ClearFocus();preview:ClearFocus();source=nil;key=nil;rendered=nil
+        intro:ClearFocus();preview:ClearFocus();source=nil;key=nil;rendered=nil;rehearsal=nil
         updating=true;intro:SetText("");preview:SetText("");updating=false
     end)
     modal:Hide()

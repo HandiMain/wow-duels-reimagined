@@ -35,8 +35,8 @@ local function KnownName(p,id)
     if s~="" and s~="Unknown" and s~="Unknown player" then return s end
 end
 local function Add(m,key,label,detail) m.options[#m.options+1]={key=key,label=label,detail=detail} end
-local function Event(p,reported)
-    if type(p)~="table" or p.scope~="TOURNAMENT" or type(p.event)~="table" then return nil end
+local function Event(p,reported,rehearsal)
+    if type(p)~="table" or (p.scope~="TOURNAMENT" and not (rehearsal==true and p.scope=="SIMULATED")) or type(p.event)~="table" then return nil end
     local ad=p.event;local d=ad.draft
     if type(d)~="table" then return nil end
     local name,venue,host,community=Clean(d.name),Clean(d.location),Clean(ad.organizer),Community(ad)
@@ -90,6 +90,12 @@ local function Event(p,reported)
         end
     end
     if #m.options==0 then return nil end
+    return m
+end
+function S.FromRehearsal(p)
+    if type(p)~="table" or p.scope~="SIMULATED" then return nil end
+    local m=Event(p,p.role~="host",true)
+    if m then m.rehearsal=true end
     return m
 end
 function S.FromProjection(p)

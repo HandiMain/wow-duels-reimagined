@@ -18,12 +18,12 @@ local function ValidParticipant(p)
         and type(p.member.guid)=="string" and type(p.event)=="table" and type(p.event.id)=="string"
         and type(p.event.draft)=="table" and type(p.now)=="number"
 end
-function J.Eligible(p)
-    return ValidParticipant(p) and p.scope=="TOURNAMENT"
+function J.Eligible(p,rehearsal)
+    return ValidParticipant(p) and (p.scope=="TOURNAMENT" or rehearsal==true and p.scope=="SIMULATED")
 end
-function J.Project(p)
-    if not J.Eligible(p) then return nil end
-    local m=ns.TournamentPlayer.Project(p)
+function J.Project(p,rehearsal)
+    if not J.Eligible(p,rehearsal) then return nil end
+    local m=ns.TournamentPlayer.Project(p,rehearsal)
     if not m then return nil end
     local b=p.bracket;local rounds=b and b.rounds or {};local n=#rounds
     if n>6 then return nil end
@@ -242,12 +242,12 @@ function J.New(parent,cb)
     local current,confirm,clockTimer
     local function StopClock()if clockTimer then clockTimer:Cancel();clockTimer=nil end end
     local function ArmClock()
-        if clockTimer or not current or current.hasBracket or not f:IsVisible() or
+        if cb.rehearsal or clockTimer or not current or current.hasBracket or not f:IsVisible() or
             not C_Timer or type(C_Timer.NewTimer)~="function" or current.timer=="Ready" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
             if not current or not f:IsVisible() or current.hasBracket then return end
-            local fresh=cb.snapshot();local j=J.Project(fresh)
+            local fresh=cb.snapshot();local j=J.Project(fresh,cb.rehearsal)
             if not j or j.event~=current.event or j.hasBracket or j.timerLabel~=current.timerLabel or
                 (j.primary and j.primary.key)~=(current.primary and current.primary.key) then cb.refresh();return end
             current=j
@@ -262,7 +262,7 @@ function J.New(parent,cb)
         button.label:SetText(L(action.label));button:SetEnabled(action.enabled==true);button:SetAlpha(action.enabled and 1 or .52)
         button:SetScript("OnClick",function()
             if not current or not action.enabled then return end
-            local fresh=cb.snapshot();local j=J.Project(fresh)
+            local fresh=cb.snapshot();local j=J.Project(fresh,cb.rehearsal)
             if not j or j.event~=current.event or (j.current and j.current.id)~=(current.current and current.current.id) then cb.refresh();return end
             local allowed=action.key=="history" and j.finished
             for _,a in ipairs(j.actions)do if a.key==action.key and a.enabled then allowed=true;break end end
@@ -283,7 +283,7 @@ function J.New(parent,cb)
     profile:SetScript("OnClick",function()
         if not current then return end
         local fresh=cb.snapshot()
-        if current and J.Eligible(fresh) and fresh.event.id==current.event and fresh.match and current.current and fresh.match.id==current.current.id and fresh.opponent then cb.profile() else cb.refresh() end
+        if current and J.Eligible(fresh,cb.rehearsal) and fresh.event.id==current.event and fresh.match and current.current and fresh.match.id==current.current.id and fresh.opponent then cb.profile() else cb.refresh() end
     end)
     local D={}
     function D.Hide()
@@ -413,7 +413,7 @@ function J.New(parent,cb)
         return y
     end
     function D.Show(host,p,w,feedback)
-        local j=J.Project(p);if not j then D.Hide();return 1 end
+        local j=J.Project(p,cb.rehearsal);if not j then D.Hide();return 1 end
         if current and current.event~=j.event then confirm=nil end
         StopClock();current=j
         if f:GetParent()~=host then f:SetParent(host) end

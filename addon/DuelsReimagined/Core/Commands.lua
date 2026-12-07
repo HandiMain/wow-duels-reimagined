@@ -97,6 +97,14 @@ if ns.DuelMeterResearch then
 end
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
+-- TEMPORARY H14 in-game rehearsal. Removed after visual approval.
+Register("test host","Research","Start isolated tournament host rehearsal.",function()
+    if SafeOpen() and EnsureWindow() then local ok,why=ns.TournamentRehearsal.Start("host");if not ok then Tell(why or "Rehearsal unavailable.") end end
+end)
+Register("test player","Research","Start isolated tournament player rehearsal.",function()
+    if SafeOpen() and EnsureWindow() then local ok,why=ns.TournamentRehearsal.Start("player");if not ok then Tell(why or "Rehearsal unavailable.") end end
+end)
+Register("test stop","Research","End rehearsal and clear sample data.",function()ns.TournamentRehearsal.Stop()end)
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
 Register("wargames","Competition","Open War Games.",Page("wargames","player"),function()return ns.Client.IsRetail() end)
 Register("hud","Interface","Toggle the Duel HUD.",function()

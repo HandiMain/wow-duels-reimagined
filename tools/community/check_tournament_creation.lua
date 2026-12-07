@@ -168,3 +168,30 @@ do
     assert(selected==nil)
     print("Tournament meeting map: PASS (host pick/confirm, radius, read-only view, explicit waypoint, stale source, combat, instance and close)")
 end
+
+
+-- TEMPORARY H14 two-role walkthrough: same real local wire and bracket engine.
+do
+    local n=1795622400
+    local R=ns.TournamentRegistration
+    for _,client in ipairs({"forever","retail"})do
+        local s={client=client,region="EU",ruleset=client=="forever" and "pvp" or "retail",faction="Alliance"}
+        local f=T.DraftDefaults();f.name="SIMULATED Cup";f.location="Fixture map";f.startUTC="2026-11-25 18:00";f.capacity=4;f.bestOf=3;f.meeting="37:4260:6580:35"
+        local draft=assert(T.ValidateDraft(client,f,n,s.region,s.ruleset,s.faction))
+        for _,role in ipairs({"host","player"})do
+            local d=assert(R.NewMeetingRehearsal(s,draft,n,role))
+            local steps=0
+            while not d.Finished() do
+                local key=assert(d.Next())
+                local ok,why=d.Action(key);assert(ok,why)
+                steps=steps+1;assert(steps<80,"Rehearsal did not finish")
+                local p=d.Snapshot();assert(p.scope=="SIMULATED" and p.event.draft.meeting==draft.meeting)
+                if key=="discover" then assert(d.Meeting()==draft.meeting) end
+            end
+            local p=d.Snapshot();assert(p.finalized and p.bracket.state=="completed" and p.bracket.champion)
+            assert((role=="host" and not p.member) or (role=="player" and p.member and p.member.checkedIn))
+            local rows,scopeName=R.ReadPersonalArchive(p);assert(scopeName=="SIMULATED" and #rows==1 and rows[1].scope=="SIMULATED")
+        end
+    end
+    print("H14 full host/player rehearsals: PASS (encoded discovery, registration, check-in, bracket, simulated games, isolated result)")
+end
