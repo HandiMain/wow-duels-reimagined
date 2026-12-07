@@ -436,30 +436,7 @@ function O.New(parent,callbacks)
             ArmClock()
         end)
     end
-    function D.Show(p,width,scope,feedback)
-        if eventId~=p.event.id then
-            eventId=p.event.id;offset=0;filterKey="all";query="";confirm=nil;selectedGuid=nil;search:SetText("");filter.label:SetText("All Participants")
-            if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard() end
-        end
-        current=p;model=O.Project(p,query,filterKey);BuildContext(p)
-        local base,wide,scale=chrome.LayoutWidth(width,1170)
-        local top=wide and 78 or 132
-        local heroY=top+45;local heroH=wide and 166 or 248
-        local stageY=heroY+heroH+12;local stageH=wide and 68 or 128
-        local bodyY=stageY+stageH+12
-        local left=wide and math.floor((base-12)*.58) or base;local right=wide and base-left-12 or base
-        local ax=wide and left+12 or 0
-        local actionH=62+math.ceil(#model.actions/2)*43
-        local noteY=bodyY;local noteH=O.AttentionHeight(model,feedback)
-        local rosterY=wide and bodyY or noteY+noteH+12
-        rowCount=wide and left>=650 and 11 or 8
-        local rosterH=(wide and left>=650 and 74 or 112)+rowCount*rowHeight+12
-        local ay=wide and noteY+noteH+12 or rosterY+rosterH+12
-        local bottom=math.max(rosterY+rosterH,ay+actionH)
-        local total=bottom+47
-        f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
-        chrome.PaintCommunity(community,scope or {},base,wide)
-        At(headingIcon,f,3,top+4,36,32);Text(heading,f,49,top,base-55,42,L("Organizer Control Room"),C.pale,20)
+    local function PaintHero(p,base,wide,heroY,heroH)
         At(hero,f,0,heroY,base,heroH);At(logo,hero,16,15,124,112)
         local showComposition=wide and base>=1850
         compositionPanel:SetShown(showComposition)
@@ -497,6 +474,8 @@ function O.New(parent,callbacks)
             l:Hide();r:Hide()
         end
         l:SetShown(wide);r:SetShown(wide)
+    end
+    local function PaintStages(p,base,wide,stageY,stageH)
         At(stages,f,0,stageY,base,stageH)
         Text(stageTitle,stages,12,8,wide and 174 or base-24,wide and 52 or 31,"Tournament Stage",C.pale,16)
         local start=wide and 192 or 12;local sw=(base-start-12-3*10)/4
@@ -513,6 +492,9 @@ function O.New(parent,callbacks)
             Text(row.status,row.frame,23,28,sw-28,22,labels[i],active and green or C.muted,12)
             if i<4 then At(links[i],stages,start+i*sw+(i-1)*10,y+25,10,2);links[i]:SetAlpha((done or active) and .9 or .35) end
         end
+    end
+    local function PaintRoster(p,wide,rosterY,left,rosterH)
+        local d=p.event.draft
         At(roster,f,0,rosterY,left,rosterH);Heading(roster,left,"Competitor Roster ("..p.event.count.." / "..d.capacity..")")
         local compact=wide and left>=650
         local filterW=compact and 162 or math.floor(left*.43)
@@ -531,6 +513,8 @@ function O.New(parent,callbacks)
         Text(headers[3],roster,12+listW*.67,headerY,listW*.31,22,"Status")
         At(list,roster,12,headerY+22,listW,rowCount*rowHeight)
         SetOffset(offset);bar:Refresh()
+    end
+    local function PaintActions(p,ax,ay,right,actionH)
         -- Keep the roster count in the heading; all 32 rows are reachable.
         At(actions,f,ax,ay,right,actionH);Heading(actions,right)
         local bw=(right-34)/2
@@ -552,6 +536,35 @@ function O.New(parent,callbacks)
                 end)
             end
         end
+    end
+    function D.Show(p,width,scope,feedback)
+        if eventId~=p.event.id then
+            eventId=p.event.id;offset=0;filterKey="all";query="";confirm=nil;selectedGuid=nil;search:SetText("");filter.label:SetText("All Participants")
+            if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard() end
+        end
+        current=p;model=O.Project(p,query,filterKey);BuildContext(p)
+        local base,wide,scale=chrome.LayoutWidth(width,1170)
+        local top=wide and 78 or 132
+        local heroY=top+45;local heroH=wide and 166 or 248
+        local stageY=heroY+heroH+12;local stageH=wide and 68 or 128
+        local bodyY=stageY+stageH+12
+        local left=wide and math.floor((base-12)*.58) or base;local right=wide and base-left-12 or base
+        local ax=wide and left+12 or 0
+        local actionH=62+math.ceil(#model.actions/2)*43
+        local noteY=bodyY;local noteH=O.AttentionHeight(model,feedback)
+        local rosterY=wide and bodyY or noteY+noteH+12
+        rowCount=wide and left>=650 and 11 or 8
+        local rosterH=(wide and left>=650 and 74 or 112)+rowCount*rowHeight+12
+        local ay=wide and noteY+noteH+12 or rosterY+rosterH+12
+        local bottom=math.max(rosterY+rosterH,ay+actionH)
+        local total=bottom+47
+        f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
+        chrome.PaintCommunity(community,scope or {},base,wide)
+        At(headingIcon,f,3,top+4,36,32);Text(heading,f,49,top,base-55,42,L("Organizer Control Room"),C.pale,20)
+        PaintHero(p,base,wide,heroY,heroH)
+        PaintStages(p,base,wide,stageY,stageH)
+        PaintRoster(p,wide,rosterY,left,rosterH)
+        PaintActions(p,ax,ay,right,actionH)
         At(notices,f,ax,noteY,right,noteH);notices.feedback=feedback;O.PaintAttention(notices,model,feedback,right)
         Text(footer,f,0,bottom+6,base,36,p.visualOnly and "SCREENSHOT PREVIEW - No real participants or actions." or p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
         if current.bracket or model.ready then StopClock() else ArmClock() end
