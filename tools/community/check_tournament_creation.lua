@@ -99,7 +99,11 @@ do
         nodes[#nodes+1]=f
         local function nop()end
         for _,k in ipairs({"ClearAllPoints","SetPoint","SetAllPoints","EnableMouse","SetFrameLevel","SetFrameStrata","RegisterForClicks","SetColorTexture","SetTexture","SetAutoFocus","SetFont","SetTextColor","SetTextInsets","SetJustifyH","SetWordWrap","ClearFocus","HighlightText"})do f[k]=nop end
-        function f:GetFrameLevel()return 1 end
+        function f:GetFrameLevel()return self.level or 1 end
+        function f:SetFrameLevel(level)self.level=level end
+        function f:SetScale(scale)self.scale=scale end
+        function f:GetEffectiveScale()return 1 end
+        function f:GetRect()return self.x or 0,self.y or 0,self.w,self.h end
         function f:GetFrameStrata()return self.strata or "MEDIUM" end
         function f:SetFrameStrata(strata)self.strata=strata end
         function f:Raise()self.raised=true end
@@ -133,7 +137,11 @@ do
         GetMapWorldSize=function()return 1000,800 end,CanSetUserWaypointOnMap=function(id)return id==37 end,
         SetUserWaypoint=function(point)waypoint=point end}
     UiMapPoint={CreateFromCoordinates=function(id,x,y)return {map=id,x=x,y=y}end}
-    WorldMapFrame=Frame("Map");local canvas=Frame("Canvas",nil,WorldMapFrame)
+    UIParent=Frame("Screen");UIParent:SetSize(1706,886)
+    WorldMapFrame=Frame("Map");WorldMapFrame:SetSize(1035,533);WorldMapFrame.x=33;WorldMapFrame.y=328
+    local canvas=Frame("Canvas",nil,WorldMapFrame)
+    canvas:SetFrameLevel(7)
+    function WorldMapFrame:GetPinFrameLevelsManager()return {GetValidFrameLevel=function(_,kind)return kind=="PIN_FRAME_LEVEL_QUEST_BLOB" and 30 or 45 end}end
     local main=Frame("DR window");main:SetFrameStrata("DIALOG");ns.Window={frame=main}
     WorldMapFrame:SetFrameStrata("HIGH")
     local mapID=37
@@ -145,6 +153,17 @@ do
     ToggleWorldMap=function()WorldMapFrame:Show()end
     assert(loadfile(root.."/UI/TournamentMeetingMap.lua"))("DuelsReimagined",ns)
     local M=ns.TournamentMeetingMap
+    local dock=M.DockLayout(1706,886,{x=33,y=25,w=1035,h=533})
+    assert(not dock.compact and dock.x>=1076 and dock.scale==1)
+    dock=M.DockLayout(1280,720,{x=0,y=0,w=1280,h=720},{x=0,y=60,w=900,h=650})
+    assert(not dock.compact and dock.x>=908)
+    assert(M.DockLayout(1280,720,{x=0,y=0,w=1280,h=720}).compact)
+    local a,b,symbol=M.RingGeometry(20,600,400,20000,20000,1);assert(a==24 and b==24 and symbol)
+    local c,d=M.RingGeometry(35,600,400,20000,20000,1);assert(c>a and d>b)
+    local e,f=M.RingGeometry(50,600,400,20000,20000,1);assert(e>c and f>d)
+    local rx,ry,small=M.RingGeometry(50,600,400,100,100,1);assert(rx==300 and ry==200 and not small)
+    local ux,uy,us,unknown=M.RingGeometry(35,600,400,nil,nil,2);assert(ux==16.5 and uy==16.5 and us and unknown)
+    assert(not M.RingGeometry(0,600,400,100,100,1))
     local selected
     assert(M.Edit(nil,function(token)selected=token end))
     assert(main:IsShown() and main:GetFrameStrata()=="BACKGROUND" and WorldMapFrame:GetFrameStrata()=="HIGH")
@@ -159,6 +178,10 @@ do
     assert(capture.shown)
     capture:Fire("OnClick")
     assert(not capture.shown and Btn("Confirm Zone").enabled)
+    local ring,pin
+    for _,f in ipairs(nodes)do if f.parent==canvas and f.kind=="Frame" then if not ring then ring=f else pin=f end end end
+    assert(ring and pin and ring.shown and pin.shown and ring:GetFrameLevel()>=30 and pin:GetFrameLevel()>=45)
+    assert(Btn("Confirm Zone").parent.parent==UIParent)
     Btn("50 yd"):Fire("OnClick")
     Btn("Confirm Zone"):Fire("OnClick")
     assert(selected=="37:4260:6580:50")

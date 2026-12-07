@@ -536,6 +536,8 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 - First owner in-game rehearsal finding: native map appeared underneath the DIALOG-strata main window. The shared map owner now temporarily yields only the DR window's strata, without hiding it or altering native map strata. Restore on confirm/cancel, stale source, combat, main/map hide and repeated open; preserve an external intentional layer change. Rechecked Polestar Nav/MapCanvas.lua 391–392 and WaypointUI Navigation_WorldMap.lua 850; preserve native canvas ownership. Added regression checks for host/player and cleanup. Baseline rehearsal CI 47785173525 PASS; new CI and owner retest pending.
 
+- Second owner in-game finding (screenshot 2026-12-07): chosen map location had no visible ring and the large picker covered map terrain. Changed shared map drawing to explicit native pin levels (Polestar Nav/MapCanvas.lua 145–149, Nav/Pins.lua 1186–1207, 1755–1799), contrasted crosshair and 96 outlined ring segments, distinct symbolic 20/35/50 yd display radii, and explicit unknown/symbolic scale labels. Detached controls dock outside the map where space permits, otherwise use non-terrain quest pane or shallow full-map edge toolbar. No native map movement, resize or permanent polling. Active-only dock/zoom check while open. Added geometry and level regressions; previous layering CI 47785633821 PASS. New CI/live retest pending.
+
 ### H14.1 — Tournament Lobby & Communication
 
 **Decision / status:** IDEA / DEFERRED UNTIL TOURNAMENT TESTING IS COMPLETE (owner request, 2026-12-07). **Area:** Tournament / communication. **Build authorization:** NONE.
