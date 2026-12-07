@@ -4,7 +4,7 @@ Established 2026-12-07. **220 candidates, exactly 20 per new reference. IDEA / U
 
 ## Resume here
 
-- **Active addon: GoodRange (1 of 11). Next candidate: GR04 — Ability range zones (overall position 004/220; original ID F013).** Complete GR01–GR20 before moving to MetaCodex. Then proceed through the remaining addon sections in the order below.
+- **Active addon: MetaCodex (2 of 11). Next candidate: MC01 — Evidence-stamped build references (overall position 021/220; original ID F023).** GoodRange closed; complete MC01–MC20 before moving to Outfitter. Then proceed through the remaining addon sections in the order below.
 - **Resume by source ID**, not by original F number. Original F IDs are preserved as immutable historical cross-references; they no longer determine discussion order. Overall position is a navigation aid only. Never renumber or silently delete a candidate. Record DECISION (SKIP / SCRAP / DEFER / CONCEPT APPROVED / BUILD AUTHORIZED), status and evidence in the candidate row or an appended decision log, then advance the pointer within the active addon.
 - New chat: read this file, identify the active addon and next source ID, and reopen only the active reference archive if needed. Keep Polestar as the primary standing reference; reopen its relevant files before meaningful decisions. Use EllesmereUI or other references only where relevant. Check available attachments/project files before requesting a reupload. Do not require all eleven archives again. If a necessary source is inaccessible, state that rather than claiming inspection.
 - Priority is potential player value, not release requirement. H/M/L = high/medium/low potential; second letter = estimated complexity. Source sequence takes precedence over priority ranking for discussion; release blockers still outrank optional work. No promise to build all 220. Tiny/similar candidates may be discussed together only with owner approval. If another roadmap already contains equivalent work, skip or explicitly extend it; do not revive prior skips under a renamed feature. Cross-dependent ideas are independent decisions; a skipped prerequisite requires reconsideration, not automatic activation.
@@ -64,23 +64,23 @@ Then wait for the owner to decide. Major UI concepts and explicit build approval
 | 001 | GR01 | F001 | Range confidence strip | H/M | SCRAPPED (removed) |
 | 002 | GR02 | F012 | Duel range tape | H/M | SKIP |
 | 003 | GR03 | F117 | Range edge transitions | M/M | SKIP |
-| 004 | GR04 | F013 | Ability range zones | H/M | UNDECIDED |
-| 005 | GR05 | F014 | Range freshness fade | H/L | UNDECIDED |
-| 006 | GR06 | F118 | Minimum range warning | M/M | UNDECIDED |
-| 007 | GR07 | F015 | Range source tooltip | H/L | UNDECIDED |
-| 008 | GR08 | F119 | Distance trend indicator | M/M | UNDECIDED |
-| 009 | GR09 | F016 | Range review lane | H/H | UNDECIDED |
-| 010 | GR10 | F120 | Range transition bookmarks | M/M | UNDECIDED |
-| 011 | GR11 | F017 | Range uptime summary | H/H | UNDECIDED |
-| 012 | GR12 | F121 | Range calibration rehearsal | M/L | UNDECIDED |
-| 013 | GR13 | F122 | Adaptive ruler tick density | M/L | UNDECIDED |
-| 014 | GR14 | F018 | Non-color distance patterns | H/L | UNDECIDED |
-| 015 | GR15 | F019 | Form-dependent range bands | H/M | UNDECIDED |
-| 016 | GR16 | F020 | Range target isolation | H/M | UNDECIDED |
-| 017 | GR17 | F021 | Discontinuous movement guard | H/M | UNDECIDED |
-| 018 | GR18 | F022 | Bracket consistency diagnostics | H/M | UNDECIDED |
-| 019 | GR19 | F212 | Optional GoodRange presence | L/L | UNDECIDED |
-| 020 | GR20 | F123 | Range design mini-gallery | M/M | UNDECIDED |
+| 004 | GR04 | F013 | Ability range zones | H/M | SKIP |
+| 005 | GR05 | F014 | Range freshness fade | H/L | SKIP |
+| 006 | GR06 | F118 | Minimum range warning | M/M | SKIP |
+| 007 | GR07 | F015 | Range source tooltip | H/L | SKIP |
+| 008 | GR08 | F119 | Distance trend indicator | M/M | SKIP |
+| 009 | GR09 | F016 | Range review lane | H/H | SKIP |
+| 010 | GR10 | F120 | Range transition bookmarks | M/M | SKIP |
+| 011 | GR11 | F017 | Range uptime summary | H/H | SKIP |
+| 012 | GR12 | F121 | Range calibration rehearsal | M/L | SKIP |
+| 013 | GR13 | F122 | Adaptive ruler tick density | M/L | SKIP |
+| 014 | GR14 | F018 | Non-color distance patterns | H/L | SKIP |
+| 015 | GR15 | F019 | Form-dependent range bands | H/M | SKIP |
+| 016 | GR16 | F020 | Range target isolation | H/M | SKIP |
+| 017 | GR17 | F021 | Discontinuous movement guard | H/M | SKIP |
+| 018 | GR18 | F022 | Bracket consistency diagnostics | H/M | SKIP |
+| 019 | GR19 | F212 | Optional GoodRange presence | L/L | SKIP |
+| 020 | GR20 | F123 | Range design mini-gallery | M/M | SKIP |
 
 #### 2. MetaCodex
 
@@ -661,3 +661,5 @@ These are the initial candidate descriptions, not the full per-candidate discuss
 2026-12-07 — Owner skipped GR02 (same approximate distance information as scrapped GR01). No runtime change. Next GR03; evaluate overlap rather than resurrecting GR01.
 
 2026-12-07 — Owner skipped GR03. No runtime change. Next GR04; do not reintroduce scrapped GR01 by default.
+
+2026-12-07 — Owner skipped GR04 and all remaining GoodRange candidates GR05–GR20, closing the entire reference section. GR01 remains SCRAPPED (removed), GR02–GR20 SKIP. No runtime change or revival of range-estimation features. Resume at MC01; review MetaCodex with Polestar first, and request only active reference if inaccessible.
