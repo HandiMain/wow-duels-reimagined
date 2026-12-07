@@ -4,7 +4,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 
 ## Resume here
 
-**Active reference: Overlord. Next recommendation: R02 — Responsive leaderboard search (OV01 / F008 + OV09 / F059 + OV04 / F054).** R01 skipped; remaining recommendations are IDEA / UNDECIDED, not concept or build approval. Review one at a time; update this pointer after each explicit decision. Each retained item must still survive a focused Polestar-first/current-owner check immediately before design and implementation. If new evidence shows duplication, infeasibility or no meaningful benefit, remove the proposal instead of presenting it merely to fill a list. Preserve its disposition in the decision log; do not silently renumber retained IDs.
+**Active reference: WarEffortScout. Next recommendation: R03 — Keep tournament notifications current (WS13 / F071 + WS14 / F072).** R01 skipped; R02 automated pass, owner advanced, live verification pending. Remaining recommendations are IDEA / UNDECIDED, not concept or build approval. Review one at a time; update this pointer after each explicit decision. Each retained item must still survive a focused Polestar-first/current-owner check immediately before design and implementation. If new evidence shows duplication, infeasibility or no meaningful benefit, remove the proposal instead of presenting it merely to fill a list. Preserve its disposition in the decision log; do not silently renumber retained IDs.
 
 ## What qualifies
 
@@ -20,7 +20,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 | Order | Stable ID | Original source IDs | Recommendation | Status |
 |---:|---|---|---|---|
 | 1 | R01 | DN07 / F044 | Combat Review recording summary | SKIP |
-| 2 | R02 | OV01 / F008 + OV09 / F059 + OV04 / F054 | Responsive leaderboard search | IMPLEMENTED/UNTESTED |
+| 2 | R02 | OV01 / F008 + OV09 / F059 + OV04 / F054 | Responsive leaderboard search | AUTOMATED PASS; LIVE PENDING |
 | 3 | R03 | WS13 / F071 + WS14 / F072 | Keep tournament notifications current | IDEA |
 | 4 | R04 | WP06 / F080 + WP07 / F081 | Wrong-target reminder during duels | IDEA |
 | 5 | R05 | WY01 / F010 + WY13 / F092 | Protect existing waypoints | IDEA |
@@ -98,3 +98,5 @@ Release-critical issues (evidence contradiction, peer convergence, privacy, comp
 2026-12-07 — Owner skipped R01: existing Combat Review already explains missing information; improve explanations only if live testing establishes a real clarity problem. No runtime change. Next R02.
 
 2026-12-07 — Owner authorized R02. Polestar/Core/Search.lua 406–498 and Core/Perf.lua 118–128 reopened first; Overlord/LeaderboardSearch.lua 47–126 next; DR CompetitiveStorage.BuildCompetitiveView, CompetitiveUI and CompetitivePreview inspected. Isolated LuaTeX benchmark of the Board/Leaderboard loop using 3,000 synthetic view rows: empty 0.873 → 0.072 ms/page, repeated filter 1.907 → 0.068 ms/page, changing query 1.765 → 1.753 ms/page. Not actual WoW frame timings. Implemented direct empty-query slicing and one cached filter ordering per season on the existing snapshot; clear on empty query. No async timers, new settings, UI, ranking or persistence changes. Added offline actual read-model parity/benchmark to existing preflight; exact-build CI and live verification outstanding. Regenerated competitive manifest because storage is a covered file; both peers must use matching updated build. Keep R02 current until approval; no temporary runtime test command/data.
+
+2026-12-07 — R02 exact commit `43d606038551c3ea7ed4ed9a457dfe92d9182a21` [workflow 47878701351](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47878701351), job 146837244515 completed success: 53/53 preflight checks passed. Actual production read-model fixture: 2824 ranked display rows, repeated filter Forever 1.502 → 0.038 ms/page, Retail 1.506 → 0.038; exact parity, ties, isolation, invalid query and snapshot/season invalidation PASS. Owner requested next idea; no live observation claimed. No temporary commands or fake runtime data to remove. R03 source recheck: Polestar/Nav/Alerts.lua 353–368 checks current travel state after combat gate, Polestar/UI/Toasts.lua 199–206 defers hidden repaint; WarEffortScout/Shared/Toast.lua 250–279 holds nonurgent notifications during combat and permits queued removal, Alerts.lua 255–299 checks live relevance. DR UI/Notifications.lua 550–640 and 810–883, Core/TournamentSession.lua 952–1012 show readiness projection and queue paths; stale production ready messages are a concrete potential issue, not a confirmed live reproduction.
