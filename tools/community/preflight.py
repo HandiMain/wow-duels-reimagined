@@ -24,7 +24,6 @@ CONTRACTS = (
     "tools/community/check_community_sharing.lua",
     "tools/community/check_notifications_runtime.lua",
     "tools/community/check_duel_hud_runtime.lua",
-    "tools/community/check_opponent_range_runtime.lua",
     "tools/community/check_duel_countdown_runtime.lua",
     "tools/community/check_edit_mode_runtime.lua",
     "tools/community/check_competitive_ui_runtime.lua",

@@ -105,16 +105,6 @@ Register("hud","Interface","Toggle the Duel HUD.",function()
     ns.Settings.Set("duelHUDEnabled",enabled)
     Tell(enabled and "Duel HUD enabled." or "Duel HUD disabled.")
 end)
--- TEMPORARY GR01 visual test; remove after owner acceptance.
-Register("gr01 preview","Testing","Toggle the isolated opponent-distance preview.",function()
-    if not SafeOpen() then return end
-    local h=ns.DuelHUD
-    if not h or not h.TogglePreview then Tell("Range preview unavailable.");return end
-    if not ns.Settings.Get("duelHUDEnabled") or h.IsFolded() then Tell("Show and unfold the Duel Widget first.");return end
-    local ok,active=h.TogglePreview()
-    if not ok then Tell("Finish your duel or tournament first.");return end
-    Tell(active and "Range preview: simulated data only. Repeat /duels gr01 preview to exit." or "Range preview closed.")
-end,function()return ns.DuelHUD~=nil end)
 Register("hud reset","Interface","Reset the Duel HUD position and scale.",function()
     if not SafeOpen() then return end
     ns.Settings.ResetDuelHUDPosition();ns.Settings.Reset("duelHUDScale")

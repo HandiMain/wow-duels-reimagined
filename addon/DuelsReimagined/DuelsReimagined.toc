@@ -23,7 +23,6 @@ Core\Group.lua
 Core\EventAudit.lua
 Core\DuelDetection.lua
 Core\DuelBoundary.lua
-Core\OpponentRange.lua
 Core\PreparationRules.lua
 Core\DuelReadiness.lua
 Core\DuelPreparation.lua
@@ -131,7 +130,6 @@ UI\TournamentChampions.lua
 UI\TournamentLobby.lua
 UI\TournamentUI.lua
 UI\TournamentHUD.lua
-UI\OpponentRangeUI.lua
 UI\DuelHUD.lua
 UI\DuelBoundaryUI.lua
 UI\PreparationUI.lua

@@ -772,7 +772,7 @@ function familiar.Layout(base,data)
     Place(p,0,base-14,WIDTH,90);p:Show()
     return base+90
 end
-local function Layout(kind,actions,familiarData,rangeGuid)
+local function Layout(kind,actions,familiarData)
     local selected=kind=="selected"
     local pending=kind=="pending" or kind=="incoming"
     local active=kind=="active"
@@ -803,7 +803,6 @@ local function Layout(kind,actions,familiarData,rangeGuid)
             base=base+extra
         elseif allowed and kind=="idle" then base=math.max(base,66+extra+17) end
     end
-    if ns.OpponentRangeUI then base=ns.OpponentRangeUI.Layout(content,WIDTH,base,rangeGuid,preview==true) end
     base=LayoutRematch(base,actions)
     base=familiar.Layout(base,selected and familiarData or nil)
     local show=not (actions and actions.preview) and (kind=="idle" or kind=="selected") and Settings.Get("duelHUDSessionStats")==true
@@ -909,9 +908,7 @@ local function Paint()
     end
     selectedTargetGuid=kind=="selected" and target.guid or nil
     local actions=(kind=="selected" or kind=="result") and ns.Showdown and ns.Showdown.GetRematchState(snap)
-    Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil,
-        not ns.CompetitivePreview.IsActive() and opponent and (kind=="selected" or kind=="active"
-            and snap.state~="finishing" and snap.active.kind~="death_duel") and opponent.guid or nil)
+    Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil)
     if kind=="selected" or engaged then
         ReadRanks()
         PaintSide(me,self,"player",true)
@@ -976,10 +973,7 @@ local function UpdateDriver()
     local id=not preview and snap and snap.state=="idle" and Identity("target")
     local me=id and Identity("player")
     local checkRange=id and me and id.guid~=me.guid and not shownResult and not Combat()
-    SetProfiledUpdate((preview and ns.OpponentRangeUI and Settings.Get("duelHUDRange")==true
-        or not preview and snap and (snap.active or shownResult or checkRange)) and function(_,dt)
-        if ns.OpponentRangeUI then ns.OpponentRangeUI.Tick(dt) end
-        if preview then return end
+    SetProfiledUpdate(not preview and snap and (snap.active or shownResult or checkRange) and function(_,dt)
         H.elapsed=(H.elapsed or 0)+dt
         if H.elapsed<.25 then return end
         H.elapsed=0
@@ -1154,19 +1148,14 @@ function H.Fold(value,restoring)
     if folded then if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
     content:Hide()
-    if folded then
-        preview=false;root:SetHeight(FOLDED_HEIGHT)
-        if ns.OpponentRangeUI then ns.OpponentRangeUI.Hide() end
-        if ns.OpponentRange then ns.OpponentRange.Invalidate() end
-    end
+    if folded then root:SetHeight(FOLDED_HEIGHT) end
     PaintFold()
     if not restoring then H.ApplyPosition() end
     if not folded and root:IsShown() then rankDirty=true;Receive(ns.DuelDetection.GetSnapshot());ProbeSelected() end
     UpdateDriver()
 end
-local events={"PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","UNIT_FLAGS","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","SPELLS_CHANGED","PLAYER_SPECIALIZATION_CHANGED","UPDATE_SHAPESHIFT_FORM","PLAYER_ENTERING_WORLD"}
+local events={"PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","UNIT_FLAGS","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}
 root:SetScript("OnEvent",function(_,event,unit)
-    if ns.OpponentRange and (event=="SPELLS_CHANGED" or event=="PLAYER_SPECIALIZATION_CHANGED" or event=="UPDATE_SHAPESHIFT_FORM" or event=="PLAYER_ENTERING_WORLD") then ns.OpponentRange.Invalidate() end
     if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();preview=false end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then H.ApplyPosition() end
     if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then
@@ -1194,7 +1183,6 @@ root:SetScript("OnEvent",function(_,event,unit)
 end)
 if ns.PerformanceInspector then ns.PerformanceInspector.Register(root,"OnEvent","Duel Widget") end
 root:SetScript("OnShow",function()
-    if ns.OpponentRange then ns.OpponentRange.Invalidate() end
     rankDirty=true
     for _,event in ipairs(events) do pcall(root.RegisterEvent,root,event) end
     unsubscribe=ns.DuelDetection.Subscribe(Receive)
@@ -1202,8 +1190,6 @@ root:SetScript("OnShow",function()
     Receive(ns.DuelDetection.GetSnapshot());ProbeSelected();Paint()
 end)
 root:SetScript("OnHide",function()
-    if ns.OpponentRangeUI then ns.OpponentRangeUI.Hide() end
-    if ns.OpponentRange then ns.OpponentRange.Invalidate() end
     if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     StopDrag();StopLayout();ClearReactiveAccent();ResetHealthTrail(me);ResetHealthTrail(other);hoverGeneration=hoverGeneration+1
@@ -1361,16 +1347,12 @@ function H.BeginShowdownWidgetPreview()
 end
 local PREVIEW_ENABLED=true
 function H.TogglePreview()
-    if instanceHidden or folded or not root:IsShown() then return false end
-    if tournamentActive or tournamentSuspended or not PREVIEW_ENABLED or not ready or Combat()
-        or ns.DuelDetection.GetSnapshot().state~="idle" or ns.CompetitivePreview.IsActive()
-        or ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
-        or ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false end
-    if not Settings.Get("duelHUDEnabled") then return false end
+    if instanceHidden then return end
+    if tournamentActive or not PREVIEW_ENABLED or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
+    if not Settings.Get("duelHUDEnabled") then Settings.Set("duelHUDEnabled",true) end
     preview=not preview
     if preview then CancelProbeRetry() end
     H.Refresh()
-    return root:IsShown(),preview
 end
 local login=CreateFrame("Frame");login:RegisterEvent("PLAYER_LOGIN")
 login:SetScript("OnEvent",function(_,event)
