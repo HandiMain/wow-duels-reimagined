@@ -4,7 +4,7 @@ Established 2026-12-07. **220 candidates, exactly 20 per new reference. IDEA / U
 
 ## Resume here
 
-- **Active addon: GoodRange (1 of 11). Next candidate: GR03 — Range edge transitions (overall position 003/220; original ID F117).** Complete GR01–GR20 before moving to MetaCodex. Then proceed through the remaining addon sections in the order below.
+- **Active addon: GoodRange (1 of 11). Next candidate: GR04 — Ability range zones (overall position 004/220; original ID F013).** Complete GR01–GR20 before moving to MetaCodex. Then proceed through the remaining addon sections in the order below.
 - **Resume by source ID**, not by original F number. Original F IDs are preserved as immutable historical cross-references; they no longer determine discussion order. Overall position is a navigation aid only. Never renumber or silently delete a candidate. Record DECISION (SKIP / SCRAP / DEFER / CONCEPT APPROVED / BUILD AUTHORIZED), status and evidence in the candidate row or an appended decision log, then advance the pointer within the active addon.
 - New chat: read this file, identify the active addon and next source ID, and reopen only the active reference archive if needed. Keep Polestar as the primary standing reference; reopen its relevant files before meaningful decisions. Use EllesmereUI or other references only where relevant. Check available attachments/project files before requesting a reupload. Do not require all eleven archives again. If a necessary source is inaccessible, state that rather than claiming inspection.
 - Priority is potential player value, not release requirement. H/M/L = high/medium/low potential; second letter = estimated complexity. Source sequence takes precedence over priority ranking for discussion; release blockers still outrank optional work. No promise to build all 220. Tiny/similar candidates may be discussed together only with owner approval. If another roadmap already contains equivalent work, skip or explicitly extend it; do not revive prior skips under a renamed feature. Cross-dependent ideas are independent decisions; a skipped prerequisite requires reconsideration, not automatic activation.
@@ -63,7 +63,7 @@ Then wait for the owner to decide. Major UI concepts and explicit build approval
 |---|---|---|---|---|---|
 | 001 | GR01 | F001 | Range confidence strip | H/M | SCRAPPED (removed) |
 | 002 | GR02 | F012 | Duel range tape | H/M | SKIP |
-| 003 | GR03 | F117 | Range edge transitions | M/M | UNDECIDED |
+| 003 | GR03 | F117 | Range edge transitions | M/M | SKIP |
 | 004 | GR04 | F013 | Ability range zones | H/M | UNDECIDED |
 | 005 | GR05 | F014 | Range freshness fade | H/L | UNDECIDED |
 | 006 | GR06 | F118 | Minimum range warning | M/M | UNDECIDED |
@@ -659,3 +659,5 @@ These are the initial candidate descriptions, not the full per-candidate discuss
 2026-12-07 — Owner scrapped GR01 in full after finding the approximate opponent distance unhelpful. Last polish commit 8464d76d87bc043943fc2da375020963c164638d passed workflow 47873635767; automated success does not override the product decision. Restore exact pre-GR01 runtime, manifest, TOC, settings, Options, HUD, command registry and tests from 3f3f41cdbffce080f207ccb7ff69564c7521e6ff; delete new range modules and their now-obsolete fixture. No destructive SavedVariables cleanup; old preference if present has no reader or writer in the removed feature. Prior native challenge check and Boundary Assistant unchanged. All 12 non-document deltas examined; no unrelated commits in rollback range. Reference re-opened: Polestar Core/Compat.lua 1–30 and Nav/Arrow.lua 1415–1475; GoodRange Tape.lua 1–19, 284–315, 388–435 and Estimator.lua 1–24, 51–68. GR02 is a more elaborate display of the same approximate distance; recommend skipping unless owner identifies distinct value. No GR02 implementation or decision authorized. Test naturally for directly visible changes; don't add commands for their own sake. Matching rollback CI and in-game smoke test pending.
 
 2026-12-07 — Owner skipped GR02 (same approximate distance information as scrapped GR01). No runtime change. Next GR03; evaluate overlap rather than resurrecting GR01.
+
+2026-12-07 — Owner skipped GR03. No runtime change. Next GR04; do not reintroduce scrapped GR01 by default.
