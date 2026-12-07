@@ -28,12 +28,44 @@ local function Dimensions(map)
     local w,h=Read(C_Map and C_Map.GetMapWorldSize,map)
     if type(w)=="number" and type(h)=="number" and w>0 and h>0 and w<1e8 and h<1e8 then return w,h end
 end
+-- The normal DR window is DIALOG, while the native map can be lower.
+-- Yield only our own frame, without hiding it (which ends rehearsals and
+-- other UI lifecycles), or changing Blizzard's strata/parent/scale.
+local layers={BACKGROUND=1,LOW=2,MEDIUM=3,HIGH=4,DIALOG=5,FULLSCREEN=6,FULLSCREEN_DIALOG=7,TOOLTIP=8}
+local function RestoreWindowLayer()
+    local lease=v.windowLayer;v.windowLayer=nil
+    if not lease then return end
+    -- Do not overwrite another owner's subsequent intentional layer change.
+    if Read(lease.frame.GetFrameStrata,lease.frame)==lease.temporary then
+        pcall(lease.frame.SetFrameStrata,lease.frame,lease.original)
+    end
+end
+local function YieldWindowLayer(map)
+    local frame=ns.Window and ns.Window.frame
+    if not frame or not frame:IsShown() then return true end
+    local current=Read(frame.GetFrameStrata,frame)
+    local native=Read(map.GetFrameStrata,map)
+    if not layers[current] or not layers[native] then return false end
+    if layers[native]>layers[current] then return true end
+    local target="BACKGROUND"
+    if current~=target then
+        v.windowLayer={frame=frame,original=current,temporary=target}
+        if not pcall(frame.SetFrameStrata,frame,target) or Read(frame.GetFrameStrata,frame)~=target then
+            RestoreWindowLayer();return false
+        end
+    end
+    if native==target then
+        if not pcall(map.Raise,map) then RestoreWindowLayer();return false end
+    end
+    return true
+end
 local function Close()
     v.resolver=nil;v.callback=nil;v.token=nil;v.mode=nil;v.armed=nil
     if v.capture then v.capture:Hide() end
     if v.pin then v.pin:Hide() end
     if v.ring then v.ring:Hide() end
     if v.panel then v.panel:Hide();v.panel:UnregisterEvent("PLAYER_REGEN_DISABLED");v.coords:ClearFocus() end
+    RestoreWindowLayer()
 end
 local function Current()
     if v.mode=="view" then
@@ -184,6 +216,9 @@ local function Build(map,canvas)
     p:SetScript("OnEvent",Close)
     p:SetScript("OnHide",function()if v.mode then Close() end end)
     map:HookScript("OnHide",Close)
+    if ns.Window and ns.Window.frame then
+        ns.Window.frame:HookScript("OnHide",function()if v.mode then Close()end end)
+    end
     canvas:HookScript("OnSizeChanged",Update)
     if EventRegistry and type(EventRegistry.RegisterCallback)=="function" then
         EventRegistry:RegisterCallback("MapCanvas.MapSet",function()Update()end,M)
@@ -205,7 +240,7 @@ local function Open(mode,token,resolver,callback,rehearsal)
     if not canvas then return false end
     Close()
     if not v.panel then Build(map,canvas) end
-    if v.canvas~=canvas then return false end
+    if v.canvas~=canvas or not YieldWindowLayer(map) then return false end
     v.mode,v.token,v.resolver,v.callback=mode,token,resolver,callback
     local point=T.ParseMeeting(token);v.radius=point and point.radius or 35
     v.title:SetText(rehearsal and (mode=="edit" and "TEST · Choose Meeting Zone" or "TEST · Published Meeting Zone") or mode=="edit" and "Choose Meeting Zone" or "Tournament Meeting Zone")

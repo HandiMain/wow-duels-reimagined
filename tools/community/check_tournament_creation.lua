@@ -100,6 +100,9 @@ do
         local function nop()end
         for _,k in ipairs({"ClearAllPoints","SetPoint","SetAllPoints","EnableMouse","SetFrameLevel","SetFrameStrata","RegisterForClicks","SetColorTexture","SetTexture","SetAutoFocus","SetFont","SetTextColor","SetTextInsets","SetJustifyH","SetWordWrap","ClearFocus","HighlightText"})do f[k]=nop end
         function f:GetFrameLevel()return 1 end
+        function f:GetFrameStrata()return self.strata or "MEDIUM" end
+        function f:SetFrameStrata(strata)self.strata=strata end
+        function f:Raise()self.raised=true end
         function f:GetWidth()return self.w end
         function f:GetHeight()return self.h end
         function f:SetSize(w,h)self.w=w;self.h=h end
@@ -131,6 +134,8 @@ do
         SetUserWaypoint=function(point)waypoint=point end}
     UiMapPoint={CreateFromCoordinates=function(id,x,y)return {map=id,x=x,y=y}end}
     WorldMapFrame=Frame("Map");local canvas=Frame("Canvas",nil,WorldMapFrame)
+    local main=Frame("DR window");main:SetFrameStrata("DIALOG");ns.Window={frame=main}
+    WorldMapFrame:SetFrameStrata("HIGH")
     local mapID=37
     function WorldMapFrame:GetCanvas()return canvas end
     function WorldMapFrame:GetMapID()return mapID end
@@ -142,6 +147,7 @@ do
     local M=ns.TournamentMeetingMap
     local selected
     assert(M.Edit(nil,function(token)selected=token end))
+    assert(main:IsShown() and main:GetFrameStrata()=="BACKGROUND" and WorldMapFrame:GetFrameStrata()=="HIGH")
     local function Btn(label)
         for _,f in ipairs(nodes)do if f.label and f.label.text==label then return f end end
         error("missing "..label)
@@ -156,17 +162,27 @@ do
     Btn("50 yd"):Fire("OnClick")
     Btn("Confirm Zone"):Fire("OnClick")
     assert(selected=="37:4260:6580:50")
+    assert(main:IsShown() and main:GetFrameStrata()=="DIALOG")
     assert(M.View(function()return selected end))
+    assert(main:GetFrameStrata()=="BACKGROUND")
     assert(not Btn("Pick Center").shown and not Btn("Confirm Zone").shown and Btn("Set Waypoint").shown)
     assert(waypoint==nil)
     Btn("Set Waypoint"):Fire("OnClick");assert(waypoint and waypoint.map==37 and waypoint.x==.426)
-    selected=nil;M.Refresh();assert(not Btn("Set Waypoint").parent.shown)
+    selected=nil;M.Refresh();assert(not Btn("Set Waypoint").parent.shown and main:GetFrameStrata()=="DIALOG")
     combat=true;assert(not M.Edit(nil,function()end));combat=false
     inside=true;assert(not M.Edit(nil,function()end));inside=false
     assert(M.Edit("37:4260:6580:35",function(token)selected=token end))
-    WorldMapFrame:Hide();assert(not Btn("Confirm Zone").parent.shown)
+    WorldMapFrame:Hide();assert(not Btn("Confirm Zone").parent.shown and main:GetFrameStrata()=="DIALOG")
     assert(selected==nil)
-    print("Tournament meeting map: PASS (host pick/confirm, radius, read-only view, explicit waypoint, stale source, combat, instance and close)")
+    assert(M.Edit(nil,function()error("Cancel must not commit")end))
+    Btn("X"):Fire("OnClick");assert(main:GetFrameStrata()=="DIALOG" and main:IsShown())
+    assert(M.Edit(nil,function()end));combat=true;Btn("Confirm Zone").parent:Fire("OnEvent","PLAYER_REGEN_DISABLED");combat=false
+    assert(main:GetFrameStrata()=="DIALOG" and not Btn("Confirm Zone").parent.shown)
+    assert(M.Edit(nil,function()end));main:Hide();assert(main:GetFrameStrata()=="DIALOG" and not Btn("Confirm Zone").parent.shown);main:Show()
+    WorldMapFrame:SetFrameStrata("FULLSCREEN");assert(M.Edit(nil,function()end));assert(main:GetFrameStrata()=="DIALOG");M.Close()
+    WorldMapFrame:SetFrameStrata("HIGH");assert(M.Edit(nil,function()end));main:SetFrameStrata("LOW");M.Close();assert(main:GetFrameStrata()=="LOW");main:SetFrameStrata("DIALOG")
+    assert(M.Edit(nil,function()end));assert(M.Edit(nil,function()end));M.Close();assert(main:GetFrameStrata()=="DIALOG")
+    print("Tournament meeting map: PASS (host pick/confirm, radius, read-only view, explicit waypoint, stale source, combat, instance, close and reversible map/window layering)")
 end
 
 
