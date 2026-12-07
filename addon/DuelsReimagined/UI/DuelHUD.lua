@@ -976,12 +976,14 @@ local function UpdateDriver()
     local id=not preview and snap and snap.state=="idle" and Identity("target")
     local me=id and Identity("player")
     local checkRange=id and me and id.guid~=me.guid and not shownResult and not Combat()
-    SetProfiledUpdate(not preview and snap and (snap.active or shownResult or checkRange) and function(_,dt)
+    SetProfiledUpdate((preview and ns.OpponentRangeUI and Settings.Get("duelHUDRange")==true
+        or not preview and snap and (snap.active or shownResult or checkRange)) and function(_,dt)
+        if ns.OpponentRangeUI then ns.OpponentRangeUI.Tick(dt) end
+        if preview then return end
         H.elapsed=(H.elapsed or 0)+dt
         if H.elapsed<.25 then return end
         H.elapsed=0
         if snap.active or shownResult then Tick() end
-        if ns.OpponentRangeUI then ns.OpponentRangeUI.Refresh() end
         if snap.state=="idle" and selectedTargetGuid and not Combat() then
             local v,why=ns.DuelDetection.GetChallengeAvailability()
             if v~=lastRange or why~=lastRangeReason then Paint() end

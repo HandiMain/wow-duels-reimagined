@@ -125,7 +125,7 @@ function R.Label(lo,hi,unit)
     local low=lo and math.floor(lo*factor)
     local high=hi and math.ceil(hi*factor)
     if low and high then return "~"..low.."–"..high..suffix end
-    if high then return "~"..high..suffix.." or closer" end
-    if low then return "~"..low..suffix.." or farther" end
-    return "Unavailable"
+    if high then return "Within ~"..high..suffix end
+    if low then return "Beyond ~"..low..suffix end
+    return "Range unavailable"
 end
