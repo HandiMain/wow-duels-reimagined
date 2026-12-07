@@ -1,5 +1,8 @@
 local _,ns=...
 local U={};ns.ClassMatchupsUI=U
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+U.PresentationText,U.PresentationFormat=L,F
 local S,C=ns.Style,ns.Style.color
 local GREEN,RED={.49,.92,.30,1},{1,.28,.20,1}
 local function Place(f,p,x,y,w,h)
@@ -29,18 +32,18 @@ end
 local function Rate(r) return r.rate and string.format("%.1f%%",r.rate*100) or "—" end
 local function WL(r) return r.total>0 and ("|cff7deb4d"..r.wins.."|r / |cffff4733"..r.losses.."|r") or "— / —" end
 local function Button(p,label,fn,wheel)
-    local b=S.Action(p,label,"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false,fontSize=12})
+    local b=S.Action(p,L(label),"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false,fontSize=12})
     b:SetScript("OnClick",fn);b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel);return b
 end
 function U.Create(parent,changed,wheel)
     local f=CreateFrame("Frame",nil,parent)
-    local title=Text(f,20,C.pale);title:SetText("Class Matchups")
+    local title=Text(f,20,C.pale);title:SetText(L("Class Matchups"))
     local mark=f:CreateTexture(nil,"ARTWORK");ns.PersonalRecordsUI.PaintIcon(mark,1)
     local filterLabel=Text(f,12,C.muted,"RIGHT")
     local hint=Text(f,12,C.muted)
     local cards={}
     for i,label in ipairs({"Strongest matchup","Weakest matchup"}) do
-        local p=Panel(f);p.icon=p:CreateTexture(nil,"ARTWORK");p.title=Text(p,13,C.pale);p.title:SetText(label)
+        local p=Panel(f);p.icon=p:CreateTexture(nil,"ARTWORK");p.title=Text(p,13,C.pale);p.title:SetText(L(label))
         p.name=Text(p,19,C.text);p.detail=Text(p,12,C.muted);cards[i]=p
     end
     local sort="Duels"
@@ -48,7 +51,7 @@ function U.Create(parent,changed,wheel)
         sort=sort=="Duels" and "Win rate" or sort=="Win rate" and "Class" or "Duels";changed()
     end,wheel)
     local heads={}
-    for i,label in ipairs({"Class","Duels","W / L","Win rate"}) do heads[i]=Text(f,12,C.pale,i==1 and "LEFT" or "CENTER");heads[i]:SetText(label) end
+    for i,label in ipairs({"Class","Duels","W / L","Win rate"}) do heads[i]=Text(f,12,C.pale,i==1 and "LEFT" or "CENTER");heads[i]:SetText(L(label)) end
     local rows={}
     for i=1,13 do
         local r=Panel(f);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,14,C.text)
@@ -61,10 +64,11 @@ function U.Create(parent,changed,wheel)
     local footer=Text(f,11,C.muted)
     function f.Reset()sort="Duels" end
     function f.Paint(data,filter,w)
+        local L,F=ns.ClassMatchupsUI.PresentationText,ns.ClassMatchupsUI.PresentationFormat
         local m=ns.ClassMatchups.Evaluate(data,filter)
         Place(mark,f,0,1,29,29);Place(title,f,36,0,w*.58-36,32)
         Place(filterLabel,f,w*.58,0,w*.42,32);Fit(filterLabel,w*.42,32)
-        filterLabel:SetText((data.scope=="SIMULATED" and "LOCAL TEST  •  " or "")..m.filter)
+        filterLabel:SetText(data.scope=="SIMULATED" and F("LOCAL TEST  •  %s",L(m.filter)) or L(m.filter))
         local cw=math.floor((w-10)/2)
         for i,p in ipairs(cards) do
             local r=i==1 and m.strongest or (i==2 and m.weakest or nil)
@@ -75,11 +79,11 @@ function U.Create(parent,changed,wheel)
             Place(p.detail,p,76,56,width-84,22);Fit(p.detail,width-84,22)
             U.PaintClassIcon(p.icon,r and r.class)
             if not r then ns.PersonalRecordsUI.PaintIcon(p.icon,i==1 and 6 or 7);p.icon:Show();p.icon:SetAlpha(.45) else p.icon:SetAlpha(1) end
-            p.name:SetText(r and ClassName(r) or "Not established");p.name:SetTextColor(unpack(r and ClassColor(r) or C.text))
-            p.detail:SetText(r and (r.wins.." / "..r.total.." wins ("..Rate(r)..")") or "5 duels required; above/below 50%")
+            p.name:SetText(r and ClassName(r) or L("Not established"));p.name:SetTextColor(unpack(r and ClassColor(r) or C.text))
+            p.detail:SetText(r and F("%d / %d wins (%s)",r.wins,r.total,Rate(r)) or L("5 duels required; above/below 50%"))
         end
-        Place(hint,f,0,128,w-140,26);Fit(hint,w-140,26);hint:SetText(m.reason or "Highlights require 5 recorded encounters")
-        Place(sortButton,f,w-132,128,132,26);sortButton.label:SetText("Sort: "..sort)
+        Place(hint,f,0,128,w-140,26);Fit(hint,w-140,26);hint:SetText(L(m.reason or "Highlights require 5 recorded encounters"))
+        Place(sortButton,f,w-132,128,132,26);sortButton.label:SetText(F("Sort: %s",L(sort)))
         local xs={0,.36,.48,.62};local ws={.36,.12,.14,.12}
         for i,h in ipairs(heads) do Place(h,f,w*xs[i]+(i==1 and 8 or 0),159,w*ws[i]-(i==1 and 8 or 0),20) end
         local sorted=ns.ClassMatchups.Sorted(m,sort);local y=182
@@ -99,7 +103,7 @@ function U.Create(parent,changed,wheel)
             end
         end
         Place(footer,f,0,y,w,24);Fit(footer,w,24)
-        footer:SetText((m.unknown>0 and (m.unknown.." encounter(s) with unknown or unsupported class excluded. ") or "").."Class only; opponent specializations not recorded.")
+        footer:SetText((m.unknown>0 and (F("%d encounter(s) with unknown or unsupported class excluded.",m.unknown).." ") or "")..L("Class only; opponent specializations not recorded."))
         return y+28
     end
     return f

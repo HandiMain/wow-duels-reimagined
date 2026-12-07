@@ -1,5 +1,8 @@
 local _,ns=...
 local U={};ns.CareerMilestonesUI=U
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+U.PresentationText,U.PresentationFormat=L,F
 local S,C=ns.Style,ns.Style.color
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\"
 local FACE={.064,.045,.030,1}
@@ -7,7 +10,7 @@ local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
 local function Text(p,s,n,color,align,wrap,role)
-    local t=S.Text(p,s,n,color,nil,role);t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(wrap==true);return t
+    local t=S.Text(p,L(s),n,color,nil,role);t:SetJustifyH(align or "LEFT");t:SetJustifyV("MIDDLE");t:SetWordWrap(wrap==true);return t
 end
 local function CareerArt(p,name,layer,sublevel)
     local t=p:CreateTexture(nil,layer,nil,sublevel)
@@ -20,10 +23,10 @@ local function Fit(t,w,h,min)
 end
 local function Date(t)
     if t and type(date)=="function" then local ok,v=pcall(date,"!%b %d, %Y",t);if ok and type(v)=="string" then return v end end
-    return "Date unavailable"
+    return L("Date unavailable")
 end
 local function Action(p,label,fn)
-    local b=S.Action(p,label,"footer",{plate="studioControl",text=C.pale,fontSize=11,minimumFont=9,tooltip=false,refitOnText=true})
+    local b=S.Action(p,L(label),"footer",{plate="studioControl",text=C.pale,fontSize=11,minimumFont=9,tooltip=false,refitOnText=true})
     b:SetScript("OnClick",fn);return b
 end
 -- Presentation only: use a small dedicated scene palette for earned
@@ -151,6 +154,7 @@ function U.New(parent,open)
         for _,row in ipairs(state.rows) do row.item=nil;row:Hide() end
     end
     function f.Paint(data,awards,w,h)
+        local L=ns.CareerMilestonesUI.PresentationText
         local model=ns.CareerMilestones.Project(data,awards)
         if f:IsVisible() and #model.rows>0 and ns.Feedback and ns.Feedback.Acknowledge then
             ns.Feedback.Acknowledge("career-first-v1")
@@ -170,14 +174,14 @@ function U.New(parent,open)
             local sceneY=headerH+12
             local sceneH=math.max(1,h-sceneY)
             At(emptyScene,f,0,sceneY,w,sceneH)
-            emptyTitle:SetText(model.reason)
+            emptyTitle:SetText(L(model.reason))
             local titleW,dividerW,messageW=w*.55,w*.486,w*.51
             At(emptyTitle,f,(w-titleW)/2,sceneY+sceneH*.383,titleW,sceneH*.10);Fit(emptyTitle,titleW,sceneH*.10,11)
             At(emptyDivider,f,(w-dividerW)/2,sceneY+sceneH*.463,dividerW,sceneH*.072)
             At(emptyMessage,f,(w-messageW)/2,sceneY+sceneH*.552,messageW,sceneH*.11);Fit(emptyMessage,messageW,sceneH*.11,9)
         end
         viewport:SetShown(not illustrated)
-        note:SetText("Recorded career • dates in UTC")
+        note:SetText(L("Recorded career • dates in UTC"))
         At(note,f,5,headerH+4,w-10,22);Fit(note,w-10,22,8)
         local vy=headerH+31
         At(viewport,f,0,vy,w-14,h-vy);At(bar,f,w-12,vy,10,h-vy)
@@ -193,16 +197,16 @@ function U.New(parent,open)
                 ns.AchievementUI.PaintAchievementIcon(row.icon,item.id,false,row)
             else row.icon:SetTexture("Interface\\Icons\\INV_Sword_04");row.icon:SetTexCoord(0,1,0,1) end
             local aw=math.min(104,math.max(80,rw*.24));local textW=rw-62-aw-9
-            row.title:SetText(item.title);row.body:SetText(ns.Narrative and ns.Narrative.Career(item,data) or item.body)
+            row.title:SetText(L(item.title));row.body:SetText(ns.Narrative and ns.Narrative.Career(item,data) or L(item.body))
             At(row.title,row,60,7,textW,22);Fit(row.title,textW,22,10)
             At(row.body,row,60,30,textW,32);Fit(row.body,textW,32,9)
             row.date:SetText(Date(item.time));At(row.date,row,rw-aw-6,7,aw,19);Fit(row.date,aw,19,8)
             local label=item.kind=="rank" and "Rating & Seasons" or item.kind=="tournament" and "Champions" or item.recordID and "View Duel" or "Achievements"
-            row.button.label:SetText(label);At(row.button,row,rw-aw-6,34,aw,24)
+            row.button.label:SetText(L(label));At(row.button,row,rw-aw-6,34,aw,24)
         end
         for i=#model.rows+1,#state.rows do state.rows[i].item=nil;state.rows[i]:Hide() end
         RevealSpine(#model.rows,step,2+rh/2)
-        empty:SetText(model.reason or "");At(empty,content,15,28,cw-30,95);empty:SetShown(#model.rows==0 and not illustrated)
+        empty:SetText(L(model.reason or ""));At(empty,content,15,28,cw-30,95);empty:SetShown(#model.rows==0 and not illustrated)
         Offset(state.offset);bar:Refresh()
         if illustrated then bar:Hide() end
     end

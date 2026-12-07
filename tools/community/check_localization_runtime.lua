@@ -288,3 +288,23 @@ do
     for _,owner in ipairs({bug,idea,credits,help})do assert(owner.englishArt.shown and not owner.localizedArt.shown)end
     print("Community localization mock: PASS (lazy alternative, authored labels, original art hidden, shared native controls, English restoration)")
 end
+
+-- Actual narrative renderer: preserve record identity and evidence; translate
+-- authored copy and interpolate the observed values at the presentation edge.
+do
+    assert(A.Register("ltLT",{
+        ["First Blood"]="Pirmasis kraujas",
+        ["This is your earliest victory in retained duel history."]="Tai ankstyviausia tavo išsaugota dvikovos pergalė.",
+        ["You've won %d of %d eligible retained duels in this view."]="Laimėjai %d iš %d šiame rodinyje pateiktų dvikovų."
+    }))
+    local n={Localization=A}
+    assert(loadfile("addon/DuelsReimagined/UI/Narrative.lua"))("DuelsReimagined",n)
+    local row={id="real-fixture",kind="standard",category="Unranked",outcome="won",peer="player-b"}
+    local data={scope="LOCAL",me="player-a",matches={row}}
+    local story=assert(n.Narrative.Duel(row,data))
+    assert(story.title=="Pirmasis kraujas" and story.body=="Tai ankstyviausia tavo išsaugota dvikovos pergalė.")
+    assert(row.id=="real-fixture" and row.outcome=="won" and row.category=="Unranked")
+    assert(n.Narrative.Progress({scope="LOCAL",count=4,wins=2,period="all"}).body=="Laimėjai 2 iš 4 šiame rodinyje pateiktų dvikovų.")
+    assert(n.Narrative.Duel(row,{scope="SIMULATED",matches={row}})==nil)
+    print("Narrative localization mock: PASS (localized evidence copy, unchanged source record, simulated evidence excluded)")
+end
