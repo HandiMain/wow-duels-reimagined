@@ -162,7 +162,7 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
     Text(d.title,f,64,4,w-128,44,"Tournament Details",C.pale,20)
     At(d.la,f,34,9,29,31);At(d.ra,f,w-63,9,29,31)
     d.hero:SetShown(e~=nil);d.empty:SetShown(e==nil);d.join:SetShown(e~=nil);d.bracket:SetShown(e~=nil)
-    d.note:SetShown(e~=nil);d.meeting:SetShown(e~=nil and e.ad.draft.meeting~=nil and (model.context=="group" or model.context=="rehearsal"))
+    d.note:SetShown(e~=nil);d.meeting:SetShown(e~=nil and e.ad.draft.meeting~=nil and model.context=="group")
     for _,r in ipairs(d.rows) do
         r.icon:SetShown(e~=nil);r.label:SetShown(e~=nil);r.value:SetShown(e~=nil);r.line:SetShown(e~=nil)
     end
@@ -195,7 +195,7 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
         Text(r.value,f,w*.43,y,w*.57-20,rh,tostring(vals[i] or "Unavailable"),C.text,i==6 and nil or 13)
         At(r.line,f,18,y+rh,w-36,1);r.line:SetAlpha(.34);y=y+rh
     end
-    if draft.meeting and (model.context=="group" or model.context=="rehearsal") then
+    if draft.meeting and model.context=="group" then
         At(d.meeting,f,18,h-141,w-36,34)
         Bind(d.meeting,"Show Meeting Zone",true,nil,function()cb("meeting",e)end)
     end
@@ -204,7 +204,7 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
     At(d.bracket,f,26+(w-46)*.63,h-93,(w-46)*.37,45)
     Bind(d.join,confirmed and "Confirm Join" or "Inspect & Join",canJoin,
         not e.joinable and e.statusText or "You already have an active tournament.",function()cb("join",e)end)
-    if model.context=="rehearsal" or model.context=="group" and ns.CommunitySharing and ns.CommunitySharing.FromListing(ad,model.now) then
+    if model.context=="group" and ns.CommunitySharing and ns.CommunitySharing.FromListing(ad,model.now) then
         Bind(d.bracket,"Share Tournament",true,nil,function()cb("share",e)end)
     else
         Bind(d.bracket,"View Bracket",false,"Join and wait for the tournament to start.",function()end)
@@ -267,7 +267,7 @@ function B.New(parent,action,refresh)
         empty:SetShown(#entries==0)
         Text(empty,list,24,105,left-48,112,#(model.rows or {})>0 and "No tournaments match this filter." or "No tournaments discovered.")
         At(query,list,30,450,left-60,40)
-        Bind(query,model.context=="rehearsal" and "Discover Local Tournament" or "Find Target's Tournament",model.canQuery,"Join the organizer's group outside combat.",function()action("query")end)
+        Bind(query,"Find Target's Tournament",model.canQuery,"Join the organizer's group outside combat.",function()action("query")end)
         -- Keep the search action clear of the last row, including narrow windows.
         note:SetShown(#entries==0)
         Text(note,list,14,232,left-28,130,model.feedback~="" and model.feedback or "Target an organizer in your group, then find their tournament.",C.muted,13)

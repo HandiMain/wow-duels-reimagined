@@ -8,8 +8,8 @@ local function Clock(n)
     return string.format("%02d:%02d:%02d",math.floor(n/3600),math.floor(n/60)%60,n%60)
 end
 local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
-function O.Control(p,m,rehearsal)
-    if p.scope~="TOURNAMENT" and not (rehearsal==true and p.scope=="SIMULATED") then return nil end
+function O.Control(p,m)
+    if p.scope~="TOURNAMENT" then return nil end
     local b=p.bracket
     local c={participants=#(p.roster or {}),resolved=0,assigned=p.assigned==true and 1 or 0,issues=0,rows={}}
     local named={}
@@ -60,10 +60,10 @@ function O.Control(p,m,rehearsal)
     end
     return c
 end
-function O.Project(p,query,filter,rehearsal)
+function O.Project(p,query,filter)
     if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or p.role~="host" or not p.event or not p.event.draft then return end
     local d=p.event.draft;local now=p.now
-    local private=p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT" or rehearsal==true and p.scope=="SIMULATED"
+    local private=p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT"
     local bracket=p.bracket
     local complete=bracket and bracket.state=="completed"
     local checking=not bracket and now>=d.startAt-1800 and now<d.startAt
@@ -113,7 +113,7 @@ function O.Project(p,query,filter,rehearsal)
             Add("broadcast",p.broadcast and "Exit Broadcast" or "Broadcast View",enabled,"Communication unavailable.")
         end
         if not bracket then Add("cancel","Cancel Tournament",enabled,"Communication unavailable.") end
-        m.control=O.Control(p,m,rehearsal)
+        m.control=O.Control(p,m)
         return m
     end
     local busy=p.demo or p.offline
@@ -284,7 +284,7 @@ function O.New(parent,callbacks)
     end,SetOffset)
     local function Reproject()
         if not current then return end
-        model=O.Project(current,query,filterKey,callbacks.rehearsal);SetOffset(offset);bar:Refresh()
+        model=O.Project(current,query,filterKey);SetOffset(offset);bar:Refresh()
     end
     renderRows=function()
         if not current or type(model)~="table" then return end
@@ -332,7 +332,7 @@ function O.New(parent,callbacks)
     local D={}
     function D.Hide() StopClock();if f:IsShown() then f:Hide() end;current=nil end
     local function ArmClock()
-        if callbacks.rehearsal or clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
+        if clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
             not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
@@ -342,7 +342,7 @@ function O.New(parent,callbacks)
             if not now then return end
             if now~=current.now then
                 current.now=now
-                local nextModel=O.Project(current,query,filterKey,callbacks.rehearsal)
+                local nextModel=O.Project(current,query,filterKey)
                 if nextModel.stage~=model.stage or nextModel.registration~=model.registration or nextModel.checking~=model.checking then
                     if callbacks.refresh then callbacks.refresh() end
                     return
@@ -359,7 +359,7 @@ function O.New(parent,callbacks)
             eventId=p.event.id;offset=0;filterKey="all";query="";confirm=nil;search:SetText("");filter.label:SetText("All Participants")
             if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard() end
         end
-        current=p;model=O.Project(p,query,filterKey,callbacks.rehearsal)
+        current=p;model=O.Project(p,query,filterKey)
         local base,wide,scale=chrome.LayoutWidth(width,1170)
         local top=wide and 78 or 132
         local heroY=top+45;local heroH=wide and 166 or 248

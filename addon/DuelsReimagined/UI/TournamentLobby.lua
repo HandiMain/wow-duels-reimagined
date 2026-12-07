@@ -1,7 +1,7 @@
 local _,ns=...
 local U={};ns.TournamentLobbyUI=U
 local S,C=ns.Style,ns.Style.color
-local views={};local simulation,simulationAction,refreshing
+local views={};local refreshing
 local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentOverviewArt.png"
 local crops={crest={0,112,151,125},swords={320,112,59,52},calendar={576,112,39,40},check={480,112,43,40},flag={656,112,82,110},banner={0,0,456,100},trophy={160,112,154,128},info={576,160,37,35}}
 local green={.65,.88,.36,1}
@@ -25,28 +25,25 @@ local function Button(p,label,fn,primary)
     local b=S.Action(p,label,"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false,fontSize=14,minimumFont=11,refitOnText=true})
     b:SetScript("OnClick",fn);return b
 end
-local function Model(v)if v.simulated then return simulation end;return ns.TournamentLobby.Live()end
+local function Model(v)return ns.TournamentLobby.Live()end
 local function CanInput(p)
     local readable,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
     return p and p.online and readable and combat==false
 end
 local function Send(v,kind,retry)
     if not CanInput(Model(v) and Model(v).Snapshot())then return false,"Chat unavailable." end
-    if v.simulated then return simulation.Send(kind,retry)end
     return ns.TournamentLobby.Send(kind,retry)
 end
 local function OpenMap(v)
     local model=Model(v);if not model then return end
     if v.floating then v.frame:Hide()end
-    ns.TournamentMeetingMap.View(function()local p=model.Snapshot();return p and p.meeting end,v.simulated==true)
+    ns.TournamentMeetingMap.View(function()local p=model.Snapshot();return p and p.meeting end)
 end
 local function OpenMatch(v)
-    if v.simulated then if simulationAction then simulationAction("brackets")end
-    else ns.Navigation.SelectKey("tournaments","my-tournament")end
+    ns.Navigation.SelectKey("tournaments","my-tournament")
 end
 local function CheckIn(v)
-    if v.simulated then if simulationAction then simulationAction("checkin")end
-    else ns.TournamentSession.Command("checkin")end
+    ns.TournamentSession.Command("checkin")
 end
 local function Scroll(p)
     local scroll=CreateFrame("ScrollFrame",nil,p);scroll:EnableMouseWheel(true)
@@ -107,9 +104,6 @@ local function New(parent,floating)
     v.retry=Button(v.chat,"Retry",function()Submit(nil,true)end)
     v.discard=Button(v.chat,"Discard",function()local m=Model(v);if m then m.Discard()end end)
     v.map=Button(v.meeting,"Show on Map",function()OpenMap(v)end)
-    v.peer=Button(v.chat,"Test peer",function()
-        if v.simulated and simulation then local ok,why=simulation.SimulatePeer();if not ok then v.note:SetText(why or "Peer unavailable.")end end
-    end)
     v.check=Button(v.event,"Check In",function()CheckIn(v)end,true)
     v.match=Button(v.event,"View Match",function()OpenMatch(v)end,true)
     v.latest=Button(v.chat,"Latest",function()local m=Model(v);if m then m.Read()end;v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange());U.Refresh()end)
@@ -118,7 +112,7 @@ local function New(parent,floating)
         if floating then v.minimized=not v.minimized
             if v.minimized then v.expandedH=f:GetHeight();f:SetHeight(65)else f:SetHeight(v.expandedH or 490)end
             U.Refresh()
-        else U.ToggleFloating(v.simulated)end
+        else U.ToggleFloating()end
     end)
     v.close=Button(v.head,floating and "X" or "Clear reply",function()
         if floating then f:Hide()else local m=Model(v);if m then m.Reply(nil)end end
@@ -187,7 +181,7 @@ local function Inspect(v,name)
     local m=p and Member(p,name)
     if not m or not m.guid or not ns.CompetitiveUI or not ns.CompetitiveUI.OpenTournamentPlayerCard then return end
     if v.floating then v.frame:Hide()end
-    ns.CompetitiveUI.OpenTournamentPlayerCard(m,p.title,p.simulation and "SIMULATED" or "TOURNAMENT")
+    ns.CompetitiveUI.OpenTournamentPlayerCard(m,p.title,"TOURNAMENT")
 end
 local function NameButton(p)
     local b=CreateFrame("Button",nil,p);b.label=Text(b,14,C.text)
@@ -273,8 +267,8 @@ end
 local function Paint(v,p,w,h)
     local f=v.frame;local left,right,cw=U.Columns(w,v.floating)
     At(v.head,f,5,5,w-10,59);At(v.logo,v.head,9,11,38,34)
-    Label(v.title,v.head,57,6,w-225,25,(p.simulation and "TEST LOBBY - " or "")..p.title)
-    Label(v.status,v.head,57,33,w-225,19,p.simulation and "SIMULATED - local messages only" or p.online and "Tournament lobby - transport available" or "Read-only - communication unavailable",p.online and green or C.muted)
+    Label(v.title,v.head,57,6,w-225,25,p.title)
+    Label(v.status,v.head,57,33,w-225,19,p.online and "Tournament lobby - transport available" or "Read-only - communication unavailable",p.online and green or C.muted)
     At(v.toggle,v.head,w-154,14,68,29);At(v.close,v.head,w-80,14,61,29)
     v.toggle.label:SetText(v.floating and (v.minimized and "+" or "-") or "Float")
     if v.minimized then
@@ -329,7 +323,6 @@ local function Paint(v,p,w,h)
     At(v.pin,chat,8,ph-36,53,28);At(v.announce,chat,65,ph-36,79,28);At(v.mode,chat,148,ph-36,111,28)
     for _,b in ipairs({v.pin,v.announce,v.mode})do b:SetShown(host);b:SetEnabled(can==true)end
     v.mode.label:SetText(p.mode and "Open chat" or "Announce only")
-    At(v.peer,chat,iw-85,ph-36,93,28);v.peer:SetShown(v.simulated==true and (not host or iw>=355))
     At(v.clear,chat,8,ph-36,95,28);v.clear:SetShown(not host and p.reply~=nil and not p.pending)
     At(v.retry,chat,8,ph-36,65,28);At(v.discard,chat,79,ph-36,70,28)
     local failed=p.pending~=nil and p.pending.status=="failed"
@@ -354,11 +347,9 @@ function U.HideFull()if views.full then views.full.frame:Hide()end end
 -- A map picker owns screen space while active. Keep chat history, but
 -- yield the detached window rather than obscure the map again.
 function U.HideFloating()if views.float then views.float.frame:Hide()end end
-function U.ToggleFloating(simulated)
-    if simulated and not simulation then return end
+function U.ToggleFloating()
     if not views.float then views.float=New(UIParent,true)end
     local v=views.float
-    v.simulated=simulated==true
     -- Raise even if it is already visible. Never make Float behave as an
     -- invisible toggle while the main window is above it.
     v.minimized=false
@@ -371,19 +362,4 @@ function U.ToggleFloating(simulated)
         Paint(v,p,v.frame:GetWidth(),v.frame:GetHeight())
         v.frame:Raise()
     else v.frame:Hide()end
-end
-function U.ShowRehearsal(parent,w,h,resolver,action)
-    if not simulation then simulation=ns.TournamentLobby.Rehearsal(resolver)end
-    simulationAction=action
-    if not views.rehearsal then views.rehearsal=New(parent,false);views.rehearsal.simulated=true end
-    local v=views.rehearsal;h=math.max(520,h-8);At(v.frame,parent,0,0,w,h)
-    local p=simulation.Snapshot()
-    if p then Paint(v,p,w,h)else v.frame:Hide()end
-    return h
-end
-function U.HideRehearsal()if views.rehearsal then views.rehearsal.frame:Hide()end end
-function U.EndRehearsal()
-    U.HideRehearsal()
-    if views.float and views.float.simulated then views.float.frame:Hide();views.float.simulated=false end
-    simulation=nil;simulationAction=nil
 end

@@ -344,7 +344,7 @@ local function Build(map,canvas)
     end
     p:Hide()
 end
-local function Open(mode,token,resolver,callback,rehearsal)
+local function Open(mode,token,resolver,callback)
     if not CanOpen() then return false end
     if not WorldMapFrame or not WorldMapFrame:IsShown() then
         if type(ToggleWorldMap)~="function" or not pcall(ToggleWorldMap) then return false end
@@ -360,20 +360,20 @@ local function Open(mode,token,resolver,callback,rehearsal)
     if ns.TournamentLobbyUI and ns.TournamentLobbyUI.HideFloating then ns.TournamentLobbyUI.HideFloating()end
     v.mode,v.token,v.resolver,v.callback=mode,token,resolver,callback
     local point=T.ParseMeeting(token);v.radius=point and point.radius or 35
-    v.title:SetText(rehearsal and (mode=="edit" and "TEST · Choose Meeting Zone" or "TEST · Published Meeting Zone") or mode=="edit" and "Choose Meeting Zone" or "Tournament Meeting Zone")
+    v.title:SetText(mode=="edit" and "Choose Meeting Zone" or "Tournament Meeting Zone")
     v.copy:SetShown(mode=="view")
     v.panel:Show();v.panel:RegisterEvent("PLAYER_REGEN_DISABLED")
     if point then ShowZone() end
     Update();return true
 end
-function M.Edit(token,callback,rehearsal)
+function M.Edit(token,callback)
     if type(callback)~="function" then return false end
-    return Open("edit",token,nil,callback,rehearsal)
+    return Open("edit",token,nil,callback)
 end
-function M.View(resolver,rehearsal)
+function M.View(resolver)
     if type(resolver)~="function" then return false end
     local ok,token=pcall(resolver)
     if not ok or not T.ParseMeeting(token) then return false end
-    return Open("view",token,resolver,nil,rehearsal)
+    return Open("view",token,resolver,nil)
 end
 M.Close=Close

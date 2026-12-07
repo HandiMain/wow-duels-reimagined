@@ -125,7 +125,6 @@ UI\TournamentJourney.lua
 UI\TournamentChampions.lua
 UI\TournamentLobby.lua
 UI\TournamentUI.lua
-UI\TournamentRehearsal.lua
 UI\TournamentHUD.lua
 UI\DuelHUD.lua
 UI\DuelBoundaryUI.lua

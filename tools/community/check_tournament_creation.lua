@@ -31,7 +31,15 @@ assert(sp==7 and sf==0,"population QA failed")
 assert(loadfile(root.."/Core/TournamentState.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/Core/CompetitiveStorage.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/Core/TournamentRecovery.lua"))("DuelsReimagined",ns)
-assert(loadfile(root.."/Core/TournamentRegistration.lua"))("DuelsReimagined",ns)
+-- Compile the real module with its offline-only lexical fixture injected.
+-- The shipped file has no rehearsal entry point; no addon load uses this.
+local function ReadSource(path)local f=assert(io.open(path,"rb"));local s=f:read("*a");f:close();return s end
+local registrationSource=ReadSource(root.."/Core/TournamentRegistration.lua")
+assert(not registrationSource:find("function R.NewMeetingRehearsal",1,true))
+local fixtureSource=ReadSource("tools/community/fixtures/TournamentMeetingRehearsal.lua")
+local marker="function R.RunPlayerPreviewSelfTest"
+local at=assert(registrationSource:find(marker,1,true))
+assert(loadstring(registrationSource:sub(1,at-1)..fixtureSource.."\n"..registrationSource:sub(at),"@offline-tournament-registration"))("DuelsReimagined",ns)
 assert(ns.TournamentRegistration.RunPersonalArchiveSelfTest(),"personal archive projection QA failed")
 assert(ns.CompetitiveStorage.RunTournamentTestStorageSelfTest==nil,"storage self-test must not ship")
 local storageTests=assert(loadfile("tools/community/fixtures/CompetitiveStorageSelfTests.lua"))("DuelsReimagined",ns)
@@ -209,7 +217,7 @@ do
 end
 
 
--- TEMPORARY H14 two-role walkthrough: same real local wire and bracket engine.
+-- OFFLINE H14 two-role walkthrough: same real local wire and bracket engine.
 do
     local n=1795622400
     local R=ns.TournamentRegistration
@@ -258,7 +266,7 @@ do
     b.Read();assert(b.Snapshot().unread==0)
     local role="host"
     local fixture={scope="SIMULATED",role=role,now=2006,event={id="event-test",owner="H",organizer="Host",count=2,draft={name="Test",capacity=4,startAt=4000}},roster={{guid="A",name="Alpha"},{guid="B",name="Beta"}}}
-    local demo=L.Rehearsal(function()return fixture end,function()return clock end)
+    local demo=assert(loadfile("tools/community/fixtures/TournamentLobbyRehearsal.lua"))("DR",ns)(function()return fixture end,function()return clock end)
     demo.Draft("Test host message");assert(demo.Send("P"));assert(demo.Snapshot().pinned.text=="Test host message")
     assert(demo.SimulatePeer());assert(#demo.Snapshot().messages==2 and demo.Snapshot().unread==1)
     fixture.role="player";fixture.member=fixture.roster[1];assert(demo.Snapshot().role=="player" and #demo.Snapshot().messages==2)
@@ -338,9 +346,11 @@ do
     GetServerTime=function()return 2006 end
     date=os.date
     local U=assert(loadfile(root.."/UI/TournamentLobby.lua"))("DR",ns) or ns.TournamentLobbyUI
-    local fixture={scope="SIMULATED",role="host",now=2006,event={id="test-ui",owner="H",organizer="Host",count=2,draft={name="Fixture cup",capacity=4,startAt=4000,meeting="37:4260:6580:35",bestOf=3,location="Fixture map"}},roster={{guid="A",name="Alpha"},{guid="B",name="Beta"}}}
-    local parent=New("Rehearsal",nil,main)
-    assert(U.ShowRehearsal(parent,1100,600,function()return fixture end)>0)
+    local fixture={event="test-ui",role="host",owner="H",me="H",name="Host",title="Fixture cup",count=2,capacity=4,now=2006,online=true,rosterComplete=true,meeting="37:4260:6580:35",bestOf=3,location="Fixture map",startAt=4000,members={H={name="Host",host=true,class="PALADIN"},A={name="Alpha",class="MAGE"},B={name="Beta"}}}
+    ns.TournamentSession.LobbyContext=function()return fixture end
+    ns.TournamentSession.LobbySend=function()return true end
+    local parent=New("Lobby page",nil,main)
+    assert(U.ShowFull(parent,1100,600)>0)
     local function FindButton(label,under)
         for _,f in ipairs(nodes)do if f.label and f.label.text==label then
             local p=f;while p do if p==under then return f end;p=p.parent end
@@ -357,7 +367,7 @@ do
     assert(U.NameLabel(identity,"Host-Realm","A"):find("HOST  ANNOUNCEMENT",1,true))
     assert(U.NameLabel(identity,"Mage Surname"):find("[Mage Surname]",1,true))
     local full=FindButton("Float",parent)
-    FindButton("Test peer",parent):Fire("OnClick")
+    assert(ns.TournamentLobby.Receive({guid="A",name="Alpha"},"Y|test-ui|S|2006-1|N|-|Offline fixture message"))
     local divider=false
     for _,node in ipairs(nodes)do if node.text=="NEW MESSAGES" and node.shown then divider=true end end
     assert(divider,"Unread divider must use safe plain text")
@@ -372,6 +382,6 @@ do
     head:Fire("OnDragStart");assert(float.moving);head:Fire("OnDragStop");assert(not float.moving)
     U.HideFloating();assert(not float.shown)
     full:Fire("OnClick");assert(float.shown)
-    U.EndRehearsal();assert(not float.shown)
-    print("Tournament lobby mocked UI: PASS (full view, simulated peer, float above main, raise, collapse, drag, map yield, cleanup)")
+    fixture=nil;U.Refresh();assert(not float.shown)
+    print("Tournament lobby mocked UI: PASS (full production view under offline mock, validated peer, float above main, raise, collapse, drag, map yield, cleanup)")
 end
