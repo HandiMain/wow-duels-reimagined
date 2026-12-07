@@ -120,7 +120,6 @@ UI\TournamentPlayer.lua
 UI\TournamentJourney.lua
 UI\TournamentChampions.lua
 UI\TournamentUI.lua
-UI\TournamentOrganizerPreview.lua
 UI\TournamentHUD.lua
 UI\DuelHUD.lua
 UI\DuelBoundaryUI.lua

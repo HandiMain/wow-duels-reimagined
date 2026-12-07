@@ -9,7 +9,7 @@ local function Clock(n)
 end
 local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
 function O.Control(p,m)
-    if p.scope~="TOURNAMENT" and not (p.scope=="PRIVATE_TEST" and p.organizerVisualOnly==true) then return nil end
+    if p.scope~="TOURNAMENT" then return nil end
     local b=p.bracket
     local c={participants=#(p.roster or {}),resolved=0,assigned=p.assigned==true and 1 or 0,issues=0,rows={}}
     local named={}
@@ -301,7 +301,7 @@ function O.New(parent,callbacks)
                 At(row.dot,b,listW*.69,8,20,20);row.dot:SetVertexColor(unpack(color))
                 Text(row.status,b,listW*.69+23,0,listW*.31-45,rowHeight,item.status,color)
                 At(row.line,b,6,rowHeight-1,listW-29,1)
-                b:SetScript("OnClick",function()search:ClearFocus();W.CloseChoices();if not callbacks.visualOnly then callbacks.profile(item)end end)
+                b:SetScript("OnClick",function()search:ClearFocus();W.CloseChoices();callbacks.profile(item) end)
             end
         end
         empty:SetShown(#model.rows==0);Text(empty,list,10,0,listW-30,rowCount*rowHeight,"No matching participants.")
@@ -332,7 +332,7 @@ function O.New(parent,callbacks)
     local D={}
     function D.Hide() StopClock();if f:IsShown() then f:Hide() end;current=nil end
     local function ArmClock()
-        if callbacks.visualOnly or clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
+        if clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
             not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
@@ -375,7 +375,7 @@ function O.New(parent,callbacks)
         local total=bottom+47
         f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
         chrome.PaintCommunity(community,scope or {},base,wide)
-        At(headingIcon,f,3,top+4,36,32);Text(heading,f,49,top,base-55,42,callbacks.visualOnly and L("Organizer Control Room · VISUAL PREVIEW") or L("Organizer Control Room"),C.pale,20)
+        At(headingIcon,f,3,top+4,36,32);Text(heading,f,49,top,base-55,42,L("Organizer Control Room"),C.pale,20)
         At(hero,f,0,heroY,base,heroH);At(logo,hero,16,15,124,112)
         At(heroLaurel,hero,4,12,52,heroH-24);At(heroLaurel2,hero,101,12,52,heroH-24)
         local d=p.event.draft;local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
@@ -455,7 +455,6 @@ function O.New(parent,callbacks)
                     if not owner:IsEnabled() then return {title=owner.caption,disabled=owner.reason} end
                 end) end
                 b:SetScript("OnClick",function()
-                    if callbacks.visualOnly then return end
                     search:ClearFocus();W.CloseChoices()
                     if (action.key=="cancel" or action.key=="hold") and confirm~=confirmation then confirm=confirmation;b.label:SetText(action.key=="hold" and "Confirm Pause" or "Confirm Cancel");return end
                     confirm=nil;callbacks.action(action.key)
@@ -463,7 +462,7 @@ function O.New(parent,callbacks)
             end
         end
         At(notices,f,ax,noteY,right,noteH);notices.feedback=feedback;O.PaintAttention(notices,model,feedback,right)
-        Text(footer,f,0,bottom+6,base,36,callbacks.visualOnly and "VISUAL PREVIEW · Sample data only. Actions do not run." or p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
+        Text(footer,f,0,bottom+6,base,36,p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
         if current.bracket or model.ready then StopClock() else ArmClock() end
         return total*scale
     end

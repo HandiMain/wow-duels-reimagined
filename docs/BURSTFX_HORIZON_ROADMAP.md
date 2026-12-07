@@ -60,7 +60,7 @@ Archives supplied by owner: Polestar 0.4.4.1 (primary), Social Diary 4.2.4 (seco
 | H09 | War Games Practice Worksheet | PvP / new feature | High | Medium; native result attribution optional | UNDECIDED |
 | H10 | Arena Practice Briefing | PvP / visual | Medium–high | Medium | UNDECIDED |
 | H11 | Tournament Participant Journey | Tournament / UX | High | Medium; live peer state | UNDECIDED |
-| H12 | Organizer Control Room | Tournament / UX | High | Medium–high; multiplayer state | UNDECIDED |
+| H12 | Organizer Control Room | Tournament / UX | High | Medium–high; multiplayer state | APPROVED |
 | H13 | Event Invitation Composer | Community / PvP | High | Low–medium | UNDECIDED |
 | H14 | Duel Rendezvous Pins | Duel-specific / map | Medium–high | Medium–high; API and privacy | UNDECIDED |
 | H15 | Duel Self-Highlight | Gameplay accessibility | Medium | Medium–high; API/CVar verification | UNDECIDED |
@@ -490,7 +490,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H12 — Organizer Control Room
 
-**Decision / status:** BUILD AUTHORIZED / IMPLEMENTED-UNTESTED (2026-12-07). **Area:** Tournament / UX. **Priority:** High. **Complexity / gates:** Medium–high; multiplayer state.
+**Decision / status:** VISUAL APPROVED / AUTOMATED PASS BEFORE CLEANUP (2026-12-07). **Area:** Tournament / UX. **Priority:** High. **Complexity / gates:** Medium–high; multiplayer state.
 
 - **What / behavior:** Consolidate existing organizer tools into a prioritized overview of actual next actions and unresolved participant issues.
 - **Why useful:** Hosts can spot pending matches, readiness gaps and conflicting results faster.
@@ -498,7 +498,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 - **Reference leads and existing owners:** modules/Focus/rendering/FocusAggregator.lua; modules/Augment/LootRoll/AugmentRollTally.lua; DR UI/TournamentOrganizer.lua, Core/TournamentState.lua, TournamentRecovery.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
 
-- Implementation: focused enhancement of existing Organizer Control Center, no separate main window or wholesale redesign. Existing bronze panels, roster, stage, clock, and buttons retained. Prioritized attention panel before action buttons, four real counts (participants, resolved non-bye matches, current assignment, issues), existing enabled action promoted where relevant; no new authority or guesses about match reports. Source review: Polestar UI/DungeonTracker.lua 20–26, 145–185, 284–310, 418–434; Horizon FocusAggregator.lua 350–365, 598–644, AugmentRollTally.lua 56–79, 125–164. Reused detached model/layout and priority pattern, no copied reference code. Temporary /drorganizer fixture for visual QA, isolated view, no real callbacks, timers or data writes. Remove on visual approval. CI and live verification pending.
+- Implementation: focused enhancement of existing Organizer Control Center, no separate main window or wholesale redesign. Existing bronze panels, roster, stage, clock, and buttons retained. Prioritized attention panel before action buttons, four real counts (participants, resolved non-bye matches, current assignment, issues), existing enabled action promoted where relevant; no new authority or guesses about match reports. Source review: Polestar UI/DungeonTracker.lua 20–26, 145–185, 284–310, 418–434; Horizon FocusAggregator.lua 350–365, 598–644, AugmentRollTally.lua 56–79, 125–164. Reused detached model/layout and priority pattern, no copied reference code. Temporary /drorganizer fixture for visual QA, isolated view, no real callbacks, timers or data writes. Owner confirmed H12 complete on 2026-12-07. Baseline workflow 47768950333 succeeded. Removed temporary fixture, slash command, TOC entry, preview routing and sample-only projection bypass; retained real organizer and offline regression tests. Cleanup CI and live multiplayer verification pending.
 
 ### H13 — Event Invitation Composer
 

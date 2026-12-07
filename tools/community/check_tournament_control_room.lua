@@ -20,13 +20,8 @@ p.held=false;p.canCommunicate=true;p.bracket.state="completed";p.finalized=false
 m=O.Project(p);assert(m.control.issues==1 and m.actions[1].key=="finalize")
 p.finalized=true;p.assigned=false
 m=O.Project(p);assert(m.control.issues==0)
-p.scope="PRIVATE_TEST";assert(not O.Project(p).control);p.organizerVisualOnly=true;assert(O.Project(p).control)
--- The preview fixture invokes only its UI sink, not the live owner.
-SlashCmdList={}
-local received
-ns.TournamentUI={ShowOrganizerPreview=function(p)received=p;return true end}
-assert(loadfile("addon/DuelsReimagined/UI/TournamentOrganizerPreview.lua"))("DR",ns)
-local cmd=SlashCmdList.DUELREIMAGINEDORGANIZERPREVIEW
-for _,state in ipairs({"issues","dispute","ready","registration","final","assign"})do cmd(state);assert(received.scope=="PRIVATE_TEST" and received.organizerVisualOnly and O.Project(received).control)end
-cmd("off");assert(received==nil)
-print("Tournament Control Room: PASS (real counts, priority, readiness, reconnect, disputed/final state, isolated fixture)")
+p.scope="PRIVATE_TEST";assert(not O.Project(p).control)
+p.scope="SIMULATED";assert(not O.Project(p).control)
+p.scope="TOURNAMENT";assert(O.Project(p).control)
+p.role="player";assert(not O.Project(p))
+print("Tournament Control Room: PASS (real counts, priority, readiness, reconnect, disputed/final state, real-only projection)")
