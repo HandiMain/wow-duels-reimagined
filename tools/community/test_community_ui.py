@@ -147,6 +147,19 @@ class CommunityUITests(unittest.TestCase):
         self.assertNotIn('SetScript("OnUpdate"', community)
         self.assertNotIn('GetNumGuildMembers', community)
 
+    def test_localized_art_uses_existing_native_controls_and_unlettered_slices(self):
+        community = content("UI/Community.lua")
+        self.assertIn('function Community.LocalizeArtwork(overview)', community)
+        self.assertIn('loc.GetLocale()~="enUS"', community)
+        self.assertIn('heroBackdrop:SetShown(not enabled);heroTitle:SetShown(not enabled)', community)
+        self.assertIn('owner.englishArt:SetShown(not enabled)', community)
+        self.assertIn('Strip(f,heroImage,2048,512,0,352,0,480,1508,1513,1514,2048', community)
+        self.assertIn('ArtText(f,btn.localeHeading', community)
+        self.assertIn('ArtText(f,entry[1]', community)
+        self.assertIn('ArtText(f,entry[2]', community)
+        self.assertEqual(community.count('btn:SetScript("OnClick"'), 1)
+        self.assertIn('Community.LocalizeArtwork(overview)', community.split('function Community.Show(key)',1)[1])
+
     def test_community_buttons_are_coded_and_have_one_click_target(self):
         style = content("UI/Style.lua")
         chrome = content("UI/Chrome.lua")

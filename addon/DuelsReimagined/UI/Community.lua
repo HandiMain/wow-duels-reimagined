@@ -190,6 +190,7 @@ local function Action(kind, heading, xOffset)
     artTex:SetTexCoord(x / 1024, (x + 308) / 1024, 0, 60 / 128)
     artTex:EnableMouse(false)
     Chrome.Sharp(artTex)
+    btn.englishArt,btn.localeHeading,btn.localeOffset=artTex,heading,x
     ns.Tooltips.Bind(btn, function()return {
         title=Tr(heading),
         detail=Tr(kind=="bug" and "Get a link to report a bug on GitHub. Copy the URL with Ctrl+C, then open it in your browser." or "Get a link to suggest an improvement. Copy the URL with Ctrl+C, then open it in your browser."),
@@ -298,12 +299,142 @@ local function InfoPanel(left)
     end
     artTex:EnableMouse(false)
     Chrome.Sharp(artTex)
+    panel.englishArt=artTex
     overviewPieces[#overviewPieces + 1] = panel
     return panel
 end
 
 local creditsPanel = InfoPanel(true)
 local helpPanel = InfoPanel(false)
+
+-- Non-English artwork must never show the baked English text behind its
+-- translated labels. Preserve the approved English presentation and use
+-- only text-free slices of the same art when a locale catalog is present.
+-- All native button hitboxes, routes, hover feedback and stats stay shared.
+local function Slice(parent,file,aw,ah,x1,y1,x2,y2,layer)
+    local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,4)
+    t:SetTexture(file)
+    t:SetTexCoord((x1+.5)/aw,(x2-.5)/aw,(y1+.5)/ah,(y2-.5)/ah)
+    t:EnableMouse(false);Chrome.Sharp(t)
+    return t
+end
+local function Strip(parent,file,aw,ah,y1,y2,a,b,c,d,e,f,lw,rw,layer)
+    local left=Slice(parent,file,aw,ah,a,y1,b,y2,layer)
+    local center=Slice(parent,file,aw,ah,c,y1,d,y2,layer)
+    local right=Slice(parent,file,aw,ah,e,y1,f,y2,layer)
+    left:SetPoint("TOPLEFT");left:SetPoint("BOTTOMLEFT");left:SetWidth(lw)
+    right:SetPoint("TOPRIGHT");right:SetPoint("BOTTOMRIGHT");right:SetWidth(rw)
+    center:SetPoint("TOPLEFT",left,"TOPRIGHT");center:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
+end
+local function Overlay(parent)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetAllPoints(parent);f:SetFrameLevel(parent:GetFrameLevel());f:EnableMouse(false)
+    return f
+end
+local function ArtText(parent,source,size,color,x,y,w,h,align,wrap,role)
+    local label=Style.Text(parent,Tr(source),size,color,nil,role)
+    label:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y);label:SetSize(w,h)
+    label:SetJustifyH(align or "LEFT");label:SetJustifyV("MIDDLE")
+    label:SetWordWrap(wrap==true)
+    if Style.ConstrainText then Style.ConstrainText(label,w,h,8,wrap==true) end
+    return label
+end
+local function LocalizedHero()
+    if hero.localizedArt then return end
+    local f=Overlay(hero)
+    hero.localizedArt=f
+    -- The backdrop also contains the original title and both button captions.
+    -- Keep its side banners; fill the center with a narrow, text-free strip.
+    Strip(f,heroImage,2048,512,0,352,0,480,1508,1513,1514,2048,
+        (DESIGN_WIDTH-8)*480/2048,(DESIGN_WIDTH-8)*534/2048,"BACKGROUND")
+    local center=(DESIGN_WIDTH-8)/2-24
+    ArtText(f,"THE DUELIST’S CIRCLE",25,C.pale,center-209,12,418,34,"CENTER",false,"display")
+    local rule=Slice(f,titleImage,1024,128,24,51,503,72)
+    rule:SetSize(386,17);rule:SetPoint("TOP",f,"TOP",-24,-53)
+    ArtText(f,"The people shaping Duels Reimagined.",13,C.text,center-209,72,418,18,"CENTER",true)
+end
+local function LocalizedButton(btn)
+    if btn.localizedArt then return end
+    local f=Overlay(btn);btn.localizedArt=f
+    local x=btn.localeOffset
+    -- The original plate's icon, arrow and gold frame are reused. The
+    -- center samples only the unlettered gap before the English caption.
+    Strip(f,buttonImages,1024,128,0,60,x,x+82,x+82,x+92,x+260,x+308,64,38)
+    ArtText(f,btn.localeHeading,15,C.pale,64,4,140,34,"CENTER",true)
+end
+local creditCopy={
+    {"The Duelist's Circle","Community hub, updates, and ways to get involved."},
+    {"Contributors","People who have directly contributed to the addon."},
+    {"Bug Hunters","Players who reported and helped verify fixes."},
+    {"Community Ideas","Player suggestions that help shape the addon."},
+    {"Special Thanks","Additional credits and community appreciation."},
+}
+local helpCopy={
+    {"Report bugs","Help us find and fix issues."},
+    {"Share ideas","Suggest features or improvements."},
+    {"Test builds","Try new changes and report what you find."},
+    {"Give feedback","Share your thoughts and experiences."},
+}
+local function LocalizedCard(panel,left)
+    if panel.localizedArt then return end
+    local f=Overlay(panel);panel.localizedArt=f
+    local x=left and 63 or 74
+    local file=mediaRoot.."CommunityCards.png"
+    -- Reuse the unlettered left icon column, dividers and outer gold edge.
+    if left then Strip(f,file,2048,512,0,255,0,80,81,88,600,633,x,24)
+    else Strip(f,file,2048,512,0,255,768,864,868,875,1330,1362,x,24) end
+    local head=ArtText(f,left and "COMMUNITY CREDITS" or "HOW TO HELP",16,C.pale,x+7,17,260,20,nil,false,"display")
+    local desc=ArtText(f,left and "A quick guide to the community pages and what they're for."
+        or "Simple ways to support and improve Duels Reimagined.",11,C.text,x+7,37,260,20,nil,true)
+    local labels={}
+    for i,entry in ipairs(left and creditCopy or helpCopy) do
+        local y=66+(i-1)*27
+        labels[i]={
+            ArtText(f,entry[1],11,C.gold,x+7,y,110,25,nil,true),
+            ArtText(f,entry[2],11,C.text,x+127,y,130,25,nil,true),
+        }
+    end
+    local function Fit()
+        local w=panel:GetWidth()
+        if not w or w<=0 then return end
+        local available=math.max(1,w-x-33)
+        head:SetWidth(available);desc:SetWidth(available)
+        if Style.ConstrainText then
+            Style.ConstrainText(head,available,20,8,false)
+            Style.ConstrainText(desc,available,20,8,true)
+        end
+        local first=math.max(1,math.floor(available*.37))
+        local rest=math.max(1,available-first-10)
+        for i,pair in ipairs(labels) do
+            pair[1]:SetWidth(first);pair[2]:ClearAllPoints()
+            pair[2]:SetPoint("TOPLEFT",f,"TOPLEFT",x+7+first+10,-(66+(i-1)*27))
+            pair[2]:SetWidth(rest)
+            if Style.ConstrainText then
+                Style.ConstrainText(pair[1],first,25,8,true)
+                Style.ConstrainText(pair[2],rest,25,8,true)
+            end
+        end
+    end
+    panel:HookScript("OnSizeChanged",Fit);Fit()
+end
+function Community.LocalizeArtwork(overview)
+    local loc=ns.Localization
+    local enabled=loc and loc.GetLocale()~="enUS" and loc.CatalogStatus(loc.GetLocale())=="partial"
+    if enabled then
+        LocalizedHero()
+        if overview then
+            LocalizedButton(bugAction);LocalizedButton(ideaAction)
+            LocalizedCard(creditsPanel,true);LocalizedCard(helpPanel,false)
+        end
+    end
+    heroBackdrop:SetShown(not enabled);heroTitle:SetShown(not enabled)
+    if hero.localizedArt then hero.localizedArt:SetShown(enabled==true) end
+    for _,owner in ipairs({bugAction,ideaAction,creditsPanel,helpPanel}) do
+        owner.englishArt:SetShown(not enabled)
+        if owner.localizedArt then owner.localizedArt:SetShown(enabled==true) end
+    end
+end
+
 
 -- No Community Tools row: Patch Notes and Options are already available
 -- in the permanent footer. Duplicating those buttons would add no value.
@@ -462,6 +593,7 @@ function Community.Show(key)
     -- Every Community tab keeps the same decorative Alliance/Horde banner.
     -- Only the Circle overview shows its two actions, statistics and panels.
     hero:Show()
+    Community.LocalizeArtwork(overview)
     bugAction:SetShown(overview)
     ideaAction:SetShown(overview)
     for _, item in ipairs(overviewPieces) do item:SetShown(overview) end

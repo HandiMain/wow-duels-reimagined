@@ -221,3 +221,70 @@ assert(raw[1].label=="Effects" and raw[1].displayLabel=="Audio / Effects")
 local untouched={label=Label("My SharedMedia font")}
 assert(ui.Widgets.LocalizeRow(untouched)==untouched and untouched.label.text=="My SharedMedia font")
 print("L02e row localization: PASS (opt-in captions, stable choice keys, detached labels)")
+
+-- Actual Community alternate-art block. Test layout ownership, translation
+-- and visibility, not texture pixels or real in-game font fitting.
+do
+    assert(A.Register("ltLT",{
+        ["THE DUELIST’S CIRCLE"]="Dvikovininkų ratas",
+        ["REPORT A BUG"]="Pranešti apie klaidą",
+        ["COMMUNITY CREDITS"]="Bendruomenės nuopelnai"
+    }))
+    local allocated={}
+    local function Mock(kind,parent)
+        local f={kind=kind,parent=parent,shown=true,width=460}
+        allocated[#allocated+1]=f
+        local methods={
+            SetShown=function(self,v)self.shown=v end,
+            GetWidth=function(self)return self.width end,
+            SetWidth=function(self,v)self.width=v end,
+            GetFrameLevel=function()return 1 end,
+            CreateTexture=function(self)return Mock("Texture",self)end,
+            SetText=function(self,v)self.text=v end,
+            HookScript=function(self,k,fn)self[k]=fn end,
+        }
+        return setmetatable(f,{__index=function(_,k)
+            if methods[k] then return methods[k] end
+            if type(k)=="string" and k:match("^Set") or k=="EnableMouse" or k=="ClearAllPoints" then return function()end end
+        end})
+    end
+    local hero,back,title=Mock("Frame"),Mock("Texture"),Mock("Texture")
+    local bug,idea,credits,help=Mock("Button"),Mock("Button"),Mock("Frame"),Mock("Frame")
+    for _,owner in ipairs({bug,idea,credits,help})do owner.englishArt=Mock("Texture",owner)end
+    bug.localeHeading,bug.localeOffset="REPORT A BUG",0
+    idea.localeHeading,idea.localeOffset="SUGGEST AN IDEA",512
+    local env=setmetatable({ns={Localization=A},Tr=A.Text,Community={},hero=hero,
+        heroBackdrop=back,heroTitle=title,bugAction=bug,ideaAction=idea,
+        creditsPanel=credits,helpPanel=help,heroImage="hero",titleImage="title",
+        buttonImages="buttons",mediaRoot="",DESIGN_WIDTH=940,
+        C={pale={},text={},gold={}},Chrome={Sharp=function()end},
+        Style={Text=function(parent,caption)local f=Mock("FontString",parent);f.text=caption;return f end,
+            ConstrainText=function()end},
+        CreateFrame=function(kind,_,parent)
+            assert(kind~="Button","alternate art must not create another action")
+            return Mock(kind,parent)
+        end},{__index=_G})
+    local file=assert(io.open("addon/DuelsReimagined/UI/Community.lua","r"))
+    local source=file:read("*a");file:close()
+    local first=assert(source:find("-- Non-English artwork must never show",1,true))
+    local last=assert(source:find("-- No Community Tools row:",first,true))
+    local code=source:sub(first,last-1)
+    if setfenv and loadstring then local chunk=assert(loadstring(code,"community artwork"));setfenv(chunk,env);chunk()
+    else assert(load(code,"community artwork","t",env))()end
+    local function HasText(value)
+        for _,f in ipairs(allocated)do if f.text==value then return true end end
+        return false
+    end
+    env.Community.LocalizeArtwork(false)
+    assert(not back.shown and not title.shown and hero.localizedArt.shown)
+    assert(not bug.localizedArt and not credits.localizedArt,"detail page must remain lazy")
+    env.Community.LocalizeArtwork(true)
+    assert(HasText("Dvikovininkų ratas") and HasText("Pranešti apie klaidą") and HasText("Bendruomenės nuopelnai"))
+    for _,owner in ipairs({bug,idea,credits,help})do assert(not owner.englishArt.shown and owner.localizedArt.shown)end
+    local count=#allocated;env.Community.LocalizeArtwork(true);assert(#allocated==count,"localized art must be reused")
+    env.ns.Localization=other.Localization
+    env.Community.LocalizeArtwork(true)
+    assert(back.shown and title.shown and not hero.localizedArt.shown)
+    for _,owner in ipairs({bug,idea,credits,help})do assert(owner.englishArt.shown and not owner.localizedArt.shown)end
+    print("Community localization mock: PASS (lazy alternative, authored labels, original art hidden, shared native controls, English restoration)")
+end
