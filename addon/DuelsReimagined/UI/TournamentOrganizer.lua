@@ -81,7 +81,7 @@ function O.Project(p,query,filter)
         local status=offline and "Offline" or r.checkedIn and "Checked in" or "Registered"
         local key=offline and "offline" or r.checkedIn and "checked" or "registered"
         if (not filter or filter=="all" or filter==key) and r.name:lower():find(query,1,true) then
-            m.rows[#m.rows+1]={guid=r.guid,name=r.name,level=r.level,status=status,key=key}
+            m.rows[#m.rows+1]={guid=r.guid,name=r.name,level=r.level,classFile=r.classFile or r.class,status=status,key=key,checkedIn=r.checkedIn,remaining=offline and p.offline.remaining or nil}
         end
     end
     if p.offline then m.notices[#m.notices+1]={text=(p.names and p.names[p.offline.player] or "Participant").." disconnected · "..Clock(p.offline.remaining).." remaining",kind="warning"} end
@@ -166,6 +166,7 @@ local function NewAttention(parent)
         local cell=RichPanel(f,"organizerPanel",8)
         f.metrics[i]={frame=cell,value=Label(cell,25,C.pale,"CENTER"),label=Label(cell,13,C.muted,"CENTER")}
     end
+    f.overview=Label(f,19,C.pale)
     f.rows={}
     for i=1,7 do
         local cell=RichPanel(f,"organizerPanel",8)
@@ -181,24 +182,12 @@ local function AttentionMessages(model,feedback)
     return items
 end
 function O.AttentionHeight(model,feedback)
-    return 54+(model.control and 112 or 0)+math.min(7,#AttentionMessages(model,feedback))*47+8
+    return 54+(model.control and (model.stage>=4 and 148 or 98) or 0)+math.min(7,#AttentionMessages(model,feedback))*47+8
 end
 function O.PaintAttention(f,model,feedback,w)
-    Heading(f,w,model.control and L("Requires Your Attention") or L("Alerts & Notices"))
-    local y=50
     local c=model.control
-    local vals=c and {c.participants,c.resolved,c.assigned,c.issues}
-    local labels={L("Participants"),L("Resolved"),L("Assigned"),L("Issues")}
-    local cw=(w-32)/2
-    for i,t in ipairs(f.metrics)do
-        t.frame:SetShown(c~=nil)
-        if c then
-            At(t.frame,f,12+((i-1)%2)*(cw+8),y+math.floor((i-1)/2)*54,cw,48)
-            Text(t.value,t.frame,4,0,cw-8,27,tostring(vals[i]),i==4 and c.issues>0 and red or i==2 and green or C.pale,18)
-            Text(t.label,t.frame,4,27,cw-8,17,labels[i],C.muted,10)
-        end
-    end
-    if c then y=y+112 end
+    Heading(f,w,c and (L("Requires Your Attention").." ("..c.issues..")") or L("Alerts & Notices"))
+    local y=50
     local items=AttentionMessages(model,feedback)
     for i,t in ipairs(f.rows)do
         local item=items[i];t.frame:SetShown(item~=nil)
@@ -208,9 +197,29 @@ function O.PaintAttention(f,model,feedback,w)
             Text(t.label,t.frame,29,2,w-60,39,item.text,item.kind=="warning" and amber or C.text,12)
         end
     end
+    y=y+math.min(7,#items)*47
+    f.overview:SetShown(c~=nil)
+    local running=model.stage>=4
+    local vals=c and (running and {c.participants,c.resolved,c.assigned,c.issues} or {c.participants,model.checked,c.issues})
+    local labels=running and {L("Participants"),L("Resolved"),L("Assigned"),L("Issues")} or {L("Participants"),L("Checked in"),L("Issues")}
+    local cols=running and 2 or 3
+    local cw=(w-24-(cols-1)*8)/cols
+    if c then Text(f.overview,f,12,y+4,w-24,30,L("Tournament Overview"),C.pale,14) end
+    y=y+39
+    for i,t in ipairs(f.metrics)do
+        local shown=c~=nil and vals[i]~=nil
+        t.frame:SetShown(shown)
+        if shown then
+            At(t.frame,f,12+((i-1)%cols)*(cw+8),y+math.floor((i-1)/cols)*54,cw,48)
+            local color=labels[i]==L("Issues") and c.issues>0 and red or i==2 and green or C.pale
+            Text(t.value,t.frame,4,0,cw-8,27,tostring(vals[i]),color,18)
+            Text(t.label,t.frame,4,27,cw-8,17,labels[i],C.muted,10)
+        end
+    end
 end
 local filters={{key="all",label="All Participants"},{key="registered",label="Registered"},{key="checked",label="Checked in"},{key="offline",label="Offline"}}
 function O.New(parent,callbacks)
+    local Cards=ns.CompetitorCards
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     local community=chrome.NewCommunity(f)
     local heading=Label(f,29,C.pale);local headingIcon=chrome.Art(f,"swords")
@@ -218,6 +227,9 @@ function O.New(parent,callbacks)
     local heroLaurel=chrome.Art(hero,"laurelR");heroLaurel:SetAlpha(.12)
     local heroLaurel2=chrome.Art(hero,"laurelL");heroLaurel2:SetAlpha(.12)
     local title=Label(hero,32,C.pale)
+    local compositionPanel=RichPanel(hero,"organizerPanel",9)
+    local compositionHeading=Label(compositionPanel,18,C.pale)
+    local composition=Label(compositionPanel,16,C.text)
     local detail={}
     for i,icon in ipairs({"location","swords","players",1,2}) do detail[i]={icon=chrome.Art(hero,icon),text=Label(hero,19,C.text)} end
     local clock=RichPanel(hero,"organizerClockNeutral",13)
@@ -247,17 +259,23 @@ function O.New(parent,callbacks)
     local list=CreateFrame("Frame",nil,roster);list:EnableMouseWheel(true)
     local rows={}
     local rowHeight=37
-    local rowCount=7
-    for i=1,rowCount do
+    local rowCount=8
+    local displayRows={}
+    local context={}
+    local contextRoster={}
+    local selectedGuid
+    for i=1,11 do
         local b=CreateFrame("Button",nil,list);b:RegisterForClicks("LeftButtonUp")
         local stripe=S.Fill(b,C.goldDim,"BACKGROUND");stripe:SetAlpha(i%2==0 and .10 or .025)
+        local card=Cards.New(b)
+        local icon=b:CreateTexture(nil,"ARTWORK")
         local hover=S.Fill(b,C.selected);hover:SetAlpha(0)
         b:SetScript("OnEnter",function()ns.Motion.Fade(hover,.5,.12)end)
         b:SetScript("OnLeave",function()ns.Motion.Fade(hover,0,.12)end)
         W.PressFeedback(b,hover)
         local line=S.Fill(b,C.goldDim,"BORDER");line:SetAlpha(.3)
         rows[i]={button=b,name=Label(b,19,C.text),level=Label(b,18,C.text,"CENTER"),
-            status=Label(b,17,C.text),dot=chrome.Art(b,"statusLight"),line=line}
+            status=Label(b,17,C.text),dot=chrome.Art(b,"statusLight"),line=line,card=card,icon=icon}
     end
     local empty=Label(list,19,C.muted,"CENTER")
     local summary=Label(roster,16,C.muted)
@@ -275,12 +293,48 @@ function O.New(parent,callbacks)
     local listW=650
     local eventId,confirm
     local renderRows
+    local function BuildContext(p)
+        context={};contextRoster={}
+        local live=p.scope=="TOURNAMENT" and not p.visualOnly
+        local group={}
+        if live and ns.Group then
+            local snapshot=ns.Group.GetSnapshot()
+            if snapshot.complete and not snapshot.stale then
+                for _,member in ipairs(snapshot.members or {})do if type(member.guid)=="string" then group[member.guid]=member end end
+            end
+        end
+        local ui=live and ns.CompetitiveUI
+        for _,member in ipairs(p.roster or {})do
+            local id=member.guid
+            local known=id and group[id]
+            local prior=ui and ui.RetainedProfileIdentity and ui.RetainedProfileIdentity(id)
+            local familiar=ui and ui.RetainedProfileIdentity and ui.RetainedProfileIdentity(id,true)==true
+            local class=member.classFile or member.class or known and known.classFile or prior and prior.class
+            local source=(member.classFile or member.class) and (p.visualOnly and "Sample" or "Reported") or known and "Current group" or prior and "Local duel history"
+            if not Cards.KnownClass(class) then class=nil;source=nil end
+            if id then context[id]={class=class,source=source,familiar=familiar} end
+            contextRoster[#contextRoster+1]={classFile=class}
+        end
+    end
+    local function GroupRows()
+        displayRows={}
+        local groups={{key="checked",label="Checked in"},{key="registered",label="Registered"},{key="offline",label="Requires attention"}}
+        for _,group in ipairs(groups)do
+            local members={}
+            for _,item in ipairs(model.rows or {})do if item.key==group.key then members[#members+1]=item end end
+            if #members>0 then
+                displayRows[#displayRows+1]={header=true,name=group.label.." ("..#members..")",key=group.key}
+                for _,item in ipairs(members)do displayRows[#displayRows+1]=item end
+            end
+        end
+    end
     local function SetOffset(value)
-        offset=math.max(0,math.min(math.max(0,#(model.rows or {})-rowCount)*rowHeight,value or 0))
+        GroupRows()
+        offset=math.max(0,math.min(math.max(0,#displayRows-rowCount)*rowHeight,value or 0))
         if renderRows then renderRows() end
     end
     local bar=W.ScrollBar(list,function()
-        return rowCount*rowHeight,math.max(rowCount,#(model.rows or {}))*rowHeight,offset
+        return rowCount*rowHeight,math.max(rowCount,#displayRows)*rowHeight,offset
     end,SetOffset)
     local function Reproject()
         if not current then return end
@@ -290,25 +344,52 @@ function O.New(parent,callbacks)
         if not current or type(model)~="table" then return end
         local first=math.floor(offset/rowHeight)
         for i,row in ipairs(rows) do
-            local item=model.rows[first+i]
+            local item=i<=rowCount and displayRows[first+i] or nil
             row.button:SetShown(item~=nil)
             if item then
                 local b=row.button
                 At(b,list,0,(i-1)*rowHeight,listW-15,rowHeight)
-                Text(row.name,b,10,0,listW*.52-14,rowHeight,item.name,C.text)
-                Text(row.level,b,listW*.52,0,listW*.13,rowHeight,tostring(item.level or "—"),C.text)
                 local color=item.key=="offline" and red or item.key=="checked" and green or amber
-                At(row.dot,b,listW*.69,8,20,20);row.dot:SetVertexColor(unpack(color))
-                Text(row.status,b,listW*.69+23,0,listW*.31-45,rowHeight,item.status,color)
+                local metadata=not item.header and context[item.guid] or nil
+                local class=metadata and metadata.class or item.classFile
+                Cards.Paint(row.card,class,not item.header and selectedGuid==item.guid,item.key=="offline")
+                b.item=not item.header and item or nil
+                b.metadata=metadata
+                row.icon:SetShown(not item.header);row.dot:SetShown(not item.header)
+                row.level:SetShown(not item.header);row.status:SetShown(not item.header)
+                if item.header then
+                    Text(row.name,b,12,0,listW-35,rowHeight,item.name,color,14)
+                    b:SetScript("OnClick",nil)
+                else
+                    At(row.icon,b,12,4,29,29);Cards.Icon(row.icon,class)
+                    local cr,cg,cb=Cards.Color(class)
+                    local label=item.name..(metadata and metadata.familiar and "  *" or "")
+                    Text(row.name,b,50,0,listW*.46-55,rowHeight,label,class and {cr,cg,cb} or C.text,13)
+                    local classLevel=class and (Cards.ClassLabel(class)..(item.level and (" · "..item.level) or "")) or tostring(item.level or "—")
+                    Text(row.level,b,listW*.46,0,listW*.20,rowHeight,classLevel,C.muted,12)
+                    At(row.dot,b,listW*.67,8,20,20);row.dot:SetVertexColor(unpack(color))
+                    local label=item.remaining and ("Disconnected "..Clock(item.remaining)) or item.status
+                    Text(row.status,b,listW*.67+23,0,listW*.33-46,rowHeight,label,color,12)
+                    b:SetScript("OnClick",function()if current.visualOnly then return end;selectedGuid=item.guid;renderRows();search:ClearFocus();W.CloseChoices();callbacks.profile(item) end)
+                end
                 At(row.line,b,6,rowHeight-1,listW-29,1)
-                b:SetScript("OnClick",function()search:ClearFocus();W.CloseChoices();callbacks.profile(item) end)
             end
         end
         empty:SetShown(#model.rows==0);Text(empty,list,10,0,listW-30,rowCount*rowHeight,"No matching participants.")
     end
     local function Wheel(_,delta) SetOffset(offset-delta*rowHeight);bar:Refresh() end
     list:SetScript("OnMouseWheel",Wheel)
-    for _,row in ipairs(rows) do row.button:EnableMouseWheel(true);row.button:SetScript("OnMouseWheel",Wheel) end
+    for _,row in ipairs(rows) do
+        row.button:EnableMouseWheel(true);row.button:SetScript("OnMouseWheel",Wheel)
+        ns.Tooltips.Bind(row.button,function(self)
+            local item=self.item;if not item then return end
+            local metadata=self.metadata
+            local description=item.remaining and ("Disconnected. "..Clock(item.remaining).." remaining.") or item.key=="checked" and "Checked in for this tournament." or "Registered, not yet checked in."
+            if metadata and metadata.source then description=description.."\nClass: "..Cards.ClassLabel(metadata.class).." ("..metadata.source..")" end
+            if metadata and metadata.familiar then description=description.."\n* Familiar opponent: your local duel history." end
+            return {title=item.name,detail=description}
+        end)
+    end
     search:SetScript("OnTextChanged",function(self)
         query=self:GetText() or "";placeholder:SetShown(query=="")
         offset=0;Reproject()
@@ -348,6 +429,7 @@ function O.New(parent,callbacks)
                     return
                 end
                 model=nextModel
+                SetOffset(offset);bar:Refresh()
                 timer:SetText(model.timer)
                 O.PaintAttention(notices,model,notices.feedback,notices:GetWidth())
             end
@@ -356,10 +438,10 @@ function O.New(parent,callbacks)
     end
     function D.Show(p,width,scope,feedback)
         if eventId~=p.event.id then
-            eventId=p.event.id;offset=0;filterKey="all";query="";confirm=nil;search:SetText("");filter.label:SetText("All Participants")
+            eventId=p.event.id;offset=0;filterKey="all";query="";confirm=nil;selectedGuid=nil;search:SetText("");filter.label:SetText("All Participants")
             if ns.CompetitiveUI then ns.CompetitiveUI.CloseTournamentPlayerCard() end
         end
-        current=p;model=O.Project(p,query,filterKey)
+        current=p;model=O.Project(p,query,filterKey);BuildContext(p)
         local base,wide,scale=chrome.LayoutWidth(width,1170)
         local top=wide and 78 or 132
         local heroY=top+45;local heroH=wide and 166 or 248
@@ -370,16 +452,25 @@ function O.New(parent,callbacks)
         local actionH=62+math.ceil(#model.actions/2)*43
         local noteY=bodyY;local noteH=O.AttentionHeight(model,feedback)
         local rosterY=wide and bodyY or noteY+noteH+12
-        local ay=wide and noteY+noteH+12 or rosterY+385
-        local bottom=math.max(rosterY+373,ay+actionH)
+        rowCount=wide and left>=650 and 11 or 8
+        local rosterH=(wide and left>=650 and 74 or 112)+rowCount*rowHeight+12
+        local ay=wide and noteY+noteH+12 or rosterY+rosterH+12
+        local bottom=math.max(rosterY+rosterH,ay+actionH)
         local total=bottom+47
         f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
         chrome.PaintCommunity(community,scope or {},base,wide)
         At(headingIcon,f,3,top+4,36,32);Text(heading,f,49,top,base-55,42,L("Organizer Control Room"),C.pale,20)
         At(hero,f,0,heroY,base,heroH);At(logo,hero,16,15,124,112)
+        local showComposition=wide and base>=1850
+        compositionPanel:SetShown(showComposition)
+        if showComposition then
+            At(compositionPanel,hero,base-820,15,420,130)
+            Text(compositionHeading,compositionPanel,12,6,396,28,"Class composition ("..#contextRoster..")",C.pale,13)
+            Text(composition,compositionPanel,12,38,396,80,Cards.Composition(contextRoster),C.text,12)
+        end
         At(heroLaurel,hero,4,12,52,heroH-24);At(heroLaurel2,hero,101,12,52,heroH-24)
         local d=p.event.draft;local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
-        local detailsW=wide and base-560 or base-160
+        local detailsW=wide and base-(showComposition and 1000 or 560) or base-160
         Text(title,hero,155,3,detailsW,42,d.name,C.pale,21)
         local vals={d.location,"Single elimination (Best of "..d.bestOf..")",p.event.count.." / "..d.capacity.." Players",
             "Starts: "..(times and times.starts or d.startUTC.." UTC"),
@@ -422,22 +513,22 @@ function O.New(parent,callbacks)
             Text(row.status,row.frame,23,28,sw-28,22,labels[i],active and green or C.muted,12)
             if i<4 then At(links[i],stages,start+i*sw+(i-1)*10,y+25,10,2);links[i]:SetAlpha((done or active) and .9 or .35) end
         end
-        At(roster,f,0,rosterY,left,373);Heading(roster,left,"Participant Roster ("..p.event.count.." / "..d.capacity..")")
+        At(roster,f,0,rosterY,left,rosterH);Heading(roster,left,"Competitor Roster ("..p.event.count.." / "..d.capacity..")")
         local compact=wide and left>=650
         local filterW=compact and 162 or math.floor(left*.43)
         local filterX=compact and left-358 or 12
         local filterY=compact and 8 or 54
         local searchW=left-filterX-filterW-22
-        if compact then Text(roster.heading,roster,49,4,filterX-57,39,"Participant Roster ("..p.event.count.." / "..d.capacity..")",C.pale,15) end
+        if compact then Text(roster.heading,roster,49,4,filterX-57,39,"Competitor Roster ("..p.event.count.." / "..d.capacity..")",C.pale,15) end
         At(filter,roster,filterX,filterY,filterW,34)
         At(arrow,filter,filterW-24,9,16,16)
         At(searchHousing,roster,filterX+filterW+10,filterY,searchW,34)
         At(placeholder,searchHousing,9,0,searchW-18,34);placeholder:SetShown(query=="")
         listW=left-24
         local headerY=compact and 52 or 90
-        Text(headers[1],roster,22,headerY,listW*.52-10,22,"Player")
-        Text(headers[2],roster,12+listW*.52,headerY,listW*.13,22,"Level")
-        Text(headers[3],roster,12+listW*.69,headerY,listW*.29,22,"Status")
+        Text(headers[1],roster,22,headerY,listW*.46-10,22,"Player")
+        Text(headers[2],roster,12+listW*.46,headerY,listW*.20,22,"Class / level")
+        Text(headers[3],roster,12+listW*.67,headerY,listW*.31,22,"Status")
         At(list,roster,12,headerY+22,listW,rowCount*rowHeight)
         SetOffset(offset);bar:Refresh()
         -- Keep the roster count in the heading; all 32 rows are reachable.

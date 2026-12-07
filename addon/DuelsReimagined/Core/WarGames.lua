@@ -369,10 +369,26 @@ function WarGames.GetCaptain(page, slot)
     if id == nil then return nil end
     return FriendByID(id)
 end
-function WarGames.GetTeam()
-    return Group and Group.GetSnapshot and Group.GetSnapshot() or {
+function WarGames.GetTeam(withPresentation)
+    local snapshot=Group and Group.GetSnapshot and Group.GetSnapshot() or {
         mode="unknown", complete=false, members={}
     }
+    -- Display-only information; never used to authorize a match.
+    -- Assigned group roles do not establish another player's specialization.
+    if withPresentation and IsRetail() and snapshot.complete and not snapshot.stale and not IsArena() then
+        for _,m in ipairs(snapshot.members)do
+            local role=One(UnitGroupRolesAssigned,m.unit)
+            if role=="TANK" or role=="HEALER" or role=="DAMAGER" then m.assignedRole=role end
+            if m.unit=="player" or One(UnitIsUnit,m.unit,"player")==true then
+                local index=One(GetSpecialization)
+                if type(index)=="number" and index>0 then
+                    local _,name=Two(GetSpecializationInfo,index)
+                    if type(name)=="string" and name~="" then m.specName=name end
+                end
+            end
+        end
+    end
+    return snapshot
 end
 
 local function Combat()
@@ -608,6 +624,7 @@ for _, event in ipairs({
     "BN_FRIEND_ACCOUNT_OFFLINE", "BN_FRIEND_LIST_SIZE_CHANGED",
     "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
     "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED",
+    "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM",
     "PVP_MATCH_STATE_CHANGED", "PVP_MATCH_COMPLETE", "UNIT_NAME_UPDATE",
 }) do
     pcall(driver.RegisterEvent, driver, event)

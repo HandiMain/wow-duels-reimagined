@@ -164,17 +164,21 @@ statusDivider:SetHeight(1)
 statusDivider:SetAlpha(0.65)
 
 -- Engine owns the exact team size; the view is never limited to three.
+local Cards=ns.CompetitorCards
+local SETUP_ROW=76
 local function Roster(parent, slots)
     local rows={}
     for i=1,slots do
         local f=CreateFrame("Frame",nil,parent)
-        f:SetPoint("TOPLEFT",parent,"TOPLEFT",15,-48-(i-1)*39)
-        f:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-15,-48-(i-1)*39)
-        f:SetHeight(38)
+        local step=parent==playerSetup and SETUP_ROW or 39
+        f:SetPoint("TOPLEFT",parent,"TOPLEFT",15,-48-(i-1)*step)
+        f:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-15,-48-(i-1)*step)
+        f:SetHeight(step-5)
         local bg=Style.Fill(f,i%2==1 and C.nav or C.body)
         bg:SetAlpha(i%2==1 and 0.83 or 0.45)
+        f.card=Cards.New(f)
         local icon=f:CreateTexture(nil,"ARTWORK")
-        icon:SetSize(25,25)
+        icon:SetSize(parent==playerSetup and 44 or 25,parent==playerSetup and 44 or 25)
         icon:SetPoint("LEFT",f,"LEFT",7,0)
         Chrome.Sharp(icon)
         local name=Style.Text(f,"Awaiting player...",13,C.muted)
@@ -187,10 +191,39 @@ local function Roster(parent, slots)
             name:SetPoint("RIGHT",role,"LEFT",-8,0)
         elseif parent==playerSetup then
             local status=Style.Text(f,"",12,C.muted)
-            status:SetPoint("RIGHT",f,"RIGHT",-11,0)
+            status:SetPoint("RIGHT",f,"RIGHT",-52,0)
             status:SetWidth(94);status:SetJustifyH("RIGHT")
             f.readyStatus=status
-            name:SetPoint("RIGHT",status,"LEFT",-8,0)
+            name:ClearAllPoints()
+            name:SetPoint("LEFT",icon,"RIGHT",12,9)
+            local sub=Style.Text(f,"",12,C.muted)
+            sub:SetPoint("LEFT",icon,"RIGHT",12,-13)
+            sub:SetJustifyH("LEFT");sub:SetWordWrap(false)
+            f.classLine=sub
+            local spec=Style.Text(f,"",12,C.muted)
+            spec:SetJustifyH("LEFT");spec:SetWordWrap(false)
+            f.specLine=spec
+            local assigned=Style.Text(f,"",12,C.muted);assigned:SetJustifyH("LEFT");assigned:SetWordWrap(false)
+            f.roleLine=assigned
+            local action=Small(f,"...",31)
+            action:SetPoint("RIGHT",f,"RIGHT",-8,0)
+            f.profileAction=action
+            action:SetScript("OnClick",function()
+                if ns.RosterScreenshot and ns.RosterScreenshot.Is("wargames") then return end
+                local member=f.member;local id=member and member.guid
+                local ok,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
+                if not ok or combat~=false or type(id)~="string" or not ns.CompetitiveUI then return end
+                if not ns.CompetitiveUI.OpenContextProfile(id) then msgPlayer:SetText("Duelist profile is not available for this player.") end
+            end)
+            ns.Tooltips.Bind(action,function()return {title="View Duelist Profile",detail="Open the existing profile when available."}end)
+            f:EnableMouse(true)
+            ns.Tooltips.Bind(f,function(self)
+                local member=self.member
+                if not member then return {title="Empty team slot",detail="No player reported for this slot."} end
+                local detail=(member.class or Cards.ClassLabel(member.classFile)).."\nSpecialization: "..(member.specName or "Not reported").."\nAssigned role: "..Cards.RoleLabel(member.assignedRole)
+                if member.isLeader==true then detail=detail.."\nGroup leader" end
+                return {title=member.name or "Player",detail=detail}
+            end)
         else
             name:SetPoint("RIGHT",f,"RIGHT",-9,0)
         end
@@ -209,6 +242,18 @@ local hostRows2 = Roster(hostTeam2,5)
 local function SetRow(row, info, placeholder)
     local name = info and info.name
     local class = info and info.classFile
+    row.frame.member=info
+    Cards.Paint(row.frame.card,class,info and info.isLeader==true,false)
+    if row.frame.classLine then
+        row.frame.classLine:SetText(info and ((info.isLeader==true and "Group leader  ·  " or "")..(info.class or Cards.ClassLabel(class))) or "")
+        row.frame.specLine:SetText(info and (info.specName or "Spec not reported") or "")
+        row.frame.roleLine:SetText(info and Cards.RoleLabel(info.assignedRole) or "")
+        local action=row.frame.profileAction
+        local id=info and info.guid
+        action:SetShown(info~=nil)
+        local enabled=type(id)=="string" and id:match("^Player%-%w[%w%-]*$")~=nil and not (ns.RosterScreenshot and ns.RosterScreenshot.Is("wargames"))
+        action:SetEnabled(enabled);action:SetAlpha(enabled and 1 or .45)
+    end
     row.name:SetText(name or placeholder or "Awaiting player...")
     local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then row.name:SetTextColor(c.r,c.g,c.b)
@@ -245,6 +290,19 @@ end
 local playerTeamInfo = Text(playerSetup,"Blizzard party / raid roster",18,19,12,C.muted)
 playerTeamInfo:ClearAllPoints()
 playerTeamInfo:SetPoint("TOPRIGHT",playerSetup,"TOPRIGHT",-140,-19)
+local roleSummary=Text(playerSetup,"",18,19,12,C.text)
+roleSummary:SetWordWrap(false)
+local compositionBand=CreateFrame("Frame",nil,playerSetup)
+Style.Skin(compositionBand,C.nav,{corner=6,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.08,shade=.04,rim=.55})
+local composition=Text(compositionBand,"",12,8,12,C.text)
+composition:SetPoint("TOPRIGHT",compositionBand,"TOPRIGHT",-12,-8)
+composition:SetWordWrap(true)
+local function PaintComposition(members,size)
+    local roles={TANK=0,HEALER=0,DAMAGER=0,unknown=0}
+    for _,m in ipairs(members)do local k=m.assignedRole;if not k or roles[k]==nil then k="unknown" end;roles[k]=roles[k]+1 end
+    roleSummary:SetText(size.."v"..size.."  ·  "..roles.TANK.." Tank  ·  "..roles.HEALER.." Healer  ·  "..roles.DAMAGER.." DPS"..(roles.unknown>0 and ("  ·  "..roles.unknown.." unreported") or ""))
+    composition:SetText(#members>0 and ("Group Analysis  ·  "..#members.."/"..size.." group members  ·  "..Cards.Composition(members)) or "Group Analysis  ·  Group composition not available")
+end
 local readyButton=Small(playerSetup,"Ready Check",112)
 readyButton:SetPoint("TOPRIGHT",playerSetup,"TOPRIGHT",-16,-8)
 readyButton:SetScript("OnClick",function() Engine.ReadyCheck() end)
@@ -371,11 +429,22 @@ local function Layout()
             canvas:SetHeight(366)
         else
             local size=preview and 3 or Engine.GetConfig("player").bracket
-            local teamHeight=63+39*size
+            local teamHeight=104+SETUP_ROW*size
             Position(playerForm,0,0,w,301)
             Position(playerSetup,0,317,w,teamHeight)
             canvas:SetHeight(329+teamHeight)
             PlaceMatchControls(playerForm,playerTournament,playerSend,w,229)
+            local cardW=w-30
+            for _,row in ipairs(setupRows)do
+                local spec,role=row.frame.specLine,row.frame.roleLine
+                local detailed=cardW>=660
+                spec:ClearAllPoints();spec:SetPoint("LEFT",row.frame,"LEFT",cardW*.38,0);spec:SetWidth(math.max(1,cardW*.23-12));spec:SetShown(detailed)
+                role:ClearAllPoints();role:SetPoint("LEFT",row.frame,"LEFT",cardW*.62,0);role:SetWidth(math.max(1,cardW*.38-153));role:SetShown(detailed)
+                local nameW=math.max(65,(detailed and cardW*.36 or cardW-155)-70)
+                row.name:SetWidth(nameW);row.frame.classLine:SetWidth(nameW)
+            end
+            roleSummary:ClearAllPoints();roleSummary:SetPoint("TOPLEFT",playerSetup,"TOPLEFT",w*.28,-19);roleSummary:SetWidth(w*.38);roleSummary:SetShown(w>=800)
+            compositionBand:ClearAllPoints();compositionBand:SetPoint("TOPLEFT",playerSetup,"TOPLEFT",18,-(55+SETUP_ROW*size));compositionBand:SetPoint("TOPRIGHT",playerSetup,"TOPRIGHT",-18,-(55+SETUP_ROW*size));compositionBand:SetHeight(38)
         end
     elseif inArena then
         Position(hostTeam1,0,0,half,258)
@@ -443,6 +512,7 @@ function View.Refresh()
         for i,b in ipairs(playerBrackets)do local chosen=Engine.Brackets[i]==3;b.label:SetTextColor(unpack(chosen and C.pale or C.text));b.choiceTint:SetAlpha(chosen and .48 or 0)end
         FillRows(setupRows,members,3,nil,readiness)
         playerTeamInfo:SetText("2/3 ready (sample)")
+        PaintComposition(members,3)
         playerCaptain.label:SetText("Sample opposing captain")
         playerSend:SetEnabled(false);readyButton:SetEnabled(false);peerCheck:Hide()
         msgPlayer:SetText("Visual-only sample group. Requests are disabled.")
@@ -484,10 +554,11 @@ function View.Refresh()
     local selectedHostMap=maps[cfgHost.map]
     playerMap:Refresh(selectedPlayerMap)
     hostMap:Refresh(selectedHostMap)
-    local team=Engine.GetTeam()
+    local team=Engine.GetTeam(true)
     local own=team.complete and not team.stale and team.members or {}
     local readiness=Engine.GetReadiness(team)
     FillRows(setupRows,own,math.min(5,cfgPlayer.bracket),nil,readiness)
+    PaintComposition(own,cfgPlayer.bracket)
     local readyReason=Engine.GetReadyCheckReason()
     readyButton:SetEnabled(not readyReason);readyButton:SetAlpha(readyReason and .48 or 1)
     FillRows(ownArenaRows,own,math.min(5,cfgPlayer.bracket))

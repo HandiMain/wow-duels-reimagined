@@ -94,6 +94,7 @@ UI\Feedback.lua
 UI\Search.lua
 UI\Header.lua
 UI\PatchNotesData.lua
+UI\CompetitorCards.lua
 UI\AddonStatus.lua
 UI\Diagnostics.lua
 UI\WarGamesArenaPicker.lua [AllowLoadGameType standard]

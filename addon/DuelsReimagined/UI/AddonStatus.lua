@@ -5,6 +5,7 @@ local _, ns = ...
 local Style, Chrome, Window = ns.Style, ns.Chrome, ns.Window
 local Presence, Group, Widgets = ns.Presence, ns.Group, ns.Widgets
 local C = Style.color
+local Cards = ns.CompetitorCards
 local Status = {}
 ns.AddonStatus = Status
 
@@ -28,20 +29,37 @@ local subtitle = Style.Text(root,
     "See which party or raid members are using Duels Reimagined.", 13, C.text)
 subtitle:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -4)
 local divider = Chrome.Divider(root, 500, 14)
-divider:SetPoint("TOPLEFT", root, "TOPLEFT", 24, -121)
-divider:SetPoint("TOPRIGHT", root, "TOPRIGHT", -25, -121)
+divider:SetPoint("TOPLEFT", root, "TOPLEFT", 24, -99)
+divider:SetPoint("TOPRIGHT", root, "TOPRIGHT", -25, -99)
 
 -- A real scroll viewport supports full raids and smaller window dimensions.
 -- The entire painted table is a single centered, responsive panel.
 local scroll = CreateFrame("ScrollFrame", nil, root)
-scroll:SetPoint("TOPLEFT", root, "TOPLEFT", 24, -152)
+scroll:SetPoint("TOPLEFT", root, "TOPLEFT", 24, -126)
 scroll:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -24, 90)
 scroll:EnableMouseWheel(true)
 local canvas = CreateFrame("Frame", nil, scroll)
 canvas:SetSize(740, 250)
 scroll:SetScrollChild(canvas)
+local summary = CreateFrame("Frame", nil, canvas)
+summary:SetPoint("TOP", canvas, "TOP", 0, 0)
+summary:SetHeight(92)
+Style.Skin(summary,C.nav,{corner=9,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.08,shade=.06,rim=.66})
+local summaryCells={}
+for i=1,6 do
+    local cell=CreateFrame("Frame",nil,summary)
+    local value=Style.Text(cell,"",20,C.pale,nil,"display")
+    value:SetPoint("TOPLEFT",cell,"TOPLEFT",3,-12)
+    value:SetPoint("TOPRIGHT",cell,"TOPRIGHT",-3,-12)
+    value:SetJustifyH("CENTER")
+    local label=Style.Text(cell,"",12,C.muted)
+    label:SetPoint("TOPLEFT",cell,"TOPLEFT",3,-47)
+    label:SetPoint("TOPRIGHT",cell,"TOPRIGHT",-3,-47)
+    label:SetJustifyH("CENTER");label:SetWordWrap(false)
+    summaryCells[i]={frame=cell,value=value,label=label}
+end
 local panel = CreateFrame("Frame", nil, canvas)
-panel:SetPoint("TOP", canvas, "TOP", 0, 0)
+panel:SetPoint("TOP", canvas, "TOP", 0, -104)
 panel:SetSize(740, 250)
 Style.Skin(panel, C.window, {
     corner=9, edge=C.goldDim, light=C.goldDim, dark=C.window,
@@ -68,7 +86,7 @@ local columnVersion = Style.Text(columns, "VERSION", 13, C.gold)
 columnName:SetPoint("LEFT", columns, "LEFT", 58, 0)
 
 local rows = {}
-local ROW_HEIGHT = 46
+local ROW_HEIGHT = 72
 local function Row(index)
     if rows[index] then return rows[index] end
     local row = CreateFrame("Frame", nil, panel)
@@ -76,6 +94,7 @@ local function Row(index)
     row:EnableMouse(true)
     local fill = Style.Fill(row, index % 2 == 1 and C.body or C.nav)
     fill:SetAlpha(index % 2 == 1 and 0.92 or 0.48)
+    row.card=Cards.New(row)
     local line = row:CreateTexture(nil, "BORDER")
     line:SetColorTexture(unpack(C.goldDim))
     line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT")
@@ -83,16 +102,20 @@ local function Row(index)
     line:SetHeight(1)
     line:SetAlpha(0.27)
     local portrait = row:CreateTexture(nil, "ARTWORK")
-    portrait:SetSize(28, 28)
+    portrait:SetSize(42, 42)
     portrait:SetPoint("LEFT", row, "LEFT", 24, 0)
     Chrome.Sharp(portrait)
     local name = Style.Text(row, "", 14, C.text)
-    name:SetPoint("LEFT", row, "LEFT", 66, 0)
+    name:SetPoint("LEFT", row, "LEFT", 80, 10)
+    local classLabel=Style.Text(row,"",12,C.muted)
+    classLabel:SetPoint("LEFT",row,"LEFT",80,-13);classLabel:SetWordWrap(false)
     name:SetWordWrap(false)
     local dot = row:CreateTexture(nil, "ARTWORK")
     dot:SetSize(12, 12)
     local state = Style.Text(row, "", 13, C.text)
     state:SetWordWrap(false)
+    local detail=Style.Text(row,"",11,C.muted);detail:SetWordWrap(false)
+    row.classLabel,row.detail=classLabel,detail
     local version = Style.Text(row, "", 12, C.muted)
     version:SetWordWrap(false)
     row.portrait, row.name, row.dot, row.state, row.version =
@@ -182,7 +205,12 @@ scroll:SetScript("OnVerticalScroll", function() scrollbar:Refresh() end)
 
 local function Layout()
     local width = math.max(1, scroll:GetWidth())
-    local display = math.max(310, math.min(920, width - 18))
+    local display = math.max(310, math.min(1440, width - 36))
+    summary:SetWidth(display)
+    local cellW=display/6
+    for i,cell in ipairs(summaryCells)do
+        cell.frame:ClearAllPoints();cell.frame:SetPoint("TOPLEFT",summary,"TOPLEFT",(i-1)*cellW,0);cell.frame:SetSize(cellW,92)
+    end
     panel:SetWidth(display)
     canvas:SetWidth(width)
     local statusX = math.floor(display * 0.46)
@@ -193,12 +221,17 @@ local function Layout()
     columnVersion:SetPoint("LEFT", columns, "LEFT", versionX - 13, 0)
     for _, row in ipairs(rows) do
         row:SetWidth(display - 26)
-        row.name:SetWidth(math.max(65, statusX - 93))
+        row.name:SetWidth(math.max(65, statusX - 99))
+        row.classLabel:SetWidth(math.max(65,statusX-99))
         row.dot:ClearAllPoints()
-        row.dot:SetPoint("LEFT", row, "LEFT", statusX - 13, 0)
+        row.dot:SetPoint("LEFT", row, "LEFT", statusX - 13, 10)
         row.state:ClearAllPoints()
-        row.state:SetPoint("LEFT", row, "LEFT", statusX + 7, 0)
+        row.state:SetPoint("LEFT", row, "LEFT", statusX + 7, 10)
+        row.detail:ClearAllPoints();row.detail:SetPoint("LEFT",row,"LEFT",statusX+7,-13)
+        row.detail:SetWidth(math.max(80,versionX-statusX-31))
+        row.detail:SetShown(display>=720)
         row.state:SetWidth(math.max(80, versionX - statusX - 31))
+        row.state:SetJustifyH("LEFT");row.detail:SetJustifyH("LEFT");row.classLabel:SetJustifyH("LEFT")
         row.version:ClearAllPoints()
         row.version:SetPoint("LEFT", row, "LEFT", versionX - 13, 0)
         row.version:SetWidth(math.max(55, display - versionX - 28))
@@ -221,6 +254,8 @@ local statusNames = {
 }
 local function DrawRow(row, member, index)
     row.member = member
+    Cards.Paint(row.card,member.classFile,member.status=="self",false)
+    row.classLabel:SetText(member.class or Cards.ClassLabel(member.classFile))
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", panel, "TOPLEFT", 13,
         -105 - (index - 1) * ROW_HEIGHT)
@@ -244,6 +279,8 @@ local function DrawRow(row, member, index)
     row.dot:SetColorTexture(unpack(color))
     row.state:SetText(statusNames[member.status] or "Not confirmed")
     row.state:SetTextColor(unpack(color))
+    local details={self="Your game client",confirmed="Addon response received",checking="Waiting for reply",unknown="No confirmed response",offline="Player is offline"}
+    row.detail:SetText(details[member.status] or details.unknown)
     row.version:SetText(member.version or
         ((member.status == "self" or member.status == "confirmed")
             and "Not reported" or "—"))
@@ -273,9 +310,22 @@ local function Refresh()
     empty:SetShown(count == 0)
     for i = 1, count do DrawRow(Row(i), snap.members[i], i) end
     for i = count + 1, #rows do rows[i]:Hide() end
+    local totals={self=0,confirmed=0,checking=0,unknown=0,offline=0}
+    for i=1,count do local key=snap.members[i].status or "unknown";if totals[key]~=nil then totals[key]=totals[key]+1 end end
+    local summaryKeys={"confirmed","checking","unknown","offline","self"}
+    summaryCells[1].value:SetText(snap.mode=="raid" and "Raid" or "Party")
+    summaryCells[1].value:SetTextColor(unpack(C.pale))
+    summaryCells[1].label:SetText(count.." members")
+    for i,key in ipairs(summaryKeys)do
+        local cell=summaryCells[i+1]
+        cell.value:SetText(tostring(totals[key]));cell.value:SetTextColor(unpack(colors[key]))
+        cell.label:SetText(statusNames[key])
+    end
+    summary:SetShown(count>0)
+    panel:ClearAllPoints();panel:SetPoint("TOP",canvas,"TOP",0,count>0 and -104 or 0)
     panel:SetHeight(count > 0 and (120 + count * ROW_HEIGHT) or 240)
-    canvas:SetHeight(panel:GetHeight() + 6)
-    local canCheck = hasGroup and snap.complete and snap.transport == "ready"
+    canvas:SetHeight(panel:GetHeight() + (count>0 and 110 or 6))
+    local canCheck = not preview and hasGroup and snap.complete and snap.transport == "ready"
     check:SetEnabled(canCheck)
     check:SetAlpha(canCheck and 1 or 0.48)
     if preview then

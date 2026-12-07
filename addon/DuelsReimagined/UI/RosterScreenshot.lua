@@ -1,5 +1,5 @@
 local _,ns=...
--- Temporary, owner-authorized screenshot surface. Remove after H21 concepts.
+-- Temporary, owner-authorized screenshot surface. Remove after H21 in-game visual verification.
 -- These examples never enter a gameplay owner, roster, storage or transport.
 local P={};ns.RosterScreenshot=P
 local active
@@ -63,7 +63,8 @@ function P.Organizer()
 end
 function P.Team()
     local rows={}
-    for i=1,3 do rows[i]={name=people[i][1],classFile=people[i][2]}end
+    local specs,roles={"Discipline","Protection","Fire"},{"HEALER","TANK","DAMAGER"}
+    for i=1,3 do rows[i]={name=people[i][1],classFile=people[i][2],isLeader=i==1,specName=specs[i],assignedRole=roles[i]}end
     return rows,{active=true,ready=2,total=3,rows={"Ready","Ready","Not ready"}}
 end
 function P.Status()

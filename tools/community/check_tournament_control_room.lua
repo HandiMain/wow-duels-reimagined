@@ -24,4 +24,8 @@ p.scope="PRIVATE_TEST";assert(not O.Project(p).control)
 p.scope="SIMULATED";assert(not O.Project(p).control)
 p.scope="TOURNAMENT";assert(O.Project(p).control)
 p.role="player";assert(not O.Project(p))
+p.role="host";p.roster[3].class="MAGE";p.offline={player="C",remaining=222}
+m=O.Project(p,"gam","offline");assert(#m.rows==1 and m.rows[1].classFile=="MAGE" and m.rows[1].remaining==222 and m.rows[1].checkedIn==true)
+assert(#O.Project(p,"gam","checked").rows==0)
+assert(O.Project(p).rows[1].classFile==nil)
 print("Tournament Control Room: PASS (real counts, priority, readiness, reconnect, disputed/final state, real-only projection)")
