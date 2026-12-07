@@ -257,7 +257,7 @@ do
     a.Draft("Blocked");assert(not a.Send("N"))
     b.Read();assert(b.Snapshot().unread==0)
     local role="host"
-    local fixture={scope="SIMULATED",role=role,event={id="event-test",owner="H",organizer="Host",count=2,draft={name="Test",capacity=4}},roster={{guid="A",name="Alpha"},{guid="B",name="Beta"}}}
+    local fixture={scope="SIMULATED",role=role,now=2006,event={id="event-test",owner="H",organizer="Host",count=2,draft={name="Test",capacity=4,startAt=4000}},roster={{guid="A",name="Alpha"},{guid="B",name="Beta"}}}
     local demo=L.Rehearsal(function()return fixture end,function()return clock end)
     demo.Draft("Test host message");assert(demo.Send("P"));assert(demo.Snapshot().pinned.text=="Test host message")
     assert(demo.SimulatePeer());assert(#demo.Snapshot().messages==2 and demo.Snapshot().unread==1)
