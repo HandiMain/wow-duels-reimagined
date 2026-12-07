@@ -109,7 +109,7 @@ local function OpenPreview(kind,state)
     if activePage~="studio" then
         if not ns.Navigation or not ns.Navigation.SelectKey("studio","studio") then return end
     end
-    if previewPanel then previewPanel.Select(kind,state) end
+    if previewPanel then previewPanel.SetExpanded(false);previewPanel.Select(kind,state) end
 end
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Options",appearance.scrollOwner) end
 -- Each named category has exactly one visible card. Keep existing row
@@ -1254,16 +1254,14 @@ local function ScrollPage(key)
     if key=="options" or key=="interface" or key=="widget" or key=="combatvisuals" then return appearance end
 end
 function Options.GetPageScroll(pageKey)
-    if pageKey=="studio" then return previewPanel and previewPanel.editorScroll:GetVerticalScroll() or 0 end
+    if pageKey=="studio" then return previewPanel and previewPanel.GetEditorScroll() or 0 end
     local page = ScrollPage(pageKey)
     return page and (page.settingsOwner or page.scrollOwner):GetVerticalScroll() or 0
 end
 function Options.SetPageScroll(pageKey, offset)
     if pageKey=="studio" then
         if previewPanel and type(offset)=="number" then
-            local sf=previewPanel.editorScroll
-            sf:SetVerticalScroll(math.max(0,math.min(offset,previewPanel.editorBody:GetHeight()-sf:GetHeight())))
-            previewPanel.editorBar:Refresh()
+            previewPanel.SetEditorScroll(offset)
         end
         return
     end

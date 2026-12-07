@@ -635,7 +635,7 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H22 — Expandable Detail Rows
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** Medium. **Complexity / gates:** Low–medium.
+**Decision / status:** SKIPPED by owner (2026-12-07); no implementation. **Area:** Visual / UX. **Priority:** Medium. **Complexity / gates:** Low–medium.
 
 - **What / behavior:** Keep roster or dense history rows compact, with an explicit expanded detail view when selected.
 - **Why useful:** See important facts without overcrowding the page.
@@ -645,13 +645,14 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H23 — Adaptive Studio Preview Dock
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / UX. **Priority:** Medium–high. **Complexity / gates:** Medium; layout QA.
+**Decision / status:** BUILD AUTHORIZED; implemented, awaiting compiler/runtime and in-game verification (2026-12-07). **Area:** Visual / UX. **Priority:** Medium–high. **Complexity / gates:** Medium; layout QA.
 
 - **What / behavior:** Allow the existing Studio preview to use space intelligently at narrow or wide window sizes.
 - **Why useful:** Keep settings legible without shrinking the preview until unreadable.
 - **How we would improve/adapt it:** Improve approved Studio's existing right-side geometry; when cramped, allow a temporary expanded/pull-out preview or stack, never a second permanent settings window. Close on context changes and combat; no unapproved default redesign. B02 can reuse same host.
-- **Reference leads and existing owners:** options/dashboard/DashboardPreviewPullout.lua 109–150; Polestar_Options/UI/Preview.lua 911–979; DR UI/OptionsPreview.lua, Options.lua.
-- **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+- **Reference leads and existing owners:** inspected Polestar_Options/UI/Preview.lua 911–979 (one host, bounded available room), then Horizon Suite options/dashboard/DashboardPreviewPullout.lua 96–150 (close on context switch, refresh). DR UI/OptionsPreview.lua and Options.lua remain sole owners.
+- **Implementation:** in-place Expand preview / Show settings, bounded scene scaling, larger normal stage on wide windows, no persistent preference, no extra renderers. Hide only settings while expanded; restore editor scroll, close on effect/page changes and combat/world entry; opening effect colors restores settings. Existing preview controls, sample-only labels, audio and combat gates remain.
+- **Evidence:** source review and added detached geometry/lifecycle contracts; exact Lua 5.1 compilation and full regression suite require execution. Owner to verify default/wide/narrow sizes and cancellation in game.
 
 ### H24 — Community and Release Stories
 

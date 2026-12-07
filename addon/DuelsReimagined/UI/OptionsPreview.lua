@@ -151,6 +151,21 @@ function P.NewFlow(adapter)
     return F
 end
 
+-- H23: geometry only. The existing scene, controls and settings remain owned
+-- by this Studio; expanded mode is temporary and has no saved preference.
+function P.DockHeight(w,h,y,expanded,split)
+    if expanded then
+        return math.max(1,math.floor(h-y-(split and 119 or 83)))
+    end
+    if w>=1100 then
+        return math.max(80,math.min(350,math.floor((w-24)/2.8),math.floor(h*.43),h-y-175))
+    end
+    return math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
+end
+function P.DockSceneScale(w,h,sceneW,sceneH,expanded)
+    return math.max(.01,math.min(expanded and 1.8 or 1,(w-12)/math.max(1,sceneW),(h-12)/math.max(1,sceneH)))
+end
+
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Fill(f,{.022,.023,.024,1})
@@ -170,6 +185,10 @@ function P.Create(parent,onClose)
     close:SetScript("OnClick",onClose)
     -- Navigation owns leaving the full Studio page; do not overlap Back.
     close:Hide()
+    f.previewDock={expanded=false}
+    f.previewDock.button=Style.StudioAction(f,"Expand preview",nil,false)
+    f.previewDock.button:SetSize(150,29);f.previewDock.button:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12,-16)
+    f.previewDock.button:SetFrameLevel(header:GetFrameLevel()+3)
     local kind,state="result","won"
     local scenes={}
     local animationKey={}
@@ -193,9 +212,13 @@ function P.Create(parent,onClose)
     f.editorBody,f.editorScroll,f.editorBar=editorBody,editor,bar
     function f.GetEffect()return kind,state end
     function f.RefreshEditor(reset)
+        if f.previewDock.expanded then return end
         if f.OnEditorLayout then f.OnEditorLayout(kind,state,editorBody:GetWidth()) end
         if editor.UpdateScrollChildRect then editor:UpdateScrollChildRect()end
-        if reset then editor:SetVerticalScroll(0)end
+        if reset then editor:SetVerticalScroll(0);f.previewDock.restoreScroll=nil
+        elseif f.previewDock.restoreScroll~=nil then
+            editor:SetVerticalScroll(f.previewDock.restoreScroll);f.previewDock.restoreScroll=nil
+        end
         ClampEditor()
     end
     local viewport=CreateFrame("Frame",nil,f);viewport:EnableMouse(false)
@@ -229,6 +252,34 @@ function P.Create(parent,onClose)
         local s=ns.DuelDetection.GetSnapshot()
         return s and s.state=="idle" and not s.active and not s.challenge
     end
+    function f.SetExpanded(on,deferLayout)
+        local dock=f.previewDock
+        on=on==true
+        if on==dock.expanded then return true end
+        if on and (not CanPlay() or colorEditor and colorEditor:IsShown()) then return false end
+        W.CloseChoices();Stop();StopWorld()
+        if on then dock.restoreScroll=editor:GetVerticalScroll() end
+        dock.expanded=on
+        editor:SetShown(not on)
+        dock.button.label:SetText(on and "Show settings" or "Expand preview")
+        if not deferLayout and f:IsVisible() then f.Layout() end
+        return true
+    end
+    function f.GetEditorScroll()
+        return f.previewDock.restoreScroll or editor:GetVerticalScroll()
+    end
+    function f.SetEditorScroll(value)
+        if f.previewDock.expanded or f.previewDock.restoreScroll~=nil then
+            f.previewDock.restoreScroll=math.max(0,value)
+            if f.previewDock.expanded or not f:IsVisible() then return end
+            f.previewDock.restoreScroll=nil
+        end
+        editor:SetVerticalScroll(value);ClampEditor()
+    end
+    f.previewDock.button:SetScript("OnClick",function()f.SetExpanded(not f.previewDock.expanded)end)
+    ns.Tooltips.Bind(f.previewDock.button,function()
+        return {title=f.previewDock.expanded and "Show settings" or "Expand preview",detail=f.previewDock.expanded and "Restore the settings below the preview." or "Temporarily use the Studio for a larger preview. Your settings are unchanged."}
+    end)
     local function Enabled()
         if kind=="flow" then return #P.FlowStages(flow.mode,state,S.Get)>0
         elseif kind=="result" then return S.Get("duelResultVisual")
@@ -246,9 +297,9 @@ function P.Create(parent,onClose)
         for k,scene in pairs(scenes) do scene:SetShown(k==key) end
         local scene=scenes[key]
         local w,h=viewport:GetWidth(),viewport:GetHeight()
-        if currentScene~=scene or scene.fitW~=w or scene.fitH~=h then
-            scene.fitW,scene.fitH=w,h;currentScene=scene
-            scene:SetScale(math.max(.01,math.min(1,(w-12)/scene:GetWidth(),(h-12)/scene:GetHeight())))
+        if currentScene~=scene or scene.fitW~=w or scene.fitH~=h or scene.fitExpanded~=f.previewDock.expanded then
+            scene.fitW,scene.fitH,scene.fitExpanded=w,h,f.previewDock.expanded;currentScene=scene
+            scene:SetScale(P.DockSceneScale(w,h,scene:GetWidth(),scene:GetHeight(),f.previewDock.expanded))
             scene:ClearAllPoints();scene:SetPoint("CENTER",viewport,"CENTER")
         end
         return scene
@@ -345,6 +396,7 @@ function P.Create(parent,onClose)
         Paint();f.RefreshEditor(false)
     end
     function f.Select(k,s)
+        if k~=kind then f.SetExpanded(false,true) end
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if colorEditor and colorEditor:IsShown() and k~=kind then colorEditor.Cancel() end
         kind=k;state=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
@@ -444,6 +496,7 @@ function P.Create(parent,onClose)
     colorButton:SetScript("OnClick",function()
         if colorEditor and colorEditor:IsShown() then colorEditor.Cancel();return end
         if not ColorEligible() or not CanPlay() or not ns.EffectColorUI then return end
+        f.SetExpanded(false)
         Stop();StopWorld()
         if not colorEditor then
             colorEditor=ns.EffectColorUI.Create(f,function(config,scope)
@@ -468,8 +521,15 @@ function P.Create(parent,onClose)
         local scale=S.Get("fontScale") or 1
         drape:SetWidth(math.min(222,w*.36));drape:SetShown(w>=440)
         heading:ClearAllPoints();heading:SetPoint("TOPLEFT",header,"TOPLEFT",53,-6)
-        heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",w>=570 and -90 or -32,-5)
-        Style.ConstrainText(heading,w-(w>=570 and 150 or 90),27,14,false)
+        local dock=f.previewDock
+        local dockW=w>=570 and 150 or 105
+        dock.button:SetWidth(dockW)
+        dock.button.label:SetText(dock.expanded and (w>=570 and "Show settings" or "Settings") or (w>=570 and "Expand preview" or "Expand"))
+        dock.button:SetEnabled(dock.expanded or not (colorEditor and colorEditor:IsShown()))
+        heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",-dockW-20,-5)
+        subtitle:SetPoint("TOPRIGHT",header,"TOPRIGHT",-dockW-20,-33)
+        Style.ConstrainText(heading,w-dockW-84,27,14,false)
+        Style.ConstrainText(subtitle,w-dockW-84,18,10,false)
         local reserve=0
         if colorEditor and colorEditor:IsShown() then
             local dw=math.min(350,math.max(210,math.floor(w*.40)))
@@ -509,13 +569,14 @@ function P.Create(parent,onClose)
         y=y+rowH+5
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y)
         viewport:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12-reserve,-y)
-        -- Fit the wide stage to the remaining room, reserving a useful settings area.
-        local vh=math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
-        viewport:SetHeight(vh)
-        y=y+vh+7
+        -- Reserve both rows of controls when needed. The expanded stage uses
+        -- the available height rather than the compact 2.8:1 strip.
         local extra=world:IsShown() and world
         local count=(extra and 3 or 2)+(ColorEligible() and 1 or 0)
         local split=count>3 and w<510
+        local vh=P.DockHeight(w,h,y,dock.expanded,split)
+        viewport:SetHeight(vh)
+        y=y+vh+7
         local first=split and 2 or count
         local bw=math.min(164,(w-32-(first-1)*10)/first)
         local start=(w-first*bw-(first-1)*10)/2
@@ -533,21 +594,24 @@ function P.Create(parent,onClose)
         else colorButton:Hide()end
         if split then y=y+36 end
         hint:ClearAllPoints();hint:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-34);hint:SetWidth(w-24)
-        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-51)
-        editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12-reserve,11)
-        -- Reserve a real gutter inside the scroll viewport for its thumb.
-        editorBody:SetWidth(math.max(1,w-42))
-        f.RefreshEditor(false)
+        editor:SetShown(not dock.expanded)
+        if not dock.expanded then
+            editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-51)
+            editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12-reserve,11)
+            -- Reserve a real gutter inside the scroll viewport for its thumb.
+            editorBody:SetWidth(math.max(1,w-42))
+            f.RefreshEditor(false)
+        end
         if f:IsVisible() then Paint() end
     end
     picker:SetChoices(choices,kind);variant:SetChoices(states.result,state);variant:Hide()
     world:Hide()
     f:SetScript("OnSizeChanged",f.Layout)
-    f:SetScript("OnHide",function()Stop();StopWorld();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
+    f:SetScript("OnHide",function()Stop();StopWorld();f.SetExpanded(false,true);if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
     f:SetScript("OnShow",function()f.Layout();f.Refresh()end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent",function(_,event)Stop();StopWorld();if colorEditor and event~="PLAYER_REGEN_ENABLED" then colorEditor.Cancel()end;if f:IsVisible() then Paint()end end)
+    f:SetScript("OnEvent",function(_,event)Stop();StopWorld();if event~="PLAYER_REGEN_ENABLED" then f.SetExpanded(false,true);if colorEditor then colorEditor.Cancel()end end;if f:IsVisible() then f.Layout();Paint()end end)
     return f
 end
