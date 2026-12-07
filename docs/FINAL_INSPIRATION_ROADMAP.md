@@ -4,7 +4,7 @@ Established 2026-12-07. **220 candidates, exactly 20 per new reference. IDEA / U
 
 ## Resume here
 
-- **Active addon: MetaCodex (2 of 11). Next candidate: MC03 — Talent change map (overall position 023/220; original ID F024).** GoodRange closed; complete MC01–MC20 before moving to Outfitter. Then proceed through the remaining addon sections in the order below.
+- **Active addon: Outfitter (3 of 11). Next candidate: OF01 — Personal loadout labels (overall position 041/220; original ID F006).** GoodRange and MetaCodex closed; complete OF01–OF20 before moving to DeathNote. Then proceed through the remaining addon sections in the order below.
 - **Resume by source ID**, not by original F number. Original F IDs are preserved as immutable historical cross-references; they no longer determine discussion order. Overall position is a navigation aid only. Never renumber or silently delete a candidate. Record DECISION (SKIP / SCRAP / DEFER / CONCEPT APPROVED / BUILD AUTHORIZED), status and evidence in the candidate row or an appended decision log, then advance the pointer within the active addon.
 - New chat: read this file, identify the active addon and next source ID, and reopen only the active reference archive if needed. Keep Polestar as the primary standing reference; reopen its relevant files before meaningful decisions. Use EllesmereUI or other references only where relevant. Check available attachments/project files before requesting a reupload. Do not require all eleven archives again. If a necessary source is inaccessible, state that rather than claiming inspection.
 - Priority is potential player value, not release requirement. H/M/L = high/medium/low potential; second letter = estimated complexity. Source sequence takes precedence over priority ranking for discussion; release blockers still outrank optional work. No promise to build all 220. Tiny/similar candidates may be discussed together only with owner approval. If another roadmap already contains equivalent work, skip or explicitly extend it; do not revive prior skips under a renamed feature. Cross-dependent ideas are independent decisions; a skipped prerequisite requires reconsideration, not automatic activation.
@@ -88,24 +88,24 @@ Then wait for the owner to decide. Major UI concepts and explicit build approval
 |---|---|---|---|---|---|
 | 021 | MC01 | F023 | Evidence-stamped build references | H/M | SKIP |
 | 022 | MC02 | F005 | Loadout goal board | H/M | SKIP |
-| 023 | MC03 | F024 | Talent change map | H/H | UNDECIDED |
-| 024 | MC04 | F124 | Build source selector | M/H | UNDECIDED |
-| 025 | MC05 | F025 | Sample-size honesty | H/L | UNDECIDED |
-| 026 | MC06 | F026 | Unknown build facts | H/L | UNDECIDED |
-| 027 | MC07 | F125 | Consumable goal quantities | M/M | UNDECIDED |
-| 028 | MC08 | F126 | Pre-event supply checkpoint | M/M | UNDECIDED |
-| 029 | MC09 | F127 | Alternative loadout slots | M/M | UNDECIDED |
-| 030 | MC10 | F128 | Build change reason | M/L | UNDECIDED |
-| 031 | MC11 | F129 | Build reference links | M/L | UNDECIDED |
-| 032 | MC12 | F130 | Source disagreement badge | M/M | UNDECIDED |
-| 033 | MC13 | F027 | Catalog revision indicator | H/L | UNDECIDED |
-| 034 | MC14 | F131 | Lazy knowledge modules | M/H | UNDECIDED |
-| 035 | MC15 | F028 | Gear modification detail | H/M | UNDECIDED |
-| 036 | MC16 | F132 | Saved build goal completion | M/M | UNDECIDED |
-| 037 | MC17 | F029 | Goal missing-reason chips | H/M | UNDECIDED |
-| 038 | MC18 | F133 | Knowledge source inspection | M/L | UNDECIDED |
-| 039 | MC19 | F030 | Local build sample explorer | H/H | UNDECIDED |
-| 040 | MC20 | F031 | Data freshness boundary tests | H/M | UNDECIDED |
+| 023 | MC03 | F024 | Talent change map | H/H | SKIP |
+| 024 | MC04 | F124 | Build source selector | M/H | SKIP |
+| 025 | MC05 | F025 | Sample-size honesty | H/L | SKIP |
+| 026 | MC06 | F026 | Unknown build facts | H/L | SKIP |
+| 027 | MC07 | F125 | Consumable goal quantities | M/M | SKIP |
+| 028 | MC08 | F126 | Pre-event supply checkpoint | M/M | SKIP |
+| 029 | MC09 | F127 | Alternative loadout slots | M/M | SKIP |
+| 030 | MC10 | F128 | Build change reason | M/L | SKIP |
+| 031 | MC11 | F129 | Build reference links | M/L | SKIP |
+| 032 | MC12 | F130 | Source disagreement badge | M/M | SKIP |
+| 033 | MC13 | F027 | Catalog revision indicator | H/L | SKIP |
+| 034 | MC14 | F131 | Lazy knowledge modules | M/H | SKIP |
+| 035 | MC15 | F028 | Gear modification detail | H/M | SKIP |
+| 036 | MC16 | F132 | Saved build goal completion | M/M | SKIP |
+| 037 | MC17 | F029 | Goal missing-reason chips | H/M | SKIP |
+| 038 | MC18 | F133 | Knowledge source inspection | M/L | SKIP |
+| 039 | MC19 | F030 | Local build sample explorer | H/H | SKIP |
+| 040 | MC20 | F031 | Data freshness boundary tests | H/M | SKIP |
 
 #### 3. Outfitter
 
@@ -667,3 +667,5 @@ These are the initial candidate descriptions, not the full per-candidate discuss
 2026-12-07 — Owner skipped MC01. No runtime change. Next MC02.
 
 2026-12-07 — Owner skipped MC02. No runtime change. Next MC03.
+
+2026-12-07 — Owner skipped entire remaining MetaCodex section MC03–MC20. MC01–MC20 SKIP. No runtime change; resume OF01 (Outfitter). Keep loadout review focused on dueling, not generic gear management or build recommendation systems.
