@@ -187,9 +187,9 @@ end
 local unavailable = "Enable EllesmereUI and its third-party skinning support to use this setting."
 local rows = {}
 
-local function MarkPosition(row, card, top)
+local function MarkPosition(row, card, top, caption)
     if Widgets.LocalizeRow then Widgets.LocalizeRow(row) end
-    if row.label and row.label.GetText then BindText(row.label,row.label:GetText() or "") end
+    if caption and row.label then BindText(row.label,caption) end
     row.optionsScroll, row.optionsY = card.scrollOwner, card.scrollTop - top
     return row
 end
@@ -336,15 +336,15 @@ local boundarySoundPreview=Style.StudioAction(boundaryCard,"",7,false)
 boundarySoundPreview:SetHeight(30);MarkPosition(boundarySoundPreview,boundaryCard,-380)
 boundarySoundPreview:SetScript("OnClick",function()
     local ok,why=ns.CountdownAudio.PreviewCue("boundary"),"Enable boundary sound and finish any duel or combat first."
-    if not ok and ns.Feedback then ns.Feedback.Toast(why,boundarySoundPreview) end
+    if not ok and ns.Feedback then ns.Feedback.Toast(Tr(why),boundarySoundPreview) end
 end)
 RegisterOption("previewBoundarySound","Preview boundary warning sound","Listen to the selected sound.","widget",boundarySoundPreview)
 local resetBoundaryPosition=Style.Action(boundaryCard,"Reset detached compass position","footer")
-resetBoundaryPosition:SetHeight(30);MarkPosition(resetBoundaryPosition,boundaryCard,-410)
+resetBoundaryPosition:SetHeight(30);MarkPosition(resetBoundaryPosition,boundaryCard,-410,"Reset detached compass position")
 resetBoundaryPosition:SetScript("OnClick",function()
     local x,y=Settings.DefaultVisualLayout("boundaryCompass")
     Settings.SetVisualLayout("boundaryCompass",x,y,1);ns.DuelBoundary.Refresh()
-    if ns.Feedback then ns.Feedback.ConfirmAction(resetBoundaryPosition,"Position restored") end
+    if ns.Feedback then ns.Feedback.ConfirmAction(resetBoundaryPosition,Tr("Position restored")) end
 end)
 RegisterOption("resetBoundaryPosition","Reset detached compass position","Restore independent compass position.","widget",resetBoundaryPosition)
 RegisterOption("previewBoundary","Preview boundary assistant","Inspect sample compass and minimap states.","widget",nil)
@@ -583,21 +583,21 @@ MarkPosition(hudOpacity,hudCard,-210)
 RegisterOption("duelHUDOpacity","Duel Widget opacity","Set the idle transparency of the duel companion","widget",hudOpacity)
 local resetHUD=Style.Action(hudCard,"Reset widget position","footer")
 resetHUD:SetHeight(30)
-MarkPosition(resetHUD,hudCard,-248)
+MarkPosition(resetHUD,hudCard,-248,"Reset widget position")
 resetHUD:SetScript("OnClick",function()
     Settings.ResetDuelHUDPosition()
-    if ns.Feedback then ns.Feedback.ConfirmAction(resetHUD,"Position restored") end
+    if ns.Feedback then ns.Feedback.ConfirmAction(resetHUD,Tr("Position restored")) end
 end)
 RegisterOption("resetDuelHUDPosition","Reset Duel Widget position","Restore the duel companion's position","widget",resetHUD)
 local resetSession=Style.Action(hudCard,"Reset session statistics","footer")
 resetSession:SetHeight(30)
-MarkPosition(resetSession,hudCard,-312)
+MarkPosition(resetSession,hudCard,-312,"Reset session statistics")
 resetSession:SetScript("OnClick",function()
     local ok,why=ns.DuelHUD.ResetSession()
-    if ok and ns.Feedback then ns.Feedback.ConfirmAction(resetSession,"Session reset")
+    if ok and ns.Feedback then ns.Feedback.ConfirmAction(resetSession,Tr("Session reset"))
     elseif ns.Feedback then ns.Feedback.Toast(why,resetSession) end
 end)
-ns.Tooltips.Bind(resetSession,{title="Reset session statistics",detail="Start a new session without deleting match history.",disabled="Duel recording not enabled yet."})
+ns.Tooltips.Bind(resetSession,function()return {title=Tr("Reset session statistics"),detail=Tr("Start a new session without deleting match history."),disabled=Tr("Duel recording not enabled yet.")}end)
 RegisterOption("resetSessionStats","Reset session statistics","Start a new session without deleting history","widget",resetSession,function() return ns.CompetitiveStorage.LocalRecordingEnabled() end)
 local widgetTransparency = Widgets.SliderRow(accessCard, "Floating icon transparency",
     "Fade the floating widget when you are not hovering over it.",
@@ -634,17 +634,17 @@ resetAccess:SetPoint("BOTTOMRIGHT", accessCard, "BOTTOMRIGHT", -22, 16)
 resetAccess:SetScript("OnClick", function()
     Settings.ResetAccessPositions()
     if ns.Feedback then
-        ns.Feedback.ConfirmAction(resetAccess, "Positions restored")
+        ns.Feedback.ConfirmAction(resetAccess, Tr("Positions restored"))
     end
 end)
-ns.Tooltips.Bind(resetAccess, {
-    title = "Reset icon positions",
-    detail = "Restore the minimap button angle and the floating widget's position."
-})
+ns.Tooltips.Bind(resetAccess, function()return {
+    title = Tr("Reset icon positions"),
+    detail = Tr("Restore the minimap button angle and the floating widget's position.")
+}end)
 RegisterOption("resetIconPositions", "Reset icon positions",
     "Return the minimap and floating widget to their default locations",
     "interface", resetAccess)
-MarkPosition(resetAccess, accessCard, -332)
+MarkPosition(resetAccess, accessCard, -332,"Reset icon positions")
 -- A single ordered layout, independent from setting creation order.
 -- Shared rows retain their callbacks, tooltips, reset and sound owners.
 do
@@ -653,7 +653,7 @@ do
     local function Sub(card,label)
         local title=BindText(Style.Text(card,label,13,C.gold),label)
         title:SetJustifyH("LEFT")
-        return {widget=title,subheading=true}
+        return {widget=title,subheading=true,sourceLabel=label}
     end
     local function Enabled(key) return function() return Settings.Get(key)==true end end
     local function Detached() return Settings.Get("boundaryCompass")==false and Settings.Get("boundaryShowCompass")==true end
@@ -714,9 +714,9 @@ do
     local function AudioAction(row,kind,key)
         local button=Style.StudioAction(notificationsCard,"",7,false)
         button:SetScript("OnClick",function()
-            if not ns.CountdownAudio.PreviewCue(kind) and ns.Feedback then ns.Feedback.Toast("Enable this sound and finish any duel or combat first.",button)end
+            if not ns.CountdownAudio.PreviewCue(kind) and ns.Feedback then ns.Feedback.Toast(Tr("Enable this sound and finish any duel or combat first."),button)end
         end)
-        ns.Tooltips.Bind(button,{title="Preview sound",detail="Listen to the selected sound."})
+        ns.Tooltips.Bind(button,function()return {title=Tr("Preview sound"),detail=Tr("Listen to the selected sound.")}end)
         soundActions[row]={button=button,enabled=function()return Settings.Get(key)==true end}
     end
     AudioAction(soundPack,"countdown","duelCountdownSounds")
@@ -882,7 +882,7 @@ do
             for _,entry in ipairs(g.entries)do
                 if entry.subheading or not block then
                     local card=Card(g.body,0,100)
-                    local label=entry.subheading and entry.widget:GetText() or "General"
+                    local label=entry.subheading and entry.sourceLabel or "General"
                     local heading=BindText(Style.Text(card.optionsBand,label,16,C.pale),label)
                     heading:SetPoint("LEFT",card.optionsBand,"LEFT",14,0)
                     block={card=card,entries={}};g.blocks[#g.blocks+1]=block
@@ -1161,7 +1161,7 @@ function Options.RefreshIntegrations()
     end
     local h=ns.PlayerDuelTooltip and ns.PlayerDuelTooltip.HorizonStatus() or {installed=false}
     status.horizon:SetText("Horizon Suite    "..(h.installed and ("|cff78d98a"..Tr("Installed").."|r") or ("|cffff6868"..Tr("Not installed").."|r")))
-    status.horizonDetail:SetText(h.active and "Insight enabled. Duel summaries inherit Horizon tooltip styling." or h.loaded and "Loaded. Insight is disabled or unavailable; native tooltip summary remains available." or h.installed and "Installed but not loaded. Native tooltip summary remains available." or "Optional. Install Horizon Suite to use its Insight tooltip styling.")
+    status.horizonDetail:SetText(Tr(h.active and "Insight enabled. Duel summaries inherit Horizon tooltip styling." or h.loaded and "Loaded. Insight is disabled or unavailable; native tooltip summary remains available." or h.installed and "Installed but not loaded. Native tooltip summary remains available." or "Optional. Install Horizon Suite to use its Insight tooltip styling."))
     if appearance.scrollOwner:IsShown() then appearance:Relayout(appearance:GetWidth()) end
 end
 

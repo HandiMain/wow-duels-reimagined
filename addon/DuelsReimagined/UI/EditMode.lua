@@ -4,6 +4,8 @@ local _,ns=...
 local M={};ns.EditMode=M
 local Settings,Style=ns.Settings,ns.Style
 local C=Style.color
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local specs,order={},{}
 local guides,selectors={},{}
 local selectorBar,coordinateText,overlapText
@@ -168,7 +170,7 @@ local function RefreshGeometry()
             end
         end
     end
-    overlapText:SetText(count>0 and (count.." possible overlap"..(count==1 and "" or "s").." during the same duel stage") or "No simultaneous overlaps detected")
+    overlapText:SetText(count>0 and Fmt(count==1 and "%d possible overlap during the same duel stage" or "%d possible overlaps during the same duel stage",count) or Tr("No simultaneous overlaps detected"))
     overlapText:SetTextColor(count>0 and 1 or .59,count>0 and .54 or .82,count>0 and .25 or .52)
     for _,e in ipairs(Entries())do
         local g=guides[e.spec.key]
@@ -190,16 +192,16 @@ local function RefreshGeometry()
     local b=chosen and bounds[chosen.spec.key]
     box:SetShown(b~=nil)
     tools:SetShown(b~=nil)
-    if not b then coordinateText:SetText("Position unavailable");return end
-    coordinateText:SetText(string.format("X: %.0f   Y: %.0f   •   Arrow keys: 1 / Shift: 10",b.x-w/2,b.y-h/2))
+    if not b then coordinateText:SetText(Tr("Position unavailable"));return end
+    coordinateText:SetText(Fmt("X: %.0f   Y: %.0f   •   Arrow keys: 1 / Shift: 10",b.x-w/2,b.y-h/2))
     box:ClearAllPoints();box:SetPoint("CENTER",root,"BOTTOMLEFT",b.x,b.y);box:SetSize(b.w,b.h)
     tools:SetScale(math.min(1,math.max(.1,(w-24)/TOOLS_W)))
     tools:ClearAllPoints()
     if b.y-b.h/2>TOOLS_H+18 then tools:SetPoint("TOP",box,"BOTTOM",0,-10)
     else tools:SetPoint("BOTTOM",box,"TOP",0,10) end
-    boxTitle:SetText(chosen.spec.label)
+    boxTitle:SetText(Tr(chosen.spec.label))
     local s=chosen.scale
-    scaleText:SetText(string.format("Scale: %d%%",math.floor(s*100+.5)))
+    scaleText:SetText(Fmt("Scale: %d%%",math.floor(s*100+.5)))
     scaleFill:SetWidth(math.max(1,TRACK_W*math.max(0,math.min(1,(s-.5)/1.5))))
     painting=true;slider:SetMinMaxValues(chosen.spec.min or .5,chosen.spec.max or 2);slider:SetValue(s);painting=false
 end
@@ -316,14 +318,14 @@ local function BeginDrag(resize,button)
     root:SetScript("OnUpdate",DragTick)
 end
 local function Button(parent,label,width,fn,primary)
-    local b=Style.Action(parent,label,"footer",primary and saveAction or neutralAction)
+    local b=Style.Action(parent,Tr(label),"footer",primary and saveAction or neutralAction)
     b:SetSize(width,28);b:SetScript("OnClick",fn)
     return b
 end
 local function Check(parent,text,x,handler)
     local b=CreateFrame("CheckButton",nil,parent,"UICheckButtonTemplate")
     b:SetSize(22,22);b:SetPoint("LEFT",parent,"LEFT",x,0)
-    local label=Style.Text(parent,text,13,C.pale)
+    local label=Style.Text(parent,Tr(text),13,C.pale)
     label:SetPoint("LEFT",b,"RIGHT",2,0)
     b:SetScript("OnClick",function(self)
         if session then
@@ -373,7 +375,7 @@ local function BuildRoot()
     local titlePlate=CreateFrame("Frame",nil,box)
     titlePlate:SetSize(242,28);titlePlate:SetPoint("CENTER",box,"TOP",0,0)
     titlePlate:EnableMouse(false);Panel(titlePlate,10)
-    boxTitle=Style.Text(titlePlate,"DUEL COUNTDOWN",15,C.pale,false,"display")
+    boxTitle=Style.Text(titlePlate,Tr("DUEL COUNTDOWN"),15,C.pale,false,"display")
     boxTitle:SetAllPoints(titlePlate);boxTitle:SetJustifyH("CENTER")
     local grip=CreateFrame("Button",nil,box)
     grip:SetSize(34,34);grip:SetPoint("BOTTOMRIGHT",box,"BOTTOMRIGHT",3,-3)
@@ -387,7 +389,7 @@ local function BuildRoot()
     grip:SetScript("OnLeave",function()glow:SetAlpha(0)end)
     grip:SetScript("OnMouseDown",function(_,button)BeginDrag(true,button)end)
     grip:SetScript("OnMouseUp",function()StopDrag();HideGuides()end)
-    if ns.Tooltips then ns.Tooltips.Bind(grip,{title="Resize selected element",detail="Drag to resize the entire effect proportionally."}) end
+    if ns.Tooltips then ns.Tooltips.Bind(grip,{title=Tr("Resize selected element"),detail=Tr("Drag to resize the entire effect proportionally.")}) end
 
 end
 local function BuildHeader()
@@ -396,7 +398,7 @@ local function BuildHeader()
     bar:SetFrameLevel(root:GetFrameLevel()+15);bar:EnableMouse(true)
     Panel(bar,15)
     local crest=ns.Chrome.Icon(bar,"Hall");crest:SetSize(38,38);crest:SetPoint("LEFT",bar,"LEFT",10,0)
-    local name=Style.Text(bar,"DUELS EDIT MODE",19,C.pale,false,"display")
+    local name=Style.Text(bar,Tr("DUELS EDIT MODE"),19,C.pale,false,"display")
     name:SetPoint("LEFT",bar,"LEFT",53,0);name:SetWidth(200)
     name:SetWordWrap(false);Style.ConstrainText(name,200,32,12)
     gridButton=Check(bar,"Grid",260,function(v)
@@ -415,7 +417,7 @@ local function BuildHeader()
     overlapText=Style.Text(selectorBar,"",11,C.pale);overlapText:SetPoint("TOPLEFT",coordinateText,"BOTTOMLEFT",0,-3)
     local resetAll=Button(selectorBar,"Reset All",112,function()M.ResetAll()end)
     resetAll:SetPoint("TOPRIGHT",selectorBar,"TOPRIGHT",-10,-5)
-    if ns.Tooltips then ns.Tooltips.Bind(resetAll,{title="Reset all layouts",detail="Restore all positions and scales in Edit Mode. Save & Exit to apply; Cancel to discard."})end
+    if ns.Tooltips then ns.Tooltips.Bind(resetAll,{title=Tr("Reset all layouts"),detail=Tr("Restore all positions and scales in Edit Mode. Save & Exit to apply; Cancel to discard.")})end
     alignX=root:CreateTexture(nil,"OVERLAY");alignY=root:CreateTexture(nil,"OVERLAY")
     for _,line in ipairs({alignX,alignY})do line:SetColorTexture(.55,.87,1,.65);line:Hide()end
 end
@@ -424,7 +426,7 @@ local function BuildTools()
     tools:SetSize(TOOLS_W,TOOLS_H);tools:SetClampedToScreen(true)
     tools:SetFrameLevel(root:GetFrameLevel()+12);tools:EnableMouse(true)
     Panel(tools,13)
-    scaleText=Style.Text(tools,"Scale: 100%",13,C.pale)
+    scaleText=Style.Text(tools,Fmt("Scale: %d%%",100),13,C.pale)
     scaleText:SetPoint("LEFT",tools,"LEFT",12,0);scaleText:SetWidth(92)
     scaleText:SetWordWrap(false);Style.ConstrainText(scaleText,92,25,10)
     slider=CreateFrame("Slider",nil,tools)
@@ -515,7 +517,7 @@ local function BuildGuide(spec)
             t:SetPoint("TOP"..edge,g,"TOP"..edge);t:SetPoint("BOTTOM"..edge,g,"BOTTOM"..edge);t:SetWidth(1)
         end
     end
-    local label=Style.Text(g,spec.short or spec.label,12,C.pale)
+    local label=Style.Text(g,Tr(spec.short or spec.label),12,C.pale)
     label:SetPoint("BOTTOM",g,"TOP",0,2);label:SetJustifyH("CENTER")
     g:SetScript("OnMouseDown",function(_,button)
         if M.Select(spec.key)then BeginDrag(false,button)end

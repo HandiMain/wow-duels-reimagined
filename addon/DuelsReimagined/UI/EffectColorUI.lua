@@ -4,6 +4,8 @@ local _,ns=...
 local U={};ns.EffectColorUI=U
 local S,Style,W=ns.Settings,ns.Style,ns.Widgets
 local C=Style.color
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Choices(items)return W.LocalizedChoices and W.LocalizedChoices(items) or items end
 local modes={{key="countdown",label="Countdown"},{key="fight",label="FIGHT!"},{key="intro",label="Intro glow"}}
 local presets={
     {"Original","default","default"},{"Frost","D7F4FF","459EFF"},{"Fel","D6FF9B","54CF38"},
@@ -111,7 +113,7 @@ function U.Create(parent,changed,closed,canEdit)
     Style.Fill(f,{.018,.015,.013,1});Style.Plate(f,"studioCard",{corner=10})
     local header=CreateFrame("Frame",nil,f);header:SetPoint("TOPLEFT",f,"TOPLEFT",5,-5);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-5,-5);header:SetHeight(34)
     Style.LitBand(header,{.12,.065,.023,1},{brightness=.16,edge=C.goldDim})
-    local title=Style.Text(header,"Effect Colors",18,C.pale);title:SetPoint("LEFT",header,"LEFT",10,0)
+    local title=Style.Text(header,Tr("Effect Colors"),18,C.pale);title:SetPoint("LEFT",header,"LEFT",10,0)
     local scroll=CreateFrame("ScrollFrame",nil,f);scroll:EnableMouseWheel(true)
     local body=CreateFrame("Frame",nil,scroll);body:SetSize(1,1);scroll:SetScrollChild(body)
     local bar=W.ScrollBar(scroll,function()return scroll:GetHeight(),body:GetHeight(),scroll:GetVerticalScroll()end,function(v)scroll:SetVerticalScroll(v)end,{})
@@ -124,10 +126,10 @@ function U.Create(parent,changed,closed,canEdit)
     local draft,preview,updating
     local scope,shared,link,intensity,hue,hex,apply,cancel,reset,compare
     local swatches,presetButtons,recents,favorites={},{},{},{}
-    local pickerTitle=Style.Text(body,"Color presets",13,C.gold)
+    local pickerTitle=Style.Text(body,Tr("Color presets"),13,C.gold)
     local note=Style.Text(body,"",11,C.muted);note:SetWordWrap(true)
-    local recentTitle=Style.Text(body,"Recent colors",12,C.gold)
-    local favoriteTitle=Style.Text(body,"Favorites",12,C.gold)
+    local recentTitle=Style.Text(body,Tr("Recent colors"),12,C.gold)
+    local favoriteTitle=Style.Text(body,Tr("Favorites"),12,C.gold)
     local square=CreateFrame("Frame",nil,body);square:EnableMouse(true)
     local fill=square:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints(square)
     local white=square:CreateTexture(nil,"ARTWORK",nil,0);white:SetAllPoints(square);white:SetColorTexture(1,1,1,1)
@@ -175,12 +177,13 @@ function U.Create(parent,changed,closed,canEdit)
         if draft and canEdit() then H=v/360;SetColor(Hex(RGB(H,Sat,Val)))end
     end,nil,function(v)return tostring(v)end,true)
     for _,row in ipairs({scope,shared,link,intensity,hue})do
+        if W.LocalizeRow then W.LocalizeRow(row) end
         row.optionsDense=true
         if row.UseStudioChrome then row:UseStudioChrome() end
         Style.ResizeText(row.name,13)
     end
     local function Swatch(parent,label)
-        local b=Style.StudioAction(parent,label,nil,false)
+        local b=Style.StudioAction(parent,Tr(label),nil,false)
         local t=b:CreateTexture(nil,"ARTWORK");t:SetSize(18,18);t:SetPoint("LEFT",b,"LEFT",7,0)
         t:SetColorTexture(.7,.5,.25,1)
         b.swatch=t
@@ -194,7 +197,7 @@ function U.Create(parent,changed,closed,canEdit)
         swatches[i]=b
     end
     for i,x in ipairs(presets)do
-        local b=Style.StudioAction(body,x[1],nil,false)
+        local b=Style.StudioAction(body,Tr(x[1]),nil,false)
         local chip=b:CreateTexture(nil,"ARTWORK");chip:SetSize(9,9);chip:SetPoint("LEFT",b,"LEFT",4,0)
         local rgb=S.EffectRGB(x[3]) or {1,.71,.3}
         chip:SetColorTexture(rgb[1],rgb[2],rgb[3],1)
@@ -212,7 +215,7 @@ function U.Create(parent,changed,closed,canEdit)
         local h=S.EffectHex(self:GetText())
         invalid=not h
         if h and canEdit() then draft.SetColor(h);Refresh(false);Notify()
-        else apply:SetEnabled(false);note:SetText("Enter six hexadecimal digits.") end
+        else apply:SetEnabled(false);note:SetText(Tr("Enter six hexadecimal digits.")) end
     end)
     hex:SetScript("OnEnterPressed",function(self)
         if S.EffectHex(self:GetText()) then self:ClearFocus() end
@@ -230,18 +233,18 @@ function U.Create(parent,changed,closed,canEdit)
             elseif h then SetColor(h) end
         end)
         ns.Tooltips.Bind(b,function()
-            return {title=list=="favorites" and "Favorite color" or "Recent color",
-                detail=list=="favorites" and "Click to use. Right-click to remove." or "Click to reuse this applied color."}
+            return {title=Tr(list=="favorites" and "Favorite color" or "Recent color"),
+                detail=Tr(list=="favorites" and "Click to use. Right-click to remove." or "Click to reuse this applied color.")}
         end)
         return b
     end
     for i=1,6 do recents[i]=ListButton("recent",i)end
     for i=1,4 do favorites[i]=ListButton("favorites",i)end
-    local pin=Style.StudioAction(body,"Pin color",nil,false)
+    local pin=Style.StudioAction(body,Tr("Pin color"),nil,false)
     pin:SetScript("OnClick",function()if draft and canEdit() then draft.Pin(Current());Refresh(true);Notify()end end)
-    compare=Style.StudioAction(body,"Before / after",nil,false)
+    compare=Style.StudioAction(body,Tr("Before / after"),nil,false)
     compare:SetScript("OnClick",function()if draft then draft.compare=not draft.compare;Refresh(true);Notify()end end)
-    apply=Style.StudioAction(f,"Apply",nil,true);cancel=Style.StudioAction(f,"Cancel",nil,false);reset=Style.StudioAction(f,"Reset",nil,false)
+    apply=Style.StudioAction(f,Tr("Apply"),nil,true);cancel=Style.StudioAction(f,Tr("Cancel"),nil,false);reset=Style.StudioAction(f,Tr("Reset"),nil,false)
     local function Close()
         if not draft then if f:IsShown() then f:Hide() end;return end
         draft=nil;preview=nil;hex:ClearFocus();W.CloseChoicesFor(scope.control)
@@ -275,7 +278,7 @@ function U.Create(parent,changed,closed,canEdit)
         local r,g,b=RGB(H,1,1);fill:SetColorTexture(r,g,b,1)
         marker:ClearAllPoints();marker:SetPoint("CENTER",square,"BOTTOMLEFT",Sat*square:GetWidth(),Val*square:GetHeight())
         if rewrite then hex:SetText(value=="default" and "Default" or value);invalid=false end
-        scope:SetChoices(modes,draft.scope);shared:SetChecked(draft.value.shared);link:SetChecked(p.linked)
+        scope:SetChoices(Choices(modes),draft.scope);shared:SetChecked(draft.value.shared);link:SetChecked(p.linked)
         if not intensity:IsDragging() then intensity:SetValue(p.intensity)end
         if not hue:IsDragging() then hue:SetValue(math.floor(H*359+.5))end
         for i,b in ipairs(swatches)do
@@ -286,10 +289,10 @@ function U.Create(parent,changed,closed,canEdit)
         end
         PaintList(recents,draft.value.recent);PaintList(favorites,draft.value.favorites)
         local pinned=false;for _,h in ipairs(draft.value.favorites)do if h==value then pinned=true end end
-        pin.label:SetText(pinned and "Unpin color" or "Pin color");pin:SetEnabled(S.EffectHex(value)~=nil)
+        pin.label:SetText(Tr(pinned and "Unpin color" or "Pin color"));pin:SetEnabled(S.EffectHex(value)~=nil)
         compare.plate:SetStyle(draft.compare and "studioSelected" or "studioControl")
-        note:SetText(draft.compare and "Previously applied colors · select before/after again to compare." or
-            (invalid and "Enter six hexadecimal digits." or "Sample only. Very dark text is brightened for readability."))
+        note:SetText(Tr(draft.compare and "Previously applied colors · select before/after again to compare." or
+            (invalid and "Enter six hexadecimal digits." or "Sample only. Very dark text is brightened for readability.")))
         apply:SetEnabled(not invalid and canEdit())
         updating=false
     end
