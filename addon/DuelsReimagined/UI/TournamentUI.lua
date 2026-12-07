@@ -146,6 +146,16 @@ participantViews.shareButton=Action(root,"Share Tournament",function()
     if participantViews.shareSource and ns.CommunitySharing then ns.CommunitySharing.Open(participantViews.shareSource) end
 end)
 participantViews.shareButton:SetSize(144,32);participantViews.shareButton:SetPoint("TOPRIGHT",root,"TOPRIGHT",-28,-15);participantViews.shareButton:Hide()
+participantViews.meetingButton=Action(root,"Show Meeting Zone",function()
+    if participantViews.meetingSource and ns.TournamentMeetingMap then ns.TournamentMeetingMap.View(participantViews.meetingSource) end
+end)
+participantViews.meetingButton:SetSize(144,30);participantViews.meetingButton:SetPoint("TOPRIGHT",root,"TOPRIGHT",-28,-50);participantViews.meetingButton:Hide()
+function participantViews.LiveMeetingSource(id)
+    return function()
+        local p=ns.TournamentSession.GetSharingProjection()
+        if p and p.scope=="TOURNAMENT" and p.event and p.event.id==id and p.event.state~="cancelled" then return p.event.draft.meeting end
+    end
+end
 function participantViews.LiveShareSource(id)
     return function()
         local session=ns.TournamentSession
@@ -252,7 +262,14 @@ bar:SetPoint("TOPLEFT",scroll,"TOPRIGHT",4,0);bar:SetPoint("BOTTOMLEFT",scroll,"
 local function BrowseAction(kind,entry)
     local session=ns.TournamentSession
     local ok,why
-    if kind=="share" and entry and ns.CommunitySharing then
+    if kind=="meeting" and entry and ns.TournamentMeetingMap then
+        local id=entry.id
+        ns.TournamentMeetingMap.View(function()
+            local model=session.GetBrowseModel()
+            for _,ad in ipairs(model.rows or {}) do if ad.id==id and ad.state=="open" then return ad.draft.meeting end end
+        end)
+        return
+    elseif kind=="share" and entry and ns.CommunitySharing then
         local id=entry.id
         ns.CommunitySharing.Open(function()
             local model=session.GetBrowseModel()
@@ -324,7 +341,7 @@ local function LayoutOverview(w,p,listings,private)
     return height
 end
 local function Layout()
-    participantViews.shareSource=nil
+    participantViews.shareSource=nil;participantViews.meetingSource=nil
     local w=math.max(1,scroll:GetWidth()-1)
     subtitle:SetWidth(math.max(1,root:GetWidth()-170))
     local wide=w>=640
@@ -474,8 +491,13 @@ local function Layout()
         (active=="manage" or active=="my-tournament" or active=="overview") then
         local projection=session.GetSharingProjection()
         if ns.CommunitySharing.FromProjection(projection) then participantViews.shareSource=participantViews.LiveShareSource(projection.event.id) end
+        if projection and projection.scope=="TOURNAMENT" and projection.event and projection.event.state~="cancelled" and projection.event.draft.meeting then
+            participantViews.meetingSource=participantViews.LiveMeetingSource(projection.event.id)
+        end
     end
     participantViews.shareButton:SetShown(participantViews.shareSource~=nil)
+    participantViews.meetingButton:SetShown(participantViews.meetingSource~=nil)
+    if ns.TournamentMeetingMap then ns.TournamentMeetingMap.Refresh() end
     if ns.CommunitySharing then ns.CommunitySharing.RefreshIfOpen() end
     canvas:SetSize(w,math.max(1,(height or 1)+top))
     SetOffset(scroll:GetVerticalScroll())

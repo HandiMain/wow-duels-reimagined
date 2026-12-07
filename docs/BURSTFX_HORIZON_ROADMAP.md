@@ -518,15 +518,17 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 - Rules clarification (owner request): the existing published tournament draft supplies minLevel, maxLevel and organizer rules; no generated rules. Distinguish zero (unrestricted) from missing (unavailable), format one-sided/equal/range limits, and separate the fixed non-ranked tournament policy from organizer rules. Additional rules are organizer-enforced, not automatically detected in combat. Rechecked Polestar Quests/PartyChat.lua 79–95 and UI/Copy.lua 68–94; no reference code reused. Offline regression cases cover changed, blank and unavailable rules. No tournament logic or chat changes.
 
-### H14 — Duel Rendezvous Pins
+### H14 — Duel Rendezvous & Meeting Zone
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Duel-specific / map. **Priority:** Medium–high. **Complexity / gates:** Medium–high; API and privacy.
+**Decision / status:** CONCEPT APPROVED / BUILD AUTHORIZED / IMPLEMENTED-UNTESTED (2026-12-07). **Area:** Tournament / map. **Priority:** Medium–high. **Complexity / gates:** Medium–high; API and privacy.
 
 - **What / behavior:** Let a player save or share a single manually chosen meeting point for an upcoming duel/practice event.
 - **Why useful:** Find the agreed meeting place without claiming where duelists are currently located.
 - **How we would improve/adapt it:** Explicitly reconsider narrower variant of skipped R12 hotspots; use native map waypoint only when supported and clicked, with readable map/coordinates and faction/world/instance checks. No global hotspot claims, live position tracking, forced map pins, route engine or automatic travel. Prefer Polestar/native navigation handoff.
 - **Reference leads and existing owners:** modules/Vista/VistaMapPin.lua 40–90, 167–210; modules/Vista/VistaTeleports.lua 334–419; Polestar/Nav/Journey.lua 108–118, Nav/Pins.lua 1–14; DR tournament/practice event UI.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+- Approved first implementation: native world-map picker; host sets point and optional 20/35/50 yd visual radius, participant uses read-only published meeting record from Browse or active tournament; explicit native waypoint and selectable coordinates. Shared single transient map panel and segmented ring; true map geometry when readable, symbolic ring explicitly labeled at small scale. No live tracking, automatic travel, new storage owner or real boundary claims. Existing no-zone records remain byte-identical; extended advertisements require updated peers and fail closed on older clients. Existing tournament draft, exact-scope wire, snapshots, recovery and sharing retain authority. Polestar Nav/Pins.lua 19–56 and Nav/Journey.lua 108–118, 334–337; WaypointUI MapPinFrame.lua 161–191, 1154–1177; existing DR DuelBoundaryUI.lua 95–107, 224–250. API presence checked against public map documentation; client support and visuals pending live verification. Added canonical radius/coordinates validation and discovery/recovery test fixtures. No live sample data. Friendly duel rendezvous and favorites deferred to avoid a second storage or communication owner.
 
 ### H15 — Duel Self-Highlight
 

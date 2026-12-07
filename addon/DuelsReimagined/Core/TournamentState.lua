@@ -90,7 +90,7 @@ end
 local capacities={[4]=true,[8]=true,[16]=true,[32]=true}
 local series={[1]=true,[3]=true,[5]=true}
 local deadlines={[0]=true,[15]=true,[30]=true,[60]=true}
-local fields={name=true,location=true,startUTC=true,capacity=true,bestOf=true,closeBefore=true,minLevel=true,maxLevel=true,rules=true}
+local fields={name=true,location=true,startUTC=true,capacity=true,bestOf=true,closeBefore=true,minLevel=true,maxLevel=true,rules=true,meeting=true}
 -- Display-only local time at the event date, independent of realm time.
 local function FormatLocal(epoch,formatter)
     if type(formatter)~="function" then return nil end
@@ -115,6 +115,40 @@ local function Level(v)
     local n=tonumber(v)
     if not Whole(n,1,255) then return nil end
     return n
+end
+-- Optional canonical meeting point; integer basis points of a zone map,
+-- not player coordinates, observed boundaries or an authority to move anyone.
+-- Keep it scalar so existing draft copies, equality and persistence stay detached.
+local meetingRadii={[0]=true,[20]=true,[35]=true,[50]=true}
+function T.ParseMeeting(value)
+    value=Plain(value)
+    if type(value)~="string" or #value>40 then return nil end
+    local a,b,c,d=value:match("^(%d+):(%d+):(%d+):(%d+)$")
+    local map,x,y,r=tonumber(a),tonumber(b),tonumber(c),tonumber(d)
+    if not Whole(map,1,1000000) or not Whole(x,0,10000) or not Whole(y,0,10000)
+        or not Whole(r,0,50) or not meetingRadii[r] then return nil end
+    if string.format("%d:%d:%d:%d",map,x,y,r)~=value then return nil end
+    return {map=map,x=x/10000,y=y/10000,radius=r}
+end
+function T.MakeMeeting(map,x,y,r)
+    map,x,y,r=Plain(map),Plain(x),Plain(y),Plain(r)
+    if not Whole(map,1,1000000) or type(x)~="number" or type(y)~="number"
+        or x~=x or y~=y or x<0 or x>1 or y<0 or y>1 or not meetingRadii[r] then return nil end
+    return string.format("%d:%d:%d:%d",map,math.floor(x*10000+.5),math.floor(y*10000+.5),r)
+end
+function T.MeetingText(value,short)
+    local p=T.ParseMeeting(value)
+    if not p then return nil end
+    local label="Map #"..p.map
+    local safe=ns.RuntimeSafety
+    if safe and C_Map then
+        local ok,info=safe.ReadFive(C_Map.GetMapInfo,p.map)
+        if ok then
+            local readable,name=safe.Field(info,"name")
+            if readable and type(name)=="string" and #name>0 and #name<=100 and not name:find("[%c|]") then label=name end
+        end
+    end
+    return string.format("%s %.2f, %.2f%s",label,p.x*100,p.y*100,short and "" or p.radius>0 and (" · "..p.radius.." yd meeting zone") or " · point only")
 end
 function T.DraftDefaults()
     return {name="",location="",startUTC="",capacity=16,bestOf=1,closeBefore=15,minLevel="",maxLevel="",rules=""}
@@ -141,7 +175,9 @@ function T.ValidateDraft(client,input,now,region,ruleset,faction)
     if lo==nil or hi==nil or (lo>0 and hi>0 and lo>hi) then return nil,"Enter a valid level range, or leave either field blank." end
     local rules=Text(input.rules,160,false)
     if rules==nil then return nil,"Rules must be plain text, up to 160 bytes." end
-    return {scope="LOCAL",version=1,client=client,region=region,ruleset=ruleset,faction=faction,state="draft",name=name,location=location,startUTC=startUTC,
+    local meeting=input.meeting
+    if meeting~=nil and not T.ParseMeeting(meeting) then return nil,"Choose a valid meeting point on the map." end
+    return {scope="LOCAL",version=1,client=client,region=region,ruleset=ruleset,faction=faction,state="draft",name=name,location=location,startUTC=startUTC,meeting=meeting,
         startAt=start,registrationClosesAt=closes,capacity=size,bestOf=best,closeBefore=lead,
         format="single_elimination",minLevel=lo,maxLevel=hi,rules=rules}
 end
@@ -355,6 +391,13 @@ function T.RunCreationSelfTest(emit)
             local a=Form();a.startUTC="2026-11-25 16:15";assert(not Valid(a))
             a.closeBefore=0;assert(Valid(a));a.startUTC="2026-11-25 16:00";assert(not Valid(a))
             assert(not T.ValidateDraft(client,Form(),nil,"EU",mode,"Horde"));assert(not T.ValidateDraft(client,Form(),0/0,"EU",mode,"Horde"))
+        end)
+        Case(client.." optional canonical meeting zone",function()
+            local a=Form();assert(Valid(a) and Valid(a).meeting==nil)
+            a.meeting=T.MakeMeeting(37,.426,.658,35);assert(a.meeting=="37:4260:6580:35")
+            assert(Valid(a).meeting==a.meeting and T.ParseMeeting(a.meeting).radius==35)
+            for _,bad in ipairs({"037:4260:6580:35","37:10001:0:20","37:0:0:99","37:0:0:","0:0:0:20","37:0:0:20|x",""}) do a.meeting=bad;assert(not Valid(a)) end
+            assert(not T.MakeMeeting(37,0/0,.5,35) and not T.MakeMeeting(37,.5,.5,19))
         end)
         Case(client.." supported capacity and series options only",function()
             for _,size in ipairs({4,8,16,32}) do

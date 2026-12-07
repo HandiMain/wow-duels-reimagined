@@ -52,6 +52,10 @@ local function Event(p,reported)
         local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
         m.localStart=times and times.starts
     end
+    if ns.TournamentState and ns.TournamentState.MeetingText then
+        m.meeting=ns.TournamentState.MeetingText(d.meeting)
+        m.meetingShort=ns.TournamentState.MeetingText(d.meeting,true)
+    end
     local b=p.bracket
     if ad.state=="cancelled" then
         if p.role=="host" and not b then Add(m,"cancelled","Cancelled","Tournament cancelled") end
@@ -187,6 +191,7 @@ local function DiscordEvent(m,key,c,registration,schedule,intro)
         "⚔️ Format: 1v1 single elimination • Best of "..m.best,
         "🏅 Rating: Tournament matches do not affect ranked rating.",
         "👤 Organizer: "..E(m.host)}
+    if m.meeting then out[#out+1]="📍 Meeting zone: "..E(m.meeting) end
     if schedule then
         out[#out+1]="📅 Scheduled start: <t:"..m.epoch..":F> (<t:"..m.epoch..":R>)"
         out[#out+1]="🕒 UTC: "..m.utc
@@ -261,7 +266,8 @@ function S.Build(m,key,format,intro)
         local out={"Duels Reimagined: "..name.." - "..status..".",m.community..", 1v1 Bo"..m.best.."."}
         if schedule then
             out[#out+1]=m.utc.."."
-            if venue~="" then out[#out+1]=venue.."." end
+            if m.meetingShort then out[#out+1]="Meet: "..m.meetingShort.."."
+            elseif venue~="" then out[#out+1]=venue.."." end
             if countText~="" then out[#out+1]=countText.."." end
         end
         if registration then out[#out+1]=route end

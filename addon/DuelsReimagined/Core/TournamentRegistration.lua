@@ -23,7 +23,7 @@ local function Now(clock) local n=clock();if Whole(n,1,4102444800) then return n
 local function Draft(s,d,now)
     if type(d)~="table" or not P.Matches(s,d) then return nil end
     local form={name=d.name,location=d.location,startUTC=d.startUTC,capacity=d.capacity,bestOf=d.bestOf,closeBefore=d.closeBefore,
-        minLevel=d.minLevel==0 and "" or tostring(d.minLevel),maxLevel=d.maxLevel==0 and "" or tostring(d.maxLevel),rules=d.rules}
+        minLevel=d.minLevel==0 and "" or tostring(d.minLevel),maxLevel=d.maxLevel==0 and "" or tostring(d.maxLevel),rules=d.rules,meeting=d.meeting}
     local clean=T.ValidateDraft(s.client,form,now,s.region,s.ruleset,s.faction)
     if clean and Equal(d,clean) then return clean end
 end
@@ -265,12 +265,15 @@ end
 local function EncodeAd(ad)
     if not ad then return "-" end
     local d=ad.draft
-    return table.concat({ad.organizer,ad.publishedAt,ad.serial,ad.revision,ad.state,ad.count,
+    local body=table.concat({ad.organizer,ad.publishedAt,ad.serial,ad.revision,ad.state,ad.count,
         d.name,d.location,d.startUTC,d.capacity,d.bestOf,d.closeBefore,d.minLevel,d.maxLevel,d.rules},"|")
+    -- Legacy no-pin records remain byte-identical. Old clients reject the
+    -- extended record rather than silently accepting a different event.
+    return d.meeting and body.."|"..d.meeting or body
 end
 local function DecodeAd(scope,owner,body)
     local a=Split(body)
-    if #a~=15 then return nil end
+    if #a~=15 and #a~=16 then return nil end
     local stamp=Number(a[2],1,4102444800)
     local serial=Number(a[3],1,2147483647)
     local rev=Number(a[4],1,2147483647)
@@ -279,7 +282,7 @@ local function DecodeAd(scope,owner,body)
     local lo,hi=Number(a[13],0,255),Number(a[14],0,255)
     if not stamp or not serial or not rev or not count or not capacity or not best or not lead or not lo or not hi then return nil end
     local draft=T.ValidateDraft(scope.client,{name=a[7],location=a[8],startUTC=a[9],capacity=capacity,bestOf=best,
-        closeBefore=lead,minLevel=lo==0 and "" or a[13],maxLevel=hi==0 and "" or a[14],rules=a[15]},
+        closeBefore=lead,minLevel=lo==0 and "" or a[13],maxLevel=hi==0 and "" or a[14],rules=a[15],meeting=a[16]},
         stamp,scope.region,scope.ruleset,scope.faction)
     if not draft then return nil end
     local ad={scope="SIMULATED",version=1,id=ID(owner,stamp,serial),owner=owner,organizer=a[1],client=scope.client,
@@ -642,7 +645,7 @@ function R.RunExchangeSelfTest(emit)
             local clock=function()return n end
             local d=T.DraftDefaults();d.name="Test Cup";d.location="Meeting place";d.startUTC="2026-11-25 18:00"
             d.name=string.rep("N",60);d.location=string.rep("L",100)
-            d.rules=string.rep("a",160);d.capacity=4
+            d.rules=string.rep("a",160);d.capacity=4;d.meeting="37:4260:6580:35"
             d=assert(T.ValidateDraft(client,d,n,s.region,s.ruleset,s.faction))
             local e=assert(Host(s,h,clock));local ad=assert(e.Publish(h.guid,d))
             local e2=assert(Host(s,other,clock));local ad2=assert(e2.Publish(other.guid,d))
@@ -671,6 +674,7 @@ function R.RunExchangeSelfTest(emit)
                 if i>1 then assert(#x.c.Browse()==0 and x.player.Receive("host",frames[i])) end
             end
             assert(#x.c.Browse()==1 and Equal(x.c.Browse()[1],x.ad))
+            assert(x.c.Browse()[1].draft.meeting=="37:4260:6580:35")
             assert(not x.player.Receive("host",frames[1]))
         end)
         Case(client.." conflicting and expired discovery cannot populate cache",function()
@@ -912,7 +916,7 @@ function R.OpenPrivateProgressFetch(s,owner,id,me,nonce,clock,resolve,prior)
             local started=Number(fields[2],1,4102444800);local count=Number(fields[3],0,497)
             local term=Number(fields[4],1,2147483647);local finished=Number(fields[7],0,4102444800)
             local ad=DecodeAd(s,owner,table.concat(fields,"|",8))
-            if #fields~=22 or fields[1]~=id or not started or started>n or not count or not term
+            if (#fields~=22 and #fields~=23) or fields[1]~=id or not started or started>n or not count or not term
                 or fields[5]~=owner or (fields[6]~="0" and fields[6]~="1") or not finished
                 or (finished~=0 and (finished<started or finished>n or fields[6]=="1"))
                 or not ad or ad.id~=id or ad.state~="open" or ad.count<2
@@ -1696,7 +1700,7 @@ function R.RunRecoverySelfTest(emit)
             end
             local clock=function()return n end
             local function resolve(sender)if sender=="host" then return h elseif sender=="player" then return a end end
-            local d=T.DraftDefaults();d.name="Recovery Cup";d.location="Meeting place";d.startUTC="2026-11-25 18:00"
+            local d=T.DraftDefaults();d.name="Recovery Cup";d.location="Meeting place";d.startUTC="2026-11-25 18:00";d.meeting="37:4260:6580:35"
             d=assert(T.ValidateDraft(client,d,n,s.region,s.ruleset,s.faction))
             x.engine=assert(Host(s,h,clock));x.ad=assert(x.engine.Publish(h.guid,d))
             x.cache=assert(Cache(s,clock));x.wire=WireHost(s,h,x.engine,resolve)
@@ -1805,7 +1809,7 @@ function R.RunHostRecoverySelfTest(emit,checkpoint)
             end
             local clock=function()return n end
             local function Resolve(sender)if sender=="host" then return h elseif sender=="player" then return a elseif sender=="other" then return other end end
-            local d=T.DraftDefaults();d.name="Host Recovery Cup";d.location="Meeting place";d.startUTC="2026-11-25 18:00";d.capacity=4
+            local d=T.DraftDefaults();d.name="Host Recovery Cup";d.location="Meeting place";d.startUTC="2026-11-25 18:00";d.capacity=4;d.meeting="37:4260:6580:35"
             x.draft=assert(T.ValidateDraft(client,d,n,s.region,s.ruleset,s.faction))
             x.clock=clock;x.resolve=Resolve
             function x.Open()return DurableHost(s,h,clock,Resolve,x.Store("hostRoot"))end

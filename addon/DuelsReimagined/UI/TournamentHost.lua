@@ -34,7 +34,7 @@ end
 function H.Geometry(width)
     local base,wide,scale=chrome.LayoutWidth(width,1170)
     local top=wide and 78 or 132
-    local bodyH=420
+    local bodyH=472
     local available=base-24
     local a=wide and math.floor(available*.332) or base
     local b=wide and math.floor(available*.372) or base
@@ -89,7 +89,8 @@ function H.New(parent,callbacks)
     local function ReadForm()
         local form={}
         for key,control in pairs(controls) do
-            if control.calendar then form[key]=selectedUTC
+            if control.meeting then form[key]=control.token
+            elseif control.calendar then form[key]=selectedUTC
             elseif control.choice then form[key]=choices[key]
             else form[key]=control.box:GetText() end
         end
@@ -152,7 +153,7 @@ function H.New(parent,callbacks)
     end
     local function ClearFocus()
         for _,control in pairs(controls) do
-            if not control.choice and not control.calendar then control.box:ClearFocus() end
+            if not control.choice and not control.calendar and not control.meeting then control.box:ClearFocus() end
         end
     end
     Field(details,"name","Tournament name",60,"Name shown to participants. Plain text only; no links.","flag")
@@ -179,6 +180,16 @@ function H.New(parent,callbacks)
     Field(rules,"rules","Additional rules (optional)",160,"Plain text rules for the organizer to enforce; not automatically detected.",6)
     local ruleHint=Label(rules,15,C.muted)
     local scheduleHint=Label(details,15,C.muted)
+    controls.meeting={meeting=true,box=chrome.Action(details,false,16)}
+    controls.meeting.box.label:SetText("Choose Meeting Zone")
+    controls.meeting.box:SetScript("OnClick",function()
+        ClearFocus();W.CloseChoices()
+        local key=displayedKey
+        if not ns.TournamentMeetingMap or not ns.TournamentMeetingMap.Edit(controls.meeting.token,function(token)
+            if key~=ns.CompetitiveScope.Key(ns.CompetitiveScope.GetCurrent()) then return end
+            controls.meeting.token=token;Dirty()
+        end) then SetStatus("World map meeting picker unavailable on this client or in combat.") end
+    end)
     local backdrop=chrome.Art(summary,"landscape","ARTWORK")
     backdrop:SetAlpha(.24)
     local summaryRows={}
@@ -193,6 +204,7 @@ function H.New(parent,callbacks)
         local form=ReadForm()
         local times=T.GetSchedulePreview(selectedUTC,choices.closeBefore)
         startText:SetText(times and times.starts or "Select date & time")
+        controls.meeting.box.label:SetText(form.meeting and (T.MeetingText(form.meeting,true) or "Edit Meeting Zone") or "Choose Meeting Zone")
         local m=H.Project(form,times)
         local w=geometry.c
         backdrop:SetShown(form.location=="Elwynn Forest" and scope and scope.faction=="Alliance")
@@ -200,6 +212,7 @@ function H.New(parent,callbacks)
             local y=57+(i-1)*36+(i>=7 and 7 or 0)
             local height=i==9 and 45 or 34
             local value=m[row.key]
+            if row.key=="location" and form.meeting then value=value.." · "..(T.MeetingText(form.meeting,true) or "") end
             if row.key=="starts" then value="Starts: "..value
             elseif row.key=="closes" then value="Registration: "..value
             elseif row.key=="rules" then value="Rules: "..value end
@@ -245,7 +258,9 @@ function H.New(parent,callbacks)
     function D.Hide() if f:IsShown() then f:Hide() end end
     function D.Show(width,currentScope,key)
         geometry=H.Geometry(width)
-        local g=geometry;scope=currentScope or {};displayedKey=key
+        local g=geometry;scope=currentScope or {}
+        if displayedKey and displayedKey~=key then controls.meeting.token=nil end
+        displayedKey=key
         f:SetScale(g.scale);At(f,parent,0,0,g.base,g.total);f:Show()
         chrome.PaintCommunity(community,scope,g.base,g.wide)
         At(details,f,0,g.top,g.a,g.bodyH);Header(details,g.a)
@@ -254,6 +269,7 @@ function H.New(parent,callbacks)
         At(backdrop,summary,g.c-165,50,160,g.bodyH-56)
         At(divider,summary,14,275,g.c-28,1)
         for i,key in ipairs({"name","location","startUTC","closeBefore"}) do FieldAt(key,14,58+(i-1)*77,g.a-28) end
+        At(controls.meeting.box,details,14,418,g.a-28,42)
         Text(format,rules,14,53,g.b-28,30,"Single elimination · 1v1 world duels",15)
         local half=math.floor((g.b-38)/2)
         FieldAt("capacity",14,91,half);FieldAt("bestOf",24+half,91,g.b-half-38)

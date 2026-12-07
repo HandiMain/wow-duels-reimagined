@@ -525,3 +525,5 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 - [ ] H13 message polish: baseline d8dbc2d CI 47777701063 PASS. Check richer In-game/Short and Discord templates for standalone addon plus each actual event status. Verify 240-byte chat ceiling, UTF-8 boundaries, exact copy of Markdown and emojis, scrollable preview, correct UTC/localized Discord timestamps, eligibility and no registration instruction for completed/cancelled events. Fresh CI and live rendering pending.
 
 - [ ] H13 published rules: verify actual tournament level limits (none, lower, upper, exact, range), custom rules or explicit absence, no invented rules, and rating policy distinct from organizer rules. Previous message polish run 47778845180 PASS; fresh rules CI pending.
+
+- [ ] H14 rendezvous zone: real host chooses/clears point/radius; save/publish; second updated client discovers exact point and opens read-only map; verify ring scales or labels symbolic geometry, explicit waypoint, coordinates, copy, invalid map/zone, combat, map close, legacy no-zone records, recovery, H13 message budget and no live location tracking. Automated and live results pending.

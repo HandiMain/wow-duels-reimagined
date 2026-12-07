@@ -146,7 +146,7 @@ B.Chrome={Art=Art,Panel=Panel,Action=Action,NewCommunity=Community,PaintCommunit
 local detailNames={"Start Time:","Registration Closes:","Format:","Players:","Levels:","Rules:","Organizer:"}
 local function Detail(parent)
     local f=Panel(parent,true);local d={frame=f,title=Label(f,25,C.pale,"CENTER"),la=Art(f,"laurelL"),ra=Art(f,"laurelR"),
-        hero=Panel(f,true),empty=Label(f,19,C.muted,"CENTER"),rows={},join=Action(f,true,23),bracket=Action(f,false,18),note=Label(f,15,C.muted,"CENTER")}
+        hero=Panel(f,true),empty=Label(f,19,C.muted,"CENTER"),rows={},join=Action(f,true,23),bracket=Action(f,false,18),meeting=Action(f,false,18),note=Label(f,15,C.muted,"CENTER")}
     d.scene=Art(d.hero,"landscape","ARTWORK")
     d.logo=Art(d.hero,"logo");d.name=Label(d.hero,27,C.pale);d.pin=Art(d.hero,"location");d.location=Label(d.hero,19,C.pale)
     for i=1,7 do d.rows[i]={icon=Art(f,i),label=Label(f,18,C.pale),value=Label(f,18,C.text),line=S.Fill(f,C.goldDim,"BORDER")} end
@@ -155,14 +155,14 @@ end
 local function DetailHeight(e,w)
     local rules=e and e.ad.draft.rules or ""
     local chars=math.max(16,math.floor((w*.57-20)/9))
-    return 502+math.max(0,math.ceil(#rules/chars)-1)*22
+    return 502+math.max(0,math.ceil(#rules/chars)-1)*22+(e and e.ad.draft.meeting and 42 or 0)
 end
 local function PaintDetail(d,e,w,h,model,confirmed,cb)
     local f=d.frame
     Text(d.title,f,64,4,w-128,44,"Tournament Details",C.pale,20)
     At(d.la,f,34,9,29,31);At(d.ra,f,w-63,9,29,31)
     d.hero:SetShown(e~=nil);d.empty:SetShown(e==nil);d.join:SetShown(e~=nil);d.bracket:SetShown(e~=nil)
-    d.note:SetShown(e~=nil)
+    d.note:SetShown(e~=nil);d.meeting:SetShown(e~=nil and e.ad.draft.meeting~=nil and model.context=="group")
     for _,r in ipairs(d.rows) do
         r.icon:SetShown(e~=nil);r.label:SetShown(e~=nil);r.value:SetShown(e~=nil);r.line:SetShown(e~=nil)
     end
@@ -186,13 +186,18 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
         "Single elimination - Best of "..draft.bestOf,ad.count.." / "..draft.capacity,
         (draft.minLevel>0 and draft.minLevel or "Any").." - "..(draft.maxLevel>0 and draft.maxLevel or "Any"),
         draft.rules~="" and draft.rules or "None specified",ad.organizer}
+    local meetingExtra=draft.meeting and 42 or 0
     local y=166
     for i,r in ipairs(d.rows) do
-        local rh=i==6 and 31+h-502 or 31
+        local rh=i==6 and 31+h-502-meetingExtra or 31
         At(r.icon,f,19,y+5,23,23)
         Text(r.label,f,51,y,w*.43-53,rh,detailNames[i],C.pale,14)
         Text(r.value,f,w*.43,y,w*.57-20,rh,tostring(vals[i] or "Unavailable"),C.text,i==6 and nil or 13)
         At(r.line,f,18,y+rh,w-36,1);r.line:SetAlpha(.34);y=y+rh
+    end
+    if draft.meeting and model.context=="group" then
+        At(d.meeting,f,18,h-141,w-36,34)
+        Bind(d.meeting,"Show Meeting Zone",true,nil,function()cb("meeting",e)end)
     end
     local canJoin=model.canJoin and e.joinable
     At(d.join,f,18,h-99,(w-46)*.63,57)

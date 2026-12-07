@@ -116,6 +116,7 @@ UI\AchievementUI.lua
 UI\BracketView.lua
 UI\TournamentOverview.lua
 UI\TournamentBrowse.lua
+UI\TournamentMeetingMap.lua
 UI\TournamentHost.lua
 UI\TournamentOrganizer.lua
 UI\TournamentPlayer.lua
