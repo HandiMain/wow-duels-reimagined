@@ -245,7 +245,7 @@ local function LayoutBrowse(w)
     model.context="group";model.hasBracket=false
     return browseView.Show(model,w)
 end
-function participantViews.ShowJourney(host,p,w,visual)
+function participantViews.ShowJourney(host,p,w)
     if not participantViews.journey then
         participantViews.journey=ns.TournamentJourney.New(host,{
             snapshot=function()return ns.TournamentSession.GetOverviewProjection()end,
@@ -263,16 +263,9 @@ function participantViews.ShowJourney(host,p,w,visual)
             end,
         })
     end
-    return participantViews.journey.Show(host,p,w,visual and "" or feedback,visual)
+    return participantViews.journey.Show(host,p,w,feedback)
 end
 local function LayoutOverview(w,p,listings,private)
-    if participantViews.preview and not (ns.TournamentSession and ns.TournamentSession.IsActive()) then
-        if overviewView then overviewView.Hide() end
-        subtitle:SetText("VISUAL PREVIEW - Sample data only")
-        privateControlsTop=nil
-        return participantViews.ShowJourney(overview,participantViews.preview,w,true)
-    end
-    participantViews.preview=nil
     local privateActive=private and private.active
     local projection=p or (privateActive and ns.TournamentSession.GetOverviewProjection()) or nil
     if privateActive then subtitle:SetText("Group tournament - No rating changes") end
@@ -457,7 +450,6 @@ function U.BackFromResult()
     Layout();SetOffset(offset);bar:Refresh();return true
 end
 function U.Show(key)
-    if key~="overview" then participantViews.preview=nil end
     selectedResult,selectedScope,archiveOffset=nil,nil,nil
     if completedView then completedView.Hide() end
     if (active=="host" or active=="browse" or active=="manage") and key~=active then W.CloseChoices() end
@@ -518,30 +510,3 @@ scroll:HookScript("OnSizeChanged",function()
     if active then Layout() end
 end)
 root:HookScript("OnShow",function() if active then RefreshCommunity();Layout() end end)
--- TEMPORARY visual QA entry. Never forwards its sample to Session, HUD,
--- profile requests, bracket owner, storage, notifications or real actions.
-function U.ShowJourneyPreview(sample)
-    if not sample then
-        participantViews.preview=nil
-        if active=="overview" and root:IsVisible() then U.Show("overview") end
-        return true
-    end
-    if not ns.TournamentJourney.Project(sample,true) or sample.scope~="PRIVATE_TEST" or sample.journeyVisualOnly~=true then return false end
-    if ns.TournamentSession and ns.TournamentSession.IsActive() then return false end
-    if type(InCombatLockdown)~="function" or ns.RuntimeSafety.Plain(InCombatLockdown(),nil,"boolean")~=false then return false end
-    if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return false end
-    if not ns.Window or not ns.Window.frame or not ns.Navigation then return false end
-    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
-    if not ns.Window.frame:IsShown() then return false end
-    ns.Navigation.SelectKey("tournaments","overview")
-    if active~="overview" or not root:IsVisible() then return false end
-    participantViews.preview=sample
-    Layout();SetOffset(0);bar:Refresh()
-    return true
-end
-root:HookScript("OnHide",function()
-    if participantViews.preview then
-        participantViews.preview=nil
-        if participantViews.journey then participantViews.journey.Hide() end
-    end
-end)

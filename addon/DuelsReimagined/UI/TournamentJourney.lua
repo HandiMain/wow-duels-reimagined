@@ -21,15 +21,14 @@ end
 function J.Eligible(p)
     return ValidParticipant(p) and p.scope=="TOURNAMENT"
 end
-function J.Project(p,visual)
-    if not (J.Eligible(p) or visual==true and ValidParticipant(p) and p.scope=="PRIVATE_TEST" and p.journeyVisualOnly==true) then return nil end
+function J.Project(p)
+    if not J.Eligible(p) then return nil end
     local m=ns.TournamentPlayer.Project(p)
     if not m then return nil end
     local b=p.bracket;local rounds=b and b.rounds or {};local n=#rounds
     if n>6 then return nil end
     local own=p.member.guid
     local j={event=p.event.id,name=m.name,member=p.member,opponent=p.opponent,match=p.match,
-        visual=visual==true and p.scope=="PRIVATE_TEST" and p.journeyVisualOnly==true,
         state=m.state,status=m.status,hint=m.hint,round=m.round,format=m.format,location=m.location,
         checked=m.checked,nodes={},matches={},won=0,lost=0,duelsWon=0,duelsLost=0,scoreKnown=true,
         timerLabel=m.timerLabel,timer=m.timer,startAt=p.event.draft.startAt,hasBracket=b~=nil,
@@ -243,7 +242,7 @@ function J.New(parent,cb)
     local current,confirm,clockTimer
     local function StopClock()if clockTimer then clockTimer:Cancel();clockTimer=nil end end
     local function ArmClock()
-        if clockTimer or not current or current.visual or current.hasBracket or not f:IsVisible() or
+        if clockTimer or not current or current.hasBracket or not f:IsVisible() or
             not C_Timer or type(C_Timer.NewTimer)~="function" or current.timer=="Ready" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
@@ -262,7 +261,7 @@ function J.New(parent,cb)
         if not action then return end
         button.label:SetText(L(action.label));button:SetEnabled(action.enabled==true);button:SetAlpha(action.enabled and 1 or .52)
         button:SetScript("OnClick",function()
-            if not current or current.visual or not action.enabled then return end
+            if not current or not action.enabled then return end
             local fresh=cb.snapshot();local j=J.Project(fresh)
             if not j or j.event~=current.event or (j.current and j.current.id)~=(current.current and current.current.id) then cb.refresh();return end
             local allowed=action.key=="history" and j.finished
@@ -274,15 +273,15 @@ function J.New(parent,cb)
             end
             confirm=nil;cb.action(action.key)
         end)
-        button.journeyTip=current and current.visual and L("Visual preview only. No tournament action will run.") or action.reason
+        button.journeyTip=action.reason
         if not button.journeyBound and ns.Tooltips then
             button.journeyBound=true
-            ns.Tooltips.Bind(button,function(owner)if current and current.visual then return {title=owner.label:GetText(),detail=L("Visual preview only. No tournament action will run.")} end;if not owner:IsEnabled() then return {title=owner.label:GetText(),disabled=owner.journeyTip or L("Action unavailable")} end end)
+            ns.Tooltips.Bind(button,function(owner)if not owner:IsEnabled() then return {title=owner.label:GetText(),disabled=owner.journeyTip or L("Action unavailable")} end end)
         end
     end
     profile.label:SetText(L("Inspect Duelist Profile"))
     profile:SetScript("OnClick",function()
-        if not current or current.visual then return end
+        if not current then return end
         local fresh=cb.snapshot()
         if current and J.Eligible(fresh) and fresh.event.id==current.event and fresh.match and current.current and fresh.match.id==current.current.id and fresh.opponent then cb.profile() else cb.refresh() end
     end)
@@ -298,7 +297,7 @@ function J.New(parent,cb)
         PaintScene(scene,hero,w,g)
         -- Both edges reserve equal width, so every line is truly centered.
         Put(title,hero,g.tx,7,g.tw,39,j.name,gold,17)
-        Put(subtitle,hero,g.tx,46,g.tw,24,j.visual and L("VISUAL PREVIEW · Sample data only") or L("Your Tournament Journey"),j.visual and gold or C.pale)
+        Put(subtitle,hero,g.tx,46,g.tw,24,L("Your Tournament Journey"),C.pale)
         Put(status,hero,g.tx,72,g.tw,27,j.round.."  ·  "..j.status,gold,12)
         Put(hint,hero,g.tx,102,g.tw,34,j.hint,C.text,11)
         local px=g.primaryX
@@ -413,8 +412,8 @@ function J.New(parent,cb)
         y=y+ah
         return y
     end
-    function D.Show(host,p,w,feedback,visual)
-        local j=J.Project(p,visual);if not j then D.Hide();return 1 end
+    function D.Show(host,p,w,feedback)
+        local j=J.Project(p);if not j then D.Hide();return 1 end
         if current and current.event~=j.event then confirm=nil end
         StopClock();current=j
         if f:GetParent()~=host then f:SetParent(host) end

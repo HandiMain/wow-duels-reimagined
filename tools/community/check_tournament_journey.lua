@@ -30,12 +30,19 @@ p.scope="SIMULATED";assert(not J.Project(p))
 p.scope="TOURNAMENT";p.role="host";assert(not J.Project(p))
 print("Tournament Journey: PASS (registration, rounds, orientation, readiness, reconnect, result, elimination, bye/forfeit, finalization and scope)")
 
--- Visual sample admission is separate from all real eligibility paths.
+-- Retired preview flags must never admit sample data to the real journey.
 p.role="player";p.scope="PRIVATE_TEST";p.journeyVisualOnly=true
-assert(not J.Eligible(p) and not J.Project(p))
-assert(J.Project(p,true).visual)
+assert(not J.Eligible(p) and not J.Project(p) and not J.Project(p,true))
 p.journeyVisualOnly=nil;assert(not J.Project(p,true))
-print("Tournament Journey visual preview: PASS (explicit private sample, production projection rejects it)")
+local function Source(path)
+    local f=assert(io.open(path,"r"));local value=f:read("*a");f:close();return value
+end
+local root="addon/DuelsReimagined/"
+assert(not io.open(root.."UI/TournamentJourneyPreview.lua","r"),"temporary preview file still shipped")
+assert(not Source(root.."DuelsReimagined.toc"):find("TournamentJourneyPreview",1,true))
+assert(not Source(root.."UI/TournamentUI.lua"):find("ShowJourneyPreview",1,true))
+assert(not Source(root.."UI/TournamentJourney.lua"):find("journeyVisualOnly",1,true))
+print("Tournament Journey cleanup: PASS (no shipped fixture, route or sample admission)")
 
 -- Banner geometry is independent of the action column and artwork.
 for _,w in ipairs({420,640,740,919,920,1060,1106,1440})do
