@@ -58,7 +58,8 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         for token in ('ns.DuelDetection.Subscribe(Receive)','root:UnregisterAllEvents()',
                       'SetProfiledUpdate(nil)','ns.PerformanceInspector.Bind(root,"OnUpdate","Duel Widget",fn)',
-                      'return root:SetScript("OnUpdate",fn)','Layout(kind,actions,familiarData)',
+                      'return root:SetScript("OnUpdate",fn)','Layout(kind,actions,familiarData,rangeGuid)',
+                      'ns.OpponentRangeUI.Layout(content,WIDTH,base,rangeGuid,preview==true)',
                       'ns.DuelDetection.LaunchWidgetChallenge(ranked,id.guid)','Native(ForfeitDuel)',
                       'Plain(UnitGUID,unit)==id.guid','side.hp:SetMinMaxValues(0,max)',
                       'side.hp:SetValue(value)','SOLO PREVIEW - SIMULATED'):

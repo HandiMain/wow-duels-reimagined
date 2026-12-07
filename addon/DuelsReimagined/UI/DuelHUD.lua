@@ -1153,7 +1153,7 @@ function H.Fold(value,restoring)
     body:SetShown(not folded);foldedTrim:SetShown(folded)
     content:Hide()
     if folded then
-        root:SetHeight(FOLDED_HEIGHT)
+        preview=false;root:SetHeight(FOLDED_HEIGHT)
         if ns.OpponentRangeUI then ns.OpponentRangeUI.Hide() end
         if ns.OpponentRange then ns.OpponentRange.Invalidate() end
     end
@@ -1359,12 +1359,16 @@ function H.BeginShowdownWidgetPreview()
 end
 local PREVIEW_ENABLED=true
 function H.TogglePreview()
-    if instanceHidden then return end
-    if tournamentActive or not PREVIEW_ENABLED or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
-    if not Settings.Get("duelHUDEnabled") then Settings.Set("duelHUDEnabled",true) end
+    if instanceHidden or folded or not root:IsShown() then return false end
+    if tournamentActive or tournamentSuspended or not PREVIEW_ENABLED or not ready or Combat()
+        or ns.DuelDetection.GetSnapshot().state~="idle" or ns.CompetitivePreview.IsActive()
+        or ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
+        or ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false end
+    if not Settings.Get("duelHUDEnabled") then return false end
     preview=not preview
     if preview then CancelProbeRetry() end
     H.Refresh()
+    return root:IsShown(),preview
 end
 local login=CreateFrame("Frame");login:RegisterEvent("PLAYER_LOGIN")
 login:SetScript("OnEvent",function(_,event)

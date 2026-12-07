@@ -27,6 +27,8 @@ ns.Settings={Get=function()return enabled end,Set=function(_,value)enabled=value
     ResetDuelHUDPosition=function()actions[#actions+1]="reset position" end,Reset=function(key)actions[#actions+1]=key end}
 ns.EditMode={IsActive=function()return editing end,Open=function(key)editing=true;actions[#actions+1]=key;return true end,
     Cancel=function()editing=false end}
+local previewCalls,folded,previewActive=0,false,false
+ns.DuelHUD={IsFolded=function()return folded end,TogglePreview=function()previewCalls=previewCalls+1;previewActive=not previewActive;return true,previewActive end}
 assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns)
 local run=SlashCmdList.DUELSREIMAGINED
 local function Last()return actions[#actions] end
@@ -36,6 +38,12 @@ for _,name in ipairs({"help","options","status","diagnostics","hall","profile","
 end
 for _,name in ipairs({"sim","test","trace","peer","storage","sync","tournament net","sounds status","hud preview","burst preview"}) do assert(not help:find("/duels "..name.."|r",1,true),name) end
 assert(not shown and #actions==0)
+assert(help:find("/duels gr01 preview|r",1,true))
+run("gr01 preview");assert(previewCalls==1 and previewActive)
+run("gr01 preview");assert(previewCalls==2 and not previewActive)
+folded=true;run("gr01 preview");assert(previewCalls==2);folded=false
+combat=true;run("gr01 preview");assert(previewCalls==2);combat=false
+enabled=false;run("gr01 preview");assert(previewCalls==2 and not enabled);enabled=true
 retail=false;output={};run("help");assert(not table.concat(output,"\n"):find("/duels wargames",1,true))
 run("wargames");assert(not shown and #actions==0)
 retail=true
