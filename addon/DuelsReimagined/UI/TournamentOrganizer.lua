@@ -332,7 +332,7 @@ function O.New(parent,callbacks)
     local D={}
     function D.Hide() StopClock();if f:IsShown() then f:Hide() end;current=nil end
     local function ArmClock()
-        if clockTimer or not current or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
+        if clockTimer or not current or current.visualOnly or current.bracket or model.ready or (current.mode~="host" and current.scope~="PRIVATE_TEST" and current.scope~="TOURNAMENT") or
             not f:IsVisible() or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
         clockTimer=C_Timer.NewTimer(1,function()
             clockTimer=nil
@@ -448,7 +448,7 @@ function O.New(parent,callbacks)
             if action then
                 local confirmation=p.event.id..":"..action.key
                 local label=confirm==confirmation and ("Confirm "..(action.key=="hold" and "Pause" or "Cancel")) or action.label
-                b.label:SetText(label);b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .5)
+                b.label:SetText(label);b:SetEnabled(not p.visualOnly and action.enabled);b:SetAlpha(action.enabled and 1 or .5)
                 At(b,actions,12+((i-1)%2)*(bw+10),54+math.floor((i-1)/2)*43,bw,37)
                 b.reason=action.reason;b.caption=label
                 if not b.bound then b.bound=true;ns.Tooltips.Bind(b,function(owner)
@@ -462,7 +462,7 @@ function O.New(parent,callbacks)
             end
         end
         At(notices,f,ax,noteY,right,noteH);notices.feedback=feedback;O.PaintAttention(notices,model,feedback,right)
-        Text(footer,f,0,bottom+6,base,36,p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
+        Text(footer,f,0,bottom+6,base,36,p.visualOnly and "SCREENSHOT PREVIEW - No real participants or actions." or p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
         if current.bracket or model.ready then StopClock() else ArmClock() end
         return total*scale
     end

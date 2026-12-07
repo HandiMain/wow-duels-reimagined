@@ -625,13 +625,16 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H21 — Competitor Roster Tiles
 
-**Decision / status:** UNDECIDED / IDEA. **Area:** Visual / PvP. **Priority:** Medium–high. **Complexity / gates:** Medium.
+**Decision / status:** BUILD AUTHORIZED — visual approval pending. **Area:** Visual / PvP. **Priority:** Medium–high. **Complexity / gates:** Medium.
 
 - **What / behavior:** Improve dense participant/captain displays using compact visual cards for name, class, observed role and real readiness.
 - **Why useful:** Scan teams and tournament players more quickly without reading large tables.
 - **How we would improve/adapt it:** Use existing participant identity and group/roster projections, same actions and selection. Avoid replacing proven bracket geometry; make compact cards responsive and keyboard/controller friendly. Unknown status has a text label, no color-only meaning.
 - **Reference leads and existing owners:** modules/Echo/EchoTiles.lua 278–471, 596–656; modules/Essence/EssenceCore.lua 417–493; DR UI/TournamentOrganizer.lua, WarGames.lua, AddonStatus.lua.
 - **Evidence:** Source-level brainstorm only; no implementation, client validation or tests for this candidate. On approval, record exact constraints, empty/error behavior, dependencies and test evidence here.
+
+
+- Temporary owner-authorized screenshot routes: `/duels screenshot organizer`, `/duels screenshot wargames` (Retail), `/duels screenshot status`, `/duels screenshot stop`. Existing page renderers only; isolated sample presentation data, interaction shield, no live actions, no persistent sample data. Remove module/routes/adapters after visual design approval. No H21 card redesign implemented yet.
 
 ### H22 — Expandable Detail Rows
 
