@@ -309,6 +309,9 @@ function U.ShowFull(parent,w,h)
     return h
 end
 function U.HideFull()if views.full then views.full.frame:Hide()end end
+-- A map picker owns screen space while active. Keep chat history, but
+-- yield the detached window rather than obscure the map again.
+function U.HideFloating()if views.float then views.float.frame:Hide()end end
 function U.ToggleFloating(simulated)
     if simulated and not simulation then return end
     if not views.float then views.float=New(UIParent,true)end

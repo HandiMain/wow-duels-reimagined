@@ -281,3 +281,85 @@ do
     end
     print("Tournament lobby responsive columns: PASS")
 end
+
+
+-- Render both native lobby surfaces against a bounded frame API mock.
+-- This verifies actual click routes and layer ownership, not pixel appearance.
+do
+    local nodes={}
+    local function New(kind,name,parent)
+        local f={kind=kind,name=name,parent=parent,shown=true,w=100,h=100,text="",scripts={},level=parent and (parent.level or 0)+1 or 1,scroll=0}
+        nodes[#nodes+1]=f
+        local function nop()end
+        for _,k in ipairs({"ClearAllPoints","SetPoint","SetJustifyH","SetJustifyV","SetWordWrap","SetTextColor","SetTexture","SetTexCoord","SetAlpha","EnableMouseWheel","EnableMouse","SetAutoFocus","SetMaxBytes","SetFont","SetTextInsets","RegisterForClicks","SetToplevel","SetClampedToScreen","SetMovable","RegisterForDrag","SetResizable","SetResizeBounds","SetNormalTexture","SetHighlightTexture","SetPushedTexture","RegisterEvent","SetScrollChild"})do f[k]=nop end
+        function f:SetSize(w,h)self.w=w;self.h=h end
+        function f:SetWidth(w)self.w=w end
+        function f:SetHeight(h)self.h=h;if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self)end end
+        function f:GetWidth()return self.w end
+        function f:GetHeight()return self.h end
+        function f:GetStringHeight()return 18*math.max(1,math.ceil(#self.text/math.max(1,self.w/7)))end
+        function f:SetText(s)self.text=s;if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self,false)end end
+        function f:GetText()return self.text end
+        function f:SetScript(k,fn)self.scripts[k]=fn end
+        function f:HookScript(k,fn)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;fn(...)end end
+        function f:Fire(k,...)if self.scripts[k]then self.scripts[k](self,...)end end
+        function f:Show()self.shown=true end
+        function f:Hide()if self.shown then self.shown=false;self:Fire("OnHide")end end
+        function f:IsShown()return self.shown end
+        function f:SetShown(x)if x then self:Show()else self:Hide()end end
+        function f:SetEnabled(x)assert(type(x)=="boolean");self.enabled=x end
+        function f:Enable()self.enabled=true end
+        function f:Disable()self.enabled=false end
+        function f:HasFocus()return false end
+        function f:ClearFocus()end
+        function f:SetVerticalScroll(x)self.scroll=x end
+        function f:GetVerticalScroll()return self.scroll end
+        function f:GetVerticalScrollRange()return 100 end
+        function f:SetFrameStrata(s)self.strata=s end
+        function f:GetFrameLevel()return self.level end
+        function f:SetFrameLevel(n)self.level=n end
+        function f:Raise()self.raised=true end
+        function f:StartMoving()self.moving=true end
+        function f:StopMovingOrSizing()self.moving=false end
+        function f:StartSizing()self.sizing=true end
+        function f:CreateTexture()return New("Texture",nil,self)end
+        return f
+    end
+    CreateFrame=New
+    UIParent=New("Screen")
+    local main=New("Main",nil,UIParent);main.level=18;main.strata="DIALOG"
+    ns.Window={frame=main}
+    local c={1,1,1,1}
+    ns.Style={color={pale=c,text=c,muted=c,body=c,nav=c,goldDim=c,gold=c,window=c,header=c,shellEdge=c,border=c},Skin=function()end,Plate=function()end,LitBand=function()end,BindFont=function()end,
+        Text=function(p,t)local f=New("Text",nil,p);f:SetText(t);return f end,
+        Action=function(p,t)local f=New("Button",nil,p);f.label=New("Text",nil,f);f.label:SetText(t);return f end}
+    ns.Chrome={Sharp=function()end}
+    InCombatLockdown=function()return false end
+    GetServerTime=function()return 2006 end
+    date=os.date
+    local U=assert(loadfile(root.."/UI/TournamentLobby.lua"))("DR",ns) or ns.TournamentLobbyUI
+    local fixture={scope="SIMULATED",role="host",now=2006,event={id="test-ui",owner="H",organizer="Host",count=2,draft={name="Fixture cup",capacity=4,startAt=4000,meeting="37:4260:6580:35",bestOf=3,location="Fixture map"}},roster={{guid="A",name="Alpha"},{guid="B",name="Beta"}}}
+    local parent=New("Rehearsal",nil,main)
+    assert(U.ShowRehearsal(parent,1100,600,function()return fixture end)>0)
+    local function FindButton(label,under)
+        for _,f in ipairs(nodes)do if f.label and f.label.text==label then
+            local p=f;while p do if p==under then return f end;p=p.parent end
+        end end
+        error("Missing lobby button "..label)
+    end
+    local full=FindButton("Float",parent)
+    FindButton("Test peer",parent):Fire("OnClick")
+    full:Fire("OnClick")
+    local float
+    for _,f in ipairs(nodes)do if f.name=="DuelsReimaginedTournamentChat"then float=f;break end end
+    assert(float and float.shown and float.strata=="DIALOG" and float.level>main.level and float.raised)
+    full:Fire("OnClick");assert(float.shown,"Float must raise, not silently toggle closed")
+    local minus=FindButton("−",float);minus:Fire("OnClick");assert(float.shown and float.h==65)
+    FindButton("+",float):Fire("OnClick");assert(float.h>=480)
+    local head=FindButton("−",float).parent
+    head:Fire("OnDragStart");assert(float.moving);head:Fire("OnDragStop");assert(not float.moving)
+    U.HideFloating();assert(not float.shown)
+    full:Fire("OnClick");assert(float.shown)
+    U.EndRehearsal();assert(not float.shown)
+    print("Tournament lobby mocked UI: PASS (full view, simulated peer, float above main, raise, collapse, drag, map yield, cleanup)")
+end

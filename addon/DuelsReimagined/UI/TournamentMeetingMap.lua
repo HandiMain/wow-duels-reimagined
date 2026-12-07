@@ -357,6 +357,7 @@ local function Open(mode,token,resolver,callback,rehearsal)
     Close()
     if not v.panel then Build(map,canvas) end
     if v.canvas~=canvas or not YieldWindowLayer(map) then return false end
+    if ns.TournamentLobbyUI and ns.TournamentLobbyUI.HideFloating then ns.TournamentLobbyUI.HideFloating()end
     v.mode,v.token,v.resolver,v.callback=mode,token,resolver,callback
     local point=T.ParseMeeting(token);v.radius=point and point.radius or 35
     v.title:SetText(rehearsal and (mode=="edit" and "TEST · Choose Meeting Zone" or "TEST · Published Meeting Zone") or mode=="edit" and "Choose Meeting Zone" or "Tournament Meeting Zone")
