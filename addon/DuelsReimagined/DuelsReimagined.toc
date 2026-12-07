@@ -70,6 +70,7 @@ Core\TournamentRegistration.lua
 Core\TournamentBracket.lua
 Core\TournamentGameplay.lua
 Core\TournamentSession.lua
+Core\TournamentLobby.lua
 Core\CommunitySharing.lua
 Core\Showdown.lua
 Core\ShowdownSession.lua
@@ -122,6 +123,7 @@ UI\TournamentOrganizer.lua
 UI\TournamentPlayer.lua
 UI\TournamentJourney.lua
 UI\TournamentChampions.lua
+UI\TournamentLobby.lua
 UI\TournamentUI.lua
 UI\TournamentRehearsal.lua
 UI\TournamentHUD.lua

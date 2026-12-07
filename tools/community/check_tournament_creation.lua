@@ -234,3 +234,27 @@ do
     end
     print("H14 full host/player rehearsals: PASS (encoded discovery, registration, check-in, bracket, simulated games, isolated result)")
 end
+
+
+-- Isolated two-party lobby protocol/model; no live transport.
+do
+    assert(loadfile(root.."/Core/TournamentLobby.lua"))("DR",ns)
+    local L=ns.TournamentLobby
+    local clock=2000
+    local members={H={name="Host",host=true},A={name="Alpha"},B={name="Beta"}}
+    local function ctx(role,me)return {event="event-1",role=role,owner="H",me=me,name=members[me].name,members=members,online=true,now=clock}end
+    local h,a,b
+    h=L.New(function()return ctx("host","H")end,function(_,guid,body)return (guid=="A" and a or b).Receive({guid="H",name="Host"},body)end)
+    a=L.New(function()return ctx("player","A")end,function(_,_,body)return h.Receive({guid="A",name="Alpha"},body)end)
+    b=L.New(function()return ctx("player","B")end,function()return false end)
+    a.Draft("Hello tournament");assert(a.Send("N"));a.Tick();h.Tick();h.Tick()
+    assert(#h.Snapshot().messages==1 and #a.Snapshot().messages==1 and #b.Snapshot().messages==1 and not a.Snapshot().pending)
+    assert(not h.Receive({guid="X",name="Unknown"},"Y|event-1|S|2000-1|N|-|bad"))
+    assert(not b.Receive({guid="A",name="Alpha"},"Y|event-1|M|2000-2|2000-1|Alpha|N|-|bad"))
+    clock=2003;h.Draft("Meet at the marked zone");assert(h.Send("P"));h.Tick();h.Tick()
+    assert(a.Snapshot().pinned.text=="Meet at the marked zone")
+    clock=2006;assert(h.Send("C"));h.Tick();h.Tick();assert(a.Snapshot().mode)
+    a.Draft("Blocked");assert(not a.Send("N"))
+    b.Read();assert(b.Snapshot().unread==0)
+    print("Tournament lobby isolated model: PASS (host relay, eligibility, sender validation, pinned announcements, read state)")
+end

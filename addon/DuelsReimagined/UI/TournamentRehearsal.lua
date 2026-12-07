@@ -27,6 +27,7 @@ end
 local function HideViews()for _,obj in pairs(v.views)do if obj.Hide then obj.Hide() end end end
 local function Stop(keep)
     ns.TournamentMeetingMap.Close();ns.CommunitySharing.Close();HideViews()
+    if ns.TournamentLobbyUI then ns.TournamentLobbyUI.EndRehearsal()end
     v.engine=nil;v.scope=nil;v.role=nil;v.page=nil;v.now=nil;v.feedback=nil;v.form=nil;v.saved=nil
     if v.views.host then v.views.host.ResetRehearsal(T.DraftDefaults()) end
     if not keep then v.lastToken=nil end
@@ -99,6 +100,7 @@ local function Build()
     v.bracket=Button(f,"View Bracket",function()Action("brackets")end)
     v.main=Button(f,"Return to Flow",function()Action("main")end)
     v.result=Button(f,"Final Result",function()Action("history")end)
+    v.lobby=Button(f,"Test Lobby",function()if v.engine then ns.TournamentLobbyUI.OpenRehearsal(function()return v.engine and v.engine.Snapshot()end)end end)
     v.scroll=CreateFrame("ScrollFrame",nil,f);v.scroll:EnableMouseWheel(true)
     v.canvas=CreateFrame("Frame",nil,v.scroll);v.canvas:SetSize(800,600);v.scroll:SetScrollChild(v.canvas)
     v.scroll:SetScript("OnMouseWheel",function(self,delta)
@@ -121,8 +123,8 @@ Render=function()
     local cell=(w-44)/3
     for i,b in ipairs({v.host,v.player,v.exit})do At(b,f,16+(i-1)*(cell+6),70,cell,32)end
     At(v.next,f,16,110,w-32,36)
-    local bw=(w-56)/5
-    for i,b in ipairs({v.map,v.share,v.bracket,v.main,v.result})do At(b,f,16+(i-1)*(bw+6),152,bw,30)end
+    local bw=(w-62)/6
+    for i,b in ipairs({v.map,v.share,v.bracket,v.main,v.result,v.lobby})do At(b,f,16+(i-1)*(bw+6),152,bw,30)end
     At(v.feedbackText,f,16,184,w-32,34);v.feedbackText:SetText(v.feedback or "")
     At(v.scroll,f,14,222,w-28,h-236)
     local width=w-32;local p=v.engine and v.engine.Snapshot();local k,label
@@ -134,6 +136,8 @@ Render=function()
     v.share:SetEnabled(p~=nil and v.engine.Meeting()~=nil and ns.CommunitySharing.FromRehearsal(p)~=nil)
     v.bracket:SetEnabled(p~=nil and p.bracket~=nil);v.main:SetEnabled(v.engine~=nil and not v.engine.Cancelled())
     v.result:SetEnabled(v.engine~=nil and v.engine.Finished())
+    v.lobby:SetEnabled(p~=nil and (p.role=="host" or p.member~=nil))
+    if ns.TournamentLobbyUI then ns.TournamentLobbyUI.Refresh()end
     local target=v.page;local height=160
     if v.renderPage~=target then HideViews();v.scroll:SetVerticalScroll(0);v.renderPage=target end
     v.setup:Hide()

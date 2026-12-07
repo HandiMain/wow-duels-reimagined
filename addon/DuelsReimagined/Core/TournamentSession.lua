@@ -55,6 +55,7 @@ local function CloseSeatLink()
 end
 local function Changed()
     pageFlags=nil
+    if ns.TournamentLobby then ns.TournamentLobby.Refresh() end
     if RefreshGrace then RefreshGrace() end
     if PublishAdvisory then PublishAdvisory() end
     if ns.DuelHUD and ns.DuelHUD.Refresh then ns.DuelHUD.Refresh() end
@@ -599,6 +600,10 @@ local function Receive(body,channel,sender)
     if not L.CanCommunicate() or channel~="WHISPER" then return end
     local a=Resolve(active.scope,active.actor.guid,sender)
     if not a then return end
+    if body:sub(1,2)=="Y|" then
+        if ns.TournamentLobby then ns.TournamentLobby.Receive(a,body) end
+        return
+    end
     if active.role=="host" then
         local tag=body:sub(1,2)
         local replies
@@ -1038,6 +1043,31 @@ function L.GetSharingProjection()
         end
     end
 end
+-- Narrow lobby adapter. Existing session owns identity and membership.
+function L.LobbyContext()
+    local p=L.GetOverviewProjection()
+    if not p or not p.event or not p.now or p.event.state=="cancelled" or (p.role=="player" and not p.member) then return nil end
+    if p.event.state=="completed" and (not p.finishedAt or p.now>p.finishedAt+120) then return nil end
+    local members={}
+    for _,m in ipairs(p.roster or {})do members[m.guid]={name=m.name,checkedIn=m.checkedIn==true} end
+    members[p.event.owner]={name=p.event.organizer,host=true}
+    members[active.actor.guid]=members[active.actor.guid] or {name=active.actor.name,checkedIn=p.member and p.member.checkedIn==true}
+    return {event=p.event.id,role=p.role,owner=p.event.owner,me=active.actor.guid,name=active.actor.name,title=p.event.draft.name,
+        members=members,count=p.event.count,capacity=p.event.draft.capacity,online=p.canCommunicate==true,now=p.now,
+        meeting=p.event.draft.meeting,finalized=p.finalized,rosterComplete=p.role=="host" or p.roster~=nil,
+        checkin=p.role=="player" and p.member and not p.member.checkedIn and not p.bracket and p.now>=p.event.draft.startAt-1800 and p.now<p.event.draft.startAt,
+        match=p.match and p.offer and p.match.opponent or nil}
+end
+function L.LobbySend(event,guid,body)
+    if not active or not L.CanCommunicate() or not Comm.IsAvailable() then return false,"unavailable" end
+    if timer or #queue>0 or fetch or echo or autoTimer or fanTimer or active.matchRequest then return false,"busy" end
+    local c=L.LobbyContext()
+    if not c or c.event~=event or (c.role=="host" and not c.members[guid]) or (c.role=="player" and guid~=c.owner) then return false,"membership" end
+    local a=Resolve(active.scope,active.actor.guid,nil,guid)
+    if not a then return false,"offline" end
+    if type(body)~="string" or #body>237 or body:sub(1,2)~="Y|" then return false,"invalid" end
+    return Comm.Send("T2",body,"WHISPER",a.name)
+end
 function L.PageFlags()
     if not active or not Store.TournamentEnabled() then return {} end
     if not pageFlags then
@@ -1048,6 +1078,7 @@ function L.PageFlags()
         if p and p.event and p.now then
             pageFlags.brackets=p.bracket~=nil
             pageFlags.manage=p.role=="host"
+            pageFlags.lobby=(p.role=="host" or p.member~=nil) and p.event.state~="cancelled"
             pageFlags["my-tournament"]=p.role=="player" and p.member~=nil
         end
     end

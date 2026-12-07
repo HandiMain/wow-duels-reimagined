@@ -31,6 +31,7 @@ local sections = {
         { key = "host", label = "Host Tournament", tournament = true, subtitle = "Create a duel tournament." },
         { key = "manage", label = "Manage Tournament", tournament = true, subtitle = "Manage your existing tournament." },
         { key = "champions", label = "Hall of Champions", tournament = true, subtitle = "Tournament champions and results." },
+        { key = "lobby", label = "Tournament Lobby", tournament = true, subtitle = "Organizer and registered players only." },
     } },
     { key = "wargames", label = "War Games", icon = "Hall", pages = {
         { key = "player", label = "Players", warGames = true,

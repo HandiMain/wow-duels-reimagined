@@ -127,6 +127,7 @@ local championPage=Page("champions")
 local championView,completedView,selectedResult,selectedScope,archiveOffset
 local mine=Page("my-tournament")
 local participantViews={}
+participantViews.lobbyPage=Page("lobby")
 local brackets=Page("brackets")
 local bracketPanel=Panel(brackets,"Brackets")
 bracketPanel.detail=Label(bracketPanel,"No tournament bracket available.",15,C.muted,"CENTER")
@@ -377,7 +378,9 @@ local function Layout()
     if participantViews.journey and active~="overview" and active~="my-tournament" then participantViews.journey.Hide() end
     if active~="champions" and championView then championView.Hide() end
     if active~="champions" and completedView then completedView.Hide() end
-    if active=="champions" then
+    if active=="lobby" then
+        height=ns.TournamentLobbyUI.ShowFull(participantViews.lobbyPage,w,scroll:GetHeight())
+    elseif active=="champions" then
         if not championView then
             championView=ns.TournamentChampions.New(championPage,function(id,scope)
                 if active~="champions" then return end
@@ -513,6 +516,7 @@ function U.BackFromResult()
 end
 function U.Show(key)
     if key~=active and ns.TournamentMeetingMap then ns.TournamentMeetingMap.Close() end
+    if key~="lobby" and ns.TournamentLobbyUI then ns.TournamentLobbyUI.HideFull() end
     if ns.CommunitySharing then ns.CommunitySharing.Close() end
     selectedResult,selectedScope,archiveOffset=nil,nil,nil
     if completedView then completedView.Hide() end
@@ -549,7 +553,7 @@ function U.RefreshActive()
     if active and root:IsShown() then
         if ns.TournamentSession and ns.TournamentSession.IsActive() then
             local flags=ns.TournamentSession.PageFlags()
-            local sig=tostring(flags.manage)..":"..tostring(flags["my-tournament"])..":"..tostring(flags.brackets)..":"..tostring(flags.host)..":"..tostring(flags.browse)
+            local sig=tostring(flags.manage)..":"..tostring(flags["my-tournament"])..":"..tostring(flags.brackets)..":"..tostring(flags.host)..":"..tostring(flags.browse)..":"..tostring(flags.lobby)
             if sig~=navSignature then
                 navSignature=sig
                 if ns.Navigation and ns.Navigation.RefreshSelection then ns.Navigation.RefreshSelection() end

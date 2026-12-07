@@ -540,14 +540,14 @@ Approved concept: 1583728c-ae3b-4c00-aaae-13e19855fb4a. Build authorized explici
 
 ### H14.1 — Tournament Lobby & Communication
 
-**Decision / status:** IDEA / DEFERRED UNTIL TOURNAMENT TESTING IS COMPLETE (owner request, 2026-12-07). **Area:** Tournament / communication. **Build authorization:** NONE.
+**Decision / status:** CONCEPT APPROVED / BUILD AUTHORIZED (2026-12-07). **Area:** Tournament / communication. **Implementation:** first foundation slice, untested in game.
 
-- Resume only after the current H14 host/player rehearsals, required real multiplayer tournament verification and cleanup of temporary rehearsal data. Review outstanding release blockers before authorizing expansion. Do not interrupt current testing.
+- Owner explicitly resumed lobby design and authorized building while retaining both H14 rehearsals. Multiplayer verification remains outstanding; no release claim.
 - Proposed dedicated room for the organizer and confirmed registered participants, with class-colored messages, verified participant/check-in/connection status, host announcements and a pinned meeting-zone link, native waypoint action, unread counter, and optional detachable movable/resizable chat.
 - Consider verified tournament system updates (registration, check-in, match assignment, disconnect/reconnect, confirmed result, completion), host-only lobby mute and announcements-only mode (never disqualification), participant profile/native whisper actions, optional announcement/mention/match sounds, and a short post-tournament conversation window. Keep preferences in central Options.
 - Design first: realistic in-game full lobby and floating chat concepts; separate visual approval and explicit build authorization. Keep scope small and do not replace Blizzard chat.
 - Reference leads: Polestar Quests/PartyChat.lua and QuestLogLink.lua; Horizon Suite EchoInput/EchoSend/EchoEvents; existing DR Core/Communication.lua and Core/TournamentSession.lua. Reinspect relevant source before further design. Reuse shared transport and validated tournament membership; group-bound communication and combat/client restrictions remain constraints. No promise of cross-group delivery, guaranteed delivery, or encryption. Rate-limit and prioritize tournament protocol traffic over chat; verify moderation authority, sender and event identity, reconnect, cleanup, blocked-player handling, native Enter/Escape/focus and Retail/Forever support. Session-only history; no fake or permanent public chat records.
-- Evidence: proposal only; no code, assets, runtime changes or tests authorized.
+- Foundation: one volatile bounded room, host-validated T2 subprotocol, explicit best-effort low-priority delivery, full lobby tab and shared floating view, draft, reply, local mute, pinned/announcement messages, announcements-only, unread/latest and existing meeting/check-in/match actions. Temporary rehearsal floating entry. Quick replies excluded. Reactions, full roster sync before bracket, robust reconnect, rich cards, host per-player moderation, resizer, class icons, notification integration and concept-level visual polish still outstanding. Source reviewed Polestar PartyChat/QuestLogLink, WhisperMessenger MessageReplies/OutgoingDelivery/WindowStrata, Horizon EchoSend/EchoInput. Offline protocol test added; CI and live verification pending.
 
 ### H15 — Duel Self-Highlight
 
