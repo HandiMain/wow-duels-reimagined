@@ -5,6 +5,20 @@ local U={};ns.PreparationUI=U
 local P,S,M,Style=ns.DuelPreparation,ns.Settings,ns.Motion,ns.Style
 local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
 local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+-- Only authored sentence templates are translated; native spell names
+-- are interpolation arguments, never translation keys or secure attributes.
+local function Display(row,field,fallback)
+    local p=row.presentation
+    if p then
+        if field=="title" and p.titleNative then return row.title end
+        local key,arg=p[field.."Key"],p[field.."Arg"]
+        if key and arg~=nil then
+            if p[field.."Authored"] then arg=Tr(arg) end
+            return Fmt(key,arg)
+        end
+    end
+    return Tr(row[field] or fallback or "")
+end
 local panel,heading,summary,advisory
 local rows,buttons={},{}
 local displayed={}
@@ -84,11 +98,11 @@ function U.Align(settled)
                 row.detail:SetText(Tr("Click to cast"))
             else
                 HideButton(b)
-                row.detail:SetText(Tr(v.detail or "Prepare manually"))
+                row.detail:SetText(Display(v,"detail","Prepare manually"))
             end
         else
             HideButton(b)
-            if v and v.spell and not v.resolved then row.detail:SetText(Tr(v.detail or "Prepare manually")) end
+            if v and v.spell and not v.resolved then row.detail:SetText(Display(v,"detail","Prepare manually")) end
         end
     end
 end
@@ -163,11 +177,11 @@ local function PaintRow(f,v,i,previous)
             f.cooldown:SetCooldown(now,deadline-now);f.cooldown:Show()
         else f.cooldown:Hide()end
     end
-    f.title:SetText(v.resolved and Tr("Resolved") or Tr(v.title))
+    f.title:SetText(v.resolved and Tr("Resolved") or Display(v,"title"))
     f.title:SetTextColor(unpack(v.resolved and green or Style.color.pale))
     if v.resolved then f.mark:Hide();f.check:Show()
     else f.check:Hide();f.mark:Show() end
-    f.detail:SetText(Tr(v.resolved and v.title or v.detail or ""))
+    f.detail:SetText(Display(v,v.resolved and "title" or "detail"))
     f.back:SetColorTexture(v.resolved and .10 or .19,v.resolved and .22 or .12,v.resolved and .09 or .06,.86)
     f:Show()
     if changed then

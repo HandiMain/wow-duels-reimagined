@@ -45,25 +45,27 @@ function B.Project(n,w,facing)
     return -(w*c-n*s),n*c+w*s
 end
 -- Display conversion never feeds position, radius or crossing math.
-function B.DistanceText(s,unit,mode,returnGuide)
+function B.DistanceText(s,unit,mode,returnGuide,format,translate)
     local d=Num(s.distance)
     local r=Num(s.radius)
     if not d or not r or r<=0 then return "—","POSITION UNAVAILABLE" end
-    local suffix=unit=="meters" and " m" or " yd"
+    local suffix=unit=="meters" and "m" or "yd"
+    if translate then suffix=translate(suffix) end
+    format=format or string.format
     local factor=unit=="meters" and .9144 or 1
     local function F(v)return "~"..math.floor(math.max(0,v)*factor+.5) end
     if s.outside and returnGuide then
         -- A native warning can contradict the estimated circle. Do not
         -- promise that walking zero yards will return the player to safety.
         if d<r-1 then return "—","RETURN NOW" end
-        return F(d-r+8)..suffix,"EST. RETURN"
+        return format("%s %s",F(d-r+8),suffix),"EST. RETURN"
     end
     if mode=="both" then
-        return "C"..F(d).." E"..F(r-d)..suffix,"CENTER / EDGE"
+        return format("C%s E%s %s",F(d),F(r-d),suffix),"CENTER / EDGE"
     elseif mode=="edge" then
-        return "E "..F(r-d)..suffix,d>r and "EST. EDGE PASSED" or "EST. EDGE"
+        return format("E %s %s",F(r-d),suffix),d>r and "EST. EDGE PASSED" or "EST. EDGE"
     end
-    return F(d)..suffix,"EST. CENTER"
+    return format("%s %s",F(d),suffix),"EST. CENTER"
 end
 function B.Visible(mode,s)
     if s.preview then return true,1 end

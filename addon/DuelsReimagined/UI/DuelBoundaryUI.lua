@@ -201,7 +201,7 @@ local function PaintCompass(s)
         if fresh or S.Get("reduceMotion") then M.Stop(turnKey);ApplyTurn(nil,s.angle)
         elseif math.abs(delta)>.012 then M.Value(turnKey,turn,turn+delta,.12/(S.Get("boundaryResponsiveness") or 1),ApplyTurn) end
     else M.Stop(turnKey) end
-    local t,desc=B.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),S.Get("boundaryReturnGuidance")~=false)
+    local t,desc=B.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),S.Get("boundaryReturnGuidance")~=false,Fmt,Tr)
     if s.outside then desc=desc=="EST. RETURN" and "RETURN NOW • EST." or "RETURN NOW"
     elseif s.returned and S.Get("boundaryReturnFlash")~=false then desc="BACK IN BOUNDS"
     elseif s.predicted then desc="APPROACHING EDGE"

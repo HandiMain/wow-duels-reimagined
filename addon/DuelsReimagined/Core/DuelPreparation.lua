@@ -145,28 +145,31 @@ function P.Evaluate()
     local function Schedule(at)
         if now and Num(at) and at>now then nextDeadline=math.min(nextDeadline or at,at)end
     end
-    local function Add(key,ok,title,detail,icon,id,unit,extra,deadline)
+    local function Add(key,ok,title,detail,icon,id,unit,extra,deadline,presentation)
         if not extra and S.Get(key)~=true then return end
         states[key]=ok==nil and "unknown" or ok and "ready" or "warning"
         if ok==false then
             if id and D and now then
                 local allowed,why,at=D.Action(id,now);Schedule(at)
-                if not allowed then id=nil;detail=why or detail;deadline=at end
+                if not allowed then
+                    id=nil;detail=why or detail;deadline=at
+                    if why and presentation then presentation.detailKey=nil;presentation.detailArg=nil end
+                end
             end
-            rows[#rows+1]={key=key,title=title,detail=detail,icon=icon,spell=id,unit=unit,deadline=deadline}
+            rows[#rows+1]={key=key,title=title,detail=detail,icon=icon,spell=id,unit=unit,deadline=deadline,presentation=presentation}
         end
     end
     if S.Get("prepHealth")==true then
         local h=Percent(UnitHealth,UnitHealthMax,"player")
-        Add("prepHealth",h and h>=90,"Low health",h and h.."% health",135953)
+        Add("prepHealth",h and h>=90,"Low health",h and h.."% health",135953,nil,nil,nil,nil,{detailKey="%d%% health",detailArg=h})
     end
     if S.Get("prepMana")==true and Value(UnitPowerType,"player")==0 then
         local m=Percent(UnitPower,UnitPowerMax,"player",0)
-        Add("prepMana",m and m>=80,"Low mana",m and m.."% mana",136075)
+        Add("prepMana",m and m>=80,"Low mana",m and m.."% mana",136075,nil,nil,nil,nil,{detailKey="%d%% mana",detailArg=m})
     end
     if S.Get("prepDurability")==true then
         local d=Durability()
-        Add("prepDurability",d and d>=25,"Low durability",d and d.."% lowest equipped item",136241)
+        Add("prepDurability",d and d>=25,"Low durability",d and d.."% lowest equipped item",136241,nil,nil,nil,nil,{detailKey="%d%% lowest equipped item",detailArg=d})
     end
     local class,spec=Class(),Spec()
     local ids,names,expires,aurasRead
@@ -182,10 +185,10 @@ function P.Evaluate()
                         Schedule(expiration-now>60 and expiration-60 or expiration)
                     end
                     if expiring then
-                        Add(r.key,false,name.." expiring","Refresh before dueling",icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,false,expiration)
+                        Add(r.key,false,name.." expiring","Refresh before dueling",icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,false,expiration,{titleKey="%s expiring",titleArg=name})
                     else
                         Add(r.key,has,r.label or name.." missing",r.detail or (r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character"),
-                            icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil)
+                            icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,nil,nil,not r.label and {titleKey="%s missing",titleArg=name} or nil)
                     end
                 elseif r.kind=="weapon" then
                     local equipped=Value(GetInventoryItemID,"player",16)
@@ -212,7 +215,7 @@ function P.Evaluate()
                     elseif exists==true and dead==false then
                         Add(r.key,true)
                         local hp=Percent(UnitHealth,UnitHealthMax,"pet")
-                        Add("prepPetHealth",hp and hp>=90,"Low pet health",hp and hp.."% health",icon,nil,nil,true)
+                        Add("prepPetHealth",hp and hp>=90,"Low pet health",hp and hp.."% health",icon,nil,nil,true,nil,{detailKey="%d%% health",detailArg=hp})
                     end
                 end
             end
@@ -229,7 +232,7 @@ function P.Evaluate()
             local state,at=D.SpellState(ability.id,now);Schedule(at)
             local key="readiness:"..ability.id
             if state=="recovering" then
-                Add(key,false,ability.name,ability.role.." • Recovering",ability.icon,nil,nil,true,at)
+                Add(key,false,ability.name,ability.role.." • Recovering",ability.icon,nil,nil,true,at,{titleNative=true,detailKey="%s • Recovering",detailArg=ability.role,detailAuthored=true})
             else Add(key,state=="ready" and true or nil,nil,nil,nil,nil,nil,true)end
         end
         for _,item in ipairs(D.Trinkets(now))do
@@ -316,7 +319,7 @@ Scan=function(animate)
     if animate and changed and now and C_Timer and type(C_Timer.NewTimer)=="function" then
         for _,r in ipairs(rows) do
             if nextStates[r.key]=="ready" then
-                keep[#keep+1]={key=r.key,title=r.title,icon=r.icon,resolved=true,expiresAt=now+RESOLVED_DURATION}
+                keep[#keep+1]={key=r.key,title=r.title,icon=r.icon,resolved=true,expiresAt=now+RESOLVED_DURATION,presentation=r.presentation}
                 resolutionChanged=true
             end
         end

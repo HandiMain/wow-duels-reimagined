@@ -313,4 +313,10 @@ end,{{id=22222,base=10060,role="Cooldown"},{id=33333,base=33333,role="Cooldown"}
 assert(#extra==2 and extra[1].id==22222 and extra[2].id==33333)
 C_Spell.GetOverrideSpell=savedOverride
 P.Stop()
-print("Readiness coverage: PASS (all class families, simultaneous Priest warnings, ranks, active override deduplication, learned CDM supplement)")
+local localizedRows=P.Evaluate()
+local spell=assert(ByKey(localizedRows,"readiness:47585"))
+assert(spell.title=="Dispersion" and spell.presentation.titleNative==true)
+assert(spell.presentation.detailKey=="%s • Recovering" and spell.presentation.detailArg=="Defense")
+local missing=assert(ByKey(localizedRows,"prepShadowform"))
+assert(missing.presentation.titleKey=="%s missing" and missing.presentation.titleArg=="Shadowform")
+print("Readiness coverage: PASS (all class families, simultaneous Priest warnings, ranks, active override deduplication, learned CDM supplement, authored templates and native names)")
