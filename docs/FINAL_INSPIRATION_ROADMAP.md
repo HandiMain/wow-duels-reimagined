@@ -4,7 +4,7 @@ Established 2026-12-07. **220 candidates, exactly 20 per new reference. IDEA / U
 
 ## Resume here
 
-- **Active addon: MetaCodex (2 of 11). Next candidate: MC02 — Loadout goal board (overall position 022/220; original ID F005).** GoodRange closed; complete MC01–MC20 before moving to Outfitter. Then proceed through the remaining addon sections in the order below.
+- **Active addon: MetaCodex (2 of 11). Next candidate: MC03 — Talent change map (overall position 023/220; original ID F024).** GoodRange closed; complete MC01–MC20 before moving to Outfitter. Then proceed through the remaining addon sections in the order below.
 - **Resume by source ID**, not by original F number. Original F IDs are preserved as immutable historical cross-references; they no longer determine discussion order. Overall position is a navigation aid only. Never renumber or silently delete a candidate. Record DECISION (SKIP / SCRAP / DEFER / CONCEPT APPROVED / BUILD AUTHORIZED), status and evidence in the candidate row or an appended decision log, then advance the pointer within the active addon.
 - New chat: read this file, identify the active addon and next source ID, and reopen only the active reference archive if needed. Keep Polestar as the primary standing reference; reopen its relevant files before meaningful decisions. Use EllesmereUI or other references only where relevant. Check available attachments/project files before requesting a reupload. Do not require all eleven archives again. If a necessary source is inaccessible, state that rather than claiming inspection.
 - Priority is potential player value, not release requirement. H/M/L = high/medium/low potential; second letter = estimated complexity. Source sequence takes precedence over priority ranking for discussion; release blockers still outrank optional work. No promise to build all 220. Tiny/similar candidates may be discussed together only with owner approval. If another roadmap already contains equivalent work, skip or explicitly extend it; do not revive prior skips under a renamed feature. Cross-dependent ideas are independent decisions; a skipped prerequisite requires reconsideration, not automatic activation.
@@ -87,7 +87,7 @@ Then wait for the owner to decide. Major UI concepts and explicit build approval
 | Position | Candidate | Original ID | Idea | Potential / complexity | Decision |
 |---|---|---|---|---|---|
 | 021 | MC01 | F023 | Evidence-stamped build references | H/M | SKIP |
-| 022 | MC02 | F005 | Loadout goal board | H/M | UNDECIDED |
+| 022 | MC02 | F005 | Loadout goal board | H/M | SKIP |
 | 023 | MC03 | F024 | Talent change map | H/H | UNDECIDED |
 | 024 | MC04 | F124 | Build source selector | M/H | UNDECIDED |
 | 025 | MC05 | F025 | Sample-size honesty | H/L | UNDECIDED |
@@ -665,3 +665,5 @@ These are the initial candidate descriptions, not the full per-candidate discuss
 2026-12-07 — Owner skipped GR04 and all remaining GoodRange candidates GR05–GR20, closing the entire reference section. GR01 remains SCRAPPED (removed), GR02–GR20 SKIP. No runtime change or revival of range-estimation features. Resume at MC01; review MetaCodex with Polestar first, and request only active reference if inaccessible.
 
 2026-12-07 — Owner skipped MC01. No runtime change. Next MC02.
+
+2026-12-07 — Owner skipped MC02. No runtime change. Next MC03.
