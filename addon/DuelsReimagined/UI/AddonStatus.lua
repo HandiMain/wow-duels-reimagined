@@ -44,19 +44,22 @@ scroll:SetScrollChild(canvas)
 local summary = CreateFrame("Frame", nil, canvas)
 summary:SetPoint("TOP", canvas, "TOP", 0, 0)
 summary:SetHeight(92)
-Style.Skin(summary,C.nav,{corner=9,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.08,shade=.06,rim=.66})
+Style.Skin(summary,C.nav,{corner=9,edge=C.gold,light=C.goldDim,dark=C.window,shine=.45,shade=.24,rim=.90})
 local summaryCells={}
 for i=1,6 do
     local cell=CreateFrame("Frame",nil,summary)
-    local value=Style.Text(cell,"",20,C.pale,nil,"display")
-    value:SetPoint("TOPLEFT",cell,"TOPLEFT",3,-12)
-    value:SetPoint("TOPRIGHT",cell,"TOPRIGHT",-3,-12)
+    local value=Style.Text(cell,"",24,C.pale,true)
+    value:SetPoint("TOPLEFT",cell,"TOPLEFT",3,-32)
+    value:SetPoint("TOPRIGHT",cell,"TOPRIGHT",-3,-32)
     value:SetJustifyH("CENTER")
-    local label=Style.Text(cell,"",12,C.muted)
-    label:SetPoint("TOPLEFT",cell,"TOPLEFT",3,-47)
-    label:SetPoint("TOPRIGHT",cell,"TOPRIGHT",-3,-47)
+    local label=Style.Text(cell,"",14,C.text)
+    label:SetPoint("TOPLEFT",cell,"TOPLEFT",3,-61)
+    label:SetPoint("TOPRIGHT",cell,"TOPRIGHT",-3,-61)
     label:SetJustifyH("CENTER");label:SetWordWrap(false)
-    summaryCells[i]={frame=cell,value=value,label=label}
+    local icon=cell:CreateTexture(nil,"ARTWORK");icon:SetSize(22,22);icon:SetPoint("TOP",cell,"TOP",0,-6)
+    local divider=cell:CreateTexture(nil,"BORDER");divider:SetColorTexture(.55,.40,.22,.48);divider:SetWidth(1)
+    divider:SetPoint("TOPRIGHT",cell,"TOPRIGHT",0,-12);divider:SetPoint("BOTTOMRIGHT",cell,"BOTTOMRIGHT",0,12);divider:SetShown(i<6)
+    summaryCells[i]={frame=cell,value=value,label=label,icon=icon}
 end
 local panel = CreateFrame("Frame", nil, canvas)
 panel:SetPoint("TOP", canvas, "TOP", 0, -104)
@@ -87,37 +90,34 @@ columnName:SetPoint("LEFT", columns, "LEFT", 58, 0)
 
 local rows = {}
 local ROW_HEIGHT = 72
+local ROW_GAP = 6
 local function Row(index)
     if rows[index] then return rows[index] end
     local row = CreateFrame("Frame", nil, panel)
-    row:SetHeight(ROW_HEIGHT)
+    row:SetHeight(ROW_HEIGHT-ROW_GAP)
     row:EnableMouse(true)
-    local fill = Style.Fill(row, index % 2 == 1 and C.body or C.nav)
-    fill:SetAlpha(index % 2 == 1 and 0.92 or 0.48)
     row.card=Cards.New(row)
-    local line = row:CreateTexture(nil, "BORDER")
-    line:SetColorTexture(unpack(C.goldDim))
-    line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT")
-    line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT")
-    line:SetHeight(1)
-    line:SetAlpha(0.27)
     local portrait = row:CreateTexture(nil, "ARTWORK")
     portrait:SetSize(42, 42)
     portrait:SetPoint("LEFT", row, "LEFT", 24, 0)
     Chrome.Sharp(portrait)
-    local name = Style.Text(row, "", 14, C.text)
+    Cards.FrameIcon(row,portrait)
+    local name = Style.Text(row, "", 18, C.text,true)
     name:SetPoint("LEFT", row, "LEFT", 80, 10)
-    local classLabel=Style.Text(row,"",12,C.muted)
+    local classLabel=Style.Text(row,"",13,C.muted)
     classLabel:SetPoint("LEFT",row,"LEFT",80,-13);classLabel:SetWordWrap(false)
     name:SetWordWrap(false)
     local dot = row:CreateTexture(nil, "ARTWORK")
-    dot:SetSize(12, 12)
-    local state = Style.Text(row, "", 13, C.text)
+    dot:SetSize(18, 18)
+    local state = Style.Text(row, "", 17, C.text,true)
     state:SetWordWrap(false)
-    local detail=Style.Text(row,"",11,C.muted);detail:SetWordWrap(false)
+    local detail=Style.Text(row,"",13,C.muted);detail:SetWordWrap(false)
     row.classLabel,row.detail=classLabel,detail
-    local version = Style.Text(row, "", 12, C.muted)
+    local version = Style.Text(row, "", 14, C.text)
     version:SetWordWrap(false)
+    local watermark=row:CreateTexture(nil,"ARTWORK",nil,0)
+    watermark:SetSize(48,48);watermark:SetPoint("RIGHT",row,"RIGHT",-15,0)
+    watermark:SetAlpha(.10);row.watermark=watermark
     row.portrait, row.name, row.dot, row.state, row.version =
         portrait, name, dot, state, version
     ns.Tooltips.Bind(row, function(self)
@@ -210,6 +210,7 @@ local function Layout()
     local cellW=display/6
     for i,cell in ipairs(summaryCells)do
         cell.frame:ClearAllPoints();cell.frame:SetPoint("TOPLEFT",summary,"TOPLEFT",(i-1)*cellW,0);cell.frame:SetSize(cellW,92)
+        if Style.ConstrainText then Style.ConstrainText(cell.value,cellW-8,28,12);Style.ConstrainText(cell.label,cellW-8,20,10) end
     end
     panel:SetWidth(display)
     canvas:SetWidth(width)
@@ -224,7 +225,7 @@ local function Layout()
         row.name:SetWidth(math.max(65, statusX - 99))
         row.classLabel:SetWidth(math.max(65,statusX-99))
         row.dot:ClearAllPoints()
-        row.dot:SetPoint("LEFT", row, "LEFT", statusX - 13, 10)
+        row.dot:SetPoint("LEFT", row, "LEFT", statusX - 17, 10)
         row.state:ClearAllPoints()
         row.state:SetPoint("LEFT", row, "LEFT", statusX + 7, 10)
         row.detail:ClearAllPoints();row.detail:SetPoint("LEFT",row,"LEFT",statusX+7,-13)
@@ -234,7 +235,9 @@ local function Layout()
         row.state:SetJustifyH("LEFT");row.detail:SetJustifyH("LEFT");row.classLabel:SetJustifyH("LEFT")
         row.version:ClearAllPoints()
         row.version:SetPoint("LEFT", row, "LEFT", versionX - 13, 0)
-        row.version:SetWidth(math.max(55, display - versionX - 28))
+        local wide=display>=1000
+        row.watermark:SetShown(wide and row.member and Cards.KnownClass(row.member.classFile) or false)
+        row.version:SetWidth(math.max(55, display - versionX - (wide and 90 or 28)))
     end
     empty:SetWidth(math.max(180, display - 60))
     ClampScroll()
@@ -256,6 +259,8 @@ local function DrawRow(row, member, index)
     row.member = member
     Cards.Paint(row.card,member.classFile,member.status=="self",false)
     row.classLabel:SetText(member.class or Cards.ClassLabel(member.classFile))
+    Cards.Icon(row.watermark,member.classFile)
+    local wr,wg,wb=Cards.Color(member.classFile);row.watermark:SetVertexColor(wr,wg,wb,1);row.watermark:SetAlpha(.10)
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", panel, "TOPLEFT", 13,
         -105 - (index - 1) * ROW_HEIGHT)
@@ -276,7 +281,7 @@ local function DrawRow(row, member, index)
         row.name:SetTextColor(unpack(C.gold))
     end
     local color = colors[member.status] or colors.unknown
-    row.dot:SetColorTexture(unpack(color))
+    Cards.StatusIcon(row.dot,member.status)
     row.state:SetText(statusNames[member.status] or "Not confirmed")
     row.state:SetTextColor(unpack(color))
     local details={self="Your game client",confirmed="Addon response received",checking="Waiting for reply",unknown="No confirmed response",offline="Player is offline"}
@@ -313,13 +318,14 @@ local function Refresh()
     local totals={self=0,confirmed=0,checking=0,unknown=0,offline=0}
     for i=1,count do local key=snap.members[i].status or "unknown";if totals[key]~=nil then totals[key]=totals[key]+1 end end
     local summaryKeys={"confirmed","checking","unknown","offline","self"}
-    summaryCells[1].value:SetText(snap.mode=="raid" and "Raid" or "Party")
+    Cards.StatusIcon(summaryCells[1].icon,"self")
+    summaryCells[1].value:SetText(snap.mode=="raid" and "Raid Summary" or "Party Summary")
     summaryCells[1].value:SetTextColor(unpack(C.pale))
     summaryCells[1].label:SetText(count.." members")
     for i,key in ipairs(summaryKeys)do
         local cell=summaryCells[i+1]
         cell.value:SetText(tostring(totals[key]));cell.value:SetTextColor(unpack(colors[key]))
-        cell.label:SetText(statusNames[key])
+        cell.label:SetText(statusNames[key]);Cards.StatusIcon(cell.icon,key)
     end
     summary:SetShown(count>0)
     panel:ClearAllPoints();panel:SetPoint("TOP",canvas,"TOP",0,count>0 and -104 or 0)

@@ -174,14 +174,12 @@ local function Roster(parent, slots)
         f:SetPoint("TOPLEFT",parent,"TOPLEFT",15,-48-(i-1)*step)
         f:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-15,-48-(i-1)*step)
         f:SetHeight(step-5)
-        local bg=Style.Fill(f,i%2==1 and C.nav or C.body)
-        bg:SetAlpha(i%2==1 and 0.83 or 0.45)
         f.card=Cards.New(f)
         local icon=f:CreateTexture(nil,"ARTWORK")
         icon:SetSize(parent==playerSetup and 44 or 25,parent==playerSetup and 44 or 25)
-        icon:SetPoint("LEFT",f,"LEFT",7,0)
-        Chrome.Sharp(icon)
-        local name=Style.Text(f,"Awaiting player...",13,C.muted)
+        icon:SetPoint("LEFT",f,"LEFT",13,0)
+        Chrome.Sharp(icon);Cards.FrameIcon(f,icon)
+        local name=Style.Text(f,"Awaiting player...",parent==playerSetup and 18 or 14,C.muted,true)
         name:SetPoint("LEFT",icon,"RIGHT",12,0)
         local role
         if parent==hostTeam1 or parent==hostTeam2 then
@@ -190,20 +188,21 @@ local function Roster(parent, slots)
             role:Hide()
             name:SetPoint("RIGHT",role,"LEFT",-8,0)
         elseif parent==playerSetup then
-            local status=Style.Text(f,"",12,C.muted)
+            local status=Style.Text(f,"",16,C.muted,true)
             status:SetPoint("RIGHT",f,"RIGHT",-52,0)
             status:SetWidth(94);status:SetJustifyH("RIGHT")
             f.readyStatus=status
+            local readyIcon=f:CreateTexture(nil,"ARTWORK");readyIcon:SetSize(18,18);readyIcon:SetPoint("RIGHT",status,"LEFT",-5,0);f.readyIcon=readyIcon
             name:ClearAllPoints()
             name:SetPoint("LEFT",icon,"RIGHT",12,9)
-            local sub=Style.Text(f,"",12,C.muted)
+            local sub=Style.Text(f,"",13,C.muted)
             sub:SetPoint("LEFT",icon,"RIGHT",12,-13)
             sub:SetJustifyH("LEFT");sub:SetWordWrap(false)
             f.classLine=sub
-            local spec=Style.Text(f,"",12,C.muted)
+            local spec=Style.Text(f,"",15,C.pale,true)
             spec:SetJustifyH("LEFT");spec:SetWordWrap(false)
             f.specLine=spec
-            local assigned=Style.Text(f,"",12,C.muted);assigned:SetJustifyH("LEFT");assigned:SetWordWrap(false)
+            local assigned=Style.Text(f,"",15,C.text,true);assigned:SetJustifyH("LEFT");assigned:SetWordWrap(false)
             f.roleLine=assigned
             local action=Small(f,"...",31)
             action:SetPoint("RIGHT",f,"RIGHT",-8,0)
@@ -245,9 +244,9 @@ local function SetRow(row, info, placeholder)
     row.frame.member=info
     Cards.Paint(row.frame.card,class,info and info.isLeader==true,false)
     if row.frame.classLine then
-        row.frame.classLine:SetText(info and ((info.isLeader==true and "Group leader  ·  " or "")..(info.class or Cards.ClassLabel(class))) or "")
+        row.frame.classLine:SetText(info and ((info.isLeader==true and "|cffffd66bGroup leader|r  ·  " or "")..(info.class or Cards.ClassLabel(class))) or "")
         row.frame.specLine:SetText(info and (info.specName or "Spec not reported") or "")
-        row.frame.roleLine:SetText(info and Cards.RoleLabel(info.assignedRole) or "")
+        row.frame.roleLine:SetText(info and (Cards.RoleIcon(info.assignedRole,18)..Cards.RoleLabel(info.assignedRole)) or "")
         local action=row.frame.profileAction
         local id=info and info.guid
         action:SetShown(info~=nil)
@@ -278,6 +277,9 @@ local function FillRows(rows, members, size, placeholder, readiness)
             if row.frame.readyStatus then
                 local status=member and readiness and readiness.rows[i] or ""
                 row.frame.readyStatus:SetText(status)
+                local iconKey=status=="Ready" and "ready" or status=="Not ready" and "notready" or status=="Waiting" and "waiting" or status=="Offline" and "offline" or nil
+                row.frame.readyIcon:SetShown(iconKey~=nil)
+                if iconKey then Cards.StatusIcon(row.frame.readyIcon,iconKey) end
                 local red=status=="Offline" or status=="Not ready"
                 if status=="Ready" then row.frame.readyStatus:SetTextColor(.35,.85,.45)
                 elseif red then row.frame.readyStatus:SetTextColor(.92,.36,.30)
@@ -290,17 +292,17 @@ end
 local playerTeamInfo = Text(playerSetup,"Blizzard party / raid roster",18,19,12,C.muted)
 playerTeamInfo:ClearAllPoints()
 playerTeamInfo:SetPoint("TOPRIGHT",playerSetup,"TOPRIGHT",-140,-19)
-local roleSummary=Text(playerSetup,"",18,19,12,C.text)
+local roleSummary=Text(playerSetup,"",18,16,15,C.pale)
 roleSummary:SetWordWrap(false)
 local compositionBand=CreateFrame("Frame",nil,playerSetup)
 Style.Skin(compositionBand,C.nav,{corner=6,edge=C.goldDim,light=C.goldDim,dark=C.window,shine=.08,shade=.04,rim=.55})
-local composition=Text(compositionBand,"",12,8,12,C.text)
+local composition=Text(compositionBand,"",12,8,14,C.pale)
 composition:SetPoint("TOPRIGHT",compositionBand,"TOPRIGHT",-12,-8)
 composition:SetWordWrap(true)
 local function PaintComposition(members,size)
     local roles={TANK=0,HEALER=0,DAMAGER=0,unknown=0}
     for _,m in ipairs(members)do local k=m.assignedRole;if not k or roles[k]==nil then k="unknown" end;roles[k]=roles[k]+1 end
-    roleSummary:SetText(size.."v"..size.."  ·  "..roles.TANK.." Tank  ·  "..roles.HEALER.." Healer  ·  "..roles.DAMAGER.." DPS"..(roles.unknown>0 and ("  ·  "..roles.unknown.." unreported") or ""))
+    roleSummary:SetText(size.."v"..size.."  |  "..Cards.RoleIcon("TANK",14).."|cff77bfff"..roles.TANK.." Tank|r  "..Cards.RoleIcon("HEALER",14).."|cff8be67b"..roles.HEALER.." Healer|r  "..Cards.RoleIcon("DAMAGER",14).."|cffff9a83"..roles.DAMAGER.." DPS|r"..(roles.unknown>0 and ("  ·  "..roles.unknown.." unreported") or ""))
     composition:SetText(#members>0 and ("Group Analysis  ·  "..#members.."/"..size.." group members  ·  "..Cards.Composition(members)) or "Group Analysis  ·  Group composition not available")
 end
 local readyButton=Small(playerSetup,"Ready Check",112)
@@ -439,8 +441,8 @@ local function Layout()
                 local spec,role=row.frame.specLine,row.frame.roleLine
                 local detailed=cardW>=660
                 spec:ClearAllPoints();spec:SetPoint("LEFT",row.frame,"LEFT",cardW*.38,0);spec:SetWidth(math.max(1,cardW*.23-12));spec:SetShown(detailed)
-                role:ClearAllPoints();role:SetPoint("LEFT",row.frame,"LEFT",cardW*.62,0);role:SetWidth(math.max(1,cardW*.38-153));role:SetShown(detailed)
-                local nameW=math.max(65,(detailed and cardW*.36 or cardW-155)-70)
+                role:ClearAllPoints();role:SetPoint("LEFT",row.frame,"LEFT",cardW*.62,0);role:SetWidth(math.max(1,cardW*.38-180));role:SetShown(detailed)
+                local nameW=math.max(65,(detailed and cardW*.36 or cardW-180)-76)
                 row.name:SetWidth(nameW);row.frame.classLine:SetWidth(nameW)
             end
             roleSummary:ClearAllPoints();roleSummary:SetPoint("TOPLEFT",playerSetup,"TOPLEFT",w*.28,-19);roleSummary:SetWidth(w*.38);roleSummary:SetShown(w>=800)

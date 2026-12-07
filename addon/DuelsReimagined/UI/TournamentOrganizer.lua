@@ -230,6 +230,7 @@ function O.New(parent,callbacks)
     local compositionPanel=RichPanel(hero,"organizerPanel",9)
     local compositionHeading=Label(compositionPanel,18,C.pale)
     local composition=Label(compositionPanel,16,C.text)
+    local compositionStrip=Cards.NewCompositionStrip(compositionPanel)
     local detail={}
     for i,icon in ipairs({"location","swords","players",1,2}) do detail[i]={icon=chrome.Art(hero,icon),text=Label(hero,19,C.text)} end
     local clock=RichPanel(hero,"organizerClockNeutral",13)
@@ -266,16 +267,15 @@ function O.New(parent,callbacks)
     local selectedGuid
     for i=1,11 do
         local b=CreateFrame("Button",nil,list);b:RegisterForClicks("LeftButtonUp")
-        local stripe=S.Fill(b,C.goldDim,"BACKGROUND");stripe:SetAlpha(i%2==0 and .10 or .025)
         local card=Cards.New(b)
-        local icon=b:CreateTexture(nil,"ARTWORK")
+        local icon=b:CreateTexture(nil,"ARTWORK");local iconRim=Cards.FrameIcon(b,icon)
         local hover=S.Fill(b,C.selected);hover:SetAlpha(0)
         b:SetScript("OnEnter",function()ns.Motion.Fade(hover,.5,.12)end)
         b:SetScript("OnLeave",function()ns.Motion.Fade(hover,0,.12)end)
         W.PressFeedback(b,hover)
-        local line=S.Fill(b,C.goldDim,"BORDER");line:SetAlpha(.3)
-        rows[i]={button=b,name=Label(b,19,C.text),level=Label(b,18,C.text,"CENTER"),
-            status=Label(b,17,C.text),dot=chrome.Art(b,"statusLight"),line=line,card=card,icon=icon}
+        local line=S.Fill(b,C.goldDim,"BORDER");line:SetAlpha(0)
+        rows[i]={button=b,name=Label(b,21,C.text),level=Label(b,18,C.text,"CENTER"),
+            status=Label(b,19,C.text),dot=chrome.Art(b,"statusLight"),line=line,card=card,icon=icon,iconRim=iconRim}
     end
     local empty=Label(list,19,C.muted,"CENTER")
     local summary=Label(roster,16,C.muted)
@@ -348,23 +348,23 @@ function O.New(parent,callbacks)
             row.button:SetShown(item~=nil)
             if item then
                 local b=row.button
-                At(b,list,0,(i-1)*rowHeight,listW-15,rowHeight)
+                At(b,list,0,(i-1)*rowHeight,listW-15,rowHeight-3)
                 local color=item.key=="offline" and red or item.key=="checked" and green or amber
                 local metadata=not item.header and context[item.guid] or nil
                 local class=metadata and metadata.class or item.classFile
-                Cards.Paint(row.card,class,not item.header and selectedGuid==item.guid,item.key=="offline")
+                Cards.Paint(row.card,class,not item.header and selectedGuid==item.guid,item.key=="offline",item.header and color or nil)
                 b.item=not item.header and item or nil
                 b.metadata=metadata
-                row.icon:SetShown(not item.header);row.dot:SetShown(not item.header)
+                row.icon:SetShown(not item.header);row.iconRim:SetShown(not item.header);row.dot:SetShown(not item.header)
                 row.level:SetShown(not item.header);row.status:SetShown(not item.header)
                 if item.header then
-                    Text(row.name,b,12,0,listW-35,rowHeight,item.name,color,14)
+                    Text(row.name,b,14,0,listW-35,rowHeight-3,item.name,color,15)
                     b:SetScript("OnClick",nil)
                 else
-                    At(row.icon,b,12,4,29,29);Cards.Icon(row.icon,class)
+                    At(row.icon,b,12,4,26,26);Cards.Icon(row.icon,class)
                     local cr,cg,cb=Cards.Color(class)
                     local label=item.name..(metadata and metadata.familiar and "  *" or "")
-                    Text(row.name,b,50,0,listW*.46-55,rowHeight,label,class and {cr,cg,cb} or C.text,13)
+                    Text(row.name,b,49,0,listW*.46-54,rowHeight-3,label,class and {cr,cg,cb} or C.text,14)
                     local classLevel=class and (Cards.ClassLabel(class)..(item.level and (" · "..item.level) or "")) or tostring(item.level or "—")
                     Text(row.level,b,listW*.46,0,listW*.20,rowHeight,classLevel,C.muted,12)
                     At(row.dot,b,listW*.67,8,20,20);row.dot:SetVertexColor(unpack(color))
@@ -438,16 +438,20 @@ function O.New(parent,callbacks)
     end
     local function PaintHero(p,base,wide,heroY,heroH)
         At(hero,f,0,heroY,base,heroH);At(logo,hero,16,15,124,112)
-        local showComposition=wide and base>=1850
+        local showComposition=wide and base>=1370
+        local compW=math.min(420,math.max(210,base-1110))
         compositionPanel:SetShown(showComposition)
         if showComposition then
-            At(compositionPanel,hero,base-820,15,420,130)
-            Text(compositionHeading,compositionPanel,12,6,396,28,"Class composition ("..#contextRoster..")",C.pale,13)
-            Text(composition,compositionPanel,12,38,396,80,Cards.Composition(contextRoster),C.text,12)
+            At(compositionPanel,hero,base-390-compW,15,compW,130)
+            Text(compositionHeading,compositionPanel,12,6,compW-24,28,"Class composition ("..#contextRoster..")",C.pale,13)
+            At(compositionStrip,compositionPanel,12,40,compW-24,80)
+            local fit=Cards.PaintCompositionStrip(compositionStrip,contextRoster,compW-24,80)
+            composition:SetShown(not fit)
+            if not fit then Text(composition,compositionPanel,12,38,compW-24,80,Cards.Composition(contextRoster),C.text,12) end
         end
         At(heroLaurel,hero,4,12,52,heroH-24);At(heroLaurel2,hero,101,12,52,heroH-24)
         local d=p.event.draft;local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
-        local detailsW=wide and base-(showComposition and 1000 or 560) or base-160
+        local detailsW=wide and base-(showComposition and (compW+560) or 560) or base-160
         Text(title,hero,155,3,detailsW,42,d.name,C.pale,21)
         local vals={d.location,"Single elimination (Best of "..d.bestOf..")",p.event.count.." / "..d.capacity.." Players",
             "Starts: "..(times and times.starts or d.startUTC.." UTC"),
