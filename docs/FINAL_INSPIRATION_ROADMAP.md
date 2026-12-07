@@ -20,7 +20,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 | Order | Stable ID | Original source IDs | Recommendation | Status |
 |---:|---|---|---|---|
 | 1 | R01 | DN07 / F044 | Combat Review recording summary | SKIP |
-| 2 | R02 | OV01 / F008 + OV09 / F059 + OV04 / F054 | Responsive leaderboard search | IDEA |
+| 2 | R02 | OV01 / F008 + OV09 / F059 + OV04 / F054 | Responsive leaderboard search | IMPLEMENTED/UNTESTED |
 | 3 | R03 | WS13 / F071 + WS14 / F072 | Keep tournament notifications current | IDEA |
 | 4 | R04 | WP06 / F080 + WP07 / F081 | Wrong-target reminder during duels | IDEA |
 | 5 | R05 | WY01 / F010 + WY13 / F092 | Protect existing waypoints | IDEA |
@@ -96,3 +96,5 @@ Release-critical issues (evidence contradiction, peer convergence, privacy, comp
 2026-12-07 — Owner requested a full restart of the recommendation queue with unsuitable ideas removed. Archived previous roadmap at 36b2adb6da86edef5d062e6d95fc39294c95e223. Current list contains seven recommendations across seven reference addons; 220 original candidates condensed into seven actionable recommendations; all other standalone entries retired or absorbed. No code changed, no build authorized, no tests run for this documentation change.
 
 2026-12-07 — Owner skipped R01: existing Combat Review already explains missing information; improve explanations only if live testing establishes a real clarity problem. No runtime change. Next R02.
+
+2026-12-07 — Owner authorized R02. Polestar/Core/Search.lua 406–498 and Core/Perf.lua 118–128 reopened first; Overlord/LeaderboardSearch.lua 47–126 next; DR CompetitiveStorage.BuildCompetitiveView, CompetitiveUI and CompetitivePreview inspected. Isolated LuaTeX benchmark of the Board/Leaderboard loop using 3,000 synthetic view rows: empty 0.873 → 0.072 ms/page, repeated filter 1.907 → 0.068 ms/page, changing query 1.765 → 1.753 ms/page. Not actual WoW frame timings. Implemented direct empty-query slicing and one cached filter ordering per season on the existing snapshot; clear on empty query. No async timers, new settings, UI, ranking or persistence changes. Added offline actual read-model parity/benchmark to existing preflight; exact-build CI and live verification outstanding. Regenerated competitive manifest because storage is a covered file; both peers must use matching updated build. Keep R02 current until approval; no temporary runtime test command/data.

@@ -1049,14 +1049,32 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
         query=query:lower()
         local out={scope=viewScope,client=client,season=season,rankEligible=false,completeness="unknown",
             total=0,knownRanked=#board.rows,offset=offset,rows={}}
-        for _,row in ipairs(ordered) do
-            local v=row.identity
-            if row.id:lower():find(query,1,true) or (v and
-                (v.name:lower():find(query,1,true) or v.fullName:lower():find(query,1,true)
-                 or (v.realm and v.realm:lower():find(query,1,true)))) then
-                out.total=out.total+1
-                if out.total>offset and #out.rows<limit then out.rows[#out.rows+1]=CopyView(row) end
+        -- This view owns immutable board rows for one evidence snapshot.
+        -- Empty queries need only a slice; retain one filtered ordering per
+        -- season for scrolling. A fresh view cannot inherit stale matches.
+        local matches=ordered
+        if query=="" then
+            board.search=nil
+        else
+            local cached=board.search
+            if cached and cached.query==query and cached.ordered==ordered then
+                matches=cached.rows
+            else
+                matches={}
+                for _,row in ipairs(ordered) do
+                    local v=row.identity
+                    if row.id:lower():find(query,1,true) or (v and
+                        (v.name:lower():find(query,1,true) or v.fullName:lower():find(query,1,true)
+                         or (v.realm and v.realm:lower():find(query,1,true)))) then
+                        matches[#matches+1]=row
+                    end
+                end
+                board.search={query=query,ordered=ordered,rows=matches}
             end
+        end
+        out.total=#matches
+        for i=offset+1,math.min(offset+limit,#matches) do
+            out.rows[#out.rows+1]=CopyView(matches[i])
         end
         return out
     end
