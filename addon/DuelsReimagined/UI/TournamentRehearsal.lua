@@ -27,11 +27,12 @@ end
 local function HideViews()for _,obj in pairs(v.views)do if obj.Hide then obj.Hide() end end end
 local function Stop(keep)
     ns.TournamentMeetingMap.Close();ns.CommunitySharing.Close();HideViews()
-    v.engine=nil;v.scope=nil;v.role=nil;v.page=nil;v.now=nil;v.feedback=nil;v.form=nil
+    v.engine=nil;v.scope=nil;v.role=nil;v.page=nil;v.now=nil;v.feedback=nil;v.form=nil;v.saved=nil
+    if v.views.host then v.views.host.ResetRehearsal(T.DraftDefaults()) end
     if not keep then v.lastToken=nil end
     if v.panel then v.panel:Hide();v.panel:UnregisterEvent("PLAYER_REGEN_DISABLED") end
 end
-function Q.Stop()Stop(false)end
+function Q.Stop()if v.role or v.engine or v.lastToken then Stop(false)end end
 local Render,Action
 local function Map()
     if not v.engine then return end
@@ -40,7 +41,7 @@ local function Map()
     end
 end
 local function Share()
-    if not v.engine then return end
+    if not v.engine or not v.engine.Meeting() then return end
     if not ns.CommunitySharing.Open(function()return v.engine and ns.CommunitySharing.FromRehearsal(v.engine.Snapshot())end) then
         v.feedback="No announcement available at this stage.";Render()
     end
@@ -130,14 +131,14 @@ Render=function()
     elseif not v.engine then label="Choose Test Location (simulated organizer)" end
     v.next.label:SetText(label or "Rehearsal ended");v.next:SetEnabled(k~=nil or v.role=="player" and not v.engine)
     v.map:SetEnabled(v.engine~=nil and v.engine.Meeting()~=nil)
-    v.share:SetEnabled(p~=nil and ns.CommunitySharing.FromRehearsal(p)~=nil)
+    v.share:SetEnabled(p~=nil and v.engine.Meeting()~=nil and ns.CommunitySharing.FromRehearsal(p)~=nil)
     v.bracket:SetEnabled(p~=nil and p.bracket~=nil);v.main:SetEnabled(v.engine~=nil and not v.engine.Cancelled())
     v.result:SetEnabled(v.engine~=nil and v.engine.Finished())
     local target=v.page;local height=160
     if v.renderPage~=target then HideViews();v.scroll:SetVerticalScroll(0);v.renderPage=target end
     v.setup:Hide()
     if target=="host" then
-        if not v.views.host then v.views.host=ns.TournamentHost.New(v.canvas,{rehearsal=true,defaults=v.form,refreshCommunity=function()return P.Key(v.scope)end,saveDraft=Validate,publishDraft=Begin,published=Render}) end
+        if not v.views.host then v.views.host=ns.TournamentHost.New(v.canvas,{rehearsal=true,defaults=v.form,refreshCommunity=function()return P.Key(v.scope)end,saveDraft=function(form)local record,why=Validate(form);if record then v.saved=record end;return record,why end,publishDraft=function(record)if record~=v.saved then return false,"Save the test draft first." end;return Begin(record)end,published=Render}) end
         height=v.views.host.Show(width,v.scope,P.Key(v.scope))
     elseif target=="setup" then
         At(v.setup,v.canvas,12,12,width-24,116);v.setup:SetText("Choose the simulated organizer's meeting location. After publication you become a player and can only view the zone. Switching from host rehearsal reuses its selected zone.");v.setup:Show()

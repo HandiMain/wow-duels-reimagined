@@ -46,7 +46,22 @@ class DuelDetectionContracts(unittest.TestCase):
         for forbidden in ("_G.", "SendAddonMessage", "DuelsReimaginedDB",
                           "C_Timer.After", "AcceptDuel(", "StartDuel("):
             self.assertNotIn(forbidden,s)
-        self.assertNotIn('Register("test', (ADDON/"Core/Commands.lua").read_text())
+        commands=(ADDON/"Core/Commands.lua").read_text()
+        # The owner explicitly authorized a temporary H14 visual rehearsal.
+        # No duel sandbox or generic debug/test command may be exposed.
+        # Remove this exact allow-list when H14's temporary fixture is removed.
+        routes=[line.strip() for line in commands.splitlines() if line.strip().startswith('Register("test')]
+        expected=[
+            'Register("test host","Research","Start isolated tournament host rehearsal.",function()',
+            'Register("test player","Research","Start isolated tournament player rehearsal.",function()',
+            'Register("test stop","Research","End rehearsal and clear sample data.",function()ns.TournamentRehearsal.Stop()end)',
+        ]
+        self.assertEqual(routes,expected)
+        rehearsal=(ADDON/"UI/TournamentRehearsal.lua").read_text()
+        self.assertIn("not ns.TournamentSession.IsActive()",rehearsal)
+        self.assertIn("R.NewMeetingRehearsal",rehearsal)
+        for forbidden in ("SendAddonMessage", "DuelsReimaginedDB", "AcceptDuel(", "StartDuel(", "TournamentSession.Command(", "TournamentSession.PublishDraft("):
+            self.assertNotIn(forbidden,rehearsal)
 
     def test_runtime_and_diagnostic_commands(self):
         test=(ROOT/"tools/community/check_runtime.lua").read_text()

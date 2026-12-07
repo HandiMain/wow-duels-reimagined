@@ -165,6 +165,13 @@ do
     copyButton:Fire("OnClick");assert(box.focus)
     p.scope="SIMULATED";S.RefreshIfOpen();assert(not copyButton.enabled and not chatButton.enabled and box.text=="")
     popup:Fire("OnEvent","PLAYER_REGEN_DISABLED");assert(not popup:IsShown())
+    local fake=event();fake.scope="SIMULATED"
+    assert(not S.FromProjection(fake))
+    assert(S.Open(function()return S.FromRehearsal(fake)end))
+    assert(not copyButton.enabled and not chatButton.enabled and box.text:find("SIMULATED",1,true))
+    chatOpened=nil;copyButton:Fire("OnClick");chatButton:Fire("OnClick");assert(not box.focus and not chatOpened)
+    discord:Fire("OnClick");assert(not copyButton.enabled and not chatButton.enabled and box.text:find("SIMULATED",1,true))
+    S.Close();assert(not popup:IsShown())
     blocked=true;assert(not S.OpenAddon());blocked=false
     assert(S.OpenAddon());parent:Hide();assert(not popup:IsShown())
     assert(#UISpecialFrames==1)

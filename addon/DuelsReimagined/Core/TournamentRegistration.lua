@@ -3020,6 +3020,7 @@ end
 function R.NewMeetingRehearsal(s,draft,n,role)
     if (role~="host" and role~="player") or not P.Key(s) or not Whole(n,1,4102444800)
         or type(draft)~="table" or not T.ParseMeeting(draft.meeting) then return nil end
+    draft=Draft(s,draft,n);if not draft then return nil end
     local h,a=Copy(s),Copy(s)
     h.guid,h.name,h.level="Player-0-REHEARSALHOST","Rehearsal Organizer",30
     a.guid,a.name,a.level="Player-0-REHEARSALPLAYER","You (simulation)",math.max(draft.minLevel>0 and draft.minLevel or 1,math.min(30,draft.maxLevel>0 and draft.maxLevel or 255))

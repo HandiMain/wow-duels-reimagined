@@ -95,7 +95,10 @@ end
 function S.FromRehearsal(p)
     if type(p)~="table" or p.scope~="SIMULATED" then return nil end
     local m=Event(p,p.role~="host",true)
-    if m then m.rehearsal=true end
+    if m then
+        m.rehearsal=true
+        if not m.name:find("SIMULATED",1,true) then m.name="SIMULATED - "..m.name end
+    end
     return m
 end
 function S.FromProjection(p)

@@ -149,7 +149,7 @@ function H.New(parent,callbacks)
         box:SetScript("OnClick",function()
             W.OpenChoices(box,options,selected,function(k)Select(k);Dirty()end)
         end)
-        controls[key]={label=label,box=box,parent=p,choice=true,icon=icon and chrome.Art(p,icon)}
+        controls[key]={label=label,box=box,parent=p,choice=true,select=Select,icon=icon and chrome.Art(p,icon)}
     end
     local function ClearFocus()
         for _,control in pairs(controls) do
@@ -226,7 +226,8 @@ function H.New(parent,callbacks)
     end
     local save=chrome.Action(footer,false,21)
     local publish=chrome.Action(footer,true,23)
-    save.label:SetText(callbacks.rehearsal and "Save Test Draft" or "Save Draft");publish.label:SetText(callbacks.rehearsal and "Publish Locally" or "Publish Tournament")
+    save.label:SetText("Save Draft");publish.label:SetText("Publish Tournament")
+    if callbacks.rehearsal then save.label:SetText("Save Test Draft");publish.label:SetText("Publish Locally") end
     ns.Tooltips.Bind(save,{title="Save Draft",detail="Validate and keep this draft in your current session. It will not be published."})
     local function SaveForm()
         local form=ReadForm();ClearFocus();W.CloseChoices()
@@ -265,7 +266,10 @@ function H.New(parent,callbacks)
     function D.ResetRehearsal(form)
         if not callbacks.rehearsal then return end
         controls.meeting.token=form.meeting;selectedUTC=form.startUTC or ""
-        for k,c in pairs(controls) do if not c.choice and not c.calendar and not c.meeting then c.box:SetText(form[k] or "") end end
+        for k,c in pairs(controls) do
+            if c.choice then c.select(form[k])
+            elseif not c.calendar and not c.meeting then c.box:SetText(form[k] or "") end
+        end
         Dirty()
     end
     function D.Show(width,currentScope,key)
