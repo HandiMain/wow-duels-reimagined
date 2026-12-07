@@ -1049,19 +1049,25 @@ function L.LobbyContext()
     if not p or not p.event or not p.now or p.event.state=="cancelled" or (p.role=="player" and not p.member) then return nil end
     if p.event.state=="completed" and (not p.finishedAt or p.now>p.finishedAt+120) then return nil end
     local members={}
-    for _,m in ipairs(p.roster or {})do members[m.guid]={name=m.name,checkedIn=m.checkedIn==true} end
-    members[p.event.owner]={name=p.event.organizer,host=true}
-    members[active.actor.guid]=members[active.actor.guid] or {name=active.actor.name,checkedIn=p.member and p.member.checkedIn==true}
+    for _,m in ipairs(p.roster or {})do members[m.guid]={guid=m.guid,name=m.name,level=m.level,checkedIn=m.checkedIn==true} end
+    members[p.event.owner]={guid=p.event.owner,name=p.event.organizer,host=true}
+    members[active.actor.guid]=members[active.actor.guid] or {guid=active.actor.guid,name=active.actor.name,level=active.actor.level,checkedIn=p.member and p.member.checkedIn==true}
     -- Presentation only: use observed group identity, never an inferred class.
+    local identities={}
     local roster=Roster()
     for _,m in ipairs(roster and roster.members or {})do
         local row=members[m.guid]
         if row and row.name==m.fullName then row.class=m.classFile;row.online=m.online end
+        -- Partial registration snapshots may omit other registered players.
+        -- Display metadata only: never add these identities to membership.
+        if type(m.fullName)=="string" and type(m.classFile)=="string" then
+            identities[m.fullName]={class=m.classFile}
+        end
     end
     local self=Group.ReadCompetitiveIdentity("player")
     if self and self.guid==active.actor.guid then members[self.guid].class=self.class;members[self.guid].online=true end
     return {event=p.event.id,role=p.role,owner=p.event.owner,me=active.actor.guid,name=active.actor.name,title=p.event.draft.name,
-        members=members,count=p.event.count,capacity=p.event.draft.capacity,online=p.canCommunicate==true,now=p.now,
+        members=members,identities=identities,count=p.event.count,capacity=p.event.draft.capacity,online=p.canCommunicate==true,now=p.now,
         meeting=p.event.draft.meeting,finalized=p.finalized,rosterComplete=p.role=="host" or p.roster~=nil,
         bestOf=p.event.draft.bestOf,location=p.event.draft.location,startAt=p.event.draft.startAt,
         checkin=p.role=="player" and p.member and not p.member.checkedIn and not p.bracket and p.now>=p.event.draft.startAt-1800 and p.now<p.event.draft.startAt,

@@ -138,8 +138,11 @@ function L.Rehearsal(resolver,clock)
     local function ctx(role)
         local p=resolver();if not p or p.scope~="SIMULATED" or not p.event or p.role=="player" and not p.member then return nil end
         local members={}
-        for _,m in ipairs(p.roster or {})do members[m.guid]={name=m.name,checkedIn=m.checkedIn}end
-        members[p.event.owner]={name=p.event.organizer,host=true}
+        -- Explicitly fictional, display-only class assignments for the
+        -- temporary visual rehearsal; never supply classes to live rooms.
+        local sampleClasses={"MAGE","WARRIOR","DRUID","ROGUE","PRIEST","HUNTER","WARLOCK","SHAMAN"}
+        for i,m in ipairs(p.roster or {})do members[m.guid]={guid=m.guid,name=m.name,level=m.level,checkedIn=m.checkedIn,class=sampleClasses[(i-1)%#sampleClasses+1]}end
+        members[p.event.owner]={guid=p.event.owner,name=p.event.organizer,host=true,class="PALADIN"}
         if p.role=="player" then peerID=p.member.guid
         elseif not peerID or not members[peerID] then
             local ids={};for guid in pairs(members)do if guid~=p.event.owner then ids[#ids+1]=guid end end

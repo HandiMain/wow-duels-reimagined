@@ -291,7 +291,7 @@ do
         local f={kind=kind,name=name,parent=parent,shown=true,w=100,h=100,text="",scripts={},level=parent and (parent.level or 0)+1 or 1,scroll=0}
         nodes[#nodes+1]=f
         local function nop()end
-        for _,k in ipairs({"ClearAllPoints","SetPoint","SetJustifyH","SetJustifyV","SetWordWrap","SetTextColor","SetTexture","SetTexCoord","SetAlpha","EnableMouseWheel","EnableMouse","SetAutoFocus","SetMaxBytes","SetFont","SetTextInsets","RegisterForClicks","SetToplevel","SetClampedToScreen","SetMovable","RegisterForDrag","SetResizable","SetResizeBounds","SetNormalTexture","SetHighlightTexture","SetPushedTexture","RegisterEvent","SetScrollChild"})do f[k]=nop end
+        for _,k in ipairs({"ClearAllPoints","SetPoint","SetAllPoints","SetColorTexture","SetJustifyH","SetJustifyV","SetWordWrap","SetTextColor","SetTexture","SetTexCoord","SetAlpha","EnableMouseWheel","EnableMouse","SetAutoFocus","SetMaxBytes","SetFont","SetTextInsets","RegisterForClicks","SetToplevel","SetClampedToScreen","SetMovable","RegisterForDrag","SetResizable","SetResizeBounds","SetNormalTexture","SetHighlightTexture","SetPushedTexture","RegisterEvent","SetScrollChild"})do f[k]=nop end
         function f:SetSize(w,h)self.w=w;self.h=h end
         function f:SetWidth(w)self.w=w end
         function f:SetHeight(h)self.h=h;if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self)end end
@@ -347,16 +347,28 @@ do
         end end
         error("Missing lobby button "..label)
     end
+    RAID_CLASS_COLORS={PALADIN={r=.96,g=.55,b=.73},MAGE={r=.25,g=.78,b=.92}}
+    CLASS_ICON_TCOORDS={PALADIN={0,.25,0,.25},MAGE={.25,.5,0,.25}}
+    local identity={members={H={name="Host-Realm",host=true,class="PALADIN"},A={name="Mage Surname",class="MAGE"}},identities={["Partial-Realm"]={class="MAGE"}}}
+    assert(U.NameColor(identity,"Host-Realm")[1]==.96)
+    assert(U.NameColor(identity,"Partial-Realm")[1]==.25)
+    assert(U.NameColor(identity,"Unknown")==ns.Style.color.text)
+    assert(U.NameLabel(identity,"Host-Realm","A"):find("[Host-Realm]|r",1,true))
+    assert(U.NameLabel(identity,"Host-Realm","A"):find("HOST  ANNOUNCEMENT",1,true))
+    assert(U.NameLabel(identity,"Mage Surname"):find("[Mage Surname]",1,true))
     local full=FindButton("Float",parent)
     FindButton("Test peer",parent):Fire("OnClick")
+    local divider=false
+    for _,node in ipairs(nodes)do if node.text=="NEW MESSAGES" and node.shown then divider=true end end
+    assert(divider,"Unread divider must use safe plain text")
     full:Fire("OnClick")
     local float
     for _,f in ipairs(nodes)do if f.name=="DuelsReimaginedTournamentChat"then float=f;break end end
     assert(float and float.shown and float.strata=="DIALOG" and float.level>main.level and float.raised)
     full:Fire("OnClick");assert(float.shown,"Float must raise, not silently toggle closed")
-    local minus=FindButton("−",float);minus:Fire("OnClick");assert(float.shown and float.h==65)
+    local minus=FindButton("-",float);minus:Fire("OnClick");assert(float.shown and float.h==65)
     FindButton("+",float):Fire("OnClick");assert(float.h>=480)
-    local head=FindButton("−",float).parent
+    local head=FindButton("-",float).parent
     head:Fire("OnDragStart");assert(float.moving);head:Fire("OnDragStop");assert(not float.moving)
     U.HideFloating();assert(not float.shown)
     full:Fire("OnClick");assert(float.shown)

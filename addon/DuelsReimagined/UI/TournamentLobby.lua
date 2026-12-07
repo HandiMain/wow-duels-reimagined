@@ -114,13 +114,13 @@ local function New(parent,floating)
     v.match=Button(v.event,"View Match",function()OpenMatch(v)end,true)
     v.latest=Button(v.chat,"Latest",function()local m=Model(v);if m then m.Read()end;v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange());U.Refresh()end)
     v.clear=Button(v.chat,"Clear reply",function()local m=Model(v);if m then m.Reply(nil)end end)
-    v.toggle=Button(v.head,floating and "−" or "Float",function()
+    v.toggle=Button(v.head,floating and "-" or "Float",function()
         if floating then v.minimized=not v.minimized
             if v.minimized then v.expandedH=f:GetHeight();f:SetHeight(65)else f:SetHeight(v.expandedH or 490)end
             U.Refresh()
         else U.ToggleFloating(v.simulated)end
     end)
-    v.close=Button(v.head,floating and "X" or "Clear",function()
+    v.close=Button(v.head,floating and "X" or "Clear reply",function()
         if floating then f:Hide()else local m=Model(v);if m then m.Reply(nil)end end
     end)
     if floating then
@@ -153,35 +153,69 @@ function U.Columns(w,floating)
     local right=w>=640 and math.min(226,math.floor(w*.28)) or 0
     return left,right,w-24-left-right-(left>0 and 8 or 0)-(right>0 and 8 or 0)
 end
-local function NameColor(p,name)
-    for _,m in pairs(p.members)do
-        if m.name==name then
-            if m.host then return C.gold end
-            local c=type(m.class)=="string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
-            if c and type(c.r)=="number" and type(c.g)=="number" and type(c.b)=="number" then return {c.r,c.g,c.b,1}end
-            return C.pale
-        end
-    end
-    return C.pale
+local function Member(p,name)
+    for _,m in pairs(p.members or {})do if m.name==name then return m end end
+end
+local function Class(p,name)
+    local m=Member(p,name)
+    local observed=p.identities and p.identities[name]
+    return m and m.class or observed and observed.class
+end
+function U.NameColor(p,name)
+    local class=Class(p,name)
+    local c=type(class)=="string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if c and type(c.r)=="number" and type(c.g)=="number" and type(c.b)=="number" then return {c.r,c.g,c.b,1}end
+    return C.text
+end
+local function EscapeColor(c)
+    return string.format("|cff%02x%02x%02x",math.floor(c[1]*255+.5),math.floor(c[2]*255+.5),math.floor(c[3]*255+.5))
+end
+local function SafeName(name)return tostring(name or ""):gsub("|","||")end
+function U.NameLabel(p,name,kind)
+    local m=Member(p,name)
+    local tag=(m and m.host and "  HOST" or "")..(kind=="P" and "  PINNED" or kind=="A" and "  ANNOUNCEMENT" or "")
+    return EscapeColor(U.NameColor(p,name)).."["..SafeName(name).."]|r"..(tag~="" and EscapeColor(C.gold)..tag.."|r" or "")
+end
+local function ClassIcon(t,p,name)
+    local class=Class(p,name)
+    local uv=type(class)=="string" and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+    if uv then t:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes");t:SetTexCoord(unpack(uv))
+    else local c=crops.swords;t:SetTexture(ART);t:SetTexCoord(c[1]/1024,(c[1]+c[3])/1024,c[2]/512,(c[2]+c[4])/512)end
+end
+local function Inspect(v,name)
+    local model=Model(v);local p=model and model.Snapshot()
+    local m=p and Member(p,name)
+    if not m or not m.guid or not ns.CompetitiveUI or not ns.CompetitiveUI.OpenTournamentPlayerCard then return end
+    if v.floating then v.frame:Hide()end
+    ns.CompetitiveUI.OpenTournamentPlayerCard(m,p.title,p.simulation and "SIMULATED" or "TOURNAMENT")
+end
+local function NameButton(p)
+    local b=CreateFrame("Button",nil,p);b.label=Text(b,14,C.text)
+    b.label:SetAllPoints(b);b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    return b
+end
+local function BindName(b,v,name)
+    b:SetScript("OnClick",function(_,button)
+        local m=Model(v);if not m then return end
+        if button=="RightButton" then m.Mute(name)else Inspect(v,name)end
+    end)
 end
 local function PaintRoster(v,p,w,h)
     local f=v.roster
-    Label(v.rosterTitle,f,12,10,w-24,24,"Participants · "..p.count.."/"..p.capacity)
-    Label(v.rosterNote,f,12,38,w-24,30,p.rosterComplete and "Organizer & registered players" or "Partial roster · awaiting snapshot")
+    Label(v.rosterTitle,f,12,10,w-24,24,"Participants - "..p.count.."/"..p.capacity)
+    Label(v.rosterNote,f,12,38,w-24,30,p.rosterComplete and "Organizer & registered players" or "Partial roster - awaiting snapshot")
     At(v.rosterScroll,f,8,72,w-16,h-80)
     local rows={};for _,m in pairs(p.members)do rows[#rows+1]=m end
     table.sort(rows,function(a,b)if a.host~=b.host then return a.host==true end;return a.name<b.name end)
     for i,m in ipairs(rows)do
         local r=v.people[i]
-        if not r then r=Panel(v.rosterContent,C.nav,C.border);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,13,C.pale);r.state=Text(r,11,C.muted);v.people[i]=r end
+        if not r then r=Panel(v.rosterContent,C.nav,C.border);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=NameButton(r);r.state=Text(r,11,C.muted);v.people[i]=r end
         At(r,v.rosterContent,0,(i-1)*49,w-22,45)
         At(r.icon,r,7,9,26,26)
-        local uv=type(m.class)=="string" and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
-        if uv then r.icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes");r.icon:SetTexCoord(unpack(uv))
-        else local c=crops.swords;r.icon:SetTexture(ART);r.icon:SetTexCoord(c[1]/1024,(c[1]+c[3])/1024,c[2]/512,(c[2]+c[4])/512)end
-        Label(r.name,r,40,5,w-68,18,m.name,NameColor(p,m.name))
+        ClassIcon(r.icon,p,m.name)
+        At(r.name,r,40,5,w-48,18);r.name.label:SetText(U.NameLabel(p,m.name));BindName(r.name,v,m.name)
         local state=m.host and "Organizer" or m.checkedIn and "Checked in" or "Registered"
-        if m.online==false then state=state.." · Offline" end
+        if m.online==false then state=state.." - Offline" end
         Label(r.state,r,40,23,w-68,17,state,m.online~=false and m.checkedIn and green or C.muted)
         r:Show()
     end
@@ -195,15 +229,17 @@ local function PaintMessages(v,p,w,h)
         local r=v.rows[i]
         if not r then
             r=CreateFrame("Button",nil,v.content);S.Skin(r,C.nav,{corner=5,edge=C.border,shine=.04,shade=.10,rim=.45})
-            r.name=Text(r,14,C.pale);r.time=Text(r,11,C.muted);r.body=Text(r,14,C.text);r.quote=Text(r,12,C.muted);r.unread=Text(r,12,C.gold)
+            r.name=NameButton(r);r.icon=r:CreateTexture(nil,"ARTWORK");r.time=Text(r,11,C.muted);r.body=Text(r,14,C.text);r.quote=Text(r,12,C.muted);r.unread=Text(r,12,C.gold)
+            r.unreadLeft=r:CreateTexture(nil,"ARTWORK");r.unreadRight=r:CreateTexture(nil,"ARTWORK")
+            for _,line in ipairs({r.unreadLeft,r.unreadRight})do line:SetColorTexture(C.gold[1],C.gold[2],C.gold[3],.65)end
             r.unread:SetJustifyH("CENTER")
             r:RegisterForClicks("LeftButtonUp","RightButtonUp");v.rows[i]=r
         end
         local new=m.id==p.firstUnread
         local offset=new and 23 or 0
-        local header=m.name..(p.members[p.owner] and m.name==p.members[p.owner].name and " · Organizer" or "")..(m.kind=="P" and " · PINNED" or m.kind=="A" and " · ANNOUNCEMENT" or "")
+        local header=U.NameLabel(p,m.name,m.kind)
         local quoted=""
-        if m.reply~="-" then for _,q in ipairs(p.messages)do if q.id==m.reply then quoted="Reply to "..q.name..": "..q.text;break end end end
+        if m.reply~="-" then for _,q in ipairs(p.messages)do if q.id==m.reply then quoted="Reply to "..U.NameLabel(p,q.name)..": "..q.text;break end end end
         local textW=math.max(60,w-24)
         local function Measure(t,value)
             t:SetWidth(textW);t:SetHeight(0);t:SetText(value)
@@ -214,8 +250,12 @@ local function PaintMessages(v,p,w,h)
         local bh=math.max(18,Measure(r.body,m.text))
         local rh=offset+27+qh+bh+8
         At(r,v.content,0,y,w,rh)
-        Label(r.unread,r,10,4,w-20,19,"──── NEW MESSAGES ────");r.unread:SetShown(new)
-        Label(r.name,r,10,7+offset,w-86,20,header,NameColor(p,m.name))
+        Label(r.unread,r,(w-128)/2,4,128,19,"NEW MESSAGES");r.unread:SetShown(new)
+        local lineW=math.max(1,(w-150)/2)
+        At(r.unreadLeft,r,10,13,lineW,1);At(r.unreadRight,r,w-10-lineW,13,lineW,1)
+        r.unreadLeft:SetShown(new);r.unreadRight:SetShown(new)
+        At(r.icon,r,10,6+offset,18,18);ClassIcon(r.icon,p,m.name)
+        At(r.name,r,34,7+offset,w-110,20);r.name.label:SetText(header);BindName(r.name,v,m.name)
         Label(r.time,r,w-62,8+offset,56,19,type(m.time)=="number" and date("%H:%M",m.time) or "")
         Label(r.quote,r,14,27+offset,textW,qh,quoted);r.quote:SetShown(qh>0)
         Label(r.body,r,10,27+offset+qh,textW,bh+2,m.text)
@@ -233,10 +273,10 @@ end
 local function Paint(v,p,w,h)
     local f=v.frame;local left,right,cw=U.Columns(w,v.floating)
     At(v.head,f,5,5,w-10,59);At(v.logo,v.head,9,11,38,34)
-    Label(v.title,v.head,57,6,w-190,25,(p.simulation and "TEST LOBBY · " or "")..p.title)
-    Label(v.status,v.head,57,33,w-190,19,p.simulation and "SIMULATED · local messages only" or p.online and "Tournament lobby · transport available" or "Read-only · communication unavailable",p.online and green or C.muted)
-    At(v.toggle,v.head,w-128,14,68,29);At(v.close,v.head,w-54,14,35,29)
-    v.toggle.label:SetText(v.floating and (v.minimized and "+" or "−") or "Float")
+    Label(v.title,v.head,57,6,w-225,25,(p.simulation and "TEST LOBBY - " or "")..p.title)
+    Label(v.status,v.head,57,33,w-225,19,p.simulation and "SIMULATED - local messages only" or p.online and "Tournament lobby - transport available" or "Read-only - communication unavailable",p.online and green or C.muted)
+    At(v.toggle,v.head,w-154,14,68,29);At(v.close,v.head,w-80,14,61,29)
+    v.toggle.label:SetText(v.floating and (v.minimized and "+" or "-") or "Float")
     if v.minimized then
         v.info:Hide();v.chat:Hide();v.roster:Hide();if v.grip then v.grip:Hide()end;f:Show();return
     end
@@ -246,8 +286,8 @@ local function Paint(v,p,w,h)
     if left>0 then
         At(v.info,f,x,68,left,ph);At(v.crest,v.info,(left-90)/2,14,90,75)
         Label(v.eventName,v.info,10,99,left-20,53,p.title)
-        local dateText=type(p.startAt)=="number" and date("%b %d · %H:%M",p.startAt) or "Schedule unavailable"
-        Label(v.infoText,v.info,13,157,left-26,130,"1v1 · Single elimination\n"..(p.bestOf and "Best of "..p.bestOf.."\n" or "")..p.count.."/"..p.capacity.." registered\n"..dateText.."\n"..(p.location or "Meeting point unavailable"))
+        local dateText=type(p.startAt)=="number" and date("%b %d - %H:%M",p.startAt) or "Schedule unavailable"
+        Label(v.infoText,v.info,13,157,left-26,130,"1v1 - Single elimination\n"..(p.bestOf and "Best of "..p.bestOf.."\n" or "")..p.count.."/"..p.capacity.." registered\n"..dateText.."\n"..(p.location or "Meeting point unavailable"))
         At(v.banner,v.info,8,math.max(292,ph-83),left-16,72);v.banner:SetShown(ph>=380)
         x=x+left+8
     end
@@ -275,9 +315,11 @@ local function Paint(v,p,w,h)
     local footer=106;local chatH=math.max(38,ph-y-footer)
     At(v.scroll,chat,8,y,iw,chatH);PaintMessages(v,p,math.max(1,iw-10),chatH)
     At(v.latest,chat,iw-68,ph-101,76,23);v.latest.label:SetText(p.unread>0 and p.unread.." new" or "Latest")
-    Label(v.note,chat,9,ph-101,iw-85,24,p.pending and ("Message: "..p.pending.status) or p.reply and "Reply selected" or "Click message to reply · right-click to mute.")
+    local replyHint
+    if p.reply then for _,m in ipairs(p.messages)do if m.id==p.reply then replyHint="Replying to "..U.NameLabel(p,m.name);break end end end
+    Label(v.note,chat,9,ph-101,iw-85,24,p.pending and ("Message: "..p.pending.status) or replyHint or "Name: profile / Message: reply / Right-click: mute.")
     At(v.edit,chat,8,ph-73,iw-79,31);At(v.send,chat,iw-65,ph-73,72,31)
-    At(v.placeholder,chat,18,ph-72,iw-100,29);v.placeholder:SetText("Type a message to the tournament…")
+    At(v.placeholder,chat,18,ph-72,iw-100,29);v.placeholder:SetText("Type a message to the tournament...")
     if not v.edit:HasFocus() and v.edit:GetText()~=p.draft then v.edit:SetText(p.draft)end
     v.placeholder:SetShown(v.edit:GetText()=="" and not v.edit:HasFocus())
     local can=CanInput(p)==true and (p.role=="host" or not p.mode) and not p.pending
