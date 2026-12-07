@@ -199,7 +199,7 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     end
     local parent=widget and widget:GetParent()
     local category=parent and parent.optionsCategory or "Options"
-    if key=="showTooltips" then category="Window Behavior"
+    if key=="showTooltips" or key=="playerTooltipEnabled" then category="Window Behavior"
     elseif key=="showdownCountdown" then category="Combat Visuals"
     elseif key=="notificationSounds" or key=="previewBoundarySound" or key=="boundarySoundPack" or key=="boundarySound" or key=="interfaceSoundChannel"
         or key:find("Sound",1,true) or key:find("AudioChannel",1,true) then category="Sounds" end
@@ -439,15 +439,8 @@ notificationsCard.interfaceAudio.channel=Widgets.ChoiceRow(notificationsCard,"In
     function()Settings.Reset("interfaceSoundChannel")end,false)
 MarkPosition(notificationsCard.interfaceAudio.channel,notificationsCard,-210)
 RegisterOption("interfaceSoundChannel","Interface sound channel","Choose Effects, Master, Ambience, Music or Dialog.","interface",notificationsCard.interfaceAudio.channel)
-do
-    local key="playerTooltipMode"
-    local title="Player duel summary"
-    local help="Add your recorded duel history to native player tooltips. Supports Horizon Insight; no network requests on hover."
-    local row=Widgets.ChoiceRow(typographyCard,title,help,function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,false)
-    typographyCard.playerTooltipMode=row
-    MarkPosition(row,typographyCard,-120)
-    RegisterOption(key,title,help,"interface",row)
-end
+typographyCard.playerTooltipEnabled=AddToggle(typographyCard,"interface","playerTooltipEnabled","Player duel summary",
+    "Show your recorded duel history in native player tooltips. No network requests on hover.",-120,false)
 
 local notifyRow=AddToggle(hudNotificationsCard,"widget","notificationEnabled","Show notifications",
     "Show cards while the Duel HUD is visible or folded. Hiding the HUD disables notifications. Never interrupts duels or combat.",-174,false)
@@ -661,7 +654,7 @@ do
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
-            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipMode),E(notificationsCard.featureHints),
+            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(notificationsCard.featureHints),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
@@ -1167,11 +1160,6 @@ function Options.Refresh()
     local compartmentAvailable = AddonCompartmentFrame and
         type(AddonCompartmentFrame.RegisterAddon) == "function"
     Options.RefreshIntegrations()
-    do
-        local row=typographyCard.playerTooltipMode
-        row:SetChoices({{key="always",label="Always"},{key="shift",label="Hold Shift"},{key="disabled",label="Disabled"}},Settings.Get("playerTooltipMode"))
-        row:SetModified(Settings.IsModified("playerTooltipMode"));row.resetIcon:SetVertexColor(unpack(C.gold))
-    end
     for _, entry in ipairs(rows) do
         local widget = entry.widget
         widget:RefreshColors()

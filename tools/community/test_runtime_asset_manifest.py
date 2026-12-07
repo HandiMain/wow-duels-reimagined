@@ -124,7 +124,17 @@ class RuntimeAssetManifestTests(unittest.TestCase):
                              "First Concept", "CommunityConcept"):
                 if obsolete == "Horizon":
                     # HorizontalScroll is a Blizzard API, not an addon brand.
-                    self.assertNotRegex(body, r"\bHorizon(?:Suite|UI)?\b", str(path))
+                    # Explicitly approved H18 integration: only functional API
+                    # identifiers in its adapter and status copy in Options.
+                    checked = body
+                    relative = path.relative_to(ADDON).as_posix()
+                    if relative == "UI/PlayerDuelTooltip.lua":
+                        checked = checked.replace("_G.HorizonSuite", "_G.Provider")
+                        checked = checked.replace('"HorizonSuite"', '"Provider"')
+                    elif relative == "UI/Options.lua":
+                        for phrase in ("Horizon Suite", "Horizon tooltip styling", "Horizon Insight"):
+                            checked = checked.replace(phrase, "Provider")
+                    self.assertNotRegex(checked, r"\bHorizon(?:Suite|UI)?\b", str(path))
                 else:
                     self.assertNotIn(obsolete, body, str(path))
 

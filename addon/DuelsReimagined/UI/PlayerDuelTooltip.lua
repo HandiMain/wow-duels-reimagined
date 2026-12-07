@@ -100,10 +100,10 @@ local function HeaderPresent(t)
     end
     return false
 end
-local function Mode()return ns.Settings.Get("playerTooltipMode")end
+local function Enabled()return ns.Settings.Get("playerTooltipEnabled")==true end
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
-local function Add(t,id,shift)
-    if not Safe(t) or Mode()=="disabled" or Mode()=="shift" and not shift then return false end
+local function Add(t,id)
+    if not Safe(t) or not Enabled() then return false end
     local row=Lookup(id)
     local receipt=ns.PublicProfile and ns.PublicProfile.Cached and ns.PublicProfile.Cached(id)
     -- Cached public appearance/aggregate is a reply, not a rank or rating.
@@ -121,12 +121,10 @@ local function Add(t,id,shift)
             local loss=outcome=="lost" or outcome=="fled"
             t:AddDoubleLine("Last recorded duel",outcomes[outcome],.82,.82,.82,win and .54 or 1,loss and .44 or win and .83 or .82,loss and .43 or win and .43 or .82)
         end
-        if shift then
-            if row.rate then t:AddDoubleLine("Win rate (decided duels)",string.format("%.1f%%",row.rate*100),.82,.82,.82,1,1,1)end
-            if row.unknown>0 then t:AddDoubleLine("Unknown results",tostring(row.unknown),.82,.82,.82,.75,.75,.75)end
-            if row.streak~=0 then t:AddDoubleLine("Current decisive streak",math.abs(row.streak)..(row.streak>0 and "W" or "L"),.82,.82,.82,1,1,1)end
-            if row.wins+row.losses>=ns.Rivalries.MIN_ENCOUNTERS then t:AddLine("Familiar rival",.85,.70,.42)end
-        else t:AddLine("Hold Shift for details",.58,.58,.58)end
+        if row.rate then t:AddDoubleLine("Win rate (decided duels)",string.format("%.1f%%",row.rate*100),.82,.82,.82,1,1,1)end
+        if row.unknown>0 then t:AddDoubleLine("Unknown results",tostring(row.unknown),.82,.82,.82,.75,.75,.75)end
+        if row.streak~=0 then t:AddDoubleLine("Current decisive streak",math.abs(row.streak)..(row.streak>0 and "W" or "L"),.82,.82,.82,1,1,1)end
+        if row.wins+row.losses>=ns.Rivalries.MIN_ENCOUNTERS then t:AddLine("Familiar rival",.85,.70,.42)end
     end
     if receipt then t:AddLine("Addon profile reply (cached)",.57,.79,.55)end
     local i=Insight()
@@ -158,7 +156,7 @@ local function CurrentIdentity(t)
     return Identity(t,nil)
 end
 local function Queue(t,data)
-    if Mode()=="disabled" then return end
+    if not Enabled() then return end
     local id,unit=Identity(t,data)
     if not id then Cancel();return end
     if pending and lastGuid==id and lastUnit==unit then return end
@@ -170,7 +168,7 @@ local function Queue(t,data)
         if not Safe(t) or Read(t.IsShown,t)~=true then return end
         local current=CurrentIdentity(t)
         if current~=id then return end
-        local ok,added=pcall(Add,t,id,Read(IsShiftKeyDown)==true)
+        local ok,added=pcall(Add,t,id)
         if ok and added then
             -- Native refresh sizing only; never Show a hidden tooltip.
             if Read(t.IsShown,t)==true then pcall(t.Show,t)end
@@ -198,7 +196,7 @@ function T.Register()
 end
 local function RefreshVisible()
     if not Safe(GameTooltip) or Read(GameTooltip.IsShown,GameTooltip)~=true or not CurrentIdentity(GameTooltip) then return end
-    -- Insight v6.17 owns its own Shift rebuild. Avoid a competing rebuild.
+    -- Insight owns its own rebuild. Avoid a competing rebuild.
     if Insight() then return end
     if type(GameTooltip.RefreshData)=="function" then pcall(GameTooltip.RefreshData,GameTooltip)end
 end
@@ -208,11 +206,10 @@ function T.PreferenceChanged()
     RefreshVisible()
 end
 local f=CreateFrame("Frame")
-for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","MODIFIER_STATE_CHANGED","ADDON_LOADED"})do f:RegisterEvent(e)end
+for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","ADDON_LOADED"})do f:RegisterEvent(e)end
 f:SetScript("OnEvent",function(self,e,key)
     if e=="PLAYER_LOGIN" then T.Register();self:UnregisterEvent(e)
     elseif e=="PLAYER_ENTERING_WORLD" then Cancel();T.InvalidateHistory()
     elseif e=="PLAYER_REGEN_DISABLED" then Cancel()
-    elseif e=="MODIFIER_STATE_CHANGED" and (key=="LSHIFT" or key=="RSHIFT") then RefreshVisible()
     elseif e=="ADDON_LOADED" and key=="HorizonSuite" and ns.Options and ns.Options.RefreshIntegrations then ns.Options.RefreshIntegrations()end
 end)

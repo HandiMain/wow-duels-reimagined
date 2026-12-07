@@ -157,6 +157,7 @@ local boolDefaults = {
     duelDefeatSounds = true,
     warGamesConsent = false,
     showTooltips = true,
+    playerTooltipEnabled = true,
     notificationEnabled = true,
     notificationSounds = true,
     showGameMenuButton = true,
@@ -200,11 +201,7 @@ local function IsMatchPreference(key)
     return key == "matchFont"
 end
 
-local function TooltipMode(v)
-    if v=="always" or v=="shift" or v=="disabled" then return v end
-end
 function Settings.GetDefault(key)
-    if key=="playerTooltipMode" then return "always" end
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
     if boundaryChoices[key] then return boundaryChoices[key][1] end
@@ -1039,7 +1036,6 @@ end
 function Settings.Get(key)
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     local db = ReadDB()
-    if key=="playerTooltipMode" then return TooltipMode(db and db[key]) or "always" end
     if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
     if boundaryChoices[key] then return BoundaryChoice(key,db and db[key]) or boundaryChoices[key][1] end
     if key=="boundarySoundPack" then
@@ -1249,13 +1245,6 @@ end
 
 function Settings.Set(key, value)
     if fixedPreferences[key]~=nil then return end
-    if key=="playerTooltipMode" then
-        if not TooltipMode(value) then return end
-        local db=WriteDB();if db[key]==value then return end;db[key]=value
-        if ns.PlayerDuelTooltip then ns.PlayerDuelTooltip.PreferenceChanged() end
-        if ns.Options and ns.Options.Refresh then ns.Options.Refresh()end
-        return
-    end
     if key=="interfaceSoundChannel" then
         if type(value)~="string" or not allowedCountdownChannels[value] then return end
         local db=WriteDB();if db[key]==value then return end;db[key]=value
@@ -1484,6 +1473,9 @@ function Settings.Set(key, value)
         if ns.OpponentDiscovery and ns.OpponentDiscovery.PublishOffer then ns.OpponentDiscovery.PublishOffer() end
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "playerTooltipEnabled" then
+        if ns.PlayerDuelTooltip then ns.PlayerDuelTooltip.PreferenceChanged() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "showTooltips" then
         if not value and ns.Tooltips then ns.Tooltips.Hide(nil, true) end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
@@ -1525,6 +1517,9 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     -- Public profile appearance no longer has a player preference.
     db.shareDuelistProfile = nil
     for key in pairs(fixedPreferences) do db[key]=nil end
+    -- Preserve an explicit off choice from the initial tooltip build.
+    if type(db.playerTooltipEnabled)~="boolean" and db.playerTooltipMode=="disabled" then db.playerTooltipEnabled=false end
+    db.playerTooltipMode=nil
     for key, default in pairs(boolDefaults) do
         if IsMatchPreference(key) then
             -- Keep nil for automatic detection. Legacy true/false choices
