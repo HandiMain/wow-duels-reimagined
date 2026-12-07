@@ -179,6 +179,9 @@ local function DeferredTotal()
 end
 assert(loadfile(base.."Core/CareerMilestones.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CareerMilestonesUI.lua"))("DuelsReimagined",ns)
+-- Load the real shared presentation dependency in production TOC order.
+assert(loadfile(base.."Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
+assert(loadfile(base.."UI/RefreshQueue.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 -- The actual UI controller supplies authoritative slots and division text
@@ -220,6 +223,26 @@ local function HasText(t)
 end
 assert(HasText("Placement Matches") and HasText("0 / 5 completed"))
 assert(HasText("Unique opponents: 0 / 3"))
+do
+    -- The real page and real queue share one owner. Only timer/frames are mocks.
+    local savedTimer,savedCombat=C_Timer,InCombatLockdown
+    local scheduled={}
+    InCombatLockdown=function()return false end
+    C_Timer={NewTimer=function(delay,fn)
+        assert(delay==0)
+        local t={fn=fn};function t:Cancel()self.cancelled=true end
+        scheduled[#scheduled+1]=t;return t
+    end}
+    U.RequestRefresh();U.RequestRefresh()
+    assert(#scheduled==1 and U.dataDirty,"one pending refresh")
+    scheduled[1].fn();assert(not U.dataDirty,"visible page repainted")
+    U.RequestRefresh();assert(#scheduled==2 and U.dataDirty)
+    U.Show(nil);assert(scheduled[2].cancelled,"hidden page cancels queued repaint")
+    scheduled[2].fn();assert(U.dataDirty,"obsolete callback must not consume dirty state")
+    U.Show("overview");assert(not U.dataDirty and HasText("0 / 5 completed"))
+    C_Timer,InCombatLockdown=savedTimer,savedCombat
+    print("H27 competitive real-page mock: PASS (batch, hide, stale callback, fresh reopen)")
+end
 do
     local hall=assert(registeredPages["Competitive / Welcome to the Hall"])
     local placement,stats,activity,graph

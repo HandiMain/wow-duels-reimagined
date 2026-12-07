@@ -54,7 +54,9 @@ class AddonStatusUIContracts(unittest.TestCase):
         self.assertIn('Status.GetPageScroll', page)
         self.assertIn('Status.SetPageScroll', page)
         self.assertIn('Widgets.ScrollBar(scroll', page)
-        self.assertIn('for i = count + 1, #rows do rows[i]:Hide()', page)
+        # Recycled rows must disappear and release stale tooltip identity.
+        self.assertIn('for i=count+1,#rows do', page)
+        self.assertIn('if rows[i]:IsShown() then rows[i]:Hide();rows[i].member=nil', page)
         self.assertIn('CLASS_ICON_TCOORDS', page)
         for disallowed in ('C_ChatInfo.SendAddonMessage', 'RegisterAddonMessagePrefix',
                            'DuelsReimaginedDB', 'SetScript("OnUpdate"', "WarGames",

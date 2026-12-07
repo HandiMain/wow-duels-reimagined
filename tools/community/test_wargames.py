@@ -167,7 +167,13 @@ class WarGamesTests(unittest.TestCase):
         self.assertNotIn('canvas:SetWidth(w)\n',ui)
         self.assertEqual(ui.count('vs:SetPoint("CENTER",canvas,"TOPLEFT",w/2,-145)'),2)
         self.assertIn('root:HookScript("OnSizeChanged"',ui)
-        self.assertIn('C_Timer.After(0,function()',ui)
+        # The shared one-shot queue now owns the initial next-frame reflow.
+        self.assertIn('ns.UIRefresh.Register("War Games layout"',ui)
+        self.assertIn('local function RequestLayout()ns.UIRefresh.Request("War Games layout")end',ui)
+        first_show=ui.split('root:SetScript("OnShow",function()',1)[1].split('root:SetScript("OnHide"',1)[0]
+        self.assertIn('RequestLayout()',first_show)
+        self.assertIn('C_Timer.NewTimer(0,fn)',src("UI/RefreshQueue.lua"))
+        self.assertIn('ns.UIRefresh.Cancel("War Games layout")',ui)
         self.assertNotIn('scroll:GetWidth()-5',ui)
         # Validate scrollbar gutter and the exact card geometry before any
         # resize event, including default and minimum window configurations.
