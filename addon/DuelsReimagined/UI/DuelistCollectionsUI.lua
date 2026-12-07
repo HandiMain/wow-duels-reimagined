@@ -125,6 +125,26 @@ function U.Create(parent,callbacks,owner)
         end) end
         tile:Hide();tiles[i]=tile
     end
+    -- Detail presentation is separate from list layout; both read the same model.
+    local function PaintDetails(chosen,w,h,left,right)
+        local dh=h-86
+        Place(details,f,left+10,86,right,dh)
+        local previewH=math.max(1,dh-116)
+        Place(previewLabel,details,8,2,right-16,17)
+        Place(preview,details,8,20,right-16,previewH-16)
+        local appearance={background=K.Art("background",model.equipped.background),border=K.Art("border",model.equipped.border),effect=K.Art("effect",model.equipped.effect)}
+        if chosen then appearance[kind]=chosen end
+        local mode=callbacks.preview(preview,playerId,scope,identity,appearance,kind)
+        previewLabel:SetText(L(mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW"))
+        Place(name,details,6,previewH+7,right-12,24);name:SetText(L(chosen and chosen.name or "Select a collectible"))
+        Place(requirement,details,6,previewH+32,right-12,36);requirement:SetText(L(chosen and chosen.requirement or ""))
+        Place(state,details,6,previewH+68,right-12,16)
+        state:SetText(chosen and (model.equipped[kind]==chosen.id and L("Equipped") or chosen.earned and L("Collected") or chosen.available and F("Locked - %d / %d",chosen.progress,chosen.target) or L("Locked - progress unavailable")) or "")
+        Place(equip,details,7,dh-29,(right-20)/2,24);Place(remove,details,right/2+3,dh-29,(right-20)/2,24)
+        local editable=model.editable and (kind~="effect" or model.effectEditable)
+        equip:SetEnabled(not not (chosen and chosen.earned and editable and model.equipped[kind]~=chosen.id))
+        remove:SetEnabled(editable and model.saved[kind]~=nil)
+    end
     function render()
         if not model or not f:IsVisible() then return end
         local w,h=f:GetWidth(),f:GetHeight()
@@ -215,23 +235,7 @@ function U.Create(parent,callbacks,owner)
             end
         end
         Place(empty,list,2,0,left-20,listH);empty:SetShown(total==0);bar:Refresh()
-        local dh=h-86
-        Place(details,f,left+10,86,right,dh)
-        local previewH=math.max(1,dh-116)
-        Place(previewLabel,details,8,2,right-16,17)
-        Place(preview,details,8,20,right-16,previewH-16)
-        local appearance={background=K.Art("background",model.equipped.background),border=K.Art("border",model.equipped.border),effect=K.Art("effect",model.equipped.effect)}
-        if chosen then appearance[kind]=chosen end
-        local mode=callbacks.preview(preview,playerId,scope,identity,appearance,kind)
-        previewLabel:SetText(L(mode=="alternate" and "PREVIEW - fallback artwork" or "PREVIEW"))
-        Place(name,details,6,previewH+7,right-12,24);name:SetText(L(chosen and chosen.name or "Select a collectible"))
-        Place(requirement,details,6,previewH+32,right-12,36);requirement:SetText(L(chosen and chosen.requirement or ""))
-        Place(state,details,6,previewH+68,right-12,16)
-        state:SetText(chosen and (model.equipped[kind]==chosen.id and L("Equipped") or chosen.earned and L("Collected") or chosen.available and F("Locked - %d / %d",chosen.progress,chosen.target) or L("Locked - progress unavailable")) or "")
-        Place(equip,details,7,dh-29,(right-20)/2,24);Place(remove,details,right/2+3,dh-29,(right-20)/2,24)
-        local editable=model.editable and (kind~="effect" or model.effectEditable)
-        equip:SetEnabled(not not (chosen and chosen.earned and editable and model.equipped[kind]~=chosen.id))
-        remove:SetEnabled(editable and model.saved[kind]~=nil)
+        PaintDetails(chosen,w,h,left,right)
         Place(notice,f,0,h-26,left,24)
     end
     function f.Paint(nextModel,id,info)

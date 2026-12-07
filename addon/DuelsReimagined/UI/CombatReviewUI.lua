@@ -522,6 +522,13 @@ function R.New(parent)
         if record then PaintList();PaintDetail();PaintTimeline() end
         return height
     end
+    local function PaintRecordHeader()
+        outcome:SetText(L(outcomes[record.outcome] or "Unknown result"));outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
+        client:SetText(F(record.scope=="LOCAL_TEST" and "%s • Test recording" or "%s • Personal recording",record.client=="retail" and "Retail" or "Forever"))
+    end
+    local function PaintRecordMetrics()
+        metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText(F("Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses.",record.failed,record.duplicates,record.unavailable))
+    end
     function D.SetRecord(value,rev,noteText)
         if not value then
             StopDrag();note:ClearFocus();CommitNote()
@@ -543,11 +550,10 @@ function R.New(parent)
             if ns.BurstReviewUI then local _,count=ns.BurstReviewUI.Tracks(D.burstModel);D.burstOffset=count*28 end
             tabs[2]:SetEnabled(D.burstModel~=nil and #D.burstModel.windows>0)
             search:SetText("");placeholder:Show();savedNote=noteText or "";note:SetText(savedNote);noteHint:SetShown(savedNote=="");noteStatus:SetText(L(savedNote~="" and "Saved duel" or "Notes preserve this duel"));NoteOffset(0);changing=false
-            outcome:SetText(L(outcomes[record.outcome] or "Unknown result"));outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
-            client:SetText(F(record.scope=="LOCAL_TEST" and "%s • Test recording" or "%s • Personal recording",record.client=="retail" and "Retail" or "Forever"))
+            PaintRecordHeader()
             if revision~=nil then note:Enable() else note:Disable() end
             stamp:SetEnabled(revision~=nil);save:SetEnabled(revision~=nil)
-            metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText(F("Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses.",record.failed,record.duplicates,record.unavailable))
+            PaintRecordMetrics()
             Refilter()
         end
         f:Show()
