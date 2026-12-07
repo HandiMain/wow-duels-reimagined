@@ -4,7 +4,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 
 ## Resume here
 
-**Active reference: WaypointUI. Next recommendation: R05 — Protect existing waypoints (WY01 / F010 + WY13 / F092).** R01 and R04 skipped; R02–R03 automated pass, owner advanced, live verification pending. Remaining recommendations are IDEA / UNDECIDED, not concept or build approval. Review one at a time; update this pointer after each explicit decision. Each retained item must still survive a focused Polestar-first/current-owner check immediately before design and implementation. If new evidence shows duplication, infeasibility or no meaningful benefit, remove the proposal instead of presenting it merely to fill a list. Preserve its disposition in the decision log; do not silently renumber retained IDs.
+**Active reference: Lueur. Next recommendation: R06 — Actual-size Studio previews (LU10 / F105).** R01, R04 and R05 skipped; R02–R03 automated pass, owner advanced, live verification pending. Remaining recommendations are IDEA / UNDECIDED, not concept or build approval. Review one at a time; update this pointer after each explicit decision. Each retained item must still survive a focused Polestar-first/current-owner check immediately before design and implementation. If new evidence shows duplication, infeasibility or no meaningful benefit, remove the proposal instead of presenting it merely to fill a list. Preserve its disposition in the decision log; do not silently renumber retained IDs.
 
 ## What qualifies
 
@@ -23,7 +23,7 @@ Revised 2026-12-07 at the owner's request. **Seven recommendations, no quota per
 | 2 | R02 | OV01 / F008 + OV09 / F059 + OV04 / F054 | Responsive leaderboard search | AUTOMATED PASS; LIVE PENDING |
 | 3 | R03 | WS13 / F071 + WS14 / F072 | Keep tournament notifications current | AUTOMATED PASS; LIVE PENDING |
 | 4 | R04 | WP06 / F080 + WP07 / F081 | Wrong-target reminder during duels | SKIP |
-| 5 | R05 | WY01 / F010 + WY13 / F092 | Protect existing waypoints | IDEA |
+| 5 | R05 | WY01 / F010 + WY13 / F092 | Protect existing waypoints | SKIP |
 | 6 | R06 | LU10 / F105 | Actual-size Studio previews | IDEA |
 | 7 | R07 | CC08 / F109 + CC10 / F110 + CC11 / F111 | Interactive first-duel practice | IDEA |
 
@@ -106,3 +106,5 @@ Release-critical issues (evidence contradiction, peer convergence, privacy, comp
 2026-12-07 — R03 exact-build `ffa4f590d1e9aa1a911e97b49399e2011844e172` [workflow 47880925540](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/47880925540), job 146845095390: compiler and regression preflight completed success, 53/53; match-ready freshness fixture passed. Owner advanced; no live observation claimed. No temporary commands or fake runtime data to remove. R04 reference recheck: Polestar/UI/NameTargets.lua 1–79 uses explicit user action and combat gating; weizPVP/Addons/Crosshair/Crosshair.lua 295–369, 427–441, 487–489 reacts to target/nameplate events. Current DuelHUD.lua 115–132, 471–504, 901–960 already resolves opponent through target/focus/mouseover and falls back to Unavailable. R04 must be presentation-only, no extra targeting or nameplate hooks.
 
 2026-12-07 — Owner skipped R04: players focus on combat, not the Duel Widget. Avoid extra live-combat cues unless they deliver substantial player value. No runtime change. Next R05.
+
+2026-12-07 — Owner skipped R05. Existing explicit Set Waypoint action retained; no additional confirmation. No runtime change. Next R06.
