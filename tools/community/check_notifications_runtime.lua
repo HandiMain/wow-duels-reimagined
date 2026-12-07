@@ -420,3 +420,102 @@ do
     ns.DuelResult=nil
     print("B01 notification handoff: PASS (reservation, preview isolation, deferred wake, preserved audio, cleanup)")
 end
+
+-- R03: real producer and queue, with isolated tournament projections. These
+-- fixtures never use SavedVariables or network; no preview command ships.
+do
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;prefs.notificationSounds=true
+    ns.UpdateNotices.GetNotice=function()return nil end
+    local function Ready(event,assignment)
+        return {scope="TOURNAMENT",role="player",state="competing",event={id=event},
+            bracket={state="running",revision=1},match={id="R1M1"},selected="R1M1",
+            seat="armed",readyAssignment=assignment,assignmentStatus="Both players ready",
+            names={["Player-1-00000001"]="Test participant"}}
+    end
+    local function Quiet()
+        assert(not card:IsShown() and N.GetDiagnosticResources().queued==0
+            and N.GetDiagnosticResources().timers==0,"obsolete ready notice leaked")
+    end
+    local function Enter()
+        combat=true;fire("PLAYER_REGEN_DISABLED")
+    end
+    local function Leave()
+        combat=false;fire("PLAYER_REGEN_ENABLED");flush()
+    end
+    local function Progress(visible)
+        N.OnTournamentProgress(projection,visible~=false);flush()
+    end
+    now=700;projection=Ready("r03-cup","t1-R1M1-1-0:1")
+    Enter();local sounds=played;Progress()
+    assert(not card:IsShown() and N.GetDiagnosticResources().queued==1)
+    N.ClearTournamentPreview(true)
+    assert(N.GetDiagnosticResources().queued==1,"temporary HUD switch lost valid notice")
+    projection.assignmentStatus="Awaiting result confirmation"
+    Leave();Quiet();assert(played==sounds,"stale notification played audio")
+    -- An undisplayed, discarded notice can be queued again if it is valid.
+    projection.assignmentStatus="Both players ready";now=710;Progress()
+    assert(card:IsShown() and played==sounds+1)
+    local shownTimer=expiry[#expiry]
+    projection.bracket.revision=2;Progress()
+    assert(card:IsShown() and N.GetDiagnosticResources().queued==0 and expiry[#expiry]==shownTimer,
+        "unrelated bracket revision duplicated the same seat notice")
+    now=712;Enter();assert(not card:IsShown() and shownTimer.cancelled)
+    N.ClearTournamentPreview(true)
+    Leave();assert(card:IsShown() and played==sounds+1,"valid notice failed to resume or replayed sound")
+    projection.held=true;Progress(false);Quiet()
+    projection.held=false;Progress();Quiet() -- shown assignment stays deduplicated
+    -- A later assignment of the same match is a different action.
+    now=725;projection.readyAssignment="t1-R1M1-2-0:3";Progress()
+    assert(card:IsShown())
+    projection.readyAssignment="t1-R1M1-2-1:4";now=735;Progress()
+    assert(card:IsShown() and N.GetDiagnosticResources().queued==0,"new seat didn't replace obsolete one")
+    projection.broadcast=true;Progress(false);Quiet()
+    -- Each state invalidates a deferred notice, even without a progress
+    -- callback: PLAYER_REGEN_ENABLED must read the authoritative projection.
+    local cases={
+        function(p) p.bracket.state="completed" end,
+        function(p) p.state="eliminated" end,
+        function(p) p.seat="reported" end,
+        function(p) p.selected="R1M2" end,
+        function(p) p.offline={match="R1M1",remaining=20} end,
+        function(p) p.observedDuel=true end,
+        function(p) p.role="host" end,
+        function(p) p.event.id="different-cup" end,
+        function(p) p.readyAssignment="replacement-seat" end,
+        function() projection=nil end,
+    }
+    for i,change in ipairs(cases) do
+        now=750+i*10;projection=Ready("r03-cup-"..i,"t1-R1M1-1-0:"..i)
+        Enter();Progress();assert(N.GetDiagnosticResources().queued==1)
+        sounds=played;change(projection);Leave();Quiet();assert(played==sounds)
+    end
+    -- A valid queued action still arrives after a temporary block.
+    now=870;projection=Ready("r03-valid","t1-R1M1-1-0:20")
+    Enter();Progress();sounds=played;Leave()
+    assert(card:IsShown() and played==sounds+1)
+    -- A real warning can interrupt the held match-ready card. If the
+    -- assignment is obsolete when the result hold ends, it must not return.
+    local reserved=true
+    ns.DuelResult={BlocksNotifications=function()return reserved end}
+    N.PresentationChanged(true);assert(not card:IsShown())
+    now=880
+    local g={scope="TOURNAMENT",event=projection.event.id,match="R1M1",
+        player="Player-1-00000001",sequence=1700000880,notice="started",reported=true}
+    N.OnPrivateTournamentGrace(g)
+    assert(card:IsShown() and N.GetDiagnosticResources().queued==1,"ready card not held behind warning")
+    projection.assignmentStatus="Waiting for organizer"
+    N.ClearPrivateTournamentGrace(g.event,g.match,g.sequence)
+    reserved=false;N.PresentationChanged(false);flush();Quiet()
+    ns.DuelResult=nil
+    -- Ordinary completion notices and studio previews are not readiness
+    -- notices; they retain their existing notification behavior.
+    now=900;projection=Ready("r03-finish","t1-R1M1-1-0:30")
+    projection.bracket.state="completed";projection.bracket.champion="Player-1-00000001"
+    projection.finalized=true;Progress();assert(card:IsShown(),"completion notice suppressed")
+    prefs.notificationEnabled=false;N.Refresh();flush();Quiet()
+    prefs.notificationEnabled=true;now=920;projection=nil
+    assert(N.PreviewWarning() and card:IsShown(),"unrelated preview suppressed")
+    prefs.notificationEnabled=false;N.Refresh();flush();Quiet()
+    print("R03 match-ready freshness: PASS (queued/current/held, combat switch, exact seat identity, valid resume, stale drop, dedup and unrelated notices)")
+end

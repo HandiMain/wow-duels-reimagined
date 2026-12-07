@@ -569,6 +569,27 @@ local function PauseCurrent()
         else CancelExpiry(true);lifetime.hovered=nil;StopRankGlow();StopAnimation();StopAudio();card:Hide() end
     end
 end
+-- Only tagged real match-ready notices are conditional. Check the current
+-- projection once per pump, and never query it for ordinary notifications.
+local function PruneReady(projection)
+    local checked,key,event
+    local function stale(m)
+        if not m or not m.readyAssignment then return false end
+        if not checked then
+            local source=projection or Plain(ns.TournamentSession and ns.TournamentSession.GetProjection)
+            key,event=ns.NotificationContent.TournamentReadyKey(source)
+            checked=true
+        end
+        return m.readyAssignment~=key or m.readyEvent~=event
+    end
+    local changed=false
+    for i=#queue,1,-1 do
+        if stale(queue[i]) then table.remove(queue,i);changed=true end
+    end
+    if lifetime.held and stale(lifetime.held.message) then lifetime.held=nil;changed=true end
+    if stale(current) then Clear();changed=true end
+    return changed
+end
 local function EligibleMessage(m)
     return (m.preview or not seen[m.id]) and not Snoozed(m)
         and (m.kind~="record" or Settings.Get("personalRecordNotifications")==true)
@@ -583,6 +604,7 @@ end
 Pump=function()
     if not ready then return end
     if not Enabled() then Clear();queue={};lifetime.held=nil;return end
+    PruneReady()
     if Blocked() then PauseCurrent();return end
     local held=ResultHeld()
     if held and current and current.kind~="warning" then
@@ -809,21 +831,29 @@ local localAwardEvent
 local function TournamentMessage(m)
     return m and (m.kind=="tournament" or m.tournamentPreview==true)
 end
-function N.ClearTournamentPreview()
-    for i=#queue,1,-1 do if TournamentMessage(queue[i]) then table.remove(queue,i) end end
-    if lifetime.held and TournamentMessage(lifetime.held.message) then lifetime.held=nil end
-    if TournamentMessage(current) then Clear();Pump() end
+function N.ClearTournamentPreview(preserveReady)
+    -- A temporary HUD suspension isn't a tournament departure. Preserve
+    -- real action notices only; Pump will discard obsolete assignments.
+    local function discard(m)
+        return TournamentMessage(m) and not (preserveReady and m.readyAssignment)
+    end
+    for i=#queue,1,-1 do if discard(queue[i]) then table.remove(queue,i) end end
+    if lifetime.held and discard(lifetime.held.message) then lifetime.held=nil end
+    if discard(current) then Clear();Pump() end
 end
-local function Announce(event,key,title,body,warning,personal,private,production,warningAction)
+local function Announce(event,key,title,body,warning,personal,private,production,warningAction,assignment)
     if type(event)~="string" or type(key)~="string" then return false end
     if tournamentEvent~=event then
         tournamentEvent=event;tournamentAnnouncements={}
         N.ClearTournamentPreview()
     end
-    if tournamentAnnouncements[key] then return false end
+    if not assignment and tournamentAnnouncements[key] then return false end
     local ok=Enqueue({id="preview:tournament:"..event..":"..key,kind=warning and "warning" or "tournament",
-        tournamentPreview=true,productionTournament=production==true,privateTest=private==true and not production,personalTournament=personal==true,preview=not production,title=title,warningAction=warningAction,body=body..(production and "" or private and "\nPrivate test only" or "\nLocal test only")})
-    if ok then tournamentAnnouncements[key]=true end
+        tournamentPreview=true,productionTournament=production==true,privateTest=private==true and not production,personalTournament=personal==true,preview=not production,title=title,warningAction=warningAction,body=body..(production and "" or private and "\nPrivate test only" or "\nLocal test only"),
+        readyAssignment=assignment,readyEvent=assignment and event or nil})
+    -- The queue/current/seen ledger already deduplicates action notices.
+    -- If discarded before presentation, a truly ready assignment may return.
+    if ok and not assignment then tournamentAnnouncements[key]=true end
     return ok
 end
 -- Only explicitly completed rehearsal data or a newly committed private
@@ -862,14 +892,20 @@ function N.OnTournamentProgress(p,visible)
         if tournamentEvent then tournamentEvent=nil;tournamentAnnouncements={};N.ClearTournamentPreview() end
         return
     end
+    if PruneReady(p) then Pump() end
     if not visible or not p.event then return end
     local id=p.event.id
     if p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT" then
         local production=p.scope=="TOURNAMENT"
         if p.bracket.state=="completed" and p.bracket.champion then
             Announce(id,p.finalized and "finalized" or "private-final",p.finalized and "Tournament complete" or "Final result reported",(p.names[p.bracket.champion] or "Winner")..(p.finalized and " - finalized result" or " - organizer log; awaiting confirmation"),false,false,true,production)
+        elseif production then
+            local assignment=ns.NotificationContent.TournamentReadyKey(p)
+            if assignment then
+                Announce(id,"private-ready:"..assignment,"Your match is ready","Challenge your assigned opponent.",false,true,true,true,nil,assignment)
+            end
         elseif p.role=="player" and not p.broadcast and p.assignmentStatus=="Both players ready" and p.match then
-            Announce(id,"private-ready:"..p.match.id..":"..p.bracket.revision,"Your match is ready","Challenge your assigned opponent.",false,true,true,production)
+            Announce(id,"private-ready:"..p.match.id..":"..p.bracket.revision,"Your match is ready","Challenge your assigned opponent.",false,true,true,false)
         end
         return
     end

@@ -1009,6 +1009,8 @@ function L.GetProjection()
     if assigned and selected and assigned.match==selected.id then
         p.assignmentStatus=assigned.ready1 and assigned.ready2 and "Both players ready" or "Waiting for players"
     elseif seat and selected and seat.match==selected.id then
+        -- Presentation identity only; the journal/seat remains the owner.
+        p.readyAssignment=ns.TournamentRecovery.PrivateSession(seat)
         p.assignmentStatus=seat.phase=="reported" and "Awaiting result confirmation" or active.both and "Both players ready" or "Waiting for organizer"
     end
     return p

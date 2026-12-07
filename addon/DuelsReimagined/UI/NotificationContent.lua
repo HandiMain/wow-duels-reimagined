@@ -12,6 +12,17 @@ local function copy(t)
     return result
 end
 C.Snapshot=copy
+-- Match-ready is an action notice, not an archived result. Only the exact
+-- armed assignment from the current tournament projection can justify it.
+function C.TournamentReadyKey(p)
+    if type(p)~="table" or p.scope~="TOURNAMENT" or p.role~="player"
+        or p.broadcast or p.held or p.offline or p.observedDuel or p.state~="competing"
+        or type(p.event)~="table" or type(p.event.id)~="string"
+        or not p.bracket or p.bracket.state~="running"
+        or not p.match or p.match.id~=p.selected or p.seat~="armed"
+        or p.assignmentStatus~="Both players ready" or type(p.readyAssignment)~="string" then return nil end
+    return p.readyAssignment,p.event.id
+end
 local function add(out,text)
     if type(text)~="string" or text=="" then return end
     for _,v in ipairs(out)do if v==text then return end end

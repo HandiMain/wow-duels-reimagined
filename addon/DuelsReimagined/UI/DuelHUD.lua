@@ -1308,7 +1308,9 @@ function H.Refresh()
     switchingAnchor=false
     if ns.ShowdownUI and ns.ShowdownUI.RefreshLive and ns.ShowdownSession and ns.ShowdownSession.IsEnabled() then ns.ShowdownUI.RefreshLive(ns.ShowdownSession.GetSnapshot()) end
     if ns.Notifications then
-        if changed and not tournamentActive and (not p or not p.bracket or p.bracket.state~="completed") then ns.Notifications.ClearTournamentPreview() end
+        if changed and not tournamentActive and (not p or not p.bracket or p.bracket.state~="completed") then
+            ns.Notifications.ClearTournamentPreview(tournamentSuspended and p and p.scope=="TOURNAMENT")
+        end
         if changed or regularWasShown~=root:IsShown() then
             ns.Notifications.Reanchor();ns.Notifications.Refresh()
         end
