@@ -100,7 +100,7 @@ local function Build()
     v.bracket=Button(f,"View Bracket",function()Action("brackets")end)
     v.main=Button(f,"Return to Flow",function()Action("main")end)
     v.result=Button(f,"Final Result",function()Action("history")end)
-    v.lobby=Button(f,"Test Lobby",function()if v.engine then ns.TournamentLobbyUI.OpenRehearsal(function()return v.engine and v.engine.Snapshot()end)end end)
+    v.lobby=Button(f,"Test Lobby",function()if v.engine then v.page="lobby";Render()end end)
     v.scroll=CreateFrame("ScrollFrame",nil,f);v.scroll:EnableMouseWheel(true)
     v.canvas=CreateFrame("Frame",nil,v.scroll);v.canvas:SetSize(800,600);v.scroll:SetScrollChild(v.canvas)
     v.scroll:SetScript("OnMouseWheel",function(self,delta)
@@ -141,7 +141,10 @@ Render=function()
     local target=v.page;local height=160
     if v.renderPage~=target then HideViews();v.scroll:SetVerticalScroll(0);v.renderPage=target end
     v.setup:Hide()
-    if target=="host" then
+    if target~="lobby" then ns.TournamentLobbyUI.HideRehearsal()end
+    if target=="lobby" then
+        height=ns.TournamentLobbyUI.ShowRehearsal(v.canvas,width,h-236,function()return v.engine and v.engine.Snapshot()end)
+    elseif target=="host" then
         if not v.views.host then v.views.host=ns.TournamentHost.New(v.canvas,{rehearsal=true,defaults=v.form,refreshCommunity=function()return P.Key(v.scope)end,saveDraft=function(form)local record,why=Validate(form);if record then v.saved=record end;return record,why end,publishDraft=function(record)if record~=v.saved then return false,"Save the test draft first." end;return Begin(record)end,published=Render}) end
         height=v.views.host.Show(width,v.scope,P.Key(v.scope))
     elseif target=="setup" then

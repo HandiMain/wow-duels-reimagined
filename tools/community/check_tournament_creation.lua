@@ -256,5 +256,12 @@ do
     clock=2006;assert(h.Send("C"));h.Tick();h.Tick();assert(a.Snapshot().mode)
     a.Draft("Blocked");assert(not a.Send("N"))
     b.Read();assert(b.Snapshot().unread==0)
-    print("Tournament lobby isolated model: PASS (host relay, eligibility, sender validation, pinned announcements, read state)")
+    local role="host"
+    local fixture={scope="SIMULATED",role=role,event={id="event-test",owner="H",organizer="Host",count=2,draft={name="Test",capacity=4}},roster={{guid="A",name="Alpha"},{guid="B",name="Beta"}}}
+    local demo=L.Rehearsal(function()return fixture end,function()return clock end)
+    demo.Draft("Test host message");assert(demo.Send("P"));assert(demo.Snapshot().pinned.text=="Test host message")
+    assert(demo.SimulatePeer());assert(#demo.Snapshot().messages==2 and demo.Snapshot().unread==1)
+    fixture.role="player";fixture.member=fixture.roster[1];assert(demo.Snapshot().role=="player" and #demo.Snapshot().messages==2)
+    assert(not demo.Send("P"));clock=2009;demo.Draft("Player reply");assert(demo.Send("N"));assert(not demo.Snapshot().pending and #demo.Snapshot().messages==3)
+    print("Tournament lobby isolated model: PASS (host relay, eligibility, sender validation, pinned announcements, read state, two rehearsal roles)")
 end
