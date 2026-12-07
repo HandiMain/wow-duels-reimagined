@@ -14,10 +14,26 @@ assert(S.HasChoice(m,"registration") and S.HasChoice(m,"spots") and S.HasChoice(
 local a=assert(S.Build(m,"registration","chat","Join us"))
 assert(#a<=S.CHAT_BYTES and a:find("Duels Reimagined",1,true) and a:find("Host-Realm",1,true) and a:find("Tournaments > Browse",1,true))
 assert(S.Build(m,"registration","discord",""):find("<t:2000:F>",1,true))
-assert(S.Build(m,"registration","discord",""):find("https://github.com/HandiMain/wow-duels-reimagined",1,true))
+local rich=assert(S.Build(m,"registration","discord","Join us"))
+assert(rich:find("https://github.com/HandiMain/wow-duels-reimagined",1,true))
+assert(#rich>700 and rich:find("**Event details**",1,true) and rich:find("**How to register**",1,true))
+assert(rich:find("🎟️",1,true) and rich:find("<t:1950:F>",1,true) and rich:find("No consumables",1,true))
+assert(rich:find("Host",1,true) and rich:find("Join us",1,true))
+local longAddon=assert(S.Build(S.Addon(),"addon","chat",""))
+local shortAddon=assert(S.Build(S.Addon(),"addon","short",""))
+local richAddon=assert(S.Build(S.Addon(),"addon","discord",""))
+assert(#longAddon>=195 and #longAddon<=S.CHAT_BYTES and #longAddon>#shortAddon)
+assert(#richAddon>850 and richAddon:find("🏆",1,true) and richAddon:find("**Competitive duels**",1,true))
+for _,format in ipairs({"chat","short","discord","addon"}) do
+    for _,choice in ipairs(m.options) do
+        local v=assert(S.Build(m,choice.key,format,string.rep("é",40)))
+        if format~="discord" then assert(#v<=S.CHAT_BYTES and not v:find("[%c|]")) end
+    end
+end
 p.event.count=16;m=assert(S.FromProjection(p));assert(not S.HasChoice(m,"registration") and not S.HasChoice(m,"spots"))
 p.now=2050;m=assert(S.FromProjection(p));assert(S.HasChoice(m,"scheduled"))
 p.event.state="cancelled";m=assert(S.FromProjection(p));assert(S.HasChoice(m,"cancelled") and not S.HasChoice(m,"registration"))
+assert(not S.Build(m,"cancelled","discord",""):find("How to register",1,true))
 p.role="player";assert(not S.FromProjection(p))
 p=event();p.scope="SIMULATED";assert(not S.FromProjection(p));p.scope="PRIVATE_TEST";assert(not S.FromProjection(p))
 p=event();p.event.draft.name=string.rep("é",30);p.event.draft.location=string.rep("é",50)
@@ -29,6 +45,7 @@ m=assert(S.FromProjection(p));assert(S.HasChoice(m,"final") and S.Build(m,"final
 p.held=true;assert(not S.FromProjection(p));p.held=false
 p.bracket.state="completed";p.bracket.champion="A";assert(not S.FromProjection(p))
 p.finalized=true;m=assert(S.FromProjection(p));assert(S.HasChoice(m,"champion"))
+local win=assert(S.Build(m,"champion","discord",""));assert(win:find("🏆",1,true) and win:find("Frostblade",1,true) and not win:find("How to register",1,true))
 assert(S.FromArchive({scope="TOURNAMENT",board={scope="TOURNAMENT",event=p.event,bracket=p.bracket,names=p.names}}))
 assert(not S.FromArchive({scope="SIMULATED",board={scope="TOURNAMENT",event=p.event,bracket=p.bracket,names=p.names}}))
 assert(S.Build(S.Addon(),"addon","discord",""):find("Project:",1,true))

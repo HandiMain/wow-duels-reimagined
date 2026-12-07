@@ -2,6 +2,7 @@ local _,ns=...
 local Share,S,C,W=ns.CommunitySharing,ns.Style,ns.Style.color,ns.Widgets
 local modal,dialog,heading,summary,formatButtons,choiceButtons,intro,preview,scroll,hint,copy,chat
 local source,format,key,rendered,updating
+local lengthLabel
 local L=ns.Localization and ns.Localization.Text or function(v)return v end
 local formats={{key="chat",label="In-game"},{key="short",label="Short"},{key="discord",label="Discord"},{key="addon",label="Addon"}}
 local function At(f,p,x,y,w,h)
@@ -29,8 +30,8 @@ local function SetPreview(text)
     rendered=text;updating=true
     preview:SetText(text)
     local n=0
-    for line in (text.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#line/60)) end
-    preview:SetHeight(math.max(168,n*16+12))
+    for line in (text.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#line/54)) end
+    preview:SetHeight(math.max(168,n*19+20))
     scroll:SetVerticalScroll(0)
     updating=false
 end
@@ -40,7 +41,7 @@ local function Refresh()
         heading:SetText(L("Sharing unavailable"));summary:SetText(L("The tournament is no longer available."))
         for _,b in ipairs(choiceButtons) do b:Hide() end
         for _,b in ipairs(formatButtons) do b:Hide() end
-        SetPreview("");copy:Disable();chat:Disable();hint:SetText(L("Close this window and select a current event."));return nil
+        SetPreview("");lengthLabel:SetText("");copy:Disable();chat:Disable();hint:SetText(L("Close this window and select a current event."));return nil
     end
     if not Share.HasChoice(m,key) then key=m.options[1].key end
     if m.kind=="addon" and format=="addon" then format="chat" end
@@ -60,6 +61,7 @@ local function Refresh()
     end
     local text,shortened=Share.Build(m,key,format,intro:GetText())
     SetPreview(text)
+    lengthLabel:SetText(text and (format=="discord" and "Discord • scroll to read" or #text.." / "..Share.CHAT_BYTES.." bytes") or "")
     local canChat=text~=nil and format~="discord"
     local available,why=Share.ChatAvailable()
     -- A draft can close without a composer event. Recheck at the actual click,
@@ -67,7 +69,7 @@ local function Refresh()
     copy:SetEnabled(text~=nil);chat:SetEnabled(canChat)
     local note=not text and L("The message cannot fit safely. Choose Discord or shorten the introduction.") or
         shortened and L("Shortened to fit chat. Review before sharing.") or
-        format=="discord" and L("Select Copy, then Ctrl+C. Discord displays the event in each reader's local time.") or
+        format=="discord" and L("Copy with Ctrl+C; Discord renders the formatting and emoji.") or
         not available and L(why or "Native chat is unavailable; use Copy.") or L("Choose your channel or recipient in Blizzard chat. Enter sends.")
     hint:SetText(note)
     return text
@@ -129,7 +131,8 @@ local function Build()
     intro:SetScript("OnTextChanged",function(_,user)if user and not updating then Refresh()end end)
     intro:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
     intro:SetScript("OnEscapePressed",Share.Close)
-    Text(dialog,"Invitation preview",12,C.muted,20,226,530,18)
+    Text(dialog,"Invitation preview",12,C.muted,20,226,260,18)
+    lengthLabel=Text(dialog,"",11,C.muted,290,226,260,18);lengthLabel:SetJustifyH("RIGHT")
     local housing=CreateFrame("Frame",nil,dialog);At(housing,dialog,20,248,530,151)
     S.Fill(housing,C.body);S.Border(housing,C.goldDim)
     scroll=CreateFrame("ScrollFrame",nil,housing);At(scroll,housing,6,5,518,141);scroll:EnableMouseWheel(true)
