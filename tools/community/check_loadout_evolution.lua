@@ -72,7 +72,11 @@ do
     end
     local function Click(t)local b=Find(t);assert(b.enabled);b.scripts.OnClick(b)end
     local function Seen(t)
-        for _,f in ipairs(frames)do if f.shown and f.text:find(t,1,true) then return true end end
+        for _,f in ipairs(frames)do
+            local p,visible=f,true
+            while p do if not p.shown then visible=false;break end;p=p.parent end
+            if visible and type(f.text)=="string" and f.text:find(t,1,true) then return true end
+        end
     end
     selected,id,width=empty,1,650
     assert(Redraw()==222);Click("Compare Builds")
