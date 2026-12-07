@@ -2,6 +2,8 @@ local _,ns=...
 -- A single view of BurstReview's detached observations. Native spell icons,
 -- bronze panels and the existing timeline/scroll lifecycle; no API tracking.
 local U={};ns.BurstReviewUI=U
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local S,C=ns.Style,ns.Style.color
 local violet={.70,.47,.94,1}
 local gold={.89,.67,.29,1}
@@ -10,7 +12,7 @@ local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
 local function Text(p,t,n,c)
-    local f=S.Text(p,t,n,c or C.text);f:SetWordWrap(false);return f
+    local f=S.Text(p,L(t),n,c or C.text);f:SetWordWrap(false);return f
 end
 local function Fit(f,p,x,y,w,h,n)
     At(f,p,x,y,w,h);S.ConstrainText(f,math.max(1,w),math.max(1,h),n or 9)
@@ -21,7 +23,7 @@ local function Panel(p)
     return f
 end
 local function Button(p,title,fn)
-    local b=S.Action(p,title,"footer",{plate="dark",fontSize=12,minimumFont=9,tooltip=false})
+    local b=S.Action(p,L(title),"footer",{plate="dark",fontSize=12,minimumFont=9,tooltip=false})
     b:SetScript("OnClick",fn);return b
 end
 local function Texture(p,layer,color,level)
@@ -111,7 +113,7 @@ function U.NewTimeline(parent,select,wheel)
         b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel)
         if ns.Tooltips then ns.Tooltips.Bind(b,function(self)
             local w=self.window;if not w then return nil end
-            return {title=w.name,detail=ns.BurstReview.Status(w).." • "..Time(w.start)..(w.status=="activation" and "" or " – "..Time(w.finish)).."\nClick to inspect observed events."}
+            return {title=w.name,detail=L(ns.BurstReview.Status(w)).." • "..Time(w.start)..(w.status=="activation" and "" or " – "..Time(w.finish)).."\n"..L("Click to inspect observed events.")}
         end)end
         pool[i]=b;return b
     end
@@ -194,23 +196,23 @@ function U.OverlapRows(model,window)
 end
 function U.Observations(window)
     local out={}
-    local function Add(title,body,kind)out[#out+1]={title=title,body=body,kind=kind}end
+    local function Add(title,body,kind)out[#out+1]={title=L(title),body=body,kind=kind}end
     if window.status=="activation" then
-        Add("Activation only","Active state and expiry unavailable.","info")
+        Add("Activation only",L("Active state and expiry unavailable."),"info")
         return out
     end
     if window.status=="boundary" then
-        Add("Duel ended","Active at the recorded duel boundary."..(not window.started and " Start not observed." or ""),"info")
+        Add("Duel ended",L(not window.started and "Active at the recorded duel boundary. Start not observed." or "Active at the recorded duel boundary."),"info")
     elseif window.status=="gap" then
-        Add("Incomplete evidence","Aura observations became unavailable.","warn")
+        Add("Incomplete evidence",L("Aura observations became unavailable."),"warn")
     elseif not window.started then
-        Add("Partial window","Start was not observed.","info")
+        Add("Partial window",L("Start was not observed."),"info")
     end
-    Add("First offensive event",window.first and ("+"..Time(window.first).." after observed start.") or "No researched offensive event observed.","info")
-    if window.interrupts>0 then Add("Interrupted casts",window.interrupts.." observed; cause unknown.","warn")end
+    Add("First offensive event",window.first and F("+%s after observed start.",Time(window.first)) or L("No researched offensive event observed."),"info")
+    if window.interrupts>0 then Add("Interrupted casts",F("%d observed; cause unknown.",window.interrupts),"warn")end
     local context={}
-    if window.lowHealth~=nil then context[#context+1]=string.format("Low health %.0f%%",window.lowHealth)end
-    if window.resource~=nil then context[#context+1]=string.format("Resource %.0f%% @ %s",window.resource,Time(window.resourceMS))end
+    if window.lowHealth~=nil then context[#context+1]=F("Low health %.0f%%",window.lowHealth)end
+    if window.resource~=nil then context[#context+1]=F("Resource %.0f%% @ %s",window.resource,Time(window.resourceMS))end
     if #context>0 then Add("Recorded context",table.concat(context," • "),"context")end
     return out
 end
@@ -246,7 +248,7 @@ function U.NewDetails(parent,select,jump)
             if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click")end;jump(self.row)
         end end)
         if ns.Tooltips then ns.Tooltips.Bind(b,function(self)
-            if self.row then return {title=self.row.name,detail="Recorded event at "..Time(self.row.ms)..". Click to inspect."}end
+            if self.row then return {title=self.row.name,detail=F("Recorded event at %s. Click to inspect.",Time(self.row.ms))}end
         end)end
         seq[i]=b
     end
@@ -318,12 +320,12 @@ function U.NewDetails(parent,select,jump)
         empty:SetShown(window==nil)
         if not window then
             local message=model and model.recorded and (model.reads>0 and "No supported offensive windows observed in this recording." or "Aura evidence was unavailable or restricted.") or "Burst windows were not recorded for this duel."
-            empty:SetText(message.." Known activations remain in the timeline.")
+            empty:SetText(L(message).." "..L("Known activations remain in the timeline."))
             At(empty,root,8,2,w-16,40);return 44
         end
         local g=Layout(w)
         icon:SetTexture(SpellIcon(window));name:SetText(window.name)
-        status:SetText(ns.BurstReview.Status(window).." • "..index.." / "..#model.windows)
+        status:SetText(F("%s • %d / %d",L(ns.BurstReview.Status(window)),index,#model.windows))
         prev:SetEnabled(index>1);nextButton:SetEnabled(index<#model.windows)
         local active=window.status~="activation"
         metrics[1].value:SetText(active and Time(window.finish-window.start) or "—")
@@ -337,14 +339,14 @@ function U.NewDetails(parent,select,jump)
             b.arrow:SetShown(i<7 and window.sequence[i+1]~=nil)
             if row then b.icon:SetTexture(SpellIcon(row));b.time:SetText("+"..Time(row.ms-window.start))end
         end
-        sequenceTitle:SetText(#window.sequence>7 and "Observed sequence • first 7" or active and "Observed spell sequence" or "No confirmed active duration")
+        sequenceTitle:SetText(L(#window.sequence>7 and "Observed sequence • first 7" or active and "Observed spell sequence" or "No confirmed active duration"))
         local rows,first,span=U.OverlapRows(model,window)
         for i,o in ipairs(overlaps)do
             local v=active and rows[i] or nil
             o.row:SetShown(v~=nil)
             if v then
                 o.icon:SetTexture(SpellIcon(v));o.label:SetText(v.name)
-                o.time:SetText(v.primary and (Time(v.start).." – "..Time(v.finish)) or (Time(v.overlapEnd-v.overlapStart).." overlap"))
+                o.time:SetText(v.primary and (Time(v.start).." – "..Time(v.finish)) or F("%s overlap",Time(v.overlapEnd-v.overlapStart)))
                 local c=Tint(v);local tw=g.cw-30
                 Gradient(o.fill,c,true)
                 At(o.fill,o.row,6+tw*(v.start-first)/span,33,math.max(1,tw*(v.finish-v.start)/span),5)
@@ -356,9 +358,9 @@ function U.NewDetails(parent,select,jump)
             end
         end
         local count=#window.overlaps
-        local note=not active and "Duration unavailable." or count==0 and "No observed overlap." or
-            count==1 and ("Overlap: "..Time(window.overlaps[1].finish-window.overlaps[1].start)) or
-            count>3 and ("Showing 3 of "..count.." observed overlaps.") or (count.." observed overlaps")
+        local note=not active and L("Duration unavailable.") or count==0 and L("No observed overlap.") or
+            count==1 and F("Overlap: %s",Time(window.overlaps[1].finish-window.overlaps[1].start)) or
+            count>3 and F("Showing 3 of %d observed overlaps.",count) or F("%d observed overlaps",count)
         combinedNote:SetText(note)
         local rows=U.Observations(window)
         for i,o in ipairs(obs)do
@@ -369,7 +371,7 @@ function U.NewDetails(parent,select,jump)
                 o.emblem:SetTextColor(unpack(c));o.title:SetText(v.title);o.text:SetText(v.body)
             end
         end
-        observationNote:SetText(model.omitted>0 and "Some windows exceeded recording capacity." or "Observed data only • no efficiency score.")
+        observationNote:SetText(L(model.omitted>0 and "Some windows exceeded recording capacity." or "Observed data only • no efficiency score."))
         Layout(w)
         return g.total+8
     end

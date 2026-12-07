@@ -327,7 +327,7 @@ function R.New(parent)
         end)
         ns.Tooltips.Bind(b,function(owner)
             local first=owner.items and owner.items[1];if not first then return nil end
-            return {title=first.row.name,detail="+"..Time(first.ms)..(#owner.items>1 and (" • "..#owner.items.." nearby entries. Click to cycle.") or " • Click to select.")}
+            return {title=first.row.name,detail=#owner.items>1 and F("+%s • %d nearby entries. Click to cycle.",Time(first.ms),#owner.items) or F("+%s • Click to select.",Time(first.ms))}
         end)
         markerPool[i]=b;return b
     end
@@ -345,7 +345,7 @@ function R.New(parent)
         ns.Tooltips.Bind(b,function(owner)
             local a=owner.items and owner.items[owner.next or 1];if not a then return nil end
             -- Notes are private and deliberately not interpolated into rich tooltip markup.
-            return {title="Personal note at "..Time(a.ms),detail="Click to jump to the annotated event."}
+            return {title=F("Personal note at %s",Time(a.ms)),detail=L("Click to jump to the annotated event.")}
         end)
         annotationPool[i]=b;return b
     end

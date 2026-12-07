@@ -4,6 +4,7 @@ local modal,dialog,heading,summary,formatButtons,choiceButtons,intro,preview,scr
 local source,format,key,rendered,updating
 local lengthLabel
 local L=ns.Localization and ns.Localization.Text or function(v)return v end
+local F=ns.Localization and ns.Localization.Format or string.format
 local formats={{key="chat",label="In-game"},{key="short",label="Short"},{key="discord",label="Discord"},{key="addon",label="Addon"}}
 local function At(f,p,x,y,w,h)
     f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
@@ -47,8 +48,8 @@ local function Refresh()
     if m.kind=="addon" and format=="addon" then format="chat" end
     heading:SetText(L(m.kind=="addon" and "Share Duels Reimagined" or "Share Tournament"))
     local detail=m.name
-    if m.kind=="event" then detail=detail.."  -  "..m.community.."\n"..(m.localStart and m.localStart.." (local time)" or m.utc)
-        if m.reported then detail=detail.."  -  Organizer-reported" end
+    if m.kind=="event" then detail=detail.."  -  "..m.community.."\n"..(m.localStart and F("%s (local time)",m.localStart) or m.utc)
+        if m.reported then detail=detail.."  -  "..L("Organizer-reported") end
     else detail=L("Introduce your friends to the dueling community.") end
     summary:SetText(detail)
     for i,b in ipairs(formatButtons) do
@@ -61,7 +62,7 @@ local function Refresh()
     end
     local text,shortened=Share.Build(m,key,format,intro:GetText())
     SetPreview(text)
-    lengthLabel:SetText(text and (format=="discord" and "Discord • scroll to read" or #text.." / "..Share.CHAT_BYTES.." bytes") or "")
+    lengthLabel:SetText(text and (format=="discord" and L("Discord • scroll to read") or F("%d / %d bytes",#text,Share.CHAT_BYTES)) or "")
     local canChat=text~=nil and format~="discord"
     local available,why=Share.ChatAvailable()
     -- A draft can close without a composer event. Recheck at the actual click,

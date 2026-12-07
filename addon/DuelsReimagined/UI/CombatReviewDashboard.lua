@@ -69,26 +69,26 @@ local function NewLoadout(parent,changed)
         if g and g.link then
             local ok=pcall(GameTooltip.SetHyperlink,GameTooltip,g.link)
             if ok then
-                GameTooltip:AddLine("Recorded at duel start",.8,.72,.47)
+                GameTooltip:AddLine(L("Recorded at duel start"),.8,.72,.47)
                 GameTooltip:Show();return
             end
         end
-        GameTooltip:SetText(b.slotName or "Equipment")
-        if g and g.empty then GameTooltip:AddLine("Empty at duel start",.8,.8,.8)
+        GameTooltip:SetText(L(b.slotName or "Equipment"))
+        if g and g.empty then GameTooltip:AddLine(L("Empty at duel start"),.8,.8,.8)
         elseif g then
-            GameTooltip:AddLine(g.name or ("Item ID "..tostring(g.id or "?")),1,1,1)
-            if g.level then GameTooltip:AddLine("Recorded item level: "..g.level,.8,.8,.8) end
-            if not g.link then GameTooltip:AddLine("Full item link unavailable",.8,.7,.5) end
-        else GameTooltip:AddLine("Not recorded",.8,.8,.8) end
+            GameTooltip:AddLine(g.name or F("Item ID %s",tostring(g.id or "?")),1,1,1)
+            if g.level then GameTooltip:AddLine(F("Recorded item level: %s",tostring(g.level)),.8,.8,.8) end
+            if not g.link then GameTooltip:AddLine(L("Full item link unavailable"),.8,.7,.5) end
+        else GameTooltip:AddLine(L("Not recorded"),.8,.8,.8) end
         GameTooltip:Show()
     end
     local function TalentTooltip(b)
         if not b.node or not TooltipOwner(b) then return end
         local n=b.node
-        GameTooltip:SetText(n.name or (n.spell and "Spell #"..n.spell) or ("Talent #"..n.id))
-        if n.rank~=nil then GameTooltip:AddLine("Recorded rank: "..n.rank..(n.max and "/"..n.max or ""),.9,.8,.5) end
-        if n.spell then GameTooltip:AddLine("Spell ID: "..n.spell,.7,.7,.7) end
-        GameTooltip:AddLine("Historical snapshot; current spell effects may differ.",.65,.65,.65,true)
+        GameTooltip:SetText(n.name or (n.spell and F("Spell #%s",tostring(n.spell))) or F("Talent #%s",tostring(n.id)))
+        if n.rank~=nil then GameTooltip:AddLine(F("Recorded rank: %s",tostring(n.rank)..(n.max and "/"..n.max or "")),.9,.8,.5) end
+        if n.spell then GameTooltip:AddLine(F("Spell ID: %s",tostring(n.spell)),.7,.7,.7) end
+        GameTooltip:AddLine(L("Historical snapshot; current spell effects may differ."),.65,.65,.65,true)
         GameTooltip:Show()
     end
     for i,slot in ipairs(slots) do
@@ -585,7 +585,7 @@ function D.New(parent,onLayout)
             if k then detail=detail.."\n"..k.purpose end
             if v.side==2 then detail=detail.."\n"..A.Counterplay(record,v.row,analysis)
             elseif k then detail=detail.."\n"..k.focus end
-            dualDetail:SetText(detail..(#self.items>1 and "\nClick again for nearby events." or ""))
+            dualDetail:SetText(detail..(#self.items>1 and "\n"..L("Click again for nearby events.") or ""))
         end)
         dualMarkers[i]=b;return b
     end
@@ -656,7 +656,7 @@ function D.New(parent,onLayout)
                 local b=CreateFrame("Frame",nil,p);b:EnableMouse(true)
                 b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetAllPoints(b);ns.Chrome.Sharp(b.icon)
                 ns.Tooltips.Bind(b,function(owner)
-                    if owner.row then local name=Spell(owner.row);return {title=name,detail=Time(owner.row.ms).." | Observed activation"} end
+                    if owner.row then local name=Spell(owner.row);return {title=name,detail=F("%s | Observed activation",Time(owner.row.ms))} end
                 end)
                 p.icons[n]=b
             end

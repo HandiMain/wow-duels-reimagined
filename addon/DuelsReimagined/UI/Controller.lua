@@ -333,6 +333,7 @@ local function acquire(nextHost)
         ring.drControllerDecoration=true
         ring:EnableMouse(false);ns.Style.Border(ring,ns.Style.color.gold,2)
         legend=ns.Style.Text(catcher,"D-pad: Move  •  A: Select  •  B: Back  •  LB/RB: Tabs  •  R stick: Scroll",12,ns.Style.color.pale)
+        if ns.Localization then ns.Localization.Bind(legend,"D-pad: Move  •  A: Select  •  B: Back  •  LB/RB: Tabs  •  R stick: Scroll") end
         legend:SetPoint("BOTTOM",catcher,"BOTTOM",0,6)
     end
     if not catcher or not catcher.EnableGamePadButton then return false end

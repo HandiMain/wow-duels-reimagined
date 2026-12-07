@@ -2,6 +2,8 @@ local _,ns=...
 -- Read-only projection of the existing single-elimination draw. No match
 -- ownership, new database, network, synthetic live entries or polling.
 local B={};ns.BracketView=B
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local max,min,floor=math.max,math.min,math.floor
 local function Count(t) return type(t)=="table" and #t or 0 end
 local function RoundName(distance)
@@ -299,7 +301,7 @@ function B.New(parent)
             headers[i]=f
         end
         At(f,canvas,m.x-m.w/2+4,10,m.w-8,27)
-        f.text:SetText(m.label);f:Show()
+        local n=m.label:match("^Round of (%d+)$");f.text:SetText(n and F("Round of %d",tonumber(n)) or L(m.label));f:Show()
     end
     local function PaintRow(b,f,x,y,w,h,guid,name,score,winner,mine,finished)
         At(b,f,x,y,w,h)
@@ -334,7 +336,7 @@ function B.New(parent)
         local top=m.final and floor(m.h*.46) or 9
         if m.final then
             local tw=floor(m.h*.46);At(f.trophy,f,(m.w-tw)/2,5,tw,tw*.80)
-            At(f.finalTitle,f,22,floor(m.h*.38),m.w-44,floor(m.h*.09));f.finalTitle:SetText("FINAL")
+            At(f.finalTitle,f,22,floor(m.h*.38),m.w-44,floor(m.h*.09));f.finalTitle:SetText(L("FINAL"))
         end
         local bottom=m.final and floor(m.h*.20) or 24
         local rh=floor((m.h-top-bottom)/2)
@@ -343,7 +345,7 @@ function B.New(parent)
         PaintRow(f.a,f,pad,top,m.w-pad*2,rh,m.guidA,m.a,m.sa,m.winnerA,m.ownA,finished)
         PaintRow(f.b,f,pad,top+rh,m.w-pad*2,rh,m.guidB,m.b,m.sb,m.winnerB,m.ownB,finished)
         At(f.status,f,pad,m.final and m.h-bottom+1 or m.h-23,m.w-pad*2,19)
-        f.status:SetText(m.status);f.status:SetTextColor(unpack(m.disputed and C.red or finished and {.54,.90,.40,1} or m.ready and C.gold or C.muted))
+        f.status:SetText(L(m.status));f.status:SetTextColor(unpack(m.disputed and C.red or finished and {.54,.90,.40,1} or m.ready and C.gold or C.muted))
         f:Show()
     end
     local function Clamp()
@@ -384,10 +386,10 @@ function B.New(parent)
         for i=#model.headers+1,#headers do headers[i]:Hide() end
         if recenter then Center(model.focus) else Clamp() end
         local p=projection
-        title:SetText(p.event.draft.name or "Tournament")
+        title:SetText(p.event.draft.name or L("Tournament"))
         if S.ConstrainText then S.ConstrainText(title,max(1,vw*.66),30,15) end
-        meta:SetText("Single elimination  •  Best of "..tostring(p.event.draft.bestOf or "—").."  •  "..model.count.." Players")
-        legend:SetText(p.scope=="SIMULATED" and "LOCAL TEST · Sample class icons" or "Gold: your path")
+        meta:SetText(F("Single elimination  •  Best of %s  •  %d Players",tostring(p.event.draft.bestOf or "—"),model.count))
+        legend:SetText(L(p.scope=="SIMULATED" and "LOCAL TEST · Sample class icons" or "Gold: your path"))
         return true
     end
     Pan=function(dx,dy)
@@ -426,9 +428,9 @@ function B.New(parent)
     canvas:SetScript("OnMouseUp",StopDrag);canvas:SetScript("OnHide",StopDrag)
     canvas:SetScript("OnMouseWheel",function(_,delta) Wheel(delta) end)
     viewport:EnableMouseWheel(true);viewport:SetScript("OnMouseWheel",function(_,delta) Wheel(delta) end)
-    local fit=S.Action(controls,"Fit view","footer",{plate="browseCard",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
+    local fit=S.Action(controls,L("Fit view"),"footer",{plate="browseCard",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     fit:SetScript("OnClick",function() if model then zoom=Fit();Render(true) end end)
-    local center=S.Action(controls,"My match","footer",{plate="browseCard",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
+    local center=S.Action(controls,L("My match"),"footer",{plate="browseCard",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     center:SetScript("OnClick",function() if model and model.focus then Center(model.focus) end end)
     function D.Hide()
         StopDrag();ClearPulses();board:Hide();model,view,names,focus,event,own,projection=nil,nil,nil,nil,nil,nil,nil;zoom=1
@@ -460,7 +462,7 @@ function B.New(parent)
         local narrow=vw<640
         legend:SetShown(not narrow);At(legend,controls,185,0,max(1,vw-445),24)
         At(hint,controls,narrow and 180 or vw-254,0,narrow and vw-180 or 254,24)
-        hint:SetText(narrow and "Drag · Wheel zoom" or "Drag to pan · Mouse wheel to zoom")
+        hint:SetText(L(narrow and "Drag · Wheel zoom" or "Drag to pan · Mouse wheel to zoom"))
         if changed then zoom=Fit() end
         board:Show()
         return Render(recenter)
