@@ -600,6 +600,8 @@ local PLATES = {
     -- 9-sliced on ONE non-interactive frame, not repeated corner stamps.
     shellCopper = { path=PLATE_ROOT .. "DuelFrameRim.png",
         w=512, h=512, cutX=56, cutY=56 },
+    languageShell = { path=PLATE_ROOT .. "LanguagePickerArt.tga",
+        w=64, h=64, cutX=24, cutY=24, atlasX=0, atlasY=0, atlasW=128, atlasH=128 },
     -- Procedural hall is kept ONLY for generic red controls (Close, header X).
     -- The primary Hall destination has its own literal artwork-image region.
     hall = { path=PLATE_ROOT .. "DuelHallButton.tga", w=256, h=128, cutX=30, cutY=28 },

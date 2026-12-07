@@ -599,10 +599,27 @@ end
 do
     local popup
     local atlas="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\LanguageFlags.tga"
-    local function Flag(t,choice)
-        local x,y=(choice.cell%4)*64,math.floor(choice.cell/4)*64
-        t:SetTexture(atlas)
-        t:SetTexCoord((x+2.5)/256,(x+61.5)/256,(y+12.5)/256,(y+51.5)/256)
+    local relief="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\LanguagePickerArt.tga"
+    local function Art(t,x,y,w,h)
+        t:SetTexture(relief)
+        t:SetTexCoord((x+.5)/128,(x+w-.5)/128,(y+.5)/128,(y+h-.5)/128)
+        if Chrome and Chrome.Sharp then Chrome.Sharp(t) end
+    end
+    local function Flag(b,choice)
+        local t=b.flag
+        if choice.key=="auto" then
+            -- The original globe and laurel plaque is independent artwork.
+            Art(t,0,64,76,40)
+            t:SetSize(b.faceW,math.min(b.faceH,b.faceW*40/76))
+            b.bezel:Hide()
+        else
+            local x,y=(choice.cell%4)*64,math.floor(choice.cell/4)*64
+            t:SetTexture(atlas)
+            -- Sample only the national flag face, not the old flat bezel.
+            t:SetTexCoord((x+6.5)/256,(x+57.5)/256,(y+16.5)/256,(y+47.5)/256)
+            t:SetSize(b.faceW*.82,b.faceH*.72)
+            b.bezel:Show()
+        end
         if Chrome and Chrome.Sharp then Chrome.Sharp(t) end
     end
     local function Allowed(owner)
@@ -639,51 +656,67 @@ do
     local function Tile(parent,w,h,flagW,flagH)
         local b=CreateFrame("Button",nil,parent)
         b:SetSize(w,h);b:RegisterForClicks("LeftButtonUp")
-        -- Flag faces contain their own sculpted metal surround. Keep the
-        -- selected relief and hover above the face, rather than behind it.
+        -- Concept-derived metal bezel, live flag image and independent
+        -- illumination are layered on a native clickable button.
+        b.faceW,b.faceH=flagW,flagH
         b.flag=b:CreateTexture(nil,"ARTWORK",nil,2)
-        b.flag:SetSize(flagW,flagH);b.flag:SetPoint("CENTER")
-        local rim=b:CreateTexture(nil,"OVERLAY",nil,3)
-        Flag(rim,{cell=13})
-        rim:SetSize(flagW+2,flagH+2);rim:SetPoint("CENTER")
-        local selected={alpha=0}
-        function selected:SetAlpha(v) self.alpha=v;rim:SetAlpha(v) end
-        selected:SetAlpha(0)
-        local hover=Style.FeedbackOverlay(b,{corner=7,inset=1,fill=C.gold,edge=C.gold,shine=.28,rim=.9})
-        hover:SetAlpha(0)
-        b.selected=selected;b.hover=hover
-        Widgets.PressFeedback(b,hover,{hoverAlpha=.52,clickAlpha=.68})
+        b.flag:SetPoint("CENTER")
+        b.bezel=b:CreateTexture(nil,"ARTWORK",nil,3)
+        Art(b.bezel,64,0,60,42)
+        b.bezel:SetSize(flagW,flagH);b.bezel:SetPoint("CENTER")
+        local function Light(layer)
+            local tex=b:CreateTexture(nil,"OVERLAY",nil,layer)
+            Art(tex,64,0,60,42)
+            tex:SetSize(flagW,flagH);tex:SetPoint("CENTER")
+            if tex.SetBlendMode then tex:SetBlendMode("ADD") end
+            if tex.SetVertexColor then tex:SetVertexColor(1,.72,.28,1) end
+            local state={alpha=0}
+            function state:SetAlpha(v) self.alpha=v;tex:SetAlpha(v) end
+            function state:GetAlpha()return self.alpha end
+            state:SetAlpha(0)
+            return state
+        end
+        b.selected=Light(3);b.hover=Light(4)
+        Widgets.PressFeedback(b,b.hover,{hoverAlpha=.38,clickAlpha=.65,
+            flashFactory=function()return Light(5)end})
         return b
     end
     local function Build(owner)
         choiceCounter=choiceCounter+1
         local name="DuelsReimaginedChoicePopup"..choiceCounter
         local p=CreateFrame("Frame",name,owner)
-        p:SetSize(262,196);p:SetClampedToScreen(true);p:EnableMouse(true);p:Hide()
+        p:SetSize(284,202);p:SetClampedToScreen(true);p:EnableMouse(true);p:Hide()
         if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,name) end
-        -- The same sculpted copper rim used by the main window, with a
-        -- recessed artwork panel instead of the flat generic menu outline.
-        Style.Plate(p,"cardBody",{corner=15,layer="BACKGROUND",sublevel=0})
-        Style.Plate(p,"shellCopper",{corner=18,center=false,layer="BORDER",sublevel=4})
+        -- A dedicated nine-slice of the approved sculpted frame; the
+        -- material, emblems and buttons remain independently positioned.
+        local body=p:CreateTexture(nil,"BACKGROUND")
+        Art(body,80,68,24,24)
+        body:SetPoint("TOPLEFT",p,"TOPLEFT",8,-8)
+        body:SetPoint("BOTTOMRIGHT",p,"BOTTOMRIGHT",-8,8)
+        Style.Plate(p,"languageShell",{corner=24,center=false,layer="BORDER",sublevel=4})
+        for _,edge in ipairs({"TOP","BOTTOM"})do
+            local gem=p:CreateTexture(nil,"ARTWORK",nil,1)
+            Art(gem,edge=="TOP" and 64 or 96,44,30,20)
+            gem:SetSize(30,20)
+            gem:SetPoint(edge,p,edge,0,edge=="TOP" and 4 or -4)
+        end
         p.tiles={}
         for i,choice in ipairs(ns.Localization.GetChoices()) do
             local automatic=choice.key=="auto"
-            local b=automatic and Tile(p,66,42,60,40) or Tile(p,54,38,52,35)
+            local b=automatic and Tile(p,78,42,76,40) or Tile(p,58,40,56,39)
             if automatic then
                 b:SetPoint("BOTTOM",p,"BOTTOM",0,10)
                 for _,side in ipairs({-1,1})do
                     local line=p:CreateTexture(nil,"ARTWORK")
-                    line:SetColorTexture(.80,.54,.24,.92);line:SetSize(63,1)
-                    line:SetPoint("BOTTOM",p,"BOTTOM",side*77,30)
-                    local gem=p:CreateTexture(nil,"ARTWORK",nil,1)
-                    gem:SetColorTexture(1,.75,.30,1);gem:SetSize(4,4)
-                    gem:SetPoint("CENTER",line,"CENTER")
-                    if gem.SetRotation then gem:SetRotation(math.pi/4) end
+                    Art(line,0,104,66,12)
+                    if side==1 then line:SetTexCoord(65.5/128,.5/128,104.5/128,115.5/128) end
+                    line:SetSize(66,12)
+                    line:SetPoint("BOTTOM",p,"BOTTOM",side*80,24)
                 end
             else
-                b:SetPoint("TOPLEFT",p,"TOPLEFT",14+((i-1)%4)*60,-12-math.floor((i-1)/4)*43)
+                b:SetPoint("TOPLEFT",p,"TOPLEFT",17+((i-1)%4)*64,-15-math.floor((i-1)/4)*43)
             end
-            Flag(b.flag,choice)
+            Flag(b,choice)
             b:SetScript("OnClick",function()
                 local anchor=p._duelsAnchor
                 if not anchor or not Allowed(p.owner) then Widgets.CloseChoices();return end
@@ -718,7 +751,7 @@ do
         local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,48,29,43,29)
         -- The closed button is a flag only, without letters or a label.
         function b.Refresh()
-            Flag(b.flag,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)))
+            Flag(b,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)))
         end
         b:SetScript("OnClick",function()
             if not Allowed(owner) then return end
@@ -730,7 +763,7 @@ do
             local p=popup
             p:SetParent(owner);p:SetFrameStrata("FULLSCREEN_DIALOG");p:SetFrameLevel(owner:GetFrameLevel()+55)
             p._duelsAnchor,p.scope,p.owner,p.changed=b,scope,owner,onChange
-            p:ClearAllPoints();p:SetPoint("TOPRIGHT",b,"BOTTOMRIGHT",0,-4)
+            p:ClearAllPoints();p:SetPoint("TOPRIGHT",b,"BOTTOMRIGHT",0,-8)
             local current=ns.Localization.GetPreference(scope)
             for _,tile in ipairs(p.tiles) do tile.button.selected:SetAlpha(tile.choice.key==current and .90 or 0) end
             openChoicePopup=p

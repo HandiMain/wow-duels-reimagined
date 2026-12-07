@@ -566,3 +566,5 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 - H18 simplification: default on, no modifier handling, preserve prior disabled choice. Verify toggle persists across reload and does not change Horizon's own Shift behavior. Initial CI failures corrected as documented; fresh verification pending.
 
 - L01 visual revision (2026-12-07): owner screenshot showed flat artwork. Replaced selector shell and flag relief as documented in LOCALIZATION.md. Prior build 4211a8a8061c6df05625554c6835d8765aba3019, workflow 47891772773: 52/53 checks passed; Handbook.Build compiler pressure 51 > 49 failed. Refactored constructor bookkeeping and repaint into existing owners; new exact-build regression check pending. No locale coverage or live pass claimed.
+
+- L01 extracted-art revision: preceding workflow 47893228705 succeeded. Dedicated concept-derived LanguagePickerArt.tga with reusable nine-slice and independent live flag buttons; no gameplay or localization preference changes. Exact-build regression and visual approval pending.

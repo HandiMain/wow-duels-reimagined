@@ -167,6 +167,21 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         widgets = (ADDON / "UI/Widgets.lua").read_text(encoding="utf-8")
         self.assertIn("LanguageFlags.tga", widgets)
 
+    def test_language_picker_relief_atlas(self):
+        data = (ADDON / "Media/Skin/LanguagePickerArt.tga").read_bytes()
+        self.assertEqual(data[2], 2)
+        self.assertEqual(data[12:18], bytes((128, 0, 128, 0, 32, 40)))
+        self.assertEqual(len(data), 18 + 128 * 128 * 4)
+        def alpha(x, y):
+            return data[18 + (y * 128 + x) * 4 + 3]
+        self.assertEqual(sum(v == 255 for v in data[21::4]), 7478)
+        self.assertEqual(alpha(94, 21), 0)  # transparent bezel center
+        self.assertEqual(alpha(38, 84), 255)  # globe plaque
+        self.assertEqual(alpha(32, 32), 0)  # nine-slice center
+        source = (ADDON / "UI/Widgets.lua").read_text(encoding="utf-8")
+        self.assertIn('Style.Plate(p,"languageShell"', source)
+        self.assertIn("Art(b.bezel,64,0,60,42)", source)
+
     def test_icon_and_toggle_files_exist(self):
         for name in (
             "Media/Icons/DuelsDRIcon.png",
