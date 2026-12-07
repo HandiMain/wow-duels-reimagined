@@ -62,7 +62,9 @@ local function Refresh()
     SetPreview(text)
     local canChat=text~=nil and format~="discord"
     local available,why=Share.ChatAvailable()
-    copy:SetEnabled(text~=nil);chat:SetEnabled(canChat and available)
+    -- A draft can close without a composer event. Recheck at the actual click,
+    -- rather than leaving a valid format permanently disabled.
+    copy:SetEnabled(text~=nil);chat:SetEnabled(canChat)
     local note=not text and L("The message cannot fit safely. Choose Discord or shorten the introduction.") or
         shortened and L("Shortened to fit chat. Review before sharing.") or
         format=="discord" and L("Select Copy, then Ctrl+C. Discord displays the event in each reader's local time.") or
@@ -97,7 +99,10 @@ local function Build()
     dialog=CreateFrame("Frame",nil,modal);dialog:SetSize(570,470);dialog:SetPoint("CENTER",frame,"CENTER")
     dialog:SetFrameLevel(modal:GetFrameLevel()+1);dialog:EnableMouse(true)
     S.Fill(dialog,C.nav);S.Border(dialog,C.goldDim)
-    heading=Text(dialog,"Share Tournament",23,C.pale,20,12,480,32)
+    local emblem=dialog:CreateTexture(nil,"ARTWORK")
+    emblem:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
+    At(emblem,dialog,20,11,34,34);ns.Chrome.Sharp(emblem)
+    heading=Text(dialog,"Share Tournament",23,C.pale,62,12,438,32)
     local close=Button(dialog,"X",518,13,34,28);close:SetScript("OnClick",Share.Close)
     summary=Text(dialog,"",13,C.muted,20,48,530,43)
     formatButtons={}

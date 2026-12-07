@@ -45,3 +45,87 @@ ChatFrameUtil=nil;ChatEdit_GetActiveWindow=function()return nil end;ChatFrame_Op
 assert(S.OpenChat("Duels Reimagined: test") and opened==2)
 ChatEdit_GetActiveWindow=nil;assert(not S.OpenChat("Duels Reimagined: test"))
 print("Community sharing: PASS (scope, event status, reports, byte bounds, native draft, combat/lockdown, no sends)")
+
+-- Native UI mock: validates one lazy dialog, preview selection, close/escape,
+-- draft refusal/recovery, event refresh and cleanup. Not live frame evidence.
+do
+    local nodes={}
+    local function Frame(kind,name,parent)
+        local f={kind=kind,name=name,parent=parent,shown=true,enabled=true,scripts={},events={},width=570,height=470,text=""}
+        nodes[#nodes+1]=f
+        local function nop()end
+        for _,k in ipairs({"SetPoint","SetAllPoints","SetFrameLevel","EnableMouse","SetScale","SetFont","SetTextColor","SetTextInsets","SetMaxLetters","SetAutoFocus","SetMultiLine","SetJustifyH","SetJustifyV","SetWordWrap","SetScrollChild","EnableMouseWheel","SetTexture"})do f[k]=nop end
+        function f:GetFrameLevel()return 10 end
+        function f:SetSize(w,h)self.width=w;self.height=h end
+        function f:GetWidth()return self.width end
+        function f:GetHeight()return self.height end
+        function f:SetHeight(h)self.height=h end
+        function f:SetScript(k,fn)self.scripts[k]=fn end
+        function f:HookScript(k,fn)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;fn(...)end end
+        function f:Fire(k,...)if self.scripts[k]then self.scripts[k](self,...)end end
+        function f:Hide()if self.shown then self.shown=false;self:Fire("OnHide")end end
+        function f:Show()self.shown=true end
+        function f:IsShown()return self.shown end
+        function f:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible())end
+        function f:SetShown(v)if v then self:Show()else self:Hide()end end
+        function f:SetEnabled(v)self.enabled=not not v end
+        function f:Disable()self.enabled=false end
+        function f:SetText(s)self.text=s;self:Fire("OnTextChanged",false)end
+        function f:GetText()return self.text end
+        function f:ClearFocus()self.focus=false end
+        function f:SetFocus()self.focus=true;self:Fire("OnEditFocusGained")end
+        function f:HighlightText()self.selected=true end
+        function f:SetVerticalScroll(v)self.offset=v end
+        function f:GetVerticalScroll()return self.offset or 0 end
+        function f:GetVerticalScrollRange()return 100 end
+        function f:RegisterEvent(v)self.events[v]=true end
+        function f:UnregisterEvent(v)self.events[v]=nil end
+        function f:CreateTexture()return Frame("Texture",nil,self)end
+        return f
+    end
+    CreateFrame=Frame
+    local parent=Frame("Frame","main");parent:SetSize(940,690)
+    ns.Window={frame=parent}
+    local c={1,1,1,1}
+    ns.Style={color={text=c,pale=c,muted=c,body=c,nav=c,goldDim=c,gold=c},Fill=function()end,Border=function()end,BindFont=function()end,
+        Text=function(p,text)local f=Frame("Text",nil,p);f:SetText(text);return f end,
+        Action=function(p,text)local f=Frame("Button",nil,p);f.label=Frame("Text",nil,f);f.label:SetText(text);return f end}
+    ns.Chrome={Sharp=function()end}
+    ns.Widgets={CloseChoices=function()end};ns.Tooltips={Hide=function()end}
+    UISpecialFrames={}
+    local blocked,chatDraft,chatOpened=false,nil,nil
+    InCombatLockdown=function()return blocked end
+    C_ChatInfo={InChatMessagingLockdown=function()return false end,SendChatMessage=function()error("No sends")end}
+    ChatFrameUtil={GetActiveWindow=function()return chatDraft end,OpenChat=function(text)chatOpened=text end}
+    assert(loadfile(root.."UI/CommunitySharing.lua"))("DR",ns)
+    assert(S.OpenAddon())
+    local popup,copyButton,chatButton,box,discord
+    for _,f in ipairs(nodes)do
+        if f.name=="DuelsReimaginedSharingPopup" then popup=f end
+        if f.kind=="EditBox" and f:GetWidth()==516 then box=f end
+        if f.label then
+            if f.label.text=="Select to Copy" then copyButton=f
+            elseif f.label.text=="Open in Chat" then chatButton=f
+            elseif f.label.text=="Discord" then discord=f end
+        end
+    end
+    assert(popup and box and copyButton and chatButton and discord)
+    assert(popup:IsShown() and #UISpecialFrames==1 and popup.events.PLAYER_REGEN_DISABLED)
+    copyButton:Fire("OnClick");assert(box.focus and box.selected)
+    discord:Fire("OnClick");assert(not chatButton.enabled and box.text:find("Project:",1,true))
+    S.Close();assert(not popup:IsShown() and not box.focus and box.text=="" and not next(popup.events))
+    chatDraft={};assert(S.OpenAddon());assert(chatButton.enabled)
+    chatButton:Fire("OnClick");assert(not chatOpened and popup:IsShown())
+    chatDraft=nil;chatButton:Fire("OnClick");assert(chatOpened and not popup:IsShown())
+    local p=event()
+    assert(S.Open(function()return S.FromProjection(p)end))
+    p.event.count=16
+    copyButton:Fire("OnClick");assert(not box.focus and box.text:find("Scheduled start",1,true))
+    copyButton:Fire("OnClick");assert(box.focus)
+    p.scope="SIMULATED";S.RefreshIfOpen();assert(not copyButton.enabled and not chatButton.enabled and box.text=="")
+    popup:Fire("OnEvent","PLAYER_REGEN_DISABLED");assert(not popup:IsShown())
+    blocked=true;assert(not S.OpenAddon());blocked=false
+    assert(S.OpenAddon());parent:Hide();assert(not popup:IsShown())
+    assert(#UISpecialFrames==1)
+    print("Community sharing UI: PASS (one modal, copy selection, draft guard, stale source, combat and hide cleanup)")
+end

@@ -217,6 +217,7 @@ function Header.Fold(value)
         expandedHeight = frame:GetHeight()
         folded = true
         if ns.Footer and ns.Footer.ClosePopup then ns.Footer.ClosePopup() end
+        if ns.CommunitySharing then ns.CommunitySharing.Close() end
         if ns.Widgets and ns.Widgets.CloseChoices then ns.Widgets.CloseChoices() end
         if Window.SetSizingEnabled then Window.SetSizingEnabled(false) end
         Header.CloseSearch(true)

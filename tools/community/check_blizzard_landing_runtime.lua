@@ -159,4 +159,4 @@ buttons[4]:Fire("OnClick");Drain();assert(shares==1 and shown)
 combat=true;buttons[4]:Fire("OnClick");Drain();assert(shares==1);combat=false
 for i=1,5 do panel:Show();assert(loop and watch);panel:Hide();assert(not loop and not watch) end
 assert(#textures==before)
-print("Native landing runtime: PASS (registration, fit, three distinct actions, equal command gaps, handoff, combat, reduced motion, cleanup)")
+print("Native landing runtime: PASS (registration, fit, four distinct actions, equal command gaps, handoff, combat, reduced motion, cleanup)")
