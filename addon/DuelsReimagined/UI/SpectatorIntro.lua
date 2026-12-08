@@ -66,11 +66,17 @@ function I.RestoreRows(owner)
 end
 function I.MaskRows(teams,owner)
     if mode~=owner or not root or not root:IsShown() then return end
+    local current={}
     for side=1,2 do
         for _,row in ipairs(teams[side] or {}) do
+            current[row]=true
             if hiddenRows[row]==nil then hiddenRows[row]=Number(Read(row.GetAlpha,row)) end
             if hiddenRows[row]~=nil then pcall(row.SetAlpha,row,0) end
         end
+    end
+    -- A roster may change without a native ClearUnitFrames event.
+    for row,alpha in pairs(hiddenRows) do
+        if not current[row] then pcall(row.SetAlpha,row,alpha);hiddenRows[row]=nil end
     end
 end
 local function ModelAlpha(row)

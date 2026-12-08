@@ -193,3 +193,23 @@ local forever=Load(false)
 Check(forever.GetReason("host"):find("Retail only",1,true)~=nil,
  "runtime Forever safety")
 print("War Games runtime contracts: PASS")
+
+-- Cancel request timeout as soon as the observed arena transition consumes it.
+local requestTimers={}
+C_Timer={NewTimer=function(delay,callback)
+    local t={call=callback,cancelled=false}
+    function t:Cancel()self.cancelled=true end
+    requestTimers[#requestTimers+1]=t;return t
+end}
+inside=false;war=false
+local isolated=Load(true)
+Check(isolated.SelectCaptain("player",1,101),"fresh captain")
+Check(isolated.Request("player"),"start isolated request")
+local ticket=requestTimers[1]
+Check(isolated.GetDiagnosticResources().timers==1,"request timer is counted")
+inside=true;war=true;isolated.Refresh()
+Check(ticket.cancelled and isolated.GetDiagnosticResources().pending==0 and isolated.GetDiagnosticResources().timers==0,"arena entry cancels request timer")
+ticket.call()
+Check(isolated.GetDiagnosticResources().pending==0,"old callback cannot restore request")
+inside=false;war=false
+C_Timer=nil

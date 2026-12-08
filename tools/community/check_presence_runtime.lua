@@ -242,3 +242,33 @@ Check(not Comm.Send("D1","probe","WHISPER","Beta-Other"),"secret send result is 
 sendResult=0
 Check(Comm.Send("D1","probe","WHISPER","Beta-Other"),"normal transport recovers")
 print("Retail 12.1.7 account and transport restrictions: PASS")
+
+-- Cancellation and classified outcomes preserve the legacy transport contract.
+local modernTimers={}
+C_Timer.NewTimer=function(delay,callback)
+    local t={call=callback,cancelled=false}
+    function t:Cancel()self.cancelled=true end
+    modernTimers[#modernTimers+1]=t
+    return t
+end
+Advance(20)
+SetGroup("party",{mine,beta})
+Check(#modernTimers==1 and Presence.GetDiagnosticResources().timers==1,"one active presence expiry")
+local old=modernTimers[1]
+SetGroup("solo",{mine})
+Check(old.cancelled and Presence.GetDiagnosticResources().timers==0,"leaving roster cancels expiry")
+old.call()
+Check(Presence.GetDiagnosticResources().timers==0,"late expiry cannot affect new generation")
+Advance(20)
+SetGroup("party",{mine,beta})
+Message("P1|A|4.0","Beta-Other")
+Check(Presence.GetSnapshot().members[2].status=="confirmed","new roster confirms")
+presenceFrame.handlers.OnEvent(presenceFrame,"PLAYER_ENTERING_WORLD")
+Check(Presence.GetSnapshot().members[2].status~="confirmed","world transition clears old peer evidence")
+Check(modernTimers[2].cancelled,"world transition cancels old expiry")
+Enum.SendAddonMessageResult.AddonMessageThrottle=12
+sendResult=12
+local ok,why,detail=Comm.Send("D1","probe","WHISPER","Beta-Other")
+Check(not ok and why=="refused" and detail=="AddonMessageThrottle","explicit throttle category, legacy refusal unchanged")
+Check(Comm.GetSendDiagnostics().AddonMessageThrottle==1,"bounded category counter")
+sendResult=0
