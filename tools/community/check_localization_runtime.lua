@@ -543,3 +543,25 @@ do
     assert(T.HandbookText("Welcome")=="Sveiki")
     print("Lithuanian production catalog: PASS (all 24 Handbook spreads, shared navigation, format and independent language fallback)")
 end
+
+-- Production reward translation checks against canonical catalogs.
+do
+    local n={Settings={Get=function(k)return k=="addonLanguage" and "ltLT" or nil end}}
+    GetLocale=function()return "enUS" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Core/Achievements.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Core/DuelistTitles.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Core/Challenges.lua"))("DR",n)
+    local T=n.Localization;assert(T.Initialize())
+    for _,id in ipairs({"begin","first","tested","rising","seasoned","born","thousand","double","spree","unstoppable","untouchable","perfection","placement","aspirant","contender","veteran","duelist","master","grandmaster","rated","meet","challenger","fearless","conqueror","giant","dedicated","warveteran","addict","eternal","legend","tourbegin","tourfinal","tourwin","tourreign","toursweep","tourarena","tourhost","tourveteran","tourlegend","rematch","familiar","eternalrival","regular","wayoflife","nemesis","revenge","rankedrivals","tourcontender","tourbacktoback","tourstalwart","tourceremonies","tourgrandhost","tourbigstage","tourpath","collector","challenge-d21","challenge-w9","challenge-d100","challenge-w36","challenge-d400","challenge-w78"}) do
+        local d=n.Achievements.Describe(id);assert(d and T.Text(d.title)~=d.title and T.Text(d.description)~=d.description,"Missing achievement: "..id)
+    end
+    for _,id in ipairs({"begin","first","tested","rising","seasoned","born","thousand","double","spree","unstoppable","untouchable","perfection","aspirant","contender","veteran","duelist","master","grandmaster","rated","meet","challenger","fearless","conqueror","giant","nemesis","revenge","dedicated","warveteran","addict","eternal","wayoflife","legend","tourbegin","tourfinal","tourwin","tourreign","toursweep","tourarena","tourhost","tourlegend","challenge-d21","challenge-w36"}) do
+        local source=n.DuelistTitles.Reward(id);assert(source and T.Text(source)~=source,"Missing title: "..id)
+    end
+    for _,key in ipairs({"duels","wins","unique","defeated","classes","winclasses","best","rematch","long60","long120"}) do
+        local source=n.Challenges.DescriptionTemplate(key);assert(source and T.Text(source)~=source and T.Format(source,3)~=string.format(source,3),"Missing challenge: "..key)
+    end
+    print("Lithuanian rewards: PASS (61 achievements, 42 titles, 10 challenge templates)")
+end
