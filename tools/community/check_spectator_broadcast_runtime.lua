@@ -392,6 +392,12 @@ end
 assert(stageModel)
 local slot=stageModel.parent
 assert(slot.scale==.95 and slot.alpha==0 and stageModel.alpha==0)
+assert(slot.width==134 and slot.height==345,"source-coordinate roster slot")
+local sourceScene=false
+for _,f in ipairs(frames) do
+    if f.kind=="Texture" and type(f.texture)=="string" and f.texture:find("SpectatorIntroScene.png",1,true) then sourceScene=true end
+end
+assert(sourceScene,"separate environment texture is present")
 assert(ns.Motion.GetRuntimeState().active==3 and motionDriver.OnUpdate)
 local initialX=slot.parent.points[1][4]
 motionDriver.OnUpdate(motionDriver,.55)

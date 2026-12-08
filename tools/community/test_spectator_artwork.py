@@ -24,20 +24,28 @@ class SpectatorArtworkTests(unittest.TestCase):
 
     def test_cinematic_intro_material(self):
         data = (ADDON / "Media" / "Skin" / "SpectatorIntroMetalwork.png").read_bytes()
-        self.assertEqual(struct.unpack(">IIBB", data[16:26]), (1024, 512, 8, 6))
+        self.assertEqual(struct.unpack(">IIBB", data[16:26]), (2048, 1024, 8, 6))
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "8166362acc00de16eb396c3fa3c7194b326353b3053a71e083de5ef8c77c0ef6")
+                         "82af20c4c5594f00d7c613a8cca8de6072f0c68b90eafbdd915c06aec904d017")
         source = (ADDON / "UI" / "SpectatorIntro.lua").read_text(encoding="utf-8")
         self.assertIn("SpectatorIntroMetalwork.png", source)
         self.assertIn('pcall(CreateFrame,"PlayerModel",nil,row)', source)
         self.assertIn('ShouldUnitIdentityBeSecret', source)
         self.assertIn('function I.RestoreRows(owner)', source)
-        self.assertIn('showdownArchivePlaque', source)
-        self.assertIn('DuelHUDPremiumParts.png', source)
-        self.assertIn('TournamentBrowseArt.png', source)
-        self.assertIn('p.deck=Plaque(p,590,87', source)
-        self.assertNotIn('kind=="banner"', source)
-        self.assertNotIn('kind=="plate"', source)
+        scene = (ADDON / "Media" / "Skin" / "SpectatorIntroScene.png").read_bytes()
+        self.assertEqual(struct.unpack(">IIBB", scene[16:26]), (2048, 1024, 8, 6))
+        self.assertEqual(hashlib.sha256(scene).hexdigest(),
+                         "ca84905c0863edc4a18552950688818e2fc98e9481fa55c5e5cb7c8ca5cd67d4")
+        for key in ('banner1={8,8,606,161}', 'banner2={640,8,608,161}',
+                    'plate1={8,190,136,118}', 'pedestal1={8,330,124,30}',
+                    'vs={330,190,188,213}', 'ring={550,190,210,204}',
+                    'Part(p,"banner"..side)', 'Part(bezel,"plate"..side)',
+                    'Part(bezel,"pedestal"..side)', 'Part(canvas,"vs")',
+                    'scene:SetTexture(SCENE)', 'canvas:SetSize(1648,928)'):
+            self.assertIn(key, source)
+        self.assertNotIn('showdownArchivePlaque', source)
+        self.assertNotIn('DuelHUDPremiumParts.png', source)
+        self.assertNotIn('TournamentBrowseArt.png', source)
         self.assertIn('shade:SetAllPoints(root)', source)
         self.assertIn('shade:SetColorTexture(.008,.010,.016,.60)', source)
         self.assertIn('if not ns.Client.IsRetail() then return end', source)
@@ -45,7 +53,7 @@ class SpectatorArtworkTests(unittest.TestCase):
         self.assertIn('ns.Motion.Loop(ambientKey,4,Ambient)', source)
         self.assertIn('ns.Motion.Stop(pulseKey)', source)
         self.assertNotIn("TimerTracker:Set", source)
-        self.assertIn('Style.Plate(f,"showdownArchivePlaque"', source)
+        self.assertNotIn("Style.Plate(", source)
         self.assertNotIn("Alliance", source)
         self.assertNotIn("Horde", source)
 
