@@ -1,7 +1,7 @@
 local _,ns=...
 -- Retail broadcast: native Commentator owns every live player, bar, spell,
 -- score, camera and match transition. This module owns only presentation.
-if not ns.Client.IsRetail() then return end
+local retail=ns.Client.IsRetail()
 local V={};ns.SpectatorBroadcast=V
 local S=ns.RuntimeSafety
 local function Read(fn,...)
@@ -15,7 +15,7 @@ local function Number(v)
 end
 local function Combat() return Read(InCombatLockdown)~=false end
 local function Active()
-    return Read(C_Commentator and C_Commentator.IsSpectating)==true
+    return retail and Read(C_Commentator and C_Commentator.IsSpectating)==true
         and Read(IsWargame)==true
 end
 function V.IsLive() return Active() end
@@ -400,6 +400,8 @@ function V.RefreshScale()
     end
 end
 function V.GetStatus() return status end
+-- Forever exposes only the independent rehearsal renderer, never native hooks.
+if not retail then return end
 local driver=CreateFrame("Frame")
 for _,event in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD",
     "COMMENTATOR_ENTER_WORLD","COMMENTATOR_PLAYER_UPDATE","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","PLAYER_REGEN_ENABLED"}) do
