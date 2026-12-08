@@ -3,9 +3,17 @@ local _,ns=...
 -- result ledger, timer, network message or duel controller.
 local J={};ns.TournamentJourney=J
 local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function F(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
+J.Format=F
+local function Reconnect(value)
+    local timer=value and value:match("^Reconnecting (%d%d:%d%d)$")
+    if timer then return F("Reconnecting %s",timer) end
+    timer=value and value:match("^Organizer reports reconnecting (%d%d:%d%d)$")
+    return timer and F("Organizer reports reconnecting %s",timer) or ns.TournamentPlayer.Caption(value)
+end
 local function Round(i,n)
     local distance=n-i
-    return distance==0 and L("Grand Final") or distance==1 and L("Semifinal") or distance==2 and L("Quarterfinal") or string.format(L("Round of %d"),2^(distance+1))
+    return distance==0 and L("Grand Final") or distance==1 and L("Semifinal") or distance==2 and L("Quarterfinal") or F("Round of %d",2^(distance+1))
 end
 local function Whole(v)return type(v)=="number" and v>=0 and v<=3 and v%1==0 end
 local function Score(r,own)
@@ -29,15 +37,15 @@ function J.Project(p)
     if n>6 then return nil end
     local own=p.member.guid
     local j={event=p.event.id,name=m.name,member=p.member,opponent=p.opponent,match=p.match,
-        state=m.state,status=m.status,hint=m.hint,round=m.round,format=m.format,location=m.location,
+        state=m.state,status=L(m.status),hint=ns.TournamentPlayer.Caption(m.hint),round=ns.TournamentPlayer.Caption(m.round),format=F("Single elimination · Best of %d",m.bestOf),location=m.location,
         checked=m.checked,nodes={},matches={},won=0,lost=0,duelsWon=0,duelsLost=0,scoreKnown=true,
-        timerLabel=m.timerLabel,timer=m.timer,startAt=p.event.draft.startAt,hasBracket=b~=nil,
+        timerLabel=L(m.timerLabel),timer=L(m.timer),startAt=p.event.draft.startAt,hasBracket=b~=nil,
         actions=m.actions,finished=b and b.state=="completed" and p.finalized==true or false,
         finalPending=b and b.state=="completed" and p.finalized~=true or false}
     local function Node(title,state,detail)j.nodes[#j.nodes+1]={title=title,state=state,detail=detail}end
     Node(L("Registration"),"done",L("Confirmed"))
-    Node(L("Check-In"),m.checked and "done" or not b and "active" or "pending",m.checked and L("Complete") or not b and (m.timer or L("Pending")) or L("Not confirmed"))
-    Node(L("Bracket"),b and "done" or m.checked and "active" or "pending",b and L("Drawn") or m.checked and (m.timer or L("Pending")) or L("Pending"))
+    Node(L("Check-In"),m.checked and "done" or not b and "active" or "pending",m.checked and L("Complete") or not b and (j.timer or L("Pending")) or L("Not confirmed"))
+    Node(L("Bracket"),b and "done" or m.checked and "active" or "pending",b and L("Drawn") or m.checked and (j.timer or L("Pending")) or L("Pending"))
     local eliminated=false
     local last,current
     for i,round in ipairs(rounds) do
@@ -51,7 +59,7 @@ function J.Project(p)
             local forfeit=not not r.forfeit
             state=won and "done" or "lost"
             detail=bye and L("Bye · advanced") or forfeit and (won and L("Advanced by forfeit") or L("Forfeit loss"))
-                or (a and c and (a.."–"..c.." · ") or "")..(won and L("Victory") or L("Defeat"))
+                or (a and c and F("%d–%d · %s",a,c,L(won and "Victory" or "Defeat")) or L(won and "Victory" or "Defeat"))
             if not bye then
                 local peer=r.a==own and r.b or r.a
                 j.matches[#j.matches+1]={id=r.id,round=title,opponent=p.names and p.names[peer] or L("Unknown player"),
@@ -67,7 +75,7 @@ function J.Project(p)
         elseif ownRow and p.match and ownRow.id==p.match.id and not eliminated then
             state="active";current=title
             local a,c=Score(ownRow,own)
-            detail=a~=nil and c~=nil and a.."–"..c.." · "..L("In progress") or L("Current match")
+            detail=a~=nil and c~=nil and F("%d–%d · %s",a,c,L("In progress")) or L("Current match")
             if a~=nil and c~=nil then j.duelsWon=j.duelsWon+a;j.duelsLost=j.duelsLost+c else j.scoreKnown=false end
         elseif ownRow and not eliminated then
             state="active";current=title;detail=L("Awaiting assignment")
@@ -76,7 +84,7 @@ function J.Project(p)
         Node(title,state,detail)
     end
     j.eliminated=eliminated or p.state=="eliminated"
-    j.round=current or last or m.round
+    j.round=current or last or j.round
     if j.finalPending then j.status=L("Final result awaiting confirmation");j.hint=L("Wait for the organizer to finalize the result.")
     elseif j.finished then
         j.status=b.champion==own and L("Tournament champion") or L("Tournament complete")
@@ -85,7 +93,7 @@ function J.Project(p)
     elseif p.held or b and b.state=="disputed" then j.status=L("Tournament on hold");j.hint=L("Wait for the organizer.")
     elseif p.match then
         if p.offline and p.offline.match==p.match.id then
-            j.status=L("Waiting for reconnect");j.hint=p.graceStatus or m.hint
+            j.status=L("Waiting for reconnect");j.hint=Reconnect(p.graceStatus or m.hint)
         elseif p.observedDuel then j.status=L("Duel in progress");j.hint=L("Finish your assigned duel.")
         elseif p.seat=="reported" then j.status=L("Awaiting result confirmation");j.hint=L("Wait for the organizer to confirm your result.")
         elseif p.assignmentStatus=="Both players ready" then j.status=L("Both players ready");j.hint=L("Challenge your assigned opponent normally.")
@@ -93,7 +101,7 @@ function J.Project(p)
         elseif p.offer then j.status=L("Assignment received");j.hint=L("Confirm your readiness.")
         else j.status=L("Match assigned");j.hint=L("Request your current match assignment.") end
     elseif b then j.status=L("Waiting for next match");j.hint=L("Your next opponent has not been assigned.")
-    else j.hint=(m.timerLabel and m.timer and (L(m.timerLabel)..": "..m.timer.."  ·  ") or "")..(m.hint or "") end
+    else j.hint=m.timerLabel and m.timer and F("%s: %s  ·  %s",j.timerLabel,j.timer,j.hint) or j.hint end
     local byKey={};for _,a in ipairs(j.actions)do byKey[a.key]=a end
     local key
     if j.finalPending then key=byKey.ack and "ack" or "brackets"
@@ -118,10 +126,14 @@ function J.Project(p)
         local r=p.match
         j.current={id=r.id,round=Round(r.round,r.roundCount),opponent=r.opponent or L("Unknown player"),
             score=Whole(r.score) and Whole(r.opponentScore) and r.score.." – "..r.opponentScore or "—",
-            format=string.format(L("Best of %d"),r.bestOf),status=j.status,
+            format=F("Best of %d",r.bestOf),status=j.status,
+            bothReady=p.assignmentStatus=="Both players ready",
             selfStatus=p.assignmentStatus=="Both players ready" and L("Ready") or p.seat=="armed" and L("Readiness submitted") or L("Readiness unconfirmed"),
             peerStatus=p.assignmentStatus=="Both players ready" and L("Ready") or L("Readiness unconfirmed")}
     end
+    j.locationFormat=F("%s · %s",j.location or "",j.format)
+    j.totals=F("Matches won: %d  ·  Lost: %d",j.won,j.lost)
+    if j.scoreKnown and ((j.won+j.lost)>0 or j.current) then j.totals=j.totals.."   ·   "..F("Duel score: %d–%d",j.duelsWon,j.duelsLost) end
     return j
 end
 -- The UI is one lazy, movable view of the same snapshot on Overview and
@@ -269,11 +281,11 @@ function J.New(parent,cb)
             if not allowed then cb.refresh();return end
             local key=j.event..":"..action.key
             if action.key=="leave" or action.key=="consent-replay" then
-                if confirm~=key then confirm=key;button.label:SetText(L("Confirm").." "..L(action.label));return end
+                if confirm~=key then confirm=key;button.label:SetText(J.Format("Confirm %s",L(action.label)));return end
             end
             confirm=nil;cb.action(action.key)
         end)
-        button.journeyTip=action.reason
+        button.journeyTip=action.reason and L(action.reason)
         if not button.journeyBound and ns.Tooltips then
             button.journeyBound=true
             ns.Tooltips.Bind(button,function(owner)if not owner:IsEnabled() then return {title=owner.label:GetText(),disabled=owner.journeyTip or L("Action unavailable")} end end)
@@ -343,9 +355,9 @@ function J.New(parent,cb)
             At(peerPortrait,match,mw-85,51,72,72);PaintPortrait(peerPortrait,p.opponent)
             local sw=math.max(55,center-160)
             Put(selfName,match,93,48,sw,35,p.member.name or L("You"),C.pale,11)
-            Put(selfStatus,match,93,82,sw,38,r.selfStatus,r.selfStatus==L("Ready") and green or gold,10)
+            Put(selfStatus,match,93,82,sw,38,r.selfStatus,r.bothReady and green or gold,10)
             Put(peerName,match,mw-93-sw,48,sw,35,r.opponent,C.pale,11)
-            Put(peerStatus,match,mw-93-sw,82,sw,38,r.peerStatus,r.peerStatus==L("Ready") and green or gold,10)
+            Put(peerStatus,match,mw-93-sw,82,sw,38,r.peerStatus,r.bothReady and green or gold,10)
             Put(score,match,center-67,45,134,48,r.score,gold,20)
             Put(format,match,center-62,93,124,21,r.format,C.pale,11)
             At(la,match,center-88,50,24,52);At(ra,match,center+64,50,24,52)
@@ -361,7 +373,7 @@ function J.New(parent,cb)
             At(opponent,f,wide and mw+10 or 0,wide and y or y+mh+10,ow,150);Head(opponent,ow,"Next Opponent")
             At(portrait,opponent,12,48,72,72);PaintPortrait(portrait,p.opponent)
             Put(opponentName,opponent,92,46,ow-104,35,r.opponent,C.pale,12)
-            Put(opponentInfo,opponent,92,80,ow-104,34,p.opponent and p.opponent.level and string.format(L("Level %s"),tostring(p.opponent.level)) or L("Profile details unavailable"),C.muted,10)
+            Put(opponentInfo,opponent,92,80,ow-104,34,p.opponent and p.opponent.level and J.Format("Level %s",tostring(p.opponent.level)) or L("Profile details unavailable"),C.muted,10)
             At(profile,opponent,wide and 92 or 92,116,ow-104,27)
             profile:SetEnabled(p.opponent~=nil);profile:SetAlpha(p.opponent and 1 or .5)
             y=y+(wide and math.max(150,mh) or mh+160)+10
@@ -383,8 +395,7 @@ function J.New(parent,cb)
                 Put(e.detail,e.frame,42,24,rw-48,26,row.detail,Color(row.state),10)
             end
         end
-        local total=string.format(L("Matches won: %d  ·  Lost: %d"),j.won,j.lost)
-        if j.scoreKnown and ((j.won+j.lost)>0 or j.current) then total=total.."   ·   "..string.format(L("Duel score: %d–%d"),j.duelsWon,j.duelsLost)end
+        local total=j.totals
         Put(totals,recap,12,recCount==0 and 46 or rh-31,w-24,recCount==0 and 50 or 28,recCount==0 and L("No completed matches yet") or total,gold,11)
         y=y+rh+10
         return y
@@ -403,7 +414,7 @@ function J.New(parent,cb)
         for _,action in ipairs(j.actions)do if (not j.primary or action.key~=j.primary.key) and (not j.secondary or action.key~=j.secondary.key)then rest[#rest+1]=action end end
         local ac=math.max(1,math.min(3,math.floor(w/218)));local ah=math.ceil(#rest/ac)*39+86
         At(controls,f,0,y,w,ah);Head(controls,w,"Tournament Details")
-        Put(detail,controls,12,42,w-24,39,j.location.." · "..j.format..(feedback and feedback~="" and "\n"..feedback or ""),C.text,11)
+        Put(detail,controls,12,42,w-24,39,j.locationFormat..(feedback and feedback~="" and "\n"..feedback or ""),C.text,11)
         local aw=(w-24-(ac-1)*8)/ac
         for i,b in ipairs(buttons)do
             local action=rest[i]
@@ -414,6 +425,7 @@ function J.New(parent,cb)
     end
     function D.Show(host,p,w,feedback)
         local j=J.Project(p);if not j then D.Hide();return 1 end
+        feedback=feedback and L(feedback)
         if current and current.event~=j.event then confirm=nil end
         StopClock();current=j
         if f:GetParent()~=host then f:SetParent(host) end

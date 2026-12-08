@@ -58,3 +58,24 @@ for _,w in ipairs({420,640,740,919,920,1060,1106,1440})do
     end
 end
 print("Tournament Journey banner: PASS (true center, independent actions, bounded artwork at eight widths)")
+
+-- Translated presentation must not change canonical readiness or routing.
+local phrases={["Ready"]="Pasiruošęs",["Reconnecting %s"]="Jungiasi iš naujo %s",
+    ["Single elimination · Best of %d"]="Vieno pralaimėjimo turnyras · iki %d",
+    ["Matches won: %d  ·  Lost: %d"]="Laimėta: %d  ·  Pralaimėta: %d",
+    ["Round of %d"]="%d dalyvių etapas",["Tournament champion"]="Čempionas"}
+ns.Localization={Text=function(v)return phrases[v] or v end,
+    Format=function(v,...)return string.format(phrases[v] or v,...)end}
+p.role="player";p.scope="TOURNAMENT";p.bracket.state="running";p.finalized=false
+p.bracket.rounds[1][1].forfeit=nil
+p.bracket.rounds[2][1].state="ready";p.bracket.rounds[2][1].winner=nil
+p.match={id="M2",round=2,roundCount=3,score=1,opponentScore=0,bestOf=3,opponent="Ready"}
+p.assignmentStatus="Both players ready";p.offline=nil
+j=J.Project(p)
+assert(j.current.opponent=="Ready" and j.current.selfStatus=="Pasiruošęs" and j.current.bothReady)
+assert(j.primary.key=="brackets" and p.assignmentStatus=="Both players ready")
+assert(j.format=="Vieno pralaimėjimo turnyras · iki 3" and j.totals:find("Laimėta: 1",1,true))
+p.offline={match="M2",remaining=272};p.graceStatus="Reconnecting 04:32"
+j=J.Project(p)
+assert(j.hint=="Jungiasi iš naujo 04:32" and p.graceStatus=="Reconnecting 04:32")
+print("Tournament Journey localization: PASS (stable readiness, name collision, count and reconnect templates)")

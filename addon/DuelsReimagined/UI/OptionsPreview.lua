@@ -61,7 +61,7 @@ local function Boundary(parent)
         compass:SetScale(S.Get("boundaryScale") or 1);compass:SetAlpha((S.Get("boundaryOpacity") or 1)*(alpha or 1))
         needle:SetRotation(.6);spec:SetRotation(.6);needle:SetVertexColor(unpack(c));halo:SetVertexColor(unpack(c))
         for i,t in ipairs(segments) do t:SetShown(i<=math.min(24,math.ceil(d/80*24)));t:SetVertexColor(unpack(c)) end
-        local distance=ns.DuelBoundary.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),true)
+        local distance=ns.DuelBoundary.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),true,Fmt,Tr)
         label:SetText(distance or "")
         caption:SetText(Tr(state=="return" and "BACK IN BOUNDS" or stage=="outside" and "RETURN NOW" or stage=="near" and "APPROACHING EDGE" or "INSIDE BOUNDARY"))
         caption:SetTextColor(unpack(c))

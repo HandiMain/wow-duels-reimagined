@@ -167,7 +167,7 @@ function U.Create(parent,actions)
         rating.value:SetText(confirmed and string.format("%+d",m.delta) or "—")
         rating.value:SetTextColor(unpack(confirmed and (m.delta>0 and GREEN or m.delta<0 and RED or C.pale) or C.muted))
         rating.sub:SetText(confirmed and F("%s to %s",ns.PersonalRecords.Format("rating",m.before),ns.PersonalRecords.Format("rating",m.after)) or L(m.category=="Unranked" and "Unranked • No rating" or "No confirmed rating"))
-        rival.value:SetText(r and ("|cff7deb4d"..r.wins.." W|r / |cffff4733"..r.losses.." L|r") or "—")
+        rival.value:SetText(r and ("|cff7deb4d"..F("%d W",r.wins).."|r / |cffff4733"..F("%d L",r.losses).."|r") or "—")
         rival.sub:SetText(r and F("%.1f%% win rate",r.rate*100) or L("No recorded rivalry"))
         local size=math.min(25,(mw-20)/5-3);local start=(mw-5*size-4*3)/2
         for i,p in ipairs(cells) do
