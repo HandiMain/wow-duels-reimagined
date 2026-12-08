@@ -26,6 +26,10 @@ local p=L.Preview()
 assert(#p.items==1 and p.items[1].key=="countdown" and p.items[1].after[1]==.9)
 assert(writes==0 and L.Health()=="WARN")
 assert(L.Report(p,1):find("Before:",1,true))
+local translated=L.Report(p,1,function(v)return v=="Duel countdown" and "Dvikovos atskaita" or v end,
+    function(v,...)return string.format(v=="Before: %s" and "Prieš: %s" or v,...)end)
+assert(translated:find("Prieš:",1,true) and translated:find("Dvikovos atskaita",1,true))
+assert(p.items[1].label=="Duel countdown" and writes==0 and L.Health()=="WARN")
 for _,k in ipairs({"combat","duel","editor","busy"})do
  if k=="combat" then combat=true elseif k=="duel" then duel=true elseif k=="editor" then editor=true else busy=true end
  assert(not L.Apply(p.items[1]) and writes==0)

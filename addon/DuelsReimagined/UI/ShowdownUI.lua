@@ -160,7 +160,7 @@ local function ShowPanel(kind)
     for _,chip in ipairs(fields.chips)do chip.frame:Hide()end
     if kind=="invite" then
         fields.heading:SetText(Tr("SHOWDOWN INVITATION"))
-        fields.score:SetText("VS");fields.detail:SetText("Gåsens has challenged you!")
+        fields.score:SetText("VS");fields.detail:SetText(Fmt("%s has challenged you!","Gåsens"))
         fields.line1:SetText(Fmt("First to %d victories · both players use the addon",(bestOf+1)/2))
         fields.line2:SetText(Tr("A new series begins at 0 - 0"))
         fields.progress:Show()

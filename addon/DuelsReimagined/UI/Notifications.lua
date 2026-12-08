@@ -989,7 +989,7 @@ end
 -- against the hidden HUD. It has no sound or mouse capture; existing alerts
 -- retain their own queue/anchor and are not replayed by this notice.
 local instanceNotice,instanceLine,instanceProgress,instanceTimer
-local instanceLabels={party="dungeon",raid="raid",pvp="battleground",arena="arena"}
+local instanceLabels={party="Hidden in this dungeon.",raid="Hidden in this raid.",pvp="Hidden in this battleground.",arena="Hidden in this arena."}
 function N.HideInstanceNotice()
     if instanceTimer then instanceTimer:Cancel();instanceTimer=nil end
     if instanceNotice then
@@ -1027,7 +1027,7 @@ function N.ShowInstanceNotice(kind)
     if not label or Settings.Get("duelHUDInstanceNotice")~=true or not C_Timer or type(C_Timer.NewTimer)~="function" then return false end
     N.HideInstanceNotice()
     if not instanceNotice then BuildInstanceNotice() end
-    instanceLine:SetText(ns.NotificationContent.Text("Hidden in this "..label.."."))
+    instanceLine:SetText(ns.NotificationContent.Text(label))
     instanceProgress:SetSize(312,2)
     instanceNotice:Show()
     local t

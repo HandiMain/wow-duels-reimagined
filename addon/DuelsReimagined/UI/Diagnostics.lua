@@ -98,7 +98,7 @@ local function Build()
             triage:SetEnabled(not busy and r~=nil and r.triage~=nil)
             triage.label:SetText(Tr(triageView and "Basic report" or "Issue summary"))
         end
-        capture.label:SetText(layoutView and "Next adjustment" or resourceView and "Reset baseline" or A.CaptureState()=="active" and "Stop error capture" or "Capture errors")
+        capture.label:SetText(Tr(layoutView and "Next adjustment" or resourceView and "Reset baseline" or A.CaptureState()=="active" and "Stop error capture" or "Capture errors"))
     end
     local function Render()
         local r=D.GetLast()
@@ -110,13 +110,13 @@ local function Build()
     end
     local function RenderResources(message)
         SetText(A.ResourceReport(),true,true);resourceView=true
-        status:SetText(message or "Compare warmed-up resources after repeated, settled actions.")
+        status:SetText(Tr(message or "Compare warmed-up resources after repeated, settled actions."))
         details.label:SetText(Tr("Sample memory"));copy.label:SetText(Tr("Copy details"))
         RefreshButtons()
     end
     local function RenderLayout(message,keep)
         if not keep then layoutPreview=ns.LayoutRecovery.Preview();layoutSelected=1 end
-        SetText(ns.LayoutRecovery.Report(layoutPreview,layoutSelected),nil,false);layoutView=true
+        SetText(ns.LayoutRecovery.Report(layoutPreview,layoutSelected,Tr,Fmt),nil,false);layoutView=true
         status:SetText(Tr(message or "Review one adjustment before confirming. No settings have changed."))
         details.label:SetText(Tr("Undo adjustment"));copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
@@ -125,8 +125,8 @@ local function Build()
     scan=Button("Run Scan",20,78,174,"gold",function()
         if D.IsRunning() then return end
         if layoutView then
-            local _,message=ns.LayoutRecovery.Apply(layoutPreview.items[layoutSelected])
-            RenderLayout(message);return
+            local _,message,adjusted=ns.LayoutRecovery.Apply(layoutPreview.items[layoutSelected])
+            RenderLayout(adjusted and Fmt("%s adjusted. Undo is available this session.",Tr(adjusted)) or message);return
         end
         if resourceView then
             local _,message=A.TakeResourceSnapshot();RenderResources(message);return
@@ -136,7 +136,7 @@ local function Build()
         local ok,why=D.RunAsync("health",function(r,err)
             if not frame:IsVisible() then return end
             if r then Render() else SetText(Tr("Scan unavailable. Try again outside combat."),nil);status:SetText(Tr(err or "Scan unavailable."));RefreshButtons() end
-        end,function(message) status:SetText(message) end)
+        end,function(message,index,total) status:SetText(index and total and Fmt("Checking addon health (%d/%d)...",index,total) or Tr(message)) end)
         if not ok then status:SetText(Tr(why or "Scan unavailable.")) end
         RefreshButtons()
     end)

@@ -157,9 +157,9 @@ local function Build()
     sim:SetScript("OnClick",function()
         if editing or not ns.DuelHUD or not ns.DuelHUD.IsTournamentHUDActive() then return end
         local ok,why=B.RequestGame()
-        if not ok and ns.Feedback then ns.Feedback.Toast(why or "Test game unavailable",sim) end
+        if not ok and ns.Feedback then ns.Feedback.Toast(Tr(why or "Test game unavailable"),sim) end
     end)
-    local test=Text(front,10,129,134,20,10,C.muted);test:SetText("LOCAL TEST")
+    local test=Text(front,10,129,134,20,10,C.muted);test:SetText(Tr("LOCAL TEST"))
     fields={left=left,right=right,title=title,format=format,score=score,opponentScore=opponentScore,game=game,status=status,sim=sim,test=test}
 end
 local function Layout()

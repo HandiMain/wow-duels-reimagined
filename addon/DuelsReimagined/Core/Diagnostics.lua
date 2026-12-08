@@ -449,7 +449,7 @@ function D.RunAsync(_,callback,progress)
             if good then callback(result) else D.Record("Coordinator",SafeText(result));callback(nil,"Health scan could not finish.") end
             return
         end
-        if progress then progress("Checking addon health ("..job.i.."/"..#providers..")...") end
+        if progress then progress("Checking addon health ("..job.i.."/"..#providers..")...",job.i,#providers) end
         job.i=job.i+1
         if pendingAudit==job then job.timer=C_Timer.NewTimer(.01,Next) end
     end

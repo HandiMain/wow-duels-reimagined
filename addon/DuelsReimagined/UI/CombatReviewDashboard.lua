@@ -108,7 +108,7 @@ local function NewLoadout(parent,changed)
         b.icon:SetDesaturated(n.rank==0);b.icon:SetAlpha(n.rank==0 and .38 or 1)
         b.border:SetColorTexture(n.rank==0 and .24 or .64,n.rank==0 and .23 or .48,n.rank==0 and .21 or .22,1)
         b.rank:SetText(n.rank~=nil and (n.rank..(n.max and "/"..n.max or "")) or "")
-        b.label:SetText(n.name or (n.spell and "Spell #"..n.spell) or ("Talent #"..n.id))
+        b.label:SetText(n.name or (n.spell and F("Spell #%s",tostring(n.spell))) or F("Talent #%s",tostring(n.id)))
         b.detail:SetText("")
         b:Show();return b
     end
@@ -396,7 +396,7 @@ function D.New(parent,onLayout)
         SelectID(item.id);confirmDelete=nil;relayout()
     end,function(row,parent,x,y,w,h)At(row,parent,x,y,w,h-4)end)
     library.list.Configure(function()return library.items,0 end,CardPaint,{frame=CreateFrame("Frame",nil,selector),Height=function()return 0 end})
-    library.list.SetEmptyText("No recordings")
+    library.list.SetEmptyText(L("No recordings"))
     library.list:Hide()
     local function Card(i)
         if cards[i] then return cards[i] end

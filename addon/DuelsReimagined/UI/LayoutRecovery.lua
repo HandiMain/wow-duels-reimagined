@@ -161,7 +161,7 @@ function L.Apply(plan)
         return false,"Adjustment could not be fully verified. Review the current layout."
     end
     undo=current
-    return true,current.label.." adjusted. Undo is available this session."
+    return true,current.label.." adjusted. Undo is available this session.",current.label
 end
 function L.CanUndo() return undo~=nil end
 function L.Undo()
@@ -178,32 +178,33 @@ function L.Undo()
     end
     return false,"Undo unavailable. Current layout preserved for review."
 end
-local function Describe(v,units)
-    if units=="size" then return string.format("%.0f × %.0f",v[1],v[2]) end
-    if units=="offset" then return string.format("X %.0f, Y %.0f",v[1],v[2]) end
-    if units=="anchor" then return string.format("X %.1f%%, Y %.1f%% (%s)",v[1]*100,v[2]*100,v[3] or "original center") end
-    return string.format("X %.1f%%, Y %.1f%%, scale %.0f%%",v[1]*100,v[2]*100,v[3]*100)
+local function Describe(v,units,T,F)
+    if units=="size" then return F("%.0f × %.0f",v[1],v[2]) end
+    if units=="offset" then return F("X %.0f, Y %.0f",v[1],v[2]) end
+    if units=="anchor" then return F("X %.1f%%, Y %.1f%% (%s)",v[1]*100,v[2]*100,T(v[3] or "original center")) end
+    return F("X %.1f%%, Y %.1f%%, scale %.0f%%",v[1]*100,v[2]*100,v[3]*100)
 end
-function L.Report(preview,selected)
+function L.Report(preview,selected,T,F)
+    T=T or function(value)return value end;F=F or string.format
     local r=preview or L.Preview()
-    local lines={"LAYOUT RECOVERY — LOCAL",
-        "Existing renderers already fit many positions to your screen. Saving a fitted layout is optional.",
-        "Select one adjustment, review its before/after values, then confirm. All other settings are preserved.",
-        "Undo restores the last adjustment only, unless a newer edit changed it.",""}
-    if not r.available then lines[#lines+1]="Screen dimensions unavailable. Try again outside combat."
+    local lines={T("LAYOUT RECOVERY — LOCAL"),
+        T("Existing renderers already fit many positions to your screen. Saving a fitted layout is optional."),
+        T("Select one adjustment, review its before/after values, then confirm. All other settings are preserved."),
+        T("Undo restores the last adjustment only, unless a newer edit changed it."),""}
+    if not r.available then lines[#lines+1]=T("Screen dimensions unavailable. Try again outside combat.")
     else
-        for _,row in ipairs(r.rows)do lines[#lines+1]=row.label..": "..row.state end
+        for _,row in ipairs(r.rows)do lines[#lines+1]=F("%s: %s",T(row.label),T(row.state)) end
         lines[#lines+1]=""
         local p=r.items[selected or 1]
         if p then
-            lines[#lines+1]=string.format("Selected adjustment %d/%d — %s",selected or 1,#r.items,p.label)
-            lines[#lines+1]="Before: "..Describe(p.before,p.units)
-            lines[#lines+1]="After:  "..Describe(p.after,p.units)
-            lines[#lines+1]="This applies only to the selected saved layout value(s)."
-        else lines[#lines+1]="No eligible adjustment found. Automatic/default layouts are left alone." end
+            lines[#lines+1]=F("Selected adjustment %d/%d — %s",selected or 1,#r.items,T(p.label))
+            lines[#lines+1]=F("Before: %s",Describe(p.before,p.units,T,F))
+            lines[#lines+1]=F("After:  %s",Describe(p.after,p.units,T,F))
+            lines[#lines+1]=T("This applies only to the selected saved layout value(s).")
+        else lines[#lines+1]=T("No eligible adjustment found. Automatic/default layouts are left alone.") end
     end
-    lines[#lines+1]="";lines[#lines+1]="Main window position and UI scale already use native clamping and existing normalization. Notifications follow their widget anchor."
-    lines[#lines+1]="Malformed or unreadable preferences are not rewritten here. Use the existing reset controls if necessary."
+    lines[#lines+1]="";lines[#lines+1]=T("Main window position and UI scale already use native clamping and existing normalization. Notifications follow their widget anchor.")
+    lines[#lines+1]=T("Malformed or unreadable preferences are not rewritten here. Use the existing reset controls if necessary.")
     return table.concat(lines,"\n")
 end
 function L.Health()
