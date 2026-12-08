@@ -75,7 +75,7 @@ class ArenaGalleryTests(unittest.TestCase):
         self.assertIn('tooltip=false',picker)
         self.assertIn('not (palette and palette.tooltip == false)',style)
         self.assertIn('if ns.Tooltips then ns.Tooltips.Hide(nil,true) end',picker)
-        self.assertIn('ns.Tooltips.Bind(button, { title = caption })',style)
+        self.assertIn('ns.Tooltips.Bind(button, { title = function()return label:GetText() or caption end })',style)
 
     def test_modal_cancel_confirm_filter_and_lifecycle(self):
         picker=src("UI/WarGamesArenaPicker.lua")

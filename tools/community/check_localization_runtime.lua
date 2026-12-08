@@ -613,3 +613,18 @@ do
     for _,key in ipairs({"Ready to challenge","Duels","Wins","Losses","Individual Duels","Encounters","Sessions","Showdowns","Total duels","Win rate","Search opponent or realm...","All duels","All outcomes","Type","Outcome","Elapsed","Rating change","Date (UTC)","Local history unavailable","Local data unavailable"}) do assert(T.Text(key)~=key,"Untranslated live caption: "..key) end
     assert(T.Format("Reset %s","test")=="Atkurti: test")
 end
+
+-- Second live Lithuanian screenshot regression. Check every authored caption
+-- observed in the header and tournament overview, including exact newlines.
+do
+    local n={Settings={Get=function(k)return k=="addonLanguage" and "ltLT" or nil end}}
+    GetLocale=function()return "enUS" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",n)
+    local T=n.Localization
+    assert(T.Text("Back")=="Back","before initialization the English fallback is expected")
+    assert(T.Initialize())
+    assert(T.Text("Back")=="Atgal")
+    assert(T.Text("Return to the previous page. History clears when you close Duels.")~="Return to the previous page. History clears when you close Duels.")
+    for _,key in ipairs({"Register","Discover available\ntournaments.","Sign up for a\ntournament.","Confirm your\nparticipation.","Fight through the\nbracket and climb!","Create and run a custom tournament\nfor your community or friends.","View past tournament champions\nand their achievements.","No active registration","Your Tournament Status","No upcoming match.","Hold to see what is behind the window.","Collapse to the header without closing.","Collapse to the header without closing. Click again to unfold.","Restore the window as you left it.","Close the Duels Reimagined window","Collapse the window to its header; unfold it again","Hold the eye button; automatic Peek while moving in Interface options","Not finalized","Starts In","Check-in Opens","Final Placement","Tournament Organizer","Watching Tournament","Manage participants and follow the tournament.","Follow the bracket and featured matches.","Tournament in progress","Registration open","Open your tournament to manage the event.","Follow the remaining matches.","Checked In","Awaiting organizer start","Start time unavailable","Next Opponent","Not assigned yet","Tournament Complete","Tournament Result","The tournament has ended. Congratulations on your victory!","Thank you for your participation!","Your Tournament Result","Your Tournament Summary","You are up next","Your match is ready - check with the organizer","Remain nearby and prepare for your call.","Confirm your readiness with the organizer.","View Match Details","Match Status","Up next","Match on hold","Waiting for your turn","Waiting for your match","Follow the bracket while you wait.","The bracket will be available when the tournament starts.","Unavailable while your current tournament is active.","End Local Test"}) do assert(T.Text(key)~=key,"Untranslated live overview/header: "..key) end
+end

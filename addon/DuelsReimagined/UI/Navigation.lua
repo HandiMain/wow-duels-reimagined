@@ -433,8 +433,8 @@ for index, section in ipairs(sections) do
         local help = CreateFrame("Frame", nil, button)
         help:SetAllPoints(button)
         help:EnableMouse(true)
-        ns.Tooltips.Bind(help, { title=L("War Games — Retail only"),
-            detail=L("Private arena challenges and spectator matches are not available in WoW Forever.") })
+        ns.Tooltips.Bind(help, function()return { title=L("War Games — Retail only"),
+            detail=L("Private arena challenges and spectator matches are not available in WoW Forever.") }end)
     end
 
     local item = {
@@ -525,10 +525,10 @@ for index, section in ipairs(sections) do
         ns.Widgets.PressFeedback(sub, subHover, {
             corner=11, hoverAlpha=0.25, clickAlpha=0.52,
         })
-        ns.Tooltips.Bind(sub, {
+        ns.Tooltips.Bind(sub, function()return {
             title = L(page.label),
             detail = L(page.subtitle)
-        })
+        }end)
         pages[#pages + 1] = {
             button = sub, selected = subSelected, hover = subHover,
             bar = subBar, label = text, plate = plate, activeAlpha = 0.13
@@ -548,8 +548,8 @@ backButton = Style.Action(Window.content, L("Back"), "footer", {
 backButton:SetSize(60, 24)
 backButton:SetPoint("TOPRIGHT", Window.content, "TOPRIGHT", -24, -25)
 backButton:SetFrameLevel(Window.content:GetFrameLevel() + 9)
-ns.Tooltips.Bind(backButton, { title = L("Back"),
-    detail = L("Return to the previous page. History clears when you close Duels.") })
+ns.Tooltips.Bind(backButton, function()return { title = L("Back"),
+    detail = L("Return to the previous page. History clears when you close Duels.") }end)
 backButton:SetScript("OnClick",function()
     if ns.Navigation.Back() and ns.InterfaceAudio then ns.InterfaceAudio.Play("page") end
 end)

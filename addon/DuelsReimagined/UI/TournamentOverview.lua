@@ -295,7 +295,7 @@ local function Button(p,primary,small)
     local b=S.Action(p,"","footer",palette)
     if ns.Tooltips then ns.Tooltips.Bind(b,function(owner)
         if owner:IsEnabled() then return nil end
-        return {title=owner.overviewCaption,disabled=owner.overviewReason}
+        return {title=Tr(owner.overviewCaption),disabled=Tr(owner.overviewReason)}
     end) end
     return b
 end
