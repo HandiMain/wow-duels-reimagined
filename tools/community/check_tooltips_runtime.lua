@@ -157,5 +157,28 @@ ns.Tooltips.Show(b,{title="Fallback",outsideWindow=true})
 assert(fallback.shown and fallback.skinned and not fallback.textures[1].shown)
 assert(fallback.plateKind=="shellCopper" and fallback.skinOpts.rim==0)
 ns.Tooltips.Hide(nil,true)
+-- Production Lithuanian tooltip context and rendering, not generic name translation.
+local previousSettings,previousLocale=ns.Settings,GetLocale
+ns.Settings={Get=function(k)if k=="addonLanguage" then return "ltLT" end return previousSettings.Get(k)end}
+GetLocale=function()return "enUS" end
+assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",ns)
+assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",ns)
+assert(ns.Localization.Initialize())
+ns.Window=nil
+assert(loadfile("addon/DuelsReimagined/UI/Tooltips.lua"))("DR",ns)
+local translatedTip=frames[4]
+local contextLT=ns.Tooltips.Context
+local section=contextLT.Section("matchhistory","Match History")
+assert(section.title=="Dvikovų istorija" and section.detail:find("pavienes dvikovas",1,true))
+local ranked=contextLT.Ranked(false,"Opponent prefers Unranked")
+assert(ranked.title=="Reitinginės dvikovos" and ranked.detail:find("Abu žaidėjai",1,true))
+local review=contextLT.Review("Timeline")
+assert(review.title=="Laiko juosta" and review.detail:find("chronologine",1,true))
+ns.Tooltips.Show(b,section)
+assert(translatedTip.texts[1].text=="Dvikovų istorija" and translatedTip.texts[2].text==section.detail)
+ns.Tooltips.Show(b,{title="Wins",detail="Player name remains literal"})
+assert(translatedTip.texts[1].text=="Wins")
+ns.Tooltips.Hide(nil,true)
+GetLocale=previousLocale;ns.Settings=previousSettings
 CreateFrame,UIParent,issecretvalue,canaccessvalue,CreateColor=oldFrame,oldParent,oldSecret,oldAccess,oldColor
 print("Premium tooltips: PASS (one frame, gradient and fallback, no logos, disabled help, edge anchors, scale, lifecycle, Reduce Motion, unavailable values)")

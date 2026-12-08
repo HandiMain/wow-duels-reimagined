@@ -1781,8 +1781,8 @@ function Widgets.ScrollBar(parent, metrics, setOffset, edgeOptions)
         if not dragging then thumb:SetWidth(4) end
     end)
     ns.Tooltips.Bind(bar, {
-        title = "Scroll",
-        detail = "Drag to scroll this list, or use the mouse wheel.",
+        title = function()return ns.Localization and ns.Localization.Text("Scroll") or "Scroll" end,
+        detail = function()return ns.Localization and ns.Localization.Text("Drag to scroll this list, or use the mouse wheel.") or "Drag to scroll this list, or use the mouse wheel." end,
         anchor = "LEFT",
     })
     bar:Hide()

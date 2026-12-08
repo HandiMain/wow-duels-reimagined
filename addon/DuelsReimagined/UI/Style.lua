@@ -1361,7 +1361,7 @@ function Style.Action(parent, caption, variant, palette)
         not (palette and palette.tooltip == false) then
         -- Title-only fallback retains the label when a compact button truncates it.
         -- Feature owners supply meaningful help instead of generic click instructions.
-        ns.Tooltips.Bind(button, { title = caption })
+        ns.Tooltips.Bind(button, { title = function()return label:GetText() or caption end })
     end
     button.label = label
     return button

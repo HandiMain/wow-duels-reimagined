@@ -92,7 +92,7 @@ function H.Create(parent,rowHeight,makeRow,click,place)
             offset=Clamp(v);Layout()
         end)
     end
-    function f.SetEmptyText(v)empty:SetText(v or L("No matching results"))end
+    function f.SetEmptyText(v)empty:SetText(L(v or "No matching results"))end
     function f.Configure(provider,painter,expanded)
         fetch,paint,extra=provider,painter,expanded
     end

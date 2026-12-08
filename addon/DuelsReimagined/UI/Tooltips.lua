@@ -28,7 +28,7 @@ local sectionHelp={
     studio="Customize and preview duel visuals, colors and sounds.",
 }
 function Context.Section(key,title)
-    return {title=title,detail=sectionHelp[key] and L(sectionHelp[key])}
+    return {title=L(title),detail=sectionHelp[key] and L(sectionHelp[key])}
 end
 local rankReasons={
     ["Select a player"]="Select another player to check ranked availability.",

@@ -602,3 +602,14 @@ do
     assert(T.Text("Nov 19, 2026")=="2026-11-19")
     print("Lithuanian production dates: PASS (month labels, UTC and local date rendering)")
 end
+
+-- Regression for the exact captions reported by the Lithuanian in-game test.
+do
+    local n={Settings={Get=function(k)return k=="addonLanguage" and "ltLT" or nil end}}
+    GetLocale=function()return "enUS" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",n)
+    local T=n.Localization;assert(T.Initialize())
+    for _,key in ipairs({"Ready to challenge","Duels","Wins","Losses","Individual Duels","Encounters","Sessions","Showdowns","Total duels","Win rate","Search opponent or realm...","All duels","All outcomes","Type","Outcome","Elapsed","Rating change","Date (UTC)","Local history unavailable","Local data unavailable"}) do assert(T.Text(key)~=key,"Untranslated live caption: "..key) end
+    assert(T.Format("Reset %s","test")=="Atkurti: test")
+end

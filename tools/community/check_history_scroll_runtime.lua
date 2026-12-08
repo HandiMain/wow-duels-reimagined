@@ -85,6 +85,20 @@ items={{id=1},{id=2}};expanded=0;f.Render();eq(f.Offset(),0);coverage();eq(selec
 for i=3,#rows do assert(rows[i].item==nil and not rows[i]:IsShown())end
 items={};f.Render();assert(select(2,f.GetPoolState())==0 and #rows==16)
 for _,r in ipairs(rows)do assert(r.item==nil)end
+-- Verify the actual history scroll empty-state setter with the real locale.
+do
+    local previousSettings,previousLocale=ns.Settings,GetLocale
+    ns.Settings={Get=function(k)if k=="addonLanguage" then return "ltLT" end return previousSettings.Get(k)end}
+    GetLocale=function()return "enUS" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",ns)
+    assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",ns)
+    assert(ns.Localization.Initialize())
+    f.SetEmptyText("Local history unavailable")
+    local found=false
+    for _,region in ipairs(frames)do if region.text=="Vietinė istorija nepasiekiama" then found=true end end
+    assert(found,"history empty-state bypassed localization")
+    ns.Settings=previousSettings;GetLocale=previousLocale
+end
 print("H28 history pool: PASS (cold empty, viewport bound, resize plateau, released identities, stale click and hover cleanup)")
 print("History scroll: PASS (expand/collapse, pixel wheel, gap-free coverage, bottom, drag, reduced motion, hide, 8192 rows and filter reset)")
 
