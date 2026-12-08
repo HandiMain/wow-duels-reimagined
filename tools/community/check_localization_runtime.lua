@@ -1522,3 +1522,39 @@ do
     end
     print("L04h8 patch notes and narrative presentation: PASS (10 production catalogs)")
 end
+
+-- L04h9 residual catalog and date pattern coverage.
+do
+    local expected={
+        deDE={["Competitive data unavailable. No rating change."]="Wettkampfdaten nicht verfügbar. Keine Wertungsänderung.",["%d Achievement Points\nRarity: %s"]="%d Erfolgspunkte\nSeltenheit: %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="Lokaler Testteilnehmer. Wettkampfwertung, Kampfverlauf und Statistiken sind nicht verfügbar. Es werden keine echten Spielerdaten erstellt oder geändert.",["%b %d, %Y"]="%d. %b %Y",["%d %b %Y %H:%M"]="%d. %b %Y %H:%M"},
+        frFR={["Competitive data unavailable. No rating change."]="Données compétitives indisponibles. Aucun changement de cote.",["%d Achievement Points\nRarity: %s"]="%d points de hauts faits\nRareté : %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="Participant de test local. Cote compétitive, historique des matchs et statistiques indisponibles. Aucune donnée réelle de joueur n'est créée ou modifiée.",["%b %d, %Y"]="%d %b %Y",["%d %b %Y %H:%M"]="%d %b %Y %H:%M"},
+        ruRU={["Competitive data unavailable. No rating change."]="Соревновательные данные недоступны. Рейтинг не изменён.",["%d Achievement Points\nRarity: %s"]="Очков достижений: %d\nРедкость: %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="Локальный тестовый участник. Соревновательный рейтинг, история матчей и статистика недоступны. Реальные данные игроков не создаются и не изменяются.",["%b %d, %Y"]="%d %b %Y",["%d %b %Y %H:%M"]="%d %b %Y %H:%M"},
+        esES={["Competitive data unavailable. No rating change."]="Datos competitivos no disponibles. Sin cambio de puntuación.",["%d Achievement Points\nRarity: %s"]="%d puntos de logro\nRareza: %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="Participante de prueba local. La puntuación competitiva, el historial y las estadísticas no están disponibles. No se crean ni modifican datos reales de jugadores.",["%b %d, %Y"]="%d %b %Y",["%d %b %Y %H:%M"]="%d %b %Y %H:%M"},
+        esMX={["Competitive data unavailable. No rating change."]="Datos competitivos no disponibles. Sin cambio de puntuación.",["%d Achievement Points\nRarity: %s"]="%d puntos de logro\nRareza: %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="Participante de prueba local. La puntuación competitiva, el historial y las estadísticas no están disponibles. No se crean ni modifican datos reales de jugadores.",["%b %d, %Y"]="%d %b %Y",["%d %b %Y %H:%M"]="%d %b %Y %H:%M"},
+        itIT={["Competitive data unavailable. No rating change."]="Dati competitivi non disponibili. Nessuna variazione del punteggio.",["%d Achievement Points\nRarity: %s"]="%d punti obiettivo\nRarità: %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="Partecipante di test locale. Punteggio competitivo, cronologia degli incontri e statistiche non sono disponibili. Nessun dato reale dei giocatori viene creato o modificato.",["%b %d, %Y"]="%d %b %Y",["%d %b %Y %H:%M"]="%d %b %Y %H:%M"},
+        ptBR={["Competitive data unavailable. No rating change."]="Dados competitivos indisponíveis. Sem alteração de ranque.",["%d Achievement Points\nRarity: %s"]="%d pontos de conquista\nRaridade: %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="Participante de teste local. Ranque competitivo, histórico de partidas e estatísticas não estão disponíveis. Nenhum dado real de jogador é criado ou alterado.",["%b %d, %Y"]="%d %b %Y",["%d %b %Y %H:%M"]="%d %b %Y %H:%M"},
+        koKR={["Competitive data unavailable. No rating change."]="경쟁전 데이터를 사용할 수 없습니다. 평점 변동 없음.",["%d Achievement Points\nRarity: %s"]="업적 점수 %d\n희귀도: %s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="로컬 테스트 참가자입니다. 경쟁전 평점, 경기 기록 및 통계는 제공되지 않습니다. 실제 플레이어 데이터는 생성하거나 수정하지 않습니다.",["%b %d, %Y"]="%Y년 %b %d일",["%d %b %Y %H:%M"]="%Y년 %b %d일 %H:%M"},
+        zhCN={["Competitive data unavailable. No rating change."]="竞技数据不可用。评级不变。",["%d Achievement Points\nRarity: %s"]="%d成就点数\n稀有度：%s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="本地测试参赛者。竞技评级、比赛历史和统计不可用。不会创建或修改真实玩家数据。",["%b %d, %Y"]="%Y年%b%d日",["%d %b %Y %H:%M"]="%Y年%b%d日 %H:%M"},
+        zhTW={["Competitive data unavailable. No rating change."]="競技資料無法取得。積分不變。",["%d Achievement Points\nRarity: %s"]="%d成就點數\n稀有度：%s",["Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified."]="本機測試參賽者。競技積分、對局歷史及統計無法使用。不會建立或修改真實玩家資料。",["%b %d, %Y"]="%Y年%b%d日",["%d %b %Y %H:%M"]="%Y年%b%d日 %H:%M"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." residual: "..source)end
+        local key="%d Achievement Points\nRarity: %s"
+        assert(T.Format(key,10,"Test")==string.format(values[key],10,"Test"))
+        local observed={}
+        local function formatter(pattern,epoch)
+            assert(epoch==123); observed[#observed+1]=pattern
+            return ({["!%d %b %Y %H:%M"]="08 Dec 2026 17:00",["!%d"]="08",["!%m"]="12",["!%Y"]="2026",["!%H"]="17",["!%M"]="00"})[pattern]
+        end
+        local actual=T.Date("!%d %b %Y %H:%M",123,formatter)
+        local expectedDate=values["%d %b %Y %H:%M"]:gsub("%%([YymdbHM])",function(token)return ({d="08",b=T.Text("Dec"),Y="2026",H="17",M="00"})[token]end)
+        assert(actual==expectedDate,language.." date rendering")
+        for _,pattern in ipairs(observed)do assert(pattern:sub(1,1)=="!",language.." UTC preserved")end
+    end
+    print("L04h9 residual catalog and dates: PASS (10 production catalogs)")
+end
