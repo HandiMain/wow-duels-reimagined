@@ -111,9 +111,9 @@ UI\AddonStatus.lua
 UI\Diagnostics.lua
 UI\WarGamesArenaPicker.lua [AllowLoadGameType standard]
 UI\WarGames.lua [AllowLoadGameType standard]
-UI\SpectatorBroadcast.lua [AllowLoadGameType standard]
-UI\SpectatorIntro.lua [AllowLoadGameType standard]
-UI\SpectatorPreview.lua [AllowLoadGameType standard]
+UI\SpectatorBroadcast.lua
+UI\SpectatorIntro.lua
+UI\SpectatorPreview.lua
 UI\CompetitivePreview.lua
 Core\PublicProfile.lua
 UI\PlayerShowcase.lua
