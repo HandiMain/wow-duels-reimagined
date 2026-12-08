@@ -796,3 +796,34 @@ do
     assert(T.HandbookFormat("Chapter %d/%d  |  %d/%d",1,12,1,2)=="Capitolo 1/12  |  1/2")
     print("Italian Handbook: PASS (24 spreads and independent reader)")
 end
+
+-- Portuguese and Korean production Handbook coverage.
+do
+    local expected={ptBR="Histórico de duelos",koKR="결투 기록"}
+    local formats={ptBR="Capítulo 1/12  |  1/2",koKR="장 1/12  |  1/2"}
+    for _,language in ipairs({"ptBR","koKR"}) do
+        local pref={addonLanguage="enUS",handbookLanguage=language}
+        local n={Settings={Get=function(k)return pref[k]end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/UI/HandbookContent.lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        local count=0
+        local function covered(source)
+            assert(type(source)=="string" and T.HandbookText(source)~=source,"Missing "..language.." Handbook key: "..tostring(source))
+            count=count+1
+        end
+        for _,chapter in ipairs(n.HandbookChapters(true))do
+            covered(chapter.short)
+            for _,spread in ipairs(chapter.spreads)do
+                for _,key in ipairs({"title","right","intro","note","tip"})do covered(spread[key])end
+                for _,step in ipairs(spread.steps)do covered(step[1]);covered(step[2])end
+            end
+        end
+        assert(count==276 and #n.HandbookChapters(false)==11)
+        assert(T.Text("Match History")=="Match History" and T.HandbookText("Match History")==expected[language])
+        assert(T.HandbookFormat("Chapter %d/%d  |  %d/%d",1,12,1,2)==formats[language])
+    end
+    print("Portuguese and Korean Handbooks: PASS (24 spreads each)")
+end
