@@ -1331,3 +1331,28 @@ do
     end
     print("L04h1 Community and support presentation: PASS (10 production catalogs)")
 end
+
+-- L04h2 shared residual interface and system feedback.
+do
+    local expected={
+        deDE={["Action no longer available"]="Aktion nicht mehr verfügbar",["Choose up to three favorites"]="Wähle bis zu drei Favoriten",["Duel HUD position and scale reset."]="Position und Größe des Duell-HUD zurückgesetzt.",["Clock unavailable."]="Uhrzeit nicht verfügbar.",["Competitive storage full"]="Wettkampfspeicher voll"},
+        frFR={["Action no longer available"]="Action indisponible",["Choose up to three favorites"]="Choisissez jusqu'à trois favoris",["Duel HUD position and scale reset."]="Position et échelle du HUD de duel réinitialisées.",["Clock unavailable."]="Horloge indisponible.",["Competitive storage full"]="Stockage des données compétitives plein"},
+        ruRU={["Action no longer available"]="Действие больше недоступно",["Choose up to three favorites"]="Выберите до трёх избранных",["Duel HUD position and scale reset."]="Положение и масштаб интерфейса дуэли сброшены.",["Clock unavailable."]="Время недоступно.",["Competitive storage full"]="Хранилище соревновательных данных заполнено"},
+        esES={["Action no longer available"]="La acción ya no está disponible",["Choose up to three favorites"]="Elige hasta tres favoritos",["Duel HUD position and scale reset."]="Posición y escala del HUD de duelo restablecidas.",["Clock unavailable."]="Reloj no disponible.",["Competitive storage full"]="Almacenamiento competitivo lleno"},
+        esMX={["Action no longer available"]="La acción ya no está disponible",["Choose up to three favorites"]="Elige hasta tres favoritos",["Duel HUD position and scale reset."]="Posición y escala del HUD de duelo restablecidas.",["Clock unavailable."]="Reloj no disponible.",["Competitive storage full"]="Almacenamiento competitivo lleno"},
+        itIT={["Action no longer available"]="Azione non più disponibile",["Choose up to three favorites"]="Scegli fino a tre preferiti",["Duel HUD position and scale reset."]="Posizione e scala dell'HUD del duello ripristinate.",["Clock unavailable."]="Orologio non disponibile.",["Competitive storage full"]="Archivio competitivo pieno"},
+        ptBR={["Action no longer available"]="Ação não está mais disponível",["Choose up to three favorites"]="Escolha até três favoritos",["Duel HUD position and scale reset."]="Posição e escala do HUD de duelo redefinidas.",["Clock unavailable."]="Relógio indisponível.",["Competitive storage full"]="Armazenamento competitivo cheio"},
+        koKR={["Action no longer available"]="더 이상 사용할 수 없는 행동입니다",["Choose up to three favorites"]="즐겨찾기를 최대 3개 선택하세요",["Duel HUD position and scale reset."]="결투 HUD 위치와 크기가 초기화되었습니다.",["Clock unavailable."]="시간을 확인할 수 없습니다.",["Competitive storage full"]="경쟁전 저장 공간이 가득 찼습니다"},
+        zhCN={["Action no longer available"]="操作已不可用",["Choose up to three favorites"]="最多选择三个收藏项",["Duel HUD position and scale reset."]="决斗 HUD 的位置和缩放已重置。",["Clock unavailable."]="时钟不可用。",["Competitive storage full"]="竞技数据存储已满"},
+        zhTW={["Action no longer available"]="操作已無法使用",["Choose up to three favorites"]="最多選擇三個最愛項目",["Duel HUD position and scale reset."]="決鬥 HUD 的位置與縮放已重設。",["Clock unavailable."]="時鐘無法使用。",["Competitive storage full"]="競技資料儲存空間已滿"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." residual: "..source)end
+    end
+    print("L04h2 residual interface presentation: PASS (10 production catalogs)")
+end
