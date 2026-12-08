@@ -267,7 +267,7 @@ function P.New(parent,callbacks)
     end)
     local D={}
     function D.Hide() Stop();f:Hide();current=nil end
-    local function PaintHero(p,m,scope,base,wide,top,heroH,stageY,isMatch)
+    local function PaintHero(p,m,scope,base,wide,top,heroH,stageY,isMatch,caption)
         chrome.PaintCommunity(community,scope or {},base,wide)
         At(hero,f,0,top,base,heroH);At(logo,hero,20,18,140,130)
         scene:SetShown(m.location=="Dun Morogh" and scope and scope.faction=="Alliance")
@@ -281,7 +281,7 @@ function P.New(parent,callbacks)
             badge.plate:SetStyle(m.status=="Eliminated" and "organizerStageWarning" or "organizerStageActive")
             At(badge,hero,176,112,math.min(titleW-11,350),42);Text(badgeText,badge,10,1,math.min(titleW-11,350)-20,39,Tr(m.status),m.status=="Eliminated" and RED or GREEN,14)
         else
-            At(roundBox,hero,base-245,14,222,96);Text(roundText,roundBox,8,7,206,43,P.Caption(m.round),C.pale,18)
+            At(roundBox,hero,base-245,14,222,96);Text(roundText,roundBox,8,7,206,43,caption(m.round),C.pale,18)
             Text(seriesText,roundBox,8,52,206,32,Fmt("Best of %d",m.bestOf),C.text)
         end
         track:SetShown(not isMatch)
@@ -305,7 +305,7 @@ function P.New(parent,callbacks)
             end
         end
     end
-    local function PaintBody(p,m,base,wide,isMatch,isProgress,contentY,infoH,left,matchH)
+    local function PaintBody(p,m,base,wide,isMatch,isProgress,contentY,infoH,left,matchH,caption)
         timerCard:SetShown(not isMatch and not isProgress);nextCard:SetShown(not isMatch);progress:SetShown(isProgress)
         match:SetShown(isMatch);ready:SetShown(isMatch)
         if isMatch then
@@ -346,14 +346,14 @@ function P.New(parent,callbacks)
             local py=wide and contentY or contentY+infoH+12
             At(progress,f,px,py,pw,wide and infoH or 174);Header(progress,pw)
             At(pl,progress,12,59,35,63);At(pr,progress,pw-47,59,35,63)
-            Text(progressRound,progress,48,47,pw-96,39,P.Caption(m.round),C.pale,17)
+            Text(progressRound,progress,48,47,pw-96,39,caption(m.round),C.pale,17)
             Text(progressScore,progress,48,88,pw-96,42,m.score,GOLD,20)
-            Text(progressRecord,progress,8,135,pw-16,32,P.Caption(m.record),C.text,13)
-            Text(progressResult,progress,8,wide and 185 or 0,pw-16,wide and 44 or 1,P.Caption(m.result),C.pale,14);progressResult:SetShown(wide)
+            Text(progressRecord,progress,8,135,pw-16,32,caption(m.record),C.text,13)
+            Text(progressResult,progress,8,wide and 185 or 0,pw-16,wide and 44 or 1,caption(m.result),C.pale,14);progressResult:SetShown(wide)
             local nx=wide and iw+pw+24 or 0;local nw=wide and base-nx or base;local ny=wide and contentY or py+186
             At(nextCard,f,nx,ny,nw,wide and infoH or 166);Header(nextCard,nw)
             Text(nextText,nextCard,12,48,nw-24,wide and 70 or 45,Tr(m.next),GOLD,16)
-            Text(hint,nextCard,12,wide and 120 or 94,nw-24,wide and infoH-132 or 60,P.Caption(m.hint),C.text,14)
+            Text(hint,nextCard,12,wide and 120 or 94,nw-24,wide and infoH-132 or 60,caption(m.hint),C.text,14)
         else
             local tw=wide and left or base;local nw=wide and base-left-12 or base
             At(timerCard,f,0,contentY,tw,174)
@@ -362,7 +362,7 @@ function P.New(parent,callbacks)
             Text(clock,timerCard,75,58,tw-150,93,Tr(m.timer),GOLD,26)
             At(nextCard,f,wide and left+12 or 0,wide and contentY or contentY+188,nw,wide and 174 or 148);Header(nextCard,nw)
             Text(nextText,nextCard,18,53,nw-36,42,Tr(m.next),GOLD,16)
-            Text(hint,nextCard,18,99,nw-36,wide and 60 or 39,P.Caption(m.hint),C.text,13)
+            Text(hint,nextCard,18,99,nw-36,wide and 60 or 39,caption(m.hint),C.text,13)
         end
     end
     function D.Show(p,width,scope,feedback)
@@ -386,8 +386,8 @@ function P.New(parent,callbacks)
         local footerH=wide and 60 or 50+math.ceil(#m.actions/2)*45
         local total=footerY+footerH+(feedback~="" and 42 or 8)
         f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
-        PaintHero(p,m,scope,base,wide,top,heroH,stageY,isMatch)
-        PaintBody(p,m,base,wide,isMatch,isProgress,contentY,infoH,left,matchH)
+        PaintHero(p,m,scope,base,wide,top,heroH,stageY,isMatch,P.Caption)
+        PaintBody(p,m,base,wide,isMatch,isProgress,contentY,infoH,left,matchH,P.Caption)
         local iw=isProgress and wide and base*.36 or base
         At(info,f,0,infoY,iw,infoH);Header(info,iw)
         local vals=P.Details(p)
