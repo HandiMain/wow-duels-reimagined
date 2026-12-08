@@ -55,6 +55,7 @@ local function Frame(w,h,parent,kind)
     function f:RegisterEvent(e) events[e]=self end
     function f:UnregisterEvent(e) if events[e]==self then events[e]=nil end end
     function f:SetScript(e,fn) self[e]=fn end
+    function f:GetScript(e) return self[e] end
     function f:HookScript(e,fn) self[e]=fn end
     function f:CreateTexture()
         local t=Frame(nil,nil,self,"Texture");self.regions[#self.regions+1]=t;return t
@@ -379,4 +380,36 @@ StartTimer_SetTexNumbers(timer);assert(I.IsActive())
 Settings.Set("spectatorBroadcastEnabled",false);assert(not I.IsActive())
 Settings.Reset("spectatorBroadcastEnabled")
 active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
-print("Spectator mock geometry, pooling, identity, fallback, preview and countdown lifecycle: PASS")
+-- Real shared Motion owner: verify finite tweens, distinct slide/pop,
+-- reduced-motion behavior, and cleanup, rather than only a mocked fade.
+assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DR",ns)
+local motionDriver=frames[#frames]
+assert(P.Start(5) and I.IsActive())
+local stageModel
+for _,f in ipairs(frames) do
+    if f.kind=="PlayerModel" and f.modelUnit=="player" then stageModel=f;break end
+end
+assert(stageModel)
+local slot=stageModel.parent
+assert(slot.scale==.95 and slot.alpha==0 and stageModel.alpha==0)
+assert(ns.Motion.GetRuntimeState().active==3 and motionDriver.OnUpdate)
+local initialX=slot.parent.points[1][4]
+motionDriver.OnUpdate(motionDriver,.55)
+assert(slot.parent.points[1][4]~=initialX)
+motionDriver.OnUpdate(motionDriver,.55)
+assert(slot.scale==1 and slot.alpha==1 and stageModel.alpha==1)
+assert(ns.Motion.GetRuntimeState().active==1,"only visible ambient loop remains")
+rehearsal.OnUpdate(rehearsal,9)
+assert(I.IsActive(),"exit is animated")
+motionDriver.OnUpdate(motionDriver,.24)
+assert(not I.IsActive() and not motionDriver.OnUpdate and ns.Motion.GetRuntimeState().active==0)
+assert(not stageModel.modelUnit and not stageModel.shown)
+assert(previewRow.alpha==1)
+P.Stop()
+Settings.Set("reduceMotion",true)
+assert(P.Start(5) and I.IsActive())
+assert(ns.Motion.GetRuntimeState().active==0 and slot.scale==1 and slot.alpha==1)
+P.Stop()
+assert(not I.IsActive() and not motionDriver.OnUpdate)
+Settings.Reset("reduceMotion")
+print("Spectator mock geometry, pooling, identity, fallback, preview, countdown and cinematic motion lifecycle: PASS")

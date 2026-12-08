@@ -24,14 +24,20 @@ class SpectatorArtworkTests(unittest.TestCase):
 
     def test_cinematic_intro_material(self):
         data = (ADDON / "Media" / "Skin" / "SpectatorIntroMetalwork.png").read_bytes()
-        self.assertEqual(struct.unpack(">IIBB", data[16:26]), (1024, 256, 8, 6))
+        self.assertEqual(struct.unpack(">IIBB", data[16:26]), (1024, 512, 8, 6))
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "d8af895c17f0e4288f3d67e7d1b9244b9658d34e436934d5d52cb9d326f5fdc1")
+                         "2fbc1fe9e14f2c032e2e3fc52925d7a434753d37e994430182f9c2588a373c22")
         source = (ADDON / "UI" / "SpectatorIntro.lua").read_text(encoding="utf-8")
         self.assertIn("SpectatorIntroMetalwork.png", source)
         self.assertIn('pcall(CreateFrame,"PlayerModel",nil,row)', source)
         self.assertIn('ShouldUnitIdentityBeSecret', source)
         self.assertIn('function I.RestoreRows(owner)', source)
+        self.assertIn('kind=="drape"', source)
+        self.assertIn('kind=="vs"', source)
+        self.assertIn('ns.Motion.Value(root,0,1,1.05', source)
+        self.assertIn('ns.Motion.Loop(ambientKey,4,Ambient)', source)
+        self.assertIn('ns.Motion.Stop(pulseKey)', source)
+        self.assertNotIn("TimerTracker:Set", source)
         self.assertNotIn("Style.Plate(", source)
         self.assertNotIn("Alliance", source)
         self.assertNotIn("Horde", source)

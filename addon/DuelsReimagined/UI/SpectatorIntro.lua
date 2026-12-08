@@ -4,8 +4,10 @@ local V=ns.SpectatorBroadcast
 if not V then return end
 local I={};ns.SpectatorIntro=I
 local S,Style,C=ns.RuntimeSafety,ns.Style,ns.Style.color
-local root,canvas,panels,caption,simNumber,simLabel
-local mode,liveTimer,deadline,fade,hookedNumbers,hookedFree
+local root,canvas,panels,caption,heading,simNumber,simLabel,center,halo
+local mode,liveTimer,deadline,fade,hookedNumbers,hookedFree,lastDigit
+local ambientKey,pulseKey={},{}
+local function Clamp(v) return math.max(0,math.min(1,v)) end
 local function Tr(s) return ns.Localization.Text(s) end
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
@@ -20,8 +22,8 @@ local function Number(v)
     v=Plain(v,"number")
     if v and v==v and math.abs(v)<math.huge then return v end
 end
-local function Label(parent,size,color)
-    local f=Style.Text(parent,"",size,color or C.text,true)
+local function Label(parent,size,color,role)
+    local f=Style.Text(parent,"",size,color or C.text,true,role)
     f:SetJustifyH("CENTER")
     return f
 end
@@ -30,15 +32,16 @@ local hiddenRows={}
 local function Texture(parent,layer)
     return parent:CreateTexture(nil,layer or "ARTWORK")
 end
-local function Art(parent,side,kind)
-    local t=Texture(parent,"BACKGROUND")
+local function Art(parent,side,kind,layer)
+    local t=Texture(parent,layer or "BACKGROUND")
     t:SetTexture(ART)
-    local x=side==1 and 0 or (kind=="banner" and 512 or 160)
-    if kind=="banner" then
-        t:SetTexCoord(x/1024,(x+512)/1024,0,105/256)
-    else
-        t:SetTexCoord(x/1024,(x+154)/1024,120/256,245/256)
-    end
+    local x,y,w,h
+    if kind=="banner" then x,y,w,h=(side-1)*512,0,510,140
+    elseif kind=="plate" then x,y,w,h=(side-1)*132,146,128,100
+    elseif kind=="drape" then x,y,w,h=(side-1)*512,256,510,150
+    elseif kind=="vs" then x,y,w,h=270,146,220,102
+    else x,y,w,h=512,146,256,88 end
+    t:SetTexCoord(x/1024,(x+w)/1024,y/512,(y+h)/512)
     return t
 end
 -- Do not hide pooled native frames: their visibility drives events. Mask
@@ -99,8 +102,10 @@ local function LoadModel(row,player,side)
         local ok,model=pcall(CreateFrame,"PlayerModel",nil,row)
         if not ok or not model then return end
         row.model=model
-        model:EnableMouse(false);model:SetSize(118,232)
-        model:SetPoint("BOTTOM",row,"BOTTOM",0,82)
+        model:EnableMouse(false);model:SetSize(128,252)
+        -- Bring the actual render down onto the pedestal rather than
+        -- leaving a conspicuous gap between the model and its name.
+        model:SetPoint("BOTTOM",row,"BOTTOM",0,65)
         model:SetScript("OnModelLoaded",function() pcall(ModelReady,row) end)
     end
     local model=row.model
@@ -112,59 +117,82 @@ local function LoadModel(row,player,side)
         -- adjustment must not discard an otherwise valid native model.
         if model.SetCamera then pcall(model.SetCamera,model,0) end
         pcall(model.SetPortraitZoom,model,0)
-        pcall(model.SetCamDistanceScale,model,1.02)
+        pcall(model.SetCamDistanceScale,model,.96)
         pcall(model.SetFacing,model,side==1 and .18 or -.18)
         if model.SetPosition then pcall(model.SetPosition,model,0,0,0) end
         ModelReady(row)
     end)
     if not ok then ClearModel(row);row.icon:SetShown(player.atlas~=nil) end
 end
+local function PlaceTeam(p,side)
+    p:ClearAllPoints()
+    p:SetPoint("CENTER",canvas,"CENTER",p.baseX+(p.slide or 0),-36)
+end
+local function PlaceRow(row)
+    local scale=row.pop or 1
+    row:SetScale(scale)
+    row:ClearAllPoints()
+    row:SetPoint("BOTTOM",row.stage,"BOTTOM",row.x/scale,(row.lift or 0)/scale)
+end
 local function Build()
     root=CreateFrame("Frame",nil,UIParent);root:SetAllPoints(UIParent)
     root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
-    -- Shade below the original scoreboard only. No fixed background image.
     local shade=Texture(root,"BACKGROUND")
-    shade:SetPoint("TOPLEFT",root,"TOPLEFT",0,-180)
+    shade:SetPoint("TOPLEFT",root,"TOPLEFT",0,-222)
     shade:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",0,0)
     shade:SetColorTexture(.008,.012,.02,.78)
+    if shade.SetGradient and CreateColor then
+        local edge=Texture(root,"BACKGROUND")
+        edge:SetPoint("BOTTOMLEFT",shade,"TOPLEFT")
+        edge:SetPoint("BOTTOMRIGHT",shade,"TOPRIGHT");edge:SetHeight(42)
+        edge:SetColorTexture(1,1,1,1)
+        edge:SetGradient("VERTICAL",CreateColor(.008,.012,.02,.78),CreateColor(.008,.012,.02,0))
+    end
     canvas=CreateFrame("Frame",nil,root);canvas:SetSize(1440,450)
     canvas:SetPoint("CENTER",root,"CENTER");canvas:EnableMouse(false)
     panels={}
     for side=1,2 do
-        local p=CreateFrame("Frame",nil,canvas);p:SetSize(600,384);p:EnableMouse(false)
-        local banner=Art(p,side,"banner");banner:SetSize(575,118)
-        banner:SetPoint("TOP",p,"TOP",0,14)
-        p.title=Label(p,27,C.pale);p.title:SetPoint("TOP",p,"TOP",0,-37)
-        Style.ConstrainText(p.title,330,38,12,false)
+        local p=CreateFrame("Frame",nil,canvas);p:SetSize(600,400);p:EnableMouse(false)
+        local blue=side==1
+        local r,g,b=blue and .20 or 1,blue and .53 or .21,blue and 1 or .09
+        local drape=Art(p,side,"drape");drape:SetSize(600,177)
+        drape:SetPoint("TOP",p,"TOP",0,60)
+        local floor=Art(p,side,"glow");floor:SetSize(650,120)
+        floor:SetPoint("BOTTOM",p,"BOTTOM",0,-52);floor:SetVertexColor(r,g,b,.85)
+        p.light=Art(p,side,"glow");p.light:SetSize(600,320)
+        p.light:SetPoint("BOTTOM",p,"BOTTOM",0,19);p.light:SetVertexColor(r,g,b,.60)
+        local banner=Art(p,side,"banner","ARTWORK");banner:SetSize(530,145)
+        banner:SetPoint("TOP",p,"TOP",0,37)
+        p.title=Label(p,30,C.pale,"display");p.title:SetPoint("TOP",p,"TOP",0,-31)
+        Style.ConstrainText(p.title,320,40,12,false)
         p.rows={}
         for i=1,5 do
             local row=CreateFrame("Frame",nil,p);row:SetSize(116,315)
-            row:SetPoint("BOTTOM",p,"BOTTOM",(i-3)*116,0)
-            local glow=Texture(row,"BACKGROUND")
-            glow:SetSize(114,205);glow:SetPoint("BOTTOM",row,"BOTTOM",0,90)
-            if side==1 then glow:SetColorTexture(.04,.19,.40,.25)
-            else glow:SetColorTexture(.40,.065,.025,.25) end
-            if glow.SetGradient and CreateColor then
-                local c=side==1 and {.03,.25,.6} or {.7,.055,.02}
-                glow:SetGradient("VERTICAL",CreateColor(c[1],c[2],c[3],.38),CreateColor(c[1],c[2],c[3],0))
-            end
-            -- Class artwork remains visible until a genuine unit model loads.
+            row.stage,row.x=p,(i-3)*116;PlaceRow(row)
+            local glow=Art(row,side,"glow")
+            glow:SetSize(150,185);glow:SetPoint("BOTTOM",row,"BOTTOM",0,66)
+            glow:SetVertexColor(r,g,b,.72)
             row.icon=Texture(row);row.icon:SetSize(86,86);row.icon:SetPoint("CENTER",row,"CENTER",0,33)
             local bezel=CreateFrame("Frame",nil,row);bezel:SetSize(116,94)
             bezel:SetPoint("BOTTOM",row,"BOTTOM",0,0)
             bezel:SetFrameLevel(row:GetFrameLevel()+15)
             local plate=Art(bezel,side,"plate");plate:SetAllPoints(bezel)
-            row.name=Label(bezel,17,C.pale);row.name:SetPoint("TOP",bezel,"TOP",0,-17)
+            row.name=Label(bezel,17,C.pale);row.name:SetPoint("TOP",bezel,"TOP",0,-21)
             Style.ConstrainText(row.name,112,29,9,false)
-            row.spec=Texture(bezel);row.spec:SetSize(34,34);row.spec:SetPoint("BOTTOM",bezel,"BOTTOM",0,12)
-            row.class=Texture(bezel);row.class:SetSize(32,32);row.class:SetPoint("BOTTOM",bezel,"BOTTOM",0,12)
+            row.spec=Texture(bezel);row.spec:SetSize(30,30);row.spec:SetPoint("BOTTOM",bezel,"BOTTOM",0,14)
+            row.class=Texture(bezel);row.class:SetSize(30,30);row.class:SetPoint("BOTTOM",bezel,"BOTTOM",0,14)
             p.rows[i]=row
         end
         panels[side]=p
     end
-    caption=Label(canvas,25,C.pale);caption:SetText(Tr("Match introduction"))
-    local vs=Label(canvas,42,C.pale);vs:SetText("VS");vs:SetPoint("CENTER",canvas,"CENTER",0,-102)
-    simNumber=Label(canvas,72,C.pale)
+    heading=Label(canvas,38,C.pale,"display");heading:SetText(Tr("War Games"))
+    caption=Label(canvas,21,C.pale,"display");caption:SetText(Tr("Match introduction"))
+    local vs=Art(canvas,1,"vs","ARTWORK");vs:SetSize(200,93);vs:SetPoint("CENTER",canvas,"CENTER",0,-118)
+    center=CreateFrame("Frame",nil,canvas);center:SetSize(170,170);center:SetPoint("CENTER",canvas,"CENTER")
+    center:EnableMouse(false)
+    halo=Art(center,1,"glow");halo:SetSize(235,195);halo:SetPoint("CENTER");halo:SetVertexColor(1,.63,.18,.72)
+    halo:SetAlpha(.35)
+    simNumber=Label(center,72,C.pale,"display");simNumber:SetPoint("CENTER")
     simLabel=Label(canvas,10,C.muted);simLabel:SetText(Tr("SOLO PREVIEW - SIMULATED"))
     root:HookScript("OnSizeChanged",function() if mode then I.Relayout() end end)
 end
@@ -178,41 +206,79 @@ function I.Relayout()
     canvas:SetScale(scale)
     canvas:SetSize(1200+gap/scale,450)
     for side,p in ipairs(panels) do
-        p:ClearAllPoints()
-        p:SetPoint("CENTER",canvas,"CENTER",(side==1 and -1 or 1)*(300+gap/(2*scale)),-36)
+        p.baseX=(side==1 and -1 or 1)*(300+gap/(2*scale));PlaceTeam(p,side)
     end
-    caption:ClearAllPoints();caption:SetPoint("TOP",canvas,"TOP",0,24)
-    simNumber:ClearAllPoints();simNumber:SetPoint("CENTER",canvas,"CENTER",0,0)
-    simLabel:ClearAllPoints();simLabel:SetPoint("BOTTOM",canvas,"BOTTOM",0,-14)
+    heading:ClearAllPoints();heading:SetPoint("TOP",canvas,"TOP",0,38)
+    caption:ClearAllPoints();caption:SetPoint("TOP",canvas,"TOP",0,-8)
+    simLabel:ClearAllPoints();simLabel:SetPoint("BOTTOM",canvas,"BOTTOM",0,-32)
 end
 function I.Hide()
-    mode,liveTimer,deadline,fade=nil,nil,nil,nil
+    mode,liveTimer,deadline,fade,lastDigit=nil,nil,nil,nil,nil
     I.RestoreRows()
     if root then
-        if ns.Motion then ns.Motion.Stop(root,1) end
+        if ns.Motion then
+            ns.Motion.Stop(root,1);ns.Motion.Stop(ambientKey);ns.Motion.Stop(pulseKey)
+        end
         root:SetScript("OnUpdate",nil);root:Hide()
-        for _,p in ipairs(panels) do for _,row in ipairs(p.rows) do ClearModel(row) end end
+        for _,p in ipairs(panels or {}) do
+            p.slide=0
+            for _,row in ipairs(p.rows) do
+                row.pop,row.lift,row.reveal=1,0,1
+                ClearModel(row)
+            end
+        end
     end
 end
 function I.StopLive() if mode=="live" then I.Hide() end end
 function I.StopPreview() if mode=="preview" then I.Hide() end end
 function I.IsActive() return mode~=nil and root and root:IsShown() end
-local function SetOpacity(v,stagger)
-    root:SetAlpha(v)
+local function Entrance(v)
+    if not mode or fade then return end
+    root:SetAlpha(Clamp(v*2.6))
+    local arrive=Clamp(v*1.6)
     for side,p in ipairs(panels) do
+        p.slide=(side==1 and -1 or 1)*72*(1-arrive)
+        PlaceTeam(p,side)
         for i,row in ipairs(p.rows) do
-            local a=stagger and math.max(0,math.min(1,v*2-(side-1)*.32-(i-1)*.10)) or 1
-            row.reveal=a;row:SetAlpha(a);ModelAlpha(row)
+            local a=Clamp((v-.10-(i-1)*.075-(side-1)*.045)/.43)
+            row.reveal,row.pop,row.lift=a,.95+.05*a,-12*(1-a)
+            PlaceRow(row);row:SetAlpha(a);ModelAlpha(row)
         end
     end
+end
+local function Ambient(_,phase)
+    if not mode or fade then return end
+    local glow=.65+.22*math.sin(phase*math.pi*2)
+    for _,p in ipairs(panels) do p.light:SetAlpha(glow) end
+end
+local function Pulse(digit)
+    if lastDigit==digit or not mode or fade then return end
+    lastDigit=digit
+    local function Paint(_,v)
+        if not mode or fade then return end
+        local punch=1-v
+        halo:SetAlpha(.28+.52*punch)
+        -- Only our simulated number is scaled. The real Blizzard
+        -- digits already have their own animation and stay untouched.
+        center:SetScale(1+.055*punch)
+    end
+    if ns.Motion then ns.Motion.Value(pulseKey,0,1,.30,Paint) else Paint(nil,1) end
 end
 local function FadeOut()
     if not mode or fade then return end
     fade=true
+    local alpha=root:GetAlpha()
+    local starts={panels[1].slide or 0,panels[2].slide or 0}
     if ns.Motion then
-        ns.Motion.Value(root,root:GetAlpha(),0,.16,function(_,v)
-            SetOpacity(v,false)
-            if v<=0 then I.Hide() end
+        ns.Motion.Stop(ambientKey);ns.Motion.Stop(pulseKey)
+        ns.Motion.Value(root,0,1,.24,function(_,v)
+            root:SetAlpha(alpha*(1-v))
+            for side,p in ipairs(panels) do
+                p.slide=starts[side]+(side==1 and -1 or 1)*52*v
+                PlaceTeam(p,side)
+                for _,row in ipairs(p.rows) do ModelAlpha(row) end
+            end
+            if v>=1 then I.Hide() end
         end)
     else I.Hide() end
 end
@@ -231,7 +297,7 @@ local function Render(teamNames,rosters,nextMode)
             local player=rosters[side][i]
             row:SetShown(player~=nil)
             if player then
-                row:ClearAllPoints();row:SetPoint("BOTTOM",p,"BOTTOM",(i-(n+1)/2)*116,0)
+                row.x=(i-(n+1)/2)*116;PlaceRow(row)
                 row.name:SetText(player.name)
                 if player.atlas then row.icon:SetAtlas(player.atlas);row.class:SetAtlas(player.atlas) end
                 row.class:SetShown(not player.spec and player.atlas~=nil)
@@ -246,8 +312,11 @@ local function Render(teamNames,rosters,nextMode)
     if not mode then return false end
     root:Show()
     if entering then
-        if ns.Motion then ns.Motion.Stop(root,0);ns.Motion.Value(root,0,1,.65,function(_,v)SetOpacity(v,true)end)
-        else SetOpacity(1,false) end
+        if ns.Motion then
+            ns.Motion.Stop(root,0);Entrance(0)
+            ns.Motion.Value(root,0,1,1.05,function(_,v)Entrance(v)end)
+            ns.Motion.Loop(ambientKey,4,Ambient)
+        else Entrance(1);Ambient(nil,.35) end
     end
     return true
 end
@@ -307,6 +376,7 @@ local function OnNativeNumber(timer)
     local names,rosters=NativeRoster(c)
     if not names or not Render(names,rosters,"live") then I.StopLive();return end
     I.MaskRows(c.unitFrames,"live")
+    Pulse(digit)
     liveTimer=timer
     local now=Number(Read(GetTime))
     if not now then I.StopLive();return end
@@ -334,7 +404,9 @@ function I.Preview(teamNames,rosters,digit)
     if not Enabled() or V.IsLive() then I.StopPreview();return end
     if digit<=1 then if mode=="preview" then FadeOut() end;return end
     if digit>10 then I.StopPreview();return end
-    if Render(teamNames,rosters,"preview") then simNumber:SetText(tostring(digit)) end
+    if Render(teamNames,rosters,"preview") then
+        simNumber:SetText(tostring(digit));Pulse(digit)
+    end
 end
 local driver=CreateFrame("Frame")
 for _,event in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD",
