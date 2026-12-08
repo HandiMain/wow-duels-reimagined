@@ -87,16 +87,26 @@ local function CanModel(unit)
         and Read(C_Secrets.ShouldUnitIdentityBeSecret,unit)~=false then return end
     return Plain(Read(UnitGUID,unit),"string")
 end
+local function HasIcon(player)
+    return player.atlas~=nil or (player.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[player.class]~=nil)
+end
+local function SetClassIcon(texture,player)
+    if player.atlas and texture.SetAtlas then pcall(texture.SetAtlas,texture,player.atlas)
+    elseif HasIcon(player) then
+        texture:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
+        texture:SetTexCoord(unpack(CLASS_ICON_TCOORDS[player.class]))
+    end
+end
 local function LoadModel(row,player,side)
     local unit=Plain(player.unit,"string")
     local guid=CanModel(unit)
     local identity=guid and guid..":"..player.name
     if identity and row.identity==identity then
-        row.icon:SetShown(not row.ready and player.atlas~=nil)
+        row.icon:SetShown(not row.ready and not not HasIcon(player))
         return
     end
     ClearModel(row)
-    row.icon:SetShown(player.atlas~=nil)
+    row.icon:SetShown(not not HasIcon(player))
     if not identity then return end
     if not row.model then
         local ok,model=pcall(CreateFrame,"PlayerModel",nil,row)
@@ -122,7 +132,7 @@ local function LoadModel(row,player,side)
         if model.SetPosition then pcall(model.SetPosition,model,0,0,0) end
         ModelReady(row)
     end)
-    if not ok then ClearModel(row);row.icon:SetShown(player.atlas~=nil) end
+    if not ok then ClearModel(row);row.icon:SetShown(not not HasIcon(player)) end
 end
 local function PlaceTeam(p,side)
     p:ClearAllPoints()
@@ -308,8 +318,8 @@ local function Render(teamNames,rosters,nextMode)
             if player then
                 row.x=(i-(n+1)/2)*116;PlaceRow(row)
                 row.name:SetText(player.name)
-                if player.atlas then row.icon:SetAtlas(player.atlas);row.class:SetAtlas(player.atlas) end
-                row.class:SetShown(not player.spec and player.atlas~=nil)
+                SetClassIcon(row.icon,player);SetClassIcon(row.class,player)
+                row.class:SetShown(not player.spec and not not HasIcon(player))
                 row.spec:SetShown(player.spec~=nil)
                 if player.spec then row.spec:SetTexture(player.spec) end
                 LoadModel(row,player,side)
