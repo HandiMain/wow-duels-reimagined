@@ -1191,3 +1191,32 @@ do
     end
     print("L04e1 War Games and Showdown: PASS (10 production catalogs)")
 end
+
+-- L04f1 Options and Studio: presentation labels and sample evidence.
+do
+    local expected={
+        deDE={["%s · Sample only"]="%s · Nur Beispiel",["Countdown · %d"]="Countdown · %d",["Match EllesmereUI font"]="EllesmereUI-Schrift übernehmen",["Sample duel · abbreviated · no duel activity"]="Beispielduell · verkürzt · keine Duellaktivität",["Show in AddOn Compartment"]="Im AddOn Compartment anzeigen"},
+        frFR={["%s · Sample only"]="%s · Exemple uniquement",["Countdown · %d"]="Compte à rebours · %d",["Match EllesmereUI font"]="Utiliser la police d'EllesmereUI",["Sample duel · abbreviated · no duel activity"]="Exemple de duel · abrégé · aucune activité de duel",["Show in AddOn Compartment"]="Afficher dans le compartiment des addons"},
+        ruRU={["%s · Sample only"]="%s · Только пример",["Countdown · %d"]="Отсчёт · %d",["Match EllesmereUI font"]="Использовать шрифт EllesmereUI",["Sample duel · abbreviated · no duel activity"]="Пример дуэли · сокращённый · без реальной дуэли",["Show in AddOn Compartment"]="Показывать в списке аддонов"},
+        esES={["%s · Sample only"]="%s · Solo muestra",["Countdown · %d"]="Cuenta atrás · %d",["Match EllesmereUI font"]="Usar fuente de EllesmereUI",["Sample duel · abbreviated · no duel activity"]="Duelo de muestra · abreviado · sin actividad de duelo",["Show in AddOn Compartment"]="Mostrar en el compartimento de addons"},
+        esMX={["%s · Sample only"]="%s · Solo muestra",["Countdown · %d"]="Cuenta regresiva · %d",["Match EllesmereUI font"]="Usar fuente de EllesmereUI",["Sample duel · abbreviated · no duel activity"]="Duelo de muestra · abreviado · sin actividad de duelo",["Show in AddOn Compartment"]="Mostrar en el compartimento de addons"},
+        itIT={["%s · Sample only"]="%s · Solo esempio",["Countdown · %d"]="Conto alla rovescia · %d",["Match EllesmereUI font"]="Usa carattere EllesmereUI",["Sample duel · abbreviated · no duel activity"]="Duello di esempio · abbreviato · nessuna attività di duello",["Show in AddOn Compartment"]="Mostra nel compartimento addon"},
+        ptBR={["%s · Sample only"]="%s · Apenas exemplo",["Countdown · %d"]="Contagem regressiva · %d",["Match EllesmereUI font"]="Usar fonte do EllesmereUI",["Sample duel · abbreviated · no duel activity"]="Duelo de exemplo · abreviado · sem atividade de duelo",["Show in AddOn Compartment"]="Mostrar no compartimento de addons"},
+        koKR={["%s · Sample only"]="%s · 예시 전용",["Countdown · %d"]="카운트다운 · %d",["Match EllesmereUI font"]="EllesmereUI 글꼴 적용",["Sample duel · abbreviated · no duel activity"]="결투 예시 · 축약 · 실제 결투 활동 없음",["Show in AddOn Compartment"]="애드온 목록에 표시"},
+        zhCN={["%s · Sample only"]="%s · 仅示例",["Countdown · %d"]="倒计时 · %d",["Match EllesmereUI font"]="匹配 EllesmereUI 字体",["Sample duel · abbreviated · no duel activity"]="示例决斗 · 简略 · 无实际决斗活动",["Show in AddOn Compartment"]="在插件列表中显示"},
+        zhTW={["%s · Sample only"]="%s · 僅範例",["Countdown · %d"]="倒數 · %d",["Match EllesmereUI font"]="套用 EllesmereUI 字型",["Sample duel · abbreviated · no duel activity"]="範例決鬥 · 簡略 · 無實際決鬥活動",["Show in AddOn Compartment"]="在插件清單中顯示"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." options label: "..source)end
+        local key="Countdown · %d"
+        assert(T.Format(key,3)==string.format(values[key],3))
+        key="%s · Sample only"
+        assert(T.Format(key,"Sample")==string.format(values[key],"Sample"))
+    end
+    print("L04f1 Options and Studio labels: PASS (10 production catalogs)")
+end
