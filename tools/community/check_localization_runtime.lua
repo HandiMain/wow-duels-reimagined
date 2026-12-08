@@ -1082,3 +1082,29 @@ do
     end
     print("L04d1 Tournament labels: PASS (10 production catalogs)")
 end
+
+-- L04d2 Tournament rules and participation guidance.
+do
+    local expected={
+        deDE={["Matching participant acknowledgements required before resuming."]="Vor der Fortsetzung sind übereinstimmende Teilnehmerbestätigungen erforderlich.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="Veröffentliche für deine aktuelle Gruppe oder deinen Schlachtzug. Nur kompatible Gruppenmitglieder können sich anmelden. Der Veranstalter nimmt nicht teil.",["Tournament results do not affect rating."]="Turnierergebnisse beeinflussen die Wertung nicht.",["%s vs %s"]="%s gegen %s"},
+        frFR={["Matching participant acknowledgements required before resuming."]="Des confirmations concordantes des participants sont nécessaires avant la reprise.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="Publiez pour votre groupe ou raid actuel. Seuls les membres compatibles peuvent s'inscrire. L'organisateur ne participe pas à la compétition.",["Tournament results do not affect rating."]="Les résultats des tournois n'affectent pas la cote.",["%s vs %s"]="%s contre %s"},
+        ruRU={["Matching participant acknowledgements required before resuming."]="Для возобновления нужны совпадающие подтверждения участников.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="Опубликуйте для текущей группы или рейда. Зарегистрироваться могут только совместимые участники группы. Организатор не соревнуется.",["Tournament results do not affect rating."]="Результаты турниров не влияют на рейтинг.",["%s vs %s"]="%s против %s"},
+        esES={["Matching participant acknowledgements required before resuming."]="Se necesitan confirmaciones coincidentes de los participantes antes de reanudar.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="Publica para tu grupo o banda actual. Solo pueden inscribirse los miembros compatibles. El organizador no compite.",["Tournament results do not affect rating."]="Los resultados del torneo no afectan al índice.",["%s vs %s"]="%s contra %s"},
+        esMX={["Matching participant acknowledgements required before resuming."]="Se necesitan confirmaciones coincidentes de los participantes antes de reanudar.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="Publica para tu grupo o banda actual. Solo pueden inscribirse los miembros compatibles. El organizador no compite.",["Tournament results do not affect rating."]="Los resultados del torneo no afectan al índice.",["%s vs %s"]="%s contra %s"},
+        itIT={["Matching participant acknowledgements required before resuming."]="Prima di riprendere servono conferme concordanti dei partecipanti.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="Pubblica per il gruppo o l'incursione attuale. Solo i membri compatibili possono iscriversi. L'organizzatore non compete.",["Tournament results do not affect rating."]="I risultati del torneo non influenzano l'indice.",["%s vs %s"]="%s contro %s"},
+        ptBR={["Matching participant acknowledgements required before resuming."]="São necessárias confirmações correspondentes dos participantes antes de retomar.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="Publique para seu grupo ou raide atual. Somente membros compatíveis podem se inscrever. O organizador não compete.",["Tournament results do not affect rating."]="Os resultados do torneio não afetam o índice.",["%s vs %s"]="%s contra %s"},
+        koKR={["Matching participant acknowledgements required before resuming."]="재개하려면 참가자들의 확인 내용이 일치해야 합니다.",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="현재 파티 또는 공격대에 게시하세요. 호환되는 그룹 구성원만 등록할 수 있습니다. 주최자는 경기에 참가하지 않습니다.",["Tournament results do not affect rating."]="토너먼트 결과는 평점에 영향을 주지 않습니다.",["%s vs %s"]="%s 대 %s"},
+        zhCN={["Matching participant acknowledgements required before resuming."]="继续前需要参赛者的确认一致。",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="向当前小队或团队发布。只有兼容的队伍成员可以报名。主办方不参赛。",["Tournament results do not affect rating."]="锦标赛结果不影响等级分。",["%s vs %s"]="%s 对 %s"},
+        zhTW={["Matching participant acknowledgements required before resuming."]="繼續前需要參賽者的確認一致。",["Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."]="向目前隊伍或團隊發布。只有相容的隊伍成員可以報名。主辦方不參賽。",["Tournament results do not affect rating."]="錦標賽結果不影響積分。",["%s vs %s"]="%s 對 %s"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." tournament guidance: "..source)end
+        assert(T.Format("%s vs %s","PlayerOne","PlayerTwo")==string.format(values["%s vs %s"],"PlayerOne","PlayerTwo"))
+    end
+    print("L04d2 Tournament guidance: PASS (10 production catalogs)")
+end
