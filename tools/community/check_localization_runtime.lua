@@ -738,3 +738,33 @@ do
     assert(T.HandbookFormat("Chapter %d/%d  |  %d/%d",1,12,1,2)=="Глава 1/12  |  1/2")
     print("Russian Handbook: PASS (24 spreads and independent reader)")
 end
+
+-- Spanish Handbook editions share source keys, not runtime language state.
+do
+    for _,language in ipairs({"esES","esMX"}) do
+        local pref={addonLanguage="enUS",handbookLanguage=language}
+        local n={Settings={Get=function(k)return pref[k]end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/UI/HandbookContent.lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        local count=0
+        local function covered(source)
+            assert(type(source)=="string" and T.HandbookText(source)~=source,"Missing Spanish Handbook key: "..tostring(source))
+            count=count+1
+        end
+        for _,chapter in ipairs(n.HandbookChapters(true))do
+            covered(chapter.short)
+            for _,spread in ipairs(chapter.spreads)do
+                for _,key in ipairs({"title","right","intro","note","tip"})do covered(spread[key])end
+                for _,step in ipairs(spread.steps)do covered(step[1]);covered(step[2])end
+            end
+        end
+        assert(count==276 and #n.HandbookChapters(false)==11)
+        assert(T.Text("Match History")=="Match History" and T.HandbookText("Match History")=="Historial de duelos")
+        assert(T.HandbookFormat("Chapter %d/%d  |  %d/%d",1,12,1,2)=="Capítulo 1/12  |  1/2")
+        assert(T.HandbookText("Ranked & Unranked")== (language=="esES" and "Con rango y Sin rango" or "Clasificatorios y no clasificatorios"))
+    end
+    print("Spanish Handbooks: PASS (two editions, 24 spreads each)")
+end
