@@ -581,3 +581,24 @@ do
     assert(n.AbilityKnowledge.Get("retail",47585).key=="dispersion")
     print("Lithuanian ability guidance: PASS (curated authored purpose and focus keys)")
 end
+
+-- Production Lithuanian date labels, preserving the original UTC/local choice.
+do
+    local pref="ltLT"
+    local n={Settings={Get=function(k)return k=="addonLanguage" and pref or nil end}}
+    GetLocale=function()return "enUS" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",n)
+    local T=n.Localization;assert(T.Initialize())
+    local stamp=1767225600 -- 2026-01-01 00:00 UTC
+    assert(T.Date("!%d %b %Y %H:%M",stamp,os.date)=="2026-01-01 00:00")
+    assert(T.Date("!%d %b %y %H:%M",stamp,os.date)=="26-01-01 00:00")
+    assert(T.Date("!%b %d",stamp,os.date)=="01 saus.")
+    assert(T.Date("!%b %d, %Y",stamp,os.date)=="2026-01-01")
+    assert(T.Date("%b %d, %Y",stamp,os.date)==os.date("%Y-%m-%d",stamp))
+    for i,month in ipairs({"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"}) do
+        assert(T.Text(month)~=month)
+    end
+    assert(T.Text("Nov 19, 2026")=="2026-11-19")
+    print("Lithuanian production dates: PASS (month labels, UTC and local date rendering)")
+end
