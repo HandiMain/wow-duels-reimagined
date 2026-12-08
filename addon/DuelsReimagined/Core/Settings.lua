@@ -18,6 +18,16 @@ local function NormalizeSpectatorScale(v)
     v=math.max(Settings.MIN_SPECTATOR_SCALE,math.min(Settings.MAX_SPECTATOR_SCALE,v))
     return (60+4*math.floor((v*100-60)/4+.5))/100
 end
+-- Vertical spacing is independent of card scale. 100% uses the
+-- available five-slot column; 0% retains the compact minimum gap.
+local function NormalizeSpectatorSpacing(v)
+    if type(v)~="number" or v~=v or math.abs(v)==math.huge then return 1 end
+    return math.floor(math.max(0,math.min(1,v))*20+.5)/20
+end
+local function NormalizeSpectatorScoreScale(v)
+    if type(v)~="number" or v~=v or math.abs(v)==math.huge then return 1 end
+    return math.floor(math.max(.60,math.min(1,v))*20+.5)/20
+end
 -- Independent type scale: keep 100% as the Blizzard/Ellesmere default.
 Settings.MIN_FONT_SCALE = 0.75
 Settings.MAX_FONT_SCALE = 1.50
@@ -228,6 +238,7 @@ function Settings.GetDefault(key)
     if key == "duelHUDScale" or key == "duelHUDOpacity" then return 1 end
     if key == "menuScale" then return 1 end
     if key == "spectatorCardScale" then return Settings.DEFAULT_SPECTATOR_SCALE end
+    if key == "spectatorCardSpacing" or key == "spectatorScoreScale" then return 1 end
     if key == "fontChoice" then return "default" end
     if key == "fontScale" then return 1 end
     if key == "fontOutline" then return "default" end
@@ -1101,6 +1112,12 @@ function Settings.Get(key)
     if key == "spectatorCardScale" then
         return NormalizeSpectatorScale(db and db[key])
     end
+    if key == "spectatorCardSpacing" then
+        return NormalizeSpectatorSpacing(db and db[key])
+    end
+    if key == "spectatorScoreScale" then
+        return NormalizeSpectatorScoreScale(db and db[key])
+    end
     if key == "menuScale" then
         return Settings.NormalizeScale(db and db.menuScale)
     end
@@ -1346,10 +1363,12 @@ function Settings.Set(key, value)
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
         return
     end
-    if key=="spectatorCardScale" then
+    if key=="spectatorCardScale" or key=="spectatorCardSpacing" or key=="spectatorScoreScale" then
         if type(value)~="number" or value~=value or math.abs(value)==math.huge then return end
         local db=WriteDB()
-        local v=NormalizeSpectatorScale(value)
+        local v=key=="spectatorCardScale" and NormalizeSpectatorScale(value)
+            or key=="spectatorScoreScale" and NormalizeSpectatorScoreScale(value)
+            or NormalizeSpectatorSpacing(value)
         if db[key]==v then return end
         db[key]=v
         if ns.SpectatorBroadcast then ns.SpectatorBroadcast.RefreshScale() end
@@ -1576,6 +1595,8 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     for key in pairs(boundaryNumbers) do db[key]=Settings.Get(key) end
     for key in pairs(boundaryChoices) do db[key]=Settings.Get(key) end
     db.spectatorCardScale = Settings.Get("spectatorCardScale")
+    db.spectatorCardSpacing = Settings.Get("spectatorCardSpacing")
+    db.spectatorScoreScale = Settings.Get("spectatorScoreScale")
     db.duelHUDScale = Settings.Get("duelHUDScale")
     db.duelHUDOpacity = Settings.Get("duelHUDOpacity")
     db.menuScale = Settings.NormalizeScale(db.menuScale)

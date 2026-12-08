@@ -77,14 +77,60 @@ local V=assert(ns.SpectatorBroadcast)
 for _,size in ipairs({{1365,768},{1920,1080},{3440,1440},{800,600},{2560,720}}) do
     for n=1,5 do
         local g=assert(V.Geometry(size[1],size[2],n))
-        assert(g.top+n*g.pitch<=size[2]*.84+.001)
+        assert(g.pitch>=g.rowExtent and g.top+(n-1)*g.pitch+g.rowExtent<=size[2]*.90+.001)
         assert(g.scale*377<=size[1]*.225+.001)
         local extra=assert(V.Geometry(size[1],size[2],n,true))
-        assert(extra.top+n*extra.pitch<=size[2]*.81+.001)
+        assert(extra.pitch>=extra.rowExtent and extra.top+(n-1)*extra.pitch+extra.rowExtent<=size[2]*.90+.001)
         assert(g.score*590<=size[1]*.49+.001)
     end
 end
 assert(not V.Geometry(100,100,5) and not V.Geometry(1920,1080,6))
+local spread=assert(V.Geometry(1648,928,5))
+assert(Settings.Get("spectatorCardSpacing")==1)
+assert(math.abs(spread.top+4*spread.pitch+spread.rowExtent-928*.90)<.001)
+Settings.Set("spectatorCardSpacing",0)
+local tight=assert(V.Geometry(1648,928,5))
+assert(tight.pitch==tight.rowExtent and tight.pitch<spread.pitch)
+assert(tight.scale==spread.scale and tight.score==spread.score and tight.scoreTop==spread.scoreTop)
+Settings.Set("spectatorCardSpacing",.5)
+local middle=assert(V.Geometry(1648,928,5))
+assert(math.abs(middle.pitch-(tight.pitch+spread.pitch)/2)<.001)
+Settings.Set("spectatorCardSpacing",math.huge)
+assert(Settings.Get("spectatorCardSpacing")==.5)
+Settings.Set("spectatorCardSpacing",-1)
+assert(Settings.Get("spectatorCardSpacing")==0)
+Settings.Set("spectatorCardSpacing",2)
+assert(Settings.Get("spectatorCardSpacing")==1)
+Settings.Reset("spectatorCardSpacing")
+assert(not Settings.IsModified("spectatorCardSpacing"))
+local baseline=assert(V.Geometry(1648,928,5))
+assert(Settings.Get("spectatorScoreScale")==1)
+Settings.Set("spectatorScoreScale",.6)
+local smaller=assert(V.Geometry(1648,928,5))
+assert(math.abs(smaller.score/baseline.score-.6)<.00001)
+assert(smaller.scale==baseline.scale and smaller.pitch==baseline.pitch and smaller.top==baseline.top)
+Settings.Set("spectatorScoreScale",.1)
+assert(Settings.Get("spectatorScoreScale")==.6)
+Settings.Set("spectatorScoreScale",math.huge)
+assert(Settings.Get("spectatorScoreScale")==.6)
+Settings.Set("spectatorScoreScale",2)
+assert(Settings.Get("spectatorScoreScale")==1)
+Settings.Reset("spectatorScoreScale")
+for _,size in ipairs({{800,600},{1648,928},{3440,1440}}) do
+    for n=1,5 do
+        for _,scale in ipairs({.60,.72,1}) do
+            Settings.Set("spectatorCardScale",scale)
+            for _,spacing in ipairs({0,.5,1}) do
+                Settings.Set("spectatorCardSpacing",spacing)
+                for _,extra in ipairs({false,true}) do
+                    local g=assert(V.Geometry(size[1],size[2],n,extra))
+                    assert(g.pitch>=g.rowExtent and g.top+(n-1)*g.pitch+g.rowExtent<=size[2]*.90+.001)
+                end
+            end
+        end
+    end
+end
+Settings.Reset("spectatorCardScale");Settings.Reset("spectatorCardSpacing")
 local compact=assert(V.Geometry(1648,928,5))
 Settings.Set("spectatorCardScale",1)
 local full=assert(V.Geometry(1648,928,5))
@@ -150,6 +196,15 @@ assert(a.Circle.points[1][2]==a and a.Circle.points[1][4]==61)
 assert(root.unitFrames[2][1].Bars.HealthBar.points[1][1]=="TOPRIGHT")
 assert(a.unitToken=="a" and b.unitToken=="b")
 local compactScale,scoreScale=a.scale,score.scale
+local spreadY=b.points[1][5]
+Settings.Set("spectatorScoreScale",.6)
+assert(math.abs(score.scale/scoreScale-.6)<.00001 and a.scale==compactScale and b.points[1][5]==spreadY)
+Settings.Reset("spectatorScoreScale")
+assert(score.scale==scoreScale)
+Settings.Set("spectatorCardSpacing",0)
+assert(b.points[1][5]>spreadY and a.scale==compactScale and score.scale==scoreScale)
+Settings.Reset("spectatorCardSpacing")
+assert(math.abs(b.points[1][5]-spreadY)<.001)
 Settings.Set("spectatorCardScale",1)
 assert(a.scale>compactScale and score.scale==scoreScale)
 Settings.Reset("spectatorCardScale")
@@ -212,6 +267,13 @@ assert(Rows()==10)
 local previewRow
 for _,f in ipairs(frames) do if f.previewID=="preview:1:1" then previewRow=f end end
 local previewScale=assert(previewRow).scale
+local previewLast
+for _,f in ipairs(frames) do if f.previewID=="preview:1:5" then previewLast=f end end
+local lastY=assert(previewLast).points[1][5]
+Settings.Set("spectatorCardSpacing",0)
+assert(P.IsActive() and previewLast.points[1][5]>lastY and previewRow.scale==previewScale)
+Settings.Reset("spectatorCardSpacing")
+assert(math.abs(previewLast.points[1][5]-lastY)<.001)
 Settings.Set("spectatorCardScale",1)
 assert(P.IsActive() and previewRow.scale>previewScale and Rows()==10)
 Settings.Reset("spectatorCardScale")
@@ -226,5 +288,24 @@ assert(P.Start(5))
 Settings.Set("spectatorBroadcastEnabled",false)
 assert(not P.IsActive() and not rehearsal.OnUpdate and not P.Start(5))
 Settings.Reset("spectatorBroadcastEnabled")
-assert(P.Start(5));P.Stop();assert(not P.IsActive())
+assert(P.Start(5));P.StopOptions();assert(P.IsActive(),"manual rehearsal not owned by Options")
+P.Stop();assert(not P.IsActive())
+assert(P.ShowOptions() and P.IsActive() and Rows()==10)
+assert(not rehearsal.OnUpdate,"settings snapshot does not poll")
+local settingsScore
+for _,f in ipairs(frames) do if f.parent==rehearsal and f.Bar and f.Clock then settingsScore=f end end
+local orig=assert(settingsScore).scale
+Settings.Set("spectatorScoreScale",.6)
+assert(math.abs(settingsScore.scale/orig-.6)<.00001 and P.IsActive())
+Settings.Reset("spectatorScoreScale")
+assert(P.ShowOptions() and not rehearsal.OnUpdate)
+P.StopOptions();assert(not P.IsActive())
+combat=true;assert(not P.ShowOptions());combat=false
+assert(P.ShowOptions())
+rehearsal.OnEvent(rehearsal,"PLAYER_REGEN_DISABLED")
+assert(not P.IsActive())
+assert(P.ShowOptions())
+Settings.Set("spectatorBroadcastEnabled",false)
+assert(not P.IsActive() and not P.ShowOptions())
+Settings.Reset("spectatorBroadcastEnabled")
 print("Spectator mock geometry, pooling, identity, fallback and preview lifecycle: PASS")

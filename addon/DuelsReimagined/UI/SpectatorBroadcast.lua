@@ -37,9 +37,18 @@ function V.Geometry(w,h,n,extraRow)
     if fit<.22 or score<.22 then return end
     local preference=ns.Settings.Get("spectatorCardScale")
     local scale=fit*preference
-    -- Gap and card art scale together. A 72% default caps each team
-    -- column at 16.2% of screen width (formerly 22.5%).
-    return {score=score,scale=scale,top=top,pitch=pitch*scale,margin=math.max(10,w*.018),scoreTop=8+35.5*score}
+    -- Card size and vertical spacing are independent. The minimum pitch
+    -- reserves the entire card plus any native second tray. The maximum
+    -- uses five slots (even for smaller teams) so 5v5 reaches ~90% height
+    -- and departures do not wildly redistribute a short roster.
+    local minPitch=pitch*scale
+    local maxPitch=math.max(minPitch,(h*.90-top-minPitch)/4)
+    local spacing=ns.Settings.Get("spectatorCardSpacing")
+    local rowPitch=minPitch+(maxPitch-minPitch)*spacing
+    -- Reserve the original scoreboard clearance even when it is smaller:
+    -- the scoreboard slider must not change card size or position.
+    local scoreScale=score*ns.Settings.Get("spectatorScoreScale")
+    return {score=scoreScale,scale=scale,top=top,pitch=rowPitch,rowExtent=minPitch,margin=math.max(10,w*.018),scoreTop=8+35.5*scoreScale}
 end
 -- Literal component-scoped extraction from the approved 2026-12-08
 -- concept. Full-resolution RGBA art; only fixed DR letters are in pixels.

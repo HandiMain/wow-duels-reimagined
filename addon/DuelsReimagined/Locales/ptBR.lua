@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="Espaçamento dos cartões de espectador",
+    ["Spread the player cards vertically along the screen edges."]="Distribua os cartões verticalmente pelas bordas da tela.",
+    ["Spectator scoreboard scale"]="Tamanho do placar de espectador",
+    ["Resize the spectator scoreboard."]="Ajuste o tamanho do placar.",
     ["Spectator card scale"]="Tamanho dos cartões de espectador",
     ["Resize the spectator player cards."]="Ajuste o tamanho dos cartões dos jogadores no modo espectador.",
     ["Enable spectator visuals"]="Ativar visual de espectador",

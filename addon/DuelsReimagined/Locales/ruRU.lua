@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="Расстояние между карточками наблюдателя",
+    ["Spread the player cards vertically along the screen edges."]="Расположите карточки игроков вдоль краёв экрана.",
+    ["Spectator scoreboard scale"]="Размер табло наблюдателя",
+    ["Resize the spectator scoreboard."]="Измените размер табло в режиме наблюдения.",
     ["Spectator card scale"]="Размер карточек наблюдателя",
     ["Resize the spectator player cards."]="Измените размер карточек игроков в режиме наблюдения.",
     ["Enable spectator visuals"]="Включить оформление наблюдателя",

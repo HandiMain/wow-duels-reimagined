@@ -51,7 +51,7 @@ class VisualFidelityTests(unittest.TestCase):
 
     def test_compact_options_reflow_and_explicit_font_matching(self):
         options, settings = lua("UI/Options.lua"), lua("Core/Settings.lua")
-        self.assertIn('local function CategoryGeometry(width,height,scale)', options)
+        self.assertIn('local function CategoryGeometry(width,height,scale,count)', options)
         self.assertIn('local two=width>=math.ceil(510*math.max(1,scale))', options)
         self.assertIn('if key == "matchFont" then return EllesmereReady() end', settings)
         self.assertIn('if type(stored) == "boolean" then return stored end', settings)

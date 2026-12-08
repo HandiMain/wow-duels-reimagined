@@ -9,6 +9,7 @@ local function Tr(s) return ns.Localization.Text(s) end
 local root,score,teams
 local saved={rows={}}
 local count,elapsed,accum,paused=5,0,0,false
+local optionsOwned=false
 local fixtures={
     {"Aster","MAGE",{45438,190319,118,2139}},
     {"Dain","WARRIOR",{871,118038,107574,6552}},
@@ -199,6 +200,7 @@ local function Paint()
 end
 function P.IsActive() return root~=nil and root:IsShown() end
 function P.Stop()
+    optionsOwned=false
     if not root then return end
     root:SetScript("OnUpdate",nil);root:Hide();V.RestorePreview(saved)
 end
@@ -217,7 +219,7 @@ local function Build()
         if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then Layout() else P.Stop() end
     end)
 end
-function P.Start(size)
+function P.Start(size,owner)
     if not V.IsEnabled() or V.IsLive() or ns.RuntimeSafety.Plain(InCombatLockdown())~=false then return false end
     if ns.WarGames and ns.WarGames.InArena() then return false end
     if ns.DuelDetection then
@@ -226,10 +228,14 @@ function P.Start(size)
     end
     if type(size)~="number" or size<1 or size>5 or size%1~=0 then return false end
     if not root then Build() end
-    count,elapsed,accum,paused=size,0,0,false
+    optionsOwned=owner=="options"
+    count,elapsed,accum,paused=size,optionsOwned and 17 or 0,0,false
     root:Show();Layout()
     if not root:IsShown() then return false end
     Paint()
+    -- Settings rehearsal is a static simulated snapshot with live geometry,
+    -- not another running match or permanent timer.
+    if optionsOwned then root:SetScript("OnUpdate",nil);return true end
     root:SetScript("OnUpdate",function(_,dt)
         if paused then return end
         elapsed=elapsed+dt;accum=accum+dt
@@ -239,4 +245,13 @@ function P.Start(size)
     end)
     return true
 end
-function P.TogglePause() if P.IsActive() then paused=not paused;return true end return false end
+function P.TogglePause() if P.IsActive() and not optionsOwned then paused=not paused;return true end return false end
+function P.ShowOptions()
+    if P.IsActive() then return true end -- do not replace a manual rehearsal
+    local ok,started=pcall(P.Start,5,"options")
+    if not ok or not started then P.Stop();return false end
+    return true
+end
+function P.StopOptions()
+    if optionsOwned then P.Stop() end
+end

@@ -39,7 +39,8 @@ class AppearanceHeaderRepairTests(unittest.TestCase):
         self.assertGreater(len(set(alpha)), 3)
 
     def test_ten_headers_and_options_controls(self):
-        self.assertEqual(sum(line.lstrip().startswith("Section(") for line in SOURCE.splitlines()),10)
+        self.assertEqual(sum(line.lstrip().startswith("Section(") for line in SOURCE.splitlines() if 'Section(appearance.warGamesCard,' not in line),10)
+        self.assertIn('if appearance.warGamesCard then\n        Section(appearance.warGamesCard,"War Games",',SOURCE)
         self.assertIn('Section(boundaryCard,"Boundary Assistant",', SOURCE)
         self.assertIn('Section(preparationCard,"Duel Preparation",', SOURCE)
         self.assertIn('Section(countdownCard,"Combat Visuals",', SOURCE)

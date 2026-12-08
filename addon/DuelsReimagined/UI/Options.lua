@@ -445,14 +445,36 @@ if appearance.warGamesCard then
     local card=appearance.warGamesCard
     card.enabledRow=AddToggle(card,"interface","spectatorBroadcastEnabled","Enable spectator visuals",
         "Use the custom spectator interface.",-48,false)
+    -- Only actual slider commits/reset clicks start the settings rehearsal.
+    -- Programmatic SetValue calls do not invoke these callbacks.
+    local function Change(key,value)
+        if value==nil then Settings.Reset(key) else Settings.Set(key,value) end
+        if appearance.scrollOwner:IsVisible() and ns.SpectatorPreview then
+            ns.SpectatorPreview.ShowOptions()
+        end
+    end
     card.scaleRow=Widgets.SliderRow(card,"Spectator card scale",
         "Resize the spectator player cards.",
         Settings.MIN_SPECTATOR_SCALE,Settings.MAX_SPECTATOR_SCALE,Settings.SPECTATOR_SCALE_STEP,
-        function(v) Settings.Set("spectatorCardScale",v) end,
-        function() Settings.Reset("spectatorCardScale") end,
+        function(v) Change("spectatorCardScale",v) end,
+        function() Change("spectatorCardScale") end,
         function(v) return math.floor(v*100+.5).."%" end,true)
     MarkPosition(card.scaleRow,card,-100)
     RegisterOption("spectatorCardScale","Spectator card scale","Resize the spectator player cards.","interface",card.scaleRow)
+    card.spacingRow=Widgets.SliderRow(card,"Spectator card spacing",
+        "Spread the player cards vertically along the screen edges.",
+        0,1,.05,function(v) Change("spectatorCardSpacing",v) end,
+        function() Change("spectatorCardSpacing") end,
+        function(v) return math.floor(v*100+.5).."%" end,true)
+    MarkPosition(card.spacingRow,card,-145)
+    RegisterOption("spectatorCardSpacing","Spectator card spacing","Spread the player cards vertically along the screen edges.","interface",card.spacingRow)
+    card.scoreRow=Widgets.SliderRow(card,"Spectator scoreboard scale",
+        "Resize the spectator scoreboard.",
+        .60,1,.05,function(v) Change("spectatorScoreScale",v) end,
+        function() Change("spectatorScoreScale") end,
+        function(v) return math.floor(v*100+.5).."%" end,true)
+    MarkPosition(card.scoreRow,card,-190)
+    RegisterOption("spectatorScoreScale","Spectator scoreboard scale","Resize the spectator scoreboard.","interface",card.scoreRow)
 end
 local tooltipsRow = AddToggle(notificationsCard, "interface", "showTooltips", "Show addon tooltips",
     "Show helpful descriptions when hovering over Duels controls.", -64, false)
@@ -698,7 +720,7 @@ do
     }
     if appearance.warGamesCard then
         local card=appearance.warGamesCard
-        local entries={E(card.enabledRow),E(card.scaleRow)}
+        local entries={E(card.enabledRow),E(card.scaleRow),E(card.spacingRow),E(card.scoreRow)}
         if warConsentRow then table.insert(entries,E(warConsentRow)) end
         table.insert(groups,{card=card,name="War Games",entries=entries})
     end
@@ -875,6 +897,7 @@ do
         local changed=g~=selected
         Motion.Stop(categoryMotion)
         selected=g
+        if g.name~="War Games" and ns.SpectatorPreview then ns.SpectatorPreview.StopOptions() end
         PaintSelection()
         appearance:Relayout(appearance:GetWidth())
         if changed then settingsScroll:SetVerticalScroll(0);settingsBar:Refresh()end
@@ -1090,11 +1113,15 @@ end
 function Options.RefreshSpectatorScale()
     local card=appearance.warGamesCard
     if not card then return end
-    local row=card.scaleRow
-    row:SetAvailable(Settings.Get("spectatorBroadcastEnabled"),"Enable spectator visuals first.")
-    if not row:IsDragging() then row:SetValue(Settings.Get("spectatorCardScale")) end
-    row:SetModified(Settings.IsModified("spectatorCardScale"))
-    row:RefreshColors()
+    for _,entry in ipairs({{card.scaleRow,"spectatorCardScale"},{card.spacingRow,"spectatorCardSpacing"},{card.scoreRow,"spectatorScoreScale"}}) do
+        local row,key=entry[1],entry[2]
+        local enabled=Settings.Get("spectatorBroadcastEnabled")
+        row:SetAvailable(enabled)
+        BindText(row.description,enabled and row.sourceDetail or "Enable spectator visuals first.")
+        if not row:IsDragging() then row:SetValue(Settings.Get(key)) end
+        row:SetModified(Settings.IsModified(key))
+        row:RefreshColors()
+    end
 end
 
 function Options.RefreshHUDModified()
@@ -1341,6 +1368,9 @@ function Options.Show(pageKey)
     if activePage then Options.Refresh() end
 end
 
-appearance.scrollOwner:HookScript("OnHide",function()ns.CountdownAudio.Stop("preview")end)
+appearance.scrollOwner:HookScript("OnHide",function()
+    ns.CountdownAudio.Stop("preview")
+    if ns.SpectatorPreview then ns.SpectatorPreview.StopOptions() end
+end)
 Window.frame:HookScript("OnHide", Widgets.CloseChoices)
 Theme.Refresh()

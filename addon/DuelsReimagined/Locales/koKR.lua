@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="관전 카드 간격",
+    ["Spread the player cards vertically along the screen edges."]="플레이어 카드를 화면 양쪽 가장자리에 세로로 배치합니다.",
+    ["Spectator scoreboard scale"]="관전 점수판 크기",
+    ["Resize the spectator scoreboard."]="관전 점수판 크기를 조절합니다.",
     ["Spectator card scale"]="관전 카드 크기",
     ["Resize the spectator player cards."]="관전 화면의 플레이어 카드 크기를 조절합니다.",
     ["Enable spectator visuals"]="관전 디자인 활성화",

@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="觀戰卡片間距",
+    ["Spread the player cards vertically along the screen edges."]="沿螢幕兩側縱向分布玩家卡片。",
+    ["Spectator scoreboard scale"]="觀戰計分板大小",
+    ["Resize the spectator scoreboard."]="調整觀戰計分板的大小。",
     ["Spectator card scale"]="觀戰卡片大小",
     ["Resize the spectator player cards."]="調整觀戰介面中的玩家卡片大小。",
     ["Enable spectator visuals"]="啟用觀戰外觀",

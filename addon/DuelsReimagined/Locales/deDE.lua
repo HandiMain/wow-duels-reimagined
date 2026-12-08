@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="Abstand der Zuschauerkarten",
+    ["Spread the player cards vertically along the screen edges."]="Verteile die Spielerkarten senkrecht entlang der Bildschirmränder.",
+    ["Spectator scoreboard scale"]="Größe der Zuschaueranzeige",
+    ["Resize the spectator scoreboard."]="Passe die Größe der Punkteanzeige an.",
     ["Spectator card scale"]="Größe der Zuschauerkarten",
     ["Resize the spectator player cards."]="Passe die Größe der Spielerkarten in der Zuschaueransicht an.",
     ["Enable spectator visuals"]="Zuschauerdesign aktivieren",

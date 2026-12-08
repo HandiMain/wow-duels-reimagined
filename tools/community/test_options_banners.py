@@ -37,7 +37,8 @@ class ApprovedOptionsBannersTests(unittest.TestCase):
 
     def test_compact_headers_use_native_plate_and_live_labels(self):
         src=OPTIONS.read_text(encoding="utf-8")
-        self.assertEqual(sum(line.lstrip().startswith("Section(") for line in src.splitlines()),10)
+        self.assertEqual(sum(line.lstrip().startswith("Section(") for line in src.splitlines() if 'Section(appearance.warGamesCard,' not in line),10)
+        self.assertIn('if appearance.warGamesCard then\n        Section(appearance.warGamesCard,"War Games",',src)
         self.assertNotIn('Style.Plate(band,"cardHeading"',src)
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',src)
         self.assertIn('local name=BindText(Style.Text(header,title,20,C.pale),title)',src)

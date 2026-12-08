@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored esMX presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="Separación de las tarjetas de espectador",
+    ["Spread the player cards vertically along the screen edges."]="Distribuye las tarjetas verticalmente por los bordes de la pantalla.",
+    ["Spectator scoreboard scale"]="Tamaño del marcador de espectador",
+    ["Resize the spectator scoreboard."]="Ajusta el tamaño del marcador en modo espectador.",
     ["Spectator card scale"]="Tamaño de las tarjetas de espectador",
     ["Resize the spectator player cards."]="Ajusta el tamaño de las tarjetas de jugador en modo espectador.",
     ["Enable spectator visuals"]="Activar diseño de espectador",

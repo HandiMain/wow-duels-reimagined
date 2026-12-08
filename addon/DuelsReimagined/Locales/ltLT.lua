@@ -1,6 +1,10 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Spectator card spacing"]="Tarpai tarp stebėtojo kortelių",
+    ["Spread the player cards vertically along the screen edges."]="Išdėstyk žaidėjų korteles vertikaliai palei ekrano kraštus.",
+    ["Spectator scoreboard scale"]="Stebėtojo rezultatų lentos dydis",
+    ["Resize the spectator scoreboard."]="Keisk stebėtojo rezultatų lentos dydį.",
     ["Spectator card scale"]="Stebėtojo kortelių dydis",
     ["Resize the spectator player cards."]="Keisk stebėtojo žaidėjų kortelių dydį.",
     ["Enable spectator visuals"]="Įjungti stebėtojo apipavidalinimą",

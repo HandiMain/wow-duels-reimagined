@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored frFR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="Espacement des cartes de spectateur",
+    ["Spread the player cards vertically along the screen edges."]="Répartissez les cartes verticalement le long des bords de l’écran.",
+    ["Spectator scoreboard scale"]="Taille du tableau des scores",
+    ["Resize the spectator scoreboard."]="Ajustez la taille du tableau des scores en mode spectateur.",
     ["Spectator card scale"]="Taille des cartes de spectateur",
     ["Resize the spectator player cards."]="Ajustez la taille des cartes des joueurs en mode spectateur.",
     ["Enable spectator visuals"]="Activer les visuels de spectateur",

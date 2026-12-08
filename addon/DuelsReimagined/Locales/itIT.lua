@@ -1,6 +1,10 @@
 local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card spacing"]="Spaziatura delle schede spettatore",
+    ["Spread the player cards vertically along the screen edges."]="Distribuisci le schede verticalmente lungo i bordi dello schermo.",
+    ["Spectator scoreboard scale"]="Dimensione del tabellone spettatore",
+    ["Resize the spectator scoreboard."]="Regola le dimensioni del tabellone.",
     ["Spectator card scale"]="Dimensione schede spettatore",
     ["Resize the spectator player cards."]="Regola le dimensioni delle schede dei giocatori in modalità spettatore.",
     ["Enable spectator visuals"]="Attiva grafica spettatore",
