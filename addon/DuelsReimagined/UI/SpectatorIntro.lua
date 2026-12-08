@@ -138,16 +138,8 @@ local function Build()
     root=CreateFrame("Frame",nil,UIParent);root:SetAllPoints(UIParent)
     root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
     local shade=Texture(root,"BACKGROUND")
-    shade:SetPoint("TOPLEFT",root,"TOPLEFT",0,-140)
-    shade:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",0,0)
-    shade:SetColorTexture(.008,.010,.016,.92)
-    if shade.SetGradient and CreateColor then
-        local edge=Texture(root,"BACKGROUND")
-        edge:SetPoint("BOTTOMLEFT",shade,"TOPLEFT")
-        edge:SetPoint("BOTTOMRIGHT",shade,"TOPRIGHT");edge:SetHeight(70)
-        edge:SetColorTexture(1,1,1,1)
-        edge:SetGradient("VERTICAL",CreateColor(.008,.010,.016,.92),CreateColor(.008,.010,.016,0))
-    end
+    shade:SetAllPoints(root)
+    shade:SetColorTexture(.008,.010,.016,.60)
     canvas=CreateFrame("Frame",nil,root);canvas:SetSize(1440,450)
     canvas:SetPoint("CENTER",root,"CENTER");canvas:EnableMouse(false)
     panels={}
@@ -406,6 +398,7 @@ local function OnNativeNumber(timer)
     end)
 end
 local function Install()
+    if not ns.Client.IsRetail() then return end
     if not hookedNumbers and type(StartTimer_SetTexNumbers)=="function" and type(hooksecurefunc)=="function" then
         hookedNumbers=pcall(hooksecurefunc,_G,"StartTimer_SetTexNumbers",function(timer)
             if not pcall(OnNativeNumber,timer) then I.StopLive() end
