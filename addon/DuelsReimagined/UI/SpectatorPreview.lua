@@ -1,0 +1,195 @@
+local _,ns=...
+-- Temporary isolated solo rehearsal. No live spectator data calls, match
+-- events, networking, records, scores or SavedVariables writes.
+local V=ns.SpectatorBroadcast
+if not V then return end
+local P={};ns.SpectatorPreview=P
+local Style,C=ns.Style,ns.Style.color
+local function Tr(s) return ns.Localization.Text(s) end
+local root,score,teams
+local saved={rows={}}
+local count,elapsed,accum,paused=5,0,0,false
+local fixtures={
+    {"Aster","MAGE",{45438,190319,118,2139}},
+    {"Dain","WARRIOR",{871,118038,107574,6552}},
+    {"Rūta","PRIEST",{33206,47585,10060,8122}},
+    {"Vesper","ROGUE",{31224,5277,1856,1766}},
+    {"Mira","DRUID",{22812,61336,102342,5211}},
+    {"Solara","PALADIN",{642,31884,1022,96231}},
+    {"Кедр","SHAMAN",{108271,114050,57994,108280}},
+    {"Neris","WARLOCK",{104773,108416,48020,19647}},
+    {"Kestrel","HUNTER",{186265,109304,19574,147362}},
+    {"Arden","DEMONHUNTER",{198589,196555,191427,183752}},
+}
+local function Texture(parent,layer,atlas)
+    local t=parent:CreateTexture(nil,layer or "ARTWORK")
+    if atlas then t:SetAtlas(atlas) end
+    return t
+end
+local function Label(parent,text,size,clr)
+    local l=Style.Text(parent,text,size,clr or C.text,true)
+    l:SetJustifyH("CENTER");return l
+end
+local function Bar(parent,w,h,r,g,b)
+    local f=CreateFrame("StatusBar",nil,parent)
+    f:SetSize(w,h);f:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    f:SetStatusBarColor(r,g,b);f:SetMinMaxValues(0,100);f:SetValue(100)
+    local bg=Texture(f,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(0,0,0,.8)
+    return f
+end
+local function Spell(parent,id,size)
+    local f=CreateFrame("Frame",nil,parent);f:SetSize(size,size)
+    f.icon=Texture(f);f.icon:SetAllPoints()
+    local ok,tex=pcall(function() return C_Spell.GetSpellTexture(id) end)
+    if ok and ns.RuntimeSafety.Plain(tex) then f.icon:SetTexture(tex) end
+    f.timer=Label(f,"",size*.55);f.timer:SetPoint("CENTER")
+    return f
+end
+local function Score(parent)
+    local f=CreateFrame("Frame",nil,parent);f:SetSize(500,50)
+    f.Bar=Texture(f,"BACKGROUND","_Score-Team-mid");f.Bar:SetAllPoints()
+    for i,key in ipairs({"ScoreLeft","ScoreRight"}) do
+        local b=CreateFrame("Frame",nil,f);f[key]=b;b:SetSize(52,52)
+        b:SetPoint(i==1 and "RIGHT" or "LEFT",f.Bar,i==1 and "LEFT" or "RIGHT",i==1 and 10 or -10,0)
+        local bg=Texture(b,"BACKGROUND","Score-Team");bg:SetAllPoints()
+        b.Label=Label(b,"0",25);b.Label:SetPoint("CENTER")
+    end
+    f.Team1Name=Label(f,COMMENTATOR_TEAM_NAME_1 or "Team 1",21)
+    f.Team2Name=Label(f,COMMENTATOR_TEAM_NAME_2 or "Team 2",21)
+    f.Team1Name:SetPoint("CENTER",f.Bar,"CENTER",-140,0)
+    f.Team2Name:SetPoint("CENTER",f.Bar,"CENTER",140,0)
+    Style.ConstrainText(f.Team1Name,170,40,12,false)
+    Style.ConstrainText(f.Team2Name,170,40,12,false)
+    f.Clock=CreateFrame("Frame",nil,f);f.Clock:SetSize(118,52)
+    f.Clock:SetPoint("CENTER",f.Bar,"BOTTOM",0,-10)
+    local bg=Texture(f.Clock,"BACKGROUND","Frame-Timer");bg:SetAllPoints()
+    f.Clock.Label=Label(f.Clock,"00:00",22);f.Clock.Label:SetPoint("CENTER",0,-2)
+    f.Dampener=CreateFrame("Frame",nil,f);f.Dampener:SetSize(75,76)
+    f.Dampener:SetPoint("CENTER",f.Bar,"CENTER",1,3)
+    local circle=Texture(f.Dampener,"BACKGROUND","Healing-BG");circle:SetAllPoints()
+    f.Dampener.Label=Label(f.Dampener,"",22,{1,.16,.12,1});f.Dampener.Label:SetPoint("CENTER")
+    return f
+end
+local function Row(parent,side,index)
+    local data=fixtures[(side-1)*5+index]
+    local row=CreateFrame("Frame",nil,parent);row:SetSize(300,100)
+    row.previewID="preview:"..side..":"..index
+    local left=side==1
+    local outer=left and "LEFT" or "RIGHT"
+    local dir=left and 1 or -1
+    local circle=CreateFrame("Frame",nil,row);row.Circle=circle
+    circle:SetSize(119,119);circle:SetPoint("TOP"..outer,row,"TOP"..outer,10*dir,-10)
+    circle:SetFrameLevel(row:GetFrameLevel()+10)
+    local icon=Texture(circle,"ARTWORK");icon:SetSize(74,74);icon:SetPoint("CENTER")
+    local atlas=type(GetClassAtlas)=="function" and GetClassAtlas(data[2])
+    if atlas then icon:SetAtlas(atlas)
+    elseif CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[data[2]] then
+        icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
+        icon:SetTexCoord(unpack(CLASS_ICON_TCOORDS[data[2]]))
+    end
+    row.classIcon=icon
+    circle.TrimOverlay=Texture(circle,"OVERLAY","Portrait-Frame");circle.TrimOverlay:SetAllPoints()
+    local bars=CreateFrame("Frame",nil,row);row.Bars=bars
+    bars:SetSize(239,80);bars:SetPoint(outer,circle,left and "RIGHT" or "LEFT",-68*dir,0)
+    bars:SetFrameLevel(math.max(0,row:GetFrameLevel()-1))
+    bars.Overlay=Texture(bars,"OVERLAY","Metal-Bar");bars.Overlay:SetAllPoints()
+    local col=RAID_CLASS_COLORS and RAID_CLASS_COLORS[data[2]]
+    row.health=Bar(bars,161,23,col and col.r or .6,col and col.g or .6,col and col.b or .6)
+    row.health:SetPoint("TOP"..outer,bars,"TOP"..outer,56*dir,-21)
+    row.power=Bar(bars,161,13,.20,.43,.85)
+    row.power:SetPoint("TOP"..outer,bars,"TOP"..outer,56*dir,-45)
+    row.Name=Label(row,data[1],20)
+    row.Name:SetPoint("BOTTOM"..outer,bars,"TOP"..outer,40*dir,-10)
+    row.Name:SetWidth(176);row.Name:SetJustifyH(outer)
+    Style.ConstrainText(row.Name,176,25,11,false)
+    row.death=Label(row,"",18,C.muted);row.death:SetPoint("CENTER",row.health)
+    row.trinket=Spell(circle,42292,35)
+    row.trinket:SetPoint("CENTER",circle,"BOTTOM"..(left and "RIGHT" or "LEFT"),-30*dir,21)
+    row.spells={}
+    for k,id in ipairs(data[3]) do
+        local sp=Spell(row,id,32)
+        sp:SetPoint("TOP"..outer,row,"TOP"..outer,(132+((k-1)%3)*37)*dir,-105-math.floor((k-1)/3)*36)
+        row.spells[k]=sp
+    end
+    return row
+end
+local function Layout()
+    if not root or not root:IsShown() then return end
+    V.RestorePreview(saved)
+    local visible={{},{}}
+    for side=1,2 do
+        for i,row in ipairs(teams[side]) do
+            row:SetShown(i<=count)
+            if i<=count then visible[side][#visible[side]+1]=row end
+        end
+    end
+    if not V.ApplyPreview(root,score,visible,saved) then P.Stop() end
+end
+local function Cooldown(sp,t)
+    if t>0 then sp.icon:SetDesaturated(true);sp.timer:SetText(tostring(math.ceil(t)))
+    else sp.icon:SetDesaturated(false);sp.timer:SetText("") end
+end
+local function Paint()
+    local prep=elapsed<5
+    local t=math.max(0,elapsed-5)
+    score.Clock.Label:SetText(string.format("%02d:%02d",math.floor(t/60),math.floor(t%60)))
+    score.Dampener.Label:SetText(prep and "" or string.format("%d%%",math.floor(t/3)))
+    score.ScoreLeft.Label:SetText(t>=50 and "1" or "0")
+    for side=1,2 do
+        for i=1,count do
+            local row=teams[side][i]
+            local dead=not prep and side==2 and t>25+i*4
+            local health=prep and 100 or dead and 0 or math.max(6,math.min(100,65+32*math.sin(t*.38+i*1.6+side)))
+            local power=prep and 100 or dead and 0 or 50+40*math.sin(t*.22+i)
+            row.health:SetValue(health);row.power:SetValue(power)
+            row.classIcon:SetDesaturated(dead);row:SetAlpha(dead and .58 or 1)
+            row.death:SetText(dead and "0%" or "")
+            Cooldown(row.trinket,prep and 0 or math.max(0,18-((t+i*3)%25)))
+            for k,sp in ipairs(row.spells) do
+                Cooldown(sp,prep and 0 or math.max(0,13-((t+i+k*4)%19)))
+            end
+        end
+    end
+end
+function P.IsActive() return root~=nil and root:IsShown() end
+function P.Stop()
+    if not root then return end
+    root:SetScript("OnUpdate",nil);root:Hide();V.RestorePreview(saved)
+end
+local function Build()
+    root=CreateFrame("Frame",nil,UIParent);root:SetAllPoints(UIParent)
+    root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
+    score=Score(root);teams={{},{}}
+    for side=1,2 do for i=1,5 do teams[side][i]=Row(root,side,i) end end
+    local notice=Label(score,Tr("SOLO PREVIEW - SIMULATED"),15,C.muted)
+    notice:SetPoint("TOP",score.Clock,"BOTTOM",0,-2)
+    root:HookScript("OnSizeChanged",Layout)
+    for _,event in ipairs({"UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","PLAYER_REGEN_DISABLED",
+        "PLAYER_LEAVING_WORLD","DUEL_REQUESTED","DUEL_INBOUNDS"}) do pcall(root.RegisterEvent,root,event) end
+    root:SetScript("OnEvent",function(_,event)
+        if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then Layout() else P.Stop() end
+    end)
+end
+function P.Start(size)
+    if V.IsLive() or ns.RuntimeSafety.Plain(InCombatLockdown())~=false then return false end
+    if ns.WarGames and ns.WarGames.InArena() then return false end
+    if ns.DuelDetection then
+        local d=ns.DuelDetection.GetSnapshot()
+        if not d or d.state~="idle" or d.active or d.challenge then return false end
+    end
+    if type(size)~="number" or size<1 or size>5 or size%1~=0 then return false end
+    if not root then Build() end
+    count,elapsed,accum,paused=size,0,0,false
+    root:Show();Layout()
+    if not root:IsShown() then return false end
+    Paint()
+    root:SetScript("OnUpdate",function(_,dt)
+        if paused then return end
+        elapsed=elapsed+dt;accum=accum+dt
+        if accum<.10 then return end
+        accum=0;if elapsed>=61 then elapsed=0 end
+        Paint()
+    end)
+    return true
+end
+function P.TogglePause() if P.IsActive() then paused=not paused;return true end return false end

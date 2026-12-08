@@ -99,6 +99,23 @@ Register("achievements","Competition","View your achievements.",Page("achievemen
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
 Register("wargames","Competition","Open War Games.",Page("wargames","player"),function()return ns.Client.IsRetail() end)
+-- Temporary solo broadcast rehearsal.
+if ns.SpectatorPreview then
+    local function Preview(size)
+        if not SafeOpen() then return end
+        local ok,started=pcall(ns.SpectatorPreview.Start,size)
+        if not ok or not started then ns.SpectatorPreview.Stop();Tell(L("Unavailable here.")) end
+    end
+    Register("spectest","Research","SOLO PREVIEW - SIMULATED",function()
+        if ns.SpectatorPreview.IsActive() then ns.SpectatorPreview.Stop() else Preview(5) end
+    end)
+    for size=1,5 do
+        local n=size
+        Register("spectest "..n,"Research","Preview",function() Preview(n) end)
+    end
+    Register("spectest stop","Research","Stop preview",function() ns.SpectatorPreview.Stop() end)
+    Register("spectest pause","Research","Preview",function() ns.SpectatorPreview.TogglePause() end)
+end
 Register("hud","Interface","Toggle the Duel HUD.",function()
     if Combat() then Tell(L("Finish combat before changing the Duel HUD."));return end
     local enabled=not ns.Settings.Get("duelHUDEnabled")
