@@ -1245,3 +1245,31 @@ do
     end
     print("L04f2 Options and Studio descriptions: PASS (10 production catalogs)")
 end
+
+-- L04g1 Duel HUD, boundary, countdown and result presentation.
+do
+    local expected={
+        deDE={["Addon not detected (no reply)"]="Addon nicht erkannt (keine Antwort)",["Request sent to Blizzard; awaiting observation."]="Anfrage an Blizzard gesendet; warte auf Beobachtung.",["%+d Rating"]="%+d Wertung",["Duel duration: %02d:%02d"]="Duelldauer: %02d:%02d",["Locally observed result"]="Lokal beobachtetes Ergebnis",["PREVIEW  •  SAMPLE DATA"]="VORSCHAU  •  BEISPIELDATEN"},
+        frFR={["Addon not detected (no reply)"]="Addon non détecté (aucune réponse)",["Request sent to Blizzard; awaiting observation."]="Demande envoyée à Blizzard ; en attente d'observation.",["%+d Rating"]="%+d de cote",["Duel duration: %02d:%02d"]="Durée du duel : %02d:%02d",["Locally observed result"]="Résultat observé localement",["PREVIEW  •  SAMPLE DATA"]="APERÇU  •  DONNÉES D'EXEMPLE"},
+        ruRU={["Addon not detected (no reply)"]="Аддон не обнаружен (нет ответа)",["Request sent to Blizzard; awaiting observation."]="Запрос отправлен Blizzard; ожидание наблюдаемого события.",["%+d Rating"]="%+d рейтинга",["Duel duration: %02d:%02d"]="Длительность дуэли: %02d:%02d",["Locally observed result"]="Локально наблюдавшийся результат",["PREVIEW  •  SAMPLE DATA"]="ПРЕДПРОСМОТР  •  ПРИМЕР ДАННЫХ"},
+        esES={["Addon not detected (no reply)"]="Addon no detectado (sin respuesta)",["Request sent to Blizzard; awaiting observation."]="Solicitud enviada a Blizzard; esperando observación.",["%+d Rating"]="%+d de índice",["Duel duration: %02d:%02d"]="Duración del duelo: %02d:%02d",["Locally observed result"]="Resultado observado localmente",["PREVIEW  •  SAMPLE DATA"]="VISTA PREVIA  •  DATOS DE MUESTRA"},
+        esMX={["Addon not detected (no reply)"]="Addon no detectado (sin respuesta)",["Request sent to Blizzard; awaiting observation."]="Solicitud enviada a Blizzard; esperando observación.",["%+d Rating"]="%+d de índice",["Duel duration: %02d:%02d"]="Duración del duelo: %02d:%02d",["Locally observed result"]="Resultado observado localmente",["PREVIEW  •  SAMPLE DATA"]="VISTA PREVIA  •  DATOS DE MUESTRA"},
+        itIT={["Addon not detected (no reply)"]="Addon non rilevato (nessuna risposta)",["Request sent to Blizzard; awaiting observation."]="Richiesta inviata a Blizzard; in attesa di osservazione.",["%+d Rating"]="%+d indice",["Duel duration: %02d:%02d"]="Durata duello: %02d:%02d",["Locally observed result"]="Risultato osservato localmente",["PREVIEW  •  SAMPLE DATA"]="ANTEPRIMA  •  DATI DI ESEMPIO"},
+        ptBR={["Addon not detected (no reply)"]="Addon não detectado (sem resposta)",["Request sent to Blizzard; awaiting observation."]="Solicitação enviada à Blizzard; aguardando observação.",["%+d Rating"]="%+d de índice",["Duel duration: %02d:%02d"]="Duração do duelo: %02d:%02d",["Locally observed result"]="Resultado observado localmente",["PREVIEW  •  SAMPLE DATA"]="PRÉVIA  •  DADOS DE EXEMPLO"},
+        koKR={["Addon not detected (no reply)"]="애드온 감지되지 않음(응답 없음)",["Request sent to Blizzard; awaiting observation."]="블리자드에 요청을 보냈습니다. 이벤트 관측 대기 중.",["%+d Rating"]="평점 %+d",["Duel duration: %02d:%02d"]="결투 시간: %02d:%02d",["Locally observed result"]="로컬에서 관측한 결과",["PREVIEW  •  SAMPLE DATA"]="미리보기  •  예시 데이터"},
+        zhCN={["Addon not detected (no reply)"]="未检测到插件（无回复）",["Request sent to Blizzard; awaiting observation."]="已向暴雪发送请求；等待观测事件。",["%+d Rating"]="等级分 %+d",["Duel duration: %02d:%02d"]="决斗时长：%02d:%02d",["Locally observed result"]="本地观测结果",["PREVIEW  •  SAMPLE DATA"]="预览  •  示例数据"},
+        zhTW={["Addon not detected (no reply)"]="未偵測到插件（無回覆）",["Request sent to Blizzard; awaiting observation."]="已向暴雪傳送請求；等待觀測事件。",["%+d Rating"]="積分 %+d",["Duel duration: %02d:%02d"]="決鬥時間：%02d:%02d",["Locally observed result"]="本機觀測結果",["PREVIEW  •  SAMPLE DATA"]="預覽  •  範例資料"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." combat UI: "..source)end
+        for key,args in pairs({["Duel duration: %02d:%02d"]={2,5},["%+d Rating"]={-15}})do
+            assert(T.Format(key,unpack(args))==string.format(values[key],unpack(args)))
+        end
+    end
+    print("L04g1 Duel HUD and result presentation: PASS (10 production catalogs)")
+end
