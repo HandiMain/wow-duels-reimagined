@@ -171,7 +171,7 @@ function H.New(parent,callbacks)
             SetStatus("Your local calendar is unavailable. Try again later.")
         end
     end)
-    ns.Tooltips.Bind(startButton,{title="Start date & time",detail="Choose the start in your local time. Registration deadline updates automatically."})
+    ns.Tooltips.Bind(startButton,function()return {title=Tr("Start date & time"),detail=Tr("Choose the start in your local time. Registration deadline updates automatically.")}end)
     Choice(details,"closeBefore","Registration closes",{
         {key=0,label="At start"},{key=15,label="15 min before"},{key=30,label="30 min before"},{key=60,label="60 min before"}},2)
     local format=Label(rules,18,C.text)
@@ -229,7 +229,7 @@ function H.New(parent,callbacks)
     local save=chrome.Action(footer,false,21)
     local publish=chrome.Action(footer,true,23)
     save.label:SetText(Tr("Save Draft"));publish.label:SetText(Tr("Publish Tournament"))
-    ns.Tooltips.Bind(save,{title="Save Draft",detail="Validate and keep this draft in your current session. It will not be published."})
+    ns.Tooltips.Bind(save,function()return {title=Tr("Save Draft"),detail=Tr("Validate and keep this draft in your current session. It will not be published.")}end)
     local function SaveForm()
         local form=ReadForm();ClearFocus();W.CloseChoices()
         local record,why=T.SaveDraft(form,displayedKey)
@@ -243,7 +243,7 @@ function H.New(parent,callbacks)
         return record
     end
     save:SetScript("OnClick",SaveForm)
-    ns.Tooltips.Bind(publish,{title="Publish Tournament",detail="Publish for your current party or raid. Only compatible group members can register. The organizer does not compete."})
+    ns.Tooltips.Bind(publish,function()return {title=Tr("Publish Tournament"),detail=Tr("Publish for your current party or raid. Only compatible group members can register. The organizer does not compete.")}end)
     publish:SetScript("OnClick",function()
         local record=SaveForm();if not record then return end
         local ok,why=ns.TournamentSession.PublishDraft()

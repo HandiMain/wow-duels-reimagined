@@ -230,7 +230,7 @@ local function Update()
     if v.compact then note=note.." · Full-map edge controls." end
     local text=token and T.MeetingText(token) or "No meeting point selected"
     if v.coords:GetText()~=text then v.coords:SetText(text) end
-    v.note:SetText(note)
+    v.note:SetText(Tr(note))
     local edit=v.mode=="edit"
     v.pick:SetShown(edit);v.confirm:SetShown(edit);v.clear:SetShown(edit)
     v.pick:SetEnabled(valid~=nil or v.armed==true)
@@ -297,7 +297,7 @@ local function Build(map,canvas)
     S.Fill(v.coords,C.nav);S.Border(v.coords,C.goldDim);v.coords:SetTextInsets(5,5,0,0)
     v.coords:SetScript("OnEditFocusGained",function(self) self:HighlightText() end)
     v.coords:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
-    v.coords:SetScript("OnTextChanged",function(self,user)if user then self:SetText(T.MeetingText(Current()) or "No meeting point selected") end end)
+    v.coords:SetScript("OnTextChanged",function(self,user)if user then self:SetText(T.MeetingText(Current()) or Tr("No meeting point selected")) end end)
     v.note=Label(p,12,C.muted,12,75,328,45)
     v.presets={0,20,35,50};v.radii={}
     for i,r in ipairs(v.presets) do

@@ -88,7 +88,9 @@ function E.Compare(a,b)
             if not l or not r or l.tree~=r.tree then out.talentKnown=false
             elseif l.rank~=r.rank or (l.rank>0 and r.rank>0 and l.spell and r.spell and l.spell~=r.spell) then
                 out.talents[#out.talents+1]={left=l,right=r,name=r.name or l.name or ("Talent #"..id),
-                    detail=l.rank~=r.rank and ("Rank "..l.rank.." -> "..r.rank) or "Selected spell changed"}
+                    detail=l.rank~=r.rank and ("Rank "..l.rank.." -> "..r.rank) or "Selected spell changed",
+                    nameKey=not (r.name or l.name) and "Talent #%d" or nil,nameID=id,
+                    rankFrom=l.rank~=r.rank and l.rank or nil,rankTo=l.rank~=r.rank and r.rank or nil}
             elseif l.rank>0 and r.rank>0 and (not l.spell or not r.spell) then out.talentKnown=false end
         end
     end
@@ -98,7 +100,7 @@ function E.Compare(a,b)
         for _,v in ipairs(x.pvp or {})do l[v.id]=v end
         for _,v in ipairs(y.pvp or {})do r[v.id]=v end
         for _,id in ipairs(Union(l,r))do if not l[id] or not r[id]then
-            local v=r[id] or l[id];out.pvp[#out.pvp+1]={left=l[id],right=r[id],name=v.name or ("PvP talent #"..id),detail=r[id] and "Selected" or "Removed"}
+            local v=r[id] or l[id];out.pvp[#out.pvp+1]={left=l[id],right=r[id],name=v.name or ("PvP talent #"..id),detail=r[id] and "Selected" or "Removed",nameKey=not v.name and "PvP talent #%d" or nil,nameID=id}
         end end
     end
     out.same=out.counts.same==#E.slots and not x.gearPartial and not y.gearPartial and out.talentKnown and #out.talents==0

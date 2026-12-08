@@ -2,6 +2,8 @@ local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local E=ns.LoadoutEvolution
 local U={};ns.LoadoutEvolutionUI=U
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
 local function At(f,p,x,y,w,h)f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))end
 local function Panel(p)
@@ -12,24 +14,41 @@ local function Text(p,size,color)
 end
 local function Put(t,p,x,y,w,h,s)t:SetText(s or "");At(t,p,x,y,w,h)end
 local function Button(p,label,fn)
-    local b=S.Action(p,label,"footer",{plate="dark",tooltip=false,minimumFont=9,refitOnText=true});b:SetScript("OnClick",fn);return b
+    local b=S.Action(p,L(label),"footer",{plate="dark",tooltip=false,minimumFont=9,refitOnText=true});b:SetScript("OnClick",fn);return b
 end
 local function Summary(r,id)
-    return "#" ..tostring(id).."  -  "..(outcomes[r.outcome] or "Unknown").."  |  "..string.format("%.2fs",r.elapsed/1000)
+    return "#" ..tostring(id).."  -  "..L(outcomes[r.outcome] or "Unknown").."  |  "..F("%.2fs",r.elapsed/1000)
 end
 local function Item(g)
-    if not g then return "Not recorded" end
-    if g.empty then return "Empty" end
-    return (g.name or ("Item #"..tostring(g.id or "?")))..(g.level and ("  (iLvl "..g.level..")") or "")
+    if not g then return L("Not recorded") end
+    if g.empty then return L("Empty") end
+    return (g.name or F("Item #%s",tostring(g.id or "?")))..(g.level and F("  (iLvl %s)",tostring(g.level)) or "")
 end
 local function Tip(b)
     local g=b.item
     if not GameTooltip or not g then return end
     GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
     if g.link and pcall(GameTooltip.SetHyperlink,GameTooltip,g.link) then
-        GameTooltip:AddLine(b.current and "Current snapshot" or "Recorded at duel start",.8,.72,.47)
+        GameTooltip:AddLine(L(b.current and "Current snapshot" or "Recorded at duel start"),.8,.72,.47)
     else GameTooltip:SetText(Item(g))end
     GameTooltip:Show()
+end
+-- Only model-authored gear detail segments are eligible for lookup.
+local function GearDetail(detail)
+    local parts={}
+    for part in detail:gmatch("[^;]+") do parts[#parts+1]=L((part:gsub("^ ",""))) end
+    return table.concat(parts,"; ")
+end
+local function TalentName(g)
+    if g.nameKey then return F(g.nameKey,g.nameID) end
+    return g.name
+end
+local function TalentDetail(g)
+    if g.rankFrom~=nil then return F("Rank %d -> %d",g.rankFrom,g.rankTo) end
+    return L(g.detail)
+end
+local function TalentValue(g)
+    return g and (g.name or L("Recorded")) or L("Not selected")
 end
 local function Leave(b)if GameTooltip and GameTooltip:IsOwned(b)then GameTooltip:Hide()end end
 local function ItemCell(p)
@@ -111,10 +130,10 @@ function U.New(parent,makeOverview,changed)
         local model=E.Compare(r,other)
         local y=0
         local split=w>=470;local cw=split and (w-12)/2 or w
-        At(left,body,0,y,cw,128);Put(lt,left,12,9,cw-24,24,"Selected Duel");Put(ld,left,12,38,cw-24,80,Summary(r,id).."\n\n"..(r.loadout and "Historical loadout" or "No loadout recorded for this duel."));left:Show()
+        At(left,body,0,y,cw,128);Put(lt,left,12,9,cw-24,24,L("Selected Duel"));Put(ld,left,12,38,cw-24,80,Summary(r,id).."\n\n"..L(r.loadout and "Historical loadout" or "No loadout recorded for this duel."));left:Show()
         local ry=split and y or y+136
-        At(right,body,split and cw+12 or 0,ry,cw,128);Put(rt,right,12,9,cw-24,23,"Comparison Target")
-        Put(rd,right,12,34,cw-24,32,state.current and "Current equipment - explicit snapshot" or cand and Summary(cand.summary,cand.id) or "No other compatible recorded duel")
+        At(right,body,split and cw+12 or 0,ry,cw,128);Put(rt,right,12,9,cw-24,23,L("Comparison Target"))
+        Put(rd,right,12,34,cw-24,32,state.current and L("Current equipment - explicit snapshot") or cand and Summary(cand.summary,cand.id) or L("No other compatible recorded duel"))
         local bw=(cw-30)/2
         At(prev,right,10,64,bw,24);At(nextB,right,20+bw,64,bw,24)
         prev:SetEnabled(not state.current and state.index>1);nextB:SetEnabled(not state.current and state.index<#state.candidates)
@@ -122,39 +141,39 @@ function U.New(parent,makeOverview,changed)
         current:SetShown(not state.current);historical:SetShown(state.current~=nil)
         current:SetEnabled(r.scope=="LOCAL" and r.loadout~=nil)
         right:Show();y=ry+140
-        Put(heading,body,0,y,w,24,"Comparison Preview");heading:Show();y=y+30
+        Put(heading,body,0,y,w,24,L("Comparison Preview"));heading:Show();y=y+30
         if not model then
             local why=not r.loadout and "This duel has no saved loadout." or not other and "Choose another recorded duel or current gear." or "Comparison target has no saved loadout."
-            local labels={why,why,"Available once two compatible loadout snapshots exist."}
+            local labels={L(why),L(why),L("Available once two compatible loadout snapshots exist.")}
             local cols=w>=540 and 3 or 1;local cardW=(w-(cols-1)*8)/cols
             for i=1,3 do Card(i,((i-1)%cols)*(cardW+8),y+math.floor((i-1)/cols)*114,cardW,108,labels[i])end
-            return Note(w,y+math.ceil(3/cols)*114,state.error or "New eligible duels capture equipment and talents at duel start. Historical gaps are not backfilled.")
+            return Note(w,y+math.ceil(3/cols)*114,L(state.error or "New eligible duels capture equipment and talents at duel start. Historical gaps are not backfilled."))
         end
         local c=model.counts
-        Card(1,0,y,w,78,c.replaced.." replaced  |  "..c.modified.." modified  |  "..c.moved.." moved  |  "..c.same.." unchanged  |  "..c.unknown.." unknown")
+        Card(1,0,y,w,78,F("%d replaced  |  %d modified  |  %d moved  |  %d unchanged  |  %d unknown",c.replaced,c.modified,c.moved,c.same,c.unknown))
         y=y+84;local index=0
         if state.expanded[1]then
             for i,b in ipairs(filters)do At(b,body,(i-1)*144,y,138,27);b:SetAlpha(state.filter==i and 1 or .65);b:Show()end;y=y+34
             for _,g in ipairs(model.gear)do if state.filter==2 or g.kind~="same" then
-                index=index+1;y=Row(index,y,w,g.name,g.detail,g.left,g.right,state.current~=nil,true)
+                index=index+1;y=Row(index,y,w,L(g.name),GearDetail(g.detail),g.left,g.right,state.current~=nil,true)
             end end
         end
-        local spec=model.specLeft and model.specRight and model.specLeft~=model.specRight and ("Specialization: "..model.specLeft.." -> "..model.specRight..". ") or ""
-        Card(2,0,y,w,90,spec..(model.talentKnown and "Comparable talent nodes" or "Talent comparison partial or unavailable").."  |  "..#model.talents.." observed changes"..(r.client=="retail" and (model.pvpKnown and ("  |  "..#model.pvp.." PvP changes") or "  |  PvP talents unavailable") or ""));y=y+96
+        local spec=model.specLeft and model.specRight and model.specLeft~=model.specRight and (F("Specialization: %s -> %s.",model.specLeft,model.specRight).." ") or ""
+        Card(2,0,y,w,90,spec..L(model.talentKnown and "Comparable talent nodes" or "Talent comparison partial or unavailable").."  |  "..F("%d observed changes",#model.talents)..(r.client=="retail" and ("  |  "..(model.pvpKnown and F("%d PvP changes",#model.pvp) or L("PvP talents unavailable"))) or ""));y=y+96
         if state.expanded[2]then
-            for _,list in ipairs({model.talents,model.pvp})do for _,g in ipairs(list)do index=index+1;y=Row(index,y,w,g.name,g.detail,g.left and (g.left.name or "Recorded") or "Not selected",g.right and (g.right.name or "Recorded") or "Not selected",false,false)end end
+            for _,list in ipairs({model.talents,model.pvp})do for _,g in ipairs(list)do index=index+1;y=Row(index,y,w,TalentName(g),TalentDetail(g),TalentValue(g.left),TalentValue(g.right),false,false)end end
         end
-        Card(3,0,y,w,82,state.current and "Current gear has no duel outcome." or "Recorded results and comparable metrics only. Changes do not establish cause.");y=y+88
+        Card(3,0,y,w,82,L(state.current and "Current gear has no duel outcome." or "Recorded results and comparable metrics only. Changes do not establish cause."));y=y+88
         if state.expanded[3] and not state.current then
             for _,g in ipairs(E.Performance(r,other))do
-                local function Value(v)if g.time then return string.format("%.2fs",v/1000)end;return outcomes[v] or tostring(v)end
-                index=index+1;y=Row(index,y,w,g.label,"Selected duel  |  Comparison target",Value(g.left),Value(g.right),false,false)
+                local function Value(v)if g.time then return F("%.2fs",v/1000)end;return outcomes[v] and L(outcomes[v]) or tostring(v)end
+                index=index+1;y=Row(index,y,w,L(g.label),L("Selected duel  |  Comparison target"),Value(g.left),Value(g.right),false,false)
             end
         end
-        return Note(w,y,state.error or (model.same and "Same readable loadout snapshot. This does not imply identical gameplay." or "Enchant and gem differences refer to recorded link fields only. Other link changes may include metadata."))
+        return Note(w,y,L(state.error or (model.same and "Same readable loadout snapshot. This does not imply identical gameplay." or "Enchant and gem differences refer to recorded link fields only. Other link changes may include metadata.")))
     end
     local function Evolution(r,id,w)
-        Put(heading,body,0,0,w,25,"Loadout Evolution");heading:Show()
+        Put(heading,body,0,0,w,25,L("Loadout Evolution"));heading:Show()
         local ids,seen={},{}
         for _,saved in ipairs({false,true})do for _,key in ipairs(ns.Settings.GetAcademyReviewIDs(saved))do
             if not seen[key]then local s=ns.Settings.GetAcademyReviewSummary(key);if s and s.client==r.client and s.scope==r.scope then ids[#ids+1]=key;seen[key]=true end end
@@ -168,18 +187,18 @@ function U.New(parent,makeOverview,changed)
             local p=state.history[i]
             if not p then p=Panel(body);p.title=Text(p,15,C.pale);p.detail=Text(p,12,C.text);state.history[i]=p end
             if newer then
-                local detail=not newer.loadout and "No loadout recorded" or not older and "Earliest retained snapshot" or not m and "Previous loadout unavailable" or m.same and "Same readable build as previous recording" or (m.counts.replaced.." replaced, "..m.counts.modified.." modified, "..m.counts.moved.." moved, "..m.counts.unknown.." unknown slots")
+                local detail=not newer.loadout and L("No loadout recorded") or not older and L("Earliest retained snapshot") or not m and L("Previous loadout unavailable") or m.same and L("Same readable build as previous recording") or F("%d replaced, %d modified, %d moved, %d unknown slots",m.counts.replaced,m.counts.modified,m.counts.moved,m.counts.unknown)
                 At(p,body,0,y,w,68);Put(p.title,p,12,8,w-24,22,Summary(newer,ids[i]));Put(p.detail,p,12,32,w-24,30,detail);p:Show();y=y+75
             end
         end
-        return Note(w,y,"Retained recent and saved recordings only. No additional archive."..(#ids>limit and " Showing newest 100." or ""))
+        return Note(w,y,L("Retained recent and saved recordings only. No additional archive.")..(#ids>limit and " "..L("Showing newest 100.") or ""))
     end
     function M.Draw(r,id,w)
         Hide();root:Show()
         if state.id~=id then state.id=id;state.index=1;state.current=nil;state.error=nil end
         state.record=r;state.candidates=E.Candidates(r,id,ns.Settings);state.index=math.min(math.max(1,state.index),math.max(1,#state.candidates))
-        At(header,root,0,0,w,54);Put(title,header,12,7,w-24,23,outcomes[r.outcome] or "Unknown")
-        Put(meta,header,12,32,w-24,18,(r.client=="retail" and "Retail" or "Forever").."  |  "..string.format("%.2fs including countdown",r.elapsed/1000).."  |  "..#r.rows.." recorded events");header:Show()
+        At(header,root,0,0,w,54);Put(title,header,12,7,w-24,23,L(outcomes[r.outcome] or "Unknown"))
+        Put(meta,header,12,32,w-24,18,F("%s  |  %.2fs including countdown  |  %d recorded events",r.client=="retail" and "Retail" or "Forever",r.elapsed/1000,#r.rows));header:Show()
         local bw=(w-12)/3
         for i,b in ipairs(state.nav)do At(b,root,(i-1)*(bw+6),62,bw,30);b:SetAlpha(state.tab==i and 1 or .65);b.label:SetTextColor(unpack(state.tab==i and C.pale or C.muted));b:Show()end
         At(body,root,0,102,w,1)

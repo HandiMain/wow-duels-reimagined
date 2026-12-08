@@ -2,6 +2,8 @@ local _,ns=...
 -- Native GameTooltip extension only. Do not intercept or replace Blizzard
 -- or Horizon's tooltip, inspect units, send messages, or replay rank data.
 local T={};ns.PlayerDuelTooltip=T
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local S=ns.RuntimeSafety
 local function Read(fn,...)local ok,v=S.ReadFive(fn,...);if ok then return v end end
 local function Guid(v)
@@ -113,20 +115,20 @@ local function Add(t,id)
     t:AddLine(" ")
     t:AddLine(title,.90,.72,.39)
     if row and row.total>0 then
-        t:AddDoubleLine("Recorded encounters",tostring(row.total),.82,.82,.82,1,1,1)
-        t:AddDoubleLine("Your record",row.wins.."W / "..row.losses.."L",.82,.82,.82,1,1,1)
+        t:AddDoubleLine(L("Recorded encounters"),tostring(row.total),.82,.82,.82,1,1,1)
+        t:AddDoubleLine(L("Your record"),F("%dW / %dL",row.wins,row.losses),.82,.82,.82,1,1,1)
         local outcome=row.lastObserved or row.last and row.last.outcome
         if outcomes[outcome] then
             local win=outcome=="won" or outcome=="they_fled"
             local loss=outcome=="lost" or outcome=="fled"
-            t:AddDoubleLine("Last recorded duel",outcomes[outcome],.82,.82,.82,win and .54 or 1,loss and .44 or win and .83 or .82,loss and .43 or win and .43 or .82)
+            t:AddDoubleLine(L("Last recorded duel"),L(outcomes[outcome]),.82,.82,.82,win and .54 or 1,loss and .44 or win and .83 or .82,loss and .43 or win and .43 or .82)
         end
-        if row.rate then t:AddDoubleLine("Win rate (decided duels)",string.format("%.1f%%",row.rate*100),.82,.82,.82,1,1,1)end
-        if row.unknown>0 then t:AddDoubleLine("Unknown results",tostring(row.unknown),.82,.82,.82,.75,.75,.75)end
-        if row.streak~=0 then t:AddDoubleLine("Current decisive streak",math.abs(row.streak)..(row.streak>0 and "W" or "L"),.82,.82,.82,1,1,1)end
-        if row.wins+row.losses>=ns.Rivalries.MIN_ENCOUNTERS then t:AddLine("Familiar rival",.85,.70,.42)end
+        if row.rate then t:AddDoubleLine(L("Win rate (decided duels)"),string.format("%.1f%%",row.rate*100),.82,.82,.82,1,1,1)end
+        if row.unknown>0 then t:AddDoubleLine(L("Unknown results"),tostring(row.unknown),.82,.82,.82,.75,.75,.75)end
+        if row.streak~=0 then t:AddDoubleLine(L("Current decisive streak"),F(row.streak>0 and "%dW" or "%dL",math.abs(row.streak)),.82,.82,.82,1,1,1)end
+        if row.wins+row.losses>=ns.Rivalries.MIN_ENCOUNTERS then t:AddLine(L("Familiar rival"),.85,.70,.42)end
     end
-    if receipt then t:AddLine("Addon profile reply (cached)",.57,.79,.55)end
+    if receipt then t:AddLine(L("Addon profile reply (cached)"),.57,.79,.55)end
     local i=Insight()
     -- Horizon owns its native styling and size. Only call its existing
     -- guarded functions after our section is added, not its rebuild logic.
