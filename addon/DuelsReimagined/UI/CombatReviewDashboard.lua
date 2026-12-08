@@ -7,7 +7,7 @@ local A=ns.CombatReviewAnalysis
 local D={};ns.CombatReviewDashboard=D
 local tabs={"Timeline","Duel Breakdown","Comparison","Dual Review","Loadout"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
-local function Time(ms)return string.format("%.2fs",ms/1000)end
+local function Time(ms)return F("%.2fs",ms/1000)end
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -29,7 +29,7 @@ local function TextHeight(l,width)
 end
 local function Lines(t)return table.concat(t,"\n")end
 local function Description(r)
-    return (outcomes[r.outcome] or "Unknown").." | "..(r.client=="retail" and "Retail" or "Forever").." | "..Time(r.elapsed).." including countdown"
+    return F("%s | %s | %s including countdown",L(outcomes[r.outcome] or "Unknown"),r.client=="retail" and "Retail" or "Forever",Time(r.elapsed))
 end
 
 -- Read-only historical loadout view. The recorder owns every saved value.
@@ -567,7 +567,7 @@ function D.New(parent,onLayout)
         end
         return name or "Spell "..row.id,icon or "Interface\\Icons\\INV_Misc_QuestionMark"
     end
-    local function Signed(ms)return string.format("%+.2fs",ms/1000)end
+    local function Signed(ms)return F("%+.2fs",ms/1000)end
     local function DualMarker(i)
         if dualMarkers[i] then return dualMarkers[i] end
         local b=CreateFrame("Button",nil,dualPlot);b:RegisterForClicks("LeftButtonUp")
@@ -582,9 +582,9 @@ function D.New(parent,onLayout)
             local name,icon=Spell(v.row);b.icon:SetTexture(icon)
             local k=ns.AbilityKnowledge.Get(record.client,v.row.id)
             local detail=(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED").." | "..Signed(v.relative).." | "..name.." | "..v.row.event:gsub("_"," ").." | "..A.roles[A.Role(record.client,v.row)]
-            if k then detail=detail.."\n"..k.purpose end
+            if k then detail=detail.."\n"..L(k.purpose) end
             if v.side==2 then detail=detail.."\n"..A.Counterplay(record,v.row,analysis)
-            elseif k then detail=detail.."\n"..k.focus end
+            elseif k then detail=detail.."\n"..L(k.focus) end
             dualDetail:SetText(detail..(#self.items>1 and "\n"..L("Click again for nearby events.") or ""))
         end)
         dualMarkers[i]=b;return b
@@ -711,7 +711,7 @@ function D.New(parent,onLayout)
                     momentButtons[i]=b
                 end
                 b:SetParent(parent);b.moment=m
-                b.label:SetText(Time(m.row.ms).." | "..m.label)
+                b.label:SetText(F("%s | %s",Time(m.row.ms),L(m.label)))
                 At(b,parent,((i-1)%cols)*(cw+6),y+math.floor((i-1)/cols)*30,cw,27);b:Show()
             end
             for i=shown+1,#momentButtons do momentButtons[i].moment=nil;momentButtons[i]:Hide() end
@@ -773,11 +773,11 @@ function D.New(parent,onLayout)
         if moment.row then raw.Jump(moment.row) else raw.JumpTime(moment.ms) end
     end
     local function ContextText(sample,ms)
-        if not sample then return "Context unavailable" end
+        if not sample then return L("Context unavailable") end
         local bits={}
-        if sample.health~=nil then bits[#bits+1]=string.format("%.0f%% health",sample.health) end
-        if sample.power~=nil then bits[#bits+1]=string.format("%.0f%% resource",sample.power) end
-        if #bits==0 then return "Context unavailable" end
+        if sample.health~=nil then bits[#bits+1]=F("%.0f%% health",sample.health) end
+        if sample.power~=nil then bits[#bits+1]=F("%.0f%% resource",sample.power) end
+        if #bits==0 then return L("Context unavailable") end
         return table.concat(bits," • ")..(sample.ms~=ms and (" @ "..Time(sample.ms)) or "")
     end
     local function BreakdownArt(parent,file,aw,ah,x,y,w,h,layer,level)
@@ -1012,13 +1012,13 @@ function D.New(parent,onLayout)
         local nextY=Graph(midY,mw,root,midX)
         local highlights={}
         if story.firstDefense then
-            highlights[#highlights+1]="First defensive: "..Time(story.firstDefense.ms).." • "..ContextText(story.defenseSample,story.firstDefense.ms)
-        else highlights[#highlights+1]="No researched defensive activation observed." end
+            highlights[#highlights+1]=F("First defensive: %s • %s",Time(story.firstDefense.ms),ContextText(story.defenseSample,story.firstDefense.ms))
+        else highlights[#highlights+1]=L("No researched defensive activation observed.") end
         local narrative=ns.Narrative and ns.Narrative.Combat(record,story,analysis)
         if narrative then table.insert(highlights,1,narrative.title.." — "..narrative.body) end
-        if story.low then highlights[#highlights+1]=string.format("Lowest recorded health: %.0f%% at %s.",story.low.health,Time(story.low.ms)) end
-        if analysis.interrupts>0 then highlights[#highlights+1]=analysis.interrupts.." interrupted cast events; cause unknown." end
-        highlights[#highlights+1]="Observed events, not a grade of your play."
+        if story.low then highlights[#highlights+1]=F("Lowest recorded health: %.0f%% at %s.",story.low.health,Time(story.low.ms)) end
+        if analysis.interrupts>0 then highlights[#highlights+1]=F("%d interrupted cast events; cause unknown.",analysis.interrupts) end
+        highlights[#highlights+1]=L("Observed events, not a grade of your play.")
         b.takeText:SetText(Lines(highlights));local th=TextHeight(b.takeText,mw-24)
         PanelAt(b.takeaways,root,midX,nextY,mw,th+51);At(b.takeText,b.takeaways,12,41,mw-24,th)
         local midEnd=nextY+th+61
@@ -1152,7 +1152,7 @@ function D.New(parent,onLayout)
         if not record then
             if raw then raw.frame:Hide() end
             page:Show()
-            local tall=PlaceCard(1,savedMode and "No saved duels" or "No recorded duels",savedMode and "Bookmark a recent duel or add a note to keep it." or "Complete an eligible duel. Your personal timeline records automatically.",0,width)
+            local tall=PlaceCard(1,savedMode and "No saved duels" or "No recorded duels",L(savedMode and "Bookmark a recent duel or add a note to keep it." or "Complete an eligible duel. Your personal timeline records automatically."),0,width)
             page:SetSize(width,tall);return library.Finish(width,totalH,tall)
         end
         if tab==1 then
@@ -1178,9 +1178,9 @@ function D.New(parent,onLayout)
             if not loadout then loadout=ns.LoadoutEvolutionUI.New(page,NewLoadout,function()library.DetailOffset(0);relayout()end);loadout.root:SetPoint("TOPLEFT",page,"TOPLEFT",0,0) end
             y=loadout.Draw(record,revision,width)
         elseif tab==4 then
-            Add("Dual Perspective","Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat.")
+            Add("Dual Perspective",L("Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat."))
             local pair=ns.DualReview and ns.DualReview.GetPair(revision)
-            Add("Exchange status",ns.DualReview and ns.DualReview.Status() or "Dual review unavailable.")
+            Add("Exchange status",ns.DualReview and ns.DualReview.Status(L) or L("Dual review unavailable."))
             At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanShare(revision));shareDual:Show()
             At(refreshDual,page,math.min(186,width*.62),y,math.min(100,width*.35),29);refreshDual:Show();y=y+38
             if pair then
@@ -1189,11 +1189,11 @@ function D.New(parent,onLayout)
                 for i=1,#A.roles do localCount[i]=0;peerCount[i]=0 end
                 for _,v in ipairs(record.rows) do if v.event=="success" then local i=A.Role(record.client,v);localCount[i]=localCount[i]+1 end end
                 for _,v in ipairs(pair.rows) do if v.event=="success" then local i=A.Role(record.client,v);peerCount[i]=peerCount[i]+1 end end
-                local counts={"Your observed successes | Opponent-shared successes"}
-                for i,name in ipairs(A.roles) do counts[#counts+1]=name..": "..localCount[i].." | "..peerCount[i] end
-                Add("Ability usage by role",Lines(counts).."\nCounts are observations, not proof of inputs, damage, responses or mistakes.")
+                local counts={L("Your observed successes | Opponent-shared successes")}
+                for i,name in ipairs(A.roles) do counts[#counts+1]=F("%s: %d | %d",L(name),localCount[i],peerCount[i]) end
+                Add("Ability usage by role",Lines(counts).."\n"..L("Counts are observations, not proof of inputs, damage, responses or mistakes."))
             else
-                Add("No paired recording","Ask the other player to share their matching recording after the duel. Press Refresh after transfer. Your personal review stays available.")
+                Add("No paired recording",L("Ask the other player to share their matching recording after the duel. Press Refresh after transfer. Your personal review stays available."))
             end
 
         end

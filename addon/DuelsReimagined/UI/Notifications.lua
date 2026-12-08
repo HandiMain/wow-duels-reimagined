@@ -778,9 +778,10 @@ end
 -- carries every earned cosmetic and title in its original notification.
 local function RewardText(row)
     if row.testOnly or row.hidden or row.unavailable then return nil end
-    local cosmetics=ns.DuelistCollections and ns.DuelistCollections.Rewards(row.id)
+    local cosmetics=ns.DuelistCollections and ns.DuelistCollections.Rewards(row.id,ns.NotificationContent.Text)
     local title=ns.DuelistTitles and ns.DuelistTitles.Reward(row.id)
-    return cosmetics and (cosmetics..(title and "; Title: "..title or "")) or title and ("Title: "..title) or nil,cosmetics and "collections" or title and "titles" or nil
+    local caption=title and ns.NotificationContent.Format("Title: %s",ns.NotificationContent.Text(title))
+    return cosmetics and (cosmetics..(caption and "; "..caption or "")) or caption,cosmetics and "collections" or title and "titles" or nil
 end
 function N.CheckAchievements()
     if not ready then return end

@@ -410,7 +410,9 @@ local defeatSounds=AddToggle(resultCard,"combatvisuals","duelDefeatSounds","Defe
     "Play a sound when the defeat banner appears.",-338,false)
 local function ResultAudio(kind,title,prefix,top,enabled)
     local packKey,channelKey=prefix.."SoundPack",prefix.."AudioChannel"
-    local pack=Widgets.ChoiceRow(resultCard,title.." sound effect","Choose a sound pack or SharedMedia sound.",
+    local packCaption=kind=="victory" and "Victory sound effect" or "Defeat sound effect"
+    local channelCaption=kind=="victory" and "Victory volume channel" or "Defeat volume channel"
+    local pack=Widgets.ChoiceRow(resultCard,packCaption,"Choose a sound pack or SharedMedia sound.",
         function(key) Settings.Set(packKey,key) end,function() Settings.Reset(packKey) end,false,false,true)
     local function RefreshChoices()
         local key=Settings.Get(packKey)
@@ -418,11 +420,11 @@ local function ResultAudio(kind,title,prefix,top,enabled)
     end
     pack.BeforeOpen=RefreshChoices
     MarkPosition(pack,resultCard,top-35)
-    RegisterOption(packKey,title.." sound effect","Choose the "..kind.." sound","combatvisuals",pack)
-    local channel=Widgets.ChoiceRow(resultCard,title.." volume channel","Use the selected Blizzard audio slider.",
+    RegisterOption(packKey,packCaption,kind=="victory" and "Choose the victory sound" or "Choose the defeat sound","combatvisuals",pack)
+    local channel=Widgets.ChoiceRow(resultCard,channelCaption,"Use the selected Blizzard audio slider.",
         function(key) Settings.Set(channelKey,key) end,function() Settings.Reset(channelKey) end,false)
     MarkPosition(channel,resultCard,top-106)
-    RegisterOption(channelKey,title.." volume channel","Choose the Blizzard volume channel","combatvisuals",channel)
+    RegisterOption(channelKey,channelCaption,"Choose the Blizzard volume channel","combatvisuals",channel)
     return {enabled=enabled,pack=pack,channel=channel,refresh=RefreshChoices,prefix=prefix,packKey=packKey,channelKey=channelKey}
 end
 local victoryAudio=ResultAudio("victory","Victory","duelVictory",-161,victorySounds)

@@ -162,7 +162,10 @@ local function Build(api)
         local a=x.received
         return {localCountdown=x.countdown,peerCountdown=a.countdown,localElapsed=x.record.elapsed,peerElapsed=a.elapsed,rows=Copy(a.rows),restricted=a.restricted,omitted=a.omitted}
     end
-    function M.Status()local x=Current();return last..(x and x.received and ' | Peer data received.' or '') end
+    function M.Status(translate)
+        local x=Current();translate=translate or function(v)return v end
+        return translate(last)..(x and x.received and (' | '..translate('Peer data received.')) or '')
+    end
     function M.Stop()Clear('Review exchange cleared.')end
     function M.Combat()if s and not s.armed then Clear('Review exchange cleared on entering combat.')end end
     return M

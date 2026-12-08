@@ -131,8 +131,12 @@ end
 function K.IsRetired(kind,id)
     return kind=="background" and type(id)=="string" and id:match("^spec%-%d+$")~=nil
 end
-function K.Rewards(id)
-    local v=rewards[id];return v and table.concat(v,"; ") or nil
+function K.Rewards(id,translate)
+    local v=rewards[id]
+    if not v then return nil end
+    if not translate then return table.concat(v,"; ") end
+    local words={};for i,name in ipairs(v) do words[i]=translate(name) end
+    return table.concat(words,"; ")
 end
 function K.IsSupported(kind,id,client)
     return K.IsKnown(kind,id) and Supported(index[kind][id],client or Client())

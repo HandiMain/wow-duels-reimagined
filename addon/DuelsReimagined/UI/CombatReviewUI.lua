@@ -21,6 +21,13 @@ function R.KnowledgeLines(client,id)
     local title=L(K.CategoryText(entry)).." | "..scope..(entry.rank and F(" | Rank %s",tostring(entry.rank)) or "")
     return {"|cffffda8b"..L("Ability knowledge").."|r",title,L(entry.purpose)},entry
 end
+local function DisplayLabel(item)
+    if item.group and item.group.channel and item.group.channel.approximate then
+        local source=item.label:match("^(.-) %(linked%)$")
+        if source then return F("%s (linked)",L(source)) end
+    end
+    return L(item.label)
+end
 local function LabelFor(row)
     if row.event=="interrupted" then return row.nearEnd and "Interrupted near duel end" or "Cast interrupted" end
     return labels[row.event] or "Observed event"
@@ -355,7 +362,7 @@ function R.New(parent)
             local b=Row(i);b.item=item;At(b,canvas,0,(i-1)*44,w,43);b.bg:SetColorTexture(.42,.27,.07,selected and item.key==selected.key and .75 or i%2==0 and .17 or .04)
             At(b.time,b,7,0,67,43);b.time:SetText("+"..Time(item.ms));At(b.icon,b,77,8,27,27);PaintIcon(b.icon,item.row)
             Bound(b.name,b,113,3,w-121,21,10);b.name:SetText(item.row.name)
-            Bound(b.kind,b,113,24,w-121,17,9);b.kind:SetText(not raw and #item.group.rows>1 and F("%s • %d events",L(item.label),#item.group.rows) or L(item.label));b:Show()
+            Bound(b.kind,b,113,24,w-121,17,9);b.kind:SetText(not raw and #item.group.rows>1 and F("%s • %d events",DisplayLabel(item),#item.group.rows) or DisplayLabel(item));b:Show()
         end
         for i=#items+1,#rowPool do rowPool[i].item=nil;rowPool[i]:Hide() end
         Offset(scroll:GetVerticalScroll());bar:Refresh()

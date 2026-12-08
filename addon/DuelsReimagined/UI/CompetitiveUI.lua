@@ -322,7 +322,7 @@ local function HistoryRow(f,item,w,h,child,noFaction,localData)
         f.name:SetText((item.open and "- " or "+ ")..(item.identity and item.identity.name or L("Unknown opponent")))
         f.realm:SetText(F(item.open and "%s duels  |  Collapse" or "%s duels  |  Expand",count))
         Set(f.cols[1],"Encounter",C.pale,"source")
-        Set(f.cols[2],"|cff7deb4d"..item.wins.."W|r / |cffff4733"..item.losses.."L|r"..(item.unknown>0 and " / "..item.unknown.."?" or ""),C.text)
+        Set(f.cols[2],"|cff7deb4d"..F("%dW",item.wins).."|r / |cffff4733"..F("%dL",item.losses).."|r"..(item.unknown>0 and " / "..item.unknown.."?" or ""),C.text)
         Set(f.cols[3],Duration(item.duration),C.pale);Set(f.cols[4],"—",C.muted)
     elseif child then
         f.realm:SetText(F("Duel  |  %s",item.identity and (item.identity.realm or "") or ""))
@@ -1125,13 +1125,13 @@ function U.CreateHistoryTogetherPane(profile)
             b.record=record;b:SetShown(has==true)
             Place(b,f,14+(i-1)*(bw+14),139,bw,math.max(76,math.min(108,h-178)))
             Place(b.heading,b,8,7,bw-16,20);Place(b.date,b,8,30,bw-16,24);Place(b.result,b,8,57,bw-16,18)
-            Set(b.date,record and ns.HistoryRecap.Date(record) or "Date unavailable",C.pale)
+            Set(b.date,record and ns.HistoryRecap.Date(record) or L("Date unavailable"),C.pale)
             local label,color=Outcome(record and record.outcome)
-            Set(b.result,record and label or "No dated observation",record and color or C.muted)
+            Set(b.result,record and label or L("No dated observation"),record and color or C.muted)
             b:SetEnabled(record~=nil)
         end
-        local message=not model.available and "Your local duel history is unavailable." or model.total==0 and "You haven't recorded any duels against this player yet."
-            or model.unknown>0 and (model.unknown.." unresolved outcome(s) excluded from win rate.") or "Select a duel to open its exact Match History record."
+        local message=not model.available and L("Your local duel history is unavailable.") or model.total==0 and L("You haven't recorded any duels against this player yet.")
+            or model.unknown>0 and F("%d unresolved outcome(s) excluded from win rate.",model.unknown) or L("Select a duel to open its exact Match History record.")
         Place(f.note,f,16,has and math.max(220,math.min(h-32,254)) or 92,w-32,24);Set(f.note,message,C.muted)
     end
     f:Hide()
@@ -1525,7 +1525,7 @@ function profile.Render()
         Place(profileView.tournamentName,profileView.tournamentDetails,24,18,w-48,48)
         Set(profileView.tournamentName,tournamentCard.name)
         Place(profileView.tournamentInfo,profileView.tournamentDetails,24,82,w-48,150)
-        Set(profileView.tournamentInfo,"Tournament: "..tournamentCard.event.."\nLevel: "..tournamentCard.level.."\nStatus: "..tournamentCard.status.."\nClass: Not observed")
+        Set(profileView.tournamentInfo,"Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed",nil,"format",tournamentCard.event,tostring(tournamentCard.level),L(tournamentCard.status))
         Place(profileView.tournamentNotice,profileView.tournamentDetails,24,248,w-48,100)
         Set(profileView.tournamentNotice,(tournamentCard.scope=="PRIVATE_TEST" or tournamentCard.scope=="TOURNAMENT") and "Organizer-reported participant. Competitive rating, match history and statistics are not available." or "Local test participant. Competitive rating, match history and statistics are not available. No real player data is created or modified.",nil,"source")
         Set(profile.dataCaption,tournamentCard.scope=="TOURNAMENT" and "TOURNAMENT PARTICIPANT" or tournamentCard.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST",nil,"source")
@@ -1776,7 +1776,7 @@ function profile.Render()
         if item then
             row.season=item.season;row.selected=item.season==profileSeason
             row.highlight:SetAlpha(row.selected and .30 or 0);Place(row,profileView.seasonsPanel,10,55+(i-1)*rh,sw-20,rh)
-            local values={"Season "..item.season,Number(item.rating),Number(item.peakRating),item.wins.." / "..item.losses,Rate(item.games>0 and item.wins/item.games or nil)}
+            local values={F("Season %d",item.season),Number(item.rating),Number(item.peakRating),item.wins.." / "..item.losses,Rate(item.games>0 and item.wins/item.games or nil)}
             local xx=0
             for j,t in ipairs(row.cells) do local ww=(sw-20)*widths[j];Place(t,row,xx,0,ww,rh);Set(t,values[j],j==5 and GREEN or C.text);xx=xx+ww end
         end
