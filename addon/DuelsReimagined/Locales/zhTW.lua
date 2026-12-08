@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="比賽介紹",
+    ["Enable match introduction"]="啟用比賽介紹",
+    ["Reveal both teams during the final 10-second countdown."]="在最後10秒倒數期間介紹雙方隊伍。",
+    ["Team 1"]="隊伍1",
+    ["Team 2"]="隊伍2",
     ["Spectator card spacing"]="觀戰卡片間距",
     ["Spread the player cards vertically along the screen edges."]="沿螢幕兩側縱向分布玩家卡片。",
     ["Spectator scoreboard scale"]="觀戰計分板大小",

@@ -1583,7 +1583,7 @@ do
     local baseline=catalog("ltLT")
     local baselineCount=0
     for _ in pairs(baseline)do baselineCount=baselineCount+1 end
-    assert(baselineCount==2738,"Lithuanian inventory changed; re-audit all catalogs")
+    assert(baselineCount==2743,"Lithuanian inventory changed; re-audit all catalogs")
     for language,values in pairs(expected)do
         local actual=catalog(language)
         local count=0

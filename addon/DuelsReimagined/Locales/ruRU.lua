@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="Представление матча",
+    ["Enable match introduction"]="Включить представление матча",
+    ["Reveal both teams during the final 10-second countdown."]="Показывайте обе команды в последние 10 секунд обратного отсчёта.",
+    ["Team 1"]="Команда 1",
+    ["Team 2"]="Команда 2",
     ["Spectator card spacing"]="Расстояние между карточками наблюдателя",
     ["Spread the player cards vertically along the screen edges."]="Расположите карточки игроков вдоль краёв экрана.",
     ["Spectator scoreboard scale"]="Размер табло наблюдателя",

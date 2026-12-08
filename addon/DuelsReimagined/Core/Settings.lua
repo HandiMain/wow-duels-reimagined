@@ -177,6 +177,7 @@ local boolDefaults = {
     duelDefeatSounds = true,
     warGamesConsent = false,
     spectatorBroadcastEnabled = true,
+    spectatorIntroEnabled = true,
     showTooltips = true,
     playerTooltipEnabled = true,
     notificationEnabled = true,
@@ -1501,7 +1502,11 @@ function Settings.Set(key, value)
     elseif key == "showdownConsent" then
         if ns.ShowdownSession then ns.ShowdownSession.PreferenceChanged() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "spectatorIntroEnabled" then
+        if not value and ns.SpectatorIntro then ns.SpectatorIntro.Hide() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "spectatorBroadcastEnabled" then
+        if not value and ns.SpectatorIntro then ns.SpectatorIntro.Hide() end
         if ns.SpectatorBroadcast then ns.SpectatorBroadcast.RefreshScale() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "warGamesConsent" then

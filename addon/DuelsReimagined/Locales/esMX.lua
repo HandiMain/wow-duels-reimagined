@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored esMX presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="Presentación del encuentro",
+    ["Enable match introduction"]="Activar presentación del encuentro",
+    ["Reveal both teams during the final 10-second countdown."]="Presenta a ambos equipos durante los últimos 10 segundos de la cuenta regresiva.",
+    ["Team 1"]="Equipo 1",
+    ["Team 2"]="Equipo 2",
     ["Spectator card spacing"]="Separación de las tarjetas de espectador",
     ["Spread the player cards vertically along the screen edges."]="Distribuye las tarjetas verticalmente por los bordes de la pantalla.",
     ["Spectator scoreboard scale"]="Tamaño del marcador de espectador",

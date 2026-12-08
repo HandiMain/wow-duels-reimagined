@@ -10,6 +10,7 @@ local root,score,teams
 local saved={rows={}}
 local count,elapsed,accum,paused=5,0,0,false
 local optionsOwned=false
+local lastIntroDigit
 local fixtures={
     {"Aster","MAGE",{45438,190319,118,2139}},
     {"Dain","WARRIOR",{871,118038,107574,6552}},
@@ -176,8 +177,22 @@ local function Cooldown(sp,t)
     else sp.icon:SetDesaturated(false);sp.timer:SetText("") end
 end
 local function Paint()
-    local prep=elapsed<5
-    local t=math.max(0,elapsed-5)
+    local prep=elapsed<10
+    local t=math.max(0,elapsed-10)
+    if ns.SpectatorIntro and not optionsOwned then
+        local digit=math.max(0,10-math.floor(elapsed))
+        if digit~=lastIntroDigit then
+            lastIntroDigit=digit
+            local rosters={{},{}}
+            for side=1,2 do
+                for i=1,count do
+                    local data=fixtures[(side-1)*5+i]
+                    rosters[side][i]={name=data[1],atlas=type(GetClassAtlas)=="function" and GetClassAtlas(data[2]) or nil}
+                end
+            end
+            ns.SpectatorIntro.Preview({COMMENTATOR_TEAM_NAME_1 or Tr("Team 1"),COMMENTATOR_TEAM_NAME_2 or Tr("Team 2")},rosters,digit)
+        end
+    end
     score.Clock.Label:SetText(string.format("%02d:%02d",math.floor(t/60),math.floor(t%60)))
     score.Dampener.Label:SetText(prep and "" or string.format("%d%%",math.floor(t/3)))
     score.ScoreLeft.Label:SetText(t>=50 and "1" or "0")
@@ -201,6 +216,8 @@ end
 function P.IsActive() return root~=nil and root:IsShown() end
 function P.Stop()
     optionsOwned=false
+    lastIntroDigit=nil
+    if ns.SpectatorIntro then ns.SpectatorIntro.StopPreview() end
     if not root then return end
     root:SetScript("OnUpdate",nil);root:Hide();V.RestorePreview(saved)
 end
@@ -229,6 +246,8 @@ function P.Start(size,owner)
     if type(size)~="number" or size<1 or size>5 or size%1~=0 then return false end
     if not root then Build() end
     optionsOwned=owner=="options"
+    lastIntroDigit=nil
+    if ns.SpectatorIntro then ns.SpectatorIntro.StopPreview() end
     count,elapsed,accum,paused=size,optionsOwned and 17 or 0,0,false
     root:Show();Layout()
     if not root:IsShown() then return false end

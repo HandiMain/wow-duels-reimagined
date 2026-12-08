@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="Matchvorstellung",
+    ["Enable match introduction"]="Matchvorstellung aktivieren",
+    ["Reveal both teams during the final 10-second countdown."]="Zeige beide Teams während der letzten 10 Sekunden vor Matchbeginn.",
+    ["Team 1"]="Team 1",
+    ["Team 2"]="Team 2",
     ["Spectator card spacing"]="Abstand der Zuschauerkarten",
     ["Spread the player cards vertically along the screen edges."]="Verteile die Spielerkarten senkrecht entlang der Bildschirmränder.",
     ["Spectator scoreboard scale"]="Größe der Zuschaueranzeige",

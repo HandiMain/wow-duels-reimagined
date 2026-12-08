@@ -445,6 +445,8 @@ if appearance.warGamesCard then
     local card=appearance.warGamesCard
     card.enabledRow=AddToggle(card,"interface","spectatorBroadcastEnabled","Enable spectator visuals",
         "Use the custom spectator interface.",-48,false)
+    card.introRow=AddToggle(card,"interface","spectatorIntroEnabled","Enable match introduction",
+        "Reveal both teams during the final 10-second countdown.",-75,false)
     -- Only actual slider commits/reset clicks start the settings rehearsal.
     -- Programmatic SetValue calls do not invoke these callbacks.
     local function Change(key,value)
@@ -720,7 +722,7 @@ do
     }
     if appearance.warGamesCard then
         local card=appearance.warGamesCard
-        local entries={E(card.enabledRow),E(card.scaleRow),E(card.spacingRow),E(card.scoreRow)}
+        local entries={E(card.enabledRow),E(card.introRow),E(card.scaleRow),E(card.spacingRow),E(card.scoreRow)}
         if warConsentRow then table.insert(entries,E(warConsentRow)) end
         table.insert(groups,{card=card,name="War Games",entries=entries})
     end
@@ -1301,6 +1303,9 @@ function Options.Refresh()
     widgetTransparency:RefreshColors()
     Options.RefreshHUDModified()
     Options.RefreshSpectatorScale()
+    if appearance.warGamesCard then
+        appearance.warGamesCard.introRow:SetAvailable(Settings.Get("spectatorBroadcastEnabled"),"Enable spectator visuals first.")
+    end
     hudScale:RefreshColors();hudOpacity:RefreshColors()
     if ns.Feedback then ns.Feedback.RefreshWidgetPreview() end
     local hasWidget, hasMinimap = HasWidget(), HasMinimap()

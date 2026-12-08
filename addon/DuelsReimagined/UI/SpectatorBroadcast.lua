@@ -307,7 +307,10 @@ local state={rows={}}
 local bound,failed,status=nil,false,"idle"
 local hookedRows=setmetatable({},{__mode="k"})
 local SafeUpdate
-local function Reset() V.RestorePreview(state) end
+local function Reset()
+    if ns.SpectatorIntro then ns.SpectatorIntro.StopLive() end
+    V.RestorePreview(state)
+end
 local function Fail(reason)
     failed=true;status=reason
     if not Combat() then pcall(Reset) end

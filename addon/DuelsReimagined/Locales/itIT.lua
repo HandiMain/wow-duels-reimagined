@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="Presentazione dell'incontro",
+    ["Enable match introduction"]="Attiva presentazione dell'incontro",
+    ["Reveal both teams during the final 10-second countdown."]="Presenta entrambe le squadre negli ultimi 10 secondi del conto alla rovescia.",
+    ["Team 1"]="Squadra 1",
+    ["Team 2"]="Squadra 2",
     ["Spectator card spacing"]="Spaziatura delle schede spettatore",
     ["Spread the player cards vertically along the screen edges."]="Distribuisci le schede verticalmente lungo i bordi dello schermo.",
     ["Spectator scoreboard scale"]="Dimensione del tabellone spettatore",

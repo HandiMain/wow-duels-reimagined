@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored frFR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="Présentation du match",
+    ["Enable match introduction"]="Activer la présentation du match",
+    ["Reveal both teams during the final 10-second countdown."]="Présentez les deux équipes pendant les 10 dernières secondes du compte à rebours.",
+    ["Team 1"]="Équipe 1",
+    ["Team 2"]="Équipe 2",
     ["Spectator card spacing"]="Espacement des cartes de spectateur",
     ["Spread the player cards vertically along the screen edges."]="Répartissez les cartes verticalement le long des bords de l’écran.",
     ["Spectator scoreboard scale"]="Taille du tableau des scores",

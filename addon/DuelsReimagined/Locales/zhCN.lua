@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored zhCN presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="比赛介绍",
+    ["Enable match introduction"]="启用比赛介绍",
+    ["Reveal both teams during the final 10-second countdown."]="在最后10秒倒计时期间介绍双方队伍。",
+    ["Team 1"]="队伍1",
+    ["Team 2"]="队伍2",
     ["Spectator card spacing"]="观战卡片间距",
     ["Spread the player cards vertically along the screen edges."]="沿屏幕两侧纵向分布玩家卡片。",
     ["Spectator scoreboard scale"]="观战计分板大小",

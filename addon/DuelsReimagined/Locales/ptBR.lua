@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="Apresentação da partida",
+    ["Enable match introduction"]="Ativar apresentação da partida",
+    ["Reveal both teams during the final 10-second countdown."]="Apresente as duas equipes nos últimos 10 segundos da contagem regressiva.",
+    ["Team 1"]="Equipe 1",
+    ["Team 2"]="Equipe 2",
     ["Spectator card spacing"]="Espaçamento dos cartões de espectador",
     ["Spread the player cards vertically along the screen edges."]="Distribua os cartões verticalmente pelas bordas da tela.",
     ["Spectator scoreboard scale"]="Tamanho do placar de espectador",

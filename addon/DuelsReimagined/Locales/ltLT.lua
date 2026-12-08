@@ -1,6 +1,11 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Match introduction"]="Rungtynių pristatymas",
+    ["Enable match introduction"]="Įjungti rungtynių pristatymą",
+    ["Reveal both teams during the final 10-second countdown."]="Pristatyk abi komandas per paskutines 10 sekundžių iki kovos.",
+    ["Team 1"]="1 komanda",
+    ["Team 2"]="2 komanda",
     ["Spectator card spacing"]="Tarpai tarp stebėtojo kortelių",
     ["Spread the player cards vertically along the screen edges."]="Išdėstyk žaidėjų korteles vertikaliai palei ekrano kraštus.",
     ["Spectator scoreboard scale"]="Stebėtojo rezultatų lentos dydis",

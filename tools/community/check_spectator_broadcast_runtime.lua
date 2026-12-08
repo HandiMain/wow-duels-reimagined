@@ -33,6 +33,7 @@ local function Frame(w,h,parent,kind)
     function f:GetRegions() return unpack(self.regions) end
     function f:GetObjectType() return self.kind end
     function f:SetAtlas(v) self.atlas=v end
+    function f:GetAtlas() return self.atlas end
     function f:SetTexture(v) self.texture=v end
     function f:SetTexCoord() end
     function f:SetDesaturated(v) self.desat=v end
@@ -64,6 +65,7 @@ local Settings=ns.Settings
 assert(Settings.Get("spectatorCardScale")==.72)
 assert(Settings.GetDefault("spectatorCardScale")==.72)
 assert(Settings.Get("spectatorBroadcastEnabled")==true)
+assert(Settings.Get("spectatorIntroEnabled")==true)
 local active,combat=false,false
 C_Commentator={IsSpectating=function() return active end}
 C_Spell={GetSpellTexture=function(id) return id end}
@@ -251,6 +253,16 @@ active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
 -- Separate preview stand-ins, same layout and decoration.
 UIParent=Frame(1365,768);ns.WarGames={InArena=function()return false end}
 ns.DuelDetection={GetSnapshot=function()return {state="idle"} end}
+-- Actual countdown callback contract; no native spectator event delivery claim.
+Enum={StartTimerType={PvPBeginTimer=0,PlayerCountdown=2}}
+local now=100
+GetTime=function()return now end
+StartTimer_SetTexNumbers=function()end
+FreeTimerTrackerTimer=function(timer)timer.isFree=true;timer.type=nil end
+assert(loadfile("addon/DuelsReimagined/UI/SpectatorIntro.lua"))("DR",ns)
+local I=assert(ns.SpectatorIntro)
+local introDriver=events.STOP_TIMER_OF_TYPE
+assert(not I.IsActive())
 assert(loadfile("addon/DuelsReimagined/UI/SpectatorPreview.lua"))("DR",ns)
 local P=assert(ns.SpectatorPreview)
 assert(not P.Start(6))
@@ -263,7 +275,7 @@ local function Rows()
     for _,f in ipairs(frames) do if f.previewID and f.shown then n=n+1 end end
     return n
 end
-assert(Rows()==10)
+assert(Rows()==10 and I.IsActive())
 local previewRow
 for _,f in ipairs(frames) do if f.previewID=="preview:1:1" then previewRow=f end end
 local previewScale=assert(previewRow).scale
@@ -279,18 +291,21 @@ assert(P.IsActive() and previewRow.scale>previewScale and Rows()==10)
 Settings.Reset("spectatorCardScale")
 assert(math.abs(previewRow.scale-previewScale)<.00001 and P.IsActive())
 rehearsal.OnUpdate(rehearsal,6)
+assert(I.IsActive())
+rehearsal.OnUpdate(rehearsal,3)
+assert(not I.IsActive(),"introduction hides at one second")
 assert(P.TogglePause());rehearsal.OnUpdate(rehearsal,1);assert(P.TogglePause())
-assert(P.Start(1) and Rows()==2)
-assert(P.Start(3) and Rows()==6)
+assert(P.Start(1) and Rows()==2 and I.IsActive())
+assert(P.Start(3) and Rows()==6 and I.IsActive())
 rehearsal.OnEvent(rehearsal,"DUEL_REQUESTED")
-assert(not P.IsActive() and not rehearsal.OnUpdate,"preview cleanup")
+assert(not P.IsActive() and not rehearsal.OnUpdate and not I.IsActive(),"preview cleanup")
 assert(P.Start(5))
 Settings.Set("spectatorBroadcastEnabled",false)
 assert(not P.IsActive() and not rehearsal.OnUpdate and not P.Start(5))
 Settings.Reset("spectatorBroadcastEnabled")
 assert(P.Start(5));P.StopOptions();assert(P.IsActive(),"manual rehearsal not owned by Options")
 P.Stop();assert(not P.IsActive())
-assert(P.ShowOptions() and P.IsActive() and Rows()==10)
+assert(P.ShowOptions() and P.IsActive() and Rows()==10 and not I.IsActive())
 assert(not rehearsal.OnUpdate,"settings snapshot does not poll")
 local settingsScore
 for _,f in ipairs(frames) do if f.parent==rehearsal and f.Bar and f.Clock then settingsScore=f end end
@@ -308,4 +323,34 @@ assert(P.ShowOptions())
 Settings.Set("spectatorBroadcastEnabled",false)
 assert(not P.IsActive() and not P.ShowOptions())
 Settings.Reset("spectatorBroadcastEnabled")
-print("Spectator mock geometry, pooling, identity, fallback and preview lifecycle: PASS")
+-- Reuse the actual native adapter mock after a clean world transition.
+P.Stop()
+active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
+root.unitFrames={{a},{b}}
+a.unitToken,b.unitToken="a","b"
+a.GetPlayerName=function()return "First" end
+b.GetPlayerName=function()return "Second" end
+a.Circle.ClassIcon=Frame();a.Circle.ClassIcon:SetAtlas("classicon-mage")
+b.Circle.ClassIcon=Frame();b.Circle.ClassIcon:SetAtlas("classicon-warrior")
+score.GetTeamName=function(_,side)return side==1 and "One" or "Two" end
+root.state="prematch";active=true;root:InitUnitFrames()
+assert(V.GetStatus()=="styled_unverified")
+local timer=Frame();timer.type=0;timer.isFree=false;timer.time=11
+StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
+timer.time=10;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
+timer.time=2;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
+timer.time=1;StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
+timer.type=2;timer.time=10;StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
+timer.type=0;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
+FreeTimerTrackerTimer(timer);assert(not I.IsActive())
+timer.type=0;timer.isFree=false;timer.time=10;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
+introDriver.OnEvent(introDriver,"PVP_MATCH_ACTIVE");assert(not I.IsActive())
+root.state="observing";StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
+root.state="prematch";Settings.Set("spectatorIntroEnabled",false)
+StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
+Settings.Reset("spectatorIntroEnabled")
+StartTimer_SetTexNumbers(timer);assert(I.IsActive())
+Settings.Set("spectatorBroadcastEnabled",false);assert(not I.IsActive())
+Settings.Reset("spectatorBroadcastEnabled")
+active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
+print("Spectator mock geometry, pooling, identity, fallback, preview and countdown lifecycle: PASS")

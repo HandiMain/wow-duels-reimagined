@@ -1,6 +1,11 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Match introduction"]="경기 소개",
+    ["Enable match introduction"]="경기 소개 활성화",
+    ["Reveal both teams during the final 10-second countdown."]="마지막 10초 카운트다운 동안 양 팀을 소개합니다.",
+    ["Team 1"]="1팀",
+    ["Team 2"]="2팀",
     ["Spectator card spacing"]="관전 카드 간격",
     ["Spread the player cards vertically along the screen edges."]="플레이어 카드를 화면 양쪽 가장자리에 세로로 배치합니다.",
     ["Spectator scoreboard scale"]="관전 점수판 크기",
