@@ -39,8 +39,8 @@ class SpectatorArtworkTests(unittest.TestCase):
         for key in ('banner1={8,8,606,161}', 'banner2={640,8,608,161}',
                     'plate1={8,190,136,118}', 'pedestal1={8,330,124,30}',
                     'vs={330,190,188,213}', 'ring={550,190,210,204}',
-                    'Part(p,"banner"..side)', 'Part(bezel,"plate"..side)',
-                    'Part(bezel,"pedestal"..side)', 'Part(canvas,"vs")',
+                    'Part(p,"banner"..side)', 'Part(bezel,"plate"..side,"BACKGROUND")',
+                    'Part(bezel,"pedestal"..side,"ARTWORK")', 'Part(canvas,"vs")',
                     'scene:SetTexture(SCENE)', 'canvas:SetSize(1648,928)'):
             self.assertIn(key, source)
         self.assertNotIn('showdownArchivePlaque', source)
