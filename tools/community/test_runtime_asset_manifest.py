@@ -50,6 +50,9 @@ class RuntimeAssetManifestTests(unittest.TestCase):
                     continue
                 if rel.parts[0] in {"Core", "UI", "Community"}:
                     self.assertEqual(item.suffix.lower(), ".lua")
+                elif rel.parts[0] == "Locales":
+                    self.assertEqual(len(rel.parts), 2)
+                    self.assertRegex(item.name, r"^(?:ltLT|deDE|frFR|ruRU|esES|esMX|itIT|ptBR|koKR|zhCN|zhTW)\.lua$")
                 elif rel.parts[0] == "Media":
                     self.assertIn(item.suffix.lower(), {".png", ".blp", ".tga", ".mp3",
                                                         ".ogg", ".wav", ".ttf", ".otf"})

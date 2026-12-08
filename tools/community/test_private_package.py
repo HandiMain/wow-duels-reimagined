@@ -26,6 +26,9 @@ class PrivatePackageTests(unittest.TestCase):
                 self.assertTrue(all(n.startswith("DuelsReimagined/") for n in names))
                 self.assertIn("DuelsReimagined/DuelsReimagined.toc", names)
                 self.assertIn("DuelsReimagined/Bindings.xml", names)
+                self.assertIn("DuelsReimagined/Locales/ltLT.lua", names)
+                self.assertEqual(z.read("DuelsReimagined/Locales/ltLT.lua"),
+                                 package.git("show", sha + ":addon/DuelsReimagined/Locales/ltLT.lua"))
                 self.assertEqual(z.read("DuelsReimagined/Bindings.xml"),
                                  package.git("show", sha + ":addon/DuelsReimagined/Bindings.xml"))
                 self.assertIn("DuelsReimagined/LICENSE.txt", names)

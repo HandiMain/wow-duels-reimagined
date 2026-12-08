@@ -48,6 +48,8 @@ def collect(ref):
                 raise ValueError("Development artifact: " + name)
             if not (dest in {"DuelsReimagined.toc", "Bindings.xml"} or
                     (p.parts[0] in {"Core", "UI", "Community"} and p.suffix.lower() == ".lua") or
+                    (len(p.parts) == 2 and p.parts[0] == "Locales" and
+                     re.fullmatch(r"(?:ltLT|deDE|frFR|ruRU|esES|esMX|itIT|ptBR|koKR|zhCN|zhTW)\.lua", p.name)) or
                     (p.parts[0] == "Media" and p.suffix.lower() in MEDIA)):
                 raise ValueError("Unexpected addon file: " + name)
         else:
