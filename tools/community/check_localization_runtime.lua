@@ -1558,3 +1558,51 @@ do
     end
     print("L04h9 residual catalog and dates: PASS (10 production catalogs)")
 end
+
+-- L04h10 final authored catalog inventory parity, separate from runtime coverage.
+do
+    local expected={
+        deDE={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="Gewertete Duelle können deine Wertung beeinflussen. Beide Spieler müssen zustimmen und das Ergebnis muss bestätigt sein.",["Outcome not established. No rating change."]="Ergebnis nicht festgestellt. Keine Wertungsänderung.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="Turnier: %s\nStufe: %s\nStatus: %s\nKlasse: Nicht beobachtet",["Your win rate fell by %d percentage points versus the preceding %d."]="Deine Siegquote ist um %d Prozentpunkte gesunken, verglichen mit den vorherigen %d.",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="Dein erster aufgezeichneter Defensiv-Einsatz erfolgte im ausgewählten Duell %.1f Sek. früher."},
+        frFR={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="Les duels cotés peuvent modifier votre cote. Les deux joueurs doivent donner leur accord et le résultat doit être confirmé.",["Outcome not established. No rating change."]="Issue non établie. Aucun changement de cote.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="Tournoi : %s\nNiveau : %s\nStatut : %s\nClasse : non observée",["Your win rate fell by %d percentage points versus the preceding %d."]="Votre taux de victoire a baissé de %d points de pourcentage par rapport aux %d précédents.",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="Votre première activation défensive enregistrée a eu lieu %.1f s plus tôt dans le duel sélectionné."},
+        ruRU={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="Рейтинговые дуэли могут влиять на рейтинг. Оба игрока должны согласиться, а результат должен быть подтверждён.",["Outcome not established. No rating change."]="Исход не установлен. Рейтинг не изменён.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="Турнир: %s\nУровень: %s\nСтатус: %s\nКласс: не наблюдался",["Your win rate fell by %d percentage points versus the preceding %d."]="Доля побед снизилась на %d процентных пунктов по сравнению с предыдущими %d.",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="Первое записанное защитное действие в выбранной дуэли произошло на %.1f с раньше."},
+        esES={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="Los duelos puntuados pueden afectar a tu puntuación. Ambos jugadores deben estar de acuerdo y el resultado debe confirmarse.",["Outcome not established. No rating change."]="Resultado no establecido. Sin cambio de puntuación.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="Torneo: %s\nNivel: %s\nEstado: %s\nClase: no observada",["Your win rate fell by %d percentage points versus the preceding %d."]="Tu porcentaje de victorias bajó %d puntos porcentuales respecto a los %d anteriores.",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="Tu primera activación defensiva registrada ocurrió %.1f s antes en el duelo seleccionado."},
+        esMX={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="Los duelos puntuados pueden afectar a tu puntuación. Ambos jugadores deben estar de acuerdo y el resultado debe confirmarse.",["Outcome not established. No rating change."]="Resultado no establecido. Sin cambio de puntuación.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="Torneo: %s\nNivel: %s\nEstado: %s\nClase: no observada",["Your win rate fell by %d percentage points versus the preceding %d."]="Tu porcentaje de victorias bajó %d puntos porcentuales respecto a los %d anteriores.",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="Tu primera activación defensiva registrada ocurrió %.1f s antes en el duelo seleccionado."},
+        itIT={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="I duelli classificati possono influire sul punteggio. Entrambi i giocatori devono accettare e il risultato deve essere confermato.",["Outcome not established. No rating change."]="Esito non accertato. Nessuna variazione del punteggio.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="Torneo: %s\nLivello: %s\nStato: %s\nClasse: non osservata",["Your win rate fell by %d percentage points versus the preceding %d."]="La tua percentuale di vittorie è diminuita di %d punti percentuali rispetto ai %d precedenti.",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="La tua prima attivazione difensiva registrata è avvenuta %.1f s prima nel duello selezionato."},
+        ptBR={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="Duelos ranqueados podem afetar seu ranque. Ambos os jogadores precisam concordar e o resultado precisa ser confirmado.",["Outcome not established. No rating change."]="Resultado não estabelecido. Sem alteração de ranque.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="Torneio: %s\nNível: %s\nStatus: %s\nClasse: não observada",["Your win rate fell by %d percentage points versus the preceding %d."]="Sua taxa de vitórias caiu %d pontos percentuais em relação aos %d anteriores.",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="Sua primeira ativação defensiva registrada ocorreu %.1f s antes no duelo selecionado."},
+        koKR={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="평점제 결투는 평점에 영향을 줄 수 있습니다. 두 플레이어가 모두 동의해야 하며 결과가 확인되어야 합니다.",["Outcome not established. No rating change."]="결과가 확인되지 않았습니다. 평점 변동 없음.",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="토너먼트: %s\n레벨: %s\n상태: %s\n직업: 관찰되지 않음",["Your win rate fell by %d percentage points versus the preceding %d."]="승률이 이전 구간 대비 %d퍼센트포인트 하락했습니다 (이전 %d경기).",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="선택한 결투에서 처음 기록된 방어 기술 사용 시점이 %.1f초 더 빨랐습니다."},
+        zhCN={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="评级决斗可能影响你的评级。双方玩家必须同意，且结果必须得到确认。",["Outcome not established. No rating change."]="结果尚未确定。评级不变。",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="赛事：%s\n等级：%s\n状态：%s\n职业：未观察到",["Your win rate fell by %d percentage points versus the preceding %d."]="胜率下降了%d个百分点，相比此前%d场。",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="在选中的决斗中，首次记录到的防御技能激活早了%.1f秒。"},
+        zhTW={["Ranked duels can affect your rating. Both players must agree and the result must be confirmed."]="積分決鬥可能影響你的積分。雙方玩家必須同意，且結果必須得到確認。",["Outcome not established. No rating change."]="結果尚未確定。積分不變。",["Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"]="賽事：%s\n等級：%s\n狀態：%s\n職業：未觀察到",["Your win rate fell by %d percentage points versus the preceding %d."]="勝率下降了%d個百分點，相較此前%d場。",["Your first recorded defensive activation occurred %.1fs earlier in the selected duel."]="在選取的決鬥中，首次記錄到的防禦技能啟用早了%.1f秒。"},
+    }
+    local function catalog(language)
+        local captured
+        local n={Localization={Register=function(loc,entries)assert(loc==language);captured=entries;return true end}}
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        assert(type(captured)=="table")
+        return captured
+    end
+    local baseline=catalog("ltLT")
+    local baselineCount=0
+    for _ in pairs(baseline)do baselineCount=baselineCount+1 end
+    assert(baselineCount==2728,"Lithuanian inventory changed; re-audit all catalogs")
+    for language,values in pairs(expected)do
+        local actual=catalog(language)
+        local count=0
+        for key,value in pairs(actual)do
+            count=count+1
+            assert(baseline[key]~=nil and type(value)=="string" and value~="",language.." unexpected/empty key: "..key)
+        end
+        assert(count==baselineCount,language.." inventory size")
+        for key in pairs(baseline)do assert(actual[key]~=nil,language.." missing key: "..key)end
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." final residual: "..source)end
+        local key="Tournament: %s\nLevel: %s\nStatus: %s\nClass: Not observed"
+        assert(T.Format(key,"Test","60","Open")==string.format(values[key],"Test","60","Open"))
+        key="Your win rate fell by %d percentage points versus the preceding %d."
+        assert(T.Format(key,12,25)==string.format(values[key],12,25))
+    end
+    print("L04h10 full authored inventory parity: PASS (11 catalogs, "..baselineCount.." keys each)")
+end
