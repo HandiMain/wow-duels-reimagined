@@ -1302,3 +1302,32 @@ do
     end
     print("L04g2 Notification and effect color presentation: PASS (10 production catalogs)")
 end
+
+-- L04h1 Community, diagnostic presentation and support privacy.
+do
+    local expected={
+        deDE={["Checking addon health (%d/%d)..."]="Addon-Zustand wird geprüft (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="Nichts wird automatisch gesendet. Prüfe deinen Bericht vor dem Teilen.",["Technical details may contain private information. Review before copying."]="Technische Details können private Informationen enthalten. Vor dem Kopieren prüfen.",["No response does not mean the addon is missing."]="Keine Antwort bedeutet nicht, dass das Addon fehlt.",["Selected adjustment %d/%d — %s"]="Ausgewählte Anpassung %d/%d — %s"},
+        frFR={["Checking addon health (%d/%d)..."]="Vérification de l'état de l'addon (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="Rien n'est envoyé automatiquement. Vérifiez votre rapport avant de le partager.",["Technical details may contain private information. Review before copying."]="Les détails techniques peuvent contenir des informations privées. Vérifiez-les avant de copier.",["No response does not mean the addon is missing."]="L'absence de réponse ne signifie pas que l'addon est absent.",["Selected adjustment %d/%d — %s"]="Ajustement sélectionné %d/%d — %s"},
+        ruRU={["Checking addon health (%d/%d)..."]="Проверка состояния аддона (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="Ничего не отправляется автоматически. Проверьте отчёт перед отправкой.",["Technical details may contain private information. Review before copying."]="Технические подробности могут содержать личные сведения. Проверьте перед копированием.",["No response does not mean the addon is missing."]="Отсутствие ответа не означает, что аддон отсутствует.",["Selected adjustment %d/%d — %s"]="Выбранное изменение %d/%d — %s"},
+        esES={["Checking addon health (%d/%d)..."]="Comprobando el estado del addon (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="No se envía nada automáticamente. Revisa el informe antes de compartirlo.",["Technical details may contain private information. Review before copying."]="Los detalles técnicos pueden contener información privada. Revisa antes de copiar.",["No response does not mean the addon is missing."]="La falta de respuesta no significa que el addon no esté instalado.",["Selected adjustment %d/%d — %s"]="Ajuste seleccionado %d/%d — %s"},
+        esMX={["Checking addon health (%d/%d)..."]="Comprobando el estado del addon (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="No se envía nada automáticamente. Revisa el informe antes de compartirlo.",["Technical details may contain private information. Review before copying."]="Los detalles técnicos pueden contener información privada. Revisa antes de copiar.",["No response does not mean the addon is missing."]="La falta de respuesta no significa que el addon no esté instalado.",["Selected adjustment %d/%d — %s"]="Ajuste seleccionado %d/%d — %s"},
+        itIT={["Checking addon health (%d/%d)..."]="Verifica dello stato dell'addon (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="Nulla viene inviato automaticamente. Controlla il rapporto prima di condividerlo.",["Technical details may contain private information. Review before copying."]="I dettagli tecnici possono contenere informazioni private. Controlla prima di copiare.",["No response does not mean the addon is missing."]="L'assenza di risposta non significa che l'addon manchi.",["Selected adjustment %d/%d — %s"]="Modifica selezionata %d/%d — %s"},
+        ptBR={["Checking addon health (%d/%d)..."]="Verificando o estado do addon (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="Nada é enviado automaticamente. Revise o relatório antes de compartilhar.",["Technical details may contain private information. Review before copying."]="Os detalhes técnicos podem conter informações privadas. Revise antes de copiar.",["No response does not mean the addon is missing."]="A falta de resposta não significa que o addon esteja ausente.",["Selected adjustment %d/%d — %s"]="Ajuste selecionado %d/%d — %s"},
+        koKR={["Checking addon health (%d/%d)..."]="애드온 상태 검사 중 (%d/%d)...",["Nothing is sent automatically. Review your report before sharing."]="자동으로 전송되는 정보는 없습니다. 공유 전에 보고서를 확인하세요.",["Technical details may contain private information. Review before copying."]="기술 세부 정보에 개인정보가 포함될 수 있습니다. 복사 전에 확인하세요.",["No response does not mean the addon is missing."]="응답이 없다고 해서 애드온이 없는 것은 아닙니다.",["Selected adjustment %d/%d — %s"]="선택한 조정 %d/%d — %s"},
+        zhCN={["Checking addon health (%d/%d)..."]="正在检查插件状态（%d/%d）...",["Nothing is sent automatically. Review your report before sharing."]="不会自动发送任何内容。分享前请检查报告。",["Technical details may contain private information. Review before copying."]="技术详情可能包含私人信息。复制前请检查。",["No response does not mean the addon is missing."]="没有回复不代表未安装插件。",["Selected adjustment %d/%d — %s"]="已选调整 %d/%d — %s"},
+        zhTW={["Checking addon health (%d/%d)..."]="正在檢查插件狀態（%d/%d）...",["Nothing is sent automatically. Review your report before sharing."]="不會自動傳送任何內容。分享前請檢查報告。",["Technical details may contain private information. Review before copying."]="技術詳情可能包含私人資訊。複製前請檢查。",["No response does not mean the addon is missing."]="沒有回覆不代表未安裝插件。",["Selected adjustment %d/%d — %s"]="已選調整 %d/%d — %s"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." support: "..source)end
+        local key="Checking addon health (%d/%d)..."
+        assert(T.Format(key,2,5)==string.format(values[key],2,5))
+        key="Selected adjustment %d/%d — %s"
+        assert(T.Format(key,1,3,"Test")==string.format(values[key],1,3,"Test"))
+    end
+    print("L04h1 Community and support presentation: PASS (10 production catalogs)")
+end
