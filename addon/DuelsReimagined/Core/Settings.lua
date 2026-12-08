@@ -1598,6 +1598,8 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
         reloadRequired.addonLanguage=true
         local before=ns.Localization.GetLocale()
         ns.Localization.Initialize()
+        -- The header art is created before the saved locale is available.
+        if ns.Window and ns.Window.RefreshBrandLanguage then ns.Window.RefreshBrandLanguage() end
         if before~=ns.Localization.GetLocale() then
             if ns.Search and ns.Search.RefreshLanguage then ns.Search.RefreshLanguage() end
             if ns.Navigation and ns.Navigation.RefreshLanguage then ns.Navigation.RefreshLanguage() end

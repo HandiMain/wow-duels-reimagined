@@ -407,3 +407,47 @@ do
     assert(result.art.shown and not result.cover.shown and not result.label.shown and #allocated==3)
     print("Tournament result artwork mock: PASS (translated plaque, original English geometry, reused regions, hidden empty state)")
 end
+
+-- Actual header caption and fit functions, without constructing the full
+-- window. Assert English restoration and no new allocation on resize.
+do
+    assert(A.Register("ltLT",{["YOUR DUELING HUB"]="Tavo dvikovų centras"}))
+    local allocated=0
+    local function Region()
+        local r={shown=true}
+        function r:SetShown(v)self.shown=v end
+        function r:IsShown()return self.shown end
+        function r:ClearAllPoints()end
+        function r:SetPoint(_,_,_,x,y)self.x=x;self.y=y end
+        function r:SetSize(w,h)self.w=w;self.h=h end
+        function r:SetTexCoord(...)self.uv={...}end
+        function r:SetText(s)self.text=s end
+        function r:SetJustifyH()end
+        function r:SetWordWrap()end
+        return r
+    end
+    local area,brand=Region(),Region()
+    function area:GetWidth()return 390 end
+    function area:SetScript()end
+    local env=setmetatable({Window={},BRAND_SPLIT=80,brandArea=area,exactBrand=brand,
+        brandScale=0,L=other.Localization.Text,C={gold={1,1,1}},
+        Style={Text=function()allocated=allocated+1;return Region()end,ConstrainText=function()end},
+        DrawBrand=function()end},{__index=_G})
+    local file=assert(io.open("addon/DuelsReimagined/UI/Window.lua","r"))
+    local src=file:read("*a");file:close()
+    local first=assert(src:find("function Window.PaintBrandCaption()",1,true))
+    local last=assert(src:find("function Window.PlaceBrandBefore",first,true))
+    local chunk=src:sub(first,last-1)
+    if setfenv and loadstring then local fn=assert(loadstring(chunk));setfenv(fn,env);fn()
+    else assert(load(chunk,"brand","t",env))()end
+    env.Window.RefreshBrandLanguage()
+    local scale=330/384
+    assert(allocated==0 and brand.uv[4]==93/128 and brand.h==68*scale and brand.y==0)
+    env.L=A.Text;env.Window.RefreshBrandLanguage()
+    assert(allocated==1 and brand.uv[4]==65/128 and brand.h==40*scale and brand.y==14*scale)
+    assert(area.localizedTagline.text=="Tavo dvikovų centras" and area.localizedTagline:IsShown())
+    env.Window.RefreshBrandLanguage();assert(allocated==1)
+    env.L=other.Localization.Text;env.Window.RefreshBrandLanguage()
+    assert(not area.localizedTagline:IsShown() and brand.uv[4]==93/128 and brand.h==68*scale and brand.y==0)
+    print("Header slogan localization: PASS (native translated caption, exact original English crop, bounded reuse)")
+end

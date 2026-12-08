@@ -265,16 +265,17 @@ local function DrawBrand()
     swordBrand:SetSize(math.max(.01,swordWidth*zoom),math.max(.01,height*zoom))
     swordBrand:SetPoint("CENTER",brandArea,"LEFT",2+swordWidth/2,lift)
     swordLight:SetAlpha(.38*amount+.37*math.sin(math.pi*phase))
+    local translated=brandArea.localizedTagline and brandArea.localizedTagline:IsShown()
     local bandWidth=11
     local head=BRAND_SPLIT-5*bandWidth+(384-BRAND_SPLIT+5*bandWidth)*phase
     for i,band in ipairs(sweepBands) do
         local left=math.max(BRAND_SPLIT,head+(i-1)*bandWidth)
         local right=math.min(384,head+i*bandWidth)
         if phase>0 and phase<1 and right>left and scale>0 then
-            band:SetTexCoord(left/512,right/512,25/128,93/128)
+            band:SetTexCoord(left/512,right/512,25/128,(translated and 65 or 93)/128)
             band:ClearAllPoints()
-            band:SetPoint("LEFT",brandArea,"LEFT",2+left*scale,0)
-            band:SetSize((right-left)*scale,height)
+            band:SetPoint("LEFT",brandArea,"LEFT",2+left*scale,translated and 14*scale or 0)
+            band:SetSize((right-left)*scale,translated and 40*scale or height)
             band:SetAlpha(sweepWeights[i])
             band:Show()
         else
@@ -317,6 +318,30 @@ brandDrag:HookScript("OnHide",function()
     ResetBrand()
 end)
 
+-- The name and sword emblem are product branding; only the slogan is
+-- translatable. In English, keep the exact original logo and sweep.
+function Window.PaintBrandCaption()
+    local caption=L("YOUR DUELING HUB")
+    local translated=caption~="YOUR DUELING HUB" and caption~=""
+    local label=brandArea.localizedTagline
+    if translated and not label then
+        label=Style.Text(brandArea,"",14,C.gold,false,"display")
+        label:SetJustifyH("CENTER");label:SetWordWrap(false)
+        brandArea.localizedTagline=label
+    end
+    if label then label:SetShown(translated) end
+    exactBrand:SetTexCoord(BRAND_SPLIT/512,384/512,25/128,(translated and 65 or 93)/128)
+    if not translated then return end
+    exactBrand:ClearAllPoints()
+    exactBrand:SetPoint("LEFT",brandArea,"LEFT",2+BRAND_SPLIT*brandScale,14*brandScale)
+    exactBrand:SetSize((384-BRAND_SPLIT)*brandScale,40*brandScale)
+    local w,h=math.max(1,(384-BRAND_SPLIT)*brandScale),math.max(1,24*brandScale)
+    label:ClearAllPoints()
+    label:SetPoint("LEFT",brandArea,"LEFT",2+BRAND_SPLIT*brandScale,-17*brandScale)
+    label:SetSize(w,h);label:SetText(caption)
+    if Style.ConstrainText then Style.ConstrainText(label,w,h,8,false) end
+end
+
 local function FitBrand(_, width)
     local available = math.max(1, (width or brandArea:GetWidth()) - 5)
     local visualWidth = math.min(330, available)
@@ -324,9 +349,13 @@ local function FitBrand(_, width)
     exactBrand:ClearAllPoints()
     exactBrand:SetPoint("LEFT",brandArea,"LEFT",2+BRAND_SPLIT*brandScale,0)
     exactBrand:SetSize((384-BRAND_SPLIT)*brandScale,68*brandScale)
+    Window.PaintBrandCaption()
     DrawBrand()
 end
 brandArea:SetScript("OnSizeChanged", FitBrand)
+function Window.RefreshBrandLanguage()
+    FitBrand(brandArea,brandArea:GetWidth())
+end
 function Window.PlaceBrandBefore(searchBox)
     if not searchBox then return end
     brandArea:ClearAllPoints()
