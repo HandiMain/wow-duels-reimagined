@@ -99,7 +99,7 @@ function A.Analyze(record)
                 local family=byFamily[k.key] or {};byFamily[k.key]=family;family[#family+1]=row
                 if k.key=="gladiators-medallion" and not first.trinket then first.trinket=true;Moment(row,"Trinket use observed") end
             end
-            if not first[role] and role<6 then first[role]=true;Moment(row,"First "..A.roles[role]:lower().." activation") end
+            if not first[role] and role<6 then first[role]=true;Moment(row,({"First offense activation","First defense activation","First control activation","First healing activation","First utility activation"})[role]) end
             if role==1 then
                 if #chain>0 and row.ms-chain[#chain].ms>4000 then CloseChain() end
                 chain[#chain+1]=row
@@ -147,9 +147,10 @@ function A.Inspect(record,row,analysis)
 end
 -- Research prompts, not recommendations inferred from opponent actions or assumed talents.
 -- Only names of the player's observed researched abilities are surfaced.
-function A.Counterplay(record,enemy,analysis)
+function A.Counterplay(record,enemy,analysis,translate,format)
+    translate=translate or function(v)return v end;format=format or string.format
     local k=ns.AbilityKnowledge.Get(record.client,enemy.id)
-    if not k or A.Role(record.client,enemy)==6 then return "No reviewed counterplay for this exact ability and client." end
+    if not k or A.Role(record.client,enemy)==6 then return translate("No reviewed counterplay for this exact ability and client.") end
     local role=A.Role(record.client,enemy)
     local prompt=({
         "Review the pressure around this activation. Consider creating space or preparing a defensive response.",
@@ -168,7 +169,8 @@ function A.Counterplay(record,enemy,analysis)
             end
         end
     end
-    if #names>0 then prompt=prompt.."\nYour recorded tools to review: "..table.concat(names,", ")..". Availability, range and effectiveness are not established." end
+    prompt=translate(prompt)
+    if #names>0 then prompt=prompt.."\n"..format("Your recorded tools to review: %s. Availability, range and effectiveness are not established.",table.concat(names,", ")) end
     return prompt
 end
 -- One shared comparison projection; no new archive or opponent inference.
@@ -241,7 +243,8 @@ function A.FirstDefense(record,analysis)
         end
     end
 end
-function A.Story(record,analysis)
+function A.Story(record,analysis,translate,format)
+    translate=translate or function(v)return v end;format=format or string.format
     analysis=analysis or A.Analyze(record)
     local out={moments={},uses=analysis.uses,health=analysis.health,power=analysis.power}
     local seen,chosen={},{}
@@ -259,7 +262,7 @@ function A.Story(record,analysis)
     end
     if longest then
         local row=longest[1]
-        local message=#longest.." offensive activations across "..string.format("%.1fs",(longest[#longest].ms-row.ms)/1000).."."
+        local message=format("%d offensive activations across %s.",#longest,format("%.1fs",(longest[#longest].ms-row.ms)/1000))
         if seen[row] then
             for _,moment in ipairs(out.moments) do if moment.row==row then moment.body=moment.body.." • "..message end end
         else Add(row,"Offensive sequence","offense",message) end
@@ -277,7 +280,7 @@ function A.Story(record,analysis)
         end
     end
     for _,row in ipairs(record.rows) do
-        if row.event=="interrupted" then Add(row,"Interrupted cast","interrupted",row.name.." — cause not established.");break end
+        if row.event=="interrupted" then Add(row,"Interrupted cast","interrupted",format("%s — cause not established.",row.name));break end
     end
     local previous,drop,low
     for _,sample in ipairs(analysis.samples) do
@@ -293,7 +296,7 @@ function A.Story(record,analysis)
     out.low=low;out.drop=drop
     if drop then
         out.moments[#out.moments+1]={ms=drop.after.ms,title="Health drop observed",kind="health",
-            body=string.format("%.0f%% to %.0f%% in %.1fs",drop.before.health,drop.after.health,(drop.after.ms-drop.before.ms)/1000),context=drop.after}
+            body=format("%.0f%% to %.0f%% in %.1fs",drop.before.health,drop.after.health,(drop.after.ms-drop.before.ms)/1000),context=drop.after}
     end
     table.sort(out.moments,function(x,y)
         if x.ms~=y.ms then return x.ms<y.ms end
@@ -301,7 +304,7 @@ function A.Story(record,analysis)
     end)
     local labels={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Outcome unknown"}
     out.moments[#out.moments+1]={ms=record.elapsed,title=labels[record.outcome] or labels.unknown,kind="result",
-        body="Recording ended.",context=A.ContextAt(analysis,record.elapsed)}
+        body=translate("Recording ended."),context=A.ContextAt(analysis,record.elapsed)}
     out.firstDefense,out.defenseHealth,out.defenseSample=A.FirstDefense(record,analysis)
     return out
 end

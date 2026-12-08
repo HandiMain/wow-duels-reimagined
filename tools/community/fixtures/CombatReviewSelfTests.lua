@@ -18,6 +18,15 @@ local function TestA()
     assert(#A.Inspect(rec,{id=589,ms=3000}).cooldowns==0)
     assert(A.Counterplay(rec,{id=999,ms=0}):find("No reviewed",1,true))
     assert(A.Counterplay(rec,{id=8092,ms=0}):find("recorded tools",1,true))
+    -- Detached presentation fixtures: authored sentences translate, spell names and observations do not.
+    local function tr(s)return ({["Recording ended."]="TEST END",["No reviewed counterplay for this exact ability and client."]="TEST UNKNOWN"})[s] or s end
+    local function fmt(s,...)return string.format(({["%d offensive activations across %s."]="TEST %d / %s",["Your recorded tools to review: %s. Availability, range and effectiveness are not established."]="TEST TOOLS %s",["%s — cause not established."]="TEST INTERRUPT %s"})[s] or s,...) end
+    local canonical,localized=A.Story(rec,a),A.Story(rec,a,tr,fmt)
+    assert(#canonical.moments==#localized.moments and canonical.moments[1].body=="Pain • 2 offensive activations across 1.0s.")
+    assert(localized.moments[1].body=="Pain • TEST 2 / 1.0s" and localized.moments[#localized.moments].body=="TEST END")
+    for i,m in ipairs(localized.moments) do assert(m.row==canonical.moments[i].row and m.ms==canonical.moments[i].ms and m.kind==canonical.moments[i].kind) end
+    assert(A.Counterplay(rec,{id=999,ms=0},a,tr,fmt)=="TEST UNKNOWN")
+    assert(A.Counterplay(rec,{id=8092,ms=0},a,tr,fmt):find("TEST TOOLS Shield, Fear",1,true))
     assert(A.Role("forever",{id=47585})==6)
     local channel={client="forever",elapsed=12000,rows={
         {id=10797,ms=1000,name="Starshards",event="success",ref=1},

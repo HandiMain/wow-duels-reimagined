@@ -565,7 +565,7 @@ function D.New(parent,onLayout)
                 if type(i)=="number" and i>0 then icon=i end
             end
         end
-        return name or "Spell "..row.id,icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+        return name or F("Spell %s",tostring(row.id)),icon or "Interface\\Icons\\INV_Misc_QuestionMark"
     end
     local function Signed(ms)return F("%+.2fs",ms/1000)end
     local function DualMarker(i)
@@ -581,9 +581,10 @@ function D.New(parent,onLayout)
             local v=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1
             local name,icon=Spell(v.row);b.icon:SetTexture(icon)
             local k=ns.AbilityKnowledge.Get(record.client,v.row.id)
-            local detail=(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED").." | "..Signed(v.relative).." | "..name.." | "..v.row.event:gsub("_"," ").." | "..A.roles[A.Role(record.client,v.row)]
+            local event=({success="success",start="start",stop="stop",interrupted="interrupted",channel_start="channel start",channel_stop="channel stop",empower_start="empower start",empower_stop="empower stop"})[v.row.event] or v.row.event:gsub("_"," ")
+            local detail=F("%s | %s | %s | %s | %s",L(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED"),Signed(v.relative),name,L(event),L(A.roles[A.Role(record.client,v.row)]))
             if k then detail=detail.."\n"..L(k.purpose) end
-            if v.side==2 then detail=detail.."\n"..A.Counterplay(record,v.row,analysis)
+            if v.side==2 then detail=detail.."\n"..A.Counterplay(record,v.row,analysis,L,F)
             elseif k then detail=detail.."\n"..L(k.focus) end
             dualDetail:SetText(detail..(#self.items>1 and "\n"..L("Click again for nearby events.") or ""))
         end)
@@ -721,7 +722,7 @@ function D.New(parent,onLayout)
         local columns=w>=760 and 3 or 2;local cw=(w-(columns-1)*12)/columns
         local max=math.max(1,analysis.success)
         for j,name in ipairs(A.roles) do
-            local b=Bar(j);b:SetParent(parent);b.label:SetText(name);b.value:SetText(tostring(analysis.counts[j]));b.value:SetJustifyH("RIGHT")
+            local b=Bar(j);b:SetParent(parent);b.label:SetText(L(name));b.value:SetText(tostring(analysis.counts[j]));b.value:SetJustifyH("RIGHT")
             local x=(j-1)%columns*(cw+12);local yy=y+math.floor((j-1)/columns)*28
             At(b,parent,x,yy,cw,24);At(b.label,b,4,0,66,21);At(b.track,b,73,7,math.max(1,cw-106),8)
             local col=A.colors[j];b.fill:SetColorTexture(col[1],col[2],col[3],1)
@@ -758,7 +759,7 @@ function D.New(parent,onLayout)
         local value,rev,text=ns.Settings.GetAcademyReviewByID(id)
         record,revision,note=value,rev,text or ""
         analysis=record and A.Analyze(record) or nil
-        story=record and A.Story(record,analysis) or nil;priorContext=nil
+        story=record and A.Story(record,analysis,L,F) or nil;priorContext=nil
         if tab==3 then RefreshComparisons() end
     end
     ChangeCollection=function(mode)
@@ -773,12 +774,12 @@ function D.New(parent,onLayout)
         if moment.row then raw.Jump(moment.row) else raw.JumpTime(moment.ms) end
     end
     local function ContextText(sample,ms)
-        if not sample then return L("Context unavailable") end
+        if not sample then return L("Context unavailable"),false end
         local bits={}
         if sample.health~=nil then bits[#bits+1]=F("%.0f%% health",sample.health) end
         if sample.power~=nil then bits[#bits+1]=F("%.0f%% resource",sample.power) end
-        if #bits==0 then return L("Context unavailable") end
-        return table.concat(bits," • ")..(sample.ms~=ms and (" @ "..Time(sample.ms)) or "")
+        if #bits==0 then return L("Context unavailable"),false end
+        return (table.concat(bits," • ")..(sample.ms~=ms and (" @ "..Time(sample.ms)) or "")),true
     end
     local function BreakdownArt(parent,file,aw,ah,x,y,w,h,layer,level)
         local tex=parent:CreateTexture(nil,layer or "ARTWORK",nil,level or 1)
@@ -982,8 +983,7 @@ function D.New(parent,onLayout)
         local yy=65
         for i,moment in ipairs(story.moments) do
             local row=StoryRow(i);row.moment=moment;row:Show()
-            local context=ContextText(moment.context,moment.ms)
-            local hasContext=context~="Context unavailable"
+            local context,hasContext=ContextText(moment.context,moment.ms)
             local rh=hasContext and 73 or 61;local txt=moment.body
             row.title:SetText(L(moment.title));row.body:SetText(txt);row.context:SetText(hasContext and context or "");row.context:SetShown(hasContext)
             row.time:SetText(Time(moment.ms))
