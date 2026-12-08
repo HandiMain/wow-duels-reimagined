@@ -105,7 +105,7 @@ local function LoadModel(row,player,side)
         model:EnableMouse(false);model:SetSize(128,252)
         -- Bring the actual render down onto the pedestal rather than
         -- leaving a conspicuous gap between the model and its name.
-        model:SetPoint("BOTTOM",row,"BOTTOM",0,65)
+        model:SetPoint("BOTTOM",row,"BOTTOM",0,52)
         model:SetScript("OnModelLoaded",function() pcall(ModelReady,row) end)
     end
     local model=row.model
@@ -138,15 +138,15 @@ local function Build()
     root=CreateFrame("Frame",nil,UIParent);root:SetAllPoints(UIParent)
     root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
     local shade=Texture(root,"BACKGROUND")
-    shade:SetPoint("TOPLEFT",root,"TOPLEFT",0,-222)
+    shade:SetPoint("TOPLEFT",root,"TOPLEFT",0,-140)
     shade:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",0,0)
-    shade:SetColorTexture(.008,.012,.02,.78)
+    shade:SetColorTexture(.008,.010,.016,.92)
     if shade.SetGradient and CreateColor then
         local edge=Texture(root,"BACKGROUND")
         edge:SetPoint("BOTTOMLEFT",shade,"TOPLEFT")
-        edge:SetPoint("BOTTOMRIGHT",shade,"TOPRIGHT");edge:SetHeight(42)
+        edge:SetPoint("BOTTOMRIGHT",shade,"TOPRIGHT");edge:SetHeight(70)
         edge:SetColorTexture(1,1,1,1)
-        edge:SetGradient("VERTICAL",CreateColor(.008,.012,.02,.78),CreateColor(.008,.012,.02,0))
+        edge:SetGradient("VERTICAL",CreateColor(.008,.010,.016,.92),CreateColor(.008,.010,.016,0))
     end
     canvas=CreateFrame("Frame",nil,root);canvas:SetSize(1440,450)
     canvas:SetPoint("CENTER",root,"CENTER");canvas:EnableMouse(false)
@@ -155,23 +155,33 @@ local function Build()
         local p=CreateFrame("Frame",nil,canvas);p:SetSize(600,400);p:EnableMouse(false)
         local blue=side==1
         local r,g,b=blue and .20 or 1,blue and .53 or .21,blue and 1 or .09
-        local drape=Art(p,side,"drape");drape:SetSize(600,177)
-        drape:SetPoint("TOP",p,"TOP",0,60)
-        local floor=Art(p,side,"glow");floor:SetSize(650,120)
-        floor:SetPoint("BOTTOM",p,"BOTTOM",0,-52);floor:SetVertexColor(r,g,b,.85)
-        p.light=Art(p,side,"glow");p.light:SetSize(600,320)
-        p.light:SetPoint("BOTTOM",p,"BOTTOM",0,19);p.light:SetVertexColor(r,g,b,.60)
+        -- A restrained stage, not a full-screen team-color wash. Keep
+        -- the approved metalwork; separate backdrop, floor and footlights.
+        local drape=Art(p,side,"drape");drape:SetSize(580,150)
+        drape:SetPoint("TOP",p,"TOP",0,76);drape:SetAlpha(.38)
+        p.light=Art(p,side,"glow");p.light:SetSize(575,258)
+        p.light:SetPoint("BOTTOM",p,"BOTTOM",0,62);p.light:SetVertexColor(r*.58,g*.58,b*.58,.40)
+        local floor=Art(p,side,"glow");floor:SetSize(590,86)
+        floor:SetPoint("BOTTOM",p,"BOTTOM",0,49);floor:SetVertexColor(r*.65,g*.65,b*.65,.46)
         local banner=Art(p,side,"banner","ARTWORK");banner:SetSize(530,145)
-        banner:SetPoint("TOP",p,"TOP",0,37)
-        p.title=Label(p,30,C.pale,"display");p.title:SetPoint("TOP",p,"TOP",0,-31)
+        banner:SetPoint("TOP",p,"TOP",0,58)
+        p.title=Label(p,27,C.pale,"display");p.title:SetPoint("TOP",p,"TOP",0,-9)
         Style.ConstrainText(p.title,320,40,12,false)
         p.rows={}
         for i=1,5 do
             local row=CreateFrame("Frame",nil,p);row:SetSize(116,315)
             row.stage,row.x=p,(i-3)*116;PlaceRow(row)
             local glow=Art(row,side,"glow")
-            glow:SetSize(150,185);glow:SetPoint("BOTTOM",row,"BOTTOM",0,66)
-            glow:SetVertexColor(r,g,b,.72)
+            glow:SetSize(114,220);glow:SetPoint("BOTTOM",row,"BOTTOM",0,82)
+            glow:SetVertexColor(r*.75,g*.75,b*.75,.34)
+            -- Individual soft contact shadows and narrow footlights
+            -- connect the model to its actual pedestal, even in a short roster.
+            local shadow=Art(row,side,"glow")
+            shadow:SetSize(106,25);shadow:SetPoint("BOTTOM",row,"BOTTOM",0,82)
+            shadow:SetVertexColor(0,0,0,.92)
+            local footlight=Art(row,side,"glow","BORDER")
+            footlight:SetSize(100,18);footlight:SetPoint("BOTTOM",row,"BOTTOM",0,83)
+            footlight:SetVertexColor(r*.72,g*.72,b*.72,.46)
             row.icon=Texture(row);row.icon:SetSize(86,86);row.icon:SetPoint("CENTER",row,"CENTER",0,33)
             local bezel=CreateFrame("Frame",nil,row);bezel:SetSize(116,94)
             bezel:SetPoint("BOTTOM",row,"BOTTOM",0,0)
@@ -185,12 +195,19 @@ local function Build()
         end
         panels[side]=p
     end
-    heading=Label(canvas,38,C.pale,"display");heading:SetText(Tr("War Games"))
-    caption=Label(canvas,21,C.pale,"display");caption:SetText(Tr("Match introduction"))
-    local vs=Art(canvas,1,"vs","ARTWORK");vs:SetSize(200,93);vs:SetPoint("CENTER",canvas,"CENTER",0,-118)
+    heading=Label(canvas,31,C.pale,"display");heading:SetText(Tr("War Games"))
+    caption=Label(canvas,17,C.muted,"display");caption:SetText(Tr("Match introduction"))
+    local vs=Art(canvas,1,"vs","ARTWORK");vs:SetSize(184,85);vs:SetPoint("CENTER",canvas,"CENTER",0,-103)
+    -- Thin, fading gold rules tie the heading to the existing bronze identity.
+    for side=1,2 do
+        local rule=Art(canvas,1,"glow","ARTWORK")
+        rule:SetSize(104,3)
+        rule:SetPoint("CENTER",caption,side==1 and "LEFT" or "RIGHT",side==1 and -68 or 68,0)
+        rule:SetVertexColor(.83,.57,.22,.85)
+    end
     center=CreateFrame("Frame",nil,canvas);center:SetSize(170,170);center:SetPoint("CENTER",canvas,"CENTER")
     center:EnableMouse(false)
-    halo=Art(center,1,"glow");halo:SetSize(235,195);halo:SetPoint("CENTER");halo:SetVertexColor(1,.63,.18,.72)
+    halo=Art(center,1,"glow");halo:SetSize(180,160);halo:SetPoint("CENTER");halo:SetVertexColor(.86,.59,.22,.52)
     halo:SetAlpha(.35)
     simNumber=Label(center,72,C.pale,"display");simNumber:SetPoint("CENTER")
     simLabel=Label(canvas,10,C.muted);simLabel:SetText(Tr("SOLO PREVIEW - SIMULATED"))
@@ -209,7 +226,7 @@ function I.Relayout()
         p.baseX=(side==1 and -1 or 1)*(300+gap/(2*scale));PlaceTeam(p,side)
     end
     heading:ClearAllPoints();heading:SetPoint("TOP",canvas,"TOP",0,38)
-    caption:ClearAllPoints();caption:SetPoint("TOP",canvas,"TOP",0,-8)
+    caption:ClearAllPoints();caption:SetPoint("TOP",canvas,"TOP",0,0)
     simLabel:ClearAllPoints();simLabel:SetPoint("BOTTOM",canvas,"BOTTOM",0,-32)
 end
 function I.Hide()
