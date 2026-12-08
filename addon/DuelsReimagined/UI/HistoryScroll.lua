@@ -2,11 +2,12 @@ local _,ns=...
 -- One history-specific variable-height viewport. Reuses the table's row
 -- factory, shared scrollbar and motion driver; no per-match frames or polling.
 local H={};ns.HistoryScroll=H
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
 function H.Create(parent,rowHeight,makeRow,click,place)
     local f=CreateFrame("Frame",nil,parent)
     f:SetClipsChildren(true)
     local rows={}
-    local empty=ns.Style.Text(f,"No matching results",15,ns.Style.color.muted)
+    local empty=ns.Style.Text(f,L("No matching results"),15,ns.Style.color.muted)
     empty:SetJustifyH("CENTER");empty:SetJustifyV("MIDDLE");empty:SetAllPoints(f);empty:Hide()
     local clip=CreateFrame("Frame",nil,f);clip:SetClipsChildren(true);clip:Hide()
     f.DetailParent=clip
@@ -91,7 +92,7 @@ function H.Create(parent,rowHeight,makeRow,click,place)
             offset=Clamp(v);Layout()
         end)
     end
-    function f.SetEmptyText(v)empty:SetText(v or "No matching results")end
+    function f.SetEmptyText(v)empty:SetText(v or L("No matching results"))end
     function f.Configure(provider,painter,expanded)
         fetch,paint,extra=provider,painter,expanded
     end

@@ -2,11 +2,16 @@ local _,ns=...
 -- Presentation only. Existing group, presence and tournament owners supply
 -- all facts. Recycled cards never inspect players or send addon messages.
 local R={};ns.CompetitorCards=R
+local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
 local S,C=ns.Style,ns.Style.color
 local names={WARRIOR="Warrior",PALADIN="Paladin",HUNTER="Hunter",ROGUE="Rogue",PRIEST="Priest",SHAMAN="Shaman",MAGE="Mage",WARLOCK="Warlock",DRUID="Druid",DEATHKNIGHT="Death Knight",MONK="Monk",DEMONHUNTER="Demon Hunter",EVOKER="Evoker"}
 function R.KnownClass(token) return names[token or ""]~=nil end
 function R.ClassLabel(token)
-    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token or ""]) or names[token or ""] or "Unknown class"
+    local source=names[token or ""] or "Unknown class"
+    local translated=L(source)
+    if translated~=source then return translated end
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token or ""]) or source
 end
 function R.Color(token)
     local c=RAID_CLASS_COLORS and RAID_CLASS_COLORS[token or ""]
@@ -76,7 +81,7 @@ function R.Icon(texture,token)
     end
 end
 function R.RoleLabel(role)
-    return role=="TANK" and "Tank" or role=="HEALER" and "Healer" or role=="DAMAGER" and "DPS" or "Not reported"
+    return L(role=="TANK" and "Tank" or role=="HEALER" and "Healer" or role=="DAMAGER" and "DPS" or "Not reported")
 end
 local function ClassCounts(members)
     local counts,keys={},{}
@@ -93,7 +98,7 @@ function R.Composition(members)
     local counts,keys=ClassCounts(members)
     local parts={}
     for _,token in ipairs(keys)do
-        local label=token=="UNKNOWN" and "Unknown" or R.ClassLabel(token)
+        local label=token=="UNKNOWN" and L("Unknown") or R.ClassLabel(token)
         local r,g,b=R.Color(token)
         parts[#parts+1]=string.format("|cff%02x%02x%02x%s %d|r",math.floor(r*255+.5),math.floor(g*255+.5),math.floor(b*255+.5),label,counts[token])
     end
@@ -128,7 +133,7 @@ function R.PaintCompositionStrip(strip,members,width,height)
             chip.icon=chip:CreateTexture(nil,"ARTWORK");chip.icon:SetSize(20,20);chip.icon:SetPoint("LEFT",chip,"LEFT",3,0)
             chip.count=S.Text(chip,"",14,C.pale,true);chip.count:SetPoint("RIGHT",chip,"RIGHT",-5,0)
             chip:EnableMouse(true)
-            ns.Tooltips.Bind(chip,function(self)return {title=self.caption,detail="Participants with this reported or previously recorded class."}end)
+            ns.Tooltips.Bind(chip,function(self)return {title=self.caption,detail=L("Participants with this reported or previously recorded class.")}end)
             strip.chips[i]=chip
         end
         chip:ClearAllPoints()
@@ -136,7 +141,7 @@ function R.PaintCompositionStrip(strip,members,width,height)
         chip:SetSize(chipW,chipH)
         R.Icon(chip.icon,key)
         chip.count:SetText(tostring(counts[key]))
-        chip.caption=(key=="UNKNOWN" and "Unknown class" or R.ClassLabel(key)).." ("..counts[key]..")"
+        chip.caption=F("%s (%d)",key=="UNKNOWN" and L("Unknown class") or R.ClassLabel(key),counts[key])
         chip:Show()
     end
     return true

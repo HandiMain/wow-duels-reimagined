@@ -15,6 +15,8 @@ b.loadout.talents[1].rank=2
 local m=E.Compare(a,b)
 assert(m.counts.moved==2 and m.counts.modified==1 and m.counts.unknown==1 and m.counts.replaced==1)
 assert(m.talentKnown and #m.talents==1 and not m.same)
+assert(m.talents[1].rankFrom==1 and m.talents[1].rankTo==2 and m.talents[1].nameKey=="Talent #%d" and m.talents[1].nameID==1)
+assert(m.talents[1].detail=="Rank 1 -> 2" and m.talents[1].name=="Talent #1")
 local e,f=record(),record()
 e.loadout.gear[5].link="|Hitem:5:0:0:0:0:0:0|h[Test]|h"
 f.loadout.gear[5].link="|Hitem:5:21:17:0:0:0:0|h[Test]|h"
@@ -87,5 +89,17 @@ do
     Click("Recorded duel");Click("Evolution");assert(Seen("Retained recent and saved recordings only."))
     width=430;Redraw();Click("Overview");assert(Redraw()==222)
     V.Hide();assert(not V.root.shown)
+    -- Same real UI, isolated translator; no saved records are touched.
+    local catalog={["Compare Builds"]="Palyginti",["Different item"]="Kitas daiktas",["Main Hand"]="Pagrindinė ranka"}
+    ns.Localization={Text=function(v)return catalog[v] or v end,Format=string.format}
+    V=ns.LoadoutEvolutionUI.New(panel,function(p)
+        local root=New("Frame",nil,p)
+        return {root=root,Hide=function()root:Hide()end,Draw=function()root:Show();return 120 end}
+    end,Redraw)
+    selected,id,width=new,3,650
+    Redraw();Click("Palyginti")
+    assert(Seen("Kitas daiktas") and Seen("Pagrindinė ranka"))
+    assert(new.loadout.gear[16].id==99 and new.outcome=="won")
+    V.Hide()
     print("Loadout Evolution UI mock: PASS (overview, empty, historical, current, retained history, narrow layout)")
 end

@@ -84,25 +84,25 @@ end
 -- The popup owner lives in Widgets; this page only supplies real choices.
 local function CaptainPicker(parent, slot, page)
     local button=Widgets.ChoiceControl(parent, 235)
-    ns.Tooltips.Bind(button, {
-        title="Battle.net captain",
-        detail="Choose a Battle.net friend. Online dots are shown only when Blizzard reports their status.",
-    })
+    ns.Tooltips.Bind(button, function()return {
+        title=Tr("Battle.net captain"),
+        detail=Tr("Choose a Battle.net friend. Online dots are shown only when Blizzard reports their status."),
+    }end)
     button:SetScript("OnClick",function(self)
         local entries={
-            {key=0, label="Clear captain", detail="Leave this team captain unselected."},
+            {key=0, label=Tr("Clear captain"), detail=Tr("Leave this team captain unselected.")},
         }
         local friends=Engine.GetFriends()
         for _, friend in ipairs(friends) do
             entries[#entries+1]={
                 key=friend.id, label=friend.displayName,
-                online=friend.online, onlineSource=friend.onlineSource,detail=friend.availability,
+                online=friend.online, onlineSource=friend.onlineSource,detail=Tr(friend.availability),
             }
         end
         if #friends==0 then
             entries[#entries+1]={
-                key=-1,label="No Battle.net friends available",disabled=true,
-                detail="Add a Battle.net friend before choosing a captain.",
+                key=-1,label=Tr("No Battle.net friends available"),disabled=true,
+                detail=Tr("Add a Battle.net friend before choosing a captain."),
             }
         end
         local cfg=Engine.GetConfig(page)
@@ -221,16 +221,16 @@ local function Roster(parent, slots)
                 local member=f.member;local id=member and member.guid
                 local ok,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
                 if not ok or combat~=false or type(id)~="string" or not ns.CompetitiveUI then return end
-                if not ns.CompetitiveUI.OpenContextProfile(id) then msgPlayer:SetText("Duelist profile is not available for this player.") end
+                if not ns.CompetitiveUI.OpenContextProfile(id) then msgPlayer:SetText(Tr("Duelist profile is not available for this player.")) end
             end)
-            ns.Tooltips.Bind(action,function()return {title="View Duelist Profile",detail="Open the existing profile when available."}end)
+            ns.Tooltips.Bind(action,function()return {title=Tr("View Duelist Profile"),detail=Tr("Open the existing profile when available.")}end)
             f:EnableMouse(true)
             ns.Tooltips.Bind(f,function(self)
                 local member=self.member
-                if not member then return {title="Empty team slot",detail="No player reported for this slot."} end
-                local detail=(member.class or Cards.ClassLabel(member.classFile)).."\nSpecialization: "..(member.specName or "Not reported").."\nAssigned role: "..Cards.RoleLabel(member.assignedRole)
-                if member.isLeader==true then detail=detail.."\nGroup leader" end
-                return {title=member.name or "Player",detail=detail}
+                if not member then return {title=Tr("Empty team slot"),detail=Tr("No player reported for this slot.")} end
+                local detail=(member.class or Cards.ClassLabel(member.classFile)).."\n"..Fmt("Specialization: %s",member.specName or Tr("Not reported")).."\n"..Fmt("Assigned role: %s",Cards.RoleLabel(member.assignedRole))
+                if member.isLeader==true then detail=detail.."\n"..Tr("Group leader") end
+                return {title=member.name or Tr("Player"),detail=detail}
             end)
         else
             name:SetPoint("RIGHT",f,"RIGHT",-9,0)
@@ -258,7 +258,7 @@ local function SetRow(row, info, placeholder)
     row.frame.member=info
     Cards.Paint(row.frame.card,class,info and info.isLeader==true,false)
     if row.frame.classLine then
-        row.frame.classLine:SetText(info and ((info.isLeader==true and "|cffffd66bGroup leader|r  ·  " or "")..(info.class or Cards.ClassLabel(class))) or "")
+        row.frame.classLine:SetText(info and ((info.isLeader==true and ("|cffffd66b"..Tr("Group leader").."|r  ·  ") or "")..(info.class or Cards.ClassLabel(class))) or "")
         row.frame.specLine:SetText(info and (info.specName or Tr("Spec not reported")) or "")
         row.frame.roleLine:SetText(info and (Cards.RoleIcon(info.assignedRole,18)..Cards.RoleLabel(info.assignedRole)) or "")
         local action=row.frame.profileAction
@@ -326,14 +326,14 @@ composition:SetWordWrap(true)
 local function PaintComposition(members,size)
     local roles={TANK=0,HEALER=0,DAMAGER=0,unknown=0}
     for _,m in ipairs(members)do local k=m.assignedRole;if not k or roles[k]==nil then k="unknown" end;roles[k]=roles[k]+1 end
-    roleSummary:SetText(size.."v"..size.."  |  "..Cards.RoleIcon("TANK",14).."|cff77bfff"..roles.TANK.." Tank|r  "..Cards.RoleIcon("HEALER",14).."|cff8be67b"..roles.HEALER.." Healer|r  "..Cards.RoleIcon("DAMAGER",14).."|cffff9a83"..roles.DAMAGER.." DPS|r"..(roles.unknown>0 and ("  ·  "..roles.unknown.." unreported") or ""))
-    composition:SetText(#members>0 and ("Group Analysis  ·  "..#members.."/"..size.." group members  ·  "..Cards.Composition(members)) or "Group Analysis  ·  Group composition not available")
+    roleSummary:SetText(size.."v"..size.."  |  "..Cards.RoleIcon("TANK",14).."|cff77bfff"..Fmt("%d Tank",roles.TANK).."|r  "..Cards.RoleIcon("HEALER",14).."|cff8be67b"..Fmt("%d Healer",roles.HEALER).."|r  "..Cards.RoleIcon("DAMAGER",14).."|cffff9a83"..Fmt("%d DPS",roles.DAMAGER).."|r"..(roles.unknown>0 and ("  ·  "..Fmt("%d unreported",roles.unknown)) or ""))
+    composition:SetText(#members>0 and Fmt("Group Analysis  ·  %d/%d group members  ·  %s",#members,size,Cards.Composition(members)) or Tr("Group Analysis  ·  Group composition not available"))
 end
 local readyButton=Small(playerSetup,"Ready Check",112)
 readyButton:SetPoint("TOPRIGHT",playerSetup,"TOPRIGHT",-16,-8)
 readyButton:SetScript("OnClick",function() Engine.ReadyCheck() end)
 ns.Tooltips.Bind(readyButton,function()
-    return {title="Ready Check",detail=Engine.GetReadyCheckReason() or "Start Blizzard's native ready check."}
+    return {title=Tr("Ready Check"),detail=Tr(Engine.GetReadyCheckReason() or "Start Blizzard's native ready check.")}
 end)
 playerTeamInfo:SetJustifyH("RIGHT")
 local playerBrackets={}
@@ -389,14 +389,14 @@ hostSend:SetPoint("TOPRIGHT",hostForm,"TOPRIGHT",-18,-180)
 -- Both arena controls use one shared, visual Blizzard-art-only selector.
 -- Selection is committed to Engine only after Select Arena; Cancel is inert.
 ns.Tooltips.Bind(playerSend,function()
-    return {title="Send Challenge",
-        detail=Engine.GetReason("player") or
-            "Ask Blizzard to challenge the selected captain's team. Entry is not guaranteed."}
+    return {title=Tr("Send Challenge"),
+        detail=Tr(Engine.GetReason("player") or
+            "Ask Blizzard to challenge the selected captain's team. Entry is not guaranteed.")}
 end)
 ns.Tooltips.Bind(hostSend,function()
-    return {title="Request Spectator Match",
-        detail=Engine.GetReason("host") or
-            "Ask Blizzard to arrange a match for two team captains. Spectator entry is not guaranteed."}
+    return {title=Tr("Request Spectator Match"),
+        detail=Tr(Engine.GetReason("host") or
+            "Ask Blizzard to arrange a match for two team captains. Spectator entry is not guaranteed.")}
 end)
 playerSend:SetScript("OnClick",function()
     Engine.Request("player")

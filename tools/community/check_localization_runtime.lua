@@ -308,3 +308,20 @@ do
     assert(n.Narrative.Duel(row,{scope="SIMULATED",matches={row}})==nil)
     print("Narrative localization mock: PASS (localized evidence copy, unchanged source record, simulated evidence excluded)")
 end
+
+-- Actual shared competitor presentation; never translate role/class tokens
+-- or require live roster reads to render an authored label.
+do
+    assert(A.Register("ltLT",{["Warrior"]="Karys",["Tank"]="Tankas",["Not reported"]="Nepateikta"}))
+    local color={goldDim={1,1,1}}
+    local n={Localization=A,Style={color=color}}
+    assert(loadfile("addon/DuelsReimagined/UI/CompetitorCards.lua"))("DR",n)
+    local cards=n.CompetitorCards
+    assert(cards.KnownClass("WARRIOR") and not cards.KnownClass("Karys"))
+    assert(cards.ClassLabel("WARRIOR")=="Karys")
+    assert(cards.RoleLabel("TANK")=="Tankas" and cards.RoleLabel("NONE")=="Nepateikta")
+    local members={{classFile="WARRIOR",assignedRole="TANK",name="Warrior"}}
+    assert(cards.Composition(members):find("Karys 1",1,true))
+    assert(members[1].classFile=="WARRIOR" and members[1].assignedRole=="TANK" and members[1].name=="Warrior")
+    print("Roster localization mock: PASS (localized labels, stable tokens and player name)")
+end
