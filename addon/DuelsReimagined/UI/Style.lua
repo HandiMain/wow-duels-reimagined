@@ -34,6 +34,49 @@ do
         texture:Show()
         return true
     end
+
+    -- Exact source nameplate bounds (512px artwork) and a text-free
+    -- horizontal strip from the same plaque. The approved English crest
+    -- stays untouched; only full crests with a real translation need a cover.
+    local plaques={
+        [0]={"Unranked",94,411,420,457,459},
+        [1]={"Aspirant",122,374,390,409,410},
+        [2]={"Contender",123,372,390,406,407},
+        [3]={"Veteran",126,374,390,409,410},
+        [4]={"Duelist",127,373,385,405,408},
+        [5]={"Master",127,375,385,407,409},
+        [6]={"Grandmaster",104,363,408,395,397},
+    }
+    function Style.PaintRankNameplate(host,texture,slot,compact,size)
+        local entry=not compact and plaques[slot]
+        local source=entry and entry[1]
+        local title=source and ns.Localization and ns.Localization.Text(source)
+        local parts=host.localizedRankNameplate
+        if not title or title==source then
+            if parts then parts.cover:Hide();parts.label:Hide() end
+            return
+        end
+        local x1,y1,x2,y2,strip=entry[2],entry[3],entry[4],entry[5],entry[6]
+        local scale=math.max(1,size)/512
+        local w,h=(x2-x1)*scale,(y2-y1)*scale
+        local fontSize=math.max(6,math.min(24,math.floor(h*.90+.5)))
+        if not parts then
+            local cover=host:CreateTexture(nil,"ARTWORK",nil,2)
+            local label=Style.Text(host,"",fontSize,Style.color.pale,true)
+            label:SetJustifyH("CENTER");label:SetWordWrap(false)
+            parts={cover=cover,label=label};host.localizedRankNameplate=parts
+        end
+        local cover,label=parts.cover,parts.label
+        cover:SetTexture(root..art[slot][1])
+        cover:SetTexCoord(x1/512,x2/512,(strip+.5)/512,(strip+1.5)/512)
+        cover:ClearAllPoints();cover:SetPoint("TOPLEFT",texture,"TOPLEFT",x1*scale,-y1*scale)
+        cover:SetSize(w,h)
+        label:ClearAllPoints();label:SetAllPoints(cover)
+        Style.ResizeText(label,fontSize)
+        label:SetText(title)
+        Style.ConstrainText(label,w,h,6)
+        cover:Show();label:Show()
+    end
 end
 
 local function Hex(code)

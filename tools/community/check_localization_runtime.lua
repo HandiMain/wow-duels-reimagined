@@ -451,3 +451,59 @@ do
     assert(not area.localizedTagline:IsShown() and brand.uv[4]==93/128 and brand.h==68*scale and brand.y==0)
     print("Header slogan localization: PASS (native translated caption, exact original English crop, bounded reuse)")
 end
+
+-- Actual shared rank painter: full-size translation covers only the authored
+-- nameplate; compact and fallback art remain identical. Detached drawing mock.
+do
+    assert(A.Register("ltLT",{Unranked="Be rango",Aspirant="Aspirantas",Contender="Varžovas",Veteran="Veteranas",Duelist="Dvikovininkas",Master="Meistras",Grandmaster="Didysis meistras"}))
+    local allocated=0
+    local function Region()
+        local r={shown=true}
+        function r:Hide()self.shown=false end
+        function r:Show()self.shown=true end
+        function r:SetTexture(v)self.texture=v end
+        function r:SetTexCoord(...)self.uv={...}end
+        function r:SetSize(w,h)self.w=w;self.h=h end
+        function r:ClearAllPoints()end
+        function r:SetPoint(_,_,_,x,y)self.x=x;self.y=y end
+        function r:SetAllPoints(v)self.anchor=v end
+        function r:SetText(v)self.text=v end
+        function r:SetJustifyH()end
+        function r:SetWordWrap()end
+        return r
+    end
+    local n={Localization=other.Localization}
+    local file=assert(io.open("addon/DuelsReimagined/UI/Style.lua","r"))
+    local src=file:read("*a");file:close()
+    local last=assert(src:find("local function Hex(code)",1,true))
+    local chunk=src:sub(1,last-1)
+    if loadstring then assert(loadstring(chunk))("DR",n)
+    else assert(load(chunk,"rank","t",_G))("DR",n)end
+    local S=n.Style
+    S.color={pale={1,1,1}}
+    S.Text=function()allocated=allocated+1;return Region()end
+    S.ResizeText=function(label,size)label.fontSize=size end
+    S.ConstrainText=function(label,w,h)label.fitW=w;label.fitH=h end
+    local host={CreateTexture=function()allocated=allocated+1;return Region()end}
+    local art=Region()
+    S.PaintRankArt(art,6,false,150);S.PaintRankNameplate(host,art,6,false,150)
+    assert(allocated==0 and art.uv[1]==0 and art.uv[2]==1 and art.uv[3]==0 and art.uv[4]==1)
+    n.Localization=A
+    S.PaintRankNameplate(host,art,6,true,36);assert(allocated==0)
+    local names={"Be rango","Aspirantas","Varžovas","Veteranas","Dvikovininkas","Meistras","Didysis meistras"}
+    for slot=0,6 do
+        S.PaintRankArt(art,slot,false,150);S.PaintRankNameplate(host,art,slot,false,150)
+        local p=host.localizedRankNameplate
+        assert(allocated==2 and p.cover.shown and p.label.shown and p.label.text==names[slot+1])
+        assert(p.cover.texture==art.texture and p.cover.x>=0 and p.cover.x+p.cover.w<=150)
+        assert(p.cover.y<0 and -p.cover.y+p.cover.h<=150 and p.label.anchor==p.cover)
+        assert(p.cover.uv[3]>0 and p.cover.uv[4]<1 and p.cover.uv[3]<p.cover.uv[4])
+    end
+    local p=host.localizedRankNameplate
+    local w=p.cover.w
+    S.PaintRankNameplate(host,art,6,false,300);assert(p.cover.w==w*2 and allocated==2)
+    S.PaintRankNameplate(host,art,6,true,36);assert(not p.cover.shown and not p.label.shown)
+    n.Localization=other.Localization
+    S.PaintRankNameplate(host,art,6,false,150);assert(not p.cover.shown and not p.label.shown)
+    print("Rank nameplate localization: PASS (all seven ranks, lazy overlay reuse, resize, compact and English restoration)")
+end

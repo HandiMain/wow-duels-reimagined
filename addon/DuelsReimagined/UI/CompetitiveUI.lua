@@ -69,6 +69,7 @@ local function Rank(parent,size,division,inspect)
     local function FitArt()
         local size=math.max(1,math.min(f:GetWidth(),f:GetHeight()))
         if S.PaintRankArt then S.PaintRankArt(art,slot,not division,size) end
+        if S.PaintRankNameplate then S.PaintRankNameplate(f,art,slot,not division,size) end
         if tag then
             local x=slot==3 and .518 or .5
             tag:ClearAllPoints()
