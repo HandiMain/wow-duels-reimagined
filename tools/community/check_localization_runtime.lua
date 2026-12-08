@@ -1053,3 +1053,32 @@ do
     end
     print("L04c5 ability guidance: PASS (65 source keys, 10 production catalogs)")
 end
+
+-- L04d1 Tournament UI: presentation-only status and evidence labels.
+do
+    local expected={
+        deDE={["%d slots remaining (%d / %d)."]="%d Plätze frei (%d / %d).",["Local test only – no online publishing."]="Nur lokaler Test – keine Online-Veröffentlichung.",["Organizer Control Room"]="Turnierleitstelle",["Organizer-reported final result. Waiting for finalization."]="Vom Veranstalter gemeldetes Endergebnis. Abschluss steht aus.",["Registration closes: %s"]="Anmeldeschluss: %s"},
+        frFR={["%d slots remaining (%d / %d)."]="%d places restantes (%d / %d).",["Local test only – no online publishing."]="Test local uniquement – aucune publication en ligne.",["Organizer Control Room"]="Espace de gestion du tournoi",["Organizer-reported final result. Waiting for finalization."]="Résultat final communiqué par l'organisateur. En attente de finalisation.",["Registration closes: %s"]="Clôture des inscriptions : %s"},
+        ruRU={["%d slots remaining (%d / %d)."]="Свободных мест: %d (%d / %d).",["Local test only – no online publishing."]="Только локальный тест — без публикации в сети.",["Organizer Control Room"]="Панель организатора",["Organizer-reported final result. Waiting for finalization."]="Итоговый результат по данным организатора. Ожидание окончательного подтверждения.",["Registration closes: %s"]="Закрытие регистрации: %s"},
+        esES={["%d slots remaining (%d / %d)."]="Quedan %d plazas (%d / %d).",["Local test only – no online publishing."]="Solo prueba local: sin publicación en línea.",["Organizer Control Room"]="Panel del organizador",["Organizer-reported final result. Waiting for finalization."]="Resultado final comunicado por el organizador. Pendiente de finalización.",["Registration closes: %s"]="Cierre de inscripción: %s"},
+        esMX={["%d slots remaining (%d / %d)."]="Quedan %d lugares (%d / %d).",["Local test only – no online publishing."]="Solo prueba local: sin publicación en línea.",["Organizer Control Room"]="Panel del organizador",["Organizer-reported final result. Waiting for finalization."]="Resultado final comunicado por el organizador. Pendiente de finalización.",["Registration closes: %s"]="Cierre de inscripción: %s"},
+        itIT={["%d slots remaining (%d / %d)."]="%d posti rimasti (%d / %d).",["Local test only – no online publishing."]="Solo test locale: nessuna pubblicazione online.",["Organizer Control Room"]="Pannello organizzatore",["Organizer-reported final result. Waiting for finalization."]="Risultato finale comunicato dall'organizzatore. In attesa di finalizzazione.",["Registration closes: %s"]="Chiusura iscrizioni: %s"},
+        ptBR={["%d slots remaining (%d / %d)."]="%d vagas restantes (%d / %d).",["Local test only – no online publishing."]="Apenas teste local: sem publicação online.",["Organizer Control Room"]="Painel do organizador",["Organizer-reported final result. Waiting for finalization."]="Resultado final informado pelo organizador. Aguardando finalização.",["Registration closes: %s"]="Encerramento das inscrições: %s"},
+        koKR={["%d slots remaining (%d / %d)."]="남은 자리 %d개 (%d / %d).",["Local test only – no online publishing."]="로컬 테스트 전용 - 온라인 게시 없음.",["Organizer Control Room"]="주최자 관리실",["Organizer-reported final result. Waiting for finalization."]="주최자가 보고한 최종 결과입니다. 확정 대기 중입니다.",["Registration closes: %s"]="등록 마감: %s"},
+        zhCN={["%d slots remaining (%d / %d)."]="剩余 %d 个名额（%d / %d）。",["Local test only – no online publishing."]="仅本地测试 - 不在线发布。",["Organizer Control Room"]="主办方控制台",["Organizer-reported final result. Waiting for finalization."]="主办方报告的最终结果。等待最终确认。",["Registration closes: %s"]="报名截止：%s"},
+        zhTW={["%d slots remaining (%d / %d)."]="剩餘 %d 個名額（%d / %d）。",["Local test only – no online publishing."]="僅本機測試 - 不在線上發布。",["Organizer Control Room"]="主辦方控制台",["Organizer-reported final result. Waiting for finalization."]="主辦方回報的最終結果。等待最終確認。",["Registration closes: %s"]="報名截止：%s"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." tournament key: "..source)end
+        local key="%d slots remaining (%d / %d)."
+        assert(T.Format(key,3,5,8)==string.format(values[key],3,5,8))
+        key="Registration closes: %s"
+        assert(T.Format(key,"18:30")==string.format(values[key],"18:30"))
+    end
+    print("L04d1 Tournament labels: PASS (10 production catalogs)")
+end
