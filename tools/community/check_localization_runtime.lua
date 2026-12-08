@@ -1135,3 +1135,30 @@ do
     end
     print("L04d3 Tournament overview and HUD: PASS (10 production catalogs)")
 end
+
+-- L04d4 Tournament lobby, archive and meeting zone presentation.
+do
+    local expected={
+        deDE={["Confirmed tournament result"]="Bestätigtes Turnierergebnis",["No messages yet.\nStart the conversation with your tournament."]="Noch keine Nachrichten.\nBeginne das Gespräch mit deinen Turnierteilnehmern.",["Organizer and confirmed participants only."]="Nur Veranstalter und bestätigte Teilnehmer.",["Organizer — no personal placement"]="Veranstalter — keine eigene Platzierung",["Reply to %s: %s"]="Antwort an %s: %s"},
+        frFR={["Confirmed tournament result"]="Résultat de tournoi confirmé",["No messages yet.\nStart the conversation with your tournament."]="Aucun message pour le moment.\nLancez la conversation avec les participants du tournoi.",["Organizer and confirmed participants only."]="Organisateur et participants confirmés uniquement.",["Organizer — no personal placement"]="Organisateur — aucun classement personnel",["Reply to %s: %s"]="Réponse à %s : %s"},
+        ruRU={["Confirmed tournament result"]="Подтверждённый результат турнира",["No messages yet.\nStart the conversation with your tournament."]="Пока нет сообщений.\nНачните общение с участниками турнира.",["Organizer and confirmed participants only."]="Только организатор и подтверждённые участники.",["Organizer — no personal placement"]="Организатор — без личного места",["Reply to %s: %s"]="Ответ для %s: %s"},
+        esES={["Confirmed tournament result"]="Resultado del torneo confirmado",["No messages yet.\nStart the conversation with your tournament."]="Aún no hay mensajes.\nInicia la conversación con los participantes del torneo.",["Organizer and confirmed participants only."]="Solo el organizador y los participantes confirmados.",["Organizer — no personal placement"]="Organizador — sin puesto personal",["Reply to %s: %s"]="Respuesta a %s: %s"},
+        esMX={["Confirmed tournament result"]="Resultado del torneo confirmado",["No messages yet.\nStart the conversation with your tournament."]="Aún no hay mensajes.\nInicia la conversación con los participantes del torneo.",["Organizer and confirmed participants only."]="Solo el organizador y los participantes confirmados.",["Organizer — no personal placement"]="Organizador — sin puesto personal",["Reply to %s: %s"]="Respuesta a %s: %s"},
+        itIT={["Confirmed tournament result"]="Risultato del torneo confermato",["No messages yet.\nStart the conversation with your tournament."]="Nessun messaggio per ora.\nInizia la conversazione con i partecipanti al torneo.",["Organizer and confirmed participants only."]="Solo organizzatore e partecipanti confermati.",["Organizer — no personal placement"]="Organizzatore — nessun piazzamento personale",["Reply to %s: %s"]="Risposta a %s: %s"},
+        ptBR={["Confirmed tournament result"]="Resultado do torneio confirmado",["No messages yet.\nStart the conversation with your tournament."]="Ainda não há mensagens.\nInicie a conversa com os participantes do torneio.",["Organizer and confirmed participants only."]="Apenas o organizador e participantes confirmados.",["Organizer — no personal placement"]="Organizador — sem colocação pessoal",["Reply to %s: %s"]="Resposta a %s: %s"},
+        koKR={["Confirmed tournament result"]="확인된 토너먼트 결과",["No messages yet.\nStart the conversation with your tournament."]="아직 메시지가 없습니다.\n토너먼트 참가자들과 대화를 시작하세요.",["Organizer and confirmed participants only."]="주최자와 참가가 확인된 플레이어 전용입니다.",["Organizer — no personal placement"]="주최자 — 개인 순위 없음",["Reply to %s: %s"]="%s에게 답장: %s"},
+        zhCN={["Confirmed tournament result"]="已确认的锦标赛结果",["No messages yet.\nStart the conversation with your tournament."]="暂无消息。\n与锦标赛参赛者开始交流。",["Organizer and confirmed participants only."]="仅限主办方及已确认参赛者。",["Organizer — no personal placement"]="主办方 — 无个人名次",["Reply to %s: %s"]="回复 %s：%s"},
+        zhTW={["Confirmed tournament result"]="已確認的錦標賽結果",["No messages yet.\nStart the conversation with your tournament."]="目前無訊息。\n與錦標賽參賽者開始交流。",["Organizer and confirmed participants only."]="僅限主辦方及已確認參賽者。",["Organizer — no personal placement"]="主辦方 — 無個人名次",["Reply to %s: %s"]="回覆 %s：%s"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." tournament archive: "..source)end
+        local key="Reply to %s: %s"
+        assert(T.Format(key,"PlayerOne","Player supplied message")==string.format(values[key],"PlayerOne","Player supplied message"))
+    end
+    print("L04d4 Tournament lobby and archive: PASS (10 production catalogs)")
+end
