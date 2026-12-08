@@ -19,6 +19,7 @@ local function Active()
         and Read(IsWargame)==true
 end
 function V.IsLive() return Active() end
+function V.IsEnabled() return ns.Settings.Get("spectatorBroadcastEnabled")==true end
 -- Native XML frame 300x100; two spell rows extend to ~177 units,
 -- and seven tracked icons can extend inward to ~390 units.
 function V.Geometry(w,h,n,extraRow)
@@ -32,9 +33,13 @@ function V.Geometry(w,h,n,extraRow)
     -- The approved Hero Card is 377x120 source pixels. Reserve a
     -- separate native offensive row when Blizzard exposes one.
     local pitch=extraRow and 164 or 124
-    local scale=math.min(1.45,w*.225/377,(h*.81-top)/(n*pitch+4))
-    if scale<.22 or score<.22 then return end
-    return {score=score,scale=scale,top=top,pitch=pitch*scale,margin=math.max(10,w*.035),scoreTop=8+35.5*score}
+    local fit=math.min(1.45,w*.225/377,(h*.81-top)/(n*pitch+4))
+    if fit<.22 or score<.22 then return end
+    local preference=ns.Settings.Get("spectatorCardScale")
+    local scale=fit*preference
+    -- Gap and card art scale together. A 72% default caps each team
+    -- column at 16.2% of screen width (formerly 22.5%).
+    return {score=score,scale=scale,top=top,pitch=pitch*scale,margin=math.max(10,w*.018),scoreTop=8+35.5*score}
 end
 -- Literal component-scoped extraction from the approved 2026-12-08
 -- concept. Full-resolution RGBA art; only fixed DR letters are in pixels.
@@ -301,6 +306,9 @@ local function Fail(reason)
 end
 local function Update()
     if Combat() then return end
+    if not V.IsEnabled() then
+        Reset();status="disabled";return
+    end
     if failed then Reset();return end
     if not Active() then Reset();status="native";return end
     if ns.SpectatorPreview and ns.SpectatorPreview.IsActive() then ns.SpectatorPreview.Stop() end
@@ -336,7 +344,7 @@ SafeUpdate=function()
     if not pcall(Update) then Fail("presentation_error") end
 end
 local function Bind()
-    if bound or not Active() then return end
+    if bound or not Active() or not V.IsEnabled() then return end
     local root=_G.Commentator
     if not root then status="waiting";return end
     if type(hooksecurefunc)~="function" or type(root.InitUnitFrames)~="function"
@@ -361,6 +369,19 @@ end
 local function Refresh()
     if not pcall(Bind) then Fail("hook_error");return end
     SafeUpdate()
+end
+function V.RefreshScale()
+    if not V.IsEnabled() then
+        if ns.SpectatorPreview and ns.SpectatorPreview.IsActive() then ns.SpectatorPreview.Stop() end
+        if not Combat() then SafeUpdate() end
+        return
+    end
+    if Combat() then return end
+    if ns.SpectatorPreview and ns.SpectatorPreview.IsActive() then
+        ns.SpectatorPreview.RefreshScale()
+    elseif Active() then
+        Refresh()
+    end
 end
 function V.GetStatus() return status end
 local driver=CreateFrame("Frame")

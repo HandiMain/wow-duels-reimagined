@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored esMX presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="Tamaño de las tarjetas de espectador",
+    ["Resize the spectator player cards."]="Ajusta el tamaño de las tarjetas de jugador en modo espectador.",
+    ["Enable spectator visuals"]="Activar diseño de espectador",
+    ["Use the custom spectator interface."]="Usa la interfaz de espectador personalizada.",
+    ["Customize your spectator interface."]="Personaliza tu interfaz de espectador.",
+    ["Enable spectator visuals first."]="Activa primero el diseño de espectador.",
     ["%d / %d rivals"]="%d / %d oponentes",
     ["%d Duels"]="%d duelos",
     ["%d Rating"]="Índice: %d",

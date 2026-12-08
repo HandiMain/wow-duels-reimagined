@@ -169,6 +169,7 @@ local function Layout()
     end
     if not V.ApplyPreview(root,score,visible,saved) then P.Stop() end
 end
+function P.RefreshScale() Layout() end
 local function Cooldown(sp,t)
     if t>0 then sp.icon:SetDesaturated(true);sp.timer:SetText(tostring(math.ceil(t)))
     else sp.icon:SetDesaturated(false);sp.timer:SetText("") end
@@ -217,7 +218,7 @@ local function Build()
     end)
 end
 function P.Start(size)
-    if V.IsLive() or ns.RuntimeSafety.Plain(InCombatLockdown())~=false then return false end
+    if not V.IsEnabled() or V.IsLive() or ns.RuntimeSafety.Plain(InCombatLockdown())~=false then return false end
     if ns.WarGames and ns.WarGames.InArena() then return false end
     if ns.DuelDetection then
         local d=ns.DuelDetection.GetSnapshot()

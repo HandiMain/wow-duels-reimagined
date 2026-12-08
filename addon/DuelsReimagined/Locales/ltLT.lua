@@ -1,6 +1,12 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Spectator card scale"]="Stebėtojo kortelių dydis",
+    ["Resize the spectator player cards."]="Keisk stebėtojo žaidėjų kortelių dydį.",
+    ["Enable spectator visuals"]="Įjungti stebėtojo apipavidalinimą",
+    ["Use the custom spectator interface."]="Naudok pritaikytą stebėtojo sąsają.",
+    ["Customize your spectator interface."]="Pritaikyk stebėtojo sąsają.",
+    ["Enable spectator visuals first."]="Pirmiausia įjunk stebėtojo apipavidalinimą.",
     ["  (iLvl %s)"]="  (daikto lygis %s)",
     [" %d unresolved."]=" Neaiškių rezultatų: %d.",
     [" Best knockout streak: %d wins."]=" Geriausia pergalių nugalėjus varžovą serija: %d.",

@@ -186,6 +186,9 @@ for _,width in ipairs({290,370,430,700,950,1320}) do
             assert(columns==2 or columns==4)
             assert(math.abs(columns*bw+(columns-1)*8-cw)<.001)
             assert(top==math.ceil(4/columns)*bh+(math.ceil(4/columns)-1)*8+12)
+            local _,_,_,retailTop,retailHeight=CategoryGeometry(width,height,scale,5)
+            assert(retailTop==math.ceil(5/columns)*bh+(math.ceil(5/columns)-1)*8+12)
+            assert(retailHeight>=130)
             if width==1320 then assert(columns==4) end
             if width==290 then assert(columns==2) end
             assert(ph>=130)
@@ -197,6 +200,15 @@ local _,_,_,top,ph=CategoryGeometry(260,180,1.3)
 assert(ph==130 and top+ph+3>180)
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
+
+    def test_war_games_category_is_retail_only(self):
+        o=read("UI/Options.lua")
+        self.assertIn('if ns.Client.IsRetail() then appearance.warGamesCard=Card(',o)
+        self.assertIn('if appearance.warGamesCard then',o)
+        self.assertIn('table.insert(groups,{card=card,name="War Games",entries=entries})',o)
+        self.assertIn('CategoryGeometry(width,owner:GetHeight(),scale,#groups)',o)
+        self.assertIn('RegisterOption("spectatorCardScale"',o)
+        self.assertIn('row:SetAvailable(Settings.Get("spectatorBroadcastEnabled")',o)
 
     def test_studio_accent_visible_only_runtime(self):
         n=read("UI/Navigation.lua")

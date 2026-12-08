@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="Größe der Zuschauerkarten",
+    ["Resize the spectator player cards."]="Passe die Größe der Spielerkarten in der Zuschaueransicht an.",
+    ["Enable spectator visuals"]="Zuschauerdesign aktivieren",
+    ["Use the custom spectator interface."]="Verwende die angepasste Zuschaueroberfläche.",
+    ["Customize your spectator interface."]="Passe deine Zuschaueroberfläche an.",
+    ["Enable spectator visuals first."]="Aktiviere zuerst das Zuschauerdesign.",
     ["%d / %d rivals"]="%d / %d Gegner",
     ["%d Duels"]="%d Duelle",
     ["%d Rating"]="%d Wertung",

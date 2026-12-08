@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="관전 카드 크기",
+    ["Resize the spectator player cards."]="관전 화면의 플레이어 카드 크기를 조절합니다.",
+    ["Enable spectator visuals"]="관전 디자인 활성화",
+    ["Use the custom spectator interface."]="맞춤 관전 인터페이스를 사용합니다.",
+    ["Customize your spectator interface."]="관전 인터페이스를 꾸밉니다.",
+    ["Enable spectator visuals first."]="먼저 관전 디자인을 활성화하세요.",
     ["%d / %d rivals"]="상대 %d / %d",
     ["%d Duels"]="결투 %d회",
     ["%d Rating"]="평점 %d",

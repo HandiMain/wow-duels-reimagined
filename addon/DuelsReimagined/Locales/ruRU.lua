@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="Размер карточек наблюдателя",
+    ["Resize the spectator player cards."]="Измените размер карточек игроков в режиме наблюдения.",
+    ["Enable spectator visuals"]="Включить оформление наблюдателя",
+    ["Use the custom spectator interface."]="Используйте изменённый интерфейс наблюдателя.",
+    ["Customize your spectator interface."]="Настройте интерфейс наблюдателя.",
+    ["Enable spectator visuals first."]="Сначала включите оформление наблюдателя.",
     ["%d / %d rivals"]="%d / %d соперников",
     ["%d Duels"]="Дуэли: %d",
     ["%d Rating"]="Рейтинг: %d",

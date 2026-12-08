@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored frFR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="Taille des cartes de spectateur",
+    ["Resize the spectator player cards."]="Ajustez la taille des cartes des joueurs en mode spectateur.",
+    ["Enable spectator visuals"]="Activer les visuels de spectateur",
+    ["Use the custom spectator interface."]="Utilisez l’interface de spectateur personnalisée.",
+    ["Customize your spectator interface."]="Personnalisez votre interface de spectateur.",
+    ["Enable spectator visuals first."]="Activez d’abord les visuels de spectateur.",
     ["%d / %d rivals"]="%d / %d rivaux",
     ["%d Duels"]="%d duels",
     ["%d Rating"]="%d de cote",

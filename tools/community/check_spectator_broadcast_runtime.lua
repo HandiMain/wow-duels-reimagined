@@ -45,6 +45,7 @@ local function Frame(w,h,parent,kind)
     function f:SetJustifyH(v) self.justify=v end
     function f:GetJustifyH() return self.justify or "CENTER" end
     function f:RegisterEvent(e) events[e]=self end
+    function f:UnregisterEvent(e) if events[e]==self then events[e]=nil end end
     function f:SetScript(e,fn) self[e]=fn end
     function f:HookScript(e,fn) self[e]=fn end
     function f:CreateTexture()
@@ -57,6 +58,12 @@ ns.Style.Text=function(parent,value)
     local f=Frame(nil,nil,parent,"FontString");f.text=value;parent.regions[#parent.regions+1]=f;return f
 end
 CreateFrame=function(kind,_,parent) return Frame(nil,nil,parent,kind) end
+-- Exercise the actual account preference owner, not a second mock setting.
+assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DR",ns)
+local Settings=ns.Settings
+assert(Settings.Get("spectatorCardScale")==.72)
+assert(Settings.GetDefault("spectatorCardScale")==.72)
+assert(Settings.Get("spectatorBroadcastEnabled")==true)
 local active,combat=false,false
 C_Commentator={IsSpectating=function() return active end}
 C_Spell={GetSpellTexture=function(id) return id end}
@@ -78,6 +85,21 @@ for _,size in ipairs({{1365,768},{1920,1080},{3440,1440},{800,600},{2560,720}}) 
     end
 end
 assert(not V.Geometry(100,100,5) and not V.Geometry(1920,1080,6))
+local compact=assert(V.Geometry(1648,928,5))
+Settings.Set("spectatorCardScale",1)
+local full=assert(V.Geometry(1648,928,5))
+assert(math.abs(compact.scale/full.scale-.72)<.00001)
+assert(compact.score==full.score and compact.scoreTop==full.scoreTop)
+assert(compact.margin<=1648*.019 and compact.scale*377<=1648*.162+.001)
+Settings.Set("spectatorCardScale",.01)
+assert(Settings.Get("spectatorCardScale")==.6)
+Settings.Set("spectatorCardScale",math.huge)
+assert(Settings.Get("spectatorCardScale")==.6)
+Settings.Set("spectatorCardScale",1.9)
+assert(Settings.Get("spectatorCardScale")==1)
+assert(Settings.IsModified("spectatorCardScale"))
+Settings.Reset("spectatorCardScale")
+assert(Settings.Get("spectatorCardScale")==.72 and not Settings.IsModified("spectatorCardScale"))
 local function Row(token)
     local f=Frame();f.Bars=Frame();f.Bars.Overlay=Frame();f.Circle=Frame()
     f.Circle.TrimOverlay=Frame()
@@ -127,6 +149,18 @@ assert(a.RacialAbilityTracker.scale==.95 and a.DefensiveSpellTray.scale==1.10)
 assert(a.Circle.points[1][2]==a and a.Circle.points[1][4]==61)
 assert(root.unitFrames[2][1].Bars.HealthBar.points[1][1]=="TOPRIGHT")
 assert(a.unitToken=="a" and b.unitToken=="b")
+local compactScale,scoreScale=a.scale,score.scale
+Settings.Set("spectatorCardScale",1)
+assert(a.scale>compactScale and score.scale==scoreScale)
+Settings.Reset("spectatorCardScale")
+assert(math.abs(a.scale-compactScale)<.00001 and score.scale==scoreScale)
+Settings.Set("spectatorBroadcastEnabled",false)
+assert(score.Bar.alpha==1 and a.scale==1 and V.GetStatus()=="disabled")
+assert(a.Bars.Overlay.alpha==1 and a.Circle.TrimOverlay.alpha==1)
+root.OnSizeChanged(root)
+assert(score.Bar.alpha==1 and a.scale==1)
+Settings.Reset("spectatorBroadcastEnabled")
+assert(score.Bar.alpha==0 and a.scale==compactScale)
 local oldScale=a.scale
 root.width,root.height=1920,1080;root.OnSizeChanged(root)
 assert(a.scale~=oldScale,"responsive reflow")
@@ -175,11 +209,22 @@ local function Rows()
     return n
 end
 assert(Rows()==10)
+local previewRow
+for _,f in ipairs(frames) do if f.previewID=="preview:1:1" then previewRow=f end end
+local previewScale=assert(previewRow).scale
+Settings.Set("spectatorCardScale",1)
+assert(P.IsActive() and previewRow.scale>previewScale and Rows()==10)
+Settings.Reset("spectatorCardScale")
+assert(math.abs(previewRow.scale-previewScale)<.00001 and P.IsActive())
 rehearsal.OnUpdate(rehearsal,6)
 assert(P.TogglePause());rehearsal.OnUpdate(rehearsal,1);assert(P.TogglePause())
 assert(P.Start(1) and Rows()==2)
 assert(P.Start(3) and Rows()==6)
 rehearsal.OnEvent(rehearsal,"DUEL_REQUESTED")
 assert(not P.IsActive() and not rehearsal.OnUpdate,"preview cleanup")
+assert(P.Start(5))
+Settings.Set("spectatorBroadcastEnabled",false)
+assert(not P.IsActive() and not rehearsal.OnUpdate and not P.Start(5))
+Settings.Reset("spectatorBroadcastEnabled")
 assert(P.Start(5));P.Stop();assert(not P.IsActive())
 print("Spectator mock geometry, pooling, identity, fallback and preview lifecycle: PASS")

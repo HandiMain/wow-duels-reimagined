@@ -136,6 +136,7 @@ local hudNotificationsCard=Card(appearance,0,150)
 local notificationsCard=Card(appearance,0,300)
 local appearanceCard=Card(appearance,0,110)
 local availability
+if ns.Client.IsRetail() then appearance.warGamesCard=Card(appearance,0,130) end
 do
     -- One original 128x128 alpha atlas, ten distinct 32px cells.
     -- All glyphs share the same stroke width, optical size and gold tint.
@@ -172,6 +173,9 @@ do
     Section(hudNotificationsCard,"Notifications","notifications","Choose which notifications are displayed.")
     Section(notificationsCard,"Sounds","sounds","All interface, combat and warning audio settings.")
     Section(appearanceCard,"Integrations","integrations","Optional third-party addon integration.")
+    if appearance.warGamesCard then
+        Section(appearance.warGamesCard,"War Games","combat","Customize your spectator interface.")
+    end
     availability=Style.Text(appearanceCard,"",12,C.muted)
     availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
     availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
@@ -432,9 +436,23 @@ local defeatAudio=ResultAudio("defeat","Defeat","duelDefeat",-338,defeatSounds)
 RegisterOption("previewResultwon","Preview victory","Inspect the result banner with sample data.","combatvisuals",nil)
 RegisterOption("previewResultlost","Preview defeat","Inspect the result banner with sample data.","combatvisuals",nil)
 local warConsentRow
-if ns.WarGames and ns.WarGames.PeerTestingEnabled() then
+if ns.Client.IsRetail() and ns.WarGames and ns.WarGames.PeerTestingEnabled() then
     warConsentRow=AddToggle(behaviorCard,"interface","warGamesConsent","War Games captain exchange",
         "Allow selected captains to exchange match setup and current readiness. Does not accept or send challenges.",-284,false)
+end
+-- The category and search registrations do not exist on Forever.
+if appearance.warGamesCard then
+    local card=appearance.warGamesCard
+    card.enabledRow=AddToggle(card,"interface","spectatorBroadcastEnabled","Enable spectator visuals",
+        "Use the custom spectator interface.",-48,false)
+    card.scaleRow=Widgets.SliderRow(card,"Spectator card scale",
+        "Resize the spectator player cards.",
+        Settings.MIN_SPECTATOR_SCALE,Settings.MAX_SPECTATOR_SCALE,Settings.SPECTATOR_SCALE_STEP,
+        function(v) Settings.Set("spectatorCardScale",v) end,
+        function() Settings.Reset("spectatorCardScale") end,
+        function(v) return math.floor(v*100+.5).."%" end,true)
+    MarkPosition(card.scaleRow,card,-100)
+    RegisterOption("spectatorCardScale","Spectator card scale","Resize the spectator player cards.","interface",card.scaleRow)
 end
 local tooltipsRow = AddToggle(notificationsCard, "interface", "showTooltips", "Show addon tooltips",
     "Show helpful descriptions when hovering over Duels controls.", -64, false)
@@ -678,7 +696,12 @@ do
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
             E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail)}},
     }
-    if warConsentRow then table.insert(groups[1].entries,E(warConsentRow)) end
+    if appearance.warGamesCard then
+        local card=appearance.warGamesCard
+        local entries={E(card.enabledRow),E(card.scaleRow)}
+        if warConsentRow then table.insert(entries,E(warConsentRow)) end
+        table.insert(groups,{card=card,name="War Games",entries=entries})
+    end
     local countdownVisual={E(countdownRow),E(countdownChoice),E(countdownFont),E(showdownCountdownRow)}
     local countdownSound={E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel)}
     local resultVisuals={E(resultVisual),E(resultVignette)}
@@ -804,7 +827,7 @@ do
     end
     -- One fixed selector and one shared settings viewport. Reuse the existing
     -- controls; category changes never move or duplicate their preferences.
-    local categoryIcons={Interface=1,["Duel Widget"]=2,["Duel Preparation"]=3,Integrations=4}
+    local categoryIcons={Interface=1,["Duel Widget"]=2,["Duel Preparation"]=3,Integrations=4,["War Games"]=5}
     local settingsCard=Card(appearance,0,100)
     settingsCard.optionsBand:SetHeight(38)
     local settingsIcon=Style.StudioGlyph(settingsCard.optionsBand,1,25)
@@ -902,20 +925,21 @@ do
         end
     end
     for _,old in ipairs({"Appearance","Window Behavior","Addon Access","Sounds","Interface Sounds"}) do cardsByName[old]=cardsByName.Interface end
-    local function CategoryGeometry(width,height,scale)
+    local function CategoryGeometry(width,height,scale,count)
         local cw=math.max(1,width-8)
         local gap=8
         local bh=math.ceil(42*math.max(1,scale))
         local columns=cw>=math.ceil(680*math.max(1,scale)) and 4 or 2
         local bw=math.max(1,(cw-gap*(columns-1))/columns)
-        local top=math.ceil(4/columns)*bh+(math.ceil(4/columns)-1)*gap+12
+        local rows=math.ceil((count or 4)/columns)
+        local top=rows*bh+(rows-1)*gap+12
         return cw,bw,bh,top,math.max(130,height-top-3),columns
     end
     function appearance:Relayout(width)
         if not width or width<=1 then return end
         local scale=Settings.Get("fontScale") or 1
         local owner=appearance.scrollOwner
-        local cw,bw,bh,top,ph,columns=CategoryGeometry(width,owner:GetHeight(),scale)
+        local cw,bw,bh,top,ph,columns=CategoryGeometry(width,owner:GetHeight(),scale,#groups)
         for i,g in ipairs(groups) do
             g.button:ClearAllPoints()
             g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%columns)*(bw+8),-math.floor((i-1)/columns)*(bh+8))
@@ -1061,6 +1085,16 @@ function Options.RefreshAccessModified()
     -- The widget sliders already update live. Repaint only the noninteractive
     -- miniature; never replace an in-progress thumb/slider value.
     if ns.Feedback then ns.Feedback.RefreshWidgetPreview() end
+end
+
+function Options.RefreshSpectatorScale()
+    local card=appearance.warGamesCard
+    if not card then return end
+    local row=card.scaleRow
+    row:SetAvailable(Settings.Get("spectatorBroadcastEnabled"),"Enable spectator visuals first.")
+    if not row:IsDragging() then row:SetValue(Settings.Get("spectatorCardScale")) end
+    row:SetModified(Settings.IsModified("spectatorCardScale"))
+    row:RefreshColors()
 end
 
 function Options.RefreshHUDModified()
@@ -1239,6 +1273,7 @@ function Options.Refresh()
     widgetTransparency:SetModified(Settings.IsModified("widgetTransparency"))
     widgetTransparency:RefreshColors()
     Options.RefreshHUDModified()
+    Options.RefreshSpectatorScale()
     hudScale:RefreshColors();hudOpacity:RefreshColors()
     if ns.Feedback then ns.Feedback.RefreshWidgetPreview() end
     local hasWidget, hasMinimap = HasWidget(), HasMinimap()

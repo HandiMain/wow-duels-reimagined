@@ -8,6 +8,16 @@ ns.Settings = Settings
 Settings.MIN_SCALE = 0.65
 Settings.MAX_SCALE = 1.20
 Settings.SCALE_STEP = 0.05
+-- Relative size of the Hero Broadcast Cards, not the scoreboard.
+Settings.MIN_SPECTATOR_SCALE, Settings.MAX_SPECTATOR_SCALE = .60, 1
+Settings.SPECTATOR_SCALE_STEP, Settings.DEFAULT_SPECTATOR_SCALE = .04, .72
+local function NormalizeSpectatorScale(v)
+    if type(v)~="number" or v~=v or math.abs(v)==math.huge then
+        return Settings.DEFAULT_SPECTATOR_SCALE
+    end
+    v=math.max(Settings.MIN_SPECTATOR_SCALE,math.min(Settings.MAX_SPECTATOR_SCALE,v))
+    return (60+4*math.floor((v*100-60)/4+.5))/100
+end
 -- Independent type scale: keep 100% as the Blizzard/Ellesmere default.
 Settings.MIN_FONT_SCALE = 0.75
 Settings.MAX_FONT_SCALE = 1.50
@@ -156,6 +166,7 @@ local boolDefaults = {
     duelVictorySounds = true,
     duelDefeatSounds = true,
     warGamesConsent = false,
+    spectatorBroadcastEnabled = true,
     showTooltips = true,
     playerTooltipEnabled = true,
     notificationEnabled = true,
@@ -216,6 +227,7 @@ function Settings.GetDefault(key)
     if key=="duelCountdownFont" then return "builtin:Morpheus" end
     if key == "duelHUDScale" or key == "duelHUDOpacity" then return 1 end
     if key == "menuScale" then return 1 end
+    if key == "spectatorCardScale" then return Settings.DEFAULT_SPECTATOR_SCALE end
     if key == "fontChoice" then return "default" end
     if key == "fontScale" then return 1 end
     if key == "fontOutline" then return "default" end
@@ -1086,6 +1098,9 @@ function Settings.Get(key)
         if type(v)~="number" or v~=v then return 1 end
         return math.max(.8,math.min(1.2,math.floor(v*20+.5)/20))
     end
+    if key == "spectatorCardScale" then
+        return NormalizeSpectatorScale(db and db[key])
+    end
     if key == "menuScale" then
         return Settings.NormalizeScale(db and db.menuScale)
     end
@@ -1331,6 +1346,16 @@ function Settings.Set(key, value)
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
         return
     end
+    if key=="spectatorCardScale" then
+        if type(value)~="number" or value~=value or math.abs(value)==math.huge then return end
+        local db=WriteDB()
+        local v=NormalizeSpectatorScale(value)
+        if db[key]==v then return end
+        db[key]=v
+        if ns.SpectatorBroadcast then ns.SpectatorBroadcast.RefreshScale() end
+        if ns.Options and ns.Options.RefreshSpectatorScale then ns.Options.RefreshSpectatorScale() end
+        return
+    end
     if key=="duelHUDScale" or key=="duelHUDOpacity" then
         if type(value)~="number" or value~=value then return end
         local normalized=key=="duelHUDScale" and math.max(.8,math.min(1.2,math.floor(value*20+.5)/20)) or math.max(.3,math.min(1,math.floor(value*20+.5)/20))
@@ -1457,6 +1482,9 @@ function Settings.Set(key, value)
     elseif key == "showdownConsent" then
         if ns.ShowdownSession then ns.ShowdownSession.PreferenceChanged() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "spectatorBroadcastEnabled" then
+        if ns.SpectatorBroadcast then ns.SpectatorBroadcast.RefreshScale() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "warGamesConsent" then
         if ns.WarGames then ns.WarGames.PreferenceChanged() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
@@ -1547,6 +1575,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     end
     for key in pairs(boundaryNumbers) do db[key]=Settings.Get(key) end
     for key in pairs(boundaryChoices) do db[key]=Settings.Get(key) end
+    db.spectatorCardScale = Settings.Get("spectatorCardScale")
     db.duelHUDScale = Settings.Get("duelHUDScale")
     db.duelHUDOpacity = Settings.Get("duelHUDOpacity")
     db.menuScale = Settings.NormalizeScale(db.menuScale)

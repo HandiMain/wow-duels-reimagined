@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="Dimensione schede spettatore",
+    ["Resize the spectator player cards."]="Regola le dimensioni delle schede dei giocatori in modalità spettatore.",
+    ["Enable spectator visuals"]="Attiva grafica spettatore",
+    ["Use the custom spectator interface."]="Usa l’interfaccia spettatore personalizzata.",
+    ["Customize your spectator interface."]="Personalizza l’interfaccia spettatore.",
+    ["Enable spectator visuals first."]="Attiva prima la grafica spettatore.",
     ["%d / %d rivals"]="%d / %d rivali",
     ["%d Duels"]="%d duelli",
     ["%d Rating"]="Indice: %d",

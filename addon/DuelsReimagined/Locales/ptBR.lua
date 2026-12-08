@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="Tamanho dos cartões de espectador",
+    ["Resize the spectator player cards."]="Ajuste o tamanho dos cartões dos jogadores no modo espectador.",
+    ["Enable spectator visuals"]="Ativar visual de espectador",
+    ["Use the custom spectator interface."]="Use a interface de espectador personalizada.",
+    ["Customize your spectator interface."]="Personalize a interface de espectador.",
+    ["Enable spectator visuals first."]="Ative primeiro o visual de espectador.",
     ["%d / %d rivals"]="%d / %d rivais",
     ["%d Duels"]="%d duelos",
     ["%d Rating"]="Índice: %d",

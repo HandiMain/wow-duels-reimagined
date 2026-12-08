@@ -1,6 +1,12 @@
 local _,ns=...
 -- Authored zhCN presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Spectator card scale"]="观战卡片大小",
+    ["Resize the spectator player cards."]="调整观战界面中的玩家卡片大小。",
+    ["Enable spectator visuals"]="启用观战外观",
+    ["Use the custom spectator interface."]="使用自定义观战界面。",
+    ["Customize your spectator interface."]="自定义观战界面。",
+    ["Enable spectator visuals first."]="请先启用观战外观。",
     ["%d / %d rivals"]="%d / %d 名对手",
     ["%d Duels"]="%d 场决斗",
     ["%d Rating"]="等级分 %d",
