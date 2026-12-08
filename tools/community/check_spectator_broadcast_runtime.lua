@@ -1,0 +1,139 @@
+-- Mock-only presentation tests. No real commentator session is simulated.
+local events,frames={},{}
+local ns={Client={IsRetail=function() return true end},Style={color={pale={1,1,1,1},text={1,1,1,1},muted={.7,.7,.7,1}},Plate=function() end,ConstrainText=function() end},
+    Localization={Text=function(s)return s end}}
+unpack=unpack or table.unpack
+assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DR",ns)
+local function Frame(w,h,parent,kind)
+    local f={width=w or 300,height=h or 100,scale=1,points={},shown=true,level=5,alpha=1,color={1,1,1,1},parent=parent,kind=kind or "Frame",regions={}}
+    function f:GetWidth() return self.width end
+    function f:GetHeight() return self.height end
+    function f:GetScale() return self.scale end
+    function f:SetScale(s) self.scale=s end
+    function f:GetNumPoints() return #self.points end
+    function f:GetPoint(i) return unpack(self.points[i]) end
+    function f:ClearAllPoints() self.points={} end
+    function f:SetPoint(...) self.points[#self.points+1]={...} end
+    function f:SetAllPoints(p) if p then self.width,self.height=p:GetWidth(),p:GetHeight() end end
+    function f:SetSize(x,y) self.width,self.height=x,y end
+    function f:SetWidth(x) self.width=x end
+    function f:SetFrameLevel(v) self.level=v end
+    function f:GetFrameLevel() return self.level end
+    function f:SetFrameStrata() end
+    function f:EnableMouse() end
+    function f:Hide() self.shown=false end
+    function f:Show() self.shown=true end
+    function f:SetShown(v) self.shown=v end
+    function f:IsShown() return self.shown end
+    function f:GetAlpha() return self.alpha end
+    function f:SetAlpha(a) self.alpha=a end
+    function f:GetVertexColor() return unpack(self.color) end
+    function f:SetVertexColor(...) self.color={...} end
+    function f:GetRegions() return unpack(self.regions) end
+    function f:GetObjectType() return self.kind end
+    function f:SetAtlas(v) self.atlas=v end
+    function f:SetTexture(v) self.texture=v end
+    function f:SetTexCoord() end
+    function f:SetDesaturated(v) self.desat=v end
+    function f:SetColorTexture() end
+    function f:SetStatusBarTexture() end
+    function f:SetStatusBarColor() end
+    function f:SetMinMaxValues() end
+    function f:SetValue(v) self.value=v end
+    function f:SetText(v) self.text=v end
+    function f:SetJustifyH() end
+    function f:RegisterEvent(e) events[e]=self end
+    function f:SetScript(e,fn) self[e]=fn end
+    function f:HookScript(e,fn) self[e]=fn end
+    function f:CreateTexture()
+        local t=Frame(nil,nil,self,"Texture");self.regions[#self.regions+1]=t;return t
+    end
+    frames[#frames+1]=f
+    return f
+end
+ns.Style.Text=function(parent,value)
+    local f=Frame(nil,nil,parent,"FontString");f.text=value;parent.regions[#parent.regions+1]=f;return f
+end
+CreateFrame=function(kind,_,parent) return Frame(nil,nil,parent,kind) end
+local active,combat=false,false
+C_Commentator={IsSpectating=function() return active end}
+C_Spell={GetSpellTexture=function(id) return id end}
+IsWargame=function() return active end
+InCombatLockdown=function() return combat end
+hooksecurefunc=function(obj,key,fn)
+    local original=obj[key];obj[key]=function(...) original(...);fn(...) end
+end
+assert(loadfile("addon/DuelsReimagined/UI/SpectatorBroadcast.lua"))("DR",ns)
+local V=assert(ns.SpectatorBroadcast)
+for _,size in ipairs({{1365,768},{1920,1080},{3440,1440},{800,600},{2560,720}}) do
+    for n=1,5 do
+        local g=assert(V.Geometry(size[1],size[2],n))
+        assert(g.top+n*g.pitch<=size[2]*.84+.001)
+        assert(g.scale*400<=size[1]*.19+.001)
+        assert(g.score*590<=size[1]*.49+.001)
+    end
+end
+assert(not V.Geometry(100,100,5) and not V.Geometry(1920,1080,6))
+local function Row(token)
+    local f=Frame();f.Bars=Frame();f.Bars.Overlay=Frame();f.Circle={TrimOverlay=Frame()}
+    f.Name={};f.unitToken=token;return f
+end
+local root=Frame(1365,768)
+local score=Frame(500,50);score.Bar=Frame();score.ScoreLeft=Frame();score.ScoreRight=Frame();score.Clock=Frame()
+root.Scoreboard=score;root.unitFrames={{Row("a"),Row("b")},{Row("c"),Row("d")}}
+local a,b=root.unitFrames[1][1],root.unitFrames[1][2]
+for _,team in ipairs(root.unitFrames) do for i,f in ipairs(team) do f:SetPoint("TOPLEFT",root,"TOPLEFT",20,-25-i*230) end end
+score:SetPoint("TOP",root,"TOP",0,-10)
+function root:ClearUnitFrames()
+    for _,team in ipairs(self.unitFrames) do for _,row in ipairs(team) do row:ClearAllPoints() end end
+    self.unitFrames={{},{}}
+end
+function root:InitUnitFrames() end
+function root:Shutdown() self:ClearUnitFrames();self.Scoreboard:Hide() end
+Commentator=root
+local d=events.PLAYER_ENTERING_WORLD
+d.OnEvent(d,"PLAYER_ENTERING_WORLD")
+assert(score.Bar.alpha==1 and a.scale==1,"ordinary world untouched")
+active=true;d.OnEvent(d,"COMMENTATOR_ENTER_WORLD")
+assert(score.Bar.alpha==0 and a.scale<1 and a.points[1][2]==root)
+assert(a.unitToken=="a" and b.unitToken=="b")
+local oldScale=a.scale
+root.width,root.height=1920,1080;root.OnSizeChanged(root)
+assert(a.scale~=oldScale,"responsive reflow")
+root:ClearUnitFrames()
+assert(a.scale==1 and #a.points==0 and a.Bars.Overlay.color[2]==1,"pool release restores style without resurrecting anchors")
+a.unitToken="new";root.unitFrames={{a},{b}}
+a:SetPoint("TOPLEFT",root,"TOPLEFT",20,-25)
+b:SetPoint("TOPRIGHT",root,"TOPRIGHT",-20,-25)
+root:InitUnitFrames()
+assert(a.unitToken=="new" and a.points[1][1]=="TOPLEFT" and b.points[1][1]=="TOPRIGHT")
+active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
+assert(score.Bar.alpha==1 and a.scale==1 and b.scale==1 and a.points[1][4]==20)
+active=true;root.unitFrames={{a},{{unitToken="bad"}}}
+root:InitUnitFrames()
+assert(score.Bar.alpha==1 and V.GetStatus()=="presentation_error","incompatible native frame falls back")
+active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
+-- Separate preview stand-ins, same layout and decoration.
+UIParent=Frame(1365,768);ns.WarGames={InArena=function()return false end}
+ns.DuelDetection={GetSnapshot=function()return {state="idle"} end}
+assert(loadfile("addon/DuelsReimagined/UI/SpectatorPreview.lua"))("DR",ns)
+local P=assert(ns.SpectatorPreview)
+assert(not P.Start(6))
+combat=true;assert(not P.Start(5));combat=false
+assert(P.Start(5) and P.IsActive())
+local rehearsal=events.DUEL_REQUESTED
+assert(rehearsal and rehearsal.OnUpdate)
+local function Rows()
+    local n=0
+    for _,f in ipairs(frames) do if f.previewID and f.shown then n=n+1 end end
+    return n
+end
+assert(Rows()==10)
+rehearsal.OnUpdate(rehearsal,6)
+assert(P.TogglePause());rehearsal.OnUpdate(rehearsal,1);assert(P.TogglePause())
+assert(P.Start(1) and Rows()==2)
+assert(P.Start(3) and Rows()==6)
+rehearsal.OnEvent(rehearsal,"DUEL_REQUESTED")
+assert(not P.IsActive() and not rehearsal.OnUpdate,"preview cleanup")
+assert(P.Start(5));P.Stop();assert(not P.IsActive())
+print("Spectator mock geometry, pooling, identity, fallback and preview lifecycle: PASS")

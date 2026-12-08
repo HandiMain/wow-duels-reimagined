@@ -15,6 +15,7 @@ CONTRACTS = (
     "tools/community/check_group_runtime.lua",
     "tools/community/check_presence_runtime.lua",
     "tools/community/check_wargames_runtime.lua",
+    "tools/community/check_spectator_broadcast_runtime.lua",
     "tools/community/check_competitive_stress.lua",
     "tools/community/check_leaderboard_search.lua",
     "tools/community/check_local_recording_runtime.lua",
