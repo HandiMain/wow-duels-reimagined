@@ -1162,3 +1162,32 @@ do
     end
     print("L04d4 Tournament lobby and archive: PASS (10 production catalogs)")
 end
+
+-- L04e1 War Games and Showdown: native challenge and evidence labels.
+do
+    local expected={
+        deDE={["Both local duel observations agree · unranked"]="Beide lokalen Duellbeobachtungen stimmen überein · ohne Wertung",["Invitation expires in %d seconds"]="Einladung läuft in %d Sekunden ab",["Private arena challenges and spectating  |  Retail only"]="Private Arenaherausforderungen und Zuschauen  |  Nur Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="SOLO-VORSCHAU - SIMULIERT · keine Duell- oder Gegnerdaten",["Team 1: %s  |  Team 2: %s  |  %s"]="Team 1: %s  |  Team 2: %s  |  %s"},
+        frFR={["Both local duel observations agree · unranked"]="Les deux observations locales concordent · non classé",["Invitation expires in %d seconds"]="L'invitation expire dans %d secondes",["Private arena challenges and spectating  |  Retail only"]="Défis d'arène privés et observation  |  Retail uniquement",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="APERÇU SOLO - SIMULÉ · aucune donnée de duel ou de pair",["Team 1: %s  |  Team 2: %s  |  %s"]="Équipe 1 : %s  |  Équipe 2 : %s  |  %s"},
+        ruRU={["Both local duel observations agree · unranked"]="Оба локальных наблюдения совпадают · без рейтинга",["Invitation expires in %d seconds"]="Приглашение истекает через %d сек.",["Private arena challenges and spectating  |  Retail only"]="Закрытые вызовы на арене и наблюдение  |  Только Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="ОДИНОЧНЫЙ ПРЕДПРОСМОТР — СИМУЛЯЦИЯ · без данных дуэли или другого игрока",["Team 1: %s  |  Team 2: %s  |  %s"]="Команда 1: %s  |  Команда 2: %s  |  %s"},
+        esES={["Both local duel observations agree · unranked"]="Ambas observaciones locales coinciden · sin índice",["Invitation expires in %d seconds"]="La invitación caduca en %d segundos",["Private arena challenges and spectating  |  Retail only"]="Desafíos privados de arena y observación  |  Solo Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="VISTA PREVIA INDIVIDUAL - SIMULADA · sin datos de duelo ni del otro jugador",["Team 1: %s  |  Team 2: %s  |  %s"]="Equipo 1: %s  |  Equipo 2: %s  |  %s"},
+        esMX={["Both local duel observations agree · unranked"]="Ambas observaciones locales coinciden · sin índice",["Invitation expires in %d seconds"]="La invitación caduca en %d segundos",["Private arena challenges and spectating  |  Retail only"]="Desafíos privados de arena y observación  |  Solo Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="VISTA PREVIA INDIVIDUAL - SIMULADA · sin datos de duelo ni del otro jugador",["Team 1: %s  |  Team 2: %s  |  %s"]="Equipo 1: %s  |  Equipo 2: %s  |  %s"},
+        itIT={["Both local duel observations agree · unranked"]="Le due osservazioni locali coincidono · non classificato",["Invitation expires in %d seconds"]="L'invito scade tra %d secondi",["Private arena challenges and spectating  |  Retail only"]="Sfide private in arena e osservazione  |  Solo Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="ANTEPRIMA IN SOLITARIA - SIMULATA · nessun dato di duello o dell'altro giocatore",["Team 1: %s  |  Team 2: %s  |  %s"]="Squadra 1: %s  |  Squadra 2: %s  |  %s"},
+        ptBR={["Both local duel observations agree · unranked"]="As duas observações locais coincidem · sem índice",["Invitation expires in %d seconds"]="O convite expira em %d segundos",["Private arena challenges and spectating  |  Retail only"]="Desafios privados de arena e modo espectador  |  Apenas Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="PRÉVIA SOLO - SIMULADA · sem dados de duelo ou do outro jogador",["Team 1: %s  |  Team 2: %s  |  %s"]="Equipe 1: %s  |  Equipe 2: %s  |  %s"},
+        koKR={["Both local duel observations agree · unranked"]="양측 로컬 결투 관측 일치 · 비평점",["Invitation expires in %d seconds"]="초대가 %d초 후 만료됩니다",["Private arena challenges and spectating  |  Retail only"]="비공개 투기장 도전 및 관전  |  Retail 전용",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="솔로 미리보기 - 시뮬레이션 · 결투 또는 상대 데이터 없음",["Team 1: %s  |  Team 2: %s  |  %s"]="1팀: %s  |  2팀: %s  |  %s"},
+        zhCN={["Both local duel observations agree · unranked"]="双方本地决斗观测一致 · 非排名",["Invitation expires in %d seconds"]="邀请将在 %d 秒后过期",["Private arena challenges and spectating  |  Retail only"]="私人竞技场挑战与观战  |  仅限 Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="单人预览 - 模拟 · 无决斗或对手数据",["Team 1: %s  |  Team 2: %s  |  %s"]="队伍 1：%s  |  队伍 2：%s  |  %s"},
+        zhTW={["Both local duel observations agree · unranked"]="雙方本機決鬥觀測一致 · 非排名",["Invitation expires in %d seconds"]="邀請將於 %d 秒後到期",["Private arena challenges and spectating  |  Retail only"]="私人競技場挑戰與觀戰  |  僅限 Retail",["SOLO PREVIEW - SIMULATED · no duel or peer data"]="單人預覽 - 模擬 · 無決鬥或對手資料",["Team 1: %s  |  Team 2: %s  |  %s"]="隊伍 1：%s  |  隊伍 2：%s  |  %s"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." war games/showdown: "..source)end
+        local key="Team 1: %s  |  Team 2: %s  |  %s"
+        assert(T.Format(key,"PlayerOne","PlayerTwo","ArenaName")==string.format(values[key],"PlayerOne","PlayerTwo","ArenaName"))
+        key="Invitation expires in %d seconds"
+        assert(T.Format(key,20)==string.format(values[key],20))
+    end
+    print("L04e1 War Games and Showdown: PASS (10 production catalogs)")
+end
