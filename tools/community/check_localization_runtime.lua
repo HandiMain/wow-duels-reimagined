@@ -710,3 +710,31 @@ do
     assert(T.HandbookFormat("Chapter %d/%d  |  %d/%d",1,12,1,2)=="Chapitre 1/12  |  1/2")
     print("French Handbook: PASS (24 spreads and independent reader)")
 end
+
+-- Complete authored Russian Handbook coverage against the live source table.
+do
+    local pref={addonLanguage="enUS",handbookLanguage="ruRU"}
+    local n={Settings={Get=function(k)return pref[k]end}}
+    GetLocale=function()return "enUS" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Locales/ruRU.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/UI/HandbookContent.lua"))("DR",n)
+    local T=n.Localization;assert(T.Initialize())
+    local allowedSame={}
+    local count=0
+    local function covered(source)
+        assert(type(source)=="string" and (T.HandbookText(source)~=source or allowedSame[source]),"Missing Russian Handbook key: "..tostring(source))
+        count=count+1
+    end
+    for _,chapter in ipairs(n.HandbookChapters(true))do
+        covered(chapter.short)
+        for _,spread in ipairs(chapter.spreads)do
+            for _,key in ipairs({"title","right","intro","note","tip"})do covered(spread[key])end
+            for _,step in ipairs(spread.steps)do covered(step[1]);covered(step[2])end
+        end
+    end
+    assert(count==276 and #n.HandbookChapters(false)==11)
+    assert(T.Text("Match History")=="Match History" and T.HandbookText("Match History")=="История дуэлей")
+    assert(T.HandbookFormat("Chapter %d/%d  |  %d/%d",1,12,1,2)=="Глава 1/12  |  1/2")
+    print("Russian Handbook: PASS (24 spreads and independent reader)")
+end
