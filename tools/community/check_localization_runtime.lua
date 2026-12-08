@@ -325,3 +325,17 @@ do
     assert(members[1].classFile=="WARRIOR" and members[1].assignedRole=="TANK" and members[1].name=="Warrior")
     print("Roster localization mock: PASS (localized labels, stable tokens and player name)")
 end
+
+-- Calendar/date strings use only the explicit display patterns; the
+-- timestamp and time basis are independent of the selected language.
+do
+    assert(T.Register("ltLT",{["%d %b %y %H:%M"]="%Y-%m-%d %H:%M",["Jan"]="Sau"}))
+    local stamp=1767225600
+    assert(T.Date("!%d %b %y %H:%M",stamp,os.date)=="2026-01-01 00:00")
+    assert(T.Date("!%b %d",stamp,os.date)=="Sau 01")
+    assert(T.Register("ltLT",{["%b %d"]="%Q"}))
+    assert(T.Date("!%b %d",stamp,os.date)==os.date("!%b %d",stamp))
+    assert(T.Date("!%b %d","bad",os.date)==nil)
+    assert(other.Localization.Date("!%b %d",stamp,os.date)==os.date("!%b %d",stamp))
+    print("Date localization: PASS (UTC, month labels, date order, invalid template fallback)")
+end

@@ -572,7 +572,8 @@ local function Graph(parent,owner)
             local idx=math.floor(1+(i-1)*(#points-1)/6+.5)
             local value=points[idx]
             Place(ticks[i],f,x0+plotW*(i-1)/6-24,h-17,48,15)
-            ticks[i]:SetText(dateFn and value.time and dateFn("!%b %d",value.time) or tostring(idx))
+            local label=value.time and ns.Localization and ns.Localization.Date and ns.Localization.Date("!%b %d",value.time,dateFn)
+            ticks[i]:SetText(label or dateFn and value.time and dateFn("!%b %d",value.time) or tostring(idx))
             ticks[i]:SetShown(i==1 or i==7 or plotW>=420 or i%2==1)
         end
         count=math.min(48,#points)

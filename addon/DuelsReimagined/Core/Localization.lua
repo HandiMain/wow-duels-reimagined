@@ -135,3 +135,38 @@ local function Format(language,english,...)
 end
 function T.Format(english,...)return Format(locale,english,...) end
 function T.HandbookFormat(english,...)return Format(T.GetHandbookLocale(),english,...) end
+
+-- Date display only. The caller retains the original epoch and UTC/local
+-- choice. Catalogs may rearrange calendar fields, not change that choice.
+-- Preserve the existing client-formatted output when no date key is supplied.
+local monthShort={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"}
+local datePatterns={
+    ["!%d %b %y %H:%M"]=true,["!%d %b %Y %H:%M"]=true,
+    ["!%b %d"]=true,["!%b %d, %Y"]=true,["%b %d, %Y"]=true,
+}
+function T.Date(pattern,epoch,formatter)
+    if not datePatterns[pattern] or type(epoch)~="number" or epoch~=epoch then return nil end
+    formatter=formatter or date
+    if type(formatter)~="function" then return nil end
+    local ok,original=pcall(formatter,pattern,epoch)
+    if not ok or type(original)~="string" then return nil end
+    local utc=pattern:sub(1,1)=="!"
+    local source=utc and pattern:sub(2) or pattern
+    local chosen=T.Text(source)
+    if not catalogs[locale] then return original end
+    -- Only supported calendar fields; reject a malformed translation.
+    if chosen:gsub("%%[YymdbHM]",""):find("%%") or chosen:find("!",1,true) then return original end
+    local failed=false
+    local rendered=chosen:gsub("%%([YymdbHM])",function(token)
+        local good,value=pcall(formatter,(utc and "!" or "").."%"..(token=="b" and "m" or token),epoch)
+        if not good or type(value)~="string" then failed=true;return "" end
+        if token=="b" then
+            local key=monthShort[tonumber(value)]
+            if not key then failed=true;return "" end
+            return T.Text(key)
+        end
+        return value
+    end)
+    if failed then return original end
+    return rendered
+end

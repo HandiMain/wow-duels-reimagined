@@ -1016,16 +1016,18 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
         Style.Skin(p,C.nav,{corner=10,edge=C.goldDim,shine=.18,shade=.16})
         if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedCalendarPopup") end
         local model,selected,minimum,deadline,callback,year,month,mode,historyDates
+        local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
+        local function F(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
         local months={"January","February","March","April","May","June","July","August","September","October","November","December"}
         local function At(f,x,y,w,h)
             f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
         end
         local function Text(txt,size,x,y,w,h,color)
-            local t=Style.Text(p,txt,size,color or C.text)
+            local t=Style.Text(p,L(txt),size,color or C.text)
             At(t,x,y,w,h);t:SetJustifyH("CENTER");t:SetJustifyV("MIDDLE");t:SetWordWrap(true);return t
         end
         local function Button(txt,x,y,w,h,primary)
-            local b=Style.Action(p,txt,"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
+            local b=Style.Action(p,L(txt),"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
             At(b,x,y,w,h);return b
         end
         local heading=Text("",16,48,8,238,30,C.pale)
@@ -1097,7 +1099,7 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
             local floorKey=MonthKey(minimum.year,minimum.month,minimum.day)
             local validMonth=model.CalendarMonth(year,month)
             if not validMonth then return end
-            heading:SetText(mode=="day" and months[month].." "..year or mode=="hour" and "Select hour" or "Select minute")
+            heading:SetText(mode=="day" and F("%s %d",L(months[month]),year) or L(mode=="hour" and "Select hour" or "Select minute"))
             prev:SetShown(mode=="day");nextMonth:SetShown(mode=="day")
             prev:SetEnabled(year*12+month>minimum.year*12+minimum.month);prev:SetAlpha(year*12+month>minimum.year*12+minimum.month and 1 or .4)
             local upper=historyDates and historyDates.maximum
@@ -1130,14 +1132,14 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
                 end
             end
             if historyDates then
-                note:SetText(next(historyDates.counts) and "Gold dots mark recorded duels (UTC)." or "No recorded dates match these filters.")
+                note:SetText(L(next(historyDates.counts) and "Gold dots mark recorded duels (UTC)." or "No recorded dates match these filters."))
                 return
             end
             hourText:SetText(string.format("%02d",selected.hour));minuteText:SetText(string.format("%02d",selected.minute))
             local why
             candidate,why=model.ResolveCalendar(selected.year,selected.month,selected.day,selected.hour,selected.minute,deadline)
             local times=candidate and model.GetSchedulePreview(candidate,deadline)
-            note:SetText(times and ("Local time: "..times.starts.."\nRegistration closes: "..times.closes) or why or "Choose a valid local time.")
+            note:SetText(times and F("Local time: %s\nRegistration closes: %s",times.starts,times.closes) or L(why or "Choose a valid local time."))
             confirm:SetEnabled(candidate~=nil and times~=nil);confirm:SetAlpha(candidate and times and 1 or .45)
         end
         local function Shift(n)
@@ -1175,7 +1177,7 @@ function Widgets.OpenCalendar(anchor,calendar,value,lead,onChoose,recorded)
             for _,control in ipairs(presets) do control:SetShown(history) end
             At(note,10,history and 250 or 282,314,history and 26 or 42)
             At(cancel,240,history and 313 or 334,84,30)
-            cancel.label:SetText(history and "Close" or "Cancel")
+            cancel.label:SetText(L(history and "Close" or "Cancel"))
             self._duelsAnchor=target
             year,month,mode=parts.year,parts.month,"day"
             self:SetFrameStrata(host:GetFrameStrata());self:SetFrameLevel(host:GetFrameLevel()+55)

@@ -74,6 +74,7 @@ end
 function H.Class(row) return row.opponentClass or (row.identity and row.identity.class) end
 function H.Date(row)
     if not ValidTime(row.time) or type(date)~="function" then return "—" end
+    if ns.Localization and ns.Localization.Date then return ns.Localization.Date("!%d %b %y %H:%M",row.time) or "—" end
     local ok,s=pcall(date,"!%d %b %y %H:%M",row.time)
     return ok and type(s)=="string" and s or "—"
 end

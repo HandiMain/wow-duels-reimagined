@@ -22,6 +22,7 @@ local function Fit(t,w,h,min)
     if S.ConstrainText then S.ConstrainText(t,math.max(1,w),h,min or 9) end
 end
 local function Date(t)
+    if ns.Localization and ns.Localization.Date then return ns.Localization.Date("!%b %d, %Y",t) or L("Date unavailable") end
     if t and type(date)=="function" then local ok,v=pcall(date,"!%b %d, %Y",t);if ok and type(v)=="string" then return v end end
     return L("Date unavailable")
 end

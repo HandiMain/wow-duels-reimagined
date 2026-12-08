@@ -36,6 +36,10 @@ local function Identity(t,row,data)
 end
 local function DateText(row)
     if type(row.time)~="number" or row.time<1 or row.time>4102444800 or type(date)~="function" then return L("Date not recorded") end
+    if ns.Localization and ns.Localization.Date then
+        local value=ns.Localization.Date("!%d %b %Y %H:%M",row.time)
+        return value and F("%s UTC",value) or L("Date not recorded")
+    end
     local ok,s=pcall(date,"!%d %b %Y %H:%M",row.time)
     return ok and type(s)=="string" and F("%s UTC",s) or L("Date not recorded")
 end

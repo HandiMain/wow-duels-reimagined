@@ -36,6 +36,7 @@ local function Line(p,color)
     local t=p:CreateTexture(nil,"BORDER");t:SetColorTexture(unpack(color));return t
 end
 local function Date(n)
+    if ns.Localization and ns.Localization.Date then return ns.Localization.Date("%b %d, %Y",n) or Tr("Date unavailable") end
     if not n or type(date)~="function" then return "Date unavailable" end
     local ok,v=pcall(date,"%b %d, %Y",n);return ok and v or "Date unavailable"
 end
@@ -378,7 +379,7 @@ function A.NewResults(parent)
         if r.score then finalText=finalText.."  ·  "..r.score end
         if r.finalForfeit then finalText=finalText.."  ·  Forfeit" end
         Put(versus,hero,x,79,tw,wide and 30 or 52,finalText)
-        Put(meta,hero,x,headerH-39,tw,33,Date(r.finishedAt).."  ·  "..tostring(r.count).." players  ·  Best of "..tostring(r.bestOf or "—"))
+        Put(meta,hero,x,headerH-39,tw,33,Fmt("%s  ·  %s players  ·  Best of %s",Date(r.finishedAt),tostring(r.count),tostring(r.bestOf or "—")))
         At(personal,shell,12,52+headerH+12,inside,ph)
         Put(personalTitle,personal,12,5,inside-24,29,"Your Performance")
         local placement=Placement(r)
