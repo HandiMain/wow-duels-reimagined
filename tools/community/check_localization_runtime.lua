@@ -914,3 +914,31 @@ do
     end
     print("L04c2 reward names and requirements: PASS (10 production catalogs)")
 end
+
+-- L04c3 Combat Review: evidence captions and format preservation.
+do
+    local expected={
+        deDE={["Observed spell events (%d)"]="Beobachtete Zauberereignisse (%d)",["Opponent - PEER REPORTED"]="Gegner - VOM GEGNER GEMELDET",["Recorded item level: %s"]="Erfasste Gegenstandsstufe: %s",["You - LOCAL"]="Du - LOKAL",["Health and resources were restricted or unavailable. No values are inferred."]="Gesundheits- und Ressourcenwerte waren eingeschränkt oder nicht verfügbar. Es werden keine Werte abgeleitet."},
+        frFR={["Observed spell events (%d)"]="Événements de sorts observés (%d)",["Opponent - PEER REPORTED"]="Adversaire - FOURNI PAR L'ADVERSAIRE",["Recorded item level: %s"]="Niveau d'objet enregistré : %s",["You - LOCAL"]="Vous - LOCAL",["Health and resources were restricted or unavailable. No values are inferred."]="Les valeurs de santé et de ressources étaient restreintes ou indisponibles. Aucune valeur n'est déduite."},
+        ruRU={["Observed spell events (%d)"]="Наблюдавшиеся события заклинаний (%d)",["Opponent - PEER REPORTED"]="Противник — ДАННЫЕ ОТ ПРОТИВНИКА",["Recorded item level: %s"]="Записанный уровень предметов: %s",["You - LOCAL"]="Вы — ЛОКАЛЬНЫЕ ДАННЫЕ",["Health and resources were restricted or unavailable. No values are inferred."]="Данные здоровья и ресурсов были ограничены или недоступны. Значения не вычисляются по догадкам."},
+        esES={["Observed spell events (%d)"]="Eventos de hechizos observados (%d)",["Opponent - PEER REPORTED"]="Oponente - DATOS DEL OPONENTE",["Recorded item level: %s"]="Nivel de objeto registrado: %s",["You - LOCAL"]="Tú - LOCAL",["Health and resources were restricted or unavailable. No values are inferred."]="Los datos de salud y recursos estaban restringidos o no disponibles. No se deduce ningún valor."},
+        esMX={["Observed spell events (%d)"]="Eventos de hechizos observados (%d)",["Opponent - PEER REPORTED"]="Oponente - DATOS DEL OPONENTE",["Recorded item level: %s"]="Nivel de objeto registrado: %s",["You - LOCAL"]="Tú - LOCAL",["Health and resources were restricted or unavailable. No values are inferred."]="Los datos de salud y recursos estaban restringidos o no disponibles. No se deduce ningún valor."},
+        itIT={["Observed spell events (%d)"]="Eventi di incantesimi osservati (%d)",["Opponent - PEER REPORTED"]="Avversario - DATI DELL'AVVERSARIO",["Recorded item level: %s"]="Livello oggetti registrato: %s",["You - LOCAL"]="Tu - LOCALE",["Health and resources were restricted or unavailable. No values are inferred."]="I dati di salute e risorse erano limitati o non disponibili. Nessun valore viene dedotto."},
+        ptBR={["Observed spell events (%d)"]="Eventos de feitiços observados (%d)",["Opponent - PEER REPORTED"]="Oponente - DADOS DO OPONENTE",["Recorded item level: %s"]="Nível de item registrado: %s",["You - LOCAL"]="Você - LOCAL",["Health and resources were restricted or unavailable. No values are inferred."]="Os dados de vida e recursos estavam restritos ou indisponíveis. Nenhum valor é inferido."},
+        koKR={["Observed spell events (%d)"]="관측된 주문 이벤트 (%d)",["Opponent - PEER REPORTED"]="상대 - 상대가 제공한 기록",["Recorded item level: %s"]="기록된 아이템 레벨: %s",["You - LOCAL"]="나 - 로컬 기록",["Health and resources were restricted or unavailable. No values are inferred."]="생명력 및 자원 정보가 제한되었거나 제공되지 않았습니다. 값을 추정하지 않습니다."},
+        zhCN={["Observed spell events (%d)"]="观测到的法术事件（%d）",["Opponent - PEER REPORTED"]="对手 - 对手报告",["Recorded item level: %s"]="已记录的物品等级：%s",["You - LOCAL"]="你 - 本地记录",["Health and resources were restricted or unavailable. No values are inferred."]="生命值和资源数据受限或不可用，不推断任何数值。"},
+        zhTW={["Observed spell events (%d)"]="觀測到的法術事件（%d）",["Opponent - PEER REPORTED"]="對手 - 對手回報",["Recorded item level: %s"]="已記錄的物品等級：%s",["You - LOCAL"]="你 - 本機紀錄",["Health and resources were restricted or unavailable. No values are inferred."]="生命力與資源資料受限或無法取得，不推斷任何數值。"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." review key: "..source)end
+        for _,source in ipairs({"Observed spell events (%d)","Recorded item level: %s"})do
+            assert(T.Format(source,17)==string.format(values[source],17),language.." review format: "..source)
+        end
+    end
+    print("L04c3 Combat Review evidence captions: PASS (10 production catalogs)")
+end
