@@ -507,3 +507,39 @@ do
     S.PaintRankNameplate(host,art,6,false,150);assert(not p.cover.shown and not p.label.shown)
     print("Rank nameplate localization: PASS (all seven ranks, lazy overlay reuse, resize, compact and English restoration)")
 end
+
+-- Production Lithuanian catalog: exercise every Handbook spread and the
+-- independent reader, with exact English source keys and isolated state.
+do
+    local n={}
+    local preference={addonLanguage="ltLT",handbookLanguage="ltLT"}
+    n.Settings={Get=function(k)return preference[k]end}
+    GetLocale=function()return "enUS" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/UI/HandbookContent.lua"))("DR",n)
+    local T=n.Localization
+    assert(T.GetLocale()=="enUS" and T.Text("Hall")=="Hall")
+    assert(T.Initialize() and T.GetLocale()=="ltLT" and T.CatalogStatus("ltLT")=="partial")
+    assert(T.Text("Hall")=="Dvikovų salė" and T.Text("Match History")=="Dvikovų istorija")
+    assert(T.Format("Showing %d-%d of %d • scroll for more",1,10,20)=="Rodoma 1–10 iš 20 • slink toliau")
+    local count=0
+    local function translated(source)
+        assert(type(source)=="string" and T.HandbookText(source)~=source,"Missing Lithuanian Handbook key: "..tostring(source))
+        count=count+1
+    end
+    for _,chapter in ipairs(n.HandbookChapters(true)) do
+        translated(chapter.short)
+        for _,spread in ipairs(chapter.spreads) do
+            for _,key in ipairs({"title","right","intro","note","tip"}) do translated(spread[key]) end
+            for _,step in ipairs(spread.steps) do translated(step[1]);translated(step[2]) end
+        end
+    end
+    assert(count==276 and #n.HandbookChapters(false)==11)
+    assert(T.HandbookFormat("Chapter %d/%d  |  %d/%d",1,12,1,2)=="Skyrius 1/12  |  1/2")
+    preference.handbookLanguage="enUS"
+    assert(T.HandbookText("Welcome")=="Welcome" and T.Text("Hall")=="Dvikovų salė")
+    preference.handbookLanguage="ltLT"
+    assert(T.HandbookText("Welcome")=="Sveiki")
+    print("Lithuanian production catalog: PASS (all 24 Handbook spreads, shared navigation, format and independent language fallback)")
+end

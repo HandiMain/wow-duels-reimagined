@@ -11,7 +11,8 @@
 # Shared client detection loads before any gameplay or settings module.
 Core\RuntimeSafety.lua
 Core\Localization.lua
-# Future locale catalogs load here, before any UI reads localized text.
+# Locale catalogs load before any UI reads localized text.
+Locales\ltLT.lua
 Core\Client.lua
 Core\PerformanceInspector.lua
 Core\CompetitiveScope.lua
