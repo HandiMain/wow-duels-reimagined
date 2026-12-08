@@ -36,24 +36,27 @@ end
 -- Literal component-scoped extraction from the approved 2026-12-08
 -- concept. Full-resolution RGBA art; only fixed DR letters are in pixels.
 -- Native score/name/health/cooldown data never appears in the texture.
-local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorConceptParts.png"
+local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorMetalwork.png"
 local REGIONS={
     scoreboard={2,834,2,163},
-    housing={840,998,2,94},
-    portrait={840,922,100,182},
+    housing={2,160,2,94},
+    portrait={166,248,2,84},
+    backing={166,246,90,170},
 }
+local ROW_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorPlayerMetalwork.png"
 local scoreSkins=setmetatable({},{__mode="k"})
 local rowSkins=setmetatable({},{__mode="k"})
 local function UV(tex,key,mirror)
     local r=REGIONS[key]
-    local l,h=r[1]/1024,r[2]/1024
+    local width=key=="scoreboard" and 1024 or 256
+    local l,h=r[1]/width,r[2]/width
     if mirror then l,h=h,l end
     tex:SetTexCoord(l,h,r[3]/256,r[4]/256)
 end
 local function Art(parent,key,layer,sublevel)
     local tex=parent:CreateTexture(nil,layer,nil,sublevel)
     tex:Hide()
-    local loaded=tex:SetTexture(ATLAS)
+    local loaded=tex:SetTexture(key=="scoreboard" and ATLAS or ROW_ATLAS)
     assert(loaded~=false)
     UV(tex,key,false)
     if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
@@ -72,9 +75,11 @@ local function RowSkin(row)
     local skin=rowSkins[row]
     if skin then return skin end
     local plate=Art(row.Bars,"housing","BACKGROUND",2)
-    local ring=Art(row.Circle,"portrait","OVERLAY",3)
-    ring:SetAllPoints(row.Circle.TrimOverlay)
-    skin={plate=plate,ring=ring};rowSkins[row]=skin
+    local backing=Art(row.Circle,"backing","BACKGROUND",0)
+    backing:SetSize(114,114);backing:SetPoint("CENTER",row.Circle,"CENTER",0,-2)
+    local ring=Art(row.Circle,"portrait","OVERLAY",4)
+    ring:SetSize(126,126);ring:SetPoint("CENTER",row.Circle,"CENTER",0,-2)
+    skin={plate=plate,ring=ring,backing=backing};rowSkins[row]=skin
     return skin
 end
 local function Points(region)
@@ -107,15 +112,17 @@ local function HideOriginal(saved,tex)
     end
     tex:SetAlpha(0)
 end
-local function Anchor(saved,region,points,width,justify)
+local function Anchor(saved,region,points,width,justify,height)
     local s=saved.regions[region]
     if not s then
         s={points=Points(region)}
         if width then s.width=Number(region:GetWidth());assert(s.width~=nil) end
+        if height then s.height=Number(region:GetHeight());assert(s.height~=nil) end
         if justify then s.justify=S.Plain(region:GetJustifyH(),nil,"string");assert(s.justify) end
         saved.regions[region]=s
     end
     if width then region:SetWidth(width) end
+    if height then region:SetHeight(height) end
     if justify then region:SetJustifyH(justify) end
     PutPoints(region,points)
 end
@@ -125,6 +132,7 @@ local function Restore(saved,anchors)
     if saved.skin then
         saved.skin.plate:Hide()
         if saved.skin.ring then saved.skin.ring:Hide() end
+        if saved.skin.backing then saved.skin.backing:Hide() end
     end
     for tex,a in pairs(saved.opacity) do pcall(tex.SetAlpha,tex,a) end
     -- Restore native child anchors even when Blizzard has already released
@@ -132,6 +140,7 @@ local function Restore(saved,anchors)
     for region,s in pairs(saved.regions) do
         pcall(function()
             if s.width then region:SetWidth(s.width) end
+            if s.height then region:SetHeight(s.height) end
             if s.justify then region:SetJustifyH(s.justify) end
             PutPoints(region,s.points)
         end)
@@ -164,20 +173,36 @@ local function PaintRow(row,saved,side)
     saved.skin=RowSkin(row)
     local health,power=row.Bars.HealthBar,row.Bars.PowerBar
     local plate=saved.skin.plate
-    UV(plate,"housing",side==2)
+    local left=side==1
+    local outer=left and "LEFT" or "RIGHT"
+    local inner=left and "RIGHT" or "LEFT"
+    local dir=left and 1 or -1
+    local top="TOP"..outer
+    -- Fit the original extracted compartments, rather than stretching them
+    -- around the narrow default bar geometry. Everything stays on the row.
+    UV(plate,"housing",not left)
     plate:ClearAllPoints()
-    plate:SetPoint("TOPLEFT",health,"TOPLEFT",side==1 and -10 or -14,32)
-    plate:SetPoint("BOTTOMRIGHT",power,"BOTTOMRIGHT",side==1 and 14 or 10,-55)
+    plate:SetSize(284,135)
+    plate:SetPoint(top,row,top,98*dir,-15)
     HideOriginal(saved,row.Bars.Overlay)
     HideOriginal(saved,row.Circle.TrimOverlay)
-    -- The old name started under the large portrait. Attach it to the
-    -- actual health bar, inset from the portrait on its own side.
+    Anchor(saved,health,{{top,row,top,121*dir,-51}},239,nil,28)
+    Anchor(saved,power,{{top,row,top,121*dir,-82}},239,nil,12)
+    -- Native AbsorbBar and its overshield remain anchored to HealthBar.
     Anchor(saved,row.Name,{
-        {"BOTTOMLEFT",health,"TOPLEFT",side==1 and 14 or 2,6},
-        {"BOTTOMRIGHT",health,"TOPRIGHT",side==1 and -2 or -14,6},
-    },nil,side==1 and "LEFT" or "RIGHT")
+        {"BOTTOMLEFT",health,"TOPLEFT",left and 14 or 3,6},
+        {"BOTTOMRIGHT",health,"TOPRIGHT",left and -3 or -14,6},
+    },nil,outer)
     if row.Name.ApplyFontObjects then row.Name:ApplyFontObjects() end
-    plate:Show();saved.skin.ring:Show()
+    -- Move the native tray root only; Blizzard continues positioning
+    -- its pooled cooldown icons and second offensive tray.
+    if row.DefensiveSpellTray then
+        Anchor(saved,row.DefensiveSpellTray,{{top,row,top,132*dir,-108}})
+    end
+    if row.RacialAbilityTracker then
+        Anchor(saved,row.RacialAbilityTracker,{{"CENTER",health,inner,17*dir,10}})
+    end
+    plate:Show();saved.skin.backing:Show();saved.skin.ring:Show()
 end
 local function Place(frame,root,point,scale,x,y)
     frame:SetScale(scale);frame:ClearAllPoints()

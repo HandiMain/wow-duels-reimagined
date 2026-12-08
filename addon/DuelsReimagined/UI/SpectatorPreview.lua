@@ -40,7 +40,7 @@ local function Bar(parent,w,h,r,g,b)
     local f=CreateFrame("StatusBar",nil,parent)
     f:SetSize(w,h);f:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     f:SetStatusBarColor(r,g,b);f:SetMinMaxValues(0,100);f:SetValue(100)
-    local bg=Texture(f,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(0,0,0,.8)
+    local bg=Texture(f,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(.075,.048,.03,.82)
     return f
 end
 local function Spell(parent,id,size,round)
@@ -95,7 +95,14 @@ local function Row(parent,side,index)
     local circle=CreateFrame("Frame",nil,row);row.Circle=circle
     circle:SetSize(119,119);circle:SetPoint("TOP"..outer,row,"TOP"..outer,10*dir,-10)
     circle:SetFrameLevel(row:GetFrameLevel()+10)
-    local icon=Texture(circle,"ARTWORK");icon:SetSize(74,74);icon:SetPoint("CENTER")
+    local icon=Texture(circle,"ARTWORK");icon:SetSize(108,108);icon:SetPoint("CENTER",0,-2)
+    -- Native commentator already masks its live class icon. Match that
+    -- circular silhouette in the independent preview stand-in.
+    if circle.CreateMaskTexture and icon.AddMaskTexture then
+        local mask=circle:CreateMaskTexture()
+        mask:SetAtlas("CircleMaskScalable");mask:SetAllPoints(icon)
+        icon:AddMaskTexture(mask)
+    end
     local atlas=type(GetClassAtlas)=="function" and GetClassAtlas(data[2])
     if atlas then icon:SetAtlas(atlas)
     elseif CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[data[2]] then
@@ -114,17 +121,28 @@ local function Row(parent,side,index)
     row.power=Bar(bars,161,13,.20,.43,.85)
     row.power:SetPoint("TOP"..outer,bars,"TOP"..outer,56*dir,-45)
     bars.HealthBar=row.health;bars.PowerBar=row.power
-    row.Name=Label(row,data[1],20)
+    row.Name=Label(row,data[1],23)
     row.Name:SetPoint("BOTTOM"..outer,bars,"TOP"..outer,40*dir,-10)
     row.Name:SetWidth(176);row.Name:SetJustifyH(outer)
-    Style.ConstrainText(row.Name,145,25,11,false)
+    Style.ConstrainText(row.Name,216,28,14,false)
+    -- Use a native readable name font, not the scoreboard display face.
+    if row.Name.SetFont then
+        local nameFont=ns.Fonts and ns.Fonts.Resolve("builtin:Arial Narrow") or STANDARD_TEXT_FONT
+        if nameFont then row.Name:SetFont(nameFont,23,"OUTLINE") end
+    end
     row.death=Label(row,"",18,C.muted);row.death:SetPoint("CENTER",row.health)
     row.trinket=Spell(circle,42292,40,true)
     row.trinket:SetPoint("CENTER",circle,"BOTTOM"..(left and "RIGHT" or "LEFT"),-30*dir,21)
+    -- Simulated racial icon is a fixture, never inferred in a live match.
+    local racials={59752,20594,7744,20589,58984,20572,26297,50613,20549,58984}
+    row.RacialAbilityTracker=Spell(row,racials[(side-1)*5+index],40,true)
+    row.DefensiveSpellTray=CreateFrame("Frame",nil,row)
+    row.DefensiveSpellTray:SetSize(148,36)
+    row.DefensiveSpellTray:SetPoint("TOP"..outer,row,"TOP"..outer,132*dir,-108)
     row.spells={}
     for k,id in ipairs(data[3]) do
-        local sp=Spell(row,id,32)
-        sp:SetPoint("TOP"..outer,row,"TOP"..outer,(132+(k-1)*37)*dir,-105)
+        local sp=Spell(row.DefensiveSpellTray,id,32)
+        sp:SetPoint("TOP"..outer,row.DefensiveSpellTray,"TOP"..outer,(k-1)*37*dir,0)
         row.spells[k]=sp
     end
     return row
@@ -161,6 +179,7 @@ local function Paint()
             row.classIcon:SetDesaturated(dead);row:SetAlpha(dead and .58 or 1)
             row.death:SetText(dead and "0%" or "")
             Cooldown(row.trinket,prep and 0 or math.max(0,18-((t+i*3)%25)))
+            Cooldown(row.RacialAbilityTracker,prep and 0 or math.max(0,12-((t+i*4)%23)))
             for k,sp in ipairs(row.spells) do
                 Cooldown(sp,prep and 0 or math.max(0,13-((t+i+k*4)%19)))
             end

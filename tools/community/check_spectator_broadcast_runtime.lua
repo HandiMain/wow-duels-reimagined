@@ -17,6 +17,7 @@ local function Frame(w,h,parent,kind)
     function f:SetAllPoints(p) if p then self.width,self.height=p:GetWidth(),p:GetHeight() end end
     function f:SetSize(x,y) self.width,self.height=x,y end
     function f:SetWidth(x) self.width=x end
+    function f:SetHeight(x) self.height=x end
     function f:SetFrameLevel(v) self.level=v end
     function f:GetFrameLevel() return self.level end
     function f:SetFrameStrata() end
@@ -78,7 +79,10 @@ assert(not V.Geometry(100,100,5) and not V.Geometry(1920,1080,6))
 local function Row(token)
     local f=Frame();f.Bars=Frame();f.Bars.Overlay=Frame();f.Circle=Frame()
     f.Circle.TrimOverlay=Frame()
-    f.Bars.HealthBar=Frame();f.Bars.PowerBar=Frame()
+    f.Bars.HealthBar=Frame(161,23);f.Bars.PowerBar=Frame(161,13)
+    f.Bars.HealthBar:SetPoint("TOPLEFT",f.Bars,"TOPLEFT",56,-21)
+    f.DefensiveSpellTray=Frame(148,36);f.DefensiveSpellTray:SetPoint("TOPLEFT",f,"TOPLEFT",132,-105)
+    f.RacialAbilityTracker=Frame(40,40);f.RacialAbilityTracker:SetPoint("CENTER",f.Circle,"BOTTOMLEFT",30,21)
     f.Name=Frame();f.Name:SetPoint("TOPLEFT",f,"TOPLEFT",12,-4)
     f.unitToken=token;return f
 end
@@ -110,6 +114,11 @@ assert(score.Dampener.Background.alpha==0 and score.Team1Name.justify=="CENTER")
 assert(score.Team1Name.width==174 and score.ScoreLeft.points[1][4]==-244)
 assert(a.Bars.Overlay.alpha==0 and a.Circle.TrimOverlay.alpha==0)
 assert(a.Name.points[1][2]==a.Bars.HealthBar and a.Name.justify=="LEFT")
+assert(a.Bars.HealthBar.width==239 and a.Bars.HealthBar.height==28)
+assert(a.Bars.HealthBar.points[1][2]==a and a.Bars.PowerBar.points[1][2]==a)
+assert(a.DefensiveSpellTray.points[1][2]==a and a.DefensiveSpellTray.points[1][5]==-108)
+assert(a.RacialAbilityTracker.points[1][2]==a.Bars.HealthBar)
+assert(root.unitFrames[2][1].Bars.HealthBar.points[1][1]=="TOPRIGHT")
 assert(a.unitToken=="a" and b.unitToken=="b")
 local oldScale=a.scale
 root.width,root.height=1920,1080;root.OnSizeChanged(root)
@@ -117,6 +126,8 @@ assert(a.scale~=oldScale,"responsive reflow")
 root:ClearUnitFrames()
 assert(a.scale==1 and #a.points==0 and a.Bars.Overlay.alpha==1 and a.Circle.TrimOverlay.alpha==1,"pool release restores style without resurrecting anchors")
 assert(a.Name.points[1][2]==a and a.Name.points[1][4]==12,"native child name anchor restored before pool reuse")
+assert(a.Bars.HealthBar.width==161 and a.Bars.HealthBar.height==23 and a.Bars.HealthBar.points[1][2]==a.Bars)
+assert(a.DefensiveSpellTray.points[1][5]==-105 and a.RacialAbilityTracker.points[1][2]==a.Circle)
 a.unitToken="new";root.unitFrames={{a},{b}}
 a:SetPoint("TOPLEFT",root,"TOPLEFT",20,-25)
 b:SetPoint("TOPRIGHT",root,"TOPRIGHT",-20,-25)
