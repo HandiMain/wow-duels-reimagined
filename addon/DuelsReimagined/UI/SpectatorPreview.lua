@@ -253,6 +253,7 @@ local function Build()
     end)
 end
 function P.Start(size,owner)
+    if owner=="options" and not ns.Client.IsRetail() then return false end
     if not V.IsEnabled() or V.IsLive() or ns.RuntimeSafety.Plain(InCombatLockdown())~=false then return false end
     if ns.WarGames and ns.WarGames.InArena() then return false end
     if ns.DuelDetection then
@@ -282,6 +283,7 @@ function P.Start(size,owner)
 end
 function P.TogglePause() if P.IsActive() and not optionsOwned then paused=not paused;return true end return false end
 function P.ShowOptions()
+    if not ns.Client.IsRetail() then return false end
     if P.IsActive() then return true end -- do not replace a manual rehearsal
     local ok,started=pcall(P.Start,5,"options")
     if not ok or not started then P.Stop();return false end

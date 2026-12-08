@@ -76,7 +76,11 @@ local function ModelReady(row)
     -- A late model callback must not reveal a different or recycled unit.
     if Read(UnitGUID,row.unit)~=row.guid then return end
     local id=Number(Read(row.model.GetModelFileID,row.model))
-    if not id or id<=0 then return end
+    if not id or id<=0 then
+        -- Legacy model widgets may expose a path rather than a file ID.
+        local path=Plain(Read(row.model.GetModel,row.model),"string")
+        if ns.Client.IsRetail() or not path or path=="" then return end
+    end
     row.ready=true
     row.icon:Hide()
     ModelAlpha(row)
@@ -159,8 +163,9 @@ local function Build()
         local r,g,b=blue and .20 or 1,blue and .53 or .21,blue and 1 or .09
         -- A restrained stage, not a full-screen team-color wash. Keep
         -- the approved metalwork; separate backdrop, floor and footlights.
-        local drape=Art(p,side,"drape");drape:SetSize(580,150)
-        drape:SetPoint("TOP",p,"TOP",0,76);drape:SetAlpha(.38)
+        local drape=Art(p,side,"drape");drape:SetSize(590,112)
+        drape:SetPoint("BOTTOM",p,"BOTTOM",0,-9);drape:SetAlpha(.72)
+        p.deck=drape
         p.light=Art(p,side,"glow");p.light:SetSize(575,258)
         p.light:SetPoint("BOTTOM",p,"BOTTOM",0,62);p.light:SetVertexColor(r*.58,g*.58,b*.58,.40)
         local floor=Art(p,side,"glow");floor:SetSize(590,86)
@@ -312,6 +317,7 @@ local function Render(teamNames,rosters,nextMode)
     for side,p in ipairs(panels) do
         p.title:SetText(teamNames[side] or "")
         local n=#rosters[side]
+        p.deck:SetWidth(math.max(160,n*116+10))
         for i,row in ipairs(p.rows) do
             local player=rosters[side][i]
             row:SetShown(player~=nil)

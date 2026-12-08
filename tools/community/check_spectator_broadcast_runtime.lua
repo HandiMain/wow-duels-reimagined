@@ -412,4 +412,24 @@ assert(ns.Motion.GetRuntimeState().active==0 and slot.scale==1 and slot.alpha==1
 P.Stop()
 assert(not I.IsActive() and not motionDriver.OnUpdate)
 Settings.Reset("reduceMotion")
-print("Spectator mock geometry, pooling, identity, fallback, preview, countdown and cinematic motion lifecycle: PASS")
+-- Forever rehearsal only: no native commentator driver or timer hooks.
+ns.Client.IsRetail=function() return false end
+active=true
+local originalNativeDriver=events.COMMENTATOR_ENTER_WORLD
+local originalNumbers=StartTimer_SetTexNumbers
+assert(loadfile("addon/DuelsReimagined/UI/SpectatorBroadcast.lua"))("DR",ns)
+assert(not ns.SpectatorBroadcast.IsLive())
+assert(events.COMMENTATOR_ENTER_WORLD==originalNativeDriver)
+assert(loadfile("addon/DuelsReimagined/UI/SpectatorIntro.lua"))("DR",ns)
+assert(StartTimer_SetTexNumbers==originalNumbers)
+C_Spell=nil
+GetSpellTexture=function(id) return id end
+CLASS_ICON_TCOORDS={MAGE={0,.25,0,.25},PALADIN={.25,.5,0,.25}}
+assert(loadfile("addon/DuelsReimagined/UI/SpectatorPreview.lua"))("DR",ns)
+local forever=ns.SpectatorPreview
+assert(not forever.ShowOptions(),"Retail-only options preview")
+assert(forever.Start(1) and ns.SpectatorIntro.IsActive())
+forever.Stop()
+assert(not forever.IsActive() and not ns.SpectatorIntro.IsActive())
+assert(ns.Motion.GetRuntimeState().active==0)
+print("Spectator mock geometry, pooling, identity, fallback, preview, countdown, cinematic motion and Forever rehearsal lifecycle: PASS")
