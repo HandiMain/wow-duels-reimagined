@@ -27,6 +27,11 @@ local function TestA()
     for i,m in ipairs(localized.moments) do assert(m.row==canonical.moments[i].row and m.ms==canonical.moments[i].ms and m.kind==canonical.moments[i].kind) end
     assert(A.Counterplay(rec,{id=999,ms=0},a,tr,fmt)=="TEST UNKNOWN")
     assert(A.Counterplay(rec,{id=8092,ms=0},a,tr,fmt):find("TEST TOOLS Shield, Fear",1,true))
+    local knowledge=ns.AbilityKnowledge
+    local category={tags={"offense","utility"}}
+    assert(knowledge.CategoryText(category)=="Offensive / Utility")
+    assert(knowledge.CategoryText(category,function(v)return ({Offensive="TEST OFFENSE",Utility="TEST UTILITY"})[v] or v end)=="TEST OFFENSE / TEST UTILITY")
+    assert(knowledge.CategoryText(category)=="Offensive / Utility" and category.tags[1]=="offense")
     assert(A.Role("forever",{id=47585})==6)
     local channel={client="forever",elapsed=12000,rows={
         {id=10797,ms=1000,name="Starshards",event="success",ref=1},

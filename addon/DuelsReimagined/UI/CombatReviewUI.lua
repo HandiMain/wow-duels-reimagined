@@ -18,7 +18,7 @@ function R.KnowledgeLines(client,id)
     local entry=K and K.Get(client,id)
     if not entry then return {L("Ability knowledge: Unknown"), L("Not researched for this client. Recorded events remain available.")},nil end
     local scope=entry.client=="retail" and "Retail" or "Forever"
-    local title=L(K.CategoryText(entry)).." | "..scope..(entry.rank and F(" | Rank %s",tostring(entry.rank)) or "")
+    local title=K.CategoryText(entry,L).." | "..scope..(entry.rank and F(" | Rank %s",tostring(entry.rank)) or "")
     return {"|cffffda8b"..L("Ability knowledge").."|r",title,L(entry.purpose)},entry
 end
 local function DisplayLabel(item)

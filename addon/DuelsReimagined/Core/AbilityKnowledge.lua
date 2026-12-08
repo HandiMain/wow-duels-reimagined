@@ -68,9 +68,10 @@ function K.Get(client,id)
     out.tags={};for i,v in ipairs(row.tags) do out.tags[i]=v end
     return out
 end
-function K.CategoryText(entry)
-    if not entry then return "Unknown" end
-    local out={};for _,v in ipairs(entry.tags) do out[#out+1]=names[v] or "Unknown" end
+function K.CategoryText(entry,translate)
+    translate=translate or function(v)return v end
+    if not entry then return translate("Unknown") end
+    local out={};for _,v in ipairs(entry.tags) do out[#out+1]=translate(names[v] or "Unknown") end
     return table.concat(out," / ")
 end
 function K.Count(client)
