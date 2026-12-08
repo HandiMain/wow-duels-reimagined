@@ -858,3 +858,34 @@ do
     end
     print("Chinese Handbooks: PASS (24 spreads per edition)")
 end
+
+-- L04c multilingual profile and reward presentation, including format tokens.
+do
+    local expected={
+        deDE={["Peak Rating"]="Höchste Wertung",["Achievement Points"]="Erfolgspunkte",["Resets in %dh %02dm"]="Reset in %d Std. %02d Min.",["Duelist Collections"]="Duellantensammlungen",["Complete %d eligible duels."]="Schließe %d anrechenbare Duelle ab."},
+        frFR={["Peak Rating"]="Cote maximale",["Achievement Points"]="Points de hauts faits",["Resets in %dh %02dm"]="Réinitialisation dans %d h %02d min",["Duelist Collections"]="Collections du duelliste",["Complete %d eligible duels."]="Terminez %d duels admissibles."},
+        ruRU={["Peak Rating"]="Максимальный рейтинг",["Achievement Points"]="Очки достижений",["Resets in %dh %02dm"]="Сброс через %d ч %02d мин",["Duelist Collections"]="Коллекции дуэлянта",["Complete %d eligible duels."]="Завершите %d подходящих дуэлей."},
+        esES={["Peak Rating"]="Índice máximo",["Achievement Points"]="Puntos de logro",["Resets in %dh %02dm"]="Se reinicia en %d h %02d min",["Duelist Collections"]="Colecciones de duelista",["Complete %d eligible duels."]="Completa %d duelos válidos."},
+        esMX={["Peak Rating"]="Índice máximo",["Achievement Points"]="Puntos de logro",["Resets in %dh %02dm"]="Se reinicia en %d h %02d min",["Duelist Collections"]="Colecciones de duelista",["Complete %d eligible duels."]="Completa %d duelos válidos."},
+        itIT={["Peak Rating"]="Indice massimo",["Achievement Points"]="Punti impresa",["Resets in %dh %02dm"]="Ripristino tra %d h %02d min",["Duelist Collections"]="Collezioni del duellante",["Complete %d eligible duels."]="Completa %d duelli idonei."},
+        ptBR={["Peak Rating"]="Índice máximo",["Achievement Points"]="Pontos de conquista",["Resets in %dh %02dm"]="Renova em %d h %02d min",["Duelist Collections"]="Coleções de duelista",["Complete %d eligible duels."]="Conclua %d duelos válidos."},
+        koKR={["Peak Rating"]="최고 평점",["Achievement Points"]="업적 점수",["Resets in %dh %02dm"]="%d시간 %02d분 후 초기화",["Duelist Collections"]="결투사 수집품",["Complete %d eligible duels."]="인정되는 결투 %d회를 완료하세요."},
+        zhCN={["Peak Rating"]="最高等级分",["Achievement Points"]="成就点数",["Resets in %dh %02dm"]="%d 小时 %02d 分钟后重置",["Duelist Collections"]="决斗者收藏",["Complete %d eligible duels."]="完成 %d 场符合条件的决斗。"},
+        zhTW={["Peak Rating"]="最高積分",["Achievement Points"]="成就點數",["Resets in %dh %02dm"]="%d 小時 %02d 分鐘後重設",["Duelist Collections"]="決鬥者收藏",["Complete %d eligible duels."]="完成 %d 場符合條件的決鬥。"},
+    }
+    for language,values in pairs(expected) do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." profile/reward key: "..source)end
+        for _,source in ipairs({"Complete %d eligible duels.","Resets in %dh %02dm"})do
+            local value=values[source]
+            local output=string.format(value,7,3)
+            assert(T.Format(source,7,3)==output,language.." format fallback: "..source)
+        end
+        assert(T.Text("Unregistered player supplied text")=="Unregistered player supplied text")
+    end
+    print("L04c profile and reward captions: PASS (10 production catalogs)")
+end
