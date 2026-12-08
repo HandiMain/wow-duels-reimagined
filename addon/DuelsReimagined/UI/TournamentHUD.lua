@@ -38,13 +38,13 @@ function B.Project(p)
         (not m or not p.match or p.match.id~=m.id) then
         local j=ns.TournamentJourney and ns.TournamentJourney.Project(p)
         if j then
-            return {title=p.event.draft.name,round=j.round,left=p.member.name or "You",right="Awaiting opponent",
+            return {title=p.event.draft.name,round=j.round,left=p.member.name or "You",right="Awaiting opponent",leftCaption=not p.member.name,rightCaption=true,
                 bestOf=v.bestOf,score=0,opponentScore=0,game=1,status=j.status,key=p.event.id..":waiting",
                 scope=p.scope,viewer=p.role,canPlay=false,waiting=true}
         end
     end
     if not m then
-        return {title=p.event.draft.name,round="Tournament",left="Awaiting match",right="Awaiting match",
+        return {title=p.event.draft.name,round="Tournament",left="Awaiting match",right="Awaiting match",leftCaption=true,rightCaption=true,
             bestOf=v.bestOf,score=0,opponentScore=0,game=1,status="Waiting for next match",key=p.event.id..":waiting",
             scope=p.scope,broadcast=p.broadcast,canPlay=false,viewer=p.role}
     end
@@ -82,7 +82,7 @@ function B.Project(p)
         status="Reconnecting "..string.format("%02d:%02d",math.floor(offline.remaining/60),offline.remaining%60)
     end
     return {title=p.event.draft.name,round=Round({round=m.round,roundCount=#rows}),bestOf=best,
-        game=sa+sb+1,left=names[left] or "Awaiting player",right=names[right] or "Awaiting player",
+        game=sa+sb+1,left=names[left] or "Awaiting player",right=names[right] or "Awaiting player",leftCaption=not names[left],rightCaption=not names[right],
         score=sa,opponentScore=sb,status=status,key=p.event.id..":"..m.id,scope=p.scope,
         own=not not own,matchID=m.id,canPlay=not private and v.state=="running",broadcast=p.broadcast,viewer=p.role,
         readyCount=p.readyCount or 0,leftGuid=left,rightGuid=right,
@@ -152,7 +152,7 @@ local function Build()
     local opponentScore=Text(front,506,67,44,34,24,C.text)
     local game=Text(front,173,113,166,23,12,C.pale)
     local status=Text(front,340,110,220,29,17,C.gold)
-    local sim=S.Action(front,"Simulate game","footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
+    local sim=S.Action(front,Tr("Simulate game"),"footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     At(sim,front,574,113,149,23)
     sim:SetScript("OnClick",function()
         if editing or not ns.DuelHUD or not ns.DuelHUD.IsTournamentHUDActive() then return end
@@ -201,11 +201,12 @@ local function Paint(m)
     fields.title:SetText(m.owner=="showdown" and Tr(m.title) or m.title)
     local round=m.round and m.round:match("^Round of (%d+)$")
     fields.format:SetText(m.owner=="showdown" and Fmt("BEST OF %d",m.bestOf) or Fmt("%s  -  Best of %d",round and Fmt("Round of %d",tonumber(round)) or Tr(m.round or ""),m.bestOf))
-    fields.left.name:SetText(m.left);fields.right.name:SetText(m.right)
+    fields.left.name:SetText(m.leftCaption and Tr(m.left) or m.left);fields.right.name:SetText(m.rightCaption and Tr(m.right) or m.right)
     fields.score:SetText(m.waiting and "—" or tostring(m.score));fields.opponentScore:SetText(m.waiting and "—" or tostring(m.opponentScore))
     fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and Fmt("Round %d of %d",m.game,m.bestOf) or Fmt("Game %d",m.game)))
     if m.waiting then fields.game:SetText("")end
-    fields.status:SetText(Tr(m.status))
+    local reconnect=m.status and m.status:match("^Reconnecting (%d%d:%d%d)$")
+    fields.status:SetText(reconnect and Fmt("Reconnecting %s",reconnect) or Tr(m.status))
     fields.test:SetText(Tr(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
@@ -321,7 +322,7 @@ function B.ShowShowdownLive(s,status)
     if editing or shownModel and shownModel.owner~="showdown" or not s or s.scope~="SHOWDOWN" or
         not s.me or not s.peer or not s.id or (s.bestOf~=3 and s.bestOf~=5) then return false end
     return B.Show({scope="SHOWDOWN",owner="showdown",title="SHOWDOWN",round="Round "..s.round,
-        bestOf=s.bestOf,game=s.round,left=s.me.name or "You",right=s.peer.name or "Opponent",
+        bestOf=s.bestOf,game=s.round,left=s.me.name or "You",right=s.peer.name or "Opponent",leftCaption=not s.me.name,rightCaption=not s.peer.name,
         leftGuid=s.me.guid,rightGuid=s.peer.guid,score=s.score,opponentScore=s.opponentScore,
         status=status,canPlay=false})
 end

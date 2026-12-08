@@ -27,7 +27,7 @@ function O.Control(p,m)
     local function Match(id)
         if not id then return nil end
         for _,round in ipairs(b and b.rounds or {})do for _,r in ipairs(round)do
-            if r.id==id then return Name(r.a).." vs "..Name(r.b) end
+            if r.id==id then return Fmt("%s vs %s",Name(r.a),Name(r.b)) end
         end end
     end
     for _,round in ipairs(b and b.rounds or {})do for _,r in ipairs(round)do
@@ -38,7 +38,7 @@ function O.Control(p,m)
         if kind=="warning" then c.issues=c.issues+1 end
     end
     if p.offline then
-        Add("Participant disconnected",Name(p.offline.player).." · "..Clock(p.offline.remaining)..L(" remaining"),"warning","brackets")
+        Add("Participant disconnected",Fmt("%s · %s remaining",Name(p.offline.player),Clock(p.offline.remaining)),"warning","brackets")
     end
     if b and b.dispute then Add("Result disputed",Match(b.dispute.match) or L("Review the bracket and recovery controls."),"warning","brackets")end
     if p.held then Add("Tournament paused",L("Matching participant acknowledgements required before resuming."),"warning","resume")end
@@ -53,9 +53,9 @@ function O.Control(p,m)
         elseif p.selected then Add("Match available to assign",Match(p.selected) or L("Open the current bracket."),"info","assign")end
         if type(p.readyCount)=="number" and p.readyCount>0 then Add("Ready bracket matches",tostring(p.readyCount),"info","brackets")end
     elseif not b then
-        if m.ready then Add("Scheduled start reached",string.format(L("%d checked in"),m.checked),m.checked<2 and "warning" or "info","start")
-        elseif m.checking then Add("Check-in open",string.format(L("%d of %d checked in"),m.checked,c.participants),"info",nil)
-        else Add("Registration",m.state,"info",nil)end
+        if m.ready then Add("Scheduled start reached",Fmt("%d checked in",m.checked),m.checked<2 and "warning" or "info","start")
+        elseif m.checking then Add("Check-in open",Fmt("%d of %d checked in",m.checked,c.participants),"info",nil)
+        else Add("Registration",Tr(m.state),"info",nil)end
     end
     -- First available recommendation only; actions remain owned and gated
     -- by O.Project and TournamentSession, never by this display.
@@ -93,17 +93,17 @@ function O.Project(p,query,filter)
             m.rows[#m.rows+1]={guid=r.guid,name=r.name,level=r.level,classFile=r.classFile or r.class,status=status,key=key,checkedIn=r.checkedIn,remaining=offline and p.offline.remaining or nil}
         end
     end
-    if p.offline then m.notices[#m.notices+1]={text=(p.names and p.names[p.offline.player] or "Participant").." disconnected · "..Clock(p.offline.remaining).." remaining",kind="warning"} end
-    if bracket and bracket.dispute then m.notices[#m.notices+1]={text="A match result needs review.",kind="warning"} end
-    if complete then m.notices[#m.notices+1]={text=(p.scope=="TOURNAMENT" and not p.finalized and "Reported winner: " or "Champion: ")..(p.names and p.names[bracket.champion] or "Unavailable"),kind="info"}
+    if p.offline then m.notices[#m.notices+1]={text=Fmt("%s disconnected · %s remaining",p.names and p.names[p.offline.player] or Tr("Participant"),Clock(p.offline.remaining)),kind="warning"} end
+    if bracket and bracket.dispute then m.notices[#m.notices+1]={text=Tr("A match result needs review."),kind="warning"} end
+    if complete then m.notices[#m.notices+1]={text=Fmt(p.scope=="TOURNAMENT" and not p.finalized and "Reported winner: %s" or "Champion: %s",p.names and p.names[bracket.champion] or Tr("Unavailable")),kind="info"}
     elseif bracket then
         local featured
         for _,round in ipairs(bracket.rounds or {}) do for _,match in ipairs(round) do if match.id==p.featured then featured=match end end end
-        if featured then m.notices[#m.notices+1]={text="Featured: "..(p.names[featured.a] or "Unknown").." vs "..(p.names[featured.b] or "Unknown"),kind="info"} end
-        m.notices[#m.notices+1]={text=tostring(p.readyCount or 0).." matches ready.",kind="info"}
+        if featured then m.notices[#m.notices+1]={text=Fmt("Featured: %s vs %s",p.names[featured.a] or Tr("Unknown"),p.names[featured.b] or Tr("Unknown")),kind="info"} end
+        m.notices[#m.notices+1]={text=Fmt("%d matches ready.",p.readyCount or 0),kind="info"}
     else
-        m.notices[#m.notices+1]={text=ready and (private and "Scheduled start reached. Start when entrants are checked in." or "Scheduled start reached. Start the test bracket when ready.") or checking and "Check-in is open." or "Check-in opens in "..Clock(d.startAt-1800-now)..".",kind="info"}
-        m.notices[#m.notices+1]={text=math.max(0,d.capacity-p.event.count).." slots remaining ("..p.event.count.." / "..d.capacity..").",kind="info"}
+        m.notices[#m.notices+1]={text=ready and Tr(private and "Scheduled start reached. Start when entrants are checked in." or "Scheduled start reached. Start the test bracket when ready.") or checking and Tr("Check-in is open.") or Fmt("Check-in opens in %s.",Clock(d.startAt-1800-now)),kind="info"}
+        m.notices[#m.notices+1]={text=Fmt("%d slots remaining (%d / %d).",math.max(0,d.capacity-p.event.count),p.event.count,d.capacity),kind="info"}
     end
     local function Add(key,label,enabled,reason,primary,test)
         m.actions[#m.actions+1]={key=key,label=label,enabled=enabled==true,reason=reason,primary=primary,test=test}
@@ -186,7 +186,7 @@ end
 local function AttentionMessages(model,feedback)
     local items={}
     for _,r in ipairs(model.control and model.control.rows or model.notices)do items[#items+1]=r end
-    if feedback and feedback~="" then items[#items+1]={text=feedback,kind="info"}end
+    if feedback and feedback~="" then items[#items+1]={text=Tr(feedback),kind="info"}end
     if #items==0 then items[1]={text=L("No current alerts."),kind="info"}end
     return items
 end
@@ -195,7 +195,7 @@ function O.AttentionHeight(model,feedback)
 end
 function O.PaintAttention(f,model,feedback,w)
     local c=model.control
-    Heading(f,w,c and (L("Requires Your Attention").." ("..c.issues..")") or L("Alerts & Notices"))
+    Heading(f,w,c and Fmt("Requires Your Attention (%d)",c.issues) or L("Alerts & Notices"))
     local y=50
     local items=AttentionMessages(model,feedback)
     for i,t in ipairs(f.rows)do
@@ -220,7 +220,7 @@ function O.PaintAttention(f,model,feedback,w)
         t.frame:SetShown(shown)
         if shown then
             At(t.frame,f,12+((i-1)%cols)*(cw+8),y+math.floor((i-1)/cols)*54,cw,48)
-            local color=labels[i]==L("Issues") and c.issues>0 and red or i==2 and green or C.pale
+            local color=i==#labels and c.issues>0 and red or i==2 and green or C.pale
             Text(t.value,t.frame,4,0,cw-8,27,tostring(vals[i]),color,18)
             Text(t.label,t.frame,4,27,cw-8,17,labels[i],C.muted,10)
         end
@@ -409,9 +409,9 @@ function O.New(parent,callbacks)
         ns.Tooltips.Bind(row.button,function(self)
             local item=self.item;if not item then return end
             local metadata=self.metadata
-            local description=item.remaining and ("Disconnected. "..Clock(item.remaining).." remaining.") or item.key=="checked" and "Checked in for this tournament." or "Registered, not yet checked in."
-            if metadata and metadata.source then description=description.."\nClass: "..Cards.ClassLabel(metadata.class).." ("..metadata.source..")" end
-            if metadata and metadata.familiar then description=description.."\n* Familiar opponent: your local duel history." end
+            local description=item.remaining and Fmt("Disconnected. %s remaining.",Clock(item.remaining)) or Tr(item.key=="checked" and "Checked in for this tournament." or "Registered, not yet checked in.")
+            if metadata and metadata.source then description=description.."\n"..Fmt("Class: %s (%s)",Cards.ClassLabel(metadata.class),Tr(metadata.source)) end
+            if metadata and metadata.familiar then description=description.."\n"..Tr("* Familiar opponent: your local duel history.") end
             return {title=item.name,detail=description}
         end)
     end
@@ -458,7 +458,7 @@ function O.New(parent,callbacks)
                 end
                 model=nextModel
                 SetOffset(offset);bar:Refresh()
-                timer:SetText(model.timer)
+                timer:SetText(Tr(model.timer))
                 O.PaintAttention(notices,model,notices.feedback,notices:GetWidth())
             end
             ArmClock()
@@ -481,9 +481,9 @@ function O.New(parent,callbacks)
         local d=p.event.draft;local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
         local detailsW=wide and base-(showComposition and (compW+560) or 560) or base-160
         Text(title,hero,155,3,detailsW,42,d.name,C.pale,21)
-        local vals={d.location,"Single elimination (Best of "..d.bestOf..")",p.event.count.." / "..d.capacity.." Players",
-            "Starts: "..(times and times.starts or d.startUTC.." UTC"),
-            "Registration closes: "..(times and times.closes or "Unavailable")}
+        local vals={d.location,Fmt("Single elimination (Best of %d)",d.bestOf),Fmt("%d / %d Players",p.event.count,d.capacity),
+            Fmt("Starts: %s",times and times.starts or Fmt("%s UTC",tostring(d.startUTC))),
+            Fmt("Registration closes: %s",times and times.closes or Tr("Unavailable"))}
         for i,row in ipairs(detail) do
             local x,y=155,44+(i-1)*23
             if wide and i==3 then x=470;y=67 end
@@ -495,21 +495,21 @@ function O.New(parent,callbacks)
         clock.plate:SetStyle((model.registration or model.checking) and "organizerClockGreen" or "organizerClockNeutral")
         At(clockRule,clock,14,42,cw-28,1);clockRule:SetShown(wide)
         if wide then
-            Text(state,clock,10,4,cw-20,38,model.state,(model.registration or model.checking) and green or C.pale,17)
-            Text(timerLabel,clock,15,45,cw-30,27,model.timerLabel)
-            Text(timer,clock,40,70,cw-80,52,model.timer,C.pale,22)
+            Text(state,clock,10,4,cw-20,38,Tr(model.state),(model.registration or model.checking) and green or C.pale,17)
+            Text(timerLabel,clock,15,45,cw-30,27,Tr(model.timerLabel))
+            Text(timer,clock,40,70,cw-80,52,Tr(model.timer),C.pale,22)
             At(l,clock,12,76,28,38);At(r,clock,cw-40,76,28,38)
         else
-            Text(state,clock,10,2,cw*.47,30,model.state,C.pale)
-            Text(timerLabel,clock,10,33,cw*.47,24,model.timerLabel)
-            Text(timer,clock,cw*.49,3,cw*.49,58,model.timer,C.pale,22)
+            Text(state,clock,10,2,cw*.47,30,Tr(model.state),C.pale)
+            Text(timerLabel,clock,10,33,cw*.47,24,Tr(model.timerLabel))
+            Text(timer,clock,cw*.49,3,cw*.49,58,Tr(model.timer),C.pale,22)
             l:Hide();r:Hide()
         end
         l:SetShown(wide);r:SetShown(wide)
     end
     local function PaintStages(p,base,wide,stageY,stageH)
         At(stages,f,0,stageY,base,stageH)
-        Text(stageTitle,stages,12,8,wide and 174 or base-24,wide and 52 or 31,"Tournament Stage",C.pale,16)
+        Text(stageTitle,stages,12,8,wide and 174 or base-24,wide and 52 or 31,Tr("Tournament Stage"),C.pale,16)
         local start=wide and 192 or 12;local sw=(base-start-12-3*10)/4
         local labels={model.registration and "Open" or "Closed",p.bracket and "Complete" or model.ready and "Closed" or model.checking and "Open" or "Not open",p.bracket and "Drawn" or model.ready and "Ready to draw" or "Not drawn",model.complete and "Complete" or p.bracket and "In progress" or "Not started"}
         for i,row in ipairs(stageRows) do
@@ -520,8 +520,8 @@ function O.New(parent,callbacks)
             At(row.frame,stages,start+(i-1)*(sw+10),y,sw,wide and 52 or 72)
             row.frame.plate:SetStyle(style)
             At(row.light,row.frame,5,16,19,19);row.light:SetVertexColor(unpack(active and green or done and C.gold or C.muted))
-            Text(row.title,row.frame,23,1,sw-28,28,row.name,active and green or C.pale,13)
-            Text(row.status,row.frame,23,28,sw-28,22,labels[i],active and green or C.muted,12)
+            Text(row.title,row.frame,23,1,sw-28,28,Tr(row.name),active and green or C.pale,13)
+            Text(row.status,row.frame,23,28,sw-28,22,Tr(labels[i]),active and green or C.muted,12)
             if i<4 then At(links[i],stages,start+i*sw+(i-1)*10,y+25,10,2);links[i]:SetAlpha((done or active) and .9 or .35) end
         end
     end
@@ -540,9 +540,9 @@ function O.New(parent,callbacks)
         At(placeholder,searchHousing,9,0,searchW-18,34);placeholder:SetShown(query=="")
         listW=left-24
         local headerY=compact and 52 or 90
-        Text(headers[1],roster,22,headerY,listW*.46-10,22,"Player")
-        Text(headers[2],roster,12+listW*.46,headerY,listW*.20,22,"Class / level")
-        Text(headers[3],roster,12+listW*.67,headerY,listW*.31,22,"Status")
+        Text(headers[1],roster,22,headerY,listW*.46-10,22,Tr("Player"))
+        Text(headers[2],roster,12+listW*.46,headerY,listW*.20,22,Tr("Class / level"))
+        Text(headers[3],roster,12+listW*.67,headerY,listW*.31,22,Tr("Status"))
         At(list,roster,12,headerY+22,listW,rowCount*rowHeight)
         SetOffset(offset);bar:Refresh()
     end
@@ -598,7 +598,7 @@ function O.New(parent,callbacks)
         PaintRoster(p,wide,rosterY,left,rosterH)
         PaintActions(p,ax,ay,right,actionH)
         At(notices,f,ax,noteY,right,noteH);notices.feedback=feedback;O.PaintAttention(notices,model,feedback,right)
-        Text(footer,f,0,bottom+6,base,36,p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start.",C.muted,13)
+        Text(footer,f,0,bottom+6,base,36,Tr(p.scope=="TOURNAMENT" and "Tournament results do not affect rating." or p.scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST · Results do not affect rating." or "LOCAL TEST  ·  Test controls are temporary. The schedule follows server time until the start."),C.muted,13)
         if current.bracket or model.ready then StopClock() else ArmClock() end
         return total*scale
     end

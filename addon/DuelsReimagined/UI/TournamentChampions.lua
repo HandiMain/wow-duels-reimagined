@@ -41,12 +41,16 @@ local function Date(n)
     local ok,v=pcall(date,"%b %d, %Y",n);return ok and v or "Date unavailable"
 end
 local function Placement(r)
-    if not r.played then return "Organizer",C.muted end
-    if r.placement==1 then return "Champion",GOLD end
-    if r.placement==2 then return "Runner-up",SILVER end
-    if r.placement==4 then return "Top 4",BRONZE end
-    if r.placement then return "Top "..r.placement,C.text end
-    return "Unavailable",C.muted
+    if not r.played then return Tr("Organizer"),C.muted end
+    if r.placement==1 then return Tr("Champion"),GOLD end
+    if r.placement==2 then return Tr("Runner-up"),SILVER end
+    if r.placement==4 then return Tr("Top 4"),BRONZE end
+    if r.placement then return Fmt("Top %d",r.placement),C.text end
+    return Tr("Unavailable"),C.muted
+end
+function A.RoundLabel(value)
+    local n=type(value)=="string" and value:match("^Round of (%d+)$")
+    return n and Fmt("Round of %d",tonumber(n)) or Tr(value or "")
 end
 function A.Project(rows)
     local m={rows={},played=0,won=0,hosted=0}
@@ -210,9 +214,9 @@ function A.New(parent,onResults)
         local labelY=g.compact and 93 or 17
         local valueY=g.compact and 114 or 39
         local valueH=g.compact and 26 or 48
-        Put(row.placeLabel,row,g.placementX,labelY,g.placementW,21,"Your placement")
-        Put(row.place,row,g.placementX,valueY,g.placementW,valueH,Tr(placement),color)
-        Put(row.champLabel,row,g.championX,labelY,g.championW,21,"Champion")
+        Put(row.placeLabel,row,g.placementX,labelY,g.placementW,21,Tr("Your placement"))
+        Put(row.place,row,g.placementX,valueY,g.placementW,valueH,placement,color)
+        Put(row.champLabel,row,g.championX,labelY,g.championW,21,Tr("Champion"))
         Put(row.champ,row,g.championX,valueY,g.championW,valueH,r.champion)
         if S.ConstrainText then
             S.ConstrainText(row.champ,g.championW,valueH,13)
@@ -242,8 +246,8 @@ function A.New(parent,onResults)
         local total=count==0 and contentH or wide and contentH or contentH+sidebarH+22
         root:SetScale(scale);At(root,parent,0,0,base,total);At(shell,root,0,0,base,total);root:Show()
         At(mark,shell,12,9,35,31)
-        Put(heading,shell,53,5,base-240,42,"Hall of Champions")
-        Put(scopeText,shell,base-187,5,175,42,scope=="SIMULATED" and "LOCAL TEST" or scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST" or "Personal Archive")
+        Put(heading,shell,53,5,base-240,42,Tr("Hall of Champions"))
+        Put(scopeText,shell,base-187,5,175,42,Tr(scope=="SIMULATED" and "LOCAL TEST" or scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST" or "Personal Archive"))
         -- The short, softly lit ornament is not a horizontal panel boundary.
         RuleAt(rule,shell,count==0 and base*.23 or 12, count==0 and 40 or 48,count==0 and base*.54 or base-24,count==0)
         emptyHeader:SetShown(count==0)
@@ -255,9 +259,9 @@ function A.New(parent,onResults)
             At(scene,empty,0,0,ew,artH)
             At(topFade,empty,0,0,ew,math.min(52,artH*.18))
             At(fade,empty,0,artH-18,ew,22)
-            Put(emptyTitle,empty,12,artH+8,ew-24,42,reason and "Tournament history unavailable" or "NO COMPLETED TOURNAMENTS RECORDED")
+            Put(emptyTitle,empty,12,artH+8,ew-24,42,Tr(reason and "Tournament history unavailable" or "NO COMPLETED TOURNAMENTS RECORDED"))
             RuleAt(emptyRule,empty,ew*.24,artH+56,ew*.52)
-            Put(emptyNote,empty,20,artH+65,ew-40,38,reason and "Your saved archive could not be read." or "Completed tournaments will appear here once they finish.")
+            Put(emptyNote,empty,20,artH+65,ew-40,38,Tr(reason and "Your saved archive could not be read." or "Completed tournaments will appear here once they finish."))
         else
             At(hero,shell,12,58,leftW,188)
             local artW=math.min(leftW*.43,420)
@@ -265,16 +269,16 @@ function A.New(parent,onResults)
             local tx=edge+10;local tw=leftW-tx-12
             local hasLaurels=tw>=310
             local inset=hasLaurels and 34 or 0
-            Put(heroCaption,hero,tx,12,tw,30,m.best and "YOUR BEST RESULT" or "YOUR TOURNAMENT LEGACY")
+            Put(heroCaption,hero,tx,12,tw,30,Tr(m.best and "YOUR BEST RESULT" or "YOUR TOURNAMENT LEGACY"))
             RuleAt(heroRule,hero,tx+tw*.12,48,tw*.76,true)
             heroLaurelL:SetShown(hasLaurels);heroLaurelR:SetShown(hasLaurels)
             At(heroLaurelL,hero,tx,72,30,35)
             At(heroLaurelR,hero,leftW-42,72,32,35)
-            Put(heroName,hero,tx+inset,53,tw-inset*2,67,m.best and m.best.title or "Organizer")
+            Put(heroName,hero,tx+inset,53,tw-inset*2,67,m.best and m.best.title or Tr("Organizer"))
             if S.ConstrainText then S.ConstrainText(heroName,tw-inset*2,67,18) end
-            local bestLabel=m.best and Placement(m.best) or "Hosted tournaments"
+            local bestLabel=m.best and Placement(m.best) or Tr("Hosted tournaments")
             Put(heroDetail,hero,tx+inset,125,tw-inset*2,44,m.best and (bestLabel.." · "..Date(m.best.finishedAt)) or bestLabel)
-            Put(timelineTitle,shell,14,250,leftW,31,"Your Legacy Timeline")
+            Put(timelineTitle,shell,14,250,leftW,31,Tr("Your Legacy Timeline"))
             At(rail,shell,25,listY+rowH/2,2,math.max(1,(count-1)*(rowH+12)))
             rail:SetShown(count>1)
             for i,r in ipairs(m.rows) do PaintRow(Card(i),r,42,listY+(i-1)*(rowH+12),rowW,geometry) end
@@ -285,16 +289,16 @@ function A.New(parent,onResults)
             At(flag,legacy,fx,5,fw,fh)
             At(flagLeft,legacy,fx,5,18,fh);At(flagRight,legacy,fx+fw-18,5,18,fh)
             At(flagBottom,legacy,fx,5+fh-18,fw,18)
-            Put(legacyTitle,legacy,10,128,sidebar-20,32,"Your Legacy")
-            Put(legacyHint,legacy,10,161,sidebar-20,26,"Personal Tournament Archive")
+            Put(legacyTitle,legacy,10,128,sidebar-20,32,Tr("Your Legacy"))
+            Put(legacyHint,legacy,10,161,sidebar-20,26,Tr("Personal Tournament Archive"))
             RuleAt(legacyRule,legacy,22,193,sidebar-44,true)
-            local bestValue=m.best and (m.best.placement==1 and "1st" or m.best.placement==2 and "2nd" or "Top "..m.best.placement) or "—"
+            local bestValue=m.best and (m.best.placement==1 and Tr("1st") or m.best.placement==2 and Tr("2nd") or Fmt("Top %d",m.best.placement)) or "—"
             local values={m.played,m.won,m.hosted,bestValue}
             if wide then
                 for i,v in ipairs(stats) do
                     local y=201+(i-1)*56
                     At(v.icon,legacy,18,y+13,25,25)
-                    Put(v.label,legacy,51,y,sidebar-126,48,v.key)
+                    Put(v.label,legacy,51,y,sidebar-126,48,Tr(v.key))
                     Put(v.value,legacy,sidebar-73,y,55,48,tostring(values[i]))
                     if S.ConstrainText then S.ConstrainText(v.value,55,48,15) end
                     At(v.rule,legacy,18,y+50,sidebar-36,1)
@@ -304,13 +308,13 @@ function A.New(parent,onResults)
                 for i,v in ipairs(stats) do
                     local x=12+((i-1)%2)*cw;local y=201+math.floor((i-1)/2)*64
                     At(v.icon,legacy,x+4,y+12,26,25)
-                    Put(v.label,legacy,x+35,y,cw-133,50,v.key)
+                    Put(v.label,legacy,x+35,y,cw-133,50,Tr(v.key))
                     Put(v.value,legacy,x+cw-96,y,89,50,tostring(values[i]))
                     At(v.rule,legacy,x+4,y+55,cw-8,1)
                 end
             end
             legacyFoot:SetShown(wide)
-            if wide then Put(legacyFoot,legacy,20,433,sidebar-40,68,"A record of your tournament journey, victories, and greatest results.") end
+            if wide then Put(legacyFoot,legacy,20,433,sidebar-40,68,Tr("A record of your tournament journey, victories, and greatest results.")) end
         end
         for i=count+1,#cards do cards[i].entry=nil;cards[i]:Hide();cards[i].marker:Hide() end
         return total*scale
@@ -367,23 +371,23 @@ function A.NewResults(parent)
         local total=by+bh+12
         At(root,parent,0,0,w,total);At(shell,root,0,0,w,total);root:Show()
         At(emblem,shell,12,6,38,33)
-        Put(title,shell,58,5,w-230,39,"Completed Tournament")
-        Put(stamp,shell,w-166,5,154,39,r.scope=="TOURNAMENT" and "Tournament Result" or r.scope=="SIMULATED" and "LOCAL TEST" or "PRIVATE NETWORK TEST")
+        Put(title,shell,58,5,w-230,39,Tr("Completed Tournament"))
+        Put(stamp,shell,w-166,5,154,39,Tr(r.scope=="TOURNAMENT" and "Tournament Result" or r.scope=="SIMULATED" and "LOCAL TEST" or "PRIVATE NETWORK TEST"))
         At(hero,shell,12,52,inside,headerH)
         local aw=math.min(inside*.38,340)
         local edge=TrophyAt(art,artFade,hero,aw,headerH)
         local x=edge+10;local tw=inside-x-12
         Put(cap,hero,x,10,tw,24,r.title)
-        Put(winner,hero,x,36,tw,41,r.champion or "Unknown player")
-        local finalText=r.runner and ("Final: "..r.champion.." vs "..r.runner) or "Final opponent unavailable"
+        Put(winner,hero,x,36,tw,41,r.champion or Tr("Unknown player"))
+        local finalText=r.runner and Fmt("Final: %s vs %s",r.champion,r.runner) or Tr("Final opponent unavailable")
         if r.score then finalText=finalText.."  ·  "..r.score end
-        if r.finalForfeit then finalText=finalText.."  ·  Forfeit" end
+        if r.finalForfeit then finalText=finalText.."  ·  "..Tr("Forfeit") end
         Put(versus,hero,x,79,tw,wide and 30 or 52,finalText)
         Put(meta,hero,x,headerH-39,tw,33,Fmt("%s  ·  %s players  ·  Best of %s",Date(r.finishedAt),tostring(r.count),tostring(r.bestOf or "—")))
         At(personal,shell,12,52+headerH+12,inside,ph)
-        Put(personalTitle,personal,12,5,inside-24,29,"Your Performance")
+        Put(personalTitle,personal,12,5,inside-24,29,Tr("Your Performance"))
         local placement=Placement(r)
-        local stat=r.played and (placement.."  ·  "..tostring(r.wins or 0).." matches won  ·  "..tostring(r.losses or 0).." lost") or "Organizer — no personal placement"
+        local stat=r.played and Fmt("%s  ·  %d matches won  ·  %d lost",placement,r.wins or 0,r.losses or 0) or Tr("Organizer — no personal placement")
         -- Sum only actual archived, non-forfeit scores, never a bye.
         if r.played then
             local won,lost,known=0,0,0
@@ -394,7 +398,7 @@ function A.NewResults(parent)
                 end
             end
             local expected=0;for _,m in ipairs(matches)do if not m.forfeit then expected=expected+1 end end
-            if known>0 and known==expected then stat=stat.."  ·  Duel score: "..won.." - "..lost end
+            if known>0 and known==expected then stat=stat.."  ·  "..Fmt("Duel score: %d - %d",won,lost) end
         end
         Put(summary,personal,12,34,inside-24,34,stat)
         for i,m in ipairs(matches) do
@@ -402,25 +406,25 @@ function A.NewResults(parent)
             At(f,personal,10,70+(i-1)*(h+6),inside-20,h);f:Show()
             local rw=inside-20
             if wide then
-                Put(f.round,f,10,0,rw*.22,h,m.round)
+                Put(f.round,f,10,0,rw*.22,h,A.RoundLabel(m.round))
                 Put(f.name,f,rw*.23,0,rw*.39,h,m.opponent)
                 Put(f.score,f,rw*.63,0,rw*.14,h,m.score or "—")
-                Put(f.result,f,rw*.78,0,rw*.21-6,h,m.forfeit and "Forfeit" or m.won and "Won" or "Lost",m.won and {.54,.90,.40,1} or C.muted)
+                Put(f.result,f,rw*.78,0,rw*.21-6,h,Tr(m.forfeit and "Forfeit" or m.won and "Won" or "Lost"),m.won and {.54,.90,.40,1} or C.muted)
             else
-                Put(f.round,f,8,2,rw*.46,20,m.round)
+                Put(f.round,f,8,2,rw*.46,20,A.RoundLabel(m.round))
                 Put(f.name,f,8,23,rw*.60-8,25,m.opponent)
                 Put(f.score,f,rw*.64,2,rw*.34,20,m.score or "—")
-                Put(f.result,f,rw*.64,23,rw*.34,25,m.forfeit and "Forfeit" or m.won and "Won" or "Lost",m.won and {.54,.90,.40,1} or C.muted)
+                Put(f.result,f,rw*.64,23,rw*.34,25,Tr(m.forfeit and "Forfeit" or m.won and "Won" or "Lost"),m.won and {.54,.90,.40,1} or C.muted)
             end
         end
         for i=#matches+1,#matchRows do matchRows[i]:Hide() end
         At(boardParent,shell,12,by,inside,bh)
-        Put(boardTitle,boardParent,12,5,inside-24,32,"Completed Bracket")
+        Put(boardTitle,boardParent,12,5,inside-24,32,Tr("Completed Bracket"))
         if not board then board=ns.BracketView.New(boardParent) end
         local ok=r.board and board.Show(r.board,inside,bh-4)
         if not ok then board.Hide() end
         missing:SetShown(not ok)
-        if not ok then Put(missing,boardParent,10,50,inside-20,100,"Completed bracket unavailable.") end
+        if not ok then Put(missing,boardParent,10,50,inside-20,100,Tr("Completed bracket unavailable.")) end
         return total
     end
     return D

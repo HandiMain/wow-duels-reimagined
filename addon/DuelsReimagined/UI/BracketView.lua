@@ -83,7 +83,7 @@ function B.Project(view,names,focus,viewportW,viewportH,zoom,own)
         local nh=n==root and finalH or ch
         local node={id=m.id,x=x-width/2,y=y-nh/2,w=width,h=nh,cx=x,cy=y,
             guidA=a,guidB=b,ownA=own~=nil and a==own,ownB=own~=nil and b==own,winner=m.winner,
-            a=Name(a),b=Name(b),sa=m.state=="waiting" and "-" or tostring(m.wins[1] or 0),
+            a=Name(a),b=Name(b),aCaption=type(a)~="string" or type(names[a])~="string",bCaption=type(b)~="string" or type(names[b])~="string",sa=m.state=="waiting" and "-" or tostring(m.wins[1] or 0),
             sb=m.state=="waiting" and "-" or tostring(m.wins[2] or 0),
             winnerA=type(a)=="string" and m.winner==a,winnerB=type(b)=="string" and m.winner==b,
             status=status,focus=highlighted,final=n==root,ready=m.state=="ready",disputed=status=="Disputed"}
@@ -342,8 +342,8 @@ function B.New(parent)
         local rh=floor((m.h-top-bottom)/2)
         local finished=m.status=="Completed" or m.status=="Forfeit"
         local pad=m.final and floor(m.w*.115) or 9
-        PaintRow(f.a,f,pad,top,m.w-pad*2,rh,m.guidA,m.a,m.sa,m.winnerA,m.ownA,finished)
-        PaintRow(f.b,f,pad,top+rh,m.w-pad*2,rh,m.guidB,m.b,m.sb,m.winnerB,m.ownB,finished)
+        PaintRow(f.a,f,pad,top,m.w-pad*2,rh,m.guidA,m.aCaption and L(m.a) or m.a,m.sa,m.winnerA,m.ownA,finished)
+        PaintRow(f.b,f,pad,top+rh,m.w-pad*2,rh,m.guidB,m.bCaption and L(m.b) or m.b,m.sb,m.winnerB,m.ownB,finished)
         At(f.status,f,pad,m.final and m.h-bottom+1 or m.h-23,m.w-pad*2,19)
         f.status:SetText(L(m.status));f.status:SetTextColor(unpack(m.disputed and C.red or finished and {.54,.90,.40,1} or m.ready and C.gold or C.muted))
         f:Show()
