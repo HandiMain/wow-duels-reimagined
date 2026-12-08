@@ -942,3 +942,31 @@ do
     end
     print("L04c3 Combat Review evidence captions: PASS (10 production catalogs)")
 end
+
+-- L04c4 Combat Review: timeline wording and evidence-safe formatted observations.
+do
+    local expected={
+        deDE={["%d interrupted cast events; cause unknown."]="%d unterbrochene Zaubervorgänge; Ursache unbekannt.",["%d learned talents"]="%d erlernte Talente",["Observed charges: %d/%d"]="Beobachtete Aufladungen: %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="Persönliche Beobachtungen • %d fehlgeschlagen (keine Spielfehler), %d Duplikate ausgeschlossen, %d nicht verfügbar. Ereignisse sind keine bestätigten Tastendrücke."},
+        frFR={["%d interrupted cast events; cause unknown."]="%d événements d'incantation interrompue ; cause inconnue.",["%d learned talents"]="%d talents appris",["Observed charges: %d/%d"]="Charges observées : %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="Observations personnelles • %d échecs (pas des erreurs de jeu), %d doublons exclus, %d indisponibles. Les événements ne sont pas des pressions de touches vérifiées."},
+        ruRU={["%d interrupted cast events; cause unknown."]="Прерванных применений: %d; причина неизвестна.",["%d learned talents"]="Изучено талантов: %d",["Observed charges: %d/%d"]="Наблюдавшиеся заряды: %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="Личные наблюдения • неудачных событий: %d (не ошибки игрока), исключено дублей: %d, недоступно: %d. События не являются подтверждёнными нажатиями кнопок."},
+        esES={["%d interrupted cast events; cause unknown."]="%d eventos de lanzamiento interrumpido; causa desconocida.",["%d learned talents"]="%d talentos aprendidos",["Observed charges: %d/%d"]="Cargas observadas: %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="Observaciones personales • %d fallos (no errores del jugador), %d duplicados excluidos, %d no disponibles. Los eventos no son pulsaciones verificadas."},
+        esMX={["%d interrupted cast events; cause unknown."]="%d eventos de lanzamiento interrumpido; causa desconocida.",["%d learned talents"]="%d talentos aprendidos",["Observed charges: %d/%d"]="Cargas observadas: %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="Observaciones personales • %d fallos (no errores del jugador), %d duplicados excluidos, %d no disponibles. Los eventos no son pulsaciones verificadas."},
+        itIT={["%d interrupted cast events; cause unknown."]="%d eventi di lancio interrotto; causa sconosciuta.",["%d learned talents"]="%d talenti appresi",["Observed charges: %d/%d"]="Cariche osservate: %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="Osservazioni personali • %d falliti (non errori del giocatore), %d duplicati esclusi, %d non disponibili. Gli eventi non sono pressioni di tasti verificate."},
+        ptBR={["%d interrupted cast events; cause unknown."]="%d eventos de lançamento interrompido; causa desconhecida.",["%d learned talents"]="%d talentos aprendidos",["Observed charges: %d/%d"]="Cargas observadas: %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="Observações pessoais • %d falhas (não erros do jogador), %d duplicatas excluídas, %d indisponíveis. Os eventos não são pressionamentos de botões verificados."},
+        koKR={["%d interrupted cast events; cause unknown."]="시전 중단 이벤트 %d건; 원인 불명.",["%d learned talents"]="습득한 특성 %d개",["Observed charges: %d/%d"]="관측된 충전 횟수: %d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="개인 관측값 • 실패 %d건(실수 아님), 중복 제외 %d건, 사용 불가 %d건. 이벤트는 확인된 버튼 입력이 아닙니다."},
+        zhCN={["%d interrupted cast events; cause unknown."]="%d 次施法中断事件；原因未知。",["%d learned talents"]="已学习 %d 个天赋",["Observed charges: %d/%d"]="观测到的充能：%d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="个人观测 • %d 次失败（不代表失误），排除 %d 条重复记录，%d 条不可用。事件不代表已验证的按键。"},
+        zhTW={["%d interrupted cast events; cause unknown."]="%d 次施法中斷事件；原因未知。",["%d learned talents"]="已學習 %d 個天賦",["Observed charges: %d/%d"]="觀測到的充能：%d/%d",["Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses."]="個人觀測 • %d 次失敗（不代表失誤），排除 %d 筆重複紀錄，%d 筆無法取得。事件不代表已驗證的按鍵。"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do
+            assert(T.Text(source)==value,language.." timeline key: "..source)
+            assert(T.Format(source,3,7,9)==string.format(value,3,7,9),language.." timeline format: "..source)
+        end
+    end
+    print("L04c4 Combat Review timeline wording: PASS (10 production catalogs)")
+end
