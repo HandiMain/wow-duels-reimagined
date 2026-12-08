@@ -45,8 +45,8 @@ local function Node(parent,layer,level)
     function n:SetSize(w,h)assert(w>=1 and h>=1);self.width,self.height=w,h end
     function n:SetWidth(w)self.width=w end
     function n:SetHeight(h)self.height=h end
-    function n:ClearAllPoints()self.points={}end
-    function n:SetPoint(...)self.points=self.points or {};self.points[#self.points+1]={...}end
+    function n:ClearAllPoints()self.mockAnchors={}end
+    function n:SetPoint(...)self.mockAnchors=self.mockAnchors or {};self.mockAnchors[#self.mockAnchors+1]={...}end
     function n:SetColorTexture(...)self.color={...}end
     function n:SetTexture(id)self.texture=id end
     function n:SetText(t)self.text=t end
