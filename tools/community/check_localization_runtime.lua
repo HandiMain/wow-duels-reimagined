@@ -889,3 +889,28 @@ do
     end
     print("L04c profile and reward captions: PASS (10 production catalogs)")
 end
+
+-- L04c2 production reward names and requirements across all client locales.
+do
+    local expected={
+        deDE={["First Blood"]="Erstes Blut",["Win your first duel."]="Gewinne dein erstes Duell.",["Win 20 consecutive duels."]="Gewinne 20 Duelle in Folge.",["The Grandmaster"]="Der Großmeister",["Win a tournament with at least 32 checked-in players."]="Gewinne ein Turnier mit mindestens 32 eingecheckten Spielern.",["A Worthy Opponent"]="Ein würdiger Gegner"},
+        frFR={["First Blood"]="Premier sang",["Win your first duel."]="Remportez votre premier duel.",["Win 20 consecutive duels."]="Remportez 20 duels consécutifs.",["The Grandmaster"]="Le Grand maître",["Win a tournament with at least 32 checked-in players."]="Remportez un tournoi avec au moins 32 joueurs ayant confirmé leur présence.",["A Worthy Opponent"]="Un adversaire digne"},
+        ruRU={["First Blood"]="Первая кровь",["Win your first duel."]="Выиграйте свою первую дуэль.",["Win 20 consecutive duels."]="Выиграйте 20 дуэлей подряд.",["The Grandmaster"]="Великий мастер",["Win a tournament with at least 32 checked-in players."]="Выиграйте турнир как минимум с 32 участниками, подтвердившими присутствие.",["A Worthy Opponent"]="Достойный соперник"},
+        esES={["First Blood"]="Primera sangre",["Win your first duel."]="Gana tu primer duelo.",["Win 20 consecutive duels."]="Gana 20 duelos seguidos.",["The Grandmaster"]="El gran maestro",["Win a tournament with at least 32 checked-in players."]="Gana un torneo con al menos 32 jugadores que hayan confirmado su asistencia.",["A Worthy Opponent"]="Un rival digno"},
+        esMX={["First Blood"]="Primera sangre",["Win your first duel."]="Gana tu primer duelo.",["Win 20 consecutive duels."]="Gana 20 duelos seguidos.",["The Grandmaster"]="El gran maestro",["Win a tournament with at least 32 checked-in players."]="Gana un torneo con al menos 32 jugadores que hayan confirmado su asistencia.",["A Worthy Opponent"]="Un oponente digno"},
+        itIT={["First Blood"]="Primo sangue",["Win your first duel."]="Vinci il tuo primo duello.",["Win 20 consecutive duels."]="Vinci 20 duelli di fila.",["The Grandmaster"]="Il Gran Maestro",["Win a tournament with at least 32 checked-in players."]="Vinci un torneo con almeno 32 giocatori che hanno confermato la presenza.",["A Worthy Opponent"]="Un degno avversario"},
+        ptBR={["First Blood"]="Primeiro sangue",["Win your first duel."]="Vença seu primeiro duelo.",["Win 20 consecutive duels."]="Vença 20 duelos seguidos.",["The Grandmaster"]="O Grão-mestre",["Win a tournament with at least 32 checked-in players."]="Vença um torneio com pelo menos 32 jogadores com presença confirmada.",["A Worthy Opponent"]="Um oponente digno"},
+        koKR={["First Blood"]="첫 승리",["Win your first duel."]="첫 결투에서 승리하세요.",["Win 20 consecutive duels."]="결투에서 20연승을 거두세요.",["The Grandmaster"]="최고 대가",["Win a tournament with at least 32 checked-in players."]="참가 확인을 마친 플레이어가 32명 이상인 토너먼트에서 우승하세요.",["A Worthy Opponent"]="가치 있는 상대"},
+        zhCN={["First Blood"]="第一滴血",["Win your first duel."]="赢得你的第一场决斗。",["Win 20 consecutive duels."]="连续赢得20场决斗。",["The Grandmaster"]="宗师",["Win a tournament with at least 32 checked-in players."]="赢得至少32名已签到玩家参加的锦标赛。",["A Worthy Opponent"]="值得一战的对手"},
+        zhTW={["First Blood"]="第一滴血",["Win your first duel."]="贏得你的第一場決鬥。",["Win 20 consecutive duels."]="連續贏得20場決鬥。",["The Grandmaster"]="宗師",["Win a tournament with at least 32 checked-in players."]="贏得至少32名已報到玩家參加的錦標賽。",["A Worthy Opponent"]="值得一戰的對手"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." reward key: "..source)end
+    end
+    print("L04c2 reward names and requirements: PASS (10 production catalogs)")
+end
