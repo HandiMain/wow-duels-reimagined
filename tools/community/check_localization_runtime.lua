@@ -1108,3 +1108,30 @@ do
     end
     print("L04d2 Tournament guidance: PASS (10 production catalogs)")
 end
+
+-- L04d3 Tournament overview, HUD and spectator presentation.
+do
+    local expected={
+        deDE={["Organizer-reported bracket"]="Vom Veranstalter gemeldeter Turnierbaum",["Round %d of %d"]="Runde %d von %d",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="Sieh dir das gemeldete Ergebnis im Turnierbaum an. Belohnungen werden erst nach dem Speichern des Endergebnisses freigeschaltet.",["Waiting for organizer finalization"]="Warten auf Abschluss durch Veranstalter"},
+        frFR={["Organizer-reported bracket"]="Tableau communiqué par l'organisateur",["Round %d of %d"]="Tour %d sur %d",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="Consultez le tableau pour voir le résultat communiqué. Les récompenses se débloquent uniquement après l'enregistrement du résultat final.",["Waiting for organizer finalization"]="En attente de finalisation par l'organisateur"},
+        ruRU={["Organizer-reported bracket"]="Сетка по данным организатора",["Round %d of %d"]="Раунд %d из %d",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="Посмотрите заявленный результат в сетке. Награды открываются только после сохранения итогового результата.",["Waiting for organizer finalization"]="Ожидание завершения организатором"},
+        esES={["Organizer-reported bracket"]="Cuadro comunicado por el organizador",["Round %d of %d"]="Ronda %d de %d",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="Consulta el resultado comunicado en el cuadro. Las recompensas solo se desbloquean al guardar el resultado final.",["Waiting for organizer finalization"]="Esperando la finalización del organizador"},
+        esMX={["Organizer-reported bracket"]="Cuadro comunicado por el organizador",["Round %d of %d"]="Ronda %d de %d",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="Consulta el resultado comunicado en el cuadro. Las recompensas solo se desbloquean al guardar el resultado final.",["Waiting for organizer finalization"]="Esperando la finalización del organizador"},
+        itIT={["Organizer-reported bracket"]="Tabellone comunicato dall'organizzatore",["Round %d of %d"]="Turno %d di %d",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="Consulta il tabellone per il risultato comunicato. Le ricompense si sbloccano solo dopo il salvataggio del risultato finale.",["Waiting for organizer finalization"]="In attesa della finalizzazione dell'organizzatore"},
+        ptBR={["Organizer-reported bracket"]="Chave informada pelo organizador",["Round %d of %d"]="Rodada %d de %d",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="Veja o resultado informado na chave. As recompensas só são desbloqueadas após salvar o resultado final.",["Waiting for organizer finalization"]="Aguardando finalização pelo organizador"},
+        koKR={["Organizer-reported bracket"]="주최자가 보고한 대진표",["Round %d of %d"]="%d / %d라운드",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="보고된 결과는 대진표에서 확인하세요. 보상은 최종 결과가 저장된 후에만 해제됩니다.",["Waiting for organizer finalization"]="주최자 최종 확정 대기 중"},
+        zhCN={["Organizer-reported bracket"]="主办方报告的对阵表",["Round %d of %d"]="第 %d 轮，共 %d 轮",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="在对阵表中查看已报告结果。仅在最终结果保存后解锁奖励。",["Waiting for organizer finalization"]="等待主办方最终确认"},
+        zhTW={["Organizer-reported bracket"]="主辦方回報的對戰表",["Round %d of %d"]="第 %d 輪，共 %d 輪",["View the bracket for the reported result. Rewards unlock only after the final result is saved."]="在對戰表中檢視已回報結果。僅在最終結果儲存後解鎖獎勵。",["Waiting for organizer finalization"]="等待主辦方最終確認"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." tournament overview: "..source)end
+        local key="Round %d of %d"
+        assert(T.Format(key,2,4)==string.format(values[key],2,4))
+    end
+    print("L04d3 Tournament overview and HUD: PASS (10 production catalogs)")
+end
