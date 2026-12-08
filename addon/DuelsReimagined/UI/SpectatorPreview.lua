@@ -25,8 +25,22 @@ local fixtures={
 }
 local function Texture(parent,layer,atlas)
     local t=parent:CreateTexture(nil,layer or "ARTWORK")
-    if atlas then t:SetAtlas(atlas) end
+    if atlas and ns.Client.IsRetail() and t.SetAtlas then pcall(t.SetAtlas,t,atlas) end
     return t
+end
+local function ClassAtlas(class)
+    if ns.Client.IsRetail() and type(GetClassAtlas)=="function" then
+        local ok,atlas=pcall(GetClassAtlas,class)
+        if ok then return atlas end
+    end
+end
+local function ClassTexture(texture,class)
+    local atlas=ClassAtlas(class)
+    if atlas and texture.SetAtlas then pcall(texture.SetAtlas,texture,atlas)
+    elseif CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class] then
+        texture:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
+        texture:SetTexCoord(unpack(CLASS_ICON_TCOORDS[class]))
+    end
 end
 local function Label(parent,text,size,clr)
     local l=Style.Text(parent,text,size,clr or C.text,true)
@@ -43,7 +57,7 @@ local function Bar(parent,w,h,r,g,b)
     f:SetSize(w,h);f:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     if f.GetStatusBarTexture then
         local tex=f:GetStatusBarTexture()
-        if tex and tex.SetAtlas then tex:SetAtlas("_Bar-mid") end
+        if ns.Client.IsRetail() and tex and tex.SetAtlas then pcall(tex.SetAtlas,tex,"_Bar-mid") end
     end
     f:SetStatusBarColor(r,g,b);f:SetMinMaxValues(0,100);f:SetValue(100)
     local bg=Texture(f,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(.075,.048,.03,.82)
@@ -52,11 +66,14 @@ end
 local function Spell(parent,id,size,round)
     local f=CreateFrame("Frame",nil,parent);f:SetSize(size,size)
     f.icon=Texture(f);f.icon:SetAllPoints()
-    local ok,tex=pcall(function() return C_Spell.GetSpellTexture(id) end)
+    local ok,tex=pcall(function()
+        if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
+        if GetSpellTexture then return GetSpellTexture(id) end
+    end)
     if ok and ns.RuntimeSafety.Plain(tex) then f.icon:SetTexture(tex) end
     if round then
         f.icon:ClearAllPoints();f.icon:SetSize(37,37);f.icon:SetPoint("CENTER")
-        if f.CreateMaskTexture and f.icon.AddMaskTexture then
+        if ns.Client.IsRetail() and f.CreateMaskTexture and f.icon.AddMaskTexture then
             local mask=f:CreateMaskTexture()
             mask:SetAtlas("CircleMaskScalable");mask:SetAllPoints(f.icon)
             f.icon:AddMaskTexture(mask)
@@ -106,17 +123,12 @@ local function Row(parent,side,index)
     local icon=Texture(circle,"ARTWORK");icon:SetSize(80,80);icon:SetPoint("CENTER")
     -- Native commentator already masks its live class icon. Match that
     -- circular silhouette in the independent preview stand-in.
-    if circle.CreateMaskTexture and icon.AddMaskTexture then
+    if ns.Client.IsRetail() and circle.CreateMaskTexture and icon.AddMaskTexture then
         local mask=circle:CreateMaskTexture()
         mask:SetAtlas("CircleMaskScalable");mask:SetAllPoints(icon)
         icon:AddMaskTexture(mask)
     end
-    local atlas=type(GetClassAtlas)=="function" and GetClassAtlas(data[2])
-    if atlas then icon:SetAtlas(atlas)
-    elseif CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[data[2]] then
-        icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
-        icon:SetTexCoord(unpack(CLASS_ICON_TCOORDS[data[2]]))
-    end
+    ClassTexture(icon,data[2])
     row.classIcon=icon
     circle.TrimOverlay=Texture(circle,"OVERLAY","Portrait-Frame");circle.TrimOverlay:SetAllPoints()
     local bars=CreateFrame("Frame",nil,row);row.Bars=bars
@@ -189,7 +201,7 @@ local function Paint()
                     local data=fixtures[(side-1)*5+i]
                     -- Deliberately use the local character as a model stand-in in
                     -- this labeled solo simulation. Never infer live appearances.
-                    rosters[side][i]={name=data[1],unit="player",atlas=type(GetClassAtlas)=="function" and GetClassAtlas(data[2]) or nil}
+                    rosters[side][i]={name=data[1],unit="player",atlas=ClassAtlas(data[2]),class=data[2]}
                 end
             end
             local ok=pcall(ns.SpectatorIntro.Preview,{COMMENTATOR_TEAM_NAME_1 or Tr("Team 1"),COMMENTATOR_TEAM_NAME_2 or Tr("Team 2")},rosters,digit)
