@@ -16,3 +16,7 @@ Authorized 2026-12-08. SP12 visual approval recorded; SP13–SP21 not proceeding
 | E10 | Add refresh, spectator and model resource counters to existing diagnostic audit. | Measure warmed baseline and repeated usage. |
 
 This is a scoped first hardening pass, not certification of every subsystem. No external code copied. Fresh access to Polestar, EllesmereUI and Podium archives remains blocked; prior documented patterns only. No live performance claim. CI and in-game verification pending.
+
+## Second hardening checkpoint
+
+First implementation commit c0e9834 passed CI. Follow-up regression commit e7dd98f still running when this pass began. E01/E02/E04: DualReview pacing callbacks are one-shot and bound to their exact transfer; old callbacks cannot advance a replacement session or clear its timer. Reject invalid clocks and expire at the deadline. PublicProfile treats a thrown send as refusal and retains explicit retry/cooldown semantics; public responses are also error-isolated. E07: a coalesced refresh request can re-arm after a transient safety failure. E10: expose DualReview session/timer/receipt counts to the resource audit. Added focused regression cases for each path. No protocol, manifest input, visual, or locale changes; no new automatic sends or retry policies. Broader session and pool audits and live verification remain open.

@@ -78,7 +78,7 @@ function Q.New(adapter)
         local scope=assert(scopes[key],"Unknown UI refresh scope")
         Mark(key,"requested")
         if not Visible(key,scope) then A.Cancel(key);Mark(key,"hidden");return end
-        if scope.pending then Mark(key,"coalesced");return end
+        if scope.pending then Mark(key,"coalesced");Arm();return end
         scope.pending=pending;pending[#pending+1]=key;Arm()
     end
     function A.Run(key)

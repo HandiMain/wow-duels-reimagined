@@ -252,3 +252,21 @@ for _,client in ipairs({"retail","forever"}) do
     assert(_G.DuelsReimaginedCompetitiveDB==nil and _G.DuelsReimaginedCharacterDB==nil)
     print("Public profile shipped adapter mock: PASS "..client.." (actual identity, transport, catalog, privacy, rejected packet silence and cleanup)")
 end
+
+-- A thrown transport failure is treated like refusal, not an orphaned request.
+do
+    local now,fail,calls=100,true,0
+    local me={guid="Player-1-AAA",fullName="Alpha-Realm"}
+    local peer={guid="Player-1-BBB",fullName="Beta-Realm"}
+    local A=ns.PublicProfile.NewSimulated({kind="retail",prefix="safe",now=function()return now end,
+        home=function()return "Realm"end,identity=function(unit)return unit=="player" and me or peer end,
+        normalize=function(name)return name:lower()end,available=function()return true end,
+        send=function()calls=calls+1;if fail then error("transport")end;return true end})
+    assert(not A.RequestFor(peer.guid))
+    assert(A.Snapshot().state=="refused" and A.ResourceCounts().pending==0 and calls==1)
+    fail=false;now=now+10
+    assert(A.RequestFor(peer.guid) and A.ResourceCounts().pending==1 and calls==2)
+    assert(A.RequestFor(peer.guid) and calls==2)
+    A.Stop();assert(A.ResourceCounts().pending==0)
+end
+print("Public profile refusal and explicit retry isolation: PASS")

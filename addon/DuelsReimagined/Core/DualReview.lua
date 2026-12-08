@@ -20,19 +20,23 @@ local function Split(s,sep,cap)
 end
 local function Build(api)
     local M={};local s;local last='Complete an eligible duel to share its recording.'
-    local function CancelTimer(x)if x and x.timer then local t=x.timer;x.timer=nil;pcall(t.Cancel,t)end end
+    local function CancelTimer(x)
+        if not x then return end
+        x.stepTicket=nil;x.transfer=nil;x.sending=false
+        if x.timer then local t=x.timer;x.timer=nil;pcall(t.Cancel,t)end
+    end
     local function Clear(why)
         local x=s;s=nil;CancelTimer(x);last=why or 'Review exchange cleared.'
     end
     local function Current()
         if not s then return nil end
         local now=api.now()
-        if type(now)~='number' or now~=now or now>s.expires then Clear('Review exchange expired.');return nil end
+        if type(now)~='number' or now~=now or now<0 or now==math.huge or now>=s.expires then Clear('Review exchange expired.');return nil end
         return s
     end
     local function Ready(x)
         if not x or x.armed or not x.record or not api.available() then return false end
-        local now=api.now();if type(now)~='number' or now~=now or now>x.expires then return false end
+        local now=api.now();if type(now)~='number' or now~=now or now<0 or now==math.huge or now>=x.expires then return false end
         local snap=api.snapshot()
         local r=snap and snap.last
         return snap and snap.scope=='LOCAL' and snap.state=='idle' and r and r.id==x.cycle
@@ -49,7 +53,7 @@ local function Build(api)
         local epoch,now,client=api.epoch(),api.now(),api.client()
         if not me or not peer or not Guid(me.guid) or not Guid(peer.guid) or me.guid==peer.guid
             or not Int(active.id,1,2147483647) or not Int(active.countdown,1,10)
-            or not Int(epoch,1,9999999999) or type(now)~='number' or now~=now
+            or not Int(epoch,1,9999999999) or type(now)~='number' or now~=now or now<0 or now==math.huge
             or (client~='retail' and client~='forever') then return false end
         local route=peer.display
         if client=='retail' and (type(route)~='string' or not route:find('-',1,true)) then
@@ -71,7 +75,7 @@ local function Build(api)
         if not saved or type(record)~='table' or record.scope~='LOCAL' or not opposites[record.outcome]
             or record.client~=x.client then Clear('No completed matching recording; nothing shared.');return false end
         local rev,n=api.revision(),api.now()
-        if not Int(rev,1,2147483647) or type(n)~='number' or n~=n then Clear('Review revision unavailable.');return false end
+        if not Int(rev,1,2147483647) or type(n)~='number' or n~=n or n<0 or n==math.huge then Clear('Review revision unavailable.');return false end
         x.revision=rev;x.record=Copy(record);x.expires=n+TTL
         -- Transport can still be unavailable just after the duel; recheck on explicit sharing.
         last='Recording ready. Share it after combat to compare spell events.'
@@ -107,9 +111,11 @@ local function Build(api)
         local now=api.now();if x.lastAttempt and now-x.lastAttempt<5 then return false,'Wait at least five seconds between explicit transfer attempts.' end
         if type(api.after)~='function' then return false,'Paced transfer unavailable.' end
         local packets=Pack(x);if not packets then return false,'Recording too large.' end
-        local i=1;x.sending=true;x.attempts=(x.attempts or 0)+1;x.lastAttempt=now
+        local i=1;local transfer={};x.transfer=transfer;x.sending=true;x.attempts=(x.attempts or 0)+1;x.lastAttempt=now
         last='Submitting bounded post-duel recording.'
         local function Step()
+            -- A stale callback must not touch the new session or its timer.
+            if s~=x or x.transfer~=transfer or not x.sending then return end
             x.timer=nil
             if Current()~=x then return end
             if not Ready(x) then x.sending=false;last='Transfer stopped: combat, expiry or review changed.';return end
@@ -117,8 +123,15 @@ local function Build(api)
             if not ok or not accepted then x.sending=false;last='Transfer refused; explicitly retry after combat.';return end
             i=i+1
             if i>#packets then x.sending=false;last='Packets submitted; receipt not confirmed.';return end
-            local ok,t=pcall(api.after,.35,Step);if ok then x.timer=t end
-            if not x.timer then x.sending=false;last='Transfer stopped: pacing unavailable.' end
+            local ticket={};x.stepTicket=ticket
+            local ok,t=pcall(api.after,.35,function()
+                if s~=x or x.transfer~=transfer or x.stepTicket~=ticket then return end
+                x.stepTicket=nil;Step()
+            end)
+            if s==x and x.transfer==transfer and x.stepTicket==ticket then
+                if ok and t then x.timer=t
+                else x.stepTicket=nil;x.sending=false;last='Transfer stopped: pacing unavailable.' end
+            end
         end
         Step();return x.sending or i>#packets,last
     end
@@ -166,6 +179,11 @@ local function Build(api)
         local x=Current();translate=translate or function(v)return v end
         return translate(last)..(x and x.received and (' | '..translate('Peer data received.')) or '')
     end
+    function M.GetDiagnosticResources()
+        return {sessions=s and 1 or 0,timers=s and s.timer and 1 or 0,
+            sending=s and s.sending==true or false,
+            incoming=s and s.incoming and 1 or 0,receipts=s and s.received and 1 or 0}
+    end
     function M.Stop()Clear('Review exchange cleared.')end
     function M.Combat()if s and not s.armed then Clear('Review exchange cleared on entering combat.')end end
     return M
@@ -189,6 +207,7 @@ local live=Build({now=function()return Read(GetTime)end,epoch=function()return R
     send=function(body,target)return ns.Communication.Send(TAG,body,'WHISPER',target)end,
     after=function(delay,fn)if C_Timer and type(C_Timer.NewTimer)=='function' then return C_Timer.NewTimer(delay,fn)end end})
 D.CanCommunicate=live.CanCommunicate;D.GetPair=live.Pair;D.Status=live.Status
+D.GetDiagnosticResources=live.GetDiagnosticResources
 D.BeginAutomatic=live.Begin;D.FinishAutomatic=live.Finish;D.CanShare=live.CanShare;D.Share=live.Share
 ns.Communication.Subscribe(TAG,function(body,channel,sender)if channel=='WHISPER' then live.Receive(body,sender)end end)
 local f=CreateFrame('Frame');f:RegisterEvent('PLAYER_ENTERING_WORLD');f:RegisterEvent('PLAYER_REGEN_DISABLED')

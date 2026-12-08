@@ -140,3 +140,23 @@ for _,client in ipairs({'retail','forever'}) do
     local _,latest=S.GetAcademyReview();assert(latest==revision)
     print('Dual Review automatic recorder bridge: PASS '..client)
 end
+
+-- Timer callbacks are one-shot and belong to exactly one transfer.
+do
+    local f=pair()
+    assert(f.model.Share(1) and #f.packets==1)
+    local first=f.timers[1]
+    first.fn();local count=#f.packets;local nextTimer=f.timers[2]
+    first.fn();assert(#f.packets==count and #f.timers==2)
+    assert(f.model.GetDiagnosticResources().timers==1)
+    f.model.Stop()
+    assert(nextTimer.cancelled and f.model.GetDiagnosticResources().sessions==0)
+    assert(f.begin(3) and f.finish('won',256) and f.model.Share(1))
+    count=#f.packets
+    nextTimer.fn();assert(#f.packets==count and f.model.GetDiagnosticResources().timers==1)
+    f.drain()
+    assert(f.model.GetDiagnosticResources().timers==0 and not f.model.GetDiagnosticResources().sending)
+    f.now=f.now+180
+    assert(not f.model.CanShare(1) and f.model.GetDiagnosticResources().sessions==0)
+end
+print('Dual Review one-shot transfer ownership and expiry: PASS')

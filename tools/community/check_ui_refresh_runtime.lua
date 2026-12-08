@@ -119,3 +119,13 @@ F.Register("bad",function()if failVisible then error("visibility")end;return tru
 F.Register("good",function()return true end,function()goodPaint=goodPaint+1 end)
 F.Request("bad");F.Request("good");failVisible=true;jobs[1].fn();assert(goodPaint==1)
 F.Request("good");jobs[2].fn();assert(goodPaint==2 and F.GetDiagnosticResources().pending==0)
+
+-- A transient safety failure at flush must not strand a coalesced request.
+do
+    local ready=true;local jobs={};local count=0
+    local C=Q.New({safe=function()return ready end,schedule=function(fn)local t={fn=fn};function t:Cancel()end;jobs[#jobs+1]=t;return t end})
+    C.Register("page",function()return true end,function()count=count+1 end)
+    C.Request("page");ready=false;jobs[1].fn();assert(count==0)
+    ready=true;C.Request("page");assert(#jobs==2)
+    jobs[2].fn();assert(count==1 and C.GetDiagnosticResources().pending==0)
+end

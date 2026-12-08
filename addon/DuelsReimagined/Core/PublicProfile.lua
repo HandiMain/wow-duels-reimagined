@@ -214,7 +214,8 @@ local function Build(api)
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
         pending={nonce=nonce,deadline=now+WAIT};state="checking"
-        if not api.send(msg,session.peer.route) then pending=nil;state="refused";return false,"Blizzard did not accept the request." end
+        local ok,sent=pcall(api.send,msg,session.peer.route)
+        if not ok or sent~=true then pending=nil;state="refused";return false,"Blizzard did not accept the request." end
         return true,"Profile requested. Check status after the reply."
     end
     -- Eligibility is read-only. An explicitly selected, observed or retained
@@ -272,7 +273,7 @@ local function Build(api)
                     end
                 end
             end
-            if #response<=237 then api.send(response,sender) end
+            if #response<=237 then pcall(api.send,response,sender) end
         elseif mode=="A" and (#fields==12 or #fields==13 and nonce:sub(1,3)=="s1-" or #fields==14 and nonce:sub(1,6)=="s1-e2-") and Active(now) and pending and pending.nonce==nonce
             and from==session.peer.guid and to==session.me.guid and key==session.peer.key then
             local model=Decode(fields,api.kind)
