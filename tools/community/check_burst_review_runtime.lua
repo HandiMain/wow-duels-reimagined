@@ -141,3 +141,45 @@ m=B.Compare(a,b,analysis,analysis)
 for _,v in ipairs(m.rows)do if v.id==194249 then assert(v.right.activation and v.right.span==nil and v.right.overlap==nil)end end
 assert(a.evidence.burst.windows[1].span==nil)
 print("Burst Comparison: PASS (scope/build/spec, first observed windows, partial data, overlap union, missing values, read-only projection)")
+
+-- Actual performance/comparison renderers. All observations and translation
+-- strings here are detached offline fixtures, never shipped in the addon.
+do
+    local words={["Combat Performance"]="Kovos rezultatai",["Damage dealt"]="Padaryta žala",
+        ["Not recorded"]="Neužfiksuota",["Spell #%s"]="Burtas #%s",
+        ["Compare Your Duels"]="Palygink dvikovas",["Health comparison"]="Gyvybių palyginimas",
+        ["VICTORY"]="PERGALĖ",["%.1fs"]="%.1f sek.",["What changed?"]="Kas pasikeitė?"}
+    ns.Localization={Text=function(v)return words[v] or v end,Format=function(v,...)return string.format(words[v] or v,...)end}
+    assert(loadfile(root.."Core/CombatReviewMetrics.lua"))("DR",ns)
+    local M=ns.CombatReviewMetrics
+    local policy=M.NewPolicy({retail={["71263"]={rule="fixture",metrics={damage=true},spells={damage=true},duration=true}}})
+    local r={scope="LOCAL",state="Completed",client="retail",outcome="won",elapsed=12000,rows={},evidence={build="71263"},
+        metrics={version=1,source="BLIZZARD_METER",client="retail",build="71263",rule="fixture",totals={damage=120},seconds=10,spells={damage={{id=999999,amount=120}}}}}
+    M.Project=policy.Project -- detached fixture namespace only
+    ns.Style.Action=function(parent,title)local n=Node(parent);n.label=Node(n);n.label:SetText(title);return n end
+    C_Spell=nil
+    assert(loadfile(root.."UI/CombatMetricsUI.lua"))("DR",ns)
+    assert(loadfile(root.."UI/CombatComparisonUI.lua"))("DR",ns)
+    local function Seen(n,caption)
+        if not n.shown then return false end
+        if n.text==caption then return true end
+        for _,child in ipairs(n.children)do if Seen(child,caption)then return true end end
+        return false
+    end
+    local parent=Node()
+    local metrics=ns.CombatMetricsUI.New(parent,function()end)
+    metrics.Draw(780,0,r,{activations={}},false)
+    assert(Seen(parent,"Kovos rezultatai") and Seen(parent,"Padaryta žala") and Seen(parent,"Neužfiksuota"))
+    assert(Seen(parent,"Burtas #999999") and Seen(parent,"120") and r.metrics.totals.damage==120)
+    metrics.Hide()
+    local comparison=ns.CombatComparisonUI.New(parent,function()end)
+    local a,b={client="retail",scope="LOCAL",elapsed=12000,outcome="won"},{client="retail",scope="LOCAL",elapsed=10000,outcome="lost"}
+    local projection={elapsed=12000,left={points={},segments={}},right={points={},segments={}},
+        current={interrupts=0,counts={0,0,0,0,0,0}},previous={interrupts=0,counts={0,0,0,0,0,0}},shared={}}
+    ns.CombatReviewAnalysis={roles={"Offense","Defense","Control","Healing","Utility","Other"}}
+    comparison.Draw(780,0,a,1,b,2,projection,1,1)
+    assert(Seen(parent,"Palygink dvikovas") and Seen(parent,"Gyvybių palyginimas") and Seen(parent,"PERGALĖ") and Seen(parent,"Kas pasikeitė?"))
+    assert(a.outcome=="won" and b.outcome=="lost" and a.elapsed==12000)
+    comparison.Hide()
+    print("Combat panel localization: PASS (detached metrics policy, native ID fallback, comparison captions, unchanged observations)")
+end

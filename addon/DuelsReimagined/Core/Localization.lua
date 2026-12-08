@@ -153,7 +153,7 @@ function T.HandbookFormat(english,...)return Format(T.GetHandbookLocale(),englis
 -- Preserve the existing client-formatted output when no date key is supplied.
 local monthShort={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"}
 local datePatterns={
-    ["!%d %b %y %H:%M"]=true,["!%d %b %Y %H:%M"]=true,
+    ["!%d %b %y %H:%M"]=true,["!%d %b %Y %H:%M"]=true,["!%d %b %Y"]=true,
     ["!%b %d"]=true,["!%b %d, %Y"]=true,["%b %d, %Y"]=true,["%b %d - %H:%M"]=true,
 }
 function T.Date(pattern,epoch,formatter)

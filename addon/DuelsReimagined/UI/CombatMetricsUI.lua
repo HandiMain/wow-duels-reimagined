@@ -3,6 +3,8 @@ local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local M=ns.CombatReviewMetrics
 local U={};ns.CombatMetricsUI=U
+local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function F(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -30,7 +32,7 @@ local function SpellInfo(id)
             if good and Readable(name) and type(name)=="string" and name~="" then return name end
         end
     end
-    return "Spell #"..id
+    return F("Spell #%s",tostring(id))
 end
 local palette={{.91,.42,.29,1},{.85,.64,.34,1},{.47,.8,.49,1},{.43,.68,.87,1}}
 function U.New(parent,jump,formatter)
@@ -66,33 +68,33 @@ function U.New(parent,jump,formatter)
     function V.Draw(w,y,record,analysis,pending)
         Clear();root:Show();At(root,parent,0,y,w,1)
         local view=M.Project(record)
-        Put(title,root,12,8,w-24,25,"Combat Performance")
+        Put(title,root,12,8,w-24,25,L("Combat Performance"))
         if view.status=="unavailable" then
-            Put(hint,root,12,39,w-24,40,pending and "Finalizing combat statistics…" or "Damage and healing were not recorded for this duel.",C.muted,true)
+            Put(hint,root,12,39,w-24,40,L(pending and "Finalizing combat statistics…" or "Damage and healing were not recorded for this duel."),C.muted,true)
             root:SetHeight(88);return y+98
         end
-        Put(hint,root,12,38,w-24,37,view.status=="partial" and "Partial combat statistics • only attributable values are shown." or "Recorded combat statistics • Blizzard damage meter.",C.muted,true)
+        Put(hint,root,12,38,w-24,37,L(view.status=="partial" and "Partial combat statistics • only attributable values are shown." or "Recorded combat statistics • Blizzard damage meter."),C.muted,true)
         local cols=w>=680 and 4 or 2
         local cw=(w-24-(cols-1)*8)/cols
         for i,d in ipairs(view.rows)do
             local p=cards[i]
             At(p,root,12+((i-1)%cols)*(cw+8),80+math.floor((i-1)/cols)*82,cw,74);p:Show()
-            Put(p.label,p,5,7,cw-10,23,d.label)
-            Put(p.value,p,5,34,cw-10,32,M.Format(d.amount),d.amount==nil and C.muted or palette[i])
+            Put(p.label,p,5,7,cw-10,23,L(d.label))
+            Put(p.value,p,5,34,cw-10,32,d.amount==nil and L("Not recorded") or M.Format(d.amount),d.amount==nil and C.muted or palette[i])
         end
         local yy=80+math.ceil(4/cols)*82
         if view.dps~=nil then
             local t=sections[1] or Text(root,12,C.text,"LEFT",true);sections[1]=t
-            Put(t,root,12,yy,w-24,26,"Damage per second: "..M.Format(view.dps).." • observed combat duration "..string.format("%.1fs",view.seconds));t:Show();yy=yy+30
+            Put(t,root,12,yy,w-24,26,F("Damage per second: %s • observed combat duration %.1fs",M.Format(view.dps),view.seconds));t:Show();yy=yy+30
         end
         if view.distribution and view.metrics.totals.damage>0 then
             At(distribution,root,12,yy,w-24,151);distribution:Show()
-            Put(distribution.title,distribution,10,7,w-44,25,"Damage sources")
+            Put(distribution.title,distribution,10,7,w-44,25,L("Damage sources"))
             local total=view.metrics.totals.damage
             for i,c in ipairs(M.categories)do
                 local r=distribution.rows[i];local v=view.distribution[c.key]
                 local rw=w-44;local ly=38+(i-1)*26
-                Put(r.name,distribution,10,ly,rw*.42,21,c.label)
+                Put(r.name,distribution,10,ly,rw*.42,21,L(c.label))
                 Put(r.value,distribution,10+rw*.75,ly,rw*.25,21,string.format("%.1f%%",100*v/total))
                 At(r.track,distribution,10+rw*.43,ly+8,rw*.30,7)
                 At(r.fill,distribution,10+rw*.43,ly+8,rw*.30*v/total,7);r.fill:SetShown(v>0)
@@ -107,7 +109,7 @@ function U.New(parent,jump,formatter)
             if group then
                 local text=sections[section] or Text(root,15,C.pale,"LEFT",true);sections[section]=text;section=section+1
                 local count=math.min(12,#group.rows)
-                local label=d.label.." by ability"..(not group.complete and " • partial" or "")..(#group.rows>count and " • top 12" or "")
+                local label=F("%s by ability",L(d.label))..(not group.complete and " • "..L("partial") or "")..(#group.rows>count and " • "..L("top 12") or "")
                 Put(text,root,12,yy,w-24,26,label);text:Show();yy=yy+30
                 for i=1,count do
                     local v=group.rows[i];used=used+1;local b=Row(used)
