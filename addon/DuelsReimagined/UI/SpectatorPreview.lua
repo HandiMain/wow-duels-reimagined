@@ -28,6 +28,12 @@ local function Texture(parent,layer,atlas)
 end
 local function Label(parent,text,size,clr)
     local l=Style.Text(parent,text,size,clr or C.text,true)
+    -- Match the native broadcast's game typography in the isolated
+    -- rehearsal; do not change any live commentator font object.
+    if l.SetFont and l.GetFont then
+        local _,actual=l:GetFont()
+        l:SetFont("Fonts\\FRIZQT__.TTF",actual or size,"OUTLINE")
+    end
     l:SetJustifyH("CENTER");return l
 end
 local function Bar(parent,w,h,r,g,b)
@@ -37,11 +43,19 @@ local function Bar(parent,w,h,r,g,b)
     local bg=Texture(f,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(0,0,0,.8)
     return f
 end
-local function Spell(parent,id,size)
+local function Spell(parent,id,size,round)
     local f=CreateFrame("Frame",nil,parent);f:SetSize(size,size)
     f.icon=Texture(f);f.icon:SetAllPoints()
     local ok,tex=pcall(function() return C_Spell.GetSpellTexture(id) end)
     if ok and ns.RuntimeSafety.Plain(tex) then f.icon:SetTexture(tex) end
+    if round then
+        if f.CreateMaskTexture and f.icon.AddMaskTexture then
+            local mask=f:CreateMaskTexture()
+            mask:SetAtlas("CircleMaskScalable");mask:SetAllPoints(f.icon)
+            f.icon:AddMaskTexture(mask)
+        end
+        local rim=Texture(f,"OVERLAY","Trinket-Frame");rim:SetAllPoints(f)
+    end
     f.timer=Label(f,"",size*.55);f.timer:SetPoint("CENTER")
     return f
 end
@@ -67,6 +81,7 @@ local function Score(parent)
     f.Dampener=CreateFrame("Frame",nil,f);f.Dampener:SetSize(75,76)
     f.Dampener:SetPoint("CENTER",f.Bar,"CENTER",1,3)
     local circle=Texture(f.Dampener,"BACKGROUND","Healing-BG");circle:SetAllPoints()
+    f.Dampener.Background=circle
     f.Dampener.Label=Label(f.Dampener,"",22,{1,.16,.12,1});f.Dampener.Label:SetPoint("CENTER")
     return f
 end
@@ -98,17 +113,18 @@ local function Row(parent,side,index)
     row.health:SetPoint("TOP"..outer,bars,"TOP"..outer,56*dir,-21)
     row.power=Bar(bars,161,13,.20,.43,.85)
     row.power:SetPoint("TOP"..outer,bars,"TOP"..outer,56*dir,-45)
+    bars.HealthBar=row.health;bars.PowerBar=row.power
     row.Name=Label(row,data[1],20)
     row.Name:SetPoint("BOTTOM"..outer,bars,"TOP"..outer,40*dir,-10)
     row.Name:SetWidth(176);row.Name:SetJustifyH(outer)
-    Style.ConstrainText(row.Name,176,25,11,false)
+    Style.ConstrainText(row.Name,145,25,11,false)
     row.death=Label(row,"",18,C.muted);row.death:SetPoint("CENTER",row.health)
-    row.trinket=Spell(circle,42292,35)
+    row.trinket=Spell(circle,42292,40,true)
     row.trinket:SetPoint("CENTER",circle,"BOTTOM"..(left and "RIGHT" or "LEFT"),-30*dir,21)
     row.spells={}
     for k,id in ipairs(data[3]) do
         local sp=Spell(row,id,32)
-        sp:SetPoint("TOP"..outer,row,"TOP"..outer,(132+((k-1)%3)*37)*dir,-105-math.floor((k-1)/3)*36)
+        sp:SetPoint("TOP"..outer,row,"TOP"..outer,(132+(k-1)*37)*dir,-105)
         row.spells[k]=sp
     end
     return row
@@ -161,8 +177,9 @@ local function Build()
     root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
     score=Score(root);teams={{},{}}
     for side=1,2 do for i=1,5 do teams[side][i]=Row(root,side,i) end end
-    local notice=Label(score,Tr("SOLO PREVIEW - SIMULATED"),15,C.muted)
-    notice:SetPoint("TOP",score.Clock,"BOTTOM",0,-2)
+    local notice=Label(score,Tr("SOLO PREVIEW - SIMULATED"),10,C.muted)
+    notice:SetPoint("TOP",score.Bar,"CENTER",0,-64)
+    notice:SetAlpha(.82)
     root:HookScript("OnSizeChanged",Layout)
     for _,event in ipairs({"UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","PLAYER_REGEN_DISABLED",
         "PLAYER_LEAVING_WORLD","DUEL_REQUESTED","DUEL_INBOUNDS"}) do pcall(root.RegisterEvent,root,event) end

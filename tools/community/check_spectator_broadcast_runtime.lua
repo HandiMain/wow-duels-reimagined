@@ -41,7 +41,8 @@ local function Frame(w,h,parent,kind)
     function f:SetMinMaxValues() end
     function f:SetValue(v) self.value=v end
     function f:SetText(v) self.text=v end
-    function f:SetJustifyH() end
+    function f:SetJustifyH(v) self.justify=v end
+    function f:GetJustifyH() return self.justify or "CENTER" end
     function f:RegisterEvent(e) events[e]=self end
     function f:SetScript(e,fn) self[e]=fn end
     function f:HookScript(e,fn) self[e]=fn end
@@ -75,11 +76,20 @@ for _,size in ipairs({{1365,768},{1920,1080},{3440,1440},{800,600},{2560,720}}) 
 end
 assert(not V.Geometry(100,100,5) and not V.Geometry(1920,1080,6))
 local function Row(token)
-    local f=Frame();f.Bars=Frame();f.Bars.Overlay=Frame();f.Circle={TrimOverlay=Frame()}
-    f.Name={};f.unitToken=token;return f
+    local f=Frame();f.Bars=Frame();f.Bars.Overlay=Frame();f.Circle=Frame()
+    f.Circle.TrimOverlay=Frame()
+    f.Bars.HealthBar=Frame();f.Bars.PowerBar=Frame()
+    f.Name=Frame();f.Name:SetPoint("TOPLEFT",f,"TOPLEFT",12,-4)
+    f.unitToken=token;return f
 end
 local root=Frame(1365,768)
 local score=Frame(500,50);score.Bar=Frame();score.ScoreLeft=Frame();score.ScoreRight=Frame();score.Clock=Frame()
+score.Team1Name=Frame(200,40);score.Team1Name:SetJustifyH("LEFT")
+score.Team2Name=Frame(200,40);score.Team2Name:SetJustifyH("RIGHT")
+score.Dampener=Frame();score.Dampener.Background=Frame()
+score.Team1Name:SetPoint("LEFT",score.Bar,"LEFT",10,0)
+score.Team2Name:SetPoint("RIGHT",score.Bar,"RIGHT",-10,0)
+score.ScoreLeft:SetPoint("RIGHT",score.Bar,"LEFT",10,0)
 root.Scoreboard=score;root.unitFrames={{Row("a"),Row("b")},{Row("c"),Row("d")}}
 local a,b=root.unitFrames[1][1],root.unitFrames[1][2]
 for _,team in ipairs(root.unitFrames) do for i,f in ipairs(team) do f:SetPoint("TOPLEFT",root,"TOPLEFT",20,-25-i*230) end end
@@ -96,12 +106,17 @@ d.OnEvent(d,"PLAYER_ENTERING_WORLD")
 assert(score.Bar.alpha==1 and a.scale==1,"ordinary world untouched")
 active=true;d.OnEvent(d,"COMMENTATOR_ENTER_WORLD")
 assert(score.Bar.alpha==0 and a.scale<1 and a.points[1][2]==root)
+assert(score.Dampener.Background.alpha==0 and score.Team1Name.justify=="CENTER")
+assert(score.Team1Name.width==174 and score.ScoreLeft.points[1][4]==-244)
+assert(a.Bars.Overlay.alpha==0 and a.Circle.TrimOverlay.alpha==0)
+assert(a.Name.points[1][2]==a.Bars.HealthBar and a.Name.justify=="LEFT")
 assert(a.unitToken=="a" and b.unitToken=="b")
 local oldScale=a.scale
 root.width,root.height=1920,1080;root.OnSizeChanged(root)
 assert(a.scale~=oldScale,"responsive reflow")
 root:ClearUnitFrames()
-assert(a.scale==1 and #a.points==0 and a.Bars.Overlay.color[2]==1,"pool release restores style without resurrecting anchors")
+assert(a.scale==1 and #a.points==0 and a.Bars.Overlay.alpha==1 and a.Circle.TrimOverlay.alpha==1,"pool release restores style without resurrecting anchors")
+assert(a.Name.points[1][2]==a and a.Name.points[1][4]==12,"native child name anchor restored before pool reuse")
 a.unitToken="new";root.unitFrames={{a},{b}}
 a:SetPoint("TOPLEFT",root,"TOPLEFT",20,-25)
 b:SetPoint("TOPRIGHT",root,"TOPRIGHT",-20,-25)
@@ -109,6 +124,8 @@ root:InitUnitFrames()
 assert(a.unitToken=="new" and a.points[1][1]=="TOPLEFT" and b.points[1][1]=="TOPRIGHT")
 active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
 assert(score.Bar.alpha==1 and a.scale==1 and b.scale==1 and a.points[1][4]==20)
+assert(score.Dampener.Background.alpha==1 and score.Team1Name.justify=="LEFT")
+assert(score.Team1Name.width==200 and score.ScoreLeft.points[1][4]==10)
 active=true;root.unitFrames={{a},{{unitToken="bad"}}}
 root:InitUnitFrames()
 assert(score.Bar.alpha==1 and V.GetStatus()=="presentation_error","incompatible native frame falls back")
