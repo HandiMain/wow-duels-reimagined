@@ -1,0 +1,18 @@
+# Existing-system engineering audit
+
+Authorized 2026-12-08. SP12 visual approval recorded; SP13–SP21 not proceeding. No changes to approved art, layout, translations, rating rules, match format or protocol revisions.
+
+| ID | First implementation checkpoint | Follow-up |
+|---|---|---|
+| E01 | Categorize send outcomes without changing legacy return reasons; isolate subscriber mutation and failures. | Protocol-specific retry/ack audit and two-account tests; never automatically resend competitive commands. |
+| E02 | Clear presence state across world transitions and reject stale rosters. | Audit other session owners and actual reload/disconnect recovery. |
+| E03 | Register preview events only while the rehearsal is active. | Measure other event owners before expanding. |
+| E04 | Cancel superseded presence and War Games request timers; retain ticket fallback. | Audit all other delayed callbacks. |
+| E05 | Refresh Battle.net snapshot after 10s in addition to event invalidation. | Review other caches and measure API calls. |
+| E06 | Isolate history row reset failures, hide expanded content on exit, clear old model texture identity. | Review other pools. |
+| E07 | Guard visibility, scheduler, diagnostic and timing callbacks; preserve queue coalescing. | Compare actual paint counts. |
+| E08 | Validate account IDs and distinguish Retail game accounts; deduplicate exact character routes without guessing ambiguous routes. | Real multi-account verification. |
+| E09 | Restore dropped native rows; rebind model if unit token changes; preserve approved art. | Real spectator lifecycle test. |
+| E10 | Add refresh, spectator and model resource counters to existing diagnostic audit. | Measure warmed baseline and repeated usage. |
+
+This is a scoped first hardening pass, not certification of every subsystem. No external code copied. Fresh access to Polestar, EllesmereUI and Podium archives remains blocked; prior documented patterns only. No live performance claim. CI and in-game verification pending.

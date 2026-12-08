@@ -12,6 +12,7 @@ local REPLY_GAP = 10
 local WAIT_SECONDS = 8
 local callbacks = {}
 local pendingTimers=0
+local expiryTimer
 local known = {}
 local signature
 local lastCheck = -math.huge
@@ -78,7 +79,7 @@ end
 
 local function CurrentGroup()
     local roster = Group and Group.GetSnapshot and Group.GetSnapshot()
-    if not roster or not roster.complete or
+    if not roster or not roster.complete or roster.stale or
         (roster.mode ~= "party" and roster.mode ~= "raid") then return nil end
     return roster
 end
@@ -143,18 +144,29 @@ function Presence.Subscribe(fn)
     return function() callbacks[fn] = nil end
 end
 
-local function ScheduleExpiry()
-    epoch = epoch + 1
-    local id = epoch
-    if C_Timer and type(C_Timer.After) == "function" then
-        pendingTimers=pendingTimers+1
-        C_Timer.After(WAIT_SECONDS + 0.05, function()
-            pendingTimers=pendingTimers-1
-            if epoch ~= id then return end
-            pendingUntil = 0
-            Changed()
-        end)
+local function CancelExpiry()
+    epoch=epoch+1
+    if expiryTimer then
+        local timer=expiryTimer;expiryTimer=nil
+        pendingTimers=math.max(0,pendingTimers-1)
+        pcall(timer.Cancel,timer)
     end
+end
+local function ScheduleExpiry()
+    CancelExpiry()
+    local id=epoch
+    local cancellable=C_Timer and type(C_Timer.NewTimer)=="function"
+    local schedule=cancellable and C_Timer.NewTimer or C_Timer and C_Timer.After
+    if type(schedule)~="function" then return end
+    pendingTimers=pendingTimers+1
+    local ok,timer=pcall(schedule,WAIT_SECONDS+.05,function()
+        if cancellable and epoch~=id then return end
+        pendingTimers=math.max(0,pendingTimers-1)
+        if epoch~=id then return end
+        expiryTimer=nil;pendingUntil=0;Changed()
+    end)
+    if not ok then pendingTimers=math.max(0,pendingTimers-1)
+    elseif cancellable and epoch==id then expiryTimer=timer end
 end
 
 function Presence.CheckNow()
@@ -179,7 +191,7 @@ local function ResetIfChanged(roster, notify)
     end
     signature = nextSignature
     pendingUntil = 0
-    epoch = epoch + 1
+    CancelExpiry()
     if not signature then
         known = {}
     else
@@ -197,7 +209,7 @@ end
 -- current membership, never from an independent party/raid scanner.
 if Group and Group.Subscribe then
     Group.Subscribe(function(roster) ResetIfChanged(
-        roster.complete and (roster.mode == "party" or roster.mode == "raid")
+        roster.complete and not roster.stale and (roster.mode == "party" or roster.mode == "raid")
         and roster or nil, true) end)
 end
 
@@ -249,7 +261,10 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD",
     "ZONE_CHANGED_NEW_AREA", "ADDON_RESTRICTION_STATE_CHANGED" }) do
     pcall(driver.RegisterEvent, driver, event)
 end
-driver:SetScript("OnEvent", function()
+driver:SetScript("OnEvent", function(_,event)
+    if event=="PLAYER_ENTERING_WORLD" then
+        CancelExpiry();pendingUntil=0;known={};signature=nil
+    end
     local roster = CurrentGroup()
     ResetIfChanged(roster)
     if roster and Clock() - lastCheck >= CHECK_GAP then

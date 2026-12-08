@@ -8,6 +8,18 @@ Comm.PREFIX = "DuelsReimagined"
 
 local receivers = {}
 local registered = false
+local sendStats={}
+local function SendResult(ok,reason,detail)
+    local key=detail or reason or "accepted"
+    sendStats[key]=math.min(1000000000,(sendStats[key] or 0)+1)
+    return ok,reason,detail
+end
+-- Session-only, fixed categories; never retain packet contents or identities.
+function Comm.GetSendDiagnostics()
+    local result={}
+    for k,v in pairs(sendStats) do result[k]=v end
+    return result
+end
 
 local Readable=ns.RuntimeSafety.Accessible
 
@@ -141,7 +153,7 @@ function Comm.Send(tag, body, channel, target)
             #target>160 or target:find("[%c|]") then return false,"invalid_target" end
     elseif target~=nil then return false,"invalid_target" end
     local allowed, reason = Comm.IsAvailable()
-    if not allowed then return false, reason end
+    if not allowed then return SendResult(false,reason) end
     local fn = C_ChatInfo and C_ChatInfo.SendAddonMessage
     if type(fn) ~= "function" then return false, "unavailable" end
     local ok, result
@@ -150,15 +162,22 @@ function Comm.Send(tag, body, channel, target)
     else
         ok,result=pcall(fn,Comm.PREFIX,tag.."|"..body,channel)
     end
-    if not ok or not Readable(result) then return false, "refused" end
+    if not ok then return SendResult(false,"refused","api_error") end
+    if not Readable(result) then return SendResult(false,"refused","unreadable_result") end
     local outcomes = Enum and Enum.SendAddonMessageResult
     local success = outcomes and outcomes.Success or 0
     if result ~= nil and result ~= true and result ~= success then
-        return false, "refused"
+        local detail="rejected"
+        if outcomes then
+            for _,name in ipairs({"AddonMessageThrottle","Throttle","InvalidTarget","InvalidChatType","NotInGroup","NotInRaid","InvalidPrefix","ChatRestricted"}) do
+                if outcomes[name]~=nil and result==outcomes[name] then detail=name;break end
+            end
+        end
+        return SendResult(false,"refused",detail)
     end
     -- Success means only Blizzard accepted the outgoing request, NOT that
     -- another player received or answered it.
-    return true
+    return SendResult(true)
 end
 
 local frame = CreateFrame("Frame")
@@ -179,12 +198,17 @@ frame:SetScript("OnEvent", function(_, event, prefix, payload, channel, sender)
     if channel=="WHISPER" and ChatRestricted() then return end
     local callbacks = receivers[tag]
     if not callbacks then return end
-    for fn in pairs(callbacks) do
+    -- Freeze dispatch so subscription changes do not alter this iteration.
+    local batch={}
+    for fn in pairs(callbacks) do batch[#batch+1]=fn end
+    for _,fn in ipairs(batch) do
+        if callbacks[fn] then
         -- A bad feature cannot disable the whole message transport.
         local ok, err = pcall(fn, body, channel, sender)
         if not ok and ns.Diagnostics and ns.Diagnostics.Record then
             -- Do not retain raw packets or sender identities in diagnostics.
-            ns.Diagnostics.Record("Communication callback", "Protocol "..tag.." callback failed")
+            pcall(ns.Diagnostics.Record,"Communication callback","Protocol "..tag.." callback failed")
+        end
         end
     end
 end)

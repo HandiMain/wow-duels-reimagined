@@ -37,7 +37,12 @@ function H.Create(parent,rowHeight,makeRow,click,place)
         if not row.item and not row:IsShown() then return end
         row.item=nil;row.historyRevision=nil
         row:Hide()
-        if type(row.ResetForReuse)=="function" then row.ResetForReuse() end
+        if type(row.ResetForReuse)=="function" then
+            local ok=pcall(row.ResetForReuse,row)
+            if not ok and ns.Diagnostics and ns.Diagnostics.Record then
+                pcall(ns.Diagnostics.Record,"History row","Row reset failed")
+            end
+        end
     end
     function f.GetPoolState()
         local visible=0
@@ -158,6 +163,8 @@ function H.Create(parent,rowHeight,makeRow,click,place)
         ns.Motion.Stop(scrollKey);ns.Motion.Stop(expandKey)
         revealPending=false;target=offset
         for _,row in ipairs(rows)do Release(row)end
+        clip:Hide()
+        if extra and extra.frame then extra.frame:Hide() end
         -- Next visible render re-derives the expansion from the selection.
     end)
     return f

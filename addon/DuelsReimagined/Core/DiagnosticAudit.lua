@@ -293,6 +293,9 @@ function A.Resources()
     for _,name in ipairs(resourceOwners)do
         if name~="WarGames" or ns.Client.IsRetail() then Probe(name,"GetDiagnosticResources") end
     end
+    for _,name in ipairs({"UIRefresh","SpectatorBroadcast","SpectatorIntro","SpectatorPreview"}) do
+        if ns[name] then Probe(name,"GetDiagnosticResources") end
+    end
     Probe("Motion","GetRuntimeState")
     Probe("CombatRecorder","GetResources")
     return out,coverage.uiComplete and coverage.owners==coverage.expected,coverage

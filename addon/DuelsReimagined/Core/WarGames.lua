@@ -12,7 +12,8 @@ local state = {
 }
 local arena = false
 local requests, pending = {}, nil
-local friendCache
+local friendCache,friendCacheAt
+local requestTimer
 local PEER_TEST_ENABLED=false
 local peer, sequence, lastReply, lastProbe = nil,0,-math.huge,-math.huge
 local refreshPending=false
@@ -151,11 +152,15 @@ local function MatchPhase()
     return "entered"
 end
 local phase="outside"
+local function ClearPending()
+    pending=nil
+    if requestTimer then local old=requestTimer;requestTimer=nil;pcall(old.Cancel,old) end
+end
 local function Expire()
     local now=Clock()
     if pending and now and now>=pending.deadline then
         requests[pending.page]="No entry confirmed before timeout. Check Blizzard before retrying."
-        pending=nil
+        ClearPending()
     end
     if peer and now and now>=peer.deadline then peer=nil end
 end
@@ -166,7 +171,7 @@ function WarGames.Refresh()
         if pending then
             requests[pending.page]=nextPhase=="ordinary_arena" and "Ordinary arena entered; War Game request not confirmed."
                 or "Arena entered; association with the previous request is not confirmed."
-            pending=nil
+            ClearPending()
         end
         peer=nil
     end
@@ -199,7 +204,8 @@ end
 function WarGames.GetDiagnosticResources()
     local n=0
     for _ in pairs(listeners) do n=n+1 end
-    return {subscriptions=n,pending=(pending and 1 or 0)+(peer and 1 or 0),timers=refreshPending and 1 or 0}
+    return {subscriptions=n,pending=(pending and 1 or 0)+(peer and 1 or 0),
+        timers=(refreshPending and 1 or 0)+(requestTimer and 1 or 0)}
 end
 function WarGames.Subscribe(fn)
     if type(fn) ~= "function" then return function() end end
@@ -264,7 +270,7 @@ local function ReadFriends()
             local id = SafeField(info, "bnetAccountID")
             local account = SafeField(info, "accountName")
             local tag = SafeField(info, "battleTag")
-            if type(id) == "number" and id > 0 and
+            if type(id) == "number" and id>0 and id<math.huge and id%1==0 and
                 type(account) == "string" and account ~= "" then
                 local display = type(tag) == "string" and
                     tag ~= "" and tag or account
@@ -278,6 +284,8 @@ local function ReadFriends()
                 if type(online) ~= "boolean" then online = nil end
                 -- A BNet green dot is not evidence of a playable Retail character.
                 local wow,route,routeCount=nil,nil,0
+                local routes={}
+                local retailOnline=false
                 local function Game(game)
                     local connected=SafeField(game,"isOnline")
                     local program=SafeField(game,"clientProgram")
@@ -285,10 +293,13 @@ local function ReadFriends()
                     wow=true
                     local project=SafeField(game,"wowProjectID")
                     local name,realm=SafeField(game,"characterName"),SafeField(game,"realmName")
+                    if WOW_PROJECT_MAINLINE~=nil and project==WOW_PROJECT_MAINLINE then retailOnline=true end
                     if project==WOW_PROJECT_MAINLINE and WOW_PROJECT_MAINLINE~=nil and
                         type(name)=="string" and type(realm)=="string" and #name>0 and #realm>0
                         and not name:find("[%c|%-]") and not realm:find("[%c|]") then
-                        routeCount=routeCount+1;route=name.."-"..realm:gsub("%s+","")
+                        local candidate=name.."-"..realm:gsub("%s+","")
+                        local key=candidate:lower()
+                        if not routes[key] then routes[key]=true;routeCount=routeCount+1;route=candidate end
                     end
                 end
                 local count=One(C_BattleNet.GetFriendNumGameAccounts,index)
@@ -306,7 +317,7 @@ local function ReadFriends()
                 result[#result + 1] = {
                     id=id, accountName=account, displayName=display,
                     online=online, onlineSource=online ~= nil and source or nil,
-                    availability=availability, wow=wow, route=routeCount==1 and route or nil,
+                    availability=availability, wow=wow, retailOnline=retailOnline, route=routeCount==1 and route or nil,
                 }
             end
         end
@@ -322,19 +333,25 @@ local function ReadFriends()
     end)
     return result
 end
-function WarGames.InvalidateFriends() friendCache=nil end
+function WarGames.InvalidateFriends() friendCache=nil;friendCacheAt=nil end
+local function Friends()
+    local now=Clock()
+    if not friendCache or (now and friendCacheAt and now-friendCacheAt>=10) then
+        friendCache=ReadFriends();friendCacheAt=now
+    end
+    return friendCache
+end
 function WarGames.GetFriends()
-    if not friendCache then friendCache=ReadFriends() end
+    local cache=Friends()
     local result={}
-    for i,f in ipairs(friendCache) do
+    for i,f in ipairs(cache) do
         local row={};for k,v in pairs(f) do row[k]=v end;result[i]=row
     end
     return result
 end
 local function FriendByID(id)
     if type(id) ~= "number" then return nil end
-    if not friendCache then friendCache=ReadFriends() end
-    for _, item in ipairs(friendCache) do
+    for _, item in ipairs(Friends()) do
         if item.id == id then return item end
     end
 end
@@ -485,7 +502,7 @@ end
 
 function WarGames.Request(page)
     -- Re-read BNet before a user-initiated native request, not per widget.
-    friendCache=nil
+    WarGames.InvalidateFriends()
     local reason = WarGames.GetReason(page)
     if reason then requests[page]=reason;Notify();return false, reason end
     local s, map = state[page], WarGames.GetMaps()[state[page].map]
@@ -514,10 +531,12 @@ function WarGames.Request(page)
     requests[page]="Request handed to Blizzard; acceptance and entry are not confirmed."
     pending={page=page,deadline=now+REQUEST_WAIT}
     local ticket=pending
-    if C_Timer and type(C_Timer.After)=="function" then
-        C_Timer.After(REQUEST_WAIT,function()
-            if pending==ticket then WarGames.Refresh() end
+    local schedule=C_Timer and (C_Timer.NewTimer or C_Timer.After)
+    if type(schedule)=="function" then
+        local good,handle=pcall(schedule,REQUEST_WAIT,function()
+            if pending==ticket then requestTimer=nil;WarGames.Refresh() end
         end)
+        if good and pending==ticket then requestTimer=handle end
     end
     Notify()
     return true,requests[page]
@@ -634,7 +653,7 @@ driver:SetScript("OnEvent", function(_, event, unit)
         if not Readable(unit) or type(unit) ~= "string" or
             not unit:match("^arena[1-5]$") then return end
     end
-    if event:match("^BN_") or event=="PLAYER_ENTERING_WORLD" then friendCache=nil;peer=nil end
+    if event:match("^BN_") or event=="PLAYER_ENTERING_WORLD" then WarGames.InvalidateFriends();peer=nil end
     if event=="GROUP_ROSTER_UPDATE" or event=="PARTY_LEADER_CHANGED" or
         event=="PLAYER_REGEN_DISABLED" or event=="READY_CHECK" or event=="READY_CHECK_CONFIRM" or event=="READY_CHECK_FINISHED" then peer=nil end
     if event=="PLAYER_ENTERING_WORLD" then

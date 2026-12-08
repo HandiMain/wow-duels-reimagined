@@ -108,6 +108,7 @@ local function HasIcon(player)
     return player.atlas~=nil or (player.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[player.class]~=nil)
 end
 local function SetClassIcon(texture,player)
+    texture:SetTexture(nil);texture:SetTexCoord(0,1,0,1)
     if player.atlas and texture.SetAtlas then pcall(texture.SetAtlas,texture,player.atlas)
     elseif HasIcon(player) then
         texture:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
@@ -118,7 +119,7 @@ local function LoadModel(row,player,side)
     local unit=Plain(player.unit,"string")
     local guid=CanModel(unit)
     local identity=guid and guid..":"..player.name
-    if identity and row.identity==identity then
+    if identity and row.identity==identity and row.unit==unit then
         row.icon:SetShown(not row.ready and not not HasIcon(player))
         return
     end
@@ -279,6 +280,15 @@ end
 function I.StopLive() if mode=="live" then I.Hide() end end
 function I.StopPreview() if mode=="preview" then I.Hide() end end
 function I.IsActive() return mode~=nil and root and root:IsShown() end
+function I.GetDiagnosticResources()
+    local models,active,masked=0,0,0
+    for _,p in ipairs(panels or {}) do for _,row in ipairs(p.rows) do
+        if row.model then models=models+1 end
+        if row.identity then active=active+1 end
+    end end
+    for _ in pairs(hiddenRows) do masked=masked+1 end
+    return {models=models,activeModels=active,maskedRows=masked,active=mode~=nil}
+end
 local function Entrance(v)
     if not mode or fade then return end
     root:SetAlpha(Clamp(v*2.6))

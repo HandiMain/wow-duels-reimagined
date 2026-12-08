@@ -229,13 +229,23 @@ local function Paint()
     end
     if ns.SpectatorIntro then ns.SpectatorIntro.MaskRows(teams,"preview") end
 end
+local previewEvents={"UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","PLAYER_REGEN_DISABLED",
+    "PLAYER_LEAVING_WORLD","DUEL_REQUESTED","DUEL_INBOUNDS"}
 function P.IsActive() return root~=nil and root:IsShown() end
+function P.GetDiagnosticResources()
+    local visible=0
+    for _,side in ipairs(teams or {}) do for _,row in ipairs(side) do
+        if P.IsActive() and row:IsShown() then visible=visible+1 end
+    end end
+    return {active=P.IsActive(),activeRows=visible,driver=root and root:GetScript("OnUpdate")~=nil or false}
+end
 function P.Stop()
     optionsOwned=false
     lastIntroDigit=nil
     if ns.SpectatorIntro then ns.SpectatorIntro.StopPreview() end
     if not root then return end
     root:SetScript("OnUpdate",nil);root:Hide();V.RestorePreview(saved)
+    for _,event in ipairs(previewEvents) do pcall(root.UnregisterEvent,root,event) end
 end
 local function Build()
     root=CreateFrame("Frame",nil,UIParent);root:SetAllPoints(UIParent)
@@ -246,8 +256,6 @@ local function Build()
     notice:SetPoint("TOP",score.Bar,"CENTER",0,-64)
     notice:SetAlpha(.82)
     root:HookScript("OnSizeChanged",Layout)
-    for _,event in ipairs({"UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","PLAYER_REGEN_DISABLED",
-        "PLAYER_LEAVING_WORLD","DUEL_REQUESTED","DUEL_INBOUNDS"}) do pcall(root.RegisterEvent,root,event) end
     root:SetScript("OnEvent",function(_,event)
         if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then Layout() else P.Stop() end
     end)
@@ -266,6 +274,7 @@ function P.Start(size,owner)
     lastIntroDigit=nil
     if ns.SpectatorIntro then ns.SpectatorIntro.StopPreview() end
     count,elapsed,accum,paused=size,optionsOwned and 17 or 0,0,false
+    for _,event in ipairs(previewEvents) do pcall(root.RegisterEvent,root,event) end
     root:Show();Layout()
     if not root:IsShown() then return false end
     Paint()

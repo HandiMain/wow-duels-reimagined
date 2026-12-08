@@ -269,10 +269,15 @@ local function Place(frame,root,point,scale,x,y)
 end
 local function Apply(root,score,teams,saved)
     local extraRow=false
+    local current={}
     for side=1,2 do
         for _,row in ipairs(teams[side]) do
+            current[row]=true
             if TrayWidth(row.OffensiveSpellTray)>0 then extraRow=true end
         end
+    end
+    for row,old in pairs(saved.rows) do
+        if not current[row] then Restore(old,false);saved.rows[row]=nil end
     end
     local g=V.Geometry(root:GetWidth(),root:GetHeight(),math.max(#teams[1],#teams[2]),extraRow)
     assert(g and score.Bar and score.ScoreLeft and score.ScoreRight and score.Clock
@@ -400,6 +405,10 @@ function V.RefreshScale()
     end
 end
 function V.GetStatus() return status end
+function V.GetDiagnosticResources()
+    local rows=0;for _ in pairs(state.rows) do rows=rows+1 end
+    return {activeRows=rows,activeScore=state.score~=nil}
+end
 -- Forever exposes only the independent rehearsal renderer, never native hooks.
 if not retail then return end
 local driver=CreateFrame("Frame")
