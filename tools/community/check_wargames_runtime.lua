@@ -213,3 +213,26 @@ ticket.call()
 Check(isolated.GetDiagnosticResources().pending==0,"old callback cannot restore request")
 inside=false;war=false
 C_Timer=nil
+
+-- Battle.net cache ownership, expiry and recovery from partial API data.
+do
+    local old=C_BattleNet.GetFriendAccountInfo
+    local reads=0;local missing=false
+    C_BattleNet.GetFriendAccountInfo=function(i)
+        reads=reads+1
+        if missing and i==2 then return nil end
+        return old(i)
+    end
+    local cache=Load(true)
+    local list=cache.GetFriends();local calls=reads
+    Check(cache.SelectCaptain("player",1,101),"select cached captain")
+    local captain=cache.GetCaptain("player",1);captain.accountName="tampered"
+    list[1].accountName="tampered"
+    Check(cache.GetCaptain("player",1).accountName=="OneAccount" and reads==calls,"cached records are isolated")
+    now=now+11;cache.GetFriends();Check(reads>calls,"cache expires even without friend event")
+    missing=true;cache.InvalidateFriends()
+    Check(#cache.GetFriends()==1,"partial snapshot is readable")
+    missing=false;now=now+1
+    Check(#cache.GetFriends()==2,"partial snapshot retries promptly")
+    C_BattleNet.GetFriendAccountInfo=old
+end

@@ -36,7 +36,7 @@ function methods:SetText(t) self.text=t end
 function methods:RegisterEvent(e) self.events[e]=true end
 function methods:UnregisterAllEvents() self.events={} end
 function methods:SetUnit(unit)
-    self.unit=unit
+    self.unit=unit;self.unitLoads=(rawget(self,"unitLoads") or 0)+1
     if self.scripts.OnModelLoaded then self.scripts.OnModelLoaded(self) end
 end
 function methods:ClearModel() self.unit=nil end
@@ -107,6 +107,14 @@ assert(not crest:IsVisible())
 pane.Paint("Player-1-ME","LOCAL",identity)
 assert(#models==1 and models[1].unit=="player" and models[1]:GetAlpha()==1)
 assert(P.Race("Player-1-ME","LOCAL")=="Human" and not P.Race("Player-1-ME","SIMULATED"))
+local ownLoads=models[1].unitLoads
+Event("PLAYER_TARGET_CHANGED");Event("PLAYER_FOCUS_CHANGED")
+assert(models[1].unitLoads==ownLoads,"unrelated target/focus cannot reload own model")
+pane.Paint("Player-1-ME","SIMULATED",identity)
+assert(not models[1].unit)
+for _,f in ipairs(frames) do assert(not next(f.events),"simulated view releases live events") end
+pane.Paint("Player-1-ME","LOCAL",identity)
+assert(models[1].unit=="player")
 local overlay
 for _,f in ipairs(frames) do if f.scripts.OnMouseWheel then overlay=f end end
 assert(overlay and overlay:IsVisible())

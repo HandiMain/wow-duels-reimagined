@@ -202,7 +202,7 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('return AddressPair(id,known)~=nil',profile)
         self.assertIn('session.peer.key==key',profile.replace('key==session.peer.key','session.peer.key==key'))
         self.assertIn('from==session.peer.guid and to==session.me.guid',profile)
-        self.assertIn('api.send(response,sender)',profile)
+        self.assertIn('pcall(api.send,response,sender)',profile)
         self.assertNotIn('"PLAYER_TARGET_CHANGED"',profile)
         self.assertIn('if not Active(now) or session.peer.guid~=id then',profile)
         self.assertIn('if pending then return true,"Profile request pending." end',profile)

@@ -3,7 +3,16 @@ local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
 local P={};ns.PlayerShowcase=P
 local S,C=ns.Style,ns.Style.color
 local function Read(v)
-    return not (type(issecretvalue)=="function" and issecretvalue(v))
+    if ns.RuntimeSafety then return ns.RuntimeSafety.Accessible(v) end
+    if type(issecretvalue)=="function" then
+        local ok,secret=pcall(issecretvalue,v)
+        if not ok or secret then return false end
+    end
+    if type(canaccessvalue)=="function" then
+        local ok,allowed=pcall(canaccessvalue,v)
+        if not ok or allowed~=true then return false end
+    end
+    return true
 end
 local function Call(fn,...)
     if type(fn)~="function" then return nil end
@@ -497,9 +506,14 @@ function P.Create(parent,profileDecor)
         Clear();unit=nil;registered=false;events:UnregisterAllEvents()
     end
     events:SetScript("OnEvent",function(_,event,changed)
-        if event=="UNIT_MODEL_CHANGED" and changed~=unit then return end
+        if event=="UNIT_MODEL_CHANGED" and (not Read(changed) or changed~=unit) then return end
         if event=="PLAYER_EQUIPMENT_CHANGED" or event=="UPDATE_SHAPESHIFT_FORM" then
             if unit~="player" then return end
+        end
+        -- A target/focus switch cannot change an already verified model
+        -- whose unit token is still the same (especially the local player).
+        if event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_FOCUS_CHANGED" then
+            if UnitFor(identity,scope)==unit then return end
         end
         Refresh(true)
     end)
@@ -533,7 +547,8 @@ function P.Create(parent,profileDecor)
         end
         effectArt=appearance and appearance.effect;FitEffect()
         if panel:IsVisible() then
-            if kind=="LOCAL" then Register() end
+            if kind=="LOCAL" then Register()
+            elseif registered then registered=false;events:UnregisterAllEvents() end
             Refresh(false)
         end
         return artMode

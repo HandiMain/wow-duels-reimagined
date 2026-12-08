@@ -12,7 +12,7 @@ local state = {
 }
 local arena = false
 local requests, pending = {}, nil
-local friendCache,friendCacheAt
+local friendCache,friendCacheAt,friendByID
 local requestTimer
 local PEER_TEST_ENABLED=false
 local peer, sequence, lastReply, lastProbe = nil,0,-math.huge,-math.huge
@@ -262,8 +262,9 @@ local function ReadFriends()
     local result = {}
     local number = One(BNGetNumFriends)
     local api = C_BattleNet and C_BattleNet.GetFriendAccountInfo
-    if type(number) ~= "number" or number < 1 or number > 500
-        or type(api) ~= "function" then return result end
+    if type(number) ~= "number" or number < 0 or number > 500 or number%1~=0
+        or type(api) ~= "function" then return result,false end
+    local complete=true
     for index = 1, number do
         local info = One(api, index)
         if type(info) == "table" then
@@ -319,8 +320,8 @@ local function ReadFriends()
                     online=online, onlineSource=online ~= nil and source or nil,
                     availability=availability, wow=wow, retailOnline=retailOnline, route=routeCount==1 and route or nil,
                 }
-            end
-        end
+            else complete=false end
+        else complete=false end
     end
     table.sort(result, function(a,b)
         if a.online ~= b.online then
@@ -331,29 +332,38 @@ local function ReadFriends()
         end
         return a.displayName:lower() < b.displayName:lower()
     end)
-    return result
+    return result,complete
 end
-function WarGames.InvalidateFriends() friendCache=nil;friendCacheAt=nil end
+function WarGames.InvalidateFriends() friendCache=nil;friendCacheAt=nil;friendByID=nil end
 local function Friends()
     local now=Clock()
-    if not friendCache or (now and friendCacheAt and now-friendCacheAt>=10) then
-        friendCache=ReadFriends();friendCacheAt=now
+    if not friendCache or not now or not friendCacheAt or now>=friendCacheAt+10 or now<friendCacheAt then
+        local list,complete=ReadFriends()
+        friendCache=list
+        -- Partial snapshots may be displayed, but must be retried promptly.
+        friendCacheAt=now and (complete and now or now-9) or nil
+        friendByID={}
+        for _,item in ipairs(list) do
+            -- Duplicate account IDs are not an unambiguous captain.
+            if friendByID[item.id]~=nil then friendByID[item.id]=false
+            else friendByID[item.id]=item end
+        end
     end
     return friendCache
 end
+local function CopyFriend(item)
+    if not item then return nil end
+    local row={};for k,v in pairs(item) do row[k]=v end;return row
+end
 function WarGames.GetFriends()
-    local cache=Friends()
     local result={}
-    for i,f in ipairs(cache) do
-        local row={};for k,v in pairs(f) do row[k]=v end;result[i]=row
-    end
+    for i,f in ipairs(Friends()) do result[i]=CopyFriend(f) end
     return result
 end
 local function FriendByID(id)
     if type(id) ~= "number" then return nil end
-    for _, item in ipairs(Friends()) do
-        if item.id == id then return item end
-    end
+    Friends()
+    return CopyFriend(friendByID[id])
 end
 function WarGames.SelectCaptain(page, slot, id)
     local s = state[page]
