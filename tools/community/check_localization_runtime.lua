@@ -1273,3 +1273,32 @@ do
     end
     print("L04g1 Duel HUD and result presentation: PASS (10 production catalogs)")
 end
+
+-- L04g2 Notification and effect color presentation.
+do
+    local expected={
+        deDE={["+%d rating • %d total"]="+%d Wertung • %d gesamt",["Rating was not changed."]="Wertung wurde nicht geändert.",["Sample notification — not a real release."]="Beispielbenachrichtigung — keine echte Veröffentlichung.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="Du hast %s. Zwei andere Nutzer melden eine neuere Version.\nSieh auf der offiziellen Veröffentlichungsseite nach.",["You've reached a %d-duel winning streak."]="Du hast eine Siegesserie von %d Duellen erreicht."},
+        frFR={["+%d rating • %d total"]="+%d de cote • %d au total",["Rating was not changed."]="La cote n'a pas changé.",["Sample notification — not a real release."]="Exemple de notification — aucune véritable publication.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="Vous avez la version %s. Deux autres utilisateurs signalent une version plus récente.\nConsultez la page de publication officielle.",["You've reached a %d-duel winning streak."]="Vous avez atteint une série de %d victoires en duel."},
+        ruRU={["+%d rating • %d total"]="+%d рейтинга • всего %d",["Rating was not changed."]="Рейтинг не изменился.",["Sample notification — not a real release."]="Пример уведомления — не настоящий выпуск.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="У вас версия %s. Два других пользователя сообщают о более новой версии.\nПроверьте официальную страницу выпусков.",["You've reached a %d-duel winning streak."]="Вы одержали %d побед подряд в дуэлях."},
+        esES={["+%d rating • %d total"]="+%d de índice • %d en total",["Rating was not changed."]="El índice no ha cambiado.",["Sample notification — not a real release."]="Notificación de muestra — no es una versión real.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="Tienes la versión %s. Dos usuarios informan de una versión más reciente.\nConsulta la página oficial de publicaciones.",["You've reached a %d-duel winning streak."]="Has alcanzado una racha de %d victorias en duelos."},
+        esMX={["+%d rating • %d total"]="+%d de índice • %d en total",["Rating was not changed."]="El índice no ha cambiado.",["Sample notification — not a real release."]="Notificación de muestra — no es una versión real.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="Tienes la versión %s. Dos usuarios informan de una versión más reciente.\nConsulta la página oficial de publicaciones.",["You've reached a %d-duel winning streak."]="Has alcanzado una racha de %d victorias en duelos."},
+        itIT={["+%d rating • %d total"]="+%d indice • %d totali",["Rating was not changed."]="L'indice non è cambiato.",["Sample notification — not a real release."]="Notifica di esempio — non è una pubblicazione reale.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="Hai la versione %s. Due altri utenti segnalano una versione più recente.\nConsulta la pagina ufficiale delle pubblicazioni.",["You've reached a %d-duel winning streak."]="Hai raggiunto una serie di %d vittorie in duello."},
+        ptBR={["+%d rating • %d total"]="+%d de índice • %d no total",["Rating was not changed."]="O índice não foi alterado.",["Sample notification — not a real release."]="Notificação de exemplo — não é um lançamento real.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="Você tem a versão %s. Dois outros usuários informam uma versão mais recente.\nConsulte a página oficial de lançamentos.",["You've reached a %d-duel winning streak."]="Você alcançou uma sequência de %d vitórias em duelos."},
+        koKR={["+%d rating • %d total"]="평점 +%d • 총 %d",["Rating was not changed."]="평점이 변경되지 않았습니다.",["Sample notification — not a real release."]="알림 예시 — 실제 출시가 아닙니다.",["You have %s. Two peers report a newer version.\nCheck the official release page."]="현재 버전은 %s입니다. 다른 사용자 두 명이 새 버전을 보고했습니다.\n공식 릴리스 페이지를 확인하세요.",["You've reached a %d-duel winning streak."]="결투 %d연승을 달성했습니다."},
+        zhCN={["+%d rating • %d total"]="等级分 +%d • 总计 %d",["Rating was not changed."]="等级分未改变。",["Sample notification — not a real release."]="示例通知 — 并非真实发布。",["You have %s. Two peers report a newer version.\nCheck the official release page."]="你的版本为 %s。两名其他用户报告了更新版本。\n请查看官方发布页面。",["You've reached a %d-duel winning streak."]="你已达成 %d 场决斗连胜。"},
+        zhTW={["+%d rating • %d total"]="積分 +%d • 總計 %d",["Rating was not changed."]="積分未變更。",["Sample notification — not a real release."]="範例通知 — 並非真實發布。",["You have %s. Two peers report a newer version.\nCheck the official release page."]="你的版本為 %s。兩名其他使用者回報了更新版本。\n請查看官方發布頁面。",["You've reached a %d-duel winning streak."]="你已達成 %d 場決鬥連勝。"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." notification: "..source)end
+        local key="+%d rating • %d total"
+        assert(T.Format(key,12,1012)==string.format(values[key],12,1012))
+        key="You have %s. Two peers report a newer version.\nCheck the official release page."
+        assert(T.Format(key,"1.0")==string.format(values[key],"1.0"))
+    end
+    print("L04g2 Notification and effect color presentation: PASS (10 production catalogs)")
+end
