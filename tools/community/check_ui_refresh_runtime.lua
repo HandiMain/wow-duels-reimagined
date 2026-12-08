@@ -109,3 +109,13 @@ shown=true;available=false;U.RequestRefresh();assert(switches==1 and requests==2
     assert(compile(setup..Extract(tournament,"local navSignature\n","function U.GetPageScroll()")..verify,"tournament refresh contract"))()
 end
 print("H27 production refresh routing: PASS (immediate rank/profile/navigation/actions, hidden/read-only paths)")
+
+-- Visibility failures must not strand unrelated scopes or future requests.
+local failVisible=false
+local goodPaint=0
+local jobs={}
+local F=Q.New({safe=function()return true end,schedule=function(fn)local t={fn=fn};function t:Cancel()end;jobs[#jobs+1]=t;return t end})
+F.Register("bad",function()if failVisible then error("visibility")end;return true end,function()error("unexpected paint")end)
+F.Register("good",function()return true end,function()goodPaint=goodPaint+1 end)
+F.Request("bad");F.Request("good");failVisible=true;jobs[1].fn();assert(goodPaint==1)
+F.Request("good");jobs[2].fn();assert(goodPaint==2 and F.GetDiagnosticResources().pending==0)
