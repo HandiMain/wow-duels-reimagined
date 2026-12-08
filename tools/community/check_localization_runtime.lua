@@ -365,3 +365,45 @@ do
     assert(o.CellDisplay({label="Format",value="Best of 3"})=="Iki 3")
     print("Tournament localization: PASS (caption templates, original names and custom rules)")
 end
+
+-- Actual result-art painter, mock only: original atlas geometry stays
+-- unchanged in English, and a translated caption owns only the plaque face.
+do
+    assert(A.Register("ltLT",{["CHAMPION"]="ČEMPIONAS",["ELIMINATED"]="ELIMINUOTAS"}))
+    local allocated={}
+    local function Region(kind)
+        local t={kind=kind,shown=true}
+        allocated[#allocated+1]=t
+        local methods={
+            SetShown=function(self,v)self.shown=v end,
+            Hide=function(self)self.shown=false end,Show=function(self)self.shown=true end,
+            SetSize=function(self,w,h)self.w=w;self.h=h end,
+            SetPoint=function(self,_,parent,_,x,y)self.x=x;self.y=y end,
+            SetTexCoord=function(self,...)self.uv={...}end,
+            SetTexture=function(self,v)self.texture=v end,
+            SetText=function(self,v)self.text=v end,
+        }
+        return setmetatable(t,{__index=function(_,k)
+            if methods[k] then return methods[k] end
+            if type(k)=="string" and (k:match("^Set") or k=="ClearAllPoints")then return function()end end
+        end})
+    end
+    local parent={CreateTexture=function()return Region("Texture")end}
+    local n={Localization=other.Localization,Style={color={pale={1,1,1}},Text=function()return Region("Label")end,ConstrainText=function()end},Chrome={Sharp=function()end}}
+    assert(loadfile("addon/DuelsReimagined/UI/TournamentOverview.lua"))("DR",n)
+    local result=n.TournamentOverview.NewResultArt(parent)
+    result:Paint("champion",18,216,512,115)
+    assert(#allocated==1 and result.art.shown and result.art.w==512 and result.art.h==115 and result.art.x==18 and result.art.y==-216)
+    n.Localization=A
+    result:Paint("champion",18,216,512,115)
+    assert(#allocated==3 and result.cover.shown and result.label.shown and result.label.text=="ČEMPIONAS")
+    assert(result.cover.w==181 and result.cover.h==31 and result.cover.x==183)
+    result:Paint("eliminated",18,90,512,112)
+    assert(#allocated==3 and result.label.text=="ELIMINUOTAS" and result.cover.w==221 and result.cover.h==30)
+    result:Paint(nil,18,90,512,112)
+    assert(not result.art.shown and not result.cover.shown and not result.label.shown)
+    n.Localization=other.Localization
+    result:Paint("eliminated",18,90,512,112)
+    assert(result.art.shown and not result.cover.shown and not result.label.shown and #allocated==3)
+    print("Tournament result artwork mock: PASS (translated plaque, original English geometry, reused regions, hidden empty state)")
+end

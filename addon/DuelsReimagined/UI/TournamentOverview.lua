@@ -236,6 +236,48 @@ end
 local function SetArt(t,key)
     local r=rects[key];t:SetTexCoord(r[1]/1024,(r[1]+r[3])/1024,r[2]/512,(r[2]+r[4])/512)
 end
+-- Result art has baked English lettering. For a translated caption,
+-- reuse the same atlas and cover only the lettering with a text-free
+-- sample of the plaque interior; do not change the original English art.
+function O.NewResultArt(parent)
+    local view={art=Art(parent,"champion")}
+    local plates={
+        champion={source="CHAMPION",area={165,349,346,380},sample={157,349,164,380},color={1,.80,.26,1}},
+        eliminated={source="ELIMINATED",area={146,470,367,500},sample={136,470,144,500},color={.91,.88,.79,1}},
+    }
+    function view:Paint(key,x,y,w,h)
+        local spec=plates[key]
+        self.art:SetShown(spec~=nil)
+        if not spec then
+            if self.cover then self.cover:Hide();self.label:Hide() end
+            return
+        end
+        SetArt(self.art,key);At(self.art,parent,x,y,w,h)
+        local caption=Tr(spec.source)
+        local translated=caption~=spec.source and caption~=""
+        if not translated then
+            if self.cover then self.cover:Hide();self.label:Hide() end
+            return
+        end
+        if not self.cover then
+            self.cover=parent:CreateTexture(nil,"ARTWORK",nil,2)
+            self.cover:SetTexture(ART);ns.Chrome.Sharp(self.cover)
+            self.label=S.Text(parent,"",26,C.pale,false,"display")
+            self.label:SetJustifyH("CENTER");self.label:SetJustifyV("MIDDLE")
+            self.label:SetWordWrap(false)
+        end
+        local r,box,sample=rects[key],spec.area,spec.sample
+        local ox,oy=x+(box[1]-r[1])*w/r[3],y+(box[2]-r[2])*h/r[4]
+        local cw,ch=(box[3]-box[1])*w/r[3],(box[4]-box[2])*h/r[4]
+        self.cover:SetTexCoord((sample[1]+.5)/1024,(sample[3]-.5)/1024,(sample[2]+.5)/512,(sample[4]-.5)/512)
+        At(self.cover,parent,ox,oy,cw,ch)
+        At(self.label,parent,ox+2,oy+1,math.max(1,cw-4),math.max(1,ch-2))
+        self.label:SetTextColor(unpack(spec.color));self.label:SetText(caption)
+        if S.ConstrainText then S.ConstrainText(self.label,cw-4,ch-2,8,false) end
+        self.cover:Show();self.label:Show()
+    end
+    return view
+end
 local function Panel(p,bright)
     local f=CreateFrame("Frame",nil,p)
     S.Skin(f,C.body,{corner=13,edge=bright and C.gold or C.goldDim,light=C.goldDim,dark=C.window,shine=.12,shade=.16,rim=.96})
@@ -303,7 +345,7 @@ function O.New(parent,cb)
     local primary=Button(main,true)
     local rule=ns.Chrome.Divider(main,400,12)
     local note,subnote=Label(main,20,C.pale,"CENTER"),Label(main,15,C.muted,"CENTER")
-    local resultArt=Art(main,"champion")
+    local resultArt=ns.TournamentOverview.NewResultArt(main)
     local match=Panel(main,false);local matchCells={};for i=1,4 do matchCells[i]=Cell(match) end
     local host=Side(f,"host","Host Tournament","Create and run a custom tournament\nfor your community or friends.")
     local champions=Side(f,"trophy","Hall of Champions","View past tournament champions\nand their achievements.")
@@ -386,10 +428,8 @@ function O.New(parent,cb)
             Text(row.desc,main,center-cellW/2+3,stepY+65,cellW-6,compact and 35 or 45,Tr(steps[i][2]))
             if row.arrow then Text(row.arrow,main,center+cellW/2-12,stepY+19,24,32,"»",C.gold) end
         end
-        resultArt:SetShown(m.art~=nil);match:SetShown(m.match~=nil)
-        if m.art then
-            SetArt(resultArt,m.art);At(resultArt,main,18,m.state=="eliminated" and 90 or 216,mainW-36,m.state=="eliminated" and 151 or 140)
-        end
+        resultArt:Paint(m.art,18,m.state=="eliminated" and 90 or 216,mainW-36,m.state=="eliminated" and 151 or 140)
+        match:SetShown(m.match~=nil)
         if m.match then
             At(match,main,16,207,mainW-32,75)
             for i,c in ipairs(matchCells) do local cw=(mainW-32)/4;PaintCell(c,match,(i-1)*cw,4,cw,65,m.match[i],i>1) end
