@@ -21,7 +21,7 @@ end
 function V.IsLive() return Active() end
 -- Native XML frame 300x100; two spell rows extend to ~177 units,
 -- and seven tracked icons can extend inward to ~390 units.
-function V.Geometry(w,h,n)
+function V.Geometry(w,h,n,extraRow)
     w,h,n=Number(w),Number(h),Number(n)
     if not w or not h or not n or w<240 or h<200 or n<1 or n>5 or n%1~=0 then return end
     -- The approved crop is wider and shallower than the generic plate.
@@ -29,9 +29,12 @@ function V.Geometry(w,h,n)
     -- room for it before the next row's name/bars and reserve the last tail.
     local score=math.min(1.40,w*.49/594,h*.18/115)
     local top=math.max(h*.13,score*94+8)
-    local scale=math.min(1,w*.19/430,(h*.79-top)/(n*200+10))
+    -- The approved Hero Card is 377x120 source pixels. Reserve a
+    -- separate native offensive row when Blizzard exposes one.
+    local pitch=extraRow and 164 or 124
+    local scale=math.min(1.45,w*.225/377,(h*.81-top)/(n*pitch+4))
     if scale<.22 or score<.22 then return end
-    return {score=score,scale=scale,top=top,pitch=200*scale,margin=math.max(10,w*.023),scoreTop=8+35.5*score}
+    return {score=score,scale=scale,top=top,pitch=pitch*scale,margin=math.max(10,w*.035),scoreTop=8+35.5*score}
 end
 -- Literal component-scoped extraction from the approved 2026-12-08
 -- concept. Full-resolution RGBA art; only fixed DR letters are in pixels.
@@ -39,18 +42,15 @@ end
 local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorMetalwork.png"
 local REGIONS={
     scoreboard={2,834,2,163},
-    housing={2,166,2,96},
-    portrait={170,252,2,84},
-    backing={170,252,90,172},
-    medallion={2,44,100,142},
-    cooldown={48,81,100,133},
+    housing={2,379,2,122},
+    cooldown={2,42,130,169},
 }
-local ROW_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorPlayerMetalwork.png"
+local ROW_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorHeroCards.png"
 local scoreSkins=setmetatable({},{__mode="k"})
 local rowSkins=setmetatable({},{__mode="k"})
 local function UV(tex,key,mirror)
     local r=REGIONS[key]
-    local width=key=="scoreboard" and 1024 or 256
+    local width=key=="scoreboard" and 1024 or 512
     local l,h=r[1]/width,r[2]/width
     if mirror then l,h=h,l end
     tex:SetTexCoord(l,h,r[3]/256,r[4]/256)
@@ -76,12 +76,11 @@ end
 local function RowSkin(row)
     local skin=rowSkins[row]
     if skin then return skin end
+    -- The portrait ring, paired utility rings, bar channels and gold
+    -- silhouette are one continuous piece of extracted card metalwork.
     local plate=Art(row.Bars,"housing","BACKGROUND",2)
-    local backing=Art(row.Circle,"backing","BACKGROUND",0)
-    backing:SetSize(123,123);backing:SetPoint("CENTER",row.Circle,"CENTER",1,-2)
-    local ring=Art(row.Circle,"portrait","OVERLAY",4)
-    ring:SetSize(123,123);ring:SetPoint("CENTER",row.Circle,"CENTER",1,-2)
-    skin={plate=plate,ring=ring,backing=backing,trackers={},spells={}}
+    plate:SetSize(377,120)
+    skin={plate=plate,spells={}}
     rowSkins[row]=skin
     return skin
 end
@@ -134,9 +133,6 @@ local function Restore(saved,anchors)
     local f=saved.frame
     if saved.skin then
         saved.skin.plate:Hide()
-        if saved.skin.ring then saved.skin.ring:Hide() end
-        if saved.skin.backing then saved.skin.backing:Hide() end
-        for _,parts in pairs(saved.skin.trackers or {}) do parts.ring:Hide();parts.backing:Hide() end
         for _,tex in pairs(saved.skin.spells or {}) do tex:Hide() end
     end
     for tex,a in pairs(saved.opacity) do pcall(tex.SetAlpha,tex,a) end
@@ -185,17 +181,33 @@ local function ScaledAnchor(saved,region,point,root,relative,x,y,scale)
 end
 local function PaintTracker(saved,tracker,row,top,x,y)
     if not tracker then return end
-    local parts=saved.skin.trackers[tracker]
-    if not parts then
-        local back=Art(tracker,"backing","BACKGROUND",-1)
-        back:SetSize(42,42);back:SetPoint("CENTER")
-        local ring=Art(tracker,"medallion","OVERLAY",3)
-        ring:SetSize(44,44);ring:SetPoint("CENTER")
-        parts={backing=back,ring=ring};saved.skin.trackers[tracker]=parts
-    end
+    -- Native icon and radial cooldown remain intact; use the integrated
+    -- gold ring in the card instead of a duplicate native rim.
     HideOriginal(saved,tracker.Overlay)
-    ScaledAnchor(saved,tracker,"CENTER",row,top,x,y,1.42)
-    parts.backing:Show();parts.ring:Show()
+    ScaledAnchor(saved,tracker,"CENTER",row,top,x,y,.95)
+end
+local function TrayWidth(tray)
+    if not tray then return 0 end
+    local w=Number(tray:GetWidth())
+    assert(w and w>=0)
+    return w<=1 and 0 or w
+end
+local function PaintTrays(row,saved,top,dir)
+    local defensive,debuff,offensive=row.DefensiveSpellTray,row.DebuffSpellTray,row.OffensiveSpellTray
+    local dw,bw,ow=TrayWidth(defensive),TrayWidth(debuff),TrayWidth(offensive)
+    local total=dw+bw
+    -- Four fixture slots match the source crop. If a native tray contains
+    -- more icons, fit its complete width, not an arbitrary first-four list.
+    local start=total*1.10<=186 and 168 or 116
+    local scale=math.min(1.10,(354-start)/math.max(1,total))
+    assert(scale>=.42)
+    if defensive then ScaledAnchor(saved,defensive,top,row,top,start*dir,-77,scale) end
+    if debuff then ScaledAnchor(saved,debuff,top,row,top,(start+dw*scale)*dir,-77,scale) end
+    if offensive then
+        local offScale=math.min(1.10,238/math.max(1,ow))
+        assert(offScale>=.42)
+        ScaledAnchor(saved,offensive,top,row,top,116*dir,-120,offScale)
+    end
 end
 local function PaintRow(row,saved,side)
     saved.skin=RowSkin(row)
@@ -205,62 +217,50 @@ local function PaintRow(row,saved,side)
     local outer=left and "LEFT" or "RIGHT"
     local dir=left and 1 or -1
     local top="TOP"..outer
-    -- Exact coordinate system from the approved original 285x110 crop:
-    -- 1.5 logical units per source pixel. Both sides share the same
-    -- compartments: housing x82/y12, health x95/y37, power x95/y58,
-    -- trinket center x85/y82, racial center x254/y35.
-    -- No stretching of the plate to fit unrelated native bar anchors.
+    -- Coordinates relative to the approved 377x120 extraction. Portrait
+    -- centre (61,56), health (118,41), power (118,57), utility (286,35)
+    -- and (331,35), cooldown strip (168,77). Mirror the actual row.
     UV(plate,"housing",not left)
-    plate:ClearAllPoints();plate:SetSize(246,141)
-    plate:SetPoint(top,row,top,123*dir,-18)
+    plate:ClearAllPoints()
+    plate:SetPoint(top,row,top,0,0)
     HideOriginal(saved,row.Bars.Overlay)
     HideOriginal(saved,row.Circle.TrimOverlay)
-    Anchor(saved,row.Circle,{{top,row,top,22*dir,-6}})
-    Anchor(saved,health,{{top,row,top,142.5*dir,-55.5}},207,nil,27)
-    Anchor(saved,power,{{top,row,top,142.5*dir,-87}},207,nil,10.5)
+    Anchor(saved,row.Circle,{{"CENTER",row,top,61*dir,-56}})
+    Anchor(saved,health,{{top,row,top,118*dir,-41}},141,nil,13)
+    Anchor(saved,power,{{top,row,top,118*dir,-57}},141,nil,13)
     Anchor(saved,row.Name,{
-        {"BOTTOMLEFT",health,"TOPLEFT",left and 9 or 2,7},
-        {"BOTTOMRIGHT",health,"TOPRIGHT",left and -2 or -9,7},
+        {"BOTTOMLEFT",health,"TOPLEFT",0,6},
+        {"BOTTOMRIGHT",health,"TOPRIGHT",0,6},
     },nil,outer)
     if row.Name.ApplyFontObjects then row.Name:ApplyFontObjects() end
-    PaintTracker(saved,row.CCRemover,row,top,127.5*dir,-123)
-    PaintTracker(saved,row.RacialAbilityTracker,row,top,381*dir,-52.5)
-    -- Native trays retain ownership of all pooled spells, icons, charge
-    -- counts, cooldowns and debuffs. The tray root moves as a single unit.
-    -- Preserve the native width and mirror/order; reserve a second row.
-    if row.DefensiveSpellTray then
-        ScaledAnchor(saved,row.DefensiveSpellTray,top,row,top,168*dir,-107,1.20)
-    end
-    if row.DebuffSpellTray then
-        -- Preserve the existing relative alignment to the defensive tray.
-        local tray=row.DebuffSpellTray
-        local original=saved.regions[tray]
-        if not original then original={points=Points(tray)};saved.regions[tray]=original end
-        if not original.scale then original.scale=Number(tray:GetScale());assert(original.scale and original.scale>0) end
-        tray:SetScale(1.20)
-    end
-    if row.OffensiveSpellTray then
-        ScaledAnchor(saved,row.OffensiveSpellTray,top,row,top,168*dir,-151,1.20)
-    end
-    -- Fixture spell frames use the extracted bezel; live spells retain
-    -- Blizzard's own square border and cooldown rendering.
+    PaintTracker(saved,row.CCRemover,row,top,286*dir,-35)
+    PaintTracker(saved,row.RacialAbilityTracker,row,top,331*dir,-35)
+    PaintTrays(row,saved,top,dir)
+    -- The fixture has no native border; use the isolated source bezel.
+    -- Live spell borders, cooldown swipes, charges and glows stay native.
     for _,spell in ipairs(row.previewSpells or {}) do
         local tex=saved.skin.spells[spell]
         if not tex then
             tex=Art(spell,"cooldown","OVERLAY",1)
-            tex:SetSize(36,36);tex:SetPoint("CENTER")
+            tex:SetSize(36,35);tex:SetPoint("CENTER")
             saved.skin.spells[spell]=tex
         end
         tex:Show()
     end
-    plate:Show();saved.skin.backing:Show();saved.skin.ring:Show()
+    plate:Show()
 end
 local function Place(frame,root,point,scale,x,y)
     frame:SetScale(scale);frame:ClearAllPoints()
     frame:SetPoint(point,root,point,x/scale,y/scale)
 end
 local function Apply(root,score,teams,saved)
-    local g=V.Geometry(root:GetWidth(),root:GetHeight(),math.max(#teams[1],#teams[2]))
+    local extraRow=false
+    for side=1,2 do
+        for _,row in ipairs(teams[side]) do
+            if TrayWidth(row.OffensiveSpellTray)>0 then extraRow=true end
+        end
+    end
+    local g=V.Geometry(root:GetWidth(),root:GetHeight(),math.max(#teams[1],#teams[2]),extraRow)
     assert(g and score.Bar and score.ScoreLeft and score.ScoreRight and score.Clock
         and score.Team1Name and score.Team2Name and score.Dampener)
     saved.score=saved.score or Save(score)
@@ -291,6 +291,8 @@ function V.RestorePreview(saved)
 end
 local state={rows={}}
 local bound,failed,status=nil,false,"idle"
+local hookedRows=setmetatable({},{__mode="k"})
+local SafeUpdate
 local function Reset() V.RestorePreview(state) end
 local function Fail(reason)
     failed=true;status=reason
@@ -318,9 +320,19 @@ local function Update()
         end
     end
     Apply(bound,bound.Scoreboard,teams,state)
+    for side=1,2 do
+        for _,row in ipairs(teams[side]) do
+            if not hookedRows[row] and type(row.InitSpells)=="function" then
+                hooksecurefunc(row,"InitSpells",function()
+                    if state.rows[row] and Active() and not Combat() then SafeUpdate() end
+                end)
+                hookedRows[row]=true
+            end
+        end
+    end
     status="styled_unverified"
 end
-local function SafeUpdate()
+SafeUpdate=function()
     if not pcall(Update) then Fail("presentation_error") end
 end
 local function Bind()

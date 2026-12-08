@@ -53,6 +53,7 @@ local function Spell(parent,id,size,round)
     local ok,tex=pcall(function() return C_Spell.GetSpellTexture(id) end)
     if ok and ns.RuntimeSafety.Plain(tex) then f.icon:SetTexture(tex) end
     if round then
+        f.icon:ClearAllPoints();f.icon:SetSize(37,37);f.icon:SetPoint("CENTER")
         if f.CreateMaskTexture and f.icon.AddMaskTexture then
             local mask=f:CreateMaskTexture()
             mask:SetAtlas("CircleMaskScalable");mask:SetAllPoints(f.icon)
@@ -100,7 +101,7 @@ local function Row(parent,side,index)
     local circle=CreateFrame("Frame",nil,row);row.Circle=circle
     circle:SetSize(119,119);circle:SetPoint("TOP"..outer,row,"TOP"..outer,10*dir,-10)
     circle:SetFrameLevel(row:GetFrameLevel()+10)
-    local icon=Texture(circle,"ARTWORK");icon:SetSize(108,108);icon:SetPoint("CENTER",0,-2)
+    local icon=Texture(circle,"ARTWORK");icon:SetSize(80,80);icon:SetPoint("CENTER")
     -- Native commentator already masks its live class icon. Match that
     -- circular silhouette in the independent preview stand-in.
     if circle.CreateMaskTexture and icon.AddMaskTexture then
@@ -126,14 +127,14 @@ local function Row(parent,side,index)
     row.power=Bar(bars,161,13,.20,.43,.85)
     row.power:SetPoint("TOP"..outer,bars,"TOP"..outer,56*dir,-45)
     bars.HealthBar=row.health;bars.PowerBar=row.power
-    row.Name=Label(row,data[1],23)
+    row.Name=Label(row,data[1],19)
     row.Name:SetPoint("BOTTOM"..outer,bars,"TOP"..outer,40*dir,-10)
     row.Name:SetWidth(176);row.Name:SetJustifyH(outer)
-    Style.ConstrainText(row.Name,216,28,14,false)
+    Style.ConstrainText(row.Name,141,25,11,false)
     -- Use a native readable name font, not the scoreboard display face.
     if row.Name.SetFont then
         local nameFont=ns.Fonts and ns.Fonts.Resolve("builtin:Arial Narrow") or STANDARD_TEXT_FONT
-        if nameFont then row.Name:SetFont(nameFont,23,"OUTLINE") end
+        if nameFont then row.Name:SetFont(nameFont,19,"OUTLINE") end
     end
     row.death=Label(row,"",18,C.muted);row.death:SetPoint("CENTER",row.health)
     row.trinket=Spell(row,42292,42,true)
