@@ -1,5 +1,6 @@
 local _,ns=...
 local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 -- Tournament Overview: one read-only projection and one responsive native view.
 -- The decorative atlas was extracted from the approved Overview concepts.
 local O={};ns.TournamentOverview=O
@@ -59,8 +60,38 @@ local function Results(v,guid)
     end
     return {placement=place,won=wins,lost=losses,rate=wins+losses>0 and math.floor(wins*100/(wins+losses)+.5).."%" or "—",players=n,eliminated=lossRound~=nil}
 end
-local function Metric(m,label,value,good)
-    m.metrics[#m.metrics+1]={label=label,value=tostring(value or "—"),good=good==true}
+local function Metric(m,label,value,good,display)
+    m.metrics[#m.metrics+1]={label=label,value=tostring(value or "—"),good=good==true,display=display}
+end
+local function RoundText(value)
+    local n=value:match("^Round (%d+)$")
+    return n and Fmt("Round %d",tonumber(n)) or Tr(value)
+end
+local function MinuteText(value)
+    local h,m=value:match("^(%d+)h (%d+)m$")
+    if h then return Fmt("%dh %dm",tonumber(h),tonumber(m)) end
+    m=value:match("^(%d+) min$")
+    return m and Fmt("%d min",tonumber(m)) or Tr(value)
+end
+function O.CellDisplay(data)
+    if data.display~=nil then return data.display end
+    local value,label=data.value,data.label
+    -- Named competitors are data, even when their names equal a key.
+    if label=="Champion" or label=="Opponent" then return value end
+    if label=="Format" then
+        local n=value:match("^Best of (%d+)$")
+        if n then return Fmt("Best of %d",tonumber(n)) end
+    elseif label=="Round" then return RoundText(value)
+    elseif label=="Starts In" or label=="Check-in Opens" or label=="Check-In" then return MinuteText(value)
+    elseif label=="Final Placement" then
+        local n=value:match("^Tied #(%d+)$")
+        if n then return Fmt("Tied #%d",tonumber(n)) end
+        n=value:match("^#(%d+)$")
+        if n then return Fmt("#%d",tonumber(n)) end
+        local round=value:match("^(.-) exit$")
+        if round then return Fmt("%s exit",RoundText(round)) end
+    end
+    return Tr(value)
 end
 function O.Project(p,hasListings)
     local m={state="idle",title="No active tournament",banner="Browse tournaments or host your own.",
@@ -77,7 +108,9 @@ function O.Project(p,hasListings)
     m.test=p.scope=="SIMULATED" and "LOCAL TEST" or p.scope=="PRIVATE_TEST" and "PRIVATE TEST" or nil
     m.live=p.scope=="TOURNAMENT"
     m.event=draft.name or "Tournament details unavailable"
+    m.eventText=draft.name or Tr("Tournament details unavailable")
     m.banner=m.event..(m.test and "  •  "..m.test or "")
+    m.bannerText=m.test and Fmt("%s  •  %s",m.eventText,Tr(m.test)) or m.eventText
     m.bottom="No upcoming match."
     m.bottomAction="details";m.bottomButton="My Tournament"
     if p.role=="host" or p.role=="spectator" then
@@ -99,6 +132,7 @@ function O.Project(p,hasListings)
         end
         -- A catalog preview without a confirmed registration is not a competitor.
         m.event=nil;m.title="No active tournament";m.banner=m.test and "Local test only - nothing published online." or m.banner
+        if m.test then m.bannerText=Tr(m.banner) end
         m.bottomAction=nil;m.bottomButton=nil;return m
     end
     m.step=member.checkedIn and 3 or 2
@@ -110,6 +144,7 @@ function O.Project(p,hasListings)
             m.state="checked";m.title="Checked In - Awaiting Start";m.status="You're checked in!"
             m.hint="The tournament will begin soon. Get ready for your first match!"
             m.banner=m.event.."  •  "..(untilStart and untilStart>0 and "Starts in "..Minutes(untilStart) or untilStart and "Awaiting organizer start" or "Start time unavailable")
+            m.bannerText=Fmt("%s  •  %s",m.eventText,untilStart and untilStart>0 and Fmt("Starts in %s",MinuteText(Minutes(untilStart))) or Tr(untilStart and "Awaiting organizer start" or "Start time unavailable"))
             m.bottomButton="View Bracket";m.bottomAction="brackets";m.bottomDisabled=true
         else
             m.state="registered";m.title="Registration Confirmed";m.status="You're registered"
@@ -157,15 +192,17 @@ function O.Project(p,hasListings)
     if own and own.state=="ready" and (own.a==member.guid or own.b==member.guid) and not p.held and v.state=="running" then
         m.state="upnext";m.step=3;m.title=m.event
         local first=own.a==member.guid;local peer=first and own.b or own.a
-        local opponent=p.match.opponent or p.names and p.names[peer] or "Opponent unavailable"
+        local opponentName=p.match.opponent or p.names and p.names[peer]
+        local opponent=opponentName or "Opponent unavailable"
         local ready=p.scope=="SIMULATED" or p.assignmentStatus=="Both players ready" or p.observedDuel
         m.banner=p.observedDuel and "Duel in progress" or ready and "You are up next" or "Your match is ready - check with the organizer"
+        m.bannerText=Tr(m.banner)
         m.status=ready and "Remain nearby and prepare for your call." or "Confirm your readiness with the organizer."
         m.hint="";m.primary="View Match Details";m.primaryAction="details"
-        m.match={{label="Opponent",value=opponent},{label="Round",value=RoundName(own.round,#v.rounds)},
+        m.match={{label="Opponent",value=opponent,display=not opponentName and Tr("Opponent unavailable") or nil},{label="Round",value=RoundName(own.round,#v.rounds)},
             {label="Format",value="Best of "..v.bestOf},{label="Series",value=own.wins[first and 1 or 2].." - "..own.wins[first and 2 or 1]}}
         Metric(m,"Registration","Confirmed",true);Metric(m,"Check-In","Confirmed",true)
-        Metric(m,"Opponent",opponent);Metric(m,"Match Status",p.observedDuel and "In progress" or ready and "Up next" or "Ready")
+        Metric(m,"Opponent",opponent,false,not opponentName and Tr("Opponent unavailable") or nil);Metric(m,"Match Status",p.observedDuel and "In progress" or ready and "Up next" or "Ready")
         m.bottomButton="View Match";m.bottomAction="details"
         return m
     end
@@ -233,7 +270,7 @@ local function PaintCell(c,p,x,y,w,h,data,divider)
     local show=data~=nil;c.label:SetShown(show);c.value:SetShown(show);c.rule:SetShown(show and divider)
     if not show then return end
     Text(c.label,p,x+3,y,w-6,24,Tr(data.label))
-    Text(c.value,p,x+3,y+25,w-6,h-25,data.value,data.good and GREEN or C.pale)
+    Text(c.value,p,x+3,y+25,w-6,h-25,O.CellDisplay(data),data.good and GREEN or C.pale)
     At(c.rule,p,x,y+6,1,h-10);c.rule:SetAlpha(.5)
 end
 local function Side(parent,icon,title,desc)
@@ -287,7 +324,7 @@ function O.New(parent,cb)
         Text(summary,bottom,hasEvent and 106 or 76,hasEvent and 9 or 10,hasEvent and base-120 or 270,38,Tr(m.summary))
         event:SetShown(hasEvent);scope:SetShown(hasEvent);blank:SetShown(not hasEvent)
         local identityW=wide and math.min(400,math.max(196,base*.22)) or base-125
-        Text(event,bottom,106,44,identityW,36,m.event)
+        Text(event,bottom,106,44,identityW,36,m.eventText or m.event)
         Text(scope,bottom,106,82,identityW,21,Tr(m.test or ""))
         Text(blank,bottom,385,10,base-400,38,Tr(m.bottom))
         local showAction=hasEvent and m.bottomButton~=nil
@@ -319,7 +356,7 @@ function O.New(parent,cb)
         local icon=(m.state=="registered" or m.state=="checked" or m.state=="upnext") and "tick" or "info"
         local titleW=math.max(1,base-2*bw-76)
         local shift=showIcon and 19 or 0
-        Text(bannerTitle,banner,(base-titleW)/2+shift,12,titleW,52,m.state=="upnext" and m.title or Tr(m.title),GOLD)
+        Text(bannerTitle,banner,(base-titleW)/2+shift,12,titleW,52,m.state=="upnext" and (m.eventText or m.title) or Tr(m.title),GOLD)
         if S.ConstrainText then S.ConstrainText(bannerTitle,titleW,52,18) end
         local width
         if bannerTitle.GetStringWidth then
@@ -334,7 +371,7 @@ function O.New(parent,cb)
         SetArt(bannerIcon,icon)
         At(bannerIcon,banner,base/2+shift-width/2-36,24,27,27)
         bannerIcon:SetShown(showIcon)
-        Text(bannerText,banner,base*.20,60,base*.60,33,m.event and m.banner or Tr(m.banner),m.state=="upnext" and GREEN or C.text)
+        Text(bannerText,banner,base*.20,60,base*.60,33,m.bannerText or Tr(m.banner),m.state=="upnext" and GREEN or C.text)
         At(main,f,0,bodyY,mainW,midH);At(mainIcon,main,20,15,59,52)
         Text(heading,main,91,9,mainW-104,37,Tr(m.heading))
         Text(desc,main,91,45,mainW-104,31,Tr(m.description))

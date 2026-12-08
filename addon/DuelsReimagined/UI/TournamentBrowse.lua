@@ -183,18 +183,18 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
     At(d.pin,d.hero,135,65,17,21)
     Text(d.location,d.hero,159,56,hw-172,40,draft.location,C.pale,14)
     local times=ns.TournamentState.GetSchedulePreview(draft.startUTC,draft.closeBefore)
-    local vals={times and times.starts.." (local time)" or draft.startUTC.." UTC",
-        times and times.closes or (draft.closeBefore==0 and "At start (UTC)" or draft.closeBefore.." minutes before start"),
-        "Single elimination - Best of "..draft.bestOf,ad.count.." / "..draft.capacity,
-        (draft.minLevel>0 and draft.minLevel or "Any").." - "..(draft.maxLevel>0 and draft.maxLevel or "Any"),
-        draft.rules~="" and draft.rules or "None specified",ad.organizer}
+    local vals={times and Fmt("%s (local time)",times.starts) or Fmt("%s UTC",tostring(draft.startUTC)),
+        times and times.closes or (draft.closeBefore==0 and Tr("At start (UTC)") or Fmt("%d minutes before start",draft.closeBefore)),
+        Fmt("Single elimination - Best of %d",draft.bestOf),ad.count.." / "..draft.capacity,
+        Fmt("%s - %s",draft.minLevel>0 and tostring(draft.minLevel) or Tr("Any"),draft.maxLevel>0 and tostring(draft.maxLevel) or Tr("Any")),
+        draft.rules~="" and draft.rules or Tr("None specified"),ad.organizer}
     local meetingExtra=draft.meeting and 42 or 0
     local y=166
     for i,r in ipairs(d.rows) do
         local rh=i==6 and 31+h-502-meetingExtra or 31
         At(r.icon,f,19,y+5,23,23)
         Text(r.label,f,51,y,w*.43-53,rh,Tr(detailNames[i]),C.pale,14)
-        Text(r.value,f,w*.43,y,w*.57-20,rh,tostring(vals[i] or "Unavailable"),C.text,i==6 and nil or 13)
+        Text(r.value,f,w*.43,y,w*.57-20,rh,tostring(vals[i] or Tr("Unavailable")),C.text,i==6 and nil or 13)
         At(r.line,f,18,y+rh,w-36,1);r.line:SetAlpha(.34);y=y+rh
     end
     if draft.meeting and model.context=="group" then
@@ -211,7 +211,7 @@ local function PaintDetail(d,e,w,h,model,confirmed,cb)
     else
         Bind(d.bracket,"View Bracket",false,"Join and wait for the tournament to start.",function()end)
     end
-    Text(d.note,f,14,h-34,w-28,27,confirmed and "Confirm registration for this tournament." or model.feedback or "",C.muted,12)
+    Text(d.note,f,14,h-34,w-28,27,Tr(confirmed and "Confirm registration for this tournament." or model.feedback or ""),C.muted,12)
 end
 function B.New(parent,action,refresh)
     local f=CreateFrame("Frame",nil,parent);f:Hide()

@@ -154,7 +154,7 @@ function T.HandbookFormat(english,...)return Format(T.GetHandbookLocale(),englis
 local monthShort={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"}
 local datePatterns={
     ["!%d %b %y %H:%M"]=true,["!%d %b %Y %H:%M"]=true,
-    ["!%b %d"]=true,["!%b %d, %Y"]=true,["%b %d, %Y"]=true,
+    ["!%b %d"]=true,["!%b %d, %Y"]=true,["%b %d, %Y"]=true,["%b %d - %H:%M"]=true,
 }
 function T.Date(pattern,epoch,formatter)
     if not datePatterns[pattern] or type(epoch)~="number" or epoch~=epoch then return nil end

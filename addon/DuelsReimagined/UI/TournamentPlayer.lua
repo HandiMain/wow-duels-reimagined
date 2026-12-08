@@ -14,6 +14,34 @@ end
 local function Round(r,total)
     return r and (r==total and "Final" or "Round "..r) or "Not started"
 end
+-- Only authored projection captions enter this formatter. Canonical
+-- projection fields continue to drive readiness, actions and stage colors.
+function P.Caption(value)
+    if type(value)~="string" then return "" end
+    local round=value:match("^Round (%d+)$")
+    if round then return Fmt("Round %d",tonumber(round)) end
+    local exit=value:match("^(.-) exit$")
+    if exit then return Fmt("%s exit",P.Caption(exit)) end
+    local wins,losses=value:match("^(%d+) won / (%d+) lost$")
+    if wins then return Fmt("%d won / %d lost",tonumber(wins),tonumber(losses)) end
+    local timer=value:match("^Organizer%-reported reconnect time: (.+)$")
+    if timer then return Fmt("Organizer-reported reconnect time: %s",timer) end
+    timer=value:match("^Simulated disconnect grace: (.+)$")
+    if timer then return Fmt("Simulated disconnect grace: %s",timer) end
+    return Tr(value)
+end
+function P.Details(p)
+    local d=p.event.draft
+    local times=ns.TournamentState.GetSchedulePreview(d.startUTC,d.closeBefore)
+    local levels=d.minLevel==0 and d.maxLevel==0 and Tr("Any")
+        or Fmt("%s - %s",d.minLevel>0 and tostring(d.minLevel) or Tr("Any"),
+            d.maxLevel>0 and tostring(d.maxLevel) or Tr("Any"))
+    return {d.location,Fmt("%d / %d Players",p.event.count,d.capacity),
+        Fmt("Single elimination · Best of %d",d.bestOf),Fmt("Level: %s",levels),
+        d.rules~="" and d.rules or Tr("No additional rules"),
+        Fmt("Starts: %s",times and times.starts or Fmt("%s UTC",tostring(d.startUTC))),
+        Fmt("Registration closes: %s",times and times.closes or Tr("Unavailable"))}
+end
 function P.Project(p)
     if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or p.role~="player" or not p.member or not p.event then return nil end
     local d=p.event.draft;local v=p.bracket;local own=p.member.guid
@@ -228,7 +256,7 @@ function P.New(parent,callbacks)
             local m=P.Project(current)
             if not m then return end
             if model.timerLabel~=m.timerLabel or model.registrationOpen~=m.registrationOpen then callbacks.refresh();return end
-            model=m;clock:SetText(m.timer or "")
+            model=m;clock:SetText(Tr(m.timer or ""))
             nodes[2].status:SetText(m.checked and Tr("Complete") or m.next=="Check in now" and Tr("Open now") or Fmt("In %s",m.timer))
             Arm()
         end)
@@ -251,15 +279,15 @@ function P.New(parent,callbacks)
         badge:SetShown(not isMatch);roundBox:SetShown(isMatch)
         if not isMatch then
             badge.plate:SetStyle(m.status=="Eliminated" and "organizerStageWarning" or "organizerStageActive")
-            At(badge,hero,176,112,math.min(titleW-11,350),42);Text(badgeText,badge,10,1,math.min(titleW-11,350)-20,39,m.status,m.status=="Eliminated" and RED or GREEN,14)
+            At(badge,hero,176,112,math.min(titleW-11,350),42);Text(badgeText,badge,10,1,math.min(titleW-11,350)-20,39,Tr(m.status),m.status=="Eliminated" and RED or GREEN,14)
         else
-            At(roundBox,hero,base-245,14,222,96);Text(roundText,roundBox,8,7,206,43,m.round,C.pale,18)
+            At(roundBox,hero,base-245,14,222,96);Text(roundText,roundBox,8,7,206,43,P.Caption(m.round),C.pale,18)
             Text(seriesText,roundBox,8,52,206,32,Fmt("Best of %d",m.bestOf),C.text)
         end
         track:SetShown(not isMatch)
         if not isMatch then
             At(track,f,0,stageY,base,130)
-            local labels={m.registrationOpen and "Open" or "Confirmed",m.checked and "Complete" or m.next=="Check in now" and "Open now" or p.now>=p.event.draft.startAt and "Closed" or "In "..m.timer,p.bracket and "Drawn" or "Pending",p.bracket and m.status or "Not started"}
+            local labels={Tr(m.registrationOpen and "Open" or "Confirmed"),m.checked and Tr("Complete") or m.next=="Check in now" and Tr("Open now") or p.now>=p.event.draft.startAt and Tr("Closed") or Fmt("In %s",m.timer),Tr(p.bracket and "Drawn" or "Pending"),Tr(p.bracket and m.status or "Not started")}
             local cell=base/4
             for i,node in ipairs(nodes) do
                 local x=(i-.5)*cell
@@ -268,7 +296,7 @@ function P.New(parent,callbacks)
                 if i==2 and not m.checked then done=false end
                 node.frame.plate:SetStyle(done and "organizerStageActive" or active and "organizerStageDone" or "organizerStageIdle")
                 At(node.frame,track,x-34,4,68,66);At(node.icon,node.frame,15,14,38,38)
-                Text(node.heading,track,x-cell/2+4,76,cell-8,24,node.title,done and GREEN or active and GOLD or C.pale,14)
+                Text(node.heading,track,x-cell/2+4,76,cell-8,24,Tr(node.title),done and GREEN or active and GOLD or C.pale,14)
                 Text(node.status,track,x-cell/2+4,103,cell-8,22,labels[i],done and GREEN or active and GOLD or C.muted,12)
                 if i<4 then
                     At(links[i],track,x+34,35,cell-68,5)
@@ -282,7 +310,7 @@ function P.New(parent,callbacks)
         match:SetShown(isMatch);ready:SetShown(isMatch)
         if isMatch then
             At(match,f,0,contentY,base,matchH)
-            At(matchTitle,match,base*.26,8,base*.48,37);Text(matchTitleText,matchTitle,6,0,base*.48-12,37,p.scope=="TOURNAMENT" and "UPCOMING MATCH" or p.scope=="PRIVATE_TEST" and "UPCOMING MATCH — PRIVATE TEST" or "UPCOMING MATCH — LOCAL TEST",GOLD,15)
+            At(matchTitle,match,base*.26,8,base*.48,37);Text(matchTitleText,matchTitle,6,0,base*.48-12,37,Tr(p.scope=="TOURNAMENT" and "UPCOMING MATCH" or p.scope=="PRIVATE_TEST" and "UPCOMING MATCH — PRIVATE TEST" or "UPCOMING MATCH — LOCAL TEST"),GOLD,15)
             if base<760 then
                 local half=base*.5
                 At(youPortrait,match,half*.5-39,52,78,78)
@@ -310,7 +338,7 @@ function P.New(parent,callbacks)
             Text(score,scoreBox,5,24,base*.28-10,32,m.score,GOLD,20)
             At(ready,f,base*.28,contentY+matchH+12,base*.44,35)
             ready.plate:SetStyle(m.status=="Match ready" and "organizerStageActive" or "organizerStageDone")
-            Text(readyText,ready,6,0,base*.44-12,35,m.status,m.status=="Match ready" and GREEN or GOLD,15)
+            Text(readyText,ready,6,0,base*.44-12,35,Tr(m.status),m.status=="Match ready" and GREEN or GOLD,15)
         elseif isProgress then
             local iw=wide and base*.36 or base
             local pw=wide and base*.31-12 or base
@@ -318,23 +346,23 @@ function P.New(parent,callbacks)
             local py=wide and contentY or contentY+infoH+12
             At(progress,f,px,py,pw,wide and infoH or 174);Header(progress,pw)
             At(pl,progress,12,59,35,63);At(pr,progress,pw-47,59,35,63)
-            Text(progressRound,progress,48,47,pw-96,39,m.round,C.pale,17)
+            Text(progressRound,progress,48,47,pw-96,39,P.Caption(m.round),C.pale,17)
             Text(progressScore,progress,48,88,pw-96,42,m.score,GOLD,20)
-            Text(progressRecord,progress,8,135,pw-16,32,m.record,C.text,13)
-            Text(progressResult,progress,8,wide and 185 or 0,pw-16,wide and 44 or 1,m.result,C.pale,14);progressResult:SetShown(wide)
+            Text(progressRecord,progress,8,135,pw-16,32,P.Caption(m.record),C.text,13)
+            Text(progressResult,progress,8,wide and 185 or 0,pw-16,wide and 44 or 1,P.Caption(m.result),C.pale,14);progressResult:SetShown(wide)
             local nx=wide and iw+pw+24 or 0;local nw=wide and base-nx or base;local ny=wide and contentY or py+186
             At(nextCard,f,nx,ny,nw,wide and infoH or 166);Header(nextCard,nw)
-            Text(nextText,nextCard,12,48,nw-24,wide and 70 or 45,m.next,GOLD,16)
-            Text(hint,nextCard,12,wide and 120 or 94,nw-24,wide and infoH-132 or 60,m.hint,C.text,14)
+            Text(nextText,nextCard,12,48,nw-24,wide and 70 or 45,Tr(m.next),GOLD,16)
+            Text(hint,nextCard,12,wide and 120 or 94,nw-24,wide and infoH-132 or 60,P.Caption(m.hint),C.text,14)
         else
             local tw=wide and left or base;local nw=wide and base-left-12 or base
             At(timerCard,f,0,contentY,tw,174)
             At(la,timerCard,16,53,55,96);At(ra,timerCard,tw-71,53,55,96)
-            Text(clockLabel,timerCard,75,16,tw-150,36,m.timerLabel,C.pale,15)
-            Text(clock,timerCard,75,58,tw-150,93,m.timer,GOLD,26)
+            Text(clockLabel,timerCard,75,16,tw-150,36,Tr(m.timerLabel),C.pale,15)
+            Text(clock,timerCard,75,58,tw-150,93,Tr(m.timer),GOLD,26)
             At(nextCard,f,wide and left+12 or 0,wide and contentY or contentY+188,nw,wide and 174 or 148);Header(nextCard,nw)
-            Text(nextText,nextCard,18,53,nw-36,42,m.next,GOLD,16)
-            Text(hint,nextCard,18,99,nw-36,wide and 60 or 39,m.hint,C.text,13)
+            Text(nextText,nextCard,18,53,nw-36,42,Tr(m.next),GOLD,16)
+            Text(hint,nextCard,18,99,nw-36,wide and 60 or 39,P.Caption(m.hint),C.text,13)
         end
     end
     function D.Show(p,width,scope,feedback)
@@ -362,10 +390,7 @@ function P.New(parent,callbacks)
         PaintBody(p,m,base,wide,isMatch,isProgress,contentY,infoH,left,matchH)
         local iw=isProgress and wide and base*.36 or base
         At(info,f,0,infoY,iw,infoH);Header(info,iw)
-        local times=ns.TournamentState.GetSchedulePreview(p.event.draft.startUTC,p.event.draft.closeBefore)
-        local vals={m.location,m.players.." Players",m.format,"Level: "..m.levels,m.rules,
-            "Starts: "..(times and times.starts or p.event.draft.startUTC.." UTC"),
-            "Registration closes: "..(times and times.closes or "Unavailable")}
+        local vals=P.Details(p)
         local cols=wide and not isProgress and 2 or 1
         local cellW=(iw-24)/cols
         local y=53
@@ -377,7 +402,7 @@ function P.New(parent,callbacks)
             At(row.icon,info,x,ry+4,22,22)
             Text(row.text,info,x+30,ry,cellW-39,32+(i==5 and rulesExtra or 0),vals[i],C.text,13)
         end
-        At(footer,f,0,footerY,base,footerH);Text(testLabel,footer,12,5,wide and 144 or base-24,wide and 50 or 39,p.scope=="TOURNAMENT" and "TOURNAMENT" or p.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST",GOLD,15)
+        At(footer,f,0,footerY,base,footerH);Text(testLabel,footer,12,5,wide and 144 or base-24,wide and 50 or 39,Tr(p.scope=="TOURNAMENT" and "TOURNAMENT" or p.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"),GOLD,15)
         for i,b in ipairs(buttons) do
             local action=m.actions[i];b:SetShown(action~=nil)
             if action then
@@ -385,7 +410,7 @@ function P.New(parent,callbacks)
                 local x=wide and 165 or 12;local bw=(base-x-12-(cols-1)*9)/cols
                 At(b,footer,x+((i-1)%cols)*(bw+9),wide and 11 or 45+math.floor((i-1)/cols)*45,bw,38)
                 local confirmation=p.event.id..":"..action.key
-                local text=confirm==confirmation and ("Confirm "..(action.key=="leave" and "Leave" or "Replay")) or action.label
+                local text=confirm==confirmation and (action.key=="leave" and "Confirm Leave" or "Confirm Replay") or action.label
                 b.label:SetText(Tr(text));b.caption=Tr(text);b.reason=action.reason and Tr(action.reason);b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .52)
                 b.plate:SetStyle(action.key=="leave" and "browsePrimary" or action.primary and "gold" or "browseCard")
                 b:SetScript("OnClick",function()
@@ -395,7 +420,7 @@ function P.New(parent,callbacks)
                 end)
             end
         end
-        feedbackLabel:SetShown(feedback and feedback~="");Text(feedbackLabel,f,10,footerY+footerH+3,base-20,32,feedback or "",C.muted,13)
+        feedbackLabel:SetShown(feedback and feedback~="");Text(feedbackLabel,f,10,footerY+footerH+3,base-20,32,Tr(feedback or ""),C.muted,13)
         Stop();Arm()
         return total*scale
     end

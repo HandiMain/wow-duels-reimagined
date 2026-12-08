@@ -211,8 +211,8 @@ local function PaintRoster(v,p,w,h)
         ClassIcon(r.icon,p,m.name)
         At(r.name,r,40,5,w-48,18);r.name.label:SetText(U.NameLabel(p,m.name));BindName(r.name,v,m.name)
         local state=m.host and "Organizer" or m.checkedIn and "Checked in" or "Registered"
-        if m.online==false then state=state.." - Offline" end
-        Label(r.state,r,40,23,w-68,17,Tr(state),m.online~=false and m.checkedIn and green or C.muted)
+        state=m.online==false and Fmt("%s - Offline",Tr(state)) or Tr(state)
+        Label(r.state,r,40,23,w-68,17,state,m.online~=false and m.checkedIn and green or C.muted)
         r:Show()
     end
     for i=#rows+1,#v.people do v.people[i]:Hide()end
@@ -282,8 +282,8 @@ local function Paint(v,p,w,h)
     if left>0 then
         At(v.info,f,x,68,left,ph);At(v.crest,v.info,(left-90)/2,14,90,75)
         Label(v.eventName,v.info,10,99,left-20,53,p.title)
-        local dateText=type(p.startAt)=="number" and date("%b %d - %H:%M",p.startAt) or "Schedule unavailable"
-        Label(v.infoText,v.info,13,157,left-26,130,"1v1 - Single elimination\n"..(p.bestOf and "Best of "..p.bestOf.."\n" or "")..p.count.."/"..p.capacity.." registered\n"..dateText.."\n"..(p.location or "Meeting point unavailable"))
+        local dateText=type(p.startAt)=="number" and ((ns.Localization and ns.Localization.Date and ns.Localization.Date("%b %d - %H:%M",p.startAt)) or date("%b %d - %H:%M",p.startAt)) or Tr("Schedule unavailable")
+        Label(v.infoText,v.info,13,157,left-26,130,Tr("1v1 - Single elimination").."\n"..(p.bestOf and Fmt("Best of %d",p.bestOf).."\n" or "")..Fmt("%d/%d registered",p.count,p.capacity).."\n"..dateText.."\n"..(p.location or Tr("Meeting point unavailable")))
         At(v.banner,v.info,8,math.max(292,ph-83),left-16,72);v.banner:SetShown(ph>=380)
         x=x+left+8
     end
@@ -291,18 +291,18 @@ local function Paint(v,p,w,h)
     v.roster:SetShown(right>0)
     if right>0 then At(v.roster,f,x+cw+8,68,right,ph);PaintRoster(v,p,right,ph)end
     local chat=v.chat;local iw=cw-16
-    CardLayout(v.pinned,chat,8,8,iw,56,p.pinned and "PINNED ANNOUNCEMENT" or "TOURNAMENT LOBBY",p.pinned and p.pinned.text or "Organizer and confirmed participants only.")
+    CardLayout(v.pinned,chat,8,8,iw,56,Tr(p.pinned and "PINNED ANNOUNCEMENT" or "TOURNAMENT LOBBY"),p.pinned and p.pinned.text or Tr("Organizer and confirmed participants only."))
     At(v.pinnedArt,v.pinned,math.max(48,iw-180),3,170,50)
     -- Current actionable tournament state, not fictional system history.
     local y=70
     if p.meeting then
-        CardLayout(v.meeting,chat,8,y,iw,51,"Tournament meeting zone",ns.TournamentState.MeetingText(p.meeting,true) or "Published meeting point")
+        CardLayout(v.meeting,chat,8,y,iw,51,Tr("Tournament meeting zone"),ns.TournamentState.MeetingText(p.meeting,true) or Tr("Published meeting point"))
         At(v.meeting.detail,v.meeting,48,29,iw-181,19);At(v.map,v.meeting,iw-124,12,115,27);v.meeting:Show();y=y+57
     else v.meeting:Hide()end
     local action=p.checkin or p.match or p.finalized
     v.event:SetShown(not not action)
     if action then
-        CardLayout(v.event,chat,8,y,iw,52,p.finalized and "Tournament complete" or p.checkin and "Check-in is now open" or "Your match is ready",p.finalized and "Confirmed tournament result" or p.checkin and "Confirm your participation" or ("Opponent: "..tostring(p.match)))
+        CardLayout(v.event,chat,8,y,iw,52,Tr(p.finalized and "Tournament complete" or p.checkin and "Check-in is now open" or "Your match is ready"),p.finalized and Tr("Confirmed tournament result") or p.checkin and Tr("Confirm your participation") or Fmt("Opponent: %s",tostring(p.match)))
         At(v.event.detail,v.event,48,29,iw-181,19)
         At(v.check,v.event,iw-124,12,115,27);At(v.match,v.event,iw-124,12,115,27)
         v.check:SetShown(p.checkin==true and not p.finalized);v.match:SetShown(p.match~=nil and not p.checkin and not p.finalized)

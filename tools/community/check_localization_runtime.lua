@@ -339,3 +339,29 @@ do
     assert(other.Localization.Date("!%b %d",stamp,os.date)==os.date("!%b %d",stamp))
     print("Date localization: PASS (UTC, month labels, date order, invalid template fallback)")
 end
+
+-- Participant and overview captions: names and user-authored rules remain
+-- byte-identical, even if they happen to match an English catalog key.
+do
+    assert(A.Register("ltLT",{["Round %d"]="%d etapas",["%s exit"]="%s: iškritai",["%d won / %d lost"]="%d laimėta / %d pralaimėta",
+        ["Best of %d"]="Iki %d",["Any"]="Bet koks",["No additional rules"]="Papildomų taisyklių nėra",
+        ["Champion"]="Čempionas",["Registered"]="Užsiregistruota",["%d min"]="%d min.",
+        ["%d / %d Players"]="%d / %d žaidėjų"}))
+    local n={Localization=A,Style={color={}},TournamentBrowse={Chrome={}},TournamentState={GetSchedulePreview=function()return {starts="12:00",closes="11:00"}end}}
+    assert(loadfile("addon/DuelsReimagined/UI/TournamentPlayer.lua"))("DR",n)
+    assert(loadfile("addon/DuelsReimagined/UI/TournamentOverview.lua"))("DR",n)
+    local p,o=n.TournamentPlayer,n.TournamentOverview
+    assert(p.Caption("Round 2")=="2 etapas" and p.Caption("Round 2 exit")=="2 etapas: iškritai")
+    assert(p.Caption("2 won / 1 lost")=="2 laimėta / 1 pralaimėta")
+    local event={event={count=2,draft={name="Registered",location="Champion",rules="No additional rules",capacity=8,bestOf=3,minLevel=0,maxLevel=0}}}
+    local details=p.Details(event)
+    assert(details[1]=="Champion" and details[2]=="2 / 8 žaidėjų" and details[5]=="No additional rules")
+    event.event.draft.rules="";assert(p.Details(event)[5]=="Papildomų taisyklių nėra")
+    assert(o.CellDisplay({label="Champion",value="Champion"})=="Champion")
+    assert(o.CellDisplay({label="Opponent",value="Registered"})=="Registered")
+    assert(o.CellDisplay({label="Registration",value="Registered"})=="Užsiregistruota")
+    assert(o.CellDisplay({label="Round",value="Round 2"})=="2 etapas")
+    assert(o.CellDisplay({label="Starts In",value="5 min"})=="5 min.")
+    assert(o.CellDisplay({label="Format",value="Best of 3"})=="Iki 3")
+    print("Tournament localization: PASS (caption templates, original names and custom rules)")
+end
