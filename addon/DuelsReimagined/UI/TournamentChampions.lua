@@ -3,6 +3,7 @@ local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
 local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 -- Personal archive presentation only; no storage, network or tournament authority.
 local A={};ns.TournamentChampions=A
+A.PresentationText,A.PresentationFormat=Tr,Fmt
 local S,C=ns.Style,ns.Style.color
 local chrome=ns.TournamentBrowse.Chrome
 local ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\"
@@ -233,6 +234,7 @@ function A.New(parent,onResults)
     local D={}
     function D.Hide() root:Hide();for _,card in ipairs(cards) do card.entry=nil end end
     function D.Show(rows,scope,reason,width,viewportH)
+        local Tr,Fmt=A.PresentationText,A.PresentationFormat
         local base,wide,scale=chrome.LayoutWidth(width,1160)
         local m=A.Project(rows);local count=#m.rows
         local gap=16;local sidebar=wide and 282 or base-24
@@ -361,6 +363,7 @@ function A.NewResults(parent)
         root:Hide()
     end
     function D.Show(r,w,viewportH)
+        local Tr,Fmt=A.PresentationText,A.PresentationFormat
         local inside=math.max(1,w-24)
         local wide=inside>=650
         local headerH=wide and 150 or 184
