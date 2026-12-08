@@ -1383,3 +1383,32 @@ do
     end
     print("L04h3 achievement and career presentation: PASS (10 production catalogs)")
 end
+
+-- L04h4 navigation and layout presentation.
+do
+    local expected={
+        deDE={["Showing %d-%d of %d • scroll for more"]="%d–%d von %d • scrolle für weitere",["Save & Exit"]="Speichern & verlassen",["War Games — Retail only"]="Kriegsspiele – nur Retail",["Scale: %d%%"]="Skalierung: %d%%",["%d-%d of %d • Oldest to newest"]="%d–%d von %d • Älteste zuerst",["Track this objective inside the Duel Widget. Up to three objectives."]="Verfolge dieses Ziel im Duell-Widget. Bis zu drei Ziele."},
+        frFR={["Showing %d-%d of %d • scroll for more"]="%d-%d sur %d • faites défiler pour en voir plus",["Save & Exit"]="Enregistrer et quitter",["War Games — Retail only"]="Jeux de guerre – Retail uniquement",["Scale: %d%%"]="Échelle : %d%%",["%d-%d of %d • Oldest to newest"]="%d-%d sur %d • Du plus ancien au plus récent",["Track this objective inside the Duel Widget. Up to three objectives."]="Suivez cet objectif dans le widget de duel. Jusqu'à trois objectifs."},
+        ruRU={["Showing %d-%d of %d • scroll for more"]="Показаны %d–%d из %d • прокрутите для просмотра",["Save & Exit"]="Сохранить и выйти",["War Games — Retail only"]="Военные игры — только Retail",["Scale: %d%%"]="Масштаб: %d%%",["%d-%d of %d • Oldest to newest"]="%d–%d из %d • От старых к новым",["Track this objective inside the Duel Widget. Up to three objectives."]="Отслеживайте эту цель в виджете дуэли. До трёх целей."},
+        esES={["Showing %d-%d of %d • scroll for more"]="Mostrando %d-%d de %d • desplázate para ver más",["Save & Exit"]="Guardar y salir",["War Games — Retail only"]="Juegos de guerra — solo Retail",["Scale: %d%%"]="Escala: %d%%",["%d-%d of %d • Oldest to newest"]="%d-%d de %d • Del más antiguo al más reciente",["Track this objective inside the Duel Widget. Up to three objectives."]="Sigue este objetivo en el widget de duelo. Hasta tres objetivos."},
+        esMX={["Showing %d-%d of %d • scroll for more"]="Mostrando %d-%d de %d • desplázate para ver más",["Save & Exit"]="Guardar y salir",["War Games — Retail only"]="Juegos de guerra — solo Retail",["Scale: %d%%"]="Escala: %d%%",["%d-%d of %d • Oldest to newest"]="%d-%d de %d • Del más antiguo al más reciente",["Track this objective inside the Duel Widget. Up to three objectives."]="Sigue este objetivo en el widget de duelo. Hasta tres objetivos."},
+        itIT={["Showing %d-%d of %d • scroll for more"]="Mostrati %d-%d di %d • scorri per altri risultati",["Save & Exit"]="Salva ed esci",["War Games — Retail only"]="Giochi di guerra — solo Retail",["Scale: %d%%"]="Scala: %d%%",["%d-%d of %d • Oldest to newest"]="%d-%d di %d • Dal meno recente al più recente",["Track this objective inside the Duel Widget. Up to three objectives."]="Segui questo obiettivo nel widget del duello. Fino a tre obiettivi."},
+        ptBR={["Showing %d-%d of %d • scroll for more"]="Mostrando %d-%d de %d • role para ver mais",["Save & Exit"]="Salvar e sair",["War Games — Retail only"]="Jogos de Guerra — apenas Retail",["Scale: %d%%"]="Escala: %d%%",["%d-%d of %d • Oldest to newest"]="%d-%d de %d • Do mais antigo ao mais recente",["Track this objective inside the Duel Widget. Up to three objectives."]="Acompanhe este objetivo no widget de duelo. Até três objetivos."},
+        koKR={["Showing %d-%d of %d • scroll for more"]="%d-%d / %d 표시 중 • 스크롤하여 더 보기",["Save & Exit"]="저장 후 종료",["War Games — Retail only"]="전쟁 게임 — 본 서버 전용",["Scale: %d%%"]="크기: %d%%",["%d-%d of %d • Oldest to newest"]="%d-%d / %d • 오래된 순",["Track this objective inside the Duel Widget. Up to three objectives."]="결투 위젯에서 이 목표를 추적하세요. 최대 3개의 목표를 표시할 수 있습니다."},
+        zhCN={["Showing %d-%d of %d • scroll for more"]="显示第%d-%d项，共%d项 • 滚动查看更多",["Save & Exit"]="保存并退出",["War Games — Retail only"]="战争游戏 — 仅正式服",["Scale: %d%%"]="缩放：%d%%",["%d-%d of %d • Oldest to newest"]="第%d-%d项，共%d项 • 从旧到新",["Track this objective inside the Duel Widget. Up to three objectives."]="在决斗组件中追踪此目标。最多三个目标。"},
+        zhTW={["Showing %d-%d of %d • scroll for more"]="顯示第%d-%d項，共%d項 • 捲動查看更多",["Save & Exit"]="儲存並離開",["War Games — Retail only"]="戰爭遊戲 — 僅正式服",["Scale: %d%%"]="縮放：%d%%",["%d-%d of %d • Oldest to newest"]="第%d-%d項，共%d項 • 由舊至新",["Track this objective inside the Duel Widget. Up to three objectives."]="在決鬥小工具中追蹤此目標。最多三個目標。"},
+    }
+    for language,values in pairs(expected)do
+        local n={Settings={Get=function(k)return k=="addonLanguage" and language or nil end}}
+        GetLocale=function()return "enUS" end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        for source,value in pairs(values)do assert(T.Text(source)==value,language.." navigation/layout: "..source)end
+        local key="Scale: %d%%"
+        assert(T.Format(key,100)==string.format(values[key],100))
+        key="Showing %d-%d of %d • scroll for more"
+        assert(T.Format(key,1,5,20)==string.format(values[key],1,5,20))
+    end
+    print("L04h4 navigation and layout presentation: PASS (10 production catalogs)")
+end
