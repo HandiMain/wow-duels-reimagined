@@ -32,17 +32,28 @@ local hiddenRows={}
 local function Texture(parent,layer)
     return parent:CreateTexture(nil,layer or "ARTWORK")
 end
-local function Art(parent,side,kind,layer)
+-- Reuse the actual approved HUD and tournament materials. The previous
+-- procedural atlas is referenced only for its analytic, soft light mask.
+local HUD="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png"
+local TOURNAMENT="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\TournamentBrowseArt.png"
+local function Glow(parent,layer)
     local t=Texture(parent,layer or "BACKGROUND")
     t:SetTexture(ART)
-    local x,y,w,h
-    if kind=="banner" then x,y,w,h=(side-1)*512,0,510,140
-    elseif kind=="plate" then x,y,w,h=(side-1)*132,146,128,100
-    elseif kind=="drape" then x,y,w,h=(side-1)*512,256,510,150
-    elseif kind=="vs" then x,y,w,h=270,146,220,102
-    else x,y,w,h=512,146,256,88 end
-    t:SetTexCoord(x/1024,(x+w)/1024,y/512,(y+h)/512)
+    t:SetTexCoord(512/1024,768/1024,146/512,234/512)
     return t
+end
+local function Region(parent,path,x,y,w,h,aw,ah,layer)
+    local t=Texture(parent,layer or "ARTWORK")
+    t:SetTexture(path)
+    t:SetTexCoord(x/aw,(x+w)/aw,y/ah,(y+h)/ah)
+    if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t) end
+    return t
+end
+local function Plaque(parent,w,h,point,relative,x,y)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetSize(w,h);f:SetPoint(point,parent,relative,x,y);f:EnableMouse(false)
+    Style.Plate(f,"showdownArchivePlaque",{corner=math.min(24,h*.40),layer="BACKGROUND"})
+    return f
 end
 -- Do not hide pooled native frames: their visibility drives events. Mask
 -- only their alpha, restoring the exact saved value before pool release.
@@ -116,10 +127,10 @@ local function LoadModel(row,player,side)
         local ok,model=pcall(CreateFrame,"PlayerModel",nil,row)
         if not ok or not model then return end
         row.model=model
-        model:EnableMouse(false);model:SetSize(128,252)
+        model:EnableMouse(false);model:SetSize(140,278)
         -- Bring the actual render down onto the pedestal rather than
         -- leaving a conspicuous gap between the model and its name.
-        model:SetPoint("BOTTOM",row,"BOTTOM",0,52)
+        model:SetPoint("BOTTOM",row,"BOTTOM",0,57)
         model:SetScript("OnModelLoaded",function() pcall(ModelReady,row) end)
     end
     local model=row.model
@@ -131,7 +142,7 @@ local function LoadModel(row,player,side)
         -- adjustment must not discard an otherwise valid native model.
         if model.SetCamera then pcall(model.SetCamera,model,0) end
         pcall(model.SetPortraitZoom,model,0)
-        pcall(model.SetCamDistanceScale,model,.96)
+        pcall(model.SetCamDistanceScale,model,.92)
         pcall(model.SetFacing,model,side==1 and .18 or -.18)
         if model.SetPosition then pcall(model.SetPosition,model,0,0,0) end
         ModelReady(row)
@@ -161,60 +172,72 @@ local function Build()
         local p=CreateFrame("Frame",nil,canvas);p:SetSize(600,400);p:EnableMouse(false)
         local blue=side==1
         local r,g,b=blue and .20 or 1,blue and .53 or .21,blue and 1 or .09
-        -- A restrained stage, not a full-screen team-color wash. Keep
-        -- the approved metalwork; separate backdrop, floor and footlights.
-        local drape=Art(p,side,"drape");drape:SetSize(590,112)
-        drape:SetPoint("BOTTOM",p,"BOTTOM",0,-9);drape:SetAlpha(.72)
-        p.deck=drape
-        p.light=Art(p,side,"glow");p.light:SetSize(575,258)
-        p.light:SetPoint("BOTTOM",p,"BOTTOM",0,62);p.light:SetVertexColor(r*.58,g*.58,b*.58,.40)
-        local floor=Art(p,side,"glow");floor:SetSize(590,86)
-        floor:SetPoint("BOTTOM",p,"BOTTOM",0,49);floor:SetVertexColor(r*.65,g*.65,b*.65,.46)
-        local banner=Art(p,side,"banner","ARTWORK");banner:SetSize(530,145)
-        banner:SetPoint("TOP",p,"TOP",0,58)
-        p.title=Label(p,27,C.pale,"display");p.title:SetPoint("TOP",p,"TOP",0,-9)
-        Style.ConstrainText(p.title,320,40,12,false)
+        -- Soft team lighting remains separate from the actual bronze
+        -- material. A single full-roster plaque replaces the mini shields.
+        p.light=Glow(p);p.light:SetSize(600,280)
+        p.light:SetPoint("BOTTOM",p,"BOTTOM",0,65)
+        p.light:SetVertexColor(r*.70,g*.70,b*.70,.60)
+        local floor=Glow(p);floor:SetSize(590,66)
+        floor:SetPoint("BOTTOM",p,"BOTTOM",0,75)
+        floor:SetVertexColor(r,g,b,.35)
+        p.deck=Plaque(p,590,87,"BOTTOM","BOTTOM",0,4)
+        local deckLight=Glow(p.deck,"BACKGROUND")
+        deckLight:SetSize(560,54);deckLight:SetPoint("TOP",p.deck,"TOP",0,-4)
+        deckLight:SetVertexColor(r*.78,g*.78,b*.78,.25)
+        p.deckLight=deckLight
+        local rail=Region(p.deck,HUD,330,4,160,20,1024,512,"ARTWORK")
+        rail:SetPoint("TOPLEFT",p.deck,"TOPLEFT",13,-2)
+        rail:SetPoint("TOPRIGHT",p.deck,"TOPRIGHT",-13,-2);rail:SetHeight(7)
+        local banner=Plaque(p,476,62,"TOP","TOP",0,10)
+        local accent=Glow(banner,"BACKGROUND")
+        accent:SetSize(400,55);accent:SetPoint("CENTER")
+        accent:SetVertexColor(r,g,b,.43)
+        p.title=Label(banner,27,C.pale,"display");p.title:SetPoint("CENTER",banner,"CENTER",0,1)
+        Style.ConstrainText(p.title,360,40,12,false)
         p.rows={}
         for i=1,5 do
             local row=CreateFrame("Frame",nil,p);row:SetSize(116,315)
             row.stage,row.x=p,(i-3)*116;PlaceRow(row)
-            local glow=Art(row,side,"glow")
+            row:SetFrameLevel(p:GetFrameLevel()+4)
+            local glow=Glow(row)
             glow:SetSize(114,220);glow:SetPoint("BOTTOM",row,"BOTTOM",0,82)
             glow:SetVertexColor(r*.75,g*.75,b*.75,.34)
             -- Individual soft contact shadows and narrow footlights
             -- connect the model to its actual pedestal, even in a short roster.
-            local shadow=Art(row,side,"glow")
+            local shadow=Glow(row)
             shadow:SetSize(106,25);shadow:SetPoint("BOTTOM",row,"BOTTOM",0,82)
             shadow:SetVertexColor(0,0,0,.92)
-            local footlight=Art(row,side,"glow","BORDER")
+            local footlight=Glow(row,"BORDER")
             footlight:SetSize(100,18);footlight:SetPoint("BOTTOM",row,"BOTTOM",0,83)
             footlight:SetVertexColor(r*.72,g*.72,b*.72,.46)
             row.icon=Texture(row);row.icon:SetSize(86,86);row.icon:SetPoint("CENTER",row,"CENTER",0,33)
             local bezel=CreateFrame("Frame",nil,row);bezel:SetSize(116,94)
             bezel:SetPoint("BOTTOM",row,"BOTTOM",0,0)
             bezel:SetFrameLevel(row:GetFrameLevel()+15)
-            local plate=Art(bezel,side,"plate");plate:SetAllPoints(bezel)
-            row.name=Label(bezel,17,C.pale);row.name:SetPoint("TOP",bezel,"TOP",0,-21)
+            row.name=Label(bezel,17,C.pale);row.name:SetPoint("TOP",bezel,"TOP",0,-25)
             Style.ConstrainText(row.name,112,29,9,false)
-            row.spec=Texture(bezel);row.spec:SetSize(30,30);row.spec:SetPoint("BOTTOM",bezel,"BOTTOM",0,14)
-            row.class=Texture(bezel);row.class:SetSize(30,30);row.class:SetPoint("BOTTOM",bezel,"BOTTOM",0,14)
+            local socket=Region(bezel,HUD,26,82,140,75,1024,512,"BACKGROUND")
+            socket:SetSize(39,31);socket:SetPoint("BOTTOM",bezel,"BOTTOM",0,13)
+            row.spec=Texture(bezel);row.spec:SetSize(23,23);row.spec:SetPoint("CENTER",socket)
+            row.class=Texture(bezel);row.class:SetSize(23,23);row.class:SetPoint("CENTER",socket)
             p.rows[i]=row
         end
         panels[side]=p
     end
     heading=Label(canvas,31,C.pale,"display");heading:SetText(Tr("War Games"))
     caption=Label(canvas,17,C.muted,"display");caption:SetText(Tr("Match introduction"))
-    local vs=Art(canvas,1,"vs","ARTWORK");vs:SetSize(184,85);vs:SetPoint("CENTER",canvas,"CENTER",0,-103)
+    local vs=Region(canvas,TOURNAMENT,0,0,99,82,512,256,"ARTWORK")
+    vs:SetSize(106,88);vs:SetPoint("CENTER",canvas,"CENTER",0,-104)
     -- Thin, fading gold rules tie the heading to the existing bronze identity.
     for side=1,2 do
-        local rule=Art(canvas,1,"glow","ARTWORK")
+        local rule=Glow(canvas,"ARTWORK")
         rule:SetSize(104,3)
         rule:SetPoint("CENTER",caption,side==1 and "LEFT" or "RIGHT",side==1 and -68 or 68,0)
         rule:SetVertexColor(.83,.57,.22,.85)
     end
     center=CreateFrame("Frame",nil,canvas);center:SetSize(170,170);center:SetPoint("CENTER",canvas,"CENTER")
     center:EnableMouse(false)
-    halo=Art(center,1,"glow");halo:SetSize(180,160);halo:SetPoint("CENTER");halo:SetVertexColor(.86,.59,.22,.52)
+    halo=Glow(center);halo:SetSize(180,160);halo:SetPoint("CENTER");halo:SetVertexColor(.86,.59,.22,.52)
     halo:SetAlpha(.35)
     simNumber=Label(center,72,C.pale,"display");simNumber:SetPoint("CENTER")
     simLabel=Label(canvas,10,C.muted);simLabel:SetText(Tr("SOLO PREVIEW - SIMULATED"))
@@ -318,6 +341,7 @@ local function Render(teamNames,rosters,nextMode)
         p.title:SetText(teamNames[side] or "")
         local n=#rosters[side]
         p.deck:SetWidth(math.max(160,n*116+10))
+        p.deckLight:SetWidth(math.max(120,n*116-20))
         for i,row in ipairs(p.rows) do
             local player=rosters[side][i]
             row:SetShown(player~=nil)
