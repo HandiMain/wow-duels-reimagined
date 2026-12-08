@@ -35,7 +35,7 @@ class SpectatorArtworkTests(unittest.TestCase):
         scene = (ADDON / "Media" / "Skin" / "SpectatorIntroScene.png").read_bytes()
         self.assertEqual(struct.unpack(">IIBB", scene[16:26]), (2048, 1024, 8, 6))
         self.assertEqual(hashlib.sha256(scene).hexdigest(),
-                         "ca84905c0863edc4a18552950688818e2fc98e9481fa55c5e5cb7c8ca5cd67d4")
+                         "7073630b04394b8274fb5c4b6354620b408a26eaa1c24121c7ed9515e50ba7b1")
         for key in ('banner1={8,8,606,161}', 'banner2={640,8,608,161}',
                     'plate1={8,190,136,118}', 'pedestal1={8,330,124,30}',
                     'vs={330,190,188,213}', 'ring={550,190,210,204}',
