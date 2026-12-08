@@ -294,16 +294,20 @@ local function Apply(root,score,teams,saved)
                 side==1 and g.margin or -g.margin,-g.top-(i-1)*g.pitch)
         end
     end
+    if ns.SpectatorIntro then
+        ns.SpectatorIntro.MaskRows(teams,saved.owner)
+    end
 end
 function V.ApplyPreview(root,score,teams,saved) return pcall(Apply,root,score,teams,saved) end
 local function ResetRows(saved,released)
+    if ns.SpectatorIntro then ns.SpectatorIntro.RestoreRows(saved.owner) end
     for _,row in pairs(saved.rows) do Restore(row,not released) end
     saved.rows={}
 end
 function V.RestorePreview(saved)
     ResetRows(saved,false);Restore(saved.score,true);saved.score=nil
 end
-local state={rows={}}
+local state={rows={},owner="live"}
 local bound,failed,status=nil,false,"idle"
 local hookedRows=setmetatable({},{__mode="k"})
 local SafeUpdate

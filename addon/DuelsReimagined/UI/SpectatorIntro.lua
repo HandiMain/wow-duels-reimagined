@@ -25,37 +25,145 @@ local function Label(parent,size,color)
     f:SetJustifyH("CENTER")
     return f
 end
-local function Texture(parent)
-    local t=parent:CreateTexture(nil,"ARTWORK")
+local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorIntroMetalwork.png"
+local hiddenRows={}
+local function Texture(parent,layer)
+    return parent:CreateTexture(nil,layer or "ARTWORK")
+end
+local function Art(parent,side,kind)
+    local t=Texture(parent,"BACKGROUND")
+    t:SetTexture(ART)
+    local x=side==1 and 0 or (kind=="banner" and 512 or 160)
+    if kind=="banner" then
+        t:SetTexCoord(x/1024,(x+512)/1024,0,105/256)
+    else
+        t:SetTexCoord(x/1024,(x+154)/1024,120/256,245/256)
+    end
     return t
+end
+-- Do not hide pooled native frames: their visibility drives events. Mask
+-- only their alpha, restoring the exact saved value before pool release.
+function I.RestoreRows(owner)
+    if owner and mode~=owner then return end
+    for row,alpha in pairs(hiddenRows) do pcall(row.SetAlpha,row,alpha) end
+    hiddenRows={}
+end
+function I.MaskRows(teams,owner)
+    if mode~=owner or not root or not root:IsShown() then return end
+    for side=1,2 do
+        for _,row in ipairs(teams[side] or {}) do
+            if hiddenRows[row]==nil then hiddenRows[row]=Number(Read(row.GetAlpha,row)) end
+            if hiddenRows[row]~=nil then pcall(row.SetAlpha,row,0) end
+        end
+    end
+end
+local function ModelAlpha(row)
+    if row.model then row.model:SetAlpha(row.ready and root:GetAlpha()*(row.reveal or 1) or 0) end
+end
+local function ClearModel(row)
+    row.identity,row.unit,row.guid,row.ready=nil,nil,nil,nil
+    if row.model then
+        row.model:SetAlpha(0)
+        row.model:Hide()
+        pcall(row.model.ClearModel,row.model)
+    end
+end
+local function ModelReady(row)
+    if not mode or not row.identity or not row.unit or not row.model then return end
+    -- A late model callback must not reveal a different or recycled unit.
+    if Read(UnitGUID,row.unit)~=row.guid then return end
+    local id=Number(Read(row.model.GetModelFileID,row.model))
+    if not id or id<=0 then return end
+    row.ready=true
+    row.icon:Hide()
+    ModelAlpha(row)
+end
+local function CanModel(unit)
+    if not unit or Read(UnitExists,unit)~=true or Read(UnitIsVisible,unit)~=true then return end
+    if C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret
+        and Read(C_Secrets.ShouldUnitIdentityBeSecret,unit)~=false then return end
+    return Plain(Read(UnitGUID,unit),"string")
+end
+local function LoadModel(row,player,side)
+    local unit=Plain(player.unit,"string")
+    local guid=CanModel(unit)
+    local identity=guid and guid..":"..player.name
+    if identity and row.identity==identity then
+        row.icon:SetShown(not row.ready and player.atlas~=nil)
+        return
+    end
+    ClearModel(row)
+    row.icon:SetShown(player.atlas~=nil)
+    if not identity then return end
+    if not row.model then
+        local ok,model=pcall(CreateFrame,"PlayerModel",nil,row)
+        if not ok or not model then return end
+        row.model=model
+        model:EnableMouse(false);model:SetSize(118,232)
+        model:SetPoint("BOTTOM",row,"BOTTOM",0,82)
+        model:SetScript("OnModelLoaded",function() pcall(ModelReady,row) end)
+    end
+    local model=row.model
+    row.identity,row.unit,row.guid=identity,unit,guid
+    local ok=pcall(function()
+        model:SetAlpha(0);model:Show()
+        model:ClearModel();model:SetUnit(unit)
+        -- Camera options vary across model widgets; a failed cosmetic
+        -- adjustment must not discard an otherwise valid native model.
+        if model.SetCamera then pcall(model.SetCamera,model,0) end
+        pcall(model.SetPortraitZoom,model,0)
+        pcall(model.SetCamDistanceScale,model,1.02)
+        pcall(model.SetFacing,model,side==1 and .18 or -.18)
+        if model.SetPosition then pcall(model.SetPosition,model,0,0,0) end
+        ModelReady(row)
+    end)
+    if not ok then ClearModel(row);row.icon:SetShown(player.atlas~=nil) end
 end
 local function Build()
     root=CreateFrame("Frame",nil,UIParent);root:SetAllPoints(UIParent)
     root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
-    canvas=CreateFrame("Frame",nil,root);canvas:SetSize(690,340);canvas:SetPoint("CENTER",root,"CENTER");canvas:EnableMouse(false)
+    -- Shade below the original scoreboard only. No fixed background image.
+    local shade=Texture(root,"BACKGROUND")
+    shade:SetPoint("TOPLEFT",root,"TOPLEFT",0,-180)
+    shade:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",0,0)
+    shade:SetColorTexture(.008,.012,.02,.78)
+    canvas=CreateFrame("Frame",nil,root);canvas:SetSize(1440,450)
+    canvas:SetPoint("CENTER",root,"CENTER");canvas:EnableMouse(false)
     panels={}
     for side=1,2 do
-        local p=CreateFrame("Frame",nil,canvas);p:SetSize(250,340);p:EnableMouse(false)
-        Style.Plate(p,"organizerPanel",{corner=20})
-        p.title=Label(p,22,C.pale);p.title:SetPoint("TOP",p,"TOP",0,-13)
-        Style.ConstrainText(p.title,220,32,12,false)
-        local rule=Texture(p);rule:SetColorTexture(.82,.61,.29,.8)
-        rule:SetPoint("TOPLEFT",p,"TOPLEFT",18,-48);rule:SetPoint("TOPRIGHT",p,"TOPRIGHT",-18,-48);rule:SetHeight(1)
+        local p=CreateFrame("Frame",nil,canvas);p:SetSize(600,384);p:EnableMouse(false)
+        local banner=Art(p,side,"banner");banner:SetSize(575,118)
+        banner:SetPoint("TOP",p,"TOP",0,14)
+        p.title=Label(p,27,C.pale);p.title:SetPoint("TOP",p,"TOP",0,-37)
+        Style.ConstrainText(p.title,330,38,12,false)
         p.rows={}
         for i=1,5 do
-            local row=CreateFrame("Frame",nil,p);row:SetSize(224,49)
-            row:SetPoint("TOP",p,"TOP",0,-54-(i-1)*53)
-            Style.Plate(row,"studioCard",{corner=9})
-            row.icon=Texture(row);row.icon:SetSize(37,37);row.icon:SetPoint("LEFT",row,"LEFT",8,0)
-            row.spec=Texture(row);row.spec:SetSize(24,24);row.spec:SetPoint("RIGHT",row,"RIGHT",-9,0)
-            row.name=Label(row,17,C.pale)
-            row.name:SetPoint("LEFT",row,"LEFT",53,0);row.name:SetJustifyH("LEFT")
-            Style.ConstrainText(row.name,136,35,10,false)
+            local row=CreateFrame("Frame",nil,p);row:SetSize(116,315)
+            row:SetPoint("BOTTOM",p,"BOTTOM",(i-3)*116,0)
+            local glow=Texture(row,"BACKGROUND")
+            glow:SetSize(114,205);glow:SetPoint("BOTTOM",row,"BOTTOM",0,90)
+            if side==1 then glow:SetColorTexture(.04,.19,.40,.25)
+            else glow:SetColorTexture(.40,.065,.025,.25) end
+            if glow.SetGradient and CreateColor then
+                local c=side==1 and {.03,.25,.6} or {.7,.055,.02}
+                glow:SetGradient("VERTICAL",CreateColor(c[1],c[2],c[3],.38),CreateColor(c[1],c[2],c[3],0))
+            end
+            -- Class artwork remains visible until a genuine unit model loads.
+            row.icon=Texture(row);row.icon:SetSize(86,86);row.icon:SetPoint("CENTER",row,"CENTER",0,33)
+            local bezel=CreateFrame("Frame",nil,row);bezel:SetSize(116,94)
+            bezel:SetPoint("BOTTOM",row,"BOTTOM",0,0)
+            bezel:SetFrameLevel(row:GetFrameLevel()+15)
+            local plate=Art(bezel,side,"plate");plate:SetAllPoints(bezel)
+            row.name=Label(bezel,17,C.pale);row.name:SetPoint("TOP",bezel,"TOP",0,-17)
+            Style.ConstrainText(row.name,112,29,9,false)
+            row.spec=Texture(bezel);row.spec:SetSize(34,34);row.spec:SetPoint("BOTTOM",bezel,"BOTTOM",0,12)
+            row.class=Texture(bezel);row.class:SetSize(32,32);row.class:SetPoint("BOTTOM",bezel,"BOTTOM",0,12)
             p.rows[i]=row
         end
         panels[side]=p
     end
-    caption=Label(canvas,19,C.pale);caption:SetText(Tr("Match introduction"))
+    caption=Label(canvas,25,C.pale);caption:SetText(Tr("Match introduction"))
+    local vs=Label(canvas,42,C.pale);vs:SetText("VS");vs:SetPoint("CENTER",canvas,"CENTER",0,-102)
     simNumber=Label(canvas,72,C.pale)
     simLabel=Label(canvas,10,C.muted);simLabel:SetText(Tr("SOLO PREVIEW - SIMULATED"))
     root:HookScript("OnSizeChanged",function() if mode then I.Relayout() end end)
@@ -64,37 +172,46 @@ function I.Relayout()
     if not root or not mode then return end
     local w,h=Number(root:GetWidth()),Number(root:GetHeight())
     if not w or not h then return end
-    -- Keep the middle gap clear for Blizzard's DIALOG-strata countdown,
-    -- and leave the outer ~23% of each edge to the existing player cards.
-    local gap=math.min(200,w*.23)
-    local scale=math.min(1.15,(w*.51-gap)/500,h*.48/340)
-    if scale<.40 then I.Hide();return end
+    local gap=math.min(240,w*.20)
+    local scale=math.min(1.15,(w*.97-gap)/1200,h*.66/450)
+    if scale<.35 then I.Hide();return end
     canvas:SetScale(scale)
-    canvas:SetSize(500+gap/scale,340)
+    canvas:SetSize(1200+gap/scale,450)
     for side,p in ipairs(panels) do
         p:ClearAllPoints()
-        p:SetPoint("CENTER",canvas,"CENTER",(side==1 and -1 or 1)*(125+gap/(2*scale)),0)
+        p:SetPoint("CENTER",canvas,"CENTER",(side==1 and -1 or 1)*(300+gap/(2*scale)),-36)
     end
-    caption:ClearAllPoints();caption:SetPoint("CENTER",canvas,"CENTER",0,194)
+    caption:ClearAllPoints();caption:SetPoint("TOP",canvas,"TOP",0,24)
     simNumber:ClearAllPoints();simNumber:SetPoint("CENTER",canvas,"CENTER",0,0)
-    simLabel:ClearAllPoints();simLabel:SetPoint("TOP",simNumber,"BOTTOM",0,-5)
+    simLabel:ClearAllPoints();simLabel:SetPoint("BOTTOM",canvas,"BOTTOM",0,-14)
 end
 function I.Hide()
     mode,liveTimer,deadline,fade=nil,nil,nil,nil
+    I.RestoreRows()
     if root then
         if ns.Motion then ns.Motion.Stop(root,1) end
         root:SetScript("OnUpdate",nil);root:Hide()
+        for _,p in ipairs(panels) do for _,row in ipairs(p.rows) do ClearModel(row) end end
     end
 end
 function I.StopLive() if mode=="live" then I.Hide() end end
 function I.StopPreview() if mode=="preview" then I.Hide() end end
 function I.IsActive() return mode~=nil and root and root:IsShown() end
+local function SetOpacity(v,stagger)
+    root:SetAlpha(v)
+    for side,p in ipairs(panels) do
+        for i,row in ipairs(p.rows) do
+            local a=stagger and math.max(0,math.min(1,v*2-(side-1)*.32-(i-1)*.10)) or 1
+            row.reveal=a;row:SetAlpha(a);ModelAlpha(row)
+        end
+    end
+end
 local function FadeOut()
     if not mode or fade then return end
     fade=true
     if ns.Motion then
         ns.Motion.Value(root,root:GetAlpha(),0,.16,function(_,v)
-            root:SetAlpha(v)
+            SetOpacity(v,false)
             if v<=0 then I.Hide() end
         end)
     else I.Hide() end
@@ -105,20 +222,23 @@ local function Render(teamNames,rosters,nextMode)
     if mode~=nextMode or fade then I.Hide() end
     local entering=not mode
     mode=nextMode
-    local n=math.max(#rosters[1],#rosters[2])
+    if entering then root:SetAlpha(0) end
+    root:Show()
     for side,p in ipairs(panels) do
-        p:SetHeight(65+53*n)
         p.title:SetText(teamNames[side] or "")
+        local n=#rosters[side]
         for i,row in ipairs(p.rows) do
             local player=rosters[side][i]
             row:SetShown(player~=nil)
             if player then
+                row:ClearAllPoints();row:SetPoint("BOTTOM",p,"BOTTOM",(i-(n+1)/2)*116,0)
                 row.name:SetText(player.name)
-                row.icon:SetShown(player.atlas~=nil)
-                if player.atlas then row.icon:SetAtlas(player.atlas) end
+                if player.atlas then row.icon:SetAtlas(player.atlas);row.class:SetAtlas(player.atlas) end
+                row.class:SetShown(not player.spec and player.atlas~=nil)
                 row.spec:SetShown(player.spec~=nil)
                 if player.spec then row.spec:SetTexture(player.spec) end
-            end
+                LoadModel(row,player,side)
+            else ClearModel(row) end
         end
     end
     simNumber:SetShown(mode=="preview");simLabel:SetShown(mode=="preview")
@@ -126,7 +246,8 @@ local function Render(teamNames,rosters,nextMode)
     if not mode then return false end
     root:Show()
     if entering then
-        if ns.Motion then ns.Motion.Stop(root,0);ns.Motion.Fade(root,1,.24) else root:SetAlpha(1) end
+        if ns.Motion then ns.Motion.Stop(root,0);ns.Motion.Value(root,0,1,.65,function(_,v)SetOpacity(v,true)end)
+        else SetOpacity(1,false) end
     end
     return true
 end
@@ -152,7 +273,7 @@ local function NativeRoster(commentator)
                 local icon=row.Circle and row.Circle.ClassIcon
                 local atlas=icon and Plain(Read(icon.GetAtlas,icon),"string")
                 if name and name~="" then
-                    rosters[side][#rosters[side]+1]={name=name,atlas=atlas,spec=SpecIcon(row.playerData)}
+                    rosters[side][#rosters[side]+1]={name=name,atlas=atlas,spec=SpecIcon(row.playerData),unit=Plain(row.unitToken,"string")}
                 end
             end
         end
@@ -185,6 +306,7 @@ local function OnNativeNumber(timer)
     if digit>10 then return end
     local names,rosters=NativeRoster(c)
     if not names or not Render(names,rosters,"live") then I.StopLive();return end
+    I.MaskRows(c.unitFrames,"live")
     liveTimer=timer
     local now=Number(Read(GetTime))
     if not now then I.StopLive();return end

@@ -22,6 +22,20 @@ class SpectatorArtworkTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data).hexdigest(),
                          "a3e5278e8fa656c1b156cff480125f8e0be224f639ac0f62651e4001a091b6dd")
 
+    def test_cinematic_intro_material(self):
+        data = (ADDON / "Media" / "Skin" / "SpectatorIntroMetalwork.png").read_bytes()
+        self.assertEqual(struct.unpack(">IIBB", data[16:26]), (1024, 256, 8, 6))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "d8af895c17f0e4288f3d67e7d1b9244b9658d34e436934d5d52cb9d326f5fdc1")
+        source = (ADDON / "UI" / "SpectatorIntro.lua").read_text(encoding="utf-8")
+        self.assertIn("SpectatorIntroMetalwork.png", source)
+        self.assertIn('pcall(CreateFrame,"PlayerModel",nil,row)', source)
+        self.assertIn('ShouldUnitIdentityBeSecret', source)
+        self.assertIn('function I.RestoreRows(owner)', source)
+        self.assertNotIn("Style.Plate(", source)
+        self.assertNotIn("Alliance", source)
+        self.assertNotIn("Horde", source)
+
     def test_scoped_art_uses_native_regions_and_no_generic_plate(self):
         source = (ADDON / "UI" / "SpectatorBroadcast.lua").read_text(encoding="utf-8")
         for key in ("scoreboard={2,834,2,163}", "housing={2,379,2,122}",

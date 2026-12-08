@@ -34,6 +34,13 @@ local function Frame(w,h,parent,kind)
     function f:GetObjectType() return self.kind end
     function f:SetAtlas(v) self.atlas=v end
     function f:GetAtlas() return self.atlas end
+    function f:SetUnit(unit) self.modelUnit=unit;self.modelID=123 end
+    function f:ClearModel() self.modelUnit=nil;self.modelID=nil end
+    function f:GetModelFileID() return self.modelID end
+    function f:SetCamera() end
+    function f:SetPortraitZoom() end
+    function f:SetCamDistanceScale() end
+    function f:SetFacing() end
     function f:SetTexture(v) self.texture=v end
     function f:SetTexCoord() end
     function f:SetDesaturated(v) self.desat=v end
@@ -257,6 +264,10 @@ ns.DuelDetection={GetSnapshot=function()return {state="idle"} end}
 Enum={StartTimerType={PvPBeginTimer=0,PlayerCountdown=2}}
 local now=100
 GetTime=function()return now end
+UnitExists=function(unit)return unit=="player" or unit=="a" or unit=="b" end
+UnitIsVisible=UnitExists
+UnitGUID=function(unit)return UnitExists(unit) and "mock-"..unit or nil end
+C_Secrets={ShouldUnitIdentityBeSecret=function()return false end}
 StartTimer_SetTexNumbers=function()end
 FreeTimerTrackerTimer=function(timer)timer.isFree=true;timer.type=nil end
 assert(loadfile("addon/DuelsReimagined/UI/SpectatorIntro.lua"))("DR",ns)
@@ -279,6 +290,10 @@ assert(Rows()==10 and I.IsActive())
 local previewRow
 for _,f in ipairs(frames) do if f.previewID=="preview:1:1" then previewRow=f end end
 local previewScale=assert(previewRow).scale
+assert(previewRow.alpha==0,"intro masks duplicate preview cards")
+local modelCount=0
+for _,f in ipairs(frames) do if f.kind=="PlayerModel" and f.modelUnit=="player" then modelCount=modelCount+1 end end
+assert(modelCount==10,"ten pooled model stand-ins")
 local previewLast
 for _,f in ipairs(frames) do if f.previewID=="preview:1:5" then previewLast=f end end
 local lastY=assert(previewLast).points[1][5]
@@ -294,6 +309,8 @@ rehearsal.OnUpdate(rehearsal,6)
 assert(I.IsActive())
 rehearsal.OnUpdate(rehearsal,3)
 assert(not I.IsActive(),"introduction hides at one second")
+assert(previewRow.alpha==1,"card opacity restored")
+for _,f in ipairs(frames) do if f.kind=="PlayerModel" then assert(not f.modelUnit and not f.shown,"models cleared") end end
 assert(P.TogglePause());rehearsal.OnUpdate(rehearsal,1);assert(P.TogglePause())
 assert(P.Start(1) and Rows()==2 and I.IsActive())
 assert(P.Start(3) and Rows()==6 and I.IsActive())
@@ -338,8 +355,17 @@ assert(V.GetStatus()=="styled_unverified")
 local timer=Frame();timer.type=0;timer.isFree=false;timer.time=11
 StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
 timer.time=10;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
+assert(a.alpha==0 and b.alpha==0,"native rows masked without hiding")
+local loaded=0
+for _,f in ipairs(frames) do if f.kind=="PlayerModel" and f.modelUnit then loaded=loaded+1 end end
+assert(loaded==2)
 timer.time=2;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
 timer.time=1;StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
+assert(a.alpha==1 and b.alpha==1)
+C_Secrets.ShouldUnitIdentityBeSecret=function()return true end
+timer.time=10;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
+for _,f in ipairs(frames) do if f.kind=="PlayerModel" then assert(not f.modelUnit,"restricted model falls back") end end
+I.Hide();C_Secrets.ShouldUnitIdentityBeSecret=function()return false end
 timer.type=2;timer.time=10;StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
 timer.type=0;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
 FreeTimerTrackerTimer(timer);assert(not I.IsActive())

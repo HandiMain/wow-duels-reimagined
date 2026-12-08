@@ -7,7 +7,7 @@ local P={};ns.SpectatorPreview=P
 local Style,C=ns.Style,ns.Style.color
 local function Tr(s) return ns.Localization.Text(s) end
 local root,score,teams
-local saved={rows={}}
+local saved={rows={},owner="preview"}
 local count,elapsed,accum,paused=5,0,0,false
 local optionsOwned=false
 local lastIntroDigit
@@ -187,10 +187,13 @@ local function Paint()
             for side=1,2 do
                 for i=1,count do
                     local data=fixtures[(side-1)*5+i]
-                    rosters[side][i]={name=data[1],atlas=type(GetClassAtlas)=="function" and GetClassAtlas(data[2]) or nil}
+                    -- Deliberately use the local character as a model stand-in in
+                    -- this labeled solo simulation. Never infer live appearances.
+                    rosters[side][i]={name=data[1],unit="player",atlas=type(GetClassAtlas)=="function" and GetClassAtlas(data[2]) or nil}
                 end
             end
-            ns.SpectatorIntro.Preview({COMMENTATOR_TEAM_NAME_1 or Tr("Team 1"),COMMENTATOR_TEAM_NAME_2 or Tr("Team 2")},rosters,digit)
+            local ok=pcall(ns.SpectatorIntro.Preview,{COMMENTATOR_TEAM_NAME_1 or Tr("Team 1"),COMMENTATOR_TEAM_NAME_2 or Tr("Team 2")},rosters,digit)
+            if not ok then ns.SpectatorIntro.StopPreview() end
         end
     end
     score.Clock.Label:SetText(string.format("%02d:%02d",math.floor(t/60),math.floor(t%60)))
@@ -212,6 +215,7 @@ local function Paint()
             end
         end
     end
+    if ns.SpectatorIntro then ns.SpectatorIntro.MaskRows(teams,"preview") end
 end
 function P.IsActive() return root~=nil and root:IsShown() end
 function P.Stop()
