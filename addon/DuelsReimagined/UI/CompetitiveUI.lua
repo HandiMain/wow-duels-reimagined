@@ -250,7 +250,7 @@ local function Row(parent,kind,click)
                 U.OpenPlayerCard(f.item.peer)
             end
         end)
-        ns.Tooltips.Bind(f.profileHit,{title="Opponent profile",detail="Open the existing Duelist Profile.",anchor="LEFT"})
+        ns.Tooltips.Bind(f.profileHit,function()return {title=L("Opponent profile"),detail=L("Open the existing Duelist Profile."),anchor="LEFT"}end)
     end
     for i=1,count do f.cols[i]=Text(f,13,C.text,"CENTER") end
     if kind=="board" then f.rank=Rank(f,30,false,"row") end
@@ -2048,8 +2048,8 @@ function historyState.OpenCalendar()
         history.Render(true)
     end)
 end
-if ns.Tooltips then ns.Tooltips.Bind(historyState.dateChoice,{title="Jump to date",
-    detail="Find a recorded UTC day or select a date range. Existing filters remain in effect."}) end
+if ns.Tooltips then ns.Tooltips.Bind(historyState.dateChoice,function()return {title=L("Jump to date"),
+    detail=L("Find a recorded UTC day or select a date range. Existing filters remain in effect.")}end) end
 local historyHeader=Panel(history)
 local historyHeaders={}
 local historySorts={"opponent","category","outcome","duration","delta","time"}
@@ -2207,11 +2207,11 @@ function historyState.BuildSessions()
         ns.Tooltips.Bind(p,function()
             local row=ns.HistoryRecap.SessionSelection(f.item,p.recordID)
             if not row then return nil end
-            local name=row.identity and (row.identity.name or row.identity.fullName) or "Unknown opponent"
+            local name=row.identity and (row.identity.name or row.identity.fullName) or L("Unknown opponent")
             local label=Outcome(row.outcome)
-            local body=label.." • "..Duration(row.duration).." elapsed"
-            if row.confirmed and type(row.delta)=="number" then body=body.."\nRating change: "..Delta(row.delta) end
-            return {title=name,detail=body.."\nClick to open this duel's recap."}
+            local body=F("%s • %s elapsed",label,Duration(row.duration))
+            if row.confirmed and type(row.delta)=="number" then body=body.."\n"..F("Rating change: %s",Delta(row.delta)) end
+            return {title=name,detail=body.."\n"..L("Click to open this duel's recap.")}
         end)
         p.text=Text(p,12,C.text,"CENTER");p.text:SetAllPoints(p);f.chips[i]=p
     end
@@ -2249,11 +2249,11 @@ function historyState.BuildSessions()
         b.item=item
         Place(b.crest,b,12,8,36,36);Place(b.name,b,60,5,w*.31-60,24)
         Place(b.sub,b,60,28,w*.31-60,18)
-        Set(b.name,ns.HistoryRecap.Date(item),C.pale);Set(b.sub,Duration(item.duration).." span",C.muted)
+        Set(b.name,ns.HistoryRecap.Date(item),C.pale);Set(b.sub,"%s span",C.muted,"format",Duration(item.duration))
         local cw=(w*.69-35)/4
         for i,col in ipairs(b.cols) do Place(col,b,w*.31+(i-1)*cw,0,cw,h-5) end
-        Set(b.cols[1],item.total.." Duels",C.text);Set(b.cols[2],item.wins.." W",GREEN)
-        Set(b.cols[3],item.losses.." L",RED);Set(b.cols[4],Rate(item.winRate),C.pale)
+        Set(b.cols[1],"%d Duels",C.text,"format",item.total);Set(b.cols[2],"%d W",GREEN,"format",item.wins)
+        Set(b.cols[3],"%d L",RED,"format",item.losses);Set(b.cols[4],Rate(item.winRate),C.pale)
         Place(b.arrow,b,w-31,0,26,h-5)
     end
     historyState.sessionList=ns.HistoryScroll.Create(history,60,SessionRow,function(item)
@@ -2283,10 +2283,12 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     for i,b in ipairs(historyState.tabs) do Place(b,history,(i-1)*(tw+6),58,tw,32);b:SetAlpha(i==3 and 1 or .70);b:Show() end
     Place(historyState.dateChoice,history,w-178,58,178,32)
     Place(historyState.note,history,0,96,w,24);historyState.note:Show()
-    Set(historyState.note,why or ((historyState.omitted or 0)>0 and historyState.omitted.." records lack usable session timing" or "20-minute inactivity gap • elapsed span, not active combat time"),C.muted)
+    if not why and (historyState.omitted or 0)>0 then
+        Set(historyState.note,"%d records lack usable session timing",C.muted,"format",historyState.omitted)
+    else Set(historyState.note,why or "20-minute inactivity gap • elapsed span, not active combat time",C.muted,"source") end
     f:SetShown(item~=nil);historyState.empty:SetShown(item==nil)
     if not item then
-        Set(historyState.empty,why or ((historyState.day or historyState.period~="All time") and "No sessions match this date filter" or "No dated dueling sessions yet"),C.muted)
+        Set(historyState.empty,why or ((historyState.day or historyState.period~="All time") and "No sessions match this date filter" or "No dated dueling sessions yet"),C.muted,"source")
         Place(historyState.empty,history,0,170,w,50);historyHeader:Hide();historyList:Hide();historyState.sessionList:Hide();return
     end
     if d.scope=="LOCAL" and history:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
@@ -2301,9 +2303,10 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     Place(f.watermark,f,fw-152,7,136,136)
     Place(f.crest,f,17,14,68,68);Place(f.date,f,97,11,fw-112,22)
     Place(f.title,f,97,35,fw-112,34);Place(f.sub,f,97,72,fw-112,22)
-    Set(f.date,ns.HistoryRecap.Date(item).." UTC",C.pale)
-    Set(f.title,story and story.title or "Dueling Session",C.pale)
-    Set(f.sub,Duration(item.duration).." elapsed span  •  "..item.opponents.." known opponents"..(item.unknown>0 and ("  •  "..item.unknown.." unknown results") or ""),C.text)
+    Set(f.date,"%s UTC",C.pale,"format",ns.HistoryRecap.Date(item))
+    if story then Set(f.title,story.title,C.pale) else Set(f.title,"Dueling Session",C.pale,"source") end
+    if item.unknown>0 then Set(f.sub,"%s elapsed span  •  %d known opponents  •  %d unknown results",C.text,"format",Duration(item.duration),item.opponents,item.unknown)
+    else Set(f.sub,"%s elapsed span  •  %d known opponents",C.text,"format",Duration(item.duration),item.opponents) end
     f.narrative:SetShown(story~=nil)
     if story then
         Place(f.narrative,f,17,99,fw-34,44);Set(f.narrative,story.body,C.text)
@@ -2331,16 +2334,17 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
             p.rim:SetStyle(p.selected and "studioSelected" or "studioControl")
             local label,col=Outcome(row.outcome)
             p.fill:SetColorTexture(col[1]*.32,col[2]*.32,col[3]*.32,1)
-            p.text:SetText((row.outcome=="won" or row.outcome=="they_fled") and "W" or (row.outcome=="lost" or row.outcome=="fled") and "L" or "?")
+            Set(p.text,(row.outcome=="won" or row.outcome=="they_fled") and "W" or (row.outcome=="lost" or row.outcome=="fled") and "L" or "?",nil,"source")
             p.text:SetTextColor(unpack(col));Place(p,f,13+(i-1)*cw,hh-46,cw-3,25)
         end
     end
     Place(f.more,f,13,hh-19,fw-openW-(pageCount>1 and 88 or 34),16)
-    Set(f.more,pageCount>1 and (first+1).."-"..(first+count).." of "..#item.members.." • Oldest to newest" or "Click a result • Oldest to newest",C.muted)
+    if pageCount>1 then Set(f.more,"%d-%d of %d • Oldest to newest",C.muted,"format",first+1,first+count,#item.members)
+    else Set(f.more,"Click a result • Oldest to newest",C.muted,"source") end
     Place(f.prev,f,fw-openW-66,hh-20,22,17);Place(f.next,f,fw-openW-41,hh-20,22,17)
     f.prev:SetShown(pageCount>1);f.next:SetShown(pageCount>1)
     f.prev:SetEnabled(f.chipPage>1);f.next:SetEnabled(f.chipPage<pageCount)
-    Place(f.open,f,fw-openW-12,hh-47,openW,34);f.open.label:SetText(chosen and "Back to sessions" or "View Session Details")
+    Place(f.open,f,fw-openW-12,hh-47,openW,34);Set(f.open.label,chosen and "Back to sessions" or "View Session Details",nil,"source")
     local top=126+hh+10
     if chosen then
         historyState.sessionList:Hide();historyHeader:Show();historyList:Show()
@@ -2454,7 +2458,7 @@ function historyState.BuildShowdowns()
         p:HookScript("OnEnter",function(self)self.rim:SetAlpha(self.selected and 1 or .82)end)
         p:HookScript("OnLeave",function(self)self.rim:SetAlpha(self.selected and .72 or 0)end)
         p:HookScript("OnHide",function(self)self.rim:SetAlpha(0)end)
-        p.caption=T(p,"Round "..i,12,C.pale,"CENTER")
+        p.caption=T(p,"",12,C.pale,"CENTER");Set(p.caption,"Round %d",nil,"format",i)
         p.result=Strong(p,28,C.pale)
         p:SetScript("OnClick",function(self)
             local row=ns.HistoryRecap.SessionSelection(f.item,self.recordID)
@@ -2464,7 +2468,7 @@ function historyState.BuildShowdowns()
         ns.Tooltips.Bind(p,function()
             local row=ns.HistoryRecap.SessionSelection(f.item,p.recordID)
             if not row then return nil end
-            return {title="Round "..i.." • "..Outcome(row.outcome),detail=Duration(row.duration).." elapsed\nClick to open this duel's recap."}
+            return {title=F("Round %d • %s",i,(Outcome(row.outcome))),detail=F("%s elapsed",Duration(row.duration)).."\n"..L("Click to open this duel's recap.")}
         end)
         f.tiles[i]=p
     end
@@ -2494,8 +2498,8 @@ function historyState.BuildShowdowns()
     local function Paint(p,item,w,h)
         p.item=item;Place(p.icon,p,9,7,36,36)
         Place(p.name,p,55,3,w*.28-55,23);Place(p.format,p,55,26,w*.28-55,18)
-        Set(p.name,"vs. "..(item.identity and item.identity.name or "Unknown opponent"),C.pale)
-        Set(p.format,"Best of "..item.bestOf,C.muted)
+        Set(p.name,"vs. %s",C.pale,"format",item.identity and item.identity.name or L("Unknown opponent"))
+        Set(p.format,"Best of %d",C.muted,"format",item.bestOf)
         Place(p.date,p,w*.28,0,w*.23,h-5);Set(p.date,ns.HistoryRecap.Date(item),C.text)
         Place(p.duration,p,w*.51,0,w*.15,h-5);Set(p.duration,Duration(item.duration),C.text)
         Place(p.score,p,w*.66,0,w*.16,h-5);Set(p.score,"|cff83d858"..item.wins.."|r : |cffff6655"..item.losses.."|r",C.pale)
@@ -2503,7 +2507,7 @@ function historyState.BuildShowdowns()
         local color=item.outcome=="won" and GREEN or RED
         Place(p.badge,p,bx,10,badgeW,h-25)
         p.badgeLight:SetVertexColor(color[1],color[2],color[3],.24)
-        Set(p.outcome,item.outcome=="won" and "Victory" or "Defeat",color)
+        Set(p.outcome,item.outcome=="won" and "Victory" or "Defeat",color,"source")
         Place(p.arrow,p,w-26,0,20,h-5)
     end
     v.list=ns.HistoryScroll.Create(history,54,Make,function(item)
@@ -2532,7 +2536,7 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     Place(v.note,history,0,96,w,24);v.note:Show()
     f:SetShown(item~=nil);v.empty:SetShown(item==nil)
     if not item then
-        Set(v.empty,why and "Showdown history unavailable" or dateWhy or ((historyState.day or historyState.period~="All time") and "No Showdowns match this date filter" or "No completed Showdowns yet"),C.muted)
+        Set(v.empty,why and "Showdown history unavailable" or dateWhy or ((historyState.day or historyState.period~="All time") and "No Showdowns match this date filter" or "No completed Showdowns yet"),C.muted,"source")
         Place(v.empty,history,0,170,w,65);v.list:Hide();historyList:Hide();historyHeader:Hide();return
     end
     if d.scope=="LOCAL" and history:IsVisible() and ns.Feedback and ns.Feedback.Acknowledge then
@@ -2544,8 +2548,8 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     local cap=math.min(292,fw*.40)
     Place(f.heading,f,(fw-cap)/2,8,cap,33)
     Place(f.headingLeft,f,(fw-cap)/2-31,5,33,40);Place(f.headingRight,f,(fw+cap)/2-2,5,33,40)
-    Set(f.format,"BEST OF "..item.bestOf.." SHOWDOWN",C.pale)
-    Set(f.result,item.outcome=="won" and "VICTORY" or "DEFEAT",item.outcome=="won" and GREEN or RED)
+    Set(f.format,"BEST OF %d SHOWDOWN",C.pale,"format",item.bestOf)
+    Set(f.result,item.outcome=="won" and "VICTORY" or "DEFEAT",item.outcome=="won" and GREEN or RED,"source")
     local resultColor=item.outcome=="won" and GREEN or RED
     Place(f.resultLight,f,fw/2-102,38,204,49)
     f.resultLight:SetVertexColor(resultColor[1],resultColor[2],resultColor[3],.20)
@@ -2572,10 +2576,11 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     local side=math.max(35,fw*.34-ico-margin-12)
     Place(f.leftName,f,ico+margin+8,61,side,27);Place(f.leftClass,f,ico+margin+8,89,side,20)
     Place(f.rightName,f,fw-ico-margin-8-side,61,side,27);Place(f.rightClass,f,fw-ico-margin-8-side,89,side,20)
-    Set(f.leftName,own and own.name or "You",C.pale);Set(f.leftClass,own and own.class and ((LOCALIZED_CLASS_NAMES_MALE or {})[own.class] or own.class) or "Your character",C.muted)
-    Set(f.rightName,item.identity and item.identity.name or "Unknown opponent",C.pale)
+    if own and own.name then Set(f.leftName,own.name,C.pale) else Set(f.leftName,"You",C.pale,"source") end
+    if own and own.class then Set(f.leftClass,ns.CompetitorCards.ClassLabel(own.class),C.muted) else Set(f.leftClass,"Your character",C.muted,"source") end
+    if item.identity and item.identity.name then Set(f.rightName,item.identity.name,C.pale) else Set(f.rightName,"Unknown opponent",C.pale,"source") end
     local class=item.identity and item.identity.class
-    Set(f.rightClass,class and ((LOCALIZED_CLASS_NAMES_MALE or {})[class] or class) or "Unknown class",C.muted)
+    Set(f.rightClass,ns.CompetitorCards.ClassLabel(class),C.muted)
     if S.ConstrainText then S.ConstrainText(f.leftName,side,25,11);S.ConstrainText(f.rightName,side,25,11) end
     local tileW=math.min(102,(fw-48)/5-8);local count=#item.members;local start=(fw-count*tileW-(count-1)*10)/2
     for i,tile in ipairs(f.tiles) do
@@ -2589,15 +2594,15 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
             tile.light:SetVertexColor(color[1],color[2],color[3],.57)
             tile.highlight:SetVertexColor(color[1],color[2],color[3],1)
             Place(tile.caption,tile,0,3,tileW,17);Place(tile.result,tile,0,19,tileW,th-22)
-            Set(tile.result,row.outcome=="won" and "W" or "L",color)
+            Set(tile.result,row.outcome=="won" and "W" or "L",color,"source")
         end
     end
     Place(f.footer,f,12,hh-43,fw-24,36)
     Place(f.line,f,18,hh-44,fw-36,1)
     local bw=math.min(184,(fw-24)*.29)
     Place(f.meta,f.footer,14,4,fw-bw-64,28)
-    Set(f.meta,ns.HistoryRecap.Date(item).." UTC  •  "..Duration(item.duration).." span  •  Unranked series",C.text)
-    Place(f.open,f.footer,fw-24-bw-14,6,bw,24);f.open.label:SetText(chosen and "Back to Showdowns" or "View Series Details")
+    Set(f.meta,"%s UTC  •  %s span  •  Unranked series",C.text,"format",ns.HistoryRecap.Date(item),Duration(item.duration))
+    Place(f.open,f.footer,fw-24-bw-14,6,bw,24);Set(f.open.label,chosen and "Back to Showdowns" or "View Series Details",nil,"source")
     local top=126+hh+9
     if chosen then
         v.list:Hide();historyHeader:Show();historyList:Show()
