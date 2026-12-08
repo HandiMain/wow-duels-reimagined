@@ -647,7 +647,7 @@ do
         assert(T.Text("Unregistered source fallback example")=="Unregistered source fallback example")
         assert(T.Text("Ready to challenge")~="Ready to challenge")
         assert(T.Text("Hold to see what is behind the window.")~="Hold to see what is behind the window.")
-        assert(T.Text("Discover available\\ntournaments.")~="Discover available\\ntournaments.")
+        assert(T.Text("Discover available\ntournaments.")~="Discover available\ntournaments.")
         assert(T.Format("Season %d",7):find("7",1,true))
         pref.handbookLanguage="ltLT";assert(T.HandbookText("Match History")=="Dvikovų istorija")
         assert(T.Text("Match History")==expected[language])
