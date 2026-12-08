@@ -64,7 +64,7 @@ end)
 Register("help","General","Display available commands.",Help)
 Register("options","General","Open addon settings.",Page("options","options"))
 Register("handbook","General","Open the Duelist's Handbook.",function()
-    if SafeOpen() then local ok,why=ns.Handbook.Open();if not ok then Tell(why) end end
+    if SafeOpen() then local ok,why=ns.Handbook.Open();if not ok then Tell(L(why or "Handbook unavailable.")) end end
 end)
 Register("status","General","Open Addon Status.",Page("addonstatus","status"))
 Register("diagnostics","General","Open diagnostics.",function()
@@ -92,7 +92,7 @@ if ns.DuelMeterResearch then
         local ok,message=probe.Arm(function()
             Tell(L("Meter research ended. Open Diagnostics, run Scan, then Technical details. Copy the S24 research section."))
         end)
-        Tell(message)
+        Tell(L(message))
     end)
 end
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
@@ -113,7 +113,7 @@ end)
 Register("edit","Interface","Edit the countdown layout.",function()
     if ns.EditMode.IsActive() then ns.EditMode.Cancel(true);return end
     local ok,why=ns.EditMode.Open("countdown")
-    if not ok then Tell(tostring(why or "Layout unavailable.")) end
+    if not ok then Tell(L(why or "Layout unavailable.")) end
 end)
 Register("countdown","Interface","Open countdown settings.",Setting("duelCountdownVisual"))
 Register("notifications","Interface","Open notification settings.",Setting("notificationEnabled"))
@@ -161,7 +161,12 @@ local bindings={
     OPTIONS={"Open Options","options"},
     HANDBOOK={"Open Duelist's Handbook","handbook"},
 }
-for id,entry in pairs(bindings) do _G["BINDING_NAME_DR_"..id]=entry[1] end
+for id,entry in pairs(bindings) do
+    local globalName="BINDING_NAME_DR_"..id
+    if ns.Localization and ns.Localization.BindBindingName then
+        ns.Localization.BindBindingName(globalName,entry[1])
+    else _G[globalName]=entry[1] end
+end
 function DuelsReimagined_InvokeBinding(id)
     local entry=bindings[id]
     if not entry or not SafeOpen() then return end

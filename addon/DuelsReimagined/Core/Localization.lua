@@ -31,6 +31,7 @@ local catalogs={}
 -- Only explicitly authored static labels are registered, never arbitrary
 -- SetText hooks. Release the startup bindings after the saved locale resolves.
 local pendingLabels=setmetatable({},{__mode="k"})
+local pendingBindingNames={}
 local function Resolve(choice,fallback)
     return choice~="auto" and choice or fallback
 end
@@ -54,6 +55,8 @@ function T.Initialize()
     initialized=true
     for region,source in pairs(pendingLabels) do region:SetText(T.Text(source)) end
     pendingLabels=nil
+    for globalName,source in pairs(pendingBindingNames) do _G[globalName]=T.Text(source) end
+    pendingBindingNames=nil
     return true
 end
 function T.GetLocale()return locale end
@@ -106,6 +109,15 @@ function T.Bind(region,english)
     if pendingLabels then pendingLabels[region]=english end
     region:SetText(T.Text(english))
     return region
+end
+-- Native keybinding captions are global strings, not FontStrings. The
+-- binding IDs are fixed and registered by the command owner; only these
+-- captions follow the saved main language after ADDON_LOADED.
+function T.BindBindingName(globalName,english)
+    if type(globalName)~="string" or not globalName:match("^BINDING_NAME_DR_[A-Z]+$") or type(english)~="string" then return false end
+    if pendingBindingNames then pendingBindingNames[globalName]=english end
+    _G[globalName]=T.Text(english)
+    return true
 end
 -- Lua 5.1 formatting does not support positional specifiers. Require exact
 -- conversion tokens in the same order, including width/precision and %%.

@@ -119,3 +119,31 @@ if shown then run("") end
 retail=false;local before=#actions;DuelsReimagined_InvokeBinding("WARGAMES");assert(#actions==before and not shown);retail=true
 DuelsReimagined_InvokeBinding("UNKNOWN");assert(#actions==before and not shown)
 print("Native addon keybinding dispatch: PASS (13 routes, combat, edit, text focus, client gating)")
+
+-- Native binding captions must follow the saved override, not the client
+-- locale at file load. Commands and binding IDs remain English identifiers.
+do
+    GetLocale=function()return "deDE" end
+    assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DuelsReimagined",ns)
+    local loc=ns.Localization
+    assert(loc.Register("deDE",{["Open Duel Hall"]="Duellhalle öffnen"}))
+    assert(loc.Register("ltLT",{["Open Duel Hall"]="Atverti dvikovų salę",["Display available commands."]="Rodyti komandas.",
+        ["Finish combat or layout editing before opening the handbook."]="Pirma baik kovą arba sąsajos tvarkymą.",
+        ["Layout unavailable"]="Sąsajos išdėstymas nepasiekiamas"}))
+    local get=ns.Settings.Get
+    ns.Settings.Get=function(k)if k=="addonLanguage" then return "ltLT" end;return get(k)end
+    assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns)
+    assert(BINDING_NAME_DR_HALL=="Duellhalle öffnen")
+    assert(not loc.BindBindingName("SLASH_DUELSREIMAGINED1","unsafe"))
+    assert(loc.Initialize() and BINDING_NAME_DR_HALL=="Atverti dvikovų salę")
+    assert(SLASH_DUELSREIMAGINED1=="/duels" and BINDING_HEADER_DUELSREIMAGINED=="Duels Reimagined")
+    ns.Settings.Get=get
+    local dispatch=SlashCmdList.DUELSREIMAGINED
+    output={};dispatch("help");assert(table.concat(output,"\n"):find("/duels help|r  |cffbfbfbfRodyti komandas.",1,true))
+    ns.Handbook.Open=function()return false,"Finish combat or layout editing before opening the handbook." end
+    dispatch("handbook");assert(output[#output]:find("Pirma baik kovą arba sąsajos tvarkymą.",1,true))
+    ns.EditMode.Open=function()return false,"Layout unavailable" end
+    dispatch("edit");assert(output[#output]:find("Sąsajos išdėstymas nepasiekiamas",1,true))
+    DuelsReimagined_InvokeBinding("HALL");assert(Last()=="page:hall:overview")
+    print("Native binding and command localization: PASS (saved override, stable IDs, authored failures)")
+end
