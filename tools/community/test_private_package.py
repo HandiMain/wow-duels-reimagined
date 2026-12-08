@@ -27,8 +27,10 @@ class PrivatePackageTests(unittest.TestCase):
                 self.assertIn("DuelsReimagined/DuelsReimagined.toc", names)
                 self.assertIn("DuelsReimagined/Bindings.xml", names)
                 self.assertIn("DuelsReimagined/Locales/ltLT.lua", names)
-                self.assertEqual(z.read("DuelsReimagined/Locales/ltLT.lua"),
-                                 package.git("show", sha + ":addon/DuelsReimagined/Locales/ltLT.lua"))
+                for locale in ("ltLT", "deDE", "frFR", "ruRU", "esES", "esMX", "itIT", "ptBR", "koKR", "zhCN", "zhTW"):
+                    path = "DuelsReimagined/Locales/" + locale + ".lua"
+                    self.assertIn(path, names)
+                    self.assertEqual(z.read(path), package.git("show", sha + ":addon/" + path))
                 self.assertEqual(z.read("DuelsReimagined/Bindings.xml"),
                                  package.git("show", sha + ":addon/DuelsReimagined/Bindings.xml"))
                 self.assertIn("DuelsReimagined/LICENSE.txt", names)

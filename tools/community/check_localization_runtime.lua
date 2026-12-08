@@ -628,3 +628,29 @@ do
     assert(T.Text("Return to the previous page. History clears when you close Duels.")~="Return to the previous page. History clears when you close Duels.")
     for _,key in ipairs({"Register","Discover available\ntournaments.","Sign up for a\ntournament.","Confirm your\nparticipation.","Fight through the\nbracket and climb!","Create and run a custom tournament\nfor your community or friends.","View past tournament champions\nand their achievements.","No active registration","Your Tournament Status","No upcoming match.","Hold to see what is behind the window.","Collapse to the header without closing.","Collapse to the header without closing. Click again to unfold.","Restore the window as you left it.","Close the Duels Reimagined window","Collapse the window to its header; unfold it again","Hold the eye button; automatic Peek while moving in Interface options","Not finalized","Starts In","Check-in Opens","Final Placement","Tournament Organizer","Watching Tournament","Manage participants and follow the tournament.","Follow the bracket and featured matches.","Tournament in progress","Registration open","Open your tournament to manage the event.","Follow the remaining matches.","Checked In","Awaiting organizer start","Start time unavailable","Next Opponent","Not assigned yet","Tournament Complete","Tournament Result","The tournament has ended. Congratulations on your victory!","Thank you for your participation!","Your Tournament Result","Your Tournament Summary","You are up next","Your match is ready - check with the organizer","Remain nearby and prepare for your call.","Confirm your readiness with the organizer.","View Match Details","Match Status","Up next","Match on hold","Waiting for your turn","Waiting for your match","Follow the bracket while you wait.","The bracket will be available when the tournament starts.","Unavailable while your current tournament is active.","End Local Test"}) do assert(T.Text(key)~=key,"Untranslated live overview/header: "..key) end
 end
+
+-- L04 initial production catalogs: automatic locale, saved override, independent book,
+-- consistent shared source keys, and real screenshot fixes. English remains source fallback.
+do
+    local supported={"deDE","frFR","ruRU","esES","esMX","itIT","ptBR","koKR","zhCN","zhTW"}
+    local expected={["deDE"]="Duellverlauf",["frFR"]="Historique des duels",["ruRU"]="История дуэлей",["esES"]="Historial de duelos",["esMX"]="Historial de duelos",["itIT"]="Cronologia dei duelli",["ptBR"]="Histórico de duelos",["koKR"]="결투 기록",["zhCN"]="决斗记录",["zhTW"]="決鬥紀錄"}
+    for _,language in ipairs(supported) do
+        local pref={}
+        local n={Settings={Get=function(k)return pref[k]end}}
+        GetLocale=function()return language end
+        assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",n)
+        for _,code in ipairs(supported)do assert(loadfile("addon/DuelsReimagined/Locales/"..code..".lua"))("DR",n) end
+        assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",n)
+        local T=n.Localization;assert(T.Initialize())
+        assert(T.GetLocale()==language and T.CatalogStatus(language)=="partial")
+        assert(T.Text("Match History")==expected[language])
+        assert(T.Text("Unregistered source fallback example")=="Unregistered source fallback example")
+        assert(T.Text("Ready to challenge")~="Ready to challenge")
+        assert(T.Text("Hold to see what is behind the window.")~="Hold to see what is behind the window.")
+        assert(T.Text("Discover available\\ntournaments.")~="Discover available\\ntournaments.")
+        assert(T.Format("Season %d",7):find("7",1,true))
+        pref.handbookLanguage="ltLT";assert(T.HandbookText("Match History")=="Dvikovų istorija")
+        assert(T.Text("Match History")==expected[language])
+    end
+    print("L04 production locale foundations: PASS (10 client catalogs, automatic selection and independent handbook)")
+end
