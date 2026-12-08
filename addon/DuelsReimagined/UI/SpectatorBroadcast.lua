@@ -29,9 +29,9 @@ function V.Geometry(w,h,n)
     -- room for it before the next row's name/bars and reserve the last tail.
     local score=math.min(1.40,w*.49/594,h*.18/115)
     local top=math.max(h*.13,score*94+8)
-    local scale=math.min(1,w*.19/400,(h*.73-top)/(n*172+10))
+    local scale=math.min(1,w*.19/430,(h*.79-top)/(n*200+10))
     if scale<.22 or score<.22 then return end
-    return {score=score,scale=scale,top=top,pitch=172*scale,margin=math.max(10,w*.014),scoreTop=8+35.5*score}
+    return {score=score,scale=scale,top=top,pitch=200*scale,margin=math.max(10,w*.023),scoreTop=8+35.5*score}
 end
 -- Literal component-scoped extraction from the approved 2026-12-08
 -- concept. Full-resolution RGBA art; only fixed DR letters are in pixels.
@@ -39,9 +39,11 @@ end
 local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorMetalwork.png"
 local REGIONS={
     scoreboard={2,834,2,163},
-    housing={2,160,2,94},
-    portrait={166,248,2,84},
-    backing={166,246,90,170},
+    housing={2,166,2,96},
+    portrait={170,252,2,84},
+    backing={170,252,90,172},
+    medallion={2,44,100,142},
+    cooldown={48,81,100,133},
 }
 local ROW_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorPlayerMetalwork.png"
 local scoreSkins=setmetatable({},{__mode="k"})
@@ -76,10 +78,11 @@ local function RowSkin(row)
     if skin then return skin end
     local plate=Art(row.Bars,"housing","BACKGROUND",2)
     local backing=Art(row.Circle,"backing","BACKGROUND",0)
-    backing:SetSize(114,114);backing:SetPoint("CENTER",row.Circle,"CENTER",0,-2)
+    backing:SetSize(123,123);backing:SetPoint("CENTER",row.Circle,"CENTER",1,-2)
     local ring=Art(row.Circle,"portrait","OVERLAY",4)
-    ring:SetSize(126,126);ring:SetPoint("CENTER",row.Circle,"CENTER",0,-2)
-    skin={plate=plate,ring=ring,backing=backing};rowSkins[row]=skin
+    ring:SetSize(123,123);ring:SetPoint("CENTER",row.Circle,"CENTER",1,-2)
+    skin={plate=plate,ring=ring,backing=backing,trackers={},spells={}}
+    rowSkins[row]=skin
     return skin
 end
 local function Points(region)
@@ -133,6 +136,8 @@ local function Restore(saved,anchors)
         saved.skin.plate:Hide()
         if saved.skin.ring then saved.skin.ring:Hide() end
         if saved.skin.backing then saved.skin.backing:Hide() end
+        for _,parts in pairs(saved.skin.trackers or {}) do parts.ring:Hide();parts.backing:Hide() end
+        for _,tex in pairs(saved.skin.spells or {}) do tex:Hide() end
     end
     for tex,a in pairs(saved.opacity) do pcall(tex.SetAlpha,tex,a) end
     -- Restore native child anchors even when Blizzard has already released
@@ -141,6 +146,7 @@ local function Restore(saved,anchors)
         pcall(function()
             if s.width then region:SetWidth(s.width) end
             if s.height then region:SetHeight(s.height) end
+            if s.scale then region:SetScale(s.scale) end
             if s.justify then region:SetJustifyH(s.justify) end
             PutPoints(region,s.points)
         end)
@@ -169,38 +175,83 @@ local function PaintScore(score,saved)
     -- Keep native dampening icon/label animation, logo and score controls.
     saved.skin.plate:Show()
 end
+-- Scale complete native control frames, not their displayed data.
+-- Store each original scale and all anchors for pooled reuse/fallback.
+local function ScaledAnchor(saved,region,point,root,relative,x,y,scale)
+    Anchor(saved,region,{{point,root,relative,x/scale,y/scale}})
+    local original=saved.regions[region]
+    if not original.scale then original.scale=Number(region:GetScale());assert(original.scale and original.scale>0) end
+    region:SetScale(scale)
+end
+local function PaintTracker(saved,tracker,row,top,x,y)
+    if not tracker then return end
+    local parts=saved.skin.trackers[tracker]
+    if not parts then
+        local back=Art(tracker,"backing","BACKGROUND",-1)
+        back:SetSize(42,42);back:SetPoint("CENTER")
+        local ring=Art(tracker,"medallion","OVERLAY",3)
+        ring:SetSize(44,44);ring:SetPoint("CENTER")
+        parts={backing=back,ring=ring};saved.skin.trackers[tracker]=parts
+    end
+    HideOriginal(saved,tracker.Overlay)
+    ScaledAnchor(saved,tracker,"CENTER",row,top,x,y,1.42)
+    parts.backing:Show();parts.ring:Show()
+end
 local function PaintRow(row,saved,side)
     saved.skin=RowSkin(row)
     local health,power=row.Bars.HealthBar,row.Bars.PowerBar
     local plate=saved.skin.plate
     local left=side==1
     local outer=left and "LEFT" or "RIGHT"
-    local inner=left and "RIGHT" or "LEFT"
     local dir=left and 1 or -1
     local top="TOP"..outer
-    -- Fit the original extracted compartments, rather than stretching them
-    -- around the narrow default bar geometry. Everything stays on the row.
+    -- Exact coordinate system from the approved original 285x110 crop:
+    -- 1.5 logical units per source pixel. Both sides share the same
+    -- compartments: housing x82/y12, health x95/y37, power x95/y58,
+    -- trinket center x85/y82, racial center x254/y35.
+    -- No stretching of the plate to fit unrelated native bar anchors.
     UV(plate,"housing",not left)
-    plate:ClearAllPoints()
-    plate:SetSize(284,135)
-    plate:SetPoint(top,row,top,98*dir,-15)
+    plate:ClearAllPoints();plate:SetSize(246,141)
+    plate:SetPoint(top,row,top,123*dir,-18)
     HideOriginal(saved,row.Bars.Overlay)
     HideOriginal(saved,row.Circle.TrimOverlay)
-    Anchor(saved,health,{{top,row,top,121*dir,-51}},239,nil,28)
-    Anchor(saved,power,{{top,row,top,121*dir,-82}},239,nil,12)
-    -- Native AbsorbBar and its overshield remain anchored to HealthBar.
+    Anchor(saved,row.Circle,{{top,row,top,22*dir,-6}})
+    Anchor(saved,health,{{top,row,top,142.5*dir,-55.5}},207,nil,27)
+    Anchor(saved,power,{{top,row,top,142.5*dir,-87}},207,nil,10.5)
     Anchor(saved,row.Name,{
-        {"BOTTOMLEFT",health,"TOPLEFT",left and 14 or 3,6},
-        {"BOTTOMRIGHT",health,"TOPRIGHT",left and -3 or -14,6},
+        {"BOTTOMLEFT",health,"TOPLEFT",left and 9 or 2,7},
+        {"BOTTOMRIGHT",health,"TOPRIGHT",left and -2 or -9,7},
     },nil,outer)
     if row.Name.ApplyFontObjects then row.Name:ApplyFontObjects() end
-    -- Move the native tray root only; Blizzard continues positioning
-    -- its pooled cooldown icons and second offensive tray.
+    PaintTracker(saved,row.CCRemover,row,top,127.5*dir,-123)
+    PaintTracker(saved,row.RacialAbilityTracker,row,top,381*dir,-52.5)
+    -- Native trays retain ownership of all pooled spells, icons, charge
+    -- counts, cooldowns and debuffs. The tray root moves as a single unit.
+    -- Preserve the native width and mirror/order; reserve a second row.
     if row.DefensiveSpellTray then
-        Anchor(saved,row.DefensiveSpellTray,{{top,row,top,132*dir,-108}})
+        ScaledAnchor(saved,row.DefensiveSpellTray,top,row,top,168*dir,-107,1.20)
     end
-    if row.RacialAbilityTracker then
-        Anchor(saved,row.RacialAbilityTracker,{{"CENTER",health,inner,17*dir,10}})
+    if row.DebuffSpellTray then
+        -- Preserve the existing relative alignment to the defensive tray.
+        local tray=row.DebuffSpellTray
+        local original=saved.regions[tray]
+        if not original then original={points=Points(tray)};saved.regions[tray]=original end
+        if not original.scale then original.scale=Number(tray:GetScale());assert(original.scale and original.scale>0) end
+        tray:SetScale(1.20)
+    end
+    if row.OffensiveSpellTray then
+        ScaledAnchor(saved,row.OffensiveSpellTray,top,row,top,168*dir,-151,1.20)
+    end
+    -- Fixture spell frames use the extracted bezel; live spells retain
+    -- Blizzard's own square border and cooldown rendering.
+    for _,spell in ipairs(row.previewSpells or {}) do
+        local tex=saved.skin.spells[spell]
+        if not tex then
+            tex=Art(spell,"cooldown","OVERLAY",1)
+            tex:SetSize(36,36);tex:SetPoint("CENTER")
+            saved.skin.spells[spell]=tex
+        end
+        tex:Show()
     end
     plate:Show();saved.skin.backing:Show();saved.skin.ring:Show()
 end

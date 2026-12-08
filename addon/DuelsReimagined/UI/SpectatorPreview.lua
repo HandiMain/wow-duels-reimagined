@@ -39,6 +39,10 @@ end
 local function Bar(parent,w,h,r,g,b)
     local f=CreateFrame("StatusBar",nil,parent)
     f:SetSize(w,h);f:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    if f.GetStatusBarTexture then
+        local tex=f:GetStatusBarTexture()
+        if tex and tex.SetAtlas then tex:SetAtlas("_Bar-mid") end
+    end
     f:SetStatusBarColor(r,g,b);f:SetMinMaxValues(0,100);f:SetValue(100)
     local bg=Texture(f,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(.075,.048,.03,.82)
     return f
@@ -55,6 +59,7 @@ local function Spell(parent,id,size,round)
             f.icon:AddMaskTexture(mask)
         end
         local rim=Texture(f,"OVERLAY","Trinket-Frame");rim:SetAllPoints(f)
+        f.Overlay=rim
     end
     f.timer=Label(f,"",size*.55);f.timer:SetPoint("CENTER")
     return f
@@ -131,15 +136,19 @@ local function Row(parent,side,index)
         if nameFont then row.Name:SetFont(nameFont,23,"OUTLINE") end
     end
     row.death=Label(row,"",18,C.muted);row.death:SetPoint("CENTER",row.health)
-    row.trinket=Spell(circle,42292,40,true)
+    row.trinket=Spell(row,42292,42,true)
     row.trinket:SetPoint("CENTER",circle,"BOTTOM"..(left and "RIGHT" or "LEFT"),-30*dir,21)
+    row.trinket:SetFrameLevel(circle:GetFrameLevel()+2)
+    row.CCRemover=row.trinket
     -- Simulated racial icon is a fixture, never inferred in a live match.
     local racials={59752,20594,7744,20589,58984,20572,26297,50613,20549,58984}
-    row.RacialAbilityTracker=Spell(row,racials[(side-1)*5+index],40,true)
+    row.RacialAbilityTracker=Spell(row,racials[(side-1)*5+index],42,true)
+    row.RacialAbilityTracker:SetFrameLevel(circle:GetFrameLevel()+2)
     row.DefensiveSpellTray=CreateFrame("Frame",nil,row)
     row.DefensiveSpellTray:SetSize(148,36)
     row.DefensiveSpellTray:SetPoint("TOP"..outer,row,"TOP"..outer,132*dir,-108)
     row.spells={}
+    row.previewSpells=row.spells
     for k,id in ipairs(data[3]) do
         local sp=Spell(row.DefensiveSpellTray,id,32)
         sp:SetPoint("TOP"..outer,row.DefensiveSpellTray,"TOP"..outer,(k-1)*37*dir,0)
