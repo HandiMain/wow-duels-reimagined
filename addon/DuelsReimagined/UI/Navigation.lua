@@ -222,8 +222,11 @@ local function CanReturn()
 end
 local function UpdateBack()
     if not backButton then return end
-    local _,page=PageId(currentSection,currentPage)
+    local section,page=PageId(currentSection,currentPage)
     local can=CanReturn()
+    -- Hall reserves a dedicated top-right action row; other pages retain their existing anchor.
+    backButton:ClearAllPoints()
+    backButton:SetPoint("TOPRIGHT",Window.content,"TOPRIGHT",-24,section and section.key=="hall" and -39 or -25)
     backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)
     backButton:SetEnabled(can)
     backButton:SetAlpha(can and 1 or .48)

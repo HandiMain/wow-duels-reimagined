@@ -675,11 +675,13 @@ do
 local hall=Page("overview","The Hall","Your dueling journey, rank and progress.",-71)
 -- Replace the generic page title placement for this approved composition.
 local heading,sub=hall.heading,hall.subtitle
+-- The source pill is not part of the Hall design; retain the shared page
+-- caption object for the generic renderer, but never show its container.
+hall.dataLabel:Hide()
 -- The scene extends to the content edge, not the padded page rectangle.
 if hall.SetClipsChildren then hall:SetClipsChildren(false) end
 local function Art(parent,key,layer,level) return S.InfoArt(parent,key,layer,level) end
 local rankScenes={[0]=Art(hall,"TrainingRoom","BACKGROUND",-5)}
-local titleBackdrop=Art(hall,"TitleBackdrop","BACKGROUND",-4)
 local fallback=CreateFrame("Frame",nil,hall);fallback:SetFrameLevel(hall:GetFrameLevel())
 if S.Atmosphere then S.Atmosphere(fallback,"leaderboard",{top=0,inset=0,alpha=.50,tint=.90,integrated=true}) end
 local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight");local titleJ=Art(hall,"TitleJewel")
@@ -812,15 +814,14 @@ local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
         scene:ClearAllPoints();scene:SetPoint("TOPLEFT",hall,"TOPLEFT",-22,17);scene:SetSize(w+44,topH+17)
         scene:SetShown(slot==currentSlot)
     end
-    local scene=rankScenes[0]
-    titleBackdrop:ClearAllPoints()
-    titleBackdrop:SetPoint("TOPLEFT",scene,"TOPLEFT",(w+44)*(594-266)/1328,0)
-    titleBackdrop:SetSize((w+44)*512/1328,(topH+17)*96/497)
-    titleBackdrop:SetShown(currentSlot==0)
     Place(fallback,hall,0,0,w,topH);fallback:SetShown(rankScenes[currentSlot]==nil)
-    local function Pos(f,x,y,bw,bh)Place(f,hall,w*x,h*y,w*bw,h*bh)end
-    Pos(heading,.175,.012,.52,.064);heading:SetJustifyH("CENTER")
-    Pos(sub,.115,.070,.64,.035);sub:SetJustifyH("CENTER")
+    -- Every hero element shares the approved scene center, including its
+    -- title ornaments, rank art and placement tracker.
+    local cx=w*.435
+    local titleBoxW=math.min(w*.50,leftW*.82)
+    Place(heading,hall,cx-titleBoxW/2,h*.012,titleBoxW,h*.064);heading:SetJustifyH("CENTER");heading:SetJustifyV("MIDDLE")
+    Place(sub,hall,cx-titleBoxW/2,h*.070,titleBoxW,h*.035);sub:SetJustifyH("CENTER");sub:SetJustifyV("MIDDLE")
+    Set(sub,mock and (L("SIMULATED").."  —  "..L("Your dueling journey, rank and progress.")) or L("Your dueling journey, rank and progress."))
     if S.ResizeText then S.ResizeText(heading,math.min(30,math.max(18,h*.048)));S.ResizeText(sub,math.min(13,math.max(10,h*.022))) end
     -- Keep ornaments close to the actual localized title, with their original aspect.
     local titleW=math.min(w*.38,math.max(90,w*.105))
@@ -828,21 +829,21 @@ local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
         local ok,value=pcall(heading.GetStringWidth,heading)
         if ok and (not issecretvalue or not issecretvalue(value)) and type(value)=="number" and value>0 then titleW=math.min(w*.38,value) end
     end
-    local cx=w*.435;local lineW=math.min(w*.085,86);local lineH=lineW*15/86
+    local lineW=math.min(w*.085,86);local lineH=lineW*15/86
     local lineY=h*.044-lineH/2
     Place(titleL,hall,cx-titleW/2-9-lineW,lineY,lineW,lineH)
     Place(titleR,hall,cx+titleW/2+9,lineY,lineW,lineH)
     local jewelW=math.min(35,w*.031)
     Place(titleJ,hall,cx-jewelW/2,0,jewelW,jewelW*22/38)
-    -- Preserve the existing profile and source-status access without changing
-    -- the main shell. These small controls occupy unused top-right space.
-    Place(hall.dataLabel,hall,w-rightW,0,math.max(1,rightW-102),20)
-    Place(profileLink,hall,w-96,0,96,20)
-    if S.ConstrainText then S.ConstrainText(hall.dataCaption,math.max(1,rightW-106),20,8) end
-    if mock then Set(hall.dataCaption,"SIMULATED",nil,"source") end
+    -- Back remains owned by Navigation; its Hall-only anchor is x=w-62,
+    -- y=22. Profile sits on the same row with an eight-unit gap.
+    hall.dataLabel:Hide()
+    local profileW=math.min(116,math.max(78,rightW-76))
+    Place(profileLink,hall,w-70-profileW,22,profileW,24)
+    if S.ConstrainText then S.ConstrainText(sub,titleBoxW,h*.035,8) end
     Place(hero,hall,0,h*.105,leftW,topH-h*.105)
     local hw,hh=hero:GetWidth(),hero:GetHeight()
-    local center=hw*.59
+    local center=cx
     local size=math.min(hh*.69,hw*.46)
     Place(emblem,hero,center-size/2,0,size,size)
     emblem.Paint(rank,p and p.rating,d.current,d.scope)

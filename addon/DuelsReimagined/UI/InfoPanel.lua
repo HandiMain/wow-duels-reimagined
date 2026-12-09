@@ -14,14 +14,16 @@ S.InfoArt=Art
 -- Future pages may put any native widgets inside panel.Body.
 function S.InformationPanel(parent,title,icon)
     local f=CreateFrame("Frame",nil,parent)
-    local body=Art(f,"Body","BACKGROUND",-4)
-    -- A continuous foundation behind both independent surfaces prevents seams.
-    local foundation=Art(f,"Body","BACKGROUND",-5)
+    -- One uninterrupted body ground; the header is an independent image.
+    local body=Art(f,"Body","BACKGROUND",-5)
     local header=Art(f,"Header","BACKGROUND",-3)
     local divider=Art(f,"Divider","BORDER",0)
+    -- The transparent, extracted metal is the uppermost surface, never a
+    -- backing for a padded rectangle. Keep it independent of content frames.
+    local rim=CreateFrame("Frame",nil,f);rim:SetAllPoints(f);rim:SetFrameLevel(f:GetFrameLevel()+3);rim:EnableMouse(false)
     local pieces={}
-    for _,key in ipairs({"TL","TR","BL","BR"}) do pieces[key]=Art(f,"Corner"..key,"BORDER",2) end
-    for _,key in ipairs({"Top","Bottom","Left","Right"}) do pieces[key]=Art(f,"Edge"..key,"BORDER",1) end
+    for _,key in ipairs({"TL","TR","BL","BR"}) do pieces[key]=Art(rim,"Corner"..key,"OVERLAY",2) end
+    for _,key in ipairs({"Top","Bottom","Left","Right"}) do pieces[key]=Art(rim,"Edge"..key,"OVERLAY",1) end
     local label=S.Text(f,title,18,C.pale,nil,"display")
     label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE");label:SetWordWrap(false)
     if ns.Localization then ns.Localization.Bind(label,title) end
@@ -47,12 +49,12 @@ function S.InformationPanel(parent,title,icon)
         Horizontal(pieces.Top,"TOP");Horizontal(pieces.Bottom,"BOTTOM")
         Vertical(pieces.Left,"LEFT");Vertical(pieces.Right,"RIGHT")
         local hh=math.min(38,math.max(24,h*.40));f.HeaderHeight=hh
-        -- Border textures overlay the fill. The tiny overlap is intentional:
-        -- the art reaches underneath the metal rather than stopping at text padding.
-        local inset=math.max(1,corner*.24)
-        foundation:ClearAllPoints();foundation:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-inset);foundation:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-inset,inset)
-        body:ClearAllPoints();body:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-hh);body:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-inset,inset)
-        if bodyArt then bodyArt:ClearAllPoints();bodyArt:SetPoint("TOPLEFT",body,"TOPLEFT");bodyArt:SetPoint("BOTTOMRIGHT",body,"BOTTOMRIGHT") end
+        -- Art extends beneath the transparent rim, not merely to content padding.
+        local inset=1.5
+        body:ClearAllPoints();body:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-inset);body:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-inset,inset)
+        if bodyArt then
+            bodyArt:ClearAllPoints();bodyArt:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-hh);bodyArt:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-inset,inset)
+        end
         header:ClearAllPoints();header:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-inset);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-inset,-inset);header:SetHeight(math.max(1,hh-inset))
         divider:ClearAllPoints();divider:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-hh);divider:SetPoint("TOPRIGHT",f,"TOPRIGHT",-inset,-hh);divider:SetHeight(2)
         if glyph then glyph:ClearAllPoints();glyph:SetPoint("LEFT",f,"TOPLEFT",12,-hh/2);glyph:SetSize(hh-10,hh-10) end
