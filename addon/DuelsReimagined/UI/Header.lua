@@ -20,20 +20,24 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     -- button retains ordinary hover, pressed and tooltip behavior.
     local mainHeader = parent == nil and not compact
     local size = compact or (name == "Close" and 24 or 29)
-    if mainHeader then size = name == "Close" and 32 or 34 end
-    b:SetSize(size, size)
+    if mainHeader then
+        b:SetSize(name=="Close" and 42 or 46,40)
+    else
+        b:SetSize(size, size)
+    end
     b:RegisterForClicks("LeftButtonUp")
     -- Dark forged controls at rest; the close X gets its crimson plate.
     -- Exactly one extracted button surface. The click/Peek/Fold behavior
     -- stays native; drawing a second rim caused the doubled gold outline.
     -- Compact HUD glyphs rest directly on their continuous header face.
     -- Main window and dialog buttons keep their original forged plates.
+    local commandHover,commandChosen,commandFlash
     if mainHeader then
-        Style.Plate(b, name == "Close" and "recordsHeaderClose" or "recordsHeaderControl", { corner=7 })
+        commandHover,commandChosen,commandFlash=Style.RecordsCommandButton(b)
     elseif not compact then
         Style.Plate(b, name == "Close" and "hall" or "dark", { corner=7 })
     end
-    local hover = Style.FeedbackOverlay(b, {
+    local hover = commandHover or Style.FeedbackOverlay(b, {
         corner=compact and 6 or 8, inset=2, fill=C.gold, edge=C.gold,
         shine=compact and 0.45 or 0.60, rim=(compact or mainHeader) and 0 or 0.82,
     })
@@ -45,7 +49,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         art:SetTexture(iconBase .. name .. ".png")
     end
     local iconSize = name == "Close" and 15 or 19
-    if mainHeader then iconSize = name == "Close" and 17 or 24 end
+    if mainHeader then iconSize = name == "Close" and 22 or 30 end
     if compact then
         -- Normalize the visible glyphs, not the padded 64px source squares.
         -- Fold variants have different vertical margins in the source art.
@@ -81,7 +85,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     ns.Chrome.Sharp(art)
     -- A separate, persistent selected accent for Fold/Peek, distinct from
     -- the short press flash. It does not cover the approved button art.
-    local chosen = Style.FeedbackOverlay(b, {
+    local chosen = commandChosen or Style.FeedbackOverlay(b, {
         corner=compact and 6 or 8, inset=2, fill=C.goldDim, edge=C.gold,
         shine=0.36, rim=(compact or mainHeader) and 0 or 0.94,
     })
@@ -95,6 +99,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     end)
     ns.Widgets.PressFeedback(b, hover, {
         corner=compact and 6 or 8, hoverAlpha=0.24, clickAlpha=0.42,
+        flashFactory=commandFlash and function() return commandFlash end or nil,
     })
     b:HookScript("OnMouseDown", function(_, mouse)
         if mouse == "LeftButton" then
@@ -279,7 +284,7 @@ end
 if languageButton then
     languageButton:SetPoint("RIGHT",Window.scaleReset,"LEFT",-10,0)
     foldButton:SetPoint("RIGHT",languageButton,"LEFT",-7,0)
-    languageButton:SetSize(48,34)
+    languageButton:SetSize(62,40)
     Header.languageButton=languageButton
 else
     foldButton:SetPoint("RIGHT", Window.scaleReset, "LEFT", -10, 0)
@@ -291,17 +296,17 @@ utilityDivider:SetSize(1,32)
 utilityDivider:SetPoint("LEFT",languageButton or foldButton,"RIGHT",5,0)
 
 local searchBox = CreateFrame("Frame", nil, header)
-searchBox:SetSize(300, 34)
+searchBox:SetSize(380, 42)
 searchBox:SetPoint("RIGHT", peekButton, "LEFT", -15, 0)
 -- Center the approved brand in the real free space, not against the shell edge.
 -- This stays responsive to window resizing and preserves the search hit area.
 Window.PlaceBrandBefore(searchBox)
-Style.Plate(searchBox,"recordsHeaderControl",{corner=7,layer="BACKGROUND",sublevel=1})
+Style.RecordsCommandSearch(searchBox)
 
 local glass = searchBox:CreateTexture(nil, "ARTWORK")
 glass:SetTexture(iconBase .. "Search.png")
-glass:SetSize(17, 17)
-glass:SetPoint("LEFT", searchBox, "LEFT", 8, 0)
+glass:SetSize(25, 25)
+glass:SetPoint("LEFT", searchBox, "LEFT", 22, 0)
 ns.Chrome.Sharp(glass)
 
 local input = CreateFrame("EditBox", nil, searchBox)
@@ -310,22 +315,22 @@ input:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 13, "")
 Style.BindFont(input, 13, false, C.headerText)
 input:SetTextColor(unpack(C.headerText))
 input:SetHeight(25)
-input:SetPoint("LEFT", searchBox, "LEFT", 31, 0)
-input:SetPoint("RIGHT", searchBox, "RIGHT", -7, 0)
+input:SetPoint("LEFT", searchBox, "LEFT", 50, 0)
+input:SetPoint("RIGHT", searchBox, "RIGHT", -24, 0)
 input:SetMaxLetters(80)
 input:SetText("")
 local hint = Style.Text(searchBox, "Search pages and settings...", 12, C.headerMuted)
 if ns.Localization then ns.Localization.Bind(hint,"Search pages and settings...") end
-hint:SetPoint("LEFT", searchBox, "LEFT", 33, 0)
+hint:SetPoint("LEFT", searchBox, "LEFT", 52, 0)
 hint:EnableMouse(false)
-hint:SetPoint("RIGHT",searchBox,"RIGHT",-7,0)
+hint:SetPoint("RIGHT",searchBox,"RIGHT",-24,0)
 hint:SetWordWrap(false)
 local function FitHeaderSearch()
     local width=header:GetWidth()
     if width<=0 then return end
-    local searchWidth=math.max(145,math.min(310,width*.225))
+    local searchWidth=math.max(145,math.min(390,width*.29,width-660))
     searchBox:SetWidth(searchWidth)
-    Style.ConstrainText(hint,searchWidth-40,26,8)
+    Style.ConstrainText(hint,searchWidth-76,26,8)
 end
 header:HookScript("OnSizeChanged",FitHeaderSearch)
 FitHeaderSearch()

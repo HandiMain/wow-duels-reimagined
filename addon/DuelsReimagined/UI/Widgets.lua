@@ -639,6 +639,19 @@ do
     end
     local function Flag(b,choice)
         local t=b.flag
+        if b.command then
+            if choice.key=="auto" then
+                Style.RecordsCommandGlobe(t)
+                t:SetSize(24,24)
+            else
+                local x,y=(choice.cell%4)*64,math.floor(choice.cell/4)*64
+                t:SetTexture(atlas)
+                t:SetTexCoord((x+6.5)/256,(x+57.5)/256,(y+16.5)/256,(y+47.5)/256)
+                t:SetSize(30,18)
+            end
+            if Chrome and Chrome.Sharp then Chrome.Sharp(t) end
+            return
+        end
         if choice.key=="auto" then
             -- The original globe and laurel plaque is independent artwork.
             Art(t,0,64,76,40)
@@ -685,9 +698,29 @@ do
         end
         return {title=title,detail=detail,outsideWindow=true}
     end
-    local function Tile(parent,w,h,flagW,flagH)
+    local function Tile(parent,w,h,flagW,flagH,command)
         local b=CreateFrame("Button",nil,parent)
         b:SetSize(w,h);b:RegisterForClicks("LeftButtonUp")
+        -- Only the closed main-header picker uses the new shared face.
+        -- The handbook and choice grid retain their own existing style.
+        if command then
+            b.command=true
+            b.flag=b:CreateTexture(nil,"ARTWORK",nil,2)
+            b.flag:SetPoint("CENTER",b,"CENTER",-7,0)
+            local arrow=b:CreateTexture(nil,"ARTWORK",nil,2)
+            arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
+            arrow:SetTexCoord(6/64,58/64,19/64,51/64)
+            arrow:SetSize(10,6)
+            arrow:SetPoint("CENTER",b,"RIGHT",-13,0)
+            if Chrome and Chrome.Sharp then Chrome.Sharp(arrow) end
+            local hover,chosen,flash=Style.RecordsCommandButton(b)
+            b.selected,b.hover=chosen,hover
+            b:HookScript("OnEnter",function() Motion.Fade(hover,.55,Motion.Duration("quick")) end)
+            b:HookScript("OnLeave",function() Motion.Fade(hover,0,Motion.Duration("gentle")) end)
+            Widgets.PressFeedback(b,hover,{hoverAlpha=.55,clickAlpha=.65,
+                flashFactory=function() return flash end})
+            return b
+        end
         -- Concept-derived metal bezel, live flag image and independent
         -- illumination are layered on a native clickable button.
         b.faceW,b.faceH=flagW,flagH
@@ -780,7 +813,7 @@ do
     end
     function Widgets.LanguageSelector(parent,owner,scope,onChange,beforeOpen)
         if not ns.Localization then return nil end
-        local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,48,29,43,29)
+        local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,62,40,43,29,scope=="main")
         -- The closed button is a flag only, without letters or a label.
         function b.Refresh()
             Flag(b,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)))

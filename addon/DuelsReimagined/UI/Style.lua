@@ -616,10 +616,8 @@ local PROFILE_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profil
 local RECORDS_HEADER = PLATE_ROOT .. "RecordsHeader.png"
 local RECORDS_SELECTED = PLATE_ROOT .. "RecordsSelected.png"
 local PLATES = {
-    -- Shared chamfered relief; fixed corners, variable center. Close reuses
-    -- the actual sidebar selection atlas with fixed corner geometry.
-    recordsHeaderControl = {path=RECORDS_HEADER,w=47,h=42,cutX=8,cutY=8,atlasX=650,atlasY=0,atlasW=1024,atlasH=128},
-    recordsHeaderClose = {path=RECORDS_SELECTED,w=225,h=72,cutX=13,cutY=13,atlasX=1,atlasY=1,atlasW=256,atlasH=128},
+    -- One forged face for every main header action, including Close and language.
+    recordsCommand = {path=PLATE_ROOT.."RecordsCommand.png",w=70,h=55,cutX=14,cutY=14,atlasX=168,atlasY=0,atlasW=256,atlasH=128},
     profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=64, atlasW=1024, atlasH=512 },
     profilePortrait = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=320, atlasY=64, atlasW=1024, atlasH=512 },
 
@@ -1165,6 +1163,49 @@ end
 -- A single shared row, independent of the selected destination and client.
 -- Artwork only: the window and existing controls retain all input ownership.
 -- One neutral field and one responsive diagonal brand face, no baked text.
+-- A single painted face with independent animation channels; no rectangular
+-- feedback overlay can spill outside the approved cut corners.
+function Style.RecordsCommandButton(parent)
+    local plate=Style.Plate(parent,"recordsCommand",{corner=10,layer="BACKGROUND",sublevel=1})
+    local hover,chosen,flash={alpha=0},{alpha=0},{alpha=0}
+    local function Paint()
+        local lit=math.max(hover.alpha,chosen.alpha)
+        local gain=math.min(1,.83+.17*math.min(1,lit*2+flash.alpha))
+        plate:SetTint(gain,gain,gain)
+    end
+    for _,state in ipairs({hover,chosen,flash}) do
+        function state:GetAlpha() return self.alpha end
+        function state:SetAlpha(value)
+            self.alpha=math.max(0,math.min(1,value or 0))
+            Paint()
+        end
+    end
+    Paint()
+    return hover,chosen,flash
+end
+
+function Style.RecordsCommandSearch(parent)
+    local function Tile(x,w)
+        local t=MenuTexture(parent,PLATE_ROOT.."RecordsCommand.png","BACKGROUND",1)
+        MenuUV(t,x,0,w,58,256,128)
+        return t
+    end
+    local left,middle,right=Tile(0,32),Tile(32,96),Tile(128,32)
+    left:SetPoint("TOPLEFT",parent,"TOPLEFT")
+    left:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT")
+    left:SetWidth(23)
+    right:SetPoint("TOPRIGHT",parent,"TOPRIGHT")
+    right:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT")
+    right:SetWidth(23)
+    middle:SetPoint("TOPLEFT",left,"TOPRIGHT")
+    middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
+end
+
+function Style.RecordsCommandGlobe(texture)
+    texture:SetTexture(PLATE_ROOT.."RecordsCommand.png")
+    MenuUV(texture,0,64,29,29,256,128)
+end
+
 function Style.RecordsHeader(parent)
     local dark=MenuTexture(parent,RECORDS_HEADER,"BACKGROUND",0)
     MenuUV(dark,600,0,40,80,1024,128)
