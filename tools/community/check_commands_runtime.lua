@@ -30,6 +30,7 @@ ns.EditMode={IsActive=function()return editing end,Open=function(key)editing=tru
 -- Even when the legitimate settings preview exists, the retired commands
 -- must not be registered, listed or dispatch any preview.
 ns.SpectatorPreview=setmetatable({}, {__index=function()error("retired slash preview accessed")end})
+ns.DuelMeterResearch=setmetatable({}, {__index=function()error("retired meter probe accessed")end})
 assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns)
 local run=SlashCmdList.DUELSREIMAGINED
 local function Last()return actions[#actions] end
@@ -42,7 +43,8 @@ assert(not shown and #actions==0)
 for _,client in ipairs({true,false}) do
     retail=client;output={};run("help")
     assert(not table.concat(output,"\n"):find("/duels spectest",1,true))
-    for _,name in ipairs({"spectest","spectest 1","spectest 2","spectest 3","spectest 4","spectest 5","spectest pause","spectest stop"}) do
+    assert(not table.concat(output,"\n"):find("/duels meter research",1,true))
+    for _,name in ipairs({"spectest","spectest 1","spectest 2","spectest 3","spectest 4","spectest 5","spectest pause","spectest stop","meter research"}) do
         run(name);assert(not shown and #actions==0 and output[#output]:find("Unknown command",1,true),name)
     end
 end

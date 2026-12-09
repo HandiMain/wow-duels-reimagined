@@ -43,7 +43,6 @@ Core\CombatReviewMetrics.lua
 Core\BurstReview.lua
 Core\CombatRecorder.lua
 Core\LoadoutEvolution.lua
-Core\DuelMeterResearch.lua
 Core\AbilityKnowledge.lua
 Core\CombatReviewAnalysis.lua
 Core\DiagnosticAudit.lua

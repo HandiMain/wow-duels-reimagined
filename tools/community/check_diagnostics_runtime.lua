@@ -330,3 +330,34 @@ D.ClearIncidents()
 local cleared=D.Run()
 Check(cleared.triage and not cleared.triage.comparable,"explicit history clear resets comparison")
 print("Diagnostic triage: PASS (dependency confidence, normal limitations, critical severity, session comparison, bounds, privacy and safe retry)")
+
+-- Player health reports must retain real availability detail, not a
+-- permanently skipped research check or a gameplay certification.
+do
+    local original=ns.Client.GetFeatureCapabilities
+    local originalFormat=ns.Client.FormatFeatureCapabilities
+    local status="waiting"
+    local function Projection()
+        local rows={}
+        for _,k in ipairs({"detection","communication","storage","history","review","burst","readiness","ranked","profiles","tournament","boundary","wargames"}) do
+            rows[#rows+1]={key=k,state=k=="wargames" and "unsupported" or k=="ranked" and status or "available"}
+        end
+        return {rows=rows}
+    end
+    ns.Client.GetFeatureCapabilities=Projection
+    ns.Client.FormatFeatureCapabilities=function()return "Read-only capability detail; not gameplay verification."end
+    local function Row(r)
+        for _,v in ipairs(r.rows)do
+            Check(v.id~="Health / Post-duel meter research","retired research not scanned")
+            if v.id=="Health / Feature availability" then return v end
+        end
+    end
+    local r=D.Run()
+    Check(Row(r).status=="PASS","normal peer wait and unsupported feature do not fail projection")
+    Check(D.BuildReport(r,true):find("Read-only capability detail",1,true),"passing projection still includes technical detail")
+    status="unknown";Check(Row(D.Run()).status=="SKIP","unknown feature evidence remains skipped")
+    status="problem";Check(Row(D.Run()).status=="WARN","explicit feature problem remains visible")
+    ns.Client.GetFeatureCapabilities=original;ns.Client.FormatFeatureCapabilities=originalFormat
+    D.ClearIncidents()
+end
+print("Player availability health: PASS (retired probe, known wait, unknown evidence, feature problem and technical detail)")

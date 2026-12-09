@@ -200,10 +200,22 @@ Check("Preference migration protection","health",function()
     if not ns.Settings or not ns.Settings.GetStorageHealth then return "SKIP","Storage audit unavailable." end
     return ns.Settings.GetStorageHealth()
 end)
+local function PendingSeason(stamp)
+    local store=ns.CompetitiveStorage
+    if not store or type(store.PeerEpoch)~="function" then return nil end
+    local good,epoch=pcall(store.PeerEpoch)
+    epoch=good and ns.RuntimeSafety.Plain(epoch,nil,"number")
+    stamp=ns.RuntimeSafety.Plain(stamp,nil,"number")
+    if type(epoch)~="number" or type(stamp)~="number" or not (stamp<epoch) then return nil end
+    local ok,label=pcall(date,"!%Y-%m-%d %H:%M UTC",epoch)
+    return "Ranked season has not opened"..(ok and type(label)=="string" and ("; opens "..label) or "").."."
+end
 Check("Competitive evidence integrity","health",function()
     if not ns.CompetitiveStorage.CheckPeerIntegrity then return "SKIP","Evidence audit unavailable." end
     local ok,stamp=pcall(GetServerTime)
     if not ok or not ns.RuntimeSafety.Plain(stamp,nil,"number") then return "SKIP","Server clock unavailable." end
+    local pending=PendingSeason(stamp)
+    if pending then return "SKIP",pending.." No peer evidence assessed." end
     return ns.CompetitiveStorage.CheckPeerIntegrity(stamp)
 end)
 Check("Competitive storage","health",function()
@@ -214,19 +226,20 @@ Check("Competitive storage","health",function()
     end
     return "PASS","Schema v"..p.version.."; "..(p.prepared and "prepared" or "preparation pending")
 end)
--- TEMPORARY S24 research output: deliberately SKIP, never a proof of
--- gameplay health or verified attribution. Details are local only.
-Check("Post-duel meter research","health",function()
-    local probe=ns.DuelMeterResearch
-    return "SKIP",probe and probe.GetReport() or "Not run. Arm /duels meter research before a real duel."
-end)
+-- Keep the old fixed label valid when reading previous support reports.
+-- It is not a registered provider and cannot run a research probe.
+shareLabels["Health / Post-duel meter research"]=true
 Check("Duel recording","health",function()
     local p=ns.CompetitiveLifecycle.GetSnapshot()
     return p.localRecording and "PASS" or "WARN",p.localRecording and "Local recording enabled." or "Local duel history is not enabled in this build."
 end)
 Check("Ranked exchange","health",function()
     local p=ns.CompetitiveLifecycle.GetSnapshot()
-    if not p.peerEnabled then return "SKIP","Ranked exchange configuration is not ready." end
+    if not p.peerEnabled then
+        local ok,stamp=pcall(GetServerTime)
+        local pending=ok and PendingSeason(stamp)
+        return "SKIP",pending or "Ranked exchange configuration is not ready."
+    end
     local comm=ns.Communication
     if not comm or not comm.GetAvailability then return "SKIP","Current messaging availability not confirmed." end
     local ready=comm.GetAvailability()
@@ -239,9 +252,23 @@ end)
 Check("Feature availability","health",function()
     if not ns.Client.GetFeatureCapabilities then return "SKIP","Feature status provider unavailable." end
     local s=ns.Client.GetFeatureCapabilities(true)
-    local problem=false
-    for _,r in ipairs(s.rows)do if r.state=="problem" then problem=true end end
-    return problem and "WARN" or "SKIP",ns.Client.FormatFeatureCapabilities(s),s
+    Assert(type(s)=="table" and type(s.rows)=="table","Invalid capability projection")
+    -- PASS is for the read-only status check, never a gameplay claim.
+    -- Waiting for a peer and unsupported client features are normal states.
+    local expected={detection=true,communication=true,storage=true,history=true,review=true,burst=true,
+        readiness=true,ranked=true,profiles=true,tournament=true,boundary=true,wargames=true}
+    local known={available=true,limited=true,restricted=true,waiting=true,unsupported=true,
+        problem=true,unknown=true,disabled=true}
+    local seen,problem,unknown={},false,false
+    for _,r in ipairs(s.rows) do
+        Assert(type(r)=="table" and type(r.key)=="string" and (expected[r.key] or r.key=="client")
+            and not seen[r.key] and known[r.state],"Invalid or duplicate feature status")
+        seen[r.key]=true
+        if r.state=="problem" then problem=true end
+        if r.state=="unknown" then unknown=true end
+    end
+    for key in pairs(expected) do if not seen[key] then unknown=true end end
+    return problem and "WARN" or unknown and "SKIP" or "PASS",ns.Client.FormatFeatureCapabilities(s),s
 end)
 Check("Settings / defaults / bounds","health",function()
     local S=ns.Settings
@@ -518,7 +545,7 @@ function D.BuildReport(r,technical)
     if not technical then return safe end
     local lines={safe,"\nTECHNICAL DETAILS — may contain identifying information. Review before copying."}
     for _,row in ipairs(r.rows or {}) do
-        if row.status~="PASS" then lines[#lines+1]=row.id..": "..row.detail end
+        if row.status~="PASS" or row.id=="Health / Feature availability" then lines[#lines+1]=row.id..": "..row.detail end
     end
     lines[#lines+1]="\nCaptured errors and blocked actions:"
     local incidents=r.incidents or {}
