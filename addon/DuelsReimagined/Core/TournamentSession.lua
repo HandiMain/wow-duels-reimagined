@@ -14,6 +14,18 @@ local autoPending={}
 local ScheduleRefresh,PublishAdvisory,PublishGrace
 local hintTimer,remoteGraceTimer,fanTimer
 local hintPending={}
+-- A timer belongs to the exact session AND slot that scheduled it. Cancelling
+-- or replacing a slot invalidates even a callback already queued by the client.
+local function SessionTimer(delay,current,run,schedule)
+    local owner=active
+    local handle,fired
+    handle=(schedule or C_Timer.NewTimer)(delay,function()
+        if fired or not handle or active~=owner or current()~=handle then return end
+        fired=true
+        run()
+    end)
+    return handle
+end
 local function ClearRemoteGrace()
     if remoteGraceTimer then remoteGraceTimer:Cancel();remoteGraceTimer=nil end
     local old=active and active.remoteGrace
@@ -152,7 +164,7 @@ local function Pump()
     if not ok then ClearQueue();return false,why end
     table.remove(queue,1)
     if #queue>0 then
-        timer=C_Timer.NewTimer(.25,function()timer=nil;Pump()end)
+        timer=SessionTimer(.25,function()return timer end,function()timer=nil;Pump()end)
     end
     return true
 end
@@ -184,7 +196,7 @@ local function DrainHints()
         local row=table.remove(hintPending,1)
         if Resolve(active.scope,active.actor.guid,nil,row.guid) then Send(row.guid,{row.body}) end
     end
-    if #hintPending>0 then fanTimer=C_Timer.NewTimer(.5,DrainHints) end
+    if #hintPending>0 then fanTimer=SessionTimer(.5,function()return fanTimer end,DrainHints) end
 end
 local function HintSend(guid,body)
     local now=Clock()
@@ -203,7 +215,7 @@ local function HintSend(guid,body)
     end
     if #hintPending>=96 then return false end
     hintPending[#hintPending+1]={guid=guid,body=body,expires=now+45}
-    if not fanTimer then fanTimer=C_Timer.NewTimer(.5,DrainHints) end
+    if not fanTimer then fanTimer=SessionTimer(.5,function()return fanTimer end,DrainHints) end
     return true
 end
 -- Bracket/control changes affect every checked-in entrant; readiness alone
@@ -240,7 +252,7 @@ PublishAdvisory=function()
     end
     if hintTimer then return end
     local owner=active
-    hintTimer=C_Timer.NewTimer(1.5,function() hintTimer=nil;FlushAdvisory(owner) end)
+    hintTimer=SessionTimer(1.5,function()return hintTimer end,function() hintTimer=nil;FlushAdvisory(owner) end)
 end
 PublishGrace=function(o)
     if not active or active.role~="host" or not L.CanCommunicate() or not o.notice or not o.sequence then return end
@@ -258,11 +270,11 @@ local function EchoNext()
     local ok,why=Send(echo.owner,{body})
     if not ok then StopEcho();return false,why end
     if last then
-        echoTimer=C_Timer.NewTimer(30,function()
+        echoTimer=SessionTimer(30,function()return echoTimer end,function()
             echoTimer=nil
             if echo then StopEcho();active.receipt="Exact log acknowledgement not confirmed; retry.";Changed() end
         end)
-    else echoTimer=C_Timer.NewTimer(.75,function()echoTimer=nil;EchoNext()end) end
+    else echoTimer=SessionTimer(.75,function()return echoTimer end,function()echoTimer=nil;EchoNext()end) end
     return true,"Sending exact organizer log acknowledgement."
 end
 -- Unknown includes missing/ambiguous group units, unreadable secret values,
@@ -320,7 +332,7 @@ RefreshGrace=function()
     if graceTicking then return end
     if not active or active.role~="host" or not L.CanCommunicate() or not active.engine.PrivateOffer()
         or type(C_Timer)~="table" or type(C_Timer.NewTimer)~="function" then StopGrace();return end
-    if not graceTimer then graceTimer=C_Timer.NewTimer(5,TickGrace) end
+    if not graceTimer then graceTimer=SessionTimer(5,function()return graceTimer end,TickGrace) end
 end
 local function RequestPage()
     if not fetch or not L.CanCommunicate() then StopFetch();return false,"Progress sync interrupted." end
@@ -328,7 +340,7 @@ local function RequestPage()
     if not body then StopFetch();return false,"Progress page unavailable." end
     local ok,why=Send(fetch.owner,{body})
     if not ok then StopFetch();return false,why end
-    syncTimer=C_Timer.NewTimer(30,function()
+    syncTimer=SessionTimer(30,function()return syncTimer end,function()
         syncTimer=nil
         if fetch then StopFetch();active.receipt="Progress request expired; refresh explicitly.";Changed() end
     end)
@@ -466,7 +478,7 @@ local function ReadySeat()
             if active==owner then active.receipt=reason;active.both=nil;Changed() end
         end)
     if not seatLink then return false,"Assignment saved, but detector unavailable. Organizer review required." end
-    seatTimer=C_Timer.NewTimer(120,function()
+    seatTimer=SessionTimer(120,function()return seatTimer end,function()
         seatTimer=nil
         if seatLink and seatLink.IsWaiting() then
             CloseSeatLink();if active==owner then active.both=nil;active.receipt="Readiness expired; organizer review required.";Changed() end
@@ -517,7 +529,7 @@ local function RunAuto()
         if active~=owner then return end
         if ok or row.attempts>=3 then autoPending[command]=nil end
     end
-    if next(autoPending) then autoTimer=C_Timer.NewTimer(3,RunAuto) end
+    if next(autoPending) then autoTimer=SessionTimer(3,function()return autoTimer end,RunAuto) end
 end
 ScheduleRefresh=function(command)
     if not active or active.role~="player" or not command then return end
@@ -531,7 +543,7 @@ ScheduleRefresh=function(command)
     end
     if not autoTimer then
         local tail=active.actor.guid:sub(-1):byte() or 0
-        autoTimer=C_Timer.NewTimer(2+(tail%7)*.4,RunAuto)
+        autoTimer=SessionTimer(2+(tail%7)*.4,function()return autoTimer end,RunAuto)
     end
 end
 -- Advisory data is never used to score, finalize, or write an archive.
@@ -585,13 +597,16 @@ local function ReceiveGrace(body,a,lock)
         local owner=active
         local function Tick()
             remoteGraceTimer=nil
-            if active~=owner or not owner.remoteGrace then return end
+            if active~=owner or owner.remoteGrace~=o then return end
             if not L.CanCommunicate() then ClearRemoteGrace();Changed();return end
             local current=Clock()
             if not current or current>=untilAt then ClearRemoteGrace();Changed();return end
-            Changed();remoteGraceTimer=C_Timer.NewTimer(math.min(5,untilAt-current),Tick)
+            Changed()
+            if active==owner and owner.remoteGrace==o and not remoteGraceTimer then
+                remoteGraceTimer=SessionTimer(math.min(5,untilAt-current),function()return remoteGraceTimer end,Tick)
+            end
         end
-        remoteGraceTimer=C_Timer.NewTimer(math.min(5,untilAt-now),Tick)
+        remoteGraceTimer=SessionTimer(math.min(5,untilAt-now),function()return remoteGraceTimer end,Tick)
     end
     if (notice=="started" or old and old.sequence==serial or notice=="forfeited") and ns.Notifications and ns.Notifications.OnPrivateTournamentGrace then
         ns.Notifications.OnPrivateTournamentGrace({scope="TOURNAMENT",event=id,match=match,player=player,sequence=serial,notice=notice,reported=true})
@@ -679,7 +694,7 @@ local function Receive(body,channel,sender)
                         ScheduleRefresh("sync-archive")
                     end
                 else
-                    syncTimer=C_Timer.NewTimer(.75,function()syncTimer=nil;RequestPage()end)
+                    syncTimer=SessionTimer(.75,function()return syncTimer end,function()syncTimer=nil;RequestPage()end)
                 end
             elseif fetch.reader.IsFailed() then
                 StopFetch();active.receipt="Inconsistent progress rejected; refresh again.";Changed()
@@ -726,7 +741,9 @@ local function Open(role)
     active={scope=s,key=key,actor=actor,role=role,engine=engine,cache=cache}
     queue={}
     unsubscribe=Comm.Subscribe("T2",Receive)
+    local owner=active
     unroster=Group.Subscribe(function()
+        if active~=owner then return end
         if not L.CanCommunicate() then
             StopHints();StopAuto();StopFetch();StopEcho();ClearQueue();StopGrace()
             if not Roster() and seatLink and seatLink.IsWaiting() then CloseSeatLink();active.both=nil end
@@ -1250,6 +1267,21 @@ end
 -- No listeners or timer while disabled/idle. Combat clears unsent packets,
 -- world/logout closes the session; durable pending requests survive.
 function L.RunReliabilitySelfTest()
+    -- Detached scheduler: no live timers, sends, or session state changes.
+    do
+        local slot,count=nil,0
+        local function schedule(_,fn)return {fire=fn} end
+        local function current()return slot end
+        local function advance()count=count+1 end
+        slot=SessionTimer(1,current,advance,schedule)
+        local old=slot;slot=nil;old.fire();assert(count==0)
+        slot=SessionTimer(1,current,advance,schedule)
+        old.fire();assert(count==0)
+        slot.fire();slot.fire();assert(count==1)
+        local finished=slot
+        slot=SessionTimer(1,current,advance,schedule)
+        finished.fire();slot.fire();assert(count==2)
+    end
     for _,key in ipairs({"forever:EU:pvp:Alliance","retail:EU:retail:Alliance"}) do
         local lock={id="event",status="checked"}
         local pending={refresh={event="event"},sync={event="event"},offer={event="event"},["sync-archive"]={}}

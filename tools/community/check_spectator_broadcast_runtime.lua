@@ -364,8 +364,10 @@ assert(a.alpha==0 and b.alpha==0,"native rows masked without hiding")
 local loaded=0
 for _,f in ipairs(frames) do if f.kind=="PlayerModel" and f.modelUnit then loaded=loaded+1 end end
 assert(loaded==2)
+assert(I.GetDiagnosticResources().driver,"live countdown owns one guard")
 timer.time=2;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
 timer.time=1;StartTimer_SetTexNumbers(timer);assert(not I.IsActive())
+assert(not I.GetDiagnosticResources().driver,"live countdown releases guard")
 assert(a.alpha==1 and b.alpha==1)
 C_Secrets.ShouldUnitIdentityBeSecret=function()return true end
 timer.time=10;StartTimer_SetTexNumbers(timer);assert(I.IsActive())

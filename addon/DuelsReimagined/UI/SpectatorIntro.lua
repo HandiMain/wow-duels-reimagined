@@ -293,7 +293,8 @@ function I.GetDiagnosticResources()
         if row.identity then active=active+1 end
     end end
     for _ in pairs(hiddenRows) do masked=masked+1 end
-    return {models=models,activeModels=active,maskedRows=masked,active=mode~=nil}
+    return {models=models,activeModels=active,maskedRows=masked,active=mode~=nil,
+        driver=root and root:GetScript("OnUpdate")~=nil or false}
 end
 local function Entrance(v)
     if not mode or fade then return end
@@ -429,6 +430,10 @@ local function TimerValid(timer)
         and Number(timer.type)==kind and Plain(timer.isFree,"boolean")==false
         and Read(timer.IsShown,timer)==true
 end
+local function CheckLiveDeadline()
+    local t=Number(Read(GetTime))
+    if not LiveGate() or not TimerValid(liveTimer) or not t or t>deadline then I.StopLive() end
+end
 local function OnNativeNumber(timer)
     if not TimerValid(timer) then return end
     local remaining=Number(timer.time)
@@ -447,10 +452,9 @@ local function OnNativeNumber(timer)
     -- A bounded cleanup guard, not a second countdown. Native digit callbacks
     -- own the timing; stop immediately on native state change or cancellation.
     deadline=now+remaining+1
-    root:SetScript("OnUpdate",function()
-        local t=Number(Read(GetTime))
-        if not LiveGate() or not TimerValid(liveTimer) or not t or t>deadline then I.StopLive() end
-    end)
+    if root:GetScript("OnUpdate")~=CheckLiveDeadline then
+        root:SetScript("OnUpdate",CheckLiveDeadline)
+    end
 end
 local function Install()
     if not ns.Client.IsRetail() then return end

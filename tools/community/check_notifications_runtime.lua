@@ -519,3 +519,19 @@ do
     prefs.notificationEnabled=false;N.Refresh();flush();Quiet()
     print("R03 match-ready freshness: PASS (queued/current/held, combat switch, exact seat identity, valid resume, stale drop, dedup and unrelated notices)")
 end
+
+-- Deferred result wakes are one-shot and failed scheduling releases the latch.
+do
+    local after=C_Timer.After
+    local baseline=N.GetDiagnosticResources().timers
+    C_Timer.After=function()error("scheduler unavailable")end
+    N.PresentationChanged(false)
+    assert(N.GetDiagnosticResources().timers==baseline)
+    C_Timer.After=after
+    N.PresentationChanged(false)
+    assert(#timers==1 and N.GetDiagnosticResources().timers==baseline+1)
+    local callback=table.remove(timers,1)
+    callback();callback()
+    assert(N.GetDiagnosticResources().timers==baseline)
+end
+print("Notification deferred callback ownership: PASS")

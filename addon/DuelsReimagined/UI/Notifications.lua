@@ -319,11 +319,18 @@ end
 local function ResultHeld()
     return ns.DuelResult and Plain(ns.DuelResult.BlocksNotifications)==true or false
 end
-local function Later(fn)
-    if C_Timer and C_Timer.After then
-        delayCount=delayCount+1
-        C_Timer.After(0,function() delayCount=delayCount-1;fn() end)
+local function Later(fn,delay)
+    if not C_Timer or type(C_Timer.After)~="function" then return false end
+    local pending=true
+    delayCount=delayCount+1
+    local function Run()
+        if not pending then return end
+        pending=false;delayCount=delayCount-1
+        fn()
     end
+    local ok=pcall(C_Timer.After,delay or 0,Run)
+    if not ok and pending then pending=false;delayCount=delayCount-1 end
+    return ok
 end
 local function StopAudio()
     Audio.Stop("notification");Audio.Stop("warning")
@@ -433,7 +440,8 @@ local function CancelExpiry(pause)
             local now=Plain(GetTime)
             if type(now)=="number" and lifetime.at then lifetime.remaining=math.max(0,lifetime.at-now) end
         end
-        lifetime.timer:Cancel();lifetime.timer=nil;delayCount=delayCount-1
+        local old=lifetime.timer;lifetime.timer=nil;delayCount=delayCount-1
+        pcall(old.Cancel,old)
     end
     lifetime.at=nil
     if not pause then lifetime.remaining=nil;lifetime.total=nil end
@@ -648,7 +656,10 @@ function N.PresentationChanged(hold)
     -- call stack. Defer the wake, then recheck the actual reservation.
     if lifetime.resultWake then return end
     lifetime.resultWake=true
-    Later(function() lifetime.resultWake=nil;Pump() end)
+    if not Later(function() lifetime.resultWake=nil;Pump() end) then
+        -- A failed schedule must not permanently suppress later wakeups.
+        lifetime.resultWake=nil
+    end
 end
 local function Enqueue(m)
     if not Enabled() or not ready or seen[m.id] or Snoozed(m) or (m.kind=="record" and Settings.Get("personalRecordNotifications")~=true) then return false end
@@ -992,7 +1003,7 @@ end
 local instanceNotice,instanceLine,instanceProgress,instanceTimer
 local instanceLabels={party="Hidden in this dungeon.",raid="Hidden in this raid.",pvp="Hidden in this battleground.",arena="Hidden in this arena."}
 function N.HideInstanceNotice()
-    if instanceTimer then instanceTimer:Cancel();instanceTimer=nil end
+    if instanceTimer then local old=instanceTimer;instanceTimer=nil;pcall(old.Cancel,old) end
     if instanceNotice then
         M.Stop(instanceProgress);instanceNotice:Hide()
     end
@@ -1099,11 +1110,9 @@ events:SetScript("OnEvent",function(_,event)
         hud:HookScript("OnShow",RefreshAnchor);hud:HookScript("OnHide",RefreshAnchor)
         ns.UpdateNotices.Observe(ns.Presence.GetSnapshot())
         N.CheckAchievements()
-        if C_Timer and C_Timer.After then
-            delayCount=delayCount+1;C_Timer.After(10,function()
-                delayCount=delayCount-1;loginDone=true;Update()
-            end)
-        else loginDone=true;Update() end
+        if not Later(function()loginDone=true;Update()end,10) then
+            loginDone=true;Update()
+        end
     else
         Pump();N.Reanchor()
     end
