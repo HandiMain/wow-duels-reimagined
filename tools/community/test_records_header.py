@@ -23,7 +23,7 @@ class RecordsHeaderTests(unittest.TestCase):
         widgets = (A / "UI/Widgets.lua").read_text()
         self.assertIn("local hover,chosen,flash=Style.RecordsCommandButton(b)",widgets)
         self.assertIn("Style.RecordsCommandGlobe(t)",widgets)
-        self.assertIn('Tile(parent,48,32,43,29,scope=="main")',widgets)
+        self.assertIn('Tile(parent,54,32,43,29,scope=="main")',widgets)
         self.assertIn('Tile(parent,54,32,48,32)',widgets)
 
     def test_scope_and_controls(self):
@@ -34,8 +34,12 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertIn('Style.LitBand(footer, C.footer',window)
         self.assertIn('local mainHeader = parent == nil and not compact',header)
         self.assertIn('local RECORDS_SELECTED = PLATE_ROOT .. "RecordsSelected.png"',style)
-        self.assertIn('recordsCommand = {path=PLATE_ROOT.."RecordsCommand.png"',style)
+        self.assertEqual(style.count("function Style.RecordsCommandSurface("),1)
         self.assertEqual(style.count("function Style.RecordsCommandButton("),1)
+        self.assertIn("return Style.RecordsCommandSurface(parent,parent,23)",style)
+        self.assertIn("Style.RecordsCommandSurface(parent,anchor,capWidth or",style)
+        self.assertIn("Style.RecordsCommandButton(header,scaleShell,17,2)",window)
+        self.assertNotIn("recordsCommand = {",style)
         self.assertIn("commandHover,commandChosen,commandFlash=Style.RecordsCommandButton(b)",header)
         self.assertIn('MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",level)',style)
         self.assertIn('if mainHeader and name == "Close" then',header)
@@ -53,7 +57,7 @@ class RecordsHeaderTests(unittest.TestCase):
     def test_compact_utility_glyphs(self):
         header,style,widgets = ((A / p).read_text() for p in ("UI/Header.lua","UI/Style.lua","UI/Widgets.lua"))
         self.assertIn("b:SetSize(36,32)",header)
-        self.assertIn("b:SetSize(42,40)",header)  # existing close unchanged
+        self.assertIn("b:SetSize(36,34)",header)
         self.assertIn("Style.RecordsCommandGlyph(art,glyph,16)",header)
         self.assertIn('foldButton:SetCommandGlyph(folded and "FoldDown" or "FoldUp")',header)
         self.assertIn("Eye={5,15,54,34},FoldUp={9,16,46,27},FoldDown={9,22,46,26}",style)
@@ -65,8 +69,33 @@ class RecordsHeaderTests(unittest.TestCase):
             left = -(gap+arrow)/2-width/2
             right = (width+gap)/2+arrow/2
             self.assertAlmostEqual(left+right,0)
-            self.assertGreaterEqual(24-right,7.5)
+            self.assertGreaterEqual(27-right,10.5)
             self.assertEqual((width+gap)/2-arrow/2-(-(gap+arrow)/2+width/2),gap)
+
+    def test_unified_scale_surface(self):
+        window,header = ((A / p).read_text() for p in ("UI/Window.lua","UI/Header.lua"))
+        self.assertIn('scaleShell:EnableMouse(false)',window)
+        self.assertIn('scaleShell:SetPoint("LEFT",changed and scaleReset or scaleCaption,"LEFT",-17,0)',window)
+        self.assertIn('scaleShell:SetPoint("RIGHT",scalePercent,"RIGHT",17,0)',window)
+        self.assertIn('languageButton:SetPoint("RIGHT",Window.scaleShell,"LEFT",-14,0)',header)
+        self.assertIn('Window.scalePercent:SetPoint("RIGHT", close, "LEFT", -24, 0)',header)
+        self.assertIn("scalePercent:SetWidth(38)",window)
+        self.assertIn("scaleThumb:SetTexCoord(36/128,92/128,36/128,92/128)",window)
+        self.assertIn('scale:SetScript("OnValueChanged"',window)
+        self.assertIn('scale:SetScript("OnMouseUp"',window)
+        self.assertIn('scale:SetScript("OnMouseWheel"',window)
+        self.assertIn('Settings.Set("menuScale", value)',window)
+        # Exact right-to-left budget, including a conservative 12px reset dot.
+        # The shell grows only to enclose the native reset affordance.
+        for modified in (False,True):
+            width = 17 + 74 + 9 + 80 + 11 + 38 + 17
+            if modified:
+                width += 18 + 2 + 12 + 4
+            right = 19 + 36 + 7 + width + 14 + 54 + 7 + 36 + 7 + 36 + 15
+            self.assertLessEqual(right,535)
+            self.assertGreater(width,2*17)
+        for width,cap in ((36,13),(54,15),(145,23)):
+            self.assertGreater(width-2*cap,0)
 
     def test_responsive_search_and_brand_budget(self):
         for width in (800, 900, 1038, 1188, 1388, 1588, 1900):

@@ -371,9 +371,10 @@ local Settings = ns.Settings
 local scaleCaption = Style.Text(header, "Menu Scale", 12, C.headerMuted)
 if ns.Localization then ns.Localization.Bind(scaleCaption,"Menu Scale") end
 scaleCaption:SetPoint("RIGHT", header, "RIGHT", -223, 0)
-scaleCaption:SetWidth(84)
+scaleCaption:SetWidth(74)
 scaleCaption:SetJustifyH("RIGHT")
-Style.ConstrainText(scaleCaption,84,28,8)
+scaleCaption:SetWordWrap(false)
+Style.ConstrainText(scaleCaption,74,28,8)
 
 local scale = CreateFrame("Slider", nil, header)
 scale:SetSize(80, 20)
@@ -388,21 +389,27 @@ local scaleTrack = scale:CreateTexture(nil, "BACKGROUND")
 scaleTrack:SetColorTexture(unpack(C.track))
 scaleTrack:SetPoint("LEFT", scale, "LEFT")
 scaleTrack:SetPoint("RIGHT", scale, "RIGHT")
-scaleTrack:SetHeight(2)
+scaleTrack:SetHeight(3)
 
 local scaleFill = scale:CreateTexture(nil, "ARTWORK")
 scaleFill:SetColorTexture(unpack(C.gold))
 scaleFill:SetPoint("LEFT", scaleTrack, "LEFT")
-scaleFill:SetHeight(2)
+scaleFill:SetHeight(3)
 
 local scaleThumb = scale:CreateTexture(nil, "OVERLAY")
 scaleThumb:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Textures\\SliderThumb.tga")
-scaleThumb:SetSize(14, 14)
+-- Crop the padded 128px source to its visible 50px gold knob.
+scaleThumb:SetTexCoord(36/128,92/128,36/128,92/128)
+scaleThumb:SetSize(12, 12)
 Chrome.Sharp(scaleThumb)
 scale:SetThumbTexture(scaleThumb)
 
 local scalePercent = Style.Text(header, "100%", 12, C.headerText)
 scalePercent:SetPoint("LEFT", scale, "RIGHT", 10, 0)
+scalePercent:SetWidth(38)
+scalePercent:SetJustifyH("CENTER")
+scalePercent:SetWordWrap(false)
+Style.ConstrainText(scalePercent,38,28,8)
 Window.scaleCaption = scaleCaption
 Window.scaleSlider = scale
 Window.scalePercent = scalePercent
@@ -438,11 +445,24 @@ end)
 ns.Tooltips.Bind(scaleReset, function() return { title = L("Reset Menu Scale"),
     detail = L("Restore the window to 100% scale.") } end)
 Window.scaleReset = scaleReset
+
+-- One non-interactive layout frame encloses the live scale controls.
+-- Art is drawn on the header background, below its native labels/slider.
+-- The left cap expands only when the existing reset controls are shown.
+local scaleShell=CreateFrame("Frame",nil,header)
+scaleShell:SetHeight(34)
+scaleShell:EnableMouse(false)
+Window.scaleShell=scaleShell
+local scaleHover,_,scaleFlash=Style.RecordsCommandButton(header,scaleShell,17,2)
 function Window.RefreshScaleMarker()
     local changed = Settings.IsModified("menuScale")
     scaleDot:SetShown(changed)
     scaleReset:SetShown(changed)
+    scaleShell:ClearAllPoints()
+    scaleShell:SetPoint("LEFT",changed and scaleReset or scaleCaption,"LEFT",-17,0)
+    scaleShell:SetPoint("RIGHT",scalePercent,"RIGHT",17,0)
 end
+Window.RefreshScaleMarker()
 
 local function RoundScale(value)
     return Settings.NormalizeScale(value)
@@ -578,6 +598,23 @@ ns.Tooltips.Bind(scale, function()
             "Current: %d%%. Drag or scroll to resize the window; right-click to reset.",
             math.floor((Settings.Get("menuScale") or 1) * 100 + 0.5)) }
 end)
+
+-- Reuse the header surface's existing illumination channels, without
+-- intercepting slider input or introducing an update loop.
+local function BindScaleSurface(control)
+    control:HookScript("OnEnter",function() Motion.Fade(scaleHover,.55,Motion.Duration("quick")) end)
+    control:HookScript("OnLeave",function() Motion.Fade(scaleHover,0,Motion.Duration("gentle")) end)
+    control:HookScript("OnMouseDown",function(_,mouse)
+        if mouse=="LeftButton" then Motion.Stop(scaleFlash,.65) end
+    end)
+    control:HookScript("OnMouseUp",function() Motion.Fade(scaleFlash,0,Motion.Duration("quick")) end)
+    control:HookScript("OnHide",function()
+        Motion.Stop(scaleHover,0)
+        Motion.Stop(scaleFlash,0)
+    end)
+end
+BindScaleSurface(scale)
+BindScaleSurface(scaleReset)
 
 function Window.RefreshTheme()
     scaleFill:SetColorTexture(unpack(C.gold))

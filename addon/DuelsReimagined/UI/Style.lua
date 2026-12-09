@@ -619,8 +619,6 @@ local PLATES = {
     glassDropdownPanel = {path=PLATE_ROOT.."RecordsGlass.png",w=176,h=80,cutX=80,cutY=32,atlasX=0,atlasY=0,atlasW=256,atlasH=256},
     glassDropdownSelection = {path=PLATE_ROOT.."RecordsGlass.png",w=128,h=48,cutX=16,cutY=12,atlasX=0,atlasY=96,atlasW=256,atlasH=256},
     glassDropdownKeycap = {path=PLATE_ROOT.."RecordsGlass.png",w=48,h=28,cutX=8,cutY=8,atlasX=144,atlasY=128,atlasW=256,atlasH=256},
-    -- One forged face for every main header action, including Close and language.
-    recordsCommand = {path=PLATE_ROOT.."RecordsCommand.png",w=70,h=55,cutX=14,cutY=14,atlasX=168,atlasY=0,atlasW=256,atlasH=128},
     profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=64, atlasW=1024, atlasH=512 },
     profilePortrait = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=320, atlasY=64, atlasW=1024, atlasH=512 },
 
@@ -1174,8 +1172,36 @@ end
 -- One neutral field and one responsive diagonal brand face, no baked text.
 -- A single painted face with independent animation channels; no rectangular
 -- feedback overlay can spill outside the approved cut corners.
-function Style.RecordsCommandButton(parent)
-    local plate=Style.Plate(parent,"recordsCommand",{corner=math.min(10,parent:GetHeight()/4),layer="BACKGROUND",sublevel=1})
+-- Search, utility controls and scale use the same extracted angular ends.
+-- The anchor may be a non-interactive layout frame; artwork stays on the
+-- owning header so its native slider and labels always render above it.
+function Style.RecordsCommandSurface(parent,anchor,capWidth,level)
+    anchor=anchor or parent
+    local function Tile(x,w)
+        local t=MenuTexture(parent,PLATE_ROOT.."RecordsCommand.png","BACKGROUND",level or 1)
+        MenuUV(t,x,0,w,58,256,128)
+        return t
+    end
+    local left,middle,right=Tile(0,32),Tile(32,96),Tile(128,32)
+    left:SetPoint("TOPLEFT",anchor,"TOPLEFT")
+    left:SetPoint("BOTTOMLEFT",anchor,"BOTTOMLEFT")
+    left:SetWidth(capWidth)
+    right:SetPoint("TOPRIGHT",anchor,"TOPRIGHT")
+    right:SetPoint("BOTTOMRIGHT",anchor,"BOTTOMRIGHT")
+    right:SetWidth(capWidth)
+    middle:SetPoint("TOPLEFT",left,"TOPRIGHT")
+    middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
+    local surface={}
+    function surface:SetTint(r,g,b)
+        left:SetVertexColor(r,g,b,1)
+        middle:SetVertexColor(r,g,b,1)
+        right:SetVertexColor(r,g,b,1)
+    end
+    return surface
+end
+
+function Style.RecordsCommandButton(parent,anchor,capWidth,level)
+    local plate=Style.RecordsCommandSurface(parent,anchor,capWidth or (parent:GetWidth()>40 and 15 or 13),level)
     local hover,chosen,flash={alpha=0},{alpha=0},{alpha=0}
     local function Paint()
         local lit=math.max(hover.alpha,chosen.alpha)
@@ -1194,20 +1220,7 @@ function Style.RecordsCommandButton(parent)
 end
 
 function Style.RecordsCommandSearch(parent)
-    local function Tile(x,w)
-        local t=MenuTexture(parent,PLATE_ROOT.."RecordsCommand.png","BACKGROUND",1)
-        MenuUV(t,x,0,w,58,256,128)
-        return t
-    end
-    local left,middle,right=Tile(0,32),Tile(32,96),Tile(128,32)
-    left:SetPoint("TOPLEFT",parent,"TOPLEFT")
-    left:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT")
-    left:SetWidth(23)
-    right:SetPoint("TOPRIGHT",parent,"TOPRIGHT")
-    right:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT")
-    right:SetWidth(23)
-    middle:SetPoint("TOPLEFT",left,"TOPRIGHT")
-    middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
+    return Style.RecordsCommandSurface(parent,parent,23)
 end
 
 -- The glyph rectangles are the measured nontransparent pixel bounds.

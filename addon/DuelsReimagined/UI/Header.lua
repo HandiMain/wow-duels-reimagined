@@ -22,7 +22,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     local size = compact or (name == "Close" and 24 or 29)
     if mainHeader then
         if name=="Close" then
-            b:SetSize(42,40)
+            b:SetSize(36,34)
         else
             b:SetSize(36,32)
         end
@@ -30,9 +30,8 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         b:SetSize(size, size)
     end
     b:RegisterForClicks("LeftButtonUp")
-    -- Dark forged controls at rest; the close X gets its crimson plate.
-    -- Exactly one extracted button surface. The click/Peek/Fold behavior
-    -- stays native; drawing a second rim caused the doubled gold outline.
+    -- Main controls share the search surface's angular ends and dark face.
+    -- The click/Peek/Fold behavior remains native; no second rim is drawn.
     -- Compact HUD glyphs rest directly on their continuous header face.
     -- Main window and dialog buttons keep their original forged plates.
     local commandHover,commandChosen,commandFlash
@@ -53,7 +52,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         art:SetTexture(iconBase .. name .. ".png")
     end
     local iconSize = name == "Close" and 15 or 19
-    if mainHeader and name == "Close" then iconSize = 22 end
+    if mainHeader and name == "Close" then iconSize = 18 end
     if compact then
         -- Normalize the visible glyphs, not the padded 64px source squares.
         -- Fold variants have different vertical margins in the source art.
@@ -279,7 +278,7 @@ PaintFold()
 -- Place compact header tools from the right edge inward. The search width
 -- is independent of window scaling and does not overlap our unified logo.
 Window.scalePercent:ClearAllPoints()
-Window.scalePercent:SetPoint("RIGHT", close, "LEFT", -12, 0)
+Window.scalePercent:SetPoint("RIGHT", close, "LEFT", -24, 0)
 Window.scaleSlider:ClearAllPoints()
 Window.scaleSlider:SetPoint("RIGHT", Window.scalePercent, "LEFT", -11, 0)
 Window.scaleCaption:ClearAllPoints()
@@ -291,17 +290,17 @@ if ns.Widgets.LanguageSelector then
     end)
 end
 if languageButton then
-    languageButton:SetPoint("RIGHT",Window.scaleReset,"LEFT",-10,0)
+    languageButton:SetPoint("RIGHT",Window.scaleShell,"LEFT",-14,0)
     foldButton:SetPoint("RIGHT",languageButton,"LEFT",-7,0)
     Header.languageButton=languageButton
 else
-    foldButton:SetPoint("RIGHT", Window.scaleReset, "LEFT", -10, 0)
+    foldButton:SetPoint("RIGHT", Window.scaleShell, "LEFT", -14, 0)
 end
 
 local utilityDivider=header:CreateTexture(nil,"ARTWORK")
 utilityDivider:SetColorTexture(C.goldDim[1],C.goldDim[2],C.goldDim[3],.65)
 utilityDivider:SetSize(1,26)
-utilityDivider:SetPoint("LEFT",languageButton or foldButton,"RIGHT",5,0)
+utilityDivider:SetPoint("CENTER",languageButton or foldButton,"RIGHT",7,0)
 
 local searchBox = CreateFrame("Frame", nil, header)
 searchBox:SetSize(380, 42)

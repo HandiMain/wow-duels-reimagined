@@ -819,7 +819,7 @@ do
     end
     function Widgets.LanguageSelector(parent,owner,scope,onChange,beforeOpen)
         if not ns.Localization then return nil end
-        local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,48,32,43,29,scope=="main")
+        local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,54,32,43,29,scope=="main")
         -- The closed button is a flag only, without letters or a label.
         function b.Refresh()
             Flag(b,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)))
