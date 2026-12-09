@@ -53,3 +53,7 @@ Do not extract over an existing installation without backing up the old addon
 and SavedVariables first. This tool neither publishes nor activates anything.
 The current TOC still lacks approved release version metadata; public epoch,
 final notices review and real-client installation/peer tests remain open.
+
+## Single-folder sound library upgrade
+
+The main addon now contains the complete sound library in Media/Sounds/Packs and loads its internal Core/SoundPacks.lua catalogue. The old companion folders are retired. With WoW closed, back them up outside Interface/AddOns and replace the main addon with the complete matching tested folder. Keep all SavedVariables and saved sound selections; no reset required. The private ZIP includes every bundled audio clip and notices. No public distribution until redistribution rights are confirmed, including future clips. New audio assets belong in the existing category paths and catalogue; update inventory and provenance and repeat native playback tests. Optional integrations remain optional.

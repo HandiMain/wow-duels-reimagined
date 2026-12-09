@@ -35,7 +35,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.assertEqual(P.evidence(None, None, bad, 1)["state"], "BLOCKED")
         self.assertEqual(P.evidence("a", "b", [], 1, "Missing compiler")["state"], "BLOCKED")
 
-    def test_push_covers_both_installable_components_and_notices(self):
+    def test_push_covers_installable_component_and_notices(self):
         workflow = (P.ROOT / ".github/workflows/community-credits.yml").read_text(encoding="utf-8")
         push = workflow.split("  push:\n", 1)[1].split("  issues:", 1)[0]
         self.assertIn("branches: [develop]", push)

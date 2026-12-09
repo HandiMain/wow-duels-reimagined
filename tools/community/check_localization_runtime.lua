@@ -1583,8 +1583,14 @@ do
     local baseline=catalog("ltLT")
     local baselineCount=0
     for _ in pairs(baseline)do baselineCount=baselineCount+1 end
-    -- Nine actual development-note keys were added across the full catalogue.
-    assert(baselineCount==2752,"Lithuanian inventory changed; re-audit all catalogs")
+    -- Two obsolete companion-install strings replaced; one sound-enable hint added.
+    assert(baselineCount==2753,"Lithuanian inventory changed; re-audit all catalogs")
+    for _,key in ipairs({"Play optional paper sounds for deliberate menu actions.","Bundled interface sounds are unavailable.","Enable Interface sounds first."}) do
+        assert(type(baseline[key])=="string" and baseline[key]~="","missing bundled sound text: "..key)
+    end
+    for _,key in ipairs({"Play optional paper sounds for deliberate menu actions. Requires the SoundPacks companion and Interface audio files.","Install and enable DuelsReimagined_SoundPacks with the Interface audio files."}) do
+        assert(baseline[key]==nil,"obsolete sound companion text")
+    end
     for _,key in ipairs({"Development notes. This build has not been released.","DEVELOPMENT NOTES","Player testing build","Combat safety and interface reliability improvements.","Combat safety","Duel range checks now wait until combat ends.","Interface performance","Reduced redundant page refreshes and model loading.","The ranked season opens December 25, 2026 at 00:00 UTC."}) do
         assert(type(baseline[key])=="string" and baseline[key]~="","missing development note: "..key)
     end

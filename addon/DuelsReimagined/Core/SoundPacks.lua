@@ -1,5 +1,6 @@
--- Local sound pack manifest. Each folder contains 1.ogg, 2.ogg, 3.ogg.
-DuelsReimaginedSoundPacks={version=1,groups={
+local _,ns=...
+-- Bundled sound pack manifest. Each countdown folder contains 1.ogg, 2.ogg, 3.ogg.
+ns.SoundPacks={version=1,groups={
     {label="Heroes of the Storm",packs={
         {key="Heroes of the Storm/Abathur",label="Abathur"},
         {key="Heroes of the Storm/Adjutant",label="Adjutant"},
@@ -137,7 +138,7 @@ DuelsReimaginedSoundPacks={version=1,groups={
     }},
 }}
 
-DuelsReimaginedSoundPacks.fight={
+ns.SoundPacks.fight={
     {key="mortal_kombat",label="Mortal Kombat",category="Voices",duration=1.358},
     {key="fight1",label="Fight 1",category="Voices",duration=1.560},
     {key="fight2",label="Fight 2",category="Voices",duration=0.840},
@@ -145,7 +146,7 @@ DuelsReimaginedSoundPacks.fight={
     {key="sword_slice2",label="Sword Slice 2",category="Sword effects",duration=1.130},
 }
 
-DuelsReimaginedSoundPacks.results={
+ns.SoundPacks.results={
     defeat={
         {key="defeat1",label="Defeat 1",duration=5.250},
         {key="defeat2",label="Defeat 2",duration=1.672},

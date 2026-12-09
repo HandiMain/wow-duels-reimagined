@@ -1,9 +1,9 @@
 local _,ns=...
--- Optional paper interface cues. Audio assets belong to SoundPacks, not
--- this addon. Never play from a refresh, hover, or background event.
+-- Optional paper interface cues use the bundled library.
+-- Never play from a refresh, hover, or background event.
 local A={};ns.InterfaceAudio=A
 local S,Audio=ns.Settings,ns.AudioPlayback
-local BASE="Interface\\AddOns\\DuelsReimagined_SoundPacks\\Interface\\"
+local BASE="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Packs\\Interface\\"
 local cues={open="Open",close="Close",page="Page",click="Click",confirm="Confirm",cancel="Cancel",on="On",off="Off",book="Book"}
 local last=-math.huge
 local serial=0
@@ -18,9 +18,7 @@ local function Read(fn,...)
     return v
 end
 function A.Available()
-    local loaded=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if loaded then return Read(loaded,"DuelsReimagined_SoundPacks")==true end
-    return type(DuelsReimaginedSoundPacks)=="table" and DuelsReimaginedSoundPacks.version==1
+    return type(ns.SoundPacks)=="table" and ns.SoundPacks.version==1
 end
 function A.Stop()
     Audio.Stop("interface")

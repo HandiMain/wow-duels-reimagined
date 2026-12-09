@@ -299,7 +299,7 @@ print("Countdown layout: PASS (actual sample, scaled anchor, preview restore, sa
 local played,stopped={},{}
 PlaySoundFile=function(path,channel)played[#played+1]={path,channel};return true,#played end
 StopSound=function(id)stopped[#stopped+1]=id end
-DuelsReimaginedCountdownSoundPacks={version=1,groups={
+ns.SoundPacks={version=1,groups={
     {label="Overwatch",packs={{key="Overwatch/Ana",label="Ana"},{key="../bad",label="Bad"}}},
     {label="Unreal Tournament",packs={{key="Unreal Tournament - 99",label="99"}}},
 },fight={{key="mortal_kombat",label="Mortal Kombat",category="Voices",duration=1.358},
@@ -353,35 +353,20 @@ assert(played[#played][1]:find("Fight\\sword_slice1.ogg",1,true))
 V.Refresh();assert(A.GetDiagnosticResources().handles==0)
 print("FIGHT audio: PASS (independent gates/channel, grouped choices, one handle, full tail, cleanup)")
 
--- Late media registration must refresh both dropdowns without a reload or
--- an additional playback owner. A v1 countdown-only archive stays usable.
-local originalManifest=DuelsReimaginedCountdownSoundPacks
-DuelsReimaginedCountdownSoundPacks=nil
+-- Missing/corrupt bundled data must not disable the default metallic tick.
+local originalManifest=ns.SoundPacks
+ns.SoundPacks=nil
 local state,number,finish=A.GetPackStatus()
-assert(state=="missing" and number==0 and finish==0)
+assert(state=="invalid" and number==0 and finish==0)
 assert(not A.IsFightAvailable("fight:mortal_kombat"))
-DuelsReimaginedCountdownSoundPacks={version=1,groups=originalManifest.groups}
+ns.SoundPacks={version=1,groups=originalManifest.groups}
 state,number,finish=A.GetPackStatus()
-assert(state=="older" and number==2 and finish==0)
-local refreshes=0
-ns.Options={Refresh=function()refreshes=refreshes+1 end}
-local mediaEvents=frames[#frames]
-assert(mediaEvents.events.ADDON_LOADED and mediaEvents.events.PLAYER_LOGIN)
-DuelsReimaginedCountdownSoundPacks=originalManifest
-mediaEvents.scripts.OnEvent(mediaEvents,"ADDON_LOADED","DuelsReimagined_CountdownSounds")
-assert(refreshes==1 and A.IsFightAvailable("fight:mortal_kombat"))
+assert(state=="partial" and number==2 and finish==0)
+ns.SoundPacks=originalManifest
 state,number,finish=A.GetPackStatus()
-assert(state=="ready" and number==2 and finish==2)
-mediaEvents.scripts.OnEvent(mediaEvents,"PLAYER_LOGIN")
-assert(refreshes==1 and not mediaEvents.events.PLAYER_LOGIN)
-DuelsReimaginedCountdownSoundPacks=nil
-C_AddOns={IsAddOnLoaded=function()return false end,GetAddOnInfo=function()return "DuelsReimagined_CountdownSounds","Sound Packs",nil,false,"DISABLED" end}
-assert(A.GetPackStatus()=="disabled")
-C_AddOns.IsAddOnLoaded=function()return true end
-assert(A.GetPackStatus()=="invalid")
-C_AddOns=nil;DuelsReimaginedCountdownSoundPacks=originalManifest
-ns.Options=nil
-print("Optional media discovery: PASS (absent, old, late registration, disabled, invalid, no polling)")
+assert(state=="partial" and number==2 and finish==2)
+assert(A.IsFightAvailable("fight:mortal_kombat"))
+print("Bundled catalogue validation: PASS (absent, incomplete, restored; no companion discovery)")
 
 -- SharedMedia is optional, late-discovered, exact-name and shared by both
 -- selectors. A single cue repeats for 3/2/1; FIGHT uses its own channel.
@@ -562,7 +547,7 @@ print("Showdown finale: PASS (scope, completed round evidence, single presentati
 
 -- Result audio is an extension of the same catalogue/handle. Actual result
 -- renderer triggers it only on reveal; countdown cleanup is scope-specific.
-DuelsReimaginedCountdownSoundPacks.results={
+ns.SoundPacks.results={
     victory={{key="victory1",label="Victory 1",duration=1.76}},
     defeat={{key="defeat2",label="Defeat 2",duration=1.67}},
 }
@@ -576,10 +561,10 @@ prefs.reduceMotion=true
 snap={scope="LOCAL",state="idle"}
 local n=#played
 assert(R.Preview("won") and #played==n+1)
-assert(played[#played][1]:find("Results\\victory\\victory1.ogg",1,true) and played[#played][2]=="Music")
+assert(played[#played][1]:find("Victory\\victory1.ogg",1,true) and played[#played][2]=="Music")
 V.Refresh();assert(A.GetDiagnosticResources().handles==1)
 assert(R.Preview("lost") and #played==n+2)
-assert(played[#played][1]:find("Results\\defeat\\defeat2.ogg",1,true) and played[#played][2]=="Dialog")
+assert(played[#played][1]:find("Defeat\\defeat2.ogg",1,true) and played[#played][2]=="Dialog")
 prefs.duelVictorySounds=false
 assert(R.Preview("won") and #played==n+2 and A.GetDiagnosticResources().handles==0)
 prefs.duelVictorySounds=true
@@ -592,31 +577,38 @@ LibStub=savedLibStub
 prefs.duelResultVisual=false
 n=#played;assert(not R.Preview("won") and #played==n)
 prefs.duelResultVisual=true
-print("Result audio: PASS (late packs, independent channels, scoped cleanup, SharedMedia, muted and disabled gates)")
+print("Result audio: PASS (bundled packs, independent channels, scoped cleanup, SharedMedia, muted and disabled gates)")
 
--- Renamed optional expansion depends on core, not the other way around.
--- Both manifests may exist during migration: new media wins without
--- changing saved pack IDs or making the core depend on optional files.
-local legacyManifest=DuelsReimaginedCountdownSoundPacks
-DuelsReimaginedSoundPacks=legacyManifest
+-- Actual shipped manifest and preserved saved selection keys. Old companion
+-- globals must not override this addon's data, even if an old folder remains.
+assert(loadfile("addon/DuelsReimagined/Core/SoundPacks.lua"))("DuelsReimagined",ns)
+local bundled=ns.SoundPacks
+DuelsReimaginedSoundPacks={version=1,groups={}}
+DuelsReimaginedCountdownSoundPacks={version=1,groups={}}
+C_AddOns={IsAddOnLoaded=function()error("unexpected companion lookup")end,
+    GetAddOnInfo=function()error("unexpected companion lookup")end}
+local state,count,fight=A.GetPackStatus()
+local victory,defeat=A.GetResultSoundCounts()
+assert(state=="ready" and count==127 and fight==5 and victory==10 and defeat==7)
 prefs.duelCountdownVisual=true;prefs.duelCountdownSounds=true;prefs.duelFightSounds=true
 prefs.duelCountdownSoundPack="pack:Overwatch/Ana";prefs.duelFightSoundPack="fight:mortal_kombat"
 prefs.duelResultVisual=true;prefs.duelVictorySounds=true;prefs.duelDefeatSounds=true
 prefs.duelVictorySoundPack="victory:victory1";prefs.duelDefeatSoundPack="defeat:defeat2"
-assert(A.Play(3) and played[#played][1]:find("DuelsReimagined_SoundPacks\\Countdown\\Overwatch\\Ana\\3.ogg",1,true))
-assert(A.PlayFight() and played[#played][1]:find("DuelsReimagined_SoundPacks\\Fight\\mortal_kombat.ogg",1,true))
-assert(A.PlayResult("victory") and played[#played][1]:find("DuelsReimagined_SoundPacks\\Victory\\victory1.ogg",1,true))
-assert(A.PlayResult("defeat") and played[#played][1]:find("DuelsReimagined_SoundPacks\\Defeat\\defeat2.ogg",1,true))
-DuelsReimaginedSoundPacks=nil
-assert(A.Play(1) and played[#played][1]:find("DuelsReimagined_CountdownSounds\\Sounds\\Overwatch\\Ana\\1.ogg",1,true))
-DuelsReimaginedCountdownSoundPacks=nil
+local base="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Packs\\"
+assert(A.Play(3) and played[#played][1]==base.."Countdown\\Overwatch\\Ana\\3.ogg")
+assert(A.PlayFight() and played[#played][1]==base.."Fight\\mortal_kombat.ogg")
+assert(A.PlayResult("victory") and played[#played][1]==base.."Victory\\victory1.ogg")
+assert(A.PlayResult("defeat") and played[#played][1]==base.."Defeat\\defeat2.ogg")
+ns.SoundPacks=nil
 assert(A.Play(2) and played[#played][1]:find("CountdownTick.mp3",1,true))
 assert(prefs.duelCountdownSoundPack=="pack:Overwatch/Ana")
-DuelsReimaginedSoundPacks=legacyManifest
-assert(A.Play(2) and played[#played][1]:find("DuelsReimagined_SoundPacks\\Countdown\\Overwatch\\Ana\\2.ogg",1,true))
+ns.SoundPacks=bundled
+assert(A.Play(2) and played[#played][1]==base.."Countdown\\Overwatch\\Ana\\2.ogg")
 A.Stop()
 assert(A.GetDiagnosticResources().handles==0)
-print("Sound pack rename: PASS (modern paths, legacy fallback, optional installation, preserved selection)")
+C_AddOns=nil
+DuelsReimaginedSoundPacks=nil;DuelsReimaginedCountdownSoundPacks=nil
+print("Single-addon sound library: PASS (shipped catalogue, paths, obsolete globals ignored, default fallback, preserved selection)")
 
 -- Embedded renderers are children of a private sample host, not live roots.
 do

@@ -63,6 +63,9 @@ class PrivatePackageTests(unittest.TestCase):
                     digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
                     self.assertEqual(digest, oid, name)
                 self.assertFalse(any("DuelsReimagined_SoundPacks/" in n for n in names))
+                self.assertIn("DuelsReimagined/Core/SoundPacks.lua", names)
+                self.assertEqual(len([n for n in names if n.startswith(
+                    "DuelsReimagined/Media/Sounds/Packs/") and n.endswith(".ogg")]), 412)
             with self.assertRaises(FileExistsError):
                 package.build(sha, a)
             self.assertEqual(a.read_bytes(), b.read_bytes())
@@ -74,11 +77,12 @@ class PrivatePackageTests(unittest.TestCase):
                     package.validate_payload("DuelsReimagined/Media/example.tga", content)
         package.validate_payload("DuelsReimagined/Media/example.tga", b"fixture payload")
 
-    def test_optional_sound_inventory_matches_current_owners(self):
-        root = package.ROOT / "addon/DuelsReimagined_SoundPacks"
-        manifest = (root / "Packs.lua").read_text(encoding="utf-8")
-        groups, fight_results = manifest.split("DuelsReimaginedSoundPacks.fight=", 1)
-        fight, results = fight_results.split("DuelsReimaginedSoundPacks.results=", 1)
+    def test_bundled_sound_inventory_matches_current_owners(self):
+        addon = package.ROOT / "addon/DuelsReimagined"
+        root = addon / "Media/Sounds/Packs"
+        manifest = (addon / "Core/SoundPacks.lua").read_text(encoding="utf-8")
+        groups, fight_results = manifest.split("ns.SoundPacks.fight=", 1)
+        fight, results = fight_results.split("ns.SoundPacks.results=", 1)
         defeat, victory = results.split("victory={", 1)
         interface = (package.ROOT / "addon/DuelsReimagined/Core/InterfaceAudio.lua").read_text(encoding="utf-8")
         def keys(source):
@@ -89,7 +93,7 @@ class PrivatePackageTests(unittest.TestCase):
         cue_body = re.search(r"local cues=\{([^}]+)\}", interface).group(1)
         cues = re.findall(r'\w+="([^"]+)"', cue_body)
         self.assertTrue(cues)
-        expected = {"Packs.lua", "DuelsReimagined_SoundPacks.toc"}
+        expected = set()
         expected.update(f"Countdown/{key}/{digit}.ogg" for key in keys(groups) for digit in (1, 2, 3))
         for folder, entries in (("Fight", keys(fight)), ("Defeat", keys(defeat)),
                                 ("Victory", keys(victory)), ("Interface", cues)):
@@ -104,10 +108,39 @@ class PrivatePackageTests(unittest.TestCase):
                     with item.open("rb") as stream:
                         self.assertEqual(stream.read(4), b"OggS", relative)
         self.assertEqual(actual, expected)
-        toc = (root / "DuelsReimagined_SoundPacks.toc").read_text(encoding="utf-8")
-        self.assertIn("## Dependencies: DuelsReimagined", toc)
-        self.assertEqual([x.strip() for x in toc.splitlines()
-                          if x.strip() and not x.lstrip().startswith("#")], ["Packs.lua"])
+        self.assertEqual(len(actual), 412)
+        toc = (addon / "DuelsReimagined.toc").read_text(encoding="utf-8")
+        self.assertLess(toc.index("Core\\SoundPacks.lua"), toc.index("Core\\CountdownAudio.lua"))
+        self.assertLess(toc.index("Core\\SoundPacks.lua"), toc.index("Core\\InterfaceAudio.lua"))
+        self.assertNotIn("DuelsReimagined_SoundPacks", toc)
+        self.assertFalse((addon.parent / "DuelsReimagined_SoundPacks").exists())
+        self.assertFalse((addon.parent / "DuelsReimagined_CountdownSounds").exists())
+        # No production owner is allowed to fall back to an old global or folder.
+        for path in ("Core/CountdownAudio.lua", "Core/InterfaceAudio.lua", "UI/Options.lua"):
+            text = (addon / path).read_text(encoding="utf-8")
+            self.assertNotIn("DuelsReimagined_SoundPacks", text)
+            self.assertNotIn("DuelsReimagined_CountdownSounds", text)
+            self.assertNotIn("DuelsReimaginedSoundPacks", text)
+            self.assertNotIn("DuelsReimaginedCountdownSoundPacks", text)
+        # Compare each moved clip to its original committed Git object. This
+        # validates the relocation, not an assertion of audio licensing.
+        old = "975bb2bfc94398795d737803484515830912bdc5"
+        listing = package.git("ls-tree", "-r", "-z", old, "--",
+                              "addon/DuelsReimagined_SoundPacks/")
+        original = {}
+        for row in listing.split(b"\0"):
+            if not row:
+                continue
+            meta, raw = row.split(b"\t", 1)
+            _, _, oid = meta.split()
+            path = raw.decode("utf-8").removeprefix("addon/DuelsReimagined_SoundPacks/")
+            if path.endswith(".ogg"):
+                original[path] = oid.decode()
+        self.assertEqual(len(original), 412)
+        for path, oid in original.items():
+            data = (root / path).read_bytes()
+            self.assertEqual(hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest(),
+                             oid, path)
 
 
 if __name__ == "__main__":

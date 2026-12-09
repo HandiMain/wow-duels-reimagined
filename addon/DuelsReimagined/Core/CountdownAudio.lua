@@ -5,27 +5,21 @@ local A={};ns.CountdownAudio=A
 local Settings,Audio=ns.Settings,ns.AudioPlayback
 local TICK="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\CountdownTick.mp3"
 local DEFAULT="builtin:tick"
-local PACK_ADDON="DuelsReimagined_SoundPacks"
-local LEGACY_ADDON="DuelsReimagined_CountdownSounds"
-local ADDON_ROOT="Interface\\AddOns\\"
+local PACK_ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Packs\\"
 local groups,available,fightPacks,fightOrder={},{},{},{}
 local resultPacks,resultOrder={victory={},defeat={}},{victory={},defeat={}}
-local previous,previousGroups,previousFight,previousResults,previousAddon=false
--- Media-only addon can finish loading after this file. Rebuild only when
--- its manifest or section tables actually change, never on a frame tick.
+local previous,previousGroups,previousFight,previousResults=false
+-- The private manifest is loaded by the main TOC before either sound owner.
+-- Keep stable selection IDs and bounded catalog validation, not addon discovery.
 local function RefreshCatalog()
-    -- Prefer the renamed pack; retain the old folder during migration.
-    local modern=type(DuelsReimaginedSoundPacks)=="table" and DuelsReimaginedSoundPacks.version==1
-    local manifest=modern and DuelsReimaginedSoundPacks or DuelsReimaginedCountdownSoundPacks
-    local source=modern and PACK_ADDON or LEGACY_ADDON
-    local root=ADDON_ROOT..source.."\\"
-    local BASE=root..(modern and "Countdown\\" or "Sounds\\")
-    local FIGHT_BASE=root.."Fight\\"
+    local manifest=ns.SoundPacks
+    local BASE=PACK_ROOT.."Countdown\\"
+    local FIGHT_BASE=PACK_ROOT.."Fight\\"
     local g=type(manifest)=="table" and manifest.groups
     local f=type(manifest)=="table" and manifest.fight
     local results=type(manifest)=="table" and manifest.results
-    if manifest==previous and g==previousGroups and f==previousFight and results==previousResults and source==previousAddon then return false end
-    previous,previousGroups,previousFight,previousResults,previousAddon=manifest,g,f,results,source
+    if manifest==previous and g==previousGroups and f==previousFight and results==previousResults then return false end
+    previous,previousGroups,previousFight,previousResults=manifest,g,f,results
     if Audio.ClearMediaFailures then Audio.ClearMediaFailures() end
     groups,available,fightPacks,fightOrder={},{},{},{}
     resultPacks,resultOrder={victory={},defeat={}},{victory={},defeat={}}
@@ -75,8 +69,8 @@ local function RefreshCatalog()
                         p.duration>=.05 and p.duration<=5.3 then
                         local key=kind..":"..p.key
                         if not resultPacks[kind][key] then
-                            local folder=modern and (kind=="victory" and "Victory" or "Defeat") or ("Results\\"..kind)
-                            local entry={key=key,label=p.label,path=root..folder.."\\"..p.key..".ogg"}
+                            local folder=kind=="victory" and "Victory" or "Defeat"
+                            local entry={key=key,label=p.label,path=PACK_ROOT..folder.."\\"..p.key..".ogg"}
                             resultPacks[kind][key]=entry;resultOrder[kind][#resultOrder[kind]+1]=entry
                         end
                     end
@@ -339,41 +333,19 @@ function A.GetDiagnosticResources()
     return {handles=handles,timers=boundaryTimer and 1 or 0}
 end
 
--- Inspect the actual catalogue, not inferred file availability. Optional
--- media never blocks the main addon or causes an automatic enable.
+-- Inspect the bundled catalogue, not inferred file playback. A damaged
+-- installation does not disable the built-in tick or SharedMedia choices.
 function A.GetPackStatus()
     RefreshCatalog()
     local countdown=0
     for _,group in ipairs(groups) do countdown=countdown+#group.packs end
     local fight=#fightOrder
-    if countdown>0 and fight>0 then return "ready",countdown,fight,previousAddon==PACK_ADDON and "Sound pack manifest detected" or "Legacy sound pack detected; replace with DuelsReimagined_SoundPacks" end
-    if countdown>0 then return "older",countdown,fight,"Countdown pack detected; install the updated pack for FIGHT! sounds" end
-    if fight>0 then return "partial",countdown,fight,"FIGHT! pack detected; countdown packs unavailable" end
-    local api=C_AddOns
-    if api and type(api.IsAddOnLoaded)=="function" then
-        local ok,loaded=pcall(api.IsAddOnLoaded,PACK_ADDON)
-        if ok and loaded==true then return "invalid",0,0,"Sound pack loaded but manifest missing or invalid" end
+    local manifest=ns.SoundPacks
+    if type(manifest)~="table" or manifest.version~=1 then
+        return "invalid",countdown,fight,"Bundled sound manifest missing or invalid"
     end
-    if api and type(api.GetAddOnInfo)=="function" then
-        local ok,name,_,_,_,reason=pcall(api.GetAddOnInfo,PACK_ADDON)
-        if ok and type(reason)=="string" and reason=="DISABLED" then
-            return "disabled",0,0,"Enable Duels Reimagined - Sound Packs in AddOns"
-        elseif ok and type(reason)=="string" and reason=="INTERFACE_VERSION" then
-            return "not_loaded",0,0,"Sound pack interface version is outdated; check AddOns"
-        elseif ok and type(name)=="string" and name==PACK_ADDON then
-            return "not_loaded",0,0,"Sound pack installed but not loaded; enable it and restart WoW"
-        end
+    if countdown>0 and fight>0 and #resultOrder.victory>0 and #resultOrder.defeat>0 then
+        return "ready",countdown,fight,"Bundled sound catalogue detected"
     end
-    return "missing",0,0,"Sound pack not detected; check AddOns and folder installation"
+    return "partial",countdown,fight,"Bundled sound catalogue incomplete"
 end
--- AddOn dependencies normally load first. On clients with a different
--- sequence, refresh the existing Options controls once the pack registers.
-local events=CreateFrame("Frame")
-events:RegisterEvent("ADDON_LOADED")
-events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent",function(self,event,name)
-    if event=="ADDON_LOADED" and name~=PACK_ADDON and name~=LEGACY_ADDON then return end
-    if event=="PLAYER_LOGIN" then self:UnregisterEvent("PLAYER_LOGIN") end
-    local changed=RefreshCatalog()
-    if changed and ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-end)

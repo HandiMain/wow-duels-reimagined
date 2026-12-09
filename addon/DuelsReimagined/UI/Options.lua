@@ -486,7 +486,7 @@ notificationsCard.featureHints=AddToggle(notificationsCard,"interface","showFeat
     "Discover useful features as your dueling history grows. Hints appear only when opening Duels.",-119,false)
 notificationsCard.interfaceAudio={}
 notificationsCard.interfaceAudio.toggle=AddToggle(notificationsCard,"interface","interfaceSounds","Interface sounds",
-    "Play optional paper sounds for deliberate menu actions. Requires the SoundPacks companion and Interface audio files.",-174,false)
+    "Play optional paper sounds for deliberate menu actions.",-174,false)
 notificationsCard.interfaceAudio.channel=Widgets.ChoiceRow(notificationsCard,"Interface sound channel",
     "Use the selected Blizzard audio channel without changing its volume.",
     function(key)Settings.Set("interfaceSoundChannel",key)end,
@@ -1252,9 +1252,9 @@ function Options.Refresh()
     do
         local audio=notificationsCard.interfaceAudio
         local available=ns.InterfaceAudio and ns.InterfaceAudio.Available()
-        audio.toggle:SetAvailable(available==true,"Install and enable DuelsReimagined_SoundPacks with the Interface audio files.")
+        audio.toggle:SetAvailable(available==true,"Bundled interface sounds are unavailable.")
         audio.channel:SetChoices(ChoiceLabels(Settings.GetCountdownChannels()),Settings.Get("interfaceSoundChannel"))
-        audio.channel:SetAvailable(available==true and Settings.Get("interfaceSounds")==true,"Install SoundPacks and enable Interface sounds first.")
+        audio.channel:SetAvailable(available==true and Settings.Get("interfaceSounds")==true,"Enable Interface sounds first.")
         audio.channel:SetModified(Settings.IsModified("interfaceSoundChannel"))
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
     end

@@ -1,12 +1,12 @@
 -- Pure mock: no real player state, game sounds or audio files are read.
 local base=(arg and arg[1]) or "addon/DuelsReimagined/"
-local enabled,installed,combat,now,channel,fail=false,false,false,1,"SFX",false
+local enabled,combat,now,channel,fail=false,false,1,"SFX",false
 local calls,stopped={},{}
 local ns={Settings={Get=function(key)
     if key=="interfaceSounds" then return enabled end
     if key=="interfaceSoundChannel" then return channel end
 end}}
-C_AddOns={IsAddOnLoaded=function(name)assert(name=="DuelsReimagined_SoundPacks");return installed end}
+C_AddOns={IsAddOnLoaded=function()error("bundled audio must not query a companion")end}
 InCombatLockdown=function()return combat end
 GetTime=function()return now end
 PlaySoundFile=function(path,bus)
@@ -19,10 +19,11 @@ assert(loadfile(base.."Core/AudioPlayback.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."Core/InterfaceAudio.lua"))("DuelsReimagined",ns)
 local A=ns.InterfaceAudio
 assert(not A.Available() and not A.Play("open") and #calls==0)
-installed=true;assert(A.Available() and not A.Play("open") and #calls==0)
+assert(loadfile(base.."Core/SoundPacks.lua"))("DuelsReimagined",ns)
+assert(A.Available() and not A.Play("open") and #calls==0)
 enabled=true;combat=true;assert(not A.Play("open") and #calls==0)
 combat=false;assert(A.Play("open"))
-assert(calls[1][1]=="Interface\\AddOns\\DuelsReimagined_SoundPacks\\Interface\\Open.ogg" and calls[1][2]=="SFX")
+assert(calls[1][1]=="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Packs\\Interface\\Open.ogg" and calls[1][2]=="SFX")
 assert(not A.Play("click") and #calls==1)
 now=2;channel="Dialog";assert(A.Play("page") and calls[2][2]=="Dialog" and stopped[1]==1)
 A.Stop();assert(stopped[2]==2)
@@ -64,4 +65,4 @@ b:OnMouseDown("LeftButton");b:OnClick("LeftButton");b:PostClick("LeftButton");as
 b:OnMouseDown("LeftButton");b:OnLeave();b:OnClick("LeftButton");assert(#calls==11)
 enabled=false;assert(not A.Play("cancel") and #calls==11)
 A.Stop();assert(stopped[#stopped]==11)
-print("Interface audio: PASS (off, missing companion, combat, channel, paths, cooldown, cleanup, failed asset, bind guards)")
+print("Interface audio: PASS (off, missing manifest, combat, channel, paths, cooldown, cleanup, failed asset, bind guards)")
