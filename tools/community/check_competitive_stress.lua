@@ -4,6 +4,8 @@ local ns={}
 for _,name in ipairs({"CompetitiveScope","PeerAgreement","ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","SeasonRules","RatingEngine","LeaderboardSync","CompetitiveManifest","CompetitiveIntegrity","SyncProtocol"}) do
     assert(loadfile(root..name..".lua"))("DuelsReimagined",ns)
 end
+-- Actual challenge projection is part of the production local write transaction.
+assert(loadfile(root.."Challenges.lua"))("DuelsReimagined",ns)
 assert(ns.CompetitiveScope.RunSelfTest==nil,"scope self-tests must not ship")
 local lifecycleTests=assert(loadfile("tools/community/fixtures/CompetitiveLifecycleSelfTests.lua"))("DuelsReimagined",ns)
 local sp,sf=lifecycleTests.CompetitiveScope(print)
@@ -299,11 +301,58 @@ for _,client in ipairs({"forever","retail"}) do
     -- exact compact local history roundtrip at the full character limit.
     do
         local localHistory=assert(ns.PersonalHistory.OpenLocal(client,owner))
-        for i=1,personal do
+        local function LocalObservation(i)
             local r=Observation(i);r.scope="LOCAL";r.observedAt=epoch+i
             r.opponent.display="Rival"
-            assert(localHistory.Observe("run-1",r))
+            return r
         end
+        for i=1,personal-1 do
+            assert(localHistory.Observe("run-1",LocalObservation(i)))
+        end
+        -- Exercise the actual LOCAL storage transaction at the last slot,
+        -- not just the detached history engine. All roots are injected;
+        -- no production SavedVariables or peer traffic.
+        do
+            local account={version=2,kind="account",scope="LOCAL",clients={[client]={probe=0}}}
+            local character={version=2,kind="character",scope="LOCAL",owner=owner,
+                clients={[client]={probe=0,runCounter=1,sessionStartIndex=personal-1,
+                    localHistory=localHistory.SavePaged()}}}
+            local commits=0
+            local function OpenLocal()
+                local s=ns.CompetitiveStorage.NewPrivateTournamentFixture(function()return account,character end,
+                    function(a,c)account,character=a,c;commits=commits+1 end,
+                    function()return client end,function()return owner end)
+                s.MarkLoaded();return s
+            end
+            local s=OpenLocal()
+            local cap=assert(s.ReadLocalCapacity())
+            assert(cap.history.used==personal-1 and cap.history.state=="near_capacity")
+            assert(cap.ledger.used==0 and cap.ledger.state=="available" and commits==0)
+            local r=LocalObservation(personal)
+            assert(s.RecordLocalObservation("run-1",r))
+            assert(commits==1 and account.clients[client].challengeProgress.day.wins==1)
+            local savedA,savedC=account,character
+            local full=assert(s.ReadLocalCapacity())
+            assert(full.history.used==personal and full.history.state=="full" and full.ledger.used==0)
+            local ok,why=s.RecordLocalObservation("run-1",r)
+            assert(not ok and why=="duplicate")
+            ok,why=s.RecordLocalObservation("run-1",LocalObservation(personal+1))
+            assert(not ok and why=="capacity")
+            assert(account==savedA and character==savedC and commits==1)
+            -- Reopen independently; overflow cannot alter session progress,
+            -- accepted challenge credit or existing archive rows.
+            s=OpenLocal()
+            local snap=assert(s.ReadLocalHistory())
+            assert(snap.overall.total==personal and snap.overall.wins==personal)
+            assert(snap.history[1].id=="run-1:1" and snap.history[personal].id=="run-1:"..personal)
+            assert(s.ReadSessionStats(epoch+personal).wins==1)
+            assert(s.ReadLocalCapacity().history.state=="full")
+            ok,why=s.RecordLocalObservation("run-1",LocalObservation(personal+1))
+            assert(not ok and why=="capacity" and account==savedA and character==savedC and commits==1)
+            assert(account.clients[client].challengeProgress.day.wins==1)
+            print(client..": production local capacity transaction PASS (last slot, duplicate, overflow, challenge/session preservation and reopen)")
+        end
+        assert(localHistory.Observe("run-1",LocalObservation(personal)))
         local plain,packed=localHistory.Save(),localHistory.SaveCompact()
         local reopened=assert(ns.PersonalHistory.OpenLocal(client,owner,packed))
         assert(Equal(plain,reopened.Save()) and Equal(localHistory.Snapshot(),reopened.Snapshot()))

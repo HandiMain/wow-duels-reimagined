@@ -110,7 +110,7 @@ The original December 9 readiness roadmap is distinct from historical feature ID
 | R06 | Localization | Automated PASS; live gate open |
 | R07 | Distribution cleanup | Automated package PASS; rights and live install gates open |
 | R08 | Multiplayer preparation | Runbook prepared; private build and live gates open |
-| R09 | Release preparation | Final checklist prepared; CI coverage change pending; publication blocked |
+| R09 | Release preparation | Checklist ready; CI coverage PASS; publication blocked |
 
 Keep December 15 private testing and conditional December 25 launch unchanged. No new release or version authorization.
 
@@ -179,3 +179,19 @@ Corrected stale patch-note template and clarified private early-epoch rehearsal 
 6. Review all gate evidence and obtain explicit owner approval before any main merge, tag, public ZIP, release or distribution. Target Dec 25 remains conditional, not a deadline that overrides blockers. If tests cannot finish or a blocker remains, postpone publication or separately approve a narrower verified scope; do not open public ranked prematurely or modify the calendar without approval.
 
 R09 preparation checklist ready, not release-ready. R01–R07 have automated checkpoint evidence; R08 and R09 plans exist, but no actual private multiplayer verification or publication authorization. Stop speculative production changes unless there is a specific measured defect or release blocker with approved scope.
+
+## Final engineering protection audit — authorized 2026-12-09
+
+Scope F01 retention, F02 competitive integrity, F03 offline multiplayer stress, F04 privacy/security, F05 recovery, F06 media clearance, F07 isolated test preparation. These are audits, not authorization for new player systems, data policies or release. R09 exact source d2fbb11e21d42f4ea834f6cbe7e186041adbbb55, Actions 48279268144 job 148217141202: 54/54 preflight and 389 Python tests PASS, including push coverage. Later register commit documentation only; no live proof.
+
+### F01 — Capacity boundary checkpoint
+
+Fresh source inspection from mounted Polestar 0.4.4.1 Core/Profiles.lua lines 81–85, 117–122, 324–350, 510–549 (explicit limits, detached copies, migration registry); Quests/Party.lua 89–93, 113–160 (bounded messages). EllesmereUI 9.9.6 EllesmereUI_ProfileSync.lua 44–49, 118–173 (pure read and selective copies). Do not apply settings-profile eviction or quest snapshot replacement to competitive evidence. Actual DR PersonalHistory, MatchLedger, CompetitiveStorage, CompetitiveLifecycle, CompetitivePreview/UI, Challenges, Diagnostics and existing stress suite inspected. No reference code copied.
+
+Findings: local history is capped per character/client at 8192; shared evidence is capped at 8192 IDs per client/population, not per season or player. Both refuse new records, preserve old evidence; no silent rolling deletion. At full local history the production write refuses before challenge progression and session derives from saved rows; ranked preflight blocks either full store. Shared capacity affects the whole known population. Existing leaderboard warns near/full shared capacity; personal header reports full only, and Health/Competitive storage currently checks schema readiness, not remaining capacity. Track accurate capacity warnings as a focused follow-up; no UI modification in this checkpoint.
+
+R09 exact offline measurements at 8192: Forever/Retail scoped peer reopen 337.14/330.40 ms, seasonal replay 323.44/350.09 ms, local paged reopen 122.72/126.05 ms, local full statistics 19.62/19.80 ms. These are synthetic stock Lua CPU times, not WoW frame times or peak heap. Peer reopen net retained ~8.4 MiB and local paged reopen ~18.8 MiB in that fixture. Do not extrapolate to production or raise caps blindly.
+
+Extended existing stress suite with actual LOCAL storage owner via injected fixture roots at last available slot; checks near/full history vs empty ledger, accepted final observation and account challenge credit, duplicate and overflow refusal without writes, reopen, exact first/last rows, session tally and retained challenge progress on both mock clients. Existing full flat/compact/paged evidence, correction and sync tests retained. No production code, limit, saved format, gameplay, language, manifest or settings change. Exact CI pending; no claim that capacity protection has passed yet.
+
+A01 still open. Next decision: separate personal archive retention from shared ranked evidence; retain exact history and correction semantics until owner approves a sustainable archive/finality design. Neither destructive pruning nor an arbitrary larger limit is an acceptable default. F02–F07 pending. Do not claim unlimited history, global completeness, or cheating determination.
