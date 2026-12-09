@@ -22,7 +22,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     local size = compact or (name == "Close" and 24 or 29)
     if mainHeader then
         if name=="Close" then
-            b:SetSize(36,34)
+            b:SetSize(36,36)
         else
             b:SetSize(36,32)
         end
@@ -30,13 +30,13 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         b:SetSize(size, size)
     end
     b:RegisterForClicks("LeftButtonUp")
-    -- Main controls share the search surface's angular ends and dark face.
-    -- The click/Peek/Fold behavior remains native; no second rim is drawn.
+    -- Compact controls use their approved complete silhouettes, not sliced
+    -- search frames. Click/Peek/Fold behavior remains native.
     -- Compact HUD glyphs rest directly on their continuous header face.
     -- Main window and dialog buttons keep their original forged plates.
     local commandHover,commandChosen,commandFlash
     if mainHeader then
-        commandHover,commandChosen,commandFlash=Style.RecordsCommandButton(b)
+        commandHover,commandChosen,commandFlash=Style.RecordsCompactButton(b,name=="Close" and "close" or "utility")
     elseif not compact then
         Style.Plate(b, name == "Close" and "hall" or "dark", { corner=7 })
     end
@@ -52,7 +52,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         art:SetTexture(iconBase .. name .. ".png")
     end
     local iconSize = name == "Close" and 15 or 19
-    if mainHeader and name == "Close" then iconSize = 18 end
+    if mainHeader and name == "Close" then iconSize = 19 end
     if compact then
         -- Normalize the visible glyphs, not the padded 64px source squares.
         -- Fold variants have different vertical margins in the source art.

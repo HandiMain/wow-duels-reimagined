@@ -21,10 +21,23 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
                          "24f97866c0fca4e36fd93b451e8094b388a0eeaa")
         widgets = (A / "UI/Widgets.lua").read_text()
-        self.assertIn("local hover,chosen,flash=Style.RecordsCommandButton(b)",widgets)
+        self.assertIn('local hover,chosen,flash=Style.RecordsCompactButton(b,"language")',widgets)
         self.assertIn("Style.RecordsCommandGlobe(t)",widgets)
         self.assertIn('Tile(parent,54,32,43,29,scope=="main")',widgets)
         self.assertIn('Tile(parent,54,32,48,32)',widgets)
+
+    def test_compact_faces_artwork(self):
+        data = (A / "Media/Skin/RecordsCompact.png").read_bytes()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(256,128,8,6))
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
+                         "8aa95e1ecc7999a1e527ef712acb513ae53ec8ef")
+        style=(A/"UI/Style.lua").read_text()
+        self.assertIn("utility={2,2,80,56},language={86,2,112,56},close={2,62,64,64}",style)
+        body=style[style.index("function Style.RecordsCompactButton("):style.index("function Style.RecordsCommandSearch(")]
+        self.assertIn("face:SetAllPoints(parent)",body)
+        self.assertNotIn("Style.RecordsCommandSurface(",body)
+        self.assertNotIn("Style.Plate(",body)
 
     def test_scope_and_controls(self):
         style,window,header = ((A / p).read_text() for p in ("UI/Style.lua","UI/Window.lua","UI/Header.lua"))
@@ -37,10 +50,13 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertEqual(style.count("function Style.RecordsCommandSurface("),1)
         self.assertEqual(style.count("function Style.RecordsCommandButton("),1)
         self.assertIn("return Style.RecordsCommandSurface(parent,parent,23)",style)
-        self.assertIn("Style.RecordsCommandSurface(parent,anchor,capWidth or",style)
+        self.assertIn("RecordsCommandFeedback(Style.RecordsCommandSurface(parent,anchor,capWidth or",style)
+        self.assertEqual(style.count("local function RecordsCommandFeedback("),1)
+        self.assertEqual(style.count("function Style.RecordsCompactButton("),1)
+        self.assertIn("return RecordsCommandFeedback(face)",style)
         self.assertIn("Style.RecordsCommandButton(header,scaleShell,17,2)",window)
         self.assertNotIn("recordsCommand = {",style)
-        self.assertIn("commandHover,commandChosen,commandFlash=Style.RecordsCommandButton(b)",header)
+        self.assertIn('commandHover,commandChosen,commandFlash=Style.RecordsCompactButton(b,name=="Close" and "close" or "utility")',header)
         self.assertIn('MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",level)',style)
         self.assertIn('if mainHeader and name == "Close" then',header)
         self.assertIn('elseif not compact then',header)
@@ -57,7 +73,7 @@ class RecordsHeaderTests(unittest.TestCase):
     def test_compact_utility_glyphs(self):
         header,style,widgets = ((A / p).read_text() for p in ("UI/Header.lua","UI/Style.lua","UI/Widgets.lua"))
         self.assertIn("b:SetSize(36,32)",header)
-        self.assertIn("b:SetSize(36,34)",header)
+        self.assertIn("b:SetSize(36,36)",header)
         self.assertIn("Style.RecordsCommandGlyph(art,glyph,16)",header)
         self.assertIn('foldButton:SetCommandGlyph(folded and "FoldDown" or "FoldUp")',header)
         self.assertIn("Eye={5,15,54,34},FoldUp={9,16,46,27},FoldDown={9,22,46,26}",style)

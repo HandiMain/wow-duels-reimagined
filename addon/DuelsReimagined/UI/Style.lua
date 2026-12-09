@@ -1172,7 +1172,7 @@ end
 -- One neutral field and one responsive diagonal brand face, no baked text.
 -- A single painted face with independent animation channels; no rectangular
 -- feedback overlay can spill outside the approved cut corners.
--- Search, utility controls and scale use the same extracted angular ends.
+-- Long search and scale surfaces use the extracted angular ends.
 -- The anchor may be a non-interactive layout frame; artwork stays on the
 -- owning header so its native slider and labels always render above it.
 function Style.RecordsCommandSurface(parent,anchor,capWidth,level)
@@ -1200,8 +1200,9 @@ function Style.RecordsCommandSurface(parent,anchor,capWidth,level)
     return surface
 end
 
-function Style.RecordsCommandButton(parent,anchor,capWidth,level)
-    local plate=Style.RecordsCommandSurface(parent,anchor,capWidth or (parent:GetWidth()>40 and 15 or 13),level)
+-- Both compact and elongated controls share one feedback owner, not one
+-- forced silhouette. Fixed-size faces must not be split into narrow tiles.
+local function RecordsCommandFeedback(plate)
     local hover,chosen,flash={alpha=0},{alpha=0},{alpha=0}
     local function Paint()
         local lit=math.max(hover.alpha,chosen.alpha)
@@ -1217,6 +1218,21 @@ function Style.RecordsCommandButton(parent,anchor,capWidth,level)
     end
     Paint()
     return hover,chosen,flash
+end
+
+function Style.RecordsCommandButton(parent,anchor,capWidth,level)
+    return RecordsCommandFeedback(Style.RecordsCommandSurface(parent,anchor,capWidth or (parent:GetWidth()>40 and 15 or 13),level))
+end
+
+-- Full uninterrupted faces extracted from the approved compact controls.
+-- The native button still owns its hit rectangle, glyphs and actions.
+local compactCommandFaces={utility={2,2,80,56},language={86,2,112,56},close={2,62,64,64}}
+function Style.RecordsCompactButton(parent,kind)
+    local x,y,w,h=unpack(assert(compactCommandFaces[kind],"Unknown compact header face"))
+    local face=MenuTexture(parent,PLATE_ROOT.."RecordsCompact.png","BACKGROUND",1)
+    MenuUV(face,x,y,w,h,256,128)
+    face:SetAllPoints(parent)
+    return RecordsCommandFeedback(face)
 end
 
 function Style.RecordsCommandSearch(parent)

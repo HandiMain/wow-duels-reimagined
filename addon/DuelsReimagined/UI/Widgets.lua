@@ -719,7 +719,7 @@ do
             Style.RecordsCommandGlyph(arrow,"FoldDown",8)
             b.commandArrow=arrow
             if Chrome and Chrome.Sharp then Chrome.Sharp(arrow) end
-            local hover,chosen,flash=Style.RecordsCommandButton(b)
+            local hover,chosen,flash=Style.RecordsCompactButton(b,"language")
             b.selected,b.hover=chosen,hover
             b:HookScript("OnEnter",function() Motion.Fade(hover,.55,Motion.Duration("quick")) end)
             b:HookScript("OnLeave",function() Motion.Fade(hover,0,Motion.Duration("gentle")) end)
