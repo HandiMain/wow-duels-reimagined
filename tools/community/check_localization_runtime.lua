@@ -1583,7 +1583,11 @@ do
     local baseline=catalog("ltLT")
     local baselineCount=0
     for _ in pairs(baseline)do baselineCount=baselineCount+1 end
-    assert(baselineCount==2743,"Lithuanian inventory changed; re-audit all catalogs")
+    -- Nine actual development-note keys were added across the full catalogue.
+    assert(baselineCount==2752,"Lithuanian inventory changed; re-audit all catalogs")
+    for _,key in ipairs({"Development notes. This build has not been released.","DEVELOPMENT NOTES","Player testing build","Combat safety and interface reliability improvements.","Combat safety","Duel range checks now wait until combat ends.","Interface performance","Reduced redundant page refreshes and model loading.","The ranked season opens December 25, 2026 at 00:00 UTC."}) do
+        assert(type(baseline[key])=="string" and baseline[key]~="","missing development note: "..key)
+    end
     for language,values in pairs(expected)do
         local actual=catalog(language)
         local count=0
