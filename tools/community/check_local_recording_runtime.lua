@@ -26,7 +26,7 @@ for _,client in ipairs({"forever","retail"}) do
             assert(loadfile(base..path))("DuelsReimagined",ns)
         end
         local S,L=ns.CompetitiveStorage,ns.CompetitiveLifecycle
-        assert(S.LocalRecordingEnabled() and S.PeerEpoch()==1797292800 and ns.CompetitiveScope.RankedReady())
+        assert(S.LocalRecordingEnabled() and S.PeerEpoch()==1798156800 and ns.CompetitiveScope.RankedReady())
         -- Explicitly exercise the disabled build contract in this offline namespace.
         S.PeerEpoch=function()return nil end
         S.MarkLoaded()
@@ -96,7 +96,7 @@ print("Local recording: PASS (both mocked clients, native unranked, duplicates, 
 -- namespace. No simulated evidence or controls are present in the player UI.
 for _,client in ipairs({"forever","retail"}) do
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
-    local epoch=1797292800
+    local epoch=1798156800
     now=epoch-1
     GetServerTime=function()return now end
     GetCurrentRegion=function()return 3 end
@@ -121,6 +121,11 @@ for _,client in ipairs({"forever","retail"}) do
     assert(S.PeerEpoch()==epoch and not S.CurrentPeerSchedule())
     S.MarkLoaded();L.Initialize()
     assert(subs==3 and not L.CanCommunicate(),"future season must not exchange evidence")
+    now=1797292800 -- 2026-12-15 private verification day
+    assert(not S.CurrentPeerSchedule() and not L.CanCommunicate(),
+        "private verification date must not open the launch calendar")
+    assert(not S.OpenPeerNode())
+    now=epoch-1
     local node,why=S.OpenPeerNode()
     assert(not node and why=="season_unavailable")
     local ok,reason=S.CommitPeerNode(nil)

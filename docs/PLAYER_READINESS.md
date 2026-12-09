@@ -1,0 +1,29 @@
+# Player readiness and Christmas launch plan
+
+Agreed 2026-12-09. Private two-account testing: 2026-12-15. Target public release: 2026-12-25, conditional on verification and explicit publication approval. Player candidate ranked epoch: 2026-12-25 00:00 UTC (same midnight-UTC convention as previous configuration). This is a season calendar, not an automated upload or release. No change to main, tags, release version, package publishing, rating formulas or protocols.
+
+## Current baseline
+Commit 953cb421ed58d1de219f883040d7f8b35870061a: Actions run 48264396409 succeeded, 54/54 preflight checks including 385 Python tests. Latest user-supplied Forever health report before spectator cleanup: 18 PASS, 0 WARN, 0 FAIL, 11 SKIP, zero captured incidents, storage restored after development reset. Not live evidence of new duel persistence, multiplayer or Retail.
+Polestar reference rechecked from mounted 0.4.4.1 archive: Polestar.toc explicit Version, Core/Init.lua lines 14-16 version/stage separation, startup lifecycle around 1474-1503. Adopt explicit release-stage discipline, not external code.
+
+## Test schedule
+- Dec 9 onward: ordinary gameplay on develop; preserve real local records, no manual fake results. Normal duels, history, review, challenges, achievements, preparation, boundary, UI, sound, compatibility, reload/relog and combat safety.
+- Dec 15: isolated two-account verification. For ranked testing before Christmas, explicitly prepare matching private builds with the old Dec 15 epoch and matching competitive manifest, using isolated SavedVariables on both accounts. Do not mix with player-candidate data. A prior epoch's peer journal is rejected by the existing storage owner; never merge it into the Christmas season. No private branch/build is created in this checkpoint.
+- Dec 16-24: fix confirmed defects, run exact-build regression, repeat live tests, verify localization, installation/package, rights/credits and clean upgrade/fresh install. Retain the approved release candidate and evidence.
+- Dec 25: publication only after owner approves release and gates are satisfied. Ranked season begins at configured UTC epoch on matching eligible clients; season readiness is not proof of peer delivery.
+
+## Audit register (initial source/readiness pass, not exhaustive line-by-line certification)
+| Area | Source/automated evidence | Remaining gate |
+|---|---|---|
+| Core, client, settings, storage | TOC order, existing validation/ownership and prior health scan | Fresh installation, actual duels, reload/relog and character/account isolation |
+| Rankings | CompetitiveStorage epoch, CompetitiveLifecycle, SeasonRules, RatingEngine, PeerAgreement, ResultConfirmation, manifest; existing seasonal tests | Real paired challenge and result agreement, 5 full placement credits/3 distinct rivals, anti-farming, interruption, sync and mismatch tests |
+| History, review, records, challenges, achievements | Dedicated CI runtime suites; user cleared old LOCAL_TEST archive | Complete actual duel and persist exactly once; record/notes and progress verified |
+| Peer profiles, Showdown, review exchange, tournament | Current owners and mock suites present; tournament production flag true | Actual compatible peers, roles, delivery, deduplication, recovery, results, multi-participant bracket |
+| War Games | Retail-only native requests, spectator, static layout preview; retired spectest routes | Actual native arena entry/countdown/restoration; optional captain exchange remains disabled by explicit code gate and preference until separately verified |
+| UI / localization / sound / integration | Runtime UI mocks, locale test, optional integrations | Live layout, all languages, tooltips, keybinds, combat, missing sound packs/dependencies |
+| Diagnostics | Existing read-only health and event accounting | Keep necessary SKIPs for no evidence, optional capture and unsupported client; temporary meter research route/check still present; feature summary currently returns SKIP without problem |
+| Packaging | TOC missing Version metadata; footer says Version Test Build; README stale | Owner-approved version, artifact/package validation, license/asset review, release notes, public distribution readiness |
+| Performance | Engineering passes and mock cleanup | Warmed in-game CPU/memory and repeated resource checks; no invented performance claims |
+
+## Status
+Audit is in progress. No claims of all features being live verified. Do not remove combat/secret-data gates, peer proof requirements, opt-in preferences or unsupported-client checks to obtain a green report. Temporary research retirement, useful diagnostic reasons, packaging and metadata require scoped changes and regression checks. New epoch test asserts no exchange on Dec 15, with exact boundary tests on Dec 25 for both mocked clients. CI pending for this checkpoint.

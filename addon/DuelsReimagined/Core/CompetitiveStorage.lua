@@ -11,11 +11,11 @@ local TOURNAMENT_TEST_ENABLED=false
 local TOURNAMENT_ENABLED=true
 function P.TournamentTestEnabled() return TOURNAMENT_TEST_ENABLED end
 function P.TournamentEnabled() return TOURNAMENT_ENABLED end
--- Develop-only verification calendar. Real observed duels, no simulation.
--- Do not promote this calendar or its evidence to a public season.
--- The public release must explicitly choose a distinct epoch.
+-- Candidate launch calendar, not permission to publish the addon.
+-- The 2026-12-15 private verification uses a separate build/data set;
+-- never import its peer evidence into the launch population.
 local PEER_TEST_ENABLED=true
-local PEER_EPOCH=1797292800 -- 2026-12-15 00:00 UTC
+local PEER_EPOCH=1798156800 -- 2026-12-25 00:00 UTC
 function P.LocalRecordingEnabled() return LOCAL_RECORDING_ENABLED end
 function P.PeerEpoch()
     if LOCAL_RECORDING_ENABLED and PEER_TEST_ENABLED and ns.CompetitiveScope and ns.CompetitiveScope.RankedReady() then return PEER_EPOCH end
