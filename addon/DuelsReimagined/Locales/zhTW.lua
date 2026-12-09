@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Test duel flag position (experimental)."]="測試決鬥旗幟位置（實驗性功能）。",
     ["Open"]="開啟",
     ["Development notes. This build has not been released."]="開發說明。此版本尚未正式發布。",
     ["DEVELOPMENT NOTES"]="開發說明",

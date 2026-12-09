@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored frFR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Test duel flag position (experimental)."]="Tester la position du drapeau de duel (expérimental).",
     ["Open"]="Ouvrir",
     ["Development notes. This build has not been released."]="Notes de développement. Cette version n’a pas encore été publiée.",
     ["DEVELOPMENT NOTES"]="NOTES DE DÉVELOPPEMENT",

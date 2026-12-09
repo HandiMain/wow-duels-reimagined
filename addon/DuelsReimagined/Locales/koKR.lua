@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Test duel flag position (experimental)."]="결투 깃발 위치 테스트 (실험적 기능).",
     ["Open"]="열기",
     ["Development notes. This build has not been released."]="개발 노트입니다. 이 빌드는 아직 출시되지 않았습니다.",
     ["DEVELOPMENT NOTES"]="개발 노트",
