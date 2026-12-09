@@ -39,11 +39,14 @@ local function Setup(interface,missing,formats,widgetTest)
     _G.C_Timer={After=function(delay,fn) timers[#timers+1]={at=t+delay,fn=fn} end}
     local launches=0
     local range=true
+    local combat=false
+    local rangeCalls=0
+    _G.InCombatLockdown=function() if combat=="error" then error("combat unavailable") end;return combat end
     local targetCombat=false
     local dead={player=false,target=false}
     _G.UnitIsDeadOrGhost=function(unit)return dead[unit] end
     _G.UnitAffectingCombat=function(unit) assert(unit=="target");return targetCombat end
-    _G.CheckInteractDistance=function(unit,index) assert(unit=="target" and index==3);return range end
+    _G.CheckInteractDistance=function(unit,index) rangeCalls=rangeCalls+1;assert(unit=="target" and index==3);return range end
     _G.ERR_DUEL_REQUESTED="Duel requested";_G.ERR_DUEL_CANCELLED="Duel canceled"
     _G.ERR_TOO_FAR_TO_INTERACT="Too far"
     _G.StartDuel=function(unit,exact)
@@ -78,6 +81,7 @@ local function Setup(interface,missing,formats,widgetTest)
     end
     return {D=ns.DuelDetection,G=ns.Group,fire=Fire,advance=Advance,setShowdown=function(series)ns.ShowdownSession=series end,
         hooks=hooks,people=people,driver=f,launches=function()return launches end,
+        setCombat=function(v)combat=v end,rangeCalls=function()return rangeCalls end,
         setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end,setDead=function(unit,v)dead[unit]=v end}
 end
 local function Snap(x) return x.D.GetSnapshot() end
@@ -406,3 +410,25 @@ for _,interface in ipairs({120105,16001}) do
     Check(Snap(x).active~=nil and not Snap(x).last,"active duel evidence unaffected")
 end
 print("Duel life-state guard: PASS (dead/ghost, secret, unavailable, resurrection, unconfirmed cleanup, active evidence)")
+
+-- Native protected range call must never be attempted in combat, even if
+-- invoked directly by the HUD or an availability check rather than a click.
+for _,interface in ipairs({120105,16001}) do
+    local x=Setup(interface,nil,nil,true)
+    local count=x.rangeCalls()
+    for _,value in ipairs({true,HIDDEN,"error"}) do
+        x.setCombat(value)
+        Check(x.D.GetChallengeRange("Player-2")==nil,"range blocked during unsafe combat state")
+        Check(x.D.GetChallengeAvailability("Player-2")~=true,"availability fails closed")
+        Check(not x.D.LaunchWidgetChallenge(false,"Player-2"),"launch blocked")
+        Check(x.rangeCalls()==count and x.launches()==0,"no restricted API invocation")
+    end
+    x.setCombat(nil)
+    Check(x.D.GetChallengeRange("Player-2")==nil and x.rangeCalls()==count,"unknown combat state fails closed")
+    x.setCombat(false)
+    Check(x.D.GetChallengeRange("Player-2")==true and x.rangeCalls()==count+1,"range resumes out of combat")
+    Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"normal challenge preserved")
+    Msg(x,"Duel starting: 3");x.setCombat(true);x.fire("PLAYER_REGEN_DISABLED")
+    Check(Snap(x).active~=nil,"active duel evidence unaffected")
+end
+print("Combat restricted range guard: PASS")

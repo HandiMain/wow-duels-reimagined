@@ -522,6 +522,11 @@ end
 -- The explicit widget click is the only ranked outgoing origin. Native /duel
 -- and unit-menu actions are observed by the same hook without this token.
 function D.GetChallengeRange(expectedGuid)
+    -- CheckInteractDistance is combat restricted. pcall cannot prevent a
+    -- native blocked-action event: reject before invoking the API.
+    if type(api.inCombat)~="function" then return nil,"Duel range unavailable" end
+    local okCombat,combat=pcall(api.inCombat)
+    if not okCombat or Plain(combat)~=false then return nil,"Duel range unavailable" end
     local id,me=Identity("target"),Identity("player")
     if not id or not me or not id.guid or id.guid==me.guid or (expectedGuid and id.guid~=expectedGuid) then
         return nil,"Select another player"
@@ -622,7 +627,7 @@ local live = BuildDetector(ns,{
     hooksecurefunc=hooksecurefunc, StartDuel=StartDuel, issecretvalue=issecretvalue,
     canaccessvalue=canaccessvalue,issecrettable=issecrettable,
     countdown=DUEL_COUNTDOWN, knockout=DUEL_WINNER_KNOCKOUT, retreat=DUEL_WINNER_RETREAT,
-    interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,unitDead=UnitIsDeadOrGhost,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
+    inCombat=InCombatLockdown,interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,unitDead=UnitIsDeadOrGhost,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
     requestErrors={ERR_OUT_OF_RANGE,ERR_TOO_FAR_TO_INTERACT,ERR_UNIT_NOT_FOUND,ERR_GENERIC_NO_TARGET,
         ERR_INVALID_ATTACK_TARGET,ERR_PLAYER_DEAD,ERR_CLIENT_LOCKED_OUT,ERR_DUEL_IN_PROGRESS,
         SPELL_FAILED_TARGET_DUELING},
@@ -679,6 +684,7 @@ function live.NewSandbox(kind, currentLocale, missing)
         StartDuel=function() error("SIMULATED action forbidden") end,
         issecretvalue=function(v) return v==hidden end,
         countdown=formats.countdown,knockout=formats.knockout,retreat=formats.retreat,
+        inCombat=function()return false end,
         interactDistance=function()return inRange end,
         unitCombat=function()return targetCombat end,
         unitDead=function(unit)return dead[unit] end,

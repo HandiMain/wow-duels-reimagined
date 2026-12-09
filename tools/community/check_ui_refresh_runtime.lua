@@ -149,7 +149,7 @@ do
     function methods:Hide()if self.shown then self.shown=false;if self.scripts.OnHide then self.scripts.OnHide(self) end end end
     function methods:SetShown(v)if v then self:Show()else self:Hide()end end
     function methods:IsShown()return self.shown end
-    function methods:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible())end
+    function methods:IsVisible()local parent=rawget(self,"parent");return self.shown and (not parent or parent:IsVisible())end
     function methods:SetSize(w,h)self.w=w;self.h=h end
     function methods:SetWidth(w)self.w=w end
     function methods:SetHeight(h)self.h=h end
