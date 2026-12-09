@@ -251,7 +251,9 @@ do
                 Send=function()error("fresh installation must not send a ranked test packet")end}
             for _,path in ipairs({"Core/RuntimeSafety.lua","Core/Localization.lua","Locales/deDE.lua","Locales/ltLT.lua",
                 "Core/Client.lua","Core/CompetitiveScope.lua","Core/Settings.lua","Core/PersonalHistory.lua",
-                "Core/Challenges.lua","Core/CompetitiveStorage.lua","Core/CompetitiveLifecycle.lua"})do
+                "Core/Challenges.lua","Core/CompetitiveStorage.lua","Core/CompetitiveLifecycle.lua",
+                "Core/Achievements.lua","Core/DuelistTitles.lua","Core/DuelistCollections.lua",
+                "Core/PersonalRecords.lua","Core/CareerMilestones.lua","Core/Objectives.lua","UI/CompetitivePreview.lua"})do
                 assert(loadfile(base..path))("DuelsReimagined",ns)
             end
             local S,C,L=ns.Settings,ns.CompetitiveStorage,ns.CompetitiveLifecycle
@@ -277,6 +279,25 @@ do
         assert(C.ReadLocalHistory().overall.total==0 and C.ReadSessionStats(now).total==0)
         assert(#S.GetAcademyReviewIDs(false)==0 and #S.GetAcademyReviewIDs(true)==0)
         assert(DuelsReimaginedCharacterPreferences==nil,"empty review read must not create data")
+        local function Progress(n)
+            local data=n.CompetitivePreview.Local()
+            local awards=n.Achievements.Current(data)
+            local byID={};for _,a in ipairs(awards.rows)do byID[a.id]=a end
+            local titles=n.DuelistTitles.Read(data)
+            local collections=n.DuelistCollections.Model(awards,titles)
+            local records=n.PersonalRecords.Evaluate(data,"All Duels")
+            local career=n.CareerMilestones.Project(data,awards)
+            return data,awards,byID,titles,collections,records,career
+        end
+        local data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(data.scope=="LOCAL" and #data.matches==0 and awards.earned==0 and awards.points==0)
+        assert(not byID.first.earned and not byID.begin.earned and byID.placement.unavailable)
+        assert(titles.earned==0 and not collections.byKind.effect.frostfall.earned and records.count==0 and #career.rows==0)
+        assert(not n.DuelistTitles.Equip("first") and not n.DuelistCollections.Equip("effect","frostfall"))
+        assert(DuelsReimaginedCharacterPreferences==nil,"locked rewards must not create preferences")
+        local objective=n.Objectives.AchievementKey("first")
+        assert(S.SetObjectiveBookmarks({objective}))
+        assert(not n.Objectives.Model().rows[1].complete)
         assert(S.PrepareHandbook());S.SetWorkspace("hall","overview",0)
         assert(S.PrepareHandbook(),"opening workspace must not acknowledge tutorial")
         S.AcknowledgeHandbook();assert(not S.PrepareHandbook())
@@ -285,23 +306,68 @@ do
         local r={scope="LOCAL",client=client,id=1,kind="standard",opponent={guid=peer,display="Rival"},
             acceptedAt=1,endedAt=31,outcome="won",endType="knockout",reason="matching_result_and_finish",
             outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,rankEligible=false}
+        -- Exercise the same existing cache invalidation boundary used by the
+        -- real CompetitiveUI -> DuelHUD refresh, without constructing frames.
+        n.CompetitiveUI={RequestRefresh=function()n.Objectives.Invalidate()end}
         cb({scope="LOCAL",state="idle",last=r});cb({scope="LOCAL",state="idle",last=r})
         assert(C.ReadLocalHistory().overall.total==1 and C.ReadSessionStats(now).wins==1)
+        data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(#data.matches==1 and data.matches[1].category=="Unranked" and not data.matches[1].confirmed)
+        assert(data.current==0 and not data.peerEvidence and byID.placement.unavailable)
+        assert(awards.earned==2 and awards.points==10 and byID.begin.earned and byID.first.earned)
+        assert(not byID.double.earned and titles.earned==2 and collections.byKind.effect.frostfall.earned)
+        assert(records.count==1 and records.values.fastest==30 and records.values.streak==1)
+        assert(#career.rows==1 and career.rows[1].recordID==data.matches[1].id)
+        assert(n.Objectives.Model().rows[1].complete==true)
+        assert(n.DuelistTitles.Equip("first") and n.DuelistCollections.Equip("effect","frostfall"))
+        assert(not n.DuelistCollections.Equip("effect","embers"))
+        assert(DuelsReimaginedCompetitiveDB.clients[client].challengeProgress.day.wins==1)
         n=Boot(me,false,true);S,C=n.Settings,n.CompetitiveStorage
         assert(not S.Get("duelHUDEnabled") and not S.NeedsReload() and n.Localization.GetLocale()=="ltLT")
         assert(not S.PrepareHandbook() and S.GetWorkspace()=="hall")
         assert(C.ReadLocalHistory().overall.total==1 and C.ReadSessionStats(now).wins==1)
-        local firstCharacter=DuelsReimaginedCharacterDB
+        data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(awards.earned==2 and titles.equipped=="first" and collections.equipped.effect=="frostfall")
+        assert(n.Objectives.Model().rows[1].complete==true and records.count==1)
+        local firstCharacter,firstPreferences=DuelsReimaginedCharacterDB,DuelsReimaginedCharacterPreferences
         DuelsReimaginedCharacterDB,DuelsReimaginedCharacterPreferences=nil,nil
         n=Boot("Player-3-ALT",true,false);S,C=n.Settings,n.CompetitiveStorage
         assert(C.ReadLocalHistory().overall.total==0 and C.ReadSessionStats(now).total==0)
         assert(not S.Get("duelHUDEnabled") and n.Localization.GetLocale()=="ltLT" and not S.PrepareHandbook())
         assert(C.ReadChallenges(now).available and DuelsReimaginedCompetitiveDB.clients[client].challengeProgress.day.wins==1)
-        DuelsReimaginedCharacterDB=firstCharacter
-        n=Boot(me,true,false);C=n.CompetitiveStorage
+        data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(awards.earned==0 and not titles.equipped and not collections.byKind.effect.frostfall.earned)
+        assert(#S.GetObjectiveBookmarks()==0 and records.count==0)
+        DuelsReimaginedCharacterDB,DuelsReimaginedCharacterPreferences=firstCharacter,firstPreferences
+        n,cb=Boot(me,true,false);S,C=n.Settings,n.CompetitiveStorage
         assert(C.ReadLocalHistory().overall.total==1 and C.ReadSessionStats(now).total==0)
+        data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(titles.equipped=="first" and collections.equipped.effect=="frostfall")
+        -- A second completed knockout earns the existing two-win reward;
+        -- an unknown result breaks the streak and grants no extra win.
+        now=now+1
+        local second={};for k,v in pairs(r)do second[k]=v end
+        cb({scope="LOCAL",state="idle",last=second})
+        data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(#data.matches==2 and byID.double.earned and collections.byKind.effect.embers.earned)
+        assert(records.count==2 and records.values.streak==2)
+        local unknown={};for k,v in pairs(r)do unknown[k]=v end
+        unknown.id=2;unknown.outcome="unknown";unknown.reason="result_not_observed"
+        unknown.resultObserved=false;unknown.outcomeObserved=false;unknown.endType=nil
+        cb({scope="LOCAL",state="idle",last=unknown})
+        data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(#data.matches==3 and byID.first.earned and byID.double.earned and not byID.spree.earned)
+        assert(records.count==2 and C.ReadLocalHistory().overall.wins==2)
+        assert(DuelsReimaginedCompetitiveDB.clients[client].challengeProgress.day.wins==2)
+        local preserved=DuelsReimaginedCharacterDB
+        DuelsReimaginedCharacterDB={version=999}
+        data,awards,byID,titles,collections,records,career=Progress(n)
+        assert(data.storageReason and not byID.first.earned and not titles.equipped)
+        assert(not n.DuelistTitles.Equip("first") and not n.DuelistCollections.Equip("effect","frostfall"))
+        assert(DuelsReimaginedCharacterPreferences==firstPreferences)
+        DuelsReimaginedCharacterDB=preserved
         assert(not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
     end
     for _,key in ipairs(names)do _G[key]=prior[key]end
 end
-print("Player first-install integration: PASS (actual load lifecycle, both clients, empty views, language, tutorial, first duel, reload and character isolation)")
+print("Player first-install and progression integration: PASS (actual lifecycle, both clients, empty views, language, tutorial, first duel, duplicate exclusion, records, achievements, titles, collections, objectives, career, reload, character isolation and invalid storage)")
