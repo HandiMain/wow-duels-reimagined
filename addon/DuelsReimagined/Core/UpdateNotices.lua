@@ -29,6 +29,14 @@ local function Installed()
     local ok,v=pcall(getter,addon,"Version")
     if ok and U.Parse(v) then return v end
 end
+-- A configured version is not a publication claim. The footer may remove
+-- its beta marker only for a matching, explicitly released catalogue entry.
+function U.GetBuildPresentation(release)
+    local installed=Installed()
+    local public=installed~=nil and type(release)=="table" and release.demo==false
+        and release.candidate~=true and (release.version==installed or release.version=="v"..installed)
+    return installed,public==true
+end
 function U.Select(mine,roster)
     local current=U.Parse(mine)
     if not current or type(roster)~="table" or not roster.complete or roster.stale then return nil end

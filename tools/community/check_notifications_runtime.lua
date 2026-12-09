@@ -93,6 +93,20 @@ local function R(a,b,id)
     return {complete=true,members={{guid="A",status="confirmed",version=a},{guid=id or "B",status="confirmed",version=b}}}
 end
 assert(U.Compare("0.1.10","0.1.9")==1)
+do
+    local v,p=U.GetBuildPresentation({version="v1.0.0",demo=false})
+    assert(v==nil and p==false,"missing version remains a development build")
+    version="1.0.0"
+    v,p=U.GetBuildPresentation({version="v1.0.0",demo=false,candidate=true})
+    assert(v=="1.0.0" and not p,"candidate cannot become public through metadata alone")
+    v,p=U.GetBuildPresentation({version="v0.9.0",demo=false})
+    assert(v=="1.0.0" and not p,"old release note cannot authorize presentation")
+    v,p=U.GetBuildPresentation({version="v1.0.0",demo=false})
+    assert(v=="1.0.0" and p,"matching released version uses public presentation")
+    version="invalid";v,p=U.GetBuildPresentation({version="invalid",demo=false})
+    assert(v==nil and not p)
+    version=nil
+end
 for _,v in ipairs({"dev","0.1.1-rc1","01.1.0","1.2","99.1000.0","1.2.3.4"}) do assert(not U.Parse(v)) end
 assert(U.Select("0.1.0",R("0.1.1","0.1.1"))=="0.1.1")
 assert(not U.Select("0.1.0",R("0.1.1","0.1.1","A")))

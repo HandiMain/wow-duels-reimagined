@@ -6,8 +6,12 @@ local Footer = {}
 ns.Footer = Footer
 local iconBase = "Interface\\AddOns\\DuelsReimagined\\Media\\Controls\\"
 
-local version = Style.Text(footer, "Version Test Build", 11, C.footerMuted)
-if ns.Localization then ns.Localization.Bind(version,"Version Test Build") end
+local installed,public
+if ns.UpdateNotices and ns.UpdateNotices.GetBuildPresentation then
+    installed,public=ns.UpdateNotices.GetBuildPresentation(ns.PatchNotesData and ns.PatchNotesData[1])
+end
+local version = Style.Text(footer, installed and ("v"..installed) or "Version Test Build", 11, C.footerMuted)
+if not installed and ns.Localization then ns.Localization.Bind(version,"Version Test Build") end
 version:SetPoint("LEFT", footer, "LEFT", 22, 0)
 local beta = CreateFrame("Frame", nil, footer)
 beta:SetSize(48, 22)
@@ -17,10 +21,11 @@ Style.Border(beta, C.goldDim)
 local betaLabel = Style.Text(beta, "BETA", 11, C.gold)
 betaLabel:SetPoint("CENTER", beta, "CENTER")
 betaLabel:SetJustifyH("CENTER")
+beta:SetShown(not public)
 
 local discord = CreateFrame("Button", nil, footer)
 discord:SetSize(28, 28)
-discord:SetPoint("LEFT", beta, "RIGHT", 11, 0)
+discord:SetPoint("LEFT", public and version or beta, "RIGHT", 11, 0)
 discord:RegisterForClicks("LeftButtonUp")
 local discordIcon = discord:CreateTexture(nil, "ARTWORK")
 discordIcon:SetAllPoints(discord)
