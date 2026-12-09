@@ -178,15 +178,31 @@ local function Build(client,me,ledger,cap,scope)
     end
     -- Detached local observation rows from one already validated history.
     -- Candidate status here is local/pending, not a peer settlement claim.
+    local function LocalRow(r)
+        if not r then return nil end
+        local row=Copy(r)
+        row.category=r.matchID and "pending" or r.duelMode=="practice" and "practice" or "unranked"
+        return row
+    end
+    -- Exact single-row access avoids constructing a page or statistics snapshot
+    -- when a transaction only needs its latest observation or a linked ID.
+    function D.ReadLocalRow(index)
+        if scope~="LOCAL" then return nil,"wrong_scope" end
+        if not Cycle(index) then return nil,"row" end
+        return LocalRow(rows[index])
+    end
+    function D.FindLocalRow(id)
+        if scope~="LOCAL" then return nil,"wrong_scope" end
+        if type(id)~="string" or #id>80 then return nil,"row" end
+        return LocalRow(ids[id])
+    end
     function D.ReadLocalPage(index)
         if scope~="LOCAL" then return nil,"wrong_scope" end
         local total=math.ceil(#rows/PAGE)
         if not Cycle(index) or index>math.max(1,total) then return nil,"page" end
         local out={scope=scope,client=client,character=me,index=index,total=total,count=#rows,history={}}
         for i=(index-1)*PAGE+1,math.min(index*PAGE,#rows) do
-            local r=Copy(rows[i])
-            r.category=r.matchID and "pending" or r.duelMode=="practice" and "practice" or "unranked"
-            out.history[#out.history+1]=r
+            out.history[#out.history+1]=LocalRow(rows[i])
         end
         return out
     end

@@ -320,6 +320,13 @@ for _,client in ipairs({"forever","retail"}) do
             return assert(fromPages.ReadLocalPage(#paged.pages))
         end)
         assert(#last.history==personal-(#paged.pages-1)*pageSize)
+        local one=assert(fromPages.ReadLocalRow(personal))
+        assert(Equal(one,snap.history[personal]) and Equal(one,fromPages.FindLocalRow(one.id)))
+        one.outcome="tampered"
+        assert(Equal(fromPages.FindLocalRow(one.id),snap.history[personal]))
+        assert(Equal(fromPages.ReadLocalRow(1),snap.history[1]))
+        assert(not fromPages.ReadLocalRow(0) and not fromPages.ReadLocalRow(personal+1)
+            and not fromPages.FindLocalRow("missing") and not fromPages.FindLocalRow({}))
         local seen=0
         for p=1,#paged.pages do
             local page=assert(fromPages.ReadLocalPage(p))

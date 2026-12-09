@@ -35,6 +35,7 @@ function R.Evaluate(data,filter,profile)
     local v=out.values
     local wins,duels,rivals,seen={},{},{},{}
     local streak=0
+    local asOf=Time(data.asOf) and data.asOf or nil
     -- The shared competitive preview exposes newest-first rows. Replaying in
     -- reverse preserves observation order, including interrupted streaks.
     for i=#(data.matches or {}),1,-1 do
@@ -56,7 +57,7 @@ function R.Evaluate(data,filter,profile)
                         rivals[row.peer]=(rivals[row.peer] or 0)+1;Max(v,"rival",rivals[row.peer])
                     end
                 else streak=0 end
-                if Time(row.time) and (not Time(data.asOf) or row.time<=data.asOf) then
+                if Time(row.time) and (not asOf or row.time<=asOf) then
                     local day=math.floor(row.time/86400)
                     duels[day]=(duels[day] or 0)+1;Max(v,"dailyDuels",duels[day])
                     if won then wins[day]=(wins[day] or 0)+1;Max(v,"dailyWins",wins[day]) end
@@ -64,11 +65,14 @@ function R.Evaluate(data,filter,profile)
             end
         end
     end
-    local dates={};for day in pairs(duels) do dates[#dates+1]=day end;table.sort(dates)
-    local previous,run=nil,0
-    for _,day in ipairs(dates) do
-        run=previous and day==previous+1 and run+1 or 1
-        Max(v,"days",run);previous=day
+    -- Each observed day belongs to one consecutive run. Walk only from
+    -- its first day: no temporary date array, sorting, or assumed chronology.
+    for day in pairs(duels) do
+        if not duels[day-1] then
+            local run=1
+            while duels[day+run] do run=run+1 end
+            Max(v,"days",run)
+        end
     end
     -- The existing season profile is the only authority for rating peaks.
     if filter~="Unranked" and type(profile)=="table" then
@@ -120,11 +124,15 @@ function R.Insights(data,filter,period)
     end
     if data.scope=="LOCAL" and data.recordingDisabled then out.reason="Duel recording is not active";return out end
     local rows,seen={},{}
+    -- Finite views need at most two periods for comparison and enough
+    -- older matches for the rolling 20-duel window. Both fit this bound.
+    local limit=period~="all" and 2*period or nil
     for _,m in ipairs(data.matches or {}) do
         if type(m)=="table" and type(m.id)=="string" and m.id~="" and not seen[m.id] then
             seen[m.id]=true
             if m.kind=="standard" and (m.outcome=="won" or m.outcome=="lost") and m.category~="Disputed" and Mode(m,filter) then
                 rows[#rows+1]=m
+                if limit and #rows>=limit then break end
             end
         end
     end
@@ -140,15 +148,19 @@ function R.Insights(data,filter,period)
                 if Num(row.duration) and row.duration>0 then duration=duration+row.duration;observed=observed+1 end
             end
         end
-        return {count=total,wins=wins,losses=total-wins,rate=total>0 and wins/total or nil,
-            duration=observed>0 and duration/observed or nil,durationCount=observed}
+        return wins,total,observed>0 and duration/observed or nil,observed
     end
-    local now=Aggregate(1,n)
-    out.wins,out.losses,out.rate,out.duration,out.durationCount=now.wins,now.losses,now.rate,now.duration,now.durationCount
+    local function WinRate(first,last)
+        local wins=0
+        for i=first,last do if rows[i].outcome=="won" then wins=wins+1 end end
+        return wins/(last-first+1)
+    end
+    local wins,total,duration,observed=Aggregate(1,n)
+    out.wins,out.losses,out.rate,out.duration,out.durationCount=wins,total-wins,wins/total,duration,observed
     if period~="all" and n==period and #rows>=2*period then
-        local previous=Aggregate(n+1,2*n)
-        out.previousRate=previous.rate;out.rateDelta=now.rate-previous.rate
-        if now.durationCount==n and previous.durationCount==n then out.durationDelta=now.duration-previous.duration end
+        local previousWins,previousTotal,previousDuration,previousObserved=Aggregate(n+1,2*n)
+        out.previousRate=previousWins/previousTotal;out.rateDelta=out.rate-out.previousRate
+        if observed==n and previousObserved==n then out.durationDelta=duration-previousDuration end
     end
     for i=math.min(n,10),1,-1 do out.form[#out.form+1]=rows[i].outcome end
     -- Fixed 5-duel blocks: range of observed block win rates, not a skill
@@ -156,14 +168,16 @@ function R.Insights(data,filter,period)
     if n>=20 then
         local low,high=1,0
         for i=1,n-4,5 do
-            local a=Aggregate(i,i+4);low=math.min(low,a.rate);high=math.max(high,a.rate)
+            local rate=WinRate(i,i+4);low=math.min(low,rate);high=math.max(high,rate)
         end
         out.spread=high-low
     end
     -- Reuse the canonical class evaluator with a bounded selected history.
-    local subset={}
-    for i=1,n do subset[i]=rows[i] end
     if ns.ClassMatchups then
+        local subset=rows
+        if n<#rows then
+            subset={};for i=1,n do subset[i]=rows[i] end
+        end
         local classes=ns.ClassMatchups.Evaluate({scope=data.scope,client=data.client,matches=subset},filter)
         out.strongest=classes.strongest;out.weakest=classes.weakest
     end
@@ -175,7 +189,7 @@ function R.Insights(data,filter,period)
         local count=math.min(48,maxStart)
         for k=1,count do
             local i=count==1 and 1 or math.floor(maxStart-(k-1)*(maxStart-1)/(count-1)+.5)
-            out.points[k]=Aggregate(i,i+19).rate
+            out.points[k]=WinRate(i,i+19)
         end
     end
     -- Duration bands use observed duration (countdown included), not a

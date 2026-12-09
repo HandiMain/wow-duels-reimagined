@@ -558,11 +558,9 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if not clean then return false,"invalid_series" end
         local history=ns.PersonalHistory.OpenLocal(k,owner,part.localHistory)
         if not history then return false,"history_unavailable" end
-        local byID={}
-        for _,row in ipairs(history.Snapshot().history) do byID[row.id]=row end
         local wins,losses=0,0
         for _,round in ipairs(candidate.rounds) do
-            local row=byID[round.id]
+            local row=history.FindLocalRow(round.id)
             if not row or row.opponent~=candidate.peer or row.outcome~=round.outcome
                 or row.rankReason~="practice_agreed" or row.duelMode~="practice" or row.matchID then
                 return false,"round_evidence_unavailable"
@@ -626,8 +624,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if not clean then return false,"invalid_history" end
         -- Account progress follows only the newly accepted canonical row.
         -- No separate duel observer, simulated data or historical backfill.
-        local page=h.ReadLocalPage(math.ceil(h.GetCount()/ns.PersonalHistory.GetPageSize()))
-        local row=page and page.history[#page.history]
+        local row=h.ReadLocalRow(h.GetCount())
         local ap=a.clients[k] or {probe=0}
         local progress=row and ns.Challenges.Observe(ap.challengeProgress,row,c.owner,k)
         if progress then ap.challengeProgress=progress;a.clients[k]=ap end

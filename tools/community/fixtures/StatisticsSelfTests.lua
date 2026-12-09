@@ -60,6 +60,35 @@ function T.PersonalRecords.RunInsightsSelfTest()
     assert(R.Insights(d,"Unranked",50).count==50)
     assert(R.Insights(d,"All Duels","all").count==100 and #R.Insights(d,"All Duels","all").points==48)
     assert(not R.Insights(d,"All Duels","all").rateDelta)
+    -- Bounded windows are identical to the full input but never inspect
+    -- older rows once their comparison/rolling window is fully populated.
+    local big={scope="SIMULATED",client="retail",matches={}}
+    local visited=0
+    for i=1,8192 do
+        local row={id=tostring(i),kind="standard",category="Unranked",outcome=i%3==0 and "lost" or "won",duration=30+i%20,opponentClass="WARRIOR"}
+        big.matches[i]=setmetatable({},{__index=function(_,k)
+            if k=="id" then visited=visited+1 end
+            return row[k]
+        end})
+    end
+    local function Equal(a,b)
+        if type(a)~=type(b) then return false end
+        if type(a)~="table" then return a==b end
+        for k,v in pairs(a) do if not Equal(v,b[k]) then return false end end
+        for k in pairs(b) do if a[k]==nil then return false end end
+        return true
+    end
+    for _,period in ipairs({20,50}) do
+        visited=0
+        local full=R.Insights(big,"All Duels",period)
+        -- ClassMatchups may read the selected rows again; the main scan
+        -- is bounded independently of the 8192-row input.
+        assert(visited<=6*period and full.count==period)
+        local short={scope=big.scope,client=big.client,matches={}}
+        for i=1,2*period do short.matches[i]=big.matches[i] end
+        assert(Equal(full,R.Insights(short,"All Duels",period)))
+    end
+    assert(R.Insights(big,"All Duels","all").count==8192)
     local duplicate=d.matches[1]
     table.insert(d.matches,1,duplicate)
     table.insert(d.matches,1,{id="disputed",kind="standard",category="Disputed",outcome="won"})
