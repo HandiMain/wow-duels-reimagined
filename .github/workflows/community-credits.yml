@@ -10,6 +10,10 @@ on:
       # Every addon subsystem change must run Lua + contract regression
       # checks; no hand-maintained partial list of individual Lua files.
       - addon/DuelsReimagined/**
+      # Both installable components and packaged notices are verified inputs.
+      - addon/DuelsReimagined_SoundPacks/**
+      - LICENSE
+      - docs/ASSET_PROVENANCE.md
       - community/credits.json
       - tools/community/**
       - .github/workflows/community-credits.yml

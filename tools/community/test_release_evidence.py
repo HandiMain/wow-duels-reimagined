@@ -34,3 +34,19 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.assertEqual(P.evidence("a", "b", [], 1)["state"], "BLOCKED")
         self.assertEqual(P.evidence(None, None, bad, 1)["state"], "BLOCKED")
         self.assertEqual(P.evidence("a", "b", [], 1, "Missing compiler")["state"], "BLOCKED")
+
+    def test_push_covers_both_installable_components_and_notices(self):
+        workflow = (P.ROOT / ".github/workflows/community-credits.yml").read_text(encoding="utf-8")
+        push = workflow.split("  push:\n", 1)[1].split("  issues:", 1)[0]
+        self.assertIn("branches: [develop]", push)
+        paths = {line.strip()[2:] for line in push.splitlines()
+                 if line.strip().startswith("- ")}
+        self.assertTrue({
+            "addon/DuelsReimagined/**",
+            "addon/DuelsReimagined_SoundPacks/**",
+            "LICENSE",
+            "docs/ASSET_PROVENANCE.md",
+            "tools/community/**",
+            ".github/workflows/community-credits.yml",
+        }.issubset(paths))
+        self.assertIn("python3 tools/community/preflight.py", workflow)

@@ -110,7 +110,7 @@ The original December 9 readiness roadmap is distinct from historical feature ID
 | R06 | Localization | Automated PASS; live gate open |
 | R07 | Distribution cleanup | Automated package PASS; rights and live install gates open |
 | R08 | Multiplayer preparation | Runbook prepared; private build and live gates open |
-| R09 | Release preparation | Pending |
+| R09 | Release preparation | Final checklist prepared; CI coverage change pending; publication blocked |
 
 Keep December 15 private testing and conditional December 25 launch unchanged. No new release or version authorization.
 
@@ -145,3 +145,37 @@ Private packager now rejects empty members and unhydrated Git LFS pointers rathe
 R07 exact build 69408e956fa983ed9889d3816edf3231f0ec1c07, Actions run 48277467636, job 148210875189: 54/54 preflight and 388 Python tests passed, including package and optional audio inventory. Rights and live install gates remain open.
 
 [December 15 multiplayer runbook](MULTIPLAYER_VERIFICATION.md) prepared against current source and freshly reopened Polestar Party/PartyChat and EllesmereUI ProfileSync references. It documents prerequisites, isolation, separately authorized private epoch/manifest build, twelve cases, evidence and stop rules. No production changes, no early activation, no private branch or ZIP, no live testing. Preparation is not a multiplayer PASS. Current Christmas epoch and remaining release blockers unchanged.
+
+### R09 — Final release preparation checkpoint — 2026-12-09
+
+Source inspected directly from mounted Polestar 0.4.4.1: Polestar.toc 1–33, Core/Init.lua 13–16, Core/Update.lua 691–695 (installed version versus release stage, honest update status). EllesmereUI 9.9.6: EllesmereUI.toc 1–12, EllesmereUIForeverEssentials_Camelot.toc 1–10, EllesmereUIOptions.toc 1–10 (explicit per-component version and client compatibility). Adopt these principles through existing DR owners only. No reference code or assets copied.
+
+Current actual player source: main TOC Interface 120107,16001; optional sound TOC 120105,16001; neither has approved Version. UpdateNotices.Parse accepts canonical three-part numeric metadata, and GetBuildPresentation requires matching real release record with demo=false and candidate not true. PatchNotesData contains one BETA candidate, not published history. No version/stage/TOC/season edits in this checkpoint. The current December 25 UTC epoch is a calendar gate, not a publication mechanism.
+
+Last green automated source 69408e956fa983ed9889d3816edf3231f0ec1c07, 54/54 preflight and 388 Python tests. Compared complete tracked blob inventories against 0090bc977a577b03000950527d1f6bc002a95dfd: only docs/PLAYER_READINESS.md, docs/RELEASE_VERIFICATION.md and docs/MULTIPLAYER_VERIFICATION.md differ. Docs-only commits did not trigger workflow; do not claim exact-build CI for those commits. Existing workflow omitted optional SoundPacks and required packaged notices (LICENSE and ASSET_PROVENANCE.md) from push paths; add these inputs to existing develop-only trigger, with offline regression. No new workflow, schedule, permission, deployment, release action or runtime changes. Exact CI for this change still pending.
+
+Corrected stale patch-note template and clarified private early-epoch rehearsal isolation: this repository is public, so no publicly pushed branch or fork can be considered private. A local committed revision in an isolated checkout is sufficient for existing offline preflight and private packager; separately authorized private CI is optional, not available or created by this checkpoint. Do not mix private epoch or test SavedVariables with public candidate.
+
+#### Release decision register (canonical gate summary, not new independent verification IDs)
+
+| Gate | Authority | Current status |
+|---|---|---|
+| Automated regression and final candidate identity | B01, READINESS/R01–R07, existing preflight evidence | Last verified source green; final candidate not selected |
+| Local gameplay, storage, combat safety, UI, performance, localization, install | B–F, READINESS live items and subsystem checks | Live evidence incomplete |
+| Private ranked and peer rehearsal | A04/A05, D, READINESS/R08, MULTIPLAYER_VERIFICATION.md | Plan ready; isolated build and actual two-account test pending |
+| Sustainable retention, late conflict handling, provenance and season policy | A01–A03 | Engineering decisions open; no silent waiver |
+| Additional peers and client-specific native gameplay | D06, G, tournament/Showdown/review checks | More independent participants needed; W1 excluded and remains disabled |
+| Audio/artwork permissions, source and attribution | I02, READINESS/R07-RIGHTS, ASSET_PROVENANCE.md | BLOCKED; no optional audio distribution or implicit GPL clearance |
+| First release version, actual interface compatibility, localized release copy and honest update metadata | I03–I05 | Owner approval and live checks pending |
+| Final scope, evidence and publication | I06 | NOT AUTHORIZED |
+
+#### Execution order after preparation
+
+1. Preserve green player baseline. December 15 runbook starts on the unchanged Christmas build for local observations. Only separately approved isolated committed rehearsal may use Dec 15 epoch; restore original storage and player build afterward. Keep reports sanitized.
+2. Resolve confirmed defects with one-owner changes, exact preflight and repeated affected real-client tests. Resolve A01/A02/A03 rather than equating green tests with trust/finality/retention. If a capability cannot be verified or supported, obtain owner approval to gate or exclude it and document the limitation; do not silently ship it as verified.
+3. Resolve rights for all packaged material and existing public repository exposure. Obtain evidence or approved cleared replacement, including main sounds; optional sound addon excluded unless cleared. Retain required license/notices and source.
+4. Only with owner approval, choose canonical X.Y.Z and verified client interface values. Coordinate TOC, existing release record and localized copy without false publication claims; keep development presentation until the real release is approved. No version string chosen here. Review current client builds rather than copying reference addon numbers.
+5. Freeze exact candidate commit, tree, manifest, and scope. Run matching-build preflight, create reproducible private ZIP with existing tool, record SHA256, install fresh and upgrade from the same package on both clients. Reopen affected live cases after changes. Verify update notices and actual release presentation at approved transition; retain evidence independently of expiring CI artifacts.
+6. Review all gate evidence and obtain explicit owner approval before any main merge, tag, public ZIP, release or distribution. Target Dec 25 remains conditional, not a deadline that overrides blockers. If tests cannot finish or a blocker remains, postpone publication or separately approve a narrower verified scope; do not open public ranked prematurely or modify the calendar without approval.
+
+R09 preparation checklist ready, not release-ready. R01–R07 have automated checkpoint evidence; R08 and R09 plans exist, but no actual private multiplayer verification or publication authorization. Stop speculative production changes unless there is a specific measured defect or release blocker with approved scope.
