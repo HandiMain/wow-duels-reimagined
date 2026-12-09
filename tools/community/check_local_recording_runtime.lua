@@ -311,8 +311,11 @@ do
             outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,rankEligible=false}
         -- Exercise the same existing cache invalidation boundary used by the
         -- real CompetitiveUI -> DuelHUD refresh, without constructing frames.
-        n.CompetitiveUI={RequestRefresh=function()n.Objectives.Invalidate()end}
+        local refreshes=0
+        n.CompetitiveUI={Refresh=function()error("background refresh must use RequestRefresh")end,
+            RequestRefresh=function()refreshes=refreshes+1;n.Objectives.Invalidate()end}
         cb({scope="LOCAL",state="idle",last=r});cb({scope="LOCAL",state="idle",last=r})
+        assert(refreshes==1,"one accepted observation must invalidate objectives through the refresh boundary")
         assert(C.ReadLocalHistory().overall.total==1 and C.ReadSessionStats(now).wins==1)
         data,awards,byID,titles,collections,records,career=Progress(n)
         assert(#data.matches==1 and data.matches[1].category=="Unranked" and not data.matches[1].confirmed)
