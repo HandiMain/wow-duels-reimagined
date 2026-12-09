@@ -1,7 +1,7 @@
 local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
-local hallOnly={TrainingRoom=true,EmptyHistory=true,Socket=true,CreditPlateL=true,CreditPlateM=true,CreditPlateR=true,TitleLeft=true,TitleRight=true,TitleJewel=true,ProgressRail=true,IconRivals=true}
+local hallOnly={TrainingRoom=true,TitleBackdrop=true,EmptyHistory=true,Socket=true,CreditPlateL=true,CreditPlateM=true,CreditPlateR=true,TitleLeft=true,TitleRight=true,TitleJewel=true,ProgressRail=true,IconRivals=true}
 local function Art(parent,name,layer,sub)
     local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,sub or 0)
     t:SetTexture(ROOT..(hallOnly[name] and "Hall\\" or "InfoPanel\\")..name..".png")
@@ -15,7 +15,8 @@ S.InfoArt=Art
 function S.InformationPanel(parent,title,icon)
     local f=CreateFrame("Frame",nil,parent)
     local body=Art(f,"Body","BACKGROUND",-4)
-    body:SetPoint("TOPLEFT",f,"TOPLEFT",7,-7);body:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-7,7)
+    -- A continuous foundation behind both independent surfaces prevents seams.
+    local foundation=Art(f,"Body","BACKGROUND",-5)
     local header=Art(f,"Header","BACKGROUND",-3)
     local divider=Art(f,"Divider","BORDER",0)
     local pieces={}
@@ -26,6 +27,12 @@ function S.InformationPanel(parent,title,icon)
     if ns.Localization then ns.Localization.Bind(label,title) end
     local glyph=icon and Art(f,icon,"ARTWORK",1)
     local content=CreateFrame("Frame",nil,f);f.Body=content;f.Title=label
+    local bodyArt
+    function f.SetBodyArt(name)
+        if not bodyArt then bodyArt=Art(f,name,"BACKGROUND",-3)
+        else bodyArt:SetTexture(ROOT..(hallOnly[name] and "Hall\\" or "InfoPanel\\")..name..".png") end
+        f.Layout();return bodyArt
+    end
     local function Fit()
         local w,h=f:GetWidth(),f:GetHeight();if w<1 or h<1 then return end
         local corner=math.min(22,w/3,h/3);local edge=corner*10/26
@@ -40,8 +47,14 @@ function S.InformationPanel(parent,title,icon)
         Horizontal(pieces.Top,"TOP");Horizontal(pieces.Bottom,"BOTTOM")
         Vertical(pieces.Left,"LEFT");Vertical(pieces.Right,"RIGHT")
         local hh=math.min(38,math.max(24,h*.40));f.HeaderHeight=hh
-        header:ClearAllPoints();header:SetPoint("TOPLEFT",f,"TOPLEFT",edge,-edge);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-edge,-edge);header:SetHeight(math.max(1,hh-edge))
-        divider:ClearAllPoints();divider:SetPoint("TOPLEFT",f,"TOPLEFT",10,-hh);divider:SetPoint("TOPRIGHT",f,"TOPRIGHT",-10,-hh);divider:SetHeight(2)
+        -- Border textures overlay the fill. The tiny overlap is intentional:
+        -- the art reaches underneath the metal rather than stopping at text padding.
+        local inset=math.max(1,corner*.24)
+        foundation:ClearAllPoints();foundation:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-inset);foundation:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-inset,inset)
+        body:ClearAllPoints();body:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-hh);body:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-inset,inset)
+        if bodyArt then bodyArt:ClearAllPoints();bodyArt:SetPoint("TOPLEFT",body,"TOPLEFT");bodyArt:SetPoint("BOTTOMRIGHT",body,"BOTTOMRIGHT") end
+        header:ClearAllPoints();header:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-inset);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-inset,-inset);header:SetHeight(math.max(1,hh-inset))
+        divider:ClearAllPoints();divider:SetPoint("TOPLEFT",f,"TOPLEFT",inset,-hh);divider:SetPoint("TOPRIGHT",f,"TOPRIGHT",-inset,-hh);divider:SetHeight(2)
         if glyph then glyph:ClearAllPoints();glyph:SetPoint("LEFT",f,"TOPLEFT",12,-hh/2);glyph:SetSize(hh-10,hh-10) end
         local x=glyph and hh+9 or 14
         label:ClearAllPoints();label:SetPoint("TOPLEFT",f,"TOPLEFT",x,-3);label:SetSize(math.max(1,w-x-(f.TitleReserve or 12)),hh-5)

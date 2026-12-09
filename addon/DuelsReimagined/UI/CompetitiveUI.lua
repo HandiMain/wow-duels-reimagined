@@ -675,8 +675,11 @@ do
 local hall=Page("overview","The Hall","Your dueling journey, rank and progress.",-71)
 -- Replace the generic page title placement for this approved composition.
 local heading,sub=hall.heading,hall.subtitle
+-- The scene extends to the content edge, not the padded page rectangle.
+if hall.SetClipsChildren then hall:SetClipsChildren(false) end
 local function Art(parent,key,layer,level) return S.InfoArt(parent,key,layer,level) end
 local rankScenes={[0]=Art(hall,"TrainingRoom","BACKGROUND",-5)}
+local titleBackdrop=Art(hall,"TitleBackdrop","BACKGROUND",-4)
 local fallback=CreateFrame("Frame",nil,hall);fallback:SetFrameLevel(hall:GetFrameLevel())
 if S.Atmosphere then S.Atmosphere(fallback,"leaderboard",{top=0,inset=0,alpha=.50,tint=.90,integrated=true}) end
 local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight");local titleJ=Art(hall,"TitleJewel")
@@ -697,7 +700,8 @@ plateM:SetPoint("TOPLEFT",plateL,"TOPRIGHT");plateM:SetPoint("BOTTOMRIGHT",plate
 local placementText=Text(plate,14,C.text,"CENTER");placementText:SetAllPoints(plate)
 local rivals=Text(hero,13,C.pale,"CENTER")
 local rivalsIcon=Art(hero,"IconRivals")
-local sockets={}
+local sockets,placementLinks={},{}
+for i=1,4 do placementLinks[i]=Art(hero,"ProgressRail","ARTWORK",0) end
 local PLATE_FX="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementEffects.png"
 for i=1,5 do
     local base=Art(hero,"Socket","ARTWORK",1)
@@ -733,7 +737,7 @@ for i,entry in ipairs({{"Wins","IconWin"},{"Losses","IconLoss"},{"Win Rate","Ico
 local recent=S.InformationPanel(hall,"Recent Duels","IconDuel")
 local historyLink=Action(recent,"View History",function()Go("matchhistory","history")end)
 recent.ReserveTitle(105)
-local emptyArt=Art(recent.Body,"EmptyHistory","BACKGROUND",-1);emptyArt:SetAllPoints(recent.Body)
+local emptyArt=recent.SetBodyArt("EmptyHistory")
 local empty=T(recent.Body,"No recorded duels",13,C.muted,"CENTER");empty:SetAllPoints(recent.Body)
 local rows={}
 local mock=false
@@ -746,7 +750,7 @@ for i=1,5 do
     rows[i]=row
 end
 local ladder=S.InformationPanel(hall,"Rank Progression","IconRank")
-local ladderRail=Art(ladder.Body,"ProgressRail","BACKGROUND",0)
+local ladderLinks={}
 local tierCells={}
 -- Derive the ladder order and thresholds from the canonical rank policy,
 -- not from image labels (which reversed Veteran and Duelist).
@@ -761,6 +765,7 @@ local function Tiers()
     return list
 end
 local tiers=Tiers()
+for i=1,#tiers-1 do ladderLinks[i]=Art(ladder.Body,"ProgressRail","BACKGROUND",0) end
 for i,tier in ipairs(tiers) do
     local f=CreateFrame("Frame",nil,ladder.Body);f:EnableMouse(true)
     local icon=f:CreateTexture(nil,"ARTWORK",nil,1);icon:SetPoint("TOP",f,"TOP")
@@ -807,12 +812,28 @@ local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
         scene:ClearAllPoints();scene:SetPoint("TOPLEFT",hall,"TOPLEFT",-22,17);scene:SetSize(w+44,topH+17)
         scene:SetShown(slot==currentSlot)
     end
+    local scene=rankScenes[0]
+    titleBackdrop:ClearAllPoints()
+    titleBackdrop:SetPoint("TOPLEFT",scene,"TOPLEFT",(w+44)*(594-266)/1328,0)
+    titleBackdrop:SetSize((w+44)*512/1328,(topH+17)*96/497)
+    titleBackdrop:SetShown(currentSlot==0)
     Place(fallback,hall,0,0,w,topH);fallback:SetShown(rankScenes[currentSlot]==nil)
     local function Pos(f,x,y,bw,bh)Place(f,hall,w*x,h*y,w*bw,h*bh)end
     Pos(heading,.175,.012,.52,.064);heading:SetJustifyH("CENTER")
     Pos(sub,.115,.070,.64,.035);sub:SetJustifyH("CENTER")
     if S.ResizeText then S.ResizeText(heading,math.min(30,math.max(18,h*.048)));S.ResizeText(sub,math.min(13,math.max(10,h*.022))) end
-    Pos(titleL,.274,.021,.065,.016);Pos(titleR,.581,.021,.065,.016);Pos(titleJ,.419,0,.031,.023)
+    -- Keep ornaments close to the actual localized title, with their original aspect.
+    local titleW=math.min(w*.38,math.max(90,w*.105))
+    if heading.GetStringWidth then
+        local ok,value=pcall(heading.GetStringWidth,heading)
+        if ok and (not issecretvalue or not issecretvalue(value)) and type(value)=="number" and value>0 then titleW=math.min(w*.38,value) end
+    end
+    local cx=w*.435;local lineW=math.min(w*.085,86);local lineH=lineW*15/86
+    local lineY=h*.044-lineH/2
+    Place(titleL,hall,cx-titleW/2-9-lineW,lineY,lineW,lineH)
+    Place(titleR,hall,cx+titleW/2+9,lineY,lineW,lineH)
+    local jewelW=math.min(35,w*.031)
+    Place(titleJ,hall,cx-jewelW/2,0,jewelW,jewelW*22/38)
     -- Preserve the existing profile and source-status access without changing
     -- the main shell. These small controls occupy unused top-right space.
     Place(hall.dataLabel,hall,w-rightW,0,math.max(1,rightW-102),20)
@@ -831,7 +852,13 @@ local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
     local placementKey=d.scope..":"..tostring(d.current)
     if placementKey~=lastPlacementKey then lastCredit=nil;lastPlacementKey=placementKey end
     local railW=step*4+shield;local x0=center-railW/2
-    Place(rail,hero,x0+shield/2,y+shield*.53,railW-shield,2)
+    rail:SetShown(not placement)
+    for i,link in ipairs(placementLinks) do
+        local length=step-shield-4
+        Place(link,hero,x0+(i-1)*step+shield+2,y+shield*.53,length,2)
+        link:SetShown(placement~=nil and length>0)
+        link:SetAlpha(placement and placement.credit>=i*placement.total/5 and .9 or .24)
+    end
     for i,s in ipairs(sockets) do
         local x=x0+(i-1)*step;local fraction=placement and math.max(0,math.min(1,(placement.credit-(i-1)*placement.total/5)/(placement.total/5))) or 0
         Place(s.base,hero,x,y,shield,shield);s.base:SetShown(placement~=nil)
@@ -917,7 +944,13 @@ local function RenderBottom(d,w,h,topH,gap,bottomH,currentSlot)
         end
     end
     local lw,lh=ladder.Body:GetWidth(),ladder.Body:GetHeight();local cellW=lw/#tierCells;local iconSize=math.min(cellW*.88,lh*.59,67);local iconY=math.max(1,(lh-iconSize-22)/2)
-    Place(ladderRail,ladder.Body,cellW/2,iconY+iconSize*.55,lw-cellW,2)
+    for i,link in ipairs(ladderLinks) do
+        local length=cellW-iconSize-4
+        Place(link,ladder.Body,(i-.5)*cellW+iconSize/2+2,iconY+iconSize*.55,length,2)
+        -- Future tiers are not connected by a bright line; earned links
+        -- stop at the edge of each emblem even when it is translucent.
+        link:SetShown(length>0 and (ranks[tierCells[i+1].tier.name] or 0)<=currentSlot)
+    end
     for i,cell in ipairs(tierCells) do
         Place(cell.f,ladder.Body,(i-1)*cellW,iconY,cellW,iconSize+22)
         local slot=ranks[cell.tier.name] or 0;local active=slot==currentSlot
