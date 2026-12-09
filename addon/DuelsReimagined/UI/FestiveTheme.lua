@@ -116,6 +116,9 @@ local function Make(s,theme)
         s.art.lowerLeft=Texture(s.layer,"mainLeft",theme)
         s.art.lowerRight=Texture(s.layer,"mainRight",theme)
         s.brand=Layer(ns.Window.brandArea,2)
+        -- Crest must sit OVER the copper rim and frost strip, as in the
+        -- approved image, rather than letting a horizontal edge cut it.
+        s.brand:SetFrameLevel(s.root:GetFrameLevel()+25)
         for _,k in ipairs({"crest","left","right","title"})do s.art[k]=Texture(s.brand,k,theme)end
         s.caption=ns.Style.Text(s.brand,"",13,ns.Style.color.gold,false,"display")
         s.caption:SetJustifyH("CENTER");s.caption:SetWordWrap(false)
