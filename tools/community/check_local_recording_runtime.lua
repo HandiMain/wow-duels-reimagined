@@ -250,7 +250,10 @@ do
             ns.Communication={Subscribe=function(tag,fn)assert(not tags[tag]);tags[tag]=fn end,
                 Send=function()error("fresh installation must not send a ranked test packet")end}
             for _,path in ipairs({"Core/RuntimeSafety.lua","Core/Localization.lua","Locales/deDE.lua","Locales/ltLT.lua",
-                "Core/Client.lua","Core/CompetitiveScope.lua","Core/Settings.lua","Core/PersonalHistory.lua",
+                "Core/Client.lua","Core/CompetitiveScope.lua","Core/Settings.lua","Core/ResultConfirmation.lua",
+                "Core/MatchLedger.lua","Core/PersonalHistory.lua","Core/CompetitiveRules.lua","Core/SeasonRules.lua",
+                "Core/RatingEngine.lua","Core/LeaderboardSync.lua","Core/CompetitiveManifest.lua",
+                "Core/CompetitiveIntegrity.lua","Core/SyncProtocol.lua",
                 "Core/Challenges.lua","Core/CompetitiveStorage.lua","Core/CompetitiveLifecycle.lua",
                 "Core/Achievements.lua","Core/DuelistTitles.lua","Core/DuelistCollections.lua",
                 "Core/PersonalRecords.lua","Core/CareerMilestones.lua","Core/Objectives.lua","UI/CompetitivePreview.lua"})do
