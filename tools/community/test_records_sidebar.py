@@ -9,8 +9,8 @@ A = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 class RecordsSidebar(unittest.TestCase):
     def test_artwork(self):
         for name, dimensions, sha in (
-            ("RecordsRail.png", (256, 1024), "0fe919a999be08a0cb0d90b0e0c702b2e829b17a"),
-            ("RecordsSelected.png", (256, 128), "e2c35859b71cf7465021dee4644f094c7d5eb4be"),
+            ("RecordsRail.png", (512, 2048), "fe19a976923321481ef23b7eb67fca4824a240c9"),
+            ("RecordsSelected.png", (256, 128), "30f37919b10649b412375bacd839471dc35771a2"),
             ("RecordsIcons.png", (512, 64), "138e8f2c5c0ab74a3b24b845a8893a24a5cbab57"),
         ):
             data = (A / "Media/Skin" / name).read_bytes()
@@ -31,18 +31,25 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("not ns.Client.IsRetail()", nav)
         self.assertIn('Style.RecordsRail(Window.rail)', nav)
         self.assertNotIn("railMark =", nav)
+        self.assertIn("MenuUV(art,0,0,482,1564,512,2048)", style)
+        self.assertIn("MenuUV(t,1,1,225,72,256,128)", style)
+        self.assertIn("local height=pitch", nav)
+        self.assertIn("math.min(h*.98,w*.27,53)", style)
 
     def test_responsive_geometry(self):
         for w in (180, 226, 300):
-            for h in (360, 480, 600, 800):
+            for h in (360, 480, 600, 636, 800, 1000):
                 width = min(214, w*.95)
-                height = min(54, h*.083)
                 pitch = h*.086
+                height = pitch
                 centers = [h*.105+i*pitch for i in range(7)]
                 self.assertLessEqual(width, w)
                 self.assertGreaterEqual(centers[0]-height/2, 0)
                 self.assertLessEqual(centers[-1]+height/2, h*.70)
-                self.assertLess(height, pitch)
+                self.assertEqual(height, pitch)
+                for left, right in zip(centers, centers[1:]):
+                    self.assertAlmostEqual(left+height/2, right-height/2)
+                self.assertLessEqual(min(height*.98, width*.27, 53), 53)
 
 if __name__ == "__main__":
     unittest.main()

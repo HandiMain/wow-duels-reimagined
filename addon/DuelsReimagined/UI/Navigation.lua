@@ -614,8 +614,10 @@ local function FitTabs(self, width)
     if h<=0 or w<=0 then return end
     -- Scale against the source banner: its lower point stays clear of all rows.
     local buttonWidth=math.max(1,math.min(HALL_BUTTON_WIDTH,w*.95))
-    local height=math.max(1,math.min(HALL_BUTTON_HEIGHT,h*.083))
+    -- The same row boundary owns the hit rectangle, separator and relief.
+    -- Do not cap the row independently of its pitch: that leaves a gap.
     local pitch=h*.086
+    local height=pitch
     local first=h*.105
     for i,item in ipairs(primaryButtons) do
         item.button:ClearAllPoints()

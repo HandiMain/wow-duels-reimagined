@@ -1159,7 +1159,7 @@ end
 -- A single shared row, independent of the selected destination and client.
 function Style.RecordsRail(parent)
     local art=MenuTexture(parent,PLATE_ROOT.."RecordsRail.png","ARTWORK",-2)
-    MenuUV(art,0,0,241,782,256,1024)
+    MenuUV(art,0,0,482,1564,512,2048)
     art:SetAllPoints(parent)
     return art
 end
@@ -1172,7 +1172,9 @@ do
         surface:SetPoint("CENTER",button,"CENTER")
         local function Relief(level)
             local t=MenuTexture(surface,PLATE_ROOT.."RecordsSelected.png","ARTWORK",level)
-            MenuUV(t,0,0,230,81,256,128)
+            -- Sample the actual chamfered silhouette; transparent atlas gutters
+            -- must not become visible padding between adjacent rows.
+            MenuUV(t,1,1,225,72,256,128)
             t:SetAllPoints(surface)
             t:SetAlpha(0)
             return t
@@ -1193,7 +1195,7 @@ do
             local w,h=button:GetWidth(),button:GetHeight()
             if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
             surface:SetSize(w,h)
-            local size=math.max(1,math.min(h*.98,w*.27))
+            local size=math.max(1,math.min(h*.98,w*.27,53))
             icon:ClearAllPoints()
             icon:SetSize(size,size)
             icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
