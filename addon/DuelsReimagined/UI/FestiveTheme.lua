@@ -8,14 +8,20 @@ local winter={
     id="winter",atlas="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WinterVeilAtlas.png",
     size=512,caption="WINTER VEIL CLASSIC",
     regions={
-        frost={4,4,418,30},crest={4,42,328,57},left={4,108,148,90},right={160,108,346,93},
-        title={4,310,255,27},widgetTop={4,212,315,21},widgetBow={330,212,147,28},
-        widgetBottom={4,242,294,36},mainLeft={306,248,81,32},mainRight={398,248,60,56},
+        frost={4,4,418,30},crest={4,42,328,57},left={4,108,148,90},
+        -- Use only the original right lantern and its immediate ribbon, not
+        -- the long strip that crossed into the live search/scale controls.
+        right={160,108,148,90},title={4,310,255,27},
+        -- Isolate the two snow caps from the existing extracted atlas.
+        -- Never paint the photographed lower copper rail over the native HUD.
+        widgetTopLeft={4,212,109,21},widgetTopRight={224,212,95,21},
+        widgetBow={330,212,147,28},widgetFrostLeft={4,4,115,30},
+        widgetFrostRight={310,4,112,30},mainLeft={306,248,81,32},
         flake={490,312,16,16},
     },
     -- December 1 through January 7, inclusive; independent of ranked seasons.
     matches=function(month,day)return month==12 or month==1 and day<=7 end,
-    mainParticles=24,widgetParticles=6,
+    mainParticles=24,widgetParticles=10,
 }
 local templates={winter}
 function F.ThemeForDate(month,day)
@@ -85,7 +91,7 @@ local function StopParticles(s)
         if p.group then pcall(p.group.Stop,p.group) end
         p.texture:Hide()
     end
-    s.running=0;s.distance=nil
+    s.running=0;s.distance=nil;s.snowWidth=nil
 end
 local function Clear(s)
     StopParticles(s)
@@ -98,7 +104,7 @@ local function Make(s,theme)
     if s.layer then
         if s.theme~=theme then
             StopParticles(s)
-            for key,texture in pairs(s.art)do BindTexture(texture,type(key)=="number" and "frost" or key=="lowerLeft" and "mainLeft" or key=="lowerRight" and "mainRight" or key,theme)end
+            for key,texture in pairs(s.art)do BindTexture(texture,s.artKeys[key],theme)end
             for _,p in ipairs(s.pool)do BindTexture(p.texture,"flake",theme)end
             if s.caption then
                 if ns.Localization then ns.Localization.Bind(s.caption,theme.caption)else s.caption:SetText(theme.caption)end
@@ -110,21 +116,26 @@ local function Make(s,theme)
     s.theme=theme
     -- Above the existing rim, never above the independent grip / tooltip.
     s.layer=Layer(s.root,s==main and 23 or 9)
-    s.art={}
+    s.art={};s.artKeys={}
+    local function Piece(id,key,parent)
+        s.artKeys[id]=key
+        s.art[id]=Texture(parent or s.layer,key,theme)
+    end
     if s==main then
-        for i=1,3 do s.art[i]=Texture(s.layer,"frost",theme)end
-        s.art.lowerLeft=Texture(s.layer,"mainLeft",theme)
-        s.art.lowerRight=Texture(s.layer,"mainRight",theme)
+        for i=1,3 do Piece("top"..i,"frost");Piece("bottom"..i,"frost")end
+        Piece("lowerLeft","mainLeft")
         s.brand=Layer(ns.Window.brandArea,2)
-        -- Crest must sit OVER the copper rim and frost strip, as in the
-        -- approved image, rather than letting a horizontal edge cut it.
+        -- The entire seasonal brand stays inside the measured brand slot,
+        -- with its crest extending above the top edge only.
         s.brand:SetFrameLevel(s.root:GetFrameLevel()+25)
-        for _,k in ipairs({"crest","left","right","title"})do s.art[k]=Texture(s.brand,k,theme)end
+        for _,k in ipairs({"crest","left","right","title"})do Piece(k,k,s.brand)end
         s.caption=ns.Style.Text(s.brand,"",13,ns.Style.color.gold,false,"display")
         s.caption:SetJustifyH("CENTER");s.caption:SetWordWrap(false)
         if ns.Localization then ns.Localization.Bind(s.caption,theme.caption) else s.caption:SetText(theme.caption) end
     else
-        for _,k in ipairs({"widgetTop","widgetBow","widgetBottom"})do s.art[k]=Texture(s.layer,k,theme)end
+        Piece("topLeft","widgetTopLeft");Piece("topRight","widgetTopRight")
+        Piece("topBow","widgetBow");Piece("bottomBow","widgetBow")
+        Piece("bottomLeft","widgetFrostLeft");Piece("bottomRight","widgetFrostRight")
     end
     s.snow=Layer(s.root,s==main and 24 or 10)
     if s.snow.SetClipsChildren then s.snow:SetClipsChildren(true) end
@@ -133,39 +144,52 @@ local function LayoutMain(s,folded)
     local w=s.root:GetWidth()
     local segment=w/3
     for i=1,3 do
-        Put(s.art[i],s.layer,"TOPLEFT","TOPLEFT",(i-1)*segment,11,segment+1,26)
+        -- Thin, attached snow cap. Avoid stretching the extracted source
+        -- vertically into an independent floating banner.
+        Put(s.art["top"..i],s.layer,"TOPLEFT","TOPLEFT",(i-1)*segment,7,segment,18)
     end
-    Put(s.art.lowerLeft,ns.Window.footer,"BOTTOMLEFT","TOPLEFT",0,-6,86,34)
-    Put(s.art.lowerRight,s.layer,"BOTTOMRIGHT","BOTTOMRIGHT",0,0,66,61)
-    Show(s.art.lowerLeft,not folded);Show(s.art.lowerRight,not folded)
+    -- Reserve the whole 96px native resize ornament plus clearance, not
+    -- merely its clickable 54px button. The footer's labels remain above
+    -- the narrow trim and the original corner is never repainted.
+    local bottomWidth=math.max(1,w-118)/3
+    for i=1,3 do
+        local t=s.art["bottom"..i]
+        Put(t,s.layer,"BOTTOMLEFT","BOTTOMLEFT",6+(i-1)*bottomWidth,-3,bottomWidth,14)
+        Show(t,not folded)
+    end
+    Put(s.art.lowerLeft,s.layer,"BOTTOMLEFT","BOTTOMLEFT",2,-1,64,22)
+    Show(s.art.lowerLeft,not folded)
     local brand=ns.Window.brandArea
     local bw=brand:GetWidth()
-    -- The main window keeps its existing search field, scaling controls and
-    -- drag surface. Only the wordmark is swapped while this art fits.
     local fits=bw>=270
     ns.Window.SetFestiveBrand(fits)
     Show(s.brand,fits)
     if not fits then return end
-    local center=bw*.64
-    local scale=math.min(1.09,(center-9)/255,(bw-center-9)/205)
-    scale=math.max(.39,scale)
-    local lanterns=bw>=410
-    Put(s.art.crest,brand,"TOP","TOPLEFT",center,40*scale,328*scale,57*scale)
-    Put(s.art.title,brand,"TOP","TOPLEFT",center,-15*scale,255*scale,27*scale)
-    Put(s.caption,brand,"TOP","TOPLEFT",center,-43*scale,math.max(1,270*scale),20*scale)
-    if ns.Style.ConstrainText then ns.Style.ConstrainText(s.caption,math.max(1,270*scale),20*scale,8,false) end
+    -- Respect both ends of the live brand slot. The previous asymmetric
+    -- center and long right ribbon escaped the slot into the header tools.
+    local center=bw/2
+    local lanterns=bw>=420
+    local scale=math.min(.88,(bw-16)/(lanterns and 510 or 328))
+    Put(s.art.crest,brand,"TOP","TOPLEFT",center,34*scale,328*scale,57*scale)
+    Put(s.art.title,brand,"TOP","TOPLEFT",center,-24*scale,255*scale,27*scale)
+    Put(s.caption,brand,"TOP","TOPLEFT",center,-51*scale,270*scale,18*scale)
+    if ns.Style.ConstrainText then ns.Style.ConstrainText(s.caption,270*scale,18*scale,8,false) end
     Put(s.art.left,brand,"TOPLEFT","TOPLEFT",center-255*scale,12*scale,148*scale,90*scale)
-    -- The original right lantern's long ribbon continues along the bottom
-    -- header edge, below the search field; hide it in compact layouts.
-    Put(s.art.right,brand,"TOPLEFT","TOPLEFT",center+116*scale,12*scale,346*scale,93*scale)
+    Put(s.art.right,brand,"TOPLEFT","TOPLEFT",center+107*scale,12*scale,148*scale,90*scale)
     Show(s.art.left,lanterns);Show(s.art.right,lanterns)
 end
 local function LayoutWidget(s,folded)
     local w=s.root:GetWidth()
-    Put(s.art.widgetTop,s.layer,"TOP","TOP",0,9,w+8,23)
-    Put(s.art.widgetBow,s.layer,"TOP","TOP",0,-24,132,22)
-    Put(s.art.widgetBottom,s.layer,"BOTTOM","BOTTOM",0,-7,w,39)
-    Show(s.art.widgetBow,not folded);Show(s.art.widgetBottom,not folded)
+    -- Four independent frost patches, not stretched screenshot rails.
+    -- Keep native copper corners and all title/control pixels visible.
+    local cap=math.min(108,w*.32)
+    Put(s.art.topLeft,s.layer,"TOPLEFT","TOPLEFT",4,5,cap,18)
+    Put(s.art.topRight,s.layer,"TOPRIGHT","TOPRIGHT",-4,5,cap*.88,18)
+    Put(s.art.topBow,s.layer,"TOP","TOP",0,-28,108,20)
+    Put(s.art.bottomLeft,s.layer,"BOTTOMLEFT","BOTTOMLEFT",7,-2,cap,15)
+    Put(s.art.bottomRight,s.layer,"BOTTOMRIGHT","BOTTOMRIGHT",-7,-2,cap,15)
+    Put(s.art.bottomBow,s.layer,"BOTTOM","BOTTOM",0,-7,112,21)
+    for _,k in ipairs({"topBow","bottomLeft","bottomRight","bottomBow"})do Show(s.art[k],not folded)end
 end
 -- Native translation groups move the flakes; no Lua OnUpdate, no repeating
 -- frame timer, and no external addon textures. Each trajectory stays inside
@@ -192,15 +216,16 @@ local function StartParticles(s,theme,folded)
         if s.running~=0 then StopParticles(s)end
         s.snow:Hide();return
     end
-    local height=s.root:GetHeight()
-    local travel=math.floor(math.max(0,math.min(height-27,s==main and 720 or 176))/24)*24
+    local height,width=s.root:GetHeight(),s.root:GetWidth()
+    local travel=math.floor(math.max(0,math.min(height-(s==main and 118 or 26),s==main and 720 or 284))/24)*24
+    local widthKey=math.floor(width/12)
     if travel<24 then
         if s.running~=0 then StopParticles(s)end
         s.snow:Hide();return
     end
-    if s.distance==travel then return end
+    if s.distance==travel and s.snowWidth==widthKey and s.running>0 then return end
     StopParticles(s)
-    s.distance=travel;s.snow:Show()
+    s.distance=travel;s.snowWidth=widthKey;s.snow:Show()
     local count=s==main and theme.mainParticles or theme.widgetParticles
     for i=1,count do
         local p=s.pool[i] or NewFlake(s,theme);s.pool[i]=p
@@ -213,20 +238,38 @@ local function StartParticles(s,theme,folded)
             local x=(11+(i*7)%13)*(side=="TOPLEFT" and 1 or -1)
             local distance=travel
             local headerFlake=s==main and i%3==0
-            if headerFlake then
+            local alpha=headerFlake and .23 or depth==1 and .30 or depth==2 and .43 or .52
+            if s==widget then
+                -- Distribute across the full usable HUD width, including
+                -- the center, not just its rails. Keep an inset for drift.
+                side="TOPLEFT";x=12+(width-24)*(i-.5)/count
+                size=depth==1 and 5 or depth==2 and 7 or 9
+                speed=depth==1 and 15 or depth==2 and 23 or 32
+                alpha=depth==1 and .45 or depth==2 and .59 or .70
+            elseif headerFlake then
                 side="TOP";x=(i*41)%401-200;distance=48
             end
             local duration=math.max(2,distance/(speed+(i%4)*2))
             p.texture:ClearAllPoints()
             p.texture:SetPoint("CENTER",s.snow,side,x,-12)
-            p.texture:SetSize(size,size);p.texture:SetAlpha(headerFlake and .23 or depth==1 and .30 or depth==2 and .43 or .52)
+            p.texture:SetSize(size,size);p.texture:SetAlpha(alpha)
             local ok=pcall(function()
                 p.fall:SetOffset(drift,-distance);p.fall:SetDuration(duration)
                 p.texture:Show()
-                -- Staggered native phases make the initial opening look
-                -- natural, not a row of flakes simultaneously starting.
-                local played=pcall(p.group.Play,p.group,false,duration*((i*13)%31)/31)
-                if not played then p.group:Play()end
+                -- Native phase where supported; on older clients use a
+                -- staggered starting depth rather than one horizontal line.
+                local phase=((i*13)%31)/31
+                local played=pcall(p.group.Play,p.group,false,duration*phase)
+                if not played then
+                    local lead=math.floor(distance*phase*.64)
+                    local remaining=math.max(24,distance-lead)
+                    lead=distance-remaining
+                    p.texture:ClearAllPoints()
+                    p.texture:SetPoint("CENTER",s.snow,side,x,-12-lead)
+                    p.fall:SetOffset(drift,-remaining)
+                    p.fall:SetDuration(math.max(2,duration*remaining/distance))
+                    p.group:Play()
+                end
             end)
             if ok then s.running=s.running+1 else
                 pcall(p.group.Stop,p.group);p.texture:Hide()

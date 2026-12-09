@@ -48,12 +48,15 @@ for _,client in ipairs({"forever","retail"})do
         function r:RegisterEvent(e)self.events[e]=true end
         function r:UnregisterEvent(e)self.events[e]=nil end
         function r:SetTexture(p)assert(p:find("WinterVeilAtlas.png",1,true));self.texture=p end
-        function r:SetTexCoord(a,b,c,d)assert(a>=0 and a<b and b<=1 and c>=0 and c<d and d<=1)end
+        function r:SetTexCoord(a,b,c,d)
+            assert(a>=0 and a<b and b<=1 and c>=0 and c<d and d<=1)
+            self.uv={a,b,c,d}
+        end
         function r:SetAlpha(n)assert(n>=0 and n<=1);self.alpha=n end
         function r:SetText(t)self.text=t end
         function r:SetJustifyH()end
         function r:SetWordWrap()end
-        function r:CreateTexture()return Region(self)end
+        function r:CreateTexture()local t=Region(self);frames[#frames+1]=t;return t end
         function r:CreateAnimationGroup()
             local g={region=self,playing=false}
             function g:SetLooping(k)assert(k=="REPEAT")end
@@ -112,35 +115,74 @@ for _,client in ipairs({"forever","retail"})do
     Counts(0,0,0,0)
     local events=frames[#frames];assert(events.events.PLAYER_LOGIN)
     events.scripts.OnEvent(events,"PLAYER_LOGIN")
-    Counts(6,6,1,1);assert(not festiveBrand)
-    main:Show();Counts(30,30,2,1);assert(festiveBrand)
+    Counts(10,10,1,1);assert(not festiveBrand)
+    -- Real regression: the old widget spawned every flake near one edge.
+    -- Check coverage and bounded positions after resize in both clients.
+    local function WidgetSnow(w)
+        local n,interior,left,right=0,0,false,false
+        local seen={}
+        for _,g in ipairs(groups)do
+            local t=g.region
+            if g.playing and t.parent.parent==widget then
+                local p=t.point
+                assert(p[3]=="TOPLEFT" and p[4]>=12 and p[4]<=w-12)
+                assert(not seen[p[4]],"duplicate widget flake column");seen[p[4]]=true
+                if p[4]>w*.25 and p[4]<w*.75 then interior=interior+1 end
+                left=left or p[4]<w*.25;right=right or p[4]>w*.75
+                n=n+1
+            end
+        end
+        assert(n==10 and interior>=4 and left and right,"widget snow must cover the center")
+    end
+    WidgetSnow(336)
+    widget:SetSize(380,188);WidgetSnow(380);Counts(10,10,1,1)
+    widget:SetSize(336,188);WidgetSnow(336);Counts(10,10,1,1)
+    main:Show();Counts(34,34,2,1);assert(festiveBrand)
+    local function ArtBounds()
+        local count=0
+        for _,t in ipairs(frames)do
+            if t.texture and t.parent and t.parent.parent==main and t.point
+                and t.point[1]=="BOTTOMLEFT" and t.point[3]=="BOTTOMLEFT" then
+                assert(t.point[4]+t.w<=main:GetWidth()-96,"footer art obstructs resize corner")
+                count=count+1
+            end
+            if t.texture and t.parent and t.parent.parent==brand and t:IsVisible() then
+                local p=t.point
+                local left=p[4]-(p[1]=="TOP" and t.w/2 or 0)
+                assert(left>=0 and left+t.w<=brand:GetWidth(),"festive brand overlaps live header controls")
+            end
+        end
+        assert(count==4,"three bottom frost segments and left accent")
+    end
+    ArtBounds()
     local warmed=#frames
-    for _=1,3 do main:Hide();Counts(30,6,1,1);assert(not festiveBrand);main:Show();Counts(30,30,2,1)end
-    assert(#frames==warmed and #groups==30,"opening reused all decoration and native groups")
-    settings.reduceMotion=true;F.Refresh();Counts(30,0,2,1);assert(festiveBrand)
-    settings.reduceMotion=false;F.Refresh();Counts(30,30,2,1)
-    combat=true;events.scripts.OnEvent(events,"PLAYER_REGEN_DISABLED");Counts(30,0,2,1)
-    combat=false;events.scripts.OnEvent(events,"PLAYER_REGEN_ENABLED");Counts(30,30,2,1)
-    foldMain=true;main:SetSize(1400,92);Counts(30,6,2,1)
-    foldWidget=true;widget:SetSize(336,42);Counts(30,0,2,1)
-    foldMain=false;main:SetSize(1050,650);Counts(30,24,2,1)
-    foldWidget=false;widget:SetSize(336,188);Counts(30,30,2,1)
+    for _=1,3 do main:Hide();Counts(34,10,1,1);assert(not festiveBrand);main:Show();Counts(34,34,2,1)end
+    assert(#frames==warmed and #groups==34,"opening reused all decoration and native groups")
+    settings.reduceMotion=true;F.Refresh();Counts(34,0,2,1);assert(festiveBrand)
+    settings.reduceMotion=false;F.Refresh();Counts(34,34,2,1)
+    combat=true;events.scripts.OnEvent(events,"PLAYER_REGEN_DISABLED");Counts(34,0,2,1)
+    combat=false;events.scripts.OnEvent(events,"PLAYER_REGEN_ENABLED");Counts(34,34,2,1)
+    foldMain=true;main:SetSize(1400,92);Counts(34,10,2,1)
+    foldWidget=true;widget:SetSize(336,42);Counts(34,0,2,1)
+    foldMain=false;main:SetSize(1050,650);Counts(34,24,2,1)
+    foldWidget=false;widget:SetSize(336,188);Counts(34,34,2,1)
     brand:SetSize(260,70);assert(not festiveBrand)
-    brand:SetSize(650,70);assert(festiveBrand)
+    brand:SetSize(430,70);assert(festiveBrand);ArtBounds()
+    brand:SetSize(650,70);assert(festiveBrand);ArtBounds();WidgetSnow(336)
     -- Date boundary while both windows stay open. Old timer cannot restart it.
     now=1799366400 -- 2027-01-08 00:00 UTC
     local timer=timers[#timers];timer.fired=true;timer.fn()
-    Counts(30,0,0,1);assert(not festiveBrand)
-    timer.fn();Counts(30,0,0,1)
-    now=1798156800;F.Refresh();Counts(30,30,2,1)
-    settings.festiveTheme=false;F.Refresh();Counts(30,0,0,0);assert(not festiveBrand)
-    settings.festiveTheme=true;F.Refresh();Counts(30,30,2,1)
-    main:Hide();widget:Hide();Counts(30,0,0,0)
+    Counts(34,0,0,1);assert(not festiveBrand)
+    timer.fn();Counts(34,0,0,1)
+    now=1798156800;F.Refresh();Counts(34,34,2,1)
+    settings.festiveTheme=false;F.Refresh();Counts(34,0,0,0);assert(not festiveBrand)
+    settings.festiveTheme=true;F.Refresh();Counts(34,34,2,1)
+    main:Hide();widget:Hide();Counts(34,0,0,0)
     -- No usable date: normal skin. Realm calendar fallback is cosmetic.
     GetServerTime=function()return nil end
-    widget:Show();Counts(30,0,0,0)
+    widget:Show();Counts(34,0,0,0)
     C_DateAndTime={GetCurrentCalendarTime=function()return {month=12,monthDay=9,hour=12,minute=0}end}
-    F.Refresh();Counts(30,6,1,1)
-    widget:Hide();Counts(30,0,0,0)
-    print(client..": Winter Veil lifecycle PASS (calendar, native phases/fallback, pools, fold, resize, combat, reduce motion, disable, expiry)")
+    F.Refresh();Counts(34,10,1,1)
+    widget:Hide();Counts(34,0,0,0)
+    print(client..": Winter Veil lifecycle PASS (calendar, full-width widget snow, header bounds, resize clearance, native phases/fallback, pools, fold, resize, combat, reduce motion, disable, expiry)")
 end

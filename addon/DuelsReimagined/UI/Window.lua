@@ -363,9 +363,13 @@ brandArea:SetScript("OnSizeChanged", FitBrand)
 -- the seasonal layer never replaces the header's input or layout owner.
 function Window.SetFestiveBrand(enabled)
     enabled=enabled==true
-    if (brandArea.festiveBrand==true)==enabled then return end
+    local changed=(brandArea.festiveBrand==true)~=enabled
+    if not changed and not enabled then return end
     brandArea.festiveBrand=enabled
-    ResetBrand()
+    if changed then ResetBrand() end
+    -- Always enforce the suppressed original art on a festive repaint.
+    -- The shared brand fit/language hooks may run in a different order
+    -- while the header is being resized.
     swordBrand:SetShown(not enabled)
     exactBrand:SetShown(not enabled)
     swordLight:SetShown(not enabled)
