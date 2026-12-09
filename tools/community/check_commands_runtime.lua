@@ -27,6 +27,9 @@ ns.Settings={Get=function()return enabled end,Set=function(_,value)enabled=value
     ResetDuelHUDPosition=function()actions[#actions+1]="reset position" end,Reset=function(key)actions[#actions+1]=key end}
 ns.EditMode={IsActive=function()return editing end,Open=function(key)editing=true;actions[#actions+1]=key;return true end,
     Cancel=function()editing=false end}
+-- Even when the legitimate settings preview exists, the retired commands
+-- must not be registered, listed or dispatch any preview.
+ns.SpectatorPreview=setmetatable({}, {__index=function()error("retired slash preview accessed")end})
 assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns)
 local run=SlashCmdList.DUELSREIMAGINED
 local function Last()return actions[#actions] end
@@ -36,6 +39,13 @@ for _,name in ipairs({"help","options","status","diagnostics","hall","profile","
 end
 for _,name in ipairs({"sim","test","trace","peer","storage","sync","tournament net","sounds status","hud preview","burst preview"}) do assert(not help:find("/duels "..name.."|r",1,true),name) end
 assert(not shown and #actions==0)
+for _,client in ipairs({true,false}) do
+    retail=client;output={};run("help")
+    assert(not table.concat(output,"\n"):find("/duels spectest",1,true))
+    for _,name in ipairs({"spectest","spectest 1","spectest 2","spectest 3","spectest 4","spectest 5","spectest pause","spectest stop"}) do
+        run(name);assert(not shown and #actions==0 and output[#output]:find("Unknown command",1,true),name)
+    end
+end
 retail=false;output={};run("help");assert(not table.concat(output,"\n"):find("/duels wargames",1,true))
 run("wargames");assert(not shown and #actions==0)
 retail=true

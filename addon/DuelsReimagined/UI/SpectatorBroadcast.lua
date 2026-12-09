@@ -409,7 +409,7 @@ function V.GetDiagnosticResources()
     local rows=0;for _ in pairs(state.rows) do rows=rows+1 end
     return {activeRows=rows,activeScore=state.score~=nil}
 end
--- Forever exposes only the independent rehearsal renderer, never native hooks.
+-- Forever never installs native spectator hooks.
 if not retail then return end
 local driver=CreateFrame("Frame")
 for _,event in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD",

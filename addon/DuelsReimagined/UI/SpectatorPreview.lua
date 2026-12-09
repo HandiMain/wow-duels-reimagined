@@ -1,16 +1,14 @@
 local _,ns=...
--- Temporary isolated solo rehearsal. No live spectator data calls, match
--- events, networking, records, scores or SavedVariables writes.
+-- Retail settings-only static layout preview. No live spectator data calls,
+-- match events, networking, records, scores or SavedVariables writes.
 local V=ns.SpectatorBroadcast
-if not V then return end
+if not V or not ns.Client.IsRetail() then return end
 local P={};ns.SpectatorPreview=P
 local Style,C=ns.Style,ns.Style.color
 local function Tr(s) return ns.Localization.Text(s) end
 local root,score,teams
 local saved={rows={},owner="preview"}
-local count,elapsed,accum,paused=5,0,0,false
-local optionsOwned=false
-local lastIntroDigit
+local count=5
 local fixtures={
     {"Aster","MAGE",{45438,190319,118,2139}},
     {"Dain","WARRIOR",{871,118038,107574,6552}},
@@ -189,25 +187,8 @@ local function Cooldown(sp,t)
     else sp.icon:SetDesaturated(false);sp.timer:SetText("") end
 end
 local function Paint()
-    local prep=elapsed<10
-    local t=math.max(0,elapsed-10)
-    if ns.SpectatorIntro and not optionsOwned then
-        local digit=math.max(0,10-math.floor(elapsed))
-        if digit~=lastIntroDigit then
-            lastIntroDigit=digit
-            local rosters={{},{}}
-            for side=1,2 do
-                for i=1,count do
-                    local data=fixtures[(side-1)*5+i]
-                    -- Deliberately use the local character as a model stand-in in
-                    -- this labeled solo simulation. Never infer live appearances.
-                    rosters[side][i]={name=data[1],unit="player",atlas=ClassAtlas(data[2]),class=data[2]}
-                end
-            end
-            local ok=pcall(ns.SpectatorIntro.Preview,{COMMENTATOR_TEAM_NAME_1 or Tr("Team 1"),COMMENTATOR_TEAM_NAME_2 or Tr("Team 2")},rosters,digit)
-            if not ok then ns.SpectatorIntro.StopPreview() end
-        end
-    end
+    -- Fixed, labeled settings sample. No running simulated match.
+    local prep,t=false,7
     score.Clock.Label:SetText(string.format("%02d:%02d",math.floor(t/60),math.floor(t%60)))
     score.Dampener.Label:SetText(prep and "" or string.format("%d%%",math.floor(t/3)))
     score.ScoreLeft.Label:SetText(t>=50 and "1" or "0")
@@ -227,7 +208,6 @@ local function Paint()
             end
         end
     end
-    if ns.SpectatorIntro then ns.SpectatorIntro.MaskRows(teams,"preview") end
 end
 local previewEvents={"UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","PLAYER_REGEN_DISABLED",
     "PLAYER_LEAVING_WORLD","DUEL_REQUESTED","DUEL_INBOUNDS"}
@@ -240,9 +220,6 @@ function P.GetDiagnosticResources()
     return {active=P.IsActive(),activeRows=visible,driver=root and root:GetScript("OnUpdate")~=nil or false}
 end
 function P.Stop()
-    optionsOwned=false
-    lastIntroDigit=nil
-    if ns.SpectatorIntro then ns.SpectatorIntro.StopPreview() end
     if not root then return end
     root:SetScript("OnUpdate",nil);root:Hide();V.RestorePreview(saved)
     for _,event in ipairs(previewEvents) do pcall(root.UnregisterEvent,root,event) end
@@ -260,44 +237,27 @@ local function Build()
         if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then Layout() else P.Stop() end
     end)
 end
-function P.Start(size,owner)
-    if owner=="options" and not ns.Client.IsRetail() then return false end
+local function StartOptions()
     if not V.IsEnabled() or V.IsLive() or ns.RuntimeSafety.Plain(InCombatLockdown())~=false then return false end
     if ns.WarGames and ns.WarGames.InArena() then return false end
     if ns.DuelDetection then
         local d=ns.DuelDetection.GetSnapshot()
         if not d or d.state~="idle" or d.active or d.challenge then return false end
     end
-    if type(size)~="number" or size<1 or size>5 or size%1~=0 then return false end
     if not root then Build() end
-    optionsOwned=owner=="options"
-    lastIntroDigit=nil
-    if ns.SpectatorIntro then ns.SpectatorIntro.StopPreview() end
-    count,elapsed,accum,paused=size,optionsOwned and 17 or 0,0,false
     for _,event in ipairs(previewEvents) do pcall(root.RegisterEvent,root,event) end
     root:Show();Layout()
     if not root:IsShown() then return false end
     Paint()
-    -- Settings rehearsal is a static simulated snapshot with live geometry,
-    -- not another running match or permanent timer.
-    if optionsOwned then root:SetScript("OnUpdate",nil);return true end
-    root:SetScript("OnUpdate",function(_,dt)
-        if paused then return end
-        elapsed=elapsed+dt;accum=accum+dt
-        if accum<.10 then return end
-        accum=0;if elapsed>=61 then elapsed=0 end
-        Paint()
-    end)
     return true
 end
-function P.TogglePause() if P.IsActive() and not optionsOwned then paused=not paused;return true end return false end
 function P.ShowOptions()
     if not ns.Client.IsRetail() then return false end
-    if P.IsActive() then return true end -- do not replace a manual rehearsal
-    local ok,started=pcall(P.Start,5,"options")
+    if P.IsActive() then return true end
+    local ok,started=pcall(StartOptions)
     if not ok or not started then P.Stop();return false end
     return true
 end
 function P.StopOptions()
-    if optionsOwned then P.Stop() end
+    P.Stop()
 end

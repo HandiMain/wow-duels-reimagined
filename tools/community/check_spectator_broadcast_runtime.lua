@@ -281,26 +281,23 @@ local introDriver=events.STOP_TIMER_OF_TYPE
 assert(not I.IsActive())
 assert(loadfile("addon/DuelsReimagined/UI/SpectatorPreview.lua"))("DR",ns)
 local P=assert(ns.SpectatorPreview)
-assert(not P.Start(6))
-combat=true;assert(not P.Start(5));combat=false
-assert(P.Start(5) and P.IsActive())
+assert(not P.Start and not P.TogglePause and not I.Preview and not I.StopPreview)
+combat=true;assert(not P.ShowOptions());combat=false
+assert(P.ShowOptions() and P.IsActive() and not I.IsActive())
 local rehearsal=events.DUEL_REQUESTED
-assert(rehearsal and rehearsal.OnUpdate)
+assert(rehearsal and not rehearsal.OnUpdate)
 local function Rows()
     local n=0
     for _,f in ipairs(frames) do if f.previewID and f.shown then n=n+1 end end
     return n
 end
-assert(Rows()==10 and I.IsActive())
-local previewRow
-for _,f in ipairs(frames) do if f.previewID=="preview:1:1" then previewRow=f end end
+assert(Rows()==10)
+local previewRow,previewLast
+for _,f in ipairs(frames) do
+    if f.previewID=="preview:1:1" then previewRow=f end
+    if f.previewID=="preview:1:5" then previewLast=f end
+end
 local previewScale=assert(previewRow).scale
-assert(previewRow.alpha==0,"intro masks duplicate preview cards")
-local modelCount=0
-for _,f in ipairs(frames) do if f.kind=="PlayerModel" and f.modelUnit=="player" then modelCount=modelCount+1 end end
-assert(modelCount==10,"ten pooled model stand-ins")
-local previewLast
-for _,f in ipairs(frames) do if f.previewID=="preview:1:5" then previewLast=f end end
 local lastY=assert(previewLast).points[1][5]
 Settings.Set("spectatorCardSpacing",0)
 assert(P.IsActive() and previewLast.points[1][5]>lastY and previewRow.scale==previewScale)
@@ -310,23 +307,12 @@ Settings.Set("spectatorCardScale",1)
 assert(P.IsActive() and previewRow.scale>previewScale and Rows()==10)
 Settings.Reset("spectatorCardScale")
 assert(math.abs(previewRow.scale-previewScale)<.00001 and P.IsActive())
-rehearsal.OnUpdate(rehearsal,6)
-assert(I.IsActive())
-rehearsal.OnUpdate(rehearsal,3)
-assert(not I.IsActive(),"introduction hides at one second")
-assert(previewRow.alpha==1,"card opacity restored")
-for _,f in ipairs(frames) do if f.kind=="PlayerModel" then assert(not f.modelUnit and not f.shown,"models cleared") end end
-assert(P.TogglePause());rehearsal.OnUpdate(rehearsal,1);assert(P.TogglePause())
-assert(P.Start(1) and Rows()==2 and I.IsActive())
-assert(P.Start(3) and Rows()==6 and I.IsActive())
 rehearsal.OnEvent(rehearsal,"DUEL_REQUESTED")
-assert(not P.IsActive() and not rehearsal.OnUpdate and not I.IsActive(),"preview cleanup")
-assert(P.Start(5))
+assert(not P.IsActive() and not rehearsal.OnUpdate and not events.DUEL_REQUESTED)
+assert(P.ShowOptions())
 Settings.Set("spectatorBroadcastEnabled",false)
-assert(not P.IsActive() and not rehearsal.OnUpdate and not P.Start(5))
+assert(not P.IsActive() and not P.ShowOptions())
 Settings.Reset("spectatorBroadcastEnabled")
-assert(P.Start(5));P.StopOptions();assert(P.IsActive(),"manual rehearsal not owned by Options")
-P.Stop();assert(not P.IsActive())
 assert(P.ShowOptions() and P.IsActive() and Rows()==10 and not I.IsActive())
 assert(not rehearsal.OnUpdate,"settings snapshot does not poll")
 local settingsScore
@@ -390,10 +376,12 @@ active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
 -- reduced-motion behavior, and cleanup, rather than only a mocked fade.
 assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DR",ns)
 local motionDriver=frames[#frames]
-assert(P.Start(5) and I.IsActive())
+active=true;root.state="prematch";root:InitUnitFrames()
+timer.type=0;timer.isFree=false;timer.time=10
+StartTimer_SetTexNumbers(timer);assert(I.IsActive())
 local stageModel
 for _,f in ipairs(frames) do
-    if f.kind=="PlayerModel" and f.modelUnit=="player" then stageModel=f;break end
+    if f.kind=="PlayerModel" and f.modelUnit=="a" then stageModel=f;break end
 end
 assert(stageModel)
 local slot=stageModel.parent
@@ -411,40 +399,33 @@ assert(slot.parent.points[1][4]~=initialX)
 motionDriver.OnUpdate(motionDriver,.55)
 assert(slot.scale==1 and slot.alpha==1 and stageModel.alpha==1)
 assert(ns.Motion.GetRuntimeState().active==1,"only visible ambient loop remains")
-rehearsal.OnUpdate(rehearsal,9)
+timer.time=1;StartTimer_SetTexNumbers(timer)
 assert(I.IsActive(),"exit is animated")
 motionDriver.OnUpdate(motionDriver,.24)
 assert(not I.IsActive() and not motionDriver.OnUpdate and ns.Motion.GetRuntimeState().active==0)
 assert(not stageModel.modelUnit and not stageModel.shown)
-assert(previewRow.alpha==1)
-P.Stop()
+assert(a.alpha==1 and b.alpha==1)
 Settings.Set("reduceMotion",true)
-assert(P.Start(5) and I.IsActive())
+timer.time=10;StartTimer_SetTexNumbers(timer);assert(I.IsActive())
 assert(ns.Motion.GetRuntimeState().active==0 and slot.scale==1 and slot.alpha==1)
-P.Stop()
+I.Hide()
 assert(not I.IsActive() and not motionDriver.OnUpdate)
+assert(I.GetDiagnosticResources().activeModels==0 and I.GetDiagnosticResources().maskedRows==0)
 Settings.Reset("reduceMotion")
--- Forever rehearsal only: no native commentator driver or timer hooks.
+active=false;d.OnEvent(d,"PLAYER_ENTERING_WORLD")
+-- Forever never installs the Retail-only preview or cinematic owners.
 ns.Client.IsRetail=function() return false end
 active=true
 local originalNativeDriver=events.COMMENTATOR_ENTER_WORLD
 local originalNumbers=StartTimer_SetTexNumbers
+local before=#frames
+ns.SpectatorIntro=nil;ns.SpectatorPreview=nil
 assert(loadfile("addon/DuelsReimagined/UI/SpectatorBroadcast.lua"))("DR",ns)
 assert(not ns.SpectatorBroadcast.IsLive())
 assert(events.COMMENTATOR_ENTER_WORLD==originalNativeDriver)
 assert(loadfile("addon/DuelsReimagined/UI/SpectatorIntro.lua"))("DR",ns)
-assert(StartTimer_SetTexNumbers==originalNumbers)
-C_Spell=nil
-GetSpellTexture=function(id) return id end
-CLASS_ICON_TCOORDS={MAGE={0,.25,0,.25},PALADIN={.25,.5,0,.25}}
 assert(loadfile("addon/DuelsReimagined/UI/SpectatorPreview.lua"))("DR",ns)
-local forever=ns.SpectatorPreview
-assert(not forever.ShowOptions(),"Retail-only options preview")
-assert(forever.Start(1) and ns.SpectatorIntro.IsActive())
-forever.Stop()
-assert(not forever.IsActive() and not ns.SpectatorIntro.IsActive())
+assert(not ns.SpectatorIntro and not ns.SpectatorPreview and #frames==before)
+assert(StartTimer_SetTexNumbers==originalNumbers and not events.DUEL_REQUESTED)
 assert(ns.Motion.GetRuntimeState().active==0)
-assert(not events.DUEL_REQUESTED,"hidden preview removes event subscription")
-assert(forever.GetDiagnosticResources().activeRows==0 and not forever.GetDiagnosticResources().driver)
-assert(ns.SpectatorIntro.GetDiagnosticResources().activeModels==0 and ns.SpectatorIntro.GetDiagnosticResources().maskedRows==0)
-print("Spectator mock geometry, pooling, identity, fallback, preview, countdown, cinematic motion and Forever rehearsal lifecycle: PASS")
+print("Spectator mock geometry, pooling, identity, fallback, static settings preview, native countdown, cinematic motion and Forever isolation: PASS")

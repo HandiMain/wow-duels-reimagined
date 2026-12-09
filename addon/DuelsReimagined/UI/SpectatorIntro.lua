@@ -1,10 +1,10 @@
 local _,ns=...
 -- SP12: presentation only. The native countdown owns timing and numbers.
 local V=ns.SpectatorBroadcast
-if not V then return end
+if not V or not ns.Client.IsRetail() then return end
 local I={};ns.SpectatorIntro=I
 local S,Style,C=ns.RuntimeSafety,ns.Style,ns.Style.color
-local root,canvas,panels,caption,heading,simNumber,simLabel,center,halo,scene
+local root,canvas,panels,caption,heading,center,halo,scene
 local mode,liveTimer,deadline,fade,hookedNumbers,hookedFree,lastDigit
 local ambientKey,pulseKey={},{}
 local function Clamp(v) return math.max(0,math.min(1,v)) end
@@ -239,9 +239,6 @@ local function Build()
     local ring=Part(center,"ring","BACKGROUND");ring:SetAllPoints(center)
     halo=Glow(center,"ARTWORK");halo:SetSize(176,164);halo:SetPoint("CENTER")
     halo:SetVertexColor(.86,.59,.22,.48);halo:SetAlpha(.35)
-    simNumber=Label(center,96,GOLD,"display");simNumber:SetPoint("CENTER")
-    simLabel=Label(canvas,10,C.muted);simLabel:SetText(Tr("SOLO PREVIEW - SIMULATED"))
-    simLabel:SetPoint("BOTTOM",canvas,"BOTTOM",0,14)
     root:HookScript("OnSizeChanged",function() if mode then I.Relayout() end end)
 end
 function I.Relayout()
@@ -284,7 +281,6 @@ function I.Hide()
     end
 end
 function I.StopLive() if mode=="live" then I.Hide() end end
-function I.StopPreview() if mode=="preview" then I.Hide() end end
 function I.IsActive() return mode~=nil and root and root:IsShown() end
 function I.GetDiagnosticResources()
     local models,active,masked=0,0,0
@@ -322,8 +318,7 @@ local function Pulse(digit)
         if not mode or fade then return end
         local punch=1-v
         halo:SetAlpha(.28+.52*punch)
-        -- Only our simulated number is scaled. The real Blizzard
-        -- digits already have their own animation and stay untouched.
+        -- Pulse our own ring only; Blizzard digits remain untouched.
         center:SetScale(1+.055*punch)
     end
     if ns.Motion then ns.Motion.Value(pulseKey,0,1,.30,Paint) else Paint(nil,1) end
@@ -372,7 +367,6 @@ local function Render(teamNames,rosters,nextMode)
             else ClearModel(row) end
         end
     end
-    simNumber:SetShown(mode=="preview");simLabel:SetShown(mode=="preview")
     I.Relayout()
     if not mode then return false end
     root:Show()
@@ -467,14 +461,6 @@ local function Install()
         hookedFree=pcall(hooksecurefunc,_G,"FreeTimerTrackerTimer",function(timer)
             if timer==liveTimer then I.StopLive() end
         end)
-    end
-end
-function I.Preview(teamNames,rosters,digit)
-    if not Enabled() or V.IsLive() then I.StopPreview();return end
-    if digit<=1 then if mode=="preview" then FadeOut() end;return end
-    if digit>10 then I.StopPreview();return end
-    if Render(teamNames,rosters,"preview") then
-        simNumber:SetText(tostring(digit));Pulse(digit)
     end
 end
 local driver=CreateFrame("Frame")
