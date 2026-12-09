@@ -72,6 +72,8 @@ def collect(ref):
     if set(data) != set(tracked):
         raise ValueError("Archive omitted tracked files")
     files = {tracked[k]: v for k, v in data.items()}
+    for name, content in files.items():
+        validate_payload(name, content)
     toc = files[FOLDER + "DuelsReimagined.toc"].decode("utf-8-sig")
     listed = [line.strip().split(" [", 1)[0].replace("\\", "/")
               for line in toc.splitlines()
@@ -80,6 +82,15 @@ def collect(ref):
     if len(listed) != len(set(listed)) or set(listed) != actual:
         raise ValueError("TOC and packaged Lua inventory differ")
     return sha, files
+
+
+def validate_payload(name, content):
+    # git archive returns committed bytes, not hydrated LFS objects. A
+    # syntactically valid ZIP must not disguise a missing runtime asset.
+    if not content:
+        raise ValueError("Empty package member: " + name)
+    if content.startswith(b"version https://git-lfs.github.com/spec/v1\n"):
+        raise ValueError("Unhydrated Git LFS pointer: " + name)
 
 
 def build(ref, output):

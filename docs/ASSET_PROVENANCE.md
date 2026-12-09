@@ -248,3 +248,19 @@ Media/Skin/TournamentJourneyAtlas.png: 256×128 indexed transparent PNG, 4587 by
 ### H11 matched banner artwork — 2026-12-06
 
 `Media/Skin/TournamentJourneyBanner.png` is a 512×128 indexed PNG (23,671 bytes; SHA256 `70fbb473e9148faf186aa14fdb5e00ffd3749805f9b800405495aca149ade31b`, Git blob `b9601185b3dcf2bf8142b1a19a388b82f6b1c0f0`). Source: owner-approved H11 concept 1583728c-ae3b-4c00-aaae-13e19855fb4a, reopened original 1672×941 image. Two text-free camp-scene crops separated into 352×128 and 160×128 regions, Lanczos resized, smoothly blended into a common (19,16,24) purple ground, 96-color palette. Decoded and visually inspected locally, complete Git blob SHA matches the local PNG. No sample lettering, buttons, portraits or copied reference-addon assets. Existing progression atlas retained. Supersedes the interim overview-scene reuse in ab5be51368c30e88e2aa0427363604ce96c1ba1b; preserves its centered geometry and action layout. Live appearance pending.
+
+## Distribution rights checkpoint — 2026-12-09
+
+Source inspection at fd4b377af7c7b47ef096cb3f5d9ebe4064207b04. This is a release hold, not a declaration that all media are licensed. No new media acquired or copied.
+
+| Main-addon audio | Git blob | Public redistribution status |
+|---|---|---|
+| Media/Sounds/CountdownTick.mp3 | 20255e7347b6761b443efceccd4918fb30fc77da | Source and permission evidence still needed |
+| Media/Sounds/Notifications/Achievement.mp3 | ef355c8d9ba8721fad79df44a03f581bfdb0be81 | User-supplied; public rights not established |
+| Media/Sounds/Notifications/General.mp3 | 6cd6a693a28d882b1f99ebfcb085096cc3b27d1a | User-supplied; private implementation approved, public rights not established |
+| Media/Sounds/Notifications/RankPromotion.mp3 | 80476e35942961d0dd732b78d81fc4637239c927 | Source and permission evidence still needed |
+| Media/Sounds/Notifications/Warning.mp3 | 11bf2980e268ab6d738878d92a28429ae11f030e | Source and permission evidence still needed |
+
+Optional DuelsReimagined_SoundPacks is a separate development addon: 412 Ogg files, including 381 countdown clips (127 named packs), five fight cues, seven defeat, ten victory and nine interface cues. The manifest contains names referring to third-party games and performers; neither those labels nor possession of audio files establishes a right to redistribute. The root GPL text does not grant rights to recordings owned by others. Do not publish this optional addon or assume third-party audio is included in the main GPL grant. Obtain specific rights or use cleared replacements with owner approval. Do not delete existing development files, rewrite Git history or repackage audio as part of this audit. Repository access itself is separate from releasing ZIPs; owner must review existing public exposure as well as future releases.
+
+Direct reference review: Polestar 0.4.4.1 Polestar.toc lines 22–33 and LICENSE lines 1–14, 51–53 explicitly identify GPL-3.0-only and separate third-party material. The two historically reused control textures are already recorded above; retain notices and corresponding source obligations. EllesmereUI 9.9.6 license.txt lines 1–5 reserves rights in its own material; this audit copies no reference code, fonts, textures or sounds. Review recorded permissions and all remaining artwork before public approval. The existing private package embeds LICENSE.txt and ASSET_PROVENANCE.md, but package integrity is not rights clearance.
