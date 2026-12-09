@@ -1232,7 +1232,7 @@ function Style.RecordsCompactButton(parent,kind)
     local face=MenuTexture(parent,PLATE_ROOT.."RecordsCompact.png","BACKGROUND",1)
     MenuUV(face,x,y,w,h,256,128)
     face:SetAllPoints(parent)
-    return RecordsCommandFeedback(face)
+    return RecordsCommandFeedback({SetTint=function(_,r,g,b) face:SetVertexColor(r,g,b,1) end})
 end
 
 function Style.RecordsCommandSearch(parent)

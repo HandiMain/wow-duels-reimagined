@@ -53,7 +53,7 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertIn("RecordsCommandFeedback(Style.RecordsCommandSurface(parent,anchor,capWidth or",style)
         self.assertEqual(style.count("local function RecordsCommandFeedback("),1)
         self.assertEqual(style.count("function Style.RecordsCompactButton("),1)
-        self.assertIn("return RecordsCommandFeedback(face)",style)
+        self.assertIn("return RecordsCommandFeedback({SetTint=function(_,r,g,b) face:SetVertexColor(r,g,b,1) end})",style)
         self.assertIn("Style.RecordsCommandButton(header,scaleShell,17,2)",window)
         self.assertNotIn("recordsCommand = {",style)
         self.assertIn('commandHover,commandChosen,commandFlash=Style.RecordsCompactButton(b,name=="Close" and "close" or "utility")',header)
