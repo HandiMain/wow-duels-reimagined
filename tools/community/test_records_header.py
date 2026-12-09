@@ -3,6 +3,8 @@ from pathlib import Path
 import hashlib
 import struct
 import unittest
+import shutil
+import subprocess
 
 A = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 
@@ -38,6 +40,13 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertIn("face:SetAllPoints(parent)",body)
         self.assertNotIn("Style.RecordsCommandSurface(",body)
         self.assertNotIn("Style.Plate(",body)
+
+    def test_compact_constructor_runtime(self):
+        lua=next((x for x in ("lua5.1","lua","texlua") if shutil.which(x)),None)
+        if lua is None:
+            self.skipTest("Lua executable not installed")
+        script=A.parents[1]/"tools/community/check_records_compact.lua"
+        subprocess.run([lua,str(script),str(A/"UI/Style.lua")],check=True)
 
     def test_scope_and_controls(self):
         style,window,header = ((A / p).read_text() for p in ("UI/Style.lua","UI/Window.lua","UI/Header.lua"))

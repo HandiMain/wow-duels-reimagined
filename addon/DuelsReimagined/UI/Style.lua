@@ -1228,7 +1228,10 @@ end
 -- The native button still owns its hit rectangle, glyphs and actions.
 local compactCommandFaces={utility={2,2,80,56},language={86,2,112,56},close={2,62,64,64}}
 function Style.RecordsCompactButton(parent,kind)
-    local x,y,w,h=unpack(assert(compactCommandFaces[kind],"Unknown compact header face"))
+    -- assert returns all its arguments on success; do not pass its
+    -- diagnostic string as unpack's optional starting index.
+    local spec=assert(compactCommandFaces[kind],"Unknown compact header face")
+    local x,y,w,h=unpack(spec)
     local face=MenuTexture(parent,PLATE_ROOT.."RecordsCompact.png","BACKGROUND",1)
     MenuUV(face,x,y,w,h,256,128)
     face:SetAllPoints(parent)
