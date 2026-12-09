@@ -266,6 +266,8 @@ local autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Auto
     "Fade the window during movement; restore it when you stop.", -64, false)
 local reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
     "Shorten or skip UI animation while retaining visual feedback.", -119, false)
+behaviorCard.festiveThemeRow=AddToggle(behaviorCard,"interface","festiveTheme","Festive themes",
+    "Automatically decorate Duels Reimagined during seasonal celebrations.",-174,false)
 local hudEnabledRow=AddToggle(hudCard,"widget","duelHUDEnabled","Show Duel Widget",
     "Show the independent duel companion, separate from the floating access icon.",-90,false)
 local hudLockRow=AddToggle(hudCard,"widget","duelHUDLocked","Lock position",
@@ -708,7 +710,7 @@ do
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
-            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(notificationsCard.featureHints),
+            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(behaviorCard.festiveThemeRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(notificationsCard.featureHints),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),

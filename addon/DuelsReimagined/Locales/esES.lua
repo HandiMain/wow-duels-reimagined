@@ -2754,5 +2754,8 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="Tu porcentaje de victorias subió %d puntos porcentuales respecto a los %d anteriores.",
     ["Zones"]="Zonas",
     ["vs. %s"]="contra %s",
+    ["Festive themes"]="Temas festivos",
+    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="Decora automáticamente Duels Reimagined durante las fiestas de temporada.",
+    ["WINTER VEIL CLASSIC"]="FESTIVAL DE INVIERNO",
 }
 assert(ns.Localization.Register("esES",entries),"Invalid esES localization catalog")

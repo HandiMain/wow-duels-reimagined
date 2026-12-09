@@ -2754,5 +2754,8 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="Доля побед выросла на %d процентных пунктов по сравнению с предыдущими %d.",
     ["Zones"]="Зоны",
     ["vs. %s"]="против %s",
+    ["Festive themes"]="Праздничное оформление",
+    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="Автоматически украшать Duels Reimagined во время сезонных праздников.",
+    ["WINTER VEIL CLASSIC"]="ЗИМНИЙ ПОКРОВ",
 }
 assert(ns.Localization.Register("ruRU",entries),"Invalid ruRU localization catalog")

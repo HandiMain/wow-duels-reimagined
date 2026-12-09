@@ -2754,5 +2754,8 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="Sua taxa de vitórias subiu %d pontos percentuais em relação aos %d anteriores.",
     ["Zones"]="Zonas",
     ["vs. %s"]="contra %s",
+    ["Festive themes"]="Temas festivos",
+    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="Decora automaticamente Duels Reimagined durante as celebrações sazonais.",
+    ["WINTER VEIL CLASSIC"]="VÉU DE INVERNO",
 }
 assert(ns.Localization.Register("ptBR",entries),"Invalid ptBR localization catalog")

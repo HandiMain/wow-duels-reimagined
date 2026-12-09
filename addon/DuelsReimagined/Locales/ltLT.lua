@@ -2754,5 +2754,8 @@ local entries={
     ["vs. %s"]="prieš %s",
     ["vs. first shown match"]="Palyginti su pirma rodoma kova",
     ["your opponent"]="tavo varžovas",
+    ["Festive themes"]="Šventinė išvaizda",
+    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="Automatiškai papuošti Duels Reimagined per sezonines šventes.",
+    ["WINTER VEIL CLASSIC"]="ŽIEMOS ŠVENTĖ",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

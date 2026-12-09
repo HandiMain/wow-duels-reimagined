@@ -209,6 +209,7 @@ local brandArea = CreateFrame("Frame", nil, header)
 brandArea:SetSize(390, 70)
 brandArea:SetPoint("LEFT", header, "LEFT", 14, 0)
 brandArea:EnableMouse(false)
+Window.brandArea=brandArea -- seasonal art uses the existing adaptive brand slot
 
 local brandDrag = CreateFrame("Frame", nil, brandArea)
 brandDrag:SetAllPoints(brandArea)
@@ -250,9 +251,10 @@ local brandScale,brandAmount,brandPhase=0,0,0
 local brandHoverKey,brandSweepKey={},{}
 local brandDragging=false
 local function BrandReduced()
-    return ns.Settings and ns.Settings.Get("reduceMotion")==true
+    return brandArea.festiveBrand or ns.Settings and ns.Settings.Get("reduceMotion")==true
 end
 local function DrawBrand()
+    if brandArea.festiveBrand then return end
     local reduced=BrandReduced()
     local amount=reduced and 0 or brandAmount
     local phase=reduced and 0 or brandPhase
@@ -321,6 +323,10 @@ end)
 -- The name and sword emblem are product branding; only the slogan is
 -- translatable. In English, keep the exact original logo and sweep.
 function Window.PaintBrandCaption()
+    if brandArea.festiveBrand then
+        if brandArea.localizedTagline then brandArea.localizedTagline:Hide() end
+        return
+    end
     local caption=L("YOUR DUELING HUB")
     local translated=caption~="YOUR DUELING HUB" and caption~=""
     local label=brandArea.localizedTagline
@@ -353,6 +359,23 @@ local function FitBrand(_, width)
     DrawBrand()
 end
 brandArea:SetScript("OnSizeChanged", FitBrand)
+-- Restore the exact existing artwork and localized caption on disable;
+-- the seasonal layer never replaces the header's input or layout owner.
+function Window.SetFestiveBrand(enabled)
+    enabled=enabled==true
+    if (brandArea.festiveBrand==true)==enabled then return end
+    brandArea.festiveBrand=enabled
+    ResetBrand()
+    swordBrand:SetShown(not enabled)
+    exactBrand:SetShown(not enabled)
+    swordLight:SetShown(not enabled)
+    for _,band in ipairs(sweepBands)do band:Hide()end
+    if enabled then
+        if brandArea.localizedTagline then brandArea.localizedTagline:Hide()end
+    else
+        FitBrand(brandArea,brandArea:GetWidth())
+    end
+end
 function Window.RefreshBrandLanguage()
     FitBrand(brandArea,brandArea:GetWidth())
 end

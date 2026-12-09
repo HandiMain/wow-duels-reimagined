@@ -2754,5 +2754,8 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="승률이 이전 구간 대비 %d퍼센트포인트 상승했습니다 (이전 %d경기).",
     ["Zones"]="지역",
     ["vs. %s"]="vs. %s",
+    ["Festive themes"]="축제 테마",
+    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="계절 축제 기간에 Duels Reimagined를 자동으로 꾸밉니다.",
+    ["WINTER VEIL CLASSIC"]="겨울맞이 축제",
 }
 assert(ns.Localization.Register("koKR",entries),"Invalid koKR localization catalog")

@@ -2754,5 +2754,8 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="Votre taux de victoire a augmenté de %d points de pourcentage par rapport aux %d précédents.",
     ["Zones"]="Zones",
     ["vs. %s"]="contre %s",
+    ["Festive themes"]="Thèmes festifs",
+    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="Décore automatiquement Duels Reimagined pendant les fêtes saisonnières.",
+    ["WINTER VEIL CLASSIC"]="VOILE D’HIVER",
 }
 assert(ns.Localization.Register("frFR",entries),"Invalid frFR localization catalog")

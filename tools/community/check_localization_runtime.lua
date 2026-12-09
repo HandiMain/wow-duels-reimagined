@@ -1584,7 +1584,10 @@ do
     local baselineCount=0
     for _ in pairs(baseline)do baselineCount=baselineCount+1 end
     -- Two obsolete companion-install strings replaced; one sound-enable hint added.
-    assert(baselineCount==2753,"Lithuanian inventory changed; re-audit all catalogs")
+    assert(baselineCount==2756,"Lithuanian inventory changed; re-audit all catalogs")
+    for _,key in ipairs({"Festive themes","Automatically decorate Duels Reimagined during seasonal celebrations.","WINTER VEIL CLASSIC"})do
+        assert(type(baseline[key])=="string" and baseline[key]~="","missing festive theme text: "..key)
+    end
     for _,key in ipairs({"Play optional paper sounds for deliberate menu actions.","Bundled interface sounds are unavailable.","Enable Interface sounds first."}) do
         assert(type(baseline[key])=="string" and baseline[key]~="","missing bundled sound text: "..key)
     end
