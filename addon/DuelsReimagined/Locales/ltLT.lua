@@ -1,6 +1,15 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Development notes. This build has not been released."]="Kūrimo pastabos. Ši versija dar neišleista.",
+    ["DEVELOPMENT NOTES"]="KŪRIMO PASTABOS",
+    ["Player testing build"]="Žaidėjų testavimo versija",
+    ["Combat safety and interface reliability improvements."]="Patobulinta kovos sauga ir sąsajos patikimumas.",
+    ["Combat safety"]="Kovos sauga",
+    ["Duel range checks now wait until combat ends."]="Dvikovos atstumas tikrinamas tik pasibaigus kovai.",
+    ["Interface performance"]="Sąsajos našumas",
+    ["Reduced redundant page refreshes and model loading."]="Sumažintas perteklinis puslapių atnaujinimas ir modelių įkėlimas.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="Reitinginių dvikovų sezonas prasidės 2026 m. gruodžio 25 d. 00:00 UTC.",
     ["Match introduction"]="Rungtynių pristatymas",
     ["Enable match introduction"]="Įjungti rungtynių pristatymą",
     ["Reveal both teams during the final 10-second countdown."]="Pristatyk abi komandas per paskutines 10 sekundžių iki kovos.",

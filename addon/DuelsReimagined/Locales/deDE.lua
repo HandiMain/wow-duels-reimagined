@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="Entwicklungsnotizen. Dieser Build wurde noch nicht veröffentlicht.",
+    ["DEVELOPMENT NOTES"]="ENTWICKLUNGSNOTIZEN",
+    ["Player testing build"]="Build für Spielertests",
+    ["Combat safety and interface reliability improvements."]="Verbesserungen bei Kampfsicherheit und Zuverlässigkeit der Oberfläche.",
+    ["Combat safety"]="Kampfsicherheit",
+    ["Duel range checks now wait until combat ends."]="Die Duellreichweite wird erst nach Kampfende geprüft.",
+    ["Interface performance"]="Leistung der Oberfläche",
+    ["Reduced redundant page refreshes and model loading."]="Weniger unnötige Seitenaktualisierungen und Modellladevorgänge.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="Die Ranglistensaison beginnt am 25. Dezember 2026 um 00:00 UTC.",
     ["Match introduction"]="Matchvorstellung",
     ["Enable match introduction"]="Matchvorstellung aktivieren",
     ["Reveal both teams during the final 10-second countdown."]="Zeige beide Teams während der letzten 10 Sekunden vor Matchbeginn.",

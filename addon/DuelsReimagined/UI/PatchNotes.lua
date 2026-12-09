@@ -10,8 +10,8 @@ local Motion, Search, Settings = ns.Motion, ns.Search, ns.Settings
 local C, Window = Style.color, ns.Window
 
 -- One author-reviewed release catalogue owns the left version rail, selected
--- hero, summaries, entry cards and Search targets. Neither this UI nor the
--- demo test records invent an addon version or an actual release.
+-- hero, summaries, entry cards and Search targets. Development records
+-- are explicitly distinguished from approved public releases.
 local releases = ns.PatchNotesData or {}
 local byKey = {}
 for index, release in ipairs(releases) do
@@ -191,7 +191,9 @@ for index, release in ipairs(releases) do
     Widgets.PressFeedback(button, hover)
     ns.Tooltips.Bind(button, function()return {
         title = Fmt("%s — %s",release.version or Tr("Update"),Tr(release.navTitle or "")),
-        detail = Tr(release.demo == false and "Release notes. Select to read this version." or "Fictional demo patch notes. Select to read this version."),
+        detail = Tr(release.candidate and "Development notes. This build has not been released."
+            or release.demo == false and "Release notes. Select to read this version."
+            or "Fictional demo patch notes. Select to read this version."),
     }end)
     versions[index] = { frame=button, selected=selected, dot=dot,
         archiveArrow=archiveArrow, archived=archived,
@@ -414,9 +416,7 @@ end)
 ns.Tooltips.Bind(relatedButton, function()return {
     title=Tr("Related setting"), detail=Tr("Open a setting mentioned in this update."),
 }end)
-local legal = BindText(Style.Text(canvas,
-    "Demo content only — not an actual changelog or released addon version.",
-    11, C.muted),"Demo content only — not an actual changelog or released addon version.")
+local legal = Style.Text(canvas, "", 11, C.muted)
 legal:SetJustifyH("CENTER")
 
 local selectedIndex = 1
@@ -461,8 +461,12 @@ local function Layout()
     versionBadge:SetPoint("TOPLEFT", banner, "TOPLEFT",
         compact and 188 or 246, compact and -107 or -79)
     local date = activeRelease and activeRelease.date or Tr("Date not set")
-    local demo = not activeRelease or activeRelease.demo ~= false
-    local kind = Tr(demo and "DEMO NOTES" or "RELEASE NOTES")
+    local candidate = activeRelease and activeRelease.candidate == true
+    local demo = not activeRelease or (not candidate and activeRelease.demo ~= false)
+    local kind = Tr(candidate and "DEVELOPMENT NOTES" or demo and "DEMO NOTES" or "RELEASE NOTES")
+    legal:SetShown(candidate or demo)
+    legal:SetText(Tr(candidate and "Development notes. This build has not been released."
+        or demo and "Demo content only — not an actual changelog or released addon version." or ""))
     bannerDate:SetText(not compact and demo and Fmt("%s  •  %s  •  Fictional test update",date,kind) or Fmt("%s  •  %s",date,kind))
     if compact then
         summarySeparator:Hide()

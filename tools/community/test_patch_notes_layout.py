@@ -52,7 +52,10 @@ class PatchNotesLayoutTests(unittest.TestCase):
         self.assertIn('for index, release in ipairs(ns.PatchNotesData or {})', NAV)
 
     def test_template_keeps_demo_and_live_release_metadata_distinct(self):
-        self.assertEqual(DATA.count("demo = true"), 6)
+        self.assertEqual(DATA.count("candidate = true"), 1)
+        self.assertNotIn("demo-patch-", DATA)
+        self.assertIn('activeRelease.candidate == true', PAGE)
+        self.assertIn('legal:SetShown(candidate or demo)', PAGE)
         self.assertIn('overview =', DATA)
         self.assertIn('highlights = {', DATA)
         self.assertIn('release.demo == false', PAGE)

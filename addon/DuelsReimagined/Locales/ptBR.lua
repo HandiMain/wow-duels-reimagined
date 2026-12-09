@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="Notas de desenvolvimento. Esta versão ainda não foi publicada.",
+    ["DEVELOPMENT NOTES"]="NOTAS DE DESENVOLVIMENTO",
+    ["Player testing build"]="Versão de teste para jogadores",
+    ["Combat safety and interface reliability improvements."]="Melhorias na segurança em combate e na confiabilidade da interface.",
+    ["Combat safety"]="Segurança em combate",
+    ["Duel range checks now wait until combat ends."]="O alcance do duelo só é verificado fora de combate.",
+    ["Interface performance"]="Desempenho da interface",
+    ["Reduced redundant page refreshes and model loading."]="Menos atualizações de páginas e carregamentos de modelos desnecessários.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="A temporada ranqueada começa em 25 de dezembro de 2026 às 00:00 UTC.",
     ["Match introduction"]="Apresentação da partida",
     ["Enable match introduction"]="Ativar apresentação da partida",
     ["Reveal both teams during the final 10-second countdown."]="Apresente as duas equipes nos últimos 10 segundos da contagem regressiva.",

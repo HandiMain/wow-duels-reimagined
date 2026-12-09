@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored frFR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="Notes de développement. Cette version n’a pas encore été publiée.",
+    ["DEVELOPMENT NOTES"]="NOTES DE DÉVELOPPEMENT",
+    ["Player testing build"]="Version de test pour les joueurs",
+    ["Combat safety and interface reliability improvements."]="Amélioration de la sécurité en combat et de la fiabilité de l’interface.",
+    ["Combat safety"]="Sécurité en combat",
+    ["Duel range checks now wait until combat ends."]="La portée du duel n’est vérifiée qu’en dehors du combat.",
+    ["Interface performance"]="Performances de l’interface",
+    ["Reduced redundant page refreshes and model loading."]="Réduction des actualisations et chargements de modèles superflus.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="La saison classée débute le 25 décembre 2026 à 00:00 UTC.",
     ["Match introduction"]="Présentation du match",
     ["Enable match introduction"]="Activer la présentation du match",
     ["Reveal both teams during the final 10-second countdown."]="Présentez les deux équipes pendant les 10 dernières secondes du compte à rebours.",

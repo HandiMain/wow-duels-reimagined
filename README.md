@@ -6,9 +6,11 @@ Duels Reimagined is an upcoming in-game companion built around memorable duels, 
 
 We're designing it with **World of Warcraft: Forever** and **Retail** in mind.
 
-**Current status:** In design. There is no playable download yet.
+**Current status:** Pre-release development and private player testing. There is no public release package yet.
 
-Features and supported game versions will be confirmed as development progresses.
+The project targets World of Warcraft: Forever and Retail. War Games are Retail-only. Local duel history, Combat Review, and the ranked and multiplayer systems are implemented; live verification and release checks are still in progress.
+
+The first public release is targeted for December 25, 2026, subject to successful final testing. Development builds are not public releases.
 
 ## License
 

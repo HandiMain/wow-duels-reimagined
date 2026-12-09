@@ -83,9 +83,9 @@ for _, section in ipairs(sections) do
         for index, release in ipairs(ns.PatchNotesData or {}) do
             section.pages[#section.pages + 1] = {
                 key = release.key,
-                label = release.version .. " — " .. release.navTitle,
+                label = release.candidate and release.navTitle or release.version .. " — " .. release.navTitle,
                 patchNotes = true, title = release.title,
-                subtitle = "DEMO: " .. release.summary,
+                subtitle = release.demo and ("DEMO: " .. release.summary) or release.summary,
                 newest = index == 1,
             }
         end

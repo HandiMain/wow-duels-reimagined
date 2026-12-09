@@ -1,107 +1,30 @@
 local _, ns = ...
 
--- Prototype-only version catalogue. ONE owner supplies both sidebar navigation
--- and the patch page. These are not addon versions or actual release notes.
--- Add one reviewed record at the front to populate the version rail, Search
--- and all update cards automatically. Set demo=false only for a real release.
--- Optional fields: overview, highlights={...}, entry.target=registered setting.
+-- Actual development changes only. A candidate is not a public release or
+-- an advertised semantic version. Add a released record after approval.
 ns.PatchNotesData = {
     {
-        key = "v0-1-2", id = "demo-patch-v0.1.2-interface",
-        version = "v0.1.2", navTitle = "Latest Update", demo = true,
-        title = "Test Build — Interface Refinement",
-        date = "Nov 19, 2026",
-        summary = "A more polished home for Duels updates.",
-        overview = "A focused update that refines the interface, improves core controls, and polishes key interaction flows based on ongoing testing and feedback.",
+        key = "player-testing", id = "development-2026-12-09",
+        version = "BETA", navTitle = "Latest Update", candidate = true,
+        title = "Player testing build",
+        date = "2026-12-09",
+        summary = "Combat safety and interface reliability improvements.",
+        overview = "Combat safety and interface reliability improvements.",
         highlights = {
-            "Redesigned Patch Notes experience",
-            "Clearer update summaries and change types",
-            "Improved discoverability of related settings",
+            "Combat safety",
+            "Interface performance",
+            "Ranked duels",
         },
         entries = {
-            { category = "NEW", title = "A new home for Patch Notes",
-              description = "Explore each update by version and discover related settings.",
-              symbol = "scroll" },
-            { category = "IMPROVED", title = "Minimap button controls",
-              description = "Demo preview of the widget size, transparency and compartment options.",
-              symbol = "gear", target = "setting:iconMode" },
-            { category = "POLISHED", title = "Navigation and search",
-              description = "An example of how interface refinements can be presented clearly.",
+            { category = "IMPROVED", title = "Combat safety",
+              description = "Duel range checks now wait until combat ends.",
               symbol = "swords" },
-        },
-    },
-    {
-        key = "v0-1-1", id = "demo-patch-v0.1.1-patch-notes",
-        version = "v0.1.1", navTitle = "Patch Notes", demo = true,
-        title = "Test Build — Patch Notes",
-        date = "Nov 18, 2026",
-        summary = "A sample changelog from an earlier test iteration.",
-        entries = {
-            { category = "NEW", title = "Updates have their own page",
-              description = "A dedicated changelog keeps the Hall uncluttered.",
-              symbol = "scroll" },
-            { category = "IMPROVED", title = "Better interface controls",
-              description = "Sample notes for Peek, Fold and interface preferences.",
-              symbol = "gear", target = "setting:autoPeekMoving" },
-            { category = "POLISHED", title = "Shared UI motion",
-              description = "An example update about subtle entrance and hover feedback.",
-              symbol = "swords" },
-        },
-    },
-    {
-        key = "v0-1-0", id = "demo-patch-v0.1.0-foundation",
-        version = "v0.1.0", navTitle = "Foundation", demo = true,
-        title = "Test Build — The Foundation",
-        date = "Nov 17, 2026",
-        summary = "A fictional look back at the beginning.",
-        entries = {
-            { category = "NEW", title = "The Hall",
-              description = "An example announcement for the dueling home screen.",
-              symbol = "swords" },
-            { category = "NEW", title = "Community",
-              description = "An example summary of community credits and contributions.",
-              symbol = "scroll" },
-            { category = "IMPROVED", title = "Appearance options",
-              description = "Sample notes about the addon font and color preferences.",
-              symbol = "gear", target = "setting:fontChoice" },
-        },
-    },
-    -- Fictional archive examples: exercise the compact, growing Versions rail.
-    -- They are explicitly NOT released builds or real changelog evidence.
-    {
-        key = "v0-0-9", id = "demo-patch-v0.0.9-archive",
-        version = "v0.0.9", navTitle = "Early Preview", demo = true,
-        title = "Test Build — Early Preview",
-        date = "Nov 16, 2026",
-        summary = "A fictional preview of an earlier Duels interface.",
-        entries = {
-            { category = "DEMO", title = "Sample interface polishing",
-              description = "An illustrative change for testing the version archive.",
-              symbol = "scroll" },
-        },
-    },
-    {
-        key = "v0-0-8", id = "demo-patch-v0.0.8-archive",
-        version = "v0.0.8", navTitle = "Early Layout", demo = true,
-        title = "Test Build — Early Layout",
-        date = "Nov 15, 2026",
-        summary = "A fictional earlier layout experiment.",
-        entries = {
-            { category = "DEMO", title = "Sample panel refinement",
-              description = "A placeholder demonstrating an older note format.",
+            { category = "IMPROVED", title = "Interface performance",
+              description = "Reduced redundant page refreshes and model loading.",
               symbol = "gear" },
-        },
-    },
-    {
-        key = "v0-0-7", id = "demo-patch-v0.0.7-archive",
-        version = "v0.0.7", navTitle = "First Steps", demo = true,
-        title = "Test Build — First Steps",
-        date = "Nov 14, 2026",
-        summary = "A fictional foundation for archive navigation tests.",
-        entries = {
-            { category = "DEMO", title = "Sample early changes",
-              description = "Demonstration-only notes with no gameplay claims.",
-              symbol = "swords" },
+            { category = "UPDATE", title = "Ranked duels",
+              description = "The ranked season opens December 25, 2026 at 00:00 UTC.",
+              symbol = "scroll" },
         },
     },
 }

@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="Заметки о разработке. Эта сборка ещё не выпущена.",
+    ["DEVELOPMENT NOTES"]="ЗАМЕТКИ О РАЗРАБОТКЕ",
+    ["Player testing build"]="Сборка для тестирования игроками",
+    ["Combat safety and interface reliability improvements."]="Повышена безопасность в бою и надёжность интерфейса.",
+    ["Combat safety"]="Безопасность в бою",
+    ["Duel range checks now wait until combat ends."]="Расстояние для дуэли проверяется только вне боя.",
+    ["Interface performance"]="Производительность интерфейса",
+    ["Reduced redundant page refreshes and model loading."]="Уменьшено число лишних обновлений страниц и загрузок моделей.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="Рейтинговый сезон начнётся 25 декабря 2026 года в 00:00 UTC.",
     ["Match introduction"]="Представление матча",
     ["Enable match introduction"]="Включить представление матча",
     ["Reveal both teams during the final 10-second countdown."]="Показывайте обе команды в последние 10 секунд обратного отсчёта.",

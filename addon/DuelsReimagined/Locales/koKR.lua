@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="개발 노트입니다. 이 빌드는 아직 출시되지 않았습니다.",
+    ["DEVELOPMENT NOTES"]="개발 노트",
+    ["Player testing build"]="플레이어 테스트 빌드",
+    ["Combat safety and interface reliability improvements."]="전투 중 안전성과 인터페이스 안정성을 개선했습니다.",
+    ["Combat safety"]="전투 안전성",
+    ["Duel range checks now wait until combat ends."]="결투 거리 확인은 전투가 끝난 후에만 수행됩니다.",
+    ["Interface performance"]="인터페이스 성능",
+    ["Reduced redundant page refreshes and model loading."]="불필요한 화면 갱신과 모델 로딩을 줄였습니다.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="평점제 시즌은 2026년 12월 25일 00:00 UTC에 시작됩니다.",
     ["Match introduction"]="경기 소개",
     ["Enable match introduction"]="경기 소개 활성화",
     ["Reveal both teams during the final 10-second countdown."]="마지막 10초 카운트다운 동안 양 팀을 소개합니다.",

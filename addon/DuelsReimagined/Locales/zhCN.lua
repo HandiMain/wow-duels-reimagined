@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored zhCN presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="开发说明。此版本尚未正式发布。",
+    ["DEVELOPMENT NOTES"]="开发说明",
+    ["Player testing build"]="玩家测试版本",
+    ["Combat safety and interface reliability improvements."]="改进了战斗安全性和界面稳定性。",
+    ["Combat safety"]="战斗安全性",
+    ["Duel range checks now wait until combat ends."]="仅在脱离战斗后检查决斗距离。",
+    ["Interface performance"]="界面性能",
+    ["Reduced redundant page refreshes and model loading."]="减少了不必要的页面刷新和模型加载。",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="评级赛季将于2026年12月25日00:00 UTC开启。",
     ["Match introduction"]="比赛介绍",
     ["Enable match introduction"]="启用比赛介绍",
     ["Reveal both teams during the final 10-second countdown."]="在最后10秒倒计时期间介绍双方队伍。",

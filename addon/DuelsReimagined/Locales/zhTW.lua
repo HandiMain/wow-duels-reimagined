@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="開發說明。此版本尚未正式發布。",
+    ["DEVELOPMENT NOTES"]="開發說明",
+    ["Player testing build"]="玩家測試版本",
+    ["Combat safety and interface reliability improvements."]="改善了戰鬥安全性與介面穩定性。",
+    ["Combat safety"]="戰鬥安全性",
+    ["Duel range checks now wait until combat ends."]="僅在脫離戰鬥後檢查決鬥距離。",
+    ["Interface performance"]="介面效能",
+    ["Reduced redundant page refreshes and model loading."]="減少了不必要的頁面更新與模型載入。",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="積分賽季將於2026年12月25日00:00 UTC開啟。",
     ["Match introduction"]="比賽介紹",
     ["Enable match introduction"]="啟用比賽介紹",
     ["Reveal both teams during the final 10-second countdown."]="在最後10秒倒數期間介紹雙方隊伍。",

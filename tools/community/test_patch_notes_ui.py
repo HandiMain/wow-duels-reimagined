@@ -22,22 +22,36 @@ class PatchNotesUITests(unittest.TestCase):
                          sorted(toc.index(p) for p in sequence))
         self.assertIn("## Interface: 120107, 16001", toc)
 
-    def test_single_version_data_owner_and_demo_labels(self):
+    def test_single_version_data_owner_and_candidate_labels(self):
         data = load("UI/PatchNotesData.lua")
         nav = load("UI/Navigation.lua")
         page = load("UI/PatchNotes.lua")
-        self.assertEqual(data.count('version = "v0.1.'), 3)
-        self.assertEqual(len(re.findall(r'id = "demo-patch-[^"]+"', data)), 6)
+        self.assertEqual(data.count('candidate = true'), 1)
+        self.assertNotIn('demo-patch-', data)
+        self.assertNotRegex(data, r'version = "v?\d')
+        self.assertIn('version = "BETA"', data)
+        self.assertIn('development-2026-12-09', data)
+        self.assertIn('The ranked season opens December 25, 2026 at 00:00 UTC.', data)
+        self.assertIn('release.demo and ("DEMO: " .. release.summary) or release.summary', nav)
         self.assertIn("for index, release in ipairs(ns.PatchNotesData or {})", nav)
         self.assertIn("local releases = ns.PatchNotesData or {}", page)
         self.assertNotIn('key = "latest", label = "Latest Update"', nav)
         self.assertIn('Settings.MarkPatchNotesSeen(item.data.id)', page)
         self.assertIn("if item.index == 1 then", page)
         self.assertIn("not an actual changelog", page)
-        self.assertEqual(data.count("demo = true"), 6)
+        self.assertNotIn("demo = true", data)
+        self.assertIn('activeRelease.candidate == true', page)
+        self.assertIn('legal:SetShown(candidate or demo)', page)
         self.assertIn("overview =", data)
         self.assertIn("highlights = {", data)
         self.assertIn('section.key ~= "patchnotes"', nav)
+
+    def test_candidate_notes_localized_in_every_catalog(self):
+        for locale in sorted((ADDON / "Locales").glob("*.lua")):
+            with self.subTest(locale=locale.name):
+                text = locale.read_text(encoding="utf-8")
+                for key in ("Development notes. This build has not been released.", "DEVELOPMENT NOTES", "Player testing build", "Combat safety and interface reliability improvements.", "Combat safety", "Duel range checks now wait until combat ends.", "Interface performance", "Reduced redundant page refreshes and model loading.", "The ranked season opens December 25, 2026 at 00:00 UTC."):
+                    self.assertIn('["' + key + '"]', text)
 
     def test_art_assets_and_wow_tga_headers(self):
         for name, expected in (

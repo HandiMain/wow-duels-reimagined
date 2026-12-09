@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="Note di sviluppo. Questa versione non è ancora stata pubblicata.",
+    ["DEVELOPMENT NOTES"]="NOTE DI SVILUPPO",
+    ["Player testing build"]="Versione di prova per i giocatori",
+    ["Combat safety and interface reliability improvements."]="Miglioramenti alla sicurezza in combattimento e all’affidabilità dell’interfaccia.",
+    ["Combat safety"]="Sicurezza in combattimento",
+    ["Duel range checks now wait until combat ends."]="La distanza del duello viene verificata solo fuori dal combattimento.",
+    ["Interface performance"]="Prestazioni dell’interfaccia",
+    ["Reduced redundant page refreshes and model loading."]="Ridotte le ricariche superflue delle pagine e dei modelli.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="La stagione classificata inizia il 25 dicembre 2026 alle 00:00 UTC.",
     ["Match introduction"]="Presentazione dell'incontro",
     ["Enable match introduction"]="Attiva presentazione dell'incontro",
     ["Reveal both teams during the final 10-second countdown."]="Presenta entrambe le squadre negli ultimi 10 secondi del conto alla rovescia.",

@@ -1,6 +1,15 @@
 local _,ns=...
 -- Authored esES presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Development notes. This build has not been released."]="Notas de desarrollo. Esta versión aún no se ha publicado.",
+    ["DEVELOPMENT NOTES"]="NOTAS DE DESARROLLO",
+    ["Player testing build"]="Versión de pruebas para jugadores",
+    ["Combat safety and interface reliability improvements."]="Mejoras de seguridad en combate y fiabilidad de la interfaz.",
+    ["Combat safety"]="Seguridad en combate",
+    ["Duel range checks now wait until combat ends."]="El alcance del duelo solo se comprueba fuera de combate.",
+    ["Interface performance"]="Rendimiento de la interfaz",
+    ["Reduced redundant page refreshes and model loading."]="Se reducen las actualizaciones de páginas y cargas de modelos innecesarias.",
+    ["The ranked season opens December 25, 2026 at 00:00 UTC."]="La temporada competitiva comienza el 25 de diciembre de 2026 a las 00:00 UTC.",
     ["Match introduction"]="Presentación del encuentro",
     ["Enable match introduction"]="Activar presentación del encuentro",
     ["Reveal both teams during the final 10-second countdown."]="Presenta a ambos equipos durante los últimos 10 segundos de la cuenta atrás.",
