@@ -923,6 +923,8 @@ end
 -- atlas and independent emblems. No baked lettering or per-destination plate.
 local MENU_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DRMenuPlates.png"
 local MENU_EMBLEMS="Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DRMenuEmblems.png"
+local FOOTER_EMBLEMS="Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\FooterMedallions.tga"
+local footerEmblems={book={0,0,64,64},move={64,0,64,64},patchnotes={128,0,64,64}}
 local menuPlates={sidebar={2,2,202,84},footer={2,90,164,39},close={2,133,132,39}}
 local menuEmblems={
     hall={7,3,114,42},leaderboard={135,3,114,42},matchhistory={263,3,114,42},
@@ -1166,21 +1168,17 @@ function Style.MenuButton(button,key,caption,opts)
     local selected=MenuPlate(surface,kind,-1,true)
     local hover=MenuPlate(surface,kind,0,true)
     ReflectMenuPlate(button,surface,kind)
-    local spec=menuEmblems[key]
-    local icon=MenuTexture(surface,opts.emblemTexture or (spec and MENU_EMBLEMS or "Interface\\Icons\\INV_Misc_QuestionMark"),"ARTWORK",3)
+    local medal=not primary and footerEmblems[key]
+    local spec=medal or menuEmblems[key]
+    local atlas=medal and FOOTER_EMBLEMS or MENU_EMBLEMS
+    local aw,ah=medal and 256 or 512,medal and 64 or 128
+    local icon=MenuTexture(surface,opts.emblemTexture or (spec and atlas or "Interface\\Icons\\INV_Misc_QuestionMark"),"ARTWORK",3)
     local aspect=opts.emblemAspect or 1
     if spec and not opts.emblemTexture then
-        MenuUV(icon,spec[1],spec[2],spec[3],spec[4],512,128)
+        MenuUV(icon,spec[1],spec[2],spec[3],spec[4],aw,ah)
         aspect=spec[3]/spec[4]
     elseif opts.emblemTexture and opts.emblemUV then
         icon:SetTexCoord(unpack(opts.emblemUV))
-    end
-    -- Optional native utility glyph: the same shared chrome owner draws
-    -- it on the moving button surface, never on a second hit target.
-    local glyph
-    if not primary and opts.glyph and ns.Chrome then
-        glyph=ns.Chrome.WidgetGlyph(surface,opts.glyph,20)
-        icon:Hide()
     end
     local layoutEmblem,selectionLight
     if primary and not opts.textOnly and not opts.emblemTexture then
@@ -1190,8 +1188,8 @@ function Style.MenuButton(button,key,caption,opts)
         -- Primary emblems reuse V01's existing additive texture. Footer
         -- emblems need only one static overlay, sampled from the same art.
         if not selectionLight and spec and not opts.emblemTexture then
-            local light=MenuTexture(surface,MENU_EMBLEMS,"ARTWORK",4)
-            MenuUV(light,spec[1],spec[2],spec[3],spec[4],512,128)
+            local light=MenuTexture(surface,atlas,"ARTWORK",4)
+            MenuUV(light,spec[1],spec[2],spec[3],spec[4],aw,ah)
             light:SetAllPoints(icon)
             light:SetBlendMode("ADD");light:SetVertexColor(1,.86,.66)
             light:SetAlpha(0)
@@ -1220,14 +1218,12 @@ function Style.MenuButton(button,key,caption,opts)
         surface:SetSize(w,h)
         icon:ClearAllPoints();label:ClearAllPoints()
         local compact=not primary and opts.compactBelow and w<opts.compactBelow
-        label:SetShown(not compact)
+        if opts.compactBelow then
+            if compact then label:Hide() else label:Show() end
+        end
         if compact then
-            local ih=math.max(1,math.min(20,h-8,w-10))
-            if glyph then
-                glyph:ClearAllPoints();glyph:SetScale(ih/20);glyph:SetPoint("CENTER",surface,"CENTER")
-            else
-                icon:SetSize(ih*aspect,ih);icon:SetPoint("CENTER",surface,"CENTER")
-            end
+            local ih=math.max(1,math.min(22,h-6,(w-8)/aspect))
+            icon:SetSize(ih*aspect,ih);icon:SetPoint("CENTER",surface,"CENTER")
         elseif opts.textOnly then
             local tw,th=math.max(1,w-14),math.max(1,h-6)
             label:SetPoint("CENTER",surface,"CENTER");label:SetSize(tw,th)
@@ -1246,13 +1242,9 @@ function Style.MenuButton(button,key,caption,opts)
         else
             -- Keep the compact icon from stealing the label's minimum
             -- readable width when footer destinations share a smaller budget.
-            local ih=math.max(1,math.min(20,h*.76,w*.20/aspect))
-            if glyph then
-                glyph:ClearAllPoints();glyph:SetScale(ih/20);glyph:SetPoint("LEFT",surface,"LEFT",8,0)
-            else
-                icon:SetSize(ih*aspect,ih)
-                icon:SetPoint("LEFT",surface,"LEFT",8,0)
-            end
+            local ih=math.max(1,math.min(medal and 23 or 20,h*.76,w*(medal and .24 or .20)/aspect))
+            icon:SetSize(ih*aspect,ih)
+            icon:SetPoint("LEFT",surface,"LEFT",8,0)
             local inset=8+ih*aspect+5
             local tw,th=math.max(1,w-inset-6),math.max(1,h-8)
             label:SetPoint("LEFT",surface,"LEFT",inset,0);label:SetSize(tw,th)

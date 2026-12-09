@@ -31,7 +31,7 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
     def test_footer_handbook_and_edit_use_existing_bronze_owner(self):
         footer, style, chrome = (read(name) for name in
             ("UI/Footer.lua", "UI/Style.lua", "UI/Chrome.lua"))
-        self.assertIn('Style.MenuButton(button,glyph,label,{glyph=glyph,compactBelow=82})', footer)
+        self.assertIn('Style.MenuButton(button,glyph,label,{compactBelow=82})', footer)
         self.assertIn('UtilityAction("Handbook","book","Duelist\'s Handbook","Open the tutorial.")', footer)
         self.assertIn('UtilityAction("Edit Mode","move","Edit Mode",', footer)
         self.assertIn('handbook:SetScript("OnClick",OpenHandbook)', footer)
@@ -40,10 +40,25 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
         self.assertIn('ns.EditMode.Open()', footer)
         self.assertIn('Window.utility:HookScript("OnSizeChanged",FitFooter)', footer)
         self.assertIn('footer:GetWidth()-187-Window.utility:GetWidth()-8', footer)
-        self.assertIn('glyph=ns.Chrome.WidgetGlyph(surface,opts.glyph,20)', style)
-        self.assertIn('label:SetShown(not compact)', style)
-        self.assertIn('elseif kind=="book" then', chrome)
-        self.assertIn('elseif kind=="move" then', chrome)
+        self.assertIn('local footerEmblems={book={0,0,64,64},move={64,0,64,64},patchnotes={128,0,64,64}}', style)
+        self.assertIn('if compact then label:Hide() else label:Show() end', style)
+        self.assertIn('MenuUV(light,spec[1],spec[2],spec[3],spec[4],aw,ah)', style)
+        nav = read("UI/Navigation.lua")
+        self.assertIn('jewel:SetTexCoord(.75,1,0,1)', nav)
+        self.assertNotIn('Style.Fill(patchDot, C.gold, "OVERLAY")', nav)
+        self.assertIn('patchPulse:SetLooping("BOUNCE")', nav)
+        atlas = (ADDON / "Media/Icons/FooterMedallions.tga").read_bytes()
+        self.assertEqual(atlas[2], 2)
+        self.assertEqual(int.from_bytes(atlas[12:14], "little"), 256)
+        self.assertEqual(int.from_bytes(atlas[14:16], "little"), 64)
+        self.assertEqual(atlas[16:18], bytes((32, 0x28)))
+        self.assertEqual(len(atlas), 18 + 256*64*4)
+        for x in (0, 64, 128, 192):
+            def alpha(px, py):
+                return atlas[18 + (py*256+px)*4+3]
+            self.assertEqual(alpha(x, 0), 0)
+            self.assertEqual(alpha(x+63, 63), 0)
+            self.assertEqual(alpha(x+32, 32), 255)
         # Model the existing footer geometry at minimum, intermediate and
         # default sizes. All four left actions stay outside the right group.
         for width in (1050, 1100, 1240, 1380, 1400, 1600):

@@ -39,8 +39,9 @@ class AddonStatusUIContracts(unittest.TestCase):
         self.assertIn('Window.utility:SetWidth(offset)', nav)
         self.assertIn('local function FitFooter()', foot)
         self.assertIn('frame:HookScript("OnSizeChanged", FitFooter)', foot)
-        self.assertIn('reload:SetWidth(compact and 51 or 85 + 25 * ratio)', foot)
-        self.assertIn('edit = FooterButton("Edit Mode", 94', foot)
+        self.assertIn('reload:SetWidth(reloadWidth)', foot)
+        self.assertIn('edit = UtilityAction("Edit Mode","move","Edit Mode",', foot)
+        self.assertIn('footer:GetWidth()-187-Window.utility:GetWidth()-8', foot)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', nav)
 
     def test_custom_page_excludes_hall_art_and_uses_live_status(self):

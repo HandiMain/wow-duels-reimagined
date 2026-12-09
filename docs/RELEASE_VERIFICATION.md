@@ -638,3 +638,6 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 
 - [ ] **FOOTER/POLISH-AUTO** — Shared bronze renderer, localized Handbook/Edit Mode, original click/search owners, compact geometry and Reset/Reload gates; exact CI. No native visual proof.
 - [ ] **FOOTER/POLISH-LIVE** — At default 100% compare approved concept; click Handbook and Edit Mode, hover and press, test resize to minimum, alternate language and font scale; ensure controls fit and Reset/Reload remain gated, original interface and duel-location guard unchanged.
+
+- [ ] **FOOTER/ICON-V02-AUTO** — Exact CI after prior 51/54 failure; compact visibility guard, updated responsive test, same shared plate/texture/glow owner, four-cell transparent atlas and round unread jewel preserving existing pulse. No live rendering claim.
+- [ ] **FOOTER/ICON-V02-LIVE** — At 100% compare gold book, movement and scroll emblems; ensure round unread dot, same hover/press, open Handbook/Edit Mode/Patch Notes, resize and check Reduce Motion. No other footer behavior change.

@@ -281,3 +281,6 @@ Fresh reference audit: Polestar 0.4.4.1 Theme/Looks/Hearth.lua 6–9,23–45,76�
 
 
 2026-12-09 — Owner deferred the seasonal feature. WinterVeilAtlas.png removed from the installable source; prior extraction and attribution preserved in commit 06292531337335d81ab6965bfad3a7bdbdb54913. Not part of current release inventory. No change to bundled audio or any unresolved rights hold.
+
+
+2026-12-09 — FooterMedallions.tga (256x64, straight RGBA, top-origin, original vector relief shapes rasterized with supersampling; Git blob bc2dbf2c4340d84caff33bb55d6646f7cff79c9e). Three 64px gold medallions (book, four-direction movement, scroll) and round unread jewel. Independently authored for approved footer refinement; no external image, screenshot pixels or copied reference asset. Shared runtime texture owner, no baked text. Actual small-scale render pending.

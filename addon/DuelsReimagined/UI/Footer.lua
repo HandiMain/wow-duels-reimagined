@@ -85,11 +85,11 @@ local function FooterButton(label, width, detail)
 end
 
 -- Match the existing bronze navigation buttons exactly: one shared
--- plate, live localized label, gold native glyph and press/hover owner.
+-- plate, live localized label, gold medallion and press/hover owner.
 local function UtilityAction(label,glyph,title,detail)
     local button=CreateFrame("Button",nil,footer)
     button:SetSize(108,30)
-    Style.MenuButton(button,glyph,label,{glyph=glyph,compactBelow=82})
+    Style.MenuButton(button,glyph,label,{compactBelow=82})
     if ns.Localization then ns.Localization.Bind(button.label,label) end
     ns.Tooltips.Bind(button,function()return {title=L(title),detail=L(detail)}end)
     return button

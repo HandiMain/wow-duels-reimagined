@@ -392,7 +392,12 @@ for index, section in ipairs(sections) do
         patchDot = CreateFrame("Frame", nil, button)
         patchDot:SetSize(9, 9)
         patchDot:SetPoint("TOPRIGHT", button, "TOPRIGHT", -6, -5)
-        Style.Fill(patchDot, C.gold, "OVERLAY")
+        -- Round unread jewel; existing visibility and pulse still own it.
+        local jewel=patchDot:CreateTexture(nil,"OVERLAY")
+        jewel:SetAllPoints(patchDot)
+        jewel:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\FooterMedallions.tga")
+        jewel:SetTexCoord(.75,1,0,1)
+        ns.Chrome.Sharp(jewel)
         patchPulse = patchDot:CreateAnimationGroup()
         patchPulse:SetLooping("BOUNCE")
         local breathe = patchPulse:CreateAnimation("Alpha")
