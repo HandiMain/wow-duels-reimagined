@@ -2,7 +2,7 @@
 -- Not live WoW verification and never installed as an addon.
 local ns={Client={Kind=function()return "retail" end},DuelDetection={}}
 assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
-assert(loadfile("addon/DuelsReimagined/Core/DuelMeterResearch.lua"))("DuelsReimagined",ns)
+assert(loadfile("tools/community/fixtures/DuelMeterResearch.lua"))("DuelsReimagined",ns)
 local function Fixture(kind)
     local combat,grouped,now,reads=false,false,100,0
     local secret={}
