@@ -110,12 +110,6 @@ Register("edit","Interface","Edit the countdown layout.",function()
     local ok,why=ns.EditMode.Open("countdown")
     if not ok then Tell(L(why or "Layout unavailable.")) end
 end)
-Register("world boundary probe","Interface","Test duel flag position (experimental).",function()
-    for _,line in ipairs(ns.WorldBoundaryProbe.Report()) do Tell(line) end
-end,function()return ns.Client.IsSupported() end)
-Register("world boundary preview","Interface","Toggle experimental world circle.",function()
-    Tell(ns.WorldBoundaryPreview.Toggle())
-end,function()return ns.Client.IsSupported() end)
 Register("countdown","Interface","Open countdown settings.",Setting("duelCountdownVisual"))
 Register("notifications","Interface","Open notification settings.",Setting("notificationEnabled"))
 Register("sounds","Interface","Open combat sound settings.",Setting("duelCountdownSoundPack"))

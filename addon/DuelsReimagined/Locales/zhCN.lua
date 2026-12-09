@@ -1,8 +1,6 @@
 local _,ns=...
 -- Authored zhCN presentation; source keys remain unchanged. Partial catalog.
 local entries={
-    ["Test duel flag position (experimental)."]="测试决斗旗帜位置（实验性功能）。",
-    ["Toggle experimental world circle."]="开启或关闭实验性世界圆圈。",
     ["Open"]="打开",
     ["Development notes. This build has not been released."]="开发说明。此版本尚未正式发布。",
     ["DEVELOPMENT NOTES"]="开发说明",
