@@ -71,6 +71,13 @@ Register("diagnostics","General","Open diagnostics.",function()
     if SafeOpen() then ns.DiagnosticsUI.Open() end
 end)
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
+-- Temporary development-only display fixture; no storage or peer data is changed.
+Register("hall preview","Competition","Toggle simulated Hall data.",function()
+    if not SafeOpen() or not EnsureWindow() then return end
+    if not ns.CompetitiveUI.ToggleHallPreview() and ns.Navigation.SelectKey("hall","overview") then
+        ns.CompetitiveUI.ToggleHallPreview()
+    end
+end)
 Register("profile","Competition","Open your Duelist Profile.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell(L("Your profile is unavailable right now.")) end
 end)

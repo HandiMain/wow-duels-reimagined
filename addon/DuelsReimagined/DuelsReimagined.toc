@@ -128,6 +128,7 @@ UI\PersonalRecordsUI.lua
 UI\HistoryRecapUI.lua
 UI\HistoryScroll.lua
 UI\CareerMilestonesUI.lua
+UI\InfoPanel.lua
 UI\CompetitiveUI.lua
 UI\ProfileMenu.lua
 UI\PlayerDuelTooltip.lua
