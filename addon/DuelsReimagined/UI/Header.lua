@@ -347,7 +347,12 @@ local dropdown = CreateFrame("Frame", nil, frame)
 dropdown:SetWidth(math.max(294,searchBox:GetWidth()))
 dropdown:SetPoint("TOPRIGHT", searchBox, "BOTTOMRIGHT", 0, -5)
 dropdown:SetFrameLevel(frame:GetFrameLevel() + 30)
-Style.GlassDropdownPanel(dropdown)
+Style.GlassDropdownPanel(dropdown,{
+    place=function(offset)
+        dropdown:ClearAllPoints()
+        dropdown:SetPoint("TOPRIGHT",searchBox,"BOTTOMRIGHT",0,-5+offset)
+    end,
+})
 dropdown:EnableMouse(true)
 dropdown:Hide()
 
@@ -475,7 +480,7 @@ end
 searchBox:HookScript("OnSizeChanged",FitDropdown)
 FitDropdown()
 
-RenderRows = function()
+RenderRows = function(animate)
     local count = #currentResults
     local shown = math.max(0, math.min(PAGE_SIZE, count - firstVisible + 1))
     for i, row in ipairs(resultButtons) do
@@ -494,8 +499,8 @@ RenderRows = function()
              row.divider:SetShown(i<shown)
         end
     end
-    PaintSelection(false)
-     noMatch:SetShown(count==0)
+    PaintSelection(animate==true)
+    noMatch:SetShown(count==0)
     if count>PAGE_SIZE then
         moreInfo:SetText(string.format("%d–%d / %d",firstVisible,firstVisible+shown-1,count))
     else
@@ -566,13 +571,14 @@ input:SetScript("OnEscapePressed", function()
 end)
 input:SetScript("OnArrowPressed", function(_, key)
     if #currentResults == 0 then return end
+    local previous=picked
     picked = math.max(1, math.min(#currentResults,
         picked + (key == "DOWN" and 1 or -1)))
     if picked < firstVisible then firstVisible = picked end
     if picked >= firstVisible + PAGE_SIZE then
         firstVisible = picked - PAGE_SIZE + 1
     end
-    RenderRows()
+    RenderRows(previous~=picked)
 end)
 searchBox:EnableMouse(true)
 searchBox:SetScript("OnMouseDown", function() input:SetFocus() end)

@@ -15,7 +15,7 @@ class RecordsSearchTests(unittest.TestCase):
         self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack_from(">IIBB",data,16),(256,256,8,6))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
-                         "ed602ac9866c2639fca9a55378dadaed0e481bd6")
+                         "b44ce4975eebb49c13ec1b26054df1525d87c765")
 
     def test_shared_rows_and_selection(self):
         h,s=((A/p).read_text() for p in ("UI/Header.lua","UI/Style.lua"))
@@ -23,7 +23,7 @@ class RecordsSearchTests(unittest.TestCase):
         self.assertEqual(s.count("function Style.GlassDropdownPanel("),1)
         self.assertEqual(s.count("function Style.GlassDropdownSelection("),1)
         self.assertEqual(s.count("function Style.GlassDropdownKeycap("),1)
-        self.assertIn("Style.GlassDropdownPanel(dropdown)",h)
+        self.assertIn("Style.GlassDropdownPanel(dropdown,{",h)
         self.assertIn("local selected,flash=Style.GlassDropdownSelection(button)",s)
         self.assertEqual(s.count("function Style.RecordsPageGlyph("),1)
         self.assertIn("Style.RecordsPageGlyph(icon,key)",s)
@@ -55,6 +55,25 @@ class RecordsSearchTests(unittest.TestCase):
         for rows in range(7):
             height=82 if rows==0 else 8+rows*44+36
             self.assertGreater(height,2*31)
+
+    def test_glass_motion_lifecycle(self):
+        h,s=((A/p).read_text() for p in ("UI/Header.lua","UI/Style.lua"))
+        panel=s[s.index("function Style.GlassDropdownPanel("):s.index("function Style.GlassDropdownSelection(")]
+        self.assertIn('parent:HookScript("OnShow"',panel)
+        self.assertIn('parent:HookScript("OnHide",Reset)',panel)
+        self.assertIn("motion.Value(openKey,0,1,.16,PaintOpen)",panel)
+        self.assertIn("motion.Value(sweepKey,0,1,.38,PaintSweep)",panel)
+        self.assertIn('ns.Settings.Get("reduceMotion")==true',panel)
+        self.assertIn("reflection:SetAlpha(.55)",panel)
+        self.assertIn("motion.Stop(openKey)",panel)
+        self.assertIn("motion.Stop(sweepKey)",panel)
+        self.assertNotIn("motion.Loop(",panel)
+        self.assertNotIn('SetScript("OnUpdate"',panel)
+        self.assertIn("RenderRows(previous~=picked)",h)
+        lua=next((x for x in ("lua5.1","lua","texlua") if shutil.which(x)),None)
+        if lua is None:
+            self.skipTest("Lua executable not installed")
+        subprocess.run([lua,"tools/community/check_records_glass_motion.lua"],cwd=ROOT,check=True)
 
     def test_highlighting_and_registry(self):
         lua=next((x for x in ("lua5.1","lua","texlua") if shutil.which(x)),None)

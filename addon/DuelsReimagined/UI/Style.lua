@@ -1231,10 +1231,74 @@ end
 -- Glass Modern: reusable dropdown surfaces. Callers own layout, text,
 -- selection and actions. Fixed asymmetric caps preserve the corner ribbons.
 -- Panel minimum size: 156 x 62; row minimum size: 24 x 18.
-function Style.GlassDropdownPanel(parent)
-    return Style.Plate(parent,"glassDropdownPanel",{
+function Style.GlassDropdownPanel(parent,opts)
+    opts=opts or {}
+    local plate=Style.Plate(parent,"glassDropdownPanel",{
         cornerX=78,cornerY=31,layer="BACKGROUND",sublevel=1,
     })
+    -- Reflections live behind the rows and text. One finite opening pass
+    -- shares Motion's driver; no new timer, loop or per-panel OnUpdate.
+    local reflection=MenuTexture(parent,PLATE_ROOT.."RecordsGlass.png","BACKGROUND",2)
+    MenuUV(reflection,0,160,64,96,256,256)
+    reflection:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-12,-10)
+    reflection:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-12,10)
+    reflection:SetWidth(88)
+    reflection:SetAlpha(.55)
+    local sweep=MenuTexture(parent,PLATE_ROOT.."RecordsGlass.png","BACKGROUND",3)
+    sweep:Hide()
+    local motion=ns.Motion
+    local openKey,sweepKey={},{}
+    local function Reduced()
+        return ns.Settings and ns.Settings.Get("reduceMotion")==true
+    end
+    local function PaintOpen(_,phase)
+        if Reduced() then
+            phase=1
+            motion.Stop(openKey)
+        end
+        parent:SetAlpha(.35+.65*phase)
+        if opts.place then opts.place(4*(1-phase)) end
+    end
+    local function PaintSweep(_,phase)
+        if Reduced() or phase<=0 or phase>=1 or not parent:IsVisible() then
+            sweep:Hide()
+            if Reduced() then motion.Stop(sweepKey) end
+            return
+        end
+        local w,h=parent:GetWidth(),parent:GetHeight()
+        if not ReadableNumber(w) or not ReadableNumber(h) or w<=24 or h<=20 then
+            sweep:Hide();return
+        end
+        -- Crop the moving texture to the inset glass interior, including
+        -- on narrow/short menus and while the result count changes.
+        local span=w-24
+        local band=math.min(100,span*.36)
+        local head=-band+(span+band)*phase
+        local first,last=math.max(0,head),math.min(span,head+band)
+        if last<=first then sweep:Hide();return end
+        MenuUV(sweep,(first-head)/band*64,160,(last-first)/band*64,96,256,256)
+        sweep:ClearAllPoints()
+        sweep:SetPoint("TOPLEFT",parent,"TOPLEFT",12+first,-10)
+        sweep:SetSize(last-first,h-20)
+        sweep:SetAlpha(.85)
+        sweep:Show()
+    end
+    local function Reset()
+        motion.Stop(openKey)
+        motion.Stop(sweepKey)
+        sweep:Hide()
+        parent:SetAlpha(1)
+        if opts.place then opts.place(0) end
+    end
+    parent:HookScript("OnShow",function()
+        Reset()
+        if Reduced() then return end
+        PaintOpen(openKey,0)
+        motion.Value(openKey,0,1,.16,PaintOpen)
+        motion.Value(sweepKey,0,1,.38,PaintSweep)
+    end)
+    parent:HookScript("OnHide",Reset)
+    return plate
 end
 
 function Style.GlassDropdownSelection(button)
