@@ -640,15 +640,24 @@ do
     local function Flag(b,choice)
         local t=b.flag
         if b.command then
+            local width
             if choice.key=="auto" then
                 Style.RecordsCommandGlobe(t)
-                t:SetSize(24,24)
+                width=15
             else
                 local x,y=(choice.cell%4)*64,math.floor(choice.cell/4)*64
                 t:SetTexture(atlas)
                 t:SetTexCoord((x+6.5)/256,(x+57.5)/256,(y+16.5)/256,(y+47.5)/256)
-                t:SetSize(30,18)
+                width=20
+                t:SetSize(width,width*31/51)
             end
+            -- Center the combined visible icon + dropdown cue. Recompute
+            -- when switching from automatic language to a wider flag.
+            local gap,arrowWidth=5,8
+            t:ClearAllPoints()
+            t:SetPoint("CENTER",b,"CENTER",-(gap+arrowWidth)/2,0)
+            b.commandArrow:ClearAllPoints()
+            b.commandArrow:SetPoint("CENTER",b,"CENTER",(width+gap)/2,0)
             if Chrome and Chrome.Sharp then Chrome.Sharp(t) end
             return
         end
@@ -706,12 +715,9 @@ do
         if command then
             b.command=true
             b.flag=b:CreateTexture(nil,"ARTWORK",nil,2)
-            b.flag:SetPoint("CENTER",b,"CENTER",-7,0)
             local arrow=b:CreateTexture(nil,"ARTWORK",nil,2)
-            arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
-            arrow:SetTexCoord(6/64,58/64,19/64,51/64)
-            arrow:SetSize(10,6)
-            arrow:SetPoint("CENTER",b,"RIGHT",-13,0)
+            Style.RecordsCommandGlyph(arrow,"FoldDown",8)
+            b.commandArrow=arrow
             if Chrome and Chrome.Sharp then Chrome.Sharp(arrow) end
             local hover,chosen,flash=Style.RecordsCommandButton(b)
             b.selected,b.hover=chosen,hover
@@ -813,7 +819,7 @@ do
     end
     function Widgets.LanguageSelector(parent,owner,scope,onChange,beforeOpen)
         if not ns.Localization then return nil end
-        local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,62,40,43,29,scope=="main")
+        local b=scope=="handbook" and Tile(parent,54,32,48,32) or Tile(parent,48,32,43,29,scope=="main")
         -- The closed button is a flag only, without letters or a label.
         function b.Refresh()
             Flag(b,ns.Localization.GetChoice(ns.Localization.GetPreference(scope)))

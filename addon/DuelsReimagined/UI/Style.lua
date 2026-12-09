@@ -1166,7 +1166,7 @@ end
 -- A single painted face with independent animation channels; no rectangular
 -- feedback overlay can spill outside the approved cut corners.
 function Style.RecordsCommandButton(parent)
-    local plate=Style.Plate(parent,"recordsCommand",{corner=10,layer="BACKGROUND",sublevel=1})
+    local plate=Style.Plate(parent,"recordsCommand",{corner=math.min(10,parent:GetHeight()/4),layer="BACKGROUND",sublevel=1})
     local hover,chosen,flash={alpha=0},{alpha=0},{alpha=0}
     local function Paint()
         local lit=math.max(hover.alpha,chosen.alpha)
@@ -1201,9 +1201,20 @@ function Style.RecordsCommandSearch(parent)
     middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
 end
 
+-- The glyph rectangles are the measured nontransparent pixel bounds.
+-- All callers center the visible art, not a padded source square.
+local commandGlyphs={Eye={5,15,54,34},FoldUp={9,16,46,27},FoldDown={9,22,46,26}}
+function Style.RecordsCommandGlyph(texture,glyph,width)
+    local x,y,w,h=unpack(commandGlyphs[glyph])
+    texture:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\"..glyph..".png")
+    MenuUV(texture,x,y,w,h,64,64)
+    texture:SetSize(width,width*h/w)
+end
+
 function Style.RecordsCommandGlobe(texture)
     texture:SetTexture(PLATE_ROOT.."RecordsCommand.png")
-    MenuUV(texture,0,64,29,29,256,128)
+    MenuUV(texture,3,67,26,25,256,128)
+    texture:SetSize(15,15*25/26)
 end
 
 function Style.RecordsHeader(parent)

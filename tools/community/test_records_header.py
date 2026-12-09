@@ -19,11 +19,11 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack_from(">IIBB",data,16),(256,128,8,6))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
-                         "47a6d3495eaba148019f931c1fd923cf251f30fe")
+                         "24f97866c0fca4e36fd93b451e8094b388a0eeaa")
         widgets = (A / "UI/Widgets.lua").read_text()
         self.assertIn("local hover,chosen,flash=Style.RecordsCommandButton(b)",widgets)
         self.assertIn("Style.RecordsCommandGlobe(t)",widgets)
-        self.assertIn('Tile(parent,62,40,43,29,scope=="main")',widgets)
+        self.assertIn('Tile(parent,48,32,43,29,scope=="main")',widgets)
         self.assertIn('Tile(parent,54,32,48,32)',widgets)
 
     def test_scope_and_controls(self):
@@ -49,6 +49,24 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertIn('function Header.CloseSearch(clear)',header)
         self.assertIn('input:SetAutoFocus(false)',header)
         self.assertIn('Settings.Reset("menuScale")',window)
+
+    def test_compact_utility_glyphs(self):
+        header,style,widgets = ((A / p).read_text() for p in ("UI/Header.lua","UI/Style.lua","UI/Widgets.lua"))
+        self.assertIn("b:SetSize(36,32)",header)
+        self.assertIn("b:SetSize(42,40)",header)  # existing close unchanged
+        self.assertIn("Style.RecordsCommandGlyph(art,glyph,16)",header)
+        self.assertIn('foldButton:SetCommandGlyph(folded and "FoldDown" or "FoldUp")',header)
+        self.assertIn("Eye={5,15,54,34},FoldUp={9,16,46,27},FoldDown={9,22,46,26}",style)
+        self.assertIn("MenuUV(texture,3,67,26,25,256,128)",style)
+        self.assertIn("Style.RecordsCommandGlyph(arrow,\"FoldDown\",8)",widgets)
+        self.assertNotIn("languageButton:SetSize",header)
+        for width in (15,20):
+            gap,arrow = 5,8
+            left = -(gap+arrow)/2-width/2
+            right = (width+gap)/2+arrow/2
+            self.assertAlmostEqual(left+right,0)
+            self.assertGreaterEqual(24-right,7.5)
+            self.assertEqual((width+gap)/2-arrow/2-(-(gap+arrow)/2+width/2),gap)
 
     def test_responsive_search_and_brand_budget(self):
         for width in (800, 900, 1038, 1188, 1388, 1588, 1900):

@@ -16,12 +16,16 @@ local alphaWhilePeeking = 0.16
 
 local function HeaderButton(name, title, detail, parent, withoutTooltip, compact)
     local b = CreateFrame("Button", nil, parent or header)
-    -- The red X is deliberately smaller than Peek/Fold, while its native
-    -- button retains ordinary hover, pressed and tooltip behavior.
+    -- Native controls retain their hover, pressed and tooltip behavior.
+    -- The three compact utility controls share a 32px visual height.
     local mainHeader = parent == nil and not compact
     local size = compact or (name == "Close" and 24 or 29)
     if mainHeader then
-        b:SetSize(name=="Close" and 42 or 46,40)
+        if name=="Close" then
+            b:SetSize(42,40)
+        else
+            b:SetSize(36,32)
+        end
     else
         b:SetSize(size, size)
     end
@@ -49,7 +53,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         art:SetTexture(iconBase .. name .. ".png")
     end
     local iconSize = name == "Close" and 15 or 19
-    if mainHeader then iconSize = name == "Close" and 22 or 30 end
+    if mainHeader and name == "Close" then iconSize = 22 end
     if compact then
         -- Normalize the visible glyphs, not the padded 64px source squares.
         -- Fold variants have different vertical margins in the source art.
@@ -73,6 +77,11 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         b:SetGlyph(name)
         if art.SetDrawLayer then art:SetDrawLayer("OVERLAY",3) end
         art:SetVertexColor(1,.91,.70,1)
+    elseif mainHeader and name ~= "Close" then
+        function b:SetCommandGlyph(glyph)
+            Style.RecordsCommandGlyph(art,glyph,16)
+        end
+        b:SetCommandGlyph(name)
     else
         art:SetSize(iconSize, iconSize)
         if mainHeader and name == "Close" then
@@ -208,7 +217,7 @@ peekButton:SetScript("OnHide", function()
 end)
 
 local function PaintFold()
-    foldButton.art:SetTexture(iconBase .. (folded and "FoldDown" or "FoldUp") .. ".png")
+    foldButton:SetCommandGlyph(folded and "FoldDown" or "FoldUp")
     Motion.Fade(foldButton.chosen, folded and 0.58 or 0,
         Motion.Duration("quick"))
     foldButton.tooltipTitle = folded and "Unfold window" or "Fold window"
@@ -284,7 +293,6 @@ end
 if languageButton then
     languageButton:SetPoint("RIGHT",Window.scaleReset,"LEFT",-10,0)
     foldButton:SetPoint("RIGHT",languageButton,"LEFT",-7,0)
-    languageButton:SetSize(62,40)
     Header.languageButton=languageButton
 else
     foldButton:SetPoint("RIGHT", Window.scaleReset, "LEFT", -10, 0)
@@ -292,7 +300,7 @@ end
 
 local utilityDivider=header:CreateTexture(nil,"ARTWORK")
 utilityDivider:SetColorTexture(C.goldDim[1],C.goldDim[2],C.goldDim[3],.65)
-utilityDivider:SetSize(1,32)
+utilityDivider:SetSize(1,26)
 utilityDivider:SetPoint("LEFT",languageButton or foldButton,"RIGHT",5,0)
 
 local searchBox = CreateFrame("Frame", nil, header)
