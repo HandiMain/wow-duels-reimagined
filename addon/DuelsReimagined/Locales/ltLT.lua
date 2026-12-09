@@ -2,6 +2,7 @@ local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
     ["Test duel flag position (experimental)."]="Patikrinti dvikovos vėliavos vietą (eksperimentinė funkcija).",
+    ["Toggle experimental world circle."]="Įjungti arba išjungti eksperimentinį ratą žaidimo pasaulyje.",
     ["Open"]="Atverti",
     ["Development notes. This build has not been released."]="Kūrimo pastabos. Ši versija dar neišleista.",
     ["DEVELOPMENT NOTES"]="KŪRIMO PASTABOS",

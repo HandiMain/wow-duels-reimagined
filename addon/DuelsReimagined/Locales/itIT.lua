@@ -2,6 +2,7 @@ local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
     ["Test duel flag position (experimental)."]="Verifica la posizione della bandiera del duello (sperimentale).",
+    ["Toggle experimental world circle."]="Attiva o disattiva il cerchio sperimentale nel mondo.",
     ["Open"]="Apri",
     ["Development notes. This build has not been released."]="Note di sviluppo. Questa versione non è ancora stata pubblicata.",
     ["DEVELOPMENT NOTES"]="NOTE DI SVILUPPO",

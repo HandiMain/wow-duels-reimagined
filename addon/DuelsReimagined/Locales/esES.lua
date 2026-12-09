@@ -2,6 +2,7 @@ local _,ns=...
 -- Authored esES presentation; source keys remain unchanged. Partial catalog.
 local entries={
     ["Test duel flag position (experimental)."]="Probar la posición de la bandera de duelo (experimental).",
+    ["Toggle experimental world circle."]="Activar o desactivar el círculo experimental en el mundo.",
     ["Open"]="Abrir",
     ["Development notes. This build has not been released."]="Notas de desarrollo. Esta versión aún no se ha publicado.",
     ["DEVELOPMENT NOTES"]="NOTAS DE DESARROLLO",

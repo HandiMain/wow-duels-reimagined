@@ -36,6 +36,7 @@ Core\EventAudit.lua
 Core\DuelDetection.lua
 Core\DuelBoundary.lua
 Core\WorldBoundaryProbe.lua
+Core\WorldBoundaryPreview.lua
 Core\PreparationRules.lua
 Core\DuelReadiness.lua
 Core\DuelPreparation.lua
