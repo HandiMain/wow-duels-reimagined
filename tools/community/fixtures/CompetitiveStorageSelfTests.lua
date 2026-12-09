@@ -238,10 +238,11 @@ function T.RunPopulationSelfTest(emit)
             assert(#messages==1)
         end)
     end
-    Case("local recording and private verification calendar configured",function()
-        assert(P.LocalRecordingEnabled() and P.PeerEpoch()==1797292800 and S.RankedReady())
-        assert(not P.ActivePeerSchedule(1797292799))
-        assert(P.ActivePeerSchedule(1797292800).season==1)
+    Case("local recording and launch calendar configured",function()
+        assert(P.LocalRecordingEnabled() and P.PeerEpoch()==1798156800 and S.RankedReady())
+        assert(not P.ActivePeerSchedule(1797292800)) -- private test day
+        assert(not P.ActivePeerSchedule(1798156799))
+        assert(P.ActivePeerSchedule(1798156800).season==1)
     end)
     return pass,fail
 end
