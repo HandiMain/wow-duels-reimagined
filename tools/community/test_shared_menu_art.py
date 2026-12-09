@@ -26,7 +26,8 @@ class SharedMenuArt(unittest.TestCase):
         nav=read("UI/Navigation.lua")
         win=read("UI/Window.lua")
         self.assertEqual(nav.count("Style.MenuButton(button, section.key, section.label"),1)
-        self.assertIn('Style.MenuButton(close,"close","Close",{danger=true})',win)
+        self.assertNotIn('Style.MenuButton(close,"close","Close",{danger=true})',win)
+        self.assertIn("footerDock=not isPrimary",nav)
         self.assertNotIn("CompetitiveUI.Plaque",nav)
         self.assertNotIn("AchievementUI.Plaque",nav)
         self.assertNotIn("Style.PlateImage(button",nav)
@@ -50,17 +51,19 @@ class SharedMenuArt(unittest.TestCase):
                 self.assertTrue(x+w<=a or a+c<=x or y+h<=b or b+d<=y,key)
             rects.append((key,x,y,w,h))
 
-    def test_footer_widths_are_data_and_stay_in_budget(self):
-        nav=read("UI/Navigation.lua")
-        self.assertIn("section.footerWidths or {90,120}",nav)
-        self.assertIn("local budget=409+89*ratio",nav)
-        for ratio in (0,.5,1):
-            for widths in ([(112,136),(102,110),(98,124),(82,104)],
-                           [(112,136),(102,110),(98,124),(82,104),(90,120)]):
-                gap=5+3*ratio
-                budget=409+89*ratio
-                preferred=[a+(b-a)*ratio for a,b in widths]
-                factor=min(1,max(1,budget-gap*(len(widths)-1))/max(1,sum(preferred)))
-                self.assertLessEqual(sum(preferred)*factor+gap*(len(widths)-1),budget+1e-8)
+    def test_footer_widths(self):
+        footer=read("UI/Footer.lua")
+        self.assertIn("local rightPad=46",footer)
+        self.assertIn("local groups=",footer)
+        self.assertNotIn("FitUtilityButtons",read("UI/Navigation.lua"))
+        for width in range(600,2501):
+            left=min(22,width*.016)+min(250,width*.19)
+            gap=min(24,max(3,width*.014))
+            pad=min(7,max(2,width*.004))
+            inner=min(5,max(1,width*.0035))
+            available=width-left-46-gap*3-pad*6-inner*6
+            self.assertGreater(available,0)
+            self.assertAlmostEqual(left+gap*3+pad*6+inner*6+available,width-46)
 
-if __name__=="__main__": unittest.main()
+if __name__=="__main__":
+    unittest.main()

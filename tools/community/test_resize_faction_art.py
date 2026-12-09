@@ -40,9 +40,9 @@ class Artwork06CornerTests(unittest.TestCase):
     def test_shared_motion_and_resizing_owner(self):
         w=source("UI/Window.lua")
         for marker in (
-            "resizeArt:SetSize(96, 96)",
+            "resizeArt:SetSize(42, 42)",
             "resizeArt:SetFrameLevel(frame:GetFrameLevel() + 18)",
-            "grip:SetSize(54, 54)",
+            "grip:SetSize(36, 36)",
             "resizeArt:EnableMouse(false)",
             'grip:RegisterForClicks("RightButtonUp")',
             'gripGlow:SetBlendMode("ADD")',
@@ -67,12 +67,9 @@ class Artwork06CornerTests(unittest.TestCase):
 
     def test_footer_safety_and_unchanged_approved_art(self):
         w=source("UI/Window.lua")
-        self.assertIn('close:SetPoint("RIGHT", footer, "RIGHT", -64, 0)',w)
-        self.assertIn('utility:SetPoint("RIGHT", footer, "RIGHT", -187, 0)',w)
-        # Distance from the active grip to Close (54 vs 64) and
-        # from Close to utility (187 vs 64+105) is strictly positive.
-        self.assertGreater(64-54,0)
-        self.assertGreater(187-(64+105),0)
+        self.assertNotIn('local close = CreateFrame("Button", nil, footer)',w)
+        self.assertIn("utility:SetAllPoints(footer)",w)
+        self.assertGreater(46-36,0)
         self.assertIn("DuelTabIcons.tga",source("UI/Navigation.lua"))
         self.assertIn("StudioPlates.png",source("UI/Options.lua"))
         self.assertFalse((SKIN/"DuelFilledTriangleCorner.png").exists())

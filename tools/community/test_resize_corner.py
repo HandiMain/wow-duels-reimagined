@@ -39,19 +39,19 @@ class ApprovedCorner03Tests(unittest.TestCase):
 
     def test_single_copper_shell_perimeter_with_noninteractive_corner_art(self):
         w,c=source("UI/Window.lua"),source("UI/Chrome.lua")
-        self.assertIn('resizeArt:SetSize(96, 96)',w)
+        self.assertIn('resizeArt:SetSize(42, 42)',w)
         self.assertIn('resizeArt:SetFrameLevel(frame:GetFrameLevel() + 18)',w)
         self.assertIn('rim:SetFrameLevel(frame:GetFrameLevel() + 20)',c)
         self.assertIn('Style.Plate(rim, "shellCopper"',c)
         self.assertIn('resizeArt:EnableMouse(false)',w)
-        self.assertIn('grip:SetSize(54, 54)',w)
-        self.assertIn('close:SetPoint("RIGHT", footer, "RIGHT", -64, 0)',w)
+        self.assertIn('grip:SetSize(36, 36)',w)
+        self.assertNotIn('local close = CreateFrame("Button", nil, footer)',w)
         self.assertNotIn("DuelFactionCorner06",w)
 
     def test_approved_hover_click_glow_and_resize_lifecycle_preserved(self):
         w=source("UI/Window.lua")
         for token in (
-            'DuelResizeHover.png','DuelResizePress.png',
+            'Style.FooterDockGrip(gripGlow)', 'Style.FooterDockGrip(gripPress)',
             'gripGlow:SetBlendMode("ADD")',
             'gripPress:SetBlendMode("ADD")',
             'Motion.Fade(gripGlow, alpha, duration)',

@@ -20,11 +20,11 @@ class GripTypographyTests(unittest.TestCase):
 
     def test_integrated_frame_corner_without_second_button_skin(self):
         win = source("UI/Window.lua")
-        for marker in ('resizeArt:SetSize(96, 96)',
+        for marker in ('resizeArt:SetSize(42, 42)',
                        'resizeArt:EnableMouse(false)',
                        'forgedCorner:SetTexture(CORNER_ART)',
-                       'grip:SetSize(54, 54)',
-                       'DuelResizeCopper.png',
+                       'grip:SetSize(36, 36)',
+                       'Style.FooterDockGrip(forgedCorner)',
                        'gripGlow:SetBlendMode("ADD")',
                        'resizeArt:SetShown(on and true or false)'):
             self.assertIn(marker,win)

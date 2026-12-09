@@ -284,3 +284,7 @@ Fresh reference audit: Polestar 0.4.4.1 Theme/Looks/Hearth.lua 6–9,23–45,76�
 
 
 2026-12-09 — FooterMedallions.tga (256x64, straight RGBA, top-origin, original vector relief shapes rasterized with supersampling; Git blob bc2dbf2c4340d84caff33bb55d6646f7cff79c9e). Three 64px gold medallions (book, four-direction movement, scroll) and round unread jewel. Independently authored for approved footer refinement; no external image, screenshot pixels or copied reference asset. Shared runtime texture owner, no baked text. Actual small-scale render pending.
+
+
+### Footer dock — approved 2026-12-09
+Source: owner-approved footer revision, generation c4fe963c-3546-426c-9267-1563dafd25c9. A single 128×128 RGBA atlas, Media/Skin/FooterDock.png, Git blob c0c9babf7d7459d877b2bba71ca811d754c71727, SHA-256 913545b2ffcb01dd15dd36d17d6b7ad21a1e8764d21ab09d0a54f9294c62fccc. Cropped and cleaned ornamental group/button relief, burgundy Studio relief, utility face, bottom glint and lower-right grip from the approved artwork; reduced texture resolution/palette and cleaned interior pixels/alpha to isolate reusable surfaces. No fixed text or full screenshot. Existing native icon atlases and localization remain separate. Existing resize art superseded (historical Git objects retained). Reviewed supplied Polestar 0.4.5 Theme/Widgets.lua, UI/GuideFrameLayout.lua and UI/GuideFrameTabStyles.lua for common reusable skins, event-driven reflow and native control ownership; no external source or assets copied. No header or primary rail artwork changes. Live fidelity unverified.

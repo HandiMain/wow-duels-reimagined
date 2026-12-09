@@ -69,7 +69,7 @@ class CopperChromeTests(unittest.TestCase):
         self.assertIn('Motion.Fade(foldButton.chosen, folded and 0.58',header)
         self.assertIn('Motion.Fade(Header.peekButton.chosen, manualPeek and 0.52',header)
         self.assertIn('ns.Widgets.PressFeedback(discord, nil, {',footer)
-        self.assertIn('ns.Widgets.PressFeedback(button, hover, {',footer)
+        self.assertIn('Style.MenuButton(button,glyph,label,{footerDock=true',footer)
         self.assertIn('function Header.Fold(value)',header)
         self.assertIn('button:SetScript("OnClick", function()\n        if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[1]) then\n            ns.InterfaceAudio.UserClick((currentSection~=index or currentPage~=1) and "page" or "click")\n        end\n        Select(index,1)\n    end)',nav)
 
@@ -86,7 +86,7 @@ class CopperChromeTests(unittest.TestCase):
         self.assertIn('local hover = Style.FeedbackOverlay(button',nav)
         self.assertIn('local hover = Style.FeedbackOverlay(b',header)
         self.assertIn('local chosen = Style.FeedbackOverlay(b',header)
-        self.assertIn('local hover = Style.FeedbackOverlay(button',footer)
+        self.assertIn('local hover=Style.FooterDockSurface(surface,surface,kind',style)
         self.assertIn('"shine","OVERLAY",-1,',widget)
 
 if __name__ == "__main__":

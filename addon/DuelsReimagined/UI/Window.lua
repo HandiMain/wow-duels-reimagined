@@ -156,10 +156,10 @@ local headerBrandFace = Style.RecordsHeader(header)
 Drag(header)
 
 local footer = CreateFrame("Frame", nil, frame)
-footer:SetHeight(50)
+footer:SetHeight(64)
 footer:SetPoint("BOTTOMLEFT", interior, "BOTTOMLEFT")
 footer:SetPoint("BOTTOMRIGHT", interior, "BOTTOMRIGHT")
-Style.LitBand(footer, C.footer, { brightness=0.12, edge=C.goldDim })
+Style.LitBand(footer, C.footer, { brightness=0.06, edge=C.goldDim })
 
 -- Approved Duel Hall geometry: a dedicated left gameplay rail, compact
 -- footer shortcuts, and page-specific tabs in the right content region.
@@ -187,9 +187,10 @@ Style.Skin(content, C.body, { corner=7, edge=C.border, smooth=true })
 Window.content = content
 
 local utility = CreateFrame("Frame", nil, footer)
-utility:SetSize(360, 36)
-utility:SetPoint("RIGHT", footer, "RIGHT", -187, 0)
+utility:SetAllPoints(footer)
+utility:EnableMouse(false)
 Window.utility = utility
+Window.footerDestinations = {}
 
 -- Subcategories are NOT primary navigation buttons.
 local nav = CreateFrame("Frame", nil, content)
@@ -625,44 +626,32 @@ end
 
 Window.ApplyScale(Settings.Get("menuScale") or 1)
 
--- One resize owner: user-approved copper filigree Corner 03 (round jewel).
--- Exact ornament extracted from artwork 03 with transparent, feathered alpha:
--- the established Chrome.Shell (+20) alone draws right/bottom border lines.
--- This art remains at +18, beneath the rim, and is limited to the corner;
--- it never overlays footer Close. Hover and press masks use the same source
--- ornament, with a stronger jewel flash while clicking/dragging.
--- The separate existing button alone owns drag/reset and Motion feedback.
+-- Approved footer corner: compact, directly extracted grip. One resize
+-- owner; the same atlas cell provides normal, hover and pressed relief.
 local resizeArt = CreateFrame("Frame", nil, frame)
-resizeArt:SetSize(96, 96)
+resizeArt:SetSize(42, 42)
 resizeArt:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
 resizeArt:SetFrameLevel(frame:GetFrameLevel() + 18)
 resizeArt:EnableMouse(false)
-local CORNER_ART = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResizeCopper.png"
-local CORNER_HOVER = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResizeHover.png"
-local CORNER_PRESS = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelResizePress.png"
 local forgedCorner = resizeArt:CreateTexture(nil, "ARTWORK", nil, 2)
-forgedCorner:SetTexture(CORNER_ART)
+Style.FooterDockGrip(forgedCorner)
 forgedCorner:SetAllPoints(resizeArt)
-if Chrome then Chrome.Sharp(forgedCorner) end
-
--- Both overlays use the same source art and the shared Motion driver.
--- Hover reveals metallic blue/red/gold accents; press lights the sapphire.
 local gripGlow = resizeArt:CreateTexture(nil, "OVERLAY", nil, 2)
-gripGlow:SetTexture(CORNER_HOVER)
+Style.FooterDockGrip(gripGlow)
 gripGlow:SetAllPoints(resizeArt)
 gripGlow:SetBlendMode("ADD")
+gripGlow:SetVertexColor(1,.78,.42)
 gripGlow:SetAlpha(0)
-if Chrome then Chrome.Sharp(gripGlow) end
 local gripPress = resizeArt:CreateTexture(nil, "OVERLAY", nil, 3)
-gripPress:SetTexture(CORNER_PRESS)
+Style.FooterDockGrip(gripPress)
 gripPress:SetAllPoints(resizeArt)
 gripPress:SetBlendMode("ADD")
+gripPress:SetVertexColor(1,.88,.60)
 gripPress:SetAlpha(0)
-if Chrome then Chrome.Sharp(gripPress) end
 
--- Enlarged corner art never swallows clicks on footer buttons.
+-- The footer reserves 46 pixels at the right; the hitbox stays within it.
 local grip = CreateFrame("Button", nil, frame)
-grip:SetSize(54, 54)
+grip:SetSize(36, 36)
 grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
 grip:SetFrameLevel(frame:GetFrameLevel() + 45)
 grip:RegisterForClicks("RightButtonUp")
@@ -745,20 +734,7 @@ function Window.SetSizingEnabled(on)
     grip:SetShown(on and true or false)
     resizeArt:SetShown(on and true or false)
 end
-local close = CreateFrame("Button", nil, footer)
-close:SetSize(105, 30)
-Style.MenuButton(close,"close","Close",{danger=true})
-if ns.Localization then ns.Localization.Bind(close.label,"Close") end
--- Centered vertically, with safe padding from the actual interior boundary.
--- The ornamental border corner stays clear of the working Close button.
-close:SetPoint("RIGHT", footer, "RIGHT", -64, 0)
-close:SetScript("OnClick", function()
-    if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end
-    frame:Hide()
-end)
-Window.closeButton = close -- Navigation anchors its compact Back beside Close.
-ns.Tooltips.Bind(close, function() return { title = L("Close Duels Reimagined"),
-    detail = L("Hide this window without changing your settings.") } end)
+-- Closing remains owned by the existing header X.
 
 local pageIcon = Chrome.Icon(content, "Options")
 pageIcon:SetSize(30, 30)

@@ -10,9 +10,9 @@ class ThemeRedesignTests(unittest.TestCase):
     def test_gameplay_rail_content_tabs_footer_and_fold(self):
         w, n, h = src("UI/Window.lua"), src("UI/Navigation.lua"), src("UI/Header.lua")
         for token in (
-            'header:SetHeight(72)', 'footer:SetHeight(50)',
+            'header:SetHeight(72)', 'footer:SetHeight(64)',
             'rail:SetWidth(226)', 'Window.rail = rail',
-            'utility:SetSize(360, 36)', 'Window.utility = utility',
+            'utility:SetAllPoints(footer)', 'Window.utility = utility',
             'nav:SetHeight(35)', 'Window.nav = nav',
             'main:SetPoint("TOPLEFT", rail, "TOPRIGHT", 0, 0)',
             'Window.header, Window.footer, Window.body = header, footer, body',
@@ -21,7 +21,7 @@ class ThemeRedesignTests(unittest.TestCase):
             self.assertIn(token, w)
         self.assertIn('local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68', n)
         self.assertIn('button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)', n)
-        self.assertIn('button:SetSize(112, 30)', n)
+        self.assertIn('button:SetSize(112, 34)', n)
         self.assertIn('sub:SetSize(174, 35)', n)
         self.assertIn('FitSubTabs = function(self, width)', n)
         self.assertIn('local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.combatReview', n)

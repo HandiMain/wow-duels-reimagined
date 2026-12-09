@@ -41,12 +41,12 @@ local sections = {
           title = "War Games: Host / Spectate",
           subtitle = "Organize a private arena match as a spectator." },
     } },
-    { key = "addonstatus", label = "Addon Status", icon = "Community", footerWidths = {112,136}, pages = {
+    { key = "addonstatus", label = "Addon Status", icon = "Community", pages = {
         { key = "status", label = "Addon Status", addonStatus = true,
           title = "Addon Status",
           subtitle = "See which party or raid members are using Duels Reimagined." },
     } },
-    { key = "community", label = "Community", icon = "Community", footerWidths = {102,110}, pages = {
+    { key = "community", label = "Community", icon = "Community", pages = {
         { key = "community", label = "The Duelist's Circle", community = true,
           title = "The Duelist's Circle", subtitle = "The people shaping Duels Reimagined." },
         { key = "contributors", label = "Contributors", community = true,
@@ -58,12 +58,12 @@ local sections = {
         { key = "special-thanks", label = "Special Thanks", community = true,
           title = "Special Thanks", subtitle = "People we appreciate." },
     } },
-    { key = "patchnotes", label = "Patch Notes", icon = "PatchNotes", footerWidths = {98,124}, pages = {} },
-    { key = "options", label = "Options", icon = "Options", footerWidths = {82,104}, pages = {
+    { key = "patchnotes", label = "Patch Notes", icon = "PatchNotes", pages = {} },
+    { key = "options", label = "Options", icon = "Options", pages = {
         { key = "options", label = "Options", title = "Options",
           subtitle = "Configure the addon to your preference." },
     } },
-    { key = "studio", label = "Studio", icon = "Options", footerWidths = {92,110}, pages = {
+    { key = "studio", label = "Studio", icon = "Options", pages = {
         { key = "studio", label = "Customization Studio", title = "Customization Studio",
           subtitle = "Customize visuals and sounds together.", studio = true },
     } },
@@ -329,12 +329,11 @@ end
 -- Keep the gameplay tab compact; primary tabs can still shrink if the
 -- available width becomes constrained.
 local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54
-local utilityButtons = {}
 local refreshStudioAccent
 -- A single visible-only cosmetic loop uses the shared Motion owner.
 -- Quantize the phase to avoid repainting nine-slice regions each frame.
 local function StudioAccent(button,surface)
-    local accent=Style.FeedbackOverlay(surface,{corner=9,inset=2,fill={.82,.38,1,1},edge={1,.69,.32,1},shine=.22,rim=1})
+    local accent=Style.FooterDockSurface(surface,surface,"studio","ARTWORK",2,true)
     local key={}
     local last
     local function Paint(_,p)
@@ -376,11 +375,11 @@ for index, section in ipairs(sections) do
         button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)
         button:SetPoint("TOP", Window.rail, "TOP", 0, -31)
     else
-        button:SetSize(112, 30)
-        utilityButtons[#utilityButtons + 1] = {button=button, widths=section.footerWidths or {90,120}}
+        button:SetSize(112, 34)
+        Window.footerDestinations[section.key]=button
     end
 
-    local menuOpts={primary=isPrimary,selectionGlow=true,recordsSidebar=isPrimary}
+    local menuOpts={primary=isPrimary,selectionGlow=true,recordsSidebar=isPrimary,footerDock=not isPrimary}
     if section.key=="studio" then
         menuOpts.emblemTexture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\StudioDecor.png"
         menuOpts.emblemUV={0,.25,0,.25}
@@ -547,7 +546,7 @@ for index, section in ipairs(sections) do
     end -- Patch Notes uses its own vertical selector; no hidden horizontal buttons.
 end
 
--- Compact Back control belongs to the footer beside Close, not the Hall rail.
+-- Compact Back control belongs to the content header, not the Hall rail.
 -- Navigation remains the sole owner of its state and history.
 backButton = Style.Action(Window.content, L("Back"), "footer", {
     fill=C.nav, hover=C.selected, edge=C.goldDim,
@@ -575,38 +574,7 @@ Window.frame:HookScript("OnHide", function()
     sweep:Hide()
 end)
 
--- Keep all five footer destinations separated from Reset/Reload, including at
--- the smallest supported window width. No horizontal overflow or text crop.
-local function FitUtilityButtons()
-    local ratio = math.max(0, math.min(1,
-        (Window.frame:GetWidth() - 1050) / 190))
-    local gap = 5 + 3 * ratio
-    -- Reserve the established footer footprint; adding a destination does
-    -- not push Reset/Reload or Close out of the window. Widths are data.
-    local budget=409+89*ratio
-    local preferred,total={},0
-    for i,entry in ipairs(utilityButtons) do
-        local widths=entry.widths
-        preferred[i]=widths[1]+(widths[2]-widths[1])*ratio
-        total=total+preferred[i]
-    end
-    local factor=math.min(1,math.max(1,budget-gap*math.max(0,#utilityButtons-1))/math.max(1,total))
-    local offset = 0
-    for i,entry in ipairs(utilityButtons) do
-        local item=entry.button
-        local width=preferred[i]*factor
-        item:SetWidth(width)
-        item:ClearAllPoints()
-        item:SetPoint("LEFT", Window.utility, "LEFT", offset, 0)
-        offset = offset + width + (i < #utilityButtons and gap or 0)
-    end
-    Window.utility:SetWidth(offset)
-end
-Window.frame:HookScript("OnSizeChanged", FitUtilityButtons)
-FitUtilityButtons()
-
--- Both geometry passes are event-driven; nothing polls an idle window.
--- Primary gameplay destinations remain independent of the footer and tabs.
+-- Footer owns the single responsive layout; Navigation owns destinations.
 Style.RecordsRail(Window.rail)
 local function FitTabs(self, width)
     local w=(type(width)=="number" and width>0) and width or self:GetWidth()

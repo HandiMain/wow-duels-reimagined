@@ -192,6 +192,7 @@ function Header.RefreshAutoPeek()
 end
 
 local close = HeaderButton("Close", "Close", "Close Duels Reimagined.")
+Window.closeButton = close -- Compatibility: the header is the sole close control.
 close:SetPoint("RIGHT", header, "RIGHT", -19, 0)
 close:SetScript("OnClick", function()
     if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end

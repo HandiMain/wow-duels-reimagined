@@ -1489,8 +1489,117 @@ do
     end
 end
 
+
+-- Reusable, label-free relief from the approved footer. Only the center
+-- stretches; the metallic end caps retain their proportions.
+local FOOTER_DOCK=PLATE_ROOT.."FooterDock.png"
+local footerDockCells={group={0,0,64,32},button={0,32,64,24},studio={0,56,64,24},utility={0,80,64,24}}
+function Style.FooterDockSurface(parent,anchor,kind,layer,level,glow)
+    local x,y,w,h=unpack(footerDockCells[kind or "button"])
+    anchor=anchor or parent
+    local textures={}
+    local function Tile(tx,tw)
+        local t=MenuTexture(parent,FOOTER_DOCK,layer or "ARTWORK",level or 0)
+        MenuUV(t,tx,y,tw,h,128,128)
+        if glow then t:SetBlendMode("ADD");t:SetVertexColor(1,.82,.57) end
+        textures[#textures+1]=t
+        return t
+    end
+    local left,middle,right=Tile(x,16),Tile(x+16,w-32),Tile(x+w-16,16)
+    left:SetPoint("TOPLEFT",anchor,"TOPLEFT");left:SetPoint("BOTTOMLEFT",anchor,"BOTTOMLEFT")
+    right:SetPoint("TOPRIGHT",anchor,"TOPRIGHT");right:SetPoint("BOTTOMRIGHT",anchor,"BOTTOMRIGHT")
+    middle:SetPoint("TOPLEFT",left,"TOPRIGHT");middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
+    local function Fit()
+        local cap=math.max(.5,math.min(anchor:GetWidth()*.48,anchor:GetHeight()*16/h))
+        left:SetWidth(cap);right:SetWidth(cap)
+    end
+    anchor:HookScript("OnSizeChanged",Fit);Fit()
+    local surface={alpha=glow and 0 or 1}
+    function surface:GetAlpha()return self.alpha end
+    function surface:SetAlpha(v)
+        self.alpha=math.max(0,math.min(1,v or 0))
+        for _,t in ipairs(textures) do t:SetAlpha(self.alpha) end
+    end
+    function surface:SetColors(color)
+        for _,t in ipairs(textures) do t:SetVertexColor(color[1],color[2],color[3],1) end
+    end
+    surface:SetAlpha(surface.alpha)
+    return surface
+end
+function Style.FooterDockGrip(texture)
+    texture:SetTexture(FOOTER_DOCK)
+    MenuUV(texture,80,0,40,40,128,128)
+    if ns.Chrome then ns.Chrome.Sharp(texture) end
+end
+function Style.FooterDockHighlight(parent,anchor)
+    local t=MenuTexture(parent,FOOTER_DOCK,"OVERLAY",1)
+    MenuUV(t,0,104,64,8,128,128)
+    t:SetSize(64,8);t:SetPoint("CENTER",anchor,"BOTTOM",0,1)
+    t:SetAlpha(.72)
+    return t
+end
+function Style.FooterDockButton(button,key,caption,opts)
+    opts=opts or {}
+    local kind=key=="studio" and "studio" or opts.utility and "utility" or "button"
+    local surface=CreateFrame("Frame",nil,button)
+    surface:EnableMouse(false);surface:SetPoint("CENTER",button,"CENTER")
+    local base=Style.FooterDockSurface(surface,surface,kind,"BACKGROUND",0)
+    local selected=Style.FooterDockSurface(surface,surface,kind,"ARTWORK",0,true)
+    local hover=Style.FooterDockSurface(surface,surface,kind,"ARTWORK",1,true)
+    local medal=footerEmblems[key]
+    local spec=medal or menuEmblems[key]
+    local atlas=medal and FOOTER_EMBLEMS or MENU_EMBLEMS
+    local icon=MenuTexture(surface,opts.emblemTexture or (spec and atlas or "Interface\\Icons\\INV_Misc_QuestionMark"),"ARTWORK",3)
+    local aspect=opts.emblemAspect or 1
+    if spec and not opts.emblemTexture then
+        MenuUV(icon,spec[1],spec[2],spec[3],spec[4],medal and 256 or 512,medal and 64 or 128)
+        aspect=spec[3]/spec[4]
+    elseif opts.emblemTexture and opts.emblemUV then
+        icon:SetTexCoord(unpack(opts.emblemUV))
+    end
+    if opts.tint then icon:SetVertexColor(unpack(opts.tint)) end
+    local label=Style.Text(surface,caption,12,C.footerText)
+    label:SetWordWrap(false);label:SetJustifyH("LEFT")
+    local function Layout()
+        local w,h=button:GetWidth(),button:GetHeight()
+        if w<=0 or h<=0 then return end
+        surface:SetSize(w,h)
+        icon:ClearAllPoints();label:ClearAllPoints()
+        local compact=w<64
+        label:SetShown(not compact)
+        if compact then
+            local ih=math.max(1,math.min(24,h-8,(w-8)/aspect))
+            icon:SetSize(ih*aspect,ih);icon:SetPoint("CENTER",surface,"CENTER")
+        else
+            local ih=math.max(1,math.min(medal and 25 or 22,h-10,w*.25/aspect))
+            icon:SetSize(ih*aspect,ih);icon:SetPoint("LEFT",surface,"LEFT",8,0)
+            local inset=8+ih*aspect+5
+            local tw,th=math.max(1,w-inset-6),math.max(1,h-8)
+            label:SetSize(tw,th);label:SetPoint("LEFT",surface,"LEFT",inset,0)
+            Style.ConstrainText(label,tw,th,8)
+        end
+    end
+    button:HookScript("OnSizeChanged",Layout);Layout()
+    button:RegisterForClicks("LeftButtonUp")
+    button:HookScript("OnEnter",function(self)
+        if self:IsEnabled() then ns.Motion.Fade(hover,.34,ns.Motion.Duration("quick")) end
+    end)
+    button:HookScript("OnLeave",function()ns.Motion.Fade(hover,0,ns.Motion.Duration("gentle"))end)
+    ns.Widgets.PressFeedback(button,hover,{
+        hoverAlpha=.24,clickAlpha=.38,downAlpha=.12,downHover=.18,
+        flashFactory=function()return Style.FooterDockSurface(surface,surface,kind,"ARTWORK",2,true)end,
+        pressVisual=function(amount)
+            surface:SetScale(1-.025*amount);surface:ClearAllPoints()
+            surface:SetPoint("CENTER",button,"CENTER",0,-amount)
+        end,
+    })
+    button.label,button.icon,button.hover=label,icon,hover
+    return {base=base,selected=selected,hover=hover,icon=icon,label=label,surface=surface}
+end
+
 function Style.MenuButton(button,key,caption,opts)
     opts=opts or {}
+    if opts.footerDock then return Style.FooterDockButton(button,key,caption,opts) end
     if opts.primary and opts.recordsSidebar then return Style.RecordsMenuButton(button,key,caption) end
     local primary=opts.primary==true
     local kind=primary and "sidebar" or opts.danger and "close" or "footer"
