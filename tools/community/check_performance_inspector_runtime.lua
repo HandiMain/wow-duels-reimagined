@@ -9,6 +9,7 @@ local timer
 C_Timer={NewTimer=function(seconds,fn)
     assert(seconds==60);timer={fn=fn,Cancel=function(self)self.cancelled=true end};return timer
 end}
+assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/PerformanceInspector.lua"))("DuelsReimagined",ns)
 local P=ns.PerformanceInspector
 local function Frame()
@@ -49,3 +50,49 @@ combat=false;assert(P.Start());assert(P.Stop());assert(not P.IsActive() and stop
 assert(a:GetScript("OnEvent")==replacement)
 P.Bind(c,"OnUpdate","Dynamic",nil);assert(not c:GetScript("OnUpdate"))
 print("Performance Inspector: PASS (off identity, nested timing, opt-in, auto stop, bounded spikes, error propagation, no payload retention)")
+
+-- A failed restoration cannot cause nested wrappers or a stale recording
+-- to participate in the next session. The original handler still runs.
+local d,e=Frame(),Frame()
+local calls=0
+local original=function()calls=calls+1;t=t+4 end
+d:SetScript("OnEvent",original);e:SetScript("OnEvent",original)
+P.Register(d,"OnEvent","Restore retry");P.Register(e,"OnEvent","Unreadable slot")
+local setD,getE=d.SetScript,e.GetScript
+local denySet,denyGet=false,false
+d.SetScript=function(self,k,v)
+    if denySet then error("restore refused") end
+    return setD(self,k,v)
+end
+e.GetScript=function(self,k)
+    if denyGet then error("read refused")end
+    return getE(self,k)
+end
+assert(P.Start())
+local oldD,oldE=d:GetScript("OnEvent"),e:GetScript("OnEvent")
+assert(oldD~=original and oldE~=original)
+denySet,denyGet=true,true
+assert(P.Stop() and not P.IsActive())
+assert(P.Report():find("Restore failures: 2",1,true))
+assert(d.scripts.OnEvent==oldD and e.scripts.OnEvent==oldE)
+oldD(d,"UNIT_HEALTH");oldE(e,"UNIT_HEALTH")
+assert(calls==2 and not P.Report():find("Restore retry: 1",1,true))
+assert(P.Start())
+assert(d.scripts.OnEvent==oldD and e.scripts.OnEvent==oldE)
+assert(P.Report():find("Bind failures: 2",1,true))
+oldD(d,"UNIT_HEALTH");oldE(e,"UNIT_HEALTH")
+assert(calls==4 and not P.Report():find("Restore retry: 1",1,true))
+-- A newer owner-installed script is never overwritten by retry cleanup.
+local newer=function()calls=calls+10 end
+denySet,denyGet=false,false
+e:SetScript("OnEvent",newer)
+assert(P.Stop())
+assert(d:GetScript("OnEvent")==original and e:GetScript("OnEvent")==newer)
+assert(P.Start())
+d.scripts.OnEvent(d,"UNIT_HEALTH")
+assert(calls==5 and P.Report():find("Restore retry: 1 | 4.000 | 4.000",1,true))
+-- Late stale callbacks run the old original only, never the active probe.
+oldD(d,"UNIT_HEALTH");assert(calls==6)
+assert(P.Report():find("Restore retry: 1 | 4.000 | 4.000",1,true))
+assert(P.Stop() and d:GetScript("OnEvent")==original and e:GetScript("OnEvent")==newer)
+print("Performance Inspector restoration retry: PASS (refused writes, unreadable slots, stale callbacks, next recording and newer owner identity)")

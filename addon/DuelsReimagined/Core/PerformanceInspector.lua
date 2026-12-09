@@ -26,8 +26,22 @@ local function CombatState()
 end
 local function Clock()return Number(Read(debugprofilestop))end
 local function Now()return Number(Read(GetTime))end
-local function Get(e)return Read(e.frame.GetScript,e.frame,e.script)end
+local function Get(e)
+    local ok,fn=pcall(e.frame.GetScript,e.frame,e.script)
+    local safety=ns.RuntimeSafety
+    if not ok or not safety or not safety.Accessible(fn) or (fn~=nil and type(fn)~="function") then return nil,false end
+    return fn,true
+end
 local function Set(e,fn)return pcall(e.frame.SetScript,e.frame,e.script,fn)end
+local function Forget(e)e.wrapper,e.original,e.token=nil,nil,nil end
+local function Restore(e)
+    if not e.wrapper then return true end
+    local current,readable=Get(e)
+    -- An unreadable slot is not evidence that the owner's script changed.
+    if not readable then return false end
+    if current==e.wrapper and not Set(e,e.original) then return false end
+    Forget(e);return true
+end
 local function Row(s,key,owner)
     local r=s.rows[key]
     if not r then
@@ -81,11 +95,16 @@ local function Measure(e,fn,...)
     if not ok then error(err,0)end
 end
 local function Install(e,fn)
-    if not fn then if not Set(e,nil)then return false end;e.wrapper=nil;e.original=nil;return true end
-    local captured=session
-    local wrapped=function(...)if session~=captured then return fn(...)end;return Measure(e,fn,...)end
+    if not fn then if not Set(e,nil)then return false end;Forget(e);return true end
+    -- A refused restore must not retain an entire completed report or
+    -- measure a later recording through a stale wrapper.
+    local token=session.token
+    local wrapped=function(...)
+        if not session or not session.active or session.token~=token then return fn(...)end
+        return Measure(e,fn,...)
+    end
     if not Set(e,wrapped)then return false end
-    e.original,e.wrapper=fn,wrapped;return true
+    e.original,e.wrapper,e.token=fn,wrapped,token;return true
 end
 function P.Register(frame,script,owner)
     if not frame or type(owner)~="string" or (script~="OnEvent" and script~="OnUpdate")then return nil end
@@ -99,12 +118,12 @@ function P.Bind(frame,script,owner,fn)
     local e=P.Register(frame,script,owner)
     if not e then return frame:SetScript(script,fn)end
     if session and session.active then
-        if e.original==fn and e.wrapper and Get(e)==e.wrapper then return end
+        if e.original==fn and e.wrapper and e.token==session.token and Get(e)==e.wrapper then return end
         if Install(e,fn)then return end
         session.bindFailures=session.bindFailures+1
     end
-    e.original,e.wrapper=nil,nil
-    return frame:SetScript(script,fn)
+    local result=frame:SetScript(script,fn)
+    Forget(e);return result
 end
 function P.IsActive()return session~=nil and session.active==true end
 function P.HasReport()return session~=nil end
@@ -123,13 +142,9 @@ function P.Stop(reason)
     s.active=false;s.finished=Now();s.reason=reason=="limit" and "60-second limit" or "Stopped manually"
     if s.timer then pcall(s.timer.Cancel,s.timer);s.timer=nil end
     for _,e in ipairs(entries)do
-        if e.wrapper then
-            -- Do not overwrite any newer script installed by its owner.
-            if Get(e)==e.wrapper then
-                if not Set(e,e.original)then s.restoreFailures=s.restoreFailures+1 end
-            end
-            e.wrapper,e.original=nil,nil
-        end
+        -- Retain the identity of a wrapper that could not be removed.
+        -- Never overwrite any newer script installed by its owner.
+        if not Restore(e) then s.restoreFailures=s.restoreFailures+1 end
     end
     if stoppedObserver then pcall(stoppedObserver)end
     return true,"Recording finished. Open Recording Report to inspect the results."
@@ -140,12 +155,18 @@ function P.Start()
     if CombatState()~=false then return false,"Start recording outside combat."end
     local now=Now()
     if not now or not Clock() or not C_Timer or type(C_Timer.NewTimer)~="function"then return false,"Timing API unavailable on this client."end
-    local s={active=true,started=now,rows={},owners={},phases={},rowCount=0,spikes={},spikeTotal=0,missing=0,bindFailures=0,restoreFailures=0,installed=0}
+    local s={active=true,token={},started=now,rows={},owners={},phases={},rowCount=0,spikes={},spikeTotal=0,missing=0,bindFailures=0,restoreFailures=0,installed=0}
     session=s
     for _,e in ipairs(entries)do
-        local fn=Get(e)
-        if type(fn)=="function"then
-            if Install(e,fn)then s.installed=s.installed+1 else s.bindFailures=s.bindFailures+1 end
+        -- Retry cleanup before measuring this slot again; never wrap a
+        -- previous recording's still-installed wrapper.
+        if not Restore(e) then s.bindFailures=s.bindFailures+1
+        else
+            local fn,readable=Get(e)
+            if not readable then s.bindFailures=s.bindFailures+1
+            elseif fn then
+                if Install(e,fn)then s.installed=s.installed+1 else s.bindFailures=s.bindFailures+1 end
+            end
         end
     end
     if s.installed==0 then P.Stop();return false,"No eligible handlers available."end

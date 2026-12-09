@@ -105,11 +105,20 @@ The original December 9 readiness roadmap is distinct from historical feature ID
 | R01 | Feature activation | Automated PASS; live gate open |
 | R02 | Fresh installation | Automated PASS; live gate open |
 | R03 | Progression integrity | Automated PASS; live gate open |
-| R04 | Combat and API safety | Boundary follow-up implemented; CI and live gates open |
-| R05 | Performance and stability | Pending |
+| R04 | Combat and API safety | Automated PASS; live gate open |
+| R05 | Performance and stability | Inspector lifecycle follow-up implemented; CI and live gates open |
 | R06 | Localization | Pending |
 | R07 | Distribution cleanup | Pending |
 | R08 | Multiplayer preparation | Pending |
 | R09 | Release preparation | Pending |
 
 Keep December 15 private testing and conditional December 25 launch unchanged. No new release or version authorization.
+
+### R04 verified / R05 performance and stability checkpoint — 2026-12-09
+
+R04 exact build 705b42f74ec50a8e0bdcc87980120a4d3868a792, Actions [48274425107](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48274425107), job 148200348124: completed success, 54/54 preflight and 386 Python tests; Boundary model/lifecycle and instance suppression mocks passed. R04 automated gate cleared; live gate remains open.
+
+Fresh mounted reference inspection: Polestar 0.4.4.1 Core/Perf.lua lines 150–199 (nested timing), 393–435 (opt-in probe, explicit teardown); EllesmereUI 9.9.6 EllesmereUIOptions/EllesmereUI_FramePool.lua lines 30–46 (generation and ownership), 1514–1535 (reuse). Audited existing PerformanceInspector, RefreshQueue, their runtime contracts and documented historical measurements. Follow existing measurement-first policy; no new sampler, hooks, pooling or polling.
+
+Concrete lifecycle defect: if native script restoration fails or the slot cannot be read, PerformanceInspector previously discarded its wrapper identity and could wrap the old wrapper on the next recording. The existing inspector now retains only unresolved wrapper identity/original/token, retries cleanup before measuring the slot, skips unavailable slots, preserves newer owner-installed scripts, and uses an independent token rather than capturing the prior report in a stale wrapper. Dynamic bind clears old metadata only after successful native assignment. Existing opt-in 60-second recording, timer owner, callback timing, error propagation, privacy, labels and report format preserved. Regression exercises refused restore, unreadable slot, second recording, stale invocation and recovery, newer owner replacement and exact callback attribution. No reference code copied, settings, locale, art, gameplay, storage, protocol, version or competitive fingerprint changes. Latest exact-build CI pending. No claim of live CPU/heap improvement; further optimization requires real measurements. R05 remains open for measured performance/readiness evidence.
+
