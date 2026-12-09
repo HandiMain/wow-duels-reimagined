@@ -65,9 +65,10 @@ function T.PersonalRecords.RunInsightsSelfTest()
     local big={scope="SIMULATED",client="retail",matches={}}
     local visited=0
     for i=1,8192 do
+        local index=i
         local row={id=tostring(i),kind="standard",category="Unranked",outcome=i%3==0 and "lost" or "won",duration=30+i%20,opponentClass="WARRIOR"}
         big.matches[i]=setmetatable({},{__index=function(_,k)
-            if k=="id" then visited=visited+1 end
+            if k=="id" then visited=math.max(visited,index) end
             return row[k]
         end})
     end
@@ -81,9 +82,9 @@ function T.PersonalRecords.RunInsightsSelfTest()
     for _,period in ipairs({20,50}) do
         visited=0
         local full=R.Insights(big,"All Duels",period)
-        -- ClassMatchups may read the selected rows again; the main scan
-        -- is bounded independently of the 8192-row input.
-        assert(visited<=6*period and full.count==period)
+        -- Track the furthest inspected row, not repeated field access by
+        -- the canonical class evaluator within the selected window.
+        assert(visited==2*period and full.count==period)
         local short={scope=big.scope,client=big.client,matches={}}
         for i=1,2*period do short.matches[i]=big.matches[i] end
         assert(Equal(full,R.Insights(short,"All Duels",period)))
