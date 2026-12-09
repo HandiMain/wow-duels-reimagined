@@ -344,34 +344,53 @@ header:HookScript("OnSizeChanged",FitHeaderSearch)
 FitHeaderSearch()
 
 local dropdown = CreateFrame("Frame", nil, frame)
-dropdown:SetWidth(294)
+dropdown:SetWidth(math.max(294,searchBox:GetWidth()))
 dropdown:SetPoint("TOPRIGHT", searchBox, "BOTTOMRIGHT", 0, -5)
 dropdown:SetFrameLevel(frame:GetFrameLevel() + 30)
-Style.Fill(dropdown, C.nav)
-Style.Border(dropdown, C.goldDim, 1)
+Style.Plate(dropdown,"recordsSearchPanel",{corner=18,layer="BACKGROUND",sublevel=1})
 dropdown:EnableMouse(true)
 dropdown:Hide()
 
 local resultButtons, currentResults, picked, firstVisible = {}, {}, 1, 1
-local PAGE_SIZE = 6
+local PAGE_SIZE, ROW_HEIGHT = 6, 48
+local activeQuery=""
 local RenderRows
+-- Mouse and keyboard select through exactly the same owner. Clear every
+-- inactive row before lighting the new one; no overlapping selection fades.
+local function PaintSelection(animate)
+    local selectedRow
+    for i,row in ipairs(resultButtons) do
+        if row.button.searchMatch and firstVisible+i-1==picked then
+            selectedRow=row
+        else
+            Motion.Stop(row.selected,0)
+            row.enter:Hide()
+        end
+    end
+    if selectedRow then
+        selectedRow.enter:Show()
+        if animate then
+            Motion.Fade(selectedRow.selected,1,Motion.Duration("quick"))
+        else
+            Motion.Stop(selectedRow.selected,1)
+        end
+    end
+end
 for i = 1, PAGE_SIZE do
     local b = CreateFrame("Button", nil, dropdown)
-    b:SetSize(278, 43)
-    b:SetPoint("TOPLEFT", dropdown, "TOPLEFT", 8, -8 - (i - 1) * 43)
-    local hover = Style.Skin(b, C.goldDim, {
-        corner=9, edge=C.goldDim, shine=0.18, shade=0.25, alpha=0,
-    })
-    local title = Style.Text(b, "", 13, C.text)
-    title:SetPoint("TOPLEFT", b, "TOPLEFT", 8, -5)
-    local where = Style.Text(b, "", 11, C.muted)
-    where:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
+    b:SetHeight(ROW_HEIGHT)
+    b:SetPoint("TOPLEFT", dropdown, "TOPLEFT", 8, -8 - (i - 1) * ROW_HEIGHT)
+    b:SetPoint("TOPRIGHT", dropdown, "TOPRIGHT", -8, -8 - (i - 1) * ROW_HEIGHT)
+    b:RegisterForClicks("LeftButtonUp")
+    local row=Style.RecordsSearchRow(b)
     b:SetScript("OnEnter", function()
         if not b.searchMatch then return end
-        picked = firstVisible + i - 1
-        Motion.Fade(hover, 0.30, 0.13)
+        local nextPicked=firstVisible+i-1
+        if picked~=nextPicked then
+            picked=nextPicked
+            PaintSelection(true)
+        end
     end)
-    b:SetScript("OnLeave", function() Motion.Fade(hover, 0, 0.16) end)
     b:SetScript("OnClick", function()
         local match = b.searchMatch
         if not match or not b:IsVisible() then return end
@@ -383,23 +402,76 @@ for i = 1, PAGE_SIZE do
         local handler = dropdown:GetScript("OnMouseWheel")
         if handler then handler(dropdown, delta) end
     end)
-    ns.Widgets.PressFeedback(b, hover)
+    ns.Widgets.PressFeedback(b,nil,{flashFactory=function() return row.flash end})
     Tooltips.Bind(b, function()
         local match = b.searchMatch
         return match and { title = match.title, detail = match.details or match.where }
     end)
-    resultButtons[i] = { button = b, title = title, where = where, hover = hover }
+    resultButtons[i]=row
 end
 
+local emptyIcon=dropdown:CreateTexture(nil,"ARTWORK")
+emptyIcon:SetTexture(iconBase.."Search.png")
+emptyIcon:SetSize(27,27)
+emptyIcon:SetPoint("TOP",dropdown,"TOP",0,-13)
+ns.Chrome.Sharp(emptyIcon)
+emptyIcon:Hide()
 local noMatch = Style.Text(dropdown, "No matching pages or settings", 12, C.muted)
 if ns.Localization then ns.Localization.Bind(noMatch,"No matching pages or settings") end
-noMatch:SetPoint("CENTER", dropdown, "CENTER")
+noMatch:SetPoint("TOP", dropdown, "TOP", 0, -47)
+noMatch:SetHeight(23); noMatch:SetJustifyH("CENTER"); noMatch:SetWordWrap(false)
 noMatch:Hide()
 
-local moreInfo = Style.Text(dropdown, "", 11, C.muted)
-moreInfo:SetPoint("TOPLEFT", dropdown, "TOPLEFT", 11, -(9 + PAGE_SIZE * 43))
-moreInfo:SetWidth(260)
-moreInfo:Hide()
+-- Numeric range and physical key names need no new translation entries.
+-- Keep the existing localized scrolling explanation in the footer tooltip.
+local resultFooter=CreateFrame("Frame",nil,dropdown)
+resultFooter:SetPoint("BOTTOMLEFT",dropdown,"BOTTOMLEFT",10,6)
+resultFooter:SetPoint("BOTTOMRIGHT",dropdown,"BOTTOMRIGHT",-10,6)
+resultFooter:SetHeight(24)
+local rule=resultFooter:CreateTexture(nil,"ARTWORK")
+rule:SetColorTexture(.47,.32,.21,.6)
+rule:SetPoint("TOPLEFT",resultFooter,"TOPLEFT",0,0)
+rule:SetPoint("TOPRIGHT",resultFooter,"TOPRIGHT",0,0)
+rule:SetHeight(1)
+local moreInfo=Style.Text(resultFooter,"",11,C.text)
+moreInfo:SetPoint("LEFT",resultFooter,"LEFT",3,-1)
+moreInfo:SetHeight(20); moreInfo:SetWordWrap(false)
+local keyboard=Style.Text(resultFooter,"|cffffc857↑ ↓|r   Enter  ·  Esc",11,C.muted)
+keyboard:SetPoint("RIGHT",resultFooter,"RIGHT",-3,-1)
+keyboard:SetHeight(20); keyboard:SetJustifyH("RIGHT"); keyboard:SetWordWrap(false)
+resultFooter:EnableMouse(true)
+resultFooter:EnableMouseWheel(true)
+resultFooter:SetScript("OnMouseWheel",function(_,delta)
+    local handler=dropdown:GetScript("OnMouseWheel")
+    if handler then handler(dropdown,delta) end
+end)
+Tooltips.Bind(resultFooter,function()
+    local count=#currentResults
+    local shown=math.max(0,math.min(PAGE_SIZE,count-firstVisible+1))
+    local detail=L("Type a name or keyword. Press Enter to open a result; Escape to clear.")
+    if count>PAGE_SIZE then
+        detail=F("Showing %d-%d of %d • scroll for more",firstVisible,firstVisible+shown-1,count).."\n"..detail
+    end
+    return {title=L("Search pages and settings"),detail=detail}
+end)
+
+local function FitDropdown()
+    -- Match the input at normal widths, retain a readable list when the
+    -- responsive header compresses. The right edge remains anchored.
+    local width=math.max(294,searchBox:GetWidth())
+    dropdown:SetWidth(width)
+    for _,row in ipairs(resultButtons) do row.Fit(width-16) end
+    noMatch:SetWidth(width-24)
+    Style.ConstrainText(noMatch,width-24,23,9)
+    local countWidth=math.floor((width-26)*.42)
+    moreInfo:SetWidth(countWidth)
+    Style.ConstrainText(moreInfo,countWidth,20,8)
+    local keysWidth=width-26-countWidth
+    keyboard:SetWidth(keysWidth)
+    Style.ConstrainText(keyboard,keysWidth,20,8)
+end
+searchBox:HookScript("OnSizeChanged",FitDropdown)
+FitDropdown()
 
 RenderRows = function()
     local count = #currentResults
@@ -415,24 +487,26 @@ RenderRows = function()
         button.searchMatch=match
         button:SetShown(match ~= nil and i <= PAGE_SIZE)
         if match then
-            row.title:SetText(match.title)
+            row.title:SetText(Search.HighlightTitle(match.title,activeQuery))
             row.where:SetText(match.where)
-            Motion.Stop(row.hover, idx == picked and 0.22 or 0)
+            Style.RecordsSearchIcon(row.icon,match)
+            row.divider:SetShown(i<shown)
         end
     end
-    noMatch:SetShown(count == 0)
-    local more = count > PAGE_SIZE
-    moreInfo:SetShown(more)
-    if more then
-        moreInfo:SetText(F("Showing %d-%d of %d • scroll for more",
-            firstVisible,firstVisible + shown - 1,count))
+    PaintSelection(false)
+    emptyIcon:SetShown(count==0)
+    noMatch:SetShown(count==0)
+    if count>PAGE_SIZE then
+        moreInfo:SetText(string.format("%d–%d / %d",firstVisible,firstVisible+shown-1,count))
+    else
+        moreInfo:SetText(string.format("%d / %d",count,count))
     end
-    dropdown:SetHeight(count == 0 and 44 or
-        (16 + shown * 43 + (more and 22 or 0)))
+    dropdown:SetHeight(count==0 and 110 or (8+shown*ROW_HEIGHT+36))
     dropdown:Show()
 end
 
 local function Render(query)
+    activeQuery=query
     currentResults = Search.Query(query)
     picked, firstVisible = 1, 1
     if query == "" or not frame:IsShown() or folded then
@@ -455,9 +529,14 @@ end)
 
 dropdown:HookScript("OnHide",function()
     for _,row in ipairs(resultButtons)do
-        row.button.searchMatch=nil;Motion.Stop(row.hover,0)
+        row.button.searchMatch=nil
+        Motion.Stop(row.selected,0)
+        Motion.Stop(row.flash,0)
+        if row.button._duelsPressFlash then Motion.Stop(row.button._duelsPressFlash,0) end
+        row.enter:Hide()
         Tooltips.Hide(row.button,true)
     end
+    Tooltips.Hide(resultFooter,true)
 end)
 
 function Header.CloseSearch(clear)

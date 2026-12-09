@@ -616,6 +616,8 @@ local PROFILE_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profil
 local RECORDS_HEADER = PLATE_ROOT .. "RecordsHeader.png"
 local RECORDS_SELECTED = PLATE_ROOT .. "RecordsSelected.png"
 local PLATES = {
+    recordsSearchPanel = {path=PLATE_ROOT.."RecordsSearch.png",w=128,h=128,cutX=18,cutY=18,atlasX=0,atlasY=0,atlasW=256,atlasH=128},
+    recordsSearchSelected = {path=RECORDS_SELECTED,w=225,h=72,cutX=13,cutY=13,atlasX=1,atlasY=1,atlasW=256,atlasH=128},
     -- One forged face for every main header action, including Close and language.
     recordsCommand = {path=PLATE_ROOT.."RecordsCommand.png",w=70,h=55,cutX=14,cutY=14,atlasX=168,atlasY=0,atlasW=256,atlasH=128},
     profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=64, atlasW=1024, atlasH=512 },
@@ -1217,6 +1219,72 @@ function Style.RecordsCommandGlobe(texture)
     texture:SetSize(15,15*25/26)
 end
 
+-- Search presentation only. Registry entries retain their original routes and
+-- availability predicates; no new icon or action registry is maintained.
+local searchGlyphSlots={settings=0,addon=1,animation=2,appearance=3,color=4,enter=5}
+local function RecordsSearchGlyph(texture,key)
+    local slot=searchGlyphSlots[key] or 0
+    texture:SetTexture(PLATE_ROOT.."RecordsSearch.png")
+    MenuUV(texture,128+(slot%4)*32,math.floor(slot/4)*32,32,32,256,128)
+end
+
+function Style.RecordsSearchIcon(texture,match)
+    local section=(match.id or ""):match("^page:([^:]+):")
+    if section and Style.RecordsPageGlyph(texture,section) then return end
+    local title=(match.sourceTitle or ""):lower()
+    local route=(match.sourceWhere or ""):lower()
+    local key="settings"
+    if title=="addon status" or route=="addon status" then key="addon"
+    elseif title:find("color",1,true) or title:find("colour",1,true) then key="color"
+    elseif title:find("animation",1,true) then key="animation"
+    elseif title=="appearance" or route:find("appearance",1,true) then key="appearance" end
+    RecordsSearchGlyph(texture,key)
+end
+
+-- All six recycled search rows share the same selection relief as the
+-- navigation rail. Press feedback tints that surface, never adds a second rim.
+function Style.RecordsSearchRow(button)
+    local plate=Style.Plate(button,"recordsSearchSelected",{corner=9,inset=1,layer="BACKGROUND",sublevel=1})
+    local selected,flash={alpha=0},{alpha=0}
+    local function Paint()
+        plate:SetAlpha(selected.alpha)
+        local gain=1-.12*flash.alpha
+        plate:SetTint(1,gain,gain)
+    end
+    for _,state in ipairs({selected,flash}) do
+        function state:GetAlpha() return self.alpha end
+        function state:SetAlpha(value)
+            self.alpha=math.max(0,math.min(1,value or 0)); Paint()
+        end
+    end
+    Paint()
+    local divider=button:CreateTexture(nil,"BACKGROUND",nil,-1)
+    divider:SetColorTexture(.47,.32,.21,.42)
+    divider:SetPoint("BOTTOMLEFT",button,"BOTTOMLEFT",10,0)
+    divider:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-10,0)
+    divider:SetHeight(1)
+    local icon=MenuTexture(button,PLATE_ROOT.."RecordsSearch.png","ARTWORK",2)
+    icon:SetSize(34,34); icon:SetPoint("LEFT",button,"LEFT",11,0)
+    local enter=MenuTexture(button,PLATE_ROOT.."RecordsSearch.png","ARTWORK",2)
+    RecordsSearchGlyph(enter,"enter")
+    enter:SetSize(23,23); enter:SetPoint("RIGHT",button,"RIGHT",-10,0); enter:Hide()
+    local title=Style.Text(button,"",14,C.text)
+    local where=Style.Text(button,"",11,C.muted)
+    title:SetPoint("TOPLEFT",button,"TOPLEFT",56,-5)
+    title:SetPoint("TOPRIGHT",button,"TOPRIGHT",-37,-5)
+    title:SetHeight(21); title:SetWordWrap(false)
+    where:SetPoint("TOPLEFT",button,"TOPLEFT",56,-27)
+    where:SetPoint("TOPRIGHT",button,"TOPRIGHT",-37,-27)
+    where:SetHeight(16); where:SetWordWrap(false)
+    local row={button=button,title=title,where=where,icon=icon,enter=enter,
+        divider=divider,selected=selected,flash=flash}
+    function row.Fit(width)
+        Style.ConstrainText(title,width-93,21,9)
+        Style.ConstrainText(where,width-93,16,8)
+    end
+    return row
+end
+
 function Style.RecordsHeader(parent)
     local dark=MenuTexture(parent,RECORDS_HEADER,"BACKGROUND",0)
     MenuUV(dark,600,0,40,80,1024,128)
@@ -1238,6 +1306,13 @@ end
 
 do
     local slots={hall=0,leaderboard=1,matchhistory=2,review=3,achievements=4,tournaments=5,wargames=6}
+    function Style.RecordsPageGlyph(texture,key)
+        local slot=slots[key]
+        if slot==nil then return false end
+        texture:SetTexture(PLATE_ROOT.."RecordsIcons.png")
+        MenuUV(texture,slot*64,0,64,64,512,64)
+        return true
+    end
     function Style.RecordsMenuButton(button,key,caption)
         local surface=CreateFrame("Frame",nil,button)
         surface:EnableMouse(false)
@@ -1259,7 +1334,7 @@ do
         divider:SetHeight(1)
         if key=="wargames" then divider:Hide() end
         local icon=MenuTexture(surface,PLATE_ROOT.."RecordsIcons.png","ARTWORK",3)
-        MenuUV(icon,(slots[key] or 0)*64,0,64,64,512,64)
+        if not Style.RecordsPageGlyph(icon,key) then Style.RecordsPageGlyph(icon,"hall") end
         local label=Style.Text(surface,string.upper(caption),14,C.tabMuted,true,"display")
         label:SetJustifyH("LEFT")
         label:SetWordWrap(false)

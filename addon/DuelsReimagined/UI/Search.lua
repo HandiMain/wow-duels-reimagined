@@ -33,6 +33,58 @@ local function Normalize(value)
         :gsub("[%p%c]", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- Presentation only: keep the registry's accent/case folding, but map the
+-- normalized bytes back to whole source characters before adding color codes.
+-- A match in a description does not fabricate a match in the displayed title.
+function Search.HighlightTitle(title, query)
+    title=type(title)=="string" and title or ""
+    local term=Normalize(query)
+    local function Plain(text) return (text:gsub("|","||")) end
+    if term=="" or title=="" then return Plain(title) end
+    local parts,starts,ends,marked={}, {}, {}, {}
+    local n=0
+    for pos,ch in title:gmatch("()([%z\1-\127\194-\244][\128-\191]*)") do
+        local key=Normalize(ch)
+        local last=pos+#ch-1
+        if key~="" then
+            parts[#parts+1]=key
+            for i=1,#key do
+                n=n+1; starts[n],ends[n]=pos,last
+            end
+        elseif ch:match("^[\204][\128-\191]$") or ch:match("^[\205][\128-\175]$") then
+            -- Include combining accents in the preceding highlighted glyph.
+            if n>0 then
+                local start=starts[n]
+                local j=n
+                while j>0 and starts[j]==start do ends[j]=last; j=j-1 end
+            end
+        elseif n>0 and parts[#parts]~=" " then
+            parts[#parts+1]=" "; n=n+1; starts[n],ends[n]=pos,last
+        end
+    end
+    local normalized=table.concat(parts)
+    for word in term:gmatch("%S+") do
+        local offset=1
+        while offset<=#normalized do
+            local first,last=normalized:find(word,offset,true)
+            if not first then break end
+            for i=starts[first],ends[last] do marked[i]=true end
+            offset=first+1
+        end
+    end
+    local output,active={},false
+    for i=1,#title do
+        local lit=marked[i]==true
+        if lit~=active then
+            output[#output+1]=lit and "|cffffc857" or "|r"
+            active=lit
+        end
+        output[#output+1]=Plain(title:sub(i,i))
+    end
+    if active then output[#output+1]="|r" end
+    return table.concat(output)
+end
+
 local function LocalizedRoute(where)
     local translated=L(where)
     if translated~=where then return translated end
