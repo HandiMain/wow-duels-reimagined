@@ -403,6 +403,12 @@ local function ReviewStore(create)
     db.academyRecorderTest=nil;db.academyRecorderRevision=nil;db.academyReviewNote=nil;db.academyReviewArchive=nil
     return store
 end
+-- Check one saved entry at the access boundary as well as in diagnostics.
+-- A damaged saved copy must not be silently replaced by its recent copy.
+local function ValidSavedReview(store,id,item)
+    return ReviewID(id) and id<=store.nextID and type(item)=="table"
+        and type(item.record)=="table" and type(item.note)=="string" and #item.note<=2000
+end
 -- Explicit, read-only diagnostics. Do not trigger migration from a scan.
 function Settings.GetStorageHealth()
     if not characterPreferencesLoaded then return "SKIP","Preferences not loaded." end
@@ -425,8 +431,7 @@ function Settings.GetStorageHealth()
             for id,item in pairs(store.saved)do
                 count=count+1
                 if count>2000 then return "SKIP","Saved review metadata exceeds scan coverage; archive preserved." end
-                if not ReviewID(id) or id>store.nextID or type(item)~="table" or type(item.record)~="table"
-                    or type(item.note)~="string" or #item.note>2000 then
+                if not ValidSavedReview(store,id,item) then
                     return "WARN","Saved review metadata invalid; archive preserved."
                 end
             end
@@ -437,7 +442,10 @@ end
 local function FindReview(store,id)
     if not store or not ReviewID(id) then return nil end
     local saved=store.saved[id]
-    if type(saved)=="table" then return saved.record,ReviewNote(saved.note),true,saved.favorite==true end
+    if saved~=nil then
+        if not ValidSavedReview(store,id,saved) then return nil end
+        return saved.record,saved.note,true,saved.favorite==true
+    end
     for i=1,math.min(REVIEW_LIMIT,#store.recent) do
         local item=store.recent[i]
         if type(item)=="table" and item.id==id then return item.record,"",false end
@@ -536,7 +544,8 @@ function Settings.AttachAcademyReviewMetrics(id,expected,metrics)
         if not safe.metrics then return false end
         staged[#staged+1]={item=item,record=safe};return true
     end
-    if store.saved[id] and not Stage(store.saved[id]) then return false end
+    if store.saved[id]~=nil and (not ValidSavedReview(store,id,store.saved[id])
+        or not Stage(store.saved[id])) then return false end
     local seen=false
     for _,item in ipairs(store.recent)do
         if type(item)=="table" and item.id==id then

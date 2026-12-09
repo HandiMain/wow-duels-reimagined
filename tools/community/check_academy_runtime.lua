@@ -187,6 +187,31 @@ local corrupt={academyReviews={version=1,nextID=1,recent={{id=1,record=safe},{id
 _G.DuelsReimaginedCharacterPreferences=corrupt
 assert(S.GetStorageHealth()=="WARN" and not S.SaveAcademyRecorderTest(safe))
 assert(#corrupt.academyReviews.recent==2 and corrupt.academyReviews.nextID==1)
+-- A damaged saved entry used to fall through to a matching recent
+-- entry (non-table) or normalize a bad note to empty, allowing implicit
+-- overwrite. Refuse targeted writes and retain the original value.
+do
+    local fixture={academyReviews={version=1,nextID=2,
+        recent={{id=2,record=safe},{id=1,record=safe}},saved={}}}
+    _G.DuelsReimaginedCharacterPreferences=fixture
+    local store=fixture.academyReviews
+    for _,badEntry in ipairs({false,"preserve malformed saved value",
+        {record=safe,note=string.rep("x",2001)},{record=safe,note={legacy="preserve"}}})do
+        store.saved[2]=badEntry
+        assert(S.GetStorageHealth()=="WARN")
+        assert(not S.GetAcademyReviewByID(2) and not S.GetAcademyReviewSummary(2))
+        assert(not S.SaveAcademyReviewNote(2,"replacement"))
+        assert(not S.SetAcademyReviewFavorite(2,true))
+        assert(store.saved[2]==badEntry and #store.recent==2 and store.nextID==2)
+        assert(S.GetAcademyReviewByID(1),"unrelated valid review remains readable")
+    end
+    store.saved[2]={record=safe,note="restored original"}
+    assert(S.GetStorageHealth()=="PASS")
+    local _,_,note=S.GetAcademyReviewByID(2);assert(note=="restored original")
+    assert(S.SaveAcademyReviewNote(2,"intentional edit"))
+    assert(select(3,S.GetAcademyReviewByID(2))=="intentional edit")
+end
+print("Review damaged saved entry protection: PASS (malformed values, notes, targeted refusal, unaffected review and restored edit)")
 _G.DuelsReimaginedCharacterPreferences=migrated
 local priorAccount=_G.DuelsReimaginedDB
 _G.DuelsReimaginedDB="malformed root fixture"

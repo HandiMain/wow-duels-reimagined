@@ -272,3 +272,38 @@ local ok,why,detail=Comm.Send("D1","probe","WHISPER","Beta-Other")
 Check(not ok and why=="refused" and detail=="AddonMessageThrottle","explicit throttle category, legacy refusal unchanged")
 Check(Comm.GetSendDiagnostics().AddonMessageThrottle==1,"bounded category counter")
 sendResult=0
+
+-- A malformed native sender must not reach any feature callback. Keep
+-- valid surname/realm and UTF-8 routes intact, on both client profiles.
+do
+    local previousRetail=ns.Client.IsRetail
+    local delivered=0
+    local stop=Comm.Subscribe("D1",function(body,channel,sender)
+        Check(body=="safe" and channel=="WHISPER","valid body unchanged")
+        Check(sender=="Beta-Other" or sender=="Beta Moon" or sender=="Élan-Realm","valid native route unchanged")
+        delivered=delivered+1
+    end)
+    local before=#outbound
+    for _,retail in ipairs({true,false})do
+        ns.Client.IsRetail=function()return retail end
+        local n=delivered
+        for _,sender in ipairs({"",string.rep("x",161),"Beta|Other","Beta\nOther","Beta\000Other",HIDDEN})do
+            Message("D1|safe",sender,"WHISPER")
+            Check(not Comm.Send("D1","safe","WHISPER",sender),"same malformed outbound address refused")
+        end
+        Check(delivered==n and #outbound==before,"malformed addresses never dispatched or sent")
+        Message("D1|safe",retail and "Beta-Other" or "Beta Moon","WHISPER")
+        Message("D1|safe","Élan-Realm","WHISPER")
+        Check(delivered==n+2,"valid client names preserved")
+    end
+    stop();ns.Client.IsRetail=previousRetail
+    local previous=ns.Diagnostics
+    local records={}
+    ns.Diagnostics={Record=function(kind,detail)records[#records+1]={kind,detail}end}
+    local detach=Comm.Subscribe("D1",function()error("PRIVATE_PACKET_AND_PLAYER")end)
+    Message("D1|PRIVATE_PACKET_AND_PLAYER","PrivateSender-Realm","WHISPER")
+    Check(#records==1 and records[1][1]=="Communication callback"
+        and records[1][2]=="Protocol D1 callback failed","transport diagnostic strips identity/payload/error")
+    detach();ns.Diagnostics=previous
+end
+print("Transport native address and callback privacy: PASS (both client profiles, invalid/secret routes, unchanged valid addresses, sanitized error)")

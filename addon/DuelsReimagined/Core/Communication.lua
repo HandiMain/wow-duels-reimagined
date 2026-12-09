@@ -22,6 +22,12 @@ function Comm.GetSendDiagnostics()
 end
 
 local Readable=ns.RuntimeSafety.Accessible
+-- Both native address boundaries use the same bounded text contract.
+-- Do not normalize here: individual protocols own sender/roster identity.
+local function Address(v)
+    return Readable(v) and type(v)=="string" and #v>=1 and #v<=160
+        and not v:find("[%c|]")
+end
 
 function Comm.Register()
     if registered then return true end
@@ -149,8 +155,7 @@ function Comm.Send(tag, body, channel, target)
         not ChannelAllowed(tag,channel) or
         #tag + #body + 1 > 240 then return false, "invalid" end
     if channel=="WHISPER" then
-        if not Readable(target) or type(target)~="string" or #target<1 or
-            #target>160 or target:find("[%c|]") then return false,"invalid_target" end
+        if not Address(target) then return false,"invalid_target" end
     elseif target~=nil then return false,"invalid_target" end
     local allowed, reason = Comm.IsAvailable()
     if not allowed then return SendResult(false,reason) end
@@ -189,10 +194,9 @@ frame:SetScript("OnEvent", function(_, event, prefix, payload, channel, sender)
         return
     end
     if not Readable(prefix) or not Readable(payload) or
-        not Readable(channel) or not Readable(sender) or
+        not Readable(channel) or not Address(sender) or
         prefix ~= Comm.PREFIX or type(payload) ~= "string" or
-        #payload > 240 or type(channel) ~= "string" or
-        type(sender) ~= "string" or sender == "" then return end
+        #payload > 240 or type(channel) ~= "string" then return end
     local tag, body = payload:match("^([A-Z]%d)|(.+)$")
     if not tag or not ChannelAllowed(tag,channel) then return end
     if channel=="WHISPER" and ChatRestricted() then return end
