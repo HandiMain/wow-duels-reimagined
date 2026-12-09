@@ -108,8 +108,8 @@ The original December 9 readiness roadmap is distinct from historical feature ID
 | R04 | Combat and API safety | Automated PASS; live gate open |
 | R05 | Performance and stability | Automated PASS; live measurement gate open |
 | R06 | Localization | Automated PASS; live gate open |
-| R07 | Distribution cleanup | Packaging audit implemented; CI pending, media rights blocked |
-| R08 | Multiplayer preparation | Pending |
+| R07 | Distribution cleanup | Automated package PASS; rights and live install gates open |
+| R08 | Multiplayer preparation | Runbook prepared; private build and live gates open |
 | R09 | Release preparation | Pending |
 
 Keep December 15 private testing and conditional December 25 launch unchanged. No new release or version authorization.
@@ -139,3 +139,9 @@ Directly inspected mounted Polestar 0.4.4.1 Polestar.toc 22–51, Core/Commands.
 Private packager now rejects empty members and unhydrated Git LFS pointers rather than creating apparently valid but incomplete installs. Extended its existing offline tests to independently verify every archived member against committed blob SHA, exact inventory, required notices, and exclusion of optional SoundPacks. Added optional audio manifest inventory test (127 countdown packs x 3, fight/results/interface cue owners, Ogg headers, single TOC load path, dependency and no unexpected files). No distribution performed; no production code, runtime files, TOC or version changes. Exact-build CI pending.
 
 **Release blocker:** detailed rights checkpoint appended to ASSET_PROVENANCE.md for all five bundled main sounds and the optional 412-file audio collection. Private possession or reference-addon permission is not public audio redistribution clearance. Keep the optional addon out of any public package; main audio and broader art/license review also need clearance or approved replacements. Existing repository exposure needs owner review separately; no history rewrite or asset removal authorized here. R07 package-integrity audit is distinct from public release approval; never mark rights verified from a green CI result. No changes to main, release date, gameplay, data, localization or competitive fingerprint. Optional SoundPacks Interface 120105 differs from main 120107; metadata update is deferred to owner-approved release metadata, live compatibility still open.
+
+### R07 verified / R08 multiplayer preparation checkpoint — 2026-12-09
+
+R07 exact build 69408e956fa983ed9889d3816edf3231f0ec1c07, Actions run 48277467636, job 148210875189: 54/54 preflight and 388 Python tests passed, including package and optional audio inventory. Rights and live install gates remain open.
+
+[December 15 multiplayer runbook](MULTIPLAYER_VERIFICATION.md) prepared against current source and freshly reopened Polestar Party/PartyChat and EllesmereUI ProfileSync references. It documents prerequisites, isolation, separately authorized private epoch/manifest build, twelve cases, evidence and stop rules. No production changes, no early activation, no private branch or ZIP, no live testing. Preparation is not a multiplayer PASS. Current Christmas epoch and remaining release blockers unchanged.
