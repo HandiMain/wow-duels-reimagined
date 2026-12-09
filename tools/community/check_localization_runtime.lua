@@ -1610,3 +1610,41 @@ do
     end
     print("L04h10 full authored inventory parity: PASS (11 catalogs, "..baselineCount.." keys each)")
 end
+
+-- Every recognizable printf template in the current production catalogs.
+-- Date display and literal percentages are not printf templates.
+do
+    local languages={"ltLT","deDE","frFR","ruRU","esES","esMX","itIT","ptBR","koKR","zhCN","zhTW"}
+    local function signature(value)
+        local tokens,pos={},1
+        while true do
+            local first=value:find("%",pos,true)
+            if not first then return table.concat(tokens,"|") end
+            local token=value:sub(first):match("^%%[-+ #0]*%d*%.?%d*[cdiouxXeEfgGqs%%]")
+            if not token then return nil end
+            tokens[#tokens+1]=token;pos=first+#token
+        end
+    end
+    local count=0
+    for _,language in ipairs(languages)do
+        local entries
+        local n={Localization={Register=function(loc,values)
+            assert(loc==language);entries=values;return true
+        end}}
+        assert(loadfile("addon/DuelsReimagined/Locales/"..language..".lua"))("DR",n)
+        assert(type(entries)=="table")
+        local checked=0
+        for key,value in pairs(entries)do
+            local expected=signature(key)
+            -- Window tooltip calls Text, not Format; its literal "% s"
+            -- in "100% scale" only resembles a conversion token.
+            if expected and expected~="" and key~="Restore the window to 100% scale." then
+                assert(signature(value)==expected,language.." incompatible format tokens: "..key)
+                checked=checked+1
+            end
+        end
+        assert(checked>=319,language.." missing recognizable format inventory")
+        count=count+checked
+    end
+    print("All-catalog recognizable printf contracts: PASS ("..count.." templates across 11 catalogs; not runtime coverage)")
+end

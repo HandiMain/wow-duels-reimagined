@@ -91,8 +91,10 @@ local function Score(parent)
         local bg=Texture(b,"BACKGROUND","Score-Team");bg:SetAllPoints()
         b.Label=Label(b,"0",25);b.Label:SetPoint("CENTER")
     end
-    f.Team1Name=Label(f,COMMENTATOR_TEAM_NAME_1 or "Team 1",21)
-    f.Team2Name=Label(f,COMMENTATOR_TEAM_NAME_2 or "Team 2",21)
+    -- These are authored sample teams, not the native live roster. Follow
+    -- the applied addon language even if the game uses another locale.
+    f.Team1Name=Label(f,Tr("Team 1"),21)
+    f.Team2Name=Label(f,Tr("Team 2"),21)
     f.Team1Name:SetPoint("CENTER",f.Bar,"CENTER",-140,0)
     f.Team2Name:SetPoint("CENTER",f.Bar,"CENTER",140,0)
     Style.ConstrainText(f.Team1Name,170,40,12,false)

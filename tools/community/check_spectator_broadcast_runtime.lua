@@ -283,7 +283,21 @@ assert(loadfile("addon/DuelsReimagined/UI/SpectatorPreview.lua"))("DR",ns)
 local P=assert(ns.SpectatorPreview)
 assert(not P.Start and not P.TogglePause and not I.Preview and not I.StopPreview)
 combat=true;assert(not P.ShowOptions());combat=false
+-- Real Lithuanian catalog, independent of Blizzard's native team captions.
+local localizer={RuntimeSafety=ns.RuntimeSafety,Settings={Get=function(k)
+    return k=="addonLanguage" and "ltLT" or "auto"
+end}}
+assert(loadfile("addon/DuelsReimagined/Core/Localization.lua"))("DR",localizer)
+assert(loadfile("addon/DuelsReimagined/Locales/ltLT.lua"))("DR",localizer)
+assert(localizer.Localization.Initialize())
+local savedText=ns.Localization.Text
+local native1,native2=COMMENTATOR_TEAM_NAME_1,COMMENTATOR_TEAM_NAME_2
+COMMENTATOR_TEAM_NAME_1,COMMENTATOR_TEAM_NAME_2="Native team one","Native team two"
+ns.Localization.Text=localizer.Localization.Text
 assert(P.ShowOptions() and P.IsActive() and not I.IsActive())
+assert(COMMENTATOR_TEAM_NAME_1=="Native team one" and COMMENTATOR_TEAM_NAME_2=="Native team two")
+ns.Localization.Text=savedText
+COMMENTATOR_TEAM_NAME_1,COMMENTATOR_TEAM_NAME_2=native1,native2
 local rehearsal=events.DUEL_REQUESTED
 assert(rehearsal and not rehearsal.OnUpdate)
 local function Rows()
@@ -318,6 +332,8 @@ assert(not rehearsal.OnUpdate,"settings snapshot does not poll")
 local settingsScore
 for _,f in ipairs(frames) do if f.parent==rehearsal and f.Bar and f.Clock then settingsScore=f end end
 local orig=assert(settingsScore).scale
+assert(settingsScore.Team1Name.text=="1 komanda" and settingsScore.Team2Name.text=="2 komanda",
+    "authored preview labels must follow applied addon language, not native locale")
 Settings.Set("spectatorScoreScale",.6)
 assert(math.abs(settingsScore.scale/orig-.6)<.00001 and P.IsActive())
 Settings.Reset("spectatorScoreScale")

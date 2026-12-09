@@ -106,8 +106,8 @@ The original December 9 readiness roadmap is distinct from historical feature ID
 | R02 | Fresh installation | Automated PASS; live gate open |
 | R03 | Progression integrity | Automated PASS; live gate open |
 | R04 | Combat and API safety | Automated PASS; live gate open |
-| R05 | Performance and stability | Inspector lifecycle follow-up implemented; CI and live gates open |
-| R06 | Localization | Pending |
+| R05 | Performance and stability | Automated PASS; live measurement gate open |
+| R06 | Localization | Preview language fix and catalog audit implemented; CI and live gates open |
 | R07 | Distribution cleanup | Pending |
 | R08 | Multiplayer preparation | Pending |
 | R09 | Release preparation | Pending |
@@ -122,3 +122,10 @@ Fresh mounted reference inspection: Polestar 0.4.4.1 Core/Perf.lua lines 150–1
 
 Concrete lifecycle defect: if native script restoration fails or the slot cannot be read, PerformanceInspector previously discarded its wrapper identity and could wrap the old wrapper on the next recording. The existing inspector now retains only unresolved wrapper identity/original/token, retries cleanup before measuring the slot, skips unavailable slots, preserves newer owner-installed scripts, and uses an independent token rather than capturing the prior report in a stale wrapper. Dynamic bind clears old metadata only after successful native assignment. Existing opt-in 60-second recording, timer owner, callback timing, error propagation, privacy, labels and report format preserved. Regression exercises refused restore, unreadable slot, second recording, stale invocation and recovery, newer owner replacement and exact callback attribution. No reference code copied, settings, locale, art, gameplay, storage, protocol, version or competitive fingerprint changes. Latest exact-build CI pending. No claim of live CPU/heap improvement; further optimization requires real measurements. R05 remains open for measured performance/readiness evidence.
 
+### R05 verified / R06 localization checkpoint — 2026-12-09
+
+R05 exact build 4cb344eed3cea115de232edfc4e1be6e659c7b0e, Actions [48275417531](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48275417531), job 148203785468: completed success, 54/54 preflight and 386 Python tests; Performance Inspector normal and restoration-retry fixtures pass. R05 automated code checkpoint cleared; quiet/warm live CPU/memory and real client lifecycle measurement remain open, not certified. No further speculative optimization.
+
+Fresh mounted reference inspection: Polestar/Core/Locale.lua lines 16–29, 65–89 (saved choice, reload and catalog ownership), EllesmereUI/EllesmereUI_Locale.lua lines 10–24, 61–84 (render boundary, fallback and format helpers). Reopened actual attached reference files; no reference code copied. Reviewed current Localization owner, spectator introduction/broadcast/preview, War Games and arena picker, diagnostics, Window, development notes and command text. Scoped literal lookup comparison finds no missing authored words in direct lookups on these surfaces; War Games separator-only "%s  |  %s" remains language-neutral. This is not a full dynamic-source or artwork audit. Read-only inspection of all eleven current catalogs confirmed 2752 entries each and 319 recognizable printf templates with matching token signatures, excluding the existing literal scale tooltip (Window uses Text, not Format); date display is separately handled. CI already verifies catalog parity and representative production lookups.
+
+Fixed one concrete render issue: the isolated Retail spectator Options preview used Blizzard's native team captions instead of the selected addon language. It now resolves the two existing authored Team 1/Team 2 keys; no native roster, name, live scoreboard, font, visual geometry, gameplay or settings changes. Regression uses the real Lithuanian catalog with deliberately different native team globals, checks actual preview labels and preserves native globals. Added full-catalog recognized printf-token checks using the existing offline fixture. No new keys or changes to translations. R06 exact-build CI pending; native glyph/layout, dynamic copy, and translation quality review still open. No claim of every visible string translated.
