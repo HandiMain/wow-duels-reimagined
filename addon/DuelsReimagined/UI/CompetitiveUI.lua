@@ -688,7 +688,7 @@ local ratingLabel=T(hero,"Rating",13,C.pale,"CENTER")
 local rating=Text(hero,34,C.pale,"CENTER")
 local progressText=Text(hero,12,C.pale,"CENTER")
 local rail=Art(hero,"ProgressRail","ARTWORK",0)
-local progressFill=hero:CreateTexture(nil,"ARTWORK",1);progressFill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar");progressFill:SetVertexColor(.93,.65,.19,1)
+local progressFill=hero:CreateTexture(nil,"ARTWORK",nil,1);progressFill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar");progressFill:SetVertexColor(.93,.65,.19,1)
 local plate=CreateFrame("Frame",nil,hero)
 local plateL=Art(plate,"CreditPlateL");local plateM=Art(plate,"CreditPlateM");local plateR=Art(plate,"CreditPlateR")
 plateL:SetPoint("TOPLEFT",plate,"TOPLEFT");plateL:SetPoint("BOTTOMLEFT",plate,"BOTTOMLEFT");plateL:SetWidth(12)
@@ -701,7 +701,7 @@ local sockets={}
 local PLATE_FX="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelPlacementEffects.png"
 for i=1,5 do
     local base=Art(hero,"Socket","ARTWORK",1)
-    local fill=hero:CreateTexture(nil,"ARTWORK",2);fill:SetTexture(PLATE_FX);fill:SetTexCoord(0,.5,0,1)
+    local fill=hero:CreateTexture(nil,"ARTWORK",nil,2);fill:SetTexture(PLATE_FX);fill:SetTexCoord(0,.5,0,1)
     sockets[i]={base=base,fill=fill}
 end
 local season=S.InformationPanel(hall,"Season Overview","IconDuel")
@@ -763,7 +763,7 @@ end
 local tiers=Tiers()
 for i,tier in ipairs(tiers) do
     local f=CreateFrame("Frame",nil,ladder.Body);f:EnableMouse(true)
-    local icon=f:CreateTexture(nil,"ARTWORK",1);icon:SetPoint("TOP",f,"TOP")
+    local icon=f:CreateTexture(nil,"ARTWORK",nil,1);icon:SetPoint("TOP",f,"TOP")
     local title=T(f,tier.name,11,C.text,"CENTER")
     local light=Art(f,"ProgressRail","BACKGROUND",0)
     if ns.Tooltips then ns.Tooltips.Bind(f,function()
