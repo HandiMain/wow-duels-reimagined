@@ -1332,14 +1332,12 @@ local showcase=ns.PlayerShowcase.Create(profile,true)
 local profileView={}
 U.InitializeProfileOverview(profile,card,profileView)
 profileView.seasonsPanel=Header(profile,"Season History")
-profileView.opponentPanel=Header(profile,"Competitive Opponents","Hall")
-profileView.opponentEmpty=T(profileView.opponentPanel,"No competitive opponents recorded",13,C.muted,"CENTER")
 -- Lazily allocate the one opponent-only history pane.
 function profileView.EnsureTogether()
     if not profileView.together then profileView.together=U.CreateOpponentStatistics(profile) end
     return profileView.together
 end
-profileView.seasonRows,profileView.opponentRows={},{}
+profileView.seasonRows={}
 for i=1,3 do
     local row=CreateFrame("Button",nil,profileView.seasonsPanel)
     row.cells={}
@@ -1350,11 +1348,9 @@ for i=1,3 do
     W.PressFeedback(row,hover)
     row:SetScript("OnClick",function()if row.season then profileSeason=row.season;profileChoice.SetChoice(profileSeason);profile.Render()end end)
     profileView.seasonRows[i]=row
-    profileView.opponentRows[i]=Row(profileView.opponentPanel,"mini",function(item)OpenProfile(item.id)end)
 end
-profileView.seasonHead,profileView.oppHead={},{}
+profileView.seasonHead={}
 for i,x in ipairs({"Season","End Rating","Peak Rating","W / L","Win Rate"}) do profileView.seasonHead[i]=T(profileView.seasonsPanel,x,10,C.muted,"CENTER") end
-for i,x in ipairs({"Opponent","W / L","Win Rate"}) do profileView.oppHead[i]=T(profileView.opponentPanel,x,10,C.muted,"CENTER") end
 profileView.tournamentDetails=Panel(profile)
 profileView.tournamentDetails:Hide()
 profileView.tournamentName=Text(profileView.tournamentDetails,28,C.pale)
@@ -1476,7 +1472,7 @@ local function ProfileMode(isTournament,own)
     profileView.identityIcon:SetShown(overview)
     if showcase.SetProfileFrame then showcase.SetProfileFrame(overview or not not profileTabs.journeyActive) end
     profileView.profileGraphPanel:SetShown(overview or (career and not profileTabs.journeyActive))
-    profileView.seasonsPanel:SetShown(career and not profileTabs.journeyActive);profileView.opponentPanel:SetShown(false)
+    profileView.seasonsPanel:SetShown(career and not profileTabs.journeyActive)
     if profileView.together then profileView.together:SetShown(stats and not own and not isTournament) end
     profileView.profileAwards:SetShown(overview or awards)
     if not (overview or awards) then profileTabs.showcasePanel:Hide();profileTabs.showcasePanel.Reset() end
@@ -1493,6 +1489,8 @@ local function PaintProfileAwards(d,own,w,h,value)
     f.Paint(model,own,profileTabs.active=="Achievements",d.scope)
 end
 function profile.Render()
+    ns.UIRefresh.Cancel("Profile layout")
+    if not card:IsVisible() then return end
     local shared
     if privateCard then
         local snapshot
@@ -1764,45 +1762,37 @@ function profile.Render()
             f.Paint(ns.AchievementShowcase.PeerModel(shared.appearance.pins),false,false,"PEER_REPORTED")
         else PaintProfileAwards(d,own,w,ah,awards) end
     end
-    local lowerY=h-lowerH;local sw=w;local ow=w
-    local oppY=statY+72
-    Place(profileView.seasonsPanel,profile,0,lowerY,sw,lowerH);Place(profileView.opponentPanel,profile,0,oppY,ow,math.max(1,h-oppY))
-    Place(profileView.opponentEmpty,profileView.opponentPanel,10,60,ow-20,25)
-    local widths={.24,.20,.20,.18,.18};local x=10
-    for i,t in ipairs(profileView.seasonHead) do Place(t,profileView.seasonsPanel,x,37,(sw-20)*widths[i],17);x=x+(sw-20)*widths[i] end
-    for i,t in ipairs(profileView.oppHead) do local xs={10,ow*.57,ow*.78};local ws={ow*.52,ow*.21,ow*.21};Place(t,profileView.opponentPanel,xs[i],37,ws[i],17) end
-    local rh=math.max(20,math.min(32,(lowerH-58)/3))
-    for i,row in ipairs(profileView.seasonRows) do
-        local item=p.seasons[#p.seasons-i+1];row:SetShown(item~=nil)
-        if item then
-            row.season=item.season;row.selected=item.season==profileSeason
-            row.highlight:SetAlpha(row.selected and .30 or 0);Place(row,profileView.seasonsPanel,10,55+(i-1)*rh,sw-20,rh)
-            local values={(ns.Localization and ns.Localization.Format or string.format)("Season %d",item.season),Number(item.rating),Number(item.peakRating),item.wins.." / "..item.losses,Rate(item.games>0 and item.wins/item.games or nil)}
-            local xx=0
-            for j,t in ipairs(row.cells) do local ww=(sw-20)*widths[j];Place(t,row,xx,0,ww,rh);Set(t,values[j],j==5 and GREEN or C.text);xx=xx+ww end
-        end
-    end
-    local opponents={}
-    local opponentStats=stat
-    for id,stats in pairs(opponentStats.opponents or {}) do opponents[#opponents+1]={id=id,stats=stats} end
-    table.sort(opponents,function(a,b)local x,y=a.stats.wins+a.stats.losses,b.stats.wins+b.stats.losses;if x~=y then return x>y end;return a.id<b.id end)
-    profileView.opponentEmpty:SetShown(#opponents==0)
-    for i,row in ipairs(profileView.opponentRows) do
-        local item=opponents[i];row:SetShown(item~=nil)
-        if item then
-            row.item=item;Place(row,profileView.opponentPanel,10,55+(i-1)*rh,ow-20,rh)
-            Identity(row,d.identities[item.id],item.id);FitIdentity(row,0,(ow-20)*.55,rh,true)
-            Place(row.cols[1],row,(ow-20)*.55,0,(ow-20)*.23,rh);Set(row.cols[1],item.stats.wins.." / "..item.stats.losses)
-            Place(row.cols[2],row,(ow-20)*.78,0,(ow-20)*.22,rh);Set(row.cols[2],Rate(item.stats.winRate),GREEN)
+    -- Only Career's rating view consumes the retained season rows.
+    if profileView.seasonsPanel:IsVisible() then
+        local lowerY=h-lowerH;local sw=w
+        Place(profileView.seasonsPanel,profile,0,lowerY,sw,lowerH)
+        local widths={.24,.20,.20,.18,.18};local x=10
+        for i,t in ipairs(profileView.seasonHead) do Place(t,profileView.seasonsPanel,x,37,(sw-20)*widths[i],17);x=x+(sw-20)*widths[i] end
+        local rh=math.max(20,math.min(32,(lowerH-58)/3))
+        for i,row in ipairs(profileView.seasonRows) do
+            local item=p.seasons[#p.seasons-i+1];row:SetShown(item~=nil)
+            if item then
+                row.season=item.season;row.selected=item.season==profileSeason
+                row.highlight:SetAlpha(row.selected and .30 or 0);Place(row,profileView.seasonsPanel,10,55+(i-1)*rh,sw-20,rh)
+                local values={(ns.Localization and ns.Localization.Format or string.format)("Season %d",item.season),Number(item.rating),Number(item.peakRating),item.wins.." / "..item.losses,Rate(item.games>0 and item.wins/item.games or nil)}
+                local xx=0
+                for j,t in ipairs(row.cells) do local ww=(sw-20)*widths[j];Place(t,row,xx,0,ww,rh);Set(t,values[j],j==5 and GREEN or C.text);xx=xx+ww end
+            end
         end
     end
 end
 card:HookScript("OnHide",function()
+    ns.UIRefresh.Cancel("Profile layout")
     ClearPrivateCard();tournamentCard=nil;showcase.Stop();profileTabs.showcasePanel.Reset()
     if profileTabs.collections then profileTabs.collections.Reset() end
     if profileTabs.journey then profileTabs.journey.Reset() end
 end)
-profile:SetScript("OnSizeChanged",function(self)if card:IsShown() and (preview or tournamentCard or privateCard) then self.Render()end end)
+ns.UIRefresh.Register("Profile layout",function()
+    return card:IsVisible() and profile:IsVisible() and (preview~=nil or tournamentCard~=nil or privateCard~=nil)
+end,function()profile.Render()end)
+profile:SetScript("OnSizeChanged",function(self)
+    if card:IsVisible() and self:IsVisible() then ns.UIRefresh.Request("Profile layout") end
+end)
 if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
     card:HookScript("OnShow",function()profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)
     card:HookScript("OnHide",function()profile:UnregisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)
@@ -2755,6 +2745,7 @@ local function RenderActive(force)
     end
     U.dataDirty=false
     ns.UIRefresh.Cancel("Competitive pages")
+    ns.UIRefresh.Cancel("Competitive layout")
     local f=pages[active]
     failed:Hide()
     Set(f.dataCaption,Caption(),nil,"source")
@@ -2767,11 +2758,27 @@ local function RenderActive(force)
         end
     end
 end
+-- Resize uses the existing presentation scheduler, never a new polling
+-- driver or a forced storage replay. The real data refresh remains separate.
+ns.UIRefresh.Register("Competitive layout",function()
+    return active~=nil and preview~=nil and pages[active]:IsVisible()
+end,function()
+    local f=active and pages[active]
+    if f and f:IsVisible() and f:GetWidth()>1 and f:GetHeight()>1 and preview then f.Render() end
+end)
 for key,f in pairs(pages) do
-    f:SetScript("OnSizeChanged",function(self)if self:IsVisible() and preview then self.Render()end end)
+    f:SetScript("OnSizeChanged",function(self)
+        if active==key and self:IsVisible() and preview then ns.UIRefresh.Request("Competitive layout") end
+    end)
     f:SetScript("OnShow",function()if active==key then RenderActive()end end)
-    f:HookScript("OnHide",function()W.CloseChoices();ns.UIRefresh.Cancel("Competitive pages")end)
+    f:HookScript("OnHide",function()
+        W.CloseChoices();ns.UIRefresh.Cancel("Competitive pages");ns.UIRefresh.Cancel("Competitive layout")
+    end)
 end
+ns.Window.frame:HookScript("OnHide",function()
+    ns.UIRefresh.Cancel("Competitive pages");ns.UIRefresh.Cancel("Competitive layout")
+    U.dataDirty=true
+end)
 function U.Show(key)
     if active~=key then W.CloseChoices() end
     for k,f in pairs(pages) do if k~=key then f:Hide() end end

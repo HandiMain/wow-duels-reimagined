@@ -361,7 +361,7 @@ function P.Create(parent,profileDecor)
         crest:ClearAllPoints()
         crest:SetPoint("TOP",panel,"TOP",0,-math.max(20,h*.12))
     end
-    panel:HookScript("OnSizeChanged",FitCrest)
+    panel:HookScript("OnSizeChanged",function()if panel:IsVisible() then FitCrest() end end)
     crest:SetAlpha(.14);crest:Hide()
     local art,artFaction,artMode,effectArt,effectLayer
     local function FitEffect()
@@ -386,7 +386,7 @@ function P.Create(parent,profileDecor)
             artMode=P.PaintBackdrop(backdrop,art,artFaction,w-12,h-44,true)
         end
     end
-    panel:HookScript("OnSizeChanged",FitBackdrop)
+    panel:HookScript("OnSizeChanged",function()if panel:IsVisible() then FitBackdrop() end end)
     local portrait=panel:CreateTexture(nil,"ARTWORK",nil,1)
     portrait:SetSize(118,118);portrait:SetPoint("CENTER",panel,"CENTER",0,16)
     local caption=S.Text(panel,L("Character display"),11,C.muted)
@@ -394,7 +394,7 @@ function P.Create(parent,profileDecor)
     caption:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",7,captionInset);caption:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-7,captionInset)
     caption:SetJustifyH("CENTER");caption:SetWordWrap(false)
     local model,overlay,dragging,lastX,facing,zoom=nil,nil,false,nil,0,0
-    local identity,scope,metadata,unit,requestedModel
+    local identity,scope,metadata,unit,requestedModel,requestedAt
     local ready=false
     local events=CreateFrame("Frame",nil,panel)
     local function StopDrag()
@@ -402,7 +402,7 @@ function P.Create(parent,profileDecor)
         if overlay then overlay:SetScript("OnUpdate",nil) end
     end
     local function Clear()
-        ready=false;requestedModel=nil;StopDrag()
+        ready=false;requestedModel=nil;requestedAt=nil;StopDrag()
         if model then model:SetAlpha(0);Method(model,"ClearModel");model:Hide() end
         if overlay then overlay:Hide() end
     end
@@ -430,7 +430,7 @@ function P.Create(parent,profileDecor)
         overlay:EnableMouse(true);overlay:EnableMouseWheel(true);overlay:Hide()
         model:SetScript("OnModelLoaded",function()
             if not panel:IsVisible() or not requestedModel or not Current() then return end
-            ready=true;Camera();portrait:Hide();model:SetAlpha(1);overlay:Show()
+            ready=true;requestedAt=nil;Camera();portrait:Hide();model:SetAlpha(1);overlay:Show()
             caption:SetText(L("Drag to rotate - Scroll to zoom"))
         end)
         overlay:SetScript("OnMouseDown",function(self,button)
@@ -459,13 +459,20 @@ function P.Create(parent,profileDecor)
         if not panel:IsVisible() then return end
         local nextUnit=UnitFor(identity,scope)
         local useModel=nextUnit and (not ns.Settings or ns.Settings.Get("profileShowModel")~=false)
-        if nextUnit==unit and requestedModel==useModel and ready and not force then return end
+        if nextUnit==unit and requestedModel==useModel and not force then
+            if ready then return end
+            -- Do not keep restarting a model which is still loading. Retry
+            -- on the next real paint after a bounded grace period, not a timer.
+            local now=Call(GetTime)
+            if requestedModel and type(now)=="number" and type(requestedAt)=="number"
+                and now>=requestedAt and now-requestedAt<1 then return end
+        end
         Clear();unit=nextUnit
         local hasPortrait=P.PaintPortrait(portrait,identity,scope,metadata)
         portrait:Show()
         caption:SetText(L(hasPortrait and "Character portrait" or "Character model unavailable"))
         if useModel and CreateModel() then
-            requestedModel=useModel
+            requestedModel=useModel;requestedAt=Call(GetTime)
             model:Show()
             if not Method(model,"SetUnit",unit) then Clear() end
         end

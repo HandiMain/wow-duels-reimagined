@@ -194,3 +194,27 @@ assert(P.FactionForArt({id="faction"},"Alliance")=="Alliance")
 assert(not P.PaintBackdropMark(image,{figure="missing"},"Alliance",true) and not image:IsVisible())
 C_Texture=oldAtlas
 print("Duelist character display: PASS (scope, unit identity, custom and native artwork, fallback, input and hidden lifecycle)")
+
+-- Slow model load: repeated paint must reuse the pending request, with a
+-- retry on a subsequent paint after one second and immediate event invalidation.
+do
+    local original=methods.SetUnit
+    local savedTime=GetTime
+    local clock=10
+    GetTime=function()return clock end
+    methods.SetUnit=function(self,unit)
+        self.unit=unit;self.unitLoads=(rawget(self,"unitLoads") or 0)+1
+    end
+    pane:Show();pane.Paint("Player-1-ME","LOCAL",identity)
+    local model=models[1];local loads=model.unitLoads
+    assert(model.unit=="player" and model:GetAlpha()==0)
+    for _=1,100 do pane.Paint("Player-1-ME","LOCAL",identity) end
+    assert(model.unitLoads==loads,"pending load must not restart on repeated paints")
+    clock=11;pane.Paint("Player-1-ME","LOCAL",identity)
+    assert(model.unitLoads==loads+1,"bounded retry on next paint")
+    model.scripts.OnModelLoaded(model)
+    assert(model:GetAlpha()==1)
+    pane:Hide();assert(not model.unit)
+    methods.SetUnit=original;GetTime=savedTime
+end
+print("Player model pending-load reuse: PASS")

@@ -242,6 +242,17 @@ do
     U.Show(nil);assert(scheduled[2].cancelled,"hidden page cancels queued repaint")
     scheduled[2].fn();assert(U.dataDirty,"obsolete callback must not consume dirty state")
     U.Show("overview");assert(not U.dataDirty and HasText("0 / 5 completed"))
+    local hall=assert(registeredPages["Competitive / Welcome to the Hall"])
+    local render=hall.Render;local paints=0
+    hall.Render=function(...)paints=paints+1;return render(...)end
+    for _=1,100 do hall.scripts.OnSizeChanged(hall) end
+    assert(#scheduled==3 and paints==0,"resize burst must queue one layout")
+    scheduled[3].fn();assert(paints==1)
+    hall.scripts.OnSizeChanged(hall)
+    U.Show(nil);assert(scheduled[4].cancelled)
+    scheduled[4].fn();assert(paints==1,"hidden resize must not repaint")
+    U.Show("overview");assert(paints==2)
+    hall.Render=render
     C_Timer,InCombatLockdown=savedTimer,savedCombat
     print("H27 competitive real-page mock: PASS (batch, hide, stale callback, fresh reopen)")
 end
@@ -321,6 +332,33 @@ assert(U.IsPlayerCardOpen() and navigations==0 and U.GetPageScroll("standings")=
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
 U.OpenPlayerCard(d.me);U.Refresh()
 assert(U.IsPlayerCardOpen() and navigations==0)
+do
+    local page=assert(registeredPages["Competitive / Duelist Profile"])
+    local savedTimer,savedCombat=C_Timer,InCombatLockdown
+    local scheduled={}
+    InCombatLockdown=function()return false end
+    C_Timer={NewTimer=function(delay,fn)
+        assert(delay==0)
+        local t={fn=fn};function t:Cancel()self.cancelled=true end
+        scheduled[#scheduled+1]=t;return t
+    end}
+    local render=page.Render;local paints=0
+    page.Render=function(...)paints=paints+1;return render(...)end
+    for _=1,100 do page.scripts.OnSizeChanged(page) end
+    assert(#scheduled==1 and paints==0)
+    scheduled[1].fn();assert(paints==1)
+    page.scripts.OnSizeChanged(page)
+    U.ClosePlayerCard();assert(scheduled[2].cancelled)
+    scheduled[2].fn();assert(paints==1)
+    page.Render=render
+    C_Timer,InCombatLockdown=savedTimer,savedCombat
+    assert(U.OpenPlayerCard(d.me))
+    for _,f in ipairs(frames) do
+        assert(f.text~="Competitive Opponents" and f.text~="No competitive opponents recorded",
+            "unused legacy panel must not allocate")
+    end
+    print("Profile layout: PASS (100 resize events, one paint, hide cancellation, no dead panel)")
+end
 do
     local profilePage=assert(registeredPages["Competitive / Duelist Profile"])
     local name,rank,graph,showcaseTitle
