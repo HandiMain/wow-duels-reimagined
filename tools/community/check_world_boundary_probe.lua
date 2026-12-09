@@ -1,8 +1,8 @@
 -- Run the real probe with mocked APIs. No real flag or live-client claims.
 local path=arg[1] or "addon/DuelsReimagined/Core/WorldBoundaryProbe.lua"
 local safetyPath=arg[2] or "addon/DuelsReimagined/Core/RuntimeSafety.lua"
-local forever=true
-local ns={Client={IsForever=function()return forever end}}
+local client="forever"
+local ns={Client={IsSupported=function()return client=="forever" or client=="retail" end}}
 assert(loadfile(safetyPath))("DuelsReimagined",ns)
 assert(loadfile(path))("DuelsReimagined",ns)
 local P=ns.WorldBoundaryProbe
@@ -34,6 +34,10 @@ for _,value in ipairs({true,secret,0,"false"}) do env.IsInInstance=function()ret
 env.IsInInstance=function()return nil end;assert(P.Sample(env).status=="outdoor-required")
 assert(calls==before)
 env.IsInInstance=function()return false end
-forever=false;assert(P.Sample(env).status=="unsupported-client" and calls==before)
-forever=true;env.UnitPosition=function()return secret end;r=P.Sample(env);assert(r.status=="readable" and r.player=="unreadable" and not r.direct)
-print("PASS: readable candidate, missing/error/secret/invalid returns, instance/client guards, no navigation calls")
+client="retail";r=P.Sample(env);assert(r.status=="readable" and r.distance==5 and calls==before+1)
+env.ClosestGameObjectPosition=nil;r=P.Sample(env);assert(r.status=="missing" and r.navigation and r.zoom and not r.yaw)
+env.ClosestGameObjectPosition=function()return secret,204,5 end;assert(P.Sample(env).status=="unreadable")
+env.ClosestGameObjectPosition=good
+client="unsupported";before=calls;assert(P.Sample(env).status=="unsupported-client" and calls==before)
+client="forever";env.UnitPosition=function()return secret end;r=P.Sample(env);assert(r.status=="readable" and r.player=="unreadable" and not r.direct)
+print("PASS: readable candidate, missing/error/secret/invalid returns, instance/client guards, Retail missing/secret APIs, no navigation calls")

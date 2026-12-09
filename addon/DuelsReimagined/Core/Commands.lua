@@ -112,7 +112,7 @@ Register("edit","Interface","Edit the countdown layout.",function()
 end)
 Register("world boundary probe","Interface","Test duel flag position (experimental).",function()
     for _,line in ipairs(ns.WorldBoundaryProbe.Report()) do Tell(line) end
-end,function()return ns.Client.IsForever() end)
+end,function()return ns.Client.IsSupported() end)
 Register("countdown","Interface","Open countdown settings.",Setting("duelCountdownVisual"))
 Register("notifications","Interface","Open notification settings.",Setting("notificationEnabled"))
 Register("sounds","Interface","Open combat sound settings.",Setting("duelCountdownSoundPack"))

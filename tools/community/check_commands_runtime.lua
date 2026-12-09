@@ -6,7 +6,10 @@ GetCurrentKeyBoardFocus=function()return focus end
 DEFAULT_CHAT_FRAME={AddMessage=function(_,line) output[#output+1]=line end}
 SlashCmdList={}
 InCombatLockdown=function()return combat end
-ns.Client={IsRetail=function()return retail end}
+local supported=true
+ns.Client={IsRetail=function()return retail end,IsSupported=function()return supported end}
+local probeCalls=0
+ns.WorldBoundaryProbe={Report=function()probeCalls=probeCalls+1;return {"WORLD BOUNDARY PROBE | candidate flag 21680 | missing"} end}
 ns.Window={frame={IsShown=function()return shown end},Toggle=function()shown=not shown;actions[#actions+1]="toggle" end}
 ns.Search={entries={},Open=function(item)item.activate();return true end}
 local function Item(id,available)
@@ -35,19 +38,24 @@ assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns
 local run=SlashCmdList.DUELSREIMAGINED
 local function Last()return actions[#actions] end
 run(" HELP ");local help=table.concat(output,"\n")
-for _,name in ipairs({"help","options","status","diagnostics","hall","profile","titles","collections","leaderboard","history","achievements","tournaments","champions","wargames","hud","hud reset","edit","countdown","notifications","sounds","community","patchnotes"}) do
+for _,name in ipairs({"help","options","status","diagnostics","hall","profile","titles","collections","leaderboard","history","achievements","tournaments","champions","wargames","hud","hud reset","edit","world boundary probe","countdown","notifications","sounds","community","patchnotes"}) do
     assert(help:find("/duels "..name.."|r",1,true),name)
 end
 for _,name in ipairs({"sim","test","trace","peer","storage","sync","tournament net","sounds status","hud preview","burst preview"}) do assert(not help:find("/duels "..name.."|r",1,true),name) end
 assert(not shown and #actions==0)
 for _,client in ipairs({true,false}) do
     retail=client;output={};run("help")
+    assert(table.concat(output,"\n"):find("/duels world boundary probe|r",1,true))
+    local previous=probeCalls;run("world boundary probe");assert(probeCalls==previous+1 and not shown and #actions==0 and output[#output]:find("WORLD BOUNDARY PROBE",1,true))
     assert(not table.concat(output,"\n"):find("/duels spectest",1,true))
     assert(not table.concat(output,"\n"):find("/duels meter research",1,true))
     for _,name in ipairs({"spectest","spectest 1","spectest 2","spectest 3","spectest 4","spectest 5","spectest pause","spectest stop","meter research"}) do
         run(name);assert(not shown and #actions==0 and output[#output]:find("Unknown command",1,true),name)
     end
 end
+supported=false;output={};run("help");assert(not table.concat(output,"\n"):find("/duels world boundary probe|r",1,true))
+local previousProbeCalls=probeCalls;run("world boundary probe");assert(probeCalls==previousProbeCalls and output[#output]:find("unavailable on your client",1,true))
+supported=true
 retail=false;output={};run("help");assert(not table.concat(output,"\n"):find("/duels wargames",1,true))
 run("wargames");assert(not shown and #actions==0)
 retail=true

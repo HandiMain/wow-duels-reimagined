@@ -23,7 +23,7 @@ local function Has(fn) return type(fn)=="function" end
 
 function P.Sample(env)
     env=env or _G
-    if not ns.Client.IsForever() then return {status="unsupported-client"} end
+    if not ns.Client.IsSupported() then return {status="unsupported-client"} end
     if not Safety or not Safety.Accessible then return {status="safety-unavailable"} end
     local mode,instance=Read(env,env.IsInInstance)
     if mode~="readable" or instance~=false then return {status="outdoor-required"} end
