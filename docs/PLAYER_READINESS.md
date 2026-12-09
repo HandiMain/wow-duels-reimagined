@@ -45,3 +45,21 @@ Calendar correction a335af7 passed CI. The first research-retirement build faile
 Footer now reads validated installed version metadata from the existing UpdateNotices owner. Without an assigned numeric version the existing test-build label remains; with metadata the footer shows that exact version. BETA disappears only when the latest explicitly released changelog record matches the installed version, not for candidate or demo notes. Existing peer notice selection behavior unchanged. Added mocked presentation assertions for missing, invalid, matching, mismatched and candidate metadata. No official version assigned; recommend owner approve 1.0.0 for the first public release. No TOC version bump, publication or main change. Exact-build CI and native footer layout review pending.
 
 Localization CI bfe9660 correctly rejected the old pinned Lithuanian key count after nine new development-note keys were authored. Verified the exact additions against the previous catalogue; advanced the fixed inventory assertion from 2743 to 2752, added an explicit required-key check, and preserved exact parity and nonempty-value checks across all eleven catalogs. Latest CI pending.
+
+## R01 — feature activation and default audit (2026-12-09)
+
+Baseline 105a34d / Actions 48269023934 passed. Fresh reference: Polestar 0.4.4.1 Core/Init.lua lines 941–1006 (shared defaults, saved-variable load ownership) and Core/Profiles.lua lines 6–24 (preserve existing choices, migrations before initialization). Reviewed actual Settings, Communication, CompetitiveStorage/Lifecycle/Scope, CombatRecorder, CombatReviewMetrics, DualReview, PublicProfile, ShowdownSession, TournamentSession, WarGames and FeatureCapabilities. No copied source.
+
+| Player path | Source activation outcome |
+|---|---|
+| Local history and automatic review | Local recording true; recorder arms on PLAYER_LOGIN; actual observation still required |
+| Ranked | Fixed competitive preference true; launch calendar Dec 25; population, clock, compatible peer and proof gates retained |
+| Profiles and review exchange | Live V2/J2 routes registered; no ranked-date dependency; combat, session and identity requirements retained |
+| Showdown | LIVE_ENABLED true, fixed preference true; compatible peer, HUD and eligible context required |
+| Tournament | Production true; obsolete private-test route stays disabled; session/roster rules retained |
+| War Games and spectator | Native Retail path, spectator and intro default true, Forever isolated; optional W1 captain exchange still deliberately closed pending private verification |
+| Progression | Canonical history and validated replay owners; no secondary unlock ledger or automatic fake progression |
+| Damage attribution | No verified client/build policies in CombatReviewMetrics; do not activate unverified totals |
+| Optional preferences | Preserve saved choices; interface sounds, boundary sound, practice and reduced motion remain opt-in as previously approved |
+
+Repairs: expanded existing module/load-order health check to cover required progression and multiplayer owners, callable boundaries, production gate state, disabled simulation path and client isolation. The scan does not call peer actions. Fixed readiness capability falsely reporting availability when preparation was disabled or unknown. Added runtime regression coverage for owner absence, missing method, gated Showdown, open simulation and client mismatch; added default contract assertions. No new settings, player UI, schema, calendar or transport change. Diagnostic detail English by existing support-report convention; reused Disabled in Options. Remaining R01 verification: exact-build CI and real client scan; optional captain exchange and meter policy require genuine separate evidence, not forced activation. R02–R09 remain pending. No new features until the prepared baseline is approved.

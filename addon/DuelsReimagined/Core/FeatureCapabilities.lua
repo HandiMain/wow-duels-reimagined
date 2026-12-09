@@ -118,12 +118,16 @@ function C.GetFeatureCapabilities(includeEvidence)
     local unknown=Field(prep,"unknown")
     local readable=Field(prep,"readable")
     local busy=Read(InCombatLockdown)
-    Add("readiness","Duel readiness",not ns.DuelPreparation and "problem" or busy~=false and "restricted" or not cooldown and "limited" or
+    local prepEnabled=Read(Owner(ns.Settings,"Get"),"prepEnabled")
+    Add("readiness","Duel readiness",not ns.DuelPreparation and "problem" or prepEnabled==false and "disabled" or prepEnabled~=true and "unknown" or
+        busy~=false and "restricted" or not cooldown and "limited" or
         prepActive and type(unknown)=="number" and unknown>0 and "limited" or "available",
-        not ns.DuelPreparation and "Preparation module missing." or busy~=false and "Preparation checks wait until combat ends." or not cooldown and "Cooldown API missing; other preparation checks can continue." or
+        not ns.DuelPreparation and "Preparation module missing." or prepEnabled==false and "Disabled in Options." or
+        prepEnabled~=true and "Preparation preference not confirmed." or
+        busy~=false and "Preparation checks wait until combat ends." or not cooldown and "Cooldown API missing; other preparation checks can continue." or
         prepActive and type(unknown)=="number" and unknown>0 and "Some current preparation values cannot be read." or
         cdm and "Cooldown and optional Cooldown Manager identity paths present." or "Curated learned spells remain available without Cooldown Manager.",nil,
-        prepActive and type(readable)=="number" and readable>0 and "Readable values observed in the current preparation session." or nil)
+        prepEnabled==true and prepActive and type(readable)=="number" and readable>0 and "Readable values observed in the current preparation session." or nil)
     local peer=Field(lifecycle,"peerEnabled")
     if comm.state~="available" then Dep("ranked","Ranked duels",comm)
     elseif storageRow.state~="available" then Dep("ranked","Ranked duels",storageRow)

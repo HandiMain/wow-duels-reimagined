@@ -138,6 +138,16 @@ for key,expected in pairs(fixedCases) do
     _G.DuelsReimaginedDB[key]=nil
 end
 Check(Settings.GetDefault("duelHUDSessionStats")==true,"session statistics default enabled")
+-- Player defaults, not forced rewrites of existing user preferences.
+for _,key in ipairs({"duelHUDEnabled","duelHUDSessionStats","duelHUDFamiliar","showdownCountdown",
+    "boundaryEnabled","prepEnabled","duelCountdownVisual","duelResultVisual","playerTooltipEnabled",
+    "notificationEnabled","spectatorBroadcastEnabled","spectatorIntroEnabled","profileShowModel",
+    "showFeatureHints","showGameMenuButton","showInCompartment"})do
+    Check(Settings.GetDefault(key)==true and Settings.Get(key)==true,"player default enabled: "..key)
+end
+for _,key in ipairs({"practiceDuels","interfaceSounds","boundarySound","warGamesConsent","reduceMotion"})do
+    Check(Settings.GetDefault(key)==false and Settings.Get(key)==false,"intentional optional default off: "..key)
+end
 fullRefresh=privacyRefresh
 Check(Settings.GetDefault("autoPeekMoving")==true and Settings.Get("autoPeekMoving")==true,
     "Auto Peek defaults on")

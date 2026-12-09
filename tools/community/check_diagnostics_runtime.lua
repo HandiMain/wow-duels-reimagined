@@ -361,3 +361,48 @@ do
     D.ClearIncidents()
 end
 print("Player availability health: PASS (retired probe, known wait, unknown evidence, feature problem and technical detail)")
+
+-- Required player paths are checked without invoking gameplay or transport.
+do
+    local owners={"Client","Settings","Group","DuelDetection","Communication","Presence","OpponentDiscovery","PeerAgreement",
+        "ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","RatingEngine","LeaderboardSync",
+        "SyncProtocol","CompetitiveIntegrity","SeasonRules","CompetitiveLifecycle","Style","Motion","Widgets","Window","Search",
+        "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI",
+        "RuntimeSafety","EventAudit","DuelBoundary","DuelReadiness","DuelPreparation","CombatRecorder","CombatReviewMetrics","BurstReview",
+        "DualReview","PublicProfile","ShowdownSession","TournamentSession","TournamentRegistration","Challenges","Achievements",
+        "DuelistTitles","DuelistCollections","PersonalRecords","CareerMilestones","Objectives"}
+    local previous={}
+    for _,k in ipairs(owners)do previous[k]=ns[k];ns[k]={}end
+    local function noAction()error("diagnostic invoked a gameplay boundary")end
+    local function yes()return true end
+    local function no()return false end
+    ns.Client.Kind=function()return "forever"end;ns.Client.IsRetail=no
+    ns.Settings.Get=yes
+    ns.CompetitiveStorage={ReadLocalHistory=noAction,LocalRecordingEnabled=yes,TournamentEnabled=yes}
+    ns.CompetitivePreview={TestEnabled=no,IsActive=no}
+    ns.ShowdownSession={IsEnabled=yes,CanCommunicate=noAction}
+    ns.CombatRecorder={EnableAutomatic=noAction,GetResources=noAction}
+    ns.DualReview={BeginAutomatic=noAction,FinishAutomatic=noAction,Share=noAction}
+    ns.PublicProfile={RequestFor=noAction,CanCommunicate=noAction}
+    ns.TournamentSession={GetProjection=noAction,CanCommunicate=noAction}
+    ns.Achievements.Evaluate=noAction;ns.DuelistTitles.Read=noAction;ns.PersonalRecords.Evaluate=noAction
+    local function OwnerCheck()
+        for _,row in ipairs(D.Run().rows)do
+            if row.id=="Health / Module ownership / load order" then return row.status,row.detail end
+        end
+    end
+    Check(OwnerCheck()=="PASS","all intended shared owners and production gates")
+    local saved=ns.DualReview.Share;ns.DualReview.Share=nil
+    Check(OwnerCheck()=="FAIL","missing exchange boundary fails health");ns.DualReview.Share=saved
+    ns.ShowdownSession.IsEnabled=no;Check(OwnerCheck()=="FAIL","closed Showdown gate fails health");ns.ShowdownSession.IsEnabled=yes
+    ns.CompetitivePreview.TestEnabled=yes;Check(OwnerCheck()=="FAIL","simulation cannot be a player build");ns.CompetitivePreview.TestEnabled=no
+    ns.SpectatorIntro={};Check(OwnerCheck()=="FAIL","Forever cannot load Retail cinematic owner");ns.SpectatorIntro=nil
+    ns.Client.Kind=function()return "retail"end;ns.Client.IsRetail=yes
+    Check(OwnerCheck()=="FAIL","missing Retail owners fail health")
+    for _,k in ipairs({"WarGames","SpectatorBroadcast","SpectatorIntro","SpectatorPreview"})do ns[k]={}end
+    Check(OwnerCheck()=="PASS","Retail paths present")
+    for _,k in ipairs({"WarGames","SpectatorBroadcast","SpectatorIntro","SpectatorPreview"})do ns[k]=nil end
+    for _,k in ipairs(owners)do ns[k]=previous[k]end
+    D.ClearIncidents()
+end
+print("Player feature activation contract: PASS (owners, missing boundaries, gates and client isolation)")

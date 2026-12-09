@@ -122,10 +122,43 @@ end)
 Check("Module ownership / load order","health",function()
     for _,key in ipairs({"Client","Settings","Group","DuelDetection",
         "Communication","Presence","OpponentDiscovery","PeerAgreement","ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","RatingEngine","LeaderboardSync","SyncProtocol","CompetitiveIntegrity","SeasonRules","CompetitiveLifecycle","Style","Motion","Widgets","Window","Search",
-        "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI"}) do
+        "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI",
+        "RuntimeSafety","EventAudit","DuelBoundary","DuelReadiness","DuelPreparation","CombatRecorder","CombatReviewMetrics",
+        "BurstReview","DualReview","PublicProfile","ShowdownSession","TournamentSession","TournamentRegistration",
+        "Challenges","Achievements","DuelistTitles","DuelistCollections","PersonalRecords","CareerMilestones","Objectives"}) do
         Assert(type(ns[key])=="table",key.." missing")
     end
-    return "PASS","Shared core/UI owners loaded."
+    -- Check the actual callable boundaries, without invoking actions or
+    -- confusing a missing peer/session with a missing module.
+    for _,entry in ipairs({
+        {"CombatRecorder","EnableAutomatic"},{"CombatRecorder","GetResources"},
+        {"DualReview","BeginAutomatic"},{"DualReview","FinishAutomatic"},{"DualReview","Share"},
+        {"PublicProfile","RequestFor"},{"PublicProfile","CanCommunicate"},
+        {"ShowdownSession","IsEnabled"},{"ShowdownSession","CanCommunicate"},
+        {"TournamentSession","GetProjection"},{"TournamentSession","CanCommunicate"},
+        {"CompetitiveStorage","ReadLocalHistory"},{"CompetitiveStorage","LocalRecordingEnabled"},
+        {"CompetitiveStorage","TournamentEnabled"},{"Achievements","Evaluate"},
+        {"DuelistTitles","Read"},{"PersonalRecords","Evaluate"},
+        {"CompetitivePreview","TestEnabled"},{"CompetitivePreview","IsActive"}
+    }) do
+        Assert(type(ns[entry[1]][entry[2]])=="function",entry[1].."."..entry[2].." missing")
+    end
+    Assert(ns.CompetitiveStorage.LocalRecordingEnabled()==true,"Local recording gate closed")
+    Assert(ns.CompetitiveStorage.TournamentEnabled()==true,"Tournament production gate closed")
+    Assert(ns.ShowdownSession.IsEnabled()==true,"Showdown production gate closed")
+    Assert(ns.CompetitivePreview.TestEnabled()==false and ns.CompetitivePreview.IsActive()==false,"Player build simulation gate open")
+    Assert(ns.Settings.Get("competitiveConsent")==true and ns.Settings.Get("showdownConsent")==true,
+        "Required competitive preference gate closed")
+    if ns.Client.IsRetail() then
+        for _,key in ipairs({"WarGames","SpectatorBroadcast","SpectatorIntro","SpectatorPreview"}) do
+            Assert(type(ns[key])=="table",key.." missing on Retail")
+        end
+    else
+        for _,key in ipairs({"WarGames","SpectatorIntro","SpectatorPreview"}) do
+            Assert(ns[key]==nil,key.." unexpectedly loaded on Forever")
+        end
+    end
+    return "PASS","Core/UI owners, production gates and callable progression/exchange boundaries present. Peer delivery and gameplay not tested."
 end)
 Check("Duel result presentation","health",function()
     Assert(ns.DuelResult and ns.DuelResult.GetDiagnosticResources,"duel result owner missing")

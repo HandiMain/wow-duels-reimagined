@@ -63,6 +63,12 @@ assert(s.byKey.ranked.reason:find("absence is not proven",1,true))
 discovery.state="incompatible";assert(Snapshot().byKey.ranked.state=="limited")
 C_CooldownViewer=nil;assert(Snapshot().byKey.readiness.state=="available")
 preparation.unknown=2;assert(Snapshot().byKey.readiness.state=="limited")
+local get=ns.Settings.Get
+ns.Settings.Get=function(k)if k=="prepEnabled" then return false end;return get(k)end
+assert(Snapshot().byKey.readiness.state=="disabled")
+ns.Settings.Get=function(k)if k=="prepEnabled" then return nil end;return get(k)end
+assert(Snapshot().byKey.readiness.state=="unknown")
+ns.Settings.Get=get
 combat=true;s=Snapshot(true)
 assert(recordReads==1 and s.byKey.readiness.state=="restricted" and s.byKey.wargames.state=="restricted")
 combat=false;store.state="unavailable";store.reason="identity_unavailable"
