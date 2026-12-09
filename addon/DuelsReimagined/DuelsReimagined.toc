@@ -145,7 +145,6 @@ UI\TournamentLobby.lua
 UI\TournamentUI.lua
 UI\TournamentHUD.lua
 UI\DuelHUD.lua
-UI\FestiveTheme.lua
 UI\DuelBoundaryUI.lua
 UI\PreparationUI.lua
 UI\VersusClash.lua

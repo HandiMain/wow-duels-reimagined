@@ -2754,8 +2754,5 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="勝率上升了%d個百分點，相較此前%d場。",
     ["Zones"]="區域",
     ["vs. %s"]="對陣%s",
-    ["Festive themes"]="節日主題",
-    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="在季節性節日中自動裝飾 Duels Reimagined。",
-    ["WINTER VEIL CLASSIC"]="冬幕節",
 }
 assert(ns.Localization.Register("zhTW",entries),"Invalid zhTW localization catalog")

@@ -2754,8 +2754,5 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="胜率上升了%d个百分点，相比此前%d场。",
     ["Zones"]="区域",
     ["vs. %s"]="对阵%s",
-    ["Festive themes"]="节日主题",
-    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="在季节性节日中自动装饰 Duels Reimagined。",
-    ["WINTER VEIL CLASSIC"]="冬幕节",
 }
 assert(ns.Localization.Register("zhCN",entries),"Invalid zhCN localization catalog")

@@ -2754,8 +2754,5 @@ local entries={
     ["Your win rate rose by %d percentage points versus the preceding %d."]="Deine Siegquote ist um %d Prozentpunkte gestiegen, verglichen mit den vorherigen %d.",
     ["Zones"]="Gebiete",
     ["vs. %s"]="gegen %s",
-    ["Festive themes"]="Festliches Design",
-    ["Automatically decorate Duels Reimagined during seasonal celebrations."]="Duels Reimagined zu saisonalen Feiertagen automatisch dekorieren.",
-    ["WINTER VEIL CLASSIC"]="WINTERHAUCHFEST",
 }
 assert(ns.Localization.Register("deDE",entries),"Invalid deDE localization catalog")

@@ -150,7 +150,6 @@ local boolDefaults = {
     profileShowModel = true,
     autoPeekMoving = true,
     reduceMotion = false,
-    festiveTheme = true,
     interfaceSounds = false,
     showFeatureHints = true,
     practiceDuels = false,
@@ -1476,8 +1475,6 @@ function Settings.Set(key, value)
     if key == "showFeatureHints" then
         if ns.Feedback and ns.Feedback.RefreshContextHint then ns.Feedback.RefreshContextHint() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "festiveTheme" then
-        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "interfaceSounds" then
         if not value and ns.InterfaceAudio then ns.InterfaceAudio.Stop() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
@@ -1568,7 +1565,6 @@ function Settings.Set(key, value)
     elseif ns.Theme then
         ns.Theme.Refresh()
     end
-    if (key=="festiveTheme" or key=="reduceMotion") and ns.FestiveTheme then ns.FestiveTheme.Refresh() end
     if key == "reduceMotion" and ns.PlayerShowcase and ns.PlayerShowcase.RefreshEffects then ns.PlayerShowcase.RefreshEffects() end
     if key == "reduceMotion" and ns.DuelCountdown then ns.DuelCountdown.Refresh() end
     if key == "reduceMotion" and ns.DuelHUD then ns.DuelHUD.RefreshReactiveAccent() end
