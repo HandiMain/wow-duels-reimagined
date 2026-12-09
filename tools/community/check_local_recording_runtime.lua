@@ -213,3 +213,95 @@ for _,client in ipairs({"forever","retail"}) do
     assert(S.ReadLocalHistory().overall.total==0)
 end
 print("Empty development storage shape, owner mismatch isolation and explicit reset: PASS")
+
+
+-- Fresh-install lifecycle across all four actual SavedVariables owners,
+-- using the real Settings ADDON_LOADED callback rather than manually
+-- marking storage or initializing competitive recording.
+do
+    local names={"DuelsReimaginedDB","DuelsReimaginedCharacterPreferences",
+        "DuelsReimaginedCompetitiveDB","DuelsReimaginedCharacterDB",
+        "GetLocale","GetBuildInfo","GetServerTime","CreateFrame","issecretvalue","canaccessvalue"}
+    local prior={};for _,key in ipairs(names)do prior[key]=_G[key]end
+    issecretvalue=nil;canaccessvalue=nil
+    now=1797000000 -- before the player season
+    GetServerTime=function()return now end
+    GetLocale=function()return "deDE" end
+    for _,client in ipairs({"forever","retail"})do
+        DuelsReimaginedDB,DuelsReimaginedCharacterPreferences,
+            DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil,nil,nil
+        local function Boot(owner,initial,reloading)
+            local ns={Group={ReadPlayerIdentity=function()return {guid=owner}end}}
+            local frames,callbacks,tags={},{},{}
+            GetBuildInfo=function()
+                return client=="forever" and "1.60.1" or "12.1.7","fixture","fixture",
+                    client=="forever" and 16001 or 120107
+            end
+            CreateFrame=function()
+                local f={events={}}
+                function f:RegisterEvent(event)self.events[event]=true end
+                function f:UnregisterEvent(event)self.events[event]=nil end
+                function f:UnregisterAllEvents()self.events={}end
+                function f:SetScript(_,fn)self.onEvent=fn end
+                frames[#frames+1]=f;return f
+            end
+            ns.DuelDetection={GetSnapshot=function()return {scope="LOCAL",state="idle"}end,
+                Subscribe=function(fn)callbacks[#callbacks+1]=fn end}
+            ns.Communication={Subscribe=function(tag,fn)assert(not tags[tag]);tags[tag]=fn end,
+                Send=function()error("fresh installation must not send a ranked test packet")end}
+            for _,path in ipairs({"Core/RuntimeSafety.lua","Core/Localization.lua","Locales/deDE.lua","Locales/ltLT.lua",
+                "Core/Client.lua","Core/CompetitiveScope.lua","Core/Settings.lua","Core/PersonalHistory.lua",
+                "Core/Challenges.lua","Core/CompetitiveStorage.lua","Core/CompetitiveLifecycle.lua"})do
+                assert(loadfile(base..path))("DuelsReimagined",ns)
+            end
+            local S,C,L=ns.Settings,ns.CompetitiveStorage,ns.CompetitiveLifecycle
+            local loader=frames[1]
+            assert(loader.events.ADDON_LOADED and not C.GetSnapshot().prepared and C.GetSnapshot().reason=="not_loaded")
+            assert(S.GetStorageHealth()=="SKIP" and not L.GetSnapshot().localRecording)
+            loader.onEvent(loader,"ADDON_LOADED","OtherAddon")
+            assert(loader.events.ADDON_LOADED and C.GetSnapshot().reason=="not_loaded")
+            loader.onEvent(loader,"ADDON_LOADED","DuelsReimagined")
+            assert(not loader.events.ADDON_LOADED and #callbacks==1 and tags.A1 and tags.R1 and tags.S1)
+            assert(ns.Client.Kind()==client and L.GetSnapshot().localRecording and not L.CanCommunicate())
+            assert(S.GetStorageHealth()=="PASS" and C.GetSnapshot().state=="ready")
+            for _,f in ipairs(frames)do
+                if f.events.PLAYER_ENTERING_WORLD then f.onEvent(f,"PLAYER_ENTERING_WORLD",initial,reloading)end
+            end
+            assert(C.GetSnapshot().prepared and C.ReadSessionStats(now).state=="ready")
+            return ns,callbacks[1]
+        end
+        local n,cb=Boot(me,true,false)
+        local S,C=n.Settings,n.CompetitiveStorage
+        assert(n.Localization.GetLocale()=="deDE" and S.Get("addonLanguage")=="auto")
+        assert(S.Get("duelHUDEnabled")==true and S.Get("prepEnabled")==true)
+        assert(C.ReadLocalHistory().overall.total==0 and C.ReadSessionStats(now).total==0)
+        assert(#S.GetAcademyReviewIDs(false)==0 and #S.GetAcademyReviewIDs(true)==0)
+        assert(DuelsReimaginedCharacterPreferences==nil,"empty review read must not create data")
+        assert(S.PrepareHandbook());S.SetWorkspace("hall","overview",0)
+        assert(S.PrepareHandbook(),"opening workspace must not acknowledge tutorial")
+        S.AcknowledgeHandbook();assert(not S.PrepareHandbook())
+        S.Set("duelHUDEnabled",false);assert(S.Set("addonLanguage","ltLT"))
+        assert(n.Localization.GetLocale()=="deDE" and S.NeedsReload())
+        local r={scope="LOCAL",client=client,id=1,kind="standard",opponent={guid=peer,display="Rival"},
+            acceptedAt=1,endedAt=31,outcome="won",endType="knockout",reason="matching_result_and_finish",
+            outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,rankEligible=false}
+        cb({scope="LOCAL",state="idle",last=r});cb({scope="LOCAL",state="idle",last=r})
+        assert(C.ReadLocalHistory().overall.total==1 and C.ReadSessionStats(now).wins==1)
+        n=Boot(me,false,true);S,C=n.Settings,n.CompetitiveStorage
+        assert(not S.Get("duelHUDEnabled") and not S.NeedsReload() and n.Localization.GetLocale()=="ltLT")
+        assert(not S.PrepareHandbook() and S.GetWorkspace()=="hall")
+        assert(C.ReadLocalHistory().overall.total==1 and C.ReadSessionStats(now).wins==1)
+        local firstCharacter=DuelsReimaginedCharacterDB
+        DuelsReimaginedCharacterDB,DuelsReimaginedCharacterPreferences=nil,nil
+        n=Boot("Player-3-ALT",true,false);S,C=n.Settings,n.CompetitiveStorage
+        assert(C.ReadLocalHistory().overall.total==0 and C.ReadSessionStats(now).total==0)
+        assert(not S.Get("duelHUDEnabled") and n.Localization.GetLocale()=="ltLT" and not S.PrepareHandbook())
+        assert(C.ReadChallenges(now).available and DuelsReimaginedCompetitiveDB.clients[client].challengeProgress.day.wins==1)
+        DuelsReimaginedCharacterDB=firstCharacter
+        n=Boot(me,true,false);C=n.CompetitiveStorage
+        assert(C.ReadLocalHistory().overall.total==1 and C.ReadSessionStats(now).total==0)
+        assert(not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
+    end
+    for _,key in ipairs(names)do _G[key]=prior[key]end
+end
+print("Player first-install integration: PASS (actual load lifecycle, both clients, empty views, language, tutorial, first duel, reload and character isolation)")
