@@ -45,7 +45,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         art:SetTexture(iconBase .. name .. ".png")
     end
     local iconSize = name == "Close" and 15 or 19
-    if mainHeader then iconSize = name == "Close" and 20 or 24 end
+    if mainHeader then iconSize = name == "Close" and 17 or 24 end
     if compact then
         -- Normalize the visible glyphs, not the padded 64px source squares.
         -- Fold variants have different vertical margins in the source art.
@@ -71,6 +71,11 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         art:SetVertexColor(1,.91,.70,1)
     else
         art:SetSize(iconSize, iconSize)
+        if mainHeader and name == "Close" then
+            -- Use the visible X rather than its transparent source padding.
+            art:SetTexCoord(10/64,54/64,10/64,54/64)
+            art:SetVertexColor(1,.86,.54,1)
+        end
     end
     art:SetPoint("CENTER")
     ns.Chrome.Sharp(art)

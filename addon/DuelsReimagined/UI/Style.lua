@@ -614,11 +614,12 @@ local PLATE_ROOT = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local PLATE_ATLAS = PLATE_ROOT .. "DuelAtlas.png"
 local PROFILE_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfilePlates.png"
 local RECORDS_HEADER = PLATE_ROOT .. "RecordsHeader.png"
+local RECORDS_SELECTED = PLATE_ROOT .. "RecordsSelected.png"
 local PLATES = {
-    -- Shared chamfered relief; fixed corners, variable center. The close
-    -- control is the same shape with the approved crimson face.
+    -- Shared chamfered relief; fixed corners, variable center. Close reuses
+    -- the actual sidebar selection atlas with fixed corner geometry.
     recordsHeaderControl = {path=RECORDS_HEADER,w=47,h=42,cutX=8,cutY=8,atlasX=650,atlasY=0,atlasW=1024,atlasH=128},
-    recordsHeaderClose = {path=RECORDS_HEADER,w=40,h=40,cutX=8,cutY=8,atlasX=704,atlasY=0,atlasW=1024,atlasH=128},
+    recordsHeaderClose = {path=RECORDS_SELECTED,w=225,h=72,cutX=13,cutY=13,atlasX=1,atlasY=1,atlasW=256,atlasH=128},
     profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=64, atlasW=1024, atlasH=512 },
     profilePortrait = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=320, atlasY=64, atlasW=1024, atlasH=512 },
 
@@ -1190,7 +1191,7 @@ do
         surface:EnableMouse(false)
         surface:SetPoint("CENTER",button,"CENTER")
         local function Relief(level)
-            local t=MenuTexture(surface,PLATE_ROOT.."RecordsSelected.png","ARTWORK",level)
+            local t=MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",level)
             -- Sample the actual chamfered silhouette; transparent atlas gutters
             -- must not become visible padding between adjacent rows.
             MenuUV(t,1,1,225,72,256,128)

@@ -12,7 +12,7 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,128,8,6))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
-                         "466dc0dbacae47e9ed6b8ca2bae19904f3af7d42")
+                         "7363c7939ee0db735fc02f482538818a0d5e8761")
 
     def test_scope_and_controls(self):
         style,window,header = ((A / p).read_text() for p in ("UI/Style.lua","UI/Window.lua","UI/Header.lua"))
@@ -21,6 +21,10 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertIn('header:SetHeight(72)',window)
         self.assertIn('Style.LitBand(footer, C.footer',window)
         self.assertIn('local mainHeader = parent == nil and not compact',header)
+        self.assertIn('local RECORDS_SELECTED = PLATE_ROOT .. "RecordsSelected.png"',style)
+        self.assertIn("recordsHeaderClose = {path=RECORDS_SELECTED,w=225,h=72,cutX=13,cutY=13",style)
+        self.assertIn('MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",level)',style)
+        self.assertIn('if mainHeader and name == "Close" then',header)
         self.assertIn('elseif not compact then',header)
         self.assertIn('Style.Plate(searchBox,"recordsHeaderControl"',header)
         self.assertIn('Window.PlaceBrandBefore(searchBox)',header)
