@@ -38,6 +38,11 @@ local function Setup(interface,missing,formats,widgetTest)
     end
     _G.C_Timer={After=function(delay,fn) timers[#timers+1]={at=t+delay,fn=fn} end}
     local launches=0
+    local map,subZone=interface==16001 and 1429 or 37,"Outdoor"
+    local nativeAreaRefusal=false
+    _G.C_Map={GetBestMapForUnit=function(unit)assert(unit=="player");return map end}
+    _G.GetSubZoneText=function()return subZone end
+    _G.SPELL_FAILED_NO_DUELING="Localized no-dueling message"
     local range=true
     local combat=false
     local rangeCalls=0
@@ -53,6 +58,10 @@ local function Setup(interface,missing,formats,widgetTest)
         if not widgetTest then error("detector must never invoke StartDuel without a click") end
         assert(exact==true)
         launches=launches+1
+        if nativeAreaRefusal then
+            local frame=frames[#frames]
+            frame.scripts.OnEvent(frame,"UI_ERROR_MESSAGE",0,_G.SPELL_FAILED_NO_DUELING)
+        end
         if hooks.StartDuel then hooks.StartDuel(unit) end
     end
     _G.hooksecurefunc=function(name,fn) hooks[name]=fn end
@@ -82,7 +91,8 @@ local function Setup(interface,missing,formats,widgetTest)
     return {D=ns.DuelDetection,G=ns.Group,fire=Fire,advance=Advance,setShowdown=function(series)ns.ShowdownSession=series end,
         hooks=hooks,people=people,driver=f,launches=function()return launches end,
         setCombat=function(v)combat=v end,rangeCalls=function()return rangeCalls end,
-        setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end,setDead=function(unit,v)dead[unit]=v end}
+        setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end,setDead=function(unit,v)dead[unit]=v end,
+        setArea=function(id,sub)map,subZone=id,sub end,setNativeAreaRefusal=function(v)nativeAreaRefusal=v end}
 end
 local function Snap(x) return x.D.GetSnapshot() end
 local function Msg(x,text) x.fire("CHAT_MSG_SYSTEM",text) end
@@ -435,3 +445,50 @@ for _,interface in ipairs({120105,16001}) do
     x.setCombat(false)
 end
 print("Combat restricted range guard: PASS")
+
+-- Location eligibility is shared by the read-only UI and actual clicked
+-- launch. The fixed Forever map list is a narrow fallback, not a native
+-- universal predicate; Retail exceptions remain eligible for native checks.
+for _,interface in ipairs({120105,16001})do
+    local x=Setup(interface,nil,nil,true)
+    if interface==16001 then
+        for id=1453,1458 do
+            x.setArea(id,"Capital district")
+            local available,detail,code=x.D.GetChallengeAvailability("Player-2")
+            Check(available==false and detail==_G.SPELL_FAILED_NO_DUELING and code=="area_restricted","capital map gate")
+            for _,ranked in ipairs({true,false})do
+                local ok,why=x.D.LaunchWidgetChallenge(ranked,"Player-2")
+                Check(not ok and why=="area_restricted" and x.launches()==0,"no native call in classic capital")
+            end
+        end
+    else
+        x.setArea(85,"Designated dueling area")
+        Check(x.D.GetChallengeAvailability("Player-2")==true,"Retail city exception not globally blacklisted")
+    end
+    x.setArea(interface==16001 and 1429 or 37,"Outdoor")
+    Check(x.D.GetChallengeAvailability("Player-2")==true,"outdoor duels permitted")
+    x.setNativeAreaRefusal(true)
+    Check(not x.D.LaunchWidgetChallenge(false,"Player-2"),"synchronous native refusal")
+    Check(Snap(x).state=="idle" and not Snap(x).last and x.launches()==1,"no pending or match after refusal")
+    local available,_,code=x.D.GetChallengeAvailability("Player-2")
+    Check(available==false and code=="area_restricted","recognized localized refusal in current area")
+    Check(not x.D.LaunchWidgetChallenge(true,"Player-2") and x.launches()==1,"no repeated native call")
+    x.setNativeAreaRefusal(false)
+    x.setArea(interface==16001 and 1429 or 37,"Other subzone")
+    x.fire("ZONE_CHANGED")
+    Check(x.D.GetChallengeAvailability("Player-2")==true,"movement clears refusal")
+    Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"new location can launch")
+    x.fire("UI_ERROR_MESSAGE",_G.SPELL_FAILED_NO_DUELING)
+    Check(Snap(x).state=="idle" and not Snap(x).last,"async refusal also clears pending")
+    Check(not x.D.LaunchWidgetChallenge(false,"Player-2") and x.launches()==2,"async refusal prevents repeat")
+    x.advance(16)
+    Check(x.D.GetChallengeAvailability("Player-2")==true,"temporary guard expires")
+    x.setArea(HIDDEN,HIDDEN)
+    Check(x.D.GetChallengeAvailability("Player-2")==true,"unknown map not proof of ban")
+    x.setArea(interface==16001 and 1429 or 37,"Outdoor")
+    Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"ordinary click unchanged")
+    Msg(x,"Duel starting: 3")
+    x.fire("UI_ERROR_MESSAGE",_G.SPELL_FAILED_NO_DUELING)
+    Check(Snap(x).active~=nil and not Snap(x).last,"unrelated area error cannot terminate active duel")
+end
+print("Duel location preflight: PASS (classic capital map fallback, Retail exceptions, localized native refusals, bounded retry guard, zone recovery, no active result inference)")

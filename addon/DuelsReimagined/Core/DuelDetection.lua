@@ -22,6 +22,11 @@ local suppressDeath = false
 -- Scoped to one synchronous, explicitly clicked native launch. Never persisted.
 local widgetLaunch
 local tournamentLease
+-- Session-only native location refusal. Never saved or shared. The
+-- short retry guard is scoped to the same readable map/subzone, and
+-- discarded on location changes. Not a complete world eligibility map.
+local refusedArea,refusedUntil,widgetArea
+local classicCapitals={[1453]=true,[1454]=true,[1455]=true,[1456]=true,[1457]=true,[1458]=true}
 local function Plain(v)return Safety.Plain(v,api)end
 -- A readable false is required; secret/unsupported values never mean alive.
 local function Dead(unit)
@@ -41,6 +46,32 @@ local function Now()
     if ok then
         t=Plain(t)
         if type(t)=="number" and t==t then return t end
+    end
+end
+local function CurrentArea()
+    if type(api.mapID)~="function" then return nil end
+    local ok,id=pcall(api.mapID,"player")
+    if not ok then return nil end
+    id=Plain(id)
+    if type(id)~="number" or id<1 or id%1~=0 then return nil end
+    local key
+    if type(api.subZone)=="function" then
+        local good,sub=pcall(api.subZone)
+        if good then
+            sub=Plain(sub)
+            if type(sub)=="string" and #sub<=256 then key=tostring(id)..":"..sub end
+        end
+    end
+    return id,key
+end
+local function AreaReason()
+    return Text(api.noDueling) or "Challenge refused by game"
+end
+local function RememberAreaRefusal(key)
+    local _,current=CurrentArea()
+    local now=Now()
+    if key and key==current and now then
+        refusedArea,refusedUntil=key,now+15
     end
 end
 local function Copy(x)
@@ -381,6 +412,7 @@ local function RequestFeedback(message,isError)
     local feedback
     if Text(api.requested)==text then feedback="ack"
     elseif Text(api.cancelled)==text then feedback="cancel"
+    elseif isError and Text(api.noDueling)==text then feedback="area"
     elseif isError then
         -- Only explicit known native errors; arbitrary combat/spell errors
         -- cannot terminate an invitation or an active duel.
@@ -394,12 +426,18 @@ local function RequestFeedback(message,isError)
         end
     end
     if not feedback then return end
-    if widgetLaunch then widgetLaunch.feedback=feedback;return end
+    if widgetLaunch then
+        if feedback=="area" then RememberAreaRefusal(widgetArea) end
+        widgetLaunch.feedback=feedback;return
+    end
     local c=challenge
     if not c or active then return end
     if feedback=="ack" then Acknowledge(c)
     elseif feedback=="cancel" then ClearAttempt(c,"challenge_cancelled")
-    elseif c.direction=="outgoing" and not c.requestConfirmed then ClearAttempt(c,"request_refused") end
+    elseif c.direction=="outgoing" and not c.requestConfirmed then
+        if feedback=="area" and c.widgetChallenge then RememberAreaRefusal(widgetArea) end
+        ClearAttempt(c,"request_refused")
+    end
 end
 local function System(message)
     local text=Text(message)
@@ -418,6 +456,7 @@ local function System(message)
 end
 local function ResetWorld()
     tournamentLease=nil;challenge=nil; suppressDeath=false
+    refusedArea,refusedUntil,widgetArea=nil,nil,nil
     if active then Finalize("world_transition",false)
     elseif state~="idle" then Publish("idle","world_transition") end
 end
@@ -466,6 +505,10 @@ Register("requestInfo","UI_INFO_MESSAGE")
 Register("requestError","UI_ERROR_MESSAGE")
 Register("playerDead","PLAYER_DEAD")
 Register("unitFlags","UNIT_FLAGS")
+-- Optional native area edges. A missing event does not disable detection.
+for _,event in ipairs({"ZONE_CHANGED","ZONE_CHANGED_INDOORS","ZONE_CHANGED_NEW_AREA"})do
+    pcall(driver.RegisterEvent,driver,event)
+end
 if not (capabilities.finish and capabilities.system and capabilities.world and
     capabilities.countdown and capabilities.knockout and capabilities.retreat) then
     driver:UnregisterAllEvents()
@@ -489,7 +532,10 @@ driver:SetScript("OnEvent",function(_,event,value,message)
             end
         end
     elseif event=="DUEL_FINISHED" then Finish()
-    elseif event=="PLAYER_ENTERING_WORLD" then ResetWorld() end
+    elseif event=="PLAYER_ENTERING_WORLD" then ResetWorld()
+    elseif event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" then
+        refusedArea,refusedUntil,widgetArea=nil,nil,nil
+    end
 end)
 
 if ns.PerformanceInspector then ns.PerformanceInspector.Register(driver,"OnEvent","Duel Detection") end
@@ -555,6 +601,15 @@ end
 function D.GetChallengeAvailability(expectedGuid)
     local alive,reason,code=D.GetAliveAvailability(expectedGuid)
     if alive~=true then return alive,reason,code end
+    -- Only the six original Forever capital maps are preblocked. Do not
+    -- infer restrictions from resting, sanctuary, parent maps or a Retail
+    -- city name: designated dueling areas can share those properties.
+    local id,key=CurrentArea()
+    local now=refusedArea and Now()
+    if ns.Client.Kind()=="forever" and classicCapitals[id] or
+        key and key==refusedArea and now and now<refusedUntil then
+        return false,AreaReason(),"area_restricted"
+    end
     local inRange,rangeReason=D.GetChallengeRange(expectedGuid)
     if inRange~=true then return inRange,rangeReason,"range" end
     if type(api.unitCombat)~="function" then return nil,"Player combat status unavailable","target_combat_unknown" end
@@ -593,6 +648,8 @@ local function LaunchWidgetChallenge(ranked,expectedGuid,session,round)
         or not ns.CompetitiveLifecycle or not ns.CompetitiveLifecycle.RankedAvailability(expectedGuid)) then
         return false,"ranked_unavailable"
     end
+    local _,area=CurrentArea()
+    widgetArea=area
     widgetLaunch={guid=expectedGuid,ranked=ranked==true,showdownSession=session,showdownRound=round}
     -- Call the currently hooked global, not the pre-hook local reference.
     local ok,v=pcall(_G.StartDuel,"target",true)
@@ -628,6 +685,7 @@ local live = BuildDetector(ns,{
     canaccessvalue=canaccessvalue,issecrettable=issecrettable,
     countdown=DUEL_COUNTDOWN, knockout=DUEL_WINNER_KNOCKOUT, retreat=DUEL_WINNER_RETREAT,
     inCombat=InCombatLockdown,interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,unitDead=UnitIsDeadOrGhost,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
+    mapID=C_Map and C_Map.GetBestMapForUnit,subZone=GetSubZoneText,noDueling=SPELL_FAILED_NO_DUELING,
     requestErrors={ERR_OUT_OF_RANGE,ERR_TOO_FAR_TO_INTERACT,ERR_UNIT_NOT_FOUND,ERR_GENERIC_NO_TARGET,
         ERR_INVALID_ATTACK_TARGET,ERR_PLAYER_DEAD,ERR_CLIENT_LOCKED_OUT,ERR_DUEL_IN_PROGRESS,
         SPELL_FAILED_TARGET_DUELING},
