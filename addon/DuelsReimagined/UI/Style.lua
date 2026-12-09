@@ -1175,6 +1175,13 @@ function Style.MenuButton(button,key,caption,opts)
     elseif opts.emblemTexture and opts.emblemUV then
         icon:SetTexCoord(unpack(opts.emblemUV))
     end
+    -- Optional native utility glyph: the same shared chrome owner draws
+    -- it on the moving button surface, never on a second hit target.
+    local glyph
+    if not primary and opts.glyph and ns.Chrome then
+        glyph=ns.Chrome.WidgetGlyph(surface,opts.glyph,20)
+        icon:Hide()
+    end
     local layoutEmblem,selectionLight
     if primary and not opts.textOnly and not opts.emblemTexture then
         layoutEmblem,selectionLight=LivingMenuEmblem(button,surface,icon,key,spec)
@@ -1212,7 +1219,16 @@ function Style.MenuButton(button,key,caption,opts)
         if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
         surface:SetSize(w,h)
         icon:ClearAllPoints();label:ClearAllPoints()
-        if opts.textOnly then
+        local compact=not primary and opts.compactBelow and w<opts.compactBelow
+        label:SetShown(not compact)
+        if compact then
+            local ih=math.max(1,math.min(20,h-8,w-10))
+            if glyph then
+                glyph:ClearAllPoints();glyph:SetScale(ih/20);glyph:SetPoint("CENTER",surface,"CENTER")
+            else
+                icon:SetSize(ih*aspect,ih);icon:SetPoint("CENTER",surface,"CENTER")
+            end
+        elseif opts.textOnly then
             local tw,th=math.max(1,w-14),math.max(1,h-6)
             label:SetPoint("CENTER",surface,"CENTER");label:SetSize(tw,th)
             Style.ConstrainText(label,tw,th,9)
@@ -1231,8 +1247,12 @@ function Style.MenuButton(button,key,caption,opts)
             -- Keep the compact icon from stealing the label's minimum
             -- readable width when footer destinations share a smaller budget.
             local ih=math.max(1,math.min(20,h*.76,w*.20/aspect))
-            icon:SetSize(ih*aspect,ih)
-            icon:SetPoint("LEFT",surface,"LEFT",8,0)
+            if glyph then
+                glyph:ClearAllPoints();glyph:SetScale(ih/20);glyph:SetPoint("LEFT",surface,"LEFT",8,0)
+            else
+                icon:SetSize(ih*aspect,ih)
+                icon:SetPoint("LEFT",surface,"LEFT",8,0)
+            end
             local inset=8+ih*aspect+5
             local tw,th=math.max(1,w-inset-6),math.max(1,h-8)
             label:SetPoint("LEFT",surface,"LEFT",inset,0);label:SetSize(tw,th)

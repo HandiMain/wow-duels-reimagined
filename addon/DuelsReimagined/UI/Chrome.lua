@@ -54,7 +54,7 @@ function Chrome.WidgetGlyph(parent, kind, size)
     mark:SetSize(size,size);mark:EnableMouse(false)
     local scale=size/32
     if type(mark.CreateLine)~="function" then
-        local fallback=Chrome.Icon(mark,kind=="notifications" and "PatchNotes" or kind=="launcher" and "Options" or "Hall")
+        local fallback=Chrome.Icon(mark,(kind=="notifications" or kind=="book") and "PatchNotes" or (kind=="launcher" or kind=="move") and "Options" or "Hall")
         fallback:SetAllPoints(mark);fallback:SetVertexColor(unpack(C.gold))
         return mark
     end
@@ -71,6 +71,14 @@ function Chrome.WidgetGlyph(parent, kind, size)
         Path({5,23,8,20,9,11,12,7,20,7,23,11,24,20,27,23,5,23},1.8)
         Path({14,4,18,4},2);Path({13,26,16,29,19,26},1.8)
         Path({3,12,4,8,7,5},1.3);Path({29,12,28,8,25,5},1.3)
+    elseif kind=="book" then
+        Path({16,8,11,5,4,5,3,24,11,24,16,27,21,24,29,24,28,5,21,5,16,8,16,27},2.1)
+        Path({7,10,11,10,13,12},1.5);Path({7,16,11,16,13,18},1.5)
+        Path({19,12,21,10,25,10},1.5);Path({19,18,21,16,25,16},1.5)
+    elseif kind=="move" then
+        Path({16,3,16,29},2.5);Path({3,16,29,16},2.5)
+        Path({11,8,16,3,21,8},2.2);Path({11,24,16,29,21,24},2.2)
+        Path({8,11,3,16,8,21},2.2);Path({24,11,29,16,24,21},2.2)
     elseif kind=="countdown" then
         Path({16,3,19,11,28,12,21,18,23,27,16,22,9,27,11,18,4,12,13,11,16,3},1.8)
         Path({4,3,8,7},1.4);Path({28,3,24,7},1.4)

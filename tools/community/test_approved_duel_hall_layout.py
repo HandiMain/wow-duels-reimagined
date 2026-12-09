@@ -28,6 +28,40 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(close_left - (utility_left + 360), 8)
         self.assertGreaterEqual(content - 44, 700)
 
+    def test_footer_handbook_and_edit_use_existing_bronze_owner(self):
+        footer, style, chrome = (read(name) for name in
+            ("UI/Footer.lua", "UI/Style.lua", "UI/Chrome.lua"))
+        self.assertIn('Style.MenuButton(button,glyph,label,{glyph=glyph,compactBelow=82})', footer)
+        self.assertIn('UtilityAction("Handbook","book","Duelist\'s Handbook","Open the tutorial.")', footer)
+        self.assertIn('UtilityAction("Edit Mode","move","Edit Mode",', footer)
+        self.assertIn('handbook:SetScript("OnClick",OpenHandbook)', footer)
+        self.assertIn('edit:SetScript("OnClick",OpenEdit)', footer)
+        self.assertIn('ns.Handbook.Open()', footer)
+        self.assertIn('ns.EditMode.Open()', footer)
+        self.assertIn('Window.utility:HookScript("OnSizeChanged",FitFooter)', footer)
+        self.assertIn('footer:GetWidth()-187-Window.utility:GetWidth()-8', footer)
+        self.assertIn('glyph=ns.Chrome.WidgetGlyph(surface,opts.glyph,20)', style)
+        self.assertIn('label:SetShown(not compact)', style)
+        self.assertIn('elseif kind=="book" then', chrome)
+        self.assertIn('elseif kind=="move" then', chrome)
+        # Model the existing footer geometry at minimum, intermediate and
+        # default sizes. All four left actions stay outside the right group.
+        for width in (1050, 1100, 1240, 1380, 1400, 1600):
+            ratio = max(0, min(1, (width - 1050) / 190))
+            utility = 409 + 89 * ratio
+            for version_width in (80, 110, 150):
+                available = width - 12 - 187 - utility - 8 - (126 + version_width)
+                compact = available < 458
+                reset, reload = (47, 51) if compact else (132, 110)
+                action = min(108, max(28, (available-reset-reload-18)/2))
+                if available < 172:
+                    reset = reload = max(28, min(47, (available-74)/2))
+                    action = min(108, max(28, (available-reset-reload-18)/2))
+                self.assertLessEqual(2*action+reset+reload+18, available)
+                self.assertGreaterEqual(action, 28)
+        self.assertIn('self:IsEnabled()', footer)
+        self.assertIn('Settings.NeedsReload()', footer)
+
     def test_page_tabs_have_separate_window_and_one_responsive_owner(self):
         w, n = read("UI/Window.lua"), read("UI/Navigation.lua")
         self.assertIn('nav:SetPoint("TOPLEFT", content, "TOPLEFT", 22, -83)', w)

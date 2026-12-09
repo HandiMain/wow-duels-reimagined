@@ -635,3 +635,6 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 
 - [ ] **FESTIVE/REMOVAL-AUTO** — Exact rollback source inventory, original header/options/locale/diagnostic owners restored, seasonal module/art/test removed, unchanged duel-location protection and matching fingerprint, 54-check baseline and original 389 Python tests expected. No holiday runtime or release dependency.
 - [ ] **FESTIVE/REMOVAL-LIVE** — Update complete addon, /reload; original main window, resize ornament and widget return; no festive preference or snow; verify normal resize, fold and Reduce Motion. Existing SavedVariables retained.
+
+- [ ] **FOOTER/POLISH-AUTO** — Shared bronze renderer, localized Handbook/Edit Mode, original click/search owners, compact geometry and Reset/Reload gates; exact CI. No native visual proof.
+- [ ] **FOOTER/POLISH-LIVE** — At default 100% compare approved concept; click Handbook and Edit Mode, hover and press, test resize to minimum, alternate language and font scale; ensure controls fit and Reset/Reload remain gated, original interface and duel-location guard unchanged.

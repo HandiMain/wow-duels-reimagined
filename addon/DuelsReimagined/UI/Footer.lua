@@ -84,19 +84,18 @@ local function FooterButton(label, width, detail)
     return button
 end
 
-local handbook=CreateFrame("Button",nil,footer)
-handbook:SetSize(28,28)
+-- Match the existing bronze navigation buttons exactly: one shared
+-- plate, live localized label, gold native glyph and press/hover owner.
+local function UtilityAction(label,glyph,title,detail)
+    local button=CreateFrame("Button",nil,footer)
+    button:SetSize(108,30)
+    Style.MenuButton(button,glyph,label,{glyph=glyph,compactBelow=82})
+    if ns.Localization then ns.Localization.Bind(button.label,label) end
+    ns.Tooltips.Bind(button,function()return {title=L(title),detail=L(detail)}end)
+    return button
+end
+local handbook=UtilityAction("Handbook","book","Duelist's Handbook","Open the tutorial.")
 handbook:SetPoint("LEFT",discord,"RIGHT",8,0)
-handbook:RegisterForClicks("LeftButtonUp")
-local bookIcon=handbook:CreateTexture(nil,"ARTWORK")
-bookIcon:SetSize(23,23);bookIcon:SetPoint("CENTER")
-bookIcon:SetTexture("Interface\\Icons\\INV_Misc_Book_11")
-bookIcon:SetVertexColor(1,.82,.52)
-ns.Chrome.Sharp(bookIcon)
-handbook:SetScript("OnEnter",function()bookIcon:SetVertexColor(1,1,.85)end)
-handbook:SetScript("OnLeave",function()bookIcon:SetVertexColor(1,.82,.52)end)
-ns.Widgets.PressFeedback(handbook,nil,{corner=8,clickAlpha=.34})
-ns.Tooltips.Bind(handbook,function()return {title=L("Duelist's Handbook"),detail=L("Open the tutorial.")}end)
 local function OpenHandbook()
     if not ns.Handbook then return end
     local ok,why=ns.Handbook.Open()
@@ -105,8 +104,7 @@ end
 handbook:SetScript("OnClick",OpenHandbook)
 ns.Search.Register("footer:handbook","Duelist's Handbook","Footer","Open the tutorial",OpenHandbook)
 
-local edit = FooterButton("Edit Mode", 94, "Arrange and align all duel visuals in one layout editor.")
-edit.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+local edit = UtilityAction("Edit Mode","move","Edit Mode","Arrange and align all duel visuals in one layout editor.")
 edit:SetPoint("LEFT",handbook,"RIGHT",6,0)
 local function OpenEdit()
     local ok,why=ns.EditMode.Open()
@@ -251,11 +249,25 @@ discord:SetScript("OnClick", Footer.ShowPopup)
 -- Responsive room for Addon Status + Community + Patch Notes + Options.
 -- Preserve all existing controls even on the smallest supported window.
 local function FitFooter()
-    local ratio = math.max(0, math.min(1, (frame:GetWidth() - 1050) / 190))
-    local compact=frame:GetWidth()<1380
-    edit:SetWidth(94);edit:ClearAllPoints();edit:SetPoint("LEFT",handbook,"RIGHT",6,0)
-    reset:SetWidth(compact and 47 or 105 + 27 * ratio)
-    reload:SetWidth(compact and 51 or 85 + 25 * ratio)
+    -- Navigation fits its existing right group first. Allocate only the
+    -- remaining width between Discord and that group, including the actual
+    -- localized version label. Never change any right-hand destination.
+    local available=footer:GetWidth()-187-Window.utility:GetWidth()-8
+        -(22+version:GetWidth()+(public and 0 or 57)+11+28+8)
+    local compact=available<458
+    local resetWidth,reloadWidth=compact and 47 or 132,compact and 51 or 110
+    local actionWidth=math.min(108,math.max(28,(available-resetWidth-reloadWidth-18)/2))
+    if available<172 then
+        -- Extreme compact text/font combinations keep all four actions,
+        -- with the shared bronze pair in icon mode and smaller utilities.
+        resetWidth=math.max(28,math.min(47,(available-74)/2))
+        reloadWidth=resetWidth
+        actionWidth=math.min(108,math.max(28,(available-resetWidth-reloadWidth-18)/2))
+    end
+    handbook:SetWidth(actionWidth)
+    edit:SetWidth(actionWidth);edit:ClearAllPoints();edit:SetPoint("LEFT",handbook,"RIGHT",6,0)
+    reset:SetWidth(resetWidth)
+    reload:SetWidth(reloadWidth)
     for _,b in ipairs({reset,reload})do
         b.icon:SetShown(not compact)
         b.title:ClearAllPoints()
@@ -270,6 +282,11 @@ local function FitFooter()
     reload:ClearAllPoints();reload:SetPoint("LEFT",reset,"RIGHT",6,0)
 end
 frame:HookScript("OnSizeChanged", FitFooter)
+Window.utility:HookScript("OnSizeChanged",FitFooter)
+if type(hooksecurefunc)=="function" then
+    pcall(hooksecurefunc,version,"SetText",FitFooter)
+    pcall(hooksecurefunc,version,"SetFont",FitFooter)
+end
 FitFooter()
 
 function Footer.Refresh()
@@ -278,7 +295,6 @@ function Footer.Refresh()
     reload:SetEnabled(reloadReady)
     reset:SetAlpha(resetReady and 1 or 0.36)
     reload:SetAlpha(reloadReady and 1 or 0.36)
-    edit.icon:SetVertexColor(unpack(C.gold))
     reset.icon:SetVertexColor(unpack(C.gold))
     reload.icon:SetVertexColor(unpack(C.gold))
     if not resetReady then Motion.Stop(reset.hover, 0) end
