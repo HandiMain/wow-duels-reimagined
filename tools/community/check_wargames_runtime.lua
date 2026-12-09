@@ -38,6 +38,7 @@ StartWarGameByName=function(cmd) sends[#sends+1]=cmd end
 StartSpectatorWarGame=function(...) spectates[#spectates+1]={...} end
 local secret={}
 issecretvalue=function(v) return v==secret end
+InCombatLockdown=function()return false end
 local enemySecret=false
 UnitExists=function(unit) return unit=="arena1" and inside end
 UnitName=function(unit) if enemySecret then return secret end
@@ -46,6 +47,7 @@ UnitClass=function(unit) return "Mage","MAGE" end
 local function Load(retail)
  local ns={Client={IsRetail=function() return retail end},Group={
  GetSnapshot=function() return group end}}
+ assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
  assert(loadfile("addon/DuelsReimagined/Core/WarGames.lua"))("DuelsReimagined",ns)
  return ns.WarGames
 end
@@ -107,6 +109,27 @@ Check(W.SelectBracket("host",5),"5v5 spectator setup")
 Check(W.GetReason("host"):find("offline",1,true)~=nil,"known offline captain blocks challenge")
 friends[2].isOnline=true;W.InvalidateFriends()
 Check(W.GetReason("host")==nil,"two BNet captains ready")
+-- Both request types and the ready check must reject unknown combat state
+-- before touching native actions, even when every other prerequisite is met.
+local combatAPI,accessAPI=InCombatLockdown,canaccessvalue
+local function BlockedCombat(label)
+    local playerCount,hostCount,readyCount=#sends,#spectates,checked
+    Check(W.GetReason("player")~=nil and W.GetReason("host")~=nil,label..": request preflight")
+    Check(W.GetReadyCheckReason()~=nil,label..": ready preflight")
+    Check(not W.Request("player") and not W.Request("host") and not W.ReadyCheck(),label..": actions refused")
+    Check(#sends==playerCount and #spectates==hostCount and checked==readyCount,label..": zero native calls")
+end
+for _,v in ipairs({true,secret,0,"false"})do
+    InCombatLockdown=function()return v end;BlockedCombat("unsafe combat value")
+end
+InCombatLockdown=function()return nil end;BlockedCombat("nil combat value")
+InCombatLockdown=function()error("combat read failure")end;BlockedCombat("failed combat read")
+InCombatLockdown=nil;BlockedCombat("missing combat API")
+InCombatLockdown=combatAPI;canaccessvalue=function(v)return v~=false end
+BlockedCombat("inaccessible false")
+canaccessvalue=accessAPI
+Check(W.GetReason("player")==nil and W.GetReason("host")==nil and W.GetReadyCheckReason()==nil,
+    "explicit readable false restores native preflight")
 ok,msg=W.Request("host")
 Check(ok and #spectates==1,"only button requests spectator")
 Check(spectates[1][1]==101 and spectates[1][2]==202 and

@@ -419,9 +419,12 @@ function WarGames.GetTeam(withPresentation)
 end
 
 local function Combat()
-    if type(InCombatLockdown)~="function" then return false end
+    -- Native requests require explicit, readable out-of-combat evidence.
+    -- A missing API, nil or inaccessible value cannot authorize an action.
+    local safety=ns.RuntimeSafety
+    if not safety or type(safety.Plain)~="function" or type(InCombatLockdown)~="function" then return true end
     local ok,locked=pcall(InCombatLockdown)
-    return not ok or not Readable(locked) or locked==true
+    return not ok or safety.Plain(locked,nil,"boolean")~=false
 end
 local function ReadyTime()
     return One(C_PartyInfo and C_PartyInfo.GetReadyCheckTimeLeft or GetReadyCheckTimeLeft)
@@ -461,12 +464,7 @@ end
 function WarGames.GetReason(page)
     if not IsRetail() then return "War Games are available on Retail only." end
     if IsArena() then return "Match setup is unavailable inside an arena." end
-    if type(InCombatLockdown)=="function" then
-        local ok,locked=pcall(InCombatLockdown)
-        if not ok or not Readable(locked) or locked then
-            return "War Game requests are unavailable during combat."
-        end
-    end
+    if Combat() then return "War Game requests are unavailable during combat." end
     local s = state[page]
     if not s then return "Select a War Games page." end
     Expire()
