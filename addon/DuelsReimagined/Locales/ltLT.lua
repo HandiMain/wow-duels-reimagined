@@ -1,6 +1,7 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Open"]="Atverti",
     ["Development notes. This build has not been released."]="Kūrimo pastabos. Ši versija dar neišleista.",
     ["DEVELOPMENT NOTES"]="KŪRIMO PASTABOS",
     ["Player testing build"]="Žaidėjų testavimo versija",

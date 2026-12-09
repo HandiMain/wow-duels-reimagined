@@ -616,8 +616,9 @@ local PROFILE_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profil
 local RECORDS_HEADER = PLATE_ROOT .. "RecordsHeader.png"
 local RECORDS_SELECTED = PLATE_ROOT .. "RecordsSelected.png"
 local PLATES = {
-    recordsSearchPanel = {path=PLATE_ROOT.."RecordsSearch.png",w=128,h=128,cutX=18,cutY=18,atlasX=0,atlasY=0,atlasW=256,atlasH=128},
-    recordsSearchSelected = {path=RECORDS_SELECTED,w=225,h=72,cutX=13,cutY=13,atlasX=1,atlasY=1,atlasW=256,atlasH=128},
+    glassDropdownPanel = {path=PLATE_ROOT.."RecordsGlass.png",w=176,h=80,cutX=80,cutY=32,atlasX=0,atlasY=0,atlasW=256,atlasH=256},
+    glassDropdownSelection = {path=PLATE_ROOT.."RecordsGlass.png",w=128,h=48,cutX=16,cutY=12,atlasX=0,atlasY=96,atlasW=256,atlasH=256},
+    glassDropdownKeycap = {path=PLATE_ROOT.."RecordsGlass.png",w=48,h=28,cutX=8,cutY=8,atlasX=144,atlasY=128,atlasW=256,atlasH=256},
     -- One forged face for every main header action, including Close and language.
     recordsCommand = {path=PLATE_ROOT.."RecordsCommand.png",w=70,h=55,cutX=14,cutY=14,atlasX=168,atlasY=0,atlasW=256,atlasH=128},
     profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=64, atlasW=1024, atlasH=512 },
@@ -706,6 +707,7 @@ function Style.Plate(parent, kind, opts)
     opts = opts or {}
     local data = assert(PLATES[kind], "Unknown Duel Hall plate: " .. tostring(kind))
     local corner = opts.corner or 11
+    local cornerX,cornerY=opts.cornerX or corner,opts.cornerY or corner
     local inset = opts.inset or 0
     local tiles = {}
     local function Coord(spec, x, y)
@@ -731,14 +733,14 @@ function Style.Plate(parent, kind, opts)
         tiles[1].tex,tiles[2].tex,tiles[3].tex,
         tiles[4].tex,tiles[5].tex,tiles[6].tex,
         tiles[7].tex,tiles[8].tex,tiles[9].tex
-    tl:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -inset); tl:SetSize(corner, corner)
-    tr:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -inset, -inset); tr:SetSize(corner, corner)
-    bl:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", inset, inset); bl:SetSize(corner, corner)
-    br:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -inset, inset); br:SetSize(corner, corner)
-    t:SetPoint("TOPLEFT", tl, "TOPRIGHT"); t:SetPoint("TOPRIGHT", tr, "TOPLEFT"); t:SetHeight(corner)
-    b:SetPoint("BOTTOMLEFT", bl, "BOTTOMRIGHT"); b:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT"); b:SetHeight(corner)
-    l:SetPoint("TOPLEFT", tl, "BOTTOMLEFT"); l:SetPoint("BOTTOMLEFT", bl, "TOPLEFT"); l:SetWidth(corner)
-    r:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT"); r:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT"); r:SetWidth(corner)
+    tl:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -inset); tl:SetSize(cornerX, cornerY)
+    tr:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -inset, -inset); tr:SetSize(cornerX, cornerY)
+    bl:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", inset, inset); bl:SetSize(cornerX, cornerY)
+    br:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -inset, inset); br:SetSize(cornerX, cornerY)
+    t:SetPoint("TOPLEFT", tl, "TOPRIGHT"); t:SetPoint("TOPRIGHT", tr, "TOPLEFT"); t:SetHeight(cornerY)
+    b:SetPoint("BOTTOMLEFT", bl, "BOTTOMRIGHT"); b:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT"); b:SetHeight(cornerY)
+    l:SetPoint("TOPLEFT", tl, "BOTTOMLEFT"); l:SetPoint("BOTTOMLEFT", bl, "TOPLEFT"); l:SetWidth(cornerX)
+    r:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT"); r:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT"); r:SetWidth(cornerX)
     m:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT"); m:SetPoint("BOTTOMRIGHT", br, "TOPLEFT")
     if opts.center==false then m:Hide() end
     local group = {}
@@ -754,6 +756,11 @@ function Style.Plate(parent, kind, opts)
     end
     function group:SetAlpha(value)
         for _, tile in ipairs(tiles) do tile.tex:SetAlpha(value) end
+    end
+    function group:SetShown(value)
+        for _,tile in ipairs(tiles) do
+            tile.tex:SetShown(value and (opts.center~=false or tile.x~=2 or tile.y~=2))
+        end
     end
     function group:SetTint(r,g,b)
         for _,tile in ipairs(tiles) do tile.tex:SetVertexColor(r,g,b,1) end
@@ -1221,66 +1228,76 @@ end
 
 -- Search presentation only. Registry entries retain their original routes and
 -- availability predicates; no new icon or action registry is maintained.
-local searchGlyphSlots={settings=0,addon=1,animation=2,appearance=3,color=4,enter=5}
-local function RecordsSearchGlyph(texture,key)
-    local slot=searchGlyphSlots[key] or 0
-    texture:SetTexture(PLATE_ROOT.."RecordsSearch.png")
-    MenuUV(texture,128+(slot%4)*32,math.floor(slot/4)*32,32,32,256,128)
+-- Glass Modern: reusable dropdown surfaces. Callers own layout, text,
+-- selection and actions. Fixed asymmetric caps preserve the corner ribbons.
+-- Panel minimum size: 156 x 62; row minimum size: 24 x 18.
+function Style.GlassDropdownPanel(parent)
+    return Style.Plate(parent,"glassDropdownPanel",{
+        cornerX=78,cornerY=31,layer="BACKGROUND",sublevel=1,
+    })
 end
 
-function Style.RecordsSearchIcon(texture,match)
-    local section=(match.id or ""):match("^page:([^:]+):")
-    if section and Style.RecordsPageGlyph(texture,section) then return end
-    local title=(match.sourceTitle or ""):lower()
-    local route=(match.sourceWhere or ""):lower()
-    local key="settings"
-    if title=="addon status" or route=="addon status" then key="addon"
-    elseif title:find("color",1,true) or title:find("colour",1,true) then key="color"
-    elseif title:find("animation",1,true) then key="animation"
-    elseif title=="appearance" or route:find("appearance",1,true) then key="appearance" end
-    RecordsSearchGlyph(texture,key)
-end
-
--- All six recycled search rows share the same selection relief as the
--- navigation rail. Press feedback tints that surface, never adds a second rim.
-function Style.RecordsSearchRow(button)
-    local plate=Style.Plate(button,"recordsSearchSelected",{corner=9,inset=1,layer="BACKGROUND",sublevel=1})
+function Style.GlassDropdownSelection(button)
+    local plate=Style.Plate(button,"glassDropdownSelection",{
+        cornerX=11,cornerY=8,inset=2,layer="BACKGROUND",sublevel=1,
+    })
     local selected,flash={alpha=0},{alpha=0}
     local function Paint()
-        plate:SetAlpha(selected.alpha)
+        -- Tint can restore texture alpha on some clients. Visibility and
+        -- alpha are applied after tint, and inactive slices are hidden.
         local gain=1-.12*flash.alpha
         plate:SetTint(1,gain,gain)
+        plate:SetAlpha(selected.alpha)
+        plate:SetShown(selected.alpha>0)
     end
     for _,state in ipairs({selected,flash}) do
         function state:GetAlpha() return self.alpha end
         function state:SetAlpha(value)
-            self.alpha=math.max(0,math.min(1,value or 0)); Paint()
+            self.alpha=math.max(0,math.min(1,value or 0))
+            Paint()
         end
     end
     Paint()
+    return selected,flash
+end
+
+function Style.GlassDropdownKeycap(parent,key,width)
+    local cap=CreateFrame("Frame",nil,parent)
+    cap:SetSize(width,18)
+    cap:EnableMouse(false)
+    Style.Plate(cap,"glassDropdownKeycap",{corner=4,layer="BACKGROUND",sublevel=1})
+    local label=Style.Text(cap,key,10,C.gold)
+    label:SetAllPoints(cap)
+    label:SetJustifyH("CENTER")
+    label:SetJustifyV("MIDDLE")
+    return cap
+end
+
+function Style.RecordsSearchRow(button)
+    local selected,flash=Style.GlassDropdownSelection(button)
     local divider=button:CreateTexture(nil,"BACKGROUND",nil,-1)
-    divider:SetColorTexture(.47,.32,.21,.42)
-    divider:SetPoint("BOTTOMLEFT",button,"BOTTOMLEFT",10,0)
-    divider:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-10,0)
+    divider:SetColorTexture(.38,.34,.33,.32)
+    divider:SetPoint("BOTTOMLEFT",button,"BOTTOMLEFT",16,0)
+    divider:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-16,0)
     divider:SetHeight(1)
-    local icon=MenuTexture(button,PLATE_ROOT.."RecordsSearch.png","ARTWORK",2)
-    icon:SetSize(34,34); icon:SetPoint("LEFT",button,"LEFT",11,0)
-    local enter=MenuTexture(button,PLATE_ROOT.."RecordsSearch.png","ARTWORK",2)
-    RecordsSearchGlyph(enter,"enter")
-    enter:SetSize(23,23); enter:SetPoint("RIGHT",button,"RIGHT",-10,0); enter:Hide()
+    local enter=MenuTexture(button,PLATE_ROOT.."RecordsGlass.png","ARTWORK",2)
+    MenuUV(enter,144,96,32,24,256,256)
+    enter:SetSize(18,13.5)
+    enter:SetPoint("RIGHT",button,"RIGHT",-15,0)
+    enter:Hide()
     local title=Style.Text(button,"",14,C.text)
     local where=Style.Text(button,"",11,C.muted)
-    title:SetPoint("TOPLEFT",button,"TOPLEFT",56,-5)
+    title:SetPoint("TOPLEFT",button,"TOPLEFT",19,-5)
     title:SetPoint("TOPRIGHT",button,"TOPRIGHT",-37,-5)
-    title:SetHeight(21); title:SetWordWrap(false)
-    where:SetPoint("TOPLEFT",button,"TOPLEFT",56,-27)
-    where:SetPoint("TOPRIGHT",button,"TOPRIGHT",-37,-27)
-    where:SetHeight(16); where:SetWordWrap(false)
-    local row={button=button,title=title,where=where,icon=icon,enter=enter,
+    title:SetHeight(20); title:SetWordWrap(false); title:SetJustifyH("LEFT")
+    where:SetPoint("TOPLEFT",button,"TOPLEFT",19,-25)
+    where:SetPoint("TOPRIGHT",button,"TOPRIGHT",-37,-25)
+    where:SetHeight(15); where:SetWordWrap(false); where:SetJustifyH("LEFT")
+    local row={button=button,title=title,where=where,enter=enter,
         divider=divider,selected=selected,flash=flash}
     function row.Fit(width)
-        Style.ConstrainText(title,width-93,21,9)
-        Style.ConstrainText(where,width-93,16,8)
+        Style.ConstrainText(title,width-56,20,9)
+        Style.ConstrainText(where,width-56,15,8)
     end
     return row
 end

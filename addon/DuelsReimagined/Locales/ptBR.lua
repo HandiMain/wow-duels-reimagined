@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Open"]="Abrir",
     ["Development notes. This build has not been released."]="Notas de desenvolvimento. Esta versão ainda não foi publicada.",
     ["DEVELOPMENT NOTES"]="NOTAS DE DESENVOLVIMENTO",
     ["Player testing build"]="Versão de teste para jogadores",

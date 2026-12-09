@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Open"]="Öffnen",
     ["Development notes. This build has not been released."]="Entwicklungsnotizen. Dieser Build wurde noch nicht veröffentlicht.",
     ["DEVELOPMENT NOTES"]="ENTWICKLUNGSNOTIZEN",
     ["Player testing build"]="Build für Spielertests",

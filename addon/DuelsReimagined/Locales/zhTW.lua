@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Open"]="開啟",
     ["Development notes. This build has not been released."]="開發說明。此版本尚未正式發布。",
     ["DEVELOPMENT NOTES"]="開發說明",
     ["Player testing build"]="玩家測試版本",

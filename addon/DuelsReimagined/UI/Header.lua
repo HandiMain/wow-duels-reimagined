@@ -347,12 +347,12 @@ local dropdown = CreateFrame("Frame", nil, frame)
 dropdown:SetWidth(math.max(294,searchBox:GetWidth()))
 dropdown:SetPoint("TOPRIGHT", searchBox, "BOTTOMRIGHT", 0, -5)
 dropdown:SetFrameLevel(frame:GetFrameLevel() + 30)
-Style.Plate(dropdown,"recordsSearchPanel",{corner=18,layer="BACKGROUND",sublevel=1})
+Style.GlassDropdownPanel(dropdown)
 dropdown:EnableMouse(true)
 dropdown:Hide()
 
 local resultButtons, currentResults, picked, firstVisible = {}, {}, 1, 1
-local PAGE_SIZE, ROW_HEIGHT = 6, 48
+local PAGE_SIZE, ROW_HEIGHT = 6, 44
 local activeQuery=""
 local RenderRows
 -- Mouse and keyboard select through exactly the same owner. Clear every
@@ -410,15 +410,9 @@ for i = 1, PAGE_SIZE do
     resultButtons[i]=row
 end
 
-local emptyIcon=dropdown:CreateTexture(nil,"ARTWORK")
-emptyIcon:SetTexture(iconBase.."Search.png")
-emptyIcon:SetSize(27,27)
-emptyIcon:SetPoint("TOP",dropdown,"TOP",0,-13)
-ns.Chrome.Sharp(emptyIcon)
-emptyIcon:Hide()
-local noMatch = Style.Text(dropdown, "No matching pages or settings", 12, C.muted)
+ local noMatch = Style.Text(dropdown, "No matching pages or settings", 12, C.muted)
 if ns.Localization then ns.Localization.Bind(noMatch,"No matching pages or settings") end
-noMatch:SetPoint("TOP", dropdown, "TOP", 0, -47)
+noMatch:SetPoint("TOP", dropdown, "TOP", 0, -19)
 noMatch:SetHeight(23); noMatch:SetJustifyH("CENTER"); noMatch:SetWordWrap(false)
 noMatch:Hide()
 
@@ -429,16 +423,27 @@ resultFooter:SetPoint("BOTTOMLEFT",dropdown,"BOTTOMLEFT",10,6)
 resultFooter:SetPoint("BOTTOMRIGHT",dropdown,"BOTTOMRIGHT",-10,6)
 resultFooter:SetHeight(24)
 local rule=resultFooter:CreateTexture(nil,"ARTWORK")
-rule:SetColorTexture(.47,.32,.21,.6)
+rule:SetColorTexture(.38,.34,.33,.42)
 rule:SetPoint("TOPLEFT",resultFooter,"TOPLEFT",0,0)
 rule:SetPoint("TOPRIGHT",resultFooter,"TOPRIGHT",0,0)
 rule:SetHeight(1)
 local moreInfo=Style.Text(resultFooter,"",11,C.text)
 moreInfo:SetPoint("LEFT",resultFooter,"LEFT",3,-1)
 moreInfo:SetHeight(20); moreInfo:SetWordWrap(false)
-local keyboard=Style.Text(resultFooter,"|cffffc857↑ ↓|r   Enter  ·  Esc",11,C.muted)
-keyboard:SetPoint("RIGHT",resultFooter,"RIGHT",-3,-1)
-keyboard:SetHeight(20); keyboard:SetJustifyH("RIGHT"); keyboard:SetWordWrap(false)
+local closeHint=Style.Text(resultFooter,L("Close"),11,C.muted)
+if ns.Localization then ns.Localization.Bind(closeHint,"Close") end
+closeHint:SetPoint("RIGHT",resultFooter,"RIGHT",-3,-1)
+closeHint:SetSize(43,20); closeHint:SetJustifyH("LEFT"); closeHint:SetWordWrap(false)
+Style.ConstrainText(closeHint,43,20,8)
+local escCap=Style.GlassDropdownKeycap(resultFooter,"Esc",30)
+escCap:SetPoint("RIGHT",closeHint,"LEFT",-4,0)
+local openHint=Style.Text(resultFooter,L("Open"),11,C.muted)
+if ns.Localization then ns.Localization.Bind(openHint,"Open") end
+openHint:SetPoint("RIGHT",escCap,"LEFT",-8,0)
+openHint:SetSize(43,20); openHint:SetJustifyH("LEFT"); openHint:SetWordWrap(false)
+Style.ConstrainText(openHint,43,20,8)
+local enterCap=Style.GlassDropdownKeycap(resultFooter,"Enter",40)
+enterCap:SetPoint("RIGHT",openHint,"LEFT",-4,0)
 resultFooter:EnableMouse(true)
 resultFooter:EnableMouseWheel(true)
 resultFooter:SetScript("OnMouseWheel",function(_,delta)
@@ -463,12 +468,9 @@ local function FitDropdown()
     for _,row in ipairs(resultButtons) do row.Fit(width-16) end
     noMatch:SetWidth(width-24)
     Style.ConstrainText(noMatch,width-24,23,9)
-    local countWidth=math.floor((width-26)*.42)
+    local countWidth=math.max(70,width-208)
     moreInfo:SetWidth(countWidth)
     Style.ConstrainText(moreInfo,countWidth,20,8)
-    local keysWidth=width-26-countWidth
-    keyboard:SetWidth(keysWidth)
-    Style.ConstrainText(keyboard,keysWidth,20,8)
 end
 searchBox:HookScript("OnSizeChanged",FitDropdown)
 FitDropdown()
@@ -489,19 +491,19 @@ RenderRows = function()
         if match then
             row.title:SetText(Search.HighlightTitle(match.title,activeQuery))
             row.where:SetText(match.where)
-            Style.RecordsSearchIcon(row.icon,match)
-            row.divider:SetShown(i<shown)
+             row.divider:SetShown(i<shown)
         end
     end
     PaintSelection(false)
-    emptyIcon:SetShown(count==0)
-    noMatch:SetShown(count==0)
+     noMatch:SetShown(count==0)
     if count>PAGE_SIZE then
         moreInfo:SetText(string.format("%d–%d / %d",firstVisible,firstVisible+shown-1,count))
     else
         moreInfo:SetText(string.format("%d / %d",count,count))
     end
-    dropdown:SetHeight(count==0 and 110 or (8+shown*ROW_HEIGHT+36))
+    dropdown:SetHeight(count==0 and 82 or (8+shown*ROW_HEIGHT+36))
+    Tooltips.Hide(searchBox,true)
+    Tooltips.Hide(input,true)
     dropdown:Show()
 end
 
@@ -574,10 +576,16 @@ input:SetScript("OnArrowPressed", function(_, key)
 end)
 searchBox:EnableMouse(true)
 searchBox:SetScript("OnMouseDown", function() input:SetFocus() end)
-Tooltips.Bind(searchBox, function() return { title = L("Search Duels Reimagined"),
-    detail = L("Find pages, settings, and available window actions.") } end)
-Tooltips.Bind(input, function() return { title = L("Search pages and settings"),
-    detail = L("Type a name or keyword. Press Enter to open a result; Escape to clear.") } end)
+Tooltips.Bind(searchBox, function()
+    if dropdown:IsShown() then return nil end
+    return { title = L("Search Duels Reimagined"),
+        detail = L("Find pages, settings, and available window actions.") }
+end)
+Tooltips.Bind(input, function()
+    if dropdown:IsShown() then return nil end
+    return { title = L("Search pages and settings"),
+        detail = L("Type a name or keyword. Press Enter to open a result; Escape to clear.") }
+end)
 
 frame:HookScript("OnShow", Header.RefreshAutoPeek)
 frame:HookScript("OnHide", function()

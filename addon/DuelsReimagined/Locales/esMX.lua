@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored esMX presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Open"]="Abrir",
     ["Development notes. This build has not been released."]="Notas de desarrollo. Esta versión aún no se ha publicado.",
     ["DEVELOPMENT NOTES"]="NOTAS DE DESARROLLO",
     ["Player testing build"]="Versión de pruebas para jugadores",
