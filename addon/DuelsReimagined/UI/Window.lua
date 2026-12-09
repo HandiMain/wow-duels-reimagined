@@ -152,7 +152,7 @@ local header = CreateFrame("Frame", nil, frame)
 header:SetHeight(72)
 header:SetPoint("TOPLEFT", interior, "TOPLEFT")
 header:SetPoint("TOPRIGHT", interior, "TOPRIGHT")
-Style.LitBand(header, C.header, { brightness=0.12, edge=C.shellEdge })
+local headerBrandFace = Style.RecordsHeader(header)
 Drag(header)
 
 local footer = CreateFrame("Frame", nil, frame)
@@ -345,6 +345,8 @@ end
 local function FitBrand(_, width)
     local available = math.max(1, (width or brandArea:GetWidth()) - 5)
     local visualWidth = math.min(330, available)
+    -- Keep the diagonal within the free branding zone, never under Search.
+    headerBrandFace:SetWidth(math.max(1,math.min(510, available+14)))
     brandScale=visualWidth/384
     exactBrand:ClearAllPoints()
     exactBrand:SetPoint("LEFT",brandArea,"LEFT",2+BRAND_SPLIT*brandScale,0)
@@ -369,6 +371,9 @@ local Settings = ns.Settings
 local scaleCaption = Style.Text(header, "Menu Scale", 12, C.headerMuted)
 if ns.Localization then ns.Localization.Bind(scaleCaption,"Menu Scale") end
 scaleCaption:SetPoint("RIGHT", header, "RIGHT", -223, 0)
+scaleCaption:SetWidth(84)
+scaleCaption:SetJustifyH("RIGHT")
+Style.ConstrainText(scaleCaption,84,28,8)
 
 local scale = CreateFrame("Slider", nil, header)
 scale:SetSize(80, 20)

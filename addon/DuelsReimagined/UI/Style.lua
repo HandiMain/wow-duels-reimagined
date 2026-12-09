@@ -613,7 +613,12 @@ end
 local PLATE_ROOT = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local PLATE_ATLAS = PLATE_ROOT .. "DuelAtlas.png"
 local PROFILE_PLATES="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfilePlates.png"
+local RECORDS_HEADER = PLATE_ROOT .. "RecordsHeader.png"
 local PLATES = {
+    -- Shared chamfered relief; fixed corners, variable center. The close
+    -- control is the same shape with the approved crimson face.
+    recordsHeaderControl = {path=RECORDS_HEADER,w=47,h=42,cutX=8,cutY=8,atlasX=650,atlasY=0,atlasW=1024,atlasH=128},
+    recordsHeaderClose = {path=RECORDS_HEADER,w=40,h=40,cutX=8,cutY=8,atlasX=704,atlasY=0,atlasW=1024,atlasH=128},
     profileShell = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=64, atlasY=64, atlasW=1024, atlasH=512 },
     profilePortrait = { path=PROFILE_PLATES, w=128, h=128, cutX=32, cutY=32, atlasX=320, atlasY=64, atlasW=1024, atlasH=512 },
 
@@ -1157,6 +1162,20 @@ end
 -- Navigation, page availability and clicks stay with their existing owners.
 -- Records rail: extracted relief only. Native controls own input and labels.
 -- A single shared row, independent of the selected destination and client.
+-- Artwork only: the window and existing controls retain all input ownership.
+-- One neutral field and one responsive diagonal brand face, no baked text.
+function Style.RecordsHeader(parent)
+    local dark=MenuTexture(parent,RECORDS_HEADER,"BACKGROUND",0)
+    MenuUV(dark,600,0,40,80,1024,128)
+    dark:SetAllPoints(parent)
+    local brand=MenuTexture(parent,RECORDS_HEADER,"BACKGROUND",1)
+    MenuUV(brand,0,0,592,80,1024,128)
+    brand:SetPoint("TOPLEFT",parent,"TOPLEFT")
+    brand:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT")
+    brand:SetWidth(500)
+    return brand
+end
+
 function Style.RecordsRail(parent)
     local art=MenuTexture(parent,PLATE_ROOT.."RecordsRail.png","ARTWORK",-2)
     MenuUV(art,0,0,482,1564,512,2048)

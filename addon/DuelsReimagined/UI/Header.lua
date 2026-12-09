@@ -18,7 +18,9 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     local b = CreateFrame("Button", nil, parent or header)
     -- The red X is deliberately smaller than Peek/Fold, while its native
     -- button retains ordinary hover, pressed and tooltip behavior.
+    local mainHeader = parent == nil and not compact
     local size = compact or (name == "Close" and 24 or 29)
+    if mainHeader then size = name == "Close" and 32 or 34 end
     b:SetSize(size, size)
     b:RegisterForClicks("LeftButtonUp")
     -- Dark forged controls at rest; the close X gets its crimson plate.
@@ -26,12 +28,14 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     -- stays native; drawing a second rim caused the doubled gold outline.
     -- Compact HUD glyphs rest directly on their continuous header face.
     -- Main window and dialog buttons keep their original forged plates.
-    if not compact then
+    if mainHeader then
+        Style.Plate(b, name == "Close" and "recordsHeaderClose" or "recordsHeaderControl", { corner=7 })
+    elseif not compact then
         Style.Plate(b, name == "Close" and "hall" or "dark", { corner=7 })
     end
     local hover = Style.FeedbackOverlay(b, {
         corner=compact and 6 or 8, inset=2, fill=C.gold, edge=C.gold,
-        shine=compact and 0.45 or 0.60, rim=compact and 0 or 0.82,
+        shine=compact and 0.45 or 0.60, rim=(compact or mainHeader) and 0 or 0.82,
     })
     local art
     if name == "Options" then
@@ -41,6 +45,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
         art:SetTexture(iconBase .. name .. ".png")
     end
     local iconSize = name == "Close" and 15 or 19
+    if mainHeader then iconSize = name == "Close" and 20 or 24 end
     if compact then
         -- Normalize the visible glyphs, not the padded 64px source squares.
         -- Fold variants have different vertical margins in the source art.
@@ -73,7 +78,7 @@ local function HeaderButton(name, title, detail, parent, withoutTooltip, compact
     -- the short press flash. It does not cover the approved button art.
     local chosen = Style.FeedbackOverlay(b, {
         corner=compact and 6 or 8, inset=2, fill=C.goldDim, edge=C.gold,
-        shine=0.36, rim=compact and 0 or 0.94,
+        shine=0.36, rim=(compact or mainHeader) and 0 or 0.94,
     })
     b.art, b.hover, b.chosen = art, hover, chosen
     b.tooltipTitle, b.tooltipDetail = title, detail
@@ -180,7 +185,7 @@ local foldButton = HeaderButton("FoldUp", "Fold window",
 local peekButton = HeaderButton("Eye", "Peek",
     "Hold to see what is behind the window.")
 Header.peekButton = peekButton
-peekButton:SetPoint("RIGHT", foldButton, "LEFT", -3, 0)
+peekButton:SetPoint("RIGHT", foldButton, "LEFT", -7, 0)
 peekButton:SetScript("OnMouseDown", function(_, button)
     if button == "LeftButton" then Header.SetManualPeek(true) end
 end)
@@ -268,21 +273,25 @@ if ns.Widgets.LanguageSelector then
 end
 if languageButton then
     languageButton:SetPoint("RIGHT",Window.scaleReset,"LEFT",-10,0)
-    foldButton:SetPoint("RIGHT",languageButton,"LEFT",-5,0)
+    foldButton:SetPoint("RIGHT",languageButton,"LEFT",-7,0)
+    languageButton:SetSize(48,34)
     Header.languageButton=languageButton
 else
     foldButton:SetPoint("RIGHT", Window.scaleReset, "LEFT", -10, 0)
 end
 
+local utilityDivider=header:CreateTexture(nil,"ARTWORK")
+utilityDivider:SetColorTexture(C.goldDim[1],C.goldDim[2],C.goldDim[3],.65)
+utilityDivider:SetSize(1,32)
+utilityDivider:SetPoint("LEFT",languageButton or foldButton,"RIGHT",5,0)
+
 local searchBox = CreateFrame("Frame", nil, header)
-searchBox:SetSize(254, 29)
+searchBox:SetSize(300, 34)
 searchBox:SetPoint("RIGHT", peekButton, "LEFT", -15, 0)
 -- Center the approved brand in the real free space, not against the shell edge.
 -- This stays responsive to window resizing and preserves the search hit area.
 Window.PlaceBrandBefore(searchBox)
-Style.Skin(searchBox, C.window, {
-    corner=9, edge=C.goldDim, shine=0.28, shade=0.35, rim=0.8,
-})
+Style.Plate(searchBox,"recordsHeaderControl",{corner=7,layer="BACKGROUND",sublevel=1})
 
 local glass = searchBox:CreateTexture(nil, "ARTWORK")
 glass:SetTexture(iconBase .. "Search.png")
@@ -304,6 +313,17 @@ local hint = Style.Text(searchBox, "Search pages and settings...", 12, C.headerM
 if ns.Localization then ns.Localization.Bind(hint,"Search pages and settings...") end
 hint:SetPoint("LEFT", searchBox, "LEFT", 33, 0)
 hint:EnableMouse(false)
+hint:SetPoint("RIGHT",searchBox,"RIGHT",-7,0)
+hint:SetWordWrap(false)
+local function FitHeaderSearch()
+    local width=header:GetWidth()
+    if width<=0 then return end
+    local searchWidth=math.max(145,math.min(310,width*.225))
+    searchBox:SetWidth(searchWidth)
+    Style.ConstrainText(hint,searchWidth-40,26,8)
+end
+header:HookScript("OnSizeChanged",FitHeaderSearch)
+FitHeaderSearch()
 
 local dropdown = CreateFrame("Frame", nil, frame)
 dropdown:SetWidth(294)
