@@ -41,7 +41,7 @@ class NavigationIconAtlasTests(unittest.TestCase):
         nav = source("UI/Navigation.lua")
         for token in (
             "button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)",
-            "local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68",
+            "local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54",
             "button:SetSize(112, 30)",
             'Style.MenuButton(button, section.key, section.label, menuOpts)',
             "local function FitTabs(self, width)",

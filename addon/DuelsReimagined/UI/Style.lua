@@ -1155,8 +1155,81 @@ end
 -- Future destinations specify a label and an atlas key, or supply an
 -- independent transparent emblem (opts.emblemTexture / emblemAspect).
 -- Navigation, page availability and clicks stay with their existing owners.
+-- Records rail: extracted relief only. Native controls own input and labels.
+-- A single shared row, independent of the selected destination and client.
+function Style.RecordsRail(parent)
+    local art=MenuTexture(parent,PLATE_ROOT.."RecordsRail.png","ARTWORK",-2)
+    MenuUV(art,0,0,241,782,256,1024)
+    art:SetAllPoints(parent)
+    return art
+end
+
+do
+    local slots={hall=0,leaderboard=1,matchhistory=2,review=3,achievements=4,tournaments=5,wargames=6}
+    function Style.RecordsMenuButton(button,key,caption)
+        local surface=CreateFrame("Frame",nil,button)
+        surface:EnableMouse(false)
+        surface:SetPoint("CENTER",button,"CENTER")
+        local function Relief(level)
+            local t=MenuTexture(surface,PLATE_ROOT.."RecordsSelected.png","ARTWORK",level)
+            MenuUV(t,0,0,230,81,256,128)
+            t:SetAllPoints(surface)
+            t:SetAlpha(0)
+            return t
+        end
+        local selected,hover=Relief(0),Relief(1)
+        local divider=surface:CreateTexture(nil,"ARTWORK",nil,-1)
+        divider:SetColorTexture(.47,.32,.21,.56)
+        divider:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",9,0)
+        divider:SetPoint("BOTTOMRIGHT",surface,"BOTTOMRIGHT",-9,0)
+        divider:SetHeight(1)
+        if key=="wargames" then divider:Hide() end
+        local icon=MenuTexture(surface,PLATE_ROOT.."RecordsIcons.png","ARTWORK",3)
+        MenuUV(icon,(slots[key] or 0)*64,0,64,64,512,64)
+        local label=Style.Text(surface,string.upper(caption),14,C.tabMuted,true,"display")
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        local function Layout()
+            local w,h=button:GetWidth(),button:GetHeight()
+            if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
+            surface:SetSize(w,h)
+            local size=math.max(1,math.min(h*.98,w*.27))
+            icon:ClearAllPoints()
+            icon:SetSize(size,size)
+            icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
+            local inset=w*.36
+            local tw,th=math.max(1,w-inset-8),math.max(1,h-8)
+            label:ClearAllPoints()
+            label:SetPoint("LEFT",surface,"LEFT",inset,0)
+            label:SetSize(tw,th)
+            Style.ConstrainText(label,tw,th,8)
+        end
+        button:HookScript("OnSizeChanged",Layout)
+        button:RegisterForClicks("LeftButtonUp")
+        Layout()
+        button:HookScript("OnEnter",function(self)
+            if self:IsEnabled() then
+                ns.Motion.Fade(hover,selected:GetAlpha()>0 and .12 or .28,ns.Motion.Duration("quick"))
+            end
+        end)
+        button:HookScript("OnLeave",function()
+            ns.Motion.Fade(hover,0,ns.Motion.Duration("gentle"))
+        end)
+        ns.Widgets.PressFeedback(button, hover, {
+            hoverAlpha=.24,clickAlpha=.38,downAlpha=.06,downHover=.12,
+            flashFactory=function() return Relief(2) end,
+            pressVisual=function(amount)
+                surface:SetScale(1-.025*amount)
+            end,
+        })
+        button.label,button.icon=label,icon
+        return {selected=selected,hover=hover,icon=icon,label=label,surface=surface}
+    end
+end
+
 function Style.MenuButton(button,key,caption,opts)
     opts=opts or {}
+    if opts.primary and opts.recordsSidebar then return Style.RecordsMenuButton(button,key,caption) end
     local primary=opts.primary==true
     local kind=primary and "sidebar" or opts.danger and "close" or "footer"
     -- Artwork moves on a non-interactive child; the real button keeps

@@ -26,11 +26,11 @@ class VisualFidelityTests(unittest.TestCase):
 
     def test_primary_hall_is_a_standalone_crimson_plaque(self):
         n = lua("UI/Navigation.lua")
-        self.assertIn('local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68', n)
+        self.assertIn('local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54', n)
         self.assertIn('button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)', n)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
         self.assertNotIn('DuelHallLaurel.tga', n)
-        self.assertIn('railDivider:SetPoint("TOP",self,"TOP",0,-top+gap-3)', n)
+        self.assertIn('Style.RecordsRail(Window.rail)', n)
         self.assertIn('Window.rail:SetScript("OnSizeChanged", FitTabs)', n)
         self.assertIn('button:SetSize(112, 30)', n)
         self.assertIn('sub:SetSize(174, 35)', n)

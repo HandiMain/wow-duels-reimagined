@@ -208,7 +208,7 @@ local function PaintRailSelection(item,active,immediate)
                     Motion.Stop(item.selected,target);return
                 end
                 -- Brief ignition, then a clearly lit static resting state.
-                item.selected:SetAlpha(math.min(.92,from+(target-from)*p+.48*math.sin(math.pi*p)))
+                item.selected:SetAlpha(math.min(1,from+(target-from)*p+.48*math.sin(math.pi*p)))
             end)
         else
             Motion.Fade(item.selected,0,.18)
@@ -328,7 +328,7 @@ end
 
 -- Keep the gameplay tab compact; primary tabs can still shrink if the
 -- available width becomes constrained.
-local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68
+local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54
 local utilityButtons = {}
 local refreshStudioAccent
 -- A single visible-only cosmetic loop uses the shared Motion owner.
@@ -380,7 +380,7 @@ for index, section in ipairs(sections) do
         utilityButtons[#utilityButtons + 1] = {button=button, widths=section.footerWidths or {90,120}}
     end
 
-    local menuOpts={primary=isPrimary,selectionGlow=true}
+    local menuOpts={primary=isPrimary,selectionGlow=true,recordsSidebar=isPrimary}
     if section.key=="studio" then
         menuOpts.emblemTexture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\StudioDecor.png"
         menuOpts.emblemUV={0,.25,0,.25}
@@ -447,7 +447,7 @@ for index, section in ipairs(sections) do
 
     local item = {
         button = button, primary = isPrimary,
-        activeAlpha = isPrimary and 0.76 or 0.58,
+        activeAlpha = isPrimary and 1 or 0.58,
         selected = selected, hover = hover, icon = icon, label = label,
     }
     railButtons[index] = item
@@ -607,34 +607,20 @@ FitUtilityButtons()
 
 -- Both geometry passes are event-driven; nothing polls an idle window.
 -- Primary gameplay destinations remain independent of the footer and tabs.
-local railDivider = Chrome.Divider(Window.rail,170,14)
-local railMark
+Style.RecordsRail(Window.rail)
 local function FitTabs(self, width)
     local w=(type(width)=="number" and width>0) and width or self:GetWidth()
     local h=self:GetHeight()
-    local compact=h<590
-    local top=compact and 16 or 24
-    local gap=compact and 8 or 10
-    local maxWidth=math.max(1,math.min(HALL_BUTTON_WIDTH,w-28))
-    local height=math.max(1,math.min(HALL_BUTTON_HEIGHT,maxWidth*HALL_BUTTON_HEIGHT/HALL_BUTTON_WIDTH,
-        (h-top-21-12-(#primaryButtons-1)*gap)/#primaryButtons))
-    local buttonWidth=height*HALL_BUTTON_WIDTH/HALL_BUTTON_HEIGHT
-    for _,item in ipairs(primaryButtons) do
-        if item.key=="wargames" then
-            railDivider:ClearAllPoints()
-            railDivider:SetPoint("TOP",self,"TOP",0,-top+gap-3)
-            top=top+21
-        end
+    if h<=0 or w<=0 then return end
+    -- Scale against the source banner: its lower point stays clear of all rows.
+    local buttonWidth=math.max(1,math.min(HALL_BUTTON_WIDTH,w*.95))
+    local height=math.max(1,math.min(HALL_BUTTON_HEIGHT,h*.083))
+    local pitch=h*.086
+    local first=h*.105
+    for i,item in ipairs(primaryButtons) do
         item.button:ClearAllPoints()
-        item.button:SetPoint("TOP",self,"TOP",0,-top)
+        item.button:SetPoint("CENTER",self,"TOP",0,-(first+(i-1)*pitch))
         item.button:SetSize(buttonWidth,height)
-        top=top+height+gap
-    end
-    if railMark then
-        local room=h-top-24
-        railMark:SetShown(room>=72)
-        local size=math.max(1,math.min(145,room))
-        railMark:SetSize(size,size)
     end
 end
 Window.rail:SetScript("OnSizeChanged", FitTabs)
@@ -676,14 +662,6 @@ FitSubTabs = function(self, width)
 end
 Window.nav:SetScript("OnSizeChanged", FitSubTabs)
 FitSubTabs(Window.nav, Window.nav:GetWidth())
-
--- A subdued crossed-swords watermark lives in the *primary* rail only.
-railMark = Chrome.Icon(Window.rail, "Hall")
-railMark:SetSize(145, 145)
-railMark:SetPoint("BOTTOM", Window.rail, "BOTTOM", 0, 24)
-railMark:SetAlpha(0.10)
-railMark:EnableMouse(false)
-FitTabs(Window.rail,Window.rail:GetWidth())
 
 ns.Navigation = {
     Back = function()
@@ -752,7 +730,7 @@ ns.Navigation = {
     RefreshLanguage = function()
         for i,section in ipairs(sections) do
             section.label=L(section.sourceLabel)
-            if railButtons[i] then railButtons[i].label:SetText(section.label) end
+            if railButtons[i] then railButtons[i].label:SetText(railButtons[i].primary and string.upper(section.label) or section.label) end
             for j,page in ipairs(section.pages) do
                 page.label=L(page.sourceLabel)
                 if subButtons[i] and subButtons[i][j] then subButtons[i][j].label:SetText(page.label) end
