@@ -26,6 +26,7 @@ local ns={Client={IsSupported=function()return true end},Settings={Get=function(
     DuelHUD={GetRegularNotificationAnchor=function()return {IsShown=function()return true end}end},
     DuelDetection={Subscribe=function(fn)callback=fn end,GetSnapshot=function()return snapshot end},
     Group={ReadPlayerIdentity=function(unit)return unit=="target" and {guid="Player-1-A"} or nil end}}
+assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/DuelBoundary.lua"))("DuelsReimagined",ns)
 local B=ns.DuelBoundary;local f=frames[1]
 B.SetPresenter(function(s)paint=s end)
@@ -51,6 +52,51 @@ n=0;map=2;Tick();assert(paint.distance==nil)
 map=1;Tick();assert(paint.distance==nil,"map mismatch invalidates center permanently")
 State({scope="LOCAL",state="finishing",active={id=2}});assert(not paint and not f.scripts.OnUpdate and not next(f.events))
 State({scope="LOCAL",state="idle"})
+-- Every native flag must be an accessible boolean. Unknown is not false.
+local combatAPI,instanceAPI,accessAPI=InCombatLockdown,IsInInstance,canaccessvalue
+local soundCalls=0
+prefs.boundarySound=true
+ns.CountdownAudio={PlayBoundary=function()soundCalls=soundCalls+1;return true end,Stop=function()end}
+local function BlockedCombat()
+    assert(not B.TogglePreview() and not B.IsPreviewing() and not f.scripts.OnUpdate)
+    assert(not B.PreviewSound() and soundCalls==0,"unsafe combat state must not start preview or sound")
+end
+local function BlockedInstance()
+    local reads=posReads
+    Accept(100)
+    assert(posReads==reads and not paint and not f.scripts.OnUpdate and not next(f.events),
+        "unsafe instance state must not sample positions or start a driver")
+    State({scope="LOCAL",state="idle"})
+end
+for _,fn in ipairs({
+    function()return true end,function()return nil end,function()return 0 end,
+    function()return "false" end,function()return secret end,function()error("unreadable flag")end
+})do
+    InCombatLockdown=fn;BlockedCombat()
+    IsInInstance=fn;BlockedInstance()
+end
+InCombatLockdown=nil;BlockedCombat()
+IsInInstance=nil;BlockedInstance()
+InCombatLockdown,IsInInstance=combatAPI,instanceAPI
+canaccessvalue=function(v)return v~=false end
+BlockedCombat();BlockedInstance()
+canaccessvalue=accessAPI
+local safety=ns.RuntimeSafety;ns.RuntimeSafety=nil
+BlockedCombat();BlockedInstance()
+ns.RuntimeSafety=safety
+assert(B.PreviewSound() and soundCalls==1,"readable false restores sound preview")
+prefs.boundarySound=nil;ns.CountdownAudio=nil
+-- Losing instance evidence stops an already active driver, including an
+-- explicit refresh between ticks and a native boundary notification.
+for index,check in ipairs({Tick,B.Refresh,function()Event("DUEL_OUTOFBOUNDS")end})do
+    Accept(100+index);assert(f.scripts.OnUpdate and paint)
+    IsInInstance=function()return nil end
+    local reads=posReads;check()
+    assert(posReads==reads and not paint and not f.scripts.OnUpdate and not next(f.events),
+        "lost instance evidence must release the live sampler without another position read")
+    IsInInstance=instanceAPI
+    State({scope="LOCAL",state="idle"})
+end
 assert(B.TogglePreview());before=posReads;Tick();assert(paint.preview and posReads==before)
 Event("PLAYER_REGEN_DISABLED");assert(not paint and not f.scripts.OnUpdate)
 Accept(3);Event("PLAYER_ENTERING_WORLD");assert(not paint and not next(f.events))

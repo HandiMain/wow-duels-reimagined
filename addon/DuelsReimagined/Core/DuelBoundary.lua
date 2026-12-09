@@ -17,14 +17,11 @@ local function Call(fn,...)
     local ok,v=pcall(fn,...);if ok then return Plain(v) end
 end
 local function Flag(fn,...)
-    if type(fn)~="function" then return nil end
+    local safety=ns.RuntimeSafety
+    if not safety or type(safety.Plain)~="function" or type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
     if not ok then return nil end
-    if type(issecretvalue)=="function" then
-        local good,secret=pcall(issecretvalue,v)
-        if not good or secret then return nil end
-    end
-    return v==true
+    return safety.Plain(v,nil,"boolean")
 end
 local function Position(unit)
     if type(UnitPosition)~="function" then return end
@@ -270,7 +267,8 @@ function B.SetPresenter(fn) presenter=fn end
 function B.StopForInstance() Halt() end
 function B.Refresh()
     if not Enabled() or not Any() or Simulated() then Halt()
-    elseif live.Active() then Paint(live.Sample())
+    elseif live.Active() then
+        if not Outdoor() then Halt() else Paint(live.Sample()) end
     elseif previewTime then PaintPreview()
     else Paint(nil) end
 end

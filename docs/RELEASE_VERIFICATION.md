@@ -12,6 +12,13 @@ Established 2026-11-24; implementation baseline `09cc4e1` (develop). Practical v
 - This is a consolidated starting register from the audit and subsystem records, not exhaustive certification of every historical change. Reconcile older individual checks before release.
 - Existing evidence: prior documented simulation/CI checkpoints and one user-reported Forever outgoing duel loss in DUEL_DETECTION.md. Neither verifies the new integration baseline; no new tests were performed when creating this register.
 
+## READINESS — December 9 player release audit
+
+- [x] **READINESS/R03-AUTO** — Exact repair build 6ac6c2ed7fc134839f68ba1e2bdcc4cd3a8d109e, [run 48273720265](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48273720265), job 148197902200: 54/54 preflight and 386 Python tests; both mocked client first-install/progression integration and War Games runtime contracts PASS. Previous R03 fixture failures recorded in PLAYER_READINESS.md. No live proof.
+- [ ] **READINESS/R03-LIVE** — Real standard duel, exactly one history/progression update, achievement and bookmarked objective agreement, reload/relog and character/account isolation on supported clients; real ranked/tournament/peer exchange verified separately.
+- [ ] **READINESS/R04-BND-AUTO** — Exact-build preflight with shared typed boolean guard, invalid combat/instance evidence and no activation/sample, readable false recovery, and active sampler cleanup on tick, refresh and crossing. Retain all original model and UI regressions; no new native position or sound paths.
+- [ ] **READINESS/R04-BND-LIVE** — Retail and Forever: ordinary outdoor duel with Boundary enabled; confirm movement estimates and native crossing alerts work through combat, finish and clear. Out of combat preview and sample sound remain usable; combat refuses preview and sample sound; instance entry clears compass and driver without errors. Test Options refresh and reload, repeat diagnostics; do not simulate unsafe native values in live WoW or change real settings outside the test.
+
 ## L01 — Language selectors and catalog ownership
 
 - [x] **L01-AUTO** — Single Settings owner, stable auto/locale keys, separate catalog and reader resolution, invalid/default/alias handling, reload-only main language, immediate book repaint and page preservation, English fallback/format tokens and search/nav IDs. Shared flag picker uses existing choice catcher, named Escape popup and combat cleanup; no permanent timers or Options duplicate. Verify all 13 texture cells, Lua/TOC/asset manifest and full preflight. Status IMPLEMENTED/UNTESTED; translation catalogs not completed.

@@ -89,3 +89,27 @@ Fresh reference review: Polestar/Core/Compat.lua 38–51 (unreadable values), 33
 ### R03/R04 regression checkpoint — 2026-12-09
 
 Last green baseline f995041 (run 48270958667). R03 dependency-repair run 48272798622 (53bd70e) and cumulative R04 run 48272996213 (bccb25a) both fail the same new fixture assertion at check_local_recording_runtime.lua:324; War Games runtime contracts passed in the latter run. Re-audited the actual CompetitiveLifecycle.Refresh guard, CompetitiveUI.Refresh/RequestRefresh and DuelHUD.InvalidateRank: the fixture provided RequestRefresh but omitted Refresh, so the real lifecycle never invoked the mock and the previously cached objective remained incomplete. Restore the actual two-method boundary in the fixture, assert exactly one invalidation through RequestRefresh for the accepted observation and its duplicate, and retain every existing progression assertion. No production changes. Previous R04 documented Polestar source review remains the reference; fresh archive lookup in the resumed conversation did not expose the archive. Do not advance Boundary safety or another readiness batch until this exact-build regression is resolved. R03/R04 full preflight and all live verification remain open. No version, fingerprint, data or main changes.
+
+### R03 verified / R04 Boundary Assistant follow-up — 2026-12-09
+
+Exact repair build 6ac6c2ed7fc134839f68ba1e2bdcc4cd3a8d109e, Actions [48273720265](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48273720265), job 148197902200: completed success, 54/54 preflight and 386 Python tests; actual first-install/progression integration on both mocked client kinds and War Games runtime contracts passed. R03 automated gate cleared, live gate open.
+
+R04 targeted safety follow-up: Boundary's Flag previously converted nil and malformed values into false and omitted the shared access check. Adopt the existing RuntimeSafety.Plain typed boolean boundary, preserving readable true and false and returning nil for unavailable evidence. The preview and sound actions require explicit out-of-combat evidence; live position sampling requires explicit outdoor evidence. Explicit Refresh now applies the same outdoor gate as Receive, Tick and native crossing events and uses existing Halt cleanup. No change to estimates, position APIs, active standard duel combat support, native warning priority, appearance, settings, locale catalog, protocol, storage or competitive fingerprint. TOC already loads RuntimeSafety first. Regression cases cover true/nil/malformed/secret/throwing/missing/inaccessible flags, missing safety owner, explicit false recovery, no position reads or sound/preview activation on refusal, and teardown on lost instance evidence through tick, refresh and crossing. Existing model, UI and preview tests retained. Fresh Polestar archive lookup unavailable (current mount and file search); use the documented immediately preceding R04 Polestar Compat/Profiles inspection and existing shared safety owner, no reference code copied. Latest CI and real-client behavior still unverified. No further production change until exact-build CI resolves.
+
+## Recovered original readiness sequence
+
+The original December 9 readiness roadmap is distinct from historical feature IDs with the same labels.
+
+| ID | Audit | Status at this checkpoint |
+|---|---|---|
+| R01 | Feature activation | Automated PASS; live gate open |
+| R02 | Fresh installation | Automated PASS; live gate open |
+| R03 | Progression integrity | Automated PASS; live gate open |
+| R04 | Combat and API safety | Boundary follow-up implemented; CI and live gates open |
+| R05 | Performance and stability | Pending |
+| R06 | Localization | Pending |
+| R07 | Distribution cleanup | Pending |
+| R08 | Multiplayer preparation | Pending |
+| R09 | Release preparation | Pending |
+
+Keep December 15 private testing and conditional December 25 launch unchanged. No new release or version authorization.
