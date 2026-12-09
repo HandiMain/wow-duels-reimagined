@@ -4,6 +4,7 @@ local frames,buttons,labels,textures={},{},{},{}
 local function noop() end
 local methods={}
 function methods:SetScript(event,fn) self.scripts[event]=fn end
+function methods:GetScript(event) return self.scripts[event] end
 function methods:HookScript(event,fn)
     local old=self.scripts[event]
     self.scripts[event]=function(...) if old then old(...) end;fn(...) end
@@ -79,13 +80,16 @@ local ns={Style={Action=function(parent,caption,variant)
     Theme={Refresh=noop},Tooltips={Hide=noop}}
 assert(loadfile(root.."/UI/LivingSurfaces.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."/UI/BlizzardSettings.lua"))("DuelsReimagined",ns)
+local panel=ns.BlizzardLanding.panel
+assert(#frames==2 and #buttons==0 and #textures==0 and #labels==0,"login only allocates native category shell and event frame")
+frames[2]:Fire("OnEvent");frames[2]:Fire("OnEvent")
+assert(categories==1 and registrations==1 and #frames==2 and #textures==0)
+panel:Show()
 assert(#buttons==4 and buttons[1].label.text=="Open Addon" and buttons[2].label.text=="My Profile" and buttons[3].label.text=="Diagnostics" and buttons[4].label.text=="Share Addon")
 assert(buttons[3].width<buttons[1].width and buttons[3].point[4]+buttons[3].width/2==312)
-local panel=ns.BlizzardLanding.panel
-local surface,layout=frames[2],frames[3]
-frames[#frames]:Fire("OnEvent");frames[#frames]:Fire("OnEvent")
-assert(categories==1 and registrations==1)
-panel:Show();assert(loop and watch and layout.scale==math.min(640/624,580/357.5))
+local surface,layout=frames[3],frames[4]
+assert(loop and watch and layout.scale==math.min(640/624,580/357.5))
+local warmFrames,warmLabels=#frames,#labels
 for i=1,40 do if watch and watch(watchKey,1/30)==false then watch=nil end end
 assert(not watch,"landing intro does not retire")
 assert(panel.events.UI_SCALE_CHANGED and panel.events.DISPLAY_SIZE_CHANGED)
@@ -158,5 +162,5 @@ combat=false;buttons[2]:Fire("OnClick");edit=true;Drain();assert(profiles==2 and
 buttons[4]:Fire("OnClick");Drain();assert(shares==1 and shown)
 combat=true;buttons[4]:Fire("OnClick");Drain();assert(shares==1);combat=false
 for i=1,5 do panel:Show();assert(loop and watch);panel:Hide();assert(not loop and not watch) end
-assert(#textures==before)
+assert(#textures==before and #frames==warmFrames and #labels==warmLabels and #buttons==4)
 print("Native landing runtime: PASS (registration, fit, four distinct actions, equal command gaps, handoff, combat, reduced motion, cleanup)")

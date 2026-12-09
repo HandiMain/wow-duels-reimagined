@@ -129,3 +129,65 @@ do
     ready=true;C.Request("page");assert(#jobs==2)
     jobs[2].fn();assert(count==1 and C.GetDiagnosticResources().pending==0)
 end
+
+
+-- Addon Status remains searchable at startup without allocating a visual
+-- tree, accessing the roster, or subscribing to presence until first visit.
+do
+    local oldCreate=CreateFrame
+    local allocations,reads,subscribers,checks,registrations=0,0,0,0,0
+    local deferred,root,searchAction
+    local methods={}
+    local function noop()end
+    local function Frame(parent)
+        allocations=allocations+1
+        return setmetatable({parent=parent,shown=true,w=800,h=600,scroll=0,scripts={}},
+            {__index=function(_,k)return methods[k] or noop end})
+    end
+    function methods:SetScript(k,fn)self.scripts[k]=fn end
+    function methods:Show()if not self.shown then self.shown=true;if self.scripts.OnShow then self.scripts.OnShow(self) end end end
+    function methods:Hide()if self.shown then self.shown=false;if self.scripts.OnHide then self.scripts.OnHide(self) end end end
+    function methods:SetShown(v)if v then self:Show()else self:Hide()end end
+    function methods:IsShown()return self.shown end
+    function methods:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible())end
+    function methods:SetSize(w,h)self.w=w;self.h=h end
+    function methods:SetWidth(w)self.w=w end
+    function methods:SetHeight(h)self.h=h end
+    function methods:GetWidth()return self.w end
+    function methods:GetHeight()return self.h end
+    function methods:CreateTexture()return Frame(self)end
+    function methods:SetVerticalScroll(v)self.scroll=v end
+    function methods:GetVerticalScroll()return self.scroll end
+    local content=Frame(nil)
+    allocations=0
+    CreateFrame=function(_,_,parent)return Frame(parent)end
+    local colors=setmetatable({},{__index=function()return {1,1,1,1}end})
+    local fake={Window={content=content},Group={},Style={color=colors,
+        Fill=Frame,Text=Frame,Skin=noop,Border=noop,
+        Action=function(parent)local f=Frame(parent);f.label=Frame(f);return f end},
+        Chrome={Icon=Frame,Divider=Frame,Sharp=noop},Widgets={ScrollBar=Frame},
+        Settings={Get=function()return 1 end},Tooltips={Bind=noop,Hide=noop},
+        CompetitorCards={StatusIcon=noop},Presence={
+            GetSnapshot=function()reads=reads+1;return {mode="solo",complete=true,members={},transport="ready"}end,
+            Subscribe=function()subscribers=subscribers+1;return function()subscribers=subscribers-1 end end,
+            CheckNow=function()checks=checks+1;return false,"cooldown"end},
+        DiagnosticAudit={RegisterDeferredUIRoot=function(label)assert(label=="Addon Status");deferred=true end,
+            RegisterUIRoot=function(label,f)assert(label=="Addon Status");root=f;deferred=false end},
+        UIRefresh={Register=function()registrations=registrations+1 end,Cancel=noop,Request=noop,Run=noop,Mark=noop,Same=function()return false end},
+        Search={Register=function(key,_,_,_,action)assert(key=="addonstatus:check");searchAction=action end}}
+    assert(loadfile("addon/DuelsReimagined/UI/AddonStatus.lua"))("DR",fake)
+    local S=fake.AddonStatus
+    S.Show(false);S.Refresh();S.SetPageScroll("status",20)
+    assert(deferred and searchAction and allocations==0 and reads==0 and subscribers==0 and S.GetPageScroll("status")==0)
+    fake.Navigation={SelectKey=function()S.Show(true);return true end}
+    searchAction()
+    assert(root and not deferred and checks==1 and subscribers==1 and registrations==1 and reads>0)
+    local warm=allocations
+    S.Show(false);assert(subscribers==0)
+    local before=reads
+    S.Refresh();assert(reads==before)
+    S.Show(true);assert(subscribers==1 and allocations==warm)
+    S.Show(false);assert(subscribers==0 and registrations==1)
+    CreateFrame=oldCreate
+end
+print("Addon Status deferred construction: PASS (cold search, no hidden work, first visit, cleanup, warm reuse)")

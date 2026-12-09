@@ -15,6 +15,11 @@ local function BindText(region,source)
     return region
 end
 
+-- Keep the page's search and navigation contract available at login.
+-- Build its visual tree once, only when the player visits the page.
+local view
+if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterDeferredUIRoot("Addon Status") end
+local function Build()
 local root = CreateFrame("Frame", nil, Window.content)
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Addon Status",root) end
 root:SetAllPoints(Window.content)
@@ -404,25 +409,34 @@ root:SetScript("OnHide", function()
 end)
 scroll:SetScript("OnSizeChanged", function() Layout() end)
 
-function Status.Show(on)
-    root:SetShown(on == true)
-end
-function Status.Refresh() ns.UIRefresh.Cancel("Addon Status");Refresh(true) end
-function Status.GetPageScroll(page)
-    return page == "status" and scroll:GetVerticalScroll() or 0
-end
-function Status.SetPageScroll(page, offset)
-    if page ~= "status" then return end
+local function SetScroll(offset)
     scroll:SetVerticalScroll(math.max(0, offset or 0))
     ClampScroll()
     scrollbar:Refresh()
+end
+return {root=root,scroll=scroll,refresh=Refresh,check=CheckNow,setScroll=SetScroll}
+end
+
+function Status.Show(on)
+    if on==true and not view then view=Build() end
+    if view then view.root:SetShown(on == true) end
+end
+function Status.Refresh()
+    if not view then return end
+    ns.UIRefresh.Cancel("Addon Status");view.refresh(true)
+end
+function Status.GetPageScroll(page)
+    return page=="status" and view and view.scroll:GetVerticalScroll() or 0
+end
+function Status.SetPageScroll(page, offset)
+    if page=="status" and view then view.setScroll(offset) end
 end
 
 ns.Search.Register("addonstatus:check", "Check Again", "Addon Status",
     "Ask your group which players are using Duels Reimagined",
     function()
-        if ns.Navigation then ns.Navigation.SelectKey("addonstatus", "status") end
-        CheckNow()
+        if ns.Navigation and ns.Navigation.SelectKey("addonstatus", "status")
+            and view and view.root:IsVisible() then view.check() end
     end,
     function()
         local snap = Presence.GetSnapshot()

@@ -14,6 +14,9 @@ local panel = CreateFrame("Frame", "DuelsReimaginedBlizzardSettingsPanel")
 panel.name = "Duels Reimagined"
 panel:Hide()
 Landing.panel = panel
+-- Blizzard needs the registered canvas at login, not its art or controls.
+-- The first OnShow builds the approved composition and installs its handlers.
+local function Build()
 local BASE_W, BASE_H = 624, 357.5
 local media = "Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\"
 local LANDING_TEXT = { 248/255, 235/255, 208/255, 1 }
@@ -354,6 +357,14 @@ panel:SetScript("OnHide", function()
     if living then living.Stop()end
     Motion.Stop(surface, 1)
     ns.Tooltips.Hide(nil, true)
+end)
+end
+panel:SetScript("OnShow", function(self)
+    Build()
+    -- Build installs the normal OnShow handler. Run it for this first visit,
+    -- so native registration, fit and motion behave just like later visits.
+    local show=self:GetScript("OnShow")
+    if show then show(self) end
 end)
 local registered = false
 local function RegisterCategory()
