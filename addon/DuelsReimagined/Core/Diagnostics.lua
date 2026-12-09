@@ -257,7 +257,19 @@ Check("Competitive storage","health",function()
     if p.state~="ready" then
         return p.reason=="identity_unavailable" and "SKIP" or "FAIL","Storage unavailable: "..tostring(p.reason).."; data preserved."
     end
-    return "PASS","Schema v"..p.version.."; "..(p.prepared and "prepared" or "preparation pending")
+    local detail="Schema v"..p.version.."; "..(p.prepared and "prepared" or "preparation pending")
+    -- Schema validity alone does not mean another duel can be recorded.
+    -- Read the existing detached capacity projection; never repair or prune.
+    local capacity=ns.CompetitiveStorage.ReadLocalCapacity()
+    if not capacity then return "WARN",detail.."; capacity unavailable." end
+    local h,l=capacity.history,capacity.ledger
+    detail=detail.."; local history "..h.used.."/"..h.limit.."; competitive evidence "..l.used.."/"..l.limit.."."
+    if h.state=="full" or l.state=="full" then
+        return "WARN",detail.." Storage limit reached; existing data preserved."
+    elseif h.state=="near_capacity" or l.state=="near_capacity" then
+        return "WARN",detail.." Approaching storage limit."
+    end
+    return "PASS",detail
 end)
 -- Keep the old fixed label valid when reading previous support reports.
 -- It is not a registered provider and cannot run a research probe.

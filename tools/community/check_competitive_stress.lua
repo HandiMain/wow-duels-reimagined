@@ -156,11 +156,70 @@ for _,client in ipairs({"forever","retail"}) do
         local opts={epoch=epoch,asOf=epoch+limit*4000}
         local replay=Profile(client.." / "..limit.." peer IDs / seasonal replay",function()return assert(node.ReplaySeasonPeer(opts)) end)
         assert(replay.knownMatched==limit-1 and replay.disputed==1)
-        -- Correct an old retained match even at capacity.
-        local old=Claim(2,true);assert(node.Observe(old,old.time1,old.time2))
+        -- A peer page containing a legitimate correction and a new ID at
+        -- capacity must reject the entire page, including its clocks.
+        local old=Claim(2,true)
+        local extra=Claim(limit+1)
+        local donor=assert(ns.LeaderboardSync.OpenSeasonPeer(client,epoch,nil,population))
+        assert(donor.Observe(old,old.time1,old.time2))
+        assert(donor.Observe(extra,extra.time1,extra.time2))
+        local page=assert(donor.ExportPage("overflow",1))
+        local before,revision=node.Save(),node.GetEvidenceRevision()
+        local accepted,reason=node.Receive(page,a,a,"overflow")
+        assert(not accepted and reason=="capacity")
+        assert(node.GetEvidenceRevision()==revision and Equal(node.Save(),before))
+        assert(Equal(node.DeltaSummary(),warm))
+        -- The same correction by itself remains admissible even at capacity.
+        assert(node.Observe(old,old.time1,old.time2))
+        assert(node.GetEvidenceRevision()==revision+1)
+        local after=node.Save();local afterRevision=node.GetEvidenceRevision()
+        assert(node.Observe(old,old.time1,old.time2))
+        assert(node.GetEvidenceRevision()==afterRevision and Equal(node.Save(),after))
+        print(client..": full scoped peer page atomic refusal and correction deduplication PASS")
         local corrected=Profile(client.." / "..limit.." peer IDs / late correction replay",function()return assert(node.ReplaySeasonPeer(opts)) end)
         assert(corrected.knownMatched==limit-2 and corrected.disputed==2)
         print(string.format("%s: %d scoped PEER fixture IDs, exact segmented reopen and full-capacity rejection PASS",client,limit))
+        -- Use actual scoped PEER adapters with isolated fixture evidence.
+        -- Drop a fragment, reject a competing sender, expire, retry using
+        -- a fresh token and deliver out of order. Never call WoW transport.
+        do
+            local source=assert(ns.LeaderboardSync.OpenSeasonPeer(client,epoch,nil,population))
+            local target=assert(ns.LeaderboardSync.OpenSeasonPeer(client,epoch,nil,population))
+            for i=1,3 do local r=Claim(i);assert(source.Observe(r,r.time1,r.time2))end
+            local q=assert(ns.SyncProtocol.NewCatchupPeer(client,target,"peer-retry",a,"audit"))
+            local responder=assert(ns.SyncProtocol.NewResponder(client,source))
+            local empty=target.Save()
+            local request=assert(q.Poll(0))
+            assert(responder.Begin(request,b,b,0))
+            local busy,why=responder.Begin(request,b,b,0)
+            assert(not busy and why=="busy")
+            local first=assert(responder.Next(0))
+            local ok,reason=q.Receive(first,"Player-3-OTHER",0)
+            assert(not ok and reason=="sender_or_packet")
+            assert(q.Receive(first,a,0))
+            ok,reason=q.Receive(first,a,0);assert(ok and reason=="duplicate")
+            assert(Equal(target.Save(),empty))
+            responder.Cancel()
+            local body,status=q.Poll(120)
+            assert(not body and status=="backoff" and q.GetStatus().restarts==1)
+            assert(not q.Receive(first,a,121))
+            request=assert(q.Poll(122))
+            assert(responder.Begin(request,b,b,122))
+            local packets,at={},122
+            while true do
+                local fragment=responder.Next(at)
+                if not fragment then break end
+                assert(#fragment+3<=240);packets[#packets+1]=fragment;at=at+.5
+            end
+            assert(#packets>1)
+            assert(not q.Receive(first,a,at) and Equal(target.Save(),empty))
+            for i=#packets,1,-1 do assert(q.Receive(packets[i],a,at))end
+            assert(q.GetStatus().state=="audit_received" and q.GetStatus().restarts==1)
+            assert(q.GetStatus().completeness=="unknown" and Equal(source.Save(),target.Save()))
+            local before=target.Save();q.Cancel()
+            assert(not q.Receive(packets[1],a,at+1) and Equal(before,target.Save()))
+            print(client..": scoped PEER interrupted transfer, sender/token fencing, busy responder and retry convergence PASS")
+        end
     end
     local asOf=epoch+limit*4000
     local opts={epoch=epoch,asOf=asOf}

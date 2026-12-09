@@ -406,3 +406,42 @@ do
     D.ClearIncidents()
 end
 print("Player feature activation contract: PASS (owners, missing boundaries, gates and client isolation)")
+
+-- Existing storage health must expose capacity without creating a new scan,
+-- mutating saves, or copying raw diagnostic detail into the share report.
+do
+    local previous=ns.CompetitiveStorage
+    local history,ledger=0,0
+    local missing=false
+    local function Cap(n)
+        return {used=n,limit=8192,state=n>=8192 and "full" or n>=8192*.9 and "near_capacity" or "available"}
+    end
+    ns.CompetitiveStorage={
+        GetSnapshot=function()return {scope="LOCAL",rankEligible=false,state="ready",prepared=true,version=2}end,
+        ReadLocalCapacity=function()
+            if not missing then return {history=Cap(history),ledger=Cap(ledger)} end
+        end
+    }
+    local function StorageRow()
+        for _,r in ipairs(D.Run().rows)do
+            if r.id=="Health / Competitive storage" then return r end
+        end
+        error("missing existing storage provider")
+    end
+    Check(StorageRow().status=="PASS","normal capacity")
+    history=7373
+    Check(StorageRow().status=="WARN" and StorageRow().detail:find("Approaching storage limit",1,true),"near personal capacity")
+    history=8192
+    Check(StorageRow().status=="WARN" and StorageRow().detail:find("existing data preserved",1,true),"full personal capacity")
+    history=0;ledger=7373
+    Check(StorageRow().status=="WARN","near peer capacity")
+    ledger=8192
+    Check(StorageRow().status=="WARN","full peer capacity")
+    missing=true
+    Check(StorageRow().status=="WARN","unavailable capacity not falsely green")
+    local share=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(share) and not share:find("8192/8192",1,true),"capacity counts remain local detail")
+    ns.CompetitiveStorage=previous
+    D.ClearIncidents()
+end
+print("Storage capacity health: PASS (existing provider, near/full, unavailable and share privacy)")
