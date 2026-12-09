@@ -178,3 +178,33 @@ for _,client in ipairs({"forever","retail"}) do
     view=V.Local();assert(view.current==0 and view.peerReason=="schedule_mismatch" and not view.peerEvidence)
 end
 print("Ranked calendar: PASS (offline configured epoch, both clients, future start, consent, unavailable clock, read-only empty season, rollover and saved epoch mismatch)")
+
+-- Minimal legacy development root shape, reproduced without player IDs or
+-- private SavedVariables. A zero session index with no history is valid.
+for _,client in ipairs({"forever","retail"}) do
+    local owner="Player-1-EMPTY"
+    local a={version=2,kind="account",scope="LOCAL",clients={[client]={probe=1}}}
+    local c={version=2,kind="character",scope="LOCAL",owner=owner,
+        clients={[client]={probe=1,sessionStartIndex=0,runCounter=0}}}
+    local writes=0
+    local current=owner
+    local ns={}
+    for _,name in ipairs({"PersonalHistory","CompetitiveStorage"}) do
+        assert(loadfile(base.."Core/"..name..".lua"))("DuelsReimagined",ns)
+    end
+    local S=ns.CompetitiveStorage.NewPrivateTournamentFixture(function()return a,c end,
+        function(aa,cc)a,c=aa,cc;writes=writes+1 end,function()return client end,function()return current end)
+    S.MarkLoaded()
+    assert(S.Snapshot().state=="ready" and S.Snapshot().prepared and writes==0)
+    assert(S.ReadLocalHistory().overall.total==0 and S.Prepare() and writes==0)
+    current="Player-1-OTHER"
+    local originalA,originalC=a,c
+    assert(S.Snapshot().reason=="invalid_or_unsupported_storage" and not S.Prepare())
+    assert(a==originalA and c==originalC and writes==0,"wrong owner must not rewrite either root")
+    -- Explicit external development reset only; no automatic recovery on failure.
+    a,c=nil,nil
+    assert(S.Snapshot().state=="ready" and not S.Snapshot().prepared and writes==0)
+    assert(S.Prepare() and S.Snapshot().prepared and c.owner==current and writes==1)
+    assert(S.ReadLocalHistory().overall.total==0)
+end
+print("Empty development storage shape, owner mismatch isolation and explicit reset: PASS")

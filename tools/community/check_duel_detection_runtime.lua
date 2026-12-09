@@ -430,5 +430,8 @@ for _,interface in ipairs({120105,16001}) do
     Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"normal challenge preserved")
     Msg(x,"Duel starting: 3");x.setCombat(true);x.fire("PLAYER_REGEN_DISABLED")
     Check(Snap(x).active~=nil,"active duel evidence unaffected")
+    -- This suite is included by check_runtime.lua; leave the mock client
+    -- out of combat for the following independent diagnostics suite.
+    x.setCombat(false)
 end
 print("Combat restricted range guard: PASS")
