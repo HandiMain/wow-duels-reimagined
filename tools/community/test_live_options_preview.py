@@ -209,6 +209,56 @@ assert(press:GetAlpha()==0 and plate.r==1 and plate.g==1 and plate.b==1)
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
 
+    def test_workbench_reuses_options_and_preserves_preview_owners(self):
+        p,o,s=(read(f"UI/{name}.lua") for name in ("OptionsPreview","Options","Style"))
+        self.assertIn("function P.WorkbenchLayout(w,h,scale)",p)
+        self.assertIn("local rail=Style.CategoryRail(f)",p)
+        self.assertIn("Style.CategoryButton(rail,Tr(choice.label),railGlyphs[key]",p)
+        self.assertIn("glyph=Style.StudioGlyph",p)
+        self.assertIn("button:SetSelected(kind==choice.key)",p)
+        self.assertIn("function()f.Select(key)end",p)
+        self.assertIn("rail:Show();picker:Hide();previewLabel:Show()",p)
+        self.assertIn("rail:Hide();previewLabel:Hide();picker:Show();editor:Show()",p)
+        self.assertIn("editorBody:SetWidth(g.inspector)",p)
+        self.assertIn("editor:SetShown(not colorsOpen)",p)
+        self.assertIn('colorEditor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)',p)
+        self.assertIn("Style.CommandCardSkin(card,card.optionsBand)",o)
+        self.assertIn("function Style.CategoryButton(parent,caption,slot,opts)",s)
+        self.assertIn("opts.glyph and opts.glyph(b,slot,size)",s)
+        self.assertTrue((ROOT/"Media/Artwork/Landing/LandingArena.png").is_file())
+        self.assertEqual(p.count("local function ActiveScene("),1)
+        self.assertEqual(p.count("local function Paint(p)"),1)
+        self.assertEqual(p.count("function f.Select(k,s)"),1)
+        self.assertEqual(p.count("function P.NewFlow(adapter)"),1)
+
+    def test_workbench_geometry(self):
+        p=read("UI/OptionsPreview.lua")
+        import shutil,subprocess
+        lua=shutil.which("lua5.1") or shutil.which("lua")
+        if not lua:
+            self.skipTest("Lua interpreter unavailable")
+        code="local P={}\nfunction P.WorkbenchLayout"+p.split("function P.WorkbenchLayout",1)[1].split("function P.Create",1)[0]
+        code+="""
+for _,w in ipairs({650,800,820,900,1000,1120,1280,1600}) do
+    for _,h in ipairs({350,410,500,610,780}) do
+        for _,scale in ipairs({.8,1,1.25,1.5}) do
+            local g=P.WorkbenchLayout(w,h,scale)
+            if g then
+                assert(g.stageX==g.left+g.rail+10)
+                assert(g.stageX+g.stage+10==g.inspectorX)
+                assert(g.inspectorX+g.inspector+24==w)
+                assert(g.stage>=285 and g.inspector>=284)
+                assert(g.buttonH>=34 and g.buttonH<=48)
+                assert(40+6*(g.buttonH+5)+g.buttonH<=h-g.top-g.bottom)
+            else assert(w<820 or h<410 or w<1050) end
+        end
+    end
+end
+assert(P.WorkbenchLayout(1120,610,1))
+assert(not P.WorkbenchLayout(750,610,1))
+"""
+        subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
+
     def test_studio_button_art_has_matching_padded_slice_geometry(self):
         import struct
         import zlib

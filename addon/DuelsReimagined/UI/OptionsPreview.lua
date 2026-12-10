@@ -160,6 +160,22 @@ function P.NewFlow(adapter)
     return F
 end
 
+-- Workbench bounds are independent of effect state and frame construction.
+function P.WorkbenchLayout(w,h,scale)
+    scale=math.max(1,scale or 1)
+    if w<820 or h<410 then return nil end
+    local rail=math.min(208,math.max(162,math.floor(w*.17)))
+    local inspector=math.min(385,math.max(284,math.floor(w*.29)))
+    local stage=w-12-rail-10-10-inspector-24
+    if stage<math.ceil(285*math.min(scale,1.35)) then return nil end
+    local top,bottom=72,12
+    local buttonH=math.min(48,math.floor((h-top-bottom-78)/7))
+    if buttonH<34 then return nil end
+    return {rail=rail,inspector=inspector,stage=stage,
+        left=12,stageX=12+rail+10,inspectorX=w-24-inspector,
+        top=top,bottom=bottom,buttonH=buttonH}
+end
+
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Fill(f,{.022,.023,.024,1})
@@ -192,7 +208,7 @@ function P.Create(parent,onClose)
     editor:EnableMouseWheel(true)
     local editorBody=CreateFrame("Frame",nil,editor);editorBody:SetSize(400,1)
     editor:SetScrollChild(editorBody)
-    local bar=W.ScrollBar(editor,function()return editor:GetHeight(),editorBody:GetHeight(),editor:GetVerticalScroll()end,function(v)editor:SetVerticalScroll(v)end,{})
+    local bar=W.ScrollBar(editor,function()return editor:GetHeight(),editorBody:GetHeight(),editor:GetVerticalScroll()end,function(v)editor:SetVerticalScroll(v)end,{command=true})
     local function ClampEditor()
         local limit=math.max(0,editorBody:GetHeight()-editor:GetHeight())
         editor:SetVerticalScroll(math.max(0,math.min(limit,editor:GetVerticalScroll())));bar:Refresh()
@@ -210,12 +226,36 @@ function P.Create(parent,onClose)
     local viewport=CreateFrame("Frame",nil,f);viewport:EnableMouse(false)
     if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
     Style.Skin(viewport,{.012,.011,.010,1},{corner=8,edge=C.goldDim,shine=0,shade=0})
+    -- The stage is decorative only. Every effect still uses its real renderer.
+    local stageArt=viewport:CreateTexture(nil,"BACKGROUND",nil,2)
+    stageArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\LandingArena.png")
+    stageArt:SetPoint("TOPLEFT",viewport,"TOPLEFT",2,-2)
+    stageArt:SetPoint("BOTTOMRIGHT",viewport,"BOTTOMRIGHT",-2,2)
+    stageArt:SetVertexColor(.86,.86,.86,1)
+    local function FitStageArt()
+        local w,h=math.max(1,viewport:GetWidth()-4),math.max(1,viewport:GetHeight()-4)
+        local aspect=w/h
+        local source=1266/725
+        local u,v=.04,.04
+        if aspect<source then u=(1-aspect/source)/2+.02
+        else v=(1-source/aspect)/2+.02 end
+        u=math.min(.46,math.max(.04,u));v=math.min(.46,math.max(.04,v))
+        stageArt:SetTexCoord(u,1-u,v,1-v)
+    end
     local previewEdge=viewport:CreateTexture(nil,"ARTWORK",nil,-7)
     previewEdge:SetAllPoints(viewport);previewEdge:SetTexture(MEDIA.."DuelResultVignette.tga");previewEdge:Hide()
     local hint=Style.Text(f,Tr("Sample only · no duel activity"),11,C.muted)
     hint:SetPoint("BOTTOM",f,"BOTTOM",0,9);hint:SetJustifyH("CENTER")
     local picker,variant,play,world
     local winButton,loseButton
+    local rail=Style.CategoryRail(f)
+    local railLabel=BindText(Style.Text(rail,"Effect",13,C.gold),"Effect")
+    railLabel:SetPoint("TOPLEFT",rail,"TOPLEFT",12,-12)
+    railLabel:SetPoint("TOPRIGHT",rail,"TOPRIGHT",-12,-12)
+    railLabel:SetHeight(22);railLabel:SetJustifyH("LEFT")
+    local railButtons={}
+    local previewLabel=BindText(Style.Text(f,"Preview",15,C.gold),"Preview")
+    previewLabel:SetJustifyH("LEFT")
     local flow={mode="ranked"}
     local function Stop()
         if flow.runner then flow.runner.Stop() end
@@ -484,6 +524,78 @@ function P.Create(parent,onClose)
         if not ColorEligible() then f.Select("countdown")end
         if not colorEditor or not colorEditor:IsShown() then colorButton:GetScript("OnClick")()end
     end
+    -- Existing Options category plates and selection feedback, with
+    -- independent effect emblems. Navigation calls the same Select owner.
+    local railGlyphs={countdown=8,showdown=2,result=3,ranked=0,notification=6,boundary=5,flow=7}
+    for _,choice in ipairs(choices) do
+        local key=choice.key
+        local button=Style.CategoryButton(rail,Tr(choice.label),railGlyphs[key],{compact=true,glyph=Style.StudioGlyph})
+        BindText(button.label,choice.label)
+        button:SetScript("OnClick",function()f.Select(key)end)
+        railButtons[key]=button
+    end
+    local function LayoutWorkbench(g,w,h,scale)
+        rail:Show();picker:Hide();previewLabel:Show()
+        rail:ClearAllPoints()
+        rail:SetPoint("TOPLEFT",f,"TOPLEFT",g.left,-g.top)
+        rail:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",g.left,g.bottom)
+        rail:SetWidth(g.rail)
+        local bh,gap=g.buttonH,5
+        for i,choice in ipairs(choices) do
+            local button=railButtons[choice.key]
+            button:ClearAllPoints();button:SetPoint("TOPLEFT",rail,"TOPLEFT",7,-40-(i-1)*(bh+gap))
+            button:SetPoint("TOPRIGHT",rail,"TOPRIGHT",-7,-40-(i-1)*(bh+gap))
+            button:SetHeight(bh)
+            button:SetSelected(kind==choice.key)
+        end
+        local x,y,sw=g.stageX,g.top,g.stage
+        previewLabel:ClearAllPoints();previewLabel:SetPoint("TOPLEFT",f,"TOPLEFT",x+5,-y-5)
+        previewLabel:SetSize(85,26)
+        local rowH=34
+        if variant:IsShown() then
+            local vw=math.min(sw-100,math.max(185,math.floor(sw*.56)))
+            variant:ClearAllPoints();variant:SetPoint("TOPRIGHT",f,"TOPLEFT",x+sw,-y)
+            variant:SetWidth(vw);variant:LayoutForWidth(vw,true,true)
+            rowH=math.max(rowH,variant:GetHeight()+3)
+        end
+        if kind=="result" or kind=="flow" then
+            local bw=math.min(108,math.floor((sw-100)/2))
+            local oy=kind=="flow" and y+rowH+2 or y+2
+            winButton:ClearAllPoints();winButton:SetSize(bw,29)
+            winButton:SetPoint("TOPRIGHT",f,"TOPLEFT",x+sw-bw-5,-oy)
+            loseButton:ClearAllPoints();loseButton:SetSize(bw,29)
+            loseButton:SetPoint("LEFT",winButton,"RIGHT",5,0)
+            if kind=="flow" then rowH=rowH+34 end
+        end
+        y=y+rowH
+        viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y)
+        viewport:SetPoint("BOTTOMRIGHT",f,"BOTTOMLEFT",x+sw,g.bottom+62)
+        FitStageArt()
+        local actions={play,sync}
+        if world:IsShown() then actions[#actions+1]=world end
+        if ColorEligible() then actions[#actions+1]=colorButton;colorButton:Show() else colorButton:Hide() end
+        local bw=math.min(164,math.floor((sw-(#actions-1)*7)/#actions))
+        local left=x+(sw-#actions*bw-(#actions-1)*7)/2
+        for i,b in ipairs(actions) do
+            b:ClearAllPoints();b:SetSize(bw,32)
+            b:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",left+(i-1)*(bw+7),g.bottom+22)
+        end
+        hint:ClearAllPoints();hint:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",x,g.bottom)
+        hint:SetSize(sw,20)
+        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)
+        editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-24,g.bottom)
+        editorBody:SetWidth(g.inspector)
+        local colorsOpen=colorEditor and colorEditor:IsShown()
+        editor:SetShown(not colorsOpen)
+        if colorsOpen then
+            colorEditor:ClearAllPoints()
+            colorEditor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)
+            colorEditor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12,g.bottom)
+            colorEditor.Layout()
+        end
+        f.RefreshEditor(false)
+        if f:IsVisible() then Paint() end
+    end
     function f.Layout()
         local w,h=f:GetWidth(),f:GetHeight()
         if w<=1 or h<=1 then return end
@@ -492,6 +604,9 @@ function P.Create(parent,onClose)
         heading:ClearAllPoints();heading:SetPoint("TOPLEFT",header,"TOPLEFT",53,-6)
         heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",w>=570 and -90 or -32,-5)
         Style.ConstrainText(heading,w-(w>=570 and 150 or 90),27,14,false)
+        local workbench=P.WorkbenchLayout(w,h,scale)
+        if workbench then LayoutWorkbench(workbench,w,h,scale);return end
+        rail:Hide();previewLabel:Hide();picker:Show();editor:Show()
         local reserve=0
         if colorEditor and colorEditor:IsShown() then
             local dw=math.min(350,math.max(210,math.floor(w*.40)))
@@ -534,6 +649,7 @@ function P.Create(parent,onClose)
         -- Fit the wide stage to the remaining room, reserving a useful settings area.
         local vh=math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
         viewport:SetHeight(vh)
+        FitStageArt()
         y=y+vh+7
         local extra=world:IsShown() and world
         local count=(extra and 3 or 2)+(ColorEligible() and 1 or 0)

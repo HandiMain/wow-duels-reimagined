@@ -1039,6 +1039,7 @@ do
         local function StudioHeading(card,label)
             card.optionsFace:SetAlpha(1)
             card.optionsFace:SetTexCoord(.56,.69,.03125,.10)
+            Style.CommandCardSkin(card,card.optionsBand)
             local icon=Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,25)
             icon:SetPoint("LEFT",card.optionsBand,"LEFT",10,0)
             local title=BindText(Style.Text(card.optionsBand,label,19,C.pale),label);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)

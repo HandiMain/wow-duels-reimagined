@@ -1993,13 +1993,16 @@ do
         end
         return f
     end
-    function Style.CategoryButton(parent,caption,slot)
+    function Style.CategoryButton(parent,caption,slot,opts)
+        opts=opts or {}
+        local compact=opts.compact==true
         local b=Style.Action(parent,caption,"footer",{
             plate="commandSelected",plateCorner=12,studioFeedback=true,
-            fontSize=16,text=C.text,labelLeft=57,labelRight=12,minimumFont=9,refitOnText=true})
+            fontSize=compact and 14 or 16,text=C.text,labelLeft=compact and 43 or 57,labelRight=12,minimumFont=9,refitOnText=true})
         b.label:SetJustifyH("LEFT")
-        b.glyph=Style.CategoryGlyph(b,slot,40,true)
-        b.glyph:SetPoint("LEFT",b,"LEFT",11,0)
+        local size=compact and 30 or 40
+        b.glyph=opts.glyph and opts.glyph(b,slot,size) or Style.CategoryGlyph(b,slot,size,true)
+        b.glyph:SetPoint("LEFT",b,"LEFT",compact and 8 or 11,0)
         local seam=b:CreateTexture(nil,"ARTWORK")
         seam:SetColorTexture(.75,.60,.37,.16)
         seam:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",14,0)
