@@ -8,9 +8,10 @@ ns.Widgets = Widgets
 
 local texPath = "Interface\\AddOns\\DuelsReimagined\\Media\\Textures\\"
 local SLIDE_TIME = 0.16
--- Rounded 2:1 track and circular knob use our existing RGBA artwork.
--- Shared by every settings toggle, including EllesmereUI matching controls.
-local TOGGLE_W, TOGGLE_H, TOGGLE_KNOB, TOGGLE_PAD = 40, 20, 16, 2
+-- The switch uses the same two native textures and slide owner as before.
+-- The approved art supplies both track states and both knob states.
+local SWITCH_ART = "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SharedControls.png"
+local TOGGLE_W, TOGGLE_H, TOGGLE_KNOB, TOGGLE_PAD = 52, 23, 21, 2
 local OFF = { 0.60, 0.59, 0.62 }
 local DISABLED = { 0.30, 0.32, 0.35 }
 
@@ -19,15 +20,27 @@ local function PaintToggle(key, position)
     local p = math.max(0, math.min(1, position))
     row.progress = p
 
-    -- Recompute all visuals from state each time, never multiply old tint.
-    local start = row.available and OFF or DISABLED
-    local finish = row.available and C.red or DISABLED
-    local r = start[1] + (finish[1] - start[1]) * p
-    local g = start[2] + (finish[2] - start[2]) * p
-    local b = start[3] + (finish[3] - start[3]) * p
-    row.track:SetVertexColor(r, g, b, 1)
-    local thumbTone = row.available and 1 or 0.78
-    row.thumb:SetVertexColor(thumbTone, thumbTone, thumbTone, 1)
+    -- Select the art cell as the thumb crosses the midpoint.
+    -- No new regions, frame hooks or animation channels are needed.
+    local on = p >= .5
+    local tone = row.available and 1 or .78
+    if row.trackUsesArt then
+        local x = on and 65 or 1
+        row.track:SetTexCoord((x+.5)/128,(x+59.5)/128,1.5/128,26.5/128)
+        row.track:SetVertexColor(tone,tone,tone,1)
+    else
+        local start = row.available and OFF or DISABLED
+        local finish = row.available and {1,.66,.16} or DISABLED
+        local r = start[1] + (finish[1] - start[1]) * p
+        local g = start[2] + (finish[2] - start[2]) * p
+        local b = start[3] + (finish[3] - start[3]) * p
+        row.track:SetVertexColor(r,g,b,1)
+    end
+    if row.thumbUsesArt then
+        local x = on and 29 or 1
+        row.thumb:SetTexCoord((x+.5)/128,(x+24.5)/128,30.5/128,53.5/128)
+    end
+    row.thumb:SetVertexColor(tone,tone,tone,1)
 
     row.thumb:ClearAllPoints()
     local travel = TOGGLE_W - TOGGLE_KNOB - TOGGLE_PAD * 2
@@ -142,17 +155,19 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -7)
     row.description = Style.Text(row, description, 12, C.muted)
     row.description:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-    row.description:SetPoint("RIGHT", row, "RIGHT", -93, 0)
+    row.description:SetPoint("RIGHT", row, "RIGHT", -105, 0)
     row.description:SetJustifyH("LEFT")
 
     row.track = row:CreateTexture(nil, "ARTWORK")
-    row.track:SetTexture(texPath .. "ToggleTrack.tga")
+    row.trackUsesArt = row.track:SetTexture(SWITCH_ART) ~= false
+    if not row.trackUsesArt then row.track:SetTexture(texPath .. "ToggleTrack.tga") end
     row.track:SetSize(TOGGLE_W, TOGGLE_H)
     row.track:SetPoint("RIGHT", row, "RIGHT", -8, 0)
     Chrome.Sharp(row.track)
 
     row.thumb = row:CreateTexture(nil, "OVERLAY")
-    row.thumb:SetTexture(texPath .. "ToggleThumb.tga")
+    row.thumbUsesArt = row.thumb:SetTexture(SWITCH_ART) ~= false
+    if not row.thumbUsesArt then row.thumb:SetTexture(texPath .. "ToggleThumb.tga") end
     row.thumb:SetSize(TOGGLE_KNOB, TOGGLE_KNOB)
     Chrome.Sharp(row.thumb)
 
@@ -208,10 +223,10 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
         self:SetHeight(compact and (self.optionsDense and 30 or 28) or 54)
         self.name:ClearAllPoints()
         self.name:SetPoint("TOPLEFT", self, "TOPLEFT", 1, compact and -6 or -7)
-        self.name:SetWidth(math.max(70, width - (compact and 66 or 93)))
+        self.name:SetWidth(math.max(70, width - (compact and 78 or 105)))
         self.description:ClearAllPoints()
         self.description:SetPoint("TOPLEFT", self.name, "BOTTOMLEFT", 0, -3)
-        self.description:SetWidth(math.max(70, width - 93))
+        self.description:SetWidth(math.max(70, width - 105))
         self.description:SetHeight(29)
         self.description:SetShown(not compact)
     end
