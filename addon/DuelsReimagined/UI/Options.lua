@@ -37,7 +37,7 @@ local function Page(contentHeight)
         end,
         function(value)
             scroll:SetVerticalScroll(value)
-        end,{})
+        end,{command=true})
     scroll:SetScript("OnSizeChanged", function(_, width)
         content:SetWidth(math.max(1, width or 1))
         if content.Relayout then content:Relayout(content:GetWidth()) end
@@ -626,7 +626,7 @@ local hudOpacity=Widgets.SliderRow(hudCard,"Widget opacity",
     function() Settings.Reset("duelHUDOpacity") end,nil,true)
 MarkPosition(hudOpacity,hudCard,-210)
 RegisterOption("duelHUDOpacity","Duel Widget opacity","Set the idle transparency of the duel companion","widget",hudOpacity)
-local resetHUD=Style.Action(hudCard,"Reset widget position","footer")
+local resetHUD=Style.UtilityAction(hudCard,"Reset widget position")
 resetHUD:SetHeight(30)
 MarkPosition(resetHUD,hudCard,-248,"Reset widget position")
 resetHUD:SetScript("OnClick",function()
@@ -634,7 +634,7 @@ resetHUD:SetScript("OnClick",function()
     if ns.Feedback then ns.Feedback.ConfirmAction(resetHUD,Tr("Position restored")) end
 end)
 RegisterOption("resetDuelHUDPosition","Reset Duel Widget position","Restore the duel companion's position","widget",resetHUD)
-local resetSession=Style.Action(hudCard,"Reset session statistics","footer")
+local resetSession=Style.UtilityAction(hudCard,"Reset session statistics")
 resetSession:SetHeight(30)
 MarkPosition(resetSession,hudCard,-312,"Reset session statistics")
 resetSession:SetScript("OnClick",function()
@@ -673,7 +673,7 @@ local compartmentToggle = AddToggle(gameAccessCard, "interface",
 -- case, and explain its unavailable state through the existing row tooltip.
 rows[#rows].needsCompartment = true
 
-local resetAccess = Style.Action(accessCard, "Reset icon positions")
+local resetAccess = Style.UtilityAction(accessCard, "Reset icon positions")
 resetAccess:SetSize(200, 34)
 resetAccess:SetPoint("BOTTOMRIGHT", accessCard, "BOTTOMRIGHT", -22, 16)
 resetAccess:SetScript("OnClick", function()
@@ -817,7 +817,7 @@ do
                 widget:ClearAllPoints()
                 if entry.action then
                     widget:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
-                    widget:SetSize(math.min(245,usable),scale>1.2 and 36 or 28)
+                    widget:SetSize(math.min(245,usable),scale>1.2 and 36 or 30)
                 else
                     widget:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
                     local rowWidth=soundAction and math.max(1,usable-34) or usable
@@ -871,7 +871,7 @@ do
     settingsBody:SetSize(1,1);settingsScroll:SetScrollChild(settingsBody)
     local settingsBar=Widgets.ScrollBar(settingsScroll,
         function()return settingsScroll:GetHeight(),settingsBody:GetHeight(),settingsScroll:GetVerticalScroll()end,
-        function(v)settingsScroll:SetVerticalScroll(v)end,{})
+        function(v)settingsScroll:SetVerticalScroll(v)end,{command=true})
     appearance.settingsOwner,appearance.settingsBar=settingsScroll,settingsBar
     local function ClampSettings()
         if settingsScroll.UpdateScrollChildRect then settingsScroll:UpdateScrollChildRect()end
@@ -934,10 +934,10 @@ do
                 local card=Card(g.body,0,100)
                 Style.CommandCardSkin(card,card.optionsBand)
                 local label=entry.subheading and entry.sourceLabel or g.name
-                local glyph=Style.CategoryGlyph(card.optionsBand,blockIcons[label] or categoryIcons[g.name],24)
-                glyph:SetPoint("LEFT",card.optionsBand,"LEFT",11,0)
+                local glyph=Style.CategoryGlyph(card.optionsBand,blockIcons[label] or categoryIcons[g.name],30)
+                glyph:SetPoint("LEFT",card.optionsBand,"LEFT",12,0)
                 local heading=BindText(Style.Text(card.optionsBand,label,18,C.pale),label)
-                heading:SetPoint("LEFT",card.optionsBand,"LEFT",43,0)
+                heading:SetPoint("LEFT",card.optionsBand,"LEFT",48,0)
                 heading:SetPoint("RIGHT",card.optionsBand,"RIGHT",-9,0)
                 heading:SetJustifyH("LEFT");heading:SetWordWrap(false)
                 block={card=card,entries={},heading=heading};g.blocks[#g.blocks+1]=block
@@ -959,7 +959,7 @@ do
         local railWidth=math.min(246,math.max(138,math.floor(cw*.205)))
         -- Smaller game windows remain scrollable without collapsing the rail.
         railWidth=math.min(railWidth,math.max(1,cw*.34))
-        local bh=math.ceil(50*math.max(1,scale))
+        local bh=math.ceil(57*math.max(1,scale))
         local heroHeight=math.max(106,math.min(146,math.floor((cw-railWidth-16)*.142)))
         heroHeight=math.max(heroHeight,math.ceil(102*math.max(1,scale)))
         local ph=math.max(heroHeight+150,count*(bh+5)+18,height-4)
@@ -995,7 +995,7 @@ do
             local card=block.card
             card:ClearAllPoints();card:SetPoint("TOPLEFT",selected.body,"TOPLEFT",x,-y);card:SetWidth(laneWidth)
             card.optionsBand:SetHeight(scale>1.2 and 44 or 35)
-            Style.ConstrainText(block.heading,laneWidth-52,card.optionsBand:GetHeight()-4,10,false)
+            Style.ConstrainText(block.heading,laneWidth-58,card.optionsBand:GetHeight()-4,10,false)
             local h=LayoutEntries(block.entries,card,laneWidth,card.optionsBand:GetHeight()+8,y)
             card:SetHeight(h);heights[lane]=y+h+10
         end

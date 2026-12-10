@@ -636,7 +636,10 @@ local PLATES = {
     studioPrimary = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=132, atlasW=256, atlasH=256 },
     commandCard = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=12, cutY=12, atlasX=0, atlasY=144, atlasW=1024, atlasH=256 },
     commandBanner = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=14, cutY=14, atlasX=72, atlasY=144, atlasW=1024, atlasH=256 },
-    commandSelected = { path=PLATE_ROOT .. "CommandCenterParts.png", w=232, h=63, cutX=20, cutY=15, atlasX=244, atlasY=132, atlasW=1024, atlasH=512 },
+    commandSelected = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=244, h=75, cutX=23, cutY=20, atlasX=244, atlasY=0, atlasW=1024, atlasH=512 },
+    commandUtility = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=298, h=33, cutX=12, cutY=10, atlasX=244, atlasY=126, atlasW=1024, atlasH=512 },
+    commandTrack = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=420, atlasY=170, atlasW=1024, atlasH=512 },
+    commandThumb = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=456, atlasY=170, atlasW=1024, atlasH=512 },
     studioSelected = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=4, atlasW=256, atlasH=256 },
     studioControl = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=132, atlasW=256, atlasH=256 },
     organizerHero = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=0, atlasY=0, atlasW=512, atlasH=512 },
@@ -1951,11 +1954,22 @@ do
         if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
         return tex
     end
+    local POLISH=PLATE_ROOT.."CommandCenterPolish.png"
+    local function PolishPart(parent,x,y,w,h,layer,sublevel)
+        local tex=parent:CreateTexture(nil,layer or "ARTWORK",nil,sublevel or 0)
+        tex:SetTexture(POLISH)
+        tex:SetTexCoord((x+.5)/1024,(x+w-.5)/1024,(y+.5)/512,(y+h-.5)/512)
+        if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+        return tex
+    end
     local railGlyphs={[0]=160,[3]=204,[9]=248}
+    local cardGlyphs={[0]=244,[2]=284,[1]=324,[8]=364}
     function Style.CategoryGlyph(parent,slot,size,railIcon)
         local tex
         if railIcon and railGlyphs[slot] then
             tex=Part(parent,railGlyphs[slot],144,40,40,"ARTWORK",3,true)
+        elseif not railIcon and cardGlyphs[slot] then
+            tex=PolishPart(parent,cardGlyphs[slot],170,32,34,"ARTWORK",3)
         else
             tex=Style.TintedImage(parent,PLATE_ROOT.."DuelOptionsIcons.tga",C.gold,"ARTWORK")
             local x,y=slot%4,math.floor(slot/4)
@@ -1967,29 +1981,28 @@ do
     end
     function Style.CategoryRail(parent)
         local f=CreateFrame("Frame",nil,parent)
-        Style.Fill(f,{.055,.052,.048,1})
-        Style.Plate(f,"studioCard",{corner=12,center=false,layer="OVERLAY",sublevel=-2})
-        local art=Part(f,2,132,230,283,"ARTWORK",0)
-        art:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",3,3)
-        art:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-3,3)
+        -- The full extracted rail is the only visible plate. No inset
+        -- rectangle or second rim can interrupt its crimson lower fabric.
+        local art=PolishPart(f,0,0,241,512,"ARTWORK",0)
+        art:SetAllPoints(f)
         function f:Layout(width,height)
-            art:SetHeight(math.max(1,math.min(height-8,width*283/230)))
+            -- Native anchoring updates the full plate with the rail bounds.
         end
         return f
     end
     function Style.CategoryButton(parent,caption,slot)
         local b=Style.Action(parent,caption,"footer",{
             plate="commandSelected",plateCorner=12,studioFeedback=true,
-            fontSize=16,text=C.text,labelLeft=56,labelRight=22,minimumFont=9,refitOnText=true})
+            fontSize=16,text=C.text,labelLeft=57,labelRight=25,minimumFont=9,refitOnText=true})
         b.label:SetJustifyH("LEFT")
-        b.glyph=Style.CategoryGlyph(b,slot,36,true)
-        b.glyph:SetPoint("LEFT",b,"LEFT",10,0)
-        local arrow=Style.Text(b,">",20,C.gold)
-        arrow:SetPoint("RIGHT",b,"RIGHT",-9,0)
+        b.glyph=Style.CategoryGlyph(b,slot,40,true)
+        b.glyph:SetPoint("LEFT",b,"LEFT",11,0)
+        local arrow=Style.Text(b,">",23,C.gold)
+        arrow:SetPoint("RIGHT",b,"RIGHT",-12,0)
         local seam=b:CreateTexture(nil,"ARTWORK")
         seam:SetColorTexture(.75,.60,.37,.16)
-        seam:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",10,0)
-        seam:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-10,0)
+        seam:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",14,0)
+        seam:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-14,0)
         seam:SetHeight(Style.Pixel(b,1))
         local wash=b:CreateTexture(nil,"BACKGROUND",nil,2)
         wash:SetColorTexture(.95,.68,.26,.075)
@@ -2070,13 +2083,59 @@ do
         if card.commandCard then return end
         if card.optionsPlate then card.optionsPlate:SetShown(false) end
         if card.optionsFace then card.optionsFace:Hide() end
+        if card.optionsSeam then card.optionsSeam:Hide() end
+        -- The source header owns the complete top and both rounded corners;
+        -- body rim starts at the same seam. No second top edge beneath it.
         local fill=Style.Fill(card,{.055,.054,.049,1})
-        fill:ClearAllPoints();fill:SetPoint("TOPLEFT",card,"TOPLEFT",3,-3)
+        fill:ClearAllPoints();fill:SetPoint("TOPLEFT",band,"BOTTOMLEFT",2,0)
         fill:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-3,3)
-        local head=Part(card,144,144,4,34,"ARTWORK",-1,true)
-        head:SetPoint("TOPLEFT",card,"TOPLEFT",3,-3)
-        head:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",-2,0)
-        card.commandCard=Style.Plate(card,"commandCard",{corner=11,center=false,layer="OVERLAY",sublevel=-3})
+        local left=PolishPart(band,244,80,16,40,"ARTWORK",0)
+        local middle=PolishPart(band,450,80,4,40,"ARTWORK",0)
+        local right=PolishPart(band,690,80,16,40,"ARTWORK",0)
+        left:SetPoint("TOPLEFT",card,"TOPLEFT")
+        left:SetPoint("BOTTOMLEFT",band,"BOTTOMLEFT",-1,0);left:SetWidth(16)
+        right:SetPoint("TOPRIGHT",card,"TOPRIGHT")
+        right:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",1,0);right:SetWidth(16)
+        middle:SetPoint("TOPLEFT",left,"TOPRIGHT");middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
+        local bl=Part(card,0,196,12,12,"ARTWORK",2,true)
+        local br=Part(card,52,196,12,12,"ARTWORK",2,true)
+        bl:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT");bl:SetSize(12,12)
+        br:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT");br:SetSize(12,12)
+        local bottom=Part(card,12,196,40,12,"ARTWORK",2,true)
+        bottom:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT");bottom:SetPoint("TOPRIGHT",br,"TOPLEFT")
+        local sideL=Part(card,0,180,12,4,"ARTWORK",2,true)
+        local sideR=Part(card,52,180,12,4,"ARTWORK",2,true)
+        sideL:SetPoint("TOPLEFT",band,"BOTTOMLEFT",-1,0);sideL:SetPoint("BOTTOMLEFT",bl,"TOPLEFT");sideL:SetWidth(12)
+        sideR:SetPoint("TOPRIGHT",band,"BOTTOMRIGHT",1,0);sideR:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT");sideR:SetWidth(12)
+        card.commandCard=true
+    end
+
+    -- Exact extracted red utility surface; input, font fitting and
+    -- motion feedback still belong to Style.Action.
+    function Style.UtilityAction(parent,caption,onClick)
+        local b=Style.Action(parent,caption,"footer",{
+            plate="commandUtility",plateCorner=8,studioFeedback=true,
+            fontSize=15,text=C.text,minimumFont=9,refitOnText=true})
+        b:SetSize(245,30)
+        if onClick then b:SetScript("OnClick",onClick) end
+        return b
+    end
+
+    -- Reusable opt-in cosmetic scrollbar treatment. Widgets.ScrollBar
+    -- continues to own the geometry, mouse capture and scroll offset.
+    function Style.CommandScrollSkin(bar,thumb)
+        local track=CreateFrame("Frame",nil,bar)
+        track:EnableMouse(false);track:SetFrameLevel(bar:GetFrameLevel())
+        track:SetPoint("TOP",bar,"TOP");track:SetPoint("BOTTOM",bar,"BOTTOM");track:SetWidth(8)
+        Style.Plate(track,"commandTrack",{cornerX=4,cornerY=7})
+        local handle=CreateFrame("Frame",nil,bar)
+        handle:EnableMouse(false);handle:SetFrameLevel(bar:GetFrameLevel()+1)
+        handle:SetPoint("TOPLEFT",thumb,"TOPLEFT")
+        handle:SetPoint("BOTTOMRIGHT",thumb,"BOTTOMRIGHT")
+        Style.Plate(handle,"commandThumb",{cornerX=3,cornerY=7})
+        return function(active)
+            handle:SetAlpha(active and 1 or .79)
+        end
     end
     function Style.BackButton(parent,caption,onClick)
         local b=Style.Action(parent,caption or "Back","footer",{

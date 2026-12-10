@@ -1744,9 +1744,16 @@ end
 
 function Widgets.ScrollBar(parent, metrics, setOffset, edgeOptions)
     local bar = CreateFrame("Button", nil, parent)
+    local command=edgeOptions and edgeOptions.command==true
     bar:SetWidth(12)
     bar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -5)
     bar:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 5)
+    if command then
+        -- Use the reserved gutter, not the content's last few pixels.
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT",parent,"TOPRIGHT",0,-5)
+        bar:SetPoint("BOTTOMLEFT",parent,"BOTTOMRIGHT",0,5)
+    end
     bar:SetFrameLevel(parent:GetFrameLevel() + 2)
     bar:RegisterForClicks("LeftButtonUp")
     local track = Style.Fill(bar, C.goldDim, "BACKGROUND")
@@ -1756,11 +1763,21 @@ function Widgets.ScrollBar(parent, metrics, setOffset, edgeOptions)
     thumb:SetWidth(4)
     thumb:SetHeight(24)
     bar.Thumb = thumb
+    local paintSkin
+    if command then
+        track:Hide();thumb:SetAlpha(0)
+        paintSkin=Style.CommandScrollSkin(bar,thumb)
+    end
+    local function ThumbWidth(active)
+        thumb:SetWidth(command and (active and 9 or 7) or (active and 6 or 4))
+        if paintSkin then paintSkin(active) end
+    end
+    ThumbWidth(false)
     local dragging, startY, startScroll = false, 0, 0
     local paintEdges,clearEdges=ScrollEdges(parent,edgeOptions)
 
     function bar:Refresh()
-        thumb:SetColorTexture(unpack(C.gold))
+        if not command then thumb:SetColorTexture(unpack(C.gold)) end
         local view, content, offset = metrics()
         view, content, offset = math.max(0, view or 0),
             math.max(0, content or 0), math.max(0, offset or 0)
@@ -1788,7 +1805,7 @@ function Widgets.ScrollBar(parent, metrics, setOffset, edgeOptions)
     local function StopDrag(self)
         dragging = false
         self:SetScript("OnUpdate", nil)
-        thumb:SetWidth(self:IsMouseOver() and 6 or 4)
+        ThumbWidth(self:IsMouseOver())
     end
     bar:SetScript("OnMouseDown", function(self, mouse)
         if mouse ~= "LeftButton" or not self:IsShown() then return end
@@ -1798,7 +1815,7 @@ function Widgets.ScrollBar(parent, metrics, setOffset, edgeOptions)
         local _, _, offset = metrics()
         startScroll = offset or 0
         dragging = true
-        thumb:SetWidth(6)
+        ThumbWidth(true)
         self:SetScript("OnUpdate", function()
             if not dragging then return end
             local free, range = self.free or 0, self.range or 0
@@ -1815,9 +1832,9 @@ function Widgets.ScrollBar(parent, metrics, setOffset, edgeOptions)
         StopDrag(self)
         if clearEdges then clearEdges() end
     end)
-    bar:SetScript("OnEnter", function() thumb:SetWidth(6) end)
+    bar:SetScript("OnEnter", function() ThumbWidth(true) end)
     bar:SetScript("OnLeave", function(self)
-        if not dragging then thumb:SetWidth(4) end
+        if not dragging then ThumbWidth(false) end
     end)
     ns.Tooltips.Bind(bar, {
         title = function()return ns.Localization and ns.Localization.Text("Scroll") or "Scroll" end,

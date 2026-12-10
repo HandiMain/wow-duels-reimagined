@@ -57,7 +57,8 @@ class CommandCenter(unittest.TestCase):
     def test_artwork_layering_and_selected_visibility(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         part=s.split("local FINISH=PLATE_ROOT",1)[1].split("function Style.BackButton",1)[0]
-        self.assertIn('Part(f,2,132,230,283,"ARTWORK",0)',part)
+        self.assertIn('PolishPart(f,0,0,241,512,"ARTWORK",0)',part)
+        self.assertIn('art:SetAllPoints(f)',part)
         for coords in ("0,0,254,136","254,0,386,136","640,0,320,136"):
             self.assertIn('Part(f,'+coords+',"ARTWORK",0,true)',part)
         self.assertIn("self.plate:SetShown(self.categorySelected)",part)
@@ -72,3 +73,27 @@ class CommandCenter(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,256,8,6))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
                          "35e45debf56011c35e5ff934c17221cad4ba011b")
+
+
+    def test_command_finish_uses_shared_skins_and_single_scroll_owner(self):
+        s,o,w=read("UI/Style.lua"),read("UI/Options.lua"),read("UI/Widgets.lua")
+        for marker in ('function Style.UtilityAction(', 'function Style.CommandScrollSkin(', 'function Style.CommandCardSkin('):
+            self.assertIn(marker,s)
+        self.assertIn('card.optionsSeam:Hide()',s)
+        self.assertIn('PolishPart(band,244,80,16,40,"ARTWORK",0)',s)
+        self.assertIn('PolishPart(band,450,80,4,40,"ARTWORK",0)',s)
+        self.assertIn('PolishPart(band,690,80,16,40,"ARTWORK",0)',s)
+        self.assertIn('sideL:SetPoint("TOPLEFT",band,"BOTTOMLEFT",-1,0)',s)
+        self.assertIn('Style.UtilityAction(accessCard, "Reset icon positions")',o)
+        self.assertIn('Style.UtilityAction(hudCard,"Reset widget position")',o)
+        self.assertEqual(o.count('{command=true}'),2)
+        self.assertIn('paintSkin=Style.CommandScrollSkin(bar,thumb)',w)
+        self.assertIn('local command=edgeOptions and edgeOptions.command==true',w)
+        self.assertIn('track:Hide();thumb:SetAlpha(0)',w)
+        self.assertIn('bar:SetPoint("TOPLEFT",parent,"TOPRIGHT",0,-5)',w)
+        self.assertIn('self:SetScript("OnUpdate", nil)',w)
+        self.assertIn('bar:SetScript("OnHide",function(self)',w)
+        data=(ROOT/"Media/Skin/CommandCenterPolish.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,512,8,6))
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
+                         "61e72fd519bc03ae2de6faae0ae5b3e192b51bfc")

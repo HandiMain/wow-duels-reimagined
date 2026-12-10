@@ -121,7 +121,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('controlSkin:SetAlpha(0)',w)
         self.assertIn('Style.Plate(control,"studioControl",{corner=7})',w)
         self.assertIn('visual:SetHeight(maxHeight);sound:SetHeight(maxHeight)',o)
-        self.assertIn('local categoryIcons={Interface=1',o)
+        self.assertIn('local categoryIcons={Interface=0',o)
         self.assertIn('Style.StudioGlyph(card.optionsBand,label=="Visuals" and 5 or 6,25)',o)
         self.assertIn('function Style.StudioAction(parent,caption,slot,primary)',s)
 
@@ -140,7 +140,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('g.button:SetSelected(on)',o)
         self.assertIn('math.ceil(30*scale)',o)
         self.assertIn('Style.ResizeText(widget.name,14)',o)
-        self.assertIn('local bh=math.ceil(50*math.max(1,scale))',o)
+        self.assertIn('local bh=math.ceil(57*math.max(1,scale))',o)
         self.assertIn('picker.control:SetWidth(pickerControl)',p)
         self.assertIn('header:SetHeight(58)',p)
         self.assertIn('play:SetSize(bw,32)',p)
