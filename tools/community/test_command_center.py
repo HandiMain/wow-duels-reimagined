@@ -178,6 +178,49 @@ class CommandCenter(unittest.TestCase):
             self.assertEqual(alpha(x,y),0)
         self.assertEqual(alpha(64,64),255)
 
+    def test_closed_choices_use_shared_high_resolution_chrome(self):
+        w,s,o=read("UI/Widgets.lua"),read("UI/Style.lua"),read("UI/Options.lua")
+        chrome=w.split("function Widgets.ApplyChoiceChrome(",1)[1].split("function Widgets.ChoiceControl(",1)[0]
+        self.assertEqual(chrome.count("Style.Plate("),1)
+        self.assertIn("Widgets.PressFeedback(control,hover,feedback)",chrome)
+        for state in ("choiceNormal","choiceHover","choiceOpen"):
+            self.assertIn('plate:SetStyle("'+state+'")',chrome)
+            self.assertIn(state+' = { path=PLATE_ROOT .. "ChoiceControls.png"',s)
+        self.assertIn("Widgets.ApplyChoiceChrome(control,opts.feedback)",w)
+        self.assertIn("Widgets.ApplyChoiceChrome(control)",w)
+        self.assertNotIn("UseStudioChrome",w+o)
+        self.assertIn("control:SetChoiceOpen(false)",w)
+        self.assertIn("control:SetChoiceOpen(true)",w)
+        self.assertIn("currentAnchor:SetChoiceOpen(false)",w)
+        self.assertIn("target:SetChoiceOpen(true)",w)
+        self.assertNotIn("CreateFrame(",chrome)
+        data=(ROOT/"Media/Skin/ChoiceControls.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(256,256,8,6))
+        offset=8
+        idat=[]
+        while offset<len(data):
+            size=struct.unpack_from(">I",data,offset)[0]
+            self.assertEqual(zlib.crc32(data[offset+4:offset+8+size])&0xffffffff,
+                             struct.unpack_from(">I",data,offset+8+size)[0])
+            if data[offset+4:offset+8]==b"IDAT":
+                idat.append(data[offset+8:offset+8+size])
+            offset+=size+12
+        self.assertEqual(offset,len(data))
+        raw=zlib.decompress(b"".join(idat))
+        stride=256*4+1
+        self.assertEqual(len(raw),256*stride)
+        self.assertTrue(all(raw[y*stride]==0 for y in range(256)))
+        def pixel(x,y):
+            i=y*stride+1+x*4
+            return raw[i:i+4]
+        for x,y in ((4,4),(132,4),(4,132)):
+            self.assertEqual(pixel(x,y)[3],0)
+            self.assertEqual(pixel(x+119,y+119)[3],0)
+            self.assertEqual(pixel(x+60,y+60)[3],255)
+            for row in range(y,y+120):
+                for join in (x+32,x+88):
+                    self.assertEqual(pixel(join-1,row),pixel(join,row))
+
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)
