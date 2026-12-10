@@ -554,6 +554,10 @@ function D.RunAsync(_,callback,progress)
 end
 local SHARE_HEADER="Duels Reimagined Support Report | v2"
 local TRIAGE_HEADER="Duels Reimagined Support Report | v3"
+local UNIFIED_HEADER="Duels Reimagined Support Report | v4"
+local TECH_HEADER="Technical details (privacy-filtered):"
+local HISTORY_PREFIX="Automatic diagnostic history (7 UTC days): "
+local OMITTED="Unstructured or private detail omitted."
 local SHARE_NOTE="Private details omitted. No data sent automatically. Review before sharing."
 local SHARE_LIMIT=100
 local function ShareStatus(v)
@@ -577,23 +581,115 @@ local function MetadataLines(r)
         "Advertised manifest: "..Manifest(m.manifest),
         "Local duel recording: "..State(m.recording),"Ranked exchange: "..State(m.exchange)}
 end
--- Separate short copy format; existing v2/v3 support reports and their
--- validators remain unchanged. No scan is required to review this history.
-function D.BuildHistoryReport()
-    local h=ns.Settings.GetDiagnosticHistory()
-    if h.state~="ready" then return nil,h.state end
-    local lines={"Duels Reimagined Diagnostic History | v1",
-        "Client: "..h.client,"Addon version: "..h.version,"Game build: "..h.build,
-        "Advertised manifest: "..h.manifest,
-        "Local technical observations, current build/version, latest 7 UTC days.",
-        "Counts are not verified multiplayer results. No personal identifiers or raw errors included."}
-    for _,row in ipairs(h.rows)do
-        lines[#lines+1]=row.label..": "..row.count
+-- Technical details are projected by provider-specific schemas. Unknown
+-- error strings, arbitrary paths, identity fields and chat never pass.
+-- Do not broaden these patterns to accept free text.
+local detailExact={
+    ["Client and API profile"]={"retail","forever"},
+    ["Module ownership / load order"]={"Core/UI owners, production gates and callable progression/exchange boundaries present. Peer delivery and gameplay not tested."},
+    ["Duel result presentation"]={"Read-only local result presentation; no rating or history writes. Live appearance not verified."},
+    ["Media playback evidence"]={"Playback observations unavailable."},
+    ["Duel recording"]={"Local recording enabled.","Local duel history is not enabled in this build."},
+    ["Ranked exchange"]={"Ranked exchange configuration is not ready.","Current messaging availability not confirmed.","Ranked transport configured and available; peer delivery not verified.","Ranked configuration ready; addon communication currently unavailable."},
+    ["Tournament availability"]={"Group tournament feature enabled; peer delivery not tested.","Tournament transport unavailable in this build."},
+    ["Feature availability"]={"Feature status provider unavailable."},
+    ["Settings / defaults / bounds"]={"Validated current normalized settings; no preferences changed."},
+    ["War Games client gate and setup"]={"Retail-only by design."},
+    ["Native Lua error capture"]={"Native handler active; forwards existing handler. Only path-attributable errors captured.","BugGrabber public reader available; its capture ownership is preserved.","BugGrabber global exists but its API is incompatible; handler ownership left untouched.","Another addon replaced the native handler.","Native capture is off. Start Capture to record later Lua errors."},
+    ["Incident history / Lua error integration"]={"BugGrabber not loaded; native capture is optional.","BugGrabber public reader incompatible.","BugGrabber history unavailable."},
+    ["Preference migration protection"]={"Storage audit unavailable.","Preferences not loaded.","Account preferences unreadable; original root preserved. Changes are session-only.","Character preferences unreadable; original root preserved.","Combat Review storage invalid; original archive preserved.","Both current and legacy review archives exist; legacy sources preserved.","Review validator not loaded.","Legacy review migration blocked; original records and notes preserved.","Legacy review migration pending; validation passed without writing.","Saved review metadata exceeds scan coverage; archive preserved.","Saved review metadata invalid; archive preserved.","Account and character preference roots readable; review metadata and migration boundary checked. Not a complete record-content audit."},
+    ["Resource ownership trends"]={"Manual resource comparison unavailable.","No manual resource snapshots this session. Open Resource check to compare warmed-up ownership."},
+    ["Layout recovery"]={"Layout preview unavailable."},
+    ["Competitive evidence integrity"]={"Evidence audit unavailable.","Server clock unavailable."},
+}
+local detectorStates={idle=true,challenge=true,accepted=true,finishing=true,unavailable=true}
+local detectorReasons={}
+for _,key in ipairs({"detector_ready","outgoing_request_observed","challenge_expired","native_outgoing_attempt","outgoing_attempt","incoming_request","request_not_confirmed","countdown_observed","conflicting_result","matching_result_and_finish","result_waiting_for_finish","death_duel_excluded","challenge_closed_without_countdown","finish_waiting_for_result","challenge_cancelled","request_refused","world_transition","unsupported_client_or_api","required_evidence_unavailable","request_participant_dead","request_dismissed","result_not_observed","finish_not_observed"})do detectorReasons[key]=true end
+local discoveryStates={idle=true,checking=true,compatible=true,incompatible=true,unknown=true}
+local discoveryReasons={no_probe=true,no_reply=true,confirmation_expired=true,reset=true,restricted=true,request_sent=true,send_refused=true,preference_updated=true,matching_reply=true,protocol_or_client_mismatch=true}
+local detectorFlags={"request","finish","system","world","death","outgoing","countdown","knockout","retreat"}
+local eventLabels={["Duel final dispatch"]="Duel final dispatch",["Local history events"]="Local history",["Combat Review events"]="Combat Review",["Result card events"]="Result card dispatch"}
+local cpuKeys={SessionAverageTime=true,RecentAverageTime=true,EncounterAverageTime=true,LastTime=true,PeakTime=true}
+local function SafeTechnicalDetail(id,value)
+    value=Plain(value)
+    if type(value)~="string" or #value>350 or value:find("[%c|]") then return nil end
+    if value==OMITTED then return value end
+    local key=id:match("^Health / (.+)$") or id
+    for _,exact in ipairs(detailExact[key] or {})do if exact==value then return value end end
+    -- Bound numeric fragments as well as total length.
+    for n in value:gmatch("%d+")do if #n>9 then return nil end end
+    if key=="Detector capability and state" then
+        local state,reason,flags=value:match("^(%a+) / ([%a_]+); (.+)$")
+        if not detectorStates[state] or not detectorReasons[reason] then return nil end
+        local expected={}
+        for i,name in ipairs(detectorFlags)do
+            local v=flags:match(name.."=(%a+)")
+            if v~="true" and v~="false" then return nil end
+            expected[i]=name.."="..v
+        end
+        if flags==table.concat(expected,", ") then return value end
+    elseif key=="Opponent discovery" then
+        local state,reason=value:match("^(%a+) / ([%a_]+)$")
+        if discoveryStates[state] and discoveryReasons[reason] then return value end
+    elseif eventLabels[key] then
+        local label,a,b,c=value:match("^(.-): (%d+) assessed cycle%(s%), (%d+) unknown expectation%(s%), (%d+) inconsistency%(s%)%.$")
+        if label==eventLabels[key] and tonumber(a)<=24 and tonumber(b)<=24 and tonumber(c)<=24 then return value end
+        if value=="Event accounting unavailable." then return value end
+    elseif key=="Group roster snapshot" then
+        local mode,n,complete=value:match("^(%a+); members=(%d+); complete=(%a+)$")
+        if (mode=="solo" or mode=="party" or mode=="raid") and tonumber(n)<=40 and (complete=="true" or complete=="false") then return value end
+    elseif key=="Addon presence snapshot" then
+        local transport,a,b=value:match("^Transport=(%a+); confirmed=(%d+); unknown=(%d+); no messages sent%.$")
+        if transport=="ready" and tonumber(a)<=40 and tonumber(b)<=40 then return value end
+    elseif key=="Competitive storage" then
+        local version,phase,a,b,c,e,suffix=value:match("^Schema v(%d+); ([%a ]+); local history (%d+)/(%d+); competitive evidence (%d+)/(%d+)%.(.*)$")
+        -- The counts describe existing local storage capacity only, not identities.
+        if version and (phase=="prepared" or phase=="preparation pending") and tonumber(a)<=tonumber(b) and tonumber(c)<=tonumber(e)
+            and (suffix=="" or suffix==" Storage limit reached; existing data preserved." or suffix==" Approaching storage limit.") then return value end
+    elseif key=="Addon CPU metrics" then
+        local metric=value:match("^(%a+): %d+%.%d%d%d%d ms$")
+        if cpuKeys[metric] or value:match("^Recent CPU: %d+%.%d%d%% of current frame%-time budget %(estimate%)$") then return value end
+    elseif key=="Launcher / icon runtime" then
+        local mode,a,b=value:match("^Mode=(%a+); minimap=(%d+); widget=(%d+)$")
+        if (mode=="minimap" or mode=="widget" or mode=="both" or mode=="none") and tonumber(a)>=24 and tonumber(a)<=64 and tonumber(b)>=24 and tonumber(b)<=128 then return value end
+    elseif key=="War Games client gate and setup" then
+        if value:match("^%d+ reference maps; both setup pages valid%. Availability not verified%.$") then return value end
+    elseif key=="Incident ledger" then
+        local n=value:match("^(%d+) captured incident%(s%)%.$")
+        if n and tonumber(n)<=32 then return value end
+    elseif key=="Ranked exchange" or key=="Competitive evidence integrity" then
+        if value=="Ranked season has not opened." or value=="Ranked season has not opened. No peer evidence assessed." then return value end
+        if value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%.$") or value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%. No peer evidence assessed%.$") then return value end
     end
-    local report=table.concat(lines,"\n")
-    -- ASCII-only fields and bounded counts fit a normal Discord message.
-    if #report>1900 then return nil,"unavailable" end
-    return report,"ready"
+end
+local function TechnicalLines(rows)
+    local lines={TECH_HEADER}
+    for i=1,math.min(SHARE_LIMIT,#rows) do
+        local row=Plain(rows[i])
+        if type(row)=="table" then
+            local id,detail=Plain(row.id),Plain(row.detail)
+            if type(id)=="string" and shareLabels[id] and type(detail)=="string" then
+                local count,seen=0,{}
+                for part in detail:gmatch("[^\n]+")do
+                    local safe=SafeTechnicalDetail(id,part)
+                    if safe and not seen[safe] and count<6 then
+                        seen[safe]=true;count=count+1
+                        lines[#lines+1]="Technical | "..id.." | "..safe
+                    end
+                end
+                if count==0 then lines[#lines+1]="Technical | "..id.." | "..OMITTED end
+            end
+        end
+    end
+    return lines
+end
+local function HistoryLines(client,metadata)
+    local S=ns.Settings
+    if S and S.DiagnosticHistoryShareLines then
+        local ok,lines=pcall(S.DiagnosticHistoryShareLines,client,Version(metadata.version),Digits(metadata.build),Manifest(metadata.manifest))
+        if ok and type(lines)=="table" then return lines end
+    end
+    return {HISTORY_PREFIX.."unavailable"}
 end
 function D.BuildShareReport(r)
     if type(Plain(r))~="table" then return nil end
@@ -607,7 +703,7 @@ function D.BuildShareReport(r)
         local ok,value=pcall(T.ShareLines,r.triage,shareLabels)
         if ok then triageLines=value end
     end
-    local lines={triageLines and TRIAGE_HEADER or SHARE_HEADER,"Client: "..client}
+    local lines={UNIFIED_HEADER,"Client: "..client}
     for _,line in ipairs(MetadataLines(r)) do lines[#lines+1]=line end
     lines[#lines+1]="Health: "..ShareStatus(r.status)
     lines[#lines+1]=string.format("PASS %d | WARN %d | FAIL %d | SKIP %d",ShareCount(counts.PASS),ShareCount(counts.WARN),ShareCount(counts.FAIL),ShareCount(counts.SKIP))
@@ -624,6 +720,9 @@ function D.BuildShareReport(r)
         else lines[#lines+1]="UNKNOWN | Additional check #"..i.." | unavailable" end
     end
     if triageLines then for _,line in ipairs(triageLines)do lines[#lines+1]=line end end
+    for _,line in ipairs(TechnicalLines(rows))do lines[#lines+1]=line end
+    local metadata=type(Plain(r.metadata))=="table" and r.metadata or {}
+    for _,line in ipairs(HistoryLines(client,metadata))do lines[#lines+1]=line end
     return table.concat(lines,"\n")
 end
 function D.BuildReport(r,technical)
@@ -643,16 +742,16 @@ function D.BuildReport(r,technical)
     end
     return table.concat(lines,"\n"):sub(1,32768)
 end
--- Accept only a complete structured v2 or v3 report. The triage extension
--- uses allowlisted keys and bounded numeric scan transitions, never raw errors.
+-- Accept v2/v3 historical reports and the unified v4 technical report.
+-- Each section validates its own allowlisted fields; raw details never qualify.
 function D.IsShareReport(value)
     value=Plain(value)
     if type(value)~="string" or #value>32768 or value:sub(-1)=="\n" then return false end
     local lines={}
     for line in (value.."\n"):gmatch("(.-)\n") do lines[#lines+1]=line end
-    local v3=lines[1]==TRIAGE_HEADER
-    if #lines<15 or #lines>15+SHARE_LIMIT+74 or
-        (lines[1]~=SHARE_HEADER and not v3) or lines[15]~=SHARE_NOTE then return false end
+    local v3,v4=lines[1]==TRIAGE_HEADER,lines[1]==UNIFIED_HEADER
+    if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+100 or 15+SHARE_LIMIT+74) or
+        (lines[1]~=SHARE_HEADER and not v3 and not v4) or lines[15]~=SHARE_NOTE then return false end
     if lines[2]~="Client: retail" and lines[2]~="Client: forever" and lines[2]~="Client: unknown" then return false end
     local validators={{"Addon version: ",Version},{"Game version: ",Version},{"Game build: ",Digits},{"Interface: ",Digits},{"Advertised manifest: ",Manifest}}
     for i,item in ipairs(validators) do
@@ -674,11 +773,36 @@ function D.IsShareReport(value)
     if not lines[13]:match("^Distinct incidents: %d+$") then return false end
     local shown,total=lines[14]:match("^Checks shown: (%d+)/(%d+)$");shown,total=tonumber(shown),tonumber(total)
     if not shown or not total or shown~=math.min(SHARE_LIMIT,total)
-        or (not v3 and shown~=#lines-15) or (v3 and #lines<15+shown+2) then return false end
+        or (not v3 and not v4 and shown~=#lines-15) or ((v3 or v4) and #lines<15+shown+2) then return false end
+    local present={}
     for i=16,15+shown do
         local state,label,ms=lines[i]:match("^(%u+) | (.-) | (.+)$")
         if not Status(state) or not Ms(ms) or not (shareLabels[label] or label=="Additional check #"..(i-15)) then return false end
+        if shareLabels[label] then present[label]=true end
     end
     if v3 then return T~=nil and T.ValidateShare(lines,16+shown,shareLabels) end
-    return true
+    if not v4 then return true end
+    local at=16+shown
+    local techStart
+    for i=at,#lines do if lines[i]==TECH_HEADER then techStart=i;break end end
+    if not techStart then return false end
+    if techStart>at then
+        local triage={}
+        for i=at,techStart-1 do triage[#triage+1]=lines[i] end
+        if not T or not T.ValidateShare(triage,1,shareLabels) then return false end
+    end
+    local seen,counts={},{}
+    for i=techStart+1,#lines do
+        if lines[i]:sub(1,#HISTORY_PREFIX)==HISTORY_PREFIX then
+            local S=ns.Settings
+            if S and S.ValidateDiagnosticHistoryShare then return S.ValidateDiagnosticHistoryShare(lines,i) end
+            return lines[i]==HISTORY_PREFIX.."unavailable" and i==#lines
+        end
+        local id,detail=lines[i]:match("^Technical | (.-) | (.+)$")
+        if not present[id] or seen[lines[i]] or not SafeTechnicalDetail(id,detail) then return false end
+        counts[id]=(counts[id] or 0)+1
+        if counts[id]>6 then return false end
+        seen[lines[i]]=true
+    end
+    return false
 end

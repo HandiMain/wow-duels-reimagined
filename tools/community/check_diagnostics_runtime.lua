@@ -226,7 +226,7 @@ ns.CompetitiveManifest={fingerprint=string.rep("a",64)}
 ns.CompetitiveLifecycle={GetSnapshot=function()return {localRecording=true,peerEnabled=false} end}
 local actual=D.BuildShareReport(D.Run("health"))
 Check(D.IsShareReport(actual),"actual report validates")
-Check(actual:find("Support Report | v3",1,true) and actual:find("Triage | groups=",1,true),"triage report extension")
+Check(actual:find("Support Report | v4",1,true) and actual:find("Triage | groups=",1,true),"triage report extension")
 Check(not D.IsShareReport(actual:gsub("Diagnostic read retry: none","Diagnostic read retry: PrivateCharacter")),"triage privacy validation")
 Check(actual:find("Addon version: 1.2.3",1,true) and actual:find("Game build: 123456",1,true),"safe version metadata")
 Check(actual:find("Local duel recording: enabled",1,true) and actual:find("Ranked exchange: disabled",1,true),"live gate metadata")
@@ -387,14 +387,25 @@ do
     local D=isolated.Diagnostics
     D.Record("Native Lua error","PrivateCharacter-Realm Player-123-SECRET")
     D.Record("PrivateCharacter-Realm","private message")
-    local report,state=D.BuildHistoryReport()
-    Check(state=="ready" and #report<1900,"copyable report length")
+    local fixture={status="PASS",counts={PASS=1},rows={{id="Health / Client and API profile",status="PASS",detail="retail",ms=.1}},
+        metadata={version=version,build=build,manifest="unavailable",game="12.0.0",interface="120000"}}
+    local report=D.BuildShareReport(fixture)
+    Check(D.IsShareReport(report) and #report<32768,"unified report validates")
+    Check(report:find("Technical | Health / Client and API profile | retail",1,true)~=nil,"safe technical detail")
+    Check(report:find("Automatic diagnostic history (7 UTC days): ready",1,true)~=nil,"history merged")
+    Check(not D.IsShareReport(report.."\nPrivateCharacter: 1"),"appended history label rejected")
+    Check(not D.IsShareReport(report:gsub("Manually captured addon Lua errors: 1","Manually captured addon Lua errors: 9999999")),"history count bound")
+    Check(not D.IsShareReport(report:gsub("Technical | Health / Client and API profile | retail","Technical | Health / Client and API profile | PrivateCharacter")),"unsafe technical detail rejected")
     Check(report:find("Manually captured addon Lua errors: 1",1,true)~=nil,"incident projection")
     Check(report:find("Other addon incident observations: 1",1,true)~=nil,"unknown category projected")
     Check(not report:find("PrivateCharacter",1,true) and not report:find("SECRET",1,true) and not report:find("private message",1,true),"private strings excluded")
     Check(not D.ObserveHistory("Player-123-SECRET"),"unapproved observation rejected")
     Check(S.ClearDiagnosticHistory() and S.GetDiagnosticHistory().state=="empty","manual clear")
-    Check(D.BuildHistoryReport()==nil,"no stale export after clear")
+    local cleared=D.BuildShareReport(fixture)
+    Check(D.IsShareReport(cleared) and cleared:find("Automatic diagnostic history (7 UTC days): empty",1,true) and not cleared:find("Manually captured addon Lua errors:",1,true),"no stale export after clear")
+    S.Set("diagnosticHistoryEnabled",false)
+    local disabled=D.BuildShareReport(fixture)
+    Check(D.IsShareReport(disabled) and disabled:find("Automatic diagnostic history (7 UTC days): disabled",1,true),"disabled collection still allows report")
     Check(_G.DuelsReimaginedDB.unrelated=="keep","unrelated data preserved")
     _G.DuelsReimaginedDB,CreateFrame,GetServerTime,GetBuildInfo,GetAddOnMetadata,C_AddOns=
         previousDB,previousFrame,previousTime,previousBuild,previousMeta,previousAddOns

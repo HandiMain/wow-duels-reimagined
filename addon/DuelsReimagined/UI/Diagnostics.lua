@@ -38,7 +38,7 @@ local function Build()
         return b
     end
     local scroll=CreateFrame("ScrollFrame",nil,frame)
-    scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-156)
+    scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-120)
     scroll:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,82)
     scroll:EnableMouseWheel(true)
     Style.Skin(scroll,C.body,{corner=8,edge=C.border,shine=.08,shade=.08})
@@ -52,7 +52,6 @@ local function Build()
     local text=""
     local shareText,localDetail,confirmLocal=false,false,false
     local triageView,resourceView,layoutView=false,false,false
-    local historyView,confirmClear=false,false
     local layoutPreview,layoutSelected
     local updating=false
     local function Fit()
@@ -64,7 +63,7 @@ local function Build()
         return scroll:GetHeight(),box:GetHeight(),scroll:GetVerticalScroll()
     end,function(v) scroll:SetVerticalScroll(v) end)
     local function SetText(v,share,isLocal)
-        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false;layoutView=false;historyView=false;confirmClear=false
+        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false;layoutView=false
         text=v;updating=true
         box:SetText(v);box:SetCursorPosition(0);box:ClearFocus()
         Fit();scroll:SetVerticalScroll(0);bar:Refresh()
@@ -84,30 +83,23 @@ local function Build()
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
     local D=ns.Diagnostics
     local A=ns.DiagnosticAudit
-    local scan,copy,details,capture,availability,triage,resources,layoutRecovery,shareHistory,clearHistory,RenderHistory
+    local scan,copy,details,capture,availability,triage,resources,layoutRecovery
     local function RefreshButtons()
         local busy=D.IsRunning()
-        if shareHistory then
-            for _,b in ipairs({scan,capture,details,resources,availability,triage,layoutRecovery})do b:SetShown(not historyView) end
-            shareHistory:ClearAllPoints();shareHistory:SetPoint("TOPLEFT",frame,"TOPLEFT",20,historyView and -78 or -116)
-            shareHistory.label:SetText(Tr(historyView and "Back to diagnostics" or "Share diagnostics"))
-            shareHistory:SetEnabled(not busy)
-            clearHistory:SetShown(historyView)
-            clearHistory:SetEnabled(not busy and historyView)
-            clearHistory.label:SetText(Tr(confirmClear and "Confirm clear" or "Clear history"))
-            scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,historyView and -120 or -156)
-        end
         scan:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>0));copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
-        details:SetEnabled(not busy and (layoutView and ns.LayoutRecovery.CanUndo() or not layoutView and (resourceView or D.GetLast()~=nil)))
+        details:SetShown(layoutView or resourceView)
+        details:SetEnabled(not busy and (layoutView and ns.LayoutRecovery.CanUndo() or resourceView))
+        resources:ClearAllPoints()
+        resources:SetPoint("TOPLEFT",frame,"TOPLEFT",(layoutView or resourceView) and 582 or 390,-78)
         capture:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>1))
         scan.label:SetText(Tr(layoutView and "Confirm adjustment" or resourceView and "Take snapshot" or "Run Scan"))
-        if layoutRecovery then layoutRecovery:SetEnabled(not busy);layoutRecovery.label:SetText(Tr(layoutView and "Basic report" or "Layout recovery")) end
-        if resources then resources:SetEnabled(not busy);resources.label:SetText(Tr(resourceView and "Basic report" or "Resource check")) end
+        if layoutRecovery then layoutRecovery:SetEnabled(not busy);layoutRecovery.label:SetText(Tr(layoutView and "Back to report" or "Layout recovery")) end
+        if resources then resources:SetEnabled(not busy);resources.label:SetText(Tr(resourceView and "Back to report" or "Resource check")) end
         if availability then availability:SetEnabled(not busy)end
         if triage then
             local r=D.GetLast()
             triage:SetEnabled(not busy and r~=nil and r.triage~=nil)
-            triage.label:SetText(Tr(triageView and "Basic report" or "Issue summary"))
+            triage.label:SetText(Tr(triageView and "Back to report" or "Issue summary"))
         end
         capture.label:SetText(Tr(layoutView and "Next adjustment" or resourceView and "Reset baseline" or A.CaptureState()=="active" and "Stop error capture" or "Capture errors"))
     end
@@ -115,18 +107,7 @@ local function Build()
         local r=D.GetLast()
         status:SetText(r and Fmt("Scan complete: %s",Tr(r.status=="PASS" and "No issues in available checks" or r.status=="WARN" and "Review recommended" or "Issues found")) or Tr("Run a scan to create a report for support."))
         local share=D.BuildShareReport(r)
-        SetText(share or Tr("1. Run Scan.\n2. Select Copy Report and press Ctrl+C.\n3. Paste your report into your support request.\n\nIf the issue happens during gameplay, enable Capture errors, reproduce it, and run another scan."),share)
-        details.label:SetText(Tr("Technical details"));copy.label:SetText(Tr("Copy report"))
-        RefreshButtons()
-    end
-    RenderHistory=function(message)
-        local share,state=D.BuildHistoryReport()
-        local intro=state=="disabled" and "Local diagnostics are turned off. You can enable them in Options > Interface."
-            or state=="unavailable" and "Diagnostic history is unavailable on this client."
-            or "No recent diagnostic information yet. Play normally and check again later."
-        SetText(share or Tr(intro),share)
-        historyView=true
-        status:SetText(Tr(message or "Review and copy the report. Share it on Discord or GitHub if you choose."))
+        SetText(share or Tr("1. Run Scan.\n2. Select Copy Report and press Ctrl+C.\n3. Paste into Discord support or a GitHub issue.\n\nThe report includes recent local diagnostic history and privacy-filtered technical details."),share)
         copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
     end
@@ -154,7 +135,7 @@ local function Build()
             local _,message=A.TakeResourceSnapshot();RenderResources(message);return
         end
         SetText(Tr("Checking the addon..."),nil)
-        details.label:SetText(Tr("Technical details"));copy.label:SetText(Tr("Copy report"))
+        copy.label:SetText(Tr("Copy report"))
         local ok,why=D.RunAsync("health",function(r,err)
             if not frame:IsVisible() then return end
             if r then Render() else SetText(Tr("Scan unavailable. Try again outside combat."),nil);status:SetText(Tr(err or "Scan unavailable."));RefreshButtons() end
@@ -179,7 +160,8 @@ local function Build()
         end
         RefreshButtons()
     end)
-    details=Button("Technical details",390,78,184,"dark",function()
+    -- Advanced action only: no Basic/Technical report switch.
+    details=Button("Sample memory",390,78,184,"dark",function()
         if D.IsRunning() then return end
         if layoutView then
             local _,message=ns.LayoutRecovery.Undo();RenderLayout(message);return
@@ -187,14 +169,8 @@ local function Build()
         if resourceView then
             local _,message=A.SampleResourceMemory();RenderResources(message);return
         end
-        if localDetail then Render();return end
-        local r=D.GetLast()
-        if not r then return end
-        SetText(D.BuildReport(r,true),D.BuildShareReport(r),true)
-        status:SetText(Tr("Technical details may contain private information. Review before copying."))
-        details.label:SetText(Tr("Basic report"));copy.label:SetText(Tr("Copy details"))
-        RefreshButtons()
     end)
+    details:Hide()
     resources=Button("Resource check",582,78,158,"dark",function()
         if D.IsRunning() then return end
         if resourceView then Render() else RenderResources() end
@@ -219,20 +195,23 @@ local function Build()
             status:SetText(Tr("Technical details may include names or private errors. Confirm after reviewing."))
             return
         end
-        if historyView then
-            local current=D.BuildHistoryReport()
-            if current~=shareText then RenderHistory("Report updated. Review it before copying.");return end
-        elseif not localDetail and not D.IsShareReport(shareText) then status:SetText(Tr("Run a new scan to create a valid report."));return end
+        if not localDetail then
+            -- Refresh any cleared/expired/disabled history before selecting
+            -- the report. Never select a stale private or separate export.
+            local current=D.BuildShareReport(D.GetLast())
+            if not current or not D.IsShareReport(current) then status:SetText(Tr("Run a new scan to create a valid report."));return end
+            if current~=shareText then Render() end
+        end
         confirmLocal=false;copy.label:SetText(Tr(localDetail and "Copy details" or "Copy report"))
         box:SetFocus();box:HighlightText()
-        status:SetText(Tr(historyView and "Press Ctrl+C, then paste the report into Discord support or a GitHub issue." or "Report selected. Press Ctrl+C, then paste it into your support request."))
+        status:SetText(Tr("Report selected. Press Ctrl+C, then paste into Discord support or a GitHub issue."))
     end)
     availability=Footer("Feature availability",212,202,"dark",function()
         if D.IsRunning() or not ns.Client.GetFeatureCapabilities then return end
         local s=ns.Client.GetFeatureCapabilities(true)
         SetText(ns.Client.FormatFeatureCapabilities(s),nil,false)
         status:SetText(Tr("Current availability • re-open this view to refresh. No gameplay tests performed."))
-        details.label:SetText(Tr("Technical details"));copy.label:SetText(Tr("Copy report"))
+        copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
     end)
     triage=Footer("Issue summary",422,196,"dark",function()
@@ -242,24 +221,9 @@ local function Build()
         if not r or not r.triage then return end
         SetText(D.BuildTriageReport(r),nil,false);triageView=true
         status:SetText(Tr("Issue summary and session timeline. Local evidence; live behavior not verified."))
-        details.label:SetText(Tr("Technical details"));copy.label:SetText(Tr("Copy report"))
+        copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
     end)
-    shareHistory=Button("Share diagnostics",20,116,174,"gold",function()
-        if D.IsRunning() then return end
-        if historyView then Render() else RenderHistory() end
-    end)
-    clearHistory=Button("Clear history",202,78,180,"dark",function()
-        if not historyView or D.IsRunning() then return end
-        if not confirmClear then
-            confirmClear=true
-            status:SetText(Tr("Clear all saved automatic diagnostic history? Click Confirm clear."))
-            RefreshButtons();return
-        end
-        ns.Settings.ClearDiagnosticHistory()
-        RenderHistory("Diagnostic history cleared.")
-    end)
-    clearHistory:Hide()
     Footer("Close",626,114,"hall",function() frame:Hide() end)
     frame:SetScript("OnHide",function()
         D.CancelPending();box:ClearFocus();frame:StopMovingOrSizing()
@@ -282,4 +246,4 @@ function View.OpenRecovery()
     if not ns.Diagnostics.IsRunning() and View.ShowRecovery then View.ShowRecovery() end
 end
 ns.Search.Register("diagnostics:open","Diagnostics","Addon Status",
-    "Report a problem, addon health, captured Lua errors, copy support report, share diagnostics",View.Open)
+    "Report a problem, addon health, captured Lua errors, copy support report",View.Open)

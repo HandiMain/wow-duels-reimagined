@@ -937,9 +937,10 @@ do
         {"scan_complete","Completed health scans"},
         {"scan_issues","Health scans with warnings or failures"},
     }
-    local keys={}
-    for _,v in ipairs(schema)do keys[v[1]]=true end
+    local keys,labels={},{}
+    for i,v in ipairs(schema)do keys[v[1]]=true;labels[v[2]]=i end
     local DAYS,CAP=7,99999
+    local header="Automatic diagnostic history (7 UTC days): "
     local function Plain(v)
         if type(issecretvalue)=="function" then
             local ok,secret=pcall(issecretvalue,v)
@@ -1069,6 +1070,38 @@ do
         end
         if out.total>0 then out.state="ready" end
         return out
+    end
+    -- Share projection and parser use the same schema as persistence.
+    function Settings.DiagnosticHistoryShareLines(client,version,build,manifest)
+        local h=Settings.GetDiagnosticHistory()
+        local state=h.state
+        if state=="ready" or state=="empty" then
+            if h.client~=client or h.version~=version or h.build~=build or h.manifest~=manifest then state="unavailable" end
+        end
+        local lines={header..state}
+        if state=="ready" then
+            for _,row in ipairs(h.rows)do
+                lines[#lines+1]=row.label..": "..row.count
+            end
+        end
+        return lines
+    end
+    function Settings.ValidateDiagnosticHistoryShare(lines,start)
+        local line=lines[start]
+        if type(line)~="string" or line:sub(1,#header)~=header then return false end
+        local state=line:sub(#header+1)
+        if state~="ready" then
+            return #lines==start and (state=="disabled" or state=="empty" or state=="unavailable")
+        end
+        if #lines<=start or #lines>start+#schema then return false end
+        local lastIndex=0
+        for i=start+1,#lines do
+            local label,count=lines[i]:match("^(.-): (%d+)$")
+            local index=labels[label]
+            if not index or index<=lastIndex or #count>6 or not ValidInt(tonumber(count),1,DAYS*CAP) then return false end
+            lastIndex=index
+        end
+        return true
     end
 end
 
