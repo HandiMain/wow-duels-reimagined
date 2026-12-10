@@ -44,24 +44,15 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("for i,item in ipairs(lowerRailButtons) do",nav)
         self.assertIn("local group=isLower and lowerRailButtons or primaryButtons",nav)
         self.assertIn("accent:SetAllPoints(icon)",style)
-        self.assertIn("studioBorder=StudioRainbow(surface)",style)
-        self.assertIn("local function StudioRainbow(surface)",style)
+        self.assertIn("studioBorder=Relief(-1,true)",style)
+        self.assertNotIn("StudioRainbow",style)
+        self.assertIn('accent:SetBlendMode("ADD")',style)
         self.assertIn("local strips=recordsRimStrips",style)
-        body=style.split("local function StudioRainbow(surface)",1)[1].split("function Style.RecordsMenuButton(",1)[0]
-        self.assertEqual(body.count("MenuTexture("),1)
-        self.assertIn('MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",2)',body)
-        self.assertIn("MenuUV(face,1,1,225,72,256,128)",body)
-        self.assertIn("face:SetAllPoints(surface)",body)
-        self.assertNotIn("segments",body)
-        self.assertNotIn("Slice(",body)
-        self.assertNotIn("local x,y=w*.055,h*.11",style)
-        self.assertIn('accent:SetBlendMode("BLEND")',style)
-        self.assertNotIn("studioSweep",style)
         self.assertIn("local selected,hover=Relief(0),Relief(1,true)",style)
         self.assertIn("flashFactory=function() return Relief(2,true) end",style)
         self.assertIn("local function Relief(level,edgeOnly)",style)
-        self.assertIn("Motion.Loop(key,6,Paint)",nav)
-        self.assertIn("accent:SetAlpha(0);border:SetAlpha(0)",nav)
+        self.assertIn("Motion.Loop(key,4,Paint)",nav)
+        self.assertIn("accent:SetAlpha(0);border:SetAlpha(0);sweep:SetAlpha(0)",nav)
         self.assertIn("local pitch=h*.060",nav)
         self.assertNotIn("railArt:SetHeight",nav)
         self.assertIn('self,"BOTTOM",0,bottomInset+(#lowerRailButtons-i+.5)*pitch',nav)
@@ -96,7 +87,7 @@ class RecordsSidebar(unittest.TestCase):
     def test_transient_rim_never_paints_center(self):
         import re
         style=(A/"UI/Style.lua").read_text()
-        body=style.split("local recordsRimStrips={",1)[1].split("local function StudioRainbow",1)[0]
+        body=style.split("local recordsRimStrips={",1)[1].split("function Style.RecordsMenuButton(",1)[0]
         strips=[tuple(map(int,m)) for m in re.findall(r"\{(\d+),(\d+),(\d+),(\d+)\}",body)]
         self.assertEqual(len(strips),4)
         pixels=set()

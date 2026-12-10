@@ -1453,42 +1453,6 @@ do
         {0,12,14,48},
         {211,12,14,48},
     }
-    -- One continuous copy of the selected face: its alpha, bevels and
-    -- metallic detail stay intact. No sliced rim, corner joins or new art.
-    local function StudioRainbow(surface)
-        local face=MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",2)
-        MenuUV(face,1,1,225,72,256,128)
-        face:SetAllPoints(surface)
-        if face.SetDesaturated then face:SetDesaturated(true) end
-        face:SetBlendMode("BLEND")
-        face:SetAlpha(0)
-        local stops={{1,.37,.38},{1,.76,.35},{.55,.88,.46},{.34,.81,.91},{.58,.50,.96},{.91,.40,.73}}
-        local samples={}
-        local count=180
-        for i=0,count-1 do
-            local q=i*#stops/count
-            local j=math.floor(q)
-            local a,b=stops[j+1],stops[(j+1)%#stops+1]
-            local f=q-j
-            local r,g,bl=a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f
-            samples[i]={r,g,bl,color=CreateColor and CreateColor(r,g,bl,1) or nil}
-        end
-        local rainbow={}
-        function rainbow:SetAlpha(value)face:SetAlpha(value)end
-        function rainbow:Paint(p)
-            local phase=math.floor(p)%count
-            local left,right=samples[(-phase)%count],samples[(60-phase)%count]
-            if face.SetGradient and left.color and right.color then
-                face:SetVertexColor(1,1,1,1)
-                face:SetGradient("HORIZONTAL",left.color,right.color)
-            else
-                face:SetVertexColor(left[1],left[2],left[3],1)
-            end
-            return left[1],left[2],left[3]
-        end
-        return rainbow
-    end
-
     function Style.RecordsMenuButton(button,key,caption,opts)
         opts=opts or {}
         local surface=CreateFrame("Frame",nil,button)
@@ -1546,17 +1510,44 @@ do
         if not found then
             found,aspect,sourceW,sourceH=Style.RecordsPageGlyph(icon,"hall")
         end
-        -- Only Studio receives the rainbow layer; the original icon stays
-        -- underneath so hiding the accent restores its approved gold color.
-        local accent,studioBorder
+        -- Studio alone has an independent cosmetic layer under selection.
+        -- Use the approved row relief and glyph; no new plate or icon.
+        local accent,studioBorder,studioSweep
         if key=="studio" then
-            studioBorder=StudioRainbow(surface)
+            studioBorder=Relief(-1,true)
             accent=surface:CreateTexture(nil,"ARTWORK",nil,4)
             Style.RecordsPageGlyph(accent,key)
             accent:SetAllPoints(icon)
-            if accent.SetDesaturated then accent:SetDesaturated(true) end
-            accent:SetBlendMode("BLEND")
+            accent:SetBlendMode("ADD")
+            accent:SetVertexColor(1,.86,.63,1)
             accent:SetAlpha(0)
+            -- A small native gradient reflection follows the existing row rim.
+            studioSweep=CreateFrame("Frame",nil,surface)
+            studioSweep:EnableMouse(false)
+            studioSweep:SetSize(1,2)
+            studioSweep:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",10,2)
+            studioSweep:SetAlpha(0)
+            if CreateColor then
+                local clear=CreateColor(1,.72,.24,0)
+                local bright=CreateColor(1,.91,.65,.95)
+                for i=1,2 do
+                    local light=studioSweep:CreateTexture(nil,"OVERLAY")
+                    light:SetColorTexture(1,1,1,1)
+                    if i==1 then
+                        light:SetPoint("TOPLEFT",studioSweep,"TOPLEFT")
+                        light:SetPoint("BOTTOMRIGHT",studioSweep,"BOTTOM")
+                    else
+                        light:SetPoint("TOPLEFT",studioSweep,"TOP")
+                        light:SetPoint("BOTTOMRIGHT",studioSweep,"BOTTOMRIGHT")
+                    end
+                    if light.SetGradient then
+                        light:SetGradient("HORIZONTAL",i==1 and clear or bright,i==1 and bright or clear)
+                        light:SetBlendMode("ADD")
+                    else
+                        light:Hide()
+                    end
+                end
+            end
         end
         local label=Style.Text(surface,string.upper(caption),14,C.tabMuted,true,"display")
         label:SetJustifyH("LEFT")
@@ -1571,6 +1562,7 @@ do
             icon:ClearAllPoints()
             icon:SetSize(sourceW*scale,sourceH*scale)
             icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
+            if studioSweep then studioSweep:SetWidth(math.max(1,math.min(48,w*.24))) end
             local inset=w*.36
             local tw,th=math.max(1,w-inset-8),math.max(1,h-8)
             label:ClearAllPoints()
@@ -1598,7 +1590,7 @@ do
         })
         button.label,button.icon=label,icon
         return {selected=selected,hover=hover,icon=icon,label=label,surface=surface,
-            accent=accent,studioBorder=studioBorder}
+            accent=accent,studioBorder=studioBorder,studioSweep=studioSweep}
     end
 end
 
