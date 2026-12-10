@@ -97,3 +97,9 @@ class CommandCenter(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,512,8,6))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
                          "61e72fd519bc03ae2de6faae0ae5b3e192b51bfc")
+
+    def test_banner_icons_keep_the_native_atlas(self):
+        s,o=read("UI/Style.lua"),read("UI/Options.lua")
+        self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)
+        self.assertIn("local icon=Style.CategoryGlyph(emblem,0,66)",s)
+        self.assertIn("Style.CategoryGlyph(card.optionsBand,blockIcons[label] or categoryIcons[g.name],30,false)",o)

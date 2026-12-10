@@ -934,7 +934,7 @@ do
                 local card=Card(g.body,0,100)
                 Style.CommandCardSkin(card,card.optionsBand)
                 local label=entry.subheading and entry.sourceLabel or g.name
-                local glyph=Style.CategoryGlyph(card.optionsBand,blockIcons[label] or categoryIcons[g.name],30)
+                local glyph=Style.CategoryGlyph(card.optionsBand,blockIcons[label] or categoryIcons[g.name],30,false)
                 glyph:SetPoint("LEFT",card.optionsBand,"LEFT",12,0)
                 local heading=BindText(Style.Text(card.optionsBand,label,18,C.pale),label)
                 heading:SetPoint("LEFT",card.optionsBand,"LEFT",48,0)

@@ -1968,7 +1968,7 @@ do
         local tex
         if railIcon and railGlyphs[slot] then
             tex=Part(parent,railGlyphs[slot],144,40,40,"ARTWORK",3,true)
-        elseif not railIcon and cardGlyphs[slot] then
+        elseif railIcon==false and cardGlyphs[slot] then
             tex=PolishPart(parent,cardGlyphs[slot],170,32,34,"ARTWORK",3)
         else
             tex=Style.TintedImage(parent,PLATE_ROOT.."DuelOptionsIcons.tga",C.gold,"ARTWORK")
@@ -2127,7 +2127,7 @@ do
         local track=CreateFrame("Frame",nil,bar)
         track:EnableMouse(false);track:SetFrameLevel(bar:GetFrameLevel())
         track:SetPoint("TOP",bar,"TOP");track:SetPoint("BOTTOM",bar,"BOTTOM");track:SetWidth(8)
-        Style.Plate(track,"commandTrack",{cornerX=4,cornerY=7})
+        Style.Plate(track,"commandTrack",{cornerX=3,cornerY=7})
         local handle=CreateFrame("Frame",nil,bar)
         handle:EnableMouse(false);handle:SetFrameLevel(bar:GetFrameLevel()+1)
         handle:SetPoint("TOPLEFT",thumb,"TOPLEFT")
