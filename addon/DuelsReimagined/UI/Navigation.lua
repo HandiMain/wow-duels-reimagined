@@ -332,27 +332,39 @@ local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54
 local refreshStudioAccent
 -- A single visible-only cosmetic loop uses the shared Motion owner.
 -- Quantize the phase to avoid repainting nine-slice regions each frame.
-local function StudioAccent(button,accent)
-    if not accent then return function() end end
+local function StudioAccent(button,visual)
+    local accent,border,sweep,surface=visual.accent,visual.studioBorder,visual.studioSweep,visual.surface
+    if not accent or not border or not sweep or not surface then return function() end end
     local key={}
     local last
-    local function Paint(_,p)
-        local phase=math.floor(p*90)
-        if phase==last then return end
-        last=phase
-        local t=phase/90*math.pi*2
-        -- Match the source gold palette; no purple tint or heavy glow.
-        accent:SetVertexColor(1,.86,.63,1)
-        accent:SetAlpha(.06+.14*math.sin(t)^2)
-    end
     local function Stop()
         Motion.Stop(key);last=nil
-        accent:SetAlpha(0)
+        accent:SetAlpha(0);border:SetAlpha(0);sweep:SetAlpha(0)
+    end
+    local function Paint(_,p)
+        -- Motion may invoke a final callback when reduced motion changes.
+        -- Retire our entire cosmetic state, not the normal selected layer.
+        if ns.Settings.Get("reduceMotion") or not Window.frame:IsVisible() or not button:IsVisible() then
+            Stop();return
+        end
+        local phase=math.floor(p*120)
+        if phase==last then return end
+        last=phase
+        local t=phase/120
+        local pulse=(1-math.cos(t*math.pi*2))*.5
+        border:SetAlpha(.10+.30*pulse)
+        accent:SetAlpha(.04+.20*pulse)
+        local travel=math.max(0,math.min(1,(t-.12)/.76))
+        local width=surface:GetWidth()
+        local inset=math.min(12,width*.08)
+        local span=math.max(0,width-2*inset-sweep:GetWidth())
+        sweep:ClearAllPoints()
+        sweep:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",inset+span*travel,2)
+        sweep:SetAlpha(.88*math.sin(math.pi*travel))
     end
     local function Refresh()
-        if not Window.frame:IsVisible() or not button:IsVisible() then Stop();return end
-        if ns.Settings.Get("reduceMotion") then Stop();return end
-        Motion.Loop(key,4.8,Paint)
+        if not Window.frame:IsVisible() or not button:IsVisible() or ns.Settings.Get("reduceMotion") then Stop();return end
+        Motion.Loop(key,4,Paint)
     end
     button:HookScript("OnShow",Refresh)
     button:HookScript("OnHide",Stop)
@@ -381,7 +393,7 @@ for index, section in ipairs(sections) do
     local menuOpts={primary=isPrimary,selectionGlow=true,recordsSidebar=isPrimary,footerDock=not isPrimary}
     local visual=Style.MenuButton(button, section.key, section.label, menuOpts)
     local selected,hover,icon,label=visual.selected,visual.hover,visual.icon,visual.label
-    if section.key=="studio" then refreshStudioAccent=StudioAccent(button,visual.accent) end
+    if section.key=="studio" then refreshStudioAccent=StudioAccent(button,visual) end
 
     if section.key == "patchnotes" then
         -- Preserve the unread animation, not the old mismatched bitmap.
@@ -581,7 +593,7 @@ local function FitTabs(self, width)
     local buttonWidth=math.max(1,math.min(HALL_BUTTON_WIDTH,w*.95))
     -- The same row boundary owns the hit rectangle, separator and relief.
     -- Do not cap the row independently of its pitch: that leaves a gap.
-    local pitch=h*.073
+    local pitch=h*.065
     local height=pitch
     local first=h*.105
     for i,item in ipairs(primaryButtons) do
@@ -589,10 +601,11 @@ local function FitTabs(self, width)
         item.button:SetPoint("CENTER",self,"TOP",0,-(first+(i-1)*pitch))
         item.button:SetSize(buttonWidth,height)
     end
-    -- Fixed lower group leaves the tapered banner tip and crest clear.
+    -- Keep both utility rows, including their full animated relief,
+    -- above the start of the banner taper (~68% of its source height).
     for i,item in ipairs(lowerRailButtons) do
         item.button:ClearAllPoints()
-        item.button:SetPoint("CENTER",self,"TOP",0,-h*(.655+(i-1)*.073))
+        item.button:SetPoint("CENTER",self,"TOP",0,-h*.575-(i-1)*pitch)
         item.button:SetSize(buttonWidth,height)
     end
 end

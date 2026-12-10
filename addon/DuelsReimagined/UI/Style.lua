@@ -1471,13 +1471,44 @@ do
         if not found then
             found,aspect,sourceW,sourceH=Style.RecordsPageGlyph(icon,"hall")
         end
-        -- Studio's existing cosmetic accent uses the exact same glyph cell.
-        local accent
+        -- Studio alone has an independent cosmetic layer under selection.
+        -- Use the approved row relief and glyph; no new plate or icon.
+        local accent,studioBorder,studioSweep
         if key=="studio" then
+            studioBorder=Relief(-1)
             accent=surface:CreateTexture(nil,"ARTWORK",nil,4)
             Style.RecordsPageGlyph(accent,key)
             accent:SetAllPoints(icon)
-            accent:SetBlendMode("ADD");accent:SetAlpha(0)
+            accent:SetBlendMode("ADD")
+            accent:SetVertexColor(1,.86,.63,1)
+            accent:SetAlpha(0)
+            -- A small native gradient reflection follows the existing row rim.
+            studioSweep=CreateFrame("Frame",nil,surface)
+            studioSweep:EnableMouse(false)
+            studioSweep:SetSize(1,2)
+            studioSweep:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",10,2)
+            studioSweep:SetAlpha(0)
+            if CreateColor then
+                local clear=CreateColor(1,.72,.24,0)
+                local bright=CreateColor(1,.91,.65,.95)
+                for i=1,2 do
+                    local light=studioSweep:CreateTexture(nil,"OVERLAY")
+                    light:SetColorTexture(1,1,1,1)
+                    if i==1 then
+                        light:SetPoint("TOPLEFT",studioSweep,"TOPLEFT")
+                        light:SetPoint("BOTTOMRIGHT",studioSweep,"BOTTOM")
+                    else
+                        light:SetPoint("TOPLEFT",studioSweep,"TOP")
+                        light:SetPoint("BOTTOMRIGHT",studioSweep,"BOTTOMRIGHT")
+                    end
+                    if light.SetGradient then
+                        light:SetGradient("HORIZONTAL",i==1 and clear or bright,i==1 and bright or clear)
+                        light:SetBlendMode("ADD")
+                    else
+                        light:Hide()
+                    end
+                end
+            end
         end
         local label=Style.Text(surface,string.upper(caption),14,C.tabMuted,true,"display")
         label:SetJustifyH("LEFT")
@@ -1492,6 +1523,7 @@ do
             icon:ClearAllPoints()
             icon:SetSize(sourceW*scale,sourceH*scale)
             icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
+            if studioSweep then studioSweep:SetWidth(math.max(1,math.min(48,w*.24))) end
             local inset=w*.36
             local tw,th=math.max(1,w-inset-8),math.max(1,h-8)
             label:ClearAllPoints()
@@ -1518,7 +1550,8 @@ do
             end,
         })
         button.label,button.icon=label,icon
-        return {selected=selected,hover=hover,icon=icon,label=label,surface=surface,accent=accent}
+        return {selected=selected,hover=hover,icon=icon,label=label,surface=surface,
+            accent=accent,studioBorder=studioBorder,studioSweep=studioSweep}
     end
 end
 
