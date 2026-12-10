@@ -120,6 +120,88 @@ local function Gradient(t,axis,r1,g1,b1,a1,r2,g2,b2,a2)
     end
     return false
 end
+-- Dedicated Effect Colors button art. Only this inspector uses these plates;
+-- the shared font, input feedback, audio and tooltip machinery stays intact.
+local BUTTON_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\EffectColorButtons.tga"
+local function ButtonPlate(button,layer,slot)
+    local host=CreateFrame("Frame",nil,button)
+    host:SetAllPoints(button);host:EnableMouse(false)
+    host:SetFrameLevel(button:GetFrameLevel())
+    local parts={}
+    local xs,ys={0,8,56,64},{0,8,24,32}
+    local function Paint(index)
+        local ox,oy=(index%2)*64,math.floor(index/2)*32
+        for row=1,3 do for col=1,3 do
+            local t=parts[(row-1)*3+col]
+            t:SetTexCoord((ox+xs[col]+.5)/128,(ox+xs[col+1]-.5)/128,
+                (oy+ys[row]+.5)/128,(oy+ys[row+1]-.5)/128)
+        end end
+    end
+    for i=1,9 do
+        local t=host:CreateTexture(nil,layer,nil,0);t:SetTexture(BUTTON_ART)
+        if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+        if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+        parts[i]=t
+    end
+    local function Fit()
+        local w,h=button:GetWidth(),button:GetHeight()
+        local c=math.min(8,w/2,h/2)
+        local widths,heights={c,math.max(0,w-2*c),c},{c,math.max(0,h-2*c),c}
+        local y=0
+        for row=1,3 do
+            local x=0
+            for col=1,3 do
+                local t=parts[(row-1)*3+col]
+                t:ClearAllPoints();t:SetPoint("TOPLEFT",host,"TOPLEFT",x,-y)
+                t:SetSize(math.max(.01,widths[col]),math.max(.01,heights[row]))
+                t:SetShown(widths[col]>0 and heights[row]>0)
+                x=x+widths[col]
+            end
+            y=y+heights[row]
+        end
+    end
+    button:HookScript("OnSizeChanged",Fit)
+    Paint(slot);Fit()
+    host.Paint=Paint
+    return host
+end
+local function PickerButton(parent,source,opts)
+    opts=opts or {}
+    local b=CreateFrame("Button",nil,parent)
+    b:SetSize(100,30);b:RegisterForClicks("LeftButtonUp")
+    local face=ButtonPlate(b,"BACKGROUND",opts.primary and 2 or 0)
+    local hover=ButtonPlate(b,"BACKGROUND",4);hover:SetAlpha(0)
+    local flash=ButtonPlate(b,"BORDER",5);flash:SetAlpha(0)
+    local label=Style.Text(b,Tr(source),opts.fontSize or 13,C.pale)
+    b.label=label
+    local place=Style.ConstrainButtonLabel(b,label,opts.left or 7,opts.right or 7,9,true)
+    label:SetJustifyH("CENTER")
+    if ns.Localization and source~="" then ns.Localization.Bind(label,source) end
+    local selected=false
+    local function Paint()
+        face.Paint(not b:IsEnabled() and 3 or (selected and 1 or (opts.primary and 2 or 0)))
+        label:SetAlpha(b:IsEnabled() and 1 or .42)
+    end
+    function b:SetPickerSelected(on)selected=on==true;Paint()end
+    b:SetScript("OnEnter",function(self)
+        if self:IsEnabled() then ns.Motion.Fade(hover,.50,.12) end
+    end)
+    b:SetScript("OnLeave",function()ns.Motion.Fade(hover,0,.12);place(0)end)
+    b:SetScript("OnMouseDown",function(self,mouse)
+        if mouse=="LeftButton" and self:IsEnabled() then place(S.Get("reduceMotion") and 0 or -1) end
+    end)
+    b:SetScript("OnMouseUp",function()place(0)end)
+    b:HookScript("OnEnable",Paint)
+    b:HookScript("OnDisable",function()Paint();place(0);ns.Motion.Stop(hover,0);ns.Motion.Stop(flash,0)end)
+    b:HookScript("OnHide",function()place(0);ns.Motion.Stop(hover,0);ns.Motion.Stop(flash,0)end)
+    W.PressFeedback(b,hover,{hoverAlpha=.50,downHover=.30,downAlpha=.7,clickAlpha=.4,
+        flashFactory=function()return flash end})
+    if ns.Tooltips and source~="" then
+        ns.Tooltips.Bind(b,{title=function()return label:GetText() end})
+    end
+    Paint()
+    return b
+end
 function U.Create(parent,changed,closed,canEdit)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     -- The Options card is the only outer frame/header owner.
@@ -274,9 +356,7 @@ function U.Create(parent,changed,closed,canEdit)
         Style.ResizeText(row.name,13)
     end
     local function Swatch(parent,label)
-        local b=Style.Action(parent,Tr(label),"footer",{plate="studioControl",plateCorner=8,
-            studioFeedback=true,fontSize=14,text=C.pale,labelLeft=30,labelRight=7,minimumFont=9,refitOnText=true})
-        if ns.Localization then ns.Localization.Bind(b.label,label) end
+        local b=PickerButton(parent,label,{fontSize=14,left=30,right=7})
         local t=b:CreateTexture(nil,"ARTWORK");t:SetSize(16,16);t:SetPoint("LEFT",b,"LEFT",8,0)
         t:SetColorTexture(.7,.5,.25,1)
         b.swatch=t
@@ -290,9 +370,7 @@ function U.Create(parent,changed,closed,canEdit)
         swatches[i]=b
     end
     for i,x in ipairs(presets)do
-        local b=Style.Action(presetCard,Tr(x[1]),"footer",{plate="studioControl",plateCorner=7,
-            studioFeedback=true,fontSize=13,text=C.pale,labelLeft=20,labelRight=5,minimumFont=9,refitOnText=true})
-        if ns.Localization then ns.Localization.Bind(b.label,x[1]) end
+        local b=PickerButton(presetCard,x[1],{left=20,right=5})
         local chip=b:CreateTexture(nil,"ARTWORK");chip:SetSize(10,10);chip:SetPoint("LEFT",b,"LEFT",6,0)
         local rgb=S.EffectRGB(x[3]) or {1,.71,.3}
         chip:SetColorTexture(rgb[1],rgb[2],rgb[3],1)
@@ -317,7 +395,7 @@ function U.Create(parent,changed,closed,canEdit)
     end)
     hex:SetScript("OnEscapePressed",function(self)self:ClearFocus();Refresh(true)end)
     local function ListButton(list,index)
-        local b=Style.StudioAction(savedCard,"",nil,false)
+        local b=PickerButton(savedCard,"")
         local t=b:CreateTexture(nil,"ARTWORK");t:SetPoint("TOPLEFT",b,"TOPLEFT",4,-4);t:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-4,4);b.swatch=t
         b:RegisterForClicks("LeftButtonUp","RightButtonUp")
         b:SetScript("OnClick",function(_,button)
@@ -335,18 +413,13 @@ function U.Create(parent,changed,closed,canEdit)
     end
     for i=1,6 do recents[i]=ListButton("recent",i)end
     for i=1,4 do favorites[i]=ListButton("favorites",i)end
-    local pin=Style.CommandAction(savedCard,Tr("Pin color"),{compact=true})
+    local pin=PickerButton(savedCard,"Pin color")
     pin:SetScript("OnClick",function()if draft and canEdit() then draft.Pin(Current());Refresh(true);Notify()end end)
-    compare=Style.Action(savedCard,Tr("Before / after"),"footer",{plate="studioControl",plateCorner=8,
-        studioFeedback=true,fontSize=13,text=C.pale,minimumFont=9,refitOnText=true})
-    if ns.Localization then ns.Localization.Bind(compare.label,"Before / after") end
+    compare=PickerButton(savedCard,"Before / after")
     compare:SetScript("OnClick",function()if draft then draft.compare=not draft.compare;Refresh(true);Notify()end end)
-    apply=Style.CommandAction(f,Tr("Apply"),{primary=true,compact=true})
-    cancel=Style.CommandAction(f,Tr("Cancel"),{compact=true})
-    reset=Style.CommandAction(f,Tr("Reset"),{compact=true})
-    if ns.Localization then
-        ns.Localization.Bind(apply.label,"Apply");ns.Localization.Bind(cancel.label,"Cancel");ns.Localization.Bind(reset.label,"Reset")
-    end
+    apply=PickerButton(f,"Apply",{primary=true})
+    cancel=PickerButton(f,"Cancel")
+    reset=PickerButton(f,"Reset")
     local function Close()
         if not draft then if f:IsShown() then f:Hide() end;return end
         StopPick();draft=nil;preview=nil;hex:ClearFocus();W.CloseChoicesFor(scope.control)
@@ -388,18 +461,18 @@ function U.Create(parent,changed,closed,canEdit)
         if not brightness:IsDragging() then brightness:SetValue(math.floor(Val*100+.5))end
         for i,b in ipairs(presetButtons)do
             local x=presets[i]
-            b.plate:SetStyle(p.letter==x[2] and p.glow==x[3] and "studioSelected" or "studioControl")
+            b:SetPickerSelected(p.letter==x[2] and p.glow==x[3])
         end
         for i,b in ipairs(swatches)do
             local field=i==1 and "letter" or "glow";local col=S.EffectRGB(p[field]) or {1,.81,.45}
             b.swatch:SetColorTexture(col[1],col[2],col[3],1)
             b:SetEnabled(draft.scope=="intro" and (p.linked and i==1 or not p.linked and i==2) or draft.scope~="intro" and (not p.linked or i==1))
-            b.plate:SetStyle(field==draft.Target() and "studioSelected" or "studioControl")
+            b:SetPickerSelected(field==draft.Target())
         end
         PaintList(recents,draft.value.recent);PaintList(favorites,draft.value.favorites)
         local pinned=false;for _,h in ipairs(draft.value.favorites)do if h==value then pinned=true end end
         pin.label:SetText(Tr(pinned and "Unpin color" or "Pin color"));pin:SetEnabled(S.EffectHex(value)~=nil)
-        compare.plate:SetStyle(draft.compare and "studioSelected" or "studioControl")
+        compare:SetPickerSelected(draft.compare)
         note:SetText(Tr(draft.compare and "Previously applied colors · select before/after again to compare." or
             (invalid and "Enter six hexadecimal digits." or "Sample only. Very dark text is brightened for readability.")))
         apply:SetEnabled(not invalid and canEdit())
