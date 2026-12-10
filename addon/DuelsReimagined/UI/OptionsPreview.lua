@@ -161,6 +161,12 @@ function P.NewFlow(adapter)
 end
 
 -- Workbench bounds are independent of effect state and frame construction.
+function P.StageArtSize(w,h)
+    local availableW,availableH=math.max(1,w-4),math.max(1,h-4)
+    local fit=math.min(availableW/1266,availableH/725)
+    return 1266*fit,725*fit
+end
+
 function P.WorkbenchLayout(w,h,scale)
     scale=math.max(1,scale or 1)
     if w<820 or h<410 then return nil end
@@ -229,19 +235,14 @@ function P.Create(parent,onClose)
     -- The stage is decorative only. Every effect still uses its real renderer.
     local stageArt=viewport:CreateTexture(nil,"BACKGROUND",nil,2)
     stageArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\LandingArena.png")
-    stageArt:SetPoint("TOPLEFT",viewport,"TOPLEFT",2,-2)
-    stageArt:SetPoint("BOTTOMRIGHT",viewport,"BOTTOMRIGHT",-2,2)
-    stageArt:SetVertexColor(.86,.86,.86,1)
+    stageArt:SetPoint("CENTER",viewport,"CENTER")
+    stageArt:SetTexCoord(0,1,0,1)
+    stageArt:SetVertexColor(.38,.38,.38,1)
     local function FitStageArt()
-        local w,h=math.max(1,viewport:GetWidth()-4),math.max(1,viewport:GetHeight()-4)
-        local aspect=w/h
-        local source=1266/725
-        local u,v=.04,.04
-        if aspect<source then u=(1-aspect/source)/2+.02
-        else v=(1-source/aspect)/2+.02 end
-        u=math.min(.46,math.max(.04,u));v=math.min(.46,math.max(.04,v))
-        stageArt:SetTexCoord(u,1-u,v,1-v)
+        local w,h=P.StageArtSize(viewport:GetWidth(),viewport:GetHeight())
+        stageArt:SetSize(w,h)
     end
+    viewport:HookScript("OnSizeChanged",FitStageArt)
     local previewEdge=viewport:CreateTexture(nil,"ARTWORK",nil,-7)
     previewEdge:SetAllPoints(viewport);previewEdge:SetTexture(MEDIA.."DuelResultVignette.tga");previewEdge:Hide()
     local hint=Style.Text(f,Tr("Sample only · no duel activity"),11,C.muted)

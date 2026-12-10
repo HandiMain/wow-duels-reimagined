@@ -231,6 +231,30 @@ assert(press:GetAlpha()==0 and plate.r==1 and plate.g==1 and plate.b==1)
         self.assertEqual(p.count("function f.Select(k,s)"),1)
         self.assertEqual(p.count("function P.NewFlow(adapter)"),1)
 
+    def test_stage_art_fits_without_cropping_or_stretching(self):
+        p=read("UI/OptionsPreview.lua")
+        self.assertIn("stageArt:SetTexCoord(0,1,0,1)",p)
+        self.assertIn("stageArt:SetVertexColor(.38,.38,.38,1)",p)
+        self.assertIn('viewport:HookScript("OnSizeChanged",FitStageArt)',p)
+        self.assertIn("stageArt:SetSize(w,h)",p)
+        import shutil,subprocess
+        lua=shutil.which("lua5.1") or shutil.which("lua")
+        if not lua:
+            self.skipTest("Lua interpreter unavailable")
+        code="local P={}\nfunction P.StageArtSize"+p.split("function P.StageArtSize",1)[1].split("function P.WorkbenchLayout",1)[0]
+        code+="""
+for _,w in ipairs({1,80,285,550,800,1266,1600}) do
+    for _,h in ipairs({1,80,180,428,725,1000}) do
+        local x,y=P.StageArtSize(w,h)
+        assert(x>0 and y>0)
+        assert(x<=math.max(1,w-4)+.0001 and y<=math.max(1,h-4)+.0001)
+        assert(math.abs(x/y-1266/725)<.00001)
+        assert(math.abs(x-math.max(1,w-4))<.0001 or math.abs(y-math.max(1,h-4))<.0001)
+    end
+end
+"""
+        subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
+
     def test_workbench_geometry(self):
         p=read("UI/OptionsPreview.lua")
         import shutil,subprocess
