@@ -9,7 +9,7 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         self.assertIn("DuelHUDArt.png",h)
         self.assertNotIn('Artwork("shell"',h)
-        for part in ("bodyFill","sideEdge","bottomEdge","headerFace","foldedFace","sessionFace","timerFace","timerBlade"):
+        for part in ("bodyFill","sideEdge","bottomEdge","headerFace","foldedFace","timerFace","timerBlade"):
             self.assertIn('Artwork("'+part+'"',h)
         self.assertIn("f:ClearAllPoints();f:SetPoint",h)
         self.assertNotIn("S.Fill(",h)
@@ -25,17 +25,17 @@ class DuelHUDTests(unittest.TestCase):
         import struct
         h=read("UI/DuelHUD.lua")
         data=(ROOT/"Media/Skin/DuelHUDGarnetParts.tga").read_bytes()
-        self.assertEqual(len(data),18+256*128*4)
+        self.assertEqual(len(data),18+512*256*4)
         self.assertEqual(data[2],2)
-        self.assertEqual(struct.unpack("<HH",data[12:16]),(256,128))
+        self.assertEqual(struct.unpack("<HH",data[12:16]),(512,256))
         self.assertEqual(data[16:18],bytes((32,40)))
-        def alpha(x,y): return data[18+(y*256+x)*4+3]
+        def alpha(x,y): return data[18+(y*512+x)*4+3]
         self.assertEqual(alpha(0,0),0)
-        self.assertEqual(alpha(96,19),255)
-        self.assertEqual(alpha(0,56),0)
-        for x,y in ((12,111),(40,111),(68,111),(148,112)):
+        self.assertEqual(alpha(192,38),255)
+        self.assertEqual(alpha(0,111),0)
+        for x,y in ((24,222),(80,222),(136,222)):
             self.assertEqual(alpha(x,y),255)
-        self.assertIn("local atlasWidth,atlasHeight=prestige and 256",h)
+        self.assertIn("local atlasWidth,atlasHeight=prestige and 512",h)
         self.assertIn('local normal=value=="Challenge Target" and "challenge" or "normal"',h)
         self.assertIn('local cap=height*20/28',h)
         self.assertIn('Region(tex,style..(i==2 and "Mid" or "Cap"),i==3)',h)
@@ -218,7 +218,8 @@ class DuelHUDTests(unittest.TestCase):
     def test_session_panel_is_gated_and_uses_shared_layout(self):
         h,o,s=read("UI/DuelHUD.lua"),read("UI/Options.lua"),read("Core/CompetitiveStorage.lua")
         self.assertNotIn('SESSION PREVIEW - SIMULATED',h)
-        self.assertIn('Artwork("sessionFace",14,0,WIDTH-28,98,"BACKGROUND")',h)
+        self.assertNotIn('Artwork("sessionFace"',h)
+        self.assertIn('Rect(20,0,296,1,.48,.32,.16,.45)',h)
         self.assertIn('sessionHeading:SetText(H.PresentationText("CURRENT SESSION"))',h)
         self.assertIn('store.ReadSessionStats(Plain(GetServerTime))',h)
         self.assertIn('Duel recording not enabled yet',h)

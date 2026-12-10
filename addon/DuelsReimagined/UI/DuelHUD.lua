@@ -33,17 +33,17 @@ local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local PREMIUM="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png"
 local HEALTH_FILL="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthFill.png"
 local HEALTH_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthMask.png"
--- Garnet shell extracted from the approved in-game concept. The full-width
+-- Full-color garnet shell refined from the approved in-game concept. The full-width
 -- title and footer retain the cloth sweep and sculpted crests; only the
 -- side rails and neutral body stretch as the existing layout changes height.
 local GARNET="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDGarnetParts.tga"
 local prestigeArt={
-    headerFace={0,0,192,35},bottomEdge={0,37,192,20},
-    foldedFace={0,59,192,35},sideEdge={196,0,12,2},rightEdge={196,0,12,2},
-    bodyFill={210,0,4,24},sessionFace={100,96,96,32},
-    normalCap={0,97,20,28},normalMid={22,97,4,28},
-    selectedCap={28,97,20,28},selectedMid={50,97,4,28},
-    challengeCap={56,97,20,28},challengeMid={78,97,4,28}}
+    headerFace={0,0,384,70},bottomEdge={0,72,384,40},
+    foldedFace={0,114,384,70},sideEdge={392,0,24,4},rightEdge={392,0,24,4},
+    bodyFill={420,0,8,48},
+    normalCap={0,194,40,56},normalMid={44,194,8,56},
+    selectedCap={56,194,40,56},selectedMid={100,194,8,56},
+    challengeCap={112,194,40,56},challengeMid={156,194,8,56}}
 -- Native health track, timer and red forfeit retain the original artwork.
 local premiumArt={
     timerFace={26,82,142,76},timerBlade={172,82,103,32},
@@ -56,7 +56,7 @@ end
 local function Region(t,key,flip)
     local prestige,premium=prestigeArt[key],premiumArt[key]
     local a=prestige or premium or assert(art[key])
-    local atlasWidth,atlasHeight=prestige and 256 or premium and 1024 or 512,prestige and 128 or 512
+    local atlasWidth,atlasHeight=prestige and 512 or premium and 1024 or 512,prestige and 256 or 512
     t:SetTexture(prestige and GARNET or premium and PREMIUM or ATLAS)
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
@@ -637,8 +637,8 @@ end
 local sessionPanel=CreateFrame("Frame",nil,content)
 sessionPanel:SetSize(WIDTH,104);sessionPanel:Hide()
 surface=sessionPanel
--- The label-free session plate sits behind the original live statistics.
-Artwork("sessionFace",14,0,WIDTH-28,98,"BACKGROUND")
+-- Session stats sit directly on the widget face; only a quiet separator.
+Rect(20,0,296,1,.48,.32,.16,.45)
 local sessionHeading=Label("CURRENT SESSION",11,C.pale,20,5,296,17)
 local sessionValues={}
 for i,name in ipairs({"Duels","Wins","Losses","Rating"}) do
