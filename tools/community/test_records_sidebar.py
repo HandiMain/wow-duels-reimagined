@@ -9,7 +9,7 @@ A = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 class RecordsSidebar(unittest.TestCase):
     def test_artwork(self):
         for name, dimensions, sha in (
-            ("RecordsRail.png", (512, 2048), "fe19a976923321481ef23b7eb67fca4824a240c9"),
+            ("RecordsRail.png", (512, 2048), "e0452a82f87a65a87548ee1d56731a86d1c11110"),
             ("RecordsSelected.png", (256, 128), "30f37919b10649b412375bacd839471dc35771a2"),
             ("UnifiedMenuIcons.png", (256, 256), "01ca90b17000d305247b724f5d1c07f87c8da657"),
         ):
