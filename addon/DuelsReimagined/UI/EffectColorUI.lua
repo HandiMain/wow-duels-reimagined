@@ -30,6 +30,14 @@ local function HSV(r,g,b)
     return h/6,hi>0 and d/hi or 0,hi
 end
 local function Clamp(v)return math.max(0,math.min(1,v))end
+-- Fine tuning and the square edit the same HSV color, not new saved fields.
+function U.ComposeColor(h,s,v)
+    return Hex(RGB(Clamp(h),Clamp(s),Clamp(v)))
+end
+function U.ColorComponents(value)
+    local rgb=S.EffectRGB(value) or {1,.81,.45}
+    return HSV(rgb[1],rgb[2],rgb[3])
+end
 function U.NewDraft(context)
     local D={original=S.GetEffectColors(context),context=context,scope="countdown",target="letter",compare=false}
     D.value=S.ValidateEffectColors(D.original)
@@ -114,13 +122,24 @@ local function Gradient(t,axis,r1,g1,b1,a1,r2,g2,b2,a2)
 end
 function U.Create(parent,changed,closed,canEdit)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
-    Style.Fill(f,{.018,.015,.013,1});Style.Plate(f,"studioCard",{corner=10})
-    local header=CreateFrame("Frame",nil,f);header:SetPoint("TOPLEFT",f,"TOPLEFT",5,-5);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-5,-5);header:SetHeight(34)
-    Style.LitBand(header,{.12,.065,.023,1},{brightness=.16,edge=C.goldDim})
-    local title=Style.Text(header,Tr("Effect Colors"),18,C.pale);title:SetPoint("LEFT",header,"LEFT",10,0)
+    -- The Options card is the only outer frame/header owner.
+    local header=CreateFrame("Frame",nil,f)
+    header:SetPoint("TOPLEFT",f,"TOPLEFT",1,-1);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-1,-1);header:SetHeight(34)
+    Style.CommandCardSkin(f,header)
+    local function Label(parent,source,size,color)
+        local text=Style.Text(parent,Tr(source),size,color)
+        if ns.Localization then ns.Localization.Bind(text,source) end
+        return text
+    end
+    local icon=Style.CategoryGlyph(header,0,26,false)
+    icon:SetPoint("LEFT",header,"LEFT",10,0)
+    local title=Label(header,"Effect Colors",18,C.pale)
+    title:SetPoint("LEFT",icon,"RIGHT",6,0)
+    title:SetPoint("RIGHT",header,"RIGHT",-10,0)
+    title:SetJustifyH("LEFT")
     local scroll=CreateFrame("ScrollFrame",nil,f);scroll:EnableMouseWheel(true)
     local body=CreateFrame("Frame",nil,scroll);body:SetSize(1,1);scroll:SetScrollChild(body)
-    local bar=W.ScrollBar(scroll,function()return scroll:GetHeight(),body:GetHeight(),scroll:GetVerticalScroll()end,function(v)scroll:SetVerticalScroll(v)end,{})
+    local bar=W.ScrollBar(scroll,function()return scroll:GetHeight(),body:GetHeight(),scroll:GetVerticalScroll()end,function(v)scroll:SetVerticalScroll(v)end,{command=true})
     local function ClampScroll()
         scroll:SetVerticalScroll(math.max(0,math.min(scroll:GetVerticalScroll(),body:GetHeight()-scroll:GetHeight())))
         bar:Refresh()
@@ -128,18 +147,45 @@ function U.Create(parent,changed,closed,canEdit)
     scroll:SetScript("OnVerticalScroll",function()bar:Refresh()end)
     scroll:SetScript("OnMouseWheel",function(_,d)scroll:SetVerticalScroll(math.max(0,math.min(body:GetHeight()-scroll:GetHeight(),scroll:GetVerticalScroll()-d*40)));bar:Refresh();W.CloseChoices()end)
     local draft,preview,updating
-    local scope,link,intensity,hue,hex,apply,cancel,reset,compare
+    local scope,link,intensity,hue,saturation,brightness,hex,apply,cancel,reset,compare
     local swatches,presetButtons,recents,favorites={},{},{},{}
-    local pickerTitle=Style.Text(body,Tr("Color presets"),13,C.gold)
+    local function Section(source,slot)
+        local card=CreateFrame("Frame",nil,body)
+        local band=CreateFrame("Frame",nil,card)
+        band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1);band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1);band:SetHeight(28)
+        Style.CommandCardSkin(card,band)
+        local glyph=Style.CategoryGlyph(band,slot,21,false)
+        glyph:SetPoint("LEFT",band,"LEFT",8,0)
+        local heading=Label(band,source,14,C.pale)
+        heading:SetPoint("LEFT",glyph,"RIGHT",5,0);heading:SetPoint("RIGHT",band,"RIGHT",-8,0)
+        heading:SetJustifyH("LEFT")
+        return card
+    end
+    local presetCard=Section("Color presets",0)
+    local channelCard=Section("Channel selection",3)
+    local colorCard=Section("Main color",0)
+    local tuningCard=Section("Fine tuning",1)
+    local savedCard=Section("Saved swatches",2)
     local note=Style.Text(body,"",11,C.muted);note:SetWordWrap(true)
-    local recentTitle=Style.Text(body,Tr("Recent colors"),12,C.gold)
-    local favoriteTitle=Style.Text(body,Tr("Favorites"),12,C.gold)
-    local square=CreateFrame("Frame",nil,body);square:EnableMouse(true)
+    local recentTitle=Label(savedCard,"Recent colors",12,C.gold)
+    local favoriteTitle=Label(savedCard,"Favorites",12,C.gold)
+    -- Separate the interactive pad from its frame, leaving no colored
+    -- pixels outside the rounded border. The existing gradient fallback stays.
+    local squareFrame=CreateFrame("Frame",nil,colorCard)
+    Style.Plate(squareFrame,"studioControl",{corner=6,center=false,layer="OVERLAY"})
+    local square=CreateFrame("Frame",nil,squareFrame);square:EnableMouse(true)
+    square:SetPoint("TOPLEFT",squareFrame,"TOPLEFT",4,-4);square:SetPoint("BOTTOMRIGHT",squareFrame,"BOTTOMRIGHT",-4,4)
     local fill=square:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints(square)
     local white=square:CreateTexture(nil,"ARTWORK",nil,0);white:SetAllPoints(square);white:SetColorTexture(1,1,1,1)
     local black=square:CreateTexture(nil,"ARTWORK",nil,1);black:SetAllPoints(square);black:SetColorTexture(0,0,0,1)
     local squareOK=Gradient(white,"HORIZONTAL",1,1,1,1,1,1,1,0) and Gradient(black,"VERTICAL",0,0,0,1,0,0,0,0)
-    local marker=square:CreateTexture(nil,"OVERLAY");marker:SetColorTexture(1,1,1,1);marker:SetSize(7,7)
+    local marker=CreateFrame("Frame",nil,square);marker:SetSize(12,12);marker:EnableMouse(false)
+    for _,spec in ipairs({{"TOP",1,5,0,0},{"BOTTOM",1,5,0,0},{"LEFT",5,1,0,0},{"RIGHT",5,1,0,0}})do
+        local shadow=marker:CreateTexture(nil,"OVERLAY",nil,1)
+        shadow:SetColorTexture(0,0,0,.9);shadow:SetSize(spec[2]+2,spec[3]+2);shadow:SetPoint(spec[1],marker,spec[1],0,0)
+        local line=marker:CreateTexture(nil,"OVERLAY",nil,2)
+        line:SetColorTexture(1,1,1,1);line:SetSize(spec[2],spec[3]);line:SetPoint(spec[1],marker,spec[1],0,0)
+    end
     local H,Sat,Val=0,0,1
     local function Current()
         if not draft then return nil end
@@ -154,62 +200,110 @@ function U.Create(parent,changed,closed,canEdit)
         if not draft or not canEdit() or not draft.SetColor(value) then return end
         Refresh(true);Notify()
     end
+    local function SetHSV(h,s,v)
+        if not draft or updating or not canEdit() then return end
+        h,s,v=Clamp(h),Clamp(s),Clamp(v)
+        if H==h and Sat==s and Val==v and not draft.compare then return end
+        H,Sat,Val=h,s,v
+        if not draft.SetColor(U.ComposeColor(H,Sat,Val)) then return end
+        -- Preserve the exact cursor/slider values, including hue at black
+        -- or zero saturation, instead of round-tripping through 8-bit hex.
+        Refresh(true,true);Notify()
+    end
     local function Pick()
         if not draft or not squareOK or not canEdit() then return end
         local ok,x,y=pcall(GetCursorPosition)
         if not ok or type(x)~="number" or type(y)~="number" then return end
         local sc,left,bottom=square:GetEffectiveScale(),square:GetLeft(),square:GetBottom()
         if not sc or sc<=0 or not left or not bottom or square:GetWidth()<=0 or square:GetHeight()<=0 then return end
-        Sat=Clamp((x/sc-left)/square:GetWidth());Val=Clamp((y/sc-bottom)/square:GetHeight())
-        SetColor(Hex(RGB(H,Sat,Val)))
+        SetHSV(H,(x/sc-left)/square:GetWidth(),(y/sc-bottom)/square:GetHeight())
     end
-    square:SetScript("OnMouseDown",function(_,button)if button=="LeftButton" then Pick() end end)
-    square:SetScript("OnMouseUp",function(_,button)if button=="LeftButton" then Pick() end end)
+    local function StopPick()square:SetScript("OnUpdate",nil)end
+    square:SetScript("OnMouseDown",function(_,button)
+        if button~="LeftButton" or not squareOK or not canEdit() then return end
+        Pick()
+        square:SetScript("OnUpdate",function()
+            if not draft or not canEdit() or not IsMouseButtonDown or not IsMouseButtonDown("LeftButton") then StopPick();return end
+            Pick()
+        end)
+    end)
+    square:SetScript("OnMouseUp",function(_,button)if button=="LeftButton" then StopPick();Pick()end end)
+    square:HookScript("OnHide",StopPick)
     scope=W.ChoiceRow(body,"Effect","Choose which cosmetic effect to preview.",function(v)
         if draft and canEdit() then draft.scope=v;draft.compare=false;Refresh(true);Notify()end
     end,nil,false)
-    link=W.ToggleRow(body,"Link lettering and glow","Use one color for lettering and decorative energy.",function(v)
+    link=W.ToggleRow(channelCard,"Link lettering and glow","Use one color for lettering and decorative energy.",function(v)
         if draft and canEdit() then local p=draft.Palette();p.linked=v;if v then p.glow=p.letter end;draft.compare=false;Refresh(true);Notify()end
     end)
-    intensity=W.SliderRow(body,"Intensity","Relative strength of decorative light, never above the original.",0,100,5,function(v)
+    intensity=W.SliderRow(colorCard,"Intensity","Relative strength of decorative light, never above the original.",0,100,5,function(v)
         if draft and canEdit() then draft.Palette().intensity=v;draft.compare=false;Notify()end
     end,nil,function(v)return v.."%"end,true)
-    hue=W.SliderRow(body,"Hue","Select a color family, then choose saturation and brightness.",0,359,1,function(v)
-        if draft and canEdit() then H=v/360;SetColor(Hex(RGB(H,Sat,Val)))end
+    hue=W.SliderRow(colorCard,"Hue","Select a color family, then choose saturation and brightness.",0,359,1,function(v)
+        SetHSV(v/360,Sat,Val)
     end,nil,function(v)return tostring(v)end,true)
-    for _,row in ipairs({scope,link,intensity,hue})do
+    saturation=W.SliderRow(tuningCard,"Saturation","Adjust color saturation.",0,100,1,function(v)
+        SetHSV(H,v/100,Val)
+    end,nil,function(v)return v.."%"end,true)
+    brightness=W.SliderRow(tuningCard,"Brightness","Adjust color brightness.",0,100,1,function(v)
+        SetHSV(H,Sat,v/100)
+    end,nil,function(v)return v.."%"end,true)
+    -- Paint only the Hue track. Dragging, thumb, keyboard and wheel still
+    -- belong to the existing shared slider.
+    local hueSegments={}
+    hue.fill:Hide()
+    for i=1,6 do
+        local t=hue.slider:CreateTexture(nil,"ARTWORK",nil,2)
+        local r1,g1,b1=RGB((i-1)/6,1,1)
+        local r2,g2,b2=RGB(i/6,1,1)
+        t:SetColorTexture(r1,g1,b1,1)
+        Gradient(t,"HORIZONTAL",r1,g1,b1,1,r2,g2,b2,1)
+        hueSegments[i]=t
+    end
+    local function FitHueTrack()
+        local w=math.max(1,hue.slider:GetWidth())
+        for i,t in ipairs(hueSegments)do
+            t:ClearAllPoints()
+            t:SetPoint("LEFT",hue.slider,"LEFT",(i-1)*w/6,0)
+            t:SetSize(w/6,4)
+        end
+    end
+    for _,row in ipairs({scope,link,intensity,hue,saturation,brightness})do
         if W.LocalizeRow then W.LocalizeRow(row) end
         row.optionsDense=true
         if row.UseStudioChrome then row:UseStudioChrome() end
         Style.ResizeText(row.name,13)
     end
     local function Swatch(parent,label)
-        local b=Style.StudioAction(parent,Tr(label),nil,false)
-        local t=b:CreateTexture(nil,"ARTWORK");t:SetSize(18,18);t:SetPoint("LEFT",b,"LEFT",7,0)
+        local b=Style.Action(parent,Tr(label),"footer",{plate="studioControl",plateCorner=8,
+            studioFeedback=true,fontSize=14,text=C.pale,labelLeft=30,labelRight=7,minimumFont=9,refitOnText=true})
+        if ns.Localization then ns.Localization.Bind(b.label,label) end
+        local t=b:CreateTexture(nil,"ARTWORK");t:SetSize(16,16);t:SetPoint("LEFT",b,"LEFT",8,0)
         t:SetColorTexture(.7,.5,.25,1)
         b.swatch=t
         return b
     end
     for i,field in ipairs({"letter","glow"})do
-        local b=Swatch(body,field=="letter" and "Text" or "Glow")
+        local b=Swatch(channelCard,field=="letter" and "Text" or "Glow")
         b:SetScript("OnClick",function()
             if draft and canEdit() then draft.target=field;draft.compare=false;Refresh(true);Notify()end
         end)
         swatches[i]=b
     end
     for i,x in ipairs(presets)do
-        local b=Style.StudioAction(body,Tr(x[1]),nil,false)
-        local chip=b:CreateTexture(nil,"ARTWORK");chip:SetSize(9,9);chip:SetPoint("LEFT",b,"LEFT",4,0)
+        local b=Style.Action(presetCard,Tr(x[1]),"footer",{plate="studioControl",plateCorner=7,
+            studioFeedback=true,fontSize=13,text=C.pale,labelLeft=20,labelRight=5,minimumFont=9,refitOnText=true})
+        if ns.Localization then ns.Localization.Bind(b.label,x[1]) end
+        local chip=b:CreateTexture(nil,"ARTWORK");chip:SetSize(10,10);chip:SetPoint("LEFT",b,"LEFT",6,0)
         local rgb=S.EffectRGB(x[3]) or {1,.71,.3}
         chip:SetColorTexture(rgb[1],rgb[2],rgb[3],1)
         b:SetScript("OnClick",function()if draft and canEdit() then draft.Preset(i);Refresh(true);Notify()end end)
         presetButtons[i]=b
     end
-    local hexLabel=Style.Text(body,"HEX",12,C.gold)
-    hex=CreateFrame("EditBox",nil,body);hex:SetAutoFocus(false);hex:SetMaxLetters(7)
+    local hexLabel=Style.Text(colorCard,"HEX",12,C.gold)
+    hex=CreateFrame("EditBox",nil,colorCard);hex:SetAutoFocus(false);hex:SetMaxLetters(7)
     hex:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",13,"");Style.BindFont(hex,13)
     hex:SetTextColor(unpack(C.text));hex:SetJustifyH("CENTER")
-    Style.Fill(hex,C.body);Style.Border(hex,C.goldDim)
+    Style.Plate(hex,"glassDropdownPanel",{cornerX=14,cornerY=8,layer="BACKGROUND",sublevel=1})
     local invalid=false
     hex:SetScript("OnTextChanged",function(self,userInput)
         if updating or not userInput or not draft then return end
@@ -223,7 +317,7 @@ function U.Create(parent,changed,closed,canEdit)
     end)
     hex:SetScript("OnEscapePressed",function(self)self:ClearFocus();Refresh(true)end)
     local function ListButton(list,index)
-        local b=Style.StudioAction(body,"",nil,false)
+        local b=Style.StudioAction(savedCard,"",nil,false)
         local t=b:CreateTexture(nil,"ARTWORK");t:SetPoint("TOPLEFT",b,"TOPLEFT",4,-4);t:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-4,4);b.swatch=t
         b:RegisterForClicks("LeftButtonUp","RightButtonUp")
         b:SetScript("OnClick",function(_,button)
@@ -241,14 +335,21 @@ function U.Create(parent,changed,closed,canEdit)
     end
     for i=1,6 do recents[i]=ListButton("recent",i)end
     for i=1,4 do favorites[i]=ListButton("favorites",i)end
-    local pin=Style.StudioAction(body,Tr("Pin color"),nil,false)
+    local pin=Style.CommandAction(savedCard,Tr("Pin color"),{compact=true})
     pin:SetScript("OnClick",function()if draft and canEdit() then draft.Pin(Current());Refresh(true);Notify()end end)
-    compare=Style.StudioAction(body,Tr("Before / after"),nil,false)
+    compare=Style.Action(savedCard,Tr("Before / after"),"footer",{plate="studioControl",plateCorner=8,
+        studioFeedback=true,fontSize=13,text=C.pale,minimumFont=9,refitOnText=true})
+    if ns.Localization then ns.Localization.Bind(compare.label,"Before / after") end
     compare:SetScript("OnClick",function()if draft then draft.compare=not draft.compare;Refresh(true);Notify()end end)
-    apply=Style.StudioAction(f,Tr("Apply"),nil,true);cancel=Style.StudioAction(f,Tr("Cancel"),nil,false);reset=Style.StudioAction(f,Tr("Reset"),nil,false)
+    apply=Style.CommandAction(f,Tr("Apply"),{primary=true,compact=true})
+    cancel=Style.CommandAction(f,Tr("Cancel"),{compact=true})
+    reset=Style.CommandAction(f,Tr("Reset"),{compact=true})
+    if ns.Localization then
+        ns.Localization.Bind(apply.label,"Apply");ns.Localization.Bind(cancel.label,"Cancel");ns.Localization.Bind(reset.label,"Reset")
+    end
     local function Close()
         if not draft then if f:IsShown() then f:Hide() end;return end
-        draft=nil;preview=nil;hex:ClearFocus();W.CloseChoicesFor(scope.control)
+        StopPick();draft=nil;preview=nil;hex:ClearFocus();W.CloseChoicesFor(scope.control)
         f:Hide();closed()
     end
     function f.Cancel()Close()end
@@ -267,21 +368,28 @@ function U.Create(parent,changed,closed,canEdit)
             if rgb then b.swatch:SetColorTexture(rgb[1],rgb[2],rgb[3],1)end
         end
     end
-    Refresh=function(rewrite)
+    Refresh=function(rewrite,keepHSV)
         if not draft then return end
         updating=true
         local p=draft.Palette()
         local value=Current()
-        local rgb=S.EffectRGB(value) or {1,.81,.45}
-        local h,sat,val=HSV(rgb[1],rgb[2],rgb[3])
-        if sat>0 and val>0 then H=h end
-        Sat,Val=sat,val
+        if not keepHSV then
+            local h,sat,val=U.ColorComponents(value)
+            if sat>0 and val>0 then H=h end
+            Sat,Val=sat,val
+        end
         local r,g,b=RGB(H,1,1);fill:SetColorTexture(r,g,b,1)
         marker:ClearAllPoints();marker:SetPoint("CENTER",square,"BOTTOMLEFT",Sat*square:GetWidth(),Val*square:GetHeight())
         if rewrite then hex:SetText(value=="default" and "Default" or value);invalid=false end
         scope:SetChoices(Choices(draft.context=="countdown" and {modes[1],modes[2]} or modes),draft.scope);link:SetChecked(p.linked)
         if not intensity:IsDragging() then intensity:SetValue(p.intensity)end
-        if not hue:IsDragging() then hue:SetValue(math.floor(H*359+.5))end
+        if not hue:IsDragging() then hue:SetValue(math.min(359,math.floor(H*360+.5)))end
+        if not saturation:IsDragging() then saturation:SetValue(math.floor(Sat*100+.5))end
+        if not brightness:IsDragging() then brightness:SetValue(math.floor(Val*100+.5))end
+        for i,b in ipairs(presetButtons)do
+            local x=presets[i]
+            b.plate:SetStyle(p.letter==x[2] and p.glow==x[3] and "studioSelected" or "studioControl")
+        end
         for i,b in ipairs(swatches)do
             local field=i==1 and "letter" or "glow";local col=S.EffectRGB(p[field]) or {1,.81,.45}
             b.swatch:SetColorTexture(col[1],col[2],col[3],1)
@@ -299,51 +407,138 @@ function U.Create(parent,changed,closed,canEdit)
     end
     function f.Open(context)
         if not canEdit() then return false end
-        draft=U.NewDraft(context);invalid=false;f:Show();f.Layout();Refresh(true);Notify();return true
+        draft=U.NewDraft(context);invalid=false;H,Sat,Val=0,0,1
+        f:Show();scroll:SetVerticalScroll(0);f.Layout();Refresh(true);Notify();return true
     end
     function f.Layout()
         local w,h=f:GetWidth(),f:GetHeight()
         if w<=1 or h<=1 then return end
-        scroll:ClearAllPoints();scroll:SetPoint("TOPLEFT",f,"TOPLEFT",8,-43);scroll:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-9,44)
-        local width=math.max(1,w-33);body:SetWidth(width)
-        local y=4
-        local function Row(r)
-            At(r,body,0,y,width,32);r:LayoutForWidth(width,true,true);y=y+r:GetHeight()+3
+        scroll:ClearAllPoints()
+        scroll:SetPoint("TOPLEFT",f,"TOPLEFT",8,-43);scroll:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-19,46)
+        local width=math.max(1,w-27);body:SetWidth(width)
+        local y=3
+        local pad,gap=8,7
+        local inner=math.max(1,width-2*pad)
+        local function Row(r,parent,x,top,rw)
+            At(r,parent,x,top,rw,32);r:LayoutForWidth(rw,true,true)
+            if r.slider then
+                local sw=math.min(220,math.floor(rw*.36))
+                r.name:ClearAllPoints()
+                r.name:SetWordWrap(true)
+                if rw<200 then
+                    r.name:SetPoint("TOPLEFT",r,"TOPLEFT",1,-4)
+                    r.name:SetWidth(math.max(1,rw-4));r.name:SetHeight(0)
+                    local labelH=math.max(17,math.ceil(r.name:GetStringHeight() or 0))
+                    r.name:SetHeight(labelH);r:SetHeight(labelH+30)
+                    r.slider:ClearAllPoints();r.slider:SetWidth(math.max(1,rw-60))
+                    r.slider:SetPoint("BOTTOMRIGHT",r,"BOTTOMRIGHT",-55,0)
+                else
+                    r.name:SetPoint("LEFT",r,"LEFT",1,0)
+                    r.name:SetWidth(math.max(1,rw-sw-62));r.name:SetHeight(0)
+                    r:SetHeight(math.max(32,math.ceil(r.name:GetStringHeight() or 0)+8))
+                    r.slider:SetWidth(sw)
+                end
+            elseif r==link then
+                r.name:SetWordWrap(true);r.name:SetHeight(0)
+                r:SetHeight(math.max(32,math.ceil(r.name:GetStringHeight() or 0)+12))
+            elseif r==scope and rw<260 and r.LayoutInspector then
+                r:LayoutInspector(rw)
+            end
+            return top+r:GetHeight()+3
         end
-        Row(scope)
-        At(pickerTitle,body,0,y,width,20);y=y+23
-        local pw=(width-8)/3
-        for i,b in ipairs(presetButtons)do At(b,body,((i-1)%3)*(pw+4),y+math.floor((i-1)/3)*30,pw,26)end
-        y=y+64
-        At(swatches[1],body,0,y,(width-6)/2,28);At(swatches[2],body,(width+6)/2,y,(width-6)/2,28);y=y+32
-        Row(link)
-        if squareOK then
-            local sh=math.min(112,math.max(62,width*.42));At(square,body,0,y,width,sh);square:Show();y=y+sh+5
-        else square:Hide()end
-        Row(hue)
-        At(hexLabel,body,0,y,48,26);At(hex,body,52,y,math.max(60,width-52),26);y=y+30
-        Row(intensity)
-        At(recentTitle,body,0,y,width,18);y=y+20
-        local size=math.min(27,(width-20)/6)
-        for i,b in ipairs(recents)do At(b,body,(i-1)*(size+4),y,size,size)end
-        y=y+size+7
-        At(favoriteTitle,body,0,y,width,18);y=y+20
-        for i,b in ipairs(favorites)do At(b,body,(i-1)*(size+4),y,size,size)end
-        At(pin,body,4*(size+4),y,math.max(1,width-4*(size+4)),size);y=y+size+8
-        At(compare,body,0,y,width,28);y=y+32
-        At(note,body,0,y,width,48);y=y+51
+        local function Begin(card)
+            At(card,body,0,y,width,40)
+            return 35
+        end
+        local function Finish(card,top)
+            card:SetHeight(top+pad);y=y+card:GetHeight()+gap
+        end
+        y=Row(scope,body,1,y,width-2)+2
+
+        local top=Begin(presetCard)
+        local columns=inner>=252 and 3 or 2
+        local pw=(inner-(columns-1)*4)/columns
+        for i,b in ipairs(presetButtons)do
+            At(b,presetCard,pad+((i-1)%columns)*(pw+4),top+math.floor((i-1)/columns)*31,pw,27)
+        end
+        top=top+math.ceil(#presetButtons/columns)*31-4
+        Finish(presetCard,top)
+
+        top=Begin(channelCard)
+        local half=(inner-6)/2
+        At(swatches[1],channelCard,pad,top,half,30);At(swatches[2],channelCard,pad+half+6,top,half,30)
+        top=Row(link,channelCard,pad,top+36,inner)
+        Finish(channelCard,top)
+
+        top=Begin(colorCard)
+        local colorX,colorWidth=pad,inner
+        local split=squareOK and inner>=350
+        if split then
+            colorWidth=math.max(205,math.floor(inner*.55))
+            colorX=pad+inner-colorWidth
+        elseif squareOK then
+            local sh=math.min(150,math.max(86,math.floor(inner*.42)))
+            At(squareFrame,colorCard,pad,top,inner,sh);squareFrame:Show();top=top+sh+6
+        else squareFrame:Hide()end
+        local startColor=top
+        top=Row(hue,colorCard,colorX,top,colorWidth);FitHueTrack()
+        At(hexLabel,colorCard,colorX,top,42,28)
+        At(hex,colorCard,colorX+46,top,math.max(1,colorWidth-46),28);top=top+33
+        top=Row(intensity,colorCard,colorX,top,colorWidth)
+        if split then
+            At(squareFrame,colorCard,pad,startColor,inner-colorWidth-8,top-startColor-3)
+            squareFrame:Show()
+        end
+        Finish(colorCard,top)
+
+        top=Begin(tuningCard)
+        top=Row(saturation,tuningCard,pad,top,inner)
+        top=Row(brightness,tuningCard,pad,top,inner)
+        Finish(tuningCard,top)
+
+        top=Begin(savedCard)
+        if inner>=350 then
+            local left=math.floor((inner-10)*.54)
+            local right=inner-left-10
+            local rx=pad+left+10
+            local size=math.max(1,math.min(27,math.floor((left-20)/6),math.floor((right-12)/4)))
+            At(recentTitle,savedCard,pad,top,left,20)
+            At(favoriteTitle,savedCard,rx,top,right,20);top=top+23
+            for i,b in ipairs(recents)do At(b,savedCard,pad+(i-1)*(size+4),top,size,size)end
+            for i,b in ipairs(favorites)do At(b,savedCard,rx+(i-1)*(size+4),top,size,size)end
+            top=top+size+8
+            At(compare,savedCard,pad,top,left,28);At(pin,savedCard,rx,top,right,28);top=top+28
+        else
+            local size=math.max(1,math.min(30,math.floor((inner-20)/6)))
+            At(recentTitle,savedCard,pad,top,inner,20);top=top+23
+            for i,b in ipairs(recents)do At(b,savedCard,pad+(i-1)*(size+4),top,size,size)end
+            top=top+size+7
+            At(favoriteTitle,savedCard,pad,top,inner,20);top=top+23
+            for i,b in ipairs(favorites)do At(b,savedCard,pad+(i-1)*(size+4),top,size,size)end
+            local pinWidth=inner-4*(size+4)
+            if pinWidth>=74 then
+                At(pin,savedCard,pad+4*(size+4),top,pinWidth,size);top=top+size+8
+            else
+                top=top+size+5;At(pin,savedCard,pad,top,inner,27);top=top+33
+            end
+            At(compare,savedCard,pad,top,inner,29);top=top+29
+        end
+        Finish(savedCard,top)
+        At(note,body,4,y,width-8,48);y=y+51
         body:SetHeight(y)
-        local bw=(w-24)/3
+
+        local bw=math.max(1,(w-32)/3)
         for i,b in ipairs({apply,cancel,reset})do
-            b:ClearAllPoints();b:SetSize(bw,29);b:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",8+(i-1)*(bw+4),8)
+            b:ClearAllPoints();b:SetSize(bw,30);b:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",12+(i-1)*(bw+4),8)
         end
         if scroll.UpdateScrollChildRect then scroll:UpdateScrollChildRect()end
         ClampScroll()
-        if draft then Refresh(false)end
+        if draft then Refresh(false,true)end
     end
     f:SetScript("OnSizeChanged",f.Layout)
     f:SetScript("OnHide",function()
-        if draft then draft=nil;preview=nil;hex:ClearFocus();W.CloseChoicesFor(scope.control);f:Hide();closed()end
+        StopPick()
+        if draft then draft=nil;preview=nil;hex:ClearFocus();W.CloseChoicesFor(scope.control);closed()end
     end)
     return f
 end

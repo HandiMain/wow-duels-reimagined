@@ -582,6 +582,11 @@ function P.Create(parent,onClose)
             button:SetSelected(kind==choice.key)
         end
         local x,y,sw=g.stageX,g.top,g.stage
+        local colorsOpen=colorEditor and colorEditor:IsShown()
+        -- Give the color inspector more working room only while it is open.
+        -- Retain at least 330 pixels of live stage whenever that space exists.
+        local colorExtra=colorsOpen and math.max(0,math.min(108,460-g.inspector,sw-330)) or 0
+        sw=sw-colorExtra
         if kind=="flow" then sw=sw+g.inspector+10 end
         previewLabel:ClearAllPoints();previewLabel:SetPoint("TOPLEFT",f,"TOPLEFT",x+5,-y-5)
         previewLabel:SetSize(85,26)
@@ -619,11 +624,10 @@ function P.Create(parent,onClose)
         editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)
         editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-24,g.bottom)
         editorBody:SetWidth(g.inspector)
-        local colorsOpen=colorEditor and colorEditor:IsShown()
         editor:SetShown(kind~="flow" and not colorsOpen)
         if colorsOpen then
             colorEditor:ClearAllPoints()
-            colorEditor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)
+            colorEditor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX-colorExtra,-g.top)
             colorEditor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12,g.bottom)
             colorEditor.Layout()
         end
