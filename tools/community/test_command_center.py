@@ -131,6 +131,34 @@ class CommandCenter(unittest.TestCase):
         self.assertEqual(alpha(122,37),255)
         self.assertEqual(alpha(32,100),255)
 
+    def test_shared_control_art_and_interaction_owners(self):
+        s,w,o=read("UI/Style.lua"),read("UI/Widgets.lua"),read("UI/Options.lua")
+        data=(ROOT/"Media/Skin/SharedControls.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(128,128,8,6))
+        offset=8
+        while offset<len(data):
+            size=struct.unpack_from(">I",data,offset)[0]
+            self.assertEqual(zlib.crc32(data[offset+4:offset+8+size])&0xffffffff,
+                             struct.unpack_from(">I",data,offset+8+size)[0])
+            offset+=size+12
+        self.assertEqual(offset,len(data))
+        self.assertIn('row.activeTrack:SetAlpha(p)',w)
+        self.assertIn('row.activeThumb:SetAllPoints(row.thumb)',w)
+        self.assertIn('Motion.Value(self.slideKey, self.progress or 0, dest,',w)
+        self.assertIn('Style.ControlArt(thumb,59,33,12,12',w)
+        self.assertIn('slider:SetThumbTexture(thumb)',w)
+        self.assertIn('filled:SetShown(clean>minVal)',w)
+        self.assertIn('BindChoiceChrome(control,opts.feedback)',w)
+        self.assertIn('BindChoiceChrome(control)',w)
+        self.assertIn('control:SetChoiceOpen(false)',w)
+        self.assertIn('control:SetChoiceOpen(true)',w)
+        self.assertIn('target:SetChoiceOpen(true)',w)
+        self.assertIn('currentAnchor:SetChoiceOpen(false)',w)
+        self.assertNotIn('UseStudioChrome',w)
+        self.assertIn('function b:LayoutUtility(available,scale)',s)
+        self.assertIn('widget:LayoutUtility(usable,scale)',o)
+        self.assertNotIn('resetAccess:SetSize(200, 34)',o)
+
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)
