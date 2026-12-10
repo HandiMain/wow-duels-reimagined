@@ -2,9 +2,13 @@ local _,ns=...
 -- Seasonal decoration only. Root owners retain all layout/input/state.
 local O={};ns.SeasonalOverlay=O
 local S=ns.Settings
-local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\HolidayOverlayParts.tga"
-local art={garland={0,0,128,38},snow={128,0,124,23},bow={0,40,66,72},
-    bells={70,40,56,32},lantern={130,40,26,46},frost={160,40,22,40},flake={190,40,20,20}}
+local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
+local art={
+    MainCrownLeft={350,115,512,128},MainCrownCenter={140,115,256,128},MainCrownRight={800,115,1024,128},
+    HeaderFringe={1230,78,2048,128},FooterGarland={1250,64,2048,64},FooterSnow={1230,49,2048,64},
+    WidgetCrown={338,108,512,128},WidgetGarland={338,85,512,128},PanelCap={496,33,512,64},
+    Lantern={52,92,64,128},Frost={41,69,64,128},
+}
 local roots,panels={},{}
 local ready=false
 local function Visible(frame)return frame:IsVisible() end
@@ -13,9 +17,16 @@ local function Moving()
 end
 local function Texture(parent,key,layer,flip)
     local t=parent:CreateTexture(nil,layer or "ARTWORK")
-    t:SetTexture(MEDIA)
-    local a=art[key];local l,r=(a[1]+.5)/256,(a[1]+a[3]-.5)/256
-    t:SetTexCoord(flip and r or l,flip and l or r,(a[2]+.5)/128,(a[2]+a[4]-.5)/128)
+    if key=="flake" then
+        -- Keep the previous native-animation particle artwork, not the rejected trim.
+        t:SetTexture(MEDIA.."HolidayOverlayParts.tga")
+        t:SetTexCoord(190.5/256,209.5/256,40.5/128,59.5/128)
+    else
+        local a=assert(art[key],key)
+        t:SetTexture(MEDIA.."Holiday\\"..key..".tga")
+        local l,r=.5/a[3],(a[1]-.5)/a[3]
+        t:SetTexCoord(flip and r or l,flip and l or r,.5/a[4],(a[2]-.5)/a[4])
+    end
     if t.EnableMouse then t:EnableMouse(false) end
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
@@ -29,25 +40,12 @@ local function Layer(parent,offset)
 end
 local function Seat(t,anchor,point,x,y,w,h)
     t:ClearAllPoints();t:SetPoint("TOPLEFT",anchor,point,x,y)
-    t:SetSize(w,h);t:Show()
+    t:SetSize(math.max(.1,w),math.max(.1,h));t:Show()
 end
--- Repeat mirrored tiles, not one stretched screenshot. Adjacent tile ends
--- meet the same source edge; bounded pools survive every resize/fold.
-local function Strip(s,id,key,anchor,point,x,y,width,height,target)
-    local pool=s.strips[id]
-    if not pool then pool={};s.strips[id]=pool end
-    local n=width>1 and math.min(24,math.max(1,math.ceil(width/target))) or 0
-    local step=n>0 and width/n or 0
-    for i=1,n do
-        if not pool[i] then pool[i]=Texture(s.art,key,"ARTWORK",i%2==0) end
-        Seat(pool[i],anchor,point,x+(i-1)*step,y,step+.35,height)
-    end
-    for i=n+1,#pool do pool[i]:Hide() end
-end
-local function Ornament(s,id,key,anchor,point,x,y,w,h,flip,show)
-    local t=s.ornaments[id]
+local function Piece(s,id,key,anchor,point,x,y,w,h,flip,show)
+    local t=s.pieces[id]
     if not show then if t then t:Hide() end;return end
-    if not t then t=Texture(s.art,key,"OVERLAY",flip);s.ornaments[id]=t end
+    if not t then t=Texture(s.art,key,"ARTWORK",flip);s.pieces[id]=t end
     Seat(t,anchor,point,x,y,w,h)
 end
 local function Folded(s)
@@ -55,38 +53,42 @@ local function Folded(s)
     return ns.Header and ns.Header.IsFolded() or s.root:GetHeight()<100
 end
 local function LayoutArt(s)
-    local r=s.root;local w=r:GetWidth();local folded=Folded(s)
-    if w<1 then return end
-    if not s.art then s.art=Layer(r,20);s.strips={};s.ornaments={} end
-    if s.width==w and s.folded==folded then s.art:Show();return false end
-    s.width,s.folded=w,folded
+    local r=s.root;local w,h=r:GetWidth(),r:GetHeight();local folded=Folded(s)
+    if w<1 or h<1 then return false end
+    if not s.art then s.art=Layer(r,20);s.pieces={} end
+    if s.width==w and s.height==h and s.folded==folded then s.art:Show();return false end
+    s.width,s.height,s.folded=w,h,folded
+    -- Preserve source silhouettes. Anchor each actual edge, not to an arbitrary floating strip.
     if s.widget then
-        Strip(s,"top","garland",r,"TOPLEFT",0,23,w,29,116)
-        Strip(s,"bottom","garland",r,"BOTTOMLEFT",0,folded and 5 or 12,w,folded and 11 or 26,116)
-        Ornament(s,"bells","bells",r,"BOTTOMLEFT",w/2-28,18,56,32,false,not folded)
-        Ornament(s,"left","frost",r,"BOTTOMLEFT",5,61,24,44,false,not folded)
-        Ornament(s,"right","frost",r,"BOTTOMLEFT",w-29,61,24,44,true,not folded)
+        local k=math.min(1.15,w/290)
+        local over=23*k
+        Piece(s,"top","WidgetCrown",r,"TOPLEFT",-over,36*k,w+2*over,108*k,false,true)
+        Piece(s,"base","WidgetGarland",r,"BOTTOMLEFT",-over,31*k,w+2*over,85*k,false,not folded)
+        local f=not folded and h>115
+        Piece(s,"left","Frost",r,"BOTTOMLEFT",3,65*k,30*k,62*k,false,f)
+        Piece(s,"right","Frost",r,"BOTTOMRIGHT",-33*k,65*k,30*k,62*k,true,f)
     else
         local W=ns.Window
-        Strip(s,"top","garland",r,"TOPLEFT",0,32,w,39,145)
-        Ornament(s,"bow","bow",r,"TOPLEFT",w*.31-43,70,86,94,false,true)
-        Ornament(s,"leftLantern","lantern",r,"TOPLEFT",-26,-61,32,57,false,not folded)
-        Ornament(s,"rightLantern","lantern",r,"TOPLEFT",w-6,-61,32,57,true,not folded)
-        -- Keep the title, header controls and native resize grip clear.
-        Strip(s,"header","garland",W.header,"BOTTOMLEFT",0,9,folded and 0 or math.max(0,w-12),18,135)
-        Strip(s,"footerTop","garland",W.footer,"TOPLEFT",0,19,folded and 0 or math.max(0,w-64),26,145)
-        Strip(s,"footerBottom","snow",r,"BOTTOMLEFT",0,7,folded and 0 or math.max(0,w-52),15,142)
-        Ornament(s,"bells","bells",W.footer,"TOPLEFT",w*.38-36,28,72,41,false,not folded)
-        Ornament(s,"railLeft","frost",W.rail,"BOTTOMLEFT",5,72,34,62,false,not folded)
-        Ornament(s,"railRight","frost",W.rail,"BOTTOMRIGHT",-39,72,34,62,true,not folded)
+        local k=math.max(.76,math.min(1.16,w/1200))
+        local left=60*k;local right=28*k
+        local total=w+left+right
+        local center=140*k
+        local l=(total-center)*350/1150
+        local tail=total-center-l
+        -- Three unique adjacent sections; bow and corner heights don't get tiled or flattened.
+        Piece(s,"crownLeft","MainCrownLeft",r,"TOPLEFT",-left,65*k,l,115*k,false,true)
+        Piece(s,"crownCenter","MainCrownCenter",r,"TOPLEFT",-left+l,65*k,center,115*k,false,true)
+        Piece(s,"crownRight","MainCrownRight",r,"TOPLEFT",-left+l+center,65*k,tail,115*k,false,true)
+        Piece(s,"header","HeaderFringe",W.header,"BOTTOMLEFT",-7*k,24*k,w+14*k,78*k,false,not folded)
+        Piece(s,"leftLantern","Lantern",r,"TOPLEFT",-42*k,-57*k,52*k,92*k,false,not folded)
+        Piece(s,"rightLantern","Lantern",r,"TOPRIGHT",-9*k,-57*k,52*k,92*k,true,not folded)
+        -- Footer garland rests on its upper border; reserve the right-bottom resize grip.
+        Piece(s,"footer","FooterGarland",W.footer,"TOPLEFT",-17*k,38*k,w+34*k,64*k,false,not folded)
+        Piece(s,"snowBase","FooterSnow",r,"BOTTOMLEFT",-4*k,14*k,math.max(1,w-39*k),49*k,false,not folded)
+        Piece(s,"railLeft","Frost",W.rail,"BOTTOMLEFT",4,75*k,36*k,69*k,false,not folded)
+        Piece(s,"railRight","Frost",W.rail,"BOTTOMRIGHT",-40*k,75*k,36*k,69*k,true,not folded)
     end
-    for i,light in ipairs(s.lights or {}) do
-        local x=w*(i-.5)/#s.lights
-        Seat(light.tex,r,"TOPLEFT",x-8,15,16,16)
-        light.tex:Hide()
-    end
-    s.art:Show()
-    return true
+    s.art:Show();return true
 end
 local function StopLights(s)
     for _,l in ipairs(s.lights or {}) do l.anim:Stop();l.tex:Hide() end
@@ -102,14 +104,16 @@ local function Lights(s)
             t:SetBlendMode("ADD");t:SetVertexColor(1,.62,.21,1)
             local a=t:CreateAnimationGroup();a:SetLooping("BOUNCE")
             local pulse=a:CreateAnimation("Alpha")
-            pulse:SetFromAlpha(.12);pulse:SetToAlpha(.72);pulse:SetDuration(1.7+i*.17)
+            pulse:SetFromAlpha(.10);pulse:SetToAlpha(.55);pulse:SetDuration(1.7+i*.17)
             pulse:SetSmoothing("IN_OUT")
             s.lights[i]={tex=t,anim=a}
         end
     end
     local w=s.root:GetWidth()
+    -- Light positions use the source garland's actual horizontal rhythm.
+    local pos=s.widget and {.18,.49,.79} or {.095,.16,.28,.40,.52,.65,.79,.92}
     for i,l in ipairs(s.lights) do
-        Seat(l.tex,s.root,"TOPLEFT",w*(i-.5)/#s.lights-8,15,16,16)
+        Seat(l.tex,s.root,"TOPLEFT",w*pos[i]-8,12,16,16)
         l.anim:Play()
     end
     s.lightRunning=true
@@ -126,8 +130,7 @@ local function WantSnow(s)
         and Moving() and Visible(s.root) and not Folded(s)
 end
 local function Rand(a,b)return a+(b-a)*math.random() end
--- Native Translation animations perform the fall; Lua runs only on a
--- completed fall or an explicit lifecycle/geometry/settings change.
+-- Existing native Translation animations and bounded particle pools.
 local layers={{2.5,5,12,24,.35,.65,12000},{5,8,25,40,.35,.7,36000},{9,15,45,70,.22,.48,125000}}
 local density={low=.55,normal=1,high=1.65}
 local function Fall(s,f,initial)
@@ -203,15 +206,14 @@ local function RefreshRoot(s,delay)
     Lights(s);RefreshSnow(s,delay)
 end
 local function Attach(root,widget)
-    if roots[root] then return end
+    if not root or roots[root] then return end
     local s={root=root,widget=widget};roots[root]=s
     root:HookScript("OnShow",function()RefreshRoot(s,true)end)
     root:HookScript("OnHide",function()HideRoot(s)end)
     root:HookScript("OnSizeChanged",function()
         if ready and S.Get("holidayOverlay")==true and Visible(root) then
-            local wasLit=s.lightRunning
             local changed=LayoutArt(s)
-            if changed and wasLit then StopLights(s) end
+            if changed and s.lightRunning then StopLights(s) end
             Lights(s);RefreshSnow(s,true)
         end
     end)
@@ -221,11 +223,11 @@ local function RefreshPanel(s)
     if not ready or S.Get("holidayOverlay")~=true or not Visible(p) then
         if s.art then s.art:Hide() end;return
     end
-    if not s.art then s.art=Layer(p,4);s.strips={} end
+    if not s.art then s.art=Layer(p,4);s.pieces={} end
     local w=p:GetWidth()
     if s.width~=w then
         s.width=w
-        Strip(s,"cap","snow",p,"TOPLEFT",2,13,math.max(0,w-4),15,120)
+        Piece(s,"cap","PanelCap",p,"TOPLEFT",-2,16,w+4,29,false,w>4)
     end
     s.art:Show()
 end

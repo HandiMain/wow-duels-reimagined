@@ -324,3 +324,19 @@ Owner-approved revised concept generation 7e2032dc-6311-4960-ac09-6c13c6c83254, 
 
 ### Snowbound Christmas overlay — approved 2026-12-10
 Source: owner-selected concept generation 45ccc7b9-6d46-44e9-b022-a87237430f45, snowbound_classic_festive_duels_hub.png, 1672x941. New Media/Skin/HolidayOverlayParts.tga, 256x128 32-bit top-origin BGRA with 8 alpha bits, 131090 bytes, SHA-256 535b7391a9e95e352cd52aa28751a600820453f33edb6154c036bf2f999a1bb3, Git blob c7cfa69034b35653d5d9d25e1056c9561b5db6aa. Direct crops: header snow/garland (840,75)-(1096,151), snow ledge (1030,720)-(1278,766), bow (690,78)-(835,235), footer bells (805,719)-(918,783), lantern (353,190)-(405,282), widget frost (76,554)-(119,633). Hand-isolated silhouettes, feathered masks, Lanczos reduction and 48-color RGBA palette for connector transfer; final 32-bit TGA. The soft particle is newly authored radial alpha, not imported reference art. No flattened UI or baked labels. Reference: AtlasDev, Christmas Snowfall 1.0.0 (ChristmasSnowfall.lua, native animation groups with restart and depth), no license included in supplied archive; no code or media copied. Polestar 0.4.5 UI/GuideFrameWindow.lua (resize ownership), Polestar_Skins/Skins/Sheen/Sheen.lua (noninteractive overlay), EllesmereUI RoundedCorners.lua (bounded reusable frame pieces) inspected. New independent seasonal owner, native animations and modular extracted pieces. Source upload identity checked; rendered fidelity and actual WoW animation performance unverified.
+
+
+### Snowbound Christmas corrective artwork (2026-12-10)
+The first live holiday visual pass was rejected. Replacement textures are extracted from the same owner-approved snowbound_classic_festive_duels_hub.png using hand-guided silhouette masks, edge refinement and transparent padding. Eleven independent full-color 32-bit alpha TGA assets in Media/Skin/Holiday replace the repeated low-resolution decorative strips. Existing HolidayOverlayParts.tga is retained only for the particle cell. No new reference-addon code or artwork is imported. Source masking and responsive geometry mean the result is not pixel-identical to the flattened concept; live appearance remains unverified. Every replacement texture and module was transferred losslessly from the previously delivered Snowbound-Christmas-Rebuild.zip, with Git blob identities verified against local original bytes:
+
+- `FooterGarland.tga`: `950518125924082e6b5917377a2fe6928c3804f6`
+- `FooterSnow.tga`: `4b39fa2674604e80dbb09023f9c70c6564b6c3cf`
+- `Frost.tga`: `2208dec5a47b5fee89da9e1b7fdd78b49e8b50ab`
+- `HeaderFringe.tga`: `693ad5f1517ee9e2b44b8887d18e3f24d80dc661`
+- `Lantern.tga`: `457c739f6f3ecf62ed4d8dae46a0fddd52c5b5f4`
+- `MainCrownCenter.tga`: `0815f0c98fdf5d2e67498fc25f8b13da4c8443a0`
+- `MainCrownLeft.tga`: `26980ee3d037ad3935e777599dc1309eddbe5e85`
+- `MainCrownRight.tga`: `e9eca027b82401214f20eb6037561a046d2e9de0`
+- `PanelCap.tga`: `19eff8f1ed8ee3508f9fbf49fc1661e909f29fd4`
+- `WidgetCrown.tga`: `041d23874325386a89dddf6a034b9f8312af9e56`
+- `WidgetGarland.tga`: `d8ef6e3b5641f6fabc235ecac735af2e44eeaf79`
