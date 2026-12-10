@@ -400,63 +400,6 @@ local function ChoiceCatcher(owner,strata)
     return clickCatcher
 end
 
--- One closed face and one input-feedback owner, independent of popup content.
-function Widgets.ApplyChoiceChrome(control, opts)
-    local plate=Style.Plate(control,"choiceNormal",{corner=8})
-    local hover,press={alpha=0},{alpha=0}
-    local opened=false
-    local function Paint()
-        if not control:IsEnabled() then
-            plate:SetStyle("choiceNormal")
-        elseif opened or press.alpha>.12 then
-            plate:SetStyle("choiceOpen")
-        elseif hover.alpha>.025 then
-            plate:SetStyle("choiceHover")
-        else
-            plate:SetStyle("choiceNormal")
-        end
-    end
-    local function Bind(channel)
-        function channel:GetAlpha()return self.alpha end
-        function channel:SetAlpha(v)
-            self.alpha=math.max(0,math.min(1,v or 0))
-            Paint()
-        end
-    end
-    Bind(hover);Bind(press)
-    function control:SetChoiceOpen(value)
-        opened=value==true
-        Paint()
-    end
-    local arrow=control:CreateTexture(nil,"ARTWORK")
-    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ChoiceControls.png")
-    arrow:SetTexCoord(150/256,214/256,150/256,214/256)
-    arrow:SetSize(22,22)
-    arrow:SetPoint("RIGHT",control,"RIGHT",-5,0)
-    Chrome.Sharp(arrow)
-    control.arrow=arrow
-    local feedback={}
-    for k,v in pairs(opts or {}) do feedback[k]=v end
-    feedback.flashFactory=function()return press end
-    control:SetScript("OnEnter",function()
-        if control:IsEnabled() then
-            Motion.Fade(hover,feedback.hoverAlpha or .18,Motion.Duration("quick"))
-        end
-    end)
-    control:SetScript("OnLeave",function()
-        Motion.Fade(hover,0,Motion.Duration("quick"))
-    end)
-    Widgets.PressFeedback(control,hover,feedback)
-    local function Clear()
-        opened=false
-        Motion.Stop(hover,0)
-        if control._duelsPressFlash then Motion.Stop(control._duelsPressFlash,0) end
-        Paint()
-    end
-    control:HookScript("OnDisable",Clear)
-    control:HookScript("OnHide",Clear)
-end
-
 -- Reuse the exact Options dropdown plate, arrow and motion in War Games
 -- without adding another style or a second scrolling engine.
 function Widgets.ChoiceControl(parent, width, opts)
@@ -464,13 +407,31 @@ function Widgets.ChoiceControl(parent, width, opts)
     local control = CreateFrame("Button", nil, parent)
     control:SetSize(width or 226, 30)
     control:RegisterForClicks("LeftButtonUp")
+    Style.Skin(control, C.body, {
+        corner=9, edge=C.border, shine=0.22, shade=0.22,
+    })
     local valueText = Style.Text(control, "", opts.fontSize or 12, C.text)
     valueText:SetPoint("LEFT", control, "LEFT", 9, 0)
     valueText:SetPoint("RIGHT", control, "RIGHT", -25, 0)
     valueText:SetJustifyH("LEFT")
     valueText:SetWordWrap(false)
-    Widgets.ApplyChoiceChrome(control,opts.feedback)
-    control.label = valueText
+    local arrow = control:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
+    arrow:SetSize(17, 17)
+    arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0)
+    Chrome.Sharp(arrow)
+    local hover = Style.Fill(control, C.goldDim)
+    hover:SetAlpha(0)
+    control:SetScript("OnEnter", function()
+        if not opts.feedback or control:IsEnabled() then
+            Motion.Fade(hover, opts.feedback and opts.feedback.hoverAlpha or 0.18, Motion.Duration("quick"))
+        end
+    end)
+    control:SetScript("OnLeave", function()
+        Motion.Fade(hover, 0, Motion.Duration("quick"))
+    end)
+    Widgets.PressFeedback(control, hover, opts.feedback)
+    control.label, control.arrow = valueText, arrow
     return control, valueText
 end
 
@@ -596,7 +557,6 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
         popup:SetScript("OnHide",function()
             if openChoicePopup==popup then openChoicePopup=nil end
             if clickCatcher then clickCatcher:Hide() end
-            if currentAnchor and currentAnchor.SetChoiceOpen then currentAnchor:SetChoiceOpen(false) end
             currentAnchor=nil
             popup._duelsAnchor=nil
             Motion.Stop(popup,1)
@@ -668,7 +628,6 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
             openChoicePopup=popup
             ChoiceCatcher(host,strata):Show()
             popup:Show()
-            if target.SetChoiceOpen then target:SetChoiceOpen(true) end
             if actionMenu then
                 popup:SetAlpha(0)
                 Motion.Fade(popup,1,.14)
@@ -1311,6 +1270,14 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     control:SetSize(226, 30)
     control:SetPoint("RIGHT", row, "RIGHT", -8, -1)
     control:RegisterForClicks("LeftButtonUp")
+    local controlSkin=Style.Skin(control, C.body, { corner=9, edge=C.border, shine=0.22, shade=0.22 })
+    local studioHover,studioPress
+    function row:UseStudioChrome()
+        if self.studioChrome then return end
+        controlSkin:SetAlpha(0)
+        self.studioChrome=Style.Plate(control,"studioControl",{corner=7})
+        studioHover,studioPress=Style.PlateFeedback(self.studioChrome)
+    end
     local function ChoiceLabel(owner)
         if not fontSamples then return Style.Text(owner,"",12,C.text) end
         -- Never bind samples to Style/Theme; they have a face of their own.
@@ -1351,8 +1318,35 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     valueText:SetPoint("LEFT", control, "LEFT", 9, 0)
     valueText:SetPoint("RIGHT", control, "RIGHT", -25, 0)
     valueText:SetJustifyH("LEFT")
+    local arrow = control:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
+    arrow:SetSize(17, 17)
+    arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0)
+    Chrome.Sharp(arrow)
     Widgets.AttachModified(row, control, onReset)
-    Widgets.ApplyChoiceChrome(control)
+    -- Preserve the normal dropdown appearance, but studio controls must
+    -- never show its old rectangular wash or generic press mask.
+    local normalHover = Style.Fill(control, C.goldDim)
+    normalHover:SetAlpha(0)
+    local hover={}
+    function hover:GetAlpha()return (studioHover or normalHover):GetAlpha()end
+    function hover:SetAlpha(value)(studioHover or normalHover):SetAlpha(value)end
+    control:SetScript("OnEnter", function()
+        Motion.Fade(hover, 0.18, Motion.Duration("quick"))
+    end)
+    control:SetScript("OnLeave", function()
+        Motion.Fade(hover, 0, Motion.Duration("quick"))
+    end)
+    Widgets.PressFeedback(control, hover,{flashFactory=function()
+        if studioPress then return studioPress end
+        return Style.SkinMask(control,C.gold,"shine","OVERLAY",-1,9,2)
+    end})
+    control:HookScript("OnDisable",function()
+        if studioHover then
+            Motion.Stop(hover,0)
+            if control._duelsPressFlash then Motion.Stop(control._duelsPressFlash,0) end
+        end
+    end)
     ns.Tooltips.Bind(control, function()
         return { title = RowText(row,caption),
             detail = RowText(row,row.available and detail or
@@ -1441,7 +1435,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         Render()
     end)
     popup:SetScript("OnHide", function()
-        control:SetChoiceOpen(false)
         if openChoicePopup == popup then openChoicePopup = nil end
         if clickCatcher then clickCatcher:Hide() end
     end)
@@ -1479,7 +1472,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         openChoicePopup = popup
         ChoiceCatcher():Show()
         popup:Show()
-        control:SetChoiceOpen(true)
     end)
     function row:SetChoices(choices, selected, displayOverride)
         self.allChoices=grouped and (choices or {}) or nil

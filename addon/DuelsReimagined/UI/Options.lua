@@ -787,6 +787,7 @@ do
         widget.optionsReveal=reveal
         widget.optionsDense=true
         if widget.name then Style.ResizeText(widget.name,14) end
+        if widget.UseStudioChrome then widget:UseStudioChrome() end
         if not entry.subheading and widget~=availability then
             local line=parent:CreateTexture(nil,"ARTWORK",nil,0);line:SetColorTexture(.75,.60,.37,.11);line:SetHeight(1)
             entry.line=line
