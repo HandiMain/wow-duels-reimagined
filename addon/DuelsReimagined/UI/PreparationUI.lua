@@ -22,6 +22,8 @@ end
 local panel,heading,summary,advisory
 local rows,buttons={},{}
 local displayed={}
+-- Only one warning may expand; this is transient presentation state.
+local openKey
 local available=false
 local owner,content
 local amber={1,.72,.24}
@@ -46,6 +48,7 @@ end
 function U.Disarm()
     available=false
     for _,b in pairs(buttons) do HideButton(b) end
+    for _,row in ipairs(rows) do if row.toggle then row.toggle:Hide() end end
 end
 local function CreateButton(i)
     if not CanModify() or type(RegisterStateDriver)~="function" then return end
@@ -86,6 +89,13 @@ function U.Align(settled)
     for i,row in ipairs(rows) do
         local v=displayed[i]
         local b=buttons[i]
+        local expandable=allow and v and v.choices and not v.resolved and row:IsShown()
+        if row.toggle then row.toggle:SetShown(expandable and true or false) end
+        if expandable then
+            row.detail:SetText(Tr("Choose a spell"))
+        elseif v and v.choices then
+            row.detail:SetText(Display(v,"detail","Prepare manually"))
+        end
         local valid=allow and v and v.spell and not v.resolved and row:IsShown()
         if valid then
             b=b or CreateButton(i)
@@ -151,6 +161,21 @@ local function BuildRow(i)
     f.check:SetSize(22,22)
     f.check:SetPoint("CENTER",f.mark,"CENTER",0,0)
     f.check:Hide()
+    -- This button only expands UI; casts use existing independently
+    -- positioned secure buttons. No protected child/parent link.
+    f.toggle=CreateFrame("Button",nil,f)
+    f.toggle:SetAllPoints(f);f.toggle:SetFrameLevel(f:GetFrameLevel()+2)
+    f.toggle:RegisterForClicks("LeftButtonUp")
+    local highlight=f.toggle:CreateTexture(nil,"HIGHLIGHT")
+    highlight:SetAllPoints(f.toggle);highlight:SetColorTexture(1,.77,.34,.12)
+    f.toggle:SetScript("OnClick",function()
+        if not available or not CanModify() or not P.IsLive() or not S.Get("prepClickCast") or not f.choiceKey then return end
+        local key=f.choiceKey
+        U.Disarm()
+        if openKey==key then openKey=nil else openKey=key end
+        if ns.DuelHUD and ns.DuelHUD.PreparationChanged then ns.DuelHUD.PreparationChanged() end
+    end)
+    f.toggle:Hide()
     rows[i]=f
     return f
 end
@@ -162,13 +187,19 @@ local function ResetRow(f)
     M.Stop(f);f:Hide();f:SetAlpha(1);f.glow:SetAlpha(0)
     f.check:Hide();f.mark:Show()
     if f.cooldown then f.cooldown:Hide()end
-    f.key=nil;f.resolved=nil;f.expiresAt=nil
+    f.key=nil;f.resolved=nil;f.expiresAt=nil;f.choiceKey=nil
+    if f.toggle then f.toggle:Hide() end
 end
 local function PaintRow(f,v,i,previous)
     local changed=f.key~=v.key or f.resolved~=v.resolved or f.expiresAt~=v.expiresAt
     local fresh=not previous or previous.resolved~=v.resolved
     f.key,f.resolved,f.expiresAt=v.key,v.resolved,v.expiresAt
-    f:ClearAllPoints();f:SetPoint("TOPLEFT",panel,"TOPLEFT",4,-(45+(i-1)*35))
+    f.choiceKey=v.choices and not v.resolved and v.key or nil
+    f:SetWidth(v.choice and 288 or 300)
+    f:ClearAllPoints();f:SetPoint("TOPLEFT",panel,"TOPLEFT",v.choice and 16 or 4,-(45+(i-1)*35))
+    f.title:SetWidth(v.choice and 225 or 237)
+    f.detail:SetWidth(v.choice and 225 or 237)
+    f.mark:ClearAllPoints();f.mark:SetPoint("TOPLEFT",f,"TOPLEFT",v.choice and 262 or 274,-3)
     f.icon:SetTexture(v.icon or 134400)
     if f.cooldown then
         local now=GetTime and SafeNumber(GetTime())
@@ -179,8 +210,10 @@ local function PaintRow(f,v,i,previous)
     end
     f.title:SetText(v.resolved and Tr("Resolved") or Display(v,"title"))
     f.title:SetTextColor(unpack(v.resolved and green or Style.color.pale))
+    f.mark:SetText(v.choices and (openKey==v.key and "-" or "+") or "!")
     if v.resolved then f.mark:Hide();f.check:Show()
-    else f.check:Hide();f.mark:Show() end
+    elseif v.choice and v.spell then f.mark:Hide();f.check:Hide()
+    else f.mark:Show();f.check:Hide() end
     f.detail:SetText(Display(v,v.resolved and "title" or "detail"))
     f.back:SetColorTexture(.075,v.resolved and .14 or .065,v.resolved and .065 or .055,.94)
     f:Show()
@@ -226,7 +259,21 @@ function U.Layout(root,parent,kind,top,allowed)
     if not panel then Build(parent) end
     U.Disarm()
     panel:ClearAllPoints();panel:SetPoint("TOPLEFT",parent,"TOPLEFT",14,-top)
-    local height=65+#list*35
+    -- Revalidate the open group against the live model before displaying
+    -- alternatives. Resolution or invalid context closes the entire group.
+    local expanded
+    if openKey and P.IsLive() and S.Get("prepClickCast")==true then
+        for _,v in ipairs(list) do
+            if v.key==openKey and v.choices and not v.resolved then expanded=v;break end
+        end
+    end
+    if not expanded then openKey=nil end
+    local visible={}
+    for _,v in ipairs(list) do
+        visible[#visible+1]=v
+        if v==expanded then for _,choice in ipairs(v.choices) do visible[#visible+1]=choice end end
+    end
+    local height=65+#visible*35
     panel:SetHeight(height)
     heading:SetText(Tr(mode=="preview" and "Preparation Check • PREVIEW" or mode=="recovery" and "Duel Recovery" or "Duel Readiness"))
     summary:SetText(count>0 and Fmt(count==1 and "%d readiness warning" or "%d readiness warnings",count)
@@ -237,14 +284,14 @@ function U.Layout(root,parent,kind,top,allowed)
         or "Warnings are advisory. You can still duel."))
     local previous={}
     for _,v in ipairs(displayed) do previous[v.key]=v end
-    displayed=list
-    for i,v in ipairs(list) do PaintRow(rows[i] or BuildRow(i),v,i,previous[v.key]) end
-    for i=#list+1,#rows do ResetRow(rows[i]) end
+    displayed=visible
+    for i,v in ipairs(visible) do PaintRow(rows[i] or BuildRow(i),v,i,previous[v.key]) end
+    for i=#visible+1,#rows do ResetRow(rows[i]) end
     panel:Show()
     return height+5
 end
 function U.Hide()
-    U.Disarm();displayed={}
+    U.Disarm();displayed={};openKey=nil
     if panel then panel:Hide() end
     for _,f in ipairs(rows) do ResetRow(f) end
 end
@@ -261,7 +308,7 @@ function U.GetDiagnosticResources()
     local shown=0
     local count=0
     for _,b in pairs(buttons) do count=count+1;if b:IsShown() then shown=shown+1 end end
-    return {panels=panel and 1 or 0,rows=#rows,secureButtons=count,armed=shown}
+    return {panels=panel and 1 or 0,rows=#rows,secureButtons=count,armed=shown,expandedChoice=openKey~=nil}
 end
 
 P.SetListener(function()if ns.DuelHUD and ns.DuelHUD.PreparationChanged then ns.DuelHUD.PreparationChanged() end end)

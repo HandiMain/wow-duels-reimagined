@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Choose a spell"]="Scegli un incantesimo",
     ["Open"]="Apri",
     ["Development notes. This build has not been released."]="Note di sviluppo. Questa versione non è ancora stata pubblicata.",
     ["DEVELOPMENT NOTES"]="NOTE DI SVILUPPO",

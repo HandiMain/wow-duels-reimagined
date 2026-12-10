@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored zhCN presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Choose a spell"]="选择法术",
     ["Open"]="打开",
     ["Development notes. This build has not been released."]="开发说明。此版本尚未正式发布。",
     ["DEVELOPMENT NOTES"]="开发说明",

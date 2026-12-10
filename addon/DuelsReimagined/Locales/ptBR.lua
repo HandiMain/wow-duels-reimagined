@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Choose a spell"]="Escolha um feitiço",
     ["Open"]="Abrir",
     ["Development notes. This build has not been released."]="Notas de desenvolvimento. Esta versão ainda não foi publicada.",
     ["DEVELOPMENT NOTES"]="NOTAS DE DESENVOLVIMENTO",

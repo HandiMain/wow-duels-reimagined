@@ -55,6 +55,22 @@ local function Learned(ids)
         end
     end
 end
+-- Deduplicate known ranks by their native spell name. Rule IDs are
+-- ordered low to high within each spell family, not across alternatives.
+local function ChoiceSpells(ids)
+    local out,byName={},{}
+    for _,id in ipairs(ids) do
+        if Known(id) then
+            local name,icon=Spell(id)
+            if name then
+                local slot=byName[name]
+                if not slot then slot=#out+1;byName[name]=slot end
+                out[slot]={id=id,name=name,icon=icon}
+            end
+        end
+    end
+    return out
+end
 -- Read only complete, accessible helpful aura lists. Nil after a guarded
 -- query is not evidence that a buff is absent. No secret-value bypass.
 local function Auras()
@@ -159,6 +175,30 @@ function P.Evaluate()
             rows[#rows+1]={key=key,title=title,detail=detail,icon=icon,spell=id,unit=unit,deadline=deadline,presentation=presentation}
         end
     end
+    -- A choice group still owns exactly one warning. Each alternative
+    -- independently uses the normal readiness/availability check.
+    local function AddChoice(r,title,detail,icon,presentation)
+        local spells=ChoiceSpells(r.ids)
+        if #spells==1 then
+            Add(r.key,false,title,detail,icon,spells[1].id,"player",nil,nil,presentation)
+        elseif #spells>1 then
+            Add(r.key,false,title,detail,icon,nil,nil,nil,nil,presentation)
+            local row=rows[#rows]
+            if not row or row.key~=r.key then return end
+            row.choices={}
+            for _,spell in ipairs(spells) do
+                local allowed,why,at=true,nil,nil
+                if D and now then allowed,why,at=D.Action(spell.id,now);Schedule(at) end
+                row.choices[#row.choices+1]={
+                    key=r.key..":"..spell.id,title=spell.name,icon=spell.icon,
+                    spell=allowed and spell.id or nil,unit="player",choice=true,
+                    detail=allowed and "Click to cast" or why or "Prepare manually",
+                    deadline=at,presentation={titleNative=true}}
+            end
+        else
+            Add(r.key,false,title,detail,icon,nil,nil,nil,nil,presentation)
+        end
+    end
     if S.Get("prepHealth")==true then
         local h=Percent(UnitHealth,UnitHealthMax,"player")
         Add("prepHealth",h and h>=90,"Low health",h and h.."% health",135953,nil,nil,nil,nil,{detailKey="%d%% health",detailArg=h})
@@ -187,8 +227,15 @@ function P.Evaluate()
                     if expiring then
                         Add(r.key,false,name.." expiring","Refresh before dueling",icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,false,expiration,{titleKey="%s expiring",titleArg=name})
                     else
-                        Add(r.key,has,r.label or name.." missing",r.detail or (r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character"),
-                            icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,nil,nil,not r.label and {titleKey="%s missing",titleArg=name} or nil)
+                        local title=r.label or name.." missing"
+                        local detail=r.detail or (r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character")
+                        local presentation=not r.label and {titleKey="%s missing",titleArg=name} or nil
+                        -- Poison application is still advisory pending client verification.
+                        if has==false and r.kind=="choiceAura" and r.key~="prepLethalPoison" and r.key~="prepUtilityPoison" then
+                            AddChoice(r,title,detail,icon,presentation)
+                        else
+                            Add(r.key,has,title,detail,icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,nil,nil,presentation)
+                        end
                     end
                 elseif r.kind=="weapon" then
                     local equipped=Value(GetInventoryItemID,"player",16)
@@ -266,7 +313,12 @@ local function Clear()
 end
 local function Signature(list)
     local s={}
-    for _,r in ipairs(list) do s[#s+1]=r.key..":"..tostring(r.detail)..":"..tostring(r.spell)..":"..tostring(r.deadline) end
+    for _,r in ipairs(list) do
+        s[#s+1]=r.key..":"..tostring(r.detail)..":"..tostring(r.spell)..":"..tostring(r.deadline)
+        for _,c in ipairs(r.choices or {}) do
+            s[#s+1]=c.key..":"..tostring(c.detail)..":"..tostring(c.spell)..":"..tostring(c.deadline)
+        end
+    end
     return table.concat(s,"|")
 end
 -- One expiry timer for all confirmed rows. A later buff or unrelated

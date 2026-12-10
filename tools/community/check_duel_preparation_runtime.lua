@@ -28,6 +28,7 @@ local function Frame(parent,template)
     function f:Show()self.shown=true end
     function f:Hide()self.shown=false end
     function f:IsShown()return self.shown end
+    function f:SetShown(v)self.shown=v==true end
     function f:CreateTexture()return Frame(self)end
     frames[#frames+1]=f;return f
 end
@@ -320,3 +321,67 @@ assert(spell.presentation.detailKey=="%s • Recovering" and spell.presentation.
 local missing=assert(ByKey(localizedRows,"prepShadowform"))
 assert(missing.presentation.titleKey=="%s missing" and missing.presentation.titleArg=="Shadowform")
 print("Readiness coverage: PASS (all class families, simultaneous Priest warnings, ranks, active override deduplication, learned CDM supplement, authored templates and native names)")
+
+
+-- Choice groups: one warning, highest learned rank per spell, secure rows
+-- only while expanded. A click alone does not resolve a warning.
+P.Stop();U.Stop()
+client,class,spec="forever","MAGE",nil
+names[168]="Frost Armor";names[7300]="Frost Armor";names[7301]="Frost Armor"
+names[7302]="Ice Armor";names[7320]="Ice Armor";names[6117]="Mage Armor";names[22782]="Mage Armor"
+known={[168]=true,[7300]=true,[7302]=true,[6117]=true,[22782]=true}
+auraList={};dur=100
+C_Spell.GetSpellCooldown=function()return {isActive=false,isOnGCD=false,startTime=0,duration=0,modRate=1,isEnabled=true} end
+C_Spell.IsSpellUsable=function()return true,false end
+GetSpellCooldown=nil
+local armor=assert(ByKey(P.Evaluate(),"prepArmor"))
+assert(not armor.spell and #armor.choices==3)
+assert(armor.choices[1].spell==7300 and armor.choices[2].spell==7302 and armor.choices[3].spell==22782)
+assert(armor.choices[1].presentation.titleNative)
+known={[7300]=true};armor=assert(ByKey(P.Evaluate(),"prepArmor"));assert(armor.spell==7300 and not armor.choices)
+known={[7300]=true,[7302]=true,[22782]=true}
+local height
+ns.DuelHUD.PreparationChanged=function()height=U.Layout(hud,content,"selected",204,true);U.Align(true) end
+ns.DuelHUD.PreparationChanged()
+local closedHeight=height
+local _,armorRow=GlowFor("prepArmor")
+assert(armorRow.toggle:IsShown() and armorRow.detail.text=="Choose a spell")
+assert(U.GetDiagnosticResources().armed==0)
+armorRow.toggle.scripts.OnClick()
+assert(height==closedHeight+105 and U.GetDiagnosticResources().armed==3 and U.GetDiagnosticResources().expandedChoice)
+local _,choiceRow=GlowFor("prepArmor:7300")
+assert(choiceRow and choiceRow.detail.text=="Click to cast" and not choiceRow.toggle:IsShown())
+U.Align(false);assert(U.GetDiagnosticResources().armed==0 and not armorRow.toggle:IsShown())
+U.Align(true);assert(U.GetDiagnosticResources().armed==3)
+armorRow.toggle.scripts.OnClick()
+assert(height==closedHeight and U.GetDiagnosticResources().armed==0 and not U.GetDiagnosticResources().expandedChoice)
+armorRow.toggle.scripts.OnClick()
+assert(U.GetDiagnosticResources().armed==3)
+ns.DuelHUD.PreparationChanged();assert(U.GetDiagnosticResources().armed==3)
+-- Availability changes must repaint even though the parent warning is unchanged.
+C_Spell.IsSpellUsable=function(id)return id~=7302,id==7302 end
+driver.scripts.OnEvent(driver,"SPELL_UPDATE_USABLE");Advance(clock+.1)
+assert(U.GetDiagnosticResources().armed==2 and U.GetDiagnosticResources().expandedChoice)
+local _,disabledChoice=GlowFor("prepArmor:7302")
+assert(disabledChoice.detail.text=="Not enough resources")
+-- Only a real aura observation resolves the whole parent group.
+auraList={{name="Frost Armor",spellId=7300}}
+driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.1)
+assert(not U.GetDiagnosticResources().expandedChoice and U.GetDiagnosticResources().armed==0)
+assert(ByKey(P.GetRows(),"prepArmor").resolved and not GlowFor("prepArmor:7300"))
+auraList={};driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(clock+.1)
+local _,again=GlowFor("prepArmor");assert(again.toggle:IsShown());again.toggle.scripts.OnClick()
+assert(U.GetDiagnosticResources().expandedChoice)
+prefs.prepClickCast=false;ns.DuelHUD.PreparationChanged()
+assert(not U.GetDiagnosticResources().expandedChoice and U.GetDiagnosticResources().armed==0)
+prefs.prepClickCast=true;ns.DuelHUD.PreparationChanged();again.toggle.scripts.OnClick()
+for _,b in ipairs(frames) do
+    if b.template and b.template:find("SecureActionButtonTemplate",1,true) and b:IsShown() then
+        local snippet=assert(loadstring(b.attrs["_onstate-prepcombat"]))
+        setfenv(snippet,{self=b,newstate="combat"});snippet()
+    end
+end
+combat=true;U.Stop()
+assert(not U.GetDiagnosticResources().expandedChoice and U.GetDiagnosticResources().armed==0)
+combat=false
+print("Preparation choices mock: PASS (learned ranks, expansion, secure hitboxes, availability, observed resolution, settings and combat cleanup)")

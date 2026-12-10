@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Choose a spell"]="Выберите заклинание",
     ["Open"]="Открыть",
     ["Development notes. This build has not been released."]="Заметки о разработке. Эта сборка ещё не выпущена.",
     ["DEVELOPMENT NOTES"]="ЗАМЕТКИ О РАЗРАБОТКЕ",
