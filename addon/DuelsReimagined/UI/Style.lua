@@ -634,6 +634,7 @@ local PLATES = {
     studioCard = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=128, atlasY=0, atlasW=256, atlasH=128 },
     studioShell = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=192, atlasY=0, atlasW=256, atlasH=128 },
     studioPrimary = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=132, atlasW=256, atlasH=256 },
+    commandSelected = { path=PLATE_ROOT .. "CommandCenterParts.png", w=232, h=63, cutX=20, cutY=15, atlasX=244, atlasY=132, atlasW=1024, atlasH=512 },
     studioSelected = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=4, atlasW=256, atlasH=256 },
     studioControl = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=132, atlasW=256, atlasH=256 },
     organizerHero = { path=PLATE_ROOT .. "TournamentOrganizerArt.tga", w=256, h=128, cutX=20, cutY=20, atlasX=0, atlasY=0, atlasW=512, atlasH=512 },
@@ -1931,6 +1932,130 @@ function Style.StudioAction(parent,caption,slot,primary)
         button.studioGlyph=glyph
     end
     return button
+end
+
+
+-- Shared command-centre components. Callers own data, category selection,
+-- navigation history and all actual input callbacks.
+do
+    local PARTS=PLATE_ROOT.."CommandCenterParts.png"
+    local function Part(parent,x,y,w,h,layer)
+        local tex=parent:CreateTexture(nil,layer or "ARTWORK")
+        tex:SetTexture(PARTS)
+        tex:SetTexCoord((x+.5)/1024,(x+w-.5)/1024,(y+.5)/512,(y+h-.5)/512)
+        if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+        return tex
+    end
+    function Style.CategoryGlyph(parent,slot,size)
+        local tex=Style.TintedImage(parent,PLATE_ROOT.."DuelOptionsIcons.tga",C.gold,"ARTWORK")
+        local x,y=slot%4,math.floor(slot/4)
+        tex:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
+        tex:SetSize(size,size)
+        if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+        return tex
+    end
+    function Style.CategoryRail(parent)
+        local f=CreateFrame("Frame",nil,parent)
+        Style.Fill(f,{.055,.052,.048,1})
+        Style.Plate(f,"studioCard",{corner=12,center=false})
+        local art=Part(f,2,132,230,283,"BACKGROUND")
+        art:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",3,3)
+        art:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-3,3)
+        function f:Layout(width,height)
+            art:SetHeight(math.max(1,math.min(height-8,width*283/230)))
+        end
+        return f
+    end
+    function Style.CategoryButton(parent,caption,slot)
+        local b=Style.Action(parent,caption,"footer",{
+            plate="commandSelected",plateCorner=12,studioFeedback=true,
+            fontSize=15,text=C.pale,labelLeft=43,labelRight=22,minimumFont=9,refitOnText=true})
+        b.label:SetJustifyH("LEFT")
+        b.glyph=Style.CategoryGlyph(b,slot,28)
+        b.glyph:SetPoint("LEFT",b,"LEFT",10,0)
+        local arrow=Style.Text(b,">",20,C.gold)
+        arrow:SetPoint("RIGHT",b,"RIGHT",-9,0)
+        local seam=b:CreateTexture(nil,"ARTWORK")
+        seam:SetColorTexture(.75,.60,.37,.16)
+        seam:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",10,0)
+        seam:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-10,0)
+        seam:SetHeight(Style.Pixel(b,1))
+        function b:SetSelected(on)
+            self.categorySelected=on==true
+            self.plate:SetStyle(on and "commandSelected" or "studioAccordion")
+            self.plate:SetAlpha(on and 1 or .08)
+            arrow:SetShown(on==true);seam:SetShown(not on)
+        end
+        b:HookScript("OnEnter",function(self)
+            if not self.categorySelected then self.plate:SetAlpha(.55) end
+        end)
+        b:HookScript("OnLeave",function(self)
+            if not self.categorySelected then self.plate:SetAlpha(.08) end
+        end)
+        b:HookScript("OnHide",function(self)
+            if not self.categorySelected then self.plate:SetAlpha(.08) end
+        end)
+        b:SetSelected(false)
+        return b
+    end
+    -- Artwork is separate from all localized live text. Backgrounds are
+    -- the addon's own art; no reference-addon media or baked controls.
+    function Style.CategoryBanner(parent)
+        local f=CreateFrame("Frame",nil,parent)
+        Style.Fill(f,{.13,.043,.045,1})
+        local left=Part(f,2,2,230,117,"BACKGROUND")
+        local right=Part(f,244,2,298,117,"BACKGROUND")
+        local scene=f:CreateTexture(nil,"BACKGROUND",nil,2)
+        scene:SetVertexColor(.66,.45,.36,1)
+        local shade=f:CreateTexture(nil,"BACKGROUND",nil,3)
+        shade:SetColorTexture(.13,.043,.045,1)
+        if shade.SetGradient and CreateColor then
+            shade:SetGradient("HORIZONTAL",CreateColor(.13,.043,.045,1),CreateColor(.13,.043,.045,0))
+        else shade:SetAlpha(.40) end
+        local emblem=CreateFrame("Frame",nil,f)
+        emblem:EnableMouse(false)
+        local icon=Style.CategoryGlyph(emblem,0,66);icon:SetPoint("CENTER",emblem,"CENTER")
+        Style.Plate(f,"studioCard",{corner=14,center=false})
+        local title=Style.Text(f,"",28,C.gold)
+        title:SetJustifyH("LEFT")
+        local detail=Style.Text(f,"",14,C.text)
+        detail:SetJustifyH("LEFT");detail:SetJustifyV("TOP");detail:SetWordWrap(true)
+        function f:SetCategory(name,help,slot,art)
+            local interface=art==nil
+            left:SetShown(interface);right:SetShown(interface)
+            emblem:SetShown(not interface);scene:SetShown(not interface);shade:SetShown(not interface)
+            if art then scene:SetTexture(art) end
+            local x,y=slot%4,math.floor(slot/4)
+            icon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
+            if ns.Localization then
+                ns.Localization.Bind(title,name);ns.Localization.Bind(detail,help or "")
+            else title:SetText(name);detail:SetText(help or "") end
+        end
+        function f:Layout(w,h)
+            local artWidth=math.max(76,math.min(w*.28,h*1.72))
+            left:ClearAllPoints();left:SetPoint("TOPLEFT",f,"TOPLEFT",3,-3);left:SetSize(artWidth,h-6)
+            right:ClearAllPoints();right:SetPoint("TOPRIGHT",f,"TOPRIGHT",-3,-3);right:SetSize(math.min(w*.40,(h-6)*298/117),h-6)
+            scene:ClearAllPoints();scene:SetPoint("TOPRIGHT",f,"TOPRIGHT",-4,-4);scene:SetSize(math.min(w*.56,(h-8)*2.8),h-8)
+            scene:SetTexCoord(.12,.88,.25,.75)
+            shade:ClearAllPoints();shade:SetPoint("TOPLEFT",scene,"TOPLEFT");shade:SetPoint("BOTTOMRIGHT",scene,"BOTTOMRIGHT")
+            emblem:ClearAllPoints();emblem:SetPoint("LEFT",f,"LEFT",5,0);emblem:SetSize(artWidth,h-8)
+            local glyphSize=math.min(74,h*.67,artWidth*.68);icon:SetSize(glyphSize,glyphSize)
+            local x=artWidth+13;local tw=math.max(1,w-x-18)
+            title:ClearAllPoints();title:SetPoint("TOPLEFT",f,"TOPLEFT",x,-math.floor(h*.22));title:SetSize(tw,math.floor(h*.30))
+            detail:ClearAllPoints();detail:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-3);detail:SetSize(tw,math.max(20,math.floor(h*.39)))
+            Style.ConstrainText(title,tw,math.floor(h*.30),13,false)
+            Style.ConstrainText(detail,tw,math.max(20,math.floor(h*.39)),10,true)
+        end
+        return f
+    end
+    function Style.BackButton(parent,caption,onClick)
+        local b=Style.Action(parent,caption or "Back","footer",{
+            plate="studioControl",plateCorner=8,studioFeedback=true,
+            text=C.text,fontSize=14,minimumFont=9,refitOnText=true})
+        b:SetSize(64,27)
+        if onClick then b:SetScript("OnClick",onClick) end
+        return b
+    end
 end
 
 -- One permanent Duel Hall palette. Font repaint may run after the optional

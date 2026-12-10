@@ -557,11 +557,7 @@ end
 
 -- Compact Back control belongs to the content header, not the Hall rail.
 -- Navigation remains the sole owner of its state and history.
-backButton = Style.Action(Window.content, L("Back"), "footer", {
-    fill=C.nav, hover=C.selected, edge=C.goldDim,
-    light=C.goldDim, dark=C.window, text=C.text,
-})
-backButton:SetSize(60, 24)
+backButton = Style.BackButton(Window.content, L("Back"))
 backButton:SetPoint("TOPRIGHT", Window.content, "TOPRIGHT", -24, -25)
 backButton:SetFrameLevel(Window.content:GetFrameLevel() + 9)
 ns.Tooltips.Bind(backButton, function()return { title = L("Back"),

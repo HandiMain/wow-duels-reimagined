@@ -16,7 +16,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         n,w=read("UI/Navigation.lua"),read("UI/Window.lua")
         self.assertIn('key = "studio", label = "Studio"',n)
         self.assertIn('local isStudio = page.studio == true',w)
-        self.assertIn('Motion.Loop(key,4.8,Paint)',n)
+        self.assertIn('Motion.Loop(key,4,Paint)',n)
         self.assertIn('button:HookScript("OnHide",Stop)',n)
         self.assertIn('ns.Settings.Get("reduceMotion")',n)
         self.assertIn('Window.footer:HookScript("OnHide",Stop)',n)
@@ -71,7 +71,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
     def test_visual_effects_owned_only_by_studio(self):
         o=read("UI/Options.lua")
         groups=o.split("local groups={",1)[1].split("if warConsentRow",1)[0]
-        self.assertEqual(groups.count("{card="),4)
+        self.assertEqual(groups.count("{card="),3)
         self.assertNotIn("card=countdownCard",groups)
         self.assertNotIn("Visuals & Effects",groups)
         self.assertIn("countdownCard:Hide()",o)
@@ -137,10 +137,10 @@ class LiveOptionsPreviewTests(unittest.TestCase):
             self.assertIn(name+' = { path=PLATE_ROOT .. "StudioPlates.png"',s)
         for name in ("studioAccordion","studioPrimary","studioSelected","studioControl"):
             self.assertIn(name+' = { path=PLATE_ROOT .. "StudioButtons.png"',s)
-        self.assertIn('g.button.plate:SetStyle(on and "studioSelected" or "studioAccordion")',o)
+        self.assertIn('g.button:SetSelected(on)',o)
         self.assertIn('math.ceil(30*scale)',o)
         self.assertIn('Style.ResizeText(widget.name,14)',o)
-        self.assertIn('local bh=math.ceil(42*math.max(1,scale))',o)
+        self.assertIn('local bh=math.ceil(50*math.max(1,scale))',o)
         self.assertIn('picker.control:SetWidth(pickerControl)',p)
         self.assertIn('header:SetHeight(58)',p)
         self.assertIn('play:SetSize(bw,32)',p)
@@ -149,7 +149,7 @@ class LiveOptionsPreviewTests(unittest.TestCase):
     def test_studio_chrome_keeps_existing_controls_and_renderers(self):
         o,p,s=(read(f"UI/{name}.lua") for name in ("Options","OptionsPreview","Style"))
         self.assertIn('g.body:SetShown(on)',o)
-        self.assertIn('g.button.plate:SetStyle(on and "studioSelected" or "studioAccordion")',o)
+        self.assertIn('g.button:SetSelected(on)',o)
         self.assertIn('card.optionsFace:SetTexCoord(.56,.69,.03125,.10)',o)
         self.assertIn('Style.Fill(f,{.022,.023,.024,1})',p)
         self.assertIn('if opts.center==false then m:Hide() end',s)

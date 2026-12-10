@@ -213,7 +213,8 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     end
     local parent=widget and widget:GetParent()
     local category=parent and parent.optionsCategory or "Options"
-    if key=="showTooltips" or key=="playerTooltipEnabled" then category="Window Behavior"
+    if key=="prepEnabled" then category="Duel Widget"
+    elseif key=="showTooltips" or key=="playerTooltipEnabled" then category="Window Behavior"
     elseif key=="showdownCountdown" then category="Combat Visuals"
     elseif key=="notificationSounds" or key=="previewBoundarySound" or key=="boundarySoundPack" or key=="boundarySound" or key=="interfaceSoundChannel"
         or key:find("Sound",1,true) or key:find("AudioChannel",1,true) then category="Sounds" end
@@ -713,16 +714,16 @@ do
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
-        {card=hudCard,entries={E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
-            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow)}},
-        {card=preparationCard,entries={E(preparationRow)}},
-        {card=appearanceCard,entries={E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
+        {card=hudCard,entries={Sub(hudCard,"Duel Widget"),E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
+            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow),
+            Sub(hudCard,"Duel Preparation"),E(preparationRow)}},
+        {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
             E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail)}},
     }
     if appearance.warGamesCard then
         local card=appearance.warGamesCard
-        local entries={E(card.enabledRow),E(card.introRow),E(card.scaleRow),E(card.spacingRow),E(card.scoreRow)}
+        local entries={Sub(card,"War Games"),E(card.enabledRow),E(card.introRow),E(card.scaleRow),E(card.spacingRow),E(card.scoreRow)}
         if warConsentRow then table.insert(entries,E(warConsentRow)) end
         table.insert(groups,{card=card,name="War Games",entries=entries})
     end
@@ -758,7 +759,7 @@ do
     end
     -- Unused construction cards are no longer part of the visible page.
     behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide();countdownCard:Hide()
-    hudNotificationsCard:Hide();boundaryCard:Hide()
+    hudNotificationsCard:Hide();boundaryCard:Hide();preparationCard:Hide()
     local soundActions={}
     local function AudioAction(row,kind,key)
         local button=Style.StudioAction(notificationsCard,"",7,false)
@@ -849,20 +850,21 @@ do
         end
         return y+6
     end
-    -- One fixed selector and one shared settings viewport. Reuse the existing
-    -- controls; category changes never move or duplicate their preferences.
-    local categoryIcons={Interface=1,["Duel Widget"]=2,["Duel Preparation"]=3,Integrations=4,["War Games"]=5}
-    local settingsCard=Card(appearance,0,100)
-    settingsCard.optionsBand:SetHeight(38)
-    local settingsIcon=Style.StudioGlyph(settingsCard.optionsBand,1,25)
-    settingsIcon:SetPoint("LEFT",settingsCard.optionsBand,"LEFT",10,0)
-    local settingsTitle=BindText(Style.Text(settingsCard.optionsBand,"Interface",19,C.pale),"Interface")
-    settingsTitle:SetPoint("LEFT",settingsCard.optionsBand,"LEFT",42,0)
-    settingsTitle:SetPoint("RIGHT",settingsCard.optionsBand,"RIGHT",-10,0)
-    settingsTitle:SetJustifyH("LEFT")
+    -- One vertical category rail, illustrated banner and shared viewport.
+    local categoryIcons={Interface=0,["Duel Widget"]=3,Integrations=9,["War Games"]=6}
+    local categoryArtwork={
+        ["Duel Widget"]="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\coliseum-showcase.blp",
+        Integrations="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\ulduar-showcase.blp",
+        ["War Games"]="Interface\\AddOns\\DuelsReimagined\\Media\\Arenas\\WarGamesArenaFallback.png",
+    }
+    local rail=Style.CategoryRail(appearance)
+    local settingsCard=CreateFrame("Frame",nil,appearance)
+    local hero=Style.CategoryBanner(settingsCard)
+    hero:SetPoint("TOPLEFT",settingsCard,"TOPLEFT")
+    hero:SetPoint("TOPRIGHT",settingsCard,"TOPRIGHT")
     local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)
-    settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)
-    settingsScroll:SetPoint("BOTTOMRIGHT",settingsCard,"BOTTOMRIGHT",-3,4)
+    settingsScroll:SetPoint("TOPLEFT",hero,"BOTTOMLEFT",0,-12)
+    settingsScroll:SetPoint("BOTTOMRIGHT",settingsCard,"BOTTOMRIGHT",-12,0)
     settingsScroll:EnableMouseWheel(true)
     local settingsBody=CreateFrame("Frame",nil,settingsScroll)
     settingsBody:SetSize(1,1);settingsScroll:SetScrollChild(settingsBody)
@@ -885,14 +887,11 @@ do
     local function PaintSelection()
         for _,g in ipairs(groups) do
             local on=g==selected
-            g.button.plate:SetStyle(on and "studioSelected" or "studioAccordion")
+            g.button:SetSelected(on)
             g.body:SetShown(on)
             if not on then g.body:SetAlpha(1)end
         end
-        local slot=categoryIcons[selected.name]
-        local x,y=slot%4,math.floor(slot/4)
-        settingsIcon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
-        BindText(settingsTitle,selected.name)
+        hero:SetCategory(selected.name,selected.card.optionsHelp,categoryIcons[selected.name],categoryArtwork[selected.name])
     end
     local function SelectGroup(g,immediate)
         Widgets.CloseChoices()
@@ -914,10 +913,9 @@ do
         g.name=g.name or g.card.optionsCategory
         cardsByName[g.name]=g
         g.card:Hide()
-        local label=g.name=="Duel Preparation" and "Preparation" or g.name
-        g.button=Style.StudioAction(appearance,label,categoryIcons[g.name],false)
+        local label=g.name
+        g.button=Style.CategoryButton(rail,label,categoryIcons[g.name])
         BindText(g.button.label,label)
-        g.button.plate:SetStyle("studioAccordion")
         g.button:SetScript("OnClick",function()
             if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
             SelectGroup(g,false)
@@ -926,79 +924,83 @@ do
         g.body:SetPoint("TOPLEFT",settingsBody,"TOPLEFT")
         g.body:SetPoint("TOPRIGHT",settingsBody,"TOPRIGHT")
         g.body:SetHeight(1);g.body:Hide()
-        if g.name=="Interface" then
-            g.blocks={}
-            local block
-            for _,entry in ipairs(g.entries)do
-                if entry.subheading or not block then
-                    local card=Card(g.body,0,100)
-                    local label=entry.subheading and entry.sourceLabel or "General"
-                    local heading=BindText(Style.Text(card.optionsBand,label,16,C.pale),label)
-                    heading:SetPoint("LEFT",card.optionsBand,"LEFT",14,0)
-                    block={card=card,entries={}};g.blocks[#g.blocks+1]=block
-                    if entry.subheading then entry.widget:Hide() end
-                end
-                if not entry.subheading then
-                    block.entries[#block.entries+1]=entry
-                    BindEntry(entry,block.card,settingsScroll,function()RevealGroup(g)end)
-                end
+        g.blocks={}
+        local block
+        local blockIcons={Appearance=0,["Window Behavior"]=1,["Addon Access"]=2,["Interface Sounds"]=8,
+            ["Duel Widget"]=3,["Duel Preparation"]=4,Integrations=9,["War Games"]=6}
+        for _,entry in ipairs(g.entries)do
+            if entry.subheading or not block then
+                local card=Card(g.body,0,100)
+                local label=entry.subheading and entry.sourceLabel or g.name
+                local glyph=Style.CategoryGlyph(card.optionsBand,blockIcons[label] or categoryIcons[g.name],24)
+                glyph:SetPoint("LEFT",card.optionsBand,"LEFT",11,0)
+                local heading=BindText(Style.Text(card.optionsBand,label,16,C.pale),label)
+                heading:SetPoint("LEFT",card.optionsBand,"LEFT",43,0)
+                heading:SetPoint("RIGHT",card.optionsBand,"RIGHT",-9,0)
+                heading:SetJustifyH("LEFT");heading:SetWordWrap(false)
+                block={card=card,entries={},heading=heading};g.blocks[#g.blocks+1]=block
+                if entry.subheading then entry.widget:Hide() end
             end
-        else
-            for _,entry in ipairs(g.entries) do
-                BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)
+            if not entry.subheading then
+                block.entries[#block.entries+1]=entry
+                BindEntry(entry,block.card,settingsScroll,function()RevealGroup(g)end)
             end
         end
     end
     for _,old in ipairs({"Appearance","Window Behavior","Addon Access","Sounds","Interface Sounds"}) do cardsByName[old]=cardsByName.Interface end
+    -- Legacy preparation links continue to reveal the same real setting.
+    cardsByName["Duel Preparation"]=cardsByName["Duel Widget"]
+    cardsByName["Preparation"]=cardsByName["Duel Widget"]
     local function CategoryGeometry(width,height,scale,count)
         local cw=math.max(1,width-8)
-        local gap=8
-        local bh=math.ceil(42*math.max(1,scale))
-        local columns=cw>=math.ceil(680*math.max(1,scale)) and 4 or 2
-        local bw=math.max(1,(cw-gap*(columns-1))/columns)
-        local rows=math.ceil((count or 4)/columns)
-        local top=rows*bh+(rows-1)*gap+12
-        return cw,bw,bh,top,math.max(130,height-top-3),columns
+        local railWidth=math.min(246,math.max(138,math.floor(cw*.205)))
+        -- Smaller game windows remain scrollable without collapsing the rail.
+        railWidth=math.min(railWidth,math.max(1,cw*.34))
+        local bh=math.ceil(50*math.max(1,scale))
+        local heroHeight=math.max(106,math.min(146,math.floor((cw-railWidth-16)*.16)))
+        heroHeight=math.max(heroHeight,math.ceil(102*math.max(1,scale)))
+        local ph=math.max(heroHeight+150,count*(bh+5)+18,height-4)
+        return cw,railWidth,bh,heroHeight,ph
     end
     function appearance:Relayout(width)
         if not width or width<=1 then return end
         local scale=Settings.Get("fontScale") or 1
         local owner=appearance.scrollOwner
-        local cw,bw,bh,top,ph,columns=CategoryGeometry(width,owner:GetHeight(),scale,#groups)
+        local cw,railWidth,bh,heroHeight,ph=CategoryGeometry(width,owner:GetHeight(),scale,#groups)
+        rail:ClearAllPoints();rail:SetPoint("TOPLEFT",appearance,"TOPLEFT",0,0)
+        rail:SetSize(railWidth,ph);rail:Layout(railWidth,ph)
         for i,g in ipairs(groups) do
             g.button:ClearAllPoints()
-            g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%columns)*(bw+8),-math.floor((i-1)/columns)*(bh+8))
-            g.button:SetSize(bw,bh)
+            g.button:SetPoint("TOPLEFT",rail,"TOPLEFT",5,-(5+(i-1)*(bh+5)))
+            g.button:SetSize(math.max(1,railWidth-10),bh)
         end
+        local contentWidth=math.max(1,cw-railWidth-16)
         settingsCard:ClearAllPoints()
-        settingsCard:SetPoint("TOPLEFT",appearance,"TOPLEFT",0,-top)
-        settingsCard:SetSize(cw,ph)
-        settingsCard.optionsBand:SetHeight(scale>1.2 and 48 or 38)
-        local bodyWidth=math.max(1,cw-22)
+        settingsCard:SetPoint("TOPLEFT",appearance,"TOPLEFT",railWidth+16,0)
+        settingsCard:SetSize(contentWidth,ph)
+        hero:SetHeight(heroHeight);hero:Layout(contentWidth,heroHeight)
+        local bodyWidth=math.max(1,contentWidth-12)
         settingsBody:SetWidth(bodyWidth)
         local total
-        if selected.blocks then
-            local two=bodyWidth>=math.ceil(630*math.max(1,scale))
-            local laneWidth=two and (bodyWidth-16)/2 or bodyWidth-6
-            local heights={5,5}
-            for i,block in ipairs(selected.blocks)do
-                local lane=two and (i<=2 and 1 or 2) or 1
-                local x=3+(lane-1)*(laneWidth+10)
-                local y=heights[lane]
-                local card=block.card
-                card:ClearAllPoints();card:SetPoint("TOPLEFT",selected.body,"TOPLEFT",x,-y);card:SetWidth(laneWidth)
-                card.optionsBand:SetHeight(scale>1.2 and 44 or 35)
-                local h=LayoutEntries(block.entries,card,laneWidth,card.optionsBand:GetHeight()+8,y)
-                card:SetHeight(h);heights[lane]=y+h+9
-            end
-            total=math.max(heights[1],heights[2])
-        else
-            total=LayoutEntries(selected.entries,selected.body,bodyWidth,5,0)
+        local two=#selected.blocks>1 and bodyWidth>=math.ceil(660*math.max(1,scale))
+        local laneWidth=two and (bodyWidth-12)/2 or bodyWidth
+        local heights={0,0}
+        for i,block in ipairs(selected.blocks)do
+            local lane=two and (selected.name=="Interface" and (i<=2 and 1 or 2) or i%2==1 and 1 or 2) or 1
+            local x=(lane-1)*(laneWidth+12)
+            local y=heights[lane]
+            local card=block.card
+            card:ClearAllPoints();card:SetPoint("TOPLEFT",selected.body,"TOPLEFT",x,-y);card:SetWidth(laneWidth)
+            card.optionsBand:SetHeight(scale>1.2 and 44 or 35)
+            Style.ConstrainText(block.heading,laneWidth-52,card.optionsBand:GetHeight()-4,10,false)
+            local h=LayoutEntries(block.entries,card,laneWidth,card.optionsBand:GetHeight()+8,y)
+            card:SetHeight(h);heights[lane]=y+h+10
         end
+        total=math.max(heights[1],heights[2])
         selected.body:SetHeight(math.max(1,total))
         settingsBody:SetHeight(math.max(1,total))
         ClampSettings()
-        appearance:SetHeight(math.max(top+ph+3,owner:GetHeight()))
+        appearance:SetHeight(math.max(ph+3,owner:GetHeight()))
         if owner.UpdateScrollChildRect then owner:UpdateScrollChildRect()end
         local limit=math.max(0,appearance:GetHeight()-owner:GetHeight())
         if owner:GetVerticalScroll()>limit then owner:SetVerticalScroll(limit)end

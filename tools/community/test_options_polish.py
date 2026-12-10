@@ -14,8 +14,8 @@ class ApprovedOptionsPolishTests(unittest.TestCase):
         o=lua("UI/Options.lua")
         self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
         self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
-        self.assertIn('settingsCard.optionsBand:SetHeight(scale>1.2 and 48 or 38)',o)
-        self.assertIn('settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)',o)
+        self.assertIn('hero:SetHeight(heroHeight);hero:Layout(contentWidth,heroHeight)',o)
+        self.assertIn('settingsScroll:SetPoint("TOPLEFT",hero,"BOTTOMLEFT",0,-12)',o)
         self.assertIn('widget.optionsY=offset+y',o)
         self.assertIn('function appearance:Relayout(width)',o)
 

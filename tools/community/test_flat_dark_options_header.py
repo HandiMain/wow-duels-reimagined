@@ -25,7 +25,7 @@ class FlatDarkOptionsHeaderTests(unittest.TestCase):
         self.assertNotIn('Style.Plate(band,"cardHeading"',src)
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',src)
         self.assertIn('band:SetHeight(34)',src)
-        self.assertIn('settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)',src)
+        self.assertIn('settingsScroll:SetPoint("TOPLEFT",hero,"BOTTOMLEFT",0,-12)',src)
         self.assertNotIn("BANNER_AMBIENT",src)
 
     def test_shared_card_plate_and_approved_other_ui_untouched(self):
