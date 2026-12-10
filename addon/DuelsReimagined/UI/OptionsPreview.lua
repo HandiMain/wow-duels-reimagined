@@ -424,7 +424,7 @@ function P.Create(parent,onClose)
         if W.LocalizeRow then W.LocalizeRow(r) end
         r.optionsDense=true;Style.ResizeText(r.name,14);r:UseStudioChrome()
     end
-    play=Style.StudioAction(f,"Play preview",7,true)
+    play=Style.CommandAction(f,"Play preview",{primary=true,slot=7})
     BindText(play.label,"Play preview")
     winButton=Style.StudioAction(f,"Victory",nil,false)
     BindText(winButton.label,"Victory")
@@ -433,15 +433,11 @@ function P.Create(parent,onClose)
     winButton:SetScript("OnClick",function()f.Select(kind=="flow" and "flow" or "result","won")end)
     loseButton:SetScript("OnClick",function()f.Select(kind=="flow" and "flow" or "result","lost")end)
     winButton.plate:SetStyle("studioSelected");loseButton:SetAlpha(1)
-    local sync=Style.Action(f,"Sync sounds","footer",{plate="studioControl",studioFeedback=true,plateCorner=8,fontSize=13,text=C.pale,labelLeft=34,labelRight=7})
+    local sync=Style.CommandAction(f,"Sync sounds",{checked=syncSounds})
     BindText(sync.label,"Sync sounds")
-    local checkBox=CreateFrame("Frame",nil,sync);checkBox:SetSize(20,20);checkBox:SetPoint("LEFT",sync,"LEFT",11,0);checkBox:EnableMouse(false)
-    Style.Plate(checkBox,"studioControl",{corner=4,layer="BACKGROUND"})
-    sync.studioGlyph=Style.StudioGlyph(checkBox,9,16)
-    sync.studioGlyph:SetPoint("CENTER",checkBox,"CENTER")
     sync:SetScript("OnClick",function()
         Stop();syncSounds=not syncSounds
-        sync.studioGlyph:SetShown(syncSounds)
+        sync:SetActionChecked(syncSounds)
         if kind=="flow" then Paint() end
     end)
     flow.runner=P.NewFlow({
@@ -502,7 +498,7 @@ function P.Create(parent,onClose)
             if not ok and ns.Feedback then ns.Feedback.Toast(why,world)end
         end
     end)
-    colorButton=Style.StudioAction(f,"Effect colors",nil,false)
+    colorButton=Style.CommandAction(f,"Effect colors",{})
     BindText(colorButton.label,"Effect colors")
     colorButton:SetScript("OnClick",function()
         if colorEditor and colorEditor:IsShown() then colorEditor.Cancel();return end

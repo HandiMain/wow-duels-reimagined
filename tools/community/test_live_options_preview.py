@@ -116,8 +116,8 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">II",art,16),(128,128))
         self.assertIn(b"tRNS",art)
         self.assertIn('Style.Plate(f,"studioShell",{corner=14,center=false})',p)
-        self.assertIn('Style.StudioAction(f,"Play preview",7,true)',p)
-        self.assertIn('sync.studioGlyph:SetShown(syncSounds)',p)
+        self.assertIn('Style.CommandAction(f,"Play preview",{primary=true,slot=7})',p)
+        self.assertIn('sync:SetActionChecked(syncSounds)',p)
         self.assertIn('function row:UseStudioChrome()',w)
         self.assertIn('self.studioChrome=glassField',w)
         self.assertIn('r:UseStudioChrome()',p)
@@ -155,15 +155,17 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn('card.optionsFace:SetTexCoord(.56,.69,.03125,.10)',o)
         self.assertIn('Style.Fill(f,{.022,.023,.024,1})',p)
         self.assertIn('if opts.center==false then m:Hide() end',s)
-        self.assertIn('Style.Plate(checkBox,"studioControl",{corner=4,layer="BACKGROUND"})',p)
+        self.assertIn('Style.Plate(checkBox,"studioControl",{corner=4,layer="BACKGROUND"})',s)
 
     def test_sync_sounds_has_visible_button_and_clear_check_state(self):
         p=read("UI/OptionsPreview.lua")
-        sync=p.split('local sync=Style.Action(f,"Sync sounds"',1)[1].split('play:SetScript("OnClick"',1)[0]
-        self.assertIn('plate="studioControl"',sync)
+        sync=p.split('local sync=Style.CommandAction(f,"Sync sounds"',1)[1].split('play:SetScript("OnClick"',1)[0]
+        self.assertIn('{checked=syncSounds}',sync)
         self.assertNotIn('sync.plate:SetAlpha(0)',sync)
-        self.assertIn('checkBox:SetSize(20,20)',sync)
-        self.assertIn('sync.studioGlyph:SetShown(syncSounds)',sync)
+        s=read("UI/Style.lua")
+        self.assertIn('checkBox:SetSize(20,20)',s)
+        self.assertIn('function b:SetActionChecked(value)',s)
+        self.assertIn('sync:SetActionChecked(syncSounds)',sync)
         self.assertIn('Stop();syncSounds=not syncSounds',sync)
         self.assertIn('local syncSounds=true',p)
 
@@ -179,7 +181,8 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertNotIn('winButton.selection',p)
         self.assertNotIn('loseButton.selection',p)
         self.assertIn('button:SetSize(28,28)',o)
-        self.assertIn('studioFeedback=true,plateCorner=8',p)
+        self.assertIn('plateCorner=10,studioFeedback=true',s)
+        self.assertIn('colorButton=Style.CommandAction(f,"Effect colors",{})',p)
         import shutil, subprocess
         lua=shutil.which("lua5.1") or shutil.which("lua")
         if not lua:

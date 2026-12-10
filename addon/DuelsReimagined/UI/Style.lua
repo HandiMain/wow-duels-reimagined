@@ -638,6 +638,7 @@ local PLATES = {
     commandBanner = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=14, cutY=14, atlasX=72, atlasY=144, atlasW=1024, atlasH=256 },
     commandSelected = { path=PLATE_ROOT .. "CommandCenterEdges.png", w=244, h=75, cutX=23, cutY=20, atlasX=0, atlasY=0, atlasW=256, atlasH=128 },
     commandUtility = { path=PLATE_ROOT .. "UtilityAction.tga", w=240, h=112, cutX=56, cutY=44, atlasX=8, atlasY=8, atlasW=256, atlasH=128 },
+    commandActionSecondary = { path=PLATE_ROOT .. "UtilityActionNeutral.tga", w=240, h=112, cutX=56, cutY=44, atlasX=8, atlasY=8, atlasW=256, atlasH=128 },
     commandTrack = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=420, atlasY=170, atlasW=1024, atlasH=512 },
     commandThumb = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=456, atlasY=170, atlasW=1024, atlasH=512 },
     studioSelected = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=4, atlasW=256, atlasH=256 },
@@ -2129,28 +2130,55 @@ do
 
     -- Exact extracted red utility surface; input, font fitting and
     -- motion feedback still belong to Style.Action.
-    function Style.UtilityAction(parent,caption,onClick,opts)
+    -- One visual factory for labeled actions and local checked actions.
+    -- Style.Action remains the native click, feedback, font and tooltip owner.
+    function Style.CommandAction(parent,caption,opts)
         opts=opts or {}
-        local icon=opts.icon
-        if icon==nil then icon="Interface\\AddOns\\DuelsReimagined\\Media\\Controls\\reset.tga" end
+        local icon,slot=opts.icon,opts.slot
+        local hasCheck=opts.checked~=nil
         local b=Style.Action(parent,caption,"footer",{
-            plate="commandUtility",plateCorner=10,studioFeedback=true,
-            fontSize=13,text=C.text,labelLeft=icon and 29 or 12,
+            plate=opts.primary and "commandUtility" or "commandActionSecondary",
+            plateCorner=10,studioFeedback=true,
+            fontSize=opts.compact and 13 or 14,text=C.text,
+            labelLeft=hasCheck and 34 or ((icon or slot~=nil) and 29 or 12),
             labelRight=12,minimumFont=9,refitOnText=true})
-        if icon then
+        if hasCheck then
+            local checkBox=CreateFrame("Frame",nil,b)
+            checkBox:SetSize(20,20);checkBox:SetPoint("LEFT",b,"LEFT",11,0)
+            checkBox:EnableMouse(false)
+            Style.Plate(checkBox,"studioControl",{corner=4,layer="BACKGROUND"})
+            local mark=Style.StudioGlyph(checkBox,9,16)
+            mark:SetPoint("CENTER",checkBox,"CENTER")
+            function b:SetActionChecked(value)
+                mark:SetShown(value==true)
+            end
+            b:SetActionChecked(opts.checked)
+        elseif icon then
             local glyph=Style.TintedImage(b,icon,C.gold,"ARTWORK")
             glyph:SetSize(15,15)
             glyph:SetPoint("LEFT",b,"LEFT",12,0)
             if ns.Chrome then ns.Chrome.Sharp(glyph) end
             b.utilityGlyph=glyph
+        elseif slot~=nil then
+            local glyph=Style.StudioGlyph(b,slot,16)
+            glyph:SetPoint("LEFT",b,"LEFT",9,0)
+            b.studioGlyph=glyph
         end
+        if opts.onClick then b:SetScript("OnClick",opts.onClick) end
+        return b
+    end
+
+    function Style.UtilityAction(parent,caption,onClick,opts)
+        opts=opts or {}
+        local icon=opts.icon
+        if icon==nil then icon="Interface\\AddOns\\DuelsReimagined\\Media\\Controls\\reset.tga" end
+        local b=Style.CommandAction(parent,caption,{primary=true,compact=true,icon=icon,onClick=onClick})
         function b:LayoutUtility(available,scale)
             scale=math.max(1,scale or 1)
             local width=math.floor(174*scale+.5)
             self:SetSize(math.min(available or width,width),scale>1.2 and 30 or 26)
         end
         b:LayoutUtility()
-        if onClick then b:SetScript("OnClick",onClick) end
         return b
     end
 

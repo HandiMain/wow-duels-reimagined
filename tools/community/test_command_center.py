@@ -204,9 +204,12 @@ class CommandCenter(unittest.TestCase):
     def test_compact_utility_uses_shared_action_and_safe_plate(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         utility=s.split("function Style.UtilityAction(",1)[1].split("function Style.CommandScrollSkin(",1)[0]
-        self.assertIn('Style.Action(parent,caption,"footer"',utility)
-        self.assertIn('plate="commandUtility",plateCorner=10,studioFeedback=true',utility)
-        self.assertIn("Style.TintedImage(b,icon,C.gold",utility)
+        shared=s.split("function Style.CommandAction(",1)[1].split("function Style.UtilityAction(",1)[0]
+        self.assertIn('Style.Action(parent,caption,"footer"',shared)
+        self.assertIn('plate=opts.primary and "commandUtility" or "commandActionSecondary"',shared)
+        self.assertIn('plateCorner=10,studioFeedback=true',shared)
+        self.assertIn("Style.TintedImage(b,icon,C.gold",shared)
+        self.assertIn("Style.CommandAction(parent,caption,{primary=true,compact=true,icon=icon,onClick=onClick})",utility)
         self.assertIn("function b:LayoutUtility(available,scale)",utility)
         self.assertIn("math.floor(174*scale+.5)",utility)
         self.assertIn("widget:LayoutUtility(usable,scale)",o)
@@ -226,6 +229,20 @@ class CommandCenter(unittest.TestCase):
         for y in range(8,120):
             for cut in (64,192):
                 self.assertEqual(pixel(cut-1,y),pixel(cut,y))
+
+    def test_secondary_command_action_keeps_primary_plate_geometry(self):
+        s=read("UI/Style.lua")
+        primary=(ROOT/"Media/Skin/UtilityAction.tga").read_bytes()
+        neutral=(ROOT/"Media/Skin/UtilityActionNeutral.tga").read_bytes()
+        self.assertEqual(primary[:18],neutral[:18])
+        self.assertEqual(len(primary),len(neutral))
+        self.assertEqual(primary[21::4],neutral[21::4])
+        self.assertNotEqual(primary,neutral)
+        self.assertIn('commandActionSecondary = { path=PLATE_ROOT .. "UtilityActionNeutral.tga", w=240, h=112, cutX=56, cutY=44',s)
+        for y in range(8,120):
+            for cut in (64,192):
+                i=18+(y*256+cut)*4
+                self.assertEqual(neutral[i-4:i],neutral[i:i+4])
 
     def test_category_banner_emblems_preserve_the_interface_template(self):
         s=read("UI/Style.lua")
