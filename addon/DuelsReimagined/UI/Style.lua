@@ -1603,47 +1603,39 @@ do
 end
 
 
--- Direct extraction of the approved command rail. Keep the end ornaments
--- and center crest intact; only the two plain horizontal spans stretch.
+-- One continuous extracted footer: crimson wings, black center, gold
+-- perimeter and the dock share a single source. No floating group plate.
 local FOOTER_COMMAND=PLATE_ROOT.."FooterCommandRail.png"
-function Style.FooterCommandMetrics(w,h)
-    local cap=math.min(w*.19,112*h/71)
-    local crest=math.min(w*.16,76*h/71)
-    return cap,crest
-end
-function Style.FooterCommandRail(parent,anchor)
-    local slices={{0,112},{112,235},{347,76},{423,235},{658,112}}
-    local textures={}
-    for i,spec in ipairs(slices) do
-        local t=MenuTexture(parent,FOOTER_COMMAND,"ARTWORK",-2)
-        MenuUV(t,spec[1],0,spec[2],71,1024,128)
-        textures[i]=t
-    end
+function Style.FooterCommandRail(parent)
+    local art=MenuTexture(parent,FOOTER_COMMAND,"ARTWORK",-2)
+    MenuUV(art,0,12,1514,47,2048,128)
+    art:SetAllPoints(parent)
+    -- Only the small crest projects above the top seam. A noninteractive
+    -- child keeps it above the content without painting over live controls.
+    local crest=CreateFrame("Frame",nil,parent)
+    crest:EnableMouse(false)
+    crest:SetFrameLevel(parent:GetParent():GetFrameLevel()+13)
+    local jewel=MenuTexture(crest,FOOTER_COMMAND,"ARTWORK",0)
+    MenuUV(jewel,727,0,39,12,2048,128)
+    jewel:SetAllPoints(crest)
     local function Fit()
-        local w,h=anchor:GetWidth(),anchor:GetHeight()
+        local w,h=parent:GetWidth(),parent:GetHeight()
         if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
-        local cap,crest=Style.FooterCommandMetrics(w,h)
-        local span=(w-2*cap-crest)/2
-        local widths={cap,span,crest,span,cap}
-        local x=0
-        for i,t in ipairs(textures) do
-            t:ClearAllPoints()
-            t:SetPoint("TOPLEFT",anchor,"TOPLEFT",x,0)
-            t:SetSize(widths[i],h)
-            x=x+widths[i]
-        end
+        crest:ClearAllPoints()
+        crest:SetPoint("BOTTOMLEFT",parent,"TOPLEFT",w*727/1514,0)
+        crest:SetSize(w*39/1514,h*12/47)
     end
-    anchor:HookScript("OnSizeChanged",Fit)
+    parent:HookScript("OnSizeChanged",Fit)
     Fit()
 end
 function Style.FooterCommandBadge(parent)
     local t=MenuTexture(parent,FOOTER_COMMAND,"BACKGROUND",0)
-    MenuUV(t,0,76,59,28,1024,128)
+    MenuUV(t,0,76,59,28,2048,128)
     t:SetAllPoints(parent)
 end
 function Style.FooterDockGrip(texture)
     texture:SetTexture(FOOTER_COMMAND)
-    MenuUV(texture,68,76,51,49,1024,128)
+    MenuUV(texture,68,76,51,49,2048,128)
     if ns.Chrome then ns.Chrome.Sharp(texture) end
 end
 function Style.FooterDockButton(button,key,caption,opts)

@@ -156,7 +156,7 @@ local headerBrandFace = Style.RecordsHeader(header)
 Drag(header)
 
 local footer = CreateFrame("Frame", nil, frame)
-footer:SetHeight(64)
+footer:SetHeight(48)
 footer:SetPoint("BOTTOMLEFT", interior, "BOTTOMLEFT")
 footer:SetPoint("BOTTOMRIGHT", interior, "BOTTOMRIGHT")
 Style.Fill(footer, C.footer)

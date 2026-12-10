@@ -10,7 +10,7 @@ class ThemeRedesignTests(unittest.TestCase):
     def test_gameplay_rail_content_tabs_footer_and_fold(self):
         w, n, h = src("UI/Window.lua"), src("UI/Navigation.lua"), src("UI/Header.lua")
         for token in (
-            'header:SetHeight(72)', 'footer:SetHeight(64)',
+            'header:SetHeight(72)', 'footer:SetHeight(48)',
             'rail:SetWidth(226)', 'Window.rail = rail',
             'utility:SetAllPoints(footer)', 'Window.utility = utility',
             'nav:SetHeight(35)', 'Window.nav = nav',

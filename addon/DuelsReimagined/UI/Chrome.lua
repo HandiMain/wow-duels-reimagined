@@ -158,7 +158,8 @@ function Chrome.Shell(frame, header, footer, rail, nav)
         return t
     end
     Line(seams, header, "BOTTOMLEFT", "BOTTOMRIGHT", false, C.shellEdge)
-    Line(seams, footer, "TOPLEFT", "TOPRIGHT", false, C.shellEdge)
+    -- The extracted full-width footer owns its top gold seam. Do not
+    -- draw a second straight line across the integrated center crest.
     Line(seams, rail, "TOPRIGHT", "BOTTOMRIGHT", true, C.shellEdge)
     -- The nav separator must inherit nav's visibility at the *parent*
     -- level. A texture parented to the always-visible shell can remain

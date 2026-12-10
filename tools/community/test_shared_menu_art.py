@@ -58,21 +58,32 @@ class SharedMenuArt(unittest.TestCase):
         self.assertNotIn("destinations.options",footer)
         self.assertNotIn("destinations.studio",footer)
         self.assertNotIn("FitUtilityButtons",read("UI/Navigation.lua"))
-        self.assertIn("Style.FooterCommandRail(footer,dock)",footer)
-        self.assertIn("local dockX,dockW=w*.215,w*.49",footer)
+        self.assertIn("Style.FooterCommandRail(footer)",footer)
+        self.assertIn("local contentX,contentW=w*.305,w*.383",footer)
+        self.assertIn("local toolsX=w*.778",footer)
+        self.assertIn('discord:SetScript("OnClick",Footer.ShowPopup)',footer)
+        self.assertIn('discordIcon:SetVertexColor(.345,.396,.949)',footer)
         self.assertNotIn("FooterDockSurface",footer)
+        self.assertNotIn("local dock=CreateFrame",footer)
+        self.assertIn("MenuUV(art,0,12,1514,47,2048,128)",read("UI/Style.lua"))
+        self.assertIn("art:SetAllPoints(parent)",read("UI/Style.lua"))
+        self.assertIn("footer:SetHeight(48)",read("UI/Window.lua"))
+        self.assertNotIn('Line(seams, footer, "TOPLEFT", "TOPRIGHT"',read("UI/Chrome.lua"))
         for width in range(600,2501):
-            dock_x,dock_w=width*.215,width*.49
-            cap=min(dock_w*.19,112*62/71)
-            crest=min(dock_w*.16,76*62/71)
-            span=(dock_w-2*cap-crest)/2
-            self.assertGreater(span,0)
-            self.assertAlmostEqual(2*cap+crest+2*span,dock_w)
-            cell=(dock_w-2*cap)/4
-            self.assertGreater(cell,0)
-            tools_x=dock_x+dock_w+min(24,width*.015)
+            version_end=width*.018+min(132,width*.082)
+            badge_start=width*.105
+            badge_end=badge_start+min(48,width*.033)
+            discord_left=width*.170-min(28,width*.038)/2
+            discord_right=width*.170+min(28,width*.038)/2
+            content_x,content_w=width*.305,width*.383
+            tools_x=width*.778
+            self.assertLessEqual(version_end,badge_start)
+            self.assertLess(badge_end,width*.149)
+            self.assertLess(width*.149,discord_left)
+            self.assertLess(discord_right,content_x)
+            self.assertLess(content_x+content_w,tools_x)
             self.assertGreater(width-46-tools_x,0)
-            self.assertGreater(tools_x,dock_x+dock_w)
+            self.assertGreaterEqual((width-46-tools_x)/3.12,24)
             self.assertAlmostEqual(tools_x+(width-46-tools_x),width-46)
 
 

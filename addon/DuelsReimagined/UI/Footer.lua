@@ -22,8 +22,22 @@ betaLabel:SetPoint("CENTER", beta, "CENTER")
 betaLabel:SetJustifyH("CENTER")
 beta:SetShown(not public)
 
--- The approved rail omits the dedicated Discord shortcut.
--- The existing dialog remains reachable through the registered Search action.
+-- Restore the original blue-purple Discord shortcut and existing popup.
+local discord = CreateFrame("Button", nil, footer)
+discord:SetSize(28, 28)
+discord:RegisterForClicks("LeftButtonUp")
+local discordIcon=discord:CreateTexture(nil,"ARTWORK")
+discordIcon:SetAllPoints(discord)
+discordIcon:SetTexture(iconBase.."discord.tga")
+discordIcon:SetVertexColor(.345,.396,.949)
+ns.Chrome.Sharp(discordIcon)
+discord:SetScript("OnEnter",function()discordIcon:SetVertexColor(.52,.57,1)end)
+discord:SetScript("OnLeave",function()discordIcon:SetVertexColor(.345,.396,.949)end)
+ns.Widgets.PressFeedback(discord,nil,{corner=5,clickAlpha=.34})
+ns.Tooltips.Bind(discord,function()return {
+    title=L("Duels Reimagined Discord"),
+    detail=L("Community invite is coming soon."),
+}end)
 
 local function FooterButton(label, width, detail)
     local button=CreateFrame("Button",nil,footer)
@@ -196,43 +210,41 @@ if type(UISpecialFrames) == "table" then
     table.insert(UISpecialFrames, "DuelsReimaginedDiscordPopup")
 end
 
--- One responsive placement owner for the approved three-zone footer.
--- Version/build at left; one featured four-action dock; flat tools at right.
+discord:SetScript("OnClick",Footer.ShowPopup)
+
+-- One responsive placement owner. Positions follow the source artwork
+-- rather than sizing a separate center panel on top of the footer.
 local destinations=Window.footerDestinations
 local groups={
     {buttons={handbook,destinations.community,destinations.patchnotes,destinations.addonstatus},weights={1,1,1,1}},
     {buttons={edit,reset,reload},weights={1,1.12,1}},
 }
-local dock=CreateFrame("Frame",nil,footer)
-dock:EnableMouse(false);dock:SetSize(100,62)
-Style.FooterCommandRail(footer,dock)
+Style.FooterCommandRail(footer)
 local rules={}
-for i=1,3 do
+for i=1,2 do
     local rule=footer:CreateTexture(nil,"OVERLAY")
-    rule:SetColorTexture(.47,.32,.21,i==3 and .70 or .26)
-    rule:SetSize(1,i==3 and 24 or 20)
+    rule:SetColorTexture(.47,.32,.21,.70)
+    rule:SetSize(1,24)
     rules[i]=rule
 end
 local function FitFooter()
     local w=footer:GetWidth()
     if w<=0 then return end
     local rightPad=46 -- Existing resize hitbox exclusion zone.
-    local leftPad=math.min(30,w*.022)
-    local dockX,dockW=w*.215,w*.49
-    local dockH=62
-    dock:ClearAllPoints();dock:SetPoint("LEFT",footer,"LEFT",dockX,0)
-    dock:SetSize(dockW,dockH)
-    local cap=Style.FooterCommandMetrics(dockW,dockH)
-    local contentX,contentW=dockX+cap,dockW-2*cap
-    -- Badge is the only left-hand ornament. No duplicated navigation.
-    local badgeW=math.min(48,w*.065)
-    local versionW=math.max(1,math.min(132,dockX-leftPad-(public and 0 or badgeW+10)-12))
+    local leftPad=w*.018
+    local versionW=math.min(132,w*.082)
+    local badgeW=math.min(48,w*.033)
     version:ClearAllPoints();version:SetPoint("LEFT",footer,"LEFT",leftPad,0)
     version:SetWidth(versionW);version:SetJustifyH("LEFT")
     version:SetShown(versionW>=32)
     Style.ConstrainText(version,versionW,20,8)
-    beta:ClearAllPoints();beta:SetPoint("LEFT",footer,"LEFT",leftPad+versionW+8,0)
+    beta:ClearAllPoints();beta:SetPoint("LEFT",footer,"LEFT",w*.105,0)
     beta:SetSize(badgeW,math.min(24,badgeW*28/59))
+    local discordSize=math.min(28,w*.038)
+    discord:ClearAllPoints();discord:SetPoint("CENTER",footer,"LEFT",w*.170,0)
+    discord:SetSize(discordSize,discordSize)
+    rules[1]:ClearAllPoints()
+    rules[1]:SetPoint("CENTER",footer,"LEFT",w*.149,0)
     local function Place(group,x,width)
         local total=0
         for _,v in ipairs(group.weights) do total=total+v end
@@ -244,14 +256,11 @@ local function FitFooter()
             cursor=cursor+bw
         end
     end
+    local contentX,contentW=w*.305,w*.383
     Place(groups[1],contentX,contentW)
-    for i=1,2 do
-        rules[i]:ClearAllPoints()
-        rules[i]:SetPoint("CENTER",footer,"LEFT",contentX+contentW*(i==1 and .25 or .75),0)
-    end
-    local gap=math.min(24,w*.015)
-    local toolsX=dockX+dockW+gap
-    rules[3]:ClearAllPoints();rules[3]:SetPoint("CENTER",footer,"LEFT",toolsX-gap*.5,0)
+    local toolsX=w*.778
+    rules[2]:ClearAllPoints()
+    rules[2]:SetPoint("CENTER",footer,"LEFT",w*.768,0)
     Place(groups[2],toolsX,math.max(1,w-rightPad-toolsX))
 end
 footer:HookScript("OnSizeChanged",FitFooter)

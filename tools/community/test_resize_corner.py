@@ -20,11 +20,11 @@ class ApprovedCorner03Tests(unittest.TestCase):
         skin=SKIN
         data=(skin/"FooterCommandRail.png").read_bytes()
         self.assertEqual(data[:8],bytes((137,80,78,71,13,10,26,10)))
-        self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,128,8,6))
-        self.assertEqual(hashlib.sha256(data).hexdigest(),"19ca1d43acaa028a9fc87d2c79042cbc78d1620e5a0252218872963df0e113a7")
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(2048,128,8,6))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),"82069a4600c93f2db8fc2fd515cf6c2dc9e0cfda831d82b507274182eabf6535")
         for old in ("DuelResizeCopper.png","DuelResizeHover.png","DuelResizePress.png","FooterDock.png"):
             self.assertFalse((skin/old).exists())
-        self.assertIn("MenuUV(texture,68,76,51,49,1024,128)",source("UI/Style.lua"))
+        self.assertIn("MenuUV(texture,68,76,51,49,2048,128)",source("UI/Style.lua"))
 
     def test_single_copper_shell_perimeter_with_noninteractive_corner_art(self):
         w,c=source("UI/Window.lua"),source("UI/Chrome.lua")
