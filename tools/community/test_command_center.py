@@ -154,6 +154,30 @@ class CommandCenter(unittest.TestCase):
         self.assertIn("ToggleTrack.tga",constructor)
         self.assertIn("ToggleThumb.tga",constructor)
 
+    def test_approved_slider_visual_skin(self):
+        w=read("UI/Widgets.lua")
+        slider=w.split("function Widgets.SliderRow(",1)[1].split("-- other UI addons-reference scroll behavior",1)[0]
+        self.assertIn("track:SetHeight(3)",slider)
+        self.assertIn("filled:SetHeight(3)",slider)
+        self.assertIn("thumb:SetSize(12, 12)",slider)
+        self.assertEqual(slider.count("slider:CreateTexture("),3)
+        self.assertIn("slider:SetThumbTexture(thumb)",slider)
+        self.assertIn("slider:SetMinMaxValues(minVal, maxVal)",slider)
+        self.assertIn("slider:SetValueStep(step)",slider)
+        self.assertIn("CommitLive(nextVal)",slider)
+        self.assertIn("Widgets.AttachModified(row, slider, onReset)",slider)
+        self.assertIn('slider:SetScript("OnMouseWheel"',slider)
+        self.assertIn('slider:SetScript("OnMouseUp"',slider)
+        data=(ROOT/"Media/Textures/SliderThumb.tga").read_bytes()
+        self.assertEqual(data[2],2)
+        self.assertEqual(struct.unpack_from("<HH",data,12),(128,128))
+        self.assertEqual(data[16:18],bytes((32,40)))
+        self.assertEqual(len(data),18+128*128*4)
+        def alpha(x,y): return data[18+(y*128+x)*4+3]
+        for x,y in ((0,0),(127,0),(0,127),(127,127)):
+            self.assertEqual(alpha(x,y),0)
+        self.assertEqual(alpha(64,64),255)
+
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)
