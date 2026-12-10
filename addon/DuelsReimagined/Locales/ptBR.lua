@@ -1,20 +1,6 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
-    ["Holiday decorations"]="Decorações festivas",
-    ["Christmas overlay"]="Decoração de Natal",
-    ["Decorate the main window and Duel Widget for the holidays."]="Decore a janela principal e o widget de duelos para as festas.",
-    ["Snowfall"]="Nevasca",
-    ["Animate snow inside the addon windows."]="Anime a neve dentro das janelas do addon.",
-    ["Snowfall density"]="Densidade da neve",
-    ["Choose the amount of falling snow."]="Escolha a quantidade de neve que cai.",
-    ["Snowfall layer"]="Camada de neve",
-    ["Draw snow in front of or behind the interface."]="Exiba a neve na frente ou atrás da interface.",
-    ["In front of interface"]="Na frente da interface",
-    ["Behind interface"]="Atrás da interface",
-    ["Low"]="Baixa",
-    ["Normal"]="Normal",
-    ["High"]="Alta",
     ["Choose a spell"]="Escolha um feitiço",
     ["Open"]="Abrir",
     ["Development notes. This build has not been released."]="Notas de desenvolvimento. Esta versão ainda não foi publicada.",

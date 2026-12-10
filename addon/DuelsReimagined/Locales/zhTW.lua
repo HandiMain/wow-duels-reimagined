@@ -1,20 +1,6 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
-    ["Holiday decorations"]="節日裝飾",
-    ["Christmas overlay"]="聖誕節裝飾",
-    ["Decorate the main window and Duel Widget for the holidays."]="為主視窗和決鬥小工具加上節日裝飾。",
-    ["Snowfall"]="飄雪",
-    ["Animate snow inside the addon windows."]="在插件視窗中顯示動態飄雪。",
-    ["Snowfall density"]="飄雪密度",
-    ["Choose the amount of falling snow."]="選擇飄雪的數量。",
-    ["Snowfall layer"]="飄雪層級",
-    ["Draw snow in front of or behind the interface."]="在介面前方或後方顯示飄雪。",
-    ["In front of interface"]="介面前方",
-    ["Behind interface"]="介面後方",
-    ["Low"]="低",
-    ["Normal"]="普通",
-    ["High"]="高",
     ["Choose a spell"]="選擇法術",
     ["Open"]="開啟",
     ["Development notes. This build has not been released."]="開發說明。此版本尚未正式發布。",

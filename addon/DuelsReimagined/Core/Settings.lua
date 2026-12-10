@@ -150,8 +150,6 @@ local boolDefaults = {
     profileShowModel = true,
     autoPeekMoving = true,
     reduceMotion = false,
-    holidayOverlay = true,
-    holidaySnowfall = true,
     interfaceSounds = false,
     showFeatureHints = true,
     practiceDuels = false,
@@ -213,11 +211,6 @@ local boundaryChoices={
     boundaryNearColor={"default","green","blue","teal","gold","orange","red","violet","white"},
     boundaryOutsideColor={"default","green","blue","teal","gold","orange","red","violet","white"},
 }
--- Seasonal presentation choices are account preferences, independent of boundary settings.
-local holidayChoices={holidaySnowDensity={"normal","low","high"},holidaySnowLayer={"front","behind"}}
-local function HolidayChoice(key,v)
-    for _,choice in ipairs(holidayChoices[key]) do if v==choice then return choice end end
-end
 local function BoundaryChoice(key,v)
     for _,choice in ipairs(boundaryChoices[key]) do if v==choice then return choice end end
 end
@@ -235,7 +228,6 @@ function Settings.GetDefault(key)
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
     if boundaryChoices[key] then return boundaryChoices[key][1] end
-    if holidayChoices[key] then return holidayChoices[key][1] end
     if key=="boundarySoundPack" then return "builtin:warning" end
     if resultSoundKeys[key] then return resultDefaults[resultSoundKeys[key]] end
     if resultChannelKeys[key] then return "SFX" end
@@ -1084,7 +1076,6 @@ function Settings.Get(key)
     end
     if boundaryNumbers[key] then return BoundaryNumber(key,db and db[key]) end
     if boundaryChoices[key] then return BoundaryChoice(key,db and db[key]) or boundaryChoices[key][1] end
-    if holidayChoices[key] then return HolidayChoice(key,db and db[key]) or holidayChoices[key][1] end
     if key=="boundarySoundPack" then
         local v=db and db[key]
         return (v=="builtin:warning" or ValidSharedSound(v)) and v or "builtin:warning"
@@ -1317,13 +1308,6 @@ function Settings.Set(key, value)
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
         return
     end
-    if holidayChoices[key] then
-        if not HolidayChoice(key,value) then return end
-        local db=WriteDB();if db[key]==value then return end;db[key]=value
-        if ns.SeasonalOverlay then ns.SeasonalOverlay.Refresh() end
-        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-        return
-    end
     if boundaryChoices[key] then
         if not BoundaryChoice(key,value) then return end
         local db=WriteDB();if db[key]==value then return end;db[key]=value
@@ -1488,10 +1472,7 @@ function Settings.Set(key, value)
     local db = WriteDB()
     if db[key] == value then return end
     db[key] = value
-    if key=="holidayOverlay" or key=="holidaySnowfall" then
-        if ns.SeasonalOverlay then ns.SeasonalOverlay.Refresh() end
-        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "showFeatureHints" then
+    if key == "showFeatureHints" then
         if ns.Feedback and ns.Feedback.RefreshContextHint then ns.Feedback.RefreshContextHint() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "interfaceSounds" then
@@ -1588,7 +1569,6 @@ function Settings.Set(key, value)
     if key == "reduceMotion" and ns.DuelCountdown then ns.DuelCountdown.Refresh() end
     if key == "reduceMotion" and ns.DuelHUD then ns.DuelHUD.RefreshReactiveAccent() end
     if key == "reduceMotion" and ns.PreparationUI then ns.PreparationUI.RefreshMotion() end
-    if key == "reduceMotion" and ns.SeasonalOverlay then ns.SeasonalOverlay.Refresh() end
     if key == "reduceMotion" and ns.DuelResult then ns.DuelResult.Refresh() end
     if key == "reduceMotion" and ns.DuelBoundary then ns.DuelBoundary.Refresh() end
     if key == "reduceMotion" and ns.PatchNotes and
@@ -1628,7 +1608,6 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     end
     for key in pairs(boundaryNumbers) do db[key]=Settings.Get(key) end
     for key in pairs(boundaryChoices) do db[key]=Settings.Get(key) end
-    for key in pairs(holidayChoices) do db[key]=Settings.Get(key) end
     db.spectatorCardScale = Settings.Get("spectatorCardScale")
     db.spectatorCardSpacing = Settings.Get("spectatorCardSpacing")
     db.spectatorScoreScale = Settings.Get("spectatorScoreScale")

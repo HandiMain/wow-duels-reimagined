@@ -1,20 +1,6 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
-    ["Holiday decorations"]="Праздничные украшения",
-    ["Christmas overlay"]="Рождественские украшения",
-    ["Decorate the main window and Duel Widget for the holidays."]="Украсьте главное окно и виджет дуэлей к праздникам.",
-    ["Snowfall"]="Снегопад",
-    ["Animate snow inside the addon windows."]="Включите падающий снег в окнах аддона.",
-    ["Snowfall density"]="Плотность снега",
-    ["Choose the amount of falling snow."]="Выберите количество падающего снега.",
-    ["Snowfall layer"]="Слой снега",
-    ["Draw snow in front of or behind the interface."]="Отображайте снег перед интерфейсом или за ним.",
-    ["In front of interface"]="Перед интерфейсом",
-    ["Behind interface"]="За интерфейсом",
-    ["Low"]="Низкая",
-    ["Normal"]="Обычная",
-    ["High"]="Высокая",
     ["Choose a spell"]="Выберите заклинание",
     ["Open"]="Открыть",
     ["Development notes. This build has not been released."]="Заметки о разработке. Эта сборка ещё не выпущена.",

@@ -47,7 +47,6 @@ CONTRACTS = (
     "tools/community/check_performance_inspector_runtime.lua",
     "tools/community/check_ui_refresh_runtime.lua",
     "tools/community/check_living_surfaces_runtime.lua",
-    "tools/community/check_seasonal_overlay_runtime.lua",
     "tools/community/check_combat_capabilities_runtime.lua",
     "tools/community/check_feature_capabilities_runtime.lua",
     "tools/community/check_runtime_safety.lua",

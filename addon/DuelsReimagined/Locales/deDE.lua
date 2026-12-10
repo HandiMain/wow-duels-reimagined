@@ -1,20 +1,6 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
-    ["Holiday decorations"]="Festtagsschmuck",
-    ["Christmas overlay"]="Weihnachtsdekoration",
-    ["Decorate the main window and Duel Widget for the holidays."]="Schmücke das Hauptfenster und das Duell-Widget für die Feiertage.",
-    ["Snowfall"]="Schneefall",
-    ["Animate snow inside the addon windows."]="Animiere Schnee in den Addon-Fenstern.",
-    ["Snowfall density"]="Schneefalldichte",
-    ["Choose the amount of falling snow."]="Wähle die Menge des fallenden Schnees.",
-    ["Snowfall layer"]="Schneefallebene",
-    ["Draw snow in front of or behind the interface."]="Zeige Schnee vor oder hinter der Oberfläche.",
-    ["In front of interface"]="Vor der Oberfläche",
-    ["Behind interface"]="Hinter der Oberfläche",
-    ["Low"]="Niedrig",
-    ["Normal"]="Normal",
-    ["High"]="Hoch",
     ["Choose a spell"]="Zauber auswählen",
     ["Open"]="Öffnen",
     ["Development notes. This build has not been released."]="Entwicklungsnotizen. Dieser Build wurde noch nicht veröffentlicht.",

@@ -320,27 +320,3 @@ Owner-approved generation 239b430e-f547-4854-9022-a25306b3adcf, 1672x941 PNG con
 
 ### Smooth Minimal Prestige revision — 2026-12-10
 Owner-approved revised concept generation 7e2032dc-6311-4960-ac09-6c13c6c83254, lossless counterpart minimal_prestige_duel_interface.png (1254x1254). Replaced Media/Skin/MinimalPrestigeParts.png with 128x128 straight RGBA, 14953 bytes, SHA-256 3be3e4d75cb61bbff1df2adf6d084776e19565008c2d00ce80545abee4e71037, Git blob ea4ba6ad0f89a81730cc69f92ae6593504cb841a. Source crops: left upper (135,111)-(187,163), left lower (135,1021)-(187,1073), crest (488,101)-(592,142) and (480,1028)-(584,1073), unobstructed reflection (590,120)-(717,197), three left button caps from (214,214), (534,214), (233,766), each 42px wide, full button height. Rounded alpha silhouette isolation, small inner-edge blending into sampled source glass color, mirrored right caps and corners, matched repeated source boundary pixels for spans, feathered reflection and crests. Lanczos sampling and lossless PNG optimization; no baked text or screenshots, no reference-addon artwork or code. 36px corners render at 20 UI units, separate pill caps preserve geometry as width changes. Polestar 0.4.5 Sheen.lua lines 60–149, 237–243 and GuideFrameWindow.lua resize path inspected; EllesmereUI 9.9.6 SKINNING_API.md inspected. Existing native health, timer, red forfeit, text, controls and interaction eligibility unchanged. Local chrome-only texture composition inspected; not a live game capture. Previous asset remains in Git history.
-
-
-### Snowbound Christmas overlay — approved 2026-12-10
-Source: owner-selected concept generation 45ccc7b9-6d46-44e9-b022-a87237430f45, snowbound_classic_festive_duels_hub.png, 1672x941. New Media/Skin/HolidayOverlayParts.tga, 256x128 32-bit top-origin BGRA with 8 alpha bits, 131090 bytes, SHA-256 535b7391a9e95e352cd52aa28751a600820453f33edb6154c036bf2f999a1bb3, Git blob c7cfa69034b35653d5d9d25e1056c9561b5db6aa. Direct crops: header snow/garland (840,75)-(1096,151), snow ledge (1030,720)-(1278,766), bow (690,78)-(835,235), footer bells (805,719)-(918,783), lantern (353,190)-(405,282), widget frost (76,554)-(119,633). Hand-isolated silhouettes, feathered masks, Lanczos reduction and 48-color RGBA palette for connector transfer; final 32-bit TGA. The soft particle is newly authored radial alpha, not imported reference art. No flattened UI or baked labels. Reference: AtlasDev, Christmas Snowfall 1.0.0 (ChristmasSnowfall.lua, native animation groups with restart and depth), no license included in supplied archive; no code or media copied. Polestar 0.4.5 UI/GuideFrameWindow.lua (resize ownership), Polestar_Skins/Skins/Sheen/Sheen.lua (noninteractive overlay), EllesmereUI RoundedCorners.lua (bounded reusable frame pieces) inspected. New independent seasonal owner, native animations and modular extracted pieces. Source upload identity checked; rendered fidelity and actual WoW animation performance unverified.
-
-
-### Snowbound Christmas corrective artwork (2026-12-10)
-The first live holiday visual pass was rejected. Replacement textures are extracted from the same owner-approved snowbound_classic_festive_duels_hub.png using hand-guided silhouette masks, edge refinement and transparent padding. Eleven independent full-color 32-bit alpha TGA assets in Media/Skin/Holiday replace the repeated low-resolution decorative strips. Existing HolidayOverlayParts.tga is retained only for the particle cell. No new reference-addon code or artwork is imported. Source masking and responsive geometry mean the result is not pixel-identical to the flattened concept; live appearance remains unverified. Every replacement texture and module was transferred losslessly from the previously delivered Snowbound-Christmas-Rebuild.zip, with Git blob identities verified against local original bytes:
-
-- `FooterGarland.tga`: `950518125924082e6b5917377a2fe6928c3804f6`
-- `FooterSnow.tga`: `4b39fa2674604e80dbb09023f9c70c6564b6c3cf`
-- `Frost.tga`: `2208dec5a47b5fee89da9e1b7fdd78b49e8b50ab`
-- `HeaderFringe.tga`: `693ad5f1517ee9e2b44b8887d18e3f24d80dc661`
-- `Lantern.tga`: `457c739f6f3ecf62ed4d8dae46a0fddd52c5b5f4`
-- `MainCrownCenter.tga`: `0815f0c98fdf5d2e67498fc25f8b13da4c8443a0`
-- `MainCrownLeft.tga`: `26980ee3d037ad3935e777599dc1309eddbe5e85`
-- `MainCrownRight.tga`: `e9eca027b82401214f20eb6037561a046d2e9de0`
-- `PanelCap.tga`: `19eff8f1ed8ee3508f9fbf49fc1661e909f29fd4`
-- `WidgetCrown.tga`: `041d23874325386a89dddf6a034b9f8312af9e56`
-- `WidgetGarland.tga`: `d8ef6e3b5641f6fabc235ecac735af2e44eeaf79`
-
-
-### Snowbound placement correction — 2026-12-10
-After the live placement feedback, the existing owner-approved full-resolution textures were audited against the original concept and their alpha bounds. WidgetGarland and MainCrownCenter have refined silhouette masks to remove underlying terrain/header pixels; FooterGarland has a refined contour and restored bell tip from the same original crop (375,706)-(1625,786), padded to 2048x128 with a 1250x80 used region. No resampling or palette reduction. Remaining assets unchanged. Revised Git blobs: WidgetGarland 1874397eaf443f9310672015346a111b0ebcec7c; MainCrownCenter 0719c0030d0dd72c4600570f42b0a133b6f99ed2; FooterGarland 00e1201b72c5bc865645e1ef62888964320663f5. Source extraction is not a guarantee of invisible edges under all game backgrounds; live review pending.

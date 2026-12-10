@@ -1,20 +1,6 @@
 local _,ns=...
 -- Authored esMX presentation; source keys remain unchanged. Partial catalog.
 local entries={
-    ["Holiday decorations"]="Decoración festiva",
-    ["Christmas overlay"]="Decoración navideña",
-    ["Decorate the main window and Duel Widget for the holidays."]="Decora la ventana principal y el widget de duelos para las fiestas.",
-    ["Snowfall"]="Nevada",
-    ["Animate snow inside the addon windows."]="Anima la nieve dentro de las ventanas del complemento.",
-    ["Snowfall density"]="Densidad de nieve",
-    ["Choose the amount of falling snow."]="Elige la cantidad de nieve que cae.",
-    ["Snowfall layer"]="Capa de nieve",
-    ["Draw snow in front of or behind the interface."]="Muestra la nieve delante o detrás de la interfaz.",
-    ["In front of interface"]="Delante de la interfaz",
-    ["Behind interface"]="Detrás de la interfaz",
-    ["Low"]="Baja",
-    ["Normal"]="Normal",
-    ["High"]="Alta",
     ["Choose a spell"]="Elige un hechizo",
     ["Open"]="Abrir",
     ["Development notes. This build has not been released."]="Notas de desarrollo. Esta versión aún no se ha publicado.",

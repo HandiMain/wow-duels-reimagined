@@ -266,26 +266,6 @@ local autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Auto
     "Fade the window during movement; restore it when you stop.", -64, false)
 local reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
     "Shorten or skip UI animation while retaining visual feedback.", -119, false)
--- All seasonal preferences live in the existing Interface card.
-do
-    local h={};typographyCard.seasonal=h
-    h.overlay=AddToggle(typographyCard,"interface","holidayOverlay","Christmas overlay",
-        "Decorate the main window and Duel Widget for the holidays.",-150,false)
-    h.snow=AddToggle(typographyCard,"interface","holidaySnowfall","Snowfall",
-        "Animate snow inside the addon windows.",-180,false)
-    h.choices={}
-    for _,def in ipairs({
-        {"holidaySnowDensity","Snowfall density","Choose the amount of falling snow.",{{key="low",label="Low"},{key="normal",label="Normal"},{key="high",label="High"}}},
-        {"holidaySnowLayer","Snowfall layer","Draw snow in front of or behind the interface.",{{key="front",label="In front of interface"},{key="behind",label="Behind interface"}}},
-    }) do
-        local key,title,help=def[1],def[2],def[3]
-        local row=Widgets.ChoiceRow(typographyCard,title,help,function(v)Settings.Set(key,v)end,
-            function()Settings.Reset(key)end,false)
-        MarkPosition(row,typographyCard,-210)
-        RegisterOption(key,title,help,"interface",row)
-        h.choices[#h.choices+1]={row,key,def[4]}
-    end
-end
 local hudEnabledRow=AddToggle(hudCard,"widget","duelHUDEnabled","Show Duel Widget",
     "Show the independent duel companion, separate from the floating access icon.",-90,false)
 local hudLockRow=AddToggle(hudCard,"widget","duelHUDLocked","Lock position",
@@ -726,13 +706,9 @@ do
     local function Compass() return Boundary() and Settings.Get("boundaryShowCompass")==true end
     local function Ring() return Boundary() and Settings.Get("boundaryMinimap")==true end
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
-    local function SnowEnabled() return Settings.Get("holidayOverlay")==true and Settings.Get("holidaySnowfall")==true end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
             Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(notificationsCard.featureHints),
-            Sub(typographyCard,"Holiday decorations"),E(typographyCard.seasonal.overlay),
-            E(typographyCard.seasonal.snow,Enabled("holidayOverlay")),
-            E(typographyCard.seasonal.choices[1][1],SnowEnabled),E(typographyCard.seasonal.choices[2][1],SnowEnabled),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
@@ -1281,12 +1257,6 @@ function Options.Refresh()
         audio.channel:SetAvailable(available==true and Settings.Get("interfaceSounds")==true,"Enable Interface sounds first.")
         audio.channel:SetModified(Settings.IsModified("interfaceSoundChannel"))
         audio.channel.resetIcon:SetVertexColor(unpack(C.gold))
-    end
-    for _,entry in ipairs(typographyCard.seasonal.choices) do
-        local row,key,choices=entry[1],entry[2],entry[3]
-        row:SetChoices(ChoiceLabels(choices),Settings.Get(key))
-        row:SetModified(Settings.IsModified(key));row.resetIcon:SetVertexColor(unpack(C.gold))
-        row:SetAvailable(true)
     end
     local boundaryOn=Settings.Get("boundaryEnabled")
     for i=2,#boundaryRows do boundaryRows[i]:SetAvailable(boundaryOn,"Enable the boundary assistant first.") end
