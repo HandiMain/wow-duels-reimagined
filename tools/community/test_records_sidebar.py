@@ -11,7 +11,7 @@ class RecordsSidebar(unittest.TestCase):
         for name, dimensions, sha in (
             ("RecordsRail.png", (512, 2048), "fe19a976923321481ef23b7eb67fca4824a240c9"),
             ("RecordsSelected.png", (256, 128), "30f37919b10649b412375bacd839471dc35771a2"),
-            ("RecordsIcons.png", (512, 64), "138e8f2c5c0ab74a3b24b845a8893a24a5cbab57"),
+            ("UnifiedMenuIcons.png", (256, 256), "01ca90b17000d305247b724f5d1c07f87c8da657"),
         ):
             data = (A / "Media/Skin" / name).read_bytes()
             self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
@@ -25,7 +25,12 @@ class RecordsSidebar(unittest.TestCase):
         self.assertEqual(nav.count("Style.MenuButton(button, section.key, section.label, menuOpts)"), 1)
         self.assertIn("recordsSidebar=isPrimary", nav)
         self.assertIn("if opts.primary and opts.recordsSidebar then return Style.RecordsMenuButton", style)
-        self.assertIn("slots={hall=0,leaderboard=1,matchhistory=2,review=3,achievements=4,tournaments=5,wargames=6}", style)
+        self.assertIn("local unifiedGlyphs={", style)
+        self.assertIn("MenuUV(texture,x,y,w,h,256,256)",style)
+        self.assertIn("Style.RecordsPageGlyph(icon,key)",style)
+        self.assertIn('Style.RecordsPageGlyph(discordIcon,"discord")',(A/"UI/Footer.lua").read_text())
+        self.assertNotIn("menuOpts.emblemTexture",nav)
+        self.assertFalse((A/"Media/Skin/RecordsIcons.png").exists())
         self.assertIn("Select(index,1)", nav)
         self.assertIn('section.key == "wargames" and', nav)
         self.assertIn("not ns.Client.IsRetail()", nav)
@@ -39,7 +44,8 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("for i,item in ipairs(lowerRailButtons) do",nav)
         self.assertIn("local group=isLower and lowerRailButtons or primaryButtons",nav)
         self.assertIn("accent:SetAllPoints(icon)",style)
-        self.assertIn("math.min(h*.98,w*.27,53)", style)
+        self.assertIn("math.min(h/55,w/290,1.15)", style)
+        self.assertIn("icon:SetSize(sourceW*scale,sourceH*scale)",style)
 
     def test_responsive_geometry(self):
         for w in (180, 226, 300):
@@ -56,7 +62,9 @@ class RecordsSidebar(unittest.TestCase):
                 self.assertEqual(height, pitch)
                 for left, right in zip(centers, centers[1:]):
                     self.assertAlmostEqual(left+height/2, right-height/2)
-                self.assertLessEqual(min(height*.98, width*.27, 53), 53)
+                scale=min(height/55,width/290,1.15)
+                self.assertLessEqual(43*scale,width*.20)
+                self.assertLessEqual(39*scale,height*.71)
 
 if __name__ == "__main__":
     unittest.main()

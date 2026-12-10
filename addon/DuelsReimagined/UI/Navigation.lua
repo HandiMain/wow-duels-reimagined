@@ -341,14 +341,13 @@ local function StudioAccent(button,accent)
         if phase==last then return end
         last=phase
         local t=phase/90*math.pi*2
-        local q=(1-math.cos(t))*.5
-        local color={1-.31*q,.65-.34*q,.25+.75*q,1}
-        accent:SetVertexColor(unpack(color))
-        accent:SetAlpha(.28+.26*math.sin(t)^2)
+        -- Match the source gold palette; no purple tint or heavy glow.
+        accent:SetVertexColor(1,.86,.63,1)
+        accent:SetAlpha(.06+.14*math.sin(t)^2)
     end
     local function Stop()
         Motion.Stop(key);last=nil
-        Paint(nil,.15)
+        accent:SetAlpha(0)
     end
     local function Refresh()
         if not Window.frame:IsVisible() or not button:IsVisible() then Stop();return end
@@ -380,10 +379,6 @@ for index, section in ipairs(sections) do
     end
 
     local menuOpts={primary=isPrimary,selectionGlow=true,recordsSidebar=isPrimary,footerDock=not isPrimary}
-    if section.key=="studio" then
-        menuOpts.emblemTexture="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\StudioDecor.png"
-        menuOpts.emblemUV={0,.25,0,.25}
-    end
     local visual=Style.MenuButton(button, section.key, section.label, menuOpts)
     local selected,hover,icon,label=visual.selected,visual.hover,visual.icon,visual.label
     if section.key=="studio" then refreshStudioAccent=StudioAccent(button,visual.accent) end

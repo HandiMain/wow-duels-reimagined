@@ -1418,13 +1418,32 @@ function Style.RecordsRail(parent)
 end
 
 do
-    local slots={hall=0,leaderboard=1,matchhistory=2,review=3,achievements=4,tournaments=5,wargames=6}
+    -- Native-resolution extracted icon pixels. The one atlas serves both
+    -- navigation groups and visible footer links; native buttons own input.
+    local unifiedGlyphs={
+        hall={14,12,35,39},
+        leaderboard={74,16,43,32},
+        matchhistory={141,13,37,38},
+        review={210,14,28,35},
+        achievements={14,78,36,35},
+        tournaments={75,79,42,34},
+        wargames={138,78,43,36},
+        options={205,77,37,37},
+        studio={15,142,34,35},
+        discord={76,146,39,28},
+        book={143,146,33,28},
+        community={206,147,36,25},
+        patchnotes={18,208,27,31},
+        addonstatus={81,207,30,33},
+    }
     function Style.RecordsPageGlyph(texture,key)
-        local slot=slots[key]
-        if slot==nil then return false end
-        texture:SetTexture(PLATE_ROOT.."RecordsIcons.png")
-        MenuUV(texture,slot*64,0,64,64,512,64)
-        return true
+        local spec=unifiedGlyphs[key]
+        if not spec then return false end
+        local x,y,w,h=unpack(spec)
+        texture:SetTexture(PLATE_ROOT.."UnifiedMenuIcons.png")
+        MenuUV(texture,x,y,w,h,256,256)
+        if ns.Chrome then ns.Chrome.Sharp(texture) end
+        return true,w/h,w,h
     end
     function Style.RecordsMenuButton(button,key,caption,opts)
         opts=opts or {}
@@ -1447,27 +1466,16 @@ do
         divider:SetPoint("BOTTOMRIGHT",surface,"BOTTOMRIGHT",-9,0)
         divider:SetHeight(1)
         if key=="wargames" or key=="studio" then divider:Hide() end
-        local icon=MenuTexture(surface,PLATE_ROOT.."RecordsIcons.png","ARTWORK",3)
-        local aspect,custom=1,false
-        if opts.emblemTexture then
-            icon:SetTexture(opts.emblemTexture)
-            if opts.emblemUV then icon:SetTexCoord(unpack(opts.emblemUV)) end
-            aspect=opts.emblemAspect or 1
-            custom=true
-        elseif key=="options" then
-            local spec=menuEmblems.options
-            icon:SetTexture(MENU_EMBLEMS)
-            MenuUV(icon,spec[1],spec[2],spec[3],spec[4],512,128)
-            aspect=spec[3]/spec[4]
-            custom=true
-        elseif not Style.RecordsPageGlyph(icon,key) then
-            Style.RecordsPageGlyph(icon,"hall")
+        local icon=surface:CreateTexture(nil,"ARTWORK",nil,3)
+        local found,aspect,sourceW,sourceH=Style.RecordsPageGlyph(icon,key)
+        if not found then
+            found,aspect,sourceW,sourceH=Style.RecordsPageGlyph(icon,"hall")
         end
-        -- Studio keeps its existing cosmetic loop, confined to its emblem.
+        -- Studio's existing cosmetic accent uses the exact same glyph cell.
         local accent
         if key=="studio" then
-            accent=MenuTexture(surface,opts.emblemTexture,"ARTWORK",4)
-            if opts.emblemUV then accent:SetTexCoord(unpack(opts.emblemUV)) end
+            accent=surface:CreateTexture(nil,"ARTWORK",nil,4)
+            Style.RecordsPageGlyph(accent,key)
             accent:SetAllPoints(icon)
             accent:SetBlendMode("ADD");accent:SetAlpha(0)
         end
@@ -1478,14 +1486,11 @@ do
             local w,h=button:GetWidth(),button:GetHeight()
             if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
             surface:SetSize(w,h)
-            local size=math.max(1,math.min(h*.98,w*.27,53))
+            -- Keep the relative sizes and proportions of the approved source
+            -- rather than stretching each glyph to a different square.
+            local scale=math.max(.01,math.min(h/55,w/290,1.15))
             icon:ClearAllPoints()
-            if custom then
-                local ih=math.max(1,math.min(size*.68,w*.23/aspect))
-                icon:SetSize(ih*aspect,ih)
-            else
-                icon:SetSize(size,size)
-            end
+            icon:SetSize(sourceW*scale,sourceH*scale)
             icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
             local inset=w*.36
             local tw,th=math.max(1,w-inset-8),math.max(1,h-8)
@@ -1585,7 +1590,9 @@ function Style.FooterDockButton(button,key,caption,opts)
     elseif opts.emblemTexture and opts.emblemUV then
         icon:SetTexCoord(unpack(opts.emblemUV))
     end
-    if opts.tint then icon:SetVertexColor(unpack(opts.tint)) end
+    local extracted,extractedAspect=Style.RecordsPageGlyph(icon,key)
+    if extracted then aspect=extractedAspect
+    elseif opts.tint then icon:SetVertexColor(unpack(opts.tint)) end
     local label=Style.Text(surface,caption,12,C.footerText)
     label:SetWordWrap(false);label:SetJustifyH("LEFT")
     local function Layout()
@@ -1599,7 +1606,7 @@ function Style.FooterDockButton(button,key,caption,opts)
             local ih=math.max(1,math.min(24,h-8,(w-8)/aspect))
             icon:SetSize(ih*aspect,ih);icon:SetPoint("CENTER",surface,"CENTER")
         else
-            local ih=math.max(1,math.min(medal and 25 or 22,h-10,w*.25/aspect))
+            local ih=math.max(1,math.min((extracted or medal) and 25 or 22,h-10,w*.25/aspect))
             icon:SetSize(ih*aspect,ih);icon:SetPoint("LEFT",surface,"LEFT",8,0)
             local inset=8+ih*aspect+5
             local tw,th=math.max(1,w-inset-6),math.max(1,h-8)
