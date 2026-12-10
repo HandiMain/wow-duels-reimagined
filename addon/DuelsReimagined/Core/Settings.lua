@@ -89,10 +89,34 @@ local function ValidResultSound(value,kind)
 end
 local allowedCountdownStyles={}
 for _,choice in ipairs(countdownStyles) do allowedCountdownStyles[choice.key]=true end
-function Settings.GetCountdownStyles()
+function Settings.GetCountdownStyles(context)
     local out={}
-    for i,v in ipairs(countdownStyles) do out[i]={key=v.key,label=v.label} end
+    if context=="showdown" then out[1]={key="showdown",label="Showdown"} end
+    for _,v in ipairs(countdownStyles) do out[#out+1]={key=v.key,label=v.label} end
     return out
+end
+
+-- Separate preferences, not separate countdown engines. The original keys
+-- remain authoritative for ordinary duels and legacy callers.
+local countdownFields={
+    duelCountdownVisual="CountdownVisual",duelCountdownStyle="CountdownStyle",
+    duelCountdownFont="CountdownFont",duelCountdownSounds="CountdownSounds",
+    duelCountdownSoundPack="CountdownSoundPack",duelCountdownAudioChannel="CountdownAudioChannel",
+    duelFightSounds="FightSounds",duelFightSoundPack="FightSoundPack",duelFightAudioChannel="FightAudioChannel",
+}
+local scopedCountdown={}
+for _,context in ipairs({"showdown","ranked"}) do
+    for base,suffix in pairs(countdownFields) do
+        scopedCountdown[context..suffix]={context=context,base=base}
+    end
+end
+function Settings.CountdownKey(context,key)
+    local suffix=countdownFields[key]
+    if suffix and (context=="showdown" or context=="ranked") then return context..suffix end
+    return key
+end
+function Settings.GetCountdown(context,key)
+    return Settings.Get(Settings.CountdownKey(context,key))
 end
 
 -- Every persistent Options toggle belongs here, including future ones.
@@ -224,6 +248,11 @@ local function IsMatchPreference(key)
 end
 
 function Settings.GetDefault(key)
+    local scoped=scopedCountdown[key]
+    if scoped then
+        if key=="showdownCountdownStyle" then return "showdown" end
+        return Settings.GetDefault(scoped.base)
+    end
     if key=="addonLanguage" or key=="handbookLanguage" then return "auto" end
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     if boundaryNumbers[key] then return boundaryNumbers[key][1] end
@@ -1030,14 +1059,17 @@ do
         if not out.recent or not out.favorites then return nil end
         return out
     end
-    function Settings.GetEffectColors()
-        local db=ReadDB()
-        return Settings.ValidateEffectColors(db and db.effectColors) or Default()
+    local function ColorKey(context)
+        return context=="showdown" and "showdownEffectColors" or context=="ranked" and "rankedEffectColors" or "effectColors"
     end
-    function Settings.SaveEffectColors(p)
+    function Settings.GetEffectColors(context)
+        local db=ReadDB()
+        return Settings.ValidateEffectColors(db and db[ColorKey(context)]) or Default()
+    end
+    function Settings.SaveEffectColors(p,context)
         local safe=Settings.ValidateEffectColors(p)
         if not safe then return false end
-        WriteDB().effectColors=safe
+        WriteDB()[ColorKey(context)]=safe
         return true
     end
     function Settings.EffectRGB(v)
@@ -1045,8 +1077,8 @@ do
         if not h then return nil end
         return {tonumber(h:sub(1,2),16)/255,tonumber(h:sub(3,4),16)/255,tonumber(h:sub(5,6),16)/255}
     end
-    function Settings.ResolveEffectColors(scope,config)
-        local p=config or Settings.GetEffectColors()
+    function Settings.ResolveEffectColors(scope,config,context)
+        local p=config or Settings.GetEffectColors(context)
         if type(p)~="table" or type(p.palettes)~="table" then return nil,nil,1 end
         local palette=CleanPalette(p.palettes[p.shared and "all" or scope])
         if not palette then return nil,nil,1 end
@@ -1067,9 +1099,47 @@ local function ValidCountdownFont(value)
     return type(value)=="string" and #value<=128 and
         (value:match("^builtin:.+") or value:match("^lsm:.+"))~=nil
 end
+local function ValidScopedCountdown(key,value)
+    local entry=scopedCountdown[key]
+    if not entry then return false end
+    local base=entry.base
+    if base=="duelCountdownStyle" then
+        return type(value)=="string" and (allowedCountdownStyles[value] or entry.context=="showdown" and value=="showdown")
+    elseif base=="duelCountdownFont" then return ValidCountdownFont(value)
+    elseif base=="duelCountdownSoundPack" then return ValidCountdownPack(value)
+    elseif base=="duelFightSoundPack" then return ValidFightPack(value)
+    elseif base=="duelCountdownAudioChannel" or base=="duelFightAudioChannel" then
+        return type(value)=="string" and allowedCountdownChannels[value]==true
+    end
+    return type(value)=="boolean"
+end
+
+-- Only seed absent keys once. Later edits and resets never read another
+-- context's current preferences. Validation also repairs malformed values.
+function Settings.MigrateCountdownPreferences()
+    local db=WriteDB()
+    for key,entry in pairs(scopedCountdown) do
+        if db[key]==nil then
+            local value=Settings.Get(entry.base)
+            if key=="showdownCountdownStyle" and db.showdownCountdown~=false then value="showdown" end
+            if ValidScopedCountdown(key,value) then db[key]=value else db[key]=Settings.GetDefault(key) end
+        elseif not ValidScopedCountdown(key,db[key]) then db[key]=Settings.GetDefault(key) end
+    end
+    for _,context in ipairs({"showdown","ranked"}) do
+        local key=context.."EffectColors"
+        if db[key]==nil then db[key]=Settings.GetEffectColors()
+        else db[key]=Settings.GetEffectColors(context) end
+    end
+end
+
 function Settings.Get(key)
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     local db = ReadDB()
+    if scopedCountdown[key] then
+        local value=db and db[key]
+        if ValidScopedCountdown(key,value) then return value end
+        return Settings.GetDefault(key)
+    end
     if key=="addonLanguage" or key=="handbookLanguage" then
         local L=ns.Localization
         return L and L.NormalizeChoice(db and db[key]) or "auto"
@@ -1292,6 +1362,24 @@ end
 
 function Settings.Set(key, value)
     if fixedPreferences[key]~=nil then return end
+    local scoped=scopedCountdown[key]
+    if scoped then
+        if not ValidScopedCountdown(key,value) then return end
+        local base=scoped.base
+        if base=="duelCountdownSoundPack" and value~="builtin:tick" and
+            (not ns.CountdownAudio or not ns.CountdownAudio.IsAvailable(value)) then return end
+        if base=="duelFightSoundPack" and value~="fight:mortal_kombat" and value~="builtin:tick" and
+            (not ns.CountdownAudio or not ns.CountdownAudio.IsFightAvailable(value)) then return end
+        local db=WriteDB()
+        if db[key]==value then return end
+        db[key]=value
+        if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
+        if base=="duelCountdownVisual" or base=="duelCountdownFont" or base=="duelCountdownStyle" then
+            if ns.DuelCountdown then ns.DuelCountdown.Refresh(scoped.context) end
+        end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        return
+    end
     if key=="addonLanguage" or key=="handbookLanguage" then
         local L=ns.Localization
         value=L and L.NormalizeChoice(value)
@@ -1629,6 +1717,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.interfaceSoundChannel = Settings.Get("interfaceSoundChannel")
     db.duelFightSoundPack = Settings.Get("duelFightSoundPack")
     db.duelFightAudioChannel = Settings.Get("duelFightAudioChannel")
+    Settings.MigrateCountdownPreferences()
     db.boundarySoundPack=Settings.Get("boundarySoundPack")
     for key in pairs(resultSoundKeys) do db[key]=Settings.Get(key) end
     for key in pairs(resultChannelKeys) do db[key]=Settings.Get(key) end

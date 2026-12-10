@@ -93,8 +93,9 @@ function P.FlowStages(mode,outcome,get)
     end
     if mode~="unranked" and mode~="ranked" and mode~="showdown" then return stages end
     if outcome~="won" and outcome~="lost" then return stages end
-    local style=mode=="showdown" and get("showdownCountdown")==true and "showdown" or get("duelCountdownStyle") or "impact"
-    if get("duelCountdownVisual")==true then
+    local context=mode=="unranked" and "countdown" or mode
+    local style=get(S.CountdownKey(context,"duelCountdownStyle")) or (context=="showdown" and "showdown" or "impact")
+    if get(S.CountdownKey(context,"duelCountdownVisual"))==true then
         for n=3,1,-1 do
             Add(mode=="ranked" and "ranked" or "countdown",1,"Countdown · "..n,"countdown",n,tostring(n),style)
         end
@@ -301,13 +302,15 @@ function P.Create(parent,onClose)
         local s=ns.DuelDetection.GetSnapshot()
         return s and s.state=="idle" and not s.active and not s.challenge
     end
+    local function Context()
+        return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind
+    end
     local function Enabled()
         if kind=="flow" then return #P.FlowStages(flow.mode,state,S.Get)>0
         elseif kind=="result" then return S.Get("duelResultVisual")
         elseif kind=="notification" then return S.Get("notificationEnabled")
         elseif kind=="boundary" then return S.Get("boundaryEnabled")
-        elseif kind=="showdown" then return S.Get("duelCountdownVisual") and S.Get("showdownCountdown")
-        else return S.Get("duelCountdownVisual") end
+        else return S.GetCountdown(kind,"duelCountdownVisual") end
     end
     local function ActiveScene(override)
         local key=override or (kind=="showdown" and "countdown" or kind)
@@ -329,7 +332,7 @@ function P.Create(parent,onClose)
         return previewColors or appliedColors
     end
     local function ColorEligible()
-        return kind=="countdown" or kind=="showdown" or kind=="ranked" or kind=="flow"
+        return kind=="countdown" or kind=="showdown" or kind=="ranked"
     end
     local function PaintIntro(mode,progress,show)
         previewEdge:Hide()
@@ -359,10 +362,10 @@ function P.Create(parent,onClose)
                 local u=q<.28 and q/.28 or (1-q)/.72
                 PaintIntro("ranked",u*u*(3-2*u),(not flow.stage and previewScope=="intro") or stage.number=="3" and progress<.82)
             elseif stage.key=="countdown" then
-                scene.Paint(stage.style,stage.number,reduced and .38 or progress,stage.style=="showdown",ColorConfig())
+                scene.Paint(stage.style,stage.number,reduced and .38 or progress,flow.mode=="showdown",ColorConfig(),Context())
                 local q=flow.stage and math.min(1,progress/.82) or .28
                 local u=q<.28 and q/.28 or (1-q)/.72
-                PaintIntro("showdown",u*u*(3-2*u),stage.style=="showdown" and stage.number=="3" and progress<.82 or not flow.stage and previewScope=="intro")
+                PaintIntro("showdown",u*u*(3-2*u),flow.mode=="showdown" and stage.number=="3" and progress<.82)
             elseif stage.key=="result" then
                 local elapsed=progress*stage.seconds
                 local alpha=not flow.stage and 1 or reduced and 1 or math.min(1,elapsed/.68,math.max(0,(stage.seconds-elapsed)/.55))
@@ -379,22 +382,33 @@ function P.Create(parent,onClose)
     local function Paint(p)
         if not f:IsVisible() then return end
         if kind=="flow" then PaintFlow();return end
-        local scene=ActiveScene()
+        local scene
         previewEdge:Hide()
-        if kind=="countdown" or kind=="showdown" then
+        if kind=="countdown" or kind=="showdown" or kind=="ranked" then
             local v=math.min(3.9,(p or 0)*3.9)
             local stage=math.floor(v)
             if not playing and previewScope=="fight" then stage=3 end
             if playing and syncSounds and lastCue~=stage then
                 lastCue=stage
-                if stage==3 then ns.CountdownAudio.PreviewCue("fight") else ns.CountdownAudio.PreviewCue("countdown",3-stage) end
+                if stage==3 then ns.CountdownAudio.PreviewCue("fight",nil,kind)
+                else ns.CountdownAudio.PreviewCue("countdown",3-stage,kind) end
             end
-            scene.Paint(kind=="showdown" and "showdown" or S.Get("duelCountdownStyle"),stage>=3 and "FIGHT!" or tostring(3-stage),playing and (v-stage) or .38,kind=="showdown",ColorConfig())
-            PaintIntro(kind=="showdown" and "showdown" or "ranked",1,not playing and previewScope=="intro")
-        elseif kind=="ranked" then
-            scene.Paint(p or 1,previewColors and "3" or nil,S.Get("duelCountdownStyle"),ColorConfig())
-            PaintIntro("ranked",1,previewScope=="intro")
-        else scene.Paint(state,p or 1) end
+            local style=S.GetCountdown(kind,"duelCountdownStyle")
+            local value=stage>=3 and "FIGHT!" or tostring(3-stage)
+            if kind=="ranked" and stage<3 then
+                scene=ActiveScene("ranked")
+                scene.Paint(playing and math.min(1,(v-stage)/.68) or 1,value,style,ColorConfig())
+            else
+                scene=ActiveScene("countdown")
+                scene.Paint(style,value,playing and (v-stage) or .38,kind=="showdown",ColorConfig(),kind)
+            end
+            if kind~="countdown" then
+                local q=math.min(1,(v-stage)/.82)
+                local u=q<.28 and q/.28 or (1-q)/.72
+                PaintIntro(kind,playing and u*u*(3-2*u) or 1,
+                    playing and stage==0 and q<1 or not playing and previewScope=="intro")
+            end
+        else scene=ActiveScene();scene.Paint(state,p or 1) end
         scene:SetShown(Enabled()==true)
         hint:SetText(Tr(Enabled() and "Sample only · no duel activity" or "Enable this effect to preview it."))
         play:SetEnabled(Enabled()==true and CanPlay())
@@ -411,7 +425,7 @@ function P.Create(parent,onClose)
     end
     function f.Refresh()
         if not f:IsVisible() then return end
-        Stop();appliedColors=S.GetEffectColors and S.GetEffectColors() or nil
+        Stop();appliedColors=S.GetEffectColors and S.GetEffectColors(Context()) or nil
         -- Initial construction precedes saved locale resolution.
         picker:SetChoices(ChoiceLabels(choices),kind)
         if kind=="flow" then variant:SetChoices(ChoiceLabels(flowModes),flow.mode)
@@ -424,6 +438,7 @@ function P.Create(parent,onClose)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
         if colorEditor and colorEditor:IsShown() and k~=kind then colorEditor.Cancel() end
         kind=k;state=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
+        appliedColors=S.GetEffectColors(Context())
         BindText(play.label,k=="flow" and "Play full sequence" or "Play preview")
         picker:SetChoices(ChoiceLabels(choices),kind)
         variant:SetShown(k=="flow" or states[k]~=nil and k~="result")
@@ -470,7 +485,7 @@ function P.Create(parent,onClose)
         paint=function(stage,p,index)
             flow.stage,flow.progress,flow.index=stage,p,index;PaintFlow()
         end,
-        cue=function(cue,arg)if syncSounds and ns.CountdownAudio then ns.CountdownAudio.PreviewCue(cue,arg)end end,
+        cue=function(cue,arg)if syncSounds and ns.CountdownAudio then ns.CountdownAudio.PreviewCue(cue,arg,Context())end end,
         done=function()Stop();Paint()end,
     })
     play:SetScript("OnClick",function()
@@ -488,10 +503,9 @@ function P.Create(parent,onClose)
         if syncSounds and ns.CountdownAudio then
             if kind=="notification" then ns.CountdownAudio.PreviewCue("notification",state)
             elseif kind=="result" then ns.CountdownAudio.PreviewCue(state=="lost" and "defeat" or "victory")
-            elseif kind=="boundary" and state=="outside" then ns.CountdownAudio.PreviewCue("boundary")
-            elseif kind=="ranked" then ns.CountdownAudio.PreviewCue("countdown",3) end
+            elseif kind=="boundary" and state=="outside" then ns.CountdownAudio.PreviewCue("boundary") end
         end
-        local duration=(kind=="countdown" or kind=="showdown") and 3.9 or .7
+        local duration=(kind=="countdown" or kind=="showdown" or kind=="ranked") and 3.9 or .7
         if S.Get("reduceMotion") and duration>1 and C_Timer and C_Timer.NewTimer then
             local step=0
             local function Next()
@@ -531,12 +545,12 @@ function P.Create(parent,onClose)
                 previewColors,previewScope=config,scope
                 if not playing then Paint()end
             end,function()
-                previewColors,previewScope=nil,nil;appliedColors=S.GetEffectColors()
+                previewColors,previewScope=nil,nil;appliedColors=S.GetEffectColors(Context())
                 Stop()
                 if f:IsVisible() then f.Layout();Paint()end
             end,CanPlay)
         end
-        if colorEditor.Open() then GuardPreview();f.Layout();Paint() end
+        if colorEditor.Open(kind) then GuardPreview();f.Layout();Paint() end
     end)
     colorButton:SetShown(ColorEligible())
     function f.OpenColors()
@@ -568,6 +582,7 @@ function P.Create(parent,onClose)
             button:SetSelected(kind==choice.key)
         end
         local x,y,sw=g.stageX,g.top,g.stage
+        if kind=="flow" then sw=sw+g.inspector+10 end
         previewLabel:ClearAllPoints();previewLabel:SetPoint("TOPLEFT",f,"TOPLEFT",x+5,-y-5)
         previewLabel:SetSize(85,26)
         local rowH=34
@@ -605,7 +620,7 @@ function P.Create(parent,onClose)
         editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-24,g.bottom)
         editorBody:SetWidth(g.inspector)
         local colorsOpen=colorEditor and colorEditor:IsShown()
-        editor:SetShown(not colorsOpen)
+        editor:SetShown(kind~="flow" and not colorsOpen)
         if colorsOpen then
             colorEditor:ClearAllPoints()
             colorEditor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)
@@ -625,7 +640,7 @@ function P.Create(parent,onClose)
         Style.ConstrainText(heading,w-(w>=570 and 150 or 90),27,14,false)
         local workbench=P.WorkbenchLayout(w,h,scale)
         if workbench then LayoutWorkbench(workbench,w,h,scale);return end
-        rail:Hide();previewLabel:Hide();picker:Show();editor:Show()
+        rail:Hide();previewLabel:Hide();picker:Show();editor:SetShown(kind~="flow")
         local reserve=0
         if colorEditor and colorEditor:IsShown() then
             local dw=math.min(350,math.max(210,math.floor(w*.40)))

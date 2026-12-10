@@ -57,8 +57,8 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         o,p,a=read("UI/Options.lua"),read("UI/OptionsPreview.lua"),read("Core/CountdownAudio.lua")
         self.assertIn('local syncSounds=true',p)
         self.assertIn('lastCue~=stage',p)
-        self.assertIn('PreviewCue("countdown",3-stage)',p)
-        self.assertIn('PreviewCue("fight")',p)
+        self.assertIn('PreviewCue("countdown",3-stage,kind)',p)
+        self.assertIn('PreviewCue("fight",nil,kind)',p)
         self.assertIn('state=="lost" and "defeat" or "victory"',p)
         self.assertIn('state==1 and 1 or state==2 and 2 or 3',a)
         self.assertIn("function panel.OnEditorLayout",o)
@@ -221,9 +221,9 @@ assert(press:GetAlpha()==0 and plate.r==1 and plate.g==1 and plate.b==1)
         self.assertIn("button:SetSelected(kind==choice.key)",p)
         self.assertIn("function()f.Select(key)end",p)
         self.assertIn("rail:Show();picker:Hide();previewLabel:Show()",p)
-        self.assertIn("rail:Hide();previewLabel:Hide();picker:Show();editor:Show()",p)
+        self.assertIn('rail:Hide();previewLabel:Hide();picker:Show();editor:SetShown(kind~="flow")',p)
         self.assertIn("editorBody:SetWidth(g.inspector)",p)
-        self.assertIn("editor:SetShown(not colorsOpen)",p)
+        self.assertIn('editor:SetShown(kind~="flow" and not colorsOpen)',p)
         self.assertIn('colorEditor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)',p)
         self.assertIn("Style.CommandCardSkin(card,card.optionsBand)",o)
         self.assertIn("function Style.CategoryButton(parent,caption,slot,opts)",s)
@@ -297,6 +297,37 @@ assert(not wide and u1-u0>.95 and v0==0 and v1==.75)
         self.assertIn("self:SetHeight(labelH+12+fieldH+4)",choice)
         self.assertIn("function row:UseStudioChrome()",choice)
         self.assertIn("if option and onChoose then onChoose(option.key) end",choice)
+
+    def test_scoped_settings_runtime(self):
+        import shutil,subprocess
+        lua=shutil.which("lua5.1") or shutil.which("lua")
+        if not lua:
+            self.skipTest("Lua interpreter unavailable")
+        for script in ("check_effect_colors_runtime.lua","check_studio_flow_runtime.lua"):
+            with self.subTest(script=script):
+                subprocess.run([lua,"tools/community/"+script],cwd=ROOT.parents[1],
+                               check=True,text=True,capture_output=True)
+
+    def test_scoped_studio_settings_and_sequence_ownership(self):
+        o,p,s,d,a,c=(read(name) for name in ("UI/Options.lua","UI/OptionsPreview.lua","Core/Settings.lua","UI/DuelCountdown.lua","Core/CountdownAudio.lua","UI/EffectColorUI.lua"))
+        self.assertIn("local countdownVisual={E(countdownRow),E(countdownChoice),E(countdownFont)}",o)
+        self.assertNotIn("showdownCountdownRow",o)
+        self.assertIn('BuildCountdownEditor("showdown")',o)
+        self.assertIn('BuildCountdownEditor("ranked")',o)
+        self.assertIn("showdown=scopedStudio.showdown",o)
+        self.assertIn("ranked=scopedStudio.ranked",o)
+        self.assertIn("studioGroups.flow={visual={},sound={}}",o)
+        self.assertIn("Settings.GetCountdownStyles(context)",o)
+        self.assertIn("function Settings.MigrateCountdownPreferences()",s)
+        self.assertIn("db[key]=Settings.GetEffectColors()",s)
+        self.assertIn("Settings.GetCountdown(activeContext,",d)
+        self.assertIn("PlayFight(false,activeContext)",d)
+        self.assertIn("Settings.GetCountdown(context,",a)
+        self.assertIn("S.SaveEffectColors(p,D.context)",c)
+        self.assertNotIn("shared=W.ToggleRow",c)
+        self.assertIn("colorEditor.Open(kind)",p)
+        self.assertIn("S.GetEffectColors(Context())",p)
+        self.assertIn('if kind=="flow" then sw=sw+g.inspector+10 end',p)
 
     def test_workbench_geometry(self):
         p=read("UI/OptionsPreview.lua")

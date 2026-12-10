@@ -273,27 +273,27 @@ function A.PlayBoundary(preview)
     end
     return played
 end
-function A.Play(stage,preview)
+function A.Play(stage,preview,context)
     if not BeginStage(preview) then return false end
     if stage~=1 and stage~=2 and stage~=3 then return false end
-    if not Settings.Get("duelCountdownVisual") or not Settings.Get("duelCountdownSounds") then return false end
+    if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelCountdownSounds") then return false end
     RefreshCatalog()
-    local key=Settings.Get("duelCountdownSoundPack")
+    local key=Settings.GetCountdown(context,"duelCountdownSoundPack")
     local choice=available[key]
     local path=SharedPath(key) or (choice and choice.folder..stage..".ogg") or TICK
-    return PlayPath(path,Settings.Get("duelCountdownAudioChannel") or "SFX",preview and "preview" or "countdown",1)
+    return PlayPath(path,Settings.GetCountdown(context,"duelCountdownAudioChannel") or "SFX",preview and "preview" or "countdown",1)
 end
-function A.PlayFight(preview)
+function A.PlayFight(preview,context)
     if not BeginStage(preview) then return nil end
-    if not Settings.Get("duelCountdownVisual") or not Settings.Get("duelFightSounds") then return nil end
+    if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelFightSounds") then return nil end
     RefreshCatalog()
-    local key=Settings.Get("duelFightSoundPack")
+    local key=Settings.GetCountdown(context,"duelFightSoundPack")
     local choice=fightPacks[key]
     local shared=SharedPath(key)
     -- SharedMedia supplies no duration metadata. Keep the existing bounded
     -- stage timer and allow up to five seconds for an arbitrary clip.
     local duration=shared and 4.95 or choice and choice.duration or .5
-    if PlayPath(shared or (choice and choice.path) or TICK,Settings.Get("duelFightAudioChannel") or "SFX",preview and "preview" or "fight",duration+.05) then
+    if PlayPath(shared or (choice and choice.path) or TICK,Settings.GetCountdown(context,"duelFightAudioChannel") or "SFX",preview and "preview" or "fight",duration+.05) then
         return duration
     end
 end
@@ -310,15 +310,15 @@ function A.PlayResult(which,preview)
         Settings.Get(prefix.."AudioChannel") or "SFX",preview and "preview" or which,5.85)
 end
 -- Never preempt a live cue. The normal cue functions can preempt this sample.
-function A.PreviewCue(which,state)
+function A.PreviewCue(which,state,context)
     if type(InCombatLockdown)~="function" then return false end
     local ok,locked=pcall(InCombatLockdown)
     if not ok or (issecretvalue and issecretvalue(locked)) or locked~=false then return false end
     local d=ns.DuelDetection and ns.DuelDetection.GetSnapshot()
     if not d or d.state~="idle" or d.active or d.challenge then return false end
     if not Audio.CanPlay("preview") then return false end
-    if which=="countdown" then return A.Play(state==1 and 1 or state==2 and 2 or 3,true)
-    elseif which=="fight" then return A.PlayFight(true)~=nil
+    if which=="countdown" then return A.Play(state==1 and 1 or state==2 and 2 or 3,true,context)
+    elseif which=="fight" then return A.PlayFight(true,context)~=nil
     elseif which=="victory" or which=="defeat" then return A.PlayResult(which,true)
     elseif which=="boundary" then return A.PlayBoundary(true)
     elseif which=="notification" and ns.Notifications and ns.Notifications.GetPreviewSoundPath then

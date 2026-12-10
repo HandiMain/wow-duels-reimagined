@@ -14,6 +14,7 @@ previewLabel:SetText("COUNTDOWN PREVIEW");if ns.Localization then ns.Localizatio
 local animKey={}
 local timer,cycle,deadline,shown,preview,ready,unsubscribe
 local selectedStyle="impact"
+local activeContext="countdown"
 local fightUntil
 local tournamentFinish,showdownFinish
 local showdownRound,showdownTitle,showdownEmblem
@@ -74,12 +75,12 @@ end
 local front=layers[5]
 front:SetShadowColor(.27,.095,.015,1);front:SetShadowOffset(1,-2)
 
-local function Font(value,compact)
+local function Font(value,compact,context)
     local size=value=="FIGHT!" and 100 or compact and 100 or 156
     -- These private display glyphs are not registered with Style/Theme.
     -- Resolve the player's explicit choice directly; never use the global
     -- theme or a provider's automatic font override (even as fallback).
-    local key=Settings.Get("duelCountdownFont") or "builtin:Morpheus"
+    local key=Settings.GetCountdown(context,"duelCountdownFont") or "builtin:Morpheus"
     local original="Fonts\\MORPHEUS.TTF"
     local path=ns.Fonts.Resolve(key) or original
     local function Apply(face,pt)
@@ -139,12 +140,12 @@ local function MoveGlyph(x,y,scale,alpha)
     glyph:ClearAllPoints();glyph:SetPoint("CENTER",root,"CENTER",x,y)
     glyph:SetScale(scale);glyph:SetAlpha(alpha)
 end
-local function ResetLayers(style,value,config)
+local function ResetLayers(style,value,config,context)
     selectedStyle=style
     MoveGlyph(0,0,1,1)
     local letter,fx,intensity
     if Settings.ResolveEffectColors then
-        letter,fx,intensity=Settings.ResolveEffectColors(value=="FIGHT!" and "fight" or "countdown",config)
+        letter,fx,intensity=Settings.ResolveEffectColors(value=="FIGHT!" and "fight" or "countdown",config,context)
     end
     effectIntensity=intensity or 1
     local color=letter or palettes[style]
@@ -291,14 +292,16 @@ function V.CreateEmbeddedGlyph(parent)
     emblem:SetTexCoord(410.5/512,439.5/512,.5/512,29.5/512)
     emblem:SetSize(40,40);emblem:SetPoint("BOTTOM",title,"TOP",0,2)
     renderer.SetShowdown(emblem,title)
-    local previousStyle,previousValue,previousFont,previousMotion,previousConfig
-    function frame.Paint(style,value,progress,showdown,config)
-        local font,reduced=Settings.Get("duelCountdownFont"),Settings.Get("reduceMotion")
-        if style~=previousStyle or value~=previousValue or font~=previousFont or reduced~=previousMotion or config~=previousConfig then
-            renderer.Font(value,false);renderer.ResetLayers(style,value,config)
-            previousStyle,previousValue,previousFont,previousMotion,previousConfig=style,value,font,reduced,config
+    local previousStyle,previousValue,previousFont,previousMotion,previousConfig,previousContext
+    function frame.Paint(style,value,progress,showdown,config,context)
+        context=context or (showdown and "showdown" or "countdown")
+        local font,reduced=Settings.GetCountdown(context,"duelCountdownFont"),Settings.Get("reduceMotion")
+        if style~=previousStyle or value~=previousValue or font~=previousFont or reduced~=previousMotion or config~=previousConfig or context~=previousContext then
+            renderer.Font(value,false,context);renderer.ResetLayers(style,value,config,context)
+            previousStyle,previousValue,previousFont,previousMotion,previousConfig,previousContext=style,value,font,reduced,config,context
         end
-        title:SetText(Fmt("SHOWDOWN  ·  ROUND %d",1));title:SetShown(showdown==true);emblem:SetShown(showdown==true)
+        title:SetText(Fmt("SHOWDOWN  ·  ROUND %d",1));title:SetAlpha(1);emblem:SetAlpha(1)
+        title:SetShown(showdown==true);emblem:SetShown(showdown==true)
         for _,t in ipairs(renderer.sparks) do t:SetShown(not Settings.Get("reduceMotion")) end
         if not Settings.Get("reduceMotion") then renderer.RenderPreset(progress,value=="FIGHT!",value) end
     end
@@ -339,13 +342,13 @@ function V.GetIntroTint(kind,config)
     local c=EDGE_COLORS[kind]
     if not c then return nil end
     local _,fx,intensity
-    if Settings.ResolveEffectColors then _,fx,intensity=Settings.ResolveEffectColors("intro",config) end
+    if Settings.ResolveEffectColors then _,fx,intensity=Settings.ResolveEffectColors("intro",config,kind=="final" and "countdown" or kind) end
     return fx or c,c[4]*(intensity or 1)
 end
 local function StartEdgeLighting(kind,seconds)
     if edgeSeen or not EDGE_COLORS[kind] then return end
     edgeSeen=true
-    if not Settings.Get("duelCountdownVisual") or EdgeBlocked() or layoutDraft then return end
+    if not Settings.GetCountdown(activeContext,"duelCountdownVisual") or EdgeBlocked() or layoutDraft then return end
     if not edgeFrame then
         edgeFrame=CreateFrame("Frame","DuelsReimaginedIntroLighting",UIParent)
         edgeFrame:SetAllPoints(UIParent);edgeFrame:SetFrameStrata("LOW")
@@ -381,6 +384,7 @@ local function Clear()
     StopTimer();Hide()
     if ns.CountdownAudio then ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
     cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
+    activeContext="countdown"
     rankedPreview,rankedEntrance,versusData=nil,nil,nil
     edgeSeen,tournamentFinal=nil,nil
     if versus then versus:Hide() end
@@ -566,9 +570,9 @@ function V.CreateEmbeddedRanked(parent)
             end
             result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,28)
             numberHost:Show()
-            local font,motion=Settings.Get("duelCountdownFont"),Settings.Get("reduceMotion")
+            local font,motion=Settings.GetCountdown("ranked","duelCountdownFont"),Settings.Get("reduceMotion")
             if value~=lastValue or style~=lastStyle or config~=lastConfig or font~=lastFont or motion~=lastMotion then
-                numberRenderer.Font(value,true);numberRenderer.ResetLayers(style or "impact",value,config)
+                numberRenderer.Font(value,true,"ranked");numberRenderer.ResetLayers(style or "impact",value,config,"ranked")
                 lastValue,lastStyle,lastConfig,lastFont,lastMotion=value,style,config,font,motion
             end
             numberRenderer.MoveGlyph(0,-95,.78,1)
@@ -588,14 +592,15 @@ end
 local function ShowStage(value,seconds)
     Hide()
     local fight=value=="FIGHT!"
-    local data=not fight and RankedData() or nil
+    local data=not fight and activeContext=="ranked" and RankedData() or nil
     if data then
         local ok=pcall(PaintVersus,data)
         if not ok then data=nil end
     end
     versusData=data
     if not data and versus then versus:Hide() end
-    ApplyLayout();Font(value,data~=nil);ResetLayers(selectedStyle,value)
+    ApplyLayout();Font(value,data~=nil,activeContext);ResetLayers(selectedStyle,value,nil,activeContext)
+    if showdownRound and showdownTitle then showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1) end
     previewLabel:ClearAllPoints()
     if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-162)
     else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
@@ -656,7 +661,7 @@ end
 Tick=function()
     local now=Now()
     if not now or not deadline then Clear();return end
-    if not preview and (not Settings.Get("duelCountdownVisual") or not Live(ns.DuelDetection.GetSnapshot(),cycle)) then Clear();return end
+    if not preview and (not Settings.GetCountdown(activeContext,"duelCountdownVisual") or not Live(ns.DuelDetection.GetSnapshot(),cycle)) then Clear();return end
     if preview and Read(InCombatLockdown)==true then Clear();return end
     local remaining=deadline-now
     if remaining<=.012 then
@@ -674,7 +679,7 @@ Tick=function()
         -- Don't play an old fight cue after a long frame stall or reload.
         if remaining<-.5 then Clear();return end
         shown="FIGHT!";ShowStage(shown,.90)
-        local duration=ns.CountdownAudio and ns.CountdownAudio.PlayFight()
+        local duration=ns.CountdownAudio and ns.CountdownAudio.PlayFight(false,activeContext)
         fightUntil=duration and now+duration+.05 or nil
         Arm(.94)
         return
@@ -686,7 +691,7 @@ Tick=function()
     if shown~=stage then
         shown=stage
         ShowStage(tostring(stage),math.min(.95,nextIn))
-        if ns.CountdownAudio then ns.CountdownAudio.Play(stage) end
+        if ns.CountdownAudio then ns.CountdownAudio.Play(stage,false,activeContext) end
     end
     Arm(nextIn)
 end
@@ -706,7 +711,7 @@ local function Receive(s)
     end
     if preview and (s.challenge or s.active or s.state~="idle") then Clear() end
     if cycle and not Live(s,cycle) then Clear() end
-    if not Settings.Get("duelCountdownVisual") or not s.active or not Live(s,s.active.id)
+    if not s.active or not Live(s,s.active.id)
         or s.reason~="countdown_observed" then return end
     local count=s.active.countdown
     local event=s.trace and s.trace[#s.trace]
@@ -716,11 +721,13 @@ local function Receive(s)
         or type(event.time)~="number" or not now or now-event.time>1 or event.time>now+.1 then return end
     local candidate=event.time+count
     if cycle~=s.active.id then
-        Clear();cycle=s.active.id;deadline=candidate;selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
+        Clear();cycle=s.active.id;deadline=candidate
         tournamentFinal=ObservedFinal(s)
-        if s.active.duelMode=="showdown" and Settings.Get("showdownCountdown")==true and type(s.active.showdownRound)=="number" then
-            SetupShowdown(s.active.showdownRound);selectedStyle="showdown"
-        end
+        if s.active.duelMode=="showdown" and type(s.active.showdownRound)=="number" then
+            activeContext="showdown"
+            if Settings.GetCountdown(activeContext,"duelCountdownVisual") then SetupShowdown(s.active.showdownRound) end
+        elseif RankedData() then activeContext="ranked" end
+        selectedStyle=Settings.GetCountdown(activeContext,"duelCountdownStyle") or "impact"
     elseif not deadline or candidate<deadline then deadline=candidate end
     if shown~="FIGHT!" then Tick() end
 end
@@ -742,8 +749,9 @@ function V.EndLayoutDraft()
     if not layoutDraft then return end
     Clear();layoutDraft=nil;ApplyLayout()
 end
-function V.Refresh()
-    -- Do not replay a stage mid-duel when changing a setting.
+function V.Refresh(context)
+    -- Do not replay a stage mid-duel or interrupt a different context.
+    if context and context~=activeContext then return end
     Clear()
     if layoutDraft then V.ShowLayoutSample() end
 end
@@ -760,14 +768,14 @@ local function StartPreview(final)
 end
 function V.Preview() return StartPreview(false) end
 function V.PreviewRanked()
-    if not ready or layoutDraft or not Settings.Get("duelCountdownVisual") or not ns.Client.IsSupported()
+    if not ready or layoutDraft or not Settings.GetCountdown("ranked","duelCountdownVisual") or not ns.Client.IsSupported()
         or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Countdown unavailable." end
     local snap=ns.DuelDetection.GetSnapshot()
     if Read(InCombatLockdown)~=false or not snap or snap.state~="idle" or snap.active or snap.challenge then return false,"Finish combat or your duel first." end
     if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first." end
     local now=Now();if not now then return false,"Countdown unavailable." end
-    Clear();preview=true;rankedPreview=true;deadline=now+3
-    selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
+    Clear();preview=true;rankedPreview=true;deadline=now+3;activeContext="ranked"
+    selectedStyle=Settings.GetCountdown(activeContext,"duelCountdownStyle") or "impact"
     previewLabel:SetText(Tr("RANKED PREVIEW - SIMULATED"));Tick()
     return true
 end
@@ -786,15 +794,15 @@ SetupShowdown=function(round)
     showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1);showdownTitle:Show();showdownEmblem:Show()
 end
 function V.PreviewShowdown(round,finish)
-    if not ready or layoutDraft or tournamentFinish or not Settings.Get("duelCountdownVisual") or
+    if not ready or layoutDraft or tournamentFinish or not Settings.GetCountdown("showdown","duelCountdownVisual") or
         not ns.Client.IsSupported() or not C_Timer or not C_Timer.NewTimer then return false,"Countdown unavailable."end
     local s=ns.DuelDetection.GetSnapshot()
     if Read(InCombatLockdown)~=false or s.state~="idle" or s.active or s.challenge then return false,"Finish combat or your duel first."end
     local now=Now();if not now then return false,"Countdown unavailable."end
-    Clear()
+    Clear();activeContext="showdown"
     SetupShowdown(round)
     showdownFinish=type(finish)=="function" and finish or nil
-    preview=true;deadline=now+3;selectedStyle="showdown";previewLabel:SetText(Tr("SHOWDOWN PREVIEW - SIMULATED"));Tick()
+    preview=true;deadline=now+3;selectedStyle=Settings.GetCountdown(activeContext,"duelCountdownStyle") or "showdown";previewLabel:SetText(Tr("SHOWDOWN PREVIEW - SIMULATED"));Tick()
     return true
 end
 function V.CancelShowdownPreview()if preview and showdownRound then Clear()end end

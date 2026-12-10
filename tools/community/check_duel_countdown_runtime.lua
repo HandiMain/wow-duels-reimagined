@@ -50,7 +50,16 @@ end
 local prefs={duelCountdownVisual=true}
 local snap={scope="LOCAL",state="idle"}
 local callback
-local ns={Settings={Get=function(k)return prefs[k] end},Client={IsSupported=function()return true end},
+local ns={Settings={Get=function(k)return prefs[k] end,
+    GetCountdown=function(context,key)
+        if context=="showdown" or context=="ranked" then
+            local suffix=key:gsub("^duel","")
+            local v=prefs[context..suffix]
+            if v~=nil then return v end
+            if context=="showdown" and key=="duelCountdownStyle" then return "showdown" end
+        end
+        return prefs[key]
+    end},Client={IsSupported=function()return true end},
     DuelDetection={GetSnapshot=function()return snap end,Subscribe=function(fn)callback=fn;return noop end}}
 local available=true
 LibStub=function(name,silent)
@@ -152,6 +161,15 @@ snap={scope="LOCAL",state="idle"};callback(snap)
 ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Awaiting agreement"}end
 RankedObserve(102);assert(not vs:IsShown())
 snap={scope="LOCAL",state="idle"};callback(snap)
+-- The normal switch does not disable a confirmed ranked countdown.
+prefs.duelCountdownVisual=false;prefs.rankedCountdownVisual=true
+ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end
+RankedObserve(103);assert(root:IsShown() and vs:IsShown())
+snap={scope="LOCAL",state="idle"};callback(snap)
+prefs.rankedCountdownVisual=false
+RankedObserve(104);assert(not root:IsShown())
+snap={scope="LOCAL",state="idle"};callback(snap)
+prefs.rankedCountdownVisual=nil;prefs.duelCountdownVisual=true
 ns.CompetitiveLifecycle=nil;ns.DuelHUD=nil
 -- Screen-edge introduction uses one shared bounded tween, never a new clock.
 prefs.duelIntroLighting=true;prefs.reduceMotion=false

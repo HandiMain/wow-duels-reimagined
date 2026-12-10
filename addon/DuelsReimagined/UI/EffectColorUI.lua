@@ -30,8 +30,8 @@ local function HSV(r,g,b)
     return h/6,hi>0 and d/hi or 0,hi
 end
 local function Clamp(v)return math.max(0,math.min(1,v))end
-function U.NewDraft()
-    local D={original=S.GetEffectColors(),scope="countdown",target="letter",compare=false}
+function U.NewDraft(context)
+    local D={original=S.GetEffectColors(context),context=context,scope="countdown",target="letter",compare=false}
     D.value=S.ValidateEffectColors(D.original)
     function D.Palette()return D.value.palettes[D.value.shared and "all" or D.scope]end
     function D.Target()
@@ -89,9 +89,13 @@ function U.NewDraft()
             end
         end
         while #list>6 do table.remove(list)end
-        return S.SaveEffectColors(p)
+        return S.SaveEffectColors(p,D.context)
     end
     function D.Preview()return S.ValidateEffectColors(D.compare and D.original or D.value)end
+    -- Each Studio page edits only its own independently saved palettes.
+    -- Convert a legacy linked palette into identical independent swatches
+    -- inside the draft; Cancel still leaves storage untouched.
+    if context then D.SetShared(false) end
     return D
 end
 local function At(f,p,x,y,w,h)
@@ -124,7 +128,7 @@ function U.Create(parent,changed,closed,canEdit)
     scroll:SetScript("OnVerticalScroll",function()bar:Refresh()end)
     scroll:SetScript("OnMouseWheel",function(_,d)scroll:SetVerticalScroll(math.max(0,math.min(body:GetHeight()-scroll:GetHeight(),scroll:GetVerticalScroll()-d*40)));bar:Refresh();W.CloseChoices()end)
     local draft,preview,updating
-    local scope,shared,link,intensity,hue,hex,apply,cancel,reset,compare
+    local scope,link,intensity,hue,hex,apply,cancel,reset,compare
     local swatches,presetButtons,recents,favorites={},{},{},{}
     local pickerTitle=Style.Text(body,Tr("Color presets"),13,C.gold)
     local note=Style.Text(body,"",11,C.muted);note:SetWordWrap(true)
@@ -164,9 +168,6 @@ function U.Create(parent,changed,closed,canEdit)
     scope=W.ChoiceRow(body,"Effect","Choose which cosmetic effect to preview.",function(v)
         if draft and canEdit() then draft.scope=v;draft.compare=false;Refresh(true);Notify()end
     end,nil,false)
-    shared=W.ToggleRow(body,"Same colors for all effects","When disabled, edit each effect separately.",function(v)
-        if draft and canEdit() then draft.SetShared(v);Refresh(true);Notify() end
-    end)
     link=W.ToggleRow(body,"Link lettering and glow","Use one color for lettering and decorative energy.",function(v)
         if draft and canEdit() then local p=draft.Palette();p.linked=v;if v then p.glow=p.letter end;draft.compare=false;Refresh(true);Notify()end
     end)
@@ -176,7 +177,7 @@ function U.Create(parent,changed,closed,canEdit)
     hue=W.SliderRow(body,"Hue","Select a color family, then choose saturation and brightness.",0,359,1,function(v)
         if draft and canEdit() then H=v/360;SetColor(Hex(RGB(H,Sat,Val)))end
     end,nil,function(v)return tostring(v)end,true)
-    for _,row in ipairs({scope,shared,link,intensity,hue})do
+    for _,row in ipairs({scope,link,intensity,hue})do
         if W.LocalizeRow then W.LocalizeRow(row) end
         row.optionsDense=true
         if row.UseStudioChrome then row:UseStudioChrome() end
@@ -278,7 +279,7 @@ function U.Create(parent,changed,closed,canEdit)
         local r,g,b=RGB(H,1,1);fill:SetColorTexture(r,g,b,1)
         marker:ClearAllPoints();marker:SetPoint("CENTER",square,"BOTTOMLEFT",Sat*square:GetWidth(),Val*square:GetHeight())
         if rewrite then hex:SetText(value=="default" and "Default" or value);invalid=false end
-        scope:SetChoices(Choices(modes),draft.scope);shared:SetChecked(draft.value.shared);link:SetChecked(p.linked)
+        scope:SetChoices(Choices(draft.context=="countdown" and {modes[1],modes[2]} or modes),draft.scope);link:SetChecked(p.linked)
         if not intensity:IsDragging() then intensity:SetValue(p.intensity)end
         if not hue:IsDragging() then hue:SetValue(math.floor(H*359+.5))end
         for i,b in ipairs(swatches)do
@@ -296,9 +297,9 @@ function U.Create(parent,changed,closed,canEdit)
         apply:SetEnabled(not invalid and canEdit())
         updating=false
     end
-    function f.Open()
+    function f.Open(context)
         if not canEdit() then return false end
-        draft=U.NewDraft();invalid=false;f:Show();f.Layout();Refresh(true);Notify();return true
+        draft=U.NewDraft(context);invalid=false;f:Show();f.Layout();Refresh(true);Notify();return true
     end
     function f.Layout()
         local w,h=f:GetWidth(),f:GetHeight()
@@ -309,7 +310,7 @@ function U.Create(parent,changed,closed,canEdit)
         local function Row(r)
             At(r,body,0,y,width,32);r:LayoutForWidth(width,true,true);y=y+r:GetHeight()+3
         end
-        Row(scope);Row(shared)
+        Row(scope)
         At(pickerTitle,body,0,y,width,20);y=y+23
         local pw=(width-8)/3
         for i,b in ipairs(presetButtons)do At(b,body,((i-1)%3)*(pw+4),y+math.floor((i-1)/3)*30,pw,26)end

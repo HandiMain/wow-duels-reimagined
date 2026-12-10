@@ -1,27 +1,35 @@
 -- B02 detached adapter tests exercise the real production sequence owner.
 -- No WoW installation, fake player records, or simulated live events.
-local ns={Settings={},Widgets={},Motion={},Style={color={}}}
+local ns={Widgets={},Motion={},Style={color={}}}
+local savedCreate=CreateFrame
+CreateFrame=function()return {RegisterEvent=function()end,SetScript=function()end}end
+assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",ns)
+CreateFrame=savedCreate
 assert(loadfile("addon/DuelsReimagined/UI/OptionsPreview.lua"))("DuelsReimagined",ns)
 local P=ns.OptionsPreview
-local prefs={duelCountdownVisual=true,showdownCountdown=true,duelCountdownStyle="arcane",duelResultVisual=true,notificationEnabled=true}
+local prefs={duelCountdownVisual=true,showdownCountdownVisual=true,rankedCountdownVisual=true,
+    duelCountdownStyle="arcane",showdownCountdownStyle="showdown",rankedCountdownStyle="forge",
+    duelResultVisual=true,notificationEnabled=true}
 local function Get(k)return prefs[k]end
 for _,mode in ipairs({"unranked","ranked","showdown"})do
     for _,outcome in ipairs({"won","lost"})do
         local plan=P.FlowStages(mode,outcome,Get)
         assert(#plan==7 and plan[1].number=="3" and plan[3].number=="1" and plan[4].number=="FIGHT!")
         assert(plan[1].key==(mode=="ranked" and "ranked" or "countdown"))
-        assert(plan[1].style==(mode=="showdown" and "showdown" or "arcane"))
+        assert(plan[1].style==(mode=="showdown" and "showdown" or mode=="ranked" and "forge" or "arcane"))
         assert(plan[5].key=="interval" and plan[6].key=="result" and plan[7].key=="notification")
         assert(plan[6].cue==(outcome=="won" and "victory" or "defeat"))
     end
 end
-prefs.showdownCountdown=false
-assert(P.FlowStages("showdown","won",Get)[1].style=="arcane")
-prefs.duelCountdownVisual=false;assert(#P.FlowStages("ranked","won",Get)==2)
+prefs.showdownCountdownStyle="slash"
+assert(P.FlowStages("showdown","won",Get)[1].style=="slash")
+prefs.duelCountdownVisual=false
+assert(#P.FlowStages("ranked","won",Get)==7 and #P.FlowStages("showdown","won",Get)==7)
+prefs.rankedCountdownVisual=false;assert(#P.FlowStages("ranked","won",Get)==2)
 prefs.duelResultVisual=false;assert(#P.FlowStages("ranked","won",Get)==1)
 prefs.notificationEnabled=false;assert(#P.FlowStages("ranked","won",Get)==0)
 assert(#P.FlowStages("invalid","won",Get)==0)
-prefs.duelCountdownVisual=true;prefs.duelResultVisual=true;prefs.notificationEnabled=true
+prefs.duelCountdownVisual=true;prefs.rankedCountdownVisual=true;prefs.duelResultVisual=true;prefs.notificationEnabled=true
 local function Fixture(reduced)
     local now,safe=100,true
     local timers,paints,cues,done={},{},{},{}

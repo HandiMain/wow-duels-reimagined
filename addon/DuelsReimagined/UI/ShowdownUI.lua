@@ -225,7 +225,7 @@ function U.Preview(kind,best)
             local function Finished()
                 if stage=="countdown" and Safe() then U.Preview("victory",best) end
             end
-            if not ns.Settings.Get("duelCountdownVisual") then
+            if not ns.Settings.GetCountdown("showdown","duelCountdownVisual") then
                 return U.Preview("victory",best)
             end
             local ok,why=ns.DuelCountdown.PreviewShowdown(round,Finished)

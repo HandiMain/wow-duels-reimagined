@@ -219,8 +219,13 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     elseif key=="notificationSounds" or key=="previewBoundarySound" or key=="boundarySoundPack" or key=="boundarySound" or key=="interfaceSoundChannel"
         or key:find("Sound",1,true) or key:find("AudioChannel",1,true) then category="Sounds" end
     if key~="interfaceSounds" and key~="interfaceSoundChannel" and (category=="Combat Visuals" or category=="Sounds" or category=="Boundary Assistant" or category=="Notifications") then category="Customization Studio" end
+    local context=key:match("^showdownCountdown") or key:match("^showdownFight")
+    local contextLabel=context and "Showdown" or
+        (key:match("^rankedCountdown") or key:match("^rankedFight")) and "Ranked Confrontation" or
+        (key:match("^duelCountdown") or key:match("^duelFight")) and "Countdown"
+    if contextLabel then category="Customization Studio" end
     ns.Search.Register("setting:" .. key, name,
-        "Options / " .. category,
+        "Options / " .. category .. (contextLabel and " / "..contextLabel or ""),
         detail, function()
             if ns.Navigation and ns.Navigation.SelectKey and category~="Customization Studio" then
                 ns.Navigation.SelectKey("options", "options")
@@ -277,8 +282,6 @@ hudCard.familiarRow=AddToggle(hudCard,"widget","duelHUDFamiliar","Familiar oppon
     "Show your local head-to-head history when targeting a previously dueled player.",-178,false)
 local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
-local showdownCountdownRow=AddToggle(hudCard,"widget","showdownCountdown","Showdown countdown",
-    "Use the exclusive Showdown animation for an assigned series round.",-200,false)
 local instanceRow=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Hide the Duel Widget in dungeons, raids, battlegrounds and arenas; restore it when you leave.",-210,false)
 local preparationRow=AddToggle(preparationCard,"widget","prepEnabled","Enable preparation checks","Automatically check relevant buffs, pets, health, mana and equipment before dueling. Click a supported reminder to cast outside combat.",-90,false)
 local boundaryRows={}
@@ -724,8 +727,88 @@ do
         if warConsentRow then table.insert(entries,E(warConsentRow)) end
         table.insert(groups,{card=card,name="War Games",entries=entries})
     end
-    local countdownVisual={E(countdownRow),E(countdownChoice),E(countdownFont),E(showdownCountdownRow)}
-    local countdownSound={E(countdownSounds),E(soundPack),E(audioChannel),E(fightSounds),E(fightPack),E(fightChannel)}
+    local countdownVisual={E(countdownRow),E(countdownChoice),E(countdownFont)}
+    local countdownSound={E(countdownSounds),E(soundPack),E(audioChannel),Sub(countdownCard,"FIGHT!"),E(fightSounds),E(fightPack),E(fightChannel)}
+    -- Every context receives independent preference rows through one factory.
+    -- The existing Options widgets, sound catalogs and reset behavior remain shared.
+    local scopedStudio={}
+    local function BuildCountdownEditor(context)
+        local cfg={visual={},sound={},choices={},audio={}}
+        scopedStudio[context]=cfg
+        local function Key(base)return Settings.CountdownKey(context,base)end
+        local function Toggle(lane,base,label,detail)
+            local key=Key(base)
+            local row=AddToggle(countdownCard,"combatvisuals",key,label,detail,-90,false)
+            cfg[lane][#cfg[lane]+1]=E(row)
+            return row,key
+        end
+        local function Choice(lane,base,label,detail,source,font,grouped,gate)
+            local key=Key(base)
+            local row=Widgets.ChoiceRow(countdownCard,label,detail,
+                function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,false,font,grouped)
+            MarkPosition(row,countdownCard,-125)
+            RegisterOption(key,label,detail,"combatvisuals",row)
+            local function RefreshChoices()
+                local value=Settings.Get(key)
+                row:SetChoices(source(value),value)
+            end
+            if grouped then row.BeforeOpen=RefreshChoices end
+            cfg.choices[#cfg.choices+1]={row=row,key=key,refresh=RefreshChoices,gate=gate}
+            cfg[lane][#cfg[lane]+1]=E(row)
+            return row
+        end
+        local function VisualOn()return Settings.Get(Key("duelCountdownVisual"))==true end
+        Toggle("visual","duelCountdownVisual",context=="showdown" and "Showdown countdown" or "Show duel countdown",
+            "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.")
+        local function Animation()
+            Choice("visual","duelCountdownStyle","Animation style","Choose a different entrance, impact and exit animation.",
+                function()return ChoiceLabels(Settings.GetCountdownStyles(context))end)
+        end
+        if context=="showdown" then Animation() end
+        Choice("visual","duelCountdownFont","Countdown font","Choose a Blizzard or shared font for the countdown only. Interface font matching never overrides it.",
+            function(v)return Fonts.GetChoices(v,true)end,true,false)
+        -- Ranked retains its fixed VS entrance; style affects the number
+        -- palette and the FIGHT! animation, not portrait choreography.
+        if context=="ranked" then
+            cfg.visual[#cfg.visual+1]=Sub(countdownCard,"FIGHT!")
+            Animation()
+        end
+        local function Audio(prefix,cue,enabledLabel,enabledHelp,packLabel,packHelp,channelLabel,channelHelp,source)
+            local toggle,key=Toggle("sound",prefix.."Sounds",enabledLabel,enabledHelp)
+            local function On()return VisualOn() and Settings.Get(key)==true end
+            local pack=Choice("sound",prefix.."SoundPack",packLabel,packHelp,source,false,true,On)
+            Choice("sound",prefix.."AudioChannel",channelLabel,channelHelp,
+                function()return ChoiceLabels(Settings.GetCountdownChannels())end,false,false,On)
+            cfg.audio[#cfg.audio+1]={row=pack,toggle=toggle,key=key,cue=cue,visualOn=VisualOn}
+        end
+        Audio("duelCountdown","countdown","Countdown sounds",
+            "Play a sound for each of the three numbers. FIGHT! has separate settings.",
+            "Countdown sound","Choose a game voice pack, a built-in cue or a SharedMedia sound repeated for 3, 2 and 1.",
+            "Sound volume channel","Use the selected Blizzard audio slider. Does not change any Blizzard sound settings.",
+            function(v)return ns.CountdownAudio.GetChoices(v)end)
+        cfg.sound[#cfg.sound+1]=Sub(countdownCard,"FIGHT!")
+        Audio("duelFight","fight","FIGHT! sound","Play a separate sound when the FIGHT! effect appears.",
+            "FIGHT! sound effect","Choose an announcer voice, sword effect or SharedMedia sound, independently of countdown sounds.",
+            "FIGHT! volume channel","Use a Blizzard volume slider independently of the three countdown numbers.",
+            function(v)return ns.CountdownAudio.GetFightChoices(v)end)
+        return cfg
+    end
+    local function RefreshScopedStudio()
+        for _,cfg in pairs(scopedStudio) do
+            for _,entry in ipairs(cfg.choices) do
+                entry.refresh()
+                entry.row:SetAvailable(not entry.gate or entry.gate(),"Enable the duel countdown first.")
+                entry.row:SetModified(Settings.IsModified(entry.key))
+                entry.row.resetIcon:SetVertexColor(unpack(C.gold))
+            end
+            for _,entry in ipairs(cfg.audio) do
+                entry.toggle:SetAvailable(entry.visualOn(),"Enable the duel countdown first.")
+            end
+        end
+    end
+    Options.RefreshScopedStudio=RefreshScopedStudio
+    BuildCountdownEditor("showdown")
+    BuildCountdownEditor("ranked")
     local resultVisuals={E(resultVisual),E(resultVignette)}
     local resultSounds={E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel)}
     resultSounds[4].gapBefore=5
@@ -735,8 +818,8 @@ do
     BindText(defeatAudio.pack.name,"Defeat effect");BindText(defeatAudio.channel.name,"Defeat channel")
     local studioGroups={
         countdown={visual=countdownVisual,sound=countdownSound},
-        showdown={visual={countdownVisual[1],countdownVisual[3],countdownVisual[4]},sound=countdownSound},
-        ranked={visual={countdownVisual[1],countdownVisual[3]},sound=countdownSound},
+        showdown=scopedStudio.showdown,
+        ranked=scopedStudio.ranked,
         result={visual=resultVisuals,sound=resultSounds},
         notification={visual={E(notifyRow)},sound={E(notifySoundRow)}},
         boundary={visual={E(boundaryRows[1]),E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
@@ -747,27 +830,27 @@ do
             E(boundaryChoiceRows[5][1],Boundary),E(boundaryChoiceRows[6][1],Boundary),E(boundaryChoiceRows[7][1],Boundary)},
             sound={E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
     }
-    -- Full sequence uses existing editor rows exactly once, in one shared host.
+    -- Full Duel Flow is a sample of the saved settings, never another editor.
     studioGroups.flow={visual={},sound={}}
-    for _,lane in ipairs({"visual","sound"})do
-        for _,k in ipairs({"countdown","result","notification"})do
-            for _,entry in ipairs(studioGroups[k][lane])do table.insert(studioGroups.flow[lane],entry)end
-        end
-    end
     -- Unused construction cards are no longer part of the visible page.
     behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide();countdownCard:Hide()
     hudNotificationsCard:Hide();boundaryCard:Hide();preparationCard:Hide()
     local soundActions={}
-    local function AudioAction(row,kind,key)
+    local function AudioAction(row,kind,key,context)
         local button=Style.StudioAction(notificationsCard,"",7,false)
         button:SetScript("OnClick",function()
-            if not ns.CountdownAudio.PreviewCue(kind) and ns.Feedback then ns.Feedback.Toast(Tr("Enable this sound and finish any duel or combat first."),button)end
+            if not ns.CountdownAudio.PreviewCue(kind,nil,context) and ns.Feedback then ns.Feedback.Toast(Tr("Enable this sound and finish any duel or combat first."),button)end
         end)
         ns.Tooltips.Bind(button,function()return {title=Tr("Preview sound"),detail=Tr("Listen to the selected sound.")}end)
         soundActions[row]={button=button,enabled=function()return Settings.Get(key)==true end}
     end
     AudioAction(soundPack,"countdown","duelCountdownSounds")
     AudioAction(fightPack,"fight","duelFightSounds")
+    for context,cfg in pairs(scopedStudio) do
+        for _,entry in ipairs(cfg.audio) do
+            AudioAction(entry.row,entry.cue,entry.key,context)
+        end
+    end
     AudioAction(victoryAudio.pack,"victory","duelVictorySounds")
     AudioAction(defeatAudio.pack,"defeat","duelDefeatSounds")
     boundarySoundPreview:SetParent(notificationsCard)
@@ -1068,7 +1151,6 @@ do
                     local widget=entry.widget
                     if not editorEntries[widget] then
                         local target=kind
-                        if widget==showdownCountdownRow then target="showdown" end
                         BindEntry(entry,card,panel.editorScroll,function()OpenPreview(target)end)
                         editorEntries[widget]=entry
                     end
@@ -1290,6 +1372,7 @@ function Options.Refresh()
     boundarySoundChoice:SetModified(Settings.IsModified("boundarySoundPack"))
     boundarySoundChoice.resetIcon:SetVertexColor(unpack(C.gold))
     RefreshCombatVisuals()
+    Options.RefreshScopedStudio()
     local matching = ready and Settings.Get("matchFont")
     fontChoice:SetChoices(Fonts.GetChoices(), Settings.Get("fontChoice"),
         matching and Tr("Managed by EllesmereUI") or nil)
