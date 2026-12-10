@@ -512,6 +512,19 @@ end
 -- One shared popup for transient picks such as an arena or Battle.net
 -- captain. Looks and scrolls like the Options > Interface font menu.
 -- Rows may carry an optional boolean .online; unknown shows no indicator.
+-- Reserve the scrollbar gutter only while the virtual list overflows.
+-- Reuse the Options skin and drag owner, but keep the rail inside the glass.
+local function ChoicePopupInset(count,visible)
+    return count>visible and 21 or 6
+end
+local function ChoicePopupScrollBar(popup,metrics,setOffset)
+    local bar=Widgets.ScrollBar(popup,metrics,setOffset,{command=true})
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-3,-6)
+    bar:SetPoint("BOTTOMRIGHT",popup,"BOTTOMRIGHT",-3,6)
+    return bar
+end
+
 local warChoiceMenu
 function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, presentation)
     if not anchor or type(choices) ~= "table" or
@@ -537,7 +550,10 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
         local function Render()
             local n = #options
             offset = math.max(0, math.min(offset, math.max(0, n-visible)))
+            local inset=ChoicePopupInset(n,visible)
             for i, row in ipairs(entries) do
+                local y=-6-(i-1)*rowHeight-(actionMenu and (34+(i>=5 and 6 or 0)) or 0)
+                row.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-inset,y)
                 local option = options[offset+i]
                 row.button:SetShown(option ~= nil)
                 if option then
@@ -560,14 +576,17 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                 end
             end
             popup:SetHeight(12+math.max(1,math.min(visible,n))*rowHeight+(actionMenu and 40 or 0))
-            if scrollbar then scrollbar:Refresh() end
+            if scrollbar then
+                scrollbar:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-3,actionMenu and -40 or -6)
+                scrollbar:Refresh()
+            end
         end
 
         for i=1,visible do
             local button = CreateFrame("Button", nil, popup)
             button:SetHeight(29)
             button:SetPoint("TOPLEFT",popup,"TOPLEFT",6,-6-(i-1)*rowHeight)
-            button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-21,-6-(i-1)*rowHeight)
+            button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-6,-6-(i-1)*rowHeight)
             button:RegisterForClicks("LeftButtonUp")
             local dot = button:CreateTexture(nil, "ARTWORK")
             dot:SetSize(8,8)
@@ -611,7 +630,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                 offset-(delta>0 and 2 or -2)))
             Render()
         end)
-        scrollbar=Widgets.ScrollBar(popup,function()
+        scrollbar=ChoicePopupScrollBar(popup,function()
             local n=#options
             return math.min(visible,n)*rowHeight,n*rowHeight,offset*rowHeight
         end,function(value)
@@ -665,7 +684,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                 local y=-6-(i-1)*rowHeight-(actionMenu and (34+(i>=5 and 6 or 0)) or 0)
                 row.button:ClearAllPoints()
                 row.button:SetPoint("TOPLEFT",popup,"TOPLEFT",6,y)
-                row.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",actionMenu and -6 or -21,y)
+                row.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-ChoicePopupInset(#list,visible),y)
                 row.label:ClearAllPoints()
                 if actionMenu then row.label:SetPoint("LEFT",row.button,"LEFT",6,0)
                 else row.label:SetPoint("LEFT",row.dot,"RIGHT",8,0) end
@@ -1413,11 +1432,13 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     local function Render()
         local choices = row.choices or {}
         offset = math.max(0, math.min(offset, math.max(0, #choices - pageSize)))
+        local inset=ChoicePopupInset(#choices,pageSize)
         for i, entry in ipairs(items) do
+            entry.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-inset,-6-(i-1)*31)
             local opt = choices[offset + i]
             entry.button:SetShown(opt ~= nil)
             if opt then
-                if fontSamples then ns.Fonts.PaintSample(entry.label,opt.key,opt.label,16,174)
+                if fontSamples then ns.Fonts.PaintSample(entry.label,opt.key,opt.label,16,math.max(1,popup:GetWidth()-inset-43))
                 else
                     entry.label:SetText(opt.heading and ((expanded[opt.key] and "- " or "+ ")..opt.label)
                         or opt.group and ("    "..opt.label) or opt.label)
@@ -1435,7 +1456,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         local b = CreateFrame("Button", nil, popup)
         b:SetHeight(29)
         b:SetPoint("TOPLEFT", popup, "TOPLEFT", 6, -6 - (i - 1) * 31)
-        b:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -21, -6 - (i - 1) * 31)
+        b:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -6, -6 - (i - 1) * 31)
         b:RegisterForClicks("LeftButtonUp")
         local label = ChoiceLabel(b)
         label:SetPoint("LEFT", b, "LEFT", 6, 0)
@@ -1478,7 +1499,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     end)
     -- Same draggable scrollbar machinery as the Options pages, fed by the
     -- picker’s virtualized 31px rows. Never create a second scroll engine.
-    scrollBar = Widgets.ScrollBar(popup,
+    scrollBar = ChoicePopupScrollBar(popup,
         function()
             local n = #(row.choices or {})
             return math.min(pageSize, n) * 31, n * 31, offset * 31

@@ -286,6 +286,25 @@ class CommandCenter(unittest.TestCase):
         self.assertNotEqual(raw[50*stride+1:50*stride+1+254*4],
                             raw[50*stride+1+256*4:50*stride+1+510*4])
 
+    def test_dropdown_gutter_and_shared_scroll_skin(self):
+        w=read("UI/Widgets.lua")
+        self.assertIn("return count>visible and 21 or 6",w)
+        shared=w.split("local function ChoicePopupScrollBar(",1)[1].split("local warChoiceMenu",1)[0]
+        self.assertIn("Widgets.ScrollBar(popup,metrics,setOffset,{command=true})",shared)
+        self.assertIn('bar:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-3,-6)',shared)
+        self.assertIn('bar:SetPoint("BOTTOMRIGHT",popup,"BOTTOMRIGHT",-3,6)',shared)
+        menu=w.split("function Widgets.OpenChoices(",1)[1].split("function Widgets.ChoiceRow(",1)[0]
+        self.assertIn("ChoicePopupInset(n,visible)",menu)
+        self.assertIn('row.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-inset,y)',menu)
+        self.assertIn("scrollbar=ChoicePopupScrollBar(popup",menu)
+        row=w.split("function Widgets.ChoiceRow(",1)[1].split("function Widgets.SliderRow(",1)[0]
+        self.assertIn("ChoicePopupInset(#choices,pageSize)",row)
+        self.assertIn('entry.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-inset,-6-(i-1)*31)',row)
+        self.assertIn("scrollBar = ChoicePopupScrollBar(popup,",row)
+        self.assertIn("RebuildChoices();Render();return",row)
+        self.assertIn("function row:UseStudioChrome()",row)
+        self.assertIn("math.max(1,popup:GetWidth()-inset-43)",row)
+
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)
