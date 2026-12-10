@@ -33,14 +33,18 @@ local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local PREMIUM="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png"
 local HEALTH_FILL="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthFill.png"
 local HEALTH_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthMask.png"
--- Concept 06: independent rounded glass corners, rails and controls.
+-- Revised Minimal Prestige: source-extracted, feathered 36px corner cells.
+-- The rail and button middle samples share their adjoining source pixels.
 local prestigeArt={
-    topLeft={0,0,16,16},topRight={16,0,16,16},
-    bottomLeft={32,0,16,16},bottomRight={48,0,16,16},
-    topEdge={0,16,16,16},bottomEdge={16,16,16,16},
-    sideEdge={32,16,16,16},rightEdge={48,16,16,16},
-    bodyFill={64,0,16,16},headerFace={64,0,16,16},
-    challenge={0,40,40,16},selected={42,40,40,16},normal={84,40,40,16}}
+    topLeft={0,0,36,36},topRight={0,0,36,36},
+    bottomLeft={38,0,36,36},bottomRight={38,0,36,36},
+    topEdge={76,0,2,36},bottomEdge={80,0,2,36},
+    sideEdge={84,0,36,2},rightEdge={84,0,36,2},
+    bodyFill={76,38,4,32},headerFace={84,4,40,24},
+    topCrest={0,38,48,18},bottomCrest={0,58,48,20},
+    normalCap={0,82,20,28},normalMid={22,82,4,28},
+    selectedCap={40,82,20,28},selectedMid={62,82,4,28},
+    challengeCap={80,82,20,28},challengeMid={102,82,4,28}}
 -- Native health track, timer and red forfeit retain the original artwork.
 local premiumArt={
     timerFace={26,82,142,76},timerBlade={172,82,103,32},
@@ -53,7 +57,7 @@ end
 local function Region(t,key,flip)
     local prestige,premium=prestigeArt[key],premiumArt[key]
     local a=prestige or premium or assert(art[key])
-    local atlasWidth,atlasHeight=prestige and 128 or premium and 1024 or 512,prestige and 64 or 512
+    local atlasWidth,atlasHeight=prestige and 128 or premium and 1024 or 512,prestige and 128 or 512
     t:SetTexture(prestige and "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\MinimalPrestigeParts.png" or premium and PREMIUM or ATLAS)
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
@@ -63,13 +67,14 @@ end
 local function Artwork(key,x,y,w,h,layer,flip)
     local t=surface:CreateTexture(nil,layer or "ARTWORK");Region(t,key,flip);Place(t,x,y,w,h);return t
 end
--- Fixed corner proportions; only the straight spans follow adaptive height.
-local fill=Artwork("bodyFill",16,16,WIDTH-32,HEIGHT-32,"BACKGROUND")
-local leftRail=Artwork("sideEdge",0,16,16,HEIGHT-32,"BORDER")
-local rightRail=Artwork("rightEdge",WIDTH-16,16,16,HEIGHT-32,"BORDER")
-local bottomRail=Artwork("bottomEdge",16,HEIGHT-16,WIDTH-32,16,"BORDER")
-local bottomLeft=Artwork("bottomLeft",0,HEIGHT-16,16,16,"ARTWORK")
-local bottomRight=Artwork("bottomRight",WIDTH-16,HEIGHT-16,16,16,"ARTWORK")
+-- Fixed 20-unit corner caps; a matching side profile spans any height.
+local fill=Artwork("bodyFill",20,20,WIDTH-40,HEIGHT-40,"BACKGROUND")
+local leftRail=Artwork("sideEdge",0,20,20,HEIGHT-40,"BORDER")
+local rightRail=Artwork("rightEdge",WIDTH-20,20,20,HEIGHT-40,"BORDER",true)
+local bottomRail=Artwork("bottomEdge",20,HEIGHT-20,WIDTH-40,20,"BORDER")
+local bottomLeft=Artwork("bottomLeft",0,HEIGHT-20,20,20,"ARTWORK")
+local bottomRight=Artwork("bottomRight",WIDTH-20,HEIGHT-20,20,20,"ARTWORK",true)
+local bottomCrest=Artwork("bottomCrest",WIDTH/2-24,HEIGHT-20,48,20,"OVERLAY")
 local content=CreateFrame("Frame",nil,body)
 content:SetPoint("TOPLEFT",body,"TOPLEFT");content:SetSize(WIDTH,HEIGHT)
 local timerGroup=CreateFrame("Frame",nil,content)
@@ -88,25 +93,56 @@ local function Rect(x,y,w,h,r,g,b,a)
     t:SetColorTexture(r,g,b,a or 1);Place(t,x,y,w,h);return t
 end
 -- Only the standalone mode separator is drawn here.
-local modeDivider=Rect(14,74,308,1,.19,.15,.10,.85)
+local modeDivider=Rect(14,74,308,1,.48,.32,.16,.35)
 local function Label(value,size,color,x,y,w,h,align)
     local f=H.BindPresentationText(S.Text(surface,value,size,color or C.text),value)
     f:SetJustifyH(align or "CENTER");f:SetWordWrap(false);Place(f,x,y,w,h)
     S.ConstrainText(f,w,h,8);return f
 end
+-- Three-piece pill art: caps keep their aspect ratio; only the centre
+-- stretches. The native button remains the sole interaction owner.
+function prestigeArt.Pill(parent,height)
+    local p={}
+    for i=1,3 do p[i]=parent:CreateTexture(nil,"BACKGROUND") end
+    local cap=height*20/28
+    p[1]:SetPoint("TOPLEFT",parent,"TOPLEFT",0,0)
+    p[1]:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT",0,0)
+    p[1]:SetWidth(cap)
+    p[2]:SetPoint("TOPLEFT",parent,"TOPLEFT",cap,0)
+    p[2]:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-cap,0)
+    p[3]:SetPoint("TOPRIGHT",parent,"TOPRIGHT",0,0)
+    p[3]:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",0,0)
+    p[3]:SetWidth(cap)
+    return p
+end
+function prestigeArt.PaintPill(p,style,v,shown)
+    for i,tex in ipairs(p) do
+        if shown then
+            Region(tex,style..(i==2 and "Mid" or "Cap"),i==3)
+            tex:SetVertexColor(v,v,v,1)
+        end
+        tex:SetShown(shown)
+    end
+end
 local function Action(value,x,y,w,h,fn,red)
     local b=CreateFrame("Button",nil,surface);Place(b,x,y,w,h)
     b:RegisterForClicks("LeftButtonUp")
-    local t=b:CreateTexture(nil,"BACKGROUND");t:SetAllPoints(b)
+    local parts=prestigeArt.Pill(b,h)
+    local legacy=red and b:CreateTexture(nil,"BACKGROUND") or nil
+    if legacy then legacy:SetAllPoints(b);legacy:Hide() end
+    local isMode=value=="Ranked" or value=="Unranked"
     local label=H.BindPresentationText(S.Text(b,value,12,C.text),value);label:SetAllPoints(b);label:SetJustifyH("CENTER");label:SetWordWrap(false)
     S.ConstrainText(label,w-8,h-4,8)
     b.label=label;b.selected=false;b.usable=true
-    -- No alpha animation on the whole widget: the source art stays opaque.
     b.Paint=function()
         local normal=value=="Challenge Target" and "challenge" or "normal"
-        Region(t,b.selected and "selected" or not b.usable and normal or red and "red" or normal)
-        local v=not b.usable and not b.selected and .88 or b.pressed and .78 or b.hovered and b.usable and 1 or .98
-        t:SetVertexColor(v,v,v,1)
+        local useLegacy=red and b.usable and not b.selected
+        local v=not b.usable and not b.selected and .69 or b.pressed and .78 or b.hovered and b.usable and 1 or .98
+        prestigeArt.PaintPill(parts,b.selected and "selected" or normal,v,not useLegacy and (not isMode or b.selected))
+        if legacy then
+            legacy:SetShown(useLegacy==true)
+            if useLegacy then Region(legacy,"red");legacy:SetVertexColor(v,v,v,1) end
+        end
         label:SetTextColor(unpack((b.usable or b.selected) and C.text or C.muted))
     end
     b:SetScript("OnEnter",function() b.hovered=true;b.Paint() end)
@@ -116,6 +152,17 @@ local function Action(value,x,y,w,h,fn,red)
     b:SetScript("OnClick",fn)
     if ns.InterfaceAudio then ns.InterfaceAudio.Bind(b) end
     b.Paint();return b
+end
+-- One continuous unselected plate behind two independent native mode buttons.
+-- Their hitboxes touch but never overlap.
+do
+    local track=CreateFrame("Frame",nil,content)
+    Place(track,38,40,260,30)
+    track:SetFrameLevel(content:GetFrameLevel())
+    track:EnableMouse(false)
+    prestigeArt.PaintPill(prestigeArt.Pill(track,30),"normal",1,true)
+    track:Hide()
+    prestigeArt.modeTrack=track
 end
 local function Secret(v)
     if type(issecretvalue)~="function" then return false end
@@ -138,31 +185,35 @@ local function MatchUnit(id)
         if Plain(UnitGUID,unit)==id.guid then return unit end
     end
 end
--- Folded mode has a complete independent nine-piece glass rim.
+-- Folded mode uses the same complete rim at its own fixed height.
 surface=root
 local foldedTrim=CreateFrame("Frame",nil,root)
 Place(foldedTrim,0,0,WIDTH,FOLDED_HEIGHT)
 foldedTrim:EnableMouse(false)
 surface=foldedTrim
 do
-    Artwork("bodyFill",16,16,WIDTH-32,FOLDED_HEIGHT-32,"BACKGROUND")
-    Artwork("topEdge",16,0,WIDTH-32,16,"BORDER")
-    Artwork("bottomEdge",16,FOLDED_HEIGHT-16,WIDTH-32,16,"BORDER")
-    Artwork("sideEdge",0,16,16,FOLDED_HEIGHT-32,"BORDER")
-    Artwork("rightEdge",WIDTH-16,16,16,FOLDED_HEIGHT-32,"BORDER")
-    Artwork("topLeft",0,0,16,16,"ARTWORK")
-    Artwork("topRight",WIDTH-16,0,16,16,"ARTWORK")
-    Artwork("bottomLeft",0,FOLDED_HEIGHT-16,16,16,"ARTWORK")
-    Artwork("bottomRight",WIDTH-16,FOLDED_HEIGHT-16,16,16,"ARTWORK")
+    Artwork("bodyFill",20,20,WIDTH-40,FOLDED_HEIGHT-40,"BACKGROUND")
+    Artwork("topEdge",20,0,WIDTH-40,20,"BORDER")
+    Artwork("bottomEdge",20,FOLDED_HEIGHT-20,WIDTH-40,20,"BORDER")
+    Artwork("sideEdge",0,20,20,FOLDED_HEIGHT-40,"BORDER")
+    Artwork("rightEdge",WIDTH-20,20,20,FOLDED_HEIGHT-40,"BORDER",true)
+    Artwork("topLeft",0,0,20,20,"ARTWORK")
+    Artwork("topRight",WIDTH-20,0,20,20,"ARTWORK",true)
+    Artwork("bottomLeft",0,FOLDED_HEIGHT-20,20,20,"ARTWORK")
+    Artwork("bottomRight",WIDTH-20,FOLDED_HEIGHT-20,20,20,"ARTWORK",true)
+    Artwork("headerFace",110,7,210,27,"ARTWORK")
+    Artwork("topCrest",WIDTH/2-24,-5,48,18,"OVERLAY")
+    Artwork("bottomCrest",WIDTH/2-19,FOLDED_HEIGHT-14,38,14,"OVERLAY")
 end
 foldedTrim:Hide()
 surface=headerLayer
-local expandedFace=Artwork("headerFace",16,16,WIDTH-32,19,"BACKGROUND")
+local expandedFace=Artwork("headerFace",110,7,210,35,"BACKGROUND")
 local expandedTop={
-    Artwork("topEdge",16,0,WIDTH-32,16,"BORDER"),
-    Artwork("topLeft",0,0,16,16,"ARTWORK"),
-    Artwork("topRight",WIDTH-16,0,16,16,"ARTWORK"),
-    Rect(16,35,WIDTH-32,1,.48,.32,.16,.65),
+    Artwork("topEdge",20,0,WIDTH-40,20,"BORDER"),
+    Artwork("topLeft",0,0,20,20,"ARTWORK"),
+    Artwork("topRight",WIDTH-20,0,20,20,"ARTWORK",true),
+    Artwork("topCrest",WIDTH/2-24,-5,48,18,"OVERLAY"),
+    Rect(16,35,WIDTH-32,1,.48,.32,.16,.35),
 }
 local header=CreateFrame("Frame",nil,headerLayer)
 Place(header,0,0,230,35);header:EnableMouse(true);header:RegisterForDrag("LeftButton")
@@ -285,8 +336,8 @@ local function Mode(practice)
     end
     Settings.Set("practiceDuels",practice)
 end
-modeRank=Action("Ranked",38,40,124,30,function() Mode(false) end)
-modePractice=Action("Unranked",174,40,124,30,function() Mode(true) end)
+modeRank=Action("Ranked",38,40,130,30,function() Mode(false) end)
+modePractice=Action("Unranked",168,40,130,30,function() Mode(true) end)
 local state=Label("Select a player to duel",13,C.pale,10,77,WIDTH-20,18)
 surface=timerGroup
 local timer=Label("00:00",20,C.text,121,96,94,27)
@@ -576,12 +627,13 @@ local function AlignPreparation()
 end
 local function ApplyHeight(height)
     root:SetHeight(height);body:SetHeight(height)
-    Place(fill,16,16,WIDTH-32,math.max(1,height-32))
-    Place(leftRail,0,16,16,math.max(1,height-32))
-    Place(rightRail,WIDTH-16,16,16,math.max(1,height-32))
-    Place(bottomRail,16,height-16,WIDTH-32,16)
-    Place(bottomLeft,0,height-16,16,16)
-    Place(bottomRight,WIDTH-16,height-16,16,16)
+    Place(fill,20,20,WIDTH-40,math.max(1,height-40))
+    Place(leftRail,0,20,20,math.max(1,height-40))
+    Place(rightRail,WIDTH-20,20,20,math.max(1,height-40))
+    Place(bottomRail,20,height-20,WIDTH-40,20)
+    Place(bottomLeft,0,height-20,20,20)
+    Place(bottomRight,WIDTH-20,height-20,20,20)
+    Place(bottomCrest,WIDTH/2-24,height-20,48,20)
     -- Hide content during growth until its bottom lane fits. On shrink the
     -- new, shorter content already fits. No clipping or protruding controls.
     content:SetShown(not folded and layoutHeight~=nil and height>=layoutHeight-.01)
@@ -621,6 +673,7 @@ for i,name in ipairs({"Duels","Wins","Losses","Rating"}) do
     sessionValues[i]=Label("—",17,C.text,x,24,74,25)
     Label(name,10,C.muted,x,50,74,15)
 end
+for i=1,3 do Rect(20+i*74,25,1,38,.48,.32,.16,.38) end
 local sessionTrack=Rect(22,70,292,5,.44,.17,.13,1)
 local sessionFill=Rect(22,70,1,5,.38,.64,.31,1)
 local sessionNote=Label("",10,C.muted,20,79,296,15)
@@ -789,6 +842,7 @@ local function Layout(kind,actions,familiarData)
     local result=kind=="result"
     local sides=selected or pending or active
     modeRank:SetShown(selected);modePractice:SetShown(selected);modeDivider:SetShown(selected)
+    prestigeArt.modeTrack:SetShown(selected)
     participants:SetShown(sides)
     timerGroup:SetShown(active or result)
     challenge:SetShown(selected)
