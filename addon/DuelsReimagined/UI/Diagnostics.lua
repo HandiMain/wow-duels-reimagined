@@ -93,7 +93,7 @@ local function Build()
             shareHistory.label:SetText(Tr(historyView and "Back to diagnostics" or "Share diagnostics"))
             shareHistory:SetEnabled(not busy)
             clearHistory:SetShown(historyView)
-            clearHistory:SetEnabled(not busy and ns.Settings.GetDiagnosticHistory().state=="ready")
+            clearHistory:SetEnabled(not busy and historyView)
             clearHistory.label:SetText(Tr(confirmClear and "Confirm clear" or "Clear history"))
             scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,historyView and -120 or -156)
         end
@@ -126,7 +126,7 @@ local function Build()
             or "No recent diagnostic information yet. Play normally and check again later."
         SetText(share or Tr(intro),share)
         historyView=true
-        status:SetText(Tr(message or "Review, copy, then paste into your support request. Sharing is optional."))
+        status:SetText(Tr(message or "Review and copy the report. Share it on Discord or GitHub if you choose."))
         copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
     end
@@ -225,7 +225,7 @@ local function Build()
         elseif not localDetail and not D.IsShareReport(shareText) then status:SetText(Tr("Run a new scan to create a valid report."));return end
         confirmLocal=false;copy.label:SetText(Tr(localDetail and "Copy details" or "Copy report"))
         box:SetFocus();box:HighlightText()
-        status:SetText(Tr("Report selected. Press Ctrl+C, then paste it into your support request."))
+        status:SetText(Tr(historyView and "Press Ctrl+C, then paste the report into Discord support or a GitHub issue." or "Report selected. Press Ctrl+C, then paste it into your support request."))
     end)
     availability=Footer("Feature availability",212,202,"dark",function()
         if D.IsRunning() or not ns.Client.GetFeatureCapabilities then return end

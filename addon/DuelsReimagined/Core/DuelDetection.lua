@@ -263,12 +263,14 @@ local function Finalize(why,allowResult)
         reason=why,rankEligible=false}
     local audit=api.scope=="LOCAL" and ns.EventAudit
     if audit then pcall(audit.Begin,last) end
+    -- Count only the detector's actual final observation, before callbacks
+    -- can change its published snapshot. No identity or result is persisted.
+    if api.scope=="LOCAL" and ns.Diagnostics and ns.Diagnostics.ObserveHistory then
+        pcall(ns.Diagnostics.ObserveHistory,result and "duel_observed" or "duel_unobserved")
+        if d.conflict then pcall(ns.Diagnostics.ObserveHistory,"duel_conflict") end
+    end
     Publish("idle",why)
     if audit then pcall(audit.End,last.id) end
-    if api.scope=="LOCAL" and ns.Diagnostics and ns.Diagnostics.ObserveHistory then
-        pcall(ns.Diagnostics.ObserveHistory,last.outcomeObserved and "duel_observed" or "duel_unobserved")
-        if last.conflict then pcall(ns.Diagnostics.ObserveHistory,"duel_conflict") end
-    end
 end
 local function Await(d)
     if d.waiting then return end

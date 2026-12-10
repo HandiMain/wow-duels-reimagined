@@ -383,7 +383,18 @@ do
     S.Set("diagnosticHistoryEnabled",true)
     Check(S.GetDiagnosticHistory().state=="empty","reenable starts empty")
     Check(S.RecordDiagnosticEvidence("lua_warning"),"new evidence")
+    assert(loadfile("addon/DuelsReimagined/Core/Diagnostics.lua"))("DuelsReimagined",isolated)
+    local D=isolated.Diagnostics
+    D.Record("Native Lua error","PrivateCharacter-Realm Player-123-SECRET")
+    D.Record("PrivateCharacter-Realm","private message")
+    local report,state=D.BuildHistoryReport()
+    Check(state=="ready" and #report<1900,"copyable report length")
+    Check(report:find("Manually captured addon Lua errors: 1",1,true)~=nil,"incident projection")
+    Check(report:find("Other addon incident observations: 1",1,true)~=nil,"unknown category projected")
+    Check(not report:find("PrivateCharacter",1,true) and not report:find("SECRET",1,true) and not report:find("private message",1,true),"private strings excluded")
+    Check(not D.ObserveHistory("Player-123-SECRET"),"unapproved observation rejected")
     Check(S.ClearDiagnosticHistory() and S.GetDiagnosticHistory().state=="empty","manual clear")
+    Check(D.BuildHistoryReport()==nil,"no stale export after clear")
     Check(_G.DuelsReimaginedDB.unrelated=="keep","unrelated data preserved")
     _G.DuelsReimaginedDB,CreateFrame,GetServerTime,GetBuildInfo,GetAddOnMetadata,C_AddOns=
         previousDB,previousFrame,previousTime,previousBuild,previousMeta,previousAddOns
