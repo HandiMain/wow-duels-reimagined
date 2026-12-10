@@ -1,6 +1,20 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Holiday decorations"]="Šventinės dekoracijos",
+    ["Christmas overlay"]="Kalėdinės dekoracijos",
+    ["Decorate the main window and Duel Widget for the holidays."]="Papuošk pagrindinį langą ir dvikovų valdiklį šventėms.",
+    ["Snowfall"]="Sniegas",
+    ["Animate snow inside the addon windows."]="Rodyk krintantį sniegą priedo languose.",
+    ["Snowfall density"]="Sniego tankis",
+    ["Choose the amount of falling snow."]="Pasirink krintančio sniego kiekį.",
+    ["Snowfall layer"]="Sniego sluoksnis",
+    ["Draw snow in front of or behind the interface."]="Rodyk sniegą prieš sąsają arba už jos.",
+    ["In front of interface"]="Prieš sąsają",
+    ["Behind interface"]="Už sąsajos",
+    ["Low"]="Mažas",
+    ["Normal"]="Įprastas",
+    ["High"]="Didelis",
     ["Choose a spell"]="Pasirink burtą",
     ["Open"]="Atverti",
     ["Development notes. This build has not been released."]="Kūrimo pastabos. Ši versija dar neišleista.",

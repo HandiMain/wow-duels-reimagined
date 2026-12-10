@@ -1,6 +1,20 @@
 local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Holiday decorations"]="Decorazioni festive",
+    ["Christmas overlay"]="Decorazione natalizia",
+    ["Decorate the main window and Duel Widget for the holidays."]="Decora la finestra principale e il widget dei duelli per le feste.",
+    ["Snowfall"]="Nevicata",
+    ["Animate snow inside the addon windows."]="Anima la neve nelle finestre dell’addon.",
+    ["Snowfall density"]="Densità della neve",
+    ["Choose the amount of falling snow."]="Scegli la quantità di neve che cade.",
+    ["Snowfall layer"]="Livello della neve",
+    ["Draw snow in front of or behind the interface."]="Mostra la neve davanti o dietro l’interfaccia.",
+    ["In front of interface"]="Davanti all’interfaccia",
+    ["Behind interface"]="Dietro l’interfaccia",
+    ["Low"]="Bassa",
+    ["Normal"]="Normale",
+    ["High"]="Alta",
     ["Choose a spell"]="Scegli un incantesimo",
     ["Open"]="Apri",
     ["Development notes. This build has not been released."]="Note di sviluppo. Questa versione non è ancora stata pubblicata.",

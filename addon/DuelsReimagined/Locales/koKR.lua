@@ -1,6 +1,20 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Holiday decorations"]="축제 장식",
+    ["Christmas overlay"]="크리스마스 장식",
+    ["Decorate the main window and Duel Widget for the holidays."]="축제 기간에 메인 창과 결투 위젯을 장식합니다.",
+    ["Snowfall"]="눈 내리기",
+    ["Animate snow inside the addon windows."]="애드온 창 안에 눈이 내리도록 합니다.",
+    ["Snowfall density"]="눈 밀도",
+    ["Choose the amount of falling snow."]="내리는 눈의 양을 선택합니다.",
+    ["Snowfall layer"]="눈 표시 위치",
+    ["Draw snow in front of or behind the interface."]="인터페이스 앞이나 뒤에 눈을 표시합니다.",
+    ["In front of interface"]="인터페이스 앞",
+    ["Behind interface"]="인터페이스 뒤",
+    ["Low"]="낮음",
+    ["Normal"]="보통",
+    ["High"]="높음",
     ["Choose a spell"]="주문 선택",
     ["Open"]="열기",
     ["Development notes. This build has not been released."]="개발 노트입니다. 이 빌드는 아직 출시되지 않았습니다.",

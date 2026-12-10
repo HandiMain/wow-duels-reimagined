@@ -752,6 +752,10 @@ for i=1,5 do
     rows[i]=row
 end
 local ladder=S.InformationPanel(hall,"Rank Progression","IconRank")
+-- Optional decorative caps; these panels still own all geometry and content.
+if ns.SeasonalOverlay then
+    for _,panel in ipairs({season,stats,recent,ladder}) do ns.SeasonalOverlay.RegisterPanel(panel) end
+end
 local ladderLinks={}
 local tierCells={}
 -- Derive the ladder order and thresholds from the canonical rank policy,
