@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Configure the look and core interface settings."]="Passe das Aussehen und die grundlegenden Oberflächeneinstellungen an.",
     ["Choose a spell"]="Zauber auswählen",
     ["Open"]="Öffnen",
     ["Development notes. This build has not been released."]="Entwicklungsnotizen. Dieser Build wurde noch nicht veröffentlicht.",

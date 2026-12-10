@@ -852,6 +852,7 @@ do
     end
     -- One vertical category rail, illustrated banner and shared viewport.
     local categoryIcons={Interface=0,["Duel Widget"]=3,Integrations=9,["War Games"]=6}
+    local categoryHelp={Interface="Configure the look and core interface settings."}
     local categoryArtwork={
         ["Duel Widget"]="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\coliseum-showcase.blp",
         Integrations="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Backgrounds\\ulduar-showcase.blp",
@@ -891,7 +892,7 @@ do
             g.body:SetShown(on)
             if not on then g.body:SetAlpha(1)end
         end
-        hero:SetCategory(selected.name,selected.card.optionsHelp,categoryIcons[selected.name],categoryArtwork[selected.name])
+        hero:SetCategory(selected.name,categoryHelp[selected.name] or selected.card.optionsHelp,categoryIcons[selected.name],categoryArtwork[selected.name])
     end
     local function SelectGroup(g,immediate)
         Widgets.CloseChoices()
@@ -931,10 +932,11 @@ do
         for _,entry in ipairs(g.entries)do
             if entry.subheading or not block then
                 local card=Card(g.body,0,100)
+                Style.CommandCardSkin(card,card.optionsBand)
                 local label=entry.subheading and entry.sourceLabel or g.name
                 local glyph=Style.CategoryGlyph(card.optionsBand,blockIcons[label] or categoryIcons[g.name],24)
                 glyph:SetPoint("LEFT",card.optionsBand,"LEFT",11,0)
-                local heading=BindText(Style.Text(card.optionsBand,label,16,C.pale),label)
+                local heading=BindText(Style.Text(card.optionsBand,label,18,C.pale),label)
                 heading:SetPoint("LEFT",card.optionsBand,"LEFT",43,0)
                 heading:SetPoint("RIGHT",card.optionsBand,"RIGHT",-9,0)
                 heading:SetJustifyH("LEFT");heading:SetWordWrap(false)
@@ -944,6 +946,7 @@ do
             if not entry.subheading then
                 block.entries[#block.entries+1]=entry
                 BindEntry(entry,block.card,settingsScroll,function()RevealGroup(g)end)
+                if entry.widget.name then Style.ResizeText(entry.widget.name,15) end
             end
         end
     end
@@ -957,7 +960,7 @@ do
         -- Smaller game windows remain scrollable without collapsing the rail.
         railWidth=math.min(railWidth,math.max(1,cw*.34))
         local bh=math.ceil(50*math.max(1,scale))
-        local heroHeight=math.max(106,math.min(146,math.floor((cw-railWidth-16)*.16)))
+        local heroHeight=math.max(106,math.min(146,math.floor((cw-railWidth-16)*.142)))
         heroHeight=math.max(heroHeight,math.ceil(102*math.max(1,scale)))
         local ph=math.max(heroHeight+150,count*(bh+5)+18,height-4)
         return cw,railWidth,bh,heroHeight,ph
@@ -967,8 +970,8 @@ do
         local scale=Settings.Get("fontScale") or 1
         local owner=appearance.scrollOwner
         local cw,railWidth,bh,heroHeight,ph=CategoryGeometry(width,owner:GetHeight(),scale,#groups)
-        rail:ClearAllPoints();rail:SetPoint("TOPLEFT",appearance,"TOPLEFT",0,0)
-        rail:SetSize(railWidth,ph);rail:Layout(railWidth,ph)
+        rail:ClearAllPoints();rail:SetPoint("TOPLEFT",appearance,"TOPLEFT",0,-10)
+        rail:SetSize(railWidth,ph-10);rail:Layout(railWidth,ph-10)
         for i,g in ipairs(groups) do
             g.button:ClearAllPoints()
             g.button:SetPoint("TOPLEFT",rail,"TOPLEFT",5,-(5+(i-1)*(bh+5)))
@@ -996,7 +999,7 @@ do
             local h=LayoutEntries(block.entries,card,laneWidth,card.optionsBand:GetHeight()+8,y)
             card:SetHeight(h);heights[lane]=y+h+10
         end
-        total=math.max(heights[1],heights[2])
+        total=math.max(1,math.max(heights[1],heights[2])-10)
         selected.body:SetHeight(math.max(1,total))
         settingsBody:SetHeight(math.max(1,total))
         ClampSettings()

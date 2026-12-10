@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Configure the look and core interface settings."]="Настройте внешний вид и основные параметры интерфейса.",
     ["Choose a spell"]="Выберите заклинание",
     ["Open"]="Открыть",
     ["Development notes. This build has not been released."]="Заметки о разработке. Эта сборка ещё не выпущена.",

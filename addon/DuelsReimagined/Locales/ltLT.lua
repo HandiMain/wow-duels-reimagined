@@ -1,6 +1,7 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Configure the look and core interface settings."]="Pritaikyk sąsajos išvaizdą ir pagrindinius nustatymus.",
     ["Choose a spell"]="Pasirink burtą",
     ["Open"]="Atverti",
     ["Development notes. This build has not been released."]="Kūrimo pastabos. Ši versija dar neišleista.",

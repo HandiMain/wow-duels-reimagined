@@ -24,7 +24,7 @@ class CommandCenter(unittest.TestCase):
         for factory in ("CategoryRail","CategoryButton","CategoryBanner","BackButton"):
             self.assertIn("function Style."+factory+"(",s)
         self.assertIn("g.button=Style.CategoryButton(rail,label,categoryIcons[g.name])",o)
-        self.assertIn("hero:SetCategory(selected.name,selected.card.optionsHelp",o)
+        self.assertIn("hero:SetCategory(selected.name,categoryHelp[selected.name] or selected.card.optionsHelp",o)
         self.assertIn("widget.optionsReveal=reveal",o)
         self.assertIn("widget.optionsY=offset+y",o)
         self.assertIn('backButton = Style.BackButton(Window.content, L("Back"))',n)
@@ -52,3 +52,23 @@ class CommandCenter(unittest.TestCase):
                 lane=(body-12)/2 if two else body
                 self.assertGreater(lane,200)
                 self.assertLessEqual(rail+16+content,cw+.001)
+
+
+    def test_artwork_layering_and_selected_visibility(self):
+        s,o=read("UI/Style.lua"),read("UI/Options.lua")
+        part=s.split("local FINISH=PLATE_ROOT",1)[1].split("function Style.BackButton",1)[0]
+        self.assertIn('Part(f,2,132,230,283,"ARTWORK",0)',part)
+        for coords in ("0,0,254,136","254,0,386,136","640,0,320,136"):
+            self.assertIn('Part(f,'+coords+',"ARTWORK",0,true)',part)
+        self.assertIn("self.plate:SetShown(self.categorySelected)",part)
+        self.assertNotIn("self.plate:SetAlpha",part)
+        self.assertIn("middle:SetShown(interface)",part)
+        self.assertIn("genericRim:SetShown(not interface)",part)
+        self.assertIn("card.optionsPlate:SetShown(false)",part)
+        self.assertIn("card.optionsFace:Hide()",part)
+        self.assertIn("Style.CommandCardSkin(card,card.optionsBand)",o)
+        self.assertIn("Configure the look and core interface settings.",o)
+        data=(ROOT/"Media/Skin/CommandCenterFinish.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,256,8,6))
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
+                         "35e45debf56011c35e5ff934c17221cad4ba011b")

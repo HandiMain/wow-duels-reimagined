@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Configure the look and core interface settings."]="인터페이스의 외형과 기본 설정을 구성합니다.",
     ["Choose a spell"]="주문 선택",
     ["Open"]="열기",
     ["Development notes. This build has not been released."]="개발 노트입니다. 이 빌드는 아직 출시되지 않았습니다.",

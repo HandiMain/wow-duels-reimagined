@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored esMX presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Configure the look and core interface settings."]="Configura la apariencia y los ajustes básicos de la interfaz.",
     ["Choose a spell"]="Elige un hechizo",
     ["Open"]="Abrir",
     ["Development notes. This build has not been released."]="Notas de desarrollo. Esta versión aún no se ha publicado.",

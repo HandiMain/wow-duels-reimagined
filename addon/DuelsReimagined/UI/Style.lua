@@ -634,6 +634,8 @@ local PLATES = {
     studioCard = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=128, atlasY=0, atlasW=256, atlasH=128 },
     studioShell = { path=PLATE_ROOT .. "StudioPlates.png", w=64, h=64, cutX=14, cutY=14, atlasX=192, atlasY=0, atlasW=256, atlasH=128 },
     studioPrimary = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=132, atlasW=256, atlasH=256 },
+    commandCard = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=12, cutY=12, atlasX=0, atlasY=144, atlasW=1024, atlasH=256 },
+    commandBanner = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=14, cutY=14, atlasX=72, atlasY=144, atlasW=1024, atlasH=256 },
     commandSelected = { path=PLATE_ROOT .. "CommandCenterParts.png", w=232, h=63, cutX=20, cutY=15, atlasX=244, atlasY=132, atlasW=1024, atlasH=512 },
     studioSelected = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=4, atlasW=256, atlasH=256 },
     studioControl = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=132, atlasW=256, atlasH=256 },
@@ -1939,17 +1941,26 @@ end
 -- navigation history and all actual input callbacks.
 do
     local PARTS=PLATE_ROOT.."CommandCenterParts.png"
-    local function Part(parent,x,y,w,h,layer)
-        local tex=parent:CreateTexture(nil,layer or "ARTWORK")
-        tex:SetTexture(PARTS)
-        tex:SetTexCoord((x+.5)/1024,(x+w-.5)/1024,(y+.5)/512,(y+h-.5)/512)
+    local FINISH=PLATE_ROOT.."CommandCenterFinish.png"
+    local function Part(parent,x,y,w,h,layer,sublevel,finished)
+        -- Never compete with a solid fill on the same draw layer/sublevel.
+        local tex=parent:CreateTexture(nil,layer or "ARTWORK",nil,sublevel or 0)
+        tex:SetTexture(finished and FINISH or PARTS)
+        local atlasH=finished and 256 or 512
+        tex:SetTexCoord((x+.5)/1024,(x+w-.5)/1024,(y+.5)/atlasH,(y+h-.5)/atlasH)
         if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
         return tex
     end
-    function Style.CategoryGlyph(parent,slot,size)
-        local tex=Style.TintedImage(parent,PLATE_ROOT.."DuelOptionsIcons.tga",C.gold,"ARTWORK")
-        local x,y=slot%4,math.floor(slot/4)
-        tex:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
+    local railGlyphs={[0]=160,[3]=204,[9]=248}
+    function Style.CategoryGlyph(parent,slot,size,railIcon)
+        local tex
+        if railIcon and railGlyphs[slot] then
+            tex=Part(parent,railGlyphs[slot],144,40,40,"ARTWORK",3,true)
+        else
+            tex=Style.TintedImage(parent,PLATE_ROOT.."DuelOptionsIcons.tga",C.gold,"ARTWORK")
+            local x,y=slot%4,math.floor(slot/4)
+            tex:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
+        end
         tex:SetSize(size,size)
         if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
         return tex
@@ -1957,8 +1968,8 @@ do
     function Style.CategoryRail(parent)
         local f=CreateFrame("Frame",nil,parent)
         Style.Fill(f,{.055,.052,.048,1})
-        Style.Plate(f,"studioCard",{corner=12,center=false})
-        local art=Part(f,2,132,230,283,"BACKGROUND")
+        Style.Plate(f,"studioCard",{corner=12,center=false,layer="OVERLAY",sublevel=-2})
+        local art=Part(f,2,132,230,283,"ARTWORK",0)
         art:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",3,3)
         art:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-3,3)
         function f:Layout(width,height)
@@ -1969,9 +1980,9 @@ do
     function Style.CategoryButton(parent,caption,slot)
         local b=Style.Action(parent,caption,"footer",{
             plate="commandSelected",plateCorner=12,studioFeedback=true,
-            fontSize=15,text=C.pale,labelLeft=43,labelRight=22,minimumFont=9,refitOnText=true})
+            fontSize=16,text=C.text,labelLeft=56,labelRight=22,minimumFont=9,refitOnText=true})
         b.label:SetJustifyH("LEFT")
-        b.glyph=Style.CategoryGlyph(b,slot,28)
+        b.glyph=Style.CategoryGlyph(b,slot,36,true)
         b.glyph:SetPoint("LEFT",b,"LEFT",10,0)
         local arrow=Style.Text(b,">",20,C.gold)
         arrow:SetPoint("RIGHT",b,"RIGHT",-9,0)
@@ -1980,34 +1991,36 @@ do
         seam:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",10,0)
         seam:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-10,0)
         seam:SetHeight(Style.Pixel(b,1))
+        local wash=b:CreateTexture(nil,"BACKGROUND",nil,2)
+        wash:SetColorTexture(.95,.68,.26,.075)
+        wash:SetPoint("TOPLEFT",b,"TOPLEFT",5,-3)
+        wash:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-5,3)
+        wash:Hide()
         function b:SetSelected(on)
             self.categorySelected=on==true
-            self.plate:SetStyle(on and "commandSelected" or "studioAccordion")
-            self.plate:SetAlpha(on and 1 or .08)
-            arrow:SetShown(on==true);seam:SetShown(not on)
+            -- PlateFeedback calls SetTint, which can restore texture alpha.
+            -- Visibility, not alpha, is the selected plate's state contract.
+            self.plate:SetShown(self.categorySelected)
+            arrow:SetShown(self.categorySelected);seam:SetShown(not self.categorySelected)
+            wash:Hide()
         end
-        b:HookScript("OnEnter",function(self)
-            if not self.categorySelected then self.plate:SetAlpha(.55) end
-        end)
-        b:HookScript("OnLeave",function(self)
-            if not self.categorySelected then self.plate:SetAlpha(.08) end
-        end)
-        b:HookScript("OnHide",function(self)
-            if not self.categorySelected then self.plate:SetAlpha(.08) end
-        end)
+        b:HookScript("OnEnter",function(self) wash:SetShown(not self.categorySelected) end)
+        b:HookScript("OnLeave",function()wash:Hide()end)
+        b:HookScript("OnHide",function()wash:Hide()end)
         b:SetSelected(false)
         return b
     end
-    -- Artwork is separate from all localized live text. Backgrounds are
-    -- the addon's own art; no reference-addon media or baked controls.
+    -- Exact source banner with text removed. Three adjoining spans preserve
+    -- the monitor and castle/fabric composition when the middle stretches.
     function Style.CategoryBanner(parent)
         local f=CreateFrame("Frame",nil,parent)
-        Style.Fill(f,{.13,.043,.045,1})
-        local left=Part(f,2,2,230,117,"BACKGROUND")
-        local right=Part(f,244,2,298,117,"BACKGROUND")
-        local scene=f:CreateTexture(nil,"BACKGROUND",nil,2)
+        local base=Style.Fill(f,{.13,.043,.045,1})
+        local left=Part(f,0,0,254,136,"ARTWORK",0,true)
+        local middle=Part(f,254,0,386,136,"ARTWORK",0,true)
+        local right=Part(f,640,0,320,136,"ARTWORK",0,true)
+        local scene=f:CreateTexture(nil,"ARTWORK",nil,0)
         scene:SetVertexColor(.66,.45,.36,1)
-        local shade=f:CreateTexture(nil,"BACKGROUND",nil,3)
+        local shade=f:CreateTexture(nil,"ARTWORK",nil,1)
         shade:SetColorTexture(.13,.043,.045,1)
         if shade.SetGradient and CreateColor then
             shade:SetGradient("HORIZONTAL",CreateColor(.13,.043,.045,1),CreateColor(.13,.043,.045,0))
@@ -2015,14 +2028,15 @@ do
         local emblem=CreateFrame("Frame",nil,f)
         emblem:EnableMouse(false)
         local icon=Style.CategoryGlyph(emblem,0,66);icon:SetPoint("CENTER",emblem,"CENTER")
-        Style.Plate(f,"studioCard",{corner=14,center=false})
-        local title=Style.Text(f,"",28,C.gold)
+        local genericRim=Style.Plate(f,"commandBanner",{corner=14,center=false,layer="OVERLAY",sublevel=-2})
+        local title=Style.Text(f,"",32,C.gold)
         title:SetJustifyH("LEFT")
-        local detail=Style.Text(f,"",14,C.text)
+        local detail=Style.Text(f,"",16,C.text)
         detail:SetJustifyH("LEFT");detail:SetJustifyV("TOP");detail:SetWordWrap(true)
         function f:SetCategory(name,help,slot,art)
             local interface=art==nil
-            left:SetShown(interface);right:SetShown(interface)
+            left:SetShown(interface);middle:SetShown(interface);right:SetShown(interface)
+            base:SetShown(not interface);genericRim:SetShown(not interface)
             emblem:SetShown(not interface);scene:SetShown(not interface);shade:SetShown(not interface)
             if art then scene:SetTexture(art) end
             local x,y=slot%4,math.floor(slot/4)
@@ -2032,21 +2046,37 @@ do
             else title:SetText(name);detail:SetText(help or "") end
         end
         function f:Layout(w,h)
-            local artWidth=math.max(76,math.min(w*.28,h*1.72))
-            left:ClearAllPoints();left:SetPoint("TOPLEFT",f,"TOPLEFT",3,-3);left:SetSize(artWidth,h-6)
-            right:ClearAllPoints();right:SetPoint("TOPRIGHT",f,"TOPRIGHT",-3,-3);right:SetSize(math.min(w*.40,(h-6)*298/117),h-6)
+            local artWidth=math.max(1,math.min(w*.31,h*254/136))
+            local rightWidth=math.max(1,math.min(w*.37,h*320/136))
+            left:ClearAllPoints();left:SetPoint("TOPLEFT",f,"TOPLEFT");left:SetSize(artWidth,h)
+            middle:ClearAllPoints();middle:SetPoint("TOPLEFT",left,"TOPRIGHT");middle:SetSize(math.max(1,w-artWidth-rightWidth),h)
+            right:ClearAllPoints();right:SetPoint("TOPRIGHT",f,"TOPRIGHT");right:SetSize(rightWidth,h)
             scene:ClearAllPoints();scene:SetPoint("TOPRIGHT",f,"TOPRIGHT",-4,-4);scene:SetSize(math.min(w*.56,(h-8)*2.8),h-8)
             scene:SetTexCoord(.12,.88,.25,.75)
             shade:ClearAllPoints();shade:SetPoint("TOPLEFT",scene,"TOPLEFT");shade:SetPoint("BOTTOMRIGHT",scene,"BOTTOMRIGHT")
             emblem:ClearAllPoints();emblem:SetPoint("LEFT",f,"LEFT",5,0);emblem:SetSize(artWidth,h-8)
             local glyphSize=math.min(74,h*.67,artWidth*.68);icon:SetSize(glyphSize,glyphSize)
-            local x=artWidth+13;local tw=math.max(1,w-x-18)
-            title:ClearAllPoints();title:SetPoint("TOPLEFT",f,"TOPLEFT",x,-math.floor(h*.22));title:SetSize(tw,math.floor(h*.30))
-            detail:ClearAllPoints();detail:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-3);detail:SetSize(tw,math.max(20,math.floor(h*.39)))
-            Style.ConstrainText(title,tw,math.floor(h*.30),13,false)
-            Style.ConstrainText(detail,tw,math.max(20,math.floor(h*.39)),10,true)
+            local x=artWidth+10;local tw=math.max(1,w-x-18)
+            title:ClearAllPoints();title:SetPoint("TOPLEFT",f,"TOPLEFT",x,-math.floor(h*.22));title:SetSize(tw,math.floor(h*.33))
+            detail:ClearAllPoints();detail:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-3);detail:SetSize(tw,math.max(20,math.floor(h*.38)))
+            Style.ConstrainText(title,tw,math.floor(h*.33),13,false)
+            Style.ConstrainText(detail,tw,math.max(20,math.floor(h*.38)),10,true)
         end
         return f
+    end
+    -- One rim per visible command card, exact sampled header gradient.
+    -- The existing Card and all row/input owners retain their behavior.
+    function Style.CommandCardSkin(card,band)
+        if card.commandCard then return end
+        if card.optionsPlate then card.optionsPlate:SetShown(false) end
+        if card.optionsFace then card.optionsFace:Hide() end
+        local fill=Style.Fill(card,{.055,.054,.049,1})
+        fill:ClearAllPoints();fill:SetPoint("TOPLEFT",card,"TOPLEFT",3,-3)
+        fill:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-3,3)
+        local head=Part(card,144,144,4,34,"ARTWORK",-1,true)
+        head:SetPoint("TOPLEFT",card,"TOPLEFT",3,-3)
+        head:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",-2,0)
+        card.commandCard=Style.Plate(card,"commandCard",{corner=11,center=false,layer="OVERLAY",sublevel=-3})
     end
     function Style.BackButton(parent,caption,onClick)
         local b=Style.Action(parent,caption or "Back","footer",{

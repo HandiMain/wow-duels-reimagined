@@ -1,6 +1,7 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["Configure the look and core interface settings."]="設定介面外觀及核心選項。",
     ["Choose a spell"]="選擇法術",
     ["Open"]="開啟",
     ["Development notes. This build has not been released."]="開發說明。此版本尚未正式發布。",
