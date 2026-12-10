@@ -178,6 +178,29 @@ class CommandCenter(unittest.TestCase):
             self.assertEqual(alpha(x,y),0)
         self.assertEqual(alpha(64,64),255)
 
+    def test_glass_choices_preserve_studio_initialization_contract(self):
+        w,s,o,p=(read("UI/"+name+".lua") for name in ("Widgets","Style","Options","OptionsPreview"))
+        field=w.split("function Widgets.GlassChoiceField(",1)[1].split("function Widgets.GlassChoiceItem(",1)[0]
+        self.assertEqual(field.count("Style.Plate("),1)
+        self.assertIn('Style.Plate(control,"glassDropdownPanel"',field)
+        self.assertIn("Widgets.GlassChoiceField(control,opts.feedback)",w)
+        row=w.split("function Widgets.ChoiceRow(",1)[1].split("function Widgets.SliderRow(",1)[0]
+        self.assertIn("local glassField=Widgets.GlassChoiceField(control)",row)
+        self.assertIn("function row:UseStudioChrome()",row)
+        self.assertIn("self.studioChrome=glassField",row)
+        self.assertIn("return glassField",row)
+        self.assertIn("r:UseStudioChrome()",p)
+        self.assertIn("widget:UseStudioChrome()",o)
+        self.assertEqual(w.count("Style.GlassDropdownPanel(popup,{compact=true})"),2)
+        self.assertIn("Style.GlassDropdownSelection(button)",w)
+        self.assertIn("entry.glass:SetSelected(not opt.heading and opt.key==row.selected)",row)
+        self.assertIn("control:SetChoiceOpen(true)",row)
+        self.assertIn("control:SetChoiceOpen(false)",row)
+        self.assertIn("if option and onChoose then onChoose(option.key) end",row)
+        self.assertIn("expanded[option.key]=not expanded[option.key]",row)
+        self.assertIn("if opts.compact then return plate end",s)
+        self.assertIn("cornerX=opts.compact and 28 or 78,cornerY=opts.compact and 12 or 31",s)
+
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)

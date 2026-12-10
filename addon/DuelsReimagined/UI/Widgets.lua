@@ -400,6 +400,98 @@ local function ChoiceCatcher(owner,strata)
     return clickCatcher
 end
 
+-- Search-derived glass chrome for every standard closed choice field.
+-- State is visual only: existing popup and setting owners remain in charge.
+function Widgets.GlassChoiceField(control,opts)
+    local plate=Style.Plate(control,"glassDropdownPanel",{cornerX=20,cornerY=9,layer="BACKGROUND",sublevel=1})
+    local hover,press={alpha=0},{alpha=0}
+    local opened=false
+    local function Paint()
+        local h,p=hover.alpha,press.alpha
+        if not control:IsEnabled() then
+            plate:SetTint(.60,.60,.60)
+        elseif opened then
+            plate:SetTint(1,.90,.77)
+        else
+            local light=.78+.22*math.min(1,h*4)
+            plate:SetTint(light,light*(1-.09*p),light*(1-.16*p))
+        end
+    end
+    local function Bind(channel)
+        function channel:GetAlpha()return self.alpha end
+        function channel:SetAlpha(value)
+            self.alpha=math.max(0,math.min(1,value or 0))
+            Paint()
+        end
+    end
+    Bind(hover);Bind(press)
+    function control:SetChoiceOpen(value)
+        opened=value==true
+        Paint()
+    end
+    local arrow=control:CreateTexture(nil,"ARTWORK")
+    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
+    arrow:SetSize(17,17)
+    arrow:SetPoint("RIGHT",control,"RIGHT",-7,0)
+    Chrome.Sharp(arrow)
+    control.arrow=arrow
+    local feedback={}
+    for k,v in pairs(opts or {}) do feedback[k]=v end
+    feedback.flashFactory=function()return press end
+    control:SetScript("OnEnter",function()
+        if control:IsEnabled() then Motion.Fade(hover,feedback.hoverAlpha or .24,Motion.Duration("quick")) end
+    end)
+    control:SetScript("OnLeave",function()
+        Motion.Fade(hover,0,Motion.Duration("quick"))
+    end)
+    Widgets.PressFeedback(control,hover,feedback)
+    local function Reset()
+        opened=false
+        Motion.Stop(hover,0)
+        if control._duelsPressFlash then Motion.Stop(control._duelsPressFlash,0) end
+        Paint()
+    end
+    control:HookScript("OnDisable",Reset)
+    control:HookScript("OnEnable",Paint)
+    control:HookScript("OnHide",Reset)
+    Paint()
+    return plate
+end
+
+-- Selection and transient hover share the search's existing burgundy plate.
+-- The check is independent so hovered but unselected rows stay unambiguous.
+function Widgets.GlassChoiceItem(button)
+    local selection,flash=Style.GlassDropdownSelection(button)
+    local selected,over=false,false
+    local mark=button:CreateTexture(nil,"OVERLAY")
+    mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    mark:SetVertexColor(unpack(C.pale))
+    mark:SetSize(15,15);mark:SetPoint("RIGHT",button,"RIGHT",-7,0)
+    mark:Hide()
+    local line=button:CreateTexture(nil,"ARTWORK")
+    line:SetColorTexture(.74,.67,.59,.12)
+    line:SetPoint("BOTTOMLEFT",button,"BOTTOMLEFT",8,0)
+    line:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-8,0)
+    line:SetHeight(1)
+    local function Paint()
+        selection:SetAlpha(selected and 1 or (over and .65 or 0))
+        mark:SetShown(selected)
+    end
+    local state={}
+    function state:SetSelected(value)
+        selected=value==true
+        over=false
+        Paint()
+    end
+    button:SetScript("OnEnter",function()
+        if button:IsEnabled() then over=true;Paint() end
+    end)
+    button:SetScript("OnLeave",function()over=false;Paint()end)
+    button:HookScript("OnHide",function()over=false;Paint()end)
+    Widgets.PressFeedback(button,nil,{flashFactory=function()return flash end})
+    return state
+end
+
 -- Reuse the exact Options dropdown plate, arrow and motion in War Games
 -- without adding another style or a second scrolling engine.
 function Widgets.ChoiceControl(parent, width, opts)
@@ -407,31 +499,13 @@ function Widgets.ChoiceControl(parent, width, opts)
     local control = CreateFrame("Button", nil, parent)
     control:SetSize(width or 226, 30)
     control:RegisterForClicks("LeftButtonUp")
-    Style.Skin(control, C.body, {
-        corner=9, edge=C.border, shine=0.22, shade=0.22,
-    })
     local valueText = Style.Text(control, "", opts.fontSize or 12, C.text)
     valueText:SetPoint("LEFT", control, "LEFT", 9, 0)
     valueText:SetPoint("RIGHT", control, "RIGHT", -25, 0)
     valueText:SetJustifyH("LEFT")
     valueText:SetWordWrap(false)
-    local arrow = control:CreateTexture(nil, "ARTWORK")
-    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
-    arrow:SetSize(17, 17)
-    arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0)
-    Chrome.Sharp(arrow)
-    local hover = Style.Fill(control, C.goldDim)
-    hover:SetAlpha(0)
-    control:SetScript("OnEnter", function()
-        if not opts.feedback or control:IsEnabled() then
-            Motion.Fade(hover, opts.feedback and opts.feedback.hoverAlpha or 0.18, Motion.Duration("quick"))
-        end
-    end)
-    control:SetScript("OnLeave", function()
-        Motion.Fade(hover, 0, Motion.Duration("quick"))
-    end)
-    Widgets.PressFeedback(control, hover, opts.feedback)
-    control.label, control.arrow = valueText, arrow
+    Widgets.GlassChoiceField(control,opts.feedback)
+    control.label = valueText
     return control, valueText
 end
 
@@ -454,9 +528,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
         popup:SetClampedToScreen(true)
         popup:EnableMouse(true)
         popup:EnableMouseWheel(true)
-        Style.Skin(popup, C.nav, {
-            corner=10, edge=C.border, shine=0.28, shade=0.20,
-        })
+        Style.GlassDropdownPanel(popup,{compact=true})
         local rowHeight, visible = 31, 7
         local entries, offset = {}, 0
         local options, selectedKey, callback, currentAnchor = {}, nil, nil, nil
@@ -472,7 +544,8 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                     row.option = option
                     row.label:SetText(option.label or "")
                     row.label:SetTextColor(unpack(option.key == selectedKey
-                        and C.gold or C.text))
+                        and C.pale or C.text))
+                    row.glass:SetSelected(not actionMenu and option.key==selectedKey)
                     local status = option.online
                     row.dot:SetShown(not actionMenu and type(status) == "boolean")
                     if type(status) == "boolean" then
@@ -483,6 +556,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                     row.button:SetAlpha(option.disabled and 0.48 or 1)
                 else
                     row.option = nil
+                    row.glass:SetSelected(false)
                 end
             end
             popup:SetHeight(12+math.max(1,math.min(visible,n))*rowHeight+(actionMenu and 40 or 0))
@@ -503,16 +577,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
             label:SetPoint("LEFT",dot,"RIGHT",8,0)
             label:SetPoint("RIGHT",button,"RIGHT",-6,0)
             label:SetWordWrap(false)
-            local glow = Style.Skin(button,C.hover,{
-                corner=9, edge=C.goldDim, shine=0.14, shade=0.11, alpha=0,
-            })
-            button:SetScript("OnEnter",function()
-                Motion.Fade(glow,actionMenu and .32 or .24,0.12)
-            end)
-            button:SetScript("OnLeave",function()
-                Motion.Fade(glow,0,0.12)
-            end)
-            Widgets.PressFeedback(button,glow)
+            local glass=Widgets.GlassChoiceItem(button)
             button:SetScript("OnClick",function()
                 local option=options[offset+i]
                 if not option or option.disabled then return end
@@ -538,7 +603,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                          detail=detail or "Choose this option.",
                          anchor="LEFT" }
             end)
-            entries[i]={button=button,label=label,dot=dot}
+            entries[i]={button=button,label=label,dot=dot,glass=glass}
         end
         popup:SetScript("OnMouseWheel",function(_, delta)
             local n=#options
@@ -557,6 +622,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
         popup:SetScript("OnHide",function()
             if openChoicePopup==popup then openChoicePopup=nil end
             if clickCatcher then clickCatcher:Hide() end
+            if currentAnchor and currentAnchor.SetChoiceOpen then currentAnchor:SetChoiceOpen(false) end
             currentAnchor=nil
             popup._duelsAnchor=nil
             Motion.Stop(popup,1)
@@ -604,7 +670,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
                 if actionMenu then row.label:SetPoint("LEFT",row.button,"LEFT",6,0)
                 else row.label:SetPoint("LEFT",row.dot,"RIGHT",8,0) end
                 Style.SetRegisteredFontSize(row.label,actionMenu and 14 or 12)
-                row.label:SetPoint("RIGHT",row.button,"RIGHT",-6,0)
+                row.label:SetPoint("RIGHT",row.button,"RIGHT",actionMenu and -6 or -25,0)
             end
             options=list
             selectedKey=key
@@ -628,6 +694,7 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
             openChoicePopup=popup
             ChoiceCatcher(host,strata):Show()
             popup:Show()
+            if target.SetChoiceOpen then target:SetChoiceOpen(true) end
             if actionMenu then
                 popup:SetAlpha(0)
                 Motion.Fade(popup,1,.14)
@@ -1270,13 +1337,12 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     control:SetSize(226, 30)
     control:SetPoint("RIGHT", row, "RIGHT", -8, -1)
     control:RegisterForClicks("LeftButtonUp")
-    local controlSkin=Style.Skin(control, C.body, { corner=9, edge=C.border, shine=0.22, shade=0.22 })
-    local studioHover,studioPress
+    local glassField=Widgets.GlassChoiceField(control)
+    -- Studio and Options still call this public method. The default face
+    -- already uses the shared glass, so this is deliberately idempotent.
     function row:UseStudioChrome()
-        if self.studioChrome then return end
-        controlSkin:SetAlpha(0)
-        self.studioChrome=Style.Plate(control,"studioControl",{corner=7})
-        studioHover,studioPress=Style.PlateFeedback(self.studioChrome)
+        self.studioChrome=glassField
+        return glassField
     end
     local function ChoiceLabel(owner)
         if not fontSamples then return Style.Text(owner,"",12,C.text) end
@@ -1318,35 +1384,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     valueText:SetPoint("LEFT", control, "LEFT", 9, 0)
     valueText:SetPoint("RIGHT", control, "RIGHT", -25, 0)
     valueText:SetJustifyH("LEFT")
-    local arrow = control:CreateTexture(nil, "ARTWORK")
-    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
-    arrow:SetSize(17, 17)
-    arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0)
-    Chrome.Sharp(arrow)
     Widgets.AttachModified(row, control, onReset)
-    -- Preserve the normal dropdown appearance, but studio controls must
-    -- never show its old rectangular wash or generic press mask.
-    local normalHover = Style.Fill(control, C.goldDim)
-    normalHover:SetAlpha(0)
-    local hover={}
-    function hover:GetAlpha()return (studioHover or normalHover):GetAlpha()end
-    function hover:SetAlpha(value)(studioHover or normalHover):SetAlpha(value)end
-    control:SetScript("OnEnter", function()
-        Motion.Fade(hover, 0.18, Motion.Duration("quick"))
-    end)
-    control:SetScript("OnLeave", function()
-        Motion.Fade(hover, 0, Motion.Duration("quick"))
-    end)
-    Widgets.PressFeedback(control, hover,{flashFactory=function()
-        if studioPress then return studioPress end
-        return Style.SkinMask(control,C.gold,"shine","OVERLAY",-1,9,2)
-    end})
-    control:HookScript("OnDisable",function()
-        if studioHover then
-            Motion.Stop(hover,0)
-            if control._duelsPressFlash then Motion.Stop(control._duelsPressFlash,0) end
-        end
-    end)
     ns.Tooltips.Bind(control, function()
         return { title = RowText(row,caption),
             detail = RowText(row,row.available and detail or
@@ -1369,7 +1407,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     else
         popup:SetPoint("TOPRIGHT", control, "BOTTOMRIGHT", 0, -4)
     end
-    Style.Skin(popup, C.nav, { corner=10, edge=C.border, shine=0.28, shade=0.20 })
+    Style.GlassDropdownPanel(popup,{compact=true})
     local items, offset = {}, 0
     local pageSize, scrollBar = 7, nil
     local function Render()
@@ -1379,12 +1417,15 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
             local opt = choices[offset + i]
             entry.button:SetShown(opt ~= nil)
             if opt then
-                if fontSamples then ns.Fonts.PaintSample(entry.label,opt.key,opt.label,16,194)
+                if fontSamples then ns.Fonts.PaintSample(entry.label,opt.key,opt.label,16,174)
                 else
                     entry.label:SetText(opt.heading and ((expanded[opt.key] and "- " or "+ ")..opt.label)
                         or opt.group and ("    "..opt.label) or opt.label)
                 end
-                entry.label:SetTextColor(unpack((opt.heading or opt.key==row.selected) and C.gold or C.text))
+                entry.label:SetTextColor(unpack((opt.heading or opt.key==row.selected) and C.pale or C.text))
+                entry.glass:SetSelected(not opt.heading and opt.key==row.selected)
+            else
+                entry.glass:SetSelected(false)
             end
         end
         popup:SetHeight(12 + math.min(pageSize, #choices) * 31)
@@ -1398,11 +1439,8 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         b:RegisterForClicks("LeftButtonUp")
         local label = ChoiceLabel(b)
         label:SetPoint("LEFT", b, "LEFT", 6, 0)
-        label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-        local glow = Style.Skin(b, C.hover, { corner=9,
-            edge=C.goldDim, shine=0.14, shade=0.11, alpha=0 })
-        b:SetScript("OnEnter", function() Motion.Fade(glow, 0.24, 0.12) end)
-        b:SetScript("OnLeave", function() Motion.Fade(glow, 0, 0.12) end)
+        label:SetPoint("RIGHT", b, "RIGHT", -25, 0)
+        local glass=Widgets.GlassChoiceItem(b)
         b:SetScript("OnClick", function()
             local option = (row.choices or {})[offset + i]
             if option and option.heading then
@@ -1412,7 +1450,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
             Widgets.CloseChoices()
             if option and onChoose then onChoose(option.key) end
         end)
-        Widgets.PressFeedback(b, glow)
         ns.Tooltips.Bind(b, function()
             local choice = (row.choices or {})[offset + i]
             if not choice then return end
@@ -1426,7 +1463,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
             local handler = popup:GetScript("OnMouseWheel")
             if handler then handler(popup, delta) end
         end)
-        items[i] = { button = b, label = label }
+        items[i] = { button = b, label = label, glass=glass }
     end
     popup:SetScript("OnMouseWheel", function(_, delta)
         local num = #(row.choices or {})
@@ -1435,6 +1472,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         Render()
     end)
     popup:SetScript("OnHide", function()
+        control:SetChoiceOpen(false)
         if openChoicePopup == popup then openChoicePopup = nil end
         if clickCatcher then clickCatcher:Hide() end
     end)
@@ -1472,6 +1510,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         openChoicePopup = popup
         ChoiceCatcher():Show()
         popup:Show()
+        control:SetChoiceOpen(true)
     end)
     function row:SetChoices(choices, selected, displayOverride)
         self.allChoices=grouped and (choices or {}) or nil

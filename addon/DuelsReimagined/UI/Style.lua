@@ -1272,7 +1272,7 @@ end
 function Style.GlassDropdownPanel(parent,opts)
     opts=opts or {}
     local plate=Style.Plate(parent,"glassDropdownPanel",{
-        cornerX=78,cornerY=31,layer="BACKGROUND",sublevel=1,
+        cornerX=opts.compact and 28 or 78,cornerY=opts.compact and 12 or 31,layer="BACKGROUND",sublevel=1,
     })
     -- Reflections live behind the rows and text. One finite opening pass
     -- shares Motion's driver; no new timer, loop or per-panel OnUpdate.
@@ -1282,6 +1282,9 @@ function Style.GlassDropdownPanel(parent,opts)
     reflection:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-12,10)
     reflection:SetWidth(88)
     reflection:SetAlpha(.55)
+    -- Choice popups retain their existing visibility and motion lifecycle.
+    -- The search's default animated mode is unchanged.
+    if opts.compact then return plate end
     local sweep=MenuTexture(parent,PLATE_ROOT.."RecordsGlass.png","BACKGROUND",3)
     sweep:Hide()
     local motion=ns.Motion
