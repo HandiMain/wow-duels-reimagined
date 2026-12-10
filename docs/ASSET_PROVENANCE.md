@@ -298,3 +298,6 @@ Selected source: generation b5b62fdd-d4d8-48b5-a28c-bfda6eeb8604; original 1448x
 
 
 2026-12-10 — RecordsClothMatte.png: original-source-independent corrective cloth mask, 512x2048 RGBA, 14853 bytes, SHA-256 54e99e74e4380fb2f1c58b85e224a14dd2dfec29932660a54890e65969c3beaf, Git blob ece9fd55039c8db9b1f623fe36a56ac33f4a3392. Colors sampled from owner-supplied live screenshot (upper approximately 34/12/11, lower 43/16/14); subtle woven variation, feathered alpha confines layer to the upper cloth. Not a new banner, not an icon extraction. Existing original art preserved unchanged. Single reusable companion texture; no baked text or controls.
+
+
+2026-12-10 — rejected matte-cloth and compressed banner layout rolled back. RecordsRail.png restored byte-for-byte to the pre-animation blob fe19a976923321481ef23b7eb67fca4824a240c9; RecordsClothMatte.png removed. No newly created artwork. Existing RecordsSelected.png sampled for border-only transient illumination, original selected plate retained.

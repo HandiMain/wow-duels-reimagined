@@ -9,8 +9,7 @@ A = Path(__file__).resolve().parents[2] / "addon" / "DuelsReimagined"
 class RecordsSidebar(unittest.TestCase):
     def test_artwork(self):
         for name, dimensions, sha in (
-            ("RecordsRail.png", (512, 2048), "3c79054ebb4de6de16b2a6c9880d738e70815851"),
-            ("RecordsClothMatte.png", (512, 2048), "ece9fd55039c8db9b1f623fe36a56ac33f4a3392"),
+            ("RecordsRail.png", (512, 2048), "fe19a976923321481ef23b7eb67fca4824a240c9"),
             ("RecordsSelected.png", (256, 128), "30f37919b10649b412375bacd839471dc35771a2"),
             ("UnifiedMenuIcons.png", (256, 256), "01ca90b17000d305247b724f5d1c07f87c8da657"),
         ):
@@ -45,16 +44,19 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("for i,item in ipairs(lowerRailButtons) do",nav)
         self.assertIn("local group=isLower and lowerRailButtons or primaryButtons",nav)
         self.assertIn("accent:SetAllPoints(icon)",style)
-        self.assertIn("studioBorder=Relief(-1)",style)
+        self.assertIn("studioBorder=Relief(-1,true)",style)
+        self.assertIn("local selected,hover=Relief(0),Relief(1,true)",style)
+        self.assertIn("flashFactory=function() return Relief(2,true) end",style)
+        self.assertIn("local function Relief(level,edgeOnly)",style)
         self.assertIn("Motion.Loop(key,4,Paint)",nav)
         self.assertIn("accent:SetAlpha(0);border:SetAlpha(0);sweep:SetAlpha(0)",nav)
-        self.assertIn("local pitch=h*.065",nav)
-        self.assertIn("railArt:SetHeight(h*.82)",nav)
+        self.assertIn("local pitch=h*.060",nav)
+        self.assertNotIn("railArt:SetHeight",nav)
         self.assertIn('self,"BOTTOM",0,bottomInset+(#lowerRailButtons-i+.5)*pitch',nav)
-        self.assertIn("local bottomInset=h*.035",nav)
-        self.assertIn('PLATE_ROOT.."RecordsClothMatte.png"',style)
-        self.assertIn("matte:SetAllPoints(art)",style)
-        self.assertIn("MenuUV(matte,0,0,482,1564,512,2048)",style)
+        self.assertIn("local bottomInset=h*.325",nav)
+        self.assertNotIn("RecordsClothMatte.png",style)
+        self.assertFalse((A/"Media/Skin/RecordsClothMatte.png").exists())
+        self.assertIn("art:SetAllPoints(parent)",style)
         self.assertNotIn('SetScript("OnUpdate"',nav)
         self.assertIn("math.min(h/55,w/290,1.15)", style)
         self.assertIn("icon:SetSize(sourceW*scale,sourceH*scale)",style)
@@ -63,22 +65,38 @@ class RecordsSidebar(unittest.TestCase):
         for w in (180, 226, 300):
             for h in (360, 480, 600, 636, 800, 1000):
                 width = min(214, w*.95)
-                pitch = h*.065
+                pitch = h*.060
                 height = pitch
-                centers = [h*.105+i*pitch for i in range(7)]
+                centers = [h*.095+i*pitch for i in range(7)]
                 self.assertLessEqual(width, w)
                 self.assertGreaterEqual(centers[0]-height/2, 0)
-                lower = [h-(h*.035+(2-i-.5)*pitch) for i in range(2)]
-                self.assertLess(centers[-1]+height/2,h*.82*1025/1564)
-                self.assertLess(centers[-1]+height/2,h*.82*.68)
-                self.assertLess(h*.82,lower[0]-height/2)
-                self.assertAlmostEqual(lower[-1]+height/2,h*.965)
+                lower = [h-(h*.325+(2-i-.5)*pitch) for i in range(2)]
+                self.assertGreaterEqual(lower[0]-height/2-(centers[-1]+height/2),h*.069)
+                self.assertAlmostEqual(lower[-1]+height/2,h*.675)
+                self.assertLess(lower[-1]+height/2,h*1060/1564)
                 self.assertEqual(height, pitch)
                 for left, right in zip(centers, centers[1:]):
                     self.assertAlmostEqual(left+height/2, right-height/2)
                 scale=min(height/55,width/290,1.15)
                 self.assertLessEqual(43*scale,width*.20)
                 self.assertLessEqual(39*scale,height*.71)
+
+    def test_transient_rim_never_paints_center(self):
+        import re
+        style=(A/"UI/Style.lua").read_text()
+        body=style.split("local function Relief(level,edgeOnly)",1)[1]
+        body=body.split("local selected,hover=",1)[0]
+        block=body.split("local strips={",1)[1].split("}",1)[0]
+        strips=[tuple(map(int,m)) for m in re.findall(r"\{(\d+),(\d+),(\d+),(\d+)\}",body.split("local strips={",1)[1].split("local regions=",1)[0])]
+        self.assertEqual(len(strips),4)
+        pixels=set()
+        for x,y,w,h in strips:
+            region={(a,b) for a in range(x,x+w) for b in range(y,y+h)}
+            self.assertFalse(pixels & region)
+            pixels.update(region)
+        self.assertEqual(pixels,{(x,y) for x in range(225) for y in range(72)
+            if y<12 or y>=60 or x<14 or x>=211})
+        self.assertNotIn((112,36),pixels)
 
 if __name__ == "__main__":
     unittest.main()

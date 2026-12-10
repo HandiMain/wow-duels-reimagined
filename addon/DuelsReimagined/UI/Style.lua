@@ -1413,25 +1413,7 @@ end
 function Style.RecordsRail(parent)
     local art=MenuTexture(parent,PLATE_ROOT.."RecordsRail.png","ARTWORK",-2)
     MenuUV(art,0,0,482,1564,512,2048)
-    art:SetPoint("TOPLEFT",parent,"TOPLEFT")
-    art:SetPoint("TOPRIGHT",parent,"TOPRIGHT")
-    art:SetHeight(1) -- FitTabs owns the responsive banner height.
-    -- Replace the smudged cloth only. Same UV/anchor as the original art;
-    -- the feathered mask is transparent over the original trim and crest.
-    local matte=MenuTexture(parent,PLATE_ROOT.."RecordsClothMatte.png","ARTWORK",-1)
-    MenuUV(matte,0,0,482,1564,512,2048)
-    matte:SetAllPoints(art)
-    -- Separate bottom utility group: simple crimson backing, no second
-    -- ornate banner or competing relief. Native rows retain all states.
-    local dock=parent:CreateTexture(nil,"ARTWORK",nil,-2)
-    dock:SetColorTexture(.105,.043,.039,1)
-    dock:SetPoint("TOPLEFT",art,"BOTTOMLEFT")
-    dock:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT")
-    local rule=parent:CreateTexture(nil,"ARTWORK",nil,0)
-    rule:SetColorTexture(.47,.32,.21,.65)
-    rule:SetPoint("TOPLEFT",art,"BOTTOMLEFT",9,0)
-    rule:SetPoint("TOPRIGHT",art,"BOTTOMRIGHT",-9,0)
-    rule:SetHeight(1)
+    art:SetAllPoints(parent)
     return art
 end
 
@@ -1468,16 +1450,52 @@ do
         local surface=CreateFrame("Frame",nil,button)
         surface:EnableMouse(false)
         surface:SetPoint("CENTER",button,"CENTER")
-        local function Relief(level)
-            local t=MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",level)
-            -- Sample the actual chamfered silhouette; transparent atlas gutters
-            -- must not become visible padding between adjacent rows.
-            MenuUV(t,1,1,225,72,256,128)
-            t:SetAllPoints(surface)
-            t:SetAlpha(0)
-            return t
+        local function Relief(level,edgeOnly)
+            if not edgeOnly then
+                local t=MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",level)
+                MenuUV(t,1,1,225,72,256,128)
+                t:SetAllPoints(surface)
+                t:SetAlpha(0)
+                return t
+            end
+            -- Reuse only the actual metal rim for transient illumination.
+            -- Leave the entire center transparent: no second cloth/face wash.
+            local strips={
+                {0,0,225,12},
+                {0,60,225,12},
+                {0,12,14,48},
+                {211,12,14,48},
+            }
+            local regions={}
+            for i,spec in ipairs(strips) do
+                local x,y,w,h=unpack(spec)
+                local t=MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",level)
+                MenuUV(t,1+x,1+y,w,h,256,128)
+                t:SetAlpha(0)
+                regions[i]=t
+            end
+            local function Fit()
+                local w,h=surface:GetWidth(),surface:GetHeight()
+                if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
+                for i,spec in ipairs(strips) do
+                    local x,y,sw,sh=unpack(spec)
+                    local t=regions[i]
+                    t:ClearAllPoints()
+                    t:SetPoint("TOPLEFT",surface,"TOPLEFT",w*x/225,-h*y/72)
+                    t:SetSize(w*sw/225,h*sh/72)
+                end
+            end
+            surface:HookScript("OnSizeChanged",Fit)
+            Fit()
+            local rim={alpha=0}
+            function rim:GetAlpha()return self.alpha end
+            function rim:SetAlpha(value)
+                self.alpha=math.max(0,math.min(1,value or 0))
+                for _,t in ipairs(regions) do t:SetAlpha(self.alpha) end
+            end
+            return rim
         end
-        local selected,hover=Relief(0),Relief(1)
+        local selected,hover=Relief(0),Relief(1,true)
         local divider=surface:CreateTexture(nil,"ARTWORK",nil,-1)
         divider:SetColorTexture(.47,.32,.21,.56)
         divider:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",9,0)
@@ -1493,7 +1511,7 @@ do
         -- Use the approved row relief and glyph; no new plate or icon.
         local accent,studioBorder,studioSweep
         if key=="studio" then
-            studioBorder=Relief(-1)
+            studioBorder=Relief(-1,true)
             accent=surface:CreateTexture(nil,"ARTWORK",nil,4)
             Style.RecordsPageGlyph(accent,key)
             accent:SetAllPoints(icon)
@@ -1562,7 +1580,7 @@ do
         end)
         ns.Widgets.PressFeedback(button, hover, {
             hoverAlpha=.24,clickAlpha=.38,downAlpha=.06,downHover=.12,
-            flashFactory=function() return Relief(2) end,
+            flashFactory=function() return Relief(2,true) end,
             pressVisual=function(amount)
                 surface:SetScale(1-.025*amount)
             end,
