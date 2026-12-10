@@ -1453,13 +1453,17 @@ do
         {0,12,14,48},
         {211,12,14,48},
     }
-    -- Studio colors the existing row relief, including its chamfered
-    -- corners. No inset rectangle or independently sized border.
+    -- One continuous copy of the selected face: its alpha, bevels and
+    -- metallic detail stay intact. No sliced rim, corner joins or new art.
     local function StudioRainbow(surface)
-        local ring=CreateFrame("Frame",nil,surface)
-        ring:EnableMouse(false);ring:SetAllPoints(surface);ring:SetAlpha(0)
+        local face=MenuTexture(surface,RECORDS_SELECTED,"ARTWORK",2)
+        MenuUV(face,1,1,225,72,256,128)
+        face:SetAllPoints(surface)
+        if face.SetDesaturated then face:SetDesaturated(true) end
+        face:SetBlendMode("BLEND")
+        face:SetAlpha(0)
         local stops={{1,.37,.38},{1,.76,.35},{.55,.88,.46},{.34,.81,.91},{.58,.50,.96},{.91,.40,.73}}
-        local samples,segments={},{}
+        local samples={}
         local count=180
         for i=0,count-1 do
             local q=i*#stops/count
@@ -1469,58 +1473,20 @@ do
             local r,g,bl=a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f
             samples[i]={r,g,bl,color=CreateColor and CreateColor(r,g,bl,1) or nil}
         end
-        local function Slice(spec,part,parts,vertical,reverse)
-            local x,y,w,h=unpack(spec)
-            local sw=w/parts
-            x=x+(part-1)*sw
-            local tex=MenuTexture(ring,RECORDS_SELECTED,"OVERLAY",0)
-            MenuUV(tex,1+x,1+y,sw,h,256,128)
-            if tex.SetDesaturated then tex:SetDesaturated(true) end
-            tex:SetBlendMode("BLEND")
-            segments[#segments+1]={tex=tex,x=x,y=y,w=sw,h=h,
-                vertical=vertical,reverse=reverse,first=0,last=0}
-        end
-        local top,bottom,left,right=unpack(recordsRimStrips)
-        for i=1,5 do Slice(top,i,5,false,false) end
-        Slice(right,1,1,true,true)
-        for i=5,1,-1 do Slice(bottom,i,5,false,true) end
-        Slice(left,1,1,true,false)
-        local phase=0
-        local function Sample(n)return samples[n%count] end
-        function ring:Paint(p)
-            phase=math.floor(p)%count
-            for _,s in ipairs(segments) do
-                local a,b=Sample(s.first-phase),Sample(s.last-phase)
-                if s.reverse then a,b=b,a end
-                if s.tex.SetGradient and a.color and b.color then
-                    s.tex:SetVertexColor(1,1,1,1)
-                    s.tex:SetGradient(s.vertical and "VERTICAL" or "HORIZONTAL",a.color,b.color)
-                else
-                    s.tex:SetVertexColor((a[1]+b[1])*.5,(a[2]+b[2])*.5,(a[3]+b[3])*.5,1)
-                end
+        local rainbow={}
+        function rainbow:SetAlpha(value)face:SetAlpha(value)end
+        function rainbow:Paint(p)
+            local phase=math.floor(p)%count
+            local left,right=samples[(-phase)%count],samples[(60-phase)%count]
+            if face.SetGradient and left.color and right.color then
+                face:SetVertexColor(1,1,1,1)
+                face:SetGradient("HORIZONTAL",left.color,right.color)
+            else
+                face:SetVertexColor(left[1],left[2],left[3],1)
             end
-            local c=Sample(-phase)
-            return c[1],c[2],c[3]
+            return left[1],left[2],left[3]
         end
-        local function Fit()
-            local w,h=surface:GetWidth(),surface:GetHeight()
-            if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
-            local perimeter=2*(w+h*48/72)
-            local distance=0
-            for _,s in ipairs(segments) do
-                local sw,sh=w*s.w/225,h*s.h/72
-                s.tex:ClearAllPoints()
-                s.tex:SetPoint("TOPLEFT",surface,"TOPLEFT",w*s.x/225,-h*s.y/72)
-                s.tex:SetSize(sw,sh)
-                s.first=math.floor(count*distance/perimeter+.5)
-                distance=distance+(s.vertical and sh or sw)
-                s.last=math.floor(count*distance/perimeter+.5)
-            end
-            ring:Paint(phase)
-        end
-        surface:HookScript("OnSizeChanged",Fit)
-        Fit()
-        return ring
+        return rainbow
     end
 
     function Style.RecordsMenuButton(button,key,caption,opts)

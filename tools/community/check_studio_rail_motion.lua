@@ -12,7 +12,7 @@ local function frame(width,height)
     function f:SetAlpha(a)assert(a>=0 and a<=1);self.alpha=a end
     function f:IsVisible()return self.visible end
     function f:EnableMouse()end
-    function f:SetAllPoints()end
+    function f:SetAllPoints(parent)self.anchor=parent end
     function f:SetColorTexture()end
     function f:SetTexture(path)self.path=path end
     function f:SetTexCoord(a,b,c,d)self.uv={a,b,c,d} end
@@ -61,38 +61,33 @@ end
 local makeRing=assert(compile(prefix..style:sub(a,b-1).."\nreturn StudioRainbow"))()
 local surface=frame()
 local ring=makeRing(surface)
+local face=assert(surface.textures[1])
 local function rgbEqual(a,b)
     for i=1,3 do near(a[i],b[i]) end
 end
-local function checkRim()
-    assert(#ring.textures==12)
-    for i,t in ipairs(ring.textures) do
-        assert(t.x>=0 and t.y>=0 and t.width>0 and t.height>0)
-        assert(t.x+t.width<=surface.width+.00001 and t.y+t.height<=surface.height+.00001)
-        assert(t.path=="RecordsSelected.png" and t.desaturated and t.blend=="BLEND")
-        local u=t.uv
-        near(t.x/surface.width,(u[1]*256-1)/225)
-        near(t.y/surface.height,(u[3]*128-1)/72)
-        near(t.width/surface.width,(u[2]-u[1])*256/225)
-        near(t.height/surface.height,(u[4]-u[3])*128/72)
-        assert(t.width/surface.width<=14/225+.00001 or t.height/surface.height<=12/72+.00001)
-        assert(not(t.x<surface.width/2 and t.x+t.width>surface.width/2 and t.y<surface.height/2 and t.y+t.height>surface.height/2))
-        local following=ring.textures[i%12+1]
-        local tail=t.colors[i>=6 and i<=11 and 1 or 2]
-        local ni=i%12+1
-        local nextHead=following.colors[ni>=6 and ni<=11 and 2 or 1]
-        rgbEqual(tail,nextHead)
+local function checkFace()
+    assert(#surface.textures==1)
+    assert(face.anchor==surface)
+    assert(face.path=="RecordsSelected.png" and face.desaturated and face.blend=="BLEND")
+    local u=face.uv
+    near(u[1],1/256);near(u[2],226/256)
+    near(u[3],1/128);near(u[4],73/128)
+    assert(face.direction=="HORIZONTAL")
+    for _,color in ipairs(face.colors) do
+        for i=1,3 do assert(color[i]>=0 and color[i]<=1)end
     end
 end
 for _,size in ipairs({{100,20},{214,38},{250,72}}) do
     surface:SetSize(size[1],size[2]);surface:Fire("OnSizeChanged")
-    for p=0,179 do ring:Paint(p);checkRim() end
+    for p=0,179 do ring:Paint(p);checkFace() end
 end
 rgbEqual({ring:Paint(0)},{ring:Paint(180)})
--- Client without native gradient or CreateColor: keep a colored solid rim.
+-- If native gradient support is absent, the same full face cycles hue.
 _G.CreateColor=nil
-local fallback=makeRing(surface);fallback:Paint(17)
-assert(#fallback.textures==12 and fallback.textures[1].rgb)
+local fallbackSurface=frame()
+local fallback=makeRing(fallbackSurface)
+fallback:Paint(17)
+assert(#fallbackSurface.textures==1 and fallbackSurface.textures[1].rgb)
 _G.CreateColor=function(r,g,b,a)return {r,g,b,a}end
 local Window={frame=frame(),rail=frame()}
 local source=read("addon/DuelsReimagined/UI/Navigation.lua")
@@ -105,14 +100,14 @@ visual.selected:SetAlpha(1)
 local refresh=make(button,visual)
 local function state(n)assert(ns.Motion.GetRuntimeState().active==n)end
 local function clear()
-    near(visual.accent.alpha,0);near(ring.alpha,0);near(visual.selected.alpha,1)
+    near(visual.accent.alpha,0);near(face.alpha,0);near(visual.selected.alpha,1)
 end
 local function step(dt)local tick=assert(driver:GetScript("OnUpdate"));tick(driver,dt)end
-state(1);near(ring.alpha,1);near(visual.accent.alpha,.88)
+state(1);near(face.alpha,1);near(visual.accent.alpha,.88)
 local initial=visual.accent.rgb
 step(1);assert(math.abs(visual.accent.rgb[2]-initial[2])>.01)
 step(5);rgbEqual(initial,visual.accent.rgb)
-for i=1,360 do step(1/60);checkRim() end
+for i=1,360 do step(1/60);checkFace() end
 refresh();state(1)
 Window.frame.visible=false;Window.frame:Fire("OnHide");state(0);clear()
 Window.frame.visible=true;Window.frame:Fire("OnShow");state(1)
@@ -123,4 +118,4 @@ button.visible=false;button:Fire("OnHide");state(0);clear()
 button.visible=true;button:Fire("OnShow");state(1)
 Window.rail:Fire("OnHide");state(0);clear()
 assert(not driver:GetScript("OnUpdate"))
-print("PASS: shared hover/selected UV alignment, rainbow continuity, fallback, six-second loop, selected layer independence, hide and Reduce Motion cleanup")
+print("PASS: one full selected face, exact UV/anchor, rainbow continuity, fallback, six-second loop, selected layer independence, hide and Reduce Motion cleanup")
