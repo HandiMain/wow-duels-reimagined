@@ -134,6 +134,7 @@ local function ReadDetails(data)
     return Details(values)
 end
 local function Build(api)
+    local function Evidence(code) if api.evidence then pcall(api.evidence,code) end end
     local D={}
     local session,pending,received,cached
     local state,seq,lastRequest,lastReply="off",0,-math.huge,-math.huge
@@ -186,7 +187,7 @@ local function Build(api)
         if now>=session.untilTime then D.EndTargetSession();return false end
         local me=Identity("player")
         if not me or me.guid~=session.me.guid or me.key~=session.me.key then D.Stop();return false end
-        if pending and now>=pending.deadline then pending=nil;state="no_reply" end
+        if pending and now>=pending.deadline then pending=nil;state="no_reply";Evidence("profile_no_reply") end
         if received and now>=received.expires then received=nil;if state=="received" then state="expired" end end
         return true
     end
@@ -213,9 +214,9 @@ local function Build(api)
         if not Token(nonce,40) then return false,"Request identity unavailable." end
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
-        pending={nonce=nonce,deadline=now+WAIT};state="checking"
+        pending={nonce=nonce,deadline=now+WAIT};state="checking";Evidence("profile_request")
         local ok,sent=pcall(api.send,msg,session.peer.route)
-        if not ok or sent~=true then pending=nil;state="refused";return false,"Blizzard did not accept the request." end
+        if not ok or sent~=true then pending=nil;state="refused";Evidence("profile_refused");return false,"Blizzard did not accept the request." end
         return true,"Profile requested. Check status after the reply."
     end
     -- Eligibility is read-only. An explicitly selected, observed or retained
@@ -287,7 +288,7 @@ local function Build(api)
             -- entry. No SavedVariables, refresh-on-read, or rank data.
             local archived=Copy(received);archived.expires=nil
             cached={profile=archived,viewer=Copy(session.me),receivedAt=now,untilTime=now+CACHE_TTL}
-            state="received"
+            state="received";Evidence("profile_reply")
             return true
         end
     end
@@ -342,7 +343,8 @@ local function Available()
     return ns.CompetitivePreview and not ns.CompetitivePreview.IsActive()
         and Call(InCombatLockdown)==false and ns.Communication.IsAvailable()==true
 end
-local live=Build({kind=ns.Client.Kind(),now=function()return Call(GetTime)end,
+local live=Build({evidence=function(code) if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer",code) end end,
+    kind=ns.Client.Kind(),now=function()return Call(GetTime)end,
     home=function()return Call(GetNormalizedRealmName)end,identity=ns.Group.ReadPlayerIdentity,
     normalize=ns.OpponentDiscovery.NormalizeSender,available=Available,read=ReadProfile,
     prefix=tostring(math.floor(Call(GetServerTime) or 0)).."-"..tostring(math.floor((Call(GetTime) or 0)*1000)),

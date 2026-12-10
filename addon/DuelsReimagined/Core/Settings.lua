@@ -936,11 +936,44 @@ do
         {"other_incident","Other addon incident observations"},
         {"scan_complete","Completed health scans"},
         {"scan_issues","Health scans with warnings or failures"},
+        {"rank_candidate","Ranked candidate accepted"},
+        {"rank_agreement_timeout","Ranked agreement deadline expired"},
+        {"rank_missing_evidence","Ranked settlement prerequisites missing"},
+        {"rank_epoch_mismatch","Ranked evidence outside season"},
+        {"rank_observation_refused","Ranked observation refused"},
+        {"rank_saved","Ranked peer evidence saved"},
+        {"rank_store_failed","Ranked peer evidence save failed"},
+        {"tournament_sync_complete","Tournament snapshot accepted"},
+        {"tournament_sync_timeout","Tournament snapshot request expired"},
+        {"tournament_sync_rejected","Tournament inconsistent progress rejected"},
+        {"tournament_send_refused","Tournament snapshot send refused"},
+        {"showdown_archive_saved","Showdown archive saved"},
+        {"showdown_archive_failed","Showdown archive save failed"},
+        {"profile_request","Profile request attempted"},
+        {"profile_refused","Profile request send refused"},
+        {"profile_reply","Profile reply accepted"},
+        {"profile_no_reply","Profile request expired"},
+        {"review_submitted","Review packets submitted (receipt not confirmed)"},
+        {"review_received","Review peer recording accepted"},
+        {"review_interrupted","Review transfer interrupted"},
+        {"review_refused","Review transfer send refused"},
+        {"review_conflict","Review conflicting header rejected"},
+        {"recorder_saved","Combat Review local save completed"},
+        {"recorder_save_failed","Combat Review local save failed"},
+        {"recorder_incomplete","Combat Review recording not completed"},
     }
     local keys,labels={},{}
     for i,v in ipairs(schema)do keys[v[1]]=true;labels[v[2]]=i end
     local DAYS,CAP=7,99999
     local header="Automatic diagnostic history (7 UTC days): "
+    local traceHeader="Recent technical sequences: "
+    local traceKinds={"duel_issue","duel_end","peer","error","scan"}
+    local traceLimits={duel_issue=6,duel_end=4,peer=8,error=6,scan=4}
+    local duelReasons={["challenge_expired"]=true,["request_not_confirmed"]=true,["conflicting_result"]=true,["matching_result_and_finish"]=true,["death_duel_excluded"]=true,["challenge_closed_without_countdown"]=true,["challenge_cancelled"]=true,["request_refused"]=true,["world_transition"]=true,["request_participant_dead"]=true,["request_dismissed"]=true,["result_not_observed"]=true,["finish_not_observed"]=true,["outgoing_request_observed"]=true,["native_outgoing_attempt"]=true,["outgoing_attempt"]=true,["incoming_request"]=true,["countdown_observed"]=true,["result_waiting_for_finish"]=true,["finish_waiting_for_result"]=true}
+    local terminalReasons={["challenge_expired"]=true,["request_not_confirmed"]=true,["conflicting_result"]=true,["matching_result_and_finish"]=true,["death_duel_excluded"]=true,["challenge_closed_without_countdown"]=true,["challenge_cancelled"]=true,["request_refused"]=true,["world_transition"]=true,["request_participant_dead"]=true,["request_dismissed"]=true,["result_not_observed"]=true,["finish_not_observed"]=true}
+    local issueReasons={["request_not_confirmed"]=true,["conflicting_result"]=true,["result_not_observed"]=true,["finish_not_observed"]=true}
+    local peerCodes={["rank_candidate"]=true,["rank_agreement_timeout"]=true,["rank_missing_evidence"]=true,["rank_epoch_mismatch"]=true,["rank_observation_refused"]=true,["rank_saved"]=true,["rank_store_failed"]=true,["tournament_sync_complete"]=true,["tournament_sync_timeout"]=true,["tournament_sync_rejected"]=true,["tournament_send_refused"]=true,["showdown_archive_saved"]=true,["showdown_archive_failed"]=true,["profile_request"]=true,["profile_refused"]=true,["profile_reply"]=true,["profile_no_reply"]=true,["review_submitted"]=true,["review_received"]=true,["review_interrupted"]=true,["review_refused"]=true,["review_conflict"]=true,["recorder_saved"]=true,["recorder_save_failed"]=true,["recorder_incomplete"]=true}
+    local sourceFiles={["Core/AbilityKnowledge"]=true,["Core/AchievementShowcase"]=true,["Core/Achievements"]=true,["Core/AudioPlayback"]=true,["Core/BurstReview"]=true,["Core/CareerMilestones"]=true,["Core/Challenges"]=true,["Core/ClassMatchups"]=true,["Core/Client"]=true,["Core/CombatRecorder"]=true,["Core/CombatReviewAnalysis"]=true,["Core/CombatReviewMetrics"]=true,["Core/Commands"]=true,["Core/Communication"]=true,["Core/CommunitySharing"]=true,["Core/CompetitiveIntegrity"]=true,["Core/CompetitiveLifecycle"]=true,["Core/CompetitiveManifest"]=true,["Core/CompetitiveRules"]=true,["Core/CompetitiveScope"]=true,["Core/CompetitiveStorage"]=true,["Core/CountdownAudio"]=true,["Core/DiagnosticAudit"]=true,["Core/DiagnosticTriage"]=true,["Core/Diagnostics"]=true,["Core/DualReview"]=true,["Core/DuelBoundary"]=true,["Core/DuelDetection"]=true,["Core/DuelPreparation"]=true,["Core/DuelReadiness"]=true,["Core/DuelistCollections"]=true,["Core/DuelistTitles"]=true,["Core/EventAudit"]=true,["Core/FeatureCapabilities"]=true,["Core/Group"]=true,["Core/HistoryRecap"]=true,["Core/InterfaceAudio"]=true,["Core/LeaderboardSync"]=true,["Core/LoadoutEvolution"]=true,["Core/Localization"]=true,["Core/MatchLedger"]=true,["Core/Objectives"]=true,["Core/OpponentDiscovery"]=true,["Core/PeerAgreement"]=true,["Core/PerformanceInspector"]=true,["Core/PersonalHistory"]=true,["Core/PersonalRecords"]=true,["Core/PreparationRules"]=true,["Core/Presence"]=true,["Core/PublicProfile"]=true,["Core/RatingEngine"]=true,["Core/ResultConfirmation"]=true,["Core/Rivalries"]=true,["Core/RuntimeSafety"]=true,["Core/SeasonRules"]=true,["Core/Settings"]=true,["Core/Showdown"]=true,["Core/ShowdownSession"]=true,["Core/SoundPacks"]=true,["Core/SyncProtocol"]=true,["Core/TournamentBracket"]=true,["Core/TournamentGameplay"]=true,["Core/TournamentLobby"]=true,["Core/TournamentRecovery"]=true,["Core/TournamentRegistration"]=true,["Core/TournamentSession"]=true,["Core/TournamentState"]=true,["Core/UpdateNotices"]=true,["Core/WarGames"]=true,["UI/AccessIcons"]=true,["UI/AchievementShowcaseUI"]=true,["UI/AchievementUI"]=true,["UI/AddonStatus"]=true,["UI/BlizzardSettings"]=true,["UI/BracketView"]=true,["UI/BurstReviewUI"]=true,["UI/CareerMilestonesUI"]=true,["UI/ChallengesUI"]=true,["UI/Chrome"]=true,["UI/ClassMatchupsUI"]=true,["UI/CombatComparisonUI"]=true,["UI/CombatMetricsUI"]=true,["UI/CombatReviewDashboard"]=true,["UI/CombatReviewPage"]=true,["UI/CombatReviewUI"]=true,["UI/Community"]=true,["UI/CommunitySharing"]=true,["UI/CompetitivePreview"]=true,["UI/CompetitiveUI"]=true,["UI/CompetitorCards"]=true,["UI/Controller"]=true,["UI/Diagnostics"]=true,["UI/DuelBoundaryUI"]=true,["UI/DuelCountdown"]=true,["UI/DuelHUD"]=true,["UI/DuelResult"]=true,["UI/DuelistCollectionsUI"]=true,["UI/DuelistTitleUI"]=true,["UI/EditMode"]=true,["UI/EffectColorUI"]=true,["UI/Feedback"]=true,["UI/Fonts"]=true,["UI/Footer"]=true,["UI/GameMenu"]=true,["UI/Handbook"]=true,["UI/HandbookContent"]=true,["UI/Header"]=true,["UI/HistoryRecapUI"]=true,["UI/HistoryScroll"]=true,["UI/InfoPanel"]=true,["UI/LayoutRecovery"]=true,["UI/LivingSurfaces"]=true,["UI/LoadoutEvolution"]=true,["UI/Motion"]=true,["UI/Narrative"]=true,["UI/Navigation"]=true,["UI/NotificationContent"]=true,["UI/Notifications"]=true,["UI/ObjectiveUI"]=true,["UI/Options"]=true,["UI/OptionsPreview"]=true,["UI/PatchNotes"]=true,["UI/PatchNotesData"]=true,["UI/PersonalRecordsUI"]=true,["UI/PlayerDuelTooltip"]=true,["UI/PlayerShowcase"]=true,["UI/PreparationUI"]=true,["UI/ProfileMenu"]=true,["UI/QuickActions"]=true,["UI/RefreshQueue"]=true,["UI/RivalriesUI"]=true,["UI/Search"]=true,["UI/ShowdownUI"]=true,["UI/SpectatorBroadcast"]=true,["UI/SpectatorIntro"]=true,["UI/SpectatorPreview"]=true,["UI/Style"]=true,["UI/Theme"]=true,["UI/Tooltips"]=true,["UI/TournamentBrowse"]=true,["UI/TournamentChampions"]=true,["UI/TournamentHUD"]=true,["UI/TournamentHost"]=true,["UI/TournamentJourney"]=true,["UI/TournamentLobby"]=true,["UI/TournamentMeetingMap"]=true,["UI/TournamentOrganizer"]=true,["UI/TournamentOverview"]=true,["UI/TournamentPlayer"]=true,["UI/TournamentUI"]=true,["UI/VersusClash"]=true,["UI/WarGames"]=true,["UI/WarGamesArenaPicker"]=true,["UI/Widgets"]=true,["UI/Window"]=true}
     local function Plain(v)
         if type(issecretvalue)=="function" then
             local ok,secret=pcall(issecretvalue,v)
@@ -951,6 +984,40 @@ do
     local function ValidInt(v,lo,hi)
         v=Plain(v)
         return type(v)=="number" and v==v and v>=lo and v<=hi and v%1==0
+    end
+    -- One schema validates persistence and export; no free-text traces.
+    local function ValidTrace(kind,value)
+        kind,value=Plain(kind),Plain(value)
+        if type(kind)~="string" or not traceLimits[kind] or type(value)~="string" or #value==0 or #value>600 then return false end
+        if kind=="peer" then return peerCodes[value]==true end
+        if kind=="error" then
+            local category,source,line=value:match("^([%a_]+)@([%w_/%-]+):(%d+)$")
+            return (category=="native_error" or category=="external_error" or category=="lua_warning")
+                and sourceFiles[source]==true and #line<=5 and ValidInt(tonumber(line),1,99999) or false
+        end
+        if kind=="scan" then
+            local state,work,peak=value:match("^(%u+)@(%d+):(%d+)$")
+            return (state=="PASS" or state=="WARN" or state=="FAIL") and #work<=7 and #peak<=7
+                and ValidInt(tonumber(work),0,1000000) and ValidInt(tonumber(peak),0,tonumber(work)) or false
+        end
+        local parts,lastTime,lastReason={},-1,nil
+        for part in value:gmatch("[^,]+")do
+            local reason,elapsed=part:match("^([%a_]+)@([%d?]+)$")
+            if not duelReasons[reason] or #parts>=12 then return false end
+            if elapsed~="?" then
+                local n=tonumber(elapsed)
+                if #elapsed>4 or not ValidInt(n,0,3600) or n<lastTime then return false end
+                lastTime=n
+            end
+            parts[#parts+1]=part;lastReason=reason
+        end
+        return #parts>0 and table.concat(parts,",")==value and terminalReasons[lastReason]==true
+            and ((kind=="duel_issue")== (issueReasons[lastReason]==true))
+    end
+    function Settings.DiagnosticDuelReason(reason)
+        reason=Plain(reason)
+        if type(reason)~="string" or not duelReasons[reason] then return false end
+        return true,terminalReasons[reason]==true,issueReasons[reason]==true
     end
     local function Day()
         if type(GetServerTime)~="function" then return nil end
@@ -993,7 +1060,7 @@ do
     local function CleanClient(v,day)
         v=Plain(v)
         if type(v)~="table" or type(Plain(v.days))~="table" then return nil end
-        local out={build=Build(v.build),version=Version(v.version),manifest=Manifest(v.manifest),days={}}
+        local out={build=Build(v.build),version=Version(v.version),manifest=Manifest(v.manifest),days={},traces={}}
         if out.build=="unavailable" then return nil end
         for i=1,DAYS do
             local bucket=Plain(v.days[i])
@@ -1005,6 +1072,22 @@ do
                     if ValidInt(n,1,CAP) then counts[k]=n end
                 end
                 if next(counts) then out.days[i]={day=bucket.day,counts=counts} end
+            end
+        end
+        local traces=Plain(v.traces)
+        if type(traces)=="table" then
+            for _,kind in ipairs(traceKinds)do
+                local list=Plain(traces[kind])
+                if type(list)=="table" then
+                    local clean={}
+                    for i=1,traceLimits[kind] do
+                        local row=Plain(list[i])
+                        if type(row)=="table" and ValidInt(row.day,day-DAYS+1,day) and ValidTrace(kind,row.value) then
+                            clean[#clean+1]={day=row.day,value=row.value}
+                        end
+                    end
+                    if #clean>0 then out.traces[kind]=clean end
+                end
             end
         end
         return out
@@ -1035,27 +1118,46 @@ do
         local day=Day();local db=ReadDB()
         if day and db and db.diagnosticHistory~=nil then db.diagnosticHistory=CleanRoot(day) end
     end
-    function Settings.RecordDiagnosticEvidence(key)
-        key=Plain(key)
-        if type(key)~="string" or not keys[key] then return false end
+    local function Record(key,kind,value)
+        if key~=nil and (type(key)~="string" or not keys[key]) then return false end
+        if kind~=nil and not ValidTrace(kind,value) then return false end
+        if key==nil and kind==nil then return false end
         local c=Context()
         if not c then return false end
         local root=CleanRoot(c.day)
         local v=root[c.client]
-        if not Same(v,c) then v={build=c.build,version=c.version,manifest=c.manifest,days={}};root[c.client]=v end
-        local i=c.day%DAYS+1
-        local bucket=v.days[i]
-        if not bucket or bucket.day~=c.day then bucket={day=c.day,counts={}};v.days[i]=bucket end
-        bucket.counts[key]=math.min(CAP,(bucket.counts[key] or 0)+1)
+        if not Same(v,c) then v={build=c.build,version=c.version,manifest=c.manifest,days={},traces={}};root[c.client]=v end
+        if key then
+            local i=c.day%DAYS+1
+            local bucket=v.days[i]
+            if not bucket or bucket.day~=c.day then bucket={day=c.day,counts={}};v.days[i]=bucket end
+            bucket.counts[key]=math.min(CAP,(bucket.counts[key] or 0)+1)
+        end
+        if kind then
+            local list=v.traces[kind] or {};v.traces[kind]=list
+            if kind=="error" then
+                for i=#list,1,-1 do if list[i].value==value then table.remove(list,i) end end
+            end
+            list[#list+1]={day=c.day,value=value}
+            while #list>traceLimits[kind] do table.remove(list,1) end
+        end
         WriteDB().diagnosticHistory=root
         return true
     end
+    function Settings.RecordDiagnosticEvidence(key)
+        return Record(Plain(key),nil,nil)
+    end
+    function Settings.RecordDiagnosticTrace(kind,value)
+        kind,value=Plain(kind),Plain(value)
+        if not ValidTrace(kind,value) then return false end
+        return Record(kind=="peer" and value or nil,kind,value)
+    end
     function Settings.GetDiagnosticHistory()
         local c,why=Context()
-        if not c then return {state=why,rows={},total=0} end
+        if not c then return {state=why,rows={},traces={},total=0} end
         local root=CleanRoot(c.day)
         local v=root[c.client]
-        local out={state="empty",client=c.client,version=c.version,build=c.build,manifest=c.manifest,rows={},total=0}
+        local out={state="empty",client=c.client,version=c.version,build=c.build,manifest=c.manifest,rows={},traces={},total=0}
         if not Same(v,c) then return out end
         for _,spec in ipairs(schema)do
             local sum=0
@@ -1068,7 +1170,12 @@ do
                 out.total=out.total+sum
             end
         end
-        if out.total>0 then out.state="ready" end
+        for _,kind in ipairs(traceKinds)do
+            for _,row in ipairs(v.traces[kind] or {})do
+                out.traces[#out.traces+1]={kind=kind,value=row.value}
+            end
+        end
+        if out.total>0 or #out.traces>0 then out.state="ready" end
         return out
     end
     -- Share projection and parser use the same schema as persistence.
@@ -1084,22 +1191,37 @@ do
                 lines[#lines+1]=row.label..": "..row.count
             end
         end
+        local traces=state=="ready" and h.traces or {}
+        lines[#lines+1]=traceHeader..#traces
+        for _,row in ipairs(traces)do lines[#lines+1]="Sequence | "..row.kind.." | "..row.value end
         return lines
     end
-    function Settings.ValidateDiagnosticHistoryShare(lines,start)
+    function Settings.ValidateDiagnosticHistoryShare(lines,start,requireSequences)
         local line=lines[start]
         if type(line)~="string" or line:sub(1,#header)~=header then return false end
         local state=line:sub(#header+1)
-        if state~="ready" then
-            return #lines==start and (state=="disabled" or state=="empty" or state=="unavailable")
-        end
-        if #lines<=start or #lines>start+#schema then return false end
+        if state~="ready" and state~="disabled" and state~="empty" and state~="unavailable" then return false end
+        local at=start+1
         local lastIndex=0
-        for i=start+1,#lines do
-            local label,count=lines[i]:match("^(.-): (%d+)$")
+        while at<=#lines and lines[at]:sub(1,#traceHeader)~=traceHeader do
+            if state~="ready" then return false end
+            local label,count=lines[at]:match("^(.-): (%d+)$")
             local index=labels[label]
             if not index or index<=lastIndex or #count>6 or not ValidInt(tonumber(count),1,DAYS*CAP) then return false end
-            lastIndex=index
+            lastIndex=index;at=at+1
+        end
+        if at>#lines then return not requireSequences and (state~="ready" or lastIndex>0) end
+        local n=lines[at]:match("^Recent technical sequences: (%d+)$")
+        if not n or #n>2 or tonumber(n)~=#lines-at or tonumber(n)>28 then return false end
+        n=tonumber(n)
+        if state~="ready" then return lastIndex==0 and n==0 end
+        if lastIndex==0 and n==0 then return false end
+        local counts={}
+        for i=at+1,#lines do
+            local kind,value=lines[i]:match("^Sequence | ([%a_]+) | (.+)$")
+            if not ValidTrace(kind,value) then return false end
+            counts[kind]=(counts[kind] or 0)+1
+            if counts[kind]>traceLimits[kind] then return false end
         end
         return true
     end

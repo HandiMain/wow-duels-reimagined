@@ -124,6 +124,9 @@ local function Publish(nextState,why)
     trace[#trace+1]={time=Now(),state=state,reason=why,
         cycle=active and active.id or last and last.id or nil}
     if #trace>TRACE_LIMIT then table.remove(trace,1) end
+    if api.scope=="LOCAL" and nextState=="idle" and ns.Diagnostics and ns.Diagnostics.ObserveDuelTrace then
+        pcall(ns.Diagnostics.ObserveDuelTrace,trace)
+    end
     for fn in pairs(listeners) do
         local ok=pcall(fn,D.GetSnapshot())
         if not ok and api.scope=="LOCAL" and ns.Diagnostics and ns.Diagnostics.Record then

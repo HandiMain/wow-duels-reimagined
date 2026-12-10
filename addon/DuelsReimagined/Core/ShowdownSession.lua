@@ -343,6 +343,7 @@ local function Changed(snapshot,owner)
             if job and ns.CompetitiveStorage and ns.CompetitiveStorage.CommitShowdownHistory then
                 local ok,saved,why=pcall(ns.CompetitiveStorage.CommitShowdownHistory,job.snapshot,job.owner,job.stamp)
                 journalLast=job.key
+                if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer",ok and saved and "showdown_archive_saved" or "showdown_archive_failed") end
                 if ok and saved then
                     if ns.CompetitiveUI and ns.CompetitiveUI.Refresh then pcall(ns.CompetitiveUI.Refresh) end
                 elseif ns.Diagnostics and ns.Diagnostics.Record then

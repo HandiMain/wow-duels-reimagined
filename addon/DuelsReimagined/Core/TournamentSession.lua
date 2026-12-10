@@ -339,10 +339,10 @@ local function RequestPage()
     local body=fetch.reader.Request()
     if not body then StopFetch();return false,"Progress page unavailable." end
     local ok,why=Send(fetch.owner,{body})
-    if not ok then StopFetch();return false,why end
+    if not ok then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_send_refused") end;StopFetch();return false,why end
     syncTimer=SessionTimer(30,function()return syncTimer end,function()
         syncTimer=nil
-        if fetch then StopFetch();active.receipt="Progress request expired; refresh explicitly.";Changed() end
+        if fetch then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_sync_timeout") end;StopFetch();active.receipt="Progress request expired; refresh explicitly.";Changed() end
     end)
     return true,"Requesting organizer progress."
 end
@@ -664,6 +664,7 @@ local function Receive(body,channel,sender)
             if ok and why~="partial" then
                 if syncTimer then syncTimer:Cancel();syncTimer=nil end
                 if why=="complete" then
+                    if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_sync_complete") end
                     local v=fetch.reader.Snapshot()
                     local archiveOnly=fetch.archiveOnly
                     StopFetch()
@@ -697,6 +698,7 @@ local function Receive(body,channel,sender)
                     syncTimer=SessionTimer(.75,function()return syncTimer end,function()syncTimer=nil;RequestPage()end)
                 end
             elseif fetch.reader.IsFailed() then
+                if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_sync_rejected") end
                 StopFetch();active.receipt="Inconsistent progress rejected; refresh again.";Changed()
             end
             return

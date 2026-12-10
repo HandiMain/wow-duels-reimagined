@@ -307,6 +307,7 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
     local function Finish(state,result)
         if not current then return end
         local audit=api==_G and current.automatic and report.scope=="LOCAL" and ns.EventAudit
+        local observed=api==_G and current.automatic and report.scope=="LOCAL"
         local cycle=current.cycle
         if audit and cycle and state=="Completed" then pcall(audit.Mark,cycle,"review","attempted") end
         report.elapsed=current.boundary or Elapsed() or 0
@@ -330,6 +331,9 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         end
         if audit and cycle and state=="Completed" and report.saved==true then
             pcall(audit.Mark,cycle,"review","completed")
+        end
+        if observed and ns.Diagnostics and ns.Diagnostics.ObserveTrace then
+            pcall(ns.Diagnostics.ObserveTrace,"peer",state~="Completed" and "recorder_incomplete" or report.saved==true and "recorder_saved" or "recorder_save_failed")
         end
         -- Exchange receives only a completed, validated save result.
         if hooks then pcall(hooks.finish,safe,report.saved==true) end

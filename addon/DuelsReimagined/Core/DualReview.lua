@@ -19,6 +19,7 @@ local function Split(s,sep,cap)
     end
 end
 local function Build(api)
+    local function Evidence(code) if api.evidence then pcall(api.evidence,code) end end
     local M={};local s;local last='Complete an eligible duel to share its recording.'
     local function CancelTimer(x)
         if not x then return end
@@ -118,11 +119,11 @@ local function Build(api)
             if s~=x or x.transfer~=transfer or not x.sending then return end
             x.timer=nil
             if Current()~=x then return end
-            if not Ready(x) then x.sending=false;last='Transfer stopped: combat, expiry or review changed.';return end
+            if not Ready(x) then x.sending=false;last='Transfer stopped: combat, expiry or review changed.';Evidence('review_interrupted');return end
             local ok,accepted=pcall(api.send,packets[i],x.target)
-            if not ok or not accepted then x.sending=false;last='Transfer refused; explicitly retry after combat.';return end
+            if not ok or not accepted then x.sending=false;last='Transfer refused; explicitly retry after combat.';Evidence('review_refused');return end
             i=i+1
-            if i>#packets then x.sending=false;last='Packets submitted; receipt not confirmed.';return end
+            if i>#packets then x.sending=false;last='Packets submitted; receipt not confirmed.';Evidence('review_submitted');return end
             local ticket={};x.stepTicket=ticket
             local ok,t=pcall(api.after,.35,function()
                 if s~=x or x.transfer~=transfer or x.stepTicket~=ticket then return end
@@ -148,9 +149,9 @@ local function Build(api)
             if fields[2]:match('^(%d+)%-')~=tostring(epoch) then return false end
             if math.abs(epoch+cd-x.epoch-x.countdown)>2 or math.abs(elapsed-cd*1000-x.record.elapsed+x.countdown*1000)>3000 then return false end
             if x.received then return false end
-            if x.incoming and x.incoming.header~=body then x.incoming=nil;last='Conflicting header rejected.';return false end
+            if x.incoming and x.incoming.header~=body then x.incoming=nil;last='Conflicting header rejected.';Evidence('review_conflict');return false end
             x.incoming={header=body,code=fields[2],count=count,seq=1,rows={},countdown=cd,epoch=epoch,elapsed=elapsed,restricted=restricted,omitted=omitted}
-            if count==0 then x.received=x.incoming;x.incoming=nil;last='Peer reported no readable events.' end
+            if count==0 then x.received=x.incoming;x.incoming=nil;last='Peer reported no readable events.';Evidence('review_received') end
             return true
         end
         local a=x.incoming
@@ -166,7 +167,7 @@ local function Build(api)
             lastMS=ms;parsed[#parsed+1]={ms=ms,id=id,event=events[e],ref=ref>0 and ref or nil}
         end
         for _,r in ipairs(parsed) do a.rows[#a.rows+1]=r end;a.seq=a.seq+1
-        if #a.rows==a.count then x.received=a;x.incoming=nil;last='Opponent-shared recording received (peer reported; not independently verified).' end
+        if #a.rows==a.count then x.received=a;x.incoming=nil;last='Opponent-shared recording received (peer reported; not independently verified).';Evidence('review_received') end
         return true
     end
     function M.Pair(revision)
@@ -201,7 +202,7 @@ local function Available()
         and not (ns.CompetitivePreview and ns.CompetitivePreview.IsActive()) and ns.Communication.IsAvailable()==true
 end
 local function Revision()local _,r=ns.Settings.GetAcademyReview();return r end
-local live=Build({now=function()return Read(GetTime)end,epoch=function()return Read(GetServerTime)end,
+local live=Build({evidence=function(code) if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer",code) end end,now=function()return Read(GetTime)end,epoch=function()return Read(GetServerTime)end,
     client=ns.Client.Kind,identity=ns.Group.ReadPlayerIdentity,normalize=ns.OpponentDiscovery.NormalizeSender,
     available=Available,snapshot=ns.DuelDetection.GetSnapshot,revision=Revision,
     send=function(body,target)return ns.Communication.Send(TAG,body,'WHISPER',target)end,

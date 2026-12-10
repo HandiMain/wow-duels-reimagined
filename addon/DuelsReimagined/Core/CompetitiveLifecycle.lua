@@ -324,6 +324,7 @@ local function Freeze(s)
     x.candidate=candidate
     x.collector=ns.ResultConfirmation.NewPeer(ns.Client.Kind(),candidate.session,x.me,x.peer.guid)
     x.phase="accepted";status="candidate"
+    if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_candidate") end
     if intent then intent.reason="candidate" end
 end
 local function ReceiveResult(body,sender)
@@ -467,14 +468,15 @@ local function Settle(x)
     local evidence=x.collector.Snapshot()
     match=nil
     if not evidence.record or not x.localTime or not x.peerTime
-        or not EnsureNode() then status="unconfirmed";FlushRecord(x,false);Refresh();return end
+        or not EnsureNode() then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_missing_evidence") end;status="unconfirmed";FlushRecord(x,false);Refresh();return end
     local t1,t2=x.localTime,x.peerTime
     if evidence.record.player1~=x.me then t1,t2=t2,t1 end
-    if t1<Store.PeerEpoch() or t2<Store.PeerEpoch() then status="unconfirmed";FlushRecord(x,false);Refresh();return end
+    if t1<Store.PeerEpoch() or t2<Store.PeerEpoch() then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_epoch_mismatch") end;status="unconfirmed";FlushRecord(x,false);Refresh();return end
     local ok,why=node.Observe(evidence.record,t1,t2)
-    if not ok then status="unconfirmed";Note("Peer observation refused: "..tostring(why));FlushRecord(x,false);Refresh();return end
+    if not ok then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_observation_refused") end;status="unconfirmed";Note("Peer observation refused: "..tostring(why));FlushRecord(x,false);Refresh();return end
     if CommitNode() then
         status="peer_evidence_saved"
+        if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_saved") end
         -- Keep only this direct pair in memory for the existing R1 freshness
         -- window. Any accepted alternative uses the same durable ledger.
         local at=Now()
@@ -484,7 +486,7 @@ local function Settle(x)
         end
         FlushRecord(x,true)
         StartSync()
-    else status="unconfirmed";FlushRecord(x,false);Refresh() end
+    else if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_store_failed") end;status="unconfirmed";FlushRecord(x,false);Refresh() end
 end
 Tick=function()
     local now=Now()
@@ -495,7 +497,7 @@ Tick=function()
             AbortExchange()
             if x.phase=="challenge" then status="unranked" end
         elseif x.phase=="challenge" then
-            if now>=x.deadline then match=nil;status="unranked"
+            if now>=x.deadline then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_agreement_timeout") end;match=nil;status="unranked"
             else
                 TryAgreement(x,now)
                 if x.agreement and x.agreement.Snapshot().state=="agreed" then status="ready" end

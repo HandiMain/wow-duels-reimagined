@@ -55,6 +55,38 @@ function D.ObserveHistory(key)
     end
     return false
 end
+function D.ObserveTrace(kind,value)
+    local S=ns.Settings
+    if S and S.RecordDiagnosticTrace then
+        local ok,recorded=pcall(S.RecordDiagnosticTrace,kind,value)
+        return ok and recorded==true
+    end
+    return false
+end
+function D.ObserveDuelTrace(trace)
+    local S=ns.Settings
+    if not S or not S.DiagnosticDuelReason or type(trace)~="table" or #trace==0 then return end
+    local final=trace[#trace]
+    local _,terminal,issue=S.DiagnosticDuelReason(final.reason)
+    if final.state~="idle" or not terminal then return end
+    local first=#trace
+    while first>1 and #trace-first<11 and trace[first-1].state~="idle" and trace[first-1].state~="unavailable" do first=first-1 end
+    local base=Plain(trace[first].time)
+    local parts,lastTime={},0
+    for i=first,#trace do
+        local row=trace[i]
+        if S.DiagnosticDuelReason(row.reason) then
+            local stamp=Plain(row.time)
+            local elapsed=type(base)=="number" and type(stamp)=="number" and stamp-base
+            local time="?"
+            if type(elapsed)=="number" and elapsed==elapsed and elapsed>=lastTime and elapsed<=3600 then
+                lastTime=math.floor(elapsed);time=tostring(lastTime)
+            end
+            parts[#parts+1]=row.reason.."@"..time
+        end
+    end
+    D.ObserveTrace(issue and "duel_issue" or "duel_end",table.concat(parts,","))
+end
 do
     local codes={
         ADDON_ACTION_BLOCKED="protected_action",ADDON_ACTION_FORBIDDEN="protected_action",
@@ -69,6 +101,13 @@ end
 function D.Record(kind,message)
     kind=SafeText(kind,60); message=SafeText(message,1800)
     D.RecordHistoryIncident(kind)
+    -- Source locations are allowlisted by Settings; never retain raw text.
+    local category=kind=="Native Lua error" and "native_error" or kind=="BugGrabber" and "external_error" or kind=="LUA_WARNING" and "lua_warning"
+    if category then
+        local source,line=message:gsub("\\","/"):match("^Interface/AddOns/DuelsReimagined/([%w_/%-]+)%.lua:(%d+):")
+        if not source then source,line=message:match("^DuelsReimagined/([%w_/%-]+)%.lua:(%d+):") end
+        if source and line then D.ObserveTrace("error",category.."@"..source..":"..line) end
+    end
     for _,item in ipairs(incidents) do
         if item.kind==kind and item.message==message then
             item.count=item.count+1; item.latest=Stamp(); return
@@ -479,6 +518,32 @@ local function Step(r,i)
     Add(r,"Health / "..p.id,status,detail,ms)
     return false
 end
+local featureOrder={"client","detection","communication","storage","history","review","burst","readiness","ranked","profiles","tournament","boundary","wargames"}
+local featureAllowed={available=true,limited=true,restricted=true,waiting=true,unsupported=true,problem=true,unknown=true,disabled=true}
+local integrationOrder={"EllesmereUI","ConsolePort","HorizonSuite"}
+local function FeatureProjection(s)
+    if type(Plain(s))~="table" or type(Plain(s.rows))~="table" then return nil end
+    local byKey={}
+    for i=1,math.min(#s.rows,20) do
+        local row=Plain(s.rows[i])
+        if type(row)=="table" then
+            local key,state=Plain(row.key),Plain(row.state)
+            if type(key)=="string" and featureAllowed[state] then byKey[key]=state end
+        end
+    end
+    local parts={}
+    for _,key in ipairs(featureOrder)do if byKey[key] then parts[#parts+1]=key.."="..byKey[key] end end
+    return #parts>0 and "Feature states: "..table.concat(parts,", ") or nil
+end
+local function IntegrationProjection()
+    local lines={}
+    for _,name in ipairs(integrationOrder)do
+        local loaded=Read(C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded,name)
+        local v=Version(Read(C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata,name,"Version"))
+        lines[#lines+1]="Integration "..name..": "..(loaded==true and "loaded" or loaded==false and "not loaded" or "unavailable").."; version="..v
+    end
+    return lines
+end
 local function Finish(r)
     r.incidents=D.GetIncidents()
     if #r.incidents>0 then Add(r,"Incident ledger","WARN",#r.incidents.." captured incident(s).") end
@@ -490,12 +555,18 @@ local function Finish(r)
             Add(r,"Diagnostic triage","WARN","Issue summary unavailable; individual health results retained.")
         end
     end
+    r.featureDetail=FeatureProjection(r.capabilities)
+    r.integrationDetails=IntegrationProjection()
     r.capabilities=nil
     r.status=r.counts.FAIL and "FAIL" or r.counts.WARN and "WARN" or "PASS"
     r.previous=last and last.status or "none"
     last=r
     D.ObserveHistory("scan_complete")
     if r.status~="PASS" then D.ObserveHistory("scan_issues") end
+    -- Tenths of a millisecond of scan work, not wall time.
+    if type(r.ms)=="number" and type(r.peakSlice)=="number" and r.ms>=0 and r.ms<=100000 and r.peakSlice>=0 and r.peakSlice<=r.ms then
+        D.ObserveTrace("scan",r.status.."@"..math.floor(r.ms*10+.5)..":"..math.floor(r.peakSlice*10+.5))
+    end
     if ns.DiagnosticAudit then ns.DiagnosticAudit.MarkScanEnd() end
     return Copy(r)
 end
@@ -555,6 +626,7 @@ end
 local SHARE_HEADER="Duels Reimagined Support Report | v2"
 local TRIAGE_HEADER="Duels Reimagined Support Report | v3"
 local UNIFIED_HEADER="Duels Reimagined Support Report | v4"
+local EXTENDED_HEADER="Duels Reimagined Support Report | v5"
 local TECH_HEADER="Technical details (privacy-filtered):"
 local HISTORY_PREFIX="Automatic diagnostic history (7 UTC days): "
 local OMITTED="Unstructured or private detail omitted."
@@ -661,6 +733,30 @@ local function SafeTechnicalDetail(id,value)
         local counts=value:match("^(%d+ native file playback attempt%(s%); %d+ rejected; %d+ retry attempt%(s%) deferred; %d+ path/channel cooldown%(s%) active%.) Native rejection does not establish a missing asset; sound settings or transient errors may be involved%. No file paths collected in reports%.$")
         if counts then return counts end
         if value:match("^%d+ native file playback attempt%(s%); %d+ rejected; %d+ retry attempt%(s%) deferred; %d+ path/channel cooldown%(s%) active%.$") then return value end
+    elseif key=="Feature availability" then
+        local fields=value:match("^Feature states: (.+)$")
+        if fields then
+            local found={}
+            for part in fields:gmatch("[^,]+")do
+                local k,state=part:match("^%s*([%a]+)=(%a+)$")
+                if not k or not featureAllowed[state] or found[k] then return nil end
+                found[k]=state
+            end
+            local parts={}
+            for _,k in ipairs(featureOrder)do if found[k] then parts[#parts+1]=k.."="..found[k] end end
+            if #parts>0 and table.concat(parts,", ")==fields then return value end
+        end
+        local name,state,version=value:match("^Integration ([%w]+): ([%a ]+); version=(.+)$")
+        for _,known in ipairs(integrationOrder)do
+            if name==known and (state=="loaded" or state=="not loaded" or state=="unavailable")
+                and (version=="unavailable" or Version(version)==version) then return value end
+        end
+    elseif key=="Layout recovery" then
+        if value=="Layout geometry unavailable." then return value end
+        local n=value:match("^(%d+) saved layout adjustment%(s%) available%. Renderers may already fit them%. Review Options / Layout recovery; no automatic changes%.$")
+        if n and tonumber(n)<=100 then return value end
+        n=value:match("^No eligible layout adjustment found in (%d+) readable saved layout%(s%)%. Automatic and unavailable layouts are not visually verified%.$")
+        if n and tonumber(n)<=100 then return value end
     elseif key=="Addon CPU metrics" then
         local metric=value:match("^(%a+): %d+%.%d%d%d%d ms$")
         if cpuKeys[metric] or value:match("^Recent CPU: %d+%.%d%d%% of current frame%-time budget %(estimate%)$")
@@ -680,7 +776,7 @@ local function SafeTechnicalDetail(id,value)
         if value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%.$") or value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%. No peer evidence assessed%.$") then return value end
     end
 end
-local function TechnicalLines(rows)
+local function TechnicalLines(rows,r)
     local lines={TECH_HEADER}
     for i=1,math.min(SHARE_LIMIT,#rows) do
         local row=Plain(rows[i])
@@ -695,6 +791,20 @@ local function TechnicalLines(rows)
                         lines[#lines+1]="Technical | "..id.." | "..safe
                     end
                 end
+                if id=="Health / Feature availability" then
+                    local extra={}
+                    if type(Plain(r.featureDetail))=="string" then extra[#extra+1]=r.featureDetail end
+                    if type(Plain(r.integrationDetails))=="table" then
+                        for j=1,3 do extra[#extra+1]=Plain(r.integrationDetails[j]) end
+                    end
+                    for _,part in ipairs(extra)do
+                        local safe=SafeTechnicalDetail(id,part)
+                        if safe and not seen[safe] and count<6 then
+                            seen[safe]=true;count=count+1
+                            lines[#lines+1]="Technical | "..id.." | "..safe
+                        end
+                    end
+                end
                 if count==0 then lines[#lines+1]="Technical | "..id.." | "..OMITTED end
             end
         end
@@ -707,7 +817,7 @@ local function HistoryLines(client,metadata)
         local ok,lines=pcall(S.DiagnosticHistoryShareLines,client,Version(metadata.version),Digits(metadata.build),Manifest(metadata.manifest))
         if ok and type(lines)=="table" then return lines end
     end
-    return {HISTORY_PREFIX.."unavailable"}
+    return {HISTORY_PREFIX.."unavailable","Recent technical sequences: 0"}
 end
 function D.BuildShareReport(r)
     if type(Plain(r))~="table" then return nil end
@@ -721,7 +831,7 @@ function D.BuildShareReport(r)
         local ok,value=pcall(T.ShareLines,r.triage,shareLabels)
         if ok then triageLines=value end
     end
-    local lines={UNIFIED_HEADER,"Client: "..client}
+    local lines={EXTENDED_HEADER,"Client: "..client}
     for _,line in ipairs(MetadataLines(r)) do lines[#lines+1]=line end
     lines[#lines+1]="Health: "..ShareStatus(r.status)
     lines[#lines+1]=string.format("PASS %d | WARN %d | FAIL %d | SKIP %d",ShareCount(counts.PASS),ShareCount(counts.WARN),ShareCount(counts.FAIL),ShareCount(counts.SKIP))
@@ -738,7 +848,7 @@ function D.BuildShareReport(r)
         else lines[#lines+1]="UNKNOWN | Additional check #"..i.." | unavailable" end
     end
     if triageLines then for _,line in ipairs(triageLines)do lines[#lines+1]=line end end
-    for _,line in ipairs(TechnicalLines(rows))do lines[#lines+1]=line end
+    for _,line in ipairs(TechnicalLines(rows,r))do lines[#lines+1]=line end
     local metadata=type(Plain(r.metadata))=="table" and r.metadata or {}
     for _,line in ipairs(HistoryLines(client,metadata))do lines[#lines+1]=line end
     return table.concat(lines,"\n")
@@ -767,8 +877,9 @@ function D.IsShareReport(value)
     if type(value)~="string" or #value>32768 or value:sub(-1)=="\n" then return false end
     local lines={}
     for line in (value.."\n"):gmatch("(.-)\n") do lines[#lines+1]=line end
-    local v3,v4=lines[1]==TRIAGE_HEADER,lines[1]==UNIFIED_HEADER
-    if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+100 or 15+SHARE_LIMIT+74) or
+    local v5=lines[1]==EXTENDED_HEADER
+    local v3,v4=lines[1]==TRIAGE_HEADER,lines[1]==UNIFIED_HEADER or v5
+    if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+180 or 15+SHARE_LIMIT+74) or
         (lines[1]~=SHARE_HEADER and not v3 and not v4) or lines[15]~=SHARE_NOTE then return false end
     if lines[2]~="Client: retail" and lines[2]~="Client: forever" and lines[2]~="Client: unknown" then return false end
     local validators={{"Addon version: ",Version},{"Game version: ",Version},{"Game build: ",Digits},{"Interface: ",Digits},{"Advertised manifest: ",Manifest}}
@@ -813,8 +924,8 @@ function D.IsShareReport(value)
     for i=techStart+1,#lines do
         if lines[i]:sub(1,#HISTORY_PREFIX)==HISTORY_PREFIX then
             local S=ns.Settings
-            if S and S.ValidateDiagnosticHistoryShare then return S.ValidateDiagnosticHistoryShare(lines,i) end
-            return lines[i]==HISTORY_PREFIX.."unavailable" and i==#lines
+            if S and S.ValidateDiagnosticHistoryShare then return S.ValidateDiagnosticHistoryShare(lines,i,v5) end
+            return lines[i]==HISTORY_PREFIX.."unavailable" and ((not v5 and i==#lines) or (v5 and i==#lines-1 and lines[i+1]=="Recent technical sequences: 0"))
         end
         local id,detail=lines[i]:match("^Technical | (.-) | (.+)$")
         if not present[id] or seen[lines[i]] or SafeTechnicalDetail(id,detail)~=detail then return false end
