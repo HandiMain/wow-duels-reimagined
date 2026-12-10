@@ -9,8 +9,11 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         self.assertIn("DuelHUDArt.png",h)
         self.assertNotIn('Artwork("shell"',h)
-        for part in ("bodyFill","sideEdge","bottomEdge","headerFace","foldedFace","timerFace","timerBlade"):
+        for part in ("timerFace","timerBlade"):
             self.assertIn('Artwork("'+part+'"',h)
+        for part in ("topLeft","topRight","bottomLeft","bottomRight","topEdge","bottomEdge","sideEdge","rightEdge","topCrest","bottomCrest","topFabric","bottomFabric"):
+            self.assertIn(part+"={",h)
+        self.assertIn("DuelHUDSculptedClean.png",h)
         self.assertIn("f:ClearAllPoints();f:SetPoint",h)
         self.assertNotIn("S.Fill(",h)
         self.assertNotIn("S.Skin(root",h)
@@ -50,24 +53,28 @@ class DuelHUDTests(unittest.TestCase):
             self.assertGreater(height-40,0)
         self.assertNotIn('Artwork("gem"',h)
 
-    def test_garnet_shell_joins_use_matching_pixels_and_geometry(self):
+    def test_sculpted_shell_clean_alpha_and_matching_geometry(self):
+        import hashlib, struct
         h=read("UI/DuelHUD.lua")
-        data=(ROOT/"Media/Skin/DuelHUDGarnetParts.tga").read_bytes()
-        def pixel(x,y):
-            start=18+(y*512+x)*4
-            return data[start:start+4]
-        self.assertIn("sideEdge={0,69,15,1},rightEdge={369,69,15,1}",h)
-        self.assertIn("prestigeArt.railWidth=WIDTH*14/383",h)
-        self.assertIn("prestigeArt.headerBottom=39",h)
-        self.assertIn("prestigeArt.footerHeight=28",h)
-        self.assertIn("local span=math.max(1,height-top-foot)",h)
-        self.assertIn('Artwork("rightEdge",0,0,1,1,"BORDER")',h)
-        for x in list(range(15))+list(range(369,384)):
-            self.assertLessEqual(max(abs(a-b) for a,b in zip(pixel(x,69),pixel(x,72))),1)
-        for height in (84,136,188,220,232,248,352,487):
-            span=height-39-28
+        data=(ROOT/"Media/Skin/DuelHUDSculptedClean.png").read_bytes()
+        self.assertEqual(struct.unpack(">II",data[16:24]),(128,128))
+        self.assertEqual(data[24:26],bytes((8,6)))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),"7d8089484f096e72b41b45fc6e17105925f84127db9b89a42cbe886c0ae1653f")
+        self.assertIn("local c=20",h)
+        self.assertIn("local span=math.max(1,h-2*c)",h)
+        self.assertIn("Place(shell.fill,c,c,WIDTH-2*c,span)",h)
+        self.assertIn("Place(shell.sideEdge,0,c,c,span)",h)
+        self.assertIn("Place(shell.rightEdge,WIDTH-c,c,c,span)",h)
+        self.assertIn("Place(shell.topEdge,c,0,WIDTH-2*c,c)",h)
+        self.assertIn("Place(shell.bottomEdge,c,h-c,WIDTH-2*c,c)",h)
+        self.assertIn("prestigeArt.BuildShell(body,HEIGHT,false)",h)
+        self.assertIn("prestigeArt.BuildShell(foldedTrim,FOLDED_HEIGHT,true)",h)
+        self.assertNotIn('Artwork("headerFace"',h)
+        self.assertNotIn('Artwork("foldedFace"',h)
+        for height in (42,84,136,188,220,232,248,352,487):
+            span=height-40
             self.assertGreater(span,0)
-            self.assertEqual(39+span,height-28)
+            self.assertEqual(20+span,height-20)
 
     def test_rounded_health_assets_and_secret_safe_percentage(self):
         import hashlib, struct
@@ -147,11 +154,11 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         self.assertIn("HEIGHTS={idle=84,selected=248,pending=220,incoming=188,active=232,result=136}",h)
         self.assertIn("prestigeArt.LayoutShell(height)",h)
-        self.assertIn("prestigeArt.LayoutShell(HEIGHT)",h)
-        self.assertIn("Place(bottomRail,0,height-foot,WIDTH,foot)",h)
-        self.assertIn("Place(leftRail,0,top,w,span)",h)
-        self.assertIn("Place(rightRail,WIDTH-w,top,w,span)",h)
-        self.assertNotIn("local bottomCrest=",h)
+        self.assertIn("prestigeArt.BuildShell(body,HEIGHT,false)",h)
+        self.assertIn("Place(shell.bottomEdge,c,h-c,WIDTH-2*c,c)",h)
+        self.assertIn("Place(shell.sideEdge,0,c,c,span)",h)
+        self.assertIn("Place(shell.rightEdge,WIDTH-c,c,c,span)",h)
+        self.assertIn("Place(shell.bottomCrest,WIDTH/2-16,h-11,32,20)",h)
         self.assertIn("Place(challenge,38,204,WIDTH-76,25)",h)
         self.assertIn("Place(forfeit,106,pending and 174 or 190,124,25)",h)
         self.assertIn("Place(challenge,38,204+extra,WIDTH-76,25)",h)
@@ -164,7 +171,7 @@ class DuelHUDTests(unittest.TestCase):
 
     def test_header_corner_and_control_clearance(self):
         h=read("UI/DuelHUD.lua")
-        self.assertIn('Artwork("headerFace",0,-11,WIDTH,50,"BACKGROUND")',h)
+        self.assertIn('prestigeArt.BuildShell(body,HEIGHT,false)',h)
         self.assertNotIn('local expandedTop=',h)
         self.assertIn('brand:SetTexCoord(10/512,77/512,22/128,91/128)',h)
         self.assertNotIn('Artwork("crest"',h)
@@ -186,8 +193,8 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         header=read("UI/Header.lua")
         self.assertNotIn('S.Plate(foldedTrim,"shellCopper"',h)
-        self.assertIn('Artwork("foldedFace",0,-11,WIDTH,53,"BACKGROUND")',h)
-        self.assertIn('expandedFace:SetShown(not folded)',h)
+        self.assertIn('prestigeArt.BuildShell(foldedTrim,FOLDED_HEIGHT,true)',h)
+        self.assertIn('body:SetShown(not folded);foldedTrim:SetShown(folded)',h)
         self.assertIn('return HeaderButton(name, "", "", parent, true, size)',header)
         self.assertIn('art = ns.Chrome.Icon(b, "Options")',header)
         self.assertNotIn('Artwork("bottomEdge",8,32',h)
@@ -197,9 +204,9 @@ class DuelHUDTests(unittest.TestCase):
     def test_folded_face_is_continuous_and_controls_are_glyphs(self):
         h=read("UI/DuelHUD.lua")
         header=read("UI/Header.lua")
-        self.assertIn('Artwork("foldedFace",0,-11,WIDTH,53,"BACKGROUND")',h)
+        self.assertIn('prestigeArt.BuildShell(foldedTrim,FOLDED_HEIGHT,true)',h)
         self.assertNotIn('Artwork("sideEdge",0,20,20,FOLDED_HEIGHT-40,"BORDER")',h)
-        self.assertIn('expandedFace:SetShown(not folded)',h)
+        self.assertIn('body:SetShown(not folded);foldedTrim:SetShown(folded)',h)
         self.assertIn('local dy=folded and 4 or 0',h)
         self.assertIn('Place(headerTitle,64,4+dy,163,26)',h)
         self.assertIn('elseif not compact then\n        Style.Plate(b, name == "Close" and "hall" or "dark"',header)

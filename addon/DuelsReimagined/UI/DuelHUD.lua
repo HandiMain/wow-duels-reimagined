@@ -33,20 +33,22 @@ local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local PREMIUM="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png"
 local HEALTH_FILL="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthFill.png"
 local HEALTH_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthMask.png"
--- Full-color garnet shell refined from the approved in-game concept. The full-width
--- title and footer retain the cloth sweep and sculpted crests; only the
--- side rails and neutral body stretch as the existing layout changes height.
+-- The button art is unchanged. The shell uses the approved sculpted
+-- corner extraction, cleaned alpha and matching edge profiles.
 local GARNET="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDGarnetParts.tga"
 local prestigeArt={
-    headerFace={0,0,384,70},bottomEdge={0,72,384,40},
-    -- Sample the actual last row of the header at both ends. The footer's
-    -- first row has the same rim profile; never stretch a separate rail at
-    -- a different horizontal scale or mirror its asymmetric highlights.
-    foldedFace={0,114,384,70},sideEdge={0,69,15,1},rightEdge={369,69,15,1},
-    bodyFill={420,0,8,48},
     normalCap={0,194,40,56},normalMid={44,194,8,56},
     selectedCap={56,194,40,56},selectedMid={100,194,8,56},
-    challengeCap={112,194,40,56},challengeMid={156,194,8,56}}
+    challengeCap={112,194,40,56},challengeMid={156,194,8,56},
+    shellParts={
+        topLeft={0,0,24,24},topRight={26,0,24,24},
+        bottomLeft={0,26,24,24},bottomRight={26,26,24,24},
+        topEdge={52,0,2,24},bottomEdge={52,26,2,24},
+        sideEdge={0,52,24,2},rightEdge={26,52,24,2},
+        topCrest={3,56,38,24},bottomCrest={49,56,38,24},
+        topFabric={0,84,96,18},bottomFabric={0,106,96,18},
+    },
+}
 -- Native health track, timer and red forfeit retain the original artwork.
 local premiumArt={
     timerFace={26,82,142,76},timerBlade={172,82,103,32},
@@ -57,10 +59,11 @@ local function Place(f,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",f:GetParent(),"TOPLEFT",x,-y);f:SetSize(w,h)
 end
 local function Region(t,key,flip)
-    local prestige,premium=prestigeArt[key],premiumArt[key]
-    local a=prestige or premium or assert(art[key])
+    local prestige,premium,sculpted=prestigeArt[key],premiumArt[key],prestigeArt.shellParts[key]
+    local a=sculpted or prestige or premium or assert(art[key])
     local atlasWidth,atlasHeight=prestige and 512 or premium and 1024 or 512,prestige and 256 or 512
-    t:SetTexture(prestige and GARNET or premium and PREMIUM or ATLAS)
+    if sculpted then atlasWidth,atlasHeight=128,128 end
+    t:SetTexture(sculpted and "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDSculptedClean.png" or prestige and GARNET or premium and PREMIUM or ATLAS)
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
     local left,right=(a[1]+.5)/atlasWidth,(a[1]+a[3]-.5)/atlasWidth
@@ -69,25 +72,50 @@ end
 local function Artwork(key,x,y,w,h,layer,flip)
     local t=surface:CreateTexture(nil,layer or "ARTWORK");Region(t,key,flip);Place(t,x,y,w,h);return t
 end
--- All three pieces share the same half-texel UV scale: 383 source
--- intervals across the header and 14 across each rail. Header/footer
--- boundaries meet the rails exactly, including during adaptive resizing.
-prestigeArt.railWidth=WIDTH*14/383
-prestigeArt.headerBottom=39
-prestigeArt.footerHeight=28
-local fill=Artwork("bodyFill",0,0,1,1,"BACKGROUND")
-local leftRail=Artwork("sideEdge",0,0,1,1,"BORDER")
-local rightRail=Artwork("rightEdge",0,0,1,1,"BORDER")
-local bottomRail=Artwork("bottomEdge",0,0,1,1,"BORDER")
-function prestigeArt.LayoutShell(height)
-    local w,top,foot=prestigeArt.railWidth,prestigeArt.headerBottom,prestigeArt.footerHeight
-    local span=math.max(1,height-top-foot)
-    Place(fill,w,top,WIDTH-2*w,span)
-    Place(leftRail,0,top,w,span)
-    Place(rightRail,WIDTH-w,top,w,span)
-    Place(bottomRail,0,height-foot,WIDTH,foot)
+-- Fixed-size corners with matching, independently stretched edges.
+-- There is no rectangular backing behind the transparent outer corners.
+-- Both heights use this single shell builder; the content owns no skin.
+function prestigeArt.BuildShell(host,height,isFolded)
+    local shell={}
+    local function Piece(key,layer)
+        local tex=host:CreateTexture(nil,layer)
+        Region(tex,key);return tex
+    end
+    for _,key in ipairs({"topLeft","topRight","bottomLeft","bottomRight","topEdge","bottomEdge","sideEdge","rightEdge"}) do
+        shell[key]=Piece(key,"BACKGROUND")
+    end
+    shell.fill=host:CreateTexture(nil,"BACKGROUND")
+    shell.fill:SetColorTexture(20/255,17/255,15/255,1)
+    shell.topFabric=Piece("topFabric","ARTWORK")
+    shell.bottomFabric=Piece("bottomFabric","ARTWORK")
+    shell.topCrest=Piece("topCrest","OVERLAY")
+    shell.bottomCrest=Piece("bottomCrest","OVERLAY")
+    function shell.Layout(h)
+        local c=20
+        local span=math.max(1,h-2*c)
+        Place(shell.topLeft,0,0,c,c)
+        Place(shell.topRight,WIDTH-c,0,c,c)
+        Place(shell.bottomLeft,0,h-c,c,c)
+        Place(shell.bottomRight,WIDTH-c,h-c,c,c)
+        Place(shell.topEdge,c,0,WIDTH-2*c,c)
+        Place(shell.bottomEdge,c,h-c,WIDTH-2*c,c)
+        Place(shell.sideEdge,0,c,c,span)
+        Place(shell.rightEdge,WIDTH-c,c,c,span)
+        Place(shell.fill,c,c,WIDTH-2*c,span)
+        Place(shell.topFabric,c,isFolded and 8 or 12,WIDTH-2*c,22)
+        Place(shell.bottomFabric,c,h-23,WIDTH-2*c,18)
+        shell.bottomFabric:SetShown(not isFolded)
+        Place(shell.topCrest,WIDTH/2-16,-9,32,20)
+        Place(shell.bottomCrest,WIDTH/2-16,h-11,32,20)
+    end
+    shell.Layout(height)
+    return shell
 end
-prestigeArt.LayoutShell(HEIGHT)
+local expandedShell=prestigeArt.BuildShell(body,HEIGHT,false)
+local leftRail,rightRail=expandedShell.sideEdge,expandedShell.rightEdge
+function prestigeArt.LayoutShell(height)
+    expandedShell.Layout(height)
+end
 local content=CreateFrame("Frame",nil,body)
 content:SetPoint("TOPLEFT",body,"TOPLEFT");content:SetSize(WIDTH,HEIGHT)
 local timerGroup=CreateFrame("Frame",nil,content)
@@ -198,16 +226,14 @@ local function MatchUnit(id)
         if Plain(UnitGUID,unit)==id.guid then return unit end
     end
 end
--- Folded and expanded title faces share the approved art and the same live controls.
+-- Folded and expanded shells share the same art and live controls.
 surface=root
 local foldedTrim=CreateFrame("Frame",nil,root)
 Place(foldedTrim,0,0,WIDTH,FOLDED_HEIGHT)
 foldedTrim:EnableMouse(false)
-surface=foldedTrim
-Artwork("foldedFace",0,-11,WIDTH,53,"BACKGROUND")
+prestigeArt.BuildShell(foldedTrim,FOLDED_HEIGHT,true)
 foldedTrim:Hide()
 surface=headerLayer
-local expandedFace=Artwork("headerFace",0,-11,WIDTH,50,"BACKGROUND")
 local header=CreateFrame("Frame",nil,headerLayer)
 Place(header,0,0,230,35);header:EnableMouse(true);header:RegisterForDrag("LeftButton")
 -- Exact main-window silver/gold crossed swords, sampled independently.
@@ -299,7 +325,6 @@ local function PaintFold()
     Place(foldButton,262,6+dy,22,22)
     Place(close,288,6+dy,22,22)
     Place(header,0,0,230,folded and FOLDED_HEIGHT or 35)
-    expandedFace:SetShown(not folded)
     local up=Settings.Get("duelHUDGrowUp")==true
     foldButton:SetGlyph((folded~=up) and "FoldDown" or "FoldUp")
     ns.Motion.Fade(foldButton.chosen,folded and .42 or 0,ns.Motion.Duration("quick"))
