@@ -222,7 +222,6 @@ discord:SetScript("OnClick", Footer.ShowPopup)
 local destinations=Window.footerDestinations
 local groups={
     {buttons={handbook,destinations.community,destinations.patchnotes,destinations.addonstatus},weights={104,116,112,124}},
-    {buttons={destinations.options,destinations.studio},weights={94,100}},
     {buttons={edit,reset,reload},weights={110,118,108}},
 }
 local separators={}
@@ -230,7 +229,7 @@ for i,group in ipairs(groups) do
     local anchor=CreateFrame("Frame",nil,footer)
     anchor:EnableMouse(false);anchor:SetSize(100,48);group.anchor=anchor
     Style.FooterDockSurface(footer,anchor,"group","ARTWORK",-2)
-    if i<3 then Style.FooterDockHighlight(footer,anchor) end
+    if i==1 then Style.FooterDockHighlight(footer,anchor) end
     local rule=Style.Fill(footer,C.goldDim,"ARTWORK")
     rule:ClearAllPoints();rule:SetSize(1,30);rule:SetAlpha(.65)
     separators[i]=rule
@@ -249,12 +248,17 @@ local function FitFooter()
     version:SetWidth(versionWidth);version:SetJustifyH("LEFT")
     version:SetShown(versionWidth>=44)
     Style.ConstrainText(version,versionWidth,20,8)
-    local available=math.max(1,w-leftPad-leftWidth-rightPad-gap*3-pad*6-inner*6)
+    local groupCount=#groups
+    local slots=0
+    for _,g in ipairs(groups) do slots=slots+#g.buttons end
+    local available=math.max(1,w-leftPad-leftWidth-rightPad-gap*groupCount-pad*2*groupCount-inner*(slots-groupCount))
     local weight=0
     for _,g in ipairs(groups) do for _,v in ipairs(g.weights) do weight=weight+v end end
-    local factor=available/weight
+    local factor=math.min(1.05,available/weight)
+    local spare=math.max(0,available-weight*factor)
     local x=leftPad+leftWidth
     for i,g in ipairs(groups) do
+        if i==groupCount then x=x+spare end
         separators[i]:ClearAllPoints();separators[i]:SetPoint("CENTER",footer,"LEFT",x+gap/2,0)
         x=x+gap
         local groupWidth=pad*2+inner*(#g.buttons-1)

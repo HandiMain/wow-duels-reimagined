@@ -1426,7 +1426,8 @@ do
         MenuUV(texture,slot*64,0,64,64,512,64)
         return true
     end
-    function Style.RecordsMenuButton(button,key,caption)
+    function Style.RecordsMenuButton(button,key,caption,opts)
+        opts=opts or {}
         local surface=CreateFrame("Frame",nil,button)
         surface:EnableMouse(false)
         surface:SetPoint("CENTER",button,"CENTER")
@@ -1445,9 +1446,31 @@ do
         divider:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",9,0)
         divider:SetPoint("BOTTOMRIGHT",surface,"BOTTOMRIGHT",-9,0)
         divider:SetHeight(1)
-        if key=="wargames" then divider:Hide() end
+        if key=="wargames" or key=="studio" then divider:Hide() end
         local icon=MenuTexture(surface,PLATE_ROOT.."RecordsIcons.png","ARTWORK",3)
-        if not Style.RecordsPageGlyph(icon,key) then Style.RecordsPageGlyph(icon,"hall") end
+        local aspect,custom=1,false
+        if opts.emblemTexture then
+            icon:SetTexture(opts.emblemTexture)
+            if opts.emblemUV then icon:SetTexCoord(unpack(opts.emblemUV)) end
+            aspect=opts.emblemAspect or 1
+            custom=true
+        elseif key=="options" then
+            local spec=menuEmblems.options
+            icon:SetTexture(MENU_EMBLEMS)
+            MenuUV(icon,spec[1],spec[2],spec[3],spec[4],512,128)
+            aspect=spec[3]/spec[4]
+            custom=true
+        elseif not Style.RecordsPageGlyph(icon,key) then
+            Style.RecordsPageGlyph(icon,"hall")
+        end
+        -- Studio keeps its existing cosmetic loop, confined to its emblem.
+        local accent
+        if key=="studio" then
+            accent=MenuTexture(surface,opts.emblemTexture,"ARTWORK",4)
+            if opts.emblemUV then accent:SetTexCoord(unpack(opts.emblemUV)) end
+            accent:SetAllPoints(icon)
+            accent:SetBlendMode("ADD");accent:SetAlpha(0)
+        end
         local label=Style.Text(surface,string.upper(caption),14,C.tabMuted,true,"display")
         label:SetJustifyH("LEFT")
         label:SetWordWrap(false)
@@ -1457,7 +1480,12 @@ do
             surface:SetSize(w,h)
             local size=math.max(1,math.min(h*.98,w*.27,53))
             icon:ClearAllPoints()
-            icon:SetSize(size,size)
+            if custom then
+                local ih=math.max(1,math.min(size*.68,w*.23/aspect))
+                icon:SetSize(ih*aspect,ih)
+            else
+                icon:SetSize(size,size)
+            end
             icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
             local inset=w*.36
             local tw,th=math.max(1,w-inset-8),math.max(1,h-8)
@@ -1485,7 +1513,7 @@ do
             end,
         })
         button.label,button.icon=label,icon
-        return {selected=selected,hover=hover,icon=icon,label=label,surface=surface}
+        return {selected=selected,hover=hover,icon=icon,label=label,surface=surface,accent=accent}
     end
 end
 
@@ -1600,7 +1628,7 @@ end
 function Style.MenuButton(button,key,caption,opts)
     opts=opts or {}
     if opts.footerDock then return Style.FooterDockButton(button,key,caption,opts) end
-    if opts.primary and opts.recordsSidebar then return Style.RecordsMenuButton(button,key,caption) end
+    if opts.primary and opts.recordsSidebar then return Style.RecordsMenuButton(button,key,caption,opts) end
     local primary=opts.primary==true
     local kind=primary and "sidebar" or opts.danger and "close" or "footer"
     -- Artwork moves on a non-interactive child; the real button keeps

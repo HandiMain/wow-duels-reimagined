@@ -34,18 +34,25 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("MenuUV(art,0,0,482,1564,512,2048)", style)
         self.assertIn("MenuUV(t,1,1,225,72,256,128)", style)
         self.assertIn("local height=pitch", nav)
+        self.assertIn("local lowerRailKeys = {options=true,studio=true}",nav)
+        self.assertIn("local isPrimary = primaryKeys[section.key] == true or isLower",nav)
+        self.assertIn("for i,item in ipairs(lowerRailButtons) do",nav)
+        self.assertIn("local group=isLower and lowerRailButtons or primaryButtons",nav)
+        self.assertIn("accent:SetAllPoints(icon)",style)
         self.assertIn("math.min(h*.98,w*.27,53)", style)
 
     def test_responsive_geometry(self):
         for w in (180, 226, 300):
             for h in (360, 480, 600, 636, 800, 1000):
                 width = min(214, w*.95)
-                pitch = h*.086
+                pitch = h*.073
                 height = pitch
                 centers = [h*.105+i*pitch for i in range(7)]
                 self.assertLessEqual(width, w)
                 self.assertGreaterEqual(centers[0]-height/2, 0)
-                self.assertLessEqual(centers[-1]+height/2, h*.70)
+                lower = [h*(.655+i*.073) for i in range(2)]
+                self.assertLess(centers[-1]+height/2,lower[0]-height/2)
+                self.assertLessEqual(lower[-1]+height/2,h*.765)
                 self.assertEqual(height, pitch)
                 for left, right in zip(centers, centers[1:]):
                     self.assertAlmostEqual(left+height/2, right-height/2)

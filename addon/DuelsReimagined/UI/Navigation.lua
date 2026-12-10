@@ -104,11 +104,11 @@ for _,section in ipairs(sections) do
     end
 end
 
--- Only primary gameplay destinations live in the expandable upper strip.
--- Secondary utility sections remain in the narrow left rail. New gameplay
--- sections can be promoted here only when their real pages are implemented.
+-- Gameplay remains the upper navigation group. Options and Studio use
+-- the same sidebar renderer in a separate lower group, not footer copies.
 local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }
-local railButtons, primaryButtons, subButtons = {}, {}, {}
+local lowerRailKeys = {options=true,studio=true}
+local railButtons, primaryButtons, lowerRailButtons, subButtons = {}, {}, {}, {}
 local patchDot, patchPulse
 -- The page heading now belongs to Window.content, not the subcategory bar.
 
@@ -332,8 +332,8 @@ local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54
 local refreshStudioAccent
 -- A single visible-only cosmetic loop uses the shared Motion owner.
 -- Quantize the phase to avoid repainting nine-slice regions each frame.
-local function StudioAccent(button,surface)
-    local accent=Style.FooterDockSurface(surface,surface,"studio","ARTWORK",2,true)
+local function StudioAccent(button,accent)
+    if not accent then return function() end end
     local key={}
     local last
     local function Paint(_,p)
@@ -343,8 +343,8 @@ local function StudioAccent(button,surface)
         local t=phase/90*math.pi*2
         local q=(1-math.cos(t))*.5
         local color={1-.31*q,.65-.34*q,.25+.75*q,1}
-        accent:SetColors(color,color)
-        accent:SetAlpha(.58+.26*math.sin(t)^2)
+        accent:SetVertexColor(unpack(color))
+        accent:SetAlpha(.28+.26*math.sin(t)^2)
     end
     local function Stop()
         Motion.Stop(key);last=nil
@@ -359,19 +359,19 @@ local function StudioAccent(button,surface)
     button:HookScript("OnHide",Stop)
     Window.frame:HookScript("OnShow",Refresh)
     Window.frame:HookScript("OnHide",Stop)
-    Window.footer:HookScript("OnShow",Refresh)
-    Window.footer:HookScript("OnHide",Stop)
+    Window.rail:HookScript("OnShow",Refresh)
+    Window.rail:HookScript("OnHide",Stop)
     Refresh()
     return Refresh
 end
 for index, section in ipairs(sections) do
-    local isPrimary = primaryKeys[section.key] == true
+    local isLower = lowerRailKeys[section.key] == true
+    local isPrimary = primaryKeys[section.key] == true or isLower
     local parent = isPrimary and Window.rail or Window.utility
     local button = CreateFrame("Button", nil, parent)
 
     if isPrimary then
-        -- Game destinations stack vertically; later pages never displace the
-        -- secondary footer links or Options subcategories.
+        -- Both sidebar groups share native rows; FitTabs owns placement.
         button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)
         button:SetPoint("TOP", Window.rail, "TOP", 0, -31)
     else
@@ -386,7 +386,7 @@ for index, section in ipairs(sections) do
     end
     local visual=Style.MenuButton(button, section.key, section.label, menuOpts)
     local selected,hover,icon,label=visual.selected,visual.hover,visual.icon,visual.label
-    if section.key=="studio" then refreshStudioAccent=StudioAccent(button,visual.surface) end
+    if section.key=="studio" then refreshStudioAccent=StudioAccent(button,visual.accent) end
 
     if section.key == "patchnotes" then
         -- Preserve the unread animation, not the old mismatched bitmap.
@@ -451,7 +451,9 @@ for index, section in ipairs(sections) do
     }
     railButtons[index] = item
     if isPrimary then
-        item.key=section.key;primaryButtons[#primaryButtons + 1] = item
+        item.key=section.key
+        local group=isLower and lowerRailButtons or primaryButtons
+        group[#group+1]=item
         if ns.Feedback and ns.Feedback.RegisterDiscoveryAnchor then
             ns.Feedback.RegisterDiscoveryAnchor(section.key,button)
         end
@@ -584,12 +586,18 @@ local function FitTabs(self, width)
     local buttonWidth=math.max(1,math.min(HALL_BUTTON_WIDTH,w*.95))
     -- The same row boundary owns the hit rectangle, separator and relief.
     -- Do not cap the row independently of its pitch: that leaves a gap.
-    local pitch=h*.086
+    local pitch=h*.073
     local height=pitch
     local first=h*.105
     for i,item in ipairs(primaryButtons) do
         item.button:ClearAllPoints()
         item.button:SetPoint("CENTER",self,"TOP",0,-(first+(i-1)*pitch))
+        item.button:SetSize(buttonWidth,height)
+    end
+    -- Fixed lower group leaves the tapered banner tip and crest clear.
+    for i,item in ipairs(lowerRailButtons) do
+        item.button:ClearAllPoints()
+        item.button:SetPoint("CENTER",self,"TOP",0,-h*(.655+(i-1)*.073))
         item.button:SetSize(buttonWidth,height)
     end
 end

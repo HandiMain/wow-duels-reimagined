@@ -55,15 +55,20 @@ class SharedMenuArt(unittest.TestCase):
         footer=read("UI/Footer.lua")
         self.assertIn("local rightPad=46",footer)
         self.assertIn("local groups=",footer)
+        self.assertNotIn("destinations.options",footer)
+        self.assertNotIn("destinations.studio",footer)
         self.assertNotIn("FitUtilityButtons",read("UI/Navigation.lua"))
         for width in range(600,2501):
             left=min(22,width*.016)+min(250,width*.19)
             gap=min(24,max(3,width*.014))
             pad=min(7,max(2,width*.004))
             inner=min(5,max(1,width*.0035))
-            available=width-left-46-gap*3-pad*6-inner*6
+            available=width-left-46-gap*2-pad*4-inner*5
             self.assertGreater(available,0)
-            self.assertAlmostEqual(left+gap*3+pad*6+inner*6+available,width-46)
+            weight=sum((104,116,112,124,110,118,108))
+            factor=min(1.05,available/weight)
+            spare=max(0,available-weight*factor)
+            self.assertAlmostEqual(left+gap*2+pad*4+inner*5+weight*factor+spare,width-46)
 
 if __name__=="__main__":
     unittest.main()
