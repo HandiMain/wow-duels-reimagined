@@ -39,7 +39,10 @@ local HEALTH_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealt
 local GARNET="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDGarnetParts.tga"
 local prestigeArt={
     headerFace={0,0,384,70},bottomEdge={0,72,384,40},
-    foldedFace={0,114,384,70},sideEdge={392,0,24,4},rightEdge={392,0,24,4},
+    -- Sample the actual last row of the header at both ends. The footer's
+    -- first row has the same rim profile; never stretch a separate rail at
+    -- a different horizontal scale or mirror its asymmetric highlights.
+    foldedFace={0,114,384,70},sideEdge={0,69,15,1},rightEdge={369,69,15,1},
     bodyFill={420,0,8,48},
     normalCap={0,194,40,56},normalMid={44,194,8,56},
     selectedCap={56,194,40,56},selectedMid={100,194,8,56},
@@ -66,11 +69,25 @@ end
 local function Artwork(key,x,y,w,h,layer,flip)
     local t=surface:CreateTexture(nil,layer or "ARTWORK");Region(t,key,flip);Place(t,x,y,w,h);return t
 end
--- Continuous source-extracted header/footer art and matching fixed-width rails.
-local fill=Artwork("bodyFill",12,20,WIDTH-24,HEIGHT-40,"BACKGROUND")
-local leftRail=Artwork("sideEdge",0,20,12,HEIGHT-40,"BORDER")
-local rightRail=Artwork("rightEdge",WIDTH-12,20,12,HEIGHT-40,"BORDER",true)
-local bottomRail=Artwork("bottomEdge",0,HEIGHT-28,WIDTH,28,"BORDER")
+-- All three pieces share the same half-texel UV scale: 383 source
+-- intervals across the header and 14 across each rail. Header/footer
+-- boundaries meet the rails exactly, including during adaptive resizing.
+prestigeArt.railWidth=WIDTH*14/383
+prestigeArt.headerBottom=39
+prestigeArt.footerHeight=28
+local fill=Artwork("bodyFill",0,0,1,1,"BACKGROUND")
+local leftRail=Artwork("sideEdge",0,0,1,1,"BORDER")
+local rightRail=Artwork("rightEdge",0,0,1,1,"BORDER")
+local bottomRail=Artwork("bottomEdge",0,0,1,1,"BORDER")
+function prestigeArt.LayoutShell(height)
+    local w,top,foot=prestigeArt.railWidth,prestigeArt.headerBottom,prestigeArt.footerHeight
+    local span=math.max(1,height-top-foot)
+    Place(fill,w,top,WIDTH-2*w,span)
+    Place(leftRail,0,top,w,span)
+    Place(rightRail,WIDTH-w,top,w,span)
+    Place(bottomRail,0,height-foot,WIDTH,foot)
+end
+prestigeArt.LayoutShell(HEIGHT)
 local content=CreateFrame("Frame",nil,body)
 content:SetPoint("TOPLEFT",body,"TOPLEFT");content:SetSize(WIDTH,HEIGHT)
 local timerGroup=CreateFrame("Frame",nil,content)
@@ -602,10 +619,7 @@ local function AlignPreparation()
 end
 local function ApplyHeight(height)
     root:SetHeight(height);body:SetHeight(height)
-    Place(fill,12,20,WIDTH-24,math.max(1,height-40))
-    Place(leftRail,0,20,12,math.max(1,height-40))
-    Place(rightRail,WIDTH-12,20,12,math.max(1,height-40))
-    Place(bottomRail,0,height-28,WIDTH,28)
+    prestigeArt.LayoutShell(height)
     -- Hide content during growth until its bottom lane fits. On shrink the
     -- new, shorter content already fits. No clipping or protruding controls.
     content:SetShown(not folded and layoutHeight~=nil and height>=layoutHeight-.01)

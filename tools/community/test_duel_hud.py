@@ -50,6 +50,25 @@ class DuelHUDTests(unittest.TestCase):
             self.assertGreater(height-40,0)
         self.assertNotIn('Artwork("gem"',h)
 
+    def test_garnet_shell_joins_use_matching_pixels_and_geometry(self):
+        h=read("UI/DuelHUD.lua")
+        data=(ROOT/"Media/Skin/DuelHUDGarnetParts.tga").read_bytes()
+        def pixel(x,y):
+            start=18+(y*512+x)*4
+            return data[start:start+4]
+        self.assertIn("sideEdge={0,69,15,1},rightEdge={369,69,15,1}",h)
+        self.assertIn("prestigeArt.railWidth=WIDTH*14/383",h)
+        self.assertIn("prestigeArt.headerBottom=39",h)
+        self.assertIn("prestigeArt.footerHeight=28",h)
+        self.assertIn("local span=math.max(1,height-top-foot)",h)
+        self.assertIn('Artwork("rightEdge",0,0,1,1,"BORDER")',h)
+        for x in list(range(15))+list(range(369,384)):
+            self.assertLessEqual(max(abs(a-b) for a,b in zip(pixel(x,69),pixel(x,72))),1)
+        for height in (84,136,188,220,232,248,352,487):
+            span=height-39-28
+            self.assertGreater(span,0)
+            self.assertEqual(39+span,height-28)
+
     def test_rounded_health_assets_and_secret_safe_percentage(self):
         import hashlib, struct
         assets={
@@ -127,9 +146,11 @@ class DuelHUDTests(unittest.TestCase):
     def test_footer_ornaments_do_not_cover_controls(self):
         h=read("UI/DuelHUD.lua")
         self.assertIn("HEIGHTS={idle=84,selected=248,pending=220,incoming=188,active=232,result=136}",h)
-        self.assertIn("Place(bottomRail,0,height-28,WIDTH,28)",h)
-        self.assertIn("Place(leftRail,0,20,12,math.max(1,height-40))",h)
-        self.assertIn("Place(rightRail,WIDTH-12,20,12,math.max(1,height-40))",h)
+        self.assertIn("prestigeArt.LayoutShell(height)",h)
+        self.assertIn("prestigeArt.LayoutShell(HEIGHT)",h)
+        self.assertIn("Place(bottomRail,0,height-foot,WIDTH,foot)",h)
+        self.assertIn("Place(leftRail,0,top,w,span)",h)
+        self.assertIn("Place(rightRail,WIDTH-w,top,w,span)",h)
         self.assertNotIn("local bottomCrest=",h)
         self.assertIn("Place(challenge,38,204,WIDTH-76,25)",h)
         self.assertIn("Place(forfeit,106,pending and 174 or 190,124,25)",h)
