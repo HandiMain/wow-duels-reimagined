@@ -161,10 +161,19 @@ function P.NewFlow(adapter)
 end
 
 -- Workbench bounds are independent of effect state and frame construction.
-function P.StageArtSize(w,h)
+-- The Studio art has a 4:3 image in a square backing texture.
+-- The wide Landing art remains useful in compact layouts.
+-- Crop to fill the viewport with uniform scale on both axes.
+function P.StageArtCrop(w,h,wide)
     local availableW,availableH=math.max(1,w-4),math.max(1,h-4)
-    local fit=math.min(availableW/1266,availableH/725)
-    return 1266*fit,725*fit
+    local aspect=availableW/availableH
+    if wide==nil then wide=aspect>=1.53 end
+    local source=wide and 1266/725 or 4/3
+    local contentV=wide and 1 or .75
+    local u,v=0,0
+    if aspect<source then u=(1-aspect/source)/2
+    else v=(1-source/aspect)/2 end
+    return u,1-u,v*contentV,(1-v)*contentV,wide
 end
 
 function P.WorkbenchLayout(w,h,scale)
@@ -234,13 +243,26 @@ function P.Create(parent,onClose)
     Style.Skin(viewport,{.012,.011,.010,1},{corner=8,edge=C.goldDim,shine=0,shade=0})
     -- The stage is decorative only. Every effect still uses its real renderer.
     local stageArt=viewport:CreateTexture(nil,"BACKGROUND",nil,2)
-    stageArt:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\LandingArena.png")
-    stageArt:SetPoint("CENTER",viewport,"CENTER")
-    stageArt:SetTexCoord(0,1,0,1)
+    local studioArena=MEDIA.."StudioArena.png"
+    local wideArena="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\LandingArena.png"
+    stageArt:SetPoint("TOPLEFT",viewport,"TOPLEFT",2,-2)
+    stageArt:SetPoint("BOTTOMRIGHT",viewport,"BOTTOMRIGHT",-2,2)
     stageArt:SetVertexColor(.38,.38,.38,1)
+    local stageWide,studioUnavailable
     local function FitStageArt()
-        local w,h=P.StageArtSize(viewport:GetWidth(),viewport:GetHeight())
-        stageArt:SetSize(w,h)
+        local w,h=viewport:GetWidth(),viewport:GetHeight()
+        if w<=4 or h<=4 then return end
+        local u0,u1,v0,v1,wide=P.StageArtCrop(w,h,studioUnavailable and true or nil)
+        if stageWide~=wide then
+            local ok=stageArt:SetTexture(wide and wideArena or studioArena)
+            if ok==false and not wide then
+                studioUnavailable=true
+                stageArt:SetTexture(wideArena)
+                u0,u1,v0,v1,wide=P.StageArtCrop(w,h,true)
+            end
+            stageWide=wide
+        end
+        stageArt:SetTexCoord(u0,u1,v0,v1)
     end
     viewport:HookScript("OnSizeChanged",FitStageArt)
     local previewEdge=viewport:CreateTexture(nil,"ARTWORK",nil,-7)

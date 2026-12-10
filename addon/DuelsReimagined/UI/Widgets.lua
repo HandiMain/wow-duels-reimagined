@@ -1567,6 +1567,37 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
             PaintValue()
         end
     end
+    -- Studio uses the same dropdown and popup; only its narrow inspector
+    -- places the label above the field. Reserve the existing reset gutter.
+    function row:LayoutInspector(width)
+        self:LayoutForWidth(width,true,true)
+        local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
+        self.name:ClearAllPoints()
+        self.name:SetPoint("TOPLEFT",self,"TOPLEFT",1,-5)
+        self.name:SetWidth(math.max(1,width-4))
+        self.name:SetWordWrap(true)
+        self.name:SetHeight(0)
+        local labelH=math.max(math.ceil(17*scale),math.ceil(self.name:GetStringHeight() or 0))
+        self.name:SetHeight(labelH)
+        control:ClearAllPoints()
+        local controlWidth=math.max(1,width-37)
+        control:SetWidth(controlWidth)
+        control:SetPoint("TOPRIGHT",self,"TOPRIGHT",-8,-labelH-12)
+        local textH=math.ceil(17*scale)
+        if fontSamples then
+            valueWidth=math.max(1,controlWidth-34)
+            PaintValue()
+        else
+            valueText:SetWordWrap(true)
+            if valueText.SetNonSpaceWrap then valueText:SetNonSpaceWrap(true) end
+            valueText:SetHeight(0)
+            textH=math.max(textH,math.ceil(valueText:GetStringHeight() or 0))
+            valueText:SetHeight(textH)
+        end
+        local fieldH=math.max(math.ceil(34*scale),textH+12)
+        control:SetHeight(fieldH)
+        self:SetHeight(labelH+12+fieldH+4)
+    end
     return row
 end
 

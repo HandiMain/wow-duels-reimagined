@@ -234,29 +234,69 @@ assert(press:GetAlpha()==0 and plate.r==1 and plate.g==1 and plate.b==1)
         self.assertEqual(p.count("function f.Select(k,s)"),1)
         self.assertEqual(p.count("function P.NewFlow(adapter)"),1)
 
-    def test_stage_art_fits_without_cropping_or_stretching(self):
+    def test_stage_art_fills_without_stretching(self):
         p=read("UI/OptionsPreview.lua")
-        self.assertIn("stageArt:SetTexCoord(0,1,0,1)",p)
+        self.assertIn('local studioArena=MEDIA.."StudioArena.png"',p)
         self.assertIn("stageArt:SetVertexColor(.38,.38,.38,1)",p)
         self.assertIn('viewport:HookScript("OnSizeChanged",FitStageArt)',p)
-        self.assertIn("stageArt:SetSize(w,h)",p)
-        import shutil,subprocess
+        self.assertIn('stageArt:SetPoint("BOTTOMRIGHT",viewport,"BOTTOMRIGHT",-2,2)',p)
+        self.assertIn("stageArt:SetTexCoord(u0,u1,v0,v1)",p)
+        self.assertIn("studioUnavailable=true",p)
+        import struct,zlib,shutil,subprocess
+        data=(ROOT/"Media/Skin/StudioArena.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">II",data,16),(1024,1024))
+        offset=8
+        while offset<len(data):
+            size=struct.unpack_from(">I",data,offset)[0]
+            self.assertEqual(zlib.crc32(data[offset+4:offset+8+size])&0xffffffff,
+                             struct.unpack_from(">I",data,offset+8+size)[0])
+            offset+=size+12
+        self.assertEqual(offset,len(data))
         lua=shutil.which("lua5.1") or shutil.which("lua")
         if not lua:
             self.skipTest("Lua interpreter unavailable")
-        code="local P={}\nfunction P.StageArtSize"+p.split("function P.StageArtSize",1)[1].split("function P.WorkbenchLayout",1)[0]
+        code="local P={}\nfunction P.StageArtCrop"+p.split("function P.StageArtCrop",1)[1].split("function P.WorkbenchLayout",1)[0]
         code+="""
 for _,w in ipairs({1,80,285,550,800,1266,1600}) do
     for _,h in ipairs({1,80,180,428,725,1000}) do
-        local x,y=P.StageArtSize(w,h)
-        assert(x>0 and y>0)
-        assert(x<=math.max(1,w-4)+.0001 and y<=math.max(1,h-4)+.0001)
-        assert(math.abs(x/y-1266/725)<.00001)
-        assert(math.abs(x-math.max(1,w-4))<.0001 or math.abs(y-math.max(1,h-4))<.0001)
+        for _,forceWide in ipairs({false,true}) do
+            local u0,u1,v0,v1,wide=P.StageArtCrop(w,h,forceWide)
+            local source=wide and 1266/725 or 4/3
+            local limit=wide and 1 or .75
+            local aspect=math.max(1,w-4)/math.max(1,h-4)
+            assert(u0>=0 and u1<=1 and u1>u0)
+            assert(v0>=0 and v1<=limit and v1>v0)
+            assert(math.abs(source*(u1-u0)/((v1-v0)/limit)-aspect)<.00001)
+            assert(math.abs(u1-u0-1)<.00001 or math.abs(v1-v0-limit)<.00001)
+        end
     end
 end
+local u0,u1,v0,v1,wide=P.StageArtCrop(550,428)
+assert(not wide and u1-u0>.95 and v0==0 and v1==.75)
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
+
+    def test_inspector_spacing_and_wrapped_choice_values(self):
+        o,w=read("UI/Options.lua"),read("UI/Widgets.lua")
+        layout=o.split("local function LayoutEntries(",1)[1].split("-- One vertical category rail",1)[0]
+        self.assertIn("if inspector and widget.LayoutInspector then",layout)
+        self.assertIn("widget:LayoutInspector(rowWidth)",layout)
+        self.assertIn("math.ceil(38*scale)",layout)
+        self.assertIn("inspector and 9 or 3",layout)
+        self.assertIn('button:SetPoint("LEFT",widget.control,"RIGHT",10,0)',layout)
+        self.assertIn("LayoutEntries(block.entries,card,laneWidth,card.optionsBand:GetHeight()+8,y)",o)
+        self.assertIn("LayoutEntries(entries,card,cardWidth,scale>1.2 and 54 or 46,y,true)",o)
+        choice=w.split("function Widgets.ChoiceRow(",1)[1].split("function Widgets.SliderRow(",1)[0]
+        self.assertIn("function row:LayoutInspector(width)",choice)
+        self.assertIn("self:LayoutForWidth(width,true,true)",choice)
+        self.assertIn("local controlWidth=math.max(1,width-37)",choice)
+        self.assertIn("valueText:SetWordWrap(true)",choice)
+        self.assertIn("valueText:GetStringHeight()",choice)
+        self.assertIn("textH+12",choice)
+        self.assertIn("control:SetHeight(fieldH)",choice)
+        self.assertIn("self:SetHeight(labelH+12+fieldH+4)",choice)
+        self.assertIn("function row:UseStudioChrome()",choice)
+        self.assertIn("if option and onChoose then onChoose(option.key) end",choice)
 
     def test_workbench_geometry(self):
         p=read("UI/OptionsPreview.lua")

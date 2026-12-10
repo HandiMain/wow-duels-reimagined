@@ -796,7 +796,7 @@ do
             audio.button.optionsVisible=function()return (not entry.visible or entry.visible()==true) and audio.enabled() end
         end
     end
-    local function LayoutEntries(entries,parent,width,top,offset)
+    local function LayoutEntries(entries,parent,width,top,offset,inspector)
         local scale=Settings.Get("fontScale") or 1
         local padding=12
         local usable=math.max(1,width-2*padding)
@@ -820,12 +820,22 @@ do
                     widget:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
                     local rowWidth=soundAction and math.max(1,usable-34) or usable
                     widget:SetWidth(rowWidth)
-                    if widget.LayoutForWidth then
+                    if inspector and widget.LayoutInspector then
+                        widget:LayoutInspector(rowWidth)
+                    elseif widget.LayoutForWidth then
                         widget:LayoutForWidth(rowWidth,true,true)
                         if widget.name and widget.name.GetStringHeight then
                             local label=widget.name
                             label:SetWidth(math.max(45,label:GetWidth()-14));label:SetWordWrap(true)
-                            widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+12,math.ceil(30*scale)))
+                            if inspector then
+                                label:SetHeight(0)
+                                local labelH=math.max(math.ceil(17*scale),math.ceil(label:GetStringHeight() or 0))
+                                label:SetHeight(labelH)
+                                label:ClearAllPoints();label:SetPoint("LEFT",widget,"LEFT",1,0)
+                                widget:SetHeight(math.max(widget:GetHeight(),labelH+16,math.ceil(38*scale)))
+                            else
+                                widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+12,math.ceil(30*scale)))
+                            end
                         end
                     elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail or widget==appearanceCard.integrationStatus.horizonDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
                     elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon then
@@ -835,11 +845,15 @@ do
                 if soundAction then
                     local button=audio.button
                     button:ClearAllPoints();button:SetSize(28,28)
-                    button:SetPoint("RIGHT",parent,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
+                    if inspector and widget.LayoutInspector and widget.control then
+                        button:SetPoint("LEFT",widget.control,"RIGHT",10,0)
+                    else
+                        button:SetPoint("RIGHT",parent,"TOPRIGHT",-padding,-y-widget:GetHeight()/2)
+                    end
                     button.optionsY=offset+y
                 end
                 widget.optionsY=offset+y
-                y=y+widget:GetHeight()+3
+                y=y+widget:GetHeight()+(inspector and 9 or 3)
                 if entry.line then
                     entry.line:ClearAllPoints();entry.line:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
                     entry.line:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
@@ -1088,9 +1102,9 @@ do
                     if #active.visual==0 or #active.sound==0 then cardWidth=width end
                     card:ClearAllPoints();card:SetPoint("TOPLEFT",host,"TOPLEFT",x,-y);card:SetWidth(cardWidth)
                     card.optionsBand:SetHeight(scale>1.2 and 44 or 35)
-                    local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 50 or 42,y)
+                    local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 54 or 46,y,true)
                     card:SetHeight(h);maxHeight=math.max(maxHeight,y+h)
-                    if not two then y=y+h+9 end
+                    if not two then y=y+h+13 end
                 end
             end
             if two and #active.visual>0 and #active.sound>0 then
