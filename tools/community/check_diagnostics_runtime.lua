@@ -330,6 +330,66 @@ D.ClearIncidents()
 local cleared=D.Run()
 Check(cleared.triage and not cleared.triage.comparable,"explicit history clear resets comparison")
 print("Diagnostic triage: PASS (dependency confidence, normal limitations, critical severity, session comparison, bounds, privacy and safe retry)")
+-- Load Settings into a separate namespace and a disposable SavedVariables
+-- root. No test calls the real client's stores or touches player data.
+do
+    local previousDB,previousFrame,previousTime,previousBuild,previousMeta,previousAddOns=
+        _G.DuelsReimaginedDB,CreateFrame,GetServerTime,GetBuildInfo,GetAddOnMetadata,C_AddOns
+    local clock,client,build,version=1700000000,"retail","12345","1.2.3"
+    local loader
+    CreateFrame=function()
+        local f={};loader=f
+        function f:RegisterEvent()end
+        function f:UnregisterEvent()end
+        function f:SetScript(_,fn)self.fn=fn end
+        return f
+    end
+    GetServerTime=function()return clock end
+    GetBuildInfo=function()return "12.0.0",build,nil,120000 end
+    C_AddOns={GetAddOnMetadata=function()return version end}
+    _G.DuelsReimaginedDB={unrelated="keep"}
+    local isolated={Client={Kind=function()return client end}}
+    assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",isolated)
+    local S=isolated.Settings
+    Check(not S.RecordDiagnosticEvidence("duel_observed"),"no history writes before load")
+    loader.fn(loader,"ADDON_LOADED","DuelsReimagined")
+    Check(S.Get("diagnosticHistoryEnabled")==true,"default local collection")
+    Check(not S.RecordDiagnosticEvidence("PrivateCharacter-Realm"),"unknown codes refused")
+    Check(S.RecordDiagnosticEvidence("duel_observed"),"record fixed count")
+    Check(S.RecordDiagnosticEvidence("duel_observed"),"increment fixed count")
+    local h=S.GetDiagnosticHistory()
+    Check(h.state=="ready" and h.rows[1].count==2,"history counts")
+    h.rows[1].count=999
+    Check(S.GetDiagnosticHistory().rows[1].count==2,"copy isolation")
+    local slot=math.floor(clock/86400)%7+1
+    local bucket=_G.DuelsReimaginedDB.diagnosticHistory.retail.days[slot]
+    bucket.counts["PrivateCharacter-Realm"]=100
+    bucket.counts.duel_observed=99999
+    Check(S.RecordDiagnosticEvidence("duel_observed"),"record saturating count")
+    Check(S.GetDiagnosticHistory().rows[1].count==99999,"cap")
+    Check(_G.DuelsReimaginedDB.diagnosticHistory.retail.days[slot].counts["PrivateCharacter-Realm"]==nil,"strip unknown data")
+    client="forever";Check(S.GetDiagnosticHistory().state=="empty","client isolation")
+    Check(S.RecordDiagnosticEvidence("discovery_no_reply"),"forever count")
+    client="retail";Check(S.GetDiagnosticHistory().rows[1].count==99999,"retail preserved")
+    build="12346";Check(S.GetDiagnosticHistory().state=="empty","build isolation")
+    Check(S.RecordDiagnosticEvidence("scan_complete"),"new build count")
+    clock=clock+7*86400
+    S.PruneDiagnosticHistory()
+    Check(S.GetDiagnosticHistory().state=="empty","seven day expiry")
+    Check(S.RecordDiagnosticEvidence("duel_unobserved"),"record after expiry")
+    S.Set("diagnosticHistoryEnabled",false)
+    Check(not S.RecordDiagnosticEvidence("duel_observed"),"disabled collection")
+    Check(S.GetDiagnosticHistory().state=="disabled" and _G.DuelsReimaginedDB.diagnosticHistory==nil,"disable clears")
+    S.Set("diagnosticHistoryEnabled",true)
+    Check(S.GetDiagnosticHistory().state=="empty","reenable starts empty")
+    Check(S.RecordDiagnosticEvidence("lua_warning"),"new evidence")
+    Check(S.ClearDiagnosticHistory() and S.GetDiagnosticHistory().state=="empty","manual clear")
+    Check(_G.DuelsReimaginedDB.unrelated=="keep","unrelated data preserved")
+    _G.DuelsReimaginedDB,CreateFrame,GetServerTime,GetBuildInfo,GetAddOnMetadata,C_AddOns=
+        previousDB,previousFrame,previousTime,previousBuild,previousMeta,previousAddOns
+end
+print("Automatic diagnostic history: PASS (local numeric allowlist, limits, retention, client/build isolation, deletion and preference)")
+
 
 -- Player health reports must retain real availability detail, not a
 -- permanently skipped research check or a gameplay certification.

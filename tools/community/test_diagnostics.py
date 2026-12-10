@@ -6,6 +6,26 @@ ADDON=ROOT/"addon"/"DuelsReimagined"
 def read(path): return (ADDON/path).read_text()
 
 class DiagnosticsContracts(unittest.TestCase):
+    def test_automatic_history_stays_in_existing_owners(self):
+        s=read("Core/Settings.lua")
+        d=read("Core/Diagnostics.lua")
+        u=read("UI/Diagnostics.lua")
+        o=read("UI/Options.lua")
+        self.assertIn("diagnosticHistoryEnabled = true",s)
+        self.assertIn("local DAYS,CAP=7,99999",s)
+        self.assertIn("Settings.ClearDiagnosticHistory()",s)
+        self.assertIn("function D.BuildHistoryReport()",d)
+        self.assertIn("if #report>1900",d)
+        self.assertIn('Button("Share diagnostics"',u)
+        self.assertIn('Button("Clear history"',u)
+        self.assertIn('if current~=shareText',u)
+        self.assertIn('"Keep local diagnostics"',o)
+        self.assertIn('api.scope=="LOCAL" and ns.Diagnostics and ns.Diagnostics.ObserveHistory',read("Core/DuelDetection.lua"))
+        self.assertIn('api.scope=="LOCAL" and ns.Diagnostics and ns.Diagnostics.ObserveHistory',read("Core/OpponentDiscovery.lua"))
+        history=s.split("-- Automatic local support history.",1)[1].split("-- Explicit diagnostic exports only.",1)[0]
+        for forbidden in ("UnitName(", "UnitGUID(", "GetRealmName(", "SendAddonMessage(", "C_Timer.", "OnUpdate"):
+            self.assertNotIn(forbidden,history)
+
     def test_entry_points_and_load_order(self):
         toc=read("DuelsReimagined.toc")
         self.assertNotIn("Core\\DuelSelfTest.lua",toc)

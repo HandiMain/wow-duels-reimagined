@@ -265,6 +265,10 @@ local function Finalize(why,allowResult)
     if audit then pcall(audit.Begin,last) end
     Publish("idle",why)
     if audit then pcall(audit.End,last.id) end
+    if api.scope=="LOCAL" and ns.Diagnostics and ns.Diagnostics.ObserveHistory then
+        pcall(ns.Diagnostics.ObserveHistory,last.outcomeObserved and "duel_observed" or "duel_unobserved")
+        if last.conflict then pcall(ns.Diagnostics.ObserveHistory,"duel_conflict") end
+    end
 end
 local function Await(d)
     if d.waiting then return end

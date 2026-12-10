@@ -176,6 +176,7 @@ local boolDefaults = {
     reduceMotion = false,
     interfaceSounds = false,
     showFeatureHints = true,
+    diagnosticHistoryEnabled = true,
     practiceDuels = false,
     duelHUDEnabled = true,
     duelHUDHideInstances = true,
@@ -911,6 +912,166 @@ function Settings.ToggleWarGamesArenaFavorite(name)
     return true,not removed
 end
 
+-- Automatic local support history. Fixed numeric counters only; no
+-- identities, raw errors, timestamps within a day, peer packets or duel IDs.
+-- Seven UTC day slots, two clients, one build/version per client.
+do
+    local schema={
+        {"duel_observed","Finalized duels with observed result"},
+        {"duel_unobserved","Finalized duels without observed result"},
+        {"duel_conflict","Conflicting duel result observations"},
+        {"discovery_attempt","Opponent checks attempted"},
+        {"discovery_compatible","Compatible replies"},
+        {"discovery_incompatible","Incompatible replies"},
+        {"discovery_no_reply","Opponent checks without reply"},
+        {"discovery_send_refused","Opponent check sends refused"},
+        {"protected_action","Blocked or forbidden addon actions"},
+        {"lua_warning","Addon Lua warnings"},
+        {"native_error","Manually captured addon Lua errors"},
+        {"external_error","Imported addon errors"},
+        {"duel_listener","Duel event listener errors"},
+        {"competitive_incident","Competitive lifecycle incidents"},
+        {"showdown_incident","Showdown history incidents"},
+        {"scan_incident","Health check incidents"},
+        {"other_incident","Other addon incident observations"},
+        {"scan_complete","Completed health scans"},
+        {"scan_issues","Health scans with warnings or failures"},
+    }
+    local keys={}
+    for _,v in ipairs(schema)do keys[v[1]]=true end
+    local DAYS,CAP=7,99999
+    local function Plain(v)
+        if type(issecretvalue)=="function" then
+            local ok,secret=pcall(issecretvalue,v)
+            if not ok or secret then return nil end
+        end
+        return v
+    end
+    local function ValidInt(v,lo,hi)
+        v=Plain(v)
+        return type(v)=="number" and v==v and v>=lo and v<=hi and v%1==0
+    end
+    local function Day()
+        if type(GetServerTime)~="function" then return nil end
+        local ok,v=pcall(GetServerTime)
+        if ok and ValidInt(v,1,4102444800) then return math.floor(v/86400) end
+    end
+    local function Version(v)
+        v=Plain(v)
+        return type(v)=="string" and #v<=32 and v:match("^v?%d[%d%.]*$") and v or "unavailable"
+    end
+    local function Build(v)
+        v=Plain(v)
+        if ValidInt(v,1,999999999) then return tostring(v) end
+        return type(v)=="string" and #v<=9 and v:match("^%d+$") and v or "unavailable"
+    end
+    local function Manifest(v)
+        v=Plain(v)
+        return type(v)=="string" and #v==64 and v:match("^[0-9a-f]+$") and v or "unavailable"
+    end
+    local function Context()
+        if not characterPreferencesLoaded or Settings.Get("diagnosticHistoryEnabled")~=true then return nil,"disabled" end
+        local day=Day()
+        local client=ns.Client and ns.Client.Kind and ns.Client.Kind()
+        if not day or (client~="retail" and client~="forever") then return nil,"unavailable" end
+        local build="unavailable"
+        if type(GetBuildInfo)=="function" then
+            local ok,_,v=pcall(GetBuildInfo)
+            if ok then build=Build(v) end
+        end
+        local version="unavailable"
+        local getter=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+        if type(getter)=="function" then
+            local ok,v=pcall(getter,addonName,"Version")
+            if ok then version=Version(v) end
+        end
+        local manifest=Manifest(ns.CompetitiveManifest and ns.CompetitiveManifest.fingerprint)
+        if build=="unavailable" then return nil,"unavailable" end
+        return {day=day,client=client,build=build,version=version,manifest=manifest}
+    end
+    local function CleanClient(v,day)
+        v=Plain(v)
+        if type(v)~="table" or type(Plain(v.days))~="table" then return nil end
+        local out={build=Build(v.build),version=Version(v.version),manifest=Manifest(v.manifest),days={}}
+        if out.build=="unavailable" then return nil end
+        for i=1,DAYS do
+            local bucket=Plain(v.days[i])
+            if type(bucket)=="table" and ValidInt(bucket.day,day-DAYS+1,day)
+                and bucket.day%DAYS+1==i and type(Plain(bucket.counts))=="table" then
+                local counts={}
+                for _,spec in ipairs(schema)do
+                    local k=spec[1];local n=Plain(bucket.counts[k])
+                    if ValidInt(n,1,CAP) then counts[k]=n end
+                end
+                if next(counts) then out.days[i]={day=bucket.day,counts=counts} end
+            end
+        end
+        return out
+    end
+    local function CleanRoot(day)
+        local db=ReadDB()
+        local root=db and Plain(db.diagnosticHistory)
+        local out={}
+        if type(root)=="table" then
+            for _,client in ipairs({"forever","retail"})do
+                out[client]=CleanClient(root[client],day)
+            end
+        end
+        return out
+    end
+    local function Same(v,c)
+        return v and v.build==c.build and v.version==c.version and v.manifest==c.manifest
+    end
+    function Settings.ClearDiagnosticHistory()
+        if not characterPreferencesLoaded then return false end
+        local db=ReadDB()
+        if db then db.diagnosticHistory=nil end
+        return true
+    end
+    function Settings.PruneDiagnosticHistory()
+        if not characterPreferencesLoaded then return end
+        if Settings.Get("diagnosticHistoryEnabled")~=true then Settings.ClearDiagnosticHistory();return end
+        local day=Day();local db=ReadDB()
+        if day and db and db.diagnosticHistory~=nil then db.diagnosticHistory=CleanRoot(day) end
+    end
+    function Settings.RecordDiagnosticEvidence(key)
+        key=Plain(key)
+        if type(key)~="string" or not keys[key] then return false end
+        local c=Context()
+        if not c then return false end
+        local root=CleanRoot(c.day)
+        local v=root[c.client]
+        if not Same(v,c) then v={build=c.build,version=c.version,manifest=c.manifest,days={}};root[c.client]=v end
+        local i=c.day%DAYS+1
+        local bucket=v.days[i]
+        if not bucket or bucket.day~=c.day then bucket={day=c.day,counts={}};v.days[i]=bucket end
+        bucket.counts[key]=math.min(CAP,(bucket.counts[key] or 0)+1)
+        WriteDB().diagnosticHistory=root
+        return true
+    end
+    function Settings.GetDiagnosticHistory()
+        local c,why=Context()
+        if not c then return {state=why,rows={},total=0} end
+        local root=CleanRoot(c.day)
+        local v=root[c.client]
+        local out={state="empty",client=c.client,version=c.version,build=c.build,manifest=c.manifest,rows={},total=0}
+        if not Same(v,c) then return out end
+        for _,spec in ipairs(schema)do
+            local sum=0
+            for i=1,DAYS do
+                local bucket=v.days[i]
+                if bucket then sum=sum+(bucket.counts[spec[1]] or 0) end
+            end
+            if sum>0 then
+                out.rows[#out.rows+1]={key=spec[1],label=spec[2],count=sum}
+                out.total=out.total+sum
+            end
+        end
+        if out.total>0 then out.state="ready" end
+        return out
+    end
+end
+
 -- Explicit diagnostic exports only. One storage owner, bounded text,
 -- no live duel records or automatic writes from scanning.
 function Settings.GetDiagnosticReports()
@@ -1560,7 +1721,10 @@ function Settings.Set(key, value)
     local db = WriteDB()
     if db[key] == value then return end
     db[key] = value
-    if key == "showFeatureHints" then
+    if key == "diagnosticHistoryEnabled" then
+        if not value then Settings.ClearDiagnosticHistory() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+    elseif key == "showFeatureHints" then
         if ns.Feedback and ns.Feedback.RefreshContextHint then ns.Feedback.RefreshContextHint() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "interfaceSounds" then
@@ -1694,6 +1858,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
             db[key] = default
         end
     end
+    Settings.PruneDiagnosticHistory()
     for key in pairs(boundaryNumbers) do db[key]=Settings.Get(key) end
     for key in pairs(boundaryChoices) do db[key]=Settings.Get(key) end
     db.spectatorCardScale = Settings.Get("spectatorCardScale")

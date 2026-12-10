@@ -45,8 +45,30 @@ local function Check(id,profile,fn)
 end
 -- Legacy registration calls cannot add synthetic or third-party scans to support.
 function D.Register() return false end
+-- Only fixed observation codes cross the persistence boundary. Failure
+-- of advisory collection must never interrupt a gameplay owner.
+function D.ObserveHistory(key)
+    local S=ns.Settings
+    if S and S.RecordDiagnosticEvidence then
+        local ok,value=pcall(S.RecordDiagnosticEvidence,key)
+        return ok and value==true
+    end
+    return false
+end
+do
+    local codes={
+        ADDON_ACTION_BLOCKED="protected_action",ADDON_ACTION_FORBIDDEN="protected_action",
+        LUA_WARNING="lua_warning",["Native Lua error"]="native_error",BugGrabber="external_error",
+        ["Duel detection callback"]="duel_listener",["Competitive lifecycle"]="competitive_incident",
+        ["Showdown history"]="showdown_incident",Coordinator="scan_incident",
+    }
+    function D.RecordHistoryIncident(kind)
+        D.ObserveHistory(codes[kind] or (kind:sub(1,6)=="Check " and "scan_incident" or "other_incident"))
+    end
+end
 function D.Record(kind,message)
     kind=SafeText(kind,60); message=SafeText(message,1800)
+    D.RecordHistoryIncident(kind)
     for _,item in ipairs(incidents) do
         if item.kind==kind and item.message==message then
             item.count=item.count+1; item.latest=Stamp(); return
@@ -472,6 +494,8 @@ local function Finish(r)
     r.status=r.counts.FAIL and "FAIL" or r.counts.WARN and "WARN" or "PASS"
     r.previous=last and last.status or "none"
     last=r
+    D.ObserveHistory("scan_complete")
+    if r.status~="PASS" then D.ObserveHistory("scan_issues") end
     if ns.DiagnosticAudit then ns.DiagnosticAudit.MarkScanEnd() end
     return Copy(r)
 end
@@ -552,6 +576,24 @@ local function MetadataLines(r)
         "Game build: "..Digits(m.build),"Interface: "..Digits(m.interface),
         "Advertised manifest: "..Manifest(m.manifest),
         "Local duel recording: "..State(m.recording),"Ranked exchange: "..State(m.exchange)}
+end
+-- Separate short copy format; existing v2/v3 support reports and their
+-- validators remain unchanged. No scan is required to review this history.
+function D.BuildHistoryReport()
+    local h=ns.Settings.GetDiagnosticHistory()
+    if h.state~="ready" then return nil,h.state end
+    local lines={"Duels Reimagined Diagnostic History | v1",
+        "Client: "..h.client,"Addon version: "..h.version,"Game build: "..h.build,
+        "Advertised manifest: "..h.manifest,
+        "Local technical observations, current build/version, latest 7 UTC days.",
+        "Counts are not verified multiplayer results. No personal identifiers or raw errors included."}
+    for _,row in ipairs(h.rows)do
+        lines[#lines+1]=row.label..": "..row.count
+    end
+    local report=table.concat(lines,"\n")
+    -- ASCII-only fields and bounded counts fit a normal Discord message.
+    if #report>1900 then return nil,"unavailable" end
+    return report,"ready"
 end
 function D.BuildShareReport(r)
     if type(Plain(r))~="table" then return nil end

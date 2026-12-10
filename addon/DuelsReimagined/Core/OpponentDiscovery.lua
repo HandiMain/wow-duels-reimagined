@@ -54,6 +54,11 @@ local function Build(api)
         listeners[fn]=true;return function()listeners[fn]=nil end
     end
     local Expire
+    local function Evidence(key)
+        if api.scope=="LOCAL" and ns.Diagnostics and ns.Diagnostics.ObserveHistory then
+            pcall(ns.Diagnostics.ObserveHistory,key)
+        end
+    end
     local function Change(status,why,who,rev,untilTime,offer)
         state={state=status,reason=why,revision=state.revision+1,scope=api.scope,
             rankEligible=false,opponent=who,protocol=rev,expiresAt=untilTime,rankOffer=offer}
@@ -87,6 +92,7 @@ local function Build(api)
             local who=pending.peer
             pending=nil
             Change("unknown","no_reply",who)
+            Evidence("discovery_no_reply")
         elseif state.expiresAt and now>=state.expiresAt then
             confirmed=nil;Change("unknown","confirmation_expired",state.opponent)
         end
@@ -131,8 +137,9 @@ local function Build(api)
         confirmed=nil
         pending={peer=peer,nonce=nonce,deadline=now+WAIT,me=me.guid}
         Change("checking","request_sent",peer,nil,now+WAIT)
+        Evidence("discovery_attempt")
         local sent,reason=api.send(msg,peer.route)
-        if not sent then pending=nil;Change("unknown",reason or "send_refused",peer);return false,reason end
+        if not sent then pending=nil;Change("unknown",reason or "send_refused",peer);Evidence("discovery_send_refused");return false,reason end
         local request=pending
         if request then api.after(WAIT,function()
             if pending==request then local t=Clock();if t then Expire(t) end end
@@ -213,6 +220,7 @@ local function Build(api)
         if q.nonce~=nonce or q.peer.guid~=from or q.me~=to or q.peer.key~=key then return end
         pending=nil
         local compatible=client==api.kind and rev==PROTOCOL
+        Evidence(compatible and "discovery_compatible" or "discovery_incompatible")
         q.expires=now+TTL;confirmed=compatible and q or nil
         Change(compatible and "compatible" or "incompatible",
             compatible and "matching_reply" or "protocol_or_client_mismatch",q.peer,rev,q.expires,compatible and offer or nil)

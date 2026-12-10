@@ -38,7 +38,7 @@ local function Build()
         return b
     end
     local scroll=CreateFrame("ScrollFrame",nil,frame)
-    scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-120)
+    scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-156)
     scroll:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,82)
     scroll:EnableMouseWheel(true)
     Style.Skin(scroll,C.body,{corner=8,edge=C.border,shine=.08,shade=.08})
@@ -52,6 +52,7 @@ local function Build()
     local text=""
     local shareText,localDetail,confirmLocal=false,false,false
     local triageView,resourceView,layoutView=false,false,false
+    local historyView,confirmClear=false,false
     local layoutPreview,layoutSelected
     local updating=false
     local function Fit()
@@ -63,7 +64,7 @@ local function Build()
         return scroll:GetHeight(),box:GetHeight(),scroll:GetVerticalScroll()
     end,function(v) scroll:SetVerticalScroll(v) end)
     local function SetText(v,share,isLocal)
-        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false;layoutView=false
+        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false;layoutView=false;historyView=false;confirmClear=false
         text=v;updating=true
         box:SetText(v);box:SetCursorPosition(0);box:ClearFocus()
         Fit();scroll:SetVerticalScroll(0);bar:Refresh()
@@ -83,9 +84,19 @@ local function Build()
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
     local D=ns.Diagnostics
     local A=ns.DiagnosticAudit
-    local scan,copy,details,capture,availability,triage,resources,layoutRecovery
+    local scan,copy,details,capture,availability,triage,resources,layoutRecovery,shareHistory,clearHistory,RenderHistory
     local function RefreshButtons()
         local busy=D.IsRunning()
+        if shareHistory then
+            for _,b in ipairs({scan,capture,details,resources,availability,triage,layoutRecovery})do b:SetShown(not historyView) end
+            shareHistory:ClearAllPoints();shareHistory:SetPoint("TOPLEFT",frame,"TOPLEFT",20,historyView and -78 or -116)
+            shareHistory.label:SetText(Tr(historyView and "Back to diagnostics" or "Share diagnostics"))
+            shareHistory:SetEnabled(not busy)
+            clearHistory:SetShown(historyView)
+            clearHistory:SetEnabled(not busy and ns.Settings.GetDiagnosticHistory().state=="ready")
+            clearHistory.label:SetText(Tr(confirmClear and "Confirm clear" or "Clear history"))
+            scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,historyView and -120 or -156)
+        end
         scan:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>0));copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
         details:SetEnabled(not busy and (layoutView and ns.LayoutRecovery.CanUndo() or not layoutView and (resourceView or D.GetLast()~=nil)))
         capture:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>1))
@@ -106,6 +117,17 @@ local function Build()
         local share=D.BuildShareReport(r)
         SetText(share or Tr("1. Run Scan.\n2. Select Copy Report and press Ctrl+C.\n3. Paste your report into your support request.\n\nIf the issue happens during gameplay, enable Capture errors, reproduce it, and run another scan."),share)
         details.label:SetText(Tr("Technical details"));copy.label:SetText(Tr("Copy report"))
+        RefreshButtons()
+    end
+    RenderHistory=function(message)
+        local share,state=D.BuildHistoryReport()
+        local intro=state=="disabled" and "Local diagnostics are turned off. You can enable them in Options > Interface."
+            or state=="unavailable" and "Diagnostic history is unavailable on this client."
+            or "No recent diagnostic information yet. Play normally and check again later."
+        SetText(share or Tr(intro),share)
+        historyView=true
+        status:SetText(Tr(message or "Review, copy, then paste into your support request. Sharing is optional."))
+        copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
     end
     local function RenderResources(message)
@@ -197,7 +219,10 @@ local function Build()
             status:SetText(Tr("Technical details may include names or private errors. Confirm after reviewing."))
             return
         end
-        if not localDetail and not D.IsShareReport(shareText) then status:SetText(Tr("Run a new scan to create a valid report."));return end
+        if historyView then
+            local current=D.BuildHistoryReport()
+            if current~=shareText then RenderHistory("Report updated. Review it before copying.");return end
+        elseif not localDetail and not D.IsShareReport(shareText) then status:SetText(Tr("Run a new scan to create a valid report."));return end
         confirmLocal=false;copy.label:SetText(Tr(localDetail and "Copy details" or "Copy report"))
         box:SetFocus();box:HighlightText()
         status:SetText(Tr("Report selected. Press Ctrl+C, then paste it into your support request."))
@@ -220,6 +245,21 @@ local function Build()
         details.label:SetText(Tr("Technical details"));copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
     end)
+    shareHistory=Button("Share diagnostics",20,116,174,"gold",function()
+        if D.IsRunning() then return end
+        if historyView then Render() else RenderHistory() end
+    end)
+    clearHistory=Button("Clear history",202,78,180,"dark",function()
+        if not historyView or D.IsRunning() then return end
+        if not confirmClear then
+            confirmClear=true
+            status:SetText(Tr("Clear all saved automatic diagnostic history? Click Confirm clear."))
+            RefreshButtons();return
+        end
+        ns.Settings.ClearDiagnosticHistory()
+        RenderHistory("Diagnostic history cleared.")
+    end)
+    clearHistory:Hide()
     Footer("Close",626,114,"hall",function() frame:Hide() end)
     frame:SetScript("OnHide",function()
         D.CancelPending();box:ClearFocus();frame:StopMovingOrSizing()
@@ -242,4 +282,4 @@ function View.OpenRecovery()
     if not ns.Diagnostics.IsRunning() and View.ShowRecovery then View.ShowRecovery() end
 end
 ns.Search.Register("diagnostics:open","Diagnostics","Addon Status",
-    "Report a problem, addon health, captured Lua errors, copy support report",View.Open)
+    "Report a problem, addon health, captured Lua errors, copy support report, share diagnostics",View.Open)
