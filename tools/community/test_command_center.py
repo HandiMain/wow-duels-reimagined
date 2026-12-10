@@ -227,6 +227,48 @@ class CommandCenter(unittest.TestCase):
             for cut in (64,192):
                 self.assertEqual(pixel(cut-1,y),pixel(cut,y))
 
+    def test_category_banner_emblems_preserve_the_interface_template(self):
+        s=read("UI/Style.lua")
+        banner=s.split("function Style.CategoryBanner(",1)[1].split("function Style.CommandCardSkin(",1)[0]
+        self.assertIn("local categoryBannerLeft={[3]=0,[9]=256}",s)
+        self.assertIn('local categoryBannerArt=PLATE_ROOT.."CategoryBannerEmblems.png"',s)
+        self.assertIn("local variant=categoryBannerLeft[slot]",banner)
+        self.assertIn("finished=left:SetTexture(categoryBannerArt)~=false",banner)
+        self.assertIn("left:SetTexture(FINISH)",banner)
+        self.assertIn("left:SetTexCoord(.5/1024,253.5/1024,.5/256,135.5/256)",banner)
+        self.assertIn("local middle=Part(f,254,0,386,136",banner)
+        self.assertIn("local right=Part(f,640,0,320,136",banner)
+        self.assertIn("if art and not finished then scene:SetTexture(art) end",banner)
+        self.assertIn("ns.Localization.Bind(title,name)",banner)
+        self.assertIn("ns.Localization.Bind(detail,help",banner)
+        data=(ROOT/"Media/Skin/CategoryBannerEmblems.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(512,256,8,6))
+        offset=8
+        idat=[]
+        while offset<len(data):
+            size=struct.unpack_from(">I",data,offset)[0]
+            self.assertEqual(zlib.crc32(data[offset+4:offset+8+size])&0xffffffff,
+                             struct.unpack_from(">I",data,offset+8+size)[0])
+            if data[offset+4:offset+8]==b"IDAT":
+                idat.append(data[offset+8:offset+8+size])
+            offset+=size+12
+        self.assertEqual(offset,len(data))
+        raw=zlib.decompress(b"".join(idat))
+        stride=512*4+1
+        self.assertEqual(len(raw),256*stride)
+        self.assertTrue(all(raw[y*stride]==0 for y in range(256)))
+        def pixel(x,y):
+            i=y*stride+1+x*4
+            return raw[i:i+4]
+        for y in range(136):
+            for x in (0,1,252,253):
+                self.assertEqual(pixel(x,y),pixel(x+256,y))
+        for x in range(254):
+            self.assertEqual(pixel(x,0),pixel(x+256,0))
+            self.assertEqual(pixel(x,135),pixel(x+256,135))
+        self.assertNotEqual(raw[50*stride+1:50*stride+1+254*4],
+                            raw[50*stride+1+256*4:50*stride+1+510*4])
+
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)

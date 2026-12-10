@@ -2024,8 +2024,10 @@ do
         b:SetSelected(false)
         return b
     end
-    -- Exact source banner with text removed. Three adjoining spans preserve
-    -- the monitor and castle/fabric composition when the middle stretches.
+    -- All three Options categories share the original castle/fabric spans.
+    -- The label-free variant atlas replaces only the left emblem span.
+    local categoryBannerLeft={[3]=0,[9]=256}
+    local categoryBannerArt=PLATE_ROOT.."CategoryBannerEmblems.png"
     function Style.CategoryBanner(parent)
         local f=CreateFrame("Frame",nil,parent)
         local base=Style.Fill(f,{.13,.043,.045,1})
@@ -2048,11 +2050,21 @@ do
         local detail=Style.Text(f,"",16,C.text)
         detail:SetJustifyH("LEFT");detail:SetJustifyV("TOP");detail:SetWordWrap(true)
         function f:SetCategory(name,help,slot,art)
-            local interface=art==nil
-            left:SetShown(interface);middle:SetShown(interface);right:SetShown(interface)
-            base:SetShown(not interface);genericRim:SetShown(not interface)
-            emblem:SetShown(not interface);scene:SetShown(not interface);shade:SetShown(not interface)
-            if art then scene:SetTexture(art) end
+            local variant=categoryBannerLeft[slot]
+            local finished=art==nil
+            if variant~=nil then
+                -- Explicit false means the client rejected the texture.
+                -- Retain the old generic scene as a safe fallback.
+                finished=left:SetTexture(categoryBannerArt)~=false
+                left:SetTexCoord((variant+.5)/512,(variant+253.5)/512,.5/256,135.5/256)
+            else
+                left:SetTexture(FINISH)
+                left:SetTexCoord(.5/1024,253.5/1024,.5/256,135.5/256)
+            end
+            left:SetShown(finished);middle:SetShown(finished);right:SetShown(finished)
+            base:SetShown(not finished);genericRim:SetShown(not finished)
+            emblem:SetShown(not finished);scene:SetShown(not finished);shade:SetShown(not finished)
+            if art and not finished then scene:SetTexture(art) end
             local x,y=slot%4,math.floor(slot/4)
             icon:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
             if ns.Localization then
