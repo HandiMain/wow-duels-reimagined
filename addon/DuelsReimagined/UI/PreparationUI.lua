@@ -134,9 +134,9 @@ end
 local function BuildRow(i)
     local f=CreateFrame("Frame",nil,panel)
     f:SetSize(300,33);f:EnableMouse(false);f:Hide()
-    local back=f:CreateTexture(nil,"BACKGROUND");back:SetAllPoints(f);back:SetColorTexture(.075,.065,.055,.94)
+    local back=f:CreateTexture(nil,"BACKGROUND");back:SetAllPoints(f);back:SetColorTexture(.055,.057,.055,.96)
     f.back=back
-    Style.Plate(f,"cardBody",{corner=9})
+    Style.Plate(f,"cardBody",{corner=7,center=false})
     f.icon=f:CreateTexture(nil,"ARTWORK");f.icon:SetSize(25,25);f.icon:SetPoint("LEFT",f,"LEFT",5,0)
     f.icon:SetTexCoord(.07,.93,.07,.93)
     -- Native timer rendering; the model owns the single refresh deadline.
@@ -215,7 +215,7 @@ local function PaintRow(f,v,i,previous)
     elseif v.choice and v.spell then f.mark:Hide();f.check:Hide()
     else f.mark:Show();f.check:Hide() end
     f.detail:SetText(Display(v,v.resolved and "title" or "detail"))
-    f.back:SetColorTexture(.075,v.resolved and .14 or .065,v.resolved and .065 or .055,.94)
+    f.back:SetColorTexture(.055,v.resolved and .14 or .057,v.resolved and .065 or .055,.96)
     f:Show()
     if changed then
         M.Stop(f)

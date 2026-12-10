@@ -33,18 +33,17 @@ local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local PREMIUM="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png"
 local HEALTH_FILL="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthFill.png"
 local HEALTH_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthMask.png"
--- Revised Minimal Prestige: source-extracted, feathered 36px corner cells.
--- The rail and button middle samples share their adjoining source pixels.
+-- Garnet shell extracted from the approved in-game concept. The full-width
+-- title and footer retain the cloth sweep and sculpted crests; only the
+-- side rails and neutral body stretch as the existing layout changes height.
+local GARNET="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDGarnetParts.tga"
 local prestigeArt={
-    topLeft={0,0,36,36},topRight={0,0,36,36},
-    bottomLeft={38,0,36,36},bottomRight={38,0,36,36},
-    topEdge={76,0,2,36},bottomEdge={80,0,2,36},
-    sideEdge={84,0,36,2},rightEdge={84,0,36,2},
-    bodyFill={76,38,4,32},headerFace={84,4,40,24},
-    topCrest={0,38,48,18},bottomCrest={0,58,48,20},
-    normalCap={0,82,20,28},normalMid={22,82,4,28},
-    selectedCap={40,82,20,28},selectedMid={62,82,4,28},
-    challengeCap={80,82,20,28},challengeMid={102,82,4,28}}
+    headerFace={0,0,192,35},bottomEdge={0,37,192,20},
+    foldedFace={0,59,192,35},sideEdge={196,0,12,2},rightEdge={196,0,12,2},
+    bodyFill={210,0,4,24},sessionFace={100,96,96,32},
+    normalCap={0,97,20,28},normalMid={22,97,4,28},
+    selectedCap={28,97,20,28},selectedMid={50,97,4,28},
+    challengeCap={56,97,20,28},challengeMid={78,97,4,28}}
 -- Native health track, timer and red forfeit retain the original artwork.
 local premiumArt={
     timerFace={26,82,142,76},timerBlade={172,82,103,32},
@@ -57,8 +56,8 @@ end
 local function Region(t,key,flip)
     local prestige,premium=prestigeArt[key],premiumArt[key]
     local a=prestige or premium or assert(art[key])
-    local atlasWidth,atlasHeight=prestige and 128 or premium and 1024 or 512,prestige and 128 or 512
-    t:SetTexture(prestige and "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\MinimalPrestigeParts.png" or premium and PREMIUM or ATLAS)
+    local atlasWidth,atlasHeight=prestige and 256 or premium and 1024 or 512,prestige and 128 or 512
+    t:SetTexture(prestige and GARNET or premium and PREMIUM or ATLAS)
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
     local left,right=(a[1]+.5)/atlasWidth,(a[1]+a[3]-.5)/atlasWidth
@@ -67,14 +66,11 @@ end
 local function Artwork(key,x,y,w,h,layer,flip)
     local t=surface:CreateTexture(nil,layer or "ARTWORK");Region(t,key,flip);Place(t,x,y,w,h);return t
 end
--- Fixed 20-unit corner caps; a matching side profile spans any height.
-local fill=Artwork("bodyFill",20,20,WIDTH-40,HEIGHT-40,"BACKGROUND")
-local leftRail=Artwork("sideEdge",0,20,20,HEIGHT-40,"BORDER")
-local rightRail=Artwork("rightEdge",WIDTH-20,20,20,HEIGHT-40,"BORDER",true)
-local bottomRail=Artwork("bottomEdge",20,HEIGHT-20,WIDTH-40,20,"BORDER")
-local bottomLeft=Artwork("bottomLeft",0,HEIGHT-20,20,20,"ARTWORK")
-local bottomRight=Artwork("bottomRight",WIDTH-20,HEIGHT-20,20,20,"ARTWORK",true)
-local bottomCrest=Artwork("bottomCrest",WIDTH/2-24,HEIGHT-20,48,20,"OVERLAY")
+-- Continuous source-extracted header/footer art and matching fixed-width rails.
+local fill=Artwork("bodyFill",12,20,WIDTH-24,HEIGHT-40,"BACKGROUND")
+local leftRail=Artwork("sideEdge",0,20,12,HEIGHT-40,"BORDER")
+local rightRail=Artwork("rightEdge",WIDTH-12,20,12,HEIGHT-40,"BORDER",true)
+local bottomRail=Artwork("bottomEdge",0,HEIGHT-28,WIDTH,28,"BORDER")
 local content=CreateFrame("Frame",nil,body)
 content:SetPoint("TOPLEFT",body,"TOPLEFT");content:SetSize(WIDTH,HEIGHT)
 local timerGroup=CreateFrame("Frame",nil,content)
@@ -185,36 +181,16 @@ local function MatchUnit(id)
         if Plain(UnitGUID,unit)==id.guid then return unit end
     end
 end
--- Folded mode uses the same complete rim at its own fixed height.
+-- Folded and expanded title faces share the approved art and the same live controls.
 surface=root
 local foldedTrim=CreateFrame("Frame",nil,root)
 Place(foldedTrim,0,0,WIDTH,FOLDED_HEIGHT)
 foldedTrim:EnableMouse(false)
 surface=foldedTrim
-do
-    Artwork("bodyFill",20,20,WIDTH-40,FOLDED_HEIGHT-40,"BACKGROUND")
-    Artwork("topEdge",20,0,WIDTH-40,20,"BORDER")
-    Artwork("bottomEdge",20,FOLDED_HEIGHT-20,WIDTH-40,20,"BORDER")
-    Artwork("sideEdge",0,20,20,FOLDED_HEIGHT-40,"BORDER")
-    Artwork("rightEdge",WIDTH-20,20,20,FOLDED_HEIGHT-40,"BORDER",true)
-    Artwork("topLeft",0,0,20,20,"ARTWORK")
-    Artwork("topRight",WIDTH-20,0,20,20,"ARTWORK",true)
-    Artwork("bottomLeft",0,FOLDED_HEIGHT-20,20,20,"ARTWORK")
-    Artwork("bottomRight",WIDTH-20,FOLDED_HEIGHT-20,20,20,"ARTWORK",true)
-    Artwork("headerFace",110,7,210,27,"ARTWORK")
-    Artwork("topCrest",WIDTH/2-24,-5,48,18,"OVERLAY")
-    Artwork("bottomCrest",WIDTH/2-19,FOLDED_HEIGHT-14,38,14,"OVERLAY")
-end
+Artwork("foldedFace",0,-11,WIDTH,53,"BACKGROUND")
 foldedTrim:Hide()
 surface=headerLayer
-local expandedFace=Artwork("headerFace",110,7,210,35,"BACKGROUND")
-local expandedTop={
-    Artwork("topEdge",20,0,WIDTH-40,20,"BORDER"),
-    Artwork("topLeft",0,0,20,20,"ARTWORK"),
-    Artwork("topRight",WIDTH-20,0,20,20,"ARTWORK",true),
-    Artwork("topCrest",WIDTH/2-24,-5,48,18,"OVERLAY"),
-    Rect(16,35,WIDTH-32,1,.48,.32,.16,.35),
-}
+local expandedFace=Artwork("headerFace",0,-11,WIDTH,50,"BACKGROUND")
 local header=CreateFrame("Frame",nil,headerLayer)
 Place(header,0,0,230,35);header:EnableMouse(true);header:RegisterForDrag("LeftButton")
 -- Exact main-window silver/gold crossed swords, sampled independently.
@@ -230,12 +206,12 @@ local function OpenOptions()
     ns.Navigation.SelectKey("options","widget")
 end
 local gear=ns.Header.CreateHUDButton(headerLayer,"Options",22)
-Place(gear,234,6,22,22)
+Place(gear,236,6,22,22)
 gear:SetScript("OnClick",OpenOptions)
 local foldButton=ns.Header.CreateHUDButton(headerLayer,"FoldUp",22)
-Place(foldButton,258,6,22,22)
+Place(foldButton,262,6,22,22)
 local close=ns.Header.CreateHUDButton(headerLayer,"Close",22)
-Place(close,282,6,22,22)
+Place(close,288,6,22,22)
 close:SetScript("OnClick",function()Settings.Set("duelHUDEnabled",false)end)
 -- Presentation-only accents follow the existing HUD state. The glass
 -- skin, content, hit targets and adaptive layout are never repainted.
@@ -302,15 +278,14 @@ local function PaintFold()
     local dy=folded and 4 or 0
     Place(brand,29,2+dy,31,32)
     Place(headerTitle,64,4+dy,163,26)
-    Place(gear,234,6+dy,22,22)
-    Place(foldButton,258,6+dy,22,22)
-    Place(close,282,6+dy,22,22)
+    Place(gear,236,6+dy,22,22)
+    Place(foldButton,262,6+dy,22,22)
+    Place(close,288,6+dy,22,22)
     Place(header,0,0,230,folded and FOLDED_HEIGHT or 35)
     expandedFace:SetShown(not folded)
     local up=Settings.Get("duelHUDGrowUp")==true
     foldButton:SetGlyph((folded~=up) and "FoldDown" or "FoldUp")
     ns.Motion.Fade(foldButton.chosen,folded and .42 or 0,ns.Motion.Duration("quick"))
-    for _,part in ipairs(expandedTop) do part:SetShown(not folded) end
 end
 PaintFold()
 foldButton:SetScript("OnClick",function()H.Fold(not folded)end)
@@ -627,13 +602,10 @@ local function AlignPreparation()
 end
 local function ApplyHeight(height)
     root:SetHeight(height);body:SetHeight(height)
-    Place(fill,20,20,WIDTH-40,math.max(1,height-40))
-    Place(leftRail,0,20,20,math.max(1,height-40))
-    Place(rightRail,WIDTH-20,20,20,math.max(1,height-40))
-    Place(bottomRail,20,height-20,WIDTH-40,20)
-    Place(bottomLeft,0,height-20,20,20)
-    Place(bottomRight,WIDTH-20,height-20,20,20)
-    Place(bottomCrest,WIDTH/2-24,height-20,48,20)
+    Place(fill,12,20,WIDTH-24,math.max(1,height-40))
+    Place(leftRail,0,20,12,math.max(1,height-40))
+    Place(rightRail,WIDTH-12,20,12,math.max(1,height-40))
+    Place(bottomRail,0,height-28,WIDTH,28)
     -- Hide content during growth until its bottom lane fits. On shrink the
     -- new, shorter content already fits. No clipping or protruding controls.
     content:SetShown(not folded and layoutHeight~=nil and height>=layoutHeight-.01)
@@ -665,7 +637,8 @@ end
 local sessionPanel=CreateFrame("Frame",nil,content)
 sessionPanel:SetSize(WIDTH,104);sessionPanel:Hide()
 surface=sessionPanel
-Rect(20,0,296,1,.48,.32,.16,.8)
+-- The label-free session plate sits behind the original live statistics.
+Artwork("sessionFace",14,0,WIDTH-28,98,"BACKGROUND")
 local sessionHeading=Label("CURRENT SESSION",11,C.pale,20,5,296,17)
 local sessionValues={}
 for i,name in ipairs({"Duels","Wins","Losses","Rating"}) do
