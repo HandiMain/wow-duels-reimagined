@@ -642,13 +642,31 @@ local function SafeTechnicalDetail(id,value)
         local transport,a,b=value:match("^Transport=(%a+); confirmed=(%d+); unknown=(%d+); no messages sent%.$")
         if transport=="ready" and tonumber(a)<=40 and tonumber(b)<=40 then return value end
     elseif key=="Competitive storage" then
-        local version,phase,a,b,c,e,suffix=value:match("^Schema v(%d+); ([%a ]+); local history (%d+)/(%d+); competitive evidence (%d+)/(%d+)%.(.*)$")
-        -- The counts describe existing local storage capacity only, not identities.
-        if version and (phase=="prepared" or phase=="preparation pending") and tonumber(a)<=tonumber(b) and tonumber(c)<=tonumber(e)
-            and (suffix=="" or suffix==" Storage limit reached; existing data preserved." or suffix==" Approaching storage limit.") then return value end
+        -- Preserve the earlier privacy boundary: report capacity condition,
+        -- not personal history/ledger occupancy.
+        local version,phase,condition=value:match("^Schema v(%d+); ([%a ]+); capacity=(%a+)$")
+        if version and (phase=="prepared" or phase=="preparation pending")
+            and (condition=="available" or condition=="near" or condition=="full" or condition=="unavailable") then return value end
+        local v,p,a,b,c,e,suffix=value:match("^Schema v(%d+); ([%a ]+); local history (%d+)/(%d+); competitive evidence (%d+)/(%d+)%.(.*)$")
+        if v and (p=="prepared" or p=="preparation pending") and tonumber(a)<=tonumber(b) and tonumber(c)<=tonumber(e) then
+            local state=suffix=="" and "available" or suffix==" Storage limit reached; existing data preserved." and "full" or suffix==" Approaching storage limit." and "near"
+            if state then return "Schema v"..v.."; "..p.."; capacity="..state end
+        end
+        v,p=value:match("^Schema v(%d+); ([%a ]+); capacity unavailable%.$")
+        if v and (p=="prepared" or p=="preparation pending") then return "Schema v"..v.."; "..p.."; capacity=unavailable" end
+    elseif key=="Optional sound packs" then
+        local state=value:match("^(.-); %d+ countdown packs / %d+ FIGHT! sounds / %d+ victory / %d+ defeat / %d+ SharedMedia sounds%. Playback not tested%.$")
+        if state=="Bundled sound manifest missing or invalid" or state=="Bundled sound catalogue detected" or state=="Bundled sound catalogue incomplete" then return value end
+    elseif key=="Media playback evidence" then
+        local counts=value:match("^(%d+ native file playback attempt%(s%); %d+ rejected; %d+ retry attempt%(s%) deferred; %d+ path/channel cooldown%(s%) active%.) Native rejection does not establish a missing asset; sound settings or transient errors may be involved%. No file paths collected in reports%.$")
+        if counts then return counts end
+        if value:match("^%d+ native file playback attempt%(s%); %d+ rejected; %d+ retry attempt%(s%) deferred; %d+ path/channel cooldown%(s%) active%.$") then return value end
     elseif key=="Addon CPU metrics" then
         local metric=value:match("^(%a+): %d+%.%d%d%d%d ms$")
-        if cpuKeys[metric] or value:match("^Recent CPU: %d+%.%d%d%% of current frame%-time budget %(estimate%)$") then return value end
+        if cpuKeys[metric] or value:match("^Recent CPU: %d+%.%d%d%% of current frame%-time budget %(estimate%)$")
+            or value=="Memory: not manually sampled this session. Use Sample Memory."
+            or value:match("^Memory: %d+%.%d KiB %(manual cached sample, age %d+ s%)$")
+            or value:match("^Memory: %d+%.%d KiB %(manual cached sample, age unknown%)$") then return value end
     elseif key=="Launcher / icon runtime" then
         local mode,a,b=value:match("^Mode=(%a+); minimap=(%d+); widget=(%d+)$")
         if (mode=="minimap" or mode=="widget" or mode=="both" or mode=="none") and tonumber(a)>=24 and tonumber(a)<=64 and tonumber(b)>=24 and tonumber(b)<=128 then return value end
@@ -799,7 +817,7 @@ function D.IsShareReport(value)
             return lines[i]==HISTORY_PREFIX.."unavailable" and i==#lines
         end
         local id,detail=lines[i]:match("^Technical | (.-) | (.+)$")
-        if not present[id] or seen[lines[i]] or not SafeTechnicalDetail(id,detail) then return false end
+        if not present[id] or seen[lines[i]] or SafeTechnicalDetail(id,detail)~=detail then return false end
         counts[id]=(counts[id] or 0)+1
         if counts[id]>6 then return false end
         seen[lines[i]]=true

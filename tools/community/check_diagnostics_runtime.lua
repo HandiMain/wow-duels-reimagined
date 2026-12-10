@@ -227,6 +227,8 @@ ns.CompetitiveLifecycle={GetSnapshot=function()return {localRecording=true,peerE
 local actual=D.BuildShareReport(D.Run("health"))
 Check(D.IsShareReport(actual),"actual report validates")
 Check(actual:find("Support Report | v4",1,true) and actual:find("Triage | groups=",1,true),"triage report extension")
+local old=actual:match("^(.-)\nTechnical details %(privacy%-filtered%):")
+Check(old and D.IsShareReport((old:gsub("Support Report | v4","Support Report | v3"))),"legacy v3 still validates")
 Check(not D.IsShareReport(actual:gsub("Diagnostic read retry: none","Diagnostic read retry: PrivateCharacter")),"triage privacy validation")
 Check(actual:find("Addon version: 1.2.3",1,true) and actual:find("Game build: 123456",1,true),"safe version metadata")
 Check(actual:find("Local duel recording: enabled",1,true) and actual:find("Ranked exchange: disabled",1,true),"live gate metadata")
@@ -519,10 +521,13 @@ do
     Check(StorageRow().status=="WARN","near peer capacity")
     ledger=8192
     Check(StorageRow().status=="WARN","full peer capacity")
+    local fullShare=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(fullShare) and fullShare:find("capacity=full",1,true) and not fullShare:find("8192/8192",1,true),"full capacity safely projected")
+    Check(not D.IsShareReport((fullShare:gsub("Schema v2; prepared; capacity=full","Schema v2; prepared; local history 0/8192; competitive evidence 8192/8192. Storage limit reached; existing data preserved."))),"raw occupancy rejected")
     missing=true
     Check(StorageRow().status=="WARN","unavailable capacity not falsely green")
     local share=D.BuildShareReport(D.Run())
-    Check(D.IsShareReport(share) and not share:find("8192/8192",1,true),"capacity counts remain local detail")
+    Check(D.IsShareReport(share) and share:find("capacity=unavailable",1,true) and not share:find("8192/8192",1,true),"capacity counts remain local detail")
     ns.CompetitiveStorage=previous
     D.ClearIncidents()
 end
