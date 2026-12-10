@@ -46,8 +46,10 @@ local prestigeArt={
         topEdge={52,0,2,24},bottomEdge={52,26,2,24},
         sideEdge={0,52,24,2},rightEdge={26,52,24,2},
         topCrest={3,56,38,24},bottomCrest={49,56,38,24},
-        topFabric={0,84,96,18},bottomFabric={0,106,96,18},
     },
+    -- Separate, source-derived sweeps with premultiplied interpolation and
+    -- fully transparent outer texels. No baked trim or text.
+    fabricParts={topFabric={0,0,256,64},bottomFabric={0,64,256,64}},
 }
 -- Native health track, timer and red forfeit retain the original artwork.
 local premiumArt={
@@ -60,10 +62,12 @@ local function Place(f,x,y,w,h)
 end
 local function Region(t,key,flip)
     local prestige,premium,sculpted=prestigeArt[key],premiumArt[key],prestigeArt.shellParts[key]
-    local a=sculpted or prestige or premium or assert(art[key])
+    local fabric=prestigeArt.fabricParts[key]
+    local a=fabric or sculpted or prestige or premium or assert(art[key])
     local atlasWidth,atlasHeight=prestige and 512 or premium and 1024 or 512,prestige and 256 or 512
     if sculpted then atlasWidth,atlasHeight=128,128 end
-    t:SetTexture(sculpted and "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDSculptedClean.png" or prestige and GARNET or premium and PREMIUM or ATLAS)
+    if fabric then atlasWidth,atlasHeight=256,128 end
+    t:SetTexture(fabric and "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDFabricBlend.tga" or sculpted and "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDSculptedClean.png" or prestige and GARNET or premium and PREMIUM or ATLAS)
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
     local left,right=(a[1]+.5)/atlasWidth,(a[1]+a[3]-.5)/atlasWidth
@@ -102,8 +106,10 @@ function prestigeArt.BuildShell(host,height,isFolded)
         Place(shell.sideEdge,0,c,c,span)
         Place(shell.rightEdge,WIDTH-c,c,c,span)
         Place(shell.fill,c,c,WIDTH-2*c,span)
-        Place(shell.topFabric,c,isFolded and 8 or 12,WIDTH-2*c,22)
-        Place(shell.bottomFabric,c,h-23,WIDTH-2*c,18)
+        -- Fabric can extend into the inner field, with feathered ends
+        -- inset from the metal silhouette. Never stretch the corner art.
+        Place(shell.topFabric,12,5,WIDTH-24,isFolded and 30 or 39)
+        Place(shell.bottomFabric,12,h-37,WIDTH-24,31)
         shell.bottomFabric:SetShown(not isFolded)
         Place(shell.topCrest,WIDTH/2-16,-9,32,20)
         Place(shell.bottomCrest,WIDTH/2-16,h-11,32,20)

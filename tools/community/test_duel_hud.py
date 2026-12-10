@@ -76,6 +76,26 @@ class DuelHUDTests(unittest.TestCase):
             self.assertGreater(span,0)
             self.assertEqual(20+span,height-20)
 
+    def test_fabric_sweeps_have_transparent_edges(self):
+        import struct
+        h=read("UI/DuelHUD.lua")
+        data=(ROOT/"Media/Skin/DuelHUDFabricBlend.tga").read_bytes()
+        self.assertEqual(len(data),18+256*128*4)
+        self.assertEqual(data[2],2)
+        self.assertEqual(struct.unpack("<HH",data[12:16]),(256,128))
+        self.assertEqual(data[16:18],bytes((32,40)))
+        def alpha(x,y): return data[18+(y*256+x)*4+3]
+        for offset in (0,64):
+            self.assertTrue(all(alpha(x,offset)==0 and alpha(x,offset+63)==0 for x in range(256)))
+            self.assertTrue(all(alpha(0,offset+y)==0 and alpha(255,offset+y)==0 for y in range(64)))
+            self.assertGreater(max(alpha(x,offset+y) for x in range(256) for y in range(64)),100)
+        self.assertIn("fabricParts={topFabric={0,0,256,64},bottomFabric={0,64,256,64}}",h)
+        self.assertIn("Place(shell.topFabric,12,5,WIDTH-24,isFolded and 30 or 39)",h)
+        self.assertIn("Place(shell.bottomFabric,12,h-37,WIDTH-24,31)",h)
+        self.assertIn("shell.bottomFabric:SetShown(not isFolded)",h)
+        self.assertGreaterEqual(84-37,5+39)
+        self.assertLessEqual(5+30,42)
+
     def test_rounded_health_assets_and_secret_safe_percentage(self):
         import hashlib, struct
         assets={
