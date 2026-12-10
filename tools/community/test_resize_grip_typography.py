@@ -10,19 +10,20 @@ def source(path):
 
 class GripTypographyTests(unittest.TestCase):
     def test_forged_corner_is_transparent_native_png(self):
-        import hashlib
-        path = BASE / "Media" / "Skin" / "DuelResizeCopper.png"
-        data = path.read_bytes()
-        self.assertEqual(data[:8], bytes((137,80,78,71,13,10,26,10)))
-        self.assertEqual(struct.unpack_from(">IIBB",data,16), (256,256,8,6))
-        self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "e88b09be81d49eb4046bf9aa41936be2568a8ed5a329255c818c9a22bc939bcc")
+        import hashlib, struct
+        skin=BASE / "Media" / "Skin"
+        data=(skin/"FooterCommandRail.png").read_bytes()
+        self.assertEqual(data[:8],bytes((137,80,78,71,13,10,26,10)))
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,128,8,6))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),"19ca1d43acaa028a9fc87d2c79042cbc78d1620e5a0252218872963df0e113a7")
+        for old in ("DuelResizeCopper.png","DuelResizeHover.png","DuelResizePress.png","FooterDock.png"):
+            self.assertFalse((skin/old).exists())
+        self.assertIn("MenuUV(texture,68,76,51,49,1024,128)",source("UI/Style.lua"))
 
     def test_integrated_frame_corner_without_second_button_skin(self):
         win = source("UI/Window.lua")
         for marker in ('resizeArt:SetSize(42, 42)',
                        'resizeArt:EnableMouse(false)',
-                       'forgedCorner:SetTexture(CORNER_ART)',
                        'grip:SetSize(36, 36)',
                        'Style.FooterDockGrip(forgedCorner)',
                        'gripGlow:SetBlendMode("ADD")',

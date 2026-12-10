@@ -7,15 +7,15 @@ def lua(n):return (ROOT/n).read_text(encoding="utf-8")
 
 class FactionCornerBlendTests(unittest.TestCase):
     def test_rebalanced_faction_assets_and_native_rgba(self):
-        for name,digest in (
-            ("DuelResizeCopper.png","e88b09be81d49eb4046bf9aa41936be2568a8ed5a329255c818c9a22bc939bcc"),
-            ("DuelResizeHover.png","b8be31d80cf2f69119950499e2994a39b0b1373af767dd1a3270446d1f8944e5"),
-            ("DuelResizePress.png","8ce544af9cdc3809757eaa9b13906bc1f94dd65f4ffea705b991c665e2b9e065"),
-        ):
-            b=(SKIN/name).read_bytes()
-            self.assertEqual(b[:8],bytes((137,80,78,71,13,10,26,10)))
-            self.assertEqual(struct.unpack_from(">IIBB",b,16),(256,256,8,6))
-            self.assertEqual(hashlib.sha256(b).hexdigest(),digest)
+        import hashlib, struct
+        skin=SKIN
+        data=(skin/"FooterCommandRail.png").read_bytes()
+        self.assertEqual(data[:8],bytes((137,80,78,71,13,10,26,10)))
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,128,8,6))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),"19ca1d43acaa028a9fc87d2c79042cbc78d1620e5a0252218872963df0e113a7")
+        for old in ("DuelResizeCopper.png","DuelResizeHover.png","DuelResizePress.png","FooterDock.png"):
+            self.assertFalse((skin/old).exists())
+        self.assertIn("MenuUV(texture,68,76,51,49,1024,128)",lua("UI/Style.lua"))
 
     def test_art_sits_below_chrome_perimeter_not_over_buttons(self):
         w,c=lua("UI/Window.lua"),lua("UI/Chrome.lua")

@@ -28,7 +28,7 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("local unifiedGlyphs={", style)
         self.assertIn("MenuUV(texture,x,y,w,h,256,256)",style)
         self.assertIn("Style.RecordsPageGlyph(icon,key)",style)
-        self.assertIn('Style.RecordsPageGlyph(discordIcon,"discord")',(A/"UI/Footer.lua").read_text())
+        self.assertIn('ns.Search.Register("footer:discord"',(A/"UI/Footer.lua").read_text())
         self.assertNotIn("menuOpts.emblemTexture",nav)
         self.assertFalse((A/"Media/Skin/RecordsIcons.png").exists())
         self.assertIn("Select(index,1)", nav)

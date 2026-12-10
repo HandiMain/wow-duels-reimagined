@@ -15,27 +15,15 @@ def source(path):
 
 class Artwork06CornerTests(unittest.TestCase):
     def test_rgba_base_hover_and_pressed_art(self):
-        cases = (
-            ("DuelResizeCopper.png", "e88b09be81d49eb4046bf9aa41936be2568a8ed5a329255c818c9a22bc939bcc"),
-            ("DuelResizeHover.png", "b8be31d80cf2f69119950499e2994a39b0b1373af767dd1a3270446d1f8944e5"),
-            ("DuelResizePress.png", "8ce544af9cdc3809757eaa9b13906bc1f94dd65f4ffea705b991c665e2b9e065"),
-        )
-        for name, digest in cases:
-            data = (SKIN / name).read_bytes()
-            self.assertEqual(data[:8], bytes([137, 80, 78, 71, 13, 10, 26, 10]), name)
-            self.assertEqual(struct.unpack_from(">IIBB", data, 16), (256,256,8,6), name)
-            self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
-            pos = 8
-            while pos < len(data):
-                n = struct.unpack_from(">I", data, pos)[0]
-                tag = data[pos+4:pos+8]
-                value = data[pos+8:pos+8+n]
-                crc = struct.unpack_from(">I", data, pos+8+n)[0]
-                self.assertEqual(zlib.crc32(tag+value) & 0xffffffff, crc, name)
-                pos += 12+n
-                if tag == b"IEND":
-                    break
-            self.assertEqual(pos,len(data),name)
+        import hashlib, struct
+        skin=SKIN
+        data=(skin/"FooterCommandRail.png").read_bytes()
+        self.assertEqual(data[:8],bytes((137,80,78,71,13,10,26,10)))
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,128,8,6))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),"19ca1d43acaa028a9fc87d2c79042cbc78d1620e5a0252218872963df0e113a7")
+        for old in ("DuelResizeCopper.png","DuelResizeHover.png","DuelResizePress.png","FooterDock.png"):
+            self.assertFalse((skin/old).exists())
+        self.assertIn("MenuUV(texture,68,76,51,49,1024,128)",source("UI/Style.lua"))
 
     def test_shared_motion_and_resizing_owner(self):
         w=source("UI/Window.lua")

@@ -1603,62 +1603,56 @@ do
 end
 
 
--- Reusable, label-free relief from the approved footer. Only the center
--- stretches; the metallic end caps retain their proportions.
-local FOOTER_DOCK=PLATE_ROOT.."FooterDock.png"
-local footerDockCells={group={0,0,64,32},button={0,32,64,24},studio={0,56,64,24},utility={0,80,64,24}}
-function Style.FooterDockSurface(parent,anchor,kind,layer,level,glow)
-    local x,y,w,h=unpack(footerDockCells[kind or "button"])
-    anchor=anchor or parent
+-- Direct extraction of the approved command rail. Keep the end ornaments
+-- and center crest intact; only the two plain horizontal spans stretch.
+local FOOTER_COMMAND=PLATE_ROOT.."FooterCommandRail.png"
+function Style.FooterCommandMetrics(w,h)
+    local cap=math.min(w*.19,112*h/71)
+    local crest=math.min(w*.16,76*h/71)
+    return cap,crest
+end
+function Style.FooterCommandRail(parent,anchor)
+    local slices={{0,112},{112,235},{347,76},{423,235},{658,112}}
     local textures={}
-    local function Tile(tx,tw)
-        local t=MenuTexture(parent,FOOTER_DOCK,layer or "ARTWORK",level or 0)
-        MenuUV(t,tx,y,tw,h,128,128)
-        if glow then t:SetBlendMode("ADD");t:SetVertexColor(1,.82,.57) end
-        textures[#textures+1]=t
-        return t
+    for i,spec in ipairs(slices) do
+        local t=MenuTexture(parent,FOOTER_COMMAND,"ARTWORK",-2)
+        MenuUV(t,spec[1],0,spec[2],71,1024,128)
+        textures[i]=t
     end
-    local left,middle,right=Tile(x,16),Tile(x+16,w-32),Tile(x+w-16,16)
-    left:SetPoint("TOPLEFT",anchor,"TOPLEFT");left:SetPoint("BOTTOMLEFT",anchor,"BOTTOMLEFT")
-    right:SetPoint("TOPRIGHT",anchor,"TOPRIGHT");right:SetPoint("BOTTOMRIGHT",anchor,"BOTTOMRIGHT")
-    middle:SetPoint("TOPLEFT",left,"TOPRIGHT");middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
     local function Fit()
-        local cap=math.max(.5,math.min(anchor:GetWidth()*.48,anchor:GetHeight()*16/h))
-        left:SetWidth(cap);right:SetWidth(cap)
+        local w,h=anchor:GetWidth(),anchor:GetHeight()
+        if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
+        local cap,crest=Style.FooterCommandMetrics(w,h)
+        local span=(w-2*cap-crest)/2
+        local widths={cap,span,crest,span,cap}
+        local x=0
+        for i,t in ipairs(textures) do
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT",anchor,"TOPLEFT",x,0)
+            t:SetSize(widths[i],h)
+            x=x+widths[i]
+        end
     end
-    anchor:HookScript("OnSizeChanged",Fit);Fit()
-    local surface={alpha=glow and 0 or 1}
-    function surface:GetAlpha()return self.alpha end
-    function surface:SetAlpha(v)
-        self.alpha=math.max(0,math.min(1,v or 0))
-        for _,t in ipairs(textures) do t:SetAlpha(self.alpha) end
-    end
-    function surface:SetColors(color)
-        for _,t in ipairs(textures) do t:SetVertexColor(color[1],color[2],color[3],1) end
-    end
-    surface:SetAlpha(surface.alpha)
-    return surface
+    anchor:HookScript("OnSizeChanged",Fit)
+    Fit()
+end
+function Style.FooterCommandBadge(parent)
+    local t=MenuTexture(parent,FOOTER_COMMAND,"BACKGROUND",0)
+    MenuUV(t,0,76,59,28,1024,128)
+    t:SetAllPoints(parent)
 end
 function Style.FooterDockGrip(texture)
-    texture:SetTexture(FOOTER_DOCK)
-    MenuUV(texture,80,0,40,40,128,128)
+    texture:SetTexture(FOOTER_COMMAND)
+    MenuUV(texture,68,76,51,49,1024,128)
     if ns.Chrome then ns.Chrome.Sharp(texture) end
-end
-function Style.FooterDockHighlight(parent,anchor)
-    local t=MenuTexture(parent,FOOTER_DOCK,"OVERLAY",1)
-    MenuUV(t,0,104,64,8,128,128)
-    t:SetSize(64,8);t:SetPoint("CENTER",anchor,"BOTTOM",0,1)
-    t:SetAlpha(.72)
-    return t
 end
 function Style.FooterDockButton(button,key,caption,opts)
     opts=opts or {}
-    local kind=key=="studio" and "studio" or opts.utility and "utility" or "button"
     local surface=CreateFrame("Frame",nil,button)
     surface:EnableMouse(false);surface:SetPoint("CENTER",button,"CENTER")
-    local base=Style.FooterDockSurface(surface,surface,kind,"BACKGROUND",0)
-    local selected=Style.FooterDockSurface(surface,surface,kind,"ARTWORK",0,true)
-    local hover=Style.FooterDockSurface(surface,surface,kind,"ARTWORK",1,true)
+    -- Flat at rest: the shared command rail is the only persistent plate.
+    local selected=Style.FeedbackOverlay(surface,{corner=5,inset=2,shine=.30,rim=.36})
+    local hover=Style.FeedbackOverlay(surface,{corner=5,inset=2,shine=.22,rim=.25})
     local medal=footerEmblems[key]
     local spec=medal or menuEmblems[key]
     local atlas=medal and FOOTER_EMBLEMS or MENU_EMBLEMS
@@ -1686,7 +1680,7 @@ function Style.FooterDockButton(button,key,caption,opts)
             local ih=math.max(1,math.min(24,h-8,(w-8)/aspect))
             icon:SetSize(ih*aspect,ih);icon:SetPoint("CENTER",surface,"CENTER")
         else
-            local ih=math.max(1,math.min((extracted or medal) and 25 or 22,h-10,w*.25/aspect))
+            local ih=math.max(1,math.min((extracted or medal) and 25 or 22,h-8,w*.25/aspect))
             icon:SetSize(ih*aspect,ih);icon:SetPoint("LEFT",surface,"LEFT",8,0)
             local inset=8+ih*aspect+5
             local tw,th=math.max(1,w-inset-6),math.max(1,h-8)
@@ -1702,14 +1696,14 @@ function Style.FooterDockButton(button,key,caption,opts)
     button:HookScript("OnLeave",function()ns.Motion.Fade(hover,0,ns.Motion.Duration("gentle"))end)
     ns.Widgets.PressFeedback(button,hover,{
         hoverAlpha=.24,clickAlpha=.38,downAlpha=.12,downHover=.18,
-        flashFactory=function()return Style.FooterDockSurface(surface,surface,kind,"ARTWORK",2,true)end,
+        flashFactory=function()return Style.FeedbackOverlay(surface,{corner=5,inset=2,shine=.35,rim=.28})end,
         pressVisual=function(amount)
             surface:SetScale(1-.025*amount);surface:ClearAllPoints()
             surface:SetPoint("CENTER",button,"CENTER",0,-amount)
         end,
     })
     button.label,button.icon,button.hover=label,icon,hover
-    return {base=base,selected=selected,hover=hover,icon=icon,label=label,surface=surface}
+    return {selected=selected,hover=hover,icon=icon,label=label,surface=surface}
 end
 
 function Style.MenuButton(button,key,caption,opts)

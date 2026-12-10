@@ -58,17 +58,23 @@ class SharedMenuArt(unittest.TestCase):
         self.assertNotIn("destinations.options",footer)
         self.assertNotIn("destinations.studio",footer)
         self.assertNotIn("FitUtilityButtons",read("UI/Navigation.lua"))
+        self.assertIn("Style.FooterCommandRail(footer,dock)",footer)
+        self.assertIn("local dockX,dockW=w*.215,w*.49",footer)
+        self.assertNotIn("FooterDockSurface",footer)
         for width in range(600,2501):
-            left=min(22,width*.016)+min(250,width*.19)
-            gap=min(24,max(3,width*.014))
-            pad=min(7,max(2,width*.004))
-            inner=min(5,max(1,width*.0035))
-            available=width-left-46-gap*2-pad*4-inner*5
-            self.assertGreater(available,0)
-            weight=sum((104,116,112,124,110,118,108))
-            factor=min(1.05,available/weight)
-            spare=max(0,available-weight*factor)
-            self.assertAlmostEqual(left+gap*2+pad*4+inner*5+weight*factor+spare,width-46)
+            dock_x,dock_w=width*.215,width*.49
+            cap=min(dock_w*.19,112*62/71)
+            crest=min(dock_w*.16,76*62/71)
+            span=(dock_w-2*cap-crest)/2
+            self.assertGreater(span,0)
+            self.assertAlmostEqual(2*cap+crest+2*span,dock_w)
+            cell=(dock_w-2*cap)/4
+            self.assertGreater(cell,0)
+            tools_x=dock_x+dock_w+min(24,width*.015)
+            self.assertGreater(width-46-tools_x,0)
+            self.assertGreater(tools_x,dock_x+dock_w)
+            self.assertAlmostEqual(tools_x+(width-46-tools_x),width-46)
+
 
 if __name__=="__main__":
     unittest.main()

@@ -159,7 +159,7 @@ local footer = CreateFrame("Frame", nil, frame)
 footer:SetHeight(64)
 footer:SetPoint("BOTTOMLEFT", interior, "BOTTOMLEFT")
 footer:SetPoint("BOTTOMRIGHT", interior, "BOTTOMRIGHT")
-Style.LitBand(footer, C.footer, { brightness=0.06, edge=C.goldDim })
+Style.Fill(footer, C.footer)
 
 -- Approved Duel Hall geometry: a dedicated left gameplay rail, compact
 -- footer shortcuts, and page-specific tabs in the right content region.

@@ -16,34 +16,14 @@ version:SetPoint("LEFT", footer, "LEFT", 22, 0)
 local beta = CreateFrame("Frame", nil, footer)
 beta:SetSize(48, 22)
 beta:SetPoint("LEFT", version, "RIGHT", 9, 0)
-Style.FooterDockSurface(beta,beta,"button","BACKGROUND",0)
+Style.FooterCommandBadge(beta)
 local betaLabel = Style.Text(beta, "BETA", 11, C.gold)
 betaLabel:SetPoint("CENTER", beta, "CENTER")
 betaLabel:SetJustifyH("CENTER")
 beta:SetShown(not public)
 
-local discord = CreateFrame("Button", nil, footer)
-discord:SetSize(28, 28)
-discord:SetPoint("LEFT", public and version or beta, "RIGHT", 11, 0)
-discord:RegisterForClicks("LeftButtonUp")
-local discordIcon = discord:CreateTexture(nil, "ARTWORK")
-local _,discordAspect=Style.RecordsPageGlyph(discordIcon,"discord")
-discordIcon:SetSize(25,25/discordAspect)
-discordIcon:SetPoint("CENTER",discord,"CENTER")
-discordIcon:SetVertexColor(1,1,1)
-discord:SetScript("OnEnter", function()
-    discordIcon:SetVertexColor(1,.95,.82)
-end)
-discord:SetScript("OnLeave", function()
-    discordIcon:SetVertexColor(1,1,1)
-end)
-ns.Widgets.PressFeedback(discord, nil, {
-    corner=8, clickAlpha=0.34,
-})
-ns.Tooltips.Bind(discord, function() return {
-    title = L("Duels Reimagined Discord"),
-    detail = L("Community invite is coming soon."),
-} end)
+-- The approved rail omits the dedicated Discord shortcut.
+-- The existing dialog remains reachable through the registered Search action.
 
 local function FooterButton(label, width, detail)
     local button=CreateFrame("Button",nil,footer)
@@ -215,65 +195,64 @@ frame:HookScript("OnHide", function() modal:Hide() end)
 if type(UISpecialFrames) == "table" then
     table.insert(UISpecialFrames, "DuelsReimaginedDiscordPopup")
 end
-discord:SetScript("OnClick", Footer.ShowPopup)
 
--- One responsive placement owner for the dock. The existing buttons
--- retain their handlers, labels, tooltips and availability predicates.
+-- One responsive placement owner for the approved three-zone footer.
+-- Version/build at left; one featured four-action dock; flat tools at right.
 local destinations=Window.footerDestinations
 local groups={
-    {buttons={handbook,destinations.community,destinations.patchnotes,destinations.addonstatus},weights={104,116,112,124}},
-    {buttons={edit,reset,reload},weights={110,118,108}},
+    {buttons={handbook,destinations.community,destinations.patchnotes,destinations.addonstatus},weights={1,1,1,1}},
+    {buttons={edit,reset,reload},weights={1,1.12,1}},
 }
-local separators={}
-for i,group in ipairs(groups) do
-    local anchor=CreateFrame("Frame",nil,footer)
-    anchor:EnableMouse(false);anchor:SetSize(100,48);group.anchor=anchor
-    Style.FooterDockSurface(footer,anchor,"group","ARTWORK",-2)
-    if i==1 then Style.FooterDockHighlight(footer,anchor) end
-    local rule=Style.Fill(footer,C.goldDim,"ARTWORK")
-    rule:ClearAllPoints();rule:SetSize(1,30);rule:SetAlpha(.65)
-    separators[i]=rule
+local dock=CreateFrame("Frame",nil,footer)
+dock:EnableMouse(false);dock:SetSize(100,62)
+Style.FooterCommandRail(footer,dock)
+local rules={}
+for i=1,3 do
+    local rule=footer:CreateTexture(nil,"OVERLAY")
+    rule:SetColorTexture(.47,.32,.21,i==3 and .70 or .26)
+    rule:SetSize(1,i==3 and 24 or 20)
+    rules[i]=rule
 end
 local function FitFooter()
     local w=footer:GetWidth()
     if w<=0 then return end
-    local leftPad=math.min(22,w*.016)
-    local rightPad=46 -- integrated resize grip exclusion zone
-    local leftWidth=math.min(250,w*.19)
-    local gap=math.min(24,math.max(3,w*.014))
-    local pad=math.min(7,math.max(2,w*.004))
-    local inner=math.min(5,math.max(1,w*.0035))
-    local versionWidth=math.max(1,leftWidth-(public and 0 or 57)-39)
+    local rightPad=46 -- Existing resize hitbox exclusion zone.
+    local leftPad=math.min(30,w*.022)
+    local dockX,dockW=w*.215,w*.49
+    local dockH=62
+    dock:ClearAllPoints();dock:SetPoint("LEFT",footer,"LEFT",dockX,0)
+    dock:SetSize(dockW,dockH)
+    local cap=Style.FooterCommandMetrics(dockW,dockH)
+    local contentX,contentW=dockX+cap,dockW-2*cap
+    -- Badge is the only left-hand ornament. No duplicated navigation.
+    local badgeW=math.min(48,w*.065)
+    local versionW=math.max(1,math.min(132,dockX-leftPad-(public and 0 or badgeW+10)-12))
     version:ClearAllPoints();version:SetPoint("LEFT",footer,"LEFT",leftPad,0)
-    version:SetWidth(versionWidth);version:SetJustifyH("LEFT")
-    version:SetShown(versionWidth>=44)
-    Style.ConstrainText(version,versionWidth,20,8)
-    local groupCount=#groups
-    local slots=0
-    for _,g in ipairs(groups) do slots=slots+#g.buttons end
-    local available=math.max(1,w-leftPad-leftWidth-rightPad-gap*groupCount-pad*2*groupCount-inner*(slots-groupCount))
-    local weight=0
-    for _,g in ipairs(groups) do for _,v in ipairs(g.weights) do weight=weight+v end end
-    local factor=math.min(1.05,available/weight)
-    local spare=math.max(0,available-weight*factor)
-    local x=leftPad+leftWidth
-    for i,g in ipairs(groups) do
-        if i==groupCount then x=x+spare end
-        separators[i]:ClearAllPoints();separators[i]:SetPoint("CENTER",footer,"LEFT",x+gap/2,0)
-        x=x+gap
-        local groupWidth=pad*2+inner*(#g.buttons-1)
-        for _,v in ipairs(g.weights) do groupWidth=groupWidth+v*factor end
-        g.anchor:ClearAllPoints();g.anchor:SetPoint("LEFT",footer,"LEFT",x,0)
-        g.anchor:SetSize(groupWidth,48)
-        local offset=pad
-        for j,button in ipairs(g.buttons) do
-            local width=g.weights[j]*factor
-            button:ClearAllPoints();button:SetPoint("LEFT",footer,"LEFT",x+offset,0)
-            button:SetSize(width,34)
-            offset=offset+width+inner
+    version:SetWidth(versionW);version:SetJustifyH("LEFT")
+    version:SetShown(versionW>=32)
+    Style.ConstrainText(version,versionW,20,8)
+    beta:ClearAllPoints();beta:SetPoint("LEFT",footer,"LEFT",leftPad+versionW+8,0)
+    beta:SetSize(badgeW,math.min(24,badgeW*28/59))
+    local function Place(group,x,width)
+        local total=0
+        for _,v in ipairs(group.weights) do total=total+v end
+        local cursor=x
+        for i,button in ipairs(group.buttons) do
+            local bw=width*group.weights[i]/total
+            button:ClearAllPoints();button:SetPoint("LEFT",footer,"LEFT",cursor,0)
+            button:SetSize(bw,34)
+            cursor=cursor+bw
         end
-        x=x+groupWidth
     end
+    Place(groups[1],contentX,contentW)
+    for i=1,2 do
+        rules[i]:ClearAllPoints()
+        rules[i]:SetPoint("CENTER",footer,"LEFT",contentX+contentW*(i==1 and .25 or .75),0)
+    end
+    local gap=math.min(24,w*.015)
+    local toolsX=dockX+dockW+gap
+    rules[3]:ClearAllPoints();rules[3]:SetPoint("CENTER",footer,"LEFT",toolsX-gap*.5,0)
+    Place(groups[2],toolsX,math.max(1,w-rightPad-toolsX))
 end
 footer:HookScript("OnSizeChanged",FitFooter)
 FitFooter()

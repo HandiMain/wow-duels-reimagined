@@ -32,7 +32,7 @@ class UnifiedMenuIcons(unittest.TestCase):
         self.assertIn("Style.RecordsPageGlyph(accent,key)",style)
         self.assertIn("icon:SetSize(sourceW*scale,sourceH*scale)",style)
         footer=(A/"UI/Footer.lua").read_text()
-        self.assertIn('Style.RecordsPageGlyph(discordIcon,"discord")',footer)
+        self.assertIn('ns.Search.Register("footer:discord"',footer)
         self.assertIn('emblemTexture=iconBase.."reset.tga"',footer)
         self.assertIn('UtilityAction("Edit Mode","move"',footer)
 if __name__=="__main__": unittest.main()

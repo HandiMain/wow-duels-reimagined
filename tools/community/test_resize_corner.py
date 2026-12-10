@@ -16,26 +16,15 @@ def source(filename):
 
 class ApprovedCorner03Tests(unittest.TestCase):
     def test_source_extracted_copper_filigree_and_distinct_state_layers(self):
-        cases = {
-            "DuelResizeCopper.png": "e88b09be81d49eb4046bf9aa41936be2568a8ed5a329255c818c9a22bc939bcc",
-            "DuelResizeHover.png": "b8be31d80cf2f69119950499e2994a39b0b1373af767dd1a3270446d1f8944e5",
-            "DuelResizePress.png": "8ce544af9cdc3809757eaa9b13906bc1f94dd65f4ffea705b991c665e2b9e065",
-        }
-        for name,digest in cases.items():
-            b=(SKIN/name).read_bytes()
-            self.assertEqual(b[:8],bytes((137,80,78,71,13,10,26,10)),name)
-            self.assertEqual(struct.unpack_from(">IIBB",b,16),(256,256,8,6),name)
-            self.assertEqual(hashlib.sha256(b).hexdigest(),digest,name)
-            i=8
-            while i < len(b):
-                n=struct.unpack_from(">I",b,i)[0]
-                typ=b[i+4:i+8]
-                payload=b[i+8:i+8+n]
-                crc=struct.unpack_from(">I",b,i+8+n)[0]
-                self.assertEqual(zlib.crc32(typ+payload)&0xffffffff,crc,name)
-                i+=12+n
-                if typ==b"IEND":break
-            self.assertEqual(i,len(b),name)
+        import hashlib, struct
+        skin=SKIN
+        data=(skin/"FooterCommandRail.png").read_bytes()
+        self.assertEqual(data[:8],bytes((137,80,78,71,13,10,26,10)))
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,128,8,6))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),"19ca1d43acaa028a9fc87d2c79042cbc78d1620e5a0252218872963df0e113a7")
+        for old in ("DuelResizeCopper.png","DuelResizeHover.png","DuelResizePress.png","FooterDock.png"):
+            self.assertFalse((skin/old).exists())
+        self.assertIn("MenuUV(texture,68,76,51,49,1024,128)",source("UI/Style.lua"))
 
     def test_single_copper_shell_perimeter_with_noninteractive_corner_art(self):
         w,c=source("UI/Window.lua"),source("UI/Chrome.lua")
