@@ -201,6 +201,32 @@ class CommandCenter(unittest.TestCase):
         self.assertIn("if opts.compact then return plate end",s)
         self.assertIn("cornerX=opts.compact and 28 or 78,cornerY=opts.compact and 12 or 31",s)
 
+    def test_compact_utility_uses_shared_action_and_safe_plate(self):
+        s,o=read("UI/Style.lua"),read("UI/Options.lua")
+        utility=s.split("function Style.UtilityAction(",1)[1].split("function Style.CommandScrollSkin(",1)[0]
+        self.assertIn('Style.Action(parent,caption,"footer"',utility)
+        self.assertIn('plate="commandUtility",plateCorner=10,studioFeedback=true',utility)
+        self.assertIn("Style.TintedImage(b,icon,C.gold",utility)
+        self.assertIn("function b:LayoutUtility(available,scale)",utility)
+        self.assertIn("math.floor(174*scale+.5)",utility)
+        self.assertIn("widget:LayoutUtility(usable,scale)",o)
+        self.assertNotIn("resetAccess:SetSize(200, 34)",o)
+        self.assertIn('commandUtility = { path=PLATE_ROOT .. "UtilityAction.tga"',s)
+        data=(ROOT/"Media/Skin/UtilityAction.tga").read_bytes()
+        self.assertEqual(data[2],2)
+        self.assertEqual(struct.unpack_from("<HH",data,12),(256,128))
+        self.assertEqual(data[16:18],bytes((32,40)))
+        self.assertEqual(len(data),18+256*128*4)
+        def pixel(x,y):
+            i=18+(y*256+x)*4
+            return data[i:i+4]
+        for x,y in ((8,8),(247,8),(8,119),(247,119)):
+            self.assertEqual(pixel(x,y)[3],0)
+        self.assertEqual(pixel(128,64)[3],255)
+        for y in range(8,120):
+            for cut in (64,192):
+                self.assertEqual(pixel(cut-1,y),pixel(cut,y))
+
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")
         self.assertIn("elseif railIcon==false and cardGlyphs[slot] then",s)

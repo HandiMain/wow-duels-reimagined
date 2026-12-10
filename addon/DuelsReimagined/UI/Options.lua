@@ -627,7 +627,6 @@ local hudOpacity=Widgets.SliderRow(hudCard,"Widget opacity",
 MarkPosition(hudOpacity,hudCard,-210)
 RegisterOption("duelHUDOpacity","Duel Widget opacity","Set the idle transparency of the duel companion","widget",hudOpacity)
 local resetHUD=Style.UtilityAction(hudCard,"Reset widget position")
-resetHUD:SetHeight(30)
 MarkPosition(resetHUD,hudCard,-248,"Reset widget position")
 resetHUD:SetScript("OnClick",function()
     Settings.ResetDuelHUDPosition()
@@ -635,7 +634,6 @@ resetHUD:SetScript("OnClick",function()
 end)
 RegisterOption("resetDuelHUDPosition","Reset Duel Widget position","Restore the duel companion's position","widget",resetHUD)
 local resetSession=Style.UtilityAction(hudCard,"Reset session statistics")
-resetSession:SetHeight(30)
 MarkPosition(resetSession,hudCard,-312,"Reset session statistics")
 resetSession:SetScript("OnClick",function()
     local ok,why=ns.DuelHUD.ResetSession()
@@ -674,7 +672,6 @@ local compartmentToggle = AddToggle(gameAccessCard, "interface",
 rows[#rows].needsCompartment = true
 
 local resetAccess = Style.UtilityAction(accessCard, "Reset icon positions")
-resetAccess:SetSize(200, 34)
 resetAccess:SetPoint("BOTTOMRIGHT", accessCard, "BOTTOMRIGHT", -22, 16)
 resetAccess:SetScript("OnClick", function()
     Settings.ResetAccessPositions()
@@ -817,7 +814,8 @@ do
                 widget:ClearAllPoints()
                 if entry.action then
                     widget:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-padding,-y)
-                    widget:SetSize(math.min(245,usable),scale>1.2 and 36 or 30)
+                    if widget.LayoutUtility then widget:LayoutUtility(usable,scale)
+                    else widget:SetSize(math.min(245,usable),scale>1.2 and 36 or 30) end
                 else
                     widget:SetPoint("TOPLEFT",parent,"TOPLEFT",padding,-y)
                     local rowWidth=soundAction and math.max(1,usable-34) or usable
