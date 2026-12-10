@@ -637,10 +637,7 @@ local PLATES = {
     commandCard = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=12, cutY=12, atlasX=0, atlasY=144, atlasW=1024, atlasH=256 },
     commandBanner = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=14, cutY=14, atlasX=72, atlasY=144, atlasW=1024, atlasH=256 },
     commandSelected = { path=PLATE_ROOT .. "CommandCenterEdges.png", w=244, h=75, cutX=23, cutY=20, atlasX=0, atlasY=0, atlasW=256, atlasH=128 },
-    commandUtility = { path=PLATE_ROOT .. "SharedControls.png", w=80, h=32, cutX=14, cutY=12, atlasX=45, atlasY=92, atlasW=128, atlasH=128 },
-    choiceControl = { path=PLATE_ROOT .. "SharedControls.png", w=40, h=30, cutX=10, cutY=9, atlasX=1, atlasY=57, atlasW=128, atlasH=128 },
-    choiceHover = { path=PLATE_ROOT .. "SharedControls.png", w=40, h=30, cutX=10, cutY=9, atlasX=45, atlasY=57, atlasW=128, atlasH=128 },
-    choiceActive = { path=PLATE_ROOT .. "SharedControls.png", w=40, h=30, cutX=10, cutY=9, atlasX=1, atlasY=91, atlasW=128, atlasH=128 },
+    commandUtility = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=298, h=33, cutX=12, cutY=10, atlasX=244, atlasY=126, atlasW=1024, atlasH=512 },
     commandTrack = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=420, atlasY=170, atlasW=1024, atlasH=512 },
     commandThumb = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=456, atlasY=170, atlasW=1024, atlasH=512 },
     studioSelected = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=132, atlasY=4, atlasW=256, atlasH=256 },
@@ -708,20 +705,6 @@ function Style.PlateImage(parent, region, layer, sublevel)
     if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
     if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
     return tex
-end
-
--- Small isolated control pieces, with the original neutral texture as
--- a fallback if the client explicitly rejects the PNG texture.
-function Style.ControlArt(tex,x,y,w,h,fallback)
-    local loaded=tex:SetTexture(PLATE_ROOT.."SharedControls.png")
-    if loaded==false and fallback then
-        tex:SetTexture(fallback)
-        tex:SetTexCoord(0,1,0,1)
-    else
-        tex:SetTexCoord((x+.5)/128,(x+w-.5)/128,(y+.5)/128,(y+h-.5)/128)
-    end
-    if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
-    return loaded~=false
 end
 
 function Style.Plate(parent, kind, opts)
@@ -2128,23 +2111,11 @@ do
 
     -- Exact extracted red utility surface; input, font fitting and
     -- motion feedback still belong to Style.Action.
-    function Style.UtilityAction(parent,caption,onClick,opts)
-        opts=opts or {}
-        local icon=opts.icon~=false and (opts.icon or "Interface\\AddOns\\DuelsReimagined\\Media\\Controls\\reset.tga")
+    function Style.UtilityAction(parent,caption,onClick)
         local b=Style.Action(parent,caption,"footer",{
-            plate="commandUtility",plateCorner=10,studioFeedback=true,
-            fontSize=14,text=C.text,labelLeft=icon and 30 or 12,
-            labelRight=12,minimumFont=9,refitOnText=true})
-        if icon then
-            local glyph=Style.TintedImage(b,icon,C.gold,"ARTWORK")
-            glyph:SetSize(16,16);glyph:SetPoint("LEFT",b,"LEFT",13,0)
-            b.utilityGlyph=glyph
-        end
-        function b:LayoutUtility(available,scale)
-            scale=math.max(1,scale or 1)
-            self:SetSize(math.min(available or 174,math.floor(174*scale)),scale>1.2 and 30 or 26)
-        end
-        b:LayoutUtility()
+            plate="commandUtility",plateCorner=8,studioFeedback=true,
+            fontSize=15,text=C.text,minimumFont=9,refitOnText=true})
+        b:SetSize(245,30)
         if onClick then b:SetScript("OnClick",onClick) end
         return b
     end

@@ -8,18 +8,27 @@ ns.Widgets = Widgets
 
 local texPath = "Interface\\AddOns\\DuelsReimagined\\Media\\Textures\\"
 local SLIDE_TIME = 0.16
--- One switch visual, with independent extracted tracks and knob states.
--- The existing Motion driver still owns progress and Reduce Motion.
-local TOGGLE_W, TOGGLE_H, TOGGLE_KNOB, TOGGLE_PAD = 52, 23, 21, 2
+-- Rounded 2:1 track and circular knob use our existing RGBA artwork.
+-- Shared by every settings toggle, including EllesmereUI matching controls.
+local TOGGLE_W, TOGGLE_H, TOGGLE_KNOB, TOGGLE_PAD = 40, 20, 16, 2
+local OFF = { 0.60, 0.59, 0.62 }
+local DISABLED = { 0.30, 0.32, 0.35 }
 
 local function PaintToggle(key, position)
     local row = key.owner
     local p = math.max(0, math.min(1, position))
     row.progress = p
-    row.activeTrack:SetAlpha(p)
-    row.activeThumb:SetAlpha(p)
-    if row.activeTrackFallback then row.activeTrack:SetVertexColor(1,.66,.16,1) end
-    if row.activeThumbFallback then row.activeThumb:SetVertexColor(1,.78,.28,1) end
+
+    -- Recompute all visuals from state each time, never multiply old tint.
+    local start = row.available and OFF or DISABLED
+    local finish = row.available and C.red or DISABLED
+    local r = start[1] + (finish[1] - start[1]) * p
+    local g = start[2] + (finish[2] - start[2]) * p
+    local b = start[3] + (finish[3] - start[3]) * p
+    row.track:SetVertexColor(r, g, b, 1)
+    local thumbTone = row.available and 1 or 0.78
+    row.thumb:SetVertexColor(thumbTone, thumbTone, thumbTone, 1)
+
     row.thumb:ClearAllPoints()
     local travel = TOGGLE_W - TOGGLE_KNOB - TOGGLE_PAD * 2
     row.thumb:SetPoint("LEFT", row.track, "LEFT", TOGGLE_PAD + travel * p, 0)
@@ -136,22 +145,16 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
     row.description:SetPoint("RIGHT", row, "RIGHT", -93, 0)
     row.description:SetJustifyH("LEFT")
 
-    row.track = row:CreateTexture(nil, "ARTWORK",nil,0)
-    if not Style.ControlArt(row.track,1,1,60,26,texPath.."ToggleTrack.tga") then
-        row.track:SetVertexColor(.35,.35,.37,1)
-    end
+    row.track = row:CreateTexture(nil, "ARTWORK")
+    row.track:SetTexture(texPath .. "ToggleTrack.tga")
     row.track:SetSize(TOGGLE_W, TOGGLE_H)
     row.track:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-    row.activeTrack=row:CreateTexture(nil,"ARTWORK",nil,1)
-    row.activeTrackFallback=not Style.ControlArt(row.activeTrack,65,1,60,26,texPath.."ToggleTrack.tga")
-    row.activeTrack:SetAllPoints(row.track)
+    Chrome.Sharp(row.track)
 
-    row.thumb = row:CreateTexture(nil, "OVERLAY",nil,0)
-    Style.ControlArt(row.thumb,1,30,25,24,texPath.."ToggleThumb.tga")
+    row.thumb = row:CreateTexture(nil, "OVERLAY")
+    row.thumb:SetTexture(texPath .. "ToggleThumb.tga")
     row.thumb:SetSize(TOGGLE_KNOB, TOGGLE_KNOB)
-    row.activeThumb=row:CreateTexture(nil,"OVERLAY",nil,1)
-    row.activeThumbFallback=not Style.ControlArt(row.activeThumb,29,30,25,24,texPath.."ToggleThumb.tga")
-    row.activeThumb:SetAllPoints(row.thumb)
+    Chrome.Sharp(row.thumb)
 
     row.modDot = Style.Text(row, "•", 14, C.gold)
     row.modDot:SetPoint("RIGHT", row.name, "LEFT", -5, 0)
@@ -205,7 +208,7 @@ function Widgets.ToggleRow(parent, label, description, onToggle, onReset)
         self:SetHeight(compact and (self.optionsDense and 30 or 28) or 54)
         self.name:ClearAllPoints()
         self.name:SetPoint("TOPLEFT", self, "TOPLEFT", 1, compact and -6 or -7)
-        self.name:SetWidth(math.max(70, width - (compact and 78 or 105)))
+        self.name:SetWidth(math.max(70, width - (compact and 66 or 93)))
         self.description:ClearAllPoints()
         self.description:SetPoint("TOPLEFT", self.name, "BOTTOMLEFT", 0, -3)
         self.description:SetWidth(math.max(70, width - 93))
@@ -382,57 +385,6 @@ local function ChoiceCatcher(owner,strata)
     return clickCatcher
 end
 
--- The closed field has one visible plate. Changing hover/press/open
--- replaces its atlas cell; no rectangular wash or competing outline.
-local function BindChoiceChrome(control,feedback)
-    local plate=Style.Plate(control,"choiceControl",{corner=8})
-    local hover,press={alpha=0},{alpha=0}
-    local opened=false
-    local function Paint()
-        local enabled=control:IsEnabled()
-        local style=enabled and ((opened or press.alpha>.12) and "choiceActive"
-            or (hover.alpha>.025 and "choiceHover" or "choiceControl")) or "choiceControl"
-        plate:SetStyle(style)
-    end
-    local function Channel(channel)
-        function channel:GetAlpha()return self.alpha end
-        function channel:SetAlpha(value)
-            self.alpha=math.max(0,math.min(1,value or 0))
-            Paint()
-        end
-    end
-    Channel(hover);Channel(press)
-    function control:SetChoiceOpen(value)
-        opened=value==true
-        Paint()
-    end
-    local arrow=control:CreateTexture(nil,"ARTWORK",nil,5)
-    Style.ControlArt(arrow,76,34,18,13,"Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
-    arrow:SetSize(17,12)
-    arrow:SetPoint("RIGHT",control,"RIGHT",-7,0)
-    control.arrow=arrow
-    local cfg={}
-    for k,v in pairs(feedback or {}) do cfg[k]=v end
-    cfg.hoverAlpha=cfg.hoverAlpha or .24
-    cfg.flashFactory=function()return press end
-    control:SetScript("OnEnter",function()
-        if control:IsEnabled() then Motion.Fade(hover,cfg.hoverAlpha,Motion.Duration("quick")) end
-    end)
-    control:SetScript("OnLeave",function()
-        Motion.Fade(hover,0,Motion.Duration("quick"))
-    end)
-    Widgets.PressFeedback(control,hover,cfg)
-    local function Clear()
-        opened=false
-        Motion.Stop(hover,0)
-        if control._duelsPressFlash then Motion.Stop(control._duelsPressFlash,0) end
-        Paint()
-    end
-    control:HookScript("OnDisable",Clear)
-    control:HookScript("OnHide",Clear)
-    control:HookScript("OnEnable",Paint)
-end
-
 -- Reuse the exact Options dropdown plate, arrow and motion in War Games
 -- without adding another style or a second scrolling engine.
 function Widgets.ChoiceControl(parent, width, opts)
@@ -440,13 +392,31 @@ function Widgets.ChoiceControl(parent, width, opts)
     local control = CreateFrame("Button", nil, parent)
     control:SetSize(width or 226, 30)
     control:RegisterForClicks("LeftButtonUp")
-    BindChoiceChrome(control,opts.feedback)
+    Style.Skin(control, C.body, {
+        corner=9, edge=C.border, shine=0.22, shade=0.22,
+    })
     local valueText = Style.Text(control, "", opts.fontSize or 12, C.text)
     valueText:SetPoint("LEFT", control, "LEFT", 9, 0)
     valueText:SetPoint("RIGHT", control, "RIGHT", -25, 0)
     valueText:SetJustifyH("LEFT")
     valueText:SetWordWrap(false)
-    control.label = valueText
+    local arrow = control:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
+    arrow:SetSize(17, 17)
+    arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0)
+    Chrome.Sharp(arrow)
+    local hover = Style.Fill(control, C.goldDim)
+    hover:SetAlpha(0)
+    control:SetScript("OnEnter", function()
+        if not opts.feedback or control:IsEnabled() then
+            Motion.Fade(hover, opts.feedback and opts.feedback.hoverAlpha or 0.18, Motion.Duration("quick"))
+        end
+    end)
+    control:SetScript("OnLeave", function()
+        Motion.Fade(hover, 0, Motion.Duration("quick"))
+    end)
+    Widgets.PressFeedback(control, hover, opts.feedback)
+    control.label, control.arrow = valueText, arrow
     return control, valueText
 end
 
@@ -572,7 +542,6 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
         popup:SetScript("OnHide",function()
             if openChoicePopup==popup then openChoicePopup=nil end
             if clickCatcher then clickCatcher:Hide() end
-            if currentAnchor and currentAnchor.SetChoiceOpen then currentAnchor:SetChoiceOpen(false) end
             currentAnchor=nil
             popup._duelsAnchor=nil
             Motion.Stop(popup,1)
@@ -644,7 +613,6 @@ function Widgets.OpenChoices(anchor, choices, selected, onChoose, owner, present
             openChoicePopup=popup
             ChoiceCatcher(host,strata):Show()
             popup:Show()
-            if target.SetChoiceOpen then target:SetChoiceOpen(true) end
             if actionMenu then
                 popup:SetAlpha(0)
                 Motion.Fade(popup,1,.14)
@@ -1287,7 +1255,14 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     control:SetSize(226, 30)
     control:SetPoint("RIGHT", row, "RIGHT", -8, -1)
     control:RegisterForClicks("LeftButtonUp")
-    BindChoiceChrome(control)
+    local controlSkin=Style.Skin(control, C.body, { corner=9, edge=C.border, shine=0.22, shade=0.22 })
+    local studioHover,studioPress
+    function row:UseStudioChrome()
+        if self.studioChrome then return end
+        controlSkin:SetAlpha(0)
+        self.studioChrome=Style.Plate(control,"studioControl",{corner=7})
+        studioHover,studioPress=Style.PlateFeedback(self.studioChrome)
+    end
     local function ChoiceLabel(owner)
         if not fontSamples then return Style.Text(owner,"",12,C.text) end
         -- Never bind samples to Style/Theme; they have a face of their own.
@@ -1328,7 +1303,35 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     valueText:SetPoint("LEFT", control, "LEFT", 9, 0)
     valueText:SetPoint("RIGHT", control, "RIGHT", -25, 0)
     valueText:SetJustifyH("LEFT")
+    local arrow = control:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Header\\FoldDown.png")
+    arrow:SetSize(17, 17)
+    arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0)
+    Chrome.Sharp(arrow)
     Widgets.AttachModified(row, control, onReset)
+    -- Preserve the normal dropdown appearance, but studio controls must
+    -- never show its old rectangular wash or generic press mask.
+    local normalHover = Style.Fill(control, C.goldDim)
+    normalHover:SetAlpha(0)
+    local hover={}
+    function hover:GetAlpha()return (studioHover or normalHover):GetAlpha()end
+    function hover:SetAlpha(value)(studioHover or normalHover):SetAlpha(value)end
+    control:SetScript("OnEnter", function()
+        Motion.Fade(hover, 0.18, Motion.Duration("quick"))
+    end)
+    control:SetScript("OnLeave", function()
+        Motion.Fade(hover, 0, Motion.Duration("quick"))
+    end)
+    Widgets.PressFeedback(control, hover,{flashFactory=function()
+        if studioPress then return studioPress end
+        return Style.SkinMask(control,C.gold,"shine","OVERLAY",-1,9,2)
+    end})
+    control:HookScript("OnDisable",function()
+        if studioHover then
+            Motion.Stop(hover,0)
+            if control._duelsPressFlash then Motion.Stop(control._duelsPressFlash,0) end
+        end
+    end)
     ns.Tooltips.Bind(control, function()
         return { title = RowText(row,caption),
             detail = RowText(row,row.available and detail or
@@ -1417,7 +1420,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         Render()
     end)
     popup:SetScript("OnHide", function()
-        control:SetChoiceOpen(false)
         if openChoicePopup == popup then openChoicePopup = nil end
         if clickCatcher then clickCatcher:Hide() end
     end)
@@ -1455,7 +1457,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         openChoicePopup = popup
         ChoiceCatcher():Show()
         popup:Show()
-        control:SetChoiceOpen(true)
     end)
     function row:SetChoices(choices, selected, displayOverride)
         self.allChoices=grouped and (choices or {}) or nil
@@ -1537,14 +1538,15 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
     track:SetColorTexture(unpack(C.track))
     track:SetPoint("LEFT", slider, "LEFT")
     track:SetPoint("RIGHT", slider, "RIGHT")
-    track:SetHeight(4)
+    track:SetHeight(2)
     local filled = slider:CreateTexture(nil, "ARTWORK")
     filled:SetColorTexture(unpack(C.gold))
     filled:SetPoint("LEFT", track, "LEFT")
-    filled:SetHeight(4)
+    filled:SetHeight(2)
     local thumb = slider:CreateTexture(nil, "OVERLAY")
-    Style.ControlArt(thumb,59,33,12,12,texPath.."SliderThumb.tga")
-    thumb:SetSize(12, 12)
+    thumb:SetTexture(texPath .. "SliderThumb.tga")
+    thumb:SetSize(14, 14)
+    Chrome.Sharp(thumb)
     slider:SetThumbTexture(thumb)
     local percent = Style.Text(row, "100%", 12, C.text)
     percent:SetPoint("LEFT", slider, "RIGHT", 9, 0)
@@ -1560,7 +1562,6 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
             math.floor(v / step + 0.5) * step))
         filled:SetWidth(math.max(1, slider:GetWidth() *
             (clean - minVal) / (maxVal - minVal)))
-        filled:SetShown(clean>minVal)
         percent:SetText(formatValue and formatValue(clean) or
             (math.floor(clean * 100 + 0.5) .. "%"))
         return clean
@@ -1635,12 +1636,6 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
     function row:RefreshColors()
         track:SetColorTexture(unpack(C.track))
         filled:SetColorTexture(unpack(C.gold))
-        if CreateColor and track.SetGradient and filled.SetGradient then
-            track:SetColorTexture(1,1,1,1)
-            track:SetGradient("VERTICAL",CreateColor(.16,.15,.14,1),CreateColor(.36,.34,.31,1))
-            filled:SetColorTexture(1,1,1,1)
-            filled:SetGradient("VERTICAL",CreateColor(.63,.30,.055,1),CreateColor(1,.83,.33,1))
-        end
         self.resetIcon:SetVertexColor(unpack(C.gold))
     end
     function row:LayoutForWidth(width, compact, fullWidth)
