@@ -46,6 +46,10 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("accent:SetAllPoints(icon)",style)
         self.assertIn("studioBorder=StudioRainbow(surface)",style)
         self.assertIn("local function StudioRainbow(surface)",style)
+        self.assertIn("local strips=recordsRimStrips",style)
+        self.assertIn('MenuTexture(ring,RECORDS_SELECTED,"OVERLAY",0)',style)
+        self.assertIn("MenuUV(tex,1+x,1+y,sw,h,256,128)",style)
+        self.assertNotIn("local x,y=w*.055,h*.11",style)
         self.assertIn('accent:SetBlendMode("BLEND")',style)
         self.assertNotIn("studioSweep",style)
         self.assertIn("local selected,hover=Relief(0),Relief(1,true)",style)
@@ -87,10 +91,8 @@ class RecordsSidebar(unittest.TestCase):
     def test_transient_rim_never_paints_center(self):
         import re
         style=(A/"UI/Style.lua").read_text()
-        body=style.split("local function Relief(level,edgeOnly)",1)[1]
-        body=body.split("local selected,hover=",1)[0]
-        block=body.split("local strips={",1)[1].split("}",1)[0]
-        strips=[tuple(map(int,m)) for m in re.findall(r"\{(\d+),(\d+),(\d+),(\d+)\}",body.split("local strips={",1)[1].split("local regions=",1)[0])]
+        body=style.split("local recordsRimStrips={",1)[1].split("local function StudioRainbow",1)[0]
+        strips=[tuple(map(int,m)) for m in re.findall(r"\{(\d+),(\d+),(\d+),(\d+)\}",body)]
         self.assertEqual(len(strips),4)
         pixels=set()
         for x,y,w,h in strips:

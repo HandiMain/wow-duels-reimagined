@@ -1445,15 +1445,22 @@ do
         if ns.Chrome then ns.Chrome.Sharp(texture) end
         return true,w/h,w,h
     end
-    -- Studio's thin, inset rainbow rim is entirely separate from the
-    -- selected plate. Native gradient strips leave the fabric untouched.
+    -- One rim definition for hover, press and Studio. All coordinates
+    -- are relative to the same 225x72 selected-row sampling rectangle.
+    local recordsRimStrips={
+        {0,0,225,12},
+        {0,60,225,12},
+        {0,12,14,48},
+        {211,12,14,48},
+    }
+    -- Studio colors the existing row relief, including its chamfered
+    -- corners. No inset rectangle or independently sized border.
     local function StudioRainbow(surface)
         local ring=CreateFrame("Frame",nil,surface)
         ring:EnableMouse(false);ring:SetAllPoints(surface);ring:SetAlpha(0)
         local stops={{1,.37,.38},{1,.76,.35},{.55,.88,.46},{.34,.81,.91},{.58,.50,.96},{.91,.40,.73}}
         local samples,segments={},{}
         local count=180
-        -- Cache colors once; the shared motion tick does not allocate tables.
         for i=0,count-1 do
             local q=i*#stops/count
             local j=math.floor(q)
@@ -1462,11 +1469,22 @@ do
             local r,g,bl=a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f
             samples[i]={r,g,bl,color=CreateColor and CreateColor(r,g,bl,1) or nil}
         end
-        for i=1,12 do
-            local tex=ring:CreateTexture(nil,"OVERLAY")
-            tex:SetColorTexture(1,1,1,1)
-            segments[i]={tex=tex,first=0,last=0}
+        local function Slice(spec,part,parts,vertical,reverse)
+            local x,y,w,h=unpack(spec)
+            local sw=w/parts
+            x=x+(part-1)*sw
+            local tex=MenuTexture(ring,RECORDS_SELECTED,"OVERLAY",0)
+            MenuUV(tex,1+x,1+y,sw,h,256,128)
+            if tex.SetDesaturated then tex:SetDesaturated(true) end
+            tex:SetBlendMode("BLEND")
+            segments[#segments+1]={tex=tex,x=x,y=y,w=sw,h=h,
+                vertical=vertical,reverse=reverse,first=0,last=0}
         end
+        local top,bottom,left,right=unpack(recordsRimStrips)
+        for i=1,5 do Slice(top,i,5,false,false) end
+        Slice(right,1,1,true,true)
+        for i=5,1,-1 do Slice(bottom,i,5,false,true) end
+        Slice(left,1,1,true,false)
         local phase=0
         local function Sample(n)return samples[n%count] end
         function ring:Paint(p)
@@ -1475,6 +1493,7 @@ do
                 local a,b=Sample(s.first-phase),Sample(s.last-phase)
                 if s.reverse then a,b=b,a end
                 if s.tex.SetGradient and a.color and b.color then
+                    s.tex:SetVertexColor(1,1,1,1)
                     s.tex:SetGradient(s.vertical and "VERTICAL" or "HORIZONTAL",a.color,b.color)
                 else
                     s.tex:SetVertexColor((a[1]+b[1])*.5,(a[2]+b[2])*.5,(a[3]+b[3])*.5,1)
@@ -1486,27 +1505,17 @@ do
         local function Fit()
             local w,h=surface:GetWidth(),surface:GetHeight()
             if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
-            local x,y=w*.055,h*.11
-            local bw,bh=w-2*x,h-2*y
-            local thick=math.min(2,math.max(.5,h*.045),bw*.2,bh*.2)
-            local side=bh-2*thick
-            local span=bw/5
-            local perimeter=2*(bw+side)
+            local perimeter=2*(w+h*48/72)
             local distance=0
-            local function Place(i,px,py,sw,sh,length,vertical,reverse)
-                local s=segments[i]
+            for _,s in ipairs(segments) do
+                local sw,sh=w*s.w/225,h*s.h/72
                 s.tex:ClearAllPoints()
-                s.tex:SetPoint("TOPLEFT",surface,"TOPLEFT",px,-py)
+                s.tex:SetPoint("TOPLEFT",surface,"TOPLEFT",w*s.x/225,-h*s.y/72)
                 s.tex:SetSize(sw,sh)
                 s.first=math.floor(count*distance/perimeter+.5)
-                distance=distance+length
+                distance=distance+(s.vertical and sh or sw)
                 s.last=math.floor(count*distance/perimeter+.5)
-                s.vertical,s.reverse=vertical,reverse
             end
-            for i=1,5 do Place(i,x+(i-1)*span,y,span,thick,span,false,false) end
-            Place(6,x+bw-thick,y+thick,thick,side,side,true,true)
-            for i=1,5 do Place(6+i,x+bw-i*span,y+bh-thick,span,thick,span,false,true) end
-            Place(12,x,y+thick,thick,side,side,true,false)
             ring:Paint(phase)
         end
         surface:HookScript("OnSizeChanged",Fit)
@@ -1529,12 +1538,7 @@ do
             end
             -- Reuse only the actual metal rim for transient illumination.
             -- Leave the entire center transparent: no second cloth/face wash.
-            local strips={
-                {0,0,225,12},
-                {0,60,225,12},
-                {0,12,14,48},
-                {211,12,14,48},
-            }
+            local strips=recordsRimStrips
             local regions={}
             for i,spec in ipairs(strips) do
                 local x,y,w,h=unpack(spec)

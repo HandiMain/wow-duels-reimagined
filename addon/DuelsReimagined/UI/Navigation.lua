@@ -351,7 +351,7 @@ local function StudioAccent(button,visual)
         local r,g,b=border:Paint(phase)
         accent:SetVertexColor(r,g,b,1)
         accent:SetAlpha(.88)
-        border:SetAlpha(.92)
+        border:SetAlpha(1)
     end
     local function Refresh()
         if not Window.frame:IsVisible() or not button:IsVisible() or ns.Settings.Get("reduceMotion") then Stop();return end

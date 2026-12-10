@@ -14,6 +14,10 @@ local function frame(width,height)
     function f:EnableMouse()end
     function f:SetAllPoints()end
     function f:SetColorTexture()end
+    function f:SetTexture(path)self.path=path end
+    function f:SetTexCoord(a,b,c,d)self.uv={a,b,c,d} end
+    function f:SetDesaturated(v)self.desaturated=v end
+    function f:SetBlendMode(v)self.blend=v end
     function f:SetVertexColor(r,g,b,a)self.rgb={r,g,b,a} end
     function f:SetGradient(direction,a,b)self.direction=direction;self.colors={a,b} end
     function f:SetSize(w,h)self.width,self.height=w,h end
@@ -42,9 +46,19 @@ _G.CreateFrame=function()return frame()end
 _G.CreateColor=function(r,g,b,a)return {r,g,b,a}end
 local compile=loadstring or load
 local style=read("addon/DuelsReimagined/UI/Style.lua")
-local a=assert(style:find("local function StudioRainbow(",1,true))
+local a=assert(style:find("local recordsRimStrips={",1,true))
 local b=assert(style:find("function Style.RecordsMenuButton(",a,true))
-local makeRing=assert(compile("local ReadableNumber=function(v)return type(v)=='number' end;\n"..style:sub(a,b-1).."\nreturn StudioRainbow"))()
+local prefix=[[
+local ReadableNumber=function(v)return type(v)=="number" end
+local RECORDS_SELECTED="RecordsSelected.png"
+local function MenuTexture(parent,path)
+    local t=parent:CreateTexture();t:SetTexture(path);return t
+end
+local function MenuUV(t,x,y,w,h,aw,ah)
+    t:SetTexCoord(x/aw,(x+w)/aw,y/ah,(y+h)/ah)
+end
+]]
+local makeRing=assert(compile(prefix..style:sub(a,b-1).."\nreturn StudioRainbow"))()
 local surface=frame()
 local ring=makeRing(surface)
 local function rgbEqual(a,b)
@@ -55,7 +69,13 @@ local function checkRim()
     for i,t in ipairs(ring.textures) do
         assert(t.x>=0 and t.y>=0 and t.width>0 and t.height>0)
         assert(t.x+t.width<=surface.width+.00001 and t.y+t.height<=surface.height+.00001)
-        assert(t.width<=2 or t.height<=2)
+        assert(t.path=="RecordsSelected.png" and t.desaturated and t.blend=="BLEND")
+        local u=t.uv
+        near(t.x/surface.width,(u[1]*256-1)/225)
+        near(t.y/surface.height,(u[3]*128-1)/72)
+        near(t.width/surface.width,(u[2]-u[1])*256/225)
+        near(t.height/surface.height,(u[4]-u[3])*128/72)
+        assert(t.width/surface.width<=14/225+.00001 or t.height/surface.height<=12/72+.00001)
         assert(not(t.x<surface.width/2 and t.x+t.width>surface.width/2 and t.y<surface.height/2 and t.y+t.height>surface.height/2))
         local following=ring.textures[i%12+1]
         local tail=t.colors[i>=6 and i<=11 and 1 or 2]
@@ -88,7 +108,7 @@ local function clear()
     near(visual.accent.alpha,0);near(ring.alpha,0);near(visual.selected.alpha,1)
 end
 local function step(dt)local tick=assert(driver:GetScript("OnUpdate"));tick(driver,dt)end
-state(1);near(ring.alpha,.92);near(visual.accent.alpha,.88)
+state(1);near(ring.alpha,1);near(visual.accent.alpha,.88)
 local initial=visual.accent.rgb
 step(1);assert(math.abs(visual.accent.rgb[2]-initial[2])>.01)
 step(5);rgbEqual(initial,visual.accent.rgb)
@@ -103,4 +123,4 @@ button.visible=false;button:Fire("OnHide");state(0);clear()
 button.visible=true;button:Fire("OnShow");state(1)
 Window.rail:Fire("OnHide");state(0);clear()
 assert(not driver:GetScript("OnUpdate"))
-print("PASS: rainbow rim geometry, joined gradient endpoints, fallback, six-second loop, selected layer independence, hide and Reduce Motion cleanup")
+print("PASS: shared hover/selected UV alignment, rainbow continuity, fallback, six-second loop, selected layer independence, hide and Reduce Motion cleanup")
