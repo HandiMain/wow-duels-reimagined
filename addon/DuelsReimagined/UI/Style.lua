@@ -2075,33 +2075,37 @@ do
         end
         return f
     end
-    -- The card owns one continuous rim. The header face is only the
-    -- extracted interior color ramp, with transparent rounded top corners.
-    -- Its existing native seam is the sole divider between title and rows.
+    -- One uninterrupted header image owns the top corners, the gold
+    -- upper rim and the divider. The body rim begins at its bottom edge.
+    -- No sliced joins or second card border are drawn over the heading.
     function Style.CommandCardSkin(card,band)
         if card.commandCard then return end
         if card.optionsPlate then card.optionsPlate:SetShown(false) end
         if card.optionsFace then card.optionsFace:Hide() end
-        if card.optionsSeam then card.optionsSeam:Show() end
+        if card.optionsSeam then card.optionsSeam:Hide() end
+
         local fill=Style.Fill(card,{.055,.054,.049,1})
-        fill:ClearAllPoints();fill:SetPoint("TOPLEFT",band,"BOTTOMLEFT",2,0)
+        fill:ClearAllPoints()
+        fill:SetPoint("TOPLEFT",band,"BOTTOMLEFT",2,0)
         fill:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-3,3)
-        local function HeaderFace(x,w)
-            local tex=card:CreateTexture(nil,"ARTWORK",nil,0)
-            tex:SetTexture(PLATE_ROOT.."CommandCenterEdges.png")
-            tex:SetTexCoord((x+.5)/256,(x+w-.5)/256,80.5/128,117.5/128)
-            if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
-            return tex
-        end
-        local left=HeaderFace(0,12)
-        local middle=HeaderFace(12,40)
-        local right=HeaderFace(52,12)
-        left:SetPoint("TOPLEFT",card,"TOPLEFT")
-        left:SetPoint("BOTTOMLEFT",band,"BOTTOMLEFT",-1,0);left:SetWidth(12)
-        right:SetPoint("TOPRIGHT",card,"TOPRIGHT")
-        right:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",1,0);right:SetWidth(12)
-        middle:SetPoint("TOPLEFT",left,"TOPRIGHT");middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
-        card.commandRim=Style.Plate(card,"commandCard",{corner=12,center=false,layer="ARTWORK",sublevel=2})
+
+        local header=PolishPart(card,244,80,462,40,"ARTWORK",0)
+        header:SetPoint("TOPLEFT",card,"TOPLEFT")
+        header:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",1,0)
+
+        local bl=Part(card,0,196,12,12,"ARTWORK",2,true)
+        local br=Part(card,52,196,12,12,"ARTWORK",2,true)
+        bl:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT");bl:SetSize(12,12)
+        br:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT");br:SetSize(12,12)
+        local bottom=Part(card,12,196,40,12,"ARTWORK",2,true)
+        bottom:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT")
+        bottom:SetPoint("TOPRIGHT",br,"TOPLEFT")
+        local sideL=Part(card,0,180,12,4,"ARTWORK",2,true)
+        local sideR=Part(card,52,180,12,4,"ARTWORK",2,true)
+        sideL:SetPoint("TOPLEFT",header,"BOTTOMLEFT")
+        sideL:SetPoint("BOTTOMLEFT",bl,"TOPLEFT");sideL:SetWidth(12)
+        sideR:SetPoint("TOPRIGHT",header,"BOTTOMRIGHT")
+        sideR:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT");sideR:SetWidth(12)
         card.commandCard=true
     end
 
