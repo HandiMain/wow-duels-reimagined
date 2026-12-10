@@ -124,7 +124,7 @@ end
 local function BuildRow(i)
     local f=CreateFrame("Frame",nil,panel)
     f:SetSize(300,33);f:EnableMouse(false);f:Hide()
-    local back=f:CreateTexture(nil,"BACKGROUND");back:SetAllPoints(f);back:SetColorTexture(.19,.12,.06,.86)
+    local back=f:CreateTexture(nil,"BACKGROUND");back:SetAllPoints(f);back:SetColorTexture(.075,.065,.055,.94)
     f.back=back
     Style.Plate(f,"cardBody",{corner=9})
     f.icon=f:CreateTexture(nil,"ARTWORK");f.icon:SetSize(25,25);f.icon:SetPoint("LEFT",f,"LEFT",5,0)
@@ -182,7 +182,7 @@ local function PaintRow(f,v,i,previous)
     if v.resolved then f.mark:Hide();f.check:Show()
     else f.check:Hide();f.mark:Show() end
     f.detail:SetText(Display(v,v.resolved and "title" or "detail"))
-    f.back:SetColorTexture(v.resolved and .10 or .19,v.resolved and .22 or .12,v.resolved and .09 or .06,.86)
+    f.back:SetColorTexture(.075,v.resolved and .14 or .065,v.resolved and .065 or .055,.94)
     f:Show()
     if changed then
         M.Stop(f)

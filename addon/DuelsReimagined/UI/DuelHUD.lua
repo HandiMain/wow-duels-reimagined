@@ -33,42 +33,43 @@ local ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local PREMIUM="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPremiumParts.png"
 local HEALTH_FILL="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthFill.png"
 local HEALTH_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthMask.png"
--- Each cell contains ONE piece, not a flattened window. Chrome, content
--- and interactive controls have independent anchors and lifetimes.
+-- Concept 06: independent rounded glass corners, rails and controls.
+local prestigeArt={
+    topLeft={0,0,16,16},topRight={16,0,16,16},
+    bottomLeft={32,0,16,16},bottomRight={48,0,16,16},
+    topEdge={0,16,16,16},bottomEdge={16,16,16,16},
+    sideEdge={32,16,16,16},rightEdge={48,16,16,16},
+    bodyFill={64,0,16,16},headerFace={64,0,16,16},
+    challenge={0,40,40,16},selected={42,40,40,16},normal={84,40,40,16}}
+-- Native health track, timer and red forfeit retain the original artwork.
 local premiumArt={
-    topLeft={2,2,70,74},topRight={76,2,70,74},
-    bottomLeft={150,2,85,69},bottomRight={239,2,85,69},
-    topEdge={330,2,160,17},sideEdge={2,82,20,320},bottomEdge={330,23,160,26},
-    gem={496,2,130,57},headerFace={330,54,320,46},bodyFill={430,292,32,160},
-    timerFace={26,82,142,76},timerBlade={172,82,103,32},statRow={26,163,619,56},
-    normal={26,224,280,64},selected={310,224,280,64},red={594,224,280,64},
-    healthTrack={26,292,284,38}}
+    timerFace={26,82,142,76},timerBlade={172,82,103,32},
+    red={594,224,280,64},healthTrack={26,292,284,38}}
 local art={swords={410,0,30,30},
     playerRing={342,238,48,48},enemyRing={396,238,48,48}}
 local function Place(f,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",f:GetParent(),"TOPLEFT",x,-y);f:SetSize(w,h)
 end
 local function Region(t,key,flip)
-    local premium=premiumArt[key]
-    local a=premium or assert(art[key]);local atlasWidth=premium and 1024 or 512
-    t:SetTexture(premium and PREMIUM or ATLAS)
+    local prestige,premium=prestigeArt[key],premiumArt[key]
+    local a=prestige or premium or assert(art[key])
+    local atlasWidth,atlasHeight=prestige and 128 or premium and 1024 or 512,prestige and 64 or 512
+    t:SetTexture(prestige and "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\MinimalPrestigeParts.png" or premium and PREMIUM or ATLAS)
     if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
     if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
     local left,right=(a[1]+.5)/atlasWidth,(a[1]+a[3]-.5)/atlasWidth
-    t:SetTexCoord(flip and right or left,flip and left or right,(a[2]+.5)/512,(a[2]+a[4]-.5)/512)
+    t:SetTexCoord(flip and right or left,flip and left or right,(a[2]+.5)/atlasHeight,(a[2]+a[4]-.5)/atlasHeight)
 end
 local function Artwork(key,x,y,w,h,layer,flip)
     local t=surface:CreateTexture(nil,layer or "ARTWORK");Region(t,key,flip);Place(t,x,y,w,h);return t
 end
--- Expanded body: independent plain material, left/right rails, bottom rail,
--- four corner pieces (upper pair on headerLayer) and lower jewel.
-local fill=Artwork("bodyFill",8,29,WIDTH-16,273,"BACKGROUND")
-local leftRail=Artwork("sideEdge",1,25,10,266,"BORDER")
-local rightRail=Artwork("sideEdge",WIDTH-11,25,10,266,"BORDER",true)
-local bottomRail=Artwork("bottomEdge",25,297,WIDTH-50,12,"BORDER")
-local bottomLeft=Artwork("bottomLeft",0,278,38,31,"ARTWORK")
-local bottomRight=Artwork("bottomRight",WIDTH-38,278,38,31,"ARTWORK")
-local gem=Artwork("gem",WIDTH/2-20,294,40,16,"OVERLAY")
+-- Fixed corner proportions; only the straight spans follow adaptive height.
+local fill=Artwork("bodyFill",16,16,WIDTH-32,HEIGHT-32,"BACKGROUND")
+local leftRail=Artwork("sideEdge",0,16,16,HEIGHT-32,"BORDER")
+local rightRail=Artwork("rightEdge",WIDTH-16,16,16,HEIGHT-32,"BORDER")
+local bottomRail=Artwork("bottomEdge",16,HEIGHT-16,WIDTH-32,16,"BORDER")
+local bottomLeft=Artwork("bottomLeft",0,HEIGHT-16,16,16,"ARTWORK")
+local bottomRight=Artwork("bottomRight",WIDTH-16,HEIGHT-16,16,16,"ARTWORK")
 local content=CreateFrame("Frame",nil,body)
 content:SetPoint("TOPLEFT",body,"TOPLEFT");content:SetSize(WIDTH,HEIGHT)
 local timerGroup=CreateFrame("Frame",nil,content)
@@ -102,7 +103,8 @@ local function Action(value,x,y,w,h,fn,red)
     b.label=label;b.selected=false;b.usable=true
     -- No alpha animation on the whole widget: the source art stays opaque.
     b.Paint=function()
-        Region(t,b.selected and "selected" or not b.usable and "normal" or red and "red" or "normal")
+        local normal=value=="Challenge Target" and "challenge" or "normal"
+        Region(t,b.selected and "selected" or not b.usable and normal or red and "red" or normal)
         local v=not b.usable and not b.selected and .88 or b.pressed and .78 or b.hovered and b.usable and 1 or .98
         t:SetVertexColor(v,v,v,1)
         label:SetTextColor(unpack((b.usable or b.selected) and C.text or C.muted))
@@ -136,28 +138,31 @@ local function MatchUnit(id)
         if Plain(UnitGUID,unit)==id.guid then return unit end
     end
 end
--- Folded mode has its own continuous copper nine-slice, shared with the
--- main window. The expanded top corners are hidden, not cut in half.
+-- Folded mode has a complete independent nine-piece glass rim.
 surface=root
 local foldedTrim=CreateFrame("Frame",nil,root)
 Place(foldedTrim,0,0,WIDTH,FOLDED_HEIGHT)
 foldedTrim:EnableMouse(false)
 surface=foldedTrim
--- Opaque backing and uninterrupted burgundy face fill the entire copper rim.
--- Both belong to the folded frame, below its nine-slice, not to the title.
-local foldedBacking=foldedTrim:CreateTexture(nil,"BACKGROUND")
-foldedBacking:SetColorTexture(.10,.018,.010,1)
-Place(foldedBacking,3,3,WIDTH-6,FOLDED_HEIGHT-6)
-local foldedFace=Artwork("headerFace",3,3,WIDTH-6,FOLDED_HEIGHT-6,"ARTWORK")
-foldedFace:SetDrawLayer("BACKGROUND",1)
-S.Plate(foldedTrim,"shellCopper",{corner=12,layer="ARTWORK",sublevel=1})
+do
+    Artwork("bodyFill",16,16,WIDTH-32,FOLDED_HEIGHT-32,"BACKGROUND")
+    Artwork("topEdge",16,0,WIDTH-32,16,"BORDER")
+    Artwork("bottomEdge",16,FOLDED_HEIGHT-16,WIDTH-32,16,"BORDER")
+    Artwork("sideEdge",0,16,16,FOLDED_HEIGHT-32,"BORDER")
+    Artwork("rightEdge",WIDTH-16,16,16,FOLDED_HEIGHT-32,"BORDER")
+    Artwork("topLeft",0,0,16,16,"ARTWORK")
+    Artwork("topRight",WIDTH-16,0,16,16,"ARTWORK")
+    Artwork("bottomLeft",0,FOLDED_HEIGHT-16,16,16,"ARTWORK")
+    Artwork("bottomRight",WIDTH-16,FOLDED_HEIGHT-16,16,16,"ARTWORK")
+end
 foldedTrim:Hide()
 surface=headerLayer
-local expandedFace=Artwork("headerFace",8,6,WIDTH-16,28,"BACKGROUND")
+local expandedFace=Artwork("headerFace",16,16,WIDTH-32,19,"BACKGROUND")
 local expandedTop={
-    Artwork("topEdge",25,1,WIDTH-50,8,"BORDER"),
-    Artwork("topLeft",0,0,28,30,"ARTWORK"),
-    Artwork("topRight",WIDTH-28,0,28,30,"ARTWORK"),
+    Artwork("topEdge",16,0,WIDTH-32,16,"BORDER"),
+    Artwork("topLeft",0,0,16,16,"ARTWORK"),
+    Artwork("topRight",WIDTH-16,0,16,16,"ARTWORK"),
+    Rect(16,35,WIDTH-32,1,.48,.32,.16,.65),
 }
 local header=CreateFrame("Frame",nil,headerLayer)
 Place(header,0,0,230,35);header:EnableMouse(true);header:RegisterForDrag("LeftButton")
@@ -181,7 +186,7 @@ Place(foldButton,258,6,22,22)
 local close=ns.Header.CreateHUDButton(headerLayer,"Close",22)
 Place(close,282,6,22,22)
 close:SetScript("OnClick",function()Settings.Set("duelHUDEnabled",false)end)
--- Presentation-only accents follow the existing HUD state. The copper
+-- Presentation-only accents follow the existing HUD state. The glass
 -- skin, content, hit targets and adaptive layout are never repainted.
 local reactiveKey={}
 local reactiveParts={}
@@ -571,13 +576,12 @@ local function AlignPreparation()
 end
 local function ApplyHeight(height)
     root:SetHeight(height);body:SetHeight(height)
-    Place(fill,8,29,WIDTH-16,math.max(1,height-37))
-    Place(leftRail,1,25,10,math.max(1,height-44))
-    Place(rightRail,WIDTH-11,25,10,math.max(1,height-44))
-    Place(bottomRail,25,height-13,WIDTH-50,12)
-    Place(bottomLeft,0,height-32,38,31)
-    Place(bottomRight,WIDTH-38,height-32,38,31)
-    Place(gem,WIDTH/2-20,height-16,40,16)
+    Place(fill,16,16,WIDTH-32,math.max(1,height-32))
+    Place(leftRail,0,16,16,math.max(1,height-32))
+    Place(rightRail,WIDTH-16,16,16,math.max(1,height-32))
+    Place(bottomRail,16,height-16,WIDTH-32,16)
+    Place(bottomLeft,0,height-16,16,16)
+    Place(bottomRight,WIDTH-16,height-16,16,16)
     -- Hide content during growth until its bottom lane fits. On shrink the
     -- new, shorter content already fits. No clipping or protruding controls.
     content:SetShown(not folded and layoutHeight~=nil and height>=layoutHeight-.01)

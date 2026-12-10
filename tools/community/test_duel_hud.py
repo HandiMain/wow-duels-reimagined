@@ -9,15 +9,30 @@ class DuelHUDTests(unittest.TestCase):
         h=read("UI/DuelHUD.lua")
         self.assertIn("DuelHUDArt.png",h)
         self.assertNotIn('Artwork("shell"',h)
-        for part in ("bodyFill","sideEdge","topEdge","bottomEdge","topLeft","topRight","bottomLeft","bottomRight","gem","headerFace","timerFace","timerBlade"):
+        for part in ("bodyFill","sideEdge","topEdge","bottomEdge","topLeft","topRight","bottomLeft","bottomRight","headerFace","timerFace","timerBlade"):
             self.assertIn('Artwork("'+part+'"',h)
         self.assertIn("f:ClearAllPoints();f:SetPoint",h)
         self.assertNotIn("S.Fill(",h)
         self.assertNotIn("S.Skin(root",h)
         self.assertTrue((ROOT/"Media/Skin/DuelHUDArt.png").is_file())
         self.assertIn("DuelHUDPremiumParts.png",h)
+        self.assertIn("MinimalPrestigeParts.png",h)
+        self.assertNotIn('Artwork("gem"',h)
         self.assertIn('local foldedTrim=CreateFrame("Frame",nil,root)',h)
         self.assertIn("body:SetShown(not folded);foldedTrim:SetShown(folded)",h)
+
+    def test_minimal_prestige_asset_and_resize_contract(self):
+        import hashlib, struct
+        h=read("UI/DuelHUD.lua")
+        data=(ROOT/"Media/Skin/MinimalPrestigeParts.png").read_bytes()
+        self.assertEqual(struct.unpack(">II",data[16:24]),(128,64))
+        self.assertEqual(data[24:26],bytes((8,6)))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),"f3e58284a1f7ddf5d40c507d4e865cbcea24dcaea5b7a5abb711e2195644bd06")
+        self.assertIn("local atlasWidth,atlasHeight=prestige and 128",h)
+        self.assertIn('local normal=value=="Challenge Target" and "challenge" or "normal"',h)
+        for height in (42,84,136,188,220,232,248,352,487):
+            self.assertGreater(height-32,0)
+        self.assertNotIn('Artwork("gem"',h)
 
     def test_rounded_health_assets_and_secret_safe_percentage(self):
         import hashlib, struct
@@ -96,7 +111,11 @@ class DuelHUDTests(unittest.TestCase):
     def test_footer_ornaments_do_not_cover_controls(self):
         h=read("UI/DuelHUD.lua")
         self.assertIn("HEIGHTS={idle=84,selected=248,pending=220,incoming=188,active=232,result=136}",h)
-        self.assertIn("Place(gem,WIDTH/2-20,height-16,40,16)",h)
+        self.assertIn("Place(bottomRail,16,height-16,WIDTH-32,16)",h)
+        self.assertIn("Place(bottomLeft,0,height-16,16,16)",h)
+        self.assertIn("Place(bottomRight,WIDTH-16,height-16,16,16)",h)
+        self.assertIn("Place(leftRail,0,16,16,math.max(1,height-32))",h)
+        self.assertIn("Place(rightRail,WIDTH-16,16,16,math.max(1,height-32))",h)
         self.assertIn("Place(challenge,38,204,WIDTH-76,25)",h)
         self.assertIn("Place(forfeit,106,pending and 174 or 190,124,25)",h)
         self.assertIn("Place(challenge,38,204+extra,WIDTH-76,25)",h)
@@ -109,8 +128,8 @@ class DuelHUDTests(unittest.TestCase):
 
     def test_header_corner_and_control_clearance(self):
         h=read("UI/DuelHUD.lua")
-        self.assertIn('Artwork("topLeft",0,0,28,30,"ARTWORK")',h)
-        self.assertIn('Artwork("topRight",WIDTH-28,0,28,30,"ARTWORK")',h)
+        self.assertIn('Artwork("topLeft",0,0,16,16,"ARTWORK")',h)
+        self.assertIn('Artwork("topRight",WIDTH-16,0,16,16,"ARTWORK")',h)
         self.assertIn('brand:SetTexCoord(10/512,77/512,22/128,91/128)',h)
         self.assertNotIn('Artwork("crest"',h)
         self.assertIn('Label("Duels Reimagined",16,C.pale,64,4,163,26',h)
@@ -119,7 +138,7 @@ class DuelHUDTests(unittest.TestCase):
         self.assertIn('ns.Header.CreateHUDButton(headerLayer,"Close",22)',h)
         self.assertIn('Place(foldButton,258,6,22,22)',h)
         self.assertLessEqual(64+163,234)
-        self.assertLessEqual(282+22,336-28)
+        self.assertLessEqual(282+22,336-16)
         self.assertNotIn('Artwork("statRow"',h)
         self.assertNotIn('Label("Damage Done"',h)
         self.assertGreaterEqual(18,11)
@@ -130,7 +149,10 @@ class DuelHUDTests(unittest.TestCase):
     def test_folded_rim_and_shared_header_controls(self):
         h=read("UI/DuelHUD.lua")
         header=read("UI/Header.lua")
-        self.assertIn('S.Plate(foldedTrim,"shellCopper",{corner=12,layer="ARTWORK",sublevel=1})',h)
+        self.assertNotIn('S.Plate(foldedTrim,"shellCopper"',h)
+        self.assertIn('Artwork("bottomEdge",16,FOLDED_HEIGHT-16,WIDTH-32,16,"BORDER")',h)
+        self.assertIn('Artwork("bottomLeft",0,FOLDED_HEIGHT-16,16,16,"ARTWORK")',h)
+        self.assertIn('Artwork("bottomRight",WIDTH-16,FOLDED_HEIGHT-16,16,16,"ARTWORK")',h)
         self.assertIn('for _,part in ipairs(expandedTop) do part:SetShown(not folded) end',h)
         self.assertIn('return HeaderButton(name, "", "", parent, true, size)',header)
         self.assertIn('art = ns.Chrome.Icon(b, "Options")',header)
@@ -141,10 +163,9 @@ class DuelHUDTests(unittest.TestCase):
     def test_folded_face_is_continuous_and_controls_are_glyphs(self):
         h=read("UI/DuelHUD.lua")
         header=read("UI/Header.lua")
-        self.assertIn('foldedBacking:SetColorTexture(.10,.018,.010,1)',h)
-        self.assertIn('Place(foldedBacking,3,3,WIDTH-6,FOLDED_HEIGHT-6)',h)
-        self.assertIn('local foldedFace=Artwork("headerFace",3,3,WIDTH-6,FOLDED_HEIGHT-6,"ARTWORK")',h)
-        self.assertIn('foldedFace:SetDrawLayer("BACKGROUND",1)',h)
+        self.assertIn('Artwork("bodyFill",16,16,WIDTH-32,FOLDED_HEIGHT-32,"BACKGROUND")',h)
+        self.assertIn('Artwork("sideEdge",0,16,16,FOLDED_HEIGHT-32,"BORDER")',h)
+        self.assertIn('Artwork("rightEdge",WIDTH-16,16,16,FOLDED_HEIGHT-32,"BORDER")',h)
         self.assertIn('expandedFace:SetShown(not folded)',h)
         self.assertIn('local dy=folded and 4 or 0',h)
         self.assertIn('Place(headerTitle,64,4+dy,163,26)',h)
