@@ -1,6 +1,6 @@
 """Command Center geometry and ownership regression contracts (not WoW render tests)."""
 from pathlib import Path
-import hashlib, struct, unittest
+import hashlib, struct, unittest, zlib
 
 ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
 def read(path): return (ROOT/path).read_text(encoding="utf-8")
@@ -79,11 +79,15 @@ class CommandCenter(unittest.TestCase):
         s,o,w=read("UI/Style.lua"),read("UI/Options.lua"),read("UI/Widgets.lua")
         for marker in ('function Style.UtilityAction(', 'function Style.CommandScrollSkin(', 'function Style.CommandCardSkin('):
             self.assertIn(marker,s)
-        self.assertIn('card.optionsSeam:Hide()',s)
-        self.assertIn('PolishPart(band,244,80,16,40,"ARTWORK",0)',s)
-        self.assertIn('PolishPart(band,450,80,4,40,"ARTWORK",0)',s)
-        self.assertIn('PolishPart(band,690,80,16,40,"ARTWORK",0)',s)
-        self.assertIn('sideL:SetPoint("TOPLEFT",band,"BOTTOMLEFT",-1,0)',s)
+        self.assertIn('card.optionsSeam:Show()',s)
+        self.assertIn('local left=HeaderFace(0,12)',s)
+        self.assertIn('local middle=HeaderFace(12,40)',s)
+        self.assertIn('local right=HeaderFace(52,12)',s)
+        skin=s.split("function Style.CommandCardSkin(",1)[1].split("function Style.UtilityAction(",1)[0]
+        self.assertEqual(skin.count('Style.Plate('),1)
+        self.assertIn('Style.Plate(card,"commandCard",{corner=12,center=false,layer="ARTWORK",sublevel=2})',skin)
+        self.assertNotIn('sideL',skin)
+        self.assertNotIn('sideR',skin)
         self.assertIn('Style.UtilityAction(accessCard, "Reset icon positions")',o)
         self.assertIn('Style.UtilityAction(hudCard,"Reset widget position")',o)
         self.assertEqual(o.count('{command=true}'),2)
@@ -97,6 +101,33 @@ class CommandCenter(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">IIBB",data,16),(1024,512,8,6))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest(),
                          "61e72fd519bc03ae2de6faae0ae5b3e192b51bfc")
+
+    def test_category_plate_has_clean_corners_and_no_arrow(self):
+        s=read("UI/Style.lua")
+        button=s.split("function Style.CategoryButton(",1)[1].split("function Style.CategoryBanner(",1)[0]
+        self.assertNotIn('local arrow',button)
+        self.assertNotIn('arrow:SetShown',button)
+        self.assertIn('self.plate:SetShown(self.categorySelected)',button)
+        self.assertIn('seam:SetShown(not self.categorySelected)',button)
+        self.assertIn('commandSelected = { path=PLATE_ROOT .. "CommandCenterEdges.png"',s)
+        data=(ROOT/"Media/Skin/CommandCenterEdges.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(256,128,8,6))
+        offset=8
+        idat=[]
+        while offset<len(data):
+            size=struct.unpack_from(">I",data,offset)[0]
+            if data[offset+4:offset+8]==b"IDAT":
+                idat.append(data[offset+8:offset+8+size])
+            offset+=size+12
+        raw=zlib.decompress(b"".join(idat))
+        stride=256*4+1
+        self.assertEqual(len(raw),stride*128)
+        self.assertTrue(all(raw[y*stride]==0 for y in range(128)))
+        def alpha(x,y): return raw[y*stride+1+x*4+3]
+        for x,y in ((0,0),(243,0),(0,74),(243,74),(0,80),(63,80)):
+            self.assertEqual(alpha(x,y),0)
+        self.assertEqual(alpha(122,37),255)
+        self.assertEqual(alpha(32,100),255)
 
     def test_banner_icons_keep_the_native_atlas(self):
         s,o=read("UI/Style.lua"),read("UI/Options.lua")

@@ -636,7 +636,7 @@ local PLATES = {
     studioPrimary = { path=PLATE_ROOT .. "StudioButtons.png", w=120, h=120, cutX=32, cutY=32, atlasX=4, atlasY=132, atlasW=256, atlasH=256 },
     commandCard = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=12, cutY=12, atlasX=0, atlasY=144, atlasW=1024, atlasH=256 },
     commandBanner = { path=PLATE_ROOT .. "CommandCenterFinish.png", w=64, h=64, cutX=14, cutY=14, atlasX=72, atlasY=144, atlasW=1024, atlasH=256 },
-    commandSelected = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=244, h=75, cutX=23, cutY=20, atlasX=244, atlasY=0, atlasW=1024, atlasH=512 },
+    commandSelected = { path=PLATE_ROOT .. "CommandCenterEdges.png", w=244, h=75, cutX=23, cutY=20, atlasX=0, atlasY=0, atlasW=256, atlasH=128 },
     commandUtility = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=298, h=33, cutX=12, cutY=10, atlasX=244, atlasY=126, atlasW=1024, atlasH=512 },
     commandTrack = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=420, atlasY=170, atlasW=1024, atlasH=512 },
     commandThumb = { path=PLATE_ROOT .. "CommandCenterPolish.png", w=24, h=48, cutX=10, cutY=12, atlasX=456, atlasY=170, atlasW=1024, atlasH=512 },
@@ -1993,12 +1993,10 @@ do
     function Style.CategoryButton(parent,caption,slot)
         local b=Style.Action(parent,caption,"footer",{
             plate="commandSelected",plateCorner=12,studioFeedback=true,
-            fontSize=16,text=C.text,labelLeft=57,labelRight=25,minimumFont=9,refitOnText=true})
+            fontSize=16,text=C.text,labelLeft=57,labelRight=12,minimumFont=9,refitOnText=true})
         b.label:SetJustifyH("LEFT")
         b.glyph=Style.CategoryGlyph(b,slot,40,true)
         b.glyph:SetPoint("LEFT",b,"LEFT",11,0)
-        local arrow=Style.Text(b,">",23,C.gold)
-        arrow:SetPoint("RIGHT",b,"RIGHT",-12,0)
         local seam=b:CreateTexture(nil,"ARTWORK")
         seam:SetColorTexture(.75,.60,.37,.16)
         seam:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",14,0)
@@ -2014,7 +2012,7 @@ do
             -- PlateFeedback calls SetTint, which can restore texture alpha.
             -- Visibility, not alpha, is the selected plate's state contract.
             self.plate:SetShown(self.categorySelected)
-            arrow:SetShown(self.categorySelected);seam:SetShown(not self.categorySelected)
+            seam:SetShown(not self.categorySelected)
             wash:Hide()
         end
         b:HookScript("OnEnter",function(self) wash:SetShown(not self.categorySelected) end)
@@ -2077,36 +2075,33 @@ do
         end
         return f
     end
-    -- One rim per visible command card, exact sampled header gradient.
-    -- The existing Card and all row/input owners retain their behavior.
+    -- The card owns one continuous rim. The header face is only the
+    -- extracted interior color ramp, with transparent rounded top corners.
+    -- Its existing native seam is the sole divider between title and rows.
     function Style.CommandCardSkin(card,band)
         if card.commandCard then return end
         if card.optionsPlate then card.optionsPlate:SetShown(false) end
         if card.optionsFace then card.optionsFace:Hide() end
-        if card.optionsSeam then card.optionsSeam:Hide() end
-        -- The source header owns the complete top and both rounded corners;
-        -- body rim starts at the same seam. No second top edge beneath it.
+        if card.optionsSeam then card.optionsSeam:Show() end
         local fill=Style.Fill(card,{.055,.054,.049,1})
         fill:ClearAllPoints();fill:SetPoint("TOPLEFT",band,"BOTTOMLEFT",2,0)
         fill:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-3,3)
-        local left=PolishPart(band,244,80,16,40,"ARTWORK",0)
-        local middle=PolishPart(band,450,80,4,40,"ARTWORK",0)
-        local right=PolishPart(band,690,80,16,40,"ARTWORK",0)
+        local function HeaderFace(x,w)
+            local tex=card:CreateTexture(nil,"ARTWORK",nil,0)
+            tex:SetTexture(PLATE_ROOT.."CommandCenterEdges.png")
+            tex:SetTexCoord((x+.5)/256,(x+w-.5)/256,80.5/128,117.5/128)
+            if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+            return tex
+        end
+        local left=HeaderFace(0,12)
+        local middle=HeaderFace(12,40)
+        local right=HeaderFace(52,12)
         left:SetPoint("TOPLEFT",card,"TOPLEFT")
-        left:SetPoint("BOTTOMLEFT",band,"BOTTOMLEFT",-1,0);left:SetWidth(16)
+        left:SetPoint("BOTTOMLEFT",band,"BOTTOMLEFT",-1,0);left:SetWidth(12)
         right:SetPoint("TOPRIGHT",card,"TOPRIGHT")
-        right:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",1,0);right:SetWidth(16)
+        right:SetPoint("BOTTOMRIGHT",band,"BOTTOMRIGHT",1,0);right:SetWidth(12)
         middle:SetPoint("TOPLEFT",left,"TOPRIGHT");middle:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT")
-        local bl=Part(card,0,196,12,12,"ARTWORK",2,true)
-        local br=Part(card,52,196,12,12,"ARTWORK",2,true)
-        bl:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT");bl:SetSize(12,12)
-        br:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT");br:SetSize(12,12)
-        local bottom=Part(card,12,196,40,12,"ARTWORK",2,true)
-        bottom:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT");bottom:SetPoint("TOPRIGHT",br,"TOPLEFT")
-        local sideL=Part(card,0,180,12,4,"ARTWORK",2,true)
-        local sideR=Part(card,52,180,12,4,"ARTWORK",2,true)
-        sideL:SetPoint("TOPLEFT",band,"BOTTOMLEFT",-1,0);sideL:SetPoint("BOTTOMLEFT",bl,"TOPLEFT");sideL:SetWidth(12)
-        sideR:SetPoint("TOPRIGHT",band,"BOTTOMRIGHT",1,0);sideR:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT");sideR:SetWidth(12)
+        card.commandRim=Style.Plate(card,"commandCard",{corner=12,center=false,layer="ARTWORK",sublevel=2})
         card.commandCard=true
     end
 
