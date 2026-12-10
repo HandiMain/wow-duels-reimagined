@@ -1413,7 +1413,25 @@ end
 function Style.RecordsRail(parent)
     local art=MenuTexture(parent,PLATE_ROOT.."RecordsRail.png","ARTWORK",-2)
     MenuUV(art,0,0,482,1564,512,2048)
-    art:SetAllPoints(parent)
+    art:SetPoint("TOPLEFT",parent,"TOPLEFT")
+    art:SetPoint("TOPRIGHT",parent,"TOPRIGHT")
+    art:SetHeight(1) -- FitTabs owns the responsive banner height.
+    -- Replace the smudged cloth only. Same UV/anchor as the original art;
+    -- the feathered mask is transparent over the original trim and crest.
+    local matte=MenuTexture(parent,PLATE_ROOT.."RecordsClothMatte.png","ARTWORK",-1)
+    MenuUV(matte,0,0,482,1564,512,2048)
+    matte:SetAllPoints(art)
+    -- Separate bottom utility group: simple crimson backing, no second
+    -- ornate banner or competing relief. Native rows retain all states.
+    local dock=parent:CreateTexture(nil,"ARTWORK",nil,-2)
+    dock:SetColorTexture(.105,.043,.039,1)
+    dock:SetPoint("TOPLEFT",art,"BOTTOMLEFT")
+    dock:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT")
+    local rule=parent:CreateTexture(nil,"ARTWORK",nil,0)
+    rule:SetColorTexture(.47,.32,.21,.65)
+    rule:SetPoint("TOPLEFT",art,"BOTTOMLEFT",9,0)
+    rule:SetPoint("TOPRIGHT",art,"BOTTOMRIGHT",-9,0)
+    rule:SetHeight(1)
     return art
 end
 

@@ -584,12 +584,13 @@ Window.frame:HookScript("OnHide", function()
 end)
 
 -- Footer owns the single responsive layout; Navigation owns destinations.
-Style.RecordsRail(Window.rail)
+local railArt=Style.RecordsRail(Window.rail)
 local function FitTabs(self, width)
     local w=(type(width)=="number" and width>0) and width or self:GetWidth()
     local h=self:GetHeight()
     if h<=0 or w<=0 then return end
-    -- Scale against the source banner: its lower point stays clear of all rows.
+    -- Preserve the crest above the separate bottom-pinned tools group.
+    railArt:SetHeight(h*.82)
     local buttonWidth=math.max(1,math.min(HALL_BUTTON_WIDTH,w*.95))
     -- The same row boundary owns the hit rectangle, separator and relief.
     -- Do not cap the row independently of its pitch: that leaves a gap.
@@ -601,11 +602,12 @@ local function FitTabs(self, width)
         item.button:SetPoint("CENTER",self,"TOP",0,-(first+(i-1)*pitch))
         item.button:SetSize(buttonWidth,height)
     end
-    -- Keep both utility rows, including their full animated relief,
-    -- above the start of the banner taper (~68% of its source height).
+    -- Anchor to the actual sidebar bottom, not the gameplay row stack.
+    -- Both rows fit below the banner/crest and keep their full hitboxes.
+    local bottomInset=h*.035
     for i,item in ipairs(lowerRailButtons) do
         item.button:ClearAllPoints()
-        item.button:SetPoint("CENTER",self,"TOP",0,-h*.575-(i-1)*pitch)
+        item.button:SetPoint("CENTER",self,"BOTTOM",0,bottomInset+(#lowerRailButtons-i+.5)*pitch)
         item.button:SetSize(buttonWidth,height)
     end
 end

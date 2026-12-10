@@ -10,6 +10,7 @@ class RecordsSidebar(unittest.TestCase):
     def test_artwork(self):
         for name, dimensions, sha in (
             ("RecordsRail.png", (512, 2048), "3c79054ebb4de6de16b2a6c9880d738e70815851"),
+            ("RecordsClothMatte.png", (512, 2048), "ece9fd55039c8db9b1f623fe36a56ac33f4a3392"),
             ("RecordsSelected.png", (256, 128), "30f37919b10649b412375bacd839471dc35771a2"),
             ("UnifiedMenuIcons.png", (256, 256), "01ca90b17000d305247b724f5d1c07f87c8da657"),
         ):
@@ -48,7 +49,12 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("Motion.Loop(key,4,Paint)",nav)
         self.assertIn("accent:SetAlpha(0);border:SetAlpha(0);sweep:SetAlpha(0)",nav)
         self.assertIn("local pitch=h*.065",nav)
-        self.assertIn("-h*.575-(i-1)*pitch",nav)
+        self.assertIn("railArt:SetHeight(h*.82)",nav)
+        self.assertIn('self,"BOTTOM",0,bottomInset+(#lowerRailButtons-i+.5)*pitch',nav)
+        self.assertIn("local bottomInset=h*.035",nav)
+        self.assertIn('PLATE_ROOT.."RecordsClothMatte.png"',style)
+        self.assertIn("matte:SetAllPoints(art)",style)
+        self.assertIn("MenuUV(matte,0,0,482,1564,512,2048)",style)
         self.assertNotIn('SetScript("OnUpdate"',nav)
         self.assertIn("math.min(h/55,w/290,1.15)", style)
         self.assertIn("icon:SetSize(sourceW*scale,sourceH*scale)",style)
@@ -62,9 +68,11 @@ class RecordsSidebar(unittest.TestCase):
                 centers = [h*.105+i*pitch for i in range(7)]
                 self.assertLessEqual(width, w)
                 self.assertGreaterEqual(centers[0]-height/2, 0)
-                lower = [h*.575+i*pitch for i in range(2)]
-                self.assertLess(centers[-1]+height/2,lower[0]-height/2)
-                self.assertLessEqual(lower[-1]+height/2,h*.675)
+                lower = [h-(h*.035+(2-i-.5)*pitch) for i in range(2)]
+                self.assertLess(centers[-1]+height/2,h*.82*1025/1564)
+                self.assertLess(centers[-1]+height/2,h*.82*.68)
+                self.assertLess(h*.82,lower[0]-height/2)
+                self.assertAlmostEqual(lower[-1]+height/2,h*.965)
                 self.assertEqual(height, pitch)
                 for left, right in zip(centers, centers[1:]):
                     self.assertAlmostEqual(left+height/2, right-height/2)

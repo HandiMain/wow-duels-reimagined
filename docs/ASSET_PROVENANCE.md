@@ -295,3 +295,6 @@ Selected source: generation b5b62fdd-d4d8-48b5-a28c-bfda6eeb8604; original 1448x
 
 
 2026-12-10 — RecordsRail.png cloth-only clarity correction: original asset fe19a976923321481ef23b7eb67fca4824a240c9; new lossless 512x2048 RGBA blob 3c79054ebb4de6de16b2a6c9880d738e70815851 (935707 bytes). Existing cloth detail retained and enhanced; broad inpainting smudges reduced, feathered repair. Zero alpha changes or changes to protected trim, crest and lower banner regions. No new artwork, reference texture, or external material. Studio reuses RecordsSelected.png and UnifiedMenuIcons.png; native gradient adds reflection. Live appearance pending.
+
+
+2026-12-10 — RecordsClothMatte.png: original-source-independent corrective cloth mask, 512x2048 RGBA, 14853 bytes, SHA-256 54e99e74e4380fb2f1c58b85e224a14dd2dfec29932660a54890e65969c3beaf, Git blob ece9fd55039c8db9b1f623fe36a56ac33f4a3392. Colors sampled from owner-supplied live screenshot (upper approximately 34/12/11, lower 43/16/14); subtle woven variation, feathered alpha confines layer to the upper cloth. Not a new banner, not an icon extraction. Existing original art preserved unchanged. Single reusable companion texture; no baked text or controls.
