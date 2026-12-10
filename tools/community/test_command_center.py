@@ -134,13 +134,15 @@ class CommandCenter(unittest.TestCase):
     def test_approved_switch_preserves_native_interactions(self):
         w=read("UI/Widgets.lua")
         data=(ROOT/"Media/Skin/SharedControls.png").read_bytes()
-        self.assertEqual(struct.unpack_from(">IIBB",data,16),(128,128,8,6))
+        self.assertEqual(struct.unpack_from(">IIBB",data,16),(512,256,8,6))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest(),
-                         "b47508f4d365aa44518243145990c3f48500cbd8")
+                         "2290b21dd7f88fd58ad8ef16a885af04d65815aa")
         paint=w.split("local function PaintToggle(",1)[1].split("local methods",1)[0]
         self.assertIn("local on = p >= .5",paint)
         self.assertIn("row.track:SetTexCoord",paint)
         self.assertIn("row.thumb:SetTexCoord",paint)
+        self.assertIn("row.track:SetTexCoord(x/512,(x+208)/512,8/256,100/256)",paint)
+        self.assertIn("row.thumb:SetTexCoord(x/512,(x+84)/512,120/256,204/256)",paint)
         self.assertIn("TOGGLE_PAD + travel * p",paint)
         self.assertIn("Motion.Value(self.slideKey, self.progress or 0, dest,",w)
         constructor=w.split("function Widgets.ToggleRow(",1)[1].split("-- One interactive-state owner",1)[0]

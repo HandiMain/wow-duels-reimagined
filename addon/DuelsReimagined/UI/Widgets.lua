@@ -25,8 +25,8 @@ local function PaintToggle(key, position)
     local on = p >= .5
     local tone = row.available and 1 or .78
     if row.trackUsesArt then
-        local x = on and 65 or 1
-        row.track:SetTexCoord((x+.5)/128,(x+59.5)/128,1.5/128,26.5/128)
+        local x = on and 264 or 8
+        row.track:SetTexCoord(x/512,(x+208)/512,8/256,100/256)
         row.track:SetVertexColor(tone,tone,tone,1)
     else
         local start = row.available and OFF or DISABLED
@@ -37,8 +37,8 @@ local function PaintToggle(key, position)
         row.track:SetVertexColor(r,g,b,1)
     end
     if row.thumbUsesArt then
-        local x = on and 29 or 1
-        row.thumb:SetTexCoord((x+.5)/128,(x+24.5)/128,30.5/128,53.5/128)
+        local x = on and 112 or 8
+        row.thumb:SetTexCoord(x/512,(x+84)/512,120/256,204/256)
     end
     row.thumb:SetVertexColor(tone,tone,tone,1)
 
