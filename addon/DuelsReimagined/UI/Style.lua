@@ -1445,6 +1445,75 @@ do
         if ns.Chrome then ns.Chrome.Sharp(texture) end
         return true,w/h,w,h
     end
+    -- Studio's thin, inset rainbow rim is entirely separate from the
+    -- selected plate. Native gradient strips leave the fabric untouched.
+    local function StudioRainbow(surface)
+        local ring=CreateFrame("Frame",nil,surface)
+        ring:EnableMouse(false);ring:SetAllPoints(surface);ring:SetAlpha(0)
+        local stops={{1,.37,.38},{1,.76,.35},{.55,.88,.46},{.34,.81,.91},{.58,.50,.96},{.91,.40,.73}}
+        local samples,segments={},{}
+        local count=180
+        -- Cache colors once; the shared motion tick does not allocate tables.
+        for i=0,count-1 do
+            local q=i*#stops/count
+            local j=math.floor(q)
+            local a,b=stops[j+1],stops[(j+1)%#stops+1]
+            local f=q-j
+            local r,g,bl=a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f
+            samples[i]={r,g,bl,color=CreateColor and CreateColor(r,g,bl,1) or nil}
+        end
+        for i=1,12 do
+            local tex=ring:CreateTexture(nil,"OVERLAY")
+            tex:SetColorTexture(1,1,1,1)
+            segments[i]={tex=tex,first=0,last=0}
+        end
+        local phase=0
+        local function Sample(n)return samples[n%count] end
+        function ring:Paint(p)
+            phase=math.floor(p)%count
+            for _,s in ipairs(segments) do
+                local a,b=Sample(s.first-phase),Sample(s.last-phase)
+                if s.reverse then a,b=b,a end
+                if s.tex.SetGradient and a.color and b.color then
+                    s.tex:SetGradient(s.vertical and "VERTICAL" or "HORIZONTAL",a.color,b.color)
+                else
+                    s.tex:SetVertexColor((a[1]+b[1])*.5,(a[2]+b[2])*.5,(a[3]+b[3])*.5,1)
+                end
+            end
+            local c=Sample(-phase)
+            return c[1],c[2],c[3]
+        end
+        local function Fit()
+            local w,h=surface:GetWidth(),surface:GetHeight()
+            if not ReadableNumber(w) or not ReadableNumber(h) or w<=0 or h<=0 then return end
+            local x,y=w*.055,h*.11
+            local bw,bh=w-2*x,h-2*y
+            local thick=math.min(2,math.max(.5,h*.045),bw*.2,bh*.2)
+            local side=bh-2*thick
+            local span=bw/5
+            local perimeter=2*(bw+side)
+            local distance=0
+            local function Place(i,px,py,sw,sh,length,vertical,reverse)
+                local s=segments[i]
+                s.tex:ClearAllPoints()
+                s.tex:SetPoint("TOPLEFT",surface,"TOPLEFT",px,-py)
+                s.tex:SetSize(sw,sh)
+                s.first=math.floor(count*distance/perimeter+.5)
+                distance=distance+length
+                s.last=math.floor(count*distance/perimeter+.5)
+                s.vertical,s.reverse=vertical,reverse
+            end
+            for i=1,5 do Place(i,x+(i-1)*span,y,span,thick,span,false,false) end
+            Place(6,x+bw-thick,y+thick,thick,side,side,true,true)
+            for i=1,5 do Place(6+i,x+bw-i*span,y+bh-thick,span,thick,span,false,true) end
+            Place(12,x,y+thick,thick,side,side,true,false)
+            ring:Paint(phase)
+        end
+        surface:HookScript("OnSizeChanged",Fit)
+        Fit()
+        return ring
+    end
+
     function Style.RecordsMenuButton(button,key,caption,opts)
         opts=opts or {}
         local surface=CreateFrame("Frame",nil,button)
@@ -1507,44 +1576,17 @@ do
         if not found then
             found,aspect,sourceW,sourceH=Style.RecordsPageGlyph(icon,"hall")
         end
-        -- Studio alone has an independent cosmetic layer under selection.
-        -- Use the approved row relief and glyph; no new plate or icon.
-        local accent,studioBorder,studioSweep
+        -- Only Studio receives the rainbow layer; the original icon stays
+        -- underneath so hiding the accent restores its approved gold color.
+        local accent,studioBorder
         if key=="studio" then
-            studioBorder=Relief(-1,true)
+            studioBorder=StudioRainbow(surface)
             accent=surface:CreateTexture(nil,"ARTWORK",nil,4)
             Style.RecordsPageGlyph(accent,key)
             accent:SetAllPoints(icon)
-            accent:SetBlendMode("ADD")
-            accent:SetVertexColor(1,.86,.63,1)
+            if accent.SetDesaturated then accent:SetDesaturated(true) end
+            accent:SetBlendMode("BLEND")
             accent:SetAlpha(0)
-            -- A small native gradient reflection follows the existing row rim.
-            studioSweep=CreateFrame("Frame",nil,surface)
-            studioSweep:EnableMouse(false)
-            studioSweep:SetSize(1,2)
-            studioSweep:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",10,2)
-            studioSweep:SetAlpha(0)
-            if CreateColor then
-                local clear=CreateColor(1,.72,.24,0)
-                local bright=CreateColor(1,.91,.65,.95)
-                for i=1,2 do
-                    local light=studioSweep:CreateTexture(nil,"OVERLAY")
-                    light:SetColorTexture(1,1,1,1)
-                    if i==1 then
-                        light:SetPoint("TOPLEFT",studioSweep,"TOPLEFT")
-                        light:SetPoint("BOTTOMRIGHT",studioSweep,"BOTTOM")
-                    else
-                        light:SetPoint("TOPLEFT",studioSweep,"TOP")
-                        light:SetPoint("BOTTOMRIGHT",studioSweep,"BOTTOMRIGHT")
-                    end
-                    if light.SetGradient then
-                        light:SetGradient("HORIZONTAL",i==1 and clear or bright,i==1 and bright or clear)
-                        light:SetBlendMode("ADD")
-                    else
-                        light:Hide()
-                    end
-                end
-            end
         end
         local label=Style.Text(surface,string.upper(caption),14,C.tabMuted,true,"display")
         label:SetJustifyH("LEFT")
@@ -1559,7 +1601,6 @@ do
             icon:ClearAllPoints()
             icon:SetSize(sourceW*scale,sourceH*scale)
             icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
-            if studioSweep then studioSweep:SetWidth(math.max(1,math.min(48,w*.24))) end
             local inset=w*.36
             local tw,th=math.max(1,w-inset-8),math.max(1,h-8)
             label:ClearAllPoints()
@@ -1587,7 +1628,7 @@ do
         })
         button.label,button.icon=label,icon
         return {selected=selected,hover=hover,icon=icon,label=label,surface=surface,
-            accent=accent,studioBorder=studioBorder,studioSweep=studioSweep}
+            accent=accent,studioBorder=studioBorder}
     end
 end
 

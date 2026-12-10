@@ -333,38 +333,29 @@ local refreshStudioAccent
 -- A single visible-only cosmetic loop uses the shared Motion owner.
 -- Quantize the phase to avoid repainting nine-slice regions each frame.
 local function StudioAccent(button,visual)
-    local accent,border,sweep,surface=visual.accent,visual.studioBorder,visual.studioSweep,visual.surface
-    if not accent or not border or not sweep or not surface then return function() end end
+    local accent,border=visual.accent,visual.studioBorder
+    if not accent or not border then return function() end end
     local key={}
     local last
     local function Stop()
         Motion.Stop(key);last=nil
-        accent:SetAlpha(0);border:SetAlpha(0);sweep:SetAlpha(0)
+        accent:SetAlpha(0);border:SetAlpha(0)
     end
     local function Paint(_,p)
-        -- Motion may invoke a final callback when reduced motion changes.
-        -- Retire our entire cosmetic state, not the normal selected layer.
         if ns.Settings.Get("reduceMotion") or not Window.frame:IsVisible() or not button:IsVisible() then
             Stop();return
         end
-        local phase=math.floor(p*120)
+        local phase=math.floor(p*180)%180
         if phase==last then return end
         last=phase
-        local t=phase/120
-        local pulse=(1-math.cos(t*math.pi*2))*.5
-        border:SetAlpha(.10+.30*pulse)
-        accent:SetAlpha(.04+.20*pulse)
-        local travel=math.max(0,math.min(1,(t-.12)/.76))
-        local width=surface:GetWidth()
-        local inset=math.min(12,width*.08)
-        local span=math.max(0,width-2*inset-sweep:GetWidth())
-        sweep:ClearAllPoints()
-        sweep:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",inset+span*travel,2)
-        sweep:SetAlpha(.88*math.sin(math.pi*travel))
+        local r,g,b=border:Paint(phase)
+        accent:SetVertexColor(r,g,b,1)
+        accent:SetAlpha(.88)
+        border:SetAlpha(.92)
     end
     local function Refresh()
         if not Window.frame:IsVisible() or not button:IsVisible() or ns.Settings.Get("reduceMotion") then Stop();return end
-        Motion.Loop(key,4,Paint)
+        Motion.Loop(key,6,Paint)
     end
     button:HookScript("OnShow",Refresh)
     button:HookScript("OnHide",Stop)
