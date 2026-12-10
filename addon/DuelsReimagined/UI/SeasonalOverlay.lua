@@ -5,7 +5,7 @@ local S=ns.Settings
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local art={
     MainCrownLeft={350,115,512,128},MainCrownCenter={140,115,256,128},MainCrownRight={800,115,1024,128},
-    HeaderFringe={1230,78,2048,128},FooterGarland={1250,64,2048,64},FooterSnow={1230,49,2048,64},
+    HeaderFringe={1230,78,2048,128},FooterGarland={1250,80,2048,128},FooterSnow={1230,49,2048,64},
     WidgetCrown={338,108,512,128},WidgetGarland={338,85,512,128},PanelCap={496,33,512,64},
     Lantern={52,92,64,128},Frost={41,69,64,128},
 }
@@ -58,33 +58,39 @@ local function LayoutArt(s)
     if not s.art then s.art=Layer(r,20);s.pieces={} end
     if s.width==w and s.height==h and s.folded==folded then s.art:Show();return false end
     s.width,s.height,s.folded=w,h,folded
-    -- Preserve source silhouettes. Anchor each actual edge, not to an arbitrary floating strip.
+    -- Polestar-style independent trim anchors: align the visible artwork,
+    -- not the transparent padded texture rectangles. Never move native frames.
     if s.widget then
         local k=math.min(1.15,w/290)
         local over=23*k
         Piece(s,"top","WidgetCrown",r,"TOPLEFT",-over,36*k,w+2*over,108*k,false,true)
-        Piece(s,"base","WidgetGarland",r,"BOTTOMLEFT",-over,31*k,w+2*over,85*k,false,not folded)
+        -- Source bow centre is x=178 in a 338px crop, not x=169.
+        local bw=w+18*k
+        Piece(s,"base","WidgetGarland",r,"BOTTOMLEFT",w/2-bw*178/338,46*k,bw,72*k,false,not folded)
         local f=not folded and h>115
         Piece(s,"left","Frost",r,"BOTTOMLEFT",3,65*k,30*k,62*k,false,f)
         Piece(s,"right","Frost",r,"BOTTOMRIGHT",-33*k,65*k,30*k,62*k,true,f)
     else
         local W=ns.Window
         local k=math.max(.76,math.min(1.16,w/1200))
-        local left=60*k;local right=28*k
-        local total=w+left+right
-        local center=140*k
-        local l=(total-center)*350/1150
-        local tail=total-center-l
-        -- Three unique adjacent sections; bow and corner heights don't get tiled or flattened.
-        Piece(s,"crownLeft","MainCrownLeft",r,"TOPLEFT",-left,65*k,l,115*k,false,true)
-        Piece(s,"crownCenter","MainCrownCenter",r,"TOPLEFT",-left+l,65*k,center,115*k,false,true)
-        Piece(s,"crownRight","MainCrownRight",r,"TOPLEFT",-left+l+center,65*k,tail,115*k,false,true)
-        Piece(s,"header","HeaderFringe",W.header,"BOTTOMLEFT",-7*k,24*k,w+14*k,78*k,false,not folded)
-        Piece(s,"leftLantern","Lantern",r,"TOPLEFT",-42*k,-57*k,52*k,92*k,false,not folded)
-        Piece(s,"rightLantern","Lantern",r,"TOPRIGHT",-9*k,-57*k,52*k,92*k,true,not folded)
-        -- Footer garland rests on its upper border; reserve the right-bottom resize grip.
-        Piece(s,"footer","FooterGarland",W.footer,"TOPLEFT",-17*k,38*k,w+34*k,64*k,false,not folded)
-        Piece(s,"snowBase","FooterSnow",r,"BOTTOMLEFT",-4*k,14*k,math.max(1,w-39*k),49*k,false,not folded)
+        -- The source crown crops are contiguous (350 + 140 + 800).
+        -- Visible alpha bounds x=15..1284: allow only a small corner overhang.
+        local sx=(w+30*k)/1269
+        local x=-15*k-15*sx
+        local y=57*k
+        Piece(s,"crownLeft","MainCrownLeft",r,"TOPLEFT",x,y,350*sx,115*k,false,true)
+        Piece(s,"crownCenter","MainCrownCenter",r,"TOPLEFT",x+350*sx,y,140*sx,115*k,false,true)
+        Piece(s,"crownRight","MainCrownRight",r,"TOPLEFT",x+490*sx,y,800*sx,115*k,false,true)
+        Piece(s,"header","HeaderFringe",W.header,"BOTTOMLEFT",0,20*k,W.header:GetWidth(),62*k,false,not folded)
+        Piece(s,"leftLantern","Lantern",r,"TOPLEFT",-30*k,-54*k,46*k,82*k,false,not folded)
+        Piece(s,"rightLantern","Lantern",r,"TOPRIGHT",-16*k,-54*k,46*k,82*k,true,not folded)
+        -- The snow/garland is one composition, sitting on the actual footer seam.
+        -- Alpha spans x=23..1237 of the 1250px artwork; align these to the footer.
+        local fw=W.footer:GetWidth()*1250/1214
+        Piece(s,"footer","FooterGarland",W.footer,"TOPLEFT",-23*fw/1250,37*k,fw,64*k,false,not folded)
+        -- The separate lower snow patches sit directly on the frame's bottom rim,
+        -- ending before the resize grip; never float below the frame as a strip.
+        Piece(s,"snowBase","FooterSnow",r,"BOTTOMLEFT",0,20*k,math.max(1,w-52*k),49*k,false,not folded)
         Piece(s,"railLeft","Frost",W.rail,"BOTTOMLEFT",4,75*k,36*k,69*k,false,not folded)
         Piece(s,"railRight","Frost",W.rail,"BOTTOMRIGHT",-40*k,75*k,36*k,69*k,true,not folded)
     end

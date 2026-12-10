@@ -25,6 +25,7 @@ local function Frame(parent)
     function f:Show()local old=self.shown;self.shown=true;if not old and self.hooks.OnShow then self.hooks.OnShow() end end
     function f:Hide()local old=self.shown;self.shown=false;if old and self.hooks.OnHide then self.hooks.OnHide()end end
     function f:CreateTexture()return Frame(self)end
+    function f:SetTexture(path)self.texture=path end
     function f:CreateAnimationGroup()
         local a={scripts={},playing=false}
         function a:CreateAnimation()return setmetatable({}, {__index=function()return noop end})end
@@ -65,6 +66,29 @@ assert(O.GetDiagnosticResources().flakes==0,"no effects before login")
 events.scripts.OnEvent(events,"PLAYER_LOGIN")
 local first=O.GetDiagnosticResources()
 assert(first.surfaces==2 and first.flakes>0 and first.flakes<=176 and first.lights==11)
+-- Inspect actual decorative geometry, not only animation counts.
+local function FindTexture(name)
+    for _,f in ipairs(frames) do
+        if type(f.texture)=="string" and f.texture:sub(-#name)==name then return f end
+    end
+    error("Missing texture "..name)
+end
+local function Near(a,b)assert(math.abs(a-b)<.001, tostring(a).." != "..tostring(b))end
+local function CheckCrown()
+    local l,c,r=FindTexture("MainCrownLeft.tga"),FindTexture("MainCrownCenter.tga"),FindTexture("MainCrownRight.tga")
+    Near(l.w/350,c.w/140);Near(c.w/140,r.w/800)
+    Near(l.points[1][2]+l.w,c.points[1][2]);Near(c.points[1][2]+c.w,r.points[1][2])
+    Near(l.points[1][3],c.points[1][3]);Near(c.points[1][3],r.points[1][3])
+    local base=FindTexture("WidgetGarland.tga")
+    Near(base.points[1][2]+base.w*178/338,widget:GetWidth()/2)
+    assert(base.points[1][3]>=46 and base.h<=83)
+    local f=FindTexture("FooterGarland.tga")
+    Near(f.points[1][2]+f.w*23/1250,0)
+    Near(f.points[1][2]+f.w*1237/1250,footer:GetWidth())
+    local snow=FindTexture("FooterSnow.tga")
+    assert(snow.points[1][3]>0 and snow.w<main:GetWidth()-35)
+end
+CheckCrown()
 local pooled=first.pooled
 prefs.reduceMotion=true;O.Refresh()
 local state=O.GetDiagnosticResources()
@@ -76,6 +100,7 @@ prefs.holidaySnowDensity="high";O.Refresh();assert(O.GetDiagnosticResources().fl
 prefs.holidaySnowLayer="behind";O.Refresh()
 widget:SetSize(336,500);widget.hooks.OnSizeChanged()
 widget:SetSize(336,510);widget.hooks.OnSizeChanged()
+CheckCrown()
 assert(O.GetDiagnosticResources().timers==1);Flush();assert(O.GetDiagnosticResources().timers==0)
 folded=true;widget:SetSize(336,42);widget.hooks.OnSizeChanged();Flush()
 assert(O.GetDiagnosticResources().lights==8)

@@ -340,3 +340,7 @@ The first live holiday visual pass was rejected. Replacement textures are extrac
 - `PanelCap.tga`: `19eff8f1ed8ee3508f9fbf49fc1661e909f29fd4`
 - `WidgetCrown.tga`: `041d23874325386a89dddf6a034b9f8312af9e56`
 - `WidgetGarland.tga`: `d8ef6e3b5641f6fabc235ecac735af2e44eeaf79`
+
+
+### Snowbound placement correction — 2026-12-10
+After the live placement feedback, the existing owner-approved full-resolution textures were audited against the original concept and their alpha bounds. WidgetGarland and MainCrownCenter have refined silhouette masks to remove underlying terrain/header pixels; FooterGarland has a refined contour and restored bell tip from the same original crop (375,706)-(1625,786), padded to 2048x128 with a 1250x80 used region. No resampling or palette reduction. Remaining assets unchanged. Revised Git blobs: WidgetGarland 1874397eaf443f9310672015346a111b0ebcec7c; MainCrownCenter 0719c0030d0dd72c4600570f42b0a133b6f99ed2; FooterGarland 00e1201b72c5bc865645e1ef62888964320663f5. Source extraction is not a guarantee of invisible edges under all game backgrounds; live review pending.
