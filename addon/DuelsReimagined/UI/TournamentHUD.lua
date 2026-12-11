@@ -256,10 +256,99 @@ local function ObserverStrips(side,i)
     local labelParent=CreateFrame("Frame",nil,side.cast);labelParent:SetAllPoints(side.cast)
     labelParent:SetFrameLevel(side.cast:GetFrameLevel()+1)
     side.castName=Text(labelParent,0,0,170,13,9,C.text)
+    -- Separate native shield meter: does not imply health + absorb arithmetic.
+    side.shield=Strip(parent,x,109,170,4,.35,.76,.95)
+    side.effects={};side.recentIcons={};side.recent={}
+    local function Icons(list,y,count)
+        for k=1,count do
+            local slot=CreateFrame("Frame",nil,parent)
+            At(slot,parent,x+52+(k-1)*25,y,23,23)
+            local icon=slot:CreateTexture(nil,"ARTWORK");icon:SetAllPoints(slot)
+            slot.icon=icon
+            local ok,cd=pcall(CreateFrame,"Cooldown",nil,slot,"CooldownFrameTemplate")
+            if ok and cd then cd:SetAllPoints(slot);slot.cd=cd end
+            slot:Hide();list[k]=slot
+        end
+    end
+    side.effectsLabel=Text(parent,x,157,49,22,10,C.muted,"LEFT")
+    side.effectsLabel:SetText(Tr("Effects"));side.effectsLabel:Hide()
+    side.recentLabel=Text(parent,x,183,49,22,10,C.muted,"LEFT")
+    side.recentLabel:SetText(Tr("Recent"));side.recentLabel:Hide()
+    Icons(side.effects,157,4);Icons(side.recentIcons,183,4)
+end
+local function HideIcons(slots)
+    for _,slot in ipairs(slots or {}) do
+        if slot.cd and slot.cd.Clear then pcall(slot.cd.Clear,slot.cd) end
+        slot:Hide()
+    end
+end
+local function ClearRecent(side)
+    side.recent={};HideIcons(side.recentIcons)
+    if side.recentLabel then side.recentLabel:Hide() end
 end
 local function HideStrips(side)
     if not side.power then return end
     side.power:Hide();side.cast:Hide();side.castName:SetText("")
+    side.shield:Hide();HideIcons(side.effects);side.effectsLabel:Hide()
+    ClearRecent(side);side.observerGuid=nil;side.observerToken=nil
+end
+local function PaintShield(side,unit)
+    side.shield:Hide()
+    if not unit or type(UnitGetTotalAbsorbs)~="function" then return end
+    local ok,amount,maximum=pcall(function()return UnitGetTotalAbsorbs(unit),UnitHealthMax(unit)end)
+    if not ok then return end
+    if Safety.Accessible(amount) and (type(amount)~="number" or amount<=0) then return end
+    if Safety.Accessible(maximum) and (type(maximum)~="number" or maximum<=0) then return end
+    if pcall(function()side.shield:SetMinMaxValues(0,maximum);side.shield:SetValue(amount)end) then side.shield:Show() end
+end
+local effectFilters={"HARMFUL|CROWD_CONTROL","HELPFUL|BIG_DEFENSIVE","HELPFUL|EXTERNAL_DEFENSIVE|!BIG_DEFENSIVE","HELPFUL|IMPORTANT|!BIG_DEFENSIVE|!EXTERNAL_DEFENSIVE"}
+local function PaintEffects(side,unit)
+    HideIcons(side.effects);side.effectsLabel:Hide()
+    local api=C_UnitAuras
+    -- Filters can lose their meaning when a unit is not visible. Do not
+    -- label inaccessible or ambiguous auras, and never unwrap secret data.
+    if not unit or Read(UnitIsVisible,unit)~=true or not api
+        or type(api.GetAuraDataByIndex)~="function" or type(api.IsAuraFilteredOutByInstanceID)~="function" then return end
+    local count,seen=0,{}
+    for _,filter in ipairs(effectFilters) do
+        local aura=Read(api.GetAuraDataByIndex,unit,1,filter)
+        local idOK,id=Safety.Field(aura,"auraInstanceID")
+        local iconOK,icon=Safety.Field(aura,"icon")
+        if idOK and type(id)=="number" and not seen[id] and iconOK
+            and (type(icon)=="number" or type(icon)=="string")
+            and Read(api.IsAuraFilteredOutByInstanceID,unit,id,filter)==false then
+            local slot=side.effects[count+1]
+            if pcall(slot.icon.SetTexture,slot.icon,icon) then
+                if slot.cd then
+                    if type(api.GetAuraDuration)=="function" and type(slot.cd.SetCooldownFromDurationObject)=="function" then
+                        pcall(function()slot.cd:SetCooldownFromDurationObject(api.GetAuraDuration(unit,id))end)
+                    else
+                        local eOK,expires=Safety.Field(aura,"expirationTime")
+                        local dOK,duration=Safety.Field(aura,"duration")
+                        if eOK and dOK and type(expires)=="number" and type(duration)=="number" and duration>0 then
+                            pcall(slot.cd.SetCooldown,slot.cd,expires-duration,duration)
+                        end
+                    end
+                end
+                slot:Show();count=count+1;seen[id]=true
+            end
+        end
+    end
+    side.effectsLabel:SetShown(count>0)
+end
+local function AddRecent(side,spellID)
+    spellID=Safety.Plain(spellID,nil,"number")
+    if not spellID or spellID<=0 then return end
+    local icon=Read(C_Spell and C_Spell.GetSpellTexture or GetSpellTexture,spellID)
+    if type(icon)~="number" and type(icon)~="string" then return end
+    -- This is a list of observed successful casts, not a cooldown tracker.
+    table.insert(side.recent,1,icon)
+    while #side.recent>#side.recentIcons do table.remove(side.recent) end
+    HideIcons(side.recentIcons)
+    for i,texture in ipairs(side.recent) do
+        local slot=side.recentIcons[i];slot.icon:SetTexture(texture);slot:Show()
+    end
+    side.recentLabel:Show()
 end
 local function PaintPower(side,unit)
     side.power:Hide()
@@ -304,7 +393,11 @@ end
 local function PaintObserver(side,i,m,unit)
     if not m.spectating then HideStrips(side);return end
     ObserverStrips(side,i)
+    local guid=i==1 and m.leftGuid or m.rightGuid
+    if side.observerGuid~=guid or side.observerToken~=unit or not unit then ClearRecent(side) end
+    side.observerGuid=guid;side.observerToken=unit
     if m.owner=="spectator" and m.scope=="SIMULATED" then
+        side.shield:Hide();HideIcons(side.effects);side.effectsLabel:Hide()
         local power=i==1 and m.powerA or m.powerB
         side.power:SetMinMaxValues(0,100);side.power:SetValue(power or 0)
         side.power:SetStatusBarColor(i==1 and .8 or .22,i==1 and .18 or .48,i==1 and .15 or .9);side.power:Show()
@@ -312,7 +405,8 @@ local function PaintObserver(side,i,m,unit)
             side.cast:SetMinMaxValues(0,100);side.cast:SetValue(m.castProgress or 0)
             side.castName:SetText(Tr(m.castName or ""));side.cast:Show()
         else side.cast:Hide();side.castName:SetText("") end
-    elseif ObservedScope(m) then PaintPower(side,unit);PaintCast(side,unit)
+    elseif ObservedScope(m) then
+        PaintPower(side,unit);PaintCast(side,unit);PaintShield(side,unit);PaintEffects(side,unit)
     else HideStrips(side) end
 end
 local function Paint(m)
@@ -510,7 +604,7 @@ function B.RequestGame()
     return ns.DuelCountdown.PreviewTournament(Finish,m.round=="Final")
 end
 local shownModel
-function B.RefreshObservedHealth(unit,removed,event)
+function B.RefreshObservedHealth(unit,removed,event,spellID)
     local m=shownModel
     if not root or not root:IsShown() or not m or not ObservedScope(m) or editing then return end
     local guids={m.leftGuid,m.rightGuid}
@@ -527,12 +621,17 @@ function B.RefreshObservedHealth(unit,removed,event)
                 ns.DuelHUD.PaintObservedHealth(side.hp,side.health,u and u.unit)
             end
             if m.spectating then
+                if side.observerToken~=(u and u.unit) or not u then ClearRecent(side) end
+                side.observerToken=u and u.unit
                 if not event or not u then
                     local painted=u and type(SetPortraitTexture)=="function" and pcall(SetPortraitTexture,side.icon,u.unit)
                     if not painted then side.icon:SetTexture(u and u.class and "Interface\\Icons\\ClassIcon_"..u.class or "Interface\\Icons\\INV_Misc_QuestionMark") end
                 end
                 if side.power and (not event or not u or event:find("POWER",1,true)) then PaintPower(side,u and u.unit) end
                 if side.cast and (not event or not u or event:find("SPELLCAST",1,true)) then PaintCast(side,u and u.unit) end
+                if side.shield and (not event or not u or event=="UNIT_ABSORB_AMOUNT_CHANGED" or event=="UNIT_MAXHEALTH") then PaintShield(side,u and u.unit) end
+                if side.effects and (not event or not u or event=="UNIT_AURA") then PaintEffects(side,u and u.unit) end
+                if u and side.recent and event=="UNIT_SPELLCAST_SUCCEEDED" then AddRecent(side,spellID) end
             end
         end
     end
@@ -540,7 +639,10 @@ end
 function B.Frame() return root end
 function B.Show(m)
     Build()
-    if shownModel and shownModel.key~=m.key then StopFixtureTimer() end
+    if shownModel and shownModel.key~=m.key then
+        StopFixtureTimer()
+        if fields then ClearRecent(fields.left);ClearRecent(fields.right) end
+    end
     shownModel=m
     if not editing then Layout();Paint(m);RefreshFixtureTimer(m) end
     root:Show()
