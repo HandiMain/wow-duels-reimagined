@@ -783,7 +783,12 @@ do
     prefs.duelFinaleHideHUD=false;R.Refresh();HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=true
     GetCurrentKeyBoardFocus=function()return {} end
-    assert(R.Preview("lost",false,true));HUDShown();GetCurrentKeyBoardFocus=nil;Close();Reset()
+    assert(R.Preview("lost",false,true));HUDShown()
+    Step(.1);HUDShown();GetCurrentKeyBoardFocus=nil;Step(.1);HUDHidden()
+    assert(R.CancelPreview());HUDShown();Close();Reset()
+    GetCurrentKeyBoardFocus=function()return {} end
+    assert(R.Preview("won",false,true));Step(.6);HUDShown()
+    GetCurrentKeyBoardFocus=nil;Step(.1);HUDShown();Close();Reset()
     prefs.reduceMotion=true
     assert(R.Preview("won",false,true));HUDShown();Close();prefs.reduceMotion=false;Reset()
     prefs.duelFinaleHideHUD=false
