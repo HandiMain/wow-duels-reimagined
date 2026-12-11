@@ -166,8 +166,8 @@ Advance(rankedStart+4);assert(not root:IsShown())
 prefs.reduceMotion=true
 ns.CompetitiveLifecycle={GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end}
 ns.DuelHUD={CachedConfrontationRating=function(guid)if guid=="Player-1-A" then return 1700 end end}
-local function RankedObserve(id,mode)
-    snap={scope="LOCAL",state="accepted",reason="countdown_observed",active={id=id,kind="standard",duelMode=mode,countdown=3,
+local function RankedObserve(id,mode,round)
+    snap={scope="LOCAL",state="accepted",reason="countdown_observed",active={id=id,kind="standard",duelMode=mode,showdownRound=round,countdown=3,
         player={guid="Player-1-A",metadata={name="Local Player",class="PRIEST"}},
         opponent={guid="Player-2-B",metadata={name="Actual Opponent",class="WARRIOR"}}},
         trace={{cycle=id,reason="countdown_observed",time=now}}}
@@ -177,10 +177,17 @@ RankedObserve(100);assert(vs:IsShown() and Text("Actual Opponent") and Text("170
 Advance(now+1.01);assert(vs:IsShown() and Text("2"))
 Advance(now+1.01);assert(vs:IsShown() and Text("1"))
 snap={scope="LOCAL",state="idle"};callback(snap);assert(not vs:IsShown())
-RankedObserve(101,"tournament");assert(vs:IsShown() and Text("TOURNAMENT MATCH") and not Text("1700"))
+RankedObserve(101,"tournament");assert(not vs:IsShown() and Text("3"))
 snap={scope="LOCAL",state="idle"};callback(snap)
 ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Awaiting agreement"}end
-RankedObserve(102);assert(vs:IsShown() and Text("DUEL") and not Text("1700"))
+RankedObserve(102);assert(not vs:IsShown() and Text("3"))
+Advance(now+1.01);assert(not vs:IsShown() and Text("2"))
+Advance(now+1.01);assert(not vs:IsShown() and Text("1"))
+Advance(now+1.01);assert(not vs:IsShown() and Text("FIGHT!"))
+snap={scope="LOCAL",state="idle"};callback(snap)
+RankedObserve(105,"showdown",1);assert(vs:IsShown() and Text("SHOWDOWN"))
+snap={scope="LOCAL",state="idle"};callback(snap)
+RankedObserve(106,"unranked");assert(not vs:IsShown() and Text("3"))
 snap={scope="LOCAL",state="idle"};callback(snap)
 -- The normal switch does not disable a confirmed ranked countdown.
 prefs.duelCountdownVisual=false;prefs.rankedCountdownVisual=true
@@ -218,6 +225,8 @@ assert(V.PreviewTournament(function()end,true) and intro:IsShown())
 V.CancelTournamentPreview();assert(not intro:IsShown())
 assert(V.PreviewTournament(function()end,false) and not intro:IsShown())
 V.CancelTournamentPreview()
+assert(V.Preview(false,true) and not intro:IsShown() and not vs:IsShown())
+V.CancelCinematicPreview()
 local completedShowdownPreview=0
 assert(V.PreviewShowdown(1,function()completedShowdownPreview=completedShowdownPreview+1 end) and intro:IsShown())
 V.CancelShowdownPreview();assert(not intro:IsShown() and completedShowdownPreview==0)
@@ -235,10 +244,15 @@ for scenario,title in pairs({unranked="UNRANKED DUEL",ranked="RANKED DUEL",place
     rivalry="RANKED DUEL",rematch="REMATCH",tournament="TOURNAMENT MATCH",final="CHAMPIONSHIP FINAL",showdown="SHOWDOWN"}) do
     local before=snap
     local start=now
-    assert(V.PreviewCinematic(scenario,false) and vs:IsShown() and Text(title))
-    assert(Text("SHOWDOWN PREVIEW - SIMULATED") and snap==before)
-    Advance(start+1.01);assert(vs:IsShown()==(scenario~="rematch"))
-    Advance(start+2.01);assert(vs:IsShown()==(scenario~="rematch") and Text("1"))
+    local cinematic=scenario~="unranked" and scenario~="tournament" and scenario~="final"
+    assert(V.UsesCinematic(V.CinematicContext(scenario))==cinematic)
+    assert(V.PreviewCinematic(scenario,false) and vs:IsShown()==cinematic)
+    assert(Text("3") and snap==before)
+    if cinematic then assert(Text(title) and Text("SHOWDOWN PREVIEW - SIMULATED"))
+    else assert(Text(scenario=="final" and "LOCAL TEST - TOURNAMENT FINAL"
+        or scenario=="tournament" and "LOCAL TEST - TOURNAMENT" or "COUNTDOWN PREVIEW")) end
+    Advance(start+1.01);assert(vs:IsShown()==(cinematic and scenario~="rematch"))
+    Advance(start+2.01);assert(vs:IsShown()==(cinematic and scenario~="rematch") and Text("1"))
     Advance(start+3.01);assert(Text("FIGHT!"))
     Advance(start+4);assert(not root:IsShown() and V.GetDiagnosticResources().timers==0 and snap==before)
 end
@@ -253,7 +267,7 @@ combat=true;assert(not V.PreviewCinematic("ranked",false));combat=false
 assert(not V.PreviewCinematic("invalid",false))
 -- Studio countdown world preview uses the same cancellation proxy.
 prefs.duelCountdownVisual=true
-assert(V.Preview(false,true) and root:IsShown() and Text("3"))
+assert(V.Preview(false,true) and root:IsShown() and Text("3") and not vs:IsShown())
 assert(#UISpecialFrames==1 and control:IsShown())
 control:Hide();control.scripts.OnHide(control)
 assert(not root:IsShown() and V.GetDiagnosticResources().timers==0)
