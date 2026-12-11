@@ -2815,5 +2815,14 @@ local entries={
     ["Test a simulated ranked Showdown in-game."]="Išbandyk imituotą reitinguotos dvikovos įžangą žaidime.",
     ["Stop the simulated Showdown."]="Sustabdyk imituotą dvikovos įžangą.",
     ["SAMPLE MODEL"]="PAVYZDINIS MODELIS",
+    ["Cinematic camera"]="Kinematografinė kamera",
+    ["Optional gentle zoom after a duel. Stops for combat, movement or camera input."]="Pasirenkamas švelnus kameros priartinimas ar atitolinimas po dvikovos. Sustabdomas pajudėjus, prasidėjus kovai ar valdant kamerą.",
+    ["Fade gold around the edges for victory, silver-blue for defeat."]="Pergalės metu ekrano kraštai nušvinta auksu, pralaimėjimo – sidabro ir mėlynos spalvomis.",
+    ["Another camera addon is active or camera availability cannot be checked."]="Veikia kitas kameros priedas arba nepavyko patikrinti kameros prieinamumo.",
+    ["Camera controls are unavailable on this client."]="Šioje žaidimo versijoje kameros valdymas nepasiekiamas.",
+    ["Disable Reduce motion to use the cinematic camera."]="Norėdami naudoti kinematografinę kamerą, išjunkite judesio mažinimą.",
+    ["Test the cinematic victory result."]="Išbandyti kinematografinę pergalės animaciją.",
+    ["Test the cinematic defeat result."]="Išbandyti kinematografinę pralaimėjimo animaciją.",
+    ["Stop the simulated duel finale."]="Sustabdyti bandomąją dvikovos pabaigos animaciją.",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

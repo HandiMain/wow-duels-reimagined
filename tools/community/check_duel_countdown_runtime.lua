@@ -607,6 +607,50 @@ assert(R.Preview("won") and Text("VICTORY"));Advance(now+6)
 prefs.reduceMotion=false
 print("Showdown finale: PASS (scope, completed round evidence, single presentation, no duplicate, recap and ordinary result restoration)")
 
+-- Model camera calls explicitly; this tests decision/ownership only, not
+-- native interpolation, collision, client support, or actual camera position.
+do
+    local zoom,speed,mouse,conflict,calls=10,0,false,false,0
+    local function Reset()zoom=10;speed=0;mouse=false;conflict=false;calls=0 end
+    GetCameraZoom=function()return zoom end
+    CameraZoomIn=function(n)calls=calls+1;zoom=zoom-n end
+    CameraZoomOut=function(n)calls=calls+1;zoom=zoom+n end
+    GetUnitSpeed=function()return speed end
+    IsMouselooking=function()return mouse end
+    IsMouseButtonDown=function()return false end
+    IsAddOnLoaded=function(name)return conflict and name=="DynamicCam" end
+    hooksecurefunc=function(name,fn)local old=_G[name];_G[name]=function(...)old(...);fn(...)end end
+    assert(R.CameraAvailable())
+    local function Close()assert(R.CancelPreview());assert(not R.GetDiagnosticResources().cameraActive and not ns.Motion.GetRuntimeState().driver)end
+    prefs.duelFinaleCamera=false;assert(R.Preview("won",false) and calls==0);Close()
+    prefs.duelFinaleCamera=true
+    assert(R.Preview("won",false) and zoom<10 and calls==1 and R.GetDiagnosticResources().cameraActive)
+    Advance(now+3.3);driver.scripts.OnUpdate(driver,.06)
+    assert(math.abs(zoom-10)<.00001 and calls==2 and not R.GetDiagnosticResources().cameraActive)
+    Close();Reset()
+    assert(R.Preview("lost",false) and zoom>10 and calls==1)
+    CameraZoomIn(.3);local userZoom=zoom
+    assert(not R.GetDiagnosticResources().cameraActive);Close()
+    assert(zoom==userZoom and calls==2,"manual camera input must win")
+    Reset();assert(R.Preview("won",false));speed=2
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
+    assert(not R.GetDiagnosticResources().cameraActive and calls==1)
+    Close();Reset()
+    assert(R.Preview("lost",false));combat=true
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
+    assert(not resultRoot:IsShown() and calls==1 and not R.GetDiagnosticResources().cameraActive)
+    combat=false;Reset()
+    prefs.reduceMotion=true;assert(R.Preview("won",false) and calls==0);Close()
+    prefs.reduceMotion=false;conflict=true
+    assert(not R.CameraAvailable() and R.Preview("won",false) and calls==0);Close();Reset()
+    assert(R.Preview("won",false));Close()
+    assert(math.abs(zoom-10)<.00001 and calls==2,"explicit safe cancellation restores zoom")
+    prefs.duelFinaleCamera=false
+    GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
+    IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil
+    print("Duel Finale camera: PASS (mock zoom, opt-in, both outcomes, restoration, manual input, movement, combat, reduce motion, conflict)")
+end
+
 -- Result audio is an extension of the same catalogue/handle. Actual result
 -- renderer triggers it only on reveal; countdown cleanup is scope-specific.
 ns.SoundPacks.results={

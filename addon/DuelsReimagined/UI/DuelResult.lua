@@ -9,7 +9,8 @@ local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or s
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
-local scene,background,stripSkin
+local scene,background,stripSkin,parts
+local Clear
 local seriesScore,seriesCaption,seriesGlow
 local lastSeriesKey
 local timer,unsubscribe,pending,current,tracked,deadline
@@ -33,6 +34,99 @@ local function Number(n)
 end
 local function Now() local n=Read(GetTime);return Number(n) and n or nil end
 local function Idle() return Read(InCombatLockdown)==false end
+
+-- One optional camera owner, local to the already confirmed result consumer.
+-- Native zoom only; no camera preset/CVar, world frame or character actions.
+local camera={key={},active=false,own=false}
+local function CameraConflict()
+    local loaded=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    if type(loaded)~="function" then return true end
+    for _,name in ipairs({"DynamicCam","Cinematic","CameraPlus","ActionCam"}) do
+        if Read(loaded,name)==true then return true end
+    end
+    return false
+end
+function R.CameraAvailable()
+    if CameraConflict() then return false,"Another camera addon is active or camera availability cannot be checked." end
+    if type(GetCameraZoom)~="function" or type(CameraZoomIn)~="function" or type(CameraZoomOut)~="function"
+        or type(GetUnitSpeed)~="function" or type(IsMouselooking)~="function"
+        or type(IsMouseButtonDown)~="function" or type(hooksecurefunc)~="function" or not M.Watch then
+        return false,"Camera controls are unavailable on this client."
+    end
+    return true
+end
+local function CameraIdle()
+    return Idle() and Read(GetUnitSpeed,"player")==0 and Read(IsMouselooking)==false
+        and Read(IsMouseButtonDown,"LeftButton")==false and Read(IsMouseButtonDown,"RightButton")==false
+        and not CameraConflict()
+end
+local function Zoom(delta)
+    if not Number(delta) or math.abs(delta)<.04 or math.abs(delta)>2.5 then return false end
+    camera.own=true
+    local ok=pcall(delta>0 and CameraZoomOut or CameraZoomIn,math.abs(delta))
+    camera.own=false
+    return ok
+end
+local function StopCamera(restore)
+    if not camera.active then return end
+    local original=camera.original
+    camera.active=false;camera.original=nil;camera.started=nil
+    M.Stop(camera.key)
+    -- Never wrestle the view away from a player, another camera addon,
+    -- a new challenge, an unsafe API response or combat.
+    if restore and CameraIdle() then
+        local snap=Read(ns.DuelDetection.GetSnapshot)
+        local zoom=Read(GetCameraZoom)
+        if snap and snap.state=="idle" and not snap.active and not snap.challenge
+            and Number(original) and Number(zoom) then
+            Zoom(original-zoom)
+        end
+    end
+end
+local function CameraHooks()
+    if camera.hooked then return true end
+    if camera.hookFailed then return false end
+    local function Yield()
+        if camera.active and not camera.own then StopCamera(false) end
+    end
+    -- Post-hooks observe external zoom/steering only. Never replace globals.
+    for _,name in ipairs({"CameraZoomIn","CameraZoomOut","MouselookStart","MoveViewLeftStart",
+        "MoveViewRightStart","MoveViewUpStart","MoveViewDownStart","CameraOrSelectOrMoveStart",
+        "SetView","ResetView","NextView","PrevView"}) do
+        if type(_G[name])=="function" then
+            if not pcall(hooksecurefunc,name,Yield) then camera.hookFailed=true;return false end
+        end
+    end
+    camera.hooked=true
+    return true
+end
+local function StartCamera(data)
+    if S.Get("duelFinaleCamera")~=true or S.Get("reduceMotion") or not R.CameraAvailable()
+        or not CameraIdle() or data.cameraDelayed or data.series or data.tournament or data.privateTournament
+        or (not data.live and not data.preview) or (data.outcome~="won" and data.outcome~="lost") then return end
+    local snap=Read(ns.DuelDetection.GetSnapshot)
+    if not snap or snap.state~="idle" or snap.active or snap.challenge then return end
+    if ns.EditMode and ns.EditMode.IsActive() then return end
+    local original,now=Read(GetCameraZoom),Now()
+    if not Number(original) or original<3 or original>40 or not now or not CameraHooks() then return end
+    local delta=math.min(1.6,original*.11)
+    if data.outcome=="won" then delta=-delta end
+    camera.active=true;camera.original=original;camera.started=now
+    if not Zoom(delta) then StopCamera(false);return end
+    -- The shared Motion driver only observes while this bounded shot lives.
+    -- The client's native zoom interpolation is not a custom rotation or pose.
+    M.Watch(camera.key,.05,function()
+        if not camera.active then return false end
+        local t=Now()
+        if not t or not CameraIdle() or not R.CameraAvailable() then StopCamera(false);return false end
+        local z=Read(GetCameraZoom)
+        if not Number(z) or math.abs(z-camera.original)>2.5 then StopCamera(false);return false end
+        if S.Get("duelFinaleCamera")~=true or S.Get("reduceMotion") or t-camera.started>=3.2 then
+            StopCamera(true);return false
+        end
+        return true
+    end)
+end
 local function Label(parent,value,size,w,h,y,color,role)
     local t=Style.Text(parent,Tr(value),size,color or C.text,false,role)
     t:SetSize(w,h);t:SetPoint("TOP",parent,"TOP",0,y)
@@ -66,7 +160,9 @@ local function BuildResultScene(root)
     meta=Style.Text(metaRow,"",15,C.pale);meta:SetSize(238,30);meta:SetPoint("LEFT")
     meta:SetJustifyH("CENTER");meta:SetWordWrap(false)
     rank=CreateFrame("Frame",nil,metaRow);rank:SetSize(236,29);rank:SetPoint("RIGHT")
-    Style.Skin(rank,C.nav,{corner=10,edge=C.goldDim,shine=.26,shade=.24,rim=.9})
+    local rankBacking=CreateFrame("Frame",nil,rank);rankBacking:SetAllPoints(rank)
+    rankBacking:SetFrameLevel(rank:GetFrameLevel());rankBacking:EnableMouse(false)
+    Style.Skin(rankBacking,C.nav,{corner=10,edge=C.goldDim,shine=.26,shade=.24,rim=.9})
     rank.label=Label(rank,"Rating not confirmed",14,224,26,-1,C.pale)
     detail=Label(card,"",14,610,28,-214,C.muted)
     strip=CreateFrame("Frame",nil,card);strip:SetSize(540,60);strip:SetPoint("TOP",card,"TOP",0,-279)
@@ -95,9 +191,77 @@ local function BuildResultScene(root)
             rule:SetSize(1,34);rule:SetPoint("LEFT",cell,"LEFT",0,0)
         end
     end
-    return {scene=scene,background=background,card=card,crest=crest,heading=heading,subtitle=subtitle,seriesScore=seriesScore,seriesCaption=seriesCaption,seriesGlow=seriesGlow,meta=meta,rank=rank,detail=detail,strip=strip,stripSkin=stripSkin,statValues=statValues}
+    -- The approved result ornaments are isolated from the concept's world,
+    -- character and text. This is the same result scene, not a second banner.
+    local finale={}
+    local function Art(layer,file,w,h,y,sub)
+        local t=scene:CreateTexture(nil,layer,nil,sub or 0)
+        t:SetTexture(MEDIA..file);t:SetSize(w,h);t:SetPoint("TOP",scene,"TOP",0,y)
+        t:SetBlendMode("BLEND");t:Hide();return t
+    end
+    finale.shade=Art("BACKGROUND","ShowdownBackdrop.tga",800,360,35,-4)
+    finale.glow=Art("ARTWORK","ProfileEffectGlow.tga",630,180,-20,0)
+    finale.art=Art("ARTWORK","DuelFinaleVictory.tga",660,252,28,2)
+    finale.flare=Art("ARTWORK","ShowdownFinishArt.tga",240,68,-134,3)
+    finale.flare:SetTexCoord(.5/512,.5-.5/512,.5/512,.5-.5/512)
+    finale.rule=Art("ARTWORK","ShowdownFinishArt.tga",340,22,-214,2)
+    finale.rule:SetTexCoord(.5+.5/512,1-.5/512,.5/512,.5-.5/512)
+    return {scene=scene,background=background,card=card,crest=crest,heading=heading,subtitle=subtitle,seriesScore=seriesScore,seriesCaption=seriesCaption,seriesGlow=seriesGlow,meta=meta,metaRow=metaRow,rank=rank,rankBacking=rankBacking,detail=detail,strip=strip,stripSkin=stripSkin,statValues=statValues,finale=finale}
 end
--- An independent result scene shares the original artwork, text and stat layout.
+local function PlaceLabel(label,parent,y,w,h,size)
+    label:ClearAllPoints();label:SetPoint("TOP",parent,"TOP",0,y);label:SetSize(w,h)
+    if Style.SetRegisteredFontSize then Style.SetRegisteredFontSize(label,size) end
+    if Style.ConstrainText then Style.ConstrainText(label,w,h,10) end
+end
+local function FinaleStyle(p,win,enabled)
+    local f=p.finale
+    if enabled then
+        local ok=f.art:SetTexture(MEDIA..(win and "DuelFinaleVictory.tga" or "DuelFinaleDefeat.tga"))
+        enabled=ok~=false
+    end
+    f.enabled=enabled;f.win=win
+    for _,t in ipairs({f.shade,f.glow,f.art,f.flare,f.rule}) do t:SetShown(enabled) end
+    p.background:SetShown(not enabled);p.crest:SetShown(not enabled)
+    p.rankBacking:SetShown(not enabled);p.stripSkin:SetShown(not enabled)
+    p.metaRow:ClearAllPoints();p.meta:ClearAllPoints();p.rank:ClearAllPoints()
+    if enabled then
+        p.metaRow:SetPoint("TOP",p.card,"TOP",0,-218)
+        p.rank:SetPoint("TOP",p.metaRow,"TOP",0,0);p.rank:SetSize(330,29)
+        p.rank.label:SetSize(320,26)
+        p.meta:SetPoint("TOP",p.metaRow,"TOP",0,-26)
+        PlaceLabel(p.heading,p.card,-72,490,80,62)
+        PlaceLabel(p.subtitle,p.card,-184,600,32,23)
+        PlaceLabel(p.detail,p.card,-266,610,23,12)
+        p.heading:SetTextColor(win and 1 or .73,win and .88 or .86,win and .57 or 1)
+        p.subtitle:SetTextColor(win and .99 or .79,win and .86 or .90,win and .66 or 1)
+        p.rank.label:SetTextColor(win and .73 or 1,win and .99 or .63,win and .48 or .62)
+        f.shade:SetAlpha(.84);f.glow:SetVertexColor(win and 1 or .28,win and .59 or .52,win and .13 or .95,1)
+        f.flare:SetVertexColor(win and 1 or .48,win and .78 or .74,win and .35 or 1,1)
+        f.rule:SetVertexColor(win and 1 or .48,win and .84 or .72,win and .46 or 1,1)
+    else
+        p.metaRow:SetPoint("TOP",p.card,"TOP",0,-172)
+        p.meta:SetPoint("LEFT");p.rank:SetPoint("RIGHT");p.rank:SetSize(236,29);p.rank.label:SetSize(224,26)
+        PlaceLabel(p.heading,p.card,-74,590,58,48)
+        PlaceLabel(p.subtitle,p.card,-133,600,36,21)
+        PlaceLabel(p.detail,p.card,-214,610,28,14)
+        p.heading:SetTextColor(1,win and .79 or .53,win and .37 or .42)
+        p.subtitle:SetTextColor(unpack(C.text));p.rank.label:SetTextColor(unpack(C.pale))
+    end
+end
+local function FinalePose(p,progress)
+    local f=p.finale
+    if not f.enabled then return end
+    local v=math.max(0,math.min(1,progress or 1))
+    local reduced=S.Get("reduceMotion")==true
+    local settle=reduced and 1 or 1-(1-v)^3
+    f.art:SetSize(660*(.93+.07*settle),252*(.93+.07*settle))
+    f.glow:SetAlpha((.28+.32*math.sin(math.pi*v))*v)
+    f.flare:ClearAllPoints();f.flare:SetPoint("TOP",p.scene,"TOP",reduced and 0 or (v-.5)*140,-134)
+    f.flare:SetAlpha(reduced and .32 or .32*v+.48*math.sin(math.pi*v))
+    f.rule:SetAlpha(v)
+    p.heading:ClearAllPoints();p.heading:SetPoint("TOP",p.card,"TOP",0,-72+(reduced and 0 or (1-settle)*14))
+end
+-- Embedded Studio and Edit Mode share the exact same artwork, without world camera access.
 function R.CreateEmbedded(parent,layoutOnly)
     local frame=CreateFrame("Frame",nil,parent)
     frame:SetSize(W,H);frame:EnableMouse(false)
@@ -108,13 +272,14 @@ function R.CreateEmbedded(parent,layoutOnly)
     function frame.Paint(outcome,progress,mode)
         local win=outcome~="lost"
         p.heading:SetText(Tr(win and "VICTORY" or "DEFEAT"))
-        p.heading:SetTextColor(1,win and .79 or .53,win and .37 or .42)
+        FinaleStyle(p,win,true)
+        FinalePose(p,progress or 1)
         p.subtitle:SetText(Fmt(win and "You defeated %s" or "You were defeated by %s","Thornblade"))
         p.meta:SetText(Fmt("Duel duration: %02d:%02d",0,28))
         p.rank.label:SetText(mode=="unranked" and Tr("Unranked") or mode=="showdown" and Tr("Showdown round · Unranked") or Fmt("%+d Rating",win and 10 or -9))
         p.detail:SetText(Tr("PREVIEW  •  SAMPLE DATA"))
         for j,v in ipairs(p.statValues) do v:SetText(string.format("%.1fK",sampleStats[j]/1000)) end
-        vignette:SetVertexColor(win and .95 or .66,win and .58 or .09,win and .14 or .07,.11)
+        vignette:SetVertexColor(win and .95 or .22,win and .58 or .43,win and .14 or .85,.11)
         vignette:SetShown(not layoutOnly and S.Get("duelResultVignette")==true)
         p.card:SetAlpha(progress or 1)
         p.scene:SetAlpha(progress or 1)
@@ -129,9 +294,17 @@ local function Build()
     tex:SetAllPoints(edge);tex:SetTexture(MEDIA.."DuelResultVignette.tga")
     if ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
     edge.texture=tex
+    edge.aura=edge:CreateTexture(nil,"ARTWORK",nil,1);edge.aura:SetTexture(MEDIA.."ShowdownEnergy.tga")
+    edge.aura:SetBlendMode("BLEND")
+    edge.flow=edge:CreateTexture(nil,"ARTWORK",nil,2);edge.flow:SetTexture(MEDIA.."ShowdownFlow.tga")
+    edge.flow:SetBlendMode("BLEND")
     root=CreateFrame("Frame","DuelsReimaginedResult",UIParent)
     root:SetSize(W,H);root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
-    local parts=BuildResultScene(root)
+    parts=BuildResultScene(root)
+    if type(UISpecialFrames)=="table" then
+        table.insert(UISpecialFrames,"DuelsReimaginedResult")
+        root:SetScript("OnHide",function()if current then Clear(true) end end)
+    end
     scene,background,card,crest,heading,subtitle,seriesScore,seriesCaption,seriesGlow,meta,rank,detail,strip,stripSkin,statValues=parts.scene,parts.background,parts.card,parts.crest,parts.heading,parts.subtitle,parts.seriesScore,parts.seriesCaption,parts.seriesGlow,parts.meta,parts.rank,parts.detail,parts.strip,parts.stripSkin,parts.statValues
     if ns.DiagnosticAudit then
         ns.DiagnosticAudit.RegisterUIRoot("Duel Result",root)
@@ -145,7 +318,8 @@ end
 local function WakeNotifications(hold)
     if ns.Notifications and ns.Notifications.PresentationChanged then ns.Notifications.PresentationChanged(hold) end
 end
-local function Clear()
+Clear=function(restoreCamera)
+    StopCamera(restoreCamera==true)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     M.Stop(animation);statTargets=nil;statsSettled=false
@@ -155,7 +329,7 @@ local function Clear()
 end
 local function Finish()
     local done=current and current.finish
-    Clear()
+    Clear(true)
     if done then done() end
 end
 local function Arm(seconds,fn)
@@ -171,9 +345,16 @@ local function Layout()
     if not Number(w) or not Number(h) or w<=0 or h<=0 then return end
     local x,y,scale,saved
     if S.GetVisualLayout then x,y,scale,saved=S.GetVisualLayout("duelResult")end
+    local ordinary=current and not current.series and not current.tournament and not current.privateTournament
+    edge.aura:ClearAllPoints();edge.aura:SetPoint("CENTER",edge,"CENTER",-w*.11,-h*.06);edge.aura:SetSize(w*.62,h*.66)
+    edge.flow:ClearAllPoints();edge.flow:SetPoint("CENTER",edge,"CENTER",-w*.12,-h*.20);edge.flow:SetSize(w*.53,h*.42)
     if saved then
         x,y,scale=S.ClampVisualLayout(x,y,scale,w,h,W,H)
         if not x then return end
+        root:SetScale(scale);root:ClearAllPoints()
+        root:SetPoint("CENTER",UIParent,"BOTTOMLEFT",w*x/scale,h*y/scale)
+    elseif ordinary then
+        x,y,scale=R.DefaultLayout()
         root:SetScale(scale);root:ClearAllPoints()
         root:SetPoint("CENTER",UIParent,"BOTTOMLEFT",w*x/scale,h*y/scale)
     else
@@ -182,12 +363,13 @@ local function Layout()
         root:SetPoint("TOP",UIParent,"TOP",0,-h*(current and (current.tournament or current.privateTournament) and .20 or .09)/scale)
     end
 end
--- Without a saved override, preserve the original automatic positioning.
+-- Ordinary result uses the concept's side composition. Saved edit-mode
+-- positions remain authoritative; series/tournament retain their layout.
 function R.DefaultLayout()
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
-    if not Number(w) or not Number(h) or w<=0 or h<=0 then return .5,.74,1 end
-    local scale=math.min(1,w*.84/W,h*.6/H)
-    return .5,.91-H*scale/(2*h),scale
+    if not Number(w) or not Number(h) or w<=0 or h<=0 then return .66,.68,1 end
+    local scale=math.min(1,w*.44/W,h*.56/H)
+    return .66,.68,scale
 end
 function R.LayoutSize()return W,H end
 -- Use the existing reveal progress as the only pulse clock. The pulse
@@ -236,6 +418,10 @@ local function Progress(v)
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     PaintVignette()
     PaintStats(p)
+    FinalePose(parts,p)
+    local ordinary=parts.finale.enabled
+    edge.aura:SetShown(ordinary);edge.flow:SetShown(ordinary)
+    edge.aura:SetAlpha(.76*p);edge.flow:SetAlpha(.83*p)
     if current and current.series then
         local scoreAlpha=math.max(0,math.min(1,(p-.20)*2.1))
         seriesScore:SetAlpha(scoreAlpha)
@@ -245,15 +431,20 @@ local function Progress(v)
 end
 local function Show(data)
     if not S.Get("duelResultVisual") or not Idle() then return false end
-    Clear();Build();current=data;Layout()
+    Clear(true);Build();current=data;Layout()
     if data.live then
         data.edgeSuppressed=ns.DuelBoundaryUI and Read(ns.DuelBoundaryUI.IsWarningVisible)==true or false
         WakeNotifications(true)
     end
     local win=data.outcome=="won" or data.outcome=="they_fled"
     heading:SetText(Tr(data.series and (win and "SERIES VICTORY" or "SERIES DEFEAT") or data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT"))
-    if win then heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14)
-    else heading:SetTextColor(1,.53,.42);edge.texture:SetVertexColor(.66,.09,.07) end
+    local ordinary=not data.series and not data.tournament and not data.privateTournament
+    FinaleStyle(parts,win,ordinary)
+    if win then edge.texture:SetVertexColor(.95,.58,.14)
+    elseif parts.finale.enabled then edge.texture:SetVertexColor(.22,.43,.85)
+    else edge.texture:SetVertexColor(.66,.09,.07) end
+    edge.aura:SetVertexColor(win and 1 or .24,win and .71 or .49,win and .28 or 1,1)
+    edge.flow:SetVertexColor(win and 1 or .38,win and .81 or .64,win and .44 or 1,1)
     local opponent=data.opponent or Tr("your opponent")
     if data.series then subtitle:SetText(Fmt("Showdown complete  ·  %s",opponent))
     elseif data.champion then subtitle:SetText(Fmt("%s wins the tournament",data.champion))
@@ -289,7 +480,8 @@ local function Show(data)
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
-    if ns.CountdownAudio then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
+    StartCamera(data)
+    if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
     M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
     Arm(data.series and 3.2 or 5.3,function()
@@ -363,20 +555,24 @@ local function Receive(s)
         local shown=Show(data)
         if shown and audit then pcall(audit.Mark,l.id,"result","completed") end
     else
-        Clear();pending=data
+        Clear();data.cameraDelayed=true;pending=data
         WakeNotifications(true)
         Arm(5,Clear)
         if audit then pcall(audit.Mark,l.id,"result","completed") end
     end
 end
-function R.Preview(outcome)
+function R.Preview(outcome,audible)
     if not ns.Client.IsSupported() or not Idle() then return false,"Finish combat first" end
     local snap=ns.DuelDetection.GetSnapshot()
     if snap.state~="idle" or snap.challenge or snap.active then return false,"Finish your duel first" end
     if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first" end
     if not S.Get("duelResultVisual") then return false,"Enable the duel result first" end
     if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
-    return Show({preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28})
+    return Show({preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28,audible=audible})
+end
+function R.CancelPreview()
+    if current and current.preview and not current.series then Clear(true);return true end
+    return false
 end
 -- A series finale never trusts a caller-supplied live score. Read the
 -- completed, mutually committed engine snapshot and verify its round totals.
@@ -446,11 +642,12 @@ function R.ShowTournamentPreview(data)
         duration=Number(data.duration) and data.duration>=0 and data.duration<=60 and data.duration or nil})
 end
 function R.Refresh()
-    if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear() end;return end
+    if S.Get("duelFinaleCamera")~=true or S.Get("reduceMotion") then StopCamera(true) end
+    if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear(true) end;return end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
         PaintVignette()
-        if S.Get("reduceMotion") then PaintStats(1) end
+        if current and S.Get("reduceMotion") then PaintStats(1);FinalePose(parts,1) end
     end
 end
 function R.SuppressVignette()
@@ -461,10 +658,14 @@ function R.SuppressVignette()
 end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
-    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0}
+    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active}
 end
 local events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
+-- Some client branches may not supply the movement event; the bounded
+-- shared camera watch independently checks player speed.
+pcall(events.RegisterEvent,events,"PLAYER_STARTED_MOVING")
+pcall(events.RegisterEvent,events,"PLAYER_LOGOUT")
 events:SetScript("OnEvent",function(self,event)
     if event=="PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")
@@ -479,6 +680,7 @@ events:SetScript("OnEvent",function(self,event)
             local s=ns.DuelDetection.GetSnapshot()
             if Idle() and s.state=="idle" and not s.active and not s.challenge then Show(data) else Clear() end
         end
-    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" then Clear()
+    elseif event=="PLAYER_STARTED_MOVING" then StopCamera(false)
+    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT" then Clear()
     else Layout() end
 end)

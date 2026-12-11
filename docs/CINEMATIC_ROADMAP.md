@@ -2,7 +2,7 @@
 
 Established December 11, 2026. Preserve all 44 candidates (C01–C44) in their original order. This is the active discussion queue for this reference, not blanket build authorization. Older roadmaps remain intact. Each candidate must be decided individually.
 
-## Resume here — stabilization, then C02 (discussion only)
+## Resume here — C02 Duel Finale / C03 shared result artwork
 
 - C01 Showdown 2.0: owner approved a replacement, then approved the refined Arcane Collision concept combining the first two visual directions (clean curved dark/gold plates plus magical blue/orange collision). The third, banner-heavy direction was rejected.
 - First build `e1cf0c0396f9a6bead4e4ee3e74283d3feaa371c`: owner rejected visual quality, saying it resembled the old Showdown.
@@ -12,7 +12,10 @@ Established December 11, 2026. Preserve all 44 candidates (C01–C44) in their o
 - December 11: owner accepted the premium finish build (`c954066ad684e8d6741b9b7d1d162ec2b986ed33`), reporting "ok now its amazing" after earlier animation approval. **C01 visual and animation development CLOSED / SOLO IN-GAME VERIFIED (visual quality only); dedicated runtime AUTOMATED PASS.** Freeze approved artwork and choreography. No claim of full client, lifecycle, actual duel or multiplayer verification.
 - Stabilization: Exact-build [CI run 48739121434](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48739121434) on `c954066ad684e8d6741b9b7d1d162ec2b986ed33`: dedicated Lua 5.1 countdown runtime fixture PASS; overall preflight FAIL (48/54 checks passed; 435 Python tests, 88 failures and 5 errors). Preceding build `425fbe9d0c53e456f386afc304f0469138b4d4b7` had the same failed check and Python test names and counts; comparison does not establish that all earlier revisions were regression-free.
 - Owner requested all failures repaired before moving on. See [CI stabilization register](CI_STABILIZATION.md). First repair batch `69cea530e69ddb1ec388be0d66b8a3f7b482151b` is awaiting exact-build CI. Keep full preflight as a release gate; do not delete checks to manufacture a pass.
-- Next candidate: C02 — Duel Camera Director, discussion only. C02–C44 remain 43 undecided ideas. Reinspect relevant Polestar/Cinematic sources and native APIs; no C02 implementation authorization.
+- Owner refined C02 to **both victory and defeat after a duel**, then approved the paired gold/silver-blue Elwynn concept (December 11, concept image generation 72dde2a1-50ec-4449-b443-8efb45c25bf1) and explicitly authorized the build. Latest instruction: this exact visual replaces the current ordinary victory and defeat visuals. C02 and the overlapping ordinary-result artwork part of C03 now share the existing DuelResult owner; no second result overlay or detector.
+- C02 implemented/untested: bounded native zoom opt-in (default off), victory inward and defeat outward, normal restoration best effort, no forced rotation, CVar, world frame or emote changes. Yield to input, movement, combat, new challenge, unavailable APIs, Reduce Motion and known camera addons. Deferred results do not move the camera. Actual client interpolation, original zoom restoration and complete compatibility require real tests.
+- C03 ordinary result visuals incorporated in C02 with the approved extracted gold laurels/crossed-swords and silver crest/red pennants, separate live native text, warm/cool atmosphere and distinct reveal/exit. Saved layout overrides retained; old series/tournament-specific layouts intentionally retained. No claim that all C03 cases are complete. Existing result durations, observed outcome gates, audio, data labels, statistics, and Showdown engine preserved.
+- Owner explicitly authorized this new build despite wider CI failures remaining open. Keep stabilization release gate at full preflight PASS. Next: test both ordinary finales in game, including optional camera, then decide remaining C03 scope. C04–C44 remain undecided.
 
 ### C01 approved intent and current boundaries
 
@@ -37,8 +40,8 @@ Solo testing: Studio → Showdown → Test in-game with scenario selector; `/due
 | ID | Idea | Type / initial priority | What it does | Player benefit / guardrail | Decision |
 |---|---|---|---|---|---|
 | C01 | Cinematic Duel Introduction | Upgrade / high | Replace the old introduction with coordinated real character presentation, class-colored atmosphere, VS and seamless countdown transition. | Recognizable competitive presentation without forced camera movement. | CLOSED — SOLO VISUAL APPROVAL; COUNTDOWN AUTOMATED PASS; FULL VERIFICATION PENDING |
-| C02 | Duel Camera Director | New / experimental | Optional gentle zoom and framing before or after a duel. | Cinematic use of the actual game world; yield to player input and never control active combat. | IDEA / UNDECIDED |
-| C03 | Cinematic Victory & Defeat | Upgrade / high | Layered outcome typography, lighting, particles, shading and transitions. | Makes the existing result card impactful; retain its ownership. | IDEA / UNDECIDED |
+| C02 | Duel Finale — Cinematic Camera | New / experimental | Optional native zoom inward on victory, outward on defeat, exclusively after confirmed ordinary duels. | Uses the real game world; yields to player input, no camera control during active combat. | IMPLEMENTED / UNTESTED |
+| C03 | Cinematic Victory & Defeat | Upgrade / high | Approved gold victory and silver-blue defeat artwork replaces ordinary result presentation, shared with C02. | Makes existing result card impactful; retains its ownership. | ORDINARY RESULT IMPLEMENTED / UNTESTED; REMAINING SCOPE UNDECIDED |
 | C04 | Duel Atmosphere | New / recommended | Subtle preparation, introduction and result overlays. | Consistent visual identity; unobtrusive and disabled during active combat by default. | IDEA / UNDECIDED |
 | C05 | Critical Health Effects | New / experimental | Health-sensitive vignette with optional class accents. | Communicates danger without looking away; respect accessibility and readable health restrictions. | IDEA / UNDECIDED |
 | C06 | Duel Moment Announcements | Upgrade / high | Distinct shared presentation for placements, rating records, promotions, tournament advancement and major achievements. | Highlights milestones without a duplicate notification system. | IDEA / UNDECIDED |
