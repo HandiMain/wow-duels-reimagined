@@ -112,36 +112,47 @@ local function MoveAxis(kind,target,t,limit)
     if math.abs(err)<=1.25 then return StopAxis(t) end
     local a=axes[kind]
     local direction=err>0 and a.positive or a.negative
+    -- Hold the native motor for the entire sweep. Reissuing Start to change
+    -- speed can restart the game's interpolation and look like key taps.
+    if motor and motor.kind==kind and motor.direction==direction then return true end
+    if motor and not StopAxis(t) then return false end
     local native=AxisSpeed(kind)
     if not native then return false end
-    local magnitude=math.min(limit,math.max(5,math.abs(err)*2.6))
-    -- Ramp in, then slow toward the target; avoid restarting native movement
-    -- every animation tick. Only one axis moves at a time.
-    if motor and motor.kind==kind and motor.direction==direction then
-        local age=t-motor.changed
-        magnitude=math.min(magnitude,math.abs(motor.rate)+age*160)
-        if age<.15 or math.abs(magnitude-math.abs(motor.rate))<3 then return true end
-    else
-        if not StopAxis(t) then return false end
-        magnitude=math.min(magnitude,24)
-    end
-    local rate=err>0 and magnitude or -magnitude
+    local magnitude=math.min(limit,math.max(4,math.abs(err)*2))
     if not CameraCall(_G[direction.."Start"],magnitude/native) then
-        -- Even a failed start might have partially taken effect.
         CameraCall(_G[direction.."Stop"]);return false
     end
-    camera.motor={kind=kind,direction=direction,rate=rate,at=t,changed=t}
+    camera.motor={kind=kind,direction=direction,rate=err>0 and magnitude or -magnitude,at=t}
     return true
 end
 local function ZoomToward(target,z,t)
-    local error=target-z
-    if math.abs(error)<=.12 then return true end
-    -- Wait for the previous native request to settle. The native camera
-    -- can keep moving after a request; never pile up commands each frame.
-    if t-camera.lastRequest<.18 or t-camera.lastMotion<.12 then return true end
-    local amount=math.min(4.0,math.max(.08,math.abs(error)*.55))
+    -- Keep only a small amount of unobserved travel in flight. Feed the
+    -- camera along the moving shot, rather than waiting at each intermediate
+    -- distance. Actual zoom can differ from requested travel.
+    local moved=z-camera.zoomSample
+    local pending=camera.zoomPending
+    if moved*pending>0 then
+        pending=(pending>0 and 1 or -1)*math.max(0,math.abs(pending)-math.abs(moved))
+    elseif math.abs(moved)>.025 and moved*pending<0 then
+        pending=0
+    end
+    camera.zoomSample=z
+    -- Reconcile native commands that finished short (or were clamped).
+    if t-camera.lastMotion>=.20 and t-camera.lastRequest>=.20 then pending=0 end
+    camera.zoomPending=pending
+    local err=target-z
+    if math.abs(err)<=.07 or t-camera.lastRequest<.030 then return true end
+    local sign=err>0 and 1 or -1
+    -- Do not fight already queued movement or build up a large native target.
+    if pending*sign<0 then return true end
+    local remaining=math.abs(err)-math.abs(pending)
+    local budget=.60-math.abs(pending)
+    local amount=math.min(.30,budget,remaining,math.abs(err)*.30)
+    if amount<.025 then return true end
     camera.lastRequest=t
-    return CameraCall(error>0 and CameraZoomOut or CameraZoomIn,amount)
+    if not CameraCall(sign>0 and CameraZoomOut or CameraZoomIn,amount) then return false end
+    camera.zoomPending=pending+sign*amount
+    return true
 end
 local function EndCamera(reason,external)
     if not camera.active then return end
@@ -166,7 +177,9 @@ local function StopCamera(restore,reason,external)
     if not StopAxis(t) then EndCamera("restore_failed");return end
     -- Keep the shared watch alive until measured zoom is stable at its saved
     -- value and our estimated motor displacement has been reversed, or timeout.
-    camera.restoreAt=t;camera.status="restoring";camera.stableSince=nil
+    camera.restoreAt=t;camera.returnZoom=Read(GetCameraZoom)
+    if not Number(camera.returnZoom) then EndCamera("restore_unsafe");return end
+    camera.status="restoring";camera.stableSince=nil
 end
 local function CameraHooks()
     if camera.hooked then return true end
@@ -209,10 +222,11 @@ local function WatchCamera()
         -- Reverse yaw first, then pitch. The estimates cannot detect camera
         -- clipping, pitch limits or auto-follow, so never certify actual angles.
         local ok=true
-        if math.abs(camera.yaw)>1.25 then ok=MoveAxis("yaw",0,t,100)
-        elseif math.abs(camera.pitch)>1.25 then ok=MoveAxis("pitch",0,t,35)
+        if math.abs(camera.yaw)>1.25 then ok=MoveAxis("yaw",0,t,40)
+        elseif math.abs(camera.pitch)>1.25 then ok=MoveAxis("pitch",0,t,22)
         else ok=StopAxis(t) end
-        if not ok or not ZoomToward(camera.original,z,t) then EndCamera("restore_failed");return false end
+        local returning=camera.returnZoom+(camera.original-camera.returnZoom)*SmoothCamera((t-camera.restoreAt+.15)/2.0)
+        if not ok or not ZoomToward(returning,z,t) then EndCamera("restore_failed");return false end
         if not camera.motor and math.abs(camera.yaw)<=1.25 and math.abs(camera.pitch)<=1.25
             and math.abs(z-camera.original)<=.15 and t-camera.lastMotion>=.25 and t-camera.lastRequest>=.25 then
             camera.stableSince=camera.stableSince or t
@@ -221,22 +235,23 @@ local function WatchCamera()
         if t-camera.restoreAt>=4.5 then EndCamera("restore_failed");return false end
         return true
     end
-    local target=camera.close
-    -- Both outcomes push in. Defeat opens out again during its opposite sweep.
+    -- One continuous push, with angular motion layered over it. The game
+    -- cannot reliably hold yaw and pitch motors simultaneously, so hand off
+    -- between them as soon as the tilt completes, without an idle beat.
+    local push=SmoothCamera((elapsed+.15)/2.35)
+    local target=camera.original+(camera.close-camera.original)*push
     if not camera.win then
-        target=camera.close+(camera.original*.72-camera.close)*SmoothCamera((elapsed-1.8)/1.7)
+        target=target+(camera.original*.72-camera.close)*SmoothCamera((elapsed-2.0)/1.65)
     end
     if not ZoomToward(target,z,t) then StopCamera(true);return camera.active end
     local ok=true
-    -- Sequential axes avoid fighting the client's camera motor.
-    if elapsed<.8 then
-        ok=StopAxis(t)
-    elseif elapsed<1.6 then
-        ok=MoveAxis("pitch",camera.win and -12 or 16,t,30)
-    elseif elapsed<3.4 then
-        ok=MoveAxis("yaw",camera.win and 95 or -72,t,camera.win and 78 or 56)
-    else
-        ok=StopAxis(t)
+    if camera.observed and not camera.pitchDone then
+        local tilt=camera.win and -12 or 16
+        ok=MoveAxis("pitch",tilt,t,28)
+        if ok and not camera.motor then camera.pitchDone=true end
+    end
+    if ok and camera.pitchDone then
+        ok=MoveAxis("yaw",camera.win and 95 or -72,t,camera.win and 36 or 28)
     end
     if not ok then StopCamera(true);return camera.active end
     camera.status=camera.observed and "observed" or "moving"
@@ -257,10 +272,10 @@ local function StartCamera(data)
     camera.active=true;camera.original=original;camera.started=t;camera.test=test
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
-    camera.status="moving";camera.observed=false;camera.lastZoom=original
+    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.pitchDone=false
+    camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
-    if not ZoomToward(camera.close,original,t) then EndCamera("blocked");return false,"Camera zoom request failed." end
-    M.Watch(camera.key,.05,WatchCamera)
+    M.Watch(camera.key,1/30,WatchCamera)
     return true,"Camera zoom test started."
 end
 local function Label(parent,value,size,w,h,y,color,role)
