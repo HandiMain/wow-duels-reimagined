@@ -10,6 +10,8 @@ local C=S and S.color
 local Settings=ns.Settings
 local root,fields,draft,editing
 local fixtureTimer
+local localSpectator
+local Safety=ns.RuntimeSafety
 local function Round(m)
     local remaining=m.roundCount-m.round
     return remaining==0 and "Final" or remaining==1 and "Semifinal" or remaining==2 and "Quarterfinal" or "Round of "..2^(remaining+1)
@@ -86,7 +88,8 @@ function B.Project(p)
         score=sa,opponentScore=sb,status=status,key=p.event.id..":"..m.id,scope=p.scope,
         own=not not own,matchID=m.id,canPlay=not private and v.state=="running",broadcast=p.broadcast,viewer=p.role,
         readyCount=p.readyCount or 0,leftGuid=left,rightGuid=right,
-        demo=not not demo,offline=not not offline,hpA=hpA,hpB=hpB,elapsed=elapsed}
+        demo=not not demo,offline=not not offline,hpA=hpA,hpB=hpB,elapsed=elapsed,
+        spectating=p.broadcast==true and not own and not p.seat}
 end
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
@@ -173,7 +176,40 @@ local function Layout()
     root:SetPoint("CENTER",UIParent,"BOTTOMLEFT",w*x/scale,h*y/scale)
 end
 local observedUnits={}
-local function ObservedUnit(guid,showdown)
+-- Only the spectator surface may acquire visible non-group player tokens.
+-- The regular tournament and Showdown contracts remain unchanged.
+local function Read(fn,...)
+    if type(fn)~="function" then return nil end
+    local ok,v=pcall(fn,...)
+    if ok then return Safety.Plain(v) end
+end
+local function Identity(unit,guid,skip)
+    if type(unit)~="string" or unit==skip or not unit:match("^[%w]+$") then return nil end
+    local id=ns.Group.ReadCompetitiveIdentity(unit)
+    if id and id.guid==guid then return {unit=unit,class=id.class} end
+end
+local function VisibleUnit(guid,skip)
+    local token=Read(UnitTokenFromGUID,guid)
+    local found=Identity(token,guid,skip)
+    if found then return found end
+    for _,unit in ipairs({"target","focus","mouseover"}) do
+        found=Identity(unit,guid,skip)
+        if found then return found end
+    end
+    -- Bounded fallback on identity/lifecycle changes, never on a ticker.
+    local plates=Read(C_NamePlate and C_NamePlate.GetNamePlates)
+    local n=Safety.Length(plates,100)
+    if n then
+        for i=1,n do
+            local ok,unit=pcall(function()return plates[i].namePlateUnitToken end)
+            if ok then
+                found=Identity(Safety.Plain(unit,nil,"string"),guid,skip)
+                if found then return found end
+            end
+        end
+    end
+end
+local function ObservedUnit(guid,showdown,spectating,skip)
     if type(guid)~="string" then return nil end
     local g=ns.Group
     if showdown then
@@ -184,51 +220,137 @@ local function ObservedUnit(guid,showdown)
         return nil
     end
     local roster=g.GetSnapshot()
-    if not roster or not roster.complete or roster.stale then return nil end
     local found
-    for _,row in ipairs(roster.members) do
-        if row.guid==guid and row.online==true then
-            local id=g.ReadCompetitiveIdentity(row.unit)
-            if id and id.guid==guid then
-                if found then return nil end
-                found={unit=row.unit,class=id.class}
+    if roster and roster.complete and not roster.stale then
+        for _,row in ipairs(roster.members) do
+            if row.guid==guid and row.online==true then
+                local id=Identity(row.unit,guid,skip)
+                if id then
+                    if found then return nil end
+                    found=id
+                end
             end
         end
     end
-    return found
+    return found or (spectating and VisibleUnit(guid,skip) or nil)
+end
+local function ObservedScope(m)
+    return m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" or m.scope=="OBSERVED"
+end
+-- Extend the approved scoreboard only in observer mode. Native bars accept
+-- restricted values directly; do not calculate with them, cache or transmit them.
+local function Strip(parent,x,y,w,h,r,g,b)
+    local bar=CreateFrame("StatusBar",nil,parent)
+    At(bar,parent,x,y,w,h)
+    local bg=bar:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints(bar);bg:SetColorTexture(.05,.04,.04,.9)
+    bar:SetStatusBarTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDHealthFill.png")
+    bar:SetStatusBarColor(r,g,b);bar:SetMinMaxValues(0,100);bar:SetValue(0);bar:Hide()
+    return bar
+end
+local function ObserverStrips(side,i)
+    if side.power then return end
+    local x=i==1 and 160 or 570
+    local parent=side.name:GetParent()
+    side.power=Strip(parent,x,103,170,5,.25,.5,.9)
+    side.cast=Strip(parent,x,137,170,13,.83,.57,.23)
+    local labelParent=CreateFrame("Frame",nil,side.cast);labelParent:SetAllPoints(side.cast)
+    labelParent:SetFrameLevel(side.cast:GetFrameLevel()+1)
+    side.castName=Text(labelParent,0,0,170,13,9,C.text)
+end
+local function HideStrips(side)
+    if not side.power then return end
+    side.power:Hide();side.cast:Hide();side.castName:SetText("")
+end
+local function PaintPower(side,unit)
+    side.power:Hide()
+    if not unit then return end
+    local ok,power,maximum=pcall(function()return UnitPower(unit),UnitPowerMax(unit)end)
+    if not ok then return end
+    if Safety.Accessible(maximum) and (type(maximum)~="number" or maximum<=0) then return end
+    if Safety.Accessible(power) and type(power)~="number" then return end
+    local painted=pcall(function()
+        side.power:SetMinMaxValues(0,maximum);side.power:SetValue(power)
+    end)
+    if not painted then return end
+    local good,kind,token=pcall(UnitPowerType,unit)
+    kind=good and Safety.Plain(kind,nil,"number")
+    token=good and Safety.Plain(token,nil,"string")
+    local color=PowerBarColor and (token and PowerBarColor[token] or kind and PowerBarColor[kind])
+    side.power:SetStatusBarColor(color and color.r or .25,color and color.g or .5,color and color.b or .9)
+    side.power:Show()
+end
+local function PaintCast(side,unit)
+    side.cast:Hide();side.castName:SetText("")
+    if not unit or type(side.cast.SetTimerDuration)~="function" then return end
+    for _,channel in ipairs({false,true}) do
+        local info=channel and UnitChannelInfo or UnitCastingInfo
+        local duration=channel and UnitChannelDuration or UnitCastingDuration
+        if type(info)=="function" and type(duration)=="function" then
+            local ok,name=pcall(info,unit)
+            if ok and (not Safety.Accessible(name) or name~=nil) then
+                local direction=Enum and Enum.StatusBarTimerDirection
+                if direction then
+                    local painted=pcall(function()
+                        local timer=duration(unit)
+                        side.cast:SetTimerDuration(timer,nil,channel and direction.RemainingTime or direction.ElapsedTime)
+                        side.castName:SetText(name)
+                    end)
+                    if painted then side.cast:Show();return end
+                end
+            end
+        end
+    end
+end
+local function PaintObserver(side,i,m,unit)
+    if not m.spectating then HideStrips(side);return end
+    ObserverStrips(side,i)
+    if m.owner=="spectator" and m.scope=="SIMULATED" then
+        local power=i==1 and m.powerA or m.powerB
+        side.power:SetMinMaxValues(0,100);side.power:SetValue(power or 0)
+        side.power:SetStatusBarColor(i==1 and .8 or .22,i==1 and .18 or .48,i==1 and .15 or .9);side.power:Show()
+        if m.castSide==i then
+            side.cast:SetMinMaxValues(0,100);side.cast:SetValue(m.castProgress or 0)
+            side.castName:SetText(Tr(m.castName or ""));side.cast:Show()
+        else side.cast:Hide();side.castName:SetText("") end
+    elseif ObservedScope(m) then PaintPower(side,unit);PaintCast(side,unit)
+    else HideStrips(side) end
 end
 local function Paint(m)
-    fields.title:SetText(m.owner=="showdown" and Tr(m.title) or m.title)
+    fields.title:SetText((m.owner=="showdown" or m.owner=="spectator") and Tr(m.title) or m.title)
     local round=m.round and m.round:match("^Round of (%d+)$")
-    fields.format:SetText(m.owner=="showdown" and Fmt("BEST OF %d",m.bestOf) or Fmt("%s  -  Best of %d",round and Fmt("Round of %d",tonumber(round)) or Tr(m.round or ""),m.bestOf))
+    fields.format:SetText(m.scope=="OBSERVED" and Tr("Local observation") or m.owner=="showdown" and Fmt("BEST OF %d",m.bestOf) or Fmt("%s  -  Best of %d",round and Fmt("Round of %d",tonumber(round)) or Tr(m.round or ""),m.bestOf))
     fields.left.name:SetText(m.leftCaption and Tr(m.left) or m.left);fields.right.name:SetText(m.rightCaption and Tr(m.right) or m.right)
-    fields.score:SetText(m.waiting and "—" or tostring(m.score));fields.opponentScore:SetText(m.waiting and "—" or tostring(m.opponentScore))
-    fields.game:SetText(m.elapsed and string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60) or m.bestOf==1 and "" or (m.owner=="showdown" and Fmt("Round %d of %d",m.game,m.bestOf) or Fmt("Game %d",m.game)))
+    fields.score:SetText((m.waiting or m.scoreUnknown) and "—" or tostring(m.score));fields.opponentScore:SetText((m.waiting or m.scoreUnknown) and "—" or tostring(m.opponentScore))
+    fields.game:SetText(m.elapsed and (m.scope=="OBSERVED" and Fmt("Watching for %s",string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or m.bestOf==1 and "" or (m.owner=="showdown" and Fmt("Round %d of %d",m.game,m.bestOf) or Fmt("Game %d",m.game)))
     if m.waiting then fields.game:SetText("")end
     local reconnect=m.status and m.status:match("^Reconnecting (%d%d:%d%d)$")
     fields.status:SetText(reconnect and Fmt("Reconnecting %s",reconnect) or Tr(m.status))
-    fields.test:SetText(Tr(m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
+    fields.test:SetText(Tr(m.owner=="spectator" and (m.scope=="SIMULATED" and "SIMULATED" or "MANUAL") or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
     local units={}
-    if m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown");units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown") end
+    if ObservedScope(m) then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown",m.spectating);units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown",m.spectating) end
     observedUnits=units
-    local function Icon(side,name,unit)
+    local function Icon(side,name,unit,sampleClass)
+        if m.spectating and unit and type(SetPortraitTexture)=="function" then
+            if pcall(SetPortraitTexture,side.icon,unit.unit) then return end
+        end
         local seed=0;for i=1,#name do seed=seed+name:byte(i) end
-        local path=(m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN") and (unit and unit.class and "Interface\\Icons\\ClassIcon_"..unit.class or "Interface\\Icons\\INV_Misc_QuestionMark") or "Interface\\Icons\\ClassIcon_"..classes[seed%#classes+1]
+        local path=ObservedScope(m) and (unit and unit.class and "Interface\\Icons\\ClassIcon_"..unit.class or "Interface\\Icons\\INV_Misc_QuestionMark") or "Interface\\Icons\\ClassIcon_"..(sampleClass or classes[seed%#classes+1])
         if not SetPortraitToTexture or not pcall(SetPortraitToTexture,side.icon,path) then side.icon:SetTexture(path) end
     end
-    Icon(fields.left,m.left,units[1]);Icon(fields.right,m.right,units[2])
+    Icon(fields.left,m.left,units[1],m.leftClass);Icon(fields.right,m.right,units[2],m.rightClass)
     for i,side in ipairs({fields.left,fields.right}) do
         local hp=i==1 and m.hpA or m.hpB
-        if (m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN") and units[i] and ns.DuelHUD and ns.DuelHUD.PaintObservedHealth then
+        if ObservedScope(m) and units[i] and ns.DuelHUD and ns.DuelHUD.PaintObservedHealth then
             ns.DuelHUD.PaintObservedHealth(side.hp,side.health,units[i].unit)
         elseif hp~=nil then
             side.hp:SetMinMaxValues(0,100);side.hp:SetValue(hp);side.hp:Show();side.health:SetText(Fmt("%d%% (test)",hp))
         else
             side.hp:SetValue(0);side.hp:Hide();side.health:SetText(Tr("Health unavailable"))
         end
+        PaintObserver(side,i,m,units[i] and units[i].unit)
     end
     fields.sim:SetShown(not editing and m.canPlay==true and not m.broadcast)
     fields.sim:SetEnabled(not m.demo and not m.offline)
@@ -244,6 +366,67 @@ local function SafeIdle()
     local d=ns.DuelDetection.GetSnapshot()
     return d and d.state=="idle" and not d.active and not d.challenge
 end
+-- Private development view state: no registration, persistence, peer traffic
+-- or simulated detector events. Manual selection is NOT tournament proof.
+function B.CancelLocalSpectator()
+    localSpectator=nil
+end
+function B.StartLocalSpectator(mode)
+    if not ns.Client.IsSupported() or editing or not SafeIdle()
+        or ns.Settings.Get("duelHUDEnabled")~=true
+        or ns.TournamentSession and ns.TournamentSession.IsActive()
+        or ns.TournamentRegistration.PreviewHasBracket()
+        or ns.ShowdownUI and ns.ShowdownUI.IsActive()
+        or ns.SpectatorBroadcast and ns.SpectatorBroadcast.IsLive()
+        or ns.EditMode and ns.EditMode.IsActive()
+        or Read(IsInInstance)~=false then return false,"Finish your duel or tournament session first." end
+    local now=Read(GetTime)
+    if type(now)~="number" or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Preview unavailable" end
+    local state={mode=mode,started=now}
+    if mode=="watch" then
+        local a,b=ns.Group.ReadCompetitiveIdentity("target"),ns.Group.ReadCompetitiveIdentity("focus")
+        local me=ns.Group.ReadPlayerIdentity("player")
+        if not a or not b or not me or not me.guid or a.guid==b.guid or a.guid==me.guid or b.guid==me.guid then
+            return false,"Target one duelist and focus the other."
+        end
+        state.a,state.b=a,b
+    elseif mode~="test" then return false,"Preview unavailable" end
+    localSpectator=state
+    ns.DuelHUD.Refresh()
+    return true
+end
+function B.GetLocalSpectatorModel()
+    local s=localSpectator
+    if not s then return nil end
+    if not SafeIdle() or ns.TournamentSession and ns.TournamentSession.IsActive() or Read(IsInInstance)~=false then
+        localSpectator=nil;return nil
+    end
+    local now=Read(GetTime)
+    if type(now)~="number" or now<s.started then localSpectator=nil;return nil end
+    local elapsed=math.floor(now-s.started)
+    if s.mode=="watch" then
+        return {owner="spectator",scope="OBSERVED",spectating=true,broadcast=true,key="local-spectator",
+            title="Tournament spectator",round="Local observation",bestOf=1,game=1,scoreUnknown=true,
+            left=s.a.fullName,right=s.b.fullName,leftGuid=s.a.guid,rightGuid=s.b.guid,
+            elapsed=elapsed,status="Manual selection",canPlay=false}
+    end
+    -- Two deterministic sample rounds. Values and scores are wholly simulated.
+    local round=elapsed>=28 and 2 or 1
+    local t=math.min(24,elapsed-(round-1)*28)
+    local ending=t>=24
+    local winner=round==1 and 1 or 2
+    local hpA=math.max(winner==1 and 28 or 0,100-math.floor(t*(winner==1 and 3 or 100/24)))
+    local hpB=math.max(winner==2 and 28 or 0,100-math.floor(t*(winner==2 and 3 or 100/24)))
+    local castSide=not ending and t%5<3 and (math.floor(t/5)%2+1) or nil
+    return {owner="spectator",scope="SIMULATED",spectating=true,broadcast=true,key="solo-spectator",
+        title="Iron Ring Cup",round="Semifinal",bestOf=3,game=round,
+        left="Thornblade",right="Frostweaver",leftClass="WARRIOR",rightClass="MAGE",
+        score=(round==2 or ending) and 1 or 0,opponentScore=round==2 and ending and 1 or 0,
+        elapsed=t,status=ending and (winner==1 and "Thornblade wins" or "Frostweaver wins") or t<3 and "Get ready" or "Simulated fight",
+        hpA=hpA,hpB=hpB,powerA=20+(t*13)%81,powerB=100-(t*7)%81,
+        castSide=castSide,castName=castSide==1 and "Slam" or "Frostbolt",castProgress=(t%5)*33,
+        complete=elapsed>=52,canPlay=false}
+end
 -- The existing countdown timer owns completion; no second timer or
 -- fabricated detector events. Revalidate the assignment before scoring.
 local function StopFixtureTimer()
@@ -253,6 +436,28 @@ local function PresentResult(result)
     if result and ns.DuelResult then ns.DuelResult.ShowTournamentPreview(result) end
 end
 local function RefreshFixtureTimer(m)
+    if m and m.owner=="spectator" and not editing then
+        if m.complete then StopFixtureTimer();return end
+        if fixtureTimer or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
+        local owner=localSpectator
+        local armed
+        armed=C_Timer.NewTimer(1,function()
+            if fixtureTimer~=armed then return end
+            fixtureTimer=nil
+            if owner~=localSpectator then return end
+            local nextModel=B.GetLocalSpectatorModel()
+            if not nextModel or not ns.DuelHUD.IsTournamentHUDActive() then
+                ns.DuelHUD.Refresh();return
+            end
+            if nextModel.scope=="OBSERVED" then
+                -- The clock is the only periodic update; identity and unit
+                -- data are updated by the existing HUD event owner.
+                fields.game:SetText(Fmt("Watching for %s",string.format("%02d:%02d",math.floor(nextModel.elapsed/60),nextModel.elapsed%60)))
+                RefreshFixtureTimer(nextModel)
+            else B.Show(nextModel) end
+        end)
+        fixtureTimer=armed;return
+    end
     if not m or not (m.demo or m.offline) or editing then StopFixtureTimer();return end
     if fixtureTimer or not C_Timer or type(C_Timer.NewTimer)~="function" then return end
     local action=m.demo and "tick-demo" or "tick-grace"
@@ -289,21 +494,37 @@ function B.RequestGame()
     return ns.DuelCountdown.PreviewTournament(Finish,m.round=="Final")
 end
 local shownModel
-function B.RefreshObservedHealth(unit)
+function B.RefreshObservedHealth(unit,removed,event)
     local m=shownModel
-    if not root or not root:IsShown() or not m or (m.scope~="PRIVATE_TEST" and m.scope~="TOURNAMENT" and m.scope~="SHOWDOWN") or editing then return end
+    if not root or not root:IsShown() or not m or not ObservedScope(m) or editing then return end
     local guids={m.leftGuid,m.rightGuid}
     for i,side in ipairs({fields.left,fields.right}) do
         local previous=observedUnits[i]
         if not unit or previous and previous.unit==unit then
-            local u=ObservedUnit(guids[i],m.owner=="showdown");observedUnits[i]=u
-            ns.DuelHUD.PaintObservedHealth(side.hp,side.health,u and u.unit)
+            local u
+            if unit and m.spectating then
+                -- Frequent health/cast events only validate the cached token.
+                u=Identity(unit,guids[i],removed)
+            else u=ObservedUnit(guids[i],m.owner=="showdown",m.spectating,removed) end
+            observedUnits[i]=u
+            if not event or event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or not u then
+                ns.DuelHUD.PaintObservedHealth(side.hp,side.health,u and u.unit)
+            end
+            if m.spectating then
+                if not event or not u then
+                    local painted=u and type(SetPortraitTexture)=="function" and pcall(SetPortraitTexture,side.icon,u.unit)
+                    if not painted then side.icon:SetTexture(u and u.class and "Interface\\Icons\\ClassIcon_"..u.class or "Interface\\Icons\\INV_Misc_QuestionMark") end
+                end
+                if side.power and (not event or not u or event:find("POWER",1,true)) then PaintPower(side,u and u.unit) end
+                if side.cast and (not event or not u or event:find("SPELLCAST",1,true)) then PaintCast(side,u and u.unit) end
+            end
         end
     end
 end
 function B.Frame() return root end
 function B.Show(m)
     Build()
+    if shownModel and shownModel.key~=m.key then StopFixtureTimer() end
     shownModel=m
     if not editing then Layout();Paint(m);RefreshFixtureTimer(m) end
     root:Show()
@@ -339,7 +560,9 @@ function B.HideShowdownPreview()
     end
 end
 function B.Hide()
+    localSpectator=nil
     shownModel=nil;observedUnits={}
+    if fields then HideStrips(fields.left);HideStrips(fields.right) end
     if root and not editing then root:Hide() end
     StopFixtureTimer()
     if ns.TournamentRegistration then ns.TournamentRegistration.CancelBroadcastFixture() end
@@ -351,6 +574,7 @@ end
 function B.IsEditing() return editing==true end
 function B.LayoutSize() return W,H end
 function B.SetLayoutDraft(x,y,scale)
+    localSpectator=nil
     if not editing then
         StopFixtureTimer()
         ns.TournamentRegistration.CancelBroadcastFixture()
