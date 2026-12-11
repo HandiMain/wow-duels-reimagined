@@ -50,6 +50,21 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn('l.reason~="matching_result_and_finish"',src)
         for marker in ('SetCVar(', 'WorldFrame:Set', 'SetView(', 'MoveViewLeftStart(', 'DoEmote(', 'SetScript("OnUpdate"'):
             self.assertNotIn(marker,src)
+    def test_optional_hud_is_result_owned_and_fail_closed(self):
+        src=(ROOT/"UI/DuelResult.lua").read_text()
+        settings=(ROOT/"Core/Settings.lua").read_text()
+        options=(ROOT/"UI/Options.lua").read_text()
+        self.assertIn("duelFinaleHideHUD = false",settings)
+        self.assertIn('or key=="duelFinaleHideHUD"',settings)
+        self.assertIn("E(resultCard.finaleHUD)",options)
+        self.assertIn("local function HudSafe(frame)",src)
+        self.assertIn("Read(f.IsProtected,f)~=false",src)
+        self.assertIn("Read(f.IsVisible,f)~=true",src)
+        self.assertIn("if cameraStarted then HideHUD(data) end",src)
+        self.assertIn("Clear=function(restoreCamera)\n    RestoreHUD()",src)
+        self.assertIn("local function YieldMovement()\n    RestoreHUD()",src)
+        for marker in ("UIParent:Hide(", "UIParent:SetShown(", "SetUIVisibility(", "RegisterStateDriver(", "UIParent:SetAlpha("):
+            self.assertNotIn(marker,src)
     def test_restored_banner_has_motion_without_changed_resting_geometry(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
         self.assertIn("ResultPose(parts,p)",src)
