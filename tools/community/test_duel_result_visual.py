@@ -62,7 +62,11 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn("Read(f.IsVisible,f)~=true",src)
         self.assertIn("if cameraStarted then HideHUD(data) end",src)
         self.assertIn("Clear=function(restoreCamera)\n    RestoreHUD()",src)
-        self.assertIn("local function YieldMovement()\n    RestoreHUD()",src)
+        self.assertIn("local function YieldMovement(external)\n    RestoreHUD()",src)
+        self.assertIn('if S.Get("duelFinaleCamera")~=true then return false',src)
+        self.assertNotIn('if not test and S.Get("duelFinaleCamera")',src)
+        self.assertIn("camera.pausedAt",src)
+        self.assertIn("camera.hudResult",src)
         for marker in ("UIParent:Hide(", "UIParent:SetShown(", "SetUIVisibility(", "RegisterStateDriver(", "UIParent:SetAlpha("):
             self.assertNotIn(marker,src)
     def test_restored_banner_has_motion_without_changed_resting_geometry(self):
