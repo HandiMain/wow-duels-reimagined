@@ -97,7 +97,7 @@ local ns={
     end,LaunchWidgetChallenge=function()error("blocked challenge must not launch")end},
     OpponentDiscovery={Subscribe=function(fn)discoveryListener=fn;return Subscribe()end,GetSnapshot=function()return discovery end,ProbeTarget=function()probes=probes+1;if probeCooldown then return false,"cooldown" end;return true end},
     TournamentRegistration={PreviewHasBracket=function()return false end,SubscribePreview=function()return noop end},
-    TournamentHUD={IsEditing=function()return false end,Project=function()return nil end,GetDiagnosticResources=function()return {timers=0} end},
+    TournamentHUD={IsEditing=function()return false end,Project=function()return nil end,CancelLocalSpectator=noop,GetLocalSpectatorModel=function()return nil end,GetDiagnosticResources=function()return {timers=0} end},
     Notifications={Reanchor=function()anchors=anchors+1 end,Refresh=noop,OnTournamentProgress=noop,ClearTournamentPreview=noop}
 }
 assert(loadfile("addon/DuelsReimagined/UI/DuelHUD.lua"))("DuelsReimagined",ns)
