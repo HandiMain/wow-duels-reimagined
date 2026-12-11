@@ -1158,7 +1158,7 @@ local function Sample(state)
     if state=="promotion" or state=="placement" then
         local rules=ns.SeasonRules
         m.kind="promotion";m.placement=state=="placement"
-        m.oldRank=rules.Rank(m.placement and 1000 or 2188,m.placement and 0 or rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
+        m.oldRank=rules.Rank(m.placement and 1186 or 2188,m.placement and 0 or rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
         m.rating=m.placement and 1210 or 2212
         m.newRank=rules.Rank(m.rating,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
         m.gain=24;m.rankContext=m.placement and "Rank earned this season!" or "New season rating peak!"
