@@ -289,6 +289,9 @@ local function BrowseAction(kind,entry)
             end
         end)
         return
+    elseif kind=="watch" then
+        local spectator=ns.TournamentSpectator
+        if spectator.IsWatching() then ok=spectator.Stop();why="Stopped watching." else ok,why=spectator.Start() end
     elseif kind=="query" then ok,why=session.QueryOrganizer()
     elseif kind=="join" and entry and entry.ad then ok,why=session.JoinListing(entry.id,entry.ad.revision)
     else return end
@@ -300,6 +303,7 @@ local function LayoutBrowse(w)
     local model=ns.TournamentSession.GetBrowseModel()
     model.scope=Population.GetCurrent();model.feedback=feedback
     model.context="group";model.hasBracket=false
+    model.watching=ns.TournamentSpectator.IsWatching();model.canWatch=true
     return browseView.Show(model,w)
 end
 function participantViews.ShowJourney(host,p,w)
