@@ -968,6 +968,11 @@ function L.Command(command)
 end
 -- Read model uses the same bracket rows as the solo renderer. No local
 -- fixture health, class guesses, simulated controls or live combat claims.
+-- Public viewing may read only a stable host snapshot, never interrupt the private transport.
+function L.CanPublishSpectatorSnapshot()
+    return active and active.role=="host" and L.CanCommunicate() and not timer and #queue==0
+        and not fetch and not echo and not autoTimer and not fanTimer and not active.matchRequest
+end
 function L.GetProjection()
     if not active or not Store.TournamentEnabled() then return nil end
     local v=active.role=="host" and active.engine.PrivateProgress() or active.progress
