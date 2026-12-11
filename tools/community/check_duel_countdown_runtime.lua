@@ -754,70 +754,96 @@ do
     assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and not motor)
     Close();Reset()
 
-    -- Blizzard HUD mock: visible unprotected frames can be hidden, protected
-    -- frames and ancestors of protected children must stay usable.
-    local function HUDFrame(protected,shown,children)
-        local f=Frame(UIParent)
-        f.shown=shown
-        function f:IsVisible()return self.shown end
-        function f:IsProtected()return protected end
+    -- Native interface mock. Model visibility and parent inheritance,
+    -- including lockdown and Blizzard's independent manual visibility key.
+    local function NativeFrame(f)
+        function f:GetParent()return self.parent end
+        function f:SetParent(parent)self.parent=parent end
+        function f:GetFrameStrata()return self.strata or "MEDIUM" end
+        function f:SetFrameStrata(strata)self.strata=strata end
+        function f:GetScale()return self.scale or 1 end
+        function f:IsProtected()return false end
         function f:IsForbidden()return false end
-        function f:GetChildren()return unpack(children or {}) end
-        return f
+        function f:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible()) end
     end
-    MinimapCluster=HUDFrame(false,true)
-    ObjectiveTrackerFrame=HUDFrame(false,true)
-    BuffFrame=HUDFrame(false,false)
-    MainMenuBar=HUDFrame(true,true)
-    TargetFrame=HUDFrame(false,true,{HUDFrame(true,true)})
+    local oldCreate=CreateFrame
+    CreateFrame=function(...)local f=oldCreate(...);NativeFrame(f);return f end
+    local resultEdge=DuelsReimaginedResultVignette
+    NativeFrame(UIParent);NativeFrame(resultRoot);NativeFrame(resultEdge)
+    local nativeOnShow
+    UIParent.HookScript=function(_,event,fn)assert(event=="OnShow");nativeOnShow=fn end
+    local blockedUI=false
+    local function NativeVisibility(show)
+        local before=UIParent:IsShown()
+        UIParent:SetShown(show)
+        if show and not before and nativeOnShow then nativeOnShow() end
+    end
+    SetUIVisibility=function(show)
+        if combat or blockedUI then return end
+        NativeVisibility(show)
+    end
     local function HUDShown()
-        assert(MinimapCluster:IsShown() and ObjectiveTrackerFrame:IsShown(),"owned HUD frames return")
-        assert(not BuffFrame:IsShown() and MainMenuBar:IsShown() and TargetFrame:IsShown(),"original/secure states retained")
+        assert(UIParent:IsShown() and resultRoot:GetParent()==UIParent and resultEdge:GetParent()==UIParent,
+            "original visibility and overlay parents restored")
         assert(not R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==0)
     end
     local function HUDHidden()
-        assert(not MinimapCluster:IsShown() and not ObjectiveTrackerFrame:IsShown())
-        assert(MainMenuBar:IsShown() and TargetFrame:IsShown() and not BuffFrame:IsShown())
-        assert(resultRoot:IsShown() and UIParent:IsShown(),"result and UIParent remain visible")
-        assert(R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==2)
+        assert(not UIParent:IsShown() and resultRoot:IsVisible(),"native UI hides but result stays visible")
+        assert(resultRoot:GetParent()~=UIParent and resultEdge:GetParent()==resultRoot:GetParent())
+        assert(resultRoot:GetParent():GetParent()==nil,"overlay holder is independent")
+        assert(R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==1)
     end
     prefs.duelFinaleHideHUD=false
-    assert(R.Preview("won",false,true));HUDShown();Close();Reset()
+    assert(R.Preview("won",false,true));Step(.1);HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=true
     for _,outcome in ipairs({"won","lost"}) do
-        assert(R.Preview(outcome,false,true));HUDHidden()
+        assert(R.Preview(outcome,false,true));Step(.1);HUDHidden()
         Step(8.5);HUDShown();Close();Reset()
     end
-    assert(R.Preview("won",false,true));HUDHidden();Step(1.0);speed=2
+    assert(R.Preview("won",false,true));Step(1);HUDHidden();speed=2
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
     HUDShown();assert(R.GetDiagnosticResources().cameraActive and not motor)
     Step(8);assert(math.abs(zoom-10)<=.15);Close();Reset()
-    assert(R.Preview("lost",false,true));HUDHidden();Step(1.0);CameraZoomOut(.3)
+    assert(R.Preview("lost",false,true));Step(1);HUDHidden();CameraZoomOut(.3)
     HUDShown();assert(not R.GetDiagnosticResources().cameraActive);Close();Reset()
-    assert(R.Preview("won",false,true));HUDHidden();combat=true
+    assert(R.Preview("won",false,true));Step(.1);HUDHidden();combat=true
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    HUDShown();assert(not resultRoot:IsShown());combat=false;Close();Reset()
-    assert(R.Preview("lost",false,true));HUDHidden();assert(R.CancelPreview());HUDShown();Close();Reset()
-    assert(R.Preview("won",false,true));HUDHidden()
+    assert(not resultRoot:IsShown() and not UIParent:IsShown() and R.GetDiagnosticResources().hudActive,
+        "lockdown blocks auto restore; keep pending ownership")
+    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
+    HUDShown();Close();Reset()
+    assert(R.Preview("lost",false,true));Step(.1);HUDHidden();combat=true
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
+    NativeVisibility(true);HUDShown() -- simulated manual Alt+Z
+    combat=false;Close();Reset()
+    assert(R.Preview("lost",false,true));Step(.1);HUDHidden()
+    NativeVisibility(true);HUDShown();Step(1);HUDShown();Close();Reset()
+    assert(R.Preview("lost",false,true));Step(.1);HUDHidden()
+    assert(R.CancelPreview());HUDShown();Close();Reset()
+    assert(R.Preview("won",false,true));Step(.1);HUDHidden()
     prefs.duelFinaleHideHUD=false;R.Refresh();HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=true
     GetCurrentKeyBoardFocus=function()return {} end
-    assert(R.Preview("lost",false,true));HUDShown()
-    Step(.1);HUDShown();GetCurrentKeyBoardFocus=nil;Step(.1);HUDHidden()
+    assert(R.Preview("lost",false,true));Step(.1);HUDShown()
+    GetCurrentKeyBoardFocus=nil;Step(.1);HUDHidden()
     assert(R.CancelPreview());HUDShown();Close();Reset()
     GetCurrentKeyBoardFocus=function()return {} end
     assert(R.Preview("won",false,true));Step(1);HUDShown()
     GetCurrentKeyBoardFocus=nil;Step(.1);HUDShown();Close();Reset()
     ChatEdit_GetActiveWindow=function()return {HasFocus=function()return false end,IsShown=function()return true end} end
-    assert(R.Preview("won",false,true));HUDHidden()
+    assert(R.Preview("won",false,true));Step(.1);HUDHidden()
     assert(R.CancelPreview());HUDShown();Close();Reset();ChatEdit_GetActiveWindow=nil
+    blockedUI=true;assert(R.Preview("won",false,true));Step(.1);HUDShown();Close();Reset();blockedUI=false
+    NativeVisibility(false);assert(R.Preview("lost",false,true));Step(.1)
+    assert(not UIParent:IsShown() and not R.GetDiagnosticResources().hudActive)
+    Close();assert(not UIParent:IsShown(),"do not reveal a manually hidden UI");NativeVisibility(true);Reset()
     prefs.reduceMotion=true
-    assert(R.Preview("won",false,true));HUDShown();Close();prefs.reduceMotion=false;Reset()
+    assert(R.Preview("won",false,true));Step(.1);HUDShown();Close();prefs.reduceMotion=false;Reset()
     prefs.duelFinaleCamera=false
-    assert(R.Preview("lost",false,true));HUDShown();Close();Reset()
+    assert(R.Preview("lost",false,true));Step(.1);HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=false
-    MinimapCluster=nil;ObjectiveTrackerFrame=nil;BuffFrame=nil;MainMenuBar=nil;TargetFrame=nil
-    print("Duel Finale HUD: PASS (opt-in, both results, original/secure states, movement, camera input, combat, cancel, toggle, keyboard focus, reduced motion)")
+    SetUIVisibility=nil;CreateFrame=oldCreate
+    print("Duel Finale HUD: PASS (native visibility, independent overlays, both outcomes, manual Alt+Z, lockdown recovery, focus, cancellation and settings)")
     GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
     IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
     MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
