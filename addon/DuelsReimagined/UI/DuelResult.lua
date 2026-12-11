@@ -82,6 +82,78 @@ local function CameraSafe(allowMoving)
     local snap=Read(ns.DuelDetection.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
 end
+-- Temporary Blizzard HUD ownership belongs to the result, not a global
+-- visibility manager. Never hide UIParent, change secure state drivers,
+-- reparent Blizzard frames, or leave transparent clickable controls.
+local hud={hidden={},active=false}
+local hudNames={
+    "MainMenuBar","MainMenuBarArtFrame","MultiBarBottomLeft","MultiBarBottomRight",
+    "MultiBarRight","MultiBarLeft","MultiBar5","MultiBar6","MultiBar7",
+    "StanceBar","StanceBarFrame","PetActionBar","PetActionBarFrame",
+    "PlayerFrame","TargetFrame","FocusFrame","TargetFrameToT","FocusFrameToT",
+    "MinimapCluster","BuffFrame","DebuffFrame","ObjectiveTrackerFrame","QuestWatchFrame",
+    "MicroMenuContainer","MicroButtonAndBagsBar","BagsBar","MainMenuBarBackpackButton",
+    "StatusTrackingBarManager","MainStatusTrackingBarContainer","SecondaryStatusTrackingBarContainer",
+    "PlayerCastingBarFrame","CastingBarFrame","GeneralDockManager",
+}
+-- Protect ancestors of secure children as well as explicitly protected frames.
+-- A traversal cap makes an unfamiliar or unusually large tree fail closed.
+local function HudSafe(frame)
+    local stack={frame}
+    local seen={}
+    local count=0
+    while #stack>0 do
+        local f=table.remove(stack)
+        if not seen[f] then
+            seen[f]=true;count=count+1
+            if count>512 or Read(f.IsProtected,f)~=false then return false end
+            if f.IsForbidden and Read(f.IsForbidden,f)~=false then return false end
+            if type(f.GetChildren)~="function" then return false end
+            local children={pcall(f.GetChildren,f)}
+            if not children[1] then return false end
+            for i=2,#children do stack[#stack+1]=children[i] end
+        end
+    end
+    return true
+end
+local function RestoreHUD()
+    hud.active=false
+    -- Only restore frames we hid. If protection changed during the shot,
+    -- retain the snapshot for the next out-of-combat event, not a busy loop.
+    for f in pairs(hud.hidden) do
+        if Read(f.IsShown,f)==true then
+            hud.hidden[f]=nil
+        elseif (Idle() or HudSafe(f)) and type(f.Show)=="function" then
+            pcall(f.Show,f)
+            if Read(f.IsShown,f)==true then hud.hidden[f]=nil end
+        end
+    end
+end
+local function HideHUD(data)
+    if S.Get("duelFinaleHideHUD")~=true or not camera.active or not CameraSafe()
+        or not (data.live or data.cameraTest==true) or next(hud.hidden)
+        or Read(UIParent.IsShown,UIParent)~=true then return end
+    -- Never conceal a HUD while the player is typing or already using a panel.
+    if Read(GetCurrentKeyBoardFocus) or Read(ChatEdit_GetActiveWindow)
+        or Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then return end
+    hud.active=true
+    local function HideOne(f)
+        if not hud.active or not camera.active or not CameraSafe() then return end
+        if not f or f==UIParent or f==root or f==edge or hud.hidden[f]
+            or Read(f.IsShown,f)~=true or Read(f.IsVisible,f)~=true
+            or type(f.Hide)~="function" or type(f.Show)~="function" or not HudSafe(f) then return end
+        hud.hidden[f]=true
+        pcall(f.Hide,f)
+        if Read(f.IsShown,f)==true then hud.hidden[f]=nil end
+    end
+    for _,name in ipairs(hudNames) do HideOne(_G[name]) end
+    for i=1,math.min(10,tonumber(NUM_CHAT_WINDOWS) or 10) do
+        HideOne(_G["ChatFrame"..i])
+        HideOne(_G["ChatFrame"..i.."Tab"])
+        HideOne(_G["ChatFrame"..i.."ButtonFrame"])
+    end
+    if not next(hud.hidden) then hud.active=false end
+end
 local function CameraCall(fn,...)
     if type(fn)~="function" then return false end
     camera.own=true
@@ -156,6 +228,7 @@ local function ZoomToward(target,z,t)
     return true
 end
 local function EndCamera(reason,external)
+    RestoreHUD()
     if not camera.active then return end
     if not StopAxis(Now(),external) then reason="restore_failed" end
     local test=camera.test
@@ -190,6 +263,7 @@ end
 -- the player chose a different zoom. Only restore the saved distance.
 -- Explicit camera input, combat and a new duel still relinquish all control.
 local function YieldMovement()
+    RestoreHUD()
     if not camera.active or camera.movementYield then return end
     camera.movementYield=true
     if not CameraSafe(true) then EndCamera("interrupted");return end
@@ -258,7 +332,10 @@ local function WatchCamera()
     camera.lastZoom=z
     TrackAxis(t)
     if math.abs(z-camera.original)>=.18 then camera.observed=true end
-    if S.Get("reduceMotion") or (not camera.test and S.Get("duelFinaleCamera")~=true) then StopCamera(true) end
+    if S.Get("duelFinaleHideHUD")~=true then RestoreHUD() end
+    if S.Get("reduceMotion") or (not camera.test and S.Get("duelFinaleCamera")~=true) then
+        RestoreHUD();StopCamera(true)
+    end
     if not camera.active then return false end
     local elapsed=t-camera.started
     if not camera.restoreAt and elapsed>=1.45 and not camera.observed then EndCamera("blocked");return false end
@@ -452,6 +529,7 @@ local function WakeNotifications(hold)
     if ns.Notifications and ns.Notifications.PresentationChanged then ns.Notifications.PresentationChanged(hold) end
 end
 Clear=function(restoreCamera)
+    RestoreHUD()
     StopCamera(restoreCamera==true)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
@@ -598,6 +676,7 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy=StartCamera(data)
+    if cameraStarted then HideHUD(data) end
     if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
     M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
@@ -759,7 +838,10 @@ function R.ShowTournamentPreview(data)
         duration=Number(data.duration) and data.duration>=0 and data.duration<=60 and data.duration or nil})
 end
 function R.Refresh()
-    if S.Get("reduceMotion") or (not camera.test and S.Get("duelFinaleCamera")~=true) then StopCamera(true) end
+    if S.Get("duelFinaleHideHUD")~=true then RestoreHUD() end
+    if S.Get("reduceMotion") or (not camera.test and S.Get("duelFinaleCamera")~=true) then
+        RestoreHUD();StopCamera(true)
+    end
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear(true) end;return end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
@@ -775,7 +857,10 @@ function R.SuppressVignette()
 end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
-    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status}
+    local hidden=0
+    for _ in pairs(hud.hidden) do hidden=hidden+1 end
+    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
+        hudActive=hud.active,hudHidden=hidden}
 end
 local events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
@@ -790,6 +875,7 @@ events:SetScript("OnEvent",function(self,event)
             unsubscribe=ns.DuelDetection.Subscribe(Receive)
         end
     elseif event=="PLAYER_REGEN_ENABLED" then
+        RestoreHUD()
         if pending then
             local data=pending
             local s=ns.DuelDetection.GetSnapshot()
