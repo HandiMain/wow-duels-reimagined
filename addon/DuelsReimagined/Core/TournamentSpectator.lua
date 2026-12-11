@@ -31,7 +31,7 @@ function P.CanCommunicate()
         and Read(InCombatLockdown)==false and Scope()~=nil
 end
 local function CanWatch()
-    if not P.CanCommunicate() or not Idle() or not ns.Settings.Get("duelHUDEnabled")
+    if not P.CanCommunicate() or not Idle() or Read(IsInInstance)~=false or not ns.Settings.Get("duelHUDEnabled")
         or ns.EditMode and ns.EditMode.IsActive()
         or ns.ShowdownUI and ns.ShowdownUI.IsActive()
         or ns.SpectatorBroadcast and ns.SpectatorBroadcast.IsLive() then return false end
@@ -112,6 +112,7 @@ local function Clear()
     if timer then timer:Cancel();timer=nil end
     viewer=nil
 end
+function P.Cancel() Clear() end
 function P.Stop()
     if not viewer then return false end
     Clear();Refresh();return true
