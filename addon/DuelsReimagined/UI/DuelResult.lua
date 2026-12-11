@@ -472,7 +472,10 @@ Clear=function(restoreCamera)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     M.Stop(animation);statTargets=nil;statsSettled=false
-    if ns.CountdownAudio then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
+    if ns.CountdownAudio then
+        ns.CountdownAudio.Stop("resultPreview")
+        if held then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
+    end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
     if held then WakeNotifications(false) end
 end
@@ -568,6 +571,7 @@ local function Progress(v)
     end
 end
 local function Show(data)
+    if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     if not S.Get("duelResultVisual") or not Idle() then return false end
     Clear(true);Build();current=data;Layout()
     if data.live then
@@ -614,7 +618,7 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy=StartCamera(data)
-    if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
+    if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) end
     -- One reveal, one hold, one exit on the existing shared driver.
     M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
     Arm(data.series and 3.2 or 5.3,function()
@@ -664,6 +668,7 @@ local function ResolvePending()
     end
 end
 local function PresentOrDefer(data)
+    if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     local wants=WantsCamera(data)
     local idle=Idle()
     if idle and (not wants or CameraSafe()) then return Show(data) end
@@ -746,12 +751,13 @@ local function Receive(s)
     if accepted and audit then pcall(audit.Mark,l.id,"result","completed") end
 end
 function R.Preview(outcome,audible,worldPreview)
+    if R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     if not ns.Client.IsSupported() or not Idle() then return false,"Finish combat first" end
     local snap=ns.DuelDetection.GetSnapshot()
     if snap.state~="idle" or snap.challenge or snap.active then return false,"Finish your duel first" end
     if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first" end
     if not S.Get("duelResultVisual") then return false,"Enable the duel result first" end
-    if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
+    if ns.DuelCountdown then ns.DuelCountdown.CancelCinematicPreview() end
     local data={preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28,audible=audible,worldPreview=worldPreview==true}
     if data.worldPreview then return PresentOrDefer(data) end
     return Show(data)
