@@ -227,7 +227,7 @@ function A.GetResultSoundCounts()
     RefreshCatalog()
     return #resultOrder.victory,#resultOrder.defeat
 end
-local owners={"countdown","fight","victory","defeat","boundary","preview"}
+local owners={"countdown","fight","victory","defeat","boundary","preview","countdownPreview","resultPreview"}
 local boundaryTimer,boundaryOwner
 function A.Stop(which)
     if boundaryTimer and (not which or which==boundaryOwner) then
@@ -242,9 +242,9 @@ end
 local function PlayPath(path,channel,owner,seconds)
     return Audio.Play(owner,PlaySoundFile,path,channel,seconds)
 end
-local function BeginStage(preview)
-    if preview and not Audio.CanPlay("preview") then return false end
-    A.Stop("preview")
+local function BeginStage(preview,owner)
+    if preview and not Audio.CanPlay(owner) then return false end
+    A.Stop(preview and owner or "preview")
     if not preview then A.Stop("countdown");A.Stop("fight") end
     return true
 end
@@ -273,18 +273,20 @@ function A.PlayBoundary(preview)
     end
     return played
 end
-function A.Play(stage,preview,context)
-    if not BeginStage(preview) then return false end
+function A.Play(stage,preview,context,world)
+    local owner=preview and (world and "countdownPreview" or "preview") or "countdown"
+    if not BeginStage(preview,owner) then return false end
     if stage~=1 and stage~=2 and stage~=3 then return false end
     if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelCountdownSounds") then return false end
     RefreshCatalog()
     local key=Settings.GetCountdown(context,"duelCountdownSoundPack")
     local choice=available[key]
     local path=SharedPath(key) or (choice and choice.folder..stage..".ogg") or TICK
-    return PlayPath(path,Settings.GetCountdown(context,"duelCountdownAudioChannel") or "SFX",preview and "preview" or "countdown",1)
+    return PlayPath(path,Settings.GetCountdown(context,"duelCountdownAudioChannel") or "SFX",owner,1)
 end
-function A.PlayFight(preview,context)
-    if not BeginStage(preview) then return nil end
+function A.PlayFight(preview,context,world)
+    local owner=preview and (world and "countdownPreview" or "preview") or "fight"
+    if not BeginStage(preview,owner) then return nil end
     if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelFightSounds") then return nil end
     RefreshCatalog()
     local key=Settings.GetCountdown(context,"duelFightSoundPack")
@@ -293,21 +295,22 @@ function A.PlayFight(preview,context)
     -- SharedMedia supplies no duration metadata. Keep the existing bounded
     -- stage timer and allow up to five seconds for an arbitrary clip.
     local duration=shared and 4.95 or choice and choice.duration or .5
-    if PlayPath(shared or (choice and choice.path) or TICK,Settings.GetCountdown(context,"duelFightAudioChannel") or "SFX",preview and "preview" or "fight",duration+.05) then
+    if PlayPath(shared or (choice and choice.path) or TICK,Settings.GetCountdown(context,"duelFightAudioChannel") or "SFX",owner,duration+.05) then
         return duration
     end
 end
-function A.PlayResult(which,preview)
+function A.PlayResult(which,preview,world)
     if not resultPacks[which] then return false end
     local prefix=which=="victory" and "duelVictory" or "duelDefeat"
     if Settings.Get("duelResultVisual")~=true or Settings.Get(prefix.."Sounds")~=true then return false end
     RefreshCatalog()
     local key=Settings.Get(prefix.."SoundPack")
     local choice=resultPacks[which][key]
-    if preview and not Audio.CanPlay("preview") then return false end
-    A.Stop("preview")
+    local owner=preview and (world and "resultPreview" or "preview") or which
+    if preview and not Audio.CanPlay(owner) then return false end
+    A.Stop(preview and owner or "preview")
     return PlayPath(SharedPath(key) or (choice and choice.path) or TICK,
-        Settings.Get(prefix.."AudioChannel") or "SFX",preview and "preview" or which,5.85)
+        Settings.Get(prefix.."AudioChannel") or "SFX",owner,5.85)
 end
 -- Never preempt a live cue. The normal cue functions can preempt this sample.
 function A.PreviewCue(which,state,context)
