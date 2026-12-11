@@ -71,14 +71,15 @@ function R.CameraAvailable()
     end
     return true
 end
-local function CameraIdle(allowMoving)
-    local speed=Read(GetUnitSpeed,"player")
-    return Idle() and Number(speed) and (allowMoving or speed==0) and Read(IsMouselooking)==false
-        and Read(IsMouseButtonDown,"LeftButton")==false and Read(IsMouseButtonDown,"RightButton")==false
-        and not CameraConflict() and not (ns.EditMode and ns.EditMode.IsActive())
+local function CameraInputHeld()
+    return Read(IsMouselooking)~=false or Read(IsMouseButtonDown,"LeftButton")~=false
+        or Read(IsMouseButtonDown,"RightButton")~=false
 end
-local function CameraSafe(allowMoving)
-    if not CameraIdle(allowMoving) then return false end
+local function CameraSafe(allowMoving,allowMouse)
+    local speed=Read(GetUnitSpeed,"player")
+    if not Idle() or not Number(speed) or (not allowMoving and speed~=0)
+        or (not allowMouse and CameraInputHeld()) or CameraConflict()
+        or (ns.EditMode and ns.EditMode.IsActive()) then return false end
     local snap=Read(ns.DuelDetection.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
 end
@@ -256,7 +257,7 @@ local function StopCamera(restore,reason,external)
     if not camera.active then return end
     if not restore then EndCamera(reason or "interrupted",external);return end
     local t=Now()
-    if not t or not CameraSafe(camera.movementYield) then EndCamera("restore_unsafe");return end
+    if not t or not CameraSafe(camera.movementYield,camera.movementYield) then EndCamera("restore_unsafe");return end
     if camera.restoreAt then return end
     if not StopAxis(t) then EndCamera("restore_failed");return end
     -- Keep the shared watch alive until measured zoom is stable at its saved
@@ -270,16 +271,21 @@ end
 -- Walking relinquishes artistic rotation immediately, but does not mean
 -- the player chose a different zoom. Only restore the saved distance.
 -- Explicit camera input, combat and a new duel still relinquish all control.
-local function YieldMovement()
+local function YieldMovement(external)
     RestoreHUD()
     if not camera.active or camera.movementYield then return end
     camera.movementYield=true
-    if not CameraSafe(true) then EndCamera("interrupted");return end
-    if not StopAxis(Now()) then EndCamera("restore_failed");return end
+    if not CameraSafe(true,true) then EndCamera("interrupted",external);return end
+    -- Mouse steering and native motor stops can accompany character movement.
+    -- Keep the saved distance; never reverse yaw while the player steers.
+    if not StopAxis(Now(),external) then EndCamera("restore_failed");return end
     StopCamera(true)
 end
 local movementInputs={MoveForwardStart=true,MoveBackwardStart=true,
-    StrafeLeftStart=true,StrafeRightStart=true,TurnLeftStart=true,TurnRightStart=true}
+    StrafeLeftStart=true,StrafeRightStart=true,TurnLeftStart=true,TurnRightStart=true,
+    JumpOrAscendStart=true,ToggleAutoRun=true,MouselookStart=true,
+    CameraOrSelectOrMoveStart=true,TurnOrActionStart=true,
+    MoveViewLeftStop=true,MoveViewRightStop=true,MoveViewUpStop=true,MoveViewDownStop=true}
 local function CameraHooks()
     if camera.hooked then return true end
     if camera.hookFailed then return false end
@@ -287,12 +293,13 @@ local function CameraHooks()
         "MoveViewRightStart","MoveViewUpStart","MoveViewDownStart","MoveViewLeftStop",
         "MoveViewRightStop","MoveViewUpStop","MoveViewDownStop","CameraOrSelectOrMoveStart",
         "SetView","ResetView","NextView","PrevView","TurnLeftStart","TurnRightStart",
-        "MoveForwardStart","MoveBackwardStart","StrafeLeftStart","StrafeRightStart"}) do
+        "MoveForwardStart","MoveBackwardStart","StrafeLeftStart","StrafeRightStart",
+        "JumpOrAscendStart","ToggleAutoRun","TurnOrActionStart"}) do
         if type(_G[name])=="function" then
             local observed=name
             if not pcall(hooksecurefunc,name,function()
                 if camera.active and not camera.own then
-                    if movementInputs[observed] then YieldMovement()
+                    if movementInputs[observed] then YieldMovement(observed)
                     else StopCamera(false,nil,observed) end
                 end
             end) then camera.hookFailed=true;return false end
@@ -329,11 +336,22 @@ end
 local function WatchCamera()
     if not camera.active then return false end
     local t=Now()
-    if not t or not CameraSafe(true) or not R.CameraAvailable() then EndCamera("interrupted");return false end
+    if not t or not CameraSafe(true,true) then EndCamera("restore_unsafe");return false end
     local speed=Read(GetUnitSpeed,"player")
-    if not Number(speed) then EndCamera("interrupted");return false end
-    if speed>0 and not camera.movementYield then YieldMovement() end
+    if not Number(speed) then EndCamera("restore_unsafe");return false end
+    local held=CameraInputHeld()
+    if (speed>0 or held) and not camera.movementYield then YieldMovement() end
     if not camera.active then return false end
+    -- Preserve the saved distance while mouse steering; resume once released.
+    if held and camera.movementYield then
+        camera.pausedAt=camera.pausedAt or t
+        if t-camera.pausedAt>15 then EndCamera("restore_unsafe");return false end
+        return true
+    elseif camera.pausedAt then
+        local pause=t-camera.pausedAt
+        if camera.restoreAt then camera.restoreAt=camera.restoreAt+pause end
+        camera.pausedAt=nil;camera.stableSince=nil
+    end
     local z=Read(GetCameraZoom)
     if not Number(z) or z<0 or z>50 then EndCamera("restore_unsafe");return false end
     if math.abs(z-camera.lastZoom)>.025 then camera.lastMotion=t;camera.stableSince=nil end
@@ -341,7 +359,7 @@ local function WatchCamera()
     TrackAxis(t)
     if math.abs(z-camera.original)>=.18 then camera.observed=true end
     if S.Get("duelFinaleHideHUD")~=true then RestoreHUD() end
-    if S.Get("reduceMotion") or (not camera.test and S.Get("duelFinaleCamera")~=true) then
+    if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then
         RestoreHUD();StopCamera(true)
     end
     if not camera.active then return false end
@@ -394,7 +412,7 @@ local function WatchCamera()
 end
 local function StartCamera(data)
     local test=data.preview==true and data.cameraTest==true
-    if not test and S.Get("duelFinaleCamera")~=true then return false,"Cinematic camera is disabled." end
+    if S.Get("duelFinaleCamera")~=true then return false,"Cinematic camera is disabled." end
     if S.Get("reduceMotion") then return false,"Disable Reduce motion to use the cinematic camera." end
     local ready,why=R.CameraAvailable()
     if not ready then return false,why end
@@ -407,7 +425,7 @@ local function StartCamera(data)
     camera.active=true;camera.original=original;camera.started=t;camera.test=test
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
-    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false
+    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
     M.Watch(camera.key,1/30,WatchCamera)
@@ -852,7 +870,7 @@ function R.ShowTournamentPreview(data)
 end
 function R.Refresh()
     if S.Get("duelFinaleHideHUD")~=true then RestoreHUD() end
-    if S.Get("reduceMotion") or (not camera.test and S.Get("duelFinaleCamera")~=true) then
+    if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then
         RestoreHUD();StopCamera(true)
     end
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear(true) end;return end
