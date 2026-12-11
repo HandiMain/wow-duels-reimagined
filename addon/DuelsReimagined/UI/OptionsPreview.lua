@@ -430,6 +430,9 @@ function P.Create(parent,onClose)
             end
         end)
     end
+    local function IsInGamePreview(k)
+        return k=="countdown" or k=="showdown" or k=="ranked" or k=="result"
+    end
     function f.Refresh()
         if not f:IsVisible() then return end
         Stop();appliedColors=S.GetEffectColors and S.GetEffectColors(Context()) or nil
@@ -437,8 +440,8 @@ function P.Create(parent,onClose)
         picker:SetChoices(ChoiceLabels(choices),kind)
         if kind=="flow" then variant:SetChoices(ChoiceLabels(flowModes),flow.mode)
         elseif states[kind] then variant:SetChoices(ChoiceLabels(states[kind]),state) end
-        local showWorld=kind=="showdown" or kind=="ranked" or kind=="result" or kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
-        BindText(world.label,(kind=="showdown" or kind=="ranked" or kind=="result") and "Test in-game" or "Position compass")
+        local showWorld=IsInGamePreview(kind) or kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
+        BindText(world.label,IsInGamePreview(kind) and "Preview in-game" or "Position compass")
         if world:IsShown()~=showWorld then world:SetShown(showWorld);f.Layout() end
         Paint();f.RefreshEditor(false)
     end
@@ -457,8 +460,8 @@ function P.Create(parent,onClose)
         loseButton.plate:SetStyle(state=="lost" and "studioSelected" or "studioControl")
         if k=="flow" then variant:SetChoices(ChoiceLabels(flowModes),flow.mode)
         elseif states[k] then variant:SetChoices(ChoiceLabels(states[k]),state) end
-        world:SetShown(k=="showdown" or k=="ranked" or k=="result" or k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
-        BindText(world.label,(k=="showdown" or k=="ranked" or k=="result") and "Test in-game" or "Position compass")
+        world:SetShown(IsInGamePreview(k) or k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
+        BindText(world.label,IsInGamePreview(k) and "Preview in-game" or "Position compass")
         if colorButton then colorButton:SetShown(ColorEligible())end
         f.Layout();Paint();f.RefreshEditor(true)
     end
@@ -537,19 +540,17 @@ function P.Create(parent,onClose)
     world=Style.StudioAction(f,"Position compass",8,false)
     BindText(world.label,"Position compass")
     world:SetScript("OnClick",function()
-        if kind=="showdown" or kind=="ranked" then
-            if not CanPlay() or not ns.DuelCountdown.PreviewCinematic then return end
+        if IsInGamePreview(kind) then
+            if not CanPlay() or not Enabled() then return end
             Stop();StopWorld()
-            local ok,why=ns.DuelCountdown.PreviewCinematic(kind=="ranked" and "ranked" or state,syncSounds)
-            if ok then
-                if ns.Window and ns.Window.frame:IsShown() then ns.Window.Toggle() end
-            elseif ns.Feedback then ns.Feedback.Toast(Tr(why or "Preview unavailable"),world) end
-            return
-        end
-        if kind=="result" then
-            if not CanPlay() or not ns.DuelResult or not ns.DuelResult.Preview then return end
-            Stop();StopWorld()
-            local ok,why=ns.DuelResult.Preview(state,syncSounds)
+            local ok,why
+            if kind=="countdown" then
+                ok,why=ns.DuelCountdown.Preview(syncSounds,true)
+            elseif kind=="showdown" or kind=="ranked" then
+                ok,why=ns.DuelCountdown.PreviewCinematic(kind=="ranked" and "ranked" or state,syncSounds)
+            else
+                ok,why=ns.DuelResult.Preview(state,syncSounds,true)
+            end
             if ok then
                 if ns.Window and ns.Window.frame:IsShown() then ns.Window.Toggle() end
             elseif ns.Feedback then ns.Feedback.Toast(Tr(why or "Preview unavailable"),world) end
