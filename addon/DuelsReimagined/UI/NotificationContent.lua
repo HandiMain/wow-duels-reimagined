@@ -17,6 +17,7 @@ function C.Body(m)
     return m.localizedBody and (m.body or "") or Tr(m.body or "")
 end
 function C.RatingText(m)
+    if m.placement and m.gain<=0 then return Fmt("%d rating total",m.rating) end
     return m.rating and Fmt("+%d rating • %d total",m.gain,m.rating) or Fmt("+%d rating",m.gain)
 end
 local function num(v)return type(v)=="number" and v==v and math.abs(v)<math.huge end
@@ -153,17 +154,58 @@ function C.Promotion(notice,latest)
     local a,b=notice and notice.rankBefore,latest and latest.rank
     local row=latest and latest.row
     if not a or not b or not row or latest.me~=notice.me or latest.client~=notice.client or row.id~=notice.id
-        or row.kind~="standard" or row.outcome~="won" or row.category~="Ranked" or row.confirmed~=true
-        or not num(row.delta) or row.delta<=0 or not num(row.before) or not num(row.after)
+        or row.kind~="standard" or (row.outcome~="won" and row.outcome~="lost") or row.category~="Ranked" or row.confirmed~=true
+        or not num(row.delta) or not num(row.before) or not num(row.after)
         or row.delta~=row.after-row.before or a.season~=b.season or a.rating~=row.before
         or b.rating~=row.after or b.games~=a.games+1 or not a.rank or not b.rank
         or b.rank.provisional~=false or a.rank.label==b.rank.label then return nil end
+    local placement=a.rank.provisional==true
+    -- First rank can be earned by a settled loss. Ordinary promotions
+    -- still require a confirmed positive victory; never celebrate demotion.
+    if not placement and (row.outcome~="won" or row.delta<=0) then return nil end
     local context="Congratulations!"
-    if a.rank.provisional==true then context="Rank earned this season!"
+    if placement then context="Rank earned this season!"
     elseif num(a.peakRating) and b.rating>a.peakRating and b.peakRating==b.rating then context="New season rating peak!"
     elseif a.peakRank and not a.peakRank.provisional and a.peakRank.label==b.rank.label then context="Back to your season-best rank!" end
     return {id="promotion:"..row.id,kind="promotion",oldRank=copy(a.rank),newRank=copy(b.rank),
-        gain=row.delta,rating=b.rating,rankContext=context}
+        gain=row.delta,rating=b.rating,rankContext=context,placement=placement}
+end
+-- Pure visual policy: never modifies priority, evidence or queue lifetime.
+function C.Intensity(m)
+    if m.kind=="promotion" then return m.placement and 3 or 2 end
+    if m.kind=="record" then return 2 end
+    if m.kind=="tournament" and m.advancement then return 2 end
+    if m.kind=="achievement" and m.achievement then
+        local rarity=m.achievement.rarity
+        if not num(rarity) then return 1 end
+        if rarity>=5 or m.rewardText then return 3 end
+        if rarity>=3 then return 2 end
+    end
+    return 1
+end
+-- Own completed non-bye bracket wins only, never infer from a ready seat.
+-- Each returned row is derived from the accepted tournament projection.
+function C.Advancements(p)
+    local out={}
+    if type(p)~="table" or p.scope~="TOURNAMENT" or p.role~="player"
+        or p.broadcast or type(p.member)~="table" or type(p.member.guid)~="string"
+        or type(p.bracket)~="table" or type(p.bracket.rounds)~="table" then return out end
+    local guid=p.member.guid
+    local total=#p.bracket.rounds
+    for i,round in ipairs(p.bracket.rounds) do
+        if i<total then
+            for _,m in ipairs(round) do
+                if m.state=="done" and not m.bye and m.winner==guid
+                    and (m.a==guid or m.b==guid) and type(m.id)=="string" then
+                    local left=total-i
+                    local label=left==1 and "Final qualified" or left==2 and "Semifinal qualified"
+                        or left==3 and "Quarterfinal qualified" or "Next round qualified"
+                    out[#out+1]={id=m.id,label=label,round=i+1,total=total}
+                end
+            end
+        end
+    end
+    return out
 end
 function C.Destination(m,reward)
     if not m or m.preview or m.simulated or m.testTournament or m.privateTest then return nil end
@@ -174,7 +216,7 @@ function C.Destination(m,reward)
     elseif m.kind=="promotion" then return "profile"
     elseif m.kind=="record" then return "profile"
     elseif m.version then return "patchnotes"
-    elseif m.productionTournament and m.warningAction=="bracket" then return "tournaments" end
+    elseif m.productionTournament and (m.warningAction=="bracket" or m.advancement) then return "tournaments" end
 end
 function C.Tooltip(m)
     if not m then return nil end
