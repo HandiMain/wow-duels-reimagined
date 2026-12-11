@@ -92,6 +92,22 @@ Register("history","Competition","View your match history.",Page("matchhistory",
 Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
+-- Temporary C08 development commands. All samples use the existing HUD
+-- selector; neither selection nor rehearsal joins a tournament.
+local function SpectatorCommand(mode)
+    return function()
+        if not SafeOpen() then return end
+        local ok,why=ns.TournamentHUD.StartLocalSpectator(mode)
+        if not ok then Tell(L(why or "Preview unavailable")) end
+    end
+end
+Register("spectate test","Competition","Start a simulated tournament spectator match.",SpectatorCommand("test"))
+Register("spectate replay","Competition","Restart the simulated spectator match.",SpectatorCommand("test"))
+Register("spectate watch","Competition","Observe two manually selected players (target and focus).",SpectatorCommand("watch"))
+Register("spectate stop","Competition","Stop the local spectator test.",function()
+    if ns.TournamentHUD.CancelLocalSpectator() then ns.DuelHUD.Refresh() end
+end)
+
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
 Register("wargames","Competition","Open War Games.",Page("wargames","player"),function()return ns.Client.IsRetail() end)
 Register("hud","Interface","Toggle the Duel HUD.",function()
