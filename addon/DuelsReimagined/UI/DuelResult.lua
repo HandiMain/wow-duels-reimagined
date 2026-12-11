@@ -158,6 +158,7 @@ local function EndCamera(reason,external)
     if not camera.active then return end
     if not StopAxis(Now(),external) then reason="restore_failed" end
     local test=camera.test
+    local saved,actual=camera.original,Read(GetCameraZoom)
     camera.active=false;camera.original=nil;camera.started=nil;camera.test=nil
     camera.restoreAt=nil;camera.status=reason
     M.Stop(camera.key)
@@ -165,7 +166,8 @@ local function EndCamera(reason,external)
         local messages={finished="Camera sequence ended; check your original zoom.",interrupted="Camera sequence interrupted; manual control retained.",
             no_zoom_observed="No camera zoom change was observed.",restore_failed="Camera restoration failed.",restore_unsafe="Camera restoration skipped for safety.",
             blocked="Camera zoom did not change; check distance limits or camera conflicts."}
-        DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: "..Tr(messages[camera.status] or messages.interrupted))
+        local measured=Number(saved) and Number(actual) and string.format(" (%.2f -> %.2f)",saved,actual) or ""
+        DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: "..Tr(messages[camera.status] or messages.interrupted)..measured)
     end
 end
 local function StopCamera(restore,reason,external)
@@ -180,6 +182,8 @@ local function StopCamera(restore,reason,external)
     camera.restoreAt=t;camera.returnZoom=Read(GetCameraZoom)
     if not Number(camera.returnZoom) then EndCamera("restore_unsafe");return end
     camera.status="restoring";camera.stableSince=nil
+    camera.recoverySample=nil;camera.recoveryAmount=nil;camera.angularFailed=false
+    camera.recoveryLimit=math.min(12,math.max(6,math.abs(camera.original-camera.returnZoom)/2.5+4))
 end
 local function CameraHooks()
     if camera.hooked then return true end
@@ -202,6 +206,27 @@ end
 local function SmoothCamera(p)
     p=math.max(0,math.min(1,p));return p*p*(3-2*p)
 end
+-- Recovery has its own settling phase. A native request may be accepted
+-- without moving the view. If the measured distance stalls, retry a larger
+-- bounded correction rather than feeding the same tiny request forever.
+local function RecoverZoom(z,t)
+    local elapsed=t-camera.restoreAt
+    if elapsed<2 then
+        local target=camera.returnZoom+(camera.original-camera.returnZoom)*SmoothCamera(elapsed/2)
+        return ZoomToward(target,z,t)
+    end
+    local err=camera.original-z
+    if math.abs(err)<=.15 then return true end
+    if t-camera.lastRequest<.25 or t-camera.lastMotion<.18 then return true end
+    camera.zoomPending=0;camera.zoomSample=z
+    camera.lastRequest=t
+    local amount=math.min(3,math.max(.15,math.abs(err)*.55))
+    if camera.recoverySample and math.abs(z-camera.recoverySample)<.025 then
+        amount=math.min(3,math.max(amount,camera.recoveryAmount*1.6))
+    end
+    camera.recoverySample=z;camera.recoveryAmount=amount
+    return CameraCall(err>0 and CameraZoomOut or CameraZoomIn,amount)
+end
 local function WatchCamera()
     if not camera.active then return false end
     local t=Now()
@@ -222,17 +247,23 @@ local function WatchCamera()
         -- Reverse yaw first, then pitch. The estimates cannot detect camera
         -- clipping, pitch limits or auto-follow, so never certify actual angles.
         local ok=true
-        if math.abs(camera.yaw)>1.25 then ok=MoveAxis("yaw",0,t,40)
-        elseif math.abs(camera.pitch)>1.25 then ok=MoveAxis("pitch",0,t,22)
-        else ok=StopAxis(t) end
-        local returning=camera.returnZoom+(camera.original-camera.returnZoom)*SmoothCamera((t-camera.restoreAt+.15)/2.0)
-        if not ok or not ZoomToward(returning,z,t) then EndCamera("restore_failed");return false end
-        if not camera.motor and math.abs(camera.yaw)<=1.25 and math.abs(camera.pitch)<=1.25
+        if not camera.angularFailed then
+            if math.abs(camera.yaw)>1.25 then ok=MoveAxis("yaw",0,t,40)
+            elseif math.abs(camera.pitch)>1.25 then ok=MoveAxis("pitch",0,t,22)
+            else ok=StopAxis(t) end
+            if not ok then
+                StopAxis(t);camera.angularFailed=true
+            end
+        end
+        -- A failed angular return must not cancel distance recovery.
+        if not RecoverZoom(z,t) then EndCamera("restore_failed");return false end
+        local anglesDone=camera.angularFailed or (math.abs(camera.yaw)<=1.25 and math.abs(camera.pitch)<=1.25)
+        if t-camera.restoreAt>=2 and not camera.motor and anglesDone
             and math.abs(z-camera.original)<=.15 and t-camera.lastMotion>=.25 and t-camera.lastRequest>=.25 then
             camera.stableSince=camera.stableSince or t
-            if t-camera.stableSince>=.2 then EndCamera("finished");return false end
+            if t-camera.stableSince>=.2 then EndCamera(camera.angularFailed and "restore_failed" or "finished");return false end
         else camera.stableSince=nil end
-        if t-camera.restoreAt>=4.5 then EndCamera("restore_failed");return false end
+        if t-camera.restoreAt>=camera.recoveryLimit then EndCamera("restore_failed");return false end
         return true
     end
     -- One continuous push, with angular motion layered over it. The game
