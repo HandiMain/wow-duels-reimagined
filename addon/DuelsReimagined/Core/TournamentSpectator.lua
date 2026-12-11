@@ -34,6 +34,7 @@ local function CanWatch()
     if not P.CanCommunicate() or not Idle() or Read(IsInInstance)~=false or not ns.Settings.Get("duelHUDEnabled")
         or ns.EditMode and ns.EditMode.IsActive()
         or ns.ShowdownUI and ns.ShowdownUI.IsActive()
+        or ns.ShowdownSession and ns.ShowdownSession.IsEngaged and ns.ShowdownSession.IsEngaged()
         or ns.SpectatorBroadcast and ns.SpectatorBroadcast.IsLive() then return false end
     -- The assigned competitor's own HUD always wins.
     local p=ns.TournamentSession.GetProjection()
@@ -156,20 +157,30 @@ Tick=function(v)
 end
 function P.Start()
     if not CanWatch() then return false,"Tournament spectator unavailable right now." end
-    local target=ns.Group.ReadCompetitiveIdentity("target")
+    local p=ns.TournamentSession.GetProjection()
+    -- A registered competitor already has the canonical organizer address.
+    -- A visitor selects the organizer once, not the two fighters.
+    local target=p and p.role=="player" and p.event and {guid=p.event.owner,fullName=p.event.organizer}
+        or ns.Group.ReadCompetitiveIdentity("target")
     local self=ns.Group.ReadPlayerIdentity("player")
-    if not target or not self or not Guid(self.guid) or target.guid==self.guid or not Text(target.fullName,160) then
+    if not target or not Guid(target.guid) or not self or not Guid(self.guid) or target.guid==self.guid or not Text(target.fullName,160) then
         return false,"Target the tournament organizer."
     end
+    local route=target.fullName
+    if ns.Client.IsRetail() and not route:find("-",1,true) then
+        local home=Read(GetNormalizedRealmName)
+        if not Text(home,64) then return false,"Organizer address unavailable." end
+        route=route.."-"..home
+    end
     local normalize=ns.OpponentDiscovery.NormalizeSender
-    local name=normalize(target.fullName)
+    local name=normalize(route)
     local scope,now=Scope(),Read(GetTime)
     if not name or not scope or not now or not C_Timer or type(C_Timer.NewTimer)~="function" or not Comm.IsAvailable() then
         return false,"Tournament spectator request unavailable."
     end
     Clear()
     if ns.TournamentHUD then ns.TournamentHUD.CancelLocalSpectator() end
-    local v={owner=target.guid,address=target.fullName,sender=name,selfGuid=self.guid,scope=scope,received=now}
+    local v={owner=target.guid,address=route,sender=name,selfGuid=self.guid,scope=scope,received=now}
     viewer=v;Tick(v);Refresh()
     if viewer~=v then return false,"Tournament spectator request unavailable." end
     return true,"Waiting for the organizer's featured match."
@@ -200,8 +211,10 @@ local function Receive(body,channel,sender)
     if v.parts[f[1]] then return end
     v.parts[f[1]]=f
     if not (v.parts.H and v.parts.A and v.parts.B) then return end
+    local ownMatch=v.parts.A[3]==v.selfGuid or v.parts.B[3]==v.selfGuid
     local m=Decode(v.parts,v.owner,v.selfGuid)
     v.nonce=nil;v.parts={}
+    if ownMatch then v.model=nil;v.received=now;Refresh();return end
     if not m then return end
     v.model=m;v.received=now;Refresh()
 end
