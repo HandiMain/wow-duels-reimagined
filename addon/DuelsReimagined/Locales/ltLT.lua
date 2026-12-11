@@ -2818,6 +2818,7 @@ local entries={
     ["Cinematic camera"]="Kinematografinė kamera",
     ["Optional cinematic camera movement after a duel. Stops for combat, movement or camera input."]="Pasirenkama kinematografinė kameros animacija po dvikovos. Sustabdoma pradėjus kovą, judėti arba valdyti kamerą.",
     ["Hide interface during duel finale"]="Slėpti sąsają dvikovos pabaigoje",
+    ["Enable the cinematic camera first."]="Pirmiausia įjunkite kinematografinę kamerą.",
     ["Temporarily hide safe Blizzard HUD elements during the cinematic. Protected controls remain visible."]="Per kinematografinę animaciją laikinai slepiami saugūs „Blizzard“ sąsajos elementai. Apsaugoti valdikliai lieka matomi.",
     ["Fade gold around the edges for victory, silver-blue for defeat."]="Pergalės metu ekrano kraštai nušvinta auksu, pralaimėjimo – sidabro ir mėlynos spalvomis.",
     ["Another camera addon is active or camera availability cannot be checked."]="Veikia kitas kameros priedas arba nepavyko patikrinti kameros prieinamumo.",
