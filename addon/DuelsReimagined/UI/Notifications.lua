@@ -541,7 +541,7 @@ lifetime.fill=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,4)
 lifetime.track:SetColorTexture(.13,.095,.055,.78);lifetime.fill:SetColorTexture(.86,.64,.29,.88)
 lifetime.track:Hide();lifetime.fill:Hide()
 local rankGlowKey,promotionCelebrated
-local lastSound,lastWarning=-math.huge,-math.huge
+local lastSound,lastWarning,lastPreviewSound=-math.huge,-math.huge,-math.huge
 local function Plain(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...);if not ok then return nil end
@@ -582,7 +582,7 @@ local function Later(fn,delay)
     return ok
 end
 local function StopAudio()
-    Audio.Stop("notification");Audio.Stop("warning")
+    Audio.Stop("notification");Audio.Stop("warning");Audio.Stop("notificationPreview")
 end
 function N.GetPreviewSoundPath(state)
     if not Settings.Get("notificationSounds") then return nil end
@@ -602,10 +602,11 @@ local function Play()
     shownSound=true
     if current and current.preview and current.previewSound==false then return end
     local now=Plain(GetTime)
-    local warning=current and current.kind=="warning" and not current.preview
-    -- Urgent real alerts must not inherit the celebration cooldown.
-    -- The ordinary notification queue and its existing throttle remain.
-    if type(now)~="number" or (warning and now-lastWarning<WARNING_SOUND_SECONDS or not warning and now-lastSound<4.1) then return end
+    local sample=current and current.preview==true
+    local warning=current and current.kind=="warning" and not sample
+    -- Samples must not consume the real notice's sound throttle.
+    local previous=sample and lastPreviewSound or warning and lastWarning or lastSound
+    if type(now)~="number" or now-previous<(warning and WARNING_SOUND_SECONDS or 4.1) then return end
     local path=current and (current.kind=="promotion" and PROMOTION_SOUND or current.kind=="achievement" and ACHIEVEMENT_SOUND or current.kind=="warning" and WARNING_SOUND) or SOUND
     if current and current.kind=="record" then
         local selected=Settings.Get("personalRecordNotificationSound")
@@ -617,8 +618,8 @@ local function Play()
     end
     local duration=path==PROMOTION_SOUND and PROMOTION_SOUND_SECONDS or path==ACHIEVEMENT_SOUND and ACHIEVEMENT_SOUND_SECONDS
         or path==WARNING_SOUND and WARNING_SOUND_SECONDS or path==SOUND and 4.1 or 7
-    if Audio.Play(warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration) then
-        if warning then lastWarning=now else lastSound=now end
+    if Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration) then
+        if sample then lastPreviewSound=now elseif warning then lastWarning=now else lastSound=now end
     end
 end
 local offset=0
