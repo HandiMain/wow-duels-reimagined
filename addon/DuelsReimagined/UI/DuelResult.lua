@@ -452,6 +452,13 @@ local function WatchCamera()
     camera.status=camera.observed and "observed" or "moving"
     return true
 end
+local function WantsCamera(data)
+    return S.Get("duelFinaleCamera")==true and not S.Get("reduceMotion")
+        and not camera.active and not data.cameraDelayed and not data.series
+        and not data.tournament and not data.privateTournament
+        and (data.live or data.cameraTest==true)
+        and (data.outcome=="won" or data.outcome=="lost") and R.CameraAvailable()==true
+end
 local function StartCamera(data)
     local test=data.preview==true and data.cameraTest==true
     if S.Get("duelFinaleCamera")~=true then return false,"Cinematic camera is disabled." end
@@ -762,6 +769,64 @@ local function Show(data)
     end)
     return true,data.cameraTest and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
 end
+-- One bounded pending result, one existing presentation timer. A player
+-- may still be strafing or waiting for the duel's combat flag to clear.
+-- Start the complete result only once ready; never join a camera shot late.
+local CAMERA_GRACE=1.5
+local RESULT_DEFER_LIMIT=5
+local function PendingValid(data)
+    if not S.Get("duelResultVisual") or not ns.Client.IsSupported()
+        or (ns.EditMode and ns.EditMode.IsActive()) then return false end
+    local snap=Read(ns.DuelDetection.GetSnapshot)
+    if not snap or snap.scope~="LOCAL" or snap.state~="idle" or snap.active or snap.challenge then return false end
+    if data.live and (not snap.last or snap.last.id~=data.auditCycle) then return false end
+    return true
+end
+local function ResolvePending()
+    local data=pending
+    if not data then return end
+    local t=Now()
+    if not t or not PendingValid(data) or t>=data.presentationUntil then Clear();return end
+    if data.cameraGraceUntil then
+        if not WantsCamera(data) or t>=data.cameraGraceUntil then
+            data.cameraGraceUntil=nil;data.cameraDelayed=true
+        elseif CameraSafe() then
+            data.cameraGraceUntil=nil
+            Show(data);return
+        else
+            -- Existing grace timer remains armed; movement/combat events
+            -- may try again without extending the deadline.
+            return
+        end
+    end
+    if Idle() then
+        Show(data)
+    else
+        -- Preserve the existing visual-only combat deferral, bounded from
+        -- the original result. No camera or HUD fade after grace expires.
+        Arm(data.presentationUntil-t,Clear)
+    end
+end
+local function PresentOrDefer(data)
+    local wants=WantsCamera(data)
+    local idle=Idle()
+    if idle and (not wants or CameraSafe()) then return Show(data) end
+    local t=Now()
+    if not t or not C_Timer or type(C_Timer.NewTimer)~="function" then
+        if idle then data.cameraDelayed=true;return Show(data) end
+        return false
+    end
+    Clear();pending=data;data.presentationUntil=t+RESULT_DEFER_LIMIT
+    if data.live then WakeNotifications(true) end
+    if wants then
+        data.cameraGraceUntil=t+CAMERA_GRACE
+        Arm(CAMERA_GRACE,ResolvePending)
+        return true,data.cameraTest and Tr("Waiting briefly for you to stop moving.") or nil,false
+    end
+    data.cameraDelayed=true
+    Arm(RESULT_DEFER_LIMIT,Clear)
+    return true
+end
 local function CaptureDuration(s)
     local a=s.active
     if not a then return end
@@ -821,15 +886,8 @@ local function Receive(s)
     local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament",auditCycle=l.id}
     local audit=ns.EventAudit
     if audit then pcall(audit.Mark,l.id,"result","attempted") end
-    if Idle() then
-        local shown=Show(data)
-        if shown and audit then pcall(audit.Mark,l.id,"result","completed") end
-    else
-        Clear();data.cameraDelayed=true;pending=data
-        WakeNotifications(true)
-        Arm(5,Clear)
-        if audit then pcall(audit.Mark,l.id,"result","completed") end
-    end
+    local accepted=PresentOrDefer(data)
+    if accepted and audit then pcall(audit.Mark,l.id,"result","completed") end
 end
 function R.Preview(outcome,audible,cameraTest)
     if not ns.Client.IsSupported() or not Idle() then return false,"Finish combat first" end
@@ -838,10 +896,12 @@ function R.Preview(outcome,audible,cameraTest)
     if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first" end
     if not S.Get("duelResultVisual") then return false,"Enable the duel result first" end
     if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
-    return Show({preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28,audible=audible,cameraTest=cameraTest==true})
+    local data={preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28,audible=audible,cameraTest=cameraTest==true}
+    if data.cameraTest then return PresentOrDefer(data) end
+    return Show(data)
 end
 function R.CancelPreview()
-    if current and current.preview and not current.series then Clear(true);return true end
+    if (pending and pending.preview) or (current and current.preview and not current.series) then Clear(true);return true end
     return false
 end
 -- A series finale never trusts a caller-supplied live score. Read the
@@ -917,6 +977,7 @@ function R.Refresh()
         RestoreHUD();StopCamera(true)
     end
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear(true) end;return end
+    if pending and pending.cameraGraceUntil and not WantsCamera(pending) then ResolvePending() end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
         PaintVignette()
@@ -934,11 +995,12 @@ function R.GetDiagnosticResources()
     local hidden=0
     if hud.alpha~=nil and not AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.alpha) then hidden=1 end
     return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
-        hudActive=hud.active,hudHidden=hidden}
+        hudActive=hud.active,hudHidden=hidden,cameraQueued=pending~=nil and pending.cameraGraceUntil~=nil}
 end
 local events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
 pcall(events.RegisterEvent,events,"PLAYER_STARTED_MOVING")
+pcall(events.RegisterEvent,events,"PLAYER_STOPPED_MOVING")
 pcall(events.RegisterEvent,events,"PLAYER_LOGOUT")
 pcall(events.RegisterEvent,events,"PLAYER_DEAD")
 pcall(events.RegisterEvent,events,"RESURRECT_REQUEST")
@@ -952,11 +1014,8 @@ events:SetScript("OnEvent",function(self,event)
         end
     elseif event=="PLAYER_REGEN_ENABLED" then
         RestoreHUD()
-        if pending then
-            local data=pending
-            local s=ns.DuelDetection.GetSnapshot()
-            if Idle() and s.state=="idle" and not s.active and not s.challenge then Show(data) else Clear() end
-        end
+        ResolvePending()
+    elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending()
     elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
     elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT"
         or event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST" then Clear()
