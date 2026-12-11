@@ -987,6 +987,7 @@ function N.OnTournamentProgress(p,visible)
     if PruneReady(p) then Pump() end
     if not p.event then return end
     local id=p.event.id
+    local newAdvancements
     if p.scope=="TOURNAMENT" and p.role=="player" and not p.broadcast then
         local wins=ns.NotificationContent.Advancements(p)
         if advancementEvent~=id then
@@ -997,9 +998,8 @@ function N.OnTournamentProgress(p,visible)
                 if not advancementSeen[win.id] then
                     advancementSeen[win.id]=true
                     if visible then
-                        Enqueue({id="advancement:"..id..":"..win.id,kind="tournament",productionTournament=true,
-                            personalTournament=true,title=win.label,body=ns.NotificationContent.Format("Round %d / %d",win.round,win.total),
-                            localizedBody=true,advancement=win})
+                        newAdvancements=newAdvancements or {}
+                        newAdvancements[#newAdvancements+1]=win
                     end
                 end
             end
@@ -1017,6 +1017,12 @@ function N.OnTournamentProgress(p,visible)
             end
         elseif p.role=="player" and not p.broadcast and p.assignmentStatus=="Both players ready" and p.match then
             Announce(id,"private-ready:"..p.match.id..":"..p.bracket.revision,"Your match is ready",ns.NotificationContent.Text("Challenge your assigned opponent."),false,true,true,false)
+        end
+        -- Actionable match-ready notice is offered before celebration.
+        for _,win in ipairs(newAdvancements or {}) do
+            Enqueue({id="advancement:"..id..":"..win.id,kind="tournament",productionTournament=true,
+                personalTournament=true,title=win.label,body=ns.NotificationContent.Format("Round %d / %d",win.round,win.total),
+                localizedBody=true,advancement=win})
         end
         return
     end
