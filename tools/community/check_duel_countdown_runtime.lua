@@ -754,6 +754,76 @@ do
     assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and not motor)
     Close();Reset()
 
+    -- Post-duel grace uses the same result timer. Exercise actual detector
+    -- notifications as well as the explicit preview, without fake live data
+    -- outside this isolated fixture.
+    prefs.duelFinaleCamera=true
+    local resultID=2000
+    local function LiveResult(outcome,mode)
+        resultID=resultID+1
+        snap={scope="LOCAL",state="idle",last={id=resultID,kind="standard",outcome=outcome,
+            duelMode=mode,endedAt=now,reason="matching_result_and_finish",outcomeObserved=true,
+            finishObserved=true,resultObserved=true,conflict=false}}
+        callback(snap)
+    end
+    local function Queued()
+        local state=R.GetDiagnosticResources()
+        assert(state.cameraQueued and state.timers==1 and not state.cameraActive and not resultRoot:IsShown())
+        assert(calls==0 and angularCalls==0,"no camera control while waiting")
+    end
+    local function MovementStopped()
+        speed=0
+        resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STOPPED_MOVING")
+    end
+    local function EndLive()
+        Step(8.5)
+        assert(not resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive
+            and not R.GetDiagnosticResources().cameraQueued and R.GetDiagnosticResources().timers==0)
+        snap={scope="LOCAL",state="idle"};Reset()
+    end
+    -- Already moving when result arrives; stopping in time starts full shot.
+    speed=2;LiveResult("won");Queued();assert(R.BlocksNotifications())
+    Step(.65);Queued();MovementStopped()
+    assert(resultRoot:IsShown() and R.GetDiagnosticResources().cameraActive and not R.GetDiagnosticResources().cameraQueued)
+    EndLive()
+    speed=2;LiveResult("lost");Queued();Step(1.6)
+    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued and not R.GetDiagnosticResources().cameraActive)
+    MovementStopped();Step(.2);assert(calls==0 and angularCalls==0,"expired grace cannot restart camera")
+    EndLive()
+    -- Combat release and movement can arrive in either order.
+    combat=true;speed=2;LiveResult("won");Queued();Step(.35)
+    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");Queued()
+    Step(.35);MovementStopped();assert(R.GetDiagnosticResources().cameraActive);EndLive()
+    combat=true;speed=2;LiveResult("lost");Queued();Step(.35);MovementStopped();Queued()
+    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
+    assert(R.GetDiagnosticResources().cameraActive);EndLive()
+    -- Expired grace preserves the existing visual-only combat deferral.
+    combat=true;LiveResult("lost");Queued();Step(1.6)
+    assert(not resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued)
+    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
+    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and calls==0);EndLive()
+    combat=true;LiveResult("won");Step(5.1)
+    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0)
+    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
+    assert(not resultRoot:IsShown());snap={scope="LOCAL",state="idle"};Reset()
+    -- New challenge cancels waiting; repeated stop events cannot replay it.
+    speed=2;LiveResult("won");Queued()
+    snap={scope="LOCAL",state="challenge",challenge={}};callback(snap);MovementStopped();Step(1.7)
+    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0)
+    snap={scope="LOCAL",state="idle"};Reset()
+    speed=2;LiveResult("lost");Queued();prefs.duelFinaleCamera=false;R.Refresh()
+    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive);EndLive()
+    prefs.duelFinaleCamera=true;speed=2;LiveResult("won","tournament")
+    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued and not R.GetDiagnosticResources().cameraActive)
+    EndLive()
+    -- Explicit slash-style preview obeys the same movement grace; cancel
+    -- while waiting before any visible frame or camera motion.
+    speed=2;assert(R.Preview("won",false,true));Queued();assert(R.CancelPreview())
+    MovementStopped();Step(1.7);assert(not resultRoot:IsShown() and calls==0)
+    Reset();speed=2;assert(R.Preview("lost",false,true));Queued();MovementStopped()
+    assert(R.GetDiagnosticResources().cameraActive and resultRoot:IsShown());Close();Reset()
+    print("Duel Finale grace: PASS (moving result, both event orders, timeout fallback, combat expiry, challenge, preference, tournament and preview cancellation)")
+
     -- Opacity mock: visibility methods deliberately fail if called by the
     -- finale, including in combat. Alpha and inheritance are independent.
     local resultEdge=DuelsReimaginedResultVignette
