@@ -172,7 +172,10 @@ local function WarnArt(parent,layer,x,y,w,h,ax,ay,aw,ah)
     Position(t,parent,x,y,w,h);return t
 end
 WarnArt(warning,"BACKGROUND",52,5,268,64,4,4,516,128)
-WarnArt(warning,"ARTWORK",0,1,74,70,528,4,148,140)
+local warningIconStage=CreateFrame("Frame",nil,warning)
+warningIconStage:SetSize(74,70);warningIconStage:SetPoint("CENTER",warning,"TOPLEFT",37,-36)
+warningIconStage:EnableMouse(false)
+WarnArt(warningIconStage,"ARTWORK",0,0,74,70,528,4,148,140)
 local warningConnector=WarnArt(card,"ARTWORK",147,64,26,22,684,4,52,43)
 warningConnector:Hide()
 local function WarnLabel(value,size,color,x,y,w,h)
@@ -242,6 +245,58 @@ for i=1,16 do
         angle=(i-1)*math.pi*2/16,travel=.75+(i%5)*.065,spin=i%2==0 and 1 or -1}
 end
 fx:Hide()
+-- Red Alert is another pose of this same card, not another toast/clock.
+-- Thin nested edge bands sit on the existing compact plaque; the text
+-- and button regions remain unobstructed. All regions are allocated once.
+local warningAlert=CreateFrame("Frame",nil,warning)
+warningAlert:SetAllPoints(warning);warningAlert:SetFrameLevel(warning:GetFrameLevel()+3)
+warningAlert:EnableMouse(false);warningAlert:Hide()
+local warningBands={}
+for i,thickness in ipairs({7,4,1.5}) do
+    local x,y,w,h=56,7,260,60
+    local band={}
+    for j,rect in ipairs({{x,y,w,thickness},{x,y+h-thickness,w,thickness},
+        {x,y+thickness,thickness,h-thickness*2},{x+w-thickness,y+thickness,thickness,h-thickness*2}}) do
+        local t=warningAlert:CreateTexture(nil,"OVERLAY",nil,i)
+        t:SetColorTexture(1,.055,.025,1);Position(t,warningAlert,unpack(rect));band[j]=t
+    end
+    warningBands[i]=band
+end
+local function WarningLight()
+    local t=warningAlert:CreateTexture(nil,"OVERLAY",nil,4)
+    t:SetTexture(FX_ROOT.."ProfileEffectGlow.tga");SmoothTexture(t)
+    if t.SetBlendMode then t:SetBlendMode("ADD") end
+    t:Hide();return t
+end
+local warningSweep,warningBurst=WarningLight(),WarningLight()
+local function WarningPose(p)
+    -- Exactly two smooth pulses in the 1.5-second alert, then steady red.
+    -- Reduced motion supplies p=1, so it never pulses or moves.
+    local pulse=math.sin(2*math.pi*p)^2
+    warningAlert:Show()
+    for i,band in ipairs(warningBands) do
+        local base=i==1 and .055 or i==2 and .09 or .24
+        local peak=i==1 and .14 or i==2 and .28 or .66
+        for _,t in ipairs(band) do t:SetAlpha(base+peak*pulse) end
+    end
+    warningIconStage:SetScale(1-.10*(1-Ease(p/.22)))
+    if p>=1 then warningSweep:Hide();warningBurst:Hide();return end
+    local travel=p*640
+    local x,y,w,h
+    if travel<260 then x,y,w,h=56+travel,9,36,7
+    elseif travel<320 then x,y,w,h=314,7+travel-260,7,24
+    elseif travel<580 then x,y,w,h=316-(travel-320),65,36,7
+    else x,y,w,h=58,67-(travel-580),7,24 end
+    -- Keep the moving light inside the 320 x 72 card, even at corners.
+    x=math.max(w/2,math.min(WARN_WIDTH-w/2,x))
+    y=math.max(h/2,math.min(WARN_BODY-h/2,y))
+    Position(warningSweep,warningAlert,x-w/2,y-h/2,w,h)
+    warningSweep:SetVertexColor(1,.19,.075,1)
+    warningSweep:SetAlpha(.72*math.sin(math.pi*p));warningSweep:Show()
+    Position(warningBurst,warningAlert,4,3,66,66)
+    warningBurst:SetVertexColor(1,.14,.045,1)
+    warningBurst:SetAlpha(.75*pulse);warningBurst:Show()
+end
 local function PlaceEffect(t,x,y,w,h,alpha,r,g,b,rotation)
     alpha=Clamp(alpha)
     if alpha<=.002 then t:Hide();return end
@@ -251,6 +306,7 @@ local function PlaceEffect(t,x,y,w,h,alpha,r,g,b,rotation)
     t:Show()
 end
 local function StopFX()
+    warningAlert:Hide();warningSweep:Hide();warningBurst:Hide();warningIconStage:SetScale(1)
     fx:Hide()
     for _,t in ipairs({charge,halo,shock,flash,sweep,arc}) do t:Hide() end
     for _,v in ipairs(sparks) do v.texture:Hide() end
@@ -269,28 +325,31 @@ local function EffectsPose(m,p,level)
         local colors={{1,.78,.36},{.57,1,.43},{.39,.70,1},{.80,.48,1},{1,.67,.22}}
         local c=colors[m.achievement.rarity] or colors[1];r,g,b=c[1],c[2],c[3]
     elseif record then r,g,b=.45,.78,1 end
-    local strength=level==3 and 1 or .82
+    -- Rank milestones alone get the longer, brighter gold transition.
+    local strength=level==3 and 1 or rank and .96 or .82
+    if rank then r,g,b=1,.79,.34 end
     local impact=qualified and .56 or record and .54 or .44
     local before=Ease(p/impact)
     local q=Clamp((p-impact)/(1-impact))
-    local blast=math.max(0,1-q*3.1)
+    local blast=math.max(0,1-q*(rank and (m.placement and 1.40 or 1.65) or 3.1))
     local pulse=p<impact and 0 or blast*blast
-    local tail=(1-q)^2
+    local tail=(1-q)^(rank and 1.25 or 2)
     fx:Show()
     -- Anticipation: rotating arc and converging sparks around the emblem.
     local gather=p<impact and before or 0
     local orbit=p<impact and (1-before)*.36+.64 or 1
     PlaceEffect(charge,x,y,maxRadius*2,maxRadius*2,
-        strength*(p<impact and .10+.55*gather or .42*tail),r,g,b)
+        strength*(p<impact and (rank and .16+.68*gather or .10+.55*gather) or (rank and .66 or .42)*tail),r,g,b)
     PlaceEffect(halo,x,y,maxRadius*2*orbit,maxRadius*2*orbit,
-        strength*(p<impact and .16+.52*gather or .34*tail),r,g,b,p*math.pi)
+        strength*(p<impact and (rank and .20+.68*gather or .16+.52*gather) or (rank and .54 or .34)*tail),r,g,b,p*math.pi)
     PlaceEffect(arc,x,y,maxRadius*1.35,maxRadius*1.35,
-        strength*(p<impact and .72*gather or .26*tail),r,g,b,p*math.pi*3)
+        strength*(p<impact and (rank and .92 or .72)*gather or (rank and .38 or .26)*tail),r,g,b,p*math.pi*3)
     -- Impact: two expanding rings and a short localized core flash.
-    local expansion=Ease(q/.58)
+    local expansion=Ease(q/(rank and .78 or .58))
     PlaceEffect(shock,x,y,maxRadius*(.85+1.15*expansion),maxRadius*(.85+1.15*expansion),
         p>=impact and strength*(1-expansion)*.95 or 0,r,g,b)
-    PlaceEffect(flash,x,y,maxRadius*1.45,maxRadius*1.45,pulse*.94,1,.91,.65)
+    local flashSize=maxRadius*(rank and (m.placement and 1.95 or 1.78) or 1.45)
+    PlaceEffect(flash,x,y,flashSize,flashSize,pulse*(rank and 1 or .94),1,.91,.65)
     -- Deterministic sparks converge, then scatter outward. Every coordinate
     -- stays within the icon lane of its existing card; no off-card debris.
     for i,sp in ipairs(sparks) do
@@ -304,12 +363,13 @@ local function EffectsPose(m,p,level)
     end
     -- A narrow traveling light accent rather than an unmasked full-card
     -- flash: record path follows the arrow, other milestones sweep the icon.
-    local sweepP=record and Clamp(p/.54) or Clamp((p-impact)/.38)
-    local activeSweep=record and p<.58 or not record and p>=impact and p<impact+.38
+    local sweepSpan=rank and .50 or .38
+    local sweepP=record and Clamp(p/.54) or Clamp((p-impact)/sweepSpan)
+    local activeSweep=record and p<.58 or not record and p>=impact and p<impact+sweepSpan
     local sweepX=record and (253+49*sweepP) or (x-maxRadius*.5+maxRadius*sweepP)
     local sweepY=record and 107 or y
-    PlaceEffect(sweep,sweepX,sweepY,record and 42 or 24,record and 16 or maxRadius*1.32,
-        activeSweep and strength*math.sin(math.pi*sweepP)*.85 or 0,1,.94,.76,
+    PlaceEffect(sweep,sweepX,sweepY,record and 42 or rank and 32 or 24,record and 16 or maxRadius*1.32,
+        activeSweep and strength*math.sin(math.pi*sweepP)*(rank and 1 or .85) or 0,1,.94,.76,
         record and 0 or -.28)
 end
 -- Pure timeline pose shared by live and Studio. Text never rolls invented
@@ -362,7 +422,13 @@ local function Pose(m,p)
             rankHalo:SetAlpha(.58+.42*pulse)
         end
     end
-    EffectsPose(m,p,level)
+    if m.kind=="warning" then
+        if fx:IsShown() then StopFX() end
+        WarningPose(p)
+    else
+        warningAlert:Hide();warningSweep:Hide();warningBurst:Hide();warningIconStage:SetScale(1)
+        EffectsPose(m,p,level)
+    end
 end
 
 local function Paint(m)
@@ -737,6 +803,8 @@ liveActions.reward=function()Navigate(true)end
 card:SetScript("OnMouseUp",function(_,button)if button=="LeftButton" then Navigate(false) end end)
 if ns.Tooltips then ns.Tooltips.Bind(card,function()return ns.NotificationContent.Tooltip(current)end) end
 local function CelebrationDuration(m)
+    if m.kind=="promotion" then return m.placement and 4 or 3 end
+    if m.kind=="warning" then return 1.5 end
     local level=ns.NotificationContent.Intensity(m)
     return level==3 and 2.2 or level==2 and 1.8 or .95
 end
@@ -765,11 +833,11 @@ local function ShowCurrent()
     if not current or card:IsShown() then return end
     Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
     if not current.preview then seen[current.id]=true end
-    local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record" or current.advancement~=nil
+    local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record" or current.advancement~=nil or current.kind=="warning"
     local firstAppearance=not promotionCelebrated
     if isPromotion then
         promotionCelebrated=true
-        if firstAppearance and ns.NotificationContent.Intensity(current)>=2 then liveView.Pose(current,0) end
+        if firstAppearance and (ns.NotificationContent.Intensity(current)>=2 or current.kind=="warning") then liveView.Pose(current,0) end
     end
     -- The shared entrance owns the glow until complete; celebration owns
     -- it only afterwards and never replays on a combat resume.
@@ -1336,7 +1404,7 @@ end
 function N.GetPreviewDuration(state)
     local m=Sample(state)
     if not m then return .7 end
-    if m.kind=="promotion" or m.kind=="record" or m.kind=="achievement" or m.advancement then
+    if m.kind=="promotion" or m.kind=="record" or m.kind=="achievement" or m.advancement or m.kind=="warning" then
         return .32+CelebrationDuration(m)
     end
     return .7
