@@ -1364,7 +1364,7 @@ function H.Refresh()
     -- A real tournament always takes precedence over a temporary local
     -- spectator test. Keep the existing HUD selector as the only owner.
     if p or not enabled or instanceHidden then B.CancelLocalSpectator()
-    elseif enabled then model=B.GetLocalSpectatorModel() end
+    elseif enabled and not model then model=B.GetLocalSpectatorModel() end
     local assigned=model and (model.scope=="PRIVATE_TEST" or model.scope=="TOURNAMENT") and ns.TournamentSession.IsAssignedDuel(d)
     local want=model and (assigned or d.state=="idle" and not d.active and not d.challenge and not Combat())
     tournamentSuspended=not not (model and not want)
