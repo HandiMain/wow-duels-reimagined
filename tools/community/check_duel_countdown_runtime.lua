@@ -607,41 +607,83 @@ assert(R.Preview("won") and Text("VICTORY"));Advance(now+6)
 prefs.reduceMotion=false
 print("Showdown finale: PASS (scope, completed round evidence, single presentation, no duplicate, recap and ordinary result restoration)")
 
--- Model camera calls explicitly; this tests decision/ownership only, not
--- native interpolation, collision, client support, or actual camera position.
+-- Simulated native camera with delayed zoom response and held angular motors.
+-- This tests ownership and bounded feedback, never actual WoW camera behavior.
 do
-    local zoom,speed,mouse,conflict,calls=10,0,false,false,0
-    local function Reset()zoom=10;speed=0;mouse=false;conflict=false;calls=0 end
+    local zoom,aim,speed,mouse,conflict,calls=10,10,0,false,false,0
+    local yaw,pitch,motor,rate,angularCalls=0,0,nil,0,0
+    local minZoom,maxYaw,minYaw,maxPitch,minPitch=10,0,0,0,0
+    local blocked=false
+    local function Reset()
+        zoom=10;aim=10;speed=0;mouse=false;conflict=false;calls=0
+        yaw=0;pitch=0;motor=nil;rate=0;angularCalls=0
+        minZoom=10;maxYaw=0;minYaw=0;maxPitch=0;minPitch=0;blocked=false
+    end
     GetCameraZoom=function()return zoom end
-    CameraZoomIn=function(n)calls=calls+1;zoom=zoom-n end
-    CameraZoomOut=function(n)calls=calls+1;zoom=zoom+n end
+    CameraZoomIn=function(n)calls=calls+1;if not blocked then aim=math.max(0,aim-n*1.35) end end
+    CameraZoomOut=function(n)calls=calls+1;if not blocked then aim=math.min(40,aim+n*1.35) end end
     GetUnitSpeed=function()return speed end
     IsMouselooking=function()return mouse end
     IsMouseButtonDown=function()return false end
     IsAddOnLoaded=function(name)return conflict and name=="DynamicCam" end
+    GetCVar=function(name)return name=="cameraYawMoveSpeed" and "180" or "90" end
+    local function Start(kind,value)motor=kind;rate=value;angularCalls=angularCalls+1 end
+    local function Stop(kind)if motor==kind then motor=nil;rate=0 end end
+    MoveViewLeftStart=function(n)Start("yaw",180*n)end
+    MoveViewRightStart=function(n)Start("yaw",-180*n)end
+    MoveViewUpStart=function(n)Start("pitch",90*n)end
+    MoveViewDownStart=function(n)Start("pitch",-90*n)end
+    MoveViewLeftStop=function()Stop("yaw")end;MoveViewRightStop=MoveViewLeftStop
+    MoveViewUpStop=function()Stop("pitch")end;MoveViewDownStop=MoveViewUpStop
     hooksecurefunc=function(name,fn)local old=_G[name];_G[name]=function(...)old(...);fn(...)end end
+    local function Step(seconds)
+        local count=math.floor(seconds/.05+.5)
+        for i=1,count do
+            local dz=aim-zoom
+            zoom=zoom+math.max(-.6,math.min(.6,dz))
+            if motor=="yaw" then yaw=yaw+rate*.05 elseif motor=="pitch" then pitch=pitch+rate*.05 end
+            minZoom=math.min(minZoom,zoom);maxYaw=math.max(maxYaw,yaw);minYaw=math.min(minYaw,yaw)
+            maxPitch=math.max(maxPitch,pitch);minPitch=math.min(minPitch,pitch)
+            Advance(now+.05)
+            local update=driver.scripts.OnUpdate
+            if update then update(driver,.05) end
+        end
+    end
+    local function Restored()
+        assert(not R.GetDiagnosticResources().cameraActive and not motor,"owned motors and camera observer must stop")
+        assert(R.GetDiagnosticResources().cameraStatus=="finished","restore must finish, not time out")
+        assert(math.abs(zoom-10)<=.15 and math.abs(aim-10)<=.15,"measured zoom must return and remain")
+        assert(math.abs(yaw)<=1.26 and math.abs(pitch)<=1.26,"mock angular reversal must return within tolerance")
+    end
+    local function Close()
+        if resultRoot:IsShown() then assert(R.CancelPreview()) end
+        Step(8.5)
+        assert(not R.GetDiagnosticResources().cameraActive and not ns.Motion.GetRuntimeState().driver and not motor)
+    end
     assert(R.CameraAvailable())
-    local function Close()assert(R.CancelPreview());assert(not R.GetDiagnosticResources().cameraActive and not ns.Motion.GetRuntimeState().driver)end
     prefs.duelFinaleCamera=false;assert(R.Preview("won",false) and calls==0);Close()
     local ok,why,started=R.Preview("won",false,true)
     assert(ok and started and calls==1 and prefs.duelFinaleCamera==false and why=="Camera zoom test started.")
+    Step(8.5);Restored()
+    assert(minZoom<5 and maxYaw>60 and minPitch< -5,"victory uses a deep push, tilt and meaningful orbit")
     Close();Reset()
     prefs.duelFinaleCamera=true
-    assert(R.Preview("won",false) and zoom<10 and calls==1 and R.GetDiagnosticResources().cameraActive)
-    Advance(now+3.3);driver.scripts.OnUpdate(driver,.06)
-    assert(math.abs(zoom-10)<.00001 and calls==2 and not R.GetDiagnosticResources().cameraActive)
+    assert(R.Preview("lost",false) and aim<10 and R.GetDiagnosticResources().cameraActive)
+    Step(8.5);Restored()
+    assert(minZoom<6 and minYaw< -45 and maxPitch>5,"defeat uses a distinct tilt and opposite sweep")
     Close();Reset()
-    assert(R.Preview("lost",false) and zoom>10 and calls==1)
-    CameraZoomIn(.3);local userZoom=zoom
-    assert(not R.GetDiagnosticResources().cameraActive);Close()
-    assert(zoom==userZoom and calls==2,"manual camera input must win")
-    Reset();assert(R.Preview("won",false));speed=2
+    assert(R.Preview("won",false));Step(2.1)
+    assert(motor and angularCalls>0)
+    CameraZoomIn(.3);local userAim=aim;local interruptedCalls=calls
+    assert(not R.GetDiagnosticResources().cameraActive and not motor);Close()
+    assert(aim==userAim and calls==interruptedCalls,"manual camera input must win")
+    Reset();assert(R.Preview("won",false));Step(2.1);speed=2
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
-    assert(not R.GetDiagnosticResources().cameraActive and calls==1)
+    assert(not R.GetDiagnosticResources().cameraActive and not motor)
     Close();Reset()
-    assert(R.Preview("lost",false));combat=true
+    assert(R.Preview("lost",false));Step(2.1);combat=true
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    assert(not resultRoot:IsShown() and calls==1 and not R.GetDiagnosticResources().cameraActive)
+    assert(not resultRoot:IsShown() and not motor and not R.GetDiagnosticResources().cameraActive)
     combat=false;Reset()
     prefs.reduceMotion=true
     local ok,why,started=R.Preview("won",false,true)
@@ -650,18 +692,20 @@ do
     assert(not R.CameraAvailable())
     local ok,why,started=R.Preview("won",false,true)
     assert(ok and not started and calls==0 and why);Close();Reset()
-    assert(R.Preview("won",false));Close()
-    assert(math.abs(zoom-10)<.00001 and calls==2,"explicit safe cancellation restores zoom")
-    prefs.duelFinaleCamera=false
-    Reset()
-    local originalZoomIn=CameraZoomIn
-    CameraZoomIn=function()calls=calls+1 end -- native request accepted, no motion observed
-    assert(R.Preview("won",false,true));Advance(now+1.2);driver.scripts.OnUpdate(driver,.06)
-    assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and calls==1)
-    Close();CameraZoomIn=originalZoomIn
+    assert(R.Preview("won",false));Step(2.1);assert(R.CancelPreview())
+    assert(R.GetDiagnosticResources().cameraActive,"safe cancellation retains restoration watch")
+    Step(5);Restored();Close();Reset()
+    assert(R.Preview("won",false));Step(2.1);prefs.reduceMotion=true;R.Refresh()
+    Step(5);Restored();Close();prefs.reduceMotion=false;Reset()
+    prefs.duelFinaleCamera=false;blocked=true
+    assert(R.Preview("won",false,true));Step(1.6)
+    assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and not motor)
+    Close()
     GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
-    IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil
-    print("Duel Finale camera: PASS (mock zoom, opt-in, both outcomes, restoration, manual input, movement, combat, reduce motion, conflict)")
+    IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
+    MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
+    MoveViewLeftStop=nil;MoveViewRightStop=nil;MoveViewUpStop=nil;MoveViewDownStop=nil
+    print("Duel Finale camera: PASS (delayed mock zoom, distinct orbit/tilt, monitored recovery, cancellation, movement, combat, reduce motion, conflict)")
 end
 
 -- Result audio is an extension of the same catalogue/handle. Actual result
