@@ -363,7 +363,7 @@ function P.Create(parent,onClose)
             local scene=ActiveScene(introduction and "ranked" or stage.key)
             local reduced=S.Get("reduceMotion")==true
             if introduction then
-                scene.Paint(stage.number=="3" and (reduced and 1 or math.min(1,progress/.68)) or 1,stage.number,stage.style,ColorConfig(),flow.mode,Context())
+                scene.Paint(progress,stage.number,stage.style,ColorConfig(),flow.mode,Context())
                 local q=flow.stage and math.min(1,progress/.82) or .28
                 local u=q<.28 and q/.28 or (1-q)/.72
                 PaintIntro(flow.mode,u*u*(3-2*u),(not flow.stage and previewScope=="intro") or stage.number=="3" and progress<.82)
@@ -404,7 +404,7 @@ function P.Create(parent,onClose)
             local value=stage>=3 and "FIGHT!" or tostring(3-stage)
             if (kind=="ranked" or kind=="showdown") and stage<3 then
                 scene=ActiveScene("ranked")
-                scene.Paint(playing and math.min(1,(v-stage)/.68) or 1,value,style,ColorConfig(),kind=="showdown" and state or "ranked",context)
+                scene.Paint(playing and (v-stage) or .85,value,style,ColorConfig(),kind=="showdown" and state or "ranked",context)
             else
                 scene=ActiveScene("countdown")
                 scene.Paint(style,value,playing and (v-stage) or .38,context=="showdown",ColorConfig(),context)

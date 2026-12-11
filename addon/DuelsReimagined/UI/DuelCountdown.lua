@@ -315,7 +315,10 @@ local function ApplyLayout()
     if layoutDraft then x,y,scale=unpack(layoutDraft)
     else x,y,scale=Settings.GetVisualLayout("countdown") end
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
-    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 840 or BASE_W,versusData and 460 or BASE_H)
+    if versusData and type(w)=="number" and type(h)=="number" and w>0 and h>0 then
+        scale=scale*math.min(w*.68/1000,h*.53/460)
+    end
+    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 1000 or BASE_W,versusData and 460 or BASE_H)
     if not x then return end
     root:SetScale(scale);root:ClearAllPoints()
     root:SetPoint("CENTER",UIParent,"CENTER",(x-.5)*w/scale,(y-.5)*h/scale)
@@ -392,7 +395,10 @@ local function Clear()
     introData,previewScenario,previewAudio=nil,nil,nil
     if previewControl then previewControl:Hide() end
     edgeSeen,tournamentFinal=nil,nil
-    if versus then versus:Hide() end
+    if versus then
+        versus:Hide()
+        if versus.ReleaseModels then versus.ReleaseModels() end
+    end
     tournamentFinish=nil;showdownFinish=nil;showdownRound=nil
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
     previewLabel:SetText(Tr("COUNTDOWN PREVIEW"))
@@ -433,6 +439,16 @@ local function SampleData(scenario,livePlayer)
             if type(name)=="string" then a.name=name end
         end
         a.guid=type(identity)=="table" and identity.guid or nil
+        local other=ns.Group and Read(ns.Group.ReadCompetitiveIdentity,"target")
+        if type(other)=="table" and type(other.guid)=="string" and other.guid~=a.guid then
+            b.guid=other.guid
+            b.name=type(other.name)=="string" and other.name or b.name
+            b.class=type(other.class)=="string" and other.class or b.class
+        elseif a.guid then
+            -- A solo test can use your character as the stand-in model.
+            -- It is explicitly marked as sample, never an observed opponent.
+            b.guid=a.guid;b.modelHint=Tr("SAMPLE MODEL")
+        end
     end
     local ranked=scenario=="ranked" or scenario=="placement" or scenario=="rivalry" or scenario=="rematch"
     if ranked then
@@ -518,77 +534,110 @@ local VS_ATLAS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png"
 local VS_MASK="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDPortraitMask.png"
 local VS_SOFT="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga"
 local VS_EMBLEMS="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RecordNotificationEmblems.png"
-local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={.86,.48,.20},MAGE={.30,.72,1},
+local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={1,.40,.09},MAGE={.18,.53,1},
     WARLOCK={.65,.42,.90},ROGUE={1,.86,.27},DRUID={1,.49,.18},
     HUNTER={.51,.79,.33},PALADIN={1,.54,.75},SHAMAN={.24,.48,1},
     DEATHKNIGHT={.83,.13,.23},MONK={.24,.90,.63},DEMONHUNTER={.68,.37,.87},
     EVOKER={.27,.68,.62}}
 local VS_NAMES={DEATHKNIGHT="Death Knight",DEMONHUNTER="Demon Hunter"}
+local VS_PLATE="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownPlate.png"
+local VS_ENERGY="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownEnergy.png"
+local VS_RUNES="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownRunes.tga"
+local VS_FLOW="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownFlow.tga"
+local function Clamp01(v)return math.max(0,math.min(1,v))end
+local function Smooth(v)v=Clamp01(v);return v*v*(3-2*v)end
+-- Absolute detector-clock pose, shared by live and embedded scenes.
+-- No state changes, events, or extra clock are owned by this renderer.
+function V.CinematicPose(elapsed,short,reduced)
+    local p=Clamp01(elapsed/(short and 1 or 3))*3
+    if reduced then return 1,0,1,0,1,p end
+    local entry=1-(1-Clamp01(p/.43))^3
+    local release=Smooth((p-2.27)/.70)
+    local reveal=Smooth((p-.12)/.25)
+    local impact=math.max(0,1-math.abs(p-.48)/.25)^2
+    local charge=Smooth((p+.06)/.32)
+    return entry,release,reveal,impact,charge,p
+end
 local function NewVersusRenderer(root,name)
     local versus,versusSides,lastData
 local function BuildVersus()
     if versus then return end
     local f=CreateFrame("Frame",name,root)
-    f:SetSize(820,300);f:SetPoint("CENTER",root,"CENTER",0,68)
+    f:SetSize(1000,460);f:SetPoint("CENTER",root,"CENTER",0,38)
     f:EnableMouse(false);f:Hide()
     local function Text(parent,value,size,x,y,w,height,color,font)
         local label=parent:CreateFontString(nil,"OVERLAY")
         label:SetFont(font or "Fonts\\FRIZQT__.TTF",size,"")
-        if ns.Localization then ns.Localization.Bind(label,value) else label:SetText(value) end;label:SetTextColor(unpack(color or {1,.86,.64}))
-        label:SetShadowColor(0,0,0,.92);label:SetShadowOffset(1,-1)
+        if ns.Localization then ns.Localization.Bind(label,value) else label:SetText(value) end
+        label:SetTextColor(unpack(color or {1,.86,.64}))
+        label:SetShadowColor(0,0,0,.96);label:SetShadowOffset(1,-1)
         label:SetPoint("CENTER",parent,"CENTER",x,y);label:SetSize(w,height)
         label:SetJustifyH("CENTER");label:SetWordWrap(false)
         return label
     end
-    -- The existing alpha-feathered texture fades on all four edges,
-    -- including on clients without the newer gradient API.
-    local function Soft(parent,layer,w,h,x,y,r,g,b,alpha)
-        local tex=parent:CreateTexture(nil,layer)
-        tex:SetTexture(VS_SOFT);tex:SetSize(w,h)
+    local function Texture(parent,layer,path,w,h,x,y,sub)
+        local tex=parent:CreateTexture(nil,layer,nil,sub or 0)
+        tex:SetTexture(path);tex:SetSize(w,h)
         tex:SetPoint("CENTER",parent,"CENTER",x,y)
+        return tex
+    end
+    local function Soft(parent,layer,w,h,x,y,r,g,b,alpha)
+        local tex=Texture(parent,layer,VS_SOFT,w,h,x,y)
         tex:SetVertexColor(r,g,b,1);tex:SetAlpha(alpha)
         return tex
     end
-    -- Original layered composition: no foreign addon art, camera changes or
-    -- protected frame manipulation. The existing rank art stays authoritative.
-    local function Strip(parent,w,h,x,y,r,g,b,a)
-        local tex=parent:CreateTexture(nil,"BORDER")
-        tex:SetColorTexture(r,g,b,a);tex:SetSize(w,h)
-        tex:SetPoint("CENTER",parent,"CENTER",x,y)
-        return tex
-    end
-    Soft(f,"BACKGROUND",460,130,0,131,.018,.014,.010,.95)
-    Soft(f,"BACKGROUND",320,2,-206,124,.74,.51,.25,.70)
-    Soft(f,"BACKGROUND",320,2,206,124,.74,.51,.25,.70)
-    local title=Text(f,"",27,0,127,470,34,{1,.85,.58},"Fonts\\MORPHEUS.TTF")
-    local subtitle=Text(f,"",12,0,98,460,20,{.93,.80,.58})
-    local detail=Text(f,"",11,0,-117,400,19,{.85,.78,.62},"Fonts\\ARIALN.TTF")
+    -- Dark, feathered local backdrop. Nothing is reparented or hidden in
+    -- Blizzard's UI; the game world and action controls remain available.
+    f.backdrop=Soft(f,"BACKGROUND",1150,480,0,-12,.007,.010,.018,.88)
+    local title=Text(f,"",18,0,178,370,23,{1,.85,.58},"Fonts\\MORPHEUS.TTF")
+    local subtitle=Text(f,"",11,0,157,370,16,{.93,.80,.58})
+    local detail=Text(f,"",11,0,-183,400,17,{.85,.78,.62},"Fonts\\ARIALN.TTF")
     f.title,f.subtitle,f.detail=title,subtitle,detail
-    local swords=f:CreateTexture(nil,"OVERLAY")
-    swords:SetTexture(VS_EMBLEMS);swords:SetTexCoord(.5/512,127.5/512,.5/512,127.5/512)
-    swords:SetSize(54,54);swords:SetPoint("CENTER",f,"CENTER",0,168)
-    -- The existing clash animation is anchored to the old 104px emblem.
-    -- Preserve its renderer contract with a passive host at the new offset.
-    local clashHost=CreateFrame("Frame",nil,f);clashHost:SetAllPoints(f)
-    clashHost:EnableMouse(false);clashHost:ClearAllPoints()
-    clashHost:SetSize(1,1);clashHost:SetPoint("CENTER",f,"CENTER",0,64)
-    if ns.VersusClash then f.clash=ns.VersusClash.New(clashHost,swords) end
-    Soft(f,"BACKGROUND",154,172,0,-12,.85,.54,.19,.40)
-    local vsText=Text(f,"VS",72,0,-14,138,94,{1,.77,.40},"Fonts\\MORPHEUS.TTF")
-    local logo=f:CreateTexture(nil,"ARTWORK")
-    logo:SetSize(152,152);logo:SetPoint("CENTER",f,"CENTER",0,-14)
+    local swords=Texture(f,"ARTWORK",VS_EMBLEMS,35,35,0,209)
+    swords:SetTexCoord(.5/512,127.5/512,.5/512,127.5/512)
+    f.swords=swords
+    -- Separate central rune halves, glow, original VS and collision sparks.
+    local center=CreateFrame("Frame",nil,f)
+    center:SetSize(260,300);center:SetPoint("CENTER",f,"CENTER",0,0)
+    center:SetFrameLevel(f:GetFrameLevel()+12);center:EnableMouse(false)
+    f.center=center
+    f.core=Soft(center,"BACKGROUND",222,222,0,18,.065,.028,.009,.78)
+    f.logoGlow=Soft(center,"ARTWORK",174,164,0,18,1,.50,.12,.22)
+    f.logoGlow:SetBlendMode("ADD")
+    f.halves={}
+    for i=1,2 do
+        local tex=Texture(center,"ARTWORK",VS_RUNES,106,212,i==1 and -53 or 53,18)
+        tex:SetTexCoord(i==1 and 0 or .5,i==1 and .5 or 1,0,1)
+        tex:SetBlendMode("ADD");f.halves[i]=tex
+    end
+    local vsText=Text(center,"VS",76,0,18,150,100,{1,.77,.40},"Fonts\\MORPHEUS.TTF")
+    local logo=Texture(center,"ARTWORK","Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownVS.png",158,158,0,18,2)
     local loaded=logo:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownVS.png")
     vsText:SetShown(loaded==false);logo:SetShown(loaded~=false)
     f.vsText,f.logo=vsText,logo
+    f.impact=Soft(center,"OVERLAY",220,78,0,18,1,.62,.18,0)
+    f.impact:SetBlendMode("ADD")
+    f.particles={}
+    for i=1,12 do
+        local spark=center:CreateTexture(nil,"OVERLAY",nil,3)
+        spark:SetColorTexture(1,.75,.32,1);spark:SetBlendMode("ADD")
+        spark:SetSize(3,3);spark:Hide();f.particles[i]=spark
+    end
     local sides={}
     for i=1,2 do
         local direction=i==1 and -1 or 1
-        local side=CreateFrame("Frame",nil,f);side:SetSize(318,264);side:EnableMouse(false)
-        side:SetPoint("CENTER",f,"CENTER",direction*213,-12)
-        local shade=Soft(side,"BACKGROUND",360,270,0,28,.045,.035,.035,.86)
-        local accent=Soft(side,"BORDER",350,248,0,26,1,1,1,.48)
-        local portrait=side:CreateTexture(nil,"ARTWORK")
-        portrait:SetSize(164,164);portrait:SetPoint("CENTER",side,"CENTER",0,44)
+        local side=CreateFrame("Frame",nil,f);side:SetSize(430,410);side:EnableMouse(false)
+        side:SetPoint("CENTER",f,"CENTER",direction*258,0)
+        local shade=Soft(side,"BACKGROUND",540,400,0,18,.018,.018,.025,.83)
+        local haze=Soft(side,"BACKGROUND",490,380,0,38,1,1,1,.36)
+        haze:SetBlendMode("ADD")
+        local rune=Texture(side,"BORDER",VS_RUNES,350,350,0,56)
+        rune:SetBlendMode("ADD")
+        local energy=Texture(side,"ARTWORK",VS_ENERGY,566,410,-direction*8,4)
+        energy:SetBlendMode("ADD")
+        if i==2 then energy:SetTexCoord(1,0,0,1) end
+        local portrait=side:CreateTexture(nil,"ARTWORK",nil,2)
+        portrait:SetSize(70,70);portrait:SetPoint("CENTER",side,"CENTER",0,64)
         if side.CreateMaskTexture and portrait.AddMaskTexture then
             pcall(function()
                 local mask=side:CreateMaskTexture()
@@ -599,27 +648,91 @@ local function BuildVersus()
         local rim=side:CreateTexture(nil,"OVERLAY")
         local x=i==1 and 342 or 396
         rim:SetTexture(VS_ATLAS);rim:SetTexCoord((x+.5)/512,(x+47.5)/512,238.5/512,285.5/512)
-        rim:SetSize(174,174);rim:SetPoint("CENTER",portrait,"CENTER")
+        rim:SetSize(82,82);rim:SetPoint("CENTER",portrait,"CENTER")
         rim:SetVertexColor(.88,.77,.57,1)
         local plate=CreateFrame("Frame",nil,side)
-        plate:SetSize(302,66);plate:SetPoint("CENTER",side,"CENTER",0,-64)
+        plate:SetSize(425,175);plate:SetPoint("CENTER",side,"CENTER",0,-83)
         plate:SetFrameLevel(side:GetFrameLevel()+5);plate:EnableMouse(false)
-        Strip(plate,302,66,0,0,.020,.017,.014,.93)
-        Strip(plate,302,1,0,33,.76,.53,.26,.88)
-        Strip(plate,302,1,0,-33,.51,.34,.17,.80)
-        local icon=plate:CreateTexture(nil,"ARTWORK")
-        icon:SetSize(38,38);icon:SetPoint("CENTER",plate,"CENTER",direction*124,0)
-        local name=Text(plate,"",24,-direction*12,12,216,29,{.98,.94,.87},"Fonts\\MORPHEUS.TTF")
-        local class=Text(plate,"",13,-direction*12,-15,216,20,{.82,.79,.73},"Fonts\\ARIALN.TTF")
-        local rating=Text(side,"",16,18,-116,200,22,{1,.78,.42})
-        local rankLabel=Text(side,"",13,18,-96,200,19,{.94,.87,.72})
+        local plateArt=Texture(plate,"BACKGROUND",VS_PLATE,425,175,0,0)
+        if i==2 then plateArt:SetTexCoord(1,0,0,1) end
+        -- A second extracted magic layer crosses the plate's rim, below
+        -- all live text and emblems but in front of the model.
+        local front=Texture(plate,"ARTWORK",VS_FLOW,566,300,-direction*8,45)
+        front:SetBlendMode("ADD")
+        if i==2 then front:SetTexCoord(1,0,0,1) end
+        local icon=plate:CreateTexture(nil,"OVERLAY")
+        icon:SetSize(32,32);icon:SetPoint("CENTER",plate,"CENTER",direction*113,43)
+        local name=Text(plate,"",30,-direction*10,44,260,36,{1,.89,.64},"Fonts\\MORPHEUS.TTF")
+        local class=Text(plate,"",16,0,14,230,21,{.88,.80,.64},"Fonts\\FRIZQT__.TTF")
+        local line=Soft(plate,"BORDER",205,2,0,-1,.78,.54,.27,.68)
+        local rating=Text(plate,"",21,15,-18,180,25,{1,.82,.46},"Fonts\\FRIZQT__.TTF")
+        local rankLabel=Text(plate,"",16,20,-45,180,21,{.95,.84,.59},"Fonts\\FRIZQT__.TTF")
         local badge
         if ns.CompetitiveUI and ns.CompetitiveUI.CreateRankEmblem then
-            badge=ns.CompetitiveUI.CreateRankEmblem(side,52,false)
-            badge:SetPoint("CENTER",side,"CENTER",-105,-105);badge:Hide()
+            badge=ns.CompetitiveUI.CreateRankEmblem(plate,47,false)
+            badge:SetPoint("CENTER",plate,"CENTER",-82,-43);badge:Hide()
         end
-        sides[i]={frame=side,shade=shade,energy=accent,portrait=portrait,rim=rim,icon=icon,
-            name=name,class=class,rating=rating,rankLabel=rankLabel,badge=badge}
+        local hint=Text(plate,"",10,0,-94,200,15,{.86,.80,.68},"Fonts\\ARIALN.TTF")
+        sides[i]={frame=side,shade=shade,haze=haze,rune=rune,energy=energy,front=front,
+            plate=plate,plateArt=plateArt,portrait=portrait,rim=rim,icon=icon,
+            name=name,class=class,rating=rating,rankLabel=rankLabel,badge=badge,hint=hint,line=line}
+    end
+    function f.ReleaseModels()
+        for _,side in ipairs(sides) do
+            if side.model then
+                side.model:Hide()
+                if side.model.ClearModel then pcall(side.model.ClearModel,side.model) end
+            end
+            side.modelUnit,side.modelGuid=nil,nil
+        end
+        lastData=nil
+    end
+    function f.Draw(elapsed,short,reduced)
+        local entry,release,reveal,impact,charge,p=V.CinematicPose(elapsed,short,reduced)
+        local settle=reduced and 0 or .025*math.sin(math.pi*Clamp01((p-.38)/.35))
+        local alpha=(.28+.72*reveal)*(1-release)
+        f:SetAlpha(1-release);f.backdrop:SetAlpha(.84*charge)
+        f.center:SetAlpha((.16+.84*reveal)*(1-release))
+        f.logo:SetSize(150+18*impact+8*entry,150+18*impact+8*entry)
+        f.core:SetAlpha(.74+.12*impact)
+        f.logoGlow:SetAlpha(.20+.25*impact)
+        f.impact:SetSize(150+120*impact,50+40*impact)
+        f.impact:SetAlpha(reduced and 0 or .78*impact)
+        for i,half in ipairs(f.halves) do
+            local pulse=reduced and 0 or .09*math.sin(p*4+i)
+            half:SetAlpha((.68+.20*impact+pulse)*charge)
+        end
+        f.title:SetAlpha(alpha);f.subtitle:SetAlpha(alpha);f.detail:SetAlpha(alpha)
+        f.swords:SetAlpha(alpha)
+        for i,side in ipairs(sides) do
+            local dir=i==1 and -1 or 1
+            local drift=reduced and 0 or math.sin(p*2.7+i)*7
+            side.frame:ClearAllPoints()
+            side.frame:SetPoint("CENTER",f,"CENTER",dir*(258+104*(1-entry)+100*release),-10*(1-entry))
+            side.frame:SetScale(.90+.10*entry-.08*release+settle)
+            side.frame:SetAlpha(.35+.65*reveal)
+            side.plate:SetAlpha(.25+.75*reveal)
+            side.haze:SetAlpha((.28+.18*impact)*charge)
+            side.rune:SetAlpha((.73+.16*impact)*charge)
+            if side.rune.SetRotation then side.rune:SetRotation(dir*(reduced and 0 or p*.62)) end
+            side.energy:ClearAllPoints()
+            side.energy:SetPoint("CENTER",side.frame,"CENTER",-dir*(8+26*(1-entry)+drift),4+drift*.45)
+            side.energy:SetAlpha((.60+.25*impact)*charge)
+            side.front:ClearAllPoints()
+            side.front:SetPoint("CENTER",side.plate,"CENTER",-dir*(8+drift*1.6),45)
+            side.front:SetAlpha((.78+.20*impact)*charge)
+        end
+        for i,spark in ipairs(f.particles) do
+            local q=Clamp01((p-.40)/.42)
+            local a=(i-1)*math.pi/6+.19
+            local distance=18+(85+(i%3)*16)*q
+            if not reduced and q>0 and q<1 then
+                spark:ClearAllPoints();spark:SetPoint("CENTER",center,"CENTER",math.cos(a)*distance,18+math.sin(a)*distance*.65)
+                spark:SetSize(2+(i%3)*2,2+(i%2));spark:SetAlpha((1-q)^2*.85);spark:Show()
+            else spark:Hide() end
+        end
+        if release>=1 then f:Hide() else f:Show() end
+        return release,entry,impact
     end
     versus,versusSides=f,sides
 end
@@ -654,13 +767,14 @@ local function ModelUnit(data)
 end
 local function PaintModel(side,data)
     if side.model then side.model:Hide() end
+    side.modelUnit,side.modelGuid=nil,nil
     side.portrait:Show();side.rim:Show()
     local unit=ModelUnit(data)
     if not unit or Read(InCombatLockdown)~=false then return end
     if not side.model then
         local ok,model=pcall(CreateFrame,"PlayerModel",nil,side.frame)
         if not ok or not model then return end
-        model:SetSize(252,218);model:SetPoint("CENTER",side.frame,"CENTER",0,49)
+        model:SetSize(280,268);model:SetPoint("CENTER",side.frame,"CENTER",0,82)
         model:SetFrameLevel(side.frame:GetFrameLevel()+2);model:EnableMouse(false)
         model:Hide();side.model=model
     end
@@ -670,11 +784,12 @@ local function PaintModel(side,data)
         if model.ClearModel then model:ClearModel() end
         model:SetUnit(unit)
         if model.SetPortraitZoom then model:SetPortraitZoom(.62) end
-        if model.SetRotation then model:SetRotation(0) end
+        if model.SetRotation then model:SetRotation(side.direction or 0) end
     end)
     if ok then
+        side.modelUnit,side.modelGuid=unit,data.guid
         model:Show()
-        -- Keep the portrait fallback unless a loaded model is observable.
+        -- Keep the small fallback unless a loaded model is observable.
         local file=Read(model.GetModelFileID,model)
         if type(file)=="number" and file>0 then
             side.portrait:Hide();side.rim:Hide()
@@ -683,13 +798,16 @@ local function PaintModel(side,data)
 end
 local function PaintVersus(data)
     BuildVersus()
-    if versus.clash then versus.clash.Reset() end
     if lastData==data then
+        -- Recheck only on a stage boundary, not on every animation frame.
         for i,side in ipairs(versusSides) do
-            side.energy:SetAlpha(.48)
-            side.frame:ClearAllPoints();side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -213 or 213,-12)
+            if side.modelUnit and Read(UnitGUID,side.modelUnit)~=side.modelGuid then PaintModel(side,data[i])
+            elseif side.modelUnit and side.model then
+                local file=Read(side.model.GetModelFileID,side.model)
+                if type(file)=="number" and file>0 then side.portrait:Hide();side.rim:Hide() end
+            end
         end
-        versus:SetAlpha(1);versus:Show();return
+        versus:Show();return
     end
     lastData=data
     versus.title:SetText(Tr(data.title or "RANKED DUEL"))
@@ -701,18 +819,24 @@ local function PaintVersus(data)
         local class=v.class
         PaintPortrait(side.portrait,v)
         PaintPortrait(side.icon,{class=v.class})
+        side.direction=i==1 and -.14 or .14
         PaintModel(side,v)
+        side.hint:SetText(v.modelHint or "")
         local label=class and (VS_NAMES[class] or class:sub(1,1)..class:sub(2):lower()) or "Class unknown"
         side.class:SetText(Tr(label))
         side.rating:SetText(v.rating and tostring(v.rating) or "")
         side.rankLabel:SetText(v.rank and Tr(v.rank.label or v.rank.name or "") or "")
         if side.badge then side.badge:SetShown(v.rank~=nil);if v.rank then side.badge.Paint(v.rank) end end
         local color=VS_COLORS[class] or {1,.72,.35}
-        side.shade:SetVertexColor(.028+color[1]*.09,.025+color[2]*.09,.025+color[3]*.09,1)
-        side.energy:SetVertexColor(color[1],color[2],color[3],1);side.energy:SetAlpha(.48)
+        side.shade:SetVertexColor(.018+color[1]*.035,.018+color[2]*.035,.025+color[3]*.035,1)
+        side.haze:SetVertexColor(color[1]*.65,color[2]*.65,color[3]*.65,1)
+        side.energy:SetVertexColor(color[1],color[2],color[3],1)
+        side.front:SetVertexColor(color[1],color[2],color[3],1)
+        side.rune:SetVertexColor(color[1],color[2],color[3],1)
+        versus.halves[i]:SetVertexColor(color[1],color[2],color[3],1)
         side.frame:SetAlpha(1)
         side.frame:ClearAllPoints()
-        side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -213 or 213,-12)
+        side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -258 or 258,0)
     end
     versus:SetAlpha(1);versus:Show()
 end
@@ -728,7 +852,7 @@ local function PaintVersus(data)
 end
 function V.CreateEmbeddedRanked(parent)
     local frame=CreateFrame("Frame",nil,parent)
-    frame:SetSize(840,380);frame:EnableMouse(false)
+    frame:SetSize(1000,460);frame:EnableMouse(false)
     local scene=NewVersusRenderer(frame)
     local result,numberHost,numberRenderer,lastValue,lastStyle,lastConfig,lastFont,lastMotion,lastScenario,lastContext
     function frame.Paint(progress,value,style,config,scenario,context)
@@ -737,50 +861,53 @@ function V.CreateEmbeddedRanked(parent)
             result=scene(SampleData(scenario))
             lastScenario=scenario
         end
-        result:SetShown(value~="1" and value~="FIGHT!" and not (scenario=="rematch" and value=="2"))
+        local reduced=Settings.Get("reduceMotion")==true
+        local n=tonumber(value)
+        local elapsed=n and 3-n+Clamp01(progress or 1) or .85
+        local visible=value~="FIGHT!" and not (scenario=="rematch" and n and n<3)
+        result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,38)
+        local release=0
+        if visible then release=result.Draw(elapsed,scenario=="rematch",reduced)
+        else result:Hide();release=1 end
         if value then
             if not numberHost then
                 numberHost=CreateFrame("Frame",nil,frame);numberHost:SetAllPoints(frame);numberHost:EnableMouse(false)
+                numberHost:SetFrameLevel(frame:GetFrameLevel()+24)
                 numberRenderer=NewGlyphRenderer(numberHost)
             end
-            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,15)
             numberHost:Show()
             local font,motion=Settings.GetCountdown(context,"duelCountdownFont"),Settings.Get("reduceMotion")
             if value~=lastValue or style~=lastStyle or config~=lastConfig or font~=lastFont or motion~=lastMotion or context~=lastContext then
-                numberRenderer.Font(value,result:IsShown(),context);numberRenderer.ResetLayers(style or "impact",value,config,context)
+                numberRenderer.Font(value,visible,context);numberRenderer.ResetLayers(visible and "cinematic" or style or "impact",value,config,context)
                 lastValue,lastStyle,lastConfig,lastFont,lastMotion,lastContext=value,style,config,font,motion,context
             end
-            numberRenderer.MoveGlyph(0,result:IsShown() and -160 or 0,result:IsShown() and .72 or 1,1)
-            for _,t in ipairs(numberRenderer.sparks)do t:Hide()end
+            numberRenderer.MoveGlyph(0,-72*(1-release),.84+.16*release,1)
+            numberRenderer.glow:SetAlpha(0);numberRenderer.ring:SetAlpha(0)
+            for _,spark in ipairs(numberRenderer.sparks)do spark:Hide()end
         else
             if numberHost then numberHost:Hide()end
-            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,-18)
-        end
-        local p=progress or 1
-        result:SetAlpha(Settings.Get("reduceMotion") and 1 or (value=="2" and .72 or .70+.30*math.min(1,p*3)))
-        if result.clash then
-            if Settings.Get("reduceMotion") or p>=1 then result.clash.Reset() else result.clash.Draw(p) end
         end
     end
     return frame
 end
 local function ShowStage(value,seconds)
-    Hide()
     local fight=value=="FIGHT!"
     local data=not fight and PresentationData() or nil
-    if value=="1" or (data and data.short and value=="2") then data=nil end
+    if data and data.short and value~="3" then data=nil end
     if data then
+        Motion.Stop(animKey)
         local ok=pcall(PaintVersus,data)
         if not ok then data=nil end
     end
+    if not data then Hide();if versus then versus:Hide() end end
     versusData=data
-    if not data and versus then versus:Hide() end
-    ApplyLayout();Font(value,data~=nil,activeContext);ResetLayers(selectedStyle,value,nil,activeContext)
+    ApplyLayout();Font(value,data~=nil,activeContext)
+    ResetLayers(data and "cinematic" or selectedStyle,value,nil,activeContext)
     if showdownRound and showdownTitle then
         showdownTitle:SetAlpha(data and 0 or 1);showdownEmblem:SetAlpha(data and 0 or 1)
     end
     previewLabel:ClearAllPoints()
-    if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-192)
+    if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-198)
     else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
     previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
@@ -790,41 +917,26 @@ local function ShowStage(value,seconds)
             or data and (data.title=="TOURNAMENT MATCH" and "tournament" or "unranked"),seconds)
     end
     if data then
-        -- The detector owns all three seconds. Reveal at 3, fade at 2,
-        -- hand the centre back to the existing countdown at 1.
-        local firstEntrance=not rankedEntrance
-        rankedEntrance=true
-        MoveGlyph(0,-144,.72,1)
-        for _,t in ipairs(sparks) do t:Hide() end
-        versus:SetAlpha(value=="2" and not Settings.Get("reduceMotion") and .72 or 1)
-        if firstEntrance and not Settings.Get("reduceMotion") then
-            local clash=seconds>=.28 and versus.clash or nil
-            local span=math.min(clash and .68 or .18,seconds)
-            local function Enter(_,p)
-                if Settings.Get("reduceMotion") then
-                    versus:SetAlpha(1);if clash then clash.Reset() end;return
-                end
-                versus:SetAlpha(.70+.30*math.min(1,p*3))
-                for _,side in ipairs(versusSides) do side.energy:SetAlpha(.48+.15*math.sin(math.pi*p)) end
-                if clash then clash.Draw(p) end
-            end
-            Enter(nil,0);Motion.Value(animKey,0,1,span,Enter)
-        elseif value=="2" and not Settings.Get("reduceMotion") then
-            local start=Now()
-            Motion.Value(animKey,0,1,math.max(.06,seconds),function(_,v)
-                local now=Now()
-                local p=v==1 and 1 or start and now and math.max(0,math.min(1,(now-start)/math.max(.06,seconds))) or v
-                if Settings.Get("reduceMotion") then versus:SetAlpha(1);return end
-                versus:SetAlpha(.72*(1-p))
-                for i,side in ipairs(versusSides) do
-                    local direction=i==1 and -1 or 1
-                    side.frame:ClearAllPoints()
-                    side.frame:SetPoint("CENTER",versus,"CENTER",direction*(213+24*p),-12)
-                end
-            end)
+        -- The three observed seconds share one continuous choreography.
+        -- Number transitions retarget the same Motion key, not another clock.
+        glyph:SetFrameLevel(root:GetFrameLevel()+24)
+        glow:SetAlpha(0);ring:SetAlpha(0)
+        for _,spark in ipairs(sparks) do spark:Hide() end
+        local function Draw()
+            local now=Now()
+            local elapsed=now and deadline and math.max(0,3-(deadline-now)) or 3-(tonumber(value) or 3)
+            local release,entry,impact=versus.Draw(elapsed,data.short,Settings.Get("reduceMotion")==true)
+            MoveGlyph(0,-72*(1-release),.84+.16*release+.035*impact,1)
+        end
+        Draw()
+        if not Settings.Get("reduceMotion") then
+            local now=Now()
+            local span=now and deadline and math.max(.02,deadline-now-math.max(0,(tonumber(value) or 1)-1)) or seconds
+            Motion.Value(animKey,0,1,span,function()Draw()end)
         end
         return
     end
+    glyph:SetFrameLevel(root:GetFrameLevel()+1)
     if Settings.Get("reduceMotion") then
         glyph:SetScale(1);glyph:SetAlpha(1);glow:SetAlpha(0);ring:SetAlpha(0)
         for _,t in ipairs(sparks) do t:Hide() end

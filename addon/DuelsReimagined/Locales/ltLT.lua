@@ -2814,5 +2814,6 @@ local entries={
     ["Showdown series"]="Dvikovų serija",
     ["Test a simulated ranked Showdown in-game."]="Išbandyk imituotą reitinguotos dvikovos įžangą žaidime.",
     ["Stop the simulated Showdown."]="Sustabdyk imituotą dvikovos įžangą.",
+    ["SAMPLE MODEL"]="PAVYZDINIS MODELIS",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

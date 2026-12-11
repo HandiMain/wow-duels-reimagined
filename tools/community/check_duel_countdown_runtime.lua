@@ -112,35 +112,43 @@ assert(V.PreviewRanked())
 local vs=DuelsReimaginedConfrontation
 assert(vs and vs:IsShown() and Text("RANKED PREVIEW - SIMULATED") and Text("Shadowweaver") and Text("1840"))
 assert(vs.alpha==1 and not ns.Motion.GetRuntimeState().driver)
--- The existing assets are separate, alpha-feathered textures, never
--- flat color rectangles or the square HUD swords icon.
-local softSides,emblems=0,0
-local classTints={}
+-- The curved plates, extracted energy, rune rings and actual VS are separate
+-- regions. Dynamic text remains editable and class color is applied at runtime.
+local art={};local classTints={}
 for _,region in ipairs(frames) do
-    if type(region.texture)=="string" and region.texture:find("ProfileEffectGlow.tga",1,true)
-        and region.parent and region.parent.parent==vs then
-        softSides=softSides+1
-        if region.alpha==.48 then classTints[#classTints+1]=region.vertex end
-    elseif type(region.texture)=="string" and region.texture:find("RecordNotificationEmblems.png",1,true)
-        and region.parent==vs then
-        emblems=emblems+1;assert(region.w==54 and region.h==54)
+    if type(region.texture)=="string" then
+        local file=region.texture:match("([%w_]+%.[%w]+)$")
+        if file then art[file]=(art[file] or 0)+1 end
+        if file=="ShowdownEnergy.png" and region.parent and region.parent.parent==vs then
+            classTints[#classTints+1]=region.vertex
+        end
     end
 end
-assert(softSides==4 and emblems==1 and #classTints==2)
-assert(classTints[1][3]>classTints[1][1] and classTints[2][1]>classTints[2][3],"class-colored feathered grounds")
+assert(art["ShowdownPlate.png"]==2 and art["ShowdownEnergy.png"]==2 and art["ShowdownFlow.tga"]==2)
+assert(art["ShowdownRunes.tga"]==4 and art["ShowdownVS.png"]==1)
+assert(#classTints==2 and classTints[1][3]>classTints[1][1] and classTints[2][1]>classTints[2][3])
+local a,b,c,i,e=V.CinematicPose(0,false,false);assert(a==0 and b==0 and c==0 and e>0)
+a,b,c,i=V.CinematicPose(.48,false,false);assert(a==1 and b==0 and c==1 and i>.9)
+a,b=V.CinematicPose(2,false,false);assert(a==1 and b==0)
+a,b=V.CinematicPose(2.6,false,false);assert(a==1 and b>0 and b<1)
+a,b=V.CinematicPose(3,false,false);assert(b==1)
+a,b=V.CinematicPose(.95,true,false);assert(b>0)
+a,b,c,i=V.CinematicPose(0,false,true);assert(a==1 and b==0 and c==1 and i==0)
 local rankedStart=now
 Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2"))
-Advance(rankedStart+2.01);assert(not vs:IsShown() and Text("1"))
+Advance(rankedStart+2.01);assert(vs:IsShown() and Text("1"))
 Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
 Advance(rankedStart+4);assert(not root:IsShown())
 prefs.reduceMotion=false
 rankedStart=now
-assert(V.PreviewRanked() and vs:IsShown() and vs.alpha==.70)
+assert(V.PreviewRanked() and vs:IsShown() and ns.Motion.GetRuntimeState().driver)
 now=rankedStart+.20;driver.scripts.OnUpdate(driver,.20)
-assert(vs.alpha==1 and not ns.Motion.GetRuntimeState().driver)
-Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==.72 and Text("2") and ns.Motion.GetRuntimeState().driver)
-now=rankedStart+1.45;driver.scripts.OnUpdate(driver,.44);assert(vs.alpha<.72)
-Advance(rankedStart+2.01);assert(not vs:IsShown() and Text("1"))
+assert(vs.alpha==1 and ns.Motion.GetRuntimeState().driver)
+Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2") and ns.Motion.GetRuntimeState().driver)
+now=rankedStart+1.45;driver.scripts.OnUpdate(driver,.44);assert(vs.alpha==1)
+Advance(rankedStart+2.01);assert(vs:IsShown() and Text("1"))
+now=rankedStart+2.60;driver.scripts.OnUpdate(driver,.59);assert(vs.alpha>0 and vs.alpha<1)
+
 Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
 Advance(rankedStart+4);assert(not root:IsShown())
 prefs.reduceMotion=true
@@ -155,7 +163,7 @@ local function RankedObserve(id,mode)
 end
 RankedObserve(100);assert(vs:IsShown() and Text("Actual Opponent") and Text("1700") and not Text("RANKED PREVIEW - SIMULATED"))
 Advance(now+1.01);assert(vs:IsShown() and Text("2"))
-Advance(now+1.01);assert(not vs:IsShown() and Text("1"))
+Advance(now+1.01);assert(vs:IsShown() and Text("1"))
 snap={scope="LOCAL",state="idle"};callback(snap);assert(not vs:IsShown())
 RankedObserve(101,"tournament");assert(vs:IsShown() and Text("TOURNAMENT MATCH") and not Text("1700"))
 snap={scope="LOCAL",state="idle"};callback(snap)
@@ -181,7 +189,7 @@ assert(intro and intro:IsShown() and intro.alpha==0)
 now=edgeStart+.24;driver.scripts.OnUpdate(driver,.24)
 assert(intro.alpha>0 and intro.alpha<=.32)
 now=edgeStart+.84;driver.scripts.OnUpdate(driver,.60)
-assert(not intro:IsShown() and not ns.Motion.GetRuntimeState().driver)
+assert(not intro:IsShown() and ns.Motion.GetRuntimeState().driver)
 Advance(edgeStart+1.01);assert(not intro:IsShown() and Text("2"))
 V.Refresh()
 prefs.reduceMotion=true
@@ -218,7 +226,7 @@ for scenario,title in pairs({unranked="UNRANKED DUEL",ranked="RANKED DUEL",place
     assert(V.PreviewCinematic(scenario,false) and vs:IsShown() and Text(title))
     assert(Text("SHOWDOWN PREVIEW - SIMULATED") and snap==before)
     Advance(start+1.01);assert(vs:IsShown()==(scenario~="rematch"))
-    Advance(start+2.01);assert(not vs:IsShown() and Text("1"))
+    Advance(start+2.01);assert(vs:IsShown()==(scenario~="rematch") and Text("1"))
     Advance(start+3.01);assert(Text("FIGHT!"))
     Advance(start+4);assert(not root:IsShown() and V.GetDiagnosticResources().timers==0 and snap==before)
 end
@@ -232,7 +240,7 @@ assert(not root:IsShown())
 combat=true;assert(not V.PreviewCinematic("ranked",false));combat=false
 assert(not V.PreviewCinematic("invalid",false))
 count=#frames -- include the lazily built ranked, showdown and introduction presentation
-print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament and neutral fallbacks, staged exit, one entrance, stage and cleanup)")
+print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament and neutral fallbacks, continuous three-second choreography, bounded exit, stage and cleanup)")
 print("Duel countdown: PASS (preview, observed countdown, fight timing, cancellation, reduced motion, disabled gate, bounded regions)")
 
 -- Nine styles share the same regions and timer; verify different geometry,
