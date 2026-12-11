@@ -27,6 +27,8 @@ if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Notifications",car
 local function Position(f,parent,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y);f:SetSize(w,h)
 end
+-- Shared timeline bound: used by renderer, live celebration and Studio playback.
+local function Clamp(v)return math.max(0,math.min(1,v)) end
 -- Shared visual construction and paint; each view owns its own regions.
 local function NewNotificationView(card,actions)
 local panel=CreateFrame("Frame",nil,card);panel:SetSize(WIDTH,BODY)
@@ -214,7 +216,6 @@ rankClose:SetTexCoord(372.25/512,395.75/512,205.25/512,228.75/512)
 SmoothTexture(rankClose);rankClose:Hide()
 local warningClose=WarnArt(close,"BACKGROUND",0,0,21,22,744,4,42,44)
 warningClose:Hide()
-local function Clamp(v)return math.max(0,math.min(1,v)) end
 local function Ease(v)v=Clamp(v);return v*v*(3-2*v) end
 -- Reuse our original DR effect textures. One bounded, mouse-inert layer
 -- per existing live/embedded card; no timers, frame allocation during a
