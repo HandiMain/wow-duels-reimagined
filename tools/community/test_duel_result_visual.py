@@ -50,6 +50,18 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn('l.reason~="matching_result_and_finish"',src)
         for marker in ('SetCVar(', 'WorldFrame:Set', 'SetView(', 'MoveViewLeftStart(', 'DoEmote(', 'SetScript("OnUpdate"'):
             self.assertNotIn(marker,src)
+    def test_camera_grace_uses_existing_result_timer(self):
+        src=(ROOT/"UI/DuelResult.lua").read_text()
+        self.assertIn("local CAMERA_GRACE=1.5",src)
+        self.assertIn("local RESULT_DEFER_LIMIT=5",src)
+        self.assertIn("Arm(CAMERA_GRACE,ResolvePending)",src)
+        self.assertIn("Arm(data.presentationUntil-t,Clear)",src)
+        self.assertIn('elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending()',src)
+        self.assertIn("t>=data.cameraGraceUntil",src)
+        self.assertIn("data.cameraGraceUntil=nil;data.cameraDelayed=true",src)
+        self.assertIn("snap.last.id~=data.auditCycle",src)
+        self.assertIn("local accepted=PresentOrDefer(data)",src)
+        self.assertNotIn("C_Timer.NewTicker",src)
     def test_optional_hud_is_result_owned_and_fail_closed(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
         settings=(ROOT/"Core/Settings.lua").read_text()
