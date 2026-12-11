@@ -80,6 +80,10 @@ local function Boundary(parent)
 end
 local choices={{key="countdown",label="Countdown"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="ranked",label="Ranked Confrontation"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"},{key="flow",label="Full Duel Flow"}}
 local states={
+    showdown={{key="showdown",label="Showdown series"},{key="ranked",label="Ranked duel"},{key="unranked",label="Unranked duel"},
+        {key="placement",label="Placement match"},{key="rivalry",label="Rivalry"},
+        {key="rematch",label="Rematch"},{key="tournament",label="Tournament match"},
+        {key="final",label="Championship final"}},
     result={{key="won",label="Victory"},{key="lost",label="Defeat"}},
     notification={{key="update",label="Update"},{key="promotion",label="Rank promotion"},{key="achievement",label="Achievement"},{key="warning",label="Warning"}},
     boundary={{key="inside",label="Safe"},{key="near",label="Approaching"},{key="outside",label="Outside"},{key="return",label="Returning"}}
@@ -234,7 +238,8 @@ function P.Create(parent,onClose)
     f.editorBody,f.editorScroll,f.editorBar=editorBody,editor,bar
     function f.GetEffect()return kind,state end
     function f.RefreshEditor(reset)
-        if f.OnEditorLayout then f.OnEditorLayout(kind,state,editorBody:GetWidth()) end
+        local editorKind=kind=="showdown" and ns.DuelCountdown.CinematicContext and ns.DuelCountdown.CinematicContext(state) or kind
+        if f.OnEditorLayout then f.OnEditorLayout(editorKind,state,editorBody:GetWidth()) end
         if editor.UpdateScrollChildRect then editor:UpdateScrollChildRect()end
         if reset then editor:SetVerticalScroll(0)end
         ClampEditor()
@@ -303,17 +308,17 @@ function P.Create(parent,onClose)
         return s and s.state=="idle" and not s.active and not s.challenge
     end
     local function Context()
-        return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind
+        return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind=="showdown" and ns.DuelCountdown.CinematicContext(state) or kind
     end
     local function Enabled()
         if kind=="flow" then return #P.FlowStages(flow.mode,state,S.Get)>0
         elseif kind=="result" then return S.Get("duelResultVisual")
         elseif kind=="notification" then return S.Get("notificationEnabled")
         elseif kind=="boundary" then return S.Get("boundaryEnabled")
-        else return S.GetCountdown(kind,"duelCountdownVisual") end
+        else return S.GetCountdown(Context(),"duelCountdownVisual") end
     end
     local function ActiveScene(override)
-        local key=override or (kind=="showdown" and "countdown" or kind)
+        local key=override or (kind=="showdown" and "ranked" or kind)
         if not scenes[key] then
             local make=key=="countdown" and ns.DuelCountdown.CreateEmbeddedGlyph or key=="ranked" and ns.DuelCountdown.CreateEmbeddedRanked or key=="result" and ns.DuelResult.CreateEmbedded or key=="notification" and ns.Notifications.CreateEmbedded or Boundary
             scenes[key]=make(viewport)
@@ -354,13 +359,14 @@ function P.Create(parent,onClose)
             for _,scene in pairs(scenes)do scene:Hide()end
             hint:SetText(Tr(stage and "Sample duel · abbreviated · no duel activity" or "Enable an effect to preview the sequence."))
         else
-            local scene=ActiveScene(stage.key)
+            local introduction=(stage.key=="ranked" or stage.key=="countdown" and stage.number~="FIGHT!")
+            local scene=ActiveScene(introduction and "ranked" or stage.key)
             local reduced=S.Get("reduceMotion")==true
-            if stage.key=="ranked" then
-                scene.Paint(stage.number=="3" and (reduced and 1 or math.min(1,progress/.68)) or 1,stage.number,stage.style,ColorConfig())
+            if introduction then
+                scene.Paint(stage.number=="3" and (reduced and 1 or math.min(1,progress/.68)) or 1,stage.number,stage.style,ColorConfig(),flow.mode,Context())
                 local q=flow.stage and math.min(1,progress/.82) or .28
                 local u=q<.28 and q/.28 or (1-q)/.72
-                PaintIntro("ranked",u*u*(3-2*u),(not flow.stage and previewScope=="intro") or stage.number=="3" and progress<.82)
+                PaintIntro(flow.mode,u*u*(3-2*u),(not flow.stage and previewScope=="intro") or stage.number=="3" and progress<.82)
             elseif stage.key=="countdown" then
                 scene.Paint(stage.style,stage.number,reduced and .38 or progress,flow.mode=="showdown",ColorConfig(),Context())
                 local q=flow.stage and math.min(1,progress/.82) or .28
@@ -388,24 +394,25 @@ function P.Create(parent,onClose)
             local v=math.min(3.9,(p or 0)*3.9)
             local stage=math.floor(v)
             if not playing and previewScope=="fight" then stage=3 end
+            local context=Context()
             if playing and syncSounds and lastCue~=stage then
                 lastCue=stage
-                if stage==3 then ns.CountdownAudio.PreviewCue("fight",nil,kind)
-                else ns.CountdownAudio.PreviewCue("countdown",3-stage,kind) end
+                if stage==3 then ns.CountdownAudio.PreviewCue("fight",nil,context)
+                else ns.CountdownAudio.PreviewCue("countdown",3-stage,context) end
             end
-            local style=S.GetCountdown(kind,"duelCountdownStyle")
+            local style=S.GetCountdown(context,"duelCountdownStyle")
             local value=stage>=3 and "FIGHT!" or tostring(3-stage)
-            if kind=="ranked" and stage<3 then
+            if (kind=="ranked" or kind=="showdown") and stage<3 then
                 scene=ActiveScene("ranked")
-                scene.Paint(playing and math.min(1,(v-stage)/.68) or 1,value,style,ColorConfig())
+                scene.Paint(playing and math.min(1,(v-stage)/.68) or 1,value,style,ColorConfig(),kind=="showdown" and state or "ranked",context)
             else
                 scene=ActiveScene("countdown")
-                scene.Paint(style,value,playing and (v-stage) or .38,kind=="showdown",ColorConfig(),kind)
+                scene.Paint(style,value,playing and (v-stage) or .38,context=="showdown",ColorConfig(),context)
             end
             if kind~="countdown" then
                 local q=math.min(1,(v-stage)/.82)
                 local u=q<.28 and q/.28 or (1-q)/.72
-                PaintIntro(kind,playing and u*u*(3-2*u) or 1,
+                PaintIntro(kind=="showdown" and (context=="countdown" and "unranked" or context) or kind,playing and u*u*(3-2*u) or 1,
                     playing and stage==0 and q<1 or not playing and previewScope=="intro")
             end
         else scene=ActiveScene();scene.Paint(state,p or 1) end
@@ -430,7 +437,8 @@ function P.Create(parent,onClose)
         picker:SetChoices(ChoiceLabels(choices),kind)
         if kind=="flow" then variant:SetChoices(ChoiceLabels(flowModes),flow.mode)
         elseif states[kind] then variant:SetChoices(ChoiceLabels(states[kind]),state) end
-        local showWorld=kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
+        local showWorld=kind=="showdown" or kind=="ranked" or kind=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true
+        BindText(world.label,(kind=="showdown" or kind=="ranked") and "Test in-game" or "Position compass")
         if world:IsShown()~=showWorld then world:SetShown(showWorld);f.Layout() end
         Paint();f.RefreshEditor(false)
     end
@@ -449,7 +457,8 @@ function P.Create(parent,onClose)
         loseButton.plate:SetStyle(state=="lost" and "studioSelected" or "studioControl")
         if k=="flow" then variant:SetChoices(ChoiceLabels(flowModes),flow.mode)
         elseif states[k] then variant:SetChoices(ChoiceLabels(states[k]),state) end
-        world:SetShown(k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
+        world:SetShown(k=="showdown" or k=="ranked" or k=="boundary" and S.Get("boundaryCompass")==false and S.Get("boundaryShowCompass")==true)
+        BindText(world.label,(k=="showdown" or k=="ranked") and "Test in-game" or "Position compass")
         if colorButton then colorButton:SetShown(ColorEligible())end
         f.Layout();Paint();f.RefreshEditor(true)
     end
@@ -528,6 +537,15 @@ function P.Create(parent,onClose)
     world=Style.StudioAction(f,"Position compass",8,false)
     BindText(world.label,"Position compass")
     world:SetScript("OnClick",function()
+        if kind=="showdown" or kind=="ranked" then
+            if not CanPlay() or not ns.DuelCountdown.PreviewCinematic then return end
+            Stop();StopWorld()
+            local ok,why=ns.DuelCountdown.PreviewCinematic(kind=="ranked" and "ranked" or state,syncSounds)
+            if ok then
+                if ns.Window and ns.Window.frame:IsShown() then ns.Window.Toggle() end
+            elseif ns.Feedback then ns.Feedback.Toast(Tr(why or "Preview unavailable"),world) end
+            return
+        end
         if CanPlay() and ns.DuelBoundary then
             local ok,why=ns.DuelBoundary.TogglePreview()
             worldOwned=ok and ns.DuelBoundary.IsPreviewing() or false
@@ -550,7 +568,7 @@ function P.Create(parent,onClose)
                 if f:IsVisible() then f.Layout();Paint()end
             end,CanPlay)
         end
-        if colorEditor.Open(kind) then GuardPreview();f.Layout();Paint() end
+        if colorEditor.Open(Context()) then GuardPreview();f.Layout();Paint() end
     end)
     colorButton:SetShown(ColorEligible())
     function f.OpenColors()

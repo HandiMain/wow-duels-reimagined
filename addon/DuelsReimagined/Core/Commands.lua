@@ -112,6 +112,17 @@ Register("edit","Interface","Edit the countdown layout.",function()
 end)
 Register("countdown","Interface","Open countdown settings.",Setting("duelCountdownVisual"))
 Register("notifications","Interface","Open notification settings.",Setting("notificationEnabled"))
+Register("showdown test","Interface","Test a simulated ranked Showdown in-game.",function()
+    if not SafeOpen() then return end
+    if not ns.DuelCountdown or not ns.DuelCountdown.PreviewCinematic then Tell(L("Preview unavailable"));return end
+    local ok,why=ns.DuelCountdown.PreviewCinematic("ranked",true)
+    if ok then
+        if ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    else Tell(L(why or "Preview unavailable")) end
+end)
+Register("showdown stop","Interface","Stop the simulated Showdown.",function()
+    if ns.DuelCountdown and ns.DuelCountdown.CancelCinematicPreview then ns.DuelCountdown.CancelCinematicPreview() end
+end)
 Register("sounds","Interface","Open combat sound settings.",Setting("duelCountdownSoundPack"))
 Register("community","Community","Open the community page.",Page("community","community"))
 Register("share","Community","Share Duels Reimagined.",function()

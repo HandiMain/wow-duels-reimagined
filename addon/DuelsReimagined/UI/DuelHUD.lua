@@ -608,6 +608,18 @@ function H.CachedConfrontationRating(guid)
     local rating=p and p.rating
     if type(rating)=="number" and rating==rating and rating>=0 and rating<math.huge then return rating end
 end
+-- Read-only cinematic projections. Never build a rank or history view here.
+function H.CachedConfrontationRank(guid)
+    if preview or rankDirty or not rankView or not rankSeason or type(guid)~="string" then return nil end
+    local p=rankView.ProfileSummary(guid,rankSeason)
+    return p and p.rank or nil
+end
+function H.CachedConfrontationHistory(guid)
+    if preview or type(guid)~="string" or not familiar.index or not familiar.indexKnown
+        or not ns.CompetitiveStorage or not ns.CompetitiveStorage.LocalRecordingEnabled
+        or not ns.CompetitiveStorage.LocalRecordingEnabled() then return nil,false end
+    return familiar.index[guid],true
+end
 local function PaintSide(side,id,unit,own)
     side.id=id and id.guid;side.profile=false
     local v=id and (id.metadata or id)
@@ -798,7 +810,9 @@ function familiar.Lookup(guid)
         local store=ns.CompetitiveStorage
         if not (ns.Rivalries and ns.Rivalries.FamiliarIndex and store and store.ReadLocalHistory and store.LocalRecordingEnabled and store.LocalRecordingEnabled()) then return nil end
         local ok,snapshot=pcall(store.ReadLocalHistory)
-        familiar.index=ok and ns.Rivalries.FamiliarIndex(snapshot) or {}
+        familiar.indexKnown=ok and type(snapshot)=="table" and snapshot.scope=="LOCAL"
+            and type(snapshot.character)=="string" and type(snapshot.history)=="table" or false
+        familiar.index=familiar.indexKnown and ns.Rivalries.FamiliarIndex(snapshot) or {}
     end
     return familiar.index[guid]
 end

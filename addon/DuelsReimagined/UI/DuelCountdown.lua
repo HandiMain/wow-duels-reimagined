@@ -22,6 +22,7 @@ local SetupShowdown
 local layoutDraft
 local versus,versusSides,versusData
 local rankedPreview,rankedEntrance
+local introData,previewScenario,previewAudio,previewControl
 local edgeFrame,edgeTexture,edgeSeen,tournamentFinal
 local edgeKey={}
 local BASE_W,BASE_H=480,240
@@ -314,7 +315,7 @@ local function ApplyLayout()
     if layoutDraft then x,y,scale=unpack(layoutDraft)
     else x,y,scale=Settings.GetVisualLayout("countdown") end
     local w,h=Read(UIParent.GetWidth,UIParent),Read(UIParent.GetHeight,UIParent)
-    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 700 or BASE_W,versusData and 416 or BASE_H)
+    x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,versusData and 840 or BASE_W,versusData and 460 or BASE_H)
     if not x then return end
     root:SetScale(scale);root:ClearAllPoints()
     root:SetPoint("CENTER",UIParent,"CENTER",(x-.5)*w/scale,(y-.5)*h/scale)
@@ -337,12 +338,14 @@ local EDGE_COLORS={
     ranked={.85,.49,.20,.32},
     showdown={1,.72,.31,.34},
     final={1,.79,.43,.43},
+    unranked={.75,.58,.36,.25},
+    tournament={.88,.65,.31,.30},
 }
 function V.GetIntroTint(kind,config)
     local c=EDGE_COLORS[kind]
     if not c then return nil end
     local _,fx,intensity
-    if Settings.ResolveEffectColors then _,fx,intensity=Settings.ResolveEffectColors("intro",config,kind=="final" and "countdown" or kind) end
+    if Settings.ResolveEffectColors then _,fx,intensity=Settings.ResolveEffectColors("intro",config,(kind=="ranked" or kind=="showdown") and kind or "countdown") end
     return fx or c,c[4]*(intensity or 1)
 end
 local function StartEdgeLighting(kind,seconds)
@@ -386,6 +389,8 @@ local function Clear()
     cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
     activeContext="countdown"
     rankedPreview,rankedEntrance,versusData=nil,nil,nil
+    introData,previewScenario,previewAudio=nil,nil,nil
+    if previewControl then previewControl:Hide() end
     edgeSeen,tournamentFinal=nil,nil
     if versus then versus:Hide() end
     tournamentFinish=nil;showdownFinish=nil;showdownRound=nil
@@ -400,11 +405,63 @@ local function Live(s,id)
 end
 -- Presentation only: use the frozen detector identities and the competitive
 -- agreement state, not the current target or the player's preferred mode.
-local function RankedData()
-    if rankedPreview then
-        return { {name="Shadowweaver",class="PRIEST",rating="1840"},
-                 {name="Ironblade",class="WARRIOR",rating="1865"} }
+local SCENARIOS={
+    unranked="UNRANKED DUEL",ranked="RANKED DUEL",placement="PLACEMENT MATCH",
+    rivalry="RANKED DUEL",rematch="REMATCH",tournament="TOURNAMENT MATCH",
+    final="CHAMPIONSHIP FINAL",showdown="SHOWDOWN",
+}
+function V.CinematicContext(scenario)
+    if scenario=="ranked" or scenario=="placement" or scenario=="rivalry" or scenario=="rematch" then return "ranked" end
+    return scenario=="showdown" and "showdown" or "countdown"
+end
+local function RankSample(rating,placement)
+    local rules=ns.SeasonRules
+    if not rules or not rules.Rank then return nil end
+    return rules.Rank(rating,placement and 0 or rules.PLACEMENT_CREDIT,placement and 0 or rules.MIN_RIVALS)
+end
+local function SampleData(scenario,livePlayer)
+    scenario=SCENARIOS[scenario] and scenario or "ranked"
+    local a={name="Shadowweaver",class="PRIEST"}
+    local b={name="Ironblade",class="WARRIOR"}
+    if livePlayer then
+        local identity=ns.Group and Read(ns.Group.ReadCompetitiveIdentity,"player")
+        if type(identity)=="table" then
+            a.name=type(identity.name)=="string" and identity.name or a.name
+            a.class=type(identity.class)=="string" and identity.class or a.class
+        else
+            local name=Read(UnitName,"player")
+            if type(name)=="string" then a.name=name end
+        end
+        a.guid=type(identity)=="table" and identity.guid or nil
     end
+    local ranked=scenario=="ranked" or scenario=="placement" or scenario=="rivalry" or scenario=="rematch"
+    if ranked then
+        a.rating="1840";b.rating="1865"
+        a.rank=RankSample(1840,scenario=="placement");b.rank=RankSample(1865,false)
+    end
+    local data={a,b,title=SCENARIOS[scenario],short=scenario=="rematch"}
+    if scenario=="rivalry" then data.subtitle=Tr("THE RIVALRY CONTINUES");data.detail=Fmt("Sample history: %d - %d",7,5)
+    elseif scenario=="rematch" then data.subtitle=Tr("THE REMATCH")
+    elseif scenario=="showdown" then data.subtitle=Fmt("ROUND %d",1)
+    elseif scenario=="final" then data.subtitle=Tr("GRAND FINAL") end
+    return data
+end
+local function Side(id,fallback,ranked)
+    local m=id and (id.metadata or id) or {}
+    local name=m.name or (id and (id.display or id.fullName)) or fallback
+    if type(name)~="string" or #name>128 or #name==0 then name=Tr(fallback) end
+    local class=type(m.class)=="string" and m.class:match("^[A-Z]+$") and m.class or nil
+    local guid=id and id.guid
+    local H=ns.DuelHUD
+    local rating,rank
+    if ranked and H then
+        rating=Read(H.CachedConfrontationRating,guid)
+        rank=Read(H.CachedConfrontationRank,guid)
+    end
+    return {name=name,class=class,rating=rating,rank=rank,guid=guid}
+end
+local function RankedData()
+    if rankedPreview then return SampleData("ranked") end
     if preview or not cycle or not ns.CompetitiveLifecycle then return end
     local snap=Read(ns.DuelDetection.GetSnapshot)
     if not Live(snap,cycle) then return end
@@ -413,16 +470,46 @@ local function RankedData()
     local agreement=Read(ns.CompetitiveLifecycle.GetSnapshot)
     if not agreement or agreement.duelMode~="Ranked candidate" or
         agreement.duelReason~="candidate" or agreement.peerState~="accepted" then return end
-    if versusData then return versusData end
-    local function Side(id,fallback)
-        local m=id and (id.metadata or id) or {}
-        local name=m.name or (id and (id.display or id.fullName)) or fallback
-        if type(name)~="string" or #name>128 or #name==0 then name=fallback end
-        local class=type(m.class)=="string" and m.class:match("^[A-Z]+$") and m.class or nil
-        local rating=ns.DuelHUD and Read(ns.DuelHUD.CachedConfrontationRating,id and id.guid)
-        return {name=name,class=class,rating=rating,guid=id and id.guid}
+    return {Side(a.player,"You",true),Side(a.opponent,"Opponent",true),title="RANKED DUEL"}
+end
+local function PresentationData()
+    if introData then return introData end
+    local data
+    if previewScenario then data=SampleData(previewScenario,true)
+    elseif rankedPreview then data=SampleData("ranked")
+    elseif preview then
+        -- Legacy countdown-only previews keep their existing behavior.
+        if showdownRound then data=SampleData("showdown");data.subtitle=Fmt("ROUND %d",showdownRound) end
+    else
+        local snap=Read(ns.DuelDetection.GetSnapshot)
+        if not Live(snap,cycle) then return nil end
+        local a=snap.active
+        if a.kind~="standard" or not a.player or not a.opponent then return nil end
+        if activeContext=="ranked" then data=RankedData() end
+        if not data then
+            local title=a.duelMode=="showdown" and "SHOWDOWN" or a.duelMode=="tournament" and
+                (tournamentFinal and "CHAMPIONSHIP FINAL" or "TOURNAMENT MATCH") or "DUEL"
+            data={Side(a.player,"You",false),Side(a.opponent,"Opponent",false),title=title}
+        end
+        if data[1].rank and data[1].rank.provisional then data.title="PLACEMENT MATCH" end
+        if showdownRound then data.subtitle=Fmt("ROUND %d",showdownRound)
+        elseif a.duelMode~="tournament" then
+            local H=ns.DuelHUD
+            if H and H.CachedConfrontationHistory then
+                local ok,row,known=pcall(H.CachedConfrontationHistory,a.opponent.guid)
+                if ok and known then
+                    if row and type(row.total)=="number" and row.total>0 then
+                        local now=Read(GetServerTime)
+                        data.short=type(now)=="number" and type(row.last)=="number" and now>=row.last and now-row.last<=120
+                        data.subtitle=Tr(data.short and "THE REMATCH" or row.total>=5 and "THE RIVALRY CONTINUES" or "FAMILIAR OPPONENT")
+                        if type(row.wins)=="number" and type(row.losses)=="number" then data.detail=Fmt("Local history: %d - %d",row.wins,row.losses) end
+                    elseif not row then data.subtitle=Tr("FIRST ENCOUNTER") end
+                end
+            end
+        end
     end
-    return {Side(a.player,"You"),Side(a.opponent,"Opponent")}
+    introData=data
+    return data
 end
 
 -- One passive composition: independently drawn ground, portraits, text and
@@ -438,11 +525,11 @@ local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={.86,.48,.20},MAGE={.30,.72,1},
     EVOKER={.27,.68,.62}}
 local VS_NAMES={DEATHKNIGHT="Death Knight",DEMONHUNTER="Demon Hunter"}
 local function NewVersusRenderer(root,name)
-    local versus,versusSides
+    local versus,versusSides,lastData
 local function BuildVersus()
     if versus then return end
     local f=CreateFrame("Frame",name,root)
-    f:SetSize(620,172);f:SetPoint("CENTER",root,"CENTER",0,72)
+    f:SetSize(820,300);f:SetPoint("CENTER",root,"CENTER",0,68)
     f:EnableMouse(false);f:Hide()
     local function Text(parent,value,size,x,y,w,height,color,font)
         local label=parent:CreateFontString(nil,"OVERLAY")
@@ -462,23 +549,46 @@ local function BuildVersus()
         tex:SetVertexColor(r,g,b,1);tex:SetAlpha(alpha)
         return tex
     end
-    Soft(f,"BACKGROUND",230,2,-185,64,.74,.51,.25,.70)
-    Soft(f,"BACKGROUND",230,2,185,64,.74,.51,.25,.70)
-    Text(f,"RANKED DUEL",19,0,64,200,26)
+    -- Original layered composition: no foreign addon art, camera changes or
+    -- protected frame manipulation. The existing rank art stays authoritative.
+    local function Strip(parent,w,h,x,y,r,g,b,a)
+        local tex=parent:CreateTexture(nil,"BORDER")
+        tex:SetColorTexture(r,g,b,a);tex:SetSize(w,h)
+        tex:SetPoint("CENTER",parent,"CENTER",x,y)
+        return tex
+    end
+    Soft(f,"BACKGROUND",460,130,0,131,.018,.014,.010,.95)
+    Soft(f,"BACKGROUND",320,2,-206,124,.74,.51,.25,.70)
+    Soft(f,"BACKGROUND",320,2,206,124,.74,.51,.25,.70)
+    local title=Text(f,"",27,0,127,470,34,{1,.85,.58},"Fonts\\MORPHEUS.TTF")
+    local subtitle=Text(f,"",12,0,98,460,20,{.93,.80,.58})
+    local detail=Text(f,"",11,0,-117,400,19,{.85,.78,.62},"Fonts\\ARIALN.TTF")
+    f.title,f.subtitle,f.detail=title,subtitle,detail
     local swords=f:CreateTexture(nil,"OVERLAY")
     swords:SetTexture(VS_EMBLEMS);swords:SetTexCoord(.5/512,127.5/512,.5/512,127.5/512)
-    swords:SetSize(54,54);swords:SetPoint("CENTER",f,"CENTER",0,104)
-    if ns.VersusClash then f.clash=ns.VersusClash.New(f,swords) end
-    Text(f,"VS",44,0,-12,84,56,{1,.74,.36},"Fonts\\MORPHEUS.TTF")
+    swords:SetSize(54,54);swords:SetPoint("CENTER",f,"CENTER",0,168)
+    -- The existing clash animation is anchored to the old 104px emblem.
+    -- Preserve its renderer contract with a passive host at the new offset.
+    local clashHost=CreateFrame("Frame",nil,f);clashHost:SetAllPoints(f)
+    clashHost:EnableMouse(false);clashHost:ClearAllPoints()
+    clashHost:SetSize(1,1);clashHost:SetPoint("CENTER",f,"CENTER",0,64)
+    if ns.VersusClash then f.clash=ns.VersusClash.New(clashHost,swords) end
+    Soft(f,"BACKGROUND",154,172,0,-12,.85,.54,.19,.40)
+    local vsText=Text(f,"VS",72,0,-14,138,94,{1,.77,.40},"Fonts\\MORPHEUS.TTF")
+    local logo=f:CreateTexture(nil,"ARTWORK")
+    logo:SetSize(152,152);logo:SetPoint("CENTER",f,"CENTER",0,-14)
+    local loaded=logo:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownVS.png")
+    vsText:SetShown(loaded==false);logo:SetShown(loaded~=false)
+    f.vsText,f.logo=vsText,logo
     local sides={}
     for i=1,2 do
         local direction=i==1 and -1 or 1
-        local side=CreateFrame("Frame",nil,f);side:SetSize(252,108);side:EnableMouse(false)
-        side:SetPoint("CENTER",f,"CENTER",direction*169,-12)
-        local shade=Soft(side,"BACKGROUND",340,156,0,0,.045,.035,.035,.86)
-        local accent=Soft(side,"BORDER",330,146,0,0,1,1,1,.48)
+        local side=CreateFrame("Frame",nil,f);side:SetSize(318,264);side:EnableMouse(false)
+        side:SetPoint("CENTER",f,"CENTER",direction*213,-12)
+        local shade=Soft(side,"BACKGROUND",360,270,0,28,.045,.035,.035,.86)
+        local accent=Soft(side,"BORDER",350,248,0,26,1,1,1,.48)
         local portrait=side:CreateTexture(nil,"ARTWORK")
-        portrait:SetSize(76,76);portrait:SetPoint("CENTER",side,"CENTER",direction*77,0)
+        portrait:SetSize(164,164);portrait:SetPoint("CENTER",side,"CENTER",0,44)
         if side.CreateMaskTexture and portrait.AddMaskTexture then
             pcall(function()
                 local mask=side:CreateMaskTexture()
@@ -489,13 +599,27 @@ local function BuildVersus()
         local rim=side:CreateTexture(nil,"OVERLAY")
         local x=i==1 and 342 or 396
         rim:SetTexture(VS_ATLAS);rim:SetTexCoord((x+.5)/512,(x+47.5)/512,238.5/512,285.5/512)
-        rim:SetSize(87,87);rim:SetPoint("CENTER",portrait,"CENTER")
+        rim:SetSize(174,174);rim:SetPoint("CENTER",portrait,"CENTER")
         rim:SetVertexColor(.88,.77,.57,1)
-        local tx=-direction*47
-        local name=Text(side,"",17,tx,20,150,24,{.98,.94,.87})
-        local class=Text(side,"",13,tx,-2,150,19,{.80,.77,.73},"Fonts\\ARIALN.TTF")
-        local rating=Text(side,"",16,tx,-25,150,22,{1,.78,.42})
-        sides[i]={frame=side,shade=shade,energy=accent,portrait=portrait,name=name,class=class,rating=rating}
+        local plate=CreateFrame("Frame",nil,side)
+        plate:SetSize(302,66);plate:SetPoint("CENTER",side,"CENTER",0,-64)
+        plate:SetFrameLevel(side:GetFrameLevel()+5);plate:EnableMouse(false)
+        Strip(plate,302,66,0,0,.020,.017,.014,.93)
+        Strip(plate,302,1,0,33,.76,.53,.26,.88)
+        Strip(plate,302,1,0,-33,.51,.34,.17,.80)
+        local icon=plate:CreateTexture(nil,"ARTWORK")
+        icon:SetSize(38,38);icon:SetPoint("CENTER",plate,"CENTER",direction*124,0)
+        local name=Text(plate,"",24,-direction*12,12,216,29,{.98,.94,.87},"Fonts\\MORPHEUS.TTF")
+        local class=Text(plate,"",13,-direction*12,-15,216,20,{.82,.79,.73},"Fonts\\ARIALN.TTF")
+        local rating=Text(side,"",16,18,-116,200,22,{1,.78,.42})
+        local rankLabel=Text(side,"",13,18,-96,200,19,{.94,.87,.72})
+        local badge
+        if ns.CompetitiveUI and ns.CompetitiveUI.CreateRankEmblem then
+            badge=ns.CompetitiveUI.CreateRankEmblem(side,52,false)
+            badge:SetPoint("CENTER",side,"CENTER",-105,-105);badge:Hide()
+        end
+        sides[i]={frame=side,shade=shade,energy=accent,portrait=portrait,rim=rim,icon=icon,
+            name=name,class=class,rating=rating,rankLabel=rankLabel,badge=badge}
     end
     versus,versusSides=f,sides
 end
@@ -522,23 +646,73 @@ local function PaintPortrait(texture,data)
         texture:SetTexture(path)
     end
 end
+local function ModelUnit(data)
+    if type(data.guid)~="string" then return nil end
+    for _,unit in ipairs({"player","target","focus","mouseover"}) do
+        if Read(UnitGUID,unit)==data.guid then return unit end
+    end
+end
+local function PaintModel(side,data)
+    if side.model then side.model:Hide() end
+    side.portrait:Show();side.rim:Show()
+    local unit=ModelUnit(data)
+    if not unit or Read(InCombatLockdown)~=false then return end
+    if not side.model then
+        local ok,model=pcall(CreateFrame,"PlayerModel",nil,side.frame)
+        if not ok or not model then return end
+        model:SetSize(252,218);model:SetPoint("CENTER",side.frame,"CENTER",0,49)
+        model:SetFrameLevel(side.frame:GetFrameLevel()+2);model:EnableMouse(false)
+        model:Hide();side.model=model
+    end
+    local model=side.model
+    if type(model.SetUnit)~="function" then return end
+    local ok=pcall(function()
+        if model.ClearModel then model:ClearModel() end
+        model:SetUnit(unit)
+        if model.SetPortraitZoom then model:SetPortraitZoom(.62) end
+        if model.SetRotation then model:SetRotation(0) end
+    end)
+    if ok then
+        model:Show()
+        -- Keep the portrait fallback unless a loaded model is observable.
+        local file=Read(model.GetModelFileID,model)
+        if type(file)=="number" and file>0 then
+            side.portrait:Hide();side.rim:Hide()
+        end
+    end
+end
 local function PaintVersus(data)
     BuildVersus()
     if versus.clash then versus.clash.Reset() end
+    if lastData==data then
+        for i,side in ipairs(versusSides) do
+            side.energy:SetAlpha(.48)
+            side.frame:ClearAllPoints();side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -213 or 213,-12)
+        end
+        versus:SetAlpha(1);versus:Show();return
+    end
+    lastData=data
+    versus.title:SetText(Tr(data.title or "RANKED DUEL"))
+    versus.subtitle:SetText(data.subtitle or "")
+    versus.detail:SetText(data.detail or "")
     for i,v in ipairs(data) do
         local side=versusSides[i]
         side.name:SetText(v.name)
         local class=v.class
         PaintPortrait(side.portrait,v)
+        PaintPortrait(side.icon,{class=v.class})
+        PaintModel(side,v)
         local label=class and (VS_NAMES[class] or class:sub(1,1)..class:sub(2):lower()) or "Class unknown"
         side.class:SetText(Tr(label))
         side.rating:SetText(v.rating and tostring(v.rating) or "")
+        side.rankLabel:SetText(v.rank and Tr(v.rank.label or v.rank.name or "") or "")
+        if side.badge then side.badge:SetShown(v.rank~=nil);if v.rank then side.badge.Paint(v.rank) end end
         local color=VS_COLORS[class] or {1,.72,.35}
         side.shade:SetVertexColor(.028+color[1]*.09,.025+color[2]*.09,.025+color[3]*.09,1)
-        side.energy:SetVertexColor(color[1],color[2],color[3],1)
+        side.energy:SetVertexColor(color[1],color[2],color[3],1);side.energy:SetAlpha(.48)
         side.frame:SetAlpha(1)
         side.frame:ClearAllPoints()
-        side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -169 or 169,-12)
+        side.frame:SetPoint("CENTER",versus,"CENTER",i==1 and -213 or 213,-12)
     end
     versus:SetAlpha(1);versus:Show()
 end
@@ -554,35 +728,36 @@ local function PaintVersus(data)
 end
 function V.CreateEmbeddedRanked(parent)
     local frame=CreateFrame("Frame",nil,parent)
-    frame:SetSize(700,300);frame:EnableMouse(false)
+    frame:SetSize(840,380);frame:EnableMouse(false)
     local scene=NewVersusRenderer(frame)
-    local result,numberHost,numberRenderer,lastValue,lastStyle,lastConfig,lastFont,lastMotion
-    function frame.Paint(progress,value,style,config)
-        if not result then
-            result=scene({{name="Shadowweaver",class="PRIEST",rating="1840"},
-                {name="Ironblade",class="WARRIOR",rating="1865"}})
-            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,-18)
+    local result,numberHost,numberRenderer,lastValue,lastStyle,lastConfig,lastFont,lastMotion,lastScenario,lastContext
+    function frame.Paint(progress,value,style,config,scenario,context)
+        scenario=scenario or "ranked";context=context or "ranked"
+        if not result or lastScenario~=scenario then
+            result=scene(SampleData(scenario))
+            lastScenario=scenario
         end
+        result:SetShown(value~="1" and value~="FIGHT!" and not (scenario=="rematch" and value=="2"))
         if value then
             if not numberHost then
                 numberHost=CreateFrame("Frame",nil,frame);numberHost:SetAllPoints(frame);numberHost:EnableMouse(false)
                 numberRenderer=NewGlyphRenderer(numberHost)
             end
-            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,28)
+            result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,15)
             numberHost:Show()
-            local font,motion=Settings.GetCountdown("ranked","duelCountdownFont"),Settings.Get("reduceMotion")
-            if value~=lastValue or style~=lastStyle or config~=lastConfig or font~=lastFont or motion~=lastMotion then
-                numberRenderer.Font(value,true,"ranked");numberRenderer.ResetLayers(style or "impact",value,config,"ranked")
-                lastValue,lastStyle,lastConfig,lastFont,lastMotion=value,style,config,font,motion
+            local font,motion=Settings.GetCountdown(context,"duelCountdownFont"),Settings.Get("reduceMotion")
+            if value~=lastValue or style~=lastStyle or config~=lastConfig or font~=lastFont or motion~=lastMotion or context~=lastContext then
+                numberRenderer.Font(value,result:IsShown(),context);numberRenderer.ResetLayers(style or "impact",value,config,context)
+                lastValue,lastStyle,lastConfig,lastFont,lastMotion,lastContext=value,style,config,font,motion,context
             end
-            numberRenderer.MoveGlyph(0,-95,.78,1)
+            numberRenderer.MoveGlyph(0,result:IsShown() and -160 or 0,result:IsShown() and .72 or 1,1)
             for _,t in ipairs(numberRenderer.sparks)do t:Hide()end
         else
             if numberHost then numberHost:Hide()end
             result:ClearAllPoints();result:SetPoint("CENTER",frame,"CENTER",0,-18)
         end
         local p=progress or 1
-        result:SetAlpha(Settings.Get("reduceMotion") and 1 or .70+.30*math.min(1,p*3))
+        result:SetAlpha(Settings.Get("reduceMotion") and 1 or (value=="2" and .72 or .70+.30*math.min(1,p*3)))
         if result.clash then
             if Settings.Get("reduceMotion") or p>=1 then result.clash.Reset() else result.clash.Draw(p) end
         end
@@ -592,7 +767,8 @@ end
 local function ShowStage(value,seconds)
     Hide()
     local fight=value=="FIGHT!"
-    local data=not fight and activeContext=="ranked" and RankedData() or nil
+    local data=not fight and PresentationData() or nil
+    if value=="1" or (data and data.short and value=="2") then data=nil end
     if data then
         local ok=pcall(PaintVersus,data)
         if not ok then data=nil end
@@ -600,24 +776,27 @@ local function ShowStage(value,seconds)
     versusData=data
     if not data and versus then versus:Hide() end
     ApplyLayout();Font(value,data~=nil,activeContext);ResetLayers(selectedStyle,value,nil,activeContext)
-    if showdownRound and showdownTitle then showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1) end
+    if showdownRound and showdownTitle then
+        showdownTitle:SetAlpha(data and 0 or 1);showdownEmblem:SetAlpha(data and 0 or 1)
+    end
     previewLabel:ClearAllPoints()
-    if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-162)
+    if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-192)
     else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
     previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
     if not fight then
-        StartEdgeLighting(data and "ranked" or showdownRound and "showdown" or tournamentFinal and "final",seconds)
+        StartEdgeLighting(tournamentFinal and "final" or (showdownRound or previewScenario=="showdown") and "showdown"
+            or activeContext=="ranked" and data and "ranked"
+            or data and (data.title=="TOURNAMENT MATCH" and "tournament" or "unranked"),seconds)
     end
     if data then
-        -- Hold the introduction through all observed number stages.
-        -- The number stays below the panels; FIGHT clears them immediately.
-        -- Animate only the first entrance, never the one-second transitions.
+        -- The detector owns all three seconds. Reveal at 3, fade at 2,
+        -- hand the centre back to the existing countdown at 1.
         local firstEntrance=not rankedEntrance
         rankedEntrance=true
-        MoveGlyph(0,-82,.78,1)
+        MoveGlyph(0,-144,.72,1)
         for _,t in ipairs(sparks) do t:Hide() end
-        versus:SetAlpha(1)
+        versus:SetAlpha(value=="2" and not Settings.Get("reduceMotion") and .72 or 1)
         if firstEntrance and not Settings.Get("reduceMotion") then
             local clash=seconds>=.28 and versus.clash or nil
             local span=math.min(clash and .68 or .18,seconds)
@@ -626,9 +805,23 @@ local function ShowStage(value,seconds)
                     versus:SetAlpha(1);if clash then clash.Reset() end;return
                 end
                 versus:SetAlpha(.70+.30*math.min(1,p*3))
+                for _,side in ipairs(versusSides) do side.energy:SetAlpha(.48+.15*math.sin(math.pi*p)) end
                 if clash then clash.Draw(p) end
             end
             Enter(nil,0);Motion.Value(animKey,0,1,span,Enter)
+        elseif value=="2" and not Settings.Get("reduceMotion") then
+            local start=Now()
+            Motion.Value(animKey,0,1,math.max(.06,seconds),function(_,v)
+                local now=Now()
+                local p=v==1 and 1 or start and now and math.max(0,math.min(1,(now-start)/math.max(.06,seconds))) or v
+                if Settings.Get("reduceMotion") then versus:SetAlpha(1);return end
+                versus:SetAlpha(.72*(1-p))
+                for i,side in ipairs(versusSides) do
+                    local direction=i==1 and -1 or 1
+                    side.frame:ClearAllPoints()
+                    side.frame:SetPoint("CENTER",versus,"CENTER",direction*(213+24*p),-12)
+                end
+            end)
         end
         return
     end
@@ -679,7 +872,7 @@ Tick=function()
         -- Don't play an old fight cue after a long frame stall or reload.
         if remaining<-.5 then Clear();return end
         shown="FIGHT!";ShowStage(shown,.90)
-        local duration=ns.CountdownAudio and ns.CountdownAudio.PlayFight(false,activeContext)
+        local duration=(not previewScenario or previewAudio~=false) and ns.CountdownAudio and ns.CountdownAudio.PlayFight(false,activeContext)
         fightUntil=duration and now+duration+.05 or nil
         Arm(.94)
         return
@@ -691,7 +884,7 @@ Tick=function()
     if shown~=stage then
         shown=stage
         ShowStage(tostring(stage),math.min(.95,nextIn))
-        if ns.CountdownAudio then ns.CountdownAudio.Play(stage,false,activeContext) end
+        if (not previewScenario or previewAudio~=false) and ns.CountdownAudio then ns.CountdownAudio.Play(stage,false,activeContext) end
     end
     Arm(nextIn)
 end
@@ -778,6 +971,41 @@ function V.PreviewRanked()
     selectedStyle=Settings.GetCountdown(activeContext,"duelCountdownStyle") or "impact"
     previewLabel:SetText(Tr("RANKED PREVIEW - SIMULATED"));Tick()
     return true
+end
+-- Fullscreen solo test uses the same stage clock, renderer and audio owner.
+-- No detector injection, storage, network, rating or achievement calls.
+function V.PreviewCinematic(scenario,audible)
+    if not SCENARIOS[scenario] or not ready or layoutDraft or not ns.Client.IsSupported()
+        or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Preview unavailable" end
+    local s=ns.DuelDetection.GetSnapshot()
+    if Read(InCombatLockdown)~=false or not s or s.state~="idle" or s.active or s.challenge
+        or (ns.EditMode and ns.EditMode.IsActive()) or (ns.ShowdownSession and ns.ShowdownSession.IsEngaged())
+        or (ns.CompetitivePreview and ns.CompetitivePreview.IsActive())
+        or (ns.ShowdownUI and ns.ShowdownUI.IsActive())
+        or (ns.TournamentRegistration and ns.TournamentRegistration.PreviewHasBracket and ns.TournamentRegistration.PreviewHasBracket())
+        or tournamentFinish then return false,"Finish combat or your duel first." end
+    local context=V.CinematicContext(scenario)
+    if not Settings.GetCountdown(context,"duelCountdownVisual") then return false,"Enable the duel countdown first." end
+    local now=Now();if not now then return false,"Preview unavailable" end
+    Clear();preview=true;previewScenario=scenario;previewAudio=audible~=false
+    deadline=now+3;activeContext=context;tournamentFinal=scenario=="final"
+    selectedStyle=Settings.GetCountdown(context,"duelCountdownStyle") or "impact"
+    previewLabel:SetText(Tr("SHOWDOWN PREVIEW - SIMULATED"))
+    if type(UISpecialFrames)=="table" then
+        if not previewControl then
+            previewControl=CreateFrame("Frame","DuelsReimaginedCinematicPreviewControl",UIParent)
+            previewControl:SetSize(1,1);previewControl:SetPoint("CENTER",UIParent,"CENTER")
+            previewControl:EnableMouse(false)
+            previewControl:SetScript("OnHide",function()if previewScenario then Clear() end end)
+            table.insert(UISpecialFrames,"DuelsReimaginedCinematicPreviewControl")
+        end
+        previewControl:Show()
+    end
+    Tick();return true
+end
+function V.CancelCinematicPreview()
+    if previewScenario then Clear();return true end
+    return false
 end
 SetupShowdown=function(round)
     if not showdownTitle then

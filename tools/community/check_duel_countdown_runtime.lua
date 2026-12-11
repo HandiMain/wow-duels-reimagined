@@ -130,7 +130,7 @@ assert(softSides==4 and emblems==1 and #classTints==2)
 assert(classTints[1][3]>classTints[1][1] and classTints[2][1]>classTints[2][3],"class-colored feathered grounds")
 local rankedStart=now
 Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2"))
-Advance(rankedStart+2.01);assert(vs:IsShown() and vs.alpha==1 and Text("1"))
+Advance(rankedStart+2.01);assert(not vs:IsShown() and Text("1"))
 Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
 Advance(rankedStart+4);assert(not root:IsShown())
 prefs.reduceMotion=false
@@ -138,8 +138,9 @@ rankedStart=now
 assert(V.PreviewRanked() and vs:IsShown() and vs.alpha==.70)
 now=rankedStart+.20;driver.scripts.OnUpdate(driver,.20)
 assert(vs.alpha==1 and not ns.Motion.GetRuntimeState().driver)
-Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2") and not ns.Motion.GetRuntimeState().driver)
-Advance(rankedStart+2.01);assert(vs:IsShown() and vs.alpha==1 and Text("1"))
+Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==.72 and Text("2") and ns.Motion.GetRuntimeState().driver)
+now=rankedStart+1.45;driver.scripts.OnUpdate(driver,.44);assert(vs.alpha<.72)
+Advance(rankedStart+2.01);assert(not vs:IsShown() and Text("1"))
 Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
 Advance(rankedStart+4);assert(not root:IsShown())
 prefs.reduceMotion=true
@@ -154,12 +155,12 @@ local function RankedObserve(id,mode)
 end
 RankedObserve(100);assert(vs:IsShown() and Text("Actual Opponent") and Text("1700") and not Text("RANKED PREVIEW - SIMULATED"))
 Advance(now+1.01);assert(vs:IsShown() and Text("2"))
-Advance(now+1.01);assert(vs:IsShown() and Text("1"))
+Advance(now+1.01);assert(not vs:IsShown() and Text("1"))
 snap={scope="LOCAL",state="idle"};callback(snap);assert(not vs:IsShown())
-RankedObserve(101,"tournament");assert(not vs:IsShown())
+RankedObserve(101,"tournament");assert(vs:IsShown() and Text("TOURNAMENT MATCH") and not Text("1700"))
 snap={scope="LOCAL",state="idle"};callback(snap)
 ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Awaiting agreement"}end
-RankedObserve(102);assert(not vs:IsShown())
+RankedObserve(102);assert(vs:IsShown() and Text("DUEL") and not Text("1700"))
 snap={scope="LOCAL",state="idle"};callback(snap)
 -- The normal switch does not disable a confirmed ranked countdown.
 prefs.duelCountdownVisual=false;prefs.rankedCountdownVisual=true
@@ -207,8 +208,31 @@ prefs.duelIntroLighting=false
 assert(V.PreviewRanked() and not intro:IsShown())
 V.Refresh()
 prefs.reduceMotion=true
+-- Every scenario is display-only, uses the same detector deadline path,
+-- and must leave the detector snapshot and timer ownership untouched.
+UISpecialFrames={}
+for scenario,title in pairs({unranked="UNRANKED DUEL",ranked="RANKED DUEL",placement="PLACEMENT MATCH",
+    rivalry="RANKED DUEL",rematch="REMATCH",tournament="TOURNAMENT MATCH",final="CHAMPIONSHIP FINAL",showdown="SHOWDOWN"}) do
+    local before=snap
+    local start=now
+    assert(V.PreviewCinematic(scenario,false) and vs:IsShown() and Text(title))
+    assert(Text("SHOWDOWN PREVIEW - SIMULATED") and snap==before)
+    Advance(start+1.01);assert(vs:IsShown()==(scenario~="rematch"))
+    Advance(start+2.01);assert(not vs:IsShown() and Text("1"))
+    Advance(start+3.01);assert(Text("FIGHT!"))
+    Advance(start+4);assert(not root:IsShown() and V.GetDiagnosticResources().timers==0 and snap==before)
+end
+assert(#UISpecialFrames==1)
+assert(V.PreviewCinematic("ranked",false))
+local control=DuelsReimaginedCinematicPreviewControl
+control:Hide();control.scripts.OnHide(control)
+assert(not root:IsShown() and V.GetDiagnosticResources().timers==0)
+assert(V.PreviewCinematic("rivalry",false) and V.CancelCinematicPreview())
+assert(not root:IsShown())
+combat=true;assert(not V.PreviewCinematic("ranked",false));combat=false
+assert(not V.PreviewCinematic("invalid",false))
 count=#frames -- include the lazily built ranked, showdown and introduction presentation
-print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament exclusion, full hold, one entrance, stage and cleanup)")
+print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament and neutral fallbacks, staged exit, one entrance, stage and cleanup)")
 print("Duel countdown: PASS (preview, observed countdown, fight timing, cancellation, reduced motion, disabled gate, bounded regions)")
 
 -- Nine styles share the same regions and timer; verify different geometry,
