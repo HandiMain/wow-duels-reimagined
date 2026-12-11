@@ -416,6 +416,8 @@ local resultVignette=AddToggle(resultCard,"combatvisuals","duelResultVignette","
     "Fade gold around the edges for victory, crimson for defeat.",-125,false)
 resultCard.finaleCamera=AddToggle(resultCard,"combatvisuals","duelFinaleCamera","Cinematic camera",
     "Optional cinematic camera movement after a duel. Stops for combat, movement or camera input.",-159,false)
+resultCard.finaleHUD=AddToggle(resultCard,"combatvisuals","duelFinaleHideHUD","Hide interface during duel finale",
+    "Temporarily hide safe Blizzard HUD elements during the cinematic. Protected controls remain visible.",-193,false)
 local victorySounds=AddToggle(resultCard,"combatvisuals","duelVictorySounds","Victory sounds",
     "Play a sound when the victory banner appears.",-161,false)
 local defeatSounds=AddToggle(resultCard,"combatvisuals","duelDefeatSounds","Defeat sounds",
@@ -814,7 +816,7 @@ do
     Options.RefreshScopedStudio=RefreshScopedStudio
     BuildCountdownEditor("showdown")
     BuildCountdownEditor("ranked")
-    local resultVisuals={E(resultVisual),E(resultVignette),E(resultCard.finaleCamera)}
+    local resultVisuals={E(resultVisual),E(resultVignette),E(resultCard.finaleCamera),E(resultCard.finaleHUD)}
     local resultSounds={E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel)}
     resultSounds[4].gapBefore=5
     countdownSound[4].gapBefore=5
@@ -1263,6 +1265,8 @@ local function RefreshCombatVisuals()
     local cameraReady,cameraWhy
     if ns.DuelResult and ns.DuelResult.CameraAvailable then cameraReady,cameraWhy=ns.DuelResult.CameraAvailable() end
     resultCard.finaleCamera:SetAvailable(resultOn and cameraReady==true and not Settings.Get("reduceMotion"),
+        not resultOn and "Enable the duel result first." or Settings.Get("reduceMotion") and "Disable Reduce motion to use the cinematic camera." or cameraWhy or "Camera controls are unavailable on this client.")
+    resultCard.finaleHUD:SetAvailable(resultOn and cameraReady==true and not Settings.Get("reduceMotion"),
         not resultOn and "Enable the duel result first." or Settings.Get("reduceMotion") and "Disable Reduce motion to use the cinematic camera." or cameraWhy or "Camera controls are unavailable on this client.")
     for _,audio in ipairs({victoryAudio,defeatAudio}) do
         audio.enabled:SetAvailable(resultOn,"Enable the duel result first.")
