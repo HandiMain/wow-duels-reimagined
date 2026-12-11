@@ -4,6 +4,8 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
+**Active Cinematic inspiration queue (2026-12-11):** [Cinematic Roadmap](CINEMATIC_ROADMAP.md) — all 44 ideas C01–C44. Resume C01: revised Showdown animations accepted in solo testing, visuals rejected and need revision. Preserve motion; C02–C44 undecided. Read the dedicated roadmap before resuming; it supersedes older queue pointers for this specific work, not release gates.
+
 **Newest idea discussion queue (2026-12-06):** [BurstFX and Horizon Suite inspiration roadmap](BURSTFX_HORIZON_ROADMAP.md) — 56 UNDECIDED ideas, BurstFX B01–B25 followed by Horizon H01–H31. Resume B01, Coordinated Duel Effects, and decide one at a time. This owner-requested research roadmap is not build permission. S24 offline implementation has automated PASS at `922a94d`; live attribution remains closed. December 15 verification and all release gates remain unchanged.
 
 **Social Diary inspiration discussion (2026-12-03):** [SOCIAL_DIARY_ROADMAP.md](SOCIAL_DIARY_ROADMAP.md) preserves all 24 S01–S24 ideas, proposed behavior, benefits, reference leads, limitations and decisions. Resume S08 — Duel Loadout Snapshots (7/24 decided; S07 visually approved; S01–S07 samples removed; full CI/real-duel verification pending). Combine removal of accepted candidate's temporary in-game sample data and test controls with the next authorized implementation; if no next build follows, clean up separately before release. Offline regression fixtures remain outside the addon. This is an idea-only queue requested by the owner; the private verification freeze and release gates below are unchanged. Update that document after each decision.
