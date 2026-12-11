@@ -70,6 +70,14 @@ class NotificationTests(unittest.TestCase):
         for marker in ('UIParent:SetAlpha', 'SetUIVisibility', 'C_Timer.NewTicker', 'SendAddonMessage'):
             self.assertNotIn(marker,u)
 
+    def test_timeline_clamp_is_visible_to_both_playback_paths(self):
+        u=read("UI/Notifications.lua")
+        declaration="local function Clamp(v)"
+        self.assertEqual(u.count(declaration),1)
+        self.assertLess(u.index(declaration),u.index("local function NewNotificationView"))
+        self.assertIn("Clamp((now-started)/duration)",u)
+        self.assertIn("view.Pose(m,Clamp((elapsed-.32)/math.max(.01,duration-.32)))",u)
+
     def test_ascension_effects_share_bounded_pose_and_cleanup(self):
         u,p=read("UI/Notifications.lua"),read("UI/OptionsPreview.lua")
         for marker in ('local function EffectsPose(m,p,level)', 'local function StopFX()', 'for i=1,16 do',
