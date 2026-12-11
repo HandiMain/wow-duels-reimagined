@@ -95,7 +95,7 @@ Source audit found that Motion, AudioPlayback, DuelResult reservations, Notifica
 | C10 | Duelist World Indicators | New / recommended | Two color-matched A/B class badges on accessible nameplates of the featured tournament pair. | Spectators only; no raid markers, persistent polling or changes to native nameplate controls. | IMPLEMENTED / UNTESTED IN GAME — 44 isolated checks |
 | C11 | Spectator Combat Indicators | New / experimental | Display observable crowd control, casts and recent instant abilities. | Supports learning from fights; unavailable or secret data must stay unavailable. | SKIPPED — functionality largely covered by C08; no separate build |
 | C12 | Tournament Broadcast Presentation | Upgrade / high | Professional introductions, round titles, player introductions and between-match transitions. | Improves tournaments and streaming while retaining existing spectator ownership. | DEFERRED — tournament redesign phase |
-| C13 | Tournament Focus Mode | New / experimental | Temporarily minimize unrelated DR elements while a watched tournament match runs. | Cleaner viewing; do not take control of the entire Blizzard interface. | IDEA / UNDECIDED |
+| C13 | Tournament Focus Mode | New / experimental | Temporarily minimize unrelated DR elements while a watched tournament match runs. | Cleaner viewing; do not take control of the entire Blizzard interface. | SKIPPED — owner declined separate focus mode |
 | C14 | Tournament Grand Finale | Upgrade / high | Distinct final introduction and champion ceremony with portrait, tournament name and verified bracket accomplishments. | Makes the final special and strengthens the Hall of Champions. | IDEA / UNDECIDED |
 
 ## Phase 3 — Sound and atmosphere
