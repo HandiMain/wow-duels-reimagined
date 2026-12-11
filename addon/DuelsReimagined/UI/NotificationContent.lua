@@ -114,6 +114,7 @@ function C.Fit(label,choices,w,h,min,wrap)
 end
 function C.Priority(m)
     if m.kind=="warning" then return 4
+    elseif m.kind=="tournament" and m.advancement then return 2
     elseif m.kind=="promotion" or m.personalTournament then return 3
     elseif m.kind=="achievement" or m.kind=="record" or m.kind=="tournament" then return 2 end
     return 1
@@ -188,8 +189,9 @@ end
 function C.Advancements(p)
     local out={}
     if type(p)~="table" or p.scope~="TOURNAMENT" or p.role~="player"
-        or p.broadcast or type(p.member)~="table" or type(p.member.guid)~="string"
-        or type(p.bracket)~="table" or type(p.bracket.rounds)~="table" then return out end
+        or p.broadcast or p.state~="competing" or type(p.member)~="table" or type(p.member.guid)~="string"
+        or type(p.bracket)~="table" or p.bracket.state~="running"
+        or type(p.bracket.rounds)~="table" then return out end
     local guid=p.member.guid
     local total=#p.bracket.rounds
     for i,round in ipairs(p.bracket.rounds) do
