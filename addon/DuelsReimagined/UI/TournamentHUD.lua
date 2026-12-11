@@ -409,11 +409,131 @@ local function PaintObserver(side,i,m,unit)
         PaintPower(side,unit);PaintCast(side,unit);PaintShield(side,unit);PaintEffects(side,unit)
     else HideStrips(side) end
 end
+-- The spectator HUD owns two small, non-interactive world indicators.
+-- No new observer, polling loop, raid marker or Blizzard nameplate changes.
+local worldColors={{.38,.73,.98,1},{.98,.43,.36,1}}
+local worldMarkers={}
+local worldHooked
+local function WorldPair(m)
+    if not m or not m.spectating or m.own or m.confirmedWinner or m.waiting
+        or (m.scope~="TOURNAMENT" and m.scope~="PUBLIC_SPECTATOR")
+        or type(m.leftGuid)~="string" or type(m.rightGuid)~="string" or m.leftGuid==m.rightGuid then return false end
+    local me=ns.Group.ReadPlayerIdentity("player")
+    return me and type(me.guid)=="string" and me.guid~=m.leftGuid and me.guid~=m.rightGuid or false
+end
+local function ClearWorldMarker(i)
+    local f=worldMarkers[i]
+    if not f then return end
+    -- Own frame only. Never change a nameplate or its secure children.
+    pcall(f.Hide,f);pcall(f.SetAlpha,f,0)
+    if Read(InCombatLockdown)==false then
+        pcall(f.ClearAllPoints,f);pcall(f.SetParent,f,root)
+    end
+    f.boundPlate=nil;f.boundToken=nil;f.boundGuid=nil
+end
+local function ClearWorldMarkers()
+    ClearWorldMarker(1);ClearWorldMarker(2)
+end
+function B.ClearWorldMarkers() ClearWorldMarkers() end
+local function WorldMarker(i)
+    local f=worldMarkers[i]
+    if f then return f end
+    f=CreateFrame("Frame",nil,root);f:Hide();f:SetSize(42,23);f:EnableMouse(false)
+    local color=worldColors[i]
+    local bg=f:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints(f);bg:SetColorTexture(.025,.033,.043,.94)
+    local function Edge(point,w,h,x,y)
+        local t=f:CreateTexture(nil,"BORDER");t:SetSize(w,h);t:SetPoint(point,f,point,x,y)
+        t:SetColorTexture(unpack(color))
+    end
+    Edge("TOP",42,1,0,0);Edge("BOTTOM",42,2,0,0)
+    Edge("LEFT",1,23,0,0);Edge("RIGHT",1,23,0,0)
+    local icon=f:CreateTexture(nil,"ARTWORK");icon:SetSize(16,16);icon:SetPoint("LEFT",4,0)
+    f.classIcon=icon
+    local label=S.Text(f,i==1 and "A" or "B",12,color,true);label:SetPoint("RIGHT",-5,0)
+    label:SetJustifyH("CENTER")
+    worldMarkers[i]=f
+    if not worldHooked then
+        root:HookScript("OnHide",ClearWorldMarkers);worldHooked=true
+    end
+    return f
+end
+local function WorldPlate(token,guid,removed)
+    if type(token)~="string" or not token:match("^nameplate%d+$") or token==removed then return nil end
+    local identity=Identity(token,guid,removed)
+    if not identity then return nil end
+    -- Only query the native public plate for the exact revalidated token.
+    local plate=Read(C_NamePlate and C_NamePlate.GetNamePlateForUnit,token,false)
+    if not plate then return nil end
+    local ok,allowed=pcall(function()
+        return Read(plate.IsForbidden,plate)==false and Read(plate.IsShown,plate)==true
+    end)
+    if ok and allowed then return plate,identity.class end
+end
+local function AttachWorldMarker(i,token,guid,plate,class)
+    local f=WorldMarker(i)
+    if f.boundPlate~=plate or f.boundToken~=token or f.boundGuid~=guid then
+        ClearWorldMarker(i)
+        local ok=pcall(function()
+            f:SetParent(plate);f:ClearAllPoints();f:SetPoint("BOTTOM",plate,"TOP",0,6)
+            f:SetFrameLevel(plate:GetFrameLevel()+3)
+            if f.SetIgnoreParentScale then f:SetIgnoreParentScale(true) end
+        end)
+        if not ok then ClearWorldMarker(i);return end
+        f.boundPlate=plate;f.boundToken=token;f.boundGuid=guid
+    end
+    local texture=class and "Interface\\Icons\\ClassIcon_"..class or "Interface\\Icons\\INV_Misc_QuestionMark"
+    f.classIcon:SetTexture(texture)
+    f:SetAlpha(1);f:Show()
+end
+local function RefreshWorldMarkers(m,removed)
+    if editing or not root or not root:IsShown() or not WorldPair(m)
+        or Read(InCombatLockdown)~=false or Read(IsInInstance)~=false then ClearWorldMarkers();return end
+    local d=ns.DuelDetection.GetSnapshot()
+    if not d or d.state~="idle" or d.active or d.challenge then ClearWorldMarkers();return end
+    local guids={m.leftGuid,m.rightGuid}
+    local found={}
+    -- Prefer the existing observation token. A group/target token may not
+    -- be a nameplate token, so use one bounded shared plate enumeration
+    -- for unresolved sides, only on lifecycle or match projection changes.
+    for i=1,2 do
+        local u=observedUnits[i]
+        if u then
+            local plate,class=WorldPlate(u.unit,guids[i],removed)
+            if plate then found[i]={token=u.unit,plate=plate,class=class} end
+        end
+    end
+    if not found[1] or not found[2] then
+        local plates=Read(C_NamePlate and C_NamePlate.GetNamePlates)
+        local n=Safety.Length(plates,100)
+        if n then
+            for index=1,n do
+                local ok,token=pcall(function()return plates[index].namePlateUnitToken end)
+                token=ok and Safety.Plain(token,nil,"string")
+                if token and token~=removed then
+                    for i=1,2 do
+                        if not found[i] then
+                            local plate,class=WorldPlate(token,guids[i],removed)
+                            if plate then found[i]={token=token,plate=plate,class=class} end
+                        end
+                    end
+                end
+                if found[1] and found[2] then break end
+            end
+        end
+    end
+    for i=1,2 do
+        local p=found[i]
+        if p then AttachWorldMarker(i,p.token,guids[i],p.plate,p.class) else ClearWorldMarker(i) end
+    end
+end
 local function Paint(m)
     fields.title:SetText((m.owner=="showdown" or m.owner=="spectator") and Tr(m.title) or m.title)
     local round=m.round and m.round:match("^Round of (%d+)$")
     fields.format:SetText(m.scope=="OBSERVED" and Tr("Local observation") or m.owner=="showdown" and Fmt("BEST OF %d",m.bestOf) or Fmt("%s  -  Best of %d",round and Fmt("Round of %d",tonumber(round)) or Tr(m.round or ""),m.bestOf))
     fields.left.name:SetText(m.leftCaption and Tr(m.left) or m.left);fields.right.name:SetText(m.rightCaption and Tr(m.right) or m.right)
+    local worldPair=WorldPair(m)
+    fields.left.name:SetTextColor(unpack(worldPair and worldColors[1] or C.pale))
+    fields.right.name:SetTextColor(unpack(worldPair and worldColors[2] or C.pale))
     fields.score:SetText((m.waiting or m.scoreUnknown) and "—" or tostring(m.score));fields.opponentScore:SetText((m.waiting or m.scoreUnknown) and "—" or tostring(m.opponentScore))
     fields.game:SetText(m.elapsed and (m.scope=="OBSERVED" and Fmt("Watching for %s",string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or m.bestOf==1 and "" or (m.owner=="showdown" and Fmt("Round %d of %d",m.game,m.bestOf) or Fmt("Game %d",m.game)))
     if m.waiting then fields.game:SetText("")end
@@ -617,6 +737,7 @@ function B.RefreshObservedHealth(unit,removed,event,spellID)
                 u=Identity(unit,guids[i],removed)
             else u=ObservedUnit(guids[i],m.owner=="showdown",m.spectating,removed) end
             observedUnits[i]=u
+            if event and not u and worldMarkers[i] and worldMarkers[i].boundToken==unit then ClearWorldMarker(i) end
             if not event or event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or not u then
                 ns.DuelHUD.PaintObservedHealth(side.hp,side.health,u and u.unit)
             end
@@ -635,6 +756,7 @@ function B.RefreshObservedHealth(unit,removed,event,spellID)
             end
         end
     end
+    if not event then RefreshWorldMarkers(m,removed) end
 end
 function B.Frame() return root end
 function B.Show(m)
@@ -646,6 +768,7 @@ function B.Show(m)
     shownModel=m
     if not editing then Layout();Paint(m);RefreshFixtureTimer(m) end
     root:Show()
+    RefreshWorldMarkers(m)
     return root
 end
 -- Reuse the actual scoreboard frame and skin, but never activate its
@@ -678,6 +801,7 @@ function B.HideShowdownPreview()
     end
 end
 function B.Hide()
+    ClearWorldMarkers()
     B.CancelLocalSpectator()
     shownModel=nil;observedUnits={}
     if fields then HideStrips(fields.left);HideStrips(fields.right) end
@@ -692,6 +816,7 @@ end
 function B.IsEditing() return editing==true end
 function B.LayoutSize() return W,H end
 function B.SetLayoutDraft(x,y,scale)
+    ClearWorldMarkers()
     B.CancelLocalSpectator()
     if not editing then
         StopFixtureTimer()
