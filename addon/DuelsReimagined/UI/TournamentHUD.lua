@@ -324,8 +324,8 @@ local function Paint(m)
     fields.game:SetText(m.elapsed and (m.scope=="OBSERVED" and Fmt("Watching for %s",string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or m.bestOf==1 and "" or (m.owner=="showdown" and Fmt("Round %d of %d",m.game,m.bestOf) or Fmt("Game %d",m.game)))
     if m.waiting then fields.game:SetText("")end
     local reconnect=m.status and m.status:match("^Reconnecting (%d%d:%d%d)$")
-    fields.status:SetText(reconnect and Fmt("Reconnecting %s",reconnect) or Tr(m.status))
-    fields.test:SetText(Tr(m.owner=="spectator" and (m.scope=="SIMULATED" and "SIMULATED" or "MANUAL") or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
+    fields.status:SetText(m.confirmedWinner and Fmt("%s wins",m.confirmedWinner) or reconnect and Fmt("Reconnecting %s",reconnect) or Tr(m.status))
+    fields.test:SetText(Tr(m.owner=="spectator" and (m.scope=="SIMULATED" and "SIMULATED" or "MANUAL") or m.scope=="PUBLIC_SPECTATOR" and "ORGANIZER REPORTED" or m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
@@ -391,6 +391,7 @@ local function LocalSpectatorBlock(mode)
 end
 function B.StartLocalSpectator(mode)
     if mode~="test" and mode~="watch" then return false,"Preview unavailable" end
+    if ns.TournamentSpectator and ns.TournamentSpectator.IsWatching() then return false,"Stop watching the tournament first." end
     local why=LocalSpectatorBlock(mode)
     if why then return false,why end
     local now=Read(GetTime)
