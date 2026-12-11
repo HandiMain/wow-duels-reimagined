@@ -413,7 +413,7 @@ RegisterOption("previewRankedConfrontation","Preview ranked confrontation","Insp
 local resultVisual=AddToggle(resultCard,"combatvisuals","duelResultVisual","Show duel result",
     "Reveal the victory or defeat banner after a locally observed duel result.",-90,false)
 local resultVignette=AddToggle(resultCard,"combatvisuals","duelResultVignette","Screen-edge glow",
-    "Fade gold around the edges for victory, silver-blue for defeat.",-125,false)
+    "Fade gold around the edges for victory, crimson for defeat.",-125,false)
 resultCard.finaleCamera=AddToggle(resultCard,"combatvisuals","duelFinaleCamera","Cinematic camera",
     "Optional gentle zoom after a duel. Stops for combat, movement or camera input.",-159,false)
 local victorySounds=AddToggle(resultCard,"combatvisuals","duelVictorySounds","Victory sounds",

@@ -336,3 +336,8 @@ Owner-marked live review requested concept-accurate rail, category rows, card he
 
 ### Duel Finale (2026-12-11)
 Source: owner-approved paired Victory/Defeat concept 72dde2a1-50ec-4449-b443-8efb45c25bf1 (1672x941 original). Victory source crop (830,5)-(1420,335); Defeat crop (830,480)-(1420,815). Upper crest, lateral laurels/pennants and lower ornamental sweep isolated by feathered spatial and luminance/color masks; central result lettering, opponent/rating text, character, scenery and HUD excluded. Isolated ornaments sampled at 320x122 and palette-quantized for transfer only; verified compressed transfer checksums 2234030713 and 2121760858; interpolated into uncompressed 512x128 BGRA true-color alpha TGA, fully transparent one-pixel outer border, zero RGB for zero alpha. DuelFinaleVictory.tga Git blob 0a393d041f2ef39b35f90ec633411151ae207c4b; DuelFinaleDefeat.tga Git blob 5b9e8ae79d510315d48acf9b3ff746a48cd1e955. Text remains native and editable; existing owned Showdown haze/ribbon/divider assets reused. No Cinematic code, media, scripts or dependency. Extraction is actual original ornamental art, not a pixel-exact flattened screenshot; live world/character angle and typography vary. In-game visual fidelity unverified.
+
+
+### Duel Finale artwork rollback
+
+The owner rejected the extracted Victory/Defeat ornaments in Forever. Both new TGA files removed from the current installable tree, preserved in commit bbfadaebc19d96a02c9db03b2568e57c987f0d2c. Original result artwork restored. No additional reference artwork used.

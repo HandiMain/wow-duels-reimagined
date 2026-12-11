@@ -33,23 +33,6 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIsNotNone(heading);self.assertIsNotNone(subtitle)
         self.assertGreaterEqual(int(heading[4]),65+8)
         self.assertLessEqual(int(heading[4])+int(heading[3]),int(subtitle[4]))
-    def test_approved_finale_art_is_true_color_transparent(self):
-        images=[]
-        for name in ("DuelFinaleVictory.tga","DuelFinaleDefeat.tga"):
-            data=(ROOT/"Media/Skin"/name).read_bytes()
-            self.assertEqual(data[2],2)
-            self.assertEqual(data[12:18],bytes((0,2,128,0,32,40)))
-            self.assertEqual(len(data),18+512*128*4)
-            self.assertFalse(any(data[18:18+512*4]))
-            self.assertFalse(any(data[-512*4:]))
-            for y in range(128):
-                self.assertFalse(any(data[18+y*512*4:22+y*512*4]))
-                self.assertFalse(any(data[18+(y*512+511)*4:22+(y*512+511)*4]))
-            self.assertGreater(sum(a>0 for a in data[21::4]),3000)
-            for i in range(18,len(data),4):
-                if data[i+3]==0:self.assertFalse(any(data[i:i+3]))
-            images.append(data)
-        self.assertNotEqual(*images)
     def test_optional_camera_is_result_owned(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
         settings=(ROOT/"Core/Settings.lua").read_text()
@@ -60,16 +43,20 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn('l.reason~="matching_result_and_finish"',src)
         for marker in ('SetCVar(', 'WorldFrame:Set', 'SetView(', 'MoveViewLeftStart(', 'DoEmote(', 'SetScript("OnUpdate"'):
             self.assertNotIn(marker,src)
+    def test_restored_banner_has_motion_without_changed_resting_geometry(self):
+        src=(ROOT/"UI/DuelResult.lua").read_text()
+        self.assertIn("ResultPose(parts,p)",src)
+        self.assertIn("ResultPose(p,progress or 1)",src)
+        self.assertIn("230*(.89+.11*q)",src)
+        self.assertIn("64*(.76+.24*q)",src)
+        self.assertNotIn("DuelFinaleVictory.tga",src)
+        self.assertNotIn("DuelFinaleDefeat.tga",src)
     def test_single_signature_result(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
         self.assertIn('DuelResultBanner.tga',src)
         self.assertIn('heading=Label(card,"VICTORY",48,590,58,-74',src)
-        self.assertIn('p.heading:SetTextColor(win and 1 or .73,win and .88 or .86,win and .57 or 1)',src)
-        self.assertIn('p.heading:SetTextColor(1,win and .79 or .53,win and .37 or .42)',src)
-        self.assertIn('FinaleStyle(p,win,true)',src)
-        self.assertIn('FinaleStyle(parts,win,ordinary)',src)
-        self.assertIn('BuildResultScene(root)',src)
-        self.assertIn('BuildResultScene(frame)',src)
+        self.assertIn('heading:SetTextColor(1,.79,.37)',src)
+        self.assertIn('heading:SetTextColor(1,.53,.42)',src)
         self.assertNotIn('PaintTypography',src)
         self.assertNotIn('titleSweep',src)
         self.assertIn('PREVIEW  •  SAMPLE DATA',src)

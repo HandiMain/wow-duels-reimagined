@@ -126,9 +126,10 @@ end)
 local function FinalePreview(outcome)
     return function()
         if not SafeOpen() or not ns.DuelResult then return end
-        local ok,why=ns.DuelResult.Preview(outcome)
+        local ok,why=ns.DuelResult.Preview(outcome,true,true)
         if ok then
             if ns.Window and ns.Window.frame:IsShown() then ns.Window.Toggle() end
+            if why then Tell(why) end
         else Tell(L(why or "Preview unavailable")) end
     end
 end

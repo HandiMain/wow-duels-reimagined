@@ -2824,5 +2824,16 @@ local entries={
     ["Test the cinematic victory result."]="Išbandyti kinematografinę pergalės animaciją.",
     ["Test the cinematic defeat result."]="Išbandyti kinematografinę pralaimėjimo animaciją.",
     ["Stop the simulated duel finale."]="Sustabdyti bandomąją dvikovos pabaigos animaciją.",
+    ["Cinematic camera is disabled."]="Kinematografinė kamera išjungta.",
+    ["Camera requires a fresh result while stationary and out of combat."]="Kamera veikia tik iškart po dvikovos, nejudant ir nesant kovoje.",
+    ["Camera zoom or input hooks are unavailable."]="Kameros priartinimas arba valdymo stebėjimas nepasiekiamas.",
+    ["Camera zoom request failed."]="Nepavyko pakeisti kameros priartinimo.",
+    ["Camera zoom test started."]="Pradėtas kameros priartinimo bandymas.",
+    ["Camera sequence ended; check your original zoom."]="Kameros animacija baigta; patikrinkite pradinį priartinimą.",
+    ["Camera sequence interrupted; manual control retained."]="Kameros animacija nutraukta; rankinis valdymas išsaugotas.",
+    ["No camera zoom change was observed."]="Kameros priartinimo pokyčio nepastebėta.",
+    ["Camera restoration failed."]="Nepavyko atkurti kameros priartinimo.",
+    ["Camera restoration skipped for safety."]="Dėl saugumo kameros priartinimas neatkurtas.",
+    ["Camera zoom did not change; check distance limits or camera conflicts."]="Kameros priartinimas nepasikeitė; patikrinkite atstumo ribas arba konfliktus su kitais priedais.",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

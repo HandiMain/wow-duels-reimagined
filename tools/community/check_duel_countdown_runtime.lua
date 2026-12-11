@@ -623,6 +623,9 @@ do
     assert(R.CameraAvailable())
     local function Close()assert(R.CancelPreview());assert(not R.GetDiagnosticResources().cameraActive and not ns.Motion.GetRuntimeState().driver)end
     prefs.duelFinaleCamera=false;assert(R.Preview("won",false) and calls==0);Close()
+    local ok,why,started=R.Preview("won",false,true)
+    assert(ok and started and calls==1 and prefs.duelFinaleCamera==false and why=="Camera zoom test started.")
+    Close();Reset()
     prefs.duelFinaleCamera=true
     assert(R.Preview("won",false) and zoom<10 and calls==1 and R.GetDiagnosticResources().cameraActive)
     Advance(now+3.3);driver.scripts.OnUpdate(driver,.06)
@@ -640,12 +643,22 @@ do
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
     assert(not resultRoot:IsShown() and calls==1 and not R.GetDiagnosticResources().cameraActive)
     combat=false;Reset()
-    prefs.reduceMotion=true;assert(R.Preview("won",false) and calls==0);Close()
+    prefs.reduceMotion=true
+    local ok,why,started=R.Preview("won",false,true)
+    assert(ok and not started and calls==0 and why=="Disable Reduce motion to use the cinematic camera.");Close()
     prefs.reduceMotion=false;conflict=true
-    assert(not R.CameraAvailable() and R.Preview("won",false) and calls==0);Close();Reset()
+    assert(not R.CameraAvailable())
+    local ok,why,started=R.Preview("won",false,true)
+    assert(ok and not started and calls==0 and why);Close();Reset()
     assert(R.Preview("won",false));Close()
     assert(math.abs(zoom-10)<.00001 and calls==2,"explicit safe cancellation restores zoom")
     prefs.duelFinaleCamera=false
+    Reset()
+    local originalZoomIn=CameraZoomIn
+    CameraZoomIn=function()calls=calls+1 end -- native request accepted, no motion observed
+    assert(R.Preview("won",false,true));Advance(now+1.2);driver.scripts.OnUpdate(driver,.06)
+    assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and calls==1)
+    Close();CameraZoomIn=originalZoomIn
     GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
     IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil
     print("Duel Finale camera: PASS (mock zoom, opt-in, both outcomes, restoration, manual input, movement, combat, reduce motion, conflict)")

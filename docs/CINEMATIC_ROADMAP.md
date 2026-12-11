@@ -2,7 +2,7 @@
 
 Established December 11, 2026. Preserve all 44 candidates (C01–C44) in their original order. This is the active discussion queue for this reference, not blanket build authorization. Older roadmaps remain intact. Each candidate must be decided individually.
 
-## Resume here — C02 Duel Finale / C03 shared result artwork
+## Resume here — C02 camera test / C03 artwork reverted
 
 - C01 Showdown 2.0: owner approved a replacement, then approved the refined Arcane Collision concept combining the first two visual directions (clean curved dark/gold plates plus magical blue/orange collision). The third, banner-heavy direction was rejected.
 - First build `e1cf0c0396f9a6bead4e4ee3e74283d3feaa371c`: owner rejected visual quality, saying it resembled the old Showdown.
@@ -15,7 +15,8 @@ Established December 11, 2026. Preserve all 44 candidates (C01–C44) in their o
 - Owner refined C02 to **both victory and defeat after a duel**, then approved the paired gold/silver-blue Elwynn concept (December 11, concept image generation 72dde2a1-50ec-4449-b443-8efb45c25bf1) and explicitly authorized the build. Latest instruction: this exact visual replaces the current ordinary victory and defeat visuals. C02 and the overlapping ordinary-result artwork part of C03 now share the existing DuelResult owner; no second result overlay or detector.
 - C02 implemented/untested: bounded native zoom opt-in (default off), victory inward and defeat outward, normal restoration best effort, no forced rotation, CVar, world frame or emote changes. Yield to input, movement, combat, new challenge, unavailable APIs, Reduce Motion and known camera addons. Deferred results do not move the camera. Actual client interpolation, original zoom restoration and complete compatibility require real tests.
 - C03 ordinary result visuals incorporated in C02 with the approved extracted gold laurels/crossed-swords and silver crest/red pennants, separate live native text, warm/cool atmosphere and distinct reveal/exit. Saved layout overrides retained; old series/tournament-specific layouts intentionally retained. No claim that all C03 cases are complete. Existing result durations, observed outcome gates, audio, data labels, statistics, and Showdown engine preserved.
-- Owner explicitly authorized this new build despite wider CI failures remaining open. Keep stabilization release gate at full preflight PASS. Next: test both ordinary finales in game, including optional camera, then decide remaining C03 scope. C04–C44 remain undecided.
+- Owner's Forever previews rejected the new ordinary victory/defeat design and reported no visible animations or camera movement. Owner explicitly requested the prior designs restored. Restore original DuelResultBanner, title, stat surround, colors and position; no new result art. Strengthen entry/exit transforms on existing Motion clock while preserving resting geometry and duration. Explicit slash previews attempt optional camera even if live preference off; show skip reason and report observed zoom failure. Native camera test remains unverified. Previous exact-build CI 48745081421: dedicated mock camera/runtime PASS, 49/54 overall, 87 Python failures and 4 errors (same unresolved broader failure counts).
+- C02 remains IMPLEMENTED / NATIVE BEHAVIOR UNVERIFIED. C03 new ordinary artwork REJECTED / REVERTED; no replacement visual redesign authorized. Keep broader CI stabilization release gate open. C04–C44 undecided.
 
 ### C01 approved intent and current boundaries
 
@@ -41,7 +42,7 @@ Solo testing: Studio → Showdown → Test in-game with scenario selector; `/due
 |---|---|---|---|---|---|
 | C01 | Cinematic Duel Introduction | Upgrade / high | Replace the old introduction with coordinated real character presentation, class-colored atmosphere, VS and seamless countdown transition. | Recognizable competitive presentation without forced camera movement. | CLOSED — SOLO VISUAL APPROVAL; COUNTDOWN AUTOMATED PASS; FULL VERIFICATION PENDING |
 | C02 | Duel Finale — Cinematic Camera | New / experimental | Optional native zoom inward on victory, outward on defeat, exclusively after confirmed ordinary duels. | Uses the real game world; yields to player input, no camera control during active combat. | IMPLEMENTED / UNTESTED |
-| C03 | Cinematic Victory & Defeat | Upgrade / high | Approved gold victory and silver-blue defeat artwork replaces ordinary result presentation, shared with C02. | Makes existing result card impactful; retains its ownership. | ORDINARY RESULT IMPLEMENTED / UNTESTED; REMAINING SCOPE UNDECIDED |
+| C03 | Cinematic Victory & Defeat | Upgrade / high | Approved gold victory and silver-blue defeat artwork replaces ordinary result presentation, shared with C02. | Makes existing result card impactful; retains its ownership. | NEW ART REJECTED / REVERTED; EXISTING RESULT RESTORED |
 | C04 | Duel Atmosphere | New / recommended | Subtle preparation, introduction and result overlays. | Consistent visual identity; unobtrusive and disabled during active combat by default. | IDEA / UNDECIDED |
 | C05 | Critical Health Effects | New / experimental | Health-sensitive vignette with optional class accents. | Communicates danger without looking away; respect accessibility and readable health restrictions. | IDEA / UNDECIDED |
 | C06 | Duel Moment Announcements | Upgrade / high | Distinct shared presentation for placements, rating records, promotions, tournament advancement and major achievements. | Highlights milestones without a duplicate notification system. | IDEA / UNDECIDED |
