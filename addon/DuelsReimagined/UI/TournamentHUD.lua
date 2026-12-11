@@ -369,7 +369,10 @@ end
 -- Private development view state: no registration, persistence, peer traffic
 -- or simulated detector events. Manual selection is NOT tournament proof.
 function B.CancelLocalSpectator()
+    if not localSpectator then return false end
     localSpectator=nil
+    if fixtureTimer then fixtureTimer:Cancel();fixtureTimer=nil end
+    return true
 end
 function B.StartLocalSpectator(mode)
     if not ns.Client.IsSupported() or editing or not SafeIdle()
@@ -391,6 +394,7 @@ function B.StartLocalSpectator(mode)
         end
         state.a,state.b=a,b
     elseif mode~="test" then return false,"Preview unavailable" end
+    B.CancelLocalSpectator()
     localSpectator=state
     ns.DuelHUD.Refresh()
     return true
@@ -399,10 +403,10 @@ function B.GetLocalSpectatorModel()
     local s=localSpectator
     if not s then return nil end
     if not SafeIdle() or ns.TournamentSession and ns.TournamentSession.IsActive() or Read(IsInInstance)~=false then
-        localSpectator=nil;return nil
+        B.CancelLocalSpectator();return nil
     end
     local now=Read(GetTime)
-    if type(now)~="number" or now<s.started then localSpectator=nil;return nil end
+    if type(now)~="number" or now<s.started then B.CancelLocalSpectator();return nil end
     local elapsed=math.floor(now-s.started)
     if s.mode=="watch" then
         return {owner="spectator",scope="OBSERVED",spectating=true,broadcast=true,key="local-spectator",
@@ -560,7 +564,7 @@ function B.HideShowdownPreview()
     end
 end
 function B.Hide()
-    localSpectator=nil
+    B.CancelLocalSpectator()
     shownModel=nil;observedUnits={}
     if fields then HideStrips(fields.left);HideStrips(fields.right) end
     if root and not editing then root:Hide() end
@@ -574,7 +578,7 @@ end
 function B.IsEditing() return editing==true end
 function B.LayoutSize() return W,H end
 function B.SetLayoutDraft(x,y,scale)
-    localSpectator=nil
+    B.CancelLocalSpectator()
     if not editing then
         StopFixtureTimer()
         ns.TournamentRegistration.CancelBroadcastFixture()
