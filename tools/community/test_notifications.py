@@ -5,7 +5,7 @@ def read(p): return (ROOT/p).read_text(encoding="utf-8")
 class NotificationTests(unittest.TestCase):
     def test_shared_card_and_effects_channel(self):
         u=read("UI/Notifications.lua")
-        for token in ('Audio.Play(warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration)','ns.Motion','ns.Presence.Subscribe','ns.DuelDetection.Subscribe',
+        for token in ('Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration)','ns.Motion','ns.Presence.Subscribe','ns.DuelDetection.Subscribe',
                       'GetNotificationAnchor','ns.NotificationContent.Insert(queue,snapshot)','PREVIEW: Addon update','Settings.SnoozeUpdate',
                       'ns.Footer.ShowReleaseLink','NotificationArt.png'):
             self.assertIn(token,u)
@@ -115,6 +115,22 @@ class NotificationTests(unittest.TestCase):
         self.assertIn('if not data then return nil end',u)
         self.assertIn('and ns.DuelCountdown.UsesCinematic(Context())',p)
         self.assertIn('if ns.DuelCountdown.UsesCinematic(context) and stage<3 then',p)
+
+    def test_preview_audio_cannot_take_live_ownership(self):
+        a,c,d,r,n=(read("Core/AudioPlayback.lua"),read("Core/CountdownAudio.lua"),read("UI/DuelCountdown.lua"),read("UI/DuelResult.lua"),read("UI/Notifications.lua"))
+        for owner in ("countdownPreview","resultPreview","notificationPreview"):
+            self.assertIn(owner+'={lane="main",priority=1',a)
+        self.assertIn('policy.sample or owner=="notification"',a)
+        self.assertIn('policies[primary.owner].sample',a)
+        self.assertIn('if not BeginStage(preview,owner)',c)
+        self.assertIn('if LiveResultHeld() then return false',d)
+        self.assertIn('PlayFight(preview==true,activeContext,true)',d)
+        self.assertIn('Play(stage,preview==true,activeContext,true)',d)
+        self.assertIn('if not data.live and R.BlocksNotifications() then return false',r)
+        self.assertIn('if R.BlocksNotifications() then return false',r)
+        self.assertIn('PlayResult(win and "victory" or "defeat",not data.live,true)',r)
+        self.assertIn('if sample then lastPreviewSound=now elseif warning',n)
+        self.assertIn('Audio.Stop("notificationPreview")',n)
 
     def test_original_promotion_sound_and_lifetime(self):
         import hashlib
