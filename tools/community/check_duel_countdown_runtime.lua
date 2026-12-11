@@ -677,7 +677,7 @@ do
     assert(ok and not started and calls==0 and why=="Cinematic camera is disabled.","explicit preview must honor saved camera setting")
     Close();Reset();prefs.duelFinaleCamera=true
     local ok,why,started=R.Preview("won",false,true)
-    assert(ok and started and why=="Camera zoom test started.")
+    assert(ok and started and why=="Camera preview started.")
     Step(8.5);Restored()
     assert(minZoom<5 and maxYaw>60 and minPitch==0 and maxPitch==0,"victory uses a deep push and one continuous orbit")
     assert(firstYawZoom and firstYawZoom>9.5,"orbit starts with the push, not after a tilt")
@@ -816,7 +816,7 @@ do
     prefs.duelFinaleCamera=true;speed=2;LiveResult("won","tournament")
     assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued and not R.GetDiagnosticResources().cameraActive)
     EndLive()
-    -- Explicit slash-style preview obeys the same movement grace; cancel
+    -- Explicit Studio in-game preview obeys the same movement grace; cancel
     -- while waiting before any visible frame or camera motion.
     speed=2;assert(R.Preview("won",false,true));Queued();assert(R.CancelPreview())
     MovementStopped();Step(1.7);assert(not resultRoot:IsShown() and calls==0)
@@ -824,109 +824,24 @@ do
     assert(R.GetDiagnosticResources().cameraActive and resultRoot:IsShown());Close();Reset()
     print("Duel Finale grace: PASS (moving result, both event orders, timeout fallback, combat expiry, challenge, preference, tournament and preview cancellation)")
 
-    -- Opacity mock: visibility methods deliberately fail if called by the
-    -- finale, including in combat. Alpha and inheritance are independent.
-    local resultEdge=DuelsReimaginedResultVignette
-    local oldShown,oldShow,oldHide=UIParent.SetShown,UIParent.Show,UIParent.Hide
-    local function GuardVisibility()error("finale must not change UIParent visibility")end
-    UIParent.SetShown=GuardVisibility;UIParent.Show=GuardVisibility;UIParent.Hide=GuardVisibility
-    SetUIVisibility=GuardVisibility
-    local blockAlpha=false
-    function UIParent:GetAlpha()return self.alpha or 1 end
-    function UIParent:SetAlpha(v)if not blockAlpha then self.alpha=v end end
-    local function OverlayAlpha(f)
-        function f:GetAlpha()return self.alpha or 1 end
-        function f:IsIgnoringParentAlpha()return self.ignoresAlpha==true end
-        function f:SetIgnoreParentAlpha(v)self.ignoresAlpha=v end
-        function f:IsProtected()return false end
-        function f:IsForbidden()return false end
-        function f:GetEffectiveAlpha()return self:GetAlpha()*(self.ignoresAlpha and 1 or UIParent:GetAlpha()) end
-    end
-    OverlayAlpha(resultRoot);OverlayAlpha(resultEdge)
-    resultEdge:SetIgnoreParentAlpha(true) -- preserve a pre-existing exemption
-    local baseline=.84
-    UIParent:SetAlpha(baseline)
-    local function HUDShown()
-        assert(UIParent:IsShown() and math.abs(UIParent:GetAlpha()-baseline)<.005,"original alpha restored")
-        assert(resultRoot.parent==UIParent and resultEdge.parent==UIParent,"overlay parents unchanged")
-        assert(not resultRoot:IsIgnoringParentAlpha() and resultEdge:IsIgnoringParentAlpha(),"original inheritance restored")
-        assert(not R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==0)
-    end
-    local function HUDDimmed()
-        assert(UIParent:IsShown() and UIParent:GetAlpha()>=.175 and UIParent:GetAlpha()<.20,"HUD remains shown and faintly visible")
-        assert(resultRoot:IsShown() and resultRoot:IsIgnoringParentAlpha() and resultEdge:IsIgnoringParentAlpha())
-        assert(resultRoot.parent==UIParent and resultEdge.parent==UIParent)
-        assert(math.abs(resultRoot:GetEffectiveAlpha()-resultRoot:GetAlpha())<.005,"result opacity independent")
-        assert(R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==1)
-    end
-    prefs.duelFinaleHideHUD=false
-    assert(R.Preview("won",false,true));Step(.7);HUDShown();Close();Reset()
-    prefs.duelFinaleHideHUD=true
+    -- Removed HUD experiment: the finale must never mutate game UI
+    -- visibility or alpha, regardless of an obsolete saved preference.
+    local savedAlpha,savedVisibility=UIParent.SetAlpha,UIParent.SetShown
+    local savedShow,savedHide=UIParent.Show,UIParent.Hide
+    local function GuardUI()error("finale must not mutate Blizzard UI")end
+    UIParent.SetAlpha=GuardUI;UIParent.SetShown=GuardUI
+    UIParent.Show=GuardUI;UIParent.Hide=GuardUI;SetUIVisibility=GuardUI
+    prefs.duelFinaleHideHUD=true -- deliberately obsolete input
+    prefs.duelFinaleCamera=true
     for _,outcome in ipairs({"won","lost"}) do
-        assert(R.Preview(outcome,false,true));Step(.2)
-        assert(UIParent:GetAlpha()<baseline and UIParent:GetAlpha()>.18,"fade is gradual")
-        Step(.5);HUDDimmed();Step(8.5);HUDShown();Close();Reset()
+        assert(R.Preview(outcome,false,true));Step(.7)
+        assert(R.GetDiagnosticResources().cameraActive and resultRoot:IsShown() and UIParent:IsShown())
+        Step(8.5);Close();Reset()
     end
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed();speed=2
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
-    HUDShown();assert(R.GetDiagnosticResources().cameraActive and not motor)
-    Step(8);assert(math.abs(zoom-10)<=.15);Close();Reset()
-    assert(R.Preview("lost",false,true));Step(.7);HUDDimmed();CameraZoomOut(.3)
-    HUDShown();assert(not R.GetDiagnosticResources().cameraActive);Close();Reset()
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed();combat=true
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    HUDShown();assert(not resultRoot:IsShown(),"restore while lockdown is still active")
-    Step(.2);HUDShown();combat=false;Close();Reset()
-    -- Combat before the fade completes must cancel stale tween writes.
-    assert(R.Preview("lost",false,true));Step(.2);combat=true
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    HUDShown();Step(1);HUDShown();combat=false;Close();Reset()
-    -- Model a client refusing alpha recovery: keep visibility and retry
-    -- the saved value on regen instead of attempting protected Show/Hide.
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed();combat=true;blockAlpha=true
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    assert(UIParent:IsShown() and UIParent:GetAlpha()>=.175 and R.GetDiagnosticResources().hudHidden==1)
-    blockAlpha=false;combat=false
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");HUDShown();Close();Reset()
-    assert(R.Preview("lost",false,true));Step(.7);HUDDimmed()
-    assert(R.CancelPreview());HUDShown();Close();Reset()
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
-    prefs.duelFinaleHideHUD=false;R.Refresh();HUDShown();Close();Reset()
-    prefs.duelFinaleHideHUD=true
-    GetCurrentKeyBoardFocus=function()return {} end
-    assert(R.Preview("lost",false,true));Step(.1);HUDShown()
-    GetCurrentKeyBoardFocus=nil;Step(.7);HUDDimmed()
-    GetCurrentKeyBoardFocus=function()return {} end;Step(.1);HUDShown()
-    GetCurrentKeyBoardFocus=nil;Close();Reset()
-    GetCurrentKeyBoardFocus=function()return {} end
-    assert(R.Preview("won",false,true));Step(1);HUDShown()
-    GetCurrentKeyBoardFocus=nil;Step(.7);HUDShown();Close();Reset()
-    ChatEdit_GetActiveWindow=function()return {HasFocus=function()return false end,IsShown=function()return true end} end
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
-    assert(R.CancelPreview());HUDShown();Close();Reset();ChatEdit_GetActiveWindow=nil
-    blockAlpha=true;assert(R.Preview("won",false,true));Step(.7);HUDShown();Close();Reset();blockAlpha=false
-    oldShown(UIParent,false);assert(R.Preview("lost",false,true));Step(.7)
-    assert(not UIParent:IsShown() and not R.GetDiagnosticResources().hudActive)
-    Close();assert(not UIParent:IsShown(),"do not reveal a manually hidden UI");oldShown(UIParent,true);Reset()
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
-    oldShown(UIParent,false);Step(.1)
-    assert(not UIParent:IsShown() and math.abs(UIParent:GetAlpha()-baseline)<.005)
-    oldShown(UIParent,true);HUDShown();Close();Reset()
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
-    UIParent:SetAlpha(.6);Step(.1)
-    baseline=.6;HUDShown();Close();Reset()
-    baseline=.84;UIParent:SetAlpha(baseline)
-    -- Independent timer must restore even if the shared driver never ticks.
-    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
-    Advance(now+6.1);HUDShown();Close();Reset()
-    prefs.reduceMotion=true
-    assert(R.Preview("won",false,true));Step(.7);HUDShown();Close();prefs.reduceMotion=false;Reset()
-    prefs.duelFinaleCamera=false
-    assert(R.Preview("lost",false,true));Step(.7);HUDShown();Close();Reset()
-    prefs.duelFinaleHideHUD=false
-    UIParent.SetShown=oldShown;UIParent.Show=oldShow;UIParent.Hide=oldHide
-    UIParent:SetAlpha(1);resultEdge:SetIgnoreParentAlpha(false);SetUIVisibility=nil
-    print("Duel Finale HUD: PASS (opacity only, overlay inheritance, combat and mid-fade cancellation, failed recovery retry, manual visibility, external alpha, focus, watchdog and settings)")
+    prefs.duelFinaleHideHUD=nil
+    UIParent.SetAlpha=savedAlpha;UIParent.SetShown=savedVisibility
+    UIParent.Show=savedShow;UIParent.Hide=savedHide;SetUIVisibility=nil
+    print("Duel Finale: no Blizzard UI mutation")
     GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
     IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
     MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
