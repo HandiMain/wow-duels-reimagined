@@ -117,7 +117,7 @@ local function HudSafe(frame)
     return true
 end
 local function RestoreHUD()
-    hud.active=false
+    hud.active=false;hud.request=nil;hud.requestUntil=nil
     -- Only restore frames we hid. If protection changed during the shot,
     -- retain the snapshot for the next out-of-combat event, not a busy loop.
     for f in pairs(hud.hidden) do
@@ -133,9 +133,17 @@ local function HideHUD(data)
     if S.Get("duelFinaleHideHUD")~=true or not camera.active or not CameraSafe()
         or not (data.live or data.cameraTest==true) or next(hud.hidden)
         or Read(UIParent.IsShown,UIParent)~=true then return end
-    -- Never conceal a HUD while the player is typing or already using a panel.
-    if Read(GetCurrentKeyBoardFocus) or Read(ChatEdit_GetActiveWindow)
-        or Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then return end
+    -- A slash preview may still own chat focus until its command returns.
+    -- Retry only during the first fraction of a second, never hide active input.
+    if Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then return end
+    if Read(GetCurrentKeyBoardFocus) or Read(ChatEdit_GetActiveWindow) then
+        local t=Now()
+        if t and t-camera.started<.45 then
+            hud.request=data;hud.requestUntil=camera.started+.45
+        end
+        return
+    end
+    hud.request=nil;hud.requestUntil=nil
     hud.active=true
     local function HideOne(f)
         if not hud.active or not camera.active or not CameraSafe() then return end
@@ -337,6 +345,11 @@ local function WatchCamera()
         RestoreHUD();StopCamera(true)
     end
     if not camera.active then return false end
+    if hud.request then
+        local request=hud.request
+        if camera.restoreAt or t>=hud.requestUntil then hud.request=nil;hud.requestUntil=nil
+        else HideHUD(request) end
+    end
     local elapsed=t-camera.started
     if not camera.restoreAt and elapsed>=1.45 and not camera.observed then EndCamera("blocked");return false end
     if not camera.restoreAt and elapsed>=3.65 then StopCamera(true) end
