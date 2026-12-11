@@ -733,7 +733,62 @@ do
     prefs.duelFinaleCamera=false;blocked=true
     assert(R.Preview("won",false,true));Step(1.6)
     assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and not motor)
-    Close()
+    Close();Reset()
+
+    -- Blizzard HUD mock: visible unprotected frames can be hidden, protected
+    -- frames and ancestors of protected children must stay usable.
+    local function HUDFrame(protected,shown,children)
+        local f=Frame(UIParent)
+        f.shown=shown
+        function f:IsVisible()return self.shown end
+        function f:IsProtected()return protected end
+        function f:IsForbidden()return false end
+        function f:GetChildren()return unpack(children or {}) end
+        return f
+    end
+    MinimapCluster=HUDFrame(false,true)
+    ObjectiveTrackerFrame=HUDFrame(false,true)
+    BuffFrame=HUDFrame(false,false)
+    MainMenuBar=HUDFrame(true,true)
+    TargetFrame=HUDFrame(false,true,{HUDFrame(true,true)})
+    local function HUDShown()
+        assert(MinimapCluster:IsShown() and ObjectiveTrackerFrame:IsShown(),"owned HUD frames return")
+        assert(not BuffFrame:IsShown() and MainMenuBar:IsShown() and TargetFrame:IsShown(),"original/secure states retained")
+        assert(not R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==0)
+    end
+    local function HUDHidden()
+        assert(not MinimapCluster:IsShown() and not ObjectiveTrackerFrame:IsShown())
+        assert(MainMenuBar:IsShown() and TargetFrame:IsShown() and not BuffFrame:IsShown())
+        assert(resultRoot:IsShown() and UIParent:IsShown(),"result and UIParent remain visible")
+        assert(R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==2)
+    end
+    prefs.duelFinaleHideHUD=false
+    assert(R.Preview("won",false,true));HUDShown();Close();Reset()
+    prefs.duelFinaleHideHUD=true
+    for _,outcome in ipairs({"won","lost"}) do
+        assert(R.Preview(outcome,false,true));HUDHidden()
+        Step(8.5);HUDShown();Close();Reset()
+    end
+    assert(R.Preview("won",false,true));HUDHidden();Step(1.0);speed=2
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
+    HUDShown();assert(R.GetDiagnosticResources().cameraActive and not motor)
+    Step(8);assert(math.abs(zoom-10)<=.15);Close();Reset()
+    assert(R.Preview("lost",false,true));HUDHidden();Step(1.0);CameraZoomOut(.3)
+    HUDShown();assert(not R.GetDiagnosticResources().cameraActive);Close();Reset()
+    assert(R.Preview("won",false,true));HUDHidden();combat=true
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
+    HUDShown();assert(not resultRoot:IsShown());combat=false;Close();Reset()
+    assert(R.Preview("lost",false,true));HUDHidden();assert(R.CancelPreview());HUDShown();Close();Reset()
+    assert(R.Preview("won",false,true));HUDHidden()
+    prefs.duelFinaleHideHUD=false;R.Refresh();HUDShown();Close();Reset()
+    prefs.duelFinaleHideHUD=true
+    GetCurrentKeyBoardFocus=function()return {} end
+    assert(R.Preview("lost",false,true));HUDShown();GetCurrentKeyBoardFocus=nil;Close();Reset()
+    prefs.reduceMotion=true
+    assert(R.Preview("won",false,true));HUDShown();Close();prefs.reduceMotion=false;Reset()
+    prefs.duelFinaleHideHUD=false
+    MinimapCluster=nil;ObjectiveTrackerFrame=nil;BuffFrame=nil;MainMenuBar=nil;TargetFrame=nil
+    print("Duel Finale HUD: PASS (opt-in, both results, original/secure states, movement, camera input, combat, cancel, toggle, keyboard focus, reduced motion)")
     GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
     IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
     MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
