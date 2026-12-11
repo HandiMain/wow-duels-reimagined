@@ -251,6 +251,15 @@ assert(V.PreviewCinematic("rivalry",false) and V.CancelCinematicPreview())
 assert(not root:IsShown())
 combat=true;assert(not V.PreviewCinematic("ranked",false));combat=false
 assert(not V.PreviewCinematic("invalid",false))
+-- Studio countdown world preview uses the same cancellation proxy.
+prefs.duelCountdownVisual=true
+assert(V.Preview(false,true) and root:IsShown() and Text("3"))
+assert(#UISpecialFrames==1 and control:IsShown())
+control:Hide();control.scripts.OnHide(control)
+assert(not root:IsShown() and V.GetDiagnosticResources().timers==0)
+assert(V.Preview(false,true) and V.CancelCinematicPreview())
+prefs.duelCountdownVisual=false;assert(not V.Preview(false,true))
+prefs.duelCountdownVisual=true
 count=#frames -- include the lazily built ranked, showdown and introduction presentation
 print("Ranked confrontation: PASS (simulated preview, observed identities, cached rating, candidate gate, tournament and neutral fallbacks, continuous three-second choreography, bounded exit, stage and cleanup)")
 print("Duel countdown: PASS (preview, observed countdown, fight timing, cancellation, reduced motion, disabled gate, bounded regions)")
@@ -828,7 +837,8 @@ do
     -- visibility or alpha, regardless of an obsolete saved preference.
     local savedAlpha,savedVisibility=UIParent.SetAlpha,UIParent.SetShown
     local savedShow,savedHide=UIParent.Show,UIParent.Hide
-    local function GuardUI()error("finale must not mutate Blizzard UI")end
+    local uiWrites=0
+    local function GuardUI()uiWrites=uiWrites+1;error("finale must not mutate Blizzard UI")end
     UIParent.SetAlpha=GuardUI;UIParent.SetShown=GuardUI
     UIParent.Show=GuardUI;UIParent.Hide=GuardUI;SetUIVisibility=GuardUI
     prefs.duelFinaleHideHUD=true -- deliberately obsolete input
@@ -838,6 +848,7 @@ do
         assert(R.GetDiagnosticResources().cameraActive and resultRoot:IsShown() and UIParent:IsShown())
         Step(8.5);Close();Reset()
     end
+    assert(uiWrites==0,"finale attempted to change Blizzard UI")
     prefs.duelFinaleHideHUD=nil
     UIParent.SetAlpha=savedAlpha;UIParent.SetShown=savedVisibility
     UIParent.Show=savedShow;UIParent.Hide=savedHide;SetUIVisibility=nil
