@@ -614,10 +614,11 @@ do
     local yaw,pitch,motor,rate,angularCalls=0,0,nil,0,0
     local minZoom,maxYaw,minYaw,maxPitch,minPitch=10,0,0,0,0
     local blocked=false
+    local zoomDuringOrbit=false
     local function Reset()
         zoom=10;aim=10;speed=0;mouse=false;conflict=false;calls=0
         yaw=0;pitch=0;motor=nil;rate=0;angularCalls=0
-        minZoom=10;maxYaw=0;minYaw=0;maxPitch=0;minPitch=0;blocked=false
+        minZoom=10;maxYaw=0;minYaw=0;maxPitch=0;minPitch=0;blocked=false;zoomDuringOrbit=false
     end
     GetCameraZoom=function()return zoom end
     CameraZoomIn=function(n)calls=calls+1;if not blocked then aim=math.max(0,aim-n*1.35) end end
@@ -640,6 +641,7 @@ do
         local count=math.floor(seconds/.05+.5)
         for i=1,count do
             local dz=aim-zoom
+            if motor=="yaw" and math.abs(dz)>.025 then zoomDuringOrbit=true end
             zoom=zoom+math.max(-.6,math.min(.6,dz))
             if motor=="yaw" then yaw=yaw+rate*.05 elseif motor=="pitch" then pitch=pitch+rate*.05 end
             minZoom=math.min(minZoom,zoom);maxYaw=math.max(maxYaw,yaw);minYaw=math.min(minYaw,yaw)
@@ -663,14 +665,16 @@ do
     assert(R.CameraAvailable())
     prefs.duelFinaleCamera=false;assert(R.Preview("won",false) and calls==0);Close()
     local ok,why,started=R.Preview("won",false,true)
-    assert(ok and started and calls==1 and prefs.duelFinaleCamera==false and why=="Camera zoom test started.")
+    assert(ok and started and prefs.duelFinaleCamera==false and why=="Camera zoom test started.")
     Step(8.5);Restored()
     assert(minZoom<5 and maxYaw>60 and minPitch< -5,"victory uses a deep push, tilt and meaningful orbit")
+    assert(zoomDuringOrbit and angularCalls<=6,"continuous push overlaps a held orbit without motor restarts")
     Close();Reset()
     prefs.duelFinaleCamera=true
-    assert(R.Preview("lost",false) and aim<10 and R.GetDiagnosticResources().cameraActive)
+    assert(R.Preview("lost",false) and R.GetDiagnosticResources().cameraActive)
     Step(8.5);Restored()
     assert(minZoom<6 and minYaw< -45 and maxPitch>5,"defeat uses a distinct tilt and opposite sweep")
+    assert(zoomDuringOrbit and angularCalls<=6,"defeat also overlaps held orbit and zoom")
     Close();Reset()
     assert(R.Preview("won",false));Step(2.1)
     assert(motor and angularCalls>0)
