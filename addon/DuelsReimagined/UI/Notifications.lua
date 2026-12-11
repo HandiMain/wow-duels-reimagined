@@ -118,7 +118,6 @@ end
 local qualification=CreateFrame("Frame",nil,promotion);qualification:SetAllPoints(promotion);qualification:Hide()
 local trophy=qualification:CreateTexture(nil,"OVERLAY");SmoothTexture(trophy)
 Position(trophy,qualification,62,54,76,76)
-ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
 local bracketLines={}
 for i,rect in ipairs({{31,54,22,2},{31,130,22,2},{51,54,2,78},{52,92,10,2},{137,92,10,2},{146,77,2,32},{147,77,12,2},{147,107,12,2}}) do
     local t=qualification:CreateTexture(nil,"ARTWORK")
@@ -266,6 +265,7 @@ local function Paint(m)
     for _,region in ipairs({rankArt,congrats,newRank,transition,ratingGain}) do Visible(region,ranked) end
     for _,region in ipairs({recordIcon,recordArrow,recordTitle,recordOld,recordNew,recordExtra}) do Visible(region,record) end
     if qualified then
+        ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
         Position(close,panel,WIDTH-29,8,23,23)
         rankCategory:SetText(content.Text(m.preview and "PREVIEW: Tournament advancement" or "TOURNAMENT ADVANCEMENT"))
         qualTitle:SetText(content.Text(m.advancement.label))
@@ -399,7 +399,16 @@ local function StopAudio()
 end
 function N.GetPreviewSoundPath(state)
     if not Settings.Get("notificationSounds") then return nil end
-    return state=="promotion" and PROMOTION_SOUND or state=="achievement" and ACHIEVEMENT_SOUND or state=="warning" and WARNING_SOUND or SOUND
+    if state=="record" then
+        local selected=Settings.Get("personalRecordNotificationSound")
+        if selected=="silent" then return nil end
+        return selected=="promotion" and PROMOTION_SOUND or selected=="update" and SOUND
+            or selected=="achievement" and ACHIEVEMENT_SOUND
+            or (ns.CountdownAudio and ns.CountdownAudio.ResolveRecordNotificationSound(selected))
+    end
+    return (state=="promotion" or state=="placement") and PROMOTION_SOUND
+        or (state=="achievement" or state=="legendary") and ACHIEVEMENT_SOUND
+        or state=="warning" and WARNING_SOUND or SOUND
 end
 local function Play()
     if shownSound or not Settings.Get("notificationSounds") then return end
@@ -1142,28 +1151,58 @@ function N.ShowInstanceNotice(kind)
     end
     return true
 end
--- Isolated, inert sample view: uses exactly the live art and Paint routine.
+-- One explicit sample factory for embedded and actual-position previews.
+-- No calls to the rank settlement, grant, record, or tournament producers.
+local function Sample(state)
+    local m={id="preview:studio:"..state,preview=true,title="New update available",body="Sample notification — not a real release."}
+    if state=="promotion" or state=="placement" then
+        local rules=ns.SeasonRules
+        m.kind="promotion";m.placement=state=="placement"
+        m.oldRank=rules.Rank(m.placement and 1000 or 2188,m.placement and 0 or rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
+        m.rating=m.placement and 1210 or 2212
+        m.newRank=rules.Rank(m.rating,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
+        m.gain=24;m.rankContext=m.placement and "Rank earned this season!" or "New season rating peak!"
+    elseif state=="record" then
+        m.kind="record";m.record={key="fastest",index=1,label="Shortest Victory",old=12.6,new=8.4};m.extra=2
+    elseif state=="achievement" or state=="legendary" then
+        local id=state=="legendary" and "thousand" or "first"
+        local row=ns.Achievements.Describe(id)
+        if not row then return nil end
+        local _,target,category=ns.Achievements.GetRequirement(id)
+        row.earned=true;row.target=target;row.category=category
+        m.kind="achievement";m.achievement=row
+        m.rewardText,m.rewardTarget=RewardText(row)
+    elseif state=="advancement" then
+        m.kind="tournament";m.advancement={label="Final qualified",round=3,total=3}
+        m.title=m.advancement.label;m.body="Sample notification — no tournament activity."
+    elseif state=="warning" then
+        m.kind="warning";m.title="Disputed result";m.body="Rating was not changed.";m.warningAction="history"
+    elseif state~="update" then return nil end
+    return m
+end
+function N.PreviewInGame(state,audible)
+    if not PREVIEW_ENABLED or not ready or type(state)~="string" then return false,"Preview unavailable" end
+    if Blocked() then return false,"Finish your duel or combat first" end
+    if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
+    if state=="record" and Settings.Get("personalRecordNotifications")~=true then return false,"Personal record notifications are disabled" end
+    if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
+    if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
+    local m=Sample(state)
+    if not m then return false,"Preview unavailable" end
+    m.previewSound=audible~=false
+    return Enqueue(m)
+end
+-- Isolated, inert sample view: uses exactly the live art and Pose routine.
 function N.CreateEmbedded(parent)
     local host=CreateFrame("Frame",nil,parent);host:SetSize(450,265);host:EnableMouse(false)
     local sample=CreateFrame("Frame",nil,host);sample:EnableMouse(false)
     sample:SetPoint("CENTER",host,"CENTER",0,-12)
     local view=NewNotificationView(sample,{})
-    local prior
+    local prior,m
     function host.Paint(state,p)
         if prior~=state then
-            local m={preview=true,title="New update available",body="Sample notification — not a real release."}
-            if state=="promotion" then
-                local rules=ns.SeasonRules
-                m.kind="promotion";m.oldRank=rules.Rank(2188,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
-                m.newRank=rules.Rank(2212,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS);m.gain=24;m.rating=2212;m.rankContext="New season rating peak!"
-            elseif state=="achievement" then
-                local data=ns.Achievements.Evaluate({scope="SIMULATED",matches={{id="preview",kind="standard",outcome="won"}}})
-                for _,row in ipairs(data.rows) do
-                    if row.id=="first" and row.earned then m.kind="achievement";m.achievement=row;m.rewardText=RewardText(row);break end
-                end
-            elseif state=="warning" then
-                m.kind="warning";m.title="Disputed result";m.body="Rating was not changed.";m.warningAction="history"
-            end
+            m=Sample(state)
+            if not m then return end
             local width=m.kind=="warning" and WARN_WIDTH or WIDTH
             local height=m.kind=="warning" and WARN_BODY or m.kind=="achievement" and ACH_BODY or BODY
             local extension=m.kind=="warning" and WARN_EXTENSION or m.kind=="achievement" and ACH_CONNECTOR-ACH_OVERLAP or CONNECTOR
@@ -1171,12 +1210,16 @@ function N.CreateEmbedded(parent)
             view.panel:SetSize(width,height);view.panel:ClearAllPoints();view.panel:SetPoint("TOPLEFT",sample,"TOPLEFT")
             view.Paint(m);prior=state
         end
+        if not m then return end
         local v=p or 1
-        view.glow:SetAlpha(state=="update" and .85*v or 0)
-        view.rankHeaderGlow:SetAlpha(state=="promotion" and .82*v or 0)
-        view.rankHalo:SetAlpha(state=="promotion" and .68*v or 0)
-        view.achGlow:SetAlpha(state=="achievement" and .85*v or 0)
-        sample:SetAlpha(v)
+        local alpha=Settings.Get("reduceMotion") and 1 or math.min(1,v*4)
+        local rank=m.kind=="promotion" or m.kind=="record" or m.advancement
+        view.glow:SetAlpha(m.kind==nil and .85*alpha or 0)
+        view.rankHeaderGlow:SetAlpha(rank and .82*alpha or 0)
+        view.rankHalo:SetAlpha(rank and .68*alpha or 0)
+        view.achGlow:SetAlpha(m.kind=="achievement" and .85*alpha or 0)
+        view.Pose(m,math.max(0,(v-.2)/.8))
+        sample:SetAlpha(alpha)
     end
     return host
 end
