@@ -395,7 +395,10 @@ local function Hide()
 end
 local function Clear()
     StopTimer();Hide()
-    if ns.CountdownAudio then ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
+    if ns.CountdownAudio then
+        if preview then ns.CountdownAudio.Stop("countdownPreview")
+        else ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
+    end
     cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
     activeContext="countdown"
     rankedPreview,rankedEntrance,versusData=nil,nil,nil
@@ -1060,7 +1063,7 @@ Tick=function()
         -- Don't play an old fight cue after a long frame stall or reload.
         if remaining<-.5 then Clear();return end
         shown="FIGHT!";ShowStage(shown,.90)
-        local duration=previewAudio~=false and ns.CountdownAudio and ns.CountdownAudio.PlayFight(false,activeContext)
+        local duration=previewAudio~=false and ns.CountdownAudio and ns.CountdownAudio.PlayFight(preview==true,activeContext,true)
         fightUntil=duration and now+duration+.05 or nil
         Arm(.94)
         return
@@ -1072,7 +1075,7 @@ Tick=function()
     if shown~=stage then
         shown=stage
         ShowStage(tostring(stage),math.min(.95,nextIn))
-        if previewAudio~=false and ns.CountdownAudio then ns.CountdownAudio.Play(stage,false,activeContext) end
+        if previewAudio~=false and ns.CountdownAudio then ns.CountdownAudio.Play(stage,preview==true,activeContext,true) end
     end
     Arm(nextIn)
 end
@@ -1147,7 +1150,11 @@ local function ShowPreviewControl()
     end
     previewControl:Show()
 end
+local function LiveResultHeld()
+    return ns.DuelResult and ns.DuelResult.BlocksNotifications and Read(ns.DuelResult.BlocksNotifications)==true
+end
 local function StartPreview(final,audible,studio)
+    if LiveResultHeld() then return false,"Wait for the duel result to finish." end
     if not ready or not ns.Client.IsSupported() or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Preview unavailable" end
     local s=ns.DuelDetection.GetSnapshot()
     if Read(InCombatLockdown)~=false or s.state~="idle" or s.active or s.challenge then return false,"Finish combat or your duel first" end
@@ -1173,6 +1180,7 @@ function V.Preview(audible,studio)
     return StartPreview(false,audible,studio)
 end
 function V.PreviewRanked()
+    if LiveResultHeld() then return false,"Wait for the duel result to finish." end
     if not ready or layoutDraft or not Settings.GetCountdown("ranked","duelCountdownVisual") or not ns.Client.IsSupported()
         or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Countdown unavailable." end
     local snap=ns.DuelDetection.GetSnapshot()
@@ -1187,6 +1195,7 @@ end
 -- Fullscreen solo test uses the same stage clock, renderer and audio owner.
 -- No detector injection, storage, network, rating or achievement calls.
 function V.PreviewCinematic(scenario,audible)
+    if LiveResultHeld() then return false,"Wait for the duel result to finish." end
     if not SCENARIOS[scenario] or not ready or layoutDraft or not ns.Client.IsSupported()
         or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Preview unavailable" end
     local s=ns.DuelDetection.GetSnapshot()
@@ -1227,6 +1236,7 @@ SetupShowdown=function(round)
     showdownTitle:SetAlpha(1);showdownEmblem:SetAlpha(1);showdownTitle:Show();showdownEmblem:Show()
 end
 function V.PreviewShowdown(round,finish)
+    if LiveResultHeld() then return false,"Wait for the duel result to finish." end
     if not ready or layoutDraft or tournamentFinish or not Settings.GetCountdown("showdown","duelCountdownVisual") or
         not ns.Client.IsSupported() or not C_Timer or not C_Timer.NewTimer then return false,"Countdown unavailable."end
     local s=ns.DuelDetection.GetSnapshot()
