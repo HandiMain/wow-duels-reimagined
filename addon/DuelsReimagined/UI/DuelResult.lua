@@ -92,7 +92,9 @@ local hudNames={
     "MultiBarRight","MultiBarLeft","MultiBar5","MultiBar6","MultiBar7",
     "StanceBar","StanceBarFrame","PetActionBar","PetActionBarFrame",
     "PlayerFrame","TargetFrame","FocusFrame","TargetFrameToT","FocusFrameToT",
-    "MinimapCluster","BuffFrame","DebuffFrame","ObjectiveTrackerFrame","QuestWatchFrame",
+    "MinimapCluster","Minimap","MinimapBackdrop","MinimapZoneTextButton","MinimapZoneText",
+    "BuffFrame","DebuffFrame","TemporaryEnchantFrame","ObjectiveTrackerFrame","QuestWatchFrame",
+    "QuestTimerFrame","DurabilityFrame","TicketStatusFrame",
     "MicroMenuContainer","MicroButtonAndBagsBar","BagsBar","MainMenuBarBackpackButton",
     "StatusTrackingBarManager","MainStatusTrackingBarContainer","SecondaryStatusTrackingBarContainer",
     "PlayerCastingBarFrame","CastingBarFrame","GeneralDockManager",
@@ -136,24 +138,41 @@ local function HideHUD(data)
         or Read(UIParent.IsShown,UIParent)~=true then return end
     -- A slash preview may still own chat focus until its command returns.
     -- Retry only during the first fraction of a second, never hide active input.
-    if Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then return end
-    if Read(GetCurrentKeyBoardFocus) or Read(ChatEdit_GetActiveWindow) then
+    if Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then
+        camera.hudResult="menu";return
+    end
+    local function ActiveFocus(f)
+        if not f then return false end
+        -- Some clients return a chat edit box even when it has no focus.
+        -- Do not hide actual text input; ignore a demonstrably inactive box.
+        return Read(f.HasFocus,f)~=false and Read(f.IsShown,f)~=false
+    end
+    if ActiveFocus(Read(GetCurrentKeyBoardFocus)) or ActiveFocus(Read(ChatEdit_GetActiveWindow)) then
+        camera.hudResult="focus"
         local t=Now()
-        if t and t-camera.started<.45 then
-            hud.request=data;hud.requestUntil=camera.started+.45
+        if t and t-camera.started<.8 then
+            hud.request=data;hud.requestUntil=camera.started+.8
         end
         return
     end
     hud.request=nil;hud.requestUntil=nil
     hud.active=true
+    local candidates,protected,hidden,failed=0,0,0,0
+    local seen={}
     local function HideOne(f)
         if not hud.active or not camera.active or not CameraSafe() then return end
-        if not f or f==UIParent or f==root or f==edge or hud.hidden[f]
+        if not f or f==UIParent or f==root or f==edge or hud.hidden[f] or seen[f]
             or Read(f.IsShown,f)~=true or Read(f.IsVisible,f)~=true
-            or type(f.Hide)~="function" or type(f.Show)~="function" or not HudSafe(f) then return end
+            or type(f.Hide)~="function" or type(f.Show)~="function" then return end
+        seen[f]=true;candidates=candidates+1
+        if not HudSafe(f) then protected=protected+1;return end
         hud.hidden[f]=true
         pcall(f.Hide,f)
-        if Read(f.IsShown,f)==true then hud.hidden[f]=nil end
+        if Read(f.IsShown,f)==false then hidden=hidden+1
+        else
+            failed=failed+1
+            if Read(f.IsShown,f)==true then hud.hidden[f]=nil end
+        end
     end
     for _,name in ipairs(hudNames) do HideOne(_G[name]) end
     for i=1,math.min(10,tonumber(NUM_CHAT_WINDOWS) or 10) do
@@ -162,6 +181,7 @@ local function HideHUD(data)
         HideOne(_G["ChatFrame"..i.."ButtonFrame"])
     end
     if not next(hud.hidden) then hud.active=false end
+    camera.hudResult=string.format("%d/%d; protected=%d; failed=%d",hidden,candidates,protected,failed)
 end
 local function CameraCall(fn,...)
     if type(fn)~="function" then return false end
@@ -250,7 +270,10 @@ local function EndCamera(reason,external)
             no_zoom_observed="No camera zoom change was observed.",restore_failed="Camera restoration failed.",restore_unsafe="Camera restoration skipped for safety.",
             blocked="Camera zoom did not change; check distance limits or camera conflicts."}
         local measured=Number(saved) and Number(actual) and string.format(" (%.2f -> %.2f)",saved,actual) or ""
-        DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: "..Tr(messages[camera.status] or messages.interrupted)..measured)
+        local source=external or camera.movementSource
+        local report=source and (" ["..source.."]") or ""
+        DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: "..Tr(messages[camera.status] or messages.interrupted)..measured..report)
+        if camera.hudResult then DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: HUD "..camera.hudResult) end
     end
 end
 local function StopCamera(restore,reason,external)
@@ -274,7 +297,7 @@ end
 local function YieldMovement(external)
     RestoreHUD()
     if not camera.active or camera.movementYield then return end
-    camera.movementYield=true
+    camera.movementYield=true;camera.movementSource=external or "movement"
     if not CameraSafe(true,true) then EndCamera("interrupted",external);return end
     -- Mouse steering and native motor stops can accompany character movement.
     -- Keep the saved distance; never reverse yaw while the player steers.
@@ -285,6 +308,7 @@ local movementInputs={MoveForwardStart=true,MoveBackwardStart=true,
     StrafeLeftStart=true,StrafeRightStart=true,TurnLeftStart=true,TurnRightStart=true,
     JumpOrAscendStart=true,ToggleAutoRun=true,MouselookStart=true,
     CameraOrSelectOrMoveStart=true,TurnOrActionStart=true,
+    MoveViewLeftStart=true,MoveViewRightStart=true,MoveViewUpStart=true,MoveViewDownStart=true,
     MoveViewLeftStop=true,MoveViewRightStop=true,MoveViewUpStop=true,MoveViewDownStop=true}
 local function CameraHooks()
     if camera.hooked then return true end
@@ -425,7 +449,8 @@ local function StartCamera(data)
     camera.active=true;camera.original=original;camera.started=t;camera.test=test
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
-    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
+    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil;camera.movementSource=nil
+    camera.hudResult=S.Get("duelFinaleHideHUD")==true and "not started" or nil
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
     M.Watch(camera.key,1/30,WatchCamera)
