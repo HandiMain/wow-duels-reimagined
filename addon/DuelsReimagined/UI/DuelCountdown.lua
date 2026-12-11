@@ -162,7 +162,9 @@ local function ResetLayers(style,value,config,context)
             local tone=({.18,.32,.48,.72,1})[i]
             f:SetTextColor(color[1]*tone,color[2]*tone,color[3]*tone)
         else f:SetTextColor(unpack(gold[i])) end
-        f:SetAlpha(style=="minimal" and i<5 and 0 or 1)
+        -- The integrated number is a clean face and one shallow shadow,
+        -- rather than the old five stacked extrusions under sans-serif fonts.
+        f:SetAlpha((style=="minimal" and i<5 or style=="showdownArcane" and i<4) and 0 or 1)
     end
     if color then front:SetShadowColor(color[1]*.2,color[2]*.2,color[3]*.2,1)
     else front:SetShadowColor(.27,.095,.015,1) end
@@ -550,6 +552,7 @@ local VS_ENERGY="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownEnergy
 local VS_BACKDROP="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownBackdrop.tga"
 local VS_RUNES="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownRunes.tga"
 local VS_FLOW="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownFlow.tga"
+local VS_FINISH="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownFinishArt.tga"
 local function Clamp01(v)return math.max(0,math.min(1,v))end
 local function Smooth(v)v=Clamp01(v);return v*v*(3-2*v)end
 -- Absolute detector-clock pose, shared by live and embedded scenes.
@@ -592,6 +595,14 @@ local function BuildVersus()
         if ok==false and path then tex:Hide() end
         return tex
     end
+    local function Finish(parent,layer,cell,w,h,x,y,sub)
+        local tex=Texture(parent,layer,VS_FINISH,w,h,x,y,sub)
+        local u,v=(cell%2)*.5,math.floor(cell/2)*.5
+        local pad=.5/512
+        tex:SetTexCoord(u+pad,u+.5-pad,v+pad,v+.5-pad)
+        tex:SetBlendMode("BLEND")
+        return tex
+    end
     local function Soft(parent,layer,w,h,x,y,r,g,b,alpha)
         local tex=Texture(parent,layer,VS_SOFT,w,h,x,y)
         tex:SetVertexColor(r,g,b,1);tex:SetAlpha(alpha)
@@ -601,11 +612,13 @@ local function BuildVersus()
     -- Blizzard's UI; the game world and action controls remain available.
     f.backdrop=Texture(f,"BACKGROUND",VS_BACKDROP,1260,610,0,-12)
     f.backdrop:SetBlendMode("BLEND")
-    local title=Text(f,"",18,0,178,370,23,{1,.85,.58},"Fonts\\MORPHEUS.TTF")
-    local subtitle=Text(f,"",11,0,157,370,16,{.93,.80,.58})
+    local title=Text(f,"",22,0,183,400,29,{1,.88,.62},"Fonts\\MORPHEUS.TTF")
+    local subtitle=Text(f,"",12,0,145,410,19,{.93,.80,.58})
+    f.titleRule=Finish(f,"ARTWORK",1,330,32,0,164)
+    f.titleRule:SetAlpha(.88)
     local detail=Text(f,"",11,0,-183,400,17,{.85,.78,.62},"Fonts\\ARIALN.TTF")
     f.title,f.subtitle,f.detail=title,subtitle,detail
-    local swords=Texture(f,"ARTWORK",VS_EMBLEMS,35,35,0,209)
+    local swords=Texture(f,"ARTWORK",VS_EMBLEMS,38,38,0,216)
     swords:SetTexCoord(.5/512,127.5/512,.5/512,127.5/512)
     f.swords=swords
     -- Separate central rune halves, glow, original VS and collision sparks.
@@ -615,7 +628,11 @@ local function BuildVersus()
     f.center=center
     f.core=Soft(center,"BACKGROUND",222,222,0,18,.065,.028,.009,.78)
     f.logoGlow=Soft(center,"ARTWORK",174,164,0,18,1,.50,.12,.22)
-    f.logoGlow:SetBlendMode("ADD")
+    f.logoGlow:SetBlendMode("BLEND")
+    f.collision=Finish(center,"BACKGROUND",0,300,215,0,18,2)
+    f.collision:SetAlpha(.48)
+    f.numberHalo=Finish(center,"BACKGROUND",0,135,105,0,-110,1)
+    f.numberHalo:SetAlpha(.44)
     f.halves={}
     for i=1,2 do
         local tex=Texture(center,"ARTWORK",VS_RUNES,106,212,i==1 and -53 or 53,18)
@@ -627,12 +644,16 @@ local function BuildVersus()
     local loaded=logo:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownVS.png")
     vsText:SetShown(loaded==false);logo:SetShown(loaded~=false)
     f.vsText,f.logo=vsText,logo
-    f.impact=Soft(center,"OVERLAY",220,78,0,18,1,.62,.18,0)
-    f.impact:SetBlendMode("ADD")
+    f.impact=Finish(center,"OVERLAY",3,220,78,0,18,2)
+    f.impact:SetAlpha(0)
+    f.join=Finish(center,"OVERLAY",0,218,58,0,-11,1)
+    f.join:SetAlpha(.50)
     f.particles={}
     for i=1,12 do
         local spark=center:CreateTexture(nil,"OVERLAY",nil,3)
-        spark:SetColorTexture(1,.75,.32,1);spark:SetBlendMode("ADD")
+        spark:SetTexture(VS_FINISH)
+        spark:SetTexCoord(.5+.5/512,1-.5/512,.5+.5/512,1-.5/512)
+        spark:SetBlendMode("BLEND")
         spark:SetSize(3,3);spark:Hide();f.particles[i]=spark
     end
     local sides={}
@@ -643,7 +664,10 @@ local function BuildVersus()
         local shade=Texture(side,"BACKGROUND",VS_BACKDROP,560,455,0,18)
         shade:SetBlendMode("BLEND");shade:SetAlpha(.70)
         local haze=Soft(side,"BACKGROUND",490,380,0,38,1,1,1,.36)
-        haze:SetBlendMode("ADD")
+        haze:SetBlendMode("BLEND")
+        local heroLight=Finish(side,"BACKGROUND",0,280,300,0,98,2)
+        local pedestal=Finish(side,"ARTWORK",2,290,92,0,10,1)
+        heroLight:SetAlpha(.28);pedestal:SetAlpha(.62)
         local rune=Texture(side,"BORDER",VS_RUNES,350,350,0,56)
         rune:SetBlendMode("ADD")
         local energy=Texture(side,"ARTWORK",VS_ENERGY,566,410,-direction*8,4)
@@ -673,9 +697,11 @@ local function BuildVersus()
         if i==2 then plateArt:SetTexCoord(1,0,0,1) end
         -- A second extracted magic layer crosses the plate's rim, below
         -- all live text and emblems but in front of the model.
-        local front=Texture(plate,"ARTWORK",VS_FLOW,566,300,-direction*8,45)
+        local front=Texture(plate,"ARTWORK",VS_FLOW,566,300,-direction*8,23)
         front:SetBlendMode("BLEND")
         if i==2 then front:SetTexCoord(1,0,0,1) end
+        local rimGlint=Finish(plate,"ARTWORK",3,110,24,-direction*110,72,2)
+        local lowerGlint=Finish(plate,"ARTWORK",3,74,16,direction*96,-65,2)
         local icon=plate:CreateTexture(nil,"OVERLAY")
         icon:SetSize(32,32);icon:SetPoint("CENTER",plate,"CENTER",direction*113,43)
         local name=Text(plate,"",30,-direction*10,44,260,36,{1,.89,.64},"Fonts\\MORPHEUS.TTF")
@@ -689,10 +715,10 @@ local function BuildVersus()
             badge=ns.CompetitiveUI.CreateRankEmblem(plate,47,false)
             badge:SetPoint("CENTER",plate,"CENTER",-82,-45);badge:Hide()
         end
-        local hint=Text(plate,"",10,0,-94,200,15,{.86,.80,.68},"Fonts\\ARIALN.TTF")
         sides[i]={frame=side,shade=shade,haze=haze,rune=rune,energy=energy,front=front,
+            heroLight=heroLight,pedestal=pedestal,rimGlint=rimGlint,lowerGlint=lowerGlint,
             plate=plate,plateArt=plateArt,portrait=portrait,rim=rim,icon=icon,
-            name=name,class=class,rating=rating,rankLabel=rankLabel,badge=badge,hint=hint,line=line}
+            name=name,class=class,rating=rating,rankLabel=rankLabel,badge=badge,line=line}
     end
     function f.ReleaseModels()
         for _,side in ipairs(sides) do
@@ -712,15 +738,21 @@ local function BuildVersus()
         f.center:SetAlpha((.16+.84*reveal)*(1-release))
         f.logo:SetSize(150+18*impact+8*entry,150+18*impact+8*entry)
         f.core:SetAlpha(.74+.12*impact)
-        f.logoGlow:SetAlpha(.20+.25*impact)
+        f.logoGlow:SetAlpha(.28+.26*impact)
+        local breathe=reduced and 0 or .045*math.sin(p*4)
+        f.collision:SetAlpha((.68+.26*impact+breathe)*charge)
+        f.join:SetAlpha((.48+.38*impact)*charge)
+        f.numberHalo:SetAlpha((.54+.15*impact)*charge)
+        f.numberHalo:ClearAllPoints()
+        f.numberHalo:SetPoint("CENTER",center,"CENTER",0,-110+72*release)
         f.impact:SetSize(150+120*impact,50+40*impact)
-        f.impact:SetAlpha(reduced and 0 or .78*impact)
+        f.impact:SetAlpha(reduced and 0 or .91*impact)
         for i,half in ipairs(f.halves) do
             local pulse=reduced and 0 or .09*math.sin(p*4+i)
             half:SetAlpha((.68+.20*impact+pulse)*charge)
         end
         f.title:SetAlpha(alpha);f.subtitle:SetAlpha(alpha);f.detail:SetAlpha(alpha)
-        f.swords:SetAlpha(alpha)
+        f.swords:SetAlpha(alpha);f.titleRule:SetAlpha(.88*alpha)
         for i,side in ipairs(sides) do
             local dir=i==1 and -1 or 1
             local drift=reduced and 0 or math.sin(p*2.7+i)*7
@@ -729,15 +761,19 @@ local function BuildVersus()
             side.frame:SetScale(.90+.10*entry-.08*release+settle)
             side.frame:SetAlpha(.35+.65*reveal)
             side.plate:SetAlpha(.25+.75*reveal)
-            side.haze:SetAlpha((.28+.18*impact)*charge)
-            side.rune:SetAlpha((.46+.19*impact)*charge)
+            side.haze:SetAlpha((.34+.18*impact)*charge)
+            side.heroLight:SetAlpha((.30+.16*impact+breathe)*charge)
+            side.pedestal:SetAlpha((.66+.18*impact)*charge)
+            side.rimGlint:SetAlpha((.72+.21*impact+breathe)*charge)
+            side.lowerGlint:SetAlpha((.54+.21*impact-breathe)*charge)
+            side.rune:SetAlpha((.42+.18*impact)*charge)
             if side.rune.SetRotation then side.rune:SetRotation(dir*(reduced and 0 or p*.62)) end
             side.energy:ClearAllPoints()
             side.energy:SetPoint("CENTER",side.frame,"CENTER",-dir*(8+26*(1-entry)+drift),4+drift*.45)
             side.energy:SetAlpha((.90+.10*impact)*charge)
             side.front:ClearAllPoints()
-            side.front:SetPoint("CENTER",side.plate,"CENTER",-dir*(8+drift*1.6),45)
-            side.front:SetAlpha((.88+.12*impact)*charge)
+            side.front:SetPoint("CENTER",side.plate,"CENTER",-dir*(8+drift*1.6),23)
+            side.front:SetAlpha((.73+.18*impact)*charge)
         end
         for i,spark in ipairs(f.particles) do
             local q=Clamp01((p-.40)/.42)
@@ -745,7 +781,7 @@ local function BuildVersus()
             local distance=18+(85+(i%3)*16)*q
             if not reduced and q>0 and q<1 then
                 spark:ClearAllPoints();spark:SetPoint("CENTER",center,"CENTER",math.cos(a)*distance,18+math.sin(a)*distance*.65)
-                spark:SetSize(2+(i%3)*2,2+(i%2));spark:SetAlpha((1-q)^2*.85);spark:Show()
+                spark:SetSize(12+(i%3)*7,12+(i%3)*7);spark:SetAlpha((1-q)^2*.92);spark:Show()
             else spark:Hide() end
         end
         if release>=1 then f:Hide() else f:Show() end
@@ -791,7 +827,9 @@ local function PaintModel(side,data)
     if not side.model then
         local ok,model=pcall(CreateFrame,"PlayerModel",nil,side.frame)
         if not ok or not model then return end
-        model:SetSize(290,306);model:SetPoint("CENTER",side.frame,"CENTER",0,91)
+        -- Taller render area gives the head more clearance; the plate
+        -- covers the lower body instead of showing an unsupported full figure.
+        model:SetSize(320,370);model:SetPoint("CENTER",side.frame,"CENTER",0,64)
         model:SetFrameLevel(side.frame:GetFrameLevel()+2);model:EnableMouse(false)
         model:Hide();side.model=model
     end
@@ -804,8 +842,8 @@ local function PaintModel(side,data)
         -- methods are cosmetic and cannot invalidate a loaded model.
         if model.SetCamera then pcall(model.SetCamera,model,0) end
         if model.RefreshCamera then pcall(model.RefreshCamera,model) end
-        if model.SetPortraitZoom then pcall(model.SetPortraitZoom,model,.18) end
-        if model.SetCamDistanceScale then pcall(model.SetCamDistanceScale,model,1.08) end
+        if model.SetPortraitZoom then pcall(model.SetPortraitZoom,model,.34) end
+        if model.SetCamDistanceScale then pcall(model.SetCamDistanceScale,model,1.04) end
         if model.SetFacing then pcall(model.SetFacing,model,side.direction or 0)
         elseif model.SetRotation then pcall(model.SetRotation,model,side.direction or 0) end
         if model.SetPosition then pcall(model.SetPosition,model,0,0,0) end
@@ -845,7 +883,6 @@ local function PaintVersus(data)
         PaintPortrait(side.icon,{class=v.class})
         side.direction=i==1 and -.14 or .14
         PaintModel(side,v)
-        side.hint:SetText(v.modelHint or "")
         local label=class and (VS_NAMES[class] or class:sub(1,1)..class:sub(2):lower()) or "Class unknown"
         side.class:SetText(Tr(label))
         side.rating:SetText(v.rating and tostring(v.rating) or "")
@@ -854,8 +891,12 @@ local function PaintVersus(data)
         local color=VS_COLORS[class] or {1,.72,.35}
         side.shade:SetVertexColor(1,1,1,1)
         side.haze:SetVertexColor(color[1]*.65,color[2]*.65,color[3]*.65,1)
+        side.heroLight:SetVertexColor(color[1],color[2],color[3],1)
+        side.pedestal:SetVertexColor(.22+.78*color[1],.22+.78*color[2],.22+.78*color[3],1)
+        side.rimGlint:SetVertexColor(.36+.64*color[1],.36+.64*color[2],.36+.64*color[3],1)
+        side.lowerGlint:SetVertexColor(.36+.64*color[1],.36+.64*color[2],.36+.64*color[3],1)
         side.energy:SetVertexColor(color[1],color[2],color[3],1)
-        side.front:SetVertexColor(color[1],color[2],color[3],1)
+        side.front:SetVertexColor(.18+.82*color[1],.18+.82*color[2],.18+.82*color[3],1)
         side.rune:SetVertexColor(color[1],color[2],color[3],1)
         versus.halves[i]:SetVertexColor(color[1],color[2],color[3],1)
         side.frame:SetAlpha(1)
@@ -931,7 +972,12 @@ local function ShowStage(value,seconds)
         showdownTitle:SetAlpha(data and 0 or 1);showdownEmblem:SetAlpha(data and 0 or 1)
     end
     previewLabel:ClearAllPoints()
-    if data then previewLabel:SetPoint("CENTER",root,"CENTER",0,-198)
+    if data then
+        previewLabel:SetPoint("CENTER",root,"CENTER",0,-198)
+        if previewScenario then
+            local sample=data[2] and data[2].modelHint
+            previewLabel:SetText(Tr("SHOWDOWN PREVIEW - SIMULATED")..(sample and "  ·  "..sample or ""))
+        end
     else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
     previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()

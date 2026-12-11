@@ -127,6 +127,9 @@ end
 assert(art["ShowdownPlate.tga"]==2 and art["ShowdownEnergy.tga"]==2 and art["ShowdownFlow.tga"]==2)
 assert(art["ShowdownRunes.tga"]==4 and art["ShowdownVS.png"]==1)
 assert(art["ShowdownBackdrop.tga"]==3 and not art["ShowdownEnergy.png"] and not art["ShowdownPlate.png"])
+-- Four distinct atlas cells supply the ceremonial divider, collision,
+-- grounding, rim glints and pooled sparks; no new animation clock.
+assert(art["ShowdownFinishArt.tga"]==25)
 assert(#classTints==2 and classTints[1][3]>classTints[1][1] and classTints[2][1]>classTints[2][3])
 local a,b,c,i,e=V.CinematicPose(0,false,false);assert(a==0 and b==0 and c==0 and e>0)
 a,b,c,i=V.CinematicPose(.48,false,false);assert(a==1 and b==0 and c==1 and i>.9)
