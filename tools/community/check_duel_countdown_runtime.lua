@@ -695,7 +695,24 @@ do
     assert(aim==userAim and calls==interruptedCalls,"manual camera input must win")
     Reset();assert(R.Preview("won",false));Step(2.1);speed=2
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
+    assert(R.GetDiagnosticResources().cameraActive and not motor,"walking stops orbit but retains zoom recovery")
+    local walkedYaw=yaw;local walkedAngularCalls=angularCalls
+    Step(8)
+    assert(not R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().cameraStatus=="finished")
+    assert(math.abs(zoom-10)<=.15 and math.abs(aim-10)<=.15,"zoom returns while the player keeps walking")
+    assert(yaw==walkedYaw and angularCalls==walkedAngularCalls,"no forced turning during movement")
+    Close();Reset()
+    assert(R.Preview("lost",false));Step(2.1);speed=2
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
+    CameraZoomIn(.3);local manualAim=aim;local manualCalls=calls
     assert(not R.GetDiagnosticResources().cameraActive and not motor)
+    Close();assert(aim==manualAim and calls==manualCalls,"manual zoom overrides walking recovery")
+    Reset()
+    assert(R.Preview("won",false));Step(4);speed=2
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
+    assert(R.GetDiagnosticResources().cameraActive and not motor,"walking during return stops reverse orbit")
+    Step(8)
+    assert(not R.GetDiagnosticResources().cameraActive and math.abs(zoom-10)<=.15)
     Close();Reset()
     assert(R.Preview("lost",false));Step(2.1);combat=true
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
@@ -721,7 +738,7 @@ do
     IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
     MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
     MoveViewLeftStop=nil;MoveViewRightStop=nil;MoveViewUpStop=nil;MoveViewDownStop=nil
-    print("Duel Finale camera: PASS (delayed mock zoom, continuous orbit, adaptive deep zoom recovery, cancellation, movement, combat, reduce motion, conflict)")
+    print("Duel Finale camera: PASS (delayed mock zoom, continuous orbit, adaptive deep zoom recovery, walking recovery and manual override, cancellation, movement, combat, reduce motion, conflict)")
 end
 
 -- Result audio is an extension of the same catalogue/handle. Actual result
