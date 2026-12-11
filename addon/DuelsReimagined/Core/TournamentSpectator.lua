@@ -59,8 +59,11 @@ local function Encode(p,nonce,previousEvent,previousMatch)
     if not Whole(m.wins[1],0,need) or not Whole(m.wins[2],0,need) then return nil end
     local aName,bName=p.names[m.a],p.names[m.b]
     if not Text(aName,128) or not Text(bName,128) then return nil end
-    local status=previous and (m.winner==m.a and "A" or m.winner==m.b and "B" or nil)
-        or (p.held or b.state=="disputed") and "H" or "R"
+    local status
+    if previous then
+        status=m.winner==m.a and "A" or m.winner==m.b and "B" or nil
+        if status and m.forfeit then status="F"..status end
+    else status=(p.held or b.state=="disputed") and "H" or "R" end
     if not status then return nil end
     local packets={
         table.concat({"H",nonce,e.id,m.id,e.draft.name,m.round,#b.rounds,b.bestOf,m.wins[1],m.wins[2],status},"|"),
@@ -91,7 +94,7 @@ local function Decode(parts,owner,selfGuid)
     local status=h[11]
     if status=="A" then if x~=need or y>=need then return nil end
     elseif status=="B" then if y~=need or x>=need then return nil end
-    elseif status=="R" or status=="H" then if x>=need or y>=need then return nil end
+    elseif status=="R" or status=="H" or status=="FA" or status=="FB" then if x>=need or y>=need then return nil end
     else return nil end
     local remaining=n-r
     return {scope="PUBLIC_SPECTATOR",owner="public-spectator",spectating=true,broadcast=true,
@@ -99,7 +102,8 @@ local function Decode(parts,owner,selfGuid)
         round=remaining==0 and "Final" or remaining==1 and "Semifinal" or remaining==2 and "Quarterfinal" or "Round of "..2^(remaining+1),
         bestOf=best,game=math.min(best,x+y+1),score=x,opponentScore=y,
         leftGuid=a[3],rightGuid=b[3],left=a[4],right=b[4],canPlay=false,
-        confirmedWinner=status=="A" and a[4] or status=="B" and b[4] or nil,
+        confirmedWinner=(status=="A" or status=="FA") and a[4] or (status=="B" or status=="FB") and b[4] or nil,
+        forfeit=status=="FA" or status=="FB",
         status=status=="H" and "Match on hold" or "Organizer snapshot"}
 end
 local function Refresh()
@@ -221,7 +225,10 @@ function P.RunCodecSelfTest()
     p.held=true;assert(Decode(Parts(Encode(p,"1-2")),host,"Player-1-VIEW").status=="Match on hold")
     m.state="done";m.winner=a;m.wins={2,0}
     assert(Decode(Parts(Encode(p,"1-3",p.event.id,m.id)),host,"Player-1-VIEW").confirmedWinner=="One")
-    assert(Encode(p,"1-4")[1]=="N|1-4")
+    m.forfeit={reason="withdrawn"};m.wins={1,0}
+    local forfeited=assert(Decode(Parts(Encode(p,"1-4",p.event.id,m.id)),host,"Player-1-VIEW"))
+    assert(forfeited.forfeit and forfeited.confirmedWinner=="One" and forfeited.score==1)
+    assert(Encode(p,"1-5")[1]=="N|1-5")
     p.role="player";assert(not Encode(p,"1-5"))
     return true
 end
