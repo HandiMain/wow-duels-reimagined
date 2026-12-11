@@ -417,7 +417,7 @@ local resultVignette=AddToggle(resultCard,"combatvisuals","duelResultVignette","
 resultCard.finaleCamera=AddToggle(resultCard,"combatvisuals","duelFinaleCamera","Cinematic camera",
     "Optional cinematic camera movement after a duel. Stops for combat, movement or camera input.",-159,false)
 resultCard.finaleHUD=AddToggle(resultCard,"combatvisuals","duelFinaleHideHUD","Hide interface during duel finale",
-    "Temporarily hide safe Blizzard HUD elements during the cinematic. Protected controls remain visible.",-193,false)
+    "Hide the game interface during the cinematic. Press Alt+Z to bring it back if needed.",-193,false)
 local victorySounds=AddToggle(resultCard,"combatvisuals","duelVictorySounds","Victory sounds",
     "Play a sound when the victory banner appears.",-161,false)
 local defeatSounds=AddToggle(resultCard,"combatvisuals","duelDefeatSounds","Defeat sounds",
