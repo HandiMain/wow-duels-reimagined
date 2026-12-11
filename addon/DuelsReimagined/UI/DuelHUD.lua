@@ -1396,10 +1396,12 @@ function H.Refresh()
             tournamentUnsubscribe=ns.DuelDetection.Subscribe(function(s)
                 if s.state~="idle" or s.active or s.challenge or ns.TournamentSession and ns.TournamentSession.IsActive() then H.ScheduleTournamentRefresh() end
             end)
-            for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do f:RegisterEvent(e) end
+            for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do f:RegisterEvent(e) end
             for _,e in ipairs({"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_CONNECTION","GROUP_ROSTER_UPDATE"}) do pcall(f.RegisterEvent,f,e) end
             f:SetScript("OnEvent",function(_,e,unit,castGUID,spellID)
-                if e=="UI_SCALE_CHANGED" or e=="DISPLAY_SIZE_CHANGED" then B.Relayout();if ns.Notifications then ns.Notifications.Reanchor() end
+                if e=="PLAYER_LEAVING_WORLD" then
+                    if B.ClearWorldMarkers then B.ClearWorldMarkers() end
+                elseif e=="UI_SCALE_CHANGED" or e=="DISPLAY_SIZE_CHANGED" then B.Relayout();if ns.Notifications then ns.Notifications.Reanchor() end
                 elseif e=="NAME_PLATE_UNIT_REMOVED" then
                     if not Secret(unit) and type(unit)=="string" then B.RefreshObservedHealth(nil,unit) end
                 elseif e=="NAME_PLATE_UNIT_ADDED" or e=="PLAYER_TARGET_CHANGED" or e=="PLAYER_FOCUS_CHANGED" or e=="UPDATE_MOUSEOVER_UNIT"
@@ -1407,7 +1409,10 @@ function H.Refresh()
                 elseif e=="UNIT_HEALTH" or e=="UNIT_MAXHEALTH" or e=="UNIT_AURA" or e=="UNIT_ABSORB_AMOUNT_CHANGED" or e:find("POWER",1,true) or e:find("SPELLCAST",1,true) then
                     if not Secret(unit) and type(unit)=="string" then B.RefreshObservedHealth(unit,nil,e,spellID) end
                 else
-                    if e=="PLAYER_REGEN_DISABLED" or e=="PLAYER_ENTERING_WORLD" then B.CancelLocalSpectator() end
+                    if e=="PLAYER_REGEN_DISABLED" or e=="PLAYER_ENTERING_WORLD" then
+                        if B.ClearWorldMarkers then B.ClearWorldMarkers() end
+                        B.CancelLocalSpectator()
+                    end
                     H.Refresh()
                 end
             end)
