@@ -225,6 +225,7 @@ function B.New(parent,action,refresh)
     local empty=Label(list,19,C.muted,"CENTER")
     local note=Label(list,15,C.muted,"CENTER")
     local query=Action(list,false,18)
+    local watch=Action(list,false,18)
     local detail=Detail(f)
     local selected,filterKey,offset,confirmation,lastModel="","all",0,nil,nil
     local D={}
@@ -251,7 +252,7 @@ function B.New(parent,action,refresh)
         if lastModel~=model.context then confirmation=nil;lastModel=model.context end
         local confirmed=e and confirmation==e.id..":"..tostring(e.ad.revision)
         local left=wide and math.floor((base-12)*.51) or base;local right=wide and base-left-12 or base
-        local h=DetailHeight(e,right);local listH=510
+        local h=DetailHeight(e,right);local listH=560
         local top=wide and 78 or 132
         local total=top+(wide and math.max(h,listH) or listH+12+h)
         f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
@@ -272,6 +273,8 @@ function B.New(parent,action,refresh)
         Text(empty,list,24,105,left-48,112,Tr(#(model.rows or {})>0 and "No tournaments match this filter." or "No tournaments discovered."))
         At(query,list,30,450,left-60,40)
         Bind(query,"Find Target's Tournament",model.canQuery,"Join the organizer's group outside combat.",function()action("query")end)
+        At(watch,list,30,502,left-60,40)
+        Bind(watch,model.watching and "Stop Watching" or "Watch Target's Tournament",model.canWatch,"Target the organizer outside combat.",function()action("watch")end)
         -- Keep the search action clear of the last row, including narrow windows.
         note:SetShown(#entries==0)
         Text(note,list,14,232,left-28,130,model.feedback~="" and model.feedback or "Target an organizer in your group, then find their tournament.",C.muted,13)
