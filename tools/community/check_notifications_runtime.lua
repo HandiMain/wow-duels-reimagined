@@ -592,6 +592,89 @@ do
     print("C06 milestone presentation: PASS (eight sample types, sound sync, eligibility, baseline and confirmed qualification deduplication)")
 end
 
+-- Ascension effects use a fixed pool per view. Inspect real renderer
+-- regions at intermediate phases, then drive the actual live queue through
+-- a mid-celebration combat interruption. No game state is written.
+do
+    local function IsFX(f)
+        return f.texture and (f.texture:find("ProfileEffectGlow.tga",1,true)
+            or f.texture:find("BoundaryHalo.tga",1,true)
+            or f.texture:find("ProfileEffectSpark.tga",1,true)
+            or f.texture:find("ProfileEffectArc.tga",1,true))
+    end
+    local function CountFX(first,last,asset)
+        local n=0
+        for i=first,last do
+            local f=frames[i]
+            if IsFX(f) and f:IsShown() and (not asset or f.texture:find(asset,1,true)) then n=n+1 end
+        end
+        return n
+    end
+    local first=#frames+1
+    local sample=N.CreateEmbedded(UIParent)
+    local last=#frames
+    local function Rest()
+        assert(CountFX(first,last)==0,"transient FX leaked")
+    end
+    assert(math.abs(N.GetPreviewDuration("promotion")-2.12)<.001)
+    assert(math.abs(N.GetPreviewDuration("placement")-2.52)<.001)
+    sample.Paint("promotion",.43)
+    assert(CountFX(first,last,"ProfileEffectSpark.tga")==12)
+    sample.Paint("placement",.43)
+    assert(CountFX(first,last,"ProfileEffectSpark.tga")==16)
+    sample.Paint("legendary",.43)
+    assert(CountFX(first,last,"ProfileEffectSpark.tga")==16)
+    sample.Paint("achievement",.43);Rest()
+    sample.Paint("warning",.43);Rest()
+    sample.Paint("record",.60);assert(CountFX(first,last)>0)
+    prefs.reduceMotion=true;sample.Paint("record",.61);Rest()
+    prefs.reduceMotion=false
+    sample.Paint("advancement",.55);assert(CountFX(first,last)>0)
+    sample.scripts.OnHide(sample);Rest()
+    local count=#frames
+    for _=1,10 do
+        for _,state in ipairs({"promotion","placement","record","legendary","advancement","warning"}) do
+            sample.Paint(state,.45);sample.Paint(state,.72);sample.Paint(state,1);Rest()
+        end
+    end
+    assert(#frames==count,"FX pool grows on replay")
+
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;prefs.notificationSounds=true
+    hud:Show();hud.scripts.OnShow();now=1100
+    local value,stop=ns.Motion.Value,ns.Motion.Stop
+    local pending={}
+    ns.Motion.Value=function(key,from,to,seconds,apply)
+        if seconds==1.8 or seconds==2.2 then
+            pending[key]={apply=apply,seconds=seconds,started=now}
+        else value(key,from,to,seconds,apply) end
+    end
+    ns.Motion.Stop=function(key)pending[key]=nil;stop(key)end
+    local function Phase(p)
+        local key,t=next(pending)
+        assert(key and t,"missing celebration tween")
+        now=t.started+t.seconds*p
+        t.apply(key,p)
+    end
+    assert(N.PreviewInGame("promotion",false) and card:IsShown())
+    Phase(.46);assert(CountFX(1,first-1)>0)
+    combat=true;fire("PLAYER_REGEN_DISABLED")
+    assert(not card:IsShown() and CountFX(1,first-1)==0 and not next(pending))
+    combat=false;fire("PLAYER_REGEN_ENABLED")
+    assert(card:IsShown() and CountFX(1,first-1)==0 and not next(pending),"combat resume replayed FX")
+    expiry[#expiry].fn();flush()
+    assert(not card:IsShown())
+    now=1120;assert(N.PreviewInGame("legendary",false))
+    Phase(.46);assert(CountFX(1,first-1)>0)
+    prefs.reduceMotion=true;N.Refresh()
+    assert(CountFX(1,first-1)==0 and not next(pending))
+    prefs.reduceMotion=false
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    ns.Motion.Value=value;ns.Motion.Stop=stop
+    assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
+    print("C06 ascension FX: PASS (bounded pool, rarity, eight states, mid-animation reduced motion, combat cancellation and no replay)")
+end
+
 -- Deferred result wakes are one-shot and failed scheduling releases the latch.
 do
     local after=C_Timer.After
