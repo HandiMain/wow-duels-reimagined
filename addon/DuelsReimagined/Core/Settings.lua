@@ -198,7 +198,8 @@ local boolDefaults = {
     duelFightSounds = true,
     duelResultVisual = true,
     duelResultVignette = true,
-    duelFinaleCamera = false, -- Optional native zoom; never forced in combat.
+    duelFinaleCamera = false, -- Optional native camera; never forced in combat.
+    duelFinaleHideHUD = false, -- Optional temporary Blizzard HUD concealment.
     duelVictorySounds = true,
     duelDefeatSounds = true,
     warGamesConsent = false,
@@ -1899,7 +1900,7 @@ function Settings.Set(key, value)
     elseif key=="duelVictorySounds" or key=="duelDefeatSounds" then
         if ns.CountdownAudio then ns.CountdownAudio.Stop(key=="duelVictorySounds" and "victory" or "defeat") end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key=="duelResultVisual" or key=="duelResultVignette" or key=="duelFinaleCamera" then
+    elseif key=="duelResultVisual" or key=="duelResultVignette" or key=="duelFinaleCamera" or key=="duelFinaleHideHUD" then
         if ns.DuelResult then ns.DuelResult.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key=="duelIntroLighting" then
