@@ -1,6 +1,23 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Watch Target's Tournament"]="Stebėti pasirinkto organizatoriaus turnyrą",
+    ["Stop Watching"]="Baigti stebėjimą",
+    ["Target the organizer outside combat."]="Pasirink organizatorių, kai nesi kovoje.",
+    ["Watch the targeted tournament organizer."]="Stebėti pasirinkto organizatoriaus turnyrą.",
+    ["Stop watching or testing."]="Baigti stebėjimą arba bandymą.",
+    ["Tournament spectator unavailable right now."]="Šiuo metu turnyro stebėjimas nepasiekiamas.",
+    ["Target the tournament organizer."]="Pasirink turnyro organizatorių.",
+    ["Organizer address unavailable."]="Organizatoriaus adresas nepasiekiamas.",
+    ["Tournament spectator request unavailable."]="Nepavyko išsiųsti turnyro stebėjimo užklausos.",
+    ["Waiting for the organizer's featured match."]="Laukiama organizatoriaus pasirinktos dvikovos.",
+    ["Tournament spectator connection ended."]="Turnyro stebėjimo ryšys nutrūko.",
+    ["Organizer snapshot"]="Organizatoriaus duomenys",
+    ["ORGANIZER REPORTED"]="ORGANIZATORIAUS DUOMENYS",
+    ["%s wins by forfeit"]="%s laimi varžovui pasitraukus",
+    ["Stopped watching."]="Stebėjimas baigtas.",
+    ["Stop watching the tournament first."]="Pirmiausia baik turnyro stebėjimą.",
+    ["Effects"]="Poveikiai",
     ["Start a simulated tournament spectator match."]="Pradėti bandomąją turnyro stebėjimo dvikovą.",
     ["Restart the simulated spectator match."]="Iš naujo pradėti bandomąją dvikovą.",
     ["Observe two manually selected players (target and focus)."]="Stebėti du pasirinktus žaidėjus (taikinį ir fokusą).",
