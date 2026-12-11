@@ -104,7 +104,12 @@ end
 Register("spectate test","Competition","Start a simulated tournament spectator match.",SpectatorCommand("test"))
 Register("spectate replay","Competition","Restart the simulated spectator match.",SpectatorCommand("test"))
 Register("spectate watch","Competition","Observe two manually selected players (target and focus).",SpectatorCommand("watch"))
-Register("spectate stop","Competition","Stop the local spectator test.",function()
+Register("spectate tournament","Competition","Watch the targeted tournament organizer.",function()
+    if not SafeOpen() then return end
+    local ok,why=ns.TournamentSpectator.Start();Tell(L(why or "Tournament spectator unavailable right now."))
+end)
+Register("spectate stop","Competition","Stop watching or testing.",function()
+    if ns.TournamentSpectator.Stop() then return end
     if ns.TournamentHUD.CancelLocalSpectator() then ns.DuelHUD.Refresh() end
 end)
 
