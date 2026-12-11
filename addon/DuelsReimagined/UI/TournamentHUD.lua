@@ -374,15 +374,25 @@ function B.CancelLocalSpectator()
     if fixtureTimer then fixtureTimer:Cancel();fixtureTimer=nil end
     return true
 end
+-- Pure visual tests do not depend on the normal widget preference or
+-- on knowing whether outdoor duels are allowed in the current zone.
+local function LocalSpectatorBlock(mode)
+    if not ns.Client.IsSupported() then return "Unsupported client." end
+    if editing or ns.EditMode and ns.EditMode.IsActive() then return "Finish editing your layout first." end
+    if not SafeIdle() then return "Duel detector is not idle. Finish any duel or challenge first." end
+    if ns.TournamentSession and ns.TournamentSession.IsActive() then return "Close your active tournament session before testing." end
+    if ns.TournamentRegistration.PreviewHasBracket() then return "Close the tournament rehearsal first." end
+    if ns.ShowdownUI and ns.ShowdownUI.IsActive() then return "Close the Showdown preview first." end
+    if ns.SpectatorBroadcast and ns.SpectatorBroadcast.IsLive() then return "Leave War Games spectating first." end
+    if mode=="watch" then
+        if ns.Settings.Get("duelHUDEnabled")~=true then return "Enable the Duel Widget before watching live." end
+        if Read(IsInInstance)~=false then return "Live observation requires an outdoor zone." end
+    end
+end
 function B.StartLocalSpectator(mode)
-    if not ns.Client.IsSupported() or editing or not SafeIdle()
-        or ns.Settings.Get("duelHUDEnabled")~=true
-        or ns.TournamentSession and ns.TournamentSession.IsActive()
-        or ns.TournamentRegistration.PreviewHasBracket()
-        or ns.ShowdownUI and ns.ShowdownUI.IsActive()
-        or ns.SpectatorBroadcast and ns.SpectatorBroadcast.IsLive()
-        or ns.EditMode and ns.EditMode.IsActive()
-        or Read(IsInInstance)~=false then return false,"Finish your duel or tournament session first." end
+    if mode~="test" and mode~="watch" then return false,"Preview unavailable" end
+    local why=LocalSpectatorBlock(mode)
+    if why then return false,why end
     local now=Read(GetTime)
     if type(now)~="number" or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Preview unavailable" end
     local state={mode=mode,started=now}
@@ -397,14 +407,15 @@ function B.StartLocalSpectator(mode)
     B.CancelLocalSpectator()
     localSpectator=state
     ns.DuelHUD.Refresh()
+    if localSpectator~=state or not ns.DuelHUD.IsTournamentHUDActive() or not root or not root:IsShown() then
+        B.CancelLocalSpectator();return false,"Spectator display could not open."
+    end
     return true
 end
 function B.GetLocalSpectatorModel()
     local s=localSpectator
     if not s then return nil end
-    if not SafeIdle() or ns.TournamentSession and ns.TournamentSession.IsActive() or Read(IsInInstance)~=false then
-        B.CancelLocalSpectator();return nil
-    end
+    if LocalSpectatorBlock(s.mode) then B.CancelLocalSpectator();return nil end
     local now=Read(GetTime)
     if type(now)~="number" or now<s.started then B.CancelLocalSpectator();return nil end
     local elapsed=math.floor(now-s.started)
