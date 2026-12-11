@@ -616,8 +616,11 @@ do
     local function Rest()
         assert(CountFX(first,last)==0,"transient FX leaked")
     end
-    assert(math.abs(N.GetPreviewDuration("promotion")-2.12)<.001)
-    assert(math.abs(N.GetPreviewDuration("placement")-2.52)<.001)
+    assert(math.abs(N.GetPreviewDuration("promotion")-3.32)<.001)
+    assert(math.abs(N.GetPreviewDuration("placement")-4.32)<.001)
+    assert(math.abs(N.GetPreviewDuration("record")-2.12)<.001)
+    assert(math.abs(N.GetPreviewDuration("legendary")-2.52)<.001)
+    assert(math.abs(N.GetPreviewDuration("warning")-1.82)<.001)
     sample.Paint("promotion",.43)
     assert(CountFX(first,last,"ProfileEffectSpark.tga")==12)
     sample.Paint("placement",.43)
@@ -625,7 +628,9 @@ do
     sample.Paint("legendary",.43)
     assert(CountFX(first,last,"ProfileEffectSpark.tga")==16)
     sample.Paint("achievement",.43);Rest()
-    sample.Paint("warning",.43);Rest()
+    sample.Paint("warning",.43);assert(CountFX(first,last)>0)
+    sample.Paint("warning",1);Rest()
+    prefs.reduceMotion=true;sample.Paint("warning",.45);Rest();prefs.reduceMotion=false
     sample.Paint("record",.60);assert(CountFX(first,last)>0)
     prefs.reduceMotion=true;sample.Paint("record",.61);Rest()
     prefs.reduceMotion=false
@@ -645,7 +650,7 @@ do
     local value,stop=ns.Motion.Value,ns.Motion.Stop
     local pending={}
     ns.Motion.Value=function(key,from,to,seconds,apply)
-        if seconds==1.8 or seconds==2.2 then
+        if seconds==1.8 or seconds==2.2 or seconds==3 or seconds==4 or seconds==1.5 then
             pending[key]={apply=apply,seconds=seconds,started=now}
         else value(key,from,to,seconds,apply) end
     end
@@ -669,6 +674,13 @@ do
     prefs.reduceMotion=true;N.Refresh()
     assert(CountFX(1,first-1)==0 and not next(pending))
     prefs.reduceMotion=false
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;now=1140
+    assert(N.PreviewInGame("warning",false) and card:IsShown())
+    Phase(.25);assert(CountFX(1,first-1)>0)
+    Phase(.50);Phase(.75)
+    Phase(1);assert(CountFX(1,first-1)==0,"warning pulse did not settle")
+    expiry[#expiry].fn();flush();assert(not card:IsShown())
     prefs.notificationEnabled=false;N.Refresh();flush()
     ns.Motion.Value=value;ns.Motion.Stop=stop
     assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
