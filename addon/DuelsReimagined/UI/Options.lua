@@ -268,24 +268,24 @@ end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
     "Use your selected EllesmereUI interface font.", -61, true, function()return Theme.IsAvailable()end)
-local autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
+behaviorCard.autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
-local reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
+behaviorCard.reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
     "Shorten or skip UI animation while retaining visual feedback.", -119, false)
 typographyCard.diagnosticHistoryRow=AddToggle(typographyCard,"interface","diagnosticHistoryEnabled","Keep local diagnostics",
     "Keep recent technical counts on this device. Nothing is sent; turning this off clears them.",-119,false)
-local hudEnabledRow=AddToggle(hudCard,"widget","duelHUDEnabled","Show Duel Widget",
+hudCard.hudEnabledRow=AddToggle(hudCard,"widget","duelHUDEnabled","Show Duel Widget",
     "Show the independent duel companion, separate from the floating access icon.",-90,false)
-local hudLockRow=AddToggle(hudCard,"widget","duelHUDLocked","Lock position",
+hudCard.hudLockRow=AddToggle(hudCard,"widget","duelHUDLocked","Lock position",
     "Prevent moving the duel companion by its header.",-119,false)
 hudCard.growthRow=AddToggle(hudCard,"widget","duelHUDGrowUp","Grow upward",
     "Expand above the bottom edge instead of below the top edge.",-149,false)
 hudCard.familiarRow=AddToggle(hudCard,"widget","duelHUDFamiliar","Familiar opponents",
     "Show your local head-to-head history when targeting a previously dueled player.",-178,false)
-local hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
+hudCard.hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
-local instanceRow=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Hide the Duel Widget in dungeons, raids, battlegrounds and arenas; restore it when you leave.",-210,false)
-local preparationRow=AddToggle(preparationCard,"widget","prepEnabled","Enable preparation checks","Automatically check relevant buffs, pets, health, mana and equipment before dueling. Click a supported reminder to cast outside combat.",-90,false)
+hudCard.instanceRow=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Hide the Duel Widget in dungeons, raids, battlegrounds and arenas; restore it when you leave.",-210,false)
+preparationCard.preparationRow=AddToggle(preparationCard,"widget","prepEnabled","Enable preparation checks","Automatically check relevant buffs, pets, health, mana and equipment before dueling. Click a supported reminder to cast outside combat.",-90,false)
 local boundaryRows={}
 boundaryRows[1]=AddToggle(boundaryCard,"widget","boundaryEnabled","Enable boundary assistant","Guide you during ordinary outdoor duels.",-90,false)
 boundaryRows[2]=AddToggle(boundaryCard,"widget","boundaryCompass","Attach compass to widget","Off: move the independent compass during preview. Its position is saved.",-120,false)
@@ -711,15 +711,15 @@ do
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
-            Sub(typographyCard,"Window Behavior"),E(autoPeekRow),E(reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(notificationsCard.featureHints),
+            Sub(typographyCard,"Window Behavior"),E(behaviorCard.autoPeekRow),E(behaviorCard.reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(notificationsCard.featureHints),
             Sub(typographyCard,"Support"),E(typographyCard.diagnosticHistoryRow),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
-        {card=hudCard,entries={Sub(hudCard,"Duel Widget"),E(hudEnabledRow),E(hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
-            E(hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(instanceRow),
-            Sub(hudCard,"Duel Preparation"),E(preparationRow)}},
+        {card=hudCard,entries={Sub(hudCard,"Duel Widget"),E(hudCard.hudEnabledRow),E(hudCard.hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
+            E(hudCard.hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(hudCard.instanceRow),
+            Sub(hudCard,"Duel Preparation"),E(preparationCard.preparationRow)}},
         {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
             E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail)}},
