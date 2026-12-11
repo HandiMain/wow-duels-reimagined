@@ -54,7 +54,7 @@ class NotificationTests(unittest.TestCase):
     def test_milestone_celebrations_use_shared_view_and_queue(self):
         u,c,p=(read("UI/Notifications.lua"),read("UI/NotificationContent.lua"),read("UI/OptionsPreview.lua"))
         for marker in ('local function Pose(m,p)', 'oldRankArt.Paint(m.oldRank)',
-                       'liveView.Pose(m,v)', 'view.Pose(m,math.max(0,(v-.2)/.8))',
+                       'liveView.Pose(m,p)', 'view.Pose(m,Clamp((elapsed-.32)/math.max(.01,duration-.32)))',
                        'ns.NotificationContent.Intensity(m)', 'ns.NotificationContent.Advancements(p)',
                        'advancementSeen[win.id]=true', 'return Enqueue(m)',
                        'current.preview and current.previewSound==false'):
@@ -69,6 +69,24 @@ class NotificationTests(unittest.TestCase):
             self.assertIn(marker,p)
         for marker in ('UIParent:SetAlpha', 'SetUIVisibility', 'C_Timer.NewTicker', 'SendAddonMessage'):
             self.assertNotIn(marker,u)
+
+    def test_ascension_effects_share_bounded_pose_and_cleanup(self):
+        u,p=read("UI/Notifications.lua"),read("UI/OptionsPreview.lua")
+        for marker in ('local function EffectsPose(m,p,level)', 'local function StopFX()', 'for i=1,16 do',
+                       'level==3 and 16 or 12', 'EffectsPose(m,p,level)',
+                       'fx:EnableMouse(false)', 'if fx.SetClipsChildren then fx:SetClipsChildren(true) end',
+                       'liveView.StopFX()', 'if current then liveView.Pose(current,1) end',
+                       'rankArt:SetScale(rank and (1+.13*pop) or 1)',
+                       'recordValue:SetScale(record and 1+.12*pop or 1)',
+                       'function N.GetPreviewDuration(state)', 'local duration=CelebrationDuration(m)'):
+            self.assertIn(marker,u)
+        self.assertIn('ns.Notifications.GetPreviewDuration(state)',p)
+        self.assertIn('if level<2 or p>=1 or Settings.Get("reduceMotion") then StopFX();return end',u)
+        for marker in ('BoundaryHalo.tga','ProfileEffectGlow.tga','ProfileEffectSpark.tga','ProfileEffectArc.tga'):
+            self.assertIn(marker,u)
+            self.assertTrue((ROOT/"Media/Skin"/marker).is_file())
+        self.assertNotIn('CreateAnimationGroup(',u)
+        self.assertNotIn('C_Timer.NewTicker',u)
 
     def test_original_promotion_sound_and_lifetime(self):
         import hashlib
