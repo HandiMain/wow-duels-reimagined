@@ -83,122 +83,6 @@ local function CameraSafe(allowMoving,allowMouse)
     local snap=Read(ns.DuelDetection.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
 end
--- Cinematic HUD opacity only. Reference: Cinematic 2.1.48 (sapo),
--- Profiles/ShowMe.lua; independent duel-specific implementation.
--- Never change UIParent visibility, parenting, input or secure state.
-local hud={key={},active=false,frames={}}
-local function AlphaMatches(a,b)
-    return Number(a) and Number(b) and math.abs(a-b)<.005
-end
-local function WriteHUDAlpha(value)
-    -- Intentionally NOT gated on combat: emergency alpha recovery must be
-    -- attempted immediately, without a protected visibility change.
-    return type(UIParent.SetAlpha)=="function" and pcall(UIParent.SetAlpha,UIParent,value)
-        and AlphaMatches(Read(UIParent.GetAlpha,UIParent),value)
-end
-local function RestoreHUD()
-    hud.active=false;hud.returning=false;hud.request=nil;hud.requestUntil=nil
-    M.Stop(hud.key)
-    if hud.deadline then hud.deadline:Cancel();hud.deadline=nil end
-    -- Restore the actual previous alpha, not an assumed 1. If native
-    -- recovery fails, retain the snapshot for a safe retry on regen.
-    if hud.alpha~=nil then
-        if AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.alpha) or WriteHUDAlpha(hud.alpha) then
-            hud.alpha=nil
-        else
-            camera.hudResult="alpha restore pending"
-        end
-    end
-    for f,ignored in pairs(hud.frames) do
-        if Read(f.IsIgnoringParentAlpha,f)==ignored or
-            (pcall(f.SetIgnoreParentAlpha,f,ignored) and Read(f.IsIgnoringParentAlpha,f)==ignored) then
-            hud.frames[f]=nil
-        end
-    end
-end
-local function HUDFocus()
-    local function ActiveFocus(f)
-        return f and Read(f.HasFocus,f)~=false and Read(f.IsShown,f)~=false
-    end
-    return ActiveFocus(Read(GetCurrentKeyBoardFocus)) or ActiveFocus(Read(ChatEdit_GetActiveWindow))
-        or Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true
-end
-local function ApplyHUDFade(_,value)
-    if not hud.active then return end
-    -- A stale animation cannot darken the UI once combat/input begins.
-    if not CameraSafe() or S.Get("reduceMotion") or S.Get("duelFinaleHideHUD")~=true
-        or Read(UIParent.IsShown,UIParent)~=true or HUDFocus() then
-        RestoreHUD();return
-    end
-    -- Do not fight an external alpha owner. Restore our own exemption flags
-    -- but leave an independently changed UI alpha alone.
-    if not AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.lastAlpha) then
-        hud.alpha=nil;camera.hudResult="external alpha change";RestoreHUD();return
-    end
-    if not WriteHUDAlpha(value) then
-        camera.hudResult="alpha write failed";RestoreHUD();return
-    end
-    hud.lastAlpha=Read(UIParent.GetAlpha,UIParent)
-    if hud.returning and AlphaMatches(hud.lastAlpha,hud.alpha) then RestoreHUD() end
-end
-local function TryHideHUD(data)
-    if S.Get("duelFinaleHideHUD")~=true or not camera.active or not CameraSafe()
-        or not (data.live or data.cameraTest==true) or hud.active or hud.alpha~=nil or next(hud.frames) then
-        camera.hudResult="not eligible";return false
-    end
-    if Read(UIParent.IsShown,UIParent)~=true then camera.hudResult="already hidden";return false end
-    if HUDFocus() then camera.hudResult="focus";return true end
-    local original=Read(UIParent.GetAlpha,UIParent)
-    if not Number(original) or original<=.18 or original>1 or type(UIParent.SetAlpha)~="function"
-        or not C_Timer or type(C_Timer.NewTimer)~="function" or type(M.Value)~="function" then
-        camera.hudResult="alpha unavailable or already dim";return false
-    end
-    -- Both existing result overlays retain their parent, scale and anchors.
-    -- Snapshot their inheritance flags before modifying either of them.
-    for _,f in ipairs({root,edge}) do
-        local ignored=Read(f.IsIgnoringParentAlpha,f)
-        if type(ignored)~="boolean" or type(f.SetIgnoreParentAlpha)~="function"
-            or Read(f.IsProtected,f)~=false or (f.IsForbidden and Read(f.IsForbidden,f)~=false) then
-            RestoreHUD();camera.hudResult="overlay alpha unavailable";return false
-        end
-        hud.frames[f]=ignored
-    end
-    hud.alpha=original;hud.lastAlpha=original
-    -- Keep a visible minimum: fading alpha does not disable interaction.
-    hud.target=math.max(.18,original*.18)
-    for f in pairs(hud.frames) do
-        if not pcall(f.SetIgnoreParentAlpha,f,true) or Read(f.IsIgnoringParentAlpha,f)~=true then
-            RestoreHUD();camera.hudResult="overlay alpha failed";return false
-        end
-    end
-    -- Independent, bounded watchdog even if shared animations stop.
-    local ok,timer=pcall(C_Timer.NewTimer,6,RestoreHUD)
-    if not ok or not timer then RestoreHUD();camera.hudResult="timer unavailable";return false end
-    hud.deadline=timer;hud.active=true;hud.returning=false
-    camera.hudResult="cinematic alpha fade"
-    M.Value(hud.key,original,hud.target,.45,ApplyHUDFade)
-    return false
-end
-local function HideHUD(data)
-    if S.Get("duelFinaleHideHUD")~=true or not camera.active then return end
-    local t=Now()
-    if t then hud.request=data;hud.requestUntil=t+.8 end
-end
-local function UpdateHUD(t)
-    if not hud.active then return end
-    if not CameraSafe() or HUDFocus() or Read(UIParent.IsShown,UIParent)~=true then
-        RestoreHUD();return
-    end
-    if not AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.lastAlpha) then
-        hud.alpha=nil;camera.hudResult="external alpha change";RestoreHUD();return
-    end
-    -- Normal finish eases the HUD back just before the result exits. Every
-    -- interruption instead restores synchronously through RestoreHUD.
-    if not hud.returning and t-camera.started>=5.25 then
-        hud.returning=true
-        M.Value(hud.key,hud.lastAlpha,hud.alpha,.45,ApplyHUDFade)
-    end
-end
 local function CameraCall(fn,...)
     if type(fn)~="function" then return false end
     camera.own=true
@@ -273,24 +157,11 @@ local function ZoomToward(target,z,t)
     return true
 end
 local function EndCamera(reason,external)
-    RestoreHUD()
     if not camera.active then return end
     if not StopAxis(Now(),external) then reason="restore_failed" end
-    local test=camera.test
-    local saved,actual=camera.original,Read(GetCameraZoom)
-    camera.active=false;camera.original=nil;camera.started=nil;camera.test=nil
+    camera.active=false;camera.original=nil;camera.started=nil
     camera.restoreAt=nil;camera.status=reason
     M.Stop(camera.key)
-    if test and DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
-        local messages={finished="Camera sequence ended; check your original zoom.",interrupted="Camera sequence interrupted; manual control retained.",
-            no_zoom_observed="No camera zoom change was observed.",restore_failed="Camera restoration failed.",restore_unsafe="Camera restoration skipped for safety.",
-            blocked="Camera zoom did not change; check distance limits or camera conflicts."}
-        local measured=Number(saved) and Number(actual) and string.format(" (%.2f -> %.2f)",saved,actual) or ""
-        local source=external or camera.movementSource
-        local report=source and (" ["..source.."]") or ""
-        DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: "..Tr(messages[camera.status] or messages.interrupted)..measured..report)
-        if camera.hudResult then DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: HUD "..camera.hudResult) end
-    end
 end
 local function StopCamera(restore,reason,external)
     if not camera.active then return end
@@ -311,9 +182,8 @@ end
 -- the player chose a different zoom. Only restore the saved distance.
 -- Explicit camera input, combat and a new duel still relinquish all control.
 local function YieldMovement(external)
-    RestoreHUD()
     if not camera.active or camera.movementYield then return end
-    camera.movementYield=true;camera.movementSource=external or "movement"
+    camera.movementYield=true
     if not CameraSafe(true,true) then EndCamera("interrupted",external);return end
     -- Mouse steering and native motor stops can accompany character movement.
     -- Keep the saved distance; never reverse yaw while the player steers.
@@ -398,18 +268,8 @@ local function WatchCamera()
     camera.lastZoom=z
     TrackAxis(t)
     if math.abs(z-camera.original)>=.18 then camera.observed=true end
-    if S.Get("duelFinaleHideHUD")~=true then RestoreHUD() end
-    if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then
-        RestoreHUD();StopCamera(true)
-    end
+    if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then StopCamera(true) end
     if not camera.active then return false end
-    if hud.request then
-        local request=hud.request
-        if camera.restoreAt or t>=hud.requestUntil or not TryHideHUD(request) then
-            hud.request=nil;hud.requestUntil=nil
-        end
-    end
-    UpdateHUD(t)
     local elapsed=t-camera.started
     if not camera.restoreAt and elapsed>=1.45 and not camera.observed then EndCamera("blocked");return false end
     if not camera.restoreAt and elapsed>=3.65 then StopCamera(true) end
@@ -456,11 +316,10 @@ local function WantsCamera(data)
     return S.Get("duelFinaleCamera")==true and not S.Get("reduceMotion")
         and not camera.active and not data.cameraDelayed and not data.series
         and not data.tournament and not data.privateTournament
-        and (data.live or data.cameraTest==true)
+        and (data.live or data.worldPreview==true)
         and (data.outcome=="won" or data.outcome=="lost") and R.CameraAvailable()==true
 end
 local function StartCamera(data)
-    local test=data.preview==true and data.cameraTest==true
     if S.Get("duelFinaleCamera")~=true then return false,"Cinematic camera is disabled." end
     if S.Get("reduceMotion") then return false,"Disable Reduce motion to use the cinematic camera." end
     local ready,why=R.CameraAvailable()
@@ -471,15 +330,14 @@ local function StartCamera(data)
     if not Number(original) or original<3 or original>40 or not t or not CameraHooks() then
         return false,"Camera zoom or input hooks are unavailable."
     end
-    camera.active=true;camera.original=original;camera.started=t;camera.test=test
+    camera.active=true;camera.original=original;camera.started=t
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
-    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil;camera.movementSource=nil
-    camera.hudResult=S.Get("duelFinaleHideHUD")==true and "not started" or nil
+    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
     M.Watch(camera.key,1/30,WatchCamera)
-    return true,"Camera zoom test started."
+    return true,"Camera preview started."
 end
 local function Label(parent,value,size,w,h,y,color,role)
     local t=Style.Text(parent,Tr(value),size,color or C.text,false,role)
@@ -610,7 +468,6 @@ local function WakeNotifications(hold)
     if ns.Notifications and ns.Notifications.PresentationChanged then ns.Notifications.PresentationChanged(hold) end
 end
 Clear=function(restoreCamera)
-    RestoreHUD()
     StopCamera(restoreCamera==true)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
@@ -757,7 +614,6 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy=StartCamera(data)
-    if cameraStarted then HideHUD(data) end
     if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat") end
     -- One reveal, one hold, one exit on the existing shared driver.
     M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
@@ -767,7 +623,7 @@ local function Show(data)
             if p<=0 then Finish() end
         end)
     end)
-    return true,data.cameraTest and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
+    return true,data.worldPreview and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
 end
 -- One bounded pending result, one existing presentation timer. A player
 -- may still be strafing or waiting for the duel's combat flag to clear.
@@ -821,7 +677,7 @@ local function PresentOrDefer(data)
     if wants then
         data.cameraGraceUntil=t+CAMERA_GRACE
         Arm(CAMERA_GRACE,ResolvePending)
-        return true,data.cameraTest and Tr("Waiting briefly for you to stop moving.") or nil,false
+        return true,data.worldPreview and Tr("Waiting briefly for you to stop moving.") or nil,false
     end
     data.cameraDelayed=true
     Arm(RESULT_DEFER_LIMIT,Clear)
@@ -889,15 +745,15 @@ local function Receive(s)
     local accepted=PresentOrDefer(data)
     if accepted and audit then pcall(audit.Mark,l.id,"result","completed") end
 end
-function R.Preview(outcome,audible,cameraTest)
+function R.Preview(outcome,audible,worldPreview)
     if not ns.Client.IsSupported() or not Idle() then return false,"Finish combat first" end
     local snap=ns.DuelDetection.GetSnapshot()
     if snap.state~="idle" or snap.challenge or snap.active then return false,"Finish your duel first" end
     if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first" end
     if not S.Get("duelResultVisual") then return false,"Enable the duel result first" end
     if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
-    local data={preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28,audible=audible,cameraTest=cameraTest==true}
-    if data.cameraTest then return PresentOrDefer(data) end
+    local data={preview=true,outcome=outcome=="lost" and "lost" or "won",opponent="Thornblade",duration=28,audible=audible,worldPreview=worldPreview==true}
+    if data.worldPreview then return PresentOrDefer(data) end
     return Show(data)
 end
 function R.CancelPreview()
@@ -972,10 +828,7 @@ function R.ShowTournamentPreview(data)
         duration=Number(data.duration) and data.duration>=0 and data.duration<=60 and data.duration or nil})
 end
 function R.Refresh()
-    if S.Get("duelFinaleHideHUD")~=true then RestoreHUD() end
-    if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then
-        RestoreHUD();StopCamera(true)
-    end
+    if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then StopCamera(true) end
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear(true) end;return end
     if pending and pending.cameraGraceUntil and not WantsCamera(pending) then ResolvePending() end
     if edge then
@@ -992,10 +845,8 @@ function R.SuppressVignette()
 end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
-    local hidden=0
-    if hud.alpha~=nil and not AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.alpha) then hidden=1 end
     return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
-        hudActive=hud.active,hudHidden=hidden,cameraQueued=pending~=nil and pending.cameraGraceUntil~=nil}
+        cameraQueued=pending~=nil and pending.cameraGraceUntil~=nil}
 end
 local events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
@@ -1013,7 +864,6 @@ events:SetScript("OnEvent",function(self,event)
             unsubscribe=ns.DuelDetection.Subscribe(Receive)
         end
     elseif event=="PLAYER_REGEN_ENABLED" then
-        RestoreHUD()
         ResolvePending()
     elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending()
     elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
