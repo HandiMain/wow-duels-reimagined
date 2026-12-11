@@ -1,6 +1,20 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Start a simulated tournament spectator match."]="Pradėti bandomąją turnyro stebėjimo dvikovą.",
+    ["Restart the simulated spectator match."]="Iš naujo pradėti bandomąją dvikovą.",
+    ["Observe two manually selected players (target and focus)."]="Stebėti du pasirinktus žaidėjus (taikinį ir fokusą).",
+    ["Stop the local spectator test."]="Baigti vietinį stebėjimo bandymą.",
+    ["Finish your duel or tournament session first."]="Pirmiausia užbaik dvikovą arba turnyro sesiją.",
+    ["Target one duelist and focus the other."]="Pasirink vieną dvikovos dalyvį kaip taikinį, o kitą – kaip fokusą.",
+    ["Tournament spectator"]="Turnyro stebėjimas",
+    ["Local observation"]="Vietinis stebėjimas",
+    ["Watching for %s"]="Stebi jau %s",
+    ["Manual selection"]="Pasirinkta rankiniu būdu",
+    ["MANUAL"]="RANKINIS",
+    ["Thornblade wins"]="Thornblade laimėjo",
+    ["Frostweaver wins"]="Frostweaver laimėjo",
+    ["Simulated fight"]="Bandomoji dvikova",
     ["Configure the look and core interface settings."]="Pritaikyk sąsajos išvaizdą ir pagrindinius nustatymus.",
     ["Choose a spell"]="Pasirink burtą",
     ["Open"]="Atverti",
