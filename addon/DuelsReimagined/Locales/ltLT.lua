@@ -2828,6 +2828,7 @@ local entries={
     ["Test the cinematic defeat result."]="Išbandyti kinematografinę pralaimėjimo animaciją.",
     ["Stop the simulated duel finale."]="Sustabdyti bandomąją dvikovos pabaigos animaciją.",
     ["Cinematic camera is disabled."]="Kinematografinė kamera išjungta.",
+    ["Waiting briefly for you to stop moving."]="Trumpai laukiama, kol nustosi judėti.",
     ["Camera requires a fresh result while stationary and out of combat."]="Kamera veikia tik iškart po dvikovos, nejudant ir nesant kovoje.",
     ["Camera zoom or input hooks are unavailable."]="Kameros priartinimas arba valdymo stebėjimas nepasiekiamas.",
     ["Camera zoom request failed."]="Nepavyko pakeisti kameros priartinimo.",
