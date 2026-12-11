@@ -754,96 +754,109 @@ do
     assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and not motor)
     Close();Reset()
 
-    -- Native interface mock. Model visibility and parent inheritance,
-    -- including lockdown and Blizzard's independent manual visibility key.
-    local function NativeFrame(f)
-        function f:GetParent()return self.parent end
-        function f:SetParent(parent)self.parent=parent end
-        function f:GetFrameStrata()return self.strata or "MEDIUM" end
-        function f:SetFrameStrata(strata)self.strata=strata end
-        function f:GetScale()return self.scale or 1 end
+    -- Opacity mock: visibility methods deliberately fail if called by the
+    -- finale, including in combat. Alpha and inheritance are independent.
+    local resultEdge=DuelsReimaginedResultVignette
+    local oldShown,oldShow,oldHide=UIParent.SetShown,UIParent.Show,UIParent.Hide
+    local function GuardVisibility()error("finale must not change UIParent visibility")end
+    UIParent.SetShown=GuardVisibility;UIParent.Show=GuardVisibility;UIParent.Hide=GuardVisibility
+    SetUIVisibility=GuardVisibility
+    local blockAlpha=false
+    function UIParent:GetAlpha()return self.alpha or 1 end
+    function UIParent:SetAlpha(v)if not blockAlpha then self.alpha=v end end
+    local function OverlayAlpha(f)
+        function f:GetAlpha()return self.alpha or 1 end
+        function f:IsIgnoringParentAlpha()return self.ignoresAlpha==true end
+        function f:SetIgnoreParentAlpha(v)self.ignoresAlpha=v end
         function f:IsProtected()return false end
         function f:IsForbidden()return false end
-        function f:IsVisible()return self.shown and (not self.parent or self.parent:IsVisible()) end
+        function f:GetEffectiveAlpha()return self:GetAlpha()*(self.ignoresAlpha and 1 or UIParent:GetAlpha()) end
     end
-    local oldCreate=CreateFrame
-    CreateFrame=function(...)local f=oldCreate(...);NativeFrame(f);return f end
-    local resultEdge=DuelsReimaginedResultVignette
-    NativeFrame(UIParent);NativeFrame(resultRoot);NativeFrame(resultEdge)
-    local nativeOnShow
-    UIParent.HookScript=function(_,event,fn)assert(event=="OnShow");nativeOnShow=fn end
-    local blockedUI=false
-    local function NativeVisibility(show)
-        local before=UIParent:IsShown()
-        UIParent:SetShown(show)
-        if show and not before and nativeOnShow then nativeOnShow() end
-    end
-    SetUIVisibility=function(show)
-        if combat or blockedUI then return end
-        NativeVisibility(show)
-    end
+    OverlayAlpha(resultRoot);OverlayAlpha(resultEdge)
+    resultEdge:SetIgnoreParentAlpha(true) -- preserve a pre-existing exemption
+    local baseline=.84
+    UIParent:SetAlpha(baseline)
     local function HUDShown()
-        assert(UIParent:IsShown() and resultRoot:GetParent()==UIParent and resultEdge:GetParent()==UIParent,
-            "original visibility and overlay parents restored")
+        assert(UIParent:IsShown() and math.abs(UIParent:GetAlpha()-baseline)<.005,"original alpha restored")
+        assert(resultRoot.parent==UIParent and resultEdge.parent==UIParent,"overlay parents unchanged")
+        assert(not resultRoot:IsIgnoringParentAlpha() and resultEdge:IsIgnoringParentAlpha(),"original inheritance restored")
         assert(not R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==0)
     end
-    local function HUDHidden()
-        assert(not UIParent:IsShown() and resultRoot:IsVisible(),"native UI hides but result stays visible")
-        assert(resultRoot:GetParent()~=UIParent and resultEdge:GetParent()==resultRoot:GetParent())
-        assert(resultRoot:GetParent():GetParent()==nil,"overlay holder is independent")
+    local function HUDDimmed()
+        assert(UIParent:IsShown() and UIParent:GetAlpha()>=.175 and UIParent:GetAlpha()<.20,"HUD remains shown and faintly visible")
+        assert(resultRoot:IsShown() and resultRoot:IsIgnoringParentAlpha() and resultEdge:IsIgnoringParentAlpha())
+        assert(resultRoot.parent==UIParent and resultEdge.parent==UIParent)
+        assert(math.abs(resultRoot:GetEffectiveAlpha()-resultRoot:GetAlpha())<.005,"result opacity independent")
         assert(R.GetDiagnosticResources().hudActive and R.GetDiagnosticResources().hudHidden==1)
     end
     prefs.duelFinaleHideHUD=false
-    assert(R.Preview("won",false,true));Step(.1);HUDShown();Close();Reset()
+    assert(R.Preview("won",false,true));Step(.7);HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=true
     for _,outcome in ipairs({"won","lost"}) do
-        assert(R.Preview(outcome,false,true));Step(.1);HUDHidden()
-        Step(8.5);HUDShown();Close();Reset()
+        assert(R.Preview(outcome,false,true));Step(.2)
+        assert(UIParent:GetAlpha()<baseline and UIParent:GetAlpha()>.18,"fade is gradual")
+        Step(.5);HUDDimmed();Step(8.5);HUDShown();Close();Reset()
     end
-    assert(R.Preview("won",false,true));Step(1);HUDHidden();speed=2
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed();speed=2
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
     HUDShown();assert(R.GetDiagnosticResources().cameraActive and not motor)
     Step(8);assert(math.abs(zoom-10)<=.15);Close();Reset()
-    assert(R.Preview("lost",false,true));Step(1);HUDHidden();CameraZoomOut(.3)
+    assert(R.Preview("lost",false,true));Step(.7);HUDDimmed();CameraZoomOut(.3)
     HUDShown();assert(not R.GetDiagnosticResources().cameraActive);Close();Reset()
-    assert(R.Preview("won",false,true));Step(.1);HUDHidden();combat=true
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed();combat=true
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    assert(not resultRoot:IsShown() and not UIParent:IsShown() and R.GetDiagnosticResources().hudActive,
-        "lockdown blocks auto restore; keep pending ownership")
-    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    HUDShown();Close();Reset()
-    assert(R.Preview("lost",false,true));Step(.1);HUDHidden();combat=true
+    HUDShown();assert(not resultRoot:IsShown(),"restore while lockdown is still active")
+    Step(.2);HUDShown();combat=false;Close();Reset()
+    -- Combat before the fade completes must cancel stale tween writes.
+    assert(R.Preview("lost",false,true));Step(.2);combat=true
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    NativeVisibility(true);HUDShown() -- simulated manual Alt+Z
-    combat=false;Close();Reset()
-    assert(R.Preview("lost",false,true));Step(.1);HUDHidden()
-    NativeVisibility(true);HUDShown();Step(1);HUDShown();Close();Reset()
-    assert(R.Preview("lost",false,true));Step(.1);HUDHidden()
+    HUDShown();Step(1);HUDShown();combat=false;Close();Reset()
+    -- Model a client refusing alpha recovery: keep visibility and retry
+    -- the saved value on regen instead of attempting protected Show/Hide.
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed();combat=true;blockAlpha=true
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
+    assert(UIParent:IsShown() and UIParent:GetAlpha()>=.175 and R.GetDiagnosticResources().hudHidden==1)
+    blockAlpha=false;combat=false
+    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");HUDShown();Close();Reset()
+    assert(R.Preview("lost",false,true));Step(.7);HUDDimmed()
     assert(R.CancelPreview());HUDShown();Close();Reset()
-    assert(R.Preview("won",false,true));Step(.1);HUDHidden()
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
     prefs.duelFinaleHideHUD=false;R.Refresh();HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=true
     GetCurrentKeyBoardFocus=function()return {} end
     assert(R.Preview("lost",false,true));Step(.1);HUDShown()
-    GetCurrentKeyBoardFocus=nil;Step(.1);HUDHidden()
-    assert(R.CancelPreview());HUDShown();Close();Reset()
+    GetCurrentKeyBoardFocus=nil;Step(.7);HUDDimmed()
+    GetCurrentKeyBoardFocus=function()return {} end;Step(.1);HUDShown()
+    GetCurrentKeyBoardFocus=nil;Close();Reset()
     GetCurrentKeyBoardFocus=function()return {} end
     assert(R.Preview("won",false,true));Step(1);HUDShown()
-    GetCurrentKeyBoardFocus=nil;Step(.1);HUDShown();Close();Reset()
+    GetCurrentKeyBoardFocus=nil;Step(.7);HUDShown();Close();Reset()
     ChatEdit_GetActiveWindow=function()return {HasFocus=function()return false end,IsShown=function()return true end} end
-    assert(R.Preview("won",false,true));Step(.1);HUDHidden()
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
     assert(R.CancelPreview());HUDShown();Close();Reset();ChatEdit_GetActiveWindow=nil
-    blockedUI=true;assert(R.Preview("won",false,true));Step(.1);HUDShown();Close();Reset();blockedUI=false
-    NativeVisibility(false);assert(R.Preview("lost",false,true));Step(.1)
+    blockAlpha=true;assert(R.Preview("won",false,true));Step(.7);HUDShown();Close();Reset();blockAlpha=false
+    oldShown(UIParent,false);assert(R.Preview("lost",false,true));Step(.7)
     assert(not UIParent:IsShown() and not R.GetDiagnosticResources().hudActive)
-    Close();assert(not UIParent:IsShown(),"do not reveal a manually hidden UI");NativeVisibility(true);Reset()
+    Close();assert(not UIParent:IsShown(),"do not reveal a manually hidden UI");oldShown(UIParent,true);Reset()
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
+    oldShown(UIParent,false);Step(.1)
+    assert(not UIParent:IsShown() and math.abs(UIParent:GetAlpha()-baseline)<.005)
+    oldShown(UIParent,true);HUDShown();Close();Reset()
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
+    UIParent:SetAlpha(.6);Step(.1)
+    baseline=.6;HUDShown();Close();Reset()
+    baseline=.84;UIParent:SetAlpha(baseline)
+    -- Independent timer must restore even if the shared driver never ticks.
+    assert(R.Preview("won",false,true));Step(.7);HUDDimmed()
+    Advance(now+6.1);HUDShown();Close();Reset()
     prefs.reduceMotion=true
-    assert(R.Preview("won",false,true));Step(.1);HUDShown();Close();prefs.reduceMotion=false;Reset()
+    assert(R.Preview("won",false,true));Step(.7);HUDShown();Close();prefs.reduceMotion=false;Reset()
     prefs.duelFinaleCamera=false
-    assert(R.Preview("lost",false,true));Step(.1);HUDShown();Close();Reset()
+    assert(R.Preview("lost",false,true));Step(.7);HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=false
-    SetUIVisibility=nil;CreateFrame=oldCreate
-    print("Duel Finale HUD: PASS (native visibility, independent overlays, both outcomes, manual Alt+Z, lockdown recovery, focus, cancellation and settings)")
+    UIParent.SetShown=oldShown;UIParent.Show=oldShow;UIParent.Hide=oldHide
+    UIParent:SetAlpha(1);resultEdge:SetIgnoreParentAlpha(false);SetUIVisibility=nil
+    print("Duel Finale HUD: PASS (opacity only, overlay inheritance, combat and mid-fade cancellation, failed recovery retry, manual visibility, external alpha, focus, watchdog and settings)")
     GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
     IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
     MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
