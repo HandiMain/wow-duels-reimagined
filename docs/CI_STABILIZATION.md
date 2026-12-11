@@ -2,7 +2,7 @@
 
 Approved Showdown baseline: c954066ad684e8d6741b9b7d1d162ec2b986ed33. Owner accepted visual quality and animation in solo testing. Dedicated countdown runtime PASS in [CI run 48739121434](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48739121434). Full preflight FAIL, 48/54 checks passed; 435 Python tests, 88 failures and 5 errors. Previous [run 48738081141](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48738081141) at 425fbe9d0c53e456f386afc304f0469138b4d4b7 has identical failed check/test names and counts. This comparison does not establish that all earlier revisions were regression-free.
 
-## First repair batch — awaiting exact-build CI
+## First repair batch — verified fixes
 
 - Options.lua: peak live locals 154 exceeds budget 150. Group seven existing row references into existing card tables, following the table grouping pattern inspected in Polestar_Options/UI/Options.lua. Layout, row registration, callbacks and preference keys unchanged. Compiler budget is not relaxed; actual headroom requires CI.
 - CompetitiveManifest.lua: refresh generated fingerprint to the exact expected digest reported by CI. No fingerprint input files changed in this batch. Both test clients need matching builds; this is not attestation.
@@ -16,3 +16,114 @@ Approved Showdown baseline: c954066ad684e8d6741b9b7d1d162ec2b986ed33. Owner acce
 - Python UI checks: Hall/navigation, footer, search, responsive Options/Studio, asset and branding contracts. Some assert older layouts; inspect actual behavior and approved decisions and replace only obsolete assertions with current equivalent coverage. Do not assume every failure is stale.
 - Asset ownership: determine dynamic references versus genuinely unreferenced assets, including Hall and InfoPanel. Preserve assets and provenance until ownership established. Verify functional integration names (Horizon) rather than globally ignoring branding tests.
 - Full preflight, client diagnostics and Dec 15 peer gates remain open. No main merge, release or distribution. Next roadmap idea C02 — Duel Camera Director, discussion only; no camera implementation authorization.
+
+
+## Exact repair-build evidence
+
+[Run 48740497076](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48740497076) on `69cea530e69ddb1ec388be0d66b8a3f7b482151b`: compiler audit PASS; competitive fingerprint PASS; reproducible installation package PASS; installable directory validation PASS; dedicated Showdown countdown runtime PASS. Preflight **49/54** checks passed. Python suite: 435 tests, 87 failures, 4 errors. No release gate waiver. The subsequent documentation-only C01 closure does not alter runtime or test sources.
+
+The competitive UI fixture omits the real UI/InfoPanel.lua owner that registers Style.InfoArt before CompetitiveUI in the TOC. The localization fixture still uses the former main-header language-picker assumptions and lacks the current RecordsCommandGlyph/RecordsCompactButton contract. Inspect and run full fixture behavior; merely providing a no-op method is not verification.
+
+### Remaining exact failing top-level commands
+
+- FAIL: ('/usr/bin/lua5.1 tools/community/check_runtime.lua', 1)
+- FAIL: ('/usr/bin/lua5.1 tools/community/check_duel_hud_runtime.lua', 1)
+- FAIL: ('/usr/bin/lua5.1 tools/community/check_competitive_ui_runtime.lua', 1)
+- FAIL: ('/usr/bin/lua5.1 tools/community/check_localization_runtime.lua', 1)
+- FAIL: ('/usr/bin/python3 -m unittest discover -s tools/community -p test_*.py -v', 1)
+
+### Remaining Python failure/error records
+
+- ERROR: test_corner_uses_one_subtle_artpiece_and_existing_resize_owner (test_options_single_rim.SingleRimOptionsTests.test_corner_uses_one_subtle_artpiece_and_existing_resize_owner)
+- ERROR: test_filled_triangle_preserves_clickable_grip (test_options_soft_art.OptionsSoftArtTests.test_filled_triangle_preserves_clickable_grip)
+- ERROR: test_sculpted_corner_and_original_drag_reset_owner (test_options_visual_correction.OptionsVisualCorrectionTests.test_sculpted_corner_and_original_drag_reset_owner)
+- ERROR: test_studio_accent_visible_only_runtime (test_responsive_settings_ui.ResponsiveSettingsTests.test_studio_accent_visible_only_runtime)
+- FAIL: test_hall_revert_and_unrelated_sections (test_access_icons.AccessIconsTests.test_hall_revert_and_unrelated_sections)
+- FAIL: test_footer_link_not_hall_subcategory (test_addon_status_ui.AddonStatusUIContracts.test_footer_link_not_hall_subcategory)
+- FAIL: test_responsive_footer_avoids_crowding (test_addon_status_ui.AddonStatusUIContracts.test_responsive_footer_avoids_crowding)
+- FAIL: test_visual_height_and_responsive_fit_are_safe (test_appearance_header_repair.AppearanceHeaderRepairTests.test_visual_height_and_responsive_fit_are_safe)
+- FAIL: test_appearance_full_width_interface_dense_fallback (test_approved_duel_hall_layout.ApprovedDuelHallLayoutTests.test_appearance_full_width_interface_dense_fallback)
+- FAIL: test_footer_handbook_and_edit_use_existing_bronze_owner (test_approved_duel_hall_layout.ApprovedDuelHallLayoutTests.test_footer_handbook_and_edit_use_existing_bronze_owner)
+- FAIL: test_artwork_layering_and_selected_visibility (test_command_center.CommandCenter.test_artwork_layering_and_selected_visibility)
+- FAIL: test_command_finish_uses_shared_skins_and_single_scroll_owner (test_command_center.CommandCenter.test_command_finish_uses_shared_skins_and_single_scroll_owner)
+- FAIL: test_preparation_keeps_one_setting_and_legacy_links (test_command_center.CommandCenter.test_preparation_keeps_one_setting_and_legacy_links)
+- FAIL: test_hall_horizontal_navigation_and_search_preserved (test_community_ui.CommunityUITests.test_hall_horizontal_navigation_and_search_preserved)
+- FAIL: test_appearance_fits_compact_window_viewport (test_compact_page_density.CompactPageDensityTests.test_appearance_fits_compact_window_viewport)
+- FAIL: test_footer_shortcuts_and_content_tabs_are_compact (test_compact_page_density.CompactPageDensityTests.test_footer_shortcuts_and_content_tabs_are_compact)
+- FAIL: test_interface_cards_do_not_overlap_and_search_scrolls (test_compact_page_density.CompactPageDensityTests.test_interface_cards_do_not_overlap_and_search_scrolls)
+- FAIL: test_pill_switch_uses_existing_rounded_assets_and_preserves_behavior (test_compact_page_density.CompactPageDensityTests.test_pill_switch_uses_existing_rounded_assets_and_preserves_behavior)
+- FAIL: test_approved_placement_plate_and_shared_animation (test_competitive_ui.CompetitiveUI.test_approved_placement_plate_and_shared_animation)
+- FAIL: test_approved_sidebar_order_and_single_paint_owner (test_competitive_ui.CompetitiveUI.test_approved_sidebar_order_and_single_paint_owner)
+- FAIL: test_navigation_keeps_shared_owner_and_deferred_review_gate (test_competitive_ui.CompetitiveUI.test_navigation_keeps_shared_owner_and_deferred_review_gate)
+- FAIL: test_hover_and_click_glows_are_above_approved_art (test_copper_chrome_interactions.CopperChromeTests.test_hover_and_click_glows_are_above_approved_art)
+- FAIL: test_hover_selected_pressed_are_independent (test_copper_chrome_interactions.CopperChromeTests.test_hover_selected_pressed_are_independent)
+- FAIL: test_header_is_still_compact_with_full_native_controls (test_duel_hall_visual_fidelity.VisualFidelityTests.test_header_is_still_compact_with_full_native_controls)
+- FAIL: test_primary_hall_is_a_standalone_crimson_plaque (test_duel_hall_visual_fidelity.VisualFidelityTests.test_primary_hall_is_a_standalone_crimson_plaque)
+- FAIL: test_shared_card_plate_and_approved_other_ui_untouched (test_flat_dark_options_header.FlatDarkOptionsHeaderTests.test_shared_card_plate_and_approved_other_ui_untouched)
+- FAIL: test_setting_is_searchable_in_central_options_and_reflows (test_game_menu_integration.DuelsEscapeMenuTests.test_setting_is_searchable_in_central_options_and_reflows)
+- FAIL: test_every_search_result_is_accessible_and_disabled_actions_filtered (test_integration_contracts.IntegrationContracts.test_every_search_result_is_accessible_and_disabled_actions_filtered)
+- FAIL: test_font_preview_is_opt_in_and_not_theme_registered (test_integration_contracts.IntegrationContracts.test_font_preview_is_opt_in_and_not_theme_registered)
+- FAIL: test_new_settings_must_join_search (test_integration_contracts.IntegrationContracts.test_new_settings_must_join_search)
+- FAIL: test_existing_interface_remains_shared_and_no_sounds (test_interaction_polish.InteractionPolishTests.test_existing_interface_remains_shared_and_no_sounds)
+- FAIL: test_one_preview_panel_and_six_types (test_live_options_preview.LiveOptionsPreviewTests.test_one_preview_panel_and_six_types)
+- FAIL: test_scoped_studio_settings_and_sequence_ownership (test_live_options_preview.LiveOptionsPreviewTests.test_scoped_studio_settings_and_sequence_ownership)
+- FAIL: test_fixed_atlas_icons_fit_new_hall_and_footer_buttons (test_navigation_icon_atlas.NavigationIconAtlasTests.test_fixed_atlas_icons_fit_new_hall_and_footer_buttons)
+- FAIL: test_one_outer_rim_and_borderless_header (test_options_header_integration.OptionsHeaderIntegrationTests.test_one_outer_rim_and_borderless_header)
+- FAIL: test_footer_text_is_clamped_by_its_button_at_every_font_refresh (test_options_polish.ApprovedOptionsPolishTests.test_footer_text_is_clamped_by_its_button_at_every_font_refresh)
+- FAIL: test_forged_corner_preserves_original_single_resize_owner (test_options_polish.ApprovedOptionsPolishTests.test_forged_corner_preserves_original_single_resize_owner)
+- FAIL: test_all_ten_headers_have_safe_text_height_and_row_separation (test_options_text_and_hall_hover.TextSafeOptionsAndHoverTests.test_all_ten_headers_have_safe_text_height_and_row_separation)
+- FAIL: test_compact_footer_shortcuts_preserve_secondary_names (test_premium_polish.PremiumPolishTests.test_compact_footer_shortcuts_preserve_secondary_names)
+- FAIL: test_grip_uses_compact_themeable_glyph_and_existing_motion_engine (test_premium_polish.PremiumPolishTests.test_grip_uses_compact_themeable_glyph_and_existing_motion_engine)
+- FAIL: test_shared_premium_skin_reaches_every_current_page (test_premium_skin.PremiumSkinTests.test_shared_premium_skin_reaches_every_current_page)
+- FAIL: test_scope_and_controls (test_records_header.RecordsHeaderTests.test_scope_and_controls)
+- FAIL: test_fixed_category_geometry_and_search_owner (test_responsive_settings_ui.ResponsiveSettingsTests.test_fixed_category_geometry_and_search_owner)
+- FAIL: test_rows_have_one_layout_owner_and_audio_is_grouped (test_responsive_settings_ui.ResponsiveSettingsTests.test_rows_have_one_layout_owner_and_audio_is_grouped)
+- FAIL: test_war_games_category_is_retail_only (test_responsive_settings_ui.ResponsiveSettingsTests.test_war_games_category_is_retail_only)
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/MinimalPrestigeParts.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/CreditPlateL.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/ProgressRail.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/Socket.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/TitleBackdrop.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/EmptyHistory.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/TitleLeft.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/IconRivals.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/CreditPlateM.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/TitleRight.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/TrainingRoom.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/TitleJewel.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/Hall/CreditPlateR.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconStats.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/CornerTL.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/CornerBL.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/EdgeTop.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/EdgeRight.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/RowLine.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconWin.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconDuel.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconRank.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/EdgeLeft.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconPeak.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/CornerBR.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/CornerTR.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconSeason.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconLoss.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/EdgeBottom.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconStreak.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/IconRate.png')
+- FAIL: test_every_packaged_image_has_a_runtime_reference (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_every_packaged_image_has_a_runtime_reference) (asset='Media/Skin/InfoPanel/Body.png')
+- FAIL: test_no_dead_asset_aliases_or_comment_only_references (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_no_dead_asset_aliases_or_comment_only_references)
+- FAIL: test_no_runtime_reference_addon_branding (test_runtime_asset_manifest.RuntimeAssetManifestTests.test_no_runtime_reference_addon_branding)
+- FAIL: test_footer_navigation_reaches_all_click_handlers (test_secondary_rail_recovery.SecondaryRailRecoveryTests.test_footer_navigation_reaches_all_click_handlers)
+- FAIL: test_primary_hall_and_subcategories_do_not_share_a_rail (test_secondary_rail_recovery.SecondaryRailRecoveryTests.test_primary_hall_and_subcategories_do_not_share_a_rail)
+- FAIL: test_distinct_primary_secondary_and_subpage_owners (test_secondary_utility_rail.UtilityRailTests.test_distinct_primary_secondary_and_subpage_owners)
+- FAIL: test_secondary_links_are_compact_and_future_main_tabs_have_room (test_secondary_utility_rail.UtilityRailTests.test_secondary_links_are_compact_and_future_main_tabs_have_room)
+- FAIL: test_gameplay_rail_content_tabs_footer_and_fold (test_theme_redesign.ThemeRedesignTests.test_gameplay_rail_content_tabs_footer_and_fold)
+- FAIL: test_navigation_theme_search_and_scroll (test_wargames.WarGamesTests.test_navigation_theme_search_and_scroll)
+- FAIL: test_same_sized_primary_skin_reuses_existing_art (test_wargames.WarGamesTests.test_same_sized_primary_skin_reuses_existing_art)
+- FAIL: test_popup_actions_share_real_footer_and_header_button_owners (test_wargames_gallery.ArenaGalleryTests.test_popup_actions_share_real_footer_and_header_button_owners)
+- FAIL: test_compact_back_is_in_footer_with_real_close_anchor (test_window_polish_workspace.WindowPolishWorkspaceTests.test_compact_back_is_in_footer_with_real_close_anchor)
+- FAIL: test_illuminated_selection_reuses_button_art_and_one_shot (test_window_polish_workspace.WindowPolishWorkspaceTests.test_illuminated_selection_reuses_button_art_and_one_shot)
+- FAIL: test_saved_interface_and_no_accidental_new_engines (test_window_polish_workspace.WindowPolishWorkspaceTests.test_saved_interface_and_no_accidental_new_engines)
+- FAIL: test_snap_never_fights_fold_scale_and_resize (test_window_polish_workspace.WindowPolishWorkspaceTests.test_snap_never_fights_fold_scale_and_resize)
+
+These are recorded failures, not automatically classified regressions. Reconcile each with approved current behavior, preserve test coverage, and verify exact-build CI before claiming closure.
