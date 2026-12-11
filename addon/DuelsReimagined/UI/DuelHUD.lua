@@ -1361,6 +1361,10 @@ function H.Refresh()
     local p=ns.TournamentRegistration.PreviewHasBracket() and ns.TournamentRegistration.PreviewSnapshot() or nil
     if not p and ns.TournamentSession then p=ns.TournamentSession.GetProjection() end
     local model=enabled and B.Project(p)
+    -- A real tournament always takes precedence over a temporary local
+    -- spectator test. Keep the existing HUD selector as the only owner.
+    if p or not enabled or instanceHidden then B.CancelLocalSpectator()
+    elseif enabled then model=B.GetLocalSpectatorModel() end
     local assigned=model and (model.scope=="PRIVATE_TEST" or model.scope=="TOURNAMENT") and ns.TournamentSession.IsAssignedDuel(d)
     local want=model and (assigned or d.state=="idle" and not d.active and not d.challenge and not Combat())
     tournamentSuspended=not not (model and not want)
@@ -1379,15 +1383,29 @@ function H.Refresh()
                 if s.state~="idle" or s.active or s.challenge or ns.TournamentSession and ns.TournamentSession.IsActive() then H.ScheduleTournamentRefresh() end
             end)
             for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do f:RegisterEvent(e) end
-            if model.scope=="PRIVATE_TEST" or model.scope=="TOURNAMENT" then
-                for _,e in ipairs({"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_CONNECTION","GROUP_ROSTER_UPDATE"}) do pcall(f.RegisterEvent,f,e) end
-            end
+            for _,e in ipairs({"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_CONNECTION","GROUP_ROSTER_UPDATE"}) do pcall(f.RegisterEvent,f,e) end
             f:SetScript("OnEvent",function(_,e,unit)
                 if e=="UI_SCALE_CHANGED" or e=="DISPLAY_SIZE_CHANGED" then B.Relayout();if ns.Notifications then ns.Notifications.Reanchor() end
-                elseif e=="UNIT_HEALTH" or e=="UNIT_MAXHEALTH" then if not Secret(unit) and type(unit)=="string" then B.RefreshObservedHealth(unit) end
-                elseif e=="UNIT_CONNECTION" or e=="GROUP_ROSTER_UPDATE" then B.RefreshObservedHealth()
-                else H.Refresh() end
+                elseif e=="NAME_PLATE_UNIT_REMOVED" then
+                    if not Secret(unit) and type(unit)=="string" then B.RefreshObservedHealth(nil,unit) end
+                elseif e=="NAME_PLATE_UNIT_ADDED" or e=="PLAYER_TARGET_CHANGED" or e=="PLAYER_FOCUS_CHANGED" or e=="UPDATE_MOUSEOVER_UNIT"
+                    or e=="UNIT_NAME_UPDATE" or e=="UNIT_CONNECTION" or e=="GROUP_ROSTER_UPDATE" then B.RefreshObservedHealth()
+                elseif e=="UNIT_HEALTH" or e=="UNIT_MAXHEALTH" or e:find("POWER",1,true) or e:find("SPELLCAST",1,true) then
+                    if not Secret(unit) and type(unit)=="string" then B.RefreshObservedHealth(unit,nil,e) end
+                else
+                    if e=="PLAYER_REGEN_DISABLED" or e=="PLAYER_ENTERING_WORLD" then B.CancelLocalSpectator() end
+                    H.Refresh()
+                end
             end)
+        end
+        -- Subscribe only for active spectator views. Names and tokens are
+        -- re-resolved by lifecycle events, never by the display clock.
+        for _,e in ipairs({"NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED",
+            "UPDATE_MOUSEOVER_UNIT","UNIT_NAME_UPDATE","UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_DISPLAYPOWER",
+            "UNIT_SPELLCAST_START","UNIT_SPELLCAST_STOP","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED",
+            "UNIT_SPELLCAST_DELAYED","UNIT_SPELLCAST_CHANNEL_START","UNIT_SPELLCAST_CHANNEL_UPDATE","UNIT_SPELLCAST_CHANNEL_STOP",
+            "UNIT_SPELLCAST_EMPOWER_START","UNIT_SPELLCAST_EMPOWER_UPDATE","UNIT_SPELLCAST_EMPOWER_STOP"}) do
+            if model.spectating then pcall(f.RegisterEvent,f,e) else pcall(f.UnregisterEvent,f,e) end
         end
         tournamentKey=model.key
     else
