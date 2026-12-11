@@ -521,7 +521,7 @@ function P.Create(parent,onClose)
             elseif kind=="boundary" and state=="outside" then ns.CountdownAudio.PreviewCue("boundary") end
         end
         local countdownSequence=kind=="countdown" or kind=="showdown" or kind=="ranked"
-        local duration=countdownSequence and 3.9 or kind=="notification" and 1.8 or .7
+        local duration=countdownSequence and 3.9 or kind=="notification" and ns.Notifications.GetPreviewDuration(state) or .7
         if S.Get("reduceMotion") and countdownSequence and C_Timer and C_Timer.NewTimer then
             local step=0
             local function Next()
