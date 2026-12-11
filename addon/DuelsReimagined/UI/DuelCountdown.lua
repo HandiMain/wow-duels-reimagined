@@ -427,6 +427,11 @@ function V.CinematicContext(scenario)
     if scenario=="ranked" or scenario=="placement" or scenario=="rivalry" or scenario=="rematch" then return "ranked" end
     return scenario=="showdown" and "showdown" or "countdown"
 end
+-- Only accepted ranked and Showdown countdown contexts own the new
+-- cinematic confrontation. Ordinary countdowns retain their selected glyph.
+function V.UsesCinematic(context)
+    return context=="ranked" or context=="showdown"
+end
 local function RankSample(rating,placement)
     local rules=ns.SeasonRules
     if not rules or not rules.Rank then return nil end
@@ -496,6 +501,7 @@ local function RankedData()
     return {Side(a.player,"You",true),Side(a.opponent,"Opponent",true),title="RANKED DUEL"}
 end
 local function PresentationData()
+    if not V.UsesCinematic(activeContext) then return nil end
     if introData then return introData end
     local data
     if previewScenario then data=SampleData(previewScenario,true)
@@ -508,12 +514,12 @@ local function PresentationData()
         if not Live(snap,cycle) then return nil end
         local a=snap.active
         if a.kind~="standard" or not a.player or not a.opponent then return nil end
-        if activeContext=="ranked" then data=RankedData() end
-        if not data then
-            local title=a.duelMode=="showdown" and "SHOWDOWN" or a.duelMode=="tournament" and
-                (tournamentFinal and "CHAMPIONSHIP FINAL" or "TOURNAMENT MATCH") or "DUEL"
-            data={Side(a.player,"You",false),Side(a.opponent,"Opponent",false),title=title}
-        end
+        if activeContext=="ranked" then
+            data=RankedData()
+            if not data then return nil end
+        elseif activeContext=="showdown" and a.duelMode=="showdown" then
+            data={Side(a.player,"You",false),Side(a.opponent,"Opponent",false),title="SHOWDOWN"}
+        else return nil end
         if data[1].rank and data[1].rank.provisional then data.title="PLACEMENT MATCH" end
         if showdownRound then data.subtitle=Fmt("ROUND %d",showdownRound)
         elseif a.duelMode~="tournament" then
@@ -982,9 +988,9 @@ local function ShowStage(value,seconds)
     previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
     if not fight then
-        StartEdgeLighting(tournamentFinal and "final" or (showdownRound or previewScenario=="showdown") and "showdown"
-            or activeContext=="ranked" and data and "ranked"
-            or data and (data.title=="TOURNAMENT MATCH" and "tournament" or "unranked"),seconds)
+        -- Preserve the independent tournament-final lighting. Ordinary
+        -- duels do not inherit cinematic screen lighting or model intros.
+        StartEdgeLighting(tournamentFinal and "final" or data and V.UsesCinematic(activeContext) and activeContext,seconds)
     end
     if data then
         -- The three observed seconds share one continuous choreography.
@@ -1196,7 +1202,9 @@ function V.PreviewCinematic(scenario,audible)
     Clear();preview=true;previewScenario=scenario;previewAudio=audible~=false
     deadline=now+3;activeContext=context;tournamentFinal=scenario=="final"
     selectedStyle=Settings.GetCountdown(context,"duelCountdownStyle") or "impact"
-    previewLabel:SetText(Tr("SHOWDOWN PREVIEW - SIMULATED"))
+    previewLabel:SetText(Tr(V.UsesCinematic(context) and "SHOWDOWN PREVIEW - SIMULATED"
+        or scenario=="final" and "LOCAL TEST - TOURNAMENT FINAL"
+        or scenario=="tournament" and "LOCAL TEST - TOURNAMENT" or "COUNTDOWN PREVIEW"))
     ShowPreviewControl()
     Tick();return true
 end
