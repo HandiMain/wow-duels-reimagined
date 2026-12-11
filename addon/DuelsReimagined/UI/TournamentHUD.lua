@@ -391,7 +391,7 @@ local function PaintCast(side,unit)
     end
 end
 local function PaintObserver(side,i,m,unit)
-    if not m.spectating then HideStrips(side);return end
+    if not m.spectating or m.confirmedWinner then HideStrips(side);return end
     ObserverStrips(side,i)
     local guid=i==1 and m.leftGuid or m.rightGuid
     if side.observerGuid~=guid or side.observerToken~=unit or not unit then ClearRecent(side) end
@@ -418,13 +418,13 @@ local function Paint(m)
     fields.game:SetText(m.elapsed and (m.scope=="OBSERVED" and Fmt("Watching for %s",string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or string.format("%02d:%02d",math.floor(m.elapsed/60),m.elapsed%60)) or m.bestOf==1 and "" or (m.owner=="showdown" and Fmt("Round %d of %d",m.game,m.bestOf) or Fmt("Game %d",m.game)))
     if m.waiting then fields.game:SetText("")end
     local reconnect=m.status and m.status:match("^Reconnecting (%d%d:%d%d)$")
-    fields.status:SetText(m.confirmedWinner and Fmt("%s wins",m.confirmedWinner) or reconnect and Fmt("Reconnecting %s",reconnect) or Tr(m.status))
+    fields.status:SetText(m.confirmedWinner and Fmt(m.forfeit and "%s wins by forfeit" or "%s wins",m.confirmedWinner) or reconnect and Fmt("Reconnecting %s",reconnect) or Tr(m.status))
     fields.test:SetText(Tr(m.owner=="spectator" and (m.scope=="SIMULATED" and "SIMULATED" or "MANUAL") or m.scope=="PUBLIC_SPECTATOR" and "ORGANIZER REPORTED" or m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
     local units={}
-    if ObservedScope(m) then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown",m.spectating);units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown",m.spectating) end
+    if ObservedScope(m) and not m.confirmedWinner then units[1]=ObservedUnit(m.leftGuid,m.owner=="showdown",m.spectating);units[2]=ObservedUnit(m.rightGuid,m.owner=="showdown",m.spectating) end
     observedUnits=units
     local function Icon(side,name,unit,sampleClass)
         if m.spectating and unit and type(SetPortraitTexture)=="function" then
@@ -606,7 +606,7 @@ end
 local shownModel
 function B.RefreshObservedHealth(unit,removed,event,spellID)
     local m=shownModel
-    if not root or not root:IsShown() or not m or not ObservedScope(m) or editing then return end
+    if not root or not root:IsShown() or not m or not ObservedScope(m) or editing or m.confirmedWinner then return end
     local guids={m.leftGuid,m.rightGuid}
     for i,side in ipairs({fields.left,fields.right}) do
         local previous=observedUnits[i]
@@ -639,9 +639,9 @@ end
 function B.Frame() return root end
 function B.Show(m)
     Build()
-    if shownModel and shownModel.key~=m.key then
-        StopFixtureTimer()
-        if fields then ClearRecent(fields.left);ClearRecent(fields.right) end
+    if shownModel and shownModel.key~=m.key then StopFixtureTimer() end
+    if shownModel and (shownModel.key~=m.key or shownModel.game~=m.game) and fields then
+        ClearRecent(fields.left);ClearRecent(fields.right)
     end
     shownModel=m
     if not editing then Layout();Paint(m);RefreshFixtureTimer(m) end
