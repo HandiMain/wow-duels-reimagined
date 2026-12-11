@@ -416,8 +416,8 @@ local resultVignette=AddToggle(resultCard,"combatvisuals","duelResultVignette","
     "Fade gold around the edges for victory, crimson for defeat.",-125,false)
 resultCard.finaleCamera=AddToggle(resultCard,"combatvisuals","duelFinaleCamera","Cinematic camera",
     "Optional cinematic camera movement after a duel. Stops for combat, movement or camera input.",-159,false)
-resultCard.finaleHUD=AddToggle(resultCard,"combatvisuals","duelFinaleHideHUD","Hide interface during duel finale",
-    "Hide the game interface during the cinematic. Press Alt+Z to bring it back if needed.",-193,false)
+resultCard.finaleHUD=AddToggle(resultCard,"combatvisuals","duelFinaleHideHUD","Fade interface during duel finale",
+    "Fade the game interface during the cinematic. Restore it immediately when interrupted.",-193,false)
 local victorySounds=AddToggle(resultCard,"combatvisuals","duelVictorySounds","Victory sounds",
     "Play a sound when the victory banner appears.",-161,false)
 local defeatSounds=AddToggle(resultCard,"combatvisuals","duelDefeatSounds","Defeat sounds",
