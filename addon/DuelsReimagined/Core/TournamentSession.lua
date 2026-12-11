@@ -819,7 +819,15 @@ function L.Command(command)
         if not v then return false,"No bracket snapshot. Participant: use sync." end
         return true,v.saved.checkpoint.ad.draft.name.." | "..v.bracket.state.." | revision "..v.bracket.revision.." | "..v.source
     end
-    if command=="broadcast" then active.broadcast=not active.broadcast;Changed();return true,"Broadcast view toggled." end
+    if command=="broadcast" then
+        if active.role=="player" and ns.TournamentSpectator then
+            local spectator=ns.TournamentSpectator
+            local ok,why
+            if spectator.IsWatching() then ok=spectator.Stop();why="Stopped watching." else ok,why=spectator.Start() end
+            active.broadcast=false;Changed();return ok,why
+        end
+        active.broadcast=not active.broadcast;Changed();return true,"Broadcast view toggled."
+    end
     if active.role=="host" then
         if command=="publish" then
             local limit=d.PublicationLimit();if limit then return false,limit end
@@ -1250,7 +1258,7 @@ function L.GetControlModel()
                             Add("Withdraw from match","withdraw-match",true)
                         end
                     end
-                    Add(p.broadcast and "Exit broadcast view" or "Broadcast view","broadcast")
+                    Add(ns.TournamentSpectator and ns.TournamentSpectator.IsWatching() and "Exit broadcast view" or "Broadcast view","broadcast")
                 end
             end
             if not d.PendingOwner() then Add("Refresh registration","refresh") end
