@@ -1266,8 +1266,8 @@ local function RefreshCombatVisuals()
     if ns.DuelResult and ns.DuelResult.CameraAvailable then cameraReady,cameraWhy=ns.DuelResult.CameraAvailable() end
     resultCard.finaleCamera:SetAvailable(resultOn and cameraReady==true and not Settings.Get("reduceMotion"),
         not resultOn and "Enable the duel result first." or Settings.Get("reduceMotion") and "Disable Reduce motion to use the cinematic camera." or cameraWhy or "Camera controls are unavailable on this client.")
-    resultCard.finaleHUD:SetAvailable(resultOn and cameraReady==true and not Settings.Get("reduceMotion"),
-        not resultOn and "Enable the duel result first." or Settings.Get("reduceMotion") and "Disable Reduce motion to use the cinematic camera." or cameraWhy or "Camera controls are unavailable on this client.")
+    resultCard.finaleHUD:SetAvailable(resultOn and Settings.Get("duelFinaleCamera")==true and cameraReady==true and not Settings.Get("reduceMotion"),
+        not resultOn and "Enable the duel result first." or not Settings.Get("duelFinaleCamera") and "Enable the cinematic camera first." or Settings.Get("reduceMotion") and "Disable Reduce motion to use the cinematic camera." or cameraWhy or "Camera controls are unavailable on this client.")
     for _,audio in ipairs({victoryAudio,defeatAudio}) do
         audio.enabled:SetAvailable(resultOn,"Enable the duel result first.")
         local on=resultOn and Settings.Get(audio.prefix.."Sounds")
