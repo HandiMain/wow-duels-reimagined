@@ -266,24 +266,16 @@ local function WatchCamera()
         if t-camera.restoreAt>=camera.recoveryLimit then EndCamera("restore_failed");return false end
         return true
     end
-    -- One continuous push, with angular motion layered over it. The game
-    -- cannot reliably hold yaw and pitch motors simultaneously, so hand off
-    -- between them as soon as the tilt completes, without an idle beat.
+    -- Start a held yaw sweep alongside the first inward movement. Native
+    -- pitch blocks yaw on some clients; omit the separate tilt beat so the
+    -- finale is a single spiral rather than a zoom/tilt/turn handoff.
     local push=SmoothCamera((elapsed+.15)/2.35)
     local target=camera.original+(camera.close-camera.original)*push
     if not camera.win then
         target=target+(camera.original*.72-camera.close)*SmoothCamera((elapsed-2.0)/1.65)
     end
     if not ZoomToward(target,z,t) then StopCamera(true);return camera.active end
-    local ok=true
-    if camera.observed and not camera.pitchDone then
-        local tilt=camera.win and -12 or 16
-        ok=MoveAxis("pitch",tilt,t,28)
-        if ok and not camera.motor then camera.pitchDone=true end
-    end
-    if ok and camera.pitchDone then
-        ok=MoveAxis("yaw",camera.win and 95 or -72,t,camera.win and 36 or 28)
-    end
+    local ok=MoveAxis("yaw",camera.win and 95 or -72,t,camera.win and 30 or 23)
     if not ok then StopCamera(true);return camera.active end
     camera.status=camera.observed and "observed" or "moving"
     return true
@@ -303,7 +295,7 @@ local function StartCamera(data)
     camera.active=true;camera.original=original;camera.started=t;camera.test=test
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
-    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.pitchDone=false
+    camera.status="moving";camera.observed=false;camera.lastZoom=original
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
     M.Watch(camera.key,1/30,WatchCamera)
