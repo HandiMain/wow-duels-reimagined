@@ -82,6 +82,7 @@ Core\TournamentRegistration.lua
 Core\TournamentBracket.lua
 Core\TournamentGameplay.lua
 Core\TournamentSession.lua
+Core\TournamentSpectator.lua
 Core\TournamentLobby.lua
 Core\CommunitySharing.lua
 Core\Showdown.lua
