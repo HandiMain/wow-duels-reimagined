@@ -842,10 +842,10 @@ function Style.LitBand(parent, base, opts)
     line:SetAlpha(0.47)
 end
 
-function Style.BindFont(region, size, outline, color)
+function Style.BindFont(region, size, outline, color, role)
     -- Explicit text role allows the dark header's search box to stay legible
     -- even when EllesmereUI applies a light content-panel palette.
-    RegisterFont(region, size or 13, color or C.text, outline)
+    RegisterFont(region, size or 13, color or C.text, outline, role)
 end
 
 function Style.ResizeText(label,size)

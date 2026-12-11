@@ -119,13 +119,14 @@ for _,region in ipairs(frames) do
     if type(region.texture)=="string" then
         local file=region.texture:match("([%w_]+%.[%w]+)$")
         if file then art[file]=(art[file] or 0)+1 end
-        if file=="ShowdownEnergy.png" and region.parent and region.parent.parent==vs then
+        if file=="ShowdownEnergy.tga" and region.parent and region.parent.parent==vs then
             classTints[#classTints+1]=region.vertex
         end
     end
 end
-assert(art["ShowdownPlate.png"]==2 and art["ShowdownEnergy.png"]==2 and art["ShowdownFlow.tga"]==2)
+assert(art["ShowdownPlate.tga"]==2 and art["ShowdownEnergy.tga"]==2 and art["ShowdownFlow.tga"]==2)
 assert(art["ShowdownRunes.tga"]==4 and art["ShowdownVS.png"]==1)
+assert(art["ShowdownBackdrop.tga"]==3 and not art["ShowdownEnergy.png"] and not art["ShowdownPlate.png"])
 assert(#classTints==2 and classTints[1][3]>classTints[1][1] and classTints[2][1]>classTints[2][3])
 local a,b,c,i,e=V.CinematicPose(0,false,false);assert(a==0 and b==0 and c==0 and e>0)
 a,b,c,i=V.CinematicPose(.48,false,false);assert(a==1 and b==0 and c==1 and i>.9)
@@ -135,7 +136,15 @@ a,b=V.CinematicPose(3,false,false);assert(b==1)
 a,b=V.CinematicPose(.95,true,false);assert(b>0)
 a,b,c,i=V.CinematicPose(0,false,true);assert(a==1 and b==0 and c==1 and i==0)
 local rankedStart=now
-Advance(rankedStart+1.01);assert(vs:IsShown() and vs.alpha==1 and Text("2"))
+ns.Theme={GetMatchedFont=function()return "ellesmere-face" end}
+Advance(rankedStart+1.01)
+local matched=false
+for _,region in ipairs(frames) do
+    if region.text=="2" and region.font=="ellesmere-face" then matched=true end
+end
+assert(matched,"cinematic number uses active matched font")
+ns.Theme=nil
+assert(vs:IsShown() and vs.alpha==1 and Text("2"))
 Advance(rankedStart+2.01);assert(vs:IsShown() and Text("1"))
 Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
 Advance(rankedStart+4);assert(not root:IsShown())

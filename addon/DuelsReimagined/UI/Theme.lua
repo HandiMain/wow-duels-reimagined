@@ -26,15 +26,17 @@ function Theme.IsAvailable()
     return true
 end
 
-function Theme.Refresh()
-    local font
-    if Theme.IsAvailable() and Settings.Get("matchFont") and
-        type(skin.GetFont) == "function" then
-        local ok, path = pcall(skin.GetFont)
-        if ok and type(path) == "string" and path ~= "" then
-            font = path
-        end
+-- Shared optional match resolution; cosmetic renderers may preserve their
+-- own font choice when matching is disabled or the provider is unavailable.
+function Theme.GetMatchedFont()
+    if Theme.IsAvailable() and Settings.Get("matchFont") and type(skin.GetFont)=="function" then
+        local ok,path=pcall(skin.GetFont)
+        if ok and (not issecretvalue or not issecretvalue(path)) and type(path)=="string" and path~="" then return path end
     end
+end
+
+function Theme.Refresh()
+    local font=Theme.GetMatchedFont()
 
     -- EllesmereUI's active match takes priority over the saved manual pick.
     -- With no matching provider, the user's chosen SharedMedia font applies;

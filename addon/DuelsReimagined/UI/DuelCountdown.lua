@@ -78,12 +78,12 @@ front:SetShadowColor(.27,.095,.015,1);front:SetShadowOffset(1,-2)
 
 local function Font(value,compact,context)
     local size=value=="FIGHT!" and 100 or compact and 100 or 156
-    -- These private display glyphs are not registered with Style/Theme.
-    -- Resolve the player's explicit choice directly; never use the global
-    -- theme or a provider's automatic font override (even as fallback).
+    -- Ordinary countdown styles retain their explicit font preference.
+    -- The integrated Showdown number follows the active appearance match.
     local key=Settings.GetCountdown(context,"duelCountdownFont") or "builtin:Morpheus"
     local original="Fonts\\MORPHEUS.TTF"
-    local path=ns.Fonts.Resolve(key) or original
+    local matched=compact and ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont()
+    local path=matched or ns.Fonts.Resolve(key) or original
     local function Apply(face,pt)
         for _,f in ipairs(layers) do
             local ok,result=pcall(f.SetFont,f,face,pt,"OUTLINE")
@@ -92,8 +92,10 @@ local function Font(value,compact,context)
         return true
     end
     if not Apply(path,size) then
-        path=original
-        if not Apply(path,size) then path="Fonts\\FRIZQT__.TTF";Apply(path,size) end
+        path=ns.Fonts.Resolve(key) or original
+        if not Apply(path,size) then path=original
+            if not Apply(path,size) then path="Fonts\\FRIZQT__.TTF";Apply(path,size) end
+        end
     end
     local display=value=="FIGHT!" and Tr("FIGHT!") or value
     for _,f in ipairs(layers) do f:SetText(display) end
@@ -151,6 +153,9 @@ local function ResetLayers(style,value,config,context)
     effectIntensity=intensity or 1
     local color=letter or palettes[style]
     local effectColor=fx or palettes[style]
+    -- Only the new confrontation uses this internal palette; the selectable
+    -- rose Cinematic countdown preset and explicit custom colors are unchanged.
+    if style=="showdownArcane" then color=letter or {1,.82,.46};effectColor=fx or {1,.59,.19} end
     for i,f in ipairs(layers) do
         f:ClearAllPoints();f:SetPoint("CENTER",glyph,"CENTER",0,-(5-i)*1.8)
         if color then
@@ -540,8 +545,9 @@ local VS_COLORS={PRIEST={.74,.44,1},WARRIOR={1,.40,.09},MAGE={.18,.53,1},
     DEATHKNIGHT={.83,.13,.23},MONK={.24,.90,.63},DEMONHUNTER={.68,.37,.87},
     EVOKER={.27,.68,.62}}
 local VS_NAMES={DEATHKNIGHT="Death Knight",DEMONHUNTER="Demon Hunter"}
-local VS_PLATE="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownPlate.png"
-local VS_ENERGY="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownEnergy.png"
+local VS_PLATE="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownPlate.tga"
+local VS_ENERGY="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownEnergy.tga"
+local VS_BACKDROP="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownBackdrop.tga"
 local VS_RUNES="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownRunes.tga"
 local VS_FLOW="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownFlow.tga"
 local function Clamp01(v)return math.max(0,math.min(1,v))end
@@ -568,17 +574,22 @@ local function BuildVersus()
     local function Text(parent,value,size,x,y,w,height,color,font)
         local label=parent:CreateFontString(nil,"OVERLAY")
         label:SetFont(font or "Fonts\\FRIZQT__.TTF",size,"")
+        if ns.Style and ns.Style.BindFont then
+            ns.Style.BindFont(label,size,false,color,font=="Fonts\\MORPHEUS.TTF" and "display" or nil)
+        end
         if ns.Localization then ns.Localization.Bind(label,value) else label:SetText(value) end
         label:SetTextColor(unpack(color or {1,.86,.64}))
         label:SetShadowColor(0,0,0,.96);label:SetShadowOffset(1,-1)
         label:SetPoint("CENTER",parent,"CENTER",x,y);label:SetSize(w,height)
         label:SetJustifyH("CENTER");label:SetWordWrap(false)
+        if ns.Style and ns.Style.ConstrainText then ns.Style.ConstrainText(label,w,height,math.max(8,math.floor(size*.65))) end
         return label
     end
     local function Texture(parent,layer,path,w,h,x,y,sub)
         local tex=parent:CreateTexture(nil,layer,nil,sub or 0)
-        tex:SetTexture(path);tex:SetSize(w,h)
+        local ok=tex:SetTexture(path);tex:SetSize(w,h)
         tex:SetPoint("CENTER",parent,"CENTER",x,y)
+        if ok==false and path then tex:Hide() end
         return tex
     end
     local function Soft(parent,layer,w,h,x,y,r,g,b,alpha)
@@ -588,7 +599,8 @@ local function BuildVersus()
     end
     -- Dark, feathered local backdrop. Nothing is reparented or hidden in
     -- Blizzard's UI; the game world and action controls remain available.
-    f.backdrop=Soft(f,"BACKGROUND",1150,480,0,-12,.007,.010,.018,.88)
+    f.backdrop=Texture(f,"BACKGROUND",VS_BACKDROP,1260,610,0,-12)
+    f.backdrop:SetBlendMode("BLEND")
     local title=Text(f,"",18,0,178,370,23,{1,.85,.58},"Fonts\\MORPHEUS.TTF")
     local subtitle=Text(f,"",11,0,157,370,16,{.93,.80,.58})
     local detail=Text(f,"",11,0,-183,400,17,{.85,.78,.62},"Fonts\\ARIALN.TTF")
@@ -628,13 +640,16 @@ local function BuildVersus()
         local direction=i==1 and -1 or 1
         local side=CreateFrame("Frame",nil,f);side:SetSize(430,410);side:EnableMouse(false)
         side:SetPoint("CENTER",f,"CENTER",direction*258,0)
-        local shade=Soft(side,"BACKGROUND",540,400,0,18,.018,.018,.025,.83)
+        local shade=Texture(side,"BACKGROUND",VS_BACKDROP,560,455,0,18)
+        shade:SetBlendMode("BLEND");shade:SetAlpha(.70)
         local haze=Soft(side,"BACKGROUND",490,380,0,38,1,1,1,.36)
         haze:SetBlendMode("ADD")
         local rune=Texture(side,"BORDER",VS_RUNES,350,350,0,56)
         rune:SetBlendMode("ADD")
         local energy=Texture(side,"ARTWORK",VS_ENERGY,566,410,-direction*8,4)
-        energy:SetBlendMode("ADD")
+        -- Explicit straight-alpha blend avoids a full colored quad even on
+        -- clients with differing additive-alpha behavior.
+        energy:SetBlendMode("BLEND")
         if i==2 then energy:SetTexCoord(1,0,0,1) end
         local portrait=side:CreateTexture(nil,"ARTWORK",nil,2)
         portrait:SetSize(70,70);portrait:SetPoint("CENTER",side,"CENTER",0,64)
@@ -654,23 +669,25 @@ local function BuildVersus()
         plate:SetSize(425,175);plate:SetPoint("CENTER",side,"CENTER",0,-83)
         plate:SetFrameLevel(side:GetFrameLevel()+5);plate:EnableMouse(false)
         local plateArt=Texture(plate,"BACKGROUND",VS_PLATE,425,175,0,0)
+        plateArt:SetBlendMode("BLEND")
         if i==2 then plateArt:SetTexCoord(1,0,0,1) end
         -- A second extracted magic layer crosses the plate's rim, below
         -- all live text and emblems but in front of the model.
         local front=Texture(plate,"ARTWORK",VS_FLOW,566,300,-direction*8,45)
-        front:SetBlendMode("ADD")
+        front:SetBlendMode("BLEND")
         if i==2 then front:SetTexCoord(1,0,0,1) end
         local icon=plate:CreateTexture(nil,"OVERLAY")
         icon:SetSize(32,32);icon:SetPoint("CENTER",plate,"CENTER",direction*113,43)
         local name=Text(plate,"",30,-direction*10,44,260,36,{1,.89,.64},"Fonts\\MORPHEUS.TTF")
         local class=Text(plate,"",16,0,14,230,21,{.88,.80,.64},"Fonts\\FRIZQT__.TTF")
         local line=Soft(plate,"BORDER",205,2,0,-1,.78,.54,.27,.68)
+        local rankLine=Soft(plate,"BORDER",160,2,10,-32,.78,.54,.27,.54)
         local rating=Text(plate,"",21,15,-18,180,25,{1,.82,.46},"Fonts\\FRIZQT__.TTF")
-        local rankLabel=Text(plate,"",16,20,-45,180,21,{.95,.84,.59},"Fonts\\FRIZQT__.TTF")
+        local rankLabel=Text(plate,"",16,20,-47,180,21,{.95,.84,.59},"Fonts\\FRIZQT__.TTF")
         local badge
         if ns.CompetitiveUI and ns.CompetitiveUI.CreateRankEmblem then
             badge=ns.CompetitiveUI.CreateRankEmblem(plate,47,false)
-            badge:SetPoint("CENTER",plate,"CENTER",-82,-43);badge:Hide()
+            badge:SetPoint("CENTER",plate,"CENTER",-82,-45);badge:Hide()
         end
         local hint=Text(plate,"",10,0,-94,200,15,{.86,.80,.68},"Fonts\\ARIALN.TTF")
         sides[i]={frame=side,shade=shade,haze=haze,rune=rune,energy=energy,front=front,
@@ -691,7 +708,7 @@ local function BuildVersus()
         local entry,release,reveal,impact,charge,p=V.CinematicPose(elapsed,short,reduced)
         local settle=reduced and 0 or .025*math.sin(math.pi*Clamp01((p-.38)/.35))
         local alpha=(.28+.72*reveal)*(1-release)
-        f:SetAlpha(1-release);f.backdrop:SetAlpha(.84*charge)
+        f:SetAlpha(1-release);f.backdrop:SetAlpha(.97*charge)
         f.center:SetAlpha((.16+.84*reveal)*(1-release))
         f.logo:SetSize(150+18*impact+8*entry,150+18*impact+8*entry)
         f.core:SetAlpha(.74+.12*impact)
@@ -713,14 +730,14 @@ local function BuildVersus()
             side.frame:SetAlpha(.35+.65*reveal)
             side.plate:SetAlpha(.25+.75*reveal)
             side.haze:SetAlpha((.28+.18*impact)*charge)
-            side.rune:SetAlpha((.73+.16*impact)*charge)
+            side.rune:SetAlpha((.46+.19*impact)*charge)
             if side.rune.SetRotation then side.rune:SetRotation(dir*(reduced and 0 or p*.62)) end
             side.energy:ClearAllPoints()
             side.energy:SetPoint("CENTER",side.frame,"CENTER",-dir*(8+26*(1-entry)+drift),4+drift*.45)
-            side.energy:SetAlpha((.60+.25*impact)*charge)
+            side.energy:SetAlpha((.90+.10*impact)*charge)
             side.front:ClearAllPoints()
             side.front:SetPoint("CENTER",side.plate,"CENTER",-dir*(8+drift*1.6),45)
-            side.front:SetAlpha((.78+.20*impact)*charge)
+            side.front:SetAlpha((.88+.12*impact)*charge)
         end
         for i,spark in ipairs(f.particles) do
             local q=Clamp01((p-.40)/.42)
@@ -774,7 +791,7 @@ local function PaintModel(side,data)
     if not side.model then
         local ok,model=pcall(CreateFrame,"PlayerModel",nil,side.frame)
         if not ok or not model then return end
-        model:SetSize(280,268);model:SetPoint("CENTER",side.frame,"CENTER",0,82)
+        model:SetSize(290,306);model:SetPoint("CENTER",side.frame,"CENTER",0,91)
         model:SetFrameLevel(side.frame:GetFrameLevel()+2);model:EnableMouse(false)
         model:Hide();side.model=model
     end
@@ -783,8 +800,15 @@ local function PaintModel(side,data)
     local ok=pcall(function()
         if model.ClearModel then model:ClearModel() end
         model:SetUnit(unit)
-        if model.SetPortraitZoom then model:SetPortraitZoom(.62) end
-        if model.SetRotation then model:SetRotation(side.direction or 0) end
+        -- Reuse the spectator/profile framing pattern. Optional camera
+        -- methods are cosmetic and cannot invalidate a loaded model.
+        if model.SetCamera then pcall(model.SetCamera,model,0) end
+        if model.RefreshCamera then pcall(model.RefreshCamera,model) end
+        if model.SetPortraitZoom then pcall(model.SetPortraitZoom,model,.18) end
+        if model.SetCamDistanceScale then pcall(model.SetCamDistanceScale,model,1.08) end
+        if model.SetFacing then pcall(model.SetFacing,model,side.direction or 0)
+        elseif model.SetRotation then pcall(model.SetRotation,model,side.direction or 0) end
+        if model.SetPosition then pcall(model.SetPosition,model,0,0,0) end
     end)
     if ok then
         side.modelUnit,side.modelGuid=unit,data.guid
@@ -828,7 +852,7 @@ local function PaintVersus(data)
         side.rankLabel:SetText(v.rank and Tr(v.rank.label or v.rank.name or "") or "")
         if side.badge then side.badge:SetShown(v.rank~=nil);if v.rank then side.badge.Paint(v.rank) end end
         local color=VS_COLORS[class] or {1,.72,.35}
-        side.shade:SetVertexColor(.018+color[1]*.035,.018+color[2]*.035,.025+color[3]*.035,1)
+        side.shade:SetVertexColor(1,1,1,1)
         side.haze:SetVertexColor(color[1]*.65,color[2]*.65,color[3]*.65,1)
         side.energy:SetVertexColor(color[1],color[2],color[3],1)
         side.front:SetVertexColor(color[1],color[2],color[3],1)
@@ -876,9 +900,9 @@ function V.CreateEmbeddedRanked(parent)
                 numberRenderer=NewGlyphRenderer(numberHost)
             end
             numberHost:Show()
-            local font,motion=Settings.GetCountdown(context,"duelCountdownFont"),Settings.Get("reduceMotion")
+            local font,motion=(visible and ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont()) or Settings.GetCountdown(context,"duelCountdownFont"),Settings.Get("reduceMotion")
             if value~=lastValue or style~=lastStyle or config~=lastConfig or font~=lastFont or motion~=lastMotion or context~=lastContext then
-                numberRenderer.Font(value,visible,context);numberRenderer.ResetLayers(visible and "cinematic" or style or "impact",value,config,context)
+                numberRenderer.Font(value,visible,context);numberRenderer.ResetLayers(visible and "showdownArcane" or style or "impact",value,config,context)
                 lastValue,lastStyle,lastConfig,lastFont,lastMotion,lastContext=value,style,config,font,motion,context
             end
             numberRenderer.MoveGlyph(0,-72*(1-release),.84+.16*release,1)
@@ -902,7 +926,7 @@ local function ShowStage(value,seconds)
     if not data then Hide();if versus then versus:Hide() end end
     versusData=data
     ApplyLayout();Font(value,data~=nil,activeContext)
-    ResetLayers(data and "cinematic" or selectedStyle,value,nil,activeContext)
+    ResetLayers(data and "showdownArcane" or selectedStyle,value,nil,activeContext)
     if showdownRound and showdownTitle then
         showdownTitle:SetAlpha(data and 0 or 1);showdownEmblem:SetAlpha(data and 0 or 1)
     end
