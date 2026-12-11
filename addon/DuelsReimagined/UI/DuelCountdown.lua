@@ -22,7 +22,7 @@ local SetupShowdown
 local layoutDraft
 local versus,versusSides,versusData
 local rankedPreview,rankedEntrance
-local introData,previewScenario,previewAudio,previewControl
+local introData,previewScenario,previewAudio,previewControl,studioCountdownPreview
 local edgeFrame,edgeTexture,edgeSeen,tournamentFinal
 local edgeKey={}
 local BASE_W,BASE_H=480,240
@@ -399,7 +399,7 @@ local function Clear()
     cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
     activeContext="countdown"
     rankedPreview,rankedEntrance,versusData=nil,nil,nil
-    introData,previewScenario,previewAudio=nil,nil,nil
+    introData,previewScenario,previewAudio,studioCountdownPreview=nil,nil,nil,nil
     if previewControl then previewControl:Hide() end
     edgeSeen,tournamentFinal=nil,nil
     if versus then
@@ -1054,7 +1054,7 @@ Tick=function()
         -- Don't play an old fight cue after a long frame stall or reload.
         if remaining<-.5 then Clear();return end
         shown="FIGHT!";ShowStage(shown,.90)
-        local duration=(not previewScenario or previewAudio~=false) and ns.CountdownAudio and ns.CountdownAudio.PlayFight(false,activeContext)
+        local duration=previewAudio~=false and ns.CountdownAudio and ns.CountdownAudio.PlayFight(false,activeContext)
         fightUntil=duration and now+duration+.05 or nil
         Arm(.94)
         return
@@ -1066,7 +1066,7 @@ Tick=function()
     if shown~=stage then
         shown=stage
         ShowStage(tostring(stage),math.min(.95,nextIn))
-        if (not previewScenario or previewAudio~=false) and ns.CountdownAudio then ns.CountdownAudio.Play(stage,false,activeContext) end
+        if previewAudio~=false and ns.CountdownAudio then ns.CountdownAudio.Play(stage,false,activeContext) end
     end
     Arm(nextIn)
 end
@@ -1130,18 +1130,42 @@ function V.Refresh(context)
     Clear()
     if layoutDraft then V.ShowLayoutSample() end
 end
-local function StartPreview(final)
+local function ShowPreviewControl()
+    if type(UISpecialFrames)~="table" then return end
+    if not previewControl then
+        previewControl=CreateFrame("Frame","DuelsReimaginedCinematicPreviewControl",UIParent)
+        previewControl:SetSize(1,1);previewControl:SetPoint("CENTER",UIParent,"CENTER")
+        previewControl:EnableMouse(false)
+        previewControl:SetScript("OnHide",function()if previewScenario or studioCountdownPreview then Clear() end end)
+        table.insert(UISpecialFrames,"DuelsReimaginedCinematicPreviewControl")
+    end
+    previewControl:Show()
+end
+local function StartPreview(final,audible,studio)
     if not ready or not ns.Client.IsSupported() or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Preview unavailable" end
     local s=ns.DuelDetection.GetSnapshot()
     if Read(InCombatLockdown)~=false or s.state~="idle" or s.active or s.challenge then return false,"Finish combat or your duel first" end
     local now=Now();if not now then return false,"Preview unavailable" end
     Clear();preview=true;deadline=now+3;selectedStyle=Settings.Get("duelCountdownStyle") or "impact"
     tournamentFinal=final==true
+    if studio then
+        studioCountdownPreview=true;previewAudio=audible~=false;ShowPreviewControl()
+    end
     if tournamentFinal then previewLabel:SetText(Tr("LOCAL TEST - TOURNAMENT FINAL")) end
     Tick()
     return true
 end
-function V.Preview() return StartPreview(false) end
+function V.Preview(audible,studio)
+    if studio then
+        if layoutDraft or not Settings.GetCountdown("countdown","duelCountdownVisual")
+            or (ns.EditMode and ns.EditMode.IsActive()) or (ns.ShowdownSession and ns.ShowdownSession.IsEngaged())
+            or (ns.CompetitivePreview and ns.CompetitivePreview.IsActive())
+            or (ns.ShowdownUI and ns.ShowdownUI.IsActive())
+            or (ns.TournamentRegistration and ns.TournamentRegistration.PreviewHasBracket and ns.TournamentRegistration.PreviewHasBracket())
+            or tournamentFinish then return false,"Preview unavailable" end
+    end
+    return StartPreview(false,audible,studio)
+end
 function V.PreviewRanked()
     if not ready or layoutDraft or not Settings.GetCountdown("ranked","duelCountdownVisual") or not ns.Client.IsSupported()
         or not C_Timer or type(C_Timer.NewTimer)~="function" then return false,"Countdown unavailable." end
@@ -1173,20 +1197,11 @@ function V.PreviewCinematic(scenario,audible)
     deadline=now+3;activeContext=context;tournamentFinal=scenario=="final"
     selectedStyle=Settings.GetCountdown(context,"duelCountdownStyle") or "impact"
     previewLabel:SetText(Tr("SHOWDOWN PREVIEW - SIMULATED"))
-    if type(UISpecialFrames)=="table" then
-        if not previewControl then
-            previewControl=CreateFrame("Frame","DuelsReimaginedCinematicPreviewControl",UIParent)
-            previewControl:SetSize(1,1);previewControl:SetPoint("CENTER",UIParent,"CENTER")
-            previewControl:EnableMouse(false)
-            previewControl:SetScript("OnHide",function()if previewScenario then Clear() end end)
-            table.insert(UISpecialFrames,"DuelsReimaginedCinematicPreviewControl")
-        end
-        previewControl:Show()
-    end
+    ShowPreviewControl()
     Tick();return true
 end
 function V.CancelCinematicPreview()
-    if previewScenario then Clear();return true end
+    if previewScenario or studioCountdownPreview then Clear();return true end
     return false
 end
 SetupShowdown=function(round)
