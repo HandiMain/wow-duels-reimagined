@@ -80,10 +80,8 @@ local function Boundary(parent)
 end
 local choices={{key="countdown",label="Countdown"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="ranked",label="Ranked Confrontation"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"},{key="flow",label="Full Duel Flow"}}
 local states={
-    showdown={{key="showdown",label="Showdown series"},{key="ranked",label="Ranked duel"},{key="unranked",label="Unranked duel"},
-        {key="placement",label="Placement match"},{key="rivalry",label="Rivalry"},
-        {key="rematch",label="Rematch"},{key="tournament",label="Tournament match"},
-        {key="final",label="Championship final"}},
+    showdown={{key="showdown",label="Showdown series"},{key="ranked",label="Ranked duel"},
+        {key="placement",label="Placement match"},{key="rivalry",label="Rivalry"},{key="rematch",label="Rematch"}},
     result={{key="won",label="Victory"},{key="lost",label="Defeat"}},
     notification={{key="update",label="Update"},{key="promotion",label="Rank promotion"},
         {key="placement",label="First rank earned"},{key="record",label="Personal record"},
@@ -362,7 +360,8 @@ function P.Create(parent,onClose)
             for _,scene in pairs(scenes)do scene:Hide()end
             hint:SetText(Tr(stage and "Sample duel · abbreviated · no duel activity" or "Enable an effect to preview the sequence."))
         else
-            local introduction=(stage.key=="ranked" or stage.key=="countdown" and stage.number~="FIGHT!")
+            local introduction=(stage.key=="ranked" or stage.key=="countdown") and stage.number~="FIGHT!"
+                and ns.DuelCountdown.UsesCinematic(Context())
             local scene=ActiveScene(introduction and "ranked" or stage.key)
             local reduced=S.Get("reduceMotion")==true
             if introduction then
@@ -405,17 +404,17 @@ function P.Create(parent,onClose)
             end
             local style=S.GetCountdown(context,"duelCountdownStyle")
             local value=stage>=3 and "FIGHT!" or tostring(3-stage)
-            if (kind=="ranked" or kind=="showdown") and stage<3 then
+            if ns.DuelCountdown.UsesCinematic(context) and stage<3 then
                 scene=ActiveScene("ranked")
                 scene.Paint(playing and (v-stage) or .85,value,style,ColorConfig(),kind=="showdown" and state or "ranked",context)
             else
                 scene=ActiveScene("countdown")
                 scene.Paint(style,value,playing and (v-stage) or .38,context=="showdown",ColorConfig(),context)
             end
-            if kind~="countdown" then
+            if ns.DuelCountdown.UsesCinematic(context) then
                 local q=math.min(1,(v-stage)/.82)
                 local u=q<.28 and q/.28 or (1-q)/.72
-                PaintIntro(kind=="showdown" and (context=="countdown" and "unranked" or context) or kind,playing and u*u*(3-2*u) or 1,
+                PaintIntro(context,playing and u*u*(3-2*u) or 1,
                     playing and stage==0 and q<1 or not playing and previewScope=="intro")
             end
         else scene=ActiveScene();scene.Paint(state,p or 1) end
