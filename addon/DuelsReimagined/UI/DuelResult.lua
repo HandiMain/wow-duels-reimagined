@@ -83,122 +83,121 @@ local function CameraSafe(allowMoving,allowMouse)
     local snap=Read(ns.DuelDetection.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
 end
--- Native cinematic interface visibility. Reference: Cinematic 2.1.48,
--- UI/HideUI.lua (overlay separation and visibility lifecycle; independent
--- duel-specific implementation). No protected-state bypass or key override.
-local hud={active=false,frames={}}
-local function HUDVisibility(show)
-    if not Idle() then return false end
-    local ok
-    if type(SetUIVisibility)=="function" then ok=pcall(SetUIVisibility,show)
-    elseif type(UIParent.SetShown)=="function" then ok=pcall(UIParent.SetShown,UIParent,show)
-    else return false end
-    return ok and Read(UIParent.IsShown,UIParent)==show
+-- Cinematic HUD opacity only. Reference: Cinematic 2.1.48 (sapo),
+-- Profiles/ShowMe.lua; independent duel-specific implementation.
+-- Never change UIParent visibility, parenting, input or secure state.
+local hud={key={},active=false,frames={}}
+local function AlphaMatches(a,b)
+    return Number(a) and Number(b) and math.abs(a-b)<.005
 end
-local function SyncHUDHolder()
-    if not hud.holder then return false end
-    local scale=Read(UIParent.GetScale,UIParent)
-    if not Number(scale) or scale<=0 then return false end
-    local ok=pcall(function()
-        hud.holder:SetScale(scale)
-        hud.holder:ClearAllPoints()
-        hud.holder:SetAllPoints(UIParent)
-    end)
-    return ok
-end
-local function ReleaseHUD()
-    -- Mark ownership released before moving frames: UIParent OnShow can
-    -- run synchronously inside the native visibility call.
-    hud.active=false;hud.request=nil;hud.requestUntil=nil
-    if hud.deadline then hud.deadline:Cancel();hud.deadline=nil end
-    for f,saved in pairs(hud.frames) do
-        local ok=pcall(function()
-            f:SetParent(saved.parent)
-            f:SetFrameStrata(saved.strata)
-            f:SetFrameLevel(saved.level)
-        end)
-        if ok and Read(f.GetParent,f)==saved.parent then hud.frames[f]=nil end
-    end
-    if hud.holder and not next(hud.frames) then hud.holder:Hide() end
+local function WriteHUDAlpha(value)
+    -- Intentionally NOT gated on combat: emergency alpha recovery must be
+    -- attempted immediately, without a protected visibility change.
+    return type(UIParent.SetAlpha)=="function" and pcall(UIParent.SetAlpha,UIParent,value)
+        and AlphaMatches(Read(UIParent.GetAlpha,UIParent),value)
 end
 local function RestoreHUD()
-    hud.request=nil;hud.requestUntil=nil
-    if not hud.active then
-        if next(hud.frames) then ReleaseHUD() end
-        return
+    hud.active=false;hud.returning=false;hud.request=nil;hud.requestUntil=nil
+    M.Stop(hud.key)
+    if hud.deadline then hud.deadline:Cancel();hud.deadline=nil end
+    -- Restore the actual previous alpha, not an assumed 1. If native
+    -- recovery fails, retain the snapshot for a safe retry on regen.
+    if hud.alpha~=nil then
+        if AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.alpha) or WriteHUDAlpha(hud.alpha) then
+            hud.alpha=nil
+        else
+            camera.hudResult="alpha restore pending"
+        end
     end
-    if Read(UIParent.IsShown,UIParent)==true then ReleaseHUD();return end
-    -- Native restore is blocked during lockdown. Keep ownership and the
-    -- original parents for PLAYER_REGEN_ENABLED or a manual Alt+Z.
-    if not Idle() then return end
-    if HUDVisibility(true) then ReleaseHUD() end
-end
-local function PrepareHUDHolder()
-    if hud.holder then return SyncHUDHolder() end
-    if type(UIParent.HookScript)~="function" then return false end
-    local holder=CreateFrame("Frame",nil,nil)
-    if not holder or Read(holder.GetParent,holder)~=nil then return false end
-    hud.holder=holder
-    holder:SetFrameStrata("BACKGROUND");holder:SetFrameLevel(0);holder:EnableMouse(false);holder:Hide()
-    local ok=pcall(UIParent.HookScript,UIParent,"OnShow",function()
-        if hud.active then ReleaseHUD() end
-    end)
-    if not ok then hud.holder=nil;return false end
-    return SyncHUDHolder()
-end
-local function TryHideHUD(data)
-    if S.Get("duelFinaleHideHUD")~=true or not camera.active or not CameraSafe()
-        or not (data.live or data.cameraTest==true) or hud.active or next(hud.frames) then
-        camera.hudResult="not eligible";return false
+    for f,ignored in pairs(hud.frames) do
+        if Read(f.IsIgnoringParentAlpha,f)==ignored or
+            (pcall(f.SetIgnoreParentAlpha,f,ignored) and Read(f.IsIgnoringParentAlpha,f)==ignored) then
+            hud.frames[f]=nil
+        end
     end
-    if Read(UIParent.IsShown,UIParent)~=true then camera.hudResult="already hidden";return false end
-    if Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then camera.hudResult="menu";return false end
+end
+local function HUDFocus()
     local function ActiveFocus(f)
         return f and Read(f.HasFocus,f)~=false and Read(f.IsShown,f)~=false
     end
-    if ActiveFocus(Read(GetCurrentKeyBoardFocus)) or ActiveFocus(Read(ChatEdit_GetActiveWindow)) then
-        camera.hudResult="focus";return true -- bounded retry on shared camera watch
+    return ActiveFocus(Read(GetCurrentKeyBoardFocus)) or ActiveFocus(Read(ChatEdit_GetActiveWindow))
+        or Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true
+end
+local function ApplyHUDFade(_,value)
+    if not hud.active then return end
+    -- A stale animation cannot darken the UI once combat/input begins.
+    if not CameraSafe() or S.Get("reduceMotion") or S.Get("duelFinaleHideHUD")~=true
+        or Read(UIParent.IsShown,UIParent)~=true or HUDFocus() then
+        RestoreHUD();return
     end
-    if not C_Timer or type(C_Timer.NewTimer)~="function" or not PrepareHUDHolder() then
-        camera.hudResult="overlay unavailable";return false
+    -- Do not fight an external alpha owner. Restore our own exemption flags
+    -- but leave an independently changed UI alpha alone.
+    if not AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.lastAlpha) then
+        hud.alpha=nil;camera.hudResult="external alpha change";RestoreHUD();return
     end
-    -- Only these two existing noninteractive result surfaces detach. Their
-    -- screen anchors still reference UIParent, so layout and scale stay stable.
+    if not WriteHUDAlpha(value) then
+        camera.hudResult="alpha write failed";RestoreHUD();return
+    end
+    hud.lastAlpha=Read(UIParent.GetAlpha,UIParent)
+    if hud.returning and AlphaMatches(hud.lastAlpha,hud.alpha) then RestoreHUD() end
+end
+local function TryHideHUD(data)
+    if S.Get("duelFinaleHideHUD")~=true or not camera.active or not CameraSafe()
+        or not (data.live or data.cameraTest==true) or hud.active or hud.alpha~=nil or next(hud.frames) then
+        camera.hudResult="not eligible";return false
+    end
+    if Read(UIParent.IsShown,UIParent)~=true then camera.hudResult="already hidden";return false end
+    if HUDFocus() then camera.hudResult="focus";return true end
+    local original=Read(UIParent.GetAlpha,UIParent)
+    if not Number(original) or original<=.18 or original>1 or type(UIParent.SetAlpha)~="function"
+        or not C_Timer or type(C_Timer.NewTimer)~="function" or type(M.Value)~="function" then
+        camera.hudResult="alpha unavailable or already dim";return false
+    end
+    -- Both existing result overlays retain their parent, scale and anchors.
+    -- Snapshot their inheritance flags before modifying either of them.
     for _,f in ipairs({root,edge}) do
-        local parent,strata,level=Read(f.GetParent,f),Read(f.GetFrameStrata,f),Read(f.GetFrameLevel,f)
-        if parent~=UIParent or type(strata)~="string" or not Number(level)
+        local ignored=Read(f.IsIgnoringParentAlpha,f)
+        if type(ignored)~="boolean" or type(f.SetIgnoreParentAlpha)~="function"
             or Read(f.IsProtected,f)~=false or (f.IsForbidden and Read(f.IsForbidden,f)~=false) then
-            ReleaseHUD();camera.hudResult="overlay unavailable";return false
+            RestoreHUD();camera.hudResult="overlay alpha unavailable";return false
         end
-        hud.frames[f]={parent=parent,strata=strata,level=level}
+        hud.frames[f]=ignored
     end
-    hud.holder:Show()
-    for f,saved in pairs(hud.frames) do
-        local ok=pcall(function()
-            f:SetParent(hud.holder);f:SetFrameStrata(saved.strata);f:SetFrameLevel(saved.level)
-        end)
-        if not ok or Read(f.GetParent,f)~=hud.holder then
-            ReleaseHUD();camera.hudResult="detach failed";return false
+    hud.alpha=original;hud.lastAlpha=original
+    -- Keep a visible minimum: fading alpha does not disable interaction.
+    hud.target=math.max(.18,original*.18)
+    for f in pairs(hud.frames) do
+        if not pcall(f.SetIgnoreParentAlpha,f,true) or Read(f.IsIgnoringParentAlpha,f)~=true then
+            RestoreHUD();camera.hudResult="overlay alpha failed";return false
         end
     end
-    hud.active=true
-    -- Hard ceiling independent of the animation driver. Restore early on
-    -- normal finish or interruption; never extend to a long camera recovery.
+    -- Independent, bounded watchdog even if shared animations stop.
     local ok,timer=pcall(C_Timer.NewTimer,6,RestoreHUD)
-    if not ok or not timer then ReleaseHUD();camera.hudResult="timer unavailable";return false end
-    hud.deadline=timer
-    if not HUDVisibility(false) then
-        if Read(UIParent.IsShown,UIParent)==false then RestoreHUD() else ReleaseHUD() end
-        camera.hudResult="native hide failed";return false
-    end
-    camera.hudResult="native hidden"
+    if not ok or not timer then RestoreHUD();camera.hudResult="timer unavailable";return false end
+    hud.deadline=timer;hud.active=true;hud.returning=false
+    camera.hudResult="cinematic alpha fade"
+    M.Value(hud.key,original,hud.target,.45,ApplyHUDFade)
     return false
 end
 local function HideHUD(data)
     if S.Get("duelFinaleHideHUD")~=true or not camera.active then return end
-    -- Defer until the slash command and main window have finished closing.
     local t=Now()
     if t then hud.request=data;hud.requestUntil=t+.8 end
+end
+local function UpdateHUD(t)
+    if not hud.active then return end
+    if not CameraSafe() or HUDFocus() or Read(UIParent.IsShown,UIParent)~=true then
+        RestoreHUD();return
+    end
+    if not AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.lastAlpha) then
+        hud.alpha=nil;camera.hudResult="external alpha change";RestoreHUD();return
+    end
+    -- Normal finish eases the HUD back just before the result exits. Every
+    -- interruption instead restores synchronously through RestoreHUD.
+    if not hud.returning and t-camera.started>=5.25 then
+        hud.returning=true
+        M.Value(hud.key,hud.lastAlpha,hud.alpha,.45,ApplyHUDFade)
+    end
 end
 local function CameraCall(fn,...)
     if type(fn)~="function" then return false end
@@ -410,6 +409,7 @@ local function WatchCamera()
             hud.request=nil;hud.requestUntil=nil
         end
     end
+    UpdateHUD(t)
     local elapsed=t-camera.started
     if not camera.restoreAt and elapsed>=1.45 and not camera.observed then EndCamera("blocked");return false end
     if not camera.restoreAt and elapsed>=3.65 then StopCamera(true) end
@@ -932,7 +932,7 @@ end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
     local hidden=0
-    if hud.active and Read(UIParent.IsShown,UIParent)==false then hidden=1 end
+    if hud.alpha~=nil and not AlphaMatches(Read(UIParent.GetAlpha,UIParent),hud.alpha) then hidden=1 end
     return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
         hudActive=hud.active,hudHidden=hidden}
 end
@@ -960,8 +960,5 @@ events:SetScript("OnEvent",function(self,event)
     elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
     elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT"
         or event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST" then Clear()
-    else
-        if hud.active then SyncHUDHolder() end
-        Layout()
-    end
+    else Layout() end
 end)
