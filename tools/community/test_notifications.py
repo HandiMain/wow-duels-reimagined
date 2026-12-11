@@ -51,6 +51,25 @@ class NotificationTests(unittest.TestCase):
         self.assertNotIn('ns.Notifications.PreviewPromotion()',read("UI/Options.lua"))
         self.assertTrue((ROOT/"Media/Skin/RankPromotionArt.tga").is_file())
 
+    def test_milestone_celebrations_use_shared_view_and_queue(self):
+        u,c,p=(read("UI/Notifications.lua"),read("UI/NotificationContent.lua"),read("UI/OptionsPreview.lua"))
+        for marker in ('local function Pose(m,p)', 'oldRankArt.Paint(m.oldRank)',
+                       'liveView.Pose(m,v)', 'view.Pose(m,math.max(0,(v-.2)/.8))',
+                       'ns.NotificationContent.Intensity(m)', 'ns.NotificationContent.Advancements(p)',
+                       'advancementSeen[win.id]=true', 'return Enqueue(m)',
+                       'current.preview and current.previewSound==false'):
+            self.assertIn(marker,u)
+        self.assertIn('if Settings.Get("reduceMotion") then p=1 end',u)
+        self.assertIn('row.confirmed~=true',c)
+        self.assertIn('p.scope~="TOURNAMENT"',c)
+        self.assertIn('m.state=="done" and not m.bye and m.winner==guid',c)
+        self.assertIn('ns.Notifications.PreviewInGame(state,syncSounds)',p)
+        self.assertEqual(u.count('local queue,seen='),1)
+        for marker in ('key="placement"', 'key="record"', 'key="legendary"', 'key="advancement"'):
+            self.assertIn(marker,p)
+        for marker in ('UIParent:SetAlpha', 'SetUIVisibility', 'C_Timer.NewTicker', 'SendAddonMessage'):
+            self.assertNotIn(marker,u)
+
     def test_original_promotion_sound_and_lifetime(self):
         import hashlib
         sound=(ROOT/"Media/Sounds/Notifications/RankPromotion.mp3").read_bytes()
