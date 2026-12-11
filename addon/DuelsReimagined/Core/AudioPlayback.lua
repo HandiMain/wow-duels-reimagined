@@ -4,7 +4,12 @@ local _,ns=...
 local A={};ns.AudioPlayback=A
 local policies={
     interface={lane="interface",priority=1,seconds=1,fade=40},
-    preview={lane="main",priority=1,seconds=10,fade=0},
+    preview={lane="main",priority=1,seconds=10,fade=0,sample=true},
+    -- Actual-position samples share the same priority/lane as Studio,
+    -- but only their own lifecycle can stop their sound.
+    countdownPreview={lane="main",priority=1,seconds=5,fade=0,sample=true},
+    resultPreview={lane="main",priority=1,seconds=5.85,fade=0,sample=true},
+    notificationPreview={lane="main",priority=1,seconds=10,fade=100,sample=true},
     notification={lane="main",priority=2,seconds=10,fade=100},
     countdown={lane="main",priority=3,seconds=1,fade=0},
     fight={lane="main",priority=3,seconds=5,fade=0},
@@ -101,7 +106,7 @@ function A.CanPlay(owner)
     if not policy then return false end
     local entry=slots[policy.lane]
     if entry and policies[entry.owner].priority>policy.priority and Active(entry) then return false end
-    if (owner=="preview" or owner=="notification") and Active(slots.alert) then return false end
+    if (policy.sample or owner=="notification") and Active(slots.alert) then return false end
     return true
 end
 function A.Play(owner,fn,path,channel,seconds)
@@ -135,7 +140,7 @@ function A.Play(owner,fn,path,channel,seconds)
     -- real countdown, fight or result. Interface feedback has its own lane.
     if policy.lane=="alert" then
         local primary=slots.main
-        if primary and (primary.owner=="preview" or primary.owner=="notification") then
+        if primary and (policies[primary.owner].sample or primary.owner=="notification") then
             slots.main=nil;Stop(primary,handle)
         end
     end
