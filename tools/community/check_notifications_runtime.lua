@@ -363,11 +363,13 @@ do
     local original=card:IsShown()
     local audio=played
     local sample=N.CreateEmbedded(UIParent)
-    for _,state in ipairs({"update","promotion","achievement","warning"}) do sample.Paint(state,.5);sample.Paint(state,1) end
+    for _,state in ipairs({"update","promotion","placement","record","achievement","legendary","advancement","warning"}) do
+        sample.Paint(state,0);sample.Paint(state,.5);sample.Paint(state,1)
+    end
     local after=N.GetDiagnosticResources()
     assert(card:IsShown()==original and played==audio)
     assert(before.queued==after.queued and before.timers==after.timers and before.subscriptions==after.subscriptions)
-    print("Embedded notification renderer: PASS (four states, no queue or sound changes)")
+    print("Embedded notification renderer: PASS (eight states, no queue or sound changes)")
 end
 
 -- Detached content, FIFO priorities, exact promotion evidence and adaptive
@@ -402,6 +404,28 @@ do
     latest.rank.season=2;assert(not C.Promotion(notice,latest));latest.rank.season=1
     latest.row.confirmed=false;assert(not C.Promotion(notice,latest));latest.row.confirmed=true
     latest.rank.games=12;assert(not C.Promotion(notice,latest))
+    -- First rank on a settled loss is a placement milestone, not a promotion
+    -- for a demotion or an unconfirmed match.
+    notice.rankBefore=C.RankSnapshot({rating=1234,rank=rank(1234,0,3),stats={games=10}},1)
+    latest.rank=C.RankSnapshot({rating=1210,rank=rank(1210,20,3),stats={games=11}},1)
+    latest.row.before=1234;latest.row.after=1210;latest.row.delta=-24;latest.row.outcome="lost"
+    local first=assert(C.Promotion(notice,latest));assert(first.placement and C.RatingText(first)=="1210 rating total")
+    notice.rankBefore.rank=rank(1234,20,3);assert(not C.Promotion(notice,latest))
+    notice.rankBefore.rank=rank(1234,0,3);latest.row.confirmed=false;assert(not C.Promotion(notice,latest))
+    assert(C.Intensity({kind="promotion",placement=true})==3 and C.Intensity({kind="promotion"})==2)
+    assert(C.Intensity({kind="achievement",achievement={rarity=1}})==1)
+    assert(C.Intensity({kind="achievement",achievement={rarity=3}})==2)
+    assert(C.Intensity({kind="achievement",achievement={rarity=5}})==3)
+    assert(C.Intensity({kind="warning"})==1 and C.Intensity({kind="record"})==2)
+    local p={scope="TOURNAMENT",role="player",state="competing",member={guid="A"},
+        bracket={state="running",rounds={{{id="r1",a="A",b="B",state="done",winner="A"}},
+            {{id="r2",a="A",b="C",state="done",winner="A"}},{{id="r3",a="A",b="D",state="ready"}}}}}
+    local rows=C.Advancements(p);assert(#rows==2 and rows[1].label=="Semifinal qualified" and rows[2].label=="Final qualified")
+    p.bracket.rounds[1][1].bye=true;assert(#C.Advancements(p)==1)
+    p.bracket.rounds[2][1].winner="C";assert(#C.Advancements(p)==0)
+    p.bracket.rounds[2][1].winner="A";p.state="eliminated";assert(#C.Advancements(p)==0)
+    p.state="competing";p.scope="SIMULATED";assert(#C.Advancements(p)==0)
+    assert(C.Priority({kind="tournament",advancement=rows[1],personalTournament=true})<C.Priority({kind="tournament",personalTournament=true}))
     print("Intelligent notification content: PASS (detached facts, priority, fit, grouped rewards, destination, duration, settlement evidence)")
 end
 
@@ -532,6 +556,40 @@ do
     assert(N.PreviewWarning() and card:IsShown(),"unrelated preview suppressed")
     prefs.notificationEnabled=false;N.Refresh();flush();Quiet()
     print("R03 match-ready freshness: PASS (queued/current/held, combat switch, exact seat identity, valid resume, stale drop, dedup and unrelated notices)")
+end
+
+-- C06 world previews use the ordinary queue without live evidence or audio
+-- when Studio's Sync sounds is off. Qualification comes from an observed
+-- own bracket win, not readiness or a historical projection on login.
+do
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;prefs.notificationSounds=true;prefs.personalRecordNotifications=true
+    hud:Show();hud.scripts.OnShow();now=1000
+    local audio=played
+    for _,state in ipairs({"placement","record","legendary","advancement"}) do
+        assert(N.PreviewInGame(state,false) and card:IsShown())
+        assert(played==audio and not N.PreviewInGame(state,false))
+        expiry[#expiry].fn();flush();assert(not card:IsShown())
+    end
+    combat=true;assert(not N.PreviewInGame("advancement",true));combat=false
+    prefs.personalRecordNotifications=false;assert(not N.PreviewInGame("record",false));prefs.personalRecordNotifications=true
+    local p={scope="TOURNAMENT",role="player",state="competing",event={id="milestone-test"},
+        member={guid="A"},bracket={state="running",rounds={
+            {{id="r1",a="A",b="B",state="done",winner="A"}},
+            {{id="r2",a="A",b="C",state="ready"}},{{id="r3",a="D",b="E",state="waiting"}}}}}
+    N.OnTournamentProgress(p,true);flush()
+    assert(not card:IsShown(),"do not replay historical qualification")
+    p.bracket.rounds[2][1].state="done";p.bracket.rounds[2][1].winner="A"
+    N.OnTournamentProgress(p,true);flush();assert(card:IsShown(),"new confirmed qualification")
+    local found=false
+    for _,f in ipairs(frames) do if f.text=="Final qualified" then found=true end end
+    assert(found)
+    N.OnTournamentProgress(p,true);flush();assert(N.GetDiagnosticResources().queued==0)
+    expiry[#expiry].fn();flush();assert(not card:IsShown())
+    N.OnTournamentProgress(p,true);flush();assert(not card:IsShown())
+    N.OnTournamentProgress(nil,false);flush()
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    print("C06 milestone presentation: PASS (eight sample types, sound sync, eligibility, baseline and confirmed qualification deduplication)")
 end
 
 -- Deferred result wakes are one-shot and failed scheduling releases the latch.
