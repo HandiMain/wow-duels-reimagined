@@ -1371,6 +1371,14 @@ function H.Refresh()
         elseif enabled and not instanceHidden then model=localModel
         else B.CancelLocalSpectator() end
     end
+    -- A read-only organizer snapshot is an explicit viewing choice. The
+    -- module refuses assigned competitors and combat before returning it.
+    local observer=ns.TournamentSpectator
+    if observer and enabled and not instanceHidden then
+        local public=observer.GetModel()
+        if public then model=public end
+    elseif observer then observer.Cancel() end
+
     local assigned=model and (model.scope=="PRIVATE_TEST" or model.scope=="TOURNAMENT") and ns.TournamentSession.IsAssignedDuel(d)
     local want=model and (assigned or d.state=="idle" and not d.active and not d.challenge and not Combat())
     tournamentSuspended=not not (model and not want)
