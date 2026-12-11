@@ -57,13 +57,12 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn("duelFinaleHideHUD = false",settings)
         self.assertIn('or key=="duelFinaleHideHUD"',settings)
         self.assertIn("E(resultCard.finaleHUD)",options)
-        self.assertIn("local function HUDVisibility(show)",src)
-        self.assertIn("pcall(SetUIVisibility,show)",src)
-        self.assertIn("if not Idle() then return false end",src)
-        self.assertIn('CreateFrame("Frame",nil,nil)',src)
-        self.assertIn("f:SetParent(hud.holder)",src)
-        self.assertIn("f:SetParent(saved.parent)",src)
-        self.assertIn('UIParent.HookScript,UIParent,"OnShow"',src)
+        self.assertIn("local function WriteHUDAlpha(value)",src)
+        self.assertIn("pcall(UIParent.SetAlpha,UIParent,value)",src)
+        self.assertIn("hud.target=math.max(.18,original*.18)",src)
+        self.assertIn("hud.frames[f]=ignored",src)
+        self.assertIn("pcall(f.SetIgnoreParentAlpha,f,ignored)",src)
+        self.assertIn("M.Stop(hud.key)",src)
         self.assertIn("pcall(C_Timer.NewTimer,6,RestoreHUD)",src)
         self.assertIn("if cameraStarted then HideHUD(data) end",src)
         self.assertIn("Clear=function(restoreCamera)\n    RestoreHUD()",src)
@@ -72,7 +71,7 @@ class ResultVisualTest(unittest.TestCase):
         self.assertNotIn('if not test and S.Get("duelFinaleCamera")',src)
         self.assertIn("camera.pausedAt",src)
         self.assertIn("camera.hudResult",src)
-        for marker in ("RegisterStateDriver(", "UIParent:SetAlpha(", "WorldFrame:Set", "SetBinding("):
+        for marker in ("RegisterStateDriver(", "SetUIVisibility", "UIParent.SetShown", "UIParent:Hide(", "UIParent:Show(", "f:SetParent(hud.holder)", "WorldFrame:Set", "SetBinding("):
             self.assertNotIn(marker,src)
     def test_restored_banner_has_motion_without_changed_resting_geometry(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()
