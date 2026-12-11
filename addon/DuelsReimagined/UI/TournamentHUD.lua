@@ -235,7 +235,7 @@ local function ObservedUnit(guid,showdown,spectating,skip)
     return found or (spectating and VisibleUnit(guid,skip) or nil)
 end
 local function ObservedScope(m)
-    return m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" or m.scope=="OBSERVED"
+    return m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" or m.scope=="OBSERVED" or m.scope=="PUBLIC_SPECTATOR"
 end
 -- Extend the approved scoreboard only in observer mode. Native bars accept
 -- restricted values directly; do not calculate with them, cache or transmit them.
