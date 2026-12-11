@@ -35,17 +35,26 @@ end
 local function Now() local n=Read(GetTime);return Number(n) and n or nil end
 local function Idle() return Read(InCombatLockdown)==false end
 
--- One optional camera owner, local to the already confirmed result consumer.
--- Native zoom only; no camera preset/CVar, world frame or character actions.
+-- One optional camera owner, local to the confirmed result consumer.
+-- Native controls only. Zoom is measured; yaw and pitch are estimates of
+-- commands sent, NOT measured camera angles. Never write CVars or saved views.
 local camera={key={},active=false,own=false,status="idle"}
+local axes={
+    yaw={positive="MoveViewLeft",negative="MoveViewRight",cvar="cameraYawMoveSpeed"},
+    pitch={positive="MoveViewUp",negative="MoveViewDown",cvar="cameraPitchMoveSpeed"},
+}
 local function CameraConflict()
     local loaded=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
     if type(loaded)~="function" then return true end
     for _,name in ipairs({"DynamicCam","Cinematic","CameraPlus","ActionCam"}) do
-        local state=Read(loaded,name)
-        if state~=false then return true end
+        if Read(loaded,name)~=false then return true end
     end
     return false
+end
+local function AxisSpeed(kind)
+    local v=Read(C_CVar and C_CVar.GetCVar or GetCVar,axes[kind].cvar)
+    local n=(type(v)=="string" or type(v)=="number") and tonumber(v)
+    return Number(n) and n>=1 and n<=720 and n or nil
 end
 function R.CameraAvailable()
     if CameraConflict() then return false,"Another camera addon is active or camera availability cannot be checked." end
@@ -54,40 +63,93 @@ function R.CameraAvailable()
         or type(IsMouseButtonDown)~="function" or type(hooksecurefunc)~="function" or not M.Watch then
         return false,"Camera controls are unavailable on this client."
     end
+    for kind,a in pairs(axes) do
+        if not AxisSpeed(kind) or type(_G[a.positive.."Start"])~="function" or type(_G[a.positive.."Stop"])~="function"
+            or type(_G[a.negative.."Start"])~="function" or type(_G[a.negative.."Stop"])~="function" then
+            return false,"Camera controls are unavailable on this client."
+        end
+    end
     return true
 end
 local function CameraIdle()
     return Idle() and Read(GetUnitSpeed,"player")==0 and Read(IsMouselooking)==false
         and Read(IsMouseButtonDown,"LeftButton")==false and Read(IsMouseButtonDown,"RightButton")==false
-        and not CameraConflict()
+        and not CameraConflict() and not (ns.EditMode and ns.EditMode.IsActive())
 end
-local function Zoom(delta)
-    if not Number(delta) or math.abs(delta)<.04 or math.abs(delta)>5 then return false end
+local function CameraSafe()
+    if not CameraIdle() then return false end
+    local snap=Read(ns.DuelDetection.GetSnapshot)
+    return snap and snap.state=="idle" and not snap.active and not snap.challenge
+end
+local function CameraCall(fn,...)
+    if type(fn)~="function" then return false end
     camera.own=true
-    local ok=pcall(delta>0 and CameraZoomOut or CameraZoomIn,math.abs(delta))
+    local ok=pcall(fn,...)
     camera.own=false
     return ok
 end
-local function StopCamera(restore,reason)
-    if not camera.active then return end
-    local original=camera.original
-    camera.active=false;camera.original=nil;camera.started=nil
-    camera.status=reason or (restore and "finished" or "interrupted")
-    local test=camera.test;camera.test=nil
-    M.Stop(camera.key)
-    -- Never wrestle the view away from a player, another camera addon,
-    -- a new challenge, an unsafe API response or combat.
-    if restore and CameraIdle() then
-        local snap=Read(ns.DuelDetection.GetSnapshot)
-        local zoom=Read(GetCameraZoom)
-        if snap and snap.state=="idle" and not snap.active and not snap.challenge
-            and Number(original) and Number(zoom) then
-            local delta=original-zoom
-            if math.abs(delta)>=.04 then
-                if not Zoom(delta) then camera.status="restore_failed" end
-            else camera.status=reason or "no_zoom_observed" end
-        else camera.status="restore_unsafe" end
+local function TrackAxis(t)
+    local motor=camera.motor
+    if motor and Number(t) then
+        local dt=math.max(0,t-motor.at)
+        camera[motor.kind]=camera[motor.kind]+motor.rate*dt
+        motor.at=t
     end
+end
+local function StopAxis(t,external)
+    local motor=camera.motor
+    if not motor then return true end
+    TrackAxis(t);camera.motor=nil
+    -- A post-hook for the same directional input must not stop the player's
+    -- newly started movement. Every other owned motor is explicitly stopped.
+    if external==motor.direction.."Start" or external==motor.direction.."Stop" then return true end
+    return CameraCall(_G[motor.direction.."Stop"])
+end
+local function MoveAxis(kind,target,t,limit)
+    TrackAxis(t)
+    local err=target-camera[kind]
+    local motor=camera.motor
+    if math.abs(err)<=1.25 then return StopAxis(t) end
+    local a=axes[kind]
+    local direction=err>0 and a.positive or a.negative
+    local native=AxisSpeed(kind)
+    if not native then return false end
+    local magnitude=math.min(limit,math.max(5,math.abs(err)*2.6))
+    -- Ramp in, then slow toward the target; avoid restarting native movement
+    -- every animation tick. Only one axis moves at a time.
+    if motor and motor.kind==kind and motor.direction==direction then
+        local age=t-motor.changed
+        magnitude=math.min(magnitude,math.abs(motor.rate)+age*160)
+        if age<.15 or math.abs(magnitude-math.abs(motor.rate))<3 then return true end
+    else
+        if not StopAxis(t) then return false end
+        magnitude=math.min(magnitude,24)
+    end
+    local rate=err>0 and magnitude or -magnitude
+    if not CameraCall(_G[direction.."Start"],magnitude/native) then
+        -- Even a failed start might have partially taken effect.
+        CameraCall(_G[direction.."Stop"]);return false
+    end
+    camera.motor={kind=kind,direction=direction,rate=rate,at=t,changed=t}
+    return true
+end
+local function ZoomToward(target,z,t)
+    local error=target-z
+    if math.abs(error)<=.12 then return true end
+    -- Wait for the previous native request to settle. The native camera
+    -- can keep moving after a request; never pile up commands each frame.
+    if t-camera.lastRequest<.18 or t-camera.lastMotion<.12 then return true end
+    local amount=math.min(4.0,math.max(.08,math.abs(error)*.55))
+    camera.lastRequest=t
+    return CameraCall(error>0 and CameraZoomOut or CameraZoomIn,amount)
+end
+local function EndCamera(reason,external)
+    if not camera.active then return end
+    if not StopAxis(Now(),external) then reason="restore_failed" end
+    local test=camera.test
+    camera.active=false;camera.original=nil;camera.started=nil;camera.test=nil
+    camera.restoreAt=nil;camera.status=reason
+    M.Stop(camera.key)
     if test and DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
         local messages={finished="Camera sequence ended; check your original zoom.",interrupted="Camera sequence interrupted; manual control retained.",
             no_zoom_observed="No camera zoom change was observed.",restore_failed="Camera restoration failed.",restore_unsafe="Camera restoration skipped for safety.",
@@ -95,21 +157,89 @@ local function StopCamera(restore,reason)
         DEFAULT_CHAT_FRAME:AddMessage("Duels Reimagined: "..Tr(messages[camera.status] or messages.interrupted))
     end
 end
+local function StopCamera(restore,reason,external)
+    if not camera.active then return end
+    if not restore then EndCamera(reason or "interrupted",external);return end
+    local t=Now()
+    if not t or not CameraSafe() then EndCamera("restore_unsafe");return end
+    if camera.restoreAt then return end
+    if not StopAxis(t) then EndCamera("restore_failed");return end
+    -- Keep the shared watch alive until measured zoom is stable at its saved
+    -- value and our estimated motor displacement has been reversed, or timeout.
+    camera.restoreAt=t;camera.status="restoring";camera.stableSince=nil
+end
 local function CameraHooks()
     if camera.hooked then return true end
     if camera.hookFailed then return false end
-    local function Yield()
-        if camera.active and not camera.own then StopCamera(false) end
-    end
-    -- Post-hooks observe external zoom/steering only. Never replace globals.
     for _,name in ipairs({"CameraZoomIn","CameraZoomOut","MouselookStart","MoveViewLeftStart",
-        "MoveViewRightStart","MoveViewUpStart","MoveViewDownStart","CameraOrSelectOrMoveStart",
-        "SetView","ResetView","NextView","PrevView"}) do
+        "MoveViewRightStart","MoveViewUpStart","MoveViewDownStart","MoveViewLeftStop",
+        "MoveViewRightStop","MoveViewUpStop","MoveViewDownStop","CameraOrSelectOrMoveStart",
+        "SetView","ResetView","NextView","PrevView","TurnLeftStart","TurnRightStart",
+        "MoveForwardStart","MoveBackwardStart","StrafeLeftStart","StrafeRightStart"}) do
         if type(_G[name])=="function" then
-            if not pcall(hooksecurefunc,name,Yield) then camera.hookFailed=true;return false end
+            local observed=name
+            if not pcall(hooksecurefunc,name,function()
+                if camera.active and not camera.own then StopCamera(false,nil,observed) end
+            end) then camera.hookFailed=true;return false end
         end
     end
     camera.hooked=true
+    return true
+end
+local function SmoothCamera(p)
+    p=math.max(0,math.min(1,p));return p*p*(3-2*p)
+end
+local function WatchCamera()
+    if not camera.active then return false end
+    local t=Now()
+    if not t or not CameraSafe() or not R.CameraAvailable() then EndCamera("interrupted");return false end
+    local z=Read(GetCameraZoom)
+    if not Number(z) or z<0 or z>50 then EndCamera("restore_unsafe");return false end
+    if math.abs(z-camera.lastZoom)>.025 then camera.lastMotion=t;camera.stableSince=nil end
+    camera.lastZoom=z
+    TrackAxis(t)
+    if math.abs(z-camera.original)>=.18 then camera.observed=true end
+    if S.Get("reduceMotion") or (not camera.test and S.Get("duelFinaleCamera")~=true) then StopCamera(true) end
+    if not camera.active then return false end
+    local elapsed=t-camera.started
+    if not camera.restoreAt and elapsed>=1.45 and not camera.observed then EndCamera("blocked");return false end
+    if not camera.restoreAt and elapsed>=3.65 then StopCamera(true) end
+    if not camera.active then return false end
+    if camera.restoreAt then
+        -- Reverse yaw first, then pitch. The estimates cannot detect camera
+        -- clipping, pitch limits or auto-follow, so never certify actual angles.
+        local ok=true
+        if math.abs(camera.yaw)>1.25 then ok=MoveAxis("yaw",0,t,100)
+        elseif math.abs(camera.pitch)>1.25 then ok=MoveAxis("pitch",0,t,35)
+        else ok=StopAxis(t) end
+        if not ok or not ZoomToward(camera.original,z,t) then EndCamera("restore_failed");return false end
+        if not camera.motor and math.abs(camera.yaw)<=1.25 and math.abs(camera.pitch)<=1.25
+            and math.abs(z-camera.original)<=.15 and t-camera.lastMotion>=.25 and t-camera.lastRequest>=.25 then
+            camera.stableSince=camera.stableSince or t
+            if t-camera.stableSince>=.2 then EndCamera("finished");return false end
+        else camera.stableSince=nil end
+        if t-camera.restoreAt>=4.5 then EndCamera("restore_failed");return false end
+        return true
+    end
+    local target=camera.close
+    -- Both outcomes push in. Defeat opens out again during its opposite sweep.
+    if not camera.win then
+        target=camera.close+(camera.original*.72-camera.close)*SmoothCamera((elapsed-1.8)/1.7)
+    end
+    if not ZoomToward(target,z,t) then StopCamera(true);return camera.active end
+    local ok=true
+    -- Sequential axes avoid fighting the client's camera motor.
+    if elapsed<.8 then
+        ok=StopAxis(t)
+    elseif elapsed<1.6 then
+        ok=MoveAxis("pitch",camera.win and -12 or 16,t,30)
+    elseif elapsed<3.4 then
+        ok=MoveAxis("yaw",camera.win and 95 or -72,t,camera.win and 78 or 56)
+    else
+        ok=StopAxis(t)
+    end
+    if not ok then StopCamera(true);return camera.active end
+    camera.status=camera.observed and "observed" or "moving"
     return true
 end
 local function StartCamera(data)
@@ -118,36 +248,19 @@ local function StartCamera(data)
     if S.Get("reduceMotion") then return false,"Disable Reduce motion to use the cinematic camera." end
     local ready,why=R.CameraAvailable()
     if not ready then return false,why end
-    if not CameraIdle() or data.cameraDelayed or data.series or data.tournament or data.privateTournament
+    if camera.active or not CameraSafe() or data.cameraDelayed or data.series or data.tournament or data.privateTournament
         or (not data.live and not data.preview) or (data.outcome~="won" and data.outcome~="lost") then return false,"Camera requires a fresh result while stationary and out of combat." end
-    local snap=Read(ns.DuelDetection.GetSnapshot)
-    if not snap or snap.state~="idle" or snap.active or snap.challenge then return false,"Finish your duel first" end
-    if ns.EditMode and ns.EditMode.IsActive() then return false,"Exit Edit Mode first" end
-    local original,now=Read(GetCameraZoom),Now()
-    if not Number(original) or original<3 or original>40 or not now or not CameraHooks() then
+    local original,t=Read(GetCameraZoom),Now()
+    if not Number(original) or original<3 or original>40 or not t or not CameraHooks() then
         return false,"Camera zoom or input hooks are unavailable."
     end
-    -- A clearly visible native zoom, still bounded and away from first person.
-    -- No repeated speculative requests: the actual observed zoom is checked.
-    local distance=math.min(4.0,math.max(1.5,original*.27))
-    local delta=data.outcome=="won" and -math.min(distance,original-2) or distance
-    camera.active=true;camera.original=original;camera.started=now;camera.test=test
-    camera.status="moving";camera.observed=false
-    if not Zoom(delta) then StopCamera(false,"blocked");return false,"Camera zoom request failed." end
-    M.Watch(camera.key,.05,function()
-        if not camera.active then return false end
-        local t=Now()
-        if not t or not CameraIdle() or not R.CameraAvailable() then StopCamera(false);return false end
-        local z=Read(GetCameraZoom)
-        if not Number(z) or math.abs(z-camera.original)>5 then StopCamera(false);return false end
-        local snapshot=Read(ns.DuelDetection.GetSnapshot)
-        if not snapshot or snapshot.state~="idle" or snapshot.active or snapshot.challenge then StopCamera(false);return false end
-        if math.abs(z-camera.original)>=.15 then camera.observed=true;camera.status="observed" end
-        if S.Get("reduceMotion") or (not test and S.Get("duelFinaleCamera")~=true) then StopCamera(true);return false end
-        if t-camera.started>=1.15 and not camera.observed then StopCamera(false,"blocked");return false end
-        if t-camera.started>=3.2 then StopCamera(true);return false end
-        return true
-    end)
+    camera.active=true;camera.original=original;camera.started=t;camera.test=test
+    camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
+    camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
+    camera.status="moving";camera.observed=false;camera.lastZoom=original
+    camera.lastRequest=t-1;camera.lastMotion=t-1
+    if not ZoomToward(camera.close,original,t) then EndCamera("blocked");return false,"Camera zoom request failed." end
+    M.Watch(camera.key,.05,WatchCamera)
     return true,"Camera zoom test started."
 end
 local function Label(parent,value,size,w,h,y,color,role)
