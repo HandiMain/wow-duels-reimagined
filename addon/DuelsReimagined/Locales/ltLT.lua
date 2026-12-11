@@ -1022,6 +1022,7 @@ local entries={
     ["Finish combat before opening Duels."]="Prieš atverdamas Duels užbaik kovą.",
     ["Finish combat or your duel first; enable preparation checks."]="Pirmiausia užbaik kovą arba dvikovą ir įjunk pasiruošimo patikras.",
     ["Finish combat or your duel to preview."]="Prieš peržiūrą užbaik kovą arba dvikovą.",
+    ["Wait for the duel result to finish."]="Palauk, kol bus parodytas dvikovos rezultatas.",
     ["Finish combat, layout editing or solo testing first."]="Pirmiausia užbaik kovą, išdėstymo redagavimą arba vieno žaidėjo bandymą.",
     ["Finish daily and weekly tasks to work toward bigger lifetime rewards. The next reward cards show how close you are to unlocking a title or a cosmetic. You don't have to be ranked to work on your challenges."]="Vykdyk dienos ir savaitės užduotis, kad gautum didesnius ilgalaikius apdovanojimus. Kito apdovanojimo kortelės rodo, kiek liko iki naujo titulo ar išvaizdos apdovanojimo. Iššūkiams reitinginės dvikovos nebūtinos.",
     ["Finish editing your layout first."]="Pirmiausia užbaik išdėstymo redagavimą.",
