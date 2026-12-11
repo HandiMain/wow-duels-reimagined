@@ -44,4 +44,29 @@ assert(not A.Play("countdown",function()return secret,secret end,"bad","SFX"))
 assert(A.Play("fight",function()return true,secret end,"protected","SFX",1))
 assert(not A.HasHandle("fight") and not A.CanPlay("preview"))
 A.Stop("fight");assert(A.CanPlay("preview"))
+-- Actual-position samples are lower-priority and have independent
+-- cancellation identities within the existing main lane.
+issecretvalue=nil
+C_Sound={IsPlaying=function(id)return playing[id]end}
+for _,owner in ipairs({"countdownPreview","resultPreview","notificationPreview"}) do
+    assert(play("victory"))
+    local live=#calls
+    assert(not play(owner) and playing[live])
+    A.Stop(owner);assert(playing[live])
+    A.Stop("victory")
+    assert(play(owner))
+    local sample=#calls
+    A.Stop("preview");A.Stop("countdown");A.Stop("fight");A.Stop("defeat")
+    assert(playing[sample] and A.HasHandle(owner))
+    assert(play("notification") and not playing[sample])
+    A.Stop(owner);assert(A.HasHandle("notification"))
+    A.Stop("notification")
+    assert(play(owner))
+    sample=#calls
+    assert(play("boundary") and not playing[sample])
+    assert(not play(owner))
+    A.Stop("boundary")
+    assert(play(owner));A.Stop(owner);assert(not A.HasHandle(owner))
+end
+print("C07 preview audio ownership: PASS")
 print("Audio playback: PASS (priority, alert and interface isolation, owner-safe cleanup, native status, bounded fallback, failure and secret guards)")
