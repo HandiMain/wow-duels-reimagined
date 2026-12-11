@@ -136,6 +136,7 @@ local function ChannelAllowed(tag,channel)
     if tag=="X2" then return channel=="WHISPER" and ns.ShowdownSession and ns.ShowdownSession.CanCommunicate() end
     if tag=="V1" then return false end -- obsolete private-test protocol
     if tag=="V2" then return channel=="WHISPER" and ns.PublicProfile and ns.PublicProfile.CanCommunicate() end
+    if tag=="B1" then return channel=="WHISPER" and ns.TournamentSpectator and ns.TournamentSpectator.CanCommunicate() end
     if tag=="T1" then return false end -- obsolete private-test protocol
     if tag=="T2" then
         return channel=="WHISPER" and ns.TournamentSession and ns.TournamentSession.CanCommunicate()
