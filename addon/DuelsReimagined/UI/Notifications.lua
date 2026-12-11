@@ -77,9 +77,9 @@ PromotionArt(55,-20,300,47,0,1,0,96/512,"ARTWORK",2)
 local rankStage=CreateFrame("Frame",nil,promotion)
 Position(rankStage,promotion,43,39,113,113);rankStage:EnableMouse(false)
 local oldRankArt=ns.CompetitiveUI.CreateRankEmblem(rankStage,113,false)
-oldRankArt:SetPoint("CENTER",rankStage,"CENTER");oldRankArt:Hide()
+oldRankArt:ClearAllPoints();oldRankArt:SetSize(113,113);oldRankArt:SetPoint("CENTER",rankStage,"CENTER");oldRankArt:Hide()
 local rankArt=ns.CompetitiveUI.CreateRankEmblem(rankStage,113,false)
-rankArt:SetPoint("CENTER",rankStage,"CENTER")
+rankArt:ClearAllPoints();rankArt:SetSize(113,113);rankArt:SetPoint("CENTER",rankStage,"CENTER")
 local function RankLabel(value,size,color,x,y,w,h,parent)
     parent=parent or promotion
     local t=ns.NotificationContent.BindText(S.Text(parent,value,size,color),value);t:SetJustifyH("CENTER")
@@ -328,7 +328,7 @@ local function Pose(m,p)
     local oldFade=1-Ease((p-.30)/.18)
     oldRankArt:SetShown(rank and p<.48)
     oldRankArt:SetAlpha(rank and oldFade or 0)
-    oldRankArt:SetScale(rank and 1-.10*Ease((p-.20)/.28) or 1)
+    oldRankArt:SetScale(rank and p<.48 and 1-.10*Ease((p-.20)/.28) or 1)
     rankArt:SetScale(rank and (1+.13*pop) or 1)
     rankArt:SetAlpha(rank and reveal or 1)
     newRank:SetAlpha(rank and reveal or 1)
@@ -735,6 +735,10 @@ end
 liveActions.reward=function()Navigate(true)end
 card:SetScript("OnMouseUp",function(_,button)if button=="LeftButton" then Navigate(false) end end)
 if ns.Tooltips then ns.Tooltips.Bind(card,function()return ns.NotificationContent.Tooltip(current)end) end
+local function CelebrationDuration(m)
+    local level=ns.NotificationContent.Intensity(m)
+    return level==3 and 2.2 or level==2 and 1.8 or .95
+end
 local function Celebrate()
     StopRankGlow()
     local m=current
@@ -744,7 +748,7 @@ local function Celebrate()
     local level=ns.NotificationContent.Intensity(m)
     -- Shared Motion still owns the tween; use elapsed time for cinematic
     -- beats rather than easing the entire clock and compressing the impact.
-    local duration=level==3 and 2.2 or level==2 and 1.8 or .95
+    local duration=CelebrationDuration(m)
     local started=Plain(GetTime)
     liveView.Pose(m,0)
     M.Value(key,0,1,duration,function(_,v)
@@ -1327,13 +1331,22 @@ function N.PreviewInGame(state,audible)
     m.previewSound=audible~=false
     return Enqueue(m)
 end
+-- Embedded preview runs the exact same entrance and celebration timeline.
+function N.GetPreviewDuration(state)
+    local m=Sample(state)
+    if not m then return .7 end
+    if m.kind=="promotion" or m.kind=="record" or m.kind=="achievement" or m.advancement then
+        return .32+CelebrationDuration(m)
+    end
+    return .7
+end
 -- Isolated, inert sample view: uses exactly the live art and Pose routine.
 function N.CreateEmbedded(parent)
     local host=CreateFrame("Frame",nil,parent);host:SetSize(450,265);host:EnableMouse(false)
     local sample=CreateFrame("Frame",nil,host);sample:EnableMouse(false)
     sample:SetPoint("CENTER",host,"CENTER",0,-12)
     local view=NewNotificationView(sample,{})
-    local prior,m
+    local prior,m,duration
     function host.Paint(state,p)
         if prior~=state then
             m=Sample(state)
@@ -1344,16 +1357,18 @@ function N.CreateEmbedded(parent)
             sample:SetSize(width,height+extension)
             view.panel:SetSize(width,height);view.panel:ClearAllPoints();view.panel:SetPoint("TOPLEFT",sample,"TOPLEFT")
             view.Paint(m);prior=state
+            duration=N.GetPreviewDuration(state)
         end
         if not m then return end
         local v=p or 1
-        local alpha=Settings.Get("reduceMotion") and 1 or math.min(1,v*4)
+        local elapsed=v*duration
+        local alpha=Settings.Get("reduceMotion") and 1 or math.min(1,elapsed/.32)
         local rank=m.kind=="promotion" or m.kind=="record" or m.advancement
         view.glow:SetAlpha(m.kind==nil and .85*alpha or 0)
         view.rankHeaderGlow:SetAlpha(rank and .82*alpha or 0)
         view.rankHalo:SetAlpha(rank and .68*alpha or 0)
         view.achGlow:SetAlpha(m.kind=="achievement" and .85*alpha or 0)
-        view.Pose(m,math.max(0,(v-.2)/.8))
+        view.Pose(m,Clamp((elapsed-.32)/math.max(.01,duration-.32)))
         sample:SetAlpha(alpha)
     end
     host:HookScript("OnHide",function()
