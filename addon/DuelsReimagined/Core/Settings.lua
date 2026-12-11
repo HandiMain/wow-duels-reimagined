@@ -199,7 +199,6 @@ local boolDefaults = {
     duelResultVisual = true,
     duelResultVignette = true,
     duelFinaleCamera = false, -- Optional native camera; never forced in combat.
-    duelFinaleHideHUD = false, -- Optional temporary Blizzard HUD concealment.
     duelVictorySounds = true,
     duelDefeatSounds = true,
     warGamesConsent = false,
@@ -1900,7 +1899,7 @@ function Settings.Set(key, value)
     elseif key=="duelVictorySounds" or key=="duelDefeatSounds" then
         if ns.CountdownAudio then ns.CountdownAudio.Stop(key=="duelVictorySounds" and "victory" or "defeat") end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key=="duelResultVisual" or key=="duelResultVignette" or key=="duelFinaleCamera" or key=="duelFinaleHideHUD" then
+    elseif key=="duelResultVisual" or key=="duelResultVignette" or key=="duelFinaleCamera" then
         if ns.DuelResult then ns.DuelResult.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key=="duelIntroLighting" then
@@ -2000,6 +1999,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     local db = WriteDB()
     -- Public profile appearance no longer has a player preference.
     db.shareDuelistProfile = nil
+    db.duelFinaleHideHUD = nil -- retired cinematic HUD experiment
     for key in pairs(fixedPreferences) do db[key]=nil end
     -- Preserve an explicit off choice from the initial tooltip build.
     if type(db.playerTooltipEnabled)~="boolean" and db.playerTooltipMode=="disabled" then db.playerTooltipEnabled=false end
