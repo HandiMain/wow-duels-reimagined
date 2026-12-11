@@ -83,105 +83,122 @@ local function CameraSafe(allowMoving,allowMouse)
     local snap=Read(ns.DuelDetection.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
 end
--- Temporary Blizzard HUD ownership belongs to the result, not a global
--- visibility manager. Never hide UIParent, change secure state drivers,
--- reparent Blizzard frames, or leave transparent clickable controls.
-local hud={hidden={},active=false}
-local hudNames={
-    "MainMenuBar","MainMenuBarArtFrame","MultiBarBottomLeft","MultiBarBottomRight",
-    "MultiBarRight","MultiBarLeft","MultiBar5","MultiBar6","MultiBar7",
-    "StanceBar","StanceBarFrame","PetActionBar","PetActionBarFrame",
-    "PlayerFrame","TargetFrame","FocusFrame","TargetFrameToT","FocusFrameToT",
-    "MinimapCluster","Minimap","MinimapBackdrop","MinimapZoneTextButton","MinimapZoneText",
-    "BuffFrame","DebuffFrame","TemporaryEnchantFrame","ObjectiveTrackerFrame","QuestWatchFrame",
-    "QuestTimerFrame","DurabilityFrame","TicketStatusFrame",
-    "MicroMenuContainer","MicroButtonAndBagsBar","BagsBar","MainMenuBarBackpackButton",
-    "StatusTrackingBarManager","MainStatusTrackingBarContainer","SecondaryStatusTrackingBarContainer",
-    "PlayerCastingBarFrame","CastingBarFrame","GeneralDockManager",
-}
--- Protect ancestors of secure children as well as explicitly protected frames.
--- A traversal cap makes an unfamiliar or unusually large tree fail closed.
-local function HudSafe(frame)
-    local stack={frame}
-    local seen={}
-    local count=0
-    while #stack>0 do
-        local f=table.remove(stack)
-        if not seen[f] then
-            seen[f]=true;count=count+1
-            if count>512 or Read(f.IsProtected,f)~=false then return false end
-            if f.IsForbidden and Read(f.IsForbidden,f)~=false then return false end
-            if type(f.GetChildren)~="function" then return false end
-            local children={pcall(f.GetChildren,f)}
-            if not children[1] then return false end
-            for i=2,#children do stack[#stack+1]=children[i] end
-        end
+-- Native cinematic interface visibility. Reference: Cinematic 2.1.48,
+-- UI/HideUI.lua (overlay separation and visibility lifecycle; independent
+-- duel-specific implementation). No protected-state bypass or key override.
+local hud={active=false,frames={}}
+local function HUDVisibility(show)
+    if not Idle() then return false end
+    local ok
+    if type(SetUIVisibility)=="function" then ok=pcall(SetUIVisibility,show)
+    elseif type(UIParent.SetShown)=="function" then ok=pcall(UIParent.SetShown,UIParent,show)
+    else return false end
+    return ok and Read(UIParent.IsShown,UIParent)==show
+end
+local function SyncHUDHolder()
+    if not hud.holder then return false end
+    local scale=Read(UIParent.GetScale,UIParent)
+    if not Number(scale) or scale<=0 then return false end
+    local ok=pcall(function()
+        hud.holder:SetScale(scale)
+        hud.holder:ClearAllPoints()
+        hud.holder:SetAllPoints(UIParent)
+    end)
+    return ok
+end
+local function ReleaseHUD()
+    -- Mark ownership released before moving frames: UIParent OnShow can
+    -- run synchronously inside the native visibility call.
+    hud.active=false;hud.request=nil;hud.requestUntil=nil
+    if hud.deadline then hud.deadline:Cancel();hud.deadline=nil end
+    for f,saved in pairs(hud.frames) do
+        local ok=pcall(function()
+            f:SetParent(saved.parent)
+            f:SetFrameStrata(saved.strata)
+            f:SetFrameLevel(saved.level)
+        end)
+        if ok and Read(f.GetParent,f)==saved.parent then hud.frames[f]=nil end
     end
-    return true
+    if hud.holder and not next(hud.frames) then hud.holder:Hide() end
 end
 local function RestoreHUD()
-    hud.active=false;hud.request=nil;hud.requestUntil=nil
-    -- Only restore frames we hid. If protection changed during the shot,
-    -- retain the snapshot for the next out-of-combat event, not a busy loop.
-    for f in pairs(hud.hidden) do
-        if Read(f.IsShown,f)==true then
-            hud.hidden[f]=nil
-        elseif (Idle() or HudSafe(f)) and type(f.Show)=="function" then
-            pcall(f.Show,f)
-            if Read(f.IsShown,f)==true then hud.hidden[f]=nil end
-        end
-    end
-end
-local function HideHUD(data)
-    if S.Get("duelFinaleHideHUD")~=true or not camera.active or not CameraSafe()
-        or not (data.live or data.cameraTest==true) or next(hud.hidden)
-        or Read(UIParent.IsShown,UIParent)~=true then return end
-    -- A slash preview may still own chat focus until its command returns.
-    -- Retry only during the first fraction of a second, never hide active input.
-    if Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then
-        camera.hudResult="menu";return
-    end
-    local function ActiveFocus(f)
-        if not f then return false end
-        -- Some clients return a chat edit box even when it has no focus.
-        -- Do not hide actual text input; ignore a demonstrably inactive box.
-        return Read(f.HasFocus,f)~=false and Read(f.IsShown,f)~=false
-    end
-    if ActiveFocus(Read(GetCurrentKeyBoardFocus)) or ActiveFocus(Read(ChatEdit_GetActiveWindow)) then
-        camera.hudResult="focus"
-        local t=Now()
-        if t and t-camera.started<.8 then
-            hud.request=data;hud.requestUntil=camera.started+.8
-        end
+    hud.request=nil;hud.requestUntil=nil
+    if not hud.active then
+        if next(hud.frames) then ReleaseHUD() end
         return
     end
-    hud.request=nil;hud.requestUntil=nil
-    hud.active=true
-    local candidates,protected,hidden,failed=0,0,0,0
-    local seen={}
-    local function HideOne(f)
-        if not hud.active or not camera.active or not CameraSafe() then return end
-        if not f or f==UIParent or f==root or f==edge or hud.hidden[f] or seen[f]
-            or Read(f.IsShown,f)~=true or Read(f.IsVisible,f)~=true
-            or type(f.Hide)~="function" or type(f.Show)~="function" then return end
-        seen[f]=true;candidates=candidates+1
-        if not HudSafe(f) then protected=protected+1;return end
-        hud.hidden[f]=true
-        pcall(f.Hide,f)
-        if Read(f.IsShown,f)==false then hidden=hidden+1
-        else
-            failed=failed+1
-            if Read(f.IsShown,f)==true then hud.hidden[f]=nil end
+    if Read(UIParent.IsShown,UIParent)==true then ReleaseHUD();return end
+    -- Native restore is blocked during lockdown. Keep ownership and the
+    -- original parents for PLAYER_REGEN_ENABLED or a manual Alt+Z.
+    if not Idle() then return end
+    if HUDVisibility(true) then ReleaseHUD() end
+end
+local function PrepareHUDHolder()
+    if hud.holder then return SyncHUDHolder() end
+    if type(UIParent.HookScript)~="function" then return false end
+    local holder=CreateFrame("Frame",nil,nil)
+    if not holder or Read(holder.GetParent,holder)~=nil then return false end
+    hud.holder=holder
+    holder:SetFrameStrata("BACKGROUND");holder:SetFrameLevel(0);holder:EnableMouse(false);holder:Hide()
+    local ok=pcall(UIParent.HookScript,UIParent,"OnShow",function()
+        if hud.active then ReleaseHUD() end
+    end)
+    if not ok then hud.holder=nil;return false end
+    return SyncHUDHolder()
+end
+local function TryHideHUD(data)
+    if S.Get("duelFinaleHideHUD")~=true or not camera.active or not CameraSafe()
+        or not (data.live or data.cameraTest==true) or hud.active or next(hud.frames) then
+        camera.hudResult="not eligible";return false
+    end
+    if Read(UIParent.IsShown,UIParent)~=true then camera.hudResult="already hidden";return false end
+    if Read(GameMenuFrame and GameMenuFrame.IsShown,GameMenuFrame)==true then camera.hudResult="menu";return false end
+    local function ActiveFocus(f)
+        return f and Read(f.HasFocus,f)~=false and Read(f.IsShown,f)~=false
+    end
+    if ActiveFocus(Read(GetCurrentKeyBoardFocus)) or ActiveFocus(Read(ChatEdit_GetActiveWindow)) then
+        camera.hudResult="focus";return true -- bounded retry on shared camera watch
+    end
+    if not C_Timer or type(C_Timer.NewTimer)~="function" or not PrepareHUDHolder() then
+        camera.hudResult="overlay unavailable";return false
+    end
+    -- Only these two existing noninteractive result surfaces detach. Their
+    -- screen anchors still reference UIParent, so layout and scale stay stable.
+    for _,f in ipairs({root,edge}) do
+        local parent,strata,level=Read(f.GetParent,f),Read(f.GetFrameStrata,f),Read(f.GetFrameLevel,f)
+        if parent~=UIParent or type(strata)~="string" or not Number(level)
+            or Read(f.IsProtected,f)~=false or (f.IsForbidden and Read(f.IsForbidden,f)~=false) then
+            ReleaseHUD();camera.hudResult="overlay unavailable";return false
+        end
+        hud.frames[f]={parent=parent,strata=strata,level=level}
+    end
+    hud.holder:Show()
+    for f,saved in pairs(hud.frames) do
+        local ok=pcall(function()
+            f:SetParent(hud.holder);f:SetFrameStrata(saved.strata);f:SetFrameLevel(saved.level)
+        end)
+        if not ok or Read(f.GetParent,f)~=hud.holder then
+            ReleaseHUD();camera.hudResult="detach failed";return false
         end
     end
-    for _,name in ipairs(hudNames) do HideOne(_G[name]) end
-    for i=1,math.min(10,tonumber(NUM_CHAT_WINDOWS) or 10) do
-        HideOne(_G["ChatFrame"..i])
-        HideOne(_G["ChatFrame"..i.."Tab"])
-        HideOne(_G["ChatFrame"..i.."ButtonFrame"])
+    hud.active=true
+    -- Hard ceiling independent of the animation driver. Restore early on
+    -- normal finish or interruption; never extend to a long camera recovery.
+    local ok,timer=pcall(C_Timer.NewTimer,6,RestoreHUD)
+    if not ok or not timer then ReleaseHUD();camera.hudResult="timer unavailable";return false end
+    hud.deadline=timer
+    if not HUDVisibility(false) then
+        if Read(UIParent.IsShown,UIParent)==false then RestoreHUD() else ReleaseHUD() end
+        camera.hudResult="native hide failed";return false
     end
-    if not next(hud.hidden) then hud.active=false end
-    camera.hudResult=string.format("%d/%d; protected=%d; failed=%d",hidden,candidates,protected,failed)
+    camera.hudResult="native hidden"
+    return false
+end
+local function HideHUD(data)
+    if S.Get("duelFinaleHideHUD")~=true or not camera.active then return end
+    -- Defer until the slash command and main window have finished closing.
+    local t=Now()
+    if t then hud.request=data;hud.requestUntil=t+.8 end
 end
 local function CameraCall(fn,...)
     if type(fn)~="function" then return false end
@@ -389,8 +406,9 @@ local function WatchCamera()
     if not camera.active then return false end
     if hud.request then
         local request=hud.request
-        if camera.restoreAt or t>=hud.requestUntil then hud.request=nil;hud.requestUntil=nil
-        else HideHUD(request) end
+        if camera.restoreAt or t>=hud.requestUntil or not TryHideHUD(request) then
+            hud.request=nil;hud.requestUntil=nil
+        end
     end
     local elapsed=t-camera.started
     if not camera.restoreAt and elapsed>=1.45 and not camera.observed then EndCamera("blocked");return false end
@@ -914,7 +932,7 @@ end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
     local hidden=0
-    for _ in pairs(hud.hidden) do hidden=hidden+1 end
+    if hud.active and Read(UIParent.IsShown,UIParent)==false then hidden=1 end
     return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
         hudActive=hud.active,hudHidden=hidden}
 end
@@ -922,6 +940,8 @@ local events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
 pcall(events.RegisterEvent,events,"PLAYER_STARTED_MOVING")
 pcall(events.RegisterEvent,events,"PLAYER_LOGOUT")
+pcall(events.RegisterEvent,events,"PLAYER_DEAD")
+pcall(events.RegisterEvent,events,"RESURRECT_REQUEST")
 events:SetScript("OnEvent",function(self,event)
     if event=="PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")
@@ -938,6 +958,10 @@ events:SetScript("OnEvent",function(self,event)
             if Idle() and s.state=="idle" and not s.active and not s.challenge then Show(data) else Clear() end
         end
     elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
-    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT" then Clear()
-    else Layout() end
+    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT"
+        or event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST" then Clear()
+    else
+        if hud.active then SyncHUDHolder() end
+        Layout()
+    end
 end)
