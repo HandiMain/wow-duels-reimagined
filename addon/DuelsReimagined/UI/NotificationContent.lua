@@ -178,7 +178,7 @@ function C.Intensity(m)
     if m.kind=="achievement" and m.achievement then
         local rarity=m.achievement.rarity
         if not num(rarity) then return 1 end
-        if rarity>=5 or m.rewardText then return 3 end
+        if rarity>=5 then return 3 end
         if rarity>=3 then return 2 end
     end
     return 1
