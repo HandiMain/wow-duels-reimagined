@@ -641,6 +641,9 @@ do
     MoveViewDownStart=function(n)Start("pitch",-90*n)end
     MoveViewLeftStop=function()Stop("yaw")end;MoveViewRightStop=MoveViewLeftStop
     MoveViewUpStop=function()Stop("pitch")end;MoveViewDownStop=MoveViewUpStop
+    MouselookStart=function()mouse=true end
+    TurnOrActionStart=function()mouse=true end
+    MoveForwardStart=function()speed=2 end
     hooksecurefunc=function(name,fn)local old=_G[name];_G[name]=function(...)old(...);fn(...)end end
     local function Step(seconds)
         local count=math.floor(seconds/.05+.5)
@@ -671,7 +674,10 @@ do
     assert(R.CameraAvailable())
     prefs.duelFinaleCamera=false;assert(R.Preview("won",false) and calls==0);Close()
     local ok,why,started=R.Preview("won",false,true)
-    assert(ok and started and prefs.duelFinaleCamera==false and why=="Camera zoom test started.")
+    assert(ok and not started and calls==0 and why=="Cinematic camera is disabled.","explicit preview must honor saved camera setting")
+    Close();Reset();prefs.duelFinaleCamera=true
+    local ok,why,started=R.Preview("won",false,true)
+    assert(ok and started and why=="Camera zoom test started.")
     Step(8.5);Restored()
     assert(minZoom<5 and maxYaw>60 and minPitch==0 and maxPitch==0,"victory uses a deep push and one continuous orbit")
     assert(firstYawZoom and firstYawZoom>9.5,"orbit starts with the push, not after a tilt")
@@ -708,6 +714,19 @@ do
     assert(not R.GetDiagnosticResources().cameraActive and not motor)
     Close();assert(aim==manualAim and calls==manualCalls,"manual zoom overrides walking recovery")
     Reset()
+    assert(R.Preview("won",false));Step(1.5)
+    MouselookStart();MoveForwardStart()
+    assert(R.GetDiagnosticResources().cameraActive and not motor,"mouse steering preserves recovery ownership")
+    local heldCalls=calls;Step(1.5)
+    assert(calls==heldCalls,"no zoom requests while mouse is held")
+    mouse=false;Step(8)
+    assert(not R.GetDiagnosticResources().cameraActive and math.abs(zoom-10)<=.15,"mouse movement resumes saved zoom recovery after release")
+    Close();Reset()
+    assert(R.Preview("won",false));Step(1.5)
+    MoveForwardStart();MoveViewLeftStop()
+    assert(R.GetDiagnosticResources().cameraActive and not motor,"native stop events do not discard recovery")
+    Step(8);assert(not R.GetDiagnosticResources().cameraActive and math.abs(zoom-10)<=.15)
+    Close();Reset()
     assert(R.Preview("won",false));Step(4);speed=2
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
     assert(R.GetDiagnosticResources().cameraActive and not motor,"walking during return stops reverse orbit")
@@ -730,7 +749,7 @@ do
     Step(5);Restored();Close();Reset()
     assert(R.Preview("won",false));Step(2.1);prefs.reduceMotion=true;R.Refresh()
     Step(5);Restored();Close();prefs.reduceMotion=false;Reset()
-    prefs.duelFinaleCamera=false;blocked=true
+    prefs.duelFinaleCamera=true;blocked=true
     assert(R.Preview("won",false,true));Step(1.6)
     assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and not motor)
     Close();Reset()
@@ -787,10 +806,15 @@ do
     Step(.1);HUDShown();GetCurrentKeyBoardFocus=nil;Step(.1);HUDHidden()
     assert(R.CancelPreview());HUDShown();Close();Reset()
     GetCurrentKeyBoardFocus=function()return {} end
-    assert(R.Preview("won",false,true));Step(.6);HUDShown()
+    assert(R.Preview("won",false,true));Step(1);HUDShown()
     GetCurrentKeyBoardFocus=nil;Step(.1);HUDShown();Close();Reset()
+    ChatEdit_GetActiveWindow=function()return {HasFocus=function()return false end,IsShown=function()return true end} end
+    assert(R.Preview("won",false,true));HUDHidden()
+    assert(R.CancelPreview());HUDShown();Close();Reset();ChatEdit_GetActiveWindow=nil
     prefs.reduceMotion=true
     assert(R.Preview("won",false,true));HUDShown();Close();prefs.reduceMotion=false;Reset()
+    prefs.duelFinaleCamera=false
+    assert(R.Preview("lost",false,true));HUDShown();Close();Reset()
     prefs.duelFinaleHideHUD=false
     MinimapCluster=nil;ObjectiveTrackerFrame=nil;BuffFrame=nil;MainMenuBar=nil;TargetFrame=nil
     print("Duel Finale HUD: PASS (opt-in, both results, original/secure states, movement, camera input, combat, cancel, toggle, keyboard focus, reduced motion)")
@@ -798,6 +822,7 @@ do
     IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
     MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
     MoveViewLeftStop=nil;MoveViewRightStop=nil;MoveViewUpStop=nil;MoveViewDownStop=nil
+    MouselookStart=nil;TurnOrActionStart=nil;MoveForwardStart=nil
     print("Duel Finale camera: PASS (delayed mock zoom, continuous orbit, adaptive deep zoom recovery, walking recovery and manual override, cancellation, movement, combat, reduce motion, conflict)")
 end
 
