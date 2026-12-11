@@ -85,7 +85,10 @@ local states={
         {key="rematch",label="Rematch"},{key="tournament",label="Tournament match"},
         {key="final",label="Championship final"}},
     result={{key="won",label="Victory"},{key="lost",label="Defeat"}},
-    notification={{key="update",label="Update"},{key="promotion",label="Rank promotion"},{key="achievement",label="Achievement"},{key="warning",label="Warning"}},
+    notification={{key="update",label="Update"},{key="promotion",label="Rank promotion"},
+        {key="placement",label="First rank earned"},{key="record",label="Personal record"},
+        {key="achievement",label="Achievement"},{key="legendary",label="Legendary achievement"},
+        {key="advancement",label="Tournament advancement"},{key="warning",label="Warning"}},
     boundary={{key="inside",label="Safe"},{key="near",label="Approaching"},{key="outside",label="Outside"},{key="return",label="Returning"}}
 }
 local flowModes={{key="unranked",label="Unranked"},{key="ranked",label="Ranked"},{key="showdown",label="Showdown"}}
@@ -431,7 +434,7 @@ function P.Create(parent,onClose)
         end)
     end
     local function IsInGamePreview(k)
-        return k=="countdown" or k=="showdown" or k=="ranked" or k=="result"
+        return k=="countdown" or k=="showdown" or k=="ranked" or k=="result" or k=="notification"
     end
     function f.Refresh()
         if not f:IsVisible() then return end
@@ -517,8 +520,9 @@ function P.Create(parent,onClose)
             elseif kind=="result" then ns.CountdownAudio.PreviewCue(state=="lost" and "defeat" or "victory")
             elseif kind=="boundary" and state=="outside" then ns.CountdownAudio.PreviewCue("boundary") end
         end
-        local duration=(kind=="countdown" or kind=="showdown" or kind=="ranked") and 3.9 or .7
-        if S.Get("reduceMotion") and duration>1 and C_Timer and C_Timer.NewTimer then
+        local countdownSequence=kind=="countdown" or kind=="showdown" or kind=="ranked"
+        local duration=countdownSequence and 3.9 or kind=="notification" and 1.8 or .7
+        if S.Get("reduceMotion") and countdownSequence and C_Timer and C_Timer.NewTimer then
             local step=0
             local function Next()
                 if not CanPlay() then Stop();return end
@@ -548,6 +552,8 @@ function P.Create(parent,onClose)
                 ok,why=ns.DuelCountdown.Preview(syncSounds,true)
             elseif kind=="showdown" or kind=="ranked" then
                 ok,why=ns.DuelCountdown.PreviewCinematic(kind=="ranked" and "ranked" or state,syncSounds)
+            elseif kind=="notification" then
+                ok,why=ns.Notifications.PreviewInGame(state,syncSounds)
             else
                 ok,why=ns.DuelResult.Preview(state,syncSounds,true)
             end
