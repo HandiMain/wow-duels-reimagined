@@ -74,13 +74,16 @@ PromotionArt(37,12,125,158,0,.5,96/512,352/512,"ARTWORK")
 local rankHalo=PromotionArt(28,25,143,143,.5,1,96/512,352/512,"ARTWORK",1)
 rankHeaderGlow:SetAlpha(0);rankHalo:SetAlpha(0)
 PromotionArt(55,-20,300,47,0,1,0,96/512,"ARTWORK",2)
-local oldRankArt=ns.CompetitiveUI.CreateRankEmblem(promotion,113,false)
-Position(oldRankArt,promotion,43,39,113,113);oldRankArt:Hide()
-local rankArt=ns.CompetitiveUI.CreateRankEmblem(promotion,113,false)
-Position(rankArt,promotion,43,39,113,113)
-local function RankLabel(value,size,color,x,y,w,h)
-    local t=ns.NotificationContent.BindText(S.Text(promotion,value,size,color),value);t:SetJustifyH("CENTER")
-    Position(t,promotion,x,y,w,h);return t
+local rankStage=CreateFrame("Frame",nil,promotion)
+Position(rankStage,promotion,43,39,113,113);rankStage:EnableMouse(false)
+local oldRankArt=ns.CompetitiveUI.CreateRankEmblem(rankStage,113,false)
+oldRankArt:SetPoint("CENTER",rankStage,"CENTER");oldRankArt:Hide()
+local rankArt=ns.CompetitiveUI.CreateRankEmblem(rankStage,113,false)
+rankArt:SetPoint("CENTER",rankStage,"CENTER")
+local function RankLabel(value,size,color,x,y,w,h,parent)
+    parent=parent or promotion
+    local t=ns.NotificationContent.BindText(S.Text(parent,value,size,color),value);t:SetJustifyH("CENTER")
+    Position(t,parent,x,y,w,h);return t
 end
 local rankCategory=RankLabel("",13,C.pale,76,-9,258,27)
 local congrats=RankLabel("Congratulations!",15,C.text,169,38,222,24)
@@ -106,7 +109,11 @@ Position(recordArrow,promotion,263,92,30,30);RecordCell(recordArrow,9);recordArr
 local recordTitle=RankLabel("",21,{.45,.79,1,1},163,40,230,47)
 local recordOld=RankLabel("",21,{1,.79,.38,1},163,88,100,38)
 recordOld:SetJustifyH("RIGHT")
-local recordNew=RankLabel("",21,{1,.79,.38,1},293,88,100,38)
+local recordStage=CreateFrame("Frame",nil,promotion)
+Position(recordStage,promotion,293,88,100,38);recordStage:EnableMouse(false)
+local recordValue=CreateFrame("Frame",nil,recordStage)
+recordValue:SetSize(100,38);recordValue:SetPoint("CENTER",recordStage,"CENTER");recordValue:EnableMouse(false)
+local recordNew=RankLabel("",21,{1,.79,.38,1},0,0,100,38,recordValue)
 recordNew:SetJustifyH("LEFT")
 local recordExtra=RankLabel("",13,C.pale,163,137,230,25)
 for _,entry in ipairs({{recordTitle,230,47},{recordOld,100,38},{recordNew,100,38},{recordExtra,230,25}}) do
@@ -208,42 +215,155 @@ SmoothTexture(rankClose);rankClose:Hide()
 local warningClose=WarnArt(close,"BACKGROUND",0,0,21,22,744,4,42,44)
 warningClose:Hide()
 local function Clamp(v)return math.max(0,math.min(1,v)) end
--- A pure pose of the same view serves both the live celebration and Studio.
--- All resting text is the exact settled value; no fictitious rolling scores.
+local function Ease(v)v=Clamp(v);return v*v*(3-2*v) end
+-- Reuse our original DR effect textures. One bounded, mouse-inert layer
+-- per existing live/embedded card; no timers, frame allocation during a
+-- reveal, global flashes, copied assets or extra animation driver.
+local FX_ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
+local fx=CreateFrame("Frame",nil,panel)
+fx:SetAllPoints(panel);fx:SetFrameLevel(panel:GetFrameLevel()+8);fx:EnableMouse(false)
+if fx.SetClipsChildren then fx:SetClipsChildren(true) end
+local function Effect(asset,sub)
+    local t=fx:CreateTexture(nil,"OVERLAY",nil,sub or 0)
+    t:SetTexture(FX_ROOT..asset);SmoothTexture(t)
+    if t.SetBlendMode then t:SetBlendMode("ADD") end
+    t:Hide();return t
+end
+local charge=Effect("ProfileEffectGlow.tga",0)
+local halo=Effect("BoundaryHalo.tga",1)
+local shock=Effect("BoundaryHalo.tga",2)
+local flash=Effect("ProfileEffectGlow.tga",3)
+local sweep=Effect("ProfileEffectGlow.tga",4)
+local arc=Effect("ProfileEffectArc.tga",4)
+local sparks={}
+for i=1,16 do
+    sparks[i]={texture=Effect("ProfileEffectSpark.tga",5),
+        angle=(i-1)*math.pi*2/16,travel=.75+(i%5)*.065,spin=i%2==0 and 1 or -1}
+end
+fx:Hide()
+local function PlaceEffect(t,x,y,w,h,alpha,r,g,b,rotation)
+    alpha=Clamp(alpha)
+    if alpha<=.002 then t:Hide();return end
+    Position(t,fx,x-w/2,y-h/2,w,h)
+    t:SetVertexColor(r,g,b,1);t:SetAlpha(alpha)
+    if t.SetRotation then t:SetRotation(rotation or 0) end
+    t:Show()
+end
+local function StopFX()
+    fx:Hide()
+    for _,t in ipairs({charge,halo,shock,flash,sweep,arc}) do t:Hide() end
+    for _,v in ipairs(sparks) do v.texture:Hide() end
+end
+local function EffectsPose(m,p,level)
+    if level<2 or p>=1 or Settings.Get("reduceMotion") then StopFX();return end
+    local rank=m.kind=="promotion"
+    local record=m.kind=="record"
+    local rare=m.kind=="achievement"
+    local qualified=m.kind=="tournament" and m.advancement
+    if not (rank or record or rare or qualified) then StopFX();return end
+    local x,y,maxRadius=99.5,95.5,70
+    if rare then x,y,maxRadius=59,83,49 elseif qualified then x,y,maxRadius=100,92,60 end
+    local r,g,b=1,.72,.28
+    if rare then
+        local colors={{1,.78,.36},{.57,1,.43},{.39,.70,1},{.80,.48,1},{1,.67,.22}}
+        local c=colors[m.achievement.rarity] or colors[1];r,g,b=c[1],c[2],c[3]
+    elseif record then r,g,b=.45,.78,1 end
+    local strength=level==3 and 1 or .82
+    local impact=qualified and .56 or record and .54 or .44
+    local before=Ease(p/impact)
+    local q=Clamp((p-impact)/(1-impact))
+    local blast=math.max(0,1-q*3.1)
+    local pulse=p<impact and 0 or blast*blast
+    local tail=(1-q)^2
+    fx:Show()
+    -- Anticipation: rotating arc and converging sparks around the emblem.
+    local gather=p<impact and before or 0
+    local orbit=p<impact and (1-before)*.36+.64 or 1
+    PlaceEffect(charge,x,y,maxRadius*2,maxRadius*2,
+        strength*(p<impact and .10+.55*gather or .42*tail),r,g,b)
+    PlaceEffect(halo,x,y,maxRadius*2*orbit,maxRadius*2*orbit,
+        strength*(p<impact and .16+.52*gather or .34*tail),r,g,b,p*math.pi)
+    PlaceEffect(arc,x,y,maxRadius*1.35,maxRadius*1.35,
+        strength*(p<impact and .72*gather or .26*tail),r,g,b,p*math.pi*3)
+    -- Impact: two expanding rings and a short localized core flash.
+    local expansion=Ease(q/.58)
+    PlaceEffect(shock,x,y,maxRadius*(.85+1.15*expansion),maxRadius*(.85+1.15*expansion),
+        p>=impact and strength*(1-expansion)*.95 or 0,r,g,b)
+    PlaceEffect(flash,x,y,maxRadius*1.45,maxRadius*1.45,pulse*.94,1,.91,.65)
+    -- Deterministic sparks converge, then scatter outward. Every coordinate
+    -- stays within the icon lane of its existing card; no off-card debris.
+    for i,sp in ipairs(sparks) do
+        local use=i<=(level==3 and 16 or 12)
+        local angle=sp.angle+sp.spin*(p<impact and before*.8 or .8+q*.5)
+        local radius=p<impact and maxRadius*(.82-.49*before) or maxRadius*(.30+.58*Ease(q))*sp.travel
+        local size=(i%3==0 and 12 or 8)*(p<impact and .65+.35*before or 1-.55*q)
+        local alpha=use and strength*(p<impact and gather*.78 or tail*.98) or 0
+        PlaceEffect(sp.texture,x+math.cos(angle)*radius,y+math.sin(angle)*radius,
+            size,size,alpha,r,g,b,angle)
+    end
+    -- A narrow traveling light accent rather than an unmasked full-card
+    -- flash: record path follows the arrow, other milestones sweep the icon.
+    local sweepP=record and Clamp(p/.54) or Clamp((p-impact)/.38)
+    local activeSweep=record and p<.58 or not record and p>=impact and p<impact+.38
+    local sweepX=record and (253+49*sweepP) or (x-maxRadius*.5+maxRadius*sweepP)
+    local sweepY=record and 107 or y
+    PlaceEffect(sweep,sweepX,sweepY,record and 42 or 24,record and 16 or maxRadius*1.32,
+        activeSweep and strength*math.sin(math.pi*sweepP)*.85 or 0,1,.94,.76,
+        record and 0 or -.28)
+end
+-- Pure timeline pose shared by live and Studio. Text never rolls invented
+-- values, and all geometry, alpha and transient effects reset at rest.
 local function Pose(m,p)
     p=Clamp(p or 1)
     if Settings.Get("reduceMotion") then p=1 end
     local level=ns.NotificationContent.Intensity(m)
-    local reveal=Clamp((p-.16)/.5)
-    local finish=Clamp((p-.58)/.42)
     local rank=m.kind=="promotion"
-    oldRankArt:SetShown(rank and p<.66)
-    oldRankArt:SetAlpha(rank and 1-reveal or 0)
+    local record=m.kind=="record"
+    local rare=m.kind=="achievement" and level>=2
+    local qualified=m.kind=="tournament" and m.advancement
+    local impact=qualified and .56 or record and .54 or .44
+    local reveal=Ease((p-impact)/.22)
+    local finish=Ease((p-.69)/.26)
+    local pop=math.sin(math.pi*Clamp((p-impact)/.30))
+    local oldFade=1-Ease((p-.30)/.18)
+    oldRankArt:SetShown(rank and p<.48)
+    oldRankArt:SetAlpha(rank and oldFade or 0)
+    oldRankArt:SetScale(rank and 1-.10*Ease((p-.20)/.28) or 1)
+    rankArt:SetScale(rank and (1+.13*pop) or 1)
     rankArt:SetAlpha(rank and reveal or 1)
     newRank:SetAlpha(rank and reveal or 1)
     transition:SetAlpha(rank and .45+.55*reveal or 1)
     ratingGain:SetAlpha(rank and finish or 1)
-    recordArrow:SetAlpha(m.kind=="record" and reveal or 1)
-    recordNew:SetAlpha(m.kind=="record" and finish or 1)
-    recordExtra:SetAlpha(m.kind=="record" and finish or 1)
-    local rare=m.kind=="achievement" and level>=2
-    achIcon:SetAlpha(rare and .25+.75*reveal or 1)
-    achDescription:SetAlpha(rare and .35+.65*finish or 1)
+    recordArrow:SetAlpha(record and Ease(p/.54) or 1)
+    recordNew:SetAlpha(record and reveal or 1)
+    recordValue:SetScale(record and 1+.12*pop or 1)
+    recordNew:SetTextColor(1,record and .79+.19*pop or .79,record and .38+.46*pop or .38,1)
+    recordExtra:SetAlpha(record and finish or 1)
+    achIcon:SetAlpha(rare and .18+.82*reveal or 1)
+    achDescription:SetAlpha(rare and .30+.70*finish or 1)
     achPoints:SetAlpha(rare and finish or 1)
-    local qualified=m.kind=="tournament" and m.advancement
     trophy:SetAlpha(qualified and reveal or 1)
     qualTitle:SetAlpha(qualified and reveal or 1)
     qualRound:SetAlpha(qualified and finish or 1)
-    for i,line in ipairs(bracketLines) do line:SetAlpha(qualified and Clamp(p*2-i*.09) or 1) end
+    for i,line in ipairs(bracketLines) do
+        local light=Ease((p-(i-1)*.045)/.20)
+        line:SetAlpha(qualified and light or 1)
+        if qualified then
+            local peak=math.sin(math.pi*light)
+            line:SetVertexColor(1,.70+.26*peak,.33+.42*peak,1)
+        end
+    end
     if level>=2 then
         local pulse=math.sin(math.pi*p)
         if rare then achGlow:SetAlpha(.72+.28*pulse)
-        elseif rank or qualified or m.kind=="record" then
+        elseif rank or qualified or record then
             rankHeaderGlow:SetAlpha(.72+.28*pulse)
             rankHalo:SetAlpha(.58+.42*pulse)
         end
     end
+    EffectsPose(m,p,level)
 end
+
 local function Paint(m)
     local content=ns.NotificationContent
     local record=m.kind=="record"
@@ -335,7 +455,7 @@ end
     else
         for _,button in ipairs({updateAction,updateDismiss,close}) do button:EnableMouse(false) end
     end
-    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint,Pose=Pose}
+    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint,Pose=Pose,StopFX=StopFX}
 end
 local liveActions={interactive=true}
 local liveView=NewNotificationView(card,liveActions)
@@ -520,6 +640,8 @@ local function CancelExpiry(pause)
 end
 local function StopRankGlow()
     if rankGlowKey then M.Stop(rankGlowKey);rankGlowKey=nil end
+    liveView.StopFX()
+    if current then liveView.Pose(current,1) end
 end
 local function Clear()
     CancelExpiry(false);lifetime.hovered=nil;StopRankGlow();promotionCelebrated=nil
@@ -620,9 +742,16 @@ local function Celebrate()
     if Settings.Get("reduceMotion") then liveView.Pose(m,1);return end
     local key={};rankGlowKey=key
     local level=ns.NotificationContent.Intensity(m)
-    M.Value(key,0,1,level==3 and 1.45 or level==2 and 1.05 or .95,function(_,v)
+    -- Shared Motion still owns the tween; use elapsed time for cinematic
+    -- beats rather than easing the entire clock and compressing the impact.
+    local duration=level==3 and 2.2 or level==2 and 1.8 or .95
+    local started=Plain(GetTime)
+    liveView.Pose(m,0)
+    M.Value(key,0,1,duration,function(_,v)
         if rankGlowKey~=key or current~=m then return end
-        liveView.Pose(m,v)
+        local now=Plain(GetTime)
+        local p=v==1 and 1 or type(now)=="number" and type(started)=="number" and Clamp((now-started)/duration) or v
+        liveView.Pose(m,p)
         if level==1 and m.kind=="achievement" then achGlow:SetAlpha(.72+.28*(1-v)) end
         if v==1 then rankGlowKey=nil end
     end)
@@ -1227,6 +1356,9 @@ function N.CreateEmbedded(parent)
         view.Pose(m,math.max(0,(v-.2)/.8))
         sample:SetAlpha(alpha)
     end
+    host:HookScript("OnHide",function()
+        if m then view.Pose(m,1) else view.StopFX() end
+    end)
     return host
 end
 function N.GetDiagnosticResources()
