@@ -76,6 +76,8 @@ rankHeaderGlow:SetAlpha(0);rankHalo:SetAlpha(0)
 PromotionArt(55,-20,300,47,0,1,0,96/512,"ARTWORK",2)
 local rankArt=ns.CompetitiveUI.CreateRankEmblem(promotion,113,false)
 Position(rankArt,promotion,43,39,113,113)
+local oldRankArt=ns.CompetitiveUI.CreateRankEmblem(promotion,113,false)
+Position(oldRankArt,promotion,43,39,113,113);oldRankArt:Hide()
 local function RankLabel(value,size,color,x,y,w,h)
     local t=ns.NotificationContent.BindText(S.Text(promotion,value,size,color),value);t:SetJustifyH("CENTER")
     Position(t,promotion,x,y,w,h);return t
@@ -111,6 +113,19 @@ for _,entry in ipairs({{recordTitle,230,47},{recordOld,100,38},{recordNew,100,38
     entry[1]:Hide()
     if S.ConstrainText then S.ConstrainText(entry[1],entry[2],entry[3],9) end
 end
+-- Qualification uses the shared competitive plaque and the existing
+-- tournament trophy art, not another toast frame or external asset.
+local qualification=CreateFrame("Frame",nil,promotion);qualification:SetAllPoints(promotion);qualification:Hide()
+local trophy=qualification:CreateTexture(nil,"OVERLAY");SmoothTexture(trophy)
+Position(trophy,qualification,62,54,76,76)
+ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
+local bracketLines={}
+for i,rect in ipairs({{31,54,22,2},{31,130,22,2},{51,54,2,78},{52,92,10,2},{137,92,10,2},{146,77,2,32},{147,77,12,2},{147,107,12,2}}) do
+    local t=qualification:CreateTexture(nil,"ARTWORK")
+    t:SetColorTexture(.8,.61,.29,.8);Position(t,qualification,unpack(rect));bracketLines[i]=t
+end
+local qualTitle=RankLabel("",23,C.pale,165,48,230,54)
+local qualRound=RankLabel("",14,C.text,165,112,230,34)
 local rankColors={Aspirant={.76,.53,.32,1},Contender={.77,.81,.86,1},
     Veteran={.97,.77,.36,1},Duelist={.45,.79,1,1},
     Master={.58,.81,1,1},Grandmaster={1,.65,.28,1}}
@@ -193,11 +208,49 @@ rankClose:SetTexCoord(372.25/512,395.75/512,205.25/512,228.75/512)
 SmoothTexture(rankClose);rankClose:Hide()
 local warningClose=WarnArt(close,"BACKGROUND",0,0,21,22,744,4,42,44)
 warningClose:Hide()
+local function Clamp(v)return math.max(0,math.min(1,v)) end
+-- A pure pose of the same view serves both the live celebration and Studio.
+-- All resting text is the exact settled value; no fictitious rolling scores.
+local function Pose(m,p)
+    p=Clamp(p or 1)
+    if Settings.Get("reduceMotion") then p=1 end
+    local level=ns.NotificationContent.Intensity(m)
+    local reveal=Clamp((p-.16)/.5)
+    local finish=Clamp((p-.58)/.42)
+    local rank=m.kind=="promotion"
+    oldRankArt:SetShown(rank and p<.66)
+    oldRankArt:SetAlpha(rank and 1-reveal or 0)
+    rankArt:SetAlpha(rank and reveal or 1)
+    newRank:SetAlpha(rank and reveal or 1)
+    transition:SetAlpha(rank and .45+.55*reveal or 1)
+    ratingGain:SetAlpha(rank and finish or 1)
+    recordArrow:SetAlpha(m.kind=="record" and reveal or 1)
+    recordNew:SetAlpha(m.kind=="record" and finish or 1)
+    recordExtra:SetAlpha(m.kind=="record" and finish or 1)
+    local rare=m.kind=="achievement" and level>=2
+    achIcon:SetAlpha(rare and .25+.75*reveal or 1)
+    achDescription:SetAlpha(rare and .35+.65*finish or 1)
+    achPoints:SetAlpha(rare and finish or 1)
+    local qualified=m.kind=="tournament" and m.advancement
+    trophy:SetAlpha(qualified and reveal or 1)
+    qualTitle:SetAlpha(qualified and reveal or 1)
+    qualRound:SetAlpha(qualified and finish or 1)
+    for i,line in ipairs(bracketLines) do line:SetAlpha(qualified and Clamp(p*2-i*.09) or 1) end
+    if level>=2 then
+        local pulse=math.sin(math.pi*p)
+        if rare then achGlow:SetAlpha(.72+.28*pulse)
+        elseif rank or qualified or m.kind=="record" then
+            rankHeaderGlow:SetAlpha(.72+.28*pulse)
+            rankHalo:SetAlpha(.58+.42*pulse)
+        end
+    end
+end
 local function Paint(m)
     local content=ns.NotificationContent
     local record=m.kind=="record"
     local ranked=m.kind=="promotion"
-    local rankFrame=ranked or record
+    local qualified=m.kind=="tournament" and m.advancement~=nil
+    local rankFrame=ranked or record or qualified
     local achieved=m.kind=="achievement"
     local warned=m.kind=="warning"
     local tournament=m.kind=="tournament"
@@ -209,9 +262,17 @@ local function Paint(m)
     Visible(warning,warned);Visible(warningConnector,warned);Visible(warningClose,warned)
     Visible(achievement,achieved);Visible(achConnector,achieved)
     Visible(promotion,rankFrame);Visible(rankClose,rankFrame or achieved)
+    Visible(qualification,qualified);Visible(qualTitle,qualified);Visible(qualRound,qualified)
     for _,region in ipairs({rankArt,congrats,newRank,transition,ratingGain}) do Visible(region,ranked) end
     for _,region in ipairs({recordIcon,recordArrow,recordTitle,recordOld,recordNew,recordExtra}) do Visible(region,record) end
-    if record then
+    if qualified then
+        Position(close,panel,WIDTH-29,8,23,23)
+        rankCategory:SetText(content.Text(m.preview and "PREVIEW: Tournament advancement" or "TOURNAMENT ADVANCEMENT"))
+        qualTitle:SetText(content.Text(m.advancement.label))
+        qualRound:SetText(content.Format("Round %d / %d",m.advancement.round,m.advancement.total))
+        rankHalo:SetVertexColor(1,.73,.28,1)
+        if S.ConstrainText then S.ConstrainText(qualTitle,230,54,12,true);S.ConstrainText(qualRound,230,34,10) end
+    elseif record then
         Position(close,panel,WIDTH-29,8,23,23)
         rankCategory:SetText(content.Text(m.preview and "PREVIEW: Personal record" or "NEW PERSONAL RECORD"))
         RecordCell(recordIcon,m.record.index)
@@ -238,8 +299,8 @@ local function Paint(m)
         achGlow:SetVertexColor(color[1],color[2],color[3],1)
     elseif ranked then
         Position(close,panel,WIDTH-29,8,23,23)
-        rankCategory:SetText(content.Text(m.preview and "PREVIEW: Rank promotion" or "RANK PROMOTION"))
-        rankArt.Paint(m.newRank)
+        rankCategory:SetText(content.Text(m.placement and (m.preview and "PREVIEW: First rank" or "FIRST RANK EARNED") or m.preview and "PREVIEW: Rank promotion" or "RANK PROMOTION"))
+        rankArt.Paint(m.newRank);oldRankArt.Paint(m.oldRank)
         newRank:SetText(content.Text(m.newRank.label))
         local color=rankColors[m.newRank.name] or C.pale
         newRank:SetTextColor(unpack(color))
@@ -255,6 +316,7 @@ local function Paint(m)
         content.Fit(description,content.Words(m),264,56,9,true)
     end
     if panel.rewardHit then panel.rewardHit:SetShown(achieved and content.Destination(m,true)~=nil and m.rewardTarget~=nil) end
+    Pose(m,1)
 end
 
     if actions.interactive then
@@ -273,7 +335,7 @@ end
     else
         for _,button in ipairs({updateAction,updateDismiss,close}) do button:EnableMouse(false) end
     end
-    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint}
+    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint,Pose=Pose}
 end
 local liveActions={interactive=true}
 local liveView=NewNotificationView(card,liveActions)
@@ -342,6 +404,7 @@ end
 local function Play()
     if shownSound or not Settings.Get("notificationSounds") then return end
     shownSound=true
+    if current and current.preview and current.previewSound==false then return end
     local now=Plain(GetTime)
     local warning=current and current.kind=="warning" and not current.preview
     -- Urgent real alerts must not inherit the celebration cooldown.
@@ -410,7 +473,7 @@ local function Animate(from,to,duration,done)
     local function Apply(_,v)
         if animationKey~=key then return end
         offset=(1-v)*18;card:SetAlpha(v)
-        if current and (current.kind=="promotion" or current.kind=="record") then
+        if current and (current.kind=="promotion" or current.kind=="record" or current.advancement) then
             glow:SetAlpha(0);rankHeaderGlow:SetAlpha(v*.82);rankHalo:SetAlpha(v*.68)
         elseif current and current.kind=="achievement" then
             glow:SetAlpha(0);achGlow:SetAlpha(v*.85)
@@ -543,25 +606,28 @@ card:SetScript("OnMouseUp",function(_,button)if button=="LeftButton" then Naviga
 if ns.Tooltips then ns.Tooltips.Bind(card,function()return ns.NotificationContent.Tooltip(current)end) end
 local function Celebrate()
     StopRankGlow()
+    local m=current
+    if not m then return end
+    if Settings.Get("reduceMotion") then liveView.Pose(m,1);return end
     local key={};rankGlowKey=key
-    if Settings.Get("reduceMotion") then
-        if current and current.kind=="achievement" then achGlow:SetAlpha(.72) end
-        rankGlowKey=nil;return
-    end
-    M.Value(key,1,0,.95,function(_,v)
-        if rankGlowKey~=key then return end
-        if current and current.kind=="achievement" then achGlow:SetAlpha(.72+.28*v)
-        else rankHeaderGlow:SetAlpha(.72+.28*v);rankHalo:SetAlpha(.58+.42*v) end
-        if v==0 then rankGlowKey=nil end
+    local level=ns.NotificationContent.Intensity(m)
+    M.Value(key,0,1,level==3 and 1.45 or level==2 and 1.05 or .95,function(_,v)
+        if rankGlowKey~=key or current~=m then return end
+        liveView.Pose(m,v)
+        if level==1 and m.kind=="achievement" then achGlow:SetAlpha(.72+.28*(1-v)) end
+        if v==1 then rankGlowKey=nil end
     end)
 end
 local function ShowCurrent()
     if not current or card:IsShown() then return end
     Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
     if not current.preview then seen[current.id]=true end
-    local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record"
+    local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record" or current.advancement~=nil
     local firstAppearance=not promotionCelebrated
-    if isPromotion then promotionCelebrated=true end
+    if isPromotion then
+        promotionCelebrated=true
+        if firstAppearance and ns.NotificationContent.Intensity(current)>=2 then liveView.Pose(current,0) end
+    end
     -- The shared entrance owns the glow until complete; celebration owns
     -- it only afterwards and never replays on a combat resume.
     Animate(0,1,.32,isPromotion and firstAppearance and Celebrate or nil);Play()
@@ -688,7 +754,10 @@ function N.RecordSoundChanged()
     if current and current.kind=="record" then StopAudio() end
 end
 function N.Refresh()
-    if Settings.Get("reduceMotion") then StopLifetime() end
+    if Settings.Get("reduceMotion") then
+        StopLifetime();StopRankGlow()
+        if current then liveView.Pose(current,1) end
+    end
     if not Settings.Get("notificationSounds") then StopAudio() end
     if Settings.Get("personalRecordNotifications")~=true then
         for i=#queue,1,-1 do if queue[i].kind=="record" then table.remove(queue,i) end end
@@ -839,6 +908,8 @@ end
 -- Preview-only warning catalogue. No automatic producer until actual duel
 -- result/recording evidence is verified. Never warn for merely targeting.
 local tournamentEvent,tournamentAnnouncements=nil,{}
+-- Baseline first accepted projection per event; no login/reload replay.
+local advancementEvent,advancementSeen=nil,{}
 local localAwardEvent
 local function TournamentMessage(m)
     return m and (m.kind=="tournament" or m.tournamentPreview==true)
@@ -900,13 +971,32 @@ function N.CheckTournamentAwards(event,p)
 end
 function N.OnTournamentProgress(p,visible)
     if not p or (p.scope~="SIMULATED" and p.scope~="PRIVATE_TEST" and p.scope~="TOURNAMENT") or not p.bracket then
-        localAwardEvent=nil
+        localAwardEvent=nil;advancementEvent=nil;advancementSeen={}
         if tournamentEvent then tournamentEvent=nil;tournamentAnnouncements={};N.ClearTournamentPreview() end
         return
     end
     if PruneReady(p) then Pump() end
-    if not visible or not p.event then return end
+    if not p.event then return end
     local id=p.event.id
+    if p.scope=="TOURNAMENT" and p.role=="player" and not p.broadcast then
+        local wins=ns.NotificationContent.Advancements(p)
+        if advancementEvent~=id then
+            advancementEvent=id;advancementSeen={}
+            for _,win in ipairs(wins) do advancementSeen[win.id]=true end
+        else
+            for _,win in ipairs(wins) do
+                if not advancementSeen[win.id] then
+                    advancementSeen[win.id]=true
+                    if visible then
+                        Enqueue({id="advancement:"..id..":"..win.id,kind="tournament",productionTournament=true,
+                            personalTournament=true,title=win.label,body=ns.NotificationContent.Format("Round %d / %d",win.round,win.total),
+                            localizedBody=true,advancement=win})
+                    end
+                end
+            end
+        end
+    end
+    if not visible then return end
     if p.scope=="PRIVATE_TEST" or p.scope=="TOURNAMENT" then
         local production=p.scope=="TOURNAMENT"
         if p.bracket.state=="completed" and p.bracket.champion then
