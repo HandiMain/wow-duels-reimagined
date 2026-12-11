@@ -96,6 +96,26 @@ class NotificationTests(unittest.TestCase):
         self.assertNotIn('CreateAnimationGroup(',u)
         self.assertNotIn('C_Timer.NewTicker',u)
 
+    def test_rank_polish_and_warning_share_the_existing_timeline(self):
+        u=read("UI/Notifications.lua")
+        for marker in ('if m.kind=="promotion" then return m.placement and 4 or 3 end',
+                       'if m.kind=="warning" then return 1.5 end',
+                       'local pulse=math.sin(2*math.pi*p)^2',
+                       'WarningPose(p)', 'warningAlert:EnableMouse(false)',
+                       'warningSweep:Hide();warningBurst:Hide()',
+                       'warningIconStage:SetScale(1)',
+                       'or current.kind=="warning") then liveView.Pose(current,0) end'):
+            self.assertIn(marker,u)
+        self.assertIn('if Settings.Get("reduceMotion") then p=1 end',u)
+
+    def test_cinematic_countdown_context_excludes_ordinary_duels(self):
+        u,p=read("UI/DuelCountdown.lua"),read("UI/OptionsPreview.lua")
+        self.assertIn('return context=="ranked" or context=="showdown"',u)
+        self.assertIn('if not V.UsesCinematic(activeContext) then return nil end',u)
+        self.assertIn('if not data then return nil end',u)
+        self.assertIn('and ns.DuelCountdown.UsesCinematic(Context())',p)
+        self.assertIn('if ns.DuelCountdown.UsesCinematic(context) and stage<3 then',p)
+
     def test_original_promotion_sound_and_lifetime(self):
         import hashlib
         sound=(ROOT/"Media/Sounds/Notifications/RankPromotion.mp3").read_bytes()
