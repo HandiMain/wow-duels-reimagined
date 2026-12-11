@@ -2,16 +2,17 @@
 
 Established December 11, 2026. Preserve all 44 candidates (C01–C44) in their original order. This is the active discussion queue for this reference, not blanket build authorization. Older roadmaps remain intact. Each candidate must be decided individually.
 
-## Resume here — C01, not C02
+## Resume here — stabilization, then C02 (discussion only)
 
 - C01 Showdown 2.0: owner approved a replacement, then approved the refined Arcane Collision concept combining the first two visual directions (clean curved dark/gold plates plus magical blue/orange collision). The third, banner-heavy direction was rejected.
 - First build `e1cf0c0396f9a6bead4e4ee3e74283d3feaa371c`: owner rejected visual quality, saying it resembled the old Showdown.
 - Revised build `49bd7babaca4a7e5e5e6875e4983e6b04cf271f2`: owner tested in-game and reported **visuals still do not look good, but animations are good**. Preserve the accepted animation choreography; reopen visual design only. Do not mark the feature verified or proceed to C02 until the owner accepts the visuals or explicitly chooses to defer/skip.
 - December 11 visual repair authorized: eliminate the green rectangular texture artifacts, correct clipped character heads, improve depth, material quality and magical atmosphere. Text must follow EllesmereUI font matching when enabled. Preserve the accepted animation.
 - Owner's next Forever screenshot confirmed substantial improvement after the green-artifact repair; green rectangles no longer visible in that sample and EllesmereUI font matching visible. Owner still requested a premium finish: center impact, hero framing, ceremonial heading, deeper metal and richer lighting. Keep existing accepted motion; move sample-model notice to the simulation label instead of the card.
-- Status: **IMPLEMENTED / VISUAL REVISION REQUIRED**. Animation quality is owner-accepted in a solo test; visual fidelity is rejected. This is not a full runtime, Retail/Forever or multiplayer PASS. Full addon regression execution and two-account tests remain outstanding.
-- Next action: inspect current renderer, approved concept, screenshot feedback and relevant Polestar source before revising visuals. Establish a faithful reusable layer/asset plan rather than another approximate rectangular reskin. Obtain approval for any new visual direction and separate build authorization. Do not redesign the accepted motion without a specific problem and approval.
-- C02–C44: 43 undecided ideas. No authorization to implement them. Resume C02 only when C01 is accepted or explicitly deferred.
+- December 11: owner accepted the premium finish build (`c954066ad684e8d6741b9b7d1d162ec2b986ed33`), reporting "ok now its amazing" after earlier animation approval. **C01 visual and animation development CLOSED / SOLO IN-GAME VERIFIED (visual quality only); dedicated runtime AUTOMATED PASS.** Freeze approved artwork and choreography. No claim of full client, lifecycle, actual duel or multiplayer verification.
+- Stabilization: Exact-build [CI run 48739121434](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48739121434) on `c954066ad684e8d6741b9b7d1d162ec2b986ed33`: dedicated Lua 5.1 countdown runtime fixture PASS; overall preflight FAIL (48/54 checks passed; 435 Python tests, 88 failures and 5 errors). Preceding build `425fbe9d0c53e456f386afc304f0469138b4d4b7` had the same failed check and Python test names and counts; comparison does not establish that all earlier revisions were regression-free.
+- Owner requested all failures repaired before moving on. See [CI stabilization register](CI_STABILIZATION.md). First repair batch `69cea530e69ddb1ec388be0d66b8a3f7b482151b` is awaiting exact-build CI. Keep full preflight as a release gate; do not delete checks to manufacture a pass.
+- Next candidate: C02 — Duel Camera Director, discussion only. C02–C44 remain 43 undecided ideas. Reinspect relevant Polestar/Cinematic sources and native APIs; no C02 implementation authorization.
 
 ### C01 approved intent and current boundaries
 
@@ -35,7 +36,7 @@ Solo testing: Studio → Showdown → Test in-game with scenario selector; `/due
 
 | ID | Idea | Type / initial priority | What it does | Player benefit / guardrail | Decision |
 |---|---|---|---|---|---|
-| C01 | Cinematic Duel Introduction | Upgrade / high | Replace the old introduction with coordinated real character presentation, class-colored atmosphere, VS and seamless countdown transition. | Recognizable competitive presentation without forced camera movement. | IMPLEMENTED / VISUAL REVISION REQUIRED |
+| C01 | Cinematic Duel Introduction | Upgrade / high | Replace the old introduction with coordinated real character presentation, class-colored atmosphere, VS and seamless countdown transition. | Recognizable competitive presentation without forced camera movement. | CLOSED — SOLO VISUAL APPROVAL; COUNTDOWN AUTOMATED PASS; FULL VERIFICATION PENDING |
 | C02 | Duel Camera Director | New / experimental | Optional gentle zoom and framing before or after a duel. | Cinematic use of the actual game world; yield to player input and never control active combat. | IDEA / UNDECIDED |
 | C03 | Cinematic Victory & Defeat | Upgrade / high | Layered outcome typography, lighting, particles, shading and transitions. | Makes the existing result card impactful; retain its ownership. | IDEA / UNDECIDED |
 | C04 | Duel Atmosphere | New / recommended | Subtle preparation, introduction and result overlays. | Consistent visual identity; unobtrusive and disabled during active combat by default. | IDEA / UNDECIDED |

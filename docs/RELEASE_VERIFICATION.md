@@ -641,3 +641,12 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 
 - [ ] **FOOTER/ICON-V02-AUTO** — Exact CI after prior 51/54 failure; compact visibility guard, updated responsive test, same shared plate/texture/glow owner, four-cell transparent atlas and round unread jewel preserving existing pulse. No live rendering claim.
 - [ ] **FOOTER/ICON-V02-LIVE** — At 100% compare gold book, movement and scroll emblems; ensure round unread dot, same hover/press, open Handbook/Edit Mode/Patch Notes, resize and check Reduce Motion. No other footer behavior change.
+
+
+## CINEMATIC — C01 Showdown 2.0 (December 11, 2026)
+
+- [x] **CINEMATIC/C01-VISUAL** — Owner accepted premium finish `c954066ad684e8d6741b9b7d1d162ec2b986ed33` after previous Forever solo-preview screenshot feedback and accepted motion. Visual/animation quality only; no all-scenario or gameplay verification implied.
+- [x] **CINEMATIC/C01-COUNTDOWN-AUTO** — Exact-build [CI run 48739121434](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48739121434) on `c954066ad684e8d6741b9b7d1d162ec2b986ed33`: dedicated Lua 5.1 countdown runtime fixture PASS; overall preflight FAIL (48/54 checks passed; 435 Python tests, 88 failures and 5 errors). Preceding build `425fbe9d0c53e456f386afc304f0469138b4d4b7` had the same failed check and Python test names and counts; comparison does not establish that all earlier revisions were regression-free.
+- [ ] **CINEMATIC/C01-LIVE** — Forever and Retail: all applicable scenarios, missing model fallback, combat/escape/world transition cleanup, matched/unmatched font, Reduce Motion, no simulated writes and real countdown/Fight alignment.
+- [ ] **CINEMATIC/C01-PEER** — Real two-account ranked/unranked and appropriate series/tournament contexts; confirm identity, rank evidence, cancellation, timing and no fake records. December 15 verification remains separate.
+- [ ] **CI/STABILIZE** — Complete the [CI stabilization register](CI_STABILIZATION.md) and obtain exact-build full preflight PASS. No release authorization.

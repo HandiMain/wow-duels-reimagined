@@ -4,7 +4,7 @@ This document is for work in progress. It records the agreed direction and preve
 
 **Current development queue (2026-11-30):** [Development Roadmap](DEVELOPMENT_ROADMAP.md). Read it first on every resumed development session, including new chats. It preserves all 34 undecided ideas, the stable sequence, decisions, approval gates, evidence and next candidate; Academy is last. The historical entries below are retained for context, not a substitute for the current queue or source. Public Duelist Profiles remains frozen at 40e8abc until the agreed December 15 multiplayer checks.
 
-**Active Cinematic inspiration queue (2026-12-11):** [Cinematic Roadmap](CINEMATIC_ROADMAP.md) — all 44 ideas C01–C44. Resume C01: revised Showdown animations accepted in solo testing, visuals rejected and need revision. Preserve motion; C02–C44 undecided. Read the dedicated roadmap before resuming; it supersedes older queue pointers for this specific work, not release gates.
+**Active Cinematic inspiration queue (2026-12-11):** [Cinematic Roadmap](CINEMATIC_ROADMAP.md) — all 44 ideas C01–C44. C01 visual and animation approval recorded; dedicated countdown runtime PASS. Repair the broader [CI stabilization backlog](CI_STABILIZATION.md) before resuming C02 — Duel Camera Director (discussion only). C02–C44 undecided. Preserve approved Showdown. Read the dedicated roadmap before resuming; it supersedes older queue pointers for this specific work, not release gates.
 
 ## Current state
 

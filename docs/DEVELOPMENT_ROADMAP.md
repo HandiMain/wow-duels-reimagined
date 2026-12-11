@@ -4,7 +4,7 @@ Established 2026-11-30. This is the durable, ordered backlog for the next develo
 
 ## Resume here
 
-**Active Cinematic inspiration queue (2026-12-11):** [Cinematic Roadmap](CINEMATIC_ROADMAP.md) — all 44 ideas C01–C44. Resume C01: revised Showdown animations accepted in solo testing, visuals rejected and need revision. Preserve motion; C02–C44 undecided. Read the dedicated roadmap before resuming; it supersedes older queue pointers for this specific work, not release gates.
+**Active Cinematic inspiration queue (2026-12-11):** [Cinematic Roadmap](CINEMATIC_ROADMAP.md) — all 44 ideas C01–C44. C01 visual and animation approval recorded; dedicated countdown runtime PASS. Repair the broader [CI stabilization backlog](CI_STABILIZATION.md) before resuming C02 — Duel Camera Director (discussion only). C02–C44 undecided. Preserve approved Showdown. Read the dedicated roadmap before resuming; it supersedes older queue pointers for this specific work, not release gates.
 
 **Newest idea discussion queue (2026-12-06):** [BurstFX and Horizon Suite inspiration roadmap](BURSTFX_HORIZON_ROADMAP.md) — 56 UNDECIDED ideas, BurstFX B01–B25 followed by Horizon H01–H31. Resume B01, Coordinated Duel Effects, and decide one at a time. This owner-requested research roadmap is not build permission. S24 offline implementation has automated PASS at `922a94d`; live attribution remains closed. December 15 verification and all release gates remain unchanged.
 
