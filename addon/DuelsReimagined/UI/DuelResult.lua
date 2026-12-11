@@ -71,13 +71,14 @@ function R.CameraAvailable()
     end
     return true
 end
-local function CameraIdle()
-    return Idle() and Read(GetUnitSpeed,"player")==0 and Read(IsMouselooking)==false
+local function CameraIdle(allowMoving)
+    local speed=Read(GetUnitSpeed,"player")
+    return Idle() and Number(speed) and (allowMoving or speed==0) and Read(IsMouselooking)==false
         and Read(IsMouseButtonDown,"LeftButton")==false and Read(IsMouseButtonDown,"RightButton")==false
         and not CameraConflict() and not (ns.EditMode and ns.EditMode.IsActive())
 end
-local function CameraSafe()
-    if not CameraIdle() then return false end
+local function CameraSafe(allowMoving)
+    if not CameraIdle(allowMoving) then return false end
     local snap=Read(ns.DuelDetection.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
 end
@@ -174,7 +175,7 @@ local function StopCamera(restore,reason,external)
     if not camera.active then return end
     if not restore then EndCamera(reason or "interrupted",external);return end
     local t=Now()
-    if not t or not CameraSafe() then EndCamera("restore_unsafe");return end
+    if not t or not CameraSafe(camera.movementYield) then EndCamera("restore_unsafe");return end
     if camera.restoreAt then return end
     if not StopAxis(t) then EndCamera("restore_failed");return end
     -- Keep the shared watch alive until measured zoom is stable at its saved
@@ -185,6 +186,18 @@ local function StopCamera(restore,reason,external)
     camera.recoverySample=nil;camera.recoveryAmount=nil;camera.angularFailed=false
     camera.recoveryLimit=math.min(12,math.max(6,math.abs(camera.original-camera.returnZoom)/2.5+4))
 end
+-- Walking relinquishes artistic rotation immediately, but does not mean
+-- the player chose a different zoom. Only restore the saved distance.
+-- Explicit camera input, combat and a new duel still relinquish all control.
+local function YieldMovement()
+    if not camera.active or camera.movementYield then return end
+    camera.movementYield=true
+    if not CameraSafe(true) then EndCamera("interrupted");return end
+    if not StopAxis(Now()) then EndCamera("restore_failed");return end
+    StopCamera(true)
+end
+local movementInputs={MoveForwardStart=true,MoveBackwardStart=true,
+    StrafeLeftStart=true,StrafeRightStart=true,TurnLeftStart=true,TurnRightStart=true}
 local function CameraHooks()
     if camera.hooked then return true end
     if camera.hookFailed then return false end
@@ -196,7 +209,10 @@ local function CameraHooks()
         if type(_G[name])=="function" then
             local observed=name
             if not pcall(hooksecurefunc,name,function()
-                if camera.active and not camera.own then StopCamera(false,nil,observed) end
+                if camera.active and not camera.own then
+                    if movementInputs[observed] then YieldMovement()
+                    else StopCamera(false,nil,observed) end
+                end
             end) then camera.hookFailed=true;return false end
         end
     end
@@ -211,8 +227,9 @@ end
 -- bounded correction rather than feeding the same tiny request forever.
 local function RecoverZoom(z,t)
     local elapsed=t-camera.restoreAt
-    if elapsed<2 then
-        local target=camera.returnZoom+(camera.original-camera.returnZoom)*SmoothCamera(elapsed/2)
+    local duration=camera.movementYield and .8 or 2
+    if elapsed<duration then
+        local target=camera.returnZoom+(camera.original-camera.returnZoom)*SmoothCamera(elapsed/duration)
         return ZoomToward(target,z,t)
     end
     local err=camera.original-z
@@ -230,7 +247,11 @@ end
 local function WatchCamera()
     if not camera.active then return false end
     local t=Now()
-    if not t or not CameraSafe() or not R.CameraAvailable() then EndCamera("interrupted");return false end
+    if not t or not CameraSafe(true) or not R.CameraAvailable() then EndCamera("interrupted");return false end
+    local speed=Read(GetUnitSpeed,"player")
+    if not Number(speed) then EndCamera("interrupted");return false end
+    if speed>0 and not camera.movementYield then YieldMovement() end
+    if not camera.active then return false end
     local z=Read(GetCameraZoom)
     if not Number(z) or z<0 or z>50 then EndCamera("restore_unsafe");return false end
     if math.abs(z-camera.lastZoom)>.025 then camera.lastMotion=t;camera.stableSince=nil end
@@ -247,7 +268,7 @@ local function WatchCamera()
         -- Reverse yaw first, then pitch. The estimates cannot detect camera
         -- clipping, pitch limits or auto-follow, so never certify actual angles.
         local ok=true
-        if not camera.angularFailed then
+        if not camera.angularFailed and not camera.movementYield then
             if math.abs(camera.yaw)>1.25 then ok=MoveAxis("yaw",0,t,40)
             elseif math.abs(camera.pitch)>1.25 then ok=MoveAxis("pitch",0,t,22)
             else ok=StopAxis(t) end
@@ -257,8 +278,9 @@ local function WatchCamera()
         end
         -- A failed angular return must not cancel distance recovery.
         if not RecoverZoom(z,t) then EndCamera("restore_failed");return false end
-        local anglesDone=camera.angularFailed or (math.abs(camera.yaw)<=1.25 and math.abs(camera.pitch)<=1.25)
-        if t-camera.restoreAt>=2 and not camera.motor and anglesDone
+        local anglesDone=camera.movementYield or camera.angularFailed or (math.abs(camera.yaw)<=1.25 and math.abs(camera.pitch)<=1.25)
+        local duration=camera.movementYield and .8 or 2
+        if t-camera.restoreAt>=duration and not camera.motor and anglesDone
             and math.abs(z-camera.original)<=.15 and t-camera.lastMotion>=.25 and t-camera.lastRequest>=.25 then
             camera.stableSince=camera.stableSince or t
             if t-camera.stableSince>=.2 then EndCamera(camera.angularFailed and "restore_failed" or "finished");return false end
@@ -295,7 +317,7 @@ local function StartCamera(data)
     camera.active=true;camera.original=original;camera.started=t;camera.test=test
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
-    camera.status="moving";camera.observed=false;camera.lastZoom=original
+    camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
     M.Watch(camera.key,1/30,WatchCamera)
@@ -773,7 +795,7 @@ events:SetScript("OnEvent",function(self,event)
             local s=ns.DuelDetection.GetSnapshot()
             if Idle() and s.state=="idle" and not s.active and not s.challenge then Show(data) else Clear() end
         end
-    elseif event=="PLAYER_STARTED_MOVING" then StopCamera(false)
+    elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
     elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT" then Clear()
     else Layout() end
 end)
