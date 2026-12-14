@@ -65,6 +65,15 @@ local function CloseSeatLink()
     if seatTimer then seatTimer:Cancel();seatTimer=nil end
     if seatLink then seatLink.Close();seatLink=nil end
 end
+-- Presentation failures must never interrupt result synchronization,
+-- commitment release, or journal finalization.
+local function OfferCeremony(event)
+    if not ns.TournamentCeremony then return end
+    local ok=pcall(ns.TournamentCeremony.OfferArchive,event)
+    if not ok and ns.Diagnostics and ns.Diagnostics.Record then
+        pcall(ns.Diagnostics.Record,"Tournament ceremony","Finalized ceremony presentation failed")
+    end
+end
 local function Changed()
     pageFlags=nil
     if ns.TournamentLobby then ns.TournamentLobby.Refresh() end
@@ -674,7 +683,7 @@ local function Receive(body,channel,sender)
                         if saved and message=="Completed tournament saved." then
                             local event=v.saved.checkpoint.ad.id
                             if ns.Notifications and ns.Notifications.CheckTournamentAwards then ns.Notifications.CheckTournamentAwards(event) end
-                            if ns.TournamentCeremony then ns.TournamentCeremony.OfferArchive(event) end
+                            OfferCeremony(event)
                         end
                         if not archiveOnly then
                             active.progress=v;ReconcileSeat()
@@ -858,7 +867,7 @@ function L.Command(command)
             local ok=d.PrivateFinalize();Changed()
             if ok and before then
                 if ns.Notifications and ns.Notifications.CheckTournamentAwards then ns.Notifications.CheckTournamentAwards(before.id) end
-                if ns.TournamentCeremony then ns.TournamentCeremony.OfferArchive(before.id) end
+                OfferCeremony(before.id)
             end
             return not not ok,ok and "Tournament results saved." or "Final result and exact finalist acknowledgements required."
         elseif command=="history" then
