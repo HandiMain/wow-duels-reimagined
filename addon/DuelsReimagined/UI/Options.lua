@@ -252,6 +252,16 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
             if available and not available() then return false end
             return not widget or not widget.optionsVisible or widget.optionsVisible()==true
         end)
+    if widget and ns.Search.BindValue then
+        ns.Search.BindValue("setting:"..key,function()
+            if widget.displayOverride then return widget.displayOverride end
+            for _,choice in ipairs(widget.allChoices or widget.choices or {}) do
+                if choice.key==widget.selected and not choice.heading then
+                    return choice.displayLabel or choice.label
+                end
+            end
+        end)
+    end
 end
 
 local function AddToggle(card, pageKey, key, name, detail, top, requiresEllesmere, available)
