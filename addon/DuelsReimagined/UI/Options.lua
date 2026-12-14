@@ -773,7 +773,7 @@ do
                 function()return ChoiceLabels(Settings.GetCountdownStyles(context))end)
         end
         if context=="showdown" then Animation() end
-        Choice("visual","duelCountdownFont","Countdown font","Choose a Blizzard or shared font for the countdown only. Interface font matching never overrides it.",
+        Choice("visual","duelCountdownFont","Countdown font","Choose a Blizzard or shared font for FIGHT! and the countdown. The cinematic introduction numbers use the matched interface font when available.",
             function(v)return Fonts.GetChoices(v,true)end,true,false)
         -- Ranked retains its fixed VS entrance; style affects the number
         -- palette and the FIGHT! animation, not portrait choreography.
@@ -878,6 +878,7 @@ do
     local function AudioAction(row,kind,key,context,state)
         local button=Style.StudioAction(notificationsCard,"",7,false)
         button:SetScript("OnClick",function()
+            if row.available~=true then return end
             if not ns.CountdownAudio.PreviewCue(kind,state,context) and ns.Feedback then ns.Feedback.Toast(Tr("Enable this sound and finish any duel or combat first."),button)end
         end)
         ns.Tooltips.Bind(button,function()return {title=Tr("Preview sound"),detail=Tr("Listen to the selected sound.")}end)
@@ -935,7 +936,7 @@ do
             widget:SetShown(visible)
             if entry.line then entry.line:SetShown(visible) end
             local audio=soundActions[widget]
-            local soundAction=audio and visible and audio.enabled()
+            local soundAction=audio and visible and widget.available==true and audio.enabled()
             if audio then audio.button:SetShown(soundAction==true) end
             if visible then
                 y=y+(entry.gapBefore or 0)

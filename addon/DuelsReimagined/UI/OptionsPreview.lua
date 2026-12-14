@@ -226,6 +226,12 @@ function P.NewWorldReturn(deps)
     return R
 end
 
+-- An open color draft belongs to its original saved effect context.
+-- Changing the sample within that context is safe; crossing contexts is not.
+function P.ColorDraftContextChanged(kind,state,nextKind,nextState,resolve)
+    return kind~=nextKind or kind=="showdown" and resolve(state)~=resolve(nextState)
+end
+
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Fill(f,{.022,.023,.024,1})
@@ -500,8 +506,11 @@ function P.Create(parent,onClose)
     end
     function f.Select(k,s)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
-        if colorEditor and colorEditor:IsShown() and k~=kind then colorEditor.Cancel() end
-        kind=k;state=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
+        local nextState=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
+        if colorEditor and colorEditor:IsShown() and P.ColorDraftContextChanged(kind,state,k,nextState,ns.DuelCountdown.CinematicContext) then
+            colorEditor.Cancel()
+        end
+        kind=k;state=nextState
         appliedColors=S.GetEffectColors(Context())
         BindText(play.label,k=="flow" and "Play full sequence" or "Play preview")
         picker:SetChoices(ChoiceLabels(choices),kind)
@@ -540,7 +549,7 @@ function P.Create(parent,onClose)
     sync:SetScript("OnClick",function()
         Stop();syncSounds=not syncSounds
         sync:SetActionChecked(syncSounds)
-        if kind=="flow" then Paint() end
+        Paint()
     end)
     flow.runner=P.NewFlow({
         safe=CanPlay,now=GetTime,reduced=function()return S.Get("reduceMotion")==true end,

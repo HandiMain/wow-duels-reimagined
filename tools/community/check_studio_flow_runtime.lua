@@ -102,3 +102,19 @@ do
     safe=true;canDefer=false;R.Begin("result");assert(not R.Complete("result") and not watching)
     print("Studio world return: PASS (one completion, stale callbacks, owner, manual cancellation, unsafe state, failed scheduling)")
 end
+
+-- C25: same-context sample changes keep the draft; crossing a context closes it.
+do
+    local function Resolve(s)
+        if s=="ranked" or s=="placement" or s=="rivalry" or s=="rematch" then return "ranked" end
+        return s=="showdown" and "showdown" or "countdown"
+    end
+    assert(P.ColorDraftContextChanged("showdown","showdown","showdown","ranked",Resolve))
+    assert(P.ColorDraftContextChanged("showdown","ranked","showdown","showdown",Resolve))
+    assert(not P.ColorDraftContextChanged("showdown","ranked","showdown","placement",Resolve))
+    assert(not P.ColorDraftContextChanged("showdown","rivalry","showdown","rematch",Resolve))
+    assert(P.ColorDraftContextChanged("showdown","ranked","ranked",nil,Resolve))
+    assert(P.ColorDraftContextChanged("countdown",nil,"result","won",Resolve))
+    assert(not P.ColorDraftContextChanged("countdown",nil,"countdown",nil,Resolve))
+    print("C25 color draft context: PASS (7 assertions)")
+end

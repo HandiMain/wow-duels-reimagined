@@ -1757,25 +1757,27 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
         local clean = Paint(value)
         -- Existing slider mode commits on mouse release. Only explicitly
         -- opted-in widget controls stream stepped updates while dragging.
-        if programmatic or not (fromUser or dragging) then return end
+        if programmatic or not row.available or not (fromUser or dragging) then return end
         pending = clean
         if live then CommitLive(clean) end
     end)
     slider:SetScript("OnMouseDown", function(_, mouse)
-        if mouse == "LeftButton" then
+        if mouse == "LeftButton" and row.available then
             dragging = true
             lastLive = nil
         end
     end)
     slider:SetScript("OnMouseUp", function(_, mouse)
-        if mouse ~= "LeftButton" then return end
+        if mouse ~= "LeftButton" or not dragging then return end
         dragging = false
+        if not row.available then pending,lastLive=nil,nil;return end
         local nextVal = pending or Paint(slider:GetValue())
         pending = nil
         if live then CommitLive(nextVal)
         elseif onCommit then onCommit(nextVal) end
     end)
     slider:SetScript("OnMouseWheel", function(_, delta)
+        if not row.available then return end
         local nextVal = Paint(slider:GetValue() + (delta > 0 and step or -step))
         programmatic = true
         slider:SetValue(nextVal)
@@ -1794,14 +1796,18 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
         Paint(v)
     end
     function row:IsDragging() return dragging and true or false end
-    function row:SetAvailable(yes)
+    function row:SetAvailable(yes, reason)
         self.available = yes and true or false
+        self.disabledReason = reason
+        if not self.available then dragging,pending,lastLive=nil,nil,nil end
         slider:SetEnabled(self.available)
         self:SetAlpha(self.available and 1 or 0.6)
+        self.resetButton:SetEnabled(self.modified and self.available)
+        self.resetButton:SetAlpha(self.available and 1 or 0.4)
     end
     ns.Tooltips.Bind(slider, function()
         return { title = RowText(row,caption),
-            detail = RowFormat(row,"%s Current: %s. Drag or use the mouse wheel to adjust.",
+            detail = not row.available and RowText(row,row.disabledReason or detail) or RowFormat(row,"%s Current: %s. Drag or use the mouse wheel to adjust.",
                 row.description:GetText() or RowText(row,detail) or "",
                 formatValue and formatValue(slider:GetValue()) or
                     (math.floor((slider:GetValue() or 1) * 100 + 0.5) .. "%")),
@@ -1811,13 +1817,16 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
     -- still reveals the full text using the existing addon tooltip owner.
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
-        if self.compact then
+        if self.compact or not self.available then
             ns.Tooltips.Show(self, { title = RowText(row,caption),
-                detail = self.description:GetText() or RowText(row,detail), anchor = "RIGHT" })
+                detail = not self.available and RowText(row,self.disabledReason or detail) or self.description:GetText() or RowText(row,detail), anchor = "RIGHT" })
         end
     end)
     row:SetScript("OnLeave", function(self) ns.Tooltips.Hide(self) end)
-    row:HookScript("OnHide", function(self) ns.Tooltips.Hide(self, true) end)
+    row:HookScript("OnHide", function(self)
+        dragging,pending,lastLive=nil,nil,nil
+        ns.Tooltips.Hide(self, true)
+    end)
     row.slider = slider
     row.fill = filled
     function row:RefreshColors()
@@ -1845,6 +1854,25 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
         end
         slider:SetPoint("RIGHT", self, "RIGHT", -55, 0)
         -- Recompute the fill if the column width changes while visible.
+        Paint(slider:GetValue())
+    end
+    -- Narrow Studio columns share one stacked slider layout. Leave the
+    -- ordinary Options layout intact and keep the existing reset/value gutters.
+    function row:LayoutInspector(width)
+        self:LayoutForWidth(width,true,true)
+        local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
+        self.name:ClearAllPoints()
+        self.name:SetPoint("TOPLEFT",self,"TOPLEFT",1,-5)
+        self.name:SetWidth(math.max(1,width-4))
+        self.name:SetWordWrap(true)
+        self.name:SetHeight(0)
+        local labelH=math.max(math.ceil(17*scale),math.ceil(self.name:GetStringHeight() or 0))
+        self.name:SetHeight(labelH)
+        local valueRoom=math.max(55,math.ceil(50*scale))
+        slider:ClearAllPoints()
+        slider:SetWidth(math.max(1,width-32-valueRoom))
+        slider:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",32,3)
+        self:SetHeight(labelH+math.max(34,math.ceil(30*scale))+8)
         Paint(slider:GetValue())
     end
     row:RefreshColors()

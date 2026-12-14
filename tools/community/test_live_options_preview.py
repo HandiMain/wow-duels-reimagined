@@ -304,7 +304,7 @@ assert(not wide and u1-u0>.95 and v0==0 and v1==.75)
         lua=shutil.which("lua5.1") or shutil.which("lua")
         if not lua:
             self.skipTest("Lua interpreter unavailable")
-        for script in ("check_effect_colors_runtime.lua","check_studio_flow_runtime.lua"):
+        for script in ("check_effect_colors_runtime.lua","check_studio_flow_runtime.lua","check_studio_controls_runtime.lua"):
             with self.subTest(script=script):
                 subprocess.run([lua,"tools/community/"+script],cwd=ROOT.parents[1],
                                check=True,text=True,capture_output=True)

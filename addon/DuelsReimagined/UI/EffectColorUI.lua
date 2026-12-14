@@ -499,12 +499,7 @@ function U.Create(parent,changed,closed,canEdit)
                 r.name:ClearAllPoints()
                 r.name:SetWordWrap(true)
                 if rw<200 then
-                    r.name:SetPoint("TOPLEFT",r,"TOPLEFT",1,-4)
-                    r.name:SetWidth(math.max(1,rw-4));r.name:SetHeight(0)
-                    local labelH=math.max(17,math.ceil(r.name:GetStringHeight() or 0))
-                    r.name:SetHeight(labelH);r:SetHeight(labelH+30)
-                    r.slider:ClearAllPoints();r.slider:SetWidth(math.max(1,rw-60))
-                    r.slider:SetPoint("BOTTOMRIGHT",r,"BOTTOMRIGHT",-55,0)
+                    r:LayoutInspector(rw)
                 else
                     r.name:SetPoint("LEFT",r,"LEFT",1,0)
                     r.name:SetWidth(math.max(1,rw-sw-62));r.name:SetHeight(0)
