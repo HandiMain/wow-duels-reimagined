@@ -89,7 +89,10 @@ do
         assert(R.Complete(owner) and not R.Complete(owner) and opened==before)
         flush();assert(opened==before+1 and not watching)
     end
-    R.Begin("result");R.Complete("result");R.Cancel();flush()
+    R.Begin("result");assert(not R.Cancel("countdown") and watching)
+    R.Complete("result");assert(R.Cancel("result"));flush()
+    assert(opened==3 and not watching)
+    R.Begin("countdown");assert(R.Cancel("countdown"));assert(not R.Complete("countdown"));flush()
     assert(opened==3 and not watching)
     R.Begin("countdown");R.Complete("countdown");R.Begin("notification");flush()
     assert(opened==3 and watching)

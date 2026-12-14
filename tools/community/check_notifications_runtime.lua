@@ -570,14 +570,19 @@ do
     prefs.notificationEnabled=true;prefs.notificationSounds=true;prefs.personalRecordNotifications=true
     hud:Show();hud.scripts.OnShow();now=1000
     local audio=played
-    local returns=0
-    ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="notification");returns=returns+1 end}
+    local returns,cancels=0,0
+    ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="notification");returns=returns+1 end,
+        WorldPreviewCancelled=function(owner)assert(owner=="notification");cancels=cancels+1 end}
     for _,state in ipairs({"update","placement","record","legendary","advancement"}) do
         assert(N.PreviewInGame(state,false) and card:IsShown())
         assert(played==audio and not N.PreviewInGame(state,false))
         expiry[#expiry].fn();flush();assert(not card:IsShown())
     end
-    assert(returns==5,"only completed in-game samples request a Studio return")
+    assert(returns==5 and cancels==0,"only completed in-game samples request a Studio return")
+    assert(N.PreviewInGame("update",false) and card:IsShown())
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    assert(returns==5 and cancels==1 and not card:IsShown(),"interrupted notification must not return")
+    prefs.notificationEnabled=true;N.Refresh();flush()
     ns.OptionsPreview=nil
     combat=true;assert(not N.PreviewInGame("advancement",true));combat=false
     prefs.personalRecordNotifications=false;assert(not N.PreviewInGame("record",false));prefs.personalRecordNotifications=true

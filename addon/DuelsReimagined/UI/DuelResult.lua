@@ -476,9 +476,16 @@ end
 local function WakeNotifications(hold)
     if ns.Notifications and ns.Notifications.PresentationChanged then ns.Notifications.PresentationChanged(hold) end
 end
-Clear=function(restoreCamera,nextData)
+Clear=function(restoreCamera,nextData,completed)
     local prior=current or pending
     local endedStudio=prior and prior.worldPreview and prior~=nextData
+    -- Cancellation must revoke the return before camera cleanup can finish.
+    if completed~=true and (endedStudio or studioReturnPending) then
+        studioReturnPending=nil
+        if ns.OptionsPreview and ns.OptionsPreview.WorldPreviewCancelled then
+            ns.OptionsPreview.WorldPreviewCancelled("result")
+        end
+    end
     StopCamera(restoreCamera==true)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
@@ -489,11 +496,11 @@ Clear=function(restoreCamera,nextData)
     end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
     if held then WakeNotifications(false) end
-    if endedStudio then studioReturnPending=true;MaybeStudioReturn() end
+    if endedStudio and completed==true then studioReturnPending=true;MaybeStudioReturn() end
 end
 local function Finish()
     local done=current and current.finish
-    Clear(true)
+    Clear(true,nil,true)
     if done then done() end
 end
 local function Arm(seconds,fn)

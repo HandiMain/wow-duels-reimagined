@@ -729,17 +729,19 @@ local function StopRankGlow()
     liveView.StopFX()
     if current then liveView.Pose(current,1) end
 end
-local function Clear()
+local function Clear(completed)
     local wasStudio=current and current.studioPreview
     CancelExpiry(false);lifetime.hovered=nil;StopRankGlow();promotionCelebrated=nil
     StopAnimation();StopAudio();card:Hide()
     current,closing,shownSound=nil,false,false;offset=0
-    if wasStudio and ns.OptionsPreview and ns.OptionsPreview.WorldPreviewFinished then
-        ns.OptionsPreview.WorldPreviewFinished("notification")
+    if wasStudio and ns.OptionsPreview then
+        local ended=completed==true and ns.OptionsPreview.WorldPreviewFinished
+            or completed~=true and ns.OptionsPreview.WorldPreviewCancelled
+        if ended then ended("notification") end
     end
 end
 local Pump
-local function Dismiss(snooze)
+local function Dismiss(snooze,completed)
     if not current or closing then return end
     local m=current
     if snooze and not m.preview and m.version then
@@ -749,7 +751,7 @@ local function Dismiss(snooze)
     closing=true
     CancelExpiry(false);StopRankGlow()
     Animate(card:GetAlpha(),0,.19,function()
-        Clear();Later(Pump)
+        Clear(completed==true);Later(Pump)
     end)
 end
 liveActions.open=function()
@@ -775,7 +777,7 @@ local function StartExpiry()
         if lifetime.timer~=timer then return end
         lifetime.timer=nil;lifetime.at=nil;lifetime.remaining=nil;delayCount=delayCount-1
         StopLifetime()
-        if current==m and card:IsShown() then Dismiss(false) end
+        if current==m and card:IsShown() then Dismiss(false,true) end
     end)
     lifetime.timer=timer
     if lifetime.at and seconds>0 and not Settings.Get("reduceMotion") then

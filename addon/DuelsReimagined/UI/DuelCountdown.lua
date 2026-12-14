@@ -393,7 +393,7 @@ end
 local function Hide()
     Motion.Stop(animKey);StopEdgeLighting();root:Hide()
 end
-local function Clear()
+local function Clear(completed)
     local wasStudio=previewScenario~=nil or studioCountdownPreview==true
     StopTimer();Hide()
     if ns.CountdownAudio then
@@ -415,8 +415,10 @@ local function Clear()
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
     previewLabel:SetText(Tr("COUNTDOWN PREVIEW"))
     previewLabel:ClearAllPoints();previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
-    if wasStudio and ns.OptionsPreview and ns.OptionsPreview.WorldPreviewFinished then
-        ns.OptionsPreview.WorldPreviewFinished("countdown")
+    if wasStudio and ns.OptionsPreview then
+        local ended=completed==true and ns.OptionsPreview.WorldPreviewFinished
+            or completed~=true and ns.OptionsPreview.WorldPreviewCancelled
+        if ended then ended("countdown") end
     end
 end
 local function Live(s,id)
@@ -1060,7 +1062,7 @@ Tick=function()
             if fightUntil and now<fightUntil then Hide();Arm(fightUntil-now);return end
             local editing=preview and layoutDraft
             local finish=tournamentFinish or showdownFinish
-            Clear()
+            Clear(true)
             if editing and ns.EditMode and ns.EditMode.IsActive() then ns.EditMode.RestoreSample() end
             if finish then finish() end
             return

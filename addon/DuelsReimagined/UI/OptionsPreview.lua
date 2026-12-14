@@ -202,8 +202,10 @@ end
 function P.NewWorldReturn(deps)
     local active
     local R={}
-    function R.Cancel()
-        if active then active=nil;deps.watch(false) end
+    function R.Cancel(owner)
+        if not active or (owner and active.owner~=owner) then return false end
+        active=nil;deps.watch(false)
+        return true
     end
     function R.Begin(owner)
         R.Cancel()
@@ -356,6 +358,7 @@ function P.Create(parent,onClose)
     returnEvents:SetScript("OnEvent",function()returner.Cancel()end)
     ns.Window.frame:HookScript("OnShow",function()returner.Cancel()end)
     function P.WorldPreviewFinished(owner)return returner.Complete(owner)end
+    function P.WorldPreviewCancelled(owner)return returner.Cancel(owner)end
     local function Context()
         return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind=="showdown" and ns.DuelCountdown.CinematicContext(state) or kind
     end

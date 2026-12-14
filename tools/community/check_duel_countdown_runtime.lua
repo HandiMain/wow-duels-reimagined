@@ -274,18 +274,19 @@ assert(not root:IsShown())
 combat=true;assert(not V.PreviewCinematic("ranked",false));combat=false
 assert(not V.PreviewCinematic("invalid",false))
 -- Studio countdown world preview uses the same cancellation proxy.
-local studioReturns=0
-ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="countdown");studioReturns=studioReturns+1 end}
+local studioReturns,studioCancels=0,0
+ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="countdown");studioReturns=studioReturns+1 end,
+    WorldPreviewCancelled=function(owner)assert(owner=="countdown");studioCancels=studioCancels+1 end}
 prefs.duelCountdownVisual=true
 assert(V.Preview(false,true) and root:IsShown() and Text("3") and not vs:IsShown())
 assert(#UISpecialFrames==1 and control:IsShown())
 control:Hide();control.scripts.OnHide(control)
 assert(not root:IsShown() and V.GetDiagnosticResources().timers==0)
 assert(V.Preview(false,true) and V.CancelCinematicPreview())
-assert(studioReturns==2,"return requested once per completed/cancelled Studio countdown")
+assert(studioReturns==0 and studioCancels==2,"Escape and explicit cancel never request a Studio return")
 local returnStart=now
 assert(V.Preview(false,true));Advance(returnStart+4.1)
-assert(studioReturns==3,"natural Studio countdown completion")
+assert(studioReturns==1 and studioCancels==2,"natural Studio countdown completion")
 ns.OptionsPreview=nil
 prefs.duelCountdownVisual=false;assert(not V.Preview(false,true))
 prefs.duelCountdownVisual=true
@@ -873,10 +874,18 @@ do
     EndLive()
     -- Explicit Studio in-game preview obeys the same movement grace; cancel
     -- while waiting before any visible frame or camera motion.
+    local resultReturns,resultCancels=0,0
+    ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="result");resultReturns=resultReturns+1 end,
+        WorldPreviewCancelled=function(owner)assert(owner=="result");resultCancels=resultCancels+1 end}
     speed=2;assert(R.Preview("won",false,true));Queued();assert(R.CancelPreview())
     MovementStopped();Step(1.7);assert(not resultRoot:IsShown() and calls==0)
+    assert(resultReturns==0 and resultCancels==1,"queued result cancel")
     Reset();speed=2;assert(R.Preview("lost",false,true));Queued();MovementStopped()
     assert(R.GetDiagnosticResources().cameraActive and resultRoot:IsShown());Close();Reset()
+    assert(resultReturns==0 and resultCancels==2,"canceled camera preview must not return after recovery")
+    assert(R.Preview("won",false,true));Step(15)
+    assert(resultReturns==1 and resultCancels==2 and not R.GetDiagnosticResources().cameraActive,"natural result returns once after recovery")
+    Close();Reset();ns.OptionsPreview=nil
     print("Duel Finale grace: PASS (moving result, both event orders, timeout fallback, combat expiry, challenge, preference, tournament and preview cancellation)")
 
     -- Removed HUD experiment: the finale must never mutate game UI
