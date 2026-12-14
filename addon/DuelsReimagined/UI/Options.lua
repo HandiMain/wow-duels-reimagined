@@ -1206,6 +1206,15 @@ do
             local title=BindText(Style.Text(card.optionsBand,label,19,C.pale),label);title:SetPoint("LEFT",card.optionsBand,"LEFT",40,0)
         end
         StudioHeading(visual,"Visuals");StudioHeading(sound,"Sounds")
+        if ns.EffectStatus then
+            visual.effectStatus=ns.EffectStatus.Indicator(visual,function()return {"camera","result"}end,function()
+                if not Settings.Get("duelResultVisual") then return "Enable the duel result first." end
+                if not Settings.Get("duelFinaleCamera") then return "Cinematic camera is disabled." end
+                if Settings.Get("reduceMotion") then return "Disable Reduce motion to use the cinematic camera." end
+                local ok,why=ns.DuelResult.CameraAvailable()
+                return ok and "Preview available" or why
+            end,"camera")
+        end
         editorCards={visual=visual,sound=sound}
         editorEntries={}
         for _,kind in ipairs({"countdown","showdown","ranked","result","notification","boundary"}) do
@@ -1249,6 +1258,13 @@ do
                     card:ClearAllPoints();card:SetPoint("TOPLEFT",host,"TOPLEFT",x,-y);card:SetWidth(cardWidth)
                     card.optionsBand:SetHeight(scale>1.2 and 44 or 35)
                     local h=LayoutEntries(entries,card,cardWidth,scale>1.2 and 54 or 46,y,true)
+                    if card.effectStatus then
+                        card.effectStatus:SetShown(kind=="result" and lane=="visual")
+                        if kind=="result" and lane=="visual" then
+                            card.effectStatus:ClearAllPoints();card.effectStatus:SetPoint("TOPLEFT",card,"TOPLEFT",14,-h)
+                            card.effectStatus:SetSize(math.max(1,cardWidth-28),24);card.effectStatus.Refresh();h=h+28
+                        end
+                    end
                     card:SetHeight(h);maxHeight=math.max(maxHeight,y+h)
                     if not two then y=y+h+13 end
                 end

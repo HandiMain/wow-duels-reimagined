@@ -865,6 +865,7 @@ end
 local function ShowCurrent()
     if not current or card:IsShown() then return end
     Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
+    if ns.EffectStatus then ns.EffectStatus.Note("notification","shown","shown",current.preview==true) end
     if not current.preview then seen[current.id]=true end
     local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record" or current.advancement~=nil or current.kind=="warning"
     local firstAppearance=not promotionCelebrated
@@ -983,6 +984,10 @@ local function Enqueue(m)
     -- Snapshot at enqueue, not when the card eventually becomes visible.
     local snapshot=ns.NotificationContent.Snapshot(m)
     if not ns.NotificationContent.Insert(queue,snapshot) then return false end
+    if ns.EffectStatus then
+        if Blocked() then ns.EffectStatus.Note("notification","delayed","blocked",snapshot.preview==true)
+        elseif ResultHeld() and snapshot.kind~="warning" then ns.EffectStatus.Note("notification","delayed","resultHeld",snapshot.preview==true) end
+    end
     Pump();return true
 end
 local function Update()

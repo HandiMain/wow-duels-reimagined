@@ -247,7 +247,9 @@ local function Receive(s)
     seen=a.id;Halt()
     if not Enabled() or not Any() or Simulated() or not Outdoor() then return end
     live.Begin(a.id,a.opponent and a.opponent.guid)
-    StartDriver(false);Paint(live.Sample())
+    StartDriver(false);local sample=live.Sample()
+    if ns.EffectStatus and sample and sample.stage=="unavailable" then ns.EffectStatus.Note("boundary","unavailable","position",false) end
+    Paint(sample)
 end
 frame:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_DISABLED" then Halt();return end

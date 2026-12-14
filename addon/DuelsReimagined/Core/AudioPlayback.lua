@@ -133,8 +133,11 @@ function A.CanPlay(owner)
     return true
 end
 function A.Play(owner,fn,path,channel,seconds,bounded)
-    if type(fn)~="function" or not A.CanPlay(owner) then return false end
     local policy=policies[owner]
+    if type(fn)~="function" or not A.CanPlay(owner) then
+        if ns.EffectStatus and policy and owner~="interface" then ns.EffectStatus.Note("audio",type(fn)~="function" and "unavailable" or "skipped",type(fn)~="function" and "audioAPI" or "audioPriority",policy.sample==true) end
+        return false
+    end
     local key=FailureKey(fn,path,channel)
     local stamp=key and Clock()
     local prior=key and failures[key]
@@ -150,6 +153,7 @@ function A.Play(owner,fn,path,channel,seconds,bounded)
         if key and (not ok or (Readable(played) and played==false)) then
             rejected=Increment(rejected);if owner=="interface" then RememberFailure(key,stamp) end
         end
+        if ns.EffectStatus and owner~="interface" then ns.EffectStatus.Note("audio","unavailable","audioRejected",policy.sample==true) end
         return false
     end
     if key then failures[key]=nil end
@@ -159,6 +163,7 @@ function A.Play(owner,fn,path,channel,seconds,bounded)
     local old=slots[policy.lane]
     local entry={owner=owner,handle=handle,expires=now and now+duration or nil}
     slots[policy.lane]=entry
+    if ns.EffectStatus and owner~="interface" then ns.EffectStatus.Note("audio","started","started",policy.sample==true) end
     Stop(old,handle)
     if owner=="preview" or bounded==true then ArmLimit(policy.lane,entry,duration) end
     -- An alert can interrupt a preview/celebration, but it never cuts a

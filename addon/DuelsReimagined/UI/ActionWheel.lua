@@ -136,7 +136,10 @@ local function Allowed(checkDuel)
     end
     if checkDuel then
         local ok,snapshot=Read(ns.DuelDetection.GetSnapshot)
-        if not ok or not Idle(snapshot) then return false end
+        if not ok or not Idle(snapshot) then
+            if ns.EffectStatus then ns.EffectStatus.Note("wheel","unavailable",ok and "wheelDuel" or "blocked",false) end
+            return false
+        end
     end
     return true
 end
@@ -366,6 +369,7 @@ local function Begin(invoke)
     catcher:Show();frame:SetAlpha(0);frame:Show();frame:Raise()
     if not frame:IsShown() then return false end
     frame:SetScript("OnUpdate",Update);ns.Motion.Fade(frame,1,.12)
+    if ns.EffectStatus then ns.EffectStatus.Note("wheel","shown","shown",false) end
     ObserveWheel("wheel_opened")
     return true
 end

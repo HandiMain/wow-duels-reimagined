@@ -192,6 +192,14 @@ local function EndCamera(reason,external)
     if not StopAxis(Now(),external) then reason="restore_failed" end
     camera.active=false;camera.original=nil;camera.started=nil
     camera.restoreAt=nil;camera.status=reason
+    if ns.EffectStatus then
+        local status,why="interrupted","interrupted"
+        if reason=="finished" then status,why="completed","completed"
+        elseif reason=="restore_failed" then status,why="unavailable","cameraFailed"
+        elseif reason=="blocked" then status,why="unavailable","cameraBlocked" end
+        ns.EffectStatus.Note("camera",status,why,camera.statusPreview==true)
+    end
+    camera.statusPreview=nil
     SyncMovementEvents();M.Stop(camera.key)
     MaybeStudioReturn()
 end
@@ -501,6 +509,10 @@ local function WakeNotifications(hold)
 end
 Clear=function(restoreCamera,nextData,completed)
     local prior=current or pending
+    if ns.EffectStatus and pending and pending~=nextData and (pending.live or pending.worldPreview) then
+        ns.EffectStatus.Note("result","interrupted","interrupted",not pending.live)
+        if pending.cameraGraceUntil then ns.EffectStatus.Note("camera","interrupted","interrupted",not pending.live) end
+    end
     local endedStudio=prior and prior.worldPreview and prior~=nextData
     -- Cancellation must revoke the return before camera cleanup can finish.
     if completed~=true and (endedStudio or studioReturnPending) then
@@ -661,6 +673,18 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy=StartCamera(data)
+    if ns.EffectStatus and (data.live or data.worldPreview) then
+        local sample=not data.live
+        ns.EffectStatus.Note("result","shown","shown",sample)
+        local status,why="skipped","cameraUnsafe"
+        if cameraStarted then status,why="started","started";camera.statusPreview=sample
+        elseif not S.Get("duelFinaleCamera") then why="cameraDisabled"
+        elseif S.Get("reduceMotion") then why="cameraReduced"
+        elseif data.series or data.tournament or data.privateTournament or (data.outcome~="won" and data.outcome~="lost") then why="notApplicable"
+        elseif data.cameraDelayed then why="cameraExpired"
+        elseif not R.CameraAvailable() then status,why="unavailable","cameraUnavailable" end
+        ns.EffectStatus.Note("camera",status,why,sample)
+    end
     if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) end
     -- One reveal, one hold, one exit on the existing shared driver.
     M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
@@ -722,6 +746,10 @@ local function PresentOrDefer(data)
     end
     Clear();pending=data;data.presentationUntil=t+RESULT_DEFER_LIMIT
     if data.live then WakeNotifications(true) end
+    if ns.EffectStatus and (data.live or data.worldPreview) then
+        ns.EffectStatus.Note("result","delayed",idle and "cameraGrace" or "combat",not data.live)
+        if wants then ns.EffectStatus.Note("camera","delayed","cameraGrace",not data.live) end
+    end
     if wants then
         data.cameraGraceUntil=t+CAMERA_GRACE
         SyncMovementEvents();Arm(CAMERA_GRACE,ResolvePending)

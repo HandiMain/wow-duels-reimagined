@@ -515,6 +515,22 @@ function P.Create(parent,onClose)
             end
         end)
     end
+    -- One read-only tooltip source for all Studio pages.
+    function f.EffectAvailability()
+        if kind=="wheel" then return nil end
+        if not CanPlay() then return "Finish your duel or combat first." end
+        if not Enabled() then return "Enable the selected effect first." end
+        return "Preview available"
+    end
+    if ns.EffectStatus then
+        f.effectIndicator=ns.EffectStatus.Indicator(f,function()
+            local k=Context()
+            if k=="result" then return {"result","camera","audio"} end
+            if kind=="flow" then return {"countdown","showdown","ranked","result","camera","notification","audio"} end
+            return {k,"audio"}
+        end,f.EffectAvailability)
+        f.effectIndicator:SetSize(22,22)
+    end
     local function IsInGamePreview(k)
         return k=="countdown" or k=="showdown" or k=="ranked" or k=="result" or k=="notification"
     end
@@ -719,6 +735,10 @@ function P.Create(parent,onClose)
         if kind=="flow" then sw=sw+g.inspector+10 end
         previewLabel:ClearAllPoints();previewLabel:SetPoint("TOPLEFT",f,"TOPLEFT",x+5,-y-5)
         previewLabel:SetSize(85,26)
+        if f.effectIndicator then
+            f.effectIndicator:ClearAllPoints();f.effectIndicator:SetPoint("LEFT",previewLabel,"RIGHT",0,0)
+            f.effectIndicator:Show();f.effectIndicator.Refresh()
+        end
         local rowH=34
         if variant:IsShown() then
             local vw=math.min(sw-100,math.max(185,math.floor(sw*.56)))
@@ -777,6 +797,7 @@ function P.Create(parent,onClose)
         local workbench=P.WorkbenchLayout(w,h,scale)
         if workbench then LayoutWorkbench(workbench,w,h,scale);return end
         rail:Hide();previewLabel:Hide();picker:Show();editor:SetShown(kind~="flow")
+        if f.effectIndicator then f.effectIndicator:Hide() end
         local reserve=0
         if colorEditor and colorEditor:IsShown() then
             local dw=math.min(350,math.max(210,math.floor(w*.40)))
