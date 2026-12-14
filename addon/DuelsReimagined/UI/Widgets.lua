@@ -1795,6 +1795,11 @@ function Widgets.SliderRow(parent, caption, detail, minVal, maxVal, step, onComm
         programmatic = false
         Paint(v)
     end
+    function row:GetSearchValue(value)
+        if type(value)~="number" or value~=value then return nil end
+        local clean=math.max(minVal,math.min(maxVal,math.floor(value/step+.5)*step))
+        return formatValue and tostring(formatValue(clean)) or (math.floor(clean*100+.5).."%")
+    end
     function row:IsDragging() return dragging and true or false end
     function row:SetAvailable(yes, reason)
         self.available = yes and true or false
