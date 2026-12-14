@@ -184,7 +184,7 @@ local bindings={
     HUD={"Show / Hide Duel Widget","hud"},
     OPTIONS={"Open Options","options"},
     HANDBOOK={"Open Duelist's Handbook","handbook"},
-    WHEEL={"Open / Close Duelist Action Wheel"},
+    WHEEL={"Duelist Action Wheel (hold)"},
 }
 for id,entry in pairs(bindings) do
     local globalName="BINDING_NAME_DR_"..id
@@ -192,16 +192,18 @@ for id,entry in pairs(bindings) do
         ns.Localization.BindBindingName(globalName,entry[1])
     else _G[globalName]=entry[1] end
 end
-function DuelsReimagined_InvokeBinding(id)
+function DuelsReimagined_InvokeBinding(id,phase)
+    -- Always deliver release to the wheel, including when a safety gate
+    -- changed after key-down. The wheel revalidates before dispatch.
+    if id=="WHEEL" then
+        if ns.ActionWheel then ns.ActionWheel.HandleBinding(phase,DuelsReimagined_InvokeBinding) end
+        return
+    end
     local entry=bindings[id]
     if not entry or not SafeOpen() then return end
     if type(GetCurrentKeyBoardFocus)=="function" then
         local ok,focus=pcall(GetCurrentKeyBoardFocus)
         if not ok or (type(issecretvalue)=="function" and issecretvalue(focus)) or focus~=nil then return end
-    end
-    if id=="WHEEL" then
-        if ns.ActionWheel then ns.ActionWheel.Toggle(DuelsReimagined_InvokeBinding) end
-        return
     end
     Dispatch(entry[2])
 end

@@ -67,13 +67,16 @@ local function Available(slot)
     return ns.CompetitiveUI and type(ns.CompetitiveUI.OpenMyProfile)=="function"
 end
 local frame,catcher,selection,buttons,cancel,artOK,dispatch,unsubscribe
-local chosen,pressed,checkElapsed
+local chosen,pressed,checkElapsed,originX,originY
 local function Paint(i)
     if i and i>0 and not buttons[i]:IsEnabled() then i=nil end
     if chosen==i then return end
     chosen=i
-    selection:SetShown(i~=nil and i>0)
-    if i and i>0 then
+    local selected=i and i>0 and slots[i]
+    selection:SetShown(selected and true or false)
+    cancel.label:SetText(L(selected and selected.label or "Cancel"))
+    cancel.keyLabel:SetText(L(selected and "Release" or "Esc"))
+    if selected then
         local x,y=(i-1)%4,math.floor((i-1)/4)
         selection:SetTexCoord(x/4,(x+1)/4,y/2,(y+1)/2)
     end
@@ -83,7 +86,14 @@ local function Cursor()
     local sc,scale=Read(frame.GetEffectiveScale,frame)
     local ct,cx,cy=Read(frame.GetCenter,frame)
     if not ok or not sc or not ct or not Number(x) or not Number(y) or not Number(scale) or scale<=0 or not Number(cx) or not Number(cy) then return nil end
-    return W.Pick(x/scale-cx,y/scale-cy,frame:GetWidth()/2)
+    local radius=frame:GetWidth()/2
+    -- Screen-edge clamping can place the original cursor over a slice.
+    -- Require a deliberate gesture from the original press position too.
+    if originX and originY then
+        local dx,dy=(x-originX)/scale,(y-originY)/scale
+        if dx*dx+dy*dy<(.30*radius)^2 then return 0 end
+    end
+    return W.Pick(x/scale-cx,y/scale-cy,radius)
 end
 local function Activate(i)
     if not frame:IsShown() then return end
@@ -119,8 +129,25 @@ local function Layout()
     cancel:SetSize(size*.23,size*.14)
     cancel.label:SetSize(size*.23,size*.075);cancel.label:SetPoint("TOP",cancel,"TOP",0,-2)
     cancel.keyLabel:SetSize(size*.16,size*.05);cancel.keyLabel:SetPoint("BOTTOM",cancel,"BOTTOM",0,2)
-    Style.ConstrainText(cancel.label,size*.23,size*.075,10,false)
+    Style.ConstrainText(cancel.label,size*.23,size*.075,10,true)
     Style.ConstrainText(cancel.keyLabel,size*.16,size*.05,8,false)
+    return true
+end
+-- Anchor once per press, in UIParent coordinates, with a small edge gutter.
+local function PlaceAtCursor()
+    local ok,x,y=Read(GetCursorPosition)
+    local sc,scale=Read(UIParent.GetEffectiveScale,UIParent)
+    local lc,left=Read(UIParent.GetLeft,UIParent)
+    local bc,bottom=Read(UIParent.GetBottom,UIParent)
+    if not ok or not sc or not lc or not bc or not Number(x) or not Number(y) or not Number(scale) or scale<=0 or not Number(left) or not Number(bottom) then return false end
+    local half=frame:GetWidth()/2+4
+    local width,height=UIParent:GetWidth(),UIParent:GetHeight()
+    if width<2*half or height<2*half then return false end
+    local px=math.max(half,math.min(width-half,x/scale-left))
+    local py=math.max(half,math.min(height-half,y/scale-bottom))
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER",UIParent,"BOTTOMLEFT",px,py)
+    originX,originY=x,y
     return true
 end
 local function Text(parent,label,size)
@@ -146,7 +173,10 @@ local function Build()
         local b=CreateFrame("Button",nil,frame);buttons[i]=b;b:RegisterForClicks("LeftButtonUp","RightButtonUp")
         b.icon=b:CreateTexture(nil,"ARTWORK")
         local ok,aspect=Style.RecordsPageGlyph(b.icon,slot.glyph)
-        if not ok then b.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09");aspect=1 end
+        if slot.id=="PROFILE" then
+            b.icon:SetTexture(MEDIA.."DuelistWheelProfile.png");aspect=1
+            ns.Chrome.Sharp(b.icon)
+        elseif not ok then b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark");aspect=1 end
         b.aspect=math.min(1.25,aspect or 1)
         b.label=Text(b,slot.label,18)
         b:SetScript("OnClick",function(_,mouse)if mouse=="RightButton" then frame:Hide() else Activate(index) end end)
@@ -166,23 +196,34 @@ local function Build()
         if frame:IsShown() then frame:Hide() end
         catcher:Hide();frame:SetScript("OnUpdate",nil);frame:UnregisterAllEvents()
         if unsubscribe then unsubscribe();unsubscribe=nil end
-        ns.Motion.Stop(frame,1);dispatch=nil;pressed=nil;chosen=nil;selection:Hide()
+        ns.Motion.Stop(frame,1);dispatch=nil;pressed=nil;chosen=nil;originX,originY=nil,nil;selection:Hide()
+        cancel.label:SetText(L("Cancel"));cancel.keyLabel:SetText(L("Esc"))
     end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,NAME) end
     if ns.Controller and ns.Controller.RegisterWindow then ns.Controller.RegisterWindow(frame) end
     if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterUIRoot then ns.DiagnosticAudit.RegisterUIRoot(AUDIT,frame) end
     return artOK
 end
-function W.Toggle(invoke)
-    if frame and frame:IsShown() then frame:Hide();return true end
-    if type(invoke)~="function" or type(UISpecialFrames)~="table" or not Allowed(true) or not Build() or not Layout() then return false end
+local function Begin(invoke)
+    if frame and frame:IsShown() then return true end -- repeated key-down is harmless
+    if type(invoke)~="function" or type(UISpecialFrames)~="table" or not Allowed(true) or not Build() or not Layout() or not PlaceAtCursor() then return false end
     dispatch=invoke;checkElapsed=0;chosen=nil;pressed=nil
     for i,slot in ipairs(slots)do buttons[i]:SetEnabled(Available(slot)==true);buttons[i]:SetAlpha(buttons[i]:IsEnabled() and 1 or .42)end
-    for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_DEAD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"})do pcall(frame.RegisterEvent,frame,event) end
+    for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_DEAD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","UPDATE_BINDINGS"})do pcall(frame.RegisterEvent,frame,event) end
     unsubscribe=ns.DuelDetection.Subscribe(function(snapshot)if not Idle(snapshot) then frame:Hide()end end)
     catcher:Show();frame:SetAlpha(0);frame:Show();frame:Raise()
     if not frame:IsShown() then return false end
     frame:SetScript("OnUpdate",Update);ns.Motion.Fade(frame,1,.12)
+    return true
+end
+-- Native Bindings.xml supplies both edges. Release always reaches this
+-- owner even if combat or keyboard focus changed during the gesture.
+function W.HandleBinding(phase,invoke)
+    if phase=="down" then return Begin(invoke) end
+    if phase~="up" or not frame or not frame:IsShown() then return false end
+    if not Allowed(true) or (ns.Controller and ns.Controller.IsActive()) then frame:Hide();return false end
+    local i=Cursor()
+    if i and i>0 then Activate(i) else frame:Hide() end
     return true
 end
 function W.GetDiagnosticResources()

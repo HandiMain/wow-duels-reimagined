@@ -20,13 +20,18 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         names=set()
         for binding in root:
             self.assertEqual(binding.tag,"Binding")
-            self.assertEqual(set(binding.attrib),{"name","category"})
+            expected={"name","category"}
+            if binding.attrib["name"]=="DR_WHEEL":
+                expected.add("runOnUp")
+                self.assertEqual(binding.attrib["runOnUp"],"true")
+            self.assertEqual(set(binding.attrib),expected)
             self.assertEqual(binding.attrib["category"],"BINDING_HEADER_DUELSREIMAGINED")
             name=binding.attrib["name"]
             self.assertRegex(name,r"^DR_[A-Z]+$")
             self.assertNotIn(name,names)
             names.add(name)
-            self.assertEqual(binding.text.strip(),'DuelsReimagined_InvokeBinding("' + name[3:] + '")')
+            expected_call='DuelsReimagined_InvokeBinding("' + name[3:] + ('", keystate)' if name=="DR_WHEEL" else '")')
+            self.assertEqual(binding.text.strip(),expected_call)
         self.assertIn("DR_WHEEL",names)
         self.assertNotIn("Bindings.xml",(ADDON / "DuelsReimagined.toc").read_text())
         commands=(ADDON / "Core/Commands.lua").read_text()
@@ -41,7 +46,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         wheel = (ADDON / "UI/ActionWheel.lua").read_text()
         for forbidden in ("SetBinding(", "SaveBindings(", "SetOverrideBinding", "EnableKeyboard(", "SendChatMessage(", "C_Timer.NewTicker", "SecureActionButtonTemplate"):
             self.assertNotIn(forbidden,wheel)
-        for name, dimensions in (("DuelistWheel.png",(512,512)),("DuelistWheelSelection.png",(1024,512))):
+        for name, dimensions in (("DuelistWheel.png",(512,512)),("DuelistWheelSelection.png",(1024,512)),("DuelistWheelProfile.png",(64,64))):
             art = (ADDON / "Media/Skin" / name).read_bytes()
             self.assertEqual(art[:8],b"\x89PNG\r\n\x1a\n")
             self.assertEqual(struct.unpack_from(">II",art,16),dimensions)

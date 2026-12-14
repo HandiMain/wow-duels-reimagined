@@ -38,7 +38,7 @@
     <Binding name="DR_HANDBOOK" category="BINDING_HEADER_DUELSREIMAGINED">
         DuelsReimagined_InvokeBinding("HANDBOOK")
     </Binding>
-    <Binding name="DR_WHEEL" category="BINDING_HEADER_DUELSREIMAGINED">
-        DuelsReimagined_InvokeBinding("WHEEL")
+    <Binding name="DR_WHEEL" category="BINDING_HEADER_DUELSREIMAGINED" runOnUp="true">
+        DuelsReimagined_InvokeBinding("WHEEL", keystate)
     </Binding>
 </Bindings>
