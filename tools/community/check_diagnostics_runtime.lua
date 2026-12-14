@@ -565,3 +565,56 @@ do
     D.ClearIncidents()
 end
 print("Storage capacity health: PASS (existing provider, near/full, unavailable and share privacy)")
+
+
+-- V6 uses the same scanner and share validator. Keep previous fixtures
+-- exercising historical V5 compatibility; attach the real evidence owner here.
+do
+    local oldSearch,oldOptions,oldSlash=ns.Search,ns.Options,SlashCmdList
+    local oldCombat=InCombatLockdown
+    SlashCmdList={}
+    assert(loadfile("addon/DuelsReimagined/Core/BuildIdentity.lua"))("DuelsReimagined",ns)
+    assert(loadfile("addon/DuelsReimagined/Core/DeveloperEvidence.lua"))("DuelsReimagined",ns)
+    local E=ns.DeveloperEvidence
+    Check(type(SlashCmdList.DUELSREIMAGINEDEMERGENCY)=="function","independent native report entry")
+    function driver:UnregisterEvent(event)self.events[event]=nil end
+    driver.scripts.OnEvent(driver,"ADDON_LOADED","OtherAddon")
+    driver.scripts.OnEvent(driver,"ADDON_LOADED","DuelsReimagined")
+    driver.scripts.OnEvent(driver,"PLAYER_LOGIN")
+    driver.scripts.OnEvent(driver,"PLAYER_ENTERING_WORLD")
+    ns.Search=nil;ns.Options=nil
+    local private="PrivateCharacter-Realm SECRET_CHAT C:\\Users\\PrivateUser\\"
+    local message="Interface/AddOns/DuelsReimagined/UI/Search.lua:116: unexpected symbol near 'do' "..private
+    D.Record("Native Lua error",message)
+    D.Record("Native Lua error",message)
+    E.Observe("profile_no_reply")
+    E.Observe(private)
+    local result=D.Run()
+    local report=D.BuildShareReport(result)
+    Check(D.IsShareReport(report),"V6 generated report validates")
+    Check(report:find("Support Report | v6",1,true),"V6 header")
+    Check(report:find("Owner | missing_owner | Search",1,true),"missing Search owner")
+    Check(report:find("Owner | missing_owner | Options",1,true),"missing Options owner")
+    Check(report:find("Dependency candidate | Options | Search",1,true),"candidate dependency")
+    Check(report:find("Error | native_error | syntax | world | UI/Search.lua:116 | 2 | ",1,true),"source and deduplication")
+    Check(report:find("profile_no_reply",1,true),"real existing peer event code")
+    Check(report:find("Peer delivery: NOT OBSERVED by transport counters",1,true),"local transport not peer proof")
+    Check(report:find(ns.BuildIdentity.sourceFingerprint,1,true),"full package fingerprint")
+    Check(not report:find("PrivateCharacter",1,true) and not report:find("SECRET_CHAT",1,true) and not report:find("PrivateUser",1,true),"no raw private incident text")
+    Check(not D.IsShareReport((report:gsub("UI/Search.lua:116","UI/PrivateCharacter.lua:116"))),"unapproved error path rejected")
+    Check(not D.IsShareReport((report:gsub("Owner | missing_owner | Search","Owner | missing_owner | PrivateCharacter"))),"unknown module rejected")
+    Check(not D.IsShareReport((report:gsub("Dependency candidate | Options | Search","Dependency candidate | Options | PrivateCharacter"))),"forged dependency rejected")
+    local clean=E.ShareLines({"Developer evidence (structured):",private})
+    Check(#clean==2 and clean[2]=="Evidence coverage: unavailable","untrusted evidence discarded")
+    for i=1,100 do E.Observe(i%2==0 and "profile_request" or "profile_no_reply") end
+    local rows=E.Collect()
+    local events=0
+    for _,line in ipairs(rows)do if line:match("^Event | ")then events=events+1 end end
+    Check(events<=32 and events>0 and E.ValidateLines(rows,1,#rows),"bounded event sequence")
+    InCombatLockdown=function()return true end
+    Check(not E.OpenFallback(),"emergency report refuses combat")
+    InCombatLockdown=oldCombat
+    ns.Search=oldSearch;ns.Options=oldOptions;SlashCmdList=oldSlash
+    D.ClearIncidents()
+end
+print("Developer evidence V6: PASS (module audit, source attribution, bounded sequence, peer evidence, fingerprint, privacy and fallback gate)")
