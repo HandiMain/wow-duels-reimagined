@@ -31,6 +31,7 @@ end
 CreateFrame=Frame;UIParent=Frame();UIParent:SetSize(1000,700)
 UISpecialFrames={}
 DuelsReimaginedDB={}
+DuelsReimaginedCharacterPreferences=nil
 local combat=false
 InCombatLockdown=function()return combat end
 local cursorX,cursorY=500,350
@@ -41,6 +42,7 @@ local draft,committed,samples,previews,finishes= nil,nil,0,0,0
 local tourDraft
 local ns={Client={IsSupported=function()return true end},DuelDetection={GetSnapshot=function()return state end}}
 assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",ns)
+local settingsLoader=frames[#frames];settingsLoader.scripts.OnEvent(settingsLoader,"ADDON_LOADED","DuelsReimagined")
 local S=ns.Settings
 local colors={gold={1,1,0},pale={1,1,1},goldDim={.5,.5,0},nav={.1,.1,.1},shellEdge={.7,.5,.3},window={.05,.05,.05},hover={.2,.15,.1},button={.6,0,0},buttonText={1,.9,.7}}
 ns.Style={color=colors,Fill=function(parent)return Frame("Texture",nil,parent) end,Border=noop,Plate=noop,Skin=noop,
@@ -102,7 +104,7 @@ local before=draft[3];grip.scripts.OnMouseDown(grip,"LeftButton");cursorX=cursor
 assert(draft[3]>before);grip.scripts.OnMouseUp()
 Slider():SetValue(1.5);assert(draft[3]==1.5)
 Control("Preview").scripts.OnClick();assert(previews==1)
-assert(DuelsReimaginedDB.visualLayouts==nil,"draft must not persist")
+assert(DuelsReimaginedCharacterPreferences.preferenceV1.values.visualLayouts==nil,"draft must not persist")
 M.Cancel(true);assert(not M.IsActive() and not root:IsShown() and ns.Window.frame:IsShown() and draft==nil)
 local built=#frames
 assert(M.Open("countdown"));Slider():SetValue(1.5);M.Save()
@@ -122,7 +124,7 @@ assert(M.Nudge(10,0));local firstX=draft[1]
 assert(M.Select("tournamentHUD"));Slider():SetValue(.8)
 assert(tourDraft[3]==.8 and draft[1]==firstX)
 M.Cancel(true)
-assert(not draft and not tourDraft and not DuelsReimaginedDB.visualLayouts.tournamentHUD)
+assert(not draft and not tourDraft and not DuelsReimaginedCharacterPreferences.preferenceV1.values.visualLayouts.tournamentHUD)
 assert(M.Open());assert(M.Nudge(10,0));firstX=draft[1]
 assert(M.Select("tournamentHUD"));Slider():SetValue(.8)
 M.Save()
@@ -136,8 +138,8 @@ assert(not M.Overlaps({x=50,y=50,w=20,h=20},{x=100,y=100,w=20,h=20}))
 S.SetVisualLayout("duelResult",.6,.6,.8)
 S.SetVisualLayout("boundaryCompass",.2,.3,1)
 S.SetDuelHUDPosition(.25,.35,"TOP")
-local prior=DuelsReimaginedDB.visualLayouts.boundaryCompass
-local priorHUD=DuelsReimaginedDB.duelHUDPosition
+local prior=DuelsReimaginedCharacterPreferences.preferenceV1.values.visualLayouts.boundaryCompass
+local priorHUD=DuelsReimaginedCharacterPreferences.preferenceV1.values.duelHUDPosition
 assert(M.Open())
 for _,key in ipairs({"widget","notifications","boundaryCompass"})do assert(not M.Select(key))end
 assert(not Control("Widget") and not Control("Notices") and not Control("Compass"))
@@ -148,8 +150,8 @@ M.Cancel(true)
 assert(select(3,S.GetVisualLayout("tournamentHUD"))==.8)
 assert(select(3,S.GetVisualLayout("duelResult"))==.8)
 assert(M.Open());Control("Reset All").scripts.OnClick();M.Save()
-for _,key in ipairs({"countdown","tournamentHUD","duelResult"})do assert(not DuelsReimaginedDB.visualLayouts[key],key)end
-assert(DuelsReimaginedDB.visualLayouts.boundaryCompass==prior and DuelsReimaginedDB.duelHUDPosition==priorHUD)
+for _,key in ipairs({"countdown","tournamentHUD","duelResult"})do assert(not DuelsReimaginedCharacterPreferences.preferenceV1.values.visualLayouts[key],key)end
+assert(DuelsReimaginedCharacterPreferences.preferenceV1.values.visualLayouts.boundaryCompass==prior and DuelsReimaginedCharacterPreferences.preferenceV1.values.duelHUDPosition==priorHUD)
 assert(not resultFrame:IsShown())
 local sx,sy,ss=M.SnapPosition(.504,.505,1,1000,700,480,240,true,true)
 assert(sx==.5 and sy==.5 and ss==1)

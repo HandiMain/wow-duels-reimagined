@@ -281,7 +281,7 @@ do
         assert(S.Get("duelHUDEnabled")==true and S.Get("prepEnabled")==true)
         assert(C.ReadLocalHistory().overall.total==0 and C.ReadSessionStats(now).total==0)
         assert(#S.GetAcademyReviewIDs(false)==0 and #S.GetAcademyReviewIDs(true)==0)
-        assert(DuelsReimaginedCharacterPreferences==nil,"empty review read must not create data")
+        assert(DuelsReimaginedCharacterPreferences.preferenceV1 and DuelsReimaginedCharacterPreferences.academyReviews==nil,"empty review read must not create review data")
         local function Progress(n)
             local data=n.CompetitivePreview.Local()
             local awards=n.Achievements.Current(data)

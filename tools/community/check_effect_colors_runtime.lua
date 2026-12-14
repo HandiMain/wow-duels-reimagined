@@ -1,12 +1,16 @@
 -- Detached storage and editor model checks; no player data or live frame writes.
-local savedDB=_G.DuelsReimaginedDB
+local savedDB,savedCharacter=_G.DuelsReimaginedDB,_G.DuelsReimaginedCharacterPreferences
 local savedCreate=_G.CreateFrame
 _G.DuelsReimaginedDB={unrelated="keep"}
+_G.DuelsReimaginedCharacterPreferences=nil
+local loader
 _G.CreateFrame=function()
-    return {RegisterEvent=function()end,UnregisterEvent=function()end,SetScript=function()end}
+    local f={RegisterEvent=function()end,UnregisterEvent=function()end,SetScript=function(self,_,fn)self.fire=fn end}
+    loader=loader or f;return f
 end
 local ns={Style={color={}},Widgets={}}
 assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",ns)
+loader.fire(loader,"ADDON_LOADED","DuelsReimagined")
 assert(loadfile("addon/DuelsReimagined/UI/EffectColorUI.lua"))("DuelsReimagined",ns)
 local S=ns.Settings
 local original=S.GetEffectColors()
@@ -16,7 +20,7 @@ assert(S.EffectHex("#b3121e")=="B3121E" and not S.EffectHex("GG0000") and not S.
 local D=ns.EffectColorUI.NewDraft()
 D.Preset(4);assert(D.Palette().letter=="F2D5FF" and D.Palette().glow=="A25AFF")
 local x,y=S.ResolveEffectColors("fight",D.Preview());assert(x[1]>y[1])
-assert(not _G.DuelsReimaginedDB.effectColors,"draft must not write")
+assert(not _G.DuelsReimaginedCharacterPreferences.preferenceV1.values.effectColors,"draft must not write")
 D.compare=true;local c=S.ResolveEffectColors("fight",D.Preview());assert(not c)
 D.compare=false;D.SetShared(false);D.scope="fight";D.target="glow";assert(D.SetColor("55AAFF"))
 D.Palette().intensity=45;D.Pin("55AAFF")
@@ -33,10 +37,10 @@ assert(another.Apply())
 local _,_,v=S.ResolveEffectColors("fight");assert(v==1)
 local invalid=original;invalid.version=2
 assert(not S.SaveEffectColors(invalid))
-_G.DuelsReimaginedDB={effectColors={version=99}}
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.effectColors={version=99}
 local l,r,i=S.ResolveEffectColors("countdown");assert(not l and not r and i==1,"old or malformed data falls back")
 -- Existing players receive independent copies, including explicit false.
-_G.DuelsReimaginedDB={duelCountdownVisual=false,duelCountdownFont="builtin:Skurri",
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values={duelCountdownVisual=false,duelCountdownFont="builtin:Skurri",
     duelCountdownStyle="arcane",showdownCountdown=true,duelFightSounds=false,unrelated="keep"}
 local legacy=ns.EffectColorUI.NewDraft();legacy.Preset(4);assert(legacy.Apply())
 S.MigrateCountdownPreferences()
@@ -65,5 +69,5 @@ local _,g2=S.ResolveEffectColors("countdown",nil,"ranked")
 assert(g1[3]==1 and g2[1]>g1[1])
 S.Reset("showdownCountdownStyle");assert(S.Get("showdownCountdownStyle")=="showdown" and S.Get("duelCountdownStyle")=="arcane")
 assert(_G.DuelsReimaginedDB.unrelated=="keep")
-_G.DuelsReimaginedDB=savedDB;_G.CreateFrame=savedCreate
+_G.DuelsReimaginedDB,_G.DuelsReimaginedCharacterPreferences=savedDB,savedCharacter;_G.CreateFrame=savedCreate
 print("B04 effect colors: PASS (detached drafts, style defaults, linked/independent effects, dual colors, bounded intensity, favorite/recent, strict validation and isolated persistence)")

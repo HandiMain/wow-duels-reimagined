@@ -2,7 +2,12 @@
 -- owners, isolated SavedVariables and native audio mocks; no game data.
 local root="addon/DuelsReimagined/"
 local ns={}
-CreateFrame=function()return {RegisterEvent=function()end,SetScript=function()end}end
+local loader
+CreateFrame=function()
+    local f={RegisterEvent=function()end,UnregisterEvent=function()end,SetScript=function(self,_,fn)self.fire=fn end}
+    if not loader then loader=f end
+    return f
+end
 DuelsReimaginedDB={duelCountdownSoundPack="pack:VoiceA"}
 DuelsReimaginedCharacterPreferences={sentinel="unchanged"}
 local now=100
@@ -18,6 +23,7 @@ ns.SoundPacks={version=1,groups={{label="Voices",packs={
 },results={victory={{key="one",label="One",duration=.5},{key="two",label="Two",duration=.6}}},
 notifications={achievement={{key="chime",label="Chime",duration=2},{key="../bad",label="Bad",duration=2}}}}
 assert(loadfile(root.."Core/Settings.lua"))("DuelsReimagined",ns)
+loader.fire(loader,"ADDON_LOADED","DuelsReimagined")
 assert(loadfile(root.."Core/AudioPlayback.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/CountdownAudio.lua"))("DuelsReimagined",ns)
 local S,A=ns.Settings,ns.CountdownAudio
@@ -118,11 +124,11 @@ check(A.PreviewCue("notification","achievement"),"notification second Studio sam
 check(played[#played][1]~=prior,"notification direct preview remembers accepted sample")
 A.Stop("preview")
 S.Reset(nk);check(S.Get(nk)=="notification:default" and #S.GetSoundFavorites(nk)==0,"notification reset")
-DuelsReimaginedDB.soundFavorites[key]={keys={"pack:VoiceA","pack:VoiceA",false,"wrong","pack:VoiceB"},random=true}
+DuelsReimaginedCharacterPreferences.preferenceV1.values.soundFavorites[key]={keys={"pack:VoiceA","pack:VoiceA",false,"wrong","pack:VoiceB"},random=true}
 check(#S.GetSoundFavorites(key)==2,"corrupt entries and duplicates filtered")
-local saved=DuelsReimaginedDB;DuelsReimaginedDB={duelCountdownSoundPack="pack:VoiceB"}
+local saved=DuelsReimaginedCharacterPreferences;DuelsReimaginedCharacterPreferences={preferenceV1={version=1,values={duelCountdownSoundPack="pack:VoiceB"}}}
 check(#S.GetSoundFavorites(key)==0 and S.Get(key)=="pack:VoiceB","new saved root read")
-DuelsReimaginedDB=saved
+DuelsReimaginedCharacterPreferences=saved
 S.Reset(key);f,random=S.GetSoundFavorites(key)
 check(#f==0 and not random and S.Get(key)=="builtin:tick","reset clears only associated favorites")
 check(#S.GetSoundFavorites("duelFightSoundPack")==2,"other cue favorites preserved")

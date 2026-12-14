@@ -105,9 +105,10 @@ print("Search and SavedVariables runtime contracts: PASS")
 
 -- Access appearance settings: isolate SavedVariables and verify the default
 -- transition, live callback, independent modes, and reset behavior.
-local originalDB = _G.DuelsReimaginedDB
+local originalDB,originalCharacter = _G.DuelsReimaginedDB,_G.DuelsReimaginedCharacterPreferences
 local updates, modified, fullRefresh, peekRefresh = 0, 0, 0, 0
 _G.DuelsReimaginedDB = {}
+_G.DuelsReimaginedCharacterPreferences={preferenceV1={version=1,values={}}}
 ns.AccessIcons = { Refresh=function() updates=updates+1 end }
 ns.Options = { RefreshAccessModified=function() modified=modified+1 end,
                Refresh=function() fullRefresh=fullRefresh+1 end }
@@ -189,8 +190,8 @@ Settings.Set("minimapSize",-100)
 Settings.Set("minimapTransparency",-2)
 Check(Settings.Get("minimapSize")==24 and Settings.Get("minimapTransparency")==0,
     "clamp lower minimap bounds")
-_G.DuelsReimaginedDB.minimapSize="invalid"
-_G.DuelsReimaginedDB.minimapTransparency=0/0
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.minimapSize="invalid"
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.minimapTransparency=0/0
 Check(Settings.Get("minimapSize")==36 and Settings.Get("minimapTransparency")==0,
     "invalid saved minimap settings use defaults")
 Settings.Set("minimapSize",60)
@@ -201,7 +202,7 @@ Check(not Settings.IsModified("minimapSize") and not Settings.IsModified("minima
     "individual minimap resets")
 Check(Settings.Get("widgetSize")==80 and math.abs(Settings.Get("widgetTransparency")-0.65)<0.001,
     "minimap reset does not reset widget")
-_G.DuelsReimaginedDB.autoPeekMoving=false
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.autoPeekMoving=false
 Check(Settings.Get("autoPeekMoving")==false and Settings.IsModified("autoPeekMoving"),
     "existing explicit OFF remains saved and resettable")
 Check(Settings.Get("duelHUDAdaptive")==true and Settings.Get("duelHUDOpacity")==1,"HUD defaults")
@@ -216,7 +217,7 @@ Check(Settings.Get("duelHUDOpacity")==1 and not Settings.IsModified("duelHUDOpac
 Check(math.abs(Settings.Get("widgetTransparency")-.65)<.001,"HUD opacity does not affect launcher")
 Settings.Set("duelHUDAdaptive",false);Check(Settings.Get("duelHUDAdaptive")==true,"adaptive always on")
 Settings.Reset("duelHUDAdaptive");Check(Settings.Get("duelHUDAdaptive")==true and hudChanges==0,"retired adaptive preference has no writes")
-_G.DuelsReimaginedDB.duelHUDOpacity="bad";Check(Settings.Get("duelHUDOpacity")==1,"invalid opacity uses default")
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.duelHUDOpacity="bad";Check(Settings.Get("duelHUDOpacity")==1,"invalid opacity uses default")
 ns.DuelHUD=nil
 Check(Settings.Get("duelCountdownStyle")=="impact" and #Settings.GetCountdownStyles()==9,"countdown style defaults")
 for _,choice in ipairs(Settings.GetCountdownStyles()) do
@@ -227,7 +228,7 @@ Settings.Set("duelCountdownStyle","invalid")
 Check(Settings.Get("duelCountdownStyle")=="minimal","invalid style write refused")
 Settings.Reset("duelCountdownStyle")
 Check(not Settings.IsModified("duelCountdownStyle") and Settings.Get("duelCountdownStyle")=="impact","style reset")
-_G.DuelsReimaginedDB.duelCountdownStyle="invalid"
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.duelCountdownStyle="invalid"
 Check(Settings.Get("duelCountdownStyle")=="impact","invalid saved style fallback")
 Check(Settings.Get("duelCountdownFont")=="builtin:Morpheus","countdown font default")
 local priorInterfaceFont=Settings.Get("fontChoice")
@@ -238,7 +239,7 @@ Settings.Set("duelCountdownFont","not-a-font-key")
 Check(Settings.Get("duelCountdownFont")=="lsm:Other font","invalid font choice rejected")
 Settings.Reset("duelCountdownFont")
 Check(Settings.Get("duelCountdownFont")=="builtin:Morpheus" and not Settings.IsModified("duelCountdownFont"),"countdown font reset")
-_G.DuelsReimaginedDB.duelCountdownFont={}
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.duelCountdownFont={}
 Check(Settings.Get("duelCountdownFont")=="builtin:Morpheus","invalid saved font fallback")
 local lx,ly,ls=Settings.GetVisualLayout("countdown")
 Check(lx==.5 and ly==.5 and ls==1,"visual layout defaults")
@@ -251,7 +252,7 @@ lx,ly,ls=Settings.ClampVisualLayout(0,1,2,1000,600,480,240)
 Check(math.abs(lx-.48)<.001 and math.abs(ly-.6)<.001 and ls==2,"visual bounds at large scale")
 lx,ly,ls=Settings.ClampVisualLayout(.5,.5,2,600,300,480,240)
 Check(ls==1.25,"scale fits a smaller viewport")
-_G.DuelsReimaginedDB.visualLayouts={countdown={x="bad",y=.5,scale=1}}
+_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.visualLayouts={countdown={x="bad",y=.5,scale=1}}
 lx,ly,ls=Settings.GetVisualLayout("countdown")
 Check(lx==.5 and ly==.5 and ls==1,"invalid visual layout fallback")
 Check(Settings.Get("duelCountdownSounds")==true and Settings.Get("duelCountdownAudioChannel")=="SFX","countdown audio defaults")
@@ -301,7 +302,7 @@ Check(Settings.Get("duelVictoryAudioChannel")=="Music" and Settings.Get("duelDef
 Settings.Set("duelDefeatSounds",false)
 Check(Settings.Get("duelVictorySounds") and not Settings.Get("duelDefeatSounds"),"independent result sound toggles")
 Settings.Reset("duelDefeatSounds");Settings.Reset("duelVictoryAudioChannel")
-_G.DuelsReimaginedDB=originalDB
+_G.DuelsReimaginedDB,_G.DuelsReimaginedCharacterPreferences=originalDB,originalCharacter
 ns.AccessIcons, ns.Options, ns.Header = nil,nil,nil
 print("Independent access settings and default-on Peek: PASS")
 

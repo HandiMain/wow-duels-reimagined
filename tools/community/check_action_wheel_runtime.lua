@@ -139,12 +139,12 @@ local a=assert(code:find("local function WheelLayoutKey()",1,true))
 local b=assert(code:find("function Settings.GetWarGamesArenaFavorites()",a,true))
 local compile=loadstring or load
 local install=assert(compile("local ns,Settings,ReadDB,WriteDB,characterPreferencesLoaded=...;\n"..code:sub(a,b-1)))
-local function ReadDB()return type(DuelsReimaginedDB)=="table" and DuelsReimaginedDB or nil end
-local function WriteDB()DuelsReimaginedDB=DuelsReimaginedDB or {};return DuelsReimaginedDB end
+local function ReadDB()return type(DuelsReimaginedCharacterPreferences)=="table" and DuelsReimaginedCharacterPreferences.preferenceV1.values or nil end
+local function WriteDB()return ReadDB() end
 install(ns,ns.Settings,ReadDB,WriteDB,true)
 local prefs=ns.Settings
 local originalDB,originalCharacter=DuelsReimaginedDB,DuelsReimaginedCharacterPreferences
-DuelsReimaginedDB={untouched=17};DuelsReimaginedCharacterPreferences={untouched=18}
+DuelsReimaginedDB={untouched=17};DuelsReimaginedCharacterPreferences={untouched=18,preferenceV1={version=1,values={}}}
 local function same(a,b)for i=1,6 do if a[i]~=b[i]then return false end end;return true end
 local default=W.DefaultLayout()
 Check(same(default,ids));Check(W.IsDefaultLayout(default));Check(same(prefs.GetActionWheelLayout(),default))
@@ -176,13 +176,13 @@ local copy=prefs.GetActionWheelLayout();copy[1]="HALL";Check(prefs.GetActionWhee
 retail=true;Check(same(prefs.GetActionWheelLayout(),default))
 Check(prefs.SetActionWheelLayout(W.AssignLayout(default,2,"WARGAMES",true)))
 retail=false;Check(prefs.GetActionWheelLayout()[1]=="ACHIEVEMENTS")
-Check(prefs.SetActionWheelLayout(default));Check(DuelsReimaginedDB.actionWheelForever==nil)
+Check(prefs.SetActionWheelLayout(default));Check(DuelsReimaginedCharacterPreferences.preferenceV1.values.actionWheelForever==nil)
 retail=true;Check(prefs.GetActionWheelLayout()[2]=="WARGAMES")
 Check(DuelsReimaginedDB.untouched==17 and DuelsReimaginedCharacterPreferences.untouched==18)
-retail=false;DuelsReimaginedDB.actionWheelForever=malformed
-Check(same(prefs.GetActionWheelLayout(),default) and DuelsReimaginedDB.actionWheelForever==malformed)
+retail=false;DuelsReimaginedCharacterPreferences.preferenceV1.values.actionWheelForever=malformed
+Check(same(prefs.GetActionWheelLayout(),default) and DuelsReimaginedCharacterPreferences.preferenceV1.values.actionWheelForever==malformed)
 Check(not prefs.SetActionWheelLayout(malformed));Check(prefs.SetActionWheelLayout(default))
-local preserved=DuelsReimaginedDB;DuelsReimaginedDB="corrupt";Check(not prefs.SetActionWheelLayout(default) and DuelsReimaginedDB=="corrupt");DuelsReimaginedDB=preserved
+local preserved=DuelsReimaginedCharacterPreferences;DuelsReimaginedCharacterPreferences="corrupt";Check(not prefs.SetActionWheelLayout(default) and DuelsReimaginedCharacterPreferences=="corrupt");DuelsReimaginedCharacterPreferences=preserved
 install(ns,prefs,ReadDB,WriteDB,false);Check(not prefs.SetActionWheelLayout(default));install(ns,prefs,ReadDB,WriteDB,true)
 -- The live wheel snapshots saved assignments at open and keeps the same
 -- hold/release path. No action may be executed by the embedded preview.

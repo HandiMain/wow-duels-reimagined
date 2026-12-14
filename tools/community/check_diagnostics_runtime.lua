@@ -335,6 +335,7 @@ print("Diagnostic triage: PASS (dependency confidence, normal limitations, criti
 -- Load Settings into a separate namespace and a disposable SavedVariables
 -- root. No test calls the real client's stores or touches player data.
 do
+    local previousCharacter=_G.DuelsReimaginedCharacterPreferences
     local previousDB,previousFrame,previousTime,previousBuild,previousMeta,previousAddOns=
         _G.DuelsReimaginedDB,CreateFrame,GetServerTime,GetBuildInfo,GetAddOnMetadata,C_AddOns
     local clock,client,build,version=1700000000,"retail","12345","1.2.3"
@@ -350,6 +351,7 @@ do
     GetBuildInfo=function()return "12.0.0",build,nil,120000 end
     C_AddOns={GetAddOnMetadata=function()return version end}
     _G.DuelsReimaginedDB={unrelated="keep"}
+    _G.DuelsReimaginedCharacterPreferences=nil
     local isolated={Client={Kind=function()return client end}}
     assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",isolated)
     local S=isolated.Settings
@@ -364,12 +366,12 @@ do
     h.rows[1].count=999
     Check(S.GetDiagnosticHistory().rows[1].count==2,"copy isolation")
     local slot=math.floor(clock/86400)%7+1
-    local bucket=_G.DuelsReimaginedDB.diagnosticHistory.retail.days[slot]
+    local bucket=_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.diagnosticHistory.retail.days[slot]
     bucket.counts["PrivateCharacter-Realm"]=100
     bucket.counts.duel_observed=99999
     Check(S.RecordDiagnosticEvidence("duel_observed"),"record saturating count")
     Check(S.GetDiagnosticHistory().rows[1].count==99999,"cap")
-    Check(_G.DuelsReimaginedDB.diagnosticHistory.retail.days[slot].counts["PrivateCharacter-Realm"]==nil,"strip unknown data")
+    Check(_G.DuelsReimaginedCharacterPreferences.preferenceV1.values.diagnosticHistory.retail.days[slot].counts["PrivateCharacter-Realm"]==nil,"strip unknown data")
     client="forever";Check(S.GetDiagnosticHistory().state=="empty","client isolation")
     Check(S.RecordDiagnosticEvidence("discovery_no_reply"),"forever count")
     client="retail";Check(S.GetDiagnosticHistory().rows[1].count==99999,"retail preserved")
@@ -381,7 +383,7 @@ do
     Check(S.RecordDiagnosticEvidence("duel_unobserved"),"record after expiry")
     S.Set("diagnosticHistoryEnabled",false)
     Check(not S.RecordDiagnosticEvidence("duel_observed"),"disabled collection")
-    Check(S.GetDiagnosticHistory().state=="disabled" and _G.DuelsReimaginedDB.diagnosticHistory==nil,"disable clears")
+    Check(S.GetDiagnosticHistory().state=="disabled" and _G.DuelsReimaginedCharacterPreferences.preferenceV1.values.diagnosticHistory==nil,"disable clears")
     S.Set("diagnosticHistoryEnabled",true)
     Check(S.GetDiagnosticHistory().state=="empty","reenable starts empty")
     Check(S.RecordDiagnosticEvidence("lua_warning"),"new evidence")
@@ -434,6 +436,7 @@ do
     Check(_G.DuelsReimaginedDB.unrelated=="keep","unrelated data preserved")
     _G.DuelsReimaginedDB,CreateFrame,GetServerTime,GetBuildInfo,GetAddOnMetadata,C_AddOns=
         previousDB,previousFrame,previousTime,previousBuild,previousMeta,previousAddOns
+    _G.DuelsReimaginedCharacterPreferences=previousCharacter
 end
 print("Automatic diagnostic history: PASS (local numeric allowlist, limits, retention, client/build isolation, deletion and preference)")
 
