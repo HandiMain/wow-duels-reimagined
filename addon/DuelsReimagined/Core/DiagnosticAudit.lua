@@ -68,7 +68,12 @@ function A.StartCapture()
                 local m=Text(msg)
                 local stack=Text(Call(debugstack,2,12,4))
                 local messageOwned=m:lower():gsub("\\","/"):find("duelsreimagined/",1,true)
-                local stackOwned=stack:lower():gsub("\\","/"):find("duelsreimagined/",1,true)
+                local stackOwned=false
+                for path in stack:lower():gsub("\\","/"):gmatch("duelsreimagined/([%w_/%-]+%.lua)")do
+                    if path~="core/diagnosticaudit.lua" and path~="core/diagnostics.lua" and path~="core/developerevidence.lua" then
+                        stackOwned=true;break
+                    end
+                end
                 if messageOwned or stackOwned then
                     -- Stack association is evidence of an involved addon frame,
                     -- not proof it caused the original exception.

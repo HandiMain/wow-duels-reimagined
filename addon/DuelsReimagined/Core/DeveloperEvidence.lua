@@ -481,7 +481,7 @@ local statuses=Set("PASS WARN FAIL SKIP")
 local compareStates=Set("initial compared context_changed unavailable")
 local profileStates=Set("not_recorded recording stopped unavailable")
 local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Preparation_Reminders Action_Wheel Spectator")
-local featureKeys=Set("duel_history duel_result combat_review media ranked profiles tournament wargames peer_delivery")
+local featureKeys=Set("duel_history duel_result combat_review media ranked profiles tournament wargames peer_delivery peer_reply")
 local observationStates=Set("observed not_observed unavailable not_applicable waiting")
 local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews")
 local function ValidHealth(k)
@@ -537,6 +537,8 @@ local function NewLine(line)
     if line=="Memory coverage | not_sampled" or line=="Memory coverage | unavailable" or line=="Memory coverage | sampled" then return true end
     local state,registered,installed,missing,bind,restore,spikes=line:match("^Profile summary | ([%w_]+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+)$")
     if state then return profileStates[state] and Num(registered,0,32) and Num(installed,0,tonumber(registered)) and Num(missing,0,1000000000) and Num(bind,0,1000000000) and Num(restore,0,1000000000) and Num(spikes,0,1000000000) or false end
+    local withheld=line:match("^Profile owners withheld | (%d+)$")
+    if withheld then return Num(withheld,0,32) end
     local owner,calls,own,total,peak,err=line:match("^Profile owner | ([%w_]+) | (%d+) | ([%d%.]+) | ([%d%.]+) | ([%d%.]+) | (%d+)$")
     if owner then return profileNames[owner] and Num(calls,1,1000000000) and Decimal(own,1000000000) and Decimal(total,1000000000) and Decimal(peak,1000000000) and tonumber(own)<=tonumber(total) and tonumber(peak)<=tonumber(total) and Num(err,0,tonumber(calls)) or false end
     local label,before,after=line:match("^Check change | (.-) | (%u+) | (%u+)$")
@@ -786,12 +788,14 @@ function E.Collect(report,previous)
     local prof=Call(P and P.GetDiagnosticSummary)
     if type(prof)=="table" and profileStates[prof.state] and Int(prof.registered,0,32) then
         Add(table.concat({"Profile summary",prof.state,prof.registered,prof.installed or 0,prof.missing or 0,prof.bindFailures or 0,prof.restoreFailures or 0,prof.spikes or 0}," | "))
+        local withheld=0
         for _,v in ipairs(prof.owners or {})do
             local name=type(v.name)=="string" and v.name:gsub(" ","_")
             if name and profileNames[name] then
                 Add(string.format("Profile owner | %s | %d | %.3f | %.3f | %.3f | %d",name,v.calls,v.self,v.total,v.peak,v.errors))
-            end
+            else withheld=withheld+1 end
         end
+        Add("Profile owners withheld | "..withheld)
     else Add("Profile summary | unavailable | 0 | 0 | 0 | 0 | 0 | 0") end
     local function Snapshot(o,k,v)
         if type(v)=="string" and ValidSnapshot(o,k,v) then Add(table.concat({"Snapshot",o,k,v}," | ")) end
@@ -901,9 +905,16 @@ function E.Collect(report,previous)
             local id="Health / "..v[2]
             Add("Observation | "..v[1].." | "..(observed[id] and "observed" or assessed[id] and "not_observed" or "unavailable"))
         end
-        for _,k in ipairs({"ranked","profiles","tournament","wargames","peer_delivery"})do
-            local state=k=="wargames" and report.client=="forever" and "not_applicable" or "not_observed"
-            if (k=="ranked" or k=="profiles") and report.featureDetail and report.featureDetail:find(k.."=waiting",1,true) then state="waiting" end
+        local peerObserved={}
+        for _,v in ipairs(ring)do
+            if v.key=="rank_saved" then peerObserved.ranked=true end
+            if v.key=="profile_reply" then peerObserved.profiles=true end
+            if v.key=="tournament_sync_complete" then peerObserved.tournament=true end
+            if v.key=="profile_reply" or v.key=="review_received" or v.key=="discovery_compatible" or v.key=="tournament_sync_complete" then peerObserved.peer_reply=true end
+        end
+        for _,k in ipairs({"ranked","profiles","tournament","wargames","peer_delivery","peer_reply"})do
+            local state=peerObserved[k] and "observed" or k=="wargames" and report.client=="forever" and "not_applicable" or "not_observed"
+            if not peerObserved[k] and (k=="ranked" or k=="profiles") and report.featureDetail and report.featureDetail:find(k.."=waiting",1,true) then state="waiting" end
             Add("Observation | "..k.." | "..state)
         end
         local detector=Call(ns.DuelDetection and ns.DuelDetection.GetSnapshot)
@@ -928,13 +939,18 @@ function E.Collect(report,previous)
         elseif not previous then Add("Resource comparison | initial")
         elseif not SameBuild() or previous.comparisonContext~=context then Add("Resource comparison | context_changed")
         else
-            Add("Resource comparison | compared")
+            local matched,changes=0,{}
             for _,line in ipairs(previous.developerEvidence or {})do
                 local o,k,v=line:match("^Snapshot | (%w+) | (%w+) | (%d+)$")
-                if o and metrics[o.."."..k] and metrics[o.."."..k]~=v then
-                    Add(table.concat({"Resource change",o,k,v,metrics[o.."."..k]}," | "))
+                if o and metrics[o.."."..k] then
+                    matched=matched+1
+                    if metrics[o.."."..k]~=v then
+                        changes[#changes+1]=table.concat({"Resource change",o,k,v,metrics[o.."."..k]}," | ")
+                    end
                 end
             end
+            Add("Resource comparison | "..(matched>0 and "compared" or "unavailable"))
+            for _,line in ipairs(changes)do Add(line) end
         end
     end
     local api=C_AddOns or {}

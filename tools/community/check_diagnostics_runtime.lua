@@ -612,6 +612,9 @@ do
     Check(not E.ValidateLines(safe,1,#safe),"unapproved profiler names rejected")
     safe[3]="Profile owner | Duel_Detection | 3 | 3.000 | 2.000 | 1.000 | 0"
     Check(not E.ValidateLines(safe,1,#safe),"invalid timing relation rejected")
+    local repeatReport=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(repeatReport) and repeatReport:find("Scan comparison | compared",1,true),"same-session comparison")
+    Check(E.ValidateLines({"Developer evidence (structured):","Build evidence | unavailable | world | off","Event | 1 | startup_begin | loading | 1"},1,3,false,true),"previous v7 block readable")
     Check(not D.IsShareReport((report:gsub("Observation | peer_delivery | not_observed","Observation | peer_delivery | PrivateCharacter"))),"unknown observation rejected")
     Check(report:find("Incident sites | ",1,true),"allowlisted incident call sites")
     Check(report:find("Incident activity | ",1,true) and report:find("profile_request@",1,true),"incident context retained")
