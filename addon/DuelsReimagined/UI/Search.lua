@@ -178,14 +178,15 @@ local function LocalizedRoute(where)
     return table.concat(pieces," / ")
 end
 
-function Search.Register(id, title, where, details, activate, available)
+function Search.Register(id, title, where, details, activate, available, presentation)
     if type(id) ~= "string" or type(title) ~= "string" or
         type(activate) ~= "function" then return end
     if not Search.entries[id] then Search.order[#Search.order + 1] = id end
     local displayTitle,displayWhere,displayDetails=L(title),LocalizedRoute(where or ""),L(details or "")
+    if presentation then displayTitle,displayWhere,displayDetails=presentation() end
     Search.entries[id] = {
         id = id, sourceTitle=title,sourceWhere=where or "",sourceDetails=details or "",
-        title = displayTitle, where = displayWhere,
+        title = displayTitle, where = displayWhere, presentation=presentation,
         details = displayDetails, activate = activate,
         -- An unavailable action should not show up as a dead search result.
         available = type(available) == "function" and available or nil,
@@ -206,7 +207,7 @@ end
 function Search.RefreshLanguage()
     for _,id in ipairs(Search.order) do
         local item=Search.entries[id]
-        Search.Register(id,item.sourceTitle,item.sourceWhere,item.sourceDetails,item.activate,item.available)
+        Search.Register(id,item.sourceTitle,item.sourceWhere,item.sourceDetails,item.activate,item.available,item.presentation)
     end
 end
 
@@ -327,4 +328,29 @@ function Search.Open(item)
         return true
     end
     return false
+end
+
+-- The Handbook content is loaded before this registry. Register its actual
+-- spreads without constructing the book or duplicating translated prose.
+if ns.HandbookChapters and ns.Handbook and ns.Client then
+    local book=ns.Handbook
+    local T=ns.Localization and ns.Localization.HandbookText or L
+    local function IndexSpread(chapter,spread,index)
+        local fields={spread.title,spread.right,spread.intro,spread.note,spread.tip}
+        for _,step in ipairs(spread.steps or {}) do
+            fields[#fields+1]=step[1];fields[#fields+1]=step[2]
+        end
+        local function Details(translate)
+            local result={}
+            for _,field in ipairs(fields) do if type(field)=="string" then result[#result+1]=translate(field) end end
+            return table.concat(result," ")
+        end
+        local function Identity(v)return v end
+        Search.Register("handbook:"..chapter.key..":"..index,spread.title,"Handbook / "..chapter.short,Details(Identity),
+            function()return book.Open(chapter.key,index)end,book.CanOpen,
+            function()return T(spread.title),L("Handbook").." / "..T(chapter.short),Details(T)end)
+    end
+    for _,chapter in ipairs(ns.HandbookChapters(ns.Client.IsRetail())) do
+        for index,spread in ipairs(chapter.spreads) do IndexSpread(chapter,spread,index) end
+    end
 end
