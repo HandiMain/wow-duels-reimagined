@@ -456,15 +456,23 @@ function R.CreateEmbedded(parent,layoutOnly)
     vignette:SetPoint("TOPLEFT",parent,"TOPLEFT",1,-1);vignette:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-1,1)
     vignette:SetTexture(MEDIA.."DuelResultVignette.tga");vignette:SetBlendMode("ADD")
     local p=BuildResultScene(frame)
+    local lastWin,lastMode,lastLocale
     function frame.Paint(outcome,progress,mode)
         local win=outcome~="lost"
-        p.heading:SetText(Tr(win and "VICTORY" or "DEFEAT"))
+        local L=ns.Localization
+        local locale=L and L.GetLocale and L.GetLocale()
+        -- Sample content is independent of animation progress. Keep dynamic
+        -- appearance and preference reads below on their original path.
+        if win~=lastWin or mode~=lastMode or locale~=lastLocale then
+            p.heading:SetText(Tr(win and "VICTORY" or "DEFEAT"))
+            p.subtitle:SetText(Fmt(win and "You defeated %s" or "You were defeated by %s","Thornblade"))
+            p.meta:SetText(Fmt("Duel duration: %02d:%02d",0,28))
+            p.rank.label:SetText(mode=="unranked" and Tr("Unranked") or mode=="showdown" and Tr("Showdown round · Unranked") or Fmt("%+d Rating",win and 10 or -9))
+            p.detail:SetText(Tr("PREVIEW  •  SAMPLE DATA"))
+            for j,v in ipairs(p.statValues) do v:SetText(string.format("%.1fK",sampleStats[j]/1000)) end
+            lastWin,lastMode,lastLocale=win,mode,locale
+        end
         p.heading:SetTextColor(1,win and .79 or .53,win and .37 or .42)
-        p.subtitle:SetText(Fmt(win and "You defeated %s" or "You were defeated by %s","Thornblade"))
-        p.meta:SetText(Fmt("Duel duration: %02d:%02d",0,28))
-        p.rank.label:SetText(mode=="unranked" and Tr("Unranked") or mode=="showdown" and Tr("Showdown round · Unranked") or Fmt("%+d Rating",win and 10 or -9))
-        p.detail:SetText(Tr("PREVIEW  •  SAMPLE DATA"))
-        for j,v in ipairs(p.statValues) do v:SetText(string.format("%.1fK",sampleStats[j]/1000)) end
         vignette:SetVertexColor(win and .95 or .66,win and .58 or .09,win and .14 or .07,.11)
         vignette:SetShown(not layoutOnly and S.Get("duelResultVignette")==true)
         ResultPose(p,progress or 1)

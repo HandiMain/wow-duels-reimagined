@@ -14,7 +14,7 @@ local function Frame(parent)
     function f:Hide()self.shown=false end
     function f:SetShown(v)self.shown=v end
     function f:IsShown()return self.shown end
-    function f:SetText(v)self.text=v end
+    function f:SetText(v)self.text=v;self.textWrites=(self.textWrites or 0)+1 end
     function f:SetFont(path,size)if path=="bad-font" then return false end;self.font=path;self.fontSize=size;return true end
     function f:SetScale(v)self.scale=v end
     function f:SetAlpha(v)self.alpha=v end
@@ -1002,7 +1002,26 @@ do
     local liveResult=DuelsReimaginedResult
     local resultShown=liveResult:IsShown()
     local handles=A.GetDiagnosticResources().handles
-    result.Paint("won",.5);result.Paint("lost",1)
+    local function Writes()
+        local n=0
+        for _,f in ipairs(frames)do n=n+(f.textWrites or 0) end
+        return n
+    end
+    result.Paint("won",.5)
+    local painted=Writes()
+    result.Paint("won",.75)
+    assert(Writes()==painted,"unchanged result preview must not rewrite sample text")
+    result.Paint("lost",1)
+    assert(Writes()>painted,"changed outcome updates sample text")
+    painted=Writes()
+    result.Paint("lost",1,"showdown")
+    assert(Writes()>painted,"changed mode updates sample text")
+    local old=ns.Localization
+    ns.Localization={GetLocale=function()return "ltLT" end,Text=function(s)return s end,Format=string.format}
+    painted=Writes()
+    result.Paint("lost",.7,"showdown")
+    assert(Writes()>painted,"locale transition invalidates content cache")
+    ns.Localization=old
     result.Paint("won",1,"unranked");result.Paint("lost",1,"showdown")
     assert(result.parent==host and liveResult:IsShown()==resultShown and A.GetDiagnosticResources().handles==handles)
     print("Embedded countdown, ranked and result renderers: PASS (independent parents, no live timer or sound changes)")

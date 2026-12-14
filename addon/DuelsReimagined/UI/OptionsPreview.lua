@@ -401,7 +401,10 @@ function P.Create(parent,onClose)
             local make=key=="countdown" and ns.DuelCountdown.CreateEmbeddedGlyph or key=="ranked" and ns.DuelCountdown.CreateEmbeddedRanked or key=="result" and ns.DuelResult.CreateEmbedded or key=="notification" and ns.Notifications.CreateEmbedded or Boundary
             scenes[key]=make(viewport)
         end
-        for k,scene in pairs(scenes) do scene:SetShown(k==key) end
+        for k,scene in pairs(scenes) do
+            local show=k==key
+            if scene:IsShown()~=show then scene:SetShown(show) end
+        end
         local scene=scenes[key]
         local w,h=viewport:GetWidth(),viewport:GetHeight()
         if currentScene~=scene or scene.fitW~=w or scene.fitH~=h then
