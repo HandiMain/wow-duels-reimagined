@@ -153,6 +153,7 @@ function P.Stop()
     Clear();Refresh();return true
 end
 function P.IsWatching()return viewer~=nil end
+function P.GetDiagnosticResources()return {sessions=viewer and 1 or 0,timers=timer and 1 or 0}end
 function P.GetModel()
     if not viewer then return nil end
     if not CanWatch() or Scope()~=viewer.scope then Clear();return nil end

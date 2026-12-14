@@ -399,7 +399,14 @@ local snapshots={
     DuelDetection={subscriptions="number",timers="number"},
     Group={subscriptions="number"},
     Presence={subscriptions="number",timers="number"},
-    WarGames={subscriptions="number",pending="number",timers="number"},
+    WarGames={subscriptions="number",pending="number",timers="number",refreshTimers="number",requestTimers="number"},
+    Controller={driver="number",capture="number"},
+    LivingSurfaces={active="number",settled="number",subscriptions="number"},
+    OptionsPreview={timers="number",subscriptions="number",animation="number",returnTickets="number"},
+    TournamentSpectator={timers="number",sessions="number"},
+    TournamentCeremony={timers="number",subscriptions="number",visible="flag"},
+    DuelCountdown={timers="number",subscriptions="number"},
+    SpectatorIntro={models="number",activeModels="number",maskedRows="number",active="flag",driver="flag"},
     DuelBoundary={subscriptions="number",timers="number",sessions="number",previews="number"},
     DuelPreparation={sessions="number",previews="number",timers="number",warnings="number"},
     AudioPlayback={timers="number"},
@@ -418,10 +425,10 @@ local snapshots={
     TournamentSession={active="flag",subscriptions="number",timers="number",pending="number"},
     ShowdownSession={engaged="flag",subscriptions="number",timers="number",pending="number"},
     CombatRecorder={subscriptions="number",timers="number",automaticSubscriptions="number",active="flag"},
-    DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",subscriptions="number",timers="number"},
+    DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",subscriptions="number",timers="number",movementEvents="number"},
     SpectatorBroadcast={live="flag",enabled="flag",activeRows="number",activeScore="flag"},
 }
-local resourceOwners=Set("DuelDetection Group Presence WarGames DuelBoundary DuelPreparation AudioPlayback Motion UIRefresh DuelHUD Notifications ActionWheel CompetitiveLifecycle DualReview Communication TournamentSession ShowdownSession CombatRecorder DuelResult SpectatorBroadcast")
+local resourceOwners=Set("Controller LivingSurfaces OptionsPreview TournamentSpectator TournamentCeremony DuelCountdown SpectatorIntro DuelDetection Group Presence WarGames DuelBoundary DuelPreparation AudioPlayback Motion UIRefresh DuelHUD Notifications ActionWheel CompetitiveLifecycle DualReview Communication TournamentSession ShowdownSession CombatRecorder DuelResult SpectatorBroadcast")
 local resourceStates=Set("available unavailable not_applicable")
 local function VersionToken(v)
     v=Plain(v)
@@ -483,7 +490,7 @@ local profileStates=Set("not_recorded recording stopped unavailable")
 local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Preparation_Reminders Action_Wheel Spectator")
 local featureKeys=Set("duel_history duel_result combat_review media ranked profiles tournament wargames peer_delivery peer_reply")
 local observationStates=Set("observed not_observed unavailable not_applicable waiting")
-local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews")
+local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews refreshTimers requestTimers capture settled animation returnTickets activeModels maskedRows movementEvents")
 local function ValidHealth(k)
     return ns.Diagnostics and ns.Diagnostics.ValidShareLabel and ns.Diagnostics.ValidShareLabel(k)==true
 end

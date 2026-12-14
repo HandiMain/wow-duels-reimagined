@@ -265,10 +265,16 @@ local function ResourceProbe(out,name,method)
         for k,v in pairs(values)do
             n=n+1
             if n>64 or not ResourceReadable(k) or type(k)~="string" or #k>64
-                or not k:match("^[%a][%w_]*$") or ResourceCount(v)==nil then
+                or not k:match("^[%a][%w_]*$") then
                 return nil
             end
-            result[name.."."..k]=v
+            -- DuelResult's descriptive state belongs to the structured report.
+            if name=="DuelResult" and k=="cameraStatus" then
+                if not ResourceReadable(v) or type(v)~="string" then return nil end
+            else
+                if ResourceCount(v)==nil then return nil end
+                result[name.."."..k]=v
+            end
         end
         return result
     end)
@@ -309,7 +315,7 @@ function A.Resources()
     for _,name in ipairs(resourceOwners)do
         if name~="WarGames" or ns.Client.IsRetail() then Probe(name,"GetDiagnosticResources") end
     end
-    for _,name in ipairs({"UIRefresh","SpectatorBroadcast","SpectatorIntro","SpectatorPreview","DualReview","TournamentCeremony","AudioPlayback","ActionWheel"}) do
+    for _,name in ipairs({"UIRefresh","SpectatorBroadcast","SpectatorIntro","SpectatorPreview","DualReview","TournamentCeremony","AudioPlayback","ActionWheel","Controller","LivingSurfaces","OptionsPreview","TournamentSpectator"}) do
         if ns[name] then Probe(name,"GetDiagnosticResources") end
     end
     Probe("Motion","GetRuntimeState")

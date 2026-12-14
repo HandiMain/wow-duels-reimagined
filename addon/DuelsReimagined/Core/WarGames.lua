@@ -223,7 +223,8 @@ function WarGames.GetDiagnosticResources()
     local n=0
     for _ in pairs(listeners) do n=n+1 end
     return {subscriptions=n,pending=(pending and 1 or 0)+(peer and 1 or 0),
-        timers=(refreshPending and 1 or 0)+(requestTimer and 1 or 0)}
+        timers=(refreshPending and 1 or 0)+(requestTimer and 1 or 0),
+        refreshTimers=refreshPending and 1 or 0,requestTimers=requestTimer and 1 or 0}
 end
 function WarGames.Subscribe(fn)
     if type(fn) ~= "function" then return function() end end

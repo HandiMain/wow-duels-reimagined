@@ -129,6 +129,7 @@ function Motion.Stop(region, value)
 end
 
 -- Read-only diagnostic probe; never expose or alter the active tween table.
+function Motion.HasActive(key)return active[key]~=nil end
 function Motion.GetRuntimeState()
     local count=0
     for _ in pairs(active) do count=count+1 end

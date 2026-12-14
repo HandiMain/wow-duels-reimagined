@@ -128,6 +128,7 @@ function P.NewFlow(adapter)
         stages,index,started=nil,nil,nil
     end
     function F.Active()return token~=nil end
+    function F.HasTimer()return timer~=nil end
     local function Advance(owned)
         if token~=owned then return end
         if not adapter.safe() then F.Stop();adapter.done(false);return end
@@ -207,6 +208,7 @@ function P.NewWorldReturn(deps)
         active=nil;deps.watch(false)
         return true
     end
+    function R.HasTicket()return active~=nil end
     function R.Begin(owner)
         R.Cancel()
         active={owner=owner}
@@ -587,6 +589,11 @@ function P.Create(parent,onClose)
         cue=function(cue,arg)if syncSounds and ns.CountdownAudio then ns.CountdownAudio.PreviewCue(cue,arg,Context())end end,
         done=function()Stop();Paint()end,
     })
+    function P.GetDiagnosticResources()
+        return {timers=(stepTimer and 1 or 0)+(flow.runner.HasTimer() and 1 or 0),
+            subscriptions=flow.unsubscribe and 1 or 0,animation=M.HasActive and M.HasActive(animationKey) and 1 or 0,
+            returnTickets=returner.HasTicket() and 1 or 0}
+    end
     play:SetScript("OnClick",function()
         if kind=="flow" and playing then Stop();Paint();return end
         if kind=="wheel" or not CanPlay() or not Enabled() then return end
