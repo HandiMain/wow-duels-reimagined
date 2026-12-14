@@ -1,6 +1,11 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Frequently used"]="Dažnai naudojami",
+    ["Clear history"]="Išvalyti istoriją",
+    ["Try fewer words or another spelling."]="Bandyk mažiau žodžių arba kitokią rašybą.",
+    ["ON"]="ĮJUNGTA",
+    ["OFF"]="IŠJUNGTA",
     ["Automatic Visibility"]="Automatinis rodymas",
     ["Hide during unrelated combat"]="Slėpti kovojant ne dvikovoje",
     ["Temporarily hide during combat outside your duels and Showdowns."]="Laikinai slėpti valdiklį kovojant ne dvikovoje ar dvikovų serijoje.",
