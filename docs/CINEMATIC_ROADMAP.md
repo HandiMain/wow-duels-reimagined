@@ -136,7 +136,7 @@ Source audit found that Motion, AudioPlayback, DuelResult reservations, Notifica
 | ID | Idea | Type / initial priority | What it does | Player benefit / guardrail | Decision |
 |---|---|---|---|---|---|
 | C33 | Why Is This Showing? | Upgrade | Explain why an element is visible, hidden or disabled in Diagnostics. | Makes settings and state conflicts understandable. | IMPLEMENTED / UNTESTED IN GAME — V6 developer evidence, full package identity and emergency report |
-| C34 | Visual settings recovery | Upgrade | Bounded snapshot before major visual resets or preset changes. | Safe recovery without touching player records. | IDEA / UNDECIDED |
+| C34 | Visual settings recovery | Upgrade | Bounded snapshot before major visual resets or preset changes. | Safe recovery without touching player records. | SKIPPED — owner declined; existing reset and layout recovery sufficient |
 | C35 | Addon conflict detection | Upgrade | Identify supported overlapping camera, visual or spectator features and let optional effects yield. | Prevents conflicts; explain uncertainty, avoid speculative detection. | IDEA / UNDECIDED |
 | C36 | Advanced performance profiling | Upgrade | Identify expensive animations, handlers and refreshes. | More actionable performance evidence using existing diagnostics. | IDEA / UNDECIDED |
 | C37 | Inactive feature shutdown | Audit | Ensure disabled systems release unnecessary events, loops and animations. | Lower idle overhead; preserve legitimate shared subscriptions. | IDEA / UNDECIDED |
@@ -275,3 +275,7 @@ Reference: Polestar Core/Init.lua (bounded log and attribution), UI/Report.lua (
 Verification: dedicated Lua runtime and package fingerprint tests added; in-game and multiplayer verification pending. Known older preflight failures remain tracked separately. Remaining follow-ups: detailed cross-peer correlation tokens and exact startup native error capture across reload, additional feature-specific transition instrumentation and deeper report prioritization; do not claim remote delivery or full error capture without observation.
 
 C33 storage follow-up (fresh character report): absence of local duels is a valid state; account data is shared across characters. Storage validation now exposes allowlisted account/character root outcomes, migration round-trip state and empty/present local history, including rejection reason. No validation predicate relaxed and no automatic repair/reset. Core health assertions and known provider failure messages are explicitly exportable; arbitrary exceptions remain private and structured source attribution is attempted. Missing TOC Version is labeled not declared in V6 (no release bump). Competitive and package fingerprints regenerated for the changed source. Actual live root rejection remains unconfirmed until a fresh report; do not erase SavedVariables. Test both a fresh character and a character with existing records.
+
+
+### C34 decision (December 14)
+Owner explicitly skipped visual settings recovery after discussion. Existing individual resets and layout recovery remain unchanged. Next undecided candidate: C35 Addon conflict detection. No implementation authorized by this decision.
