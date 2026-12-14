@@ -85,6 +85,77 @@ function Search.HighlightTitle(title, query)
     return table.concat(output)
 end
 
+-- Search vocabulary is deliberately local and attached to existing destinations.
+-- References: Polestar Core/Search.lua (match tiers), EllesmereUI_GlobalSearch.lua
+-- (field relevance), Cinematic UI/Find.lua (typo tolerance). Independent implementation.
+local aliases={
+    ["setting:duelHUDHideCombat"]="hide widget during pve combat widget disappeared slėpti valdiklį kovoje",
+    ["setting:duelHUDEnabled"]="show hide widget missing disappeared valdiklis dingo",
+    ["setting:duelHUDAutoExpand"]="unfold expand widget challenge request",
+    ["setting:duelHUDHideSpectator"]="hide widget watching spectator",
+    ["setting:duelHUDScale"]="resize widget bigger smaller size",
+    ["setting:duelHUDOpacity"]="widget transparent transparency",
+    ["setting:fontScale"]="text font size too small bigger šriftas tekstas",
+    ["setting:duelCountdownSoundPack"]="countdown audio voice no sound",
+    ["setting:duelFightSoundPack"]="fight start audio",
+    ["studio:action-wheel"]="radial menu hotkeys shortcuts wheel",
+    ["setting:previewResultwon"]="win victory animation",
+    ["setting:previewResultlost"]="lose loss defeat animation",
+    ["setting:previewBoundary"]="outside duel zone range circle",
+}
+local synonyms={
+    audio="sound", sounds="sound", hp="health", hotkey="keybind", hotkeys="keybind",
+    keybindings="keybind", radial="wheel", replay="review", replays="review",
+    elo="rating", mmr="rating", opacity="transparency", win="victory", lose="defeat",
+    lost="defeat", pve="combat", lag="performance", ["1v1"]="duel",
+    garsas="sound", garsai="sound", dvikova="duel", reitingas="rating",
+}
+local stop={how=true,to=true,the=true,a=true,an=true,my=true,can=true,i=true,do=true,
+    is=true,of=true,for=true,in=true,on=true,during=true,please=true,kaip=true}
+local function Words(s)
+    local list,seen={},{}
+    for w in s:gmatch("%S+") do
+        if not seen[w] then list[#list+1]=w;seen[w]=true end
+    end
+    return list
+end
+-- A single insertion, deletion, substitution or adjacent transposition.
+-- ASCII only: normalized Lithuanian is supported; other scripts use literal matches.
+local function Near(a,b)
+    local n,m=#a,#b
+    if n<4 or n>24 or math.abs(n-m)>1 or not a:match("^[a-z0-9]+$") or not b:match("^[a-z0-9]+$") then return false end
+    if n>m then a,b=b,a;n,m=m,n end
+    local i=1
+    while i<=n and a:byte(i)==b:byte(i) do i=i+1 end
+    if n==m then
+        if a:sub(i+1)==b:sub(i+1) then return true end
+        return i<n and a:byte(i)==b:byte(i+1) and a:byte(i+1)==b:byte(i) and a:sub(i+2)==b:sub(i+2)
+    end
+    return a:sub(i)==b:sub(i+1)
+end
+local function Field(words,w,alternate,cache,allowFuzzy)
+    local best=0
+    for _,v in ipairs(words) do
+        if v==w then return 100 end
+        if alternate and v==alternate then best=math.max(best,75)
+        elseif #w>=2 and v:sub(1,#w)==w then best=math.max(best,70)
+        elseif #w>=3 and v:find(w,1,true) then best=math.max(best,45)
+        elseif alternate and v:find(alternate,1,true) then best=math.max(best,40)
+        elseif allowFuzzy and best<30 then
+            local key=w.."\0"..v
+            local hit=cache[key]
+            if hit==nil then hit=Near(w,v);cache[key]=hit end
+            if hit then best=30 end
+        end
+    end
+    return best
+end
+local function Available(item)
+    if not item.available then return true end
+    local ok,result=pcall(item.available)
+    return ok and result==true
+end
+
 local function LocalizedRoute(where)
     local translated=L(where)
     if translated~=where then return translated end
@@ -114,6 +185,10 @@ function Search.Register(id, title, where, details, activate, available)
         available = type(available) == "function" and available or nil,
         titleKey = Normalize(displayTitle),
         whereKey = Normalize(displayWhere),
+        nameWords=Words(Normalize(title.." "..displayTitle)),
+        routeWords=Words(Normalize((where or "").." "..displayWhere)),
+        detailWords=Words(Normalize((details or "").." "..displayDetails)),
+        aliasWords=Words(Normalize(aliases[id] or "")),
         keywords = Normalize((title or "") .. " " ..
             (where or "") .. " " .. (details or "") .. " " ..
             displayTitle .. " " .. displayWhere .. " " .. displayDetails),
@@ -130,49 +205,53 @@ function Search.RefreshLanguage()
 end
 
 function Search.Query(value)
-    local term = Normalize(value)
-    if term == "" then return {} end
-    local matches = {}
-    for _, id in ipairs(Search.order) do
-        local item = Search.entries[id]
-        local all = true
-        for word in term:gmatch("%S+") do
-            if not item.keywords:find(word, 1, true) then
-                all = false
-                break
-            end
+    local term=Normalize(value)
+    if term=="" or #term>160 then return {} end
+    local words=Words(term)
+    if #words>12 then return {} end
+    local useful={}
+    for _,w in ipairs(words) do if not stop[w] then useful[#useful+1]=w end end
+    if #useful==0 then useful=words end
+    local matches,cache={},{}
+    for _,id in ipairs(Search.order) do
+        local item=Search.entries[id]
+        local score,all,typos=0,true,0
+        for _,w in ipairs(useful) do
+            local alt=synonyms[w]
+            local name=Field(item.nameWords,w,alt,cache,true)
+            local route=Field(item.routeWords,w,alt,cache,true)
+            local detail=Field(item.detailWords,w,alt,cache,false)
+            local alias=Field(item.aliasWords,w,alt,cache,false)
+            local exact=item.keywords:find(w,1,true)~=nil
+            local best=math.max(name*3,route*2,detail,alias*2)
+            if exact then best=math.max(best,40) end
+            if best==0 then all=false;break end
+            if not exact and name<=30 and route<=30 and detail==0 and alias==0 then typos=typos+1 end
+            if typos>2 then all=false;break end
+            score=score+best
         end
-        local available = true
-        if item.available then
-            local ok, result = pcall(item.available)
-            available = ok and result == true
-        end
-        if all and available then
-            local score = 10
-            if item.titleKey == term then score = 100
-            elseif item.titleKey:sub(1, #term) == term then score = 80
-            elseif item.titleKey:find(term, 1, true) then score = 60
-            elseif item.whereKey:find(term, 1, true) then score = 30 end
-            matches[#matches + 1] = { item = item, score = score }
+        if all and Available(item) then
+            local tier=0
+            local source=Normalize(item.sourceTitle)
+            if item.titleKey==term or source==term then tier=4
+            elseif item.titleKey:sub(1,#term)==term or source:sub(1,#term)==term then tier=3
+            elseif item.titleKey:find(term,1,true) or source:find(term,1,true) then tier=2
+            elseif item.whereKey:find(term,1,true) then tier=1 end
+            matches[#matches+1]={item=item,score=tier*10000+score}
         end
     end
-    table.sort(matches, function(a, b)
-        if a.score == b.score then
-            return a.item.title < b.item.title
-        end
-        return a.score > b.score
+    table.sort(matches,function(a,b)
+        if a.score~=b.score then return a.score>b.score end
+        if a.item.title~=b.item.title then return a.item.title<b.item.title end
+        return a.item.id<b.item.id
     end)
-    local results = {}
-    -- Keep the complete result list. Header presents six at a time and
-    -- allows keyboard/wheel browsing, so no result is silently truncated.
-    for i = 1, #matches do
-        results[i] = matches[i].item
-    end
+    local results={}
+    for i=1,#matches do results[i]=matches[i].item end
     return results
 end
 
 function Search.Open(item)
-    if item and type(item.activate) == "function" then
+    if item and Search.entries[item.id] == item and Available(item) and type(item.activate) == "function" then
         item.activate()
         return true
     end
