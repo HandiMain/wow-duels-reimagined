@@ -102,6 +102,9 @@ local aliases={
     ["setting:previewResultwon"]="win victory animation",
     ["setting:previewResultlost"]="lose loss defeat animation",
     ["setting:previewBoundary"]="outside duel zone range circle",
+    ["diagnostics:open"]="lag performance error bug addon not working support troubleshooting ranked not working",
+    ["setting:reduceMotion"]="animations too much motion animation less",
+    ["setting:notificationEnabled"]="notification notifications popup alerts pranešimai",
 }
 local synonyms={
     audio="sound", sounds="sound", hp="health", hotkey="keybind", hotkeys="keybind",
@@ -122,6 +125,8 @@ end
 -- A single insertion, deletion, substitution or adjacent transposition.
 -- ASCII only: normalized Lithuanian is supported; other scripts use literal matches.
 local function Near(a,b)
+    -- Compare singular and plural forms before checking one edit.
+    if #a>=5 and b:sub(-1)=="s" and #b>5 then b=b:sub(1,-2) end
     local n,m=#a,#b
     if n<4 or n>24 or math.abs(n-m)>1 or not a:match("^[a-z0-9]+$") or not b:match("^[a-z0-9]+$") then return false end
     if n>m then a,b=b,a;n,m=m,n end
@@ -204,6 +209,68 @@ function Search.RefreshLanguage()
     end
 end
 
+-- Only destination identifiers and bounded counts, never typed queries.
+-- History is a session projection; no writes to competitive/player records.
+local history={}
+local function Remember(item)
+    local id=item.id
+    if not (id:match("^page:") or id:match("^studio:") or id:match("^handbook:") or id:match("^achievement:") or
+        (id:match("^setting:") and ns.Settings and ns.Settings.GetDefault and ns.Settings.GetDefault(id:sub(9))~=nil)) then return end
+    for i,entry in ipairs(history) do
+        if entry.id==id then
+            table.remove(history,i);table.insert(history,1,{id=id,count=math.min(99,entry.count+1)});return
+        end
+    end
+    table.insert(history,1,{id=id,count=1})
+    if #history>24 then table.remove(history) end
+end
+function Search.ClearHistory()
+    history={}
+end
+function Search.HasHistory() return #history>0 end
+function Search.Suggestions()
+    local results,labels,seen={}, {}, {}
+    local function Add(entry,label)
+        local item=Search.entries[entry.id]
+        if item and not seen[entry.id] and Available(item) then
+            results[#results+1]=item;labels[entry.id]=label;seen[entry.id]=true
+        end
+    end
+    for _,entry in ipairs(history) do
+        if #results>=3 then break end
+        Add(entry,"Recent")
+    end
+    local ranked={}
+    for i,entry in ipairs(history) do ranked[#ranked+1]={entry=entry,index=i} end
+    table.sort(ranked,function(a,b)
+        if a.entry.count~=b.entry.count then return a.entry.count>b.entry.count end
+        return a.index<b.index
+    end)
+    for _,v in ipairs(ranked) do
+        if #results>=6 then break end
+        if v.entry.count>1 then Add(v.entry,"Frequently used") end
+    end
+    return results,labels
+end
+function Search.CurrentValue(item)
+    local settings=ns.Settings
+    if not item or not settings or not settings.GetDefault or not settings.Get then return nil end
+    local key=item.id:match("^setting:(.+)$")
+    if not key then return nil end
+    local default=settings.GetDefault(key)
+    if type(default)~="boolean" and type(default)~="number" then return nil end
+    local value=settings.Get(key)
+    if type(value)~=type(default) then return nil end
+    if type(value)=="boolean" then return L(value and "ON" or "OFF") end
+    if value~=value or math.abs(value)>100000 then return nil end
+    if key=="fontScale" or key=="menuScale" or key=="duelHUDScale" or key=="duelHUDOpacity" or
+        key=="spectatorCardScale" or key=="spectatorCardSpacing" or key=="spectatorScoreScale" then
+        return string.format("%d%%",math.floor(value*100+.5))
+    end
+    -- Other numeric settings may use a unit in the control itself; never guess.
+    return nil
+end
+
 function Search.Query(value)
     local term=Normalize(value)
     if term=="" or #term>160 then return {} end
@@ -237,7 +304,9 @@ function Search.Query(value)
             elseif item.titleKey:sub(1,#term)==term or source:sub(1,#term)==term then tier=3
             elseif item.titleKey:find(term,1,true) or source:find(term,1,true) then tier=2
             elseif item.whereKey:find(term,1,true) then tier=1 end
-            matches[#matches+1]={item=item,score=tier*10000+score}
+            local boost=0
+            for _,entry in ipairs(history) do if entry.id==id then boost=math.min(9,entry.count);break end end
+            matches[#matches+1]={item=item,score=tier*10000+score+boost}
         end
     end
     table.sort(matches,function(a,b)
@@ -252,7 +321,8 @@ end
 
 function Search.Open(item)
     if item and Search.entries[item.id] == item and Available(item) and type(item.activate) == "function" then
-        item.activate()
+        if item.activate()==false then return false end
+        Remember(item)
         return true
     end
     return false
