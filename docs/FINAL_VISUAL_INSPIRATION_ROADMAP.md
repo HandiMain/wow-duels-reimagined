@@ -22,7 +22,7 @@ Evidence (offline only):
 Outstanding: full Lua 5.1 preflight, detector/countdown/resource fixtures on complete checkout, client load-order and native UI/CPU/memory verification on both clients. Local runner lacks Lua 5.1 and network checkout. No release authorization or multiplayer evidence. Reference review: Polestar Theme/Anim.lua, Core/Perf.lua; Glint Engine.lua; EllesmereUIOptions/EllesmereUI_FramePool.lua. Independent implementation. No reference code or assets copied.
 
 Next idea (discussion only):
-04 LootComets — Connected interface transitions (redesign)
+04 LootComets — Connected Interface: **Phase 1 implemented / untested in game.** Owner authorized the achievement-notification vertical slice. Actual visible row identity and clipped bounds required; original achievement emblem, six pooled gold glows, immediate existing navigation and a short arrival outline. No global setting, no new animation driver, no reward/storage changes. Reduced Motion: static bounded outline only. Cancels on invalidation, combat/world/scale changes or replacement. Temporary `/duels transition test` uses an explicitly simulated First Victory notification; regular previews remain inert. Existing performance and resource diagnostics include the owner. Reference patterns: Polestar Theme/Anim.lua (63–90,118–161); LootComets Logic.lua (116–171) and Targets.lua (144–192). Independent implementation; no reference code/assets copied. Other destinations, Studio controls and broad transitions deferred to redesign/visual approval. Regression fixture registered; live client appearance, input layering and full preflight pending.
 
 Remaining IDEA entries:
 05 LootComets — Animation failure isolation

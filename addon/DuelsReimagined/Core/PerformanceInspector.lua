@@ -99,7 +99,7 @@ local function Measure(e,fn,...)
 end
 local animationOwners={}
 for _,owner in ipairs({"Countdown Effects","Confrontation Effects","Duel Result Effects","Cinematic Camera",
-    "Notification Effects","Studio Preview","Living Surfaces","Studio Accent","Spectator Intro","Tournament Ceremony"})do
+    "Notification Effects","Studio Preview","Living Surfaces","Studio Accent","Spectator Intro","Tournament Ceremony","Connected Interface"})do
     animationOwners[owner]={owner=owner,script="Animation"}
 end
 local function SampleAnimation(owner,fn,key,value)

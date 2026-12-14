@@ -522,7 +522,7 @@ end
     else
         for _,button in ipairs({updateAction,updateDismiss,close}) do button:EnableMouse(false) end
     end
-    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint,Pose=Pose,StopFX=StopFX}
+    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,achievementIcon=achIcon,Paint=Paint,Pose=Pose,StopFX=StopFX}
 end
 local liveActions={interactive=true}
 local liveView=NewNotificationView(card,liveActions)
@@ -809,12 +809,18 @@ for _,b in ipairs(liveActions.hoverTargets or {})do b:HookScript("OnEnter",Hover
 local function Navigate(reward)
     if Blocked() or not current or closing then return end
     local route,id=ns.NotificationContent.Destination(current,reward)
+    -- Explicit development preview only; ordinary Studio samples remain inert.
+    local sample=current.preview==true and current.connectedPreview==true and not reward
+        and current.kind=="achievement" and current.achievement and current.achievement.id=="first"
+    if sample then route,id="achievement","first" end
     if not route then return end
     if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return end
     if type(GetCurrentKeyBoardFocus)=="function" then
         local ok,focus=pcall(GetCurrentKeyBoardFocus)
         if not ok or (issecretvalue and issecretvalue(focus)) or focus~=nil then return end
     end
+    local transition=route=="achievement" and ns.ConnectedInterface
+    local source=transition and transition.CaptureSource(liveView.achievementIcon)
     local wasOpen=ns.Window.frame:IsShown()
     if not wasOpen then ns.Window.Toggle() end
     if not ns.Window.frame:IsShown() then return end
@@ -830,6 +836,10 @@ local function Navigate(reward)
     if done then
         if wasOpen and ns.InterfaceAudio then ns.InterfaceAudio.Play("page") end
         Dismiss(false)
+        if transition then
+            transition.Play(source,function()return ns.AchievementUI.GetConnectedTarget(id,sample==true)end,
+                function(icon,parent)ns.AchievementUI.PaintAchievementIcon(icon,id,false,parent)end)
+        end
     end
 end
 liveActions.reward=function()Navigate(true)end
@@ -1426,7 +1436,7 @@ local function Sample(state)
     elseif state~="update" then return nil end
     return m
 end
-function N.PreviewInGame(state,audible)
+function N.PreviewInGame(state,audible,connectedTest)
     if not PREVIEW_ENABLED or not ready or type(state)~="string" then return false,"Preview unavailable" end
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
@@ -1435,13 +1445,18 @@ function N.PreviewInGame(state,audible)
     if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     local m=Sample(state)
     if not m then return false,"Preview unavailable" end
-    m.previewSound=audible~=false;m.studioPreview=true
+    m.previewSound=audible~=false
+    m.connectedPreview=connectedTest==true and state=="achievement"
+    m.studioPreview=not m.connectedPreview
     if not Enqueue(m) then return false,"Preview unavailable" end
     -- Do not hide Studio if its sample could not actually be placed.
-    if current and current.studioPreview and card:IsShown() then return true end
-    if current and current.studioPreview then Clear() end
-    for i=#queue,1,-1 do if queue[i].studioPreview then table.remove(queue,i) end end
+    if current and current.id==m.id and current.preview and card:IsShown() then return true end
+    if current and current.id==m.id and current.preview then Clear() end
+    for i=#queue,1,-1 do if queue[i].id==m.id and queue[i].preview then table.remove(queue,i) end end
     return false,"Preview unavailable"
+end
+function N.PreviewConnected()
+    return N.PreviewInGame("achievement",false,true)
 end
 -- Embedded preview runs the exact same entrance and celebration timeline.
 function N.GetPreviewDuration(state)
