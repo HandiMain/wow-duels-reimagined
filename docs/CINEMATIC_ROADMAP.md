@@ -151,7 +151,7 @@ Source audit found that Motion, AudioPlayback, DuelResult reservations, Notifica
 | C41 | Environment-Aware Presentation | New / low | Adapt selected presentation atmosphere to zone or time of day. | Variety without unique interfaces for every zone. | SKIPPED — owner declined; preserve player-selected visual atmosphere |
 | C42 | Duel Photography Mode | New / experimental | Manual out-of-combat screenshot presentation for characters, opponents and tournament victories. | Capture memorable moments; restore settings and camera safely. | SKIPPED — owner declined; photography is outside core dueling scope |
 | C43 | Animated Material Effects | Upgrade / high | Reusable smoke, light sweeps, magical energy, metallic reflections and animated masks. | Premium visual depth across existing surfaces; reuse C01 materials and existing Motion. | SKIPPED — owner confirmed animated materials are already part of ongoing visual design |
-| C44 | Combat Review Presentation Upgrade | Upgrade / recommended | Observed spell icons, meaningful event markers and visual emphasis in current timeline. | Improves comprehension without reviving playback or inventing missing combat data. | IDEA / UNDECIDED |
+| C44 | Combat Review Presentation Upgrade | Upgrade / recommended | Observed spell icons, meaningful event markers and visual emphasis in current timeline. | Improves comprehension without reviving playback or inventing missing combat data. | POSTPONED — revisit during Combat Review visual redesign |
 
 ## Original recommendation order (advisory only)
 
@@ -317,3 +317,7 @@ Owner skipped Duel Photography Mode. No new camera or screenshot system. Next un
 
 ### C43 decision (December 14)
 Owner skipped a separate Animated Material Effects initiative because this work is already part of ongoing visual design. Continue using existing shared visual assets and Motion lifecycle; no separate system or implementation authorized. Next undecided candidate C44 Combat Review Presentation Upgrade.
+
+
+### C44 decision (December 14)
+Owner explicitly postponed Combat Review Presentation Upgrade until the visual redesign. Use verified local and peer-recorded data to inform the new presentation, preserve the existing recorder and timeline ownership, and obtain visual approval before implementation. This concludes the Cinematic roadmap idea review; outstanding verification and postponed redesign work remain open. No implementation authorized.
