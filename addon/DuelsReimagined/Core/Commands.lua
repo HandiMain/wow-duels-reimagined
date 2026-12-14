@@ -184,6 +184,7 @@ local bindings={
     HUD={"Show / Hide Duel Widget","hud"},
     OPTIONS={"Open Options","options"},
     HANDBOOK={"Open Duelist's Handbook","handbook"},
+    WHEEL={"Open / Close Duelist Action Wheel"},
 }
 for id,entry in pairs(bindings) do
     local globalName="BINDING_NAME_DR_"..id
@@ -197,6 +198,10 @@ function DuelsReimagined_InvokeBinding(id)
     if type(GetCurrentKeyBoardFocus)=="function" then
         local ok,focus=pcall(GetCurrentKeyBoardFocus)
         if not ok or (type(issecretvalue)=="function" and issecretvalue(focus)) or focus~=nil then return end
+    end
+    if id=="WHEEL" then
+        if ns.ActionWheel then ns.ActionWheel.Toggle(DuelsReimagined_InvokeBinding) end
+        return
     end
     Dispatch(entry[2])
 end

@@ -16,7 +16,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         import xml.etree.ElementTree as ET
         root=ET.parse(ADDON / "Bindings.xml").getroot()
         self.assertEqual(root.tag,"Bindings")
-        self.assertEqual(len(root),13)
+        self.assertEqual(len(root),14)
         names=set()
         for binding in root:
             self.assertEqual(binding.tag,"Binding")
@@ -27,10 +27,29 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             self.assertNotIn(name,names)
             names.add(name)
             self.assertEqual(binding.text.strip(),'DuelsReimagined_InvokeBinding("' + name[3:] + '")')
+        self.assertIn("DR_WHEEL",names)
         self.assertNotIn("Bindings.xml",(ADDON / "DuelsReimagined.toc").read_text())
         commands=(ADDON / "Core/Commands.lua").read_text()
         for forbidden in ("SetBinding(", "SaveBindings(", "SetOverrideBinding", "EnableKeyboard("):
             self.assertNotIn(forbidden,commands)
+
+    def test_action_wheel_contract(self):
+        import shutil, subprocess, struct
+        toc = (ADDON / "DuelsReimagined.toc").read_text()
+        self.assertLess(toc.index("UI\\Controller.lua"),toc.index("UI\\ActionWheel.lua"))
+        self.assertLess(toc.index("Core\\Commands.lua"),toc.index("UI\\ActionWheel.lua"))
+        wheel = (ADDON / "UI/ActionWheel.lua").read_text()
+        for forbidden in ("SetBinding(", "SaveBindings(", "SetOverrideBinding", "EnableKeyboard(", "SendChatMessage(", "C_Timer.NewTicker", "SecureActionButtonTemplate"):
+            self.assertNotIn(forbidden,wheel)
+        for name, dimensions in (("DuelistWheel.png",(512,512)),("DuelistWheelSelection.png",(1024,512))):
+            art = (ADDON / "Media/Skin" / name).read_bytes()
+            self.assertEqual(art[:8],b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack_from(">II",art,16),dimensions)
+            self.assertIn(b"tRNS",art)
+        lua=shutil.which("lua5.1") or shutil.which("lua") or shutil.which("texlua")
+        if not lua:
+            self.skipTest("Lua interpreter unavailable")
+        subprocess.run([lua,"tools/community/check_action_wheel_runtime.lua"],cwd=ADDON.parents[1],check=True,text=True,capture_output=True)
 
     def test_distribution_source_excludes_development_artifacts(self):
         # The installable source is addon/DuelsReimagined, not the repository.

@@ -180,3 +180,4 @@ UI\QuickActions.lua
 UI\AccessIcons.lua
 UI\BlizzardSettings.lua
 UI\Controller.lua
+UI\ActionWheel.lua

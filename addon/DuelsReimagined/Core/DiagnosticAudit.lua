@@ -96,7 +96,7 @@ function A.ErrorCoverage()
 end
 
 local roots={"DuelsReimaginedWindow","DuelsReimaginedDiagnosticsWindow",
-    "DuelsReimaginedBlizzardSettingsPanel","DuelsReimaginedMinimapButton","DuelsReimaginedAccessWidget","DuelsReimaginedArenaPicker","DuelsReimaginedPlayerCard"}
+    "DuelsReimaginedBlizzardSettingsPanel","DuelsReimaginedMinimapButton","DuelsReimaginedAccessWidget","DuelsReimaginedArenaPicker","DuelsReimaginedPlayerCard","DuelsReimaginedActionWheel"}
 -- Retail includes War Games; previous 20k ceiling truncated the audit.
 local LIMIT=32000
 local pageRoots,deferredRoots={},{}
@@ -185,6 +185,8 @@ local function Inspect(check,slice)
         if root then Walk(root,name,true)
         elseif name=="DuelsReimaginedPlayerCard" and deferredRoots["Competitive / Duelist Profile"] then
             -- Explicitly deferred until first profile open; not a missing required root.
+        elseif name=="DuelsReimaginedActionWheel" and deferredRoots["Interface / Duelist Action Wheel"] then
+            -- Optional modal remains cold until the player invokes its binding.
         elseif name~="DuelsReimaginedArenaPicker" or ns.Client.IsRetail() then r.missingRoots=r.missingRoots+1 end
     end
     return r
@@ -293,7 +295,7 @@ function A.Resources()
     for _,name in ipairs(resourceOwners)do
         if name~="WarGames" or ns.Client.IsRetail() then Probe(name,"GetDiagnosticResources") end
     end
-    for _,name in ipairs({"UIRefresh","SpectatorBroadcast","SpectatorIntro","SpectatorPreview","DualReview","TournamentCeremony","AudioPlayback"}) do
+    for _,name in ipairs({"UIRefresh","SpectatorBroadcast","SpectatorIntro","SpectatorPreview","DualReview","TournamentCeremony","AudioPlayback","ActionWheel"}) do
         if ns[name] then Probe(name,"GetDiagnosticResources") end
     end
     Probe("Motion","GetRuntimeState")

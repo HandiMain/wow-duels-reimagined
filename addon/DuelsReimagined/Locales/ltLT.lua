@@ -1,6 +1,7 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Open / Close Duelist Action Wheel"]="Atverti / užverti dvikovų veiksmų ratą",
     ["Choose a Blizzard or shared font for FIGHT! and the countdown. The cinematic introduction numbers use the matched interface font when available."]="Pasirink Blizzard arba bendrinamą šriftą atskaitai ir kovos pradžios užrašui. Kinematografinės įžangos skaičiai naudoja suderintą sąsajos šriftą, jei jis pasiekiamas.",
     ["Random favorites (%d)"]="Atsitiktiniai mėgstami (%d)",
     ["Choose Random favorites to shuffle these sounds."]="Pasirinkite atsitiktinius mėgstamus garsus, kad jie kaitaliotųsi.",
