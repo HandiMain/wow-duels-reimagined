@@ -177,6 +177,9 @@ UI/Controller.lua
 UI/ActionWheel.lua]])
 files["Core/DeveloperEvidence.lua"]=true
 files["Core/BuildIdentity.lua"]=true
+files["Core/WarGames.lua"]=true
+files["UI/WarGames.lua"]=true
+files["UI/WarGamesArenaPicker.lua"]=true
 local function Plain(v)
     if type(issecretvalue)=="function" then
         local ok,secret=pcall(issecretvalue,v);if not ok or secret then return nil end
@@ -393,6 +396,15 @@ local function ValidSites(s)
     return #items>0 and table.concat(items,",")==s
 end
 local snapshots={
+    DuelDetection={subscriptions="number",timers="number"},
+    Group={subscriptions="number"},
+    Presence={subscriptions="number",timers="number"},
+    WarGames={subscriptions="number",pending="number",timers="number"},
+    DuelBoundary={subscriptions="number",timers="number",sessions="number",previews="number"},
+    DuelPreparation={sessions="number",previews="number",timers="number",warnings="number"},
+    AudioPlayback={timers="number"},
+    Motion={active="number",driver="flag"},
+    UIRefresh={scopes="number",pending="number",timers="number"},
     Search={entries="number",matches="number",route="route"},
     Settings={migration="preference_migration"},
     CompetitiveStorage={owner_recovery="owner_recovery"},
@@ -409,6 +421,12 @@ local snapshots={
     DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",subscriptions="number",timers="number"},
     SpectatorBroadcast={live="flag",enabled="flag",activeRows="number",activeScore="flag"},
 }
+local resourceOwners=Set("DuelDetection Group Presence WarGames DuelBoundary DuelPreparation AudioPlayback Motion UIRefresh DuelHUD Notifications ActionWheel CompetitiveLifecycle DualReview Communication TournamentSession ShowdownSession CombatRecorder DuelResult SpectatorBroadcast")
+local resourceStates=Set("available unavailable not_applicable")
+local function VersionToken(v)
+    v=Plain(v)
+    return type(v)=="string" and #v<=32 and v:match("^v?%d[%d%.]*$") and v or "unavailable"
+end
 local routeStates=Set("opened rejected unavailable unknown")
 local studioEffects=Set("countdown showdown result ranked notification boundary flow wheel unknown")
 local cameraStates=Set("idle moving observed blocked restoring restore_unsafe restore_failed finished interrupted unknown")
@@ -480,6 +498,17 @@ local function ValidLine(line)
     if seq then return Num(seq,1,1000000000) and eventKeys[event] and phases[p] and Num(count,1,1000000) end
     local o,k,v=line:match("^Snapshot | (%w+) | ([%w_]+) | ([%w_]+)$")
     if o then return ValidSnapshot(o,k,v) end
+    local ro,rs=line:match("^Resource coverage | (%w+) | ([%w_]+)$")
+    if ro then return resourceOwners[ro] and resourceStates[rs] end
+    local installed,scanned,loaded,unreadable=line:match("^Addon inventory | installed=(%d+) | scanned=(%d+) | loaded=(%d+) | unreadable=(%d+)$")
+    if installed then return Num(installed,0,1000000) and Num(scanned,0,512) and tonumber(scanned)<=tonumber(installed)
+        and Num(loaded,0,tonumber(scanned)) and Num(unreadable,0,tonumber(scanned)-tonumber(loaded)) end
+    if line=="Addon inventory | unavailable" then return true end
+    local iv,version=line:match("^Integration version | (%w+) | ([%w%.]+)$")
+    if iv then return integrationKeys[iv] and (version=="unavailable" or VersionToken(version)==version) end
+    local work=line:match("^Evidence collection work | (%d+)$")
+    if work then return Num(work,0,1000000) end
+    if line=="Evidence collection work | unavailable" then return true end
     local outcome,n=line:match("^Transport local outcome | ([%w_]+) | (%d+)$")
     if outcome then return outcomes[outcome] and Num(n,0,1000000000) end
     local name,state=line:match("^Integration overlap | (%w+) | (%w+)$")
@@ -492,7 +521,7 @@ function E.ValidateLines(lines,first,last,legacy)
     local seen={}
     for i=first+1,last do
         if not ValidLine(lines[i]) or seen[lines[i]] then return false end
-        if legacy and (lines[i]:match("^Incident ") or lines[i]:match("^Environment ") or lines[i]:match("^Preference ") or lines[i]:match("^Evidence units:") or lines[i]:match("^Evidence limits")) then return false end
+        if legacy and (lines[i]:match("^Incident ") or lines[i]:match("^Environment ") or lines[i]:match("^Preference ") or lines[i]:match("^Evidence units:") or lines[i]:match("^Evidence limits") or lines[i]:match("^Resource coverage") or lines[i]:match("^Addon inventory") or lines[i]:match("^Integration version") or lines[i]:match("^Evidence collection work")) then return false end
         seen[lines[i]]=true
     end
     return true
@@ -502,6 +531,7 @@ function E.ShareLines(rows)
     return {HEADER,"Evidence coverage: unavailable"}
 end
 function E.Collect()
+    local startedWork=Call(debugprofilestop)
     local out={HEADER}
     local seen={}
     local omitted=0
@@ -636,17 +666,24 @@ function E.Collect()
     if V then Bool("SpectatorBroadcast","live",Call(V.IsLive));Bool("SpectatorBroadcast","enabled",Call(V.IsEnabled)) end
     for _,owner in ipairs(SortedKeys(snapshots))do
         local obj=ns[owner]
-        local data=Call(obj and (owner=="CombatRecorder" and obj.GetResources or obj.GetDiagnosticResources))
+        local method=obj and (owner=="CombatRecorder" and obj.GetResources or owner=="Motion" and obj.GetRuntimeState or obj.GetDiagnosticResources)
+        local data=Call(method)
+        local observed=0
         if type(data)=="table" then
             for _,key in ipairs(SortedKeys(snapshots[owner]))do
                 if snapshots[owner][key]=="number" and Int(data[key],0,1000000000) then
-                    Snapshot(owner,key,tostring(data[key]))
+                    Snapshot(owner,key,tostring(data[key]));observed=observed+1
                 elseif snapshots[owner][key]=="flag" and type(Plain(data[key]))=="boolean" then
-                    Bool(owner,key,data[key])
+                    Bool(owner,key,data[key]);observed=observed+1
                 elseif snapshots[owner][key]=="camera" then
-                    Snapshot(owner,key,Enum(data[key],cameraStates) or "unknown")
+                    Snapshot(owner,key,Enum(data[key],cameraStates) or "unknown");observed=observed+1
                 end
             end
+        end
+        if resourceOwners[owner] then
+            local client=Call(ns.Client and ns.Client.Kind)
+            local state=owner=="WarGames" and client=="forever" and "not_applicable" or observed>0 and "available" or "unavailable"
+            Add("Resource coverage | "..owner.." | "..state)
         end
     end
     local send=Call(C and C.GetSendDiagnostics)
@@ -656,10 +693,30 @@ function E.Collect()
         end
     end
     Add("Peer delivery: NOT OBSERVED by transport counters")
-    local loaded=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    for _,name in ipairs(SortedKeys(integrationKeys))do Add("Integration overlap | "..name.." | "..Flag(Call(loaded,name))) end
+    local api=C_AddOns or {}
+    local loaded=api.IsAddOnLoaded or IsAddOnLoaded
+    local meta=api.GetAddOnMetadata or GetAddOnMetadata
+    local info=api.GetAddOnInfo or GetAddOnInfo
+    local installed=Call(api.GetNumAddOns or GetNumAddOns)
+    if Int(installed,0,1000000) and type(info)=="function" and type(loaded)=="function" then
+        local scanned,active,unreadable=math.min(installed,512),0,0
+        for i=1,scanned do
+            local name=Call(info,i)
+            local state=type(name)=="string" and Call(loaded,name)
+            if state==true then active=active+1 elseif state~=false or type(name)~="string" then unreadable=unreadable+1 end
+        end
+        Add("Addon inventory | installed="..installed.." | scanned="..scanned.." | loaded="..active.." | unreadable="..unreadable)
+    else Add("Addon inventory | unavailable") end
+    for _,name in ipairs(SortedKeys(integrationKeys))do
+        local folder=name=="BugGrabber" and "!BugGrabber" or name
+        Add("Integration overlap | "..name.." | "..Flag(Call(loaded,folder)))
+        Add("Integration version | "..name.." | "..VersionToken(Call(meta,folder,"Version")))
+    end
     -- Newest activity is retained first if the export budget is reached.
     for i=#ring,1,-1 do local v=ring[i];Add(table.concat({"Event",v.seq,v.key,v.phase,v.count}," | ")) end
+    local endedWork=Call(debugprofilestop)
+    local cost=type(startedWork)=="number" and type(endedWork)=="number" and endedWork>=startedWork and endedWork-startedWork<=100000 and tostring(math.floor((endedWork-startedWork)*10+.5))
+    Add("Evidence collection work | "..(cost or "unavailable"))
     out[#out+1]="Evidence limits | event_evictions="..eventEvictions.." | error_evictions="..errorEvictions.." | omitted_rows="..omitted
     return out
 end

@@ -553,6 +553,9 @@ Check("Resource ownership trends","health",function()
     end
     return ns.DiagnosticAudit.ResourceHealth()
 end)
+Check("UI geometry audit","health",function()
+    return "SKIP","UI traversal requires the cancellable player scan."
+end)
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
@@ -725,6 +728,48 @@ function D.CancelPending()
     local job=pendingAudit;pendingAudit=nil
     if job and job.timer then job.timer:Cancel() end
 end
+-- Reuse the existing cancellable 150-object UI traversal. The synchronous
+-- emergency scanner deliberately never traverses an entire frame tree.
+local function AsyncStep(r,job)
+    local p=providers[job.i]
+    local A=ns.DiagnosticAudit
+    if not p or p.id~="UI geometry audit" or not A or type(A.BeginUIAudit)~="function" then
+        return Step(r,job.i),true
+    end
+    if not job.ui then
+        local ok,fn=pcall(A.BeginUIAudit)
+        if not ok or type(fn)~="function" then
+            Add(r,"Health / UI geometry audit","FAIL","UI traversal could not start.")
+            return false,true
+        end
+        job.ui=fn
+    end
+    local started=Clock()
+    local ok,done,status,detail,summary=pcall(job.ui)
+    local ended=Clock()
+    if started and ended then
+        local ms=math.max(0,ended-started)
+        job.uiMs=(job.uiMs or 0)+ms
+        r.ms=(r.ms or 0)+ms;r.peakSlice=math.max(r.peakSlice or 0,ms)
+    end
+    if ok and not done then return false,false end
+    if not ok or (status~="PASS" and status~="WARN" and status~="SKIP" and status~="FAIL") then status="FAIL";summary=nil end
+    local line="UI traversal could not finish."
+    if type(summary)=="table" then
+        local fields={summary.frames,summary.regions,summary.visible,summary.issueCount,summary.unreadable,summary.missingRoots,type(summary.deferred)=="table" and #summary.deferred}
+        local valid=#fields==7
+        for i=1,7 do
+            local n=fields[i]
+            if type(n)~="number" or n~=n or n<0 or n>1000000 or n%1~=0 then valid=false end
+        end
+        if valid then
+            line=string.format("UI geometry: frames=%d; regions=%d; visible=%d; issues=%d; unreadable=%d; absent=%d; deferred=%d; limited=%s.",fields[1],fields[2],fields[3],fields[4],fields[5],fields[6],fields[7],tostring(summary.limited==true))
+        else status="SKIP";line="UI traversal coverage unavailable." end
+    end
+    Add(r,"Health / UI geometry audit",status,line.."\n"..SafeText(detail,12000),job.uiMs)
+    job.ui=nil
+    return false,true
+end
 function D.RunAsync(_,callback,progress)
     if D.IsRunning() then return false,"Scan already running." end
     if Combat() then return false,"Finish combat before scanning." end
@@ -737,7 +782,7 @@ function D.RunAsync(_,callback,progress)
         if pendingAudit~=job then return end
         job.timer=nil
         if Combat() then pendingAudit=nil;callback(nil,"Scan stopped for combat.");return end
-        local ok,done=pcall(Step,r,job.i)
+        local ok,done,advance=pcall(AsyncStep,r,job)
         if not ok then
             pendingAudit=nil;D.Record("Coordinator",SafeText(done));callback(nil,"Health scan could not finish.");return
         end
@@ -748,7 +793,7 @@ function D.RunAsync(_,callback,progress)
             return
         end
         if progress then progress("Checking addon health ("..job.i.."/"..#providers..")...",job.i,#providers) end
-        job.i=job.i+1
+        if advance then job.i=job.i+1 end
         if pendingAudit==job then job.timer=C_Timer.NewTimer(.01,Next) end
     end
     job.timer=C_Timer.NewTimer(.01,Next)
@@ -790,6 +835,7 @@ end
 -- error strings, arbitrary paths, identity fields and chat never pass.
 -- Do not broaden these patterns to accept free text.
 local detailExact={
+    ["UI geometry audit"]={"UI traversal requires the cancellable player scan.","UI traversal could not start.","UI traversal could not finish.","UI traversal coverage unavailable."},
     ["Client and API profile"]={"retail","forever"},
     ["Module ownership / load order"]={"Core/UI owners, production gates and callable progression/exchange boundaries present. Peer delivery and gameplay not tested."},
     ["Duel result presentation"]={"Read-only local result presentation; no rating or history writes. Live appearance not verified."},
@@ -894,6 +940,9 @@ local function SafeTechnicalDetail(id,value)
             if name==known and (state=="loaded" or state=="not loaded" or state=="unavailable")
                 and (version=="unavailable" or Version(version)==version) then return value end
         end
+    elseif key=="UI geometry audit" then
+        local f,g,v,i,u,a,d,l=value:match("^UI geometry: frames=(%d+); regions=(%d+); visible=(%d+); issues=(%d+); unreadable=(%d+); absent=(%d+); deferred=(%d+); limited=(%a+)%.$")
+        if f and (l=="true" or l=="false") and tonumber(f)+tonumber(g)<=32000 and tonumber(v)<=tonumber(f) and tonumber(i)<=1000000 and tonumber(u)<=1000000 and tonumber(a)<=100 and tonumber(d)<=1000 then return value end
     elseif key=="Layout recovery" then
         if value=="Layout geometry unavailable." then return value end
         local n=value:match("^(%d+) saved layout adjustment%(s%) available%. Renderers may already fit them%. Review Options / Layout recovery; no automatic changes%.$")

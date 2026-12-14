@@ -212,6 +212,9 @@ Check(D.RunAsync("health",function(r)completed=r;callbacks=callbacks+1 end),"res
 local limit=0
 while #queued>0 do Next();limit=limit+1;Check(limit<100,"scan terminates") end
 Check(callbacks==1 and completed and completed.mode=="health" and not D.IsRunning(),"completed real health scan")
+local geometry
+for _,row in ipairs(completed.rows)do if row.id=="Health / UI geometry audit" then geometry=row end end
+Check(geometry and geometry.detail:find("UI geometry:",1,true),"batched geometry included in player scan")
 for _,row in ipairs(completed.rows)do
     Check(not row.id:find("QA",1,true) and not row.id:find("Release Gate",1,true),"no developer suite")
 end
@@ -605,6 +608,9 @@ do
     Check(not E.ValidateIncidentTrace("blocked~protected_call~world~UI/DuelHUD.lua:42~PrivateCharacter~true~profile_request@0"),"private incident action rejected")
     Check(report:find("Environment | locale | ",1,true),"explicit client context")
     Check(report:find("Evidence limits | ",1,true),"collector coverage counters")
+    Check(report:find("Resource coverage | DuelDetection | ",1,true),"resource provider availability")
+    Check(report:find("Addon inventory | ",1,true),"bounded inventory coverage")
+    Check(report:find("Evidence collection work | ",1,true),"separate evidence collection cost")
     Check(not D.IsShareReport((report:gsub("Environment | locale | [%w_]+","Environment | locale | PrivateCharacter"))),"unknown locale rejected")
     Check(report:find("Owner | missing_owner | Search",1,true),"missing Search owner")
     Check(report:find("Owner | missing_owner | Options",1,true),"missing Options owner")

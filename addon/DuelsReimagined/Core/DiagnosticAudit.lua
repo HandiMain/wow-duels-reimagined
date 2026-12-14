@@ -114,11 +114,12 @@ local function Inspect(check,slice)
         if processed>=150 then processed=0;coroutine.yield() end
     end
     local r={frames=0,regions=0,visible=0,textureSources=0,unknownTextures=0,
-        problems={},missingRoots=0,limited=false,unreadable=0,pages={},deferred={}}
+        problems={},issueCount=0,missingRoots=0,limited=false,unreadable=0,pages={},deferred={}}
     for label in pairs(deferredRoots) do r.deferred[#r.deferred+1]=label end
     table.sort(r.deferred)
     local seen={}
     local function Issue(label,msg)
+        r.issueCount=r.issueCount+1
         if #r.problems<30 then r.problems[#r.problems+1]=label..": "..msg end
     end
     local function Walk(f,label,isRoot,page)
@@ -221,11 +222,15 @@ end
 -- Yield only outside protected calls. Each slice processes at most 150
 -- objects; scheduler exists only for an explicitly requested scan.
 function A.BeginUIAudit()
-    local co=coroutine.create(function() return FormatAudit(Inspect(true,true)) end)
+    local co=coroutine.create(function()
+        local r=Inspect(true,true)
+        local status,detail=FormatAudit(r)
+        return status,detail,r
+    end)
     return function()
-        local ok,status,detail=coroutine.resume(co)
+        local ok,status,detail,summary=coroutine.resume(co)
         if not ok then return true,"FAIL",Text(status) end
-        if coroutine.status(co)=="dead" then return true,status,detail end
+        if coroutine.status(co)=="dead" then return true,status,detail,summary end
         return false
     end
 end
