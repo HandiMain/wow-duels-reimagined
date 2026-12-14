@@ -210,7 +210,7 @@ do
     for _,key in ipairs(excluded)do known.unexpected_owner[key]=true end
     for _,entry in ipairs(methods)do known.missing_callable[entry[1].."."..entry[2]]=true end
     local uiMethods={{"Search","Query"},{"Search","Register"},{"Search","Open"},{"Options","Show"},
-        {"Options","Refresh"},{"Navigation","SelectKey"},{"DiagnosticsUI","Open"},{"Header","CloseSearch"},{"DuelHUD","Refresh"}}
+        {"Options","Refresh"},{"Navigation","SelectKey"},{"DiagnosticsUI","Open"},{"Header","CloseSearch"},{"DuelHUD","Refresh"},{"OptionsPreview","Create"}}
     for _,entry in ipairs(uiMethods)do known.missing_callable[entry[1].."."..entry[2]]=true end
     function D.ValidOwnerToken(kind,key)
         return known[kind] and known[kind][key]==true or false
@@ -231,7 +231,7 @@ do
         Methods(uiMethods)
         if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
             for _,key in ipairs(retail)do if type(ns[key])~="table" then Missing("missing_owner",key) end end
-        elseif ns.Client and ns.Client.IsSupported and ns.Client.IsSupported() then
+        elseif ns.Client and ns.Client.Kind and ns.Client.Kind()=="forever" then
             for _,key in ipairs(excluded)do if ns[key]~=nil then Missing("unexpected_owner",key) end end
         end
         return issues

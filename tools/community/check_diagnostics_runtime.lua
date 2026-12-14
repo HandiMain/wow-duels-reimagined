@@ -479,6 +479,7 @@ do
         "DualReview","PublicProfile","ShowdownSession","TournamentSession","TournamentRegistration","Challenges","Achievements",
         "DuelistTitles","DuelistCollections","PersonalRecords","CareerMilestones","Objectives"}
     local previous={}
+    owners[#owners+1]="DiagnosticsUI";owners[#owners+1]="DuelHUD";owners[#owners+1]="OptionsPreview"
     for _,k in ipairs(owners)do previous[k]=ns[k];ns[k]={}end
     local function noAction()error("diagnostic invoked a gameplay boundary")end
     local function yes()return true end
@@ -493,6 +494,9 @@ do
     ns.PublicProfile={RequestFor=noAction,CanCommunicate=noAction}
     ns.TournamentSession={GetProjection=noAction,CanCommunicate=noAction}
     ns.Achievements.Evaluate=noAction;ns.DuelistTitles.Read=noAction;ns.PersonalRecords.Evaluate=noAction
+    ns.Search.Query=noAction;ns.Search.Register=noAction;ns.Search.Open=noAction
+    ns.Options.Show=noAction;ns.Options.Refresh=noAction;ns.Navigation.SelectKey=noAction
+    ns.DiagnosticsUI.Open=noAction;ns.Header.CloseSearch=noAction;ns.DuelHUD.Refresh=noAction;ns.OptionsPreview.Create=noAction
     local function OwnerCheck()
         for _,row in ipairs(D.Run().rows)do
             if row.id=="Health / Module ownership / load order" then return row.status,row.detail end
@@ -501,6 +505,12 @@ do
     Check(OwnerCheck()=="PASS","all intended shared owners and production gates")
     local saved=ns.DualReview.Share;ns.DualReview.Share=nil
     Check(OwnerCheck()=="FAIL","missing exchange boundary fails health");ns.DualReview.Share=saved
+    ns.Search.Query=nil;ns.Options.Show=nil
+    local state,detail=OwnerCheck()
+    Check(state=="FAIL" and detail:find("Search.Query",1,true) and detail:find("Options.Show",1,true),"all missing callable boundaries retained")
+    local exported=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(exported) and exported:find("Search.Query",1,true) and exported:find("Options.Show",1,true),"allowlisted owner details survive export")
+    ns.Search.Query=noAction;ns.Options.Show=noAction
     ns.ShowdownSession.IsEnabled=no;Check(OwnerCheck()=="FAIL","closed Showdown gate fails health");ns.ShowdownSession.IsEnabled=yes
     ns.CompetitivePreview.TestEnabled=yes;Check(OwnerCheck()=="FAIL","simulation cannot be a player build");ns.CompetitivePreview.TestEnabled=no
     ns.SpectatorIntro={};Check(OwnerCheck()=="FAIL","Forever cannot load Retail cinematic owner");ns.SpectatorIntro=nil

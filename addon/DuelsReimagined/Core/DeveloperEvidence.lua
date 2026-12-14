@@ -307,11 +307,13 @@ local snapshots={
     Communication={availability="availability",subscriptions="number"},
     TournamentSession={active="flag",subscriptions="number",timers="number",pending="number"},
     ShowdownSession={engaged="flag",subscriptions="number",timers="number",pending="number"},
-    CombatRecorder={subscriptions="number",timers="number",pending="number",events="number"},
+    CombatRecorder={subscriptions="number",timers="number",automaticSubscriptions="number",active="flag"},
+    DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",subscriptions="number",timers="number"},
     SpectatorBroadcast={live="flag",enabled="flag",activeRows="number",activeScore="flag"},
 }
 local routeStates=Set("opened rejected unavailable unknown")
 local studioEffects=Set("countdown showdown result ranked notification boundary flow wheel unknown")
+local cameraStates=Set("idle moving observed blocked restoring restore_unsafe restore_failed finished interrupted unknown")
 local function ValidSnapshot(owner,key,value)
     local kind=snapshots[owner] and snapshots[owner][key]
     if kind=="number" then return Num(value,0,1000000000)
@@ -320,7 +322,8 @@ local function ValidSnapshot(owner,key,value)
     elseif kind=="availability" then return availability[value]
     elseif kind=="hudreason" then return hudReasons[value]
     elseif kind=="route" then return routeStates[value]
-    elseif kind=="effect" then return studioEffects[value] end
+    elseif kind=="effect" then return studioEffects[value]
+    elseif kind=="camera" then return cameraStates[value] end
 end
 local function ValidOwner(kind,key)
     local D=ns.Diagnostics
@@ -429,7 +432,7 @@ function E.Collect()
     Bool("DuelHUD","folded",Call(H and H.IsFolded))
     Bool("DuelHUD","instance_hidden",Call(H and H.IsInstanceHidden))
     Bool("DuelHUD","temporary_hidden",Call(H and H.IsTemporarilyHidden))
-    local anchor=Call(H and H.GetNotificationAnchor)
+    local anchor=Call(H and H.GetRegularNotificationAnchor)
     local shown=anchor and Call(anchor.IsShown,anchor)
     Snapshot("DuelHUD","visible",shown==true and "shown" or shown==false and "hidden" or "unknown")
     Snapshot("DuelHUD","reason",Enum(Call(H and H.GetDiagnosticVisibilityReason),hudReasons) or "unknown")
@@ -444,13 +447,15 @@ function E.Collect()
     if V then Bool("SpectatorBroadcast","live",Call(V.IsLive));Bool("SpectatorBroadcast","enabled",Call(V.IsEnabled)) end
     for _,owner in ipairs(SortedKeys(snapshots))do
         local obj=ns[owner]
-        local data=Call(obj and obj.GetDiagnosticResources)
+        local data=Call(obj and (owner=="CombatRecorder" and obj.GetResources or obj.GetDiagnosticResources))
         if type(data)=="table" then
             for _,key in ipairs(SortedKeys(snapshots[owner]))do
                 if snapshots[owner][key]=="number" and Int(data[key],0,1000000000) then
                     Snapshot(owner,key,tostring(data[key]))
                 elseif snapshots[owner][key]=="flag" and type(Plain(data[key]))=="boolean" then
                     Bool(owner,key,data[key])
+                elseif snapshots[owner][key]=="camera" then
+                    Snapshot(owner,key,Enum(data[key],cameraStates) or "unknown")
                 end
             end
         end
