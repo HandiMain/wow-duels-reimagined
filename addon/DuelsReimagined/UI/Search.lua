@@ -143,7 +143,7 @@ local function Field(words,w,alternate,cache,allowFuzzy)
     local best=0
     for _,v in ipairs(words) do
         if v==w then return 100 end
-        if alternate and v==alternate then best=math.max(best,75)
+        if (alternate and v==alternate) or synonyms[v]==w or (alternate and synonyms[v]==alternate) then best=math.max(best,75)
         elseif #w>=2 and v:sub(1,#w)==w then best=math.max(best,70)
         elseif #w>=3 and v:find(w,1,true) then best=math.max(best,45)
         elseif alternate and v:find(alternate,1,true) then best=math.max(best,40)
@@ -206,6 +206,7 @@ end
 -- Refresh eager registrations after the settings owner receives the saved
 -- language. Routing IDs, availability predicates and actions stay unchanged.
 function Search.RefreshLanguage()
+    Search.handbookLocale=ns.Localization and ns.Localization.GetHandbookLocale and ns.Localization.GetHandbookLocale()
     for _,id in ipairs(Search.order) do
         local item=Search.entries[id]
         Search.Register(id,item.sourceTitle,item.sourceWhere,item.sourceDetails,item.activate,item.available,item.presentation)
@@ -231,7 +232,12 @@ function Search.ClearHistory()
     history={}
 end
 function Search.HasHistory() return #history>0 end
+local function CheckLanguage()
+    local locale=ns.Localization and ns.Localization.GetHandbookLocale and ns.Localization.GetHandbookLocale()
+    if locale~=Search.handbookLocale then Search.RefreshLanguage() end
+end
 function Search.Suggestions()
+    CheckLanguage()
     local results,labels,seen={}, {}, {}
     local function Add(entry,label)
         local item=Search.entries[entry.id]
@@ -282,6 +288,7 @@ function Search.CurrentValue(item)
 end
 
 function Search.Query(value)
+    CheckLanguage()
     local term=Normalize(value)
     if term=="" or #term>160 then return {} end
     local words=Words(term)
