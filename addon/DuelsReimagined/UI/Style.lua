@@ -2031,7 +2031,7 @@ do
         b:SetSelected(false)
         return b
     end
-    -- All three Options categories share the original castle/fabric spans.
+    -- All four Options categories share the original castle/fabric spans.
     -- The label-free variant atlas replaces only the left emblem span.
     local categoryBannerLeft={[3]=0,[9]=256}
     local categoryBannerArt=PLATE_ROOT.."CategoryBannerEmblems.png"
@@ -2059,7 +2059,12 @@ do
         function f:SetCategory(name,help,slot,art)
             local variant=categoryBannerLeft[slot]
             local finished=art==nil
-            if variant~=nil then
+            if slot==6 then
+                -- Reuse the finished banner spans with the arena crest cap.
+                -- If the client rejects the cap, keep the old scene fallback.
+                finished=left:SetTexture(PLATE_ROOT.."WarGamesBannerEmblem.png")~=false
+                left:SetTexCoord(.5/256,253.5/256,.5/256,135.5/256)
+            elseif variant~=nil then
                 -- Explicit false means the client rejected the texture.
                 -- Retain the old generic scene as a safe fallback.
                 finished=left:SetTexture(categoryBannerArt)~=false
