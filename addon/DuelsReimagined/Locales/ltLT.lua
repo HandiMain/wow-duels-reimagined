@@ -1,6 +1,11 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Personal"]="Asmeniniai",
+    ["This action is unavailable right now, but you can still assign it."]="Šis veiksmas dabar nepasiekiamas, bet gali jį priskirti.",
+    ["Competition"]="Varžybos",
+    ["Diagnostics"]="Diagnostika",
+    ["Show / Hide Duel Widget"]="Rodyti / slėpti dvikovų valdiklį",
     ["Restore Defaults"]="Atkurti numatytuosius",
     ["Action Wheel"]="Veiksmų ratas",
     ["Choose an action"]="Pasirink veiksmą",

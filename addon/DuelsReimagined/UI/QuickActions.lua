@@ -39,6 +39,20 @@ local function Review(id)
     if type(record)=="table" and record.scope=="LOCAL" and record.state=="Completed"
         and (client=="retail" or client=="forever") and record.client==client then return record end
 end
+function Q.GetLatestReview()
+    if not Q.Allowed() or ns.CompetitivePreview and Read(ns.CompetitivePreview.IsActive)~=false then return end
+    if ns.CombatReviewPage and type(ns.CombatReviewPage.OpenRecording)=="function" and Available("page:review:combat-review") then
+        local ids=Read(ns.Settings.GetAcademyReviewIDs,false)
+        if type(ids)=="table" then
+            for i=1,math.min(5,#ids)do
+                local id=ids[i];local record=Review(id)
+                if record then
+                    return {key="recording",id=id,label=L("Review Last Duel"),detail=L("Your latest recorded duel"),icon="INV_Misc_Book_07",group="latest-review"}
+                end
+            end
+        end
+    end
+end
 local function Recommended()
     if ns.CompetitivePreview and Read(ns.CompetitivePreview.IsActive)~=false then return end
     -- A real active tournament's own page is the only supported tournament
@@ -54,17 +68,8 @@ local function Recommended()
                 label=L("View Your Match"),detail=L("View your current tournament match."),icon="INV_Misc_Trophy_01",group="recommended"}
         end
     end
-    if ns.CombatReviewPage and type(ns.CombatReviewPage.OpenRecording)=="function" and Available("page:review:combat-review") then
-        local ids=Read(ns.Settings.GetAcademyReviewIDs,false)
-        if type(ids)=="table" then
-            for i=1,math.min(5,#ids)do
-                local id=ids[i];local record=Review(id)
-                if record then
-                    return {key="recording",id=id,label=L("Review Last Duel"),detail=L("Your latest recorded duel"),icon="INV_Misc_Book_07",group="recommended"}
-                end
-            end
-        end
-    end
+    local review=Q.GetLatestReview()
+    if review then review.group="recommended";return review end
     local latest=ns.PatchNotesData and ns.PatchNotesData[1]
     if latest and ns.Settings.Get("patchNotesReminder")==true and ns.Settings.GetPatchNotesSeenId()~=latest.id then
         local key="page:patchnotes:"..latest.key
@@ -118,6 +123,9 @@ function Q.Open(row)
     local key=row.key
     if row.group=="recommended" then
         local fresh=Recommended()
+        if not fresh or fresh.key~=key or fresh.id~=row.id then return false end
+    elseif row.group=="latest-review" then
+        local fresh=Q.GetLatestReview()
         if not fresh or fresh.key~=key or fresh.id~=row.id then return false end
     elseif not Q.IsShortcut(key) then
         local section,page=ns.Settings.GetWorkspace()

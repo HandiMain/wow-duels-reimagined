@@ -148,12 +148,13 @@ DuelsReimaginedDB={untouched=17};DuelsReimaginedCharacterPreferences={untouched=
 local function same(a,b)for i=1,6 do if a[i]~=b[i]then return false end end;return true end
 local default=W.DefaultLayout()
 Check(same(default,ids));Check(W.IsDefaultLayout(default));Check(same(prefs.GetActionWheelLayout(),default))
-local all={"HALL","PROFILE","LEADERBOARD","HISTORY","REVIEW","ACHIEVEMENTS","TOURNAMENTS","CHAMPIONS","OPTIONS","HANDBOOK","WARGAMES"}
+local all={"HALL","LEADERBOARD","HISTORY","REVIEW","ACHIEVEMENTS","LASTREVIEW","PROFILE","CHALLENGES","TITLES","COLLECTIONS","TOURNAMENTS","BROWSETOURNAMENTS","MYTOURNAMENT","BRACKETS","HOSTTOURNAMENT","MANAGETOURNAMENT","TOURNAMENTLOBBY","CHAMPIONS","WARGAMES","WARGAMESHOST","COUNTDOWNSTUDIO","SHOWDOWNSTUDIO","RESULTSTUDIO","RANKEDSTUDIO","NOTIFICATIONSTUDIO","BOUNDARYSTUDIO","FLOWSTUDIO","COLORSTUDIO","WHEELSTUDIO","OPTIONS","HUD","EDIT","HANDBOOK","COMMUNITY","PATCHNOTES","STATUS","DIAGNOSTICS","DISCORD"}
+Check(#all==38)
 for _,client in ipairs({false,true})do
     for i=1,6 do
         for _,id in ipairs(all)do
             local out=W.AssignLayout(default,i,id,client)
-            if not client and id=="WARGAMES" then Check(out==nil)
+            if not client and (id=="WARGAMES" or id=="WARGAMESHOST") then Check(out==nil)
             else
                 Check(out and out[i]==id and W.ValidateLayout(out,client)~=nil)
                 for j,old in ipairs(default)do if j~=i and old==id then Check(out[j]==default[i])end end
@@ -192,6 +193,36 @@ cursorX,cursorY=1000+f:GetWidth()*.65,800
 Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==liveBefore+1 and opened[#opened]=="ACHIEVEMENTS")
 Check(prefs.SetActionWheelLayout(default))
 ns.Style.CommandCardSkin=function()end
+ns.Style.ApplyStudioGlyph=function(texture,slot)texture.studioGlyph=slot end
+local routes={BROWSETOURNAMENTS="page:tournaments:browse",MYTOURNAMENT="page:tournaments:my-tournament",BRACKETS="page:tournaments:brackets",HOSTTOURNAMENT="page:tournaments:host",MANAGETOURNAMENT="page:tournaments:manage",TOURNAMENTLOBBY="page:tournaments:lobby",WARGAMESHOST="page:wargames:host",COUNTDOWNSTUDIO="studio:effect:countdown",SHOWDOWNSTUDIO="studio:effect:showdown",RESULTSTUDIO="studio:effect:result",RANKEDSTUDIO="studio:effect:ranked",NOTIFICATIONSTUDIO="studio:effect:notification",BOUNDARYSTUDIO="studio:effect:boundary",FLOWSTUDIO="studio:effect:flow",COLORSTUDIO="studio:effect-colors",WHEELSTUDIO="studio:action-wheel",EDIT="footer:edit-mode",COMMUNITY="page:community:community",STATUS="page:addonstatus:status",DISCORD="footer:discord"}
+retail=true
+for id,route in pairs(routes)do
+    ns.Search.entries[route]={available=function()return true end}
+    local kind,value=W.GetDispatch(id);Check(kind=="route" and value==route)
+    ns.Search.entries[route].available=function()return false end;Check(not W.GetDispatch(id))
+    ns.Search.entries[route].available=nil
+end
+retail=false;Check(not W.GetDispatch("WARGAMESHOST"))
+Check(not W.GetDispatch("WHEEL") and not W.GetDispatch("/reload") and not W.GetDispatch("TOGGLE"))
+ns.PatchNotesData={{key="current"}};ns.Search.entries["page:patchnotes:current"]={}
+local kind,value=W.GetDispatch("PATCHNOTES");Check(kind=="route" and value=="page:patchnotes:current")
+ns.PatchNotesData={{key="new"}};Check(not W.GetDispatch("PATCHNOTES"));ns.Search.entries["page:patchnotes:new"]={}
+kind,value=W.GetDispatch("PATCHNOTES");Check(kind=="route" and value=="page:patchnotes:new")
+ns.CompetitiveUI.OpenMyChallenges=function()end;ns.ChallengesUI={}
+ns.CompetitiveUI.OpenMyTitles=function()end;ns.CompetitiveUI.OpenMyCollections=function()end
+ns.DiagnosticsUI={Open=function()end}
+kind,value=W.GetDispatch("CHALLENGES");Check(kind=="quick" and value=="challenges")
+for id,command in pairs({TITLES="titles",COLLECTIONS="collections",DIAGNOSTICS="diagnostics"})do
+    kind,value=W.GetDispatch(id);Check(kind=="command" and value==command)
+end
+local reviewCalls=0;local reviewID=4
+ns.QuickActions.GetLatestReview=function()reviewCalls=reviewCalls+1;if reviewID then return {key="recording",id=reviewID,group="latest-review"}end end
+Check(W.GetDispatch("LASTREVIEW")=="review")
+Check(prefs.SetActionWheelLayout(W.AssignLayout(default,1,"LASTREVIEW",false)))
+Open();local calls=reviewCalls;f:Fire("OnUpdate",.13);Check(reviewCalls==calls,"no repeated full record validation")
+reviewID=nil;local before=#opened;cursorX,cursorY=1000+f:GetWidth()*.65,800
+Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before and not W.GetDispatch("LASTREVIEW"))
+Check(prefs.SetActionWheelLayout(default))
 ns.Style.Action=function(parent,label)
     local button=CreateFrame("Button",nil,parent);button.label=ns.Style.Text(button,label)
     button.plate={SetStyle=function(_,style)button.style=style end}
@@ -206,18 +237,34 @@ local function Editor(retailMode)
     local E=W.CreateStudio(viewport,host,function()return editable end,function()changed=changed+1 end)
     E.Show(310,450)
     local surface=viewport.children[1];local gallery=host.children[1]
-    local actions,reset={},nil
+    local actions,headers,reset={},{},nil
     for _,button in ipairs(gallery.children)do
         if button.wheelAction then actions[button.wheelAction.id]=button
-        elseif button.kind=="Button" and button.label and button.label.text=="Restore Defaults" then reset=button end
+        elseif button.kind=="Button" and button.label then
+            if button.label.text=="Restore Defaults" then reset=button
+            else headers[#headers+1]=button end
+        end
     end
     Check(surface:IsShown() and gallery:IsShown());Check(reset and not reset:IsEnabled())
-    Check((actions.WARGAMES~=nil)==retailMode)
+    Check((actions.WARGAMES~=nil)==retailMode and (actions.WARGAMESHOST~=nil)==retailMode)
+    local totalActions=0;for _ in pairs(actions)do totalActions=totalActions+1 end
+    Check(totalActions==(retailMode and 38 or 36));Check(#headers==(retailMode and 7 or 6))
     for _,button in pairs(actions)do Check(not button:IsShown())end
     local original=prefs.GetActionWheelLayout();local before=#opened
     surface.wheelButtons[1]:Fire("OnClick","LeftButton")
     Check(surface.wheelSelection:IsShown() and actions[original[1]].style=="studioSelected")
+    Check(actions.REVIEW:IsShown() and not actions.HANDBOOK:IsShown())
+    local initialHeight=host:GetHeight()
+    headers[1]:Fire("OnClick","LeftButton");Check(not actions.REVIEW:IsShown())
+    headers[1]:Fire("OnClick","LeftButton");Check(actions.REVIEW:IsShown())
+    for _,header in ipairs(headers)do
+        Check(header:IsShown())
+        if header.label.text:sub(1,1)=="+" then header:Fire("OnClick","LeftButton")end
+    end
+    Check(host:GetHeight()>initialHeight)
     for _,button in pairs(actions)do Check(button:IsShown() and button:IsEnabled())end
+    Check(actions.LASTREVIEW.alpha==.58 and actions.LASTREVIEW:IsEnabled())
+    Check(actions.COUNTDOWNSTUDIO.icon.studioGlyph==8 and actions.RESULTSTUDIO.icon.studioGlyph==3)
     actions.HANDBOOK:Fire("OnClick","LeftButton")
     Check(prefs.GetActionWheelLayout()[1]=="HANDBOOK" and surface.wheelButtons[1].label.text=="Handbook")
     actions.HALL:Fire("OnClick","LeftButton")

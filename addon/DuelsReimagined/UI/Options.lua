@@ -1515,6 +1515,14 @@ previewPanel=ns.OptionsPreview.Create(Window.content,function()
     if ns.Navigation then ns.Navigation.SelectKey("options","options") end
 end)
 if installStudio then installStudio(previewPanel) end
+for _,effect in ipairs({
+    {"countdown","Countdown"},{"showdown","Showdown"},{"result","Duel Result"},
+    {"ranked","Ranked Confrontation"},{"notification","Notifications"},
+    {"boundary","Boundary Assistant"},{"flow","Full Duel Flow"},
+})do
+    local key,label=effect[1],effect[2]
+    ns.Search.Register("studio:effect:"..key,label,"Customization Studio","Open the visual and sound editor",function()OpenPreview(key)end)
+end
 ns.Search.Register("studio:action-wheel","Action Wheel","Customization Studio","Customize the shortcuts in your Action Wheel.",function()OpenPreview("wheel")end)
 ns.Search.Register("studio:effect-colors","Effect colors","Customization Studio","Customize countdown, FIGHT and introductory lighting",function()
     OpenPreview("countdown");if previewPanel:IsVisible() then previewPanel.OpenColors()end

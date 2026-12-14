@@ -200,10 +200,20 @@ function DuelsReimagined_InvokeBinding(id,phase)
         return
     end
     local entry=bindings[id]
-    if not entry or not SafeOpen() then return end
+    if not SafeOpen() then return end
     if type(GetCurrentKeyBoardFocus)=="function" then
         local ok,focus=pcall(GetCurrentKeyBoardFocus)
         if not ok or (type(issecretvalue)=="function" and issecretvalue(focus)) or focus~=nil then return end
     end
-    Dispatch(entry[2])
+    if entry then Dispatch(entry[2]);return end
+    local wheel=ns.ActionWheel
+    if not wheel or not wheel.GetDispatch then return end
+    local kind,value=wheel.GetDispatch(id)
+    if kind=="route" then Destination(value)()
+    elseif kind=="command" then Dispatch(value)
+    elseif kind=="quick" then ns.QuickActions.Open({key=value,group="shortcuts"})
+    elseif kind=="review" then
+        local row=ns.QuickActions.GetLatestReview()
+        if row then ns.QuickActions.Open(row) end
+    end
 end

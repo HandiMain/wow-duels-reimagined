@@ -8,18 +8,46 @@ local NAME="DuelsReimaginedActionWheel"
 local AUDIT="Interface / Duelist Action Wheel"
 local STEP=math.pi/3
 -- One catalogue for the live wheel, Studio and persisted-layout validation.
+local groupOrder={"Competition","Personal","Tournaments","War Games","Studio","Interface","General"}
 local actions={
-    {id="HALL",label="Hall",glyph="hall",page="page:hall:overview"},
-    {id="PROFILE",label="My Profile"},
-    {id="LEADERBOARD",label="Leaderboard",glyph="leaderboard",page="page:leaderboard:standings"},
-    {id="HISTORY",label="Match History",glyph="matchhistory",page="page:matchhistory:history"},
-    {id="REVIEW",label="Combat Review",glyph="review",page="page:review:combat-review"},
-    {id="ACHIEVEMENTS",label="Achievements",glyph="achievements",page="page:achievements:achievements"},
-    {id="TOURNAMENTS",label="Tournaments",glyph="tournaments",page="page:tournaments:overview"},
-    {id="CHAMPIONS",label="Hall of Champions",glyph="leaderboard",page="page:tournaments:champions"},
-    {id="OPTIONS",label="Options",glyph="options",page="page:options:options"},
-    {id="HANDBOOK",label="Handbook",glyph="book"},
-    {id="WARGAMES",label="War Games",glyph="wargames",page="page:wargames:player",retail=true},
+    {id="HALL",label="Hall",glyph="hall",page="page:hall:overview",group="Competition"},
+    {id="LEADERBOARD",label="Leaderboard",glyph="leaderboard",page="page:leaderboard:standings",group="Competition"},
+    {id="HISTORY",label="Match History",glyph="matchhistory",page="page:matchhistory:history",group="Competition"},
+    {id="REVIEW",label="Combat Review",glyph="review",page="page:review:combat-review",group="Competition"},
+    {id="ACHIEVEMENTS",label="Achievements",glyph="achievements",page="page:achievements:achievements",group="Competition"},
+    {id="LASTREVIEW",label="Review Last Duel",glyph="review",group="Competition"},
+    {id="PROFILE",label="My Profile",group="Personal"},
+    {id="CHALLENGES",label="Challenges",glyph="achievements",group="Personal",quick="challenges",provider="CompetitiveUI",method="OpenMyChallenges"},
+    {id="TITLES",label="Titles",glyph="leaderboard",group="Personal",command="titles",provider="CompetitiveUI",method="OpenMyTitles"},
+    {id="COLLECTIONS",label="Collections",glyph="book",group="Personal",command="collections",provider="CompetitiveUI",method="OpenMyCollections"},
+    {id="TOURNAMENTS",label="Tournaments",glyph="tournaments",page="page:tournaments:overview",group="Tournaments"},
+    {id="BROWSETOURNAMENTS",label="Browse Tournaments",glyph="tournaments",page="page:tournaments:browse",group="Tournaments"},
+    {id="MYTOURNAMENT",label="My Tournament",glyph="tournaments",page="page:tournaments:my-tournament",group="Tournaments"},
+    {id="BRACKETS",label="Brackets",glyph="tournaments",page="page:tournaments:brackets",group="Tournaments"},
+    {id="HOSTTOURNAMENT",label="Host Tournament",glyph="tournaments",page="page:tournaments:host",group="Tournaments"},
+    {id="MANAGETOURNAMENT",label="Manage Tournament",glyph="options",page="page:tournaments:manage",group="Tournaments"},
+    {id="TOURNAMENTLOBBY",label="Tournament Lobby",glyph="community",page="page:tournaments:lobby",group="Tournaments"},
+    {id="CHAMPIONS",label="Hall of Champions",glyph="leaderboard",page="page:tournaments:champions",group="Tournaments"},
+    {id="WARGAMES",label="War Games",glyph="wargames",page="page:wargames:player",retail=true,group="War Games"},
+    {id="WARGAMESHOST",label="Host / Spectate",glyph="wargames",page="page:wargames:host",retail=true,group="War Games"},
+    {id="COUNTDOWNSTUDIO",label="Countdown",studioGlyph=8,page="studio:effect:countdown",group="Studio"},
+    {id="SHOWDOWNSTUDIO",label="Showdown",studioGlyph=2,page="studio:effect:showdown",group="Studio"},
+    {id="RESULTSTUDIO",label="Duel Result",studioGlyph=3,page="studio:effect:result",group="Studio"},
+    {id="RANKEDSTUDIO",label="Ranked Confrontation",studioGlyph=0,page="studio:effect:ranked",group="Studio"},
+    {id="NOTIFICATIONSTUDIO",label="Notifications",studioGlyph=6,page="studio:effect:notification",group="Studio"},
+    {id="BOUNDARYSTUDIO",label="Boundary Assistant",studioGlyph=5,page="studio:effect:boundary",group="Studio"},
+    {id="FLOWSTUDIO",label="Full Duel Flow",studioGlyph=7,page="studio:effect:flow",group="Studio"},
+    {id="COLORSTUDIO",label="Effect colors",studioGlyph=5,page="studio:effect-colors",group="Studio"},
+    {id="WHEELSTUDIO",label="Action Wheel",studioGlyph=5,page="studio:action-wheel",group="Studio"},
+    {id="OPTIONS",label="Options",glyph="options",page="page:options:options",group="Interface"},
+    {id="HUD",label="Show / Hide Duel Widget",glyph="options",provider="Settings",method="Set",group="Interface"},
+    {id="EDIT",label="Edit Mode",glyph="options",page="footer:edit-mode",group="Interface"},
+    {id="HANDBOOK",label="Handbook",glyph="book",group="General"},
+    {id="COMMUNITY",label="Community",glyph="community",page="page:community:community",group="General"},
+    {id="PATCHNOTES",label="Patch Notes",glyph="patchnotes",latest=true,group="General"},
+    {id="STATUS",label="Addon Status",glyph="addonstatus",page="page:addonstatus:status",group="General"},
+    {id="DIAGNOSTICS",label="Diagnostics",glyph="addonstatus",command="diagnostics",provider="DiagnosticsUI",method="Open",group="General"},
+    {id="DISCORD",label="Discord",glyph="discord",page="footer:discord",group="General"},
 }
 local byID={}
 for _,action in ipairs(actions)do byID[action.id]=action end
@@ -112,15 +140,43 @@ local function Allowed(checkDuel)
     end
     return true
 end
+local function Route(slot)
+    if slot.latest then
+        local latest=ns.PatchNotesData and ns.PatchNotesData[1]
+        return latest and "page:patchnotes:"..latest.key
+    end
+    return slot.page
+end
 local function Available(slot)
-    if slot.page then
-        local e=ns.Search and ns.Search.entries[slot.page]
+    if not slot or slot.retail and not Retail() then return false end
+    if slot.id=="LASTREVIEW" then
+        local ok,row=Read(ns.QuickActions.GetLatestReview)
+        return ok and type(row)=="table"
+    end
+    local route=Route(slot)
+    if route then
+        local e=ns.Search and ns.Search.entries[route]
         if not e then return false end
         if not e.available then return true end
         local ok,v=Read(e.available);return ok and v==true
     end
+    if slot.provider then
+        return (slot.id~="CHALLENGES" or ns.ChallengesUI~=nil)
+            and ns[slot.provider]~=nil and type(ns[slot.provider][slot.method])=="function"
+    end
     if slot.id=="HANDBOOK" then return ns.Handbook and type(ns.Handbook.Open)=="function" end
     return slot.id=="PROFILE" and ns.CompetitiveUI and type(ns.CompetitiveUI.OpenMyProfile)=="function"
+end
+-- Only catalogue IDs can resolve extra destinations. The command owner
+-- still owns window opening, action execution and focus/combat gates.
+function W.GetDispatch(id)
+    local slot=type(id)=="string" and byID[id]
+    if not slot or not Available(slot) then return nil end
+    if slot.id=="LASTREVIEW" then return "review" end
+    if slot.quick then return "quick",slot.quick end
+    if slot.command then return "command",slot.command end
+    local route=Route(slot)
+    if route then return "route",route end
 end
 local function Highlight(texture,i)
     texture:SetShown(i~=nil and i>0)
@@ -168,7 +224,10 @@ local function Update(_,elapsed)
     if checkElapsed>=.12 then
         checkElapsed=0
         if not Allowed(false) then frame:Hide();return end
-        for i,slot in ipairs(slots)do buttons[i]:SetEnabled(Available(slot)==true);buttons[i]:SetAlpha(buttons[i]:IsEnabled() and 1 or .42)end
+        for i,slot in ipairs(slots)do
+            -- Do not repeatedly copy full recordings while the wheel is held.
+            if slot.id~="LASTREVIEW" then buttons[i]:SetEnabled(Available(slot)==true);buttons[i]:SetAlpha(buttons[i]:IsEnabled() and 1 or .42) end
+        end
     end
     -- Native/controller cursor owns focus. Mouse projection is used only
     -- while this modal is visible; no hidden update, ticker or input hook.
@@ -223,6 +282,7 @@ local function Icon(texture,slot)
     if slot.id=="PROFILE" then
         texture:SetTexture(MEDIA.."DuelistWheelProfile.png");ns.Chrome.Sharp(texture);return 1
     end
+    if slot.studioGlyph~=nil then Style.ApplyStudioGlyph(texture,slot.studioGlyph);return 1 end
     local ok,aspect=Style.RecordsPageGlyph(texture,slot.glyph)
     if not ok then texture:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark");return 1 end
     return math.min(1.25,aspect or 1)
@@ -329,7 +389,9 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
     local note=Text(gallery,"Actions already on the wheel will swap places.",12)
     local status=Style.Text(gallery,"",12,C.muted);status:SetJustifyH("CENTER")
     local reset=Style.StudioAction(gallery,L("Restore Defaults"),nil,true)
-    local entries,layout,selected={},nil,nil
+    local layout,selected=nil,nil
+    local groups={}
+    local function GroupLabel(g)return (g.open and "−  " or "+  ")..L(g.name) end
     local size,lastWidth,lastHeight=0,0,0
     local function Refresh()
         layout=ResolveLayout()
@@ -341,10 +403,17 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
         local ids=LayoutIDs()
         for i,b in ipairs(surface.wheelButtons)do b:SetEnabled(safe)end
         replacing:SetText(selected and L("Replacing:").." "..L(layout[selected].label) or L("Click a slice to change its action."))
-        for _,b in ipairs(entries)do
-            b:SetShown(selected~=nil)
-            b:SetEnabled(safe and selected~=nil)
-            b.plate:SetStyle(selected and layout[selected].id==b.wheelAction.id and "studioSelected" or "studioControl")
+        for _,g in ipairs(groups)do
+            g.header:SetShown(selected~=nil)
+            g.header.label:SetText(GroupLabel(g))
+            for _,b in ipairs(g.rows)do
+                local shown=selected~=nil and g.open
+                b:SetShown(shown)
+                b:SetEnabled(safe and shown)
+                local available=shown and Available(b.wheelAction)
+                b:SetAlpha(shown and (available and 1 or .58) or 1)
+                b.plate:SetStyle(selected and layout[selected].id==b.wheelAction.id and "studioSelected" or "studioControl")
+            end
         end
         note:SetShown(selected~=nil)
         reset:SetEnabled(safe and not W.IsDefaultLayout(ids))
@@ -364,12 +433,19 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
         replacing:SetSize(math.max(1,width-2*pad),36);Style.ConstrainText(replacing,width-2*pad,36,10,true)
         local y=84
         if selected then
-            for i,b in ipairs(entries)do
-                local col,row=(i-1)%cols,math.floor((i-1)/cols)
-                b:ClearAllPoints();b:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad+col*(bw+gap),-y-row*(rowH+gap))
-                b:SetSize(bw,rowH)
+            for _,g in ipairs(groups)do
+                g.header:ClearAllPoints();g.header:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad,-y)
+                g.header:SetSize(width-2*pad,rowH)
+                y=y+rowH+gap
+                if g.open then
+                    for i,b in ipairs(g.rows)do
+                        local col,row=(i-1)%cols,math.floor((i-1)/cols)
+                        b:ClearAllPoints();b:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad+col*(bw+gap),-y-row*(rowH+gap))
+                        b:SetSize(bw,rowH)
+                    end
+                    y=y+math.ceil(#g.rows/cols)*(rowH+gap)+4
+                end
             end
-            y=y+math.ceil(#entries/cols)*(rowH+gap)+4
             note:ClearAllPoints();note:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad,-y)
             note:SetSize(width-2*pad,34);Style.ConstrainText(note,width-2*pad,34,10,true)
             y=y+38
@@ -385,7 +461,12 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
     end
     local function Select(index)
         if not canEdit() then return end
-        selected=index;Refresh();Reflow()
+        selected=index
+        if index then
+            local current=ResolveLayout()[index]
+            for _,g in ipairs(groups)do if g.name==current.group then g.open=true end end
+        end
+        Refresh();Reflow()
         if onChanged then onChanged()end
     end
     local function Assign(id)
@@ -403,6 +484,20 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
             if index then Select(index>0 and index or nil)end
         elseif mouse=="RightButton" then Select(nil)end
     end)
+    local byGroup={}
+    for _,name in ipairs(groupOrder)do
+        if name~="War Games" or Retail() then
+            local g={name=name,rows={},open=false}
+            g.header=Style.StudioAction(gallery,GroupLabel(g),nil,false)
+            g.header.label:SetJustifyH("LEFT")
+            g.header:SetScript("OnClick",function()
+                if not selected then return end
+                g.open=not g.open;Refresh();Reflow()
+                if onChanged then onChanged()end
+            end)
+            g.header:Hide();groups[#groups+1]=g;byGroup[name]=g
+        end
+    end
     for _,action in ipairs(actions)do
         if not action.retail or Retail() then
             local spec=action
@@ -413,7 +508,9 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
             b.icon=b:CreateTexture(nil,"ARTWORK");local aspect=Icon(b.icon,spec)
             b.icon:SetSize(21*aspect,21);b.icon:SetPoint("LEFT",b,"LEFT",7,0)
             b.wheelAction=spec;b:SetScript("OnClick",function()Assign(spec.id)end)
-            b:Hide();entries[#entries+1]=b
+            ns.Tooltips.Bind(b,function()return {title=L(spec.label),detail=not Available(spec) and L("This action is unavailable right now, but you can still assign it.") or nil}end,true)
+            b:Hide()
+            local g=byGroup[spec.group];g.rows[#g.rows+1]=b
         end
     end
     reset:SetScript("OnClick",function()
@@ -430,7 +527,9 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
         lastWidth,lastHeight=width,height;Reflow()
     end
     function E.Hide()
-        selected=nil;surface:Hide();gallery:Hide()
+        selected=nil
+        for _,g in ipairs(groups)do g.open=false end
+        surface:Hide();gallery:Hide()
     end
     return E
 end

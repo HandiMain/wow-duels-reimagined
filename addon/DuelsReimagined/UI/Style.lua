@@ -682,13 +682,16 @@ local PLATES = {
 }
 -- Studio artwork uses the already approved sculpted tournament plates.
 -- The icon atlas contains isolated decorative artwork, never baked UI text.
-function Style.StudioGlyph(parent,slot,size)
-    local tex=parent:CreateTexture(nil,"ARTWORK",nil,6)
+function Style.ApplyStudioGlyph(tex,slot)
     tex:SetTexture(PLATE_ROOT.."StudioDecor.png")
     local x,y=slot%4,math.floor(slot/4)
     tex:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
-    tex:SetSize(size,size)
     if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(tex) end
+end
+function Style.StudioGlyph(parent,slot,size)
+    local tex=parent:CreateTexture(nil,"ARTWORK",nil,6)
+    Style.ApplyStudioGlyph(tex,slot)
+    tex:SetSize(size,size)
     return tex
 end
 

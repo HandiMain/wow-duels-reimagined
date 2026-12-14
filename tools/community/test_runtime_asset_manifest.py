@@ -55,6 +55,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         if not lua:
             self.skipTest("Lua interpreter unavailable")
         subprocess.run([lua,"tools/community/check_action_wheel_runtime.lua"],cwd=ADDON.parents[1],check=True,text=True,capture_output=True)
+        subprocess.run([lua,"tools/community/check_action_wheel_dispatch.lua"],cwd=ADDON.parents[1],check=True,text=True,capture_output=True)
 
     def test_distribution_source_excludes_development_artifacts(self):
         # The installable source is addon/DuelsReimagined, not the repository.
