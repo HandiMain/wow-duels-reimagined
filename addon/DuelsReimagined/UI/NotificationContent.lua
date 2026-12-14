@@ -175,7 +175,16 @@ function C.Promotion(notice,latest)
     elseif num(a.peakRating) and b.rating>a.peakRating and b.peakRating==b.rating then context="New season rating peak!"
     elseif a.peakRank and not a.peakRank.provisional and a.peakRank.label==b.rank.label then context="Back to your season-best rank!" end
     return {id="promotion:"..row.id,kind="promotion",oldRank=copy(a.rank),newRank=copy(b.rank),
-        gain=row.delta,rating=b.rating,rankContext=context,placement=placement}
+        gain=row.delta,rating=b.rating,season=b.season,rankContext=context,placement=placement}
+end
+-- A stale queued promotion may still navigate, but cannot celebrate a
+-- different rank or season. Compare the canonical rank identity.
+function C.RankArrivalMatches(rank,season,display,displaySeason,currentSeason)
+    return type(rank)=="table" and type(display)=="table"
+        and type(season)=="number" and season>0 and season==displaySeason and season==currentSeason
+        and rank.provisional==false and display.provisional==false
+        and type(rank.name)=="string" and rank.name==display.name
+        and rank.division==display.division and rank.label==display.label
 end
 -- Pure visual policy: never modifies priority, evidence or queue lifetime.
 function C.Intensity(m)

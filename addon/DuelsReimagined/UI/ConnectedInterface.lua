@@ -4,6 +4,7 @@ local _,ns=...
 local C={};ns.ConnectedInterface=C
 local M,S=ns.Motion,ns.RuntimeSafety
 local root,highlight,flight,badge,trail,headGlow,arrivalRing,active,timer
+local rankFlight,rankBadge,highlightFill,highlightEdges
 local key={}
 local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local ART=MEDIA.."ProfileEffectGlow.tga"
@@ -86,6 +87,7 @@ local function ApplyLayer(layer)
     root:SetFrameStrata(layer);root:SetFrameLevel(1)
     highlight:SetFrameStrata(layer);highlight:SetFrameLevel(2)
     flight:SetFrameStrata(layer);flight:SetFrameLevel(3)
+    if rankFlight then rankFlight:SetFrameStrata(layer);rankFlight:SetFrameLevel(3) end
 end
 local function Build()
     if root then return end
@@ -93,8 +95,10 @@ local function Build()
     f:SetFrameStrata("FULLSCREEN_DIALOG");f:EnableMouse(false)
     local h=CreateFrame("Frame",nil,f);h:EnableMouse(false);h:Hide()
     local fill=h:CreateTexture(nil,"ARTWORK");fill:SetAllPoints(h);fill:SetColorTexture(1,.70,.29,.07)
+    highlightFill=fill;highlightEdges={}
     for i,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"})do
         local t=h:CreateTexture(nil,"OVERLAY");t:SetColorTexture(1,.76,.35,.85)
+        highlightEdges[i]=t
         if i<=2 then
             t:SetPoint(edge.."LEFT",h,edge.."LEFT",0,0);t:SetPoint(edge.."RIGHT",h,edge.."RIGHT",0,0);t:SetHeight(2)
         else
@@ -121,6 +125,42 @@ local function Build()
     f:SetScript("OnEvent",function()C.Cancel()end)
     if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Connected Interface",f) end
 end
+-- Separate lazy crest carrier prevents an achievement's mask/rim from
+-- leaking into a rank transition. Same overlay, path and animation key.
+local function RankCarrier(layer)
+    if not rankFlight then
+        local f=CreateFrame("Frame",nil,root);f:EnableMouse(false);f:Hide()
+        local t=f:CreateTexture(nil,"ARTWORK");t:SetPoint("CENTER",f,"CENTER")
+        rankFlight,rankBadge=f,t
+    end
+    rankFlight:SetFrameStrata(layer);rankFlight:SetFrameLevel(3)
+    return rankFlight,rankBadge
+end
+local function Palette(color)
+    local r,g,b
+    if type(color)=="table" then
+        r,g,b=color[1],color[2],color[3]
+        if not Number(r) or not Number(g) or not Number(b)
+            or r<0 or r>1 or g<0 or g>1 or b<0 or b>1 then r=nil end
+    end
+    if r then
+        for _,pair in ipairs(trail)do
+            pair.glow:SetVertexColor(r,g,b,1)
+            pair.core:SetVertexColor(.35+.65*r,.35+.65*g,.35+.65*b,1)
+        end
+        headGlow:SetVertexColor(r,g,b,1);arrivalRing:SetVertexColor(r,g,b,1)
+        highlightFill:SetColorTexture(r,g,b,.07)
+        for _,t in ipairs(highlightEdges)do t:SetColorTexture(r,g,b,.85)end
+    else
+        -- Exact approved achievement palette, reset on every new effect.
+        for _,pair in ipairs(trail)do
+            pair.glow:SetVertexColor(1,.59,.13,1);pair.core:SetVertexColor(1,.88,.53,1)
+        end
+        headGlow:SetVertexColor(1,.72,.25,1);arrivalRing:SetVertexColor(1,.78,.34,1)
+        highlightFill:SetColorTexture(1,.70,.29,.07)
+        for _,t in ipairs(highlightEdges)do t:SetColorTexture(1,.76,.35,.85)end
+    end
+end
 function C.Cancel()
     active=nil;M.Stop(key)
     local old=timer;timer=nil
@@ -129,6 +169,7 @@ function C.Cancel()
         root:UnregisterAllEvents();root:Hide()
         highlight:Hide();highlight:ClearAllPoints()
         flight:Hide();flight:ClearAllPoints()
+        if rankFlight then rankFlight:Hide();rankFlight:ClearAllPoints() end
         for _,pair in ipairs(trail)do
             pair.glow:Hide();pair.glow:ClearAllPoints()
             pair.core:Hide();pair.core:ClearAllPoints()
@@ -181,27 +222,28 @@ local function Draw(a,p)
     if a.travel and p<FLIGHT_END then
         local t=p/FLIGHT_END
         local x,y=Arc(a,t)
-        local size=42+10*math.sin(math.pi*t)
+        local size=(a.rank and 52 or 42)+10*math.sin(math.pi*t)
+        local carrier=a.carrier
         DrawTrail(a,t,1)
         PlaceLight(headGlow,x,y,size*2.35,.88)
         arrivalRing:Hide()
-        flight:ClearAllPoints();flight:SetPoint("CENTER",root,"BOTTOMLEFT",x,y);flight:SetSize(size,size)
-        flight:SetAlpha(1);flight:Show()
+        carrier:ClearAllPoints();carrier:SetPoint("CENTER",root,"BOTTOMLEFT",x,y);carrier:SetSize(size,size)
+        carrier:SetAlpha(1);carrier:Show()
     else
-        flight:Hide()
+        if a.carrier then a.carrier:Hide() end
         local q=a.travel and (p-FLIGHT_END)/(1-FLIGHT_END) or p
         if a.travel then
             -- The tail dissolves into the actual destination rather than
             -- disappearing in the same frame as the travelling emblem.
             DrawTrail(a,1,math.max(0,1-q*2.8))
-            local landingSize=math.min(112,math.max(48,a.icon.w*.85))
+            local landingSize=math.min(a.prestige and 148 or 112,math.max(48,a.icon.w*(a.prestige and 1.05 or .85)))
             PlaceLight(headGlow,a.x1,a.y1,landingSize*(1+.45*q),.95*(1-q)^2)
             PlaceLight(arrivalRing,a.x1,a.y1,landingSize*(.65+q*.85),.82*(1-q))
         end
         highlight:SetAlpha((1-q)*.95);highlight:Show()
     end
 end
-local function Start(source,resolve,paint)
+local function Start(source,resolve,paint,appearance)
     C.Cancel()
     if not Safe() then return false end
     local row,r,i,screen=Target(resolve)
@@ -212,7 +254,10 @@ local function Start(source,resolve,paint)
     if reduced and (not C_Timer or type(C_Timer.NewTimer)~="function") then return false end
     Build()
     ApplyLayer(layer)
-    local a={resolve=resolve,row=row,rect=r,icon=i,layer=layer}
+    local rank=type(appearance)=="table" and appearance.rank==true
+    Palette(rank and appearance.color or nil)
+    local a={resolve=resolve,row=row,rect=r,icon=i,layer=layer,rank=rank,
+        prestige=rank and appearance.prestige==true}
     active=a
     highlight:SetAllPoints(row)
     root:RegisterEvent("PLAYER_REGEN_DISABLED");root:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -238,7 +283,10 @@ local function Start(source,resolve,paint)
             -- Keep the visible tail long enough on long routes, yet broad
             -- enough to extend outside the badge even for short journeys.
             a.tail=Clamp(300/math.max(1,dist),.20,.92)
-            paint(badge,flight)
+            local carrier,art=flight,badge
+            if rank then carrier,art=RankCarrier(layer) end
+            a.carrier=carrier
+            paint(art,carrier)
         end
     end
     Draw(a,0)
@@ -248,9 +296,9 @@ local function Start(source,resolve,paint)
     end,"Connected Interface")
     return true
 end
-function C.Play(source,resolve,paint)
+function C.Play(source,resolve,paint,appearance)
     if type(resolve)~="function" then return false end
-    local ok,result=pcall(Start,source,resolve,paint)
+    local ok,result=pcall(Start,source,resolve,paint,appearance)
     if not ok then Failed();return false end
     return result
 end

@@ -21,6 +21,8 @@ local function Frame(parent)
     for _,k in ipairs({"SetAllPoints","EnableMouse","SetPoint","SetHeight","SetWidth",
         "SetBlendMode","SetColorTexture","SetVertexColor","ClearAllPoints"})do f[k]=function()end end
     function f:SetTexture(v)self.asset=v end
+    function f:SetVertexColor(r,g,b)self.tint={r,g,b}end
+    function f:SetColorTexture(r,g,b,a)self.tint={r,g,b,a}end
     function f:SetSize(w,h)self.w,self.h=w,h end
     function f:SetAlpha(a)self.alpha=a end
     function f:GetFrameLevel()return self.level or 1 end
@@ -106,6 +108,38 @@ assert(errors==1 and not tick and C.GetDiagnosticResources().active==0)
 src.visible=false;assert(not C.CaptureSource(src))
 idle=false;assert(not C.Play(source,Resolve,Paint))
 print("Connected Interface: PASS (scale, exact visible target, completion, cancellation, reduced motion, stale timer, failure cleanup)")
+idle=true
+local function RankPaint(t) t:SetTexture("rank-test");t:Show() end
+local function Glow()
+    for _,t in ipairs(textures)do
+        if t.asset and t.asset:find("ProfileEffectGlow.tga",1,true) then return t end
+    end
+end
+assert(C.Play(source,Resolve,RankPaint,{rank=true,color={.45,.79,1},prestige=true}))
+local rankAllocated=#textures
+assert(rankAllocated==allocated+1 and Glow().tint[1]==.45 and Glow().tint[3]==1)
+tick(nil,.4);assert(Count("ProfileEffectGlow.tga")>=10)
+C.Cancel();assert(not tick and Count("ProfileEffectGlow.tga")==0)
+assert(C.Play(source,Resolve,RankPaint,{rank=true,color={1,.65,.28}}))
+assert(#textures==rankAllocated and Glow().tint[3]==.28)
+C.Cancel()
+assert(C.Play(source,Resolve,Paint) and Glow().tint[1]==1 and Glow().tint[2]==.59 and Glow().tint[3]==.13)
+assert(#textures==rankAllocated)
+C.Cancel()
+reduced=true
+assert(C.Play(source,Resolve,RankPaint,{rank=true,color={.45,.79,1}}) and not tick)
+assert(#textures==rankAllocated and Count("ProfileEffectGlow.tga")==0)
+C.Cancel();reduced=false
+assert(loadfile("addon/DuelsReimagined/UI/NotificationContent.lua"))("DuelsReimagined",ns)
+local match=ns.NotificationContent.RankArrivalMatches
+local earned={name="Duelist",division=4,label="Duelist IV",provisional=false}
+assert(match(earned,2,earned,2,2))
+assert(not match(earned,2,earned,1,2))
+assert(not match(earned,2,earned,2,3))
+assert(not match(earned,2,{name="Duelist",division=3,label="Duelist III",provisional=false},2,2))
+assert(not match(earned,2,{name="Unranked",provisional=true},2,2))
+assert(not match(earned,nil,earned,2,2))
+print("Connected rank: PASS (rank palette, gold reset, separate reusable crest, reduced motion and season/division identity)")
 
 -- Phase 2: exercise the actual private title and collections page owners,
 -- including the recycled target, filters and locked-sample distinction.
