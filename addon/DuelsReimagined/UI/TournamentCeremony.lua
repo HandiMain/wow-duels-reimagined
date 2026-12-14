@@ -17,16 +17,18 @@ local function Read(fn,...)
     local ok,v=pcall(fn,...);if ok then return ns.RuntimeSafety.Plain(v) end
 end
 local function Now()return Read(GetServerTime)end
-local function Safe()
-    if not ns.Client.IsSupported() or not C_Timer or type(C_Timer.NewTimer)~="function" or Read(InCombatLockdown)~=false or Read(UnitAffectingCombat,"player")~=false
-        or Read(IsInInstance)~=false or ns.EditMode and ns.EditMode.IsActive()
-        or ns.ShowdownUI and ns.ShowdownUI.IsActive()
-        or ns.SpectatorBroadcast and ns.SpectatorBroadcast.IsLive() then return false end
+local function Block(preview)
+    if not ns.Client.IsSupported() or not C_Timer or type(C_Timer.NewTimer)~="function" then return "Preview unavailable" end
+    if Read(InCombatLockdown)~=false or Read(UnitAffectingCombat,"player")~=false then return "Finish combat before opening Duels." end
+    if not preview and Read(IsInInstance)~=false then return "Tournament ceremony requires an outdoor zone." end
+    if ns.EditMode and ns.EditMode.IsActive() then return "Finish editing your layout first." end
+    if ns.ShowdownUI and ns.ShowdownUI.IsActive() then return "Close the Showdown preview first." end
+    if ns.SpectatorBroadcast and ns.SpectatorBroadcast.IsLive() then return "Leave War Games spectating first." end
     local d=ns.DuelDetection.GetSnapshot()
-    if not d or d.state~="idle" or d.active or d.challenge then return false end
-    if ns.DuelResult and ns.DuelResult.BlocksNotifications() then return false end
-    return true
+    if not d or d.state~="idle" or d.active or d.challenge then return "Duel detector is not idle. Finish any duel or challenge first." end
+    if ns.DuelResult and ns.DuelResult.BlocksNotifications() then return "Wait for the current duel result." end
 end
+local function Safe(preview)return Block(preview)==nil end
 local function Cancel(t)if t then t:Cancel()end end
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(w,h)
@@ -143,6 +145,25 @@ local function OpenArchive(event)
     if not ns.Navigation or not ns.Navigation.SelectKey("tournaments","champions") then return end
     if event and ns.TournamentUI and ns.TournamentUI.OpenResult then ns.TournamentUI.OpenResult(event) end
 end
+local function EnsureDriver()
+    if driver then return end
+    driver=CreateFrame("Frame")
+    driver:SetScript("OnEvent",function(_,e,unit)
+        if e=="PLAYER_REGEN_DISABLED" or e=="PLAYER_LEAVING_WORLD" or e=="PLAYER_ENTERING_WORLD" then
+            if e~="PLAYER_REGEN_DISABLED" then pending=nil;Cancel(retry);retry=nil end
+            Close();if not pending then Listen(false)end
+        elseif e=="PLAYER_REGEN_ENABLED" then if pending then Pump()end
+        elseif e=="UI_SCALE_CHANGED" or e=="DISPLAY_SIZE_CHANGED" then Layout()
+        elseif current and parts then
+            -- Never keep a stale model of a recycled or invisible player.
+            for _,row in ipairs({parts.winner,parts.runner})do
+                if row.unit and (e=="NAME_PLATE_UNIT_REMOVED" and unit==row.unit or Read(UnitGUID,row.unit)~=row.guid or Read(UnitIsVisible,row.unit)~=true)then
+                    ClearModel(row);SetModelAlpha(row)
+                end
+            end
+        end
+    end)
+end
 local function Build()
     if root then return end
     root=CreateFrame("Frame","DuelsReimaginedTournamentCeremony",UIParent)
@@ -200,22 +221,7 @@ local function Build()
     parts.close:SetScript("OnClick",Close)
     parts.source=Label(root,395,854,882,31,16,C.muted)
     root:SetScript("OnHide",ClearVisual)
-    driver=CreateFrame("Frame")
-    driver:SetScript("OnEvent",function(_,e,unit)
-        if e=="PLAYER_REGEN_DISABLED" or e=="PLAYER_LEAVING_WORLD" or e=="PLAYER_ENTERING_WORLD" then
-            if e~="PLAYER_REGEN_DISABLED" then pending=nil;Cancel(retry);retry=nil end
-            Close();if not pending then Listen(false)end
-        elseif e=="PLAYER_REGEN_ENABLED" then if pending then Pump()end
-        elseif e=="UI_SCALE_CHANGED" or e=="DISPLAY_SIZE_CHANGED" then Layout()
-        elseif current and parts then
-            -- Never keep a stale model of a recycled or invisible player.
-            for _,row in ipairs({parts.winner,parts.runner})do
-                if row.unit and (e=="NAME_PLATE_UNIT_REMOVED" and unit==row.unit or Read(UnitGUID,row.unit)~=row.guid or Read(UnitIsVisible,row.unit)~=true)then
-                    ClearModel(row);SetModelAlpha(row)
-                end
-            end
-        end
-    end)
+    EnsureDriver()
 end
 local function Date(stamp)
     return ns.Localization.Date and ns.Localization.Date("%b %d, %Y",stamp) or Tr("Date unavailable")
@@ -254,7 +260,7 @@ local function Remember(id)
     return true
 end
 local function Show(model)
-    if not Safe() then return false end
+    if not Safe(model.scope=="SIMULATED") then return false end
     Build();if current then Close()end
     local owner={model=model};current=owner;Layout()
     local me=ns.Group.ReadPlayerIdentity("player")
@@ -299,8 +305,8 @@ Pump=function()
 end
 local function Offer(m)
     local n=Now()
-    if not m or m.scope=="SIMULATED" or type(n)~="number" or n<m.finishedAt or n-m.finishedAt>120 or not Remember(m.id) then return false end
-    Build();pending=m;Listen(true);Pump();return true
+    if not C_Timer or type(C_Timer.NewTimer)~="function" or not m or m.scope=="SIMULATED" or type(n)~="number" or n<m.finishedAt or n-m.finishedAt>120 or not Remember(m.id) then return false end
+    EnsureDriver();pending=m;Listen(true);Pump();return true
 end
 function A.OfferArchive(event)
     return Offer(D.FromArchive(event))
@@ -309,13 +315,15 @@ function A.OfferPublic(model,scope)
     return Offer(D.Public(model,scope))
 end
 function A.Replay(event)
-    if pending or current and current.model.scope~="SIMULATED" or not Safe() then return false,"Finish your current activity first." end
+    if pending or current and current.model.scope~="SIMULATED" then return false,"Finish your current activity first." end
+    local why=Block();if why then return false,why end
     local m=D.FromArchive(event)
     if not m then return false,"Finalized tournament unavailable." end
     m.replay=true;return Show(m)
 end
 function A.Preview()
-    if pending or current and current.model.scope~="SIMULATED" or not Safe() then return false,"Finish your current activity first." end
+    if pending or current and current.model.scope~="SIMULATED" then return false,"Finish your current activity first." end
+    local why=Block(true);if why then return false,why end
     local me=ns.Group.ReadCompetitiveIdentity("player");local other=ns.Group.ReadCompetitiveIdentity("target")
     local n=Now();if not me or type(n)~="number" then return false,"Preview unavailable" end
     if other and other.guid==me.guid then other=nil end
