@@ -82,6 +82,7 @@ Core\TournamentRegistration.lua
 Core\TournamentBracket.lua
 Core\TournamentGameplay.lua
 Core\TournamentSession.lua
+Core\TournamentCeremonyData.lua
 Core\TournamentSpectator.lua
 Core\TournamentLobby.lua
 Core\CommunitySharing.lua
@@ -152,6 +153,7 @@ UI\PreparationUI.lua
 UI\VersusClash.lua
 UI\DuelCountdown.lua
 UI\DuelResult.lua
+UI\TournamentCeremony.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua
 UI\LayoutRecovery.lua

@@ -234,6 +234,8 @@ local function ObservedUnit(guid,showdown,spectating,skip)
     end
     return found or (spectating and VisibleUnit(guid,skip) or nil)
 end
+-- Ceremony models reuse this exact identity resolver, once per reveal.
+function B.ResolveObservedPlayer(guid) return ObservedUnit(guid,false,true) end
 local function ObservedScope(m)
     return m.scope=="PRIVATE_TEST" or m.scope=="TOURNAMENT" or m.scope=="SHOWDOWN" or m.scope=="OBSERVED" or m.scope=="PUBLIC_SPECTATOR"
 end

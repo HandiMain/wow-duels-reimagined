@@ -113,6 +113,14 @@ Register("spectate stop","Competition","Stop watching or testing.",function()
     if ns.TournamentHUD.CancelLocalSpectator() then ns.DuelHUD.Refresh() end
 end)
 
+Register("finale test","Competition","Preview the tournament awards ceremony.",function()
+    if not SafeOpen() then return end
+    local ok,why=ns.TournamentCeremony.Preview()
+    if not ok then Tell(L(why or "Preview unavailable")) end
+end)
+Register("finale stop","Competition","Close the temporary ceremony preview.",function()
+    ns.TournamentCeremony.StopPreview()
+end)
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
 Register("wargames","Competition","Open War Games.",Page("wargames","player"),function()return ns.Client.IsRetail() end)
 Register("hud","Interface","Toggle the Duel HUD.",function()

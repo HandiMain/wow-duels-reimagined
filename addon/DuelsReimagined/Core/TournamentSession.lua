@@ -671,8 +671,10 @@ local function Receive(body,channel,sender)
                     if v.finishedAt then
                         local saved,message=active.engine.SaveFinalArchive(v)
                         active.receipt=message
-                        if saved and message=="Completed tournament saved." and ns.Notifications and ns.Notifications.CheckTournamentAwards then
-                            ns.Notifications.CheckTournamentAwards(v.saved.checkpoint.ad.id)
+                        if saved and message=="Completed tournament saved." then
+                            local event=v.saved.checkpoint.ad.id
+                            if ns.Notifications and ns.Notifications.CheckTournamentAwards then ns.Notifications.CheckTournamentAwards(event) end
+                            if ns.TournamentCeremony then ns.TournamentCeremony.OfferArchive(event) end
                         end
                         if not archiveOnly then
                             active.progress=v;ReconcileSeat()
@@ -854,8 +856,9 @@ function L.Command(command)
         elseif command=="finalize" then
             local before=d.PrivateAdvisory()
             local ok=d.PrivateFinalize();Changed()
-            if ok and before and ns.Notifications and ns.Notifications.CheckTournamentAwards then
-                ns.Notifications.CheckTournamentAwards(before.id)
+            if ok and before then
+                if ns.Notifications and ns.Notifications.CheckTournamentAwards then ns.Notifications.CheckTournamentAwards(before.id) end
+                if ns.TournamentCeremony then ns.TournamentCeremony.OfferArchive(before.id) end
             end
             return not not ok,ok and "Tournament results saved." or "Final result and exact finalist acknowledgements required."
         elseif command=="history" then
