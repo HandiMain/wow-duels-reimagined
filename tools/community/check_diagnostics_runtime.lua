@@ -588,8 +588,10 @@ do
     ns.Search=nil;ns.Options=nil
     local private="PrivateCharacter-Realm SECRET_CHAT C:\\Users\\PrivateUser\\"
     local message="Interface/AddOns/DuelsReimagined/UI/Search.lua:116: unexpected symbol near 'do' "..private
+    E.Observe("profile_request")
     D.Record("Native Lua error",message)
     D.Record("Native Lua error",message)
+    D.Record("ADDON_ACTION_BLOCKED","Show()\nInterface/AddOns/DuelsReimagined/UI/DuelHUD.lua:42:",1,"Show()")
     E.Observe("profile_no_reply")
     E.Observe(private)
     local result=D.Run()
@@ -597,6 +599,10 @@ do
     Check(D.IsShareReport(report),"V6 generated report validates")
     Check(report:find("Support Report | v7",1,true),"V7 header")
     Check(report:find("Incident sites | ",1,true),"allowlisted incident call sites")
+    Check(report:find("Incident activity | ",1,true) and report:find("profile_request@",1,true),"incident context retained")
+    Check(report:find("Show | profile_request",1,true),"protected action and prior non-incident activity")
+    Check(E.ValidateIncidentTrace("blocked~protected_call~world~UI/DuelHUD.lua:42~Show~true~profile_request@0"),"safe incident trace")
+    Check(not E.ValidateIncidentTrace("blocked~protected_call~world~UI/DuelHUD.lua:42~PrivateCharacter~true~profile_request@0"),"private incident action rejected")
     Check(report:find("Environment | locale | ",1,true),"explicit client context")
     Check(report:find("Evidence limits | ",1,true),"collector coverage counters")
     Check(not D.IsShareReport((report:gsub("Environment | locale | [%w_]+","Environment | locale | PrivateCharacter"))),"unknown locale rejected")
@@ -618,6 +624,7 @@ do
     local events=0
     for _,line in ipairs(rows)do if line:match("^Event | ")then events=events+1 end end
     Check(events<=64 and events>0 and E.ValidateLines(rows,1,#rows),"bounded event sequence")
+    Check(table.concat(rows,"\n"):match("event_evictions=[1-9]"),"evictions disclosed")
     InCombatLockdown=function()return true end
     Check(not E.OpenFallback(),"emergency report refuses combat")
     InCombatLockdown=function()return false end

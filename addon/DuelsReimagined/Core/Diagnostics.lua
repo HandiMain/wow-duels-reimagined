@@ -1080,13 +1080,13 @@ function D.IsShareReport(value)
             if not v6 or developerSeen or not ns.DeveloperEvidence then return false end
             local ending=i+1
             while ending<=#lines and lines[ending]:sub(1,#HISTORY_PREFIX)~=HISTORY_PREFIX do ending=ending+1 end
-            if not ns.DeveloperEvidence.ValidateLines(lines,i,ending-1) then return false end
+            if not ns.DeveloperEvidence.ValidateLines(lines,i,ending-1,not v7) then return false end
             developerSeen=true;developerEnd=ending-1
         else
         if lines[i]:sub(1,#HISTORY_PREFIX)==HISTORY_PREFIX then
             if v6 and not developerSeen then return false end
             local S=ns.Settings
-            if S and S.ValidateDiagnosticHistoryShare then return S.ValidateDiagnosticHistoryShare(lines,i,v5) end
+            if S and S.ValidateDiagnosticHistoryShare then return S.ValidateDiagnosticHistoryShare(lines,i,v5,v7) end
             return lines[i]==HISTORY_PREFIX.."unavailable" and ((not v5 and i==#lines) or (v5 and i==#lines-1 and lines[i+1]=="Recent technical sequences: 0"))
         end
         local id,detail=lines[i]:match("^Technical | (.-) | (.+)$")

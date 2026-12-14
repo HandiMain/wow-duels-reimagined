@@ -206,7 +206,7 @@ local function Flag(v)
 end
 local flags=Set("true false unknown")
 local phases=Set("loading addon_loaded logged_in world")
-local eventKeys=Set("startup_begin addon_loaded player_login entering_world scan_complete scan_issues protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
+local eventKeys=Set("startup_begin addon_loaded player_login entering_world combat_enter combat_leave scan_complete scan_issues protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
 for key in ([[duel_observed duel_unobserved duel_conflict discovery_attempt discovery_compatible discovery_incompatible discovery_no_reply discovery_send_refused rank_candidate rank_agreement_timeout rank_missing_evidence rank_epoch_mismatch rank_observation_refused rank_saved rank_store_failed tournament_sync_complete tournament_sync_timeout tournament_sync_rejected tournament_send_refused showdown_archive_saved showdown_archive_failed profile_request profile_refused profile_reply profile_no_reply review_submitted review_received review_interrupted review_refused review_conflict recorder_saved recorder_save_failed recorder_incomplete]]):gmatch("%S+")do eventKeys[key]=true end
 local errorKinds=Set("lua_warning native_error external_error blocked forbidden check_error")
 local errorTypes=Set("syntax nil_value secret_value protected_call other unknown")
@@ -225,6 +225,7 @@ local function Elapsed()
     end
     return "unknown"
 end
+local function ValidElapsed(v)return v=="unknown" or Num(v,0,604800000) end
 local serial=0
 local function Step()
     serial=math.min(1000000000,serial+1);return serial
@@ -233,9 +234,9 @@ function E.Observe(key)
     if not Enum(key,eventKeys) then return end
     local last=ring[#ring]
     if last and last.key==key and last.phase==phase then
-        last.count=math.min(1000000,last.count+1);last.seq=Step();return
+        last.count=math.min(1000000,last.count+1);last.seq=Step();last.elapsed=Elapsed();return
     end
-    ring[#ring+1]={key=key,phase=phase,seq=Step(),count=1}
+    ring[#ring+1]={key=key,phase=phase,seq=Step(),count=1,elapsed=Elapsed()}
     if #ring>MAX_EVENTS then table.remove(ring,1);eventEvictions=math.min(1000000000,eventEvictions+1) end
 end
 E.Observe("startup_begin")
@@ -268,6 +269,36 @@ local function Sites(value)
     end
     return #out>0 and table.concat(out,",") or "unavailable"
 end
+local incidentEvents=Set("protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
+local function RecentActivity()
+    local items,prior={},"unknown"
+    for i=#ring,1,-1 do
+        local v=ring[i]
+        if not incidentEvents[v.key] then
+            if prior=="unknown" then prior=v.key end
+            table.insert(items,1,v.key.."@"..v.elapsed)
+            if #items>=5 then break end
+        end
+    end
+    return #items>0 and table.concat(items,",") or "unavailable",prior
+end
+local function ValidActivity(v)
+    if v=="unavailable" then return true end
+    local items={}
+    for part in v:gmatch("[^,]+")do
+        local key,stamp=part:match("^([%w_]+)@(%w+)$")
+        if not key or not eventKeys[key] or incidentEvents[key] or not ValidElapsed(stamp) or #items>=5 then return false end
+        items[#items+1]=part
+    end
+    return #items>0 and table.concat(items,",")==v
+end
+function E.ValidateIncidentTrace(value)
+    value=Plain(value)
+    if type(value)~="string" or #value>600 then return false end
+    local kind,class,stage,site,action,combat,activity=value:match("^([%w_]+)~([%w_]+)~([%w_]+)~([%w_/%-%.:]+)~([%w_]+)~(%w+)~(.+)$")
+    return kind and errorKinds[kind] and errorTypes[class] and phases[stage] and ValidLocation(site)
+        and (action=="unknown" or actions[action]) and flags[combat] and ValidActivity(activity) or false
+end
 function E.ClearIncidents()
     errors={};errorEvictions=0
 end
@@ -284,8 +315,8 @@ function E.RecordIncident(kind,message,amount,action)
     amount=Int(amount,1,1000000) and amount or 1
     local elapsed=category=="external_error" and "unknown" or Elapsed()
     local combat=category=="external_error" and "unknown" or Flag(Call(InCombatLockdown))
-    local prior=ring[#ring]
-    local previousEvent=category~="external_error" and prior and prior.key or "unknown"
+    local activity,previousEvent=RecentActivity()
+    if category=="external_error" then activity,previousEvent="unavailable","unknown" end
     local lower=value:lower()
     local class=(category=="blocked" or category=="forbidden") and "protected_call"
         or (lower:find("unexpected symbol",1,true) or lower:find("syntax error",1,true) or lower:find("unfinished string",1,true)) and "syntax"
@@ -295,18 +326,25 @@ function E.RecordIncident(kind,message,amount,action)
     local seq=Step()
     for i,item in ipairs(errors)do
         if item.kind==category and item.site==source and item.class==class and item.phase==phase and item.sites==sites and item.action==action then
-            item.count=math.min(1000000,item.count+amount);item.last=seq;item.lastTime=elapsed;item.combat=combat;item.previousEvent=previousEvent
+            item.count=math.min(1000000,item.count+amount);item.last=seq;item.lastTime=elapsed;item.combat=combat;item.previousEvent=previousEvent;item.activity=activity
             table.remove(errors,i);errors[#errors+1]=item;return
         end
     end
-    errors[#errors+1]={kind=category,site=source,class=class,phase=phase,count=amount,first=seq,last=seq,sites=sites,action=action,firstTime=elapsed,lastTime=elapsed,combat=combat,previousEvent=previousEvent}
+    errors[#errors+1]={kind=category,site=source,class=class,phase=phase,count=amount,first=seq,last=seq,sites=sites,action=action,firstTime=elapsed,lastTime=elapsed,combat=combat,previousEvent=previousEvent,activity=activity}
+    -- Only new groups are persisted; reuse the character-scoped seven-day
+    -- technical history and its opt-out rather than creating another store.
+    local S=ns.Settings
+    if S and S.RecordDiagnosticTrace then
+        local trace=table.concat({category,class,phase,source,action,combat,activity},"~")
+        if E.ValidateIncidentTrace(trace) then pcall(S.RecordDiagnosticTrace,"incident",trace) end
+    end
     if #errors>MAX_ERRORS then table.remove(errors,1);errorEvictions=math.min(1000000000,errorEvictions+1) end
 end
 -- Before Diagnostics.lua exists, capture only the native warning event.
 -- DiagnosticAudit remains the sole owner of optional native error capture.
 if type(CreateFrame)=="function" then
     local f=CreateFrame("Frame")
-    for _,event in ipairs({"ADDON_LOADED","PLAYER_LOGIN","PLAYER_ENTERING_WORLD","LUA_WARNING"})do
+    for _,event in ipairs({"ADDON_LOADED","PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","LUA_WARNING"})do
         pcall(f.RegisterEvent,f,event)
     end
     f:SetScript("OnEvent",function(self,event,arg)
@@ -316,6 +354,8 @@ if type(CreateFrame)=="function" then
             phase="logged_in";E.Observe("player_login");self:UnregisterEvent(event)
         elseif event=="PLAYER_ENTERING_WORLD" then
             phase="world";E.Observe("entering_world")
+        elseif event=="PLAYER_REGEN_DISABLED" then E.Observe("combat_enter")
+        elseif event=="PLAYER_REGEN_ENABLED" then E.Observe("combat_leave")
         elseif event=="LUA_WARNING" and not ns.Diagnostics then
             arg=Plain(arg)
             if type(arg)=="string" and arg:lower():find("duelsreimagined",1,true) then
@@ -342,8 +382,7 @@ local environmentEnums={
 }
 local environmentLimits={fps=1000,home_ms=600000,world_ms=600000,width=32768,height=32768,ui_scale_milli=10000,session_ms=604800000,class_id=100,level=1000}
 local prefKeys=Set("reduceMotion autoPeekMoving showTooltips showGameMenuButton showInCompartment diagnosticHistoryEnabled showFeatureHints duelHUDEnabled notificationEnabled matchFont menuScale fontScale duelHUDScale duelHUDOpacity minimapSize minimapTransparency widgetSize widgetTransparency spectatorCardScale spectatorCardSpacing spectatorScoreScale")
-local auditKeys=Set("registered saved missing_defaults normalized type_mismatch unavailable legacy_account_copies")
-local function ValidElapsed(v)return v=="unknown" or Num(v,0,604800000) end
+local auditKeys=Set("registered scalar_checked saved missing_defaults normalized type_mismatch unavailable legacy_account_copies modified")
 local function EnvironmentValid(k,v)
     return (environmentEnums[k] and environmentEnums[k][v]) or (environmentLimits[k] and (v=="unknown" or Num(v,0,environmentLimits[k])))
 end
@@ -418,11 +457,21 @@ local function ValidLine(line)
         and (action=="unknown" or actions[action]) and (prior=="unknown" or eventKeys[prior]) end
     local sid,sites=line:match("^Incident sites | (%d+) | ([%w_/%-%.:,]+)$")
     if sid then return Num(sid,1,1000000000) and ValidSites(sites) end
+    local aid,activity=line:match("^Incident activity | (%d+) | (.+)$")
+    if aid then return Num(aid,1,1000000000) and ValidActivity(activity) end
+    if line=="Evidence units: incident/session times ms; numeric preferences and UI scale thousandths; cached error context unknown." then return true end
     local env,val=line:match("^Environment | ([%w_]+) | ([%w_]+)$")
     if env then return EnvironmentValid(env,val) end
     local pk,scope,pv=line:match("^Preference | (%w+) | (%w+) | ([%w_]+)$")
     if pk then return prefKeys[pk] and (scope=="account" or scope=="character" or scope=="fixed")
         and (flags[pv] or Num(pv,0,1000000)) end
+    local ck,cs,cv=line:match("^Preference change | (%w+) | (%w+) | ([%w_]+)$")
+    if ck then
+        local S=ns.Settings
+        local kind,scope
+        if S and S.GetDiagnosticPreferenceType then kind,scope=S.GetDiagnosticPreferenceType(ck) end
+        return scope==cs and ((kind=="boolean" and (cv=="true" or cv=="false")) or (kind=="number" and Num(cv,0,1000000)))
+    end
     local ak,av=line:match("^Preference audit | ([%w_]+) | (%d+)$")
     if ak then return auditKeys[ak] and Num(av,0,1000000) end
     local ev,er,om=line:match("^Evidence limits | event_evictions=(%d+) | error_evictions=(%d+) | omitted_rows=(%d+)$")
@@ -438,11 +487,12 @@ local function ValidLine(line)
     return line=="Peer delivery: NOT OBSERVED by transport counters" or line=="Evidence coverage: unavailable"
 end
 local HEADER="Developer evidence (structured):"
-function E.ValidateLines(lines,first,last)
-    if type(lines)~="table" or lines[first]~=HEADER or last-first<1 or last-first>MAX_EXPORT then return false end
+function E.ValidateLines(lines,first,last,legacy)
+    if type(lines)~="table" or lines[first]~=HEADER or last-first<1 or last-first>(legacy and 180 or MAX_EXPORT) then return false end
     local seen={}
     for i=first+1,last do
         if not ValidLine(lines[i]) or seen[lines[i]] then return false end
+        if legacy and (lines[i]:match("^Incident ") or lines[i]:match("^Environment ") or lines[i]:match("^Preference ") or lines[i]:match("^Evidence units:") or lines[i]:match("^Evidence limits")) then return false end
         seen[lines[i]]=true
     end
     return true
@@ -488,7 +538,9 @@ function E.Collect()
         local v=errors[i]
         Add(table.concat({"Incident context",v.first,v.combat,v.firstTime,v.lastTime,v.action,v.previousEvent}," | "))
         Add(table.concat({"Incident sites",v.first,v.sites}," | "))
+        Add(table.concat({"Incident activity",v.first,v.activity}," | "))
     end
+    Add("Evidence units: incident/session times ms; numeric preferences and UI scale thousandths; cached error context unknown.")
     local function Env(k,v)
         if not EnvironmentValid(k,v) then v="unknown" end
         Add("Environment | "..k.." | "..v)
@@ -525,6 +577,9 @@ function E.Collect()
     if type(audit)=="table" then
         for _,k in ipairs(SortedKeys(auditKeys))do
             if Int(audit[k],0,1000000) then Add("Preference audit | "..k.." | "..audit[k]) end
+        end
+        for _,v in ipairs(type(audit.changed)=="table" and audit.changed or {})do
+            Add(table.concat({"Preference change",v.key,v.scope,v.value}," | "))
         end
     end
     for _,k in ipairs(SortedKeys(prefKeys))do

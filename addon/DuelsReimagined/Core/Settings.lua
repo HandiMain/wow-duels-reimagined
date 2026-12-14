@@ -618,9 +618,15 @@ local function ValidSavedReview(store,id,item)
 end
 -- Scalar preference audit only. Account copies can be intentionally retained
 -- by migration; report their count without treating them as corruption.
+function Settings.GetDiagnosticPreferenceType(key)
+    local scope=preferenceScopes[key]
+    if scope~="account" and scope~="character" then return nil end
+    local ok,default=pcall(Settings.GetDefault,key)
+    if ok and (type(default)=="boolean" or type(default)=="number") then return type(default),scope end
+end
 function Settings.GetDiagnosticPreferenceAudit()
-    local out={registered=0,saved=0,missing_defaults=0,normalized=0,type_mismatch=0,unavailable=0,legacy_account_copies=0}
-    if not characterPreferencesLoaded then out.unavailable=1;return out end
+    local out={registered=0,scalar_checked=0,saved=0,missing_defaults=0,normalized=0,type_mismatch=0,unavailable=0,legacy_account_copies=0,modified=0,changed={}}
+    if not characterPreferencesLoaded or characterStatus=="root_unreadable" or characterStatus=="schema_unreadable" or characterStatus=="account_unreadable" then out.unavailable=1;return out end
     local a,c=Account(false),Character()
     for key,scope in pairs(preferenceScopes)do
         if scope~="fixed" then
@@ -628,6 +634,16 @@ function Settings.GetDiagnosticPreferenceAudit()
             local ok,default=pcall(Settings.GetDefault,key)
             if not ok then out.unavailable=out.unavailable+1
             elseif type(default)=="boolean" or type(default)=="number" then
+                out.scalar_checked=out.scalar_checked+1
+                local good,current=pcall(Settings.Get,key)
+                if good and current~=default then
+                    local value=type(current)=="boolean" and tostring(current)
+                        or type(current)=="number" and current==current and current>=0 and current<=1000 and tostring(math.floor(current*1000+.5))
+                    if value then
+                        out.modified=out.modified+1
+                        out.changed[#out.changed+1]={key=key,scope=scope,value=value}
+                    end
+                end
                 local raw=(scope=="account" and a or c)[key]
                 if raw==nil then out.missing_defaults=out.missing_defaults+1
                 else
@@ -644,6 +660,7 @@ function Settings.GetDiagnosticPreferenceAudit()
             end
         end
     end
+    table.sort(out.changed,function(a,b)return a.key<b.key end)
     return out
 end
 -- Explicit, read-only diagnostics. Do not trigger migration from a scan.
@@ -1200,8 +1217,8 @@ do
     local DAYS,CAP=7,99999
     local header="Automatic diagnostic history (7 UTC days): "
     local traceHeader="Recent technical sequences: "
-    local traceKinds={"duel_issue","duel_end","peer","error","scan"}
-    local traceLimits={duel_issue=6,duel_end=4,peer=8,error=6,scan=4}
+    local traceKinds={"duel_issue","duel_end","peer","error","scan","incident"}
+    local traceLimits={duel_issue=6,duel_end=4,peer=8,error=6,scan=4,incident=8}
     local duelReasons={["challenge_expired"]=true,["request_not_confirmed"]=true,["conflicting_result"]=true,["matching_result_and_finish"]=true,["death_duel_excluded"]=true,["challenge_closed_without_countdown"]=true,["challenge_cancelled"]=true,["request_refused"]=true,["world_transition"]=true,["request_participant_dead"]=true,["request_dismissed"]=true,["result_not_observed"]=true,["finish_not_observed"]=true,["outgoing_request_observed"]=true,["native_outgoing_attempt"]=true,["outgoing_attempt"]=true,["incoming_request"]=true,["countdown_observed"]=true,["result_waiting_for_finish"]=true,["finish_waiting_for_result"]=true}
     local terminalReasons={["challenge_expired"]=true,["request_not_confirmed"]=true,["conflicting_result"]=true,["matching_result_and_finish"]=true,["death_duel_excluded"]=true,["challenge_closed_without_countdown"]=true,["challenge_cancelled"]=true,["request_refused"]=true,["world_transition"]=true,["request_participant_dead"]=true,["request_dismissed"]=true,["result_not_observed"]=true,["finish_not_observed"]=true}
     local issueReasons={["request_not_confirmed"]=true,["conflicting_result"]=true,["result_not_observed"]=true,["finish_not_observed"]=true}
@@ -1223,6 +1240,10 @@ do
         kind,value=Plain(kind),Plain(value)
         if type(kind)~="string" or not traceLimits[kind] or type(value)~="string" or #value==0 or #value>600 then return false end
         if kind=="peer" then return peerCodes[value]==true end
+        if kind=="incident" then
+            local E=ns.DeveloperEvidence
+            return E and E.ValidateIncidentTrace and E.ValidateIncidentTrace(value)==true or false
+        end
         if kind=="error" then
             local category,source,line=value:match("^([%a_]+)@([%w_/%-]+):(%d+)$")
             return (category=="native_error" or category=="external_error" or category=="lua_warning")
@@ -1369,7 +1390,7 @@ do
         end
         if kind then
             local list=v.traces[kind] or {};v.traces[kind]=list
-            if kind=="error" then
+            if kind=="error" or kind=="incident" then
                 for i=#list,1,-1 do if list[i].value==value then table.remove(list,i) end end
             end
             list[#list+1]={day=c.day,value=value}
@@ -1430,7 +1451,7 @@ do
         for _,row in ipairs(traces)do lines[#lines+1]="Sequence | "..row.kind.." | "..row.value end
         return lines
     end
-    function Settings.ValidateDiagnosticHistoryShare(lines,start,requireSequences)
+    function Settings.ValidateDiagnosticHistoryShare(lines,start,requireSequences,allowIncidents)
         local line=lines[start]
         if type(line)~="string" or line:sub(1,#header)~=header then return false end
         local state=line:sub(#header+1)
@@ -1446,14 +1467,14 @@ do
         end
         if at>#lines then return not requireSequences and (state~="ready" or lastIndex>0) end
         local n=lines[at]:match("^Recent technical sequences: (%d+)$")
-        if not n or #n>2 or tonumber(n)~=#lines-at or tonumber(n)>28 then return false end
+        if not n or #n>2 or tonumber(n)~=#lines-at or tonumber(n)>(allowIncidents and 36 or 28) then return false end
         n=tonumber(n)
         if state~="ready" then return lastIndex==0 and n==0 end
         if lastIndex==0 and n==0 then return false end
         local counts={}
         for i=at+1,#lines do
             local kind,value=lines[i]:match("^Sequence | ([%a_]+) | (.+)$")
-            if not ValidTrace(kind,value) then return false end
+            if (kind=="incident" and not allowIncidents) or not ValidTrace(kind,value) then return false end
             counts[kind]=(counts[kind] or 0)+1
             if counts[kind]>traceLimits[kind] then return false end
         end
