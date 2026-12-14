@@ -364,7 +364,7 @@ local function StudioAccent(button,visual)
     end
     local function Refresh()
         if not Window.frame:IsVisible() or not button:IsVisible() or ns.Settings.Get("reduceMotion") then Stop();return end
-        Motion.Loop(key,4,Paint)
+        Motion.Loop(key,4,Paint,"Studio Accent")
     end
     button:HookScript("OnShow",Refresh)
     button:HookScript("OnHide",Stop)

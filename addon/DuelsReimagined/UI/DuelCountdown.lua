@@ -1018,7 +1018,7 @@ local function ShowStage(value,seconds)
         if not Settings.Get("reduceMotion") then
             local now=Now()
             local span=now and deadline and math.max(.02,deadline-now-math.max(0,(tonumber(value) or 1)-1)) or seconds
-            Motion.Value(animKey,0,1,span,function()Draw()end)
+            Motion.Value(animKey,0,1,span,function()Draw()end,"Confrontation Effects")
         end
         return
     end
@@ -1039,7 +1039,7 @@ local function ShowStage(value,seconds)
         local p=v==1 and 1 or start and now and math.max(0,math.min(1,(now-start)/span)) or v
         RenderPreset(p,fight,value)
         if v==1 then root:Hide() end
-    end)
+    end,"Countdown Effects")
 end
 local Tick
 local function Arm(delay)

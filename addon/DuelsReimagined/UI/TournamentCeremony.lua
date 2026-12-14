@@ -284,7 +284,7 @@ local function Show(model)
     parts.runner.reveal,parts.winner.reveal=0,0
     BindModel(parts.runner,model.runnerGuid,model.runnerClass);BindModel(parts.winner,model.championGuid,model.championClass)
     root:Show();Listen(true)
-    if Reduced() then Phase(owner,1) else Phase(owner,0);M.Value(motionKey,0,1,3.8,function(_,p)Phase(owner,p)end)end
+    if Reduced() then Phase(owner,1) else Phase(owner,0);M.Value(motionKey,0,1,3.8,function(_,p)Phase(owner,p)end,"Tournament Ceremony")end
     if model.scope~="SIMULATED" and not model.replay then
         expiry=C_Timer.NewTimer(24,function()if current==owner then Close()end end)
     end

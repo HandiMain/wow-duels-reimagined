@@ -588,7 +588,7 @@ function P.Create(parent,onClose)
     flow.runner=P.NewFlow({
         safe=CanPlay,now=GetTime,reduced=function()return S.Get("reduceMotion")==true end,
         timer=function(seconds,fn)if C_Timer and C_Timer.NewTimer then return C_Timer.NewTimer(seconds,fn) end end,
-        animate=function(seconds,fn)M.Value(animationKey,0,1,seconds,function(_,v)fn(v)end)end,
+        animate=function(seconds,fn)M.Value(animationKey,0,1,seconds,function(_,v)fn(v)end,"Studio Preview")end,
         stopMotion=function()M.Stop(animationKey)end,
         paint=function(stage,p,index)
             flow.stage,flow.progress,flow.index=stage,p,index;PaintFlow()
@@ -637,7 +637,7 @@ function P.Create(parent,onClose)
             local p=v==1 and 1 or math.min(1,math.max(0,(GetTime()-started)/duration))
             Paint(S.Get("reduceMotion") and duration<1 and 1 or p)
             if v>=1 then playing=false;Paint() end
-        end)
+        end,"Studio Preview")
     end)
     world=Style.StudioAction(f,"Position compass",8,false)
     BindText(world.label,"Position compass")

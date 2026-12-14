@@ -96,3 +96,34 @@ oldD(d,"UNIT_HEALTH");assert(calls==6)
 assert(P.Report():find("Restore retry: 1 | 4.000 | 4.000",1,true))
 assert(P.Stop() and d:GetScript("OnEvent")==original and e:GetScript("OnEvent")==newer)
 print("Performance Inspector restoration retry: PASS (refused writes, unreadable slots, stale callbacks, next recording and newer owner identity)")
+
+-- Named animations share the existing recording and driver. In particular
+-- a false watch return must still retire its owner, and child timing cannot
+-- be counted again as the parent's own time.
+local driver
+CreateFrame=function()driver=Frame();return driver end
+ns.Settings={Get=function()return false end}
+assert(loadfile("addon/DuelsReimagined/UI/Motion.lua"))("DuelsReimagined",ns)
+local M=ns.Motion
+assert(P.GetAnimationSampler()==nil)
+assert(P.Start())
+local key={}
+M.Watch(key,1/30,function()t=t+3;return false end,"Studio Preview")
+driver.scripts.OnUpdate(driver,.04)
+assert(not M.HasActive(key) and not driver:GetScript("OnUpdate"))
+local report=P.Report()
+assert(report:find("Studio Preview: 1 | 3.000 | 3.000",1,true))
+assert(report:find("Animations: 1 | 0.000 | 3.000",1,true))
+M.Value(key,0,1,1,function()t=t+2 end,"Countdown Effects")
+driver.scripts.OnUpdate(driver,1)
+assert(P.Report():find("Countdown Effects: 1 | 2.000 | 2.000",1,true))
+assert(not M.HasActive(key))
+M.Watch(key,1/30,function()error("PRIVATE_ANIMATION_ERROR")end,"Studio Preview")
+assert(not pcall(driver.scripts.OnUpdate,driver,.04))
+assert(not P.Report():find("PRIVATE_ANIMATION_ERROR",1,true))
+M.Stop(key)
+assert(P.Stop() and P.GetAnimationSampler()==nil)
+M.Watch(key,1/30,function()return false end,"Studio Preview")
+driver.scripts.OnUpdate(driver,.04)
+assert(not M.HasActive(key) and not driver:GetScript("OnUpdate"))
+print("Named animation profiling: PASS (off state, nested attribution, false watch return, error propagation, idle cleanup)")

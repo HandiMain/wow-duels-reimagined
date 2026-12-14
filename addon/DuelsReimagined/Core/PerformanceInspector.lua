@@ -93,6 +93,24 @@ local function Measure(e,fn,...)
         end
     else s.missing=s.missing+1 end
     if not ok then error(err,0)end
+    -- Watch callbacks use their first return value to retire themselves.
+    -- Native frame script return values are still ignored as before.
+    if e.script=="Animation" then return err end
+end
+local animationOwners={}
+for _,owner in ipairs({"Countdown Effects","Confrontation Effects","Duel Result Effects","Cinematic Camera",
+    "Notification Effects","Studio Preview","Living Surfaces","Studio Accent","Spectator Intro","Tournament Ceremony"})do
+    animationOwners[owner]={owner=owner,script="Animation"}
+end
+local function SampleAnimation(owner,fn,key,value)
+    local e=animationOwners[owner]
+    if e then return Measure(e,fn,key,value) end
+    return fn(key,value)
+end
+-- Motion reads this once per active driver tick. No timing calls, wrappers,
+-- per-callback records, or new driver when a recording is not running.
+function P.GetAnimationSampler()
+    if session and session.active then return SampleAnimation end
 end
 local function Install(e,fn)
     if not fn then if not Set(e,nil)then return false end;Forget(e);return true end
@@ -199,7 +217,7 @@ function P.Report()
     local span=math.max(0,(s.finished or Now() or s.started)-s.started)
     local lines={"PERFORMANCE INSPECTOR | LOCAL / "..(s.active and "RECORDING" or "STOPPED"),
         string.format("Elapsed: %.1fs | %s | Registered scripts: %d | Initially timed: %d",span,s.active and "Active" or s.reason,#entries,s.installed),
-        "Measured addon callbacks only; not total addon CPU. Inclusive time includes nested calls; own time subtracts timed children. Timing overhead is included.",
+        "Measured addon callbacks only; not total addon CPU. Inclusive time includes nested calls; own time subtracts timed children. Timing overhead is included. Named animation rows cover driver updates only; immediate draws and unlabelled transitions remain outside those rows.",
         "No player names, event arguments, or error messages collected.",
         string.format("Unavailable readings: %d | Bind failures: %d | Restore failures: %d",s.missing,s.bindFailures,s.restoreFailures),
         "", "SYSTEMS — calls | own total ms | inclusive total ms | avg inclusive ms | peak ms | errors"}

@@ -705,7 +705,7 @@ local function Animate(from,to,duration,done)
         if v==to then animationKey=nil;if done then done() end end
     end
     Apply(key,from)
-    if animationKey==key then M.Value(key,from,to,duration,Apply) end
+    if animationKey==key then M.Value(key,from,to,duration,Apply,"Notification Effects") end
 end
 local function StopLifetime()
     M.Stop(lifetime);lifetime.track:Hide();lifetime.fill:Hide()
@@ -790,7 +790,7 @@ local function StartExpiry()
     if lifetime.at and seconds>0 and not Settings.Get("reduceMotion") then
         PaintLifetime()
         -- Use absolute expiry, not eased tween progress, for the remaining time.
-        M.Value(lifetime,0,1,seconds,function() PaintLifetime() end)
+        M.Value(lifetime,0,1,seconds,function() PaintLifetime() end,"Notification Effects")
     end
 end
 -- Hover is a pause of the same timer, never a second lifetime engine.
@@ -860,7 +860,7 @@ local function Celebrate()
         liveView.Pose(m,p)
         if level==1 and m.kind=="achievement" then achGlow:SetAlpha(.72+.28*(1-v)) end
         if v==1 then rankGlowKey=nil end
-    end)
+    end,"Notification Effects")
 end
 local function ShowCurrent()
     if not current or card:IsShown() then return end

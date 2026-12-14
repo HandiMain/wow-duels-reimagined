@@ -370,7 +370,7 @@ local function StartCamera(data)
     camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
-    SyncMovementEvents();M.Watch(camera.key,1/30,WatchCamera)
+    SyncMovementEvents();M.Watch(camera.key,1/30,WatchCamera,"Cinematic Camera")
     return true,"Camera preview started."
 end
 local function Label(parent,value,size,w,h,y,color,role)
@@ -673,12 +673,12 @@ local function Show(data)
     local cameraStarted,cameraWhy=StartCamera(data)
     if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) end
     -- One reveal, one hold, one exit on the existing shared driver.
-    M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
+    M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects")
     Arm(data.series and 3.2 or 5.3,function()
         M.Value(animation,1,0,.55,function(_,p)
             Progress(p)
             if p<=0 then Finish() end
-        end)
+        end,"Duel Result Effects")
     end)
     return true,data.worldPreview and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
 end

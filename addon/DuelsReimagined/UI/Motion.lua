@@ -27,6 +27,8 @@ local function SetProfiledUpdate(fn)
     return driver:SetScript("OnUpdate",fn)
 end
 local function Tick(_, elapsed)
+    local profiler=ns.PerformanceInspector
+    local sample=profiler and profiler.GetAnimationSampler and profiler.GetAnimationSampler()
     -- Completion callbacks may start, retarget or stop any animation.
     -- Snapshot identities before invoking callbacks; never mutate a table
     -- while Lua 5.1's next() is traversing it. Reuse the scratch arrays.
@@ -44,20 +46,27 @@ local function Tick(_, elapsed)
             tween.elapsed=tween.elapsed+elapsed
             if tween.elapsed>=tween.interval or Reduced() then
                 local dt=math.min(.1,tween.elapsed);tween.elapsed=0
-                if tween.apply(key,dt)==false and active[key]==tween then active[key]=nil end
+                local keep
+                if sample and tween.owner then keep=sample(tween.owner,tween.apply,key,dt)
+                else keep=tween.apply(key,dt) end
+                if keep==false and active[key]==tween then active[key]=nil end
             end
         elseif tween.loop then
             if Reduced() then
-                active[key]=nil;tween.apply(key,.35)
+                active[key]=nil
+                if sample and tween.owner then sample(tween.owner,tween.apply,key,.35)
+                else tween.apply(key,.35) end
             else
                 tween.elapsed=(tween.elapsed+elapsed)%tween.duration
-                tween.apply(key,tween.elapsed/tween.duration)
+                if sample and tween.owner then sample(tween.owner,tween.apply,key,tween.elapsed/tween.duration)
+                else tween.apply(key,tween.elapsed/tween.duration) end
             end
         else
             tween.elapsed = tween.elapsed + elapsed
             local progress = math.min(1, tween.elapsed / tween.duration)
             local value = tween.from + (tween.to - tween.from) * Smooth(progress)
-            tween.apply(key, value)
+            if sample and tween.owner then sample(tween.owner,tween.apply,key,value)
+            else tween.apply(key,value) end
             if progress >= 1 and active[key] == tween then
                 active[key] = nil
             end
@@ -69,7 +78,7 @@ end
 
 -- Numeric interpolation for shared components such as sliding toggles.
 -- Retargeting a value replaces its existing tween, never stacks a second one.
-function Motion.Value(key, from, target, duration, apply)
+function Motion.Value(key, from, target, duration, apply, owner)
     if not key or type(apply) ~= "function" then return end
     if active[key] then active[key] = nil end
     -- Reduced motion snaps movement/slider transitions; opacity fades are
@@ -82,31 +91,31 @@ function Motion.Value(key, from, target, duration, apply)
     end
 
     local tween = { from = from, to = target, duration = duration,
-        elapsed = 0, apply = apply }
+        elapsed = 0, apply = apply, owner = owner }
     active[key] = tween
     SetProfiledUpdate( Tick)
 end
 
 -- A visible cosmetic owns one repeating phase, not a second driver.
-function Motion.Loop(key,duration,apply)
+function Motion.Loop(key,duration,apply,owner)
     if not key or type(apply)~="function" or type(duration)~="number" or duration<=0 then return end
     if Reduced() then
         Motion.Stop(key);apply(key,.35);return
     end
     local old=active[key]
     if old and old.loop and old.apply==apply and old.duration==duration then return end
-    active[key]={loop=true,elapsed=0,duration=duration,apply=apply}
+    active[key]={loop=true,elapsed=0,duration=duration,apply=apply,owner=owner}
     apply(key,0)
     SetProfiledUpdate(next(active) and Tick or nil)
 end
 
 -- Only while a caller has an active, visible interaction. Returning false
 -- retires the watch. No per-surface OnUpdate or repeating native timer.
-function Motion.Watch(key,interval,apply)
+function Motion.Watch(key,interval,apply,owner)
     if not key or type(apply)~="function" or type(interval)~="number" or interval<1/60 then return end
     if Reduced() then Motion.Stop(key);return end
     if active[key] and active[key].watch then return end
-    active[key]={watch=true,interval=interval,elapsed=0,apply=apply}
+    active[key]={watch=true,interval=interval,elapsed=0,apply=apply,owner=owner}
     SetProfiledUpdate(Tick)
 end
 
