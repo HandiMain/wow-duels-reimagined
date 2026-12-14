@@ -402,3 +402,13 @@ function U.OpenAchievement(id)
     if type(id)~="string" or not ns.Navigation or not ns.Navigation.SelectKey("achievements","achievements") then return false end
     return view and view.Reveal(id) or false
 end
+
+-- Register catalog destinations once; progress and visibility remain owned
+-- by the existing achievement page, never by the search index.
+if ns.Search and ns.Achievements and ns.Achievements.SearchCatalog then
+    for _,entry in ipairs(ns.Achievements.SearchCatalog()) do
+        local id=entry.id
+        ns.Search.Register("achievement:"..id,entry.title,"Achievements / "..entry.category,entry.description,
+            function()return U.OpenAchievement(id)end)
+    end
+end
