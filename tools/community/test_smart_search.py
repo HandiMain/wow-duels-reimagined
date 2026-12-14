@@ -14,7 +14,25 @@ class SmartSearchTests(unittest.TestCase):
         script = r'''
 local lt=false
 local translations={["Notifications"]="Pranešimai"}
-local ns={Localization={Text=function(s)return lt and translations[s] or s end}}
+local handbookLocale="enUS"
+local ns={Localization={Text=function(s)return lt and translations[s] or s end,
+    GetHandbookLocale=function()return handbookLocale end,
+    HandbookText=function(s)return handbookLocale=="ltLT" and s=="First lesson" and "Pirma pamoka" or s end},
+    Client={IsRetail=function()return false end},
+    Handbook={CanOpen=function()return true end,Open=function(key,spread)
+        assert(key=="duel" and spread==1);return true
+    end},
+    HandbookChapters=function(retail)
+        assert(not retail)
+        return {{key="duel",short="Your First Duel",spreads={{title="First lesson",right="Basics",
+            intro="Challenge a player",note="Practice",tip="Dueling",steps={{"Request","Target opponent"}}}}}}
+    end,
+    Settings={GetDefault=function(key)
+        if key=="duelHUDEnabled" then return true elseif key=="duelHUDScale" then return 1 end
+    end,Get=function(key)
+        if key=="duelHUDEnabled" then return false elseif key=="duelHUDScale" then return 1.15 end
+    end}
+}
 assert(loadfile("addon/DuelsReimagined/UI/Search.lua"))("DuelsReimagined",ns)
 local S=ns.Search
 local calls,retail=0,false
@@ -57,11 +75,39 @@ reg("tie:b","Same","Options","")
 reg("tie:a","Same","Options","")
 first("same","tie:a")
 assert(calls==1)
-print("Smart Search: PASS")
+first("first lesson","handbook:duel:1")
+handbookLocale="ltLT"
+first("pirma pamoka","handbook:duel:1")
+assert(S.Open(S.Query("pirma pamoka")[1]))
+local v=S.Query("show duel widget")[1]
+assert(S.CurrentValue(v)=="OFF")
+local scale=S.Query("duel widget scale")[1]
+assert(S.CurrentValue(scale)=="115%")
+S.BindValue(scale.id,function()return "Localized size"end)
+assert(S.CurrentValue(scale)=="Localized size")
+S.RefreshLanguage()
+scale=S.Query("duel widget scale")[1]
+assert(S.CurrentValue(scale)=="Localized size")
+assert(S.Open(scale))
+assert(S.Open(scale))
+local rec,labels=S.Suggestions()
+assert(rec[1].id==scale.id and labels[scale.id]=="Recent")
+for i=1,3 do
+    reg("page:test"..i,"Destination "..i,"Hall","")
+    assert(S.Open(S.entries["page:test"..i]))
+end
+rec,labels=S.Suggestions()
+assert(labels[scale.id]=="Frequently used")
+S.ClearHistory()
+assert(not S.HasHistory() and #S.Suggestions()==0)
+assert(S.Open(S.entries["other"]))
+assert(not S.HasHistory())
+print("Smart Search: PASS (matching, routing, locale, read-only values, local history)")
 '''
         # A temporary script is used instead of stdin for texlua compatibility.
         import tempfile
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "smart_search.lua"
             path.write_text(script, encoding="utf-8")
-            subprocess.run([lua, str(path)], cwd=ROOT, check=True, text=True, capture_output=True)
+            result = subprocess.run([lua, str(path)], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
