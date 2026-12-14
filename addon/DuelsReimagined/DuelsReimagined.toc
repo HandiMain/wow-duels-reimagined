@@ -5,7 +5,7 @@
 ## Category: PvP
 ## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia, ConsolePort, HorizonSuite
 ## SavedVariables: DuelsReimaginedDB, DuelsReimaginedCompetitiveDB
-## SavedVariablesPerCharacter: DuelsReimaginedCharacterDB, DuelsReimaginedCharacterPreferences
+## SavedVariablesPerCharacter: DuelsReimaginedCharacterDB, DuelsReimaginedCharacterPreferences, DuelsReimaginedCharacterRecovery
 ## IconTexture: Interface\AddOns\DuelsReimagined\Media\Icons\DuelsDRIcon.png
 
 # Shared client detection loads before any gameplay or settings module.

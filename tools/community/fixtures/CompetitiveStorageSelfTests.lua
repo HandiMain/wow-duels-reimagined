@@ -370,7 +370,8 @@ function T.RunSelfTest(emit)
             local old=f.a;local before=f.writes
             s=f.open().Snapshot()
             assert(s.reason=="invalid_or_unsupported_storage" and s.validation.account=="invalid_challenge_progress"
-                and s.validation.character=="empty" and not f.open().Prepare() and f.a==old and f.c==nil and f.writes==before)
+                and s.validation.character=="empty",tostring(s.reason).."/"..tostring(s.validation.account).."/"..tostring(s.validation.character))
+            assert(not f.open().Prepare() and f.a==old and f.c==nil and f.writes==before,"invalid account must preserve roots")
         end)
         Case(client.." mismatched character root rejected",function()
             local f=Fixture();local d=f.open();d.Probe();local a,c=f.a,f.c;f.owner=alt

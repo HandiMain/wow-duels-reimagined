@@ -1130,6 +1130,50 @@ P.CommitPeerNode=live.CommitPeerNode
 P.ReadLocalCapacity=live.ReadLocalCapacity
 P.CheckPeerIntegrity=live.CheckPeerIntegrity
 P.ReadPeerView=live.ReadPeerView
-P.StartSession=live.StartSession
+local ownerRecovery="not_attempted"
+function P.GetOwnerRecoveryState()return ownerRecovery end
+local function RecoverEmptyCharacter()
+    local snapshot=live.Snapshot()
+    if not snapshot.validation or snapshot.validation.character~="owner_mismatch" then return false end
+    if snapshot.validation.account~="valid_current" and snapshot.validation.account~="valid_legacy"
+        and snapshot.validation.account~="empty" then ownerRecovery="account_blocked";return false end
+    local old=_G.DuelsReimaginedCharacterDB
+    if type(old)~="table" or not Guid(old.owner) or type(old.clients)~="table" then
+        ownerRecovery="unverified_original";return false
+    end
+    -- Do not reopen or move populated roots or any unrecognized fields.
+    for _,part in pairs(old.clients)do
+        if type(part)~="table" then ownerRecovery="unverified_original";return false end
+        for key in pairs(part)do
+            if key~="probe" and key~="runCounter" and key~="sessionStartIndex" then
+                ownerRecovery="records_preserved";return false
+            end
+        end
+        if part.sessionStartIndex~=nil and part.sessionStartIndex~=0 then ownerRecovery="records_preserved";return false end
+    end
+    local ok,clean=pcall(Root,old,"character",old.owner,"LOCAL")
+    if not ok or not clean or not SameEvidence(old,clean) then ownerRecovery="unverified_original";return false end
+    if _G.DuelsReimaginedCharacterRecovery~=nil then ownerRecovery="backup_present";return false end
+    -- Archive the exact original, never change its owner, merge it into the
+    -- new character, or overwrite an earlier recovery archive.
+    _G.DuelsReimaginedCharacterRecovery=old
+    _G.DuelsReimaginedCharacterDB=nil
+    ownerRecovery="empty_root_archived"
+    return true
+end
+function P.StartSession(reset)
+    local ok,why=live.StartSession(reset)
+    if ok or why~="invalid_or_unsupported_storage" then return ok,why end
+    if not RecoverEmptyCharacter() then return ok,why end
+    local called,recovered,reason=pcall(live.StartSession,reset)
+    if not called or not recovered then
+        _G.DuelsReimaginedCharacterDB=_G.DuelsReimaginedCharacterRecovery
+        _G.DuelsReimaginedCharacterRecovery=nil
+        ownerRecovery="initialization_failed"
+        if not called then error(recovered,0) end
+        return recovered,reason
+    end
+    return recovered,reason
+end
 P.ReadSessionStats=live.ReadSessionStats
 function P.GetDiagnosticResources() return {pending=0,subscriptions=0,timers=0} end

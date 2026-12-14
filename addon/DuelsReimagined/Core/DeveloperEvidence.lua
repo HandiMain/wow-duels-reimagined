@@ -299,6 +299,7 @@ local integrationKeys=Set("DynamicCam EllesmereUI HorizonSuite ConsolePort BugGr
 local snapshots={
     Search={entries="number",matches="number",route="route"},
     Settings={migration="preference_migration"},
+    CompetitiveStorage={owner_recovery="owner_recovery"},
     DuelHUD={enabled="flag",folded="flag",instance_hidden="flag",temporary_hidden="flag",visible="visibility",subscriptions="number",timers="number",reason="hudreason"},
     Notifications={enabled="flag",queued="number",timers="number",subscriptions="number",blocked="flag"},
     ActionWheel={subscriptions="number",updates="number",visible="flag",selected="number"},
@@ -316,6 +317,7 @@ local routeStates=Set("opened rejected unavailable unknown")
 local studioEffects=Set("countdown showdown result ranked notification boundary flow wheel unknown")
 local cameraStates=Set("idle moving observed blocked restoring restore_unsafe restore_failed finished interrupted unknown")
 local preferenceMigration=Set("not_loaded migrated ready root_unreadable schema_unreadable account_unreadable unknown")
+local ownerRecovery=Set("not_attempted account_blocked unverified_original records_preserved backup_present empty_root_archived initialization_failed unknown")
 local function ValidSnapshot(owner,key,value)
     local kind=snapshots[owner] and snapshots[owner][key]
     if kind=="number" then return Num(value,0,1000000000)
@@ -323,6 +325,7 @@ local function ValidSnapshot(owner,key,value)
     elseif kind=="visibility" then return visibility[value]
     elseif kind=="availability" then return availability[value]
     elseif kind=="hudreason" then return hudReasons[value]
+    elseif kind=="owner_recovery" then return ownerRecovery[value]
     elseif kind=="preference_migration" then return preferenceMigration[value]
     elseif kind=="route" then return routeStates[value]
     elseif kind=="effect" then return studioEffects[value]
@@ -413,6 +416,8 @@ function E.Collect()
     end
     local S,H,N=ns.Settings,ns.DuelHUD,ns.Notifications
     Snapshot("Settings","migration",Enum(Call(S and S.GetPreferenceMigrationState),preferenceMigration) or "unknown")
+    local store=ns.CompetitiveStorage
+    Snapshot("CompetitiveStorage","owner_recovery",Enum(Call(store and store.GetOwnerRecoveryState),ownerRecovery) or "unknown")
     local function Pref(k)return Call(S and S.Get,k)end
     local function Bool(o,k,v)Snapshot(o,k,Flag(v))end
     local search=ns.Search
