@@ -595,7 +595,11 @@ do
     local result=D.Run()
     local report=D.BuildShareReport(result)
     Check(D.IsShareReport(report),"V6 generated report validates")
-    Check(report:find("Support Report | v6",1,true),"V6 header")
+    Check(report:find("Support Report | v7",1,true),"V7 header")
+    Check(report:find("Incident sites | ",1,true),"allowlisted incident call sites")
+    Check(report:find("Environment | locale | ",1,true),"explicit client context")
+    Check(report:find("Evidence limits | ",1,true),"collector coverage counters")
+    Check(not D.IsShareReport((report:gsub("Environment | locale | [%w_]+","Environment | locale | PrivateCharacter"))),"unknown locale rejected")
     Check(report:find("Owner | missing_owner | Search",1,true),"missing Search owner")
     Check(report:find("Owner | missing_owner | Options",1,true),"missing Options owner")
     Check(report:find("Dependency candidate | Options | Search",1,true),"candidate dependency")
@@ -613,7 +617,7 @@ do
     local rows=E.Collect()
     local events=0
     for _,line in ipairs(rows)do if line:match("^Event | ")then events=events+1 end end
-    Check(events<=32 and events>0 and E.ValidateLines(rows,1,#rows),"bounded event sequence")
+    Check(events<=64 and events>0 and E.ValidateLines(rows,1,#rows),"bounded event sequence")
     InCombatLockdown=function()return true end
     Check(not E.OpenFallback(),"emergency report refuses combat")
     InCombatLockdown=function()return false end
@@ -650,4 +654,4 @@ do
     ns.Search=oldSearch;ns.Options=oldOptions;SlashCmdList=oldSlash
     D.ClearIncidents()
 end
-print("Developer evidence V6: PASS (module audit, source attribution, bounded sequence, peer evidence, fingerprint, privacy and fallback gate)")
+print("Developer evidence V7: PASS (module audit, source attribution, bounded sequence, peer evidence, fingerprint, privacy and fallback gate)")

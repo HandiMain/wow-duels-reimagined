@@ -616,6 +616,36 @@ local function ValidSavedReview(store,id,item)
     return ReviewID(id) and id<=store.nextID and type(item)=="table"
         and type(item.record)=="table" and type(item.note)=="string" and #item.note<=2000
 end
+-- Scalar preference audit only. Account copies can be intentionally retained
+-- by migration; report their count without treating them as corruption.
+function Settings.GetDiagnosticPreferenceAudit()
+    local out={registered=0,saved=0,missing_defaults=0,normalized=0,type_mismatch=0,unavailable=0,legacy_account_copies=0}
+    if not characterPreferencesLoaded then out.unavailable=1;return out end
+    local a,c=Account(false),Character()
+    for key,scope in pairs(preferenceScopes)do
+        if scope~="fixed" then
+            out.registered=out.registered+1
+            local ok,default=pcall(Settings.GetDefault,key)
+            if not ok then out.unavailable=out.unavailable+1
+            elseif type(default)=="boolean" or type(default)=="number" then
+                local raw=(scope=="account" and a or c)[key]
+                if raw==nil then out.missing_defaults=out.missing_defaults+1
+                else
+                    out.saved=out.saved+1
+                    if type(raw)~=type(default) or (type(raw)=="number" and (raw~=raw or math.abs(raw)==math.huge)) then
+                        out.type_mismatch=out.type_mismatch+1
+                    else
+                        local good,current=pcall(Settings.Get,key)
+                        if not good then out.unavailable=out.unavailable+1
+                        elseif current~=raw then out.normalized=out.normalized+1 end
+                    end
+                end
+                if scope=="character" and a[key]~=nil then out.legacy_account_copies=out.legacy_account_copies+1 end
+            end
+        end
+    end
+    return out
+end
 -- Explicit, read-only diagnostics. Do not trigger migration from a scan.
 function Settings.GetStorageHealth()
     if not characterPreferencesLoaded then return "SKIP","Preferences not loaded." end

@@ -215,6 +215,16 @@ local kindMap={LUA_WARNING="lua_warning",["Native Lua error"]="native_error",Bug
     ADDON_ACTION_BLOCKED="blocked",ADDON_ACTION_FORBIDDEN="forbidden",["Health check error"]="check_error"}
 local phase="loading"
 local ring,errors={},{}
+local eventEvictions,errorEvictions=0,0
+local MAX_EVENTS,MAX_ERRORS,MAX_EXPORT=64,24,220
+local started=Call(GetTime)
+local function Elapsed()
+    local now=Call(GetTime)
+    if type(now)=="number" and type(started)=="number" and now>=started and now-started<=604800 then
+        return tostring(math.floor((now-started)*1000))
+    end
+    return "unknown"
+end
 local serial=0
 local function Step()
     serial=math.min(1000000000,serial+1);return serial
@@ -226,7 +236,7 @@ function E.Observe(key)
         last.count=math.min(1000000,last.count+1);last.seq=Step();return
     end
     ring[#ring+1]={key=key,phase=phase,seq=Step(),count=1}
-    if #ring>32 then table.remove(ring,1)end
+    if #ring>MAX_EVENTS then table.remove(ring,1);eventEvictions=math.min(1000000000,eventEvictions+1) end
 end
 E.Observe("startup_begin")
 local function ValidLocation(s)
@@ -240,13 +250,42 @@ local function Location(s)
     end
     return "unavailable"
 end
-function E.RecordIncident(kind,message)
+local actions=Set("UNKNOWN Show Hide SetPoint ClearAllPoints SetAttribute SetParent SetSize SetWidth SetHeight SetScale SetAlpha Enable Disable SetBinding SetBindingClick ClearOverrideBindings SetOverrideBinding SetOverrideBindingClick UseAction CastSpellByName CastSpellByID TargetUnit ClearTarget AssistUnit AcceptDuel CancelDuel StartDuel PickupAction PlaceAction UseItemByName UseInventoryItem InteractUnit CameraZoomIn CameraZoomOut MoveViewLeftStart MoveViewRightStart MoveViewLeftStop MoveViewRightStop")
+local function Action(v)
+    v=Plain(v)
+    if type(v)~="string" then return "unknown" end
+    v=v:match("^([%w_]+)%(%s*%)$") or v
+    return actions[v] and v or "unknown"
+end
+local function Sites(value)
+    local out,seen={},{}
+    for path,line in value:gmatch("DuelsReimagined/([%w_/%-]+%.lua)[\"%]]*:(%d+)")do
+        local site=path..":"..tostring(tonumber(line))
+        if path~="Core/Diagnostics.lua" and path~="Core/DiagnosticAudit.lua" and ValidLocation(site) and not seen[site] then
+            seen[site]=true;out[#out+1]=site
+            if #out>=4 then break end
+        end
+    end
+    return #out>0 and table.concat(out,",") or "unavailable"
+end
+function E.ClearIncidents()
+    errors={};errorEvictions=0
+end
+function E.RecordIncident(kind,message,amount,action)
     local category=kindMap[kind]
     if not category then return end
     local value=Plain(message)
     if type(value)~="string" then value="" end
     value=value:sub(1,1800):gsub("\\","/")
     local source=Location(value)
+    local sites=Sites(value)
+    action=Action(action)
+    if category=="blocked" or category=="forbidden" then source=sites:match("^[^,]+") or "unavailable" end
+    amount=Int(amount,1,1000000) and amount or 1
+    local elapsed=category=="external_error" and "unknown" or Elapsed()
+    local combat=category=="external_error" and "unknown" or Flag(Call(InCombatLockdown))
+    local prior=ring[#ring]
+    local previousEvent=category~="external_error" and prior and prior.key or "unknown"
     local lower=value:lower()
     local class=(category=="blocked" or category=="forbidden") and "protected_call"
         or (lower:find("unexpected symbol",1,true) or lower:find("syntax error",1,true) or lower:find("unfinished string",1,true)) and "syntax"
@@ -255,13 +294,13 @@ function E.RecordIncident(kind,message)
         or source~="unavailable" and "other" or "unknown"
     local seq=Step()
     for i,item in ipairs(errors)do
-        if item.kind==category and item.site==source and item.class==class and item.phase==phase then
-            item.count=math.min(1000000,item.count+1);item.last=seq
+        if item.kind==category and item.site==source and item.class==class and item.phase==phase and item.sites==sites and item.action==action then
+            item.count=math.min(1000000,item.count+amount);item.last=seq;item.lastTime=elapsed;item.combat=combat;item.previousEvent=previousEvent
             table.remove(errors,i);errors[#errors+1]=item;return
         end
     end
-    errors[#errors+1]={kind=category,site=source,class=class,phase=phase,count=1,first=seq,last=seq}
-    if #errors>16 then table.remove(errors,1)end
+    errors[#errors+1]={kind=category,site=source,class=class,phase=phase,count=amount,first=seq,last=seq,sites=sites,action=action,firstTime=elapsed,lastTime=elapsed,combat=combat,previousEvent=previousEvent}
+    if #errors>MAX_ERRORS then table.remove(errors,1);errorEvictions=math.min(1000000000,errorEvictions+1) end
 end
 -- Before Diagnostics.lua exists, capture only the native warning event.
 -- DiagnosticAudit remains the sole owner of optional native error capture.
@@ -295,7 +334,25 @@ local availability=Set("ready restricted unsupported unavailable not_registered 
 local visibility=Set("shown hidden unknown")
 local hudReasons=Set("disabled instance spectator combat none unknown")
 local outcomes=Set("accepted restricted unsupported unavailable not_registered api_error unreadable_result rejected AddonMessageThrottle Throttle InvalidTarget InvalidChatType NotInGroup NotInRaid InvalidPrefix ChatRestricted")
-local integrationKeys=Set("DynamicCam EllesmereUI HorizonSuite ConsolePort BugGrabber")
+local integrationKeys=Set("DynamicCam Cinematic EllesmereUI HorizonSuite ConsolePort BugGrabber BugSack")
+local environmentEnums={
+    locale=Set("enUS enGB deDE frFR esES esMX itIT ptBR ruRU koKR zhCN zhTW unknown"),
+    combat=flags,
+    instance=Set("none party raid pvp arena scenario unknown"),
+}
+local environmentLimits={fps=1000,home_ms=600000,world_ms=600000,width=32768,height=32768,ui_scale_milli=10000,session_ms=604800000,class_id=100,level=1000}
+local prefKeys=Set("reduceMotion autoPeekMoving showTooltips showGameMenuButton showInCompartment diagnosticHistoryEnabled showFeatureHints duelHUDEnabled notificationEnabled matchFont menuScale fontScale duelHUDScale duelHUDOpacity minimapSize minimapTransparency widgetSize widgetTransparency spectatorCardScale spectatorCardSpacing spectatorScoreScale")
+local auditKeys=Set("registered saved missing_defaults normalized type_mismatch unavailable legacy_account_copies")
+local function ValidElapsed(v)return v=="unknown" or Num(v,0,604800000) end
+local function EnvironmentValid(k,v)
+    return (environmentEnums[k] and environmentEnums[k][v]) or (environmentLimits[k] and (v=="unknown" or Num(v,0,environmentLimits[k])))
+end
+local function ValidSites(s)
+    if s=="unavailable" then return true end
+    local items={}
+    for site in s:gmatch("[^,]+")do if not ValidLocation(site) or #items>=4 then return false end;items[#items+1]=site end
+    return #items>0 and table.concat(items,",")==s
+end
 local snapshots={
     Search={entries="number",matches="number",route="route"},
     Settings={migration="preference_migration"},
@@ -356,6 +413,20 @@ local function ValidLine(line)
     local a,b,c,d,e,f,g=line:match("^Error | ([%w_]+) | ([%w_]+) | ([%w_]+) | ([%w_/%-%.:]+) | (%d+) | (%d+) | (%d+)$")
     if a then return errorKinds[a] and errorTypes[b] and phases[c] and ValidLocation(d)
         and Num(e,1,1000000) and Num(f,1,1000000000) and Num(g,tonumber(f),1000000000) end
+    local id,combat,first,last,action,prior=line:match("^Incident context | (%d+) | (%w+) | (%w+) | (%w+) | ([%w_]+) | ([%w_]+)$")
+    if id then return Num(id,1,1000000000) and flags[combat] and ValidElapsed(first) and ValidElapsed(last)
+        and (action=="unknown" or actions[action]) and (prior=="unknown" or eventKeys[prior]) end
+    local sid,sites=line:match("^Incident sites | (%d+) | ([%w_/%-%.:,]+)$")
+    if sid then return Num(sid,1,1000000000) and ValidSites(sites) end
+    local env,val=line:match("^Environment | ([%w_]+) | ([%w_]+)$")
+    if env then return EnvironmentValid(env,val) end
+    local pk,scope,pv=line:match("^Preference | (%w+) | (%w+) | ([%w_]+)$")
+    if pk then return prefKeys[pk] and (scope=="account" or scope=="character" or scope=="fixed")
+        and (flags[pv] or Num(pv,0,1000000)) end
+    local ak,av=line:match("^Preference audit | ([%w_]+) | (%d+)$")
+    if ak then return auditKeys[ak] and Num(av,0,1000000) end
+    local ev,er,om=line:match("^Evidence limits | event_evictions=(%d+) | error_evictions=(%d+) | omitted_rows=(%d+)$")
+    if ev then return Num(ev,0,1000000000) and Num(er,0,1000000000) and Num(om,0,1000000000) end
     local seq,event,p,count=line:match("^Event | (%d+) | ([%w_]+) | ([%w_]+) | (%d+)$")
     if seq then return Num(seq,1,1000000000) and eventKeys[event] and phases[p] and Num(count,1,1000000) end
     local o,k,v=line:match("^Snapshot | (%w+) | ([%w_]+) | ([%w_]+)$")
@@ -368,7 +439,7 @@ local function ValidLine(line)
 end
 local HEADER="Developer evidence (structured):"
 function E.ValidateLines(lines,first,last)
-    if type(lines)~="table" or lines[first]~=HEADER or last-first<1 or last-first>180 then return false end
+    if type(lines)~="table" or lines[first]~=HEADER or last-first<1 or last-first>MAX_EXPORT then return false end
     local seen={}
     for i=first+1,last do
         if not ValidLine(lines[i]) or seen[lines[i]] then return false end
@@ -383,10 +454,12 @@ end
 function E.Collect()
     local out={HEADER}
     local seen={}
+    local omitted=0
     local function Add(line)
-        if #out<181 and not seen[line] and ValidLine(line) then
+        if seen[line] then return end
+        if #out<MAX_EXPORT and ValidLine(line) then
             seen[line]=true;out[#out+1]=line
-        end
+        else omitted=math.min(1000000000,omitted+1) end
     end
     local A=ns.DiagnosticAudit
     local capture=Enum(Call(A and A.CaptureState),captureStates) or "unknown"
@@ -409,8 +482,60 @@ function E.Collect()
             if missing[required] then Add("Dependency candidate | "..owner.." | "..required) end
         end
     end
+    -- Preserve incident summaries ahead of optional context and snapshots.
     for _,v in ipairs(errors)do Add(table.concat({"Error",v.kind,v.class,v.phase,v.site,v.count,v.first,v.last}," | ")) end
-    for _,v in ipairs(ring)do Add(table.concat({"Event",v.seq,v.key,v.phase,v.count}," | ")) end
+    for i=#errors,1,-1 do
+        local v=errors[i]
+        Add(table.concat({"Incident context",v.first,v.combat,v.firstTime,v.lastTime,v.action,v.previousEvent}," | "))
+        Add(table.concat({"Incident sites",v.first,v.sites}," | "))
+    end
+    local function Env(k,v)
+        if not EnvironmentValid(k,v) then v="unknown" end
+        Add("Environment | "..k.." | "..v)
+    end
+    local function Metric(k,v,multiplier)
+        v=Plain(v)
+        local n=type(v)=="number" and v==v and v>=0 and v<=environmentLimits[k] and math.floor(v*(multiplier or 1)+.5)
+        Env(k,n and tostring(n) or "unknown")
+    end
+    local locale=Call(GetLocale)
+    Env("locale",Enum(locale,environmentEnums.locale) or "unknown")
+    Env("combat",Flag(Call(InCombatLockdown)))
+    Metric("fps",Call(GetFramerate))
+    Env("session_ms",Elapsed())
+    if type(IsInInstance)=="function" then
+        local ok,_,kind=pcall(IsInInstance)
+        Env("instance",ok and Enum(kind,environmentEnums.instance) or "unknown")
+    else Env("instance","unknown") end
+    if type(GetNetStats)=="function" then
+        local ok,_,_,home,world=pcall(GetNetStats)
+        Metric("home_ms",ok and home or nil);Metric("world_ms",ok and world or nil)
+    else Metric("home_ms");Metric("world_ms") end
+    if type(GetPhysicalScreenSize)=="function" then
+        local ok,w,h=pcall(GetPhysicalScreenSize)
+        Metric("width",ok and w or nil);Metric("height",ok and h or nil)
+    else Metric("width");Metric("height") end
+    Metric("ui_scale_milli",UIParent and Call(UIParent.GetEffectiveScale,UIParent),1000)
+    if type(UnitClass)=="function" then
+        local ok,_,_,id=pcall(UnitClass,"player");Metric("class_id",ok and id or nil)
+    else Metric("class_id") end
+    Metric("level",Call(UnitLevel,"player"))
+    local prefs=ns.Settings
+    local audit=Call(prefs and prefs.GetDiagnosticPreferenceAudit)
+    if type(audit)=="table" then
+        for _,k in ipairs(SortedKeys(auditKeys))do
+            if Int(audit[k],0,1000000) then Add("Preference audit | "..k.." | "..audit[k]) end
+        end
+    end
+    for _,k in ipairs(SortedKeys(prefKeys))do
+        local v=Call(prefs and prefs.Get,k)
+        local scope=Call(prefs and prefs.GetPreferenceScope,k)
+        if scope=="account" or scope=="character" or scope=="fixed" then
+            local val=type(v)=="boolean" and Flag(v)
+                or type(v)=="number" and v==v and v>=0 and v<=1000 and tostring(math.floor(v*1000+.5))
+            if val then Add("Preference | "..k.." | "..scope.." | "..val) end
+        end
+    end
     local function Snapshot(o,k,v)
         if type(v)=="string" and ValidSnapshot(o,k,v) then Add(table.concat({"Snapshot",o,k,v}," | ")) end
     end
@@ -478,6 +603,9 @@ function E.Collect()
     Add("Peer delivery: NOT OBSERVED by transport counters")
     local loaded=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
     for _,name in ipairs(SortedKeys(integrationKeys))do Add("Integration overlap | "..name.." | "..Flag(Call(loaded,name))) end
+    -- Newest activity is retained first if the export budget is reached.
+    for i=#ring,1,-1 do local v=ring[i];Add(table.concat({"Event",v.seq,v.key,v.phase,v.count}," | ")) end
+    out[#out+1]="Evidence limits | event_evictions="..eventEvictions.." | error_evictions="..errorEvictions.." | omitted_rows="..omitted
     return out
 end
 

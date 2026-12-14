@@ -145,10 +145,12 @@ do
         D.ObserveHistory(codes[kind] or (kind:sub(1,6)=="Check " and "scan_incident" or "other_incident"))
     end
 end
-function D.Record(kind,message)
+function D.Record(kind,message,amount,action)
     kind=SafeText(kind,60); message=SafeText(message,1800)
+    amount=Plain(amount)
+    if type(amount)~="number" or amount~=amount or amount<1 or amount>1000000 or amount%1~=0 then amount=1 end
     D.RecordHistoryIncident(kind)
-    if ns.DeveloperEvidence then pcall(ns.DeveloperEvidence.RecordIncident,kind,message) end
+    if ns.DeveloperEvidence then pcall(ns.DeveloperEvidence.RecordIncident,kind,message,amount,action) end
     -- Source locations are allowlisted by Settings; never retain raw text.
     local category=kind=="Native Lua error" and "native_error" or kind=="BugGrabber" and "external_error" or kind=="LUA_WARNING" and "lua_warning"
     if category then
@@ -158,15 +160,18 @@ function D.Record(kind,message)
     end
     for _,item in ipairs(incidents) do
         if item.kind==kind and item.message==message then
-            item.count=item.count+1; item.latest=Stamp(); return
+            item.count=math.min(1000000,item.count+amount); item.latest=Stamp(); return
         end
     end
     local stamp=Stamp()
-    incidents[#incidents+1]={kind=kind,message=message,count=1,first=stamp,latest=stamp}
+    incidents[#incidents+1]={kind=kind,message=message,count=amount,first=stamp,latest=stamp}
     if #incidents>32 then table.remove(incidents,1) end
 end
 function D.GetIncidents() return Copy(incidents) end
-function D.ClearIncidents() incidents={};triagePrevious=nil end
+function D.ClearIncidents()
+    incidents={};triagePrevious=nil
+    if ns.DeveloperEvidence and ns.DeveloperEvidence.ClearIncidents then pcall(ns.DeveloperEvidence.ClearIncidents) end
+end
 -- Observe attributable protected actions here; opt-in native capture is
 -- owned by DiagnosticAudit and preserves the previous error handler.
 local driver=CreateFrame("Frame")
@@ -178,7 +183,15 @@ driver:SetScript("OnEvent",function(_,event,a,b)
     if type(name)~="string" then return end
     if event=="LUA_WARNING" then
         if name:lower():find("duelsreimagined",1,true) then D.Record(event,name) end
-    elseif name=="DuelsReimagined" then D.Record(event,SafeText(b)) end
+    elseif name=="DuelsReimagined" then
+        local action=SafeText(b,100)
+        local stack=""
+        if type(debugstack)=="function" then
+            local ok,value=pcall(debugstack,2,20,0)
+            if ok then stack=SafeText(value,1600) end
+        end
+        D.Record(event,action.."\n"..stack,1,action)
+    end
 end)
 local function ImportErrors()
     local bg,why,reader=ns.DiagnosticAudit.BugGrabberAPI()
@@ -205,11 +218,14 @@ local function ImportErrors()
                 -- Do not inflate counts by reimporting the same cached error.
                 local msg=m.."\n"..stack:sub(1,1200)
                 msg=msg:sub(1,1800)
-                local seen=false
+                local previous=0
                 for _,item in ipairs(incidents) do
-                    if item.kind=="BugGrabber" and item.message==msg then seen=true;break end
+                    if item.kind=="BugGrabber" and item.message==msg then previous=item.count;break end
                 end
-                if not seen then D.Record("BugGrabber",msg) end
+                local count=Plain(e.counter)
+                if type(count)~="number" or count~=count or count<1 or count%1~=0 then count=1 end
+                count=math.min(1000000,count)
+                if count>previous then D.Record("BugGrabber",msg,count-previous) end
                 end
             end
         end
@@ -742,7 +758,8 @@ local SHARE_HEADER="Duels Reimagined Support Report | v2"
 local TRIAGE_HEADER="Duels Reimagined Support Report | v3"
 local UNIFIED_HEADER="Duels Reimagined Support Report | v4"
 local EXTENDED_HEADER="Duels Reimagined Support Report | v5"
-local DEVELOPER_HEADER="Duels Reimagined Support Report | v6"
+local LEGACY_DEVELOPER_HEADER="Duels Reimagined Support Report | v6"
+local DEVELOPER_HEADER="Duels Reimagined Support Report | v7"
 local TECH_HEADER="Technical details (privacy-filtered):"
 local HISTORY_PREFIX="Automatic diagnostic history (7 UTC days): "
 local OMITTED="Unstructured or private detail omitted."
@@ -1005,13 +1022,15 @@ end
 -- Each section validates its own allowlisted fields; raw details never qualify.
 function D.IsShareReport(value)
     value=Plain(value)
-    if type(value)~="string" or #value>32768 or value:sub(-1)=="\n" then return false end
+    if type(value)~="string" or #value>65536 or value:sub(-1)=="\n" then return false end
     local lines={}
     for line in (value.."\n"):gmatch("(.-)\n") do lines[#lines+1]=line end
-    local v6=lines[1]==DEVELOPER_HEADER
+    local v7=lines[1]==DEVELOPER_HEADER
+    if not v7 and #value>32768 then return false end
+    local v6=v7 or lines[1]==LEGACY_DEVELOPER_HEADER
     local v5=lines[1]==EXTENDED_HEADER or v6
     local v3,v4=lines[1]==TRIAGE_HEADER,lines[1]==UNIFIED_HEADER or v5
-    if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+180 or 15+SHARE_LIMIT+74) or
+    if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+(v7 and 260 or 180) or 15+SHARE_LIMIT+74) or
         (lines[1]~=SHARE_HEADER and not v3 and not v4) or lines[15]~=SHARE_NOTE then return false end
     if lines[2]~="Client: retail" and lines[2]~="Client: forever" and lines[2]~="Client: unknown" then return false end
     local validators={{"Addon version: ",Version},{"Game version: ",Version},{"Game build: ",Digits},{"Interface: ",Digits},{"Advertised manifest: ",Manifest}}

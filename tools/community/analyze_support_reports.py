@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ADDON = ROOT / "addon" / "DuelsReimagined"
-MAX_BYTES = 32768
-HEADER = re.compile(r"Duels Reimagined Support Report \| v[2345]")
+MAX_BYTES = 65536
+HEADER = re.compile(r"Duels Reimagined Support Report \| v[234567]")
 KNOWN = set(re.findall(r'Check\("([^"]+)","health"', (ADDON / "Core/Diagnostics.lua").read_text()))
 KNOWN.update(("Duel final dispatch", "Local history events", "Combat Review events", "Result card events"))
 KNOWN = {"Health / " + name for name in KNOWN} | {"Incident ledger", "Diagnostic triage"}
