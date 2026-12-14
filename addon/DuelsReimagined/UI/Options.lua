@@ -180,8 +180,8 @@ do
     availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
     availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
     appearanceCard.integrationStatus={}
-    for _,key in ipairs({"ellesmere","consoleport","consoleDetail","horizon","horizonDetail"}) do
-        local detail=key=="consoleDetail" or key=="horizonDetail"
+    for _,key in ipairs({"ellesmere","consoleport","consoleDetail","horizon","horizonDetail","camera","cameraDetail","capture","captureDetail"}) do
+        local detail=key:match("Detail$")~=nil
         local label=Style.Text(appearanceCard,"",detail and 12 or 15,detail and C.muted or C.text)
         label:SetJustifyH("LEFT");label:SetWordWrap(true)
         appearanceCard.integrationStatus[key]=label
@@ -742,7 +742,9 @@ do
             Sub(hudCard,"Duel Preparation"),E(preparationCard.preparationRow)}},
         {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
-            E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail)}},
+            E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail),
+            Sub(appearanceCard,"Compatibility protection"),E(appearanceCard.integrationStatus.camera),E(appearanceCard.integrationStatus.cameraDetail),
+            E(appearanceCard.integrationStatus.capture),E(appearanceCard.integrationStatus.captureDetail)}},
     }
     if appearance.warGamesCard then
         local card=appearance.warGamesCard
@@ -982,8 +984,8 @@ do
                                 widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+12,math.ceil(30*scale)))
                             end
                         end
-                    elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail or widget==appearanceCard.integrationStatus.horizonDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
-                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon then
+                    elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail or widget==appearanceCard.integrationStatus.horizonDetail or widget==appearanceCard.integrationStatus.cameraDetail or widget==appearanceCard.integrationStatus.captureDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
+                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon or widget==appearanceCard.integrationStatus.camera or widget==appearanceCard.integrationStatus.capture then
                         widget:SetHeight(math.max(28,(widget:GetStringHeight() or 18)+8))
                     elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
                 end
@@ -1359,18 +1361,22 @@ end
 -- Read-only integration status; provider owners remain authoritative.
 function Options.RefreshIntegrations()
     local status=appearanceCard.integrationStatus
-    local function Status(label,loaded)
-        return label.."    "..(loaded and ("|cff78d98a"..Tr("Loaded").."|r") or ("|cffff6868"..Tr("Not loaded").."|r"))
+    local function Status(label,state,tone)
+        local color=tone=="ready" and "|cff78d98a" or tone=="caution" and "|cffe0b66e" or "|cffa6a6a6"
+        return Tr(label).."    "..color..Tr(state).."|r"
     end
     local loaded=Theme.IsLoaded()
     local ready=Theme.IsAvailable()
-    status.ellesmere:SetText(Status("EllesmereUI",loaded))
+    local matched=ready and Settings.Get("matchFont") and Theme.GetMatchedFont and Theme.GetMatchedFont()
+    status.ellesmere:SetText(Status("EllesmereUI",not loaded and "Not loaded" or not ready and "Unavailable" or matched and "Font matching active" or "Available",loaded and ready and "ready" or nil))
     if not loaded then
         availability:SetText(Tr("Install and enable EllesmereUI to match its font."))
     elseif not ready then
         availability:SetText(Tr("Enable EllesmereUI's third-party skinning support to match its font."))
-    elseif Settings.Get("matchFont") then
+    elseif matched then
         availability:SetText(Tr("Using EllesmereUI's font. Duel Hall colors and artwork stay unchanged."))
+    elseif Settings.Get("matchFont") then
+        availability:SetText(Tr("Font matching is enabled, but the provider font is unavailable. The normal font remains in use."))
     else
         availability:SetText(Tr("Duel Hall colors are fixed. Enable font matching to use EllesmereUI's font."))
     end
@@ -1380,7 +1386,7 @@ function Options.RefreshIntegrations()
     matchFontRow:SetModified(Settings.IsModified("matchFont"))
     local provider=ns.Controller and ns.Controller.Provider and ns.Controller.Provider() or "NONE"
     local present=provider=="CONSOLEPORT" or provider=="CONSOLEPORT_PENDING"
-    status.consoleport:SetText(Status("ConsolePort",present))
+    status.consoleport:SetText(Status("ConsolePort",provider=="CONSOLEPORT" and "Available" or present and "Waiting" or "Not loaded",provider=="CONSOLEPORT" and "ready" or nil))
     if provider=="CONSOLEPORT" then
         status.consoleDetail:SetText(Tr("Controller navigation is handled automatically by ConsolePort. Configure your controls in ConsolePort."))
     elseif provider=="CONSOLEPORT_PENDING" then
@@ -1391,8 +1397,32 @@ function Options.RefreshIntegrations()
         status.consoleDetail:SetText(Tr("Install and enable ConsolePort to use controller navigation in Duels."))
     end
     local h=ns.PlayerDuelTooltip and ns.PlayerDuelTooltip.HorizonStatus() or {installed=false}
-    status.horizon:SetText("Horizon Suite    "..(h.installed and ("|cff78d98a"..Tr("Installed").."|r") or ("|cffff6868"..Tr("Not installed").."|r")))
+    status.horizon:SetText(Status("Horizon Suite",h.active and "Insight enabled" or h.loaded and "Unavailable" or h.installed and "Not loaded" or "Not installed",h.active and "ready" or nil))
     status.horizonDetail:SetText(Tr(h.active and "Insight enabled. Duel summaries inherit Horizon tooltip styling." or h.loaded and "Loaded. Insight is disabled or unavailable; native tooltip summary remains available." or h.installed and "Installed but not loaded. Native tooltip summary remains available." or "Optional. Install Horizon Suite to use its Insight tooltip styling."))
+    local camera,name="unknown","none"
+    if ns.DuelResult and ns.DuelResult.CameraCompatibility then camera,name=ns.DuelResult.CameraCompatibility() end
+    status.camera:SetText(Status("Duel camera",camera=="protected" and "Protected" or camera=="clear" and "No known overlap" or "Unavailable",camera=="clear" and "ready" or "caution"))
+    if camera=="protected" then
+        local F=ns.Localization and ns.Localization.Format or string.format
+        status.cameraDetail:SetText(F("%s is loaded. Duels disables its own camera movement while it is loaded; duel result visuals remain available.",name))
+    elseif camera=="clear" then
+        status.cameraDetail:SetText(Tr("No known camera addon is loaded. Camera movement still requires supported controls and safe gameplay conditions."))
+    else
+        status.cameraDetail:SetText(Tr("Camera addon status could not be checked. Duels keeps its camera movement disabled for safety."))
+    end
+    local audit=ns.DiagnosticAudit
+    local capture=audit and audit.CaptureState and audit.CaptureState() or "unknown"
+    local captureLabels={external="Delegated",external_unknown="Unavailable",active="Active",off="Off",replaced="Replaced",unknown="Unavailable"}
+    local captureText={
+        external="BugGrabber's error reader is available. Duels reads its cache without replacing the error handler.",
+        external_unknown="An external error collector is present but its reader is unavailable. Duels leaves its handler untouched.",
+        active="Duels is capturing attributable Lua errors and forwarding them to the previous handler.",
+        off="Native Lua error capture is off. You can enable it in Diagnostics if troubleshooting requires it.",
+        replaced="Another addon replaced the error handler. Duels will not take it back automatically.",
+        unknown="Error capture status is unavailable.",
+    }
+    status.capture:SetText(Status("Lua error capture",captureLabels[capture] or "Unavailable",(capture=="external" or capture=="active") and "ready" or (capture=="replaced" or capture=="external_unknown") and "caution" or nil))
+    status.captureDetail:SetText(Tr(captureText[capture] or captureText.unknown))
     if appearance.scrollOwner:IsShown() then appearance:Relayout(appearance:GetWidth()) end
 end
 

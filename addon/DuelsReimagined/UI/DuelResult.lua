@@ -51,13 +51,20 @@ local axes={
     yaw={positive="MoveViewLeft",negative="MoveViewRight",cvar="cameraYawMoveSpeed"},
     pitch={positive="MoveViewUp",negative="MoveViewDown",cvar="cameraPitchMoveSpeed"},
 }
-local function CameraConflict()
+-- The guard and its explanatory projection use the same fixed candidates.
+-- A loaded addon is a conservative overlap, not evidence of an actual clash.
+function R.CameraCompatibility()
     local loaded=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if type(loaded)~="function" then return true end
+    if type(loaded)~="function" then return "unknown","none" end
     for _,name in ipairs({"DynamicCam","Cinematic","CameraPlus","ActionCam"}) do
-        if Read(loaded,name)~=false then return true end
+        local state=Read(loaded,name)
+        if state==true then return "protected",name end
+        if state~=false then return "unknown",name end
     end
-    return false
+    return "clear","none"
+end
+local function CameraConflict()
+    return R.CameraCompatibility()~="clear"
 end
 local function AxisSpeed(kind)
     local v=Read(C_CVar and C_CVar.GetCVar or GetCVar,axes[kind].cvar)

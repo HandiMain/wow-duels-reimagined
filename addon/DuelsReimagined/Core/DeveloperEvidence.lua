@@ -517,6 +517,12 @@ local function NewLine(line)
         local u,factor=PreferenceUnit(key)
         return (mode=="changed" or (mode=="effective" and prefKeys[key])) and kind=="number" and scope==expected and unit==u and Decimal(n,1000*factor) or false
     end
+    local camera,name=line:match("^Camera compatibility | (%w+) | (%w+)$")
+    if camera then
+        local known=name=="DynamicCam" or name=="Cinematic" or name=="CameraPlus" or name=="ActionCam"
+        return (camera=="clear" and name=="none") or (camera=="protected" and known)
+            or (camera=="unknown" and (known or name=="none")) or false
+    end
     local capture=line:match("^Error coverage | ([%w_]+)$")
     if capture then return captureStates[capture] or false end
     local k,v=line:match("^Preference choice | (%w+) | ([%w_]+)$")
@@ -638,7 +644,7 @@ end
 -- Preserve the original section order in the exported text.
 local function RetentionPriority(line)
     local prefix=line:match("^([^|]+) | ")
-    if prefix=="Build evidence" or prefix=="Error coverage" or prefix=="Error"
+    if prefix=="Build evidence" or prefix=="Error coverage" or prefix=="Camera compatibility" or prefix=="Error"
         or prefix=="Incident context" or prefix=="Incident sites" or prefix=="Incident activity"
         or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" then return 1 end
     if prefix=="Dependency candidate" or prefix=="Resource change" or prefix=="Scan comparison"
@@ -691,6 +697,15 @@ function E.Collect(report,previous)
     if type(build)~="string" or not ValidBuild(build) then build="unavailable" end
     Add("Build evidence | "..build.." | "..phase.." | "..capture)
     Add("Error coverage | "..capture)
+    local camera,name="unknown","none"
+    if ns.DuelResult and type(ns.DuelResult.CameraCompatibility)=="function" then
+        local ok,state,addon=pcall(ns.DuelResult.CameraCompatibility)
+        state,addon=Plain(state),Plain(addon)
+        if ok and type(state)=="string" and type(addon)=="string" and ValidLine("Camera compatibility | "..state.." | "..addon) then
+            camera,name=state,addon
+        end
+    end
+    Add("Camera compatibility | "..camera.." | "..name)
     local D=ns.Diagnostics
     local rows=Call(D and D.GetOwnershipEvidence)
     local missing={}

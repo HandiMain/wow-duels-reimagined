@@ -604,6 +604,13 @@ do
     Check(report:find("Observation | peer_delivery | not_observed",1,true),"peer coverage explicit")
     Check(report:find("Memory coverage | ",1,true),"memory cache coverage")
     Check(report:find("Profile summary | ",1,true),"profile coverage")
+    Check(report:find("Camera compatibility | ",1,true),"camera overlap evidence")
+    for _,name in ipairs({"DynamicCam","Cinematic","CameraPlus","ActionCam"})do
+        Check(E.ValidateLines({"Developer evidence (structured):","Camera compatibility | protected | "..name},1,2),"known camera guard accepted")
+    end
+    Check(E.ValidateLines({"Developer evidence (structured):","Camera compatibility | clear | none"},1,2),"clear camera status")
+    Check(not E.ValidateLines({"Developer evidence (structured):","Camera compatibility | protected | PrivateCharacter"},1,2),"unknown camera owner rejected")
+    Check(not E.ValidateLines({"Developer evidence (structured):","Camera compatibility | clear | Cinematic"},1,2),"inconsistent camera state rejected")
     Check(report:find("Scan comparison | ",1,true),"scan comparison coverage")
     local safe={"Developer evidence (structured):","Memory coverage | sampled","Profile owner | Duel_Detection | 3 | 1.000 | 2.000 | 1.000 | 0","Observation | peer_delivery | not_observed","Error coverage | off","Check change | Health / Client and API profile | PASS | WARN"}
     Check(E.ValidateLines(safe,1,#safe),"new typed report sections")
