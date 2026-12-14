@@ -298,6 +298,7 @@ local outcomes=Set("accepted restricted unsupported unavailable not_registered a
 local integrationKeys=Set("DynamicCam EllesmereUI HorizonSuite ConsolePort BugGrabber")
 local snapshots={
     Search={entries="number",matches="number",route="route"},
+    Settings={migration="preference_migration"},
     DuelHUD={enabled="flag",folded="flag",instance_hidden="flag",temporary_hidden="flag",visible="visibility",subscriptions="number",timers="number",reason="hudreason"},
     Notifications={enabled="flag",queued="number",timers="number",subscriptions="number",blocked="flag"},
     ActionWheel={subscriptions="number",updates="number",visible="flag",selected="number"},
@@ -314,6 +315,7 @@ local snapshots={
 local routeStates=Set("opened rejected unavailable unknown")
 local studioEffects=Set("countdown showdown result ranked notification boundary flow wheel unknown")
 local cameraStates=Set("idle moving observed blocked restoring restore_unsafe restore_failed finished interrupted unknown")
+local preferenceMigration=Set("not_loaded migrated ready root_unreadable schema_unreadable account_unreadable unknown")
 local function ValidSnapshot(owner,key,value)
     local kind=snapshots[owner] and snapshots[owner][key]
     if kind=="number" then return Num(value,0,1000000000)
@@ -321,6 +323,7 @@ local function ValidSnapshot(owner,key,value)
     elseif kind=="visibility" then return visibility[value]
     elseif kind=="availability" then return availability[value]
     elseif kind=="hudreason" then return hudReasons[value]
+    elseif kind=="preference_migration" then return preferenceMigration[value]
     elseif kind=="route" then return routeStates[value]
     elseif kind=="effect" then return studioEffects[value]
     elseif kind=="camera" then return cameraStates[value] end
@@ -409,6 +412,7 @@ function E.Collect()
         if type(v)=="string" and ValidSnapshot(o,k,v) then Add(table.concat({"Snapshot",o,k,v}," | ")) end
     end
     local S,H,N=ns.Settings,ns.DuelHUD,ns.Notifications
+    Snapshot("Settings","migration",Enum(Call(S and S.GetPreferenceMigrationState),preferenceMigration) or "unknown")
     local function Pref(k)return Call(S and S.Get,k)end
     local function Bool(o,k,v)Snapshot(o,k,Flag(v))end
     local search=ns.Search

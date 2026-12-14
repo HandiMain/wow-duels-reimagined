@@ -339,7 +339,7 @@ do
         DuelsReimaginedCharacterDB,DuelsReimaginedCharacterPreferences=nil,nil
         n=Boot("Player-3-ALT",true,false);S,C=n.Settings,n.CompetitiveStorage
         assert(C.ReadLocalHistory().overall.total==0 and C.ReadSessionStats(now).total==0)
-        assert(not S.Get("duelHUDEnabled") and n.Localization.GetLocale()=="ltLT" and not S.PrepareHandbook())
+        assert(S.Get("duelHUDEnabled") and n.Localization.GetLocale()=="ltLT" and not S.PrepareHandbook())
         assert(C.ReadChallenges(now).available and DuelsReimaginedCompetitiveDB.clients[client].challengeProgress.day.wins==1)
         data,awards,byID,titles,collections,records,career=Progress(n)
         assert(awards.earned==0 and not titles.equipped and not collections.byKind.effect.frostfall.earned)

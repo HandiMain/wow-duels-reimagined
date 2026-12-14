@@ -34,7 +34,7 @@ Settings.MAX_FONT_SCALE = 1.50
 Settings.FONT_SCALE_STEP = 0.05
 
 -- From earlier project's proven minimap + floating-access-widget design.
--- Access preferences are account-wide and owned here, never by UI modules.
+-- Access appearance is character-owned; UI modules never write roots.
 Settings.MIN_WIDGET_SIZE, Settings.MAX_WIDGET_SIZE = 24, 128
 Settings.WIDGET_SIZE_STEP = 2
 Settings.MAX_WIDGET_TRANSPARENCY = 0.90
@@ -334,23 +334,117 @@ end
 -- A malformed non-nil root is not permission to erase it. Preferences
 -- remain usable in a session-only fallback until the original is restored.
 local fallbackPreferences={}
-ReadDB = function()
-    local db = _G.DuelsReimaginedDB
+local characterPreferencesLoaded=false
+local characterFallback={}
+local preferenceScopes={}
+-- Explicit account exceptions; all registered gameplay/presentation
+-- preferences are character-owned. Fixed runtime policy has no saved scope.
+local accountKeys={addonLanguage=true,handbookLanguage=true,reduceMotion=true,
+    diagnosticHistoryEnabled=true,showFeatureHints=true,
+    patchNotesSeenId=true,discoverySeen=true,handbookWelcome=true,updateNoticeSnooze=true,
+    shareDuelistProfile=true,duelFinaleHideHUD=true,uiTheme=true,matchColors=true}
+for key in pairs(accountKeys)do preferenceScopes[key]="account" end
+local function RegisterCharacter(keys)
+    for key in pairs(keys)do if not preferenceScopes[key] then preferenceScopes[key]="character" end end
+end
+RegisterCharacter(boolDefaults);RegisterCharacter(boundaryNumbers);RegisterCharacter(boundaryChoices)
+RegisterCharacter(accessDefaults);RegisterCharacter(notificationSoundKeys);RegisterCharacter(resultSoundKeys)
+RegisterCharacter(resultChannelKeys);RegisterCharacter(scopedCountdown)
+for key in ([[
+    boundarySoundPack duelCountdownStyle duelCountdownSoundPack duelCountdownAudioChannel
+    duelFightSoundPack duelFightAudioChannel interfaceSoundChannel duelCountdownFont
+    duelHUDScale duelHUDOpacity menuScale spectatorCardScale spectatorCardSpacing spectatorScoreScale
+    fontChoice fontScale fontOutline soundFavorites windowSize quickActionFavorites actionWheelRetail
+    actionWheelForever warGamesArenaFavorites lastWorkspace effectColors showdownEffectColors rankedEffectColors
+    widgetPosition visualLayouts duelHUDPosition diagnosticHistory diagnosticReports diagnosticBaselines
+    playerTooltipMode
+]]):gmatch("%S+")do preferenceScopes[key]="character" end
+for key in pairs(fixedPreferences)do preferenceScopes[key]="fixed" end
+function Settings.GetPreferenceScope(key)return preferenceScopes[key] end
+local function Account(create)
+    local db=_G.DuelsReimaginedDB
     if type(db)=="table" then return db end
     if db~=nil then return fallbackPreferences end
-    return nil
+    if create and characterPreferencesLoaded then db={};_G.DuelsReimaginedDB=db;return db end
+    return fallbackPreferences
 end
-
-local function WriteDB()
-    local db = ReadDB()
-    if not db then
-        db = {}
-        _G.DuelsReimaginedDB = db
+-- Migrate only known preferences, never records or historical support
+-- reports. Detached bounded copies prevent aliases into account storage.
+local function CopyPreference(value,depth,budget,seen)
+    local t=type(value)
+    if t=="boolean" then return value,true end
+    if t=="number" then return value,value==value and math.abs(value)<math.huge end
+    if t=="string" then return value,#value<=1024 and not value:find("%c") end
+    if t~="table" or depth>=8 or seen[value] or getmetatable(value)~=nil then return nil,false end
+    seen[value]=true
+    local out={}
+    for key,v in pairs(value)do
+        budget.n=budget.n+1
+        if budget.n>8192 or (type(key)~="string" and type(key)~="number") then return nil,false end
+        local k,ok=CopyPreference(key,depth+1,budget,seen)
+        if not ok then return nil,false end
+        local clean,valid=CopyPreference(v,depth+1,budget,seen)
+        if not valid then return nil,false end
+        out[k]=clean
     end
-    return db
+    seen[value]=nil
+    return out,true
 end
+local characterStatus="not_loaded"
+local function Character()
+    if not characterPreferencesLoaded then return characterFallback end
+    local root=_G.DuelsReimaginedCharacterPreferences
+    if type(root)=="table" and type(root.preferenceV1)=="table"
+        and root.preferenceV1.version==1 and type(root.preferenceV1.values)=="table" then
+        return root.preferenceV1.values
+    end
+    return characterFallback
+end
+local function PrepareCharacterPreferences()
+    local root=_G.DuelsReimaginedCharacterPreferences
+    if root~=nil and type(root)~="table" then characterStatus="root_unreadable";return end
+    if root and root.preferenceV1~=nil then
+        local p=root.preferenceV1
+        characterStatus=type(p)=="table" and p.version==1 and type(p.values)=="table" and "ready" or "schema_unreadable"
+        return
+    end
+    local source=_G.DuelsReimaginedDB
+    if source~=nil and type(source)~="table" then characterStatus="account_unreadable";return end
+    source=source or {}
+    local values={}
+    for key,scope in pairs(preferenceScopes)do
+        if scope=="character" and key~="diagnosticHistory" and key~="diagnosticReports" and key~="diagnosticBaselines"
+            and key~="lastWorkspace" and source[key]~=nil then
+            local value,ok=CopyPreference(source[key],0,{n=0},{})
+            if ok then values[key]=value end
+        end
+    end
+    -- Existing review, title, cosmetic and bookmark keys remain untouched.
+    root=root or {}
+    root.preferenceV1={version=1,values=values}
+    _G.DuelsReimaginedCharacterPreferences=root
+    characterStatus="migrated"
+end
+function Settings.GetPreferenceMigrationState()return characterStatus end
+-- This private view is never saved or iterated. All existing getters,
+-- normalizers, resetters and nested preference helpers use the same routing.
+local view=setmetatable({},{
+    __index=function(_,key)
+        local scope=preferenceScopes[key]
+        if scope=="character" then return Character()[key] end
+        if scope=="account" then return Account(false)[key] end
+    end,
+    __newindex=function(_,key,value)
+        local scope=preferenceScopes[key]
+        if scope=="character" then Character()[key]=value
+        elseif scope=="account" then Account(true)[key]=value
+        elseif scope=="fixed" and value==nil then Account(false)[key]=nil end
+    end,
+})
+ReadDB=function()return view end
+local function WriteDB()return view end
 
--- Audio choices are account preferences, independent of character records.
+-- Audio choices are character preferences, independent of competitive records.
 -- Unknown keys and malformed entries are never propagated to playback.
 local MAX_SOUND_FAVORITES=64
 local function SoundFavoriteValidator(key)
@@ -416,7 +510,7 @@ end
 
 -- Character-owned cosmetic choices are separate from competitive evidence.
 -- No state is seeded before ADDON_LOADED; unknown selections are never equipped.
-local characterPreferencesLoaded=false
+
 -- A single completed local probe report, separate from competitive records.
 function Settings.GetCombatProbeReport()
     if not characterPreferencesLoaded then return nil end
@@ -526,6 +620,8 @@ end
 function Settings.GetStorageHealth()
     if not characterPreferencesLoaded then return "SKIP","Preferences not loaded." end
     local a,c=_G.DuelsReimaginedDB,_G.DuelsReimaginedCharacterPreferences
+    if characterStatus=="schema_unreadable" then return "WARN","Character preference schema unreadable; original root preserved." end
+    if characterStatus=="account_unreadable" then return "WARN","Account preferences unreadable; original root preserved. Changes are session-only." end
     if a~=nil and type(a)~="table" then
         return "WARN","Account preferences unreadable; original root preserved. Changes are session-only."
     end
@@ -881,7 +977,7 @@ function Settings.NormalizeFontScale(value)
         math.floor(value / step + 0.5) * step))
 end
 
--- Separate, optional account-wide window dimensions. A missing entry
+-- Separate, optional character window dimensions. A missing entry
 -- requests the existing screen-fitted default. Never return the database table.
 local function CleanWindowSize(size)
     if type(size) ~= "table" then return nil end
@@ -936,7 +1032,7 @@ local function CleanArenaFavorites(source)
     end
     return out
 end
--- Account UI preferences only; never save context, activity or navigation callbacks.
+-- Character UI preferences only; never save context, activity or navigation callbacks.
 function Settings.GetQuickActionFavorites()
     local db=ReadDB()
     local raw=db and db.quickActionFavorites
@@ -961,12 +1057,12 @@ function Settings.SetQuickActionFavorites(value)
     end
     local n=0;for _ in pairs(result)do n=n+1 end
     for i=1,n do if not result[i] then return false end end
-    local raw=_G.DuelsReimaginedDB
-    if raw~=nil and type(raw)~="table" then return false end
+    local raw=_G.DuelsReimaginedCharacterPreferences
+    if not characterPreferencesLoaded or raw~=nil and type(raw)~="table" then return false end
     WriteDB().quickActionFavorites=n>0 and result or nil
     return true
 end
--- The wheel layout is an account UI preference scoped to the current
+-- The wheel layout is a character UI preference scoped to the current
 -- client. Never overwrite the other client's slots or competitive records.
 local function WheelLayoutKey()
     if ns.Client.IsRetail() then return "actionWheelRetail" end
@@ -984,7 +1080,7 @@ function Settings.SetActionWheelLayout(value)
     if not characterPreferencesLoaded or not W or not key then return false end
     local clean=W.ValidateLayout(value,ns.Client.IsRetail())
     if not clean then return false end
-    local raw=_G.DuelsReimaginedDB
+    local raw=_G.DuelsReimaginedCharacterPreferences
     if raw~=nil and type(raw)~="table" then return false end
     local db=WriteDB()
     if W.IsDefaultLayout(clean) then db[key]=nil else db[key]=clean end
@@ -1215,6 +1311,7 @@ do
     end
     function Settings.ClearDiagnosticHistory()
         if not characterPreferencesLoaded then return false end
+        Account(false).diagnosticHistory=nil -- retire legacy shared history on opt-out/clear
         local db=ReadDB()
         if db then db.diagnosticHistory=nil end
         return true
@@ -1412,7 +1509,7 @@ function Settings.PrepareHandbook()
     local db=WriteDB()
     local state=db.handbookWelcome
     if state~="pending" and state~="acknowledged" and state~="existing" then
-        db.handbookWelcome=Settings.GetWorkspace() and "existing" or "pending"
+        db.handbookWelcome=(Settings.GetWorkspace() or type(Account(false).lastWorkspace)=="table") and "existing" or "pending"
     end
     return db.handbookWelcome=="pending"
 end
@@ -1430,7 +1527,7 @@ function Settings.SetWorkspace(section, page, scroll)
     db.lastWorkspace = { section = section, page = page, scroll = offset }
 end
 
--- Account-wide cosmetic preferences. Drafts are detached; there is one
+-- Character cosmetic preferences. Drafts are detached; there is one
 -- explicit write, never a setting change for each picker movement.
 do
     local scopes={"all","countdown","fight","intro"}
@@ -2115,6 +2212,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     if loadedName ~= addonName then return end
     self:UnregisterEvent("ADDON_LOADED")
     characterPreferencesLoaded=true
+    PrepareCharacterPreferences()
     -- Competitive storage owns its separate roots; this only forwards lifecycle.
     if ns.CompetitiveStorage then ns.CompetitiveStorage.MarkLoaded() end
     local db = WriteDB()
