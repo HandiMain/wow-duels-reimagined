@@ -1208,11 +1208,7 @@ do
         StudioHeading(visual,"Visuals");StudioHeading(sound,"Sounds")
         if ns.EffectStatus then
             visual.effectStatus=ns.EffectStatus.Indicator(visual,function()return {"camera","result"}end,function()
-                if not Settings.Get("duelResultVisual") then return "Enable the duel result first." end
-                if not Settings.Get("duelFinaleCamera") then return "Cinematic camera is disabled." end
-                if Settings.Get("reduceMotion") then return "Disable Reduce motion to use the cinematic camera." end
-                local ok,why=ns.DuelResult.CameraAvailable()
-                return ok and "Preview available" or why
+                return ns.DuelResult.CameraStatusAvailability()
             end,"camera")
         end
         editorCards={visual=visual,sound=sound}

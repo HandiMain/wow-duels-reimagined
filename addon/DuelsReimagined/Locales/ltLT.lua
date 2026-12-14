@@ -3006,5 +3006,12 @@ local entries={
     ["Preview available"]="Peržiūra pasiekiama",
     ["Sound effects"]="Garso efektai",
     ["Last duel: Camera skipped"]="Paskutinė dvikova: kamera praleista",
+    ["Available"]="Pasiekiama",
+    ["Position estimate available."]="Apytikslė pozicija pasiekiama.",
+    ["You were still moving when the camera grace period ended."]="Pasibaigus kameros laukimo laikui vis dar judėjai.",
+    ["Combat continued beyond the camera grace period."]="Kova tęsėsi pasibaigus kameros laukimo laikui.",
+    ["Camera controls available"]="Kameros valdymas pasiekiamas",
+    ["Sound effects (all effects)"]="Garso efektai (visi efektai)",
+    ["Last observed: Camera skipped"]="Paskutinį kartą: kamera praleista",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

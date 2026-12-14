@@ -124,7 +124,7 @@ local function Idle(snapshot)
     return type(snapshot)=="table" and snapshot.state=="idle" and not snapshot.active and not snapshot.challenge
 end
 local function Allowed(checkDuel)
-    if not ns.Client.IsSupported() or not ns.QuickActions.Allowed() or not Visible(UIParent) then return false end
+    if not ns.Client.IsSupported() or not ns.QuickActions.Allowed() or not Visible(UIParent) then return false,"blocked" end
     if type(GetCurrentKeyBoardFocus)=="function" then
         local ok,focus=Read(GetCurrentKeyBoardFocus)
         if not ok or focus~=nil then return false end
@@ -136,10 +136,7 @@ local function Allowed(checkDuel)
     end
     if checkDuel then
         local ok,snapshot=Read(ns.DuelDetection.GetSnapshot)
-        if not ok or not Idle(snapshot) then
-            if ns.EffectStatus then ns.EffectStatus.Note("wheel","unavailable",ok and "wheelDuel" or "blocked",false) end
-            return false
-        end
+        if not ok or not Idle(snapshot) then return false,ok and snapshot and "wheelDuel" or "blocked" end
     end
     return true
 end
@@ -360,7 +357,12 @@ local function Build()
 end
 local function Begin(invoke)
     if frame and frame:IsShown() then return true end -- repeated key-down is harmless
-    if type(invoke)~="function" or type(UISpecialFrames)~="table" or not Allowed(true) or not Build() then return false end
+    if type(invoke)~="function" or type(UISpecialFrames)~="table" then return false end
+    local allowed,why=Allowed(true)
+    if not allowed or not Build() then
+        if ns.EffectStatus then ns.EffectStatus.Note("wheel","unavailable",why or "blocked",false) end
+        return false
+    end
     slots=ResolveLayout();RefreshFace(frame,slots,false)
     if not Layout() or not PlaceAtCursor() then return false end
     dispatch=invoke;checkElapsed=0;chosen=nil;pressed=nil

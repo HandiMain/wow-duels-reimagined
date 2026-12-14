@@ -352,6 +352,16 @@ local function WatchCamera()
     camera.status=camera.observed and "observed" or "moving"
     return true
 end
+-- This is a read-only projection of the camera owner's existing gates.
+function R.CameraStatusAvailability()
+    if not S.Get("duelResultVisual") then return "Enable the duel result first." end
+    if not S.Get("duelFinaleCamera") then return "Cinematic camera is disabled." end
+    if S.Get("reduceMotion") then return "Disable Reduce motion to use the cinematic camera." end
+    local ok,why=R.CameraAvailable()
+    if not ok then return why end
+    if not CameraSafe() then return "Camera requires a fresh result while stationary and out of combat." end
+    return "Camera controls available"
+end
 local function WantsCamera(data)
     return S.Get("duelFinaleCamera")==true and not S.Get("reduceMotion")
         and not camera.active and not data.cameraDelayed and not data.series
@@ -673,7 +683,7 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy=StartCamera(data)
-    if ns.EffectStatus and (data.live or data.worldPreview) then
+    if ns.EffectStatus and (data.live or data.worldPreview or cameraStarted and data.preview) then
         local sample=not data.live
         ns.EffectStatus.Note("result","shown","shown",sample)
         local status,why="skipped","cameraUnsafe"
@@ -681,7 +691,7 @@ local function Show(data)
         elseif not S.Get("duelFinaleCamera") then why="cameraDisabled"
         elseif S.Get("reduceMotion") then why="cameraReduced"
         elseif data.series or data.tournament or data.privateTournament or (data.outcome~="won" and data.outcome~="lost") then why="notApplicable"
-        elseif data.cameraDelayed then why="cameraExpired"
+        elseif data.cameraDelayed then why=data.cameraStatusReason or "cameraUnsafe"
         elseif not R.CameraAvailable() then status,why="unavailable","cameraUnavailable" end
         ns.EffectStatus.Note("camera",status,why,sample)
     end
@@ -717,6 +727,18 @@ local function ResolvePending()
     if data.cameraGraceUntil then
         if not WantsCamera(data) or t>=data.cameraGraceUntil then
             data.cameraGraceUntil=nil;data.cameraDelayed=true;SyncMovementEvents()
+            if ns.EffectStatus and (data.live or data.worldPreview) then
+                local why="cameraUnsafe"
+                if not S.Get("duelFinaleCamera") then why="cameraDisabled"
+                elseif S.Get("reduceMotion") then why="cameraReduced"
+                elseif t>=data.presentationUntil then why="cameraExpired"
+                elseif t and Idle() then
+                    local speed=Read(GetUnitSpeed,"player")
+                    why=Number(speed) and speed>0 and "cameraMoving" or "cameraExpired"
+                elseif Read(InCombatLockdown)==true then why="cameraCombat" end
+                data.cameraStatusReason=why
+                ns.EffectStatus.Note("camera","skipped",why,not data.live)
+            end
         elseif CameraSafe() then
             data.cameraGraceUntil=nil
             Show(data);return
@@ -774,10 +796,10 @@ end
 -- Pure eligibility is shared with the notification gate. Detector listeners
 -- run in unspecified order, so an eligible unconsumed result reserves its
 -- presentation even before this owner's own Receive callback executes.
-local function Eligible(s)
+local function Eligible(s,ignoreVisualPreference)
     local l=s and s.last
     if not s or s.scope~="LOCAL" or s.state~="idle" or s.active or s.challenge
-        or not S.Get("duelResultVisual") or not l or not Number(l.id)
+        or (not ignoreVisualPreference and not S.Get("duelResultVisual")) or not l or not Number(l.id)
         or l.duelMode=="showdown" or (l.kind~="standard" and l.kind~="unclassified")
         or l.reason~="matching_result_and_finish" or l.outcomeObserved~=true
         or l.finishObserved~=true or l.resultObserved~=true or l.conflict~=false
@@ -811,7 +833,13 @@ local function Receive(s)
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
     -- Series results are shown only after the Showdown engine confirms both observations.
-    if not Eligible(s) then return end
+    if not Eligible(s) then
+        if ns.EffectStatus and not S.Get("duelResultVisual") and Eligible(s,true) then
+            ns.EffectStatus.Note("result","skipped","disabled",false)
+            ns.EffectStatus.Note("camera","skipped","notApplicable",false)
+        end
+        return
+    end
     local opponent=l.opponent and l.opponent.display
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
     local duration=start and l.endedAt>=start and l.endedAt-start or nil

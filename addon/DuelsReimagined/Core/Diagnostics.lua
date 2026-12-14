@@ -342,7 +342,12 @@ Check("Duel result presentation","health",function()
     Assert(ns.DuelResult and ns.DuelResult.GetDiagnosticResources,"duel result owner missing")
     local r=ns.DuelResult.GetDiagnosticResources()
     Assert(r.timers<=1 and r.subscriptions<=1,"unexpected result resources")
-    return "PASS","Read-only local result presentation; no rating or history writes. Live appearance not verified."
+    local detail="Read-only local result presentation; no rating or history writes. Live appearance not verified."
+    if ns.EffectStatus then
+        local observations=ns.EffectStatus.DiagnosticLines({"camera","result"})
+        if observations~="" then detail=detail.."\n"..observations end
+    end
+    return "PASS",detail
 end)
 Check("Optional sound packs","health",function()
     Assert(ns.CountdownAudio and ns.CountdownAudio.GetPackStatus,"countdown audio owner missing")
@@ -877,7 +882,9 @@ local function SafeTechnicalDetail(id,value)
     for _,exact in ipairs(detailExact[key] or {})do if exact==value then return value end end
     -- Bound numeric fragments as well as total length.
     for n in value:gmatch("%d+")do if #n>9 then return nil end end
-    if key=="Module ownership / load order" then
+    if key=="Duel result presentation" then
+        if ns.EffectStatus and ns.EffectStatus.ValidResultDiagnostic(value) then return value end
+    elseif key=="Module ownership / load order" then
         if D.ValidOwnershipLine(value) then return value end
     elseif key=="Detector capability and state" then
         local state,reason,flags=value:match("^(%a+) / ([%a_]+); (.+)$")

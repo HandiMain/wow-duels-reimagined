@@ -526,10 +526,10 @@ function P.Create(parent,onClose)
         f.effectIndicator=ns.EffectStatus.Indicator(f,function()
             local k=Context()
             if k=="result" then return {"result","camera","audio"} end
-            if kind=="flow" then return {"countdown","showdown","ranked","result","camera","notification","audio"} end
+            if kind=="flow" then return {k,"result","audio"} end
             return {k,"audio"}
         end,f.EffectAvailability)
-        f.effectIndicator:SetSize(22,22)
+        f.effectIndicator:SetSize(22,22);f.effectIndicator:SetFrameLevel(viewport:GetFrameLevel()+3)
     end
     local function IsInGamePreview(k)
         return k=="countdown" or k=="showdown" or k=="ranked" or k=="result" or k=="notification"
@@ -613,6 +613,10 @@ function P.Create(parent,onClose)
     play:SetScript("OnClick",function()
         if kind=="flow" and playing then Stop();Paint();return end
         if kind=="wheel" or not CanPlay() or not Enabled() then return end
+        if ns.EffectStatus and kind~="flow" then
+            local reduced=S.Get("reduceMotion") and (kind=="countdown" or kind=="showdown" or kind=="ranked")
+            ns.EffectStatus.Note(Context(),reduced and "simplified" or "started",reduced and "reduced" or "started",true)
+        end
         if kind=="flow" then
             Stop();StopWorld()
             if not C_Timer or type(C_Timer.NewTimer)~="function" then return end
@@ -736,7 +740,7 @@ function P.Create(parent,onClose)
         previewLabel:ClearAllPoints();previewLabel:SetPoint("TOPLEFT",f,"TOPLEFT",x+5,-y-5)
         previewLabel:SetSize(85,26)
         if f.effectIndicator then
-            f.effectIndicator:ClearAllPoints();f.effectIndicator:SetPoint("LEFT",previewLabel,"RIGHT",0,0)
+            f.effectIndicator:ClearAllPoints();f.effectIndicator:SetPoint("TOPRIGHT",viewport,"TOPRIGHT",-8,-7)
             f.effectIndicator:Show();f.effectIndicator.Refresh()
         end
         local rowH=34
@@ -797,7 +801,7 @@ function P.Create(parent,onClose)
         local workbench=P.WorkbenchLayout(w,h,scale)
         if workbench then LayoutWorkbench(workbench,w,h,scale);return end
         rail:Hide();previewLabel:Hide();picker:Show();editor:SetShown(kind~="flow")
-        if f.effectIndicator then f.effectIndicator:Hide() end
+        if f.effectIndicator then f.effectIndicator:ClearAllPoints();f.effectIndicator:SetPoint("TOPRIGHT",viewport,"TOPRIGHT",-8,-7);f.effectIndicator:Show();f.effectIndicator.Refresh() end
         local reserve=0
         if colorEditor and colorEditor:IsShown() then
             local dw=math.min(350,math.max(210,math.floor(w*.40)))
