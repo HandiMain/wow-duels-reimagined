@@ -388,6 +388,18 @@ for i = 1, PAGE_SIZE do
     b:SetPoint("TOPRIGHT", dropdown, "TOPRIGHT", -8, -8 - (i - 1) * ROW_HEIGHT)
     b:RegisterForClicks("LeftButtonUp")
     local row=Style.RecordsSearchRow(b)
+    row.value=Style.Text(b,"",11,C.muted)
+    row.value:SetPoint("RIGHT",b,"RIGHT",-38,8)
+    row.value:SetSize(64,18);row.value:SetJustifyH("RIGHT");row.value:SetWordWrap(false)
+    row.value:Hide()
+    local fit=row.Fit
+    function row.Fit(width)
+        fit(width)
+        local reserved=row.value:IsShown() and 68 or 0
+        row.title:SetPoint("TOPRIGHT",b,"TOPRIGHT",-37-reserved,-5)
+        Style.ConstrainText(row.title,math.max(40,width-56-reserved),20,9)
+        Style.ConstrainText(row.value,64,18,8)
+    end
     b:SetScript("OnEnter", function()
         if not b.searchMatch then return end
         local nextPicked=firstVisible+i-1
@@ -418,7 +430,7 @@ end
  local noMatch = Style.Text(dropdown, "No matching pages or settings", 12, C.muted)
 if ns.Localization then ns.Localization.Bind(noMatch,"No matching pages or settings") end
 noMatch:SetPoint("TOP", dropdown, "TOP", 0, -19)
-noMatch:SetHeight(23); noMatch:SetJustifyH("CENTER"); noMatch:SetWordWrap(false)
+noMatch:SetHeight(42); noMatch:SetJustifyH("CENTER"); noMatch:SetWordWrap(true)
 noMatch:Hide()
 
 -- Numeric range and physical key names need no new translation entries.
@@ -435,6 +447,19 @@ rule:SetHeight(1)
 local moreInfo=Style.Text(resultFooter,"",11,C.text)
 moreInfo:SetPoint("LEFT",resultFooter,"LEFT",3,-1)
 moreInfo:SetHeight(20); moreInfo:SetWordWrap(false)
+resultFooter.clear=CreateFrame("Button",nil,resultFooter)
+resultFooter.clear:SetPoint("LEFT",resultFooter,"LEFT",3,-1)
+resultFooter.clear:SetSize(104,20)
+resultFooter.clear.label=Style.Text(resultFooter.clear,L("Clear history"),11,C.text)
+resultFooter.clear.label:SetAllPoints(resultFooter.clear)
+resultFooter.clear.label:SetJustifyH("LEFT");resultFooter.clear.label:SetWordWrap(false)
+if ns.Localization then ns.Localization.Bind(resultFooter.clear.label,"Clear history") end
+Style.ConstrainText(resultFooter.clear.label,104,20,8)
+resultFooter.clear:SetScript("OnClick",function()
+    Search.ClearHistory();currentResults={};picked,firstVisible=1,1
+    dropdown:Hide()
+end)
+resultFooter.clear:Hide()
 local closeHint=Style.Text(resultFooter,L("Close"),11,C.muted)
 if ns.Localization then ns.Localization.Bind(closeHint,"Close") end
 closeHint:SetPoint("RIGHT",resultFooter,"RIGHT",-3,-1)
@@ -472,7 +497,7 @@ local function FitDropdown()
     dropdown:SetWidth(width)
     for _,row in ipairs(resultButtons) do row.Fit(width-16) end
     noMatch:SetWidth(width-24)
-    Style.ConstrainText(noMatch,width-24,23,9)
+    Style.ConstrainText(noMatch,width-24,42,9)
     local countWidth=math.max(70,width-208)
     moreInfo:SetWidth(countWidth)
     Style.ConstrainText(moreInfo,countWidth,20,8)
@@ -495,18 +520,27 @@ RenderRows = function(animate)
         button:SetShown(match ~= nil and i <= PAGE_SIZE)
         if match then
             row.title:SetText(Search.HighlightTitle(match.title,activeQuery))
-            row.where:SetText(match.where)
-             row.divider:SetShown(i<shown)
+            local label=dropdown.suggestionLabels and dropdown.suggestionLabels[match.id]
+            row.where:SetText(label and (L(label).." · "..match.where) or match.where)
+            local value=Search.CurrentValue(match)
+            row.value:SetText(value or "");row.value:SetShown(value~=nil)
+            row.Fit(dropdown:GetWidth()-16)
+            row.divider:SetShown(i<shown)
+        else
+            row.value:Hide()
         end
     end
     PaintSelection(animate==true)
     noMatch:SetShown(count==0)
+    if count==0 then noMatch:SetText(L("No matching pages or settings").."\n"..L("Try fewer words or another spelling.")) end
+    resultFooter.clear:SetShown(dropdown.suggestionLabels~=nil and Search.HasHistory())
+    moreInfo:SetShown(not resultFooter.clear:IsShown())
     if count>PAGE_SIZE then
         moreInfo:SetText(string.format("%d–%d / %d",firstVisible,firstVisible+shown-1,count))
     else
         moreInfo:SetText(string.format("%d / %d",count,count))
     end
-    dropdown:SetHeight(count==0 and 82 or (8+shown*ROW_HEIGHT+36))
+    dropdown:SetHeight(count==0 and 100 or (8+shown*ROW_HEIGHT+36))
     Tooltips.Hide(searchBox,true)
     Tooltips.Hide(input,true)
     dropdown:Show()
@@ -514,9 +548,12 @@ end
 
 local function Render(query)
     activeQuery=query
-    currentResults = Search.Query(query)
+    dropdown.suggestionLabels=nil
+    if query=="" and input:HasFocus() then
+        currentResults,dropdown.suggestionLabels=Search.Suggestions()
+    else currentResults=Search.Query(query) end
     picked, firstVisible = 1, 1
-    if query == "" or not frame:IsShown() or folded then
+    if (query == "" and #currentResults==0) or not frame:IsShown() or folded then
         dropdown:Hide()
         return
     end
@@ -550,6 +587,7 @@ function Header.CloseSearch(clear)
     dropdown:Hide()
     input:ClearFocus()
     if clear then input:SetText("") end
+    currentResults={};dropdown.suggestionLabels=nil
 end
 
 input:SetScript("OnTextChanged", function(self)
