@@ -378,6 +378,7 @@ local soundPack=Widgets.ChoiceRow(countdownCard,"Countdown sound",
     "Choose a game voice pack, a built-in cue or a SharedMedia sound repeated for 3, 2 and 1.",
     function(key) Settings.Set("duelCountdownSoundPack",key) end,
     function() Settings.Reset("duelCountdownSoundPack") end,false,false,true)
+soundPack:EnableSoundFavorites("duelCountdownSoundPack")
 soundPack.BeforeOpen=function()
     local key=Settings.Get("duelCountdownSoundPack")
     soundPack:SetChoices(ns.CountdownAudio.GetChoices(key),key)
@@ -396,6 +397,7 @@ local fightPack=Widgets.ChoiceRow(countdownCard,"FIGHT! sound effect",
     "Choose an announcer voice, sword effect or SharedMedia sound, independently of countdown sounds.",
     function(key) Settings.Set("duelFightSoundPack",key) end,
     function() Settings.Reset("duelFightSoundPack") end,false,false,true)
+fightPack:EnableSoundFavorites("duelFightSoundPack")
 fightPack.BeforeOpen=function()
     local key=Settings.Get("duelFightSoundPack")
     fightPack:SetChoices(ns.CountdownAudio.GetFightChoices(key),key)
@@ -430,6 +432,7 @@ local function ResultAudio(kind,title,prefix,top,enabled)
         local key=Settings.Get(packKey)
         pack:SetChoices(ns.CountdownAudio.GetResultChoices(kind,key),key)
     end
+    pack:EnableSoundFavorites(packKey)
     pack.BeforeOpen=RefreshChoices
     MarkPosition(pack,resultCard,top-35)
     RegisterOption(packKey,packCaption,kind=="victory" and "Choose the victory sound" or "Choose the defeat sound","combatvisuals",pack)
@@ -782,6 +785,7 @@ do
             local toggle,key=Toggle("sound",prefix.."Sounds",enabledLabel,enabledHelp)
             local function On()return VisualOn() and Settings.Get(key)==true end
             local pack=Choice("sound",prefix.."SoundPack",packLabel,packHelp,source,false,true,On)
+            pack:EnableSoundFavorites(Key(prefix.."SoundPack"))
             Choice("sound",prefix.."AudioChannel",channelLabel,channelHelp,
                 function()return ChoiceLabels(Settings.GetCountdownChannels())end,false,false,On)
             cfg.audio[#cfg.audio+1]={row=pack,toggle=toggle,key=key,cue=cue,visualOn=VisualOn}
@@ -821,12 +825,42 @@ do
     -- Context supplies the effect name; retain full setting names in search and tooltips.
     BindText(victoryAudio.pack.name,"Victory effect");BindText(victoryAudio.channel.name,"Victory channel")
     BindText(defeatAudio.pack.name,"Defeat effect");BindText(defeatAudio.channel.name,"Defeat channel")
+    local notificationAudio={}
+    local notificationSounds={E(notifySoundRow)}
+    for _,spec in ipairs({
+        {"update","Update notification sound"},{"promotion","Rank promotion sound"},
+        {"achievement","Achievement notification sound"},{"record","Personal record sound"},
+        {"tournament","Tournament notification sound"},{"warning","Warning notification sound"},
+    })do
+        local kind,label=spec[1],spec[2]
+        local key=Settings.GetNotificationSoundKey(kind)
+        local help="Choose the sound for this notification."
+        local row=Widgets.ChoiceRow(hudNotificationsCard,label,help,
+            function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,false,false,true)
+        if kind~="warning" then row:EnableSoundFavorites(key) end
+        local function RefreshChoices()
+            local value=Settings.Get(key)
+            row:SetChoices(ns.CountdownAudio.GetNotificationChoices(kind,value),value)
+            row:SetModified(Settings.IsModified(key))
+            row:SetAvailable(Settings.Get("notificationEnabled") and Settings.Get("notificationSounds"),
+                "Enable notifications and notification sounds first.")
+            row.resetIcon:SetVertexColor(unpack(C.gold))
+        end
+        row.BeforeOpen=RefreshChoices
+        MarkPosition(row,hudNotificationsCard,-260)
+        RegisterOption(key,label,help,"widget",row)
+        notificationAudio[#notificationAudio+1]={row=row,kind=kind,refresh=RefreshChoices}
+        notificationSounds[#notificationSounds+1]=E(row)
+    end
+    function Options.RefreshNotificationAudio()
+        for _,entry in ipairs(notificationAudio)do entry.refresh() end
+    end
     local studioGroups={
         countdown={visual=countdownVisual,sound=countdownSound},
         showdown=scopedStudio.showdown,
         ranked=scopedStudio.ranked,
         result={visual=resultVisuals,sound=resultSounds},
-        notification={visual={E(notifyRow)},sound={E(notifySoundRow)}},
+        notification={visual={E(notifyRow)},sound=notificationSounds},
         boundary={visual={E(boundaryRows[1]),E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
             E(boundaryChoiceRows[1][1],Compass),E(boundaryChoiceRows[2][1],Compass),E(boundaryChoiceRows[3][1],Compass),
             E(boundarySliders[1][1],Compass),E(boundarySliders[4][1],Compass),A(resetBoundaryPosition,function()return Compass() and Detached()end),
@@ -841,10 +875,10 @@ do
     behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide();countdownCard:Hide()
     hudNotificationsCard:Hide();boundaryCard:Hide();preparationCard:Hide()
     local soundActions={}
-    local function AudioAction(row,kind,key,context)
+    local function AudioAction(row,kind,key,context,state)
         local button=Style.StudioAction(notificationsCard,"",7,false)
         button:SetScript("OnClick",function()
-            if not ns.CountdownAudio.PreviewCue(kind,nil,context) and ns.Feedback then ns.Feedback.Toast(Tr("Enable this sound and finish any duel or combat first."),button)end
+            if not ns.CountdownAudio.PreviewCue(kind,state,context) and ns.Feedback then ns.Feedback.Toast(Tr("Enable this sound and finish any duel or combat first."),button)end
         end)
         ns.Tooltips.Bind(button,function()return {title=Tr("Preview sound"),detail=Tr("Listen to the selected sound.")}end)
         soundActions[row]={button=button,enabled=function()return Settings.Get(key)==true end}
@@ -858,6 +892,12 @@ do
     end
     AudioAction(victoryAudio.pack,"victory","duelVictorySounds")
     AudioAction(defeatAudio.pack,"defeat","duelDefeatSounds")
+    for _,entry in ipairs(notificationAudio)do
+        AudioAction(entry.row,"notification","notificationSounds",nil,entry.kind)
+        soundActions[entry.row].enabled=function()
+            return Settings.Get("notificationEnabled")==true and Settings.Get("notificationSounds")==true
+        end
+    end
     boundarySoundPreview:SetParent(notificationsCard)
     boundarySoundPreview.optionsVisible=function()return Boundary() and Settings.Get("boundarySound")==true end
     soundActions[boundarySoundChoice]={button=boundarySoundPreview,enabled=boundarySoundPreview.optionsVisible}
@@ -1382,6 +1422,7 @@ function Options.Refresh()
     boundarySoundChoice.resetIcon:SetVertexColor(unpack(C.gold))
     RefreshCombatVisuals()
     Options.RefreshScopedStudio()
+    Options.RefreshNotificationAudio()
     local matching = ready and Settings.Get("matchFont")
     fontChoice:SetChoices(Fonts.GetChoices(), Settings.Get("fontChoice"),
         matching and Tr("Managed by EllesmereUI") or nil)

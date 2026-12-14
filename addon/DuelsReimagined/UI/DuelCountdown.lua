@@ -396,6 +396,7 @@ end
 local function Clear()
     StopTimer();Hide()
     if ns.CountdownAudio then
+        ns.CountdownAudio.ResetCountdownSelection(preview==true,true)
         if preview then ns.CountdownAudio.Stop("countdownPreview")
         else ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
     end

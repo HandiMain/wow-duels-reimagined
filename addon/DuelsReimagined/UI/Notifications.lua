@@ -584,18 +584,45 @@ end
 local function StopAudio()
     Audio.Stop("notification");Audio.Stop("warning");Audio.Stop("notificationPreview")
 end
-function N.GetPreviewSoundPath(state)
-    if not Settings.Get("notificationSounds") then return nil end
-    if state=="record" then
+-- Match the existing live kinds and sample-state aliases. Each category
+-- has its own sound preference; defaults retain the original artwork timing.
+local function NotificationKind(state)
+    if state=="promotion" or state=="placement" then return "promotion" end
+    if state=="achievement" or state=="legendary" then return "achievement" end
+    if state=="tournament" or state=="advancement" then return "tournament" end
+    if state=="warning" or state=="record" then return state end
+    return "update"
+end
+local function DefaultNotificationSound(kind)
+    local path=kind=="promotion" and PROMOTION_SOUND or kind=="achievement" and ACHIEVEMENT_SOUND
+        or kind=="warning" and WARNING_SOUND or SOUND
+    if kind=="record" then
         local selected=Settings.Get("personalRecordNotificationSound")
         if selected=="silent" then return nil end
-        return selected=="promotion" and PROMOTION_SOUND or selected=="update" and SOUND
+        path=selected=="promotion" and PROMOTION_SOUND or selected=="update" and SOUND
             or selected=="achievement" and ACHIEVEMENT_SOUND
-            or (ns.CountdownAudio and ns.CountdownAudio.ResolveRecordNotificationSound(selected))
+            or ns.CountdownAudio.ResolveRecordNotificationSound(selected)
     end
-    return (state=="promotion" or state=="placement") and PROMOTION_SOUND
-        or (state=="achievement" or state=="legendary") and ACHIEVEMENT_SOUND
-        or state=="warning" and WARNING_SOUND or SOUND
+    local duration=path==PROMOTION_SOUND and PROMOTION_SOUND_SECONDS or path==ACHIEVEMENT_SOUND and ACHIEVEMENT_SOUND_SECONDS
+        or path==WARNING_SOUND and WARNING_SOUND_SECONDS or path==SOUND and 4.1 or 7
+    return path,duration
+end
+local function NotificationSound(state,sample)
+    local kind=NotificationKind(state)
+    local setting=Settings.GetNotificationSoundKey(kind)
+    local catalogue=ns.CountdownAudio
+    local key=catalogue.SelectSound(setting,sample,function(v)return catalogue.IsNotificationAvailable(kind,v)end)
+    local path,duration=catalogue.ResolveNotificationSound(kind,key)
+    if not path then
+        path,duration=DefaultNotificationSound(kind)
+        key="notification:default"
+    end
+    return path,duration,setting,key
+end
+function N.GetPreviewSoundPath(state)
+    if not Settings.Get("notificationSounds") then return nil end
+    local path,duration=NotificationSound(state,true)
+    return path,duration
 end
 local function Play()
     if shownSound or not Settings.Get("notificationSounds") then return end
@@ -607,18 +634,10 @@ local function Play()
     -- Samples must not consume the real notice's sound throttle.
     local previous=sample and lastPreviewSound or warning and lastWarning or lastSound
     if type(now)~="number" or now-previous<(warning and WARNING_SOUND_SECONDS or 4.1) then return end
-    local path=current and (current.kind=="promotion" and PROMOTION_SOUND or current.kind=="achievement" and ACHIEVEMENT_SOUND or current.kind=="warning" and WARNING_SOUND) or SOUND
-    if current and current.kind=="record" then
-        local selected=Settings.Get("personalRecordNotificationSound")
-        if selected=="silent" then return end
-        path=selected=="promotion" and PROMOTION_SOUND or selected=="update" and SOUND
-            or selected=="achievement" and ACHIEVEMENT_SOUND
-            or (ns.CountdownAudio and ns.CountdownAudio.ResolveRecordNotificationSound(selected))
-        if not path then return end
-    end
-    local duration=path==PROMOTION_SOUND and PROMOTION_SOUND_SECONDS or path==ACHIEVEMENT_SOUND and ACHIEVEMENT_SOUND_SECONDS
-        or path==WARNING_SOUND and WARNING_SOUND_SECONDS or path==SOUND and 4.1 or 7
+    local path,duration,setting,key=NotificationSound(current and current.kind,sample)
+    if not path then return end
     if Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration) then
+        ns.CountdownAudio.RememberSound(setting,key,sample)
         if sample then lastPreviewSound=now elseif warning then lastWarning=now else lastSound=now end
     end
 end

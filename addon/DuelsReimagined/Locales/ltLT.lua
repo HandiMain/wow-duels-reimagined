@@ -1,6 +1,19 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Random favorites (%d)"]="Atsitiktiniai mėgstami (%d)",
+    ["Choose Random favorites to shuffle these sounds."]="Pasirinkite atsitiktinius mėgstamus garsus, kad jie kaitaliotųsi.",
+    ["Up to 64 favorites per sound."]="Kiekvienam garso tipui – iki 64 mėgstamų garsų.",
+    ["Default sound"]="Numatytasis garsas",
+    ["%s (unavailable)"]="%s (nepasiekiamas)",
+    ["Update notification sound"]="Naujinimo pranešimo garsas",
+    ["Rank promotion sound"]="Rango pakėlimo garsas",
+    ["Achievement notification sound"]="Pasiekimo pranešimo garsas",
+    ["Personal record sound"]="Asmeninio rekordo garsas",
+    ["Tournament notification sound"]="Turnyro pranešimo garsas",
+    ["Warning notification sound"]="Įspėjimo garsas",
+    ["Choose the sound for this notification."]="Pasirinkite šio pranešimo garsą.",
+    ["Enable notifications and notification sounds first."]="Pirmiausia įjunkite pranešimus ir jų garsus.",
     ["Tournament Finale"]="Turnyro finalas",
     ["Tournament Champion"]="Turnyro čempionas",
     ["Tournament Summary"]="Turnyro suvestinė",

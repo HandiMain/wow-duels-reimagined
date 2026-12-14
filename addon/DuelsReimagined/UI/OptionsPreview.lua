@@ -293,7 +293,7 @@ function P.Create(parent,onClose)
         flow.stage,flow.progress,flow.index=nil,nil,nil
         if play then BindText(play.label,kind=="flow" and "Play full sequence" or "Play preview") end
         M.Stop(animationKey);playing=false;lastCue=nil
-        if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
+        if ns.CountdownAudio then ns.CountdownAudio.ResetCountdownSelection(true,false);ns.CountdownAudio.Stop("preview") end
         if stepTimer then stepTimer:Cancel();stepTimer=nil end
     end
     local function StopWorld()

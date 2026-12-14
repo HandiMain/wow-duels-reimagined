@@ -169,3 +169,8 @@ ns.SoundPacks.results={
         {key="victory10",label="Victory 10",duration=2.544},
     },
 }
+
+-- Additional notification clips belong to their own category, not another
+-- sound addon. Add {key="example",label="Example",duration=seconds} alongside
+-- Media/Sounds/Packs/Notifications/<category>/example.ogg when supplied.
+ns.SoundPacks.notifications={update={},promotion={},achievement={},record={},tournament={},warning={}}

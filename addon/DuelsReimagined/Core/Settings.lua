@@ -78,6 +78,15 @@ local function ValidFightPack(value)
     return type(value)=="string" and #value<=128 and
         (value=="builtin:tick" or value:match("^fight:[%w_%-]+$")~=nil or ValidSharedSound(value))
 end
+local notificationSoundKeys={
+    notificationUpdateSoundPack="update",notificationPromotionSoundPack="promotion",
+    notificationAchievementSoundPack="achievement",notificationRecordSoundPack="record",
+    notificationTournamentSoundPack="tournament",notificationWarningSoundPack="warning",
+}
+local function ValidNotificationPack(value)
+    return type(value)=="string" and #value<=128 and
+        (value:match("^notification:[%w_%-]+$")~=nil or ValidSharedSound(value))
+end
 local resultSoundKeys={
     duelVictorySoundPack="victory",duelDefeatSoundPack="defeat",
 }
@@ -250,6 +259,7 @@ local function IsMatchPreference(key)
 end
 
 function Settings.GetDefault(key)
+    if notificationSoundKeys[key] then return "notification:default" end
     local scoped=scopedCountdown[key]
     if scoped then
         if key=="showdownCountdownStyle" then return "showdown" end
@@ -281,11 +291,16 @@ function Settings.GetDefault(key)
 end
 
 function Settings.IsModified(key)
+    if Settings.GetSoundFavorites then
+        local favorites,random=Settings.GetSoundFavorites(key)
+        if random or #favorites>0 then return true end
+    end
     local default = Settings.GetDefault(key)
     return default ~= nil and Settings.Get(key) ~= default
 end
 
 function Settings.Reset(key)
+    if Settings.ResetSoundFavorites then Settings.ResetSoundFavorites(key) end
     if IsMatchPreference(key) then
         -- Reset means AUTO: remove the override rather than saving whatever
         -- the third-party addon happens to report in this session.
@@ -330,6 +345,70 @@ local function WriteDB()
         _G.DuelsReimaginedDB = db
     end
     return db
+end
+
+-- Audio choices are account preferences, independent of character records.
+-- Unknown keys and malformed entries are never propagated to playback.
+local MAX_SOUND_FAVORITES=64
+local function SoundFavoriteValidator(key)
+    local base=scopedCountdown[key] and scopedCountdown[key].base or key
+    if base=="duelCountdownSoundPack" then return ValidCountdownPack end
+    if base=="duelFightSoundPack" then return ValidFightPack end
+    local kind=resultSoundKeys[base]
+    if kind then return function(value)return ValidResultSound(value,kind)end end
+    if notificationSoundKeys[key] and notificationSoundKeys[key]~="warning" then return ValidNotificationPack end
+end
+local function SoundFavoriteEntry(key)
+    local valid=SoundFavoriteValidator(key)
+    local db=ReadDB()
+    local store=db and db.soundFavorites
+    local entry=type(store)=="table" and store[key]
+    local list,seen={},{}
+    if not valid or type(entry)~="table" then return list,false end
+    if type(entry.keys)=="table" then
+        for i=1,MAX_SOUND_FAVORITES do
+            local value=entry.keys[i]
+            if valid(value) and not seen[value] then
+                list[#list+1]=value;seen[value]=true
+            end
+        end
+    end
+    return list,entry.random==true
+end
+function Settings.GetSoundFavorites(key)
+    return SoundFavoriteEntry(key)
+end
+local function SaveSoundFavorites(key,list,random)
+    if not SoundFavoriteValidator(key) then return false end
+    local db=WriteDB()
+    if type(db.soundFavorites)~="table" then db.soundFavorites={} end
+    if #list==0 and not random then db.soundFavorites[key]=nil
+    else db.soundFavorites[key]={keys=list,random=random==true} end
+    return true
+end
+function Settings.ToggleSoundFavorite(key,value)
+    local valid=SoundFavoriteValidator(key)
+    if not valid or not valid(value) then return false end
+    local list,random=SoundFavoriteEntry(key)
+    for i,existing in ipairs(list)do
+        if existing==value then table.remove(list,i);return SaveSoundFavorites(key,list,random) end
+    end
+    if #list>=MAX_SOUND_FAVORITES then return false end
+    list[#list+1]=value
+    return SaveSoundFavorites(key,list,random)
+end
+function Settings.SetSoundRandom(key,random)
+    if not SoundFavoriteValidator(key) or type(random)~="boolean" then return false end
+    local list=SoundFavoriteEntry(key)
+    return SaveSoundFavorites(key,list,random)
+end
+function Settings.ResetSoundFavorites(key)
+    if not SoundFavoriteValidator(key) then return end
+    local db=ReadDB()
+    if db and type(db.soundFavorites)=="table" then db.soundFavorites[key]=nil end
+end
+function Settings.GetNotificationSoundKey(kind)
+    for key,value in pairs(notificationSoundKeys)do if value==kind then return key end end
 end
 
 -- Character-owned cosmetic choices are separate from competitive evidence.
@@ -1452,6 +1531,10 @@ end
 function Settings.Get(key)
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     local db = ReadDB()
+    if notificationSoundKeys[key] then
+        local value=db and db[key]
+        return ValidNotificationPack(value) and value or "notification:default"
+    end
     if scopedCountdown[key] then
         local value=db and db[key]
         if ValidScopedCountdown(key,value) then return value end
@@ -1679,6 +1762,17 @@ end
 
 function Settings.Set(key, value)
     if fixedPreferences[key]~=nil then return end
+    local notificationKind=notificationSoundKeys[key]
+    if notificationKind then
+        if not ValidNotificationPack(value) or value~="notification:default" and
+            (not ns.CountdownAudio or not ns.CountdownAudio.IsNotificationAvailable(notificationKind,value)) then return end
+        local db=WriteDB()
+        if db[key]==value then return end
+        db[key]=value
+        if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        return
+    end
     local scoped=scopedCountdown[key]
     if scoped then
         if not ValidScopedCountdown(key,value) then return end

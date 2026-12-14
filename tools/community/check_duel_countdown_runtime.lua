@@ -50,7 +50,15 @@ end
 local prefs={duelCountdownVisual=true}
 local snap={scope="LOCAL",state="idle"}
 local callback
-local ns={Settings={Get=function(k)return prefs[k] end,
+local ns={Settings={Get=function(k)
+        local suffix=k:match("^ranked(.+)$") or k:match("^showdown(.+)$")
+        if prefs[k]==nil and suffix then return prefs["duel"..suffix] end
+        return prefs[k]
+    end,
+    CountdownKey=function(context,key)
+        if context=="showdown" or context=="ranked" then return context..key:gsub("^duel","") end
+        return key
+    end,GetSoundFavorites=function()return {},false end,
     GetCountdown=function(context,key)
         if context=="showdown" or context=="ranked" then
             local suffix=key:gsub("^duel","")

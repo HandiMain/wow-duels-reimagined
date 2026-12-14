@@ -8,7 +8,8 @@ local DEFAULT="builtin:tick"
 local PACK_ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Packs\\"
 local groups,available,fightPacks,fightOrder={},{},{},{}
 local resultPacks,resultOrder={victory={},defeat={}},{victory={},defeat={}}
-local previous,previousGroups,previousFight,previousResults=false
+local notificationPacks,notificationOrder={},{}
+local previous,previousGroups,previousFight,previousResults,previousNotifications=false
 -- The private manifest is loaded by the main TOC before either sound owner.
 -- Keep stable selection IDs and bounded catalog validation, not addon discovery.
 local function RefreshCatalog()
@@ -18,11 +19,35 @@ local function RefreshCatalog()
     local g=type(manifest)=="table" and manifest.groups
     local f=type(manifest)=="table" and manifest.fight
     local results=type(manifest)=="table" and manifest.results
-    if manifest==previous and g==previousGroups and f==previousFight and results==previousResults then return false end
-    previous,previousGroups,previousFight,previousResults=manifest,g,f,results
+    local notices=type(manifest)=="table" and manifest.notifications
+    if manifest==previous and g==previousGroups and f==previousFight and results==previousResults and notices==previousNotifications then return false end
+    previous,previousGroups,previousFight,previousResults,previousNotifications=manifest,g,f,results,notices
     if Audio.ClearMediaFailures then Audio.ClearMediaFailures() end
     groups,available,fightPacks,fightOrder={},{},{},{}
     resultPacks,resultOrder={victory={},defeat={}},{victory={},defeat={}}
+    notificationPacks,notificationOrder={},{}
+    if type(manifest)=="table" and manifest.version==1 and type(notices)=="table" then
+        for _,kind in ipairs({"update","promotion","achievement","record","tournament","warning"})do
+            local map,order={},{}
+            notificationPacks[kind],notificationOrder[kind]=map,order
+            if type(notices[kind])=="table" then
+                for i,p in ipairs(notices[kind])do
+                    if i>128 then break end
+                    if type(p)=="table" and type(p.key)=="string" and #p.key<=80 and
+                        p.key~="default" and p.key:match("^[%w_%-]+$") and
+                        type(p.label)=="string" and #p.label<=80 and
+                        type(p.duration)=="number" and p.duration>=.05 and p.duration<=10 then
+                        local key="notification:"..p.key
+                        if not map[key] then
+                            local entry={key=key,label=p.label,duration=p.duration,
+                                path=PACK_ROOT.."Notifications\\"..kind.."\\"..p.key..".ogg"}
+                            map[key]=entry;order[#order+1]=entry
+                        end
+                    end
+                end
+            end
+        end
+    end
     if type(manifest)=="table" and manifest.version==1 and type(manifest.groups)=="table" then
         local count=0
         for i,g in ipairs(manifest.groups) do
@@ -139,6 +164,57 @@ local function AppendShared(out)
 end
 -- SharedMedia registry is resolved by the existing audio catalogue, while
 -- Notifications retains ownership of its cue choices and queue.
+-- Notification categories retain their existing defaults in Notifications.
+-- Optional additional bundled clips use the same validated manifest.
+function A.ResolveNotificationSound(kind,key)
+    RefreshCatalog()
+    local path=SharedPath(key)
+    if path then return path,7 end
+    local entry=notificationPacks[kind] and notificationPacks[kind][key]
+    if entry then return entry.path,entry.duration end
+end
+function A.IsNotificationAvailable(kind,key)
+    return key=="notification:default" or A.ResolveNotificationSound(kind,key)~=nil
+end
+function A.GetNotificationChoices(kind,selected)
+    RefreshCatalog()
+    local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
+    local out={{key="notification:default",label=Tr("Default sound")}}
+    for _,entry in ipairs(notificationOrder[kind] or {})do
+        out[#out+1]={key=entry.key,label=entry.label}
+    end
+    AppendShared(out)
+    if selected and not A.IsNotificationAvailable(kind,selected) then
+        out[#out+1]={key=selected,label=(SharedName(selected) or selected).." ("..Tr("Unavailable")..")"}
+    end
+    return out
+end
+
+-- Selection history is session-only and isolated from samples.
+-- The settings owner stores stable IDs; no playback, timers or media handles here.
+local lastLive={}
+function A.SelectSound(key,preview,isAvailable)
+    local fallback=Settings.Get(key)
+    local list,random=Settings.GetSoundFavorites(key)
+    if not random then return fallback end
+    local valid,alternate={},{}
+    for _,value in ipairs(list)do
+        if isAvailable(value) then
+            valid[#valid+1]=value
+            if preview or value~=lastLive[key] then alternate[#alternate+1]=value end
+        end
+    end
+    local pool=#alternate>0 and alternate or valid
+    return #pool>0 and pool[math.random(#pool)] or fallback
+end
+function A.RememberSound(key,value,preview)
+    if not preview then lastLive[key]=value end
+end
+local countdownSelections={}
+function A.ResetCountdownSelection(preview,world)
+    local owner=preview and (world and "countdownPreview" or "preview") or "countdown"
+    countdownSelections[owner]=nil
+end
 function A.GetRecordNotificationChoices(selected)
     local out={{key="achievement",label="Achievement chime (default)"},
         {key="promotion",label="Rank promotion"},{key="update",label="Update chime"},{key="silent",label="No sound"}}
@@ -279,23 +355,34 @@ function A.Play(stage,preview,context,world)
     if stage~=1 and stage~=2 and stage~=3 then return false end
     if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelCountdownSounds") then return false end
     RefreshCatalog()
-    local key=Settings.GetCountdown(context,"duelCountdownSoundPack")
+    local setting=Settings.CountdownKey(context,"duelCountdownSoundPack")
+    local selection=countdownSelections[owner]
+    if not selection or selection.setting~=setting or stage>=selection.stage then
+        selection={setting=setting,key=A.SelectSound(setting,preview,A.IsAvailable)}
+        countdownSelections[owner]=selection
+    end
+    selection.stage=stage
+    local key=selection.key
     local choice=available[key]
     local path=SharedPath(key) or (choice and choice.folder..stage..".ogg") or TICK
-    return PlayPath(path,Settings.GetCountdown(context,"duelCountdownAudioChannel") or "SFX",owner,1)
+    local played=PlayPath(path,Settings.GetCountdown(context,"duelCountdownAudioChannel") or "SFX",owner,1)
+    if played then A.RememberSound(setting,key,preview) end
+    return played
 end
 function A.PlayFight(preview,context,world)
     local owner=preview and (world and "countdownPreview" or "preview") or "fight"
     if not BeginStage(preview,owner) then return nil end
     if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelFightSounds") then return nil end
     RefreshCatalog()
-    local key=Settings.GetCountdown(context,"duelFightSoundPack")
+    local setting=Settings.CountdownKey(context,"duelFightSoundPack")
+    local key=A.SelectSound(setting,preview,A.IsFightAvailable)
     local choice=fightPacks[key]
     local shared=SharedPath(key)
     -- SharedMedia supplies no duration metadata. Keep the existing bounded
     -- stage timer and allow up to five seconds for an arbitrary clip.
     local duration=shared and 4.95 or choice and choice.duration or .5
     if PlayPath(shared or (choice and choice.path) or TICK,Settings.GetCountdown(context,"duelFightAudioChannel") or "SFX",owner,duration+.05) then
+        A.RememberSound(setting,key,preview)
         return duration
     end
 end
@@ -304,13 +391,16 @@ function A.PlayResult(which,preview,world)
     local prefix=which=="victory" and "duelVictory" or "duelDefeat"
     if Settings.Get("duelResultVisual")~=true or Settings.Get(prefix.."Sounds")~=true then return false end
     RefreshCatalog()
-    local key=Settings.Get(prefix.."SoundPack")
+    local setting=prefix.."SoundPack"
+    local key=A.SelectSound(setting,preview,function(v)return A.IsResultAvailable(which,v)end)
     local choice=resultPacks[which][key]
     local owner=preview and (world and "resultPreview" or "preview") or which
     if preview and not Audio.CanPlay(owner) then return false end
     A.Stop(preview and owner or "preview")
-    return PlayPath(SharedPath(key) or (choice and choice.path) or TICK,
+    local played=PlayPath(SharedPath(key) or (choice and choice.path) or TICK,
         Settings.Get(prefix.."AudioChannel") or "SFX",owner,5.85)
+    if played then A.RememberSound(setting,key,preview) end
+    return played
 end
 -- Never preempt a live cue. The normal cue functions can preempt this sample.
 function A.PreviewCue(which,state,context)
@@ -325,8 +415,8 @@ function A.PreviewCue(which,state,context)
     elseif which=="victory" or which=="defeat" then return A.PlayResult(which,true)
     elseif which=="boundary" then return A.PlayBoundary(true)
     elseif which=="notification" and ns.Notifications and ns.Notifications.GetPreviewSoundPath then
-        local path=ns.Notifications.GetPreviewSoundPath(state)
-        if path then A.Stop("preview");return PlayPath(path,"SFX","preview",10) end
+        local path,duration=ns.Notifications.GetPreviewSoundPath(state)
+        if path then A.Stop("preview");return PlayPath(path,"SFX","preview",duration or 10) end
     end
     return false
 end

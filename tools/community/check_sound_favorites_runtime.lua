@@ -1,0 +1,110 @@
+-- Run with Lua 5.1 from the repository root. Actual settings/catalogue/handle
+-- owners, isolated SavedVariables and native audio mocks; no game data.
+local root="addon/DuelsReimagined/"
+local ns={}
+CreateFrame=function()return {RegisterEvent=function()end,SetScript=function()end}end
+DuelsReimaginedDB={duelCountdownSoundPack="pack:VoiceA"}
+DuelsReimaginedCharacterPreferences={sentinel="unchanged"}
+local now=100
+GetTime=function()return now end
+local played={}
+PlaySoundFile=function(path,channel)played[#played+1]={path,channel};return true,#played end
+StopSound=function()end
+ns.SoundPacks={version=1,groups={{label="Voices",packs={
+    {key="VoiceA",label="Voice A"},{key="VoiceB",label="Voice B"},
+}}},fight={
+    {key="one",label="One",category="Voices",duration=.5},
+    {key="two",label="Two",category="Voices",duration=.6},
+},results={victory={{key="one",label="One",duration=.5},{key="two",label="Two",duration=.6}}},
+notifications={achievement={{key="chime",label="Chime",duration=2},{key="../bad",label="Bad",duration=2}}}}
+assert(loadfile(root.."Core/Settings.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."Core/AudioPlayback.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."Core/CountdownAudio.lua"))("DuelsReimagined",ns)
+local S,A=ns.Settings,ns.CountdownAudio
+local key="duelCountdownSoundPack"
+local checks=0
+local function check(value,label)assert(value,label);checks=checks+1 end
+local function add(k,a,b)
+    check(S.ToggleSoundFavorite(k,a),"star A")
+    check(S.ToggleSoundFavorite(k,b),"star B")
+    check(S.SetSoundRandom(k,true),"shuffle enabled")
+end
+local f,random=S.GetSoundFavorites(key)
+check(#f==0 and not random and S.Get(key)=="pack:VoiceA","old single preference preserved")
+add(key,"pack:VoiceA","pack:VoiceB")
+f,random=S.GetSoundFavorites(key)
+check(#f==2 and random and S.IsModified(key),"saved favorites")
+f[1]="bad"
+check(S.GetSoundFavorites(key)[1]=="pack:VoiceA","get returns a copy")
+check(#S.GetSoundFavorites("showdownCountdownSoundPack")==0,"scopes independent")
+check(not S.ToggleSoundFavorite("duelFightSoundPack","pack:VoiceA"),"reject wrong cue kind")
+check(not S.ToggleSoundFavorite("notificationWarningSoundPack","notification:default"),"warning not shuffled")
+check(not S.ToggleSoundFavorite("badKey","pack:VoiceA"),"reject unknown setting")
+check(DuelsReimaginedCharacterPreferences.sentinel=="unchanged","character storage untouched")
+local function countdown(preview)
+    A.ResetCountdownSelection(preview,true)
+    local prefix
+    for stage=3,1,-1 do
+        check(A.Play(stage,preview,"countdown",true),"countdown played")
+        local path=played[#played][1]
+        local voice=path:match("(Voice[AB])")
+        check(voice~=nil,"catalogue choice")
+        if prefix then check(voice==prefix,"one voice per countdown")else prefix=voice end
+        check(path:find(tostring(stage)..".ogg",1,true)~=nil,"correct number")
+        now=now+1
+    end
+    A.Stop(preview and "countdownPreview" or "countdown")
+    return prefix
+end
+local first=countdown(false)
+countdown(true)
+local second=countdown(false)
+check(second~=first,"preview did not consume live shuffle history")
+check(countdown(false)~=second,"no consecutive live repeat")
+check(S.SetSoundRandom(key,false),"single mode")
+check(countdown(false)=="VoiceA","original single choice restored")
+check(#S.GetSoundFavorites(key)==2,"single mode retains stars")
+check(S.SetSoundRandom(key,true),"restore random")
+S.ToggleSoundFavorite(key,"pack:VoiceB")
+S.ToggleSoundFavorite(key,"pack:Missing")
+check(countdown(false)=="VoiceA","missing favorite skipped")
+S.ToggleSoundFavorite(key,"pack:VoiceA")
+check(countdown(false)=="VoiceA","all unavailable falls back to original selection")
+check(#S.GetSoundFavorites(key)==1,"unavailable favorite retained")
+add("duelFightSoundPack","fight:one","fight:two")
+local function fight()
+    check(A.PlayFight(false,"countdown")~=nil,"fight played")
+    local path=played[#played][1];A.Stop("fight");now=now+1;return path
+end
+check(fight()~=fight(),"fight shuffle")
+add("duelVictorySoundPack","victory:one","victory:two")
+local function result()
+    check(A.PlayResult("victory",false),"result played")
+    local path=played[#played][1];A.Stop("victory");now=now+6;return path
+end
+check(result()~=result(),"victory shuffle")
+local nk=S.GetNotificationSoundKey("achievement")
+check(S.Get(nk)=="notification:default","notification default")
+local choices=A.GetNotificationChoices("achievement",S.Get(nk))
+check(#choices==2 and choices[2].key=="notification:chime","validated notification manifest")
+check(A.IsNotificationAvailable("achievement","notification:chime"),"new clip available")
+check(not A.IsNotificationAvailable("warning","notification:chime"),"notification categories isolated")
+S.Set(nk,"notification:chime")
+local path,duration=A.ResolveNotificationSound("achievement",S.Get(nk))
+check(path and path:find("achievement\\chime.ogg",1,true) and duration==2,"notification path and duration")
+add(nk,"notification:default","notification:chime")
+local function available(v)return A.IsNotificationAvailable("achievement",v)end
+local one=A.SelectSound(nk,false,available)
+A.RememberSound(nk,one,false)
+local sample=A.SelectSound(nk,true,available);A.RememberSound(nk,sample,true)
+check(A.SelectSound(nk,false,available)~=one,"notification preview isolated")
+S.Reset(nk);check(S.Get(nk)=="notification:default" and #S.GetSoundFavorites(nk)==0,"notification reset")
+DuelsReimaginedDB.soundFavorites[key]={keys={"pack:VoiceA","pack:VoiceA",false,"wrong","pack:VoiceB"},random=true}
+check(#S.GetSoundFavorites(key)==2,"corrupt entries and duplicates filtered")
+local saved=DuelsReimaginedDB;DuelsReimaginedDB={duelCountdownSoundPack="pack:VoiceB"}
+check(#S.GetSoundFavorites(key)==0 and S.Get(key)=="pack:VoiceB","new saved root read")
+DuelsReimaginedDB=saved
+S.Reset(key);f,random=S.GetSoundFavorites(key)
+check(#f==0 and not random and S.Get(key)=="builtin:tick","reset clears only associated favorites")
+check(#S.GetSoundFavorites("duelFightSoundPack")==2,"other cue favorites preserved")
+print("Sound favorites runtime: PASS ("..checks.." checks)")

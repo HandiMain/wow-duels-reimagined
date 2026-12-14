@@ -75,7 +75,10 @@ local ns={
         return f
     end},
     Motion={Stop=function()end,Value=function(key,_,to,_,apply)apply(key,to)end},
-    Settings={Get=function(k)return prefs[k] end,GetDuelHUDPosition=function()return .3,.52 end,
+    Settings={Get=function(k)return prefs[k] end,
+        GetSoundFavorites=function()return {},false end,
+        GetNotificationSoundKey=function(kind)return "notification:"..kind end,
+        GetDuelHUDPosition=function()return .3,.52 end,
         IsUpdateSnoozed=function(v)return snoozed==v end,SnoozeUpdate=function(v)snoozed=v end},
     DuelHUD={GetNotificationAnchor=function()return hud end,
         GetRegularNotificationAnchor=function()return hud end,GetNotificationScale=function()return hud:GetScale() end,
@@ -121,6 +124,7 @@ assert(loadfile(root.."Core/DuelistCollections.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/PersonalRecords.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."UI/NotificationContent.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/AudioPlayback.lua"))("DuelsReimagined",ns)
+assert(loadfile(root.."Core/CountdownAudio.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."UI/Notifications.lua"))("DuelsReimagined",ns)
 local card,events
 for _,f in ipairs(frames) do
