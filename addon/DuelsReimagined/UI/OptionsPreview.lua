@@ -51,7 +51,6 @@ local function Boundary(parent)
     end
     local marker=Tex(map,"BoundaryNeedle.tga",13,13,"OVERLAY")
     local glow=Tex(f,"BoundaryVignette.tga",330,190,"BACKGROUND")
-    f.InspectRegions={compass=compass,ring=map,edge=glow}
     function f.Paint(state,p)
         local stage=state=="return" and "inside" or state
         local d=state=="outside" and 88 or state=="near" and 61 or state=="return" and 67 or 26
@@ -227,271 +226,6 @@ function P.NewWorldReturn(deps)
     return R
 end
 
--- C20: Studio-only targets point to real settings, never to invented
--- properties or to live gameplay frames. Quick select also works when an
--- effect is disabled; only visible renderer regions receive mouse hotspots.
-function P.InspectTargets(kind,state,context,settings)
-    local targets={}
-    local function Add(id,label,icon,keys,region,edge,action)
-        targets[#targets+1]={id=id,label=label,icon=icon,keys=keys,region=region,edge=edge,action=action}
-    end
-    if kind=="result" then
-        local prefix=state=="lost" and "duelDefeat" or "duelVictory"
-        Add("result","Duel Result",3,{"duelResultVisual"},"result")
-        Add("edge","Screen-edge glow",5,{"duelResultVignette"},"edge",true)
-        Add("camera","Cinematic camera",0,{"duelFinaleCamera"})
-        Add("sound","Sounds",6,{prefix.."SoundPack",prefix.."Sounds",prefix.."AudioChannel"})
-    elseif kind=="countdown" or kind=="ranked" or kind=="showdown" then
-        local function K(key)return settings.CountdownKey(context,key)end
-        Add("number","Countdown font",8,{K("duelCountdownFont"),K("duelCountdownVisual")},"number")
-        Add("style","Animation style",2,{K("duelCountdownStyle")})
-        Add("colors","Colors",4,{},nil,nil,"colors")
-        Add("sound","Countdown sounds",6,{K("duelCountdownSoundPack"),K("duelCountdownSounds"),K("duelCountdownAudioChannel")})
-        Add("fight","FIGHT! sound",7,{K("duelFightSoundPack"),K("duelFightSounds"),K("duelFightAudioChannel")})
-    elseif kind=="notification" then
-        local category=({placement="promotion",legendary="achievement",advancement="tournament"})[state] or state or "update"
-        Add("notice","Notifications",6,{"notificationEnabled"},"notice")
-        Add("sound","Sounds",7,{settings.GetNotificationSoundKey(category) or settings.GetNotificationSoundKey("update"),"notificationSounds"})
-    elseif kind=="boundary" then
-        local color=state=="outside" and "boundaryOutsideColor" or state=="near" and "boundaryNearColor" or "boundarySafeColor"
-        Add("compass","Compass",5,{"boundaryShowCompass","boundaryCompass","boundaryScale","boundaryOpacity","boundaryVisibility","boundaryDistanceUnit","boundaryDistanceMode","boundaryEnabled"},"compass")
-        Add("ring","Minimap boundary ring",1,{"boundaryMinimap","boundaryRingOpacity","boundaryRingThickness"},"ring")
-        Add("edge","Screen-edge warning",2,{"boundaryVignette","boundaryWarningIntensity","boundaryPalette",color},"edge",true)
-        Add("sound","Sounds",6,{"boundarySoundPack","boundarySound"})
-    end
-    return targets
-end
-function P.FindInspectTarget(targets,key)
-    if not key then return end
-    for _,target in ipairs(targets)do
-        for _,k in ipairs(target.keys)do if k==key then return target end end
-    end
-end
-
--- One pooled interaction layer per Studio. Anchors follow the actual scaled
--- embedded regions; no per-frame allocation or live renderer input changes.
-function P.NewInspector(parent,viewport,deps)
-    local I={}
-    local targets,selected,hovered,rowKey={},nil,nil,nil
-    local signature,activeScene,discover,interactive=nil,nil,false,false
-    local regionMask
-    local quick,hot={},{} 
-    local bar=CreateFrame("Frame",nil,parent);bar:EnableMouse(false);bar:Hide()
-    Style.Skin(bar,C.nav,{corner=8,edge=C.goldDim,shine=.12,shade=.15})
-    local caption=BindText(Style.Text(bar,"Quick select",12,C.gold),"Quick select")
-    caption:SetPoint("LEFT",bar,"LEFT",10,0);caption:SetJustifyH("LEFT");caption:SetWordWrap(false)
-    local discoverButton=Style.StudioAction(parent,Tr("Discover Mode"),5,false)
-    BindText(discoverButton.label,"Discover Mode");discoverButton:Hide()
-    local barInfo=Style.Text(bar,"",11,C.muted)
-    barInfo:SetJustifyH("RIGHT");barInfo:SetWordWrap(false)
-    barInfo:SetPoint("RIGHT",bar,"RIGHT",-10,0)
-    local strip=CreateFrame("Frame",nil,parent);strip:EnableMouse(false);strip:Hide()
-    Style.Skin(strip,C.nav,{corner=7,edge=C.goldDim,shine=.1,shade=.1})
-    local stripLabel=Style.Text(strip,"",13,C.pale)
-    stripLabel:SetPoint("LEFT",strip,"LEFT",9,0);stripLabel:SetPoint("RIGHT",strip,"RIGHT",-31,0)
-    stripLabel:SetJustifyH("LEFT");stripLabel:SetWordWrap(false)
-    local clear=Style.StudioAction(strip,"×",nil,false)
-    clear:SetSize(22,22);clear:SetPoint("RIGHT",strip,"RIGHT",-3,0)
-    ns.Tooltips.Bind(clear,function()return {title=Tr("Clear selection"),detail=Tr("Remove the preview and setting highlights."),anchor="RIGHT"}end)
-    local function Notify()
-        if deps.changed then deps.changed(selected,hovered) end
-    end
-    local function Draw()
-        for _,b in ipairs(quick)do
-            local t=b.target
-            if t then b.plate:SetStyle((t==selected or t==hovered) and "studioSelected" or "studioControl") end
-        end
-        for _,b in ipairs(hot)do
-            local t=b.target
-            local function Matches(other)
-                return t and other and (t==other or t.region=="number" and (other.id=="style" or other.id=="colors"))
-            end
-            local chosen,over=Matches(selected),Matches(hovered)
-            local lit=t~=nil and (discover or chosen or over)
-            for _,line in ipairs(b.lines)do
-                line:SetShown(lit==true);line:SetAlpha(chosen and 1 or over and .9 or .48)
-            end
-            b.marker:SetShown(lit==true)
-        end
-        discoverButton.plate:SetStyle(discover and "studioSelected" or "studioControl")
-        local label=selected and Fmt("Selected element: %s",Tr(selected.label)) or Tr("Select an element")
-        stripLabel:SetText(label)
-        barInfo:SetText(selected and label or Tr("Hover over elements or use Discover Mode."))
-        clear:SetShown(selected~=nil)
-        Notify()
-    end
-    local function Choose(target)
-        if not interactive or not target or not deps.safe() then return end
-        hovered,rowKey=nil,nil
-        if selected==target and not target.action then selected=nil;Draw();return end
-        selected=target;Draw()
-        if target.action=="colors" then deps.colors()
-        elseif deps.reveal then deps.reveal(target) end
-    end
-    local function Hover(target)
-        if not interactive then return end
-        hovered=target;rowKey=nil;Draw()
-    end
-    local function Tip(button)
-        local t=button.target
-        if not t then return end
-        return {title=Tr(t.label),detail=Tr("Click to find its settings."),anchor="TOP"}
-    end
-    for i=1,5 do
-        local b=Style.StudioAction(bar,"",0,false);b:Hide()
-        b:SetScript("OnClick",function(self)Choose(self.target)end)
-        b:HookScript("OnEnter",function(self)Hover(self.target)end)
-        b:HookScript("OnLeave",function(self)if hovered==self.target then Hover(nil)end end)
-        ns.Tooltips.Bind(b,function()return Tip(b)end)
-        quick[i]=b
-    end
-    for i=1,4 do
-        local b=CreateFrame("Button",nil,viewport);b:SetFrameLevel(viewport:GetFrameLevel()+100)
-        b:Hide();b.lines={}
-        for k=1,4 do
-            local line=b:CreateTexture(nil,"OVERLAY");line:SetColorTexture(1,.73,.27,1);line:Hide()
-            if k<=2 then
-                local point=k==1 and "TOP" or "BOTTOM"
-                line:SetPoint(point.."LEFT",b,point.."LEFT");line:SetPoint(point.."RIGHT",b,point.."RIGHT");line:SetHeight(1)
-            else
-                local point=k==3 and "LEFT" or "RIGHT"
-                line:SetPoint("TOP"..point,b,"TOP"..point);line:SetPoint("BOTTOM"..point,b,"BOTTOM"..point);line:SetWidth(1)
-            end
-            b.lines[k]=line
-        end
-        b.marker=Style.Text(b,"◆",13,C.gold);b.marker:SetPoint("TOPRIGHT",b,"TOPRIGHT",-2,-1);b.marker:Hide()
-        b:SetScript("OnEnter",function(self)Hover(self.target)end)
-        b:SetScript("OnLeave",function(self)if hovered==self.target then Hover(nil)end end)
-        b:SetScript("OnClick",function(self)Choose(self.target)end)
-        ns.Tooltips.Bind(b,function()return Tip(b)end)
-        hot[i]=b
-    end
-    clear:SetScript("OnClick",function()selected,hovered,rowKey=nil,nil,nil;Draw()end)
-    discoverButton:SetScript("OnClick",function()
-        if interactive then discover=not discover;Draw()end
-    end)
-    ns.Tooltips.Bind(discoverButton,function()
-        return {title=Tr("Discover Mode"),detail=Tr("Show every customizable element in this preview."),anchor="BOTTOM"}
-    end)
-    local function HideHot()
-        for _,b in ipairs(hot)do b.target=nil;b:Hide()end
-    end
-    local function SyncTargets()
-        local kind,state,context=deps.context()
-        local key=kind..":"..tostring(state)..":"..tostring(context)
-        if signature~=key then
-            signature=key;targets=P.InspectTargets(kind,state,context,S)
-            activeScene,regionMask=nil,nil
-            selected,hovered,rowKey=nil,nil,nil
-            for i,b in ipairs(quick)do
-                local t=targets[i];b.target=t;b:SetShown(t~=nil)
-                if t then
-                    local x,y=t.icon%4,math.floor(t.icon/4)
-                    b.studioGlyph:SetTexCoord(x/4,(x+1)/4,y/4,(y+1)/4)
-                end
-            end
-            return true
-        end
-        return false
-    end
-    function I.Refresh(scene)
-        local changed=SyncTargets()
-        local allowed=#targets>0 and deps.safe()
-        local mask=0
-        if allowed and scene and scene:IsVisible() and scene.InspectRegions then
-            for i,t in ipairs(targets)do
-                local region=t.region and scene.InspectRegions[t.region]
-                if region and region:IsShown() then mask=mask+2^(i-1)end
-            end
-        end
-        -- Animation frames do not rebuild or redraw the interaction layer.
-        if not changed and interactive==allowed and activeScene==scene and regionMask==mask then return end
-        activeScene,regionMask=scene,mask
-        interactive=allowed
-        if not allowed then hovered,rowKey=nil,nil end
-        for _,b in ipairs(quick)do b:SetEnabled(interactive)end
-        discoverButton:SetEnabled(interactive)
-        HideHot()
-        if mask>0 then
-            local count=0
-            local function Place(t,region,side)
-                count=count+1;local b=hot[count];if not b then return end
-                b.target=t;b:ClearAllPoints()
-                if side then
-                    b:SetPoint("TOP"..side,region,"TOP"..side,0,-3)
-                    b:SetPoint("BOTTOM"..side,region,"BOTTOM"..side,0,3);b:SetWidth(14)
-                else b:SetAllPoints(region) end
-                b:Show()
-            end
-            for _,t in ipairs(targets)do
-                local region=t.region and scene.InspectRegions[t.region]
-                if region and region:IsShown() then
-                    if t.edge then Place(t,region,"LEFT");Place(t,region,"RIGHT") else Place(t,region)end
-                end
-            end
-        end
-        Draw()
-    end
-    function I.RowHover(key,on)
-        if not interactive then return end
-        if on then
-            local t=P.FindInspectTarget(targets,key)
-            if t then rowKey=key;hovered=t;Draw()end
-        elseif rowKey==key then rowKey=nil;hovered=nil;Draw()end
-    end
-    function I.RefreshRows()Notify()end
-    function I.Hide()
-        interactive=false;hovered,rowKey=nil,nil;activeScene,regionMask=nil,nil
-        HideHot();bar:Hide();strip:Hide();discoverButton:Hide()
-        if deps.changed then deps.changed(nil,nil) end
-    end
-    function I.Layout(w,bottom,wide,inspectorX,inspectorW,top,compactY)
-        local kind=deps.context()
-        local show=kind~="flow"
-        local editing=deps.editing()
-        if not show or editing then bar:Hide();strip:Hide();discoverButton:Hide();return 0 end
-        SyncTargets()
-        local count=#targets
-        if not wide and (w<270 or parent:GetHeight()-compactY<96) then
-            bar:Hide();strip:Hide();discoverButton:Hide();return 0
-        end
-        local reserve=wide and 43 or 36
-        bar:ClearAllPoints();bar:SetSize(math.max(1,w-24),reserve-4)
-        if wide then bar:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT",12,bottom)
-        else bar:SetPoint("TOPLEFT",parent,"TOPLEFT",12,-compactY)end
-        bar:Show()
-        local available=w-44
-        local labelW=available>=370 and 92 or 0
-        caption:SetShown(labelW>0);caption:SetWidth(math.max(1,labelW-4))
-        local start=labelW+8
-        if wide then
-            discoverButton:SetParent(parent);discoverButton:ClearAllPoints()
-            discoverButton:SetSize(126,30);discoverButton:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-118,-11)
-        else
-            discoverButton:SetParent(bar);discoverButton:ClearAllPoints()
-            local dw=available>=370 and 106 or 75
-            discoverButton:SetSize(dw,reserve-10);discoverButton:SetPoint("LEFT",bar,"LEFT",start,0)
-            start=start+dw+6
-        end
-        discoverButton:Show()
-        local bw=math.max(18,math.min(64,math.floor((available-start-(math.max(1,count)-1)*6)/math.max(1,count))))
-        for i,b in ipairs(quick)do
-            b:ClearAllPoints();b:SetSize(bw,reserve-10);b:SetPoint("LEFT",bar,"LEFT",start+(i-1)*(bw+6),0)
-        end
-        local used=start+count*(bw+6)
-        barInfo:ClearAllPoints();barInfo:SetPoint("LEFT",bar,"LEFT",used+8,0)
-        barInfo:SetPoint("RIGHT",bar,"RIGHT",-10,0)
-        barInfo:SetShown(available-used>=200)
-        if wide then
-            strip:ClearAllPoints();strip:SetPoint("TOPLEFT",parent,"TOPLEFT",inspectorX,-top)
-            strip:SetSize(inspectorW,27);strip:Show()
-        else strip:Hide()end
-        Draw()
-        return reserve
-    end
-    return I
-end
-
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Fill(f,{.022,.023,.024,1})
@@ -516,7 +250,7 @@ function P.Create(parent,onClose)
     local animationKey={}
     local playing=false
     local stepTimer,worldOwned
-    local currentScene,inspect
+    local currentScene
     local colorEditor,colorButton,appliedColors,previewColors,previewScope
     local syncSounds=true
     local lastCue
@@ -539,7 +273,6 @@ function P.Create(parent,onClose)
         if editor.UpdateScrollChildRect then editor:UpdateScrollChildRect()end
         if reset then editor:SetVerticalScroll(0)end
         ClampEditor()
-        if inspect then inspect.RefreshRows() end
     end
     local viewport=CreateFrame("Frame",nil,f);viewport:EnableMouse(false)
     if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
@@ -707,7 +440,7 @@ function P.Create(parent,onClose)
     end
     local function Paint(p)
         if not f:IsVisible() then return end
-        if kind=="flow" then if inspect then inspect.Refresh(nil)end;PaintFlow();return end
+        if kind=="flow" then PaintFlow();return end
         local scene
         previewEdge:Hide()
         if kind=="countdown" or kind=="showdown" or kind=="ranked" then
@@ -739,7 +472,6 @@ function P.Create(parent,onClose)
         scene:SetShown(Enabled()==true)
         hint:SetText(Tr(Enabled() and "Sample only · no duel activity" or "Enable this effect to preview it."))
         play:SetEnabled(Enabled()==true and CanPlay())
-        if inspect then inspect.Refresh(scene) end
     end
     local function GuardPreview()
         if flow.unsubscribe or not ns.DuelDetection.Subscribe then return end
@@ -912,15 +644,6 @@ function P.Create(parent,onClose)
         if not ColorEligible() then f.Select("countdown")end
         if not colorEditor or not colorEditor:IsShown() then colorButton:GetScript("OnClick")()end
     end
-    inspect=P.NewInspector(f,viewport,{
-        context=function()return kind,state,Context()end,
-        safe=function()return not playing and not (colorEditor and colorEditor:IsShown()) and CanPlay()end,
-        editing=function()return colorEditor and colorEditor:IsShown()end,
-        colors=function()f.OpenColors()end,
-        reveal=function(t)if f.OnInspectTarget then f.OnInspectTarget(t)end end,
-        changed=function(a,b)if f.OnInspectChanged then f.OnInspectChanged(a,b)end end,
-    })
-    function f.InspectSetting(key,on)inspect.RowHover(key,on)end
     -- Existing Options category plates and selection feedback, with
     -- independent effect emblems. Navigation calls the same Select owner.
     local railGlyphs={countdown=8,showdown=2,result=3,ranked=0,notification=6,boundary=5,flow=7}
@@ -933,17 +656,11 @@ function P.Create(parent,onClose)
     end
     local function LayoutWorkbench(g,w,h,scale)
         rail:Show();picker:Hide();previewLabel:Show()
-        local reserve=inspect.Layout(w,g.bottom,true,g.inspectorX,g.inspector,g.top)
-        local bottom=g.bottom+reserve
-        if reserve>0 then
-            heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",-250,-5)
-            Style.ConstrainText(heading,w-310,27,14,false)
-        end
         rail:ClearAllPoints()
         rail:SetPoint("TOPLEFT",f,"TOPLEFT",g.left,-g.top)
-        rail:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",g.left,bottom)
+        rail:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",g.left,g.bottom)
         rail:SetWidth(g.rail)
-        local bh,gap=math.max(28,math.min(g.buttonH,math.floor((h-g.top-bottom-44-30)/7))),5
+        local bh,gap=g.buttonH,5
         for i,choice in ipairs(choices) do
             local button=railButtons[choice.key]
             button:ClearAllPoints();button:SetPoint("TOPLEFT",rail,"TOPLEFT",7,-40-(i-1)*(bh+gap))
@@ -978,7 +695,7 @@ function P.Create(parent,onClose)
         end
         y=y+rowH
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y)
-        viewport:SetPoint("BOTTOMRIGHT",f,"BOTTOMLEFT",x+sw,bottom+62)
+        viewport:SetPoint("BOTTOMRIGHT",f,"BOTTOMLEFT",x+sw,g.bottom+62)
         FitStageArt()
         local actions={play,sync}
         if world:IsShown() then actions[#actions+1]=world end
@@ -987,12 +704,12 @@ function P.Create(parent,onClose)
         local left=x+(sw-#actions*bw-(#actions-1)*7)/2
         for i,b in ipairs(actions) do
             b:ClearAllPoints();b:SetSize(bw,32)
-            b:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",left+(i-1)*(bw+7),bottom+22)
+            b:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",left+(i-1)*(bw+7),g.bottom+22)
         end
-        hint:ClearAllPoints();hint:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",x,bottom)
+        hint:ClearAllPoints();hint:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",x,g.bottom)
         hint:SetSize(sw,20)
-        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top-(reserve>0 and 30 or 0))
-        editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-24,bottom)
+        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",g.inspectorX,-g.top)
+        editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-24,g.bottom)
         editorBody:SetWidth(g.inspector)
         editor:SetShown(kind~="flow" and not colorsOpen)
         if colorsOpen then
@@ -1079,8 +796,7 @@ function P.Create(parent,onClose)
         else colorButton:Hide()end
         if split then y=y+36 end
         hint:ClearAllPoints();hint:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-34);hint:SetWidth(w-24)
-        local quickReserve=inspect.Layout(w,11,false,nil,nil,nil,y+52)
-        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-51-quickReserve)
+        editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-51)
         editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12-reserve,11)
         -- Reserve a real gutter inside the scroll viewport for its thumb.
         editorBody:SetWidth(math.max(1,w-42))
@@ -1090,7 +806,7 @@ function P.Create(parent,onClose)
     picker:SetChoices(ChoiceLabels(choices),kind);variant:SetChoices(ChoiceLabels(states.result),state);variant:Hide()
     world:Hide()
     f:SetScript("OnSizeChanged",f.Layout)
-    f:SetScript("OnHide",function()Stop();StopWorld();inspect.Hide();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
+    f:SetScript("OnHide",function()Stop();StopWorld();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
     f:SetScript("OnShow",function()f.Layout();f.Refresh()end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")

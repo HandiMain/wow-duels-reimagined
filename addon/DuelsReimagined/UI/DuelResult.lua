@@ -431,7 +431,6 @@ function R.CreateEmbedded(parent,layoutOnly)
     vignette:SetPoint("TOPLEFT",parent,"TOPLEFT",1,-1);vignette:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-1,1)
     vignette:SetTexture(MEDIA.."DuelResultVignette.tga");vignette:SetBlendMode("ADD")
     local p=BuildResultScene(frame)
-    if not layoutOnly then frame.InspectRegions={result=p.heading,edge=vignette}end
     function frame.Paint(outcome,progress,mode)
         local win=outcome~="lost"
         p.heading:SetText(Tr(win and "VICTORY" or "DEFEAT"))

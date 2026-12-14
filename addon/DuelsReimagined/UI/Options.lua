@@ -190,8 +190,6 @@ end
 
 local unavailable = "Enable EllesmereUI and its third-party skinning support to use this setting."
 local rows = {}
--- Canonical row references for Studio inspection; no second settings owner.
-local optionWidgets={}
 
 local function MarkPosition(row, card, top, caption)
     if Widgets.LocalizeRow then Widgets.LocalizeRow(row) end
@@ -213,7 +211,6 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
         if widget then widget:Hide() end
         return
     end
-    if widget then optionWidgets[key]=widget end
     local parent=widget and widget:GetParent()
     local category=parent and parent.optionsCategory or "Options"
     if key=="prepEnabled" then category="Duel Widget"
@@ -1206,62 +1203,6 @@ do
             end
         end
         boundarySoundPreview.optionsReveal=function()OpenPreview("boundary")end
-        -- One passive highlight per existing row, allocated lazily. Neither
-        -- the outline nor the hover links intercept the original control.
-        local highlighted={}
-        local function Highlight(target,alpha)
-            if not target then return end
-            for _,key in ipairs(target.keys)do
-                local row=optionWidgets[key]
-                if row and editorEntries[row] and row:IsShown() then
-                    if not row.studioInspectLine then
-                        local line=row:CreateTexture(nil,"OVERLAY",nil,6)
-                        line:SetColorTexture(1,.70,.24,1);line:SetWidth(2)
-                        line:SetPoint("TOPLEFT",row,"TOPLEFT",-5,0)
-                        line:SetPoint("BOTTOMLEFT",row,"BOTTOMLEFT",-5,0)
-                        row.studioInspectLine=line
-                    end
-                    row.studioInspectLine:SetAlpha(alpha);row.studioInspectLine:Show()
-                    highlighted[row]=true
-                end
-            end
-        end
-        function panel.OnInspectChanged(selected,hovered)
-            for row in pairs(highlighted)do row.studioInspectLine:Hide()end
-            highlighted={}
-            if panel:IsVisible() then
-                Highlight(hovered,.48);Highlight(selected,1)
-            end
-        end
-        function panel.OnInspectTarget(target)
-            Widgets.CloseChoices()
-            for _,key in ipairs(target.keys)do
-                local row=optionWidgets[key]
-                if row and editorEntries[row] and row:IsShown() then
-                    local sf=panel.editorScroll
-                    local y,height=row.optionsY or 0,sf:GetHeight()
-                    local current=sf:GetVerticalScroll()
-                    if y<current+8 or y+row:GetHeight()>current+height-8 then
-                        sf:SetVerticalScroll(math.max(0,math.min(
-                            math.max(0,sf:GetScrollChild():GetHeight()-height),y-12)))
-                        panel.editorBar:Refresh()
-                    end
-                    return
-                end
-            end
-        end
-        local linked={}
-        local function LinkHover(frame,key)
-            if not frame or type(frame.HookScript)~="function" or linked[frame] then return end
-            linked[frame]=true
-            frame:HookScript("OnEnter",function()panel.InspectSetting(key,true)end)
-            frame:HookScript("OnLeave",function()panel.InspectSetting(key,false)end)
-        end
-        for key,row in pairs(optionWidgets)do
-            if editorEntries[row] then
-                LinkHover(row,key);LinkHover(row.control,key);LinkHover(row.slider,key)
-            end
-        end
         function panel.OnEditorLayout(kind,state,width)
             if width<=1 then return end
             local active=studioGroups[kind]
