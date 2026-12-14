@@ -285,6 +285,9 @@ hudCard.familiarRow=AddToggle(hudCard,"widget","duelHUDFamiliar","Familiar oppon
 hudCard.hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
     "Show recorded duels, wins, losses and confirmed rating changes. Live recording must be enabled.",-178,false)
 hudCard.instanceRow=AddToggle(hudCard,"widget","duelHUDHideInstances","Automatically hide in instances","Hide the Duel Widget in dungeons, raids, battlegrounds and arenas; restore it when you leave.",-210,false)
+hudCard.hideCombatRow=AddToggle(hudCard,"widget","duelHUDHideCombat","Hide during unrelated combat","Temporarily hide during combat outside your duels and Showdowns.",-240,false)
+hudCard.autoExpandRow=AddToggle(hudCard,"widget","duelHUDAutoExpand","Expand when challenged","Temporarily unfold for a duel, then restore your saved minimized state after recovery.",-270,false)
+hudCard.hideSpectatorRow=AddToggle(hudCard,"widget","duelHUDHideSpectator","Hide while spectating","Hide ordinary duel controls in native War Games spectator mode.",-300,false,function()return ns.Client.IsRetail() end)
 preparationCard.preparationRow=AddToggle(preparationCard,"widget","prepEnabled","Enable preparation checks","Automatically check relevant buffs, pets, health, mana and equipment before dueling. Click a supported reminder to cast outside combat.",-90,false)
 local boundaryRows={}
 boundaryRows[1]=AddToggle(boundaryCard,"widget","boundaryEnabled","Enable boundary assistant","Guide you during ordinary outdoor duels.",-90,false)
@@ -723,7 +726,8 @@ do
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
         {card=hudCard,entries={Sub(hudCard,"Duel Widget"),E(hudCard.hudEnabledRow),E(hudCard.hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
-            E(hudCard.hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),E(hudCard.instanceRow),
+            E(hudCard.hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),
+            Sub(hudCard,"Automatic Visibility"),E(hudCard.instanceRow),E(hudCard.hideCombatRow),E(hudCard.autoExpandRow),E(hudCard.hideSpectatorRow,function()return ns.Client.IsRetail()end),
             Sub(hudCard,"Duel Preparation"),E(preparationCard.preparationRow)}},
         {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),

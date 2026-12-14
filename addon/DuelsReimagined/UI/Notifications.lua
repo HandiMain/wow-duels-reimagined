@@ -555,11 +555,14 @@ local function HUDVisible()
     local hud=ns.DuelHUD and ns.DuelHUD.GetNotificationAnchor()
     return hud and hud:IsShown() and (not hud.IsVisible or hud:IsVisible())
 end
+local function TemporarilyHidden()
+    return ns.DuelHUD and ns.DuelHUD.IsTemporarilyHidden and ns.DuelHUD.IsTemporarilyHidden()==true
+end
 local function Enabled()
-    return Settings.Get("notificationEnabled") and HUDVisible()
+    return Settings.Get("notificationEnabled") and (HUDVisible() or TemporarilyHidden())
 end
 local function Blocked()
-    if not ns.Client.IsSupported() then return true end
+    if TemporarilyHidden() or not ns.Client.IsSupported() then return true end
     if type(InCombatLockdown)=="function" and Plain(InCombatLockdown)~=false then return true end
     if type(IsInInstance)=="function" and Plain(IsInInstance)~=false then return true end
     local d=ns.DuelDetection.GetSnapshot()

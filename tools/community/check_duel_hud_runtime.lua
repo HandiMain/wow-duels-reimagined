@@ -459,6 +459,48 @@ Zone(false,"none",0);assert(root:IsShown() and not H.IsInstanceHidden() and subs
 assert(not visibilityDriver:GetScript("OnUpdate") and clears>0)
 print("Duel HUD instance visibility mock: PASS (four types, deduplication, separate visits, unknown state, fold/geometry, saved intent, tournament exemption, cleanup)")
 
+-- Full-controller C30 transition regression (native frames are still mocked).
+do
+    local savedCombat=InCombatLockdown
+    local fighting=false
+    InCombatLockdown=function()return fighting end
+    prefs.duelHUDHideCombat=true;prefs.duelHUDAutoExpand=true
+    H.Fold(true)
+    local function Edge(event)visibilityDriver.scripts.OnEvent(visibilityDriver,event);FlushTimers()end
+    fighting=true;Edge("PLAYER_REGEN_DISABLED")
+    assert(not root:IsShown() and H.IsTemporarilyHidden() and subscribers==1 and not root:GetScript("OnUpdate"))
+    assert(prefs.duelHUDFolded and prefs.duelHUDEnabled)
+    local opponent=ID("target") or rival
+    local request={state="requested",challenge={direction="incoming",opponent=opponent}}
+    Publish(request);FlushTimers()
+    assert(root:IsShown() and not H.IsFolded() and prefs.duelHUDFolded and subscribers==2)
+    Publish({state="idle"});FlushTimers()
+    assert(not root:IsShown() and H.IsTemporarilyHidden() and subscribers==1)
+    fighting=false;Edge("PLAYER_REGEN_ENABLED")
+    assert(root:IsShown() and H.IsFolded() and subscribers==2 and not H.IsTemporarilyHidden())
+    Publish(request);assert(not H.IsFolded())
+    H.Fold(true);Publish(request);assert(H.IsFolded() and prefs.duelHUDFolded)
+    Publish({state="idle"});Publish(request);assert(not H.IsFolded())
+    prefs.duelHUDAutoExpand=false;H.Refresh();assert(H.IsFolded())
+    Publish({state="idle"});H.Fold(false)
+    fighting=true;Edge("PLAYER_REGEN_DISABLED")
+    prefs.duelHUDEnabled=false;H.Refresh()
+    assert(not root:IsShown() and not H.IsTemporarilyHidden() and subscribers==0)
+    fighting=false;Edge("PLAYER_ALIVE");assert(not root:IsShown())
+    prefs.duelHUDEnabled=true;H.Refresh();assert(root:IsShown())
+    local spectating=false
+    ns.SpectatorBroadcast={IsLive=function()return spectating end}
+    prefs.duelHUDHideSpectator=true;spectating=true;Edge("COMMENTATOR_ENTER_WORLD")
+    assert(not root:IsShown() and H.IsTemporarilyHidden() and subscribers==0)
+    spectating=false;Edge("COMMENTATOR_PLAYER_UPDATE")
+    assert(root:IsShown() and not H.IsTemporarilyHidden() and subscribers==2)
+    prefs.duelHUDHideSpectator=false;prefs.duelHUDHideCombat=false;prefs.duelHUDAutoExpand=false
+    ns.SpectatorBroadcast=nil;InCombatLockdown=savedCombat
+    H.Refresh()
+    print("C30 full HUD transitions: PASS (combat wake, automatic/manual fold, preference disable, native spectator)")
+end
+
+
 -- Execute the actual shared Style helper through its public font registration.
 -- A secret-like object would throw on comparison, matching the reported fault.
 local sf={}

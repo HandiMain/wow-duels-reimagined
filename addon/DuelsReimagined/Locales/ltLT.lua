@@ -1,6 +1,13 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Automatic Visibility"]="Automatinis rodymas",
+    ["Hide during unrelated combat"]="Slėpti kovojant ne dvikovoje",
+    ["Temporarily hide during combat outside your duels and Showdowns."]="Laikinai slėpti valdiklį kovojant ne dvikovoje ar dvikovų serijoje.",
+    ["Expand when challenged"]="Išskleisti gavus iššūkį",
+    ["Temporarily unfold for a duel, then restore your saved minimized state after recovery."]="Laikinai išskleisti valdiklį dvikovai, o atsigavus grąžinti išsaugotą suskleistą būseną.",
+    ["Hide while spectating"]="Slėpti stebint kovas",
+    ["Hide ordinary duel controls in native War Games spectator mode."]="Slėpti įprastus dvikovų valdiklius žaidimo War Games stebėtojo režimu.",
     ["Personal"]="Asmeniniai",
     ["This action is unavailable right now, but you can still assign it."]="Šis veiksmas dabar nepasiekiamas, bet gali jį priskirti.",
     ["Competition"]="Varžybos",

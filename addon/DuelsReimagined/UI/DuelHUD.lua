@@ -10,6 +10,22 @@ function H.BindPresentationText(region,source)
 end
 local WIDTH,HEIGHT,FOLDED_HEIGHT=336,310,42
 local folded=false
+-- Session-only visibility/fold projection. Settings remains the owner of
+-- saved player intent. A hidden widget never drives its normal update loop.
+local visibility={expanded=false,override=false}
+function H.ResolveVisibility(enabled,inInstance,hideCombat,inCombat,engaged,hideSpectator,spectating)
+    if not enabled then return "disabled" end
+    if inInstance then return "instance" end
+    if hideSpectator and spectating then return "spectator" end
+    if hideCombat and inCombat==true and not engaged then return "combat" end
+end
+function H.ResolveAutoFold(saved,enabled,engaged,hold,expanded,override)
+    saved=saved==true
+    if not enabled or not engaged and not hold then return saved,false,false end
+    if override then return saved,false,engaged and true or false end
+    if saved and (engaged or expanded and hold) then return false,true,false end
+    return saved,false,false
+end
 -- Session-only visibility policy; never rewrite the saved Show Widget toggle.
 local instanceKind,instanceID,instanceNotified,instanceHidden=nil,nil,false,false
 local instancePrefs={party="duelHUDHideDungeon",raid="duelHUDHideRaid",pvp="duelHUDHideBattleground",arena="duelHUDHideArena"}
@@ -891,7 +907,7 @@ local function Layout(kind,actions,familiarData)
     local prep=ns.DuelPreparation
     local prepUI=ns.PreparationUI
     if prep and prepUI then
-        if kind=="idle" and not preview and not (actions and actions.preview) and not Combat() and prep.BeginRecovery then prep.BeginRecovery()end
+        if (kind=="idle" or kind=="selected" and visibility.expanded) and not preview and not (actions and actions.preview) and not Combat() and prep.BeginRecovery then prep.BeginRecovery()end
         local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
         local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
         if allowed and selected then
@@ -1084,6 +1100,20 @@ local retryTimer
 local function CancelProbeRetry()
     if retryTimer then retryTimer:Cancel();retryTimer=nil end
 end
+function H.SyncAutoFold(s)
+    local enabled=Settings.Get("duelHUDAutoExpand")==true
+    if not enabled and not visibility.expanded and not visibility.override then return end
+    local engaged=s and (s.active or s.challenge)
+    local hold=shownResult~=nil
+    if not engaged and (visibility.expanded or visibility.override) then
+        local prep=ns.DuelPreparation
+        hold=hold or (ns.ShowdownSession and ns.ShowdownSession.IsEngaged())
+            or (prep and ((prep.Mode and prep.Mode()=="recovery") or (prep.RecoveryWanted and prep.RecoveryWanted()))) or false
+    end
+    local want,expanded,override=H.ResolveAutoFold(Settings.Get("duelHUDFolded"),enabled,engaged,hold,visibility.expanded,visibility.override)
+    visibility.expanded,visibility.override=expanded,override
+    if want~=folded then H.Fold(want,false,true) end
+end
 local function Receive(s)
     snap=s
     if s.active or s.challenge or s.state~="idle" then
@@ -1123,8 +1153,15 @@ local function Receive(s)
         activeID,acceptedAt,countdownUntil=nil,nil,nil
     end
     if s.challenge then shownResult=nil end
+    H.SyncAutoFold(s)
     Paint()
+    -- A recovery scan may finish synchronously without a change callback.
+    if visibility.expanded and not s.active and not s.challenge then H.SyncAutoFold(s) end
     UpdateDriver()
+    if not switchingAnchor and Settings.Get("duelHUDHideCombat")==true and Plain(InCombatLockdown)==true
+        and not s.active and not s.challenge and not (ns.ShowdownSession and ns.ShowdownSession.IsEngaged()) then
+        H.ScheduleTournamentRefresh()
+    end
     if tournamentSuspended and not switchingAnchor and s.state=="idle" and not s.active and not s.challenge and not Combat() then
         H.ScheduleTournamentRefresh()
     end
@@ -1235,11 +1272,15 @@ local function ProbeSelected()
     end
 end
 function H.IsFolded() return folded end
-function H.Fold(value,restoring)
+function H.Fold(value,restoring,automatic)
     local want=value==true
+    if not restoring and not automatic then
+        if visibility.expanded or Settings.Get("duelHUDAutoExpand")==true and snap and (snap.active or snap.challenge) then visibility.override=true end
+        visibility.expanded=false
+        if want~=folded or Settings.Get("duelHUDFolded")~=want then Settings.Set("duelHUDFolded",want) end
+    end
     if want==folded then return end
     StopDrag();StopLayout();CancelProbeRetry();ClearReactiveAccent();folded=want
-    if not restoring then Settings.Set("duelHUDFolded",folded) end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     if folded then if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
@@ -1247,7 +1288,10 @@ function H.Fold(value,restoring)
     if folded then root:SetHeight(FOLDED_HEIGHT) end
     PaintFold()
     if not restoring then H.ApplyPosition() end
-    if not folded and root:IsShown() then rankDirty=true;Receive(ns.DuelDetection.GetSnapshot());ProbeSelected() end
+    if not folded and root:IsShown() then
+        rankDirty=true
+        if not automatic then Receive(ns.DuelDetection.GetSnapshot());ProbeSelected() end
+    end
     UpdateDriver()
 end
 local events={"PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","UNIT_FLAGS","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","UPDATE_MOUSEOVER_UNIT","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_NAME_UPDATE","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","ZONE_CHANGED","ZONE_CHANGED_INDOORS","ZONE_CHANGED_NEW_AREA"}
@@ -1336,6 +1380,30 @@ local function RefreshInstancePolicy()
     instanceHidden=hide
 end
 function H.IsInstanceHidden()return instanceHidden end
+function H.IsTemporarilyHidden()
+    return Settings.Get("duelHUDEnabled")==true and (visibility.reason=="combat" or visibility.reason=="spectator")
+end
+function H.NativeSpectating()
+    local broadcast=ns.SpectatorBroadcast
+    return broadcast and Plain(broadcast.IsLive)==true or false
+end
+function H.UpdateVisibilityWake()
+    -- The regular observer is detached on hide. A lightweight wake listener
+    -- exists only for combat suppression; defer frame/subscription mutations
+    -- until the detector has finished dispatching its current snapshot.
+    if visibility.reason=="combat" then
+        if not visibility.wake then
+            visibility.wake=ns.DuelDetection.Subscribe(function(d)
+                if d.active or d.challenge then H.ScheduleTournamentRefresh() end
+            end)
+        end
+    elseif visibility.wake then visibility.wake();visibility.wake=nil end
+end
+function H.RestoreSavedFold()
+    if not visibility.expanded and not visibility.override then return end
+    visibility.expanded,visibility.override=false,false
+    H.Fold(Settings.Get("duelHUDFolded")==true,true,true)
+end
 local function UpdateInstanceNotice(enabled,tournament)
     local n=ns.Notifications
     if not n then return end
@@ -1383,6 +1451,15 @@ function H.Refresh()
     local want=model and (assigned or d.state=="idle" and not d.active and not d.challenge and not Combat())
     tournamentSuspended=not not (model and not want)
     local regularWasShown=root:IsShown()
+    local oldReason=visibility.reason
+    visibility.spectating=Settings.Get("duelHUDHideSpectator")==true and H.NativeSpectating() or false
+    local engaged=d.active or d.challenge or (ns.ShowdownSession and ns.ShowdownSession.IsEngaged())
+    visibility.reason=nil
+    if not want then
+        visibility.reason=H.ResolveVisibility(enabled,instanceHidden,Settings.Get("duelHUDHideCombat")==true,
+            Plain(InCombatLockdown),engaged,Settings.Get("duelHUDHideSpectator")==true,visibility.spectating)
+    end
+    H.UpdateVisibilityWake()
     switchingAnchor=true
     local changed=false
     if want then
@@ -1393,6 +1470,7 @@ function H.Refresh()
             -- Only one duel observer is active at a time. Defer switching out
             -- of a detector notification so its listener iteration stays safe.
             root:Hide()
+            H.RestoreSavedFold()
             tournamentUnsubscribe=ns.DuelDetection.Subscribe(function(s)
                 if s.state~="idle" or s.active or s.challenge or ns.TournamentSession and ns.TournamentSession.IsActive() then H.ScheduleTournamentRefresh() end
             end)
@@ -1430,7 +1508,9 @@ function H.Refresh()
         tournamentKey=model.key
     else
         if tournamentActive then changed=true;StopTournament() end
-        if not enabled or instanceHidden then root:Hide()
+        if visibility.reason then
+            root:Hide()
+            if visibility.reason~="combat" then H.RestoreSavedFold() end
         else
             if Settings.Get("duelHUDLocked") then StopDrag() end
             if not dragging then root:SetScale(Settings.Get("duelHUDScale"));H.ApplyPosition() end
@@ -1445,7 +1525,7 @@ function H.Refresh()
         if changed and not tournamentActive and (not p or not p.bracket or p.bracket.state~="completed") then
             ns.Notifications.ClearTournamentPreview(tournamentSuspended and p and p.scope=="TOURNAMENT")
         end
-        if changed or regularWasShown~=root:IsShown() then
+        if changed or regularWasShown~=root:IsShown() or oldReason~=visibility.reason then
             ns.Notifications.Reanchor();ns.Notifications.Refresh()
         end
         ns.Notifications.OnTournamentProgress(p,enabled and (tournamentActive or p and p.bracket and p.bracket.state=="completed"))
@@ -1456,7 +1536,11 @@ function H.ObjectivesChanged()
     if root:IsShown() and not folded and not tournamentActive then Paint();UpdateDriver() end
 end
 function H.PreparationChanged()
-    if root:IsShown() and not folded then Paint();UpdateDriver() end
+    if root:IsShown() and not folded then
+        Paint()
+        if visibility.expanded then H.SyncAutoFold(snap) end
+        UpdateDriver()
+    end
 end
 function H.InvalidateRank()
     -- Lazy refresh avoids replaying the ledger on repeated Hall resizes.
@@ -1471,19 +1555,19 @@ function H.ResetSession()
     H.Refresh();return true
 end
 function H.GetDiagnosticResources()
-    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)+(ns.ObjectiveUI and ns.ObjectiveUI.TimerCount() or 0)}
+    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0)+(visibility.wake and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)+(ns.ObjectiveUI and ns.ObjectiveUI.TimerCount() or 0)}
 end
 -- The Options entry must supersede the ordinary HUD sample rather than
 -- leaving it above the Showdown sample in Paint's priority order.
 function H.BeginShowdownWidgetPreview()
-    if not ready or folded or tournamentActive or instanceHidden or not Settings.Get("duelHUDEnabled") or Combat() then return false end
+    if not ready or folded or tournamentActive or instanceHidden or H.IsTemporarilyHidden() or not Settings.Get("duelHUDEnabled") or Combat() then return false end
     preview=false;CancelProbeRetry()
     H.Refresh()
     return root:IsShown() and ns.ShowdownUI.WidgetProjection()~=nil
 end
 local PREVIEW_ENABLED=true
 function H.TogglePreview()
-    if instanceHidden then return end
+    if instanceHidden or H.IsTemporarilyHidden() then return end
     if tournamentActive or not PREVIEW_ENABLED or not ready or Combat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
     if not Settings.Get("duelHUDEnabled") then Settings.Set("duelHUDEnabled",true) end
     preview=not preview
@@ -1500,6 +1584,19 @@ login:SetScript("OnEvent",function(_,event)
         -- The visibility owner stays subscribed while its HUD is hidden.
         pcall(login.RegisterEvent,login,"PLAYER_ENTERING_WORLD")
         pcall(login.RegisterEvent,login,"ZONE_CHANGED_NEW_AREA")
+        for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST"})do pcall(login.RegisterEvent,login,e) end
+        if ns.Client.IsRetail and ns.Client.IsRetail() then
+            for _,e in ipairs({"COMMENTATOR_ENTER_WORLD","COMMENTATOR_PLAYER_UPDATE"})do pcall(login.RegisterEvent,login,e)end
+        end
+    elseif event=="COMMENTATOR_ENTER_WORLD" or event=="COMMENTATOR_PLAYER_UPDATE" then
+        if Settings.Get("duelHUDHideSpectator")~=true then return end
+        if H.NativeSpectating()~=visibility.spectating then H.ScheduleTournamentRefresh() end
+        return
+    elseif event~="PLAYER_ENTERING_WORLD" and event~="ZONE_CHANGED_NEW_AREA" then
+        if Settings.Get("duelHUDHideCombat")==true or Settings.Get("duelHUDAutoExpand")==true or visibility.reason=="combat" then
+            H.ScheduleTournamentRefresh()
+        end
+        return
     end
     H.Refresh()
 end)

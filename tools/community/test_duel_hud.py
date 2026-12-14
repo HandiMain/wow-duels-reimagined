@@ -5,6 +5,13 @@ ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
 def read(p): return (ROOT/p).read_text(encoding="utf-8")
 
 class DuelHUDTests(unittest.TestCase):
+    def test_smart_widget_visibility_runtime(self):
+        import shutil, subprocess
+        lua=shutil.which("lua5.1") or shutil.which("lua") or shutil.which("texlua")
+        if not lua:
+            self.skipTest("Lua interpreter unavailable")
+        subprocess.run([lua,"tools/community/check_widget_visibility_runtime.lua"],cwd=ROOT.parents[1],check=True,text=True,capture_output=True)
+
     def test_approved_concept_art_and_bounded_regions(self):
         h=read("UI/DuelHUD.lua")
         self.assertIn("DuelHUDArt.png",h)

@@ -189,6 +189,9 @@ local boolDefaults = {
     practiceDuels = false,
     duelHUDEnabled = true,
     duelHUDHideInstances = true,
+    duelHUDHideCombat = false,
+    duelHUDAutoExpand = false,
+    duelHUDHideSpectator = false,
     duelHUDLocked = false,
     duelHUDFolded = false,
     duelHUDGrowUp = false,
@@ -2054,7 +2057,7 @@ function Settings.Set(key, value)
         if ns.DuelHUD then ns.DuelHUD.ApplyGrowthDirection() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats" or key=="duelHUDFamiliar"
-        or key:match("^duelHUDHide") or key=="duelHUDInstanceNotice" or key=="duelHUDRematch" then
+        or key:match("^duelHUDHide") or key=="duelHUDAutoExpand" or key=="duelHUDInstanceNotice" or key=="duelHUDRematch" then
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key:match("^prep") then
