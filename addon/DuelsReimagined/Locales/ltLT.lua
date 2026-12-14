@@ -1,6 +1,8 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Current value"]="Dabartinė reikšmė",
+    ["No recent destinations available."]="Nėra pasiekiamų neseniai atvertų vietų.",
     ["Frequently used"]="Dažnai naudojami",
     ["Clear history"]="Išvalyti istoriją",
     ["Try fewer words or another spelling."]="Bandyk mažiau žodžių arba kitokią rašybą.",
