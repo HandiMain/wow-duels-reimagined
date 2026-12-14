@@ -29,3 +29,5 @@ Remaining IDEA entries:
 06 Cursor Effects — Action wheel edge intelligence (test first)
 07 Useful Plates — Combat Review spell encyclopedia
 08 Useful Plates — Memory allocation profiling (conditional)
+
+- Phase 1 visual iteration: owner reported that the first six-dot trail was effectively invisible. Extended the travel/arrival sequence to 1.35 s, using 18 fixed pairs of overlapping glow and bright core textures plus a head halo and landing ring, all from existing addon media. Tail persists briefly into arrival. Navigation, reduced-motion fallback and safety ownership remain unchanged. Added fixture assertions for visible trail, arrival, cleanup and allocation reuse. Native appearance pending.

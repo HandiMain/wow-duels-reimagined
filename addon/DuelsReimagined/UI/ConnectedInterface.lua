@@ -3,9 +3,13 @@ local _,ns=...
 -- key. The caller owns navigation, reward evidence and destination identity.
 local C={};ns.ConnectedInterface=C
 local M,S=ns.Motion,ns.RuntimeSafety
-local root,highlight,flight,badge,trail,active,timer
+local root,highlight,flight,badge,trail,headGlow,arrivalRing,active,timer
 local key={}
-local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga"
+local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
+local ART=MEDIA.."ProfileEffectGlow.tga"
+local SPARK=MEDIA.."ProfileEffectSpark.tga"
+local RING=MEDIA.."BoundaryHalo.tga"
+local TRAIL_COUNT,FLIGHT_END=18,.65
 local function Read(fn,...)
     local ok,v=S.ReadFive(fn,...)
     if ok then return v end
@@ -73,11 +77,19 @@ local function Build()
             t:SetPoint("TOP"..edge,h,"TOP"..edge,0,0);t:SetPoint("BOTTOM"..edge,h,"BOTTOM"..edge,0,0);t:SetWidth(2)
         end
     end
-    local sparks={}
-    for i=1,6 do
-        local t=f:CreateTexture(nil,"ARTWORK");t:SetTexture(ART);t:SetBlendMode("ADD")
-        t:SetVertexColor(1,.72,.28,1);t:Hide();sparks[i]=t
+    -- A fixed pair of overlapping glows and bright cores per sample.
+    -- The same path is evaluated independently of frame rate.
+    local function Light(asset,sub,r,g,b)
+        local t=f:CreateTexture(nil,"ARTWORK",nil,sub)
+        t:SetTexture(asset);t:SetBlendMode("ADD");t:SetVertexColor(r,g,b,1);t:Hide()
+        return t
     end
+    local sparks={}
+    for i=1,TRAIL_COUNT do
+        sparks[i]={glow=Light(ART,0,1,.59,.13),core=Light(SPARK,1,1,.88,.53)}
+    end
+    headGlow=Light(ART,2,1,.72,.25)
+    arrivalRing=Light(RING,3,1,.78,.34)
     local carrier=CreateFrame("Frame",nil,f);carrier:EnableMouse(false);carrier:Hide()
     carrier:SetFrameLevel(h:GetFrameLevel()+2)
     local icon=carrier:CreateTexture(nil,"ARTWORK");icon:SetAllPoints(carrier)
@@ -93,7 +105,12 @@ function C.Cancel()
         root:UnregisterAllEvents();root:Hide()
         highlight:Hide();highlight:ClearAllPoints()
         flight:Hide();flight:ClearAllPoints()
-        for _,t in ipairs(trail)do t:Hide();t:ClearAllPoints() end
+        for _,pair in ipairs(trail)do
+            pair.glow:Hide();pair.glow:ClearAllPoints()
+            pair.core:Hide();pair.core:ClearAllPoints()
+        end
+        headGlow:Hide();headGlow:ClearAllPoints()
+        arrivalRing:Hide();arrivalRing:ClearAllPoints()
     end
 end
 local function Valid()
@@ -115,28 +132,48 @@ local function Arc(a,t)
     local u=1-t
     return u*u*a.x0+2*u*t*a.cx+t*t*a.x1,u*u*a.y0+2*u*t*a.cy+t*t*a.y1
 end
+local function PlaceLight(t,x,y,size,alpha)
+    if alpha<=.005 then t:Hide();return end
+    t:ClearAllPoints();t:SetPoint("CENTER",root,"BOTTOMLEFT",x,y);t:SetSize(size,size)
+    t:SetAlpha(alpha);t:Show()
+end
+local function DrawTrail(a,t,fade)
+    for j,pair in ipairs(trail)do
+        local weight=1-(j-1)/TRAIL_COUNT
+        local q=t-j*a.tail/TRAIL_COUNT
+        if q>=0 and fade>.005 then
+            local x,y=Arc(a,q)
+            -- Large overlapping soft light for the ribbon, separate warm
+            -- white sparks for its readable core on bright game scenery.
+            PlaceLight(pair.glow,x,y,27+43*weight,fade*(.16+.76*weight))
+            PlaceLight(pair.core,x,y,8+14*weight,fade*(.12+.78*weight))
+        else pair.glow:Hide();pair.core:Hide() end
+    end
+end
 local function Draw(a,p)
     if active~=a then return end
     if not Valid() or ns.Settings.Get("reduceMotion") or p>=1 then C.Cancel();return end
-    if a.travel and p<.48 then
-        local t=p/.48
+    if a.travel and p<FLIGHT_END then
+        local t=p/FLIGHT_END
         local x,y=Arc(a,t)
-        local size=38+8*math.sin(math.pi*t)
+        local size=42+10*math.sin(math.pi*t)
+        DrawTrail(a,t,1)
+        PlaceLight(headGlow,x,y,size*2.35,.88)
+        arrivalRing:Hide()
         flight:ClearAllPoints();flight:SetPoint("CENTER",root,"BOTTOMLEFT",x,y);flight:SetSize(size,size)
-        flight:SetAlpha(1-.12*t);flight:Show()
-        for j,spark in ipairs(trail)do
-            local q=t-j*.055
-            if q>=0 then
-                local sx,sy=Arc(a,q);local s=24-j*2
-                spark:ClearAllPoints();spark:SetPoint("CENTER",root,"BOTTOMLEFT",sx,sy);spark:SetSize(s,s)
-                spark:SetAlpha((1-j/7)*.65);spark:Show()
-            else spark:Hide() end
-        end
+        flight:SetAlpha(1);flight:Show()
     else
         flight:Hide()
-        for _,t in ipairs(trail)do t:Hide()end
-        local q=a.travel and (p-.48)/.52 or p
-        highlight:SetAlpha((1-q)*.88);highlight:Show()
+        local q=a.travel and (p-FLIGHT_END)/(1-FLIGHT_END) or p
+        if a.travel then
+            -- The tail dissolves into the actual destination rather than
+            -- disappearing in the same frame as the travelling emblem.
+            DrawTrail(a,1,math.max(0,1-q*2.8))
+            local landingSize=math.min(112,math.max(48,a.icon.w*.85))
+            PlaceLight(headGlow,a.x1,a.y1,landingSize*(1+.45*q),.95*(1-q)^2)
+            PlaceLight(arrivalRing,a.x1,a.y1,landingSize*(.65+q*.85),.82*(1-q))
+        end
+        highlight:SetAlpha((1-q)*.95);highlight:Show()
     end
 end
 local function Start(source,resolve,paint)
@@ -169,13 +206,16 @@ local function Start(source,resolve,paint)
             a.x0,a.x1=Clamp(a.x0,24,screen.w-24),Clamp(a.x1,24,screen.w-24)
             a.y0,a.y1=Clamp(a.y0,24,screen.h-24),Clamp(a.y1,24,screen.h-24)
             a.cx=(a.x0+a.x1)/2
-            a.cy=Clamp(math.max(a.y0,a.y1)+math.min(100,dist*.18),24,screen.h-24)
+            a.cy=Clamp(math.max(a.y0,a.y1)+math.min(150,dist*.23),24,screen.h-24)
+            -- Keep the visible tail long enough on long routes, yet broad
+            -- enough to extend outside the badge even for short journeys.
+            a.tail=Clamp(300/math.max(1,dist),.20,.92)
             paint(badge,flight)
         end
     end
     Draw(a,0)
     if active~=a then return false end
-    M.Value(key,0,1,a.travel and .82 or .55,function(_,p)
+    M.Value(key,0,1,a.travel and 1.35 or .55,function(_,p)
         local ok=pcall(Draw,a,p);if not ok then Failed() end
     end,"Connected Interface")
     return true
