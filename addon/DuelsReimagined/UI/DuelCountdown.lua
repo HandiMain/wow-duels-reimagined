@@ -1267,7 +1267,12 @@ function V.PreviewTournament(finish,final)
     return ok,why
 end
 function V.GetDiagnosticResources()
-    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0}
+    local models,activeModels=0,0
+    for _,side in ipairs(versusSides or {})do
+        if side.model then models=models+1 end
+        if side.modelUnit then activeModels=activeModels+1 end
+    end
+    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,models=models,activeModels=activeModels}
 end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(event) end

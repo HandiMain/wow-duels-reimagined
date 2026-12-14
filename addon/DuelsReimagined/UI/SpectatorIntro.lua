@@ -171,6 +171,7 @@ end
 local function Build()
     root=CreateFrame("Frame",nil,UIParent);root:SetAllPoints(UIParent)
     root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
+    if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterUIRoot then ns.DiagnosticAudit.RegisterUIRoot("Spectator introduction",root) end
     local shade=Texture(root,"BACKGROUND")
     shade:SetAllPoints(root)
     shade:SetColorTexture(.008,.010,.016,.60)

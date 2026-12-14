@@ -199,6 +199,18 @@ local function Inspect(check,slice)
             -- Optional modal remains cold until the player invokes its binding.
         elseif name~="DuelsReimaginedArenaPicker" or ns.Client.IsRetail() then r.missingRoots=r.missingRoots+1 end
     end
+    -- Registered standalone roots (world effects, notifications, etc.) may
+    -- be siblings of the main window rather than its descendants. Count
+    -- them once, preserving the existing seen set and traversal limit.
+    local registered={}
+    for frame,label in pairs(pageRoots)do
+        if not seen[frame] then registered[#registered+1]={frame=frame,label=label} end
+    end
+    table.sort(registered,function(a,b)return a.label<b.label end)
+    for _,entry in ipairs(registered)do
+        if r.limited then break end
+        Walk(entry.frame,entry.label,true)
+    end
     return r
 end
 local function FormatAudit(r)
@@ -388,6 +400,19 @@ local resourceSamples={}
 local RESOURCE_LIMIT,RESOURCE_FIELDS,RESOURCE_INTERVAL=5,256,15
 local transientFields={timers=true,subscriptions=true,automaticSubscriptions=true,
     active=true,driver=true,pending=true,queued=true,instanceNotice=true}
+-- Explicit visual-owner counters; never classify arbitrary gameplay fields
+-- as resources. Allocated model slots may legitimately plateau after warming.
+local visualTransient={
+    ["ActionWheel.updates"]=true,["ActionWheel.visible"]=true,
+    ["OptionsPreview.animation"]=true,["OptionsPreview.returnTickets"]=true,
+    ["LivingSurfaces.settled"]=true,["DuelResult.movementEvents"]=true,
+    ["DuelResult.cameraActive"]=true,["DuelResult.cameraQueued"]=true,
+    ["SpectatorIntro.activeModels"]=true,["SpectatorIntro.maskedRows"]=true,
+    ["TournamentCeremony.activeModels"]=true,["TournamentCeremony.visible"]=true,
+    ["DuelCountdown.activeModels"]=true,["SpectatorBroadcast.activeRows"]=true,
+    ["SpectatorBroadcast.activeScore"]=true,
+}
+local modelPools={["DuelCountdown.models"]=true,["TournamentCeremony.models"]=true,["SpectatorIntro.models"]=true}
 local function IsUIResource(key)
     return key=="frames" or key=="regions" or key:sub(1,3)=="UI/"
 end
@@ -443,7 +468,7 @@ function A.TakeResourceSnapshot()
     local metrics={}
     for k,v in pairs(values)do
         if type(k)=="string" and ((coverage.uiKey and IsUIResource(k))
-            or transientFields[k:match("%.([%w_]+)$")]) then
+            or transientFields[k:match("%.([%w_]+)$")] or visualTransient[k] or modelPools[k]) then
             local count=ResourceCount(v)
             if count~=nil then metrics[k]=count end
         end
@@ -479,6 +504,7 @@ local function CompareSentinel()
     for _,key in ipairs(ResourceKeys(keys))do
         local b,v,p=first.values[key],last.values[key],prior and prior.values[key]
         local ui=IsUIResource(key)
+        local allocation=ui or modelPools[key]
         if b==nil or v==nil or p==nil or (ui and not uiSame) then
             r.gaps=r.gaps+1
         else
@@ -486,11 +512,11 @@ local function CompareSentinel()
             local reason
             local warning=false
             if v>b then
-                if n>=3 and ui and p>b and v>p then
+                if n>=3 and allocation and p>b and v>p then
                     reason="repeated allocation growth";warning=true
-                elseif n>=3 and not ui and p>b then
+                elseif n>=3 and not allocation and p>b then
                     reason="retained above warm baseline";warning=true
-                elseif n>=3 and ui and p==v then
+                elseif n>=3 and allocation and p==v then
                     reason="allocation plateau; possible reusable pool"
                 elseif n>=3 and v<p then reason="settling toward baseline"
                 else reason="increase; repeat before interpreting" end

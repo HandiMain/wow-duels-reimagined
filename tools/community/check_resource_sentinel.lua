@@ -75,4 +75,23 @@ assert(memoryCalls==0)
 assert(A.SampleResourceMemory() and memoryCalls==1)
 assert(not A.SampleResourceMemory(),"reuse memory sample throttle")
 assert(A.ResourceReport():find("No leak verdict",1,true))
+-- Standalone registered UI roots must count, including hidden effects.
+A.RegisterUIRoot("Standalone effect",Node())
+local counts,_,coverage=A.Resources()
+assert(coverage.pageCounts["UI/Standalone effect.frames"]==1)
+assert(counts.frames>=2)
+local models,activeModels,tickets,updates=0,0,0,0
+ns.SpectatorIntro={GetDiagnosticResources=function()return {models=models,activeModels=activeModels,maskedRows=0}end}
+ns.OptionsPreview={GetDiagnosticResources=function()return {returnTickets=tickets,animation=0}end}
+ns.ActionWheel={GetDiagnosticResources=function()return {updates=updates,visible=false}end}
+A.ResetResourceSentinel();t=t+15;assert(A.TakeResourceSnapshot())
+models=2;t=t+15;assert(A.TakeResourceSnapshot())
+t=t+15;assert(A.TakeResourceSnapshot())
+local state,detail=A.ResourceHealth()
+assert(state=="SKIP" and detail:find("SpectatorIntro.models",1,true) and detail:find("allocation plateau",1,true))
+activeModels,tickets,updates=1,1,1;t=t+15;assert(A.TakeResourceSnapshot())
+t=t+15;assert(A.TakeResourceSnapshot())
+state,detail=A.ResourceHealth()
+assert(state=="WARN" and detail:find("OptionsPreview.returnTickets",1,true)
+    and detail:find("ActionWheel.updates",1,true) and detail:find("SpectatorIntro.activeModels",1,true))
 print("Resource sentinel: PASS (scope, quiet gates, warm baseline, repeated growth, pool plateau, unavailable owner, bounds, separate memory)")

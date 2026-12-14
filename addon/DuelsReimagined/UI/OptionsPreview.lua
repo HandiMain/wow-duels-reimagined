@@ -236,6 +236,7 @@ end
 
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
+    if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterUIRoot then ns.DiagnosticAudit.RegisterUIRoot("Studio",f) end
     Style.Fill(f,{.022,.023,.024,1})
     Style.Plate(f,"studioShell",{corner=14,center=false})
     local header=CreateFrame("Frame",nil,f);header:SetPoint("TOPLEFT",f,"TOPLEFT",4,-4);header:SetPoint("TOPRIGHT",f,"TOPRIGHT",-4,-4);header:SetHeight(58)

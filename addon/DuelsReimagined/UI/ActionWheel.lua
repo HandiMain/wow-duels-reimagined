@@ -352,7 +352,10 @@ local function Build()
     end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,NAME) end
     if ns.Controller and ns.Controller.RegisterWindow then ns.Controller.RegisterWindow(frame) end
-    if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterUIRoot then ns.DiagnosticAudit.RegisterUIRoot(AUDIT,frame) end
+    if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterUIRoot then
+        ns.DiagnosticAudit.RegisterUIRoot(AUDIT,frame)
+        ns.DiagnosticAudit.RegisterUIRoot("Action Wheel input catcher",catcher)
+    end
     return artOK
 end
 local function Begin(invoke)

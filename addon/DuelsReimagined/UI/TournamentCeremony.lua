@@ -339,5 +339,12 @@ function A.StopPreview()
     return false
 end
 function A.GetDiagnosticResources()
-    return {timers=(retry and 1 or 0)+(expiry and 1 or 0),subscriptions=unsubscribe and 1 or 0,visible=root and root:IsShown() or false}
+    local models,activeModels=0,0
+    if parts then
+        for _,row in ipairs({parts.winner,parts.runner})do
+            if row.model then models=models+1 end
+            if row.unit then activeModels=activeModels+1 end
+        end
+    end
+    return {timers=(retry and 1 or 0)+(expiry and 1 or 0),subscriptions=unsubscribe and 1 or 0,visible=root and root:IsShown() or false,models=models,activeModels=activeModels}
 end

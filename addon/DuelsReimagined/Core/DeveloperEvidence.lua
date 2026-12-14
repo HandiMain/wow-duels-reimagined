@@ -404,8 +404,8 @@ local snapshots={
     LivingSurfaces={active="number",settled="number",subscriptions="number"},
     OptionsPreview={timers="number",subscriptions="number",animation="number",returnTickets="number"},
     TournamentSpectator={timers="number",sessions="number"},
-    TournamentCeremony={timers="number",subscriptions="number",visible="flag"},
-    DuelCountdown={timers="number",subscriptions="number"},
+    TournamentCeremony={timers="number",subscriptions="number",visible="flag",models="number",activeModels="number"},
+    DuelCountdown={timers="number",subscriptions="number",models="number",activeModels="number"},
     SpectatorIntro={models="number",activeModels="number",maskedRows="number",active="flag",driver="flag"},
     DuelBoundary={subscriptions="number",timers="number",sessions="number",previews="number"},
     DuelPreparation={sessions="number",previews="number",timers="number",warnings="number"},
@@ -490,7 +490,7 @@ local profileStates=Set("not_recorded recording stopped unavailable")
 local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Preparation_Reminders Action_Wheel Spectator")
 local featureKeys=Set("duel_history duel_result combat_review media ranked profiles tournament wargames peer_delivery peer_reply")
 local observationStates=Set("observed not_observed unavailable not_applicable waiting")
-local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews refreshTimers requestTimers capture settled animation returnTickets activeModels maskedRows movementEvents")
+local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews refreshTimers requestTimers capture settled animation returnTickets activeModels maskedRows movementEvents updates")
 local function ValidHealth(k)
     return ns.Diagnostics and ns.Diagnostics.ValidShareLabel and ns.Diagnostics.ValidShareLabel(k)==true
 end
