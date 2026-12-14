@@ -570,11 +570,15 @@ do
     prefs.notificationEnabled=true;prefs.notificationSounds=true;prefs.personalRecordNotifications=true
     hud:Show();hud.scripts.OnShow();now=1000
     local audio=played
-    for _,state in ipairs({"placement","record","legendary","advancement"}) do
+    local returns=0
+    ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="notification");returns=returns+1 end}
+    for _,state in ipairs({"update","placement","record","legendary","advancement"}) do
         assert(N.PreviewInGame(state,false) and card:IsShown())
         assert(played==audio and not N.PreviewInGame(state,false))
         expiry[#expiry].fn();flush();assert(not card:IsShown())
     end
+    assert(returns==5,"only completed in-game samples request a Studio return")
+    ns.OptionsPreview=nil
     combat=true;assert(not N.PreviewInGame("advancement",true));combat=false
     prefs.personalRecordNotifications=false;assert(not N.PreviewInGame("record",false));prefs.personalRecordNotifications=true
     local p={scope="TOURNAMENT",role="player",state="competing",event={id="milestone-test"},

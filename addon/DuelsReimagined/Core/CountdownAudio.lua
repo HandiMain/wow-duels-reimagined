@@ -192,23 +192,25 @@ end
 
 -- Selection history is session-only and isolated from samples.
 -- The settings owner stores stable IDs; no playback, timers or media handles here.
-local lastLive={}
+local lastLive,lastPreview={},{}
 function A.SelectSound(key,preview,isAvailable)
     local fallback=Settings.Get(key)
     local list,random=Settings.GetSoundFavorites(key)
     if not random then return fallback end
+    local history=preview and lastPreview or lastLive
     local valid,alternate={},{}
     for _,value in ipairs(list)do
         if isAvailable(value) then
             valid[#valid+1]=value
-            if preview or value~=lastLive[key] then alternate[#alternate+1]=value end
+            if value~=history[key] then alternate[#alternate+1]=value end
         end
     end
     local pool=#alternate>0 and alternate or valid
     return #pool>0 and pool[math.random(#pool)] or fallback
 end
 function A.RememberSound(key,value,preview)
-    if not preview then lastLive[key]=value end
+    local history=preview and lastPreview or lastLive
+    if key then history[key]=value end
 end
 local countdownSelections={}
 function A.ResetCountdownSelection(preview,world)
@@ -415,8 +417,13 @@ function A.PreviewCue(which,state,context)
     elseif which=="victory" or which=="defeat" then return A.PlayResult(which,true)
     elseif which=="boundary" then return A.PlayBoundary(true)
     elseif which=="notification" and ns.Notifications and ns.Notifications.GetPreviewSoundPath then
-        local path,duration=ns.Notifications.GetPreviewSoundPath(state)
-        if path then A.Stop("preview");return PlayPath(path,"SFX","preview",duration or 10) end
+        local path,duration,setting,key=ns.Notifications.GetPreviewSoundPath(state)
+        if path then
+            A.Stop("preview")
+            local played=PlayPath(path,"SFX","preview",duration or 10)
+            if played then A.RememberSound(setting,key,true) end
+            return played
+        end
     end
     return false
 end

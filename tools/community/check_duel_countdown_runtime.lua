@@ -274,12 +274,19 @@ assert(not root:IsShown())
 combat=true;assert(not V.PreviewCinematic("ranked",false));combat=false
 assert(not V.PreviewCinematic("invalid",false))
 -- Studio countdown world preview uses the same cancellation proxy.
+local studioReturns=0
+ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="countdown");studioReturns=studioReturns+1 end}
 prefs.duelCountdownVisual=true
 assert(V.Preview(false,true) and root:IsShown() and Text("3") and not vs:IsShown())
 assert(#UISpecialFrames==1 and control:IsShown())
 control:Hide();control.scripts.OnHide(control)
 assert(not root:IsShown() and V.GetDiagnosticResources().timers==0)
 assert(V.Preview(false,true) and V.CancelCinematicPreview())
+assert(studioReturns==2,"return requested once per completed/cancelled Studio countdown")
+local returnStart=now
+assert(V.Preview(false,true));Advance(returnStart+4.1)
+assert(studioReturns==3,"natural Studio countdown completion")
+ns.OptionsPreview=nil
 prefs.duelCountdownVisual=false;assert(not V.Preview(false,true))
 prefs.duelCountdownVisual=true
 count=#frames -- include the lazily built ranked, showdown and introduction presentation

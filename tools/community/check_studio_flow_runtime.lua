@@ -72,3 +72,30 @@ do
     assert(not x.F.Start(plan) and not x.F.Start({}))
 end
 print("B02 Studio flow: PASS (three modes, both outcomes, disabled stages, bounded sequencing, reduced motion, stale timers, cancel/restart and unsafe context)")
+
+-- World preview return is a one-shot Studio session, not a duration guess.
+do
+    local callbacks,watching,opened={},false,0
+    local safe,canDefer=true,true
+    local R=P.NewWorldReturn({
+        watch=function(v)watching=v end,
+        defer=function(fn)if not canDefer then return false end;callbacks[#callbacks+1]=fn;return true end,
+        safe=function()return safe end,reopen=function()opened=opened+1 end,
+    })
+    local function flush()local q=callbacks;callbacks={};for _,fn in ipairs(q)do fn() end end
+    for _,owner in ipairs({"countdown","notification","result"})do
+        local before=opened
+        R.Begin(owner);assert(watching and not R.Complete("unrelated"))
+        assert(R.Complete(owner) and not R.Complete(owner) and opened==before)
+        flush();assert(opened==before+1 and not watching)
+    end
+    R.Begin("result");R.Complete("result");R.Cancel();flush()
+    assert(opened==3 and not watching)
+    R.Begin("countdown");R.Complete("countdown");R.Begin("notification");flush()
+    assert(opened==3 and watching)
+    R.Complete("notification");flush();assert(opened==4 and not watching)
+    R.Begin("result");R.Complete("result");safe=false;flush()
+    assert(opened==4 and not watching)
+    safe=true;canDefer=false;R.Begin("result");assert(not R.Complete("result") and not watching)
+    print("Studio world return: PASS (one completion, stale callbacks, owner, manual cancellation, unsafe state, failed scheduling)")
+end

@@ -39,6 +39,14 @@ local function Idle() return Read(InCombatLockdown)==false end
 -- Native controls only. Zoom is measured; yaw and pitch are estimates of
 -- commands sent, NOT measured camera angles. Never write CVars or saved views.
 local camera={key={},active=false,own=false,status="idle"}
+local studioReturnPending
+local function MaybeStudioReturn()
+    if not studioReturnPending or camera.active or current and current.worldPreview or pending and pending.worldPreview then return end
+    studioReturnPending=nil
+    if ns.OptionsPreview and ns.OptionsPreview.WorldPreviewFinished then
+        ns.OptionsPreview.WorldPreviewFinished("result")
+    end
+end
 local axes={
     yaw={positive="MoveViewLeft",negative="MoveViewRight",cvar="cameraYawMoveSpeed"},
     pitch={positive="MoveViewUp",negative="MoveViewDown",cvar="cameraPitchMoveSpeed"},
@@ -162,6 +170,7 @@ local function EndCamera(reason,external)
     camera.active=false;camera.original=nil;camera.started=nil
     camera.restoreAt=nil;camera.status=reason
     M.Stop(camera.key)
+    MaybeStudioReturn()
 end
 local function StopCamera(restore,reason,external)
     if not camera.active then return end
@@ -467,7 +476,9 @@ end
 local function WakeNotifications(hold)
     if ns.Notifications and ns.Notifications.PresentationChanged then ns.Notifications.PresentationChanged(hold) end
 end
-Clear=function(restoreCamera)
+Clear=function(restoreCamera,nextData)
+    local prior=current or pending
+    local endedStudio=prior and prior.worldPreview and prior~=nextData
     StopCamera(restoreCamera==true)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
@@ -478,6 +489,7 @@ Clear=function(restoreCamera)
     end
     if root then root:Hide();edge:SetAlpha(0);edge:Hide() end
     if held then WakeNotifications(false) end
+    if endedStudio then studioReturnPending=true;MaybeStudioReturn() end
 end
 local function Finish()
     local done=current and current.finish
@@ -573,7 +585,7 @@ end
 local function Show(data)
     if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     if not S.Get("duelResultVisual") or not Idle() then return false end
-    Clear(true);Build();current=data;Layout()
+    Clear(true,data);Build();current=data;Layout()
     if data.live then
         data.edgeSuppressed=ns.DuelBoundaryUI and Read(ns.DuelBoundaryUI.IsWarningVisible)==true or false
         WakeNotifications(true)

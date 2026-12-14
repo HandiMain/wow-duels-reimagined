@@ -57,7 +57,16 @@ local function countdown(preview)
     return prefix
 end
 local first=countdown(false)
-countdown(true)
+local previewFirst=countdown(true)
+check(countdown(true)~=previewFirst,"world preview avoids consecutive repeats")
+InCombatLockdown=function()return false end
+ns.DuelDetection={GetSnapshot=function()return {state="idle"}end}
+local function studioCue()
+    check(A.PreviewCue("countdown",3,"countdown"),"Studio sound preview played")
+    local path=played[#played][1]
+    A.Stop("preview");now=now+1;return path
+end
+check(studioCue()~=studioCue(),"Studio Play Preview uses shuffle")
 local second=countdown(false)
 check(second~=first,"preview did not consume live shuffle history")
 check(countdown(false)~=second,"no consecutive live repeat")
@@ -98,6 +107,16 @@ local one=A.SelectSound(nk,false,available)
 A.RememberSound(nk,one,false)
 local sample=A.SelectSound(nk,true,available);A.RememberSound(nk,sample,true)
 check(A.SelectSound(nk,false,available)~=one,"notification preview isolated")
+check(A.SelectSound(nk,true,available)~=sample,"notification preview avoids repeats")
+ns.Notifications={GetPreviewSoundPath=function()
+    local v=A.SelectSound(nk,true,available)
+    return v,2,nk,v
+end}
+check(A.PreviewCue("notification","achievement"),"notification Studio sample")
+local prior=played[#played][1];A.Stop("preview");now=now+1
+check(A.PreviewCue("notification","achievement"),"notification second Studio sample")
+check(played[#played][1]~=prior,"notification direct preview remembers accepted sample")
+A.Stop("preview")
 S.Reset(nk);check(S.Get(nk)=="notification:default" and #S.GetSoundFavorites(nk)==0,"notification reset")
 DuelsReimaginedDB.soundFavorites[key]={keys={"pack:VoiceA","pack:VoiceA",false,"wrong","pack:VoiceB"},random=true}
 check(#S.GetSoundFavorites(key)==2,"corrupt entries and duplicates filtered")

@@ -197,6 +197,33 @@ function P.WorkbenchLayout(w,h,scale)
         top=top,bottom=bottom,buttonH=buttonH}
 end
 
+-- One return ticket for an explicit Studio world preview. Never reopen on
+-- a stale completion, after manual reopening, or during an unsafe transition.
+function P.NewWorldReturn(deps)
+    local active
+    local R={}
+    function R.Cancel()
+        if active then active=nil;deps.watch(false) end
+    end
+    function R.Begin(owner)
+        R.Cancel()
+        active={owner=owner}
+        deps.watch(true)
+    end
+    function R.Complete(owner)
+        local ticket=active
+        if not ticket or ticket.owner~=owner or ticket.queued then return false end
+        ticket.queued=true
+        if not deps.defer(function()
+            if active~=ticket then return end
+            R.Cancel()
+            if deps.safe() then deps.reopen() end
+        end) then R.Cancel();return false end
+        return true
+    end
+    return R
+end
+
 function P.Create(parent,onClose)
     local f=CreateFrame("Frame",nil,parent);f:Hide()
     Style.Fill(f,{.022,.023,.024,1})
@@ -300,14 +327,35 @@ function P.Create(parent,onClose)
         if worldOwned and ns.DuelBoundary.IsPreviewing() then ns.DuelBoundary.TogglePreview() end
         worldOwned=false
     end
-    local function CanPlay()
-        if not f:IsVisible() or type(InCombatLockdown)~="function" then return false end
+    local function SafePreviewState()
+        if type(InCombatLockdown)~="function" then return false end
         if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return false end
         local ok,locked=pcall(InCombatLockdown)
         if not ok or (issecretvalue and issecretvalue(locked)) or locked~=false then return false end
         local s=ns.DuelDetection.GetSnapshot()
         return s and s.state=="idle" and not s.active and not s.challenge
     end
+    local function CanPlay()return f:IsVisible() and SafePreviewState() end
+    local returnEvents=CreateFrame("Frame",nil,f)
+    local returner=P.NewWorldReturn({
+        watch=function(on)
+            if on then
+                for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_DEAD"})do
+                    pcall(returnEvents.RegisterEvent,returnEvents,event)
+                end
+            else returnEvents:UnregisterAllEvents() end
+        end,
+        defer=function(fn)
+            return C_Timer and type(C_Timer.After)=="function" and pcall(C_Timer.After,0,fn)
+        end,
+        safe=function()
+            return ns.Window and not ns.Window.frame:IsShown() and f:IsShown() and SafePreviewState()
+        end,
+        reopen=function()ns.Window.Toggle() end,
+    })
+    returnEvents:SetScript("OnEvent",function()returner.Cancel()end)
+    ns.Window.frame:HookScript("OnShow",function()returner.Cancel()end)
+    function P.WorldPreviewFinished(owner)return returner.Complete(owner)end
     local function Context()
         return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind=="showdown" and ns.DuelCountdown.CinematicContext(state) or kind
     end
@@ -557,7 +605,10 @@ function P.Create(parent,onClose)
                 ok,why=ns.DuelResult.Preview(state,syncSounds,true)
             end
             if ok then
-                if ns.Window and ns.Window.frame:IsShown() then ns.Window.Toggle() end
+                if ns.Window and ns.Window.frame:IsShown() and C_Timer and type(C_Timer.After)=="function" then
+                    returner.Begin(kind=="result" and "result" or kind=="notification" and "notification" or "countdown")
+                    ns.Window.Toggle()
+                end
             elseif ns.Feedback then ns.Feedback.Toast(Tr(why or "Preview unavailable"),world) end
             return
         end

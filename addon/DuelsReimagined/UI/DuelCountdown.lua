@@ -394,6 +394,7 @@ local function Hide()
     Motion.Stop(animKey);StopEdgeLighting();root:Hide()
 end
 local function Clear()
+    local wasStudio=previewScenario~=nil or studioCountdownPreview==true
     StopTimer();Hide()
     if ns.CountdownAudio then
         ns.CountdownAudio.ResetCountdownSelection(preview==true,true)
@@ -414,6 +415,9 @@ local function Clear()
     if showdownTitle then showdownTitle:Hide();showdownEmblem:Hide()end
     previewLabel:SetText(Tr("COUNTDOWN PREVIEW"))
     previewLabel:ClearAllPoints();previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
+    if wasStudio and ns.OptionsPreview and ns.OptionsPreview.WorldPreviewFinished then
+        ns.OptionsPreview.WorldPreviewFinished("countdown")
+    end
 end
 local function Live(s,id)
     return s and s.scope=="LOCAL" and s.state=="accepted" and s.active and

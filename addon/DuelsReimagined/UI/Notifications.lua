@@ -621,8 +621,7 @@ local function NotificationSound(state,sample)
 end
 function N.GetPreviewSoundPath(state)
     if not Settings.Get("notificationSounds") then return nil end
-    local path,duration=NotificationSound(state,true)
-    return path,duration
+    return NotificationSound(state,true)
 end
 local function Play()
     if shownSound or not Settings.Get("notificationSounds") then return end
@@ -731,9 +730,13 @@ local function StopRankGlow()
     if current then liveView.Pose(current,1) end
 end
 local function Clear()
+    local wasStudio=current and current.studioPreview
     CancelExpiry(false);lifetime.hovered=nil;StopRankGlow();promotionCelebrated=nil
     StopAnimation();StopAudio();card:Hide()
     current,closing,shownSound=nil,false,false;offset=0
+    if wasStudio and ns.OptionsPreview and ns.OptionsPreview.WorldPreviewFinished then
+        ns.OptionsPreview.WorldPreviewFinished("notification")
+    end
 end
 local Pump
 local function Dismiss(snooze)
@@ -757,9 +760,10 @@ liveActions.open=function()
 end
 liveActions.dismiss=Dismiss
 local function StartExpiry()
-    if not current or (current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
+    if not current or (not current.studioPreview and current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
     if lifetime.hovered or lifetime.timer or closing then return end
     local base=((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
+    if current.studioPreview and not current.kind then base=6.1 end
     local seconds=lifetime.remaining or ns.NotificationContent.Duration(current,base)
     local now=Plain(GetTime)
     lifetime.at=type(now)=="number" and now+seconds or nil
@@ -862,7 +866,7 @@ local function ShowCurrent()
     -- The shared entrance owns the glow until complete; celebration owns
     -- it only afterwards and never replays on a combat resume.
     Animate(0,1,.32,isPromotion and firstAppearance and Celebrate or nil);Play()
-    if isPromotion or current.kind=="warning" or current.kind=="tournament" then StartExpiry() end
+    if isPromotion or current.kind=="warning" or current.kind=="tournament" or current.studioPreview then StartExpiry() end
 end
 local function Snoozed(m)
     local now=Plain(GetServerTime)
@@ -1417,8 +1421,13 @@ function N.PreviewInGame(state,audible)
     if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     local m=Sample(state)
     if not m then return false,"Preview unavailable" end
-    m.previewSound=audible~=false
-    return Enqueue(m)
+    m.previewSound=audible~=false;m.studioPreview=true
+    if not Enqueue(m) then return false,"Preview unavailable" end
+    -- Do not hide Studio if its sample could not actually be placed.
+    if current and current.studioPreview and card:IsShown() then return true end
+    if current and current.studioPreview then Clear() end
+    for i=#queue,1,-1 do if queue[i].studioPreview then table.remove(queue,i) end end
+    return false,"Preview unavailable"
 end
 -- Embedded preview runs the exact same entrance and celebration timeline.
 function N.GetPreviewDuration(state)
