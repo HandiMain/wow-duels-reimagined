@@ -141,7 +141,7 @@ Source audit found that Motion, AudioPlayback, DuelResult reservations, Notifica
 | C36 | Advanced performance profiling | Upgrade | Identify expensive animations, handlers and refreshes. | More actionable performance evidence using existing diagnostics. | SKIPPED — existing Performance Inspector and v8 diagnostics cover the scope; live verification pending |
 | C37 | Inactive feature shutdown | Audit | Ensure disabled systems release unnecessary events, loops and animations. | Lower idle overhead; preserve legitimate shared subscriptions. | IMPLEMENTED / UNTESTED IN GAME — scoped lifecycle sleep and existing resource evidence |
 | C38 | Emergency visual recovery | Upgrade | Stop malfunctioning DR animations, previews and optional camera effects. | Safe cleanup without erasing history or competitive data. | SKIPPED — owner declined; existing feature-specific cleanup retained |
-| C39 | Client-aware feature availability | Upgrade | Hide unsupported options or explain client-specific limitations. | Avoids false compatibility promises; use current capability owner. | IDEA / UNDECIDED |
+| C39 | Client-aware feature availability | Upgrade | Hide unsupported options or explain client-specific limitations. | Avoids false compatibility promises; use current capability owner. | SKIPPED — existing FeatureCapabilities owner covers scope; both-client verification pending |
 
 ## Phase 7 — Experimental visuals
 
@@ -297,3 +297,7 @@ Owner approved six scoped improvements after the audit. Polestar 0.4.5 UI/PartyP
 
 ### C38 decision (December 14)
 Owner skipped the unified emergency visual recovery action. Keep existing feature-specific cancellation and layout recovery unchanged. C37 Retail idle-state report confirmed zero failures and omissions; active transitions and Forever remain unverified. Next candidate C39 Client-aware feature availability.
+
+
+### C39 decision (December 14)
+Owner skipped further client-aware availability development. Preserve the existing FeatureCapabilities projection and feature-owner gates. Next undecided candidate C40 Living Duelist Portraits; profile redesign may provide a better opportunity. No implementation authorized.
