@@ -151,14 +151,20 @@ local function Build()
     if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Tournament ceremony",root) end
     if type(UISpecialFrames)=="table" then UISpecialFrames[#UISpecialFrames+1]="DuelsReimaginedTournamentCeremony" end
     local bg=Texture(root,0,0,W,H,"BACKGROUND");bg:SetTexture(ART);bg:SetTexCoord(0,W/2048,0,H/1024)
-    parts={}
+    parts={stage=bg}
+    -- Reuse the existing glow atlas. The flare lives behind the actual
+    -- model and fades completely before the summary is presented.
+    parts.flare=Texture(root,540,236,600,330,"ARTWORK")
+    parts.flare:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectatorIntroMetalwork.png")
+    parts.flare:SetTexCoord(800/2048,1056/2048,190/1024,318/1024)
+    parts.flare:SetVertexColor(1,.70,.24);parts.flare:SetBlendMode("ADD");parts.flare:SetAlpha(0)
     parts.title=Label(root,610,35,450,50,37,C.text)
     parts.subtitle=Label(root,590,86,490,30,20,GOLD)
     parts.headline=Label(root,385,176,895,45,43,GOLD)
     parts.personal=Label(root,565,228,540,28,18,GOLD)
     local function Row(x,y,w,h,px,py,pw,ph,color,animation)
         local f=CreateFrame("Frame",nil,root);At(f,root,x,y,w,h);f:EnableMouse(false)
-        local row={frame=f,animation=animation,reveal=0}
+        local row={frame=f,animation=animation,reveal=0,x=x,y=y,w=w,h=h}
         local size=math.min(w*.50,h*.50)
         row.fallback=Texture(f,(w-size)/2,(h-size)/2,size,size,"ARTWORK")
         row.unavailable=Label(f,0,h*.77,w,35,15,C.muted)
@@ -221,9 +227,14 @@ end
 local function Phase(owner,p)
     if current~=owner then return end
     local function Clamp(x)return math.min(1,math.max(0,x))end
+    parts.stage:SetAlpha(Clamp(p/.14))
+    local burst=Clamp((p-.37)/.35)
+    parts.flare:SetAlpha(Reduced() and 0 or math.sin(burst*math.pi)*.56)
     parts.runner.reveal=Clamp((p-.12)/.28);parts.winner.reveal=Clamp((p-.36)/.34)
     if Reduced() then parts.runner.reveal,parts.winner.reveal=1,1 end
     for _,row in ipairs({parts.runner,parts.winner})do
+        -- Short rising reveal, then exact resting alignment on the pedestal.
+        At(row.frame,root,row.x,row.y+(1-row.reveal)*20,row.w,row.h)
         row.name:SetAlpha(row.reveal);row.rank:SetAlpha(row.reveal);SetModelAlpha(row);AnimateModel(row)
     end
     parts.headline:SetAlpha(Clamp((p-.35)/.32));parts.personal:SetAlpha(parts.headline:GetAlpha())

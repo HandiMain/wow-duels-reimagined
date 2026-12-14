@@ -22,12 +22,12 @@ function D.Project(board,finishedAt,placement,hosted)
     if type(board)~="table" or board.scope~="TOURNAMENT" or type(board.event)~="table"
         or type(board.bracket)~="table" or type(board.names)~="table" or not Whole(finishedAt,1,4102444800) then return nil end
     local ad,b,names=board.event,board.bracket,board.names
-    if not Event(ad.id) or not ad.draft or not Text(ad.draft.name,60) or b.event~=ad.id
+    if not Event(ad.id) or not Guid(ad.owner) or ad.id:sub(1,#ad.owner+1)~=ad.owner..":" or type(ad.draft)~="table" or not Text(ad.draft.name,60) or b.event~=ad.id
         or b.state~="completed" or not Guid(b.champion) or type(b.rounds)~="table" or not Whole(#b.rounds,1,6)
         or type(b.slots)~="table" or not Best(b.bestOf) or b.bestOf~=ad.draft.bestOf then return nil end
     local final=b.rounds[#b.rounds] and b.rounds[#b.rounds][1]
     local champion=b.champion
-    if not final or final.state~="done" or final.bye or final.winner~=champion or (final.a~=champion and final.b~=champion) then return nil end
+    if type(final)~="table" or final.state~="done" or final.bye or final.winner~=champion or (final.a~=champion and final.b~=champion) then return nil end
     local runner=final.a==champion and final.b or final.a
     if not Guid(runner) or runner==champion or not Text(names[champion],128) or not Text(names[runner],128) then return nil end
     local count,seen=0,{}
@@ -40,17 +40,20 @@ function D.Project(board,finishedAt,placement,hosted)
     if not seen[champion] or not seen[runner] or not Whole(count,2,64) then return nil end
     local series,forfeits,won,lost=0,0,0,0
     for _,round in ipairs(b.rounds) do
+        if type(round)~="table" then return nil end
         for _,m in ipairs(round) do
+            if type(m)~="table" then return nil end
             if m.state=="done" and not m.bye and (m.a==champion or m.b==champion) then
                 local i=m.a==champion and 1 or 2
-                local x,y=m.wins and m.wins[i],m.wins and m.wins[3-i]
+                if type(m.wins)~="table" then return nil end
+                local x,y=m.wins[i],m.wins[3-i]
                 if m.winner~=champion or not Score(x,y,b.bestOf,not not m.forfeit) then return nil end
                 won=won+x;lost=lost+y
                 if m.forfeit then forfeits=forfeits+1 else series=series+1 end
             end
         end
     end
-    if not Whole(series+forfeits,1,#b.rounds) then return nil end
+    if not Whole(series+forfeits,1,math.min(#b.rounds,count-1)) then return nil end
     local i=final.a==champion and 1 or 2
     return {scope="TOURNAMENT",id=ad.id,title=ad.draft.name,finishedAt=finishedAt,
         champion=names[champion],championGuid=champion,runner=names[runner],runnerGuid=runner,
@@ -76,8 +79,9 @@ function D.Public(m,scope)
         or not Whole(m.finishedAt,1,4102444800) or not Whole(m.count,2,64)
         or type(m.finalForfeit)~="boolean" or not Score(m.scoreA,m.scoreB,m.bestOf,m.finalForfeit)
         or not Whole(m.seriesWon,0,6) or not Whole(m.forfeitWins,0,6)
-        or not Whole(m.seriesWon+m.forfeitWins,1,6)
-        or not Whole(m.gameWins,m.scoreA,18) or not Whole(m.gameLosses,m.scoreB,12) then return nil end
+        or not Whole(m.seriesWon+m.forfeitWins,1,math.min(6,m.count-1))
+        or not Whole(m.gameWins,m.scoreA,18) or not Whole(m.gameLosses,m.scoreB,12)
+        or m.rules~=nil and m.rules~="" and not Text(m.rules,160) then return nil end
     local need=math.floor(m.bestOf/2)+1
     if m.gameWins<m.seriesWon*need or m.gameWins>m.seriesWon*need+m.forfeitWins*(need-1)
         or m.gameLosses>(m.seriesWon+m.forfeitWins)*(need-1)
@@ -85,7 +89,7 @@ function D.Public(m,scope)
     local _,region,ruleset=scope:match("^([^:]+):([^:]+):([^:]+):[^:]+$")
     if not region or not ruleset then return nil end
     local out={};for k,v in pairs(m) do out[k]=v end
-    out.scope="PUBLIC_SPECTATOR";out.region=region;out.ruleset=ruleset;out.rules=nil
+    out.scope="PUBLIC_SPECTATOR";out.region=region;out.ruleset=ruleset
     out.placement=nil;out.hosted=false
     return out
 end
