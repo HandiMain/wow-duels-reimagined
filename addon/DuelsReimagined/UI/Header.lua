@@ -392,12 +392,11 @@ for i = 1, PAGE_SIZE do
     row.value:SetPoint("RIGHT",b,"RIGHT",-38,8)
     row.value:SetSize(64,18);row.value:SetJustifyH("RIGHT");row.value:SetWordWrap(false)
     row.value:Hide()
-    local fit=row.Fit
     function row.Fit(width)
-        fit(width)
         local reserved=row.value:IsShown() and 68 or 0
         row.title:SetPoint("TOPRIGHT",b,"TOPRIGHT",-37-reserved,-5)
         Style.ConstrainText(row.title,math.max(40,width-56-reserved),20,9)
+        Style.ConstrainText(row.where,width-56,15,8)
         Style.ConstrainText(row.value,64,18,8)
     end
     b:SetScript("OnEnter", function()
@@ -501,7 +500,7 @@ local function FitDropdown()
     dropdown:SetWidth(width)
     for _,row in ipairs(resultButtons) do row.Fit(width-16) end
     noMatch:SetWidth(width-24)
-    Style.ConstrainText(noMatch,width-24,42,9)
+    Style.ConstrainText(noMatch,width-24,42,9,true)
     local countWidth=math.max(70,width-208)
     moreInfo:SetWidth(countWidth)
     Style.ConstrainText(moreInfo,countWidth,20,8)
