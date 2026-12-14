@@ -87,3 +87,77 @@ assert(errors==1 and not tick and C.GetDiagnosticResources().active==0)
 src.visible=false;assert(not C.CaptureSource(src))
 idle=false;assert(not C.Play(source,Resolve,Paint))
 print("Connected Interface: PASS (scale, exact visible target, completion, cancellation, reduced motion, stale timer, failure cleanup)")
+
+-- Phase 2: exercise the actual private title and collections page owners,
+-- including the recycled target, filters and locked-sample distinction.
+local function Widget(parent)
+    local f=Frame(parent);f.w=780;f.h=560
+    function f:SetSize(w,h)self.w,self.h=w,h end
+    function f:GetWidth()return self.w end
+    function f:GetHeight()return self.h end
+    function f:SetShown(v)if v then self:Show() else self:Hide() end end
+    function f:Hide()self.visible=false;if self.scripts.OnHide then self.scripts.OnHide(self)end end
+    function f:HookScript(k,fn)
+        local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;fn(...)end
+    end
+    function f:CreateTexture()return Widget(self)end
+    for _,k in ipairs({"SetJustifyH","SetJustifyV","SetWordWrap","SetText","SetTextColor","EnableMouseWheel",
+        "SetEnabled","SetClipsChildren","SetTexCoord","SetDesaturated","SetColorTexture"})do f[k]=function()end end
+    return f
+end
+CreateFrame=function(_,_,parent)return Widget(parent)end
+local colors=setmetatable({},{__index=function()return {1,1,1,1}end})
+ns.Style={color=colors,Skin=function()end,Text=function(parent)return Widget(parent)end,
+    Action=function(parent)local f=Widget(parent);f.label=Widget(f);return f end}
+ns.Widgets={ScrollBar=function()return {Refresh=function()end}end,
+    ChoiceControl=function(parent)return Widget(parent),Widget(parent)end,CloseChoices=function()end}
+ns.AchievementUI={PaintAchievementIcon=function()end}
+ns.PlayerShowcase={PaintPortrait=function()end,CreateBorder=function()return {}end,PaintBackdrop=function()end,
+    PaintBorder=function()end,PaintBackdropMark=function()end,
+    CreateEffectLayer=function()return {Paint=function()end,Stop=function()end}end}
+ns.DuelistCollections={Groups=function()return {{key="All",label="All"}}end,
+    InGroup=function()return true end,Art=function()return nil end}
+assert(loadfile("addon/DuelsReimagined/UI/DuelistTitleUI.lua"))("DuelsReimagined",ns)
+assert(loadfile("addon/DuelsReimagined/UI/DuelistCollectionsUI.lua"))("DuelsReimagined",ns)
+local host=Widget(UIParent)
+local function NoWrite()error("reward transition must never equip or write preferences")end
+local title=ns.DuelistTitleUI.Create(host,NoWrite);title:Show()
+local tm={scope="LOCAL",rows={},byId={},earned=1,total=12}
+for i=1,12 do
+    local row={id="title"..i,name="Title",description="Sample",target=1,progress=0,available=true,earned=i==10}
+    tm.rows[i]=row;tm.byId[row.id]=row
+end
+title.Paint(tm,"player",{})
+assert(not title.GetConnectedTarget("title10"))
+assert(title.RevealConnectedReward("title10")=="title10")
+local tr,ti,tl=title.GetConnectedTarget("title10")
+assert(tr and ti and tl and tr.item.id=="title10")
+assert(not title.RevealConnectedReward("title2"))
+assert(title.RevealConnectedReward("title2",true)=="title2")
+assert(not title.GetConnectedTarget("title10") and not tm.byId.title2.earned)
+assert(title.GetConnectedTarget("title2",true) and not title.GetConnectedTarget("title2",false))
+title:Hide();assert(not title.GetConnectedTarget("title2",true))
+local coll=ns.DuelistCollectionsUI.Create(host,{titles=NoWrite,changed=NoWrite,preview=function()end});coll:Show()
+local cm={scope="LOCAL",rows={},byKind={background={},border={},effect={}},equipped={},saved={},
+    counts={background={earned=1,total=12},border={earned=1,total=1},effect={earned=0,total=1},title={earned=0,total=0}},
+    total=14,earned=2,editable=false,effectEditable=false}
+for i=1,12 do
+    local row={id="bg"..i,kind="background",name="Backdrop",requirement="Sample",achievement="a"..i,
+        earned=i==11,available=true,progress=0,target=1}
+    cm.rows[#cm.rows+1]=row;cm.byKind.background[row.id]=row
+end
+local border={id="border",kind="border",name="Border",requirement="Sample",achievement="a11",earned=true,available=true,progress=1,target=1}
+local effect={id="effect",kind="effect",name="Effect",requirement="Sample",achievement="sample",earned=false,available=true,progress=0,target=1}
+for _,row in ipairs({border,effect})do cm.rows[#cm.rows+1]=row;cm.byKind[row.kind][row.id]=row end
+coll.Paint(cm,"player",{})
+assert(not coll.GetConnectedTarget("background","bg11"))
+local k,id=coll.RevealConnectedReward("a11")
+assert(k=="background" and id=="bg11","one exact reward in catalogue order")
+assert(coll.GetConnectedTarget(k,id) and not coll.GetConnectedTarget("border","border"))
+assert(not coll.RevealConnectedReward("sample"))
+k,id=coll.RevealConnectedReward("sample",true)
+assert(k=="effect" and id=="effect" and not effect.earned)
+assert(coll.GetConnectedTarget(k,id,true) and not coll.GetConnectedTarget(k,id,false))
+assert(not coll.GetConnectedTarget("background","bg11"))
+coll:Hide();assert(not coll.GetConnectedTarget(k,id,true))
+print("Connected rewards: PASS (actual title/collection pane reveal, locked rejection, sample isolation, catalogue priority and stale target rejection)")

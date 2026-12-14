@@ -2731,6 +2731,24 @@ function U.OpenMyCollections()
     if not U.OpenMyProfile() then return false end
     profileTabs.active="Collections";profile.Render();return true
 end
+-- Called only after existing notification navigation succeeded. The
+-- private pane owns the model, scrolling and recycled item identity.
+function U.RevealConnectedReward(route,achievement,sample)
+    if type(achievement)~="string" or not U.IsPlayerCardOpen()
+        or privateCard or tournamentCard or not Data() or profileId~=Data().me then return end
+    local view
+    if route=="titles" and profileTabs.active=="Titles" then
+        view=profileTabs.titles
+        if not view then return end
+        local id=view.RevealConnectedReward(achievement,sample)
+        if id then return function()return view.GetConnectedTarget(id,sample)end end
+    elseif route=="collections" and profileTabs.active=="Collections" then
+        view=profileTabs.collections
+        if not view then return end
+        local kind,id=view.RevealConnectedReward(achievement,sample)
+        if kind and id then return function()return view.GetConnectedTarget(kind,id,sample)end end
+    end
+end
 function U.RefreshPlayerShowcase()
     if U.IsPlayerCardOpen() and not tournamentCard then profile.Render() end
 end
