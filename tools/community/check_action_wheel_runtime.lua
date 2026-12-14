@@ -24,6 +24,8 @@ local function Region(parent)
         if point=="CENTER" and anchor=="BOTTOMLEFT" then self.cx,self.cy=x,y end
     end
     function f:SetSize(w,h)self.width,self.height=w,h end
+    function f:SetWidth(v)self.width=v end
+    function f:SetHeight(v)self.height=v end
     function f:GetWidth()return self.width end
     function f:GetHeight()return self.height end
     function f:SetEnabled(v)self.enabled=v end
@@ -123,3 +125,116 @@ Open();cursorX,cursorY=1000+f:GetWidth()*.65,800;active=true;Check(not W.HandleB
 Open();f:Fire("OnEvent","UPDATE_BINDINGS");Clean(f);Check(not W.HandleBinding("up",Invoke))
 Check(#frames==n and registered==1,"one reusable frame set")
 print("C27 action wheel: PASS ("..count.." assertions)")
+
+-- C27 Studio: use the real layout validator, storage functions and shared
+-- face. Native frame APIs and the rest of the addon remain detached mocks.
+local prior=count
+local retail=false
+ns.Client.IsRetail=function()return retail end
+ns.Client.IsForever=function()return not retail end
+ns.Settings={Get=function()return 1 end}
+local source=assert(io.open("addon/DuelsReimagined/Core/Settings.lua","r"))
+local code=source:read("*a");source:close()
+local a=assert(code:find("local function WheelLayoutKey()",1,true))
+local b=assert(code:find("function Settings.GetWarGamesArenaFavorites()",a,true))
+local compile=loadstring or load
+local install=assert(compile("local ns,Settings,ReadDB,WriteDB,characterPreferencesLoaded=...;\n"..code:sub(a,b-1)))
+local function ReadDB()return type(DuelsReimaginedDB)=="table" and DuelsReimaginedDB or nil end
+local function WriteDB()DuelsReimaginedDB=DuelsReimaginedDB or {};return DuelsReimaginedDB end
+install(ns,ns.Settings,ReadDB,WriteDB,true)
+local prefs=ns.Settings
+local originalDB,originalCharacter=DuelsReimaginedDB,DuelsReimaginedCharacterPreferences
+DuelsReimaginedDB={untouched=17};DuelsReimaginedCharacterPreferences={untouched=18}
+local function same(a,b)for i=1,6 do if a[i]~=b[i]then return false end end;return true end
+local default=W.DefaultLayout()
+Check(same(default,ids));Check(W.IsDefaultLayout(default));Check(same(prefs.GetActionWheelLayout(),default))
+local all={"HALL","PROFILE","LEADERBOARD","HISTORY","REVIEW","ACHIEVEMENTS","TOURNAMENTS","CHAMPIONS","OPTIONS","HANDBOOK","WARGAMES"}
+for _,client in ipairs({false,true})do
+    for i=1,6 do
+        for _,id in ipairs(all)do
+            local out=W.AssignLayout(default,i,id,client)
+            if not client and id=="WARGAMES" then Check(out==nil)
+            else
+                Check(out and out[i]==id and W.ValidateLayout(out,client)~=nil)
+                for j,old in ipairs(default)do if j~=i and old==id then Check(out[j]==default[i])end end
+                Check(same(default,ids))
+            end
+        end
+    end
+end
+Check(not W.ValidateLayout({"REVIEW","REVIEW","OPTIONS","TOURNAMENTS","HALL","PROFILE"},false))
+Check(not W.ValidateLayout({"REVIEW","HISTORY","OPTIONS","TOURNAMENTS","HALL"},false))
+local malformed=W.DefaultLayout();malformed[7]="HANDBOOK";Check(not W.ValidateLayout(malformed,true))
+malformed=W.DefaultLayout();malformed[3]="WHEEL";Check(not W.ValidateLayout(malformed,true))
+Check(not W.AssignLayout(default,0,"HALL",true));Check(not W.AssignLayout(default,1.5,"HALL",true))
+Check(not W.AssignLayout(default,1,"TOGGLE",true));Check(not W.AssignLayout(default,1,"WARGAMES",false))
+local replacement=W.AssignLayout(default,1,"ACHIEVEMENTS",false)
+Check(prefs.SetActionWheelLayout(replacement));Check(same(prefs.GetActionWheelLayout(),replacement))
+replacement[1]="PROFILE";Check(prefs.GetActionWheelLayout()[1]=="ACHIEVEMENTS")
+local copy=prefs.GetActionWheelLayout();copy[1]="HALL";Check(prefs.GetActionWheelLayout()[1]=="ACHIEVEMENTS")
+retail=true;Check(same(prefs.GetActionWheelLayout(),default))
+Check(prefs.SetActionWheelLayout(W.AssignLayout(default,2,"WARGAMES",true)))
+retail=false;Check(prefs.GetActionWheelLayout()[1]=="ACHIEVEMENTS")
+Check(prefs.SetActionWheelLayout(default));Check(DuelsReimaginedDB.actionWheelForever==nil)
+retail=true;Check(prefs.GetActionWheelLayout()[2]=="WARGAMES")
+Check(DuelsReimaginedDB.untouched==17 and DuelsReimaginedCharacterPreferences.untouched==18)
+retail=false;DuelsReimaginedDB.actionWheelForever=malformed
+Check(same(prefs.GetActionWheelLayout(),default) and DuelsReimaginedDB.actionWheelForever==malformed)
+Check(not prefs.SetActionWheelLayout(malformed));Check(prefs.SetActionWheelLayout(default))
+local preserved=DuelsReimaginedDB;DuelsReimaginedDB="corrupt";Check(not prefs.SetActionWheelLayout(default) and DuelsReimaginedDB=="corrupt");DuelsReimaginedDB=preserved
+install(ns,prefs,ReadDB,WriteDB,false);Check(not prefs.SetActionWheelLayout(default));install(ns,prefs,ReadDB,WriteDB,true)
+-- The live wheel snapshots saved assignments at open and keeps the same
+-- hold/release path. No action may be executed by the embedded preview.
+ns.Search.entries["page:achievements:achievements"]={}
+Check(prefs.SetActionWheelLayout(W.AssignLayout(default,1,"ACHIEVEMENTS",false)))
+Open();Check(buttons[1].label.text=="Achievements");local liveBefore=#opened
+cursorX,cursorY=1000+f:GetWidth()*.65,800
+Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==liveBefore+1 and opened[#opened]=="ACHIEVEMENTS")
+Check(prefs.SetActionWheelLayout(default))
+ns.Style.CommandCardSkin=function()end
+ns.Style.Action=function(parent,label)
+    local button=CreateFrame("Button",nil,parent);button.label=ns.Style.Text(button,label)
+    button.plate={SetStyle=function(_,style)button.style=style end}
+    return button
+end
+ns.Style.StudioAction=ns.Style.Action
+local function Editor(retailMode)
+    retail=retailMode
+    local viewport=CreateFrame("Frame",nil,UIParent);viewport:SetSize(430,420)
+    local host=CreateFrame("Frame",nil,UIParent)
+    local editable=true;local changed=0
+    local E=W.CreateStudio(viewport,host,function()return editable end,function()changed=changed+1 end)
+    E.Show(310,450)
+    local surface=viewport.children[1];local gallery=host.children[1]
+    local actions,reset={},nil
+    for _,button in ipairs(gallery.children)do
+        if button.wheelAction then actions[button.wheelAction.id]=button
+        elseif button.kind=="Button" and button.label and button.label.text=="Restore Defaults" then reset=button end
+    end
+    Check(surface:IsShown() and gallery:IsShown());Check(reset and not reset:IsEnabled())
+    Check((actions.WARGAMES~=nil)==retailMode)
+    for _,button in pairs(actions)do Check(not button:IsShown())end
+    local original=prefs.GetActionWheelLayout();local before=#opened
+    surface.wheelButtons[1]:Fire("OnClick","LeftButton")
+    Check(surface.wheelSelection:IsShown() and actions[original[1]].style=="studioSelected")
+    for _,button in pairs(actions)do Check(button:IsShown() and button:IsEnabled())end
+    actions.HANDBOOK:Fire("OnClick","LeftButton")
+    Check(prefs.GetActionWheelLayout()[1]=="HANDBOOK" and surface.wheelButtons[1].label.text=="Handbook")
+    actions.HALL:Fire("OnClick","LeftButton")
+    local nextLayout=prefs.GetActionWheelLayout();Check(nextLayout[1]=="HALL" and nextLayout[5]=="HANDBOOK")
+    Check(surface.wheelButtons[5].label.text=="Handbook" and actions.HALL.style=="studioSelected")
+    if retailMode then actions.WARGAMES:Fire("OnClick","LeftButton");Check(prefs.GetActionWheelLayout()[1]=="WARGAMES")end
+    editable=false;E.Show(310,450);Check(not actions.HALL:IsEnabled() and not reset:IsEnabled())
+    local current=prefs.GetActionWheelLayout();actions.HALL:Fire("OnClick","LeftButton");reset:Fire("OnClick","LeftButton");Check(same(prefs.GetActionWheelLayout(),current))
+    editable=true;E.Show(190,240);Check(host:GetHeight()>240 and reset:IsEnabled())
+    reset:Fire("OnClick","LeftButton");Check(same(prefs.GetActionWheelLayout(),default))
+    surface.wheelCancel:Fire("OnClick","LeftButton");Check(not surface.wheelSelection:IsShown() and not actions.HALL:IsShown())
+    local total=#frames;E.Hide();Check(not surface:IsShown() and not gallery:IsShown())
+    E.Show(310,450);Check(#frames==total and not actions.HALL:IsShown())
+    Check(#opened==before and not subscription and not f:GetScript("OnUpdate") and changed>=5)
+    E.Hide()
+end
+retail=false;Editor(false)
+retail=true;Check(prefs.SetActionWheelLayout(default));Editor(true)
+DuelsReimaginedDB,DuelsReimaginedCharacterPreferences=originalDB,originalCharacter
+print("C27 Studio customization: PASS ("..(count-prior).." assertions)")

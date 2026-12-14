@@ -78,7 +78,7 @@ local function Boundary(parent)
     end
     return f
 end
-local choices={{key="countdown",label="Countdown"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="ranked",label="Ranked Confrontation"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"},{key="flow",label="Full Duel Flow"}}
+local choices={{key="countdown",label="Countdown"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="ranked",label="Ranked Confrontation"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"},{key="flow",label="Full Duel Flow"},{key="wheel",label="Action Wheel"}}
 local states={
     showdown={{key="showdown",label="Showdown series"},{key="ranked",label="Ranked duel"},
         {key="placement",label="Placement match"},{key="rivalry",label="Rivalry"},{key="rematch",label="Rematch"}},
@@ -257,6 +257,7 @@ function P.Create(parent,onClose)
     local playing=false
     local stepTimer,worldOwned
     local currentScene
+    local wheelStudio,EnsureWheel
     local colorEditor,colorButton,appliedColors,previewColors,previewScope
     local syncSounds=true
     local lastCue
@@ -276,6 +277,9 @@ function P.Create(parent,onClose)
     function f.RefreshEditor(reset)
         local editorKind=kind=="showdown" and ns.DuelCountdown.CinematicContext and ns.DuelCountdown.CinematicContext(state) or kind
         if f.OnEditorLayout then f.OnEditorLayout(editorKind,state,editorBody:GetWidth()) end
+        if kind=="wheel" and EnsureWheel and EnsureWheel() then
+            wheelStudio.Show(editorBody:GetWidth(),editor:GetHeight())
+        elseif wheelStudio then wheelStudio.Hide() end
         if editor.UpdateScrollChildRect then editor:UpdateScrollChildRect()end
         if reset then editor:SetVerticalScroll(0)end
         ClampEditor()
@@ -344,6 +348,15 @@ function P.Create(parent,onClose)
         return s and s.state=="idle" and not s.active and not s.challenge
     end
     local function CanPlay()return f:IsVisible() and SafePreviewState() end
+    EnsureWheel=function()
+        if not wheelStudio and ns.ActionWheel and ns.ActionWheel.CreateStudio then
+            wheelStudio=ns.ActionWheel.CreateStudio(viewport,editorBody,CanPlay,function()
+                if editor.UpdateScrollChildRect then editor:UpdateScrollChildRect()end
+                ClampEditor()
+            end)
+        end
+        return wheelStudio
+    end
     local returnEvents=CreateFrame("Frame",nil,f)
     local returner=P.NewWorldReturn({
         watch=function(on)
@@ -369,7 +382,8 @@ function P.Create(parent,onClose)
         return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind=="showdown" and ns.DuelCountdown.CinematicContext(state) or kind
     end
     local function Enabled()
-        if kind=="flow" then return #P.FlowStages(flow.mode,state,S.Get)>0
+        if kind=="wheel" then return false
+        elseif kind=="flow" then return #P.FlowStages(flow.mode,state,S.Get)>0
         elseif kind=="result" then return S.Get("duelResultVisual")
         elseif kind=="notification" then return S.Get("notificationEnabled")
         elseif kind=="boundary" then return S.Get("boundaryEnabled")
@@ -446,6 +460,15 @@ function P.Create(parent,onClose)
     end
     local function Paint(p)
         if not f:IsVisible() then return end
+        if kind=="wheel" then
+            previewEdge:Hide()
+            for _,scene in pairs(scenes)do scene:Hide()end
+            currentScene=nil
+            if EnsureWheel() then wheelStudio.Show(editorBody:GetWidth(),editor:GetHeight()) end
+            hint:SetText(Tr("Click a slice to change its action."))
+            return
+        end
+        if wheelStudio then wheelStudio.Hide()end
         if kind=="flow" then PaintFlow();return end
         local scene
         previewEdge:Hide()
@@ -510,6 +533,7 @@ function P.Create(parent,onClose)
         if colorEditor and colorEditor:IsShown() and P.ColorDraftContextChanged(kind,state,k,nextState,ns.DuelCountdown.CinematicContext) then
             colorEditor.Cancel()
         end
+        if kind=="wheel" and k~="wheel" and wheelStudio then wheelStudio.Hide()end
         kind=k;state=nextState
         appliedColors=S.GetEffectColors(Context())
         BindText(play.label,k=="flow" and "Play full sequence" or "Play preview")
@@ -564,7 +588,7 @@ function P.Create(parent,onClose)
     })
     play:SetScript("OnClick",function()
         if kind=="flow" and playing then Stop();Paint();return end
-        if not CanPlay() or not Enabled() then return end
+        if kind=="wheel" or not CanPlay() or not Enabled() then return end
         if kind=="flow" then
             Stop();StopWorld()
             if not C_Timer or type(C_Timer.NewTimer)~="function" then return end
@@ -655,7 +679,7 @@ function P.Create(parent,onClose)
     end
     -- Existing Options category plates and selection feedback, with
     -- independent effect emblems. Navigation calls the same Select owner.
-    local railGlyphs={countdown=8,showdown=2,result=3,ranked=0,notification=6,boundary=5,flow=7}
+    local railGlyphs={countdown=8,showdown=2,result=3,ranked=0,notification=6,boundary=5,flow=7,wheel=5}
     for _,choice in ipairs(choices) do
         local key=choice.key
         local button=Style.CategoryButton(rail,Tr(choice.label),railGlyphs[key],{compact=true,glyph=Style.StudioGlyph})
@@ -669,7 +693,8 @@ function P.Create(parent,onClose)
         rail:SetPoint("TOPLEFT",f,"TOPLEFT",g.left,-g.top)
         rail:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",g.left,g.bottom)
         rail:SetWidth(g.rail)
-        local bh,gap=g.buttonH,5
+        local gap=5
+        local bh=math.min(g.buttonH,math.floor((h-g.top-g.bottom-44-(#choices-1)*gap)/#choices))
         for i,choice in ipairs(choices) do
             local button=railButtons[choice.key]
             button:ClearAllPoints();button:SetPoint("TOPLEFT",rail,"TOPLEFT",7,-40-(i-1)*(bh+gap))
@@ -704,16 +729,18 @@ function P.Create(parent,onClose)
         end
         y=y+rowH
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y)
-        viewport:SetPoint("BOTTOMRIGHT",f,"BOTTOMLEFT",x+sw,g.bottom+62)
+        viewport:SetPoint("BOTTOMRIGHT",f,"BOTTOMLEFT",x+sw,g.bottom+(kind=="wheel" and 28 or 62))
         FitStageArt()
         local actions={play,sync}
         if world:IsShown() then actions[#actions+1]=world end
         if ColorEligible() then actions[#actions+1]=colorButton;colorButton:Show() else colorButton:Hide() end
-        local bw=math.min(164,math.floor((sw-(#actions-1)*7)/#actions))
-        local left=x+(sw-#actions*bw-(#actions-1)*7)/2
-        for i,b in ipairs(actions) do
-            b:ClearAllPoints();b:SetSize(bw,32)
-            b:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",left+(i-1)*(bw+7),g.bottom+22)
+        if kind~="wheel" then
+            local bw=math.min(164,math.floor((sw-(#actions-1)*7)/#actions))
+            local left=x+(sw-#actions*bw-(#actions-1)*7)/2
+            for i,b in ipairs(actions) do
+                b:ClearAllPoints();b:SetSize(bw,32)
+                b:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",left+(i-1)*(bw+7),g.bottom+22)
+            end
         end
         hint:ClearAllPoints();hint:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",x,g.bottom)
         hint:SetSize(sw,20)
@@ -738,6 +765,7 @@ function P.Create(parent,onClose)
         heading:ClearAllPoints();heading:SetPoint("TOPLEFT",header,"TOPLEFT",53,-6)
         heading:SetPoint("TOPRIGHT",header,"TOPRIGHT",w>=570 and -90 or -32,-5)
         Style.ConstrainText(heading,w-(w>=570 and 150 or 90),27,14,false)
+        play:SetShown(kind~="wheel");sync:SetShown(kind~="wheel")
         local workbench=P.WorkbenchLayout(w,h,scale)
         if workbench then LayoutWorkbench(workbench,w,h,scale);return end
         rail:Hide();previewLabel:Hide();picker:Show();editor:SetShown(kind~="flow")
@@ -781,10 +809,20 @@ function P.Create(parent,onClose)
         viewport:ClearAllPoints();viewport:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y)
         viewport:SetPoint("TOPRIGHT",f,"TOPRIGHT",-12-reserve,-y)
         -- Fit the wide stage to the remaining room, reserving a useful settings area.
-        local vh=math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
+        local vh=kind=="wheel" and math.max(80,math.min(300,w-24,math.floor(h*.46),h-y-115))
+            or math.max(80,math.min(310,math.floor((w-24)/2.8),math.floor(h*.40),h-y-175))
         viewport:SetHeight(vh)
         FitStageArt()
         y=y+vh+7
+        if kind=="wheel" then
+            hint:ClearAllPoints();hint:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y);hint:SetSize(w-24,22)
+            editor:ClearAllPoints();editor:SetPoint("TOPLEFT",f,"TOPLEFT",12,-y-26)
+            editor:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-12,11)
+            editorBody:SetWidth(math.max(1,w-42))
+            f.RefreshEditor(false)
+            if f:IsVisible() then Paint()end
+            return
+        end
         local extra=world:IsShown() and world
         local count=(extra and 3 or 2)+(ColorEligible() and 1 or 0)
         local split=count>3 and w<510
@@ -815,7 +853,7 @@ function P.Create(parent,onClose)
     picker:SetChoices(ChoiceLabels(choices),kind);variant:SetChoices(ChoiceLabels(states.result),state);variant:Hide()
     world:Hide()
     f:SetScript("OnSizeChanged",f.Layout)
-    f:SetScript("OnHide",function()Stop();StopWorld();if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
+    f:SetScript("OnHide",function()Stop();StopWorld();if wheelStudio then wheelStudio.Hide()end;if colorEditor then colorEditor.Cancel()end;if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end end)
     f:SetScript("OnShow",function()f.Layout();f.Refresh()end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")

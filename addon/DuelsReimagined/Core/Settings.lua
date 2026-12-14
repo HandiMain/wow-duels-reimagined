@@ -963,6 +963,30 @@ function Settings.SetQuickActionFavorites(value)
     WriteDB().quickActionFavorites=n>0 and result or nil
     return true
 end
+-- The wheel layout is an account UI preference scoped to the current
+-- client. Never overwrite the other client's slots or competitive records.
+local function WheelLayoutKey()
+    if ns.Client.IsRetail() then return "actionWheelRetail" end
+    if ns.Client.IsForever() then return "actionWheelForever" end
+end
+function Settings.GetActionWheelLayout()
+    local W,key=ns.ActionWheel,WheelLayoutKey()
+    if not W then return nil end
+    local db=ReadDB()
+    local value=key and db and db[key]
+    return W.ValidateLayout(value,ns.Client.IsRetail()) or W.DefaultLayout()
+end
+function Settings.SetActionWheelLayout(value)
+    local W,key=ns.ActionWheel,WheelLayoutKey()
+    if not characterPreferencesLoaded or not W or not key then return false end
+    local clean=W.ValidateLayout(value,ns.Client.IsRetail())
+    if not clean then return false end
+    local raw=_G.DuelsReimaginedDB
+    if raw~=nil and type(raw)~="table" then return false end
+    local db=WriteDB()
+    if W.IsDefaultLayout(clean) then db[key]=nil else db[key]=clean end
+    return true
+end
 function Settings.GetWarGamesArenaFavorites()
     local db=ReadDB()
     return CleanArenaFavorites(db and db.warGamesArenaFavorites)

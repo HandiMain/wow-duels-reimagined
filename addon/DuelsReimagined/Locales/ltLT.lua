@@ -1,6 +1,16 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Restore Defaults"]="Atkurti numatytuosius",
+    ["Action Wheel"]="Veiksmų ratas",
+    ["Choose an action"]="Pasirink veiksmą",
+    ["Replacing:"]="Keičiamas veiksmas:",
+    ["Click a slice to change its action."]="Spustelėk rato dalį, kad pakeistum jos veiksmą.",
+    ["Click to change this action."]="Spustelėk, kad pakeistum šį veiksmą.",
+    ["Actions already on the wheel will swap places."]="Rate jau esantys veiksmai apsikeis vietomis.",
+    ["Finish combat or your duel to edit the wheel."]="Baik kovą arba dvikovą, kad galėtum keisti ratą.",
+    ["Wheel settings could not be saved."]="Nepavyko išsaugoti rato nustatymų.",
+    ["Customize the shortcuts in your Action Wheel."]="Keisk veiksmų rato sparčiuosius veiksmus.",
     ["Release"]="Atleisk",
     ["Duelist Action Wheel (hold)"]="Dvikovų veiksmų ratas (laikyti)",
     ["Choose a Blizzard or shared font for FIGHT! and the countdown. The cinematic introduction numbers use the matched interface font when available."]="Pasirink Blizzard arba bendrinamą šriftą atskaitai ir kovos pradžios užrašui. Kinematografinės įžangos skaičiai naudoja suderintą sąsajos šriftą, jei jis pasiekiamas.",

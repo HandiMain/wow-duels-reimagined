@@ -7,14 +7,69 @@ local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local NAME="DuelsReimaginedActionWheel"
 local AUDIT="Interface / Duelist Action Wheel"
 local STEP=math.pi/3
-local slots={
-    {id="REVIEW",label="Combat Review",glyph="review",page="page:review:combat-review"},
-    {id="HISTORY",label="Match History",glyph="matchhistory",page="page:matchhistory:history"},
-    {id="OPTIONS",label="Options",glyph="options",page="page:options:options"},
-    {id="TOURNAMENTS",label="Tournaments",glyph="tournaments",page="page:tournaments:overview"},
+-- One catalogue for the live wheel, Studio and persisted-layout validation.
+local actions={
     {id="HALL",label="Hall",glyph="hall",page="page:hall:overview"},
     {id="PROFILE",label="My Profile"},
+    {id="LEADERBOARD",label="Leaderboard",glyph="leaderboard",page="page:leaderboard:standings"},
+    {id="HISTORY",label="Match History",glyph="matchhistory",page="page:matchhistory:history"},
+    {id="REVIEW",label="Combat Review",glyph="review",page="page:review:combat-review"},
+    {id="ACHIEVEMENTS",label="Achievements",glyph="achievements",page="page:achievements:achievements"},
+    {id="TOURNAMENTS",label="Tournaments",glyph="tournaments",page="page:tournaments:overview"},
+    {id="CHAMPIONS",label="Hall of Champions",glyph="leaderboard",page="page:tournaments:champions"},
+    {id="OPTIONS",label="Options",glyph="options",page="page:options:options"},
+    {id="HANDBOOK",label="Handbook",glyph="book"},
+    {id="WARGAMES",label="War Games",glyph="wargames",page="page:wargames:player",retail=true},
 }
+local byID={}
+for _,action in ipairs(actions)do byID[action.id]=action end
+local defaults={"REVIEW","HISTORY","OPTIONS","TOURNAMENTS","HALL","PROFILE"}
+function W.DefaultLayout()
+    local out={}
+    for i,id in ipairs(defaults)do out[i]=id end
+    return out
+end
+function W.ValidateLayout(value,retail)
+    if type(value)~="table" then return nil end
+    local out,seen={},{}
+    for i=1,6 do
+        local id=value[i]
+        local action=type(id)=="string" and byID[id]
+        if not action or seen[id] or action.retail and not retail then return nil end
+        out[i]=id;seen[id]=true
+    end
+    for i in pairs(value)do
+        if type(i)~="number" or i%1~=0 or i<1 or i>6 then return nil end
+    end
+    return out
+end
+function W.AssignLayout(value,index,id,retail)
+    local out=W.ValidateLayout(value,retail)
+    local action=type(id)=="string" and byID[id]
+    if not out or type(index)~="number" or index%1~=0 or index<1 or index>6
+        or not action or action.retail and not retail then return nil end
+    local old=out[index]
+    for i=1,6 do
+        if i~=index and out[i]==id then out[i]=old;break end
+    end
+    out[index]=id
+    return out
+end
+function W.IsDefaultLayout(value)
+    if type(value)~="table" then return false end
+    for i,id in ipairs(defaults)do if value[i]~=id then return false end end
+    return true
+end
+local function Retail()return ns.Client.IsRetail and ns.Client.IsRetail()==true end
+local function LayoutIDs()
+    return W.ValidateLayout(ns.Settings and ns.Settings.GetActionWheelLayout and ns.Settings.GetActionWheelLayout(),Retail()) or W.DefaultLayout()
+end
+local function ResolveLayout()
+    local slots={}
+    for i,id in ipairs(LayoutIDs())do slots[i]=byID[id] end
+    return slots
+end
+local slots={}
 local function L(v)return ns.Localization and ns.Localization.Text(v) or v end
 local function Read(fn,...)return S.ReadFive(fn,...)end
 local function Number(v)return S.Plain(v,nil,"number")~=nil and v==v and math.abs(v)<math.huge end
@@ -31,7 +86,7 @@ function W.Pick(dx,dy,radius)
     local r=x*x+y*y
     if r<.30*.30 then return 0 end
     if r>.934*.934 then return nil end
-    return math.floor((Angle(-y,x)+STEP/2)/STEP)%#slots+1
+    return math.floor((Angle(-y,x)+STEP/2)/STEP)%6+1
 end
 local function Visible(f)
     local ok,v=Read(f and f.IsVisible,f)
@@ -64,7 +119,15 @@ local function Available(slot)
         if not e.available then return true end
         local ok,v=Read(e.available);return ok and v==true
     end
-    return ns.CompetitiveUI and type(ns.CompetitiveUI.OpenMyProfile)=="function"
+    if slot.id=="HANDBOOK" then return ns.Handbook and type(ns.Handbook.Open)=="function" end
+    return slot.id=="PROFILE" and ns.CompetitiveUI and type(ns.CompetitiveUI.OpenMyProfile)=="function"
+end
+local function Highlight(texture,i)
+    texture:SetShown(i~=nil and i>0)
+    if i and i>0 then
+        local x,y=(i-1)%4,math.floor((i-1)/4)
+        texture:SetTexCoord(x/4,(x+1)/4,y/2,(y+1)/2)
+    end
 end
 local frame,catcher,selection,buttons,cancel,artOK,dispatch,unsubscribe
 local chosen,pressed,checkElapsed,originX,originY
@@ -73,28 +136,25 @@ local function Paint(i)
     if chosen==i then return end
     chosen=i
     local selected=i and i>0 and slots[i]
-    selection:SetShown(selected and true or false)
+    Highlight(selection,selected and i or nil)
     cancel.label:SetText(L(selected and selected.label or "Cancel"))
     cancel.keyLabel:SetText(L(selected and "Release" or "Esc"))
-    if selected then
-        local x,y=(i-1)%4,math.floor((i-1)/4)
-        selection:SetTexCoord(x/4,(x+1)/4,y/2,(y+1)/2)
-    end
 end
-local function Cursor()
+local function CursorOn(surface,pressX,pressY)
     local ok,x,y=Read(GetCursorPosition)
-    local sc,scale=Read(frame.GetEffectiveScale,frame)
-    local ct,cx,cy=Read(frame.GetCenter,frame)
+    local sc,scale=Read(surface.GetEffectiveScale,surface)
+    local ct,cx,cy=Read(surface.GetCenter,surface)
     if not ok or not sc or not ct or not Number(x) or not Number(y) or not Number(scale) or scale<=0 or not Number(cx) or not Number(cy) then return nil end
-    local radius=frame:GetWidth()/2
+    local radius=surface:GetWidth()/2
     -- Screen-edge clamping can place the original cursor over a slice.
     -- Require a deliberate gesture from the original press position too.
-    if originX and originY then
-        local dx,dy=(x-originX)/scale,(y-originY)/scale
+    if pressX and pressY then
+        local dx,dy=(x-pressX)/scale,(y-pressY)/scale
         if dx*dx+dy*dy<(.30*radius)^2 then return 0 end
     end
     return W.Pick(x/scale-cx,y/scale-cy,radius)
 end
+local function Cursor()return CursorOn(frame,originX,originY)end
 local function Activate(i)
     if not frame:IsShown() then return end
     local call=dispatch
@@ -114,14 +174,13 @@ local function Update(_,elapsed)
     -- while this modal is visible; no hidden update, ticker or input hook.
     if ns.Controller and ns.Controller.IsActive() then Paint(nil) else Paint(Cursor()) end
 end
-local function Layout()
-    local size=math.min(440,UIParent:GetWidth()*.82,UIParent:GetHeight()*.74)
-    if size<180 then return false end
-    frame:SetSize(size,size)
+local function LayoutFace(surface,size)
+    local buttons,cancel=surface.wheelButtons,surface.wheelCancel
+    surface:SetSize(size,size)
     for i,b in ipairs(buttons)do
         local a=-(i-1)*STEP
         b:ClearAllPoints();b:SetSize(size*.23,size*.20)
-        b:SetPoint("CENTER",frame,"CENTER",math.cos(a)*size*.32,math.sin(a)*size*.32)
+        b:SetPoint("CENTER",surface,"CENTER",math.cos(a)*size*.32,math.sin(a)*size*.32)
         b.icon:SetSize(size*.105*b.aspect,size*.105);b.icon:SetPoint("TOP",b,"TOP",0,-1)
         b.label:SetSize(size*.23,size*.087);b.label:SetPoint("BOTTOM",b,"BOTTOM",0,1)
         Style.ConstrainText(b.label,size*.23,size*.087,10,true)
@@ -131,7 +190,11 @@ local function Layout()
     cancel.keyLabel:SetSize(size*.16,size*.05);cancel.keyLabel:SetPoint("BOTTOM",cancel,"BOTTOM",0,2)
     Style.ConstrainText(cancel.label,size*.23,size*.075,10,true)
     Style.ConstrainText(cancel.keyLabel,size*.16,size*.05,8,false)
-    return true
+end
+local function Layout()
+    local size=math.min(440,UIParent:GetWidth()*.82,UIParent:GetHeight()*.74)
+    if size<180 then return false end
+    LayoutFace(frame,size);return true
 end
 -- Anchor once per press, in UIParent coordinates, with a small edge gutter.
 local function PlaceAtCursor()
@@ -155,6 +218,49 @@ local function Text(parent,label,size)
     if ns.Localization then ns.Localization.Bind(t,label) end
     t:SetJustifyH("CENTER");return t
 end
+local function Icon(texture,slot)
+    texture:SetTexCoord(0,1,0,1)
+    if slot.id=="PROFILE" then
+        texture:SetTexture(MEDIA.."DuelistWheelProfile.png");ns.Chrome.Sharp(texture);return 1
+    end
+    local ok,aspect=Style.RecordsPageGlyph(texture,slot.glyph)
+    if not ok then texture:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark");return 1 end
+    return math.min(1.25,aspect or 1)
+end
+local function RefreshFace(surface,layout,studio)
+    for i,b in ipairs(surface.wheelButtons)do
+        local slot=layout[i]
+        if b.wheelAction~=slot then
+            b.wheelAction=slot;b.aspect=Icon(b.icon,slot);b.label:SetText(L(slot.label))
+        end
+        b:SetEnabled(studio or Available(slot)==true)
+        b:SetAlpha(b:IsEnabled() and 1 or .42)
+    end
+end
+local function BuildFace(surface,onSelect,onCancel,studio)
+    local plate=surface:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints(surface)
+    local ok=plate:SetTexture(MEDIA.."DuelistWheel.png")~=false
+    local highlight=surface:CreateTexture(nil,"ARTWORK");highlight:SetAllPoints(surface)
+    ok=highlight:SetTexture(MEDIA.."DuelistWheelSelection.png")~=false and ok;highlight:Hide()
+    ns.Chrome.Sharp(plate);ns.Chrome.Sharp(highlight)
+    local items={}
+    for i=1,6 do
+        local index=i
+        local b=CreateFrame("Button",nil,surface);items[i]=b;b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        b.icon=b:CreateTexture(nil,"ARTWORK");b.aspect=1
+        b.label=Text(b,"",18)
+        b:SetScript("OnClick",function(_,mouse)if mouse=="RightButton" then onCancel() else onSelect(index) end end)
+        ns.Tooltips.Bind(b,function()
+            local spec=b.wheelAction
+            if spec then return {title=L(spec.label),detail=studio and L("Click to change this action.") or not Available(spec) and L("This page is unavailable right now.") or nil}end
+        end,true)
+    end
+    local center=CreateFrame("Button",nil,surface);center:SetPoint("CENTER",surface,"CENTER");center:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    center.label=Text(center,"Cancel",20);center.keyLabel=Text(center,studio and "" or "Esc",12)
+    center:SetScript("OnClick",onCancel)
+    surface.wheelButtons,surface.wheelCancel,surface.wheelSelection=items,center,highlight
+    return ok
+end
 local function Build()
     if frame then return artOK end
     frame=CreateFrame("Frame",NAME,UIParent);frame:Hide()
@@ -162,29 +268,8 @@ local function Build()
     catcher=CreateFrame("Frame",nil,UIParent);catcher:Hide();catcher:SetAllPoints(UIParent)
     catcher:SetFrameStrata("DIALOG");catcher:SetFrameLevel(49);catcher:EnableMouse(true)
     catcher:SetScript("OnMouseUp",function()frame:Hide()end)
-    local plate=frame:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints(frame)
-    artOK=plate:SetTexture(MEDIA.."DuelistWheel.png")~=false
-    selection=frame:CreateTexture(nil,"ARTWORK");selection:SetAllPoints(frame)
-    artOK=selection:SetTexture(MEDIA.."DuelistWheelSelection.png")~=false and artOK;selection:Hide()
-    ns.Chrome.Sharp(plate);ns.Chrome.Sharp(selection)
-    buttons={}
-    for i,slot in ipairs(slots)do
-        local index,spec=i,slot
-        local b=CreateFrame("Button",nil,frame);buttons[i]=b;b:RegisterForClicks("LeftButtonUp","RightButtonUp")
-        b.icon=b:CreateTexture(nil,"ARTWORK")
-        local ok,aspect=Style.RecordsPageGlyph(b.icon,slot.glyph)
-        if slot.id=="PROFILE" then
-            b.icon:SetTexture(MEDIA.."DuelistWheelProfile.png");aspect=1
-            ns.Chrome.Sharp(b.icon)
-        elseif not ok then b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark");aspect=1 end
-        b.aspect=math.min(1.25,aspect or 1)
-        b.label=Text(b,slot.label,18)
-        b:SetScript("OnClick",function(_,mouse)if mouse=="RightButton" then frame:Hide() else Activate(index) end end)
-        ns.Tooltips.Bind(b,function()return {title=L(spec.label),detail=not Available(spec) and L("This page is unavailable right now.") or nil}end,true)
-    end
-    cancel=CreateFrame("Button",nil,frame);cancel:SetPoint("CENTER",frame,"CENTER");cancel:RegisterForClicks("LeftButtonUp","RightButtonUp")
-    cancel.label=Text(cancel,"Cancel",20);cancel.keyLabel=Text(cancel,"Esc",12)
-    cancel:SetScript("OnClick",function()frame:Hide()end)
+    artOK=BuildFace(frame,Activate,function()frame:Hide()end,false)
+    buttons,cancel,selection=frame.wheelButtons,frame.wheelCancel,frame.wheelSelection
     frame:SetScript("OnMouseDown",function(_,mouse)if mouse=="LeftButton" then pressed=Cursor() end end)
     frame:SetScript("OnMouseUp",function(_,mouse)
         local i=Cursor();local start=pressed;pressed=nil
@@ -206,9 +291,10 @@ local function Build()
 end
 local function Begin(invoke)
     if frame and frame:IsShown() then return true end -- repeated key-down is harmless
-    if type(invoke)~="function" or type(UISpecialFrames)~="table" or not Allowed(true) or not Build() or not Layout() or not PlaceAtCursor() then return false end
+    if type(invoke)~="function" or type(UISpecialFrames)~="table" or not Allowed(true) or not Build() then return false end
+    slots=ResolveLayout();RefreshFace(frame,slots,false)
+    if not Layout() or not PlaceAtCursor() then return false end
     dispatch=invoke;checkElapsed=0;chosen=nil;pressed=nil
-    for i,slot in ipairs(slots)do buttons[i]:SetEnabled(Available(slot)==true);buttons[i]:SetAlpha(buttons[i]:IsEnabled() and 1 or .42)end
     for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_DEAD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","UPDATE_BINDINGS"})do pcall(frame.RegisterEvent,frame,event) end
     unsubscribe=ns.DuelDetection.Subscribe(function(snapshot)if not Idle(snapshot) then frame:Hide()end end)
     catcher:Show();frame:SetAlpha(0);frame:Show();frame:Raise()
@@ -226,6 +312,129 @@ function W.HandleBinding(phase,invoke)
     if i and i>0 then Activate(i) else frame:Hide() end
     return true
 end
+
+-- Studio is an embedded editor, not another live wheel. Its click callback
+-- only selects a position; no dispatcher, modal catcher, events or keybinds.
+function W.CreateStudio(viewport,host,canEdit,onChanged)
+    local E={}
+    local surface=CreateFrame("Frame",nil,viewport);surface:EnableMouse(true);surface:Hide()
+    surface:SetPoint("CENTER",viewport,"CENTER")
+    local gallery=CreateFrame("Frame",nil,host);gallery:Hide()
+    local band=CreateFrame("Frame",nil,gallery)
+    band:SetPoint("TOPLEFT",gallery,"TOPLEFT",2,-2);band:SetPoint("TOPRIGHT",gallery,"TOPRIGHT",-2,-2);band:SetHeight(35)
+    Style.CommandCardSkin(gallery,band)
+    local title=Text(band,"Choose an action",19);title:SetPoint("LEFT",band,"LEFT",10,0);title:SetPoint("RIGHT",band,"RIGHT",-10,0)
+    local replacing=Style.Text(gallery,"",14,C.gold)
+    replacing:SetJustifyH("CENTER")
+    local note=Text(gallery,"Actions already on the wheel will swap places.",12)
+    local status=Style.Text(gallery,"",12,C.muted);status:SetJustifyH("CENTER")
+    local reset=Style.StudioAction(gallery,L("Restore Defaults"),nil,true)
+    local entries,layout,selected={},nil,nil
+    local size,lastWidth,lastHeight=0,0,0
+    local function Refresh()
+        layout=ResolveLayout()
+        RefreshFace(surface,layout,true)
+        if size>0 then LayoutFace(surface,size) end
+        Highlight(surface.wheelSelection,selected)
+        surface.wheelCancel.label:SetText(L("Cancel"))
+        local safe=canEdit()
+        local ids=LayoutIDs()
+        for i,b in ipairs(surface.wheelButtons)do b:SetEnabled(safe)end
+        replacing:SetText(selected and L("Replacing:").." "..L(layout[selected].label) or L("Click a slice to change its action."))
+        for _,b in ipairs(entries)do
+            b:SetShown(selected~=nil)
+            b:SetEnabled(safe and selected~=nil)
+            b.plate:SetStyle(selected and layout[selected].id==b.wheelAction.id and "studioSelected" or "studioControl")
+        end
+        note:SetShown(selected~=nil)
+        reset:SetEnabled(safe and not W.IsDefaultLayout(ids))
+        status:SetText(safe and "" or L("Finish combat or your duel to edit the wheel."))
+        status:SetShown(not safe)
+    end
+    local function Reflow()
+        local width=lastWidth
+        if width<=1 then return end
+        local fontScale=ns.Settings.Get("fontScale") or 1
+        local cols=width>=math.ceil(270*math.max(1,fontScale)) and 2 or 1
+        local rowH=math.max(34,math.ceil(32*fontScale))
+        local pad,gap=10,6
+        local bw=math.max(1,(width-pad*2-(cols-1)*gap)/cols)
+        gallery:ClearAllPoints();gallery:SetPoint("TOPLEFT",host,"TOPLEFT");gallery:SetWidth(width)
+        replacing:ClearAllPoints();replacing:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad,-43)
+        replacing:SetSize(math.max(1,width-2*pad),36);Style.ConstrainText(replacing,width-2*pad,36,10,true)
+        local y=84
+        if selected then
+            for i,b in ipairs(entries)do
+                local col,row=(i-1)%cols,math.floor((i-1)/cols)
+                b:ClearAllPoints();b:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad+col*(bw+gap),-y-row*(rowH+gap))
+                b:SetSize(bw,rowH)
+            end
+            y=y+math.ceil(#entries/cols)*(rowH+gap)+4
+            note:ClearAllPoints();note:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad,-y)
+            note:SetSize(width-2*pad,34);Style.ConstrainText(note,width-2*pad,34,10,true)
+            y=y+38
+        end
+        if not canEdit() then
+            status:ClearAllPoints();status:SetPoint("TOPLEFT",gallery,"TOPLEFT",pad,-y)
+            status:SetSize(width-2*pad,34);Style.ConstrainText(status,width-2*pad,34,10,true)
+            y=y+38
+        end
+        reset:ClearAllPoints();reset:SetPoint("TOP",gallery,"TOP",0,-y)
+        reset:SetSize(math.min(width-2*pad,200),36)
+        gallery:SetHeight(y+48);host:SetHeight(math.max(y+53,lastHeight-.5))
+    end
+    local function Select(index)
+        if not canEdit() then return end
+        selected=index;Refresh();Reflow()
+        if onChanged then onChanged()end
+    end
+    local function Assign(id)
+        if not selected or not canEdit() then return end
+        local nextLayout=W.AssignLayout(LayoutIDs(),selected,id,Retail())
+        if nextLayout and ns.Settings.SetActionWheelLayout(nextLayout) then
+            Refresh();Reflow()
+            if onChanged then onChanged()end
+        elseif ns.Feedback then ns.Feedback.Toast(L("Wheel settings could not be saved."),gallery)end
+    end
+    BuildFace(surface,Select,function()Select(nil)end,true)
+    surface:SetScript("OnMouseUp",function(_,mouse)
+        if mouse=="LeftButton" then
+            local index=CursorOn(surface)
+            if index then Select(index>0 and index or nil)end
+        elseif mouse=="RightButton" then Select(nil)end
+    end)
+    for _,action in ipairs(actions)do
+        if not action.retail or Retail() then
+            local spec=action
+            local b=Style.Action(gallery,L(spec.label),"footer",{
+                plate="studioControl",plateCorner=8,studioFeedback=true,fontSize=13,
+                text=C.pale,labelLeft=32,labelRight=7,minimumFont=9,refitOnText=true})
+            b.label:SetJustifyH("LEFT")
+            b.icon=b:CreateTexture(nil,"ARTWORK");local aspect=Icon(b.icon,spec)
+            b.icon:SetSize(21*aspect,21);b.icon:SetPoint("LEFT",b,"LEFT",7,0)
+            b.wheelAction=spec;b:SetScript("OnClick",function()Assign(spec.id)end)
+            b:Hide();entries[#entries+1]=b
+        end
+    end
+    reset:SetScript("OnClick",function()
+        if not canEdit() then return end
+        if ns.Settings.SetActionWheelLayout(W.DefaultLayout()) then
+            Refresh();Reflow();if onChanged then onChanged()end
+        elseif ns.Feedback then ns.Feedback.Toast(L("Wheel settings could not be saved."),gallery)end
+    end)
+    function E.Show(width,height)
+        gallery:Show();surface:Show()
+        Refresh()
+        local nextSize=math.max(1,math.min(440,viewport:GetWidth()-12,viewport:GetHeight()-12))
+        if nextSize~=size then size=nextSize;LayoutFace(surface,size) end
+        lastWidth,lastHeight=width,height;Reflow()
+    end
+    function E.Hide()
+        selected=nil;surface:Hide();gallery:Hide()
+    end
+    return E
+end
+
 function W.GetDiagnosticResources()
     return {subscriptions=unsubscribe and 1 or 0,updates=frame and frame:GetScript("OnUpdate") and 1 or 0}
 end

@@ -871,6 +871,7 @@ do
     }
     -- Full Duel Flow is a sample of the saved settings, never another editor.
     studioGroups.flow={visual={},sound={}}
+    studioGroups.wheel={visual={},sound={}}
     -- Unused construction cards are no longer part of the visible page.
     behaviorCard:Hide();accessCard:Hide();notificationsCard:Hide();countdownCard:Hide()
     hudNotificationsCard:Hide();boundaryCard:Hide();preparationCard:Hide()
@@ -1514,6 +1515,7 @@ previewPanel=ns.OptionsPreview.Create(Window.content,function()
     if ns.Navigation then ns.Navigation.SelectKey("options","options") end
 end)
 if installStudio then installStudio(previewPanel) end
+ns.Search.Register("studio:action-wheel","Action Wheel","Customization Studio","Customize the shortcuts in your Action Wheel.",function()OpenPreview("wheel")end)
 ns.Search.Register("studio:effect-colors","Effect colors","Customization Studio","Customize countdown, FIGHT and introductory lighting",function()
     OpenPreview("countdown");if previewPanel:IsVisible() then previewPanel.OpenColors()end
 end)
