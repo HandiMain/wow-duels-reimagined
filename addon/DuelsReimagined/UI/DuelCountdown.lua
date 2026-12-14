@@ -281,7 +281,7 @@ local function RenderPreset(p,fight,value)
     MoveGlyph(x,y,scale,a)
 end
 
-    return {glyph=glyph,glow=glow,ring=ring,sparks=sparks,Font=Font,ResetLayers=ResetLayers,
+    return {glyph=glyph,front=front,glow=glow,ring=ring,sparks=sparks,Font=Font,ResetLayers=ResetLayers,
         MoveGlyph=MoveGlyph,RenderPreset=RenderPreset,
         SetShowdown=function(emblem,title)showdownEmblem,showdownTitle=emblem,title end}
 end
@@ -292,6 +292,7 @@ function V.CreateEmbeddedGlyph(parent)
     local frame=CreateFrame("Frame",nil,parent)
     frame:SetSize(480,240);frame:EnableMouse(false)
     local renderer=NewGlyphRenderer(frame)
+    frame.InspectRegions={number=renderer.front}
     local title=frame:CreateFontString(nil,"OVERLAY")
     title:SetFont("Fonts\\MORPHEUS.TTF",23,"OUTLINE")
     title:SetPoint("TOP",frame,"TOP",0,-5);title:SetTextColor(1,.76,.35)

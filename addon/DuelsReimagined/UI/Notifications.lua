@@ -1451,6 +1451,7 @@ function N.CreateEmbedded(parent)
     local sample=CreateFrame("Frame",nil,host);sample:EnableMouse(false)
     sample:SetPoint("CENTER",host,"CENTER",0,-12)
     local view=NewNotificationView(sample,{})
+    host.InspectRegions={notice=sample}
     local prior,m,duration
     function host.Paint(state,p)
         if prior~=state then

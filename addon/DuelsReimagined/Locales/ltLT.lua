@@ -1,6 +1,17 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Quick select"]="Greitas pasirinkimas",
+    ["Discover Mode"]="Elementų paieška",
+    ["Selected element: %s"]="Pasirinktas elementas: %s",
+    ["Select an element"]="Pasirinkite elementą",
+    ["Hover over elements or use Discover Mode."]="Užveskite žymeklį ant elementų arba įjunkite jų paiešką.",
+    ["Clear selection"]="Atšaukti pasirinkimą",
+    ["Remove the preview and setting highlights."]="Pašalinti peržiūros ir nustatymų paryškinimus.",
+    ["Click to find its settings."]="Spustelėkite, jei norite rasti jo nustatymus.",
+    ["Show every customizable element in this preview."]="Pažymėti visus keičiamus šios peržiūros elementus.",
+    ["Compass"]="Kompasas",
+    ["Colors"]="Spalvos",
     ["Random favorites (%d)"]="Atsitiktiniai mėgstami (%d)",
     ["Choose Random favorites to shuffle these sounds."]="Pasirinkite atsitiktinius mėgstamus garsus, kad jie kaitaliotųsi.",
     ["Up to 64 favorites per sound."]="Kiekvienam garso tipui – iki 64 mėgstamų garsų.",
