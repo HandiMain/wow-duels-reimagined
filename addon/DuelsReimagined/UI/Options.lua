@@ -254,6 +254,7 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
         end)
     if widget and ns.Search.BindValue then
         ns.Search.BindValue("setting:"..key,function()
+            if widget.GetSearchValue then return widget:GetSearchValue(Settings.Get(key)) end
             if widget.displayOverride then return widget.displayOverride end
             for _,choice in ipairs(widget.allChoices or widget.choices or {}) do
                 if choice.key==widget.selected and not choice.heading then
