@@ -341,6 +341,14 @@ function A.NewResults(parent)
     local meta=Text(hero,13,C.muted,"CENTER")
     local personal=Panel(shell)
     local personalTitle=Text(personal,18,GOLD)
+    local replay=S.Action(personal,Tr("Replay Ceremony"),"footer")
+    local replayEvent
+    replay:SetScript("OnClick",function()
+        if replayEvent and ns.TournamentCeremony then
+            local ok,why=ns.TournamentCeremony.Replay(replayEvent)
+            if not ok and ns.Feedback then ns.Feedback.Toast(Tr(why or "Preview unavailable"),replay) end
+        end
+    end)
     local summary=Text(personal,16,C.pale)
     local matchRows={}
     local boardParent=Panel(shell)
@@ -360,6 +368,7 @@ function A.NewResults(parent)
     function D.Hide()
         if not root:IsShown() then return end
         if board then board.Hide() end
+        replayEvent=nil
         root:Hide()
     end
     function D.Show(r,w,viewportH)
@@ -388,7 +397,11 @@ function A.NewResults(parent)
         Put(versus,hero,x,79,tw,wide and 30 or 52,finalText)
         Put(meta,hero,x,headerH-39,tw,33,Fmt("%s  ·  %s players  ·  Best of %s",Date(r.finishedAt),tostring(r.count),tostring(r.bestOf or "—")))
         At(personal,shell,12,52+headerH+12,inside,ph)
-        Put(personalTitle,personal,12,5,inside-24,29,Tr("Your Performance"))
+        replayEvent=r.scope=="TOURNAMENT" and r.id or nil
+        local replayWidth=math.min(180,inside*.40)
+        At(replay,personal,inside-replayWidth-10,5,replayWidth,29)
+        replay:SetShown(replayEvent~=nil);replay:SetEnabled(replayEvent~=nil)
+        Put(personalTitle,personal,12,5,inside-24-(replayEvent and replayWidth+10 or 0),29,Tr("Your Performance"))
         local placement=Placement(r)
         local stat=r.played and Fmt("%s  ·  %d matches won  ·  %d lost",placement,r.wins or 0,r.losses or 0) or Tr("Organizer — no personal placement")
         -- Sum only actual archived, non-forfeit scores, never a bye.

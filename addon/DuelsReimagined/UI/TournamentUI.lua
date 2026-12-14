@@ -524,6 +524,19 @@ local function Layout()
     SetOffset(scroll:GetVerticalScroll())
     bar:Refresh()
 end
+function U.OpenResult(event)
+    if active~="champions" or type(event)~="string" then return false end
+    local rows,scope=R.ReadPersonalArchive()
+    if scope~="TOURNAMENT" then return false end
+    for _,row in ipairs(rows or {}) do
+        if row.id==event and row.board then
+            archiveOffset=scroll:GetVerticalScroll()
+            selectedResult,selectedScope=event,scope
+            SetOffset(0);U.RefreshActive();return true
+        end
+    end
+    return false
+end
 function U.BackFromResult()
     if active~="champions" or not selectedResult then return false end
     selectedResult,selectedScope=nil,nil
