@@ -149,7 +149,7 @@ Source audit found that Motion, AudioPlayback, DuelResult reservations, Notifica
 |---|---|---|---|---|---|
 | C40 | Living Duelist Portraits | Upgrade / experimental | Controlled profile model poses, camera framing and lighting where supported. | Stronger character identity; safe portrait fallback. | POSTPONED — revisit during player profile redesign |
 | C41 | Environment-Aware Presentation | New / low | Adapt selected presentation atmosphere to zone or time of day. | Variety without unique interfaces for every zone. | SKIPPED — owner declined; preserve player-selected visual atmosphere |
-| C42 | Duel Photography Mode | New / experimental | Manual out-of-combat screenshot presentation for characters, opponents and tournament victories. | Capture memorable moments; restore settings and camera safely. | IDEA / UNDECIDED |
+| C42 | Duel Photography Mode | New / experimental | Manual out-of-combat screenshot presentation for characters, opponents and tournament victories. | Capture memorable moments; restore settings and camera safely. | SKIPPED — owner declined; photography is outside core dueling scope |
 | C43 | Animated Material Effects | Upgrade / high | Reusable smoke, light sweeps, magical energy, metallic reflections and animated masks. | Premium visual depth across existing surfaces; reuse C01 materials and existing Motion. | IDEA / UNDECIDED |
 | C44 | Combat Review Presentation Upgrade | Upgrade / recommended | Observed spell icons, meaningful event markers and visual emphasis in current timeline. | Improves comprehension without reviving playback or inventing missing combat data. | IDEA / UNDECIDED |
 
@@ -309,3 +309,7 @@ Owner explicitly postponed Living Duelist Portraits until the player profile red
 
 ### C41 decision (December 14)
 Owner skipped environment-aware presentation. Preserve player-selected palettes and consistent visual identity. Next undecided candidate C42 Duel Photography Mode. No implementation authorized.
+
+
+### C42 decision (December 14)
+Owner skipped Duel Photography Mode. No new camera or screenshot system. Next undecided candidate C43 Animated Material Effects. No implementation authorized.
