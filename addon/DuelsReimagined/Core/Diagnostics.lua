@@ -180,18 +180,15 @@ Check("Client and API profile","health",function()
     Assert(k=="forever" or k=="retail","unsupported client")
     return "PASS",k
 end)
-Check("Module ownership / load order","health",function()
-    for _,key in ipairs({"Client","Settings","Group","DuelDetection",
+-- The owner audit and report validator share the same fixed identifiers.
+do
+    local owners={"Client","Settings","Group","DuelDetection",
         "Communication","Presence","OpponentDiscovery","PeerAgreement","ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","RatingEngine","LeaderboardSync","SyncProtocol","CompetitiveIntegrity","SeasonRules","CompetitiveLifecycle","Style","Motion","Widgets","Window","Search",
         "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI",
         "RuntimeSafety","EventAudit","DuelBoundary","DuelReadiness","DuelPreparation","CombatRecorder","CombatReviewMetrics",
         "BurstReview","DualReview","PublicProfile","ShowdownSession","TournamentSession","TournamentRegistration",
-        "Challenges","Achievements","DuelistTitles","DuelistCollections","PersonalRecords","CareerMilestones","Objectives"}) do
-        Assert(type(ns[key])=="table",key.." missing")
-    end
-    -- Check the actual callable boundaries, without invoking actions or
-    -- confusing a missing peer/session with a missing module.
-    for _,entry in ipairs({
+        "Challenges","Achievements","DuelistTitles","DuelistCollections","PersonalRecords","CareerMilestones","Objectives"}
+    local methods={
         {"CombatRecorder","EnableAutomatic"},{"CombatRecorder","GetResources"},
         {"DualReview","BeginAutomatic"},{"DualReview","FinishAutomatic"},{"DualReview","Share"},
         {"PublicProfile","RequestFor"},{"PublicProfile","CanCommunicate"},
@@ -201,8 +198,73 @@ Check("Module ownership / load order","health",function()
         {"CompetitiveStorage","TournamentEnabled"},{"Achievements","Evaluate"},
         {"DuelistTitles","Read"},{"PersonalRecords","Evaluate"},
         {"CompetitivePreview","TestEnabled"},{"CompetitivePreview","IsActive"}
-    }) do
-        Assert(type(ns[entry[1]][entry[2]])=="function",entry[1].."."..entry[2].." missing")
+    }
+    local retail={"WarGames","SpectatorBroadcast","SpectatorIntro","SpectatorPreview"}
+    local excluded={"WarGames","SpectatorIntro","SpectatorPreview"}
+    local known={missing_owner={},missing_callable={},unexpected_owner={}}
+    for _,key in ipairs(owners)do known.missing_owner[key]=true end
+    for _,key in ipairs(retail)do known.missing_owner[key]=true end
+    for _,key in ipairs(excluded)do known.unexpected_owner[key]=true end
+    for _,entry in ipairs(methods)do known.missing_callable[entry[1].."."..entry[2]]=true end
+    local uiMethods={{"Search","Query"},{"Search","Register"},{"Search","Open"},{"Options","Show"},
+        {"Options","Refresh"},{"Navigation","SelectKey"},{"DiagnosticsUI","Open"},{"Header","CloseSearch"},{"DuelHUD","Refresh"}}
+    for _,entry in ipairs(uiMethods)do known.missing_callable[entry[1].."."..entry[2]]=true end
+    function D.ValidOwnerToken(kind,key)
+        return known[kind] and known[kind][key]==true or false
+    end
+    function D.GetOwnershipEvidence()
+        local issues={}
+        local function Missing(kind,key)issues[#issues+1]={kind=kind,key=key} end
+        for _,key in ipairs(owners)do if type(ns[key])~="table" then Missing("missing_owner",key) end end
+        local function Methods(list)
+            for _,entry in ipairs(list)do
+                local owner=ns[entry[1]]
+                if type(owner)~="table" or type(owner[entry[2]])~="function" then
+                    Missing("missing_callable",entry[1].."."..entry[2])
+                end
+            end
+        end
+        Methods(methods)
+        Methods(uiMethods)
+        if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
+            for _,key in ipairs(retail)do if type(ns[key])~="table" then Missing("missing_owner",key) end end
+        elseif ns.Client and ns.Client.IsSupported and ns.Client.IsSupported() then
+            for _,key in ipairs(excluded)do if ns[key]~=nil then Missing("unexpected_owner",key) end end
+        end
+        return issues
+    end
+    function D.OwnershipLines(issues)
+        local lines={}
+        for _,kind in ipairs({"missing_owner","missing_callable","unexpected_owner"})do
+            local prefix="Owner audit: "..kind.."="
+            local line=prefix
+            for _,issue in ipairs(issues)do
+                if issue.kind==kind and D.ValidOwnerToken(kind,issue.key) then
+                    local part=(line==prefix and "" or ",")..issue.key
+                    if #line+#part>330 then lines[#lines+1]=line;line=prefix..issue.key
+                    else line=line..part end
+                end
+            end
+            if line~=prefix then lines[#lines+1]=line end
+        end
+        return lines
+    end
+    function D.ValidOwnershipLine(line)
+        local kind,keys=line:match("^Owner audit: ([%a_]+)=(.+)$")
+        if not kind or not known[kind] then return false end
+        local found,seen={},{}
+        for key in keys:gmatch("[^,]+")do
+            if not known[kind][key] or seen[key] then return false end
+            found[#found+1]=key;seen[key]=true
+        end
+        return #found>0 and table.concat(found,",")==keys
+    end
+end
+Check("Module ownership / load order","health",function()
+    local issues=D.GetOwnershipEvidence()
+    if #issues>0 then
+        D.Record("Check Module ownership / load order","Required module or callable unavailable.")
+        return "FAIL",table.concat(D.OwnershipLines(issues),"\n")
     end
     Assert(ns.CompetitiveStorage.LocalRecordingEnabled()==true,"Local recording gate closed")
     Assert(ns.CompetitiveStorage.TournamentEnabled()==true,"Tournament production gate closed")
@@ -210,15 +272,6 @@ Check("Module ownership / load order","health",function()
     Assert(ns.CompetitivePreview.TestEnabled()==false and ns.CompetitivePreview.IsActive()==false,"Player build simulation gate open")
     Assert(ns.Settings.Get("competitiveConsent")==true and ns.Settings.Get("showdownConsent")==true,
         "Required competitive preference gate closed")
-    if ns.Client.IsRetail() then
-        for _,key in ipairs({"WarGames","SpectatorBroadcast","SpectatorIntro","SpectatorPreview"}) do
-            Assert(type(ns[key])=="table",key.." missing on Retail")
-        end
-    else
-        for _,key in ipairs({"WarGames","SpectatorIntro","SpectatorPreview"}) do
-            Assert(ns[key]==nil,key.." unexpectedly loaded on Forever")
-        end
-    end
     return "PASS","Core/UI owners, production gates and callable progression/exchange boundaries present. Peer delivery and gameplay not tested."
 end)
 Check("Duel result presentation","health",function()
@@ -690,7 +743,9 @@ local function SafeTechnicalDetail(id,value)
     for _,exact in ipairs(detailExact[key] or {})do if exact==value then return value end end
     -- Bound numeric fragments as well as total length.
     for n in value:gmatch("%d+")do if #n>9 then return nil end end
-    if key=="Detector capability and state" then
+    if key=="Module ownership / load order" then
+        if D.ValidOwnershipLine(value) then return value end
+    elseif key=="Detector capability and state" then
         local state,reason,flags=value:match("^(%a+) / ([%a_]+); (.+)$")
         if not detectorStates[state] or not detectorReasons[reason] then return nil end
         local expected={}
