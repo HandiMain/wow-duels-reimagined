@@ -40,6 +40,19 @@ local function Now()
     local n=Read(GetTime)
     return type(n)=="number" and n>=0 and n<math.huge and n or nil
 end
+-- Both renderers have twelve fixed spark slots. Cache only invariant
+-- directions, preserving the original trigonometric arguments exactly.
+-- Dynamic orbit angles and the approved animation poses remain unchanged.
+local sparkVectors={}
+for i=1,12 do
+    local impact=(i-1)*math.pi*2/12+.27
+    local thunder=i*2.4
+    local shatter=i*math.pi/6
+    local clash=(i-1)*math.pi/6+.19
+    sparkVectors[i]={impactX=math.cos(impact),impactY=math.sin(impact),forgeX=math.sin(i*2.7),
+        thunderX=math.cos(thunder),thunderY=math.sin(thunder),shatterX=math.cos(shatter),shatterY=math.sin(shatter),
+        clashX=math.cos(clash),clashY=math.sin(clash)}
+end
 -- Shared renderer: independent region ownership, no duel state or audio.
 local function NewGlyphRenderer(root)
     local selectedStyle="impact"
@@ -124,12 +137,13 @@ local function RenderGladiator(p,fight)
     local flare=math.max(0,1-p/.38)
     glow:SetSize(fight and 440 or 320,fight and 240 or 210)
     glow:SetAlpha(flare*(fight and .69 or .48)*effectIntensity)
+    local q=math.max(0,math.min(1,(p-.1)/.65))
+    local distance=Lerp(34,fight and 172 or 118,q)
+    local sparkAlpha=p<.1 and 0 or (1-q)*.8*effectIntensity
     for i,t in ipairs(sparks) do
-        local q=math.max(0,math.min(1,(p-.1)/.65))
-        local angle=(i-1)*math.pi*2/#sparks+.27
-        local distance=Lerp(34,fight and 172 or 118,q)
-        t:ClearAllPoints();t:SetPoint("CENTER",root,"CENTER",math.cos(angle)*distance,math.sin(angle)*distance)
-        t:SetAlpha(p<.1 and 0 or (1-q)*.8*effectIntensity)
+        local vector=sparkVectors[i]
+        t:ClearAllPoints();t:SetPoint("CENTER",root,"CENTER",vector.impactX*distance,vector.impactY*distance)
+        t:SetAlpha(sparkAlpha)
     end
 end
 -- One palette/choreography catalogue, same stage clock and motion owner.
@@ -227,9 +241,10 @@ local function RenderPreset(p,fight,value)
         scale=p<.32 and Lerp(.58,1.03,Ease(p/.32)) or Lerp(1.03,1.14,math.max(0,(p-.76)/.24))
         y=Lerp(-19,6,Ease(p/.34))
         Flare(270,210,(1-q)*.72)
+        local driftRadius,baseY=Lerp(20,125,q),Lerp(-65,122,q)
         for i,t in ipairs(sparks) do
-            local drift=math.sin(i*2.7)*Lerp(20,125,q)
-            Spark(t,drift,Lerp(-65,122,q)+(i%4)*11,3+(i%3),6,(1-q)*.93)
+            local drift=sparkVectors[i].forgeX*driftRadius
+            Spark(t,drift,baseY+(i%4)*11,3+(i%3),6,(1-q)*.93)
         end
     elseif style=="arcane" then
         scale=p<.3 and Lerp(.12,1.08,Ease(p/.3)) or p>.72 and Lerp(1,.12,(p-.72)/.28) or Lerp(1.08,1,(p-.3)/.14)
@@ -245,8 +260,10 @@ local function RenderPreset(p,fight,value)
         scale=p<.17 and Lerp(1.3,.95,Ease(p/.17)) or p<.3 and Lerp(.95,1,(p-.17)/.13) or 1
         Ring(p,Lerp(35,310,q)*strength,math.max(0,1-p/.5)*.85)
         Flare(145,370,math.max(0,1-p/.27)*.75)
+        local rx,ry=Lerp(20,145,q),Lerp(15,95,q)
         for i,t in ipairs(sparks) do
-            Spark(t,math.cos(i*2.4)*Lerp(20,145,q),math.sin(i*2.4)*Lerp(15,95,q),2,14,(1-q)*.87)
+            local vector=sparkVectors[i]
+            Spark(t,vector.thunderX*rx,vector.thunderY*ry,2,14,(1-q)*.87)
         end
     elseif style=="cinematic" then
         scale=Lerp(.78,1.22,p)
@@ -263,10 +280,10 @@ local function RenderPreset(p,fight,value)
             f:ClearAllPoints();f:SetPoint("CENTER",glyph,"CENTER",math.cos(angle)*spread,-(5-i)*1.8+math.sin(angle)*spread)
         end
         Ring(p,Lerp(60,245,q),.38*(1-q))
+        local dist=disperse*(fight and 185 or 145)
         for i,t in ipairs(sparks) do
-            local angle=i*math.pi/6
-            local dist=disperse*(fight and 185 or 145)
-            Spark(t,math.cos(angle)*dist,math.sin(angle)*dist,5+(i%3)*3,8+(i%4)*3,disperse*.95)
+            local vector=sparkVectors[i]
+            Spark(t,vector.shatterX*dist,vector.shatterY*dist,5+(i%3)*3,8+(i%4)*3,disperse*.95)
         end
     elseif style=="pulse" then
         local beat=math.max(0,1-math.abs(p-.17)/.15)+math.max(0,1-math.abs(p-.43)/.14)
@@ -791,12 +808,12 @@ local function BuildVersus()
             side.front:SetPoint("CENTER",side.plate,"CENTER",-dir*(8+drift*1.6),23)
             side.front:SetAlpha((.73+.18*impact)*charge)
         end
+        local q=Clamp01((p-.40)/.42)
         for i,spark in ipairs(f.particles) do
-            local q=Clamp01((p-.40)/.42)
-            local a=(i-1)*math.pi/6+.19
             local distance=18+(85+(i%3)*16)*q
             if not reduced and q>0 and q<1 then
-                spark:ClearAllPoints();spark:SetPoint("CENTER",center,"CENTER",math.cos(a)*distance,18+math.sin(a)*distance*.65)
+                local vector=sparkVectors[i]
+                spark:ClearAllPoints();spark:SetPoint("CENTER",center,"CENTER",vector.clashX*distance,18+vector.clashY*distance*.65)
                 spark:SetSize(12+(i%3)*7,12+(i%3)*7);spark:SetAlpha((1-q)^2*.92);spark:Show()
             else spark:Hide() end
         end

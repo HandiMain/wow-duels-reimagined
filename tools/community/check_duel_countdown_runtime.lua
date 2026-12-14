@@ -990,7 +990,38 @@ do
     local before=V.GetDiagnosticResources().timers
     local glyph=V.CreateEmbeddedGlyph(host)
     prefs.reduceMotion=false
+    local sparks={}
+    for _,f in ipairs(frames)do
+        if f.parent==glyph and f.w==3 and f.h==3 then sparks[#sparks+1]=f end
+    end
+    assert(#sparks==12,"fixed particle slots")
     glyph.Paint("impact","3",.35,false)
+    local function Lerp(a,b,p)return a+(b-a)*math.max(0,math.min(1,p)) end
+    local function Point(f,x,y)
+        assert(f.point[4]==x and f.point[5]==y,"optimized particle pose must exactly match original")
+    end
+    local q=math.max(0,math.min(1,(.35-.1)/.65))
+    for i,t in ipairs(sparks)do
+        local a=(i-1)*math.pi*2/#sparks+.27
+        local distance=Lerp(34,118,q)
+        Point(t,math.cos(a)*distance,math.sin(a)*distance)
+    end
+    glyph.Paint("forge","3",.35,false)
+    q=math.min(1,.35/.7)
+    for i,t in ipairs(sparks)do
+        Point(t,math.sin(i*2.7)*Lerp(20,125,q),Lerp(-65,122,q)+(i%4)*11)
+    end
+    glyph.Paint("thunder","3",.35,false)
+    for i,t in ipairs(sparks)do
+        Point(t,math.cos(i*2.4)*Lerp(20,145,q),math.sin(i*2.4)*Lerp(15,95,q))
+    end
+    glyph.Paint("shatter","3",.9,false)
+    local disperse=(.9-.73)/.27
+    for i,t in ipairs(sparks)do
+        local angle=i*math.pi/6
+        local distance=disperse*145
+        Point(t,math.cos(angle)*distance,math.sin(angle)*distance)
+    end
     glyph.Paint("arcane","2",.4,false)
     glyph.Paint("showdown","1",.4,true)
     assert(glyph.parent==host and root:IsShown()==liveShown and V.GetDiagnosticResources().timers==before)
