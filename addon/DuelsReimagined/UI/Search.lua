@@ -124,9 +124,7 @@ local function Words(s)
 end
 -- A single insertion, deletion, substitution or adjacent transposition.
 -- ASCII only: normalized Lithuanian is supported; other scripts use literal matches.
-local function Near(a,b)
-    -- Compare singular and plural forms before checking one edit.
-    if #a>=5 and b:sub(-1)=="s" and #b>5 then b=b:sub(1,-2) end
+local function NearOne(a,b)
     local n,m=#a,#b
     if n<4 or n>24 or math.abs(n-m)>1 or not a:match("^[a-z0-9]+$") or not b:match("^[a-z0-9]+$") then return false end
     if n>m then a,b=b,a;n,m=m,n end
@@ -137,6 +135,9 @@ local function Near(a,b)
         return i<n and a:byte(i)==b:byte(i+1) and a:byte(i+1)==b:byte(i) and a:sub(i+2)==b:sub(i+2)
     end
     return a:sub(i)==b:sub(i+1)
+end
+local function Near(a,b)
+    return NearOne(a,b) or (#a>=5 and #b>5 and b:sub(-1)=="s" and NearOne(a,b:sub(1,-2))) or false
 end
 local function Field(words,w,alternate,cache,allowFuzzy)
     local best=0
