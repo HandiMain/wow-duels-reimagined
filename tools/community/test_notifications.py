@@ -5,7 +5,7 @@ def read(p): return (ROOT/p).read_text(encoding="utf-8")
 class NotificationTests(unittest.TestCase):
     def test_shared_card_and_effects_channel(self):
         u=read("UI/Notifications.lua")
-        for token in ('Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration)','ns.Motion','ns.Presence.Subscribe','ns.DuelDetection.Subscribe',
+        for token in ('Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration,custom)','ns.Motion','ns.Presence.Subscribe','ns.DuelDetection.Subscribe',
                       'GetNotificationAnchor','ns.NotificationContent.Insert(queue,snapshot)','PREVIEW: Addon update','Settings.SnoozeUpdate',
                       'ns.Footer.ShowReleaseLink','NotificationArt.png'):
             self.assertIn(token,u)

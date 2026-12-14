@@ -715,3 +715,46 @@ do
     assert(N.GetDiagnosticResources().timers==baseline)
 end
 print("Notification deferred callback ownership: PASS")
+
+-- C18 custom clip duration changes only an accepted cue's card lifetime.
+do
+    local C=ns.NotificationContent
+    assert(C.AudioBase(7,nil)==7 and C.AudioBase(7,2)==7 and C.AudioBase(7,9)==11)
+    assert(C.AudioBase(7,math.huge)==7 and C.AudioBase(7,-1)==7 and C.AudioBase(7,100)==12)
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;prefs.notificationSounds=true
+    hud:Show();hud.scripts.OnShow()
+    local originalPacks,originalPlay=ns.SoundPacks,PlaySoundFile
+    local selected="notification:record"
+    local custom="notification:duration_test"
+    local rejected=false
+    ns.SoundPacks={version=1,notifications={record={{key="duration_test",label="Duration test",duration=9}}}}
+    PlaySoundFile=function(path,channel)
+        if path:find("duration_test.ogg",1,true) then
+            assert(channel=="SFX")
+            if rejected then return false end
+            played=played+1;lastPlayedPath=path;return true,played
+        end
+        return originalPlay(path,channel)
+    end
+    prefs[selected]=custom
+    now=1200
+    assert(N.PreviewInGame("record",true) and card:IsShown())
+    local soundLimit,cardLimit=expiry[#expiry-1],expiry[#expiry]
+    assert(soundLimit.seconds==9 and cardLimit.seconds==11)
+    assert(ns.AudioPlayback.GetDiagnosticResources().timers==1)
+    soundLimit.fn()
+    assert(card:IsShown() and ns.AudioPlayback.GetDiagnosticResources().timers==0)
+    cardLimit.fn();flush();assert(not card:IsShown())
+    now=1220;rejected=true
+    assert(N.PreviewInGame("record",true) and card:IsShown())
+    assert(expiry[#expiry].seconds==7 and ns.AudioPlayback.GetDiagnosticResources().timers==0)
+    expiry[#expiry].fn();flush();assert(not card:IsShown())
+    now=1240;rejected=false
+    assert(N.PreviewInGame("record",false) and card:IsShown())
+    assert(expiry[#expiry].seconds==7 and ns.AudioPlayback.GetDiagnosticResources().timers==0)
+    expiry[#expiry].fn();flush();assert(not card:IsShown())
+    prefs[selected]=nil;ns.SoundPacks=originalPacks;PlaySoundFile=originalPlay
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    print("C18 custom notice duration: PASS (accepted, rejected, muted, original timings)")
+end

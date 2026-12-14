@@ -134,6 +134,12 @@ function C.Insert(queue,m)
     end
     queue[#queue+1]=m;return true
 end
+-- Preserve all existing default timings; allow a longer accepted custom
+-- clip its bounded duration plus the same two-second reading tail.
+function C.AudioBase(base,seconds)
+    if not num(seconds) or seconds<=0 then return base end
+    return math.max(base,math.min(10,seconds)+2)
+end
 function C.Duration(m,base)
     if m.kind=="promotion" or m.kind=="record" then return base end
     local _,full=C.Words(m)

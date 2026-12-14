@@ -70,3 +70,47 @@ for _,owner in ipairs({"countdownPreview","resultPreview","notificationPreview"}
 end
 print("C07 preview audio ownership: PASS")
 print("Audio playback: PASS (priority, alert and interface isolation, owner-safe cleanup, native status, bounded fallback, failure and secret guards)")
+
+-- C18: one-shot limits for standalone previews and custom notifications.
+-- No effect on existing world countdown/result/notification lifecycles.
+local timers={}
+C_Timer={NewTimer=function(seconds,fn)
+    local t={seconds=seconds,fn=fn};function t:Cancel()self.cancelled=true end
+    timers[#timers+1]=t;return t
+end}
+assert(A.Play("preview",PlaySoundFile,"long","SFX",2))
+local t=timers[#timers];local id=#calls
+assert(t.seconds==2 and playing[id] and A.GetDiagnosticResources().timers==1)
+t.fn();assert(not playing[id] and not A.HasHandle("preview") and A.GetDiagnosticResources().timers==0)
+-- Cancelled/replaced timers cannot cut a subsequent sound, even with reused native IDs.
+assert(A.Play("preview",PlaySoundFile,"old","SFX",2))
+local old=timers[#timers]
+assert(A.Play("preview",PlaySoundFile,"new","SFX",3))
+local fresh=timers[#timers];id=#calls
+assert(old.cancelled and A.GetDiagnosticResources().timers==1)
+old.fn();assert(playing[id] and A.HasHandle("preview"))
+fail=true;assert(not A.Play("preview",PlaySoundFile,"rejected","SFX",1));fail=false
+assert(playing[id] and A.GetDiagnosticResources().timers==1)
+A.Stop("preview");assert(fresh.cancelled and not playing[id] and A.GetDiagnosticResources().timers==0)
+assert(A.Play("preview",PlaySoundFile,"preview","SFX",2))
+old=timers[#timers];assert(play("victory"));id=#calls
+assert(old.cancelled and A.GetDiagnosticResources().timers==0)
+old.fn();assert(playing[id] and A.HasHandle("victory"));A.Stop("victory")
+assert(A.Play("notification",PlaySoundFile,"custom","SFX",9,true))
+t=timers[#timers];id=#calls
+assert(t.seconds==9 and A.GetDiagnosticResources().timers==1)
+t.fn();assert(not playing[id] and not A.HasHandle("notification"))
+assert(A.Play("notification",PlaySoundFile,"original","SFX",9))
+assert(A.GetDiagnosticResources().timers==0);A.Stop("notification")
+assert(A.Play("notificationPreview",PlaySoundFile,"custom","SFX",8,true))
+old=timers[#timers];assert(play("boundary"))
+assert(old.cancelled and A.GetDiagnosticResources().timers==0)
+old.fn();assert(A.HasHandle("boundary"));A.Stop("boundary")
+-- Missing handle/scheduler cannot be made stoppable by an invented handle.
+assert(A.Play("preview",function()return true,nil end,"unknown","SFX",1))
+assert(A.GetDiagnosticResources().timers==0);A.Stop("preview")
+C_Timer.NewTimer=function()error("unavailable")end
+assert(A.Play("preview",PlaySoundFile,"no timer","SFX",2))
+assert(A.GetDiagnosticResources().timers==0);A.Stop("preview")
+assert(A.GetDiagnosticResources().timers==0)
+print("C18 sound deadlines: PASS (expiry, cancellation, replacement, rejection, preemption, custom-only, unavailable handle/scheduler)")

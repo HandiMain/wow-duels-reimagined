@@ -27,7 +27,11 @@ class AudioPlaybackTests(unittest.TestCase):
             self.assertNotIn("pcall(PlaySoundFile", src)
         owner = (base / "Core/AudioPlayback.lua").read_text()
         self.assertNotIn("CreateFrame(", owner)
-        self.assertNotIn("C_Timer", owner)
+        # One-shot sound limits belong to this owner, not to an update loop.
+        self.assertNotIn("OnUpdate", owner)
+        self.assertNotIn("NewTicker", owner)
+        self.assertIn("C_Timer.NewTimer", owner)
+        self.assertIn("if slots[lane]~=entry then return end", owner)
 
 if __name__ == "__main__":
     unittest.main()

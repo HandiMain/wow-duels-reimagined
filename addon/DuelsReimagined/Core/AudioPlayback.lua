@@ -87,9 +87,30 @@ local function Active(entry)
     return not now or not entry.expires or now<entry.expires
 end
 local function Stop(entry,except)
+    if entry and entry.limitTimer then
+        local timer=entry.limitTimer;entry.limitTimer=nil
+        pcall(timer.Cancel,timer)
+    end
     if entry and entry.handle and entry.handle~=except and type(StopSound)=="function" then
         pcall(StopSound,entry.handle,policies[entry.owner].fade)
     end
+end
+-- Only standalone Studio samples and explicitly bounded custom sounds need
+-- a deadline here; the existing world effects retain their lifecycle timers.
+-- Identity, not the numerical native handle, protects replacement sounds.
+local function ArmLimit(lane,entry,duration)
+    if not entry.handle or type(StopSound)~="function" or
+        not C_Timer or type(C_Timer.NewTimer)~="function" then return end
+    local ok,timer=pcall(C_Timer.NewTimer,duration,function()
+        if slots[lane]~=entry then return end
+        entry.limitTimer=nil;slots[lane]=nil;Stop(entry)
+    end)
+    if ok and timer then entry.limitTimer=timer end
+end
+function A.GetDiagnosticResources()
+    local timers=0
+    for _,entry in pairs(slots)do if entry.limitTimer then timers=timers+1 end end
+    return {timers=timers}
 end
 function A.Stop(owner)
     local policy=policies[owner]
@@ -111,7 +132,7 @@ function A.CanPlay(owner)
     if (policy.sample or owner=="notification" or owner=="ceremony") and Active(slots.alert) then return false end
     return true
 end
-function A.Play(owner,fn,path,channel,seconds)
+function A.Play(owner,fn,path,channel,seconds,bounded)
     if type(fn)~="function" or not A.CanPlay(owner) then return false end
     local policy=policies[owner]
     local key=FailureKey(fn,path,channel)
@@ -136,8 +157,10 @@ function A.Play(owner,fn,path,channel,seconds)
     local now=Clock()
     local duration=Number(seconds) and math.max(.05,math.min(10,seconds)) or policy.seconds
     local old=slots[policy.lane]
-    slots[policy.lane]={owner=owner,handle=handle,expires=now and now+duration or nil}
+    local entry={owner=owner,handle=handle,expires=now and now+duration or nil}
+    slots[policy.lane]=entry
     Stop(old,handle)
+    if owner=="preview" or bounded==true then ArmLimit(policy.lane,entry,duration) end
     -- An alert can interrupt a preview/celebration, but it never cuts a
     -- real countdown, fight or result. Interface feedback has its own lane.
     if policy.lane=="alert" then

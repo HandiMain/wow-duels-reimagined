@@ -635,7 +635,11 @@ local function Play()
     if type(now)~="number" or now-previous<(warning and WARNING_SOUND_SECONDS or 4.1) then return end
     local path,duration,setting,key=NotificationSound(current and current.kind,sample)
     if not path then return end
-    if Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration) then
+    local custom=key~="notification:default"
+    if Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration,custom) then
+        -- Only an accepted custom cue extends the card's existing reading time.
+        -- SharedMedia's duration is a bounded estimate, not measured playback.
+        lifetime.soundDuration=custom and duration or nil
         ns.CountdownAudio.RememberSound(setting,key,sample)
         if sample then lastPreviewSound=now elseif warning then lastWarning=now else lastSound=now end
     end
@@ -733,7 +737,7 @@ local function Clear(completed)
     local wasStudio=current and current.studioPreview
     CancelExpiry(false);lifetime.hovered=nil;StopRankGlow();promotionCelebrated=nil
     StopAnimation();StopAudio();card:Hide()
-    current,closing,shownSound=nil,false,false;offset=0
+    current,closing,shownSound=nil,false,false;offset=0;lifetime.soundDuration=nil
     if wasStudio and ns.OptionsPreview then
         local ended=completed==true and ns.OptionsPreview.WorldPreviewFinished
             or completed~=true and ns.OptionsPreview.WorldPreviewCancelled
@@ -766,7 +770,7 @@ local function StartExpiry()
     if lifetime.hovered or lifetime.timer or closing then return end
     local base=((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
     if current.studioPreview and not current.kind then base=6.1 end
-    local seconds=lifetime.remaining or ns.NotificationContent.Duration(current,base)
+    local seconds=lifetime.remaining or ns.NotificationContent.Duration(current,ns.NotificationContent.AudioBase(base,lifetime.soundDuration))
     local now=Plain(GetTime)
     lifetime.at=type(now)=="number" and now+seconds or nil
     lifetime.total=lifetime.total or seconds
@@ -909,7 +913,7 @@ end
 -- Preserve the exact remaining lifetime and sound/celebration flags.
 local function HoldCurrent()
     lifetime.held={message=current,remaining=lifetime.remaining,total=lifetime.total,
-        sound=shownSound,celebrated=promotionCelebrated}
+        sound=shownSound,soundDuration=lifetime.soundDuration,celebrated=promotionCelebrated}
     Clear()
 end
 Pump=function()
@@ -938,6 +942,7 @@ Pump=function()
         local h=lifetime.held;lifetime.held=nil
         if not Snoozed(h.message) and (h.message.kind~="record" or Settings.Get("personalRecordNotifications")==true) then
             current=h.message;shownSound=h.sound;promotionCelebrated=h.celebrated
+            lifetime.soundDuration=h.soundDuration
             lifetime.remaining=h.remaining;lifetime.total=h.total
             ShowCurrent();return
         end
