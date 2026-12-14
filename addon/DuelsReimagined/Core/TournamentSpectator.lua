@@ -82,7 +82,7 @@ local function Encode(p,nonce,previousEvent,previousMatch)
     }
     if ceremony then
         packets[#packets+1]=table.concat({"F",nonce,ceremony.finishedAt,ceremony.count,ceremony.seriesWon,
-            ceremony.forfeitWins,ceremony.gameWins,ceremony.gameLosses},"|")
+            ceremony.forfeitWins,ceremony.gameWins,ceremony.gameLosses,ceremony.rules or ""},"|")
     end
     for _,body in ipairs(packets) do if #body>237 then return nil end end
     return packets
@@ -109,7 +109,7 @@ local function Decode(parts,owner,selfGuid,scope)
     local finalized=status:sub(1,1)=="C"
     if finalized then
         status=status:sub(2)
-        if r~=n or (status~="A" and status~="B" and status~="FA" and status~="FB") or not parts.F or #parts.F~=8 then return nil end
+        if r~=n or (status~="A" and status~="B" and status~="FA" and status~="FB") or not parts.F or #parts.F~=9 then return nil end
     end
     if status=="A" then if x~=need or y>=need then return nil end
     elseif status=="B" then if y~=need or x>=need then return nil end
@@ -129,7 +129,7 @@ local function Decode(parts,owner,selfGuid,scope)
         local first=status=="A" or status=="FA"
         local d=ns.TournamentCeremonyData
         model.ceremony=d and d.Public({id=h[3],title=h[5],finishedAt=tonumber(f[3]),count=tonumber(f[4]),
-            seriesWon=tonumber(f[5]),forfeitWins=tonumber(f[6]),gameWins=tonumber(f[7]),gameLosses=tonumber(f[8]),
+            seriesWon=tonumber(f[5]),forfeitWins=tonumber(f[6]),gameWins=tonumber(f[7]),gameLosses=tonumber(f[8]),rules=f[9],
             champion=first and a[4] or b[4],championGuid=first and a[3] or b[3],
             runner=first and b[4] or a[4],runnerGuid=first and b[3] or a[3],
             scoreA=first and x or y,scoreB=first and y or x,bestOf=best,finalForfeit=model.forfeit},scope)
@@ -173,7 +173,7 @@ end
 Tick=function(v)
     if viewer~=v then return end
     local now=Read(GetTime)
-    if not CanWatch() or Scope()~=v.scope or not now or now-v.received>24 then
+    if not CanWatch() or Scope()~=v.scope or not now or now-v.received>(v.awaitingFinal and 120 or 24) then
         Clear();Refresh();Tell("Tournament spectator connection ended.");return
     end
     seq=seq+1
@@ -237,7 +237,7 @@ local function Receive(body,channel,sender)
     if f[1]=="N" and #f==2 then
         v.model=nil;v.received=now;v.nonce=nil;Refresh();return
     end
-    if not (f[1]=="H" and #f==11 or (f[1]=="A" or f[1]=="B") and #f==4 or f[1]=="F" and #f==8) then return end
+    if not (f[1]=="H" and #f==11 or (f[1]=="A" or f[1]=="B") and #f==4 or f[1]=="F" and #f==9) then return end
     if v.parts[f[1]] then return end
     v.parts[f[1]]=f
     if not (v.parts.H and v.parts.A and v.parts.B) then return end
@@ -249,10 +249,18 @@ local function Receive(body,channel,sender)
     if not m then return end
     if m.ceremony then
         local scope=v.scope
+        local p=ns.TournamentSession.GetProjection()
+        local participant=p and p.role=="player" and p.event and p.event.id==m.ceremony.id and p.canCommunicate
         Clear();Refresh()
-        if ns.TournamentCeremony then ns.TournamentCeremony.OfferPublic(m.ceremony,scope) end
+        -- Active entrants with working private transport receive the durable
+        -- archive offer (and their own placement) instead of a duplicate.
+        if not participant and ns.TournamentCeremony then
+            local ok=pcall(ns.TournamentCeremony.OfferPublic,m.ceremony,scope)
+            if not ok and ns.Diagnostics and ns.Diagnostics.Record then pcall(ns.Diagnostics.Record,"Tournament ceremony","Public ceremony presentation failed") end
+        end
         return
     end
+    if m.round=="Final" and m.confirmedWinner then v.awaitingFinal=true end
     v.model=m;v.received=now;Refresh()
 end
 Comm.Subscribe("B1",Receive)
