@@ -406,10 +406,19 @@ local function Build()
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedHandbook") end
     if ns.Controller then ns.Controller.RegisterWindow(f) end
 end
-function H.Open()
+function H.CanOpen() return not Blocked() end
+function H.Open(chapterKey,spreadIndex)
     if Blocked() then return false,"Finish combat or layout editing before opening the handbook." end
     if ns.Feedback and ns.Feedback.HideDiscovery then ns.Feedback.HideDiscovery() end
-    Build();ResetTurn();SnapWindow();index,spread=1,1;Fit();Render()
+    Build();ResetTurn();SnapWindow();index,spread=1,1
+    if type(chapterKey)=="string" then
+        for i,chapter in ipairs(chapters) do
+            if chapter.key==chapterKey then
+                index=i;spread=math.max(1,math.min(#chapter.spreads,math.floor(tonumber(spreadIndex) or 1)));break
+            end
+        end
+    end
+    Fit();Render()
     frame:Show();frame:Raise();AnimateOpen()
     if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
     return true
