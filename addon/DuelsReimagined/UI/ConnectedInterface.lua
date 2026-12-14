@@ -63,6 +63,30 @@ local function Target(resolve)
     if not Inside(r,c) or not Inside(i,r) or not Inside(r,{x=0,y=0,w=screen.w,h=screen.h}) then return end
     return row,r,i,screen
 end
+-- Resolve layering from the actual destination and its ancestors, never
+-- from a named profile window. A raised FULLSCREEN_DIALOG player card
+-- can cover a sibling at that same strata. Use the next strata only when
+-- needed; the effect stays non-interactive and below our own tooltips.
+local strata={BACKGROUND=1,LOW=2,MEDIUM=3,HIGH=4,DIALOG=5,FULLSCREEN=6,FULLSCREEN_DIALOG=7,TOOLTIP=8}
+local function LayerFor(row)
+    local top=0
+    local f=row
+    for _=1,32 do
+        if not f or f==UIParent then break end
+        local rank=strata[Read(f.GetFrameStrata,f)]
+        if not rank then return end
+        top=math.max(top,rank)
+        f=Read(f.GetParent,f)
+    end
+    if f and f~=UIParent then return end
+    if top>=8 or top==0 then return end
+    return top>=7 and "TOOLTIP" or "FULLSCREEN_DIALOG"
+end
+local function ApplyLayer(layer)
+    root:SetFrameStrata(layer);root:SetFrameLevel(1)
+    highlight:SetFrameStrata(layer);highlight:SetFrameLevel(2)
+    flight:SetFrameStrata(layer);flight:SetFrameLevel(3)
+end
 local function Build()
     if root then return end
     local f=CreateFrame("Frame",nil,UIParent);f:Hide();f:SetAllPoints(UIParent)
@@ -117,6 +141,7 @@ local function Valid()
     if not active or not Safe() then return false end
     local row,r,i=Target(active.resolve)
     return row==active.row and Same(r,active.rect) and Same(i,active.icon)
+        and LayerFor(row)==active.layer
 end
 local function Failed()
     C.Cancel()
@@ -181,10 +206,13 @@ local function Start(source,resolve,paint)
     if not Safe() then return false end
     local row,r,i,screen=Target(resolve)
     if not row then return false end
+    local layer=LayerFor(row)
+    if not layer then return false end
     local reduced=ns.Settings.Get("reduceMotion")==true
     if reduced and (not C_Timer or type(C_Timer.NewTimer)~="function") then return false end
     Build()
-    local a={resolve=resolve,row=row,rect=r,icon=i}
+    ApplyLayer(layer)
+    local a={resolve=resolve,row=row,rect=r,icon=i,layer=layer}
     active=a
     highlight:SetAllPoints(row)
     root:RegisterEvent("PLAYER_REGEN_DISABLED");root:RegisterEvent("PLAYER_ENTERING_WORLD")

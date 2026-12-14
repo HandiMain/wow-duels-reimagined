@@ -5,6 +5,10 @@ local function Frame(parent)
     local f={parent=parent,visible=true,rect={0,0,800,600},scale=1,events={},scripts={}}
     function f:GetRect()return unpack(self.rect)end
     function f:GetEffectiveScale()return self.scale end
+    function f:GetParent()return self.parent end
+    function f:GetFrameStrata()return self.strata or (self.parent and self.parent:GetFrameStrata()) or "MEDIUM" end
+    function f:SetFrameStrata(v)self.strata=v end
+    function f:SetFrameLevel(v)self.level=v end
     function f:IsVisible()return self.visible and (not self.parent or self.parent:IsVisible())end
     function f:Hide()self.visible=false end
     function f:Show()self.visible=true end
@@ -14,12 +18,12 @@ local function Frame(parent)
     function f:CreateTexture()
         local t=Frame(self);textures[#textures+1]=t;return t
     end
-    for _,k in ipairs({"SetAllPoints","SetFrameStrata","EnableMouse","SetPoint","SetHeight","SetWidth",
-        "SetBlendMode","SetColorTexture","SetVertexColor","ClearAllPoints","SetFrameLevel"})do f[k]=function()end end
+    for _,k in ipairs({"SetAllPoints","EnableMouse","SetPoint","SetHeight","SetWidth",
+        "SetBlendMode","SetColorTexture","SetVertexColor","ClearAllPoints"})do f[k]=function()end end
     function f:SetTexture(v)self.asset=v end
     function f:SetSize(w,h)self.w,self.h=w,h end
     function f:SetAlpha(a)self.alpha=a end
-    function f:GetFrameLevel()return 1 end
+    function f:GetFrameLevel()return self.level or 1 end
     return f
 end
 unpack=unpack or table.unpack
@@ -52,6 +56,7 @@ local painted=0
 local function Paint()painted=painted+1 end
 assert(C.Play(source,Resolve,Paint) and painted==1 and tick)
 assert(C.GetDiagnosticResources().active==1 and built.events.PLAYER_REGEN_DISABLED)
+assert(built:GetFrameStrata()=="FULLSCREEN_DIALOG" and built:GetFrameLevel()==1)
 local function Count(asset)
     local n=0
     for _,t in ipairs(textures)do
@@ -70,7 +75,21 @@ assert(Count("ProfileEffectSpark.tga")==0 and Count("BoundaryHalo.tga")==1,"tail
 tick(nil,1)
 assert(C.GetDiagnosticResources().active==0 and not tick and not next(built.events))
 assert(Count("ProfileEffectGlow.tga")==0 and Count("BoundaryHalo.tga")==0)
-assert(C.Play(nil,Resolve,Paint) and painted==1 and #textures==allocated)
+-- Model the raised inspection/profile window, then move the same target
+-- back into a lower-strata main window. Reuse the same overlay in both.
+list:SetFrameStrata("FULLSCREEN_DIALOG")
+row:SetFrameStrata("DIALOG") -- ancestor still controls the highest layer
+assert(C.Play(source,Resolve,Paint) and built:GetFrameStrata()=="TOOLTIP")
+assert(built:GetFrameLevel()==1 and #textures==allocated)
+list:SetFrameStrata("DIALOG")
+C.Validate();assert(not tick and C.GetDiagnosticResources().active==0)
+assert(C.Play(nil,Resolve,Paint) and painted==2 and #textures==allocated)
+assert(built:GetFrameStrata()=="FULLSCREEN_DIALOG")
+C.Cancel()
+list:SetFrameStrata("TOOLTIP")
+assert(not C.Play(source,Resolve,Paint) and C.GetDiagnosticResources().active==0)
+list:SetFrameStrata("DIALOG")
+assert(C.Play(nil,Resolve,Paint) and painted==2 and #textures==allocated)
 assert(Count("ProfileEffectGlow.tga")==0 and Count("ProfileEffectSpark.tga")==0)
 target=nil;C.Validate();assert(not tick and C.GetDiagnosticResources().active==0)
 target=row;row.rect={390,240,240,100};assert(not C.Play(source,Resolve,Paint))
