@@ -68,7 +68,10 @@ Register("handbook","General","Open the Duelist's Handbook.",function()
 end)
 Register("status","General","Open Addon Status.",Page("addonstatus","status"))
 Register("diagnostics","General","Open diagnostics.",function()
-    if SafeOpen() then ns.DiagnosticsUI.Open() end
+    if SafeOpen() then
+        local ok=ns.DiagnosticsUI and type(ns.DiagnosticsUI.Open)=="function" and pcall(ns.DiagnosticsUI.Open)
+        if not ok and ns.DeveloperEvidence then ns.DeveloperEvidence.OpenFallback() end
+    end
 end)
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
 -- Temporary development-only display fixture; no storage or peer data is changed.

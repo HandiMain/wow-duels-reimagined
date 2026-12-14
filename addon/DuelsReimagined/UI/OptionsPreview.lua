@@ -274,6 +274,7 @@ function P.Create(parent,onClose)
     editor:SetScript("OnMouseWheel",function(_,delta)editor:SetVerticalScroll(editor:GetVerticalScroll()-delta*48);ClampEditor();W.CloseChoices()end)
     f.editorBody,f.editorScroll,f.editorBar=editorBody,editor,bar
     function f.GetEffect()return kind,state end
+    function f.GetDiagnosticSnapshot()return {visible=f:IsShown(),playing=playing==true,effect=kind}end
     function f.RefreshEditor(reset)
         local editorKind=kind=="showdown" and ns.DuelCountdown.CinematicContext and ns.DuelCountdown.CinematicContext(state) or kind
         if f.OnEditorLayout then f.OnEditorLayout(editorKind,state,editorBody:GetWidth()) end

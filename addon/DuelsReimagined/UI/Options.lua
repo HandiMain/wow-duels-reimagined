@@ -1543,6 +1543,9 @@ ns.Search.Register("studio:effect-colors","Effect colors","Customization Studio"
     OpenPreview("countdown");if previewPanel:IsVisible() then previewPanel.OpenColors()end
 end)
 Window.content:HookScript("OnSizeChanged",LayoutPreview)
+function Options.GetDiagnosticStudio()
+    return previewPanel and previewPanel.GetDiagnosticSnapshot and previewPanel.GetDiagnosticSnapshot() or {visible=false,playing=false,effect="unknown"}
+end
 function Options.Show(pageKey)
     Widgets.CloseChoices()
     activePage=pageKey=="studio" and "studio" or ScrollPage(pageKey) and "options" or nil

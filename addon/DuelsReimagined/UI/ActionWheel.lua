@@ -535,6 +535,7 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
 end
 
 function W.GetDiagnosticResources()
-    return {subscriptions=unsubscribe and 1 or 0,updates=frame and frame:GetScript("OnUpdate") and 1 or 0}
+    return {subscriptions=unsubscribe and 1 or 0,updates=frame and frame:GetScript("OnUpdate") and 1 or 0,
+        visible=frame and frame:IsShown() or false,selected=chosen and chosen>0 and chosen or 0}
 end
 if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterDeferredUIRoot then ns.DiagnosticAudit.RegisterDeferredUIRoot(AUDIT) end

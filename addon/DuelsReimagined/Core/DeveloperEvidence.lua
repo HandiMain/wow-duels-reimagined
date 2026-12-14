@@ -181,6 +181,9 @@ local function Plain(v)
     if type(issecretvalue)=="function" then
         local ok,secret=pcall(issecretvalue,v);if not ok or secret then return nil end
     end
+    if type(canaccessvalue)=="function" then
+        local ok,allowed=pcall(canaccessvalue,v);if not ok or not allowed then return nil end
+    end
     return v
 end
 local function Call(fn,...)
@@ -204,6 +207,7 @@ end
 local flags=Set("true false unknown")
 local phases=Set("loading addon_loaded logged_in world")
 local eventKeys=Set("startup_begin addon_loaded player_login entering_world scan_complete scan_issues protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
+for key in ([[duel_observed duel_unobserved duel_conflict discovery_attempt discovery_compatible discovery_incompatible discovery_no_reply discovery_send_refused rank_candidate rank_agreement_timeout rank_missing_evidence rank_epoch_mismatch rank_observation_refused rank_saved rank_store_failed tournament_sync_complete tournament_sync_timeout tournament_sync_rejected tournament_send_refused showdown_archive_saved showdown_archive_failed profile_request profile_refused profile_reply profile_no_reply review_submitted review_received review_interrupted review_refused review_conflict recorder_saved recorder_save_failed recorder_incomplete]]):gmatch("%S+")do eventKeys[key]=true end
 local errorKinds=Set("lua_warning native_error external_error blocked forbidden")
 local errorTypes=Set("syntax nil_value secret_value protected_call other unknown")
 local captureStates=Set("active off external external_unknown replaced unknown")
@@ -293,23 +297,30 @@ local hudReasons=Set("disabled instance spectator combat none unknown")
 local outcomes=Set("accepted restricted unsupported unavailable not_registered api_error unreadable_result rejected AddonMessageThrottle Throttle InvalidTarget InvalidChatType NotInGroup NotInRaid InvalidPrefix ChatRestricted")
 local integrationKeys=Set("DynamicCam EllesmereUI HorizonSuite ConsolePort BugGrabber")
 local snapshots={
-    Search={entries="number"},
+    Search={entries="number",matches="number",route="route"},
     DuelHUD={enabled="flag",folded="flag",instance_hidden="flag",temporary_hidden="flag",visible="visibility",subscriptions="number",timers="number",reason="hudreason"},
     Notifications={enabled="flag",queued="number",timers="number",subscriptions="number",blocked="flag"},
-    ActionWheel={subscriptions="number",updates="number"},
+    ActionWheel={subscriptions="number",updates="number",visible="flag",selected="number"},
+    Studio={visible="flag",playing="flag",effect="effect"},
+    CompetitiveLifecycle={pending="number",timers="number",subscriptions="number",peer_enabled="flag",recording="flag"},
+    DualReview={sessions="number",timers="number",sending="flag",incoming="number",receipts="number"},
     Communication={availability="availability",subscriptions="number"},
     TournamentSession={active="flag",subscriptions="number",timers="number",pending="number"},
     ShowdownSession={engaged="flag",subscriptions="number",timers="number",pending="number"},
     CombatRecorder={subscriptions="number",timers="number",pending="number",events="number"},
-    SpectatorBroadcast={live="flag",enabled="flag",subscriptions="number",timers="number"},
+    SpectatorBroadcast={live="flag",enabled="flag",activeRows="number",activeScore="flag"},
 }
+local routeStates=Set("opened rejected unavailable unknown")
+local studioEffects=Set("countdown showdown result ranked notification boundary flow wheel unknown")
 local function ValidSnapshot(owner,key,value)
     local kind=snapshots[owner] and snapshots[owner][key]
     if kind=="number" then return Num(value,0,1000000000)
     elseif kind=="flag" then return flags[value]
     elseif kind=="visibility" then return visibility[value]
     elseif kind=="availability" then return availability[value]
-    elseif kind=="hudreason" then return hudReasons[value] end
+    elseif kind=="hudreason" then return hudReasons[value]
+    elseif kind=="route" then return routeStates[value]
+    elseif kind=="effect" then return studioEffects[value] end
 end
 local function ValidOwner(kind,key)
     local D=ns.Diagnostics
@@ -370,7 +381,7 @@ function E.Collect()
     end
     local A=ns.DiagnosticAudit
     local capture=Enum(Call(A and A.CaptureState),captureStates) or "unknown"
-    local build=ns.BuildIdentity and Plain(ns.BuildIdentity.sourceTree)
+    local build=ns.BuildIdentity and Plain(ns.BuildIdentity.sourceFingerprint)
     if type(build)~="string" or not ValidBuild(build) then build="unavailable" end
     Add("Build evidence | "..build.." | "..phase.." | "..capture)
     local D=ns.Diagnostics
@@ -399,6 +410,21 @@ function E.Collect()
     local function Bool(o,k,v)Snapshot(o,k,Flag(v))end
     local search=ns.Search
     if search and type(search.order)=="table" then Snapshot("Search","entries",tostring(#search.order)) end
+    local searchState=Call(search and search.GetDiagnosticSnapshot)
+    if type(searchState)=="table" then
+        if Int(searchState.matches,0,1000000000) then Snapshot("Search","matches",tostring(searchState.matches)) end
+        Snapshot("Search","route",Enum(searchState.route,routeStates) or "unknown")
+    end
+    local studio=Call(ns.Options and ns.Options.GetDiagnosticStudio)
+    if type(studio)=="table" then
+        Bool("Studio","visible",studio.visible);Bool("Studio","playing",studio.playing)
+        Snapshot("Studio","effect",Enum(studio.effect,studioEffects) or "unknown")
+    end
+    local lifecycle=Call(ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetSnapshot)
+    if type(lifecycle)=="table" then
+        Bool("CompetitiveLifecycle","peer_enabled",lifecycle.peerEnabled)
+        Bool("CompetitiveLifecycle","recording",lifecycle.localRecording)
+    end
     Bool("DuelHUD","enabled",Pref("duelHUDEnabled"))
     Bool("DuelHUD","folded",Call(H and H.IsFolded))
     Bool("DuelHUD","instance_hidden",Call(H and H.IsInstanceHidden))
@@ -423,6 +449,8 @@ function E.Collect()
             for _,key in ipairs(SortedKeys(snapshots[owner]))do
                 if snapshots[owner][key]=="number" and Int(data[key],0,1000000000) then
                     Snapshot(owner,key,tostring(data[key]))
+                elseif snapshots[owner][key]=="flag" and type(Plain(data[key]))=="boolean" then
+                    Bool(owner,key,data[key])
                 end
             end
         end
@@ -437,4 +465,47 @@ function E.Collect()
     local loaded=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
     for _,name in ipairs(SortedKeys(integrationKeys))do Add("Integration overlap | "..name.." | "..Flag(Call(loaded,name))) end
     return out
+end
+
+-- This copy surface has no dependence on our custom UI. It is not a second
+-- scanner: use the existing scanner when available, otherwise label partial.
+local fallback
+function E.OpenFallback()
+    if type(InCombatLockdown)=="function" and Call(InCombatLockdown)~=false then return false end
+    local D=ns.Diagnostics
+    local report
+    if D and D.Run and D.BuildShareReport then
+        local r=Call(D.Run)
+        if r then
+            local value=Call(D.BuildShareReport,r)
+            if type(value)=="string" and Call(D.IsShareReport,value)==true then report=value end
+        end
+    end
+    if not report then
+        local rows=Call(E.Collect)
+        report="Duels Reimagined emergency evidence | partial\n"..table.concat(E.ShareLines(rows),"\n")
+    end
+    if not fallback then
+        local f=CreateFrame("Frame","DuelsReimaginedEmergencyReport",UIParent)
+        f:SetSize(640,420);f:SetPoint("CENTER");f:SetFrameStrata("DIALOG");f:EnableMouse(true);f:SetClampedToScreen(true)
+        local bg=f:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints(f);bg:SetColorTexture(.045,.035,.025,.98)
+        local title=f:CreateFontString(nil,"ARTWORK","GameFontNormalLarge");title:SetPoint("TOPLEFT",16,-14);title:SetText("Duels Reimagined - Support report")
+        local close=CreateFrame("Button",nil,f,"UIPanelCloseButton");close:SetPoint("TOPRIGHT")
+        local scroll=CreateFrame("ScrollFrame",nil,f,"UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT",16,-48);scroll:SetPoint("BOTTOMRIGHT",-32,50)
+        local box=CreateFrame("EditBox",nil,scroll);box:SetMultiLine(true);box:SetAutoFocus(false)
+        box:SetFontObject(ChatFontNormal);box:SetWidth(570);box:SetHeight(320)
+        scroll:SetScrollChild(box)
+        box:SetScript("OnEscapePressed",function()f:Hide()end)
+        local select=CreateFrame("Button",nil,f,"UIPanelButtonTemplate");select:SetSize(190,26);select:SetPoint("BOTTOMLEFT",16,12);select:SetText("Select report (Ctrl+C)")
+        select:SetScript("OnClick",function()box:SetFocus();box:HighlightText()end)
+        f.box=box;fallback=f
+        if type(UISpecialFrames)=="table" then UISpecialFrames[#UISpecialFrames+1]=f:GetName() end
+    end
+    fallback.box:SetText(report);fallback:Show();fallback.box:SetFocus();fallback.box:HighlightText()
+    return true
+end
+if type(SlashCmdList)=="table" then
+    SLASH_DUELSREIMAGINEDEMERGENCY1="/duelsdiagnostics"
+    SlashCmdList.DUELSREIMAGINEDEMERGENCY=function()E.OpenFallback()end
 end

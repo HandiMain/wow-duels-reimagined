@@ -6,6 +6,8 @@ local L=ns.Localization and ns.Localization.Text or function(s)return s or "" en
 -- hardcoded feature list or pretends unfinished screens exist.
 local Search = { entries = {}, order = {} }
 ns.Search = Search
+local diagnostic={matches=0,route="unknown"}
+function Search.GetDiagnosticSnapshot()return {matches=diagnostic.matches,route=diagnostic.route}end
 
 -- Search-only folding. Never normalize a displayed name, route key or saved value.
 -- Lua's byte-oriented lower() does not handle accented Latin or Cyrillic.
@@ -307,6 +309,7 @@ function Search.CurrentValue(item)
 end
 
 function Search.Query(value)
+    diagnostic.matches=0
     CheckLanguage()
     local term=Normalize(value)
     if term=="" or #term>160 then return {} end
@@ -352,15 +355,19 @@ function Search.Query(value)
     end)
     local results={}
     for i=1,#matches do results[i]=matches[i].item end
+    diagnostic.matches=#results
     return results
 end
 
 function Search.Open(item)
     if item and Search.entries[item.id] == item and Available(item) and type(item.activate) == "function" then
+        diagnostic.route="rejected"
         if item.activate()==false then return false end
         Remember(item)
+        diagnostic.route="opened"
         return true
     end
+    diagnostic.route="unavailable"
     return false
 end
 

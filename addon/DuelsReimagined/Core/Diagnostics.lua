@@ -57,6 +57,7 @@ function D.ObserveHistory(key)
     return false
 end
 function D.ObserveTrace(kind,value)
+    if kind=="peer" and ns.DeveloperEvidence then pcall(ns.DeveloperEvidence.Observe,value) end
     local S=ns.Settings
     if S and S.RecordDiagnosticTrace then
         local ok,recorded=pcall(S.RecordDiagnosticTrace,kind,value)
