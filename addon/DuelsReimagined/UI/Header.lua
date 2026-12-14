@@ -422,7 +422,11 @@ for i = 1, PAGE_SIZE do
     ns.Widgets.PressFeedback(b,nil,{flashFactory=function() return row.flash end})
     Tooltips.Bind(b, function()
         local match = b.searchMatch
-        return match and { title = match.title, detail = match.details or match.where }
+        if not match then return end
+        local detail=match.details or match.where
+        local value=Search.CurrentValue(match)
+        if value then detail=L("Current value")..": "..value.."\n"..detail end
+        return { title = match.title, detail = detail }
     end)
     resultButtons[i]=row
 end
@@ -449,12 +453,12 @@ moreInfo:SetPoint("LEFT",resultFooter,"LEFT",3,-1)
 moreInfo:SetHeight(20); moreInfo:SetWordWrap(false)
 resultFooter.clear=CreateFrame("Button",nil,resultFooter)
 resultFooter.clear:SetPoint("LEFT",resultFooter,"LEFT",3,-1)
-resultFooter.clear:SetSize(104,20)
+resultFooter.clear:SetSize(82,20)
 resultFooter.clear.label=Style.Text(resultFooter.clear,L("Clear history"),11,C.text)
 resultFooter.clear.label:SetAllPoints(resultFooter.clear)
 resultFooter.clear.label:SetJustifyH("LEFT");resultFooter.clear.label:SetWordWrap(false)
 if ns.Localization then ns.Localization.Bind(resultFooter.clear.label,"Clear history") end
-Style.ConstrainText(resultFooter.clear.label,104,20,8)
+Style.ConstrainText(resultFooter.clear.label,82,20,8)
 resultFooter.clear:SetScript("OnClick",function()
     Search.ClearHistory();currentResults={};picked,firstVisible=1,1
     dropdown:Hide()
@@ -532,7 +536,9 @@ RenderRows = function(animate)
     end
     PaintSelection(animate==true)
     noMatch:SetShown(count==0)
-    if count==0 then noMatch:SetText(L("No matching pages or settings").."\n"..L("Try fewer words or another spelling.")) end
+    if count==0 then
+        noMatch:SetText(dropdown.suggestionLabels and L("No recent destinations available.") or (L("No matching pages or settings").."\n"..L("Try fewer words or another spelling.")))
+    end
     resultFooter.clear:SetShown(dropdown.suggestionLabels~=nil and Search.HasHistory())
     moreInfo:SetShown(not resultFooter.clear:IsShown())
     if count>PAGE_SIZE then
@@ -553,7 +559,7 @@ local function Render(query)
         currentResults,dropdown.suggestionLabels=Search.Suggestions()
     else currentResults=Search.Query(query) end
     picked, firstVisible = 1, 1
-    if (query == "" and #currentResults==0) or not frame:IsShown() or folded then
+    if (query == "" and #currentResults==0 and not (dropdown.suggestionLabels and Search.HasHistory())) or not frame:IsShown() or folded then
         dropdown:Hide()
         return
     end
