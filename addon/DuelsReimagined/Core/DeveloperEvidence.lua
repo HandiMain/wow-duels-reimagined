@@ -208,11 +208,11 @@ local flags=Set("true false unknown")
 local phases=Set("loading addon_loaded logged_in world")
 local eventKeys=Set("startup_begin addon_loaded player_login entering_world scan_complete scan_issues protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
 for key in ([[duel_observed duel_unobserved duel_conflict discovery_attempt discovery_compatible discovery_incompatible discovery_no_reply discovery_send_refused rank_candidate rank_agreement_timeout rank_missing_evidence rank_epoch_mismatch rank_observation_refused rank_saved rank_store_failed tournament_sync_complete tournament_sync_timeout tournament_sync_rejected tournament_send_refused showdown_archive_saved showdown_archive_failed profile_request profile_refused profile_reply profile_no_reply review_submitted review_received review_interrupted review_refused review_conflict recorder_saved recorder_save_failed recorder_incomplete]]):gmatch("%S+")do eventKeys[key]=true end
-local errorKinds=Set("lua_warning native_error external_error blocked forbidden")
+local errorKinds=Set("lua_warning native_error external_error blocked forbidden check_error")
 local errorTypes=Set("syntax nil_value secret_value protected_call other unknown")
 local captureStates=Set("active off external external_unknown replaced unknown")
 local kindMap={LUA_WARNING="lua_warning",["Native Lua error"]="native_error",BugGrabber="external_error",
-    ADDON_ACTION_BLOCKED="blocked",ADDON_ACTION_FORBIDDEN="forbidden"}
+    ADDON_ACTION_BLOCKED="blocked",ADDON_ACTION_FORBIDDEN="forbidden",["Health check error"]="check_error"}
 local phase="loading"
 local ring,errors={},{}
 local serial=0

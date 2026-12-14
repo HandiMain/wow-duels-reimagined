@@ -613,6 +613,36 @@ do
     Check(events<=32 and events>0 and E.ValidateLines(rows,1,#rows),"bounded event sequence")
     InCombatLockdown=function()return true end
     Check(not E.OpenFallback(),"emergency report refuses combat")
+    InCombatLockdown=function()return false end
+    local oldStorage=ns.CompetitiveStorage
+    local oldMeta=GetAddOnMetadata
+    local storageState="invalid_challenge_progress"
+    ns.CompetitiveStorage={GetSnapshot=function()
+        return {scope="LOCAL",state="unavailable",reason="invalid_or_unsupported_storage",rankEligible=false,
+            validation={account=storageState,character="empty",migration="not_checked",history="not_checked"}}
+    end}
+    local rejected=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(rejected),"storage failure report validates")
+    Check(rejected:find("Storage unavailable: invalid_or_unsupported_storage; data preserved.",1,true),"safe storage rejection reason retained")
+    Check(rejected:find("account=invalid_challenge_progress; character=empty",1,true),"fresh character and shared account distinguished")
+    Check(not D.IsShareReport((rejected:gsub("account=invalid_challenge_progress","account=PrivateCharacter"))),"unknown root code rejected")
+    storageState=private
+    local sanitized=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(sanitized) and sanitized:find("account=not_checked; character=empty",1,true),"unknown raw root detail withheld")
+    Check(not sanitized:find("PrivateCharacter",1,true),"private root reason not exported")
+    ns.CompetitiveStorage={GetSnapshot=function()return {scope="LOCAL",state="ready",prepared=true,version=2,rankEligible=false,
+        validation={account="valid_current",character="empty",migration="roundtrip_pass",history="empty"}}end,
+        ReadLocalCapacity=function()return {history={used=0,limit=8192,state="available"},ledger={used=0,limit=8192,state="available"}}end}
+    local healthy=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(healthy) and healthy:find("local_history=empty",1,true) and healthy:find("capacity=available",1,true),"zero-duel storage is healthy and identifiable")
+    ns.CompetitiveStorage={GetSnapshot=function()return {scope="SIMULATED",rankEligible=false}end}
+    local invalid=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(invalid) and invalid:find("Invariant failed: invalid storage scope",1,true),"fixed assertion survives export")
+    ns.CompetitiveStorage=oldStorage
+    GetAddOnMetadata=function()return nil end
+    local noVersion=D.BuildShareReport(D.Run())
+    Check(D.IsShareReport(noVersion) and noVersion:find("Addon version: not declared",1,true),"unversioned development metadata is explicit")
+    GetAddOnMetadata=oldMeta
     InCombatLockdown=oldCombat
     ns.Search=oldSearch;ns.Options=oldOptions;SlashCmdList=oldSlash
     D.ClearIncidents()

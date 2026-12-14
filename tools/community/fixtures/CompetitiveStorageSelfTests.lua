@@ -354,9 +354,28 @@ function T.RunSelfTest(emit)
             local s=f.open().Snapshot();assert(s.accountProbe==1 and s.characterProbe==0)
             assert(f.open().Probe());f.c=saved;f.owner=me;s=f.open().Snapshot();assert(s.accountProbe==2 and s.characterProbe==1)
         end)
+        Case(client.." fresh character with existing account and no history",function()
+            local f=Fixture();local d=f.open();local s=d.Snapshot()
+            assert(s.state=="ready" and s.validation.account=="empty" and s.validation.character=="empty"
+                and s.validation.history=="empty" and s.validation.migration=="roundtrip_pass" and f.writes==0)
+            assert(d.Prepare());local shared=f.a;f.c=nil;f.owner=alt
+            s=f.open().Snapshot()
+            assert(s.state=="ready" and s.validation.account=="valid_current" and s.validation.character=="empty"
+                and s.validation.history=="empty" and f.a==shared and f.c==nil and f.writes==1)
+            assert(f.open().StartSession(true))
+            s=f.open().Snapshot()
+            assert(s.state=="ready" and s.validation.history=="empty")
+            f.a.clients[client]={probe=0,challengeProgress={version=999}}
+            f.c=nil
+            local old=f.a;local before=f.writes
+            s=f.open().Snapshot()
+            assert(s.reason=="invalid_or_unsupported_storage" and s.validation.account=="invalid_challenge_progress"
+                and s.validation.character=="empty" and not f.open().Prepare() and f.a==old and f.c==nil and f.writes==before)
+        end)
         Case(client.." mismatched character root rejected",function()
             local f=Fixture();local d=f.open();d.Probe();local a,c=f.a,f.c;f.owner=alt
-            assert(not d.Probe() and d.Snapshot().state=="unavailable" and f.a==a and f.c==c and f.writes==1)
+            local s=d.Snapshot();assert(s.validation.account=="valid_current" and s.validation.character=="owner_mismatch")
+            assert(not d.Probe() and s.state=="unavailable" and f.a==a and f.c==c and f.writes==1)
         end)
         Case(client.." client partition separation",function()
             local f=Fixture();local d=f.open();d.Probe();f.client=other;local s=d.Snapshot();assert(s.accountProbe==0 and s.characterProbe==0)

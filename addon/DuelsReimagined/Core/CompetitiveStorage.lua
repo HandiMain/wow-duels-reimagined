@@ -202,18 +202,22 @@ end
 local function Root(raw,kind,owner,scope,validator)
     local clean={version=VERSION,kind=kind,owner=owner,scope=scope,clients={}}
     if raw==nil then return clean end
-    if type(raw)~="table" or (raw.version~=1 and raw.version~=VERSION) or raw.kind~=kind
-        or raw.owner~=owner or type(raw.clients)~="table" then return nil end
+    -- Fixed diagnostic tokens only. Validation and preservation rules are unchanged.
+    if type(raw)~="table" then return nil,"invalid_root_type" end
+    if raw.version~=1 and raw.version~=VERSION then return nil,"unsupported_schema" end
+    if raw.kind~=kind then return nil,"kind_mismatch" end
+    if raw.owner~=owner then return nil,"owner_mismatch" end
+    if type(raw.clients)~="table" then return nil,"invalid_clients" end
     local legacy=raw.version==1
-    if (legacy and raw.scope~=nil) or (not legacy and raw.scope~=scope) then return nil end
+    if (legacy and raw.scope~=nil) or (not legacy and raw.scope~=scope) then return nil,"scope_mismatch" end
     for k in pairs(raw) do
-        if k~="version" and k~="kind" and k~="owner" and k~="clients" and k~="scope" then return nil end
+        if k~="version" and k~="kind" and k~="owner" and k~="clients" and k~="scope" then return nil,"unexpected_root_field" end
     end
     for k,v in pairs(raw.clients) do
-        if not Client(k) or type(v)~="table" or not Count(v.probe) then return nil end
+        if not Client(k) or type(v)~="table" or not Count(v.probe) then return nil,"invalid_client_part" end
         local part={probe=v.probe}
         if kind=="character" then
-            if not legacy and not Count(v.runCounter) then return nil end
+            if not legacy and not Count(v.runCounter) then return nil,"invalid_run_counter" end
             part.runCounter=legacy and 0 or v.runCounter
         end
         for field in pairs(v) do
@@ -221,11 +225,11 @@ local function Root(raw,kind,owner,scope,validator)
                 and not (not legacy and scope=="SIMULATED" and ((kind=="account" and (field=="ledger" or field=="season" or field=="identities"))
                     or (kind=="character" and (field=="history" or field=="tournamentJournal"))))
                 and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal" or field=="showdownHistory"))
-                and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="challengeProgress")) then return nil end
+                and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="challengeProgress")) then return nil,"unexpected_client_field" end
         end
         if scope=="SIMULATED" and not legacy and kind=="character" and v.tournamentJournal~=nil then
             part.tournamentJournal=TournamentJournal(k,owner,v.tournamentJournal)
-            if not part.tournamentJournal then return nil end
+            if not part.tournamentJournal then return nil,"invalid_tournament_journal" end
         end
         -- Preserve old test journals; never promote them to real history.
         if scope=="LOCAL" and not legacy and kind=="character" then
@@ -233,11 +237,11 @@ local function Root(raw,kind,owner,scope,validator)
                 local envelope=v[field]
                 if envelope~=nil then
                     local tag=field=="tournamentLiveJournal" and "TOURNAMENT" or "PRIVATE_TEST"
-                    if type(envelope)~="table" or envelope.scope~=tag or envelope.version~=1 then return nil end
-                    for key in pairs(envelope) do if key~="scope" and key~="version" and key~="journal" then return nil end end
-                    if type(envelope.journal)~="table" then return nil end
+                    if type(envelope)~="table" or envelope.scope~=tag or envelope.version~=1 then return nil,"invalid_tournament_envelope" end
+                    for key in pairs(envelope) do if key~="scope" and key~="version" and key~="journal" then return nil,"invalid_tournament_envelope" end end
+                    if type(envelope.journal)~="table" then return nil,"invalid_tournament_journal" end
                     local journal=TournamentJournal(k,owner,envelope.journal,true,validator)
-                    if not journal then return nil end
+                    if not journal then return nil,"invalid_tournament_journal" end
                     part[field]={scope=tag,version=1,journal=journal}
                 end
             end
@@ -246,22 +250,22 @@ local function Root(raw,kind,owner,scope,validator)
         if scope=="SIMULATED" and not legacy then
             if kind=="account" and v.ledger~=nil then
                 local ledger=OpenLedger(k,v.ledger)
-                if not ledger then return nil end
+                if not ledger then return nil,"invalid_simulated_ledger" end
                 part.ledger=SaveLedger(ledger,v.ledger)
             elseif kind=="character" and v.history~=nil then
                 local empty=ns.MatchLedger.OpenSimulated(k)
                 local history=ns.PersonalHistory.OpenSimulated(k,owner,empty,v.history)
-                if not history then return nil end
+                if not history then return nil,"invalid_simulated_history" end
                 part.history=history.Save()
                 for _,src in ipairs(part.history.observations) do
                     local n=tonumber(src.run:match("^run%-(%d+)$"))
-                    if not Count(n) or n==0 or n>part.runCounter or src.run~="run-"..n then return nil end
+                    if not Count(n) or n==0 or n>part.runCounter or src.run~="run-"..n then return nil,"invalid_run_reference" end
                 end
             end
         end
         if scope=="LOCAL" and not legacy and kind=="character" and v.localHistory~=nil then
             local history=ns.PersonalHistory.OpenLocal(k,owner,v.localHistory)
-            if not history then return nil end
+            if not history then return nil,"invalid_local_history" end
             -- Keep the original encoding during ordinary validation; only
             -- an explicit new observation writes the compact representation.
             if v.localHistory.version==3 then part.localHistory=history.SavePaged()
@@ -270,50 +274,50 @@ local function Root(raw,kind,owner,scope,validator)
             for i=1,history.GetCount() do
                 local run=history.GetRunAt(i)
                 local n=tonumber(run:match("^run%-(%d+)$"))
-                if not Count(n) or n==0 or n>part.runCounter or run~="run-"..n then return nil end
+                if not Count(n) or n==0 or n>part.runCounter or run~="run-"..n then return nil,"invalid_run_reference" end
             end
         end
         if scope=="LOCAL" and not legacy and kind=="character" and v.showdownHistory~=nil then
             part.showdownHistory=ShowdownArchive(v.showdownHistory,owner,part.runCounter)
-            if not part.showdownHistory then return nil end
+            if not part.showdownHistory then return nil,"invalid_showdown_history" end
         end
         if scope=="LOCAL" and not legacy and kind=="character" and v.sessionStartIndex~=nil then
-            if not Count(v.sessionStartIndex) or v.sessionStartIndex>LocalHistoryCount(part.localHistory) then return nil end
+            if not Count(v.sessionStartIndex) or v.sessionStartIndex>LocalHistoryCount(part.localHistory) then return nil,"invalid_session_boundary" end
             part.sessionStartIndex=v.sessionStartIndex
         end
         if scope=="LOCAL" and not legacy and kind=="account" and v.challengeProgress~=nil then
             part.challengeProgress=ns.Challenges.Validate(v.challengeProgress)
-            if not part.challengeProgress then return nil end
+            if not part.challengeProgress then return nil,"invalid_challenge_progress" end
         end
         if scope=="LOCAL" and not legacy and kind=="account" and v.peerEvidence~=nil then
             local node=OpenPeerEvidence(k,v.peerEvidence)
-            if not node then return nil end
+            if not node then return nil,"invalid_peer_evidence" end
             part.peerEvidence=SavePeerEvidence(k,node,nil,1,true)
-            if not part.peerEvidence then return nil end
+            if not part.peerEvidence then return nil,"invalid_peer_encoding" end
         end
         if scope=="LOCAL" and not legacy and kind=="account" and v.peerPopulations~=nil then
-            if type(v.peerPopulations)~="table" then return nil end
+            if type(v.peerPopulations)~="table" then return nil,"invalid_peer_populations" end
             part.peerPopulations={}
             for key,rawEvidence in pairs(v.peerPopulations) do
                 local node=OpenPeerEvidence(k,rawEvidence,key)
-                if not node then return nil end
+                if not node then return nil,"invalid_peer_population" end
                 part.peerPopulations[key]=SavePeerEvidence(k,node,key,rawEvidence.version,true)
-                if not part.peerPopulations[key] then return nil end
+                if not part.peerPopulations[key] then return nil,"invalid_peer_encoding" end
             end
         end
         if scope=="SIMULATED" and not legacy and kind=="account" and v.season~=nil then
             local node=SeasonNode(k,part.ledger,v.season)
-            if not node then return nil end
+            if not node then return nil,"invalid_simulated_season" end
             part.season={version=1,rule=v.season.rule,epoch=v.season.epoch,clocks=node.Save().clocks}
         end
         if scope=="SIMULATED" and not legacy and kind=="account" and v.identities~=nil then
-            if type(v.identities)~="table" then return nil end
+            if type(v.identities)~="table" then return nil,"invalid_simulated_identities" end
             local known=KnownPlayers(OpenLedger(k,part.ledger))
             local ids,n={},0
             for id,rawIdentity in pairs(v.identities) do
-                n=n+1;if n>2*ns.MatchLedger.GetCapacity() or not known[id] then return nil end
+                n=n+1;if n>2*ns.MatchLedger.GetCapacity() or not known[id] then return nil,"invalid_simulated_identities" end
                 local cleanIdentity=Identity(k,rawIdentity)
-                if not cleanIdentity or cleanIdentity.guid~=id then return nil end
+                if not cleanIdentity or cleanIdentity.guid~=id then return nil,"invalid_simulated_identities" end
                 ids[id]=cleanIdentity
             end
             part.identities=ids
@@ -395,16 +399,26 @@ local function Build(read,write,client,identity,scope,privateFixture)
             return memo.account,memo.character,k,nil,prepared
         end
         readMemo=nil
-        local okA,aa=pcall(Root,a,"account",nil,scope)
-        local okC,cc=pcall(Root,c,"character",owner,scope,ValidateArchive)
-        if not okA or not okC or not aa or not cc then return nil,nil,nil,"invalid_or_unsupported_storage" end
+        local okA,aa,whyA=pcall(Root,a,"account",nil,scope)
+        local okC,cc,whyC=pcall(Root,c,"character",owner,scope,ValidateArchive)
+        local function State(ok,clean,why,raw)
+            if not ok then return "validation_exception" end
+            if not clean then return why or "validation_rejected" end
+            return raw==nil and "empty" or raw.version==VERSION and "valid_current" or "valid_legacy"
+        end
+        local accountState=State(okA,aa,whyA,a)
+        local characterState=State(okC,cc,whyC,c)
+        if not okA or not okC or not aa or not cc then
+            return nil,nil,nil,"invalid_or_unsupported_storage",nil,accountState,characterState,"not_checked"
+        end
         -- A legacy or empty root is staged, never overwritten until the
         -- canonical result can itself be reopened without further changes.
         if not prepared then
             local okAA,aa2=pcall(Root,aa,"account",nil,scope)
             local okCC,cc2=pcall(Root,cc,"character",owner,scope,ValidateArchive)
             if not okAA or not okCC or not aa2 or not cc2 or not SameEvidence(aa,aa2) or not SameEvidence(cc,cc2) then
-                return nil,nil,nil,"migration_validation_failed"
+                return nil,nil,nil,"migration_validation_failed",nil,
+                    accountState,characterState,"roundtrip_failed"
             end
         end
         -- Noncanonical/legacy input is still readable when Root accepts it,
@@ -412,7 +426,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if readOnly and scope=="LOCAL" and (a==nil or SameEvidence(aa,a)) and (c==nil or SameEvidence(cc,c)) then
             readMemo={owner=owner,client=k,account=aa,character=cc,emptyA=a==nil,emptyC=c==nil}
         end
-        return aa,cc,k,nil,prepared
+        return aa,cc,k,nil,prepared,accountState,characterState,prepared and "not_needed" or "roundtrip_pass"
     end
     local function CurrentPopulation(k)
         local s=ns.CompetitiveScope and ns.CompetitiveScope.GetCurrent()
@@ -423,9 +437,14 @@ local function Build(read,write,client,identity,scope,privateFixture)
     end
     local function N(root,k) return root.clients[k] and root.clients[k].probe or 0 end
     function D.Snapshot()
-        local a,c,k,why,prepared=Pair()
-        if not a then return {scope=scope,state="unavailable",reason=why,rankEligible=false} end
-        return {scope=scope,state="ready",version=VERSION,prepared=prepared,client=k,accountProbe=N(a,k),characterProbe=N(c,k),rankEligible=false}
+        local a,c,k,why,prepared,accountState,characterState,migration=Pair()
+        -- Never expose names, owner GUIDs, raw roots or history contents.
+        local evidence={account=accountState or "not_checked",character=characterState or "not_checked",
+            migration=migration or "not_checked",history="not_checked"}
+        if not a then return {scope=scope,state="unavailable",reason=why,rankEligible=false,validation=evidence} end
+        local history=c.clients[k] and c.clients[k].localHistory
+        evidence.history=LocalHistoryCount(history)==0 and "empty" or "present"
+        return {scope=scope,state="ready",version=VERSION,prepared=prepared,client=k,accountProbe=N(a,k),characterProbe=N(c,k),rankEligible=false,validation=evidence}
     end
     function D.Probe()
         local a,c,k,why=Pair()

@@ -36,7 +36,52 @@ local function Copy(t)
     for k,v in pairs(t) do out[k]=Copy(v) end
     return out
 end
-local function Assert(v,why) if not v then error(why,2) end end
+-- Only source-owned failure tokens are shareable; never copy arbitrary
+-- saved keys, exception strings or identities into the support report.
+local function FixedSet(words)
+    local out={};for w in words:gmatch("%S+")do out[w]=true end;return out
+end
+local storageReasons=FixedSet("not_loaded unsupported_client identity_unavailable invalid_or_unsupported_storage migration_validation_failed unknown")
+local rootStates=FixedSet("not_checked empty valid_current valid_legacy invalid_root_type unsupported_schema kind_mismatch owner_mismatch invalid_clients scope_mismatch unexpected_root_field invalid_client_part invalid_run_counter unexpected_client_field invalid_tournament_journal invalid_tournament_envelope invalid_simulated_ledger invalid_simulated_history invalid_run_reference invalid_local_history invalid_showdown_history invalid_session_boundary invalid_challenge_progress invalid_peer_evidence invalid_peer_encoding invalid_peer_populations invalid_peer_population invalid_simulated_season invalid_simulated_identities validation_exception validation_rejected")
+local migrationStates=FixedSet("not_checked not_needed roundtrip_pass roundtrip_failed")
+local historyStates=FixedSet("not_checked empty present")
+local function FixedToken(value,allowed,fallback)
+    value=Plain(value)
+    return type(value)=="string" and allowed[value] and value or fallback
+end
+local function StorageEvidence(p)
+    local v=Plain(p.validation)
+    if type(v)~="table" then v={} end
+    return "Storage validation: account="..FixedToken(v.account,rootStates,"not_checked")..
+        "; character="..FixedToken(v.character,rootStates,"not_checked")..
+        "; migration="..FixedToken(v.migration,migrationStates,"not_checked")..
+        "; local_history="..FixedToken(v.history,historyStates,"not_checked").."."
+end
+local function ValidStorageDetail(value)
+    local reason=value:match("^Storage unavailable: ([%a_]+); data preserved%.$")
+    if reason then return storageReasons[reason]==true end
+    local a,c,m,h=value:match("^Storage validation: account=([%a_]+); character=([%a_]+); migration=([%a_]+); local_history=([%a_]+)%.$")
+    return a and rootStates[a] and rootStates[c] and migrationStates[m] and historyStates[h] or false
+end
+local invariantDetails={
+    ["Client and API profile"]={["Invariant failed: unsupported client"]=true},
+    ["Module ownership / load order"]={["Invariant failed: Local recording gate closed"]=true,["Invariant failed: Tournament production gate closed"]=true,["Invariant failed: Showdown production gate closed"]=true,["Invariant failed: Player build simulation gate open"]=true,["Invariant failed: Required competitive preference gate closed"]=true},
+    ["Duel result presentation"]={["Invariant failed: duel result owner missing"]=true,["Invariant failed: unexpected result resources"]=true},
+    ["Optional sound packs"]={["Invariant failed: countdown audio owner missing"]=true},
+    ["Detector capability and state"]={["Invariant failed: live scope invalid"]=true,["Invariant failed: native detector must not assign ranking authority"]=true,["Invariant failed: trace bound exceeded"]=true},
+    ["Group roster snapshot"]={["Invariant failed: invalid roster"]=true,["Invariant failed: roster exceeds raid limit"]=true},
+    ["Addon presence snapshot"]={["Invariant failed: unknown presence status"]=true},
+    ["Opponent discovery"]={["Invariant failed: invalid discovery state"]=true},
+    ["Competitive storage"]={["Invariant failed: invalid storage scope"]=true},
+    ["Feature availability"]={["Invariant failed: Invalid capability projection"]=true,["Invariant failed: Invalid or duplicate feature status"]=true},
+    ["Settings / defaults / bounds"]={["Invariant failed: Peek default changed"]=true,["Invariant failed: autoPeekMoving invalid"]=true,["Invariant failed: reduceMotion invalid"]=true,["Invariant failed: showTooltips invalid"]=true,["Invariant failed: showGameMenuButton invalid"]=true,["Invariant failed: showInCompartment invalid"]=true,["Invariant failed: invalid icon mode"]=true,["Invariant failed: minimapSize outside bounds"]=true,["Invariant failed: widgetSize outside bounds"]=true,["Invariant failed: minimapTransparency outside bounds"]=true,["Invariant failed: widgetTransparency outside bounds"]=true,["Invariant failed: menuScale outside bounds"]=true,["Invariant failed: fontScale outside bounds"]=true,["Invariant failed: favorites bound"]=true},
+    ["War Games client gate and setup"]={["Invariant failed: Retail module loaded on Forever"]=true,["Invariant failed: War Games missing"]=true,["Invariant failed: no arena list"]=true,["Invariant failed: invalid arena selection"]=true,["Invariant failed: invalid bracket"]=true,["Invariant failed: invalid rules toggle"]=true,["Invariant failed: picker absent"]=true},
+    ["Launcher / icon runtime"]={["Invariant failed: unexpected animation owner"]=true,["Invariant failed: minimap size mismatch"]=true,["Invariant failed: widget size mismatch"]=true},
+}
+local function ValidInvariant(id,value)
+    return invariantDetails[id] and invariantDetails[id][value]==true
+end
+local function Assert(v,why) if not v then error("Invariant failed: "..why,0) end end
 local function Check(id,profile,fn)
     if ids[id] then error("Duplicate health check") end
     ids[id]=true
@@ -371,22 +416,24 @@ end)
 Check("Competitive storage","health",function()
     local p=ns.CompetitiveStorage.GetSnapshot()
     Assert(p.scope=="LOCAL" and p.rankEligible==false,"invalid storage scope")
+    local validation=StorageEvidence(p)
     if p.state~="ready" then
-        return p.reason=="identity_unavailable" and "SKIP" or "FAIL","Storage unavailable: "..tostring(p.reason).."; data preserved."
+        local reason=FixedToken(p.reason,storageReasons,"unknown")
+        return reason=="identity_unavailable" and "SKIP" or "FAIL","Storage unavailable: "..reason.."; data preserved.\n"..validation
     end
     local detail="Schema v"..p.version.."; "..(p.prepared and "prepared" or "preparation pending")
     -- Schema validity alone does not mean another duel can be recorded.
     -- Read the existing detached capacity projection; never repair or prune.
     local capacity=ns.CompetitiveStorage.ReadLocalCapacity()
-    if not capacity then return "WARN",detail.."; capacity unavailable." end
+    if not capacity then return "WARN",detail.."; capacity unavailable.\n"..validation end
     local h,l=capacity.history,capacity.ledger
     detail=detail.."; local history "..h.used.."/"..h.limit.."; competitive evidence "..l.used.."/"..l.limit.."."
     if h.state=="full" or l.state=="full" then
-        return "WARN",detail.." Storage limit reached; existing data preserved."
+        return "WARN",detail.." Storage limit reached; existing data preserved.\n"..validation
     elseif h.state=="near_capacity" or l.state=="near_capacity" then
-        return "WARN",detail.." Approaching storage limit."
+        return "WARN",detail.." Approaching storage limit.\n"..validation
     end
-    return "PASS",detail
+    return "PASS",detail.."\n"..validation
 end)
 -- Keep the old fixed label valid when reading previous support reports.
 -- It is not a registered provider and cannot run a research probe.
@@ -533,7 +580,11 @@ local function Metadata()
     end
     local lifecycle=Read(ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetSnapshot)
     lifecycle=type(lifecycle)=="table" and lifecycle or {}
-    return {version=Version(Read(C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata,"DuelsReimagined","Version")),
+    local getter=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local metadataOK,declared=false,nil
+    if type(getter)=="function" then metadataOK,declared=pcall(getter,"DuelsReimagined","Version") end
+    local readable=metadataOK and Plain(declared)
+    return {version=Version(readable),versionStatus=metadataOK and type(declared)=="nil" and "not_declared" or nil,
         game=v or "unavailable",build=b or "unavailable",interface=interface or "unavailable",
         manifest=Manifest(ns.CompetitiveManifest and ns.CompetitiveManifest.fingerprint),
         recording=Flag(Plain(lifecycle.localRecording)),exchange=Flag(Plain(lifecycle.peerEnabled))}
@@ -565,6 +616,10 @@ local function Step(r,i)
     if not ok then
         detail=SafeText(status);status="FAIL"
         if not recorded then D.Record("Check "..p.id,detail) end
+        if not ValidInvariant(p.id,detail) then
+            if ns.DeveloperEvidence then pcall(ns.DeveloperEvidence.RecordIncident,"Health check error",detail) end
+            detail="Check execution exception; source coverage may be incomplete.\n"..detail
+        end
     elseif p.id=="Feature availability" then r.capabilities=evidence end
     if status~="PASS" and status~="WARN" and status~="SKIP" and status~="FAIL" then
         status="FAIL";detail="Invalid health check response."
@@ -706,10 +761,10 @@ local function ShareMs(v)
     v=ShareNumber(v)
     return v and string.format("%.2f",v).." ms" or "unavailable"
 end
-local function MetadataLines(r)
+local function MetadataLines(r,developer)
     local m=type(r.metadata)=="table" and r.metadata or {}
     local function State(v)return (v=="enabled" or v=="disabled") and v or "unavailable" end
-    return {"Addon version: "..Version(m.version),"Game version: "..Version(m.game),
+    return {"Addon version: "..(developer and Version(m.version)=="unavailable" and m.versionStatus=="not_declared" and "not declared" or Version(m.version)),"Game version: "..Version(m.game),
         "Game build: "..Digits(m.build),"Interface: "..Digits(m.interface),
         "Advertised manifest: "..Manifest(m.manifest),
         "Local duel recording: "..State(m.recording),"Ranked exchange: "..State(m.exchange)}
@@ -731,9 +786,13 @@ local detailExact={
     ["Native Lua error capture"]={"Native handler active; forwards existing handler. Only path-attributable errors captured.","BugGrabber public reader available; its capture ownership is preserved.","BugGrabber global exists but its API is incompatible; handler ownership left untouched.","Another addon replaced the native handler.","Native capture is off. Start Capture to record later Lua errors."},
     ["Incident history / Lua error integration"]={"BugGrabber not loaded; native capture is optional.","BugGrabber public reader incompatible.","BugGrabber history unavailable."},
     ["Preference migration protection"]={"Storage audit unavailable.","Preferences not loaded.","Account preferences unreadable; original root preserved. Changes are session-only.","Character preferences unreadable; original root preserved.","Combat Review storage invalid; original archive preserved.","Both current and legacy review archives exist; legacy sources preserved.","Review validator not loaded.","Legacy review migration blocked; original records and notes preserved.","Legacy review migration pending; validation passed without writing.","Saved review metadata exceeds scan coverage; archive preserved.","Saved review metadata invalid; archive preserved.","Account and character preference roots readable; review metadata and migration boundary checked. Not a complete record-content audit."},
-    ["Resource ownership trends"]={"Manual resource comparison unavailable.","No manual resource snapshots this session. Open Resource check to compare warmed-up ownership."},
+    ["Resource ownership trends"]={"Manual resource comparison unavailable.","No manual resource snapshots this session. Open Resource check to compare warmed-up ownership.","Historical manual samples; this health check does not capture resources again."},
     ["Layout recovery"]={"Layout preview unavailable."},
-    ["Competitive evidence integrity"]={"Evidence audit unavailable.","Server clock unavailable."},
+    ["Competitive evidence integrity"]={"Evidence audit unavailable.","Server clock unavailable.",
+        "Private fixture scope.","Competitive season not available.","Competitive storage unavailable; evidence preserved.",
+        "Competitive population unavailable.","No saved peer evidence for the current population.","Saved season differs; previous evidence preserved.",
+        "Peer evidence cannot be reopened; original storage preserved.","Canonical evidence or rating reconstruction inconsistent; no changes made.",
+        "Evidence encoding round-trip differs; no changes made.","Canonical peer summary differs after encoding; no changes made."},
 }
 local detectorStates={idle=true,challenge=true,accepted=true,finishing=true,unavailable=true}
 local detectorReasons={}
@@ -748,6 +807,7 @@ local function SafeTechnicalDetail(id,value)
     if type(value)~="string" or #value>350 or value:find("[%c|]") then return nil end
     if value==OMITTED then return value end
     local key=id:match("^Health / (.+)$") or id
+    if ValidInvariant(key,value) or (ids[key] and (value=="Check execution exception; source coverage may be incomplete." or value=="Invalid health check response.")) then return value end
     for _,exact in ipairs(detailExact[key] or {})do if exact==value then return value end end
     -- Bound numeric fragments as well as total length.
     for n in value:gmatch("%d+")do if #n>9 then return nil end end
@@ -770,13 +830,16 @@ local function SafeTechnicalDetail(id,value)
         local label,a,b,c=value:match("^(.-): (%d+) assessed cycle%(s%), (%d+) unknown expectation%(s%), (%d+) inconsistency%(s%)%.$")
         if label==eventLabels[key] and tonumber(a)<=24 and tonumber(b)<=24 and tonumber(c)<=24 then return value end
         if value=="Event accounting unavailable." then return value end
+    elseif key=="Incident history / Lua error integration" then
+        if value:match("^%d+ attributable current%-session cached error%(s%); %d+ older error%(s%) excluded%. Database read only; not proof of no uncaught errors%.$") or value:match("^%d+ attributable current%-session cached error%(s%); %d+ older error%(s%) excluded%. Collector paused%. Database read only; not proof of no uncaught errors%.$") then return value end
     elseif key=="Group roster snapshot" then
         local mode,n,complete=value:match("^(%a+); members=(%d+); complete=(%a+)$")
         if (mode=="solo" or mode=="party" or mode=="raid") and tonumber(n)<=40 and (complete=="true" or complete=="false") then return value end
     elseif key=="Addon presence snapshot" then
-        local transport,a,b=value:match("^Transport=(%a+); confirmed=(%d+); unknown=(%d+); no messages sent%.$")
-        if transport=="ready" and tonumber(a)<=40 and tonumber(b)<=40 then return value end
+        local transport,a,b=value:match("^Transport=([%a_]+); confirmed=(%d+); unknown=(%d+); no messages sent%.$")
+        if (transport=="ready" or transport=="restricted" or transport=="unsupported" or transport=="unavailable" or transport=="not_registered") and tonumber(a)<=40 and tonumber(b)<=40 then return value end
     elseif key=="Competitive storage" then
+        if ValidStorageDetail(value) then return value end
         -- Preserve the earlier privacy boundary: report capacity condition,
         -- not personal history/ledger occupancy.
         local version,phase,condition=value:match("^Schema v(%d+); ([%a ]+); capacity=(%a+)$")
@@ -822,6 +885,7 @@ local function SafeTechnicalDetail(id,value)
         if n and tonumber(n)<=100 then return value end
     elseif key=="Addon CPU metrics" then
         local metric=value:match("^(%a+): %d+%.%d%d%d%d ms$")
+        if value=="Client-reported CPU sample; memory is refreshed manually only. No profiler reset or performance threshold certification." then return value end
         if cpuKeys[metric] or value:match("^Recent CPU: %d+%.%d%d%% of current frame%-time budget %(estimate%)$")
             or value=="Memory: not manually sampled this session. Use Sample Memory."
             or value:match("^Memory: %d+%.%d KiB %(manual cached sample, age %d+ s%)$")
@@ -835,6 +899,7 @@ local function SafeTechnicalDetail(id,value)
         local n=value:match("^(%d+) captured incident%(s%)%.$")
         if n and tonumber(n)<=32 then return value end
     elseif key=="Ranked exchange" or key=="Competitive evidence integrity" then
+        if key=="Competitive evidence integrity" and value:match("^%d+ matched; %d+ disputed; %d+ missing clock; %d+ clock disputes%. Local reconstruction and existing peer summary verified; origin and completeness unknown%. No cheating determination%.$") then return value end
         if value=="Ranked season has not opened." or value=="Ranked season has not opened. No peer evidence assessed." then return value end
         if value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%.$") or value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%. No peer evidence assessed%.$") then return value end
     end
@@ -897,7 +962,7 @@ function D.BuildShareReport(r)
     local E=ns.DeveloperEvidence
     local evidence=E and E.ShareLines(r.developerEvidence)
     local lines={evidence and DEVELOPER_HEADER or EXTENDED_HEADER,"Client: "..client}
-    for _,line in ipairs(MetadataLines(r)) do lines[#lines+1]=line end
+    for _,line in ipairs(MetadataLines(r,evidence~=nil)) do lines[#lines+1]=line end
     lines[#lines+1]="Health: "..ShareStatus(r.status)
     lines[#lines+1]=string.format("PASS %d | WARN %d | FAIL %d | SKIP %d",ShareCount(counts.PASS),ShareCount(counts.WARN),ShareCount(counts.FAIL),ShareCount(counts.SKIP))
     lines[#lines+1]="Measured work: "..ShareMs(r.ms)
@@ -954,7 +1019,7 @@ function D.IsShareReport(value)
         local line=lines[i+2];local prefix,fn=item[1],item[2]
         if line:sub(1,#prefix)~=prefix then return false end
         local v=line:sub(#prefix+1)
-        if v~="unavailable" and fn(v)~=v then return false end
+        if v~="unavailable" and not (v6 and i==1 and v=="not declared") and fn(v)~=v then return false end
     end
     for i,prefix in ipairs({"Local duel recording: ","Ranked exchange: "}) do
         local line=lines[7+i]
