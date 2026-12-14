@@ -187,6 +187,7 @@ function Search.Register(id, title, where, details, activate, available, present
     Search.entries[id] = {
         id = id, sourceTitle=title,sourceWhere=where or "",sourceDetails=details or "",
         title = displayTitle, where = displayWhere, presentation=presentation,
+        valueReader=Search.entries[id] and Search.entries[id].valueReader,
         details = displayDetails, activate = activate,
         -- An unavailable action should not show up as a dead search result.
         available = type(available) == "function" and available or nil,
@@ -254,7 +255,14 @@ function Search.Suggestions()
     end
     return results,labels
 end
+function Search.BindValue(id,reader)
+    if Search.entries[id] and type(reader)=="function" then Search.entries[id].valueReader=reader end
+end
 function Search.CurrentValue(item)
+    if item and item.valueReader then
+        local ok,value=pcall(item.valueReader)
+        if ok and type(value)=="string" and value~="" then return value:gsub("|","||") end
+    end
     local settings=ns.Settings
     if not item or not settings or not settings.GetDefault or not settings.Get then return nil end
     local key=item.id:match("^setting:(.+)$")
