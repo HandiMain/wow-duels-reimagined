@@ -1380,6 +1380,7 @@ local function RefreshInstancePolicy()
     instanceHidden=hide
 end
 function H.IsInstanceHidden()return instanceHidden end
+function H.GetDiagnosticVisibilityReason()return visibility.reason or "none" end
 function H.IsTemporarilyHidden()
     return Settings.Get("duelHUDEnabled")==true and (visibility.reason=="combat" or visibility.reason=="spectator")
 end

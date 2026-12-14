@@ -48,6 +48,7 @@ function D.Register() return false end
 -- Only fixed observation codes cross the persistence boundary. Failure
 -- of advisory collection must never interrupt a gameplay owner.
 function D.ObserveHistory(key)
+    if ns.DeveloperEvidence then pcall(ns.DeveloperEvidence.Observe,key) end
     local S=ns.Settings
     if S and S.RecordDiagnosticEvidence then
         local ok,value=pcall(S.RecordDiagnosticEvidence,key)
@@ -101,6 +102,7 @@ end
 function D.Record(kind,message)
     kind=SafeText(kind,60); message=SafeText(message,1800)
     D.RecordHistoryIncident(kind)
+    if ns.DeveloperEvidence then pcall(ns.DeveloperEvidence.RecordIncident,kind,message) end
     -- Source locations are allowlisted by Settings; never retain raw text.
     local category=kind=="Native Lua error" and "native_error" or kind=="BugGrabber" and "external_error" or kind=="LUA_WARNING" and "lua_warning"
     if category then
@@ -621,6 +623,10 @@ local function Finish(r)
         D.ObserveTrace("scan",r.status.."@"..math.floor(r.ms*10+.5)..":"..math.floor(r.peakSlice*10+.5))
     end
     if ns.DiagnosticAudit then ns.DiagnosticAudit.MarkScanEnd() end
+    if ns.DeveloperEvidence then
+        local ok,value=pcall(ns.DeveloperEvidence.Collect)
+        if ok then r.developerEvidence=value end
+    end
     return Copy(r)
 end
 shareLabels["Incident ledger"]=true
@@ -680,6 +686,7 @@ local SHARE_HEADER="Duels Reimagined Support Report | v2"
 local TRIAGE_HEADER="Duels Reimagined Support Report | v3"
 local UNIFIED_HEADER="Duels Reimagined Support Report | v4"
 local EXTENDED_HEADER="Duels Reimagined Support Report | v5"
+local DEVELOPER_HEADER="Duels Reimagined Support Report | v6"
 local TECH_HEADER="Technical details (privacy-filtered):"
 local HISTORY_PREFIX="Automatic diagnostic history (7 UTC days): "
 local OMITTED="Unstructured or private detail omitted."
@@ -886,7 +893,9 @@ function D.BuildShareReport(r)
         local ok,value=pcall(T.ShareLines,r.triage,shareLabels)
         if ok then triageLines=value end
     end
-    local lines={EXTENDED_HEADER,"Client: "..client}
+    local E=ns.DeveloperEvidence
+    local evidence=E and E.ShareLines(r.developerEvidence)
+    local lines={evidence and DEVELOPER_HEADER or EXTENDED_HEADER,"Client: "..client}
     for _,line in ipairs(MetadataLines(r)) do lines[#lines+1]=line end
     lines[#lines+1]="Health: "..ShareStatus(r.status)
     lines[#lines+1]=string.format("PASS %d | WARN %d | FAIL %d | SKIP %d",ShareCount(counts.PASS),ShareCount(counts.WARN),ShareCount(counts.FAIL),ShareCount(counts.SKIP))
@@ -904,6 +913,7 @@ function D.BuildShareReport(r)
     end
     if triageLines then for _,line in ipairs(triageLines)do lines[#lines+1]=line end end
     for _,line in ipairs(TechnicalLines(rows,r))do lines[#lines+1]=line end
+    if evidence then for _,line in ipairs(evidence)do lines[#lines+1]=line end end
     local metadata=type(Plain(r.metadata))=="table" and r.metadata or {}
     for _,line in ipairs(HistoryLines(client,metadata))do lines[#lines+1]=line end
     return table.concat(lines,"\n")
@@ -932,7 +942,8 @@ function D.IsShareReport(value)
     if type(value)~="string" or #value>32768 or value:sub(-1)=="\n" then return false end
     local lines={}
     for line in (value.."\n"):gmatch("(.-)\n") do lines[#lines+1]=line end
-    local v5=lines[1]==EXTENDED_HEADER
+    local v6=lines[1]==DEVELOPER_HEADER
+    local v5=lines[1]==EXTENDED_HEADER or v6
     local v3,v4=lines[1]==TRIAGE_HEADER,lines[1]==UNIFIED_HEADER or v5
     if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+180 or 15+SHARE_LIMIT+74) or
         (lines[1]~=SHARE_HEADER and not v3 and not v4) or lines[15]~=SHARE_NOTE then return false end
@@ -976,8 +987,19 @@ function D.IsShareReport(value)
         if not T or not T.ValidateShare(triage,1,shareLabels) then return false end
     end
     local seen,counts={},{}
+    local developerSeen,developerEnd=false,0
     for i=techStart+1,#lines do
+        if i<=developerEnd then
+            -- Validated as one typed block.
+        elseif lines[i]=="Developer evidence (structured):" then
+            if not v6 or developerSeen or not ns.DeveloperEvidence then return false end
+            local ending=i+1
+            while ending<=#lines and lines[ending]:sub(1,#HISTORY_PREFIX)~=HISTORY_PREFIX do ending=ending+1 end
+            if not ns.DeveloperEvidence.ValidateLines(lines,i,ending-1) then return false end
+            developerSeen=true;developerEnd=ending-1
+        else
         if lines[i]:sub(1,#HISTORY_PREFIX)==HISTORY_PREFIX then
+            if v6 and not developerSeen then return false end
             local S=ns.Settings
             if S and S.ValidateDiagnosticHistoryShare then return S.ValidateDiagnosticHistoryShare(lines,i,v5) end
             return lines[i]==HISTORY_PREFIX.."unavailable" and ((not v5 and i==#lines) or (v5 and i==#lines-1 and lines[i+1]=="Recent technical sequences: 0"))
@@ -987,6 +1009,7 @@ function D.IsShareReport(value)
         counts[id]=(counts[id] or 0)+1
         if counts[id]>6 then return false end
         seen[lines[i]]=true
+        end
     end
     return false
 end

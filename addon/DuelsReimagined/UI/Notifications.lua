@@ -1484,6 +1484,7 @@ function N.CreateEmbedded(parent)
     end)
     return host
 end
+function N.GetDiagnosticBlocked()return not Enabled() or Blocked() end
 function N.GetDiagnosticResources()
     return {subscriptions=(unsubscribePresence and 1 or 0)+(unsubscribeDuel and 1 or 0),
         timers=delayCount+(instanceTimer and 1 or 0),queued=#queue+(lifetime.held and 1 or 0),instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}

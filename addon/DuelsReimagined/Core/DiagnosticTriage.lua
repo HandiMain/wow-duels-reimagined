@@ -31,7 +31,8 @@ end
 local function Context(r)
     local m=r.metadata or {}
     return table.concat({r.client or "unknown",m.build or "unavailable",
-        m.interface or "unavailable",m.manifest or "unavailable",m.version or "unavailable"},"/")
+        m.interface or "unavailable",m.manifest or "unavailable",m.version or "unavailable",
+        ns.BuildIdentity and ns.BuildIdentity.sourceTree or "unavailable"},"/")
 end
 local function Root(key,byKey)
     local seen={}
