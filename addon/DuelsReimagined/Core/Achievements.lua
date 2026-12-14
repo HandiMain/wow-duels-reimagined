@@ -89,6 +89,15 @@ function A.GetRequirement(id)
     if d then return d[4],d[6],d[2],d[9],d[8] end
 end
 -- Static catalogue metadata only: not a grant, progress or earned-date record.
+-- Public static definitions only. Hidden achievements are never leaked
+-- through search, and registration does not evaluate any player records.
+function A.SearchCatalog()
+    local rows={}
+    for _,d in ipairs(catalog) do
+        if not d[11] then rows[#rows+1]={id=d[1],category=d[2],title=d[3],description=d[4]} end
+    end
+    return rows
+end
 function A.Describe(id)
     local d=requirements[id]
     if d then return {id=d[1],title=d[3],description=d[4],points=d[7],rarity=d[8],icon=d[9]} end
