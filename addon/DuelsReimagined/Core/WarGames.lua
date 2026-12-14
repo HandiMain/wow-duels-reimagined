@@ -16,7 +16,7 @@ local friendCache,friendCacheAt,friendByID
 local requestTimer
 local PEER_TEST_ENABLED=false
 local peer, sequence, lastReply, lastProbe = nil,0,-math.huge,-math.huge
-local refreshPending=false
+local refreshPending,refreshTimer
 local REQUEST_WAIT=90
 local function Clock()
     if type(GetTime)~="function" then return nil end
@@ -179,12 +179,30 @@ function WarGames.Refresh()
     Expire()
     Notify()
 end
+-- Preserve request/peer monitoring while the setup page is closed.
+-- Cache invalidation remains event-driven; an explicit page open refreshes.
+local function NeedsRefresh()
+    return next(listeners)~=nil or pending~=nil or peer~=nil
+end
+local function CancelUnusedRefresh()
+    if not NeedsRefresh() and refreshTimer and type(refreshTimer.Cancel)=="function" then
+        local old=refreshTimer;refreshTimer=nil;refreshPending=nil
+        pcall(old.Cancel,old)
+    end
+end
 local function QueueRefresh()
-    if refreshPending then return end
-    if C_Timer and type(C_Timer.After)=="function" then
-        refreshPending=true
-        C_Timer.After(.1,function() refreshPending=false;WarGames.Refresh() end)
-    else WarGames.Refresh() end
+    if not NeedsRefresh() or refreshPending then return end
+    local schedule=C_Timer and (C_Timer.NewTimer or C_Timer.After)
+    if type(schedule)~="function" then WarGames.Refresh();return end
+    local token={};refreshPending=token
+    local ok,handle=pcall(schedule,.1,function()
+        if refreshPending~=token then return end
+        refreshPending,refreshTimer=nil,nil
+        if NeedsRefresh() then WarGames.Refresh() end
+    end)
+    if not ok then
+        if refreshPending==token then refreshPending=nil;if NeedsRefresh() then WarGames.Refresh() end end
+    elseif refreshPending==token then refreshTimer=handle end
 end
 function WarGames.GetMatchStatus()
     local p=MatchPhase()
@@ -210,7 +228,7 @@ end
 function WarGames.Subscribe(fn)
     if type(fn) ~= "function" then return function() end end
     listeners[fn] = true
-    return function() listeners[fn] = nil end
+    return function() listeners[fn] = nil;CancelUnusedRefresh() end
 end
 function WarGames.InArena() return IsArena() end
 function WarGames.GetConfig(page)
@@ -513,6 +531,9 @@ function WarGames.Request(page)
     WarGames.InvalidateFriends()
     local reason = WarGames.GetReason(page)
     if reason then requests[page]=reason;Notify();return false, reason end
+    -- A request can begin after an unobserved, closed-page arena exit.
+    -- GetReason has established that setup is outside the arena.
+    phase="outside"
     local s, map = state[page], WarGames.GetMaps()[state[page].map]
     local now=Clock()
     if not now then return false,"Request clock unavailable." end

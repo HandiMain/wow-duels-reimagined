@@ -39,6 +39,22 @@ local function Idle() return Read(InCombatLockdown)==false end
 -- Native controls only. Zoom is measured; yaw and pitch are estimates of
 -- commands sent, NOT measured camera angles. Never write CVars or saved views.
 local camera={key={},active=false,own=false,status="idle"}
+local events
+local movementEvents={}
+-- Grace waits and owned camera restoration share the same two wake events.
+-- No movement subscriptions are needed for ordinary result cards.
+local function SyncMovementEvents()
+    if not events then return end
+    local want=camera.active or (pending and pending.cameraGraceUntil~=nil)
+    for _,event in ipairs({"PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING"})do
+        if want and not movementEvents[event] then
+            local ok,result=pcall(events.RegisterEvent,events,event)
+            if ok and result~=false then movementEvents[event]=true end
+        elseif not want and movementEvents[event] then
+            events:UnregisterEvent(event);movementEvents[event]=nil
+        end
+    end
+end
 local studioReturnPending
 local function MaybeStudioReturn()
     if not studioReturnPending or camera.active or current and current.worldPreview or pending and pending.worldPreview then return end
@@ -176,7 +192,7 @@ local function EndCamera(reason,external)
     if not StopAxis(Now(),external) then reason="restore_failed" end
     camera.active=false;camera.original=nil;camera.started=nil
     camera.restoreAt=nil;camera.status=reason
-    M.Stop(camera.key)
+    SyncMovementEvents();M.Stop(camera.key)
     MaybeStudioReturn()
 end
 local function StopCamera(restore,reason,external)
@@ -352,7 +368,7 @@ local function StartCamera(data)
     camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
-    M.Watch(camera.key,1/30,WatchCamera)
+    SyncMovementEvents();M.Watch(camera.key,1/30,WatchCamera)
     return true,"Camera preview started."
 end
 local function Label(parent,value,size,w,h,y,color,role)
@@ -496,6 +512,7 @@ Clear=function(restoreCamera,nextData,completed)
     StopCamera(restoreCamera==true)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
+    SyncMovementEvents()
     M.Stop(animation);statTargets=nil;statsSettled=false
     if ns.CountdownAudio then
         ns.CountdownAudio.Stop("resultPreview")
@@ -675,7 +692,7 @@ local function ResolvePending()
     if not t or not PendingValid(data) or t>=data.presentationUntil then Clear();return end
     if data.cameraGraceUntil then
         if not WantsCamera(data) or t>=data.cameraGraceUntil then
-            data.cameraGraceUntil=nil;data.cameraDelayed=true
+            data.cameraGraceUntil=nil;data.cameraDelayed=true;SyncMovementEvents()
         elseif CameraSafe() then
             data.cameraGraceUntil=nil
             Show(data);return
@@ -707,7 +724,7 @@ local function PresentOrDefer(data)
     if data.live then WakeNotifications(true) end
     if wants then
         data.cameraGraceUntil=t+CAMERA_GRACE
-        Arm(CAMERA_GRACE,ResolvePending)
+        SyncMovementEvents();Arm(CAMERA_GRACE,ResolvePending)
         return true,data.worldPreview and Tr("Waiting briefly for you to stop moving.") or nil,false
     end
     data.cameraDelayed=true
@@ -877,13 +894,12 @@ function R.SuppressVignette()
 end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
-    return {subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
+    local movement=0;for _ in pairs(movementEvents)do movement=movement+1 end
+    return {movementEvents=movement,subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
         cameraQueued=pending~=nil and pending.cameraGraceUntil~=nil}
 end
-local events=CreateFrame("Frame")
+events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
-pcall(events.RegisterEvent,events,"PLAYER_STARTED_MOVING")
-pcall(events.RegisterEvent,events,"PLAYER_STOPPED_MOVING")
 pcall(events.RegisterEvent,events,"PLAYER_LOGOUT")
 pcall(events.RegisterEvent,events,"PLAYER_DEAD")
 pcall(events.RegisterEvent,events,"RESURRECT_REQUEST")

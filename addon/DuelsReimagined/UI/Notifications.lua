@@ -919,8 +919,12 @@ local function HoldCurrent()
         sound=shownSound,soundDuration=lifetime.soundDuration,celebrated=promotionCelebrated}
     Clear()
 end
+local function HasPresentation()
+    return current~=nil or lifetime.held~=nil or #queue>0 or lifetime.timer~=nil
+        or animationKey~=nil or rankGlowKey~=nil or card:IsShown()
+end
 Pump=function()
-    if not ready then return end
+    if not ready or not HasPresentation() then return end
     if not Enabled() then Clear();queue={};lifetime.held=nil;return end
     PruneReady()
     if Blocked() then PauseCurrent();return end
@@ -961,7 +965,7 @@ Pump=function()
     end
 end
 function N.PresentationChanged(hold)
-    if not ready then return end
+    if not ready or not HasPresentation() then return end
     if hold then Pump();return end
     -- Releasing one result can be part of showing another in the same
     -- call stack. Defer the wake, then recheck the actual reservation.
@@ -982,7 +986,7 @@ local function Enqueue(m)
     Pump();return true
 end
 local function Update()
-    if not ready or not loginDone then return end
+    if not ready or not loginDone or not Enabled() then return end
     local n=ns.UpdateNotices.GetNotice()
     if n then
         -- A newer hint replaces queued older update hints, not other categories.

@@ -4,6 +4,9 @@ local _,ns=...
 local L={};ns.LivingSurfaces=L
 local M=ns.Motion
 local abs,min=math.abs,math.min
+local controllers=setmetatable({},{__mode="k"})
+local settled={}
+local guard,guardRegistered
 local GLOW="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Landing\\LandingArenaGlow.png"
 local function Plain(v)
     if type(issecretvalue)=="function" then
@@ -26,6 +29,43 @@ function L.IsAllowed()
     return ns.Settings and ns.Settings.Get("reduceMotion")~=true
         and Read(InCombatLockdown)==false
 end
+-- Settled hover layers sleep without losing the combat safety reset.
+-- One event-only guard exists only while at least one layer is settled.
+local function Unguard(d)
+    settled[d]=nil
+    if guardRegistered and not next(settled) then
+        guard:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        guardRegistered=false
+    end
+end
+local function Guard(d)
+    if not guard then
+        guard=CreateFrame("Frame")
+        guard:SetScript("OnEvent",function()
+            local list={}
+            for owner in pairs(settled) do list[#list+1]=owner end
+            for _,owner in ipairs(list)do owner.Stop() end
+        end)
+    end
+    if not guardRegistered then
+        if type(guard.RegisterEvent)~="function" or type(guard.UnregisterEvent)~="function" then return false end
+        local ok,result=pcall(guard.RegisterEvent,guard,"PLAYER_REGEN_DISABLED")
+        if not ok or result==false then return false end
+        guardRegistered=true
+    end
+    settled[d]=true
+    return true
+end
+function L.Refresh()
+    if L.IsAllowed() then return end
+    for d in pairs(controllers)do if d.IsActive() or settled[d] then d.Stop() end end
+end
+function L.GetDiagnosticResources()
+    local a,b=0,0
+    for d in pairs(controllers)do if d.IsActive() then a=a+1 end end
+    for _ in pairs(settled)do b=b+1 end
+    return {active=a,settled=b,subscriptions=guardRegistered and 1 or 0}
+end
 -- Stationary layers: only opacity responds to native hover events.
 -- No cursor coordinate reads, parallax offsets, or moving sheen.
 function L.Attach(surface,render,opts)
@@ -36,6 +76,7 @@ function L.Attach(surface,render,opts)
     local inputs={}
     local zone
     local D={}
+    controllers[D]=true
     local function Safe()
         return L.IsAllowed() and Read(surface.IsVisible or surface.IsShown,surface)==true
     end
@@ -53,7 +94,7 @@ function L.Attach(surface,render,opts)
         end
     end
     function D.Stop()
-        M.Stop(key);active=false;intro,hover,zone=1,0,nil
+        Unguard(D);M.Stop(key);active=false;intro,hover,zone=1,0,nil
         Draw(true)
     end
     local function Tick(_,dt)
@@ -65,16 +106,16 @@ function L.Attach(surface,render,opts)
         if abs(hover-(target and 1 or 0))<.002 then hover=target and 1 or 0 end
         if target then zone=target elseif hover==0 then zone=nil end
         Draw(false)
-        -- Retain the existing inexpensive visibility/reduced-motion guard
-        -- while hovered, but settled layers never rewrite their geometry.
-        if not target and hover==0 and intro==1 then
+        -- No per-frame hover check after settling if the event guard is
+        -- available. Native hover events wake the same watch on changes.
+        if intro==1 and ((not target and hover==0) or (target and hover==1 and Guard(D))) then
             active=false;Draw(true);return false
         end
         return true
     end
     function D.Wake()
         if not Safe() then D.Stop();return end
-        if not active then active=true;M.Watch(key,1/30,Tick)end
+        if not active then Unguard(D);active=true;M.Watch(key,1/30,Tick)end
     end
     function D.Show()
         if not Safe()then D.Stop();return end

@@ -175,6 +175,14 @@ local inHand,mouseGrace,lastUsing=false,0,nil
 local driver=CreateFrame("Frame")
 driver:Hide()
 local refresh,stop
+local deviceWake={}
+-- Sleep only on a readable empty device list and registered wake events.
+-- Unknown APIs keep the existing fallback polling behavior.
+local function NoConnectedPad()
+    if not deviceWake.GAME_PAD_CONNECTED or not deviceWake.GAME_PAD_CONFIGS_CHANGED then return false end
+    local ids=call(C_GamePad and C_GamePad.GetAllDeviceIDs)
+    return type(ids)=="table" and next(ids)==nil
+end
 local function top()
     local best,rank,level
     local strata={BACKGROUND=1,LOW=2,MEDIUM=3,HIGH=4,DIALOG=5,FULLSCREEN=6,FULLSCREEN_DIALOG=7,TOOLTIP=8}
@@ -353,8 +361,9 @@ refresh=function()
     end
     if not forever then stop();driver:Hide();return end
     local nextHost=top()
-    driver:SetShown(nextHost~=nil)
-    if not nextHost or not inHand or not padAvailable() or blocked() then stop();return end
+    local sleep=not nextHost or combat() or NoConnectedPad()
+    driver:SetShown(not sleep)
+    if sleep or not inHand or not padAvailable() or blocked() then stop();return end
     if acquire(nextHost) and (not focus or not usable(focus)) then repair() end
 end
 function P.RegisterWindow(f)
@@ -377,12 +386,17 @@ function P.Provider()
 end
 function P.IsActive()return host~=nil end
 function P.HasWindow()return host~=nil end
+function P.GetDiagnosticResources()
+    return {driver=visible(driver) and 1 or 0,capture=host and 1 or 0}
+end
 function P.Stop()inHand=false;stop()end
 local elapsed,scrollWait=0,0
 driver:SetScript("OnUpdate",function(_,dt)
     mouseGrace=math.max(0,mouseGrace-dt)
     elapsed=elapsed+dt;scrollWait=scrollWait-dt
-    if elapsed>=.15 then
+    -- Connected or uncertain devices retain a bounded input-discovery fallback.
+    local interval=(host or inHand or mouseGrace>0) and .15 or .35
+    if elapsed>=interval then
         elapsed=0
         local using=call(IsUsingGamepad)
         if using~=lastUsing then lastUsing=using;if using==true and mouseGrace<=0 then inHand=true end end
@@ -409,12 +423,14 @@ driver:SetScript("OnEvent",function(_,event,arg)
             if ns.Options and ns.Options.RefreshIntegrations then ns.Options.RefreshIntegrations() end
         end
         return
-    elseif event=="PLAYER_REGEN_DISABLED" then fighting=true;stop();return
+    elseif event=="PLAYER_REGEN_DISABLED" then fighting=true;stop();driver:Hide();return
     elseif event=="PLAYER_REGEN_ENABLED" then fighting=false
     elseif event=="GAME_PAD_ACTIVE_CHANGED" then inHand=arg==true
+    elseif event=="INPUT_DEVICE_INTERFACE_TRANSITION" then
+        if call(IsUsingGamepad)==true and mouseGrace<=0 then inHand=true end
     elseif event=="GLOBAL_MOUSE_DOWN" then
         if call(IsGamePadCursorControlEnabled)~=true then mouseGrace=.5;inHand=false;stop();return end
-    elseif event=="GAME_PAD_DISCONNECTED" then inHand=false;stop();return
+    elseif event=="GAME_PAD_DISCONNECTED" then inHand=false;stop()
     elseif event=="PLAYER_ENTERING_WORLD" then inHand=false;stop() end
     refresh()
 end)
@@ -423,7 +439,8 @@ for _,event in ipairs({"ADDON_LOADED","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENAB
 end
 if forever then
     for _,event in ipairs({"GAME_PAD_ACTIVE_CHANGED","GAME_PAD_CONNECTED","GAME_PAD_DISCONNECTED","GAME_PAD_CONFIGS_CHANGED","INPUT_DEVICE_INTERFACE_TRANSITION","CVAR_UPDATE","GLOBAL_MOUSE_DOWN","PLAYER_ENTERING_WORLD"}) do
-        pcall(driver.RegisterEvent,driver,event)
+        local ok,result=pcall(driver.RegisterEvent,driver,event)
+        deviceWake[event]=ok and result~=false
     end
 end
 P.RegisterWindow(ns.Window.frame)

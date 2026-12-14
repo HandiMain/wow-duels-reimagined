@@ -44,6 +44,7 @@ function Theme.Refresh()
     if not font and ns.Fonts and type(ns.Fonts.Resolve) == "function" then
         font = ns.Fonts.Resolve(Settings.Get("fontChoice"))
     end
+    if ns.LivingSurfaces and ns.LivingSurfaces.Refresh then ns.LivingSurfaces.Refresh() end
     Style.ApplyTheme(font)
     if ns.Chrome then ns.Chrome.Refresh() end
     if ns.Window and ns.Window.RefreshTheme then ns.Window.RefreshTheme() end
