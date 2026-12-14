@@ -80,6 +80,10 @@ local function Copy(x)
     for k,v in pairs(x) do out[k]=Copy(v) end
     return out
 end
+-- Read only owned state for presentation guards; no snapshot allocation.
+function D.IsIdleForPresentation()
+    return state=="idle" and not active and not challenge
+end
 function D.GetSnapshot()
     return Copy({state=state,reason=reason,revision=revision,
         client=ns.Client.Kind(),scope=api.scope,challenge=challenge,active=active,last=last,

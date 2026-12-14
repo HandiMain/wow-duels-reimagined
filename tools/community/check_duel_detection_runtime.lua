@@ -94,7 +94,12 @@ local function Setup(interface,missing,formats,widgetTest)
         setRange=function(v)range=v end,setTargetCombat=function(v)targetCombat=v end,setDead=function(unit,v)dead[unit]=v end,
         setArea=function(id,sub)map,subZone=id,sub end,setNativeAreaRefusal=function(v)nativeAreaRefusal=v end}
 end
-local function Snap(x) return x.D.GetSnapshot() end
+local function Snap(x)
+    local s=x.D.GetSnapshot()
+    Check(x.D.IsIdleForPresentation()==(s.state=="idle" and not s.active and not s.challenge),
+        "scalar presentation guard matches snapshot across detector transitions")
+    return s
+end
 local function Msg(x,text) x.fire("CHAT_MSG_SYSTEM",text) end
 local function Begin(x,opponent)
     x.fire("DUEL_REQUESTED",opponent or "Beta-Other")

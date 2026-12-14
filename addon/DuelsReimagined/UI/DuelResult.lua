@@ -111,7 +111,9 @@ local function CameraSafe(allowMoving,allowMouse)
     if not Idle() or not Number(speed) or (not allowMoving and speed~=0)
         or (not allowMouse and CameraInputHeld()) or CameraConflict()
         or (ns.EditMode and ns.EditMode.IsActive()) then return false end
-    local snap=Read(ns.DuelDetection.GetSnapshot)
+    local D=ns.DuelDetection
+    if D.IsIdleForPresentation then return Read(D.IsIdleForPresentation)==true end
+    local snap=Read(D.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
 end
 local function CameraCall(fn,...)

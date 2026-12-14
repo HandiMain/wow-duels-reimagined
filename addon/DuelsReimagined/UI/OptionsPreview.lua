@@ -347,7 +347,10 @@ function P.Create(parent,onClose)
         if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return false end
         local ok,locked=pcall(InCombatLockdown)
         if not ok or (issecretvalue and issecretvalue(locked)) or locked~=false then return false end
-        local s=ns.DuelDetection.GetSnapshot()
+        local D=ns.DuelDetection
+        if D.IsIdleForPresentation then return D.IsIdleForPresentation() end
+        -- Compatibility for isolated adapters without the scalar query.
+        local s=D.GetSnapshot()
         return s and s.state=="idle" and not s.active and not s.challenge
     end
     local function CanPlay()return f:IsVisible() and SafePreviewState() end
