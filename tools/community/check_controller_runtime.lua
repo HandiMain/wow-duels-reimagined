@@ -43,6 +43,7 @@ local function Integration(forever,initialCore,initialCursor)
     local loaded={ConsolePort=initialCore,ConsolePort_Cursor=initialCursor}
     local calls,frames={},{}
     local combat=false
+    local devices={1}
     local function Frame(name,parent)
         local f={shown=false,name=name,parent=parent,scripts={},enabled=false}
         frames[#frames+1]=f
@@ -83,7 +84,7 @@ local function Integration(forever,initialCore,initialCursor)
     env.CreateFrame=function(_,name,parent)return Frame(name,parent)end
     env.UIParent=Frame()
     env.C_AddOns={IsAddOnLoaded=function(name)return loaded[name]==true end}
-    env.C_GamePad={IsEnabled=function()return true end,GetAllDeviceIDs=function()return {1}end}
+    env.C_GamePad={IsEnabled=function()return true end,GetAllDeviceIDs=function()return devices end}
     env.InputUtil={IsGamepadUIEnabled=function()return true end}
     env.IsUsingGamepad=function()return true end
     env.InCombatLockdown=function()return combat end
@@ -118,6 +119,14 @@ local function Integration(forever,initialCore,initialCursor)
     if initialCore then assert(not n.Controller.IsActive())
     elseif forever then assert(n.Controller.Provider()=="FOREVER_NATIVE" and n.Controller.IsActive())
     else assert(n.Controller.Provider()=="NONE" and not n.Controller.IsActive() and not driver.shown) end
+    if forever and not initialCore then
+        devices={};Event("GAME_PAD_DISCONNECTED")
+        assert(not driver.shown and n.Controller.GetDiagnosticResources().capture==0,"no connected pad sleeps")
+        devices={1};Event("GAME_PAD_CONNECTED");assert(driver.shown,"device event wakes polling")
+        Event("GAME_PAD_ACTIVE_CHANGED",true);assert(n.Controller.IsActive(),"native input reacquires")
+        combat=true;Event("PLAYER_REGEN_DISABLED");assert(not driver.shown and not n.Controller.IsActive())
+        combat=false;Event("PLAYER_REGEN_ENABLED");assert(driver.shown and n.Controller.IsActive())
+    end
     if initialCore and initialCursor then assert(Count(root.name)==1)
     else assert(#calls==0) end
     if not initialCore then EnableCore();Event("ADDON_LOADED","ConsolePort") end

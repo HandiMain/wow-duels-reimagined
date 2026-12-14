@@ -631,6 +631,11 @@ do
     Check(report:find("Environment | locale | ",1,true),"explicit client context")
     Check(report:find("Evidence limits | ",1,true),"collector coverage counters")
     Check(report:find("Resource coverage | DuelDetection | ",1,true),"resource provider availability")
+    for _,owner in ipairs({"Controller","LivingSurfaces","OptionsPreview","TournamentSpectator","TournamentCeremony","DuelCountdown","SpectatorIntro"})do
+        Check(report:find("Resource coverage | "..owner.." | ",1,true),"lifecycle coverage "..owner)
+    end
+    Check(E.ValidateLines({"Developer evidence (structured):","Snapshot | Controller | driver | 0","Snapshot | DuelResult | movementEvents | 2","Snapshot | LivingSurfaces | settled | 1","Resource change | OptionsPreview | returnTickets | 0 | 1"},1,5),"lifecycle fields validated")
+    Check(not E.ValidateLines({"Developer evidence (structured):","Snapshot | Controller | driver | PlayerName"},1,2),"private lifecycle value rejected")
     Check(report:find("Addon inventory | ",1,true),"bounded inventory coverage")
     for _,name in ipairs({"DBM-Core","Leatrix_Plus"})do
         Check(report:find("Integration overlap | "..name.." | ",1,true),"punctuated integration state")

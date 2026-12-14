@@ -718,6 +718,7 @@ do
     local function Restored(original)
         original=original or 10
         assert(not R.GetDiagnosticResources().cameraActive and not motor,"owned motors and camera observer must stop")
+        assert(R.GetDiagnosticResources().movementEvents==0,"completed camera releases movement wake events")
         assert(R.GetDiagnosticResources().cameraStatus=="finished","restore must finish, not time out")
         assert(math.abs(zoom-original)<=.15 and math.abs(aim-original)<=.15,"measured zoom must return and remain")
         assert(math.abs(yaw)<=1.26 and math.abs(pitch)<=1.26,"mock angular reversal must return within tolerance")
@@ -825,6 +826,7 @@ do
     local function Queued()
         local state=R.GetDiagnosticResources()
         assert(state.cameraQueued and state.timers==1 and not state.cameraActive and not resultRoot:IsShown())
+        assert(state.movementEvents==2,"camera grace retains both movement events")
         assert(calls==0 and angularCalls==0,"no camera control while waiting")
     end
     local function MovementStopped()

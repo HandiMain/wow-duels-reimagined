@@ -54,7 +54,7 @@ local function Fixture(reduced)
 end
 for _,reduced in ipairs({true,false})do
     local x=Fixture(reduced);local plan=P.FlowStages("ranked","lost",Get)
-    assert(x.F.Start(plan) and x.F.Active())
+    assert(x.F.Start(plan) and x.F.Active() and x.F.HasTimer())
     if reduced then assert(not x.Animation()) else x.Animate();assert(x.paints[#x.paints].p>0) end
     for i=1,#plan do
         assert(x.paints[#x.paints].stage==plan[i]);local old=x.Fire()

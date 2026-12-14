@@ -259,3 +259,28 @@ do
     Check(#cache.GetFriends()==2,"partial snapshot retries promptly")
     C_BattleNet.GetFriendAccountInfo=old
 end
+
+-- C37: refresh debounce only while a consumer or outstanding request exists.
+do
+    local old=C_Timer;local timers={}
+    C_Timer={NewTimer=function(delay,fn)
+        local t={delay=delay,fn=fn};function t:Cancel()self.cancelled=true end
+        timers[#timers+1]=t;return t
+    end}
+    inside=false;war=false
+    local engine=Load(true)
+    driver.OnEvent(driver,"GROUP_ROSTER_UPDATE")
+    Check(#timers==0,"closed War Games setup sleeps")
+    local notices=0
+    local off=engine.Subscribe(function()notices=notices+1 end)
+    driver.OnEvent(driver,"GROUP_ROSTER_UPDATE");driver.OnEvent(driver,"READY_CHECK")
+    Check(#timers==1 and engine.GetDiagnosticResources().refreshTimers==1,"visible setup coalesces")
+    off();Check(timers[1].cancelled and engine.GetDiagnosticResources().refreshTimers==0,"closed setup cancels debounce")
+    timers[1].fn();Check(notices==0,"stale refresh is inert")
+    Check(engine.SelectCaptain("player",1,101) and engine.Request("player"),"request starts")
+    driver.OnEvent(driver,"PLAYER_ENTERING_WORLD")
+    Check(engine.GetDiagnosticResources().refreshTimers==1,"request keeps world wake")
+    inside=true;war=true;timers[#timers].fn()
+    Check(engine.GetDiagnosticResources().pending==0 and engine.GetDiagnosticResources().timers==0,"closed-page arena entry clears request")
+    inside=false;war=false;C_Timer=old
+end

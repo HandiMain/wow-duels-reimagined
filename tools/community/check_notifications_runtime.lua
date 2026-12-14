@@ -758,3 +758,12 @@ do
     prefs.notificationEnabled=false;N.Refresh();flush()
     print("C18 custom notice duration: PASS (accepted, rejected, muted, original timings)")
 end
+
+-- C37: quiet disabled presentation does not schedule result wake callbacks.
+do
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    local before,resources=#timers,N.GetDiagnosticResources().timers
+    for i=1,20 do N.PresentationChanged(false);N.PresentationChanged(true) end
+    assert(#timers==before and N.GetDiagnosticResources().timers==resources)
+    prefs.notificationEnabled=true;N.Refresh()
+end
