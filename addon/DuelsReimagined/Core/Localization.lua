@@ -153,8 +153,10 @@ function T.GetDiagnosticSummary()
     local n,bad=0,0
     for key,value in pairs(catalogs[locale] or {})do
         n=n+1
-        local signature=Signature(key)
-        if signature and Signature(value)~=signature then bad=bad+1 end
+        if key:find("%",1,true) then
+            local signature=Signature(key)
+            if signature and Signature(value)~=signature then bad=bad+1 end
+        end
     end
     return {locale=locale,handbook=T.GetHandbookLocale(),pending=T.HasPendingLanguage(),
         catalog=n,formatMismatch=bad,formatFallbacks=formatFallbacks}

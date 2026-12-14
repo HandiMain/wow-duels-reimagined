@@ -66,8 +66,12 @@ function A.StartCapture()
         if state.enabled and external=="absent" then
             pcall(function()
                 local m=Text(msg)
-                if m:lower():gsub("\\","/"):find("duelsreimagined/",1,true) then
-                    local stack=Text(Call(debugstack,2,12,4))
+                local stack=Text(Call(debugstack,2,12,4))
+                local messageOwned=m:lower():gsub("\\","/"):find("duelsreimagined/",1,true)
+                local stackOwned=stack:lower():gsub("\\","/"):find("duelsreimagined/",1,true)
+                if messageOwned or stackOwned then
+                    -- Stack association is evidence of an involved addon frame,
+                    -- not proof it caused the original exception.
                     ns.Diagnostics.Record("Native Lua error",m:sub(1,1000).."\n"..stack:sub(1,750))
                 end
             end)

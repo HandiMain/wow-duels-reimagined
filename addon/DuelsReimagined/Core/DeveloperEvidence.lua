@@ -209,7 +209,7 @@ local function Flag(v)
 end
 local flags=Set("true false unknown")
 local phases=Set("loading addon_loaded logged_in world")
-local eventKeys=Set("startup_begin addon_loaded player_login entering_world combat_enter combat_leave scan_complete scan_issues protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
+local eventKeys=Set("startup_begin addon_loaded player_login entering_world combat_enter combat_leave search_opened search_rejected search_unavailable wheel_opened wheel_closed wheel_dispatched wheel_refused scan_complete scan_issues protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
 for key in ([[duel_observed duel_unobserved duel_conflict discovery_attempt discovery_compatible discovery_incompatible discovery_no_reply discovery_send_refused rank_candidate rank_agreement_timeout rank_missing_evidence rank_epoch_mismatch rank_observation_refused rank_saved rank_store_failed tournament_sync_complete tournament_sync_timeout tournament_sync_rejected tournament_send_refused showdown_archive_saved showdown_archive_failed profile_request profile_refused profile_reply profile_no_reply review_submitted review_received review_interrupted review_refused review_conflict recorder_saved recorder_save_failed recorder_incomplete]]):gmatch("%S+")do eventKeys[key]=true end
 local errorKinds=Set("lua_warning native_error external_error blocked forbidden check_error")
 local errorTypes=Set("syntax nil_value secret_value protected_call other unknown")
@@ -480,7 +480,7 @@ local languages=choiceKeys.addonLanguage
 local statuses=Set("PASS WARN FAIL SKIP")
 local compareStates=Set("initial compared context_changed unavailable")
 local profileStates=Set("not_recorded recording stopped unavailable")
-local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Action_Wheel Spectator")
+local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Preparation_Reminders Action_Wheel Spectator")
 local featureKeys=Set("duel_history duel_result combat_review media ranked profiles tournament wargames peer_delivery")
 local observationStates=Set("observed not_observed unavailable not_applicable waiting")
 local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews")
@@ -495,7 +495,30 @@ end
 local function SafeColor(v)
     return v=="default" or (type(v)=="string" and #v==6 and v:match("^[0-9A-F]+$")~=nil)
 end
+local function PreferenceUnit(key)
+    if key=="minimapAngle" then return "degrees",1 end
+    if key=="widgetSize" or key=="minimapSize" then return "px",1 end
+    if key:match("Scale$") or key:match("Opacity$") or key:match("Transparency$") or key:match("Spacing$") then return "percent",100 end
+    return "value",1
+end
+local function PreferenceValueLine(kind,key,scope,value)
+    if value=="true" or value=="false" then return table.concat({kind,key,scope,value}," | ") end
+    local n=tonumber(value)
+    if not n then return nil end
+    local unit,factor=PreferenceUnit(key)
+    return string.format("Preference value | %s | %s | %s | %.3f %s",kind=="Preference change" and "changed" or "effective",key,scope,n*factor/1000,unit)
+end
 local function NewLine(line)
+    local mode,key,scope,n,unit=line:match("^Preference value | (%w+) | (%w+) | (%w+) | ([%d%.]+) (%w+)$")
+    if mode then
+        local S=ns.Settings
+        local kind,expected
+        if S and S.GetDiagnosticPreferenceType then kind,expected=S.GetDiagnosticPreferenceType(key) end
+        local u,factor=PreferenceUnit(key)
+        return (mode=="changed" or (mode=="effective" and prefKeys[key])) and kind=="number" and scope==expected and unit==u and Decimal(n,1000*factor) or false
+    end
+    local capture=line:match("^Error coverage | ([%w_]+)$")
+    if capture then return captureStates[capture] or false end
     local k,v=line:match("^Preference choice | (%w+) | ([%w_]+)$")
     if k then return choiceKeys[k] and choiceKeys[k][v] or false end
     k,v=line:match("^Media selection | (%w+) | (%w+)$")
@@ -511,7 +534,7 @@ local function NewLine(line)
     if locale then return languages[locale] and languages[book] and flags[pending] and Num(count,0,1000000) and Num(bad,0,tonumber(count)) and Num(fallback,0,1000000) or false end
     local i,kb,age,ms=line:match("^Memory sample | (%d+) | ([%d%.]+) | ([%w_]+) | ([%w%.]+)$")
     if i then return Num(i,1,8) and Decimal(kb,1000000000) and (age=="unknown" or Num(age,0,604800)) and (ms=="unknown" or Decimal(ms,100000)) or false end
-    if line=="Memory coverage | not_sampled" or line=="Memory coverage | unavailable" then return true end
+    if line=="Memory coverage | not_sampled" or line=="Memory coverage | unavailable" or line=="Memory coverage | sampled" then return true end
     local state,registered,installed,missing,bind,restore,spikes=line:match("^Profile summary | ([%w_]+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+)$")
     if state then return profileStates[state] and Num(registered,0,32) and Num(installed,0,tonumber(registered)) and Num(missing,0,1000000000) and Num(bind,0,1000000000) and Num(restore,0,1000000000) and Num(spikes,0,1000000000) or false end
     local owner,calls,own,total,peak,err=line:match("^Profile owner | ([%w_]+) | (%d+) | ([%d%.]+) | ([%d%.]+) | ([%d%.]+) | (%d+)$")
@@ -625,6 +648,7 @@ function E.Collect(report,previous)
     local build=ns.BuildIdentity and Plain(ns.BuildIdentity.sourceFingerprint)
     if type(build)~="string" or not ValidBuild(build) then build="unavailable" end
     Add("Build evidence | "..build.." | "..phase.." | "..capture)
+    Add("Error coverage | "..capture)
     local D=ns.Diagnostics
     local rows=Call(D and D.GetOwnershipEvidence)
     local missing={}
@@ -688,7 +712,8 @@ function E.Collect(report,previous)
             if Int(audit[k],0,1000000) then Add("Preference audit | "..k.." | "..audit[k]) end
         end
         for _,v in ipairs(type(audit.changed)=="table" and audit.changed or {})do
-            Add(table.concat({"Preference change",v.key,v.scope,v.value}," | "))
+            local line=PreferenceValueLine("Preference change",v.key,v.scope,v.value)
+            if line then Add(line) end
         end
     end
     for _,k in ipairs(SortedKeys(prefKeys))do
@@ -697,7 +722,10 @@ function E.Collect(report,previous)
         if scope=="account" or scope=="character" or scope=="fixed" then
             local val=type(v)=="boolean" and Flag(v)
                 or type(v)=="number" and v==v and v>=0 and v<=1000 and tostring(math.floor(v*1000+.5))
-            if val then Add("Preference | "..k.." | "..scope.." | "..val) end
+            if val then
+                local line=PreferenceValueLine("Preference",k,scope,val)
+                if line then Add(line) end
+            end
         end
     end
     -- Only fixed enum values or media categories; never user-provided asset names.
@@ -744,6 +772,7 @@ function E.Collect(report,previous)
     if type(memory)~="table" then Add("Memory coverage | unavailable")
     elseif #memory==0 then Add("Memory coverage | not_sampled")
     else
+        Add("Memory coverage | sampled")
         for i=1,math.min(8,#memory)do
             local v=memory[i]
             if type(v)=="table" and type(v.kb)=="number" and v.kb>=0 and v.kb<=1000000000 then
@@ -836,25 +865,6 @@ function E.Collect(report,previous)
         end
     end
     Add("Peer delivery: NOT OBSERVED by transport counters")
-    local api=C_AddOns or {}
-    local loaded=api.IsAddOnLoaded or IsAddOnLoaded
-    local meta=api.GetAddOnMetadata or GetAddOnMetadata
-    local info=api.GetAddOnInfo or GetAddOnInfo
-    local installed=Call(api.GetNumAddOns or GetNumAddOns)
-    if Int(installed,0,1000000) and type(info)=="function" and type(loaded)=="function" then
-        local scanned,active,unreadable=math.min(installed,512),0,0
-        for i=1,scanned do
-            local name=Call(info,i)
-            local state=type(name)=="string" and Call(loaded,name)
-            if state==true then active=active+1 elseif state~=false or type(name)~="string" then unreadable=unreadable+1 end
-        end
-        Add("Addon inventory | installed="..installed.." | scanned="..scanned.." | loaded="..active.." | unreadable="..unreadable)
-    else Add("Addon inventory | unavailable") end
-    for _,name in ipairs(SortedKeys(integrationKeys))do
-        local folder=name=="BugGrabber" and "!BugGrabber" or name
-        Add("Integration overlap | "..name.." | "..Flag(Call(loaded,folder)))
-        Add("Integration version | "..name.." | "..VersionToken(Call(meta,folder,"Version")))
-    end
     -- Compare only completed scans from this session and the same build.
     -- Resource comparisons are descriptive, never a leak verdict.
     local function SameBuild()
@@ -878,17 +888,18 @@ function E.Collect(report,previous)
                 end
             end
         end
-        local observed={}
+        local observed,assessed={},{ }
         for _,r in ipairs(report.rows or {})do
             local n=type(r.detail)=="string" and r.detail:match(": (%d+) assessed cycle")
-            if n and tonumber(n)>0 then observed[r.id]=true end
+            if n then assessed[r.id]=true;if tonumber(n)>0 then observed[r.id]=true end end
             if r.id=="Health / Media playback evidence" then
                 local count=type(r.detail)=="string" and r.detail:match("^(%d+) native file playback")
-                observed[r.id]=count and tonumber(count)>0
+                assessed[r.id]=count~=nil;observed[r.id]=count and tonumber(count)>0
             end
         end
         for _,v in ipairs({{"duel_history","Local history events"},{"duel_result","Result card events"},{"combat_review","Combat Review events"},{"media","Media playback evidence"}})do
-            Add("Observation | "..v[1].." | "..(observed["Health / "..v[2]] and "observed" or "not_observed"))
+            local id="Health / "..v[2]
+            Add("Observation | "..v[1].." | "..(observed[id] and "observed" or assessed[id] and "not_observed" or "unavailable"))
         end
         for _,k in ipairs({"ranked","profiles","tournament","wargames","peer_delivery"})do
             local state=k=="wargames" and report.client=="forever" and "not_applicable" or "not_observed"
@@ -902,6 +913,7 @@ function E.Collect(report,previous)
         local quiet=Flag(Call(InCombatLockdown))=="false" and Call(IsInInstance)==false
             and type(detector)=="table" and detector.state=="idle" and not detector.active and not detector.challenge
             and type(group)=="table" and group.complete==true and Int(group.revision,0,1000000000)
+            and (group.mode=="solo" or group.mode=="party" or group.mode=="raid")
             and main and Call(main.IsShown,main)==false and active==false
             and Call(ns.TournamentSession and ns.TournamentSession.IsActive)==false
             and Call(ns.ShowdownSession and ns.ShowdownSession.IsEngaged)==false
@@ -924,6 +936,25 @@ function E.Collect(report,previous)
                 end
             end
         end
+    end
+    local api=C_AddOns or {}
+    local loaded=api.IsAddOnLoaded or IsAddOnLoaded
+    local meta=api.GetAddOnMetadata or GetAddOnMetadata
+    local info=api.GetAddOnInfo or GetAddOnInfo
+    local installed=Call(api.GetNumAddOns or GetNumAddOns)
+    if Int(installed,0,1000000) and type(info)=="function" and type(loaded)=="function" then
+        local scanned,active,unreadable=math.min(installed,512),0,0
+        for i=1,scanned do
+            local name=Call(info,i)
+            local state=type(name)=="string" and Call(loaded,name)
+            if state==true then active=active+1 elseif state~=false or type(name)~="string" then unreadable=unreadable+1 end
+        end
+        Add("Addon inventory | installed="..installed.." | scanned="..scanned.." | loaded="..active.." | unreadable="..unreadable)
+    else Add("Addon inventory | unavailable") end
+    for _,name in ipairs(SortedKeys(integrationKeys))do
+        local folder=name=="BugGrabber" and "!BugGrabber" or name
+        Add("Integration overlap | "..name.." | "..Flag(Call(loaded,folder)))
+        Add("Integration version | "..name.." | "..VersionToken(Call(meta,folder,"Version")))
     end
     -- Newest activity is retained first if the export budget is reached.
     for i=#ring,1,-1 do local v=ring[i];Add(table.concat({"Event",v.seq,v.key,v.phase,v.count}," | ")) end

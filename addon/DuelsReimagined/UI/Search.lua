@@ -359,15 +359,21 @@ function Search.Query(value)
     return results
 end
 
+local function ObserveRoute(key)
+    local E=ns.DeveloperEvidence
+    if E and E.Observe then pcall(E.Observe,key) end
+end
 function Search.Open(item)
     if item and Search.entries[item.id] == item and Available(item) and type(item.activate) == "function" then
         diagnostic.route="rejected"
-        if item.activate()==false then return false end
+        if item.activate()==false then ObserveRoute("search_rejected");return false end
         Remember(item)
         diagnostic.route="opened"
+        ObserveRoute("search_opened")
         return true
     end
     diagnostic.route="unavailable"
+    ObserveRoute("search_unavailable")
     return false
 end
 

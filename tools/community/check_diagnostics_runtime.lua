@@ -599,12 +599,19 @@ do
     E.Observe(private)
     local result=D.Run()
     local report=D.BuildShareReport(result)
-    Check(D.IsShareReport(report),"V6 generated report validates")
+    Check(D.IsShareReport(report),"V8 generated report validates")
     Check(report:find("Support Report | v8",1,true),"V8 header")
     Check(report:find("Observation | peer_delivery | not_observed",1,true),"peer coverage explicit")
     Check(report:find("Memory coverage | ",1,true),"memory cache coverage")
     Check(report:find("Profile summary | ",1,true),"profile coverage")
     Check(report:find("Scan comparison | ",1,true),"scan comparison coverage")
+    local safe={"Developer evidence (structured):","Memory coverage | sampled","Profile owner | Duel_Detection | 3 | 1.000 | 2.000 | 1.000 | 0","Observation | peer_delivery | not_observed","Error coverage | off","Check change | Health / Client and API profile | PASS | WARN"}
+    Check(E.ValidateLines(safe,1,#safe),"new typed report sections")
+    Check(not E.ValidateLines(safe,1,#safe,false,true),"v7 rejects v8 typed lines")
+    safe[3]="Profile owner | PrivateCharacter | 3 | 1.000 | 2.000 | 1.000 | 0"
+    Check(not E.ValidateLines(safe,1,#safe),"unapproved profiler names rejected")
+    safe[3]="Profile owner | Duel_Detection | 3 | 3.000 | 2.000 | 1.000 | 0"
+    Check(not E.ValidateLines(safe,1,#safe),"invalid timing relation rejected")
     Check(not D.IsShareReport((report:gsub("Observation | peer_delivery | not_observed","Observation | peer_delivery | PrivateCharacter"))),"unknown observation rejected")
     Check(report:find("Incident sites | ",1,true),"allowlisted incident call sites")
     Check(report:find("Incident activity | ",1,true) and report:find("profile_request@",1,true),"incident context retained")
@@ -672,4 +679,4 @@ do
     ns.Search=oldSearch;ns.Options=oldOptions;SlashCmdList=oldSlash
     D.ClearIncidents()
 end
-print("Developer evidence V7: PASS (module audit, source attribution, bounded sequence, peer evidence, fingerprint, privacy and fallback gate)")
+print("Developer evidence V8: PASS (module audit, source attribution, bounded sequence, peer evidence, fingerprint, privacy and fallback gate)")

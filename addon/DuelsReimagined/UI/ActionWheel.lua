@@ -211,13 +211,18 @@ local function CursorOn(surface,pressX,pressY)
     return W.Pick(x/scale-cx,y/scale-cy,radius)
 end
 local function Cursor()return CursorOn(frame,originX,originY)end
+local function ObserveWheel(key)
+    local E=ns.DeveloperEvidence
+    if E and E.Observe then pcall(E.Observe,key) end
+end
 local function Activate(i)
     if not frame:IsShown() then return end
     local call=dispatch
     local slot=slots[i]
     local allowed=slot and Allowed(true) and Available(slot)
     frame:Hide()
-    if allowed and call then call(slot.id) end
+    if allowed and call then ObserveWheel("wheel_dispatched");call(slot.id)
+    else ObserveWheel("wheel_refused") end
 end
 local function Update(_,elapsed)
     checkElapsed=checkElapsed+elapsed
@@ -338,6 +343,7 @@ local function Build()
     end)
     frame:SetScript("OnEvent",function()frame:Hide()end)
     frame:SetScript("OnHide",function()
+        ObserveWheel("wheel_closed")
         if frame:IsShown() then frame:Hide() end
         catcher:Hide();frame:SetScript("OnUpdate",nil);frame:UnregisterAllEvents()
         if unsubscribe then unsubscribe();unsubscribe=nil end
@@ -360,6 +366,7 @@ local function Begin(invoke)
     catcher:Show();frame:SetAlpha(0);frame:Show();frame:Raise()
     if not frame:IsShown() then return false end
     frame:SetScript("OnUpdate",Update);ns.Motion.Fade(frame,1,.12)
+    ObserveWheel("wheel_opened")
     return true
 end
 -- Native Bindings.xml supplies both edges. Release always reaches this
