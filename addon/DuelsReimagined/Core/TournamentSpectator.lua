@@ -52,7 +52,15 @@ local function Encode(p,nonce,previousEvent,previousMatch)
             if e.id==previousEvent and m.id==previousMatch and m.state=="done" and not m.bye then previous=m end
         end
     end
-    local m=previous or selected
+    -- A terminal ceremony is emitted only from the durable finalized host
+    -- projection. It is not inferred from a finished series or a HUD result.
+    local ceremony
+    if p.finalized then
+        local d=ns.TournamentCeremonyData
+        ceremony=d and d.Project({scope="TOURNAMENT",event=e,bracket=b,names=p.names},p.finishedAt)
+        if not ceremony then return nil end
+    end
+    local m=ceremony and b.rounds[#b.rounds][1] or previous or selected
     if not m then return {"N|"..nonce} end
     if not Match(m.id) or not Guid(m.a) or not Guid(m.b) or m.a==m.b or not Whole(m.round,1,#b.rounds)
         or not (b.bestOf==1 or b.bestOf==3 or b.bestOf==5) or type(m.wins)~="table" then return nil end
@@ -61,9 +69,10 @@ local function Encode(p,nonce,previousEvent,previousMatch)
     local aName,bName=p.names[m.a],p.names[m.b]
     if not Text(aName,128) or not Text(bName,128) then return nil end
     local status
-    if previous then
+    if previous or ceremony then
         status=m.winner==m.a and "A" or m.winner==m.b and "B" or nil
         if status and m.forfeit then status="F"..status end
+        if status and ceremony then status="C"..status end
     else status=(p.held or b.state=="disputed") and "H" or "R" end
     if not status then return nil end
     local packets={
@@ -71,6 +80,10 @@ local function Encode(p,nonce,previousEvent,previousMatch)
         table.concat({"A",nonce,m.a,aName},"|"),
         table.concat({"B",nonce,m.b,bName},"|"),
     }
+    if ceremony then
+        packets[#packets+1]=table.concat({"F",nonce,ceremony.finishedAt,ceremony.count,ceremony.seriesWon,
+            ceremony.forfeitWins,ceremony.gameWins,ceremony.gameLosses},"|")
+    end
     for _,body in ipairs(packets) do if #body>237 then return nil end end
     return packets
 end
@@ -82,7 +95,7 @@ local function Fields(body)
     end
     return f
 end
-local function Decode(parts,owner,selfGuid)
+local function Decode(parts,owner,selfGuid,scope)
     local h,a,b=parts.H,parts.A,parts.B
     if not h or not a or not b or #h~=11 or #a~=4 or #b~=4 then return nil end
     if not Event(h[3],owner) or not Match(h[4]) or not Text(h[5],60)
@@ -93,12 +106,17 @@ local function Decode(parts,owner,selfGuid)
     local need=math.floor(best/2)+1
     if not Whole(x,0,need) or not Whole(y,0,need) then return nil end
     local status=h[11]
+    local finalized=status:sub(1,1)=="C"
+    if finalized then
+        status=status:sub(2)
+        if r~=n or (status~="A" and status~="B" and status~="FA" and status~="FB") or not parts.F or #parts.F~=8 then return nil end
+    end
     if status=="A" then if x~=need or y>=need then return nil end
     elseif status=="B" then if y~=need or x>=need then return nil end
     elseif status=="R" or status=="H" or status=="FA" or status=="FB" then if x>=need or y>=need then return nil end
     else return nil end
     local remaining=n-r
-    return {scope="PUBLIC_SPECTATOR",owner="public-spectator",spectating=true,broadcast=true,
+    local model={scope="PUBLIC_SPECTATOR",owner="public-spectator",spectating=true,broadcast=true,
         key=h[3]..":"..h[4],eventID=h[3],matchID=h[4],title=h[5],
         round=remaining==0 and "Final" or remaining==1 and "Semifinal" or remaining==2 and "Quarterfinal" or "Round of "..2^(remaining+1),
         bestOf=best,game=math.min(best,x+y+1),score=x,opponentScore=y,
@@ -106,6 +124,18 @@ local function Decode(parts,owner,selfGuid)
         confirmedWinner=(status=="A" or status=="FA") and a[4] or (status=="B" or status=="FB") and b[4] or nil,
         forfeit=status=="FA" or status=="FB",
         status=status=="H" and "Match on hold" or "Organizer snapshot"}
+    if finalized then
+        local f=parts.F
+        local first=status=="A" or status=="FA"
+        local d=ns.TournamentCeremonyData
+        model.ceremony=d and d.Public({id=h[3],title=h[5],finishedAt=tonumber(f[3]),count=tonumber(f[4]),
+            seriesWon=tonumber(f[5]),forfeitWins=tonumber(f[6]),gameWins=tonumber(f[7]),gameLosses=tonumber(f[8]),
+            champion=first and a[4] or b[4],championGuid=first and a[3] or b[3],
+            runner=first and b[4] or a[4],runnerGuid=first and b[3] or a[3],
+            scoreA=first and x or y,scoreB=first and y or x,bestOf=best,finalForfeit=model.forfeit},scope)
+        if not model.ceremony then return nil end
+    end
+    return model
 end
 local function Refresh()
     if ns.DuelHUD then ns.DuelHUD.Refresh() end
@@ -207,15 +237,22 @@ local function Receive(body,channel,sender)
     if f[1]=="N" and #f==2 then
         v.model=nil;v.received=now;v.nonce=nil;Refresh();return
     end
-    if not (f[1]=="H" and #f==11 or (f[1]=="A" or f[1]=="B") and #f==4) then return end
+    if not (f[1]=="H" and #f==11 or (f[1]=="A" or f[1]=="B") and #f==4 or f[1]=="F" and #f==8) then return end
     if v.parts[f[1]] then return end
     v.parts[f[1]]=f
     if not (v.parts.H and v.parts.A and v.parts.B) then return end
+    if v.parts.H[11]:sub(1,1)=="C" and not v.parts.F then return end
     local ownMatch=v.parts.A[3]==v.selfGuid or v.parts.B[3]==v.selfGuid
-    local m=Decode(v.parts,v.owner,v.selfGuid)
+    local m=Decode(v.parts,v.owner,v.selfGuid,v.scope)
     v.nonce=nil;v.parts={}
     if ownMatch then v.model=nil;v.received=now;Refresh();return end
     if not m then return end
+    if m.ceremony then
+        local scope=v.scope
+        Clear();Refresh()
+        if ns.TournamentCeremony then ns.TournamentCeremony.OfferPublic(m.ceremony,scope) end
+        return
+    end
     v.model=m;v.received=now;Refresh()
 end
 Comm.Subscribe("B1",Receive)
