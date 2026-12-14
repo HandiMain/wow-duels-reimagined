@@ -113,8 +113,8 @@ local synonyms={
     lost="defeat", pve="combat", lag="performance", ["1v1"]="duel",
     garsas="sound", garsai="sound", dvikova="duel", reitingas="rating",
 }
-local stop={how=true,to=true,the=true,a=true,an=true,my=true,can=true,i=true,do=true,
-    is=true,of=true,for=true,in=true,on=true,during=true,please=true,kaip=true}
+local stop={how=true,to=true,the=true,a=true,an=true,my=true,can=true,i=true,["do"]=true,
+    is=true,of=true,["for"]=true,["in"]=true,on=true,during=true,please=true,kaip=true}
 local function Words(s)
     local list,seen={},{}
     for w in s:gmatch("%S+") do
