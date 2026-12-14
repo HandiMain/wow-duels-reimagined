@@ -180,6 +180,19 @@ local function Sorted(map)
     table.sort(out,function(a,b)if a.self==b.self then return a.name<b.name end;return a.self>b.self end)
     return out
 end
+-- Read-only projection of an existing explicitly started recording.
+-- Registration names are code-owned; the export layer still allowlists them.
+function P.GetDiagnosticSummary()
+    local s=session
+    if not s then return {state="not_recorded",registered=#entries} end
+    local owners={}
+    for i,r in ipairs(Sorted(s.owners))do
+        if i>32 then break end
+        owners[i]={name=r.name,calls=r.calls,total=r.total,self=r.self,peak=r.peak,errors=r.errors}
+    end
+    return {state=s.active and "recording" or "stopped",registered=#entries,installed=s.installed,
+        missing=s.missing,bindFailures=s.bindFailures,restoreFailures=s.restoreFailures,spikes=s.spikeTotal,owners=owners}
+end
 function P.Report()
     local s=session
     if not s then return "No performance recording yet. Click Record 60s."end

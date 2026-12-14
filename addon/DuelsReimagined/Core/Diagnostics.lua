@@ -690,7 +690,7 @@ local function Finish(r)
     r.capabilities=nil
     r.status=r.counts.FAIL and "FAIL" or r.counts.WARN and "WARN" or "PASS"
     r.previous=last and last.status or "none"
-    last=r
+    local previous=last
     D.ObserveHistory("scan_complete")
     if r.status~="PASS" then D.ObserveHistory("scan_issues") end
     -- Tenths of a millisecond of scan work, not wall time.
@@ -699,13 +699,15 @@ local function Finish(r)
     end
     if ns.DiagnosticAudit then ns.DiagnosticAudit.MarkScanEnd() end
     if ns.DeveloperEvidence then
-        local ok,value=pcall(ns.DeveloperEvidence.Collect)
+        local ok,value=pcall(ns.DeveloperEvidence.Collect,r,previous)
         if ok then r.developerEvidence=value end
     end
+    last=r
     return Copy(r)
 end
 shareLabels["Incident ledger"]=true
 shareLabels["Diagnostic triage"]=true
+function D.ValidShareLabel(label)return type(label)=="string" and shareLabels[label]==true end
 function D.BuildTriageReport(r)
     if not T or not r then return "Run Scan to create an issue summary." end
     local ok,value=pcall(T.Format,r.triage)
@@ -804,7 +806,8 @@ local TRIAGE_HEADER="Duels Reimagined Support Report | v3"
 local UNIFIED_HEADER="Duels Reimagined Support Report | v4"
 local EXTENDED_HEADER="Duels Reimagined Support Report | v5"
 local LEGACY_DEVELOPER_HEADER="Duels Reimagined Support Report | v6"
-local DEVELOPER_HEADER="Duels Reimagined Support Report | v7"
+local PREVIOUS_DEVELOPER_HEADER="Duels Reimagined Support Report | v7"
+local DEVELOPER_HEADER="Duels Reimagined Support Report | v8"
 local TECH_HEADER="Technical details (privacy-filtered):"
 local HISTORY_PREFIX="Automatic diagnostic history (7 UTC days): "
 local OMITTED="Unstructured or private detail omitted."
@@ -1074,12 +1077,13 @@ function D.IsShareReport(value)
     if type(value)~="string" or #value>65536 or value:sub(-1)=="\n" then return false end
     local lines={}
     for line in (value.."\n"):gmatch("(.-)\n") do lines[#lines+1]=line end
-    local v7=lines[1]==DEVELOPER_HEADER
+    local v8=lines[1]==DEVELOPER_HEADER
+    local v7=v8 or lines[1]==PREVIOUS_DEVELOPER_HEADER
     if not v7 and #value>32768 then return false end
     local v6=v7 or lines[1]==LEGACY_DEVELOPER_HEADER
     local v5=lines[1]==EXTENDED_HEADER or v6
     local v3,v4=lines[1]==TRIAGE_HEADER,lines[1]==UNIFIED_HEADER or v5
-    if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+(v7 and 260 or 180) or 15+SHARE_LIMIT+74) or
+    if #lines<15 or #lines>(v4 and 15+SHARE_LIMIT*7+(v8 and 500 or v7 and 260 or 180) or 15+SHARE_LIMIT+74) or
         (lines[1]~=SHARE_HEADER and not v3 and not v4) or lines[15]~=SHARE_NOTE then return false end
     if lines[2]~="Client: retail" and lines[2]~="Client: forever" and lines[2]~="Client: unknown" then return false end
     local validators={{"Addon version: ",Version},{"Game version: ",Version},{"Game build: ",Digits},{"Interface: ",Digits},{"Advertised manifest: ",Manifest}}
@@ -1129,7 +1133,7 @@ function D.IsShareReport(value)
             if not v6 or developerSeen or not ns.DeveloperEvidence then return false end
             local ending=i+1
             while ending<=#lines and lines[ending]:sub(1,#HISTORY_PREFIX)~=HISTORY_PREFIX do ending=ending+1 end
-            if not ns.DeveloperEvidence.ValidateLines(lines,i,ending-1,not v7) then return false end
+            if not ns.DeveloperEvidence.ValidateLines(lines,i,ending-1,not v7,v7 and not v8) then return false end
             developerSeen=true;developerEnd=ending-1
         else
         if lines[i]:sub(1,#HISTORY_PREFIX)==HISTORY_PREFIX then

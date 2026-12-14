@@ -343,6 +343,15 @@ function A.SampleMemory()
     if #memorySamples>8 then table.remove(memorySamples,1) end
     return true,"Memory sample captured. Compare repeated quiet samples; not proof of a leak."
 end
+-- Reuse the manually refreshed memory cache. No refresh or GC from a scan.
+function A.GetDiagnosticMemory()
+    local out={}
+    local now=Number(Call(GetTime))
+    for i,v in ipairs(memorySamples)do
+        out[i]={kb=v.kb,age=now and now>=v.time and now-v.time or nil,ms=v.ms}
+    end
+    return out
+end
 function A.MemoryText()
     local last=memorySamples[#memorySamples]
     if not last then return "Memory: not manually sampled this session. Use Sample Memory." end

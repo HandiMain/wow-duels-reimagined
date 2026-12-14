@@ -132,6 +132,7 @@ local function Signature(s)
         tokens[#tokens+1]=token;i=p+#token
     end
 end
+local formatFallbacks=0
 local function Format(language,english,...)
     if type(english)~="string" then return "" end
     local translated=Text(language,english)
@@ -141,12 +142,23 @@ local function Format(language,english,...)
             local ok,out=pcall(string.format,translated,...)
             if ok then return out end
         end
+        formatFallbacks=math.min(1000000,formatFallbacks+1)
     end
     local ok,out=pcall(string.format,english,...)
     return ok and out or english
 end
 function T.Format(english,...)return Format(locale,english,...) end
 function T.HandbookFormat(english,...)return Format(T.GetHandbookLocale(),english,...) end
+function T.GetDiagnosticSummary()
+    local n,bad=0,0
+    for key,value in pairs(catalogs[locale] or {})do
+        n=n+1
+        local signature=Signature(key)
+        if signature and Signature(value)~=signature then bad=bad+1 end
+    end
+    return {locale=locale,handbook=T.GetHandbookLocale(),pending=T.HasPendingLanguage(),
+        catalog=n,formatMismatch=bad,formatFallbacks=formatFallbacks}
+end
 
 -- Date display only. The caller retains the original epoch and UTC/local
 -- choice. Catalogs may rearrange calendar fields, not change that choice.

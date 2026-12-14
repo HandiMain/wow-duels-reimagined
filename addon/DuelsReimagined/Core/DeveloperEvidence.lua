@@ -219,7 +219,7 @@ local kindMap={LUA_WARNING="lua_warning",["Native Lua error"]="native_error",Bug
 local phase="loading"
 local ring,errors={},{}
 local eventEvictions,errorEvictions=0,0
-local MAX_EVENTS,MAX_ERRORS,MAX_EXPORT=64,24,220
+local MAX_EVENTS,MAX_ERRORS,MAX_EXPORT=64,24,340
 local started=Call(GetTime)
 local function Elapsed()
     local now=Call(GetTime)
@@ -377,7 +377,7 @@ local availability=Set("ready restricted unsupported unavailable not_registered 
 local visibility=Set("shown hidden unknown")
 local hudReasons=Set("disabled instance spectator combat none unknown")
 local outcomes=Set("accepted restricted unsupported unavailable not_registered api_error unreadable_result rejected AddonMessageThrottle Throttle InvalidTarget InvalidChatType NotInGroup NotInRaid InvalidPrefix ChatRestricted")
-local integrationKeys=Set("DynamicCam Cinematic EllesmereUI HorizonSuite ConsolePort BugGrabber BugSack")
+local integrationKeys=Set("DynamicCam Cinematic EllesmereUI HorizonSuite ConsolePort BugGrabber BugSack ElvUI WeakAuras Details Plater OmniCD OmniCC Bartender4 Dominos ShadowedUnitFrames PitBull4 MoveAnything EditModeExpanded BigWigs DBM-Core Leatrix_Plus Narcissus Polestar")
 local environmentEnums={
     locale=Set("enUS enGB deDE frFR esES esMX itIT ptBR ruRU koKR zhCN zhTW unknown"),
     combat=flags,
@@ -455,9 +455,87 @@ end
 local function ValidBuild(v)
     return v=="unavailable" or (#v==40 and v:match("^[0-9a-f]+$")~=nil)
 end
+local choiceKeys={
+    addonLanguage=Set("auto enUS ltLT deDE frFR ruRU esES esMX itIT ptBR koKR zhCN zhTW"),
+    handbookLanguage=Set("auto enUS ltLT deDE frFR ruRU esES esMX itIT ptBR koKR zhCN zhTW"),
+    iconMode=Set("minimap widget both none"),fontOutline=Set("default none outline thick"),
+}
+local style=Set("impact slash forge arcane thunder cinematic shatter pulse minimal showdown")
+local channel=Set("SFX Master Ambience Music Dialog")
+local mediaKeys=Set("fontChoice duelCountdownFont duelCountdownSoundPack duelFightSoundPack duelVictorySoundPack duelDefeatSoundPack boundarySoundPack notificationUpdateSoundPack notificationPromotionSoundPack notificationAchievementSoundPack notificationRecordSoundPack notificationTournamentSoundPack notificationWarningSoundPack")
+for _,context in ipairs({"duel","showdown","ranked"})do
+    choiceKeys[context.."CountdownStyle"]=style
+    choiceKeys[context.."CountdownAudioChannel"]=channel
+    choiceKeys[context.."FightAudioChannel"]=channel
+    mediaKeys[context.."CountdownFont"]=true
+    mediaKeys[context.."CountdownSoundPack"]=true
+    mediaKeys[context.."FightSoundPack"]=true
+end
+choiceKeys.duelVictoryAudioChannel=channel;choiceKeys.duelDefeatAudioChannel=channel;choiceKeys.interfaceSoundChannel=channel
+local mediaKinds=Set("default builtin bundled shared custom unavailable")
+local paletteContexts=Set("duel showdown ranked")
+local paletteScopes=Set("all countdown fight intro")
+local layouts=Set("countdown tournamentHUD boundaryCompass duelResult")
+local languages=choiceKeys.addonLanguage
+local statuses=Set("PASS WARN FAIL SKIP")
+local compareStates=Set("initial compared context_changed unavailable")
+local profileStates=Set("not_recorded recording stopped unavailable")
+local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Action_Wheel Spectator")
+local featureKeys=Set("duel_history duel_result combat_review media ranked profiles tournament wargames peer_delivery")
+local observationStates=Set("observed not_observed unavailable not_applicable waiting")
+local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews")
+local function ValidHealth(k)
+    return ns.Diagnostics and ns.Diagnostics.ValidShareLabel and ns.Diagnostics.ValidShareLabel(k)==true
+end
+local function Decimal(v,limit)
+    if type(v)~="string" or not v:match("^%d+%.%d%d%d$") or #v>16 then return false end
+    local n=tonumber(v)
+    return n and n>=0 and n<=limit and string.format("%.3f",n)==v
+end
+local function SafeColor(v)
+    return v=="default" or (type(v)=="string" and #v==6 and v:match("^[0-9A-F]+$")~=nil)
+end
+local function NewLine(line)
+    local k,v=line:match("^Preference choice | (%w+) | ([%w_]+)$")
+    if k then return choiceKeys[k] and choiceKeys[k][v] or false end
+    k,v=line:match("^Media selection | (%w+) | (%w+)$")
+    if k then return mediaKeys[k] and mediaKinds[v] or false end
+    local c,s,letter,glow,linked,n=line:match("^Effect palette | (%w+) | (%w+) | (%w+) | (%w+) | (%w+) | (%d+)$")
+    if c then return paletteContexts[c] and paletteScopes[s] and SafeColor(letter) and SafeColor(glow) and (linked=="true" or linked=="false") and Num(n,0,100) or false end
+    c,v=line:match("^Effect shared | (%w+) | (%w+)$")
+    if c then return paletteContexts[c] and (v=="true" or v=="false") or false end
+    local x,y,z
+    k,x,y,z,v=line:match("^Layout | (%w+) | ([%d%.]+) | ([%d%.]+) | ([%d%.]+) | (%w+)$")
+    if k then return layouts[k] and Decimal(x,1) and Decimal(y,1) and Decimal(z,2) and tonumber(z)>=.5 and (v=="saved" or v=="default") or false end
+    local locale,book,pending,count,bad,fallback=line:match("^Localization | (%w+) | (%w+) | (%w+) | (%d+) | (%d+) | (%d+)$")
+    if locale then return languages[locale] and languages[book] and flags[pending] and Num(count,0,1000000) and Num(bad,0,tonumber(count)) and Num(fallback,0,1000000) or false end
+    local i,kb,age,ms=line:match("^Memory sample | (%d+) | ([%d%.]+) | ([%w_]+) | ([%w%.]+)$")
+    if i then return Num(i,1,8) and Decimal(kb,1000000000) and (age=="unknown" or Num(age,0,604800)) and (ms=="unknown" or Decimal(ms,100000)) or false end
+    if line=="Memory coverage | not_sampled" or line=="Memory coverage | unavailable" then return true end
+    local state,registered,installed,missing,bind,restore,spikes=line:match("^Profile summary | ([%w_]+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+)$")
+    if state then return profileStates[state] and Num(registered,0,32) and Num(installed,0,tonumber(registered)) and Num(missing,0,1000000000) and Num(bind,0,1000000000) and Num(restore,0,1000000000) and Num(spikes,0,1000000000) or false end
+    local owner,calls,own,total,peak,err=line:match("^Profile owner | ([%w_]+) | (%d+) | ([%d%.]+) | ([%d%.]+) | ([%d%.]+) | (%d+)$")
+    if owner then return profileNames[owner] and Num(calls,1,1000000000) and Decimal(own,1000000000) and Decimal(total,1000000000) and Decimal(peak,1000000000) and tonumber(own)<=tonumber(total) and tonumber(peak)<=tonumber(total) and Num(err,0,tonumber(calls)) or false end
+    local label,before,after=line:match("^Check change | (.-) | (%u+) | (%u+)$")
+    if label then return ValidHealth(label) and statuses[before] and statuses[after] and before~=after or false end
+    state=line:match("^Scan comparison | ([%w_]+)$")
+    if state then return compareStates[state] or false end
+    state=line:match("^Resource comparison | ([%w_]+)$")
+    if state then return compareStates[state] or false end
+    owner,k,before,after=line:match("^Resource change | (%w+) | (%w+) | (%d+) | (%d+)$")
+    if owner then return resourceOwners[owner] and snapshots[owner][k]=="number" and transientKeys[k] and Num(before,0,1000000000) and Num(after,0,1000000000) and before~=after or false end
+    k,v=line:match("^Observation | ([%w_]+) | ([%w_]+)$")
+    if k then return featureKeys[k] and observationStates[v] or false end
+    local ms1,ms2=line:match("^Scan timing | ([%d%.]+) | ([%d%.]+)$")
+    if ms1 then return Decimal(ms1,100000) and Decimal(ms2,100000) and tonumber(ms2)<=tonumber(ms1) or false end
+    if line=="Scan timing | unavailable" then return true end
+    return nil
+end
 local function ValidLine(line)
     line=Plain(line)
     if type(line)~="string" or #line>240 or line:find("[%c]") then return false end
+    local extra=NewLine(line)
+    if extra~=nil then return extra end
     local build,stage,coverage=line:match("^Build evidence | ([%w]+) | ([%w_]+) | ([%w_]+)$")
     if build then return ValidBuild(build) and phases[stage] and captureStates[coverage] end
     local kind,key=line:match("^Owner | ([%w_]+) | ([%w_.]+)$")
@@ -516,11 +594,12 @@ local function ValidLine(line)
     return line=="Peer delivery: NOT OBSERVED by transport counters" or line=="Evidence coverage: unavailable"
 end
 local HEADER="Developer evidence (structured):"
-function E.ValidateLines(lines,first,last,legacy)
-    if type(lines)~="table" or lines[first]~=HEADER or last-first<1 or last-first>(legacy and 180 or MAX_EXPORT) then return false end
+function E.ValidateLines(lines,first,last,legacy,previousFormat)
+    if type(lines)~="table" or lines[first]~=HEADER or last-first<1 or last-first>(legacy and 180 or previousFormat and 220 or MAX_EXPORT) then return false end
     local seen={}
     for i=first+1,last do
         if not ValidLine(lines[i]) or seen[lines[i]] then return false end
+        if (legacy or previousFormat) and NewLine(lines[i])~=nil then return false end
         if legacy and (lines[i]:match("^Incident ") or lines[i]:match("^Environment ") or lines[i]:match("^Preference ") or lines[i]:match("^Evidence units:") or lines[i]:match("^Evidence limits") or lines[i]:match("^Resource coverage") or lines[i]:match("^Addon inventory") or lines[i]:match("^Integration version") or lines[i]:match("^Evidence collection work")) then return false end
         seen[lines[i]]=true
     end
@@ -530,15 +609,15 @@ function E.ShareLines(rows)
     if type(rows)=="table" and E.ValidateLines(rows,1,#rows) then return rows end
     return {HEADER,"Evidence coverage: unavailable"}
 end
-function E.Collect()
+function E.Collect(report,previous)
     local startedWork=Call(debugprofilestop)
     local out={HEADER}
     local seen={}
-    local omitted=0
+    local omitted,bytes=0,#HEADER
     local function Add(line)
         if seen[line] then return end
-        if #out<MAX_EXPORT and ValidLine(line) then
-            seen[line]=true;out[#out+1]=line
+        if #out<MAX_EXPORT and bytes+#line+1<=36000 and ValidLine(line) then
+            seen[line]=true;out[#out+1]=line;bytes=bytes+#line+1
         else omitted=math.min(1000000000,omitted+1) end
     end
     local A=ns.DiagnosticAudit
@@ -621,6 +700,70 @@ function E.Collect()
             if val then Add("Preference | "..k.." | "..scope.." | "..val) end
         end
     end
+    -- Only fixed enum values or media categories; never user-provided asset names.
+    for _,k in ipairs(SortedKeys(choiceKeys))do
+        local value=Enum(Call(prefs and prefs.Get,k),choiceKeys[k])
+        if value then Add("Preference choice | "..k.." | "..value) end
+    end
+    for _,k in ipairs(SortedKeys(mediaKeys))do
+        local value=Call(prefs and prefs.Get,k)
+        if type(value)=="string" then
+            local kind=value=="default" and "default" or value:match("^lsm:") and "shared"
+                or value:match("^builtin:") and "builtin"
+                or (value:match("^pack:") or value:match("^fight:") or value:match("^notification:") or value:match("^victory:") or value:match("^defeat:")) and "bundled" or "custom"
+            Add("Media selection | "..k.." | "..kind)
+        end
+    end
+    for _,c in ipairs(SortedKeys(paletteContexts))do
+        local colors=Call(prefs and prefs.GetEffectColors,c)
+        if type(colors)=="table" and type(colors.shared)=="boolean" and type(colors.palettes)=="table" then
+            Add("Effect shared | "..c.." | "..Flag(colors.shared))
+            for _,s in ipairs(SortedKeys(paletteScopes))do
+                local v=colors.palettes[s]
+                if type(v)=="table" and SafeColor(v.letter) and SafeColor(v.glow) and type(v.linked)=="boolean" and Int(v.intensity,0,100) then
+                    Add(table.concat({"Effect palette",c,s,v.letter,v.glow,Flag(v.linked),v.intensity}," | "))
+                end
+            end
+        end
+    end
+    for _,k in ipairs(SortedKeys(layouts))do
+        if prefs and type(prefs.GetVisualLayout)=="function" then
+            local ok,x,y,z,saved=pcall(prefs.GetVisualLayout,k)
+            x,y,z=Plain(x),Plain(y),Plain(z)
+            if ok and type(x)=="number" and x>=0 and x<=1 and type(y)=="number" and y>=0 and y<=1 and type(z)=="number" and z>=.5 and z<=2 then
+                Add(string.format("Layout | %s | %.3f | %.3f | %.3f | %s",k,x,y,z,saved==true and "saved" or "default"))
+            end
+        end
+    end
+    local L=ns.Localization
+    local loc=Call(L and L.GetDiagnosticSummary)
+    if type(loc)=="table" and languages[loc.locale] and languages[loc.handbook] and Int(loc.catalog,0,1000000) and Int(loc.formatMismatch,0,loc.catalog) and Int(loc.formatFallbacks,0,1000000) then
+        Add(table.concat({"Localization",loc.locale,loc.handbook,Flag(loc.pending),loc.catalog,loc.formatMismatch,loc.formatFallbacks}," | "))
+    end
+    local memory=Call(A and A.GetDiagnosticMemory)
+    if type(memory)~="table" then Add("Memory coverage | unavailable")
+    elseif #memory==0 then Add("Memory coverage | not_sampled")
+    else
+        for i=1,math.min(8,#memory)do
+            local v=memory[i]
+            if type(v)=="table" and type(v.kb)=="number" and v.kb>=0 and v.kb<=1000000000 then
+                local age=type(v.age)=="number" and v.age>=0 and v.age<=604800 and tostring(math.floor(v.age)) or "unknown"
+                local ms=type(v.ms)=="number" and v.ms>=0 and v.ms<=100000 and string.format("%.3f",v.ms) or "unknown"
+                Add(string.format("Memory sample | %d | %.3f | %s | %s",i,v.kb,age,ms))
+            end
+        end
+    end
+    local P=ns.PerformanceInspector
+    local prof=Call(P and P.GetDiagnosticSummary)
+    if type(prof)=="table" and profileStates[prof.state] and Int(prof.registered,0,32) then
+        Add(table.concat({"Profile summary",prof.state,prof.registered,prof.installed or 0,prof.missing or 0,prof.bindFailures or 0,prof.restoreFailures or 0,prof.spikes or 0}," | "))
+        for _,v in ipairs(prof.owners or {})do
+            local name=type(v.name)=="string" and v.name:gsub(" ","_")
+            if name and profileNames[name] then
+                Add(string.format("Profile owner | %s | %d | %.3f | %.3f | %.3f | %d",name,v.calls,v.self,v.total,v.peak,v.errors))
+            end
+        end
+    else Add("Profile summary | unavailable | 0 | 0 | 0 | 0 | 0 | 0") end
     local function Snapshot(o,k,v)
         if type(v)=="string" and ValidSnapshot(o,k,v) then Add(table.concat({"Snapshot",o,k,v}," | ")) end
     end
@@ -711,6 +854,76 @@ function E.Collect()
         local folder=name=="BugGrabber" and "!BugGrabber" or name
         Add("Integration overlap | "..name.." | "..Flag(Call(loaded,folder)))
         Add("Integration version | "..name.." | "..VersionToken(Call(meta,folder,"Version")))
+    end
+    -- Compare only completed scans from this session and the same build.
+    -- Resource comparisons are descriptive, never a leak verdict.
+    local function SameBuild()
+        local x,y=report and report.metadata,previous and previous.metadata
+        return type(x)=="table" and type(y)=="table" and report.client==previous.client
+            and x.build==y.build and x.manifest==y.manifest and x.version==y.version
+    end
+    if report then
+        if type(report.ms)=="number" and type(report.peakSlice)=="number" then
+            Add(string.format("Scan timing | %.3f | %.3f",report.ms,report.peakSlice))
+        else Add("Scan timing | unavailable") end
+        if not previous then Add("Scan comparison | initial")
+        elseif not SameBuild() then Add("Scan comparison | context_changed")
+        else
+            Add("Scan comparison | compared")
+            local old={}
+            for _,r in ipairs(previous.rows or {})do old[r.id]=r.status end
+            for _,r in ipairs(report.rows or {})do
+                if ValidHealth(r.id) and statuses[old[r.id]] and statuses[r.status] and old[r.id]~=r.status then
+                    Add(table.concat({"Check change",r.id,old[r.id],r.status}," | "))
+                end
+            end
+        end
+        local observed={}
+        for _,r in ipairs(report.rows or {})do
+            local n=type(r.detail)=="string" and r.detail:match(": (%d+) assessed cycle")
+            if n and tonumber(n)>0 then observed[r.id]=true end
+            if r.id=="Health / Media playback evidence" then
+                local count=type(r.detail)=="string" and r.detail:match("^(%d+) native file playback")
+                observed[r.id]=count and tonumber(count)>0
+            end
+        end
+        for _,v in ipairs({{"duel_history","Local history events"},{"duel_result","Result card events"},{"combat_review","Combat Review events"},{"media","Media playback evidence"}})do
+            Add("Observation | "..v[1].." | "..(observed["Health / "..v[2]] and "observed" or "not_observed"))
+        end
+        for _,k in ipairs({"ranked","profiles","tournament","wargames","peer_delivery"})do
+            local state=k=="wargames" and report.client=="forever" and "not_applicable" or "not_observed"
+            if (k=="ranked" or k=="profiles") and report.featureDetail and report.featureDetail:find(k.."=waiting",1,true) then state="waiting" end
+            Add("Observation | "..k.." | "..state)
+        end
+        local detector=Call(ns.DuelDetection and ns.DuelDetection.GetSnapshot)
+        local group=Call(ns.Group and ns.Group.GetSnapshot)
+        local main=_G.DuelsReimaginedWindow
+        local active=Call(ns.PerformanceInspector and ns.PerformanceInspector.IsActive)
+        local quiet=Flag(Call(InCombatLockdown))=="false" and Call(IsInInstance)==false
+            and type(detector)=="table" and detector.state=="idle" and not detector.active and not detector.challenge
+            and type(group)=="table" and group.complete==true and Int(group.revision,0,1000000000)
+            and main and Call(main.IsShown,main)==false and active==false
+            and Call(ns.TournamentSession and ns.TournamentSession.IsActive)==false
+            and Call(ns.ShowdownSession and ns.ShowdownSession.IsEngaged)==false
+        local context=quiet and (group.mode..":"..group.revision) or nil
+        local metrics={}
+        for _,line in ipairs(out)do
+            local o,k,v=line:match("^Snapshot | (%w+) | (%w+) | (%d+)$")
+            if o and resourceOwners[o] and transientKeys[k] then metrics[o.."."..k]=v end
+        end
+        report.comparisonContext=context
+        if not context then Add("Resource comparison | unavailable")
+        elseif not previous then Add("Resource comparison | initial")
+        elseif not SameBuild() or previous.comparisonContext~=context then Add("Resource comparison | context_changed")
+        else
+            Add("Resource comparison | compared")
+            for _,line in ipairs(previous.developerEvidence or {})do
+                local o,k,v=line:match("^Snapshot | (%w+) | (%w+) | (%d+)$")
+                if o and metrics[o.."."..k] and metrics[o.."."..k]~=v then
+                    Add(table.concat({"Resource change",o,k,v,metrics[o.."."..k]}," | "))
+                end
+            end
+        end
     end
     -- Newest activity is retained first if the export budget is reached.
     for i=#ring,1,-1 do local v=ring[i];Add(table.concat({"Event",v.seq,v.key,v.phase,v.count}," | ")) end
