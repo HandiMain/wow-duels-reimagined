@@ -607,14 +607,14 @@ local function ValidLine(line)
     if installed then return Num(installed,0,1000000) and Num(scanned,0,512) and tonumber(scanned)<=tonumber(installed)
         and Num(loaded,0,tonumber(scanned)) and Num(unreadable,0,tonumber(scanned)-tonumber(loaded)) end
     if line=="Addon inventory | unavailable" then return true end
-    local iv,version=line:match("^Integration version | (%w+) | ([%w%.]+)$")
+    local iv,version=line:match("^Integration version | ([%w_%-]+) | ([%w%.]+)$")
     if iv then return integrationKeys[iv] and (version=="unavailable" or VersionToken(version)==version) end
     local work=line:match("^Evidence collection work | (%d+)$")
     if work then return Num(work,0,1000000) end
     if line=="Evidence collection work | unavailable" then return true end
     local outcome,n=line:match("^Transport local outcome | ([%w_]+) | (%d+)$")
     if outcome then return outcomes[outcome] and Num(n,0,1000000000) end
-    local name,state=line:match("^Integration overlap | (%w+) | (%w+)$")
+    local name,state=line:match("^Integration overlap | ([%w_%-]+) | (%w+)$")
     if name then return integrationKeys[name] and flags[state] end
     return line=="Peer delivery: NOT OBSERVED by transport counters" or line=="Evidence coverage: unavailable"
 end
@@ -634,15 +634,55 @@ function E.ShareLines(rows)
     if type(rows)=="table" and E.ValidateLines(rows,1,#rows) then return rows end
     return {HEADER,"Evidence coverage: unavailable"}
 end
+-- Collect validated candidates once, then retain high-value evidence first.
+-- Preserve the original section order in the exported text.
+local function RetentionPriority(line)
+    local prefix=line:match("^([^|]+) | ")
+    if prefix=="Build evidence" or prefix=="Error coverage" or prefix=="Error"
+        or prefix=="Incident context" or prefix=="Incident sites" or prefix=="Incident activity"
+        or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" then return 1 end
+    if prefix=="Dependency candidate" or prefix=="Resource change" or prefix=="Scan comparison"
+        or prefix=="Resource comparison" or prefix=="Observation" or prefix=="Transport local outcome"
+        or prefix=="Profile summary" or prefix=="Profile owner" or prefix=="Event"
+        or line=="Peer delivery: NOT OBSERVED by transport counters" then return 2 end
+    if prefix=="Environment" or prefix=="Preference audit" or prefix=="Preference change"
+        or line:match("^Preference value | changed | ") or prefix=="Localization"
+        or prefix=="Memory coverage" or prefix=="Memory sample" or prefix=="Resource coverage"
+        or prefix=="Addon inventory" or prefix=="Profile owners withheld"
+        or line:match("^Evidence units:") or line:match("^Integration overlap | .+ | true$")
+        then return 3 end
+    return 4
+end
+local function Retain(rows)
+    local kept,selected,bytes,omitted={HEADER},{},#HEADER,0
+    local buckets={{},{},{},{}}
+    for i=2,#rows do
+        local b=buckets[RetentionPriority(rows[i])]
+        b[#b+1]=i
+    end
+    local count=0
+    for _,bucket in ipairs(buckets)do
+        for _,i in ipairs(bucket)do
+            local size=#rows[i]+1
+            -- Reserve two final rows and their byte allowance for timing
+            -- and omission counters, even under maximum evidence pressure.
+            if count<MAX_EXPORT-2 and bytes+size<=36000-160 then
+                selected[i]=true;count=count+1;bytes=bytes+size
+            else omitted=omitted+1 end
+        end
+    end
+    for i=2,#rows do if selected[i] then kept[#kept+1]=rows[i] end end
+    return kept,omitted
+end
 function E.Collect(report,previous)
     local startedWork=Call(debugprofilestop)
     local out={HEADER}
     local seen={}
-    local omitted,bytes=0,#HEADER
+    local omitted=0
     local function Add(line)
         if seen[line] then return end
-        if #out<MAX_EXPORT and bytes+#line+1<=36000 and ValidLine(line) then
-            seen[line]=true;out[#out+1]=line;bytes=bytes+#line+1
+        if ValidLine(line) then
+            seen[line]=true;out[#out+1]=line
         else omitted=math.min(1000000000,omitted+1) end
     end
     local A=ns.DiagnosticAudit
@@ -974,11 +1014,13 @@ function E.Collect(report,previous)
     end
     -- Newest activity is retained first if the export budget is reached.
     for i=#ring,1,-1 do local v=ring[i];Add(table.concat({"Event",v.seq,v.key,v.phase,v.count}," | ")) end
+    local retained,trimmed=Retain(out)
+    omitted=math.min(1000000000,omitted+trimmed)
     local endedWork=Call(debugprofilestop)
     local cost=type(startedWork)=="number" and type(endedWork)=="number" and endedWork>=startedWork and endedWork-startedWork<=100000 and tostring(math.floor((endedWork-startedWork)*10+.5))
-    Add("Evidence collection work | "..(cost or "unavailable"))
-    out[#out+1]="Evidence limits | event_evictions="..eventEvictions.." | error_evictions="..errorEvictions.." | omitted_rows="..omitted
-    return out
+    retained[#retained+1]="Evidence collection work | "..(cost or "unavailable")
+    retained[#retained+1]="Evidence limits | event_evictions="..eventEvictions.." | error_evictions="..errorEvictions.." | omitted_rows="..omitted
+    return retained
 end
 
 -- This copy surface has no dependence on our custom UI. It is not a second

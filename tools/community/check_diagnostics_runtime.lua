@@ -625,6 +625,14 @@ do
     Check(report:find("Evidence limits | ",1,true),"collector coverage counters")
     Check(report:find("Resource coverage | DuelDetection | ",1,true),"resource provider availability")
     Check(report:find("Addon inventory | ",1,true),"bounded inventory coverage")
+    for _,name in ipairs({"DBM-Core","Leatrix_Plus"})do
+        Check(report:find("Integration overlap | "..name.." | ",1,true),"punctuated integration state")
+        Check(report:find("Integration version | "..name.." | ",1,true),"punctuated integration version")
+        local rows={"Developer evidence (structured):","Integration overlap | "..name.." | true","Integration version | "..name.." | v1.2"}
+        Check(E.ValidateLines(rows,1,#rows),"punctuated integration validated")
+        rows[2]="Integration overlap | Unknown_"..name.." | true"
+        Check(not E.ValidateLines(rows,1,#rows),"unknown punctuated integration rejected")
+    end
     Check(report:find("Evidence collection work | ",1,true),"separate evidence collection cost")
     Check(not D.IsShareReport((report:gsub("Environment | locale | [%w_]+","Environment | locale | PrivateCharacter"))),"unknown locale rejected")
     Check(report:find("Owner | missing_owner | Search",1,true),"missing Search owner")
@@ -646,6 +654,22 @@ do
     for _,line in ipairs(rows)do if line:match("^Event | ")then events=events+1 end end
     Check(events<=64 and events>0 and E.ValidateLines(rows,1,#rows),"bounded event sequence")
     Check(table.concat(rows,"\n"):match("event_evictions=[1-9]"),"evictions disclosed")
+    -- Fill the incident ring with distinct addon-owned synthetic locations.
+    -- Do not write these fixture incidents to the real player's history.
+    local previousTrace=ns.Settings.RecordDiagnosticTrace
+    ns.Settings.RecordDiagnosticTrace=function()return true end
+    for i=1,24 do E.RecordIncident("Native Lua error","Interface/AddOns/DuelsReimagined/UI/Search.lua:"..(200+i)..": nil value") end
+    ns.Settings.RecordDiagnosticTrace=previousTrace
+    local dense=E.Collect()
+    local errors,activity=0,0
+    for _,line in ipairs(dense)do
+        if line:match("^Error | ") then errors=errors+1 end
+        if line:match("^Incident activity | ") then activity=activity+1 end
+    end
+    Check(errors==24 and activity==24,"full incident ring retains summaries and context")
+    Check(#dense<=341 and #table.concat(dense,"\n")<=36000 and E.ValidateLines(dense,1,#dense),"bounded priority export")
+    Check(dense[#dense-1]:match("^Evidence collection work | ") and dense[#dense]:match("^Evidence limits | "),"coverage and timing retained")
+    D.ClearIncidents()
     InCombatLockdown=function()return true end
     Check(not E.OpenFallback(),"emergency report refuses combat")
     InCombatLockdown=function()return false end
