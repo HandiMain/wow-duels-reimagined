@@ -76,8 +76,17 @@ reg("tie:a","Same","Options","")
 first("same","tie:a")
 assert(calls==1)
 first("first lesson","handbook:duel:1")
+first("target opponent","handbook:duel:1")
+local lesson=S.entries["handbook:duel:1"]
+assert(lesson.tooltip=="Challenge a player" and lesson.details:find("Target opponent",1,true))
+reg("long","Long description","Options",string.rep("ž",200).." trailing keyword")
+local snippet=S.entries.long.tooltip
+assert(snippet==string.rep("ž",150).."…")
+first("trailing keyword","long")
+assert(S.entries.notifications.tooltip=="Configure popup sounds")
 handbookLocale="ltLT"
 first("pirma pamoka","handbook:duel:1")
+assert(S.entries["handbook:duel:1"].tooltip=="Challenge a player")
 assert(S.Open(S.Query("pirma pamoka")[1]))
 local v=S.Query("show duel widget")[1]
 assert(S.CurrentValue(v)=="OFF")

@@ -178,17 +178,36 @@ local function LocalizedRoute(where)
     return table.concat(pieces," / ")
 end
 
+-- Presentation only: keep full indexed content, but never render a lesson
+-- or a long description as a tooltip. Cut at whole UTF-8 characters.
+local function TooltipSnippet(value)
+    if type(value)~="string" then return "" end
+    local text=value:gsub("%s+"," "):gsub("^ ",""):gsub(" $","")
+    local count,last,space=0,0,0
+    for pos,ch in text:gmatch("()([%z\1-\127\194-\244][\128-\191]*)") do
+        count=count+1
+        if count>150 then
+            local finish=space>0 and space or last
+            return text:sub(1,finish):gsub(" $","").."…"
+        end
+        last=pos+#ch-1
+        if ch==" " and count>=100 then space=pos-1 end
+    end
+    return text
+end
+
 function Search.Register(id, title, where, details, activate, available, presentation)
     if type(id) ~= "string" or type(title) ~= "string" or
         type(activate) ~= "function" then return end
     if not Search.entries[id] then Search.order[#Search.order + 1] = id end
     local displayTitle,displayWhere,displayDetails=L(title),LocalizedRoute(where or ""),L(details or "")
-    if presentation then displayTitle,displayWhere,displayDetails=presentation() end
+    local preview
+    if presentation then displayTitle,displayWhere,displayDetails,preview=presentation() end
     Search.entries[id] = {
         id = id, sourceTitle=title,sourceWhere=where or "",sourceDetails=details or "",
         title = displayTitle, where = displayWhere, presentation=presentation,
         valueReader=Search.entries[id] and Search.entries[id].valueReader,
-        details = displayDetails, activate = activate,
+        details = displayDetails, tooltip=TooltipSnippet(preview or (displayDetails~="" and displayDetails or displayWhere)), activate = activate,
         -- An unavailable action should not show up as a dead search result.
         available = type(available) == "function" and available or nil,
         titleKey = Normalize(displayTitle),
@@ -363,7 +382,7 @@ if ns.HandbookChapters and ns.Handbook and ns.Client then
         local function Identity(v)return v end
         Search.Register("handbook:"..chapter.key..":"..index,spread.title,"Handbook / "..chapter.short,Details(Identity),
             function()return book.Open(chapter.key,index)end,book.CanOpen,
-            function()return T(spread.title),L("Handbook").." / "..T(chapter.short),Details(T)end)
+            function()return T(spread.title),L("Handbook").." / "..T(chapter.short),Details(T),T(spread.intro or spread.right or chapter.short)end)
     end
     for _,chapter in ipairs(ns.HandbookChapters(ns.Client.IsRetail())) do
         for index,spread in ipairs(chapter.spreads) do IndexSpread(chapter,spread,index) end

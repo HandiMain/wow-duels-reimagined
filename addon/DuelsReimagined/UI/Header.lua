@@ -422,7 +422,7 @@ for i = 1, PAGE_SIZE do
     Tooltips.Bind(b, function()
         local match = b.searchMatch
         if not match then return end
-        local detail=match.details or match.where
+        local detail=match.tooltip or match.where
         local value=Search.CurrentValue(match)
         if value then detail=L("Current value")..": "..value.."\n"..detail end
         return { title = match.title, detail = detail }
