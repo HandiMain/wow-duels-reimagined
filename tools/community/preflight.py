@@ -63,7 +63,6 @@ CONTRACTS = (
     "tools/community/check_dual_review_runtime.lua",
     "tools/community/check_handbook_runtime.lua",
     "tools/community/check_discovery_runtime.lua",
-    "tools/community/check_effect_status_runtime.lua",
 )
 
 

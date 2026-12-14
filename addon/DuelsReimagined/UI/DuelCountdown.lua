@@ -997,7 +997,6 @@ local function ShowStage(value,seconds)
     else previewLabel:SetPoint("TOP",root,"BOTTOM",0,12) end
     previewLabel:SetShown(preview==true and not layoutDraft)
     root:Show()
-    if ns.EffectStatus then ns.EffectStatus.Note(activeContext,Settings.Get("reduceMotion") and "simplified" or "shown",Settings.Get("reduceMotion") and "reduced" or "shown",preview==true) end
     if not fight then
         -- Preserve the independent tournament-final lighting. Ordinary
         -- duels do not inherit cinematic screen lighting or model intros.
@@ -1053,10 +1052,7 @@ end
 Tick=function()
     local now=Now()
     if not now or not deadline then Clear();return end
-    if not preview and (not Settings.GetCountdown(activeContext,"duelCountdownVisual") or not Live(ns.DuelDetection.GetSnapshot(),cycle)) then
-        if ns.EffectStatus then ns.EffectStatus.Note(activeContext,"skipped",not Settings.GetCountdown(activeContext,"duelCountdownVisual") and "disabled" or "interrupted",false) end
-        Clear();return
-    end
+    if not preview and (not Settings.GetCountdown(activeContext,"duelCountdownVisual") or not Live(ns.DuelDetection.GetSnapshot(),cycle)) then Clear();return end
     if preview and Read(InCombatLockdown)==true then Clear();return end
     local remaining=deadline-now
     if remaining<=.012 then

@@ -1,9 +1,11 @@
 # Final inspiration roadmap — December 14
 
-IDEA 01 — Intelligent effect explanations. Owner approved the visual concept and build. Session-only, fixed status keys and reasons; live observations and previews separate. Studio uses one shared status tooltip, with a compact result camera line. No new settings, saved data, networking, combat popups, or timer. Reference patterns: Polestar 0.4.5 Gear/Tooltip.lua:63–79 and Polestar_Options/UI/Preview.lua:94–119; SpectralEffects 1.2.1 Conditions.lua:398–445; EllesmereUI 9.9.6 BarVisibilityLayout_Options.lua:222–235. Independent implementation; no reference code/assets copied. Implemented / untested in game; exact-build checks pending. Not all refusal paths are classified; no observation is claimed for unobserved effects. Camera and result status are included as strictly allowlisted optional technical lines in the existing result diagnostics check. The new isolated regression fixture is registered in preflight. Status is session-only and resets at reload. No change to release verification.
+01 Spectral Effects — Intelligent effect explanations: **SCRAPPED by owner after implementation.** Restore all runtime files and preflight to the exact pre-idea baseline e4b4a0c2c10e940d245c214dfb58ba86c51163da; remove the status module and its fixture. No SavedVariables were added. The original implementation remains in Git history, not in the active addon. Full live verification not performed.
+
+Next idea (discussion only):
+02 Glint — Studio Undo & Redo
 
 Remaining IDEA entries:
-02 Glint — Studio Undo & Redo
 03 Glint — Visual effect resource budgeting (measure first)
 04 LootComets — Connected interface transitions (redesign)
 05 LootComets — Animation failure isolation

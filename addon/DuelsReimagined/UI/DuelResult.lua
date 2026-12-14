@@ -192,14 +192,6 @@ local function EndCamera(reason,external)
     if not StopAxis(Now(),external) then reason="restore_failed" end
     camera.active=false;camera.original=nil;camera.started=nil
     camera.restoreAt=nil;camera.status=reason
-    if ns.EffectStatus then
-        local status,why="interrupted","interrupted"
-        if reason=="finished" then status,why="completed","completed"
-        elseif reason=="restore_failed" then status,why="unavailable","cameraFailed"
-        elseif reason=="blocked" then status,why="unavailable","cameraBlocked" end
-        ns.EffectStatus.Note("camera",status,why,camera.statusPreview==true)
-    end
-    camera.statusPreview=nil
     SyncMovementEvents();M.Stop(camera.key)
     MaybeStudioReturn()
 end
@@ -351,16 +343,6 @@ local function WatchCamera()
     if not ok then StopCamera(true);return camera.active end
     camera.status=camera.observed and "observed" or "moving"
     return true
-end
--- This is a read-only projection of the camera owner's existing gates.
-function R.CameraStatusAvailability()
-    if not S.Get("duelResultVisual") then return "Enable the duel result first." end
-    if not S.Get("duelFinaleCamera") then return "Cinematic camera is disabled." end
-    if S.Get("reduceMotion") then return "Disable Reduce motion to use the cinematic camera." end
-    local ok,why=R.CameraAvailable()
-    if not ok then return why end
-    if not CameraSafe() then return "Camera requires a fresh result while stationary and out of combat." end
-    return "Camera controls available"
 end
 local function WantsCamera(data)
     return S.Get("duelFinaleCamera")==true and not S.Get("reduceMotion")
@@ -519,10 +501,6 @@ local function WakeNotifications(hold)
 end
 Clear=function(restoreCamera,nextData,completed)
     local prior=current or pending
-    if ns.EffectStatus and pending and pending~=nextData and (pending.live or pending.worldPreview) then
-        ns.EffectStatus.Note("result","interrupted","interrupted",not pending.live)
-        if pending.cameraGraceUntil then ns.EffectStatus.Note("camera","interrupted","interrupted",not pending.live) end
-    end
     local endedStudio=prior and prior.worldPreview and prior~=nextData
     -- Cancellation must revoke the return before camera cleanup can finish.
     if completed~=true and (endedStudio or studioReturnPending) then
@@ -683,18 +661,6 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy=StartCamera(data)
-    if ns.EffectStatus and (data.live or data.worldPreview or cameraStarted and data.preview) then
-        local sample=not data.live
-        ns.EffectStatus.Note("result","shown","shown",sample)
-        local status,why="skipped","cameraUnsafe"
-        if cameraStarted then status,why="started","started";camera.statusPreview=sample
-        elseif not S.Get("duelFinaleCamera") then why="cameraDisabled"
-        elseif S.Get("reduceMotion") then why="cameraReduced"
-        elseif data.series or data.tournament or data.privateTournament or (data.outcome~="won" and data.outcome~="lost") then why="notApplicable"
-        elseif data.cameraDelayed then why=data.cameraStatusReason or "cameraUnsafe"
-        elseif not R.CameraAvailable() then status,why="unavailable","cameraUnavailable" end
-        ns.EffectStatus.Note("camera",status,why,sample)
-    end
     if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) end
     -- One reveal, one hold, one exit on the existing shared driver.
     M.Value(animation,0,1,.68,function(_,p)Progress(p)end)
@@ -727,18 +693,6 @@ local function ResolvePending()
     if data.cameraGraceUntil then
         if not WantsCamera(data) or t>=data.cameraGraceUntil then
             data.cameraGraceUntil=nil;data.cameraDelayed=true;SyncMovementEvents()
-            if ns.EffectStatus and (data.live or data.worldPreview) then
-                local why="cameraUnsafe"
-                if not S.Get("duelFinaleCamera") then why="cameraDisabled"
-                elseif S.Get("reduceMotion") then why="cameraReduced"
-                elseif t>=data.presentationUntil then why="cameraExpired"
-                elseif t and Idle() then
-                    local speed=Read(GetUnitSpeed,"player")
-                    why=Number(speed) and speed>0 and "cameraMoving" or "cameraExpired"
-                elseif Read(InCombatLockdown)==true then why="cameraCombat" end
-                data.cameraStatusReason=why
-                ns.EffectStatus.Note("camera","skipped",why,not data.live)
-            end
         elseif CameraSafe() then
             data.cameraGraceUntil=nil
             Show(data);return
@@ -768,10 +722,6 @@ local function PresentOrDefer(data)
     end
     Clear();pending=data;data.presentationUntil=t+RESULT_DEFER_LIMIT
     if data.live then WakeNotifications(true) end
-    if ns.EffectStatus and (data.live or data.worldPreview) then
-        ns.EffectStatus.Note("result","delayed",idle and "cameraGrace" or "combat",not data.live)
-        if wants then ns.EffectStatus.Note("camera","delayed","cameraGrace",not data.live) end
-    end
     if wants then
         data.cameraGraceUntil=t+CAMERA_GRACE
         SyncMovementEvents();Arm(CAMERA_GRACE,ResolvePending)
@@ -796,10 +746,10 @@ end
 -- Pure eligibility is shared with the notification gate. Detector listeners
 -- run in unspecified order, so an eligible unconsumed result reserves its
 -- presentation even before this owner's own Receive callback executes.
-local function Eligible(s,ignoreVisualPreference)
+local function Eligible(s)
     local l=s and s.last
     if not s or s.scope~="LOCAL" or s.state~="idle" or s.active or s.challenge
-        or (not ignoreVisualPreference and not S.Get("duelResultVisual")) or not l or not Number(l.id)
+        or not S.Get("duelResultVisual") or not l or not Number(l.id)
         or l.duelMode=="showdown" or (l.kind~="standard" and l.kind~="unclassified")
         or l.reason~="matching_result_and_finish" or l.outcomeObserved~=true
         or l.finishObserved~=true or l.resultObserved~=true or l.conflict~=false
@@ -833,13 +783,7 @@ local function Receive(s)
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
     -- Series results are shown only after the Showdown engine confirms both observations.
-    if not Eligible(s) then
-        if ns.EffectStatus and not S.Get("duelResultVisual") and Eligible(s,true) then
-            ns.EffectStatus.Note("result","skipped","disabled",false)
-            ns.EffectStatus.Note("camera","skipped","notApplicable",false)
-        end
-        return
-    end
+    if not Eligible(s) then return end
     local opponent=l.opponent and l.opponent.display
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
     local duration=start and l.endedAt>=start and l.endedAt-start or nil

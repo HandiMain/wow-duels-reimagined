@@ -209,13 +209,6 @@ local function PaintPreview()
         trend=choice=="near" and "outward" or choice=="return" and "inward" or "steady",
         predicted=choice=="near" and ns.Settings.Get("boundaryPredictive")==true,seconds=choice=="near" and 2 or nil})
 end
-local function PaintObserved(sample)
-    if ns.EffectStatus and sample then
-        if sample.stage=="unavailable" then ns.EffectStatus.Note("boundary","unavailable","position",false)
-        elseif sample.distance~=nil then ns.EffectStatus.Note("boundary","available","positionAvailable",false) end
-    end
-    Paint(sample)
-end
 local function Tick(_,dt)
     if not Enabled() or not Any() or Simulated() then Halt();return end
     elapsed=(elapsed or 0)+dt
@@ -229,7 +222,7 @@ local function Tick(_,dt)
         PaintPreview()
     elseif live.Active() then
         if not Outdoor() then Halt();return end
-        PaintObserved(live.Sample())
+        Paint(live.Sample())
     else Halt() end
 end
 local function StartDriver(preview)
@@ -254,7 +247,7 @@ local function Receive(s)
     seen=a.id;Halt()
     if not Enabled() or not Any() or Simulated() or not Outdoor() then return end
     live.Begin(a.id,a.opponent and a.opponent.guid)
-    StartDriver(false);PaintObserved(live.Sample())
+    StartDriver(false);Paint(live.Sample())
 end
 frame:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_DISABLED" then Halt();return end
@@ -268,7 +261,7 @@ frame:SetScript("OnEvent",function(_,event)
             end
         end
     elseif event=="DUEL_INBOUNDS" then live.Cross(false) end
-    PaintObserved(live.Sample())
+    Paint(live.Sample())
 end)
 function B.SetPresenter(fn) presenter=fn end
 function B.StopForInstance() Halt() end

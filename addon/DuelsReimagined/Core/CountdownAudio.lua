@@ -321,10 +321,7 @@ local function PlayPath(path,channel,owner,seconds)
     return Audio.Play(owner,PlaySoundFile,path,channel,seconds)
 end
 local function BeginStage(preview,owner)
-    if preview and not Audio.CanPlay(owner) then
-        if ns.EffectStatus then ns.EffectStatus.Note("audio","skipped","audioPriority",true) end
-        return false
-    end
+    if preview and not Audio.CanPlay(owner) then return false end
     A.Stop(preview and owner or "preview")
     if not preview then A.Stop("countdown");A.Stop("fight") end
     return true
@@ -414,10 +411,7 @@ function A.PreviewCue(which,state,context)
     if not ok or (issecretvalue and issecretvalue(locked)) or locked~=false then return false end
     local d=ns.DuelDetection and ns.DuelDetection.GetSnapshot()
     if not d or d.state~="idle" or d.active or d.challenge then return false end
-    if not Audio.CanPlay("preview") then
-        if ns.EffectStatus then ns.EffectStatus.Note("audio","skipped","audioPriority",true) end
-        return false
-    end
+    if not Audio.CanPlay("preview") then return false end
     if which=="countdown" then return A.Play(state==1 and 1 or state==2 and 2 or 3,true,context)
     elseif which=="fight" then return A.PlayFight(true,context)~=nil
     elseif which=="victory" or which=="defeat" then return A.PlayResult(which,true)

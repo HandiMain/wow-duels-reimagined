@@ -13,7 +13,6 @@ Core\RuntimeSafety.lua
 Core\BuildIdentity.lua
 Core\DeveloperEvidence.lua
 Core\Localization.lua
-Core\EffectStatus.lua
 # Locale catalogs load before any UI reads localized text.
 Locales\ltLT.lua
 Locales\deDE.lua
