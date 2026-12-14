@@ -148,7 +148,7 @@ Source audit found that Motion, AudioPlayback, DuelResult reservations, Notifica
 | ID | Idea | Type / initial priority | What it does | Player benefit / guardrail | Decision |
 |---|---|---|---|---|---|
 | C40 | Living Duelist Portraits | Upgrade / experimental | Controlled profile model poses, camera framing and lighting where supported. | Stronger character identity; safe portrait fallback. | POSTPONED — revisit during player profile redesign |
-| C41 | Environment-Aware Presentation | New / low | Adapt selected presentation atmosphere to zone or time of day. | Variety without unique interfaces for every zone. | IDEA / UNDECIDED |
+| C41 | Environment-Aware Presentation | New / low | Adapt selected presentation atmosphere to zone or time of day. | Variety without unique interfaces for every zone. | SKIPPED — owner declined; preserve player-selected visual atmosphere |
 | C42 | Duel Photography Mode | New / experimental | Manual out-of-combat screenshot presentation for characters, opponents and tournament victories. | Capture memorable moments; restore settings and camera safely. | IDEA / UNDECIDED |
 | C43 | Animated Material Effects | Upgrade / high | Reusable smoke, light sweeps, magical energy, metallic reflections and animated masks. | Premium visual depth across existing surfaces; reuse C01 materials and existing Motion. | IDEA / UNDECIDED |
 | C44 | Combat Review Presentation Upgrade | Upgrade / recommended | Observed spell icons, meaningful event markers and visual emphasis in current timeline. | Improves comprehension without reviving playback or inventing missing combat data. | IDEA / UNDECIDED |
@@ -305,3 +305,7 @@ Owner skipped further client-aware availability development. Preserve the existi
 
 ### C40 decision (December 14)
 Owner explicitly postponed Living Duelist Portraits until the player profile redesign. Reassess existing 3D model ownership, poses, lighting, framing and fallback behavior during that redesign, with Polestar-first research and visual approval. No implementation authorized. Next undecided candidate C41 Environment-Aware Presentation.
+
+
+### C41 decision (December 14)
+Owner skipped environment-aware presentation. Preserve player-selected palettes and consistent visual identity. Next undecided candidate C42 Duel Photography Mode. No implementation authorized.
