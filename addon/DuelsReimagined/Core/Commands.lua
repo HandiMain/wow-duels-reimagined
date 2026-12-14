@@ -73,6 +73,21 @@ Register("diagnostics","General","Open diagnostics.",function()
         if not ok and ns.DeveloperEvidence then ns.DeveloperEvidence.OpenFallback() end
     end
 end)
+-- Explicit opt-in; the existing inspector owns its timer, wrappers and cleanup.
+Register("diagnostics record","General","Start or stop a 60-second performance recording.",function()
+    if not SafeOpen() then return end
+    local P=ns.PerformanceInspector
+    if not P or type(P.Start)~="function" or type(P.Stop)~="function" then
+        Tell(L("Performance recording is unavailable."));return
+    end
+    if P.IsActive() then
+        local ok,why=P.Stop()
+        Tell(L(ok and "Recording stopped. Run a diagnostics scan to include the results." or why or "Performance recording is unavailable."))
+    else
+        local ok,why=P.Start()
+        Tell(L(ok and "Recording for 60 seconds. Reproduce the issue, then run a diagnostics scan." or why or "Performance recording is unavailable."))
+    end
+end)
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
 -- Temporary development-only display fixture; no storage or peer data is changed.
 Register("hall preview","Competition","Toggle simulated Hall data.",function()

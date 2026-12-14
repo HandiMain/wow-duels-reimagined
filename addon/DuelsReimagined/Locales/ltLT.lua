@@ -1,6 +1,10 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Start or stop a 60-second performance recording."]="Pradėti arba sustabdyti 60 sekundžių našumo įrašymą.",
+    ["Performance recording is unavailable."]="Našumo įrašymas nepasiekiamas.",
+    ["Recording stopped. Run a diagnostics scan to include the results."]="Įrašymas sustabdytas. Paleisk diagnostikos patikrą, kad ataskaitoje būtų rezultatai.",
+    ["Recording for 60 seconds. Reproduce the issue, then run a diagnostics scan."]="Įrašoma 60 sekundžių. Atkartok problemą, tada paleisk diagnostikos patikrą.",
     ["Current value"]="Dabartinė reikšmė",
     ["No recent destinations available."]="Nėra pasiekiamų neseniai atvertų vietų.",
     ["Frequently used"]="Dažnai naudojami",
