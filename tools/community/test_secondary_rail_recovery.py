@@ -28,20 +28,22 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
 
     def test_footer_navigation_reaches_all_click_handlers(self):
         nav = text("UI/Navigation.lua")
-        self.assertIn('button:SetSize(112, 30)', nav)
-        self.assertIn('item:SetPoint("LEFT", Window.utility, "LEFT",', nav)
+        self.assertIn('button:SetSize(112, 34)', nav)
+        self.assertIn('Window.footerDestinations[section.key]=button', nav)
+        self.assertIn('button:SetPoint("LEFT",footer,"LEFT",cursor,0)', text("UI/Footer.lua"))
         self.assertIn('for index, section in ipairs(sections) do', nav)
         for section in ("community", "patchnotes", "options"):
             self.assertIn('{ key = "' + section + '"', nav)
         self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', nav)
-        self.assertIn('if isPrimary then\n        item.key=section.key;primaryButtons[#primaryButtons + 1] = item', nav)
+        self.assertIn('local group=isLower and lowerRailButtons or primaryButtons', nav)
+        self.assertIn('group[#group+1]=item', nav)
         self.assertIn('ns.Feedback.RegisterDiscoveryAnchor(section.key,button)', nav)
         self.assertIn('ns.Search.Register("page:" .. section.key', nav)
 
     def test_primary_hall_and_subcategories_do_not_share_a_rail(self):
         nav, window = text("UI/Navigation.lua"), text("UI/Window.lua")
         self.assertIn('button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)', nav)
-        self.assertIn('button:SetSize(112, 30)', nav)
+        self.assertIn('button:SetSize(112, 34)', nav)
         self.assertIn('sub:SetSize(174, 35)', nav)
         self.assertIn('Window.nav:SetScript("OnSizeChanged", FitSubTabs)', nav)
         self.assertIn('nav:SetPoint("TOPLEFT", content, "TOPLEFT", 22, -83)', window)
