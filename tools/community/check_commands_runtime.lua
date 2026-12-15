@@ -42,7 +42,7 @@ for _,name in ipairs({"sim","test","trace","peer","storage","sync","tournament n
 assert(not shown and #actions==0)
 for _,client in ipairs({true,false}) do
     retail=client;output={};run("help")
-    for _,name in ipairs({"world boundary probe","world boundary preview"}) do
+    for _,name in ipairs({"world boundary probe","world boundary preview","hall preview","hall win","hall lose","hall reset"}) do
         assert(not table.concat(output,"\n"):find("/duels "..name.."|r",1,true),name)
         run(name);assert(not shown and #actions==0 and output[#output]:find("Unknown command",1,true),name)
     end

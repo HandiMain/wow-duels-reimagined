@@ -2770,7 +2770,6 @@ local entries={
     ["%dd ago"]="%d天前",
     ["%dd %dh"]="%d天%d小時",
     ["Active"]="進行中",
-    ["Toggle simulated Hall data."]="開啟或關閉大廳模擬資料。",
     ["Channel selection"]="通道選擇",
     ["Main color"]="主色彩",
     ["Fine tuning"]="精細調整",

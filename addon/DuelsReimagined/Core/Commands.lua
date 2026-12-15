@@ -89,23 +89,6 @@ Register("diagnostics record","General","Start or stop a 60-second performance r
     end
 end)
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
--- Temporary development-only display fixture; no storage or peer data is changed.
-Register("hall preview","Competition","Toggle simulated Hall data.",function()
-    if not SafeOpen() or not EnsureWindow() then return end
-    if not ns.CompetitiveUI.ToggleHallPreview() and ns.Navigation.SelectKey("hall","overview") then
-        ns.CompetitiveUI.ToggleHallPreview()
-    end
-end)
--- These explicit development commands operate only on the visible Hall fixture.
-local function HallPreviewAction(action)
-    return function()
-        if not SafeOpen() then return end
-        if not action() then Tell("/duels hall preview") end
-    end
-end
-Register("hall win","Competition","Simulate a Hall win.",HallPreviewAction(function()return ns.CompetitiveUI.HallPreviewResult(true)end))
-Register("hall lose","Competition","Simulate a Hall loss.",HallPreviewAction(function()return ns.CompetitiveUI.HallPreviewResult(false)end))
-Register("hall reset","Competition","Reset simulated Hall data.",HallPreviewAction(function()return ns.CompetitiveUI.ResetHallPreview()end))
 Register("profile","Competition","Open your Duelist Profile.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell(L("Your profile is unavailable right now.")) end
 end)

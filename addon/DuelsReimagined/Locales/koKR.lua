@@ -2770,7 +2770,6 @@ local entries={
     ["%dd ago"]="%d일 전",
     ["%dd %dh"]="%d일 %d시간",
     ["Active"]="진행 중",
-    ["Toggle simulated Hall data."]="전당의 모의 데이터를 켜거나 끕니다.",
     ["Channel selection"]="채널 선택",
     ["Main color"]="기본 색상",
     ["Fine tuning"]="미세 조정",

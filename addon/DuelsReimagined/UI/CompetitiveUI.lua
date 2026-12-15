@@ -783,11 +783,9 @@ recent.ReserveTitle(105)
 local emptyArt=recent.SetBodyArt("EmptyHistory")
 local empty=T(recent.Body,"No recorded duels",13,C.muted,"CENTER");empty:SetAllPoints(recent.Body)
 local rows={}
-local mock=false
 local lastPlacementKey,lastCredit
 for i=1,5 do
     local row=Row(recent.Body,"recent",function(item)
-        if mock then return end
         if not item.id or not U.OpenRecordedDuel or not U.OpenRecordedDuel(item.id) then Go("matchhistory","history") end
     end)
     rows[i]=row
@@ -817,54 +815,7 @@ for i,tier in ipairs(tiers) do
     if ns.Tooltips then ns.Tooltips.Bind(f,function()
         return {title=L(tier.name),detail=tier.minimum and F("%d Rating",tier.minimum) or L("Placement Matches"),rankBadge=ranks[tier.name] or 0}
     end) end
-    local slot=ranks[tier.name] or 0
-    f:SetScript("OnMouseUp",function(_,button)
-        if mock and button=="LeftButton" then U.SetHallPreviewRank(slot) end
-    end)
     tierCells[i]={f=f,icon=icon,title=title,light=light,tier=tier}
-end
--- Hall-only development preview. No SavedVariables, detector, peer, event
--- or notification calls. These fixed rating steps are NOT the Elo engine.
-local function NewHallMock(r,minimum)
-    local ranked=minimum~=nil
-    local rating=ranked and math.max(r.START,minimum) or r.START
-    return {rating=rating,credit=ranked and r.PLACEMENT_CREDIT or 0,
-        rivalCount=ranked and r.MIN_RIVALS or 0,peakRating=ranked and rating or nil,
-        stats={wins=0,losses=0},matches={},played=0}
-end
-local function ApplyHallMockResult(r,state,won,asOf)
-    local ranked=not r.Rank(state.rating,state.credit,state.rivalCount).provisional
-    local before=state.rating
-    state.played=state.played+1
-    state.credit=math.min(r.PLACEMENT_CREDIT,state.credit+4)
-    state.rivalCount=math.min(r.MIN_RIVALS,state.rivalCount+1)
-    if ranked then state.rating=math.max(0,math.min(1000000000,before+(won and 100 or -100))) end
-    local st=state.stats
-    if won then st.wins=st.wins+1;st.signedStreak=math.max(0,st.signedStreak or 0)+1
-    else st.losses=st.losses+1;st.signedStreak=math.min(0,st.signedStreak or 0)-1 end
-    st.winRate=st.wins/(st.wins+st.losses)
-    if not r.Rank(state.rating,state.credit,state.rivalCount).provisional then
-        state.peakRating=math.max(state.peakRating or 0,state.rating)
-    end
-    local names={"Thalorin","Mirethas","Kaelrun","Eryndor","Veyra"}
-    local classes={"MAGE","WARRIOR","ROGUE","PALADIN","HUNTER"}
-    local i=(state.played-1)%#names+1
-    local item={identity={name=names[i],class=classes[i]},category="Ranked",
-        kind="standard",outcome=won and "won" or "lost",time=asOf,duration=60}
-    if ranked then item.before=before;item.after=state.rating;item.delta=state.rating-before end
-    table.insert(state.matches,1,item)
-    if #state.matches>5 then table.remove(state.matches) end
-end
-local function Fixture(real)
-    local asOf=real.asOf or 1796817600
-    local r=ns.SeasonRules
-    local rank=r.Rank(mock.rating,mock.credit,mock.rivalCount)
-    local sample={scope="SIMULATED",current=1,asOf=asOf,epoch=asOf-r.DURATION+27*86400+12*3600,
-        me="hall-preview",personal=mock.stats,matches=mock.matches,view={}}
-    local p={rank=rank,credit=mock.credit,rivalCount=mock.rivalCount,stats=mock.stats,
-        rating=not rank.provisional and mock.rating or nil,peakRating=mock.peakRating}
-    function sample.view.ProfileSummary()return p end
-    return sample
 end
 local function RelativeTime(d,item)
     if type(d.asOf)~="number" or type(item.time)~="number" then return "—" end
@@ -873,33 +824,8 @@ local function RelativeTime(d,item)
     if elapsed<86400 then return F("%dh ago",math.floor(elapsed/3600)) end
     return F("%dd ago",math.floor(elapsed/86400))
 end
-function U.ToggleHallPreview()
-    if not hall:IsVisible() then return false end
-    if mock then mock=false;U.Refresh()
-    else mock=NewHallMock(ns.SeasonRules);hall.Render() end
-    return true
-end
-function U.SetHallPreviewRank(slot)
-    if not mock or not hall:IsVisible() or not tiers[slot+1] then return false end
-    local tier=tiers[slot+1]
-    mock=NewHallMock(ns.SeasonRules,tier.minimum)
-    lastPlacementKey,lastCredit=nil,nil
-    hall.Render()
-    return true
-end
-function U.HallPreviewResult(won)
-    if not mock or not hall:IsVisible() or type(won)~="boolean" then return false end
-    local live=Data()
-    if not live then return false end
-    ApplyHallMockResult(ns.SeasonRules,mock,won,live.asOf or 1796817600)
-    hall.Render()
-    return true
-end
-function U.ResetHallPreview()
-    return U.SetHallPreviewRank(0)
-end
 hall:HookScript("OnHide",function()
-    mock=false;lastPlacementKey,lastCredit=nil,nil
+    lastPlacementKey,lastCredit=nil,nil
     for _,socket in ipairs(sockets) do M.Stop(socket.fill,1) end
 end)
 local function RenderHero(d,p,rank,currentSlot,w,h,g)
@@ -924,7 +850,7 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
     local titleBoxW=math.min(w*.50,g.heroW*.98)
     Place(heading,hall,cx-titleBoxW/2,h*.012,titleBoxW,h*.064);heading:SetJustifyH("CENTER");heading:SetJustifyV("MIDDLE")
     Place(sub,hall,cx-titleBoxW/2,h*.070,titleBoxW,h*.035);sub:SetJustifyH("CENTER");sub:SetJustifyV("MIDDLE")
-    Set(sub,mock and (L("SIMULATED").."  —  "..L("Your dueling journey, rank and progress.")) or L("Your dueling journey, rank and progress."))
+    Set(sub,L("Your dueling journey, rank and progress."))
     if S.ResizeText then S.ResizeText(heading,math.min(30,math.max(18,h*.048)));S.ResizeText(sub,math.min(13,math.max(10,h*.022))) end
     -- Keep ornaments close to the actual localized title, with their original aspect.
     local titleW=math.min(w*.38,math.max(90,w*.105))
@@ -1028,7 +954,7 @@ local function RenderBottom(d,w,g,currentSlot)
     emptyArt:SetShown(not visible);empty:SetShown(not visible)
     Set(empty,d.storageReason and "Local history unavailable" or "No recorded duels",nil,"source")
     for i,row in ipairs(rows) do
-        local item=matches[i];row.item=not mock and item or nil;row:SetShown(item~=nil);row:EnableMouse(not mock and item~=nil)
+        local item=matches[i];row.item=item;row:SetShown(item~=nil);row:EnableMouse(item~=nil)
         if item then
             Place(row,recent.Body,0,(i-1)*rowH,rw,rowH)
             Identity(row,item.identity,item.peer);FitIdentity(row,2,rw*.43,rowH,true,math.max(1,rowH-2))
@@ -1036,7 +962,7 @@ local function RenderBottom(d,w,g,currentSlot)
             if item.outcome=="won" then result=L("Victory") elseif item.outcome=="lost" then result=L("Defeat") end
             Place(row.cols[1],row,rw*.43,0,rw*.20,rowH);Set(row.cols[1],result,color)
             Place(row.cols[2],row,rw*.63,0,rw*.21,rowH)
-            local hasRating=(mock or item.confirmed) and item.category=="Ranked" and item.after~=nil
+            local hasRating=item.confirmed and item.category=="Ranked" and item.after~=nil
             Set(row.cols[2],hasRating and (Number(item.after).." ("..Delta(item.delta)..")") or L(item.category or "Unranked"),hasRating and (item.delta and item.delta>=0 and GREEN or RED) or C.muted)
             Place(row.cols[3],row,rw*.84,0,rw*.16,rowH);Set(row.cols[3],RelativeTime(d,item),C.muted)
             if S.ConstrainText then S.ConstrainText(row.name,math.max(1,rw*.43-32),rowH,9);for j,col in ipairs(row.cols) do S.ConstrainText(col,rw*({.20,.21,.16})[j],rowH,8) end end
@@ -1062,8 +988,7 @@ local function RenderBottom(d,w,g,currentSlot)
     end
 end
 function hall.Render()
-    local live=Data();if not live then return end
-    local d=mock and Fixture(live) or live
+    local d=Data();if not d then return end
     local w,h=hall:GetWidth(),hall:GetHeight();if w<1 or h<1 then return end
     local p=d.view.ProfileSummary(d.me,d.current)
     local rank=p and p.rank

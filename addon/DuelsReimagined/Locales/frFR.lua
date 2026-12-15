@@ -2770,7 +2770,6 @@ local entries={
     ["%dd ago"]="il y a %d j",
     ["%dd %dh"]="%d j %d h",
     ["Active"]="Active",
-    ["Toggle simulated Hall data."]="Activer ou désactiver les données simulées du hall.",
     ["Channel selection"]="Sélection du canal",
     ["Main color"]="Couleur principale",
     ["Fine tuning"]="Réglage fin",

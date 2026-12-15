@@ -2770,7 +2770,6 @@ local entries={
     ["%dd ago"]="%d дн. назад",
     ["%dd %dh"]="%d дн. %d ч.",
     ["Active"]="Активен",
-    ["Toggle simulated Hall data."]="Включить или выключить демонстрационные данные зала.",
     ["Channel selection"]="Выбор канала",
     ["Main color"]="Основной цвет",
     ["Fine tuning"]="Точная настройка",

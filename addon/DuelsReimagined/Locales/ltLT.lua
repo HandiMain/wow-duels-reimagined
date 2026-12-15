@@ -2920,7 +2920,6 @@ local entries={
     ["%dd ago"]="prieš %d d.",
     ["%dd %dh"]="%d d. %d val.",
     ["Active"]="Aktyvus",
-    ["Toggle simulated Hall data."]="Įjungti arba išjungti bandomuosius salės duomenis.",
     ["Channel selection"]="Kanalo pasirinkimas",
     ["Main color"]="Pagrindinė spalva",
     ["Fine tuning"]="Tikslus derinimas",
