@@ -56,9 +56,13 @@ class NotificationTests(unittest.TestCase):
         for marker in ('local function Pose(m,p)', 'oldRankArt.Paint(m.oldRank)',
                        'liveView.Pose(m,p)', 'view.Pose(m,Clamp((elapsed-.32)/math.max(.01,duration-.32)))',
                        'ns.NotificationContent.Intensity(m)', 'ns.NotificationContent.Advancements(p)',
-                       'advancementSeen[win.id]=true', 'return Enqueue(m)',
+                       'advancementSeen[win.id]=true', 'if not Enqueue(m) then return false,"Preview unavailable" end',
                        'current.preview and current.previewSound==false'):
             self.assertIn(marker,u)
+        # A preview must be visibly placed before Studio is allowed to close.
+        self.assertIn('if current and current.studioPreview and card:IsShown() then return true end',u)
+        self.assertIn('if current and current.studioPreview then Clear() end',u)
+        self.assertIn('if queue[i].studioPreview then table.remove(queue,i) end',u)
         self.assertIn('if Settings.Get("reduceMotion") then p=1 end',u)
         self.assertIn('row.confirmed~=true',c)
         self.assertIn('p.scope~="TOURNAMENT"',c)

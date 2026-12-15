@@ -29,18 +29,7 @@ class OptionsSoftArtTests(unittest.TestCase):
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',s)
         self.assertIn('function appearance:Relayout(width)',s)
 
-    def test_filled_triangle_preserves_clickable_grip(self):
-        b=(MEDIA/"DuelResizeCopper.png").read_bytes()
-        self.assertEqual(struct.unpack_from(">IIBB",b,16),(256,256,8,6))
-        self.assertEqual(hashlib.sha256(b).hexdigest(),
-             "e88b09be81d49eb4046bf9aa41936be2568a8ed5a329255c818c9a22bc939bcc")
-        s=source("UI/Window.lua")
-        for code in ("resizeArt:SetSize(96, 96)","grip:SetSize(54, 54)",
-            'frame:StartSizing("BOTTOMRIGHT")',"Window.CommitResize()",
-            'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
-            "gripPress:SetBlendMode",
-            "resizeArt:SetShown(on and true or false)"):
-            self.assertIn(code,s)
+    # Shared resize artwork and input lifecycle are covered by test_resize_corner.py.
 
     def test_tab_icons_unchanged_and_obsolete_art_absent(self):
         n=source("UI/Navigation.lua")

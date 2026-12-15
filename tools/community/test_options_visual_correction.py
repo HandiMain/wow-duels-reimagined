@@ -34,17 +34,8 @@ class OptionsVisualCorrectionTests(unittest.TestCase):
         self.assertIn("if interior.SetClipsChildren then interior:SetClipsChildren(true) end",w)
         self.assertNotIn("frame:SetClipsChildren(true)",w)
         self.assertIn('Style.Plate(rim, "shellCopper"',source("UI/Chrome.lua"))
-    def test_sculpted_corner_and_original_drag_reset_owner(self):
-        b=(ROOT/"Media/Skin/DuelResizeCopper.png").read_bytes()
-        self.assertEqual(struct.unpack_from(">IIBB",b,16),(256,256,8,6))
-        self.assertEqual(hashlib.sha256(b).hexdigest(),
-            "e88b09be81d49eb4046bf9aa41936be2568a8ed5a329255c818c9a22bc939bcc")
-        w=source("UI/Window.lua")
-        for s in ("resizeArt:SetSize(96, 96)","grip:SetSize(54, 54)",
-                  'frame:StartSizing("BOTTOMRIGHT")',"Window.CommitResize()",
-                  "Window.ResetSize()","resizeArt:SetShown(on and true or false)"):
-            self.assertIn(s,w)
-        self.assertNotIn("gripGlyph",w)
+    # Shared resize artwork and input lifecycle are covered by test_resize_corner.py.
+
     def test_superseded_media_not_shipped(self):
         for name in ("DuelOptionsExactBanners.png","DuelCategoryIcons.tga",
                      "DuelForgedResizeCorner.png","DuelOptionsCompleteBanners.png",

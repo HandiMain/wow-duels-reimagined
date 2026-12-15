@@ -38,21 +38,7 @@ class SingleRimOptionsTests(unittest.TestCase):
         self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[pageIndex]) then\n                ns.InterfaceAudio.UserClick("click")\n            end\n            Select(index,pageIndex)\n        end)',n)
         self.assertIn('Motion.Fade(subHover, chosen and 0.16 or 0.42',n)
 
-    def test_corner_uses_one_subtle_artpiece_and_existing_resize_owner(self):
-        b=(SKIN/"DuelResizeCopper.png").read_bytes()
-        self.assertEqual(struct.unpack_from(">IIBB",b,16),(256,256,8,6))
-        self.assertEqual(hashlib.sha256(b).hexdigest(),
-                         "e88b09be81d49eb4046bf9aa41936be2568a8ed5a329255c818c9a22bc939bcc")
-        w=lua("UI/Window.lua")
-        for token in ("resizeArt:SetSize(96, 96)",
-                      "grip:SetSize(54, 54)","DuelResizeCopper.png",
-                      "gripPress:SetBlendMode",
-                      'frame:StartSizing("BOTTOMRIGHT")',
-                      "Window.CommitResize()",
-                      'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
-                      "resizeArt:SetShown(on and true or false)"):
-            self.assertIn(token,w)
-        self.assertNotIn("gripGlyph",w)
+    # Shared resize artwork and input lifecycle are covered by test_resize_corner.py.
 
     def test_superseded_borders_and_icons_are_not_packaged(self):
         for f in ("DuelOptionsCompleteBanners.png","DuelPremiumCategoryIcons.tga",

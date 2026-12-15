@@ -56,6 +56,12 @@ class ApprovedCorner03Tests(unittest.TestCase):
             self.assertIn(token,w)
         self.assertEqual(w.count('local grip = CreateFrame("Button", nil, frame)'),1)
         self.assertNotIn('frame:SetScript("OnUpdate"',w)
+        self.assertIn('Style.FooterDockGrip(forgedCorner)',w)
+        self.assertNotIn("gripGlyph",w)
+        self.assertIn('grip:HookScript("OnHide"',w)
+        self.assertIn('frame:StopMovingOrSizing()',w)
+        self.assertIn('if not on and sizing then',w)
+        self.assertIn('grip:SetShown(on and true or false)',w)
 
     def test_unapproved_dual_faction_art_not_packaged(self):
         for name in ("DuelFactionCorner06.png","DuelFactionCorner06Hover.png",
