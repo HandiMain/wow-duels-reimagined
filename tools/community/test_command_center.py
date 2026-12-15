@@ -63,8 +63,8 @@ class CommandCenter(unittest.TestCase):
             self.assertIn('Part(f,'+coords+',"ARTWORK",0,true)',part)
         self.assertIn("self.plate:SetShown(self.categorySelected)",part)
         self.assertNotIn("self.plate:SetAlpha",part)
-        self.assertIn("middle:SetShown(interface)",part)
-        self.assertIn("genericRim:SetShown(not interface)",part)
+        self.assertIn("middle:SetShown(finished)",part)
+        self.assertIn("genericRim:SetShown(not finished)",part)
         self.assertIn("card.optionsPlate:SetShown(false)",part)
         self.assertIn("card.optionsFace:Hide()",part)
         self.assertIn("Style.CommandCardSkin(card,card.optionsBand)",o)
@@ -79,7 +79,7 @@ class CommandCenter(unittest.TestCase):
         s,o,w=read("UI/Style.lua"),read("UI/Options.lua"),read("UI/Widgets.lua")
         for marker in ('function Style.UtilityAction(', 'function Style.CommandScrollSkin(', 'function Style.CommandCardSkin('):
             self.assertIn(marker,s)
-        skin=s.split("function Style.CommandCardSkin(",1)[1].split("function Style.UtilityAction(",1)[0]
+        skin=s.split("function Style.CommandCardSkin(",1)[1].split("function Style.CommandAction(",1)[0]
         self.assertIn('card.optionsSeam:Hide()',skin)
         self.assertEqual(skin.count('PolishPart('),1)
         self.assertIn('PolishPart(card,244,80,462,40,"ARTWORK",0)',skin)
