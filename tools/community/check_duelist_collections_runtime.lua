@@ -22,6 +22,8 @@ end
 local K,A,S,T=ns.DuelistCollections,ns.Achievements,ns.Settings,ns.DuelistTitles
 assert(not S.SetCharacterCosmetic("background","bronze"))
 loader.OnEvent(loader,"ADDON_LOADED","DuelsReimagined")
+local rootAfterLoad=_G.DuelsReimaginedCharacterPreferences
+assert(type(rootAfterLoad)=="table" and rootAfterLoad.preferenceV1.version==1)
 local sim=false
 local live={scope="LOCAL",matches={},recordingDisabled=true}
 ns.CompetitivePreview={IsActive=function()return sim end,Local=function()return live end,Get=function()return live end}
@@ -104,9 +106,10 @@ assert(K.Rewards("rising")=="Background: Blackrock Depths")
 assert(K.Rewards("spree")=="Background: Molten Core; Border: Bloodforged")
 assert(K.Rewards("tested")=="Border: Battle Forged")
 assert(not K.Equip("background","blood") and not K.Equip("border","faction"))
-assert(_G.DuelsReimaginedCharacterPreferences==nil)
+assert(_G.DuelsReimaginedCharacterPreferences==rootAfterLoad and rootAfterLoad.profileBackground==nil and rootAfterLoad.profileBorder==nil and rootAfterLoad.profileEffect==nil)
 assert(K.Equip("background","bronze"))
 local saved=_G.DuelsReimaginedCharacterPreferences
+assert(saved==rootAfterLoad and saved.preferenceV1.version==1)
 assert(K.Equip("effect","golden") and saved.profileEffect=="golden" and Read().equipped.effect=="golden")
 assert(K.Equip("effect",nil) and saved.profileEffect==nil and Read().equipped.effect=="none")
 assert(saved.profileBackground=="bronze" and Read().equipped.background=="bronze")
