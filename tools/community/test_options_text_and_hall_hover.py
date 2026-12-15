@@ -12,11 +12,11 @@ class TextSafeOptionsAndHoverTests(unittest.TestCase):
         self.assertEqual(sum(line.lstrip().startswith("Section(") for line in o.splitlines() if 'Section(appearance.warGamesCard,' not in line),10)
         self.assertIn('if appearance.warGamesCard then\n        Section(appearance.warGamesCard,"War Games",',o)
         self.assertIn('card.optionsBand:SetHeight(scale>1.2 and 44 or 35)',o)
-        self.assertIn('scale>1.2 and 50 or 42',o)
+        self.assertIn('Style.ConstrainText(block.heading,laneWidth-58,card.optionsBand:GetHeight()-4,10,false)',o)
         self.assertIn('widget:LayoutForWidth(rowWidth,true,true)',o)
         self.assertIn('entry.line:SetShown(visible)',o)
-        self.assertLess(34,39)
-        self.assertLess(44,50)
+        self.assertIn('card.optionsBand:GetHeight()+8,y',o)
+        self.assertIn('math.ceil(label:GetStringHeight() or 0)+12',o)
 
     def test_large_window_uses_short_gradients_not_stretched_masks(self):
         style=lua("Style.lua")
