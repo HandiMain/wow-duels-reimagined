@@ -322,7 +322,7 @@ local function Pulse(digit)
         -- Pulse our own ring only; Blizzard digits remain untouched.
         center:SetScale(1+.055*punch)
     end
-    if ns.Motion then ns.Motion.Value(pulseKey,0,1,.30,Paint,"Spectator Intro") else Paint(nil,1) end
+    if ns.Motion then ns.Motion.Value(pulseKey,0,1,.30,Paint,"Spectator Intro",I.Hide) else Paint(nil,1) end
 end
 local function FadeOut()
     if not mode or fade then return end
@@ -339,7 +339,7 @@ local function FadeOut()
                 for _,row in ipairs(p.rows) do ModelAlpha(row) end
             end
             if v>=1 then I.Hide() end
-        end,"Spectator Intro")
+        end,"Spectator Intro",I.Hide)
     else I.Hide() end
 end
 local function Render(teamNames,rosters,nextMode)
@@ -374,8 +374,8 @@ local function Render(teamNames,rosters,nextMode)
     if entering then
         if ns.Motion then
             ns.Motion.Stop(root,0);Entrance(0)
-            ns.Motion.Value(root,0,1,1.05,function(_,v)Entrance(v)end,"Spectator Intro")
-            ns.Motion.Loop(ambientKey,4,Ambient,"Spectator Intro")
+            ns.Motion.Value(root,0,1,1.05,function(_,v)Entrance(v)end,"Spectator Intro",I.Hide)
+            if ns.Motion.Loop(ambientKey,4,Ambient,"Spectator Intro",I.Hide)==false then return false end
         else Entrance(1);Ambient(nil,.35) end
     end
     return true

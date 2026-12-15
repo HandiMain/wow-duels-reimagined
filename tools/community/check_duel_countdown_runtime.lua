@@ -740,6 +740,27 @@ do
     assert(firstYawZoom and firstYawZoom>9.5,"orbit starts with the push, not after a tilt")
     assert(zoomDuringOrbit and angularCalls<=6,"continuous push overlaps a held orbit without motor restarts")
     Close();Reset()
+    -- Inject a callback failure after an owned motor starts. Recover through
+    -- the existing watch once, then prove a repeated failure stops ownership.
+    assert(R.Preview("won",false));Step(1.0);assert(motor)
+    local get=ns.Settings.Get
+    local faults=1
+    ns.Settings.Get=function(key,...)
+        if key=="duelFinaleCamera" and faults>0 then faults=faults-1;error("injected camera callback failure")end
+        return get(key,...)
+    end
+    Step(.05);assert(faults==0 and R.GetDiagnosticResources().cameraActive and not motor)
+    Step(10);Restored();ns.Settings.Get=get;Close();Reset()
+    assert(R.Preview("won",false));Step(1.0);assert(motor)
+    faults=2
+    ns.Settings.Get=function(key,...)
+        if key=="duelFinaleCamera" and faults>0 then faults=faults-1;error("injected repeated camera callback failure")end
+        return get(key,...)
+    end
+    Step(.10);ns.Settings.Get=get
+    assert(faults==0 and not R.GetDiagnosticResources().cameraActive and not motor)
+    assert(R.GetDiagnosticResources().cameraStatus=="restore_failed")
+    Close();Reset()
     prefs.duelFinaleCamera=true
     assert(R.Preview("lost",false) and R.GetDiagnosticResources().cameraActive)
     Step(8.5);Restored()

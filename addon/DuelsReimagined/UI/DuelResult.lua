@@ -346,6 +346,33 @@ local function WatchCamera()
     camera.status=camera.observed and "observed" or "moving"
     return true
 end
+-- The failed watch has already been retired. Make at most one attempt to
+-- return through the existing guarded recovery path; never start a second
+-- camera driver or take control after combat/manual input.
+local function CameraFailure()
+    if not camera.active then return end
+    if not camera.failureRecovery then
+        camera.failureRecovery=true
+        local ok=pcall(StopCamera,true)
+        if ok and not camera.active then return end
+        if ok and camera.restoreAt then
+            M.Watch(camera.key,1/30,WatchCamera,"Cinematic Camera",CameraFailure)
+            if M.HasActive(camera.key) then return end
+        end
+    end
+    -- If the recovery path itself failed, stop only our known held motor.
+    -- Do not issue speculative zoom/rotation commands or certify restoration.
+    local motor=camera.motor
+    camera.motor=nil
+    if motor then
+        local direction=motor.direction
+        if direction=="MoveViewLeft" or direction=="MoveViewRight"
+            or direction=="MoveViewUp" or direction=="MoveViewDown" then
+            CameraCall(_G[direction.."Stop"])
+        end
+    end
+    EndCamera("restore_failed")
+end
 local function WantsCamera(data)
     return S.Get("duelFinaleCamera")==true and not S.Get("reduceMotion")
         and not camera.active and not data.cameraDelayed and not data.series
@@ -364,13 +391,13 @@ local function StartCamera(data)
     if not Number(original) or original<3 or original>40 or not t or not CameraHooks() then
         return false,"Camera zoom or input hooks are unavailable."
     end
-    camera.active=true;camera.original=original;camera.started=t
+    camera.active=true;camera.original=original;camera.started=t;camera.failureRecovery=false
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
     camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
     camera.zoomSample=original;camera.zoomPending=0
     camera.lastRequest=t-1;camera.lastMotion=t-1
-    SyncMovementEvents();M.Watch(camera.key,1/30,WatchCamera,"Cinematic Camera")
+    SyncMovementEvents();M.Watch(camera.key,1/30,WatchCamera,"Cinematic Camera",CameraFailure)
     return true,"Camera preview started."
 end
 local function Label(parent,value,size,w,h,y,color,role)
@@ -673,12 +700,13 @@ local function Show(data)
     local cameraStarted,cameraWhy=StartCamera(data)
     if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) end
     -- One reveal, one hold, one exit on the existing shared driver.
-    M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects")
+    local function FailedResult() if current==data then Clear(true) end end
+    if M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects",FailedResult)==false then return false end
     Arm(data.series and 3.2 or 5.3,function()
         M.Value(animation,1,0,.55,function(_,p)
             Progress(p)
             if p<=0 then Finish() end
-        end,"Duel Result Effects")
+        end,"Duel Result Effects",FailedResult)
     end)
     return true,data.worldPreview and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
 end

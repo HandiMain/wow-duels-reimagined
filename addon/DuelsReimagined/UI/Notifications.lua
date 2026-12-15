@@ -690,8 +690,10 @@ function N.Reanchor() if card:IsShown() then Place() end end
 local function StopAnimation()
     if animationKey then M.Stop(animationKey);animationKey=nil end
 end
+local AnimationFailed
 local function Animate(from,to,duration,done)
     StopAnimation();local key={};animationKey=key
+    local owner=current
     local function Apply(_,v)
         if animationKey~=key then return end
         offset=(1-v)*18;card:SetAlpha(v)
@@ -705,7 +707,9 @@ local function Animate(from,to,duration,done)
         if v==to then animationKey=nil;if done then done() end end
     end
     Apply(key,from)
-    if animationKey==key then M.Value(key,from,to,duration,Apply,"Notification Effects") end
+    if animationKey==key then return M.Value(key,from,to,duration,Apply,"Notification Effects",function()
+        if current==owner then AnimationFailed() end
+    end) end
 end
 local function StopLifetime()
     M.Stop(lifetime);lifetime.track:Hide();lifetime.fill:Hide()
@@ -731,14 +735,14 @@ local function CancelExpiry(pause)
     lifetime.at=nil
     if not pause then lifetime.remaining=nil;lifetime.total=nil end
 end
-local function StopRankGlow()
+local function StopRankGlow(skipPose)
     if rankGlowKey then M.Stop(rankGlowKey);rankGlowKey=nil end
     liveView.StopFX()
-    if current then liveView.Pose(current,1) end
+    if current and not skipPose then liveView.Pose(current,1) end
 end
-local function Clear(completed)
+local function Clear(completed,failed)
     local wasStudio=current and current.studioPreview
-    CancelExpiry(false);lifetime.hovered=nil;StopRankGlow();promotionCelebrated=nil
+    CancelExpiry(false);lifetime.hovered=nil;StopRankGlow(failed);promotionCelebrated=nil
     StopAnimation();StopAudio();card:Hide()
     current,closing,shownSound=nil,false,false;offset=0;lifetime.soundDuration=nil
     if wasStudio and ns.OptionsPreview then
@@ -748,6 +752,9 @@ local function Clear(completed)
     end
 end
 local Pump
+AnimationFailed=function()
+    Clear(false,true);Later(Pump)
+end
 local function Dismiss(snooze,completed)
     if not current or closing then return end
     local m=current
@@ -790,7 +797,7 @@ local function StartExpiry()
     if lifetime.at and seconds>0 and not Settings.Get("reduceMotion") then
         PaintLifetime()
         -- Use absolute expiry, not eased tween progress, for the remaining time.
-        M.Value(lifetime,0,1,seconds,function() PaintLifetime() end,"Notification Effects")
+        M.Value(lifetime,0,1,seconds,function() PaintLifetime() end,"Notification Effects",StopLifetime)
     end
 end
 -- Hover is a pause of the same timer, never a second lifetime engine.
@@ -860,7 +867,7 @@ local function Celebrate()
         liveView.Pose(m,p)
         if level==1 and m.kind=="achievement" then achGlow:SetAlpha(.72+.28*(1-v)) end
         if v==1 then rankGlowKey=nil end
-    end,"Notification Effects")
+    end,"Notification Effects",function()if current==m then AnimationFailed()end end)
 end
 local function ShowCurrent()
     if not current or card:IsShown() then return end
@@ -874,7 +881,9 @@ local function ShowCurrent()
     end
     -- The shared entrance owns the glow until complete; celebration owns
     -- it only afterwards and never replays on a combat resume.
-    Animate(0,1,.32,isPromotion and firstAppearance and Celebrate or nil);Play()
+    if Animate(0,1,.32,isPromotion and firstAppearance and Celebrate or nil)==false then return end
+    if not current then return end
+    Play()
     if isPromotion or current.kind=="warning" or current.kind=="tournament" or current.studioPreview then StartExpiry() end
 end
 local function Snoozed(m)
@@ -1393,7 +1402,7 @@ function N.ShowInstanceNotice(kind)
     end)
     instanceTimer=t
     if Settings.Get("reduceMotion")~=true then
-        M.Value(instanceProgress,312,0,5,function(_,v)instanceProgress:SetSize(math.max(.1,v),2)end)
+        M.Value(instanceProgress,312,0,5,function(_,v)instanceProgress:SetSize(math.max(.1,v),2)end,"Notification Effects",N.HideInstanceNotice)
     end
     return true
 end

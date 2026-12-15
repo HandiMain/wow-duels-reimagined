@@ -211,11 +211,11 @@ local flags=Set("true false unknown")
 local phases=Set("loading addon_loaded logged_in world")
 local eventKeys=Set("startup_begin addon_loaded player_login entering_world combat_enter combat_leave search_opened search_rejected search_unavailable wheel_opened wheel_closed wheel_dispatched wheel_refused scan_complete scan_issues protected_action lua_warning native_error external_error duel_listener competitive_incident showdown_incident scan_incident other_incident")
 for key in ([[duel_observed duel_unobserved duel_conflict discovery_attempt discovery_compatible discovery_incompatible discovery_no_reply discovery_send_refused rank_candidate rank_agreement_timeout rank_missing_evidence rank_epoch_mismatch rank_observation_refused rank_saved rank_store_failed tournament_sync_complete tournament_sync_timeout tournament_sync_rejected tournament_send_refused showdown_archive_saved showdown_archive_failed profile_request profile_refused profile_reply profile_no_reply review_submitted review_received review_interrupted review_refused review_conflict recorder_saved recorder_save_failed recorder_incomplete]]):gmatch("%S+")do eventKeys[key]=true end
-local errorKinds=Set("lua_warning native_error external_error blocked forbidden check_error")
+local errorKinds=Set("lua_warning native_error external_error blocked forbidden check_error animation_error")
 local errorTypes=Set("syntax nil_value secret_value protected_call other unknown")
 local captureStates=Set("active off external external_unknown replaced unknown")
 local kindMap={LUA_WARNING="lua_warning",["Native Lua error"]="native_error",BugGrabber="external_error",
-    ADDON_ACTION_BLOCKED="blocked",ADDON_ACTION_FORBIDDEN="forbidden",["Health check error"]="check_error"}
+    ADDON_ACTION_BLOCKED="blocked",ADDON_ACTION_FORBIDDEN="forbidden",["Health check error"]="check_error",["Animation callback"]="animation_error"}
 local phase="loading"
 local ring,errors={},{}
 local eventEvictions,errorEvictions=0,0
@@ -253,6 +253,30 @@ local function Location(s)
         if files[path] and Int(tonumber(line),1,99999) then return path..":"..tonumber(line) end
     end
     return "unavailable"
+end
+-- Animation errors are caught before Blizzard's error handler. Keep only a
+-- known owner, the callback stage and a validated addon source/class; never
+-- pass the error payload, frame, player name or key into the incident ledger.
+local animationLabels={
+    ["Countdown Effects"]=true,["Confrontation Effects"]=true,["Duel Result Effects"]=true,
+    ["Cinematic Camera"]=true,["Notification Effects"]=true,["Studio Preview"]=true,
+    ["Living Surfaces"]=true,["Studio Accent"]=true,["Spectator Intro"]=true,["Tournament Ceremony"]=true,
+}
+local animationStages=Set("watch loop value start immediate cleanup")
+function E.DescribeAnimationFailure(owner,stage,err)
+    owner=Enum(owner,animationLabels) or "Shared UI"
+    stage=Enum(stage,animationStages) or "unknown"
+    err=Plain(err)
+    local site,class="unavailable","callback failure"
+    if type(err)=="string" then
+        local value=err:sub(1,1800):gsub("\\","/")
+        site=Location(value)
+        local lower=value:lower()
+        if lower:find("secret",1,true) then class="secret value"
+        elseif lower:find("nil value",1,true) then class="nil value"
+        elseif lower:find("syntax error",1,true) then class="syntax error" end
+    end
+    return owner.." / "..stage.." / "..class..(site~="unavailable" and " / DuelsReimagined/"..site or "")
 end
 local actions=Set("UNKNOWN Show Hide SetPoint ClearAllPoints SetAttribute SetParent SetSize SetWidth SetHeight SetScale SetAlpha Enable Disable SetBinding SetBindingClick ClearOverrideBindings SetOverrideBinding SetOverrideBindingClick UseAction CastSpellByName CastSpellByID TargetUnit ClearTarget AssistUnit AcceptDuel CancelDuel StartDuel PickupAction PlaceAction UseItemByName UseInventoryItem InteractUnit CameraZoomIn CameraZoomOut MoveViewLeftStart MoveViewRightStart MoveViewLeftStop MoveViewRightStop")
 local function Action(v)

@@ -405,7 +405,7 @@ local function StartEdgeLighting(kind,seconds)
         u=math.max(0,math.min(1,u))
         edgeFrame:SetAlpha(alpha*u*u*(3-2*u))
         if p>=1 then edgeFrame:Hide() end
-    end)
+    end,"Countdown Effects",StopEdgeLighting)
 end
 local function Hide()
     Motion.Stop(animKey);StopEdgeLighting();root:Hide()
@@ -1035,7 +1035,7 @@ local function ShowStage(value,seconds)
         if not Settings.Get("reduceMotion") then
             local now=Now()
             local span=now and deadline and math.max(.02,deadline-now-math.max(0,(tonumber(value) or 1)-1)) or seconds
-            Motion.Value(animKey,0,1,span,function()Draw()end,"Confrontation Effects")
+            Motion.Value(animKey,0,1,span,function()Draw()end,"Confrontation Effects",function()Clear(false)end)
         end
         return
     end
@@ -1056,7 +1056,7 @@ local function ShowStage(value,seconds)
         local p=v==1 and 1 or start and now and math.max(0,math.min(1,(now-start)/span)) or v
         RenderPreset(p,fight,value)
         if v==1 then root:Hide() end
-    end,"Countdown Effects")
+    end,"Countdown Effects",function()Clear(false)end)
 end
 local Tick
 local function Arm(delay)

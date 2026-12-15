@@ -115,7 +115,7 @@ function L.Attach(surface,render,opts)
     end
     function D.Wake()
         if not Safe() then D.Stop();return end
-        if not active then Unguard(D);active=true;M.Watch(key,1/30,Tick,"Living Surfaces")end
+        if not active then Unguard(D);active=true;M.Watch(key,1/30,Tick,"Living Surfaces",D.Stop)end
     end
     function D.Show()
         if not Safe()then D.Stop();return end
