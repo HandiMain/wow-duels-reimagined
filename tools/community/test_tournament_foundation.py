@@ -34,7 +34,7 @@ class TournamentFoundation(unittest.TestCase):
         root=Path(__file__).resolve().parents[2]
         check=(root/"tools/community/check_opponent_discovery_runtime.lua").read_text()
         self.assertIn("storageTests.RunSelfTest(",check)
-        self.assertIn("sp==22 and sf==0",check)
+        self.assertIn("sp==24 and sf==0",check)
         self.assertNotIn("Competitive storage / isolated lifecycle QA",read("Core/Diagnostics.lua"))
     def test_creation_stays_local(self):
         c=read("Core/TournamentState.lua")
