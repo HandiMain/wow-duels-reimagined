@@ -229,28 +229,44 @@ local function Frame()
     function f:HookScript(k,v)self.hooks[k]=v end
     return f
 end
-local Window={frame=Frame(),footer=Frame()}
+local Window={frame=Frame(),rail=Frame()}
 local button=Frame()
 local reduced=false
 local ns={Settings={Get=function()return reduced end}}
 local active={}
 local Motion={Loop=function(key,_,fn)active[key]=fn;fn(key,0)end,Stop=function(key)active[key]=nil end}
-local painted
-local Style={FeedbackOverlay=function()
-    return {SetColors=function(_,c)painted=c end,SetAlpha=function(_,a)assert(a>=0 and a<=1)end}
-end}
+local function Region(width)
+    local r={alpha=0,width=width}
+    function r:SetAlpha(a)assert(a>=0 and a<=1);self.alpha=a end
+    function r:GetWidth()return self.width end
+    function r:ClearAllPoints()self.point=nil end
+    function r:SetPoint(...)self.point={...}end
+    return r
+end
+local visual={accent=Region(200),studioBorder=Region(200),studioSweep=Region(48),surface=Region(214)}
+local function Cleared()
+    assert(not next(active) and visual.accent.alpha==0 and visual.studioBorder.alpha==0 and visual.studioSweep.alpha==0)
+end
 """+ "local function StudioAccent"+n.split("local function StudioAccent",1)[1].split("for index, section in ipairs(sections) do",1)[0]+"""
-local refresh=StudioAccent(button,{})
-assert(not next(active))
-Window.frame.visible=true;button.visible=true;Window.frame.hooks.OnShow()
+local refresh=StudioAccent(button,visual)
+Cleared()
+Window.frame.visible=true;button.visible=true;Window.rail.visible=true;Window.frame.hooks.OnShow()
 local key,fn=next(active);assert(key)
-local gold=painted[3];fn(key,.5);assert(painted[3]>gold)
-Window.footer.hooks.OnHide();assert(not next(active))
-button.visible=false;refresh();assert(not next(active))
-button.visible=true;Window.footer.hooks.OnShow();assert(next(active))
-reduced=true;refresh();assert(not next(active))
+local rest=visual.studioBorder.alpha
+fn(key,.5)
+assert(visual.studioBorder.alpha>rest and visual.accent.alpha>0 and visual.studioSweep.alpha>0)
+local point=visual.studioSweep.point
+assert(point[4]>=0 and point[4]+visual.studioSweep.width<=visual.surface.width)
+Window.rail.visible=false;button.visible=false;Window.rail.hooks.OnHide();Cleared()
+refresh();Cleared()
+Window.rail.visible=true;button.visible=true;Window.rail.hooks.OnShow();assert(next(active))
+reduced=true;refresh();Cleared()
 reduced=false;refresh();assert(next(active))
-Window.frame.visible=false;Window.frame.hooks.OnHide();assert(not next(active))
+key,fn=next(active);reduced=true;fn(key,.35);Cleared()
+reduced=false;refresh();assert(next(active))
+button.visible=false;button.hooks.OnHide();Cleared()
+button.visible=true;button.hooks.OnShow();assert(next(active))
+Window.frame.visible=false;Window.frame.hooks.OnHide();Cleared()
 """
         result = subprocess.run([lua,"-"],input=code,text=True,capture_output=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
