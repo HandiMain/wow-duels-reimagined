@@ -102,8 +102,9 @@ class PremiumSkinTests(unittest.TestCase):
             ("UI/Community.lua", "Style.Skin(listing, C.nav"),
             ("UI/PatchNotes.lua", "Style.Skin(banner, C.nav"),
             ("UI/PatchNotes.lua", "Style.Skin(row, C.nav"),
-            ("UI/Widgets.lua", "Style.Skin(control, C.body"),
-            ("UI/Widgets.lua", "Style.Skin(popup, C.nav"),
+            ("UI/Widgets.lua", 'Style.Plate(control,"glassDropdownPanel"'),
+            ("UI/Widgets.lua", "Widgets.GlassChoiceField(control,opts.feedback)"),
+            ("UI/Widgets.lua", "Style.GlassDropdownPanel(popup,{compact=true})"),
             ("UI/BlizzardSettings.lua", 'SourceImage("LandingArena.png"')):
             self.assertIn(expected, src(p), p)
 
