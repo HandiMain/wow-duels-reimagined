@@ -28,7 +28,9 @@ class ApprovedOptionsPolishTests(unittest.TestCase):
         self.assertIn('entry.size * scale',s)
         self.assertIn('button:HookScript("OnSizeChanged"',s)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',n)
-        self.assertIn('Style.ConstrainButtonLabel(button, title, 25, 9, 9)',f)
+        self.assertIn('Style.MenuButton(button,glyph,label,{footerDock=true',f)
+        self.assertIn('function Style.FooterDockButton(',s)
+        self.assertIn('Style.ConstrainText(label,tw,th,8)',s)
         self.assertIn('Style.ConstrainButtonLabel(sub, text, 46, 10, 10)',n)
 
     def test_simplified_gold_tab_symbols_remain_native_rgba(self):
@@ -45,17 +47,16 @@ class ApprovedOptionsPolishTests(unittest.TestCase):
 
     def test_forged_corner_preserves_original_single_resize_owner(self):
         w = lua("UI/Window.lua")
-        for marker in ('DuelResizeCopper.png',
+        for marker in ('Style.FooterDockGrip(forgedCorner)',
                        'local grip = CreateFrame("Button", nil, frame)',
-                       'grip:SetSize(54, 54)',
-                       'resizeArt:SetSize(96, 96)',
+                       'grip:SetSize(36, 36)',
+                       'resizeArt:SetSize(42, 42)',
                        'frame:StartSizing("BOTTOMRIGHT")',
                        'frame:StopMovingOrSizing()',
                        'Window.CommitResize()',
                        'if button == "RightButton" then\n        if ns.InterfaceAudio then ns.InterfaceAudio.Play("confirm") end\n        Window.ResetSize()\n    end',
                        'resizeArt:SetShown(on and true or false)',
-                       'close:SetPoint("RIGHT", footer, "RIGHT", -64, 0)',
-                       'utility:SetPoint("RIGHT", footer, "RIGHT", -187, 0)'):
+                       'utility:SetAllPoints(footer)'):
             self.assertIn(marker,w)
         self.assertNotIn('ResizeGlyph.tga',w)
         self.assertNotIn('gripGlyph',w)
