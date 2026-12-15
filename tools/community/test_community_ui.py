@@ -197,7 +197,7 @@ class CommunityUITests(unittest.TestCase):
         self.assertNotIn('Chrome.PrimaryRail', navigation)
         self.assertNotIn('function Chrome.PrimaryRail', chrome)
         self.assertIn('button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)', navigation)
-        self.assertIn('button:SetSize(112, 30)', navigation)
+        self.assertIn('button:SetSize(112, 34)', navigation)
         self.assertIn('Window.utility', navigation)
         self.assertIn('button:SetPoint("TOP", Window.rail, "TOP",', navigation)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', navigation)
