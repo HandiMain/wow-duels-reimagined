@@ -27,6 +27,55 @@ class HallCompositionTests(unittest.TestCase):
             self.assertIn(token, source)
         self.assertNotIn("Place(season,hall,sx,sy,rightW,sh)", source)
 
+    def test_title_jewel_and_unranked_alpha_cleanup(self):
+        import struct
+        import zlib
+        source = self.source()
+        self.assertIn('titleJ:SetPoint("BOTTOM",heading,"TOP",0,2)', source)
+        self.assertIn("titleJ:SetTexCoord(48/128,106/128,0,1)", source)
+        data = (ADDON / "Media/Artwork/Ranks/Unranked.png").read_bytes()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        w, h, depth, color = struct.unpack_from(">IIBB", data, 16)
+        self.assertEqual((w, h, depth, color), (512, 512, 8, 6))
+        offset, compressed = 8, bytearray()
+        while offset + 12 <= len(data):
+            size = struct.unpack_from(">I", data, offset)[0]
+            if data[offset+4:offset+8] == b"IDAT":
+                compressed.extend(data[offset+8:offset+8+size])
+            offset += size + 12
+        raw = zlib.decompress(compressed)
+        stride = w*4
+        self.assertEqual(len(raw), (stride+1)*h)
+        prev = bytearray(stride)
+        rows = []
+        for y in range(h):
+            start = y*(stride+1)
+            filt = raw[start]
+            row = bytearray(raw[start+1:start+1+stride])
+            for i in range(stride):
+                a = row[i-4] if i >= 4 else 0
+                b = prev[i]
+                c = prev[i-4] if i >= 4 else 0
+                if filt == 1: v = a
+                elif filt == 2: v = b
+                elif filt == 3: v = (a+b)//2
+                elif filt == 4:
+                    p = a+b-c
+                    pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+                    v = a if pa <= pb and pa <= pc else b if pb <= pc else c
+                else:
+                    self.assertEqual(filt, 0)
+                    v = 0
+                row[i] = (row[i]+v)&255
+            rows.append(row)
+            prev = row
+        # The formerly opaque spill between the shield and plaque is gone.
+        for x, y in ((180, 370), (256, 390), (300, 390)):
+            self.assertLessEqual(rows[y][x*4+3], 12)
+        # Keep the actual shield, tip and plaque opaque.
+        for x, y in ((256, 220), (256, 370), (256, 440)):
+            self.assertGreater(rows[y][x*4+3], 200)
+
     def test_production_geometry_at_supported_sizes(self):
         lua = shutil.which("lua5.1") or shutil.which("lua") or shutil.which("texlua")
         if not lua:
