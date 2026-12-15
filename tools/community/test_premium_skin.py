@@ -95,7 +95,7 @@ class PremiumSkinTests(unittest.TestCase):
             ("UI/Window.lua", "Style.RecordsHeader(header)"),
             ("UI/Navigation.lua", 'Style.Plate(sub, "dark"'),
             ("UI/Navigation.lua", "local hover = Style.FeedbackOverlay(button"),
-            ("UI/Header.lua", "Style.Skin(searchBox, C.window"),
+            ("UI/Header.lua", "Style.RecordsCommandSearch(searchBox)"),
             ("UI/Footer.lua", "Style.MenuButton(button,glyph,label,{footerDock=true"),
             ("UI/Options.lua", 'Style.Plate(card,"studioCard"'),
             ("UI/Community.lua", "Style.Skin(panel, C.window"),
