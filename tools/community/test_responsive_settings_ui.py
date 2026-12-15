@@ -164,13 +164,15 @@ assert(not appearance.scrollOwner.shown and not previewPanel.shown)
         o=read("UI/Options.lua")
         self.assertEqual(o.count('local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)'),1)
         self.assertIn('settingsScroll:SetScrollChild(settingsBody)',o)
-        self.assertIn('BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)',o)
+        self.assertIn('g.body=CreateFrame("Frame",nil,settingsBody)',o)
+        self.assertIn('block.entries[#block.entries+1]=entry',o)
         self.assertIn('settingsBody:SetHeight(math.max(1,total))',o)
         self.assertIn('local limit=math.max(0,settingsBody:GetHeight()-settingsScroll:GetHeight())',o)
         self.assertIn('widget.optionsY=offset+y',o)
         self.assertIn('settingsBar:Refresh()',o)
         self.assertIn('page.settingsOwner or page.scrollOwner',o)
-        self.assertIn('g.button:SetPoint("TOPLEFT",appearance,"TOPLEFT",((i-1)%columns)*(bw+8),-math.floor((i-1)/columns)*(bh+8))',o)
+        self.assertIn('g.button:SetPoint("TOPLEFT",rail,"TOPLEFT",5,-(5+(i-1)*(bh+5)))',o)
+        self.assertIn('settingsCard:SetPoint("TOPLEFT",appearance,"TOPLEFT",railWidth+16,0)',o)
         self.assertIn('BindEntry(entry,block.card,settingsScroll,function()RevealGroup(g)end)',o)
         import shutil, subprocess
         lua=shutil.which("lua5.1") or shutil.which("lua")
@@ -181,23 +183,21 @@ assert(not appearance.scrollOwner.shown and not previewPanel.shown)
 for _,width in ipairs({290,370,430,700,950,1320}) do
     for _,height in ipairs({440,540,650}) do
         for _,scale in ipairs({.8,1,1.3}) do
-            local cw,bw,bh,top,ph,columns=CategoryGeometry(width,height,scale)
-            assert(bw>0 and bh>=42)
-            assert(columns==2 or columns==4)
-            assert(math.abs(columns*bw+(columns-1)*8-cw)<.001)
-            assert(top==math.ceil(4/columns)*bh+(math.ceil(4/columns)-1)*8+12)
-            local _,_,_,retailTop,retailHeight=CategoryGeometry(width,height,scale,5)
-            assert(retailTop==math.ceil(5/columns)*bh+(math.ceil(5/columns)-1)*8+12)
-            assert(retailHeight>=130)
-            if width==1320 then assert(columns==4) end
-            if width==290 then assert(columns==2) end
-            assert(ph>=130)
-            assert(top+ph+3==height)
+            for _,count in ipairs({3,4}) do
+                local cw,rail,bh,hero,ph=CategoryGeometry(width,height,scale,count)
+                assert(rail>0 and rail<=cw*.34 and rail<=246)
+                assert(cw-rail-16>0 and rail-10>0)
+                assert(bh>=57 and hero>=106)
+                assert(ph>=hero+150 and ph>=count*(bh+5)+18 and ph>=height-4)
+                -- Every category button fits on the rail, and scroll room
+                -- extends rather than clipping the final row.
+                assert(5+(count-1)*(bh+5)+bh<=ph-10)
+            end
         end
     end
 end
-local _,_,_,top,ph=CategoryGeometry(260,180,1.3)
-assert(ph==130 and top+ph+3>180)
+local _,rail,bh,hero,ph=CategoryGeometry(260,180,1.3,4)
+assert(rail>0 and bh>=57 and ph>=hero+150 and ph+3>180)
 """
         subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
 
@@ -212,7 +212,7 @@ assert(ph==130 and top+ph+3>180)
         self.assertIn('row:SetAvailable(enabled)',o)
         self.assertIn('RegisterOption("spectatorCardSpacing"',o)
         self.assertIn('RegisterOption("spectatorScoreScale"',o)
-        self.assertIn('local entries={E(card.enabledRow),E(card.introRow),E(card.scaleRow),E(card.spacingRow),E(card.scoreRow)}',o)
+        self.assertIn('local entries={Sub(card,"War Games"),E(card.enabledRow),E(card.introRow),E(card.scaleRow),E(card.spacingRow),E(card.scoreRow)}',o)
         self.assertIn('ns.SpectatorPreview.ShowOptions()',o)
         self.assertIn('if g.name~="War Games" and ns.SpectatorPreview then ns.SpectatorPreview.StopOptions() end',o)
         self.assertIn('if ns.SpectatorPreview then ns.SpectatorPreview.StopOptions() end',o)

@@ -34,7 +34,10 @@ class FlatDarkOptionsHeaderTests(unittest.TestCase):
         win=(ROOT/"UI/Window.lua").read_text(encoding="utf-8")
         self.assertIn('cardBody = { path=PLATE_ATLAS',style)
         self.assertIn('DuelTabIcons.tga',nav)
-        self.assertIn('DuelResizeCopper.png',win)
+        self.assertIn('Style.FooterDockGrip(forgedCorner)',win)
+        self.assertIn('Style.FooterDockGrip(gripGlow)',win)
+        self.assertIn('Style.FooterDockGrip(gripPress)',win)
+        self.assertNotIn('DuelResizeCopper.png',win)
 
 if __name__=="__main__":
     unittest.main()
