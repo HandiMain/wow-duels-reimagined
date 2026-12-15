@@ -64,6 +64,43 @@ jobs:
           python3 tools/community/inventory_localization.py --output "$RUNNER_TEMP/duels-release-evidence/localization-candidates.tsv" --artwork "$RUNNER_TEMP/duels-release-evidence/localization-artwork.tsv" --summary "$RUNNER_TEMP/duels-release-evidence/localization-inventory.json" --worklist "$RUNNER_TEMP/duels-release-evidence/localization-worklist.tsv"
           python3 tools/community/preflight.py "${args[@]}" --evidence-dir "$RUNNER_TEMP/duels-release-evidence" 2>&1 | tee "$RUNNER_TEMP/duels-release-evidence/preflight.log"
 
+      - name: Refresh verified credits from GitHub
+        if: ${{ success() }}
+        env:
+          GITHUB_REPOSITORY: HandiMain/wow-duels-reimagined
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/community/generate_credits.py
+
+      - name: Verify and commit changed credits to develop
+        run: |
+          set -euo pipefail
+          git fetch origin develop
+          validated_sha="$(git rev-parse HEAD)"
+          if [[ "$validated_sha" != "$(git rev-parse origin/develop)" ]]; then
+            echo "Validated commit is no longer develop HEAD; do not write credits from it."
+            exit 0
+          fi
+          if git diff --quiet -- addon/DuelsReimagined/Community/Credits.lua; then
+            echo 'No new verified credits.'
+            exit 0
+          fi
+          python3 tools/community/test_competitive_manifest.py
+          python3 tools/community/test_build_identity.py --write
+          python3 tools/community/test_build_identity.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- addon/DuelsReimagined/Community/Credits.lua addon/DuelsReimagined/Core/BuildIdentity.lua
+          git commit -m 'Refresh verified community credits and build identity'
+          evidence_dir="$RUNNER_TEMP/duels-release-evidence/credits-candidate"
+          mkdir -p "$evidence_dir"
+          python3 tools/community/preflight.py --baseline-ref "$validated_sha" --evidence-dir "$evidence_dir" 2>&1 | tee "$evidence_dir/preflight.log"
+          git fetch origin develop
+          if [[ "$validated_sha" != "$(git rev-parse origin/develop)" ]]; then
+            echo 'Develop changed during candidate verification; do not push credits.'
+            exit 0
+          fi
+          git push origin HEAD:develop
+
       - name: Retain exact-build verification evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -72,27 +109,3 @@ jobs:
           path: ${{ runner.temp }}/duels-release-evidence/
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Refresh verified credits from GitHub
-        if: ${{ success() }}
-        env:
-          GITHUB_REPOSITORY: HandiMain/wow-duels-reimagined
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/community/generate_credits.py
-
-      - name: Commit changed credits only to develop
-        run: |
-          git fetch origin develop
-          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/develop)" ]]; then
-            echo "Validated commit is no longer develop HEAD; do not write credits from it."
-            exit 0
-          fi
-          if git diff --quiet -- addon/DuelsReimagined/Community/Credits.lua; then
-            echo 'No new verified credits.'
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- addon/DuelsReimagined/Community/Credits.lua
-          git commit -m 'Refresh verified community credits'
-          git push origin HEAD:develop
