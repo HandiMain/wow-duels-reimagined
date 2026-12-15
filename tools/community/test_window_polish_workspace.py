@@ -49,13 +49,13 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
 
     def test_compact_back_is_in_footer_with_real_close_anchor(self):
         nav, win = read("UI/Navigation.lua"), read("UI/Window.lua")
-        self.assertIn('Style.Action(Window.content, L("Back"), "footer", {', nav)
-        self.assertIn('backButton:SetSize(60, 24)', nav)
+        self.assertIn('backButton = Style.BackButton(Window.content, L("Back"))', nav)
+        self.assertIn('b:SetSize(64,27)', read("UI/Style.lua"))
         self.assertIn('backButton:SetPoint("TOPRIGHT", Window.content, "TOPRIGHT", -24, -25)', nav)
         self.assertIn('ns.Tooltips.Bind(backButton', nav)
         self.assertNotIn('Style.Action(Window.rail, "Back")', nav)
-        self.assertIn('close:SetSize(105, 30)', win)
-        self.assertIn('Window.closeButton = close', win)
+        self.assertIn('b:SetSize(36,36)', read("UI/Header.lua"))
+        self.assertIn('Window.closeButton = close', read("UI/Header.lua"))
         self.assertIn('backButton:SetShown(can or (page and (page.competitive or page.achievements or page.tournament)) or false)', nav)
         self.assertIn('ns.Search.Register("navigation:back", "Back", "Navigation",', nav)
 
