@@ -262,7 +262,7 @@ do
     U.Show(nil);assert(scheduled[2].cancelled,"hidden page cancels queued repaint")
     scheduled[2].fn();assert(U.dataDirty,"obsolete callback must not consume dirty state")
     U.Show("overview");assert(not U.dataDirty and HasText("0 / 5 placement matches"))
-    local hall=assert(registeredPages["Competitive / Welcome to the Hall"])
+    local hall=assert(registeredPages["Competitive / The Hall"])
     local render=hall.Render;local paints=0
     hall.Render=function(...)paints=paints+1;return render(...)end
     for _=1,100 do hall.scripts.OnSizeChanged(hall) end
@@ -277,7 +277,7 @@ do
     print("H27 competitive real-page mock: PASS (batch, hide, stale callback, fresh reopen)")
 end
 do
-    local hall=assert(registeredPages["Competitive / Welcome to the Hall"])
+    local hall=assert(registeredPages["Competitive / The Hall"])
     local placement,season,stats,recent,ladder
     for _,f in ipairs(frames) do
         if f:IsVisible() then
@@ -805,7 +805,7 @@ do
         return originalSettings and originalSettings.Get and originalSettings.Get(k)
     end}
     assert(T.Register("ltLT",{
-        ["Welcome to the Hall"]="Bandomoji salė",
+        ["The Hall"]="Bandomoji salė",
         ["%s placement matches"]="Bandomosios dvikovos: %s",
         ["Unique opponents: %d / %d"]="Varžovai: %d / %d",
         ["Ranked"]="Reitinginė",
