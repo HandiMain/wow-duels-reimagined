@@ -10,12 +10,12 @@ class UtilityRailTests(unittest.TestCase):
         w, n = read("UI/Window.lua"), read("UI/Navigation.lua")
         for token in (
             'local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }',
-            'local railButtons, primaryButtons, subButtons = {}, {}, {}',
+            'local railButtons, primaryButtons, lowerRailButtons, subButtons = {}, {}, {}, {}',
             'local parent = isPrimary and Window.rail or Window.utility',
-            'local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68',
+            'local HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54',
             'button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)',
-            'button:SetSize(112, 30)',
-            'offset = offset + width + (i < #utilityButtons and gap or 0)',
+            'button:SetSize(112, 34)',
+            'Window.footerDestinations[section.key]=button',
             'sub:SetSize(174, 35)',
             'local showTabs=visibleCount > 1 and section.key ~= "patchnotes" and not page.competitive and not page.combatReview',
             'local function FitTabs(self, width)',
@@ -23,7 +23,7 @@ class UtilityRailTests(unittest.TestCase):
         ):
             self.assertIn(token, n)
         self.assertIn('Window.utility = utility', w)
-        self.assertIn('utility:SetPoint("RIGHT", footer, "RIGHT", -187, 0)', w)
+        self.assertIn('utility:SetAllPoints(footer)', w)
         self.assertIn('nav:SetPoint("TOPLEFT", content, "TOPLEFT", 22, -83)', w)
         self.assertIn('main:SetPoint("TOPLEFT", rail, "TOPRIGHT", 0, 0)', w)
         self.assertNotIn('nav:SetWidth(210)', w)
@@ -32,9 +32,10 @@ class UtilityRailTests(unittest.TestCase):
         n = read("UI/Navigation.lua")
         for key in ('community','patchnotes','options'):
             self.assertIn('key = "' + key + '"', n)
-        self.assertIn('if isPrimary then\n        item.key=section.key;primaryButtons[#primaryButtons + 1] = item', n)
-        self.assertIn('item.button:SetPoint("TOP",self,"TOP",0,-top)', n)
-        self.assertIn('item:SetPoint("LEFT", Window.utility, "LEFT",', n)
+        self.assertIn('local group=isLower and lowerRailButtons or primaryButtons', n)
+        self.assertIn('group[#group+1]=item', n)
+        self.assertIn('item.button:SetPoint("CENTER",self,"TOP",0,-(first+(i-1)*pitch))', n)
+        self.assertIn('button:SetPoint("LEFT",footer,"LEFT",cursor,0)', read("UI/Footer.lua"))
         self.assertNotIn('button:SetSize(90, 90)', n)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
