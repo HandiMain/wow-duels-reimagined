@@ -718,57 +718,8 @@ local function Retain(rows)
     for i=2,#rows do if selected[i] then kept[#kept+1]=rows[i] end end
     return kept,omitted
 end
-function E.Collect(report,previous)
-    local startedWork=Call(debugprofilestop)
-    local out={HEADER}
-    local seen={}
-    local omitted=0
-    local function Add(line)
-        if seen[line] then return end
-        if ValidLine(line) then
-            seen[line]=true;out[#out+1]=line
-        else omitted=math.min(1000000000,omitted+1) end
-    end
-    local A=ns.DiagnosticAudit
-    local capture=Enum(Call(A and A.CaptureState),captureStates) or "unknown"
-    local build=ns.BuildIdentity and Plain(ns.BuildIdentity.sourceFingerprint)
-    if type(build)~="string" or not ValidBuild(build) then build="unavailable" end
-    Add("Build evidence | "..build.." | "..phase.." | "..capture)
-    Add("Error coverage | "..capture)
-    local camera,name="unknown","none"
-    if ns.DuelResult and type(ns.DuelResult.CameraCompatibility)=="function" then
-        local ok,state,addon=pcall(ns.DuelResult.CameraCompatibility)
-        state,addon=Plain(state),Plain(addon)
-        if ok and type(state)=="string" and type(addon)=="string" and ValidLine("Camera compatibility | "..state.." | "..addon) then
-            camera,name=state,addon
-        end
-    end
-    Add("Camera compatibility | "..camera.." | "..name)
-    local D=ns.Diagnostics
-    local rows=Call(D and D.GetOwnershipEvidence)
-    local missing={}
-    if type(rows)=="table" then
-        for _,v in ipairs(rows)do
-            if type(v)=="table" and ValidOwner(v.kind,v.key) then
-                Add("Owner | "..v.kind.." | "..v.key)
-                if v.kind~="unexpected_owner" then missing[v.key:match("^([%w_]+)")]=true end
-            end
-        end
-    end
-    for _,owner in ipairs(SortedKeys(dependencies))do
-        for _,required in ipairs(dependencies[owner])do
-            if missing[required] then Add("Dependency candidate | "..owner.." | "..required) end
-        end
-    end
-    -- Preserve incident summaries ahead of optional context and snapshots.
-    for _,v in ipairs(errors)do Add(table.concat({"Error",v.kind,v.class,v.phase,v.site,v.count,v.first,v.last}," | ")) end
-    for i=#errors,1,-1 do
-        local v=errors[i]
-        Add(table.concat({"Incident context",v.first,v.combat,v.firstTime,v.lastTime,v.action,v.previousEvent}," | "))
-        Add(table.concat({"Incident sites",v.first,v.sites}," | "))
-        Add(table.concat({"Incident activity",v.first,v.activity}," | "))
-    end
-    Add("Evidence units: incident/session times ms; numeric preferences and UI scale thousandths; cached error context unknown.")
+-- Collect bounded environment and preference sections in report order.
+local function CollectEnvironment(Add)
     local function Env(k,v)
         if not EnvironmentValid(k,v) then v="unknown" end
         Add("Environment | "..k.." | "..v)
@@ -800,6 +751,9 @@ function E.Collect(report,previous)
         local ok,_,_,id=pcall(UnitClass,"player");Metric("class_id",ok and id or nil)
     else Metric("class_id") end
     Metric("level",Call(UnitLevel,"player"))
+end
+
+local function CollectPreferences(Add)
     local prefs=ns.Settings
     local audit=Call(prefs and prefs.GetDiagnosticPreferenceAudit)
     if type(audit)=="table" then
@@ -858,6 +812,61 @@ function E.Collect(report,previous)
             end
         end
     end
+end
+
+function E.Collect(report,previous)
+    local startedWork=Call(debugprofilestop)
+    local out={HEADER}
+    local seen={}
+    local omitted=0
+    local function Add(line)
+        if seen[line] then return end
+        if ValidLine(line) then
+            seen[line]=true;out[#out+1]=line
+        else omitted=math.min(1000000000,omitted+1) end
+    end
+    local A=ns.DiagnosticAudit
+    local capture=Enum(Call(A and A.CaptureState),captureStates) or "unknown"
+    local build=ns.BuildIdentity and Plain(ns.BuildIdentity.sourceFingerprint)
+    if type(build)~="string" or not ValidBuild(build) then build="unavailable" end
+    Add("Build evidence | "..build.." | "..phase.." | "..capture)
+    Add("Error coverage | "..capture)
+    local camera,name="unknown","none"
+    if ns.DuelResult and type(ns.DuelResult.CameraCompatibility)=="function" then
+        local ok,state,addon=pcall(ns.DuelResult.CameraCompatibility)
+        state,addon=Plain(state),Plain(addon)
+        if ok and type(state)=="string" and type(addon)=="string" and ValidLine("Camera compatibility | "..state.." | "..addon) then
+            camera,name=state,addon
+        end
+    end
+    Add("Camera compatibility | "..camera.." | "..name)
+    local D=ns.Diagnostics
+    local rows=Call(D and D.GetOwnershipEvidence)
+    local missing={}
+    if type(rows)=="table" then
+        for _,v in ipairs(rows)do
+            if type(v)=="table" and ValidOwner(v.kind,v.key) then
+                Add("Owner | "..v.kind.." | "..v.key)
+                if v.kind~="unexpected_owner" then missing[v.key:match("^([%w_]+)")]=true end
+            end
+        end
+    end
+    for _,owner in ipairs(SortedKeys(dependencies))do
+        for _,required in ipairs(dependencies[owner])do
+            if missing[required] then Add("Dependency candidate | "..owner.." | "..required) end
+        end
+    end
+    -- Preserve incident summaries ahead of optional context and snapshots.
+    for _,v in ipairs(errors)do Add(table.concat({"Error",v.kind,v.class,v.phase,v.site,v.count,v.first,v.last}," | ")) end
+    for i=#errors,1,-1 do
+        local v=errors[i]
+        Add(table.concat({"Incident context",v.first,v.combat,v.firstTime,v.lastTime,v.action,v.previousEvent}," | "))
+        Add(table.concat({"Incident sites",v.first,v.sites}," | "))
+        Add(table.concat({"Incident activity",v.first,v.activity}," | "))
+    end
+    Add("Evidence units: incident/session times ms; numeric preferences and UI scale thousandths; cached error context unknown.")
+    CollectEnvironment(Add)
+    CollectPreferences(Add)
     local L=ns.Localization
     local loc=Call(L and L.GetDiagnosticSummary)
     if type(loc)=="table" and languages[loc.locale] and languages[loc.handbook] and Int(loc.catalog,0,1000000) and Int(loc.formatMismatch,0,loc.catalog) and Int(loc.formatFallbacks,0,1000000) then
