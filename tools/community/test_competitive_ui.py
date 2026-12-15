@@ -12,8 +12,10 @@ class CompetitiveUI(unittest.TestCase):
         self.assertLess(n.index('key = "review"'),n.index('key = "achievements"'))
         self.assertLess(n.index('key = "achievements"'),n.index('key = "tournaments"'))
         self.assertLess(n.index('key = "achievements"'),n.index('key = "wargames"'))
-        self.assertIn('if item.key=="wargames" then',n)
-        self.assertIn('top=top+21',n)
+        self.assertIn('if section.key == "wargames" then return ns.Client.IsRetail() end',n)
+        self.assertIn('if section.key == "wargames" and not ns.Client.IsRetail() then return end',n)
+        self.assertIn('local pitch=h*.060',n)
+        self.assertIn('if key=="wargames" or key=="studio" then divider:Hide() end',read("UI/Style.lua"))
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',n)
         self.assertNotIn('{ key = "profile", label = "Player Profile"',n)
         self.assertNotIn('CompetitiveUI.Plaque',n)
@@ -35,7 +37,7 @@ class CompetitiveUI(unittest.TestCase):
         self.assertNotIn("DuelCompetitiveAtlas.png",read("UI/Tooltips.lua"))
     def test_navigation_keeps_shared_owner_and_deferred_review_gate(self):
         n=read("UI/Navigation.lua")
-        self.assertIn('local menuOpts={primary=isPrimary,selectionGlow=true}',n)
+        self.assertIn('local menuOpts={primary=isPrimary,selectionGlow=true,recordsSidebar=isPrimary,footerDock=not isPrimary}',n)
         self.assertIn('local visual=Style.MenuButton(button, section.key, section.label, menuOpts)',n)
         self.assertIn('if not ns.CombatReviewPage then',n)
         self.assertIn('if sections[i].key == "review" then table.remove(sections, i) end',n)
@@ -102,8 +104,8 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn("PanelFadeMask.png",read("UI/Style.lua"))
         for token in ("DuelPlacementEffects.png",
                       "Placement(d,p,d.current,true)","Unique opponents: ",
-                      "M.Value(placementPanel,0,1,.78","StopPlacementEffects()",
-                      "hall:HookScript(\"OnHide\"","progress.total/5",
+                      "M.Fade(s.fill,1,.28)","M.Stop(s.fill,1);s.fill:Hide()",
+                      "hall:HookScript(\"OnHide\"","placement.total/5",
                       "1-fraction,1","p.rank.provisional"):
             self.assertIn(token,ui)
         self.assertNotIn("local placementBars={}",ui)
