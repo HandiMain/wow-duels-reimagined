@@ -431,15 +431,8 @@ local function Pose(m,p)
     end
 end
 
-local function Paint(m)
-    local content=ns.NotificationContent
-    local record=m.kind=="record"
-    local ranked=m.kind=="promotion"
-    local qualified=m.kind=="tournament" and m.advancement~=nil
-    local rankFrame=ranked or record or qualified
-    local achieved=m.kind=="achievement"
-    local warned=m.kind=="warning"
-    local tournament=m.kind=="tournament"
+-- Visibility is shared by the same live and preview view; leave content and motion separate.
+local function PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned,tournament)
     for _,region in ipairs({ornamentLeft,ornamentRight,emblem,category,heading,description,updateAction,updateDismiss,closeText}) do
         Visible(region,not rankFrame and not achieved and not warned)
     end
@@ -451,6 +444,18 @@ local function Paint(m)
     Visible(qualification,qualified);Visible(qualTitle,qualified);Visible(qualRound,qualified)
     for _,region in ipairs({rankArt,congrats,newRank,transition,ratingGain}) do Visible(region,ranked) end
     for _,region in ipairs({recordIcon,recordArrow,recordTitle,recordOld,recordNew,recordExtra}) do Visible(region,record) end
+end
+
+local function Paint(m)
+    local content=ns.NotificationContent
+    local record=m.kind=="record"
+    local ranked=m.kind=="promotion"
+    local qualified=m.kind=="tournament" and m.advancement~=nil
+    local rankFrame=ranked or record or qualified
+    local achieved=m.kind=="achievement"
+    local warned=m.kind=="warning"
+    local tournament=m.kind=="tournament"
+    PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned,tournament)
     if qualified then
         ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
         Position(close,panel,WIDTH-29,8,23,23)
