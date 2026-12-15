@@ -681,9 +681,24 @@ hall.dataLabel:Hide()
 -- The scene extends to the content edge, not the padded page rectangle.
 if hall.SetClipsChildren then hall:SetClipsChildren(false) end
 local function Art(parent,key,layer,level) return S.InfoArt(parent,key,layer,level) end
-local rankScenes={[0]=Art(hall,"TrainingRoom","BACKGROUND",-5)}
+local rankScene=Art(hall,"TrainingRoom","BACKGROUND",-5)
+local sceneRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\Hall\\"
+local rankScenes={[0]="TrainingRoom.png","HallAspirant.png","HallContender.png",
+    "HallVeteran.png","HallDuelist.png","HallMaster.png","HallGrandmaster.png"}
 local fallback=CreateFrame("Frame",nil,hall);fallback:SetFrameLevel(hall:GetFrameLevel())
 if S.Atmosphere then S.Atmosphere(fallback,"leaderboard",{top=0,inset=0,alpha=.50,tint=.90,integrated=true}) end
+local lastSceneSlot=0
+-- Six approved scenes use the original 1672x941 pixels centered in a
+-- 2048x1024 canvas. Keep the already-approved Unranked treatment unchanged.
+local function HallSceneUV(w,h)
+    local u,v=0,0
+    local source=1672/941
+    local target=math.max(1,w)/math.max(1,h)
+    if target>source then v=(1-source/target)/2
+    else u=(1-target/source)/2 end
+    return (188+u*1672)/2048,(188+(1-u)*1672)/2048,
+        (41+v*941)/1024,(41+(1-v)*941)/1024
+end
 -- Approved Hall composition: independent side cards and a shared central rank stack.
 -- Geometry is independent of the displayed rank, season and match data.
 local function HallGeometry(w,h)
@@ -802,20 +817,53 @@ for i,tier in ipairs(tiers) do
     if ns.Tooltips then ns.Tooltips.Bind(f,function()
         return {title=L(tier.name),detail=tier.minimum and F("%d Rating",tier.minimum) or L("Placement Matches"),rankBadge=ranks[tier.name] or 0}
     end) end
+    local slot=ranks[tier.name] or 0
+    f:SetScript("OnMouseUp",function(_,button)
+        if mock and button=="LeftButton" then U.SetHallPreviewRank(slot) end
+    end)
     tierCells[i]={f=f,icon=icon,title=title,light=light,tier=tier}
 end
--- All temporary data is page-local and presentation-only. Never call the
--- storage/replay/peer services with it and never publish simulated matches.
+-- Hall-only development preview. No SavedVariables, detector, peer, event
+-- or notification calls. These fixed rating steps are NOT the Elo engine.
+local function NewHallMock(r,minimum)
+    local ranked=minimum~=nil
+    local rating=ranked and math.max(r.START,minimum) or r.START
+    return {rating=rating,credit=ranked and r.PLACEMENT_CREDIT or 0,
+        rivalCount=ranked and r.MIN_RIVALS or 0,peakRating=ranked and rating or nil,
+        stats={wins=0,losses=0},matches={},played=0}
+end
+local function ApplyHallMockResult(r,state,won,asOf)
+    local ranked=not r.Rank(state.rating,state.credit,state.rivalCount).provisional
+    local before=state.rating
+    state.played=state.played+1
+    state.credit=math.min(r.PLACEMENT_CREDIT,state.credit+4)
+    state.rivalCount=math.min(r.MIN_RIVALS,state.rivalCount+1)
+    if ranked then state.rating=math.max(0,math.min(1000000000,before+(won and 100 or -100))) end
+    local st=state.stats
+    if won then st.wins=st.wins+1;st.signedStreak=math.max(0,st.signedStreak or 0)+1
+    else st.losses=st.losses+1;st.signedStreak=math.min(0,st.signedStreak or 0)-1 end
+    st.winRate=st.wins/(st.wins+st.losses)
+    if not r.Rank(state.rating,state.credit,state.rivalCount).provisional then
+        state.peakRating=math.max(state.peakRating or 0,state.rating)
+    end
+    local names={"Thalorin","Mirethas","Kaelrun","Eryndor","Veyra"}
+    local classes={"MAGE","WARRIOR","ROGUE","PALADIN","HUNTER"}
+    local i=(state.played-1)%#names+1
+    local item={identity={name=names[i],class=classes[i]},category="Ranked",
+        kind="standard",outcome=won and "won" or "lost",time=asOf,duration=60}
+    if ranked then item.before=before;item.after=state.rating;item.delta=state.rating-before end
+    table.insert(state.matches,1,item)
+    if #state.matches>5 then table.remove(state.matches) end
+end
 local function Fixture(real)
     local asOf=real.asOf or 1796817600
     local r=ns.SeasonRules
-    local sample={scope="SIMULATED",current=1,asOf=asOf,epoch=asOf-r.DURATION+27*86400+12*3600,me="hall-preview",personal={wins=7,losses=4,winRate=7/11,signedStreak=2},matches={},view={}}
-    local p={rank=r.Rank(1040,12,2),credit=12,rivalCount=2,stats=sample.personal}
+    local rank=r.Rank(mock.rating,mock.credit,mock.rivalCount)
+    local sample={scope="SIMULATED",current=1,asOf=asOf,epoch=asOf-r.DURATION+27*86400+12*3600,
+        me="hall-preview",personal=mock.stats,matches=mock.matches,view={}}
+    local p={rank=rank,credit=mock.credit,rivalCount=mock.rivalCount,stats=mock.stats,
+        rating=not rank.provisional and mock.rating or nil,peakRating=mock.peakRating}
     function sample.view.ProfileSummary()return p end
-    local names={"Thalorin","Mirethas","Kaelrun","Thalorin","Mirethas"}
-    local classes={"MAGE","WARRIOR","ROGUE","MAGE","WARRIOR"}
-    local outcomes={"won","won","lost","won","lost"}
-    for i=1,5 do sample.matches[i]={identity={name=names[i],class=classes[i]},category=i<=3 and "Ranked" or "Unranked",kind="standard",outcome=outcomes[i],time=asOf-(i*6-4)*60,duration=60+i*9} end
     return sample
 end
 local function RelativeTime(d,item)
@@ -827,7 +875,28 @@ local function RelativeTime(d,item)
 end
 function U.ToggleHallPreview()
     if not hall:IsVisible() then return false end
-    mock=not mock;if mock then hall.Render() else U.Refresh() end;return true
+    if mock then mock=false;U.Refresh()
+    else mock=NewHallMock(ns.SeasonRules);hall.Render() end
+    return true
+end
+function U.SetHallPreviewRank(slot)
+    if not mock or not hall:IsVisible() or not tiers[slot+1] then return false end
+    local tier=tiers[slot+1]
+    mock=NewHallMock(ns.SeasonRules,tier.minimum)
+    lastPlacementKey,lastCredit=nil,nil
+    hall.Render()
+    return true
+end
+function U.HallPreviewResult(won)
+    if not mock or not hall:IsVisible() or type(won)~="boolean" then return false end
+    local live=Data()
+    if not live then return false end
+    ApplyHallMockResult(ns.SeasonRules,mock,won,live.asOf or 1796817600)
+    hall.Render()
+    return true
+end
+function U.ResetHallPreview()
+    return U.SetHallPreviewRank(0)
 end
 hall:HookScript("OnHide",function()
     mock=false;lastPlacementKey,lastCredit=nil,nil
@@ -835,13 +904,21 @@ hall:HookScript("OnHide",function()
 end)
 local function RenderHero(d,p,rank,currentSlot,w,h,g)
     local topH,rightW,cx=g.topH,g.rightW,g.cx
-    -- One layout for every tier. The future rank-specific scene registry
-    -- uses the same scene region. Only the approved Unranked artwork exists.
-    for slot,scene in pairs(rankScenes) do
-        scene:ClearAllPoints();scene:SetPoint("TOPLEFT",hall,"TOPLEFT",-22,17);scene:SetSize(w+44,topH+17)
-        scene:SetShown(slot==currentSlot)
+    -- One texture and one geometry owner. A source-only checkout retains
+    -- the previous fallback until the complete artwork pack is installed.
+    local sceneSlot=(currentSlot==0 or ns.HallRankArtworkInstalled==true) and rankScenes[currentSlot] and currentSlot or nil
+    rankScene:ClearAllPoints();rankScene:SetPoint("TOPLEFT",hall,"TOPLEFT",-22,17)
+    rankScene:SetSize(w+44,topH+17)
+    if sceneSlot~=nil then
+        if lastSceneSlot~=sceneSlot then
+            rankScene:SetTexture(sceneRoot..rankScenes[sceneSlot])
+            lastSceneSlot=sceneSlot
+        end
+        if sceneSlot==0 then rankScene:SetTexCoord(0,1,0,1)
+        else rankScene:SetTexCoord(HallSceneUV(w+44,topH+17)) end
     end
-    Place(fallback,hall,0,0,w,topH);fallback:SetShown(rankScenes[currentSlot]==nil)
+    rankScene:SetShown(sceneSlot~=nil)
+    Place(fallback,hall,0,0,w,topH);fallback:SetShown(sceneSlot==nil)
     -- Every hero element shares the approved scene center, including its
     -- title ornaments, rank art and placement tracker.
     local titleBoxW=math.min(w*.50,g.heroW*.98)
@@ -959,8 +1036,8 @@ local function RenderBottom(d,w,g,currentSlot)
             if item.outcome=="won" then result=L("Victory") elseif item.outcome=="lost" then result=L("Defeat") end
             Place(row.cols[1],row,rw*.43,0,rw*.20,rowH);Set(row.cols[1],result,color)
             Place(row.cols[2],row,rw*.63,0,rw*.21,rowH)
-            local confirmed=item.confirmed and item.category=="Ranked" and item.after~=nil
-            Set(row.cols[2],confirmed and (Number(item.after).." ("..Delta(item.delta)..")") or L(item.category or "Unranked"),confirmed and (item.delta and item.delta>=0 and GREEN or RED) or C.muted)
+            local hasRating=(mock or item.confirmed) and item.category=="Ranked" and item.after~=nil
+            Set(row.cols[2],hasRating and (Number(item.after).." ("..Delta(item.delta)..")") or L(item.category or "Unranked"),hasRating and (item.delta and item.delta>=0 and GREEN or RED) or C.muted)
             Place(row.cols[3],row,rw*.84,0,rw*.16,rowH);Set(row.cols[3],RelativeTime(d,item),C.muted)
             if S.ConstrainText then S.ConstrainText(row.name,math.max(1,rw*.43-32),rowH,9);for j,col in ipairs(row.cols) do S.ConstrainText(col,rw*({.20,.21,.16})[j],rowH,8) end end
         end
