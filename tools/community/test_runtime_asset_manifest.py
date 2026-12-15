@@ -202,6 +202,10 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             elif relative == "Core/DeveloperEvidence.lua":
                 body = body.replace('local integrationKeys=Set("DynamicCam Cinematic EllesmereUI HorizonSuite ConsolePort BugGrabber BugSack ElvUI WeakAuras Details Plater OmniCD OmniCC Bartender4 Dominos ShadowedUnitFrames PitBull4 MoveAnything EditModeExpanded BigWigs DBM-Core Leatrix_Plus Narcissus Polestar")',
                                     'local integrationKeys=Set("Diagnostic provider IDs")')
+            elif relative == "Core/AbilityKnowledge.lua":
+                # Preserve exact provenance metadata used to date researched spell IDs.
+                body = body.replace('"Polestar 0.4.5 ClassSpells.lua; Forever rank research"', '"Spell source"')
+                body = body.replace('source:find("Polestar 0.4.5",1,true)', 'source:find("Spell source",1,true)')
             for obsolete in ("Polestar", "BurstFX", "Narcissus", "Horizon",
                              "First Concept", "CommunityConcept"):
                 if obsolete == "Horizon":
