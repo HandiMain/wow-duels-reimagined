@@ -51,7 +51,7 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("local selected,hover=Relief(0),Relief(1,true)",style)
         self.assertIn("flashFactory=function() return Relief(2,true) end",style)
         self.assertIn("local function Relief(level,edgeOnly)",style)
-        self.assertIn("Motion.Loop(key,4,Paint)",nav)
+        self.assertIn("Motion.Loop(key,4,Paint,\"Studio Accent\",Stop)",nav)
         self.assertIn("accent:SetAlpha(0);border:SetAlpha(0);sweep:SetAlpha(0)",nav)
         self.assertIn("local pitch=h*.060",nav)
         self.assertNotIn("railArt:SetHeight",nav)
