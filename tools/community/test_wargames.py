@@ -131,7 +131,7 @@ class WarGamesTests(unittest.TestCase):
     def test_same_sized_primary_skin_reuses_existing_art(self):
         nav=src("UI/Navigation.lua")
         style=src("UI/Style.lua")
-        self.assertIn("HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 166, 68",nav)
+        self.assertIn("HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT = 214, 54",nav)
         self.assertIn('button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)',nav)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',nav)
         self.assertIn('wargames={263,67,114,47}',style)
