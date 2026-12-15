@@ -87,14 +87,17 @@ end
 local function Available()
     return P.CanCommunicate() and ns.Communication.IsAvailable()
 end
+function P.GetDuelMode()
+    return intent and ((intent.mode=="P" or intent.practice) and "Unranked" or
+        (intent.reason=="candidate" and "Ranked candidate" or "Awaiting agreement")) or nil
+end
 function P.GetSnapshot()
     return {scope="LOCAL",state=status,rankEligible=false,
         localRecording=initialized and Store.LocalRecordingEnabled(),
         peerEnabled=P.CanCommunicate(),peerState=match and match.phase,
         syncState=catchup and catchup.GetStatus().state,completeness="unknown",
         integrityReview=P.CanCommunicate() and integrityReview and node and integrityReview.Snapshot(node.GetEvidenceRevision(),Now()) or nil,
-        preferredMode=P.GetPreferredMode(),duelMode=intent and ((intent.mode=="P" or intent.practice) and "Unranked" or
-            (intent.reason=="candidate" and "Ranked candidate" or "Awaiting agreement")) or nil,
+        preferredMode=P.GetPreferredMode(),duelMode=P.GetDuelMode(),
         duelReason=intent and intent.reason}
 end
 function P.GetDiagnosticResources()

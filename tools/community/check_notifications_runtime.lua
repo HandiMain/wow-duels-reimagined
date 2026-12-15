@@ -83,7 +83,7 @@ local ns={
     DuelHUD={GetNotificationAnchor=function()return hud end,
         GetRegularNotificationAnchor=function()return hud end,GetNotificationScale=function()return hud:GetScale() end,
         IsTournamentHUDActive=function()return false end,IsSwitchingNotificationAnchor=function()return false end},
-    DuelDetection={GetSnapshot=function()return {state=duel} end,
+    DuelDetection={GetState=function()return duel end,GetSnapshot=function()return {state=duel} end,
         Subscribe=function(fn)dc=fn;return function()end end},
     Presence={Subscribe=function(fn)pc=fn;return function()end end,
         GetSnapshot=function()return {complete=true,members={}} end},

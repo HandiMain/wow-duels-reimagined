@@ -575,6 +575,12 @@ local function NewLine(line)
     if line=="Memory coverage | not_sampled" or line=="Memory coverage | unavailable" or line=="Memory coverage | sampled" then return true end
     local state,registered,installed,missing,bind,restore,spikes=line:match("^Profile summary | ([%w_]+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+) | (%d+)$")
     if state then return profileStates[state] and Num(registered,0,32) and Num(installed,0,tonumber(registered)) and Num(missing,0,1000000000) and Num(bind,0,1000000000) and Num(restore,0,1000000000) and Num(spikes,0,1000000000) or false end
+    if line=="Profile heap coverage | unavailable" or line=="Profile heap coverage | not_recorded" then return true end
+    local samples,up,down,drops,miss=line:match("^Profile heap outermost KiB | (%d+) | ([%d%.]+) | ([%d%.]+) | (%d+) | (%d+)$")
+    if samples then return Num(samples,0,1000000000) and Decimal(up,1000000000) and Decimal(down,1000000000) and Num(drops,0,tonumber(samples)) and Num(miss,0,1000000000) or false end
+    local heapOwner
+    heapOwner,samples,up,down,drops=line:match("^Profile heap inclusive KiB | ([%w_]+) | (%d+) | ([%d%.]+) | ([%d%.]+) | (%d+)$")
+    if heapOwner then return profileNames[heapOwner] and Num(samples,1,1000000000) and Decimal(up,1000000000) and Decimal(down,1000000000) and Num(drops,0,tonumber(samples)) or false end
     local withheld=line:match("^Profile owners withheld | (%d+)$")
     if withheld then return Num(withheld,0,32) end
     local owner,calls,own,total,peak,err=line:match("^Profile owner | ([%w_]+) | (%d+) | ([%d%.]+) | ([%d%.]+) | ([%d%.]+) | (%d+)$")
@@ -681,7 +687,7 @@ local function RetentionPriority(line)
         or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" then return 1 end
     if prefix=="Dependency candidate" or prefix=="Resource change" or prefix=="Scan comparison"
         or prefix=="Resource comparison" or prefix=="Observation" or prefix=="Transport local outcome"
-        or prefix=="Profile summary" or prefix=="Profile owner" or prefix=="Event"
+        or prefix=="Profile summary" or prefix=="Profile owner" or prefix=="Profile heap coverage" or prefix=="Profile heap outermost KiB" or prefix=="Profile heap inclusive KiB" or prefix=="Event"
         or line=="Peer delivery: NOT OBSERVED by transport counters" then return 2 end
     if prefix=="Environment" or prefix=="Preference audit" or prefix=="Preference change"
         or line:match("^Preference value | changed | ") or prefix=="Localization"
@@ -875,11 +881,17 @@ function E.Collect(report,previous)
     local prof=Call(P and P.GetDiagnosticSummary)
     if type(prof)=="table" and profileStates[prof.state] and Int(prof.registered,0,32) then
         Add(table.concat({"Profile summary",prof.state,prof.registered,prof.installed or 0,prof.missing or 0,prof.bindFailures or 0,prof.restoreFailures or 0,prof.spikes or 0}," | "))
+        if prof.heapAvailable==true then
+            Add(string.format("Profile heap outermost KiB | %d | %.3f | %.3f | %d | %d",prof.heapSamples,prof.heapUp,prof.heapDown,prof.heapDrops,prof.heapMissing))
+        else Add("Profile heap coverage | "..(prof.state=="not_recorded" and "not_recorded" or "unavailable"))end
         local withheld=0
         for _,v in ipairs(prof.owners or {})do
             local name=type(v.name)=="string" and v.name:gsub(" ","_")
             if name and profileNames[name] then
                 Add(string.format("Profile owner | %s | %d | %.3f | %.3f | %.3f | %d",name,v.calls,v.self,v.total,v.peak,v.errors))
+                if Int(v.heapSamples,1,1000000000) then
+                    Add(string.format("Profile heap inclusive KiB | %s | %d | %.3f | %.3f | %d",name,v.heapSamples,v.heapUp,v.heapDown,v.heapDrops))
+                end
             else withheld=withheld+1 end
         end
         Add("Profile owners withheld | "..withheld)

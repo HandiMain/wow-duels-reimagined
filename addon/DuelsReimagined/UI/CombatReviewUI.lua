@@ -56,9 +56,8 @@ function R.NoteMarkers(record,text)
     return out
 end
 -- Normal casts use exact references; explicit channel windows share the analysis projection.
-function R.Project(record,raw,filter,query,category,currentNames)
+function R.Prepare(record)
     local groups,all,byKey={},{},{}
-    query=(query or ""):lower()
     local _,channelMap=Analysis.Channels(record)
     for i,row in ipairs(record.rows) do
         local channel=channelMap[i]
@@ -69,8 +68,14 @@ function R.Project(record,raw,filter,query,category,currentNames)
         local item={key="raw:"..i,group=g,row=row,ms=row.ms,label=LabelFor(row)}
         all[#all+1]=item;byKey[item.key]=item
     end
+    return {record=record,all=all,byKey=byKey}
+end
+function R.Project(record,raw,filter,query,category,currentNames,prepared)
+    if not prepared or prepared.record~=record then prepared=R.Prepare(record) end
+    local byKey={};for key,item in pairs(prepared.byKey)do byKey[key]=item end
+    query=(query or ""):lower()
     local out,seen={},{}
-    for _,item in ipairs(all) do
+    for _,item in ipairs(prepared.all) do
         local g,row=item.group,item.row
         local event=row.event
         local include=filter=="all" or filter=="burst" or filter=="success" and event=="success" or filter=="cast" and (event=="start" or event=="stop" or event=="interrupted") or filter=="channel" and IsChannel(event)
@@ -200,6 +205,28 @@ function R.New(parent)
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
     local annotationPool={};local reviewAnalysis
     local browse={role="all",library=false,groups={}}
+    function browse.ClearProjection()
+        browse.prepared,browse.laneGroups,browse.noteMarkers,browse.noteText,browse.coverageData=nil,nil,nil,nil,nil
+    end
+    function browse.Prepared()
+        if not browse.prepared then browse.prepared=R.Prepare(record) end
+        return browse.prepared
+    end
+    function browse.Lanes()
+        if not browse.laneGroups then
+            local groups={};for i=1,#Analysis.roles do groups[i]={} end
+            local timelineItems=filter=="burst" and R.Project(record,raw,"all",query,browse.role,browse.currentNames,browse.Prepared()) or items
+            for _,item in ipairs(timelineItems)do local role=Analysis.Role(record.client,item.row);groups[role][#groups[role]+1]=item end
+            browse.laneGroups=groups
+        end
+        return browse.laneGroups
+    end
+    function browse.Notes()
+        if not browse.noteMarkers or browse.noteText~=savedNote then
+            browse.noteText=savedNote;browse.noteMarkers=R.NoteMarkers(record,savedNote)
+        end
+        return browse.noteMarkers
+    end
     D.burstIndex=1;D.burstOffset=0
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
     local dragX,dragPan,dragMoved,dragRevision
@@ -510,9 +537,7 @@ function R.New(parent)
         minus:SetEnabled(zoom>1);plus:SetEnabled(zoom<8 and record.elapsed>0)
         for i,t in ipairs(ticks) do local p=(i-1)/4;t:SetText(Time(math.min(record.elapsed,start+span*p)));At(t,timeline,math.max(0,math.min(width-58,LANE_LEFT+p*tw-29)),32,58,18) end
         if D.burstTimeline then D.burstTimeline.Paint(D.burstModel,D.burstIndex,start,span,LANE_LEFT,tw,LANE_TOP,222)end
-        local groups={};for i=1,#lanes do groups[i]={} end
-        local timelineItems=filter=="burst" and R.Project(record,raw,"all",query,browse.role,browse.currentNames) or items
-        for _,item in ipairs(timelineItems) do local role=Analysis.Role(record.client,item.row);groups[role][#groups[role]+1]=item end
+        local groups=browse.Lanes()
         local used,barCount=0,0
         local painted={}
         for lane,groupItems in ipairs(groups) do
@@ -545,7 +570,7 @@ function R.New(parent)
         end
         for i=used+1,#markerPool do markerPool[i].items=nil;markerPool[i].displayItem=nil;markerPool[i]:Hide() end
         for i=barCount+1,#channelBars do channelBars[i]:Hide() end
-        local notes=R.NoteMarkers(record,savedNote)
+        local notes=browse.Notes()
         local bins,n,_,_,positions=R.Bins(notes,record.elapsed,zoom,start,tw)
         annotationLabel:SetShown(#notes>0)
         for i=1,n do
@@ -580,7 +605,8 @@ function R.New(parent)
                 if row.name=="Spell "..row.id then browse.currentNames[row.id]=ns.ReviewSpellInfo.PeekIdentity(row.id) end
             end
         end
-        local old=selected;items=R.Project(record,raw,filter,query,browse.role,browse.currentNames);selected=nil
+        browse.laneGroups=nil
+        local old=selected;items=R.Project(record,raw,filter,query,browse.role,browse.currentNames,browse.Prepared());selected=nil
         if filter=="burst" then
             local w=D.GetBurst();local inside={}
             if w then for _,item in ipairs(items)do
@@ -595,7 +621,8 @@ function R.New(parent)
         for _,v in ipairs(categories)do if v.key==browse.role then browse.roleButton.label:SetText(L(v.label));break end end
         browse.libraryButton.label:SetText(L(browse.library and "Event list" or "Ability library"))
         listTitle:SetText(browse.library and F("Ability library (%d)",#browse.groups) or F("Observed spell events (%d)",#items))
-        local c=ns.AbilityKnowledge and ns.AbilityKnowledge.Coverage and ns.AbilityKnowledge.Coverage(record)
+        if not browse.coverageData and ns.AbilityKnowledge and ns.AbilityKnowledge.Coverage then browse.coverageData=ns.AbilityKnowledge.Coverage(record) end
+        local c=browse.coverageData
         browse.coverage:SetText(c and F("%d known • %d unknown spell IDs",c.known,c.unknown) or "")
         Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
     end
@@ -653,10 +680,11 @@ function R.New(parent)
     local function PaintRecordMetrics()
         metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText(F("Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses.",record.failed,record.duplicates,record.unavailable))
     end
-    function D.SetRecord(value,rev,noteText)
+    function D.SetRecord(value,rev,noteText,sharedAnalysis)
         if not value then
             StopDrag();note:ClearFocus();CommitNote()
             record,revision,reviewAnalysis=nil,nil,nil
+            browse.ClearProjection()
             D.burstModel=nil;D.burstIndex=1;D.burstOffset=0
             if D.burstTimeline then D.burstTimeline.Hide();D.burstDetails.Hide()end
             -- Reuse the native frames, but release the cleared review's data.
@@ -670,7 +698,8 @@ function R.New(parent)
         end
         if not record or revision~=rev then
             StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true;browse.role="all";browse.library=false;browse.groups={}
-            reviewAnalysis=Analysis.Analyze(record)
+            browse.ClearProjection()
+            reviewAnalysis=sharedAnalysis or Analysis.Analyze(record)
             D.burstModel=ns.BurstReview and ns.BurstReview.Project(record,reviewAnalysis) or nil;D.burstIndex=1
             if ns.BurstReviewUI then local _,count=ns.BurstReviewUI.Tracks(D.burstModel);D.burstOffset=count*28 end
             tabs[2]:SetEnabled(D.burstModel~=nil and #D.burstModel.windows>0)
@@ -715,6 +744,7 @@ function R.New(parent)
         StopDrag();search:ClearFocus();note:ClearFocus();CommitNote()
         if browse.pendingID then f:UnregisterEvent("SPELL_DATA_LOAD_RESULT");browse.pendingID=nil end
         if W.CloseChoicesFor then W.CloseChoicesFor(browse.roleButton)end
+        browse.ClearProjection()
     end)
     return D
 end

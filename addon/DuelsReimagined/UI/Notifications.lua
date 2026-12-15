@@ -565,8 +565,7 @@ local function Blocked()
     if TemporarilyHidden() or not ns.Client.IsSupported() then return true end
     if type(InCombatLockdown)=="function" and Plain(InCombatLockdown)~=false then return true end
     if type(IsInInstance)=="function" and Plain(IsInInstance)~=false then return true end
-    local d=ns.DuelDetection.GetSnapshot()
-    return not d or d.state~="idle"
+    return ns.DuelDetection.GetState()~="idle"
 end
 local function ResultHeld()
     return ns.DuelResult and Plain(ns.DuelResult.BlocksNotifications)==true or false

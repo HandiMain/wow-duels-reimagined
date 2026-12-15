@@ -96,3 +96,49 @@ owner.hooks.OnEnter(owner);assert(GameTooltip.owner==owner)
 driver.scripts.OnEvent(driver,"PLAYER_REGEN_DISABLED");assert(not GameTooltip.owner and not next(driver.events))
 combat=true;owner.hooks.OnEnter(owner);assert(not GameTooltip.owner);combat=false
 print("Review spell native tooltip owner: PASS")
+
+-- Reusing prepared groups must preserve raw and grouped behavior, including
+-- channel links, exact event keys and query/category intersections.
+do
+    local sample={client="retail",elapsed=12000,rows={
+        {ms=100,id=589,name="Pain",event="success",ref=1},
+        {ms=200,id=8092,name="Blast",event="start",ref=2},
+        {ms=500,id=8092,name="Blast",event="success",ref=2},
+        {ms=1000,id=263165,name="Torrent",event="channel_start",ref=3},
+        {ms=1001,id=263165,name="Torrent",event="success",ref=3},
+        {ms=2000,id=263165,name="Torrent",event="channel_stop",ref=3},
+        {ms=2500,id=45438,name="Ice Block",event="success",ref=4},
+        {ms=3000,id=500001,name="Spell 500001",event="success"}}}
+    local prepared=U.Prepare(sample)
+    local channels=A.Channels;local rebuilds=0
+    A.Channels=function(...)rebuilds=rebuilds+1;return channels(...)end
+    local count=0
+    for _,raw in ipairs({true,false})do
+        for _,filter in ipairs({"all","burst","success","cast","channel"})do
+            for _,query in ipairs({"","blast","torrent","500001","loaded"})do
+                for _,category in ipairs({"all","important","offense","defense","unknown"})do
+                    local names={[500001]="Loaded"}
+                    local expected,map=U.Project(sample,raw,filter,query,category,names)
+                    local before=rebuilds
+                    local got,gotMap=U.Project(sample,raw,filter,query,category,names,prepared)
+                    assert(rebuilds==before and #got==#expected)
+                    for i,item in ipairs(got)do
+                        local v=expected[i];assert(item.key==v.key and item.row==v.row and item.ms==v.ms and item.label==v.label and #item.group.rows==#v.group.rows)
+                        assert(U.Duration(item.group)==U.Duration(v.group))
+                    end
+                    for key,v in pairs(map)do assert(gotMap[key] and gotMap[key].row==v.row)end
+                    count=count+1
+                end
+            end
+        end
+    end
+    local other={client="retail",elapsed=10,rows={}}
+    assert(#U.Project(other,false,"all","",nil,nil,prepared)==0,"prepared data must never cross records")
+    A.Channels=channels
+    assert(count==250)
+    assert(K.PrimaryRole("retail",45438)=="defense" and K.PrimaryRole("retail",500001)==nil)
+    local get=K.Get;K.Get=function()error("role lookup must not copy catalogue entries")end
+    assert(A.Role("retail",sample.rows[7])==2 and A.Role("retail",{id=45438,category="secondary_candidate"})==6)
+    K.Get=get
+    print("Review projection reuse: PASS (250 combinations, record isolation, scalar roles)")
+end

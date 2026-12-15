@@ -6,12 +6,7 @@ A.colors={{.86,.34,.26,1},{.33,.60,.86,1},{.71,.47,.86,1},{.36,.74,.43,1},{.82,.
 local tags={offense=1,defense=2,control=3,healing=4,utility=5}
 function A.Role(client,row)
     if row.category=="secondary_candidate" or row.category=="noncombat" then return 6 end
-    local e=ns.AbilityKnowledge.Get(client,row.id)
-    if not e then return 6 end
-    for _,tag in ipairs(e.tags) do
-        if tag=="secondary" or tag=="noncombat" or tag=="automatic" or tag=="unknown" then return 6 end
-    end
-    return tags[e.tags[1]] or 6
+    return tags[ns.AbilityKnowledge.PrimaryRole(client,row.id)] or 6
 end
 -- Project explicit player channel boundaries, not spell tooltip cast times.
 -- A missing cast reference is common on Forever. Associate only an uninterrupted

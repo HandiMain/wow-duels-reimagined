@@ -1030,7 +1030,7 @@ local function Paint()
     local idle=snap.state=="idle"
     local canRank,why,selectable=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
     rankHelp=why;modeRank.rankAvailable=canRank==true
-    local liveMode=ns.CompetitiveLifecycle.GetSnapshot().duelMode
+    local liveMode=ns.CompetitiveLifecycle.GetDuelMode()
     local effectiveRank=idle and canRank and not intent or not idle and liveMode=="Ranked candidate"
     -- The gold mode is the effective duel type, not an unconfirmed preference.
     modeRank.selected=effectiveRank==true;modePractice.selected=not effectiveRank

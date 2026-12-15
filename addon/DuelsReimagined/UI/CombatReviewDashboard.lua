@@ -1169,7 +1169,7 @@ function D.New(parent,onLayout)
             page:Hide()
             if not raw then raw=ns.CombatReviewUI.New(content);raw.frame:SetPoint("TOPLEFT",content,"TOPLEFT",0,0) end
             raw.OnBurstChanged=library.BurstShade
-            raw.SetRecord(record,revision,note);raw.frame:Show()
+            raw.SetRecord(record,revision,note,analysis);raw.frame:Show()
             local tall=raw.Layout(width,detailH,function(y,w)return TimelineExtras(y,w,raw.frame)end)
             return library.Finish(width,totalH,tall)
         end

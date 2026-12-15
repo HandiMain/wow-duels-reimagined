@@ -81,6 +81,7 @@ local function Copy(x)
     return out
 end
 -- Read only owned state for presentation guards; no snapshot allocation.
+function D.GetState()return state end
 function D.IsIdleForPresentation()
     return state=="idle" and not active and not challenge
 end

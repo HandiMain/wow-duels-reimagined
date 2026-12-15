@@ -128,3 +128,31 @@ M.Watch(key,1/30,function()return false end,"Studio Preview")
 driver.scripts.OnUpdate(driver,.04)
 assert(not M.HasActive(key) and not driver:GetScript("OnUpdate"))
 print("Named animation profiling: PASS (off state, nested attribution, false watch return, isolated animation errors, idle cleanup)")
+
+-- Controlled heap readings: no actual collector action is permitted.
+local nativeGC=collectgarbage
+local heap,reads,deny=100,0,false
+collectgarbage=function(action)
+    assert(action=="count","Profiler must never control garbage collection")
+    reads=reads+1
+    if deny then error("unavailable")end
+    return heap
+end
+local f,g=Frame(),Frame()
+f:SetScript("OnEvent",function()
+    heap=heap+4;t=t+1;g.scripts.OnEvent(g,"UNIT_HEALTH");heap=heap+1;t=t+1
+end)
+g:SetScript("OnEvent",function()heap=heap-2;t=t+1 end)
+P.Register(f,"OnEvent","Heap parent");P.Register(g,"OnEvent","Heap child")
+assert(P.Start());f.scripts.OnEvent(f,"UNIT_HEALTH")
+local data=P.GetDiagnosticSummary()
+assert(data.heapAvailable and data.heapSamples==1 and data.heapUp==3 and data.heapDown==0)
+local byName={};for _,owner in ipairs(data.owners)do byName[owner.name]=owner end
+assert(byName["Heap child"].heapSamples==1 and byName["Heap child"].heapDown==2 and byName["Heap child"].heapDrops==1)
+assert(byName["Heap parent"].heapSamples==1 and byName["Heap parent"].heapUp==3)
+assert(P.Report():find("NOT allocated bytes",1,true))
+deny=true;f.scripts.OnEvent(f,"UNIT_HEALTH");assert(P.GetDiagnosticSummary().heapMissing==2)
+assert(P.Stop());local before=reads;f.scripts.OnEvent(f,"UNIT_HEALTH");assert(reads==before)
+assert(P.Start());assert(not P.GetDiagnosticSummary().heapAvailable);f.scripts.OnEvent(f,"UNIT_HEALTH");assert(P.Stop())
+collectgarbage=nativeGC
+print("Performance Inspector heap: PASS (inclusive nested changes, outermost totals, unsupported API, no collector control, idle)")

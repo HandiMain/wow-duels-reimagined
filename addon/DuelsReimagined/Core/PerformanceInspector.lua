@@ -26,6 +26,16 @@ local function CombatState()
 end
 local function Clock()return Number(Read(debugprofilestop))end
 local function Now()return Number(Read(GetTime))end
+-- Read only. Never stop, restart, step or force the shared collector.
+local function Heap()return Number(Read(collectgarbage,"count"))end
+local function HeapAdd(row,delta)
+    row.heapSamples=(row.heapSamples or 0)+1
+    if delta>0 then row.heapUp=(row.heapUp or 0)+delta
+    elseif delta<0 then
+        row.heapDown=(row.heapDown or 0)-delta
+        row.heapDrops=(row.heapDrops or 0)+1
+    end
+end
 local function Get(e)
     local ok,fn=pcall(e.frame.GetScript,e.frame,e.script)
     local safety=ns.RuntimeSafety
@@ -60,6 +70,8 @@ end
 local function Measure(e,fn,...)
     local s=session
     if not s or not s.active then return fn(...)end
+    local heap0
+    if s.heapAvailable then heap0=Heap() end
     local t0=Clock()
     if not t0 then s.missing=s.missing+1;return fn(...)end
     local parent=s.current
@@ -73,16 +85,28 @@ local function Measure(e,fn,...)
     -- never swallow them or store their text (which may include player data).
     local ok,err=pcall(fn,...)
     local t1=Clock();s.current=parent
+    local heap1
+    if heap0 then heap1=Heap() end
     if t1 and t1>=t0 and session==s then
         local ms=t1-t0;local own=math.max(0,ms-call.child)
         if parent then parent.child=parent.child+ms end
         local event=e.script=="OnEvent" and Plain(select(2,...)) or nil
         local name=e.owner.." / "..e.script
         if type(event)=="string" and #event<=64 and event:match("^[A-Z][A-Z0-9_]+$")then name=e.owner.." / "..event end
-        Add(Row(s,name,e.owner),ms,own,ok)
+        local row=Row(s,name,e.owner)
+        Add(row,ms,own,ok)
         local owner=s.owners[e.owner]
         if not owner then owner={name=e.owner,calls=0,total=0,self=0,peak=0,errors=0};s.owners[e.owner]=owner end
         Add(owner,ms,own,ok)
+        if heap0 and heap1 then
+            local delta=heap1-heap0
+            HeapAdd(row,delta);HeapAdd(owner,delta)
+            -- Only outermost observations form the session total. Nested
+            -- handler intervals overlap and must never be summed as bytes.
+            if not parent then HeapAdd(s,delta) end
+        else
+            s.heapMissing=s.heapMissing+1
+        end
         if phase then
             local r=s.phases[phase] or {calls=0,total=0};s.phases[phase]=r
             r.calls=r.calls+1;r.total=r.total+ms
@@ -174,6 +198,7 @@ function P.Start()
     local now=Now()
     if not now or not Clock() or not C_Timer or type(C_Timer.NewTimer)~="function"then return false,"Timing API unavailable on this client."end
     local s={active=true,token={},started=now,rows={},owners={},phases={},rowCount=0,spikes={},spikeTotal=0,missing=0,bindFailures=0,restoreFailures=0,installed=0}
+    s.heapAvailable=Heap()~=nil;s.heapMissing=0
     session=s
     for _,e in ipairs(entries)do
         -- Retry cleanup before measuring this slot again; never wrap a
@@ -206,10 +231,11 @@ function P.GetDiagnosticSummary()
     local owners={}
     for i,r in ipairs(Sorted(s.owners))do
         if i>32 then break end
-        owners[i]={name=r.name,calls=r.calls,total=r.total,self=r.self,peak=r.peak,errors=r.errors}
+        owners[i]={name=r.name,calls=r.calls,total=r.total,self=r.self,peak=r.peak,errors=r.errors,heapSamples=r.heapSamples or 0,heapUp=r.heapUp or 0,heapDown=r.heapDown or 0,heapDrops=r.heapDrops or 0}
     end
     return {state=s.active and "recording" or "stopped",registered=#entries,installed=s.installed,
-        missing=s.missing,bindFailures=s.bindFailures,restoreFailures=s.restoreFailures,spikes=s.spikeTotal,owners=owners}
+        missing=s.missing,bindFailures=s.bindFailures,restoreFailures=s.restoreFailures,spikes=s.spikeTotal,owners=owners,
+        heapAvailable=s.heapAvailable,heapSamples=s.heapSamples or 0,heapUp=s.heapUp or 0,heapDown=s.heapDown or 0,heapDrops=s.heapDrops or 0,heapMissing=s.heapMissing or 0}
 end
 function P.Report()
     local s=session
@@ -236,6 +262,18 @@ function P.Report()
     for i=0,math.min(s.spikeTotal,MAX_SPIKES)-1 do
         local r=s.spikes[(s.spikeTotal-1-i)%MAX_SPIKES+1]
         lines[#lines+1]=string.format("%s: %.3f ms (own %.3f ms)",r.name,r.ms,r.own)
+    end
+    lines[#lines+1]="";lines[#lines+1]="LUA HEAP — inclusive net changes (KiB), NOT allocated bytes"
+    lines[#lines+1]="Shared Lua heap; includes nested work and instrumentation. Negative changes may indicate collection. Do not sum overlapping owner or handler intervals; no leak conclusion."
+    if not s.heapAvailable then lines[#lines+1]="Heap count unavailable; CPU recording unaffected."
+    else
+        local function HeapLine(r)
+            return string.format("%s: %d samples | +%.3f KiB | -%.3f KiB | %d decreases",r.name or "Outermost intervals",r.heapSamples or 0,r.heapUp or 0,r.heapDown or 0,r.heapDrops or 0)
+        end
+        lines[#lines+1]=HeapLine(s)..string.format(" | unavailable callback readings: %d",s.heapMissing)
+        for _,r in ipairs(Sorted(s.owners))do lines[#lines+1]=HeapLine(r)end
+        lines[#lines+1]="HANDLER HEAP — overlapping intervals"
+        for _,r in ipairs(Sorted(s.rows))do lines[#lines+1]=HeapLine(r)end
     end
     lines[#lines+1]="";lines[#lines+1]="UI REFRESH — sampled scoped presentation only"
     local keys={};for key in pairs(s.refresh or {})do keys[#keys+1]=key end;table.sort(keys)

@@ -88,7 +88,7 @@ local ns={
     end},
     Client={IsSupported=function()return true end},
     Group={ReadCompetitiveIdentity=ID},
-    CompetitiveLifecycle={RankedAvailability=function()return rankAvailable,rankReason,rankSelectable end,GetSnapshot=function()return {}end},
+    CompetitiveLifecycle={RankedAvailability=function()return rankAvailable,rankReason,rankSelectable end,GetDuelMode=function()return nil end,GetSnapshot=function()return {}end},
     CompetitivePreview={IsActive=function()return false end},
     CompetitiveUI={CreateRankEmblem=function(p)local f=Frame(p);f.Paint=noop;return f end},
     DuelDetection={GetSnapshot=function()return snap end,Subscribe=function(fn)duelListener=fn;return Subscribe()end,GetChallengeAvailability=function(guid)

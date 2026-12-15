@@ -186,6 +186,15 @@ function K.Get(client,id)
     out.tags={};for i,v in ipairs(row.tags) do out.tags[i]=v end
     return out
 end
+function K.PrimaryRole(client,id)
+    if type(client)~="string" or type(id)~="number" or id~=id or id<1 or id%1~=0 then return nil end
+    local row=entries[client] and entries[client][id]
+    if not row then return nil end
+    for _,tag in ipairs(row.tags)do
+        if tag=="secondary" or tag=="noncombat" or tag=="automatic" or tag=="unknown" then return nil end
+    end
+    return row.tags[1]
+end
 function K.CategoryText(entry,translate)
     translate=translate or function(v)return v end
     if not entry then return translate("Unknown") end
@@ -229,6 +238,11 @@ end
 function K.RunSelfTest()
     for client,rows in pairs(entries) do for id,e in pairs(rows) do
         assert(e.client==client and e.id==id and #e.tags>0 and #e.purpose>0 and #e.focus>0 and #e.source>0)
+        local expected=e.tags[1]
+        for _,tag in ipairs(e.tags)do
+            if tag=="secondary" or tag=="noncombat" or tag=="automatic" or tag=="unknown" then expected=nil;break end
+        end
+        assert(K.PrimaryRole(client,id)==expected)
         for _,tag in ipairs(e.tags) do assert(names[tag]) end
     end end
     local a,b=K.Get("forever",8092),K.Get("forever",8106)
