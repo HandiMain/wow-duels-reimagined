@@ -11,6 +11,53 @@ REVIEW_MODULES = {
     "UI/CombatReviewPage.lua",
     "Core/CombatReviewAnalysis.lua", "UI/CombatReviewDashboard.lua", "Core/DualReview.lua",
 }
+
+def active_source(source):
+    # These asset declarations and the Hall factory use ordinary line
+    # comments. Do not count a commented-out asset or registry entry.
+    return "\n".join(line.split("--", 1)[0] for line in source.splitlines())
+
+
+def dynamic_images():
+    """Resolve the installed shared panel's actual callers, not its inventory."""
+    panel = active_source((ADDON / "UI/InfoPanel.lua").read_text(encoding="utf-8"))
+    hall = active_source((ADDON / "UI/CompetitiveUI.lua").read_text(encoding="utf-8"))
+    registry = re.search(r"local hallOnly=\{([^}]+)\}", panel)
+    if not registry:
+        raise AssertionError("Hall artwork routing changed; inspect its new owner")
+    hall_keys = set(re.findall(r"(\w+)=true", registry.group(1)))
+    # Bound this analysis to the Hall composition. Other pages have their own
+    # unrelated Art helpers and must not accidentally count as panel callers.
+    start = hall.index('local function Art(parent,key,layer,level) return S.InfoArt')
+    end = hall.index('local function Tiers()', start)
+    composition = hall[start:end]
+    direct = set(re.findall(r'\bArt\([^,\n]+,\s*"(\w+)"', panel + "\n" + composition))
+    direct.update(re.findall(r'\.SetBodyArt\("(\w+)"\)', composition))
+    direct.update(re.findall(r'\.InformationPanel\([^,\n]+,\s*"[^"]+",\s*"(\w+)"', composition))
+    direct.update(re.findall(r'\bStatRow\([^,\n]+,\s*[^,\n]+,\s*"(\w+)"', composition))
+    # StatRow's other callers supply icons through a literal label/icon table.
+    table = re.search(r'for i,entry in ipairs\((\{\{[^\n]+\}\})\) do statRows\[i\]=StatRow', composition)
+    if not table:
+        raise AssertionError("Hall statistics artwork table changed")
+    direct.update(re.findall(r'\{"[^"]+","(\w+)"\}', table.group(1)))
+    # The panel builds corner and edge names from two finite loops.
+    for prefix in ("Corner", "Edge"):
+        loop = re.search(r'for _,key in ipairs\(\{([^}]+)\}\) do pieces\[key\]=Art\(rim,"'
+                         + prefix + r'"\.\.key', panel)
+        if not loop:
+            raise AssertionError("Shared panel " + prefix + " builder changed")
+        direct.update(prefix + key for key in re.findall(r'"(\w+)"', loop.group(1)))
+    direct.update(("Header", "Divider"))  # shared panel's literal calls
+    paths = {"Media/Skin/" + ("Hall/" if key in hall_keys else "InfoPanel/") + key + ".png"
+             for key in direct}
+    # Header's iconBase builds these names at runtime (existing contract).
+    paths.update("Media/Artwork/Header/" + name for name in ("Close.png", "Eye.png", "FoldUp.png"))
+    for name in paths:
+        if not (ADDON / name).is_file():
+            raise AssertionError("Missing dynamically referenced artwork: " + name)
+    return paths
+
+
 class RuntimeAssetManifestTests(unittest.TestCase):
     def test_native_binding_declarations_are_unassigned_and_autoloaded(self):
         import xml.etree.ElementTree as ET
@@ -90,15 +137,13 @@ class RuntimeAssetManifestTests(unittest.TestCase):
                         for path in ADDON.rglob("*.lua"))
         sources = toc + "\n" + lua
         media = ADDON / "Media"
-        # These three variants are assembled at runtime by Header's iconBase;
-        # their file extensions do not occur in literal source strings.
-        dynamic = {"Close.png", "Eye.png", "FoldUp.png"}
+        dynamic = dynamic_images()
         images = [p for p in media.rglob("*")
                   if p.is_file() and p.suffix.lower() in (".png", ".tga", ".blp", ".jpg", ".jpeg")]
         self.assertGreater(len(images), 0)
         for image in images:
             with self.subTest(asset=str(image.relative_to(ADDON))):
-                self.assertTrue(image.name in sources or image.name in dynamic,
+                self.assertTrue(image.name in sources or image.relative_to(ADDON).as_posix() in dynamic,
                                 "Unreferenced addon image: " + str(image))
 
     def test_no_old_artwork_or_reused_addon_path_names(self):
@@ -120,24 +165,24 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         lua_sources = {p: p.read_text(encoding="utf-8")
                        for p in ADDON.rglob("*.lua")}
         media = ADDON / "Media"
+        dynamic = dynamic_images()
         for image in media.rglob("*"):
             if not image.is_file() or image.suffix.lower() not in (
                     ".png", ".tga", ".jpg", ".jpeg", ".blp"):
                 continue
             # Literal media names must be present in active Lua, not solely
             # in obsolete comments or a single unused local declaration.
-            active = [src for src in lua_sources.values()
-                      if image.name in "\\n".join(
-                          line.split("--", 1)[0] for line in src.splitlines())]
-            if image.name in {"Close.png", "Eye.png", "FoldUp.png"}:
-                continue  # Header constructs these filenames at runtime.
+            active = [active_source(src) for src in lua_sources.values()
+                      if image.name in active_source(src)]
+            if image.relative_to(ADDON).as_posix() in dynamic:
+                continue  # resolved against the actual dynamic owner above
             self.assertTrue(active, "Unreferenced runtime media: " + image.name)
             for src in active:
                 for match in re.finditer(
-                    r"\\blocal\\s+(\\w+)\\s*=\\s*[^\\n]*" +
+                    r"\blocal\s+(\w+)\s*=\s*[^\n]*" +
                     re.escape(image.name), src):
                     symbol = match.group(1)
-                    uses = re.findall(r"\\b" + re.escape(symbol) + r"\\b", src)
+                    uses = re.findall(r"\b" + re.escape(symbol) + r"\b", src)
                     self.assertGreater(len(uses), 1,
                         "Unused media alias: " + symbol + " for " + image.name)
 

@@ -81,8 +81,10 @@ class PrivatePackageTests(unittest.TestCase):
         addon = package.ROOT / "addon/DuelsReimagined"
         root = addon / "Media/Sounds/Packs"
         manifest = (addon / "Core/SoundPacks.lua").read_text(encoding="utf-8")
+        manifest = "\n".join(line.split("--", 1)[0] for line in manifest.splitlines())
         groups, fight_results = manifest.split("ns.SoundPacks.fight=", 1)
         fight, results = fight_results.split("ns.SoundPacks.results=", 1)
+        results, notifications = results.split("ns.SoundPacks.notifications=", 1)
         defeat, victory = results.split("victory={", 1)
         interface = (package.ROOT / "addon/DuelsReimagined/Core/InterfaceAudio.lua").read_text(encoding="utf-8")
         def keys(source):
@@ -98,6 +100,10 @@ class PrivatePackageTests(unittest.TestCase):
         for folder, entries in (("Fight", keys(fight)), ("Defeat", keys(defeat)),
                                 ("Victory", keys(victory)), ("Interface", cues)):
             expected.update(f"{folder}/{key}.ogg" for key in entries)
+        # Notification entries are a separate family, not victory clips.
+        for category in ("update", "promotion", "achievement", "record", "tournament", "warning"):
+            self.assertRegex(notifications, r"\b" + category + r"=\{\}",
+                             "New notification packs must join the inventory contract")
         actual = set()
         for item in root.rglob("*"):
             self.assertFalse(item.is_symlink())
