@@ -85,9 +85,12 @@ local function CheckButton(key,title,primary,danger)
     assert(surface.parent==b and surface.mouse==false and #b.textures==0)
     assert(#surface.labels==1 and b.label==v.label and b.icon==v.icon)
     assert(v.label.text==(primary and title:upper() or title) and not v.label.wrap)
-    assert(v.icon.path:find("DRMenuEmblems.png",1,true))
+    -- Patch Notes uses the shared footer medallion atlas; uniqueness is atlas-local.
+    local expectedAtlas=not primary and key=="patchnotes" and "FooterMedallions.tga" or "DRMenuEmblems.png"
+    assert(v.icon.path:find(expectedAtlas,1,true),key.." wrong emblem atlas")
     local uv=table.concat(v.icon.uv,",")
-    if key~="review" then assert(not uvSeen[uv],key.." duplicate emblem");uvSeen[uv]=true end
+    local atlasUV=v.icon.path..":"..uv
+    assert(not uvSeen[atlasUV],key.." duplicate emblem");uvSeen[atlasUV]=true
     local light
     local reflections={}
     for _,r in ipairs(surface.textures) do
