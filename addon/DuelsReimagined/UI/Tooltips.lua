@@ -327,3 +327,89 @@ function Tooltips.Bind(region, info, whileDisabled)
     region:HookScript("OnHide", function(self) Tooltips.Hide(self, true) end)
     region:HookScript("OnMouseDown", function(self) Tooltips.Hide(self, true) end)
 end
+
+-- Native review spell tooltips: no global hooks, no styling of Blizzard's
+-- tooltip, and no effect claims based on the displayed current description.
+local reviewOwner,reviewID,reviewWatch
+local function ReviewOwns(owner)
+    local t=GameTooltip
+    if not t or not owner or type(t.IsOwned)~="function" then return false end
+    local ok,v=pcall(t.IsOwned,t,owner)
+    return ok and v==true
+end
+function Tooltips.ClearReviewSpell(owner)
+    if owner and reviewOwner~=owner then return end
+    if reviewOwner and ReviewOwns(reviewOwner) then pcall(GameTooltip.Hide,GameTooltip) end
+    reviewOwner,reviewID=nil,nil
+    if reviewWatch then reviewWatch:UnregisterAllEvents() end
+end
+local function ReviewCurrent(client)
+    return ns.Client and ((client=="retail" and ns.Client.IsRetail and ns.Client.IsRetail()) or (client=="forever" and ns.Client.IsForever and ns.Client.IsForever()))
+end
+local function ReviewSpell(owner)
+    local row,client,detail=owner._drReviewSpell(owner)
+    if not row or not row.id then return end
+    if not Tooltips.Enabled() then return end
+    Tooltips.ClearReviewSpell()
+    Tooltips.Hide(nil,true)
+    local fallback={title=row.name or tostring(row.id),detail=detail or L("Current spell information unavailable.")}
+    if not ns.ReviewSpellInfo or not ReviewCurrent(client) or not GameTooltip or not owner:IsVisible()
+        or not ns.RuntimeSafety then Tooltips.Show(owner,fallback);return end
+    local safe,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
+    if not safe or combat~=false then Tooltips.Show(owner,fallback);return end
+    local id=ns.RuntimeSafety.Plain(row.id,nil,"number")
+    if not id or id~=id or id<1 or id>2147483647 or id%1~=0 then return end
+    local _,state=ns.ReviewSpellInfo.Describe(id,true)
+    local t=GameTooltip
+    local ok=pcall(function()
+        t:SetOwner(owner,"ANCHOR_RIGHT")
+        if type(t.SetSpellByID)=="function" then t:SetSpellByID(id)
+        elseif type(t.SetHyperlink)=="function" then t:SetHyperlink("spell:"..id)
+        else error("unavailable") end
+        if type(t.NumLines)=="function" then
+            local lines=ns.RuntimeSafety.Plain(t:NumLines(),nil,"number")
+            if lines==0 then
+                t:SetText(row.name or tostring(id))
+                t:AddLine(L(state=="pending" and "Loading spell information…" or "Current spell information unavailable."),.8,.8,.8,true)
+            end
+        end
+        t:AddLine(L("Current spell information; historical effects may differ."),.85,.75,.53,true)
+        if detail then t:AddLine(detail,.8,.8,.8,true) end
+        t:Show()
+    end)
+    if not ok or not ReviewOwns(owner) then
+        if ReviewOwns(owner) then pcall(t.Hide,t) end
+        Tooltips.Show(owner,fallback);return
+    end
+    reviewOwner,reviewID=owner,id
+    do
+        if not reviewWatch then
+            reviewWatch=CreateFrame("Frame")
+            reviewWatch:SetScript("OnEvent",function(_,event,loaded)
+                local safeID=ns.RuntimeSafety.Plain(loaded,nil,"number")
+                if event=="PLAYER_REGEN_DISABLED" then Tooltips.ClearReviewSpell();return end
+                if safeID~=reviewID then return end
+                local o=reviewOwner
+                ns.ReviewSpellInfo.Arrived(safeID)
+                if o and o:IsVisible() and ReviewOwns(o) and o._drReviewSpell then
+                    local current=o._drReviewSpell(o)
+                    if current and current.id==safeID then ReviewSpell(o);return end
+                end
+                Tooltips.ClearReviewSpell()
+            end)
+        end
+        if state=="pending" then pcall(reviewWatch.RegisterEvent,reviewWatch,"SPELL_DATA_LOAD_RESULT")end
+        pcall(reviewWatch.RegisterEvent,reviewWatch,"PLAYER_REGEN_DISABLED")
+    end
+end
+function Tooltips.BindReviewSpell(region,source)
+    if not region or not region.HookScript then return end
+    region._drReviewSpell=source
+    if region._drReviewSpellBound then return end
+    region._drReviewSpellBound=true
+    region:HookScript("OnEnter",ReviewSpell)
+    local function Clear(self)Tooltips.ClearReviewSpell(self);Tooltips.Hide(self,true)end
+    region:HookScript("OnLeave",Clear)
+    region:HookScript("OnHide",Clear)
+    region:HookScript("OnMouseDown",Clear)
+end

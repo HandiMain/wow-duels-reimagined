@@ -50,3 +50,86 @@ function S.Length(t,limit,env)
         or n~=n or n<0 or n>limit or n%1~=0 then return nil end
     return n
 end
+
+-- Bounded spell metadata lookup shared by recording and review. Exact ID only.
+-- No persistence, override substitution, continuous driver or description reads in combat.
+function S.NewReviewSpellResolver(api)
+    api=api or _G
+    local R,cache,ring={}, {}, {}
+    local cursor,count=1,0
+    local LIMIT=256
+    local function Plain(v,kind)return S.Plain(v,api,kind)end
+    local function ID(v)return Plain(v,"number") and v==v and v>0 and v<=2147483647 and v%1==0 end
+    local function Read(fn,...)
+        if type(fn)~="function" then return nil end
+        local ok,v=pcall(fn,...);if ok then return Plain(v)end
+    end
+    local function Text(v,max)
+        v=Plain(v,"string")
+        if not v or v=="" then return nil end
+        return v:gsub("|T.-|t",""):gsub("|A.-|a",""):gsub("|H.-|h(.-)|h","%1"):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("[%c|]"," "):sub(1,max)
+    end
+    local function Entry(id)
+        local e=cache[id];if e then return e end
+        local old=ring[cursor]
+        if old then cache[old]=nil else count=count+1 end
+        ring[cursor]=id;cursor=cursor%LIMIT+1;e={};cache[id]=e
+        return e
+    end
+    local function Identity(id,e)
+        if e.name and e.icon then return end
+        local now=Read(api.GetTime)
+        if type(now)=="number" and now==now then
+            if e.identityChecked and now-e.identityChecked<1 then return end
+            e.identityChecked=now
+        end
+        local spell=api.C_Spell
+        local data=Read(spell and spell.GetSpellInfo,id)
+        if type(data)=="table" then
+            local ok,n=S.Field(data,"name",api);if ok then e.name=Text(n,80) or e.name end
+            local good,i=S.Field(data,"iconID",api);if good and ID(i) then e.icon=i end
+        end
+        if (not e.name or not e.icon) and type(api.GetSpellInfo)=="function" then
+            local ok,n,_,i=pcall(api.GetSpellInfo,id)
+            if ok then e.name=e.name or Text(n,80);if ID(i) then e.icon=e.icon or i end end
+        end
+    end
+    function R.Identity(id)
+        if not ID(id) then return nil,nil end
+        local e=Entry(id);Identity(id,e);return e.name,e.icon
+    end
+    function R.PeekIdentity(id)
+        if not ID(id) then return nil,nil end
+        local e=cache[id];if e then return e.name,e.icon end
+    end
+    function R.Describe(id,request)
+        if not ID(id) or Read(api.InCombatLockdown)~=false then return nil,"unavailable" end
+        local e=Entry(id);Identity(id,e)
+        local now=Read(api.GetTime)
+        if type(now)~="number" or now~=now then now=nil end
+        -- Current descriptions may change with talents; refresh on demand.
+        if not e.checked or not now or now-e.checked>=10 then
+            local fn=api.C_Spell and api.C_Spell.GetSpellDescription or api.GetSpellDescription
+            e.description=Text(Read(fn,id),1600);e.checked=now
+        end
+        if e.description then return e.description,"ready" end
+        if request and not e.requested then
+            local fn=api.C_Spell and api.C_Spell.RequestLoadSpellData or api.RequestLoadSpellData
+            if type(fn)=="function" then
+                e.requested=true;e.requestedAt=now;local ok,result=pcall(fn,id)
+                e.pending=ok and S.Accessible(result,api) and result~=false
+            end
+        end
+        if e.pending and now and e.requestedAt and now-e.requestedAt>=10 then e.pending=false end
+        return nil,e.pending and "pending" or "unavailable"
+    end
+    function R.Arrived(id)
+        if not ID(id) then return false end
+        local e=cache[id];if not e or not e.requested or e.arrived then return false end
+        e.arrived=true;e.checked=nil;e.description=nil;e.pending=false;e.identityChecked=nil;e.name=nil;e.icon=nil
+        return true
+    end
+    function R.Stats()return count,LIMIT end
+    return R
+end
+ns.ReviewSpellInfo=S.NewReviewSpellResolver(_G)

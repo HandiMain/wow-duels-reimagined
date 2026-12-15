@@ -288,6 +288,7 @@ local function Validate(v)
 end
 local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
     local R={};local frame=api.CreateFrame("Frame")
+    local spellResolver=api==_G and ns.ReviewSpellInfo or Safety.NewReviewSpellResolver(api)
     local current,report,remove,timer,autoRemove,lastAttempt
     local function Access(v)return Safety.Accessible(v,api)end
     local function Plain(v,kind)return Safety.Plain(v,api,kind)end
@@ -415,11 +416,8 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         list[#list+1]=v
     end
     local function Spell(id)
-        local info=api.C_Spell and api.C_Spell.GetSpellInfo
-        if type(info)~="function" then return "Spell "..id end
-        local ok,data=pcall(info,id);if not ok then return "Spell "..id end
-        local name,icon=Field(data,"name","string"),Field(data,"iconID","number")
-        return name and Clean(name,80) or "Spell "..id,Int(icon,2147483647) and icon or nil
+        local name,icon=spellResolver.Identity(id)
+        return name and Clean(name,80) or "Spell "..id,icon
     end
     local function Event(_,event,unit,guid,id)
         if not current then return end

@@ -443,6 +443,7 @@ local snapshots={
     Notifications={enabled="flag",queued="number",timers="number",subscriptions="number",blocked="flag"},
     ActionWheel={subscriptions="number",updates="number",visible="flag",selected="number"},
     Studio={visible="flag",playing="flag",effect="effect"},
+    AbilityKnowledge={retailIDs="number",foreverIDs="number",latestAvailable="flag",knownIDs="number",unknownIDs="number",restricted="number",omitted="number",unavailable="number",cacheEntries="number",cacheCapacity="number"},
     CompetitiveLifecycle={pending="number",timers="number",subscriptions="number",peer_enabled="flag",recording="flag"},
     DualReview={sessions="number",timers="number",sending="flag",incoming="number",receipts="number"},
     Communication={availability="availability",subscriptions="number"},
@@ -903,6 +904,27 @@ function E.Collect(report,previous)
     if type(studio)=="table" then
         Bool("Studio","visible",studio.visible);Bool("Studio","playing",studio.playing)
         Snapshot("Studio","effect",Enum(studio.effect,studioEffects) or "unknown")
+    end
+    do
+        local K=ns.AbilityKnowledge
+        if K and K.Count then
+            Snapshot("AbilityKnowledge","retailIDs",tostring(K.Count("retail")))
+            Snapshot("AbilityKnowledge","foreverIDs",tostring(K.Count("forever")))
+            local record=Call(S and S.GetAcademyReview)
+            Bool("AbilityKnowledge","latestAvailable",type(record)=="table")
+            if type(record)=="table" and K.Coverage then
+                local coverage=Call(K.Coverage,record)
+                if type(coverage)=="table" then
+                    for key,v in pairs({knownIDs=coverage.known,unknownIDs=coverage.unknown,restricted=coverage.restricted,omitted=coverage.omitted,unavailable=coverage.unavailable})do
+                        if Int(v,0,1000000000) then Snapshot("AbilityKnowledge",key,tostring(v))end
+                    end
+                end
+            end
+            if ns.ReviewSpellInfo and ns.ReviewSpellInfo.Stats then
+                local n,cap=ns.ReviewSpellInfo.Stats()
+                Snapshot("AbilityKnowledge","cacheEntries",tostring(n));Snapshot("AbilityKnowledge","cacheCapacity",tostring(cap))
+            end
+        end
     end
     local lifecycle=Call(ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetSnapshot)
     if type(lifecycle)=="table" then

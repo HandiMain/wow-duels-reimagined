@@ -109,9 +109,14 @@ function U.New(parent,jump)
     local burst=Panel(root);burst.title=Text(burst,17,C.pale);burst.hint=Text(burst,12,C.muted,"LEFT",true);burst.rows={}
     local burstViolet={.76,.56,.98,1}
     local selection,other,history
+    local currentClient,otherClient
     local function Button(p)
         local b=S.Action(p,"","footer",{plate="dark",tooltip=false,minimumFont=9,refitOnText=true})
-        b:SetScript("OnClick",function(self)if self.id and self.ms~=nil then jump(self.id,self.ms,self.row)end end);return b
+        b:SetScript("OnClick",function(self)if self.id and self.ms~=nil then jump(self.id,self.ms,self.row)end end)
+        if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(self)
+            if self.row then return self.row,self.client,L("Click to inspect the recorded event.")end
+        end)end
+        return b
     end
     local function Row(panel,i)
         local r=panel.rows[i]
@@ -128,7 +133,7 @@ function U.New(parent,jump)
             local m
             if j==1 then m=ma else m=mb end
             if j==1 then cell.id=id else cell.id=pid end
-            cell.ms=m and m.ms;cell.row=m and m.event and m or nil
+            cell.ms=m and m.ms;cell.row=m and m.event and m or nil;cell.client=j==1 and currentClient or otherClient
             cell.label:SetText(j==1 and a or b);cell:SetEnabled(m~=nil and cell.id~=nil)
             At(cell,p,lw+(j-1)*(cw+5),y,cw,29);cell:Show()
         end
@@ -182,6 +187,7 @@ function U.New(parent,jump)
             selection,other=id,pid;history=nil
             if ns.CompetitiveStorage and ns.CompetitiveStorage.ReadLocalHistory then history=ns.CompetitiveStorage.ReadLocalHistory() end
         end
+        currentClient,otherClient=a.client,b.client
         local match=L(m.sameOpponentClass and "Same opponent class" or "Opponent class match not established").." • "..L(m.sameSpec and "Same recorded player spec" or "Player spec match not established").." • "..L(m.sameBuild and "Same build" or "Build match not established")
         Put(context,root,4,32,w-8,53,F("Comparison %d / %d • %s • %s",index,total,a.client=="retail" and "Retail" or "Forever",L(a.scope=="LOCAL_TEST" and "TEST RECORDINGS" or "Personal recordings")).."\n"..match,C.muted,true)
         local cw=(w-8)/2

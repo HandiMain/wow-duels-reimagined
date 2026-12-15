@@ -544,26 +544,21 @@ function D.New(parent,onLayout)
     end
     for i=1,5 do dualTicks[i]=Label(dualPlot,"",10,C.muted);dualTicks[i]:SetJustifyH("CENTER") end
     local refreshDual=Button(page,"Refresh",function()relayout()end)
+    library.dualRole="all"
+    library.dualFilter=ns.Widgets.ChoiceControl and ns.Widgets.ChoiceControl(page,190) or Button(page,"All ability types",function()end)
+    library.dualFilter:SetScript("OnClick",function(self)
+        if not ns.Widgets.OpenChoices then return end
+        ns.Widgets.OpenChoices(self,ns.CombatReviewUI.CategoryChoices(),library.dualRole,function(key)library.dualRole=key;relayout()end)
+    end)
+    library.dualFilter:Hide()
     local shareDual=Button(page,"Share my recording",function()
         if ns.DualReview then ns.DualReview.Share(revision) end;relayout()
     end)
-    local function ReadValue(fn,...)
-        if type(fn)~="function" then return nil end
-        local ok,v=pcall(fn,...);if not ok then return nil end
-        if type(issecretvalue)=="function" then local good,secret=pcall(issecretvalue,v);if not good or secret then return nil end end
-        if type(canaccessvalue)=="function" then local good,allowed=pcall(canaccessvalue,v);if not good or not allowed then return nil end end
-        return v
-    end
     local function Spell(row)
         local name,icon=row.name,row.icon
-        if not name or not icon then
-            local info=ReadValue(C_Spell and C_Spell.GetSpellInfo,row.id)
-            if type(info)=="table" then
-                local n=ReadValue(function()return info.name end)
-                local i=ReadValue(function()return info.iconID end)
-                if type(n)=="string" then name=n:gsub("[%c|]"," "):sub(1,80) end
-                if type(i)=="number" and i>0 then icon=i end
-            end
+        if (not name or not icon) and ns.ReviewSpellInfo and record and ns.Client and
+            ((record.client=="retail" and ns.Client.IsRetail and ns.Client.IsRetail()) or (record.client=="forever" and ns.Client.IsForever and ns.Client.IsForever())) then
+            local n,i=ns.ReviewSpellInfo.Identity(row.id);name=name or n;icon=icon or i
         end
         return name or F("Spell %s",tostring(row.id)),icon or "Interface\\Icons\\INV_Misc_QuestionMark"
     end
@@ -578,7 +573,7 @@ function D.New(parent,onLayout)
         b:SetScript("OnClick",function(self)
             if not self.items or not ns.DualReview.GetPair(revision) then return end
             if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
-            local v=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1
+            local v=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1;self.displayItem=v
             local name,icon=Spell(v.row);b.icon:SetTexture(icon)
             local k=ns.AbilityKnowledge.Get(record.client,v.row.id)
             local event=({success="success",start="start",stop="stop",interrupted="interrupted",channel_start="channel start",channel_stop="channel stop",empower_start="empower start",empower_stop="empower stop"})[v.row.event] or v.row.event:gsub("_"," ")
@@ -588,6 +583,10 @@ function D.New(parent,onLayout)
             elseif k then detail=detail.."\n"..L(k.focus) end
             dualDetail:SetText(detail..(#self.items>1 and "\n"..L("Click again for nearby events.") or ""))
         end)
+        if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(self)
+            local v=self.displayItem or self.items and self.items[1];if not v or not record then return end
+            return v.row,record.client,L(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED").." | "..Signed(v.relative)
+        end) end
         dualMarkers[i]=b;return b
     end
     local function PaintDual(pair,y,w)
@@ -609,19 +608,21 @@ function D.New(parent,onLayout)
             local countdown=side==1 and pair.localCountdown or pair.peerCountdown
             local items={}
             for _,r in ipairs(source) do
-                local relative=r.ms-countdown*1000
-                items[#items+1]={ms=relative-earliest,relative=relative,row=r,side=side}
+                if ns.AbilityKnowledge.Matches(record.client,r,library.dualRole) then
+                    local relative=r.ms-countdown*1000
+                    items[#items+1]={ms=relative-earliest,relative=relative,row=r,side=side}
+                end
             end
             local bins,n,_,_,positions=ns.CombatReviewUI.Bins(items,span,1,0,tw)
             for i=1,n do
-                used=used+1;local b=DualMarker(used);local group=bins[i];b.items=group;b.next=1
+                used=used+1;local b=DualMarker(used);local group=bins[i];if ns.Tooltips.ClearReviewSpell then ns.Tooltips.ClearReviewSpell(b)end;b.items=group;b.next=1;b.displayItem=group[1]
                 local _,icon=Spell(group[1].row);b.icon:SetTexture(icon);b.count:SetText(#group>1 and "+"..(#group-1) or "")
                 local col=A.colors[A.Role(record.client,group[1].row)];b.edge:SetColorTexture(col[1],col[2],col[3],1)
                 At(b,dualPlot,x0+positions[i]-14,yy,28,30);b:Show()
             end
         end
-        for i=used+1,#dualMarkers do dualMarkers[i].items=nil;dualMarkers[i]:Hide() end
-        dualDetail:SetText(L("Select a spell marker to inspect either player's observation. Click clustered markers again to cycle."))
+        for i=used+1,#dualMarkers do dualMarkers[i].items=nil;dualMarkers[i].displayItem=nil;dualMarkers[i]:Hide() end
+        dualDetail:SetText(L(used==0 and "No matching observations." or "Select a spell marker to inspect either player's observation. Click clustered markers again to cycle."))
         At(dualDetail,dualPlot,12,182,w-24,152)
         return y+height+9
     end
@@ -656,9 +657,11 @@ function D.New(parent,onLayout)
             for n=1,7 do
                 local b=CreateFrame("Frame",nil,p);b:EnableMouse(true)
                 b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetAllPoints(b);ns.Chrome.Sharp(b.icon)
-                ns.Tooltips.Bind(b,function(owner)
+                if ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(owner)
+                    if owner.row and record then return owner.row,record.client,F("%s | Observed activation",Time(owner.row.ms)) end
+                end) else ns.Tooltips.Bind(b,function(owner)
                     if owner.row then local name=Spell(owner.row);return {title=name,detail=F("%s | Observed activation",Time(owner.row.ms))} end
-                end)
+                end) end
                 p.icons[n]=b
             end
             p.tail=Label(p,"",11,C.muted);sequenceRows[i]=p
@@ -746,8 +749,9 @@ function D.New(parent,onLayout)
         for _,p in ipairs(sequenceRows) do p:Hide() end
         plot:Hide();HideChart();roleTitle:Hide();momentTitle:Hide();comparePrevious:Hide();compareNext:Hide()
         for _,b in ipairs(momentButtons) do b.moment=nil;b:Hide() end
-        dualPlot:Hide();refreshDual:Hide();shareDual:Hide()
-        for _,b in ipairs(dualMarkers) do b.items=nil;b:Hide() end
+        dualPlot:Hide();refreshDual:Hide();shareDual:Hide();library.dualFilter:Hide()
+        if ns.Widgets.CloseChoicesFor then ns.Widgets.CloseChoicesFor(library.dualFilter)end
+        for _,b in ipairs(dualMarkers) do b.items=nil;b.displayItem=nil;b:Hide() end
     end
     ReloadIDs=function()
         ids=ns.Settings.GetAcademyReviewIDs(savedMode)
@@ -757,7 +761,7 @@ function D.New(parent,onLayout)
         -- Flush a note against its original stable ID before changing records.
         if raw and id~=revision then raw.SetRecord(nil);library.DetailOffset(0) end
         local value,rev,text=ns.Settings.GetAcademyReviewByID(id)
-        record,revision,note=value,rev,text or ""
+        record,revision,note=value,rev,text or "";library.dualRole="all"
         analysis=record and A.Analyze(record) or nil
         story=record and A.Story(record,analysis,L,F) or nil;priorContext=nil
         if tab==3 then RefreshComparisons() end
@@ -903,6 +907,9 @@ function D.New(parent,onLayout)
         row:HookScript("OnEnter",function(self)self.wash:Show()end)
         row:HookScript("OnLeave",function(self)self.wash:Hide()end)
         row:HookScript("OnHide",function(self)self.wash:Hide()end)
+        if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(row,function(self)
+            if self.moment and self.moment.row and record then return self.moment.row,record.client,L("Click to inspect the recorded event.") end
+        end)end
         b.rows[i]=row;return row
     end
     local function UsageRow(i)
@@ -916,6 +923,9 @@ function D.New(parent,onLayout)
             if self.moment and ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             JumpMoment(self.moment)
         end)
+        if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(row,function(self)
+            if self.moment and self.moment.row and record then return self.moment.row,record.client,L("Click to inspect the recorded event.") end
+        end)end
         b.uses[i]=row;return row
     end
     local function Prior()
@@ -1184,6 +1194,8 @@ function D.New(parent,onLayout)
             At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanShare(revision));shareDual:Show()
             At(refreshDual,page,math.min(186,width*.62),y,math.min(100,width*.35),29);refreshDual:Show();y=y+38
             if pair then
+                for _,v in ipairs(ns.CombatReviewUI.CategoryChoices())do if v.key==library.dualRole then library.dualFilter.label:SetText(v.label);break end end
+                At(library.dualFilter,page,0,y,math.min(190,width),28);library.dualFilter:Show();y=y+35
                 y=PaintDual(pair,y,width)
                 local localCount,peerCount={},{}
                 for i=1,#A.roles do localCount[i]=0;peerCount[i]=0 end

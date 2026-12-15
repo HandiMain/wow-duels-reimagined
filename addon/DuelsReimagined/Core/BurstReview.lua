@@ -138,7 +138,7 @@ end
 function B.Project(record,analysis)
     local data=record.evidence and record.evidence.burst
     local names=catalog[record.client] or {};local cast=casts[record.client] or {}
-    local out={windows={},reads=data and data.reads or 0,gaps=data and data.gaps or 0,omitted=data and data.omitted or 0,recorded=data~=nil}
+    local out={client=record.client,windows={},reads=data and data.reads or 0,gaps=data and data.gaps or 0,omitted=data and data.omitted or 0,recorded=data~=nil}
     for _,w in ipairs(data and data.windows or {})do
         out.windows[#out.windows+1]={id=w.id,name=names[w.id] or ("Spell "..w.id),start=w.start,finish=w.finish,
             started=w.started,status=w.status,sequence={},overlaps={},interrupts=0,offense=0}

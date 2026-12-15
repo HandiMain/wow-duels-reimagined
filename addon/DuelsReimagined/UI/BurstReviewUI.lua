@@ -60,18 +60,9 @@ end
 local function Icon(p)
     local t=p:CreateTexture(nil,"ARTWORK",nil,3);t:SetTexCoord(.07,.93,.07,.93);return t
 end
-local function SpellIcon(w)
+local function SpellIcon(w,client)
     if w.icon then return w.icon end
-    local fn=C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
-    if type(fn)=="function" then
-        local ok,id=pcall(fn,w.id)
-        if ok then
-            local readable=true
-            if type(issecretvalue)=="function" then local good,secret=pcall(issecretvalue,id);readable=good and secret==false end
-            if readable and type(canaccessvalue)=="function" then local good,access=pcall(canaccessvalue,id);readable=good and access==true end
-            if readable and (type(id)=="number" or type(id)=="string")then return id end
-        end
-    end
+    if ns.ReviewSpellInfo and ns.Client and ((client=="retail" and ns.Client.IsRetail and ns.Client.IsRetail()) or (client=="forever" and ns.Client.IsForever and ns.Client.IsForever())) then local _,icon=ns.ReviewSpellInfo.Identity(w.id);if icon then return icon end end
     return unknown
 end
 local function Time(ms)return string.format("%.1fs",ms/1000)end
@@ -111,9 +102,13 @@ function U.NewTimeline(parent,select,wheel)
             end
         end)
         b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel)
-        if ns.Tooltips then ns.Tooltips.Bind(b,function(self)
+        if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(self)
             local w=self.window;if not w then return nil end
-            return {title=w.name,detail=L(ns.BurstReview.Status(w)).." • "..Time(w.start)..(w.status=="activation" and "" or " – "..Time(w.finish)).."\n"..L("Click to inspect observed events.")}
+            return w,self.client,L(ns.BurstReview.Status(w)).." • "..Time(w.start)..(w.status=="activation" and "" or " – "..Time(w.finish)).."\n"..L("Click to inspect observed events.")
+        end)
+        elseif ns.Tooltips then ns.Tooltips.Bind(b,function(self)
+            local w=self.window;if not w then return nil end
+            return {title=w.name,detail=L(ns.BurstReview.Status(w)).." • "..Time(w.start)}
         end)end
         pool[i]=b;return b
     end
@@ -151,10 +146,10 @@ function U.NewTimeline(parent,select,wheel)
                 local x=Position(a)
                 local ww=math.min(trackWidth,math.max(16,Position(b)-x))
                 x=math.max(left,math.min(left+trackWidth-ww,x))
-                local item=Item(used+1);used=used+1;item.window=w
+                local item=Item(used+1);used=used+1;item.window=w;item.client=model.client
                 local c=Tint(w);item.selected=i==selected;Gradient(item.fill,c,item.selected)
                 At(item,parent,x,top+(tracks[i]-1)*28,ww,25)
-                At(item.icon,item,4,3,19,19);item.icon:SetTexture(SpellIcon(w));item.icon:SetShown(ww>=25)
+                At(item.icon,item,4,3,19,19);item.icon:SetTexture(SpellIcon(w,model.client));item.icon:SetShown(ww>=25)
                 local text=w.name.."  "..Time(w.start)..(w.status=="activation" and "" or " – "..Time(w.finish))
                 if ww<160 then text=w.name end
                 item.label:SetText(text);Fit(item.label,item,27,1,ww-30,23,9);item.label:SetShown(ww>=69)
@@ -247,7 +242,10 @@ function U.NewDetails(parent,select,jump)
         b:SetScript("OnClick",function(self)if self.row and jump then
             if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click")end;jump(self.row)
         end end)
-        if ns.Tooltips then ns.Tooltips.Bind(b,function(self)
+        if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(self)
+            if self.row and D.model then return self.row,D.model.client,F("Recorded event at %s. Click to inspect.",Time(self.row.ms)) end
+        end)
+        elseif ns.Tooltips then ns.Tooltips.Bind(b,function(self)
             if self.row then return {title=self.row.name,detail=F("Recorded event at %s. Click to inspect.",Time(self.row.ms))}end
         end)end
         seq[i]=b
@@ -324,7 +322,7 @@ function U.NewDetails(parent,select,jump)
             At(empty,root,8,2,w-16,40);return 44
         end
         local g=Layout(w)
-        icon:SetTexture(SpellIcon(window));name:SetText(window.name)
+        icon:SetTexture(SpellIcon(window,model.client));name:SetText(window.name)
         status:SetText(F("%s • %d / %d",L(ns.BurstReview.Status(window)),index,#model.windows))
         prev:SetEnabled(index>1);nextButton:SetEnabled(index<#model.windows)
         local active=window.status~="activation"
@@ -335,9 +333,9 @@ function U.NewDetails(parent,select,jump)
         metrics[4].value:SetText(active and tostring(window.interrupts) or "—")
         metrics[4].value:SetTextColor(unpack(window.interrupts>0 and gold or C.pale))
         for i,b in ipairs(seq)do
-            local row=window.sequence[i];b.row=row;b:SetShown(row~=nil);b.time:SetShown(row~=nil)
+            local row=window.sequence[i];if ns.Tooltips and ns.Tooltips.ClearReviewSpell and b.row~=row then ns.Tooltips.ClearReviewSpell(b)end;b.row=row;b:SetShown(row~=nil);b.time:SetShown(row~=nil)
             b.arrow:SetShown(i<7 and window.sequence[i+1]~=nil)
-            if row then b.icon:SetTexture(SpellIcon(row));b.time:SetText("+"..Time(row.ms-window.start))end
+            if row then b.icon:SetTexture(SpellIcon(row,model.client));b.time:SetText("+"..Time(row.ms-window.start))end
         end
         sequenceTitle:SetText(L(#window.sequence>7 and "Observed sequence • first 7" or active and "Observed spell sequence" or "No confirmed active duration"))
         local rows,first,span=U.OverlapRows(model,window)
@@ -345,7 +343,7 @@ function U.NewDetails(parent,select,jump)
             local v=active and rows[i] or nil
             o.row:SetShown(v~=nil)
             if v then
-                o.icon:SetTexture(SpellIcon(v));o.label:SetText(v.name)
+                o.icon:SetTexture(SpellIcon(v,model.client));o.label:SetText(v.name)
                 o.time:SetText(v.primary and (Time(v.start).." – "..Time(v.finish)) or F("%s overlap",Time(v.overlapEnd-v.overlapStart)))
                 local c=Tint(v);local tw=g.cw-30
                 Gradient(o.fill,c,true)

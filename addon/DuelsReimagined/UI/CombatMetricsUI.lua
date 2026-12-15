@@ -18,21 +18,10 @@ local function Put(t,p,x,y,w,h,value,color,wrap)
     At(t,p,x,y,w,h);t:SetText(value or "");if color then t:SetTextColor(unpack(color))end
     S.ConstrainText(t,w,h,9,wrap==true)
 end
-local function Readable(v)
-    if type(issecretvalue)=="function" then local ok,secret=pcall(issecretvalue,v);if not ok or secret~=false then return false end end
-    if type(canaccessvalue)=="function" then local ok,allowed=pcall(canaccessvalue,v);if not ok or allowed~=true then return false end end
-    return true
-end
-local function SpellInfo(id)
-    local getter=C_Spell and C_Spell.GetSpellInfo
-    if type(getter)=="function" then
-        local ok,info=pcall(getter,id)
-        if ok and Readable(info) and type(info)=="table" then
-            local good,name=pcall(function()return info.name end)
-            if good and Readable(name) and type(name)=="string" and name~="" then return name end
-        end
-    end
-    return F("Spell #%s",tostring(id))
+local function SpellInfo(id,client)
+    local current=ns.Client and ((client=="retail" and ns.Client.IsRetail and ns.Client.IsRetail()) or (client=="forever" and ns.Client.IsForever and ns.Client.IsForever()))
+    local name=current and ns.ReviewSpellInfo and ns.ReviewSpellInfo.Identity(id)
+    return name or F("Spell #%s",tostring(id))
 end
 local palette={{.91,.42,.29,1},{.85,.64,.34,1},{.47,.8,.49,1},{.43,.68,.87,1}}
 function U.New(parent,jump,formatter)
@@ -54,13 +43,16 @@ function U.New(parent,jump,formatter)
             b=S.Action(root,"","footer",{plate="dark",tooltip=false,minimumFont=9,refitOnText=true})
             b.name=Text(b,12,C.text);b.value=Text(b,12,C.pale,"RIGHT");b.bar=b:CreateTexture(nil,"ARTWORK");b.bar:SetColorTexture(.75,.55,.27,.68)
             b:SetScript("OnClick",function(self)if self.moment then jump(self.moment)end end)
+            if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(self)
+                if self.spell then return self.spell,self.client,L("Recorded combat statistics.") end
+            end)end
             rows[i]=b
         end
         return b
     end
     local function Clear()
         for _,p in ipairs(cards)do p:Hide()end
-        for _,p in ipairs(rows)do p.moment=nil;p:Hide()end
+        for _,p in ipairs(rows)do p.moment=nil;p.spell=nil;p.client=nil;p:Hide()end
         for _,p in ipairs(sections)do p:Hide()end
         distribution:Hide()
     end
@@ -113,9 +105,10 @@ function U.New(parent,jump,formatter)
                 Put(text,root,12,yy,w-24,26,label);text:Show();yy=yy+30
                 for i=1,count do
                     local v=group.rows[i];used=used+1;local b=Row(used)
+                    b.spell={id=v.id,name=SpellInfo(v.id,record.client)};b.client=record.client
                     b.moment=moments[v.id] and {row=moments[v.id]} or nil;b:SetEnabled(b.moment~=nil);b.label:SetText("")
                     At(b,root,12,yy,w-24,32);b:Show()
-                    Put(b.name,b,8,2,(w-40)*.58,23,SpellInfo(v.id))
+                    Put(b.name,b,8,2,(w-40)*.58,23,b.spell.name)
                     Put(b.value,b,8+(w-40)*.58,2,(w-40)*.42,23,M.Format(v.amount))
                     At(b.bar,b,8,27,(w-40)*(group.total>0 and v.amount/group.total or 0),3);b.bar:SetShown(v.amount>0)
                     yy=yy+36

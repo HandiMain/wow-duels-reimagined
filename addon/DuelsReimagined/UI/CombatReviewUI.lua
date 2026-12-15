@@ -10,6 +10,14 @@ local function TrackWidth(w)return math.max(1,w-LANE_LEFT-LANE_RIGHT)end
 local labels={success="Successful cast",start="Cast started",stop="Cast stopped",interrupted="Cast interrupted",channel_start="Channel started",channel_stop="Channel stopped",empower_start="Empower started",empower_stop="Empower stopped"}
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown result"}
 local filters={{"all","All Events"},{"burst","Burst Windows"},{"success","Successful Casts"},{"cast","Cast Details"},{"channel","Channels"}}
+local categories={{key="all",label="All ability types"},{key="important",label="Important abilities"},{key="offense",label="Offensive"},{key="defense",label="Defensive"},{key="control",label="Crowd control"},{key="interrupt",label="Interrupt"},{key="healing",label="Healing"},{key="mobility",label="Mobility"},{key="dispel",label="Dispel"},{key="escape",label="Escape"},{key="utility",label="Utility"},{key="unknown",label="Unknown"}}
+function R.CategoryChoices()
+    local out={};for i,v in ipairs(categories)do out[i]={key=v.key,label=L(v.label)}end
+    return out
+end
+local function CurrentClient(client)
+    return ns.Client and ((client=="retail" and ns.Client.IsRetail and ns.Client.IsRetail()) or (client=="forever" and ns.Client.IsForever and ns.Client.IsForever()))
+end
 local function IsChannel(e)return e=="channel_start" or e=="channel_stop" or e=="empower_start" or e=="empower_stop" end
 local function Time(ms)return string.format("%.2fs",ms/1000)end
 -- Knowledge is presentation-only; the raw recorder remains authoritative.
@@ -48,7 +56,7 @@ function R.NoteMarkers(record,text)
     return out
 end
 -- Normal casts use exact references; explicit channel windows share the analysis projection.
-function R.Project(record,raw,filter,query)
+function R.Project(record,raw,filter,query,category,currentNames)
     local groups,all,byKey={},{},{}
     query=(query or ""):lower()
     local _,channelMap=Analysis.Channels(record)
@@ -66,7 +74,9 @@ function R.Project(record,raw,filter,query)
         local g,row=item.group,item.row
         local event=row.event
         local include=filter=="all" or filter=="burst" or filter=="success" and event=="success" or filter=="cast" and (event=="start" or event=="stop" or event=="interrupted") or filter=="channel" and IsChannel(event)
-        if include and (query=="" or row.name:lower():find(query,1,true) or tostring(row.id):find(query,1,true)) then
+        local matches=not category or category=="all" or ns.AbilityKnowledge and ns.AbilityKnowledge.Matches and ns.AbilityKnowledge.Matches(record.client,row,category)
+        local currentName=currentNames and currentNames[row.id]
+        if include and matches and (query=="" or row.name:lower():find(query,1,true) or tostring(row.id):find(query,1,true) or currentName and currentName:lower():find(query,1,true)) then
             if raw then out[#out+1]=item
             elseif not seen[g.key] then
                 seen[g.key]=true
@@ -89,6 +99,24 @@ function R.Project(record,raw,filter,query)
         end
     end
     return out,byKey
+end
+-- Selected-duel library is a projection of the current event filters.
+-- Ranks/replacements share only explicitly researched families, never names.
+function R.Library(record,items,analysis)
+    local groups,out,uses={}, {}, {}
+    for _,v in ipairs(analysis and analysis.uses or {})do uses[v.id]=#v.times end
+    for _,item in ipairs(items)do
+        local row=item.row
+        local family=ns.AbilityKnowledge and ns.AbilityKnowledge.Family and ns.AbilityKnowledge.Family(record.client,row.id) or tostring(row.id)
+        local g=groups[family]
+        if not g then g={key=family,row=row,ms=item.ms,items={},variants={},ids={},activations=0};groups[family]=g;out[#out+1]=g end
+        g.items[#g.items+1]=item
+        if not g.ids[row.id] then
+            g.ids[row.id]=true;g.variants[#g.variants+1]=row.id;g.activations=g.activations+(uses[row.id] or 0)
+        end
+    end
+    table.sort(out,function(x,y)if x.activations~=y.activations then return x.activations>y.activations end;if x.ms~=y.ms then return x.ms<y.ms end;return x.key<y.key end)
+    return out
 end
 function R.Duration(group)
     if group.channel then
@@ -161,14 +189,17 @@ end
 local function Icon(p)
     local t=p:CreateTexture(nil,"ARTWORK");ns.Chrome.Sharp(t);return t
 end
-local function PaintIcon(t,row)
-    t:SetTexture(row and row.icon and row.icon>0 and row.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+local function PaintIcon(t,row,client)
+    local icon=row and row.icon
+    if not icon and row and CurrentClient(client) and ns.ReviewSpellInfo then local _,i=ns.ReviewSpellInfo.Identity(row.id);icon=i end
+    t:SetTexture(icon and icon>0 and icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 end
 function R.New(parent)
     local D={};local f=CreateFrame("Frame",nil,parent);f:Hide();D.frame=f
     local record,revision,items,selected,raw,filter,query,zoom,pan=nil,nil,{},nil,false,"all","",1,0
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
     local annotationPool={};local reviewAnalysis
+    local browse={role="all",library=false,groups={}}
     D.burstIndex=1;D.burstOffset=0
     local Render,Select,Refilter,PaintTimeline,PaintList,PaintDetail
     local dragX,dragPan,dragMoved,dragRevision
@@ -180,6 +211,13 @@ function R.New(parent)
     local tools=CreateFrame("Frame",nil,f);local tabs={}
     for i,d in ipairs(filters) do local key=d[1];tabs[i]=Button(tools,d[2],function()filter=key;Refilter()end) end
     local rawButton=Button(tools,"Raw: Off",function()raw=not raw;Refilter()end)
+    browse.roleButton=W.ChoiceControl and W.ChoiceControl(tools,190) or Button(tools,"All ability types",function()end)
+    browse.roleButton:SetScript("OnClick",function(self)
+        if not W.OpenChoices then return end
+        W.OpenChoices(self,R.CategoryChoices(),browse.role,function(key)browse.role=key;Refilter()end)
+    end)
+    browse.libraryButton=Button(tools,"Ability library",function()browse.library=not browse.library;Refilter()end)
+    browse.coverage=Text(tools,"",11,C.muted)
     local searchWell=Panel(tools);local search=CreateFrame("EditBox",nil,searchWell);search:SetAutoFocus(false);search:SetFontObject(GameFontHighlightSmall);search:SetMaxLetters(80);search:SetTextInsets(7,7,0,0)
     local placeholder=Text(searchWell,"Search spells...",12,C.muted);placeholder:SetPoint("LEFT",searchWell,"LEFT",8,0)
     search:SetScript("OnEscapePressed",function(self)self:ClearFocus()end);search:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
@@ -254,6 +292,10 @@ function R.New(parent)
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*34);bar:Refresh()end)
     local noMatches=Text(canvas,"No matching events.",14,C.muted)
     local detail=Panel(f);local detailHeading=Text(detail,"Selected event",17,C.pale);local spellIcon=Icon(detail);local spellName=Text(detail,"Select an event",18,C.pale);local spellMeta=Text(detail,"",12,C.muted)
+    browse.iconHost=CreateFrame("Frame",nil,detail);browse.iconHost:EnableMouse(true);browse.iconHost:SetAllPoints(spellIcon)
+    if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(browse.iconHost,function()
+        if selected and record then return selected.row,record.client,F("Recorded event at %s.",Time(selected.ms)) end
+    end)end
     local detailScroll=CreateFrame("ScrollFrame",nil,detail);detailScroll:EnableMouseWheel(true);if detailScroll.SetClipsChildren then detailScroll:SetClipsChildren(true) end
     local detailCanvas=CreateFrame("Frame",nil,detailScroll);detailCanvas:SetSize(1,1);detailScroll:SetScrollChild(detailCanvas)
     local detailBody=Text(detailCanvas,"",13,C.text,true);detailBody:SetJustifyV("TOP")
@@ -313,9 +355,16 @@ function R.New(parent)
         b:SetScript("OnClick",function(self)
             if self.item then
                 if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
-                Select(self.item,false)
+                if self.libraryGroup then
+                    local group=self.libraryGroup
+                    local index=1;for i,it in ipairs(group.items)do if selected and selected.key==it.key then index=i%#group.items+1;break end end
+                    Select(group.items[index],false);D.JumpTime(group.items[index].ms)
+                else Select(self.item,false) end
             end
         end)
+        if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(self)
+            if self.item and record then return self.item.row,record.client,self.libraryGroup and L("Click to cycle matching events.") or F("Recorded event at %s.",Time(self.item.ms)) end
+        end) end
         rowPool[i]=b;return b
     end
     local function Marker(i)
@@ -332,10 +381,15 @@ function R.New(parent)
             local n=1;for j,it in ipairs(self.items) do if selected and it.key==selected.key then n=j%#self.items+1;break end end
             Select(self.items[n],true)
         end)
-        ns.Tooltips.Bind(b,function(owner)
+        if ns.Tooltips.BindReviewSpell then
+            ns.Tooltips.BindReviewSpell(b,function(owner)
+                local first=owner.displayItem or owner.items and owner.items[1];if not first or not record then return nil end
+                return first.row,record.client,#owner.items>1 and F("+%s • %d nearby entries. Click to cycle.",Time(first.ms),#owner.items) or F("+%s • Click to select.",Time(first.ms))
+            end)
+        else ns.Tooltips.Bind(b,function(owner)
             local first=owner.items and owner.items[1];if not first then return nil end
-            return {title=first.row.name,detail=#owner.items>1 and F("+%s • %d nearby entries. Click to cycle.",Time(first.ms),#owner.items) or F("+%s • Click to select.",Time(first.ms))}
-        end)
+            return {title=first.row.name,detail=F("+%s • Click to select.",Time(first.ms))}
+        end) end
         markerPool[i]=b;return b
     end
     local function Annotation(i)
@@ -357,20 +411,60 @@ function R.New(parent)
         annotationPool[i]=b;return b
     end
     PaintList=function()
-        local w=math.max(1,scroll:GetWidth());canvas:SetSize(w,math.max(34,#items*44));At(noMatches,canvas,9,4,w-18,30);noMatches:SetShown(#items==0)
-        for i,item in ipairs(items) do
-            local b=Row(i);b.item=item;At(b,canvas,0,(i-1)*44,w,43);b.bg:SetColorTexture(.42,.27,.07,selected and item.key==selected.key and .75 or i%2==0 and .17 or .04)
-            At(b.time,b,7,0,67,43);b.time:SetText("+"..Time(item.ms));At(b.icon,b,77,8,27,27);PaintIcon(b.icon,item.row)
-            Bound(b.name,b,113,3,w-121,21,10);b.name:SetText(item.row.name)
-            Bound(b.kind,b,113,24,w-121,17,9);b.kind:SetText(not raw and #item.group.rows>1 and F("%s • %d events",DisplayLabel(item),#item.group.rows) or DisplayLabel(item));b:Show()
+        local displayed=browse.library and browse.groups or items
+        local w=math.max(1,scroll:GetWidth());canvas:SetSize(w,math.max(34,#displayed*44));At(noMatches,canvas,9,4,w-18,30);noMatches:SetShown(#displayed==0)
+        for i,v in ipairs(displayed) do
+            local item=browse.library and v.items[1] or v
+            local b=Row(i);if ns.Tooltips.ClearReviewSpell and b.item~=item then ns.Tooltips.ClearReviewSpell(b)end
+            b.item=item;b.libraryGroup=browse.library and v or nil
+            local active=selected and selected.key==item.key
+            if browse.library and selected then for _,it in ipairs(v.items)do if it.key==selected.key then active=true;break end end end
+            At(b,canvas,0,(i-1)*44,w,43);b.bg:SetColorTexture(.42,.27,.07,active and .75 or i%2==0 and .17 or .04)
+            At(b.time,b,7,0,67,43);b.time:SetText("+"..Time(item.ms));At(b.icon,b,77,8,27,27);PaintIcon(b.icon,item.row,record.client)
+            local name=item.row.name
+            if name=="Spell "..item.row.id and CurrentClient(record.client) and ns.ReviewSpellInfo then
+                local current=ns.ReviewSpellInfo.PeekIdentity(item.row.id)
+                if current then name=F("%s (current)",current) end
+            end
+            Bound(b.name,b,113,3,w-121,21,10);b.name:SetText(name)
+            Bound(b.kind,b,113,24,w-121,17,9)
+            b.kind:SetText(browse.library and F("%d activations in duel • %d spell IDs • %d matching entries",v.activations,#v.variants,#v.items) or not raw and #item.group.rows>1 and F("%s • %d events",DisplayLabel(item),#item.group.rows) or DisplayLabel(item));b:Show()
         end
-        for i=#items+1,#rowPool do rowPool[i].item=nil;rowPool[i]:Hide() end
+        for i=#displayed+1,#rowPool do rowPool[i].item=nil;rowPool[i].libraryGroup=nil;rowPool[i]:Hide() end
         Offset(scroll:GetVerticalScroll());bar:Refresh()
     end
     PaintDetail=function()
+        if browse.pendingID then f:UnregisterEvent("SPELL_DATA_LOAD_RESULT");browse.pendingID=nil end
+        if ns.Tooltips.ClearReviewSpell then ns.Tooltips.ClearReviewSpell(browse.iconHost)end
+        browse.iconHost:SetShown(selected~=nil)
         if not selected then spellIcon:Hide();spellName:SetText(L("Select an event"));spellMeta:SetText("");detailBody:SetText(L("No matching observations."));FitDetail(2);return end
-        local g,row=selected.group,selected.row;PaintIcon(spellIcon,row);spellIcon:Show();spellName:SetText(row.name);spellMeta:SetText(row.ref and F("Spell ID: %d  |  Cast #%s",row.id,tostring(row.ref)) or F("Spell ID: %d",row.id))
+        local g,row=selected.group,selected.row;PaintIcon(spellIcon,row,record.client);spellIcon:Show();spellName:SetText(row.name);spellMeta:SetText(row.ref and F("Spell ID: %d  |  Cast #%s",row.id,tostring(row.ref)) or F("Spell ID: %d",row.id))
         local lines,knowledge=R.KnowledgeLines(record.client,row.id)
+        if knowledge then lines[#lines+1]=F("Class: %s",L(knowledge.class)) end
+        lines[#lines+1]=""
+        lines[#lines+1]="|cffffda8b"..L("Current spell information").."|r"
+        if CurrentClient(record.client) and ns.ReviewSpellInfo then
+            local description,state=ns.ReviewSpellInfo.Describe(row.id,true)
+            local name=ns.ReviewSpellInfo.Identity(row.id)
+            if name and name~=row.name then lines[#lines+1]=F("Current name: %s",name) end
+            lines[#lines+1]=description or L(state=="pending" and "Loading spell information…" or "Current spell information unavailable.")
+            if state=="pending" then
+                local ok=pcall(f.RegisterEvent,f,"SPELL_DATA_LOAD_RESULT")
+                if ok then browse.pendingID=row.id end
+            end
+        else lines[#lines+1]=L("Current spell information unavailable for this recording's client.") end
+        lines[#lines+1]=L("Current spell information; historical effects may differ.")
+        if browse.library then
+            for _,group in ipairs(browse.groups)do
+                if group.ids[row.id] then
+                    local variants={};for _,id in ipairs(group.variants)do
+                        local e=ns.AbilityKnowledge and ns.AbilityKnowledge.Get(record.client,id)
+                        variants[#variants+1]=tostring(id)..(e and e.rank and " ("..F("Rank %s",tostring(e.rank))..")" or "")
+                    end
+                    lines[#lines+1]=F("Observed family IDs: %s",table.concat(variants,", "));break
+                end
+            end
+        end
         lines[#lines+1]=""
         lines[#lines+1]="|cffffda8b"..L(row.ref and "Observed cast events" or "Cast identity unavailable").."|r"
         for _,r in ipairs(g.rows) do lines[#lines+1]=F("%s: +%s",L(LabelFor(r)),Time(r.ms)) end
@@ -400,7 +494,8 @@ function R.New(parent)
             lines[#lines+1]=""
             lines[#lines+1]="|cffffda8b"..L("Learning focus").."|r"
             lines[#lines+1]=L(knowledge.focus)
-            lines[#lines+1]=F("Research checked: %s. Exact recorded patch not captured.",knowledge.checked)
+            lines[#lines+1]=F("Catalogue reviewed: %s. Live spell effects may differ.",knowledge.checked)
+            if record.evidence and record.evidence.build then lines[#lines+1]=F("Recorded build: %s",record.evidence.build) end
         end
         detailBody:SetText(table.concat(lines,"\n"))
         local chars=math.max(12,math.floor(detailScroll:GetWidth()/9))
@@ -416,7 +511,7 @@ function R.New(parent)
         for i,t in ipairs(ticks) do local p=(i-1)/4;t:SetText(Time(math.min(record.elapsed,start+span*p)));At(t,timeline,math.max(0,math.min(width-58,LANE_LEFT+p*tw-29)),32,58,18) end
         if D.burstTimeline then D.burstTimeline.Paint(D.burstModel,D.burstIndex,start,span,LANE_LEFT,tw,LANE_TOP,222)end
         local groups={};for i=1,#lanes do groups[i]={} end
-        local timelineItems=filter=="burst" and R.Project(record,raw,"all",query) or items
+        local timelineItems=filter=="burst" and R.Project(record,raw,"all",query,browse.role,browse.currentNames) or items
         for _,item in ipairs(timelineItems) do local role=Analysis.Role(record.client,item.row);groups[role][#groups[role]+1]=item end
         local used,barCount=0,0
         local painted={}
@@ -443,11 +538,12 @@ function R.New(parent)
                 local group=bins[i];used=used+1
                 local b=Marker(used);b.items=group;local choice=group[1];local active=false
                 for _,it in ipairs(group) do if selected and it.key==selected.key then active=true;choice=it;break end end
-                PaintIcon(b.icon,choice.row);b.count:SetText(#group>1 and "+"..(#group-1) or "");b.rim:SetShown(active)
+                if ns.Tooltips.ClearReviewSpell and b.displayItem~=choice then ns.Tooltips.ClearReviewSpell(b)end
+                b.displayItem=choice;PaintIcon(b.icon,choice.row,record.client);b.count:SetText(#group>1 and "+"..(#group-1) or "");b.rim:SetShown(active)
                 At(b,timeline,LANE_LEFT+positions[i]-14,LANE_TOP+D.burstOffset+(lane-1)*LANE_STEP,28,30);b:Show()
             end
         end
-        for i=used+1,#markerPool do markerPool[i].items=nil;markerPool[i]:Hide() end
+        for i=used+1,#markerPool do markerPool[i].items=nil;markerPool[i].displayItem=nil;markerPool[i]:Hide() end
         for i=barCount+1,#channelBars do channelBars[i]:Hide() end
         local notes=R.NoteMarkers(record,savedNote)
         local bins,n,_,_,positions=R.Bins(notes,record.elapsed,zoom,start,tw)
@@ -466,11 +562,25 @@ function R.New(parent)
             if item.ms<pan or item.ms>pan+span then pan=item.ms-span*.5 end
         end
         PaintList();PaintDetail();PaintTimeline()
-        if scrollTo then for i,v in ipairs(items) do if v.key==item.key then Offset((i-1)*44);bar:Refresh();break end end end
+        if scrollTo then
+            local displayed=browse.library and browse.groups or items
+            for i,v in ipairs(displayed)do
+                local match=v.key==item.key
+                if browse.library then for _,it in ipairs(v.items)do if it.key==item.key then match=true;break end end end
+                if match then Offset((i-1)*44);bar:Refresh();break end
+            end
+        end
     end
     Refilter=function()
         if not record then return end
-        local old=selected;items=R.Project(record,raw,filter,query);selected=nil
+        browse.currentNames=nil
+        if query~="" and CurrentClient(record.client) and ns.ReviewSpellInfo then
+            browse.currentNames={}
+            for _,row in ipairs(record.rows)do
+                if row.name=="Spell "..row.id then browse.currentNames[row.id]=ns.ReviewSpellInfo.PeekIdentity(row.id) end
+            end
+        end
+        local old=selected;items=R.Project(record,raw,filter,query,browse.role,browse.currentNames);selected=nil
         if filter=="burst" then
             local w=D.GetBurst();local inside={}
             if w then for _,item in ipairs(items)do
@@ -481,19 +591,26 @@ function R.New(parent)
         for _,item in ipairs(items) do if old and item.group.key==old.group.key and (not raw or item.row==old.row) then selected=item;break end end
         selected=selected or items[1];rawButton.label:SetText(L(raw and "Raw: On" or "Raw: Off"))
         for i,t in ipairs(tabs) do t:SetAlpha(filters[i][1]==filter and 1 or .72);t.label:SetTextColor(unpack(filters[i][1]==filter and C.pale or C.muted)) end
-        listTitle:SetText(F("Observed spell events (%d)",#items));Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
+        browse.groups=browse.library and R.Library(record,items,reviewAnalysis) or {}
+        for _,v in ipairs(categories)do if v.key==browse.role then browse.roleButton.label:SetText(L(v.label));break end end
+        browse.libraryButton.label:SetText(L(browse.library and "Event list" or "Ability library"))
+        listTitle:SetText(browse.library and F("Ability library (%d)",#browse.groups) or F("Observed spell events (%d)",#items))
+        local c=ns.AbilityKnowledge and ns.AbilityKnowledge.Coverage and ns.AbilityKnowledge.Coverage(record)
+        browse.coverage:SetText(c and F("%d known • %d unknown spell IDs",c.known,c.unknown) or "")
+        Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
     end
     local function LayoutTimelineHeader(compact)
         At(summary,f,0,0,width,66);At(crest,summary,10,9,48,48);Bound(outcome,summary,64,5,width*.27-65,32,12);Bound(client,summary,64,36,width*.27-65,20,10)
         local x=width*.27;local mw=(width-x-8)/4
         for i,m in ipairs(metric) do Bound(m.name,summary,x+(i-1)*mw,8,mw-4,17,9);Bound(m.value,summary,x+(i-1)*mw,27,mw-4,28,12) end
-        At(tools,f,0,73,width,compact and 60 or 32)
+        At(tools,f,0,73,width,compact and 91 or 63)
         local btnW=compact and (width-6*(#tabs-1))/#tabs or (width-220-96-6*#tabs)/#tabs
         for i,b in ipairs(tabs) do At(b,tools,(i-1)*(btnW+6),0,btnW,28) end
         local sx=compact and 0 or #tabs*(btnW+6);local sy=compact and 31 or 0
         local rw=82;local sw=compact and width-rw-6 or width-sx-rw-6
         At(searchWell,tools,sx,sy,sw,28);search:SetAllPoints(searchWell);At(rawButton,tools,sx+sw+6,sy,rw,28)
-        At(timeline,f,0,compact and 138 or 108,width,276+D.burstOffset);Bound(timelineLabel,timeline,12,4,width-276,23,10)
+        At(browse.roleButton,tools,0,compact and 62 or 31,190,28);At(browse.libraryButton,tools,196,compact and 62 or 31,132,28);Bound(browse.coverage,tools,336,compact and 62 or 31,width-336,28,9)
+        At(timeline,f,0,compact and 169 or 139,width,276+D.burstOffset);Bound(timelineLabel,timeline,12,4,width-276,23,10)
         Bound(zoomLabel,timeline,width-260,4,182,23,9);At(minus,timeline,width-73,4,28,23);At(plus,timeline,width-41,4,28,23)
         for i,lane in ipairs(lanes) do
             local y=LANE_TOP+D.burstOffset+(i-1)*LANE_STEP
@@ -503,7 +620,7 @@ function R.New(parent)
         At(annotationLabel,timeline,10,258+D.burstOffset,86,15)
     end
     function D.Layout(w,available,afterTimeline)
-        width=math.max(620,w);local compact=width<900;local bodyY=compact and 426 or 395
+        width=math.max(620,w);local compact=width<900;local bodyY=compact and 457 or 426
         D.burstOffset=0
         if D.burstTimeline then
             local _,count=ns.BurstReviewUI.Tracks(D.burstModel)
@@ -543,15 +660,16 @@ function R.New(parent)
             D.burstModel=nil;D.burstIndex=1;D.burstOffset=0
             if D.burstTimeline then D.burstTimeline.Hide();D.burstDetails.Hide()end
             -- Reuse the native frames, but release the cleared review's data.
-            items,selected={},nil
-            for _,b in ipairs(rowPool) do b.item=nil;b:Hide() end
-            for _,b in ipairs(markerPool) do b.items=nil;b:Hide() end
+            items,selected={},nil;browse.groups={};browse.currentNames=nil
+            if browse.pendingID then f:UnregisterEvent("SPELL_DATA_LOAD_RESULT");browse.pendingID=nil end
+            for _,b in ipairs(rowPool) do b.item=nil;b.libraryGroup=nil;b:Hide() end
+            for _,b in ipairs(markerPool) do b.items=nil;b.displayItem=nil;b:Hide() end
             for _,b in ipairs(annotationPool) do b.items=nil;b.next=1;b:Hide() end
             for _,t in ipairs(channelBars) do t:Hide() end
             f:Hide();return
         end
         if not record or revision~=rev then
-            StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true
+            StopDrag();dragMoved=false;search:ClearFocus();note:ClearFocus();CommitNote();record,revision=value,rev;raw=false;filter="all";query="";zoom=1;pan=0;selected=nil;changing=true;browse.role="all";browse.library=false;browse.groups={}
             reviewAnalysis=Analysis.Analyze(record)
             D.burstModel=ns.BurstReview and ns.BurstReview.Project(record,reviewAnalysis) or nil;D.burstIndex=1
             if ns.BurstReviewUI then local _,count=ns.BurstReviewUI.Tracks(D.burstModel);D.burstOffset=count*28 end
@@ -579,12 +697,24 @@ function R.New(parent)
     end
     function D.Jump(row)
         if not record or not row then return end
-        raw=true;filter="all";query="";changing=true;search:SetText("");placeholder:Show();changing=false
+        raw=true;filter="all";query="";browse.role="all";browse.library=false;changing=true;search:SetText("");placeholder:Show();changing=false
         Refilter()
         for _,item in ipairs(items) do
             if item.row==row or (item.row.ms==row.ms and item.row.id==row.id and item.row.event==row.event and item.row.ref==row.ref) then Select(item,true);break end
         end
     end
-    f:HookScript("OnHide",function()StopDrag();search:ClearFocus();note:ClearFocus();CommitNote()end)
+    f:SetScript("OnEvent",function(_,event,id)
+        if event~="SPELL_DATA_LOAD_RESULT" or not browse.pendingID or not ns.RuntimeSafety then return end
+        id=ns.RuntimeSafety.Plain(id,nil,"number")
+        if id~=browse.pendingID then return end
+        f:UnregisterEvent(event);browse.pendingID=nil
+        if ns.ReviewSpellInfo then ns.ReviewSpellInfo.Arrived(id)end
+        if f:IsVisible() and selected and selected.row.id==id then PaintDetail();PaintList();PaintTimeline()end
+    end)
+    f:HookScript("OnHide",function()
+        StopDrag();search:ClearFocus();note:ClearFocus();CommitNote()
+        if browse.pendingID then f:UnregisterEvent("SPELL_DATA_LOAD_RESULT");browse.pendingID=nil end
+        if W.CloseChoicesFor then W.CloseChoicesFor(browse.roleButton)end
+    end)
     return D
 end

@@ -152,7 +152,16 @@ function A.Counterplay(record,enemy,analysis,translate,format)
     local k=ns.AbilityKnowledge.Get(record.client,enemy.id)
     if not k or A.Role(record.client,enemy)==6 then return translate("No reviewed counterplay for this exact ability and client.") end
     local role=A.Role(record.client,enemy)
-    local prompt=({
+    local specific=k.counterplay
+    for _,tag in ipairs(k.tags)do
+        if specific then break end
+        if tag=="interrupt" then specific="Review when you began your next cast. An interrupt or lockout is not established.";break
+        elseif tag=="major" and role==1 then specific="Review your available defensive options around this offensive cooldown. Its actual effect is not observed."
+        elseif tag=="mobility" then specific="Review distance and positioning around this movement ability. Actual movement is not recorded."
+        elseif tag=="escape" or tag=="dispel" then specific="Review control and recovery timing. Removal or prevention of an effect is not established."
+        end
+    end
+    local prompt=specific or ({
         "Review the pressure around this activation. Consider creating space or preparing a defensive response.",
         "Review whether you committed major offense around this defensive activation. Its actual effect or end is not observed.",
         "Review your positioning and possible escape options. A control application or duration is not established.",
