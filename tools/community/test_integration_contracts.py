@@ -76,7 +76,10 @@ class IntegrationContracts(unittest.TestCase):
         self.assertIn('ns.Settings.Set("profileShowModel",', read("UI/PlayerShowcase.lua"))
         self.assertIn('ns.Search.Register("footer:handbook"', read("UI/Footer.lua"))
         # Folded is persisted widget state, controlled by its own fold button.
-        self.assertIn('Settings.Set("duelHUDFolded",folded)', read("UI/DuelHUD.lua"))
+        hud = read("UI/DuelHUD.lua")
+        fold = hud.split("function H.Fold(value,restoring,automatic)",1)[1]
+        self.assertIn('if not restoring and not automatic then', fold)
+        self.assertIn('if want~=folded or Settings.Get("duelHUDFolded")~=want then Settings.Set("duelHUDFolded",want) end', fold)
         self.assertIn('Settings.Get("duelHUDFolded")', read("UI/DuelHUD.lua"))
         gameplay = {"practiceDuels", "profileShowModel", "duelHUDFolded"}
         # The old Showdown boolean now seeds only the style migration.

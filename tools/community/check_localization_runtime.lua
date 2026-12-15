@@ -1595,8 +1595,25 @@ do
     local baseline=catalog("ltLT")
     local baselineCount=0
     for _ in pairs(baseline)do baselineCount=baselineCount+1 end
-    -- Two obsolete companion-install strings replaced; one sound-enable hint added.
-    assert(baselineCount==2753,"Lithuanian inventory changed; re-audit all catalogs")
+    -- Preserve the previous authored inventory floor and strict per-key
+    -- parity. Report every locale's current gaps before failing so an
+    -- intentional catalog expansion cannot hide missing translations.
+    assert(baselineCount>=2753,"Lithuanian inventory dropped below audited baseline")
+    local gaps={}
+    for language in pairs(expected)do
+        local actual=catalog(language)
+        local missing,extra,empty=0,0,0
+        for key in pairs(baseline)do if actual[key]==nil then missing=missing+1 end end
+        for key,value in pairs(actual)do
+            if baseline[key]==nil then extra=extra+1 end
+            if type(value)~="string" or value=="" then empty=empty+1 end
+        end
+        if missing+extra+empty>0 then
+            gaps[#gaps+1]=string.format("%s: missing=%d extra=%d empty=%d",language,missing,extra,empty)
+        end
+    end
+    table.sort(gaps)
+    assert(#gaps==0,"Catalog parity failed against "..baselineCount.." Lithuanian keys: "..table.concat(gaps,"; "))
     for _,key in ipairs({"Play optional paper sounds for deliberate menu actions.","Bundled interface sounds are unavailable.","Enable Interface sounds first."}) do
         assert(type(baseline[key])=="string" and baseline[key]~="","missing bundled sound text: "..key)
     end

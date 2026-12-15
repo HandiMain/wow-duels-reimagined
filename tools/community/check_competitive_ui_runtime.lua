@@ -82,6 +82,9 @@ function methods:GetText()return self.text end
 function methods:GetAlpha()return self.alpha or 1 end
 function methods:SetAlpha(a)self.alpha=a end
 function methods:SetColorTexture(r,g,b,a)self.colorTexture={r,g,b,a} end
+function methods:SetTexture(t)self.texture=t end
+function methods:GetTexture()return rawget(self,"texture")end
+function methods:SetTexCoord(...)self.uv={...}end
 function methods:GetFrameLevel()return 1 end
 function methods:GetEffectiveScale()return 1 end
 local function Frame(parent)
@@ -188,6 +191,13 @@ assert(loadfile(base.."Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/RefreshQueue.lua"))("DuelsReimagined",ns)
 GetLocale=function()return "enUS" end
 assert(loadfile(base.."Core/Localization.lua"))("DuelsReimagined",ns)
+-- Keep the existing frame fixture but load the real shared rank artist.
+-- Its namespace is detached so other already-constructed fixture widgets
+-- retain their original Style table and lightweight drawing methods.
+local rankStyle=setmetatable({}, {__index=ns})
+assert(loadfile(base.."UI/Style.lua"))("DuelsReimagined",rankStyle)
+ns.Style.PaintRankArt=assert(rankStyle.Style.PaintRankArt)
+ns.Style.PaintRankNameplate=assert(rankStyle.Style.PaintRankNameplate)
 -- Follow the installed TOC: the actual shared panel provider owns Hall art.
 assert(loadfile(base.."UI/InfoPanel.lua"))("DuelsReimagined",ns)
 assert(type(ns.Style.InfoArt)=="function" and type(ns.Style.InformationPanel)=="function")
@@ -199,7 +209,10 @@ do
     local prev=ns.Style.PaintRankArt
     local calls={}
     ns.Style.PaintRankArt=function(t,slot,compact,size)
+        local ok=prev(t,slot,compact,size)
+        assert(ok and type(t:GetTexture())=="string" and t.uv and t:IsShown(),"real rank artwork painted")
         calls[#calls+1]={slot=slot,compact=compact,size=size}
+        return ok
     end
     local hero=U.CreateRankEmblem(ns.Window.content,150,true)
     local small=U.CreateRankEmblem(ns.Window.content,30,false)
@@ -986,8 +999,6 @@ print("Duelist Collections gallery: PASS (faction groups, no spec filter, locked
 
 -- Exercise the real preview renderer, not just the gallery callbacks.
 function methods:GetScript(k)return self.scripts[k] end
-function methods:SetTexture(t)self.texture=t end
-function methods:GetTexture()return rawget(self,"texture")end
 local settings={duelResultVisual=true,duelResultVignette=true,reduceMotion=false}
 ns.Settings={Get=function(k)return settings[k] end,GetCharacterCosmetic=function(k)return cosmetic[k],true end}
 ns.Client.IsSupported=function()return true end
