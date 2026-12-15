@@ -45,7 +45,7 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
         self.assertIn('frame:StartSizing("BOTTOMRIGHT")', win)
         self.assertIn('Window.CommitResize()', win)
         self.assertIn('Window.SetSizingEnabled(on)', win)
-        self.assertIn('Window.closeButton = close', win)
+        self.assertIn('Window.closeButton = close', header)
 
     def test_compact_back_is_in_footer_with_real_close_anchor(self):
         nav, win = read("UI/Navigation.lua"), read("UI/Window.lua")
@@ -65,7 +65,7 @@ class WindowPolishWorkspaceTests(unittest.TestCase):
                        'Motion.Stop(item.selected,target)',
                        'Motion.Fade(item.selected,0,.18)',
                        'PaintRailSelection(item,on,noMotion or repaintOnly)',
-                       'activeAlpha = isPrimary and 0.76 or 0.58',
+                       'activeAlpha = isPrimary and 1 or 0.58',
                        'selectionGlow=true', 'ns.Settings.Get("reduceMotion")',
                        'Motion.Stop(item.selected,i==currentSection and item.activeAlpha or 0)'):
             self.assertIn(marker, nav)
