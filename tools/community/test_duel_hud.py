@@ -10,7 +10,8 @@ class DuelHUDTests(unittest.TestCase):
         lua=shutil.which("lua5.1") or shutil.which("lua") or shutil.which("texlua")
         if not lua:
             self.skipTest("Lua interpreter unavailable")
-        subprocess.run([lua,"tools/community/check_widget_visibility_runtime.lua"],cwd=ROOT.parents[1],check=True,text=True,capture_output=True)
+        result = subprocess.run([lua,"tools/community/check_widget_visibility_runtime.lua"],cwd=ROOT.parents[1],text=True,capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_approved_concept_art_and_bounded_regions(self):
         h=read("UI/DuelHUD.lua")
