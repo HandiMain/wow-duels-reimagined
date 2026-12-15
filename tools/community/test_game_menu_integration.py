@@ -25,7 +25,8 @@ class DuelsEscapeMenuTests(unittest.TestCase):
         self.assertIn('"Show Escape menu button"', o)
         self.assertIn('E(gameMenuRow)', o)
         self.assertIn('RegisterOption(key, name, detail, pageKey, row, available)', o)
-        self.assertIn('local function LayoutEntries(entries,parent,width,top,offset)', o)
+        self.assertIn('local function LayoutEntries(entries,parent,width,top,offset,inspector)', o)
+        self.assertIn('local h=LayoutEntries(block.entries,card,laneWidth,card.optionsBand:GetHeight()+8,y)', o)
         self.assertIn('selected.body:SetHeight(math.max(1,total))', o)
         self.assertNotIn('Settings.RegisterReloadRequired("showGameMenuButton")', o)
 

@@ -134,7 +134,7 @@ class AccessIconsTests(unittest.TestCase):
         o, w, s = read("UI/Options.lua"), read("UI/Widgets.lua"), read("Core/Settings.lua")
         self.assertIn('function Options.RefreshAccessModified()', o)
         self.assertIn('if live then CommitLive(clean) end', w)
-        self.assertIn('if programmatic or not (fromUser or dragging) then return end', w)
+        self.assertIn('if programmatic or not row.available or not (fromUser or dragging) then return end', w)
         self.assertIn('function row:IsDragging()', w)
         self.assertIn('ns.Options.RefreshAccessModified()', s)
         self.assertIn('.. " px" end, true)', o)
@@ -225,18 +225,26 @@ class AccessIconsTests(unittest.TestCase):
         self.assertIn('miniButton:GetParent() ~= UIParent', a)
         self.assertIn('Settings.NeedsReload()', read("UI/Footer.lua"))
 
-    def test_hall_revert_and_unrelated_sections(self):
+    def test_hall_and_lower_tools_share_the_sidebar_owner(self):
         n = read("UI/Navigation.lua")
         c = read("UI/Chrome.lua")
         self.assertIn('key = "hall", label = "Hall", icon = "Hall", pages = {', n)
         self.assertNotIn("primary = true", n)
         self.assertNotIn("PrimaryRail", n)
         self.assertNotIn("PrimaryRail", c)
+        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', n)
+        self.assertIn('local lowerRailKeys = {options=true,studio=true}', n)
+        self.assertIn('local isPrimary = primaryKeys[section.key] == true or isLower', n)
+        self.assertIn('local parent = isPrimary and Window.rail or Window.utility', n)
         self.assertIn('button:SetSize(HALL_BUTTON_WIDTH, HALL_BUTTON_HEIGHT)', n)
-        self.assertIn('button:SetSize(112, 30)', n)
+        self.assertIn('button:SetSize(112, 34)', n)
         self.assertIn('button:SetPoint("TOP", Window.rail, "TOP",', n)
+        self.assertEqual(n.count('Style.RecordsRail(Window.rail)'),1)
+        self.assertIn('Window.rail:SetScript("OnSizeChanged", FitTabs)', n)
+        self.assertIn('local group=isLower and lowerRailButtons or primaryButtons', n)
         self.assertIn('key = "community", label = "Community"', n)
         self.assertIn('key = "options", label = "Options"', n)
+        self.assertIn('key = "studio", label = "Studio"', n)
 
 if __name__ == "__main__":
     unittest.main()

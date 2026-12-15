@@ -27,12 +27,17 @@ class IntegrationContracts(unittest.TestCase):
         s = read("UI/Search.lua")
         h = read("UI/Header.lua")
         f = read("UI/Footer.lua")
-        self.assertIn('for i = 1, #matches do', s)
-        self.assertIn('available = ok and result == true', s)
+        self.assertIn('for i=1,#matches do results[i]=matches[i].item end', s)
+        self.assertIn('local ok,result=pcall(item.available)', s)
+        self.assertIn('return ok and result==true', s)
+        self.assertIn('if all and Available(item) then', s)
+        self.assertIn('Search.entries[item.id] == item and Available(item)', s)
+        self.assertIn('if item.activate()==false then', s)
         self.assertIn('dropdown:SetScript("OnMouseWheel"', h)
         self.assertIn('firstVisible + i - 1', h)
         self.assertIn('if picked >= firstVisible + PAGE_SIZE', h)
-        self.assertIn('moreInfo:SetText(F("Showing %d-%d of %d • scroll for more"', h)
+        self.assertIn('detail=F("Showing %d-%d of %d • scroll for more"', h)
+        self.assertIn('moreInfo:SetText(string.format("%d–%d / %d",firstVisible,firstVisible+shown-1,count))', h)
         self.assertIn('function() return reset:IsEnabled() end', f)
         self.assertIn('function() return reload:IsEnabled() end', f)
         self.assertIn('Search.Register("header:close"', h)
@@ -74,9 +79,24 @@ class IntegrationContracts(unittest.TestCase):
         self.assertIn('Settings.Set("duelHUDFolded",folded)', read("UI/DuelHUD.lua"))
         self.assertIn('Settings.Get("duelHUDFolded")', read("UI/DuelHUD.lua"))
         gameplay = {"practiceDuels", "profileShowModel", "duelHUDFolded"}
-        self.assertTrue((set(toggle_keys) - gameplay).issubset(registered),
+        # The old Showdown boolean now seeds only the style migration.
+        # The actual visual toggle and audio toggles are context-specific.
+        legacy = {"showdownCountdown"}
+        self.assertIn('if key=="showdownCountdownStyle" and db.showdownCountdown~=false then value="showdown" end', settings)
+        self.assertIn('duelCountdownVisual="CountdownVisual"', settings)
+        self.assertIn('return context..suffix', settings)
+        self.assertIn('scopedCountdown[context..suffix]={context=context,base=base}', settings)
+        for context in ("showdown", "ranked"):
+            self.assertIn('BuildCountdownEditor("' + context + '")', options)
+        self.assertIn('local function Key(base)return Settings.CountdownKey(context,base)end', options)
+        self.assertIn('local row=AddToggle(countdownCard,"combatvisuals",key,label,detail,-90,false)', options)
+        self.assertIn('Toggle("visual","duelCountdownVisual",', options)
+        self.assertIn('local toggle,key=Toggle("sound",prefix.."Sounds",enabledLabel,enabledHelp)', options)
+        self.assertIn('Audio("duelCountdown","countdown",', options)
+        self.assertIn('Audio("duelFight","fight",', options)
+        self.assertTrue((set(toggle_keys) - gameplay - legacy).issubset(registered),
             "Missing Options/Search registration for toggles: " +
-            str(sorted(set(toggle_keys) - gameplay - registered)))
+            str(sorted(set(toggle_keys) - gameplay - legacy - registered)))
         self.assertNotIn("practiceDuels", registered)
         self.assertIn('Settings.Set("practiceDuels",practice)',read("UI/DuelHUD.lua"))
         for key in ("iconMode", "widgetSize", "widgetTransparency",
@@ -130,7 +150,7 @@ class IntegrationContracts(unittest.TestCase):
         self.assertIn('above, fontSamples, grouped)', widgets)
         self.assertIn('if not fontSamples then return Style.Text(owner,"",12,C.text) end', widgets)
         self.assertIn('local fs=owner:CreateFontString(nil,"OVERLAY")', widgets)
-        self.assertIn('ns.Fonts.PaintSample(entry.label,opt.key,opt.label,16,194)', widgets)
+        self.assertIn('ns.Fonts.PaintSample(entry.label,opt.key,opt.label,16,math.max(1,popup:GetWidth()-inset-43))', widgets)
         self.assertIn('ns.Fonts.PaintSample(valueText,', widgets)
         self.assertIn('function() Settings.Reset("duelCountdownFont") end,false,true)', options)
         self.assertIn('function() Settings.Reset("fontChoice") end, false,true)', options)
