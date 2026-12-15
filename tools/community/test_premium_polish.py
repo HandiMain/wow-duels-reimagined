@@ -35,9 +35,9 @@ class PremiumPolishTests(unittest.TestCase):
     def test_grip_uses_compact_themeable_glyph_and_existing_motion_engine(self):
         w = get("UI/Window.lua")
         self.assertNotIn('Style.Skin(grip, C.rail, {', w)
-        self.assertIn('resizeArt:SetSize(96, 96)', w)
-        self.assertIn('grip:SetSize(54, 54)', w)
-        self.assertIn('DuelResizeCopper.png', w)
+        self.assertIn('resizeArt:SetSize(42, 42)', w)
+        self.assertIn('grip:SetSize(36, 36)', w)
+        self.assertIn('Style.FooterDockGrip(forgedCorner)', w)
         self.assertIn('gripGlow:SetBlendMode("ADD")', w)
         self.assertIn('gripPress:SetBlendMode("ADD")', w)
         self.assertIn('ShiftCorner(true)', w)
