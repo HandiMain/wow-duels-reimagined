@@ -21,7 +21,8 @@ assert(loadfile(root.."Core/DuelistTitles.lua"))("DuelsReimagined",ns)
 local T,A,S=ns.DuelistTitles,ns.Achievements,ns.Settings
 assert(not S.SetCharacterTitle("first"))
 loader.OnEvent(loader,"ADDON_LOADED","DuelsReimagined")
-assert(_G.DuelsReimaginedCharacterPreferences==nil)
+local rootAfterLoad=_G.DuelsReimaginedCharacterPreferences
+assert(type(rootAfterLoad)=="table" and rootAfterLoad.preferenceV1.version==1 and rootAfterLoad.equippedTitle==nil)
 local sim=false
 local live={scope="LOCAL",matches={},recordingDisabled=false}
 ns.CompetitivePreview={IsActive=function()return sim end,Local=function()return live end,
@@ -35,10 +36,10 @@ for _,r in ipairs(blank.rows) do
 end
 assert(blank.byId.giant.description:find("higher%-tier") and not blank.byId.giant.earned)
 assert(not T.Equip("first") and not T.Equip("does-not-exist"))
-assert(_G.DuelsReimaginedCharacterPreferences==nil)
+assert(_G.DuelsReimaginedCharacterPreferences==rootAfterLoad and rootAfterLoad.equippedTitle==nil)
 live.matches={{id="one",kind="standard",outcome="won",time=1790000000}}
 local model=Read();assert(model.earned==2 and model.byId.begin.earned and model.byId.first.earned)
-assert(T.Equip("first") and Read().equipped=="first")
+assert(T.Equip("first") and Read().equipped=="first" and _G.DuelsReimaginedCharacterPreferences==rootAfterLoad)
 assert(_G.DuelsReimaginedCharacterPreferences.equippedTitle=="first")
 local saved=_G.DuelsReimaginedCharacterPreferences
 _G.DuelsReimaginedCharacterPreferences={}
@@ -54,7 +55,7 @@ assert(Read().earned==0 and not Read().equipped and not T.Equip("begin"))
 live.recordingDisabled=false;assert(Read().equipped=="first")
 live.matches={}
 assert(not Read().equipped and not T.Equip("first"),"corrected evidence still equipped title")
-assert(T.Equip(nil) and saved.equippedTitle==nil)
+assert(T.Equip(nil) and saved.equippedTitle==nil and saved.preferenceV1.version==1)
 assert(not S.SetCharacterTitle("unknown"))
 live.storageReason="unavailable";assert(Read().earned==0 and not T.Equip("begin"))
 live.storageReason=nil
