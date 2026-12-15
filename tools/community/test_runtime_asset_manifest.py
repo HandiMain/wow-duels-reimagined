@@ -192,6 +192,16 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             # Attribution in standalone source comments is not product branding.
             body = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
                              if not line.lstrip().startswith("--"))
+            # Support evidence must retain actual addon folder identifiers for
+            # loaded-state and compatibility checks. Exempt only the exact
+            # functional registries, not arbitrary labels elsewhere in the files.
+            relative = path.relative_to(ADDON).as_posix()
+            if relative == "Core/Diagnostics.lua":
+                body = body.replace('local integrationOrder={"EllesmereUI","ConsolePort","HorizonSuite"}',
+                                    'local integrationOrder={"EllesmereUI","ConsolePort","Provider"}')
+            elif relative == "Core/DeveloperEvidence.lua":
+                body = body.replace('local integrationKeys=Set("DynamicCam Cinematic EllesmereUI HorizonSuite ConsolePort BugGrabber BugSack ElvUI WeakAuras Details Plater OmniCD OmniCC Bartender4 Dominos ShadowedUnitFrames PitBull4 MoveAnything EditModeExpanded BigWigs DBM-Core Leatrix_Plus Narcissus Polestar")',
+                                    'local integrationKeys=Set("Diagnostic provider IDs")')
             for obsolete in ("Polestar", "BurstFX", "Narcissus", "Horizon",
                              "First Concept", "CommunityConcept"):
                 if obsolete == "Horizon":
