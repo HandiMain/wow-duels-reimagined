@@ -36,7 +36,7 @@ class CompactPageDensityTests(unittest.TestCase):
     def test_footer_shortcuts_and_content_tabs_are_compact(self):
         n = src("UI/Navigation.lua")
         for marker in (
-            "button:SetSize(112, 30)",
+            "button:SetSize(112, 34)",
             'Style.MenuButton(button, section.key, section.label, menuOpts)',
             "sub:SetSize(174, 35)",
             "item.label:SetTextColor(unpack(active and C.tabText or C.text))",
