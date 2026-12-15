@@ -83,7 +83,7 @@ class CopperChromeTests(unittest.TestCase):
         self.assertIn('"shine", "OVERLAY", 0, corner, inset',style)
         self.assertIn('"rim", "OVERLAY", 1, corner, inset',style)
         self.assertIn('local selected = Style.FeedbackOverlay(button',nav)
-        self.assertIn('local hover = commandHover or Style.FeedbackOverlay(button',nav)
+        self.assertIn('local hover = Style.FeedbackOverlay(button',nav)
         self.assertIn('local hover = commandHover or Style.FeedbackOverlay(b',header)
         self.assertIn('local chosen = commandChosen or Style.FeedbackOverlay(b',header)
         self.assertIn('local hover=Style.FeedbackOverlay(surface,{corner=5,inset=2,shine=.22,rim=.25})',style)
