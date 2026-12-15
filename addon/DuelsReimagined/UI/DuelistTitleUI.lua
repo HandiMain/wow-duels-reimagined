@@ -130,30 +130,6 @@ function U.Create(parent,changed)
         Place(empty,list,0,0,rw,listH);empty:SetShown(total==0);scrollbar:Refresh()
         Place(remove,f,0,h-34,144,28);remove:SetEnabled(model.saved~=nil and model.scope=="LOCAL")
         Place(notice,f,152,h-34,w-152,28)
-        if ns.ConnectedInterface then ns.ConnectedInterface.Validate() end
-    end
-    -- Exact reward row, not a generic profile/header destination. Sample
-    -- inspection may reveal a locked row but never changes its earned state.
-    function f.GetConnectedTarget(id,sample)
-        if not model or model.scope~="LOCAL" or not f:IsVisible() then return end
-        for _,row in ipairs(rows)do
-            local item=row.item
-            if item and item.id==id and (sample==true or item.earned==true) and row:IsVisible() then
-                return row,row.icon,list
-            end
-        end
-    end
-    function f.RevealConnectedReward(id,sample)
-        if not model or model.scope~="LOCAL" or not f:IsVisible() then return end
-        local item=model.byId[id]
-        if not item or (sample~=true and item.earned~=true) then return end
-        for i,row in ipairs(model.rows)do
-            if row.id==id then
-                filter="All";offset=i-1;render()
-                if f.GetConnectedTarget(id,sample) then return id end
-                return
-            end
-        end
     end
     function f.Paint(nextModel,id,info)
         model=nextModel;playerId=id;identity=info;scope=model.scope
@@ -162,9 +138,6 @@ function U.Create(parent,changed)
     end
     function f.Reset()filter="All";offset=0 end
     f:SetScript("OnSizeChanged",render)
-    f:SetScript("OnHide",function()
-        model=nil;identity=nil;playerId=nil
-        if ns.ConnectedInterface then ns.ConnectedInterface.Validate() end
-    end)
+    f:SetScript("OnHide",function()model=nil;identity=nil;playerId=nil end)
     f:Hide();return f
 end

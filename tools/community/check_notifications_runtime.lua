@@ -403,7 +403,7 @@ do
     local notice={id="exact",me="Player-1-A",client="retail",rankBefore=C.RankSnapshot({rating=2188,rank=rank(2188,20,3),peakRating=2188,peakRank=rank(2188,20,3),stats={games=10}},1)}
     local latest={me=notice.me,client=notice.client,row={id="exact",kind="standard",outcome="won",category="Ranked",confirmed=true,before=2188,after=2212,delta=24},
         rank=C.RankSnapshot({rating=2212,rank=rank(2212,20,3),peakRating=2212,peakRank=rank(2212,20,3),stats={games=11}},1)}
-    local p=assert(C.Promotion(notice,latest));assert(p.gain==24 and p.rating==2212 and p.season==1 and p.rankContext=="New season rating peak!")
+    local p=assert(C.Promotion(notice,latest));assert(p.gain==24 and p.rating==2212 and p.rankContext=="New season rating peak!")
     latest.row.id="other";assert(not C.Promotion(notice,latest));latest.row.id="exact"
     latest.rank.season=2;assert(not C.Promotion(notice,latest));latest.rank.season=1
     latest.row.confirmed=false;assert(not C.Promotion(notice,latest));latest.row.confirmed=true

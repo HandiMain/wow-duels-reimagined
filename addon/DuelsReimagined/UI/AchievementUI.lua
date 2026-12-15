@@ -340,13 +340,10 @@ Render=function()
     total=#selected;offset=math.max(0,math.min(offset,math.max(0,total-visible)))
     for i,f in ipairs(rows) do
         local r=i<=visible and selected[offset+i]
-        f.connectedID=r and not r.hidden and not r.unavailable and r.id or nil
-        f.connectedEarned=r and r.earned and not r.testOnly or false
         f:SetShown(not not r)
         if r then Place(f,list,0,(i-1)*(rowH+5),listW-18,rowH);Paint(f,r,listW-18,rowH) end
     end
     empty:SetShown(total==0);bar:Refresh()
-    if ns.ConnectedInterface then ns.ConnectedInterface.Validate() end
 end
 local function GetPageScroll()return offset end
 local function SetPageScroll(_,v)offset=math.max(0,math.floor(tonumber(v) or 0));Render()end
@@ -368,8 +365,6 @@ page:SetScript("OnSizeChanged",Render)
 page:SetScript("OnShow",function()if shown then U.Refresh()end end)
 page:HookScript("OnHide",function()
     data=nil;showcaseModel=nil
-    for _,f in ipairs(rows)do f.connectedID=nil;f.connectedEarned=false end
-    if ns.ConnectedInterface then ns.ConnectedInterface.Validate() end
     for _,b in ipairs(tabs) do b.ResetMotion() end
     for _,b in ipairs(filters) do b.ResetMotion() end
 end)
@@ -388,13 +383,7 @@ local function Reveal(id)
     end
     Render();return true
 end
-local function ConnectedTarget(id,sample)
-    if not shown or not data or not page:IsVisible() then return end
-    for _,f in ipairs(rows)do
-        if f.connectedID==id and (sample or f.connectedEarned) and f:IsVisible() then return f,f.icon,list end
-    end
-end
-return {Show=ShowPage,Refresh=RefreshPage,Render=Render,GetPageScroll=GetPageScroll,SetPageScroll=SetPageScroll,Reveal=Reveal,ConnectedTarget=ConnectedTarget}
+return {Show=ShowPage,Refresh=RefreshPage,Render=Render,GetPageScroll=GetPageScroll,SetPageScroll=SetPageScroll,Reveal=Reveal}
 end
 -- Art and notification evaluation remain available even before the page exists.
 function U.GetPageScroll()return view and view.GetPageScroll() or 0 end
@@ -409,9 +398,6 @@ function U.Show(on)
     if view then view.Show(on) end
 end
 
-function U.GetConnectedTarget(id,sample)
-    if view and type(id)=="string" then return view.ConnectedTarget(id,sample==true) end
-end
 function U.OpenAchievement(id)
     if type(id)~="string" or not ns.Navigation or not ns.Navigation.SelectKey("achievements","achievements") then return false end
     return view and view.Reveal(id) or false

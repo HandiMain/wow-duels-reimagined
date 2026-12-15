@@ -109,19 +109,6 @@ Register("leaderboard","Competition","View the leaderboard.",Page("leaderboard",
 Register("history","Competition","View your match history.",Page("matchhistory","history"))
 Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
--- Temporary, clearly simulated notification; does not grant anything.
-local function TransitionTest(route)
-    return function()
-        if not SafeOpen() then return end
-        local ok,why=ns.Notifications.PreviewConnected(route)
-        if ok then Tell(L(route=="rank" and "Click the simulated rank promotion notification." or "Click the simulated achievement notification."))
-        else Tell(L(why or "Preview unavailable")) end
-    end
-end
-Register("transition test","Competition","Preview an achievement transition.",TransitionTest())
-Register("transition title","Competition","Preview a title reward transition.",TransitionTest("titles"))
-Register("transition collection","Competition","Preview a cosmetic reward transition.",TransitionTest("collections"))
-Register("transition rank","Competition","Preview a rank promotion transition.",TransitionTest("rank"))
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
 -- Temporary C08 development commands. All samples use the existing HUD
 -- selector; neither selection nor rehearsal joins a tournament.

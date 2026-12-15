@@ -120,12 +120,6 @@ local function Rank(parent,size,division,inspect)
     return f
 end
 U.CreateRankEmblem=Rank
--- Existing compact crest art, with no second rank catalogue.
-function U.PaintConnectedRank(texture,rank)
-    local slot=rank and ranks[rank.name]
-    if not slot or slot==0 or rank.provisional~=false then return false end
-    return S.PaintRankArt(texture,slot,true,52)
-end
 local function ClassIcon(parent)
     local t=parent:CreateTexture(nil,"ARTWORK")
     t:SetTexCoord(.07,.93,.07,.93)
@@ -1493,7 +1487,6 @@ local function PaintProfileAwards(d,own,w,h,value)
 end
 function profile.Render()
     ns.UIRefresh.Cancel("Profile layout")
-    profileView.connectedRank=nil
     if not card:IsVisible() then return end
     local shared
     if privateCard then
@@ -1619,10 +1612,6 @@ function profile.Render()
     Place(profileView.profileEmblem,profileView.profileHero,iconX,overview and (heroH-icon)/2 or 6,icon,icon)
     profileView.profileEmblem.Paint(p.rank,p.rating,profileSeason,d.scope)
     profileView.profileEmblem:SetShown(not shared)
-    if own and overview and d.scope=="LOCAL" and not shared then
-        profileView.connectedRank={rank=p.rank,season=profileSeason,player=profileId}
-    end
-    if ns.ConnectedInterface then ns.ConnectedInterface.Validate() end
     local left=overview and 18 or 12
     local identityWidth=overview and math.max(60,iconX-left-8) or w-rankW-20
     if S.ResizeText then S.ResizeText(profileView.profileName,overview and 32 or 25) end
@@ -2741,46 +2730,6 @@ end
 function U.OpenMyCollections()
     if not U.OpenMyProfile() then return false end
     profileTabs.active="Collections";profile.Render();return true
-end
--- Called only after existing notification navigation succeeded. The
--- private pane owns the model, scrolling and recycled item identity.
-function U.RevealConnectedReward(route,achievement,sample)
-    if type(achievement)~="string" or not U.IsPlayerCardOpen()
-        or privateCard or tournamentCard or not Data() or profileId~=Data().me then return end
-    local view
-    if route=="titles" and profileTabs.active=="Titles" then
-        view=profileTabs.titles
-        if not view then return end
-        local id=view.RevealConnectedReward(achievement,sample)
-        if id then return function()return view.GetConnectedTarget(id,sample)end end
-    elseif route=="collections" and profileTabs.active=="Collections" then
-        view=profileTabs.collections
-        if not view then return end
-        local kind,id=view.RevealConnectedReward(achievement,sample)
-        if kind and id then return function()return view.GetConnectedTarget(kind,id,sample)end end
-    end
-end
--- The destination adapter belongs to the actual profile display, not its
--- floating window. A future main-window profile can expose the same contract.
-function U.RevealConnectedRank(rank,season,sample)
-    local d=Data()
-    if not d or d.scope~="LOCAL" or profileId~=d.me or privateCard or tournamentCard
-        or not U.IsPlayerCardOpen() then return end
-    if sample~=true and (not season or season~=d.current) then return end
-    profileTabs.active="Overview"
-    profileSeason=d.current
-    profileChoice.SetChoice(profileSeason)
-    profile.Render()
-    local function Resolve()
-        local data=Data()
-        local display=profileView.connectedRank
-        if not data or data.scope~="LOCAL" or not display or profileId~=data.me
-            or display.player~=profileId or privateCard or tournamentCard or profileTabs.active~="Overview"
-            or not card:IsVisible() or not profileView.profileEmblem:IsVisible() then return end
-        if sample~=true and not ns.NotificationContent.RankArrivalMatches(rank,season,display.rank,display.season,data.current) then return end
-        return profileView.profileEmblem,profileView.profileEmblem,profileView.profileHero
-    end
-    if Resolve() then return Resolve end
 end
 function U.RefreshPlayerShowcase()
     if U.IsPlayerCardOpen() and not tournamentCard then profile.Render() end

@@ -522,7 +522,7 @@ end
     else
         for _,button in ipairs({updateAction,updateDismiss,close}) do button:EnableMouse(false) end
     end
-    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,achievementIcon=achIcon,rankIcon=rankArt,Paint=Paint,Pose=Pose,StopFX=StopFX}
+    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint,Pose=Pose,StopFX=StopFX}
 end
 local liveActions={interactive=true}
 local liveView=NewNotificationView(card,liveActions)
@@ -809,26 +809,12 @@ for _,b in ipairs(liveActions.hoverTargets or {})do b:HookScript("OnEnter",Hover
 local function Navigate(reward)
     if Blocked() or not current or closing then return end
     local route,id=ns.NotificationContent.Destination(current,reward)
-    -- Explicit development preview only; ordinary Studio samples remain inert.
-    local sample=current.preview==true and current.connectedPreview==true and not reward
-        and current.kind=="achievement" and current.achievement
-        and ((current.connectedRoute=="titles" and current.achievement.id=="begin")
-            or ((current.connectedRoute=="achievement" or current.connectedRoute=="collections") and current.achievement.id=="first"))
-    if sample then route,id=current.connectedRoute,current.achievement.id end
-    local rankSample=current.preview==true and current.connectedPreview==true and not reward
-        and current.connectedRoute=="rank" and current.kind=="promotion"
-    if rankSample then route="profile" end
     if not route then return end
     if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return end
     if type(GetCurrentKeyBoardFocus)=="function" then
         local ok,focus=pcall(GetCurrentKeyBoardFocus)
         if not ok or (issecretvalue and issecretvalue(focus)) or focus~=nil then return end
     end
-    local achievement=current.kind=="achievement" and current.achievement and current.achievement.id
-    local rank=route=="profile" and current.kind=="promotion" and current.newRank
-    local rankSeason=current.season
-    local transition=(rank or achievement and (route=="achievement" or route=="titles" or route=="collections")) and ns.ConnectedInterface
-    local source=transition and transition.CaptureSource(rank and liveView.rankIcon or liveView.achievementIcon)
     local wasOpen=ns.Window.frame:IsShown()
     if not wasOpen then ns.Window.Toggle() end
     if not ns.Window.frame:IsShown() then return end
@@ -844,29 +830,6 @@ local function Navigate(reward)
     if done then
         if wasOpen and ns.InterfaceAudio then ns.InterfaceAudio.Play("page") end
         Dismiss(false)
-        if transition then
-            local resolve
-            if rank and ui.RevealConnectedRank then
-                local ok,target=pcall(ui.RevealConnectedRank,rank,rankSeason,rankSample==true)
-                if ok then resolve=target
-                elseif ns.Diagnostics then ns.Diagnostics.Record("Connected Interface","Rank destination unavailable") end
-            elseif route=="achievement" then
-                resolve=function()return ns.AchievementUI.GetConnectedTarget(id,sample==true)end
-            elseif ui.RevealConnectedReward then
-                local ok,target=pcall(ui.RevealConnectedReward,route,achievement,sample==true)
-                if ok then resolve=target
-                elseif ns.Diagnostics then ns.Diagnostics.Record("Connected Interface","Reward destination unavailable") end
-            end
-            if resolve and rank then
-                transition.Play(source,resolve,function(icon)
-                    if not ui.PaintConnectedRank(icon,rank) then error("Rank artwork unavailable") end
-                end,{rank=true,color=rankColors[rank.name],prestige=rank.name=="Master" or rank.name=="Grandmaster"})
-            elseif resolve then
-                transition.Play(source,resolve,function(icon,parent)
-                    ns.AchievementUI.PaintAchievementIcon(icon,achievement,false,parent)
-                end)
-            end
-        end
     end
 end
 liveActions.reward=function()Navigate(true)end
@@ -1436,7 +1399,7 @@ function N.ShowInstanceNotice(kind)
 end
 -- One explicit sample factory for embedded and actual-position previews.
 -- No calls to the rank settlement, grant, record, or tournament producers.
-local function Sample(state,connectedRoute)
+local function Sample(state)
     local m={id="preview:studio:"..state,preview=true,title="New update available",body="Sample notification — not a real release."}
     if state=="promotion" or state=="placement" then
         local rules=ns.SeasonRules
@@ -1448,7 +1411,7 @@ local function Sample(state,connectedRoute)
     elseif state=="record" then
         m.kind="record";m.record={key="fastest",index=1,label="Shortest Victory",old=12.6,new=8.4};m.extra=2
     elseif state=="achievement" or state=="legendary" then
-        local id=state=="legendary" and "thousand" or connectedRoute=="titles" and "begin" or "first"
+        local id=state=="legendary" and "thousand" or "first"
         local row=ns.Achievements.Describe(id)
         if not row then return nil end
         local _,target,category=ns.Achievements.GetRequirement(id)
@@ -1463,32 +1426,22 @@ local function Sample(state,connectedRoute)
     elseif state~="update" then return nil end
     return m
 end
-function N.PreviewInGame(state,audible,connectedTest)
+function N.PreviewInGame(state,audible)
     if not PREVIEW_ENABLED or not ready or type(state)~="string" then return false,"Preview unavailable" end
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
     if state=="record" and Settings.Get("personalRecordNotifications")~=true then return false,"Personal record notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
     if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
-    local route=state=="achievement" and (connectedTest==true and "achievement"
-        or connectedTest=="titles" and "titles" or connectedTest=="collections" and "collections")
-        or state=="promotion" and connectedTest=="rank" and "rank" or nil
-    local m=Sample(state,route)
+    local m=Sample(state)
     if not m then return false,"Preview unavailable" end
-    m.previewSound=audible~=false
-    m.connectedRoute=route
-    m.connectedPreview=route~=nil
-    m.studioPreview=not m.connectedPreview
+    m.previewSound=audible~=false;m.studioPreview=true
     if not Enqueue(m) then return false,"Preview unavailable" end
     -- Do not hide Studio if its sample could not actually be placed.
-    if current and current.id==m.id and current.preview and card:IsShown() then return true end
-    if current and current.id==m.id and current.preview then Clear() end
-    for i=#queue,1,-1 do if queue[i].id==m.id and queue[i].preview then table.remove(queue,i) end end
+    if current and current.studioPreview and card:IsShown() then return true end
+    if current and current.studioPreview then Clear() end
+    for i=#queue,1,-1 do if queue[i].studioPreview then table.remove(queue,i) end end
     return false,"Preview unavailable"
-end
-function N.PreviewConnected(route)
-    if route=="rank" then return N.PreviewInGame("promotion",false,"rank") end
-    return N.PreviewInGame("achievement",false,route or true)
 end
 -- Embedded preview runs the exact same entrance and celebration timeline.
 function N.GetPreviewDuration(state)

@@ -90,7 +90,6 @@ UI/Fonts.lua
 UI/Style.lua
 UI/Narrative.lua
 UI/Motion.lua
-UI/ConnectedInterface.lua
 UI/RefreshQueue.lua
 UI/LivingSurfaces.lua
 UI/Tooltips.lua
@@ -403,7 +402,6 @@ local snapshots={
     WarGames={subscriptions="number",pending="number",timers="number",refreshTimers="number",requestTimers="number"},
     Controller={driver="number",capture="number"},
     LivingSurfaces={active="number",settled="number",subscriptions="number"},
-    ConnectedInterface={active="number",timers="number"},
     OptionsPreview={timers="number",subscriptions="number",animation="number",returnTickets="number"},
     TournamentSpectator={timers="number",sessions="number"},
     TournamentCeremony={timers="number",subscriptions="number",visible="flag",models="number",activeModels="number"},
@@ -430,7 +428,7 @@ local snapshots={
     DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",subscriptions="number",timers="number",movementEvents="number"},
     SpectatorBroadcast={live="flag",enabled="flag",activeRows="number",activeScore="flag"},
 }
-local resourceOwners=Set("Controller ConnectedInterface LivingSurfaces OptionsPreview TournamentSpectator TournamentCeremony DuelCountdown SpectatorIntro DuelDetection Group Presence WarGames DuelBoundary DuelPreparation AudioPlayback Motion UIRefresh DuelHUD Notifications ActionWheel CompetitiveLifecycle DualReview Communication TournamentSession ShowdownSession CombatRecorder DuelResult SpectatorBroadcast")
+local resourceOwners=Set("Controller LivingSurfaces OptionsPreview TournamentSpectator TournamentCeremony DuelCountdown SpectatorIntro DuelDetection Group Presence WarGames DuelBoundary DuelPreparation AudioPlayback Motion UIRefresh DuelHUD Notifications ActionWheel CompetitiveLifecycle DualReview Communication TournamentSession ShowdownSession CombatRecorder DuelResult SpectatorBroadcast")
 local resourceStates=Set("available unavailable not_applicable")
 local function VersionToken(v)
     v=Plain(v)
@@ -489,7 +487,7 @@ local languages=choiceKeys.addonLanguage
 local statuses=Set("PASS WARN FAIL SKIP")
 local compareStates=Set("initial compared context_changed unavailable")
 local profileStates=Set("not_recorded recording stopped unavailable")
-local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Preparation_Reminders Action_Wheel Spectator Countdown_Effects Confrontation_Effects Duel_Result_Effects Cinematic_Camera Notification_Effects Studio_Preview Living_Surfaces Studio_Accent Spectator_Intro Tournament_Ceremony Connected_Interface")
+local profileNames=Set("Duel_Detection Animations Duel_Widget Notifications Combat_Recorder Communication Tournament Showdown War_Games UI_Refresh Main_Window Presence Group Duel_Boundary Duel_Preparation Preparation_Reminders Action_Wheel Spectator Countdown_Effects Confrontation_Effects Duel_Result_Effects Cinematic_Camera Notification_Effects Studio_Preview Living_Surfaces Studio_Accent Spectator_Intro Tournament_Ceremony")
 local featureKeys=Set("duel_history duel_result combat_review media ranked profiles tournament wargames peer_delivery peer_reply")
 local observationStates=Set("observed not_observed unavailable not_applicable waiting")
 local transientKeys=Set("timers subscriptions automaticSubscriptions active driver pending queued sessions previews refreshTimers requestTimers capture settled animation returnTickets activeModels maskedRows movementEvents updates")

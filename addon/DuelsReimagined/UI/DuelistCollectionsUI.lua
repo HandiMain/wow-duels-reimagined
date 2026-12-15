@@ -237,39 +237,6 @@ function U.Create(parent,callbacks,owner)
         Place(empty,list,2,0,left-20,listH);empty:SetShown(total==0);bar:Refresh()
         PaintDetails(chosen,w,h,left,right)
         Place(notice,f,0,h-26,left,24)
-        if ns.ConnectedInterface then ns.ConnectedInterface.Validate() end
-    end
-    function f.GetConnectedTarget(rewardKind,id,sample)
-        if not model or model.scope~="LOCAL" or not f:IsVisible() or kind~=rewardKind then return end
-        for _,tile in ipairs(tiles)do
-            local item=tile.item
-            if item and item.kind==rewardKind and item.id==id
-                and (sample==true or item.earned==true) and tile:IsVisible() then
-                return tile,tile.art,list
-            end
-        end
-    end
-    -- Use the actual cosmetic model's achievement relationship. If several
-    -- items share a requirement, reveal the first eligible catalogue item;
-    -- never equip it or claim the rest arrived.
-    function f.RevealConnectedReward(achievement,sample)
-        if not model or model.scope~="LOCAL" or not f:IsVisible() then return end
-        local item
-        for _,row in ipairs(model.rows)do
-            if row.achievement==achievement and (sample==true or row.earned==true) then item=row;break end
-        end
-        if not item then return end
-        kind=item.kind;filter="All";group="All";selected=item.id
-        local index=0
-        for _,row in ipairs(model.rows)do
-            if row.kind==kind then
-                index=index+1
-                if row.id==item.id then break end
-            end
-        end
-        offset=math.max(0,math.floor((index-1)/2)*2)
-        W.CloseChoices();render()
-        if f.GetConnectedTarget(item.kind,item.id,sample) then return item.kind,item.id end
     end
     function f.Paint(nextModel,id,info)
         model=nextModel;playerId=id;identity=info;scope=model.scope
@@ -281,9 +248,6 @@ function U.Create(parent,callbacks,owner)
     end
     function f.Reset()ClearPreviews();model=nil;identity=nil;playerId=nil;selected=nil;kind="background";filter="All";group="All";offset=0 end
     f:SetScript("OnSizeChanged",render)
-    f:SetScript("OnHide",function()
-        ClearPreviews();model=nil;identity=nil;playerId=nil;W.CloseChoices()
-        if ns.ConnectedInterface then ns.ConnectedInterface.Validate() end
-    end)
+    f:SetScript("OnHide",function()ClearPreviews();model=nil;identity=nil;playerId=nil;W.CloseChoices()end)
     f:Hide();return f
 end

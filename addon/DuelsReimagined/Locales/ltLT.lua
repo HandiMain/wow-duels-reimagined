@@ -2975,11 +2975,5 @@ local entries={
     ["Waiting briefly for you to stop moving."]="Trumpai laukiama, kol nustosi judėti.",
     ["Camera requires a fresh result while stationary and out of combat."]="Kamera veikia tik iškart po dvikovos, nejudant ir nesant kovoje.",
     ["Camera zoom or input hooks are unavailable."]="Kameros priartinimas arba valdymo stebėjimas nepasiekiamas.",
-    ["Preview an achievement transition."]="Peržiūrėti pasiekimo perėjimą.",
-    ["Preview a title reward transition."]="Peržiūrėti titulo atlygio perėjimą.",
-    ["Preview a cosmetic reward transition."]="Peržiūrėti kosmetinio atlygio perėjimą.",
-    ["Preview a rank promotion transition."]="Peržiūrėti rango pakėlimo perėjimą.",
-    ["Click the simulated rank promotion notification."]="Spustelėk bandomąjį rango pakėlimo pranešimą.",
-    ["Click the simulated achievement notification."]="Spustelėk bandomąjį pasiekimo pranešimą.",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")
