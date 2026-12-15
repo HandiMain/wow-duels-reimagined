@@ -294,10 +294,10 @@ do
     for _,size in ipairs({{1118,606},{760,490},{1240,670}}) do
         hall:SetSize(size[1],size[2]);U.Refresh()
         assert(hero.w>stats.w and hero.h>stats.h and hero.h>=110,"rank must dominate the first row")
-        assert(stats.point[4]>=hero.w+11,"separate card gutters")
-        assert(season.point[4]==stats.point[4] and -stats.point[5]>=-season.point[5]+season.h+11)
-        assert(-recent.point[5]>=-hero.point[5]+hero.h+11)
-        assert(ladder.point[4]>=recent.point[4]+recent.w+11 and ladder.point[5]==recent.point[5])
+        assert(season.point[4]==0 and season.point[4]+season.w<hero.point[4],"season card belongs on the left")
+        assert(stats.point[4]>hero.point[4]+hero.w,"stats card belongs on the right")
+        assert(-recent.point[5]>-hero.point[5]+hero.h,"recent duels belongs below the hero")
+        assert(ladder.point[4]>recent.point[4]+recent.w and ladder.point[5]==recent.point[5])
         assert(-ladder.point[5]+ladder.h<=size[2]+.01)
         assert(placement.point[4]>=0 and placement.point[4]+placement.w<=hero.w and -placement.point[5]+placement.h<=hero.h)
     end

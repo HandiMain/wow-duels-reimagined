@@ -26,14 +26,22 @@ class HallRankSimulationTests(unittest.TestCase):
             name = "Hall" + rank + ".png"
             self.assertIn(name, source)
             files.append(ADDON / "Media/Skin/Hall" / name)
-        if "ns.HallRankArtworkInstalled=true" not in marker:
-            self.skipTest("Rank art pack not installed in this checkout")
+        self.assertIn("ns.HallRankArtworkInstalled=true", marker)
         import hashlib
+        expected = {
+            "HallAspirant.png": "43959a1af0bb10b6b65c4abc789aa2d23eea27381f7efb7e1ed3e12edb8c086c",
+            "HallContender.png": "f25ec3f64580c236be1c3f967fc63955f6c19888399d299783be77f6d9e625f4",
+            "HallVeteran.png": "97e9d2da3e9857b960de494205196421865c1b1ba2dabb8ec83c183d012b9e1d",
+            "HallDuelist.png": "bcc2a72aea2665a2906d58122e56de4d0d3f8903ce38cde9cc10323015021886",
+            "HallMaster.png": "e54343a5cff9825b91bfceb32459d18dd97c76cce134fc87125bf1904ed1682b",
+            "HallGrandmaster.png": "546037e62ba76a20b3510c351e4b4a3a994183f3bd9c04a6458d05d4b34be55e",
+        }
         hashes = set()
         for path in files:
             data = path.read_bytes()
             self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
             self.assertEqual(struct.unpack_from(">II", data, 16), (2048,1024))
+            self.assertEqual(hashlib.sha256(data).hexdigest(), expected[path.name])
             hashes.add(hashlib.sha256(data).digest())
         self.assertEqual(len(hashes), 6)
 
