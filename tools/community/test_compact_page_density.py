@@ -53,8 +53,8 @@ class CompactPageDensityTests(unittest.TestCase):
         self.assertIn("local appearance=Page(150)", o)
         self.assertIn("E(matchFontRow)", o)
         self.assertNotIn("themeChoice", o)
-        self.assertIn('settingsScroll:SetPoint("TOPLEFT",settingsCard.optionsBand,"BOTTOMLEFT",2,-3)', o)
-        self.assertIn("appearance:SetHeight(math.max(top+ph+3,owner:GetHeight()))", o)
+        self.assertIn('settingsScroll:SetPoint("TOPLEFT",hero,"BOTTOMLEFT",0,-12)', o)
+        self.assertIn("appearance:SetHeight(math.max(ph+3,owner:GetHeight()))", o)
         # Execute the current geometry owner rather than assert old fixed-card coordinates.
         import shutil, subprocess
         lua = shutil.which("lua5.1") or shutil.which("lua")
@@ -65,15 +65,16 @@ class CompactPageDensityTests(unittest.TestCase):
 for _,width in ipairs({340,480,740,950,1320,1600}) do
     for _,height in ipairs({200,350,490,620,800}) do
         for _,scale in ipairs({.8,1,1.3,1.5}) do
-            local cw,bw,bh,top,ph,columns=CategoryGeometry(width,height,scale)
-            assert(cw>0 and bw>0 and bh>0 and ph>=130)
-            assert(columns==2 or columns==4)
-            assert(columns*bw+(columns-1)*8<=cw+.001)
-            assert(top>=math.ceil(4/columns)*bh+(math.ceil(4/columns)-1)*8+12)
-            local header=scale>1.2 and 48 or 38
-            assert(ph-header-7>=75)
-            local contentHeight=math.max(top+ph+3,height)
-            assert(top+ph<=contentHeight)
+            for _,count in ipairs({3,4}) do
+                local cw,rail,bh,hero,ph=CategoryGeometry(width,height,scale,count)
+                assert(cw>0 and rail>10 and bh>=57 and hero>=106)
+                assert(rail<=246 and rail<=cw*.34+.001)
+                local content=math.max(1,cw-rail-16)
+                assert(content>0 and rail+16+content<=cw+.001)
+                assert(count*(bh+5)+18<=ph)
+                assert(ph-hero-12>=138)
+                assert(ph<=math.max(ph+3,height))
+            end
         end
     end
 end
@@ -82,7 +83,7 @@ end
 
     def test_pill_switch_uses_existing_rounded_assets_and_preserves_behavior(self):
         w = src("UI/Widgets.lua")
-        self.assertIn("local TOGGLE_W, TOGGLE_H, TOGGLE_KNOB, TOGGLE_PAD = 40, 20, 16, 2", w)
+        self.assertIn("local TOGGLE_W, TOGGLE_H, TOGGLE_KNOB, TOGGLE_PAD = 52, 23, 21, 2", w)
         self.assertIn('row.track:SetTexture(texPath .. "ToggleTrack.tga")', w)
         self.assertIn('row.thumb:SetTexture(texPath .. "ToggleThumb.tga")', w)
         self.assertIn("local travel = TOGGLE_W - TOGGLE_KNOB - TOGGLE_PAD * 2", w)
@@ -99,13 +100,13 @@ end
         for marker in (
             'local settingsScroll=CreateFrame("ScrollFrame",nil,settingsCard)',
             "settingsScroll:SetScrollChild(settingsBody)",
-            "BindEntry(entry,g.body,settingsScroll,function()RevealGroup(g)end)",
+            "BindEntry(entry,block.card,settingsScroll,function()RevealGroup(g)end)",
             "g.body:SetShown(on)",
             "E(fontScale)", "E(iconMode)", "A(resetAccess,function()",
             'ns.Search.Register("setting:" .. key',
             "sf:SetVerticalScroll(",
             "widget.optionsY=offset+y",
-            "y=y+widget:GetHeight()+3",
+            "y=y+widget:GetHeight()+(inspector and 9 or 3)",
             "settingsBody:SetHeight(math.max(1,total))",
             "settingsScroll:SetVerticalScroll(math.max(0,math.min(limit,settingsScroll:GetVerticalScroll())))",
         ):
