@@ -1132,31 +1132,59 @@ P.CheckPeerIntegrity=live.CheckPeerIntegrity
 P.ReadPeerView=live.ReadPeerView
 local ownerRecovery="not_attempted"
 function P.GetOwnerRecoveryState()return ownerRecovery end
+-- A recovery archive can contain only exact, validated metadata-only roots.
+-- Keep the original single-root format until a second distinct root is needed.
+local function EmptyRecoveryRoot(old)
+    if type(old)~="table" or not Guid(old.owner) or type(old.clients)~="table" then
+        return false,"unverified_original"
+    end
+    for _,part in pairs(old.clients)do
+        if type(part)~="table" then return false,"unverified_original" end
+        for key in pairs(part)do
+            if key~="probe" and key~="runCounter" and key~="sessionStartIndex" then
+                return false,"records_preserved"
+            end
+        end
+        if part.sessionStartIndex~=nil and part.sessionStartIndex~=0 then return false,"records_preserved" end
+    end
+    local ok,clean=pcall(Root,old,"character",old.owner,"LOCAL")
+    if not ok or not clean or not SameEvidence(old,clean) then return false,"unverified_original" end
+    return true
+end
+local function ArchiveEmpty(old,backup)
+    if backup==nil then return old end
+    local roots={}
+    if EmptyRecoveryRoot(backup) then
+        roots[1]=backup
+    elseif type(backup)=="table" and backup.version==1 and type(backup.roots)=="table" then
+        for k in pairs(backup)do if k~="version" and k~="roots" then return nil end end
+        local n=#backup.roots
+        if n<2 or n>8 then return nil end
+        local count=0
+        for k,v in pairs(backup.roots)do
+            if not Count(k) or k<1 or k>n or not EmptyRecoveryRoot(v) then return nil end
+            count=count+1
+        end
+        if count~=n then return nil end
+        for i=1,n do roots[i]=backup.roots[i] end
+    else return nil end
+    -- Exact duplicates are already preserved. Never evict an older archive.
+    for _,root in ipairs(roots)do if SameEvidence(root,old) then return backup end end
+    if #roots>=8 then return nil end
+    roots[#roots+1]=old
+    return {version=1,roots=roots}
+end
 local function RecoverEmptyCharacter()
     local snapshot=live.Snapshot()
     if not snapshot.validation or snapshot.validation.character~="owner_mismatch" then return false end
     if snapshot.validation.account~="valid_current" and snapshot.validation.account~="valid_legacy"
         and snapshot.validation.account~="empty" then ownerRecovery="account_blocked";return false end
     local old=_G.DuelsReimaginedCharacterDB
-    if type(old)~="table" or not Guid(old.owner) or type(old.clients)~="table" then
-        ownerRecovery="unverified_original";return false
-    end
-    -- Do not reopen or move populated roots or any unrecognized fields.
-    for _,part in pairs(old.clients)do
-        if type(part)~="table" then ownerRecovery="unverified_original";return false end
-        for key in pairs(part)do
-            if key~="probe" and key~="runCounter" and key~="sessionStartIndex" then
-                ownerRecovery="records_preserved";return false
-            end
-        end
-        if part.sessionStartIndex~=nil and part.sessionStartIndex~=0 then ownerRecovery="records_preserved";return false end
-    end
-    local ok,clean=pcall(Root,old,"character",old.owner,"LOCAL")
-    if not ok or not clean or not SameEvidence(old,clean) then ownerRecovery="unverified_original";return false end
-    if _G.DuelsReimaginedCharacterRecovery~=nil then ownerRecovery="backup_present";return false end
-    -- Archive the exact original, never change its owner, merge it into the
-    -- new character, or overwrite an earlier recovery archive.
-    _G.DuelsReimaginedCharacterRecovery=old
+    local valid,why=EmptyRecoveryRoot(old)
+    if not valid then ownerRecovery=why;return false end
+    local archive=ArchiveEmpty(old,_G.DuelsReimaginedCharacterRecovery)
+    if not archive then ownerRecovery="backup_present";return false end
+    _G.DuelsReimaginedCharacterRecovery=archive
     _G.DuelsReimaginedCharacterDB=nil
     ownerRecovery="empty_root_archived"
     return true
@@ -1164,11 +1192,13 @@ end
 function P.StartSession(reset)
     local ok,why=live.StartSession(reset)
     if ok or why~="invalid_or_unsupported_storage" then return ok,why end
+    local account,original,backup=_G.DuelsReimaginedCompetitiveDB,_G.DuelsReimaginedCharacterDB,_G.DuelsReimaginedCharacterRecovery
     if not RecoverEmptyCharacter() then return ok,why end
     local called,recovered,reason=pcall(live.StartSession,reset)
     if not called or not recovered then
-        _G.DuelsReimaginedCharacterDB=_G.DuelsReimaginedCharacterRecovery
-        _G.DuelsReimaginedCharacterRecovery=nil
+        _G.DuelsReimaginedCompetitiveDB=account
+        _G.DuelsReimaginedCharacterDB=original
+        _G.DuelsReimaginedCharacterRecovery=backup
         ownerRecovery="initialization_failed"
         if not called then error(recovered,0) end
         return recovered,reason

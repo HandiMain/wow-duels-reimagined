@@ -2,14 +2,15 @@
 local function Check(value,label)assert(value,label)end
 for _,client in ipairs({"forever","retail"})do
     local current,old="Player-1-NEW","Player-1-OLD"
-    local function Boot()
-        local ns={Client={Kind=function()return client end},Group={ReadPlayerIdentity=function()return {guid=current}end}}
+    local function Boot(identity)
+        identity=identity or function()return current end
+        local ns={Client={Kind=function()return client end},Group={ReadPlayerIdentity=function()return {guid=identity()}end}}
         assert(loadfile("addon/DuelsReimagined/Core/Challenges.lua"))("DuelsReimagined",ns)
         assert(loadfile("addon/DuelsReimagined/Core/CompetitiveStorage.lua"))("DuelsReimagined",ns)
         local S=ns.CompetitiveStorage;S.MarkLoaded();return S
     end
-    local function Original()
-        return {version=2,scope="LOCAL",kind="character",owner=old,
+    local function Original(owner)
+        return {version=2,scope="LOCAL",kind="character",owner=owner or old,
             clients={[client]={probe=0,runCounter=0,sessionStartIndex=0}}}
     end
     local function Account()
@@ -33,10 +34,40 @@ for _,client in ipairs({"forever","retail"})do
     S=Boot()
     Check(not S.StartSession(false) and DuelsReimaginedCharacterDB==populated and not DuelsReimaginedCharacterRecovery,"populated or unverified history never overwritten")
     Check(S.GetOwnerRecoveryState()=="records_preserved","populated status")
-    DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=Original(),oldRoot
+    DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=Original("Player-1-SECOND"),oldRoot
     local other=DuelsReimaginedCharacterDB
     S=Boot()
-    Check(not S.StartSession(false) and DuelsReimaginedCharacterDB==other and DuelsReimaginedCharacterRecovery==oldRoot,"existing archive never overwritten")
+    Check(S.StartSession(false),"second empty mismatch recovery")
+    local archive=DuelsReimaginedCharacterRecovery
+    Check(archive.version==1 and #archive.roots==2 and archive.roots[1]==oldRoot and archive.roots[2]==other,"both exact originals preserved")
+    Check(DuelsReimaginedCharacterDB.owner==current and S.GetSnapshot().state=="ready","second recovery ready")
+    S=Boot()
+    Check(S.StartSession(false) and DuelsReimaginedCharacterRecovery==archive,"reload keeps archive")
+    DuelsReimaginedCharacterDB=Original()
+    S=Boot()
+    Check(S.StartSession(false) and DuelsReimaginedCharacterRecovery==archive,"exact duplicate already archived")
+    local third=Original("Player-1-THIRD")
+    DuelsReimaginedCharacterDB=third
+    local account=DuelsReimaginedCompetitiveDB
+    local reads=0
+    S=Boot(function()reads=reads+1;if reads<=2 then return current end end)
+    Check(not S.StartSession(false) and DuelsReimaginedCharacterDB==third and DuelsReimaginedCharacterRecovery==archive
+        and DuelsReimaginedCompetitiveDB==account and S.GetOwnerRecoveryState()=="initialization_failed","rollback retains all roots")
+    S=Boot()
+    Check(S.StartSession(false) and #DuelsReimaginedCharacterRecovery.roots==3
+        and DuelsReimaginedCharacterRecovery.roots[3]==third,"third distinct empty root preserved")
+    local badBackup=Original()
+    badBackup.clients[client].localHistory={unknown="preserve"}
+    DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=Original(),badBackup
+    local blocked=DuelsReimaginedCharacterDB
+    S=Boot()
+    Check(not S.StartSession(false) and DuelsReimaginedCharacterRecovery==badBackup and DuelsReimaginedCharacterDB==blocked,"unverified backup protected")
+    local full={version=1,roots={}}
+    for i=1,8 do full.roots[i]=Original("Player-1-ARCHIVE"..i) end
+    DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=Original(),full
+    blocked=DuelsReimaginedCharacterDB
+    S=Boot()
+    Check(not S.StartSession(false) and DuelsReimaginedCharacterRecovery==full and DuelsReimaginedCharacterDB==blocked,"full archive never evicts")
     local invalid=Account();invalid.version=999
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=invalid,Original(),nil
     S=Boot()
@@ -48,4 +79,4 @@ for _,client in ipairs({"forever","retail"})do
     Check(state.reason=="invalid_or_unsupported_storage" and state.validation.account=="invalid_challenge_progress" and state.validation.character=="empty",
         "real invalid challenge root classification: "..tostring(state.reason).."/"..tostring(state.validation.account).."/"..tostring(state.validation.character))
 end
-print("Character owner recovery: PASS (empty metadata only, preserved original, reload, populated/invalid roots and existing backup protected)")
+print("Character owner recovery: PASS (repeated empty recovery, exact originals, rollback, reload, populated/invalid roots and bounded archives protected)")
