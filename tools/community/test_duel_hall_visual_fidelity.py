@@ -32,7 +32,7 @@ class VisualFidelityTests(unittest.TestCase):
         self.assertNotIn('DuelHallLaurel.tga', n)
         self.assertIn('Style.RecordsRail(Window.rail)', n)
         self.assertIn('Window.rail:SetScript("OnSizeChanged", FitTabs)', n)
-        self.assertIn('button:SetSize(112, 30)', n)
+        self.assertIn('button:SetSize(112, 34)', n)
         self.assertIn('sub:SetSize(174, 35)', n)
         self.assertIn('DuelTabIcons.tga', n)
 
