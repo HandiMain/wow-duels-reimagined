@@ -31,7 +31,7 @@ def dynamic_images():
     start = hall.index('local function Art(parent,key,layer,level) return S.InfoArt')
     end = hall.index('local function Tiers()', start)
     composition = hall[start:end]
-    direct = set(re.findall(r'\bArt\([^,\n]+,\s*"(\w+)"', panel + "\n" + composition))
+    direct = set(re.findall(r'\bArt\([^,\n]+,\s*"(\w+)"\s*[,)]', panel + "\n" + composition))
     direct.update(re.findall(r'\.SetBodyArt\("(\w+)"\)', composition))
     direct.update(re.findall(r'\.InformationPanel\([^,\n]+,\s*"[^"]+",\s*"(\w+)"', composition))
     direct.update(re.findall(r'\bStatRow\([^,\n]+,\s*[^,\n]+,\s*"(\w+)"', composition))
@@ -47,7 +47,6 @@ def dynamic_images():
         if not loop:
             raise AssertionError("Shared panel " + prefix + " builder changed")
         direct.update(prefix + key for key in re.findall(r'"(\w+)"', loop.group(1)))
-    direct.update(("Header", "Divider"))  # shared panel's literal calls
     paths = {"Media/Skin/" + ("Hall/" if key in hall_keys else "InfoPanel/") + key + ".png"
              for key in direct}
     # Header's iconBase builds these names at runtime (existing contract).
