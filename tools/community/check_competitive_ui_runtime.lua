@@ -243,7 +243,7 @@ U.Show("overview")
 local function HasText(t)
     for _,f in ipairs(frames) do if f.text==t and f:IsVisible() then return true end end
 end
-assert(HasText("Placement Matches") and HasText("0 / 5 completed"))
+assert(HasText("0 / 5 placement matches"))
 assert(HasText("Unique opponents: 0 / 3"))
 do
     -- The real page and real queue share one owner. Only timer/frames are mocks.
@@ -261,7 +261,7 @@ do
     U.RequestRefresh();assert(#scheduled==2 and U.dataDirty)
     U.Show(nil);assert(scheduled[2].cancelled,"hidden page cancels queued repaint")
     scheduled[2].fn();assert(U.dataDirty,"obsolete callback must not consume dirty state")
-    U.Show("overview");assert(not U.dataDirty and HasText("0 / 5 completed"))
+    U.Show("overview");assert(not U.dataDirty and HasText("0 / 5 placement matches"))
     local hall=assert(registeredPages["Competitive / Welcome to the Hall"])
     local render=hall.Render;local paints=0
     hall.Render=function(...)paints=paints+1;return render(...)end
@@ -278,40 +278,52 @@ do
 end
 do
     local hall=assert(registeredPages["Competitive / Welcome to the Hall"])
-    local placement,stats,activity,graph
+    local placement,season,stats,recent,ladder
     for _,f in ipairs(frames) do
         if f:IsVisible() then
-            if f.text=="Placement Matches" then placement=f.parent
-            elseif f.text=="Season Summary" or f.text=="Personal statistics" then stats=f.parent
-            elseif f.text=="Recent Activity" then activity=f.parent
-            elseif f.text=="Rating Progression" then graph=f.parent end
+            if f.text=="0 / 5 placement matches" then placement=f.parent
+            elseif f.text=="Season Overview" then season=f.parent
+            elseif f.text=="Dueling Statistics" then stats=f.parent
+            elseif f.text=="Recent Duels" then recent=f.parent
+            elseif f.text=="Rank Progression" then ladder=f.parent end
         end
     end
     local hero=assert(placement).parent
-    assert(stats and activity and graph and hero~=stats,"rank and stats must have independent surfaces")
+    assert(season and stats and recent and ladder and hero~=stats,"rank and stats must have independent surfaces")
     local savedW,savedH=hall:GetWidth(),hall:GetHeight()
     for _,size in ipairs({{1118,606},{760,490},{1240,670}}) do
         hall:SetSize(size[1],size[2]);U.Refresh()
-        assert(hero.w>stats.w and hero.h==stats.h and hero.h>=110,"rank must dominate the first row")
+        assert(hero.w>stats.w and hero.h>stats.h and hero.h>=110,"rank must dominate the first row")
         assert(stats.point[4]>=hero.w+11,"separate card gutters")
-        assert(-activity.point[5]>=-hero.point[5]+hero.h+11)
-        assert(-graph.point[5]>=-activity.point[5]+activity.h+11)
-        assert(-graph.point[5]+graph.h<=size[2]+.01)
-        assert(placement.w==hero.w and placement.h==hero.h)
+        assert(season.point[4]==stats.point[4] and -stats.point[5]>=-season.point[5]+season.h+11)
+        assert(-recent.point[5]>=-hero.point[5]+hero.h+11)
+        assert(ladder.point[4]>=recent.point[4]+recent.w+11 and ladder.point[5]==recent.point[5])
+        assert(-ladder.point[5]+ladder.h<=size[2]+.01)
+        assert(placement.point[4]>=0 and placement.point[4]+placement.w<=hero.w and -placement.point[5]+placement.h<=hero.h)
     end
     hall:SetSize(savedW,savedH);U.Refresh()
     assert(#frames==count,"Hall hierarchy resize must reuse existing surfaces")
     print("S13 Hall hierarchy: PASS (dominant rank, independent stats, responsive layout, pooled refresh)")
 end
+local function VisiblePlacementFills()
+    local n=0
+    for _,f in ipairs(frames) do
+        local texture=f:GetTexture()
+        if type(texture)=="string" and texture:find("DuelPlacementEffects.png",1,true) and f:IsVisible() then n=n+1 end
+    end
+    return n
+end
+assert(VisiblePlacementFills()==0)
 for i=1,5 do
     assert(P.Command(i==2 and "loss" or "win"))
     assert(#P.Get().matches==i)
-    if i<5 then assert(HasText("Placement Matches") and HasText(i.." / 5 completed")) end
+    if i<5 then
+        assert(HasText(i.." / 5 placement matches") and VisiblePlacementFills()==i)
+        U.Refresh();assert(VisiblePlacementFills()==i,"refresh changed credited sockets")
+    end
 end
-assert(HasText("5 / 5 completed") and revealStarts==1)
-U.Refresh();assert(revealStarts==1,"refresh restarted placement reveal")
-FinishTweens()
-assert(not HasText("Placement Matches"))
+assert(VisiblePlacementFills()==0 and HasText("Rating"),"qualified rank replaces placement tracker")
+assert(not HasText("5 / 5 placement matches"))
 assert(not P.Command("win 21") and #P.Get().matches==5)
 -- The history viewport now allocates its reusable rows only on first use.
 U.Show("history")
@@ -482,9 +494,9 @@ U.OpenPlayerCard(d.me);main:Hide()
 assert(not U.IsPlayerCardOpen() and table.concat(UISpecialFrames,",")=="OtherBefore,DuelsReimaginedWindow,OtherAfter")
 main:Show()
 U.Show("overview")
-assert(P.Command("reset") and #P.Get().matches==0 and HasText("Placement Matches"))
+assert(P.Command("reset") and #P.Get().matches==0 and HasText("0 / 5 placement matches"))
 assert(P.Command("stop") and not P.IsActive() and P.Get().scope=="LOCAL")
-assert(HasText("Placement Matches") and HasText("0 / 5 completed"))
+assert(HasText("0 / 5 placement matches"))
 -- This mock never loads the live SavedVariables roots. Preserve the
 -- unavailable-data label instead of claiming a successfully read empty store.
 assert(P.Get().storageReason and HasText("Local history unavailable"))
@@ -722,13 +734,13 @@ print("Private profile access: PASS (exact receipt, row route, tournament isolat
 print("Private profile preview: PASS (shared shell, read-only claims, no local rating, expiry and cleanup)")
 assert(P.Command("start"))
 for i=1,5 do assert(P.Command("win")) end
-assert(next(activeTweens))
 U.Show("history")
-assert(not next(activeTweens),"page hide must cancel reveal")
+assert(not next(activeTweens),"page hide must cancel any pending tween")
 assert(P.Command("win 6") and P.Command("loss 7"))
-local startsBeforeGraph=revealStarts
 U.Show("overview")
-assert(not HasText("Placement Matches"),"ranked state must reopen without replaying reveal")
+assert(VisiblePlacementFills()==0 and HasText("Rating"),"ranked state must reopen without placement tracker")
+local startsBeforeGraph=revealStarts
+assert(U.OpenMyProfile())
 local graphTween
 for f in pairs(activeTweens) do
     if type(rawget(f,"Paint"))=="function" then graphTween=f;break end
@@ -736,9 +748,9 @@ end
 assert(graphTween and revealStarts==startsBeforeGraph+1,"rating graph must animate on opening")
 U.Refresh()
 assert(activeTweens[graphTween] and revealStarts==startsBeforeGraph+1,"refresh must not restart graph reveal")
-U.Show("history")
-assert(not activeTweens[graphTween],"hidden graph must stop its tween")
-U.Show("overview")
+U.ClosePlayerCard()
+assert(not activeTweens[graphTween],"closed profile must stop its graph tween")
+assert(U.OpenMyProfile())
 assert(activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"reopened graph must animate once")
 FinishTweens()
 U.Refresh()
@@ -765,9 +777,10 @@ do
 end
 local savedGraphSettings=ns.Settings
 ns.Settings={Get=function(key)return key=="reduceMotion" end}
-U.Show("history");U.Show("overview")
+U.ClosePlayerCard();assert(U.OpenMyProfile())
 assert(not activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"Reduce Motion must skip graph animation")
 ns.Settings=savedGraphSettings
+U.ClosePlayerCard()
 assert(P.Command("stop"))
 U.Show(nil)
 if #frames~=warmed then
@@ -793,8 +806,7 @@ do
     end}
     assert(T.Register("ltLT",{
         ["Welcome to the Hall"]="Bandomoji salė",
-        ["Placement Matches"]="Bandomosios dvikovos",
-        ["%s completed"]="Atlikta %s",
+        ["%s placement matches"]="Bandomosios dvikovos: %s",
         ["Unique opponents: %d / %d"]="Varžovai: %d / %d",
         ["Ranked"]="Reitinginė",
         ["All duels"]="Visos dvikovos",
@@ -805,8 +817,8 @@ do
     ns.Settings=originalSettings
     assert(P.Command("start"))
     U.Show("overview")
-    assert(HasText("Bandomoji salė") and HasText("Bandomosios dvikovos"))
-    assert(HasText("Atlikta 0 / 5") and HasText("Varžovai: 0 / 3"))
+    assert(HasText("Bandomoji salė") and HasText("Bandomosios dvikovos: 0 / 5"))
+    assert(HasText("Varžovai: 0 / 3"))
     assert(P.Command("win"))
     U.Show("history")
     -- Select the individual-duel tab, so group captions cannot obscure the
