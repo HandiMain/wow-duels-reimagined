@@ -14,4 +14,4 @@ class DeveloperEvidenceTests(unittest.TestCase):
         result = subprocess.run([lua, "tools/community/check_diagnostics_runtime.lua"],
                                 cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Developer evidence V6: PASS", result.stdout)
+        self.assertIn("Developer evidence V8: PASS", result.stdout)
