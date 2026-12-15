@@ -184,6 +184,9 @@ assert(loadfile(base.."Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile(base.."UI/RefreshQueue.lua"))("DuelsReimagined",ns)
 GetLocale=function()return "enUS" end
 assert(loadfile(base.."Core/Localization.lua"))("DuelsReimagined",ns)
+-- Follow the installed TOC: the actual shared panel provider owns Hall art.
+assert(loadfile(base.."UI/InfoPanel.lua"))("DuelsReimagined",ns)
+assert(type(ns.Style.InfoArt)=="function" and type(ns.Style.InformationPanel)=="function")
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
 -- The actual UI controller supplies authoritative slots and division text

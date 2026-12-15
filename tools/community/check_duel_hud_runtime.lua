@@ -119,19 +119,31 @@ assert(arrow and ranked and ranked:IsVisible() and header and controls==3 and fo
 for _,f in ipairs(frames) do
     if f.text=="Duels Reimagined" then title=f end
     if f.parent==foldTrim and f.color and f.color[4]==1 then foldBacking=f end
-    if f.parent==foldTrim and f.texture and f.w==330 and f.h==36 then foldFace=f end
-    if f.parent==arrow.parent and f.texture and f.w==320 and f.h==28 then expandedFace=f end
+    if f.parent==foldTrim and f.texture and f.texture:find("DuelHUDFabricBlend.tga",1,true) and f.w==312 and f.h==30 then foldFace=f end
+    if f.parent and f.parent.parent==root and f.parent~=foldTrim and f.texture
+        and f.texture:find("DuelHUDFabricBlend.tga",1,true) and f.w==312 and f.h==39 then expandedFace=f end
 end
 assert(title and foldBacking and foldFace and expandedFace)
+-- The current shared shell has fixed-size sculpted corners, not a
+-- stretched old rectangular background. Both shells must retain all four.
+local function CheckCorners(shell)
+    local corners=0
+    for _,f in ipairs(frames)do
+        if f.parent==shell and f.texture and f.texture:find("DuelHUDSculptedClean.png",1,true)
+            and f.w==20 and f.h==20 then corners=corners+1 end
+    end
+    assert(corners==4,"each HUD shell retains four fixed corners")
+end
+CheckCorners(foldTrim);CheckCorners(expandedFace.parent)
 for _,f in ipairs(frames) do if f.headerControl then assert(f.w==22 and f.h==22 and f.point[5]==-6) end end
-assert(foldBacking.w==330 and foldBacking.h==36 and not foldBacking:IsVisible())
+assert(foldBacking.w==296 and foldBacking.h==2 and not foldBacking:IsVisible())
 assert(expandedFace:IsVisible() and title.point[5]==-4)
 local top=root.point[5];local frameCount=#frames
 arrow.scripts.OnClick()
 assert(H.IsFolded() and prefs.duelHUDFolded==true and root:IsShown() and root:GetHeight()==42 and root.point[5]==top)
 assert(not ranked:IsVisible() and arrow:IsVisible() and not root:GetScript("OnUpdate") and subscribers==2)
 assert(foldTrim:IsVisible() and arrow.chosen.alpha==.42)
-assert(foldBacking:IsVisible() and foldFace:IsVisible() and not expandedFace:IsShown())
+assert(foldBacking:IsVisible() and foldFace:IsVisible() and not expandedFace:IsVisible())
 assert(title.point[5]==-8 and arrow.point[5]==-10)
 for _,f in ipairs(frames) do if f.headerControl then assert(f.point[5]==-10) end end
 assert(arrow.art.texture=="FoldDown.png")

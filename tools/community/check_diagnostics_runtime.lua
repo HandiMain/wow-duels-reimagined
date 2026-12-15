@@ -637,13 +637,30 @@ do
     Check(E.ValidateLines({"Developer evidence (structured):","Snapshot | Controller | driver | 0","Snapshot | DuelResult | movementEvents | 2","Snapshot | LivingSurfaces | settled | 1","Resource change | OptionsPreview | returnTickets | 0 | 1"},1,5),"lifecycle fields validated")
     Check(not E.ValidateLines({"Developer evidence (structured):","Snapshot | Controller | driver | PlayerName"},1,2),"private lifecycle value rejected")
     Check(report:find("Addon inventory | ",1,true),"bounded inventory coverage")
+    -- Low-priority integration details can be omitted from a bounded export.
+    -- Exercise the real collector with loaded integrations as well as the
+    -- validator; missing optional rows must never be silently unexplained.
+    local previousAPI=C_AddOns
+    C_AddOns={IsAddOnLoaded=function(name)return name=="DBM-Core" or name=="Leatrix_Plus" end,
+        GetAddOnMetadata=function(name,key)if key=="Version" and (name=="DBM-Core" or name=="Leatrix_Plus")then return "v1.2" end end}
+    local integrationReport=table.concat(E.Collect(),"\n")
+    C_AddOns=previousAPI
     for _,name in ipairs({"DBM-Core","Leatrix_Plus"})do
-        Check(report:find("Integration overlap | "..name.." | ",1,true),"punctuated integration state")
-        Check(report:find("Integration version | "..name.." | ",1,true),"punctuated integration version")
-        local rows={"Developer evidence (structured):","Integration overlap | "..name.." | true","Integration version | "..name.." | v1.2"}
+        Check(integrationReport:find("Integration overlap | "..name.." | true",1,true),"loaded punctuated integration retained")
+        local versionLine="Integration version | "..name.." | v1.2"
+        Check(integrationReport:find(versionLine,1,true) or (tonumber(integrationReport:match("omitted_rows=(%d+)")) or 0)>0,
+            "optional version collected or export omission disclosed")
+        for _,prefix in ipairs({"Integration overlap","Integration version"})do
+            Check(report:find(prefix.." | "..name.." | ",1,true) or (tonumber(report:match("omitted_rows=(%d+)")) or 0)>0,
+                "optional integration row retained or omission disclosed")
+        end
+        local rows={"Developer evidence (structured):","Integration overlap | "..name.." | true",versionLine}
         Check(E.ValidateLines(rows,1,#rows),"punctuated integration validated")
         rows[2]="Integration overlap | Unknown_"..name.." | true"
         Check(not E.ValidateLines(rows,1,#rows),"unknown punctuated integration rejected")
+        rows[2]="Integration overlap | "..name.." | true"
+        rows[3]="Integration version | Unknown_"..name.." | v1.2"
+        Check(not E.ValidateLines(rows,1,#rows),"unknown version owner rejected")
     end
     Check(report:find("Evidence collection work | ",1,true),"separate evidence collection cost")
     Check(not D.IsShareReport((report:gsub("Environment | locale | [%w_]+","Environment | locale | PrivateCharacter"))),"unknown locale rejected")

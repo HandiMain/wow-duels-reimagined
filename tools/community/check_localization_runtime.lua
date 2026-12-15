@@ -125,7 +125,7 @@ local function Frame(kind,name,parent)
     frames[#frames+1]=f
     if name then _G[name]=f end
     for _,k in ipairs({"SetSize","SetPoint","ClearAllPoints","SetAllPoints","EnableMouse",
-        "SetClampedToScreen","RegisterForClicks","SetColorTexture","SetFrameStrata"}) do f[k]=function()end end
+        "SetClampedToScreen","RegisterForClicks","SetColorTexture","SetFrameStrata","SetVertexColor"}) do f[k]=function()end end
     function f:SetParent(p)self.parent=p end
     function f:GetFrameLevel()return self.level end
     function f:SetFrameLevel(v)self.level=v end
@@ -158,6 +158,10 @@ local ui={Localization=A,RuntimeSafety=ns.RuntimeSafety,Chrome={Sharp=function()
     Motion={Stop=function(r,v)r:SetAlpha(v)end},
     Tooltips={Bind=function(f,fn)f.tooltip=fn end,Hide=function()end}}
 ui.Settings=S
+-- Load the real shared art provider; only unrelated drawing remains mocked.
+local drawing=ui.Style
+assert(loadfile("addon/DuelsReimagined/UI/Style.lua"))("DuelsReimagined",ui)
+for _,key in ipairs({"Plate","Skin","FeedbackOverlay"})do ui.Style[key]=drawing[key] end
 assert(loadfile("addon/DuelsReimagined/UI/Widgets.lua"))("DuelsReimagined",ui)
 ui.Widgets.PressFeedback=function()end
 local blocked=false
@@ -165,21 +169,23 @@ InCombatLockdown=function()return blocked end
 local changes=0
 local first=assert(ui.Widgets.LanguageSelector(main,main,"main"))
 local second=assert(ui.Widgets.LanguageSelector(book,book,"handbook",function()changes=changes+1 end))
-assert(first.flag.texture:find("LanguagePickerArt.tga",1,true) and not first.bezel:IsShown(),"main custom auto artwork")
-assert(first.flag.uv[1]==.5/128 and first.flag.uv[3]==64.5/128)
+assert(first.command and first.commandArrow and first.flag.texture:find("RecordsCommand.png",1,true)
+    and first.commandArrow.texture:find("FoldDown.png",1,true),"main compact auto artwork and dropdown cue")
+assert(first.flag.uv[1]==3/256 and first.flag.uv[3]==67/128)
 first:Fire("OnClick")
 local popup=_G[UISpecialFrames[#UISpecialFrames]]
 assert(popup:IsShown() and #popup.tiles==13 and popup.tiles[13].button.selected.alpha==.90)
 assert(popup.w==284 and popup.h==202)
 assert(popup.tiles[1].button.bezel.w==56 and popup.tiles[13].button.flag.w==76)
 assert(popup.tiles[1].button.bezel:IsShown() and not popup.tiles[13].button.bezel:IsShown())
-assert(first.flag.w==43 and second.flag.w==48)
+assert(first.flag.w==15 and second.flag.w==48)
 assert(popup.tiles[1].button.selected.alpha==0 and popup.tiles[13].button.selected.alpha==.90)
 assert(popup.tiles[2].button.tooltip().title=="Lietuvių")
 popup.tiles[2].button:Fire("OnClick")
 assert(not popup:IsShown() and S.Get("addonLanguage")=="ltLT" and not S.NeedsReload())
 assert(first.flag.uv[1]==70.5/256 and first.flag.uv[3]==16.5/256)
-assert(first.bezel:IsShown() and first.flag.texture:find("LanguageFlags.tga",1,true))
+assert(first.flag.w==20 and first.commandArrow.texture:find("FoldDown.png",1,true)
+    and first.flag.texture:find("LanguageFlags.tga",1,true))
 second:Fire("OnClick")
 assert(popup:IsShown() and popup.parent==book and #UISpecialFrames==1,"shared modal must be reused")
 popup.tiles[4].button:Fire("OnClick")
