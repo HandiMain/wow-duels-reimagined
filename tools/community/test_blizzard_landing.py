@@ -83,7 +83,7 @@ class BlizzardLandingTests(unittest.TestCase):
         self.assertNotIn('Style.Skin(surface', s)
         self.assertNotIn('C_Timer.NewTicker', s)
         living = read("UI/LivingSurfaces.lua")
-        self.assertIn("M.Watch(key,1/30,Tick)", living)
+        self.assertIn("M.Watch(key,1/30,Tick,\"Living Surfaces\",D.Stop)", living)
         self.assertIn("ns.LivingSurfaces.Attach(layout,Paint", s)
         self.assertNotIn("GetCursorPosition", living)
         self.assertNotIn("L.Cursor", living)
