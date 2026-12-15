@@ -326,7 +326,7 @@ function R.New(parent)
     note:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
     note:SetScript("OnEditFocusGained",function()noteHint:Hide()end)
     local function CommitNote()
-        if changing or not record or revision==nil then return end
+        if changing or not record or record.rehearsal or revision==nil then return end
         local text=note:GetText() or ""
         if text==savedNote then return end
         if ns.Settings.SaveAcademyReviewNote(revision,text) then
@@ -648,10 +648,10 @@ function R.New(parent)
     end
     local function PaintRecordHeader()
         outcome:SetText(L(outcomes[record.outcome] or "Unknown result"));outcome:SetTextColor(unpack(record.outcome=="won" and C.pale or record.outcome=="lost" and {1,.42,.34,1} or C.text))
-        client:SetText(F(record.scope=="LOCAL_TEST" and "%s • Test recording" or "%s • Personal recording",record.client=="retail" and "Retail" or "Forever"))
+        client:SetText(F(record.rehearsal and "%s • SIMULATED TEST DATA" or record.scope=="LOCAL_TEST" and "%s • Test recording" or "%s • Personal recording",record.client=="retail" and "Retail" or "Forever"))
     end
     local function PaintRecordMetrics()
-        metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText(F("Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses.",record.failed,record.duplicates,record.unavailable))
+        metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText(F(record.rehearsal and "SIMULATED TEST DATA • %d failed (not mistakes), %d duplicates excluded, %d unavailable." or "Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses.",record.failed,record.duplicates,record.unavailable))
     end
     function D.SetRecord(value,rev,noteText)
         if not value then

@@ -3056,5 +3056,14 @@ local entries={
     ["Review your available defensive options around this offensive cooldown. Its actual effect is not observed."]="Peržiūrėk turėtas gynybos galimybes aplink šį puolimo gebėjimą. Faktinis poveikis nestebėtas.",
     ["Review distance and positioning around this movement ability. Actual movement is not recorded."]="Peržiūrėk atstumą ir poziciją aplink šį judėjimo gebėjimą. Faktinis judėjimas neįrašytas.",
     ["Review control and recovery timing. Removal or prevention of an effect is not established."]="Peržiūrėk kontrolės ir atsigavimo laiką. Poveikio pašalinimas ar prevencija nenustatyti.",
+    ["SIMULATED TEST DATA"]="IMITUOTI BANDYMO DUOMENYS",
+    ["%s • SIMULATED TEST DATA"]="%s • IMITUOTI BANDYMO DUOMENYS",
+    ["SIMULATED TEST DATA - no opponent connection."]="IMITUOTI BANDYMO DUOMENYS – nėra ryšio su priešininku.",
+    ["You - SIMULATED"]="Tu – imituota",
+    ["Opponent - SIMULATED"]="Priešininkas – imituota",
+    ["Simulated successes | Simulated opponent successes"]="Imituoti tavo sėkmingi veiksmai | imituoti priešininko sėkmingi veiksmai",
+    ["Open a simulated Combat Review for testing."]="Atverti imituotą kovos apžvalgą bandymui.",
+    ["Close the simulated Combat Review."]="Uždaryti imituotą kovos apžvalgą.",
+    ["SIMULATED TEST DATA • %d failed (not mistakes), %d duplicates excluded, %d unavailable."]="IMITUOTI BANDYMO DUOMENYS • %d nepavykusių (ne klaidos), %d pasikartojimų atmesta, %d nepasiekiamų.",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

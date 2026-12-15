@@ -552,6 +552,7 @@ function D.New(parent,onLayout)
     end)
     library.dualFilter:Hide()
     local shareDual=Button(page,"Share my recording",function()
+        if library.rehearsal then return end
         if ns.DualReview then ns.DualReview.Share(revision) end;relayout()
     end)
     local function Spell(row)
@@ -562,6 +563,14 @@ function D.New(parent,onLayout)
         end
         return name or F("Spell %s",tostring(row.id)),icon or "Interface\\Icons\\INV_Misc_QuestionMark"
     end
+    function library.Pair()
+        if library.rehearsal then return library.rehearsal end
+        return ns.DualReview and ns.DualReview.GetPair(revision)
+    end
+    function library.SideLabel(side)
+        if library.rehearsal then return L(side==1 and "You - SIMULATED" or "Opponent - SIMULATED") end
+        return L(side==1 and "You - LOCAL" or "Opponent - PEER REPORTED")
+    end
     local function Signed(ms)return F("%+.2fs",ms/1000)end
     local function DualMarker(i)
         if dualMarkers[i] then return dualMarkers[i] end
@@ -571,13 +580,13 @@ function D.New(parent,onLayout)
         b.count=Label(b,"",10,C.pale);b.count:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-1,0)
         b.edge=b:CreateTexture(nil,"OVERLAY");b.edge:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT");b.edge:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT");b.edge:SetHeight(2)
         b:SetScript("OnClick",function(self)
-            if not self.items or not ns.DualReview.GetPair(revision) then return end
+            if not self.items or not library.Pair() then return end
             if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
             local v=self.items[self.next or 1];self.next=(self.next or 1)%#self.items+1;self.displayItem=v
             local name,icon=Spell(v.row);b.icon:SetTexture(icon)
             local k=ns.AbilityKnowledge.Get(record.client,v.row.id)
             local event=({success="success",start="start",stop="stop",interrupted="interrupted",channel_start="channel start",channel_stop="channel stop",empower_start="empower start",empower_stop="empower stop"})[v.row.event] or v.row.event:gsub("_"," ")
-            local detail=F("%s | %s | %s | %s | %s",L(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED"),Signed(v.relative),name,L(event),L(A.roles[A.Role(record.client,v.row)]))
+            local detail=F("%s | %s | %s | %s | %s",library.SideLabel(v.side),Signed(v.relative),name,L(event),L(A.roles[A.Role(record.client,v.row)]))
             if k then detail=detail.."\n"..L(k.purpose) end
             if v.side==2 then detail=detail.."\n"..A.Counterplay(record,v.row,analysis,L,F)
             elseif k then detail=detail.."\n"..L(k.focus) end
@@ -585,7 +594,7 @@ function D.New(parent,onLayout)
         end)
         if ns.Tooltips and ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(self)
             local v=self.displayItem or self.items and self.items[1];if not v or not record then return end
-            return v.row,record.client,L(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED").." | "..Signed(v.relative)
+            return v.row,record.client,library.SideLabel(v.side).." | "..Signed(v.relative)
         end) end
         dualMarkers[i]=b;return b
     end
@@ -593,7 +602,7 @@ function D.New(parent,onLayout)
         local height=344
         At(dualPlot,page,0,y,w,height);dualPlot:Show()
         At(dualTitle,dualPlot,12,8,w-24,24)
-        dualHint:SetText(F("Approximate countdown alignment. Server/countdown checks allow timing uncertainty; no causal or effectiveness claims. Peer omissions: %d restricted / %d capacity.",pair.restricted,pair.omitted))
+        dualHint:SetText(library.rehearsal and L("SIMULATED TEST DATA - no opponent connection.") or F("Approximate countdown alignment. Server/countdown checks allow timing uncertainty; no causal or effectiveness claims. Peer omissions: %d restricted / %d capacity.",pair.restricted,pair.omitted))
         At(dualHint,dualPlot,12,34,w-24,43)
         local earliest=-math.max(pair.localCountdown,pair.peerCountdown)*1000
         local latest=math.max(pair.localElapsed-pair.localCountdown*1000,pair.peerElapsed-pair.peerCountdown*1000)
@@ -604,6 +613,7 @@ function D.New(parent,onLayout)
         local used=0
         for side,source in ipairs({record.rows,pair.rows}) do
             local yy=104+(side-1)*38;local lane=dualLanes[side]
+            lane.label:SetText(library.rehearsal and library.SideLabel(side) or L(side==1 and "You" or "Opponent (shared)"))
             At(lane.label,dualPlot,10,yy,92,32);At(lane.line,dualPlot,x0,yy+15,tw,1)
             local countdown=side==1 and pair.localCountdown or pair.peerCountdown
             local items={}
@@ -1113,7 +1123,7 @@ function D.New(parent,onLayout)
         At(selector,f,0,40,lw,lh);selector:SetShown(show)
         library.toggle.label:SetText(L(library.collapsed and "Show library" or "Hide library"))
         At(library.toggle,show and selector or f,show and lw-112 or 0,show and 40 or 38,106,24)
-        library.toggle:SetShown(tab~=4)
+        library.toggle:SetShown(not library.rehearsal and tab~=4)
         if show then
             local tw=(lw-26)/2
             At(recent,selector,8,7,tw,28);At(saved,selector,14+tw,7,tw,28)
@@ -1137,16 +1147,16 @@ function D.New(parent,onLayout)
         local bw=(outer-(#tabs-1)*6)/#tabs
         At(nav,f,0,0,outer,32)
         for i,b in ipairs(tabButtons) do
-            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetAlpha(i==tab and 1 or .68)
+            At(b,nav,(i-1)*(bw+6),0,bw,30);b:SetEnabled(not library.rehearsal or i==1 or i==2 or i==4);b:SetAlpha(i==tab and 1 or .68)
             b.label:SetTextColor(unpack(i==tab and C.pale or C.muted))
         end
-        local show=tab~=4 and not library.collapsed
+        local show=not library.rehearsal and tab~=4 and not library.collapsed
         local split=show and outer>=940
         local lw=split and math.min(340,math.max(255,math.floor(outer*.29))) or outer
         local lh=split and totalH-40 or 244
         local x=split and lw+12 or 0
         local y=show and not split and 292 or 40
-        if library.collapsed and tab~=4 then y=72 end
+        if not library.rehearsal and library.collapsed and tab~=4 then y=72 end
         local detailH=math.max(140,totalH-y)
         local detailW=math.max(1,outer-x-16)
         library.LayoutSelector(show,lw,lh)
@@ -1188,11 +1198,15 @@ function D.New(parent,onLayout)
             if not loadout then loadout=ns.LoadoutEvolutionUI.New(page,NewLoadout,function()library.DetailOffset(0);relayout()end);loadout.root:SetPoint("TOPLEFT",page,"TOPLEFT",0,0) end
             y=loadout.Draw(record,revision,width)
         elseif tab==4 then
-            Add("Dual Perspective",L("Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat."))
-            local pair=ns.DualReview and ns.DualReview.GetPair(revision)
-            Add("Exchange status",ns.DualReview and ns.DualReview.Status(L) or L("Dual review unavailable."))
-            At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanShare(revision));shareDual:Show()
-            At(refreshDual,page,math.min(186,width*.62),y,math.min(100,width*.35),29);refreshDual:Show();y=y+38
+            Add("Dual Perspective",library.rehearsal and L("SIMULATED TEST DATA - no opponent connection.") or L("Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat."))
+            local pair=library.Pair()
+            if library.rehearsal then
+                Add("Exchange status",L("SIMULATED TEST DATA - no opponent connection."))
+            else
+                Add("Exchange status",ns.DualReview and ns.DualReview.Status(L) or L("Dual review unavailable."))
+                At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanShare(revision));shareDual:Show()
+                At(refreshDual,page,math.min(186,width*.62),y,math.min(100,width*.35),29);refreshDual:Show();y=y+38
+            end
             if pair then
                 for _,v in ipairs(ns.CombatReviewUI.CategoryChoices())do if v.key==library.dualRole then library.dualFilter.label:SetText(v.label);break end end
                 At(library.dualFilter,page,0,y,math.min(190,width),28);library.dualFilter:Show();y=y+35
@@ -1201,7 +1215,7 @@ function D.New(parent,onLayout)
                 for i=1,#A.roles do localCount[i]=0;peerCount[i]=0 end
                 for _,v in ipairs(record.rows) do if v.event=="success" then local i=A.Role(record.client,v);localCount[i]=localCount[i]+1 end end
                 for _,v in ipairs(pair.rows) do if v.event=="success" then local i=A.Role(record.client,v);peerCount[i]=peerCount[i]+1 end end
-                local counts={L("Your observed successes | Opponent-shared successes")}
+                local counts={L(library.rehearsal and "Simulated successes | Simulated opponent successes" or "Your observed successes | Opponent-shared successes")}
                 for i,name in ipairs(A.roles) do counts[#counts+1]=F("%s: %d | %d",L(name),localCount[i],peerCount[i]) end
                 Add("Ability usage by role",Lines(counts).."\n"..L("Counts are observations, not proof of inputs, damage, responses or mistakes."))
             else
@@ -1213,9 +1227,10 @@ function D.New(parent,onLayout)
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
+        if library.rehearsal and index~=1 and index~=2 and index~=4 then return end
         tab=index;confirmDelete=nil;library.DetailOffset(0)
         if index==3 then RefreshComparisons() end
-        if index==4 then
+        if index==4 and not library.rehearsal then
             -- Pair belongs to the newest review revision, never an older selection.
             if raw then raw.SetRecord(nil) end
             savedMode=false;library.reset=true;ReloadIDs();SelectID(ids[1])
@@ -1223,6 +1238,7 @@ function D.New(parent,onLayout)
         relayout()
     end
     function V.OpenRecording(id)
+        if library.rehearsal then V.ResetSelection() end
         if not ns.Settings.GetAcademyReviewByID(id) then return false end
         V.ResetSelection()
         local _,latest=ns.Settings.GetAcademyReview()
@@ -1243,10 +1259,19 @@ function D.New(parent,onLayout)
     function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
         if raw then raw.SetRecord(nil) end
-        story=nil;priorContext=nil
+        story=nil;priorContext=nil;library.rehearsal=nil;library.dualRole="all"
         latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;library.reset=true;confirmDelete=nil;library.DetailOffset(0)
     end
+    function V.SetRehearsal(value,pair)
+        if not value or value.scope~="LOCAL_TEST" or not value.rehearsal or not pair then return false end
+        if record~=value then
+            V.ResetSelection();library.rehearsal=pair;record=value;revision=nil;note=""
+            analysis=A.Analyze(record);story=A.Story(record,analysis,L,F)
+        end
+        f:Show();return true
+    end
     function V.SetRecord(value,rev,text)
+        if library.rehearsal then V.ResetSelection() end
         if not value then V.ResetSelection();f:Hide();return end
         if latestID~=rev or (not record and not savedMode) then
             V.ResetSelection();latestID=rev;ReloadIDs()

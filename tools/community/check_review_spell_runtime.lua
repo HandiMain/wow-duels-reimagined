@@ -96,3 +96,21 @@ owner.hooks.OnEnter(owner);assert(GameTooltip.owner==owner)
 driver.scripts.OnEvent(driver,"PLAYER_REGEN_DISABLED");assert(not GameTooltip.owner and not next(driver.events))
 combat=true;owner.hooks.OnEnter(owner);assert(not GameTooltip.owner);combat=false
 print("Review spell native tooltip owner: PASS")
+
+-- Temporary visual rehearsal factory is pure; no storage or networking.
+ns.Style={color={}};ns.Widgets={}
+assert(loadfile(root.."UI/CombatReviewPage.lua"))("DR",ns)
+for _,client in ipairs({"retail","forever"})do
+    local record,pair=ns.CombatReviewPage.MakeRehearsal(client)
+    assert(record.rehearsal and record.scope=="LOCAL_TEST" and record.client==client and record.state=="Completed")
+    assert(#record.rows==24 and #pair.rows==8 and not record.historyID and not record.metrics)
+    local prior=-1
+    for _,row in ipairs(record.rows)do assert(row.ms>=prior and row.ms<=record.elapsed);prior=row.ms end
+    local analysis=A.Analyze(record)
+    assert(#analysis.uses>5 and analysis.interrupts==1)
+    local filtered=U.Project(record,false,"all","","unknown");assert(#filtered>=1)
+    local lib=U.Library(record,U.Project(record,false,"all",""),analysis);assert(#lib>5)
+    assert(ns.CombatReviewPage.MakeRehearsal(client)~=record)
+end
+assert(not ns.CombatReviewPage.MakeRehearsal("unsupported"))
+print("Combat Review simulated rehearsal factory: PASS")
