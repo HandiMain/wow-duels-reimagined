@@ -92,11 +92,11 @@ class PremiumSkinTests(unittest.TestCase):
     def test_shared_premium_skin_reaches_every_current_page(self):
         for p, expected in (
             ("UI/Window.lua", "Style.Skin(content, C.body"),
-            ("UI/Window.lua", "Style.LitBand(header, C.header"),
+            ("UI/Window.lua", "Style.RecordsHeader(header)"),
             ("UI/Navigation.lua", 'Style.Plate(sub, "dark"'),
             ("UI/Navigation.lua", "local hover = Style.FeedbackOverlay(button"),
             ("UI/Header.lua", "Style.Skin(searchBox, C.window"),
-            ("UI/Footer.lua", "local hover = Style.FeedbackOverlay(button"),
+            ("UI/Footer.lua", "Style.MenuButton(button,glyph,label,{footerDock=true"),
             ("UI/Options.lua", 'Style.Plate(card,"studioCard"'),
             ("UI/Community.lua", "Style.Skin(panel, C.window"),
             ("UI/Community.lua", "Style.Skin(listing, C.nav"),
