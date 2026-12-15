@@ -11,8 +11,8 @@ class CommandCenter(unittest.TestCase):
         groups=o.split("local groups={",1)[1].split("if appearance.warGamesCard then",1)[0]
         self.assertEqual(groups.count("{card="),3)
         self.assertNotIn("{card=preparationCard",groups)
-        self.assertEqual(groups.count("E(preparationRow)"),1)
-        self.assertIn('Sub(hudCard,"Duel Preparation"),E(preparationRow)',groups)
+        self.assertEqual(groups.count("E(preparationCard.preparationRow)"),1)
+        self.assertIn('Sub(hudCard,"Duel Preparation"),E(preparationCard.preparationRow)',groups)
         self.assertIn('cardsByName["Duel Preparation"]=cardsByName["Duel Widget"]',o)
         self.assertIn('cardsByName["Preparation"]=cardsByName["Duel Widget"]',o)
         self.assertIn('if key=="prepEnabled" then category="Duel Widget"',o)
