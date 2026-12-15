@@ -23,7 +23,8 @@ assert(loadfile(root.."Core/AchievementShowcase.lua"))("DuelsReimagined",ns)
 local Q,A,S=ns.AchievementShowcase,ns.Achievements,ns.Settings
 assert(not S.SetCharacterShowcase({"first"}))
 loader.OnEvent(loader,"ADDON_LOADED","DuelsReimagined")
-assert(_G.DuelsReimaginedCharacterPreferences==nil)
+local rootAfterLoad=_G.DuelsReimaginedCharacterPreferences
+assert(type(rootAfterLoad)=="table" and rootAfterLoad.preferenceV1.version==1 and rootAfterLoad.showcase==nil)
 local sim=false
 local live={scope="LOCAL",matches={},recordingDisabled=false}
 ns.CompetitivePreview={IsActive=function()return sim end,Local=function()return live end,
@@ -31,7 +32,7 @@ ns.CompetitivePreview={IsActive=function()return sim end,Local=function()return 
 local function Read()return Q.Model(A.Current(live))end
 assert(#Read().saved==0 and Read().editable)
 assert(not Q.Toggle("first") and not Q.Toggle("not-an-id"))
-assert(_G.DuelsReimaginedCharacterPreferences==nil)
+assert(_G.DuelsReimaginedCharacterPreferences==rootAfterLoad and rootAfterLoad.showcase==nil)
 assert(not Q.Validate({"first","first"}))
 assert(not Q.Validate({[2]="first"}))
 assert(not Q.Validate({"begin","first","double","spree"}))
@@ -48,6 +49,7 @@ assert(not Q.SaveOrder({"first"},{"begin","first","double"}),"stale draft overwr
 local detached=S.GetCharacterShowcase();detached[1]="spree"
 assert(Read().saved[1]=="double","read returned a SavedVariables alias")
 local stored=_G.DuelsReimaginedCharacterPreferences
+assert(stored==rootAfterLoad and stored.preferenceV1.version==1)
 stored.equippedTitle="first"
 _G.DuelsReimaginedCharacterPreferences={}
 assert(#Read().saved==0,"other character inherited showcase")
