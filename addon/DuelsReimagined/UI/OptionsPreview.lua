@@ -31,7 +31,7 @@ local function Boundary(parent)
     local f=Scene(parent,330,190)
     local compass=Scene(f,124,124);compass:SetPoint("CENTER",f,"CENTER",-70,0)
     local dial=Tex(compass,"BoundaryDial.tga",124,124)
-    local gauge=Tex(compass,"BoundaryGaugeBase.tga",124,124)
+    Tex(compass,"BoundaryGaugeBase.tga",124,124)
     local segments={}
     for i=1,24 do
         local t=Tex(compass,"BoundaryGaugeSegment.tga",124,124)
