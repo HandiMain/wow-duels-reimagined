@@ -70,8 +70,20 @@ assert(not appearance.scrollOwner.shown and not previewPanel.shown)
     def test_rows_have_one_layout_owner_and_audio_is_grouped(self):
         o=read("UI/Options.lua")
         group=o.split("local groups={",1)[1].split("local soundActions={}",1)[0]
-        for name in ("fontChoice","fontScale","fontOutline","autoPeekRow","reduceMotionRow","tooltipsRow","gameMenuRow","compartmentToggle","iconMode","minimapSize","minimapTransparency","widgetSize","widgetTransparency","resetAccess","hudEnabledRow","hudLockRow","hudScale","hudOpacity","resetHUD","hudStatsRow","resetSession","instanceRow","preparationRow","countdownRow","countdownChoice","countdownFont","showdownCountdownRow","resultVisual","resultVignette","notifyRow","matchFontRow","availability","notifySoundRow","countdownSounds","soundPack","audioChannel","fightSounds","fightPack","fightChannel","victoryAudio.enabled","victoryAudio.pack","victoryAudio.channel","defeatAudio.enabled","defeatAudio.pack","defeatAudio.channel","boundaryRows[5]","boundarySoundChoice"):
-            self.assertEqual(len(re.findall(r"\b(?:E|A)\("+re.escape(name)+r"[,)]",group)),1,name)
+        # Main Options and Studio share row factories, not ownership.
+        options=group.split("local countdownVisual=",1)[0]
+        studio=group.split("local countdownVisual=",1)[1]
+        for name in ("fontChoice","fontScale","fontOutline","behaviorCard.autoPeekRow","behaviorCard.reduceMotionRow","tooltipsRow","gameMenuRow","compartmentToggle","iconMode","minimapSize","minimapTransparency","widgetSize","widgetTransparency","resetAccess","hudCard.hudEnabledRow","hudCard.hudLockRow","hudScale","hudOpacity","resetHUD","hudCard.hudStatsRow","resetSession","hudCard.instanceRow","preparationCard.preparationRow","matchFontRow","availability"):
+            token=r"\b(?:E|A)\("+re.escape(name)+r"[,)]"
+            self.assertEqual(len(re.findall(token,options)),1,name)
+            self.assertNotRegex(studio,token,name)
+        for name in ("countdownRow","countdownChoice","countdownFont","resultVisual","resultVignette","notifyRow","notifySoundRow","countdownSounds","soundPack","audioChannel","fightSounds","fightPack","fightChannel","victoryAudio.enabled","victoryAudio.pack","victoryAudio.channel","defeatAudio.enabled","defeatAudio.pack","defeatAudio.channel","boundaryRows[5]","boundarySoundChoice"):
+            token=r"\bE\("+re.escape(name)+r"[,)]"
+            self.assertEqual(len(re.findall(token,studio)),1,name)
+            self.assertNotRegex(options,token,name)
+        self.assertIn('BuildCountdownEditor("showdown")',studio)
+        self.assertIn('BuildCountdownEditor("ranked")',studio)
+        self.assertIn("Settings.CountdownKey(context,base)",studio)
         self.assertNotIn("editTournamentHUD",o)
         self.assertIn("widget:SetParent(parent)",o)
         self.assertIn("if not editorEntries[widget] then",o)
