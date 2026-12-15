@@ -252,4 +252,5 @@ reduced=true;refresh();assert(not next(active))
 reduced=false;refresh();assert(next(active))
 Window.frame.visible=false;Window.frame.hooks.OnHide();assert(not next(active))
 """
-        subprocess.run([lua,"-"],input=code,text=True,check=True,capture_output=True)
+        result = subprocess.run([lua,"-"],input=code,text=True,capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
