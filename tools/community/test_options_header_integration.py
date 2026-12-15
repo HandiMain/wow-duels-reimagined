@@ -16,7 +16,7 @@ class OptionsHeaderIntegrationTests(unittest.TestCase):
         self.assertIn('face:SetPoint("TOPLEFT",card,"TOPLEFT",4,-4)',card)
         self.assertIn('seam:SetHeight(Style.Pixel(band,1))',card)
         self.assertIn('card.optionsBand:SetHeight(scale>1.2 and 44 or 35)',src)
-        self.assertIn('scale>1.2 and 50 or 42',src)
+        self.assertIn('Style.ConstrainText(block.heading,laneWidth-58,card.optionsBand:GetHeight()-4,10,false)',src)
     def test_original_atlas_ten_nonempty_separate_cells(self):
         b=(ROOT/"Media/Skin/DuelOptionsIcons.tga").read_bytes()
         self.assertEqual((b[2],b[16],b[17]),(2,32,40))
