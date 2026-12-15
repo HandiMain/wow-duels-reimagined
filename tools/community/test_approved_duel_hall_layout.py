@@ -16,7 +16,7 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
         # The smaller minimum remains available via the resize corner. Reflow at smaller effective screen resolutions
         # still requires visual inspection.
         width, height = 1400, 770
-        inset, header, footer, rail = 6, 72, 50, 226
+        inset, header, footer, rail = 6, 72, 48, 226
         self.assertLess(rail, width - 2 * inset)
         self.assertGreater(height - 2 * inset - header - footer, 450)
         content = width - 2 * inset - rail
@@ -31,18 +31,18 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
     def test_footer_handbook_and_edit_use_existing_bronze_owner(self):
         footer, style, chrome = (read(name) for name in
             ("UI/Footer.lua", "UI/Style.lua", "UI/Chrome.lua"))
-        self.assertIn('Style.MenuButton(button,glyph,label,{compactBelow=82})', footer)
+        self.assertIn('Style.MenuButton(button,glyph,label,{footerDock=true,utility=glyph=="move"})', footer)
         self.assertIn('UtilityAction("Handbook","book","Duelist\'s Handbook","Open the tutorial.")', footer)
         self.assertIn('UtilityAction("Edit Mode","move","Edit Mode",', footer)
         self.assertIn('handbook:SetScript("OnClick",OpenHandbook)', footer)
         self.assertIn('edit:SetScript("OnClick",OpenEdit)', footer)
         self.assertIn('ns.Handbook.Open()', footer)
         self.assertIn('ns.EditMode.Open()', footer)
-        self.assertIn('Window.utility:HookScript("OnSizeChanged",FitFooter)', footer)
-        self.assertIn('footer:GetWidth()-187-Window.utility:GetWidth()-8', footer)
+        self.assertIn('footer:HookScript("OnSizeChanged",FitFooter)', footer)
+        self.assertIn('Place(groups[2],toolsX,math.max(1,w-rightPad-toolsX))', footer)
         self.assertIn('local footerEmblems={book={0,0,64,64},move={64,0,64,64},patchnotes={128,0,64,64}}', style)
-        self.assertIn('if compact then label:Hide() else label:Show() end', style)
-        self.assertIn('MenuUV(light,spec[1],spec[2],spec[3],spec[4],aw,ah)', style)
+        self.assertIn('label:SetShown(not compact)', style)
+        self.assertIn('MenuUV(icon,spec[1],spec[2],spec[3],spec[4],medal and 256 or 512,medal and 64 or 128)', style)
         nav = read("UI/Navigation.lua")
         self.assertIn('jewel:SetTexCoord(.75,1,0,1)', nav)
         self.assertNotIn('Style.Fill(patchDot, C.gold, "OVERLAY")', nav)
@@ -59,21 +59,46 @@ class ApprovedDuelHallLayoutTests(unittest.TestCase):
             self.assertEqual(alpha(x, 0), 0)
             self.assertEqual(alpha(x+63, 63), 0)
             self.assertEqual(alpha(x+32, 32), 255)
-        # Model the existing footer geometry at minimum, intermediate and
-        # default sizes. All four left actions stay outside the right group.
-        for width in (1050, 1100, 1240, 1380, 1400, 1600):
-            ratio = max(0, min(1, (width - 1050) / 190))
-            utility = 409 + 89 * ratio
-            for version_width in (80, 110, 150):
-                available = width - 12 - 187 - utility - 8 - (126 + version_width)
-                compact = available < 458
-                reset, reload = (47, 51) if compact else (132, 110)
-                action = min(108, max(28, (available-reset-reload-18)/2))
-                if available < 172:
-                    reset = reload = max(28, min(47, (available-74)/2))
-                    action = min(108, max(28, (available-reset-reload-18)/2))
-                self.assertLessEqual(2*action+reset+reload+18, available)
-                self.assertGreaterEqual(action, 28)
+        # Run the production placement owner using bounded mock frames.
+        import shutil, subprocess
+        lua=shutil.which("lua5.1") or shutil.which("lua")
+        self.assertIsNotNone(lua)
+        fit=footer.split("local function FitFooter()",1)[1].split('footer:HookScript("OnSizeChanged",FitFooter)',1)[0]
+        code="""
+local function Frame()
+    local f={}
+    function f:ClearAllPoints() self.point=nil end
+    function f:SetPoint(...) self.point={...} end
+    function f:SetSize(w,h) self.w=w;self.h=h end
+    function f:SetWidth(w) self.w=w end
+    function f:GetWidth() return self.w end
+    function f:SetShown() end
+    function f:SetJustifyH() end
+    return f
+end
+local footer,version,beta,discord=Frame(),Frame(),Frame(),Frame()
+local rules={Frame(),Frame()}
+local groups={{buttons={Frame(),Frame(),Frame(),Frame()},weights={1,1,1,1}},
+              {buttons={Frame(),Frame(),Frame()},weights={1,1.12,1}}}
+local Style={ConstrainText=function() end}
+local function FitFooter()
+"""+fit+"""
+for _,w in ipairs({640,800,1050,1100,1240,1380,1400,1600}) do
+    footer:SetWidth(w);FitFooter()
+    local last=discord.point[4]-discord.w/2+discord.w
+    for _,group in ipairs(groups) do
+        for _,button in ipairs(group.buttons) do
+            local x=button.point[4]
+            assert(button.w>0 and button.h==34)
+            assert(x>=last-.001,"overlapping footer buttons")
+            last=x+button.w
+        end
+    end
+    assert(last<=w-46+.001,"resize hitbox intrusion")
+end
+"""
+        result=subprocess.run([lua,"-"],input=code,text=True,capture_output=True)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertIn('self:IsEnabled()', footer)
         self.assertIn('Settings.NeedsReload()', footer)
 
