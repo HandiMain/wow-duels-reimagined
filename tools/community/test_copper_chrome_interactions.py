@@ -53,7 +53,7 @@ class CopperChromeTests(unittest.TestCase):
                       'Motion.Fade(flash, 0, Motion.Duration("gentle"))',
                       'self.available ~= false'):
             self.assertIn(token,w)
-        self.assertIn('if not next(active) then SetProfiledUpdate( nil)',motion)
+        self.assertIn('if not next(active) then SetProfiledUpdate(nil)',motion)
         self.assertIn('ns.PerformanceInspector.Bind(driver,"OnUpdate","Animations",fn)',motion)
         self.assertIn('return driver:SetScript("OnUpdate",fn)',motion)
         self.assertNotIn('CreateFrame("Frame")\nlocal active',w)
@@ -63,7 +63,7 @@ class CopperChromeTests(unittest.TestCase):
         header=lua("UI/Header.lua")
         footer=lua("UI/Footer.lua")
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',nav)
-        self.assertIn('activeAlpha = isPrimary and 0.76 or 0.58',nav)
+        self.assertIn('activeAlpha = isPrimary and 1 or 0.58',nav)
         self.assertIn('activeAlpha = 0.13',nav)
         self.assertIn('item.plate:SetStyle(active and "gold" or "dark")',nav)
         self.assertIn('Motion.Fade(foldButton.chosen, folded and 0.58',header)
@@ -83,9 +83,9 @@ class CopperChromeTests(unittest.TestCase):
         self.assertIn('"shine", "OVERLAY", 0, corner, inset',style)
         self.assertIn('"rim", "OVERLAY", 1, corner, inset',style)
         self.assertIn('local selected = Style.FeedbackOverlay(button',nav)
-        self.assertIn('local hover = Style.FeedbackOverlay(button',nav)
-        self.assertIn('local hover = Style.FeedbackOverlay(b',header)
-        self.assertIn('local chosen = Style.FeedbackOverlay(b',header)
+        self.assertIn('local hover = commandHover or Style.FeedbackOverlay(button',nav)
+        self.assertIn('local hover = commandHover or Style.FeedbackOverlay(b',header)
+        self.assertIn('local chosen = commandChosen or Style.FeedbackOverlay(b',header)
         self.assertIn('local hover=Style.FeedbackOverlay(surface,{corner=5,inset=2,shine=.22,rim=.25})',style)
         self.assertIn('"shine","OVERLAY",-1,',widget)
 
