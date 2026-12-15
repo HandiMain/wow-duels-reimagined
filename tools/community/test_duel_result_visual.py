@@ -75,8 +75,10 @@ class ResultVisualTest(unittest.TestCase):
         self.assertNotIn("finaleHUD",options)
         for marker in ("RegisterStateDriver(", "SetUIVisibility", "UIParent.SetShown", "UIParent:Hide(", "UIParent:Show(", "UIParent.SetAlpha", "UIParent:SetAlpha", "SetIgnoreParentAlpha", "RestoreHUD", "HideHUD", "WorldFrame:Set", "SetBinding(", "DEFAULT_CHAT_FRAME"):
             self.assertNotIn(marker,src)
-        for command in ("showdown test", "showdown stop", "finale victory", "finale defeat", "finale stop"):
+        for command in ("showdown test", "showdown stop", "finale victory", "finale defeat"):
             self.assertNotIn('Register("'+command+'"',commands)
+        self.assertIn('Register("finale stop","Competition","Close the temporary ceremony preview."',commands)
+        self.assertIn('ns.TournamentCeremony.StopPreview()',commands)
         self.assertIn("Preview in-game",preview)
         self.assertIn("ns.DuelResult.Preview(state,syncSounds,true)",preview)
         self.assertIn("ns.DuelCountdown.Preview(syncSounds,true)",preview)
