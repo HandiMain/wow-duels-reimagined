@@ -110,6 +110,9 @@ local storageTests
 local oldAccount,oldChar=_G.DuelsReimaginedCompetitiveDB,_G.DuelsReimaginedCharacterDB
 local ok,err=pcall(function()
     _G.DuelsReimaginedCompetitiveDB=nil;_G.DuelsReimaginedCharacterDB=nil
+    -- Challenge validation is part of the production storage dependency chain.
+    -- Load the real validator before exercising account-root rejection.
+    assert(loadfile("addon/DuelsReimagined/Core/Challenges.lua"))("DuelsReimagined",ns)
     assert(loadfile("addon/DuelsReimagined/Core/CompetitiveStorage.lua"))("DuelsReimagined",ns)
     local S=ns.CompetitiveStorage
     assert(S.RunSelfTest==nil and S.RunSessionSelfTest==nil and S.RunRecordSelfTest==nil and S.RunArchiveSelfTest==nil

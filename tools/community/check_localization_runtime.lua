@@ -432,10 +432,12 @@ do
         function r:SetWordWrap()end
         return r
     end
-    local area,brand=Region(),Region()
-    function area:GetWidth()return 390 end
+    local area,brand,headerFace=Region(),Region(),Region()
+    local areaWidth=390
+    function area:GetWidth()return areaWidth end
     function area:SetScript()end
-    local env=setmetatable({Window={},BRAND_SPLIT=80,brandArea=area,exactBrand=brand,
+    function headerFace:SetWidth(w)self.w=w end
+    local env=setmetatable({Window={},BRAND_SPLIT=80,brandArea=area,exactBrand=brand,headerBrandFace=headerFace,
         brandScale=0,L=other.Localization.Text,C={gold={1,1,1}},
         Style={Text=function()allocated=allocated+1;return Region()end,ConstrainText=function()end},
         DrawBrand=function()end},{__index=_G})
@@ -452,7 +454,11 @@ do
     env.L=A.Text;env.Window.RefreshBrandLanguage()
     assert(allocated==1 and brand.uv[4]==65/128 and brand.h==40*scale and brand.y==14*scale)
     assert(area.localizedTagline.text=="Tavo dvikovų centras" and area.localizedTagline:IsShown())
-    env.Window.RefreshBrandLanguage();assert(allocated==1)
+    env.Window.RefreshBrandLanguage();assert(allocated==1 and headerFace.w==399)
+    areaWidth=240;env.Window.RefreshBrandLanguage()
+    assert(headerFace.w==249 and allocated==1 and brand.w==(384-80)*235/384,
+        "shared branding must shrink within the free header space")
+    areaWidth=390
     env.L=other.Localization.Text;env.Window.RefreshBrandLanguage()
     assert(not area.localizedTagline:IsShown() and brand.uv[4]==93/128 and brand.h==68*scale and brand.y==0)
     print("Header slogan localization: PASS (native translated caption, exact original English crop, bounded reuse)")

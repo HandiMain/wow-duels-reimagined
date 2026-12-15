@@ -85,7 +85,11 @@ function methods:SetColorTexture(r,g,b,a)self.colorTexture={r,g,b,a} end
 function methods:GetFrameLevel()return 1 end
 function methods:GetEffectiveScale()return 1 end
 local function Frame(parent)
-    local f=setmetatable({parent=parent,scripts={},shown=true}, {__index=function(_,k)return methods[k] or (type(k)=="string" and k:match("^[A-Z]") and noop or nil) end})
+    local f=setmetatable({parent=parent,scripts={},shown=true}, {__index=function(_,k)
+        -- Custom optional panel data is not a native frame method.
+        if k=="TitleReserve" then return nil end
+        return methods[k] or (type(k)=="string" and k:match("^[A-Z]") and noop or nil)
+    end})
     f.allocation=debug.traceback("Mock frame allocation",2)
     frames[#frames+1]=f;return f
 end
