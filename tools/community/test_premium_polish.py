@@ -15,8 +15,8 @@ def get(path):
 class PremiumPolishTests(unittest.TestCase):
     def test_compact_footer_shortcuts_preserve_secondary_names(self):
         w, n = get("UI/Window.lua"), get("UI/Navigation.lua")
-        self.assertIn('utility:SetSize(360, 36)', w)
-        self.assertIn('button:SetSize(112, 30)', n)
+        self.assertIn('utility:SetAllPoints(footer)', w)
+        self.assertIn('button:SetSize(112, 34)', n)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)', n)
         self.assertIn('Window.utility = utility', w)
         self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', n)
