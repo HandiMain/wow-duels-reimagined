@@ -1,7 +1,7 @@
 local _,ns=...
 local S,C=ns.Style,ns.Style.color
 local ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
-local hallOnly={TrainingRoom=true,EmptyHistory=true,Socket=true,CreditPlateL=true,CreditPlateM=true,CreditPlateR=true,TitleLeft=true,TitleRight=true,TitleJewel=true,ProgressRail=true,IconRivals=true}
+local hallOnly={TrainingRoom=true,EmptyHistory=true,Socket=true,CreditPlateL=true,CreditPlateM=true,CreditPlateR=true,TitleLeft=true,TitleRight=true,ProgressRail=true,IconRivals=true}
 local function Art(parent,name,layer,sub)
     local t=parent:CreateTexture(nil,layer or "ARTWORK",nil,sub or 0)
     t:SetTexture(ROOT..(hallOnly[name] and "Hall\\" or "InfoPanel\\")..name..".png")

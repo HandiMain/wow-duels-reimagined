@@ -710,7 +710,7 @@ local function HallGeometry(w,h)
         emblemSize=emblemSize,ratingLabelH=ratingLabelH,ratingY=ratingY,ratingH=ratingH,
         railY=railY,progressY=progressY,progressH=math.min(18,heroH-progressY)}
 end
-local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight");local titleJ=Art(hall,"TitleJewel")
+local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight")
 local profileLink=Action(hall,"My Profile",function()U.OpenMyProfile()end)
 local hero=CreateFrame("Frame",nil,hall)
 local emblem=Rank(hero,240,true,true)
@@ -859,13 +859,6 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
     local lineY=h*.044-lineH/2
     Place(titleL,hall,cx-titleW/2-9-lineW,lineY,lineW,lineH)
     Place(titleR,hall,cx+titleW/2+9,lineY,lineW,lineH)
-    -- The source jewel is offset inside its 128x64 texture. Crop around
-    -- the visible diamond (x=77), then anchor to the title, not the page.
-    local jewelH=math.min(15,math.max(10,h*.024))
-    titleJ:SetTexCoord(48/128,106/128,0,1)
-    titleJ:ClearAllPoints()
-    titleJ:SetPoint("BOTTOM",heading,"TOP",0,2)
-    titleJ:SetSize(jewelH*58/64,jewelH)
     -- Back remains owned by Navigation; its Hall-only anchor is x=w-62,
     -- y=22. Profile sits on the same row with an eight-unit gap.
     hall.dataLabel:Hide()

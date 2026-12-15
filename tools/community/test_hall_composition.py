@@ -27,12 +27,17 @@ class HallCompositionTests(unittest.TestCase):
             self.assertIn(token, source)
         self.assertNotIn("Place(season,hall,sx,sy,rightW,sh)", source)
 
-    def test_title_jewel_and_unranked_alpha_cleanup(self):
+    def test_hall_title_has_no_top_jewel(self):
+        source = self.source()
+        self.assertNotIn("TitleJewel", source)
+        self.assertNotIn("titleJ:", source)
+        self.assertIn('Place(titleL,hall,cx-titleW/2-9-lineW,lineY,lineW,lineH)', source)
+        self.assertIn('Place(titleR,hall,cx+titleW/2+9,lineY,lineW,lineH)', source)
+        self.assertFalse((ADDON / "Media/Skin/Hall/TitleJewel.png").exists())
+
+    def test_unranked_alpha_cleanup(self):
         import struct
         import zlib
-        source = self.source()
-        self.assertIn('titleJ:SetPoint("BOTTOM",heading,"TOP",0,2)', source)
-        self.assertIn("titleJ:SetTexCoord(48/128,106/128,0,1)", source)
         data = (ADDON / "Media/Artwork/Ranks/Unranked.png").read_bytes()
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
         w, h, depth, color = struct.unpack_from(">IIBB", data, 16)
