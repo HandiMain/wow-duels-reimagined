@@ -266,8 +266,8 @@ local function Row(parent,kind,click)
     end
     return f
 end
-local function FitIdentity(f,x,w,h,small)
-    local size=small and 24 or 28
+local function FitIdentity(f,x,w,h,small,maxIcon)
+    local size=math.min(small and 24 or 28,maxIcon or math.huge)
     Place(f.class,f,x,(h-size)/2,size,size)
     local nameX=x+size+5
     if not small then
@@ -684,6 +684,32 @@ local function Art(parent,key,layer,level) return S.InfoArt(parent,key,layer,lev
 local rankScenes={[0]=Art(hall,"TrainingRoom","BACKGROUND",-5)}
 local fallback=CreateFrame("Frame",nil,hall);fallback:SetFrameLevel(hall:GetFrameLevel())
 if S.Atmosphere then S.Atmosphere(fallback,"leaderboard",{top=0,inset=0,alpha=.50,tint=.90,integrated=true}) end
+-- Approved Hall composition: independent side cards and a shared central rank stack.
+-- Geometry is independent of the displayed rank, season and match data.
+local function HallGeometry(w,h)
+    local gap=math.min(12,w*.012,h*.025)
+    local topH=math.max(1,math.min(h*.718,h-146-gap-8))
+    local leftW,rightW=w*.239,w*.272
+    local cx=w*.446
+    local heroY=h*.105
+    local heroW=math.max(1,2*math.min(cx-leftW-gap,w-rightW-gap-cx))
+    local heroH=math.max(1,topH-heroY)
+    local shield=math.min(44,heroH*.123,heroW/8)
+    local plateH=math.min(29,math.max(15,heroH*.075))
+    local placementY=math.min(heroH*.72,heroH-shield-plateH-29)
+    local emblemSize=math.max(1,math.min(placementY-3,heroW*.94))
+    local ratingLabelH=math.min(18,heroH*.055)
+    local ratingH=math.min(32,heroH*.10)
+    local ratingY=placementY+ratingLabelH
+    local railY=ratingY+ratingH+3
+    local progressY=railY+9
+    return {gap=gap,topH=topH,bottomY=topH+gap,bottomH=math.max(1,h-topH-gap-8),
+        leftW=leftW,rightW=rightW,cx=cx,heroY=heroY,heroW=heroW,heroH=heroH,
+        seasonY=h*.244,seasonH=h*.245,statsY=h*.232,statsH=h*.31,recentW=w*.45,
+        shield=shield,plateH=plateH,plateW=math.min(heroW*.72,265),placementY=placementY,
+        emblemSize=emblemSize,ratingLabelH=ratingLabelH,ratingY=ratingY,ratingH=ratingH,
+        railY=railY,progressY=progressY,progressH=math.min(18,heroH-progressY)}
+end
 local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight");local titleJ=Art(hall,"TitleJewel")
 local profileLink=Action(hall,"My Profile",function()U.OpenMyProfile()end)
 local hero=CreateFrame("Frame",nil,hall)
@@ -710,7 +736,7 @@ for i=1,5 do
     local fill=hero:CreateTexture(nil,"ARTWORK",nil,2);fill:SetTexture(PLATE_FX);fill:SetTexCoord(0,.5,0,1)
     sockets[i]={base=base,fill=fill}
 end
-local season=S.InformationPanel(hall,"Season Overview","IconDuel")
+local season=S.InformationPanel(hall,"Season Overview","IconRank")
 local seasonRows={}
 local function StatRow(parent,label,icon)
     local f=CreateFrame("Frame",nil,parent)
@@ -807,7 +833,8 @@ hall:HookScript("OnHide",function()
     mock=false;lastPlacementKey,lastCredit=nil,nil
     for _,socket in ipairs(sockets) do M.Stop(socket.fill,1) end
 end)
-local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
+local function RenderHero(d,p,rank,currentSlot,w,h,g)
+    local topH,rightW,cx=g.topH,g.rightW,g.cx
     -- One layout for every tier. The future rank-specific scene registry
     -- uses the same scene region. Only the approved Unranked artwork exists.
     for slot,scene in pairs(rankScenes) do
@@ -817,8 +844,7 @@ local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
     Place(fallback,hall,0,0,w,topH);fallback:SetShown(rankScenes[currentSlot]==nil)
     -- Every hero element shares the approved scene center, including its
     -- title ornaments, rank art and placement tracker.
-    local cx=w*.435
-    local titleBoxW=math.min(w*.50,leftW*.82)
+    local titleBoxW=math.min(w*.50,g.heroW*.98)
     Place(heading,hall,cx-titleBoxW/2,h*.012,titleBoxW,h*.064);heading:SetJustifyH("CENTER");heading:SetJustifyV("MIDDLE")
     Place(sub,hall,cx-titleBoxW/2,h*.070,titleBoxW,h*.035);sub:SetJustifyH("CENTER");sub:SetJustifyV("MIDDLE")
     Set(sub,mock and (L("SIMULATED").."  —  "..L("Your dueling journey, rank and progress.")) or L("Your dueling journey, rank and progress."))
@@ -841,15 +867,14 @@ local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
     local profileW=math.min(116,math.max(78,rightW-76))
     Place(profileLink,hall,w-70-profileW,22,profileW,24)
     if S.ConstrainText then S.ConstrainText(sub,titleBoxW,h*.035,8) end
-    Place(hero,hall,0,h*.105,leftW,topH-h*.105)
-    local hw,hh=hero:GetWidth(),hero:GetHeight()
-    local center=cx
-    local size=math.min(hh*.69,hw*.46)
+    Place(hero,hall,cx-g.heroW/2,g.heroY,g.heroW,g.heroH)
+    local center=g.heroW/2
+    local size=g.emblemSize
     Place(emblem,hero,center-size/2,0,size,size)
     emblem.Paint(rank,p and p.rating,d.current,d.scope)
     local placement=Placement(d,p,d.current,true)
-    local plateW=math.min(hw*.40,225);local shield=math.min(34,hh*.115);local step=shield*1.72
-    local plateH=math.max(15,hh*.075);local y=math.min(hh*.70,hh-shield-plateH-29)
+    local plateW,shield,plateH,y=g.plateW,g.shield,g.plateH,g.placementY
+    local step=shield*1.72
     local placementKey=d.scope..":"..tostring(d.current)
     if placementKey~=lastPlacementKey then lastCredit=nil;lastPlacementKey=placementKey end
     local railW=step*4+shield;local x0=center-railW/2
@@ -881,21 +906,20 @@ local function RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
     lastCredit=placement and placement.credit or nil
     ratingLabel:SetShown(not placement);rating:SetShown(not placement);progressText:SetShown(not placement);progressFill:SetShown(not placement)
     if not placement then
-        Place(ratingLabel,hero,center-plateW/2,hh*.68,plateW,18)
-        Place(rating,hero,center-plateW/2,hh*.74,plateW,32);Set(rating,Number(p and p.rating))
+        Place(ratingLabel,hero,center-plateW/2,y,plateW,g.ratingLabelH)
+        Place(rating,hero,center-plateW/2,g.ratingY,plateW,g.ratingH);Set(rating,Number(p and p.rating))
         local rp=p and ns.SeasonRules.RankProgress(p.rating,p.rank)
         local fraction=rp and rp.fraction or (currentSlot==6 and 1 or 0)
-        Place(rail,hero,center-plateW/2,hh*.88,plateW,7)
-        Place(progressFill,hero,center-plateW/2,hh*.88,math.max(1,plateW*fraction),7);progressFill:SetShown(fraction>0)
-        Place(progressText,hero,center-plateW/2,hh*.92,plateW,18)
+        Place(rail,hero,center-plateW/2,g.railY,plateW,7)
+        Place(progressFill,hero,center-plateW/2,g.railY,math.max(1,plateW*fraction),7);progressFill:SetShown(fraction>0)
+        Place(progressText,hero,center-plateW/2,g.progressY,plateW,g.progressH)
         if rp then Set(progressText,"Next: %s  •  %d rating needed",nil,"format",RankLabel(ns.SeasonRules.Rank(rp.nextRating,ns.SeasonRules.PLACEMENT_CREDIT,ns.SeasonRules.MIN_RIVALS)),rp.remaining)
         else Set(progressText,currentSlot==6 and "Highest rank reached" or "No active season",nil,"source") end
-        if S.ConstrainText then S.ConstrainText(progressText,plateW,18,8) end
+        if S.ConstrainText then S.ConstrainText(progressText,plateW,g.progressH,8) end
     end
 end
-local function RenderSeason(d,p,w,h,topH,rightW,gap)
-    local sx=w-rightW;local sy=h*.117;local sh=h*.151;local ty=sy+sh+gap;local th=h*.61-ty
-    Place(season,hall,sx,sy,rightW,sh);season.Layout()
+local function RenderSeason(d,p,w,g)
+    Place(season,hall,0,g.seasonY,g.leftW,g.seasonH);season.Layout()
     local bw,bh=season.Body:GetWidth(),season.Body:GetHeight()
     local hasSeason=d.current>0 and type(d.epoch)=="number" and type(d.asOf)=="number"
     seasonEmpty:SetShown(not hasSeason);seasonEmptyIcon:SetShown(not hasSeason)
@@ -910,7 +934,7 @@ local function RenderSeason(d,p,w,h,topH,rightW,gap)
         local remain=math.max(0,d.epoch+d.current*ns.SeasonRules.DURATION-d.asOf)
         Set(seasonRows[3].value,"%dd %dh",C.text,"format",math.floor(remain/86400),math.floor(remain%86400/3600))
     end
-    Place(stats,hall,sx,ty,rightW,math.max(1,th));stats.Layout()
+    Place(stats,hall,w-g.rightW,g.statsY,g.rightW,g.statsH);stats.Layout()
     local sw,sth=stats.Body:GetWidth(),stats.Body:GetHeight()
     for i,row in ipairs(statRows) do FitRow(row,stats.Body,0,(i-1)*sth/5,sw,sth/5,i==5) end
     local st=(d.scope=="LOCAL" and d.personal or p and p.stats) or {}
@@ -920,11 +944,10 @@ local function RenderSeason(d,p,w,h,topH,rightW,gap)
     Set(statRows[4].value,Streak(streak),streak and streak<0 and RED or C.text)
     Set(statRows[5].value,Number(p and p.peakRating),C.text)
 end
-local function RenderBottom(d,w,h,topH,gap,bottomH,currentSlot)
-    local half=(w-gap)/2
-    Place(recent,hall,0,topH+gap,half,bottomH);recent.Layout()
-    Place(ladder,hall,half+gap,topH+gap,half,bottomH);ladder.Layout()
-    Place(historyLink,recent,half-104,8,92,math.min(23,recent.HeaderHeight-9))
+local function RenderBottom(d,w,g,currentSlot)
+    Place(recent,hall,0,g.bottomY,g.recentW,g.bottomH);recent.Layout()
+    Place(ladder,hall,g.recentW+g.gap,g.bottomY,w-g.recentW-g.gap,g.bottomH);ladder.Layout()
+    Place(historyLink,recent,g.recentW-104,8,92,math.min(23,recent.HeaderHeight-9))
     local rw,rh=recent.Body:GetWidth(),recent.Body:GetHeight();local rowH=rh/5
     local matches=d.matches or {};local visible=#matches>0
     emptyArt:SetShown(not visible);empty:SetShown(not visible)
@@ -933,7 +956,7 @@ local function RenderBottom(d,w,h,topH,gap,bottomH,currentSlot)
         local item=matches[i];row.item=not mock and item or nil;row:SetShown(item~=nil);row:EnableMouse(not mock and item~=nil)
         if item then
             Place(row,recent.Body,0,(i-1)*rowH,rw,rowH)
-            Identity(row,item.identity,item.peer);FitIdentity(row,2,rw*.43,rowH,true)
+            Identity(row,item.identity,item.peer);FitIdentity(row,2,rw*.43,rowH,true,math.max(1,rowH-2))
             local result,color=Outcome(item.outcome)
             if item.outcome=="won" then result=L("Victory") elseif item.outcome=="lost" then result=L("Defeat") end
             Place(row.cols[1],row,rw*.43,0,rw*.20,rowH);Set(row.cols[1],result,color)
@@ -970,11 +993,10 @@ function hall.Render()
     local p=d.view.ProfileSummary(d.me,d.current)
     local rank=p and p.rank
     local currentSlot=ranks[rank and rank.name or "Unranked"] or 0
-    local topH=h*.635;local gap=12;local bottomH=h-topH-gap-8
-    local rightW=w*.276;local leftW=w-rightW-gap
-    RenderHero(d,p,rank,currentSlot,w,h,topH,leftW,rightW)
-    RenderSeason(d,p,w,h,topH,rightW,gap)
-    RenderBottom(d,w,h,topH,gap,bottomH,currentSlot)
+    local g=HallGeometry(w,h)
+    RenderHero(d,p,rank,currentSlot,w,h,g)
+    RenderSeason(d,p,w,g)
+    RenderBottom(d,w,g,currentSlot)
 end
 end -- Hall page scope
 -- Leaderboard: native controls, bounded scroll and detail navigation.
