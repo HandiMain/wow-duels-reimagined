@@ -296,8 +296,21 @@ do
         assert(data.scope=="LOCAL" and #data.matches==0 and awards.earned==0 and awards.points==0)
         assert(not byID.first.earned and not byID.begin.earned and byID.placement.unavailable)
         assert(titles.earned==0 and not collections.byKind.effect.frostfall.earned and records.count==0 and #career.rows==0)
+        -- The character preference schema is initialized on login. A denied
+        -- reward must not change that root or create an equipped reward.
+        local rewardPrefs=DuelsReimaginedCharacterPreferences
+        local preferenceSchema=rewardPrefs.preferenceV1
+        assert(rewardPrefs.equippedTitle==nil and rewardPrefs.profileEffect==nil)
+        local titleSetter,cosmeticSetter=S.SetCharacterTitle,S.SetCharacterCosmetic
+        local attemptedWrites=0
+        S.SetCharacterTitle=function(...)attemptedWrites=attemptedWrites+1;return titleSetter(...)end
+        S.SetCharacterCosmetic=function(...)attemptedWrites=attemptedWrites+1;return cosmeticSetter(...)end
         assert(not n.DuelistTitles.Equip("first") and not n.DuelistCollections.Equip("effect","frostfall"))
-        assert(DuelsReimaginedCharacterPreferences==nil,"locked rewards must not create preferences")
+        S.SetCharacterTitle,S.SetCharacterCosmetic=titleSetter,cosmeticSetter
+        assert(attemptedWrites==0 and DuelsReimaginedCharacterPreferences==rewardPrefs
+            and rewardPrefs.preferenceV1==preferenceSchema
+            and rewardPrefs.equippedTitle==nil and rewardPrefs.profileEffect==nil,
+            "locked rewards must not write equipped choices")
         local objective=n.Objectives.AchievementKey("first")
         assert(S.SetObjectiveBookmarks({objective}))
         assert(not n.Objectives.Model().rows[1].complete)

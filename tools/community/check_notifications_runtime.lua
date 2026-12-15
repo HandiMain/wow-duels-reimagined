@@ -700,19 +700,30 @@ do
     print("C06 ascension FX: PASS (bounded pool, rarity, eight states, mid-animation reduced motion, combat cancellation and no replay)")
 end
 
--- Deferred result wakes are one-shot and failed scheduling releases the latch.
+-- Idle result changes need no wake. A real queued or visible presentation
+-- still gets exactly one deferred callback, even after scheduling fails.
 do
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;N.Refresh();flush()
     local after=C_Timer.After
     local baseline=N.GetDiagnosticResources().timers
+    assert(not card:IsShown() and #timers==0)
+    N.PresentationChanged(false);N.PresentationChanged(true)
+    assert(#timers==0 and N.GetDiagnosticResources().timers==baseline,"enabled idle presentation must stay quiet")
+    now=1150
+    assert(N.PreviewInGame("promotion",false) and card:IsShown())
+    baseline=N.GetDiagnosticResources().timers
     C_Timer.After=function()error("scheduler unavailable")end
     N.PresentationChanged(false)
-    assert(N.GetDiagnosticResources().timers==baseline)
+    assert(#timers==0 and N.GetDiagnosticResources().timers==baseline,"failed scheduling releases the latch")
     C_Timer.After=after
-    N.PresentationChanged(false)
+    N.PresentationChanged(false);N.PresentationChanged(false)
     assert(#timers==1 and N.GetDiagnosticResources().timers==baseline+1)
     local callback=table.remove(timers,1)
     callback();callback()
-    assert(N.GetDiagnosticResources().timers==baseline)
+    assert(card:IsShown() and #timers==0 and N.GetDiagnosticResources().timers==baseline)
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
 end
 print("Notification deferred callback ownership: PASS")
 
