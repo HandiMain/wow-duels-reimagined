@@ -58,6 +58,7 @@ CONTRACTS = (
     "tools/community/check_localization_runtime.lua",
     "tools/community/check_objectives_runtime.lua",
     "tools/community/check_quick_actions_runtime.lua",
+    "tools/community/check_action_wheel_runtime.lua",
     "tools/community/check_academy_runtime.lua",
     "tools/community/check_loadout_evolution.lua",
     "tools/community/check_burst_review_runtime.lua",

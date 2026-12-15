@@ -124,6 +124,52 @@ Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before);ns.Search.en
 Open();cursorX,cursorY=1000+f:GetWidth()*.65,800;active=true;Check(not W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before);active=false
 Open();f:Fire("OnEvent","UPDATE_BINDINGS");Clean(f);Check(not W.HandleBinding("up",Invoke))
 Check(#frames==n and registered==1,"one reusable frame set")
+-- Stabilize only a previously highlighted wedge. Exact Studio geometry,
+-- cancel radius, outside radius and decisive new directions stay unchanged.
+local function AtAngle(deg,r)
+    local a=deg*math.pi/180
+    local cx,cy=f:GetCenter()
+    cursorX,cursorY=2*cx+math.cos(a)*f:GetWidth()*r,2*cy-math.sin(a)*f:GetWidth()*r
+end
+for i=1,6 do
+    local a=(i-1)*60
+    local j=i%6+1
+    local k=(i+4)%6+1
+    for _,side in ipairs({-1,1})do
+        local nextIndex=side==1 and j or k
+        local theta=(a+side*31)*math.pi/180
+        local x,y=math.cos(theta)*130,-math.sin(theta)*130
+        Check(W.Pick(x,y,200)==nextIndex,"raw sector unchanged")
+        Check(W.Pick(x,y,200,i)==i,"boundary overlap")
+        theta=(a+side*35)*math.pi/180
+        Check(W.Pick(math.cos(theta)*130,-math.sin(theta)*130,200,i)==nextIndex,"decisive crossing")
+    end
+    Check(W.Pick(0,0,200,i)==0 and W.Pick(200,0,200,i)==nil,"cancellation wins")
+end
+Open();AtAngle(29,.65);f:Fire("OnUpdate",.01);Check(W.GetDiagnosticResources().selected==1)
+AtAngle(31,.65);f:Fire("OnUpdate",.01);Check(W.GetDiagnosticResources().selected==1)
+before=#opened;Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before+1 and opened[#opened]==ids[1],"release agrees with stabilized highlight")
+Open();AtAngle(29,.65);f:Fire("OnUpdate",.01);AtAngle(35,.65)
+before=#opened;Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before+1 and opened[#opened]==ids[2],"fresh release crosses overlap")
+Open();AtAngle(29,.65);f:Fire("OnUpdate",.01);AtAngle(31,.1);f:Fire("OnUpdate",.01)
+Check(W.GetDiagnosticResources().selected==0)
+AtAngle(31,.65);before=#opened;Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before+1 and opened[#opened]==ids[2],"cancel clears overlap")
+-- All wedges remain reachable after clamping in all four corners.
+for _,pt in ipairs({{2,2},{1998,2},{2,1598},{1998,1598}})do
+    for i=1,6 do
+        Open(pt[1],pt[2]);AtAngle((i-1)*60,.65)
+        before=#opened;Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before+1 and opened[#opened]==ids[i],"corner wedge reachable")
+    end
+end
+-- ConsolePort reports provider ownership separately from the native host.
+local gamepad=true
+ns.Controller.Provider=function()return "CONSOLEPORT"end
+IsUsingGamepad=function()return gamepad end
+Open();AtAngle(0,.65);f:Fire("OnUpdate",.01);Check(W.GetDiagnosticResources().selected==0)
+before=#opened;Check(not W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before,"no stale mouse dispatch in gamepad mode")
+Open();buttons[2]:Fire("OnClick","LeftButton");Clean(f);Check(#opened==before+1 and opened[#opened]==ids[2],"controller button dispatch preserved")
+gamepad=false;Open();AtAngle(0,.65);before=#opened;Check(W.HandleBinding("up",Invoke));Clean(f);Check(#opened==before+1 and opened[#opened]==ids[1],"mouse works with ConsolePort loaded")
+ns.Controller.Provider=nil;IsUsingGamepad=nil
 print("C27 action wheel: PASS ("..count.." assertions)")
 
 -- C27 Studio: use the real layout validator, storage functions and shared

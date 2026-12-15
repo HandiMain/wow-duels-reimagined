@@ -7,6 +7,7 @@ local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local NAME="DuelsReimaginedActionWheel"
 local AUDIT="Interface / Duelist Action Wheel"
 local STEP=math.pi/3
+local EDGE_HOLD=math.pi/60 -- three degrees; only an already highlighted slice
 -- One catalogue for the live wheel, Studio and persisted-layout validation.
 local groupOrder={"Competition","Personal","Tournaments","War Games","Studio","Interface","General"}
 local actions={
@@ -108,13 +109,21 @@ local function Angle(y,x)
 end
 -- Normalized radius is half the art width. Center is cancel; corners and
 -- empty space never select. Exact wedges follow the approved clockwise art.
-function W.Pick(dx,dy,radius)
+function W.Pick(dx,dy,radius,previous)
     if not Number(dx) or not Number(dy) or not Number(radius) or radius<=0 then return nil end
     local x,y=dx/radius,dy/radius
     local r=x*x+y*y
     if r<.30*.30 then return 0 end
     if r>.934*.934 then return nil end
-    return math.floor((Angle(-y,x)+STEP/2)/STEP)%6+1
+    local angle=Angle(-y,x)
+    local index=math.floor((angle+STEP/2)/STEP)%6+1
+    -- A small angular overlap stabilizes the live highlight, not the Studio
+    -- hit test. Center/outside cancellation above always takes priority.
+    if Number(previous) and previous%1==0 and previous>=1 and previous<=6 and previous~=index then
+        local delta=(angle-(previous-1)*STEP+math.pi)%(2*math.pi)-math.pi
+        if math.abs(delta)<=STEP/2+EDGE_HOLD then return previous end
+    end
+    return index
 end
 local function Visible(f)
     local ok,v=Read(f and f.IsVisible,f)
@@ -196,7 +205,7 @@ local function Paint(i)
     cancel.label:SetText(L(selected and selected.label or "Cancel"))
     cancel.keyLabel:SetText(L(selected and "Release" or "Esc"))
 end
-local function CursorOn(surface,pressX,pressY)
+local function CursorOn(surface,pressX,pressY,previous)
     local ok,x,y=Read(GetCursorPosition)
     local sc,scale=Read(surface.GetEffectiveScale,surface)
     local ct,cx,cy=Read(surface.GetCenter,surface)
@@ -208,9 +217,25 @@ local function CursorOn(surface,pressX,pressY)
         local dx,dy=(x-pressX)/scale,(y-pressY)/scale
         if dx*dx+dy*dy<(.30*radius)^2 then return 0 end
     end
-    return W.Pick(x/scale-cx,y/scale-cy,radius)
+    return W.Pick(x/scale-cx,y/scale-cy,radius,previous)
 end
-local function Cursor()return CursorOn(frame,originX,originY)end
+local function ControllerOwnsSelection()
+    local controller=ns.Controller
+    if not controller then return false end
+    if controller.IsActive() then return true end
+    -- ConsolePort owns its own interface cursor, not Controller's native host.
+    -- Only a confirmed gamepad input mode suppresses mouse release selection.
+    if controller.Provider and controller.Provider()=="CONSOLEPORT" then
+        local ok,using=Read(IsUsingGamepad)
+        return ok and using==true
+    end
+    return false
+end
+local function Cursor()
+    if ControllerOwnsSelection() then return nil end
+    local previous=chosen and chosen>0 and buttons[chosen]:IsEnabled() and chosen or nil
+    return CursorOn(frame,originX,originY,previous)
+end
 local function ObserveWheel(key)
     local E=ns.DeveloperEvidence
     if E and E.Observe then pcall(E.Observe,key) end
@@ -236,7 +261,7 @@ local function Update(_,elapsed)
     end
     -- Native/controller cursor owns focus. Mouse projection is used only
     -- while this modal is visible; no hidden update, ticker or input hook.
-    if ns.Controller and ns.Controller.IsActive() then Paint(nil) else Paint(Cursor()) end
+    Paint(Cursor())
 end
 local function LayoutFace(surface,size)
     local buttons,cancel=surface.wheelButtons,surface.wheelCancel
@@ -377,7 +402,7 @@ end
 function W.HandleBinding(phase,invoke)
     if phase=="down" then return Begin(invoke) end
     if phase~="up" or not frame or not frame:IsShown() then return false end
-    if not Allowed(true) or (ns.Controller and ns.Controller.IsActive()) then frame:Hide();return false end
+    if not Allowed(true) or ControllerOwnsSelection() then frame:Hide();return false end
     local i=Cursor()
     if i and i>0 then Activate(i) else frame:Hide() end
     return true
