@@ -108,17 +108,6 @@ end)
 Register("leaderboard","Competition","View the leaderboard.",Page("leaderboard","standings"))
 Register("history","Competition","View your match history.",Page("matchhistory","history"))
 Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
--- Temporary visual QA commands; no simulated history is persisted.
-Register("review test","Competition","Open a simulated Combat Review for testing.",function()
-    if not SafeOpen() or not EnsureWindow() then return end
-    if not ns.Navigation.SelectKey("review","combat-review") or not ns.CombatReviewPage.StartRehearsal() then
-        Tell(L("Preview unavailable"));return
-    end
-    Tell(L("SIMULATED TEST DATA"))
-end)
-Register("review clear","Competition","Close the simulated Combat Review.",function()
-    if ns.CombatReviewPage then ns.CombatReviewPage.EndRehearsal() end
-end)
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
 -- Temporary C08 development commands. All samples use the existing HUD

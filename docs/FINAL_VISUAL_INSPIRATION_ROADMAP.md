@@ -36,4 +36,4 @@ Evidence: local Lua 5.4 actual candidate Motion blob 2c6272ec3f2cedd0274e47a1e51
 Remaining IDEA entries:
 08 Useful Plates — Memory allocation profiling (conditional)
 
-Temporary QA aid (2026-12-15): explicit `/duels review test` opens a client-specific in-memory rehearsal on the existing dashboard (Timeline, Duel Breakdown, Dual Review); `/duels review clear`, leaving the review page or closing the window clears it. No storage, history, ratings, real peer transfer or attribution changes; comparison and loadout disabled during rehearsal. Remove commands/fixture and rehearsal adapters after live QA. Polestar_Options/UI/Preview.lua inspected for isolated preview ownership. Native rendering untested.
+Temporary Combat Review rehearsal removed on 2026-12-15 at owner request. All CR01–CR12 production changes and permanent spell regression tests retained; continue with real recordings in the testing phase. Prior dedicated Lua 5.1 spell resolver/filter/library and tooltip owner tests passed; overall preflight 49/57, live verification pending.
