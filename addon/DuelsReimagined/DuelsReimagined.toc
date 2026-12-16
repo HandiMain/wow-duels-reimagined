@@ -28,6 +28,7 @@ Locales\koKR.lua
 Locales\zhCN.lua
 Locales\zhTW.lua
 Core\Client.lua
+Core\ReleaseFeatures.lua
 Core\PerformanceInspector.lua
 Core\CompetitiveScope.lua
 Core\Settings.lua

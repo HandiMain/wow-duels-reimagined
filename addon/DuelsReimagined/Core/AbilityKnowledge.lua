@@ -384,6 +384,7 @@ function K.RunSelfTest()
     return true
 end
 if ns.Diagnostics then ns.Diagnostics.Register("Combat Review / ability knowledge","health",function()
+    if ns.Client and ns.Client.CombatReviewEnabled==false then return "SKIP","Disabled" end
     local ok,result=pcall(K.RunSelfTest)
     return ok and result and "PASS" or "FAIL",ok and (K.Count("retail").." Retail / "..K.Count("forever").." Forever spell IDs; data checks only") or "Ability catalogue validation failed"
 end) end

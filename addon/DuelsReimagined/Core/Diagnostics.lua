@@ -380,6 +380,7 @@ for _,entry in ipairs({{"Duel final dispatch","dispatch"},{"Local history events
     local name,key=entry[1],entry[2]
     Check(name,"health",function()
         if not ns.EventAudit then return "SKIP","Event accounting unavailable." end
+        if key=="review" and ns.Client.CombatReviewEnabled==false then return "SKIP","Disabled" end
         return ns.EventAudit.Check(key)
     end)
 end

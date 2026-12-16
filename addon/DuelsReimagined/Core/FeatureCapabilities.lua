@@ -84,7 +84,7 @@ function C.GetFeatureCapabilities(includeEvidence)
     else history=Add("history","Duel history",recording==true and "available" or recording==false and "disabled" or "unknown",
         recording==true and "Local history is enabled; completed results still require observed evidence." or "Local history is not currently enabled or confirmed.")end
     local record
-    if includeEvidence and Read(InCombatLockdown)==false then
+    if C.CombatReviewEnabled~=false and includeEvidence and Read(InCombatLockdown)==false then
         record=Read(Owner(ns.CombatRecorder,"GetLatestCompleted"))
         if Field(record,"scope")~="LOCAL" or Field(record,"client")~=kind then record=nil end
     end
@@ -92,7 +92,8 @@ function C.GetFeatureCapabilities(includeEvidence)
     local current=build~=nil and Digits(Field(ev,"build"))==build
     local rec=Read(Owner(ns.CombatRecorder,"GetResources"))
     local review
-    if history.state~="available" then review=Dep("review","Combat Review",history)
+    if C.CombatReviewEnabled==false then review=Add("review","Combat Review","disabled","Disabled")
+    elseif history.state~="available" then review=Dep("review","Combat Review",history)
     elseif Field(rec,"automaticSubscriptions")==1 then
         review=Add("review","Combat Review","available","Automatic recording is armed for eligible open-world duels.",nil,
             record and (current and "A saved local review matches this build." or "Saved local review exists; current-build evidence not confirmed.") or nil)

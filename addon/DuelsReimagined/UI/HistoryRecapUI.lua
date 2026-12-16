@@ -122,7 +122,7 @@ function U.Create(parent,actions)
         item=m
         narrativeTitle:Hide();narrativeBody:Hide()
         reviewKey,reviewOwner,reviewClient=nil,nil,nil
-        local hasRecording=d.scope=="LOCAL" and ns.Settings.FindAcademyReviewForHistory
+        local hasRecording=d.scope=="LOCAL" and ns.CombatReviewPage and ns.Settings.FindAcademyReviewForHistory
             and ns.Settings.FindAcademyReviewForHistory(m.id,d.me,d.client)~=nil
         if hasRecording then reviewKey,reviewOwner,reviewClient=m.id,d.me,d.client end
         local ownInfo=d.identities and d.identities[d.me]

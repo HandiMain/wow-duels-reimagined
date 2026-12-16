@@ -600,3 +600,54 @@ do
     _G.DuelsReimaginedCharacterPreferences=previousDB
     print("S24 metrics: PASS (closed release policy, partial/zero values, spell sums, classification, duration, exact identity, saved/recent updates, notes and expiry)")
 end
+
+-- Release rehearsal: the actual build policy prevents all live recording and
+-- peer subscriptions. Keep existing enabled-feature fixture coverage above.
+do
+    local oldCreate,oldBuild=CreateFrame,GetBuildInfo
+    for _,client in ipairs({"retail","forever"})do
+        local events,frames=0,0
+        GetBuildInfo=function()return "fixture","fixture","fixture",client=="retail" and 120107 or 16001 end
+        CreateFrame=function()
+            frames=frames+1
+            return {SetScript=function()end,RegisterEvent=function()events=events+1 end,
+                RegisterUnitEvent=function()events=events+1 end,UnregisterAllEvents=function()end}
+        end
+        local function forbidden()error("Postponed feature accessed live dependency")end
+        local d={DuelDetection={Subscribe=forbidden,GetSnapshot=forbidden},
+            Settings={SaveAcademyRecorderTest=forbidden,GetAcademyRecorderTest=forbidden,
+                GetAcademyReviewIDs=forbidden,GetAcademyReviewByID=forbidden},
+            Communication={Subscribe=forbidden,Send=forbidden},Style={color={}},Widgets={},
+            Search={entries={["page:review:combat-review"]={}}}}
+        for _,name in ipairs({"Core/RuntimeSafety","Core/Client","Core/ReleaseFeatures","Core/CombatRecorder",
+            "Core/DualReview","UI/CombatReviewPage","UI/QuickActions","UI/ActionWheel","UI/HandbookContent","UI/PatchNotesData"})do
+            assert(loadfile(root.."/"..name..".lua"))("DuelsReimagined",d)
+        end
+        assert(d.Client.Kind()==client and d.Client.CombatReviewEnabled==false)
+        local R,D,W=d.CombatRecorder,d.DualReview,d.ActionWheel
+        assert(not R.Start() and not R.EnableAutomatic())
+        local res=R.GetResources();assert(not res.active and res.subscriptions==0 and res.automaticSubscriptions==0 and res.timers==0)
+        assert(not D.BeginAutomatic({}) and not D.FinishAutomatic({}) and not D.CanCommunicate() and not D.Share(1))
+        assert(D.GetDiagnosticResources().sessions==0 and D.GetDiagnosticResources().timers==0)
+        assert(events==0 and frames==1 and not d.CombatReviewPage)
+        assert(not d.QuickActions.GetLatestReview())
+        assert(not W.GetDispatch("REVIEW") and not W.GetDispatch("LASTREVIEW"))
+        local raw={"REVIEW","HISTORY","OPTIONS","TOURNAMENTS","HALL","PROFILE"}
+        local projected=assert(W.ValidateLayout(raw,client=="retail"))
+        assert(projected[1]=="LEADERBOARD" and raw[1]=="REVIEW" and projected[2]=="HISTORY")
+        assert(W.DefaultLayout()[1]=="LEADERBOARD" and not W.AssignLayout(projected,1,"LASTREVIEW",client=="retail"))
+        local chapters=d.HandbookChapters(client=="retail")
+        assert(#chapters==(client=="retail" and 11 or 10))
+        for _,ch in ipairs(chapters)do
+            assert(ch.key~="review")
+            for _,spread in ipairs(ch.spreads)do
+                for _,step in ipairs(spread.steps)do assert(not step[2]:find("Combat Review",1,true)) end
+                assert(not spread.tip:find("Combat Review",1,true))
+            end
+        end
+        assert(#d.PatchNotesData[1].features==3)
+        for _,feature in ipairs(d.PatchNotesData[1].features)do assert(feature.target~="page:review:combat-review")end
+    end
+    CreateFrame,GetBuildInfo=oldCreate,oldBuild
+    print("Combat Review release pause: PASS (both clients, no events/peer subscriptions, no access, preserved wheel source layout, release handbook/notes)")
+end

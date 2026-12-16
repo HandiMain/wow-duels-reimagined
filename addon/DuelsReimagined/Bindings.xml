@@ -14,9 +14,6 @@
     <Binding name="DR_HISTORY" category="BINDING_HEADER_DUELSREIMAGINED">
         DuelsReimagined_InvokeBinding("HISTORY")
     </Binding>
-    <Binding name="DR_REVIEW" category="BINDING_HEADER_DUELSREIMAGINED">
-        DuelsReimagined_InvokeBinding("REVIEW")
-    </Binding>
     <Binding name="DR_ACHIEVEMENTS" category="BINDING_HEADER_DUELSREIMAGINED">
         DuelsReimagined_InvokeBinding("ACHIEVEMENTS")
     </Binding>

@@ -28,3 +28,11 @@ ns.PatchNotesData={
         gettingStartedArt={path="Artwork\\PatchNotes\\1.0.0\\GettingStarted.png"},
     },
 }
+-- The initial release does not advertise the postponed feature.
+if ns.Client and ns.Client.CombatReviewEnabled==false then
+    for _,release in ipairs(ns.PatchNotesData)do
+        for i=#(release.features or {}),1,-1 do
+            if release.features[i].target=="page:review:combat-review" then table.remove(release.features,i) end
+        end
+    end
+end

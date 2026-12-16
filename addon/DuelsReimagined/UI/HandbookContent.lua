@@ -5,19 +5,22 @@ local _,ns=...
 local function Spread(left,right,intro,note,one,two,three,tip)
     return {title=left,right=right,intro=intro,note=note,steps={one,two,three},tip=tip}
 end
+local function ReviewCopy(full,launch)
+    return ns.Client and ns.Client.CombatReviewEnabled==false and launch or full
+end
 local chapters={
     {key="welcome",short="Welcome",icon="patchnotes",art=1,spreads={
         Spread("Welcome, Duelist","Getting Started",
             "Whether you're dueling a friend outside Stormwind or looking for a serious challenge, Duels Reimagined gives you more to aim for. Keep track of your fights, climb the ranks, collect rewards and revisit the moments that mattered.",
             "Every great duelist starts somewhere.",
             {"Open the addon","Type /duels or click the minimap icon. You can also use the floating launcher or the game menu button if you've enabled them."},
-            {"Find your way","Visit My Profile for your character, Leaderboard for ranks, Match History for past fights and Combat Review to study a duel."},
+            {"Find your way",ReviewCopy("Visit My Profile for your character, Leaderboard for ranks, Match History for past fights and Combat Review to study a duel.","Select My Profile in the sidebar or type /duels profile. Overview shows your character and progress, including specialization on Retail.")},
             {"Make it yours","Open Options for everyday settings, Studio for visual and sound previews, and Edit Mode in the footer to position your duel tools."},
             "Pick a bookmark to jump ahead, or read the book with Back and Next."),
         Spread("A Duelist's Journey","What to Expect",
             "You don't need to be a ranked duelist to enjoy the addon. Fight anyone you'd normally duel, build up your personal record and try out the tools at your own pace. When you're ready to compete, find other players using Duels Reimagined.",
             "Start with a friendly duel.",
-            {"Your own journey","Ordinary duels can count toward your history, stats, achievements and challenges. You can also review your own recorded fights."},
+            {"Your own journey",ReviewCopy("Ordinary duels can count toward your history, stats, achievements and challenges. You can also review your own recorded fights.","Type /duels history or open Match History. Look back at opponents, results, match dates and duration, where available.")},
             {"Play together","Ranked duels, Showdowns and tournaments require other players with a compatible version of the addon."},
             {"Forever and Retail","Each game has its own dueling community. War Games is Retail-only, and some combat details differ between the two games."},
             "Open Handbook in the footer or type /duels handbook."),
@@ -35,7 +38,7 @@ local chapters={
             "Stay close to the flag!",
             {"Boundary assistant","The compass and minimap circle help you stay near the duel flag. Change the arrow position, distance units or warning sound in Options."},
             {"During combat","Watch the widget for duel information. Want to give up? Click Forfeit. The main window hides during combat."},
-            {"After the result","See your victory or defeat, check Match History and revisit the fight in Combat Review. You can challenge your opponent again afterward."},
+            {"After the result",ReviewCopy("See your victory or defeat, check Match History and revisit the fight in Combat Review. You can challenge your opponent again afterward.","Click Rematch after the fight when it's available. Your opponent still needs to accept the next duel.")},
             "Adjust automatic visibility and growth direction in Options > Duel Widget."),
     }},
     {key="rank",short="Ranked & Unranked",icon="leaderboard",art=3,spreads={
@@ -60,8 +63,8 @@ local chapters={
             "Your victories tell your story.",
             {"Your profile","Select My Profile in the sidebar or type /duels profile. Overview shows your character and progress, including specialization on Retail."},
             {"Explore the tabs","Visit Statistics, Career, Challenges, Achievements, Titles and Collections. Browse your progress and equip the rewards you've earned."},
-            {"Public profiles","Other addon users can request your public appearance and supported summary statistics. Full match history and private review notes are not shared."},
-            "Your Combat Review notes stay private."),
+            {"Public profiles",ReviewCopy("Other addon users can request your public appearance and supported summary statistics. Full match history and private review notes are not shared.","Use View Duelist Profile in a supported player menu or open a profile from a known record. Public details require a reachable, compatible player.")},
+            ReviewCopy("Your Combat Review notes stay private.","Not every player or result will be present on your leaderboard.")),
         Spread("The Hall","Standings & History",
             "Want to see where you stand or remember a fight from yesterday? The Leaderboard tracks ranked competition, while Match History keeps your own duel results. Unranked wins still matter to your personal record, even though they don't move your rank.",
             "Practice counts toward your own story.",
@@ -98,7 +101,7 @@ local chapters={
             "Keep track of a practice session without mixing it up with your whole career. The optional session summary is useful when you're spending an evening dueling, testing a new build or practicing against a particular class.",
             "Start fresh without losing old fights.",
             {"Session statistics","Enable the session summary in the Duel Widget's settings. Reset it from Options whenever you want a fresh practice session."},
-            {"Compare opponents","Check your class and zone stats, then open a recorded fight in Combat Review to see what you might do differently next time."},
+            {"Compare opponents",ReviewCopy("Check your class and zone stats, then open a recorded fight in Combat Review to see what you might do differently next time.","See how you've done against opponents you've fought before. Check your head-to-head record and look back at your matches.")},
             {"Read your results","A knockout, a retreat and an unfinished duel are different results. Check the match history entry if a fight ended unexpectedly."},
             "Resetting the session does not erase your match history."),
     }},
@@ -179,7 +182,7 @@ local chapters={
             "Two teams, one neutral host.",
             {"Choose two captains","Pick a different Battle.net friend for each team's captain, then choose the bracket, arena and match rules."},
             {"Request spectating","Use the spectator match request when both teams are ready. WoW handles the invites and whether you can enter as a spectator."},
-            {"Inside the arena","The spectator view presents readable player information and the match scoreboard. War Games do not count toward ordinary duel rankings or personal duel reviews."},
+            {"Inside the arena",ReviewCopy("The spectator view presents readable player information and the match scoreboard. War Games do not count toward ordinary duel rankings or personal duel reviews.","Each game has its own dueling community. War Games is Retail-only, and some combat details differ between the two games.")},
             "War Games and duel tournaments are separate activities."),
     }},
     {key="options",short="Options & Commands",icon="options",art=12,spreads={
@@ -202,7 +205,7 @@ local chapters={
 function ns.HandbookChapters(retail)
     local result={}
     for _,chapter in ipairs(chapters) do
-        if not chapter.retail or retail then result[#result+1]=chapter end
+        if (not chapter.retail or retail) and not (ns.Client and ns.Client.CombatReviewEnabled==false and chapter.key=="review") then result[#result+1]=chapter end
     end
     return result
 end

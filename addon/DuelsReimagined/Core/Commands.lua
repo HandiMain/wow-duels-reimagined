@@ -137,7 +137,9 @@ Register("collections","Competition","Browse your Duelist Collections.",function
 end)
 Register("leaderboard","Competition","View the leaderboard.",Page("leaderboard","standings"))
 Register("history","Competition","View your match history.",Page("matchhistory","history"))
-Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
+if not ns.Client or ns.Client.CombatReviewEnabled~=false then
+    Register("review","Competition","Open Combat Review.",Page("review","combat-review"))
+end
 Register("achievements","Competition","View your achievements.",Page("achievements","achievements"))
 Register("tournaments","Competition","Open tournaments.",Page("tournaments","overview"))
 -- Temporary C08 development commands. All samples use the existing HUD
@@ -234,6 +236,7 @@ local bindings={
     HANDBOOK={"Open Duelist's Handbook","handbook"},
     WHEEL={"Duelist Action Wheel (hold)"},
 }
+if ns.Client and ns.Client.CombatReviewEnabled==false then bindings.REVIEW=nil end
 for id,entry in pairs(bindings) do
     local globalName="BINDING_NAME_DR_"..id
     if ns.Localization and ns.Localization.BindBindingName then

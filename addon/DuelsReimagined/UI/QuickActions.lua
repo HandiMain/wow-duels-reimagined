@@ -25,6 +25,7 @@ function Q.Allowed()
     return not (ns.EditMode and ns.EditMode.IsActive and Read(ns.EditMode.IsActive)~=false)
 end
 local function Entry(key)
+    if ns.Client and ns.Client.CombatReviewEnabled==false and key=="page:review:combat-review" then return nil end
     local e=ns.Search and ns.Search.entries[key]
     if e and (not e.available or Read(e.available)==true) then return e end
 end
@@ -34,12 +35,14 @@ local function Available(key)
     return Entry(key)~=nil
 end
 local function Review(id)
+    if ns.Client and ns.Client.CombatReviewEnabled==false then return nil end
     local client=ns.Client and Read(ns.Client.Kind)
     local record=Read(ns.Settings.GetAcademyReviewByID,id)
     if type(record)=="table" and record.scope=="LOCAL" and record.state=="Completed"
         and (client=="retail" or client=="forever") and record.client==client then return record end
 end
 function Q.GetLatestReview()
+    if ns.Client and ns.Client.CombatReviewEnabled==false then return nil end
     if not Q.Allowed() or ns.CompetitivePreview and Read(ns.CompetitivePreview.IsActive)~=false then return end
     if ns.CombatReviewPage and type(ns.CombatReviewPage.OpenRecording)=="function" and Available("page:review:combat-review") then
         local ids=Read(ns.Settings.GetAcademyReviewIDs,false)

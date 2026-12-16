@@ -136,7 +136,7 @@ editing=true;run("inspect test");assert(not shown and #actions==beforeInspection
 -- Execute native declarations through the actual shared command owner.
 local f=assert(io.open("addon/DuelsReimagined/Bindings.xml","r"))
 local xml=f:read("*a");f:close()
-local expected={TOGGLE="toggle",HALL="page:hall:overview",PROFILE="profile",LEADERBOARD="page:leaderboard:standings",HISTORY="page:matchhistory:history",REVIEW="page:review:combat-review",ACHIEVEMENTS="page:achievements:achievements",TOURNAMENTS="page:tournaments:overview",CHAMPIONS="page:tournaments:champions",WARGAMES="page:wargames:player",OPTIONS="page:options:options",HANDBOOK="handbook"}
+local expected={TOGGLE="toggle",HALL="page:hall:overview",PROFILE="profile",LEADERBOARD="page:leaderboard:standings",HISTORY="page:matchhistory:history",ACHIEVEMENTS="page:achievements:achievements",TOURNAMENTS="page:tournaments:overview",CHAMPIONS="page:tournaments:champions",WARGAMES="page:wargames:player",OPTIONS="page:options:options",HANDBOOK="handbook"}
 Item("page:tournaments:champions")
 local seen,n={},0
 for id,body in xml:gmatch('<Binding name="DR_([A-Z]+)" category="BINDING_HEADER_DUELSREIMAGINED">%s*(.-)%s*</Binding>') do
@@ -149,13 +149,13 @@ for id,body in xml:gmatch('<Binding name="DR_([A-Z]+)" category="BINDING_HEADER_
     if id=="HUD" then local old=enabled;invoke();assert(enabled~=old and #actions==before and not shown)
     else assert(expected[id],id);invoke();assert(Last()==expected[id],id) end
 end
-assert(n==13 and BINDING_HEADER_DUELSREIMAGINED=="Duels Reimagined")
+assert(n==12 and not seen.REVIEW and BINDING_HEADER_DUELSREIMAGINED=="Duels Reimagined")
 for id in pairs(expected) do assert(seen[id],id) end
 assert(seen.HUD)
 if shown then run("") end
 retail=false;local before=#actions;DuelsReimagined_InvokeBinding("WARGAMES");assert(#actions==before and not shown);retail=true
 DuelsReimagined_InvokeBinding("UNKNOWN");assert(#actions==before and not shown)
-print("Native addon keybinding dispatch: PASS (13 routes, combat, edit, text focus, client gating)")
+print("Native addon keybinding dispatch: PASS (12 routes, combat, edit, text focus, client gating)")
 
 -- Native binding captions must follow the saved override, not the client
 -- locale at file load. Commands and binding IDs remain English identifiers.

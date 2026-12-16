@@ -53,6 +53,10 @@ local actions={
 local byID={}
 for _,action in ipairs(actions)do byID[action.id]=action end
 local defaults={"REVIEW","HISTORY","OPTIONS","TOURNAMENTS","HALL","PROFILE"}
+local function Deferred(id)
+    return ns.Client and ns.Client.CombatReviewEnabled==false and (id=="REVIEW" or id=="LASTREVIEW")
+end
+if Deferred("REVIEW") then defaults[1]="LEADERBOARD" end
 function W.DefaultLayout()
     local out={}
     for i,id in ipairs(defaults)do out[i]=id end
@@ -70,13 +74,22 @@ function W.ValidateLayout(value,retail)
     for i in pairs(value)do
         if type(i)~="number" or i%1~=0 or i<1 or i>6 then return nil end
     end
+    -- Replace only postponed slots in the read-only projection; do not
+    -- rewrite the saved layout unless the player explicitly edits it.
+    for i,id in ipairs(out)do
+        if Deferred(id) then
+            for _,fallback in ipairs({"LEADERBOARD","ACHIEVEMENTS","HALL","HISTORY","PROFILE","OPTIONS","TOURNAMENTS","HANDBOOK","COMMUNITY"})do
+                if not seen[fallback] then out[i]=fallback;seen[fallback]=true;break end
+            end
+        end
+    end
     return out
 end
 function W.AssignLayout(value,index,id,retail)
     local out=W.ValidateLayout(value,retail)
     local action=type(id)=="string" and byID[id]
     if not out or type(index)~="number" or index%1~=0 or index<1 or index>6
-        or not action or action.retail and not retail then return nil end
+        or not action or Deferred(id) or action.retail and not retail then return nil end
     local old=out[index]
     for i=1,6 do
         if i~=index and out[i]==id then out[i]=old;break end
@@ -157,7 +170,7 @@ local function Route(slot)
     return slot.page
 end
 local function Available(slot)
-    if not slot or slot.retail and not Retail() then return false end
+    if not slot or Deferred(slot.id) or slot.retail and not Retail() then return false end
     if slot.id=="LASTREVIEW" then
         local ok,row=Read(ns.QuickActions.GetLatestReview)
         return ok and type(row)=="table"
@@ -534,7 +547,7 @@ function W.CreateStudio(viewport,host,canEdit,onChanged)
         end
     end
     for _,action in ipairs(actions)do
-        if not action.retail or Retail() then
+        if not Deferred(action.id) and (not action.retail or Retail()) then
             local spec=action
             local b=Style.Action(gallery,L(spec.label),"footer",{
                 plate="studioControl",plateCorner=8,studioFeedback=true,fontSize=13,
