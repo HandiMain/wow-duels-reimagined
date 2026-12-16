@@ -742,7 +742,7 @@ local function Show(data)
     local cameraStarted,cameraWhy=StartCamera(data)
     if ns.CountdownAudio and data.audible~=false then
         local cue=win and "victory" or "defeat"
-        if ns.CountdownAudio.PlayResult(cue,not data.live,true) then
+        if ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) then
             data.soundOwner=data.live and cue or "resultPreview"
         end
     end
