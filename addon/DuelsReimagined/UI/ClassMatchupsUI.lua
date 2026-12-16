@@ -35,30 +35,47 @@ local function Button(p,label,fn,wheel)
     local b=S.Action(p,L(label),"footer",{fill=C.nav,hover=C.selected,edge=C.goldDim,light=C.goldDim,dark=C.window,text=C.text,tooltip=false,fontSize=12})
     b:SetScript("OnClick",fn);b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel);return b
 end
-function U.Create(parent,changed,wheel)
+function U.Create(parent,changed,wheel,design)
     local f=CreateFrame("Frame",nil,parent)
-    local title=Text(f,20,C.pale);title:SetText(L("Class Matchups"))
-    local mark=f:CreateTexture(nil,"ARTWORK");ns.PersonalRecordsUI.PaintIcon(mark,1)
-    local filterLabel=Text(f,12,C.muted,"RIGHT")
+    local function Surface(p,kind,accent)if design then return design.Surface(p,kind,accent) end;return Panel(p) end
+    local header=design and Surface(f,"header")
+    local title=Text(header or f,20,C.pale);title:SetText(L("Class Matchups"))
+    local mark=(header or f):CreateTexture(nil,"ARTWORK");ns.PersonalRecordsUI.PaintIcon(mark,1)
+    local filterLabel=Text(header or f,12,C.muted,"RIGHT")
     local hint=Text(f,12,C.muted)
     local cards={}
     for i,label in ipairs({"Strongest matchup","Weakest matchup"}) do
-        local p=Panel(f);p.icon=p:CreateTexture(nil,"ARTWORK");p.title=Text(p,13,C.pale);p.title:SetText(L(label))
+        local p=Surface(f,"card",i==1 and 1 or 2);p.icon=p:CreateTexture(nil,"ARTWORK");p.title=Text(p,13,C.pale);p.title:SetText(L(label))
         p.name=Text(p,19,C.text);p.detail=Text(p,12,C.muted);cards[i]=p
     end
     local sort="Duels"
-    local sortButton=Button(f,"Sort: Duels",function()
+    local function SortAction(p,label,fn)
+        if not design then return Button(p,label,fn,wheel) end
+        local b=design.Action(p,label,fn,12);b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel);return b
+    end
+    local sortButton=SortAction(f,"Sort: Duels",function()
         sort=sort=="Duels" and "Win rate" or sort=="Win rate" and "Class" or "Duels";changed()
-    end,wheel)
+    end)
+    local columns=design and Surface(f,"row")
     local heads={}
-    for i,label in ipairs({"Class","Duels","W / L","Win rate"}) do heads[i]=Text(f,12,C.pale,i==1 and "LEFT" or "CENTER");heads[i]:SetText(L(label)) end
+    for i,label in ipairs({"Class","Duels","W / L","Win rate"}) do heads[i]=Text(columns or f,12,C.pale,i==1 and "LEFT" or "CENTER");heads[i]:SetText(L(label)) end
     local rows={}
     for i=1,13 do
-        local r=Panel(f);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,14,C.text)
+        local r=Surface(f,"row");r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,14,C.text)
         r.total=Text(r,13,C.text,"CENTER");r.wl=Text(r,13,C.text,"CENTER");r.rate=Text(r,13,C.text,"CENTER")
         r.track=r:CreateTexture(nil,"ARTWORK");r.track:SetColorTexture(.13,.12,.10,1)
         r.loss=r:CreateTexture(nil,"ARTWORK",nil,1);r.loss:SetColorTexture(.73,.18,.12,1)
         r.win=r:CreateTexture(nil,"ARTWORK",nil,2);r.win:SetColorTexture(.33,.73,.16,1)
+        if design and CreateColor then
+            for _,entry in ipairs({{r.win,{.17,.43,.09,1},{.45,.87,.22,1}},{r.loss,{.42,.09,.07,1},{.90,.27,.19,1}}}) do
+                local t=entry[1]
+                if t.SetGradient then
+                    t:SetTexture("Interface\\Buttons\\WHITE8X8")
+                    local ok=pcall(t.SetGradient,t,"VERTICAL",CreateColor(unpack(entry[2])),CreateColor(unpack(entry[3])))
+                    if not ok then t:SetColorTexture(unpack(entry[3])) end
+                end
+            end
+        end
         rows[i]=r
     end
     local footer=Text(f,11,C.muted)
@@ -66,8 +83,10 @@ function U.Create(parent,changed,wheel)
     function f.Paint(data,filter,w)
         local L,F=ns.ClassMatchupsUI.PresentationText,ns.ClassMatchupsUI.PresentationFormat
         local m=ns.ClassMatchups.Evaluate(data,filter)
-        Place(mark,f,0,1,29,29);Place(title,f,36,0,w*.58-36,32)
-        Place(filterLabel,f,w*.58,0,w*.42,32);Fit(filterLabel,w*.42,32)
+        if header then Place(header,f,0,0,w,32) end
+        local titleX=design and 44 or 36;local rightPad=design and 8 or 0
+        Place(mark,f,design and 8 or 0,1,29,29);Place(title,f,titleX,0,w*.58-titleX,32)
+        Place(filterLabel,f,w*.58,0,w*.42-rightPad,32);Fit(filterLabel,w*.42-rightPad,32)
         filterLabel:SetText(data.scope=="SIMULATED" and F("LOCAL TEST  •  %s",L(m.filter)) or L(m.filter))
         local cw=math.floor((w-10)/2)
         for i,p in ipairs(cards) do
@@ -84,6 +103,7 @@ function U.Create(parent,changed,wheel)
         end
         Place(hint,f,0,128,w-140,26);Fit(hint,w-140,26);hint:SetText(L(m.reason or "Highlights require 5 recorded encounters"))
         Place(sortButton,f,w-132,128,132,26);sortButton.label:SetText(F("Sort: %s",L(sort)))
+        if columns then Place(columns,f,0,156,w,24) end
         local xs={0,.36,.48,.62};local ws={.36,.12,.14,.12}
         for i,h in ipairs(heads) do Place(h,f,w*xs[i]+(i==1 and 8 or 0),159,w*ws[i]-(i==1 and 8 or 0),20) end
         local sorted=ns.ClassMatchups.Sorted(m,sort);local y=182
@@ -95,10 +115,11 @@ function U.Create(parent,changed,wheel)
                 Place(r.name,r,40,0,w*.36-44,36);Fit(r.name,w*.36-44,36);r.name:SetText(ClassName(item));r.name:SetTextColor(unpack(ClassColor(item)))
                 Place(r.total,r,w*.36,0,w*.12,36);r.total:SetText(item.total>0 and item.total or "—")
                 Place(r.wl,r,w*.48,0,w*.14,36);r.wl:SetText(WL(item))
-                Place(r.rate,r,w*.62,0,w*.12,36);r.rate:SetText(Rate(item))
+                Place(r.rate,r,w*.62,0,w*.12,36);r.rate:SetText(Rate(item));if design then r.rate:SetTextColor(unpack(item.rate and (item.rate>.5 and GREEN or item.rate<.5 and RED or C.pale) or C.muted)) end
                 local bx,bw=w*.75,w*.25-10
-                Place(r.track,r,bx,14,bw,8);Place(r.loss,r,bx,14,bw,8)
-                Place(r.win,r,bx,14,bw*(item.rate or 0),8)
+                local barH=design and 12 or 8;local barY=(36-barH)/2
+                Place(r.track,r,bx,barY,bw,barH);Place(r.loss,r,bx,barY,bw,barH)
+                Place(r.win,r,bx,barY,bw*(item.rate or 0),barH)
                 r.loss:SetShown(item.rate~=nil and item.rate<1);r.win:SetShown(item.rate~=nil and item.rate>0)
             end
         end

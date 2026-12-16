@@ -26,9 +26,62 @@ function U.PaintIcon(t,index)
     t:SetTexture(ART);t:SetTexCoord((x+.5)/256,(x+63.5)/256,(y+.5)/128,(y+63.5)/128)
     ns.Chrome.Sharp(t);return true
 end
+-- Shared, opt-in personal Statistics visual template. Legacy inspect keeps
+-- its own presentation until that window's approved redesign.
+local skin={}
+U.ProfileSkin=skin
+local scenePath="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Profile\\ProfileHeader.png"
+local function Scene(f)
+    local art=f:CreateTexture(nil,"BACKGROUND",nil,4)
+    art:SetTexture(scenePath);art:SetAlpha(.72)
+    art:SetPoint("TOPLEFT",f,"TOPLEFT",7,-5);art:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-7,5)
+    local shade=f:CreateTexture(nil,"BACKGROUND",nil,5)
+    shade:SetAllPoints(art);shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if shade.SetGradient and CreateColor then
+        local ok=pcall(shade.SetGradient,shade,"HORIZONTAL",CreateColor(.045,.037,.031,.94),CreateColor(.045,.037,.031,.15))
+        if not ok then shade:SetColorTexture(.045,.037,.031,.56) end
+    else shade:SetColorTexture(.045,.037,.031,.56) end
+    local function FitScene()
+        local w,h=f:GetWidth()-14,f:GetHeight()-10
+        if w<=0 or h<=0 then return end
+        local aspect=w/h;local source=1024/176
+        local u,v=0,0
+        if aspect<source then u=(1-aspect/source)/2 else v=(1-source/aspect)/2 end
+        art:SetTexCoord(u,1-u,(40+176*v)/256,(216-176*v)/256)
+    end
+    f:HookScript("OnSizeChanged",FitScene)
+    FitScene()
+end
+local accents={{.64,.35,.08},{.57,.14,.08},{.10,.28,.48},{.35,.13,.47}}
+function skin.Surface(parent,kind,accent)
+    local f=CreateFrame("Frame",nil,parent)
+    local corner=kind=="major" and 18 or kind=="header" and 13 or kind=="row" and 7 or accent and 12 or 10
+    local base=S.Skin(f,C.body,{corner=corner,depth=false,shine=0,shade=0,rim=0})
+    -- The single plate rim sits above all scenic/tinted material. No
+    -- secondary corner mask and no scene baked with text or player data.
+    S.Plate(f,(kind=="major" or kind=="header") and "profileShell" or accent and "profilePortrait" or "profilePanel",
+        {corner=corner,center=false,layer="OVERLAY",sublevel=2})
+    if kind=="header" then Scene(f) end
+    if accent then
+        local color=accents[accent]
+        local t=f:CreateTexture(nil,"BACKGROUND",nil,4)
+        t:SetPoint("TOPLEFT",f,"TOPLEFT",6,-6);t:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-6,6)
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        if t.SetGradient and CreateColor then
+            local ok=pcall(t.SetGradient,t,"HORIZONTAL",CreateColor(color[1],color[2],color[3],0),CreateColor(color[1],color[2],color[3],.24))
+            if not ok then t:SetColorTexture(color[1],color[2],color[3],.10) end
+        else t:SetColorTexture(color[1],color[2],color[3],.10) end
+    end
+    return f,base
+end
+function skin.Action(parent,label,fn,fontSize)
+    local b=S.Action(parent,L(label),"footer",{plate="profileTabOff",plateCorner=9,studioFeedback=true,fontSize=fontSize or 13,text=C.text,tooltip=false})
+    b:SetScript("OnClick",fn);return b
+end
 -- One bounded, lazily constructed extension of the existing statistics page.
-local function CreateInsights(parent,owner,changed,wheel,viewport)
-    local function BronzePanel(p,outer)
+local function CreateInsights(parent,owner,changed,wheel,viewport,design)
+    local function BronzePanel(p,outer,accent)
+        if design then return design.Surface(p,outer and "major" or "card",accent) end
         local panel=CreateFrame("Frame",nil,p)
         local skin=S.Skin(panel,outer and C.window or C.body,{corner=outer and 12 or 9,
             edge=C.gold,light=C.goldDim,dark=C.window,shine=outer and .29 or .37,shade=.28,rim=.9})
@@ -75,10 +128,10 @@ local function CreateInsights(parent,owner,changed,wheel,viewport)
     }
     if ns.Tooltips then ns.Tooltips.Bind(help,function()local words={};for i,v in ipairs(descriptions)do words[i]=L(v)end;return {title=L("Performance Insights"),detail=table.concat(words,"\n\n"),outsideWindow=true}end) end
     for i,label in ipairs(tileTitles)do
-        local p,skin=BronzePanel(f);p.title=Text(p,14,C.pale);p.title:SetText(L(label))
+        local p,skin=BronzePanel(f,false,i);p.title=Text(p,design and 15 or 14,C.pale);p.title:SetText(L(label))
         entranceCards[i]={frame=p,skin=skin}
         p.icon=p:CreateTexture(nil,"ARTWORK");U.PaintIcon(p.icon,({6,1,2,3})[i])
-        p.value=Text(p,29,C.pale);p.sub=Text(p,12,C.muted)
+        p.value=Text(p,design and 31 or 29,C.pale);p.sub=Text(p,12,C.muted)
         tiles[i]=p
     end
     -- Only the four headline cards reveal; charts, rows and controls stay fixed.
@@ -90,7 +143,7 @@ local function CreateInsights(parent,owner,changed,wheel,viewport)
     end
     local match={}
     for i,label in ipairs({"Strongest matchup","Most challenging matchup"})do
-        local p=BronzePanel(f);p.title=Text(p,13,C.pale,"CENTER");p.title:SetText(L(label))
+        local p=BronzePanel(f,false,i==1 and 1 or 2);p.title=Text(p,design and 14 or 13,C.pale,"CENTER");p.title:SetText(L(label))
         p.icon=p:CreateTexture(nil,"ARTWORK");p.name=Text(p,19,C.text,"CENTER")
         p.detail=Text(p,12,C.muted,"CENTER");match[i]=p
     end
@@ -102,13 +155,13 @@ local function CreateInsights(parent,owner,changed,wheel,viewport)
     local recent=Text(chart,10,C.muted,"RIGHT");recent:SetText(L("Recent"))
     local grids,axis,segments,dots,areas={},{},{},{},{}
     for i=1,5 do
-        grids[i]=chart:CreateTexture(nil,"ARTWORK");grids[i]:SetColorTexture(.38,.29,.18,.55)
+        grids[i]=chart:CreateTexture(nil,"ARTWORK");grids[i]:SetColorTexture(.38,.29,.18,design and .40 or .55)
         axis[i]=Text(chart,10,C.muted,"RIGHT")
     end
     for i=1,48 do
         segments[i]=chart:CreateTexture(nil,"ARTWORK",nil,2);segments[i]:SetColorTexture(.94,.69,.32,1)
         dots[i]=chart:CreateTexture(nil,"OVERLAY");dots[i]:SetColorTexture(1,.79,.42,1)
-        areas[i]=chart:CreateTexture(nil,"BACKGROUND");areas[i]:SetColorTexture(.62,.36,.10,.15)
+        areas[i]=chart:CreateTexture(nil,design and "ARTWORK" or "BACKGROUND",nil,0);areas[i]:SetColorTexture(.62,.36,.10,.15)
     end
     local lengthTitle=Text(f,12,C.pale);lengthTitle:SetText(L("Win rate by duel duration"))
     local bands={}
@@ -236,7 +289,7 @@ local function CreateInsights(parent,owner,changed,wheel,viewport)
     return f
 end
 
-function U.Create(parent,changed,openProfile)
+function U.Create(parent,changed,openProfile,design)
     local viewport=CreateFrame("ScrollFrame",nil,parent);viewport:Hide()
     local f=CreateFrame("Frame",nil,viewport);f:SetSize(1,1);viewport:SetScrollChild(f)
     local offset,contentHeight,bar=0,1,nil
@@ -249,24 +302,32 @@ function U.Create(parent,changed,openProfile)
     bar=ns.Widgets.ScrollBar(viewport,function()return viewport:GetHeight(),contentHeight,offset end,Offset,{})
     viewport.Content=f
     function viewport.ContentWidth(w)return math.max(1,w-18) end
-    local hero=Panel(f);local portrait=hero:CreateTexture(nil,"ARTWORK")
-    local name=Text(hero,22,C.pale);local identity=Text(hero,13,C.text)
+    local function Surface(parent,kind,accent)if design then return design.Surface(parent,kind,accent) end;return Panel(parent) end
+    local function Action(parent,label,fn)if design then return design.Action(parent,label,fn,13) end;return Button(parent,label,fn) end
+    local hero=Surface(f,"header");local portrait=hero:CreateTexture(nil,"ARTWORK")
+    local portraitFrame
+    if design then
+        portraitFrame=CreateFrame("Frame",nil,hero);portraitFrame:EnableMouse(false)
+        S.Plate(portraitFrame,"profilePortrait",{corner=9,center=false,layer="OVERLAY",sublevel=2})
+    end
+    local name=Text(hero,design and 27 or 22,C.pale);local identity=Text(hero,design and 14 or 13,C.text)
     local crest=hero:CreateTexture(nil,"ARTWORK")
-    local heading=Text(f,17,C.pale);local mark=f:CreateTexture(nil,"ARTWORK")
+    local recordsHeader=design and Surface(f,"header")
+    local heading=Text(recordsHeader or f,design and 20 or 17,C.pale);local mark=(recordsHeader or f):CreateTexture(nil,"ARTWORK")
     U.PaintIcon(mark,1)
     local filters,buttons={"All Duels","Ranked","Unranked"},{}
     local selected="All Duels"
     local rivalryY=0
     local jumpRival=false
-    local rival=ns.RivalriesUI.Create(f,changed,openProfile,Wheel)
-    local matchups=ns.ClassMatchupsUI.Create(f,changed,Wheel)
-    local insights=CreateInsights(f,parent,changed,Wheel,viewport)
+    local rival=ns.RivalriesUI.Create(f,changed,openProfile,Wheel,design)
+    local matchups=ns.ClassMatchupsUI.Create(f,changed,Wheel,design)
+    local insights=CreateInsights(f,parent,changed,Wheel,viewport,design)
     for i,filter in ipairs(filters) do
         local key=filter
-        buttons[i]=Button(f,key,function()selected=key;rival.Reset();matchups.Reset();changed()end)
+        buttons[i]=Action(f,key,function()selected=key;rival.Reset();matchups.Reset();changed()end)
         buttons[i]:EnableMouseWheel(true);buttons[i]:SetScript("OnMouseWheel",Wheel)
     end
-    local toggle=Button(f,"Rivalries",function()
+    local toggle=Action(f,"Rivalries",function()
         Offset(rivalryY)
         if viewport.discoveryLocal and ns.Feedback and ns.Feedback.Acknowledge then ns.Feedback.Acknowledge("profile-rivalries-v1") end
     end)
@@ -274,10 +335,10 @@ function U.Create(parent,changed,openProfile)
     local hint=Text(f,11,C.muted,"CENTER")
     local rows={}
     for i,def in ipairs(ns.PersonalRecords.Rows) do
-        local row=Panel(f);row.icon=row:CreateTexture(nil,"ARTWORK");U.PaintIcon(row.icon,i)
-        row.name=Text(row,14,C.pale);row.name:SetText(L(def.label))
+        local row=Surface(f,"card");row.icon=row:CreateTexture(nil,"ARTWORK");U.PaintIcon(row.icon,i)
+        row.name=Text(row,design and 16 or 14,C.pale);row.name:SetText(L(def.label))
         row.desc=Text(row,11,C.text);row.desc:SetWordWrap(true);row.desc:SetText(L(def.description))
-        row.value=Text(row,22,C.pale,"RIGHT");rows[i]=row
+        row.value=Text(row,design and 25 or 22,C.pale,"RIGHT");rows[i]=row
     end
     function viewport.Reset()selected="All Duels";jumpRival=false;rival.Reset();matchups.Reset();insights.Reset();Offset(0) end
     function viewport.SelectRival(id)
@@ -289,6 +350,7 @@ function U.Create(parent,changed,openProfile)
         local w=viewport.ContentWidth(viewport:GetWidth())
         f:SetWidth(w)
         Place(hero,f,0,0,w,62);Place(portrait,hero,9,8,46,46)
+        if portraitFrame then Place(portraitFrame,hero,7,6,50,50) end
         Place(name,hero,65,5,w-135,28);Place(identity,hero,65,34,w-135,22)
         Place(crest,hero,w-65,2,58,58)
         name:SetText(info and (info.name or info.fullName) or L("Unknown player"))
@@ -301,13 +363,15 @@ function U.Create(parent,changed,openProfile)
         local insightHeight=insights.Paint(data,selected,w)
         Place(insights,f,0,144,w,insightHeight)
         local headerY=144+insightHeight+12
-        Place(mark,f,0,headerY+1,28,28);Place(heading,f,34,headerY,195,30)
+        if recordsHeader then Place(recordsHeader,f,0,headerY,w,32) end
+        Place(mark,f,design and 8 or 0,headerY+1,28,28);Place(heading,f,design and 42 or 34,headerY,design and 187 or 195,30)
         heading:SetText(L("Personal Records"))
         local toggleW=math.min(190,w*.26)
         local filterW=math.min(92,math.floor((w-toggleW-235)/3))
         for i,b in ipairs(buttons) do
             Place(b,f,w-toggleW-12-3*filterW+(i-1)*filterW,headerY+2,filterW-4,26)
-            b:SetAlpha(filters[i]==selected and 1 or .72);b:Show()
+            if design and b.plate then b.plate:SetStyle(filters[i]==selected and "profileTabOn" or "profileTabOff");b:SetAlpha(1)
+            else b:SetAlpha(filters[i]==selected and 1 or .72) end;b:Show()
         end
         toggle.label:SetText(L("Rivalries"))
         Place(toggle,f,w-toggleW,headerY+2,toggleW,26)

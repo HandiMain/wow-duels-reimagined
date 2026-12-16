@@ -53,18 +53,21 @@ local function Hit(parent,fn,wheel)
     b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel)
     return b
 end
-function U.Create(parent,changed,openProfile,wheel)
+function U.Create(parent,changed,openProfile,wheel,design)
     local f=CreateFrame("Frame",nil,parent)
-    local title=Text(f,20,C.pale);title:SetText(L("Rivalries"))
-    local mark=f:CreateTexture(nil,"ARTWORK");Icon(mark,1)
-    local subtitle=Text(f,11,C.muted,"RIGHT");subtitle:SetText(L("Highlights require 5 recorded encounters"))
+    local function Surface(p,kind,accent)if design then return design.Surface(p,kind,accent) end;return Panel(p) end
+    local function Action(p,label,fn)if design then return design.Action(p,label,fn,13) end;return Button(p,label,fn) end
+    local header=design and Surface(f,"header")
+    local title=Text(header or f,20,C.pale);title:SetText(L("Rivalries"))
+    local mark=(header or f):CreateTexture(nil,"ARTWORK");Icon(mark,1)
+    local subtitle=Text(header or f,11,C.muted,"RIGHT");subtitle:SetText(L("Highlights require 5 recorded encounters"))
     local selected,sort,page,historyPage=nil,"Most duels",1,1
     local model,data,requested
     local pageSize,historySize=6,5
     local cards={}
     for i,def in ipairs({{"greatest","Greatest Rival",1},{"nemesis","Nemesis",7},{"dominant","Dominant Rivalry",6}}) do
-        local p=Panel(f);p.icon=p:CreateTexture(nil,"ARTWORK");Icon(p.icon,def[3])
-        p.title=Text(p,13,C.pale);p.title:SetText(L(def[2]));p.name=Text(p,16,C.text);p.detail=Text(p,12,C.muted)
+        local p=Surface(f,"card",({1,2,1})[i]);p.icon=p:CreateTexture(nil,"ARTWORK");Icon(p.icon,def[3])
+        p.title=Text(p,13,C.pale);p.title:SetText(L(def[2]));p.name=Text(p,design and 18 or 16,C.text);p.detail=Text(p,12,C.muted)
         p.key=def[1]
         p.hit=Hit(p,function()
             if p.item then
@@ -76,48 +79,53 @@ function U.Create(parent,changed,openProfile,wheel)
         end,wheel)
         cards[i]=p
     end
-    local sortButton=Button(f,"Most duels",function()
+    local sortButton=Action(f,"Most duels",function()
         sort=sort=="Most duels" and "Win rate" or sort=="Win rate" and "Name" or "Most duels";page=1;changed()
     end)
     local hint=Text(f,12,C.muted)
+    local columns=design and Surface(f,"row")
     local headers={}
-    for i,label in ipairs({"Rival","Duels","W / L","Win rate","Last 5"}) do headers[i]=Text(f,11,C.pale,i==1 and "LEFT" or "CENTER");headers[i]:SetText(L(label)) end
+    for i,label in ipairs({"Rival","Duels","W / L","Win rate","Last 5"}) do headers[i]=Text(columns or f,design and 12 or 11,C.pale,i==1 and "LEFT" or "CENTER");headers[i]:SetText(L(label)) end
     local rows={}
     for i=1,pageSize do
-        local r=Panel(f);r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,14,C.pale);r.class=Text(r,11,C.muted)
+        local r=Surface(f,"row");r.icon=r:CreateTexture(nil,"ARTWORK");r.name=Text(r,14,C.pale);r.class=Text(r,11,C.muted)
         r.total=Text(r,14,C.text,"CENTER");r.wl=Text(r,14,C.text,"CENTER");r.rate=Text(r,14,C.text,"CENTER")
         r.last={}
         for j=1,5 do
-            local cell=Panel(r);cell.label=Text(cell,12,C.text,"CENTER");r.last[j]=cell
+            local cell=Surface(r,"row");cell.label=Text(cell,12,C.text,"CENTER");r.last[j]=cell
+        end
+        if design then
+            r.selectedFill=r:CreateTexture(nil,"BACKGROUND",nil,4);r.selectedFill:SetColorTexture(.30,.19,.07,.45)
+            r.selectedFill:SetPoint("TOPLEFT",r,"TOPLEFT",4,-4);r.selectedFill:SetPoint("BOTTOMRIGHT",r,"BOTTOMRIGHT",-4,4);r.selectedFill:Hide()
         end
         r.selectedMark=r:CreateTexture(nil,"OVERLAY");r.selectedMark:SetColorTexture(1,.69,.25,1)
         r.hit=Hit(r,function()if r.item then selected=r.item.id;historyPage=1;changed()end end,wheel)
         rows[i]=r
     end
-    local previous=Button(f,"Previous",function()page=math.max(1,page-1);changed()end)
-    local nextPage=Button(f,"Next",function()page=page+1;changed()end)
+    local previous=Action(f,"Previous",function()page=math.max(1,page-1);changed()end)
+    local nextPage=Action(f,"Next",function()page=page+1;changed()end)
     local pageText=Text(f,12,C.muted,"CENTER")
-    local detail=Panel(f)
+    local detail=Surface(f,"major")
     local detailTitle=Text(detail,18,C.pale)
     local detailInfo=Text(detail,12,C.text)
     detail.narrativeText=Text(detail,12,C.text);detail.narrativeText:SetWordWrap(true)
     local detailIcon=detail:CreateTexture(nil,"ARTWORK")
-    local profileButton=Button(detail,"View Profile",function()
+    local profileButton=Action(detail,"View Profile",function()
         if selected and model and model.byId[selected] and openProfile then openProfile(selected) end
     end)
     local profileHint=Text(detail,11,C.muted,"RIGHT")
     local streaks={}
     for i,label in ipairs({"Current streak","Longest win streak","Longest loss streak"}) do
-        local p=Panel(detail);p.title=Text(p,11,C.muted,"CENTER");p.title:SetText(L(label));p.value=Text(p,18,C.pale,"CENTER");streaks[i]=p
+        local p=Surface(detail,"card");p.title=Text(p,11,C.muted,"CENTER");p.title:SetText(L(label));p.value=Text(p,18,C.pale,"CENTER");streaks[i]=p
     end
     local recentTitle=Text(detail,15,C.pale);recentTitle:SetText(L("Recent Encounters"))
     local encounters={}
     for i=1,historySize do
-        local r=Panel(detail);r.icon=r:CreateTexture(nil,"ARTWORK");Icon(r.icon,1)
+        local r=Surface(detail,"row");r.icon=r:CreateTexture(nil,"ARTWORK");Icon(r.icon,1)
         r.outcome=Text(r,14,C.text);r.date=Text(r,11,C.muted);r.duration=Text(r,12,C.pale,"RIGHT");r.mode=Text(r,11,C.muted,"RIGHT");encounters[i]=r
     end
-    local hp=Button(detail,"Previous",function()historyPage=math.max(1,historyPage-1);changed()end)
-    local hn=Button(detail,"Next",function()historyPage=historyPage+1;changed()end)
+    local hp=Action(detail,"Previous",function()historyPage=math.max(1,historyPage-1);changed()end)
+    local hn=Action(detail,"Next",function()historyPage=historyPage+1;changed()end)
     local ht=Text(detail,12,C.muted,"CENTER")
     local function WheelForward(b) b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel) end
     for _,b in ipairs({sortButton,previous,nextPage,profileButton,hp,hn}) do WheelForward(b) end
@@ -136,7 +144,8 @@ function U.Create(parent,changed,openProfile,wheel)
         end
         local pages=math.max(1,math.ceil(#sorted/pageSize));page=math.max(1,math.min(page,pages))
         if not selected or not model.byId[selected] then selected=sorted[1] and sorted[1].id;historyPage=1 end
-        Place(mark,f,0,1,29,29);Place(title,f,36,0,170,32);Place(subtitle,f,210,0,w-210,32);Fit(subtitle,w-210,32)
+        if header then Place(header,f,0,0,w,32) end
+        Place(mark,f,design and 8 or 0,1,29,29);Place(title,f,design and 44 or 36,0,170,32);Place(subtitle,f,design and 218 or 210,0,w-(design and 226 or 210),32);Fit(subtitle,w-(design and 226 or 210),32)
         local cardW=math.floor((w-16)/3)
         for i,p in ipairs(cards) do
             local x=(i-1)*(cardW+8);local cw=i==3 and w-x or cardW
@@ -152,6 +161,7 @@ function U.Create(parent,changed,openProfile,wheel)
         Place(hint,f,0,130,w-134,26)
         hint:SetText(d.scope=="SIMULATED" and F("LOCAL TEST — %s",L(model.reason or "no rivalry data saved")) or L(model.reason or "Select a rival to view head-to-head history"))
         Fit(hint,w-134,26)
+        if columns then Place(columns,f,0,158,w,23) end
         local xs={0,.35,.46,.60,.73};local ws={.35,.11,.14,.13,.27}
         for i,h in ipairs(headers) do Place(h,f,w*xs[i]+(i==1 and 8 or 0),161,w*ws[i]-(i==1 and 8 or 0),19) end
         local y=183
@@ -173,6 +183,7 @@ function U.Create(parent,changed,openProfile,wheel)
                     c.label:SetTextColor(unpack(match and match.outcome=="won" and GREEN or RED))
                 end
                 Place(r.selectedMark,r,0,4,3,34);r.selectedMark:SetShown(item.id==selected)
+                if r.selectedFill then r.selectedFill:SetShown(item.id==selected) end
             end
         end
         if #sorted==0 then y=y+22 end

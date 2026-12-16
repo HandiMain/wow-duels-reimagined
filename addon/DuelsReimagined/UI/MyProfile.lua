@@ -546,7 +546,7 @@ function P.Render(page,d)
     if available then
         if selected=="Overview" and not v.overview then v.overview=BuildOverview(v)
         elseif selected=="Statistics" and not v.statistics then
-            v.statistics=ns.PersonalRecordsUI.Create(v.body,Refresh,function(id)return U.OpenContextProfile(id)end)
+            v.statistics=ns.PersonalRecordsUI.Create(v.body,Refresh,function(id)return U.OpenContextProfile(id)end,ns.PersonalRecordsUI.ProfileSkin)
             v.statisticsMetrics=Metrics(v.statistics.Content,true)
         elseif selected=="Career" and not v.career then v.career=BuildCareer(v)
         elseif selected=="Challenges" and not v.challenges then v.challenges=ns.ChallengesUI.Create(v.body)
