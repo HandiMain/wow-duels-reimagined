@@ -787,8 +787,21 @@ local function HoldResult(data,seconds)
     data.exiting=false
     local t=Now();data.holdUntil=t and t+seconds or nil
     Arm(seconds,function()
+        local now=Now()
+        -- A confirmed combat result may still be waiting for readable state.
+        -- Keep the existing card only until its bounded camera deadline.
+        -- Fade the original cue at its ordinary hold boundary, never replay it.
+        if current==data and data.cameraAwaitingCombat and data.cameraStartUntil
+            and now and now<data.cameraStartUntil then
+            FadeResultSound(data)
+            HoldResult(data,data.cameraStartUntil-now)
+            return
+        end
         data.exiting=true
-        if data.cameraAwaitingCombat then R.TraceCamera("wait_cancelled",data) end
+        if data.cameraAwaitingCombat then
+            R.TraceCamera(now and data.cameraStartUntil and now>=data.cameraStartUntil and "grace_expired" or "wait_cancelled",data)
+            if not camera.active then camera.status="blocked" end
+        end
         data.cameraGraceUntil=nil;data.cameraAwaitingCombat=nil
         CancelCombatRetry();SyncMovementEvents()
         FadeResultSound(data)
@@ -873,11 +886,10 @@ local function Show(data)
     return true,data.worldPreview and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
 end
 -- Idle moving results and previews retain their existing grace. Ordinary
--- confirmed knockouts in lockdown show immediately; their camera can only
--- start within the same short freshness window.
+-- confirmed knockouts in lockdown show immediately. Their camera may wait
+-- for readable combat release, but only within the absolute live result limit.
 local CAMERA_GRACE=1.5
 local RESULT_DEFER_LIMIT=5
--- Duel combat may linger after a confirmed knockout; never start the camera late.
 local LIVE_COMBAT_DEFER_LIMIT=12
 local function PendingValid(data)
     if not S.Get("duelResultVisual") or not ns.Client.IsSupported()
@@ -910,6 +922,7 @@ local function ResolvePending(regen)
     if data.cameraGraceUntil then
         if not WantsCamera(data) or t>=data.cameraGraceUntil then
             R.TraceCamera(t>=data.cameraGraceUntil and "grace_expired" or "wait_cancelled",data)
+            if not camera.active then camera.status="blocked" end
             data.cameraGraceUntil=nil;data.cameraDelayed=true;SyncMovementEvents()
         elseif CameraSafe() then
             data.cameraGraceUntil=nil
@@ -938,7 +951,7 @@ local function PresentOrDefer(data)
         and (data.outcome=="won" or data.outcome=="lost") and Read(InCombatLockdown)==true then
         data.combatBanner=true
         local t=Now()
-        data.cameraStartUntil=t and math.min(t,data.endedAt or t)+CAMERA_GRACE or nil
+        data.cameraStartUntil=t and math.min(t,data.endedAt or t)+LIVE_COMBAT_DEFER_LIMIT or nil
         data.cameraAwaitingCombat=wants and t~=nil and t<data.cameraStartUntil or false
         local accepted,why,started=Show(data)
         if accepted then ResolveVisibleCombat(false) end
@@ -967,9 +980,9 @@ local function PresentOrDefer(data)
     Arm(data.presentationUntil-t,ResolvePending)
     return true
 end
--- Acquire the camera only within the original short result grace, not
--- several seconds later when a losing player's combat flag finally clears.
--- The visual hold and meter delivery remain independent of this deadline.
+-- A confirmed visible knockout may acquire the camera once, within the
+-- absolute combat-release window. The short stationary grace begins at
+-- readable idle; never extend the original absolute deadline.
 ResolveVisibleCombat=function(regen)
     local data=current
     if not data or data.exiting or not (data.combatBanner or data.cameraAwaitingCombat or data.cameraGraceUntil) then return end
@@ -988,12 +1001,19 @@ ResolveVisibleCombat=function(regen)
         end
     end
     local idle=Idle()
-    if idle and data.combatBanner then
+    local released=idle and data.combatBanner
+    if released then
         data.combatBanner=nil
+        if data.cameraAwaitingCombat and data.cameraStartUntil then
+            data.cameraStartUntil=math.min(data.cameraStartUntil,t+CAMERA_GRACE)
+        end
         if data.meterCollecting then HoldResult(data,7.5) end
     end
     if not data.cameraAwaitingCombat or not WantsCamera(data) or not data.cameraStartUntil or t>=data.cameraStartUntil then
-        if data.cameraAwaitingCombat then R.TraceCamera(data.cameraStartUntil and t>=data.cameraStartUntil and "grace_expired" or "wait_cancelled",data) end
+        if data.cameraAwaitingCombat then
+            R.TraceCamera(data.cameraStartUntil and t>=data.cameraStartUntil and "grace_expired" or "wait_cancelled",data)
+            if not camera.active then camera.status="blocked" end
+        end
         data.cameraAwaitingCombat=nil;data.cameraGraceUntil=nil
         CancelCombatRetry();SyncMovementEvents()
         -- Meter hold needs the same one-shot early-regen retry even if
@@ -1007,6 +1027,7 @@ ResolveVisibleCombat=function(regen)
     if CameraSafe(nil,nil,residual) then
         data.cameraAwaitingCombat=nil;data.cameraGraceUntil=nil;CancelCombatRetry()
         local started=StartCamera(data)
+        if not started and not camera.active then camera.status="blocked" end
         SyncMovementEvents()
         if started and data.holdUntil and data.holdUntil<t+5.3 then HoldResult(data,5.3) end
         if regen and not idle and data.combatBanner and not data.combatRetried then
@@ -1023,7 +1044,7 @@ ResolveVisibleCombat=function(regen)
     local remaining=data.cameraStartUntil-t
     if regen and not data.combatRetried and not idle then
         data.combatRetried=true;Wake(math.min(.15,remaining))
-    elseif not combatRetry then Wake(remaining) end
+    elseif released or not combatRetry then Wake(remaining) end
 end
 local function CaptureDuration(s)
     local a=s.active
@@ -1075,6 +1096,7 @@ local function Receive(s)
     if not l or not Number(l.id) or l.id<=lastSeen then return end
     lastSeen=l.id
     camera.trace={};camera.traceCycle=nil;camera.traceLast=nil;camera.traceSeq=0
+    if not camera.active then camera.status="idle" end
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
     -- Series results are shown only after the Showdown engine confirms both observations.
@@ -1216,7 +1238,7 @@ function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
     local movement=0;for _ in pairs(movementEvents)do movement=movement+1 end
     return {movementEvents=movement,combatFlagEvents=combatFlagEvent and 1 or 0,subscriptions=unsubscribe and 1 or 0,timers=(timer and 1 or 0)+(combatRetry and 1 or 0),cameraActive=camera.active,cameraStatus=camera.status,
-        cameraQueued=(pending~=nil and pending.cameraGraceUntil~=nil) or (current~=nil and current.cameraGraceUntil~=nil),presentationStatus=presentationStatus}
+        cameraQueued=(pending~=nil and (pending.cameraGraceUntil~=nil or pending.cameraAwaitingCombat==true)) or (current~=nil and (current.cameraGraceUntil~=nil or current.cameraAwaitingCombat==true)),presentationStatus=presentationStatus}
 end
 events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
