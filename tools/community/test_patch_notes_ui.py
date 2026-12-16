@@ -45,6 +45,12 @@ class PatchNotesUITests(unittest.TestCase):
         self.assertIn('PlaceArt(item.image,item.imageFade',page)
         self.assertIn('SetGlyph(item.glyph,entry.glyph or featureGlyphs[entry.target])',page)
         self.assertIn('local arrow=Chevron(f)',page)
+        self.assertIn('top:SetStartPoint("CENTER",f,-4,8)',page)
+        self.assertIn('a.fit=="contain"',page)
+        if "X-DR-Channel: beta" in load("DuelsReimagined.toc"):
+            self.assertEqual(len(paths),7)
+            for path in paths:
+                self.assertTrue(path.startswith(r"Artwork\\PatchNotes\\1.0.0\\"),path)
         self.assertIn('local leftJewel,rightJewel=Jewel(f),Jewel(f)',page)
         self.assertIn('local glyph=Glyph(b,key)',page)
         self.assertIn("Search.Open(item)",page)

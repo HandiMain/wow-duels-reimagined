@@ -71,8 +71,13 @@ local function Fade(parent,reverse)
     return t
 end
 local function PlaceArt(t,fade,parent,x,y,w,h,reverse)
-    Box(t,parent,x,y,w,h)
     local a=t.patchArt
+    if a and a.fit=="contain" and a.aspect and w>0 and h>0 then
+        local actualH=math.min(h,w/a.aspect)
+        local actualW=actualH*a.aspect
+        x,y,w,h=x+(w-actualW)/2,y+(h-actualH)/2,actualW,actualH
+    end
+    Box(t,parent,x,y,w,h)
     if a and a.aspect and w>0 and h>0 then
         local u,v,s,e=unpack(a.uv or {0,1,0,1})
         local dest=w/h
@@ -95,12 +100,11 @@ local function Jewel(parent)
 end
 local function Chevron(parent)
     local f=CreateFrame("Frame",nil,parent);f:SetSize(24,24);f:EnableMouse(false)
-    local top=f:CreateTexture(nil,"ARTWORK")
-    if top.SetRotation then
-        local bottom=f:CreateTexture(nil,"ARTWORK")
-        for _,t in ipairs({top,bottom})do t:SetColorTexture(unpack(C.gold));t:SetSize(12,2.6)end
-        top:SetPoint("CENTER",f,"CENTER",0,3.8);top:SetRotation(-math.pi/4)
-        bottom:SetPoint("CENTER",f,"CENTER",0,-3.8);bottom:SetRotation(math.pi/4)
+    if f.CreateLine then
+        local top,bottom=f:CreateLine(nil,"ARTWORK"),f:CreateLine(nil,"ARTWORK")
+        for _,line in ipairs({top,bottom})do line:SetColorTexture(C.gold[1],C.gold[2],C.gold[3],1);line:SetThickness(2.6)end
+        top:SetStartPoint("CENTER",f,-4,8);top:SetEndPoint("CENTER",f,4,0)
+        bottom:SetStartPoint("CENTER",f,4,0);bottom:SetEndPoint("CENTER",f,-4,-8)
     else
         local label=S.Text(f,">",24,C.gold);label:SetAllPoints(f);label:SetJustifyH("CENTER")
     end
