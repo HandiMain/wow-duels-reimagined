@@ -30,6 +30,7 @@ Player-facing changes only. This is the permanent release ledger, not proof of l
 - Redesigned Patch Notes launch preview with the shared Options version rail, illustrated feature grid, optional change rows, and Handbook/Options shortcuts. Version-owned artwork catalogue and archive rule; final custom artwork installation and live testing pending.
 
 ### Fixed
+- Refined Patch Notes launch presentation: gold rims, title wrapping, feathered artwork edges, shared feature and shortcut icons, and decorative dividers. Custom launch images still require installation before final visual approval.
 - Companion no longer relocates when the main addon window opens; neutral/default crest and numbered empty showcase slots.
 - Scoped input, geometry, storage, lifecycle and resource fixes documented in subsystem records; do not imply all historical bugs are resolved.
 

@@ -43,16 +43,89 @@ local function Fit(t,parent,x,y,w,h,wrap)
     S.ConstrainText(t,math.max(1,w),math.max(1,h),9,wrap==true)
 end
 local function Skin(f)
-    S.Skin(f,{.055,.042,.038,1},{corner=11,edge=C.goldDim,shine=.09,shade=.06,rim=.9})
+    S.Skin(f,{.055,.042,.038,1},{corner=11,edge=C.gold,light={.23,.10,.045,1},shine=.18,shade=.10,rim=.94})
 end
 local function Art(parent)
-    local t=parent:CreateTexture(nil,"ARTWORK",nil,1)
+    -- Pictures stay below the single gold rim; they cannot paint over corners.
+    local t=parent:CreateTexture(nil,"BACKGROUND",nil,4)
     if ns.Chrome and ns.Chrome.Sharp then ns.Chrome.Sharp(t)end
     return t
 end
 local function PaintArt(t,art)
+    t.patchArt=art
     if not art or not art.path then t:Hide();t:SetTexture(nil);return end
-    t:SetTexture(media..art.path);t:SetTexCoord(unpack(art.uv or {0,1,0,1}));t:Show()
+    t:SetTexture(media..art.path);t:SetTexCoord(unpack(art.uv or {0,1,0,1}))
+    t:SetAlpha(art.alpha or 1);t:Show()
+end
+-- Feather the native artwork into the same dark ground on both clients.
+-- The approved custom PNGs also contain their own alpha transitions, so
+-- the artwork remains legible even if a client lacks gradient support.
+local function Fade(parent,reverse)
+    local t=parent:CreateTexture(nil,"BACKGROUND",nil,5)
+    if t.SetGradient and CreateColor then
+        local clear=CreateColor(.055,.042,.038,0)
+        local solid=CreateColor(.055,.042,.038,1)
+        t:SetColorTexture(1,1,1,1)
+        t:SetGradient("HORIZONTAL",reverse and solid or clear,reverse and clear or solid)
+    else t:Hide() end
+    return t
+end
+local function PlaceArt(t,fade,parent,x,y,w,h,reverse)
+    Box(t,parent,x,y,w,h)
+    local a=t.patchArt
+    if a and a.aspect and w>0 and h>0 then
+        local u,v,s,e=unpack(a.uv or {0,1,0,1})
+        local dest=w/h
+        if dest<a.aspect then
+            local trim=(v-u)*(1-dest/a.aspect)/2;u,v=u+trim,v-trim
+        elseif dest>a.aspect then
+            local trim=(e-s)*(1-a.aspect/dest)/2;s,e=s+trim,e-trim
+        end
+        t:SetTexCoord(u,v,s,e)
+    end
+    if fade then
+        local fw=math.max(1,math.floor(w*(reverse and .40 or .30)))
+        Box(fade,parent,reverse and x or x+w-fw,y,fw,h)
+    end
+end
+local function Jewel(parent)
+    local t=parent:CreateTexture(nil,"ARTWORK",nil,3)
+    t:SetTexture(media.."Skin\\DuelCornerJewel.tga");t:SetSize(15,15)
+    return t
+end
+local function Chevron(parent)
+    local f=CreateFrame("Frame",nil,parent);f:SetSize(24,24);f:EnableMouse(false)
+    local top=f:CreateTexture(nil,"ARTWORK")
+    if top.SetRotation then
+        local bottom=f:CreateTexture(nil,"ARTWORK")
+        for _,t in ipairs({top,bottom})do t:SetColorTexture(unpack(C.gold));t:SetSize(12,2.6)end
+        top:SetPoint("CENTER",f,"CENTER",0,3.8);top:SetRotation(-math.pi/4)
+        bottom:SetPoint("CENTER",f,"CENTER",0,-3.8);bottom:SetRotation(math.pi/4)
+    else
+        local label=S.Text(f,">",24,C.gold);label:SetAllPoints(f);label:SetJustifyH("CENTER")
+    end
+    return f
+end
+local featureGlyphs={
+    ["page:hall:overview"]="addonstatus",["page:profile:profile"]="achievements",
+    ["page:review:combat-review"]="leaderboard",["page:tournaments:overview"]="wargames",
+}
+local function Glyph(parent,key)
+    local t=parent:CreateTexture(nil,"ARTWORK",nil,3)
+    local ok,aspect=S.RecordsPageGlyph(t,key)
+    if not ok then S.RecordsPageGlyph(t,"patchnotes");aspect=1 end
+    t.glyphAspect=aspect or 1
+    return t
+end
+local function SetGlyph(t,key)
+    local ok,aspect=S.RecordsPageGlyph(t,key or "patchnotes")
+    if not ok then ok,aspect=S.RecordsPageGlyph(t,"patchnotes")end
+    t.glyphAspect=aspect or 1
+end
+local function PlaceGlyph(t,parent,x,y,size)
+    local a=t.glyphAspect or 1
+    local h=math.min(size,size/a)
+    Box(t,parent,x+(size-h*a)/2,y+(size-h)/2,h*a,h)
 end
 local function Icon(parent,symbol,size)
     local t=parent:CreateTexture(nil,"ARTWORK",nil,3)
@@ -91,8 +164,11 @@ local function Section(parent,source)
     f.label=Bind(Text(f,18,C.gold,"CENTER"),source);f.label:SetText(Tr(source))
     f.left=S.Fill(f,C.goldDim,"ARTWORK");f.right=S.Fill(f,C.goldDim,"ARTWORK")
     f.left:ClearAllPoints();f.right:ClearAllPoints()
-    f.left:SetPoint("LEFT",f,"LEFT",10,0);f.left:SetPoint("RIGHT",f.label,"LEFT",-8,0);f.left:SetHeight(1)
-    f.right:SetPoint("LEFT",f.label,"RIGHT",8,0);f.right:SetPoint("RIGHT",f,"RIGHT",-10,0);f.right:SetHeight(1)
+    local leftJewel,rightJewel=Jewel(f),Jewel(f)
+    leftJewel:SetPoint("RIGHT",f.label,"LEFT",-7,0)
+    rightJewel:SetPoint("LEFT",f.label,"RIGHT",7,0)
+    f.left:SetPoint("LEFT",f,"LEFT",10,0);f.left:SetPoint("RIGHT",leftJewel,"CENTER");f.left:SetHeight(2)
+    f.right:SetPoint("LEFT",rightJewel,"CENTER");f.right:SetPoint("RIGHT",f,"RIGHT",-10,0);f.right:SetHeight(2)
     return f
 end
 local function BuildPage()
@@ -137,7 +213,8 @@ local function BuildPage()
     local scroll,canvas,Clamp=Scroller(root)
     local banner=CreateFrame("Frame",nil,canvas);Skin(banner)
     local left,right=Art(banner),Art(banner)
-    local title=S.Text(banner,"",28,C.pale,nil,"display")
+    local leftFade,rightFade=Fade(banner,false),Fade(banner,true)
+    local title=S.Text(banner,"",34,C.pale,nil,"display")
     title:SetJustifyH("LEFT");title:SetJustifyV("MIDDLE")
     local badgePlate=CreateFrame("Frame",nil,banner)
     S.Skin(badgePlate,{.20,.103,.015,1},{corner=7,edge=C.gold,shine=.18,shade=.10,rim=.9})
@@ -155,10 +232,12 @@ local function BuildPage()
         local f=CreateFrame("Button",nil,parent);Skin(f)
         f:RegisterForClicks("LeftButtonUp")
         local image=illustrated and Art(f) or Icon(f,"scroll",36)
-        local label=Text(f,illustrated and 19 or 16,C.pale)
+        local imageFade=illustrated and Fade(f,false) or nil
+        local glyph=illustrated and Glyph(f,"patchnotes") or nil
+        local label=Text(f,illustrated and 21 or 16,C.pale)
         local desc=Text(f,illustrated and 14 or 12,C.text)
         local category=not illustrated and Text(f,10,C.gold) or nil
-        local arrow=Text(f,22,C.gold,"CENTER");arrow:SetText("›")
+        local arrow=Chevron(f)
         local hover=S.FeedbackOverlay(f,{corner=10,inset=2,fill=C.gold,edge=C.goldDim,shine=.16,rim=.4})
         f:SetScript("OnClick",function(self)Open(self.target)end)
         f:SetScript("OnEnter",function(self)if self.target then M.Fade(hover,.16,.12)end end)
@@ -168,7 +247,7 @@ local function BuildPage()
         ns.Tooltips.Bind(f,function()
             if f.target then return {title=f.entryTitle,detail=f.entryDescription}end
         end)
-        return {frame=f,image=image,title=label,description=desc,category=category,arrow=arrow}
+        return {frame=f,image=image,imageFade=imageFade,glyph=glyph,title=label,description=desc,category=category,arrow=arrow}
     end
     for i=1,maxFeatures do cards[i]=Entry(canvas,true)end
     for i=1,maxEntries do rows[i]=Entry(canvas,false)end
@@ -178,13 +257,15 @@ local function BuildPage()
     local ctaTitle=Bind(Text(cta,22,C.pale),"Ready to duel?");ctaTitle:SetText(Tr("Ready to duel?"))
     local ctaDesc=Bind(Text(cta,12,C.text),"Learn the essentials and set up your experience.")
     ctaDesc:SetText(Tr("Learn the essentials and set up your experience."))
-    local function Action(label,target)
-        local b=S.Action(cta,Tr(label),"footer",{plate="commandSelected",plateCorner=9,studioFeedback=true,fontSize=13,text=C.text})
+    local function Action(label,target,key)
+        local b=S.Action(cta,Tr(label),"footer",{plate="commandSelected",plateCorner=9,studioFeedback=true,fontSize=13,text=C.text,labelLeft=36,labelRight=8,refitOnText=true})
+        local glyph=Glyph(b,key)
+        glyph:SetSize(23*glyph.glyphAspect,23);glyph:SetPoint("LEFT",b,"LEFT",8,0)
         Bind(b.label,label);b:SetScript("OnClick",function()Open(target)end)
         return b
     end
-    local handbook=Action("Open the Handbook","footer:handbook")
-    local options=Action("Explore Options","page:options:options")
+    local handbook=Action("Open the Handbook","footer:handbook","book")
+    local options=Action("Explore Options","page:options:options","options")
     local legal=Text(canvas,11,C.muted,"CENTER")
     local activeRelease
     local function Layout()
@@ -197,15 +278,16 @@ local function BuildPage()
         Box(banner,canvas,4,0,bw,g.heroH)
         local crestW=math.floor(bw*(g.compact and .25 or .26))
         local sceneW=math.floor(bw*(g.compact and .32 or .46))
-        Box(left,banner,3,3,crestW,g.heroH-6)
-        Box(right,banner,bw-sceneW-3,3,sceneW,g.heroH-6)
-        local tx=crestW+10
-        local textW=math.max(1,bw-tx-(g.compact and 13 or math.floor(sceneW*.63)))
-        Fit(title,banner,tx,11,textW,g.compact and 76 or 78,true)
+        PlaceArt(left,leftFade,banner,4,4,crestW,g.heroH-8,false)
+        PlaceArt(right,rightFade,banner,bw-sceneW-4,4,sceneW,g.heroH-8,true)
+        local tx=crestW+11
+        -- Only the feathered portion of the scene is inside the copy column.
+        local textW=math.max(1,bw-tx-math.floor(sceneW*.65)-8)
+        Fit(title,banner,tx,12,textW,g.compact and 76 or 78,true)
         local badgeW=math.min(bw-tx-8,math.max(140,math.min(240,(badge.GetUnboundedStringWidth and badge:GetUnboundedStringWidth() or 150)+22)))
         Box(badgePlate,banner,tx,g.compact and 91 or 94,badgeW,25)
         Fit(badge,badgePlate,4,0,badgeW-8,25,false)
-        Fit(summary,banner,tx,g.compact and 119 or 122,math.max(1,bw-tx-12),35,true)
+        Fit(summary,banner,tx,g.compact and 119 or 122,textW,34,true)
         featureHeading:SetShown(g.featureY~=nil)
         if g.featureY then
             Box(featureHeading,canvas,4,g.featureY-32,bw,28)
@@ -219,13 +301,17 @@ local function BuildPage()
                 local x=4+((i-1)%g.columns)*(g.cardW+12)
                 local y=g.featureY+math.floor((i-1)/g.columns)*(g.cardH+12)
                 Box(item.frame,canvas,x,y,g.cardW,g.cardH)
-                local iw=math.floor(g.cardW*.49)
-                Box(item.image,item.frame,3,3,iw,g.cardH-6)
-                local tx=iw+9
-                local tw=math.max(1,g.cardW-tx-(item.frame.target and 25 or 9))
-                Fit(item.title,item.frame,tx,10,tw,48,true)
-                Fit(item.description,item.frame,tx,60,tw,g.cardH-68,true)
-                Fit(item.arrow,item.frame,g.cardW-24,0,20,g.cardH,false)
+                local iw=math.floor(g.cardW*.48)
+                PlaceArt(item.image,item.imageFade,item.frame,4,4,iw,g.cardH-8,false)
+                local gx=iw-2
+                local iconSize=math.min(34,math.max(24,g.cardW*.077))
+                PlaceGlyph(item.glyph,item.frame,gx,12,iconSize)
+                local tx=gx+iconSize+6
+                local tw=math.max(1,g.cardW-tx-10)
+                Fit(item.title,item.frame,tx,9,tw,49,true)
+                local dx=iw+8
+                Fit(item.description,item.frame,dx,60,math.max(1,g.cardW-dx-(item.frame.target and 32 or 10)),g.cardH-69,true)
+                item.arrow:ClearAllPoints();item.arrow:SetPoint("RIGHT",item.frame,"RIGHT",-7,-17)
             end
         end
         changesHeading:SetShown(g.entryY~=nil)
@@ -243,7 +329,7 @@ local function BuildPage()
                 Fit(item.category,item.frame,60,3,tw,14,false)
                 Fit(item.title,item.frame,60,17,tw,19,false)
                 Fit(item.description,item.frame,60,36,tw,23,true)
-                Fit(item.arrow,item.frame,bw-24,0,20,62,false)
+                item.arrow:ClearAllPoints();item.arrow:SetPoint("RIGHT",item.frame,"RIGHT",-7,0)
             end
         end
         cta:SetShown(g.actionY~=nil)
@@ -283,7 +369,11 @@ local function BuildPage()
     end
     local function Populate(release,index)
         activeRelease=release
-        title:SetText(Tr(release.title or release.version or "Patch Notes"))
+        local heading=Tr(release.title or release.version or "Patch Notes")
+        -- Preserve the localized wording, but keep the brand on its own
+        -- line wherever the translated launch title ends in the brand.
+        if release.gettingStarted then heading=heading:gsub(" Duels Reimagined$","\nDuels Reimagined")end
+        title:SetText(heading)
         local candidate=release.candidate==true
         local demo=not candidate and release.demo~=false
         badge:SetText((release.version or "?")..(candidate and " • BETA" or demo and " • "..Tr("DEMO NOTES") or " • "..(release.date or "")))
@@ -296,7 +386,6 @@ local function BuildPage()
         -- The release guard rejects any published record lacking its own art.
         PaintArt(left,hero.left or {path="Artwork\\PatchNotesHero.png",uv={.028,.27,.15,.85}})
         PaintArt(right,hero.right)
-        right:SetAlpha(hero.right and hero.right.alpha or 1)
         PaintArt(ctaArt,release.gettingStartedArt)
         for i,v in ipairs(versions)do v.button:SetSelected(i==index)end
         local function PopulateEntries(items,data,illustrated)
@@ -308,7 +397,10 @@ local function BuildPage()
                 f:EnableMouse(f.target~=nil)
                 item.arrow:SetShown(f.target~=nil)
                 if entry then
-                    if illustrated then PaintArt(item.image,entry.art)else item.image:SetSymbol(entry.symbol);item.category:SetText(Tr(entry.category or "UPDATE"))end
+                    if illustrated then
+                        PaintArt(item.image,entry.art)
+                        SetGlyph(item.glyph,entry.glyph or featureGlyphs[entry.target])
+                    else item.image:SetSymbol(entry.symbol);item.category:SetText(Tr(entry.category or "UPDATE"))end
                     f.entryTitle=Tr(entry.title or "");f.entryDescription=Tr(entry.description or "")
                     item.title:SetText(f.entryTitle);item.description:SetText(f.entryDescription)
                 else f.entryTitle=nil;f.entryDescription=nil end
