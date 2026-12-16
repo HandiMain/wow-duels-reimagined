@@ -39,12 +39,12 @@ end
 _G.CreateFrame=Frame
 _G.UIParent=Frame("Root");UIParent:SetSize(1920,1080)
 local hud=Frame("HUD")
-local now,combat,duel,version=100,false,"idle",nil
+local now,combat,duel,version,channel=100,false,"idle",nil,"release"
 _G.GetTime=function()return now end
 _G.GetServerTime=function()return 1700000000+now end
 _G.InCombatLockdown=function()return combat end
 _G.IsInInstance=function()return false end
-_G.C_AddOns={GetAddOnMetadata=function()return version end}
+_G.C_AddOns={GetAddOnMetadata=function(_,key)if key=="Version" then return version elseif key=="X-DR-Channel" then return channel end end}
 _G.C_Timer={After=function(_,fn)timers[#timers+1]=fn end,NewTimer=function(seconds,fn)
     local t={seconds=seconds,fn=fn};function t:Cancel() self.cancelled=true end
     expiry[#expiry+1]=t;return t
@@ -93,19 +93,26 @@ local ns={
 assert(loadfile(root.."Core/UpdateNotices.lua"))("DuelsReimagined",ns)
 local U=ns.UpdateNotices
 local function R(a,b,id)
-    return {complete=true,members={{guid="A",status="confirmed",version=a},{guid=id or "B",status="confirmed",version=b}}}
+    return {complete=true,members={{guid="A",status="confirmed",version=a,channel="release"},{guid=id or "B",status="confirmed",version=b,channel="release"}}}
 end
 assert(U.Compare("0.1.10","0.1.9")==1)
 do
-    local v,p=U.GetBuildPresentation({version="v1.0.0",demo=false})
+    local v,p=U.GetBuildPresentation({id="release-1.0.0",version="v1.0.0",demo=false})
     assert(v==nil and p==false,"missing version remains a development build")
     version="1.0.0"
-    v,p=U.GetBuildPresentation({version="v1.0.0",demo=false,candidate=true})
+    v,p=U.GetBuildPresentation({id="release-1.0.0",version="v1.0.0",demo=false,candidate=true})
     assert(v=="1.0.0" and not p,"candidate cannot become public through metadata alone")
-    v,p=U.GetBuildPresentation({version="v0.9.0",demo=false})
+    v,p=U.GetBuildPresentation({id="release-0.9.0",version="v0.9.0",demo=false})
     assert(v=="1.0.0" and not p,"old release note cannot authorize presentation")
-    v,p=U.GetBuildPresentation({version="v1.0.0",demo=false})
+    v,p=U.GetBuildPresentation({id="release-1.0.0",version="v1.0.0",demo=false})
     assert(v=="1.0.0" and p,"matching released version uses public presentation")
+    channel="beta";v,p=U.GetBuildPresentation({id="release-1.0.0",version="v1.0.0",demo=false})
+    assert(v=="1.0.0" and not p and U.PresenceToken()=="1.0.0-beta","beta cannot advertise a release")
+    channel="dev";assert(U.PresenceToken()=="1.0.0-dev")
+    channel="release";assert(U.PresenceToken()=="?","release without matching catalogue fails closed")
+    ns.PatchNotesData={{id="release-1.0.0",version="v1.0.0",demo=false}}
+    assert(U.PresenceToken()=="1.0.0-release")
+    ns.PatchNotesData=nil
     version="invalid";v,p=U.GetBuildPresentation({version="invalid",demo=false})
     assert(v==nil and not p)
     version=nil
@@ -116,6 +123,13 @@ assert(not U.Select("0.1.0",R("0.1.1","0.1.1","A")))
 assert(not U.Select("0.1.0",R("0.1.1","0.1.2")))
 assert(not U.Select("0.1.0",R("9.9.9","9.9.9")))
 local stale=R("0.1.1","0.1.1");stale.stale=true;assert(not U.Select("0.1.0",stale))
+for _,nonrelease in ipairs({"dev","beta","unknown"}) do
+    local mixed=R("0.1.1","0.1.1");mixed.members[2].channel=nonrelease
+    assert(not U.Select("0.1.0",mixed),"non-release claims cannot vote for updates")
+end
+local latest=U.LatestPublished({{id="candidate",version="v2.0.0",candidate=true,demo=false},
+    {id="release-1.0.0",version="v1.0.0",demo=false},{id="release-0.9.0",version="v0.9.0",demo=false}})
+assert(latest.id=="release-1.0.0","candidate does not replace release reminders")
 U.Observe(R("0.1.1","0.1.1"));assert(not U.GetNotice())
 assert(loadfile(root.."Core/SeasonRules.lua"))("DuelsReimagined",ns)
 assert(loadfile(root.."Core/Achievements.lua"))("DuelsReimagined",ns)
@@ -141,6 +155,9 @@ assert(not N.Preview())
 buttons["What's new"].scripts.OnClick();flush()
 assert(not card:IsShown() and links==1 and not snoozed)
 now=110;combat=true;version="0.1.0"
+ns.PatchNotesData={{id="release-0.1.0",version="v0.1.0",demo=false}}
+channel="dev";U.Observe(R("0.1.1","0.1.1"));assert(not U.GetNotice())
+channel="release"
 pc(R("0.1.1","0.1.1"));assert(not card:IsShown() and played==1)
 combat=false;fire("PLAYER_REGEN_ENABLED");assert(card:IsShown() and played==2)
 duel="accepted";dc();assert(not card:IsShown())

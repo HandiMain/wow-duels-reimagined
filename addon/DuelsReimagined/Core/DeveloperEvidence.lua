@@ -608,6 +608,8 @@ local function ValidLine(line)
     if extra~=nil then return extra end
     local build,stage,coverage=line:match("^Build evidence | ([%w]+) | ([%w_]+) | ([%w_]+)$")
     if build then return ValidBuild(build) and phases[stage] and captureStates[coverage] end
+    local channel=line:match("^Build channel | (%a+)$")
+    if channel then return channel=="beta" or channel=="dev" or channel=="release" or channel=="unknown" end
     local kind,key=line:match("^Owner | ([%w_]+) | ([%w_.]+)$")
     if kind then return ValidOwner(kind,key) end
     local owner,required=line:match("^Dependency candidate | (%w+) | (%w+)$")
@@ -683,7 +685,7 @@ end
 -- Preserve the original section order in the exported text.
 local function RetentionPriority(line)
     local prefix=line:match("^([^|]+) | ")
-    if prefix=="Build evidence" or prefix=="Error coverage" or prefix=="Camera compatibility" or prefix=="Error"
+    if prefix=="Build evidence" or prefix=="Build channel" or prefix=="Error coverage" or prefix=="Camera compatibility" or prefix=="Error"
         or prefix=="Incident context" or prefix=="Incident sites" or prefix=="Incident activity"
         or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" then return 1 end
     if prefix=="Dependency candidate" or prefix=="Resource change" or prefix=="Scan comparison"
@@ -831,6 +833,12 @@ function E.Collect(report,previous)
     local build=ns.BuildIdentity and Plain(ns.BuildIdentity.sourceFingerprint)
     if type(build)~="string" or not ValidBuild(build) then build="unavailable" end
     Add("Build evidence | "..build.." | "..phase.." | "..capture)
+    local channel="unknown"
+    if ns.UpdateNotices and ns.UpdateNotices.GetBuild then
+        local ok,_,c=pcall(ns.UpdateNotices.GetBuild)
+        if ok and (c=="beta" or c=="dev" or c=="release") then channel=c end
+    end
+    Add("Build channel | "..channel)
     Add("Error coverage | "..capture)
     local camera,name="unknown","none"
     if ns.DuelResult and type(ns.DuelResult.CameraCompatibility)=="function" then

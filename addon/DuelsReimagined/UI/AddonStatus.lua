@@ -307,13 +307,14 @@ local function DrawRow(row, member, index)
     row.state:SetTextColor(unpack(color))
     local details={self="Your game client",confirmed="Addon response received",checking="Waiting for reply",unknown="No confirmed response",offline="Player is offline"}
     row.detail:SetText(Tr(details[member.status] or details.unknown))
-    row.version:SetText(member.version or
+    local displayed=ns.UpdateNotices and ns.UpdateNotices.DisplayVersion(member.version,member.channel) or member.version
+    row.version:SetText(displayed or
         ((member.status == "self" or member.status == "confirmed")
             and Tr("Not reported") or "—"))
     row:Show()
 end
 
-local rowFields={"guid","name","fullName","class","classFile","status","version"}
+local rowFields={"guid","name","fullName","class","classFile","status","version","channel"}
 local function Refresh(force)
     if not root:IsVisible() then ns.UIRefresh.Mark("Addon Status","hidden");return end
     local snap = Presence.GetSnapshot()

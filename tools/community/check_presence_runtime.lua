@@ -66,6 +66,7 @@ local ns = { Group=G, Client={IsRetail=function() return true end,
     IsSupported=function() return true end} }
 assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Communication.lua"))("DuelsReimagined",ns)
+assert(loadfile("addon/DuelsReimagined/Core/UpdateNotices.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Presence.lua"))("DuelsReimagined",ns)
 Check(#frames == 2, "one communication frame and one restriction-event frame")
 local Comm, Presence = ns.Communication, ns.Presence
@@ -127,6 +128,14 @@ Advance(7)
 Check(Presence.CheckNow(), "manual recheck succeeds after cooldown")
 
 local copy = Presence.GetSnapshot()
+Message("P1|A|1.2.4-dev","Beta-Other")
+Check(Presence.GetSnapshot().members[2].version=="1.2.4" and Presence.GetSnapshot().members[2].channel=="dev","dev channel is distinct from release")
+Message("P1|A|1.2.4-beta","Beta-Other")
+Check(Presence.GetSnapshot().members[2].channel=="beta","channel-only change is observed")
+Message("P1|A|1.2.4-release","Beta-Other")
+Check(Presence.GetSnapshot().members[2].channel=="release","explicit peer release claim")
+Message("P1|A|1.2.4","Beta-Other")
+Check(Presence.GetSnapshot().members[2].channel=="unknown","legacy version cannot imply release")
 copy.members[2].version = "mutated"
 Check(Presence.GetSnapshot().members[2].version == "1.2.4",
     "presence snapshots must be detached")

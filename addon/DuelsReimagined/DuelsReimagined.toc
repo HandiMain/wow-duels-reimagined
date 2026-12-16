@@ -2,6 +2,8 @@
 ## Title: Duels Reimagined
 ## Notes: A dueling companion for World of Warcraft.
 ## Author: Handi
+## Version: 1.0.0
+## X-DR-Channel: beta
 ## Category: PvP
 ## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia, ConsolePort, HorizonSuite
 ## SavedVariables: DuelsReimaginedDB, DuelsReimaginedCompetitiveDB
@@ -50,8 +52,8 @@ Core\AbilityKnowledge.lua
 Core\CombatReviewAnalysis.lua
 Core\DiagnosticAudit.lua
 Core\Communication.lua
-Core\Presence.lua
 Core\UpdateNotices.lua
+Core\Presence.lua
 Core\OpponentDiscovery.lua
 Core\DualReview.lua
 Core\PeerAgreement.lua
