@@ -142,28 +142,23 @@ end
     def test_patch_notes_reflow_keeps_version_data_and_link_targets(self):
         p = src("UI/PatchNotes.lua")
         for marker in (
-            'rail:SetPoint("TOPLEFT", root, "TOPLEFT", 20, -88)',
-            'versionScroll:SetPoint("TOPLEFT", rail, "TOPLEFT", 11, -51)',
-            'scroll:SetPoint("TOPLEFT", rail, "TOPRIGHT", 16, 0)',
-            "banner:SetHeight(141)",
-            "row:SetHeight(72)",
-            "-258 - (index - 1) * 80",
-            "local y = rowsY + count * rowStep + (dense and 5 or 12)",
-            "canvas:SetHeight(y + (dense and 27 or 40))",
-            'local dense = scroll:GetHeight() < 590',
-            'local rowHeight = dense and 61 or 72',
-            'local bannerHeight = compact and 153 or (dense and 120 or 141)',
-            'banner:SetHeight(bannerHeight)',
-            'local summaryH = compact and (dense and 81 or 84) or (dense and 54 or 64)',
-            'local titleY = summaryY + summaryH + (dense and 11 or 14)',
-            "Settings.MarkPatchNotesSeen(item.data.id)",
-            "Search.entries[entry.target]",
+            'rail:SetPoint("TOPLEFT",root,"TOPLEFT",inset,-88)',
+            'versionScroll:SetPoint("TOPLEFT",rail,"TOPLEFT",7,-48)',
+            'scroll:SetPoint("TOPLEFT",rail,"TOPRIGHT",13,0)',
+            'local compact=width<620',
+            'local columns=compact and 1 or 2',
+            'math.ceil(features/columns)*(cardH+12)',
+            'Box(item.frame,canvas,4,g.entryY+(i-1)*70,bw,62)',
+            'canvas:SetHeight(g.height);Clamp()',
+            'Settings.MarkPatchNotesSeen(item.data.id)',
+            'Search.entries[target]',
+            'local versionScroll,versionCanvas,ClampVersions=Scroller(rail)',
+            'local scroll,canvas,Clamp=Scroller(root)',
         ):
-            self.assertIn(marker, p)
-        self.assertGreaterEqual(258 - (154 + 64), 24)
-        self.assertLess(72, 80)
-        self.assertIn('local compact = width < 620', p)
-        self.assertIn('local versionBar = Widgets.ScrollBar(versionScroll,', p)
+            self.assertIn(marker,p)
+        self.assertIn('if features>0 then',p)
+        self.assertIn('if entries>0 then',p)
+        self.assertNotIn('SetScript("OnUpdate"',p)
 
     def test_visual_changes_do_not_create_gameplay_or_polling_owner(self):
         for p in ("UI/Options.lua", "UI/Navigation.lua",

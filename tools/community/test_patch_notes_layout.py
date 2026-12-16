@@ -38,7 +38,7 @@ class PatchNotesLayoutTests(unittest.TestCase):
                 self.assertGreater(height,hero)
         self.assertEqual(geometry(619,4,0,True)[0],1)
         self.assertEqual(geometry(620,4,0,True)[0],2)
-        for marker in ("function P.Geometry(width,features,entries,start)",
+        for marker in ("function PatchNotes.Geometry(width,features,entries,start)",
                        "local compact=width<620","math.ceil(features/columns)*(cardH+12)",
                        "featureHeading:SetShown(g.featureY~=nil)","changesHeading:SetShown(g.entryY~=nil)",
                        "cta:SetShown(g.actionY~=nil)","canvas:SetHeight(g.height);Clamp()"):
@@ -50,7 +50,7 @@ class PatchNotesLayoutTests(unittest.TestCase):
                        'versionCanvas:SetHeight(math.max(1,railY))',
                        'versionScroll:SetVerticalScroll(math.max(0,v.offset-versionScroll:GetHeight()/3))',
                        'root:HookScript("OnSizeChanged",LayoutWorkspace)',
-                       'P.GetPageScroll','P.SetPageScroll'):
+                       'PatchNotes.GetPageScroll','PatchNotes.SetPageScroll'):
             self.assertIn(marker,PAGE)
         self.assertNotIn('SetScript("OnUpdate"',PAGE)
 if __name__=="__main__": unittest.main()

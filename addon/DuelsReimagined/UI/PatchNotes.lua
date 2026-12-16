@@ -6,8 +6,8 @@ local media="Interface\\AddOns\\DuelsReimagined\\Media\\"
 local releases=ns.PatchNotesData or {}
 local byKey={}
 for index,release in ipairs(releases)do byKey[release.key]={index=index,data=release} end
-local P={};ns.PatchNotes=P
-function P.RefreshReminder()
+local PatchNotes={};ns.PatchNotes=PatchNotes
+function PatchNotes.RefreshReminder()
     local latest=ns.UpdateNotices.LatestPublished(releases)
     local unread=latest and Settings.Get("patchNotesReminder") and Settings.GetPatchNotesSeenId()~=latest.id or false
     if ns.Navigation and ns.Navigation.SetPatchUnread then ns.Navigation.SetPatchUnread(unread) end
@@ -15,7 +15,7 @@ function P.RefreshReminder()
 end
 -- Pure layout: two illustrated cards per row on normal widths, one when
 -- narrow. A version with only fixes needs no empty feature section.
-function P.Geometry(width,features,entries,start)
+function PatchNotes.Geometry(width,features,entries,start)
     local compact=width<620
     local columns=compact and 1 or 2
     local cardW=math.max(1,(width-8-(columns-1)*12)/columns)
@@ -192,7 +192,7 @@ local function BuildPage()
         local width=math.max(1,math.min(1000,scroll:GetWidth()-14))
         canvas:SetWidth(width)
         local features,entries=activeRelease.features or {},activeRelease.entries or {}
-        local g=P.Geometry(width,#features,#entries,activeRelease.gettingStarted==true)
+        local g=PatchNotes.Geometry(width,#features,#entries,activeRelease.gettingStarted==true)
         local bw=width-8
         Box(banner,canvas,4,0,bw,g.heroH)
         local crestW=math.floor(bw*(g.compact and .25 or .26))
@@ -292,7 +292,10 @@ local function BuildPage()
             or demo and "Demo content only — not an actual changelog or released addon version." or ""))
         legal:SetShown(candidate or demo)
         local hero=release.hero or {}
-        PaintArt(left,hero.left);PaintArt(right,hero.right)
+        -- An incomplete local rehearsal still has an honest generic crest.
+        -- The release guard rejects any published record lacking its own art.
+        PaintArt(left,hero.left or {path="Artwork\\PatchNotesHero.png",uv={.028,.27,.15,.85}})
+        PaintArt(right,hero.right)
         right:SetAlpha(hero.right and hero.right.alpha or 1)
         PaintArt(ctaArt,release.gettingStartedArt)
         for i,v in ipairs(versions)do v.button:SetSelected(i==index)end
@@ -332,7 +335,7 @@ local function BuildPage()
             if v then versionScroll:SetVerticalScroll(math.max(0,v.offset-versionScroll:GetHeight()/3));ClampVersions()end
             local latest=ns.UpdateNotices.LatestPublished(releases)
             if latest and item.data.id==latest.id then Settings.MarkPatchNotesSeen(item.data.id)end
-            P.RefreshReminder();M.Stop(canvas,.68);M.Fade(canvas,1,M.Duration("gentle"))
+            PatchNotes.RefreshReminder();M.Stop(canvas,.68);M.Fade(canvas,1,M.Duration("gentle"))
         end,
         GetPageScroll=function(key)return byKey[key] and scroll:GetVerticalScroll() or 0 end,
         SetPageScroll=function(key,offset)if byKey[key] and type(offset)=="number" then scroll:SetVerticalScroll(offset);Clamp()end end,
@@ -340,10 +343,10 @@ local function BuildPage()
 end
 local view
 if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterDeferredUIRoot then ns.DiagnosticAudit.RegisterDeferredUIRoot("Patch Notes")end
-function P.GetPageScroll(key)return view and view.GetPageScroll(key) or 0 end
-function P.SetPageScroll(key,offset)if view then view.SetPageScroll(key,offset)end end
-function P.Show(key)
+function PatchNotes.GetPageScroll(key)return view and view.GetPageScroll(key) or 0 end
+function PatchNotes.SetPageScroll(key,offset)if view then view.SetPageScroll(key,offset)end end
+function PatchNotes.Show(key)
     if byKey[key] and not view then view=BuildPage()end
     if view then view.Show(key)end
 end
-P.RefreshReminder()
+PatchNotes.RefreshReminder()

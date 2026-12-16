@@ -61,9 +61,9 @@ class GripTypographyTests(unittest.TestCase):
             contents = source(file)
             self.assertNotIn('C.pale, true)', contents, file)
             self.assertNotIn('C.gold, true)', contents, file)
-        self.assertIn('Style.Text(root, "Patch Notes", 24, C.pale, nil, "display")',
+        self.assertIn('S.Text(root,"Patch Notes",24,C.pale,nil,"display")',
                       source("UI/PatchNotes.lua"))
-        self.assertIn('Style.Text(row, "", 16, C.pale)',
+        self.assertIn('Text(f,illustrated and 19 or 16,C.pale)',
                       source("UI/PatchNotes.lua"))
         self.assertIn('Style.Text(tip, "", 15, C.pale)',
                       source("UI/Tooltips.lua"))

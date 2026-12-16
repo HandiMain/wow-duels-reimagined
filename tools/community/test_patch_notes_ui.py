@@ -33,7 +33,7 @@ class PatchNotesUITests(unittest.TestCase):
         self.assertIn("hero={",data)
         self.assertIn("features={",data)
         page=load("UI/PatchNotes.lua")
-        self.assertIn("PaintArt(left,hero.left)",page)
+        self.assertIn("PaintArt(left,hero.left or",page)
         self.assertIn("PaintArt(right,hero.right)",page)
         self.assertIn("labelOffsetY=10",page)
         self.assertIn("labelOffsetY=opts.labelOffsetY",load("UI/Style.lua"))
@@ -45,7 +45,7 @@ class PatchNotesUITests(unittest.TestCase):
         page=load("UI/PatchNotes.lua")
         for marker in ("S.CategoryRail(root)","S.CategoryButton(versionCanvas","v.button:SetSelected(i==index)",
                        "W.ScrollBar(sf","S.Action(cta","W.PressFeedback(f,hover)","M.Stop(canvas,1)",
-                       "P.GetPageScroll","P.SetPageScroll","RegisterDeferredUIRoot"):
+                       "PatchNotes.GetPageScroll","PatchNotes.SetPageScroll","RegisterDeferredUIRoot"):
             self.assertIn(marker,page)
         self.assertNotIn("PatchNotesVersionSelected.png",page)
         self.assertNotIn("PatchNotesVersionRing.png",page)
