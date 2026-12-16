@@ -696,327 +696,36 @@ assert(R.Preview("won") and Text("VICTORY"));Advance(now+6)
 prefs.reduceMotion=false
 print("Showdown finale: PASS (scope, completed round evidence, single presentation, no duplicate, recap and ordinary result restoration)")
 
--- Simulated native camera with delayed zoom response and held angular motors.
--- This tests ownership and bounded feedback, never actual WoW camera behavior.
+-- World-camera ownership was retired. Verify both ordinary previews retain
+-- their visual lifecycle and do not touch camera or global UI, even with old
+-- saved preferences present. Separate result/meter fixture covers combat.
 do
-    local zoom,aim,speed,mouse,conflict,calls=10,10,0,false,false,0
-    local yaw,pitch,motor,rate,angularCalls=0,0,nil,0,0
-    local minZoom,maxYaw,minYaw,maxPitch,minPitch=10,0,0,0,0
-    local blocked=false
-    local zoomDuringOrbit=false
-    local firstYawZoom,recoveryFloor=nil,0
-    local function Reset()
-        zoom=10;aim=10;speed=0;mouse=false;conflict=false;calls=0
-        yaw=0;pitch=0;motor=nil;rate=0;angularCalls=0
-        minZoom=10;maxYaw=0;minYaw=0;maxPitch=0;minPitch=0;blocked=false;zoomDuringOrbit=false
-        firstYawZoom=nil;recoveryFloor=0
-    end
-    GetCameraZoom=function()return zoom end
-    CameraZoomIn=function(n)calls=calls+1;if not blocked then aim=math.max(0,aim-n*1.35) end end
-    CameraZoomOut=function(n)calls=calls+1;if not blocked and n>=recoveryFloor then aim=math.min(40,aim+n*(recoveryFloor>0 and 1.1 or 1.35)) end end
-    GetUnitSpeed=function()return speed end
-    IsMouselooking=function()return mouse end
-    IsMouseButtonDown=function()return false end
-    IsAddOnLoaded=function(name)return conflict and name=="DynamicCam" end
-    GetCVar=function(name)return name=="cameraYawMoveSpeed" and "180" or "90" end
-    local function Start(kind,value)
-        if kind=="yaw" and not firstYawZoom then firstYawZoom=zoom end
-        motor=kind;rate=value;angularCalls=angularCalls+1
-    end
-    local function Stop(kind)if motor==kind then motor=nil;rate=0 end end
-    MoveViewLeftStart=function(n)Start("yaw",180*n)end
-    MoveViewRightStart=function(n)Start("yaw",-180*n)end
-    MoveViewUpStart=function(n)Start("pitch",90*n)end
-    MoveViewDownStart=function(n)Start("pitch",-90*n)end
-    MoveViewLeftStop=function()Stop("yaw")end;MoveViewRightStop=MoveViewLeftStop
-    MoveViewUpStop=function()Stop("pitch")end;MoveViewDownStop=MoveViewUpStop
-    MouselookStart=function()mouse=true end
-    TurnOrActionStart=function()mouse=true end
-    MoveForwardStart=function()speed=2 end
-    hooksecurefunc=function(name,fn)local old=_G[name];_G[name]=function(...)old(...);fn(...)end end
-    local function Step(seconds)
-        local count=math.floor(seconds/.05+.5)
-        for i=1,count do
-            local dz=aim-zoom
-            if motor=="yaw" and math.abs(dz)>.025 then zoomDuringOrbit=true end
-            zoom=zoom+math.max(-.6,math.min(.6,dz))
-            if motor=="yaw" then yaw=yaw+rate*.05 elseif motor=="pitch" then pitch=pitch+rate*.05 end
-            minZoom=math.min(minZoom,zoom);maxYaw=math.max(maxYaw,yaw);minYaw=math.min(minYaw,yaw)
-            maxPitch=math.max(maxPitch,pitch);minPitch=math.min(minPitch,pitch)
-            Advance(now+.05)
-            local update=driver.scripts.OnUpdate
-            if update then update(driver,.05) end
-        end
-    end
-    local function Restored(original)
-        original=original or 10
-        assert(not R.GetDiagnosticResources().cameraActive and not motor,"owned motors and camera observer must stop")
-        assert(R.GetDiagnosticResources().movementEvents==0,"completed camera releases movement wake events")
-        assert(R.GetDiagnosticResources().cameraStatus=="finished","restore must finish, not time out")
-        assert(math.abs(zoom-original)<=.15 and math.abs(aim-original)<=.15,"measured zoom must return and remain")
-        assert(math.abs(yaw)<=1.26 and math.abs(pitch)<=1.26,"mock angular reversal must return within tolerance")
-    end
-    local function Close()
-        if resultRoot:IsShown() then assert(R.CancelPreview()) end
-        Step(8.5)
-        assert(not R.GetDiagnosticResources().cameraActive and not ns.Motion.GetRuntimeState().driver and not motor)
-    end
-    assert(R.CameraAvailable())
-    prefs.duelFinaleCamera=false;assert(R.Preview("won",false) and calls==0);Close()
-    local ok,why,started=R.Preview("won",false,true)
-    assert(ok and not started and calls==0 and why=="Cinematic camera is disabled.","explicit preview must honor saved camera setting")
-    Close();Reset();prefs.duelFinaleCamera=true
-    local ok,why,started=R.Preview("won",false,true)
-    assert(ok and started and why=="Camera preview started.")
-    Step(8.5);Restored()
-    assert(minZoom<5 and maxYaw>60 and minPitch==0 and maxPitch==0,"victory uses a deep push and one continuous orbit")
-    assert(firstYawZoom and firstYawZoom>9.5,"orbit starts with the push, not after a tilt")
-    assert(zoomDuringOrbit and angularCalls<=6,"continuous push overlaps a held orbit without motor restarts")
-    Close();Reset()
-    -- Inject a callback failure after an owned motor starts. Recover through
-    -- the existing watch once, then prove a repeated failure stops ownership.
-    assert(R.Preview("won",false));Step(1.0);assert(motor)
-    local get=ns.Settings.Get
-    local faults=1
-    ns.Settings.Get=function(key,...)
-        if key=="duelFinaleCamera" and faults>0 then faults=faults-1;error("injected camera callback failure")end
-        return get(key,...)
-    end
-    Step(.05);assert(faults==0 and R.GetDiagnosticResources().cameraActive and not motor)
-    Step(10);Restored();ns.Settings.Get=get;Close();Reset()
-    assert(R.Preview("won",false));Step(1.0);assert(motor)
-    faults=2
-    ns.Settings.Get=function(key,...)
-        if key=="duelFinaleCamera" and faults>0 then faults=faults-1;error("injected repeated camera callback failure")end
-        return get(key,...)
-    end
-    Step(.10);ns.Settings.Get=get
-    assert(faults==0 and not R.GetDiagnosticResources().cameraActive and not motor)
-    assert(R.GetDiagnosticResources().cameraStatus=="restore_failed")
-    Close();Reset()
-    prefs.duelFinaleCamera=true
-    assert(R.Preview("lost",false) and R.GetDiagnosticResources().cameraActive)
-    Step(8.5);Restored()
-    assert(minZoom<6 and minYaw< -45 and maxPitch==0 and minPitch==0,"defeat uses an opposite sweep without a tilt handoff")
-    assert(firstYawZoom and firstYawZoom>9.5,"defeat orbit starts with the push")
-    assert(zoomDuringOrbit and angularCalls<=6,"defeat also overlaps held orbit and zoom")
-    Close();Reset()
-    zoom=24;aim=24;minZoom=24;recoveryFloor=.31
-    assert(R.Preview("won",false));Step(15);Restored(24)
-    assert(minZoom<14,"deep victory must recover even when small outward requests are ignored")
-    Close();Reset()
-    assert(R.Preview("won",false));Step(2.1)
-    assert(motor and angularCalls>0)
-    CameraZoomIn(.3);local userAim=aim;local interruptedCalls=calls
-    assert(not R.GetDiagnosticResources().cameraActive and not motor);Close()
-    assert(aim==userAim and calls==interruptedCalls,"manual camera input must win")
-    Reset();assert(R.Preview("won",false));Step(2.1);speed=2
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
-    assert(R.GetDiagnosticResources().cameraActive and not motor,"walking stops orbit but retains zoom recovery")
-    local walkedYaw=yaw;local walkedAngularCalls=angularCalls
-    Step(8)
-    assert(not R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().cameraStatus=="finished")
-    assert(math.abs(zoom-10)<=.15 and math.abs(aim-10)<=.15,"zoom returns while the player keeps walking")
-    assert(yaw==walkedYaw and angularCalls==walkedAngularCalls,"no forced turning during movement")
-    Close();Reset()
-    assert(R.Preview("lost",false));Step(2.1);speed=2
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
-    CameraZoomIn(.3);local manualAim=aim;local manualCalls=calls
-    assert(not R.GetDiagnosticResources().cameraActive and not motor)
-    Close();assert(aim==manualAim and calls==manualCalls,"manual zoom overrides walking recovery")
-    Reset()
-    assert(R.Preview("won",false));Step(1.5)
-    MouselookStart();MoveForwardStart()
-    assert(R.GetDiagnosticResources().cameraActive and not motor,"mouse steering preserves recovery ownership")
-    local heldCalls=calls;Step(1.5)
-    assert(calls==heldCalls,"no zoom requests while mouse is held")
-    mouse=false;Step(8)
-    assert(not R.GetDiagnosticResources().cameraActive and math.abs(zoom-10)<=.15,"mouse movement resumes saved zoom recovery after release")
-    Close();Reset()
-    assert(R.Preview("won",false));Step(1.5)
-    MoveForwardStart();MoveViewLeftStop()
-    assert(R.GetDiagnosticResources().cameraActive and not motor,"native stop events do not discard recovery")
-    Step(8);assert(not R.GetDiagnosticResources().cameraActive and math.abs(zoom-10)<=.15)
-    Close();Reset()
-    assert(R.Preview("won",false));Step(4);speed=2
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STARTED_MOVING")
-    assert(R.GetDiagnosticResources().cameraActive and not motor,"walking during return stops reverse orbit")
-    Step(8)
-    assert(not R.GetDiagnosticResources().cameraActive and math.abs(zoom-10)<=.15)
-    Close();Reset()
-    assert(R.Preview("lost",false));Step(2.1);combat=true
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_DISABLED")
-    assert(not resultRoot:IsShown() and not motor and not R.GetDiagnosticResources().cameraActive)
-    combat=false;Reset()
-    prefs.reduceMotion=true
-    local ok,why,started=R.Preview("won",false,true)
-    assert(ok and not started and calls==0 and why=="Disable Reduce motion to use the cinematic camera.");Close()
-    prefs.reduceMotion=false;conflict=true
-    assert(not R.CameraAvailable())
-    local ok,why,started=R.Preview("won",false,true)
-    assert(ok and not started and calls==0 and why);Close();Reset()
-    assert(R.Preview("won",false));Step(2.1);assert(R.CancelPreview())
-    assert(R.GetDiagnosticResources().cameraActive,"safe cancellation retains restoration watch")
-    Step(5);Restored();Close();Reset()
-    assert(R.Preview("won",false));Step(2.1);prefs.reduceMotion=true;R.Refresh()
-    Step(5);Restored();Close();prefs.reduceMotion=false;Reset()
-    prefs.duelFinaleCamera=true;blocked=true
-    assert(R.Preview("won",false,true));Step(1.6)
-    assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraActive and not motor)
-    Close();Reset()
-
-    -- Post-duel grace uses the same result timer. Exercise actual detector
-    -- notifications as well as the explicit preview, without fake live data
-    -- outside this isolated fixture.
-    prefs.duelFinaleCamera=true
-    local resultID=2000
-    local function LiveResult(outcome,mode)
-        resultID=resultID+1
-        snap={scope="LOCAL",state="idle",last={id=resultID,kind="standard",outcome=outcome,
-            duelMode=mode,endedAt=now,reason="matching_result_and_finish",outcomeObserved=true,
-            finishObserved=true,resultObserved=true,conflict=false}}
-        callback(snap)
-    end
-    local function Queued()
-        local state=R.GetDiagnosticResources()
-        assert(state.cameraQueued and state.timers==1 and not state.cameraActive and not resultRoot:IsShown())
-        assert(state.movementEvents==2,"camera grace retains both movement events")
-        assert(calls==0 and angularCalls==0,"no camera control while waiting")
-    end
-    local function MovementStopped()
-        speed=0
-        resultEvents.scripts.OnEvent(resultEvents,"PLAYER_STOPPED_MOVING")
-    end
-    local function EndLive()
-        Step(8.5)
-        assert(not resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive
-            and not R.GetDiagnosticResources().cameraQueued and R.GetDiagnosticResources().timers==0)
-        snap={scope="LOCAL",state="idle"};Reset()
-    end
-    -- Already moving when result arrives; stopping in time starts full shot.
-    speed=2;LiveResult("won");Queued();assert(R.BlocksNotifications())
-    Step(.65);Queued();MovementStopped()
-    assert(resultRoot:IsShown() and R.GetDiagnosticResources().cameraActive and not R.GetDiagnosticResources().cameraQueued)
-    EndLive()
-    speed=2;LiveResult("lost");Queued();Step(1.6)
-    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued and not R.GetDiagnosticResources().cameraActive)
-    MovementStopped();Step(.2);assert(calls==0 and angularCalls==0,"expired grace cannot restart camera")
-    EndLive()
-    local function CombatVisible()
-        local state=R.GetDiagnosticResources()
-        assert(resultRoot:IsShown() and state.timers==2 and R.BlocksNotifications())
-        assert(not state.cameraQueued and not state.cameraActive and state.movementEvents==0)
-        assert(state.combatFlagEvents==1 and calls==0 and angularCalls==0,"no camera motion during actual or unreadable combat")
-    end
-    local function VisibleQueued()
-        local state=R.GetDiagnosticResources()
-        assert(resultRoot:IsShown() and state.cameraQueued and state.timers==2 and not state.cameraActive)
-        assert(state.movementEvents==2 and calls==0 and angularCalls==0)
-    end
-    -- Either event order: visible banner is independent of safe camera acquisition.
-    combat=true;speed=2;LiveResult("won");CombatVisible();Step(.35)
-    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");VisibleQueued()
-    Step(.35);MovementStopped();assert(R.GetDiagnosticResources().cameraActive);EndLive()
-    combat=true;speed=2;LiveResult("lost");CombatVisible();Step(.35);MovementStopped();CombatVisible()
-    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    assert(R.GetDiagnosticResources().cameraActive);EndLive()
-    -- A confirmed duel can finish before lockdown clears. Only the exact
-    -- result with a readable non-fighting player may use cosmetic controls.
-    UnitAffectingCombat=function()return false end
-    combat=true;LiveResult("lost")
-    assert(resultRoot:IsShown() and R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().combatFlagEvents==0)
-    Step(.35);assert(calls>0 and angularCalls>0)
-    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");EndLive()
-    local fighting=true
-    UnitAffectingCombat=function()return fighting end
-    combat=true;LiveResult("lost");CombatVisible();Step(.35)
-    fighting=false
-    resultEvents.scripts.OnEvent(resultEvents,"UNIT_FLAGS","target")
-    assert(not R.GetDiagnosticResources().cameraActive)
-    resultEvents.scripts.OnEvent(resultEvents,"UNIT_FLAGS","player")
-    assert(R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().combatFlagEvents==0)
-    Step(.2);assert(calls>0)
-    fighting=true;Step(.1)
-    assert(not R.GetDiagnosticResources().cameraActive and not motor,"actual combat interrupts even a residual-lock camera")
-    combat=false;EndLive();UnitAffectingCombat=nil
-    -- A camera may not start seconds late after the short original grace.
-    combat=true;LiveResult("lost");CombatVisible();Step(4)
-    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().timers==1
-        and R.GetDiagnosticResources().combatFlagEvents==0)
-    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and calls==0);EndLive()
-    -- A regen wake may arrive before the idle flag is readable.
-    combat=true;LiveResult("lost");CombatVisible();Step(1)
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    assert(R.GetDiagnosticResources().timers==2 and calls==0)
-    combat=false;Step(.2);assert(R.GetDiagnosticResources().cameraActive);EndLive()
-    -- Movement may only consume the original freshness window.
-    combat=true;speed=2;LiveResult("lost");Step(1);CombatVisible()
-    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");VisibleQueued()
-    Step(.6)
-    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and not R.GetDiagnosticResources().cameraQueued)
-    MovementStopped();Step(.2);assert(calls==0 and angularCalls==0);EndLive()
-    combat=true;LiveResult("won");CombatVisible();Step(6.1)
-    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0 and R.GetDiagnosticResources().combatFlagEvents==0)
-    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    assert(not resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive);snap={scope="LOCAL",state="idle"};Reset()
-    combat=true;LiveResult("lost");CombatVisible()
-    resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    snap={scope="LOCAL",state="challenge",challenge={}};callback(snap)
-    combat=false;Step(.2);assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0 and R.GetDiagnosticResources().combatFlagEvents==0)
-    snap={scope="LOCAL",state="idle"};Reset()
-    -- New challenge cancels waiting; repeated stop events cannot replay it.
-    speed=2;LiveResult("won");Queued()
-    snap={scope="LOCAL",state="challenge",challenge={}};callback(snap);MovementStopped();Step(1.7)
-    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0)
-    snap={scope="LOCAL",state="idle"};Reset()
-    speed=2;LiveResult("lost");Queued();prefs.duelFinaleCamera=false;R.Refresh()
-    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive);EndLive()
-    prefs.duelFinaleCamera=true;speed=2;LiveResult("won","tournament")
-    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued and not R.GetDiagnosticResources().cameraActive)
-    EndLive()
-    -- Explicit Studio in-game preview obeys the same movement grace; cancel
-    -- while waiting before any visible frame or camera motion.
-    local resultReturns,resultCancels=0,0
-    ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="result");resultReturns=resultReturns+1 end,
-        WorldPreviewCancelled=function(owner)assert(owner=="result");resultCancels=resultCancels+1 end}
-    speed=2;assert(R.Preview("won",false,true));Queued();assert(R.CancelPreview())
-    MovementStopped();Step(1.7);assert(not resultRoot:IsShown() and calls==0)
-    assert(resultReturns==0 and resultCancels==1,"queued result cancel")
-    Reset();speed=2;assert(R.Preview("lost",false,true));Queued();MovementStopped()
-    assert(R.GetDiagnosticResources().cameraActive and resultRoot:IsShown());Close();Reset()
-    assert(resultReturns==0 and resultCancels==2,"canceled camera preview must not return after recovery")
-    assert(R.Preview("won",false,true));Step(15)
-    assert(resultReturns==1 and resultCancels==2 and not R.GetDiagnosticResources().cameraActive,"natural result returns once after recovery")
-    Close();Reset();ns.OptionsPreview=nil
-    print("Duel Finale grace: PASS (moving result, both event orders, timeout fallback, combat expiry, challenge, preference, tournament and preview cancellation)")
-
-    -- Removed HUD experiment: the finale must never mutate game UI
-    -- visibility or alpha, regardless of an obsolete saved preference.
     local savedAlpha,savedVisibility=UIParent.SetAlpha,UIParent.SetShown
     local savedShow,savedHide=UIParent.Show,UIParent.Hide
-    local uiWrites=0
-    local function GuardUI()uiWrites=uiWrites+1;error("finale must not mutate Blizzard UI")end
-    UIParent.SetAlpha=GuardUI;UIParent.SetShown=GuardUI
-    UIParent.Show=GuardUI;UIParent.Hide=GuardUI;SetUIVisibility=GuardUI
-    prefs.duelFinaleHideHUD=true -- deliberately obsolete input
-    prefs.duelFinaleCamera=true
-    for _,outcome in ipairs({"won","lost"}) do
-        assert(R.Preview(outcome,false,true));Step(.7)
-        assert(R.GetDiagnosticResources().cameraActive and resultRoot:IsShown() and UIParent:IsShown())
-        Step(8.5);Close();Reset()
+    local writes=0
+    local function Guard()writes=writes+1;error("retired world control")end
+    UIParent.SetAlpha=Guard;UIParent.SetShown=Guard;UIParent.Show=Guard;UIParent.Hide=Guard
+    local saved={}
+    for _,name in ipairs({"GetCameraZoom","CameraZoomIn","CameraZoomOut","GetUnitSpeed","IsMouselooking","MoveViewLeftStart","MoveViewRightStart","SetUIVisibility"})do
+        saved[name]=_G[name];_G[name]=Guard
     end
-    assert(uiWrites==0,"finale attempted to change Blizzard UI")
-    prefs.duelFinaleHideHUD=nil
-    UIParent.SetAlpha=savedAlpha;UIParent.SetShown=savedVisibility
-    UIParent.Show=savedShow;UIParent.Hide=savedHide;SetUIVisibility=nil
-    print("Duel Finale: no Blizzard UI mutation")
-    GetCameraZoom=nil;CameraZoomIn=nil;CameraZoomOut=nil;GetUnitSpeed=nil;IsMouselooking=nil
-    IsMouseButtonDown=nil;IsAddOnLoaded=nil;hooksecurefunc=nil;GetCVar=nil
-    MoveViewLeftStart=nil;MoveViewRightStart=nil;MoveViewUpStart=nil;MoveViewDownStart=nil
-    MoveViewLeftStop=nil;MoveViewRightStop=nil;MoveViewUpStop=nil;MoveViewDownStop=nil
-    MouselookStart=nil;TurnOrActionStart=nil;MoveForwardStart=nil
-    print("Duel Finale camera: PASS (delayed mock zoom, continuous orbit, adaptive deep zoom recovery, walking recovery and manual override, cancellation, movement, combat, reduce motion, conflict)")
+    prefs.duelFinaleCamera=true;prefs.duelFinaleHideHUD=true;prefs.reduceMotion=true
+    snap={scope="LOCAL",state="idle"}
+    local returns,cancels=0,0
+    ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="result");returns=returns+1 end,
+        WorldPreviewCancelled=function(owner)assert(owner=="result");cancels=cancels+1 end}
+    assert(R.Preview("won",false,true) and resultRoot:IsShown())
+    Advance(now+6)
+    assert(returns==1 and cancels==0 and not resultRoot:IsShown())
+    assert(R.Preview("lost",false,true));assert(R.CancelPreview())
+    Advance(now+6)
+    assert(returns==1 and cancels==1 and writes==0)
+    assert(R.GetDiagnosticResources().timers==0 and R.CameraAvailable==nil)
+    ns.OptionsPreview=nil;prefs.duelFinaleCamera=nil;prefs.duelFinaleHideHUD=nil
+    prefs.reduceMotion=false
+    UIParent.SetAlpha=savedAlpha;UIParent.SetShown=savedVisibility;UIParent.Show=savedShow;UIParent.Hide=savedHide
+    for _,name in ipairs({"GetCameraZoom","CameraZoomIn","CameraZoomOut","GetUnitSpeed","IsMouselooking","MoveViewLeftStart","MoveViewRightStart","SetUIVisibility"})do _G[name]=saved[name] end
+    print("Result preview: PASS (retired world control absent, no native UI mutation, completion and cancellation)")
 end
 
 -- Result audio is an extension of the same catalogue/handle. Actual result
