@@ -37,7 +37,9 @@ function R.RunSelfTest()
         x.event("UNIT_SPELLCAST_INTERRUPTED",8092,"cast");x.at(2.2);x.publish({state="finishing",active={id=1}})
         x.at(4);x.event("UNIT_SPELLCAST_SUCCEEDED",999,"after");x.finish("lost");x.clean()
         local s=x.r.GetReport();assert(s:find("SIMULATED",1,true) and s:find("Rows: 5 / 256",1,true));assert(s:find("Exact duplicates excluded: 1",1,true) and s:find("Restricted: 1",1,true))
-        assert(s:find("Secondary effect candidate",1,true) and s:find("Non-combat event",1,true) and s:find("Cast interrupted near duel end (cause unknown)",1,true))
+        assert((s:find("Secondary effect candidate",1,true)~=nil)==(kind=="retail"))
+        assert((s:find("Non-combat event",1,true)~=nil)==(kind=="retail"))
+        assert(s:find("Cast interrupted near duel end (cause unknown)",1,true))
         assert(not s:find("Spell 999",1,true) and not x.r.GetLatestCompleted());n=n+1
         x=Setup(kind);assert(x.r.Start());x.begin();for i=1,300 do x.event("UNIT_SPELLCAST_SUCCEEDED",100,"cast"..i)end;x.finish();x.clean();s=x.r.GetReport();assert(s:find("Rows: 256 / 256",1,true) and s:find("Capacity omissions: 44",1,true));n=n+1
         x=Setup(kind);assert(x.r.Start());x.timeout();x.clean();assert(x.r.GetReport():find("Timed out",1,true));n=n+1
@@ -50,6 +52,16 @@ function R.RunSelfTest()
     local data={version=1,scope="LOCAL_TEST",state="Completed",client="retail",outcome="lost",elapsed=2000,rows={{ms=1700,id=8092,name="Mind Blast",event="interrupted",ref=1,rawGUID="bad"}},failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10}
     local safe=assert(R.ValidateTestRecord(data));assert(safe.rows[1].nearEnd and not safe.rows[1].rawGUID);data.rows[1].name="changed";assert(safe.rows[1].name=="Mind Blast");data.scope="SIMULATED";assert(not R.ValidateTestRecord(data));n=n+1
     data.scope="LOCAL_TEST";data.rows[1].ms=2001;assert(not R.ValidateTestRecord(data));n=n+1
+    for _,kind in ipairs({"retail","forever"})do
+        local old={version=1,scope="LOCAL_TEST",state="Completed",client=kind,outcome="won",elapsed=1000,
+            rows={{ms=100,id=126664,name="Observed",event="success",category="secondary_candidate"},
+                  {ms=200,id=1283376,name="Observed",event="success",category="noncombat"}},
+            failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10}
+        local safe=assert(R.ValidateTestRecord(old))
+        assert(#safe.rows==2 and safe.rows[1].category==(kind=="retail" and "secondary_candidate" or "unclassified"))
+        assert(safe.rows[2].category==(kind=="retail" and "noncombat" or "unclassified"))
+        assert(old.rows[1].category=="secondary_candidate" and old.rows[2].category=="noncombat")
+    end
     return n
 end
 if ns.Diagnostics then ns.Diagnostics.Register("Personal combat recorder / isolated QA","health",function()

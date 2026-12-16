@@ -12,7 +12,9 @@ local labels={success="Successful cast event",start="Cast started",stop="Cast st
 -- Provisional classifications from our own Warrior probe observations. Keep rows;
 -- neither an observed success nor a same-name spell is proof of a button press.
 local secondary={ [126664]=true,[385060]=true,[385061]=true,[385062]=true }
-local function Category(id)
+local function Category(id,client)
+    -- These provisional IDs were observed on Retail only.
+    if client~="retail" then return "unclassified" end
     if id==1283376 then return "noncombat" end
     if secondary[id] then return "secondary_candidate" end
     return "unclassified"
@@ -282,7 +284,7 @@ local function Validate(v)
             or (r.icon~=nil and not Int(r.icon,2147483647)) or (r.ref~=nil and not Int(r.ref,LIMIT)) then return nil end
         last=r.ms
         o.rows[i]={ms=r.ms,id=r.id,name=Clean(r.name,80),icon=r.icon,event=r.event,ref=r.ref,
-            category=Category(r.id),nearEnd=r.event=="interrupted" and v.elapsed-r.ms<=NEAR_END*1000 or nil}
+            category=Category(r.id,v.client),nearEnd=r.event=="interrupted" and v.elapsed-r.ms<=NEAR_END*1000 or nil}
     end
     -- Old records remain readable. Optional evidence is validated independently.
     o.evidence=ValidateEvidence(v.evidence,v.elapsed,v.client)
@@ -473,7 +475,7 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
             seen[kind]=true;ref=seen.ref
         elseif #report.rows>=LIMIT then Count("omitted");return end
         local name,icon=Spell(id)
-        report.rows[#report.rows+1]={ms=ms,id=id,name=name,icon=icon,event=kind,ref=ref,category=Category(id)}
+        report.rows[#report.rows+1]={ms=ms,id=id,name=name,icon=icon,event=kind,ref=ref,category=Category(id,report.client)}
         if kind=="success" then Sample(ms);Cooldown(id,ms) end
     end
     local function Observe(s)
