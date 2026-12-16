@@ -846,14 +846,20 @@ end
 -- This is temporary session evidence, not persisted duel statistics.
 local function MeterResult(_,cycle,totals)
     local data=current or pending
-    if not totals or not data or not data.live or data.auditCycle~=cycle or data.privateTournament or data.series then return end
+    if not totals then return false,"no eligible totals" end
+    if not data or not data.live or data.auditCycle~=cycle or data.privateTournament or data.series then return false,"matching result unavailable" end
     data.meterTotals=totals
-    if current~=data or not root or not root:IsShown() then return end
+    if pending==data then return true end
+    if current~=data or not root or not root:IsShown() then return false,"result no longer visible" end
+    -- A late update may arrive during the exit animation. Stop that
+    -- animation before extending the hold, without replaying camera/audio.
+    M.Stop(animation);Progress(1)
     PaintMeterTotals(data)
     -- Give the delayed values time to be read without replaying camera/audio.
     Arm(2.5,function()
         M.Value(animation,1,0,.55,function(_,p) Progress(p);if p<=0 then Finish() end end,"Duel Result Effects",function()if current==data then Clear(true)end end)
     end)
+    return true
 end
 function R.Preview(outcome,audible,worldPreview)
     if R.BlocksNotifications() then return false,"Wait for the duel result to finish." end

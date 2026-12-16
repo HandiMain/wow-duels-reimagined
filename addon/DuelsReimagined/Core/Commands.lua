@@ -106,6 +106,16 @@ Register("diagnostics meter","General",nil,function()
     end)
     Tell(why or (ok and "Meter diagnosis armed." or "Meter diagnosis unavailable."))
 end,nil,true)
+Register("diagnostics meter status","General",nil,function()
+    if not SafeOpen() then return end
+    local _,channel
+    if ns.UpdateNotices then _,channel=ns.UpdateNotices.GetBuild() end
+    local P=ns.DuelMeterResearch
+    if (channel~="beta" and channel~="dev") or not P then Tell("Meter diagnosis is unavailable on this build.");return end
+    Tell("Automatic meter: "..P.GetAutomaticStatus())
+    local report=P.GetReport()
+    if type(report)=="string" then for line in report:gmatch("[^\n]+") do Tell(line) end end
+end,nil,true)
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
 Register("profile","Competition","Open your Duelist Profile.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell(L("Your profile is unavailable right now.")) end

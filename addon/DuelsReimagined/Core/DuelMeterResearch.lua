@@ -5,6 +5,7 @@ local _,ns=...
 local function Build(api,detector,client)
     local R={}
     local active,frame,timer,last,automaticRemove,lastAutomatic
+    local automaticStatus="Not initialized"
     local WAIT,ATTEMPTS=1,5
     local kinds={"DamageDone","DamageTaken","HealingDone","Absorbs","EnemyDamageTaken"}
     local Safety=ns.RuntimeSafety
@@ -162,12 +163,16 @@ local function Build(api,detector,client)
     -- A fresh, stable isolated meter segment is still meter evidence, not
     -- proof of duel-only attribution. Never attach these values to storage.
     local function Candidate(a,id,kind,duration,rows)
-        if kind~="NEW" or a.starts~=1 or a.ends~=1 or not a.meGuid or not a.peerGuid
-            or type(duration)~="number" or duration<=0 or not a.elapsed or duration>a.elapsed+1 then return nil end
+        if kind~="NEW" then return nil,"session not fresh" end
+        if a.starts~=1 or a.ends~=1 then return nil,"combat boundary mismatch" end
+        if not a.meGuid or not a.peerGuid then return nil,"identity unavailable" end
+        if type(duration)~="number" or duration<=0 or not a.elapsed or duration>a.elapsed+1 then return nil,"duration outside duel window" end
         local d,e=rows.DamageDone,rows.EnemyDamageTaken
-        if not d or not e or d.ownCount~=1 or d.peerCount~=0 or d.other~=0 or d.unknown~=0
-            or e.peerCount~=1 or e.ownCount~=0 or e.other~=0 or e.unknown~=0
-            or d.own==nil or e.peer~=d.own or d.seconds~=duration or e.seconds~=duration then return nil end
+        if not d or not e then return nil,"damage source unavailable" end
+        if d.ownCount~=1 or d.peerCount~=0 or d.other~=0 or d.unknown~=0
+            or e.peerCount~=1 or e.ownCount~=0 or e.other~=0 or e.unknown~=0 then return nil,"damage source attribution mismatch" end
+        if d.own==nil or e.peer~=d.own then return nil,"damage totals disagree or unavailable" end
+        if d.seconds~=duration or e.seconds~=duration then return nil,"meter duration mismatch" end
         local function Own(row)
             if row and row.ownCount==1 and row.peerCount==0 and row.other==0 and row.unknown==0 and row.seconds==duration then return row.own end
         end
@@ -202,7 +207,12 @@ local function Build(api,detector,client)
                 local c=a.candidate
                 totals={damage=c.damage,taken=c.taken,healing=c.healing}
             end
-            pcall(a.done,reason,a.cycle,totals)
+            local ok,shown,why=pcall(a.done,reason,a.cycle,totals)
+            if a.automatic then
+                automaticStatus=totals and (not ok and "Result callback failed" or shown==true and "Meter values delivered" or "Values recovered; "..(type(why)=="string" and why or "result delivery unconfirmed"))
+                    or "No values delivered: "..reason.."; "..(a.candidateReason or (a.candidate and "final samples unstable" or "no eligible sample"))
+                last=last.."\nAutomatic display: "..automaticStatus
+            end
         end
     end
     local function Schedule(seconds,fn)
@@ -225,7 +235,7 @@ local function Build(api,detector,client)
         local sessions,count
         if m then sessions,count=Sessions(m) end
         local detail={}
-        local line,candidate
+        local line,candidate,rejection
         if sessions then
             local id,kind,new,changed,removed=Diff(a.baseline,sessions)
             line=string.format("%s; sessions %d; new/changed/removed %d/%d/%d",kind,count,new,changed,removed)
@@ -235,12 +245,16 @@ local function Build(api,detector,client)
                 for _,name in ipairs(kinds)do
                     local text,row=Inspect(m,id,name,a);detail[#detail+1]=text;rows[name]=row
                 end
-                if a.automatic then candidate=Candidate(a,id,kind,sessions[id],rows) end
+                if a.automatic then candidate,rejection=Candidate(a,id,kind,sessions[id],rows) end
             end
         else line="Session list unavailable" end
         a.attempts[#a.attempts+1]="Attempt "..(#a.attempts+1)..": "..line
         a.detail=#detail>0 and detail or nil
         a.stable=Same(a.candidate,candidate);a.candidate=candidate
+        if a.automatic then
+            a.candidateReason=rejection or (not candidate and "no eligible session" or nil)
+            a.attempts[#a.attempts]=a.attempts[#a.attempts].."; display gate: "..(a.candidateReason or (a.stable and "stable" or "waiting for stable sample"))
+        end
         if #a.attempts>=ATTEMPTS then Finish("Bounded reads finished; attribution not verified")
         else Schedule(WAIT,Attempt) end
     end
@@ -303,6 +317,7 @@ local function Build(api,detector,client)
         end
     end
     function R.IsActive()return active~=nil end
+    function R.GetAutomaticStatus()return automaticStatus end
     function R.Stop()if active then Finish("Stopped by player")end end
     function R.GetReport()
         if active then return "S24 meter research active. Complete the real duel and leave combat." end
@@ -338,17 +353,24 @@ local function Build(api,detector,client)
     -- Temporary ordinary beta presentation on the one observed Retail build.
     -- The explicit diagnostic command still takes precedence.
     function R.EnableAutomatic(done)
-        if automaticRemove or client()~="retail" or type(done)~="function" then return false end
+        if automaticRemove then return true end
+        if client()~="retail" or type(done)~="function" then automaticStatus="Unsupported client or callback";return false end
         local ok,_,build=pcall(api.GetBuildInfo)
-        if not ok or Plain(build,"string")~="71423" then return false end
+        if not ok or Plain(build,"string")~="71423" then automaticStatus="Unsupported game build";return false end
+        automaticStatus="Ready for next eligible duel"
         automaticRemove=detector.Subscribe(function(v)
             local good=pcall(function()
                 if active then if active.automatic then Observe(v) end;return end
                 if not v or v.scope~="LOCAL" or v.state~="accepted" or not v.active or v.active.id==lastAutomatic then return end
                 lastAutomatic=v.active.id
-                Start(done,v)
+                automaticStatus="Starting automatic meter capture"
+                local started,why=Start(done,v)
+                if not started then automaticStatus="Capture skipped: "..(why or "unavailable") end
             end)
-            if not good and active and active.automatic then Finish("Detector read failed safely") end
+            if not good then
+                if active and active.automatic then Finish("Detector read failed safely")
+                else automaticStatus="Automatic detector callback failed" end
+            end
         end)
         return true
     end
