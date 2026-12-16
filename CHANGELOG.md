@@ -27,6 +27,8 @@ Player-facing changes only. This is the permanent release ledger, not proof of l
 - Version metadata fixed at 1.0.0 beta, separate explicit build channel and advertised fingerprints; group detection remains on the existing P1 transport.
 - Peer-reported beta, dev and unknown versions cannot trigger public update hints; candidate notes do not trigger published-release reminders.
 
+- Redesigned Patch Notes launch preview with the shared Options version rail, illustrated feature grid, optional change rows, and Handbook/Options shortcuts. Version-owned artwork catalogue and archive rule; final custom artwork installation and live testing pending.
+
 ### Fixed
 - Companion no longer relocates when the main addon window opens; neutral/default crest and numbered empty showcase slots.
 - Scoped input, geometry, storage, lifecycle and resource fixes documented in subsystem records; do not imply all historical bugs are resolved.

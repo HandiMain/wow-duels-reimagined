@@ -1,43 +1,22 @@
-# Patch Notes — approved template (visual concept 1)
+# Patch Notes — approved launch design (December 16)
 
-**Status:** approved visual direction; implemented on `develop`, in-game verification pending. The vertical **Versions** rail and selected version's banner, summary, changes, highlights, and optional related setting are all rendered from **one data owner**: `addon/DuelsReimagined/UI/PatchNotesData.lua`. The installed version and channel are declared once in the TOC; see [Release management](RELEASE_MANAGEMENT.md). No publication is implied by the beta metadata.
+The current launch preview is not a published release. The approved visual language uses the existing Options category rail and buttons, dark glass/gold cards, an illustrated hero, feature highlights, compact change rows when needed, and an optional getting-started strip. Main navigation, header and footer remain shared.
 
-## Adding a real patch
+## Permanent artwork rule
+Each release has its own custom theme-matched, label-free artwork, stored in Media/Artwork/PatchNotes/<version>/ and explicitly referenced by that release's catalogue record. Keep the original assets and authored notes for historical releases. Reuse shared rims, rail, typography, buttons and scrollbars. Never bake localized text, click targets or interactive controls into art. Small fixes may use one version-specific hero instead of unnecessary feature art. Future release preparation must validate assets, rights, texture dimensions, file sizes and the actual referenced paths. Keep the package size proportionate.
 
-1. Verify the release really occurred. Put a reviewed record **at the beginning** of `ns.PatchNotesData`; published records are ordered newest first; the newest actual released entry controls the unread reminder, even if a candidate is above it.
-2. Use a **unique, stable** `key` (navigation), `id` (seen/reminder state), and user-facing `version` (release name). Once published, avoid renaming `id`.
-3. The old fictional records were retired. The current development record is `candidate = true` and `version = "v1.0.0"`. Use `demo = false` and omit `candidate = true` only for the explicitly approved real release record, with its matching TOC version; never label a test build as published. Prepare proposed release copy separately until approval. Localize every new player-facing key in all eleven non-English catalogs before verification.
-4. Write truthful `title`, `date`, `summary`, optional `overview`, optional `highlights`, and `entries`. Do not invent ranked/multiplayer or untested functionality.
-5. A change entry can link to an actual registered setting via `target = "setting:..."`. The link is visible/clickable **only when Search contains that exact target**; omit `target` for ordinary updates.
-6. Test the version rail at six and many versions, normal/compact/extra-wide window sizes, mouse wheel, keyboard chat Enter/Escape, Back, Search, peek/fold, /reload, and the latest-version unread reminder. Verify the output in Forever and Retail independently.
+## Data contract
+`UI/PatchNotesData.lua` remains the single in-game catalogue. CHANGELOG.md remains the authored development ledger. At launch replace the candidate with an explicitly approved published record (demo=false, stable key/id, version, ISO date, no candidate marker). Retain previous releases. Only latest published ID controls the account-wide reminder.
 
-### Record schema (example placeholders, not a release)
+Each record may contain:
+- version/key/id/title/navTitle/date/summary/overview and candidate or demo marker.
+- hero.left and hero.right artwork descriptors `{path="Artwork\\PatchNotes\\1.0.0\\HeroLeft.png", uv={0,1,0,1}}`, relative to Media. Use update-specific art; optional UV crop. Artwork descriptors cannot contain external URLs.
+- features: illustrated title, description, art descriptor, optional exact registered Search target. Two columns, one on narrow layouts.
+- entries: compact category, title, description, symbol, optional Search target. No empty section.
+- gettingStarted=true (appropriate for first release) and optional gettingStartedArt descriptor. Existing Handbook and Options targets only.
+All text is live and localized via the existing Localization owner. Cards show click arrows only for registered targets. No fabricated features or dates.
 
-```lua
-{
-    key = "release-unique-slug",
-    id = "patch-unique-stable-id",
-    version = "vX.Y.Z",
-    navTitle = "Short update name",
-    title = "Clear title for this release",
-    date = "YYYY-MM-DD",
-    demo = false, -- ONLY after the release is real and reviewed
-    summary = "One-sentence summary.",
-    overview = "A slightly longer overview for the Version Summary panel.",
-    highlights = {
-        "One verified highlight",
-        "Another verified highlight",
-    },
-    entries = {
-        {
-            category = "NEW", -- or IMPROVED / POLISHED / FIXED / etc.
-            title = "One verified change",
-            description = "What changed and why it matters for players.",
-            symbol = "scroll", -- scroll / parchment / gear / swords
-            -- target = "setting:iconMode", -- only if registered in Search
-        },
-    },
-},
-```
+## Verification
+Test candidate vs released metadata, latest-published reminder, version selection and scroll for six/many releases, entry count 0, long localized titles, width and font scale, Back/Search, Handbook and Options routing, reload, combat restrictions and both client variants. Concept approval does not certify the actual in-game layout.
 
-If `overview` is omitted, Version Summary uses `summary`. If `highlights` is omitted, the panel uses the first three entry titles. Related Settings is shown only if one entry has an existing Search target; otherwise the panel explains that there is no direct link. With more versions, the vertical rail scrolls rather than creating another horizontal navigation row. All rendering uses the existing `Style`, `Motion`, `Widgets`, `Navigation`, `Search` and `Settings` owners.
+The approved December 16 concept contains original launch artwork. This commit initially references existing owned assets as placeholders because the available GitHub connector cannot directly move full-resolution local image bytes. The separately prepared artwork pack replaces those paths with concept-extracted version-owned images and an updated build identity; do not call the interim assets the final visual match.
