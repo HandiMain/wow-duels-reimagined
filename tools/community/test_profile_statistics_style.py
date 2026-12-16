@@ -26,6 +26,14 @@ class ProfileStatisticsStyleTests(unittest.TestCase):
         self.assertIn('item.rate~=nil and item.rate>0', matchup)
         self.assertIn('item.rate~=nil and item.rate<1', matchup)
 
+    def test_empty_rivalry_spacing_is_profile_only(self):
+        rival = (A / "UI/RivalriesUI.lua").read_text()
+        personal = (A / "UI/PersonalRecordsUI.lua").read_text()
+        self.assertIn("if #sorted==0 and not design then y=y+22 end", rival)
+        self.assertIn("if not item then return y+4 end", rival)
+        self.assertIn("local matchupY=rivalryY+height+12", personal)
+        self.assertIn("y=y+46", rival)
+
     def test_faction_is_dynamic_and_neutral_hides(self):
         personal = (A / "UI/PersonalRecordsUI.lua").read_text()
         faction = (A / "UI/ChallengesUI.lua").read_text()

@@ -186,7 +186,7 @@ function U.Create(parent,changed,openProfile,wheel,design)
                 if r.selectedFill then r.selectedFill:SetShown(item.id==selected) end
             end
         end
-        if #sorted==0 then y=y+22 end
+        if #sorted==0 and not design then y=y+22 end
         local paged=pages>1
         previous:SetShown(paged);nextPage:SetShown(paged);pageText:SetShown(paged)
         if paged then
