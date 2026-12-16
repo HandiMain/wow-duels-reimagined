@@ -43,7 +43,36 @@ local function Idle() return Read(InCombatLockdown)==false end
 -- One optional camera owner, local to the confirmed result consumer.
 -- Native controls only. Zoom is measured; yaw and pitch are estimates of
 -- commands sent, NOT measured camera angles. Never write CVars or saved views.
-local camera={key={},active=false,own=false,status="idle"}
+local camera={key={},active=false,own=false,status="idle",trace={}}
+-- Latest confirmed ordinary result only; no saved data or free-form strings.
+-- Log transitions, not motion frames. Preserve the opening observation.
+function R.TraceCamera(step,data)
+    if not camera.traceCycle then return end
+    data=data or current or pending
+    if data then
+        if not data.live or data.auditCycle~=camera.traceCycle then return end
+    elseif not camera.active or camera.liveCycle~=camera.traceCycle then return end
+    if camera.traceLast==step or camera.traceSeq>=1000000 then return end
+    local function Flag(v) return type(v)=="boolean" and tostring(v) or "unknown" end
+    local t=Now()
+    local elapsed=t and camera.traceAt and math.min(60000,math.max(0,math.floor((t-camera.traceAt)*1000+.5))) or 0
+    local speed=Read(GetUnitSpeed,"player")
+    local moving=Number(speed) and Flag(speed~=0) or "unknown"
+    local a,b,c=Read(IsMouselooking),Read(IsMouseButtonDown,"LeftButton"),Read(IsMouseButtonDown,"RightButton")
+    local mouse="unknown"
+    if a==true or b==true or c==true then mouse="true"
+    elseif a==false and b==false and c==false then mouse="false" end
+    camera.traceLast=step;camera.traceSeq=camera.traceSeq+1
+    local row=table.concat({"Camera trace",camera.traceSeq,elapsed,camera.traceOutcome,step,
+        Flag(Read(InCombatLockdown)),Flag(Read(UnitAffectingCombat,"player")),moving,mouse}," | ")
+    if #camera.trace>=16 then table.remove(camera.trace,2) end
+    camera.trace[#camera.trace+1]=row
+end
+function R.GetCameraTrace()
+    local rows={}
+    for i,v in ipairs(camera.trace)do rows[i]=v end
+    return rows
+end
 local events
 local movementEvents={}
 local combatFlagEvent=false
@@ -123,9 +152,11 @@ local function CameraInputHeld()
 end
 local function CameraSafe(allowMoving,allowMouse,residualCycle)
     local speed=Read(GetUnitSpeed,"player")
-    if not Number(speed) or (not allowMoving and speed~=0)
-        or (not allowMouse and CameraInputHeld()) or CameraConflict()
-        or (ns.EditMode and ns.EditMode.IsActive()) then return false end
+    if not Number(speed) then R.TraceCamera("guard_speed_unknown");return false end
+    if not allowMoving and speed~=0 then R.TraceCamera("guard_moving");return false end
+    if not allowMouse and CameraInputHeld() then R.TraceCamera("guard_mouse");return false end
+    if CameraConflict() then R.TraceCamera("guard_conflict");return false end
+    if ns.EditMode and ns.EditMode.IsActive() then R.TraceCamera("guard_edit");return false end
     local D=ns.DuelDetection
     local cycle=residualCycle or (camera.active and camera.residualCycle)
     if cycle then
@@ -134,23 +165,33 @@ local function CameraSafe(allowMoving,allowMouse,residualCycle)
         -- exact confirmed result, even if lockdown has not caught up.
         -- Never assume a secret or unavailable combat flag is false.
         local lockdown=Read(InCombatLockdown)
-        if type(lockdown)~="boolean" or Read(UnitAffectingCombat,"player")~=false then return false end
+        if type(lockdown)~="boolean" then R.TraceCamera("guard_combat_unknown");return false end
+        if Read(UnitAffectingCombat,"player")~=false then R.TraceCamera("guard_player_combat");return false end
         local snap=Read(D.GetSnapshot)
-        return snap and snap.scope=="LOCAL" and snap.state=="idle" and not snap.active and not snap.challenge
+        local valid=snap and snap.scope=="LOCAL" and snap.state=="idle" and not snap.active and not snap.challenge
             and snap.last and snap.last.id==cycle and snap.last.reason=="matching_result_and_finish"
             and snap.last.outcomeObserved==true and snap.last.finishObserved==true and snap.last.resultObserved==true
             and snap.last.conflict==false and (snap.last.outcome=="won" or snap.last.outcome=="lost")
+        if not valid then R.TraceCamera("guard_cycle") end
+        return valid
     end
-    if not Idle() then return false end
-    if D.IsIdleForPresentation then return Read(D.IsIdleForPresentation)==true end
+    if not Idle() then R.TraceCamera("guard_lockdown");return false end
+    if D.IsIdleForPresentation then
+        local valid=Read(D.IsIdleForPresentation)==true
+        if not valid then R.TraceCamera("guard_duel_busy") end
+        return valid
+    end
     local snap=Read(D.GetSnapshot)
-    return snap and snap.state=="idle" and not snap.active and not snap.challenge
+    local valid=snap and snap.state=="idle" and not snap.active and not snap.challenge
+    if not valid then R.TraceCamera("guard_duel_busy") end
+    return valid
 end
 local function CameraCall(fn,...)
     if type(fn)~="function" then return false end
     camera.own=true
     local ok=pcall(fn,...)
     camera.own=false
+    if not ok then R.TraceCamera("native_failed") end
     return ok
 end
 local function TrackAxis(t)
@@ -222,7 +263,8 @@ end
 local function EndCamera(reason,external)
     if not camera.active then return end
     if not StopAxis(Now(),external) then reason="restore_failed" end
-    camera.active=false;camera.original=nil;camera.started=nil;camera.residualCycle=nil
+    R.TraceCamera(reason)
+    camera.active=false;camera.original=nil;camera.started=nil;camera.residualCycle=nil;camera.liveCycle=nil
     camera.restoreAt=nil;camera.status=reason
     SyncMovementEvents();M.Stop(camera.key)
     MaybeStudioReturn()
@@ -239,6 +281,7 @@ local function StopCamera(restore,reason,external)
     camera.restoreAt=t;camera.returnZoom=Read(GetCameraZoom)
     if not Number(camera.returnZoom) then EndCamera("restore_unsafe");return end
     camera.status="restoring";camera.stableSince=nil
+    R.TraceCamera("restore_started")
     camera.recoverySample=nil;camera.recoveryAmount=nil;camera.angularFailed=false
     camera.recoveryLimit=math.min(12,math.max(6,math.abs(camera.original-camera.returnZoom)/2.5+4))
 end
@@ -248,6 +291,7 @@ end
 local function YieldMovement(external)
     if not camera.active or camera.movementYield then return end
     camera.movementYield=true
+    R.TraceCamera("input_movement")
     if not CameraSafe(true,true) then EndCamera("interrupted",external);return end
     -- Mouse steering and native motor stops can accompany character movement.
     -- Keep the saved distance; never reverse yaw while the player steers.
@@ -274,7 +318,7 @@ local function CameraHooks()
             if not pcall(hooksecurefunc,name,function()
                 if camera.active and not camera.own then
                     if movementInputs[observed] then YieldMovement(observed)
-                    else StopCamera(false,nil,observed) end
+                    else R.TraceCamera("input_camera");StopCamera(false,nil,observed) end
                 end
             end) then camera.hookFailed=true;return false end
         end
@@ -331,7 +375,10 @@ local function WatchCamera()
     if math.abs(z-camera.lastZoom)>.025 then camera.lastMotion=t;camera.stableSince=nil end
     camera.lastZoom=z
     TrackAxis(t)
-    if math.abs(z-camera.original)>=.18 then camera.observed=true end
+    if math.abs(z-camera.original)>=.18 then
+        if not camera.observed then R.TraceCamera("zoom_observed") end
+        camera.observed=true
+    end
     if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then StopCamera(true) end
     if not camera.active then return false end
     local elapsed=t-camera.started
@@ -381,6 +428,7 @@ end
 -- camera driver or take control after combat/manual input.
 local function CameraFailure()
     if not camera.active then return end
+    R.TraceCamera("driver_failed")
     if not camera.failureRecovery then
         camera.failureRecovery=true
         local ok=pcall(StopCamera,true)
@@ -411,18 +459,22 @@ local function WantsCamera(data)
         and (data.outcome=="won" or data.outcome=="lost") and R.CameraAvailable()==true
 end
 local function StartCamera(data)
-    if S.Get("duelFinaleCamera")~=true then return false,"Cinematic camera is disabled." end
-    if S.Get("reduceMotion") then return false,"Disable Reduce motion to use the cinematic camera." end
+    R.TraceCamera("start_attempt",data)
+    if S.Get("duelFinaleCamera")~=true then R.TraceCamera("disabled",data);return false,"Cinematic camera is disabled." end
+    if S.Get("reduceMotion") then R.TraceCamera("reduce_motion",data);return false,"Disable Reduce motion to use the cinematic camera." end
     local ready,why=R.CameraAvailable()
-    if not ready then return false,why end
+    if not ready then R.TraceCamera("api_unavailable",data);return false,why end
     local residualCycle=data.combatBanner and not Idle() and data.auditCycle or nil
     if camera.active or not CameraSafe(nil,nil,residualCycle) or data.cameraDelayed or data.series or data.tournament or data.privateTournament
-        or (not data.live and not data.preview) or (data.outcome~="won" and data.outcome~="lost") then return false,"Camera requires a fresh result while stationary and out of combat." end
+        or (not data.live and not data.preview) or (data.outcome~="won" and data.outcome~="lost") then R.TraceCamera("start_rejected",data);return false,"Camera requires a fresh result while stationary and out of combat." end
     local original,t=Read(GetCameraZoom),Now()
     if not Number(original) or original<3 or original>40 or not t or not CameraHooks() then
+        R.TraceCamera("zoom_or_hooks",data)
         return false,"Camera zoom or input hooks are unavailable."
     end
     camera.active=true;camera.original=original;camera.started=t;camera.failureRecovery=false;camera.residualCycle=residualCycle
+    camera.liveCycle=data.live and data.auditCycle or nil
+    R.TraceCamera("started",data)
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
     camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
@@ -572,6 +624,7 @@ local function WakeNotifications(hold)
 end
 Clear=function(restoreCamera,nextData,completed)
     local prior=current or pending
+    if prior and prior~=nextData and completed~=true then R.TraceCamera("result_clear",prior) end
     if prior and prior~=nextData and not prior.revealed and presentationStatus~="expired" and presentationStatus~="failed" then
         Presentation(prior,"cancelled")
     end
@@ -735,6 +788,7 @@ local function HoldResult(data,seconds)
     local t=Now();data.holdUntil=t and t+seconds or nil
     Arm(seconds,function()
         data.exiting=true
+        if data.cameraAwaitingCombat then R.TraceCamera("wait_cancelled",data) end
         data.cameraGraceUntil=nil;data.cameraAwaitingCombat=nil
         CancelCombatRetry();SyncMovementEvents()
         FadeResultSound(data)
@@ -855,6 +909,7 @@ local function ResolvePending(regen)
     end
     if data.cameraGraceUntil then
         if not WantsCamera(data) or t>=data.cameraGraceUntil then
+            R.TraceCamera(t>=data.cameraGraceUntil and "grace_expired" or "wait_cancelled",data)
             data.cameraGraceUntil=nil;data.cameraDelayed=true;SyncMovementEvents()
         elseif CameraSafe() then
             data.cameraGraceUntil=nil
@@ -877,6 +932,7 @@ end
 local function PresentOrDefer(data)
     if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     local wants=WantsCamera(data)
+    R.TraceCamera(wants and "request" or "not_requested",data)
     local idle=Idle()
     if data.live and not data.privateTournament and not data.series and not data.tournament
         and (data.outcome=="won" or data.outcome=="lost") and Read(InCombatLockdown)==true then
@@ -937,6 +993,7 @@ ResolveVisibleCombat=function(regen)
         if data.meterCollecting then HoldResult(data,7.5) end
     end
     if not data.cameraAwaitingCombat or not WantsCamera(data) or not data.cameraStartUntil or t>=data.cameraStartUntil then
+        if data.cameraAwaitingCombat then R.TraceCamera(data.cameraStartUntil and t>=data.cameraStartUntil and "grace_expired" or "wait_cancelled",data) end
         data.cameraAwaitingCombat=nil;data.cameraGraceUntil=nil
         CancelCombatRetry();SyncMovementEvents()
         -- Meter hold needs the same one-shot early-regen retry even if
@@ -1010,13 +1067,14 @@ end
 local function Receive(s)
     if s.scope~="LOCAL" then return end
     if s.challenge or s.active then
-        if current or pending then Clear() end
+        if current or pending then R.TraceCamera("cancel_duel");Clear() end
         if s.active then CaptureDuration(s) end
         return
     end
     local l=s.last
     if not l or not Number(l.id) or l.id<=lastSeen then return end
     lastSeen=l.id
+    camera.trace={};camera.traceCycle=nil;camera.traceLast=nil;camera.traceSeq=0
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
     -- Series results are shown only after the Showdown engine confirms both observations.
@@ -1026,6 +1084,10 @@ local function Receive(s)
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
     local duration=start and l.endedAt>=start and l.endedAt-start or nil
     local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament",auditCycle=l.id,endedAt=l.endedAt}
+    if not data.privateTournament and (l.outcome=="won" or l.outcome=="lost") then
+        camera.traceCycle=l.id;camera.traceOutcome=l.outcome;camera.traceAt=l.endedAt
+        R.TraceCamera("result",data)
+    end
     local audit=ns.EventAudit
     if audit then pcall(audit.Mark,l.id,"result","attempted") end
     local accepted=PresentOrDefer(data)
@@ -1174,11 +1236,14 @@ events:SetScript("OnEvent",function(self,event,unit)
             end
         end
     elseif event=="PLAYER_REGEN_ENABLED" then
+        R.TraceCamera("event_regen")
         ResolvePending(true);ResolveVisibleCombat(true)
-    elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending();ResolveVisibleCombat(false)
-    elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
-    elseif event=="UNIT_FLAGS" then if unit=="player" then ResolveVisibleCombat(false) end
+    elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending();R.TraceCamera("event_stop_move");ResolveVisibleCombat(false)
+    elseif event=="PLAYER_STARTED_MOVING" then R.TraceCamera("event_start_move");YieldMovement()
+    elseif event=="UNIT_FLAGS" then if unit=="player" then R.TraceCamera("event_flags");ResolveVisibleCombat(false) end
     elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT"
-        or event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST" then Clear()
+        or event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST" then
+        R.TraceCamera(event=="PLAYER_REGEN_DISABLED" and "cancel_combat" or (event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST") and "cancel_death" or "cancel_world")
+        Clear()
     else Layout() end
 end)

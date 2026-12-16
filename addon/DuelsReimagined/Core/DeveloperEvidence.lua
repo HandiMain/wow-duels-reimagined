@@ -544,6 +544,12 @@ local function PreferenceValueLine(kind,key,scope,value)
     return string.format("Preference value | %s | %s | %s | %.3f %s",kind=="Preference change" and "changed" or "effective",key,scope,n*factor/1000,unit)
 end
 local function NewLine(line)
+    local seq,ms,outcome,step,lock,fight,motion,mouse=line:match("^Camera trace | (%d+) | (%d+) | (%w+) | ([%w_]+) | (%w+) | (%w+) | (%w+) | (%w+)$")
+    if seq then
+        return Num(seq,1,1000000) and Num(ms,0,60000) and (outcome=="won" or outcome=="lost")
+            and (" result request not_requested start_attempt disabled reduce_motion api_unavailable start_rejected zoom_or_hooks guard_speed_unknown guard_moving guard_mouse guard_conflict guard_edit guard_combat_unknown guard_player_combat guard_cycle guard_lockdown guard_duel_busy started zoom_observed native_failed restore_started input_movement input_camera driver_failed event_regen event_flags event_stop_move event_start_move cancel_combat cancel_death cancel_world cancel_duel result_clear grace_expired wait_cancelled blocked restore_unsafe restore_failed finished interrupted "):find(" "..step.." ",1,true)~=nil
+            and flags[lock] and flags[fight] and flags[motion] and flags[mouse] or false
+    end
     local mode,key,scope,n,unit=line:match("^Preference value | (%w+) | (%w+) | (%w+) | ([%d%.]+) (%w+)$")
     if mode then
         local S=ns.Settings
@@ -689,7 +695,7 @@ local function RetentionPriority(line)
     local prefix=line:match("^([^|]+) | ")
     if prefix=="Build evidence" or prefix=="Build channel" or prefix=="Error coverage" or prefix=="Camera compatibility" or prefix=="Error"
         or prefix=="Incident context" or prefix=="Incident sites" or prefix=="Incident activity"
-        or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" then return 1 end
+        or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" or prefix=="Camera trace" then return 1 end
     if prefix=="Dependency candidate" or prefix=="Resource change" or prefix=="Scan comparison"
         or prefix=="Resource comparison" or prefix=="Observation" or prefix=="Transport local outcome"
         or prefix=="Profile summary" or prefix=="Profile owner" or prefix=="Profile heap coverage" or prefix=="Profile heap outermost KiB" or prefix=="Profile heap inclusive KiB" or prefix=="Event"
@@ -851,6 +857,12 @@ function E.Collect(report,previous)
         end
     end
     Add("Camera compatibility | "..camera.." | "..name)
+    do
+        local trace=Call(ns.DuelResult and ns.DuelResult.GetCameraTrace)
+        if type(trace)=="table" then
+            for i=1,16 do local line=Plain(trace[i]);if type(line)=="string" then Add(line) end end
+        end
+    end
     local D=ns.Diagnostics
     local rows=Call(D and D.GetOwnershipEvidence)
     local missing={}

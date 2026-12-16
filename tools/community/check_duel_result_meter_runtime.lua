@@ -117,3 +117,36 @@ assert(plays==before+3 and not DuelsReimaginedResult:IsShown() and R.GetDiagnost
 busy=false;Fire("PLAYER_REGEN_ENABLED")
 assert(not DuelsReimaginedResult:IsShown() and plays==before+3,"closed result never replays")
 print("Confirmed result separation: PASS (immediate combat banner, late meter handoff, single retry, cancellation, bounded hold)")
+
+-- Trace the real residual-lock guard and expiry using only detached mocks.
+ns.Settings.Get=function(k)return k=="duelResultVisual" or k=="duelFinaleCamera" end
+local fighting=true
+UnitAffectingCombat=function()return fighting end
+GetUnitSpeed=function()return 0 end
+IsMouselooking=function()return false end
+IsMouseButtonDown=function()return false end
+GetCameraZoom=function()return 15 end
+GetCVar=function()return "90" end
+C_AddOns={IsAddOnLoaded=function()return false end}
+hooksecurefunc=noop
+for _,name in ipairs({"CameraZoomIn","CameraZoomOut","MoveViewLeftStart","MoveViewLeftStop","MoveViewRightStart","MoveViewRightStop","MoveViewUpStart","MoveViewUpStop","MoveViewDownStart","MoveViewDownStop"})do _G[name]=noop end
+ns.Motion.Watch=noop
+local function TraceHas(step)
+    for _,line in ipairs(R.GetCameraTrace())do if line:find(" | "..step.." | ",1,true) then return true end end
+    return false
+end
+busy=true;FinishDuel(7,"lost")
+assert(TraceHas("guard_player_combat") and not TraceHas("started"),"trace identifies actual combat gate")
+Advance(175)
+assert(TraceHas("grace_expired") and not TraceHas("started"),"trace records deadline without changing it")
+busy=false;fighting=false;Fire("PLAYER_REGEN_ENABLED")
+assert(not TraceHas("started"),"trace must not replay expired camera")
+local copy=R.GetCameraTrace();assert(#copy<=16 and copy[1]:find(" | lost | result | ",1,true))
+copy[1]="tampered";assert(R.GetCameraTrace()[1]~="tampered","trace export is detached")
+snapshot={scope="LOCAL",state="idle",challenge={}};listener(snapshot)
+FinishDuel(8,"won")
+assert(TraceHas("started") and not TraceHas("guard_player_combat"),"next result resets trace")
+assert(R.GetCameraTrace()[1]:find(" | won | result | ",1,true))
+snapshot={scope="LOCAL",state="idle",challenge={}};listener(snapshot)
+assert(TraceHas("cancel_duel") and TraceHas("interrupted"),"cancellation recorded without replay")
+print("Camera transition evidence: PASS (blocked residual combat, expired start, latest result isolation, detached copy, cancellation)")

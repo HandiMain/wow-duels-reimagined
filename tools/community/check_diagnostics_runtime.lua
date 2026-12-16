@@ -615,6 +615,22 @@ do
     Check(E.ValidateLines({"Developer evidence (structured):","Camera compatibility | clear | none"},1,2),"clear camera status")
     Check(not E.ValidateLines({"Developer evidence (structured):","Camera compatibility | protected | PrivateCharacter"},1,2),"unknown camera owner rejected")
     Check(not E.ValidateLines({"Developer evidence (structured):","Camera compatibility | clear | Cinematic"},1,2),"inconsistent camera state rejected")
+    do
+        local header="Developer evidence (structured):"
+        local safeTrace="Camera trace | 1 | 0 | lost | guard_player_combat | true | true | false | unknown"
+        local unsafeTrace="Camera trace | 2 | 20 | lost | PrivateCharacter | true | true | false | unknown"
+        Check(E.ValidateLines({header,safeTrace},1,2),"typed camera trace accepted")
+        Check(not E.ValidateLines({header,unsafeTrace},1,2),"free-form camera trace rejected")
+        Check(not E.ValidateLines({header,safeTrace:gsub("| 0 |","| 60001 |")},1,2),"out-of-range camera elapsed rejected")
+        Check(not E.ValidateLines({header,safeTrace},1,2,false,true),"previous format rejects camera trace")
+        local previous=ns.DuelResult
+        ns.DuelResult=previous or {}
+        local old=ns.DuelResult.GetCameraTrace
+        ns.DuelResult.GetCameraTrace=function()return {safeTrace,unsafeTrace} end
+        local captured=table.concat(E.Collect(),"\n")
+        ns.DuelResult.GetCameraTrace=old;ns.DuelResult=previous
+        Check(captured:find(safeTrace,1,true) and not captured:find("PrivateCharacter",1,true),"camera evidence collected with privacy gate")
+    end
     Check(report:find("Scan comparison | ",1,true),"scan comparison coverage")
     local safe={"Developer evidence (structured):","Memory coverage | sampled","Profile owner | Duel_Detection | 3 | 1.000 | 2.000 | 1.000 | 0","Observation | peer_delivery | not_observed","Error coverage | off","Check change | Health / Client and API profile | PASS | WARN"}
     Check(E.ValidateLines(safe,1,#safe),"new typed report sections")
