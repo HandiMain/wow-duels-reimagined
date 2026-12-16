@@ -178,9 +178,21 @@ local function Build(client,me,ledger,cap,scope)
     end
     -- Detached local observation rows from one already validated history.
     -- Candidate status here is local/pending, not a peer settlement claim.
+    -- An ordinary native knockout with matching finish/result evidence is
+    -- already verified by Observe: only then is outcome won/lost. An unknown
+    -- invitation type is not an unknown outcome. Normalize the read view for
+    -- local progression, not the saved source or peer agreement.
+    local function ProjectRow(r)
+        local row=Copy(r)
+        if scope=="LOCAL" and r.kind=="unclassified" and (r.outcome=="won" or r.outcome=="lost") then
+            row.observedKind=r.kind
+            row.kind="standard"
+        end
+        return row
+    end
     local function LocalRow(r)
         if not r then return nil end
-        local row=Copy(r)
+        local row=ProjectRow(r)
         row.category=r.matchID and "pending" or r.duelMode=="practice" and "practice" or "unranked"
         return row
     end
@@ -218,7 +230,7 @@ local function Build(client,me,ledger,cap,scope)
             categories={unranked=Counter(),practice=Counter(),pending=Counter(),matched=Counter(),disputed=Counter(),ranked=Counter()},opponents={}}
         -- Append order is local observation order, not cross-client replay time.
         for _,r in ipairs(rows) do
-            local row=Copy(r);local category=r.duelMode=="practice" and "practice" or "unranked"
+            local row=ProjectRow(r);local category=r.duelMode=="practice" and "practice" or "unranked"
             if r.matchID then
                 local rec=matched[r.matchID]
                 if disputed[r.matchID] then category="disputed"

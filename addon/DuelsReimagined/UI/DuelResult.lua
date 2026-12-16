@@ -835,7 +835,7 @@ local function PresentOrDefer(data)
     Clear();pending=data
     data.presentationUntil=t+(data.live and not idle and LIVE_COMBAT_DEFER_LIMIT or RESULT_DEFER_LIMIT)
     if data.live then Presentation(data,"queued");WakeNotifications(true) end
-    if wants and idle then
+    if wants then
         data.cameraGraceUntil=t+CAMERA_GRACE
         SyncMovementEvents();Arm(CAMERA_GRACE,ResolvePending)
         return true,data.worldPreview and Tr("Waiting briefly for you to stop moving.") or nil,false

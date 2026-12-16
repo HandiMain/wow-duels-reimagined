@@ -30,11 +30,13 @@ for _,client in ipairs({"retail","forever"}) do
     local me,peer="Player-1-SELF","Player-1-RIVAL"
     local h=assert(ns.PersonalHistory.OpenLocal(client,me))
     local stamp=1700000100
-    assert(h.Observe("run-1",{scope="LOCAL",client=client,id=1,kind="standard",opponent={guid=peer},
+    assert(h.Observe("run-1",{scope="LOCAL",client=client,id=1,kind="unclassified",opponent={guid=peer},
         acceptedAt=0,endedAt=10,observedAt=stamp,outcome="won",endType="knockout",
         reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,resultObserved=true,
         conflict=false,rankEligible=false}))
     local saved=h.Save()
+    assert(saved.observations[1].result.kind=="unclassified","raw invitation classification remains intact")
+    assert(h.ReadLocalRow(1).kind=="standard" and h.ReadLocalRow(1).observedKind=="unclassified")
     assert(not ns.PersonalHistory.OpenLocal(client,"Player-1-OTHER",saved))
     local other=client=="retail" and "forever" or "retail"
     assert(not ns.PersonalHistory.OpenLocal(other,me,saved))
@@ -49,6 +51,31 @@ for _,client in ipairs({"retail","forever"}) do
     GetServerTime=function()return stamp+20 end
     local localData=ns.Achievements.Evaluate(ns.CompetitivePreview.Local())
     assert(localData.scope=="LOCAL" and localData.points==10 and localData.earned==2)
+    assert(Row(localData,"begin").earned and Row(localData,"tested").progress==1)
+    local restored=assert(ns.PersonalHistory.OpenLocal(client,me,saved))
+    local function Extra(id,outcome,ending,confirmed)
+        return {scope="LOCAL",client=client,id=id,kind="unclassified",opponent={guid=peer},
+            acceptedAt=0,endedAt=10,observedAt=stamp+id,outcome=outcome,endType=ending,
+            reason="matching_result_and_finish",outcomeObserved=confirmed,finishObserved=true,resultObserved=confirmed,
+            conflict=false,rankEligible=false}
+    end
+    assert(restored.Observe("run-1",Extra(2,"lost","knockout",true)))
+    assert(restored.Observe("run-1",Extra(3,"fled","retreat",true)))
+    assert(restored.Observe("run-1",Extra(4,"won","knockout",false)))
+    local rejected=Extra(5,"won","knockout",true);rejected.kind="death_duel"
+    assert(not restored.Observe("run-1",rejected))
+    assert(restored.ReadLocalRow(2).kind=="standard")
+    assert(restored.ReadLocalRow(3).kind=="unclassified" and restored.ReadLocalRow(4).kind=="unclassified")
+    local page=restored.ReadLocalPage(1)
+    assert(page.history[1].observedKind=="unclassified" and page.history[2].kind=="standard")
+    assert(restored.SavePaged().pages[1][2].result.kind=="unclassified")
+    assert(ns.PersonalHistory.OpenLocal(client,me,restored.SavePaged()),"canonical saved history reopens")
+    local loss=assert(ns.PersonalHistory.OpenLocal(client,me))
+    assert(loss.Observe("run-1",Extra(1,"lost","knockout",true)))
+    storage.ReadLocalHistory=function()return loss.Snapshot()end
+    local lossData=ns.Achievements.Evaluate(ns.CompetitivePreview.Local())
+    assert(Row(lossData,"begin").earned and not Row(lossData,"first").earned and Row(lossData,"tested").progress==1)
+    storage.ReadLocalHistory=function()return assert(ns.PersonalHistory.OpenLocal(client,me,saved)).Snapshot()end
     assert(Row(localData,"first").earnedAt==stamp and Row(localData,"rated").unavailable)
     local reopened=ns.Achievements.Evaluate(ns.CompetitivePreview.Local())
     assert(reopened.points==localData.points and Row(reopened,"first").earnedAt==stamp)

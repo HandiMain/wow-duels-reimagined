@@ -22,7 +22,8 @@ for _,client in ipairs({"forever","retail"}) do
             return frame
         end
         for _,path in ipairs({"Core/CompetitiveScope.lua","Core/PersonalHistory.lua","Core/Challenges.lua",
-            "Core/CompetitiveStorage.lua","Core/CompetitiveLifecycle.lua"}) do
+            "Core/CompetitiveStorage.lua","Core/CompetitiveLifecycle.lua","Core/Achievements.lua",
+            "Core/DuelistTitles.lua","Core/PersonalRecords.lua","Core/Rivalries.lua","Core/ClassMatchups.lua","UI/CompetitivePreview.lua"}) do
             assert(loadfile(base..path))("DuelsReimagined",ns)
         end
         local S,L=ns.CompetitiveStorage,ns.CompetitiveLifecycle
@@ -35,7 +36,7 @@ for _,client in ipairs({"forever","retail"}) do
         frames[1].onEvent(frames[1],"PLAYER_ENTERING_WORLD",initial,reloading)
         assert(L.GetSnapshot().localRecording and not L.CanCommunicate())
         assert(L.GetDiagnosticResources().subscriptions==1 and L.GetDiagnosticResources().timers==0)
-        return S,L,callbacks[1]
+        return S,L,callbacks[1],ns
     end
     local function Result(id,mode,outcome)
         local out=outcome or "won"
@@ -49,18 +50,34 @@ for _,client in ipairs({"forever","retail"}) do
         return r
     end
     local function Finish(cb,r)cb({scope="LOCAL",state="idle",last=r})end
-    local S,L,cb=Open(true,false,me)
+    local S,L,cb,ns=Open(true,false,me)
     assert(S.ReadLocalHistory().overall.total==0 and S.ReadSessionStats().total==0)
     local c={time=1,direction="outgoing",kind="standard",opponent={guid=peer,key="rival",display="Rival"}}
     cb({scope="LOCAL",state="challenge",challenge=c})
     cb({scope="LOCAL",state="accepted",active={id=1}})
-    Finish(cb,Result(1));Finish(cb,Result(1))
+    local native=Result(1);native.kind="unclassified"
+    native.opponent.metadata={scope="LOCAL",guid=peer,name="Rival",class="MAGE"}
+    Finish(cb,native);Finish(cb,native)
     local h=assert(S.ReadLocalHistory())
     assert(h.overall.total==1 and h.overall.wins==1 and h.history[1].rankReason=="native_unranked")
     assert(h.history[1].duelMode=="practice" and not h.history[1].matchID)
+    assert(h.history[1].kind=="standard" and h.history[1].observedKind=="unclassified","confirmed native knockout reaches shared progression")
+    assert(DuelsReimaginedCharacterDB.clients[client].localHistory.pages[1][1].result.kind=="unclassified","saved raw classification unchanged")
     assert(S.ReadSessionStats(now).wins==1 and S.ReadSessionStats(now).rating==nil)
     local p=DuelsReimaginedCompetitiveDB.clients[client].challengeProgress
     assert(p.day.duels==1 and p.day.wins==1 and S.ReadChallenges(now).available)
+    local model=ns.CompetitivePreview.Local()
+    assert(model.matches[1].observedKind=="unclassified" and model.matches[1].category=="Unranked")
+    local achievements=ns.Achievements.Current(model)
+    local earned={};for _,row in ipairs(achievements.rows) do earned[row.id]=row.earned end
+    assert(earned.begin and earned.first,"confirmed native win earns both first-duel awards")
+    local titles=ns.DuelistTitles.Model(achievements)
+    assert(titles.byId.begin.earned and titles.byId.first.earned)
+    assert(ns.PersonalRecords.Evaluate(model,"All Duels").count==1)
+    assert(ns.PersonalRecords.Evaluate(model,"Ranked").count==0)
+    assert(ns.Rivalries.Evaluate(model,"All Duels").byId[peer].wins==1)
+    assert(ns.Rivalries.FamiliarIndex(h)[peer].wins==1)
+    assert(ns.ClassMatchups.Evaluate(model,"All Duels").byClass.MAGE.wins==1)
     Finish(cb,Result(2,"tournament"))
     local death=Result(3);death.kind="death";death.reason="death_duel_excluded";Finish(cb,death)
     assert(S.ReadLocalHistory().overall.total==1)

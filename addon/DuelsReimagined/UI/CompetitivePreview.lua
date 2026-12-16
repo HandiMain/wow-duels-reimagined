@@ -58,7 +58,7 @@ function P.Local()
                 else category="Unconfirmed" end
             end
             matches[#matches+1]={id=row.id,identity=identity,peer=row.opponent,opponentClass=row.class,
-                category=category,kind=row.kind,outcome=row.outcome,duration=row.duration,confirmed=confirmed,
+                category=category,kind=row.kind,observedKind=row.observedKind,outcome=row.outcome,duration=row.duration,confirmed=confirmed,
                 before=before,after=after,delta=delta,time=row.time,rankReason=row.rankReason,endReason=row.endReason}
         end
     end

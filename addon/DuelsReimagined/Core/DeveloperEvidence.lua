@@ -991,10 +991,9 @@ function E.Collect(report,previous)
                     Snapshot(owner,key,tostring(data[key]));observed=observed+1
                 elseif snapshots[owner][key]=="flag" and type(Plain(data[key]))=="boolean" then
                     Bool(owner,key,data[key]);observed=observed+1
-                elseif snapshots[owner][key]=="camera" then
-                    Snapshot(owner,key,Enum(data[key],cameraStates) or "unknown");observed=observed+1
-                elseif snapshots[owner][key]=="presentation" then
-                    Snapshot(owner,key,Enum(data[key],presentationStates) or "unknown");observed=observed+1
+                elseif snapshots[owner][key]=="camera" or snapshots[owner][key]=="presentation" then
+                    local v=Plain(data[key])
+                    Snapshot(owner,key,type(v)=="string" and ValidSnapshot(owner,key,v) and v or "unknown");observed=observed+1
                 end
             end
         end

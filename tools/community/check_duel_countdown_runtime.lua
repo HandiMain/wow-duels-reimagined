@@ -882,7 +882,9 @@ do
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
     assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and calls==0);EndLive()
     combat=true;LiveResult("won");Step(5.1)
-    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0)
+    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==1,"live combat recovery survives original five-second limit")
+    Step(7.1)
+    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and R.GetDiagnosticResources().presentationStatus=="expired")
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
     assert(not resultRoot:IsShown());snap={scope="LOCAL",state="idle"};Reset()
     -- New challenge cancels waiting; repeated stop events cannot replay it.

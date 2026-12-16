@@ -430,7 +430,7 @@ local function FinalizeObservation(r)
     -- improvements now; do not attach a late rating popup to the wrong duel.
     if earlier then FlushRecord(x,false) end
     local baseline
-    if r.kind=="standard" and (r.outcome=="won" or r.outcome=="lost") then
+    if (r.kind=="standard" or r.kind=="unclassified") and (r.outcome=="won" or r.outcome=="lost") then
         baseline=RecordCall("CaptureRecordBaseline")
     end
     AuditHistory(r.id,"attempted")
