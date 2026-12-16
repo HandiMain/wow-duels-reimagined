@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="打开工作室 > 操作轮盘，在预览中选择位置并分配快捷方式。轮盘默认没有绑定按键。",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="访问社区或更新说明获取帮助和更新。如遇问题，打开 /duels diagnostics 运行扫描，并在分享报告前检查内容。",
     ["Use /duels options for settings and /duels wargames on Retail."]="使用 /duels options 打开设置，正式服使用 /duels wargames 打开战争游戏。",
+    ["Customization"]="自定义",
+    ["Achievement Highlights"]="精选成就",
+    ["Fastest Victory"]="最快获胜",
+    ["Most Fought Class"]="最常交战职业",
+    ["View All"]="查看全部",
+    ["Highest Rating"]="最高评分",
+    ["Character, progression, and dueling career"]="角色、进度及决斗生涯",
 }
 assert(ns.Localization.Register("zhCN",entries),"Invalid zhCN localization catalog")

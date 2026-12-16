@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="스튜디오 > 행동 휠에서 미리 보기의 위치를 선택하고 배정할 바로가기를 고르세요. 휠에는 기본 단축키가 없습니다.",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="커뮤니티 또는 패치 노트에서 도움말과 업데이트를 확인하세요. 문제가 발생하면 /duels diagnostics를 열어 검사를 실행하고 공유 전에 보고서를 확인하세요.",
     ["Use /duels options for settings and /duels wargames on Retail."]="설정은 /duels options로, Retail의 전쟁 게임은 /duels wargames로 여세요.",
+    ["Customization"]="꾸미기",
+    ["Achievement Highlights"]="대표 업적",
+    ["Fastest Victory"]="최단 시간 승리",
+    ["Most Fought Class"]="가장 많이 상대했던 직업",
+    ["View All"]="모두 보기",
+    ["Highest Rating"]="최고 평점",
+    ["Character, progression, and dueling career"]="캐릭터, 진행 상황 및 결투 경력",
 }
 assert(ns.Localization.Register("koKR",entries),"Invalid koKR localization catalog")

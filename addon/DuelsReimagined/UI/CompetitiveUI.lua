@@ -176,6 +176,7 @@ local function Choice(parent,values,selected,change,owner)
     end)
     Paint();return b
 end
+U.CreateProfileSeasonChoice=Choice
 local function Search(parent,placeholder,change)
     local f=Panel(parent)
     -- Reuse the header's existing magnifier; no font glyph dependency.
@@ -540,6 +541,7 @@ local function Graph(parent,owner)
     -- Panel switches and owner close both end the same visibility epoch.
     parent:HookScript("OnHide",ResetEntrance)
     owner:HookScript("OnHide",ResetEntrance)
+    f.ResetEntrance=ResetEntrance
     function f.Paint(points)
         Hide()
         count,columnCount=0,0
@@ -601,6 +603,7 @@ local function Graph(parent,owner)
     end
     return f
 end
+U.CreateProfileRatingGraph=Graph
 local preview,profileId
 local pendingScroll={}
 local active
@@ -646,6 +649,7 @@ local function Points(id,season,filter)
     end
     return out
 end
+U.ReadProfileRatingPoints=Points
 local pages={}
 local function Page(key,title,subtitle,previewX,owner)
     local parent=owner or ns.Window.content
@@ -668,6 +672,14 @@ local function Page(key,title,subtitle,previewX,owner)
     f.dataCaption=caption
     if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Competitive / "..title,f) end
     f:Hide();if not owner then pages[key]=f end;return f
+end
+-- The personal profile is a normal competitive page and receives the same
+-- snapshot, refresh scheduling and workspace lifecycle as the Hall.
+do
+    local f=Page("profile","My Profile","Character, progression, and dueling career",-71)
+    f.heading:Hide();f.subtitle:Hide();f.dataLabel:Hide()
+    function f.Render()if ns.MyProfile then ns.MyProfile.Render(f,Data()) end end
+    f:HookScript("OnHide",function()if ns.MyProfile then ns.MyProfile.Hide() end end)
 end
 -- Hall: one rank-driven composition with shared information panels.
 -- Only this presentation scope changes; the competitive provider remains read-only.
@@ -1861,6 +1873,8 @@ function U.CanOpenPlayerCard(id)
     return HasPrivateReceipt(id) or CanRequestPrivate(id) or HasCachedProfile(id) or CanOpenLocalProfile(id)
 end
 OpenProfile=function(id)
+    -- The local player's profile is always a main-window destination.
+    if preview and id==preview.me then return U.OpenMyProfile() end
     -- Only explicit clicks reach this path. List eligibility and paint
     -- never send requests. The observed or retained full address gates delivery.
     if HasPrivateReceipt(id) and U.OpenPrivateProfile(id) then return true end
@@ -1973,9 +1987,7 @@ end
 function U.OpenRivalry(id)
     local d=Data();if not d or not id or not d.me then return false end
     local model=ns.Rivalries.Evaluate(d,"All Duels")
-    if not model.byId[id] or not ns.PersonalRecordsUI or not OpenProfile(d.me) then return false end
-    local records=profileTabs.Ensure("Statistics")
-    profileTabs.active="Statistics";records.SelectRival(id);profile.Render()
+    if not model.byId[id] or not ns.PersonalRecordsUI or not U.OpenMyProfile("Statistics",nil,id) then return false end
     if d.scope=="LOCAL" and ns.Feedback and ns.Feedback.Acknowledge then ns.Feedback.Acknowledge("profile-rivalries-v1") end
     return true
 end
@@ -2694,7 +2706,7 @@ local function EnsureData(force)
     local wanted=simulated and "SIMULATED" or "LOCAL"
     if not preview or preview.scope~=wanted or force then
         local switching=not preview or preview.scope~=wanted
-        if switching and U.IsPlayerCardOpen() then card:Hide() end
+        if switching and U.IsPlayerCardOpen() and not privateCard and not tournamentCard then card:Hide() end
         local ok,result=pcall(simulated and ns.CompetitivePreview.Get or ns.CompetitivePreview.Local)
         if not ok or not result then
             preview=nil;U.ClosePlayerCard()
@@ -2733,23 +2745,24 @@ function U.OpenCurrentRivalry(id)
     if not ns.Window.frame:IsShown() then return false end
     return U.OpenRivalry(id)
 end
-function U.OpenMyProfile()
-    if not EnsureData(true) or not preview.me then return false end
-    return OpenProfile(preview.me)
+function U.OpenMyProfile(tab,sub,rival)
+    if not ns.MyProfile or not EnsureData(true) or not preview.me then return false end
+    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+    if not ns.Window.frame:IsShown() then return false end
+    ns.MyProfile.SetTab(tab or "Overview",sub,rival)
+    return ns.Navigation.SelectKey("profile","profile")
 end
 function U.OpenMyChallenges()
-    if not ns.ChallengesUI or not U.OpenMyProfile() then return false end
-    profileTabs.active="Challenges";profile.Render();return true
+    return ns.ChallengesUI and U.OpenMyProfile("Challenges") or false
 end
 function U.OpenMyTitles()
-    if not U.OpenMyProfile() then return false end
-    profileTabs.active="Titles";profile.Render();return true
+    return U.OpenMyProfile("Customization","Titles")
 end
 function U.OpenMyCollections()
-    if not U.OpenMyProfile() then return false end
-    profileTabs.active="Collections";profile.Render();return true
+    return U.OpenMyProfile("Customization","Collections")
 end
 function U.RefreshPlayerShowcase()
+    if active=="profile" and pages.profile:IsVisible() and preview then pages.profile.Render() end
     if U.IsPlayerCardOpen() and not tournamentCard then profile.Render() end
 end
 U.dataDirty=false
@@ -2764,7 +2777,7 @@ local function RenderActive(force)
     local f=pages[active]
     failed:Hide()
     Set(f.dataCaption,Caption(),nil,"source")
-    if profile and not privateCard then Set(profile.dataCaption,Caption(),nil,"source") end
+    if profile and not privateCard and not tournamentCard then Set(profile.dataCaption,Caption(),nil,"source") end
     if f:IsVisible() and f:GetWidth()>1 and f:GetHeight()>1 then
         f.Render()
         if pendingScroll[active] then
@@ -2816,9 +2829,12 @@ function U.SetPageScroll(key,offset)
 end
 
 function U.PaintRefresh()
-    -- The tournament card is independent of competitive page visibility.
-    if tournamentCard and U.IsPlayerCardOpen() then return end
-    if privateCard and U.IsPlayerCardOpen() then profile.Render();return end
+    -- A peer or tournament card must not suspend the personal page.
+    if (tournamentCard or privateCard) and U.IsPlayerCardOpen() then
+        if active=="profile" and pages.profile:IsVisible() then RenderActive(true) end
+        if privateCard and U.IsPlayerCardOpen() then profile.Render() end
+        return
+    end
     local simulated=ns.CompetitivePreview.IsActive()
     if preview and (preview.scope=="SIMULATED")~=simulated then
         if U.IsPlayerCardOpen() then card:Hide() end

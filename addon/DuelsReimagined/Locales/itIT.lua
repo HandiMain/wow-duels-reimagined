@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="Apri Studio > Ruota delle azioni, seleziona una posizione nell'anteprima e scegli la scorciatoia da assegnare. La ruota non ha un tasto predefinito.",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="Visita Comunità o Note della patch per assistenza e novità. Se qualcosa non funziona, apri /duels diagnostics, esegui una scansione e leggi il rapporto prima di condividerlo.",
     ["Use /duels options for settings and /duels wargames on Retail."]="Usa /duels options per le impostazioni e /duels wargames su Retail.",
+    ["Customization"]="Personalizzazione",
+    ["Achievement Highlights"]="Imprese in evidenza",
+    ["Fastest Victory"]="Vittoria più rapida",
+    ["Most Fought Class"]="Classe più affrontata",
+    ["View All"]="Mostra tutto",
+    ["Highest Rating"]="Indice più alto",
+    ["Character, progression, and dueling career"]="Personaggio, progressi e carriera nei duelli",
 }
 assert(ns.Localization.Register("itIT",entries),"Invalid itIT localization catalog")

@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="Abre Estudio > Rueda de acciones, selecciona una posición en la vista previa y elige el acceso que quieras asignar. La rueda no tiene una tecla asignada por defecto.",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="Visita Comunidad o Notas del parche para obtener ayuda y novedades. Si algo falla, abre /duels diagnostics, ejecuta un análisis y revisa el informe antes de compartirlo.",
     ["Use /duels options for settings and /duels wargames on Retail."]="Usa /duels options para los ajustes y /duels wargames en Retail.",
+    ["Customization"]="Personalización",
+    ["Achievement Highlights"]="Logros destacados",
+    ["Fastest Victory"]="Victoria más rápida",
+    ["Most Fought Class"]="Clase más enfrentada",
+    ["View All"]="Ver todo",
+    ["Highest Rating"]="Puntuación máxima",
+    ["Character, progression, and dueling career"]="Personaje, progreso y trayectoria en duelos",
 }
 assert(ns.Localization.Register("esES",entries),"Invalid esES localization catalog")

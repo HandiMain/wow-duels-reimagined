@@ -158,6 +158,7 @@ UI/CombatComparisonUI.lua
 UI/LoadoutEvolution.lua
 UI/CombatReviewDashboard.lua
 UI/CombatReviewPage.lua
+UI/MyProfile.lua
 UI/Navigation.lua
 Community/Credits.lua
 UI/Community.lua

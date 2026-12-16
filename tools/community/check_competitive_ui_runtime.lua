@@ -106,7 +106,10 @@ ns.Tooltips={Bind=noop,Hide=function(owner,instant)
     tooltipHides=tooltipHides+1
 end,Show=function(owner,info)assert(owner and info,"tooltip requires owner and content")end}
 ns.Style={color=C,Text=function(parent,t)local f=Frame(parent);f:SetText(t);return f end,Fill=function(parent)return Frame(parent)end,
-    Skin=noop,Plate=noop,PanelEntrance=function()return noop end,Action=function(parent,t)local f=Frame(parent);f.label=Frame(f);f.label:SetText(t);return f end,BindFont=noop}
+    Skin=noop,Plate=noop,PanelEntrance=function()return noop end,ProfileMark=function(parent)return Frame(parent)end,
+    Action=function(parent,t,_,palette)local f=Frame(parent);f.label=Frame(f);f.label:SetText(t)
+        if palette and palette.plate then f.plate={SetStyle=noop,SetTint=noop} end
+        return f end,BindFont=noop}
 local activeTweens={}
 local revealStarts=0
 ns.Motion={
@@ -136,7 +139,11 @@ ns.DiagnosticAudit={RegisterDeferredUIRoot=function(label)deferredPages[label]=t
     RegisterUIRoot=function(label,frame)registeredPages[label]=frame;deferredPages[label]=nil end}
 ns.Diagnostics={Record=function(_,detail)error(detail)end}
 local navigations=0
-ns.Navigation={SelectKey=function()navigations=navigations+1 end}
+ns.Navigation={SelectKey=function(section,key)
+    navigations=navigations+1
+    if section=="profile" and key=="profile" then ns.CompetitiveUI.Show("profile") end
+    return true
+end}
 ns.Client={Kind=function()return "retail" end}
 ns.Group={ReadPlayerIdentity=function()return {guid="Player-1-LOCAL"}end}
 assert(not P.IsActive() and P.Get().scope=="LOCAL")
@@ -203,6 +210,7 @@ assert(loadfile(base.."UI/InfoPanel.lua"))("DuelsReimagined",ns)
 assert(type(ns.Style.InfoArt)=="function" and type(ns.Style.InformationPanel)=="function")
 assert(loadfile(base.."UI/CompetitiveUI.lua"))("DuelsReimagined",ns)
 local U=ns.CompetitiveUI
+assert(loadfile(base.."UI/MyProfile.lua"))("DuelsReimagined",ns)
 -- The actual UI controller supplies authoritative slots and division text
 -- to the shared artist. No player data or rank requirements are changed.
 do
@@ -339,7 +347,7 @@ local before=U.GetPageScroll("standings")
 local d=P.Get()
 local row=d.view.Leaderboard(d.current,0,5,"","rating").rows[1]
 assert(#frames==count and not DuelsReimaginedPlayerCard,"Hall navigation must not allocate profile")
-U.OpenPlayerCard(row.id)
+assert(U.OpenPlayerCard(d.matches[1].peer))
 local shellCount=#frames-count
 assert(shellCount>0 and DuelsReimaginedPlayerCard and registeredPages["Competitive / Duelist Profile"] and not deferredPages["Competitive / Duelist Profile"])
 local profileCard=DuelsReimaginedPlayerCard
@@ -362,7 +370,7 @@ do
 end
 assert(U.IsPlayerCardOpen() and navigations==0 and U.GetPageScroll("standings")==before)
 assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
-U.OpenPlayerCard(d.me);U.Refresh()
+U.OpenPlayerCard(d.matches[1].peer);U.Refresh()
 assert(U.IsPlayerCardOpen() and navigations==0)
 do
     local page=assert(registeredPages["Competitive / Duelist Profile"])
@@ -384,7 +392,7 @@ do
     scheduled[2].fn();assert(paints==1)
     page.Render=render
     C_Timer,InCombatLockdown=savedTimer,savedCombat
-    assert(U.OpenPlayerCard(d.me))
+    assert(U.OpenPlayerCard(d.matches[1].peer))
     for _,f in ipairs(frames) do
         assert(f.text~="Competitive Opponents" and f.text~="No competitive opponents recorded",
             "unused legacy panel must not allocate")
@@ -424,10 +432,55 @@ U.ClosePlayerCard()
 assert(U.OpenTournamentPlayerCard({name="Test entrant"},"Test event","SIMULATED"))
 assert(DeferredTotal()==0)
 U.CloseTournamentPlayerCard()
+U.ClosePlayerCard();U.Show("history")
+local historyRow
+for _,f in ipairs(frames) do
+    if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then historyRow=f;break end
+end
+assert(historyRow)
+historyRow.scripts.OnClick();FinishTweens();assert(HasText("Rating change") and HasText("Latest 5 encounters") and HasText("Rivalry unavailable"),"simulated recap cannot claim a real local rivalry")
+-- Row pool can recycle after reveal; locate the selected row again.
+local function SelectedHistoryRow()
+    for _,f in ipairs(frames) do
+        if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then return f end
+    end
+end
+assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens();assert(not HasText("Latest 5 encounters"))
+assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens()
+assert(HasText("Rivalry unavailable") and not HasText("View Rivalry") and not U.IsPlayerCardOpen())
+-- Direct rivalry navigation was independently exercised above. Do not
+-- authorize a real-history link solely from this simulated fixture.
+U.ClosePlayerCard();U.Show("standings");U.OpenPlayerCard(d.matches[1].peer)
+assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
+U.ClosePlayerCard()
+assert(not U.IsPlayerCardOpen() and U.GetPageScroll("standings")==before)
+assert(table.concat(UISpecialFrames,",")=="OtherBefore,DuelsReimaginedWindow,OtherAfter")
+U.OpenPlayerCard(d.matches[1].peer);main:Hide()
+assert(not U.IsPlayerCardOpen() and table.concat(UISpecialFrames,",")=="OtherBefore,DuelsReimaginedWindow,OtherAfter")
+main:Show()
+U.Show("overview")
+assert(P.Command("reset") and #P.Get().matches==0 and HasText("0 / 5 placement matches"))
+assert(P.Command("stop") and not P.IsActive() and P.Get().scope=="LOCAL")
+assert(HasText("0 / 5 placement matches"))
+-- This mock never loads the live SavedVariables roots. Preserve the
+-- unavailable-data label instead of claiming a successfully read empty store.
+assert(P.Get().storageReason and HasText("Local history unavailable"))
+assert(P.Get().current==0 and #P.Get().matches==0)
+-- Exercise the new main-window personal route with detached offline fixture
+-- observations. This scope override exists ONLY in this external mock harness;
+-- no SavedVariables or installed simulation paths are created.
+local realLocal=P.Local
+P.Local=function()
+    local copy={}
+    for key,value in pairs(d)do copy[key]=value end
+    copy.scope="LOCAL";copy.rankEligible=false;copy.storageReason=nil;copy.recordingDisabled=false
+    return copy
+end
+U.Refresh()
 assert(U.OpenRivalry(d.matches[1].peer),"direct rivalry must work on a cold Statistics tab")
 assert(deferredCounts.PersonalRecordsUI==1 and deferredFrames.PersonalRecordsUI>0)
 assert(HasText("Head-to-Head: "..d.matches[1].identity.fullName))
-assert(U.OpenPlayerCard(d.me))
+assert(U.OpenMyProfile())
 local modelCalls={awards=0,titles=0,collections=0}
 for _,entry in ipairs({{ns.Achievements,"Current","awards"},{ns.DuelistTitles,"Model","titles"},{ns.DuelistCollections,"Model","collections"}}) do
     local owner,key,label=entry[1],entry[2],entry[3]
@@ -467,75 +520,43 @@ assert(ClickVisible("Overview"))
 assert(modelCalls.awards>0 and modelCalls.titles>0 and modelCalls.collections>0,"Overview still projects equipped cosmetics")
 local beforeCareer=modelCalls.collections
 assert(ClickVisible("Career") and modelCalls.collections==beforeCareer,"Career must not evaluate hidden collections")
-U.ClosePlayerCard();U.Show("history")
-local historyRow
-for _,f in ipairs(frames) do
-    if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then historyRow=f;break end
-end
-assert(historyRow)
-historyRow.scripts.OnClick();FinishTweens();assert(HasText("Rating change") and HasText("Latest 5 encounters") and HasText("Rivalry unavailable"),"simulated recap cannot claim a real local rivalry")
--- Row pool can recycle after reveal; locate the selected row again.
-local function SelectedHistoryRow()
-    for _,f in ipairs(frames) do
-        if f:IsVisible() and f.item and f.item.id==d.matches[1].id and f.profileHit and f.scripts.OnClick then return f end
-    end
-end
-assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens();assert(not HasText("Latest 5 encounters"))
-assert(SelectedHistoryRow()).scripts.OnClick();FinishTweens()
-assert(HasText("Rivalry unavailable") and not HasText("View Rivalry") and not U.IsPlayerCardOpen())
--- Direct rivalry navigation was independently exercised above. Do not
--- authorize a real-history link solely from this simulated fixture.
-U.ClosePlayerCard();U.Show("standings");U.OpenPlayerCard(d.me)
-assert(table.concat(UISpecialFrames,",")=="OtherBefore,OtherAfter,DuelsReimaginedPlayerCard")
-U.ClosePlayerCard()
-assert(not U.IsPlayerCardOpen() and U.GetPageScroll("standings")==before)
-assert(table.concat(UISpecialFrames,",")=="OtherBefore,DuelsReimaginedWindow,OtherAfter")
-U.OpenPlayerCard(d.me);main:Hide()
-assert(not U.IsPlayerCardOpen() and table.concat(UISpecialFrames,",")=="OtherBefore,DuelsReimaginedWindow,OtherAfter")
-main:Show()
-U.Show("overview")
-assert(P.Command("reset") and #P.Get().matches==0 and HasText("0 / 5 placement matches"))
-assert(P.Command("stop") and not P.IsActive() and P.Get().scope=="LOCAL")
-assert(HasText("0 / 5 placement matches"))
--- This mock never loads the live SavedVariables roots. Preserve the
--- unavailable-data label instead of claiming a successfully read empty store.
-assert(P.Get().storageReason and HasText("Local history unavailable"))
-assert(P.Get().current==0 and #P.Get().matches==0)
-assert(U.OpenMyProfile() and U.IsPlayerCardOpen() and HasText("Duelist Profile"))
+assert(not U.IsPlayerCardOpen(),"personal page never opens the opponent shell")
+assert(U.OpenMyProfile() and HasText("Achievement Highlights") and HasText("Recent Activity"))
+assert(HasText("Personal Records") and HasText("Longest Winning Streak"))
+P.Local=realLocal
+U.Show("overview");U.Refresh()
+assert(U.OpenMyProfile() and not U.IsPlayerCardOpen() and HasText("Achievement Highlights"))
+assert(HasText("Local history unavailable"))
 local beforeChallenges={awards=modelCalls.awards,titles=modelCalls.titles,collections=modelCalls.collections}
 assert(ClickVisible("Challenges"))
 for key,n in pairs(beforeChallenges) do assert(modelCalls[key]==n,"Challenges must not evaluate hidden "..key) end
 assert(HasText("Daily Challenges") and HasText("Weekly Challenges"))
 assert(deferredCounts.ChallengesUI==1 and deferredFrames.ChallengesUI>0)
 assert(deferredCounts.DuelistTitleUI==0 and deferredCounts.DuelistCollectionsUI==0)
-assert(HasText("Local test — no challenge progress or rewards saved") or HasText("Duel recording is not active") or HasText("Challenge progress unavailable"))
-assert(U.OpenMyProfile())
-assert(HasText("Empty") and HasText("Achievement Showcase"))
-
-U.Refresh();assert(U.IsPlayerCardOpen());U.ClosePlayerCard()
+assert(HasText("Duel recording is not active") or HasText("Challenge progress unavailable"))
+assert(U.OpenMyProfile() and HasText("Empty") and HasText("Achievement Highlights"))
 assert(not U.IsPlayerCardOpen())
 assert(U.OpenMyTitles() and HasText("0 / 42") and HasText("The Challenger") and HasText("Locked"))
 assert(HasText("Complete your first duel."))
 assert(deferredCounts.DuelistTitleUI==1 and deferredFrames.DuelistTitleUI>0 and deferredCounts.DuelistCollectionsUI==0)
-U.ClosePlayerCard();assert(not U.IsPlayerCardOpen())
 assert(U.OpenMyCollections() and HasText("Duelist Collections") and HasText("Collected: 7 / 81"))
 assert(HasText("Classic Bronze") and HasText("Faction Pride (Auto)"))
 assert(deferredCounts.DuelistCollectionsUI==1 and deferredFrames.DuelistCollectionsUI>0)
-U.ClosePlayerCard();assert(not U.IsPlayerCardOpen())
+assert(ClickVisible("Achievements"))
+U.Show(nil)
 local warmed=#frames
 for i=1,3 do
     assert(U.OpenMyProfile())
-    for _,tab in ipairs({"Statistics","Challenges","Titles","Collections","Overview"}) do
+    for _,tab in ipairs({"Statistics","Challenges","Customization","Titles","Collections","Achievements","Overview"}) do
         assert(ClickVisible(tab));U.Refresh()
     end
-    U.ClosePlayerCard()
+    U.Show(nil)
     assert(#frames==warmed,"reopened profile tabs must reuse frames")
 end
 for name,n in pairs(deferredCounts) do assert(n==1,name.." must construct exactly once") end
-assert(DuelsReimaginedPlayerCard==profileCard,"all openings reuse one shell")
-assert(warmed==count+shellCount+DeferredTotal(),"only first visits may allocate deferred frames")
-print("Deferred profile shell: PASS (cold operations, one shell, visible-only cosmetic projections); shell mock objects="..shellCount)
-print("Deferred profile tabs: PASS (cold login, remote/tournament isolation, direct rivalry/titles/collections, repeated reuse); deferred mock objects="..DeferredTotal())
+assert(DuelsReimaginedPlayerCard==profileCard,"all opponent openings reuse one shell")
+assert(not U.IsPlayerCardOpen())
+print("Personal profile route: PASS (normal page, visible-only cosmetic projections, direct rivalry and customization, empty states and reuse)")
 -- Inject a received, explicitly peer-reported test receipt. No delivery or
 -- actual unlock is asserted. Keep the existing shell and private tabs isolated.
 local oldTimer=C_Timer
@@ -593,8 +614,11 @@ assert(HasText("Your History Together") and HasText("Peer-reported retained duel
 assert(not ClickVisible("Collections") and not ClickVisible("Titles") and not ClickVisible("Edit Showcase"))
 assert(#frames==savedCount,"expanded details must reuse the warmed opponent statistics pane")
 expiry.fire();assert(not U.IsPlayerCardOpen() and subscriber==nil)
-assert(U.OpenPrivateProfile());assert(U.OpenMyProfile());assert(subscriber==nil and expiry.cancelled and not HasText("SHARED PROFILE • PEER REPORTED"))
-U.ClosePlayerCard()
+assert(U.OpenPrivateProfile());assert(U.OpenMyProfile())
+assert(U.IsPlayerCardOpen() and subscriber~=nil and not expiry.cancelled and HasText("SHARED PROFILE • PEER REPORTED"))
+assert(HasText("Achievement Highlights"),"both independent presentations must remain visible")
+U.ClosePlayerCard();U.Show(nil)
+assert(subscriber==nil and expiry.cancelled)
 -- Even an identical GUID in a simulated tournament is not a real peer.
 local entrant={guid="Player-1-REMOTE",name="Test entrant"}
 assert(U.OpenTournamentPlayerCard(entrant,"Local tournament","SIMULATED"))
@@ -739,8 +763,17 @@ assert(not next(activeTweens),"page hide must cancel any pending tween")
 assert(P.Command("win 6") and P.Command("loss 7"))
 U.Show("overview")
 assert(VisiblePlacementFills()==0 and HasText("Rating"),"ranked state must reopen without placement tracker")
+local graphFixture=P.Get()
+assert(P.Command("stop"))
+local realGraphLocal=P.Local
+P.Local=function()
+    local copy={}
+    for key,value in pairs(graphFixture)do copy[key]=value end
+    copy.scope="LOCAL";copy.rankEligible=false;copy.storageReason=nil;copy.recordingDisabled=false
+    return copy
+end
 local startsBeforeGraph=revealStarts
-assert(U.OpenMyProfile())
+assert(U.OpenMyProfile("Career","rating"))
 local graphTween
 for f in pairs(activeTweens) do
     if type(rawget(f,"Paint"))=="function" then graphTween=f;break end
@@ -748,9 +781,9 @@ end
 assert(graphTween and revealStarts==startsBeforeGraph+1,"rating graph must animate on opening")
 U.Refresh()
 assert(activeTweens[graphTween] and revealStarts==startsBeforeGraph+1,"refresh must not restart graph reveal")
-U.ClosePlayerCard()
+U.Show(nil)
 assert(not activeTweens[graphTween],"closed profile must stop its graph tween")
-assert(U.OpenMyProfile())
+assert(U.OpenMyProfile("Career","rating"))
 assert(activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"reopened graph must animate once")
 FinishTweens()
 U.Refresh()
@@ -777,12 +810,11 @@ do
 end
 local savedGraphSettings=ns.Settings
 ns.Settings={Get=function(key)return key=="reduceMotion" end}
-U.ClosePlayerCard();assert(U.OpenMyProfile())
+U.Show(nil);assert(U.OpenMyProfile("Career","rating"))
 assert(not activeTweens[graphTween] and revealStarts==startsBeforeGraph+2,"Reduce Motion must skip graph animation")
 ns.Settings=savedGraphSettings
-U.ClosePlayerCard()
-assert(P.Command("stop"))
 U.Show(nil)
+P.Local=realGraphLocal
 if #frames~=warmed then
     local sources={}
     for i=warmed+1,#frames do

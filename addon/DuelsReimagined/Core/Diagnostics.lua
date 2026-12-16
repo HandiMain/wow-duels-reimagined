@@ -248,7 +248,7 @@ end)
 do
     local owners={"Client","Settings","Group","DuelDetection",
         "Communication","Presence","OpponentDiscovery","PeerAgreement","ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","RatingEngine","LeaderboardSync","SyncProtocol","CompetitiveIntegrity","SeasonRules","CompetitiveLifecycle","Style","Motion","Widgets","Window","Search",
-        "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI",
+        "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI","MyProfile",
         "RuntimeSafety","EventAudit","DuelBoundary","DuelReadiness","DuelPreparation","CombatRecorder","CombatReviewMetrics",
         "BurstReview","DualReview","PublicProfile","ShowdownSession","TournamentSession","TournamentRegistration",
         "Challenges","Achievements","DuelistTitles","DuelistCollections","PersonalRecords","CareerMilestones","Objectives"}
@@ -271,7 +271,7 @@ do
     for _,key in ipairs(excluded)do known.unexpected_owner[key]=true end
     for _,entry in ipairs(methods)do known.missing_callable[entry[1].."."..entry[2]]=true end
     local uiMethods={{"Search","Query"},{"Search","Register"},{"Search","Open"},{"Options","Show"},
-        {"Options","Refresh"},{"Navigation","SelectKey"},{"DiagnosticsUI","Open"},{"Header","CloseSearch"},{"DuelHUD","Refresh"},{"OptionsPreview","Create"}}
+        {"Options","Refresh"},{"Navigation","SelectKey"},{"DiagnosticsUI","Open"},{"Header","CloseSearch"},{"DuelHUD","Refresh"},{"OptionsPreview","Create"},{"MyProfile","Render"}}
     for _,entry in ipairs(uiMethods)do known.missing_callable[entry[1].."."..entry[2]]=true end
     function D.ValidOwnerToken(kind,key)
         return known[kind] and known[kind][key]==true or false

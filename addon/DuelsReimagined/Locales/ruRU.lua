@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="Откройте Студия > Круговое меню действий, выберите сектор в предпросмотре и назначьте действие. По умолчанию клавиша для меню не назначена.",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="В разделе Сообщество или Описание обновлений найдите помощь и новости. При проблеме откройте /duels diagnostics, запустите проверку и прочтите отчёт перед отправкой.",
     ["Use /duels options for settings and /duels wargames on Retail."]="Для настроек используйте /duels options, а для военных игр в Retail — /duels wargames.",
+    ["Customization"]="Настройка внешнего вида",
+    ["Achievement Highlights"]="Главные достижения",
+    ["Fastest Victory"]="Самая быстрая победа",
+    ["Most Fought Class"]="Самый частый класс соперника",
+    ["View All"]="Показать все",
+    ["Highest Rating"]="Наивысший рейтинг",
+    ["Character, progression, and dueling career"]="Персонаж, прогресс и карьера дуэлянта",
 }
 assert(ns.Localization.Register("ruRU",entries),"Invalid ruRU localization catalog")

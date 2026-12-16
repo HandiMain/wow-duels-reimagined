@@ -11,6 +11,10 @@ local sections = {
           emptyTitle = "No duels recorded yet",
           emptyDetail = "Your recent activity will appear here." },
     } },
+    { key = "profile", label = "My Profile", icon = "Hall", pages = {
+        { key = "profile", label = "My Profile", title = "My Profile",
+          subtitle = "Character, progression, and dueling career", competitive = true },
+    } },
     { key = "leaderboard", label = "Leaderboard", icon = "Hall", pages = {
         { key = "standings", label = "Leaderboard", title = "Leaderboard", subtitle = "Compete. Climb. Earn your rank.", competitive = true },
     } },
@@ -106,11 +110,10 @@ end
 
 -- Gameplay remains the upper navigation group. Options and Studio use
 -- the same sidebar renderer in a separate lower group, not footer copies.
-local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }
+local primaryKeys = { hall = true, profile = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }
 local lowerRailKeys = {options=true,studio=true}
 local railButtons, primaryButtons, lowerRailButtons, subButtons = {}, {}, {}, {}
 local patchDot, patchPulse
-local profileShortcut
 -- The page heading now belongs to Window.content, not the subcategory bar.
 
 local currentSection, currentPage
@@ -556,24 +559,6 @@ for index, section in ipairs(sections) do
     end -- Patch Notes uses its own vertical selector; no hidden horizontal buttons.
 end
 
--- My Profile uses the existing profile action until its dedicated main
--- window page is designed. Do not persist a popup as a workspace page.
-do
-    local button=CreateFrame("Button",nil,Window.rail)
-    button:SetSize(HALL_BUTTON_WIDTH,HALL_BUTTON_HEIGHT)
-    local visual=Style.MenuButton(button,"profile",L("My Profile"),{primary=true,selectionGlow=true,recordsSidebar=true})
-    profileShortcut={key="profile",button=button,label=visual.label}
-    table.insert(primaryButtons,2,profileShortcut)
-    button:SetScript("OnClick",function()
-        if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("page") end
-        ns.CompetitiveUI.OpenMyProfile()
-    end)
-    ns.Tooltips.Bind(button,function()return ns.Tooltips.Context.Section("profile",L("My Profile"))end)
-    if ns.Feedback and ns.Feedback.RegisterDiscoveryAnchor then
-        ns.Feedback.RegisterDiscoveryAnchor("profile",button)
-    end
-end
-
 -- Compact Back control belongs to the content header, not the Hall rail.
 -- Navigation remains the sole owner of its state and history.
 backButton = Style.BackButton(Window.content, L("Back"))
@@ -618,7 +603,7 @@ local function FitTabs(self, width)
     end
     -- Reserve the bottom taper and crest; pin tools to the bottom
     -- of the usable straight cloth, inside the SAME full-height banner.
-    local bottomInset=h*.325
+    local bottomInset=h*.305
     for i,item in ipairs(lowerRailButtons) do
         item.button:ClearAllPoints()
         item.button:SetPoint("CENTER",self,"BOTTOM",0,bottomInset+(#lowerRailButtons-i+.5)*pitch)
@@ -682,6 +667,7 @@ ns.Navigation = {
     StepTab = function(direction)
         local section=sections[currentSection]
         if not section or (direction~=1 and direction~=-1) then return false end
+        if section.key=="profile" and ns.MyProfile and ns.MyProfile.Step(direction) then return true end
         local count=#section.pages
         if count>1 then
             for i=1,count-1 do
@@ -738,7 +724,6 @@ ns.Navigation = {
                 if subButtons[i] and subButtons[i][j] then subButtons[i][j].label:SetText(page.label) end
             end
         end
-        if profileShortcut then profileShortcut.label:SetText(string.upper(L("My Profile"))) end
         if backButton and backButton.label then backButton.label:SetText(L("Back")) end
         -- ResumeWorkspace uses the normal page renderer on first open.
     end,

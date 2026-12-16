@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="Abra Estúdio > Roda de ações, selecione uma posição na prévia e escolha um atalho para atribuir. A roda não tem uma tecla padrão.",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="Visite Comunidade ou Notas da atualização para obter ajuda e novidades. Se algo falhar, abra /duels diagnostics, execute uma verificação e revise o relatório antes de compartilhá-lo.",
     ["Use /duels options for settings and /duels wargames on Retail."]="Use /duels options para configurações e /duels wargames no Retail.",
+    ["Customization"]="Personalização",
+    ["Achievement Highlights"]="Conquistas em destaque",
+    ["Fastest Victory"]="Vitória mais rápida",
+    ["Most Fought Class"]="Classe mais enfrentada",
+    ["View All"]="Ver tudo",
+    ["Highest Rating"]="Maior pontuação",
+    ["Character, progression, and dueling career"]="Personagem, progresso e carreira em duelos",
 }
 assert(ns.Localization.Register("ptBR",entries),"Invalid ptBR localization catalog")

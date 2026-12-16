@@ -70,6 +70,7 @@ local function AchievementTip(row)
     if reward then detail=detail.."\n"..F("Unlocks title: %s",L(reward)) end
     return {title=L(row.title),detail=detail}
 end
+U.AchievementTip=AchievementTip
 function U.Create(parent,callbacks)
     local f=CreateFrame("Frame",nil,parent)
     local slots={}

@@ -56,7 +56,7 @@ class RecordsSidebar(unittest.TestCase):
         self.assertIn("local pitch=h*.060",nav)
         self.assertNotIn("railArt:SetHeight",nav)
         self.assertIn('self,"BOTTOM",0,bottomInset+(#lowerRailButtons-i+.5)*pitch',nav)
-        self.assertIn("local bottomInset=h*.325",nav)
+        self.assertIn("local bottomInset=h*.305",nav)
         self.assertNotIn("RecordsClothMatte.png",style)
         self.assertFalse((A/"Media/Skin/RecordsClothMatte.png").exists())
         self.assertIn("art:SetAllPoints(parent)",style)
@@ -73,10 +73,10 @@ class RecordsSidebar(unittest.TestCase):
                 centers = [h*.095+i*pitch for i in range(8)]
                 self.assertLessEqual(width, w)
                 self.assertGreaterEqual(centers[0]-height/2, 0)
-                lower = [h-(h*.325+(2-i-.5)*pitch) for i in range(2)]
-                self.assertGreaterEqual(lower[0]-height/2-(centers[-1]+height/2),h*.009)
-                self.assertAlmostEqual(lower[-1]+height/2,h*.675)
-                self.assertLess(lower[-1]+height/2,h*1060/1564)
+                lower = [h-(h*.305+(2-i-.5)*pitch) for i in range(2)]
+                self.assertGreaterEqual(lower[0]-height/2-(centers[-1]+height/2),h*.029)
+                self.assertAlmostEqual(lower[-1]+height/2,h*.695)
+                self.assertLess(lower[-1]+height/2,h*.700)
                 self.assertEqual(height, pitch)
                 for left, right in zip(centers, centers[1:]):
                     self.assertAlmostEqual(left+height/2, right-height/2)
@@ -84,21 +84,21 @@ class RecordsSidebar(unittest.TestCase):
                 self.assertLessEqual(43*scale,width*.20)
                 self.assertLessEqual(39*scale,height*.71)
 
-    def test_profile_shortcut_reuses_navigation_and_profile_owners(self):
+    def test_profile_uses_normal_navigation_and_profile_owners(self):
         nav = (A / "UI/Navigation.lua").read_text()
         style = (A / "UI/Style.lua").read_text()
         competitive = (A / "UI/CompetitiveUI.lua").read_text()
         feedback = (A / "UI/Feedback.lua").read_text()
-        self.assertIn('table.insert(primaryButtons,2,profileShortcut)', nav)
-        self.assertIn('Style.MenuButton(button,"profile",L("My Profile")', nav)
-        self.assertIn('ns.CompetitiveUI.OpenMyProfile()', nav)
-        self.assertIn('ns.Feedback.RegisterDiscoveryAnchor("profile",button)', nav)
-        self.assertIn('profileShortcut.label:SetText(string.upper(L("My Profile")))', nav)
+        self.assertIn('{ key = "profile", label = "My Profile"', nav)
+        self.assertLess(nav.index('{ key = "hall"'), nav.index('{ key = "profile"'))
+        self.assertLess(nav.index('{ key = "profile"'), nav.index('{ key = "leaderboard"'))
+        self.assertIn("hall = true, profile = true, leaderboard", nav)
+        self.assertNotIn("profileShortcut", nav)
+        self.assertIn('return ns.Navigation.SelectKey("profile","profile")', competitive)
         self.assertIn('texture:SetTexture(PLATE_ROOT.."DuelistWheelProfile.png")', style)
         self.assertTrue((A / "Media/Skin/DuelistWheelProfile.png").is_file())
         self.assertNotIn("profileLink", competitive)
         self.assertNotIn("Open Hall > My Profile", feedback)
-        self.assertNotIn("Open Hall, then My Profile", feedback)
 
     def test_transient_rim_never_paints_center(self):
         import re

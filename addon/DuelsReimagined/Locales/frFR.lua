@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="Ouvre Studio > Roue d'actions, sélectionne un emplacement dans l'aperçu et choisis le raccourci à attribuer. Aucune touche n'est attribuée par défaut.",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="Consulte Communauté ou Notes de mise à jour pour obtenir de l'aide et des nouveautés. En cas de problème, ouvre /duels diagnostics, lance un diagnostic et relis le rapport avant de le partager.",
     ["Use /duels options for settings and /duels wargames on Retail."]="Utilise /duels options pour les réglages et /duels wargames sur Retail.",
+    ["Customization"]="Personnalisation",
+    ["Achievement Highlights"]="Succès marquants",
+    ["Fastest Victory"]="Victoire la plus rapide",
+    ["Most Fought Class"]="Classe la plus affrontée",
+    ["View All"]="Tout afficher",
+    ["Highest Rating"]="Cote maximale",
+    ["Character, progression, and dueling career"]="Personnage, progression et carrière de duelliste",
 }
 assert(ns.Localization.Register("frFR",entries),"Invalid frFR localization catalog")

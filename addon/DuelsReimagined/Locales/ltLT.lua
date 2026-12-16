@@ -3083,5 +3083,12 @@ local entries={
     ["Use Studio > Action Wheel, select a position in the preview, and choose a shortcut to assign. The wheel has no default key binding."]="Atverk „Studio“ > Veiksmų ratas, peržiūroje pasirink vietą ir priskirk norimą nuorodą. Pagal numatytuosius nustatymus ratui klavišas nepriskirtas.",
     ["Visit Community or Patch Notes for help and updates. If something fails, open /duels diagnostics, run a scan and review the report before sharing it."]="Pagalbos ir naujienų ieškok bendruomenės arba atnaujinimų skiltyje. Jei kyla problemų, įvesk /duels diagnostics, paleisk patikrą ir prieš dalydamasis peržiūrėk ataskaitą.",
     ["Use /duels options for settings and /duels wargames on Retail."]="Nustatymams naudok /duels options, o Retail žaidime „War Games“ atverk komanda /duels wargames.",
+    ["Customization"]="Pritaikymas",
+    ["Achievement Highlights"]="Svarbiausi pasiekimai",
+    ["Fastest Victory"]="Greičiausia pergalė",
+    ["Most Fought Class"]="Dažniausiai sutikta klasė",
+    ["View All"]="Rodyti visus",
+    ["Highest Rating"]="Aukščiausias reitingas",
+    ["Character, progression, and dueling career"]="Veikėjas, pažanga ir dvikovų karjera",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

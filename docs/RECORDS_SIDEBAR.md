@@ -71,3 +71,6 @@ Follow-up to live marked screenshot: full-coverage rail art without duplicate in
 
 ## 2026-12-16 — My Profile sidebar shortcut
 My Profile moves from the Hall header to the second gameplay row. It reuses the shared RecordsMenuButton renderer and existing gold DuelistWheelProfile.png icon. The current profile action remains unchanged until the dedicated main-window page is designed. No profile layout or remote inspection lifecycle changes. Eight rows retain the existing .060H pitch and .095H first center; the gameplay group ends at .545H, leaving .010H before Options. Discovery anchors and handbook directions follow the new location. Reference study: Polestar_Options/UI/Options.lua and UI/Profiles.lua (shared page routing); EllesmereUIChat/EUI_Chat_SidebarIcons.lua (ordered shared sidebar layout). No reference code or assets copied. Live client verification pending.
+
+## 2026-12-16 — personal page and utility spacing
+My Profile now uses the normal selected sidebar route. The two lower utility buttons shift down by .020 of rail height, with the original artwork, row width, row pitch and upper group unchanged. The gameplay-to-utility gap is .030H; the last utility edge is .695H. Inspect the banner taper and both selected plates in-game at default and minimum sizes.
