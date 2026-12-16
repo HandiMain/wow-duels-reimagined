@@ -69,6 +69,23 @@ print("My Profile geometry: PASS (36 supported sizes)")
             result = subprocess.run([lua, str(path)], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_portrait_and_corner_contracts(self):
+        profile = (A / "UI/MyProfile.lua").read_text()
+        model = (A / "UI/PlayerShowcase.lua").read_text()
+        self.assertIn('o.nameplate=CreateFrame("Frame",nil,o.portrait)', profile)
+        self.assertIn('S.Plate(o.nameplate,"showdownArchivePlaque",{cornerX=23,cornerY=16,center=true', profile)
+        self.assertNotIn('o.nameplate=Panel(', profile)
+        self.assertIn('o.fade=o.hero:CreateTexture(nil,"BACKGROUND",nil,5)', profile)
+        self.assertIn('center=false,layer="OVERLAY",sublevel=2', profile)
+        self.assertIn('depth=false,shine=0,shade=0,rim=0', profile)
+        self.assertIn('showcase.SetIdentityInset(plateH+7)', profile)
+        self.assertIn('function P.ProfileViewport(w,h,identityInset)', model)
+        self.assertIn('if identityInset>0 then', model)
+        self.assertIn('model:SetSize(width,height)', model)
+        self.assertIn('FitModel()\n            model:Show()', model)
+        self.assertIn('panel.SetIdentityInset(0)', model)
+        self.assertIn('local width=math.max(1,math.min(w-16,height*.70))', model)
+
     def test_all_new_labels_localized(self):
         for p in (A / "Locales").glob("*.lua"):
             source = p.read_text(encoding="utf-8")

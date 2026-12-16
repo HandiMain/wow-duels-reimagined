@@ -239,3 +239,46 @@ do
     methods.SetUnit=original;GetTime=savedTime
 end
 print("Player model pending-load reuse: PASS")
+
+-- The portrait viewport is opt-in. The model is sized before SetUnit, the
+-- first camera fit is deferred once, and reparenting restores legacy anchors.
+do
+    function methods:GetWidth()return rawget(self,"width") or 240 end
+    function methods:GetHeight()return rawget(self,"height") or 470 end
+    function methods:ClearAllPoints()self.anchors={} end
+    function methods:SetPoint(...)
+        self.anchors=rawget(self,"anchors") or {}
+        self.anchors[#self.anchors+1]={...}
+    end
+    local personal=P.Create(root)
+    personal:SetSize(398,406)
+    personal.SetIdentityInset(59)
+    local original=methods.SetUnit
+    local binds=0
+    methods.SetUnit=function(self,unit)
+        binds=binds+1
+        local w,h=P.ProfileViewport(personal:GetWidth(),personal:GetHeight(),59)
+        assert(self.width==w and self.height==h,"initial model projection must be fitted before SetUnit")
+        original(self,unit)
+    end
+    personal:Show();personal.Paint("Player-1-ME","LOCAL",identity)
+    local model=models[#models]
+    assert(binds==1 and model:GetAlpha()==0 and model.scripts.OnUpdate)
+    Settle()
+    assert(model:GetAlpha()==1 and not model.scripts.OnUpdate)
+    local fits=model.cameraFits
+    personal:SetSize(414,622)
+    personal.scripts.OnSizeChanged(personal)
+    local w,h=P.ProfileViewport(414,622,59)
+    assert(model.width==w and model.height==h and w/h<=.70+.0001)
+    Settle()
+    assert(model.cameraFits==fits+1 and binds==1,"resize must refit without loading the unit again")
+    methods.SetUnit=original
+    personal:Hide()
+    local galleryHost=Frame(root,"Frame")
+    personal.Reparent(galleryHost)
+    assert(#model.anchors==2 and model.anchors[1][1]=="TOPLEFT" and model.anchors[2][1]=="BOTTOMRIGHT")
+    assert(model.anchors[2][5]==40,"gallery/inspection must retain previous scene inset")
+    assert(not model.scripts.OnUpdate,"hidden reparent must not restart the model")
+end
+print("Personal model viewport: PASS (initial size, one-shot camera, resize and legacy bounds)")

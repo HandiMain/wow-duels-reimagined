@@ -36,8 +36,10 @@ local function Go(section,key)return ns.Navigation.SelectKey(section,key) end
 local function Refresh()U.Refresh()end
 local function Panel(parent,plate,corner)
     local f=CreateFrame("Frame",nil,parent)
-    S.Skin(f,C.body,{corner=10,edge=C.goldDim,shine=.08,shade=.10,rim=0})
-    S.Plate(f,plate or "profilePanel",{corner=corner or 12,center=false,layer="BORDER",sublevel=2})
+    local cut=corner or 12
+    -- One rim over the content. The face has no independent relief/rim.
+    S.Skin(f,C.body,{corner=cut,edge=C.goldDim,depth=false,shine=0,shade=0,rim=0})
+    S.Plate(f,plate or "profilePanel",{corner=cut,center=false,layer="OVERLAY",sublevel=2})
     return f
 end
 local function Button(parent,label,fn,bright)
@@ -130,7 +132,10 @@ end
 local function BuildOverview(v)
     local o=CreateFrame("Frame",nil,v.body);o:SetAllPoints(v.body);o:Hide()
     o.portrait=CreateFrame("Frame",nil,o)
-    o.nameplate=Panel(o.portrait,"profilePortrait",20)
+    -- An existing solid, text-free plaque: its face and all four corners
+    -- are one authored nine-slice, with no second skin behind the artwork.
+    o.nameplate=CreateFrame("Frame",nil,o.portrait)
+    S.Plate(o.nameplate,"showdownArchivePlaque",{cornerX=23,cornerY=16,center=true,layer="BACKGROUND",sublevel=1})
     o.name=Text(o.nameplate,nil,22,C.pale,"CENTER")
     o.identity=Text(o.nameplate,nil,13,C.text,"CENTER")
     o.realm=Text(o.nameplate,nil,12,C.muted,"CENTER")
@@ -140,7 +145,7 @@ local function BuildOverview(v)
     -- solid card and a rectangular image. Keep art below live text.
     o.scene=o.hero:CreateTexture(nil,"BACKGROUND",nil,4)
     o.scene:SetTexture(ROOT.."ProfileHeader.png");o.scene:SetAlpha(.92)
-    o.fade=o.hero:CreateTexture(nil,"ARTWORK",nil,-1)
+    o.fade=o.hero:CreateTexture(nil,"BACKGROUND",nil,5)
     o.fade:SetTexture("Interface\\Buttons\\WHITE8X8")
     o.fade:SetVertexColor(.045,.037,.031,1)
     if o.fade.SetGradient and CreateColor then
@@ -201,40 +206,42 @@ local function LayoutOverview(v,d,m,w,h)
     local o=v.overview;local g=P.Geometry(w,h)
     Place(o,v.body,0,g.offsetY,w,g.height)
     Place(o.portrait,o,0,0,g.portraitW,g.topH)
-    local plateH=math.min(68,g.topH*.18)
+    local plateH=math.max(38,math.min(52,g.topH*.14))
     local showcase=EnsureShowcase(v);showcase.Reparent(o.portrait)
     showcase.SetProfileFrame(true,true)
     -- Same outer border spans both the scene and the inset identity plaque.
     Place(showcase,o.portrait,0,0,g.portraitW,g.topH)
     showcase.SetIdentityInset(plateH+7)
-    local plateW=g.portraitW*.84
+    local plateW=g.portraitW*.88
     Place(o.nameplate,o.portrait,(g.portraitW-plateW)/2,g.topH-plateH-7,plateW,plateH)
     o.nameplate:SetFrameLevel(showcase:GetFrameLevel()+5)
     Set(o.name,m.name);Set(o.identity,m.shortIdentity);Set(o.realm,m.realm)
     local class=m.identity and m.identity.class
-    local classSize=math.min(30,plateH*.50)
+    local classSize=math.min(28,plateH*.50)
     o.classIcon:SetShown(type(class)=="string" and class:match("^[A-Z]+$")~=nil)
     if type(class)=="string" and class:match("^[A-Z]+$") then
         o.classIcon:SetTexture("Interface\\Icons\\ClassIcon_"..class);o.classIcon:SetTexCoord(.07,.93,.07,.93)
     end
-    Place(o.classIcon,o.nameplate,12,(plateH-classSize)/2,classSize,classSize)
-    local inset=math.min(classSize+18,plateW*.23)
-    Fit(o.name,o.nameplate,inset,2,plateW-2*inset,plateH*.43,10)
-    Fit(o.identity,o.nameplate,inset,plateH*.43,plateW-2*inset,plateH*.29,8)
-    Fit(o.realm,o.nameplate,inset,plateH*.70,plateW-2*inset,plateH*.27,8)
+    Place(o.classIcon,o.nameplate,24,(plateH-classSize)/2,classSize,classSize)
+    local inset=math.min(classSize+30,plateW*.28)
+    local textH=plateH-8
+    Fit(o.name,o.nameplate,inset,4,plateW-2*inset,textH*.43,10)
+    Fit(o.identity,o.nameplate,inset,4+textH*.43,plateW-2*inset,textH*.30,8)
+    Fit(o.realm,o.nameplate,inset,4+textH*.73,plateW-2*inset,textH*.27,8)
     showcase:Show()
     showcase.Paint(d.me,d.scope,m.identity,m.appearance,true)
 
     local rw,ih=g.rightW,g.identityH
     Place(o.hero,o,g.rightX,0,rw,ih)
-    Place(o.scene,o.hero,3,3,rw-6,ih-6)
-    local aspect=(rw-6)/math.max(1,ih-6)
+    local artInset=7
+    Place(o.scene,o.hero,artInset,artInset,rw-2*artInset,ih-2*artInset)
+    local aspect=(rw-2*artInset)/math.max(1,ih-2*artInset)
     local sourceAspect=1024/176
     local u,vv=0,0
     if aspect<sourceAspect then u=(1-aspect/sourceAspect)/2
     else vv=(1-sourceAspect/aspect)/2 end
     o.scene:SetTexCoord(u,1-u,(40+176*vv)/256,(216-176*vv)/256)
-    Place(o.fade,o.hero,3,3,rw*.80,ih-6)
+    Place(o.fade,o.hero,artInset,artInset,(rw-2*artInset)*.80,ih-2*artInset)
     local badge=math.min(ih*.88,rw*.25,174)
     Place(o.rank,o.hero,9,(ih-badge)/2,badge,badge)
     local p=m.profile
