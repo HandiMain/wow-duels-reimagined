@@ -31,7 +31,13 @@ local n,cap=R.Stats();assert(n==256 and cap==256 and not R.PeekIdentity(118))
 local legacy=S.NewReviewSpellResolver({GetSpellInfo=function(id)return "Legacy "..id,"Rank",45 end,
     InCombatLockdown=function()return false end,GetSpellDescription=function()return "Legacy description"end})
 local a,b=legacy.Identity(72);assert(a=="Legacy 72" and b==45 and legacy.Describe(72,true)=="Legacy description")
-assert(K.RunSelfTest());assert(K.Count("retail")>=79 and K.Count("forever")>=850)
+assert(K.RunSelfTest());assert(K.Count("retail")>=390 and K.Count("forever")>=850)
+-- Sample every Retail class; current hand-reviewed entries retain precedence.
+for _,v in ipairs({{436358,"offense"},{1966,"defense"},{48743,"healing"},{179057,"control"},{33786,"control"},{358267,"utility"},{109304,"healing"},{11426,"defense"},{119381,"control"},{853,"control"},{33206,"defense"},{51514,"control"},{30283,"control"}})do
+    assert(K.PrimaryRole("retail",v[1])==v[2],tostring(v[1]))
+end
+assert(K.Get("retail",436358).class=="Warrior" and not K.Get("forever",436358))
+
 -- Active trainer data is client scoped; preserve known families and old guidance.
 assert(K.PrimaryRole("forever",11567)=="offense" and K.PrimaryRole("forever",10329)=="healing")
 assert(K.PrimaryRole("forever",14326)=="control" and K.PrimaryRole("forever",11305)=="utility")
