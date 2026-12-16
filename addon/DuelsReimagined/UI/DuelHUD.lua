@@ -361,6 +361,15 @@ end
 surface=content
 local modeRank,modePractice
 local snap,shownResult,activeID,acceptedAt,countdownUntil
+-- No new timer or polling owner: the existing visible-widget update checks
+-- the live banner's exact cycle, otherwise retains the normal short hold.
+function H.ResultExpired(result,now)
+    local owner=ns.DuelResult
+    local hold=owner and owner.GetWidgetResultHold and owner.GetWidgetResultHold(result.cycle)
+    if hold==true then result.bannerHeld=true;return false end
+    if hold==false or result.bannerHeld then return true end
+    return now>=result.untilTime
+end
 local selectedTargetGuid
 local familiar={}
 local ready,preview,dragging,rankDirty=false,false,false,true
@@ -945,7 +954,7 @@ local function Tick()
         elseif remaining and remaining>0 then state:SetText(H.PresentationText(ranked and "Ranked countdown" or "Duel countdown"))
         else state:SetText(H.PresentationText(label)) end
         timer:SetText(remaining and remaining>0 and tostring(math.ceil(remaining)) or TimeText(remaining and -remaining))
-    elseif shownResult and now>=shownResult.untilTime then
+    elseif shownResult and H.ResultExpired(shownResult,now) then
         shownResult=nil;H.Refresh()
     end
 end
@@ -1010,7 +1019,7 @@ local function Paint()
     if target and (not self or target.guid==self.guid) then target=nil end
     local opponent=engaged and engaged.opponent or target
     local now=Now()
-    if shownResult and now and now>=shownResult.untilTime then shownResult=nil;H.ApplyOpacity() end
+    if shownResult and now and H.ResultExpired(shownResult,now) then shownResult=nil;H.ApplyOpacity() end
     local outgoing=snap.challenge and snap.challenge.direction=="outgoing"
     local kind=snap.active and "active" or snap.challenge and (outgoing and "pending" or "incoming") or shownResult and "result" or snap.state=="idle" and target and "selected" or "idle"
     if kind~="active" then
@@ -1457,6 +1466,13 @@ function H.Refresh()
     local oldReason=visibility.reason
     visibility.spectating=Settings.Get("duelHUDHideSpectator")==true and H.NativeSpectating() or false
     local engaged=d.active or d.challenge or (ns.ShowdownSession and ns.ShowdownSession.IsEngaged())
+    -- A confirmed duel's active result banner can outlive combat lockdown.
+    -- Do not hide its companion mid-result; ordinary unrelated combat still
+    -- follows the normal hide policy when the banner is cleared.
+    local resultOwner=ns.DuelResult
+    local resultHold=shownResult and resultOwner and resultOwner.GetWidgetResultHold
+        and resultOwner.GetWidgetResultHold(shownResult.cycle)==true
+    engaged=engaged or resultHold
     visibility.reason=nil
     if not want then
         visibility.reason=H.ResolveVisibility(enabled,instanceHidden,Settings.Get("duelHUDHideCombat")==true,

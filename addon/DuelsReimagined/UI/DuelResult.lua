@@ -520,6 +520,21 @@ function R.GetEventExpectation(r)
     if not unsubscribe then return false end
     return Eligible({scope="LOCAL",state="idle",last=r})~=nil
 end
+-- Cycle-scoped read-only reservation for the regular duel widget. Pending,
+-- visible, extended meter hold and exit all use this same presentation owner.
+function R.GetWidgetResultHold(cycle)
+    if not unsubscribe or not S.Get("duelResultVisual") then return nil end
+    local data=current or pending
+    if data and data.live and data.auditCycle==cycle and not data.series then return true end
+    if lastSeen==cycle then
+        if presentationStatus=="displayed" then return false end
+        return nil
+    end
+    if Number(cycle) and cycle>lastSeen then
+        local l=Eligible(ns.DuelDetection.GetSnapshot())
+        if l and l.id==cycle then return true end
+    end
+end
 function R.BlocksNotifications()
     if not unsubscribe or not S.Get("duelResultVisual") then return false end
     local s=ns.DuelDetection.GetSnapshot()

@@ -213,9 +213,19 @@ now=120;Publish({state="idle",last={id=1,outcome="won",outcomeObserved=true,fini
 assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07") and VisibleText("Rating not confirmed"))
 Accent(.40,1,.79,.34)
 Select("newtarget");assert(root:GetHeight()==136 and VisibleText("Victory"))
-now=127;root:GetScript("OnUpdate")(root,.3);assert(root:GetHeight()==248 and VisibleText("newtarget"))
+-- Simulate the real banner owner extending its reading hold for late totals.
+local oldResult=ns.DuelResult
+local heldCycle,held=1,true
+ns.DuelResult={GetWidgetResultHold=function(cycle)if cycle==heldCycle then return held end end}
+now=127;root:GetScript("OnUpdate")(root,.3)
+assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07"))
+now=130;root:GetScript("OnUpdate")(root,.3)
+assert(root:GetHeight()==136 and VisibleText("00:07"))
+held=false;now=131;root:GetScript("OnUpdate")(root,.3)
+assert(root:GetHeight()==248 and VisibleText("newtarget"))
+ns.DuelResult=oldResult
 Accent(0)
-now=128;Publish({state="accepted",active={id=2,opponent=rival,acceptedAt=128,countdown=3},trace={{cycle=2,reason="countdown_observed",time=128}}})
+now=132;Publish({state="accepted",active={id=2,opponent=rival,acceptedAt=132,countdown=3},trace={{cycle=2,reason="countdown_observed",time=132}}})
 now=140;Publish({state="idle",last={id=2,outcome="lost",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,reason="matching_result_and_finish",endedAt=140}})
 Accent(.32,.94,.18,.12)
 now=147;root:GetScript("OnUpdate")(root,.3);Accent(0)
