@@ -362,26 +362,32 @@ local function Build(api)
     return D
 end
 function P.NewSimulated(api)return Build(api) end
-local function ReadProfile()
+local function ReadProfile(compact)
     local preview=ns.CompetitivePreview
     if not preview or preview.IsActive() then return nil end
     local ok,result=pcall(function()
         local data=preview.Local()
         if not data or data.scope~="LOCAL" then return nil end
         local awards=ns.Achievements.Current(data)
-        local titles=ns.DuelistTitles.Model(awards)
-        local collections=ns.DuelistCollections.Model(awards,titles)
         local showcase=ns.AchievementShowcase.Model(awards)
         local pins={}
         for _,id in ipairs(showcase.saved) do if showcase.byId[id] then pins[#pins+1]=id end end
         local personal=data.personal
         local stats=not data.storageReason and type(personal)=="table" and Counts(personal.wins,personal.losses,personal.unknown) or nil
+        if compact then
+            return {scope="LOCAL",guid=data.me,rating=ReadRating(data),stats=stats,
+                appearance={pins=pins},showcase=showcase}
+        end
+        local titles=ns.DuelistTitles.Model(awards)
+        local collections=ns.DuelistCollections.Model(awards,titles)
         return {rating=ReadRating(data),title=titles.equipped,background=collections.equipped.background,
             border=collections.equipped.border,effect=collections.equipped.effect,pins=pins,stats=stats,
             details=stats and not data.recordingDisabled and ReadDetails(data) or nil}
     end)
     return ok and result or nil
 end
+-- Read-only projection for our own character companion; no packet or cache.
+function P.LocalSummary() return ReadProfile(true) end
 -- Temporary design rehearsal. Both endpoints are private in-memory instances
 -- of the real protocol; no live owner, transport, cache or evidence is used.
 function P.NewInspectionPreview(identity,model,kind,home)

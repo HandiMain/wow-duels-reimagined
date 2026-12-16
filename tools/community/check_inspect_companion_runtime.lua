@@ -43,4 +43,17 @@ assert(I.IntegrationStatus().ellesmere=="Loaded" and I.IntegrationStatus().chonk
 retail=false;assert(I.IntegrationStatus().narcissus=="Unavailable")
 loaded.ChonkyCharacterSheet=false;assert(I.IntegrationStatus().chonky=="Not loaded")
 assert(registered.PLAYER_REGEN_DISABLED and registered.PLAYER_ENTERING_WORLD)
+-- The personal sheet is eligible only on the equipment/character tab.
+local function visible(value)return {IsVisible=function()return value end}end
+CharacterFrame=visible(true);PaperDollFrame=visible(true)
+assert(I.CharacterVisible())
+ReputationFrame=visible(true);assert(not I.CharacterVisible())
+ReputationFrame=visible(false);TokenFrame=visible(true);assert(not I.CharacterVisible())
+TokenFrame=visible(false);assert(I.CharacterVisible())
+PaperDollFrame=visible(false);assert(not I.CharacterVisible())
+PaperDollFrame=visible(true);CharacterFrame=visible(false);assert(not I.CharacterVisible())
+local selfSheet=box(12,180,550,660)
+local mythic=box(558,180,1218,820)
+x,y=I.FindDock(box(0,0,1800,900),selfSheet,{selfSheet,mythic},242,308)
+assert(x==1226 and y==352,"self sheet avoids independently scaled Mythic+ side panel")
 print("Inspect companion geometry and provider detection: PASS")

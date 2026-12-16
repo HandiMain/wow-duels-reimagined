@@ -279,7 +279,7 @@ end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
     "Use your selected EllesmereUI interface font.", -61, true, function()return Theme.IsAvailable()end)
-appearanceCard.inspectToggle=AddToggle(appearanceCard,"options","inspectCompanionEnabled","Inspect companion","Show the Duelist Profile beside Blizzard's Inspect window.",-90,false)
+appearanceCard.inspectToggle=AddToggle(appearanceCard,"options","inspectCompanionEnabled","Inspect companion","Show the Duelist Profile beside Character and Inspect windows.",-90,false)
 behaviorCard.autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
 behaviorCard.reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",

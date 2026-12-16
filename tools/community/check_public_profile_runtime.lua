@@ -234,7 +234,13 @@ for _,client in ipairs({"retail","forever"}) do
         local q=assert(table.remove(inbox,1));Message(q.to,q.body,q.sender);return q
     end
     local A,B=peers[1].PublicProfile,peers[2].PublicProfile
-    active=1;assert(A.CanRequest(people[2].guid) and not A.Snapshot().enabled and #inbox==0)
+    active=1
+    local own=assert(A.LocalSummary())
+    assert(own.scope=="LOCAL" and own.stats.wins==2 and own.stats.losses==0)
+    assert(own.showcase.scope=="LOCAL" and #own.appearance.pins==3)
+    assert(not own.rating and #inbox==0 and not A.Snapshot().enabled,"self summary must not contact a peer")
+    reads[1]=0
+    assert(A.CanRequest(people[2].guid) and not A.Snapshot().enabled and #inbox==0)
     assert(A.RequestFor(people[2].guid));local q=Deliver()
     assert(#inbox==1 and reads[2]==1 and not B.Snapshot().enabled,"nonmutual public response; no viewing session on responder")
     targetVisible[1]=false;Fire(1,"PLAYER_TARGET_CHANGED")

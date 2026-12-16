@@ -1,6 +1,8 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Open My Profile"]="Atverti mano profilį",
+    ["Show the Duelist Profile beside Character and Inspect windows."]="Rodyti dvikovininko profilį šalia veikėjo ir apžiūros langų.",
     ["CACHED • NOT LIVE"]="IŠSAUGOTA • NE TIESIOGIAI",
     ["SHARED PROFILE • PEER REPORTED"]="BENDRINAMAS PROFILIS • ŽAIDĖJO PATEIKTA",
     ["Request profile"]="Prašyti profilio",

@@ -904,6 +904,7 @@ function Settings.SetCharacterShowcase(ids)
     if not db and #clean==0 then return true end
     if not db then db={};_G.DuelsReimaginedCharacterPreferences=db end
     db.showcase=#clean>0 and clean or nil
+    if ns.InspectCompanion then ns.InspectCompanion.InvalidateLocal() end
     return true
 end
 

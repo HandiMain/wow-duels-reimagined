@@ -1,5 +1,5 @@
 local _,ns=...
--- Inspect is an independent, read-only consumer of the public profile owner.
+-- Character Sheet and Inspect share one read-only companion and placement owner.
 -- Only this module positions its own panel; native and provider frames are read-only.
 local I={};ns.InspectCompanion=I
 local S,C,R=ns.Style,ns.Style.color,ns.RuntimeSafety
@@ -48,8 +48,10 @@ function I.FindDock(area,anchor,obstacles,w,h)
     end
     for _,p in ipairs(candidates)do local a,b=Try(p[1],p[2]);if a then return a,b end end
 end
-local obstacleNames={"CharacterFrame","InspectUITabs","InspectFrameModeTab1","InspectFrameModeTab2",
-    "InspectModelFrame","InspectModelFramebg","CCS_InspectCompare","CCS_TalentCompareframe","ccsmi_sf","NarciMiniTalentTree"}
+local obstacleNames={"CharacterFrame","InspectFrame","InspectUITabs","InspectFrameModeTab1","InspectFrameModeTab2",
+    "CharacterFrameTab1","CharacterFrameTab2","CharacterFrameTab3","CharacterFrameModeTabs",
+    "CharacterFrameInsetRight","EUI_CharSheet_StatsPanel","InspectModelFrame","InspectModelFramebg",
+    "CCS_InspectCompare","CCS_TalentCompareframe","ccsmi_sf","CCSf","ccs_sf","ccsm_sf","ccsrf_sf","NarciMiniTalentTree"}
 local function Bounds(frame)
     local scale=Read(UIParent.GetEffectiveScale,UIParent)
     local area,anchor=I.Rect(UIParent,scale),I.Rect(frame,scale)
@@ -81,7 +83,26 @@ function I.IntegrationStatus()
 end
 local driver=CreateFrame("Frame")
 local hooked,inspectHooked,panel,compactButton
+local characterHooks={}
 local boundGuid,requestedGuid,elapsed,dataElapsed,lastKey,lastDock
+local activeMode,localSummary,localDirty=nil,nil,true
+function I.InvalidateLocal() localDirty=true end
+-- PaperDoll visibility is the actual character tab, not just CharacterFrame.
+function I.CharacterVisible()
+    return Visible(_G.CharacterFrame) and Visible(_G.PaperDollFrame)
+        and not Visible(_G.ReputationFrame) and not Visible(_G.TokenFrame)
+end
+local function Mode()
+    if Visible(hooked) then return "inspect",hooked end
+    if I.CharacterVisible() then return "own",_G.CharacterFrame end
+end
+local function LocalProfile(v)
+    if localDirty then
+        localSummary=ns.PublicProfile.LocalSummary()
+        localDirty=false
+    end
+    return localSummary and localSummary.scope=="LOCAL" and localSummary.guid==v.guid and localSummary or nil
+end
 local W,H,CW,CH=242,308,178,34
 local function Hide()
     if panel then panel:Hide() end
@@ -90,7 +111,7 @@ local function Hide()
 end
 local function Stop(clear)
     driver:SetScript("OnUpdate",nil);driver:UnregisterEvent("INSPECT_READY")
-    Hide();requestedGuid=nil
+    Hide();requestedGuid=nil;activeMode=nil;localSummary=nil;localDirty=true
     if clear then boundGuid=nil end
 end
 local function Identity(frame)
@@ -102,6 +123,10 @@ local function Identity(frame)
     local me=ns.Group.ReadPlayerIdentity("player")
     if not me or not me.guid or v.guid==me.guid then return end
     return v
+end
+local function OwnIdentity()
+    if not Safe() or not I.CharacterVisible() then return end
+    return ns.Group.ReadCompetitiveIdentity("player")
 end
 local function Valid(s,id)
     local p=s and s.profile
@@ -136,8 +161,15 @@ local function Action(parent,label,click)
     b:SetScript("OnClick",click);return b
 end
 local function Click()
+    if not Safe() or not ns.Settings.Get("inspectCompanionEnabled") or ns.CompetitiveUI.IsPlayerCardOpen() then return end
+    local mode=Mode()
+    if mode~=activeMode then return end
+    if mode=="own" then
+        if OwnIdentity() then ns.CompetitiveUI.OpenMyProfile() end
+        return
+    end
     local v=Identity(hooked)
-    if not v or v.guid~=boundGuid or not ns.Settings.Get("inspectCompanionEnabled") or ns.CompetitiveUI.IsPlayerCardOpen() then return end
+    if not v or v.guid~=boundGuid then return end
     local owner=ns.PublicProfile
     local profile,cached,waiting=Snapshot(v)
     if profile then
@@ -180,7 +212,7 @@ local function Ensure()
         slot:EnableMouse(true)
         if ns.Tooltips then ns.Tooltips.Bind(slot,function()
             local row=slot.row
-            if row then return {title=L(row.title),detail=L("Reported by player; completion not independently verified.")} end
+            if row then return {title=L(row.title),detail=L(activeMode=="own" and (row.description or "Local data") or "Reported by player; completion not independently verified.")} end
         end)end
         panel.slots[i]=slot
     end
@@ -193,16 +225,18 @@ local function Ensure()
         ns.DiagnosticAudit.RegisterUIRoot("Inspect companion button",compactButton)
     end
 end
-local function Paint(v)
-    local p,cached,waiting=Snapshot(v)
+local function Paint(v,mode)
+    local own=mode=="own"
+    local p,cached,waiting
+    if own then p=LocalProfile(v) else p,cached,waiting=Snapshot(v) end
     local stats=p and p.stats
     local report=p and p.rating
     local pins=p and p.appearance and p.appearance.pins or {}
-    local canRequest=not p and not waiting and ns.PublicProfile.CanRequest(v.guid,v)
-    local state=p and (cached and "CACHED • NOT LIVE" or "SHARED PROFILE • PEER REPORTED")
+    local canRequest=not own and not p and not waiting and ns.PublicProfile.CanRequest(v.guid,v)
+    local state=own and (p and "Local data" or "Local data unavailable") or p and (cached and "CACHED • NOT LIVE" or "SHARED PROFILE • PEER REPORTED")
         or waiting and "Requesting profile..." or requestedGuid==v.guid and "Profile unavailable" or "Duelist Profile"
-    local action=p and "View Duelist Profile" or waiting and "Waiting" or "Request profile"
-    local key=table.concat({v.guid,v.name or "",L(state),L(action),tostring(canRequest),
+    local action=own and "Open My Profile" or p and "View Duelist Profile" or waiting and "Waiting" or "Request profile"
+    local key=table.concat({mode,v.guid,v.name or "",L(state),L(action),tostring(canRequest),
         tostring(report and report.season),tostring(report and report.rating),tostring(report and report.placed),
         tostring(report and report.peak),tostring(stats and stats.wins),tostring(stats and stats.losses),
         tostring(stats and stats.winRate),table.concat(pins,",")},"|")
@@ -212,7 +246,7 @@ local function Paint(v)
     Set(panel.source,L(state))
     local rank=report and ns.SeasonRules.Rank(report.rating,report.placed==1 and ns.SeasonRules.PLACEMENT_CREDIT or 0,report.placed==1 and ns.SeasonRules.MIN_RIVALS or 0)
     if rank then
-        panel.rank.Paint(rank,report.rating,report.season,"PUBLIC_PROFILE")
+        panel.rank.Paint(rank,report.rating,report.season,own and "LOCAL" or "PUBLIC_PROFILE")
         Set(panel.rankName,rank.division and F("%s %s",L(rank.name),({"I","II","III","IV"})[rank.division]) or L(rank.name))
     else Set(panel.rankName,L("Rating unavailable")) end
     panel.rank:SetShown(rank~=nil)
@@ -220,23 +254,27 @@ local function Paint(v)
     local values={stats and stats.wins,stats and stats.losses,stats and stats.winRate and string.format("%.1f%%",stats.winRate*100)}
     for i,m in ipairs(panel.metrics)do Set(m.caption,L(m.label));Set(m.value,values[i])end
     Set(panel.achievementTitle,L("Achievement Showcase"))
-    local model=p and ns.AchievementShowcase.PeerModel(pins)
+    local model=p and (own and p.showcase or not own and ns.AchievementShowcase.PeerModel(pins))
     for i,slot in ipairs(panel.slots)do
         local pin=pins[i];slot.row=pin and model and model.byId[pin] or nil
         slot.icon:SetShown(slot.row~=nil)
         if slot.row then ns.AchievementUI.PaintAchievementIcon(slot.icon,pin,false,slot) end
     end
     for _,button in ipairs({panel.action,compactButton})do
-        Set(button.label,L(action));button:SetEnabled(p~=nil or canRequest==true)
+        Set(button.label,L(action));button:SetEnabled(own or p~=nil or canRequest==true)
     end
 end
 local function Tick(dt)
-    if not hooked or not Visible(hooked) or not Safe() or not ns.Settings.Get("inspectCompanionEnabled") then
+    local mode,frame=Mode()
+    if not mode or not Safe() or not ns.Settings.Get("inspectCompanionEnabled") then
         Stop(not Visible(hooked));return
     end
-    local v=Identity(hooked)
-    if not v or v.guid~=boundGuid or ns.CompetitiveUI.IsPlayerCardOpen() then Hide();return end
-    local area,anchor,obstacles=Bounds(hooked)
+    if mode~=activeMode then
+        Hide();activeMode=mode;localSummary=nil;localDirty=true
+    end
+    local v=mode=="own" and OwnIdentity() or mode=="inspect" and Identity(hooked)
+    if not v or (mode=="inspect" and v.guid~=boundGuid) or ns.CompetitiveUI.IsPlayerCardOpen() then Hide();return end
+    local area,anchor,obstacles=Bounds(frame)
     if not area then Hide();return end
     local x,y=I.FindDock(area,anchor,obstacles,W,H)
     local small=false
@@ -252,16 +290,18 @@ local function Tick(dt)
     end
     f:Show()
     dataElapsed=(dataElapsed or 0)+(dt or 0)
-    if not lastKey or dataElapsed>=.75 then dataElapsed=0;Paint(v) end
+    if not lastKey or mode=="own" and localDirty or mode=="inspect" and dataElapsed>=.75 then
+        dataElapsed=0;Paint(v,mode)
+    end
 end
 function I.Refresh()
-    if not Safe() or not ns.Settings.Get("inspectCompanionEnabled") or not Visible(hooked) then
+    if not Safe() or not ns.Settings.Get("inspectCompanionEnabled") or not Mode() then
         Stop(not Visible(hooked));return
     end
-    elapsed=0;dataElapsed=1
-    driver:RegisterEvent("INSPECT_READY")
-    -- Only while native Inspect is visible: scaled bounds and provider visibility
-    -- can change while dragging or toggling their own panels without a WoW event.
+    elapsed=0;dataElapsed=1;localDirty=true
+    if Visible(hooked) then driver:RegisterEvent("INSPECT_READY") else driver:UnregisterEvent("INSPECT_READY") end
+    -- Only while a supported native character window is visible: live provider
+    -- bounds can change without a WoW event. Local content is invalidated on change.
     driver:SetScript("OnUpdate",function(_,dt)
         elapsed=elapsed+dt
         if elapsed>=.2 then local step=elapsed;elapsed=0;Tick(step) end
@@ -279,7 +319,7 @@ local function HookInspect()
         if hooked then Stop(true) end
         hooked=f
         f:HookScript("OnShow",function(self)if hooked==self then boundGuid=nil;I.Refresh() end end)
-        f:HookScript("OnHide",function(self)if hooked==self then Stop(true) end end)
+        f:HookScript("OnHide",function(self)if hooked==self then Stop(true);I.Refresh() end end)
     end
     if not inspectHooked and type(InspectUnit)=="function" and type(hooksecurefunc)=="function" then
         inspectHooked=true
@@ -291,6 +331,16 @@ local function HookInspect()
         end)
     end
 end
+local function HookCharacter()
+    for _,name in ipairs({"CharacterFrame","PaperDollFrame","ReputationFrame","TokenFrame"})do
+        local frame=_G[name]
+        if frame and not characterHooks[frame] and type(frame.HookScript)=="function" then
+            characterHooks[frame]=true
+            frame:HookScript("OnShow",function()I.Refresh() end)
+            frame:HookScript("OnHide",function()I.Refresh() end)
+        end
+    end
+end
 if ns.DiagnosticAudit then
     ns.DiagnosticAudit.RegisterDeferredUIRoot("Inspect companion")
     ns.DiagnosticAudit.RegisterDeferredUIRoot("Inspect companion button")
@@ -300,13 +350,14 @@ for _,event in ipairs({"PLAYER_LOGIN","ADDON_LOADED","PLAYER_REGEN_DISABLED","PL
 end
 driver:SetScript("OnEvent",function(_,event,arg)
     if event=="PLAYER_REGEN_DISABLED" then Stop(false)
-    elseif event=="PLAYER_ENTERING_WORLD" then Stop(true);HookInspect()
+    elseif event=="PLAYER_ENTERING_WORLD" then Stop(true);HookInspect();HookCharacter();I.Refresh()
     elseif event=="INSPECT_READY" then
         local v=Identity(hooked)
         local guid=R.Plain(arg,nil,"string")
         -- A background inspect reply must not silently retarget an open card.
         if v and guid==v.guid and (not boundGuid or boundGuid==guid) then BindIdentity(v) end
     elseif event=="PLAYER_REGEN_ENABLED" then I.Refresh()
-    elseif event=="PLAYER_LOGIN" or arg=="Blizzard_InspectUI" then HookInspect();I.Refresh()
+    elseif event=="PLAYER_LOGIN" or arg=="Blizzard_InspectUI" or arg=="Blizzard_CharacterUI" then
+        HookInspect();HookCharacter();I.Refresh()
     end
 end)

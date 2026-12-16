@@ -2912,6 +2912,7 @@ end
 ns.UIRefresh.Register("Competitive pages",function()return active~=nil and pages[active]:IsVisible()end,U.PaintRefresh)
 -- Explicit actions and theme changes retain the synchronous public refresh.
 function U.Refresh()
+    if ns.InspectCompanion then ns.InspectCompanion.InvalidateLocal() end
     ns.UIRefresh.Cancel("Competitive pages")
     if ns.DuelHUD and ns.DuelHUD.InvalidateRank then ns.DuelHUD.InvalidateRank() end
     U.PaintRefresh()
@@ -2919,6 +2920,7 @@ end
 -- Only the lifecycle's background presentation requests are coalesced.
 -- Rank invalidation, profile ownership and simulation boundaries stay immediate.
 function U.RequestRefresh()
+    if ns.InspectCompanion then ns.InspectCompanion.InvalidateLocal() end
     if ns.DuelHUD and ns.DuelHUD.InvalidateRank then ns.DuelHUD.InvalidateRank() end
     U.dataDirty=true
     local simulated=ns.CompetitivePreview.IsActive()
