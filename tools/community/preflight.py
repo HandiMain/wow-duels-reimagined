@@ -41,6 +41,7 @@ CONTRACTS = (
     "tools/community/check_shared_integrity.lua",
     "tools/community/check_tournament_creation.lua",
     "tools/community/check_public_profile_runtime.lua",
+    "tools/community/check_inspect_companion_runtime.lua",
     "tools/community/check_duel_boundary_runtime.lua",
     "tools/community/check_duel_preparation_runtime.lua",
     "tools/community/check_showdown_runtime.lua",

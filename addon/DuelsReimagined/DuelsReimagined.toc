@@ -136,6 +136,7 @@ UI\InfoPanel.lua
 UI\HallSceneAssets.lua
 UI\CompetitiveUI.lua
 UI\ProfileMenu.lua
+UI\InspectCompanion.lua
 UI\PlayerDuelTooltip.lua
 UI\AchievementUI.lua
 UI\BracketView.lua

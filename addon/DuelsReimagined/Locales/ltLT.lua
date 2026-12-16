@@ -1,6 +1,11 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["CACHED • NOT LIVE"]="IŠSAUGOTA • NE TIESIOGIAI",
+    ["SHARED PROFILE • PEER REPORTED"]="BENDRINAMAS PROFILIS • ŽAIDĖJO PATEIKTA",
+    ["Request profile"]="Prašyti profilio",
+    ["Show the Duelist Profile beside Blizzard's Inspect window."]="Rodyti dvikovininko profilį šalia Blizzard apžiūros lango.",
+    ["Inspect companion"]="Apžiūros profilis",
     ["Compatibility protection"]="Suderinamumo apsauga",
     ["Font matching active"]="Šriftų derinimas įjungtas",
     ["Font matching is enabled, but the provider font is unavailable. The normal font remains in use."]="Šriftų derinimas įjungtas, tačiau kito priedo šriftas nepasiekiamas. Naudojamas įprastas šriftas.",

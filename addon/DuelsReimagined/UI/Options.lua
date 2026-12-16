@@ -180,7 +180,7 @@ do
     availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
     availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
     appearanceCard.integrationStatus={}
-    for _,key in ipairs({"ellesmere","consoleport","consoleDetail","horizon","horizonDetail","camera","cameraDetail","capture","captureDetail"}) do
+    for _,key in ipairs({"ellesmere","consoleport","consoleDetail","horizon","horizonDetail","ellesmereInspect","chonkyInspect","narcissusInspect","camera","cameraDetail","capture","captureDetail"}) do
         local detail=key:match("Detail$")~=nil
         local label=Style.Text(appearanceCard,"",detail and 12 or 15,detail and C.muted or C.text)
         label:SetJustifyH("LEFT");label:SetWordWrap(true)
@@ -279,6 +279,7 @@ end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
     "Use your selected EllesmereUI interface font.", -61, true, function()return Theme.IsAvailable()end)
+appearanceCard.inspectToggle=AddToggle(appearanceCard,"options","inspectCompanionEnabled","Inspect companion","Show the Duelist Profile beside Blizzard's Inspect window.",-90,false)
 behaviorCard.autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
 behaviorCard.reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
@@ -743,6 +744,8 @@ do
         {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
             E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail),
+            Sub(appearanceCard,"Inspect companion"),E(appearanceCard.inspectToggle),
+            E(appearanceCard.integrationStatus.ellesmereInspect),E(appearanceCard.integrationStatus.chonkyInspect),E(appearanceCard.integrationStatus.narcissusInspect),
             Sub(appearanceCard,"Compatibility protection"),E(appearanceCard.integrationStatus.camera),E(appearanceCard.integrationStatus.cameraDetail),
             E(appearanceCard.integrationStatus.capture),E(appearanceCard.integrationStatus.captureDetail)}},
     }
@@ -985,7 +988,8 @@ do
                             end
                         end
                     elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail or widget==appearanceCard.integrationStatus.horizonDetail or widget==appearanceCard.integrationStatus.cameraDetail or widget==appearanceCard.integrationStatus.captureDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
-                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon or widget==appearanceCard.integrationStatus.camera or widget==appearanceCard.integrationStatus.capture then
+                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon or widget==appearanceCard.integrationStatus.camera or widget==appearanceCard.integrationStatus.capture
+                        or widget==appearanceCard.integrationStatus.ellesmereInspect or widget==appearanceCard.integrationStatus.chonkyInspect or widget==appearanceCard.integrationStatus.narcissusInspect then
                         widget:SetHeight(math.max(28,(widget:GetStringHeight() or 18)+8))
                     elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
                 end
@@ -1399,6 +1403,10 @@ function Options.RefreshIntegrations()
     local h=ns.PlayerDuelTooltip and ns.PlayerDuelTooltip.HorizonStatus() or {installed=false}
     status.horizon:SetText(Status("Horizon Suite",h.active and "Insight enabled" or h.loaded and "Unavailable" or h.installed and "Not loaded" or "Not installed",h.active and "ready" or nil))
     status.horizonDetail:SetText(Tr(h.active and "Insight enabled. Duel summaries inherit Horizon tooltip styling." or h.loaded and "Loaded. Insight is disabled or unavailable; native tooltip summary remains available." or h.installed and "Installed but not loaded. Native tooltip summary remains available." or "Optional. Install Horizon Suite to use its Insight tooltip styling."))
+    local inspect=ns.InspectCompanion and ns.InspectCompanion.IntegrationStatus() or {}
+    status.ellesmereInspect:SetText(Status("EllesmereUI — Inspect Sheet",inspect.ellesmere or "Unavailable",nil))
+    status.chonkyInspect:SetText(Status("Chonky Character Sheet",inspect.chonky or "Unavailable",nil))
+    status.narcissusInspect:SetText(Status("Narcissus — Talents",inspect.narcissus or "Unavailable",nil))
     local camera,name="unknown","none"
     if ns.DuelResult and ns.DuelResult.CameraCompatibility then camera,name=ns.DuelResult.CameraCompatibility() end
     status.camera:SetText(Status("Duel camera",camera=="protected" and "Protected" or camera=="clear" and "No known overlap" or "Unavailable",camera=="clear" and "ready" or "caution"))
