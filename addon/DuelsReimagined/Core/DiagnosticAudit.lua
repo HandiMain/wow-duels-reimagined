@@ -281,7 +281,7 @@ local function ResourceProbe(out,name,method)
                 return nil
             end
             -- DuelResult's descriptive state belongs to the structured report.
-            if name=="DuelResult" and k=="cameraStatus" then
+            if name=="DuelResult" and (k=="cameraStatus" or k=="presentationStatus") then
                 if not ResourceReadable(v) or type(v)~="string" then return nil end
             else
                 if ResourceCount(v)==nil then return nil end

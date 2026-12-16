@@ -26,7 +26,8 @@ function methods:CreateTexture()return Frame(self)end
 CreateFrame=function(_,name,p)local f=Frame(p);if name then _G[name]=f end;return f end
 UIParent=Frame();UIParent:SetSize(1440,900);UISpecialFrames={}
 local now=100;GetTime=function()return now end
-InCombatLockdown=function()return false end
+local busy=false
+InCombatLockdown=function()return busy end
 local timers={}
 C_Timer={NewTimer=function(delay,fn)local t={at=now+delay,fn=fn};function t:Cancel()self.cancelled=true end;timers[#timers+1]=t;return t end}
 local function Advance(to)
@@ -56,9 +57,9 @@ assert(loadfile("addon/DuelsReimagined/UI/DuelResult.lua"))("DuelsReimagined",ns
 for _,f in ipairs(frames)do if f.events.PLAYER_LOGIN then f.scripts.OnEvent(f,"PLAYER_LOGIN")end end
 assert(listener and deliver)
 local R=ns.DuelResult
-local function FinishDuel(id)
+local function FinishDuel(id,outcome)
     collecting=id
-    snapshot={scope="LOCAL",state="idle",last={id=id,kind="standard",reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,outcome="won",endedAt=now,opponent={display="Test opponent"}}}
+    snapshot={scope="LOCAL",state="idle",last={id=id,kind="standard",reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,outcome=outcome or "won",endedAt=now,opponent={display="Test opponent"}}}
     listener(snapshot)
 end
 FinishDuel(1)
@@ -88,3 +89,29 @@ FinishDuel(3)
 snapshot={scope="LOCAL",state="idle",challenge={}}
 listener(snapshot);assert(not DuelsReimaginedResult:IsShown())
 Advance(130);assert(#fades==2,"cancelled result must not trigger delayed fade")
+
+-- A confirmed defeat may remain combat-locked after its native result.
+-- A regen event can arrive before the idle flag is readable. Retry once
+-- without replaying the cue, camera, or result, and retain new-duel cancellation.
+local function Fire(event)
+    for _,f in ipairs(frames)do if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f,event) end end
+end
+local before=plays
+busy=true;FinishDuel(4,"lost")
+assert(R.GetDiagnosticResources().presentationStatus=="queued")
+assert(not DuelsReimaginedResult:IsShown() and plays==before)
+Advance(136)
+assert(R.GetDiagnosticResources().presentationStatus=="queued","confirmed result survives original five-second timeout")
+Fire("PLAYER_REGEN_ENABLED");busy=false;Advance(136.2)
+assert(DuelsReimaginedResult:IsShown() and plays==before+1 and Seen("DEFEAT"))
+assert(R.GetDiagnosticResources().presentationStatus=="displayed")
+collecting=nil;Advance(145)
+assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+busy=true;FinishDuel(5,"lost");snapshot={scope="LOCAL",state="idle",challenge={}}
+listener(snapshot);busy=false;Fire("PLAYER_REGEN_ENABLED");Advance(160)
+assert(plays==before+1 and R.GetDiagnosticResources().presentationStatus=="cancelled")
+busy=true;FinishDuel(6,"lost");Advance(173)
+assert(plays==before+1 and R.GetDiagnosticResources().presentationStatus=="expired" and R.GetDiagnosticResources().timers==0)
+busy=false;Fire("PLAYER_REGEN_ENABLED")
+assert(not DuelsReimaginedResult:IsShown(),"expired result never replays")
+print("Confirmed defeat deferral: PASS (delayed combat exit, single retry, reveal, cancellation, bounded expiry)")

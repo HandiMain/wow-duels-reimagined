@@ -451,7 +451,7 @@ local snapshots={
     TournamentSession={active="flag",subscriptions="number",timers="number",pending="number"},
     ShowdownSession={engaged="flag",subscriptions="number",timers="number",pending="number"},
     CombatRecorder={subscriptions="number",timers="number",automaticSubscriptions="number",active="flag"},
-    DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",subscriptions="number",timers="number",movementEvents="number"},
+    DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",presentationStatus="presentation",subscriptions="number",timers="number",movementEvents="number"},
     SpectatorBroadcast={live="flag",enabled="flag",activeRows="number",activeScore="flag"},
 }
 local resourceOwners=Set("Controller LivingSurfaces OptionsPreview TournamentSpectator TournamentCeremony DuelCountdown SpectatorIntro DuelDetection Group Presence WarGames DuelBoundary DuelPreparation AudioPlayback Motion UIRefresh DuelHUD Notifications ActionWheel CompetitiveLifecycle DualReview Communication TournamentSession ShowdownSession CombatRecorder DuelResult SpectatorBroadcast")
@@ -463,6 +463,7 @@ end
 local routeStates=Set("opened rejected unavailable unknown")
 local studioEffects=Set("countdown showdown result ranked notification boundary flow wheel unknown")
 local cameraStates=Set("idle moving observed blocked restoring restore_unsafe restore_failed finished interrupted unknown")
+local presentationStates=Set("not_observed not_eligible detected queued displayed cancelled expired failed unknown")
 local preferenceMigration=Set("not_loaded migrated ready root_unreadable schema_unreadable account_unreadable unknown")
 local ownerRecovery=Set("not_attempted account_blocked unverified_original records_preserved backup_present empty_root_archived initialization_failed unknown")
 local function ValidSnapshot(owner,key,value)
@@ -476,7 +477,8 @@ local function ValidSnapshot(owner,key,value)
     elseif kind=="preference_migration" then return preferenceMigration[value]
     elseif kind=="route" then return routeStates[value]
     elseif kind=="effect" then return studioEffects[value]
-    elseif kind=="camera" then return cameraStates[value] end
+    elseif kind=="camera" then return cameraStates[value]
+    elseif kind=="presentation" then return presentationStates[value] end
 end
 local function ValidOwner(kind,key)
     local D=ns.Diagnostics
@@ -991,6 +993,8 @@ function E.Collect(report,previous)
                     Bool(owner,key,data[key]);observed=observed+1
                 elseif snapshots[owner][key]=="camera" then
                     Snapshot(owner,key,Enum(data[key],cameraStates) or "unknown");observed=observed+1
+                elseif snapshots[owner][key]=="presentation" then
+                    Snapshot(owner,key,Enum(data[key],presentationStates) or "unknown");observed=observed+1
                 end
             end
         end

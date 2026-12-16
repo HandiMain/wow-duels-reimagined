@@ -20,6 +20,10 @@ local animation={}
 local sampleStats={124600,37200,18900}
 local statTargets,statsSettled
 local lastMeterPaint="No live meter presentation observed"
+local presentationStatus="not_observed"
+local function Presentation(data,status)
+    if data and data.live and data.auditCycle==lastSeen then presentationStatus=status end
+end
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
@@ -539,6 +543,9 @@ local function WakeNotifications(hold)
 end
 Clear=function(restoreCamera,nextData,completed)
     local prior=current or pending
+    if prior and prior~=nextData and not prior.revealed and presentationStatus~="expired" and presentationStatus~="failed" then
+        Presentation(prior,"cancelled")
+    end
     local endedStudio=prior and prior.worldPreview and prior~=nextData
     -- Cancellation must revoke the return before camera cleanup can finish.
     if completed~=true and (endedStudio or studioReturnPending) then
@@ -652,6 +659,9 @@ local function Progress(v)
     PaintVignette()
     PaintStats(p)
     RefreshRankLabel(current)
+    if current and current.live and not current.revealed and p>=1 then
+        current.revealed=true;Presentation(current,"displayed")
+    end
     if current and current.series then
         local scoreAlpha=math.max(0,math.min(1,(p-.20)*2.1))
         seriesScore:SetAlpha(scoreAlpha)
@@ -747,8 +757,16 @@ local function Show(data)
         end
     end
     -- One reveal, one hold, one exit on the existing shared driver.
-    local function FailedResult() if current==data then Clear(true) end end
-    if M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects",FailedResult)==false then return false end
+    local function FailedResult()
+        if current==data then
+            if not data.revealed then Presentation(data,"failed") end
+            Clear(true)
+        end
+    end
+    if M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects",FailedResult)==false then
+        if not data.revealed then Presentation(data,"failed") end
+        return false
+    end
     ObserveMeterPaint(data)
     Arm(data.series and 3.2 or data.meterCollecting and 7.5 or 5.3,function()
         FadeResultSound(data)
@@ -764,6 +782,8 @@ end
 -- Start the complete result only once ready; never join a camera shot late.
 local CAMERA_GRACE=1.5
 local RESULT_DEFER_LIMIT=5
+-- Duel combat may linger after a confirmed knockout; never start the camera late.
+local LIVE_COMBAT_DEFER_LIMIT=12
 local function PendingValid(data)
     if not S.Get("duelResultVisual") or not ns.Client.IsSupported()
         or (ns.EditMode and ns.EditMode.IsActive()) then return false end
@@ -772,11 +792,15 @@ local function PendingValid(data)
     if data.live and (not snap.last or snap.last.id~=data.auditCycle) then return false end
     return true
 end
-local function ResolvePending()
+local function ResolvePending(regen)
     local data=pending
     if not data then return end
     local t=Now()
-    if not t or not PendingValid(data) or t>=data.presentationUntil then Clear();return end
+    if not t or not PendingValid(data) then Clear();return end
+    local idle=Idle()
+    if t>data.presentationUntil+.25 or (t>=data.presentationUntil and not idle) then
+        Presentation(data,"expired");Clear();return
+    end
     if data.cameraGraceUntil then
         if not WantsCamera(data) or t>=data.cameraGraceUntil then
             data.cameraGraceUntil=nil;data.cameraDelayed=true;SyncMovementEvents()
@@ -789,12 +813,13 @@ local function ResolvePending()
             return
         end
     end
-    if Idle() then
-        Show(data)
+    if idle then
+        if not Show(data) and pending==data then Presentation(data,"failed");Clear() end
     else
-        -- Preserve the existing visual-only combat deferral, bounded from
-        -- the original result. No camera or HUD fade after grace expires.
-        Arm(data.presentationUntil-t,Clear)
+        -- Combat-end events can precede a readable idle flag. Retry once,
+        -- then wait for the original deadline, never a permanent ticker.
+        local remaining=data.presentationUntil-t
+        Arm(regen==true and math.min(.15,remaining) or remaining,ResolvePending)
     end
 end
 local function PresentOrDefer(data)
@@ -807,15 +832,16 @@ local function PresentOrDefer(data)
         if idle then data.cameraDelayed=true;return Show(data) end
         return false
     end
-    Clear();pending=data;data.presentationUntil=t+RESULT_DEFER_LIMIT
-    if data.live then WakeNotifications(true) end
-    if wants then
+    Clear();pending=data
+    data.presentationUntil=t+(data.live and not idle and LIVE_COMBAT_DEFER_LIMIT or RESULT_DEFER_LIMIT)
+    if data.live then Presentation(data,"queued");WakeNotifications(true) end
+    if wants and idle then
         data.cameraGraceUntil=t+CAMERA_GRACE
         SyncMovementEvents();Arm(CAMERA_GRACE,ResolvePending)
         return true,data.worldPreview and Tr("Waiting briefly for you to stop moving.") or nil,false
     end
     data.cameraDelayed=true
-    Arm(RESULT_DEFER_LIMIT,Clear)
+    Arm(data.presentationUntil-t,ResolvePending)
     return true
 end
 local function CaptureDuration(s)
@@ -870,7 +896,8 @@ local function Receive(s)
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
     -- Series results are shown only after the Showdown engine confirms both observations.
-    if not Eligible(s) then return end
+    if not Eligible(s) then presentationStatus="not_eligible";return end
+    presentationStatus="detected"
     local opponent=l.opponent and l.opponent.display
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
     local duration=start and l.endedAt>=start and l.endedAt-start or nil
@@ -879,6 +906,7 @@ local function Receive(s)
     if audit then pcall(audit.Mark,l.id,"result","attempted") end
     local accepted=PresentOrDefer(data)
     if accepted and audit then pcall(audit.Mark,l.id,"result","completed") end
+    if not accepted and presentationStatus=="detected" then Presentation(data,"failed") end
 end
 -- The single meter owner supplies only the exact active result cycle.
 -- This is temporary session evidence, not persisted duel statistics.
@@ -1004,7 +1032,7 @@ function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
     local movement=0;for _ in pairs(movementEvents)do movement=movement+1 end
     return {movementEvents=movement,subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
-        cameraQueued=pending~=nil and pending.cameraGraceUntil~=nil}
+        cameraQueued=pending~=nil and pending.cameraGraceUntil~=nil,presentationStatus=presentationStatus}
 end
 events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
@@ -1024,7 +1052,7 @@ events:SetScript("OnEvent",function(self,event)
             end
         end
     elseif event=="PLAYER_REGEN_ENABLED" then
-        ResolvePending()
+        ResolvePending(true)
     elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending()
     elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
     elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT"
