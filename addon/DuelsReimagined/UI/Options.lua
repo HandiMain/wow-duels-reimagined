@@ -279,7 +279,7 @@ end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
     "Use your selected EllesmereUI interface font.", -61, true, function()return Theme.IsAvailable()end)
-appearanceCard.inspectToggle=AddToggle(appearanceCard,"options","inspectCompanionEnabled","Inspect companion","Show the Duelist Profile beside Character and Inspect windows.",-90,false)
+behaviorCard.inspectToggle=AddToggle(behaviorCard,"interface","inspectCompanionEnabled","Inspect companion","Show the Duelist Profile beside Character and Inspect windows.",-90,false)
 behaviorCard.autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
 behaviorCard.reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
@@ -731,7 +731,7 @@ do
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
-            Sub(typographyCard,"Window Behavior"),E(behaviorCard.autoPeekRow),E(behaviorCard.reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(notificationsCard.featureHints),
+            Sub(typographyCard,"Window Behavior"),E(behaviorCard.autoPeekRow),E(behaviorCard.reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(behaviorCard.inspectToggle),E(notificationsCard.featureHints),
             Sub(typographyCard,"Support"),E(typographyCard.diagnosticHistoryRow),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
@@ -744,7 +744,7 @@ do
         {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
             E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail),
-            Sub(appearanceCard,"Inspect companion"),E(appearanceCard.inspectToggle),
+            Sub(appearanceCard,"Inspect companion"),
             E(appearanceCard.integrationStatus.ellesmereInspect),E(appearanceCard.integrationStatus.chonkyInspect),E(appearanceCard.integrationStatus.narcissusInspect),
             Sub(appearanceCard,"Compatibility protection"),E(appearanceCard.integrationStatus.camera),E(appearanceCard.integrationStatus.cameraDetail),
             E(appearanceCard.integrationStatus.capture),E(appearanceCard.integrationStatus.captureDetail)}},
@@ -1369,10 +1369,16 @@ function Options.RefreshIntegrations()
         local color=tone=="ready" and "|cff78d98a" or tone=="caution" and "|cffe0b66e" or "|cffa6a6a6"
         return Tr(label).."    "..color..Tr(state).."|r"
     end
+    -- Addon presence and feature readiness are different facts. All provider
+    -- rows use the same presence labels and colors; details describe readiness.
+    local function ProviderStatus(label,state)
+        state=state=="Loaded" and "Loaded" or state=="Not loaded" and "Not loaded" or "Unavailable"
+        return Status(label,state,state=="Loaded" and "ready" or state=="Unavailable" and "caution" or nil)
+    end
     local loaded=Theme.IsLoaded()
     local ready=Theme.IsAvailable()
     local matched=ready and Settings.Get("matchFont") and Theme.GetMatchedFont and Theme.GetMatchedFont()
-    status.ellesmere:SetText(Status("EllesmereUI",not loaded and "Not loaded" or not ready and "Unavailable" or matched and "Font matching active" or "Available",loaded and ready and "ready" or nil))
+    status.ellesmere:SetText(ProviderStatus("EllesmereUI",loaded and "Loaded" or "Not loaded"))
     if not loaded then
         availability:SetText(Tr("Install and enable EllesmereUI to match its font."))
     elseif not ready then
@@ -1390,7 +1396,7 @@ function Options.RefreshIntegrations()
     matchFontRow:SetModified(Settings.IsModified("matchFont"))
     local provider=ns.Controller and ns.Controller.Provider and ns.Controller.Provider() or "NONE"
     local present=provider=="CONSOLEPORT" or provider=="CONSOLEPORT_PENDING"
-    status.consoleport:SetText(Status("ConsolePort",provider=="CONSOLEPORT" and "Available" or present and "Waiting" or "Not loaded",provider=="CONSOLEPORT" and "ready" or nil))
+    status.consoleport:SetText(ProviderStatus("ConsolePort",present and "Loaded" or "Not loaded"))
     if provider=="CONSOLEPORT" then
         status.consoleDetail:SetText(Tr("Controller navigation is handled automatically by ConsolePort. Configure your controls in ConsolePort."))
     elseif provider=="CONSOLEPORT_PENDING" then
@@ -1401,12 +1407,12 @@ function Options.RefreshIntegrations()
         status.consoleDetail:SetText(Tr("Install and enable ConsolePort to use controller navigation in Duels."))
     end
     local h=ns.PlayerDuelTooltip and ns.PlayerDuelTooltip.HorizonStatus() or {installed=false}
-    status.horizon:SetText(Status("Horizon Suite",h.active and "Insight enabled" or h.loaded and "Unavailable" or h.installed and "Not loaded" or "Not installed",h.active and "ready" or nil))
+    status.horizon:SetText(ProviderStatus("Horizon Suite",h.loaded and "Loaded" or "Not loaded"))
     status.horizonDetail:SetText(Tr(h.active and "Insight enabled. Duel summaries inherit Horizon tooltip styling." or h.loaded and "Loaded. Insight is disabled or unavailable; native tooltip summary remains available." or h.installed and "Installed but not loaded. Native tooltip summary remains available." or "Optional. Install Horizon Suite to use its Insight tooltip styling."))
     local inspect=ns.InspectCompanion and ns.InspectCompanion.IntegrationStatus() or {}
-    status.ellesmereInspect:SetText(Status("EllesmereUI — Inspect Sheet",inspect.ellesmere or "Unavailable",nil))
-    status.chonkyInspect:SetText(Status("Chonky Character Sheet",inspect.chonky or "Unavailable",nil))
-    status.narcissusInspect:SetText(Status("Narcissus — Talents",inspect.narcissus or "Unavailable",nil))
+    status.ellesmereInspect:SetText(ProviderStatus("EllesmereUI — Inspect Sheet",inspect.ellesmere))
+    status.chonkyInspect:SetText(ProviderStatus("Chonky Character Sheet",inspect.chonky))
+    status.narcissusInspect:SetText(ProviderStatus("Narcissus — Talents",inspect.narcissus))
     local camera,name="unknown","none"
     if ns.DuelResult and ns.DuelResult.CameraCompatibility then camera,name=ns.DuelResult.CameraCompatibility() end
     status.camera:SetText(Status("Duel camera",camera=="protected" and "Protected" or camera=="clear" and "No known overlap" or "Unavailable",camera=="clear" and "ready" or "caution"))

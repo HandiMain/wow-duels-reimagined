@@ -134,6 +134,21 @@ class IntegrationContracts(unittest.TestCase):
         self.assertNotIn('Settings.Set("consolePort',o)
         self.assertNotIn('LoadAddOn("ConsolePort',controller)
 
+    def test_inspect_preference_and_integration_presence_are_separate(self):
+        o=read("UI/Options.lua")
+        self.assertIn('behaviorCard.inspectToggle=AddToggle(behaviorCard,"interface","inspectCompanionEnabled"',o)
+        interface=o.split('{card=typographyCard,name="Interface",entries={',1)[1].split('{card=hudCard,entries={',1)[0]
+        integrations=o.split('{card=appearanceCard,entries={',1)[1].split('if appearance.warGamesCard then',1)[0]
+        self.assertEqual(interface.count("E(behaviorCard.inspectToggle)"),1)
+        self.assertNotIn("inspectToggle",integrations)
+        self.assertNotIn("integrationStatus.",interface)
+        for key in ("ellesmere","consoleport","horizon","ellesmereInspect","chonkyInspect","narcissusInspect"):
+            self.assertIn("E(appearanceCard.integrationStatus."+key+")",integrations)
+            self.assertIn("status."+key+":SetText(ProviderStatus(",o)
+        self.assertIn('state=="Loaded" and "ready" or state=="Unavailable" and "caution"',o)
+        self.assertIn('status.camera:SetText(Status(',o)
+        self.assertIn('status.capture:SetText(Status(',o)
+
     def test_compartment_is_independent_and_requires_reload(self):
         a = read("UI/AccessIcons.lua")
         s = read("Core/Settings.lua")
