@@ -31,7 +31,17 @@ local n,cap=R.Stats();assert(n==256 and cap==256 and not R.PeekIdentity(118))
 local legacy=S.NewReviewSpellResolver({GetSpellInfo=function(id)return "Legacy "..id,"Rank",45 end,
     InCombatLockdown=function()return false end,GetSpellDescription=function()return "Legacy description"end})
 local a,b=legacy.Identity(72);assert(a=="Legacy 72" and b==45 and legacy.Describe(72,true)=="Legacy description")
-assert(K.RunSelfTest());assert(K.Count("retail")>=79 and K.Count("forever")>=114)
+assert(K.RunSelfTest());assert(K.Count("retail")>=79 and K.Count("forever")>=850)
+-- Active trainer data is client scoped; preserve known families and old guidance.
+assert(K.PrimaryRole("forever",11567)=="offense" and K.PrimaryRole("forever",10329)=="healing")
+assert(K.PrimaryRole("forever",14326)=="control" and K.PrimaryRole("forever",11305)=="utility")
+assert(K.PrimaryRole("forever",10917)=="healing" and K.PrimaryRole("forever",10468)=="healing")
+assert(K.PrimaryRole("forever",10151)=="offense" and K.PrimaryRole("forever",11740)=="defense")
+assert(K.PrimaryRole("forever",9841)=="healing" and not K.Get("retail",11567))
+assert(K.Family("forever",284)==K.Family("forever",11567))
+assert(K.Family("forever",139)==K.Family("forever",10929))
+assert(not K.Get("forever",12963) and not K.Get("forever",28271))
+
 assert(K.PrimaryRole("retail",163201)=="offense" and K.PrimaryRole("retail",280735)=="offense")
 assert(K.Get("retail",50622).tags[1]=="secondary" and not K.PrimaryRole("retail",50622))
 assert(K.Get("retail",45438).key=="ice-block" and not K.Get("forever",45438))

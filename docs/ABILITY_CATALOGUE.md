@@ -1,0 +1,36 @@
+# Ability catalogue — reference audit and coverage
+
+Checkpoint A: Forever training coverage. Build reference: Forever 1.60.1.71139 (ClassCodex source header). Polestar 0.4.5 QoL/ClassSpells.lua supplies independently generated class training facts; Jdru ClassCodex 1.3.1 Data/Abilities.lua supplies family and broad role candidates. Inspected Data/Overrides.lua: exclude pet training, poison manufacture, passives, obsolete passive talent entries and ambiguous Polymorph variants. Reviewed core-role names; selected active combat families, not a bulk copy of the complete database. Imported 857 distinct candidate IDs across nine classes; existing entries take precedence, so this is not 857 net new rows. Broad categories are descriptive, not evidence of hits or manual inputs. Source class membership is cross-checked against Polestar training data; rank levels are not represented as rank numbers. No runtime external requests. No copied source descriptions or addon UI. Use existing AbilityKnowledge, not a second registry. Retain all raw events. No assumptions about Retail or universal coverage. The complete catalogue, exact effect associations, further talent/racial/trinket coverage and live verification are pending.
+
+Sources: Polestar 0.4.5, QoL/ClassSpells.lua (GPL-3.0 source; training facts derived from Forever client and TDB per source header; no imported Polestar implementation); Jdru ClassCodex 1.3.1, Data/Abilities.lua and Data/Overrides.lua. Game data remain Blizzard's; ClassCodex license explicitly excludes Blizzard game data, names and artwork from its MIT grant. We use selected factual IDs and broad classifications and retain this reference notice; not a claim of blanket redistribution rights. Owner reports permission from reference authors to learn/adapt, not a verbatim copy. No external runtime dependency.
+
+ClassCodex license notice for the reference:
+
+MIT License
+
+Copyright (c) 2026 jdrudev
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The MIT license covers ClassCodex's own code and documentation. World of
+Warcraft, its game data (spell, talent and class data in Data/), names, icons
+and artwork belong to Blizzard Entertainment and are used under Blizzard's
+AddOn policy, not under this license.
+
+Next checkpoints: Retail classification audit, known secondary effect projection, channel and missing event evidence, combat metrics persistence, and sound fade-out (LIVE-14). Keep prior LIVE issue queue in MULTIPLAYER_VERIFICATION.md. No live PASS yet.
