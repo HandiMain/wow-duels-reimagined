@@ -2,7 +2,9 @@
 
 Established December 11, 2026. Preserve all 44 candidates (C01–C44) in their original order. This is the active discussion queue for this reference, not blanket build authorization. Older roadmaps remain intact. Each candidate must be decided individually.
 
-## Resume here — C02 cinematic rebuild / C03 artwork reverted
+## Current decision — C02 retired; retain result and introduction visuals
+
+**December 16, 2026: C02 world-camera feature SCRAPPED by owner.** Ordinary Victory/Defeat banners, vignette, audio, meter display, Showdown introduction and tournament/spectator model presentation remain in scope. Remove the entire world-camera owner, preferences, Studio and Integrations controls, active diagnostics, localized strings, and obsolete tests. No further camera tuning or verification is required. The C02 development record below is historical, not active instructions.
 
 - C01 Showdown 2.0: owner approved a replacement, then approved the refined Arcane Collision concept combining the first two visual directions (clean curved dark/gold plates plus magical blue/orange collision). The third, banner-heavy direction was rejected.
 - First build `e1cf0c0396f9a6bead4e4ee3e74283d3feaa371c`: owner rejected visual quality, saying it resembled the old Showdown.
@@ -52,7 +54,7 @@ Solo testing: Studio → Showdown → Preview in-game with scenario selector; Es
 | ID | Idea | Type / initial priority | What it does | Player benefit / guardrail | Decision |
 |---|---|---|---|---|---|
 | C01 | Cinematic Duel Introduction | Upgrade / high | Replace the old introduction with coordinated real character presentation, class-colored atmosphere, VS and seamless countdown transition. | Recognizable competitive presentation without forced camera movement. | CLOSED — SOLO VISUAL APPROVAL; COUNTDOWN AUTOMATED PASS; FULL VERIFICATION PENDING |
-| C02 | Duel Finale — Cinematic Camera | New / experimental | Optional native close-up, outcome-specific spiral and monitored camera recovery; 1.5s grace after confirmed ordinary duels. | Uses the real game world; yields to player input; HUD hiding/fade scrapped. | IMPLEMENTED / UNTESTED |
+| C02 | Duel Finale — Cinematic Camera | Retired | Owner scrapped automatic world-camera movement on December 16. | Players retain full camera control after every duel. | SCRAPPED — removal implemented, regression verification pending |
 | C03 | Cinematic Victory & Defeat | Upgrade / high | Approved gold victory and silver-blue defeat artwork replaces ordinary result presentation, shared with C02. | Makes existing result card impactful; retains its ownership. | NEW ART REJECTED / REVERTED; EXISTING RESULT RESTORED |
 | C04 | Duel Atmosphere | New / recommended | Subtle preparation, introduction and result overlays. | Consistent visual identity; unobtrusive and disabled during active combat by default. | SKIPPED — overlaps existing introduction and result effects |
 | C05 | Critical Health Effects | New / experimental | Health-sensitive vignette with optional class accents. | Communicates danger without looking away; respect accessibility and readable health restrictions. | SKIPPED — unnecessary mid-fight visual clutter |
@@ -137,10 +139,10 @@ Source audit found that Motion, AudioPlayback, DuelResult reservations, Notifica
 |---|---|---|---|---|---|
 | C33 | Why Is This Showing? | Upgrade | Explain why an element is visible, hidden or disabled in Diagnostics. | Makes settings and state conflicts understandable. | IMPLEMENTED / UNTESTED IN GAME — V6 developer evidence, full package identity and emergency report |
 | C34 | Visual settings recovery | Upgrade | Bounded snapshot before major visual resets or preset changes. | Safe recovery without touching player records. | SKIPPED — owner declined; existing reset and layout recovery sufficient |
-| C35 | Addon conflict detection | Upgrade | Identify supported overlapping camera, visual or spectator features and let optional effects yield. | Prevents conflicts; explain uncertainty, avoid speculative detection. | IMPLEMENTED / UNTESTED IN GAME — existing camera guard and error ownership explained in Integrations and Diagnostics |
+| C35 | Addon conflict detection | Upgrade | Identify supported overlapping visual or spectator features and let optional effects yield. | Prevents conflicts; explain uncertainty, avoid speculative detection. | IMPLEMENTED / UNTESTED IN GAME — error ownership explained in Integrations and Diagnostics |
 | C36 | Advanced performance profiling | Upgrade | Identify expensive animations, handlers and refreshes. | More actionable performance evidence using existing diagnostics. | SKIPPED — existing Performance Inspector and v8 diagnostics cover the scope; live verification pending |
 | C37 | Inactive feature shutdown | Audit | Ensure disabled systems release unnecessary events, loops and animations. | Lower idle overhead; preserve legitimate shared subscriptions. | IMPLEMENTED / UNTESTED IN GAME — scoped lifecycle sleep and existing resource evidence |
-| C38 | Emergency visual recovery | Upgrade | Stop malfunctioning DR animations, previews and optional camera effects. | Safe cleanup without erasing history or competitive data. | SKIPPED — owner declined; existing feature-specific cleanup retained |
+| C38 | Emergency visual recovery | Upgrade | Stop malfunctioning DR animations, previews. | Safe cleanup without erasing history or competitive data. | SKIPPED — owner declined; existing feature-specific cleanup retained |
 | C39 | Client-aware feature availability | Upgrade | Hide unsupported options or explain client-specific limitations. | Avoids false compatibility promises; use current capability owner. | SKIPPED — existing FeatureCapabilities owner covers scope; both-client verification pending |
 
 ## Phase 7 — Experimental visuals

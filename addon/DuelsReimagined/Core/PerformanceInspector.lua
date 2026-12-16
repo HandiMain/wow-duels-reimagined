@@ -122,7 +122,7 @@ local function Measure(e,fn,...)
     if e.script=="Animation" then return err end
 end
 local animationOwners={}
-for _,owner in ipairs({"Countdown Effects","Confrontation Effects","Duel Result Effects","Cinematic Camera",
+for _,owner in ipairs({"Countdown Effects","Confrontation Effects","Duel Result Effects",
     "Notification Effects","Studio Preview","Living Surfaces","Studio Accent","Spectator Intro","Tournament Ceremony"})do
     animationOwners[owner]={owner=owner,script="Animation"}
 end

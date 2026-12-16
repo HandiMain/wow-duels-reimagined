@@ -118,68 +118,37 @@ busy=false;Fire("PLAYER_REGEN_ENABLED")
 assert(not DuelsReimaginedResult:IsShown() and plays==before+3,"closed result never replays")
 print("Confirmed result separation: PASS (immediate combat banner, late meter handoff, single retry, cancellation, bounded hold)")
 
--- Trace the real residual-lock guard and expiry using only detached mocks.
+-- A fresh result must not need any world-camera or movement API. Even a
+-- stationary/moving distinction that cannot be read in combat is irrelevant.
 ns.Settings.Get=function(k)return k=="duelResultVisual" or k=="duelFinaleCamera" end
-local fighting=true
-UnitAffectingCombat=function()return fighting end
-GetUnitSpeed=function()return 0 end
-IsMouselooking=function()return false end
-IsMouseButtonDown=function()return false end
-GetCameraZoom=function()return 15 end
-GetCVar=function()return "90" end
-C_AddOns={IsAddOnLoaded=function()return false end}
-hooksecurefunc=noop
-for _,name in ipairs({"CameraZoomIn","CameraZoomOut","MoveViewLeftStart","MoveViewLeftStop","MoveViewRightStart","MoveViewRightStop","MoveViewUpStart","MoveViewUpStop","MoveViewDownStart","MoveViewDownStop"})do _G[name]=noop end
-ns.Motion.Watch=noop
-local function TraceHas(step)
-    for _,line in ipairs(R.GetCameraTrace())do if line:find(" | "..step.." | ",1,true) then return true end end
-    return false
-end
-busy=true;FinishDuel(7,"lost")
-assert(TraceHas("guard_player_combat") and not TraceHas("started"),"trace identifies actual combat gate")
-Advance(175)
-assert(not TraceHas("grace_expired") and R.GetDiagnosticResources().cameraQueued,"combat wait survives original grace")
-Advance(186)
-assert(TraceHas("grace_expired") and not TraceHas("started"),"absolute deadline prevents stale camera")
-assert(R.GetDiagnosticResources().cameraStatus=="blocked" and not R.GetDiagnosticResources().cameraQueued)
-busy=false;fighting=false;Fire("PLAYER_REGEN_ENABLED")
-assert(not TraceHas("started"),"trace must not replay expired camera")
-local copy=R.GetCameraTrace();assert(#copy<=16 and copy[1]:find(" | lost | result | ",1,true))
-copy[1]="tampered";assert(R.GetCameraTrace()[1]~="tampered","trace export is detached")
-snapshot={scope="LOCAL",state="idle",challenge={}};listener(snapshot)
--- Match the live failed trace: speed unreadable during combat, regen 6.566s after result.
-GetUnitSpeed=function()if busy then return nil end return 0 end
-busy=true;fighting=true
+local forbiddenCalls=0
+local function Forbidden()forbiddenCalls=forbiddenCalls+1;error("retired camera API called")end
+for _,name in ipairs({"GetUnitSpeed","IsMouselooking","IsMouseButtonDown","GetCameraZoom","CameraZoomIn","CameraZoomOut","MoveViewLeftStart","MoveViewLeftStop","MoveViewRightStart","MoveViewRightStop","MoveViewUpStart","MoveViewUpStop","MoveViewDownStart","MoveViewDownStop","hooksecurefunc"})do _G[name]=Forbidden end
+ns.Motion.Watch=Forbidden
 local start=now;local cueCount=plays
-FinishDuel(8,"lost")
-assert(TraceHas("guard_speed_unknown") and not TraceHas("started"))
-Advance(start+1.5)
-assert(R.GetDiagnosticResources().cameraQueued and R.GetDiagnosticResources().cameraStatus=="idle")
+busy=true;FinishDuel(7,"lost")
+assert(DuelsReimaginedResult:IsShown() and plays==cueCount+1,"defeat immediately visible in lingering combat")
 Advance(start+6.566)
-busy=false;fighting=false;Fire("PLAYER_REGEN_ENABLED")
-assert(TraceHas("started") and R.GetDiagnosticResources().cameraActive and plays==cueCount+1,"late safe release starts camera once")
-assert(R.GetDiagnosticResources().cameraStatus=="moving")
-snapshot={scope="LOCAL",state="idle",challenge={}};listener(snapshot)
-assert(TraceHas("cancel_duel") and TraceHas("interrupted"),"cancellation recorded without replay")
--- A longer fight must retain the card even when its ordinary audio hold ends.
-busy=true;fighting=true;start=now;cueCount=plays;local fadeCount=#fades
-FinishDuel(9,"lost")
-collecting=nil;deliver("unavailable",9,nil)
-Advance(start+8)
-assert(DuelsReimaginedResult:IsShown() and #fades==fadeCount+1 and R.GetDiagnosticResources().cameraQueued,"bounded camera wait retains card but fades original audio")
-Advance(start+9)
-busy=false;fighting=false;Fire("PLAYER_REGEN_ENABLED")
-assert(TraceHas("started") and plays==cueCount+1,"late camera must not replay audio")
-snapshot={scope="LOCAL",state="idle",challenge={}};listener(snapshot)
--- Immediate idle victory and next-result diagnostic reset are unchanged.
-FinishDuel(10,"won")
-assert(TraceHas("started") and not TraceHas("guard_speed_unknown"),"next result resets trace")
-assert(R.GetCameraTrace()[1]:find(" | won | result | ",1,true))
-snapshot={scope="LOCAL",state="idle",challenge={}};listener(snapshot)
-assert(TraceHas("cancel_duel") and TraceHas("interrupted"))
--- A new duel/combat must cancel a still-waiting result.
-busy=true;fighting=true;FinishDuel(11,"lost")
-snapshot={scope="LOCAL",state="idle",challenge={}};listener(snapshot)
-busy=false;fighting=false;Fire("PLAYER_REGEN_ENABLED");Advance(now+13)
-assert(not TraceHas("started") and not R.GetDiagnosticResources().cameraQueued and R.GetDiagnosticResources().timers==0)
-print("Camera transition evidence: PASS (absolute combat expiry, observed 6.566s release, bounded card hold, no replay, next-result reset, cancellation)")
+busy=false;Fire("PLAYER_REGEN_ENABLED")
+assert(DuelsReimaginedResult:IsShown() and plays==cueCount+1,"late combat release must not replay result")
+collecting=nil;assert(deliver("complete",7,{taken=33455})==true)
+Advance(now+6)
+assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+assert(forbiddenCalls==0,"result does not access retired camera APIs")
+for _,f in ipairs(frames)do
+    assert(not f.events.UNIT_FLAGS and not f.events.PLAYER_STARTED_MOVING and not f.events.PLAYER_STOPPED_MOVING)
+end
+local res=R.GetDiagnosticResources()
+assert(res.cameraActive==nil and res.cameraQueued==nil and res.cameraStatus==nil and res.movementEvents==nil)
+assert(R.CameraAvailable==nil and R.CameraCompatibility==nil and R.GetCameraTrace==nil)
+-- World Studio sample returns only after natural visual completion.
+local completed,cancelled=0,0
+ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="result");completed=completed+1 end,
+    WorldPreviewCancelled=function(owner)assert(owner=="result");cancelled=cancelled+1 end}
+assert(R.Preview("won",true,true))
+Advance(now+6)
+assert(completed==1 and cancelled==0)
+assert(R.Preview("lost",true,true))
+assert(R.CancelPreview());Advance(now+6)
+assert(completed==1 and cancelled==1 and R.GetDiagnosticResources().timers==0 and forbiddenCalls==0)
+print("Result-only presentation: PASS (no world-camera APIs, delayed combat release, preserved meter/audio, preview completion/cancel, cleanup)")

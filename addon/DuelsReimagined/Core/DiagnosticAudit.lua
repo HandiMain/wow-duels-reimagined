@@ -281,7 +281,7 @@ local function ResourceProbe(out,name,method)
                 return nil
             end
             -- DuelResult's descriptive state belongs to the structured report.
-            if name=="DuelResult" and (k=="cameraStatus" or k=="presentationStatus") then
+            if name=="DuelResult" and k=="presentationStatus" then
                 if not ResourceReadable(v) or type(v)~="string" then return nil end
             else
                 if ResourceCount(v)==nil then return nil end
@@ -405,8 +405,7 @@ local transientFields={timers=true,subscriptions=true,automaticSubscriptions=tru
 local visualTransient={
     ["ActionWheel.updates"]=true,["ActionWheel.visible"]=true,
     ["OptionsPreview.animation"]=true,["OptionsPreview.returnTickets"]=true,
-    ["LivingSurfaces.settled"]=true,["DuelResult.movementEvents"]=true,
-    ["DuelResult.cameraActive"]=true,["DuelResult.cameraQueued"]=true,
+    ["LivingSurfaces.settled"]=true,
     ["SpectatorIntro.activeModels"]=true,["SpectatorIntro.maskedRows"]=true,
     ["TournamentCeremony.activeModels"]=true,["TournamentCeremony.visible"]=true,
     ["DuelCountdown.activeModels"]=true,["SpectatorBroadcast.activeRows"]=true,

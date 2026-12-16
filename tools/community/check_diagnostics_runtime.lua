@@ -608,7 +608,7 @@ do
     Check(report:find("Observation | peer_delivery | not_observed",1,true),"peer coverage explicit")
     Check(report:find("Memory coverage | ",1,true),"memory cache coverage")
     Check(report:find("Profile summary | ",1,true),"profile coverage")
-    Check(report:find("Camera compatibility | ",1,true),"camera overlap evidence")
+    Check(not report:find("Camera compatibility | ",1,true) and not report:find("Camera trace | ",1,true),"retired camera evidence not exported")
     for _,name in ipairs({"DynamicCam","Cinematic","CameraPlus","ActionCam"})do
         Check(E.ValidateLines({"Developer evidence (structured):","Camera compatibility | protected | "..name},1,2),"known camera guard accepted")
     end
@@ -626,10 +626,12 @@ do
         local previous=ns.DuelResult
         ns.DuelResult=previous or {}
         local old=ns.DuelResult.GetCameraTrace
-        ns.DuelResult.GetCameraTrace=function()return {safeTrace,unsafeTrace} end
+        local calls=0
+        ns.DuelResult.GetCameraTrace=function()calls=calls+1;return {safeTrace,unsafeTrace} end
         local captured=table.concat(E.Collect(),"\n")
         ns.DuelResult.GetCameraTrace=old;ns.DuelResult=previous
-        Check(captured:find(safeTrace,1,true) and not captured:find("PrivateCharacter",1,true),"camera evidence collected with privacy gate")
+        Check(calls==0 and not captured:find("Camera trace | ",1,true),"legacy camera trace accepted but never collected")
+        Check(E.ValidateLines({header,"Preference change | duelFinaleCamera | character | true"},1,2),"historical camera preference remains readable")
     end
     Check(report:find("Scan comparison | ",1,true),"scan comparison coverage")
     local safe={"Developer evidence (structured):","Memory coverage | sampled","Profile owner | Duel_Detection | 3 | 1.000 | 2.000 | 1.000 | 0","Observation | peer_delivery | not_observed","Error coverage | off","Check change | Health / Client and API profile | PASS | WARN"}

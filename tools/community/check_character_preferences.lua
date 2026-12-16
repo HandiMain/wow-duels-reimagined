@@ -20,7 +20,7 @@ DuelsReimaginedDB={duelHUDEnabled=false,duelHUDScale=.9,menuScale=.85,
     soundFavorites={duelCountdownSoundPack={keys={"pack:VoiceA"},random=true}},
     widgetPosition={x=10,y=20},reduceMotion=true,diagnosticHistoryEnabled=true,
     lastWorkspace={section="hall",page="history",scroll=45},handbookWelcome="acknowledged",
-    untouched={marker=7}}
+    duelFinaleCamera=true,duelFinaleHideHUD=true,untouched={marker=7}}
 DuelsReimaginedCharacterPreferences={sentinel="preserve"}
 DuelsReimaginedCompetitiveDB={sentinel="account data"}
 DuelsReimaginedCharacterDB={sentinel="character data"}
@@ -28,6 +28,8 @@ local competitive,character=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacte
 local account=DuelsReimaginedDB
 local A=Boot()
 assert(A.GetPreferenceMigrationState()=="migrated")
+assert(A.GetPreferenceScope("duelFinaleCamera")==nil and account.duelFinaleCamera==nil and account.duelFinaleHideHUD==nil)
+assert(DuelsReimaginedCharacterPreferences.preferenceV1.values.duelFinaleCamera==nil)
 assert(A.GetPreferenceScope("duelHUDEnabled")=="character" and A.GetPreferenceScope("reduceMotion")=="account")
 assert(A.GetPreferenceScope("competitiveConsent")=="fixed")
 assert(not A.Get("duelHUDEnabled") and A.Get("duelHUDScale")==.9 and math.abs(A.Get("menuScale")-.85)<.00001)
@@ -43,7 +45,9 @@ assert(A.ToggleSoundFavorite("duelCountdownSoundPack","pack:VoiceB"))
 assert(account.duelHUDEnabled==false and account.duelHUDScale==.9 and account.menuScale==.85)
 assert(account.widgetPosition.x==10 and #account.soundFavorites.duelCountdownSoundPack.keys==1)
 assert(account.reduceMotion==false and account.untouched.marker==7)
+a.preferenceV1.values.duelFinaleCamera=true;a.preferenceV1.values.duelFinaleHideHUD=true
 A=Boot()
+assert(a.preferenceV1.values.duelFinaleCamera==nil and a.preferenceV1.values.duelFinaleHideHUD==nil)
 assert(A.GetPreferenceMigrationState()=="ready" and A.Get("duelHUDEnabled") and A.Get("duelHUDScale")==1.15)
 assert(A.GetWorkspace()=="hall")
 DuelsReimaginedCharacterPreferences=nil

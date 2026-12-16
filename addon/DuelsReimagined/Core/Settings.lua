@@ -211,7 +211,6 @@ local boolDefaults = {
     duelFightSounds = true,
     duelResultVisual = true,
     duelResultVignette = true,
-    duelFinaleCamera = false, -- Optional native camera; never forced in combat.
     duelVictorySounds = true,
     duelDefeatSounds = true,
     warGamesConsent = false,
@@ -343,7 +342,7 @@ local preferenceScopes={}
 local accountKeys={addonLanguage=true,handbookLanguage=true,reduceMotion=true,
     diagnosticHistoryEnabled=true,showFeatureHints=true,
     patchNotesSeenId=true,discoverySeen=true,handbookWelcome=true,updateNoticeSnooze=true,
-    shareDuelistProfile=true,duelFinaleHideHUD=true,uiTheme=true,matchColors=true}
+    shareDuelistProfile=true,uiTheme=true,matchColors=true}
 for key in pairs(accountKeys)do preferenceScopes[key]="account" end
 local function RegisterCharacter(keys)
     for key in pairs(keys)do if not preferenceScopes[key] then preferenceScopes[key]="character" end end
@@ -2173,7 +2172,7 @@ function Settings.Set(key, value)
     elseif key=="duelVictorySounds" or key=="duelDefeatSounds" then
         if ns.CountdownAudio then ns.CountdownAudio.Stop(key=="duelVictorySounds" and "victory" or "defeat") end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key=="duelResultVisual" or key=="duelResultVignette" or key=="duelFinaleCamera" then
+    elseif key=="duelResultVisual" or key=="duelResultVignette" then
         if ns.DuelResult then ns.DuelResult.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key=="duelIntroLighting" then
@@ -2274,7 +2273,11 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     local db = WriteDB()
     -- Public profile appearance no longer has a player preference.
     db.shareDuelistProfile = nil
-    db.duelFinaleHideHUD = nil -- retired cinematic HUD experiment
+    -- Retire both old world-camera preferences in readable preference roots.
+    -- Do not overwrite malformed roots or touch competitive/history records.
+    local account,character=Account(false),Character()
+    account.duelFinaleCamera=nil;account.duelFinaleHideHUD=nil
+    character.duelFinaleCamera=nil;character.duelFinaleHideHUD=nil
     for key in pairs(fixedPreferences) do db[key]=nil end
     -- Preserve an explicit off choice from the initial tooltip build.
     if type(db.playerTooltipEnabled)~="boolean" and db.playerTooltipMode=="disabled" then db.playerTooltipEnabled=false end

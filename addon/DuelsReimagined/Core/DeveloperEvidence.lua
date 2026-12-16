@@ -260,7 +260,7 @@ end
 -- pass the error payload, frame, player name or key into the incident ledger.
 local animationLabels={
     ["Countdown Effects"]=true,["Confrontation Effects"]=true,["Duel Result Effects"]=true,
-    ["Cinematic Camera"]=true,["Notification Effects"]=true,["Studio Preview"]=true,
+    ["Notification Effects"]=true,["Studio Preview"]=true,
     ["Living Surfaces"]=true,["Studio Accent"]=true,["Spectator Intro"]=true,["Tournament Ceremony"]=true,
 }
 local animationStages=Set("watch loop value start immediate cleanup")
@@ -451,7 +451,7 @@ local snapshots={
     TournamentSession={active="flag",subscriptions="number",timers="number",pending="number"},
     ShowdownSession={engaged="flag",subscriptions="number",timers="number",pending="number"},
     CombatRecorder={subscriptions="number",timers="number",automaticSubscriptions="number",active="flag"},
-    DuelResult={cameraActive="flag",cameraQueued="flag",cameraStatus="camera",presentationStatus="presentation",subscriptions="number",timers="number",movementEvents="number"},
+    DuelResult={presentationStatus="presentation",subscriptions="number",timers="number"},
     SpectatorBroadcast={live="flag",enabled="flag",activeRows="number",activeScore="flag"},
 }
 local resourceOwners=Set("Controller LivingSurfaces OptionsPreview TournamentSpectator TournamentCeremony DuelCountdown SpectatorIntro DuelDetection Group Presence WarGames DuelBoundary DuelPreparation AudioPlayback Motion UIRefresh DuelHUD Notifications ActionWheel CompetitiveLifecycle DualReview Communication TournamentSession ShowdownSession CombatRecorder DuelResult SpectatorBroadcast")
@@ -468,6 +468,12 @@ local preferenceMigration=Set("not_loaded migrated ready root_unreadable schema_
 local ownerRecovery=Set("not_attempted account_blocked unverified_original records_preserved records_archived backup_present empty_root_archived initialization_failed unknown")
 local function ValidSnapshot(owner,key,value)
     local kind=snapshots[owner] and snapshots[owner][key]
+    -- Legacy v8 reports remain readable; these fields are never collected now.
+    if owner=="DuelResult" and not kind then
+        if key=="cameraActive" or key=="cameraQueued" then kind="flag"
+        elseif key=="cameraStatus" then kind="camera"
+        elseif key=="movementEvents" then kind="number" end
+    end
     if kind=="number" then return Num(value,0,1000000000)
     elseif kind=="flag" then return flags[value]
     elseif kind=="visibility" then return visibility[value]
@@ -601,7 +607,7 @@ local function NewLine(line)
     state=line:match("^Resource comparison | ([%w_]+)$")
     if state then return compareStates[state] or false end
     owner,k,before,after=line:match("^Resource change | (%w+) | (%w+) | (%d+) | (%d+)$")
-    if owner then return resourceOwners[owner] and snapshots[owner][k]=="number" and transientKeys[k] and Num(before,0,1000000000) and Num(after,0,1000000000) and before~=after or false end
+    if owner then return resourceOwners[owner] and (snapshots[owner][k]=="number" or owner=="DuelResult" and k=="movementEvents") and transientKeys[k] and Num(before,0,1000000000) and Num(after,0,1000000000) and before~=after or false end
     k,v=line:match("^Observation | ([%w_]+) | ([%w_]+)$")
     if k then return featureKeys[k] and observationStates[v] or false end
     local ms1,ms2=line:match("^Scan timing | ([%d%.]+) | ([%d%.]+)$")
@@ -645,7 +651,8 @@ local function ValidLine(line)
     if ck then
         local S=ns.Settings
         local kind,scope
-        if S and S.GetDiagnosticPreferenceType then kind,scope=S.GetDiagnosticPreferenceType(ck) end
+        if ck=="duelFinaleCamera" then kind,scope="boolean","character"
+        elseif S and S.GetDiagnosticPreferenceType then kind,scope=S.GetDiagnosticPreferenceType(ck) end
         return scope==cs and ((kind=="boolean" and (cv=="true" or cv=="false")) or (kind=="number" and Num(cv,0,1000000)))
     end
     local ak,av=line:match("^Preference audit | ([%w_]+) | (%d+)$")
@@ -693,9 +700,9 @@ end
 -- Preserve the original section order in the exported text.
 local function RetentionPriority(line)
     local prefix=line:match("^([^|]+) | ")
-    if prefix=="Build evidence" or prefix=="Build channel" or prefix=="Error coverage" or prefix=="Camera compatibility" or prefix=="Error"
+    if prefix=="Build evidence" or prefix=="Build channel" or prefix=="Error coverage" or prefix=="Error"
         or prefix=="Incident context" or prefix=="Incident sites" or prefix=="Incident activity"
-        or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" or prefix=="Camera trace" then return 1 end
+        or prefix=="Owner" or prefix=="Check change" or prefix=="Scan timing" then return 1 end
     if prefix=="Dependency candidate" or prefix=="Resource change" or prefix=="Scan comparison"
         or prefix=="Resource comparison" or prefix=="Observation" or prefix=="Transport local outcome"
         or prefix=="Profile summary" or prefix=="Profile owner" or prefix=="Profile heap coverage" or prefix=="Profile heap outermost KiB" or prefix=="Profile heap inclusive KiB" or prefix=="Event"
@@ -848,21 +855,6 @@ function E.Collect(report,previous)
     end
     Add("Build channel | "..channel)
     Add("Error coverage | "..capture)
-    local camera,name="unknown","none"
-    if ns.DuelResult and type(ns.DuelResult.CameraCompatibility)=="function" then
-        local ok,state,addon=pcall(ns.DuelResult.CameraCompatibility)
-        state,addon=Plain(state),Plain(addon)
-        if ok and type(state)=="string" and type(addon)=="string" and ValidLine("Camera compatibility | "..state.." | "..addon) then
-            camera,name=state,addon
-        end
-    end
-    Add("Camera compatibility | "..camera.." | "..name)
-    do
-        local trace=Call(ns.DuelResult and ns.DuelResult.GetCameraTrace)
-        if type(trace)=="table" then
-            for i=1,16 do local line=Plain(trace[i]);if type(line)=="string" then Add(line) end end
-        end
-    end
     local D=ns.Diagnostics
     local rows=Call(D and D.GetOwnershipEvidence)
     local missing={}
@@ -1003,7 +995,7 @@ function E.Collect(report,previous)
                     Snapshot(owner,key,tostring(data[key]));observed=observed+1
                 elseif snapshots[owner][key]=="flag" and type(Plain(data[key]))=="boolean" then
                     Bool(owner,key,data[key]);observed=observed+1
-                elseif snapshots[owner][key]=="camera" or snapshots[owner][key]=="presentation" then
+                elseif snapshots[owner][key]=="presentation" then
                     local v=Plain(data[key])
                     Snapshot(owner,key,type(v)=="string" and ValidSnapshot(owner,key,v) and v or "unknown");observed=observed+1
                 end
@@ -1121,9 +1113,12 @@ function E.Collect(report,previous)
         Add("Addon inventory | installed="..installed.." | scanned="..scanned.." | loaded="..active.." | unreadable="..unreadable)
     else Add("Addon inventory | unavailable") end
     for _,name in ipairs(SortedKeys(integrationKeys))do
-        local folder=name=="BugGrabber" and "!BugGrabber" or name
-        Add("Integration overlap | "..name.." | "..Flag(Call(loaded,folder)))
-        Add("Integration version | "..name.." | "..VersionToken(Call(meta,folder,"Version")))
+        -- The retired camera integrations remain valid only in historical reports.
+        if name~="DynamicCam" and name~="Cinematic" then
+            local folder=name=="BugGrabber" and "!BugGrabber" or name
+            Add("Integration overlap | "..name.." | "..Flag(Call(loaded,folder)))
+            Add("Integration version | "..name.." | "..VersionToken(Call(meta,folder,"Version")))
+        end
     end
     -- Newest activity is retained first if the export budget is reached.
     for i=#ring,1,-1 do local v=ring[i];Add(table.concat({"Event",v.seq,v.key,v.phase,v.count}," | ")) end

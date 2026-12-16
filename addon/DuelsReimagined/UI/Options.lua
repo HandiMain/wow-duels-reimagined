@@ -180,7 +180,7 @@ do
     availability:SetJustifyH("LEFT");availability:SetWordWrap(true)
     availability:SetPoint("TOPLEFT",appearanceCard,"TOPLEFT",20,-80)
     appearanceCard.integrationStatus={}
-    for _,key in ipairs({"ellesmere","consoleport","consoleDetail","horizon","horizonDetail","ellesmereInspect","chonkyInspect","narcissusInspect","camera","cameraDetail","capture","captureDetail"}) do
+    for _,key in ipairs({"ellesmere","consoleport","consoleDetail","horizon","horizonDetail","ellesmereInspect","chonkyInspect","narcissusInspect","capture","captureDetail"}) do
         local detail=key:match("Detail$")~=nil
         local label=Style.Text(appearanceCard,"",detail and 12 or 15,detail and C.muted or C.text)
         label:SetJustifyH("LEFT");label:SetWordWrap(true)
@@ -431,8 +431,6 @@ local resultVisual=AddToggle(resultCard,"combatvisuals","duelResultVisual","Show
     "Reveal the victory or defeat banner after a locally observed duel result.",-90,false)
 local resultVignette=AddToggle(resultCard,"combatvisuals","duelResultVignette","Screen-edge glow",
     "Fade gold around the edges for victory, crimson for defeat.",-125,false)
-resultCard.finaleCamera=AddToggle(resultCard,"combatvisuals","duelFinaleCamera","Cinematic camera",
-    "Optional cinematic camera movement after a duel. Stops for combat, movement or camera input.",-159,false)
 local victorySounds=AddToggle(resultCard,"combatvisuals","duelVictorySounds","Victory sounds",
     "Play a sound when the victory banner appears.",-161,false)
 local defeatSounds=AddToggle(resultCard,"combatvisuals","duelDefeatSounds","Defeat sounds",
@@ -746,7 +744,7 @@ do
             E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail),
             Sub(appearanceCard,"Inspect companion"),
             E(appearanceCard.integrationStatus.ellesmereInspect),E(appearanceCard.integrationStatus.chonkyInspect),E(appearanceCard.integrationStatus.narcissusInspect),
-            Sub(appearanceCard,"Compatibility protection"),E(appearanceCard.integrationStatus.camera),E(appearanceCard.integrationStatus.cameraDetail),
+            Sub(appearanceCard,"Compatibility protection"),
             E(appearanceCard.integrationStatus.capture),E(appearanceCard.integrationStatus.captureDetail)}},
     }
     if appearance.warGamesCard then
@@ -838,7 +836,7 @@ do
     Options.RefreshScopedStudio=RefreshScopedStudio
     BuildCountdownEditor("showdown")
     BuildCountdownEditor("ranked")
-    local resultVisuals={E(resultVisual),E(resultVignette),E(resultCard.finaleCamera)}
+    local resultVisuals={E(resultVisual),E(resultVignette)}
     local resultSounds={E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel)}
     resultSounds[4].gapBefore=5
     countdownSound[4].gapBefore=5
@@ -987,8 +985,8 @@ do
                                 widget:SetHeight(math.max(widget:GetHeight(),math.ceil(label:GetStringHeight() or 0)+12,math.ceil(30*scale)))
                             end
                         end
-                    elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail or widget==appearanceCard.integrationStatus.horizonDetail or widget==appearanceCard.integrationStatus.cameraDetail or widget==appearanceCard.integrationStatus.captureDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
-                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon or widget==appearanceCard.integrationStatus.camera or widget==appearanceCard.integrationStatus.capture
+                    elseif widget==availability or widget==appearanceCard.integrationStatus.consoleDetail or widget==appearanceCard.integrationStatus.horizonDetail or widget==appearanceCard.integrationStatus.captureDetail then widget:SetHeight(math.max(26,(widget:GetStringHeight() or 18)+8))
+                    elseif widget==appearanceCard.integrationStatus.ellesmere or widget==appearanceCard.integrationStatus.consoleport or widget==appearanceCard.integrationStatus.horizon or widget==appearanceCard.integrationStatus.capture
                         or widget==appearanceCard.integrationStatus.ellesmereInspect or widget==appearanceCard.integrationStatus.chonkyInspect or widget==appearanceCard.integrationStatus.narcissusInspect then
                         widget:SetHeight(math.max(28,(widget:GetStringHeight() or 18)+8))
                     elseif entry.subheading then widget:SetHeight(scale>1.2 and 30 or 25) end
@@ -1323,10 +1321,6 @@ local function RefreshCombatVisuals()
     countdownFont.resetIcon:SetVertexColor(unpack(C.gold))
     local resultOn=Settings.Get("duelResultVisual")
     resultVignette:SetAvailable(resultOn,"Enable the duel result first.")
-    local cameraReady,cameraWhy
-    if ns.DuelResult and ns.DuelResult.CameraAvailable then cameraReady,cameraWhy=ns.DuelResult.CameraAvailable() end
-    resultCard.finaleCamera:SetAvailable(resultOn and cameraReady==true and not Settings.Get("reduceMotion"),
-        not resultOn and "Enable the duel result first." or Settings.Get("reduceMotion") and "Disable Reduce motion to use the cinematic camera." or cameraWhy or "Camera controls are unavailable on this client.")
     for _,audio in ipairs({victoryAudio,defeatAudio}) do
         audio.enabled:SetAvailable(resultOn,"Enable the duel result first.")
         local on=resultOn and Settings.Get(audio.prefix.."Sounds")
@@ -1413,17 +1407,6 @@ function Options.RefreshIntegrations()
     status.ellesmereInspect:SetText(ProviderStatus("EllesmereUI — Inspect Sheet",inspect.ellesmere))
     status.chonkyInspect:SetText(ProviderStatus("Chonky Character Sheet",inspect.chonky))
     status.narcissusInspect:SetText(ProviderStatus("Narcissus — Talents",inspect.narcissus))
-    local camera,name="unknown","none"
-    if ns.DuelResult and ns.DuelResult.CameraCompatibility then camera,name=ns.DuelResult.CameraCompatibility() end
-    status.camera:SetText(Status("Duel camera",camera=="protected" and "Protected" or camera=="clear" and "No known overlap" or "Unavailable",camera=="clear" and "ready" or "caution"))
-    if camera=="protected" then
-        local F=ns.Localization and ns.Localization.Format or string.format
-        status.cameraDetail:SetText(F("%s is loaded. Duels disables its own camera movement while it is loaded; duel result visuals remain available.",name))
-    elseif camera=="clear" then
-        status.cameraDetail:SetText(Tr("No known camera addon is loaded. Camera movement still requires supported controls and safe gameplay conditions."))
-    else
-        status.cameraDetail:SetText(Tr("Camera addon status could not be checked. Duels keeps its camera movement disabled for safety."))
-    end
     local audit=ns.DiagnosticAudit
     local capture=audit and audit.CaptureState and audit.CaptureState() or "unknown"
     local captureLabels={external="Delegated",external_unknown="Unavailable",active="Active",off="Off",replaced="Replaced",unknown="Unavailable"}

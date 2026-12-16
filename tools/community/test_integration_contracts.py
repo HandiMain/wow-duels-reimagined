@@ -118,11 +118,11 @@ class IntegrationContracts(unittest.TestCase):
         self.assertIn('Theme.IsAvailable()',o)
         self.assertIn('ns.Controller.Provider()',o)
         self.assertIn('tone=="ready" and "|cff78d98a"',o)
-        self.assertIn('ns.DuelResult.CameraCompatibility()',o)
+        self.assertNotIn('ns.DuelResult.CameraCompatibility()',o)
         self.assertIn('audit.CaptureState()',o)
-        self.assertIn('E(appearanceCard.integrationStatus.camera),E(appearanceCard.integrationStatus.cameraDetail)',o)
+        self.assertNotIn('integrationStatus.camera',o)
         self.assertIn('E(appearanceCard.integrationStatus.capture),E(appearanceCard.integrationStatus.captureDetail)',o)
-        self.assertIn('return R.CameraCompatibility()~="clear"',read("UI/DuelResult.lua"))
+        self.assertNotIn('CameraCompatibility',read("UI/DuelResult.lua"))
         self.assertIn('provider=="CONSOLEPORT_PENDING"',o)
         self.assertIn('provider=="FOREVER_NATIVE"',o)
         self.assertIn('matchFontRow:SetAvailable(ready,unavailable)',o)
@@ -146,7 +146,7 @@ class IntegrationContracts(unittest.TestCase):
             self.assertIn("E(appearanceCard.integrationStatus."+key+")",integrations)
             self.assertIn("status."+key+":SetText(ProviderStatus(",o)
         self.assertIn('state=="Loaded" and "ready" or state=="Unavailable" and "caution"',o)
-        self.assertIn('status.camera:SetText(Status(',o)
+        self.assertNotIn('status.camera:SetText(Status(',o)
         self.assertIn('status.capture:SetText(Status(',o)
 
     def test_compartment_is_independent_and_requires_reload(self):
