@@ -25,7 +25,7 @@ local atlas = art .. "PatchNotesAtlas.tga"
 local heroArtPath = art .. "PatchNotesHero.png"
 
 function PatchNotes.RefreshReminder()
-    local latest = releases[1]
+    local latest = ns.UpdateNotices.LatestPublished(releases)
     local unread = latest and Settings.Get("patchNotesReminder") and
         Settings.GetPatchNotesSeenId() ~= latest.id or false
     if ns.Navigation and ns.Navigation.SetPatchUnread then
@@ -643,7 +643,8 @@ local function ShowPage(pageKey)
             math.max(0, versionCanvas:GetHeight() - versionScroll:GetHeight()), top))
     end
     ClampVersions()
-    if item.index == 1 then
+    local latest=ns.UpdateNotices.LatestPublished(releases)
+    if latest and item.data.id==latest.id then
         Settings.MarkPatchNotesSeen(item.data.id)
     end
     PatchNotes.RefreshReminder()

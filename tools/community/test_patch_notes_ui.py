@@ -11,7 +11,7 @@ def load(path):
     return (ADDON / path).read_text(encoding="utf-8")
 
 class PatchNotesUITests(unittest.TestCase):
-    def test_toc_order_and_no_real_version_bump(self):
+    def test_toc_order_and_declared_version(self):
         toc = load("DuelsReimagined.toc")
         sequence = [
             r"UI\Search.lua", r"UI\PatchNotesData.lua",
@@ -21,23 +21,30 @@ class PatchNotesUITests(unittest.TestCase):
         self.assertEqual([toc.index(p) for p in sequence],
                          sorted(toc.index(p) for p in sequence))
         self.assertIn("## Interface: 120107, 16001", toc)
+        self.assertRegex(toc, r"(?m)^## Version: \d+\.\d+\.\d+$")
+        self.assertRegex(toc, r"(?m)^## X-DR-Channel: (beta|dev|release)$")
 
     def test_single_version_data_owner_and_candidate_labels(self):
         data = load("UI/PatchNotesData.lua")
         nav = load("UI/Navigation.lua")
         page = load("UI/PatchNotes.lua")
-        self.assertEqual(data.count('candidate = true'), 1)
+        toc = load("DuelsReimagined.toc")
+        channel = re.search(r"(?m)^## X-DR-Channel: (\w+)$", toc).group(1)
+        if channel == "beta":
+            self.assertEqual(data.count('candidate = true'), 1)
+            self.assertIn('version = "v1.0.0"', data)
+            self.assertIn('development-2026-12-09', data)
+            self.assertIn('The ranked season opens December 25, 2026 at 00:00 UTC.', data)
+        elif channel == "release":
+            self.assertNotIn('candidate = true', data)
+            self.assertIn('demo = false', data)
         self.assertNotIn('demo-patch-', data)
-        self.assertNotRegex(data, r'version = "v?\d')
-        self.assertIn('version = "BETA"', data)
-        self.assertIn('development-2026-12-09', data)
-        self.assertIn('The ranked season opens December 25, 2026 at 00:00 UTC.', data)
         self.assertIn('release.demo and ("DEMO: " .. release.summary) or release.summary', nav)
         self.assertIn("for index, release in ipairs(ns.PatchNotesData or {})", nav)
         self.assertIn("local releases = ns.PatchNotesData or {}", page)
         self.assertNotIn('key = "latest", label = "Latest Update"', nav)
         self.assertIn('Settings.MarkPatchNotesSeen(item.data.id)', page)
-        self.assertIn("if item.index == 1 then", page)
+        self.assertIn("if latest and item.data.id==latest.id then", page)
         self.assertIn("not an actual changelog", page)
         self.assertNotIn("demo = true", data)
         self.assertIn('activeRelease.candidate == true', page)

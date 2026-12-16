@@ -10,7 +10,7 @@
 
 ## Wire protocol and statuses
 
-Single prefix: `DuelsReimagined` (15 bytes). Presence protocol `P1|H|version` (hello) and `P1|A|version` (announcement). The version is read from the addon's shipped TOC metadata, never inferred from fake patch-note samples. If no `## Version` is declared (current develop), it is `?` over the wire and `nil` to API consumers. Peer-reported versions are not authoritative release checks.
+Single prefix: `DuelsReimagined` (15 bytes). Presence protocol `P1|H|version` (hello) and `P1|A|version` (announcement). The single version token is now `<version>-beta`, `<version>-dev`, or `<version>-release` (e.g. `1.0.0-beta`), from the shipped TOC Version and X-DR-Channel via UpdateNotices; a release label also requires matching reviewed shipped notes. Unknown metadata sends `?`. Existing P1 grammar and envelope are unchanged: older decoders accept the safe suffixed token but do not treat it as a numeric update. New decoders accept older safe tokens with channel `unknown`; never infer a release from them. Peer-reported channels and versions are not authoritative release checks or gameplay compatibility evidence.
 
 Each current member is `self`, `confirmed`, `checking`, `unknown`, or `offline`. **Unknown is NOT missing.** A complete roster and sender-to-member match are required before accepting a response. Exact full name/realm match or Blizzard `UnitIsUnit` proof is used; different realm identities with the same short name cannot be conflated. No messages from outsiders, unrelated channels or unsupported protocol versions are accepted. When the player leaves their group, peer confirmations are discarded. When group identity is unreadable, the feature fails closed.
 

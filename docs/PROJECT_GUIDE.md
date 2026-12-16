@@ -22,6 +22,7 @@ The user-approved 1672 × 941 **Hall concept image** is the visual reference, no
 - `develop`: Current designs, notes, and eventually implementation/testing after explicit authorization.
 - Both branches are **public**. Do not store secrets, private records, test-player personal data, or unlicensed assets in either branch.
 - Do not merge to `main`, tag a version, or publish a release without explicit approval.
+- Version 1.0.0 is frozen throughout beta. Every approved player-facing change on develop MUST update [CHANGELOG.md](../CHANGELOG.md) under Unreleased in the same commit, with scope/status and any client or compatibility effects. Read [Release management](RELEASE_MANAGEMENT.md) before any metadata, transport, competitive-rule or release change. On first release main carries 1.0.0 release and develop carries 1.0.0 dev; neither branch changes the other's release status.
 
 ## Approval states
 

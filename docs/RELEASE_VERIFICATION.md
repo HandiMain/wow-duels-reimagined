@@ -662,3 +662,10 @@ No new runtime code, feature gate, TOC metadata, SavedVariables, main branch or 
 ### C02/C03 correction after Forever preview
 
 Owner rejected the new artwork and observed no motion. Restore the original settled result layout/colors from 97f61bb4741e687ce106dca42e49d62bb8ed0259. Existing result timing, typography and audio stay intact; add bounded entrance and exit geometry transforms. Explicit `/duels finale victory` and `/duels finale defeat` now request a one-shot camera test even with automatic camera disabled, report availability/skip reason, and report no observed zoom when blocked. Test in an open area with sufficient zoom distance; world geometry may physically occlude view. Studio follows preference. No forced rotation or player pose, camera movement during combat, persistent settings changes, or renewed artwork design. CI 48745081421 proved mock logic only, not native motion; new build requires real tests and full preflight remains open.
+
+## VERSION — Release foundation (December 16)
+- [ ] **VERSION/V01** — Both clients report 1.0.0 BETA in footer, Diagnostics and group presence; invalid metadata fails closed. Source fingerprint distinguishes exact beta builds.
+- [ ] **VERSION/V02** — Two isolated accounts, same-version DEV/BETA and release-channel candidate package, group detection and all applicable peer systems; preserve strict ranked descriptor equality; no incompatible experiment in public evidence.
+- [ ] **VERSION/V03** — Confirm two release-channel sightings can produce only a peer hint on a matching public build; mixed/legacy/dev/beta sightings never count. Account snooze and combat deferral retained.
+- [ ] **VERSION/V04** — Owner reviews Unreleased notes and archives only approved changes; validate catalogue and account-wide unread behavior across characters, first release, subsequent release and old versions.
+- [ ] **VERSION/V05** — Exact committed package passes preflight and release guard, media rights and applicable native/peer tests; explicit approval to promote main, tag and publish. No promotion performed. Previous CI failures are open release blockers.

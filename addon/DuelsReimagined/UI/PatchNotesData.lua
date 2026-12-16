@@ -5,7 +5,7 @@ local _, ns = ...
 ns.PatchNotesData = {
     {
         key = "player-testing", id = "development-2026-12-09",
-        version = "BETA", navTitle = "Latest Update", candidate = true,
+        version = "v1.0.0", navTitle = "Latest Update", candidate = true,
         title = "Player testing build",
         date = "2026-12-09",
         summary = "Combat safety and interface reliability improvements.",

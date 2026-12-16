@@ -64,7 +64,7 @@ class PatchNotesLayoutTests(unittest.TestCase):
         self.assertIn("release.entries and release.entries[i]", PAGE)
         self.assertIn("entry.target and Search.entries[entry.target]", PAGE)
         self.assertIn("relatedButton:SetShown(hasSetting)", PAGE)
-        self.assertIn("if item.index == 1 then", PAGE)
+        self.assertIn("if latest and item.data.id==latest.id then", PAGE)
         self.assertIn("Settings.MarkPatchNotesSeen(item.data.id)", PAGE)
 
     def test_narrow_and_wide_layouts_never_stretch_banner_or_clip_archive(self):
