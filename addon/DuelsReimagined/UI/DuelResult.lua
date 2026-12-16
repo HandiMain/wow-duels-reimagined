@@ -10,7 +10,7 @@ local MEDIA="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
 local W,H=800,345
 local root,edge,card,crest,heading,subtitle,meta,rank,detail,strip,statValues
 local scene,background,stripSkin,parts
-local Clear
+local Clear,ResolveVisibleCombat
 local seriesScore,seriesCaption,seriesGlow
 local lastSeriesKey
 local timer,combatRetry,unsubscribe,pending,current,tracked,deadline
@@ -46,6 +46,7 @@ local function Idle() return Read(InCombatLockdown)==false end
 local camera={key={},active=false,own=false,status="idle"}
 local events
 local movementEvents={}
+local combatFlagEvent=false
 -- Grace waits and owned camera restoration share the same two wake events.
 -- No movement subscriptions are needed for ordinary result cards.
 local function SyncMovementEvents()
@@ -58,6 +59,15 @@ local function SyncMovementEvents()
         elseif not want and movementEvents[event] then
             events:UnregisterEvent(event);movementEvents[event]=nil
         end
+    end
+    -- Only a fresh visible knockout may wait for the readable player
+    -- combat flag. Release this event on start, expiry or cancellation.
+    local watch=current and current.combatBanner and current.cameraAwaitingCombat
+    if watch and not combatFlagEvent then
+        local ok,result=pcall(events.RegisterEvent,events,"UNIT_FLAGS")
+        combatFlagEvent=ok and result~=false
+    elseif not watch and combatFlagEvent then
+        events:UnregisterEvent("UNIT_FLAGS");combatFlagEvent=false
     end
 end
 local studioReturnPending
@@ -111,12 +121,27 @@ local function CameraInputHeld()
     return Read(IsMouselooking)~=false or Read(IsMouseButtonDown,"LeftButton")~=false
         or Read(IsMouseButtonDown,"RightButton")~=false
 end
-local function CameraSafe(allowMoving,allowMouse)
+local function CameraSafe(allowMoving,allowMouse,residualCycle)
     local speed=Read(GetUnitSpeed,"player")
-    if not Idle() or not Number(speed) or (not allowMoving and speed~=0)
+    if not Number(speed) or (not allowMoving and speed~=0)
         or (not allowMouse and CameraInputHeld()) or CameraConflict()
         or (ns.EditMode and ns.EditMode.IsActive()) then return false end
     local D=ns.DuelDetection
+    local cycle=residualCycle or (camera.active and camera.residualCycle)
+    if cycle then
+        -- These native zoom/view controls are cosmetic, not protected
+        -- actions. Permit only a readable non-fighting player on the
+        -- exact confirmed result, even if lockdown has not caught up.
+        -- Never assume a secret or unavailable combat flag is false.
+        local lockdown=Read(InCombatLockdown)
+        if type(lockdown)~="boolean" or Read(UnitAffectingCombat,"player")~=false then return false end
+        local snap=Read(D.GetSnapshot)
+        return snap and snap.scope=="LOCAL" and snap.state=="idle" and not snap.active and not snap.challenge
+            and snap.last and snap.last.id==cycle and snap.last.reason=="matching_result_and_finish"
+            and snap.last.outcomeObserved==true and snap.last.finishObserved==true and snap.last.resultObserved==true
+            and snap.last.conflict==false and (snap.last.outcome=="won" or snap.last.outcome=="lost")
+    end
+    if not Idle() then return false end
     if D.IsIdleForPresentation then return Read(D.IsIdleForPresentation)==true end
     local snap=Read(D.GetSnapshot)
     return snap and snap.state=="idle" and not snap.active and not snap.challenge
@@ -197,7 +222,7 @@ end
 local function EndCamera(reason,external)
     if not camera.active then return end
     if not StopAxis(Now(),external) then reason="restore_failed" end
-    camera.active=false;camera.original=nil;camera.started=nil
+    camera.active=false;camera.original=nil;camera.started=nil;camera.residualCycle=nil
     camera.restoreAt=nil;camera.status=reason
     SyncMovementEvents();M.Stop(camera.key)
     MaybeStudioReturn()
@@ -390,13 +415,14 @@ local function StartCamera(data)
     if S.Get("reduceMotion") then return false,"Disable Reduce motion to use the cinematic camera." end
     local ready,why=R.CameraAvailable()
     if not ready then return false,why end
-    if camera.active or not CameraSafe() or data.cameraDelayed or data.series or data.tournament or data.privateTournament
+    local residualCycle=data.combatBanner and not Idle() and data.auditCycle or nil
+    if camera.active or not CameraSafe(nil,nil,residualCycle) or data.cameraDelayed or data.series or data.tournament or data.privateTournament
         or (not data.live and not data.preview) or (data.outcome~="won" and data.outcome~="lost") then return false,"Camera requires a fresh result while stationary and out of combat." end
     local original,t=Read(GetCameraZoom),Now()
     if not Number(original) or original<3 or original>40 or not t or not CameraHooks() then
         return false,"Camera zoom or input hooks are unavailable."
     end
-    camera.active=true;camera.original=original;camera.started=t;camera.failureRecovery=false
+    camera.active=true;camera.original=original;camera.started=t;camera.failureRecovery=false;camera.residualCycle=residualCycle
     camera.win=data.outcome=="won";camera.close=math.max(2.5,original*(camera.win and .34 or .43))
     camera.yaw=0;camera.pitch=0;camera.motor=nil;camera.restoreAt=nil;camera.stableSince=nil
     camera.status="moving";camera.observed=false;camera.lastZoom=original;camera.movementYield=false;camera.pausedAt=nil
@@ -769,7 +795,8 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy
-    if not data.combatBanner then cameraStarted,cameraWhy=StartCamera(data) end
+    if not data.combatBanner or data.cameraAwaitingCombat then cameraStarted,cameraWhy=StartCamera(data) end
+    if cameraStarted then data.cameraAwaitingCombat=nil end
     if ns.CountdownAudio and data.audible~=false then
         local cue=win and "victory" or "defeat"
         if ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) then
@@ -791,9 +818,9 @@ local function Show(data)
     HoldResult(data,data.series and 3.2 or data.meterCollecting and 7.5 or 5.3)
     return true,data.worldPreview and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
 end
--- One bounded pending result, one existing presentation timer. A player
--- may still be strafing or waiting for the duel's combat flag to clear.
--- Start the complete result only once ready; never join a camera shot late.
+-- Idle moving results and previews retain their existing grace. Ordinary
+-- confirmed knockouts in lockdown show immediately; their camera can only
+-- start within the same short freshness window.
 local CAMERA_GRACE=1.5
 local RESULT_DEFER_LIMIT=5
 -- Duel combat may linger after a confirmed knockout; never start the camera late.
@@ -853,8 +880,13 @@ local function PresentOrDefer(data)
     local idle=Idle()
     if data.live and not data.privateTournament and not data.series and not data.tournament
         and (data.outcome=="won" or data.outcome=="lost") and Read(InCombatLockdown)==true then
-        data.combatBanner=true;data.cameraAwaitingCombat=wants
-        return Show(data)
+        data.combatBanner=true
+        local t=Now()
+        data.cameraStartUntil=t and math.min(t,data.endedAt or t)+CAMERA_GRACE or nil
+        data.cameraAwaitingCombat=wants and t~=nil and t<data.cameraStartUntil or false
+        local accepted,why,started=Show(data)
+        if accepted then ResolveVisibleCombat(false) end
+        return accepted,why,started
     end
     if idle and (not wants or CameraSafe()) then return Show(data) end
     local t=Now()
@@ -879,12 +911,12 @@ local function PresentOrDefer(data)
     Arm(data.presentationUntil-t,ResolvePending)
     return true
 end
--- Only the already-visible confirmed result may acquire the camera
--- after combat release. No replay of the reveal, cue, or detector event.
--- A single cancellable wake covers a late combat flag or movement grace.
-local function ResolveVisibleCombat(regen)
+-- Acquire the camera only within the original short result grace, not
+-- several seconds later when a losing player's combat flag finally clears.
+-- The visual hold and meter delivery remain independent of this deadline.
+ResolveVisibleCombat=function(regen)
     local data=current
-    if not data or data.exiting or not (data.combatBanner or data.cameraGraceUntil) then return end
+    if not data or data.exiting or not (data.combatBanner or data.cameraAwaitingCombat or data.cameraGraceUntil) then return end
     if not PendingValid(data) or not root or not root:IsShown() then return end
     local t=Now();if not t then return end
     local function Wake(seconds)
@@ -899,31 +931,42 @@ local function ResolveVisibleCombat(regen)
             combatRetry=armed
         end
     end
-    if not Idle() then
-        if regen and not data.combatRetried then data.combatRetried=true;Wake(.15) end
-        return
-    end
-    if data.combatBanner then
+    local idle=Idle()
+    if idle and data.combatBanner then
         data.combatBanner=nil
         if data.meterCollecting then HoldResult(data,7.5) end
-        local wanted=data.cameraAwaitingCombat
-        data.cameraAwaitingCombat=nil
-        if not wanted or not WantsCamera(data) then return end
-        data.cameraGraceUntil=t+CAMERA_GRACE
     end
-    if not data.cameraGraceUntil then return end
-    if not WantsCamera(data) or t>=data.cameraGraceUntil then
-        data.cameraGraceUntil=nil;CancelCombatRetry();SyncMovementEvents();return
+    if not data.cameraAwaitingCombat or not WantsCamera(data) or not data.cameraStartUntil or t>=data.cameraStartUntil then
+        data.cameraAwaitingCombat=nil;data.cameraGraceUntil=nil
+        CancelCombatRetry();SyncMovementEvents()
+        -- Meter hold needs the same one-shot early-regen retry even if
+        -- the camera has expired or was disabled.
+        if regen and not idle and data.combatBanner and not data.combatRetried then
+            data.combatRetried=true;Wake(.15)
+        end
+        return
     end
-    if CameraSafe() then
-        data.cameraGraceUntil=nil;CancelCombatRetry()
+    local residual=data.combatBanner and data.auditCycle or nil
+    if CameraSafe(nil,nil,residual) then
+        data.cameraAwaitingCombat=nil;data.cameraGraceUntil=nil;CancelCombatRetry()
         local started=StartCamera(data)
         SyncMovementEvents()
         if started and data.holdUntil and data.holdUntil<t+5.3 then HoldResult(data,5.3) end
-    else
-        SyncMovementEvents()
-        if not combatRetry then Wake(data.cameraGraceUntil-t) end
+        if regen and not idle and data.combatBanner and not data.combatRetried then
+            data.combatRetried=true;Wake(.15)
+        end
+        return
     end
+    -- UNIT_FLAGS and regen can wake a stationary player without a poller.
+    -- Movement wakes are only needed once the player is actually clear.
+    if idle or (residual and Read(UnitAffectingCombat,"player")==false) then
+        data.cameraGraceUntil=data.cameraStartUntil
+    else data.cameraGraceUntil=nil end
+    SyncMovementEvents()
+    local remaining=data.cameraStartUntil-t
+    if regen and not data.combatRetried and not idle then
+        data.combatRetried=true;Wake(math.min(.15,remaining))
+    elseif not combatRetry then Wake(remaining) end
 end
 local function CaptureDuration(s)
     local a=s.active
@@ -982,7 +1025,7 @@ local function Receive(s)
     local opponent=l.opponent and l.opponent.display
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
     local duration=start and l.endedAt>=start and l.endedAt-start or nil
-    local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament",auditCycle=l.id}
+    local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament",auditCycle=l.id,endedAt=l.endedAt}
     local audit=ns.EventAudit
     if audit then pcall(audit.Mark,l.id,"result","attempted") end
     local accepted=PresentOrDefer(data)
@@ -1093,6 +1136,7 @@ function R.Refresh()
     if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then StopCamera(true) end
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear(true) end;return end
     if pending and pending.cameraGraceUntil and not WantsCamera(pending) then ResolvePending() end
+    if current and current.cameraAwaitingCombat and not WantsCamera(current) then ResolveVisibleCombat(false) end
     RefreshRankLabel(current)
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
@@ -1109,7 +1153,7 @@ end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
     local movement=0;for _ in pairs(movementEvents)do movement=movement+1 end
-    return {movementEvents=movement,subscriptions=unsubscribe and 1 or 0,timers=(timer and 1 or 0)+(combatRetry and 1 or 0),cameraActive=camera.active,cameraStatus=camera.status,
+    return {movementEvents=movement,combatFlagEvents=combatFlagEvent and 1 or 0,subscriptions=unsubscribe and 1 or 0,timers=(timer and 1 or 0)+(combatRetry and 1 or 0),cameraActive=camera.active,cameraStatus=camera.status,
         cameraQueued=(pending~=nil and pending.cameraGraceUntil~=nil) or (current~=nil and current.cameraGraceUntil~=nil),presentationStatus=presentationStatus}
 end
 events=CreateFrame("Frame")
@@ -1117,7 +1161,7 @@ for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED
 pcall(events.RegisterEvent,events,"PLAYER_LOGOUT")
 pcall(events.RegisterEvent,events,"PLAYER_DEAD")
 pcall(events.RegisterEvent,events,"RESURRECT_REQUEST")
-events:SetScript("OnEvent",function(self,event)
+events:SetScript("OnEvent",function(self,event,unit)
     if event=="PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")
         if ns.Client.IsSupported() then
@@ -1133,6 +1177,7 @@ events:SetScript("OnEvent",function(self,event)
         ResolvePending(true);ResolveVisibleCombat(true)
     elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending();ResolveVisibleCombat(false)
     elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
+    elseif event=="UNIT_FLAGS" then if unit=="player" then ResolveVisibleCombat(false) end
     elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT"
         or event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST" then Clear()
     else Layout() end

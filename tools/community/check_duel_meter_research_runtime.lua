@@ -156,4 +156,38 @@ do
     assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me"}}))
     assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=58294},{totalAmount=100}}))
 end
+-- Loss without any outgoing damage: the native segment runs beyond
+-- DUEL_FINISHED, but remains within the independently observed combat span.
+do
+    local function Defeat(duration, matching, extra, tail)
+        local f=Fixture("retail");local received,called
+        local own={isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=73419}
+        local heal={isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=1458}
+        f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
+            local rows=kind==7 and (extra and {own,{isLocalPlayer=false,sourceGUID="Player-1-Third",totalAmount=1}} or {own})
+                or kind==2 and {heal} or {}
+            return {combatSources=rows,durationSeconds=duration}
+        end
+        f.api.C_DamageMeter.GetCombatSessionSourceFromID=function(_,kind)
+            return {combatSpells={
+                {spellID=17,totalAmount=70000,combatSpellDetails={unitName=matching and "Hidden Peer Name" or "Other",amount=70000,isMob=false,isPet=false}},
+                {spellID=18,totalAmount=3419,combatSpellDetails={unitName="Other",amount=3419,isMob=false,isPet=false}}
+            }}
+        end
+        assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
+        f.Accept();f.Combat(true);f.Elapse(9);f.End();f.Elapse(tail or 4)
+        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=duration}})
+        f.Combat(false)
+        if f.p.IsActive() then for i=1,5 do f.Fire() end end
+        assert(called and f.ResourcesEmpty(true))
+        return received,f.p.GetReport()
+    end
+    local got,report=Defeat(14,true)
+    assert(got and got.damage==nil and got.taken==73419 and got.healing==1458)
+    assert(report:find("Observed combat span: 14.00; post-duel combat tail: 5.00",1,true))
+    assert(not Defeat(30,true),"cannot extend session beyond measured combat")
+    assert(not Defeat(14,false),"no opponent association")
+    assert(not Defeat(14,true,true),"ambiguous local source rejected")
+    assert(not Defeat(30,true,false,16),"bounded recovery expiry")
+end
 print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing eligibility, excluded modes, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")

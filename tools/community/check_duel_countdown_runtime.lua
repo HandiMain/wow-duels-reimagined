@@ -871,9 +871,9 @@ do
     EndLive()
     local function CombatVisible()
         local state=R.GetDiagnosticResources()
-        assert(resultRoot:IsShown() and state.timers==1 and R.BlocksNotifications())
+        assert(resultRoot:IsShown() and state.timers==2 and R.BlocksNotifications())
         assert(not state.cameraQueued and not state.cameraActive and state.movementEvents==0)
-        assert(calls==0 and angularCalls==0,"no camera motion during combat")
+        assert(state.combatFlagEvents==1 and calls==0 and angularCalls==0,"no camera motion during actual or unreadable combat")
     end
     local function VisibleQueued()
         local state=R.GetDiagnosticResources()
@@ -887,31 +887,50 @@ do
     combat=true;speed=2;LiveResult("lost");CombatVisible();Step(.35);MovementStopped();CombatVisible()
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
     assert(R.GetDiagnosticResources().cameraActive);EndLive()
-    -- Lingering combat cannot delay the cosmetic card or consume camera grace.
-    combat=true;LiveResult("lost");CombatVisible();Step(4);CombatVisible()
+    -- A confirmed duel can finish before lockdown clears. Only the exact
+    -- result with a readable non-fighting player may use cosmetic controls.
+    UnitAffectingCombat=function()return false end
+    combat=true;LiveResult("lost")
+    assert(resultRoot:IsShown() and R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().combatFlagEvents==0)
+    Step(.35);assert(calls>0 and angularCalls>0)
+    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");EndLive()
+    local fighting=true
+    UnitAffectingCombat=function()return fighting end
+    combat=true;LiveResult("lost");CombatVisible();Step(.35)
+    fighting=false
+    resultEvents.scripts.OnEvent(resultEvents,"UNIT_FLAGS","target")
+    assert(not R.GetDiagnosticResources().cameraActive)
+    resultEvents.scripts.OnEvent(resultEvents,"UNIT_FLAGS","player")
+    assert(R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().combatFlagEvents==0)
+    Step(.2);assert(calls>0)
+    fighting=true;Step(.1)
+    assert(not R.GetDiagnosticResources().cameraActive and not motor,"actual combat interrupts even a residual-lock camera")
+    combat=false;EndLive();UnitAffectingCombat=nil
+    -- A camera may not start seconds late after the short original grace.
+    combat=true;LiveResult("lost");CombatVisible();Step(4)
+    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and R.GetDiagnosticResources().timers==1
+        and R.GetDiagnosticResources().combatFlagEvents==0)
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    assert(resultRoot:IsShown() and R.GetDiagnosticResources().cameraActive);EndLive()
+    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and calls==0);EndLive()
     -- A regen wake may arrive before the idle flag is readable.
     combat=true;LiveResult("lost");CombatVisible();Step(1)
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
     assert(R.GetDiagnosticResources().timers==2 and calls==0)
     combat=false;Step(.2);assert(R.GetDiagnosticResources().cameraActive);EndLive()
-    -- Continued movement expires the bounded grace and cannot restart the camera.
-    combat=true;speed=2;LiveResult("lost");Step(3);CombatVisible()
+    -- Movement may only consume the original freshness window.
+    combat=true;speed=2;LiveResult("lost");Step(1);CombatVisible()
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");VisibleQueued()
-    Step(1.6)
+    Step(.6)
     assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and not R.GetDiagnosticResources().cameraQueued)
     MovementStopped();Step(.2);assert(calls==0 and angularCalls==0);EndLive()
-    -- Continuous combat does not hold a result indefinitely or replay it later.
     combat=true;LiveResult("won");CombatVisible();Step(6.1)
-    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0)
+    assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0 and R.GetDiagnosticResources().combatFlagEvents==0)
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
     assert(not resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive);snap={scope="LOCAL",state="idle"};Reset()
-    -- Cancellation during the late camera wake is final.
     combat=true;LiveResult("lost");CombatVisible()
     resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
     snap={scope="LOCAL",state="challenge",challenge={}};callback(snap)
-    combat=false;Step(.2);assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0)
+    combat=false;Step(.2);assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==0 and calls==0 and R.GetDiagnosticResources().combatFlagEvents==0)
     snap={scope="LOCAL",state="idle"};Reset()
     -- New challenge cancels waiting; repeated stop events cannot replay it.
     speed=2;LiveResult("won");Queued()

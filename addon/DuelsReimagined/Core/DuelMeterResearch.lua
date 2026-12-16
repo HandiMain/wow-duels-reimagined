@@ -130,7 +130,7 @@ local function Build(api,detector,client)
         end
         return string.format("spells %d/%d; readable sum %s; target rows %d (peer name %d, self name %d, other %d, unnamed %d, pet %d, mob %d, unreadable %d); detail shapes single/list/missing %d/%d/%d",
             counts.readable,n,ShowNumber(sum),counts.targets,counts.peerNames,counts.selfNames,counts.otherNames,counts.unnamed,counts.pets,counts.mobs,counts.unreadableTargets,
-            counts.singleDetails,counts.listDetails,counts.missingDetails)
+            counts.singleDetails,counts.listDetails,counts.missingDetails),counts
     end
     local function Inspect(m,id,name,a)
         local kind=EnumValue(name)
@@ -157,8 +157,14 @@ local function Build(api,detector,client)
         local seconds=Number(Field(data,"durationSeconds","number"),86400)
         local line=string.format("%s: sources %d; own %d (%s); peer GUID %d (%s); other %d; unknown %d; duration %s",
             name,n,ownCount,ShowNumber(ownAmount),peerCount,ShowNumber(peerAmount),other,unknown,ShowNumber(seconds))
-        if ownCount==1 then line=line.."; "..SpellDetails(m,id,kind,own,a) end
-        return line,{own=ownAmount,peer=peerAmount,ownCount=ownCount,peerCount=peerCount,other=other,unknown=unknown,seconds=seconds}
+        local counts
+        if ownCount==1 then
+            local details
+            details,counts=SpellDetails(m,id,kind,own,a)
+            line=line.."; "..details
+        end
+        return line,{own=ownAmount,peer=peerAmount,ownCount=ownCount,peerCount=peerCount,other=other,unknown=unknown,seconds=seconds,
+            peerNames=counts and counts.peerNames or 0}
     end
     -- A fresh, stable isolated meter segment is still meter evidence, not
     -- proof of duel-only attribution. Never attach these values to storage.
@@ -166,21 +172,30 @@ local function Build(api,detector,client)
         if kind~="NEW" then return nil,"session not fresh" end
         if a.starts~=1 or a.ends~=1 then return nil,"combat boundary mismatch" end
         if not a.meGuid or not a.peerGuid then return nil,"identity unavailable" end
-        if type(duration)~="number" or duration<=0 or not a.elapsed or duration>a.elapsed+1 then return nil,"duration outside duel window" end
-        local d,e=rows.DamageDone,rows.EnemyDamageTaken
-        if not d or not e then return nil,"damage source unavailable" end
-        -- Different native views need not agree exactly. Keep the known
-        -- local source and exact rival, reject identified third parties,
-        -- and never assign an unidentified recipient or amount to the rival.
-        -- These are estimated combat-session totals, not duel-only damage.
-        if d.ownCount~=1 or d.peerCount~=0 or d.other~=0 or d.unknown~=0
-            or e.peerCount~=1 or e.ownCount~=0 or e.other~=0 then return nil,"damage source attribution mismatch" end
-        if d.own==nil or e.peer==nil then return nil,"damage totals unavailable" end
-        if d.seconds~=duration or e.seconds~=duration then return nil,"meter duration mismatch" end
+        -- The native segment ends at combat release, not at DUEL_FINISHED.
+        -- Compare with observed boundaries, never an arbitrary duration pad.
+        local span=a.combatStarted and a.combatEnded and Number(a.combatEnded-a.combatStarted,86400)
+        if not a.elapsed or not span or not a.finishedAt or not a.recoveryUntil
+            or a.combatEnded>a.recoveryUntil or a.combatStarted<a.started then
+            return nil,"combat timing unavailable or outside recovery window"
+        end
+        if type(duration)~="number" or duration<=0 or duration>math.max(a.elapsed,span)+1 then return nil,"duration outside observed combat window" end
         local function Own(row)
             if row and row.ownCount==1 and row.peerCount==0 and row.other==0 and row.unknown==0 and row.seconds==duration then return row.own end
         end
-        return {id=id,seconds=duration,damage=d.own,taken=Own(rows.DamageTaken),healing=Own(rows.HealingDone)}
+        local d,e,t=rows.DamageDone,rows.EnemyDamageTaken,rows.DamageTaken
+        local outgoing=Own(d)
+        -- Outgoing evidence uses the exact rival GUID. For an incoming-only
+        -- duel the native spell detail may supply only a matching name.
+        -- This establishes association, not proof of per-opponent amounts.
+        -- Never assign unknown or other details to the rival.
+        local outgoingEvidence=outgoing~=nil and e and e.peerCount==1 and e.ownCount==0
+            and e.other==0 and e.peer~=nil and e.seconds==duration
+        local incoming=Own(t)
+        local incomingEvidence=incoming~=nil and t.peerNames>0
+        if not outgoingEvidence and not incomingEvidence then return nil,"damage source attribution mismatch" end
+        return {id=id,seconds=duration,damage=outgoingEvidence and outgoing or nil,
+            taken=(incomingEvidence or outgoingEvidence) and incoming or nil,healing=Own(rows.HealingDone)}
     end
     local function Same(a,b)
         return a and b and a.id==b.id and a.seconds==b.seconds and a.damage==b.damage
@@ -199,6 +214,8 @@ local function Build(api,detector,client)
             "Result: "..reason.."; outcome "..(a.outcome or "not observed"),
             "Detector: "..(a.kind or "not observed").." / "..(a.direction or "not observed"),
             "Duel elapsed including countdown: "..ShowNumber(a.elapsed).."; combat starts/ends "..a.starts.."/"..a.ends,
+            "Observed combat span: "..ShowNumber(a.combatStarted and a.combatEnded and a.combatEnded-a.combatStarted)
+                .."; post-duel combat tail: "..ShowNumber(a.finishedAt and a.combatEnded and math.max(0,a.combatEnded-a.finishedAt)),
             "Opponent GUID at countdown: "..(a.peerGuid and "readable" or "unavailable").."; player GUID: "..(a.meGuid and "readable" or "unavailable"),
             "Baseline sessions: "..(a.baselineCount or "unavailable").."; attempts "..#a.attempts.."/"..ATTEMPTS}
         for _,v in ipairs(a.attempts)do report[#report+1]=v end
@@ -262,11 +279,16 @@ local function Build(api,detector,client)
         if #a.attempts>=ATTEMPTS then Finish("Bounded reads finished; attribution not verified")
         else Schedule(WAIT,Attempt) end
     end
-    local function ReadyToRead()
-        if not active or not active.outcome or active.reading then return end
+    local function ReadyToRead(regen)
+        local a=active
+        if not a or not a.outcome or a.reading then return end
+        local now=Clock()
+        if not now or not a.recoveryUntil or now>a.recoveryUntil then Finish("Combat did not end in the recovery window");return end
         if ClearCombat() and OpenWorld() then
-            active.reading=true;Schedule(WAIT,Attempt)
-        else Schedule(15,function()Finish("Combat did not end in the recovery window")end) end
+            a.reading=true;Schedule(WAIT,Attempt)
+        elseif regen and not a.regenRetried and now<a.recoveryUntil then
+            a.regenRetried=true;Schedule(math.min(.15,a.recoveryUntil-now),ReadyToRead)
+        else Schedule(math.max(0,a.recoveryUntil-now),function()Finish("Combat did not end in the recovery window")end) end
     end
     local function Observe(s)
         local a=active
@@ -303,7 +325,8 @@ local function Build(api,detector,client)
             local outcome=Plain(result.outcome,"string")
             if outcome~="won" and outcome~="lost" and outcome~="fled" and outcome~="they_fled" then Finish("Outcome not supported");return end
             a.outcome=outcome
-            local now=Clock();a.elapsed=now and Number(now-a.started,86400) or nil
+            local now=Clock();a.finishedAt=now;a.elapsed=now and Number(now-a.started,86400) or nil
+            a.recoveryUntil=now and now+15 or nil
             ReadyToRead()
         end
     end
@@ -314,10 +337,10 @@ local function Build(api,detector,client)
         elseif event=="GROUP_ROSTER_UPDATE" and not OpenWorld() then Finish("Group state changed")
         elseif event=="PLAYER_REGEN_DISABLED" then
             if not a.cycle or a.outcome then Finish("New combat outside tracked duel")
-            else a.starts=a.starts+1 end
+            else a.starts=a.starts+1;if a.starts==1 then a.combatStarted=Clock() end end
         elseif event=="PLAYER_REGEN_ENABLED" then
-            if a.cycle then a.ends=a.ends+1 end
-            if a.outcome then ReadyToRead() end
+            if a.cycle then a.ends=a.ends+1;if a.ends==1 then a.combatEnded=Clock() end end
+            if a.outcome then ReadyToRead(true) end
         end
     end
     function R.IsActive()return active~=nil end
