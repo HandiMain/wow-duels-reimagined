@@ -106,7 +106,9 @@ class AddonStatusUIContracts(unittest.TestCase):
         for name in ("Aethon", "Kaelor", "Selara", "Mirelith",
                      "SAMPLE DATA", "DEMO", "version = 1."):
             self.assertNotIn(name, page)
-        self.assertIn('member.version or', page)
+        self.assertIn('DisplayVersion(member.version,member.channel)', page)
+        self.assertIn('row.version:SetText(displayed or', page)
+        self.assertIn('"status","version","channel"', page)
         self.assertIn('and Tr("Not reported") or "—"', page)
 
 

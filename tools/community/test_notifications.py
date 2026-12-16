@@ -17,9 +17,13 @@ class NotificationTests(unittest.TestCase):
     def test_release_evidence_and_development_gate(self):
         u=read("Core/UpdateNotices.lua")
         self.assertIn('if n>=2',u)
-        self.assertIn('if not mine or not latest',u)
+        self.assertIn('if channel~="release" or not latest',u)
+        self.assertIn('if channel~="release" then return end',u)
+        self.assertIn('Plain(m.channel)=="release"',u)
         self.assertIn('development build; preview only',u)
-        self.assertNotIn('PatchNotesData',u)
+        self.assertIn('U.LatestPublished(catalogue)',u)
+        self.assertIn('released==v',u)
+        self.assertIn('r.demo~=false or r.candidate==true',u)
         self.assertNotIn('Comm.Send',u)
 
     def test_visual_atlas_and_shared_button_sampling(self):
