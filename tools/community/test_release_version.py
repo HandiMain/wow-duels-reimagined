@@ -42,6 +42,12 @@ def verify_release(toc, notes, ledger):
         if not VERSION.fullmatch(v[1]):
             raise ValueError("Invalid release catalogue version")
         date.fromisoformat(d[1])
+        # Each published version must own real theme-matched artwork; do not
+        # allow one release to silently reference another version's art.
+        arts = [p.replace("\\\\", "/") for p in re.findall(r'\bpath\s*=\s*"([^"]+)"', record)]
+        prefix = "Artwork/PatchNotes/" + v[1] + "/"
+        if not arts or "hero" not in record or any(not p.startswith(prefix) or ".." in p or not p.endswith((".png", ".tga", ".blp")) for p in arts):
+            raise ValueError("Published notes require version-owned artwork")
         versions.append((v[1], d[1])); ids.append(i[1])
     if not versions or versions[0] != headings[0]:
         raise ValueError("Latest released notes must match archived version/date")
@@ -67,14 +73,15 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_guard_rejects_candidate_and_mismatches(self):
         toc = "## Version: 1.0.0\n## X-DR-Channel: release\n"
-        notes = '\n{\n key = "release-1", id = "release-1", version = "v1.0.0", date = "2026-12-25", demo = false,\n},\n'
+        notes = '\n{\n key = "release-1", id = "release-1", version = "v1.0.0", date = "2026-12-25", demo = false,\n hero={left={path="Artwork/PatchNotes/1.0.0/Hero.png"}},\n},\n'
         ledger = "## [1.0.0] - 2026-12-25\n"
         self.assertEqual(verify_release(toc, notes, ledger), "1.0.0")
         for a,b,c in [(toc.replace("release","beta"),notes,ledger),
                       (toc,notes.replace("demo = false","candidate = true"),ledger),
                       (toc,notes,ledger.replace("1.0.0","1.0.1")),
                       (toc,notes.replace("2026-12-25","2026-12-26"),ledger),
-                      (toc,notes+notes,ledger)]:
+                      (toc,notes+notes,ledger),
+                      (toc,notes.replace("Artwork/PatchNotes/1.0.0/","Artwork/PatchNotes/0.9.0/"),ledger)]:
             with self.assertRaises(ValueError):
                 verify_release(a,b,c)
         for bad in ["01.0.0","1.0","1.0.0-beta","1.1000.0"]:

@@ -35,6 +35,8 @@ class PatchNotesUITests(unittest.TestCase):
         page=load("UI/PatchNotes.lua")
         self.assertIn("PaintArt(left,hero.left)",page)
         self.assertIn("PaintArt(right,hero.right)",page)
+        self.assertIn("labelOffsetY=10",page)
+        self.assertIn("labelOffsetY=opts.labelOffsetY",load("UI/Style.lua"))
         self.assertIn("PaintArt(item.image,entry.art)",page)
         self.assertIn("Search.entries[target]",page)
         self.assertIn("Search.Open(item)",page)

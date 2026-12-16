@@ -910,13 +910,14 @@ end
 -- Footer, action, and category labels share one source of truth for their
 -- live font bounds. A font change refits; an on-size event refits. Selected,
 -- hover, disabled, and click behavior remain owned by the original Button.
-function Style.ConstrainButtonLabel(button, label, left, right, minimum, refitOnText)
+function Style.ConstrainButtonLabel(button, label, left, right, minimum, refitOnText, offsetY)
     left, right = left or 8, right or 8
     label:SetWordWrap(false)
     local function Anchor(y)
         label:ClearAllPoints()
-        label:SetPoint("LEFT", button, "LEFT", left, y or 0)
-        label:SetPoint("RIGHT", button, "RIGHT", -right, y or 0)
+        local center=(y or 0)+(offsetY or 0)
+        label:SetPoint("LEFT", button, "LEFT", left, center)
+        label:SetPoint("RIGHT", button, "RIGHT", -right, center)
     end
     Anchor(0)
     for _, entry in ipairs(fontStrings) do
@@ -1890,7 +1891,7 @@ function Style.Action(parent, caption, variant, palette)
         palette and palette.text or C.buttonText)
     local placeLabel = Style.ConstrainButtonLabel(button, label,
         palette and palette.labelLeft or 9,palette and palette.labelRight or 9,
-        palette and palette.minimumFont or 9,palette and palette.refitOnText)
+        palette and palette.minimumFont or 9,palette and palette.refitOnText,palette and palette.labelOffsetY)
     label:SetJustifyH("CENTER")
     if not landingArt then
         button:SetScript("OnEnter", function()
@@ -2009,7 +2010,7 @@ do
         local compact=opts.compact==true
         local b=Style.Action(parent,caption,"footer",{
             plate="commandSelected",plateCorner=12,studioFeedback=true,
-            fontSize=compact and 14 or 16,text=C.text,labelLeft=compact and 43 or 57,labelRight=12,minimumFont=9,refitOnText=true})
+            fontSize=compact and 14 or 16,text=C.text,labelLeft=compact and 43 or 57,labelRight=12,minimumFont=9,refitOnText=true,labelOffsetY=opts.labelOffsetY})
         b.label:SetJustifyH("LEFT")
         local size=compact and 30 or 40
         b.glyph=opts.glyph and opts.glyph(b,slot,size) or Style.CategoryGlyph(b,slot,size,true)

@@ -89,8 +89,9 @@ end
 local function Section(parent,source)
     local f=CreateFrame("Frame",nil,parent)
     f.label=Bind(Text(f,18,C.gold,"CENTER"),source);f.label:SetText(Tr(source))
-    local rule=ns.Chrome.Divider(f,300,12)
-    rule:SetPoint("BOTTOM",f,"BOTTOM",0,1)
+    f.left=S.Fill(f,C.goldDim,"ARTWORK");f.right=S.Fill(f,C.goldDim,"ARTWORK")
+    f.left:SetPoint("LEFT",f,"LEFT",10,0);f.left:SetPoint("RIGHT",f.label,"LEFT",-8,0);f.left:SetHeight(1)
+    f.right:SetPoint("LEFT",f.label,"RIGHT",8,0);f.right:SetPoint("RIGHT",f,"RIGHT",-10,0);f.right:SetHeight(1)
     return f
 end
 local function BuildPage()
@@ -109,10 +110,8 @@ local function BuildPage()
     local versions={}
     local railY=0
     for index,release in ipairs(releases)do
-        local button=S.CategoryButton(versionCanvas,release.version or "?",0,{compact=true,
+        local button=S.CategoryButton(versionCanvas,release.version or "?",0,{compact=true,labelOffsetY=10,
             glyph=function(parent,_,size)return Icon(parent,"scroll",size)end})
-        button.label:ClearAllPoints();button.label:SetPoint("TOPLEFT",button,"TOPLEFT",43,-7)
-        button.label:SetPoint("TOPRIGHT",button,"TOPRIGHT",-8,-7)
         button.label:SetHeight(22)
         local detail=Bind(Text(button,11,C.muted),release.navTitle or "Update")
         detail:SetText(Tr(release.navTitle or "Update"))
@@ -139,7 +138,9 @@ local function BuildPage()
     local left,right=Art(banner),Art(banner)
     local title=S.Text(banner,"",28,C.pale,nil,"display")
     title:SetJustifyH("LEFT");title:SetJustifyV("MIDDLE")
-    local badge=Text(banner,15,C.gold)
+    local badgePlate=CreateFrame("Frame",nil,banner)
+    S.Skin(badgePlate,{.20,.103,.015,1},{corner=7,edge=C.gold,shine=.18,shade=.10,rim=.9})
+    local badge=Text(badgePlate,14,C.gold,"CENTER")
     local summary=Text(banner,14,C.text)
     local featureHeading=Section(canvas,"FEATURE HIGHLIGHTS")
     local changesHeading=Section(canvas,"WHAT CHANGED")
@@ -200,12 +201,15 @@ local function BuildPage()
         local tx=crestW+10
         local textW=math.max(1,bw-tx-(g.compact and 13 or math.floor(sceneW*.63)))
         Fit(title,banner,tx,11,textW,g.compact and 76 or 78,true)
-        Fit(badge,banner,tx,g.compact and 91 or 94,math.max(1,bw-tx-8),23,false)
+        local badgeW=math.min(bw-tx-8,math.max(140,math.min(240,(badge.GetUnboundedStringWidth and badge:GetUnboundedStringWidth() or 150)+22)))
+        Box(badgePlate,banner,tx,g.compact and 91 or 94,badgeW,25)
+        Fit(badge,badgePlate,4,0,badgeW-8,25,false)
         Fit(summary,banner,tx,g.compact and 119 or 122,math.max(1,bw-tx-12),35,true)
         featureHeading:SetShown(g.featureY~=nil)
         if g.featureY then
             Box(featureHeading,canvas,4,g.featureY-32,bw,28)
-            Fit(featureHeading.label,featureHeading,0,0,bw,23,false)
+            local labelW=math.min(290,bw*.56)
+            Fit(featureHeading.label,featureHeading,(bw-labelW)/2,0,labelW,28,false)
         end
         for i,item in ipairs(cards)do
             local visible=features[i]~=nil
@@ -226,7 +230,8 @@ local function BuildPage()
         changesHeading:SetShown(g.entryY~=nil)
         if g.entryY then
             Box(changesHeading,canvas,4,g.entryY-32,bw,28)
-            Fit(changesHeading.label,changesHeading,0,0,bw,23,false)
+            local labelW=math.min(290,bw*.56)
+            Fit(changesHeading.label,changesHeading,(bw-labelW)/2,0,labelW,28,false)
         end
         for i,item in ipairs(rows)do
             local visible=entries[i]~=nil;item.frame:SetShown(visible)
@@ -267,7 +272,10 @@ local function BuildPage()
         rail:Layout(railW,rail:GetHeight())
         Fit(railTitle,rail,5,8,railW-10,28,false)
         versionCanvas:SetWidth(math.max(1,versionScroll:GetWidth()-10))
-        for _,v in ipairs(versions)do S.ConstrainText(v.detail,math.max(1,railW-75),17,9)end
+        for _,v in ipairs(versions)do
+            S.ConstrainText(v.button.label,math.max(1,railW-75),22,9)
+            S.ConstrainText(v.detail,math.max(1,railW-75),17,9)
+        end
         scroll:ClearAllPoints();scroll:SetPoint("TOPLEFT",rail,"TOPRIGHT",13,0)
         scroll:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-inset,18)
         ClampVersions();Layout()
@@ -284,6 +292,7 @@ local function BuildPage()
         legal:SetShown(candidate or demo)
         local hero=release.hero or {}
         PaintArt(left,hero.left);PaintArt(right,hero.right)
+        right:SetAlpha(hero.right and hero.right.alpha or 1)
         PaintArt(ctaArt,release.gettingStartedArt)
         for i,v in ipairs(versions)do v.button:SetSelected(i==index)end
         local function PopulateEntries(items,data,illustrated)
