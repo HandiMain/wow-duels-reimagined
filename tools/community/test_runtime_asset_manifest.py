@@ -62,7 +62,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
         import xml.etree.ElementTree as ET
         root=ET.parse(ADDON / "Bindings.xml").getroot()
         self.assertEqual(root.tag,"Bindings")
-        self.assertEqual(len(root),14)
+        self.assertEqual(len(root),13)  # Combat Review postponed for initial release
         names=set()
         for binding in root:
             self.assertEqual(binding.tag,"Binding")
@@ -79,6 +79,7 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             expected_call='DuelsReimagined_InvokeBinding("' + name[3:] + ('", keystate)' if name=="DR_WHEEL" else '")')
             self.assertEqual(binding.text.strip(),expected_call)
         self.assertIn("DR_WHEEL",names)
+        self.assertNotIn("DR_REVIEW",names)
         self.assertNotIn("Bindings.xml",(ADDON / "DuelsReimagined.toc").read_text())
         commands=(ADDON / "Core/Commands.lua").read_text()
         for forbidden in ("SetBinding(", "SaveBindings(", "SetOverrideBinding", "EnableKeyboard("):
