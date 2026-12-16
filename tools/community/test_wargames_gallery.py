@@ -132,7 +132,7 @@ class ArenaGalleryTests(unittest.TestCase):
         # These are the EXISTING artwork and interaction owners, not new
         # button images or a second independent hover/press engine.
         self.assertIn('local close=ns.Header.CreateCloseButton(popup)',picker)
-        self.assertIn('function Header.CreateCloseButton(parent)',header)
+        self.assertIn('function Header.CreateCloseButton(parent, modern)',header)
         self.assertIn('return HeaderButton("Close", "Close", "Close dialog", parent, true)',header)
         self.assertIn('local b = CreateFrame("Button", nil, parent or header)',header)
         self.assertIn('Style.Plate(b, name == "Close" and "hall" or "dark"',header)

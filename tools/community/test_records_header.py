@@ -57,7 +57,7 @@ class RecordsHeaderTests(unittest.TestCase):
         self.assertIn('Style.Fill(footer, C.footer)',window)
         self.assertEqual(footer.count('Style.FooterCommandRail(footer)'),1)
         self.assertNotIn('Style.LitBand(footer, C.footer',window)
-        self.assertIn('local mainHeader = parent == nil and not compact',header)
+        self.assertIn('local mainHeader = (parent == nil or modern) and not compact',header)
         self.assertIn('local RECORDS_SELECTED = PLATE_ROOT .. "RecordsSelected.png"',style)
         self.assertEqual(style.count("function Style.RecordsCommandSurface("),1)
         self.assertEqual(style.count("function Style.RecordsCommandButton("),1)

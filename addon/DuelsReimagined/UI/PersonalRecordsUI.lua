@@ -340,6 +340,7 @@ function U.Create(parent,changed,openProfile,design)
         row.desc=Text(row,11,C.text);row.desc:SetWordWrap(true);row.desc:SetText(L(def.description))
         row.value=Text(row,design and 25 or 22,C.pale,"RIGHT");rows[i]=row
     end
+    function viewport.ScrollToTop()Offset(0)end
     function viewport.Reset()selected="All Duels";jumpRival=false;rival.Reset();matchups.Reset();insights.Reset();Offset(0) end
     function viewport.SelectRival(id)
         selected="All Duels";rival.Reset();rival.Select(id);matchups.Reset();jumpRival=true

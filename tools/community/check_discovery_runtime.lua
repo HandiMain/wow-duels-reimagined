@@ -78,7 +78,7 @@ local function check()
     else
         assert(load(code,"discovery","t",env))()
     end
-    local anchors={hall=Frame(Window.frame),review=Frame(Window.frame),achievements=Frame(Window.frame),matchhistory=Frame(Window.frame)}
+    local anchors={profile=Frame(Window.frame),review=Frame(Window.frame),achievements=Frame(Window.frame),matchhistory=Frame(Window.frame)}
     for key,anchor in pairs(anchors)do Feedback.RegisterDiscoveryAnchor(key,anchor)end
     local function Advance()
         local callbacks=pendingTimers;pendingTimers={}
@@ -147,8 +147,8 @@ local function check()
     Close();seen[careerID]=nil;localData.storageReason="unavailable"
     assert(not Open(),"unavailable history must not offer career hint")
     Close();localData.storageReason=nil;assert(Open())
-    anchors.hall:Hide();assert(not HasText("Your duelist journey begins") and not seen[careerID],"hidden anchor retires presentation only")
-    Close();anchors.hall:Show();assert(Open());Event("CINEMATIC_START")
+    anchors.profile:Hide();assert(not HasText("Your duelist journey begins") and not seen[careerID],"hidden anchor retires presentation only")
+    Close();anchors.profile:Show();assert(Open());Event("CINEMATIC_START")
     assert(not HasText("Your duelist journey begins") and not seen[careerID])
     Close()
     seen[careerID]=true

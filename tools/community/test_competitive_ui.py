@@ -183,7 +183,7 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('card:HookScript("OnShow",function()profile:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)',ui)
         self.assertIn('card:HookScript("OnHide",function()profile:UnregisterEvent("PLAYER_SPECIALIZATION_CHANGED")end)',ui)
         self.assertIn('if profileChoice then profileChoice.SetValues(values,profileSeason) end',ui)
-        self.assertIn('if profile and not privateCard then Set(profile.dataCaption,Caption(),nil,"source") end',ui)
+        self.assertIn('if profile and not privateCard and not tournamentCard then Set(profile.dataCaption,Caption(),nil,"source") end',ui)
         self.assertIn('if not CanOpenLocalProfile(id) then return false end\n    EnsureProfileShell()',ui)
 
     def test_public_profile_routes_are_identity_bound(self):

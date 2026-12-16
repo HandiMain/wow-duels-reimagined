@@ -232,7 +232,7 @@ class AccessIconsTests(unittest.TestCase):
         self.assertNotIn("primary = true", n)
         self.assertNotIn("PrimaryRail", n)
         self.assertNotIn("PrimaryRail", c)
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', n)
+        self.assertIn('local primaryKeys = { hall = true, profile = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', n)
         self.assertIn('local lowerRailKeys = {options=true,studio=true}', n)
         self.assertIn('local isPrimary = primaryKeys[section.key] == true or isLower', n)
         self.assertIn('local parent = isPrimary and Window.rail or Window.utility', n)

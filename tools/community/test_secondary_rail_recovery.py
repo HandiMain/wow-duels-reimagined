@@ -34,7 +34,7 @@ class SecondaryRailRecoveryTests(unittest.TestCase):
         self.assertIn('for index, section in ipairs(sections) do', nav)
         for section in ("community", "patchnotes", "options"):
             self.assertIn('{ key = "' + section + '"', nav)
-        self.assertIn('local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', nav)
+        self.assertIn('local primaryKeys = { hall = true, profile = true, leaderboard = true, matchhistory = true, achievements = true, tournaments = true, wargames = true, review = true }', nav)
         self.assertIn('local group=isLower and lowerRailButtons or primaryButtons', nav)
         self.assertIn('group[#group+1]=item', nav)
         self.assertIn('ns.Feedback.RegisterDiscoveryAnchor(section.key,button)', nav)

@@ -59,6 +59,9 @@ local function Has(list,key)for _,v in ipairs(list)do if v==key then return true
 function P.SetTab(tab,sub,rival)
     tab=Has(tabs,tab) and tab or "Overview"
     if selected~=tab and tab=="Career" then career="journey" end
+    if selected~=tab and tab=="Statistics" and not rival and view and view.statistics then
+        view.statistics.ScrollToTop()
+    end
     selected=tab
     if tab=="Career" and sub=="rating" then career="rating" end
     if Has(customTabs,sub) then custom=sub end

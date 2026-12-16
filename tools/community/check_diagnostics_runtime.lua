@@ -480,7 +480,7 @@ do
     local owners={"Client","Settings","Group","DuelDetection","Communication","Presence","OpponentDiscovery","PeerAgreement",
         "ResultConfirmation","MatchLedger","PersonalHistory","CompetitiveStorage","CompetitiveRules","RatingEngine","LeaderboardSync",
         "SyncProtocol","CompetitiveIntegrity","SeasonRules","CompetitiveLifecycle","Style","Motion","Widgets","Window","Search",
-        "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI",
+        "Header","Navigation","Options","AddonStatus","AccessIcons","BlizzardLanding","CompetitivePreview","CompetitiveUI","MyProfile",
         "RuntimeSafety","EventAudit","DuelBoundary","DuelReadiness","DuelPreparation","CombatRecorder","CombatReviewMetrics","BurstReview",
         "DualReview","PublicProfile","ShowdownSession","TournamentSession","TournamentRegistration","Challenges","Achievements",
         "DuelistTitles","DuelistCollections","PersonalRecords","CareerMilestones","Objectives"}
@@ -502,13 +502,17 @@ do
     ns.Achievements.Evaluate=noAction;ns.DuelistTitles.Read=noAction;ns.PersonalRecords.Evaluate=noAction
     ns.Search.Query=noAction;ns.Search.Register=noAction;ns.Search.Open=noAction
     ns.Options.Show=noAction;ns.Options.Refresh=noAction;ns.Navigation.SelectKey=noAction
-    ns.DiagnosticsUI.Open=noAction;ns.Header.CloseSearch=noAction;ns.DuelHUD.Refresh=noAction;ns.OptionsPreview.Create=noAction
+    ns.DiagnosticsUI.Open=noAction;ns.Header.CloseSearch=noAction;ns.DuelHUD.Refresh=noAction;ns.OptionsPreview.Create=noAction;ns.MyProfile.Render=noAction
     local function OwnerCheck()
         for _,row in ipairs(D.Run().rows)do
             if row.id=="Health / Module ownership / load order" then return row.status,row.detail end
         end
     end
     Check(OwnerCheck()=="PASS","all intended shared owners and production gates")
+    ns.MyProfile.Render=nil
+    local profileState,profileDetail=OwnerCheck()
+    Check(profileState=="FAIL" and profileDetail:find("MyProfile.Render",1,true),"missing personal profile renderer fails health")
+    ns.MyProfile.Render=noAction
     local saved=ns.DualReview.Share;ns.DualReview.Share=nil
     Check(OwnerCheck()=="FAIL","missing exchange boundary fails health");ns.DualReview.Share=saved
     ns.Search.Query=nil;ns.Options.Show=nil

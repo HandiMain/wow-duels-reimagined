@@ -53,6 +53,8 @@ local function Hit(parent,fn,wheel)
     b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel)
     return b
 end
+-- Group stateless formatting helpers so Paint captures one shared upvalue.
+local paintHelpers={Name=Name,Rate=Rate,WL=WL,Streak=Streak,DateText=DateText}
 function U.Create(parent,changed,openProfile,wheel,design)
     local f=CreateFrame("Frame",nil,parent)
     local function Surface(p,kind,accent)if design then return design.Surface(p,kind,accent) end;return Panel(p) end
@@ -133,6 +135,7 @@ function U.Create(parent,changed,openProfile,wheel,design)
     function f.Select(id)requested=id;historyPage=1 end
     function f.Paint(d,filter,w)
         local L,F=ns.RivalriesUI.PresentationText,ns.RivalriesUI.PresentationFormat
+        local Name,Rate,WL,Streak,DateText=paintHelpers.Name,paintHelpers.Rate,paintHelpers.WL,paintHelpers.Streak,paintHelpers.DateText
         data=d;model=ns.Rivalries.Evaluate(d,filter)
         local sorted=ns.Rivalries.Sorted(model,sort)
         if requested then
