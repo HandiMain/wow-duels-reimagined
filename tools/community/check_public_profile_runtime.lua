@@ -126,6 +126,21 @@ for _,client in ipairs({"retail","forever"}) do
 end
 assert(not ns.PublicProfile.Snapshot().enabled)
 
+-- The temporary visual rehearsal passes the actual packet validators and
+-- neither touches the live owner nor mutates its supplied appearance.
+for _,kind in ipairs({"retail","forever"}) do
+    local person={guid="Player-7-ABCD",fullName=kind=="retail" and "Example-Realm" or "Example Player"}
+    local model={title="first",background="bronze",border="bronze",effect="none",pins={"first"},stats={wins=1,losses=0,unknown=0}}
+    local snapshot=assert(ns.PublicProfile.NewInspectionPreview(person,model,kind,"Realm"))
+    assert(snapshot.profile.peer.guid==person.guid and snapshot.profile.appearance.pins[1]=="first")
+    assert(snapshot.profile.stats.wins==12 and snapshot.profile.stats.total==21 and snapshot.profile.stats.details.fastest==18)
+    assert(snapshot.profile.rating==nil and snapshot.profile.history==nil and model.stats.wins==1)
+    assert(not ns.PublicProfile.Snapshot().enabled and not ns.PublicProfile.HasCached(person.guid))
+    model.background="invalid"
+    assert(not ns.PublicProfile.NewInspectionPreview(person,model,kind,"Realm"))
+end
+print("Inspection preview isolated protocol mock: PASS")
+
 -- Integration across the shipped transport, identity reader, discovery
 -- normalization, catalogue and profile owner. Blizzard APIs remain mocked;
 -- fixture history is not a real observation and never enters SavedVariables.

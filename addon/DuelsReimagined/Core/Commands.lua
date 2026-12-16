@@ -3,10 +3,10 @@ local L=ns.Localization and ns.Localization.Text or function(s)return s or "" en
 -- One public command catalogue supplies both dispatch and chat help.
 -- Only registered player commands are dispatched.
 local commands, ordered = {}, {}
-local function Register(name, group, description, action, available)
+local function Register(name, group, description, action, available, hidden)
     assert(not commands[name], "Duplicate slash command")
     local entry={name=name,group=group,description=description,action=action,available=available}
-    commands[name]=entry;ordered[#ordered+1]=entry
+    commands[name]=entry;if not hidden then ordered[#ordered+1]=entry end
 end
 local function Chat(line)
     if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
@@ -92,6 +92,12 @@ Register("hall","Competition","Open the Hall.",Page("hall","overview"))
 Register("profile","Competition","Open your Duelist Profile.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell(L("Your profile is unavailable right now.")) end
 end)
+-- Temporary hidden visual rehearsal; normal public inspection remains unchanged.
+Register("inspect test","Competition",nil,function()
+    if SafeOpen() and EnsureWindow() then
+        if not ns.CompetitiveUI.OpenInspectionPreview or not ns.CompetitiveUI.OpenInspectionPreview() then Tell(L("Preview unavailable")) end
+    end
+end,nil,true)
 Register("titles","Competition","Browse your Duelist Titles.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyTitles() then Tell(L("Your titles are unavailable right now.")) end
 end)

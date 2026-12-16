@@ -1081,6 +1081,11 @@ local privateCard,privateUnsubscribe,privateExpiry
 local privateTournament,privateWaiting,privateCached
 local function ClearPrivateCard()
     privateCard=nil;privateTournament=nil;privateWaiting=nil;privateCached=nil
+    if card and card.inspectionPreview then
+        card.inspectionPreview=nil
+        card:UnregisterEvent("PLAYER_REGEN_DISABLED");card:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        card:SetScript("OnEvent",nil)
+    end
     if privateUnsubscribe then privateUnsubscribe();privateUnsubscribe=nil end
     if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
 end
@@ -1521,7 +1526,8 @@ function profile.Render()
     local shared
     if privateCard then
         local snapshot
-        if privateCached then snapshot=ns.PublicProfile.Cached(privateCard) or {}
+        if card.inspectionPreview then snapshot=card.inspectionPreview
+        elseif privateCached then snapshot=ns.PublicProfile.Cached(privateCard) or {}
         else snapshot=ns.PublicProfile.Snapshot() end
         shared=snapshot.profile
         if not shared or shared.peer.guid~=privateCard then
@@ -1560,7 +1566,7 @@ function profile.Render()
     -- Shared appearance is deliberately not joined to competitive data.
     -- The empty display projection below is not a storage or replay record.
     local d=shared and {scope="PUBLIC_PROFILE",current=0,identities={}} or Data();if not d then return end
-    Set(profile.dataCaption,privateCached and "CACHED • NOT LIVE" or shared and "SHARED PROFILE • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data",nil,"source")
+    Set(profile.dataCaption,card.inspectionPreview and "LOCAL TEST" or privateCached and "CACHED • NOT LIVE" or shared and "SHARED PROFILE • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data",nil,"source")
     local w,h=profile:GetWidth(),profile:GetHeight()
     local own=profileId~=nil and profileId==d.me
     local p=d.current>0 and d.view.Profile(profileId,profileSeason) or nil
@@ -1573,7 +1579,7 @@ function profile.Render()
     end
     v=v or (d.identities and d.identities[profileId]) or U.RetainedProfileIdentity(profileId)
     if shared then
-        local observed=not privateCached and ns.Group.ReadCompetitiveIdentity and ns.Group.ReadCompetitiveIdentity("target")
+        local observed=not privateCached and ns.Group.ReadCompetitiveIdentity and ns.Group.ReadCompetitiveIdentity(card.inspectionPreview and "player" or "target")
         v=observed and observed.guid==shared.peer.guid and observed or {name=shared.peer.route,fullName=shared.peer.route}
     end
     -- The private records and challenge panes render their own evidence.
@@ -1729,9 +1735,9 @@ function profile.Render()
     if profileTabs.active=="Statistics" and not own then
         local localHistory=Data()
         if shared and not localHistory and ns.CompetitivePreview and ns.CompetitivePreview.Local then localHistory=ns.CompetitivePreview.Local() end
-        local model=ns.Rivalries.HistoryTogether(localHistory,profileId)
+        local model=ns.Rivalries.HistoryTogether(not card.inspectionPreview and localHistory or nil,profileId)
         local pane=profileView.EnsureTogether()
-        local source=shared and (shared.stats and "Peer-reported totals • Not verified" or "No totals shared") or hasProfile and "Available ranked data • Locally observed" or "Player statistics unavailable"
+        local source=card.inspectionPreview and "LOCAL TEST" or shared and (shared.stats and "Peer-reported totals • Not verified" or "No totals shared") or hasProfile and "Available ranked data • Locally observed" or "Player statistics unavailable"
         Place(pane,profile,0,statY,w,math.max(1,h-statY-8));pane:Show()
         pane.Paint(profileId,known and stat or {},source,model,w)
         return
@@ -1908,13 +1914,20 @@ local function ValidReceipt(snapshot,expectedId)
         and shared.peer and (expectedId==nil or shared.peer.guid==expectedId)
         and snapshot.remaining and snapshot.remaining>0 and shared or nil
 end
-local function ShowPrivate(owner,id,snapshot,waiting)
+local function ShowPrivate(owner,id,snapshot,waiting,inspectionPreview)
     EnsureProfileShell()
     if card:IsShown() then card:Hide() end
     W.CloseChoices();tournamentCard=nil
     profileId=id;privateCard=id;privateWaiting=waiting;privateCached=snapshot.cached==true;profileTabs.active="Overview"
     local width,height=UIParent:GetWidth(),UIParent:GetHeight()
     card:SetScale(math.max(.4,math.min(1,(width-24)/800,(height-24)/590)))
+    if inspectionPreview then
+        card.inspectionPreview=snapshot
+        card:RegisterEvent("PLAYER_REGEN_DISABLED");card:RegisterEvent("PLAYER_ENTERING_WORLD")
+        card:SetScript("OnEvent",function(self)self:Hide()end)
+        profile:Show();card:Show();card:Raise();profile.Render()
+        return card:IsShown()
+    end
     local function Update(nextSnapshot)
         if privateCard~=id or not card:IsShown() then return end
         if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
@@ -1955,6 +1968,14 @@ local function ShowPrivate(owner,id,snapshot,waiting)
     profile:Show();card:Show();card:Raise()
     Update(snapshot)
     return card:IsShown()
+end
+function U.OpenInspectionPreview()
+    local owner=ns.PublicProfile
+    if not owner or not owner.InspectionPreview then return false end
+    local snapshot=owner.InspectionPreview()
+    local shared=snapshot and ValidReceipt(snapshot)
+    if not shared then return false end
+    return ShowPrivate(nil,shared.peer.guid,snapshot,false,true)
 end
 function U.OpenPrivateProfile(expectedId)
     local owner=ns.PublicProfile

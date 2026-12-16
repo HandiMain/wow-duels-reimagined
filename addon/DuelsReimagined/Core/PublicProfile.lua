@@ -339,6 +339,41 @@ local function ReadProfile()
     end)
     return ok and result or nil
 end
+-- Temporary design rehearsal. Both endpoints are private in-memory instances
+-- of the real protocol; no live owner, transport, cache or evidence is used.
+function P.NewInspectionPreview(identity,model,kind,home)
+    if type(identity)~="table" or not Guid(identity.guid) or type(identity.fullName)~="string"
+        or type(model)~="table" or (kind~="retail" and kind~="forever") then return nil end
+    local peer=Copy(identity)
+    if kind=="retail" and not peer.fullName:find("-",1,true) then
+        if type(home)~="string" or home=="" then return nil end
+        peer.fullName=peer.fullName.."-"..home
+    end
+    local viewer={guid="Player-0-00000000",fullName=kind=="retail" and "DuelistPreview-Preview" or "Duelist Preview"}
+    local normalize=ns.OpponentDiscovery.NormalizeSender
+    if peer.guid==viewer.guid or normalize(peer.fullName)==normalize(viewer.fullName) then return nil end
+    local sample=Copy(model)
+    sample.stats={wins=12,losses=8,unknown=1}
+    sample.details={signedStreak=-2,bestStreak=4,worstStreak=3,averageDuration=72,fastest=18,longest=120,dailyWins=6,dailyDuels=9,rival=4,days=3}
+    local a,b
+    local function Endpoint(me,target,send,read)
+        return Build({kind=kind,prefix="preview",now=function()return 100 end,
+            home=function()return home end,identity=function(unit)return unit=="player" and me or target end,
+            normalize=normalize,available=function()return true end,read=read,send=send})
+    end
+    a=Endpoint(viewer,peer,function(body) b.Receive(body,viewer.fullName);return true end)
+    b=Endpoint(peer,viewer,function(body) a.Receive(body,peer.fullName);return true end,function()return sample end)
+    if not a.RequestFor(peer.guid) then return nil end
+    local snapshot=a.Snapshot()
+    a.Stop();b.Stop()
+    return snapshot.state=="received" and snapshot.profile and snapshot or nil
+end
+function P.InspectionPreview()
+    if Call(InCombatLockdown)~=false then return nil end
+    local identity=Call(ns.Group.ReadPlayerIdentity,"player")
+    local model=ReadProfile()
+    return P.NewInspectionPreview(identity,model,ns.Client.Kind(),Call(GetNormalizedRealmName))
+end
 local function Available()
     return ns.CompetitivePreview and not ns.CompetitivePreview.IsActive()
         and Call(InCombatLockdown)==false and ns.Communication.IsAvailable()==true

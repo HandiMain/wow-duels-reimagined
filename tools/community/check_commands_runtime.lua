@@ -18,6 +18,7 @@ for _,id in ipairs({"page:options:options","page:addonstatus:status","page:hall:
     "setting:duelCountdownVisual","setting:notificationEnabled","setting:duelCountdownSoundPack"}) do Item(id) end
 ns.PatchNotesData={{key="latest"}}
 ns.CompetitiveUI={OpenMyProfile=function()actions[#actions+1]="profile";return true end,
+    OpenInspectionPreview=function()actions[#actions+1]="inspect test";return true end,
     OpenMyTitles=function()actions[#actions+1]="titles";return true end,
     OpenMyCollections=function()actions[#actions+1]="collections";return true end}
 ns.DiagnosticsUI={Open=function()actions[#actions+1]="diagnostics" end}
@@ -111,6 +112,14 @@ local profileBody=profileSource:read("*a");profileSource:close()
 for _,marker in ipairs({"PreviewHistoryTogether","previewTogether","sample-first","sample-last"}) do
     assert(not profileBody:find(marker,1,true),"Retired installed profile fixture: "..marker)
 end
+
+-- Temporary hidden inspection rehearsal, with the normal combat/edit gate.
+assert(not help:find("/duels inspect test",1,true))
+run("inspect test");assert(shown and Last()=="inspect test")
+run("");assert(not shown)
+local beforeInspection=#actions
+combat=true;run("inspect test");assert(not shown and #actions==beforeInspection);combat=false
+editing=true;run("inspect test");assert(not shown and #actions==beforeInspection);editing=false
 
 -- Execute native declarations through the actual shared command owner.
 local f=assert(io.open("addon/DuelsReimagined/Bindings.xml","r"))
