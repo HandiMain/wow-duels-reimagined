@@ -111,7 +111,6 @@ for token, code in pairs(duelHall) do Style.color[token] = Hex(code) end
 local C = Style.color
 local colorTextures, fontStrings, pixelEdges = {}, {}, {}
 local activeThemeFont
-local themeApplied=false
 -- Shared bounded-label measurement; no permanent OnUpdate or duplicate font engine.
 -- Restricted text can produce a secret width even from ordinary font APIs.
 -- Check before EVERY comparison or arithmetic, and fail closed on refusal.
@@ -196,6 +195,7 @@ local function RegisterTexture(region, color, mode)
 end
 
 local function RegisterFont(label, size, color, outline, role)
+    if ns.Fonts and ns.Fonts.OwnEditBox and not ns.Fonts.OwnEditBox(label) then return end
     local token
     for name, value in pairs(C) do if value == color then token = name; break end end
     local entry = {
@@ -204,7 +204,7 @@ local function RegisterFont(label, size, color, outline, role)
     fontStrings[#fontStrings+1] = entry
     -- Deferred windows/tabs may be created long after the active theme has
     -- been selected. Inherit it now, without repainting every other label.
-    if themeApplied and Style.RefreshFontEntry then Style.RefreshFontEntry(entry) end
+    if Style.RefreshFontEntry then Style.RefreshFontEntry(entry) end
 end
 
 function Style.Fill(parent, color, layer)
@@ -855,9 +855,7 @@ function Style.ResizeText(label,size)
     for _,entry in ipairs(fontStrings) do
         if entry.label==label then
             entry.size=size
-            local face,_,flags=label:GetFont()
-            local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
-            if face then label:SetFont(face,size*scale,flags or "") end
+            Style.RefreshFontEntry(entry,true)
             return
         end
     end
@@ -865,8 +863,7 @@ end
 
 function Style.Text(parent, value, size, color, outline, role)
     local label = parent:CreateFontString(nil, "OVERLAY")
-    local defaultPath = role == "display" and "Fonts\\MORPHEUS.TTF" or
-        (STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF")
+    local defaultPath = activeThemeFont or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     if not label:SetFont(defaultPath, size or 14, outline and "OUTLINE" or "") then
         label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",
             size or 14, outline and "OUTLINE" or "")
@@ -891,10 +888,7 @@ function Style.ConstrainText(label,width,height,minimum,wrap)
             if old and old.width==fitWidth and old.height==fitHeight and old.minimum==(minimum or 8) and old.wrap==(wrap==true) then return end
             entry.fit={width=fitWidth,height=fitHeight,minimum=minimum or 8,wrap=wrap==true}
             local function Refit()
-                local path,_,flags=label:GetFont()
-                local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
-                if path then label:SetFont(path,entry.size*scale,flags or "") end
-                FitLabelFont(entry)
+                Style.RefreshFontEntry(entry,true)
             end
             -- A responsive header may update bounds repeatedly. Install
             -- only one SetText hook and restore the preferred size on reflow.
@@ -926,10 +920,7 @@ function Style.ConstrainButtonLabel(button, label, left, right, minimum, refitOn
                 minimum=minimum or 9 }
             FitLabelFont(entry)
             local function Refit()
-                local path, _, flags = label:GetFont()
-                local scale = ns.Settings and ns.Settings.Get("fontScale") or 1
-                if path then label:SetFont(path, entry.size * scale, flags or "") end
-                FitLabelFont(entry)
+                Style.RefreshFontEntry(entry,true)
             end
             button:HookScript("OnSizeChanged", Refit)
             if refitOnText and type(hooksecurefunc)=="function" then
@@ -1521,7 +1512,7 @@ do
         end
         local selected,hover=Relief(0),Relief(1,true)
         local divider=surface:CreateTexture(nil,"ARTWORK",nil,-1)
-        divider:SetColorTexture(.47,.32,.21,.56)
+        divider:SetColorTexture(.47,.32,.21,.27)
         divider:SetPoint("BOTTOMLEFT",surface,"BOTTOMLEFT",9,0)
         divider:SetPoint("BOTTOMRIGHT",surface,"BOTTOMRIGHT",-9,0)
         divider:SetHeight(1)
@@ -1570,7 +1561,7 @@ do
                 end
             end
         end
-        local label=Style.Text(surface,string.upper(caption),14,C.tabMuted,true,"display")
+        local label=Style.Text(surface,caption,14,C.tabMuted,false)
         label:SetJustifyH("LEFT")
         label:SetWordWrap(false)
         local function Layout()
@@ -1584,7 +1575,7 @@ do
             icon:SetSize(sourceW*scale,sourceH*scale)
             icon:SetPoint("CENTER",surface,"LEFT",w*.195,0)
             if studioSweep then studioSweep:SetWidth(math.max(1,math.min(48,w*.24))) end
-            local inset=w*.36
+            local inset=w*.32
             local tw,th=math.max(1,w-inset-8),math.max(1,h-8)
             label:ClearAllPoints()
             label:SetPoint("LEFT",surface,"LEFT",inset,0)
@@ -1765,7 +1756,7 @@ function Style.MenuButton(button,key,caption,opts)
             button:HookScript("OnEnable",function() selectionLight(selected:GetAlpha()) end)
         end
     end
-    local label=Style.Text(surface,primary and string.upper(caption) or caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
+    local label=Style.Text(surface,caption,opts.labelSize or (primary and 17 or opts.danger and 14 or 12),
         opts.labelColor or (primary and C.tabMuted or C.footerText),opts.outline~=false)
     label:SetJustifyH((primary or opts.textOnly) and "CENTER" or "LEFT")
     if opts.textOnly then icon:Hide() end
@@ -2245,16 +2236,15 @@ function Style.ApplyTheme(fontPath)
         entry.region:SetAlpha(opacity)
     end
     activeThemeFont=fontPath
-    themeApplied=true
     for _,entry in ipairs(fontStrings) do Style.RefreshFontEntry(entry) end
 end
 
 -- Lazy windows may be built after the last theme repaint. Reuse the resolved
 -- face and the same sizing/outline policy without repainting unrelated pages.
-function Style.RefreshFontEntry(entry)
+function Style.RefreshFontEntry(entry,keepColor)
     local fs=entry.label
     local fontPath = activeThemeFont
-    local path = fontPath or (entry.role == "display" and "Fonts\\MORPHEUS.TTF")
+    local path = fontPath or (ns.Fonts and ns.Fonts.GetInterfacePath and ns.Fonts.GetInterfacePath())
         or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
     local mode = ns.Settings and ns.Settings.Get("fontOutline") or "default"
@@ -2266,7 +2256,7 @@ function Style.RefreshFontEntry(entry)
     if not fs:SetFont(path,size,outline) then
         fs:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size,outline)
     end
-    if entry.token then fs:SetTextColor(unpack(C[entry.token])) end
+    if entry.token and not keepColor then fs:SetTextColor(unpack(C[entry.token])) end
     FitLabelFont(entry)
 end
 -- A pooled label can switch presentation without duplicate font registrations.
@@ -2275,7 +2265,7 @@ function Style.SetRegisteredFontSize(region,size)
         if entry.label==region then
             if entry.size~=size then
                 entry.size=size
-                Style.RefreshFontEntry(entry)
+                Style.RefreshFontEntry(entry,true)
             end
             return true
         end

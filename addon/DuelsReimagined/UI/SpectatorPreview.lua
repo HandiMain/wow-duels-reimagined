@@ -42,12 +42,7 @@ local function ClassTexture(texture,class)
 end
 local function Label(parent,text,size,clr)
     local l=Style.Text(parent,text,size,clr or C.text,true)
-    -- Match the native broadcast's game typography in the isolated
-    -- rehearsal; do not change any live commentator font object.
-    if l.SetFont and l.GetFont then
-        local _,actual=l:GetFont()
-        l:SetFont("Fonts\\FRIZQT__.TTF",actual or size,"OUTLINE")
-    end
+    -- Rehearsal labels are addon-owned; native live Commentator remains untouched.
     l:SetJustifyH("CENTER");return l
 end
 local function Bar(parent,w,h,r,g,b)
@@ -145,11 +140,6 @@ local function Row(parent,side,index)
     row.Name:SetPoint("BOTTOM"..outer,bars,"TOP"..outer,40*dir,-10)
     row.Name:SetWidth(176);row.Name:SetJustifyH(outer)
     Style.ConstrainText(row.Name,141,25,11,false)
-    -- Use a native readable name font, not the scoreboard display face.
-    if row.Name.SetFont then
-        local nameFont=ns.Fonts and ns.Fonts.Resolve("builtin:Arial Narrow") or STANDARD_TEXT_FONT
-        if nameFont then row.Name:SetFont(nameFont,19,"OUTLINE") end
-    end
     row.death=Label(row,"",18,C.muted);row.death:SetPoint("CENTER",row.health)
     row.trinket=Spell(row,42292,42,true)
     row.trinket:SetPoint("CENTER",circle,"BOTTOM"..(left and "RIGHT" or "LEFT"),-30*dir,21)

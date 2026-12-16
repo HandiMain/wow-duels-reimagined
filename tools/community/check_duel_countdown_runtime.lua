@@ -349,14 +349,21 @@ local missing=false
 for _,choice in ipairs(ns.Fonts.GetChoices(prefs.duelCountdownFont,true)) do
     if choice.key=="lsm:Shared Face" then missing=choice.label:find("unavailable",1,true)~=nil end
 end
-assert(missing and V.Preview() and front.font=="Fonts\\MORPHEUS.TTF")
+assert(missing and V.Preview() and front.font=="Fonts\\SKURRI.TTF")
 V.Refresh()
 available=true;prefs.duelCountdownFont="lsm:Bad Font"
-assert(V.Preview() and front.font=="Fonts\\MORPHEUS.TTF");V.Refresh()
+assert(V.Preview() and front.font=="Fonts\\SKURRI.TTF");V.Refresh()
 prefs.duelCountdownFont="builtin:Skurri"
 assert(V.Preview() and front.font=="Fonts\\SKURRI.TTF");V.Refresh()
 assert(#frames==count and not ns.Motion.GetRuntimeState().driver)
-print("Countdown font: PASS (independent selection, shared discovery, missing/rejected media fallback, no theme override)")
+prefs.duelCountdownFont="default"
+prefs.fontChoice="builtin:Arial Narrow"
+assert(V.Preview() and front.font=="Fonts\\ARIALN.TTF","default follows global selection");V.Refresh()
+ns.Theme={GetMatchedFont=function()return "ellesmere-face" end}
+assert(V.Preview() and front.font=="ellesmere-face","default follows matched face");V.Refresh()
+ns.Theme=nil
+prefs.duelCountdownFont="builtin:Skurri"
+print("Countdown font: PASS (explicit override, shared discovery, inherited face, missing/rejected media fallback)")
 
 -- Font sample rows are recycled; a missing/rejected face must never retain
 -- the preceding entry's font. A wide name fits down to the readable floor.
@@ -377,6 +384,32 @@ assert(sample.font=="shared-face" and sample.fontSize==10)
 ns.Fonts.PaintSample(sample,"lsm:Shared Face","Shared Face",16,194)
 assert(sample.fontSize==16)
 print("Font samples: PASS (recycled faces, rejected/missing media, bounded fitting, size restored)")
+-- Detached validation and private font object regression: never alter a
+-- Blizzard shared font merely because an addon input changes appearance.
+local oldCreateFont=CreateFont
+CreateFont=function()
+    local font={}
+    function font:SetFont(path,size,outline)
+        if path=="bad-font" then return false end
+        self.path,self.size,self.outline=path,size,outline;return true
+    end
+    function font:CopyFontObject(other)self.path,self.size=other.path,other.size end
+    return font
+end
+prefs.fontChoice="builtin:Skurri"
+assert(ns.Fonts.ResolveInterface("bad-font")=="Fonts\\SKURRI.TTF")
+assert(ns.Fonts.ResolveInterface("ellesmere-face")=="ellesmere-face")
+local sharedFont={path="chat-face",size=12}
+local box={font=sharedFont,GetObjectType=function()return "EditBox" end}
+function box:GetFontObject()return self.font end
+function box:SetFontObject(value)self.font=value end
+assert(ns.Fonts.OwnEditBox(box) and box.font~=sharedFont)
+local private=box.font
+assert(ns.Fonts.OwnEditBox(box) and box.font==private)
+box.font:SetFont("changed",20,"OUTLINE")
+assert(sharedFont.path=="chat-face" and sharedFont.size==12)
+CreateFont=oldCreateFont
+print("Interface font resolver: PASS (validated provider, manual fallback, private edit box ownership)")
 
 -- Editor uses the actual countdown frame, not a second preview renderer.
 ns.Settings.GetVisualLayout=function() return .5,.5,1 end

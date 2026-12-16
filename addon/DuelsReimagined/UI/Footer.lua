@@ -128,7 +128,6 @@ local linkText = ""
 local copyBox = CreateFrame("EditBox", nil, dialog)
 copyBox:SetSize(378, 32)
 copyBox:SetAutoFocus(false)
-copyBox:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "")
 Style.BindFont(copyBox, 12)
 copyBox:SetTextColor(unpack(C.text))
 copyBox:SetJustifyH("CENTER")

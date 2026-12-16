@@ -252,7 +252,7 @@ function R.New(parent)
     end)
     browse.libraryButton=Button(tools,"Ability library",function()browse.library=not browse.library;Refilter()end)
     browse.coverage=Text(tools,"",11,C.muted)
-    local searchWell=Panel(tools);local search=CreateFrame("EditBox",nil,searchWell);search:SetAutoFocus(false);search:SetFontObject(GameFontHighlightSmall);search:SetMaxLetters(80);search:SetTextInsets(7,7,0,0)
+    local searchWell=Panel(tools);local search=CreateFrame("EditBox",nil,searchWell);search:SetAutoFocus(false);S.BindFont(search,13,false,C.text);search:SetMaxLetters(80);search:SetTextInsets(7,7,0,0)
     local placeholder=Text(searchWell,"Search spells...",12,C.muted);placeholder:SetPoint("LEFT",searchWell,"LEFT",8,0)
     search:SetScript("OnEscapePressed",function(self)self:ClearFocus()end);search:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
     search:SetScript("OnTextChanged",function(self)if changing then return end;query=self:GetText() or "";placeholder:SetShown(query=="" and not self:HasFocus());Refilter()end)
@@ -351,7 +351,7 @@ function R.New(parent)
     end
     local notes=Panel(f);local notesHeading=Text(notes,"Notes (optional)",16,C.pale);local noteWell=Panel(notes)
     local noteScroll=CreateFrame("ScrollFrame",nil,noteWell);noteScroll:EnableMouseWheel(true);if noteScroll.SetClipsChildren then noteScroll:SetClipsChildren(true) end
-    local note=CreateFrame("EditBox",nil,noteScroll);note:SetMultiLine(true);note:SetAutoFocus(false);note:SetFontObject(GameFontHighlightSmall);note:SetMaxLetters(500);note:SetTextInsets(5,5,4,4);note:SetSize(100,300);noteScroll:SetScrollChild(note)
+    local note=CreateFrame("EditBox",nil,noteScroll);note:SetMultiLine(true);note:SetAutoFocus(false);S.BindFont(note,13,false,C.text);note:SetMaxLetters(500);note:SetTextInsets(5,5,4,4);note:SetSize(100,300);noteScroll:SetScrollChild(note)
     local noteStatus=Text(notes,"",11,C.muted);local noteHint=Text(noteWell,"Add a personal note about this duel...",11,C.muted,true);noteHint:SetJustifyV("TOP")
     local function NoteOffset(v)noteScroll:SetVerticalScroll(math.max(0,math.min(math.max(0,note:GetHeight()-noteScroll:GetHeight()),v or 0)))end
     local function NoteWheel(_,d)NoteOffset(noteScroll:GetVerticalScroll()-d*30)end

@@ -319,7 +319,6 @@ ns.Chrome.Sharp(glass)
 
 local input = CreateFrame("EditBox", nil, searchBox)
 input:SetAutoFocus(false)
-input:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 13, "")
 Style.BindFont(input, 13, false, C.headerText)
 input:SetTextColor(unpack(C.headerText))
 input:SetHeight(25)

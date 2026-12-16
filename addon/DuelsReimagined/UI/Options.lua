@@ -382,7 +382,7 @@ local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
 MarkPosition(countdownChoice,countdownCard,-125)
 RegisterOption("duelCountdownStyle","Animation style","Choose a cinematic countdown style","combatvisuals",countdownChoice)
 local countdownFont=Widgets.ChoiceRow(countdownCard,"Countdown font",
-    "Choose a Blizzard or shared font for the countdown only. Interface font matching never overrides it.",
+    "Follow the interface font or choose a separate countdown font.",
     function(key) Settings.Set("duelCountdownFont",key) end,
     function() Settings.Reset("duelCountdownFont") end,false,true)
 MarkPosition(countdownFont,countdownCard,-196)
@@ -791,8 +791,8 @@ do
                 function()return ChoiceLabels(Settings.GetCountdownStyles(context))end)
         end
         if context=="showdown" then Animation() end
-        Choice("visual","duelCountdownFont","Countdown font","Choose a Blizzard or shared font for FIGHT! and the countdown. The cinematic introduction numbers use the matched interface font when available.",
-            function(v)return Fonts.GetChoices(v,true)end,true,false)
+        Choice("visual","duelCountdownFont","Countdown font","Follow the interface font or choose a separate countdown font.",
+            function(v)return Fonts.GetCountdownChoices(v)end,true,false)
         -- Ranked retains its fixed VS entrance; style affects the number
         -- palette and the FIGHT! animation, not portrait choreography.
         if context=="ranked" then
@@ -1315,7 +1315,7 @@ local function RefreshCombatVisuals()
     countdownChoice:SetAvailable(true)
     countdownChoice:SetModified(Settings.IsModified("duelCountdownStyle"))
     countdownChoice.resetIcon:SetVertexColor(unpack(C.gold))
-    countdownFont:SetChoices(Fonts.GetChoices(Settings.Get("duelCountdownFont"),true),Settings.Get("duelCountdownFont"))
+    countdownFont:SetChoices(Fonts.GetCountdownChoices(Settings.Get("duelCountdownFont")),Settings.Get("duelCountdownFont"))
     countdownFont:SetAvailable(true)
     countdownFont:SetModified(Settings.IsModified("duelCountdownFont"))
     countdownFont.resetIcon:SetVertexColor(unpack(C.gold))
@@ -1467,7 +1467,7 @@ function Options.Refresh()
     RefreshCombatVisuals()
     Options.RefreshScopedStudio()
     Options.RefreshNotificationAudio()
-    local matching = ready and Settings.Get("matchFont")
+    local matching = ready and Settings.Get("matchFont") and Theme.GetMatchedFont and Theme.GetMatchedFont()~=nil
     fontChoice:SetChoices(Fonts.GetChoices(), Settings.Get("fontChoice"),
         matching and Tr("Managed by EllesmereUI") or nil)
     fontChoice:SetAvailable(not matching,

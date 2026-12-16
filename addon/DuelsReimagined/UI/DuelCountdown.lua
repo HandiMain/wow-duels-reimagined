@@ -9,6 +9,7 @@ root:SetSize(480,240);root:SetPoint("CENTER",UIParent,"CENTER",0,0)
 root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel countdown",root) end
 local previewLabel=root:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+if ns.Style and ns.Style.BindFont then ns.Style.BindFont(previewLabel,12,false) end
 previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
 previewLabel:SetText("COUNTDOWN PREVIEW");if ns.Localization then ns.Localization.Bind(previewLabel,"COUNTDOWN PREVIEW") end;previewLabel:Hide()
 local animKey={}
@@ -75,8 +76,8 @@ for i=1,12 do
 end
 local glyph=CreateFrame("Frame",nil,root)
 glyph:SetSize(440,200);glyph:SetPoint("CENTER",root,"CENTER");glyph:EnableMouse(false)
--- Display artwork uses Blizzard's fantasy font; Options controls remain
--- configurable. Layered real glyphs, not a flattened movie or text image.
+-- Layered real glyphs follow the interface font unless the player selects
+-- a separate countdown face. No flattened text or forced decorative font.
 local layers={}
 local gold={{.19,.075,.025},{.33,.14,.045},{.53,.25,.075},{.76,.42,.16},{1,.81,.45}}
 for i=1,5 do
@@ -91,30 +92,28 @@ front:SetShadowColor(.27,.095,.015,1);front:SetShadowOffset(1,-2)
 
 local function Font(value,compact,context)
     local size=value=="FIGHT!" and 100 or compact and 100 or 156
-    -- Ordinary countdown styles retain their explicit font preference.
-    -- The integrated Showdown number follows the active appearance match.
-    local key=Settings.GetCountdown(context,"duelCountdownFont") or "builtin:Morpheus"
-    local original="Fonts\\MORPHEUS.TTF"
-    local matched=compact and ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont()
-    local path=matched or ns.Fonts.Resolve(key) or original
+    local key=Settings.GetCountdown(context,"duelCountdownFont") or "default"
+    local path=ns.Fonts.GetCountdownPath(key,compact)
+    local mode=Settings.Get("fontOutline")
+    local outline=mode=="none" and "" or mode=="thick" and "THICKOUTLINE" or "OUTLINE"
+    size=size*(Settings.Get("fontScale") or 1)
     local function Apply(face,pt)
         for _,f in ipairs(layers) do
-            local ok,result=pcall(f.SetFont,f,face,pt,"OUTLINE")
+            local ok,result=pcall(f.SetFont,f,face,pt,outline)
             if not ok or not result then return false end
         end
         return true
     end
     if not Apply(path,size) then
-        path=ns.Fonts.Resolve(key) or original
-        if not Apply(path,size) then path=original
+        path=ns.Fonts.GetInterfacePath()
+        if not Apply(path,size) then path=ns.Fonts.DefaultPath()
             if not Apply(path,size) then path="Fonts\\FRIZQT__.TTF";Apply(path,size) end
         end
     end
     local display=value=="FIGHT!" and Tr("FIGHT!") or value
     for _,f in ipairs(layers) do f:SetText(display) end
-    -- Preserve the approved Morpheus dimensions. Exceptionally wide
-    -- alternate fonts fit within the original 440-unit lettering region.
-    if path~=original or display~=value then
+    -- Every selected face fits inside the original lettering region.
+    do
         local width=Read(front.GetStringWidth,front)
         if type(width)=="number" and width>420 and width<math.huge then
             Apply(path,math.max(12,math.floor(size*420/width)))
@@ -310,7 +309,8 @@ function V.CreateEmbeddedGlyph(parent)
     frame:SetSize(480,240);frame:EnableMouse(false)
     local renderer=NewGlyphRenderer(frame)
     local title=frame:CreateFontString(nil,"OVERLAY")
-    title:SetFont("Fonts\\MORPHEUS.TTF",23,"OUTLINE")
+    if ns.Style and ns.Style.BindFont then ns.Style.BindFont(title,23,true)
+    else title:SetFont(ns.Fonts.GetInterfacePath(),23,"OUTLINE") end
     title:SetPoint("TOP",frame,"TOP",0,-5);title:SetTextColor(1,.76,.35)
     local emblem=frame:CreateTexture(nil,"OVERLAY")
     emblem:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png")
@@ -318,9 +318,14 @@ function V.CreateEmbeddedGlyph(parent)
     emblem:SetSize(40,40);emblem:SetPoint("BOTTOM",title,"TOP",0,2)
     renderer.SetShowdown(emblem,title)
     local previousStyle,previousValue,previousFont,previousMotion,previousConfig,previousContext
+    local function FontKey(context,compact)
+        return table.concat({Settings.GetCountdown(context,"duelCountdownFont") or "default",
+            ns.Fonts.GetInterfacePath(),tostring(Settings.Get("fontScale")),tostring(Settings.Get("fontOutline")),
+            tostring(ns.Fonts.Revision or 0),tostring(compact)},"|")
+    end
     function frame.Paint(style,value,progress,showdown,config,context)
         context=context or (showdown and "showdown" or "countdown")
-        local font,reduced=Settings.GetCountdown(context,"duelCountdownFont"),Settings.Get("reduceMotion")
+        local font,reduced=FontKey(context,false),Settings.Get("reduceMotion")
         if style~=previousStyle or value~=previousValue or font~=previousFont or reduced~=previousMotion or config~=previousConfig or context~=previousContext then
             renderer.Font(value,false,context);renderer.ResetLayers(style,value,config,context)
             previousStyle,previousValue,previousFont,previousMotion,previousConfig,previousContext=style,value,font,reduced,config,context
@@ -607,12 +612,10 @@ local function BuildVersus()
     local f=CreateFrame("Frame",name,root)
     f:SetSize(1000,460);f:SetPoint("CENTER",root,"CENTER",0,38)
     f:EnableMouse(false);f:Hide()
-    local function Text(parent,value,size,x,y,w,height,color,font)
+    local function Text(parent,value,size,x,y,w,height,color)
         local label=parent:CreateFontString(nil,"OVERLAY")
-        label:SetFont(font or "Fonts\\FRIZQT__.TTF",size,"")
-        if ns.Style and ns.Style.BindFont then
-            ns.Style.BindFont(label,size,false,color,font=="Fonts\\MORPHEUS.TTF" and "display" or nil)
-        end
+        if ns.Style and ns.Style.BindFont then ns.Style.BindFont(label,size,false,color)
+        else label:SetFont(ns.Fonts.GetInterfacePath(),size,"") end
         if ns.Localization then ns.Localization.Bind(label,value) else label:SetText(value) end
         label:SetTextColor(unpack(color or {1,.86,.64}))
         label:SetShadowColor(0,0,0,.96);label:SetShadowOffset(1,-1)
@@ -645,11 +648,11 @@ local function BuildVersus()
     -- Blizzard's UI; the game world and action controls remain available.
     f.backdrop=Texture(f,"BACKGROUND",VS_BACKDROP,1260,610,0,-12)
     f.backdrop:SetBlendMode("BLEND")
-    local title=Text(f,"",22,0,183,400,29,{1,.88,.62},"Fonts\\MORPHEUS.TTF")
+    local title=Text(f,"",22,0,183,400,29,{1,.88,.62})
     local subtitle=Text(f,"",12,0,145,410,19,{.93,.80,.58})
     f.titleRule=Finish(f,"ARTWORK",1,330,32,0,164)
     f.titleRule:SetAlpha(.88)
-    local detail=Text(f,"",11,0,-183,400,17,{.85,.78,.62},"Fonts\\ARIALN.TTF")
+    local detail=Text(f,"",11,0,-183,400,17,{.85,.78,.62})
     f.title,f.subtitle,f.detail=title,subtitle,detail
     local swords=Texture(f,"ARTWORK",VS_EMBLEMS,38,38,0,216)
     swords:SetTexCoord(.5/512,127.5/512,.5/512,127.5/512)
@@ -672,7 +675,7 @@ local function BuildVersus()
         tex:SetTexCoord(i==1 and 0 or .5,i==1 and .5 or 1,0,1)
         tex:SetBlendMode("ADD");f.halves[i]=tex
     end
-    local vsText=Text(center,"VS",76,0,18,150,100,{1,.77,.40},"Fonts\\MORPHEUS.TTF")
+    local vsText=Text(center,"VS",76,0,18,150,100,{1,.77,.40})
     local logo=Texture(center,"ARTWORK","Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownVS.png",158,158,0,18,2)
     local loaded=logo:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ShowdownVS.png")
     vsText:SetShown(loaded==false);logo:SetShown(loaded~=false)
@@ -737,12 +740,12 @@ local function BuildVersus()
         local lowerGlint=Finish(plate,"ARTWORK",3,74,16,direction*96,-65,2)
         local icon=plate:CreateTexture(nil,"OVERLAY")
         icon:SetSize(32,32);icon:SetPoint("CENTER",plate,"CENTER",direction*113,43)
-        local name=Text(plate,"",30,-direction*10,44,260,36,{1,.89,.64},"Fonts\\MORPHEUS.TTF")
-        local class=Text(plate,"",16,0,14,230,21,{.88,.80,.64},"Fonts\\FRIZQT__.TTF")
+        local name=Text(plate,"",30,-direction*10,44,260,36,{1,.89,.64})
+        local class=Text(plate,"",16,0,14,230,21,{.88,.80,.64})
         local line=Soft(plate,"BORDER",205,2,0,-1,.78,.54,.27,.68)
         local rankLine=Soft(plate,"BORDER",160,2,10,-32,.78,.54,.27,.54)
-        local rating=Text(plate,"",21,15,-18,180,25,{1,.82,.46},"Fonts\\FRIZQT__.TTF")
-        local rankLabel=Text(plate,"",16,20,-47,180,21,{.95,.84,.59},"Fonts\\FRIZQT__.TTF")
+        local rating=Text(plate,"",21,15,-18,180,25,{1,.82,.46})
+        local rankLabel=Text(plate,"",16,20,-47,180,21,{.95,.84,.59})
         local badge
         if ns.CompetitiveUI and ns.CompetitiveUI.CreateRankEmblem then
             badge=ns.CompetitiveUI.CreateRankEmblem(plate,47,false)
@@ -974,7 +977,9 @@ function V.CreateEmbeddedRanked(parent)
                 numberRenderer=NewGlyphRenderer(numberHost)
             end
             numberHost:Show()
-            local font,motion=(visible and ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont()) or Settings.GetCountdown(context,"duelCountdownFont"),Settings.Get("reduceMotion")
+            local font,motion=table.concat({Settings.GetCountdown(context,"duelCountdownFont") or "default",
+                ns.Fonts.GetInterfacePath(),tostring(Settings.Get("fontScale")),tostring(Settings.Get("fontOutline")),
+                tostring(ns.Fonts.Revision or 0),tostring(visible)},"|"),Settings.Get("reduceMotion")
             if value~=lastValue or style~=lastStyle or config~=lastConfig or font~=lastFont or motion~=lastMotion or context~=lastContext then
                 numberRenderer.Font(value,visible,context);numberRenderer.ResetLayers(visible and "showdownArcane" or style or "impact",value,config,context)
                 lastValue,lastStyle,lastConfig,lastFont,lastMotion,lastContext=value,style,config,font,motion,context
@@ -1248,7 +1253,8 @@ end
 SetupShowdown=function(round)
     if not showdownTitle then
         showdownTitle=root:CreateFontString(nil,"OVERLAY")
-        showdownTitle:SetFont("Fonts\\MORPHEUS.TTF",23,"OUTLINE")
+        if ns.Style and ns.Style.BindFont then ns.Style.BindFont(showdownTitle,23,true)
+        else showdownTitle:SetFont(ns.Fonts.GetInterfacePath(),23,"OUTLINE") end
         showdownTitle:SetPoint("TOP",root,"TOP",0,-5);showdownTitle:SetTextColor(1,.76,.35)
         showdownEmblem=root:CreateTexture(nil,"OVERLAY")
         showdownEmblem:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png")

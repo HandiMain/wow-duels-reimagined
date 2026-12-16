@@ -122,13 +122,9 @@ function H.New(parent,callbacks)
         local box=CreateFrame("EditBox",nil,housing)
         box:SetAllPoints(housing)
         box:SetAutoFocus(false);box:SetMultiLine(false);box:SetMaxLetters(limit)
-        local fontPath,fontSize,flags=label:GetFont()
-        local scale=ns.Settings and ns.Settings.Get("fontScale") or 1
-        if not box:SetFont(fontPath or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",18*scale,flags or "") then
-            box:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",18*scale,"")
-        end
+        S.BindFont(box,18,false,C.text)
         box:SetTextColor(unpack(C.text));box:SetJustifyH("LEFT")
-        box:SetTextInsets(9,9,0,0);S.BindFont(box,18,false,C.text)
+        box:SetTextInsets(9,9,0,0)
         box:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
         box:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
         box:SetScript("OnHide",function(self)self:ClearFocus()end)

@@ -1159,6 +1159,11 @@ function E.OpenFallback()
         scroll:SetPoint("TOPLEFT",16,-48);scroll:SetPoint("BOTTOMRIGHT",-32,50)
         local box=CreateFrame("EditBox",nil,scroll);box:SetMultiLine(true);box:SetAutoFocus(false)
         box:SetFontObject(ChatFontNormal);box:SetWidth(570);box:SetHeight(320)
+        -- The emergency copy surface must also work if Style failed to load.
+        if ns.Style and ns.Style.BindFont then
+            pcall(ns.Style.BindFont,title,18,false)
+            pcall(ns.Style.BindFont,box,13,false)
+        end
         scroll:SetScrollChild(box)
         box:SetScript("OnEscapePressed",function()f:Hide()end)
         local select=CreateFrame("Button",nil,f,"UIPanelButtonTemplate");select:SetSize(190,26);select:SetPoint("BOTTOMLEFT",16,12);select:SetText("Select report (Ctrl+C)")

@@ -44,13 +44,11 @@ SourceImage("LandingArenaWordmark.png", 173, 86.5, 277, 26)
 SourceImage("LandingArenaRule.png", 190, 120, 245.5, 16)
 SourceImage("LandingArenaRuleWide.png", 150, 237.5, 320, 17)
 
--- Fixed native text is intentional on this tiny brand panel; shared theme
--- fonts still apply to the real addon window and its buttons.
+-- Live text follows the shared face; wordmark and scenery are artwork.
 local function Label(text, x, y, width, height, size, face, color)
     local label = layout:CreateFontString(nil, "OVERLAY")
-    if not label:SetFont(face or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "") then
-        label:SetFont("Fonts\\FRIZQT__.TTF", size, "")
-    end
+    if Style.BindFont then Style.BindFont(label,size,false,color or LANDING_TEXT)
+    else label:SetFont(face or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size,"") end
     label:SetTextColor(unpack(color or LANDING_TEXT))
     label:SetSize(width, height)
     label:SetPoint("CENTER", layout, "TOPLEFT", x, -y)
@@ -61,7 +59,7 @@ local function Label(text, x, y, width, height, size, face, color)
     return BindText(label,text)
 end
 Label("Your dueling hub in World of Warcraft.", 312, 150.5, 285, 20, 13,
-    "Fonts\\FRIZQT__.TTF", { .95, .88, .75, 1 })
+    nil, { .95, .88, .75, 1 })
 Label("Commands", 312, 268, 95, 14, 10, nil, { .98, .86, .61, 1 })
 -- Real public commands only. Coach remains a deferred Academy/debug route.
 -- These are plain FontStrings: not buttons, not executable chat links.
@@ -84,7 +82,8 @@ for i, x in ipairs({ 226, 398 }) do
 end
 local function FitCommands()
     local widths, total = {}, 0
-    local size = 10
+    local scale = Style.BindFont and (ns.Settings.Get("fontScale") or 1) or 1
+    local size = 10*scale
     while true do
         total = #commandDividers * (2 * COMMAND_GAP + COMMAND_LINE)
         for i, label in ipairs(commandLabels) do
@@ -128,6 +127,7 @@ local function FitCommands()
     end
 end
 
+Landing.RefreshFonts=FitCommands
 -- Reuse the shared Action label/input owner and the approved silhouettes.
 local function PlatedButton(caption, art, x, y, width, height)
     local button = Style.Action(layout, caption, "landing-art")

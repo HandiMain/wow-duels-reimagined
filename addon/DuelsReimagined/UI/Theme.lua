@@ -7,6 +7,7 @@ ns.Theme = Theme
 
 local skin
 local registered
+local interfaceFont
 
 function Theme.IsLoaded()
     local query=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
@@ -31,21 +32,21 @@ end
 function Theme.GetMatchedFont()
     if Theme.IsAvailable() and Settings.Get("matchFont") and type(skin.GetFont)=="function" then
         local ok,path=pcall(skin.GetFont)
-        if ok and (not issecretvalue or not issecretvalue(path)) and type(path)=="string" and path~="" then return path end
+        if ok and (not issecretvalue or not issecretvalue(path)) and ns.Fonts.IsUsable(path) then return path end
     end
 end
 
-function Theme.Refresh()
-    local font=Theme.GetMatchedFont()
+function Theme.GetInterfaceFont()
+    return interfaceFont or ns.Fonts.ResolveInterface(Theme.GetMatchedFont())
+end
 
-    -- EllesmereUI's active match takes priority over the saved manual pick.
-    -- With no matching provider, the user's chosen SharedMedia font applies;
-    -- otherwise Style falls back to Blizzard's locale-appropriate default.
-    if not font and ns.Fonts and type(ns.Fonts.Resolve) == "function" then
-        font = ns.Fonts.Resolve(Settings.Get("fontChoice"))
-    end
+function Theme.Refresh()
+    local font=ns.Fonts.ResolveInterface(Theme.GetMatchedFont())
+    interfaceFont=font
+    ns.Fonts.Revision=(ns.Fonts.Revision or 0)+1
     if ns.LivingSurfaces and ns.LivingSurfaces.Refresh then ns.LivingSurfaces.Refresh() end
     Style.ApplyTheme(font)
+    if ns.BlizzardLanding and ns.BlizzardLanding.RefreshFonts then ns.BlizzardLanding.RefreshFonts() end
     if ns.Chrome then ns.Chrome.Refresh() end
     if ns.Window and ns.Window.RefreshTheme then ns.Window.RefreshTheme() end
     if ns.Navigation and ns.Navigation.RefreshSelection then
@@ -87,9 +88,10 @@ RegisterEllesmere()
 local integrationLoader=CreateFrame("Frame")
 integrationLoader:RegisterEvent("ADDON_LOADED")
 integrationLoader:SetScript("OnEvent",function(self,_,name)
-    if name~="EllesmereUI" then return end
-    RegisterEllesmere()
-    if ns.Options and ns.Options.RefreshIntegrations then ns.Options.RefreshIntegrations() end
-    if registered then self:UnregisterEvent("ADDON_LOADED") end
+    if name=="EllesmereUI" then
+        RegisterEllesmere()
+        if ns.Options and ns.Options.RefreshIntegrations then ns.Options.RefreshIntegrations() end
+    end
+    if ns.Fonts.ObserveLibrary(Theme.Refresh) then Theme.Refresh() end
 end)
-if registered then integrationLoader:UnregisterEvent("ADDON_LOADED") end
+ns.Fonts.ObserveLibrary(Theme.Refresh)

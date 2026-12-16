@@ -718,7 +718,7 @@ ns.Navigation = {
     RefreshLanguage = function()
         for i,section in ipairs(sections) do
             section.label=L(section.sourceLabel)
-            if railButtons[i] then railButtons[i].label:SetText(railButtons[i].primary and string.upper(section.label) or section.label) end
+            if railButtons[i] then railButtons[i].label:SetText(section.label) end
             for j,page in ipairs(section.pages) do
                 page.label=L(page.sourceLabel)
                 if subButtons[i] and subButtons[i][j] then subButtons[i][j].label:SetText(page.label) end

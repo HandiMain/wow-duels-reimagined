@@ -38,6 +38,68 @@ function Fonts.Resolve(key)
     return nil
 end
 
+-- Validate actual font availability without touching Blizzard font objects.
+local probe
+function Fonts.IsUsable(path)
+    if (issecretvalue and issecretvalue(path)) or type(path)~="string" or path=="" then return false end
+    if not probe and type(CreateFont)=="function" then
+        local ok,value=pcall(CreateFont,"DuelsReimaginedFontProbe")
+        if ok then probe=value end
+    end
+    if not probe then return true end -- clients without the private probe API
+    local ok,accepted=pcall(probe.SetFont,probe,path,14,"")
+    return ok and accepted==true
+end
+function Fonts.DefaultPath()
+    local path=STANDARD_TEXT_FONT
+    return Fonts.IsUsable(path) and path or "Fonts\\FRIZQT__.TTF"
+end
+function Fonts.ResolveInterface(matched)
+    if Fonts.IsUsable(matched) then return matched end
+    local path=Fonts.Resolve(ns.Settings and ns.Settings.Get("fontChoice"))
+    return Fonts.IsUsable(path) and path or Fonts.DefaultPath()
+end
+function Fonts.GetInterfacePath()
+    if ns.Theme and ns.Theme.GetInterfaceFont then return ns.Theme.GetInterfaceFont() end
+    return Fonts.ResolveInterface(ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont())
+end
+function Fonts.GetCountdownPath(key,compact)
+    local matched=compact and ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont()
+    if Fonts.IsUsable(matched) then return matched end
+    local path=Fonts.Resolve(key)
+    return Fonts.IsUsable(path) and path or Fonts.GetInterfacePath()
+end
+-- EditBoxes may share ChatFontNormal or a template font object. Never
+-- mutate a shared Blizzard object while styling addon-owned input.
+local privateFonts=setmetatable({},{__mode="k"})
+local privateCount=0
+function Fonts.OwnEditBox(region)
+    if privateFonts[region] then return true end
+    if type(CreateFont)~="function" or type(region.GetObjectType)~="function" or region:GetObjectType()~="EditBox" then return true end
+    privateCount=privateCount+1
+    local ok,private=pcall(CreateFont,"DuelsReimaginedInputFont"..privateCount)
+    if not ok or not private then return false end
+    local copied=pcall(function()
+        local shared=region:GetFontObject()
+        if shared and private.CopyFontObject then private:CopyFontObject(shared)
+        else private:SetFont(Fonts.GetInterfacePath(),13,"") end
+        region:SetFontObject(private)
+    end)
+    if copied then privateFonts[region]=private end
+    return copied
+end
+-- Register once per actual library; late font registration is event-driven.
+local observedLibrary
+function Fonts.ObserveLibrary(onChanged)
+    local lib=Library()
+    if not lib or lib==observedLibrary or type(lib.RegisterCallback)~="function" then return false end
+    local ok=pcall(lib.RegisterCallback,Fonts,"LibSharedMedia_Registered",function(_,kind)
+        if kind=="font" then onChanged() end
+    end)
+    if ok then observedLibrary=lib end
+    return ok
+end
+
 function Fonts.GetChoices(selected, omitDefault)
     local list, seen = {}, {}
     for _, entry in ipairs(builtins) do
@@ -75,11 +137,22 @@ function Fonts.GetChoices(selected, omitDefault)
     return list
 end
 
+function Fonts.GetCountdownChoices(selected)
+    local choices=Fonts.GetChoices(selected,false)
+    for _,choice in ipairs(choices) do
+        if choice.key=="default" then
+            choice.label=ns.Localization and ns.Localization.Text("Follow interface font") or "Follow interface font"
+        end
+    end
+    return choices
+end
+
 -- A font sample is independent of Style's themed font registry. Resolve each
 -- visible choice afresh, including recycled rows and missing media.
 function Fonts.PaintSample(region,key,label,size,width)
     local fallback="Fonts\\FRIZQT__.TTF"
-    local path=key=="default" and (STANDARD_TEXT_FONT or fallback) or Fonts.Resolve(key) or fallback
+    local follow=ns.Localization and ns.Localization.Text("Follow interface font") or "Follow interface font"
+    local path=key=="default" and (label==follow and Fonts.GetInterfacePath() or (STANDARD_TEXT_FONT or fallback)) or Fonts.Resolve(key) or fallback
     local function Apply(face,pt)
         local ok,result=pcall(region.SetFont,region,face,pt,"")
         return ok and result and true or false

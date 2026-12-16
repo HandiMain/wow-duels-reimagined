@@ -279,7 +279,7 @@ function Settings.GetDefault(key)
     if key=="duelCountdownSoundPack" then return "builtin:tick" end
     if key=="duelCountdownAudioChannel" or key=="duelFightAudioChannel" or key=="interfaceSoundChannel" then return "SFX" end
     if key=="duelFightSoundPack" then return "fight:mortal_kombat" end
-    if key=="duelCountdownFont" then return "builtin:Morpheus" end
+    if key=="duelCountdownFont" then return "default" end
     if key == "duelHUDScale" or key == "duelHUDOpacity" then return 1 end
     if key == "menuScale" then return 1 end
     if key == "spectatorCardScale" then return Settings.DEFAULT_SPECTATOR_SCALE end
@@ -1669,7 +1669,7 @@ end
 
 local function ValidCountdownFont(value)
     return type(value)=="string" and #value<=128 and
-        (value:match("^builtin:.+") or value:match("^lsm:.+"))~=nil
+        (value=="default" or value:match("^builtin:.+")~=nil or value:match("^lsm:.+")~=nil)
 end
 local function ValidScopedCountdown(key,value)
     local entry=scopedCountdown[key]
@@ -2318,6 +2318,16 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     db.duelFightSoundPack = Settings.Get("duelFightSoundPack")
     db.duelFightAudioChannel = Settings.Get("duelFightAudioChannel")
     Settings.MigrateCountdownPreferences()
+    -- Legacy Morpheus was seeded automatically, so old selections of that
+    -- exact default cannot be distinguished from explicit choices.
+    local prefRoot=_G.DuelsReimaginedCharacterPreferences
+    local pref=type(prefRoot)=="table" and prefRoot.preferenceV1
+    if type(pref)=="table" and pref.version==1 and type(pref.values)=="table" and not pref.fontInheritanceV1 then
+        for _,key in ipairs({"duelCountdownFont","showdownCountdownFont","rankedCountdownFont"})do
+            if db[key]=="builtin:Morpheus" then db[key]="default" end
+        end
+        pref.fontInheritanceV1=true
+    end
     db.boundarySoundPack=Settings.Get("boundarySoundPack")
     for key in pairs(resultSoundKeys) do db[key]=Settings.Get(key) end
     for key in pairs(resultChannelKeys) do db[key]=Settings.Get(key) end

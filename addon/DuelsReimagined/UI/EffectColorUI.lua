@@ -379,7 +379,7 @@ function U.Create(parent,changed,closed,canEdit)
     end
     local hexLabel=Style.Text(colorCard,"HEX",12,C.gold)
     hex=CreateFrame("EditBox",nil,colorCard);hex:SetAutoFocus(false);hex:SetMaxLetters(7)
-    hex:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",13,"");Style.BindFont(hex,13)
+    Style.BindFont(hex,13)
     hex:SetTextColor(unpack(C.text));hex:SetJustifyH("CENTER")
     Style.Plate(hex,"glassDropdownPanel",{cornerX=14,cornerY=8,layer="BACKGROUND",sublevel=1})
     local invalid=false

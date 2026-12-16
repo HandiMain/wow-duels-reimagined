@@ -55,6 +55,22 @@ class ThemeRedesignTests(unittest.TestCase):
             self.assertNotIn(retired, style + theme)
         self.assertIn('Style.ApplyTheme(font)', theme)
 
+    def test_unified_font_family_and_registered_text(self):
+        style, fonts, theme = (src(p) for p in ("UI/Style.lua", "UI/Fonts.lua", "UI/Theme.lua"))
+        self.assertNotIn("MORPHEUS.TTF", style)
+        self.assertNotIn("MORPHEUS.TTF", src("UI/DuelCountdown.lua"))
+        self.assertNotIn("SetFont(", src("UI/SpectatorPreview.lua"))
+        self.assertIn("Fonts.ResolveInterface(Theme.GetMatchedFont())", theme)
+        self.assertIn("Fonts.ObserveLibrary(Theme.Refresh)", theme)
+        self.assertIn("ns.Fonts.OwnEditBox(label)", style)
+        self.assertIn('if key=="duelCountdownFont" then return "default" end',src("Core/Settings.lua"))
+        self.assertIn("pref.fontInheritanceV1=true",src("Core/Settings.lua"))
+        self.assertIn("Style.Text(surface,caption,14,C.tabMuted,false)", style)
+        self.assertIn("Fonts.GetCountdownChoices",src("UI/Options.lua"))
+        for path in ("UI/CombatReviewUI.lua", "UI/Diagnostics.lua", "UI/WarGamesArenaPicker.lua"):
+            self.assertNotIn("SetFontObject(GameFontHighlightSmall)",src(path))
+        self.assertIn("private:CopyFontObject(shared)",fonts)
+
     def test_approved_brand_and_shared_code_drawn_chrome(self):
         w, chrome, style = (src(p) for p in
             ("UI/Window.lua", "UI/Chrome.lua", "UI/Style.lua"))
