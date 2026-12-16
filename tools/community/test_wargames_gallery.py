@@ -133,7 +133,7 @@ class ArenaGalleryTests(unittest.TestCase):
         # button images or a second independent hover/press engine.
         self.assertIn('local close=ns.Header.CreateCloseButton(popup)',picker)
         self.assertIn('function Header.CreateCloseButton(parent, modern)',header)
-        self.assertIn('return HeaderButton("Close", "Close", "Close dialog", parent, true)',header)
+        self.assertIn('return HeaderButton("Close", "Close", "Close dialog", parent, true, nil, modern)',header)
         self.assertIn('local b = CreateFrame("Button", nil, parent or header)',header)
         self.assertIn('Style.Plate(b, name == "Close" and "hall" or "dark"',header)
         self.assertIn('art:SetTexture(iconBase .. name .. ".png")',header)

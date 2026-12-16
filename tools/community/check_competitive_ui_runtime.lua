@@ -944,11 +944,21 @@ local reminder
 local patchNS={Style=ns.Style,Chrome=ns.Chrome,Widgets=ns.Widgets,Motion=ns.Motion,Window=ns.Window,
     Search={entries={}},Settings={Get=function()return true end,GetPatchNotesSeenId=function()return nil end},
     Navigation={SetPatchUnread=function(v)reminder=v end},DiagnosticAudit={RegisterDeferredUIRoot=noop,RegisterUIRoot=noop}}
+assert(loadfile(base.."Core/UpdateNotices.lua"))("DuelsReimagined",patchNS)
 assert(loadfile(base.."UI/PatchNotesData.lua"))("DuelsReimagined",patchNS)
 assert(loadfile(base.."UI/PatchNotes.lua"))("DuelsReimagined",patchNS)
-assert(reminder==true and #frames==patchAllocations)
-patchNS.PatchNotes.Show(nil);patchNS.PatchNotes.SetPageScroll("v0-1-2",50);patchNS.PatchNotes.RefreshReminder()
-assert(patchNS.PatchNotes.GetPageScroll("v0-1-2")==0 and #frames==patchAllocations)
+assert(reminder==false and #frames==patchAllocations,"candidate notes cannot trigger a published release reminder")
+local candidateKey=patchNS.PatchNotesData[1].key
+patchNS.PatchNotes.Show(nil);patchNS.PatchNotes.SetPageScroll(candidateKey,50);patchNS.PatchNotes.RefreshReminder()
+assert(patchNS.PatchNotes.GetPageScroll(candidateKey)==0 and #frames==patchAllocations)
+-- Synthetic published entry is confined to this external mock.
+local catalogue=patchNS.PatchNotesData
+catalogue[#catalogue+1]={id="fixture-published",version="v1.0.0",demo=false}
+patchNS.PatchNotes.RefreshReminder()
+assert(reminder==true and #frames==patchAllocations,"unread published entry triggers reminder")
+catalogue[#catalogue]=nil
+patchNS.PatchNotes.RefreshReminder()
+assert(reminder==false and #frames==patchAllocations,"candidate alone remains silent")
 print("Deferred Patch Notes: PASS (unread reminder and hidden navigation allocate no view)")
 
 -- Real editor callbacks with isolated character choice and achievement data.

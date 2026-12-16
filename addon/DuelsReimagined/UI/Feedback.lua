@@ -447,7 +447,7 @@ function Feedback.RefreshContextHint()
     elseif activeHint and Settings.HasSeenDiscovery(activeHint.id) then Feedback.HideDiscovery() end
 end
 function Feedback.RegisterDiscoveryAnchor(key,button)
-    if key~="review" and key~="hall" and key~="achievements" and key~="matchhistory" then return end
+    if key~="review" and key~="profile" and key~="achievements" and key~="matchhistory" then return end
     if not button or anchors[key]==button then return end
     anchors[key]=button
     button:HookScript("OnHide",function(self)
