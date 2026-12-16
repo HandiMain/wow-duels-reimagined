@@ -4,7 +4,7 @@ local _,ns=...
 -- SavedVariables, communication, combat queries, CVars or Blizzard resets.
 local function Build(api,detector,client)
     local R={}
-    local active,frame,timer,last
+    local active,frame,timer,last,automaticRemove,lastAutomatic
     local WAIT,ATTEMPTS=1,5
     local kinds={"DamageDone","DamageTaken","HealingDone","Absorbs","EnemyDamageTaken"}
     local Safety=ns.RuntimeSafety
@@ -157,7 +157,25 @@ local function Build(api,detector,client)
         local line=string.format("%s: sources %d; own %d (%s); peer GUID %d (%s); other %d; unknown %d; duration %s",
             name,n,ownCount,ShowNumber(ownAmount),peerCount,ShowNumber(peerAmount),other,unknown,ShowNumber(seconds))
         if ownCount==1 then line=line.."; "..SpellDetails(m,id,kind,own,a) end
-        return line
+        return line,{own=ownAmount,peer=peerAmount,ownCount=ownCount,peerCount=peerCount,other=other,unknown=unknown,seconds=seconds}
+    end
+    -- A fresh, stable isolated meter segment is still meter evidence, not
+    -- proof of duel-only attribution. Never attach these values to storage.
+    local function Candidate(a,id,kind,duration,rows)
+        if kind~="NEW" or a.starts~=1 or a.ends~=1 or not a.meGuid or not a.peerGuid
+            or type(duration)~="number" or duration<=0 or not a.elapsed or duration>a.elapsed+1 then return nil end
+        local d,e=rows.DamageDone,rows.EnemyDamageTaken
+        if not d or not e or d.ownCount~=1 or d.peerCount~=0 or d.other~=0 or d.unknown~=0
+            or e.peerCount~=1 or e.ownCount~=0 or e.other~=0 or e.unknown~=0
+            or d.own==nil or e.peer~=d.own or d.seconds~=duration or e.seconds~=duration then return nil end
+        local function Own(row)
+            if row and row.ownCount==1 and row.peerCount==0 and row.other==0 and row.unknown==0 and row.seconds==duration then return row.own end
+        end
+        return {id=id,seconds=duration,damage=d.own,taken=Own(rows.DamageTaken),healing=Own(rows.HealingDone)}
+    end
+    local function Same(a,b)
+        return a and b and a.id==b.id and a.seconds==b.seconds and a.damage==b.damage
+            and a.taken==b.taken and a.healing==b.healing
     end
     local function CancelTimer()
         local t=timer;timer=nil
@@ -178,7 +196,14 @@ local function Build(api,detector,client)
         if a.detail then report[#report+1]="Latest candidate session ONLY (not assigned to the duel):";for _,v in ipairs(a.detail)do report[#report+1]=v end end
         report[#report+1]="No names, GUIDs or spell IDs exported. No saved record changed. Missing rows are not zero."
         last=table.concat(report,"\n")
-        if a.done then pcall(a.done,reason) end
+        if a.done then
+            local totals
+            if reason=="Bounded reads finished; attribution not verified" and a.automatic and a.stable and a.candidate then
+                local c=a.candidate
+                totals={damage=c.damage,taken=c.taken,healing=c.healing}
+            end
+            pcall(a.done,reason,a.cycle,totals)
+        end
     end
     local function Schedule(seconds,fn)
         CancelTimer()
@@ -200,17 +225,22 @@ local function Build(api,detector,client)
         local sessions,count
         if m then sessions,count=Sessions(m) end
         local detail={}
-        local line
+        local line,candidate
         if sessions then
             local id,kind,new,changed,removed=Diff(a.baseline,sessions)
             line=string.format("%s; sessions %d; new/changed/removed %d/%d/%d",kind,count,new,changed,removed)
             if id then
                 line=line.."; candidate ID "..string.format("%.0f",id).."; duration "..ShowNumber(sessions[id])
-                for _,name in ipairs(kinds)do detail[#detail+1]=Inspect(m,id,name,a) end
+                local rows={}
+                for _,name in ipairs(kinds)do
+                    local text,row=Inspect(m,id,name,a);detail[#detail+1]=text;rows[name]=row
+                end
+                if a.automatic then candidate=Candidate(a,id,kind,sessions[id],rows) end
             end
         else line="Session list unavailable" end
         a.attempts[#a.attempts+1]="Attempt "..(#a.attempts+1)..": "..line
         a.detail=#detail>0 and detail or nil
+        a.stable=Same(a.candidate,candidate);a.candidate=candidate
         if #a.attempts>=ATTEMPTS then Finish("Bounded reads finished; attribution not verified")
         else Schedule(WAIT,Attempt) end
     end
@@ -223,6 +253,7 @@ local function Build(api,detector,client)
     local function Observe(s)
         local a=active
         if not a or not s or s.scope~="LOCAL" then return end
+        if a.automatic and a.outcome and (s.challenge or s.active) then Finish("Another duel started");return end
         if not a.cycle and s.state=="accepted" and s.active then
             local duel=s.active
             -- Native outgoing calls are deliberately unclassified by the
@@ -280,27 +311,46 @@ local function Build(api,detector,client)
     function R.GetDiagnosticResources()
         return {subscriptions=active and active.remove and 1 or 0,timers=timer and 1 or 0}
     end
-    function R.Arm(done)
+    local function Start(done,snapshot)
         if active then return false,"Research already active." end
         local kind=client()
         if kind~="retail" and kind~="forever" then return false,"Client unsupported." end
         if not ClearCombat() or not OpenWorld() then return false,"Start outside combat, ungrouped and outside instances." end
         if not Meter() then return false,"Blizzard's damage meter is unavailable or disabled." end
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
-        local s=detector.GetSnapshot()
-        if not s or s.scope~="LOCAL" or s.state~="idle" then return false,"Start before challenging someone." end
-        last=nil;active={client=kind,starts=0,ends=0,attempts={},done=done}
+        local s=snapshot or detector.GetSnapshot()
+        if not s or s.scope~="LOCAL" or (not snapshot and s.state~="idle") then return false,"Start before challenging someone." end
+        last=nil;active={client=kind,starts=0,ends=0,attempts={},done=done,automatic=snapshot~=nil}
         local ok=pcall(function()
             if not frame then
                 frame=api.CreateFrame("Frame")
                 frame:SetScript("OnEvent",function(...)local good=pcall(Event,...);if not good then Finish("Event read failed safely")end end)
             end
             for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DAMAGE_METER_RESET","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","GROUP_ROSTER_UPDATE"})do frame:RegisterEvent(e) end
-            active.remove=detector.Subscribe(function(v)local good=pcall(Observe,v);if not good then Finish("Detector read failed safely")end end)
+            if not snapshot then active.remove=detector.Subscribe(function(v)local good=pcall(Observe,v);if not good then Finish("Detector read failed safely")end end) end
         end)
         if not ok then Finish("Probe setup unavailable");return false,"Research event setup unavailable." end
         if not Schedule(180,function()Finish("No duel started within research window")end) then return false,"Timer unavailable." end
+        if snapshot then Observe(snapshot) end
         return true,"Research armed for one normal duel. Do not reset the damage meter or enter other combat."
+    end
+    function R.Arm(done)return Start(done,nil)end
+    -- Temporary ordinary beta presentation on the one observed Retail build.
+    -- The explicit diagnostic command still takes precedence.
+    function R.EnableAutomatic(done)
+        if automaticRemove or client()~="retail" or type(done)~="function" then return false end
+        local ok,_,build=pcall(api.GetBuildInfo)
+        if not ok or Plain(build,"string")~="71423" then return false end
+        automaticRemove=detector.Subscribe(function(v)
+            local good=pcall(function()
+                if active then if active.automatic then Observe(v) end;return end
+                if not v or v.scope~="LOCAL" or v.state~="accepted" or not v.active or v.active.id==lastAutomatic then return end
+                lastAutomatic=v.active.id
+                Start(done,v)
+            end)
+            if not good and active and active.automatic then Finish("Detector read failed safely") end
+        end)
+        return true
     end
     return R
 end

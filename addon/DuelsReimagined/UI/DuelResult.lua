@@ -621,8 +621,8 @@ local function PaintVignette()
     edge:SetAlpha(p<=peak and intensity*envelope or resting+(intensity-resting)*envelope)
 end
 
--- Only the explicitly labeled sample currently supplies numeric totals.
--- The result owner has no verified live per-duel stat producer yet.
+-- Only Studio samples are animated. Beta meter-session values are shown
+-- separately after bounded recovery, without altering the observed result.
 local function PaintStats(p)
     if not statTargets or statsSettled then return end
     local fraction=S.Get("reduceMotion") and 1 or math.max(0,math.min(1,(p-.34)/.66))
@@ -648,6 +648,15 @@ local function Progress(v)
         seriesScore:SetAlpha(scoreAlpha)
         seriesCaption:SetAlpha(scoreAlpha)
         seriesGlow:SetAlpha(.24*scoreAlpha)
+    end
+end
+local function PaintMeterTotals(data)
+    local totals=data.meterTotals
+    if not totals then return end
+    detail:SetText(Tr("Meter session totals (local)"))
+    for i,key in ipairs({"damage","taken","healing"}) do
+        local n=totals[key]
+        if Number(n) and n>=0 then statValues[i]:SetText(n>=1000 and string.format("%.1fK",n/1000) or tostring(n)) end
     end
 end
 local function Show(data)
@@ -693,6 +702,7 @@ local function Show(data)
     statTargets=data.preview and not data.tournament and not series and sampleStats or nil
     statsSettled=false
     for i,v in ipairs(statValues) do v:SetText(Tr("Not observed")) end
+    PaintMeterTotals(data)
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
@@ -702,7 +712,8 @@ local function Show(data)
     -- One reveal, one hold, one exit on the existing shared driver.
     local function FailedResult() if current==data then Clear(true) end end
     if M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects",FailedResult)==false then return false end
-    Arm(data.series and 3.2 or 5.3,function()
+    local meterPending=data.live and not data.privateTournament and not series and ns.DuelMeterResearch and ns.DuelMeterResearch.IsActive()
+    Arm(data.series and 3.2 or meterPending and 7.5 or 5.3,function()
         M.Value(animation,1,0,.55,function(_,p)
             Progress(p)
             if p<=0 then Finish() end
@@ -831,6 +842,19 @@ local function Receive(s)
     local accepted=PresentOrDefer(data)
     if accepted and audit then pcall(audit.Mark,l.id,"result","completed") end
 end
+-- The single meter owner supplies only the exact active result cycle.
+-- This is temporary session evidence, not persisted duel statistics.
+local function MeterResult(_,cycle,totals)
+    local data=current or pending
+    if not totals or not data or not data.live or data.auditCycle~=cycle or data.privateTournament or data.series then return end
+    data.meterTotals=totals
+    if current~=data or not root or not root:IsShown() then return end
+    PaintMeterTotals(data)
+    -- Give the delayed values time to be read without replaying camera/audio.
+    Arm(2.5,function()
+        M.Value(animation,1,0,.55,function(_,p) Progress(p);if p<=0 then Finish() end end,"Duel Result Effects",function()if current==data then Clear(true)end end)
+    end)
+end
 function R.Preview(outcome,audible,worldPreview)
     if R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     if not ns.Client.IsSupported() or not Idle() then return false,"Finish combat first" end
@@ -948,6 +972,10 @@ events:SetScript("OnEvent",function(self,event)
             local s=ns.DuelDetection.GetSnapshot()
             lastSeen=s.last and s.last.id or 0
             unsubscribe=ns.DuelDetection.Subscribe(Receive)
+            if ns.UpdateNotices and ns.DuelMeterResearch then
+                local _,channel=ns.UpdateNotices.GetBuild()
+                if channel=="beta" or channel=="dev" then ns.DuelMeterResearch.EnableAutomatic(MeterResult) end
+            end
         end
     elseif event=="PLAYER_REGEN_ENABLED" then
         ResolvePending()

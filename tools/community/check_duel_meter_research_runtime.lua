@@ -15,6 +15,7 @@ local function Fixture(kind)
     local api={issecretvalue=function(v)return v==secret end,canaccessvalue=function(v)return v~=secret end,
         InCombatLockdown=function()return combat end,UnitAffectingCombat=function()return combat end,
         IsInInstance=function()return false end,IsInGroup=function()return grouped end,GetTime=function()return now end,
+        GetBuildInfo=function()return "12.1.7","71423" end,
         Enum={DamageMeterType={DamageDone=0,DamageTaken=7,HealingDone=2,Absorbs=4,EnemyDamageTaken=10}},
         C_DamageMeter={IsDamageMeterAvailable=function()return true end,
             GetAvailableCombatSessions=function()assert(not combat);reads=reads+1;return sessions end,
@@ -47,6 +48,7 @@ local function Fixture(kind)
     function f.Fire()local t=timer;assert(t and not t.cancelled);now=now+1;t.fn();return t end
     function f.Reset()Event("DAMAGE_METER_RESET")end
     function f.Reads()return reads end
+    function f.Elapse(n)now=now+n end
     function f.ResourcesEmpty()return not listener and next(frame.events)==nil and p.GetDiagnosticResources().timers==0 end
     return f
 end
@@ -101,5 +103,22 @@ do
     end
     local g=Fixture("retail");assert(g.p.Arm());g.Accept("unclassified","outgoing")
     g.Combat(true);g.End("death_duel");assert(not g.p.IsActive() and g.ResourcesEmpty())
+end
+-- Automatic presentation is limited to the observed Retail build and
+-- stable fresh session evidence; the callback is transient and cycle-bound.
+do
+    local f=Fixture("retail");local received
+    f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
+        local rows=kind==0 and {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=120}}
+            or kind==10 and {{isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=120}}
+            or kind==7 and {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=90}} or {}
+        return {combatSources=rows,durationSeconds=20}
+    end
+    assert(f.p.EnableAutomatic(function(_,cycle,totals)received={cycle=cycle,totals=totals}end))
+    f.Accept();f.Combat(true);f.Elapse(20);f.End();f.Combat(false)
+    f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
+    for i=1,5 do f.Fire() end
+    assert(received and received.cycle==11 and received.totals.damage==120 and received.totals.taken==90 and received.totals.healing==nil)
+    local g=Fixture("forever");assert(not g.p.EnableAutomatic(function()end))
 end
 print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing eligibility, excluded modes, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")

@@ -96,7 +96,7 @@ print("Local recording: PASS (both mocked clients, native unranked, duplicates, 
 -- namespace. No simulated evidence or controls are present in the player UI.
 for _,client in ipairs({"forever","retail"}) do
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
-    local epoch=1798156800
+    local epoch=1797292800
     now=epoch-1
     GetServerTime=function()return now end
     GetCurrentRegion=function()return 3 end
@@ -121,9 +121,9 @@ for _,client in ipairs({"forever","retail"}) do
     assert(S.PeerEpoch()==epoch and not S.CurrentPeerSchedule())
     S.MarkLoaded();L.Initialize()
     assert(subs==3 and not L.CanCommunicate(),"future season must not exchange evidence")
-    now=1797292800 -- 2026-12-15 private verification day
+    now=epoch-2
     assert(not S.CurrentPeerSchedule() and not L.CanCommunicate(),
-        "private verification date must not open the launch calendar")
+        "before rehearsal start must not open ranked exchange")
     assert(not S.OpenPeerNode())
     now=epoch-1
     local node,why=S.OpenPeerNode()
