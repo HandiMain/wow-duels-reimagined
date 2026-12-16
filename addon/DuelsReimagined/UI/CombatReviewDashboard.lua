@@ -572,7 +572,7 @@ function D.New(parent,onLayout)
             local name,icon=Spell(v.row);b.icon:SetTexture(icon)
             local k=ns.AbilityKnowledge.Get(record.client,v.row.id)
             local event=({success="success",start="start",stop="stop",interrupted="interrupted",channel_start="channel start",channel_stop="channel stop",empower_start="empower start",empower_stop="empower stop"})[v.row.event] or v.row.event:gsub("_"," ")
-            local detail=F("%s | %s | %s | %s | %s",L(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED"),Signed(v.relative),name,L(event),L(A.roles[A.Role(record.client,v.row)]))
+            local detail=F("%s | %s | %s | %s | %s",L(v.side==1 and "You - LOCAL" or "Opponent - PEER REPORTED"),Signed(v.relative),name,L(ns.AbilityKnowledge.NonActivationLabel(record.client,v.row) or event),L(A.roles[A.Role(record.client,v.row)]))
             if k then detail=detail.."\n"..L(k.purpose) end
             if v.side==2 then detail=detail.."\n"..A.Counterplay(record,v.row,analysis,L,F)
             elseif k then detail=detail.."\n"..L(k.focus) end
@@ -1194,8 +1194,8 @@ function D.New(parent,onLayout)
                 y=PaintDual(pair,y,width)
                 local localCount,peerCount={},{}
                 for i=1,#A.roles do localCount[i]=0;peerCount[i]=0 end
-                for _,v in ipairs(record.rows) do if v.event=="success" then local i=A.Role(record.client,v);localCount[i]=localCount[i]+1 end end
-                for _,v in ipairs(pair.rows) do if v.event=="success" then local i=A.Role(record.client,v);peerCount[i]=peerCount[i]+1 end end
+                for _,v in ipairs(record.rows) do if v.event=="success" and not ns.AbilityKnowledge.NonActivationLabel(record.client,v) then local i=A.Role(record.client,v);localCount[i]=localCount[i]+1 end end
+                for _,v in ipairs(pair.rows) do if v.event=="success" and not ns.AbilityKnowledge.NonActivationLabel(record.client,v) then local i=A.Role(record.client,v);peerCount[i]=peerCount[i]+1 end end
                 local counts={L("Your observed successes | Opponent-shared successes")}
                 for i,name in ipairs(A.roles) do counts[#counts+1]=F("%s: %d | %d",L(name),localCount[i],peerCount[i]) end
                 Add("Ability usage by role",Lines(counts).."\n"..L("Counts are observations, not proof of inputs, damage, responses or mistakes."))

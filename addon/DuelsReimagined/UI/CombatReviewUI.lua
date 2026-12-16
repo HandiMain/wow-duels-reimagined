@@ -36,7 +36,9 @@ local function DisplayLabel(item)
     end
     return L(item.label)
 end
-local function LabelFor(row)
+local function LabelFor(row,client)
+    local effect=ns.AbilityKnowledge.NonActivationLabel(client,row)
+    if effect then return effect end
     if row.event=="interrupted" then return row.nearEnd and "Interrupted near duel end" or "Cast interrupted" end
     return labels[row.event] or "Observed event"
 end
@@ -65,7 +67,7 @@ function R.Prepare(record)
         local g=groups[key]
         if not g then g={key=key,rows={},first=row,events={},channel=channel};groups[key]=g end
         g.rows[#g.rows+1]=row;g.events[row.event]=row
-        local item={key="raw:"..i,group=g,row=row,ms=row.ms,label=LabelFor(row)}
+        local item={key="raw:"..i,group=g,row=row,ms=row.ms,label=LabelFor(row,record.client)}
         all[#all+1]=item;byKey[item.key]=item
     end
     return {record=record,all=all,byKey=byKey}
@@ -81,14 +83,14 @@ function R.Project(record,raw,filter,query,category,currentNames,prepared)
         local include=filter=="all" or filter=="burst" or filter=="success" and event=="success" or filter=="cast" and (event=="start" or event=="stop" or event=="interrupted") or filter=="channel" and IsChannel(event)
         local matches=not category or category=="all" or ns.AbilityKnowledge and ns.AbilityKnowledge.Matches and ns.AbilityKnowledge.Matches(record.client,row,category)
         local currentName=currentNames and currentNames[row.id]
-        if include and matches and (query=="" or row.name:lower():find(query,1,true) or tostring(row.id):find(query,1,true) or currentName and currentName:lower():find(query,1,true)) then
+        if include and matches and (raw or not ns.AbilityKnowledge.NonActivationLabel(record.client,row)) and (query=="" or row.name:lower():find(query,1,true) or tostring(row.id):find(query,1,true) or currentName and currentName:lower():find(query,1,true)) then
             if raw then out[#out+1]=item
             elseif not seen[g.key] then
                 seen[g.key]=true
                 -- In filtered views use the first matching event; grouped details retain all observed events.
-                local label=LabelFor(row)
+                local label=LabelFor(row,record.client)
                 if #g.rows>1 and filter=="all" then
-                    if g.events.interrupted then label=LabelFor(g.events.interrupted)
+                    if g.events.interrupted then label=LabelFor(g.events.interrupted,record.client)
                     elseif g.events.success then label="Successful cast"
                     else label="Cast events" end
                 end
@@ -494,14 +496,15 @@ function R.New(parent)
         end
         lines[#lines+1]=""
         lines[#lines+1]="|cffffda8b"..L(row.ref and "Observed cast events" or "Cast identity unavailable").."|r"
-        for _,r in ipairs(g.rows) do lines[#lines+1]=F("%s: +%s",L(LabelFor(r)),Time(r.ms)) end
+        for _,r in ipairs(g.rows) do lines[#lines+1]=F("%s: +%s",L(LabelFor(r,record.client)),Time(r.ms)) end
         local duration=R.Duration(g);if duration then lines[#lines+1]=F(g.channel and "Observed channel duration: %s" or "Observed duration: %s",Time(duration)) end
         if g.channel then
             if g.channel.approximate then lines[#lines+1]=L("Linked by observed same-spell channel boundaries; cast identity not fully available.") end
             if not g.channel.finish then lines[#lines+1]=L("Channel end not observed; duration unknown.") end
         end
         if g.events.interrupted then lines[#lines+1]=L("Interruption cause unknown.") end
-        if row.category=="secondary_candidate" then lines[#lines+1]=L("Secondary effect candidate.") elseif row.category=="noncombat" then lines[#lines+1]=L("Non-combat event.") end
+        local effect=ns.AbilityKnowledge.NonActivationLabel(record.client,row)
+        if effect then lines[#lines+1]=L(effect) end
         local info=Analysis.Inspect(record,row,reviewAnalysis)
         lines[#lines+1]=""
         lines[#lines+1]="|cffffda8b"..L("In this duel").."|r"

@@ -276,6 +276,16 @@ function K.PrimaryRole(client,id)
     end
     return row.tags[1]
 end
+-- Exact-ID exclusions only. Unknown spells stay in the normal view.
+-- These labels describe observations, not proof of their causal parent cast.
+function K.NonActivationLabel(client,row)
+    if row.category=="noncombat" then return names.noncombat end
+    if row.category=="secondary_candidate" then return names.secondary end
+    local entry=entries[client] and entries[client][row.id]
+    for _,tag in ipairs(entry and entry.tags or {}) do
+        if tag=="secondary" or tag=="automatic" or tag=="noncombat" then return names[tag] end
+    end
+end
 function K.CategoryText(entry,translate)
     translate=translate or function(v)return v end
     if not entry then return translate("Unknown") end

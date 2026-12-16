@@ -4,7 +4,7 @@ local _,ns=...
 local A,R=ns.CombatReviewAnalysis,ns.CombatReviewUI
 local function TestA()
     local rec={client="retail",elapsed=12000,rows={{id=589,ms=1000,name="Pain",event="success"},{id=8092,ms=2000,name="Blast",event="success"},{id=17,ms=3000,name="Shield",event="success"},{id=8122,ms=4000,name="Fear",event="success"},{id=2061,ms=5000,name="Heal",event="success"},{id=1706,ms=6000,name="Levitate",event="success"},{id=999,ms=7000,name="Unknown",event="success"},{id=126664,ms=8000,name="Effect",event="success"},{id=8092,ms=9000,name="Blast",event="interrupted"}},evidence={class="PRIEST",spec=258,build="123",samples={{ms=0,health=100},{ms=1000,power=0,powerType=0}},cooldowns={}}}
-    local a=A.Analyze(rec);assert(a.success==8 and a.interrupts==1 and a.counts[1]==2 and a.counts[2]==1 and a.counts[3]==1 and a.counts[4]==1 and a.counts[5]==1 and a.counts[6]==2)
+    local a=A.Analyze(rec);assert(a.success==7 and a.rawSuccess==8 and a.effectEvents==1 and a.interrupts==1 and a.counts[1]==2 and a.counts[2]==1 and a.counts[3]==1 and a.counts[4]==1 and a.counts[5]==1 and a.counts[6]==1)
     assert(#a.sequences==1 and #a.sequences[1]==2 and a.health==1 and a.power==1 and a.pattern.matches==1)
     assert(#a.moments>=5 and #a.prompts>0)
     local b=A.Compare(rec,rec);assert(b.sameSpec and b.sameBuild and b.delta[1]==0)

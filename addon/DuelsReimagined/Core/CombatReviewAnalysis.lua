@@ -5,7 +5,7 @@ A.roles={"Offense","Defense","Control","Healing","Utility","Other"}
 A.colors={{.86,.34,.26,1},{.33,.60,.86,1},{.71,.47,.86,1},{.36,.74,.43,1},{.82,.69,.36,1},{.60,.60,.60,1}}
 local tags={offense=1,defense=2,control=3,healing=4,utility=5}
 function A.Role(client,row)
-    if row.category=="secondary_candidate" or row.category=="noncombat" then return 6 end
+    if ns.AbilityKnowledge.NonActivationLabel(client,row) then return 6 end
     return tags[ns.AbilityKnowledge.PrimaryRole(client,row.id)] or 6
 end
 -- Project explicit player channel boundaries, not spell tooltip cast times.
@@ -69,7 +69,7 @@ function A.Analyze(record)
     local out={activations={},counts={0,0,0,0,0,0},success=0,interrupts=0,uses={},moments={},sequences={},prompts={},samples=record.evidence and record.evidence.samples or {},cooldowns=record.evidence and record.evidence.cooldowns or {},health=0,power=0}
     local seen,bySpell,byFamily={}, {},{}
     local _,channels=A.Channels(record)
-    out.rawSuccess=0;out.channelStarts=0
+    out.rawSuccess=0;out.channelStarts=0;out.effectEvents=0
     local function Moment(row,label)
         if not seen[row] then seen[row]=true;out.moments[#out.moments+1]={row=row,label=label} end
     end
@@ -83,7 +83,10 @@ function A.Analyze(record)
         if row.event=="success" then out.rawSuccess=out.rawSuccess+1 end
         if row.event=="channel_start" then out.channelStarts=out.channelStarts+1 end
         local channel=channels[index]
-        if row.event=="channel_start" or (row.event=="success" and not channel) then
+        local effect=ns.AbilityKnowledge.NonActivationLabel(record.client,row)
+        if effect then
+            out.effectEvents=out.effectEvents+1
+        elseif row.event=="channel_start" or (row.event=="success" and not channel) then
             out.activations[#out.activations+1]={row=row,role=role}
             out.success=out.success+1;out.counts[role]=out.counts[role]+1
             local k=ns.AbilityKnowledge.Get(record.client,row.id)

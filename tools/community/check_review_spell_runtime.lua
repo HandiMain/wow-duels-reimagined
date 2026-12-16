@@ -170,3 +170,27 @@ do
     K.Get=get
     print("Review projection reuse: PASS (250 combinations, record isolation, scalar roles)")
 end
+
+-- LIVE-08 observed Bladestorm IDs: preserve raw effects and independent casts.
+do
+    local rec={client="retail",elapsed=25000,rows={
+        {ms=19900,id=50622,name="Bladestorm",event="success",ref=5},
+        {ms=19900,id=227847,name="Bladestorm",event="success",ref=6},
+        {ms=20720,id=50622,name="Bladestorm",event="success",ref=7},
+        {ms=21600,id=50622,name="Bladestorm",event="success",ref=8},
+        {ms=22300,id=500001,name="Unknown",event="success",ref=9},
+        {ms=24000,id=227847,name="Bladestorm",event="success",ref=10}
+    }}
+    local a=A.Analyze(rec)
+    assert(a.rawSuccess==6 and a.success==3 and a.effectEvents==3 and a.counts[1]==2 and a.counts[6]==1)
+    local normal=U.Project(rec,false,"all","")
+    local raw=U.Project(rec,true,"all","")
+    assert(#normal==3 and #raw==6 and raw[1].label=="Secondary effect candidate")
+    assert(normal[1].row.ref==6 and normal[3].row.ref==10)
+    assert(#U.Project(rec,false,"all","50622")==0 and #U.Project(rec,true,"all","50622")==3)
+    assert(#U.Project(rec,false,"all","500001")==1 and #rec.rows==6)
+    assert(#A.Inspect(rec,rec.rows[1],a).times==0 and #A.Inspect(rec,rec.rows[2],a).times==2)
+    assert(not K.NonActivationLabel("forever",rec.rows[1]),"no cross-client effect inference")
+    assert(K.NonActivationLabel("forever",{id=5019})=="Automatic attack")
+    print("Review effect projection: PASS (raw preserved, primary counts, unknowns retained, client scope)")
+end
