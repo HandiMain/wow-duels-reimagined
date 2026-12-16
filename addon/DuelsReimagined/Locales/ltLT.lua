@@ -3115,6 +3115,7 @@ local entries={
     ["Character, progression, and dueling career"]="Veikėjas, pažanga ir dvikovų karjera",
     ["Base item shown; some recorded details are missing."]="Rodomas bazinis daiktas; trūksta kai kurių išsaugotų duomenų.",
     ["Combat summary"]="Kovos suvestinė",
+    ["Estimated combat totals"]="Apytiksliai kovos rodikliai",
     ["Calculating results..."]="Skaičiuojami rezultatai...",
     ["Unclassified ability"]="Nesuskirstytas gebėjimas",
     ["This ability has not been categorized yet."]="Šis gebėjimas dar nesuskirstytas.",

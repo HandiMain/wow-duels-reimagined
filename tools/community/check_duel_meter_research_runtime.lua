@@ -130,4 +130,30 @@ do
     for i=1,5 do bad.Fire() end
     assert(bad.p.GetAutomaticStatus():find("damage source attribution mismatch",1,true))
 end
+-- Reproduce the live result: exact local source, known rival, unequal
+-- native views, unidentified enemy row and absent healing/taken values.
+do
+    local function Estimate(enemyRows, ownRows)
+        local f=Fixture("retail");local received,called
+        f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
+            local rows=kind==0 and ownRows or kind==10 and enemyRows or {}
+            return {combatSources=rows,durationSeconds=9}
+        end
+        assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
+        f.Accept("unclassified","outgoing");f.Combat(true);f.Elapse(14);f.End("unclassified");f.Combat(false)
+        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=9}})
+        for i=1,5 do f.Fire() end
+        assert(called and f.ResourcesEmpty())
+        return received
+    end
+    local own={{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=58294}}
+    local peer={isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=57586}
+    local unknown={totalAmount=100}
+    local got=assert(Estimate({peer,unknown},own))
+    assert(got.damage==58294 and got.taken==nil and got.healing==nil)
+    assert(not Estimate({peer,{isLocalPlayer=false,sourceGUID="Player-1-Third",totalAmount=100}},own))
+    assert(not Estimate({unknown},own))
+    assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me"}}))
+    assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=58294},{totalAmount=100}}))
+end
 print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing eligibility, excluded modes, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")

@@ -3115,6 +3115,7 @@ local entries={
     ["Character, progression, and dueling career"]="Персонаж, прогресс и карьера дуэлянта",
     ["Base item shown; some recorded details are missing."]="Показан базовый предмет; часть записанных сведений недоступна.",
     ["Combat summary"]="Итоги боя",
+    ["Estimated combat totals"]="Примерные итоги боя",
     ["Calculating results..."]="Подсчёт результатов...",
     ["Unclassified ability"]="Неклассифицированная способность",
     ["This ability has not been categorized yet."]="Эта способность пока не классифицирована.",

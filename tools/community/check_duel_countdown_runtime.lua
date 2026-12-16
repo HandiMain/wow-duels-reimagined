@@ -869,18 +869,30 @@ do
     assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued and not R.GetDiagnosticResources().cameraActive)
     MovementStopped();Step(.2);assert(calls==0 and angularCalls==0,"expired grace cannot restart camera")
     EndLive()
-    -- Combat release and movement can arrive in either order.
-    combat=true;speed=2;LiveResult("won");Queued();Step(.35)
+    local function CombatQueued()
+        local state=R.GetDiagnosticResources()
+        assert(state.presentationStatus=="queued" and state.timers==1 and not resultRoot:IsShown())
+        assert(not state.cameraQueued and not state.cameraActive and state.movementEvents==0)
+        assert(calls==0 and angularCalls==0,"no camera motion during combat")
+    end
+    -- Either event order: grace begins only once the player leaves combat.
+    combat=true;speed=2;LiveResult("won");CombatQueued();Step(.35)
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");Queued()
     Step(.35);MovementStopped();assert(R.GetDiagnosticResources().cameraActive);EndLive()
-    combat=true;speed=2;LiveResult("lost");Queued();Step(.35);MovementStopped();Queued()
+    combat=true;speed=2;LiveResult("lost");CombatQueued();Step(.35);MovementStopped();CombatQueued()
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
     assert(R.GetDiagnosticResources().cameraActive);EndLive()
-    -- Expired grace preserves the existing visual-only combat deferral.
-    combat=true;LiveResult("lost");Queued();Step(1.6)
-    assert(not resultRoot:IsShown() and not R.GetDiagnosticResources().cameraQueued)
+    -- Lingering combat must not consume the stationary camera grace.
+    combat=true;LiveResult("lost");CombatQueued();Step(4)
+    CombatQueued()
     combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED")
-    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive and calls==0);EndLive()
+    assert(resultRoot:IsShown() and R.GetDiagnosticResources().cameraActive);EndLive()
+    -- If the player keeps moving after combat, grace still expires once.
+    combat=true;speed=2;LiveResult("lost");Step(3);CombatQueued()
+    combat=false;resultEvents.scripts.OnEvent(resultEvents,"PLAYER_REGEN_ENABLED");Queued()
+    Step(1.6)
+    assert(resultRoot:IsShown() and not R.GetDiagnosticResources().cameraActive)
+    MovementStopped();Step(.2);assert(calls==0 and angularCalls==0);EndLive()
     combat=true;LiveResult("won");Step(5.1)
     assert(not resultRoot:IsShown() and R.GetDiagnosticResources().timers==1,"live combat recovery survives original five-second limit")
     Step(7.1)

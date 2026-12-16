@@ -3115,6 +3115,7 @@ local entries={
     ["Character, progression, and dueling career"]="Charakter, Fortschritt und Duellkarriere",
     ["Base item shown; some recorded details are missing."]="Basisgegenstand angezeigt; einige aufgezeichnete Details fehlen.",
     ["Combat summary"]="Kampfübersicht",
+    ["Estimated combat totals"]="Geschätzte Kampfwerte",
     ["Calculating results..."]="Ergebnisse werden berechnet...",
     ["Unclassified ability"]="Nicht zugeordnete Fähigkeit",
     ["This ability has not been categorized yet."]="Diese Fähigkeit wurde noch nicht zugeordnet.",

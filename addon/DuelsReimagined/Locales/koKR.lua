@@ -3115,6 +3115,7 @@ local entries={
     ["Character, progression, and dueling career"]="캐릭터, 진행 상황 및 결투 경력",
     ["Base item shown; some recorded details are missing."]="기본 아이템이 표시됩니다. 기록된 일부 정보가 없습니다.",
     ["Combat summary"]="전투 요약",
+    ["Estimated combat totals"]="추정 전투 합계",
     ["Calculating results..."]="결과 계산 중...",
     ["Unclassified ability"]="미분류 능력",
     ["This ability has not been categorized yet."]="이 능력은 아직 분류되지 않았습니다.",

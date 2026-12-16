@@ -169,9 +169,13 @@ local function Build(api,detector,client)
         if type(duration)~="number" or duration<=0 or not a.elapsed or duration>a.elapsed+1 then return nil,"duration outside duel window" end
         local d,e=rows.DamageDone,rows.EnemyDamageTaken
         if not d or not e then return nil,"damage source unavailable" end
+        -- Different native views need not agree exactly. Keep the known
+        -- local source and exact rival, reject identified third parties,
+        -- and never assign an unidentified recipient or amount to the rival.
+        -- These are estimated combat-session totals, not duel-only damage.
         if d.ownCount~=1 or d.peerCount~=0 or d.other~=0 or d.unknown~=0
-            or e.peerCount~=1 or e.ownCount~=0 or e.other~=0 or e.unknown~=0 then return nil,"damage source attribution mismatch" end
-        if d.own==nil or e.peer~=d.own then return nil,"damage totals disagree or unavailable" end
+            or e.peerCount~=1 or e.ownCount~=0 or e.other~=0 then return nil,"damage source attribution mismatch" end
+        if d.own==nil or e.peer==nil then return nil,"damage totals unavailable" end
         if d.seconds~=duration or e.seconds~=duration then return nil,"meter duration mismatch" end
         local function Own(row)
             if row and row.ownCount==1 and row.peerCount==0 and row.other==0 and row.unknown==0 and row.seconds==duration then return row.own end

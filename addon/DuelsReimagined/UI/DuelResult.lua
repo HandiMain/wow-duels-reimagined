@@ -672,7 +672,7 @@ end
 local function PaintMeterTotals(data)
     if not data.live or data.series or data.privateTournament or data.tournament then return end
     local totals=data.meterTotals
-    if totals then detail:SetText(Tr("Combat summary"))
+    if totals then detail:SetText(Tr("Estimated combat totals"))
     elseif data.meterCollecting then detail:SetText(Tr("Calculating results..."))
     else detail:SetText(Tr("Locally observed result")) end
     for i,key in ipairs({"damage","taken","healing"}) do
@@ -801,6 +801,17 @@ local function ResolvePending(regen)
     if t>data.presentationUntil+.25 or (t>=data.presentationUntil and not idle) then
         Presentation(data,"expired");Clear();return
     end
+    -- Combat lockdown can outlast the duel. Reserve the existing camera
+    -- grace for the moment the confirmed result can actually be shown.
+    -- The original presentation deadline remains the absolute limit.
+    if idle and data.cameraAwaitingCombat then
+        data.cameraAwaitingCombat=nil
+        if WantsCamera(data) and not CameraSafe() and t<data.presentationUntil then
+            data.cameraGraceUntil=math.min(t+CAMERA_GRACE,data.presentationUntil)
+            SyncMovementEvents();Arm(data.cameraGraceUntil-t,ResolvePending)
+            return
+        end
+    end
     if data.cameraGraceUntil then
         if not WantsCamera(data) or t>=data.cameraGraceUntil then
             data.cameraGraceUntil=nil;data.cameraDelayed=true;SyncMovementEvents()
@@ -836,11 +847,16 @@ local function PresentOrDefer(data)
     data.presentationUntil=t+(data.live and not idle and LIVE_COMBAT_DEFER_LIMIT or RESULT_DEFER_LIMIT)
     if data.live then Presentation(data,"queued");WakeNotifications(true) end
     if wants then
-        data.cameraGraceUntil=t+CAMERA_GRACE
-        SyncMovementEvents();Arm(CAMERA_GRACE,ResolvePending)
-        return true,data.worldPreview and Tr("Waiting briefly for you to stop moving.") or nil,false
+        if data.live and not idle then
+            data.cameraAwaitingCombat=true
+        else
+            data.cameraGraceUntil=t+CAMERA_GRACE
+            SyncMovementEvents();Arm(CAMERA_GRACE,ResolvePending)
+            return true,data.worldPreview and Tr("Waiting briefly for you to stop moving.") or nil,false
+        end
+    else
+        data.cameraDelayed=true
     end
-    data.cameraDelayed=true
     Arm(data.presentationUntil-t,ResolvePending)
     return true
 end

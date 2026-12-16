@@ -3115,6 +3115,7 @@ local entries={
     ["Character, progression, and dueling career"]="角色、进度及决斗生涯",
     ["Base item shown; some recorded details are missing."]="显示基础物品；部分记录详情缺失。",
     ["Combat summary"]="战斗总结",
+    ["Estimated combat totals"]="估算战斗总量",
     ["Calculating results..."]="正在计算结果...",
     ["Unclassified ability"]="未分类技能",
     ["This ability has not been categorized yet."]="此技能尚未分类。",
