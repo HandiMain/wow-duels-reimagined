@@ -141,6 +141,31 @@ assert(not recorder.IsActive())
 Publish({state="idle",last={id=5}})
 recorder.DisableAutomatic();assert(callback==nil and recorder.GetResources().automaticSubscriptions==0)
 assert(not recorder.GetLatestCompleted())
+-- Native percentage fallback: only accessible, scaled, in-range values.
+local healthCalls,powerCalls=0,0
+local scale={}
+api.CurveConstants={ScaleTo100=scale}
+api.UnitHealth=function()return secret end
+api.UnitPower=function()return secret end
+api.UnitHealthPercent=function(unit,predicted,curve)
+    assert(unit=="player" and predicted==false and curve==scale)
+    healthCalls=healthCalls+1
+    if healthCalls==1 then return 100 elseif healthCalls==2 then return secret elseif healthCalls==3 then return 101 end
+end
+api.UnitPowerPercent=function(unit,pt,unmodified,curve)
+    assert(unit=="player" and pt==0 and unmodified==false and curve==scale)
+    powerCalls=powerCalls+1
+    if powerCalls==1 then return 0 elseif powerCalls==2 then return 25 elseif powerCalls==3 then return secret end
+end
+clock=20;assert(recorder.Start());Publish({state="accepted",active={id=6}})
+clock=21;frame.OnEvent(frame,"UNIT_HEALTH","player")
+clock=22;Publish({state="finishing",active={id=6}})
+Publish({state="idle",last={id=6,finishObserved=true,outcomeObserved=true,outcome="won"}})
+assert(healthCalls==3 and powerCalls==3)
+assert(recorder.GetReport():find("Context samples: 3 | readable health: 1 | readable power: 2",1,true))
+assert(not recorder.IsActive() and not recorder.GetLatestCompleted())
+api.CurveConstants=nil;api.UnitHealthPercent=nil;api.UnitPowerPercent=nil
+print("Native percentage fallback: PASS (documented scale, zero, secret values, invalid range, cleanup)")
 Idle()
 assert(checks["Combat capability probe"] and not checks["Combat Review / observed analysis"])
 assert(checks["Personal combat recorder / isolated QA"] and checks["Combat Review / ability knowledge"])

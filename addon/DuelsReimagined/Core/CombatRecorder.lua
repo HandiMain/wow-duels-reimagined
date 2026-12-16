@@ -389,7 +389,7 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         if not current or not ms or current.boundary then return end
         local list=report.evidence.samples
         if #list>=SAMPLE_LIMIT or (#list>0 and ms-list[#list].ms<1000) then return end
-        if not api.UnitHealth and not api.UnitPower then return end
+        if not api.UnitHealth and not api.UnitPower and not api.UnitHealthPercent and not api.UnitPowerPercent then return end
         local function Ratio(a,b)
             if Finite(a) and Finite(b) and b>0 and a>=0 and a<=b then return math.floor(1000*a/b+.5)/10 end
         end
@@ -397,6 +397,20 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
         local pt=Read(api.UnitPowerType,"number","player")
         if not Int(pt,100) then pt=nil end
         local power=pt and Ratio(Read(api.UnitPower,"number","player",pt),Read(api.UnitPowerMax,"number","player",pt)) or nil
+        -- Native percent queries can also return restricted values. Use only
+        -- the documented scale curve and the same plain-read boundary;
+        -- never pass protected values through Lua arithmetic or formatting.
+        if hp==nil or (pt and power==nil) then
+            local curve
+            if type(api.CurveConstants)=="table" then
+                local ok,v=Safety.Field(api.CurveConstants,"ScaleTo100",api)
+                if ok then curve=v end
+            end
+            if curve~=nil then
+                if hp==nil then hp=Ratio(Read(api.UnitHealthPercent,"number","player",false,curve),100) end
+                if pt and power==nil then power=Ratio(Read(api.UnitPowerPercent,"number","player",pt,false,curve),100) end
+            end
+        end
         -- Missing observations remain gaps, never zeros or carried forward.
         list[#list+1]={ms=ms,health=hp,power=power,powerType=pt}
     end
