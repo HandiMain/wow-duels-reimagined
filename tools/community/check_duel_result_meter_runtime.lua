@@ -40,7 +40,7 @@ local function Advance(to)
 end
 local listener,deliver,collecting
 local snapshot={scope="LOCAL",state="idle"}
-local plays=0
+local plays,fades=0,{}
 local color=setmetatable({}, {__index=function()return {1,1,1,1}end})
 local ns={Settings={Get=function(k)return k=="duelResultVisual" or k=="reduceMotion" end},
     Style={color=color,Text=function(p,t)local f=Frame(p);f:SetText(t);return f end,Skin=noop,Plate=noop},
@@ -51,7 +51,7 @@ local ns={Settings={Get=function(k)return k=="duelResultVisual" or k=="reduceMot
     CompetitiveLifecycle={GetRematchMode=function(id)if id==1 then return "unranked" end end},
     DuelDetection={GetSnapshot=function()return snapshot end,Subscribe=function(fn)listener=fn;return noop end},
     DuelMeterResearch={IsCollecting=function(id)return collecting==id end,EnableAutomatic=function(fn)deliver=fn;return true end},
-    CountdownAudio={Stop=noop,PlayResult=function()plays=plays+1 end}}
+    CountdownAudio={Stop=function(owner,fade)if fade then fades[#fades+1]={owner=owner,fade=fade,time=now} end end,PlayResult=function()plays=plays+1;return true end}}
 assert(loadfile("addon/DuelsReimagined/UI/DuelResult.lua"))("DuelsReimagined",ns)
 for _,f in ipairs(frames)do if f.events.PLAYER_LOGIN then f.scripts.OnEvent(f,"PLAYER_LOGIN")end end
 assert(listener and deliver)
@@ -71,7 +71,9 @@ assert(deliver("complete",1,{damage=163560,taken=33455})==true)
 assert(R.GetMeterPresentationStatus()=="Banner shown: 163.6K / 33.5K / Not observed")
 assert(plays==1 and DuelsReimaginedResult:IsShown())
 Advance(109);assert(DuelsReimaginedResult:IsShown(),"full final reading interval")
+assert(#fades==0,"meter extension must not fade the sound on its original deadline")
 Advance(111);assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+assert(#fades==1 and fades[1].owner=="victory" and fades[1].fade==550 and math.abs(fades[1].time-110.3)<.001)
 FinishDuel(2)
 assert(R.GetMeterPresentationStatus():find("Collecting",1,true))
 assert(not deliver("stale",1,{damage=999}))
@@ -80,3 +82,9 @@ collecting=nil;assert(not deliver("unavailable",2,nil))
 assert(R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
 Advance(120);assert(not DuelsReimaginedResult:IsShown())
 print("Duel result meter handoff: PASS (exact-cycle pending, actual label readback, partial totals, stale callback rejected, no replay, final hold and cleanup)")
+
+assert(#fades==2 and fades[2].owner=="victory")
+FinishDuel(3)
+snapshot={scope="LOCAL",state="idle",challenge={}}
+listener(snapshot);assert(not DuelsReimaginedResult:IsShown())
+Advance(130);assert(#fades==2,"cancelled result must not trigger delayed fade")

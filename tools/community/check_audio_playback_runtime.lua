@@ -114,3 +114,14 @@ assert(A.Play("preview",PlaySoundFile,"no timer","SFX",2))
 assert(A.GetDiagnosticResources().timers==0);A.Stop("preview")
 assert(A.GetDiagnosticResources().timers==0)
 print("C18 sound deadlines: PASS (expiry, cancellation, replacement, rejection, preemption, custom-only, unavailable handle/scheduler)")
+
+-- Result exit uses the real visual duration, not a second audio deadline.
+do
+    assert(play("victory"));local id=#calls
+    A.Stop("defeat",550);assert(playing[id])
+    A.Stop("victory",550);assert(stopped[#stopped].id==id and stopped[#stopped].fade==550)
+    assert(play("defeat"));id=#calls;A.Stop("defeat");assert(stopped[#stopped].id==id and stopped[#stopped].fade==0)
+    assert(play("resultPreview"));id=#calls;A.Stop("resultPreview",550);assert(stopped[#stopped].id==id and stopped[#stopped].fade==550)
+    assert(play("interface"));A.Stop("interface",550);assert(stopped[#stopped].fade==40)
+    assert(A.GetDiagnosticResources().timers==0)
+end

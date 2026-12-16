@@ -307,12 +307,12 @@ function A.GetResultSoundCounts()
 end
 local owners={"countdown","fight","victory","defeat","boundary","preview","countdownPreview","resultPreview"}
 local boundaryTimer,boundaryOwner
-function A.Stop(which)
+function A.Stop(which,fade)
     if boundaryTimer and (not which or which==boundaryOwner) then
         boundaryTimer:Cancel();boundaryTimer,boundaryOwner=nil,nil
     end
     if which then
-        for _,owner in ipairs(owners)do if owner==which then Audio.Stop(which);break end end
+        for _,owner in ipairs(owners)do if owner==which then Audio.Stop(which,fade);break end end
     else
         for _,owner in ipairs(owners)do Audio.Stop(owner)end
     end

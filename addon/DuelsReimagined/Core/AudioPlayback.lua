@@ -86,13 +86,13 @@ local function Active(entry)
     local now=Clock()
     return not now or not entry.expires or now<entry.expires
 end
-local function Stop(entry,except)
+local function Stop(entry,except,fade)
     if entry and entry.limitTimer then
         local timer=entry.limitTimer;entry.limitTimer=nil
         pcall(timer.Cancel,timer)
     end
     if entry and entry.handle and entry.handle~=except and type(StopSound)=="function" then
-        pcall(StopSound,entry.handle,policies[entry.owner].fade)
+        pcall(StopSound,entry.handle,fade or policies[entry.owner].fade)
     end
 end
 -- Only standalone Studio samples and explicitly bounded custom sounds need
@@ -112,11 +112,15 @@ function A.GetDiagnosticResources()
     for _,entry in pairs(slots)do if entry.limitTimer then timers=timers+1 end end
     return {timers=timers}
 end
-function A.Stop(owner)
+function A.Stop(owner,fade)
     local policy=policies[owner]
     local entry=policy and slots[policy.lane]
     if entry and entry.owner==owner then
-        slots[policy.lane]=nil;Stop(entry)
+        -- Only result presentation may supply its exit duration. Other
+        -- features and cancellation keep their existing stopping policies.
+        local result=owner=="victory" or owner=="defeat" or owner=="resultPreview"
+        fade=result and Number(fade) and math.max(0,math.min(1000,fade)) or nil
+        slots[policy.lane]=nil;Stop(entry,nil,fade)
     end
 end
 function A.HasHandle(owner)

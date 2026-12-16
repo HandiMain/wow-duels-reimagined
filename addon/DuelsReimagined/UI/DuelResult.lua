@@ -684,6 +684,11 @@ local function ObserveMeterPaint(data)
     lastMeterPaint=(root:IsShown() and "Banner shown" or "Banner hidden")..": "..table.concat(values," / ")
 end
 function R.GetMeterPresentationStatus()return lastMeterPaint end
+local function FadeResultSound(data)
+    if current~=data or not data.soundOwner then return end
+    local owner=data.soundOwner;data.soundOwner=nil
+    if ns.CountdownAudio then ns.CountdownAudio.Stop(owner,550) end
+end
 local function Show(data)
     if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     if not S.Get("duelResultVisual") or not Idle() then return false end
@@ -735,12 +740,18 @@ local function Show(data)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
     local cameraStarted,cameraWhy=StartCamera(data)
-    if ns.CountdownAudio and data.audible~=false then ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) end
+    if ns.CountdownAudio and data.audible~=false then
+        local cue=win and "victory" or "defeat"
+        if ns.CountdownAudio.PlayResult(cue,not data.live,true) then
+            data.soundOwner=data.live and cue or "resultPreview"
+        end
+    end
     -- One reveal, one hold, one exit on the existing shared driver.
     local function FailedResult() if current==data then Clear(true) end end
     if M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects",FailedResult)==false then return false end
     ObserveMeterPaint(data)
     Arm(data.series and 3.2 or data.meterCollecting and 7.5 or 5.3,function()
+        FadeResultSound(data)
         M.Value(animation,1,0,.55,function(_,p)
             Progress(p)
             if p<=0 then Finish() end
@@ -884,6 +895,7 @@ local function MeterResult(_,cycle,totals)
     PaintMeterTotals(data);ObserveMeterPaint(data)
     -- Keep the normal full reading interval AFTER the final numbers arrive.
     Arm(5.3,function()
+        FadeResultSound(data)
         M.Value(animation,1,0,.55,function(_,p) Progress(p);if p<=0 then Finish() end end,"Duel Result Effects",function()if current==data then Clear(true)end end)
     end)
     return true
