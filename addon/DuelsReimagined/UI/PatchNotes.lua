@@ -90,6 +90,7 @@ local function Section(parent,source)
     local f=CreateFrame("Frame",nil,parent)
     f.label=Bind(Text(f,18,C.gold,"CENTER"),source);f.label:SetText(Tr(source))
     f.left=S.Fill(f,C.goldDim,"ARTWORK");f.right=S.Fill(f,C.goldDim,"ARTWORK")
+    f.left:ClearAllPoints();f.right:ClearAllPoints()
     f.left:SetPoint("LEFT",f,"LEFT",10,0);f.left:SetPoint("RIGHT",f.label,"LEFT",-8,0);f.left:SetHeight(1)
     f.right:SetPoint("LEFT",f.label,"RIGHT",8,0);f.right:SetPoint("RIGHT",f,"RIGHT",-10,0);f.right:SetHeight(1)
     return f

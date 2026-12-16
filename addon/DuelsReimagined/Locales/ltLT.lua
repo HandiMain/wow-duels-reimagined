@@ -1,6 +1,22 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["Updates and release history."]="Atnaujinimai ir versijų istorija.",
+    ["FEATURE HIGHLIGHTS"]="SVARBIAUSIOS FUNKCIJOS",
+    ["Ready to duel?"]="Pasiruošę dvikovai?",
+    ["Learn the essentials and set up your experience."]="Susipažinkite su pagrindais ir pritaikykite priedą sau.",
+    ["Open the Handbook"]="Atverti vadovą",
+    ["Explore Options"]="Naršyti nustatymus",
+    ["Launch preview"]="Pirmosios versijos peržiūra",
+    ["Welcome to Duels Reimagined"]="Sveiki atvykę į Duels Reimagined",
+    ["A new home for competitive dueling."]="Nauji varžybinių dvikovų namai.",
+    ["Ranked & Unranked Duels"]="Reitinginės ir nereitinginės dvikovos",
+    ["Challenge rivals and track your progress."]="Meskite iššūkį varžovams ir stebėkite savo pažangą.",
+    ["Duelist Profiles"]="Dvikovininkų profiliai",
+    ["Build your identity and showcase achievements."]="Kurkite savo tapatybę ir demonstruokite pasiekimus.",
+    ["Review your fights and learn from each duel."]="Peržiūrėkite kovas ir mokykitės iš kiekvienos dvikovos.",
+    ["Community Competition"]="Bendruomenės varžybos",
+    ["Organize tournaments and explore War Games on Retail."]="Organizuokite turnyrus ir išbandykite War Games Retail versijoje.",
     ["Open My Profile"]="Atverti mano profilį",
     ["Show the Duelist Profile beside Character and Inspect windows."]="Rodyti dvikovininko profilį šalia veikėjo ir apžiūros langų.",
     ["CACHED • NOT LIVE"]="IŠSAUGOTA • NE TIESIOGIAI",
