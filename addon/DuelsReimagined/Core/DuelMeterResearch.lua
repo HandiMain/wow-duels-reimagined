@@ -1,5 +1,5 @@
 local _,ns=...
--- TEMPORARY S24 RESEARCH (develop only). This is an opt-in observation
+-- Temporary beta-only live diagnosis. This is an opt-in observation
 -- instrument, not a damage meter or duel statistics writer. No fake records,
 -- SavedVariables, communication, combat queries, CVars or Blizzard resets.
 local function Build(api,detector,client)

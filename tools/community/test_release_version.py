@@ -64,7 +64,16 @@ def verify_launch_calendar(version, storage):
     if version == "1.0.0" and re.findall(r"^local PEER_EPOCH=(\d+)\b", storage, re.M) != ["1798156800"]:
         raise ValueError("Restore the December 25 launch season before release")
 
+def verify_no_meter_probe(toc):
+    if "DuelMeterResearch.lua" in toc:
+        raise ValueError("Remove temporary meter research from release build")
+
 class ReleaseVersionTests(unittest.TestCase):
+    def test_release_refuses_meter_probe(self):
+        verify_no_meter_probe("Core\\CombatReviewMetrics.lua")
+        with self.assertRaises(ValueError):
+            verify_no_meter_probe("Core\\DuelMeterResearch.lua")
+
     def test_launch_calendar_rejects_rehearsal(self):
         verify_launch_calendar("1.0.0", "local PEER_EPOCH=1798156800")
         with self.assertRaises(ValueError):
@@ -80,6 +89,7 @@ class ReleaseVersionTests(unittest.TestCase):
         if c == "release":
             self.assertEqual(verify_release(toc, notes, ledger), v)
             verify_launch_calendar(v, (ADDON/"Core/CompetitiveStorage.lua").read_text())
+            verify_no_meter_probe(toc)
         else:
             self.assertIn("## [Unreleased]", ledger)
         self.assertIn("Core\\UpdateNotices.lua\nCore\\Presence.lua", toc)
@@ -107,6 +117,7 @@ if __name__ == "__main__":
             version=verify_release((ADDON/"DuelsReimagined.toc").read_text(),
                 (ADDON/"UI/PatchNotesData.lua").read_text(), (ROOT/"CHANGELOG.md").read_text())
             verify_launch_calendar(version, (ADDON/"Core/CompetitiveStorage.lua").read_text())
+            verify_no_meter_probe((ADDON/"DuelsReimagined.toc").read_text())
         except ValueError as exc:
             raise SystemExit("Release guard: BLOCKED — "+str(exc))
         print("Release metadata/archive guard passed for "+version+"; full preflight, live evidence and explicit approval still required.")

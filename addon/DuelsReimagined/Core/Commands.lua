@@ -88,6 +88,24 @@ Register("diagnostics record","General","Start or stop a 60-second performance r
         Tell(L(ok and "Recording for 60 seconds. Reproduce the issue, then run a diagnostics scan." or why or "Performance recording is unavailable."))
     end
 end)
+-- Temporary beta-only meter evidence. No automatic probe or gameplay writes.
+Register("diagnostics meter","General",nil,function()
+    if not SafeOpen() then return end
+    local _,channel
+    if ns.UpdateNotices then _,channel=ns.UpdateNotices.GetBuild() end
+    local P=ns.DuelMeterResearch
+    if (channel~="beta" and channel~="dev") or not P then
+        Tell("Meter diagnosis is unavailable on this build.");return
+    end
+    if P.IsActive() then P.Stop();return end
+    local ok,why=P.Arm(function()
+        local report=P.GetReport()
+        if type(report)=="string" then
+            for line in report:gmatch("[^\n]+") do Tell(line) end
+        end
+    end)
+    Tell(why or (ok and "Meter diagnosis armed." or "Meter diagnosis unavailable."))
+end,nil,true)
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
 Register("profile","Competition","Open your Duelist Profile.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell(L("Your profile is unavailable right now.")) end

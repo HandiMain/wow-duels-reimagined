@@ -26,7 +26,7 @@ for _,client in ipairs({"forever","retail"}) do
             assert(loadfile(base..path))("DuelsReimagined",ns)
         end
         local S,L=ns.CompetitiveStorage,ns.CompetitiveLifecycle
-        assert(S.LocalRecordingEnabled() and S.PeerEpoch()==1798156800 and ns.CompetitiveScope.RankedReady())
+        assert(S.LocalRecordingEnabled() and S.PeerEpoch()==1797292800 and ns.CompetitiveScope.RankedReady())
         -- Explicitly exercise the disabled build contract in this offline namespace.
         S.PeerEpoch=function()return nil end
         S.MarkLoaded()

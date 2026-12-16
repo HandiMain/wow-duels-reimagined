@@ -45,6 +45,7 @@ Core\DuelPreparation.lua
 Core\DiagnosticTriage.lua
 Core\Diagnostics.lua
 Core\CombatReviewMetrics.lua
+Core\DuelMeterResearch.lua
 Core\BurstReview.lua
 Core\CombatRecorder.lua
 Core\LoadoutEvolution.lua

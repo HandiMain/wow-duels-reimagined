@@ -53,6 +53,18 @@ for _,client in ipairs({true,false}) do
         run(name);assert(not shown and #actions==0 and output[#output]:find("Unknown command",1,true),name)
     end
 end
+-- The old meter route stays retired. The temporary diagnostics route is
+-- hidden, beta-only, combat-gated and delegates to the existing probe.
+local meterCalls,active,channel=0,false,"release"
+ns.UpdateNotices={GetBuild=function()return "1.0.0",channel end}
+ns.DuelMeterResearch={IsActive=function()return active end,
+    Arm=function()meterCalls=meterCalls+1;active=true;return true,"Armed" end,
+    Stop=function()meterCalls=meterCalls+1;active=false end}
+run("diagnostics meter");assert(meterCalls==0)
+channel="beta";combat=true;run("diagnostics meter");assert(meterCalls==0)
+combat=false;run("diagnostics meter");assert(meterCalls==1 and active)
+run("diagnostics meter");assert(meterCalls==2 and not active)
+output={};run("help");assert(not table.concat(output,"\n"):find("/duels diagnostics meter",1,true))
 retail=false;output={};run("help");assert(not table.concat(output,"\n"):find("/duels wargames",1,true))
 run("wargames");assert(not shown and #actions==0)
 retail=true
