@@ -190,6 +190,16 @@ local function Build(api)
     return M
 end
 D.NewSandbox=Build
+-- Keep the isolated test owner, but do not register transport or events.
+if ns.Client.CombatReviewEnabled==false then
+    local function Disabled()return false end
+    D.CanCommunicate=Disabled;D.BeginAutomatic=Disabled;D.FinishAutomatic=Disabled
+    D.CanShare=Disabled;D.Share=Disabled
+    function D.GetPair()return nil end
+    function D.Status(translate)return (translate or function(v)return v end)("Disabled")end
+    function D.GetDiagnosticResources()return {sessions=0,timers=0,sending=false,incoming=0,receipts=0}end
+    return
+end
 local function Read(fn,...)
     if type(fn)~='function' then return nil end
     local ok,v=pcall(fn,...);if not ok then return nil end

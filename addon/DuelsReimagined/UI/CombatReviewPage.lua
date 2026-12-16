@@ -1,4 +1,5 @@
 local _,ns=...
+if ns.Client and ns.Client.CombatReviewEnabled==false then return end
 local function L(s)return ns.Localization and ns.Localization.Text(s) or s end
 -- Single direct Review page; dashboard owns the timeline and review selection.
 local S,W,C=ns.Style,ns.Widgets,ns.Style.color

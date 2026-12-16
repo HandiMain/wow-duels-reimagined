@@ -10,6 +10,10 @@ local _, ns = ...
 local Client = {}
 ns.Client = Client
 
+-- Release rehearsal: postpone Combat Review without deleting its source or archive.
+-- This is a build policy, not a player preference.
+Client.CombatReviewEnabled = false
+
 local function Detect()
     if type(GetBuildInfo) ~= "function" then return "unsupported" end
     local ok, _, _, _, interface = pcall(GetBuildInfo)

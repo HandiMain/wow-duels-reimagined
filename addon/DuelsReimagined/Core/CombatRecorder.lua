@@ -544,6 +544,7 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
             and r.reason~="world_transition"
     end
     local function Start(hooks,snapshot)
+        if api==_G and ns.Client.CombatReviewEnabled==false then return false,"Combat Review disabled." end
         if current then return false,"Recorder test already active." end
         if hooks~=nil and (scope~="LOCAL_TEST" or type(hooks)~="table" or type(hooks.begin)~="function" or type(hooks.finish)~="function") then return false,"Invalid private recorder test." end
         local kind=client();if kind~="retail" and kind~="forever" then return false,"Client unsupported." end
@@ -568,6 +569,7 @@ local function Build(api,detector,client,save,read,blocked,scope,autoHooks)
     -- One lightweight lifecycle listener; spell and unit events exist only during a duel.
     -- A manual/private test always owns its recording, never a second engine.
     function R.EnableAutomatic()
+        if api==_G and ns.Client.CombatReviewEnabled==false then return false end
         if autoRemove then return true end
         autoRemove=detector.Subscribe(function(s)
             local ok=pcall(function()
@@ -646,6 +648,7 @@ function R.ReadCurrentLoadout()
     if good then return value,client end
 end
 function R.NewSandbox(api,detector,client)return Build(api,detector,client,nil,nil,nil,"SIMULATED")end
+if ns.Client.CombatReviewEnabled==false then return end
 local login=CreateFrame("Frame")
 login:RegisterEvent("PLAYER_LOGIN")
 login:SetScript("OnEvent",function(self)
