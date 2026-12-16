@@ -465,7 +465,7 @@ local studioEffects=Set("countdown showdown result ranked notification boundary 
 local cameraStates=Set("idle moving observed blocked restoring restore_unsafe restore_failed finished interrupted unknown")
 local presentationStates=Set("not_observed not_eligible detected queued displayed cancelled expired failed unknown")
 local preferenceMigration=Set("not_loaded migrated ready root_unreadable schema_unreadable account_unreadable unknown")
-local ownerRecovery=Set("not_attempted account_blocked unverified_original records_preserved backup_present empty_root_archived initialization_failed unknown")
+local ownerRecovery=Set("not_attempted account_blocked unverified_original records_preserved records_archived backup_present empty_root_archived initialization_failed unknown")
 local function ValidSnapshot(owner,key,value)
     local kind=snapshots[owner] and snapshots[owner][key]
     if kind=="number" then return Num(value,0,1000000000)

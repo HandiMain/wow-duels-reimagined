@@ -5,6 +5,7 @@ for _,client in ipairs({"forever","retail"})do
     local function Boot(identity)
         identity=identity or function()return current end
         local ns={Client={Kind=function()return client end},Group={ReadPlayerIdentity=function()return {guid=identity()}end}}
+        assert(loadfile("addon/DuelsReimagined/Core/PersonalHistory.lua"))("DuelsReimagined",ns)
         assert(loadfile("addon/DuelsReimagined/Core/Challenges.lua"))("DuelsReimagined",ns)
         assert(loadfile("addon/DuelsReimagined/Core/CompetitiveStorage.lua"))("DuelsReimagined",ns)
         local S=ns.CompetitiveStorage;S.MarkLoaded();return S
@@ -33,7 +34,39 @@ for _,client in ipairs({"forever","retail"})do
     DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=populated,nil
     S=Boot()
     Check(not S.StartSession(false) and DuelsReimaginedCharacterDB==populated and not DuelsReimaginedCharacterRecovery,"populated or unverified history never overwritten")
-    Check(S.GetOwnerRecoveryState()=="records_preserved","populated status")
+    Check(S.GetOwnerRecoveryState()=="unverified_original","invalid history status")
+    -- Build a genuine, nonempty old-character root with the production writer.
+    DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=nil,nil
+    S=Boot(function()return old end)
+    Check(S.StartSession(false),"old owner starts")
+    local function Result(id,outcome)
+        return {scope="LOCAL",client=client,id=id,kind="standard",opponent={guid="Player-2-RIVAL",display="Rival"},
+            acceptedAt=1,endedAt=31,outcome=outcome,endType="knockout",reason="matching_result_and_finish",
+            outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,rankEligible=false}
+    end
+    local run=S.BeginLocalRun()
+    Check(S.RecordLocalObservation(run,Result(1,"won")),"old owner records win")
+    local populatedOld=DuelsReimaginedCharacterDB
+    Check(S.ReadLocalHistory().overall.wins==1,"old win readable")
+    local progress=DuelsReimaginedCompetitiveDB.clients[client].challengeProgress
+    S=Boot()
+    Check(S.StartSession(false),"populated mismatched root recovers")
+    Check(S.GetOwnerRecoveryState()=="records_archived","populated recovery status")
+    Check(DuelsReimaginedCharacterRecovery==populatedOld and populatedOld.owner==old,"old root exactly archived")
+    Check(S.ReadLocalHistory().overall.total==0 and DuelsReimaginedCharacterDB.owner==current,"no inherited history")
+    Check(S.ReadSessionStats().total==0,"fresh session")
+    run=S.BeginLocalRun()
+    Check(S.RecordLocalObservation(run,Result(1,"lost")),"new character records own defeat")
+    Check(S.ReadLocalHistory().overall.total==1 and S.ReadLocalHistory().overall.losses==1,"new history isolated")
+    Check(DuelsReimaginedCharacterRecovery==populatedOld,"writing new results preserves old archive")
+    S=Boot()
+    Check(S.StartSession(false) and S.ReadLocalHistory().overall.losses==1,"new history survives reload")
+    Check(DuelsReimaginedCharacterRecovery==populatedOld,"archive survives reload")
+    -- Another name reuse must preserve both validated roots, including records.
+    local secondPopulated=DuelsReimaginedCharacterDB
+    S=Boot(function()return "Player-1-NEXT" end)
+    Check(S.StartSession(false) and S.ReadLocalHistory().overall.total==0,"second populated recovery")
+    Check(DuelsReimaginedCharacterRecovery.roots[1]==populatedOld and DuelsReimaginedCharacterRecovery.roots[2]==secondPopulated,"both populated roots preserved")
     DuelsReimaginedCharacterDB,DuelsReimaginedCharacterRecovery=Original("Player-1-SECOND"),oldRoot
     local other=DuelsReimaginedCharacterDB
     S=Boot()
@@ -79,4 +112,4 @@ for _,client in ipairs({"forever","retail"})do
     Check(state.reason=="invalid_or_unsupported_storage" and state.validation.account=="invalid_challenge_progress" and state.validation.character=="empty",
         "real invalid challenge root classification: "..tostring(state.reason).."/"..tostring(state.validation.account).."/"..tostring(state.validation.character))
 end
-print("Character owner recovery: PASS (repeated empty recovery, exact originals, rollback, reload, populated/invalid roots and bounded archives protected)")
+print("Character owner recovery: PASS (repeated empty and populated recovery, isolated new results, exact archives, rollback, reload and invalid roots protected)")

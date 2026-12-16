@@ -1131,29 +1131,25 @@ P.CheckPeerIntegrity=live.CheckPeerIntegrity
 P.ReadPeerView=live.ReadPeerView
 local ownerRecovery="not_attempted"
 function P.GetOwnerRecoveryState()return ownerRecovery end
--- A recovery archive can contain only exact, validated metadata-only roots.
--- Keep the original single-root format until a second distinct root is needed.
-local function EmptyRecoveryRoot(old)
+-- A reused character name can load a deleted character's saved file.
+-- Validate against its ORIGINAL GUID; archive the exact root, never rebind it.
+-- Unknown or noncanonical data remains untouched. Keep the existing format/cap.
+local function RecoveryRoot(old)
     if type(old)~="table" or not Guid(old.owner) or type(old.clients)~="table" then
         return false,"unverified_original"
     end
-    for _,part in pairs(old.clients)do
-        if type(part)~="table" then return false,"unverified_original" end
-        for key in pairs(part)do
-            if key~="probe" and key~="runCounter" and key~="sessionStartIndex" then
-                return false,"records_preserved"
-            end
-        end
-        if part.sessionStartIndex~=nil and part.sessionStartIndex~=0 then return false,"records_preserved" end
-    end
     local ok,clean=pcall(Root,old,"character",old.owner,"LOCAL")
     if not ok or not clean or not SameEvidence(old,clean) then return false,"unverified_original" end
-    return true
+    local populated=false
+    for _,part in pairs(old.clients)do
+        if part.localHistory or part.showdownHistory or part.tournamentTestJournal or part.tournamentLiveJournal then populated=true end
+    end
+    return true,populated and "records_archived" or "empty_root_archived"
 end
-local function ArchiveEmpty(old,backup)
+local function ArchiveCharacter(old,backup)
     if backup==nil then return old end
     local roots={}
-    if EmptyRecoveryRoot(backup) then
+    if RecoveryRoot(backup) then
         roots[1]=backup
     elseif type(backup)=="table" and backup.version==1 and type(backup.roots)=="table" then
         for k in pairs(backup)do if k~="version" and k~="roots" then return nil end end
@@ -1161,7 +1157,7 @@ local function ArchiveEmpty(old,backup)
         if n<2 or n>8 then return nil end
         local count=0
         for k,v in pairs(backup.roots)do
-            if not Count(k) or k<1 or k>n or not EmptyRecoveryRoot(v) then return nil end
+            if not Count(k) or k<1 or k>n or not RecoveryRoot(v) then return nil end
             count=count+1
         end
         if count~=n then return nil end
@@ -1173,26 +1169,26 @@ local function ArchiveEmpty(old,backup)
     roots[#roots+1]=old
     return {version=1,roots=roots}
 end
-local function RecoverEmptyCharacter()
+local function RecoverCharacter()
     local snapshot=live.Snapshot()
     if not snapshot.validation or snapshot.validation.character~="owner_mismatch" then return false end
     if snapshot.validation.account~="valid_current" and snapshot.validation.account~="valid_legacy"
         and snapshot.validation.account~="empty" then ownerRecovery="account_blocked";return false end
     local old=_G.DuelsReimaginedCharacterDB
-    local valid,why=EmptyRecoveryRoot(old)
+    local valid,why=RecoveryRoot(old)
     if not valid then ownerRecovery=why;return false end
-    local archive=ArchiveEmpty(old,_G.DuelsReimaginedCharacterRecovery)
+    local archive=ArchiveCharacter(old,_G.DuelsReimaginedCharacterRecovery)
     if not archive then ownerRecovery="backup_present";return false end
     _G.DuelsReimaginedCharacterRecovery=archive
     _G.DuelsReimaginedCharacterDB=nil
-    ownerRecovery="empty_root_archived"
+    ownerRecovery=why
     return true
 end
 function P.StartSession(reset)
     local ok,why=live.StartSession(reset)
     if ok or why~="invalid_or_unsupported_storage" then return ok,why end
     local account,original,backup=_G.DuelsReimaginedCompetitiveDB,_G.DuelsReimaginedCharacterDB,_G.DuelsReimaginedCharacterRecovery
-    if not RecoverEmptyCharacter() then return ok,why end
+    if not RecoverCharacter() then return ok,why end
     local called,recovered,reason=pcall(live.StartSession,reset)
     if not called or not recovered then
         _G.DuelsReimaginedCompetitiveDB=account
